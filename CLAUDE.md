@@ -50,8 +50,8 @@ their own (`docs: raise <id> [skip ci]`). That is the only change this session m
 ## Git
 
 - Commit in small, reviewable steps; one task of docs/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
-- Committing is allowed without asking. Never push without the owner's explicit approval. No CI runs here yet: the rig runners are registered to the formula repository and have to be moved first (Q-REPO-1).
-- The rig (Proxmox VMs, Forgejo workflows) is not available to this repository yet; do not try to reach it.
+- Committing is allowed without asking. Never push without the owner's explicit approval. CI will be added later.
+- The rig runners now belong to the organization and the rigs are shared with the Ansible formula. Never dispatch a rig job or workflow without asking the owner first.
 
 ## Versioning
 
