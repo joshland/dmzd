@@ -1,0 +1,863 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package render
+
+import (
+	"fmt"
+	"net/netip"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/policy"
+)
+
+// The main-namespace ruleset (spec 04-firewall.md, R-FW-*) and the hold ruleset (R-FW-1, R-SEC-*): one table `inet dmz`, replaced
+// atomically. Chains: input, forward, output, drop_log, pol_<tunnel>[__<peer>] and inb_<tunnel>[__<peer>] (VPN policy, R-VPN-15),
+// prerouting and postrouting (nat).
+
+func init() { Register("firewall", renderFirewall) }
+
+const (
+	fwTable      = "dmz"
+	fwICMP4      = "icmp4_src" // per-source meters (R-SEC-14)
+	fwICMP6      = "icmp6_src"
+	fwICMPRate   = 10
+	fwICMPBurst  = 10
+	fwSSHRate    = 10 // new ssh connections per minute from one WAN source (R-SEC-15)
+	fwSSHBurst   = 5
+	fwSSH4       = "ssh4_src"
+	fwSSH6       = "ssh6_src"
+	fwHALeak     = "ha_leak"   // named counter: HA signalling that tried to leave on the shared WAN (R-SW-2)
+	fwWANMcast   = "wan_mcast" // named counter: multicast the box tried to send on the shared WAN
+	fwHAUDPPorts = 3780        // conntrackd
+	fwHoldUnit   = "/etc/systemd/system/nftables.service.d/dmz.conf"
+)
+
+var identRE = regexp.MustCompile(`[^A-Za-z0-9_]`)
+
+// fwIdent is the nft identifier of a name: every character outside [A-Za-z0-9_] becomes "_" (R-VPN-15).
+func fwIdent(parts ...string) string {
+	out := make([]string, len(parts))
+	for i, p := range parts {
+		out[i] = identRE.ReplaceAllString(p, "_")
+	}
+	return strings.Join(out, "_")
+}
+
+func fwQuote(s string) string { return strings.ReplaceAll(s, `"`, "'") }
+
+// fwClip shortens a comment to the 128 bytes nft accepts, ending in "..." (R-FW-5).
+func fwClip(s string) string {
+	const limit = 128
+	if len(s) <= limit {
+		return s
+	}
+	b := []byte(s[:limit-3])
+	for len(b) > 0 && !utf8.Valid(b) {
+		b = b[:len(b)-1]
+	}
+	return string(b) + "..."
+}
+
+func joinStr[T fmt.Stringer](l []T) string {
+	s := make([]string, len(l))
+	for i, x := range l {
+		s[i] = x.String()
+	}
+	return strings.Join(s, ", ")
+}
+
+func fwNets(nets []netip.Prefix) string { return "{ " + joinStr(nets) + " }" }
+
+func fwPorts(ranges [][2]int64) string {
+	items := make([]string, len(ranges))
+	for i, r := range ranges {
+		if r[0] == r[1] {
+			items[i] = strconv.FormatInt(r[0], 10)
+		} else {
+			items[i] = fmt.Sprintf("%d-%d", r[0], r[1])
+		}
+	}
+	return "{ " + strings.Join(items, ", ") + " }"
+}
+
+func fwProto(r *model.Rule) []string {
+	if r.Proto == nil || *r.Proto == "" {
+		return nil
+	}
+	switch {
+	case *r.Proto == "icmp":
+		return []string{"meta l4proto icmp"}
+	case len(r.Ports) > 0:
+		return []string{*r.Proto + " dport " + fwPorts(r.Ports)}
+	}
+	return []string{"meta l4proto " + *r.Proto}
+}
+
+// stripCounter removes the `counter ` statements of a rule outside its comment (performance.rule_counters: false, R-FW-6).
+func stripCounter(rule string) string {
+	body, comment := rule, ""
+	if i := strings.Index(rule, ` comment "`); i >= 0 {
+		body, comment = rule[:i], rule[i:]
+	}
+	var sb strings.Builder
+	for i := 0; i < len(body); {
+		if strings.HasPrefix(body[i:], "counter") && (i == 0 || !isWordOrDash(body[i-1])) {
+			j := i + len("counter")
+			k := j
+			for k < len(body) && strings.IndexByte(" \t\n\r\f\v", body[k]) >= 0 {
+				k++
+			}
+			if k > j {
+				i = k
+				continue
+			}
+		}
+		sb.WriteByte(body[i])
+		i++
+	}
+	return sb.String() + comment
+}
+
+func isWordOrDash(c byte) bool {
+	return c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+type fwChain struct {
+	name, header string
+	rules        []string
+	counters     bool
+}
+
+func newChain(name, header string, counters bool) *fwChain {
+	return &fwChain{name: name, header: header, counters: counters}
+}
+
+func (c *fwChain) add(rule string, comment ...string) {
+	if len(comment) > 0 && comment[0] != "" {
+		rule += ` comment "` + fwClip(fwQuote(comment[0])) + `"`
+	}
+	c.rules = append(c.rules, rule)
+}
+
+func (c *fwChain) render() []string {
+	out := []string{"    chain " + c.name + " {"}
+	if c.header != "" {
+		out = append(out, "        "+c.header)
+	}
+	for _, r := range c.rules {
+		if !c.counters {
+			r = stripCounter(r)
+		}
+		out = append(out, "        "+r)
+	}
+	return append(out, "    }")
+}
+
+func fwSet(name string, nets []netip.Prefix) []string {
+	out := []string{"    set " + name + " {", "        type ipv4_addr", "        flags interval", "        auto-merge"}
+	if len(nets) > 0 {
+		out = append(out, "        elements = { "+joinStr(nets)+" }")
+	}
+	return append(out, "    }")
+}
+
+// fwMeter is a per-source bucket: `add @name { ip saddr limit rate ... }` fills it, idle entries expire (R-SEC-14).
+func fwMeter(name, typ, timeout string) []string {
+	return []string{"    set " + name + " {", "        type " + typ, "        size 65535", "        flags dynamic,timeout",
+		"        timeout " + timeout, "    }"}
+}
+
+func pfLabel(pf model.PortForward) string {
+	s := fmt.Sprintf("port forward %s/%d", pf.Proto, pf.Port)
+	if pf.WanIP != nil {
+		s += " on " + pf.WanIP.String()
+	}
+	return s
+}
+
+func fwUniq(l []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range l {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// fwIfs is the nft interface match value: "a" for one name, { "a", "b" } for several.
+func fwIfs(names []string) string {
+	names = fwUniq(names)
+	if len(names) == 1 {
+		return `"` + names[0] + `"`
+	}
+	q := make([]string, len(names))
+	for i, n := range names {
+		q[i] = `"` + n + `"`
+	}
+	return "{ " + strings.Join(q, ", ") + " }"
+}
+
+// vpnUnit is one policy unit: a peer with its own policy, or a tunnel (R-VPN-15).
+type vpnUnit struct {
+	t      *model.Tunnel
+	peer   *model.Peer
+	policy *model.Policy
+	out    string // pol_ chain
+	in     string // inb_ chain
+}
+
+func (u vpnUnit) dest() string {
+	if u.peer != nil {
+		return fwNets(u.peer.Networks())
+	}
+	return "@src_" + fwIdent(u.t.Name)
+}
+
+func (u vpnUnit) label() string {
+	if u.peer != nil {
+		return u.t.Name + "/" + u.peer.Name
+	}
+	return u.t.Name
+}
+
+// vpnUnits lists, per tunnel, the peers with their own policy first, then the tunnel-level unit (R-VPN-15).
+func vpnUnits(m *model.Model) []vpnUnit {
+	var out []vpnUnit
+	for _, t := range m.Tunnels() {
+		for _, p := range t.Peers {
+			if p.Policy != nil {
+				out = append(out, vpnUnit{t, p, p.Policy, fwIdent("pol", t.Name, "", p.Name), fwIdent("inb", t.Name, "", p.Name)})
+			}
+		}
+		out = append(out, vpnUnit{t, nil, &t.Policy, fwIdent("pol", t.Name), fwIdent("inb", t.Name)})
+	}
+	return out
+}
+
+type labelled struct{ rule, label string }
+
+// intoTunnel hands a packet bound for another tunnel to that tunnel's inbound policy, peer policies first (R-VPN-20).
+func intoTunnel(units []vpnUnit, dest *model.Tunnel, match string) []string {
+	var out []string
+	for _, u := range units {
+		if u.t == dest {
+			s := "ip daddr " + u.dest() + " "
+			if match != "" {
+				s += match + " "
+			}
+			out = append(out, s+"counter jump "+u.in)
+		}
+	}
+	return out
+}
+
+func verdict(action string) string {
+	if action == "permit" {
+		return "counter accept"
+	}
+	return "counter jump drop_log"
+}
+
+// outStepRules is the nft rules of one outbound step (R-VPN-17 to R-VPN-20).
+func outStepRules(m *model.Model, units []vpnUnit, t *model.Tunnel, p *model.Policy, st policy.Step) []labelled {
+	var rules []string
+	if st.Default && st.InternalOnly {
+		rules = []string{"ip daddr @lan_nets counter accept"}
+		if !t.Isolated {
+			for _, o := range m.Tunnels() {
+				if o.Name != t.Name && !o.Isolated {
+					rules = append(rules, intoTunnel(units, o, "")...)
+				}
+			}
+		}
+	} else if st.Default {
+		rules = []string{"counter jump drop_log"}
+	} else {
+		r := st.Rule
+		var parts []string
+		switch r.Kind {
+		case "lan":
+			parts = append(parts, "ip daddr @lan_nets")
+		case "net":
+			parts = append(parts, fmt.Sprintf("ip daddr %v", r.Value))
+		case "tunnel":
+			parts = append(parts, "ip daddr @src_"+fwIdent(fmt.Sprint(r.Value)))
+		case "internet":
+			parts = append(parts, fmt.Sprintf("oifname %q", m.Wan.Name))
+			if !p.InternetAllowPrivate {
+				parts = append(parts, "ip daddr != @bogons")
+			}
+		}
+		parts = append(parts, fwProto(r)...)
+		if r.Kind == "tunnel" && r.Action == "permit" {
+			rules = intoTunnel(units, m.Tunnel(fmt.Sprint(r.Value)), strings.Join(fwProto(r), " "))
+		} else {
+			rules = []string{strings.Join(append(parts, verdict(r.Action)), " ")}
+		}
+	}
+	out := make([]labelled, len(rules))
+	for i, r := range rules {
+		out[i] = labelled{r, st.Label}
+	}
+	return out
+}
+
+func inStepRules(st policy.Step) labelled {
+	if st.Default {
+		return labelled{verdict(st.Action), st.Label}
+	}
+	r := st.Rule
+	var parts []string
+	switch r.Kind {
+	case "lan":
+		parts = append(parts, "ip saddr @lan_nets")
+	case "net":
+		parts = append(parts, fmt.Sprintf("ip saddr %v", r.Value))
+	case "tunnel":
+		parts = append(parts, "ip saddr @src_"+fwIdent(fmt.Sprint(r.Value)))
+	}
+	parts = append(parts, fwProto(r)...)
+	return labelled{strings.Join(append(parts, verdict(r.Action)), " "), st.Label}
+}
+
+// lanOf is the LAN interface names whose networks contain ip (all LANs when none does).
+func lanOf(m *model.Model, ip netip.Addr, six bool) []string {
+	var hit, all []string
+	for _, l := range m.Lans {
+		all = append(all, l.Name)
+		if six {
+			if l.IPv6 != nil && l.IPv6.Prefix.Contains(ip) {
+				hit = append(hit, l.Name)
+			}
+			continue
+		}
+		for _, n := range l.Networks() {
+			if n.Contains(ip) {
+				hit = append(hit, l.Name)
+				break
+			}
+		}
+	}
+	if len(hit) > 0 {
+		return hit
+	}
+	return all
+}
+
+func natSource(m *model.Model) string {
+	if a := m.NatSource(); a != nil {
+		return a.String()
+	}
+	return ""
+}
+
+// buildFirewall renders /etc/dmz/nftables.nft (R-FW-2 to R-FW-35).
+func buildFirewall(m *model.Model) string {
+	wan := m.Wan.Name
+	tun := ""
+	if m.Wan.IPv6 != nil && m.Wan.IPv6.Mode == "tunnel" {
+		tun = m.Wan.TunnelName()
+	}
+	wanIfs := []string{wan}
+	if tun != "" {
+		wanIfs = append(wanIfs, tun) // the tunnel belongs to the wan group
+	}
+	var lanNames []string
+	for _, l := range m.Lans {
+		lanNames = append(lanNames, l.Name)
+	}
+	multi := len(m.Lans) > 1
+	var shared *model.SharedWan
+	if m.Ha != nil {
+		shared = m.Ha.Shared
+	}
+	ipv6 := m.IPv6On()
+	lines := []string{
+		"# Generated by dmz-formula. Do not edit; change /etc/dmz/gateway.yml.",
+		"table inet " + fwTable,
+		"delete table inet " + fwTable,
+		"table inet " + fwTable + " {",
+	}
+
+	// sets
+	lines = append(lines, fwSet("lan_nets", m.LanNetworks())...)
+	lines = append(lines, fwSet("bogons", policy.PrivateNets())...)
+	units := vpnUnits(m)
+	for _, t := range m.Tunnels() {
+		lines = append(lines, fwSet("src_"+fwIdent(t.Name), t.Networks())...)
+	}
+	lines = append(lines, fwMeter(fwICMP4, "ipv4_addr", "1m")...)
+	if ipv6 {
+		lines = append(lines, fwMeter(fwICMP6, "ipv6_addr", "1m")...)
+	}
+	wanSSH := false
+	for _, s := range m.Firewall.WanToLocal {
+		wanSSH = wanSSH || s == "ssh"
+	}
+	if wanSSH {
+		lines = append(lines, fwMeter(fwSSH4, "ipv4_addr", "5m")...)
+		if ipv6 {
+			lines = append(lines, fwMeter(fwSSH6, "ipv6_addr", "5m")...)
+		}
+	}
+	if m.Performance.Flowtable {
+		var devs []string
+		if shared == nil {
+			devs = append(devs, wan)
+		}
+		devs = fwUniq(append(devs, lanNames...))
+		q := make([]string, len(devs))
+		for i, n := range devs {
+			q[i] = `"` + n + `"`
+		}
+		lines = append(lines, "    flowtable ft {", "        hook ingress priority 0", "        devices = { "+strings.Join(q, ", ")+" }", "    }")
+	}
+	if shared != nil {
+		lines = append(lines, "    counter "+fwHALeak+" {", "    }", "    counter "+fwWANMcast+" {", "    }")
+	}
+
+	// drop_log
+	cnt := m.Performance.RuleCounters
+	dl := newChain("drop_log", "", true)
+	rate := ""
+	if m.NflogRate != nil && *m.NflogRate != 0 {
+		rate = fmt.Sprintf("limit rate %d/second ", *m.NflogRate)
+	}
+	dl.add(fmt.Sprintf(`%slog prefix "dmz-drop: " group %d`, rate, m.NflogGroup), "copy to netlink monitor (nflog)")
+	dl.add(`limit rate 10/second log prefix "dmz-drop: "`, "kernel log, rate limited, for dmzctl")
+	dl.add("counter drop")
+
+	// antispoof: before conntrack, and before the input chain sees the box's own traffic (R-SEC-1, R-SEC-11)
+	asp := newChain("antispoof", "type filter hook prerouting priority raw; policy accept;", cnt)
+	for _, l := range m.Lans {
+		if l.Mode == "bird" { // a routing daemon may learn prefixes behind this LAN: the routes decide
+			continue
+		}
+		nets := append(append([]netip.Prefix{}, l.Networks()...), netip.MustParsePrefix("0.0.0.0/32"))
+		asp.add(fmt.Sprintf(`iifname "%s" ip saddr != %s counter drop`, l.Name, fwNets(nets)), "spoofed IPv4 source on "+l.Name)
+	}
+	if ipv6 {
+		for _, l := range m.Lans {
+			if l.IPv6 != nil {
+				asp.add(fmt.Sprintf(`iifname "%s" ip6 saddr != { %s, fe80::/10, ::/128 } counter drop`, l.Name, l.IPv6.Prefix), "spoofed IPv6 source on "+l.Name)
+			}
+		}
+		asp.add("ip6 saddr { fe80::/10, ::/128 } accept", "link-local and DAD sources")
+		asp.add("meta nfproto ipv6 fib saddr . iif oif missing counter drop", "IPv6 source with no route back through the ingress interface")
+	}
+
+	// input
+	inp := newChain("input", "type filter hook input priority filter; policy drop;", cnt)
+	inp.add(`iif "lo" accept`)
+	inp.add("ct state invalid drop")
+	inp.add(fmt.Sprintf("meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } "+
+		"add @%s { ip saddr limit rate over %d/second burst %d packets } counter drop", fwICMP4, fwICMPRate, fwICMPBurst),
+		"ICMP flood limit per source (established ICMP flows included)")
+	if ipv6 {
+		inp.add(fmt.Sprintf("meta l4proto ipv6-icmp icmpv6 type echo-request "+
+			"add @%s { ip6 saddr limit rate over %d/second burst %d packets } counter drop", fwICMP6, fwICMPRate, fwICMPBurst),
+			"echo-request flood limit per source (IPv6)")
+	}
+	inp.add("ct state established,related accept")
+	if ipv6 {
+		inp.add("meta l4proto ipv6-icmp icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, "+
+			"destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept", "icmpv6: neighbour discovery and errors")
+	}
+	const icmp = "meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept"
+
+	svc := func(zone string, services []string, comment string, outside bool) {
+		for _, s := range services {
+			switch s {
+			case "icmp":
+				inp.add(zone+" "+icmp, comment+" icmp")
+				if ipv6 {
+					inp.add(zone+" meta l4proto ipv6-icmp icmpv6 type echo-request accept", comment+" icmpv6 echo")
+				}
+			case "ssh":
+				if outside { // R-SEC-15: new connections from the internet are metered per source address
+					over := fmt.Sprintf("limit rate over %d/minute burst %d packets", fwSSHRate, fwSSHBurst)
+					inp.add(fmt.Sprintf("%s tcp dport 22 ct state new add @%s { ip saddr %s } counter drop", zone, fwSSH4, over),
+						comment+" ssh: new connections per source")
+					if ipv6 {
+						inp.add(fmt.Sprintf("%s tcp dport 22 ct state new add @%s { ip6 saddr %s } counter drop", zone, fwSSH6, over),
+							comment+" ssh: new connections per source (IPv6)")
+					}
+				}
+				inp.add(zone+" tcp dport 22 accept", comment+" ssh")
+			case "dhcp":
+				inp.add(zone+" udp dport 67 accept", comment+" dhcp server")
+			case "dns":
+				inp.add(zone+" meta l4proto { tcp, udp } th dport 53 accept", comment+" dns")
+			}
+		}
+	}
+
+	if m.Ha != nil { // R-SEC-8: the peer gets what HA needs and nothing else
+		hl := fmt.Sprintf(`iifname "%s" ip saddr %s`, m.Ha.Link.Name, m.Ha.Peer)
+		inp.add(hl+" ip protocol vrrp accept", "HA peer: vrrp")
+		inp.add(fmt.Sprintf("%s udp dport %d accept", hl, fwHAUDPPorts), "HA peer: conntrackd state sync")
+		inp.add(hl+" tcp dport { 22, 8000 } accept", "HA peer: ssh, kea ha api")
+		if shared != nil {
+			inp.add(fmt.Sprintf("%s tcp dport %d accept", hl, shared.SyncPort), "HA peer: guard sync channel")
+		}
+		inp.add(hl+" meta l4proto icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept", "HA peer: ping")
+	}
+	for _, l := range m.Lans {
+		services := m.Firewall.LanToLocal
+		if l.ToLocal != nil {
+			services = l.ToLocal
+		}
+		c := "lan"
+		if multi {
+			c = "lan " + l.Zone
+		}
+		svc(fmt.Sprintf(`iifname "%s"`, l.Name), services, c, false)
+	}
+	if shared != nil { // the underlay is not a zone: nothing from it, except what wan_to_local allows on the lab address
+		if shared.UnderlayAddr != nil {
+			svc(fmt.Sprintf(`iifname "%s"`, shared.Underlay), m.Firewall.WanToLocal, "underlay", true)
+		}
+		inp.add(fmt.Sprintf(`iifname "%s" jump drop_log`, shared.Underlay), "the shared WAN's underlay is not a zone")
+	}
+	svc(fmt.Sprintf(`iifname "%s"`, wan), m.Firewall.WanToLocal, "wan", true)
+	if tun != "" {
+		t6 := m.Wan.IPv6.Tunnel
+		inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto 41 accept`, wan, t6.Server), "6in4 from the broker "+t6.Server.String())
+		inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto icmp icmp type echo-request limit rate 5/second accept`, wan, t6.Server),
+			"tunnel broker reachability ping")
+		svc(fmt.Sprintf(`iifname "%s"`, tun), m.Firewall.WanToLocal, "wan tunnel", true)
+	}
+	if m.Wan.DHCP {
+		var src, why string
+		if len(m.Wan.DHCPServers) > 0 { // R-SEC-24: wan.dhcp_servers pins the answers to the named servers
+			src = "ip saddr " + "{ " + joinStr(m.Wan.DHCPServers) + " }" + " "
+			why = "wan dhcp client (pinned servers)"
+		} else {
+			src = "ip saddr != 127.0.0.0/8 ip saddr != @lan_nets "
+			why = "wan dhcp client"
+		}
+		inp.add(fmt.Sprintf(`iifname "%s" %sudp sport 67 udp dport 68 accept`, wan, src), why)
+	}
+	portSet := map[int64]bool{}
+	var ports []int64
+	for _, t := range m.Tunnels() {
+		if !portSet[t.ListenPort] {
+			portSet[t.ListenPort] = true
+			ports = append(ports, t.ListenPort)
+		}
+	}
+	sort.Slice(ports, func(i, j int) bool { return ports[i] < ports[j] })
+	if len(ports) > 0 {
+		ps := make([]string, len(ports))
+		for i, p := range ports {
+			ps[i] = strconv.FormatInt(p, 10)
+		}
+		inp.add(fmt.Sprintf(`iifname "%s" udp dport { %s } accept`, wan, strings.Join(ps, ", ")), "wireguard")
+	}
+	anyDNS := false
+	for _, l := range m.Lans {
+		anyDNS = anyDNS || l.Dns.Enabled
+	}
+	for _, ns := range m.Namespaces {
+		v := ns.VethHost()
+		for _, t := range ns.Tunnels {
+			sset := "@src_" + fwIdent(t.Name)
+			inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s %s`, v, sset, icmp), "vpn "+t.Name+" icmp")
+			if len(t.Dns) > 0 && anyDNS {
+				inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto { tcp, udp } th dport 53 accept`, v, sset), "vpn "+t.Name+" dns")
+			}
+			for _, p := range t.Peers {
+				if p.Routing == "bird" && p.IP != nil {
+					inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s ip daddr %s tcp dport 179 accept`, v, p.IP, p.BgpSource), "bgp "+p.Name)
+				}
+			}
+		}
+	}
+	inp.add("meta pkttype { broadcast, multicast } drop")
+	inp.add("jump drop_log")
+
+	// forward
+	fwd := newChain("forward", "type filter hook forward priority filter; policy drop;", cnt)
+	fwd.add("ct state invalid drop")
+	if tun != "" { // a SYN through the tunnel must fit its MTU
+		for _, d := range []string{"oifname", "iifname"} {
+			fwd.add(fmt.Sprintf(`%s "%s" meta l4proto tcp tcp flags & (syn|rst) == syn tcp option maxseg size set rt mtu`, d, tun),
+				"MSS clamp to the tunnel MTU")
+		}
+	}
+	if m.Performance.Flowtable {
+		fwd.add("ct state established meta l4proto { tcp, udp } flow add @ft", "software flow offload")
+	}
+	fwd.add("ct state established,related accept")
+	if ipv6 {
+		fwd.add("meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept",
+			"icmpv6 errors (path MTU discovery)")
+	}
+	var polChains []*fwChain
+	for _, u := range units {
+		v := m.NsOf(u.t).VethHost()
+		if u.peer != nil {
+			fwd.add(fmt.Sprintf(`iifname "%s" ip saddr %s jump %s`, v, fwNets(u.peer.Networks()), u.out), fmt.Sprintf("vpn %s policy", u.label()))
+		} else {
+			fwd.add(fmt.Sprintf(`iifname "%s" ip saddr @src_%s jump %s`, v, fwIdent(u.t.Name), u.out), fmt.Sprintf("vpn %s policy", u.label()))
+		}
+		c := newChain(u.out, "", cnt)
+		for _, st := range policy.OutboundSteps(u.policy) {
+			for _, r := range outStepRules(m, units, u.t, u.policy, st) {
+				c.add(r.rule, u.label()+": "+r.label)
+			}
+		}
+		polChains = append(polChains, c)
+	}
+	for _, u := range units {
+		v := m.NsOf(u.t).VethHost()
+		fwd.add(fmt.Sprintf(`iifname %s oifname "%s" ip daddr %s jump %s`, fwIfs(lanNames), v, u.dest(), u.in), "lan -> vpn "+u.label())
+		c := newChain(u.in, "", cnt)
+		for _, st := range policy.InboundSteps(u.policy) {
+			r := inStepRules(st)
+			c.add(r.rule, "inbound "+u.label()+": "+r.label)
+		}
+		polChains = append(polChains, c)
+	}
+	for _, z := range m.Firewall.Zones { // explicit zone-to-zone rules first: the first match wins
+		a, b := m.Zone(z.Src), m.Zone(z.Dst)
+		act := "counter jump drop_log"
+		if z.Action == "allow" {
+			act = "accept"
+		}
+		fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" %s`, a.Name, b.Name, act), fmt.Sprintf("zone %s -> %s: %s", z.Src, z.Dst, z.Action))
+	}
+	if multi {
+		if m.Firewall.BetweenZones == "allow" {
+			fwd.add(fmt.Sprintf("iifname %s oifname %s accept", fwIfs(lanNames), fwIfs(lanNames)), "between lan zones")
+		} else { // R-SEC-9: a zone reaches another only where firewall.zones says allow
+			for _, n := range lanNames {
+				fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, n, n), "within one lan zone")
+			}
+		}
+	} else if len(m.Lan0().Networks()) > 1 {
+		fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, lanNames[0], lanNames[0]), "between lan networks")
+	}
+	var toWan []string
+	for _, l := range m.Lans {
+		on := m.Firewall.LanToWan
+		if l.ToWan != nil {
+			on = *l.ToWan
+		}
+		if on {
+			toWan = append(toWan, l.Name)
+		}
+	}
+	if len(toWan) > 0 {
+		fwd.add(fmt.Sprintf("iifname %s oifname %s accept", fwIfs(toWan), fwIfs(wanIfs)), "lan -> wan")
+	}
+	for _, pf := range m.Firewall.PortForwards {
+		fwd.add(fmt.Sprintf(`iifname "%s" oifname %s ip daddr %s %s dport %d ct status dnat counter accept`,
+			wan, fwIfs(lanOf(m, pf.To, false)), pf.To, pf.Proto, pf.ToPort), pfLabel(pf))
+	}
+	for _, ph := range m.Firewall.Inbound { // IPv6 is routed, not NATed: an explicit pinhole is the only way in from the WAN
+		src := ""
+		if ph.Src == "wan" {
+			src = "iifname " + fwIfs(wanIfs) + " "
+		}
+		var rule string
+		switch {
+		case ph.Proto == "icmp":
+			rule = "meta l4proto ipv6-icmp icmpv6 type echo-request limit rate 20/second counter accept"
+		case len(ph.Ports) > 0:
+			rule = fmt.Sprintf("%s dport %s counter accept", ph.Proto, fwPorts(ph.Ports))
+		default:
+			rule = fmt.Sprintf("meta l4proto %s counter accept", ph.Proto)
+		}
+		fwd.add(fmt.Sprintf("%soifname %s ip6 daddr %s %s", src, fwIfs(lanOf(m, ph.To, true)), ph.To, rule),
+			fmt.Sprintf("ipv6 pinhole %s to %s", ph.Proto, ph.To))
+	}
+	fwd.add("jump drop_log")
+
+	out := newChain("output", "type filter hook output priority filter; policy accept;", true)
+	if shared != nil { // R-SW-2: no HA signalling ever leaves towards the ISP; a non-zero counter is a defect
+		leave := fwIfs([]string{wan, shared.Underlay})
+		out.add(fmt.Sprintf("oifname %s ip protocol vrrp counter name %s drop", leave, fwHALeak), "R-SW-2: vrrp must not leave on the WAN")
+		out.add(fmt.Sprintf("oifname %s udp dport %d counter name %s drop", leave, fwHAUDPPorts, fwHALeak), "R-SW-2: conntrackd sync must not leave on the WAN")
+		out.add(fmt.Sprintf("oifname %s tcp dport %d counter name %s drop", leave, shared.SyncPort, fwHALeak), "R-SW-2: guard sync must not leave on the WAN")
+		out.add(fmt.Sprintf("oifname %s ip daddr 224.0.0.0/4 counter name %s drop", leave, fwWANMcast),
+			"the ISP side hears no multicast from the box (LLMNR, mDNS, IGMP)")
+	}
+
+	// nat
+	pre := newChain("prerouting", "type nat hook prerouting priority dstnat;", cnt)
+	wanAddrs := m.WanAddresses()
+	if m.Ha != nil && m.Wan.Addr != nil {
+		var vips []model.Iface
+		if m.Ha.VipWan != nil {
+			vips = append(vips, *m.Ha.VipWan)
+		}
+		for _, a := range append(vips, m.Ha.VipSecondary...) {
+			if m.Wan.Addr.Net.Contains(a.Addr) {
+				wanAddrs = append(wanAddrs, a.Addr)
+			}
+		}
+	}
+	wanAddrs = uniqAddrs(wanAddrs)
+	for _, pf := range m.Firewall.PortForwards {
+		match := fmt.Sprintf(`iifname "%s" `, wan)
+		if pf.WanIP != nil {
+			match += fmt.Sprintf("ip daddr %s ", pf.WanIP)
+		} else if len(wanAddrs) > 0 {
+			match += "ip daddr " + "{ " + joinStr(wanAddrs) + " }" + " "
+		}
+		pre.add(fmt.Sprintf("%s%s dport %d counter dnat ip to %s:%d", match, pf.Proto, pf.Port, pf.To, pf.ToPort), pfLabel(pf))
+	}
+
+	post := newChain("postrouting", "type nat hook postrouting priority srcnat;", cnt)
+	for _, pin := range m.Firewall.Snat { // first: a pinned host must not fall into a broader rule
+		post.add(fmt.Sprintf(`oifname "%s" ip saddr %s counter snat ip to %s`, wan, pin.Src, pin.WanIP), fmt.Sprintf("pinned: %s -> %s", pin.Src, pin.WanIP))
+	}
+	var keys []string
+	egress := map[string][]netip.Prefix{}
+	for _, u := range units {
+		if !u.policy.HasInternet() {
+			continue
+		}
+		key := natSource(m)
+		if u.policy.EgressIP != nil {
+			key = u.policy.EgressIP.String()
+		}
+		var targets []netip.Prefix
+		if u.peer != nil {
+			targets = u.peer.Networks()
+		} else {
+			for _, p := range u.t.Peers {
+				if p.Policy == nil {
+					targets = append(targets, p.Networks()...)
+				}
+			}
+		}
+		if _, ok := egress[key]; !ok {
+			keys = append(keys, key)
+		}
+		egress[key] = append(egress[key], targets...)
+	}
+	for _, key := range keys {
+		nets := egress[key]
+		if len(nets) == 0 {
+			continue
+		}
+		nat, why := "masquerade", "vpn internet egress"
+		if key != "" {
+			nat, why = "snat ip to "+key, "vpn internet egress via "+key
+		}
+		post.add(fmt.Sprintf(`oifname "%s" ip saddr %s counter %s`, wan, fwNets(nets), nat), why)
+	}
+	if len(toWan) > 0 {
+		nat := "masquerade"
+		if s := natSource(m); s != "" {
+			nat = "snat ip to " + s
+		}
+		post.add(fmt.Sprintf(`oifname "%s" ip saddr @lan_nets counter %s`, wan, nat), "lan -> wan")
+	}
+
+	var chains []*fwChain
+	if len(asp.rules) > 0 {
+		chains = append(chains, asp)
+	}
+	chains = append(chains, inp, fwd, out, dl)
+	chains = append(chains, polChains...)
+	if len(pre.rules) > 0 {
+		chains = append(chains, pre)
+	}
+	if len(post.rules) > 0 {
+		chains = append(chains, post)
+	}
+	for _, c := range chains {
+		lines = append(lines, c.render()...)
+	}
+	lines = append(lines, "}")
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func uniqAddrs(l []netip.Addr) []netip.Addr {
+	seen := map[netip.Addr]bool{}
+	var out []netip.Addr
+	for _, a := range l {
+		if !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// buildHold renders /etc/dmz/nftables.hold: nothing forwarded, nothing accepted from outside but what is needed to reach the box and
+// to bring the network up (R-FW-1, R-SEC-26 hold_ssh). The real ruleset replaces it atomically; when it fails to load this one stays.
+func buildHold(m *model.Model) string {
+	wanGroup := []string{m.Wan.Name}
+	if m.Wan.IPv6 != nil && m.Wan.IPv6.Mode == "tunnel" {
+		wanGroup = append(wanGroup, m.Wan.TunnelName())
+	}
+	if m.Ha != nil && m.Ha.Shared != nil { // the physical NIC under the shared WAN faces the ISP too
+		wanGroup = append(wanGroup, m.Ha.Shared.Underlay)
+	}
+	ssh := ""
+	switch m.Firewall.HoldSSH {
+	case "all":
+		ssh = "tcp dport 22 accept"
+	case "lan":
+		ssh = "iifname != " + fwIfs(wanGroup) + " tcp dport 22 accept"
+	}
+	lines := []string{
+		"# Generated by dmz-formula. The hold ruleset: fail closed until /etc/dmz/nftables.nft is loaded.",
+		"# ssh while it is in force (firewall.hold_ssh): " + m.Firewall.HoldSSH,
+		"table inet " + fwTable,
+		"delete table inet " + fwTable,
+		"table inet " + fwTable + " {",
+		"    chain input {",
+		"        type filter hook input priority filter; policy drop;",
+		`        iif "lo" accept`,
+		"        ct state invalid drop",
+		"        ct state established,related accept",
+		"        meta l4proto icmp icmp type echo-request limit rate 5/second accept",
+		"        meta l4proto ipv6-icmp icmpv6 type { echo-request, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, " +
+			"nd-neighbor-advert, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } limit rate 50/second accept",
+		"        udp sport 67 udp dport 68 accept          # a DHCPv4 client's answers: networkd has to be able to get its lease",
+		"        udp sport 547 udp dport 546 accept        # and DHCPv6",
+	}
+	if ssh != "" {
+		lines = append(lines, "        "+ssh)
+	}
+	lines = append(lines, "    }", "    chain forward {", "        type filter hook forward priority filter; policy drop;", "    }", "}")
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func renderFirewall(m *model.Model, p *plan.Plan) {
+	p.AddPackage("nftables")
+	p.AddFile(paths.NftHold, buildHold(m), plan.Component("hold"), plan.Mode(0o644), plan.Validate("/usr/bin/nft -c -f %s"))
+	p.AddFile(fwHoldUnit,
+		"# Generated by dmz-formula: the hold ruleset first, then the real one. A real ruleset that fails to load fails the\n"+
+			"# unit (systemctl --failed) and leaves the hold in force.\n"+
+			"[Service]\n"+
+			"ExecStart=\n"+
+			"ExecStart=/usr/bin/nft -f "+paths.NftHold+"\n"+
+			"ExecStart=/bin/sh -c 'test ! -e "+paths.NftFile+" || exec /usr/bin/nft -f "+paths.NftFile+"'\n",
+		plan.Component("hold"), plan.Mode(0o644), plan.Notify("daemon-reload"))
+	p.AddService("nftables.service", "hold", true, "")
+	p.Own(paths.NftHold, fwHoldUnit)
+	p.AddFile(paths.NftFile, buildFirewall(m), plan.Component("firewall"), plan.Mode(0o644), plan.Notify("reload nftables"),
+		plan.Validate("/usr/bin/nft -c -f %s"))
+	p.AddFile(paths.NftConf,
+		"#!/usr/bin/nft -f\n# Generated by dmz-formula: loads only its own table.\n"+`include "`+paths.NftFile+`"`+"\n",
+		plan.Component("firewall"), plan.Mode(0o644), plan.Notify("reload nftables"))
+	// a oneshot loader: enable it for boot, never ask for "started", or every apply reports a change
+	p.AddService("nftables.service", "firewall", true, "")
+	p.Own(paths.NftFile)
+}
