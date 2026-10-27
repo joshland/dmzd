@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package render
+
+import (
+	"strconv"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+// The shared WAN port of an HA pair (R-SW-*): rendered only with ha.wan.shared (R-SW-12).
+const (
+	sharedwanHaDir        = "/usr/lib/dmz/ha"
+	sharedwanWanSh        = sharedwanHaDir + "/wan.sh"
+	sharedwanHook         = sharedwanHaDir + "/dhcpcd-hook.sh"
+	sharedwanCheck        = sharedwanHaDir + "/wan-check.sh"
+	sharedwanGuardUnit    = "/etc/systemd/system/dmz-ha-guard.service"
+	sharedwanGuardBin     = "/usr/bin/dmz-ha-guard"
+	sharedwanGuardSetting = "/etc/dmz/ha-guard.json"
+	sharedwanWanMetric    = 10
+)
+
+// Constants other renderers (keepalived) refer to.
+const (
+	SharedWanCheck = sharedwanCheck
+	SharedWanWanSh = sharedwanWanSh
+)
+
+var sharedwanGarpAt = []int{0, 1, 2, 30} // R-SW-11: exactly four per pivot
+
+func init() { Register("sharedwan", renderSharedwan) }
+
+func sharedwanFill(tmpl string, kv ...string) string {
+	return strings.NewReplacer(kv...).Replace(tmpl)
+}
+
+func sharedwanCommon(m *model.Model) []string {
+	return []string{
+		"@@WAN_SH@@", sharedwanWanSh, "@@HOOK@@", sharedwanHook, "@@GUARD_BIN@@", sharedwanGuardBin,
+		"@@WAN_METRIC@@", strconv.Itoa(sharedwanWanMetric),
+		"@@paths_HA_LEASE_ENV@@", paths.HALeaseEnv, "@@paths_STATE_DIR@@", paths.StateDir,
+		"@@paths_HA_ACK_FILE@@", paths.HAAckFile, "@@paths_HA_GARP_FILE@@", paths.HAGarpFile,
+		"@@paths_HA_PIVOT_FILE@@", paths.HAPivotFile, "@@paths_DHCPCD_BIN@@", paths.DhcpcdBin,
+		"@@paths_DHCPCD_CONF@@", paths.DhcpcdConf, "@@paths_DHCPCD_LEASE_DIR@@", paths.DhcpcdLeaseDir,
+		"@@w@@", m.Wan.Name, "@@m_wan_name@@", m.Wan.Name,
+	}
+}
+
+// sharedwanDhcpcdConf: R-SW-6 (the one dhcpcd instance); wan.dhcp_servers pin the accepted servers.
+func sharedwanDhcpcdConf(m *model.Model) string {
+	pins := ""
+	for _, a := range m.Wan.DHCPServers {
+		pins += "whitelist " + a.String() + "\n"
+	}
+	if pins != "" {
+		pins = "# whitelist: wan.dhcp_servers, the only servers whose offers are accepted\n" + pins
+	}
+	return sharedwanFill(sharedwan_dhcpcd_conf, append(sharedwanCommon(m), "@@pins@@", pins)...)
+}
+
+func sharedwanWanScript(m *model.Model) string {
+	sh := m.Ha.Shared
+	announce, call := "", ""
+	if sh.UnderlayAddr != nil {
+		announce = "# announce the underlay's own address from the underlay (its own MAC); not counted in $GARP, that is the WAN address's R-SW-11 count\n" +
+			"announce_underlay() {\n    ( /usr/bin/arping -U -c 2 -I $UNDER " + sh.UnderlayAddr.Addr.String() + " >/dev/null 2>&1 & )\n}\n\n"
+		call = "    announce_underlay\n"
+	}
+	var at []string
+	for _, t := range sharedwanGarpAt {
+		at = append(at, strconv.Itoa(t))
+	}
+	return sharedwanFill(sharedwan_wan_script, append(sharedwanCommon(m),
+		"@@sh_underlay@@", sh.Underlay, "@@sh_mac@@", sh.Mac, "@@at@@", strings.Join(at, " "),
+		"@@announce@@", announce, "@@call@@", call)...)
+}
+
+// sharedwanGuardSettings is json.dumps(d, indent=2, sort_keys=True) of the guard's view of gateway.yml.
+func sharedwanGuardSettings(m *model.Model) string {
+	sh := m.Ha.Shared
+	var witness, window any
+	if sh.Witness != nil {
+		witness = sh.Witness.String()
+	}
+	if sh.TakebackWindow != nil && *sh.TakebackWindow != "" {
+		window = *sh.TakebackWindow
+	} else if sh.TakebackWindow != nil {
+		window = ""
+	}
+	d := map[string]any{
+		"role": m.Ha.Role, "peer": m.Ha.Peer.String(), "ha_address": m.Ha.Link.Addr.Addr.String(),
+		"peer_lan": sh.PeerLan.String(), "witness": witness, "sync_port": sh.SyncPort, "sync_key_file": sh.SyncKeyFile,
+		"takeback": map[string]any{"mode": sh.TakebackMode, "delay": sh.TakebackDelay, "window": window, "max": sh.TakebackMax,
+			"period": sh.TakebackPeriod},
+		"wan": m.Wan.Name, "lan": m.Lan0().Name, "dhcp": len(m.DhcpLans()) > 0,
+	}
+	return pyJSONDumps(d) + "\n"
+}
+
+// renderSharedwan: R-SW-12 (nothing without ha.wan.shared), R-SW-5, R-SW-6, R-SW-11.
+func renderSharedwan(m *model.Model, p *plan.Plan) {
+	if m.Ha == nil || m.Ha.Shared == nil {
+		return
+	}
+	p.AddPackage("dhcpcd", "iputils")
+	p.Own(paths.DhcpcdConf, sharedwanGuardUnit, sharedwanGuardSetting)
+	p.AddFile(paths.DhcpcdConf, sharedwanDhcpcdConf(m), plan.Component("ha"))
+	p.AddFile(sharedwanWanSh, sharedwanWanScript(m), plan.Mode(0o755), plan.Component("ha"))
+	p.AddFile(sharedwanHook, sharedwanFill(sharedwan_hook_script, sharedwanCommon(m)...), plan.Mode(0o755), plan.Component("ha"))
+	p.AddFile(sharedwanCheck, sharedwanFill(sharedwan_check_script, sharedwanCommon(m)...), plan.Mode(0o755), plan.Component("ha"))
+	p.AddFile(sharedwanGuardUnit, sharedwanFill(sharedwan_guard_unit, sharedwanCommon(m)...), plan.Component("ha"),
+		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
+	p.AddFile(sharedwanGuardSetting, sharedwanGuardSettings(m), plan.Component("ha"), plan.Notify("reload dmz-ha-guard"))
+	p.AddService("dmz-ha-guard.service", "ha", true, "started")
+}
