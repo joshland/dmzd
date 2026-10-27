@@ -47,6 +47,12 @@ Escalate with a decision record, never a loose question in a comment: copy `../d
 (next free id in its area), add the row to the Open table of `../dmz-formula/docs/OPEN-QUESTIONS.md`, and commit those two files in the formula repository on
 their own (`docs: raise <id> [skip ci]`). That is the only change this session makes in `../dmz-formula`. Keep working on something else while it is open.
 
+## Bug reports
+
+A defect found in the formula goes in `bug_reports/report-NN.md` (next free number, format in `bug_reports/README.md`), in this repository **and**
+in `../dmz-formula/bug_reports/`, byte for byte. Keep the two directories identical (`diff -r bug_reports ../dmz-formula/bug_reports`).
+Writing the formula's copy is the owner's instruction for this directory only; commit in the formula repository only when the owner says so.
+
 ## Git
 
 - Commit in small, reviewable steps; one task of docs/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
