@@ -32,7 +32,7 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
   docs/DEPS.md. Then every reference example validates against `reference/gateway.schema.json` (a JSON Schema 2020-12 library, also in DEPS.md). Null and non-string handling follows the reference as pinned; Q-CFG-2/3 change it in the formula first.
 - [x] **T2 Validation** (02, R-VAL-1 to 432; 11.2 for the shared WAN). Every error golden passes, in order. The error format is `<path>: <text>`. Then differential
   tests on mutated configs. Needs T1.
-- [ ] **T3 The derived model** (01 section 4, R-CFG-30 onwards: parsing helpers, zone names, devices, default MACs, namespace names, address sets). Typed Go structs; no renderer reads raw YAML.
+- [x] **T3 The derived model** (01 section 4, R-CFG-30 onwards: parsing helpers, zone names, devices, default MACs, namespace names, address sets). Typed Go structs; no renderer reads raw YAML.
 - [ ] **T4 The plan** (12.1, 12.2; 16). The Plan type: files (path, content, mode, owner, group, component, notify, validate), services (name, component,
   enabled, state), packages, owned globs, VPN namespaces; serialised exactly as `plan.json` (see `../dmz-formula/tests/test_golden_v1.py` `snapshot`). `dmzd render
   --config F --out DIR` writes the golden layout.

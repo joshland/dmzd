@@ -13,4 +13,5 @@ Start with [CLAUDE.md](CLAUDE.md) (rules), [docs/PLAN.md](docs/PLAN.md) (task or
   example until `golden.RenderFunc` / `golden.ErrorsFunc` are set by the implementation (T2, T4, T5).
 - `tools/yamldump.py FILE...`: PyYAML's load of each file, the oracle of the loader's differential test.
 - `tools/pyvalidate.py FILE...`: the formula's `validate` on many configs in one process, the oracle of the validator's differential test (`DMZ_DIFF_FULL=1` runs all ~13000 mutations).
+- `tools/pymodel.py FILE...`: the formula's resolved model (fields and derived properties) as JSON, the oracle of `internal/model`'s differential test.
 - `tools/pyref.py render CONFIG OUTDIR` / `tools/pyref.py validate CONFIG`: what the formula does for any config (`--formula DIR` or `$FORMULA`).

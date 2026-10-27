@@ -1,0 +1,593 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package model is the typed, resolved view of a validated gateway.yml (spec file 01, section 4: R-CFG-29 to R-CFG-45).
+// Renderers and the CLI work from it, never from the raw document, so that defaults and derived values live in one place.
+// The json tags are the field names of the formula's model (dmz/model.py); they are what the differential test compares.
+package model
+
+import (
+	"fmt"
+	"net/netip"
+	"strconv"
+)
+
+// Iface is an address with its prefix, host bits kept (the formula's IPv4Interface / IPv6Interface).
+type Iface struct {
+	Addr netip.Addr
+	Net  netip.Prefix // masked
+}
+
+func (i Iface) String() string { return i.Addr.String() + "/" + strconv.Itoa(i.Net.Bits()) }
+
+// MarshalText makes an Iface print as `addr/len`.
+func (i Iface) MarshalText() ([]byte, error) { return []byte(i.String()), nil }
+
+// Link is a physical interface: wan, lan, ha.
+type Link struct {
+	Name      string  `json:"name"`
+	Mac       string  `json:"mac"`
+	Addr      *Iface  `json:"addr"` // nil only for a DHCP WAN
+	Secondary []Iface `json:"secondary"`
+	MatchName *string `json:"match_name"` // kernel name, when matched by name instead of MAC
+	Via       *string `json:"via"`        // the declared `links:` entry this interface sits on (then Mac and MatchName are empty)
+}
+
+// Member is one member of a bond or bridge.
+type Member struct {
+	Link      *string `json:"link"`
+	Mac       string  `json:"mac"`
+	MatchName *string `json:"match_name"`
+	Vlans     []int64 `json:"vlans"`
+	Pvid      *int64  `json:"pvid"`
+	Untagged  []int64 `json:"untagged"`
+}
+
+// NetLink is a declared layer-2 device: ethernet, bond, bridge or vlan (R-CFG-42).
+type NetLink struct {
+	Name          string   `json:"name"`
+	Kind          string   `json:"kind"`
+	MTU           *int64   `json:"mtu"`
+	Mac           string   `json:"mac"`
+	MatchName     *string  `json:"match_name"`
+	Mode          *string  `json:"mode"`
+	LacpRate      *string  `json:"lacp_rate"`
+	Hash          *string  `json:"hash"`
+	Miimon        *int64   `json:"miimon"`
+	Primary       *string  `json:"primary"`
+	Members       []Member `json:"members"`
+	Stp           bool     `json:"stp"`
+	VlanFiltering bool     `json:"vlan_filtering"`
+	Parent        *string  `json:"parent"`
+	Vid           *int64   `json:"vid"`
+}
+
+type Reservation struct {
+	Hostname *string    `json:"hostname"`
+	Mac      string     `json:"mac"`
+	IP       netip.Addr `json:"ip"`
+}
+
+// IPRange is the DHCP range, first and last address; it prints as a two-element list.
+type IPRange struct{ Lo, Hi netip.Addr }
+
+func (r IPRange) MarshalJSON() ([]byte, error) {
+	return []byte(fmt.Sprintf(`["%s","%s"]`, r.Lo, r.Hi)), nil
+}
+
+type Dhcp struct {
+	Enabled      bool          `json:"enabled"`
+	Range        *IPRange      `json:"range"`
+	LeaseTime    int64         `json:"lease_time"`
+	Reservations []Reservation `json:"reservations"`
+}
+
+type Dns struct {
+	Enabled        bool         `json:"enabled"`
+	Forwarders     []netip.Addr `json:"forwarders"`
+	QueryLog       bool         `json:"query_log"`
+	QueryLogRetain string       `json:"query_log_retain"` // "14d" / "48h"
+	Policy         string       `json:"policy"`           // full | local
+	RegisterLeases bool         `json:"register_leases"`
+}
+
+// RetainHours is the query log retention in hours (R-CFG-34).
+func (d Dns) RetainHours() int {
+	n, _ := strconv.Atoi(d.QueryLogRetain[:len(d.QueryLogRetain)-1])
+	if d.QueryLogRetain[len(d.QueryLogRetain)-1] == 'd' {
+		return n * 24
+	}
+	return n
+}
+
+// HostOverride is a dns.overrides.hosts entry: a name answered by the box itself.
+type HostOverride struct {
+	Name  string       `json:"name"` // lower case, trailing dot
+	Addrs []netip.Addr `json:"addrs"`
+	Only  []string     `json:"only"`
+}
+
+// ZoneOverride is a dns.overrides.zones entry: a zone forwarded elsewhere or blocked.
+type ZoneOverride struct {
+	Zone      string       `json:"zone"` // lower case, trailing dot
+	Forward   []netip.Addr `json:"forward"`
+	Via       *string      `json:"via"`
+	Action    *string      `json:"action"`
+	Address   *netip.Addr  `json:"address"`
+	Only      []string     `json:"only"`
+	OnFailure string       `json:"on_failure"`
+	Source    *netip.Addr  `json:"source"`
+}
+
+// DnsConf is the box-wide `dns:` section.
+type DnsConf struct {
+	Mode    string         `json:"mode"`
+	Servers []netip.Addr   `json:"servers"`
+	Dnssec  bool           `json:"dnssec"`
+	Retain  *string        `json:"retain"` // dns.log.retain; nil = the longest lan.dns.query_log_retain
+	Hosts   []HostOverride `json:"hosts"`
+	Zones   []ZoneOverride `json:"zones"`
+}
+
+type BrokerUpdate struct {
+	TunnelID     string `json:"tunnel_id"`
+	Username     string `json:"username"`
+	PasswordFile string `json:"password_file"`
+	URL          string `json:"url"`
+}
+
+// Tunnel6 is a 6in4 tunnel (type he or 6in4).
+type Tunnel6 struct {
+	Type    string        `json:"type"`
+	Server  netip.Addr    `json:"server"`
+	Client  Iface         `json:"client"`
+	Server6 netip.Addr    `json:"server6"`
+	Local   *netip.Addr   `json:"local"` // nil = follow the WAN address ("auto")
+	MTU     int64         `json:"mtu"`
+	TTL     int64         `json:"ttl"`
+	Update  *BrokerUpdate `json:"update"`
+}
+
+type WanV6 struct {
+	Mode    string      `json:"mode"` // slaac | static | tunnel
+	Addr    *Iface      `json:"addr"`
+	Gateway *netip.Addr `json:"gateway"`
+	Tunnel  *Tunnel6    `json:"tunnel"`
+}
+
+type LanV6 struct {
+	Prefix netip.Prefix `json:"prefix"`
+	Addr   Iface        `json:"addr"` // this node's own address in the prefix
+	Vip    *Iface       `json:"vip"`  // HA: the shared gateway address (ha.vip.lan6)
+	Ra     bool         `json:"ra"`
+	Dns    []netip.Addr `json:"dns"` // advertised as RDNSS
+}
+
+// Pinhole is a firewall.inbound entry.
+type Pinhole struct {
+	To    netip.Addr `json:"to"`
+	Proto string     `json:"proto"`
+	Ports [][2]int64 `json:"ports"`
+	Src   string     `json:"src"` // wan | any
+}
+
+type Wan struct {
+	Link
+	IPv6        *WanV6       `json:"ipv6"`
+	Mode        string       `json:"mode"` // gateway | bird
+	DHCP        bool         `json:"dhcp"`
+	Gateway     *netip.Addr  `json:"gateway"`
+	Dns         []netip.Addr `json:"dns"`
+	DHCPServers []netip.Addr `json:"dhcp_servers"`
+}
+
+// TunnelName is the 6in4 device of a WAN: he-<wan> (R-CFG-29).
+func (w *Wan) TunnelName() string { return "he-" + w.Name }
+
+type Lan struct {
+	Link
+	Mode    string   `json:"mode"` // flat | bird
+	Domain  *string  `json:"domain"`
+	Dhcp    Dhcp     `json:"dhcp"`
+	Dns     Dns      `json:"dns"`
+	Vip     *Iface   `json:"vip"`  // shared LAN address when HA is on (first zone only)
+	Zone    string   `json:"zone"` // the zone name
+	IPv6    *LanV6   `json:"ipv6"`
+	ToWan   *bool    `json:"to_wan"`   // per-zone override of firewall.lan_to_wan
+	ToLocal []string `json:"to_local"` // per-zone override of firewall.lan_to_local; nil = the global value
+}
+
+// ServiceIP is the address clients use as router and DNS server (the VIP under HA).
+func (l *Lan) ServiceIP() netip.Addr {
+	if l.Vip != nil {
+		return l.Vip.Addr
+	}
+	return l.Addr.Addr
+}
+
+// Networks is the network of the address, then those of the secondaries, without duplicates.
+func (l *Lan) Networks() []netip.Prefix {
+	nets := []netip.Prefix{l.Addr.Net}
+	for _, s := range l.Secondary {
+		if !containsPrefix(nets, s.Net) {
+			nets = append(nets, s.Net)
+		}
+	}
+	return nets
+}
+
+func containsPrefix(l []netip.Prefix, p netip.Prefix) bool {
+	for _, x := range l {
+		if x == p {
+			return true
+		}
+	}
+	return false
+}
+
+// SharedWan is ha.wan.shared (R-CFG-38): one MAC and one DHCP address for the pair.
+type SharedWan struct {
+	Mac             string         `json:"mac"`
+	Underlay        string         `json:"underlay"`
+	PeerLan         netip.Addr     `json:"peer_lan"`
+	Witness         *netip.Addr    `json:"witness"`
+	UnderlayAddr    *Iface         `json:"underlay_addr"`
+	UnderlayGateway *netip.Addr    `json:"underlay_gateway"`
+	UnderlayRoutes  []netip.Prefix `json:"underlay_routes"`
+	TakebackMode    string         `json:"takeback_mode"`
+	TakebackDelay   int64          `json:"takeback_delay"`
+	TakebackWindow  *string        `json:"takeback_window"` // "HH:MM-HH:MM"
+	TakebackMax     int64          `json:"takeback_max"`
+	TakebackPeriod  int64          `json:"takeback_period"`
+	SyncPort        int64          `json:"sync_port"`
+	SyncKeyFile     string         `json:"sync_key_file"`
+}
+
+type Ha struct {
+	Role         string     `json:"role"`
+	Link         Link       `json:"link"`
+	Peer         netip.Addr `json:"peer"`
+	VipWan       *Iface     `json:"vip_wan"`
+	VipLan       Iface      `json:"vip_lan"`
+	VipSecondary []Iface    `json:"vip_secondary"`
+	Vrid         int64      `json:"vrid"`
+	SecretFile   string     `json:"secret_file"`
+	Preempt      bool       `json:"preempt"`
+	Shared       *SharedWan `json:"shared"`
+}
+
+func (h *Ha) IsPrimary() bool { return h.Role == "primary" }
+
+type Bird struct {
+	RouterID   netip.Addr `json:"router_id"`
+	ConfigFile string     `json:"config_file"`
+	LocalASN   *int64     `json:"local_asn"`
+}
+
+type Performance struct {
+	Flowtable    bool   `json:"flowtable"`
+	RuleCounters bool   `json:"rule_counters"`
+	ConntrackMax *int64 `json:"conntrack_max"`
+	Queues       *int64 `json:"queues"`
+}
+
+type PortForward struct {
+	Proto  string      `json:"proto"`
+	Port   int64       `json:"port"`
+	To     netip.Addr  `json:"to"`
+	ToPort int64       `json:"to_port"`
+	WanIP  *netip.Addr `json:"wan_ip"`
+}
+
+type SnatPin struct {
+	Src   netip.Prefix `json:"src"`
+	WanIP netip.Addr   `json:"wan_ip"`
+}
+
+// ZoneRule is a firewall.zones entry: traffic from one LAN zone to another.
+type ZoneRule struct {
+	Src    string `json:"src"`
+	Dst    string `json:"dst"`
+	Action string `json:"action"` // allow | deny
+}
+
+type Firewall struct {
+	LanToWan     bool          `json:"lan_to_wan"`
+	WanToLocal   []string      `json:"wan_to_local"`
+	LanToLocal   []string      `json:"lan_to_local"`
+	PortForwards []PortForward `json:"port_forwards"`
+	AllowLockout bool          `json:"allow_lockout"`
+	Snat         []SnatPin     `json:"snat"`
+	Zones        []ZoneRule    `json:"zones"`
+	Inbound      []Pinhole     `json:"inbound"`
+	HoldSSH      string        `json:"hold_ssh"`
+	BetweenZones string        `json:"between_zones"`
+}
+
+// Rule is a VPN policy rule. Kind is lan, internet, tunnel or net; Value is the tunnel name (string) or the network (netip.Prefix).
+type Rule struct {
+	Action string     `json:"action"` // permit | deny
+	Kind   string     `json:"kind"`
+	Value  any        `json:"value"`
+	Proto  *string    `json:"proto"`
+	Ports  [][2]int64 `json:"ports"`
+}
+
+// Describe is the text form of R-CFG-33: `<action> <target>[ <proto>[/<ports>]]`.
+func (r Rule) Describe() string {
+	tgt := "lan"
+	switch r.Kind {
+	case "internet":
+		tgt = "internet"
+	case "tunnel", "net":
+		tgt = fmt.Sprint(r.Value)
+	}
+	s := r.Action + " " + tgt
+	if r.Proto != nil && *r.Proto != "" {
+		s += " " + *r.Proto
+		if len(r.Ports) > 0 {
+			s += "/"
+			for i, p := range r.Ports {
+				if i > 0 {
+					s += ","
+				}
+				if p[0] == p[1] {
+					s += strconv.FormatInt(p[0], 10)
+				} else {
+					s += strconv.FormatInt(p[0], 10) + "-" + strconv.FormatInt(p[1], 10)
+				}
+			}
+		}
+	}
+	return s
+}
+
+type Policy struct {
+	Default              string      `json:"default"` // allow | deny
+	Rules                []Rule      `json:"rules"`
+	InboundDefault       string      `json:"inbound_default"`
+	InboundRules         []Rule      `json:"inbound_rules"` // `from` stored in Rule.Kind/Value
+	EgressIP             *netip.Addr `json:"egress_ip"`
+	InternetAllowPrivate bool        `json:"internet_allow_private"`
+}
+
+// InternetRules are the permit rules to the internet.
+func (p *Policy) InternetRules() []Rule {
+	var out []Rule
+	for _, r := range p.Rules {
+		if r.Kind == "internet" && r.Action == "permit" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (p *Policy) HasInternet() bool { return len(p.InternetRules()) > 0 }
+
+// InternetFull reports an unrestricted `permit internet` rule (no proto/ports).
+func (p *Policy) InternetFull() bool {
+	for _, r := range p.InternetRules() {
+		if r.Proto == nil || *r.Proto == "" {
+			return true
+		}
+	}
+	return false
+}
+
+type Peer struct {
+	Name      string         `json:"name"`
+	IP        *netip.Addr    `json:"ip"`
+	PublicKey string         `json:"public_key"`
+	Endpoint  *string        `json:"endpoint"`
+	Prefixes  []netip.Prefix `json:"prefixes"`
+	Routing   string         `json:"routing"`
+	BgpASN    *int64         `json:"bgp_asn"`
+	BgpSource netip.Addr     `json:"bgp_source"`
+	Policy    *Policy        `json:"policy"`
+	Tunnel    string         `json:"tunnel"`
+}
+
+// Site reports a site-to-site peer (it has remote prefixes).
+func (p *Peer) Site() bool { return len(p.Prefixes) > 0 }
+
+// Networks are the source networks the peer may use through the tunnel: <ip>/32, then the remote prefixes.
+func (p *Peer) Networks() []netip.Prefix {
+	var out []netip.Prefix
+	if p.IP != nil {
+		out = append(out, netip.PrefixFrom(*p.IP, 32))
+	}
+	return append(out, p.Prefixes...)
+}
+
+type Tunnel struct {
+	Name            string       `json:"name"`
+	Namespace       string       `json:"namespace"`
+	Group           string       `json:"group"` // the vpn: key it was declared under
+	ListenPort      int64        `json:"listen_port"`
+	Addr            Iface        `json:"addr"`
+	Endpoint        *string      `json:"endpoint"`
+	Dns             []netip.Addr `json:"dns"`
+	ClientIsolation bool         `json:"client_isolation"`
+	Isolated        bool         `json:"isolated"`
+	Policy          Policy       `json:"policy"`
+	Peers           []*Peer      `json:"peers"`
+}
+
+// KeyDir is the directory of the tunnel's WireGuard keys.
+func (t *Tunnel) KeyDir() string { return "/etc/dmz/wg/" + t.Name }
+
+// EffectivePolicy is the peer's own policy, else the tunnel's (no merging).
+func (t *Tunnel) EffectivePolicy(p *Peer) *Policy {
+	if p.Policy != nil {
+		return p.Policy
+	}
+	return &t.Policy
+}
+
+// Networks is every prefix reachable behind the tunnel.
+func (t *Tunnel) Networks() []netip.Prefix {
+	var out []netip.Prefix
+	for _, p := range t.Peers {
+		out = append(out, p.Networks()...)
+	}
+	return out
+}
+
+type Namespace struct {
+	Name     string       `json:"name"`
+	Group    string       `json:"group"`
+	Transit  netip.Prefix `json:"transit"`
+	Isolated bool         `json:"isolated"`
+	Tunnels  []*Tunnel    `json:"tunnels"`
+}
+
+// HostIP is the first host of the transit /30, NsIP the second (R-CFG-40).
+func (n *Namespace) HostIP() netip.Addr { return n.Transit.Masked().Addr().Next() }
+func (n *Namespace) NsIP() netip.Addr   { return n.HostIP().Next() }
+
+// VethHost is the host end of the veth pair, VethNS the namespace end, Unit the systemd unit.
+func (n *Namespace) VethHost() string { return "vh-" + n.Name }
+func (n *Namespace) VethNS() string   { return "host0" }
+func (n *Namespace) Unit() string     { return "dmz-vpn@" + n.Name + ".service" }
+
+// Model is the whole resolved configuration.
+type Model struct {
+	Hostname      string       `json:"hostname"`
+	Wan           *Wan         `json:"wan"`
+	Lans          []*Lan       `json:"lans"` // every LAN zone, in file order; the first is the one HA, VPN and bird refer to
+	Ha            *Ha          `json:"ha"`
+	Bird          *Bird        `json:"bird"`
+	Firewall      Firewall     `json:"firewall"`
+	NflogGroup    int64        `json:"nflog_group"`
+	Namespaces    []*Namespace `json:"namespaces"`
+	MonitorDetail bool         `json:"monitor_detail"`
+	NflogRate     *int64       `json:"nflog_rate"` // pkts/s cap on the nflog copy of drops; 0 = unlimited; nil renders no limit
+	Performance   Performance  `json:"performance"`
+	Links         []NetLink    `json:"links"`
+	DnsConf       DnsConf      `json:"dnsconf"`
+
+	// Raw is the validated document. Only code that has no model field yet (the CLI) reads it; renderers do not.
+	Raw any `json:"-"`
+}
+
+// Lan0 is the first LAN zone.
+func (m *Model) Lan0() *Lan { return m.Lans[0] }
+
+// LanNetworks is every network on every LAN, without duplicates.
+func (m *Model) LanNetworks() []netip.Prefix {
+	var out []netip.Prefix
+	for _, l := range m.Lans {
+		for _, n := range l.Networks() {
+			if !containsPrefix(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// IPv6On reports that the WAN or any zone uses IPv6.
+func (m *Model) IPv6On() bool {
+	if m.Wan.IPv6 != nil {
+		return true
+	}
+	for _, l := range m.Lans {
+		if l.IPv6 != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// DhcpLans are the zones Kea answers on: DHCP enabled and `dhcp` among what the zone may ask of the box (R-CFG-44).
+func (m *Model) DhcpLans() []*Lan {
+	var out []*Lan
+	for _, l := range m.Lans {
+		svc := m.Firewall.LanToLocal
+		if l.ToLocal != nil {
+			svc = l.ToLocal
+		}
+		has := false
+		for _, s := range svc {
+			if s == "dhcp" {
+				has = true
+			}
+		}
+		if l.Dhcp.Enabled && has {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Zone is the LAN zone of that name, or nil.
+func (m *Model) Zone(name string) *Lan {
+	for _, l := range m.Lans {
+		if l.Zone == name {
+			return l
+		}
+	}
+	return nil
+}
+
+// Netlink is the declared link of that name, or nil.
+func (m *Model) Netlink(name string) *NetLink {
+	for i := range m.Links {
+		if m.Links[i].Name == name {
+			return &m.Links[i]
+		}
+	}
+	return nil
+}
+
+// Tunnels lists every tunnel in namespace order.
+func (m *Model) Tunnels() []*Tunnel {
+	var out []*Tunnel
+	for _, ns := range m.Namespaces {
+		out = append(out, ns.Tunnels...)
+	}
+	return out
+}
+
+func (m *Model) Tunnel(name string) *Tunnel {
+	for _, t := range m.Tunnels() {
+		if t.Name == name {
+			return t
+		}
+	}
+	return nil
+}
+
+func (m *Model) Namespace(name string) *Namespace {
+	for _, n := range m.Namespaces {
+		if n.Name == name {
+			return n
+		}
+	}
+	return nil
+}
+
+// NsOf is the namespace a tunnel lives in.
+func (m *Model) NsOf(t *Tunnel) *Namespace { return m.Namespace(t.Namespace) }
+
+func (m *Model) UsesBird() bool { return m.Bird != nil }
+
+// WanAddresses are the primary WAN address (if static) then the secondaries.
+func (m *Model) WanAddresses() []netip.Addr {
+	var out []netip.Addr
+	if m.Wan.Addr != nil {
+		out = append(out, m.Wan.Addr.Addr)
+	}
+	for _, s := range m.Wan.Secondary {
+		out = append(out, s.Addr)
+	}
+	return out
+}
+
+// NatSource is the default masquerade source: the shared WAN address under HA, else nil (plain masquerade).
+func (m *Model) NatSource() *netip.Addr {
+	if m.Ha != nil && m.Ha.VipWan != nil {
+		a := m.Ha.VipWan.Addr
+		return &a
+	}
+	return nil
+}

@@ -1,0 +1,688 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package model
+
+import (
+	"fmt"
+	"math/big"
+	"net/netip"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
+)
+
+// ConfigError is the validation error list of a config that does not validate.
+type ConfigError struct{ Errors []string }
+
+func (e *ConfigError) Error() string { return strings.Join(e.Errors, "; ") }
+
+type dict = *config.Map
+
+var emptyDict = config.NewMap()
+
+// Resolve validates a loaded document and builds the Model (R-CFG-29 to R-CFG-45). Nothing is built for an invalid document.
+func Resolve(doc any) (m *Model, err error) {
+	if errs := validate.Validate(doc); len(errs) > 0 {
+		return nil, &ConfigError{errs}
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			m, err = nil, fmt.Errorf("model: %v", p)
+		}
+	}()
+	return resolve(doc.(dict)), nil
+}
+
+// ---- value helpers: the document is validated, so a failure here is a bug and panics (recovered by Resolve).
+
+func get(d dict, k string) any  { v, _ := d.Get(k); return v }
+func has(d dict, k string) bool { _, ok := d.Get(k); return ok }
+func getd(d dict, k string, def any) any {
+	if v, ok := d.Get(k); ok {
+		return v
+	}
+	return def
+}
+func truthy(v any) bool { return validate.Truthy(v) }
+func str(v any) string  { return validate.Str(v) }
+
+// sub is `d.get(k) or {}` for a mapping.
+func sub(d dict, k string) dict {
+	if m, ok := get(d, k).(dict); ok && truthy(m) {
+		return m
+	}
+	return emptyDict
+}
+
+// items is `d.get(k) or []` as a list (validated lists).
+func items(d dict, k string) []any {
+	if l, ok := get(d, k).([]any); ok {
+		return l
+	}
+	return nil
+}
+
+func i64(v any) int64 {
+	switch n := v.(type) {
+	case int64:
+		return n
+	case *big.Int:
+		return n.Int64()
+	}
+	panic(fmt.Sprintf("not an integer: %v", v))
+}
+
+func optI64(v any) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := i64(v)
+	return &n
+}
+
+func optStr(v any) *string {
+	if v == nil {
+		return nil
+	}
+	s := str(v)
+	return &s
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func ip4(v any) netip.Addr   { return must(validate.ParseIP4(v)) }
+func ip6(v any) netip.Addr   { return must(validate.ParseIP6(v)) }
+func ipAny(v any) netip.Addr { return must(validate.ParseAddr(v)) }
+
+func optIP4(v any) *netip.Addr {
+	if !truthy(v) {
+		return nil
+	}
+	a := ip4(v)
+	return &a
+}
+
+func iface4(v any) Iface {
+	a, n, err := validate.ParseIface4(v)
+	if err != nil {
+		panic(err)
+	}
+	return Iface{a, n}
+}
+
+func iface6(v any) Iface {
+	a, n, err := validate.ParseIface6(v)
+	if err != nil {
+		panic(err)
+	}
+	return Iface{a, n}
+}
+
+func net4(v any, strict bool) netip.Prefix { return must(validate.ParseNet4(v, strict)) }
+func mac(v any) string                     { return must(validate.NormMAC(v)) }
+
+func addrs4(l []any) []netip.Addr {
+	out := []netip.Addr{}
+	for _, x := range l {
+		out = append(out, ip4(x))
+	}
+	return out
+}
+
+func ifaces4(l []any) []Iface {
+	out := []Iface{}
+	for _, x := range l {
+		out = append(out, iface4(x))
+	}
+	return out
+}
+
+func strList(v any) []string {
+	out := []string{}
+	if l, ok := v.([]any); ok {
+		for _, x := range l {
+			out = append(out, str(x))
+		}
+	}
+	return out
+}
+
+// ---- resolve
+
+func resolve(cfg dict) *Model {
+	w := get(cfg, "wan").(dict)
+	secs := func(d dict) []Iface { return ifaces4(items(d, "secondary")) }
+
+	wan := &Wan{Link: physLink(w, "wan0"), Mode: str(getd(w, "mode", "gateway"))}
+	wan.Secondary = secs(w)
+	wan.DHCP = pyEqStr(get(w, "address"), "dhcp")
+	if !wan.DHCP {
+		a := iface4(get(w, "address"))
+		wan.Addr = &a
+	}
+	wan.Gateway = optIP4(get(w, "gateway"))
+	wan.Dns = addrs4(items(w, "dns"))
+	wan.IPv6 = wan6(get(w, "ipv6"))
+	wan.DHCPServers = addrs4(items(w, "dhcp_servers"))
+
+	var rawLans []any
+	if l, ok := get(cfg, "lan").([]any); ok {
+		rawLans = l
+	} else {
+		rawLans = []any{get(cfg, "lan")}
+	}
+	lans := make([]*Lan, len(rawLans))
+	for i, x := range rawLans {
+		lans[i] = resolveLan(x.(dict), secs)
+	}
+	lan := lans[0]
+
+	var ha *Ha
+	if h, ok := get(cfg, "ha").(dict); ok && truthy(get(h, "enabled")) {
+		ha = resolveHA(h, wan, lan)
+	}
+
+	var bird *Bird
+	if b, ok := get(cfg, "bird").(dict); ok && truthy(b) {
+		bird = &Bird{RouterID: ip4(get(b, "router_id")), ConfigFile: str(get(b, "config_file")), LocalASN: optI64(get(b, "local_asn"))}
+	}
+
+	m := &Model{
+		Hostname: str(get(cfg, "hostname")), Wan: wan, Lans: lans, Ha: ha, Bird: bird,
+		Firewall: resolveFirewall(sub(cfg, "firewall")), Raw: cfg,
+		Links: []NetLink{},
+	}
+	mon := sub(cfg, "monitor")
+	m.NflogGroup = i64(getd(mon, "nflog_group", int64(1)))
+	m.MonitorDetail = truthy(getd(mon, "detail", false))
+	rate := getd(mon, "nflog_rate", int64(100))
+	m.NflogRate = optI64(rate)
+	m.Performance = resolvePerformance(sub(cfg, "performance"))
+	for _, x := range items(cfg, "links") {
+		m.Links = append(m.Links, resolveNetlink(x.(dict)))
+	}
+	m.Namespaces = resolveVPN(cfg)
+	m.DnsConf = resolveDNS(get(cfg, "dns"), lans)
+	return m
+}
+
+func pyEqStr(v any, s string) bool { x, ok := v.(string); return ok && x == s }
+
+// physLink reads the interface naming of wan, lan and ha.interface (R-CFG-29).
+func physLink(d dict, def string) Link {
+	l := Link{Secondary: []Iface{}}
+	if has(d, "link") {
+		l.Name = str(get(d, "link"))
+	} else {
+		l.Name = str(getd(d, "name", def))
+	}
+	m, _ := get(d, "match").(dict)
+	if m == nil {
+		m = emptyDict
+	}
+	if has(m, "mac") {
+		l.Mac = mac(get(m, "mac"))
+	}
+	l.MatchName = optStr(get(m, "name"))
+	l.Via = optStr(get(d, "link"))
+	return l
+}
+
+func resolveLan(l dict, secs func(dict) []Iface) *Lan {
+	d := sub(l, "dhcp")
+	var rng *IPRange
+	if truthy(getd(d, "enabled", true)) && truthy(get(d, "range")) {
+		lo, hi, err := validate.ParseRange(get(d, "range"))
+		if err != nil {
+			panic(err)
+		}
+		rng = &IPRange{lo, hi}
+	}
+	dhcp := Dhcp{Enabled: truthy(getd(d, "enabled", true)), Range: rng, LeaseTime: i64(getd(d, "lease_time", int64(3600))), Reservations: []Reservation{}}
+	for _, rv := range items(d, "reservations") {
+		r := rv.(dict)
+		dhcp.Reservations = append(dhcp.Reservations, Reservation{Hostname: optStr(get(r, "hostname")), Mac: mac(get(r, "mac")), IP: ip4(get(r, "ip"))})
+	}
+	n := sub(l, "dns")
+	dns := Dns{
+		Enabled: truthy(getd(n, "enabled", true)), Forwarders: addrs4(items(n, "forwarders")),
+		QueryLog: truthy(getd(n, "query_log", false)), QueryLogRetain: str(getd(n, "query_log_retain", "14d")),
+		Policy: str(getd(n, "policy", "full")), RegisterLeases: truthy(getd(n, "register_leases", false)),
+	}
+	var ifname string
+	if has(l, "link") {
+		ifname = str(get(l, "link"))
+	} else {
+		ifname = str(getd(l, "name", "lan0"))
+	}
+	lan := &Lan{Link: physLink(l, "lan0"), Mode: str(getd(l, "mode", "flat")), Domain: optStr(get(l, "domain")), Dhcp: dhcp, Dns: dns}
+	lan.Name = ifname
+	a := iface4(get(l, "address"))
+	lan.Addr = &a
+	lan.Secondary = secs(l)
+	lan.IPv6 = lan6(get(l, "ipv6"), dns.Enabled)
+	if has(l, "link") {
+		lan.Zone = str(getd(l, "name", ifname))
+	} else {
+		lan.Zone = ifname
+	}
+	if has(l, "to_wan") {
+		b := pyEqStr(get(l, "to_wan"), "allow")
+		lan.ToWan = &b
+	}
+	if has(l, "to_local") {
+		lan.ToLocal = strList(get(l, "to_local"))
+	}
+	return lan
+}
+
+func wan6(v any) *WanV6 {
+	d, ok := v.(dict)
+	if !ok || !truthy(d) {
+		return nil
+	}
+	switch str(get(d, "mode")) {
+	case "static":
+		a := iface6(get(d, "address"))
+		g := ip6(get(d, "gateway"))
+		return &WanV6{Mode: "static", Addr: &a, Gateway: &g}
+	case "tunnel":
+		t := get(d, "tunnel").(dict)
+		var upd *BrokerUpdate
+		if u, ok := get(t, "update").(dict); ok && truthy(u) {
+			upd = &BrokerUpdate{TunnelID: str(get(u, "tunnel_id")), Username: str(get(u, "username")), PasswordFile: str(get(u, "password_file")),
+				URL: str(getd(u, "url", "https://ipv4.tunnelbroker.net/nic/update"))}
+		}
+		var local *netip.Addr
+		if loc := getd(t, "local_ipv4", "auto"); !pyEqStr(loc, "auto") {
+			a := ip4(loc)
+			local = &a
+		}
+		return &WanV6{Mode: "tunnel", Tunnel: &Tunnel6{
+			Type: str(get(t, "type")), Server: ip4(get(t, "server_ipv4")), Client: iface6(get(t, "client_ipv6")), Server6: ip6(get(t, "server_ipv6")),
+			Local: local, MTU: i64(getd(t, "mtu", int64(1480))), TTL: i64(getd(t, "ttl", int64(255))), Update: upd}}
+	}
+	return &WanV6{Mode: "slaac"}
+}
+
+func lan6(v any, dnsOn bool) *LanV6 {
+	d, ok := v.(dict)
+	if !ok || !truthy(d) {
+		return nil
+	}
+	pre := must(validate.ParseNet6(get(d, "prefix")))
+	var addr Iface
+	if truthy(get(d, "address")) {
+		addr = iface6(get(d, "address"))
+	} else {
+		a := pre.Addr().Next()
+		addr = Iface{a, netip.PrefixFrom(a, 64).Masked()}
+	}
+	dns := []netip.Addr{}
+	switch x := getd(d, "dns", "auto").(type) {
+	case string:
+		if x == "auto" && dnsOn {
+			dns = []netip.Addr{addr.Addr}
+		}
+	case []any:
+		for _, a := range x {
+			dns = append(dns, ip6(a))
+		}
+	}
+	return &LanV6{Prefix: pre, Addr: addr, Ra: truthy(getd(d, "ra", true)), Dns: dns}
+}
+
+func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
+	hi := get(h, "interface").(dict)
+	vip := sub(h, "vip")
+	l := physLink(hi, "ha0")
+	a := iface4(get(hi, "address"))
+	l.Addr = &a
+	ha := &Ha{
+		Role: str(get(h, "role")), Link: l, Peer: ip4(get(h, "peer")),
+		VipLan: iface4(get(vip, "lan")), VipSecondary: ifaces4(items(vip, "secondary")),
+		Vrid: i64(getd(h, "vrid", int64(10))), SecretFile: str(get(h, "auth_pass_file")), Preempt: truthy(getd(h, "preempt", true)),
+	}
+	if truthy(get(vip, "wan")) {
+		v := iface4(get(vip, "wan"))
+		ha.VipWan = &v
+	}
+	hw := sub(h, "wan")
+	if get(hw, "shared") == true {
+		tb := sub(h, "takeback")
+		s := &SharedWan{
+			PeerLan: ip4(get(h, "peer_lan")), Witness: optIP4(get(h, "witness")),
+			UnderlayGateway: optIP4(get(hw, "underlay_gateway")),
+			UnderlayRoutes:  []netip.Prefix{},
+			TakebackMode:    str(getd(tb, "mode", "delay")), TakebackDelay: i64(getd(tb, "delay", int64(300))),
+			TakebackWindow: optStr(get(tb, "window")), TakebackMax: i64(getd(tb, "max", int64(3))), TakebackPeriod: i64(getd(tb, "period", int64(3600))),
+			SyncPort: i64(getd(h, "sync_port", int64(7307))), SyncKeyFile: str(get(h, "sync_key_file")),
+		}
+		if truthy(get(hw, "mac")) {
+			s.Mac = mac(get(hw, "mac"))
+		} else {
+			s.Mac = fmt.Sprintf("02:dd:7a:00:%02x:01", ha.Vrid)
+		}
+		if u := get(hw, "underlay_name"); truthy(u) {
+			s.Underlay = str(u)
+		} else {
+			s.Underlay = wan.Name + "p"
+		}
+		if truthy(get(hw, "underlay_address")) {
+			u := iface4(get(hw, "underlay_address"))
+			s.UnderlayAddr = &u
+		}
+		for _, r := range items(hw, "underlay_routes") {
+			s.UnderlayRoutes = append(s.UnderlayRoutes, net4(r, true))
+		}
+		ha.Shared = s
+	}
+	lan.Vip = &ha.VipLan
+	if wan.IPv6 != nil && wan.IPv6.Mode == "tunnel" && wan.IPv6.Tunnel.Local == nil && ha.VipWan != nil {
+		a := ha.VipWan.Addr
+		wan.IPv6.Tunnel.Local = &a // the tunnel terminates on whichever node holds the shared WAN address
+	}
+	if truthy(get(vip, "lan6")) && lan.IPv6 != nil {
+		v := iface6(get(vip, "lan6"))
+		lan.IPv6.Vip = &v
+		for i, x := range lan.IPv6.Dns {
+			if x == lan.IPv6.Addr.Addr {
+				lan.IPv6.Dns[i] = v.Addr // the clients' DNS server is the shared address, not this node's own
+			}
+		}
+	}
+	return ha
+}
+
+// portRanges is _port_ranges: integers become (p, p), "lo-hi" strings a pair.
+func portRanges(v any) [][2]int64 {
+	out := [][2]int64{}
+	l, _ := v.([]any)
+	for _, x := range l {
+		switch n := x.(type) {
+		case int64:
+			out = append(out, [2]int64{n, n})
+		default:
+			a, b, _ := strings.Cut(str(x), "-")
+			lo, _ := new(big.Int).SetString(a, 10)
+			hi, _ := new(big.Int).SetString(b, 10)
+			out = append(out, [2]int64{lo.Int64(), hi.Int64()})
+		}
+	}
+	return out
+}
+
+func resolveFirewall(f dict) Firewall {
+	fw := Firewall{
+		LanToWan:     pyEqStr(getd(f, "lan_to_wan", "allow"), "allow"),
+		WanToLocal:   []string{"icmp"},
+		LanToLocal:   []string{"ssh", "dhcp", "dns", "icmp"},
+		PortForwards: []PortForward{}, Snat: []SnatPin{}, Zones: []ZoneRule{}, Inbound: []Pinhole{},
+		AllowLockout: truthy(getd(f, "allow_lockout", false)),
+		HoldSSH:      str(getd(f, "hold_ssh", "all")), BetweenZones: str(getd(f, "between_zones", "deny")),
+	}
+	// A null list crashes the formula's resolve (list(None)); Q-CFG-2 makes null an error everywhere, so until then it reads as absent.
+	if get(f, "wan_to_local") != nil {
+		fw.WanToLocal = strList(get(f, "wan_to_local"))
+	}
+	if get(f, "lan_to_local") != nil {
+		fw.LanToLocal = strList(get(f, "lan_to_local"))
+	}
+	for _, xv := range items(f, "port_forwards") {
+		x := xv.(dict)
+		pf := PortForward{Proto: str(get(x, "proto")), Port: i64(get(x, "port")), To: ip4(get(x, "to")), WanIP: optIP4(get(x, "wan_ip"))}
+		pf.ToPort = i64(getd(x, "to_port", get(x, "port")))
+		fw.PortForwards = append(fw.PortForwards, pf)
+	}
+	for _, xv := range items(f, "snat") {
+		x := xv.(dict)
+		fw.Snat = append(fw.Snat, SnatPin{Src: net4(get(x, "from"), true), WanIP: ip4(get(x, "wan_ip"))})
+	}
+	for _, xv := range items(f, "zones") {
+		x := xv.(dict)
+		fw.Zones = append(fw.Zones, ZoneRule{str(get(x, "from")), str(get(x, "to")), str(get(x, "action"))})
+	}
+	for _, xv := range items(f, "inbound") {
+		x := xv.(dict)
+		fw.Inbound = append(fw.Inbound, Pinhole{To: ip6(get(x, "to")), Proto: str(get(x, "proto")), Ports: portRanges(get(x, "ports")), Src: str(getd(x, "from", "wan"))})
+	}
+	return fw
+}
+
+func resolvePerformance(d dict) Performance {
+	return Performance{
+		Flowtable: truthy(getd(d, "flowtable", false)), RuleCounters: truthy(getd(d, "rule_counters", true)),
+		ConntrackMax: optI64(getd(d, "conntrack_max", int64(262144))), Queues: optI64(get(d, "queues")),
+	}
+}
+
+func resolveNetlink(d dict) NetLink {
+	var kind string
+	if has(d, "kind") {
+		kind = str(get(d, "kind"))
+	} else {
+		kind = "ethernet"
+	}
+	mm, _ := get(d, "match").(dict)
+	if mm == nil || !truthy(mm) {
+		mm = emptyDict
+	}
+	nl := NetLink{Name: str(get(d, "name")), Kind: kind, MTU: optI64(get(d, "mtu")), MatchName: optStr(get(mm, "name")), Members: []Member{}}
+	if has(mm, "mac") {
+		nl.Mac = mac(get(mm, "mac"))
+	}
+	switch kind {
+	case "vlan":
+		nl.Parent, nl.Vid = optStr(get(d, "parent")), optI64(get(d, "id"))
+	case "bond", "bridge":
+		for _, e := range items(d, "members") {
+			nl.Members = append(nl.Members, resolveMember(e))
+		}
+		if kind == "bond" {
+			nl.Mode = optStr(getd(d, "mode", "802.3ad"))
+			nl.LacpRate, nl.Hash = optStr(get(d, "lacp_rate")), optStr(get(d, "hash"))
+			nl.Miimon, nl.Primary = optI64(getd(d, "miimon", int64(100))), optStr(get(d, "primary"))
+		} else {
+			nl.Stp, nl.VlanFiltering = truthy(getd(d, "stp", false)), truthy(getd(d, "vlan_filtering", false))
+		}
+	}
+	return nl
+}
+
+func resolveMember(e any) Member {
+	var d dict
+	if s, ok := e.(string); ok {
+		d = config.NewMap()
+		d.Set("link", s)
+	} else {
+		d = e.(dict)
+	}
+	mm := sub(d, "match")
+	m := Member{Link: optStr(get(d, "link")), MatchName: optStr(get(mm, "name")), Pvid: optI64(get(d, "pvid")), Vlans: []int64{}, Untagged: []int64{}}
+	if has(mm, "mac") {
+		m.Mac = mac(get(mm, "mac"))
+	}
+	for _, v := range items(d, "vlans") {
+		m.Vlans = append(m.Vlans, i64(v))
+	}
+	for _, v := range items(d, "untagged") {
+		m.Untagged = append(m.Untagged, i64(v))
+	}
+	return m
+}
+
+func resolveRules(l []any, field string, tunnelNames map[string]bool) []Rule {
+	out := []Rule{}
+	for _, rv := range l {
+		r := rv.(dict)
+		t := str(get(r, field))
+		rule := Rule{Action: str(get(r, "action")), Proto: optStr(get(r, "proto")), Ports: portRanges(get(r, "ports"))}
+		switch {
+		case t == "lan":
+			rule.Kind = "lan"
+		case t == "internet":
+			rule.Kind = "internet"
+		case tunnelNames[t]:
+			rule.Kind, rule.Value = "tunnel", t
+		default:
+			rule.Kind, rule.Value = "net", net4(t, false)
+		}
+		out = append(out, rule)
+	}
+	return out
+}
+
+func resolvePolicy(v any, tunnelNames map[string]bool) *Policy {
+	d, ok := v.(dict)
+	if !ok {
+		return nil
+	}
+	inb := sub(d, "inbound")
+	return &Policy{
+		Default: str(getd(d, "default", "deny")), Rules: resolveRules(items(d, "rules"), "to", tunnelNames),
+		InboundDefault: str(getd(inb, "default", "deny")), InboundRules: resolveRules(items(inb, "rules"), "from", tunnelNames),
+		EgressIP: optIP4(get(d, "egress_ip")), InternetAllowPrivate: truthy(getd(d, "internet_allow_private", false)),
+	}
+}
+
+func emptyPolicy() Policy {
+	return Policy{Default: "deny", Rules: []Rule{}, InboundDefault: "deny", InboundRules: []Rule{}}
+}
+
+func resolveVPN(cfg dict) []*Namespace {
+	out := []*Namespace{}
+	vpn, _ := get(cfg, "vpn").(dict)
+	if vpn == nil {
+		return out
+	}
+	tunnelNames := map[string]bool{}
+	for _, k := range vpn.Keys() {
+		nsd, _ := vpn.Get(k)
+		for _, t := range items(nsd.(dict), "tunnels") {
+			tunnelNames[str(get(t.(dict), "name"))] = true
+		}
+	}
+	for _, k := range vpn.Keys() {
+		group := str(k)
+		nsdv, _ := vpn.Get(k)
+		nsd := nsdv.(dict)
+		var shared *Namespace
+		for _, tv := range items(nsd, "tunnels") {
+			t := tv.(dict)
+			iso := truthy(getd(t, "isolate", false))
+			var ns *Namespace
+			if iso {
+				ns = &Namespace{Name: group + "-" + str(get(t, "name")), Group: group, Transit: net4(get(t, "transit"), true), Isolated: true, Tunnels: []*Tunnel{}}
+				out = append(out, ns)
+			} else {
+				if shared == nil {
+					shared = &Namespace{Name: group, Group: group, Transit: net4(get(nsd, "transit"), true), Tunnels: []*Tunnel{}}
+					out = append(out, shared)
+				}
+				ns = shared
+			}
+			pol := resolvePolicy(get(t, "policy"), tunnelNames)
+			if pol == nil {
+				p := emptyPolicy()
+				pol = &p
+			}
+			tun := &Tunnel{
+				Name: str(get(t, "name")), Namespace: ns.Name, Group: group, ListenPort: i64(get(t, "listen_port")),
+				Addr: iface4(get(t, "address")), Endpoint: optStr(get(t, "endpoint")), Dns: addrs4(items(t, "dns")),
+				ClientIsolation: truthy(getd(t, "client_isolation", true)), Isolated: iso, Policy: *pol, Peers: []*Peer{},
+			}
+			for _, pv := range items(t, "peers") {
+				p := pv.(dict)
+				peer := &Peer{
+					Name: str(get(p, "name")), IP: optIP4(get(p, "ip")), PublicKey: str(get(p, "public_key")), Endpoint: optStr(get(p, "endpoint")),
+					Prefixes: []netip.Prefix{}, Routing: str(getd(p, "routing", "static")), BgpASN: optI64(get(p, "bgp_asn")),
+					Policy: resolvePolicy(get(p, "policy"), tunnelNames), Tunnel: tun.Name,
+				}
+				for _, x := range items(p, "remote_prefixes") {
+					peer.Prefixes = append(peer.Prefixes, net4(x, true))
+				}
+				if truthy(get(p, "bgp_source")) {
+					peer.BgpSource = ip4(get(p, "bgp_source"))
+				} else {
+					peer.BgpSource = ns.HostIP()
+				}
+				tun.Peers = append(tun.Peers, peer)
+			}
+			ns.Tunnels = append(ns.Tunnels, tun)
+		}
+		if !truthy(get(nsd, "tunnels")) {
+			out = append(out, &Namespace{Name: group, Group: group, Transit: net4(get(nsd, "transit"), true), Tunnels: []*Tunnel{}})
+		}
+	}
+	return out
+}
+
+func fqdn(v any) string { return strings.ToLower(strings.TrimRight(str(v), ".")) + "." }
+
+func resolveDNS(v any, lans []*Lan) DnsConf {
+	d, _ := v.(dict)
+	if d == nil {
+		d = emptyDict
+	}
+	up := sub(d, "upstream")
+	ov := sub(d, "overrides")
+	conf := DnsConf{Servers: []netip.Addr{}, Hosts: []HostOverride{}, Zones: []ZoneOverride{}, Mode: str(getd(up, "mode", "recurse"))}
+	for _, s := range items(up, "servers") {
+		conf.Servers = append(conf.Servers, ipAny(s))
+	}
+	if !has(d, "upstream") {
+		for _, l := range lans {
+			if l.Dns.Enabled && len(l.Dns.Forwarders) > 0 {
+				conf.Servers, conf.Mode = append([]netip.Addr{}, l.Dns.Forwarders...), "forward"
+				break
+			}
+		}
+	}
+	for _, hv := range items(ov, "hosts") {
+		h := hv.(dict)
+		var a []any
+		if l, ok := get(h, "address").([]any); ok {
+			a = l
+		} else {
+			a = []any{get(h, "address")}
+		}
+		ho := HostOverride{Name: fqdn(get(h, "name")), Addrs: []netip.Addr{}, Only: strList(getOrNil(h, "only"))}
+		for _, x := range a {
+			ho.Addrs = append(ho.Addrs, ipAny(x))
+		}
+		conf.Hosts = append(conf.Hosts, ho)
+	}
+	for _, zv := range items(ov, "zones") {
+		z := zv.(dict)
+		zo := ZoneOverride{Zone: fqdn(get(z, "zone")), Forward: []netip.Addr{}, Via: optStr(get(z, "via")), Action: optStr(get(z, "action")),
+			Only: strList(getOrNil(z, "only")), OnFailure: str(getd(z, "on_failure", "servfail"))}
+		for _, x := range items(z, "forward") {
+			zo.Forward = append(zo.Forward, ipAny(x))
+		}
+		if truthy(get(z, "address")) {
+			a := ipAny(get(z, "address"))
+			zo.Address = &a
+		}
+		if truthy(get(z, "source")) {
+			a := ipAny(get(z, "source"))
+			zo.Source = &a
+		}
+		conf.Zones = append(conf.Zones, zo)
+	}
+	conf.Dnssec = pyEqStr(getd(up, "dnssec", "validate"), "validate")
+	conf.Retain = optStr(get(sub(d, "log"), "retain"))
+	return conf
+}
+
+func getOrNil(d dict, k string) any {
+	if !truthy(get(d, k)) {
+		return nil
+	}
+	return get(d, k)
+}

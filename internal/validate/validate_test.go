@@ -5,7 +5,6 @@ package validate
 import (
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/testutil"
 )
 
 func refGlob(t testing.TB, pats ...string) []string {
@@ -56,175 +56,6 @@ func TestNotAMapping_RVAL17(t *testing.T) {
 	}
 }
 
-// toJSON writes a loaded tree as JSON (which YAML reads back to the same values).
-func toJSON(v any) any {
-	switch v := v.(type) {
-	case *config.Map:
-		return v
-	case int64:
-		return json.Number(strconv.FormatInt(v, 10))
-	case *big.Int:
-		return json.Number(v.String())
-	}
-	return v
-}
-
-func marshal(v any) []byte {
-	var b strings.Builder
-	var w func(v any)
-	w = func(v any) {
-		switch v := v.(type) {
-		case *config.Map:
-			b.WriteByte('{')
-			for i, k := range v.Keys() {
-				if i > 0 {
-					b.WriteByte(',')
-				}
-				kb, _ := json.Marshal(pystr(k))
-				b.Write(kb)
-				b.WriteByte(':')
-				x, _ := v.Get(k)
-				w(x)
-			}
-			b.WriteByte('}')
-		case []any:
-			b.WriteByte('[')
-			for i, x := range v {
-				if i > 0 {
-					b.WriteByte(',')
-				}
-				w(x)
-			}
-			b.WriteByte(']')
-		default:
-			j, err := json.Marshal(toJSON(v))
-			if err != nil {
-				panic(err)
-			}
-			b.Write(j)
-		}
-	}
-	w(v)
-	return []byte(b.String())
-}
-
-// clone deep-copies a loaded tree.
-func clone(v any) any {
-	switch v := v.(type) {
-	case *config.Map:
-		c := config.NewMap()
-		for _, k := range v.Keys() {
-			x, _ := v.Get(k)
-			c.Set(k, clone(x))
-		}
-		return c
-	case []any:
-		c := make([]any, len(v))
-		for i, x := range v {
-			c[i] = clone(x)
-		}
-		return c
-	}
-	return v
-}
-
-// step is one hop of a path into a tree: a mapping key or a list index.
-type step struct {
-	key any
-	idx int
-}
-
-func walk(v any, path []step, visit func(path []step, v any)) {
-	visit(path, v)
-	switch v := v.(type) {
-	case *config.Map:
-		for _, k := range v.Keys() {
-			x, _ := v.Get(k)
-			walk(x, append(append([]step{}, path...), step{key: k, idx: -1}), visit)
-		}
-	case []any:
-		for i, x := range v {
-			walk(x, append(append([]step{}, path...), step{idx: i}), visit)
-		}
-	}
-}
-
-// mutate returns a copy of root with the node at path replaced (del: removed; add: an unknown key added to the mapping there).
-func mutate(root any, path []step, op string, val any) any {
-	root = clone(root)
-	if len(path) == 0 {
-		if op == "set" {
-			return val
-		}
-		if m, ok := root.(*config.Map); ok && op == "add" {
-			m.Set("zz_unknown", val)
-		}
-		return root
-	}
-	cur := root
-	for _, s := range path[:len(path)-1] {
-		switch c := cur.(type) {
-		case *config.Map:
-			cur, _ = c.Get(s.key)
-		case []any:
-			cur = c[s.idx]
-		}
-	}
-	last := path[len(path)-1]
-	switch c := cur.(type) {
-	case *config.Map:
-		switch op {
-		case "set":
-			c.Set(last.key, val)
-		case "del":
-			n := config.NewMap()
-			for _, k := range c.Keys() {
-				if k != last.key {
-					x, _ := c.Get(k)
-					n.Set(k, x)
-				}
-			}
-			replaceIn(root, path[:len(path)-1], n)
-		case "add":
-			if sub, _ := c.Get(last.key); sub != nil {
-				if sm, ok := sub.(*config.Map); ok {
-					sm.Set("zz_unknown", val)
-				}
-			}
-		}
-	case []any:
-		switch op {
-		case "set":
-			c[last.idx] = val
-		case "del":
-			replaceIn(root, path[:len(path)-1], append(append([]any{}, c[:last.idx]...), c[last.idx+1:]...))
-		}
-	}
-	return root
-}
-
-func replaceIn(root any, path []step, nv any) {
-	if len(path) == 0 {
-		return
-	}
-	cur := root
-	for _, s := range path[:len(path)-1] {
-		switch c := cur.(type) {
-		case *config.Map:
-			cur, _ = c.Get(s.key)
-		case []any:
-			cur = c[s.idx]
-		}
-	}
-	last := path[len(path)-1]
-	switch c := cur.(type) {
-	case *config.Map:
-		c.Set(last.key, nv)
-	case []any:
-		c[last.idx] = nv
-	}
-}
-
 // TestDifferential_Pyref validates mutated copies of every reference example with dmzd and with the formula's schema.py
 // (tools/pyvalidate.py) and requires the same error list (R-VAL-1), or, where the formula raises (R-VAL-16), at least one error.
 func TestDifferential_Pyref(t *testing.T) {
@@ -234,51 +65,21 @@ func TestDifferential_Pyref(t *testing.T) {
 	if _, err := os.Stat(filepath.Join("..", "..", "..", "dmz-formula", "dmz", "schema.py")); err != nil && os.Getenv("FORMULA") == "" {
 		t.Skip("formula checkout not found (set FORMULA)")
 	}
-	type tc struct {
-		name string
-		doc  any
-	}
-	var cases []tc
-	vals := []any{nil, int64(12345), "x", true, []any{}, config.NewMap(), "10.99.0.1/24", int64(-1), 1.5}
+	var cases []testutil.Case
 	for _, f := range refGlob(t, "examples/*.yml", "examples/rig/*.yml") {
 		root, err := config.Load(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		base := strings.TrimSuffix(filepath.Base(f), ".yml")
-		n := 0
-		walk(root, nil, func(path []step, v any) {
-			label := func(op string, k int) string {
-				var p []string
-				for _, s := range path {
-					if s.idx >= 0 {
-						p = append(p, strconv.Itoa(s.idx))
-					} else {
-						p = append(p, pystr(s.key))
-					}
-				}
-				return fmt.Sprintf("%s/%s/%s/%d", base, strings.Join(p, "."), op, k)
-			}
-			if len(path) > 0 {
-				cases = append(cases, tc{label("del", 0), mutate(root, path, "del", nil)})
-				for i, val := range vals {
-					cases = append(cases, tc{label("set", i), mutate(root, path, "set", val)})
-				}
-			}
-			if _, ok := v.(*config.Map); ok {
-				cases = append(cases, tc{label("add", 0), mutate(root, path, "add", int64(1))})
-				if len(path) == 0 {
-					m := clone(root).(*config.Map)
-					m.Set("zz_unknown", int64(1))
-					cases = append(cases, tc{label("addtop", 0), m})
-				}
-			}
-			n++
-		})
+		cases = append(cases, testutil.Mutations(root, base)...)
+		m := testutil.Clone(root).(*config.Map)
+		m.Set("zz_unknown", int64(1))
+		cases = append(cases, testutil.Case{Name: base + "//addtop", Doc: m})
 	}
 	// A full run is about 13000 configs and takes minutes; by default every 6th is checked (DMZ_DIFF_FULL=1 checks all).
 	if os.Getenv("DMZ_DIFF_FULL") == "" {
-		var some []tc
+		var some []testutil.Case
 		for i := 0; i < len(cases); i += 6 {
 			some = append(some, cases[i])
 		}
@@ -288,7 +89,7 @@ func TestDifferential_Pyref(t *testing.T) {
 	files := make([]string, len(cases))
 	for i, c := range cases {
 		files[i] = filepath.Join(dir, strconv.Itoa(i)+".yml")
-		if err := os.WriteFile(files[i], marshal(c.doc), 0o644); err != nil {
+		if err := os.WriteFile(files[i], testutil.Marshal(c.Doc), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -317,19 +118,19 @@ func TestDifferential_Pyref(t *testing.T) {
 	for i, c := range cases {
 		doc, err := config.Load(files[i])
 		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
+			t.Fatalf("%s: %v", c.Name, err)
 		}
 		got := Validate(doc)
 		w := want[files[i]]
 		if w.Exception != "" {
 			if len(got) == 0 {
-				t.Errorf("%s: the formula raises %s; dmzd returned no error", c.name, w.Exception)
+				t.Errorf("%s: the formula raises %s; dmzd returned no error", c.Name, w.Exception)
 				bad++
 			}
 			continue
 		}
 		if !reflect.DeepEqual(append([]string{}, got...), append([]string{}, w.Errors...)) && !(len(got) == 0 && len(w.Errors) == 0) {
-			t.Errorf("%s:\n dmzd    %q\n formula %q", c.name, got, w.Errors)
+			t.Errorf("%s:\n dmzd    %q\n formula %q", c.Name, got, w.Errors)
 			bad++
 		}
 		if bad >= 15 {
