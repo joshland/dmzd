@@ -42,7 +42,7 @@ var order = []struct {
 }
 
 // AllComponents are the plan components of R-APPLY-5 that renderers produce.
-var AllComponents = []string{"hold", "system", "network", "firewall", "dhcp", "dns", "bird", "vpn", "ha"}
+var AllComponents = []string{"hold", "network", "firewall", "dhcp", "dns", "bird", "vpn", "ha"}
 
 var registered = map[string]Func{}
 

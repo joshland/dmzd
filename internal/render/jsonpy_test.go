@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func pyJSONString(t *testing.T, line string) string {
+func testPyJSONString(t *testing.T, line string) string {
 	t.Helper()
 	var s string
 	if err := json.Unmarshal([]byte(line), &s); err != nil {

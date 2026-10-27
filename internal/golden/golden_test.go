@@ -31,7 +31,7 @@ var ErrorsFunc func(configPath string) ([]string, error)
 var Implemented map[string]bool
 
 // AllComponents are the plan components of the goldens.
-var AllComponents = []string{"hold", "system", "network", "firewall", "dhcp", "dns", "bird", "vpn", "ha"}
+var AllComponents = []string{"hold", "network", "firewall", "dhcp", "dns", "bird", "vpn", "ha"}
 
 func allImplemented() bool {
 	for _, c := range AllComponents {

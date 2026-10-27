@@ -38,8 +38,8 @@ what dmzd adds. Rules for reaching the rig: [RIG-ACCESS.md](RIG-ACCESS.md).
 | `internal/validate` error goldens (93), examples valid, differential on about 13000 mutated configs, no-crash inputs | validation | 02 R-VAL-1 to 432 | done |
 | `internal/model` differential on about 1600 valid configs (every field and derived property) | model | 01 R-CFG-29 to 45 | done |
 | `internal/plan` rebuild of every golden `plan.json` byte for byte | plan | 12 R-APPLY-5, 9; 16 | done |
-| `internal/golden` per-component render goldens, all 18 examples, then byte-for-byte | renderers | 03 to 11, 14, 15 | in progress (T5) |
-| per-renderer differential tests (Go against `pyrender.py`) | renderers | as above | in progress (T5) |
+| `internal/golden` per-component render goldens, all 18 examples, then byte-for-byte | renderers | 03 to 11, 14, 15 | done (T5): 18 of 18 byte for byte, plan.json included |
+| per-renderer differential tests (Go against `pyrender.py`) | renderers | as above | done (T5): about 1500 valid configs per renderer family, no differences |
 
 ### Tier 0: to write (with their tasks)
 

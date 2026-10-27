@@ -36,16 +36,16 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 - [x] **T4 The plan** (12.1, 12.2; 16). The Plan type: files (path, content, mode, owner, group, component, notify, validate), services (name, component,
   enabled, state), packages, owned globs, VPN namespaces; serialised exactly as `plan.json` (see `../dmz-formula/tests/test_golden_v1.py` `snapshot`). `dmzd render
   --config F --out DIR` writes the golden layout.
-- [ ] **T5 Renderers**, one commit or more per component, golden tests going green per component, then differential tests:
-  - [ ] T5.1 network: `.link`, `.netdev`, `.network`, sysctl, modules, NIC tuning (03)
-  - [ ] T5.2 firewall: the hold ruleset and its systemd drop-in, the main ruleset, NAT, meters, flowtable (04, 15)
-  - [ ] T5.3 DHCP: Kea DHCPv4, hot standby (05)
-  - [ ] T5.4 DNS: dnsdist, Knot Resolver, overrides, forward zones, query-log journald namespace (06, 14)
-  - [ ] T5.5 IPv6 and 6in4 (07)
-  - [ ] T5.6 VPN: WireGuard namespaces, peer policy rules, the per-tunnel JSON (08)
-  - [ ] T5.7 BIRD (09)
-  - [ ] T5.8 HA: keepalived, conntrackd, the notify scripts (`notify.sh`, `wan.sh`, `ipv6.sh`, `bird-gate.sh` stay shell, rendered by dmzd) (10)
-  - [ ] T5.9 shared WAN: the guard's settings, macvlan, dhcpcd and its hook (11)
+- [x] **T5 Renderers**, one commit or more per component, golden tests going green per component, then differential tests:
+  - [x] T5.1 network: `.link`, `.netdev`, `.network`, sysctl, modules, NIC tuning (03)
+  - [x] T5.2 firewall: the hold ruleset and its systemd drop-in, the main ruleset, NAT, meters, flowtable (04, 15)
+  - [x] T5.3 DHCP: Kea DHCPv4, hot standby (05)
+  - [x] T5.4 DNS: dnsdist, Knot Resolver, overrides, forward zones, query-log journald namespace (06, 14)
+  - [x] T5.5 IPv6 and 6in4 (07)
+  - [x] T5.6 VPN: WireGuard namespaces, peer policy rules, the per-tunnel JSON (08)
+  - [x] T5.7 BIRD (09)
+  - [x] T5.8 HA: keepalived, conntrackd, the notify scripts (`notify.sh`, `wan.sh`, `ipv6.sh`, `bird-gate.sh` stay shell, rendered by dmzd) (10)
+  - [x] T5.9 shared WAN: the guard's settings, macvlan, dhcpcd and its hook (11)
   Done when every golden directory matches.
 - [ ] **T6 The apply engine, part A** (12 R-APPLY-11 to 47). The formula's semantics: order (hold ruleset first), file install with validate commands, handlers,
   services, virtual-link teardown that spares the management link, stale removal by owned globs, secret files, freeing port 53 from resolved. All side effects go

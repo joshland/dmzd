@@ -121,7 +121,7 @@ for doc in json.load(sys.stdin):
 	}
 	bad := 0
 	for i, d := range docs {
-		want := pyJSONString(t, lines[i])
+		want := testPyJSONString(t, lines[i])
 		if got := yamlDump(d); got != want {
 			t.Errorf("doc %d: got %q want %q\ninput %s", i, got, want, js[i])
 			if bad++; bad > 5 {
