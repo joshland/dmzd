@@ -50,5 +50,12 @@ their own (`docs: raise <id> [skip ci]`). That is the only change this session m
 ## Git
 
 - Commit in small, reviewable steps; one task of docs/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
-- Do not push unless the owner says so. No CI runs here yet: the rig runners are registered to the formula repository and have to be moved first (Q-REPO-1).
+- Committing is allowed without asking. Never push without the owner's explicit approval. No CI runs here yet: the rig runners are registered to the formula repository and have to be moved first (Q-REPO-1).
 - The rig (Proxmox VMs, Forgejo workflows) is not available to this repository yet; do not try to reach it.
+
+## Versioning
+
+- Versions start at 1.0.0 (`major.minor.patch`).
+- Significant changes bump the patch (1.0.0 → 1.0.1).
+- Big features bump the minor (1.0.x → 1.1.0).
+- Keep the version in one place and update it in the same commit as the change that earns the bump.
