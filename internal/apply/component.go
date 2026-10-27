@@ -5,6 +5,7 @@ package apply
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"path"
 	"strings"
@@ -197,6 +198,12 @@ func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
 	cur, err := e.FS.ReadFile(f.Path)
 	info, ierr := e.FS.Stat(f.Path)
 	exists := err == nil && ierr == nil
+	if exists {
+		sum := sha256.Sum256(cur)
+		e.fact("file:"+f.Path, fmt.Sprintf("%x %o %s:%s", sum, info.Mode, info.Owner, info.Group))
+	} else {
+		e.fact("file:"+f.Path, "absent")
+	}
 	changed := !exists || !bytes.Equal(cur, want) || info.Mode != f.Mode
 	if exists && e.Opt.SetOwner && (info.Owner != f.Owner || info.Group != f.Group) {
 		changed = true
@@ -204,10 +211,19 @@ func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
 	if !changed {
 		return false, nil
 	}
+	action := "change"
+	if !exists {
+		action = "create"
+	}
+	fc := FileChange{Path: f.Path, Action: action, Secret: hasSecret(f)}
+	if !fc.Secret {
+		fc.Diff = unifiedDiff(string(cur), string(want), f.Path)
+	}
+	e.report.Files = append(e.report.Files, fc)
 	if e.Opt.Check {
 		e.report.change("would change %s", f.Path)
 		if !hasSecret(f) {
-			e.report.Diffs[f.Path] = unifiedDiff(string(cur), string(want), f.Path)
+			e.report.Diffs[f.Path] = fc.Diff
 		}
 		return true, nil
 	}

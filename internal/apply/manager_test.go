@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+var t0 = time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
+
+func mgrPlan(content string) *plan.Plan {
+	p := &plan.Plan{}
+	p.AddFile("/etc/systemd/network/10-dmz-lan.network", content, plan.Component("network"), plan.Notify("reload networkd"))
+	p.AddFile("/etc/nftables.conf", "include", plan.Component("firewall"), plan.Notify("reload nftables"))
+	p.AddService("kea-dhcp4.service", "dhcp", true, "started")
+	p.Own("/etc/systemd/network/*-dmz-*")
+	return p
+}
+
+func newMgr(t *testing.T) (*Manager, *MemFS, *FakeRunner, *FakeClock) {
+	t.Helper()
+	fsys := NewMemFS()
+	run := &FakeRunner{}
+	run.On(`^systemctl is-enabled `, Result{Stdout: "disabled\n", Code: 1})
+	run.On(`^systemctl is-active `, Result{Stdout: "inactive\n", Code: 3})
+	run.On(`^nft list table inet dmz`, Result{})
+	run.On(`^ip -d -j link show`, Result{Stdout: "[]"})
+	run.On(`^ip -j link show`, Result{Stdout: "[]"})
+	opt := DefaultOptions()
+	opt.ManagePackages, opt.ManageResolvConf = false, false
+	clk := NewFakeClock(t0)
+	return NewManager(opt, fsys, run, clk, "1.1.2", nil), fsys, run, clk
+}
+
+// TestPlanHash_RAPPLY51 (Q-APPLY-5): the hash covers the document, the rendering with the version, and the observed facts the diff read.
+func TestPlanHash_RAPPLY51(t *testing.T) {
+	m, fsys, _, _ := newMgr(t)
+	in := Input{Plan: mgrPlan("a")}
+	a := m.Plan(context.Background(), in, "doc1")
+	if a.Hash == "" || a.Empty() || len(a.Effects) == 0 {
+		t.Fatalf("plan: %+v", a)
+	}
+	if b := m.Plan(context.Background(), in, "doc1"); b.Hash != a.Hash {
+		t.Error("the hash of an unchanged input differs")
+	}
+	if b := m.Plan(context.Background(), in, "doc2"); b.Hash == a.Hash || b.Why(a) != "the configuration document changed" {
+		t.Errorf("document change: %q", b.Why(a))
+	}
+	if b := m.Plan(context.Background(), Input{Plan: mgrPlan("b")}, "doc1"); b.Hash == a.Hash || !strings.Contains(b.Why(a), "rendered plan") {
+		t.Errorf("render change: %q", b.Why(a))
+	}
+	m.Version = "9.9"
+	if b := m.Plan(context.Background(), in, "doc1"); !strings.Contains(b.Why(a), "dmzd version") {
+		t.Errorf("version change: %q", b.Why(a))
+	}
+	m.Version = "1.1.2"
+	fsys.Put("/etc/nftables.conf", "edited by hand", 0o644) // a fact the diff read
+	if b := m.Plan(context.Background(), in, "doc1"); !strings.Contains(b.Why(a), "file:/etc/nftables.conf") {
+		t.Errorf("host change: %q", b.Why(a))
+	}
+	// facts the diff did not read do not matter
+	fsys.Put("/var/lib/dhcp/leases", "renewed", 0o644)
+	fsys.Put("/etc/nftables.conf", "include", 0o644)
+	if b := m.Plan(context.Background(), in, "doc1"); b.Parts.Observed == "" {
+		t.Error("no observed digest")
+	}
+}
+
+// TestApplyConfirm_RAPPLY52_53: apply arms the timer, a second apply is refused, confirm cancels the timer and drops the snapshot.
+func TestApplyConfirm_RAPPLY52_53(t *testing.T) {
+	m, fsys, _, clk := newMgr(t)
+	in := Input{Plan: mgrPlan("a")}
+	plan1 := m.Plan(context.Background(), in, "d")
+	p, _, err := m.Apply(context.Background(), in, "d", plan1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Window != DefaultWindow || !p.Deadline.Equal(t0.Add(5*time.Minute)) {
+		t.Errorf("pending %+v", p)
+	}
+	if _, _, err := m.Apply(context.Background(), in, "d", nil, 0); err == nil || !errors.As(err, new(*PendingError)) {
+		t.Errorf("a second apply must be refused: %v", err)
+	}
+	if err := m.Confirm(context.Background(), p.ID); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Hour)
+	if c, _ := fsys.Content("/etc/nftables.conf"); c != "include\n" {
+		t.Errorf("a confirmed apply was rolled back: %q", c)
+	}
+	if _, ok := fsys.Content(StateDir + "/snapshot.json"); ok {
+		t.Error("the snapshot outlived the confirm")
+	}
+	if m.Status() != nil {
+		t.Error("still pending after the confirm")
+	}
+	if err := m.Confirm(context.Background(), p.ID); err == nil {
+		t.Error("confirming twice must fail")
+	}
+}
+
+// TestRollbackOnTimeout_RAPPLY53: an unconfirmed apply is rolled back when the timer expires: old content, files it created removed,
+// units as they were, the handlers that the restored files drive, and generated keys left alone.
+func TestRollbackOnTimeout_RAPPLY53(t *testing.T) {
+	m, fsys, run, clk := newMgr(t)
+	fsys.Put("/etc/systemd/network/10-dmz-lan.network", "old", 0o644)
+	fsys.Put("/etc/dmz/wg/t1/private.key", "KEY", 0o600)
+	in := Input{Plan: mgrPlan("new"), Extras: Extras{Tunnels: []string{"t1"}}}
+	p, _, err := m.Apply(context.Background(), in, "d", nil, 2*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := fsys.Content("/etc/systemd/network/10-dmz-lan.network"); c != "new\n" {
+		t.Fatalf("apply did not install: %q", c)
+	}
+	run.Log = nil
+	clk.Advance(119 * time.Second)
+	if m.Status() == nil {
+		t.Fatal("rolled back too early")
+	}
+	clk.Advance(2 * time.Second)
+	if c, _ := fsys.Content("/etc/systemd/network/10-dmz-lan.network"); c != "old" {
+		t.Errorf("not restored: %q", c)
+	}
+	if _, ok := fsys.Content("/etc/nftables.conf"); ok {
+		t.Error("a file the apply created was not removed")
+	}
+	if c, _ := fsys.Content("/etc/dmz/wg/t1/private.key"); c != "KEY" {
+		t.Error("a generated key was touched")
+	}
+	for _, want := range []string{"networkctl reload", "systemctl daemon-reload"} {
+		if len(run.Ran(want)) == 0 {
+			t.Errorf("rollback did not run %q: %v", want, run.Log)
+		}
+	}
+	if len(run.Ran("nft -f /etc/nftables.conf")) != 0 {
+		t.Error("nftables reloaded from a file that no longer exists")
+	}
+	if m.Status() != nil {
+		t.Error("still pending after the rollback")
+	}
+	if _, ok := fsys.Content(StateDir + "/diagnostics-" + p.ID + ".txt"); !ok {
+		t.Error("no diagnostics were collected before the rollback")
+	}
+	// the next apply is allowed again
+	if _, _, err := m.Apply(context.Background(), in, "d", nil, 0); err != nil {
+		t.Errorf("apply after the rollback: %v", err)
+	}
+}
+
+// TestRollbackUnitStates_QAPPLY8: units come back as they were.
+func TestRollbackUnitStates_RAPPLY52(t *testing.T) {
+	m, _, run, clk := newMgr(t)
+	run.On(`^systemctl is-enabled kea-dhcp4`, Result{Stdout: "disabled\n", Code: 1})
+	run.On(`^systemctl is-active kea-dhcp4`, Result{Stdout: "inactive\n", Code: 3})
+	in := Input{Plan: mgrPlan("a")}
+	if _, _, err := m.Apply(context.Background(), in, "d", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	// after the apply the fake host says kea is enabled and running
+	run.On(`^systemctl is-enabled kea-dhcp4`, Result{Stdout: "enabled\n"})
+	run.On(`^systemctl is-active kea-dhcp4`, Result{Stdout: "active\n"})
+	run.Log = nil
+	clk.Advance(6 * time.Minute)
+	if len(run.Ran("systemctl disable kea-dhcp4.service")) == 0 || len(run.Ran("systemctl stop kea-dhcp4.service")) == 0 {
+		t.Errorf("kea not put back: %v", run.Log)
+	}
+}
+
+// TestStalePlanRefused_RAPPLY51: the host changed after the plan was made.
+func TestStalePlanRefused_RAPPLY51(t *testing.T) {
+	m, fsys, _, _ := newMgr(t)
+	in := Input{Plan: mgrPlan("a")}
+	old := m.Plan(context.Background(), in, "d")
+	fsys.Put("/etc/nftables.conf", "hand edit", 0o644)
+	_, _, err := m.Apply(context.Background(), in, "d", old, 0)
+	var se *StalePlanError
+	if !errors.As(err, &se) || !strings.Contains(se.Why, "file:/etc/nftables.conf") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := fsys.Content("/etc/systemd/network/10-dmz-lan.network"); ok {
+		t.Error("a stale plan was applied")
+	}
+}
+
+// TestFailedApplyRollsBack_RAPPLY52: a failure collects diagnostics and rolls back at once.
+func TestFailedApplyRollsBack_RAPPLY52(t *testing.T) {
+	m, fsys, run, _ := newMgr(t)
+	p := mgrPlan("a")
+	p.AddFile("/etc/dmz/bad", "x", plan.Component("firewall"), plan.Validate("badcheck %s"))
+	fsys.Put("/etc/systemd/network/10-dmz-lan.network", "old", 0o644)
+	run.On(`^sh -c badcheck`, Result{Code: 1, Stderr: "no"})
+	// the preview skips validate commands, so the failure comes from the live run
+	_, _, err := m.Apply(context.Background(), Input{Plan: p}, "d", nil, 0)
+	if err == nil {
+		t.Fatal("expected a failure")
+	}
+	if c, _ := fsys.Content("/etc/systemd/network/10-dmz-lan.network"); c != "old" {
+		t.Errorf("not rolled back: %q", c)
+	}
+	if m.Status() != nil {
+		t.Error("pending after a failed apply")
+	}
+	found := false
+	for _, f := range fsys.Paths() {
+		if strings.Contains(f, "diagnostics-") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("no diagnostics")
+	}
+}
+
+// TestRecoverAtBoot_QAPPLY3: a pending apply found at start is rolled back.
+func TestRecoverAtBoot_QAPPLY3(t *testing.T) {
+	m, fsys, _, _ := newMgr(t)
+	fsys.Put("/etc/systemd/network/10-dmz-lan.network", "old", 0o644)
+	if _, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("new")}, "d", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	// the box restarts: a new manager reads the state from disk
+	m2, _, run2, _ := newMgr(t)
+	m2.FS, m2.Run = fsys, run2
+	run2.On(`^ip`, Result{})
+	if err := m2.RecoverAtBoot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := fsys.Content("/etc/systemd/network/10-dmz-lan.network"); c != "old" {
+		t.Errorf("not restored at boot: %q", c)
+	}
+	if m2.Status() != nil {
+		t.Error("pending after recovery")
+	}
+	// nothing pending: a no-op
+	if err := m2.RecoverAtBoot(context.Background()); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestWindowLimits_QAPPLY1: 1 to 60 minutes.
+func TestWindowLimits_QAPPLY1(t *testing.T) {
+	m, _, _, _ := newMgr(t)
+	for _, w := range []time.Duration{30 * time.Second, 61 * time.Minute} {
+		if _, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "d", nil, w); err == nil {
+			t.Errorf("window %v accepted", w)
+		}
+	}
+	if _, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "d", nil, 60*time.Minute); err != nil {
+		t.Errorf("60 minutes refused: %v", err)
+	}
+}
+
+// TestBlockedPlanShowsTheCut_RAPPLY50: a plan that would cut the management session says so, and is not applied.
+func TestBlockedPlanShowsTheCut_RAPPLY50(t *testing.T) {
+	m, fsys, run, _ := newMgr(t)
+	m.Opt.ManagementDevices = []string{"ens18"}
+	fsys.Put("/etc/systemd/network/05-dmz-link-br0.netdev", "[NetDev]\nName=br0\n", 0o644)
+	run.On(`^ip -d -j link show`, Result{Stdout: `[{"ifname":"br0","linkinfo":{"info_kind":"bridge"}},{"ifname":"ens18","master":"br0"}]`})
+	cp := m.Plan(context.Background(), Input{Plan: &plan.Plan{}}, "d")
+	if len(cp.Blocked) != 1 || cp.Error == "" || !strings.Contains(strings.Join(cp.Effects, "\n"), "WOULD CUT your management session") {
+		t.Errorf("plan: blocked=%v error=%q effects=%v", cp.Blocked, cp.Error, cp.Effects)
+	}
+	if _, _, err := m.Apply(context.Background(), Input{Plan: &plan.Plan{}}, "d", nil, 0); err == nil {
+		t.Error("a blocked apply must be refused")
+	}
+	if len(run.Ran("ip link del")) != 0 {
+		t.Error("a link was deleted")
+	}
+}

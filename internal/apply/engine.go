@@ -34,6 +34,37 @@ type Engine struct {
 type Report struct {
 	Changes []string // one line per change, in order
 	Diffs   map[string]string
+
+	// The same, structured (R-APPLY-50): what a plan shows.
+	Files    []FileChange
+	Handlers []string // the handlers that run (in check mode: would run), in order
+	Services []ServiceChange
+	Drops    []LinkDrop
+	Blocked  []string // drops refused because they would cut the management session (R-APPLY-16)
+	Packages []string // to install
+	Removed  []string // stale files removed
+
+	facts map[string]string
+}
+
+// FileChange is one file the apply installs: Action is "create" or "change". Secret files carry no diff.
+type FileChange struct {
+	Path, Action, Diff string
+	Secret             bool
+}
+
+// ServiceChange is one unit action: enable, disable, start, stop.
+type ServiceChange struct{ Name, Action string }
+
+// LinkDrop is a virtual link deleted, with the reason of R-APPLY-15.
+type LinkDrop struct{ Name, Why string }
+
+// fact records an observed fact the diff read; the plan hash covers exactly these (Q-APPLY-5).
+func (e *Engine) fact(key, val string) {
+	if e.report.facts == nil {
+		e.report.facts = map[string]string{}
+	}
+	e.report.facts[key] = val
 }
 
 func (r *Report) change(format string, a ...any) {
@@ -132,7 +163,9 @@ func (e *Engine) apply(ctx context.Context) error {
 		}
 		// 7 load the hold ruleset when inet dmz is absent
 		if e.live() {
-			if r := e.run(ctx, "nft", "list", "table", "inet", "dmz"); !r.OK() {
+			r := e.run(ctx, "nft", "list", "table", "inet", "dmz")
+			e.fact("table:inet dmz", fmt.Sprint(r.OK()))
+			if !r.OK() {
 				if r := e.run(ctx, "nft", "-f", "/etc/dmz/nftables.hold"); !r.OK() {
 					return fail("nft -f /etc/dmz/nftables.hold failed: %s", strings.TrimSpace(r.Stderr))
 				}
@@ -261,12 +294,15 @@ func (e *Engine) packages(ctx context.Context) error {
 	}
 	if e.Opt.Check {
 		e.report.change("would install: %s", strings.Join(missing, " "))
+		e.report.Packages = missing
+		e.fact("missing-packages", strings.Join(missing, " "))
 		return nil
 	}
 	if r := e.run(ctx, append([]string{"pacman", "-S", "--needed", "--noconfirm"}, missing...)...); !r.OK() {
 		return fail("pacman -S failed: %s", strings.TrimSpace(r.Stderr))
 	}
 	e.report.change("installed packages: %s", strings.Join(missing, " "))
+	e.report.Packages = missing
 	return nil
 }
 
@@ -336,6 +372,8 @@ func (e *Engine) removeStale(ctx context.Context) error {
 		e.report.change("stopped and disabled dmz-vpn@%s.service", ns)
 	}
 	for _, p := range e.stale {
+		e.report.Removed = append(e.report.Removed, p)
+		e.fact("stale:"+p, "present")
 		// units: stop and disable before the file goes
 		if strings.HasPrefix(p, "/etc/systemd/system/") && (strings.HasSuffix(p, ".timer") || strings.HasSuffix(p, ".service")) && !strings.Contains(path.Base(p), "@.") {
 			if e.live() {

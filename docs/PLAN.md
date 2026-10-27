@@ -51,10 +51,10 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
   services, virtual-link teardown that spares the management link, stale removal by owned globs, secret files, freeing port 53 from resolved. All side effects go
   through one runner interface (exec, file system under a root prefix), so the engine is tested without root by recording the commands against the expectations in
   12. Q-APPLY-8's four defects are fixed here (dmzd), each listed in docs/DEVIATIONS.md.
-- [ ] **T7 Plan, apply, confirm** (12 part B, R-APPLY-48 to 53, with Q-APPLY-1 to 6): diff against observed state, the plan hash (Q-APPLY-5), the snapshot
+- [x] **T7 Plan, apply, confirm** (12 part B, R-APPLY-48 to 53, with Q-APPLY-1 to 6): diff against observed state, the plan hash (Q-APPLY-5), the snapshot
   (Q-APPLY-2), the rollback timer (5 min default, every apply, auto-confirm over a new connection, one pending apply), rollback at boot (Q-APPLY-3), per node under HA
   (Q-APPLY-4), management device from the client address or explicit setting (Q-APPLY-6).
-- [ ] **T8 The HA guard** (11.1 to 11.10): the state machine with an injected clock (port 11.4's unit tests), the signed sync channel with the test vectors of
+- [x] **T8 The HA guard** (11.1 to 11.10): the state machine with an injected clock (port 11.4's unit tests), the signed sync channel with the test vectors of
   11.10.1, the status JSON (11.10.3), takeback (11.5), the pivots (11.6). Absorbed into dmzd.
 - [ ] **T9 VPN enrolment and `vpn explain`** (08 R-ENR with the test vectors; R-VPN-26 with Q-FW-4: nft and explain agree, `explain --from IP`).
 - [ ] **T10 dmzctl** (13): output and exit codes as specified; unique-prefix long options (Q-CLI-1). Order: `validate`, `apply`, `status`, `ha`, `fw`, `conn`,

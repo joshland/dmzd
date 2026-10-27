@@ -38,6 +38,7 @@ func (e *Engine) flush(ctx context.Context) error {
 		if !pending[h] {
 			continue
 		}
+		e.report.Handlers = append(e.report.Handlers, h)
 		if e.Opt.Check {
 			e.report.change("handler %s (not run in check mode)", h)
 			continue

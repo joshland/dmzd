@@ -4,6 +4,7 @@ package apply
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
@@ -65,6 +66,7 @@ func (e *Engine) convergeServices(ctx context.Context, svcs []plan.Service) erro
 
 func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 	enabled, exists := e.unitEnabled(ctx, s.Name)
+	e.fact("unit-enabled:"+s.Name, fmt.Sprintf("%v %v", enabled, exists))
 	if !exists {
 		if !s.Enabled {
 			return nil // disabling a unit that does not exist is not an error
@@ -72,13 +74,14 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 		return errf("Could not find the requested service %s", s.Name)
 	}
 	if enabled != s.Enabled {
+		verb := "disable"
+		if s.Enabled {
+			verb = "enable"
+		}
+		e.report.Services = append(e.report.Services, ServiceChange{s.Name, verb})
 		if e.Opt.Check {
-			e.report.change("would %s %s", map[bool]string{true: "enable", false: "disable"}[s.Enabled], s.Name)
+			e.report.change("would %s %s", verb, s.Name)
 		} else {
-			verb := "disable"
-			if s.Enabled {
-				verb = "enable"
-			}
 			if r := e.run(ctx, "systemctl", verb, s.Name); !r.OK() {
 				if !s.Enabled && missingUnit(r) {
 					return nil
@@ -92,8 +95,10 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 		return nil
 	}
 	active := e.unitActive(ctx, s.Name)
+	e.fact("unit-active:"+s.Name, fmt.Sprint(active))
 	switch {
 	case *s.State == "started" && !active:
+		e.report.Services = append(e.report.Services, ServiceChange{s.Name, "start"})
 		if e.Opt.Check {
 			e.report.change("would start %s", s.Name)
 			return nil
@@ -103,6 +108,7 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 		}
 		e.report.change("started %s", s.Name)
 	case *s.State == "stopped" && active:
+		e.report.Services = append(e.report.Services, ServiceChange{s.Name, "stop"})
 		if e.Opt.Check {
 			e.report.change("would stop %s", s.Name)
 			return nil

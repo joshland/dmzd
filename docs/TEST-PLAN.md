@@ -45,9 +45,9 @@ what dmzd adds. Rules for reaching the rig: [RIG-ACCESS.md](RIG-ACCESS.md).
 
 | Test | Task | Source to port or oracle |
 |---|---|---|
-| apply engine against a recording runner (exec, file system under a root prefix): order, hold ruleset first, handlers, validate commands, stale removal, virtual-link teardown that spares the management link, secrets, port 53 | T6 | `roles/dmz/` and `tests/test_ansible_role.py`, `test_netlinks.py`, `test_render_services.py`; the expectations table in 12 |
-| plan / apply / confirm: plan hash, snapshot, rollback timer (5 min, auto-confirm over a new connection, one pending apply), rollback at boot, per node under HA, management device | T7 | 12 part B, Q-APPLY-1 to 6; a fake clock and a fake runner |
-| HA guard state machine with an injected clock; signed sync channel vectors; status JSON; takeback; pivots | T8 | `tests/test_haguard.py`, 11.4 and the vectors of 11.10.1 |
+| apply engine against a recording runner (exec, file system under a root prefix): order, hold ruleset first, handlers, validate commands, stale removal, virtual-link teardown that spares the management link, secrets, port 53 (done; plus a differential test against the Ansible role, `DMZ_DIFF_ANSIBLE=1`) | T6 | `roles/dmz/` and `tests/test_ansible_role.py`, `test_netlinks.py`, `test_render_services.py`; the expectations table in 12 |
+| plan / apply / confirm: plan hash, snapshot, rollback timer (5 min, one pending apply), rollback at boot, management device (done, with a fake clock and runner); auto-confirm over a new connection is the client's (T10) | T7 | 12 part B, Q-APPLY-1 to 6; a fake clock and a fake runner |
+| HA guard state machine with an injected clock; signed sync channel vectors; status JSON; takeback; pivots (done; replay-differential against the formula's Machine on about 27000 steps) | T8 | `tests/test_haguard.py`, 11.4 and the vectors of 11.10.1 |
 | enrolment blob and `vpn explain`: vectors, strict decoding (Q-CLI-3), nft and explain agree (`explain --from IP`) | T9 | `tests/test_vpn_enroll.py`, `test_ctl_vpn.py`, 08 R-ENR |
 | `dmzctl` contract: output text and exit codes per command, unique-prefix long options, `dmz-setup` keeps keys it does not ask about | T10 | `tests/test_ctl_*.py`, `test_dmz_setup.py`, 13 |
 | `dmz-client` | T11 | 13, 08 |

@@ -23,6 +23,9 @@ type Options struct {
 	Tags             []string
 	OSFamily         string // "Archlinux" on a supported platform
 	SSHConnection    string // $SSH_CONNECTION of the process that runs the apply
+	ClientAddr       string // the address of the API client that runs the apply (Q-APPLY-6); used when SSHConnection is empty
+	// ManagementDevices names the management interfaces explicitly (Q-APPLY-6); it wins over the client-address lookup.
+	ManagementDevices []string
 }
 
 // DefaultOptions are the defaults of R-APPLY-2.

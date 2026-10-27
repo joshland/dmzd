@@ -263,7 +263,7 @@ func TestDropsAndManagementBlock_RAPPLY15_16(t *testing.T) {
 		"he-w": {Kind: "sit", Local: "1.1.1.1", Remote: "2.2.2.2", TTL: float64(255)},
 	}
 	planned := []VLink{{Name: "v10", Kind: "vlan", Parent: "eth2", ID: 10}, {Name: "v20", Kind: "vlan", Parent: "eth1", ID: 20}, {Name: "he-w", Kind: "sit", Local: "1.1.1.1", Remote: "2.2.2.2", TTL: 64}}
-	drops, blocked := planDrops(live, []string{"br0", "v10"}, planned, "eth9", false)
+	drops, blocked := planDrops(live, []string{"br0", "v10"}, planned, []string{"eth9"}, false)
 	got := []string{}
 	for _, d := range drops {
 		got = append(got, d.Name+": "+d.Why)
@@ -279,7 +279,7 @@ func TestDropsAndManagementBlock_RAPPLY15_16(t *testing.T) {
 	if len(blocked) != 1 || blocked[0] != "br0" {
 		t.Errorf("blocked = %v, want [br0] (the master of the management device)", blocked)
 	}
-	if _, b := planDrops(live, nil, planned, "eth9", true); len(b) != 0 {
+	if _, b := planDrops(live, nil, planned, []string{"eth9"}, true); len(b) != 0 {
 		t.Errorf("force still blocks: %v", b)
 	}
 }

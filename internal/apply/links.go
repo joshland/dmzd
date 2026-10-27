@@ -99,7 +99,7 @@ func numStr(v any) string {
 }
 
 // planDrops is netlinks.plan_drops (R-APPLY-15, R-APPLY-16).
-func planDrops(live map[string]liveLink, old []string, planned []VLink, mgmt string, force bool) (drops []drop, blocked []string) {
+func planDrops(live map[string]liveLink, old []string, planned []VLink, mgmt []string, force bool) (drops []drop, blocked []string) {
 	want := map[string]VLink{}
 	var names []string
 	seen := map[string]bool{}
@@ -151,8 +151,11 @@ func planDrops(live map[string]liveLink, old []string, planned []VLink, mgmt str
 	})
 	for _, n := range order {
 		drops = append(drops, drop{n, why[n]})
-		if mgmt != "" && !force && (mgmt == n || live[mgmt].Master == n) {
-			blocked = append(blocked, n)
+		for _, md := range mgmt {
+			if !force && md != "" && (md == n || live[md].Master == n) {
+				blocked = append(blocked, n)
+				break
+			}
 		}
 	}
 	return drops, blocked
@@ -165,23 +168,33 @@ func orAny(s string) string {
 	return s
 }
 
-// managementDev is R-APPLY-16: `dev` of `ip -j route get <client>`.
-func (e *Engine) managementDev(ctx context.Context) string {
-	f := strings.Fields(e.Opt.SSHConnection)
-	if len(f) == 0 {
-		return ""
+// managementDevs is R-APPLY-16 with Q-APPLY-6: the devices named explicitly, and `dev` of `ip -j route get <client>` for the address of the
+// client that runs the apply (the API client's address, or the first field of $SSH_CONNECTION). The explicit setting wins: with it, no route
+// is looked up.
+func (e *Engine) managementDevs(ctx context.Context) []string {
+	if len(e.Opt.ManagementDevices) > 0 {
+		return e.Opt.ManagementDevices
 	}
-	r := e.run(ctx, "ip", "-j", "route", "get", f[0])
+	client := e.Opt.ClientAddr
+	if client == "" {
+		if f := strings.Fields(e.Opt.SSHConnection); len(f) > 0 {
+			client = f[0]
+		}
+	}
+	if client == "" {
+		return nil
+	}
+	r := e.run(ctx, "ip", "-j", "route", "get", client)
 	if !r.OK() {
-		return ""
+		return nil
 	}
 	var routes []struct {
 		Dev string `json:"dev"`
 	}
-	if json.Unmarshal([]byte(r.Stdout), &routes) != nil || len(routes) == 0 {
-		return ""
+	if json.Unmarshal([]byte(r.Stdout), &routes) != nil || len(routes) == 0 || routes[0].Dev == "" {
+		return nil
 	}
-	return routes[0].Dev
+	return []string{routes[0].Dev}
 }
 
 // virtualLinks is step 9: R-APPLY-15 to R-APPLY-17.
@@ -195,10 +208,19 @@ func (e *Engine) virtualLinks(ctx context.Context) error {
 		return fail("ip link show failed: %v", err)
 	}
 	old, byName := e.netdevFiles()
-	mgmt := e.managementDev(ctx)
+	for _, n := range append(append([]string{}, old...), vlNames(e.in.Extras.VirtualLinks)...) {
+		if l, ok := live[n]; ok {
+			e.fact("link:"+n, fmt.Sprintf("%s %s %s %s %s %s %s", l.Kind, l.Parent, numStr(l.ID), l.Master, l.Local, l.Remote, numStr(l.TTL)))
+		}
+	}
+	mgmt := e.managementDevs(ctx)
 	drops, blocked := planDrops(live, old, e.in.Extras.VirtualLinks, mgmt, e.Opt.ForceNetwork)
+	for _, d := range drops {
+		e.report.Drops = append(e.report.Drops, LinkDrop(d))
+	}
 	if len(blocked) > 0 {
-		return fail("this apply would delete %s, the link your management session (%s) uses; run it from the console, or accept the cut with `dmzctl apply --force-network`", strings.Join(blocked, ", "), mgmt)
+		e.report.Blocked = blocked
+		return fail("this apply would delete %s, the link your management session (%s) uses; run it from the console, or accept the cut with `dmzctl apply --force-network`", strings.Join(blocked, ", "), strings.Join(mgmt, ", "))
 	}
 	if len(drops) > 0 {
 		e.dropped = true
@@ -227,6 +249,14 @@ func (e *Engine) virtualLinks(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func vlNames(v []VLink) []string {
+	var out []string
+	for _, x := range v {
+		out = append(out, x.Name)
+	}
+	return out
 }
 
 // Sleep is replaced in tests.
@@ -284,6 +314,9 @@ func (e *Engine) linkPreflight(ctx context.Context) error {
 		return out
 	}
 	m := missing(links)
+	for _, l := range m {
+		e.fact("nic-missing:"+l.Name, l.Mac)
+	}
 	if len(m) > 0 && e.Opt.RenameLinks && !e.Opt.Check {
 		for _, l := range m {
 			old := ""
