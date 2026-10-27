@@ -207,8 +207,8 @@ func fwIfs(names []string) string {
 	return "{ " + strings.Join(q, ", ") + " }"
 }
 
-// vpnUnit is one policy unit: a peer with its own policy, or a tunnel (R-VPN-15).
-type vpnUnit struct {
+// fwUnit is one policy unit: a peer with its own policy, or a tunnel (R-VPN-15).
+type fwUnit struct {
 	t      *model.Tunnel
 	peer   *model.Peer
 	policy *model.Policy
@@ -216,30 +216,30 @@ type vpnUnit struct {
 	in     string // inb_ chain
 }
 
-func (u vpnUnit) dest() string {
+func (u fwUnit) dest() string {
 	if u.peer != nil {
 		return fwNets(u.peer.Networks())
 	}
 	return "@src_" + fwIdent(u.t.Name)
 }
 
-func (u vpnUnit) label() string {
+func (u fwUnit) label() string {
 	if u.peer != nil {
 		return u.t.Name + "/" + u.peer.Name
 	}
 	return u.t.Name
 }
 
-// vpnUnits lists, per tunnel, the peers with their own policy first, then the tunnel-level unit (R-VPN-15).
-func vpnUnits(m *model.Model) []vpnUnit {
-	var out []vpnUnit
+// fwUnits lists, per tunnel, the peers with their own policy first, then the tunnel-level unit (R-VPN-15).
+func fwUnits(m *model.Model) []fwUnit {
+	var out []fwUnit
 	for _, t := range m.Tunnels() {
 		for _, p := range t.Peers {
 			if p.Policy != nil {
-				out = append(out, vpnUnit{t, p, p.Policy, fwIdent("pol", t.Name, "", p.Name), fwIdent("inb", t.Name, "", p.Name)})
+				out = append(out, fwUnit{t, p, p.Policy, fwIdent("pol", t.Name, "", p.Name), fwIdent("inb", t.Name, "", p.Name)})
 			}
 		}
-		out = append(out, vpnUnit{t, nil, &t.Policy, fwIdent("pol", t.Name), fwIdent("inb", t.Name)})
+		out = append(out, fwUnit{t, nil, &t.Policy, fwIdent("pol", t.Name), fwIdent("inb", t.Name)})
 	}
 	return out
 }
@@ -247,7 +247,7 @@ func vpnUnits(m *model.Model) []vpnUnit {
 type labelled struct{ rule, label string }
 
 // intoTunnel hands a packet bound for another tunnel to that tunnel's inbound policy, peer policies first (R-VPN-20).
-func intoTunnel(units []vpnUnit, dest *model.Tunnel, match string) []string {
+func intoTunnel(units []fwUnit, dest *model.Tunnel, match string) []string {
 	var out []string
 	for _, u := range units {
 		if u.t == dest {
@@ -269,7 +269,7 @@ func verdict(action string) string {
 }
 
 // outStepRules is the nft rules of one outbound step (R-VPN-17 to R-VPN-20).
-func outStepRules(m *model.Model, units []vpnUnit, t *model.Tunnel, p *model.Policy, st policy.Step) []labelled {
+func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Policy, st policy.Step) []labelled {
 	var rules []string
 	if st.Default && st.InternalOnly {
 		rules = []string{"ip daddr @lan_nets counter accept"}
@@ -392,7 +392,7 @@ func buildFirewall(m *model.Model) string {
 	// sets
 	lines = append(lines, fwSet("lan_nets", m.LanNetworks())...)
 	lines = append(lines, fwSet("bogons", policy.PrivateNets())...)
-	units := vpnUnits(m)
+	units := fwUnits(m)
 	for _, t := range m.Tunnels() {
 		lines = append(lines, fwSet("src_"+fwIdent(t.Name), t.Networks())...)
 	}
