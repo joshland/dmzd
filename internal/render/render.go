@@ -1,34 +1,95 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package render turns the model into the plan: one renderer per component of the formula, appended in the order of R-APPLY-7.
+// Package render turns the model into the plan: one renderer per area of the formula, appended in the order of R-APPLY-7.
 // Output is produced from the typed model, never by editing a previous output.
+//
+// A renderer lives in its own file and registers itself in an init function:
+//
+//	func init() { Register("sysctl", renderSysctl) }
+//
+// The registry keeps R-APPLY-7's order whatever the order of registration, and reports which plan components are complete.
 package render
 
 import (
+	"fmt"
+
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
-// A Renderer appends the files, services and packages of one area to the plan.
-type Renderer struct {
-	Name       string
-	Components []string // the plan components this renderer is the only source of; used to report golden progress per component
-	Render     func(m *model.Model, p *plan.Plan)
+// Func appends the files, services, packages and owned globs of one area to the plan.
+type Func func(m *model.Model, p *plan.Plan)
+
+// order is the renderer order of R-APPLY-7 and, for each renderer, the plan components it contributes files or services to.
+// A component is complete when every renderer that contributes to it is registered.
+var order = []struct {
+	name       string
+	components []string
+}{
+	{"sysctl", []string{"network"}},
+	{"network", []string{"network"}},
+	{"tunnel6", []string{"network"}},
+	{"firewall", []string{"hold", "firewall"}},
+	{"kea", []string{"dhcp"}},
+	{"dnsdist", []string{"dns"}},
+	{"knot", []string{"dns"}},
+	{"keepalived", []string{"ha"}},
+	{"sharedwan", []string{"ha"}},
+	{"radvd", []string{"ha"}},
+	{"conntrackd", []string{"ha"}},
+	{"bird", []string{"bird"}},
+	{"vpn", []string{"vpn"}},
 }
 
-// Renderers are the implemented renderers in the order of R-APPLY-7: sysctl, network, tunnel6, firewall, kea, dnsdist, knot, keepalived,
-// sharedwan, radvd, conntrackd, bird, vpn. A renderer is added here by its task (T5.x).
-var Renderers []Renderer
-
-// AllComponents are the plan components of R-APPLY-5.
+// AllComponents are the plan components of R-APPLY-5 that renderers produce.
 var AllComponents = []string{"hold", "system", "network", "firewall", "dhcp", "dns", "bird", "vpn", "ha"}
 
-// Implemented is the set of components that dmzd produces completely.
+var registered = map[string]Func{}
+
+// Register adds the renderer of the given name (one of the names in order). Registering a name twice or an unknown name panics.
+func Register(name string, f Func) {
+	known := false
+	for _, o := range order {
+		if o.name == name {
+			known = true
+		}
+	}
+	if !known {
+		panic(fmt.Sprintf("render: unknown renderer %q", name))
+	}
+	if _, dup := registered[name]; dup {
+		panic(fmt.Sprintf("render: renderer %q registered twice", name))
+	}
+	registered[name] = f
+}
+
+// Implemented is the set of plan components whose renderers are all registered.
 func Implemented() map[string]bool {
+	missing := map[string]bool{}
+	seen := map[string]bool{}
+	for _, o := range order {
+		for _, c := range o.components {
+			seen[c] = true
+			if registered[o.name] == nil {
+				missing[c] = true
+			}
+		}
+	}
 	out := map[string]bool{}
-	for _, r := range Renderers {
-		for _, c := range r.Components {
+	for c := range seen {
+		if !missing[c] {
 			out[c] = true
+		}
+	}
+	return out
+}
+
+// Names lists the registered renderers in order.
+func Names() []string {
+	var out []string
+	for _, o := range order {
+		if registered[o.name] != nil {
+			out = append(out, o.name)
 		}
 	}
 	return out
@@ -37,8 +98,10 @@ func Implemented() map[string]bool {
 // Render builds the plan for a model.
 func Render(m *model.Model) *plan.Plan {
 	p := &plan.Plan{}
-	for _, r := range Renderers {
-		r.Render(m, p)
+	for _, o := range order {
+		if f := registered[o.name]; f != nil {
+			f(m, p)
+		}
 	}
 	return p
 }

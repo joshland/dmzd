@@ -3,6 +3,9 @@
 package golden
 
 import (
+	"os"
+	"strings"
+
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
@@ -29,4 +32,11 @@ func init() {
 		return render.Render(m).Snapshot(), nil
 	}
 	Implemented = render.Implemented()
+	// DMZ_GOLDEN_COMPONENTS=network,dns also compares those components while their renderers are unfinished (missing files show up as
+	// "missing file"): the way to work on one renderer.
+	for _, c := range strings.Split(os.Getenv("DMZ_GOLDEN_COMPONENTS"), ",") {
+		if c != "" {
+			Implemented[c] = true
+		}
+	}
 }

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package paths holds the file system locations of spec 16 (dmz/paths.py). DMZ_ROOT, when set, prefixes every path for tests and dry runs.
+package paths
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	Config          = "/etc/dmz/gateway.yml"
+	DmzDir          = "/etc/dmz"
+	WgDir           = "/etc/dmz/wg"  // <tunnel>/private.key (0600), public.key
+	VPNStateDir     = "/etc/dmz/vpn" // rendered per-namespace state: <ns>.json, <ns>.nft
+	StateDir        = "/var/lib/dmz" // run-time state the formula keeps
+	RequestsDir     = "/var/lib/dmz/vpn/requests"
+	LibDir          = "/usr/lib/dmz"           // installed package root
+	NftFile         = "/etc/dmz/nftables.nft"  // rendered main-namespace ruleset
+	NftHold         = "/etc/dmz/nftables.hold" // the fail-closed ruleset that is loaded first
+	NftConf         = "/etc/nftables.conf"     // loaded by nftables.service; includes NftFile
+	KeaSocket       = "/run/kea/kea4-ctrl-socket"
+	DNSLogNamespace = "dmz-dns"
+
+	// HA runtime flags (tmpfs)
+	HAStateFile = "/run/dmz/ha.state" // MASTER|BACKUP|FAULT, written by the keepalived notify script
+	HAMaintFile = "/run/dmz/ha.maint" // keepalived track_file; 0 = normal, 1 = demote this node
+	// HA with a shared WAN port
+	HAHoldFile     = "/run/dmz/ha.hold"       // track_file owned by dmz-ha-guard: 1 = this node stays in FAULT
+	HAGuardFile    = "/run/dmz/ha.guard"      // the guard's status, JSON
+	HAGuardSocket  = "/run/dmz/ha-guard.sock" // local control socket of the guard
+	HAGarpFile     = "/run/dmz/ha.garp"
+	HAPivotFile    = "/run/dmz/ha.pivot"
+	HAAckFile      = "/run/dmz/ha.ack"
+	HATakebackFile = "/var/lib/dmz/ha-takeback.json"
+	HALeaseEnv     = "/var/lib/dmz/wan-lease.env"
+	DhcpcdBin      = "/usr/bin/dhcpcd"
+	DhcpcdConf     = "/etc/dmz/dhcpcd-wan.conf"
+	DhcpcdLeaseDir = "/var/lib/dhcpcd"
+	BirdVPNInclude = "/etc/bird/dmz-vpn.conf"
+	ToolsBin       = "/usr/bin"
+)
+
+// Root is the DMZ_ROOT prefix, or "".
+func Root() string { return os.Getenv("DMZ_ROOT") }
+
+// RP is the real path: path below DMZ_ROOT when set.
+func RP(path string) string {
+	if r := Root(); r != "" {
+		return filepath.Join(r, strings.TrimLeft(path, "/"))
+	}
+	return path
+}
+
+// ConfigPath is the configuration file: DMZ_CONFIG, else Config below DMZ_ROOT.
+func ConfigPath() string {
+	if p := os.Getenv("DMZ_CONFIG"); p != "" {
+		return p
+	}
+	return RP(Config)
+}
