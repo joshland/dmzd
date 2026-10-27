@@ -199,5 +199,5 @@ func Mutations(root any, base string) []Case {
 			cases = append(cases, Case{label("add", 0), mutate(root, path, "add", int64(1))})
 		}
 	})
-	return cases
+	return append(cases, Additions(root, base)...)
 }
