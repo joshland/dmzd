@@ -1,6 +1,6 @@
 # report-03: `firewall.wan_to_local: null` and `lan_to_local: null` validate, then `resolve` crashes
 
-- **Status:** open
+- **Status:** fixed (2026-10-27, formula)
 - **Found:** 2026-10-27, differential test of dmzd's model against `model.resolve`
 - **Area:** model (01 section 4), validation (02)
 - **Requirements:** R-CFG-3 (null values), R-CFG-45 (firewall values), R-VAL-349 to R-VAL-351

@@ -264,7 +264,7 @@ func (g *Guard) peerState() *PeerState {
 	if json.Unmarshal(body, &j) != nil {
 		return nil
 	}
-	p := &PeerState{Role: j.Role, Ready: j.Ready, Hold: j.Hold, Reason: j.Reason, Phase: j.Phase, WanHolder: j.WanHolder, Time: j.Time}
+	p := &PeerState{Role: j.Role, Ready: j.Ready, Hold: j.Hold, Reason: j.Reason, Phase: j.Phase, WanHolder: j.WanHolder, Time: j.Time, Raw: peerRaw(body)}
 	if j.VRRP != nil {
 		p.VRRP = *j.VRRP
 	}

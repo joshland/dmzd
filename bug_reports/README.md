@@ -12,6 +12,6 @@ Related decisions.
 
 | Report | Title | Status |
 |---|---|---|
-| [report-01](report-01.md) | Numbers and booleans accepted in string fields reach the output with their YAML type | open |
-| [report-02](report-02.md) | `wan.dns` (and similar iterated keys) given as a number or boolean crashes `validate` | open |
-| [report-03](report-03.md) | `firewall.wan_to_local: null` and `lan_to_local: null` validate, then `resolve` crashes | open |
+| [report-01](report-01.md) | Numbers and booleans accepted in string fields reach the output with their YAML type | fixed |
+| [report-02](report-02.md) | `wan.dns` (and similar iterated keys) given as a number or boolean crashes `validate` | fixed |
+| [report-03](report-03.md) | `firewall.wan_to_local: null` and `lan_to_local: null` validate, then `resolve` crashes | fixed |

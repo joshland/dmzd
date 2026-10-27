@@ -1,6 +1,6 @@
 # report-01: Numbers and booleans accepted in string fields reach the output with their YAML type
 
-- **Status:** open
+- **Status:** fixed (2026-10-27, formula)
 - **Found:** 2026-10-27, while porting the renderers to Go (differential tests of dmzd against the formula)
 - **Area:** validation (02), model (01 section 4), renderers kea (05) and vpn (08)
 - **Requirements:** R-CFG-4 (types: "an address, network, MAC, name or path key is converted with `str()` before it is checked"), R-VAL-5, Q-CFG-3

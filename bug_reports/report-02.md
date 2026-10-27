@@ -1,6 +1,6 @@
 # report-02: `wan.dns` (and similar iterated keys) given as a number or boolean crashes `validate`
 
-- **Status:** open
+- **Status:** fixed (2026-10-27, formula)
 - **Found:** 2026-10-27, while building the differential tests of dmzd (the formula's `tools/pyrender.py` died for a whole batch)
 - **Area:** validation (02)
 - **Requirements:** R-VAL-16 (inputs on which the formula raises; "not built"), R-VAL-78, R-VAL-120, R-VAL-270, R-VAL-369, R-VAL-209

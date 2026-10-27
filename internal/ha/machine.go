@@ -75,6 +75,9 @@ type PeerState struct {
 	WanHolder bool
 	Lease     *Lease
 	Time      int64
+	// Raw is the answer as the peer sent it, in its order, with the keys of a newer peer (peerRaw). It is only echoed in the status file;
+	// no decision reads it.
+	Raw obj
 }
 
 func nullable(s string) any {
@@ -87,6 +90,9 @@ func nullable(s string) any {
 func (p *PeerState) enc() any {
 	if p == nil {
 		return nil
+	}
+	if len(p.Raw) > 0 {
+		return p.Raw
 	}
 	return obj{{"role", p.Role}, {"vrrp", nullable(p.VRRP)}, {"ready", p.Ready}, {"hold", p.Hold}, {"reason", p.Reason}, {"phase", p.Phase},
 		{"syncing", nullable(p.Syncing)}, {"wan_holder", p.WanHolder}, {"lease", p.Lease.enc()}, {"time", p.Time}}

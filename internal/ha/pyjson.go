@@ -76,6 +76,15 @@ func pyWrite(b *strings.Builder, v any) {
 			b.WriteString(pyFloat(f))
 		}
 		b.WriteByte(']')
+	case []any:
+		b.WriteByte('[')
+		for i, e := range x {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			pyWrite(b, e)
+		}
+		b.WriteByte(']')
 	case obj:
 		b.WriteByte('{')
 		for i, p := range x {
