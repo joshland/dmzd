@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package config
+
+import (
+	"fmt"
+	"math"
+	"math/big"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func mustParse(t *testing.T, doc string) any {
+	t.Helper()
+	v, err := Parse([]byte(doc))
+	if err != nil {
+		t.Fatalf("Parse(%q): %v", doc, err)
+	}
+	return v
+}
+
+func scalar(t *testing.T, text string) any {
+	t.Helper()
+	m, ok := mustParse(t, "k: "+text+"\n").(*Map)
+	if !ok {
+		t.Fatalf("k: %s is not a mapping", text)
+	}
+	v, _ := m.Get("k")
+	return v
+}
+
+// TestScalars_RCFG2 holds the table of R-CFG-2; the expectations are PyYAML safe_load's.
+func TestScalars_RCFG2(t *testing.T) {
+	big20, _ := new(big.Int).SetString("99999999999999999999", 10)
+	tests := []struct {
+		in   string
+		want any
+	}{
+		{"yes", true}, {"No", false}, {"ON", true}, {"off", false}, {"True", true}, {"FALSE", false},
+		{"yEs", "yEs"}, {"tRuE", "tRuE"}, {"y", "y"}, {"n", "n"},
+		{"10:20:30:40:50:59", int64(8041827059)}, {"12:34", int64(754)}, {"12:60", "12:60"}, {"1:2:3", int64(3723)},
+		{"0644", int64(420)}, {"0x1f", int64(31)}, {"1_000", int64(1000)}, {"0b11", int64(3)}, {"089", "089"},
+		{"-0", int64(0)}, {"+5", int64(5)}, {"99999999999999999999", big20},
+		{"~", nil}, {"null", nil}, {"Null", nil}, {"", nil}, {"nULL", "nULL"},
+		{"1.5", 1.5}, {".5", 0.5}, {"1.", 1.0}, {"1e5", "1e5"}, {"1.0e+5", 100000.0}, {"1:30.5", 90.5}, {"1_0.0", 10.0},
+		{"14d", "14d"}, {"03:00-04:00", "03:00-04:00"}, {"10.0.0.1", "10.0.0.1"}, {"2001:db8::1", "2001:db8::1"},
+		{"10.0.0.100 - 10.0.0.250", "10.0.0.100 - 10.0.0.250"}, {"2001-12-14", Timestamp("2001-12-14")},
+		{`"yes"`, "yes"}, {`'12:34'`, "12:34"}, {`"~"`, "~"}, {"!!str 12", "12"}, {`!!int "12"`, int64(12)}, {"!!bool yes", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			got := scalar(t, tc.in)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("k: %s = %#v, want %#v", tc.in, got, tc.want)
+			}
+		})
+	}
+	for in, pred := range map[string]func(float64) bool{
+		".inf": func(f float64) bool { return math.IsInf(f, 1) }, "-.inf": func(f float64) bool { return math.IsInf(f, -1) },
+		".nan": math.IsNaN,
+	} {
+		if f, ok := scalar(t, in).(float64); !ok || !pred(f) {
+			t.Errorf("k: %s = %#v", in, scalar(t, in))
+		}
+	}
+}
+
+// TestQCFG1_ThreeCases are the three cases of Q-CFG-1 in a document.
+func TestQCFG1_ThreeCases(t *testing.T) {
+	m := mustParse(t, "enabled: yes\nmac: 10:20:30:40:50:59\ndnssec: off\nqmac: \"aa:bb:cc:dd:ee:01\"\n").(*Map)
+	want := map[string]any{"enabled": true, "mac": int64(8041827059), "dnssec": false, "qmac": "aa:bb:cc:dd:ee:01"}
+	for k, w := range want {
+		if v, _ := m.Get(k); v != w {
+			t.Errorf("%s = %#v, want %#v", k, v, w)
+		}
+	}
+}
+
+func keysOf(m *Map) string {
+	var s []string
+	for _, k := range m.Keys() {
+		v, _ := m.Get(k)
+		s = append(s, fmt.Sprintf("%v=%v", k, v))
+	}
+	return strings.Join(s, " ")
+}
+
+// TestMappings_RCFG2 covers anchors, merge keys and repeated keys; the expectations are PyYAML's, including order.
+func TestMappings_RCFG2(t *testing.T) {
+	get := func(doc, key string) string {
+		m := mustParse(t, doc).(*Map)
+		v, _ := m.Get(key)
+		return keysOf(v.(*Map))
+	}
+	if got := keysOf(mustParse(t, "k: 1\nj: 2\nk: 3\n").(*Map)); got != "k=3 j=2" {
+		t.Errorf("duplicate: %s", got)
+	}
+	if got := get("f: &x {p: 1, q: 2}\ng: {<<: *x, q: 3, r: 4}\n", "g"); got != "p=1 q=3 r=4" {
+		t.Errorf("merge: %s", got)
+	}
+	if got := get("h: {<<: [{a: 1, b: 1}, {b: 2, c: 2}], c: 3}\n", "h"); got != "b=1 c=3 a=1" {
+		t.Errorf("merge list: %s", got)
+	}
+	l := mustParse(t, "a: &a [1, 2]\nb: *a\n").(*Map)
+	if b, _ := l.Get("b"); !reflect.DeepEqual(b, []any{int64(1), int64(2)}) {
+		t.Errorf("alias list: %#v", b)
+	}
+}
+
+func TestParse_Documents(t *testing.T) {
+	for _, doc := range []string{"", "# only a comment\n", "---\n"} {
+		if v := mustParse(t, doc); v != nil {
+			t.Errorf("Parse(%q) = %#v, want nil (R-CFG-1)", doc, v)
+		}
+	}
+	if v := mustParse(t, "- a\n- b\n"); !reflect.DeepEqual(v, []any{"a", "b"}) {
+		t.Errorf("list document = %#v", v)
+	}
+	for _, doc := range []string{"a: 1\n---\nb: 2\n", "a: [\n", "a: !!binary x\n", "a: !foo x\n", "a: {<<: 3}\n", "a: !!int x\n"} {
+		if _, err := Parse([]byte(doc)); err == nil {
+			t.Errorf("Parse(%q): want an error", doc)
+		}
+	}
+}
+
+func TestPath_RCFG1(t *testing.T) {
+	tests := []struct {
+		env  map[string]string
+		want string
+	}{
+		{nil, "/etc/dmz/gateway.yml"},
+		{map[string]string{"DMZ_ROOT": "/tmp/x"}, "/tmp/x/etc/dmz/gateway.yml"},
+		{map[string]string{"DMZ_CONFIG": "/a/b.yml", "DMZ_ROOT": "/tmp/x"}, "/a/b.yml"},
+	}
+	for _, tc := range tests {
+		if got := Path(func(k string) string { return tc.env[k] }); got != tc.want {
+			t.Errorf("Path(%v) = %q, want %q", tc.env, got, tc.want)
+		}
+	}
+}

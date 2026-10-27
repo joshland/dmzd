@@ -11,4 +11,5 @@ Start with [CLAUDE.md](CLAUDE.md) (rules), [docs/PLAN.md](docs/PLAN.md) (task or
 - `make sync-reference`: refresh `reference/` from the formula (`FORMULA=path`, default `../dmz-formula`); refuses when the formula's test data is uncommitted.
 - `make golden`: the golden tests. They live in `internal/golden`: reference integrity (passes), and the render and error-golden harnesses, which skip per
   example until `golden.RenderFunc` / `golden.ErrorsFunc` are set by the implementation (T2, T4, T5).
+- `tools/yamldump.py FILE...`: PyYAML's load of each file, the oracle of the loader's differential test.
 - `tools/pyref.py render CONFIG OUTDIR` / `tools/pyref.py validate CONFIG`: what the formula does for any config (`--formula DIR` or `$FORMULA`).

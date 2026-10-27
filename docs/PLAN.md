@@ -8,6 +8,12 @@ Spec files: 01 config, 02 validation, 03 network, 04 firewall, 05 DHCP, 06 DNS, 
 15 security, 16 paths, 17 not built. The formula's Python is the origin of each requirement, not the model to copy: `dmz/schema.py` (validation), `dmz/model.py`
 (the derived model), `dmz/render/*.py` (renderers), `dmz/ctl/*.py` (dmzctl), `roles/dmz/` (the apply engine). Names there are not normative (spec README 0).
 
+## Versioning
+
+dmzd starts at 1.0.0. A significant change raises the patch (1.0.1); a big feature raises the minor (1.1.0). The version lives in one place,
+`internal/version/version.go` (`Version`; release builds may override it with `-ldflags -X`), and the commit that earns a bump changes it.
+The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
+
 ## How everything is tested
 
 - **Golden tests**: for each `reference/examples/**/*.yml`, dmzd's plan equals `reference/golden/<name>/` byte for byte (every file, and `plan.json`). The test lists
@@ -21,7 +27,7 @@ Spec files: 01 config, 02 validation, 03 network, 04 firewall, 05 DHCP, 06 DNS, 
 ## Milestone 1: parity
 
 - [x] **T0 Scaffold.** Module, layout, licence, `reference/` and its sync, `tools/pyref.py`, the golden and error-golden harnesses (skipping), `make check`.
-- [ ] **T1 Loading** (01 R-CFG-1 to 4; Q-CFG-1). Read `gateway.yml` with YAML 1.1 semantics: `yes`/`no`/`on`/`off` are booleans, an unquoted all-digit `a:b:c` is
+- [x] **T1 Loading** (01 R-CFG-1 to 4; Q-CFG-1). Read `gateway.yml` with YAML 1.1 semantics: `yes`/`no`/`on`/`off` are booleans, an unquoted all-digit `a:b:c` is
   a base-60 integer, `dnssec: off` is false. Pick the library by testing these cases (and anchors, merge keys, duplicate keys) against `pyref`; record the choice in
   docs/DEPS.md. Then every reference example validates against `reference/gateway.schema.json` (a JSON Schema 2020-12 library, also in DEPS.md). Null and non-string handling follows the reference as pinned; Q-CFG-2/3 change it in the formula first.
 - [ ] **T2 Validation** (02, R-VAL-1 to 432; 11.2 for the shared WAN). Every error golden passes, in order. The error format is `<path>: <text>`. Then differential
