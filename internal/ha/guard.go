@@ -1,0 +1,677 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package ha
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+)
+
+// Clock is the time source and the way to wait; the daemon uses RealClock, tests a fake.
+type Clock interface {
+	Now() float64 // epoch seconds
+	Sleep(d time.Duration)
+}
+
+// RealClock is the wall clock.
+type RealClock struct{}
+
+func (RealClock) Now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
+
+func (RealClock) Sleep(d time.Duration) { time.Sleep(d) }
+
+// System is everything the guard does to the machine. Paths are the logical ones of internal/paths (the implementation applies DMZ_ROOT, paths.RP).
+// Implementations must be safe for concurrent use: the observations of one tick run in parallel (11.4) and the sync tasks run beside the loop.
+type System interface {
+	Transport
+	// Ping is `ping -c 1 -W 1 [-I dev] addr` with a 3 s timeout; false on any failure.
+	Ping(addr, dev string) bool
+	// ReadFile reads a file; any error means "missing".
+	ReadFile(p string) ([]byte, error)
+	// WriteAtomic writes a temp file next to p, sets the mode, takes the owner of the directory ownerOf when that is not "", and renames (the
+	// parent directory exists: see MkdirAll).
+	WriteAtomic(p string, data []byte, mode os.FileMode, ownerOf string) error
+	// WriteInPlace writes the bytes into p without truncating it, so keepalived's inotify never sees an empty file (11.3 hold file).
+	WriteInPlace(p string, data []byte) error
+	// Remove deletes a file; a missing file is not an error.
+	Remove(p string) error
+	MkdirAll(p string) error
+	Exists(p string) bool
+	ModTime(p string) (float64, error)
+	SetModTime(p string, t float64) error
+	// Which is true when the program is in PATH.
+	Which(name string) bool
+	// Run runs a program with output discarded and returns its exit status; an error when it cannot run or times out.
+	Run(argv []string, timeout time.Duration) (int, error)
+	// KeaState is Kea's HA state of this server (status-get on the control socket, 1 s timeout), ok false when it cannot be read.
+	KeaState() (state string, ok bool)
+	// Log writes one line to the guard's log; the implementation prefixes "dmz-ha-guard: " (11.10.8).
+	Log(msg string)
+}
+
+// Config is what the guard reads from the configuration (ha, ha.takeback, wan, lan, dhcp); R-SW-22 lists what a reload may change.
+type Config struct {
+	Settings
+	HAPeer   string // ha.peer: the peer's address on the HA link
+	HAAddr   string // this node's address on the HA link (the listener binds it)
+	PeerLAN  string // ha.peer_lan
+	Witness  string // ha.witness address, "" when none
+	LANName  string
+	WANName  string
+	SyncPort int
+	HasDHCP  bool // the config has a DHCP LAN: the sync gate waits for Kea
+}
+
+// PeerURL is http://<ha.peer>:<sync_port>, for the Transport.
+func (c Config) PeerURL() string { return "http://" + c.HAPeer + ":" + strconv.Itoa(c.SyncPort) }
+
+// Guard is the daemon's logic (11.3): it observes, steps the Machine once a second, owns the hold file, the status file and the takeback state.
+type Guard struct {
+	Clock Clock
+	Sys   System
+	// Spawn runs a background task (the sync tasks, the handover); the default is a goroutine. Tests run it inline.
+	Spawn func(func())
+	// Listener, when set, is called every loop turn until it returns nil (the sync server may need the HA address first; 11.3). Ready is called
+	// once, after the hold file is written (sd_notify READY=1).
+	Listener func() error
+	Ready    func()
+
+	mu         sync.Mutex
+	cfg        Config
+	secret     []byte
+	machine    *Machine
+	replay     *Replay
+	flagsCT    bool
+	flagsLease bool
+	syncGen    int
+	lastPeerV  string
+	lastPull   float64
+	tbSaved    *Flaps
+	stopping   atomic.Bool
+	rebind     bool
+	listenerOK bool
+}
+
+// NewGuard builds the guard. It resumes as the holder when /run/dmz/ha.state says MASTER and the shared device exists (11.4, R-SW-14), then loads
+// the takeback state file (R-SW-15).
+func NewGuard(cfg Config, secret []byte, clock Clock, sys System) *Guard {
+	g := &Guard{Clock: clock, Sys: sys, Spawn: func(f func()) { go f() }, cfg: cfg, secret: secret}
+	g.replay = NewReplay(clock.Now)
+	resume := g.vrrp() == "MASTER" && g.wanPresent() // /run is tmpfs: a boot never resumes
+	g.machine = NewMachine(clock.Now(), cfg.Settings, nil, resume)
+	g.loadFlaps()
+	return g
+}
+
+// SetLocal sets the local-time function of window mode (default time.Local).
+func (g *Guard) SetLocal(f func(float64) time.Time) {
+	g.mu.Lock()
+	g.machine.Local = f
+	g.mu.Unlock()
+}
+
+// Machine returns the state machine; callers must not use it while the guard runs.
+func (g *Guard) Machine() *Machine { return g.machine }
+
+// Stop is SIGTERM: nothing that happens now is a failed takeback (R-SW-21). The caller then ends Run; the state is saved on the way out.
+func (g *Guard) Stop() {
+	g.stopping.Store(true)
+	g.mu.Lock()
+	g.machine.Stopping = true
+	g.mu.Unlock()
+}
+
+// ---- files
+
+func (g *Guard) readStripped(p string) (string, bool) {
+	b, err := g.Sys.ReadFile(p)
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(b)), true
+}
+
+func (g *Guard) vrrp() string {
+	s, _ := g.readStripped(paths.HAStateFile)
+	return strings.ToUpper(s)
+}
+
+func (g *Guard) wanPresent() bool {
+	return g.Sys.Exists("/sys/class/net/" + g.cfg.WANName)
+}
+
+func (g *Guard) leaseFile() string {
+	return path.Join(paths.DhcpcdLeaseDir, g.cfg.WANName+".lease")
+}
+
+func (g *Guard) writeHold(hold bool) {
+	want := []byte("0\n")
+	if hold {
+		want = []byte("1\n")
+	}
+	if err := g.Sys.WriteInPlace(paths.HAHoldFile, want); err != nil {
+		g.Sys.Log("cannot write " + paths.HAHoldFile + ": " + err.Error())
+	}
+}
+
+func (g *Guard) loadFlaps() {
+	raw, err := g.Sys.ReadFile(paths.HATakebackFile)
+	if err != nil {
+		return
+	}
+	if err := g.machine.Load(raw, g.Clock.Now()); err != nil {
+		g.Sys.Log(fmt.Sprintf("ignoring the corrupt takeback state %s: %v", paths.HATakebackFile, err))
+		return
+	}
+	d := g.machine.Dump()
+	g.tbSaved = &d
+}
+
+// SaveFlaps writes the takeback state atomically and only when it changed; an empty state removes the file (11.10.4).
+func (g *Guard) SaveFlaps() {
+	g.mu.Lock()
+	d := g.machine.Dump()
+	g.mu.Unlock()
+	g.saveFlapsDump(d)
+}
+
+func (g *Guard) saveFlapsDump(d Flaps) {
+	if g.tbSaved != nil && d.Equal(*g.tbSaved) {
+		return
+	}
+	var err error
+	if d.Empty() {
+		err = g.Sys.Remove(paths.HATakebackFile)
+	} else if err = g.Sys.MkdirAll(path.Dir(paths.HATakebackFile)); err == nil {
+		err = g.Sys.WriteAtomic(paths.HATakebackFile, []byte(d.JSON()), 0o600, "")
+	}
+	if err != nil {
+		g.Sys.Log("cannot save " + paths.HATakebackFile + ": " + err.Error())
+		return
+	}
+	g.tbSaved = &d
+}
+
+// LeaseSummary parses the lease env file (11.10.5); nil when there is no LEASE_IP.
+func (g *Guard) LeaseSummary() *Lease {
+	text, _ := g.readStripped(paths.HALeaseEnv)
+	env := map[string]string{}
+	for _, ln := range strings.Split(text, "\n") {
+		if k, v, ok := strings.Cut(ln, "="); ok {
+			env[k] = v
+		}
+	}
+	if env["LEASE_IP"] == "" {
+		return nil
+	}
+	exp := int64(0)
+	obt, e1 := strconv.ParseInt(strings.TrimSpace(orZero(env["LEASE_OBTAINED"])), 10, 64)
+	lt, e2 := strconv.ParseInt(strings.TrimSpace(orZero(env["LEASE_TIME"])), 10, 64)
+	if e1 == nil && e2 == nil {
+		exp = obt + lt
+	}
+	return &Lease{Address: env["LEASE_IP"], Gateway: env["LEASE_ROUTER"], Expires: exp}
+}
+
+func orZero(s string) string {
+	if s == "" {
+		return "0"
+	}
+	return s
+}
+
+// ---- probes
+
+func (g *Guard) peerCall(method, p string, body []byte, timeout time.Duration) (int, []byte, error) {
+	g.mu.Lock()
+	secret := g.secret
+	g.mu.Unlock()
+	return PeerCall(secret, g.Sys, method, p, body, timeout, g.Clock.Now)
+}
+
+func (g *Guard) peerState() *PeerState {
+	st, body, err := g.peerCall("GET", "/state", nil, 1500*time.Millisecond)
+	if err != nil || st != 200 {
+		return nil
+	}
+	var j struct {
+		Role      string  `json:"role"`
+		VRRP      *string `json:"vrrp"`
+		Ready     bool    `json:"ready"`
+		Hold      bool    `json:"hold"`
+		Reason    string  `json:"reason"`
+		Phase     string  `json:"phase"`
+		Syncing   *string `json:"syncing"`
+		WanHolder bool    `json:"wan_holder"`
+		Lease     *struct {
+			Address string `json:"address"`
+			Gateway string `json:"gateway"`
+			Expires int64  `json:"expires"`
+		} `json:"lease"`
+		Time int64 `json:"time"`
+	}
+	if json.Unmarshal(body, &j) != nil {
+		return nil
+	}
+	p := &PeerState{Role: j.Role, Ready: j.Ready, Hold: j.Hold, Reason: j.Reason, Phase: j.Phase, WanHolder: j.WanHolder, Time: j.Time}
+	if j.VRRP != nil {
+		p.VRRP = *j.VRRP
+	}
+	if j.Syncing != nil {
+		p.Syncing = *j.Syncing
+	}
+	if j.Lease != nil {
+		p.Lease = &Lease{j.Lease.Address, j.Lease.Gateway, j.Lease.Expires}
+	}
+	return p
+}
+
+// observe takes the observations of one tick, the probes in parallel (11.4).
+func (g *Guard) observe() Obs {
+	g.mu.Lock()
+	cfg, phase := g.cfg, g.machine.Phase
+	g.mu.Unlock()
+	var wg sync.WaitGroup
+	var peer *PeerState
+	var ha, lan, wit bool
+	run := func(f func()) {
+		wg.Add(1)
+		go func() { defer wg.Done(); f() }()
+	}
+	run(func() { peer = g.peerState() })
+	run(func() { ha = g.Sys.Ping(cfg.HAPeer, "") })
+	run(func() { lan = g.Sys.Ping(cfg.PeerLAN, cfg.LANName) })
+	if cfg.Witness != "" {
+		run(func() { wit = g.Sys.Ping(cfg.Witness, cfg.LANName) })
+	}
+	wg.Wait()
+	o := Obs{Peer: peer, HAPing: ha, LANPing: lan, VRRP: g.vrrp()}
+	if cfg.Witness != "" {
+		o.WitnessPing = &wit
+	}
+	if cfg.HasDHCP && phase == PhaseSync {
+		if st, ok := g.Sys.KeaState(); ok {
+			o.Kea = st
+		} else {
+			o.Kea = KeaUnreadable
+		}
+	}
+	g.mu.Lock()
+	o.CTDone, o.LeaseDone = g.flagsCT, g.flagsLease
+	g.mu.Unlock()
+	return o
+}
+
+// ---- what the sync channel serves (11.10.1)
+
+// StateDoc is the answer of GET /state.
+func (g *Guard) StateDoc() string {
+	g.mu.Lock()
+	st := g.machine.Status(g.Clock.Now())
+	g.mu.Unlock()
+	v := g.vrrp()
+	return pyEncode(obj{{"role", st.Role}, {"vrrp", nullable(v)}, {"ready", st.Ready}, {"hold", st.Hold}, {"reason", st.Reason},
+		{"phase", st.Phase}, {"syncing", nullable(st.Syncing)}, {"wan_holder", g.wanPresent() && v == "MASTER"}, {"lease", g.LeaseSummary().enc()},
+		{"time", int64(g.Clock.Now())}})
+}
+
+func (g *Guard) leaseDoc(_ []byte) (int, []byte, error) {
+	data, err := g.Sys.ReadFile(g.leaseFile())
+	var mt float64
+	if err == nil {
+		mt, err = g.Sys.ModTime(g.leaseFile())
+	}
+	if err != nil {
+		return 404, []byte(pyEncode(obj{{"error", "no lease"}})), nil
+	}
+	env, _ := g.readStripped(paths.HALeaseEnv)
+	return 200, []byte(pyEncode(obj{{"lease_b64", base64.StdEncoding.EncodeToString(data)}, {"mtime", mt}, {"env", env}})), nil
+}
+
+func (g *Guard) releaseDoc(_ []byte) (int, []byte, error) {
+	g.mu.Lock()
+	ok, why := g.machine.OnReleaseRequest(g.Clock.Now())
+	g.mu.Unlock()
+	return 200, []byte(pyEncode(obj{{"ok", ok}, {"why", why}})), nil
+}
+
+// HandleSync serves one request of the sync channel: the three calls of 11.10.1 behind the signature and replay checks.
+func (g *Guard) HandleSync(req Request) Reply {
+	g.mu.Lock()
+	secret := g.secret
+	g.mu.Unlock()
+	h := map[[2]string]Handler{
+		{"GET", "/state"}:    func([]byte) (int, []byte, error) { return 200, []byte(g.StateDoc()), nil },
+		{"GET", "/lease"}:    g.leaseDoc,
+		{"POST", "/release"}: g.releaseDoc,
+	}
+	return Serve(secret, h, g.replay, req)
+}
+
+// ---- sync tasks
+
+// PullLease copies the active node's dhcpcd lease and its summary (11.3).
+func (g *Guard) PullLease() bool {
+	st, body, err := g.peerCall("GET", "/lease", nil, 2500*time.Millisecond)
+	if err != nil || st != 200 {
+		return false
+	}
+	var j struct {
+		B64   string  `json:"lease_b64"`
+		Mtime float64 `json:"mtime"`
+		Env   string  `json:"env"`
+	}
+	if json.Unmarshal(body, &j) != nil {
+		return false
+	}
+	data, err := base64.StdEncoding.DecodeString(j.B64)
+	if err != nil {
+		return false
+	}
+	lf := g.leaseFile()
+	d := path.Dir(lf)
+	if g.Sys.MkdirAll(d) != nil {
+		return false
+	}
+	if cur, err := g.Sys.ReadFile(lf); err != nil || !bytes.Equal(cur, data) {
+		if g.Sys.WriteAtomic(lf, data, 0o640, d) != nil {
+			return false
+		}
+	}
+	_ = g.Sys.SetModTime(lf, j.Mtime) // dhcpcd decides on expiry from the file's mtime
+	if j.Env != "" {
+		_ = g.Sys.MkdirAll(path.Dir(paths.HALeaseEnv))
+		if cur, _ := g.readStripped(paths.HALeaseEnv); cur != strings.TrimSpace(j.Env) || !g.Sys.Exists(paths.HALeaseEnv) {
+			env := j.Env
+			if !strings.HasSuffix(env, "\n") {
+				env += "\n"
+			}
+			if g.Sys.WriteAtomic(paths.HALeaseEnv, []byte(env), 0o644, "") != nil {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (g *Guard) syncStart() {
+	g.mu.Lock()
+	g.syncGen++
+	gen := g.syncGen
+	g.flagsCT, g.flagsLease = false, false
+	g.mu.Unlock()
+	g.Spawn(func() {
+		ok := false
+		if g.Sys.Which("conntrackd") {
+			rc, err := g.Sys.Run([]string{"conntrackd", "-C", "/etc/conntrackd/conntrackd.conf", "-n"}, 10*time.Second)
+			ok = err == nil && rc == 0
+		}
+		got := false
+		for i := 0; i < 5; i++ {
+			got = g.PullLease()
+			if got || g.stopping.Load() {
+				break
+			}
+			g.Clock.Sleep(time.Second)
+		}
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if gen == g.syncGen {
+			g.flagsCT, g.flagsLease = true, true // done, whether or not it worked: the sync gate is a wait, not a requirement
+			if !ok {
+				g.machine.log("sync: conntrackd -n failed (continuing)")
+			}
+			if !got {
+				g.machine.log("sync: no lease from the peer (continuing)")
+			}
+		}
+	})
+}
+
+func (g *Guard) takebackStart() {
+	g.Spawn(func() {
+		got := g.PullLease() // the final lease first
+		ok, why := false, ""
+		st, body, err := g.peerCall("POST", "/release", []byte("{}"), 3*time.Second)
+		if err != nil {
+			why = err.Error()
+		} else {
+			var j struct {
+				OK  bool   `json:"ok"`
+				Why string `json:"why"`
+			}
+			_ = json.Unmarshal(body, &j)
+			ok, why = st == 200 && j.OK, j.Why
+		}
+		fl, rl := "NOT copied", "refused: "+why
+		if got {
+			fl = "copied"
+		}
+		if ok {
+			rl = "accepted"
+		}
+		g.mu.Lock()
+		g.machine.log("takeback: final lease " + fl + "; release " + rl)
+		g.mu.Unlock()
+	})
+}
+
+// ---- the loop
+
+// Start writes the hold file before keepalived reads it (R-SW-5; 0 only when resuming) and calls Ready.
+func (g *Guard) Start() {
+	_ = g.Sys.MkdirAll("/run/dmz")
+	g.mu.Lock()
+	hold := g.machine.Hold
+	g.mu.Unlock()
+	g.writeHold(hold)
+	if g.Ready != nil {
+		g.Ready()
+	}
+}
+
+// Tick is one round: observe, step, act, write (11.4).
+func (g *Guard) Tick() {
+	o := g.observe()
+	now := g.Clock.Now()
+	g.mu.Lock()
+	m := g.machine
+	m.Step(now, o)
+	want, events, hold := append([]string(nil), m.Want...), append([]string(nil), m.Events...), m.Hold
+	m.Events = nil
+	g.mu.Unlock()
+	for _, w := range want {
+		switch w {
+		case "sync_start":
+			g.syncStart()
+		case "takeback":
+			g.takebackStart()
+		}
+	}
+	for _, e := range events {
+		g.Sys.Log(e)
+	}
+	// a standby follows the active node's lease: every LEASE_PULL seconds and after every change of the peer's state
+	pv := ""
+	if o.Peer != nil {
+		pv = o.Peer.VRRP
+	}
+	if o.peerActive() && o.VRRP != "MASTER" && (now-g.lastPull >= LeasePull || pv != g.lastPeerV) {
+		g.lastPull = now
+		g.Spawn(func() { g.PullLease() })
+	}
+	g.lastPeerV = pv
+	w := "0"
+	if hold {
+		w = "1"
+	}
+	if cur, _ := g.readStripped(paths.HAHoldFile); cur != w {
+		g.writeHold(hold) // also repairs a keepalived restart that reset the file
+	}
+	g.SaveFlaps()
+	g.writeStatus(o, now)
+}
+
+// StatusJSON is the content of /run/dmz/ha.guard (11.10.3).
+func (g *Guard) StatusJSON(o Obs, now float64) string {
+	g.mu.Lock()
+	st := g.machine.Status(now)
+	g.mu.Unlock()
+	holder := "none"
+	if o.VRRP == "MASTER" {
+		holder = "self"
+	} else if o.peerActive() {
+		holder = "peer"
+	}
+	pairs := st.pairs()
+	pairs = append(pairs, kv{"time", now}, kv{"vrrp", nullable(o.VRRP)}, kv{"wan_present", g.wanPresent()},
+		kv{"peer", obj{{"state", o.Peer.enc()}, {"ha_ping", o.HAPing}, {"lan_ping", o.LANPing}, {"witness_ping", o.WitnessPing}}},
+		kv{"lease", g.LeaseSummary().enc()}, kv{"holder", holder})
+	return pyEncode(pairs)
+}
+
+func (g *Guard) writeStatus(o Obs, now float64) {
+	if err := g.Sys.WriteAtomic(paths.HAGuardFile, []byte(g.StatusJSON(o, now)), 0o644, ""); err != nil {
+		g.Sys.Log("tick failed: cannot write " + paths.HAGuardFile + ": " + err.Error())
+	}
+}
+
+// ---- the control socket (11.10.2)
+
+func truthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != ""
+	case json.Number:
+		f, _ := x.Float64()
+		return f != 0
+	case []any:
+		return len(x) > 0
+	case map[string]any:
+		return len(x) > 0
+	}
+	return true
+}
+
+// Control answers one line of the control socket: the request is one JSON object, the answer one JSON object plus "\n" (11.10.2).
+func (g *Guard) Control(line []byte) []byte {
+	answer := func(o obj) []byte { return []byte(pyEncode(o) + "\n") }
+	fail := func(msg string) []byte { return answer(obj{{"ok", false}, {"message", msg}}) }
+	var req map[string]any
+	dec := json.NewDecoder(bytes.NewReader(bytes.TrimSpace(line)))
+	dec.UseNumber()
+	if len(bytes.TrimSpace(line)) == 0 {
+		req = map[string]any{}
+	} else if err := dec.Decode(&req); err != nil {
+		return fail(err.Error())
+	}
+	now := g.Clock.Now()
+	switch req["cmd"] {
+	case "takeback":
+		if truthy(req["reset"]) {
+			g.mu.Lock()
+			g.machine.Reset()
+			d := g.machine.Dump()
+			g.mu.Unlock()
+			g.saveFlapsDump(d)
+			return answer(obj{{"ok", true}, {"message", "takeback counter reset: automatic takeback is armed again"}})
+		}
+		g.mu.Lock()
+		ok, msg := g.machine.TakebackCmd(now)
+		g.mu.Unlock()
+		return answer(obj{{"ok", ok}, {"message", msg}})
+	case "status":
+		g.mu.Lock()
+		st := g.machine.Status(now)
+		g.mu.Unlock()
+		return answer(obj{{"ok", true}, {"status", raw(st.JSON())}})
+	}
+	return fail("unknown command")
+}
+
+// ---- reload and run
+
+// Reload is SIGHUP (11.3, R-SW-22): the new settings apply without a change of state. A key shorter than 32 bytes is refused and the running
+// settings stay. A changed HA address, sync port or key sets NeedRebind: the daemon closes its listener and binds a new one.
+func (g *Guard) Reload(cfg Config, key []byte) (changed []string, err error) {
+	if len(key) < MinKey {
+		err = fmt.Errorf("reload refused, the sync key is missing or shorter than %d bytes", MinKey)
+		g.Sys.Log(err.Error())
+		return nil, err
+	}
+	g.mu.Lock()
+	oldBind := [3]string{g.cfg.HAAddr, strconv.Itoa(g.cfg.SyncPort), string(g.secret)}
+	g.cfg, g.secret = cfg, key
+	changed = g.machine.Reconfigure(cfg.Settings)
+	if [3]string{cfg.HAAddr, strconv.Itoa(cfg.SyncPort), string(key)} != oldBind {
+		changed = append(changed, "sync listener rebound")
+		g.rebind, g.listenerOK = true, false
+	}
+	g.mu.Unlock()
+	msg := "nothing changed"
+	if len(changed) > 0 {
+		msg = strings.Join(changed, "; ")
+	}
+	g.Sys.Log("reloaded: " + msg)
+	return changed, nil
+}
+
+// NeedRebind reports (and clears) that a reload changed the listener's address, port or key.
+func (g *Guard) NeedRebind() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r := g.rebind
+	g.rebind = false
+	return r
+}
+
+// Run is the loop: Start, then a tick every second until stop is closed; a tick that panics is logged and never kills the loop. The flap state is
+// saved on the way out.
+func (g *Guard) Run(stop <-chan struct{}) {
+	g.Start()
+	for {
+		select {
+		case <-stop:
+			g.SaveFlaps()
+			return
+		default:
+		}
+		t := g.Clock.Now()
+		g.safeTick()
+		d := time.Duration((Tick - (g.Clock.Now() - t)) * float64(time.Second))
+		g.Clock.Sleep(max(d, 50*time.Millisecond))
+	}
+}
+
+func (g *Guard) safeTick() {
+	defer func() {
+		if r := recover(); r != nil {
+			g.Sys.Log(fmt.Sprintf("tick failed: %v", r))
+		}
+	}()
+	g.mu.Lock()
+	need := g.Listener != nil && !g.listenerOK
+	g.mu.Unlock()
+	if need {
+		ok := g.Listener() == nil
+		g.mu.Lock()
+		g.listenerOK = ok
+		g.mu.Unlock()
+	}
+	g.Tick()
+}
