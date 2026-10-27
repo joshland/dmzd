@@ -1,0 +1,46 @@
+# bird peers: missing prefixes, ip, asn; bgp_source checks; no bird block
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+vpn:
+  r:
+    transit: 10.99.0.0/30
+    tunnels:
+    - name: wg0
+      listen_port: 51820
+      address: 10.9.0.1/24
+      peers:
+      - {name: a, public_key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=, routing: bird}
+      - name: b
+        public_key: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=
+        routing: bird
+        remote_prefixes: [192.168.50.0/24]
+        bgp_asn: 65001
+        bgp_source: 10.98.0.1
+      - name: c
+        public_key: AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=
+        ip: 10.9.0.3
+        routing: bird
+        remote_prefixes: [192.168.51.0/24]
+        bgp_asn: 65001
+        bgp_source: 10.99.0.2
+      - name: d
+        public_key: BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=
+        ip: 10.9.0.4
+        routing: bird
+        remote_prefixes: [192.168.52.0/24]
+        bgp_asn: 65001
+        bgp_source: 10.99.0.3
+      - name: e
+        public_key: BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=
+        ip: 10.9.0.6
+        routing: bird
+        remote_prefixes: [192.168.53.0/24]
+        bgp_asn: true
+        bgp_source: x

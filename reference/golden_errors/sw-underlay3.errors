@@ -1,0 +1,5 @@
+ha.wan.underlay_routes: needs ha.wan.underlay_gateway
+ha.sync_key_file: required with ha.wan.shared (HMAC key of the guard's sync channel, at least 32 bytes, mode 0600; not the VRRP secret)
+ha.peer_lan: required with ha.wan.shared (the peer's own LAN address, the second heartbeat path)
+ha.takeback.window: '25:00-01:00' is not HH:MM-HH:MM
+ha.wan.mac: 52:54:00:00:00:02 is the MAC of one of this node's NICs; the shared MAC must be its own

@@ -1,0 +1,2 @@
+ha.wan.underlay_gateway: needs ha.wan.underlay_address
+ha.wan.mac: expected MAC like aa:bb:cc:dd:ee:ff

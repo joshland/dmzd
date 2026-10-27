@@ -1,0 +1,17 @@
+vpn.r.tunnels[0]: must be a mapping
+vpn.r.tunnels[1].name: required, valid interface name, not a reserved word
+vpn.r.tunnels[2].foo: unknown key
+vpn.r.tunnels[wg0].client_isolation: must be true or false
+vpn.r.tunnels[wg0].transit: only used when isolate is true
+vpn.r.tunnels[wg0].listen_port: required, integer 1-65535
+vpn.r.tunnels[wg0].address: expected address with prefix, e.g. 10.0.0.1/24
+vpn.r.tunnels[wg0].endpoint: expected host:port
+vpn.r.tunnels[wg0].dns[0]: 'x' does not appear to be an IPv4 or IPv6 address
+vpn.r.tunnels[wg0].peers: must be a list
+vpn.r.tunnels[wg0].name: 'wg0' is already used by another tunnel or namespace
+vpn.r.tunnels[r].name: 'r' is already used by another tunnel or namespace
+vpn.r.tunnels[wg1].address: prefix must be /30 or larger
+vpn.r.tunnels[wg1].address: is the network/broadcast address
+vpn.r.tunnels[wg1].endpoint: invalid host '1.2.3' (IPv4 address or hostname)
+vpn.r.tunnels[wg2].listen_port: 51820 already used by tunnel wg1
+vpn.r.tunnels[wg2].address: required (CIDR, this end of the tunnel)

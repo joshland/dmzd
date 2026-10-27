@@ -1,0 +1,8 @@
+vpn.Bad: invalid namespace name 'Bad' (lowercase letters/digits/hyphen, max 12 chars, not a reserved word)
+vpn.wan: invalid namespace name 'wan' (lowercase letters/digits/hyphen, max 12 chars, not a reserved word)
+vpn.wan: must be a mapping
+vpn.ok1.foo: unknown key
+vpn.ok1.tunnels: must be a list
+vpn.ok1.transit: 'x' does not appear to be an IPv4 or IPv6 network
+vpn.ok2.transit: must be a /30 (host .1, namespace .2)
+vpn.ok3.transit: required (a /30 between the host and the namespace)

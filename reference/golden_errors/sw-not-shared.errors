@@ -1,0 +1,7 @@
+ha.wan.shared: must be true or false
+ha.wan.mac: only with ha.wan.shared: true
+ha.peer_lan: only with ha.wan.shared: true
+ha.witness: only with ha.wan.shared: true
+ha.takeback: only with ha.wan.shared: true
+ha.sync_port: only with ha.wan.shared: true
+ha.sync_key_file: only with ha.wan.shared: true

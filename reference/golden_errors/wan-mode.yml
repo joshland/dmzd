@@ -1,0 +1,13 @@
+# unknown mode, /31 address, gateway outside, bad dns, dhcp_servers without dhcp
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.0/31
+  gateway: 198.51.100.1
+  mode: router
+  dns: [x, 1.1.1.1]
+  dhcp_servers: [1.2.3.4]
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}

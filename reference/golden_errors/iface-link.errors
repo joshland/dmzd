@@ -1,0 +1,3 @@
+wan: exactly one of 'match' or 'link' is allowed
+wan.name: not allowed with 'link' (the interface is named by the link)
+lan.link: 'nope' is not a declared link (links:)

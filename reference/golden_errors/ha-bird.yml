@@ -1,0 +1,20 @@
+# WAN VIP with a bird WAN
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  mode: bird
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match: {mac: '52:54:00:00:00:03'}
+    address: 10.254.0.1/30
+  peer: 10.254.0.2
+  auth_pass_file: /etc/dmz/ha.secret
+  vip: {lan: 10.10.0.254/24, wan: 203.0.113.10/24}
+bird: {router_id: 10.10.0.1, config_file: /etc/dmz/bird.conf}

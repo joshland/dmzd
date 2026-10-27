@@ -1,0 +1,3 @@
+ha.peer: same as this node's HA address
+ha.vip.lan: must differ from lan.address
+ha.vip.wan: must differ from wan.address

@@ -1,0 +1,11 @@
+# bird WAN with a bad router_id, local_asn and relative config file
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  mode: bird
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+bird: {router_id: x, local_asn: 0, config_file: bird.conf}

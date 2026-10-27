@@ -1,0 +1,42 @@
+# An HA pair (this is the primary) with IPv6 (SPEC 9.3 R-3.7 and 9.4 R-4.6): the 6in4 tunnel ends on the shared WAN address, so it is up only on the
+# node that holds it; the LAN's IPv6 gateway is a shared address, and router advertisements come from the master only (radvd).
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+  ipv6:
+    mode: tunnel
+    tunnel:
+      type: he
+      server_ipv4: 216.66.22.2
+      client_ipv6: "2001:470:1f0e:abc::2/64"
+      server_ipv6: "2001:470:1f0e:abc::1"
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+  ipv6: {prefix: "2001:470:1f0f:abc::/64", address: "2001:470:1f0f:abc::2/64"}
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    wan: 203.0.113.3/29
+    lan: 10.20.0.1/24
+    lan6: "2001:470:1f0f:abc::1/64"
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha.secret
+  preempt: true
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

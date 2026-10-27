@@ -1,0 +1,38 @@
+{
+  "group": "lab",
+  "host_config": "networkd",
+  "host_ip": "10.97.255.1",
+  "host_routes": [
+    "10.97.0.0/24"
+  ],
+  "isolated": true,
+  "namespace": "lab-labwg",
+  "nft_file": "/etc/dmz/vpn/lab-labwg.nft",
+  "ns_ip": "10.97.255.2",
+  "prefixlen": 30,
+  "tunnels": [
+    {
+      "address": "10.97.0.1/24",
+      "key_file": "/etc/dmz/wg/labwg/private.key",
+      "listen_port": 51822,
+      "mtu": 1420,
+      "name": "labwg",
+      "peers": [
+        {
+          "allowed_ips": [
+            "10.97.0.2/32"
+          ],
+          "endpoint": null,
+          "keepalive": null,
+          "name": "lab1",
+          "public_key": "aNCgP71ARIm5h+fheuUXsrAlC+4OcZ0EONfkESn3Zgk="
+        }
+      ],
+      "psk_dir": "/etc/dmz/wg/labwg",
+      "routes": []
+    }
+  ],
+  "version": 1,
+  "veth_host": "vh-lab-labwg",
+  "veth_ns": "host0"
+}

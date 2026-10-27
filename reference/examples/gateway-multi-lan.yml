@@ -1,0 +1,39 @@
+# Two LAN zones on VLANs 20 and 30 over one NIC (SPEC 9.1 and 9.2): office with DHCP, DNS and ssh to the box, and guest with DHCP only
+# that can reach the internet but not the office.
+hostname: fw-a
+links:
+  - {name: trunk0, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:02"}}
+  - {name: v20, kind: vlan, parent: trunk0, id: 20}
+  - {name: v30, kind: vlan, parent: trunk0, id: 30}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  - name: office
+    link: v20
+    address: 10.20.0.1/24
+    domain: office.example.net
+    dhcp:
+      enabled: true
+      range: 10.20.0.100 - 10.20.0.199
+      reservations:
+        - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.20.0.20}
+    dns: {enabled: true}
+  - name: guest
+    link: v30
+    address: 10.30.0.1/24
+    to_local: [dhcp, icmp]
+    dhcp: {enabled: true, range: 10.30.0.100 - 10.30.0.199, lease_time: 1800}
+    dns: {enabled: false}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  # zones not listed here cannot reach each other (between_zones: deny is the default); within one zone everything is allowed
+  zones:
+    - {from: office, to: guest, action: allow}
+    - {from: guest, to: office, action: deny}

@@ -1,0 +1,6 @@
+foo: unknown key
+hostname: required, lowercase letters/digits/hyphens
+wan.bogus: unknown key
+lan.bogus2: unknown key
+ha: must be a mapping
+ha.enabled: must be true or false (or remove the ha block)

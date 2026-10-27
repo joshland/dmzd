@@ -1,0 +1,3 @@
+links[1].lacp_rate: 'fast' or 'slow', only with mode 802.3ad
+links[1].hash: one of layer2, layer2+3, layer3+4, not with active-backup
+links[1].primary: a member link name, only with mode active-backup

@@ -1,0 +1,2 @@
+wan.ipv6.address: expected an IPv6 address
+wan.ipv6.gateway: 'zz' does not appear to be an IPv4 or IPv6 address

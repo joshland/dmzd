@@ -1,0 +1,11 @@
+# prefix not a /64, address outside, ra and dns wrong; DHCP on without a range
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {}
+  ipv6: {prefix: '2001:db8:1::/56', address: '2001:db8:2::1/64', ra: 1, dns: x}

@@ -1,0 +1,24 @@
+dns.overrides.zones[0]: must be a mapping
+dns.overrides.zones[0].zone: required
+dns.overrides.zones[1].zone: required
+dns.overrides.zones[2].zone: invalid domain name 'bad_zone'
+dns.overrides.zones[4].zone: 'a.example.' is listed twice
+dns.overrides.zones[5]: exactly one of forward and action
+dns.overrides.zones[6]: exactly one of forward and action
+dns.overrides.zones[6].action: one of nxdomain, refuse, address
+dns.overrides.zones[7].forward: a list of server addresses
+dns.overrides.zones[8].forward[0]: 'x' does not appear to be an IPv4 or IPv6 address
+dns.overrides.zones[8].forward[2]: 10.1.1.1 is not behind tunnel 'wg0' (a peer address or one of its remote_prefixes)
+dns.overrides.zones[8].source: 'x' does not appear to be an IPv4 or IPv6 address
+dns.overrides.zones[8].on_failure: must be 'servfail' or 'recurse'
+dns.overrides.zones[8].address: only with action address
+dns.overrides.zones[9].via: no tunnel 'nope'
+dns.overrides.zones[10].source: only with via
+dns.overrides.zones[11].address: 'None' does not appear to be an IPv4 or IPv6 address
+dns.overrides.zones[12].address: only with action address
+dns.overrides.zones[12].via: only with forward
+dns.overrides.zones[12].on_failure: only with forward
+dns.overrides.zones[12].source: only with forward
+dns.overrides.zones[12].only: a list of LAN zone names
+dns.overrides.zones[13].foo: unknown key
+dns.overrides.zones[13].only: no LAN zone 'nope' (zones: lan0)

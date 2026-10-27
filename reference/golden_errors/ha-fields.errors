@@ -1,0 +1,8 @@
+ha.vip.foo: unknown key
+ha.interface.foo: unknown key
+ha.interface.address: prefix must be /30 or larger
+ha.peer: 10.253.0.1 is outside 10.254.0.0/31
+ha.vrid: must be an integer 1-255
+ha.preempt: must be true or false
+ha.vip.lan: 10.11.0.1/24 must be in 10.10.0.0/24 with the same prefix
+ha.vip.wan: 198.51.100.10/24 must be in 203.0.113.0/24 with the same prefix

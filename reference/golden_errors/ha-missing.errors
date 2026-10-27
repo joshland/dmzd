@@ -1,0 +1,6 @@
+ha.role: must be 'primary' or 'secondary'
+ha.interface: required
+ha.peer: required
+ha.auth_pass_file: required
+ha.vip.lan: required
+ha.vip.wan: required for HA with a gateway-mode WAN

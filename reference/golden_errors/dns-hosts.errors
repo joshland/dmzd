@@ -1,0 +1,10 @@
+dns.overrides.hosts[0]: must be a mapping
+dns.overrides.hosts[0].name: required
+dns.overrides.hosts[1].name: required
+dns.overrides.hosts[2].name: invalid domain name 'bad_name'
+dns.overrides.hosts[2].address: required
+dns.overrides.hosts[3].address: 'x' does not appear to be an IPv4 or IPv6 address
+dns.overrides.hosts[4].name: 'a.example.' is listed twice (give one entry several addresses)
+dns.overrides.hosts[5].foo: unknown key
+dns.overrides.hosts[5].name: 'www.blocked.example.' lies under a blocked zone
+dns.overrides.hosts[5].only: a list of LAN zone names

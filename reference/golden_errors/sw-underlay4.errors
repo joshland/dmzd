@@ -1,0 +1,5 @@
+ha.wan.underlay_gateway: same as ha.wan.underlay_address
+ha.peer_lan: same as this node's lan.address (it is the peer's address)
+ha.witness: must be a third host, not this node, the peer or the VIP
+ha.takeback.window: start and end are the same
+ha.takeback.window: only with mode 'window'

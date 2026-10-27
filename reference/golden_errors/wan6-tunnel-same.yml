@@ -1,0 +1,13 @@
+# client and server the same address
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+  ipv6:
+    mode: tunnel
+    tunnel: {type: 6in4, server_ipv4: 198.51.100.1, client_ipv6: '2001:db8::2/64', server_ipv6: '2001:db8::2'}
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}

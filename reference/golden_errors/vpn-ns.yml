@@ -1,0 +1,18 @@
+# namespace names, shapes and transits
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+vpn:
+  Bad: {transit: 10.99.1.0/30}
+  wan: x
+  ok1: {transit: x, foo: 1, tunnels: x}
+  ok2: {transit: 10.99.2.0/29}
+  ok3:
+    tunnels:
+    - {name: t1, listen_port: 51821, address: 10.9.3.1/24}

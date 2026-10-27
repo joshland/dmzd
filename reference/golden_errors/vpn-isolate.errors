@@ -1,0 +1,8 @@
+vpn.abcdefghijkl.tunnels[wg0].isolate (namespace 'abcdefghijkl-wg0'): invalid namespace name 'abcdefghijkl-wg0' (lowercase letters/digits/hyphen, max 12 chars, not a reserved word)
+vpn.abcdefghijkl.tunnels[wg0].transit: required when isolate is true (its own /30)
+vpn.s.transit: required (a /30 between the host and the namespace)
+vpn.s.tunnels[x].transit: must be a /30 (host .1, namespace .2)
+vpn.s.tunnels[y].transit: 'x' does not appear to be an IPv4 or IPv6 network
+vpn.s.tunnels[zz].isolate: must be true or false
+vpn.s-x: namespace name 's-x' is already in use
+vpn.q.tunnels[t].isolate (namespace 'q-t'): namespace name 'q-t' is already in use

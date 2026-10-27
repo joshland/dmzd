@@ -1,0 +1,3 @@
+hostname: required, lowercase letters/digits/hyphens
+wan: required
+lan: required

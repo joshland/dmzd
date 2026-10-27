@@ -1,0 +1,17 @@
+# range without an end, short lease, malformed reservations
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp:
+    range: 10.10.0.100
+    lease_time: 30
+    foo: 1
+    reservations:
+    - x
+    - {mac: zz, ip: x, hostname: Bad, foo: 1}
+    - {}

@@ -1,0 +1,2019 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dmz-formula.invalid/spec/gateway.schema.json",
+  "title": "gateway.yml schema v1",
+  "description": "Structure of /etc/dmz/gateway.yml as dmz/schema.py accepts it (docs/spec/01-config.md, R-CFG). Covers key sets, types, enums, simple ranges and patterns, and the defaults model.resolve applies. Not expressed here (docs/spec/02-validation.md, R-VAL): cross-field rules (address-in-network, overlaps, uniqueness, references between sections, conditionally required keys beyond the simple ones), address parsing, and the exact error texts. Stricter than the formula on purpose in two points (01 R-CFG-3, R-CFG-4): YAML null is not accepted for any key, and a scalar the formula str()-coerces (an integer hostname, domain or peer name) must be a string here. Unknown keys are rejected where the formula rejects them, including the conditional cases (ha.vip, ha.interface, ha.wan only with ha.enabled true; ha.takeback only with ha.wan.shared true; wan.ipv6.tunnel only with mode tunnel; reservation keys only when DHCP is not disabled).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "hostname",
+    "wan",
+    "lan"
+  ],
+  "properties": {
+    "hostname": {
+      "type": "string",
+      "description": "host name: lowercase letters, digits, hyphens, 1-63 characters",
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+    },
+    "links": {
+      "type": "array",
+      "description": "declared layer-2 devices (03 R-LINK)",
+      "items": {
+        "$ref": "#/$defs/link"
+      },
+      "default": []
+    },
+    "wan": {
+      "$ref": "#/$defs/wan"
+    },
+    "lan": {
+      "description": "one LAN mapping (v1) or a list of LAN zones (R-0 compatible list form)",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/lan"
+        },
+        {
+          "type": "array",
+          "description": "LAN zones; the first is the one HA, VPN source addresses and bird refer to",
+          "items": {
+            "$ref": "#/$defs/lan"
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "ha": {
+      "$ref": "#/$defs/ha"
+    },
+    "bird": {
+      "$ref": "#/$defs/bird"
+    },
+    "firewall": {
+      "$ref": "#/$defs/firewall"
+    },
+    "monitor": {
+      "$ref": "#/$defs/monitor"
+    },
+    "performance": {
+      "$ref": "#/$defs/performance"
+    },
+    "vpn": {
+      "type": "object",
+      "description": "VPN namespaces by name (08): lowercase letters/digits/hyphen, max 12, not a reserved word",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,11}$",
+        "not": {
+          "enum": [
+            "lan",
+            "wan",
+            "ha",
+            "main",
+            "local",
+            "internet",
+            "default"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/vpnNamespace"
+      },
+      "default": {}
+    },
+    "dns": {
+      "$ref": "#/$defs/dns"
+    }
+  },
+  "$defs": {
+    "match": {
+      "type": "object",
+      "description": "how a physical NIC is found: by permanent MAC or by kernel name (01 R-CFG-5)",
+      "properties": {
+        "mac": {
+          "type": "string",
+          "description": "MAC; case and '-' separators are normalised to lower-case colon form",
+          "pattern": "^\\s*([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\\s*$"
+        },
+        "name": {
+          "type": "string",
+          "description": "kernel interface name"
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "linkEthernet": {
+      "type": "object",
+      "description": "a physical NIC (kind ethernet, the default when 'match' is present)",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "interface name (not a reserved word)",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$"
+        },
+        "kind": {
+          "enum": [
+            "ethernet"
+          ],
+          "description": "link kind",
+          "default": "ethernet"
+        },
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "mtu": {
+          "type": "integer",
+          "description": "MTU",
+          "default": 1500,
+          "minimum": 68,
+          "maximum": 9216
+        }
+      },
+      "required": [
+        "name",
+        "match"
+      ],
+      "additionalProperties": false
+    },
+    "bondMember": {
+      "type": "object",
+      "description": "a bond member: a declared ethernet link or a NIC matched in place",
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "link": {
+          "type": "string",
+          "description": "name of a declared ethernet link"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "match"
+          ]
+        },
+        {
+          "required": [
+            "link"
+          ]
+        }
+      ]
+    },
+    "bridgeMember": {
+      "type": "object",
+      "description": "a bridge member: a declared ethernet/bond link or a NIC matched in place",
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "link": {
+          "type": "string",
+          "description": "name of a declared ethernet or bond link"
+        },
+        "vlans": {
+          "type": "array",
+          "description": "tagged VLAN ids (vlan_filtering only)",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4094
+          }
+        },
+        "pvid": {
+          "type": "integer",
+          "description": "port VLAN id (vlan_filtering only)",
+          "minimum": 1,
+          "maximum": 4094
+        },
+        "untagged": {
+          "type": "array",
+          "description": "untagged VLAN ids (vlan_filtering only)",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4094
+          }
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "match"
+          ]
+        },
+        {
+          "required": [
+            "link"
+          ]
+        }
+      ]
+    },
+    "linkBond": {
+      "type": "object",
+      "description": "a bond",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "interface name",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$"
+        },
+        "kind": {
+          "const": "bond"
+        },
+        "mode": {
+          "enum": [
+            "802.3ad",
+            "active-backup",
+            "balance-xor"
+          ],
+          "description": "bond mode",
+          "default": "802.3ad"
+        },
+        "lacp_rate": {
+          "enum": [
+            "fast",
+            "slow"
+          ],
+          "description": "LACP rate (mode 802.3ad only)"
+        },
+        "hash": {
+          "enum": [
+            "layer2",
+            "layer2+3",
+            "layer3+4"
+          ],
+          "description": "transmit hash policy (not with active-backup)"
+        },
+        "miimon": {
+          "type": "integer",
+          "description": "MII monitor interval, ms",
+          "default": 100,
+          "minimum": 1,
+          "maximum": 60000
+        },
+        "primary": {
+          "type": "string",
+          "description": "a member link name (mode active-backup only)"
+        },
+        "members": {
+          "type": "array",
+          "description": "members: a link name or a mapping",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/bondMember"
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        "mtu": {
+          "type": "integer",
+          "description": "MTU",
+          "default": 1500,
+          "minimum": 68,
+          "maximum": 9216
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "linkBridge": {
+      "type": "object",
+      "description": "a bridge",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "interface name",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$"
+        },
+        "kind": {
+          "const": "bridge"
+        },
+        "members": {
+          "type": "array",
+          "description": "members: a link name or a mapping",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/bridgeMember"
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        "stp": {
+          "type": "boolean",
+          "description": "spanning tree",
+          "default": false
+        },
+        "vlan_filtering": {
+          "type": "boolean",
+          "description": "VLAN-aware bridge",
+          "default": false
+        },
+        "mtu": {
+          "type": "integer",
+          "description": "MTU",
+          "default": 1500,
+          "minimum": 68,
+          "maximum": 9216
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "linkVlan": {
+      "type": "object",
+      "description": "an 802.1Q VLAN on an ethernet, bond or bridge link",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "interface name",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$"
+        },
+        "kind": {
+          "const": "vlan"
+        },
+        "parent": {
+          "type": "string",
+          "description": "a declared ethernet, bond or bridge link"
+        },
+        "id": {
+          "type": "integer",
+          "description": "VLAN id",
+          "minimum": 1,
+          "maximum": 4094
+        },
+        "mtu": {
+          "type": "integer",
+          "description": "MTU",
+          "default": 1500,
+          "minimum": 68,
+          "maximum": 9216
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "parent",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "link": {
+      "description": "one layer-2 device (03 R-LINK); the key set depends on kind",
+      "type": "object",
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "bond"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/linkBond"
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "bridge"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/linkBridge"
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "vlan"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/linkVlan"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ethernet"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/linkEthernet"
+          }
+        }
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "ethernet",
+            "bond",
+            "bridge",
+            "vlan"
+          ],
+          "description": "link kind; default ethernet when 'match' is present, else required"
+        }
+      }
+    },
+    "tunnelUpdate": {
+      "type": "object",
+      "description": "tunnel broker update endpoint (07 R-HE)",
+      "properties": {
+        "tunnel_id": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          ],
+          "description": "numeric tunnel id (integer or digit string; kept as a string)"
+        },
+        "username": {
+          "type": "string",
+          "description": "broker user name"
+        },
+        "password_file": {
+          "type": "string",
+          "description": "absolute path of the update key file (mode 0600)",
+          "pattern": "^/"
+        },
+        "url": {
+          "type": "string",
+          "description": "https:// update URL",
+          "pattern": "^https://",
+          "default": "https://ipv4.tunnelbroker.net/nic/update"
+        }
+      },
+      "required": [
+        "tunnel_id",
+        "username",
+        "password_file"
+      ]
+    },
+    "tunnel6": {
+      "type": "object",
+      "description": "6in4 tunnel (07 R-HE); device he-<wan.name>",
+      "properties": {
+        "type": {
+          "enum": [
+            "he",
+            "6in4"
+          ],
+          "description": "tunnel type"
+        },
+        "server_ipv4": {
+          "type": "string",
+          "description": "broker server IPv4 (unicast)"
+        },
+        "client_ipv6": {
+          "type": "string",
+          "description": "this end, IPv6 with prefix (/126 or larger)"
+        },
+        "server_ipv6": {
+          "type": "string",
+          "description": "far end, inside client_ipv6's network; the default next hop"
+        },
+        "local_ipv4": {
+          "type": "string",
+          "description": "'auto' (follow the WAN address; under HA ha.vip.wan) or an IPv4 address",
+          "default": "auto"
+        },
+        "mtu": {
+          "type": "integer",
+          "description": "tunnel MTU",
+          "default": 1480,
+          "minimum": 1280,
+          "maximum": 1480
+        },
+        "ttl": {
+          "type": "integer",
+          "description": "TTL",
+          "default": 255,
+          "minimum": 1,
+          "maximum": 255
+        },
+        "update": {
+          "$ref": "#/$defs/tunnelUpdate"
+        }
+      },
+      "required": [
+        "type",
+        "server_ipv4",
+        "client_ipv6",
+        "server_ipv6"
+      ]
+    },
+    "wanIpv6": {
+      "type": "object",
+      "description": "WAN IPv6 (07 R-V6)",
+      "properties": {
+        "mode": {
+          "enum": [
+            "slaac",
+            "static",
+            "tunnel"
+          ],
+          "description": "addressing mode"
+        },
+        "address": {
+          "type": "string",
+          "description": "mode static: IPv6 address with prefix (/126 or larger), global or ULA"
+        },
+        "gateway": {
+          "type": "string",
+          "description": "mode static: next hop, link-local or inside the address's network"
+        },
+        "tunnel": {
+          "$ref": "#/$defs/tunnel6"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "tunnel"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "then": {
+        "required": [
+          "tunnel"
+        ],
+        "properties": {
+          "tunnel": {
+            "$ref": "#/$defs/tunnel6",
+            "unevaluatedProperties": false,
+            "properties": {
+              "update": {
+                "$ref": "#/$defs/tunnelUpdate",
+                "unevaluatedProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "wan": {
+      "type": "object",
+      "description": "the WAN interface (03, 04); exactly one of match or link",
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "link": {
+          "type": "string",
+          "description": "name of a declared link the WAN sits on (then the interface name is the link's name)"
+        },
+        "name": {
+          "type": "string",
+          "description": "interface name given to the matched NIC (not with link)",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$",
+          "default": "wan0"
+        },
+        "mode": {
+          "enum": [
+            "gateway",
+            "bird"
+          ],
+          "description": "gateway: static default route or DHCP; bird: routes come from BIRD",
+          "default": "gateway"
+        },
+        "address": {
+          "type": "string",
+          "description": "IPv4 CIDR (prefix /30 or larger) or 'dhcp'"
+        },
+        "gateway": {
+          "type": "string",
+          "description": "IPv4 default gateway; required for mode gateway with a static address"
+        },
+        "dns": {
+          "type": "array",
+          "description": "upstream resolvers (IPv4) handed to LAN clients when a zone's DNS is off",
+          "items": {
+            "type": "string",
+            "description": "IPv4 address"
+          }
+        },
+        "secondary": {
+          "type": "array",
+          "description": "extra IPv4 CIDRs on the WAN (prefix /30 or larger)",
+          "items": {
+            "type": "string",
+            "description": "IPv4 address with prefix, e.g. 10.0.0.1/24"
+          }
+        },
+        "ipv6": {
+          "$ref": "#/$defs/wanIpv6"
+        },
+        "dhcp_servers": {
+          "type": "array",
+          "description": "address dhcp only: accept DHCP answers from these servers only",
+          "items": {
+            "type": "string",
+            "description": "IPv4 address"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "match"
+          ]
+        },
+        {
+          "required": [
+            "link"
+          ]
+        }
+      ]
+    },
+    "reservation": {
+      "type": "object",
+      "description": "a fixed DHCP lease (05)",
+      "properties": {
+        "hostname": {
+          "type": "string",
+          "description": "host name",
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+        },
+        "mac": {
+          "type": "string",
+          "description": "client MAC",
+          "pattern": "^\\s*([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\\s*$"
+        },
+        "ip": {
+          "type": "string",
+          "description": "IPv4 address in the LAN, outside the dynamic range"
+        }
+      },
+      "required": [
+        "mac",
+        "ip"
+      ]
+    },
+    "lanDhcp": {
+      "type": "object",
+      "description": "Kea DHCPv4 for the zone (05)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "DHCP on in this zone (also needs 'dhcp' in the zone's to_local)",
+          "default": true
+        },
+        "range": {
+          "type": "string",
+          "description": "dynamic pool 'first - last' (IPv4, inside the LAN); required when enabled"
+        },
+        "lease_time": {
+          "type": "integer",
+          "description": "lease time, seconds",
+          "default": 3600,
+          "minimum": 60
+        },
+        "reservations": {
+          "type": "array",
+          "description": "fixed leases",
+          "items": {
+            "$ref": "#/$defs/reservation"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": false
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "else": {
+        "properties": {
+          "reservations": {
+            "items": {
+              "$ref": "#/$defs/reservation",
+              "unevaluatedProperties": false
+            }
+          }
+        }
+      }
+    },
+    "lanDns": {
+      "type": "object",
+      "description": "the zone's DNS service (06)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "the box answers DNS for this zone",
+          "default": true
+        },
+        "forwarders": {
+          "type": "array",
+          "description": "legacy: read as dns.upstream mode forward when dns.upstream is absent",
+          "items": {
+            "type": "string",
+            "description": "IPv4 address"
+          },
+          "default": []
+        },
+        "query_log": {
+          "type": "boolean",
+          "description": "log this zone's queries (journal namespace dmz-dns)",
+          "default": false
+        },
+        "query_log_retain": {
+          "type": "string",
+          "description": "retention <n>d or <n>h, n 1-9999",
+          "pattern": "^[1-9][0-9]{0,3}[dh]$",
+          "default": "14d"
+        },
+        "policy": {
+          "enum": [
+            "full",
+            "local"
+          ],
+          "description": "full: everything; local: overrides and local names only, the rest REFUSED",
+          "default": "full"
+        },
+        "register_leases": {
+          "type": "boolean",
+          "description": "publish lease names under lan.domain (needs lan.domain)",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "lanIpv6": {
+      "type": "object",
+      "description": "LAN IPv6 (07 R-V6)",
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "description": "an explicit /64, global or ULA"
+        },
+        "address": {
+          "type": "string",
+          "description": "this node's address with prefix, inside prefix (default <prefix>::1/64)"
+        },
+        "ra": {
+          "type": "boolean",
+          "description": "send router advertisements",
+          "default": true
+        },
+        "dns": {
+          "description": "RDNSS: 'auto' (this node's address when lan.dns.enabled, else none), false (none) or a list of IPv6 addresses",
+          "default": "auto",
+          "oneOf": [
+            {
+              "const": "auto"
+            },
+            {
+              "const": false
+            },
+            {
+              "type": "array",
+              "description": "IPv6 addresses",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "prefix"
+      ],
+      "additionalProperties": false
+    },
+    "lan": {
+      "type": "object",
+      "description": "one LAN zone (03, 04, 05, 06); exactly one of match or link",
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "link": {
+          "type": "string",
+          "description": "name of a declared link the zone sits on (then the interface is the link)"
+        },
+        "name": {
+          "type": "string",
+          "description": "with match: the interface name (and zone name); with link: the zone name (default: the link's name)",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$",
+          "default": "lan0"
+        },
+        "mode": {
+          "enum": [
+            "flat",
+            "bird"
+          ],
+          "description": "flat or bird (single LAN only)",
+          "default": "flat"
+        },
+        "address": {
+          "type": "string",
+          "description": "IPv4 CIDR, prefix /29 or larger (this node's own address under HA)"
+        },
+        "domain": {
+          "type": "string",
+          "description": "DNS domain of the zone (no trailing dot)",
+          "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+        },
+        "dhcp": {
+          "$ref": "#/$defs/lanDhcp"
+        },
+        "dns": {
+          "$ref": "#/$defs/lanDns"
+        },
+        "secondary": {
+          "type": "array",
+          "description": "extra IPv4 CIDRs: same subnet = alias, other subnet = extra routed network (prefix /29 or larger)",
+          "items": {
+            "type": "string",
+            "description": "IPv4 address with prefix, e.g. 10.0.0.1/24"
+          }
+        },
+        "to_wan": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "per-zone override of firewall.lan_to_wan"
+        },
+        "to_local": {
+          "type": "array",
+          "description": "per-zone override of firewall.lan_to_local",
+          "items": {
+            "enum": [
+              "dhcp",
+              "dns",
+              "icmp",
+              "ssh"
+            ],
+            "description": "service"
+          }
+        },
+        "ipv6": {
+          "$ref": "#/$defs/lanIpv6"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "match"
+          ]
+        },
+        {
+          "required": [
+            "link"
+          ]
+        }
+      ]
+    },
+    "haInterface": {
+      "type": "object",
+      "description": "the dedicated HA link (10); exactly one of match or link",
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "link": {
+          "type": "string",
+          "description": "name of a declared link"
+        },
+        "name": {
+          "type": "string",
+          "description": "interface name (not with link)",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$",
+          "default": "ha0"
+        },
+        "address": {
+          "type": "string",
+          "description": "IPv4 CIDR, prefix /30 or larger"
+        }
+      }
+    },
+    "haVip": {
+      "type": "object",
+      "description": "shared (failover) addresses (10)",
+      "properties": {
+        "wan": {
+          "type": "string",
+          "description": "shared WAN IPv4 CIDR, same network and prefix as wan.address; not with wan.mode bird or ha.wan.shared"
+        },
+        "lan": {
+          "type": "string",
+          "description": "shared LAN IPv4 CIDR, same network and prefix as lan.address"
+        },
+        "lan6": {
+          "type": "string",
+          "description": "shared LAN IPv6 gateway with prefix, inside lan.ipv6.prefix"
+        },
+        "secondary": {
+          "type": "array",
+          "description": "shared extra IPv4 CIDRs, each in a configured LAN/WAN network",
+          "items": {
+            "type": "string",
+            "description": "IPv4 address with prefix, e.g. 10.0.0.1/24"
+          }
+        }
+      }
+    },
+    "haTakeback": {
+      "type": "object",
+      "description": "when the primary takes the shared WAN back (11 R-SW-10)",
+      "properties": {
+        "mode": {
+          "enum": [
+            "delay",
+            "manual",
+            "window"
+          ],
+          "description": "takeback mode",
+          "default": "delay"
+        },
+        "delay": {
+          "type": "integer",
+          "description": "seconds (mode delay)",
+          "default": 300,
+          "minimum": 30
+        },
+        "window": {
+          "type": "string",
+          "description": "HH:MM-HH:MM local time, may wrap midnight (mode window only; required then)",
+          "pattern": "^([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])$"
+        },
+        "max": {
+          "type": "integer",
+          "description": "automatic takebacks per period",
+          "default": 3,
+          "minimum": 1
+        },
+        "period": {
+          "type": "integer",
+          "description": "seconds",
+          "default": 3600,
+          "minimum": 60
+        }
+      }
+    },
+    "haWan": {
+      "type": "object",
+      "description": "shared WAN port (11); every key but shared needs shared: true",
+      "properties": {
+        "shared": {
+          "type": "boolean",
+          "description": "one MAC and one DHCP address for the pair",
+          "default": false
+        },
+        "mac": {
+          "type": "string",
+          "description": "unicast MAC the ISP sees (default 02:dd:7a:00:<vrid as 2 hex digits>:01)",
+          "pattern": "^\\s*([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\\s*$"
+        },
+        "underlay_name": {
+          "type": "string",
+          "description": "name of the physical WAN NIC (default <wan.name>p)",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$"
+        },
+        "underlay_address": {
+          "type": "string",
+          "description": "lab/management only: IPv4 CIDR on the underlay"
+        },
+        "underlay_gateway": {
+          "type": "string",
+          "description": "lab/management only: IPv4 gateway inside underlay_address's network"
+        },
+        "underlay_routes": {
+          "type": "array",
+          "description": "lab/management only: IPv4 networks via underlay_gateway (not /0)",
+          "items": {
+            "type": "string",
+            "description": "IPv4 network"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "ha": {
+      "type": "object",
+      "description": "HA pair (10, 11). Without enabled: true only the key set is checked",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "HA on; required when the block is not empty"
+        },
+        "role": {
+          "enum": [
+            "primary",
+            "secondary"
+          ],
+          "description": "this node's role"
+        },
+        "interface": {
+          "$ref": "#/$defs/haInterface"
+        },
+        "peer": {
+          "type": "string",
+          "description": "the peer's IPv4 address on the HA link"
+        },
+        "vip": {
+          "$ref": "#/$defs/haVip"
+        },
+        "vrid": {
+          "type": "integer",
+          "description": "VRRP router id",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 255
+        },
+        "auth_pass_file": {
+          "type": "string",
+          "description": "file holding the VRRP password (at most 8 characters)"
+        },
+        "preempt": {
+          "type": "boolean",
+          "description": "the primary takes over again (static-VIP HA)",
+          "default": true
+        },
+        "wan": {
+          "$ref": "#/$defs/haWan"
+        },
+        "peer_lan": {
+          "type": "string",
+          "description": "shared WAN: the peer's own LAN IPv4 address (required)"
+        },
+        "witness": {
+          "type": "string",
+          "description": "shared WAN: a third LAN host (IPv4) that breaks ties"
+        },
+        "takeback": {
+          "$ref": "#/$defs/haTakeback"
+        },
+        "sync_port": {
+          "type": "integer",
+          "description": "shared WAN: TCP port of the sync channel; not 22, 53, 67, 3780, 8000",
+          "default": 7307,
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "sync_key_file": {
+          "type": "string",
+          "description": "shared WAN: absolute path of the HMAC key (>= 32 bytes, mode 0600/0400)",
+          "pattern": "^/"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "minProperties": 1
+          },
+          "then": {
+            "required": [
+              "enabled"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            },
+            "required": [
+              "enabled"
+            ]
+          },
+          "then": {
+            "required": [
+              "role",
+              "interface",
+              "peer",
+              "vip",
+              "auth_pass_file"
+            ],
+            "properties": {
+              "interface": {
+                "$ref": "#/$defs/haInterface",
+                "unevaluatedProperties": false,
+                "required": [
+                  "address"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "match"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "link"
+                    ]
+                  }
+                ]
+              },
+              "vip": {
+                "$ref": "#/$defs/haVip",
+                "unevaluatedProperties": false,
+                "required": [
+                  "lan"
+                ]
+              },
+              "wan": {
+                "$ref": "#/$defs/haWan",
+                "unevaluatedProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "enabled": {
+                "const": true
+              },
+              "wan": {
+                "properties": {
+                  "shared": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "shared"
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "wan"
+            ]
+          },
+          "then": {
+            "required": [
+              "peer_lan",
+              "sync_key_file"
+            ],
+            "properties": {
+              "takeback": {
+                "$ref": "#/$defs/haTakeback",
+                "unevaluatedProperties": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "bird": {
+      "type": "object",
+      "description": "BIRD (09); only allowed when wan, lan or a vpn peer uses bird",
+      "properties": {
+        "router_id": {
+          "type": "string",
+          "description": "IPv4 router id"
+        },
+        "config_file": {
+          "type": "string",
+          "description": "absolute path of the operator's main BIRD config",
+          "pattern": "^/"
+        },
+        "local_asn": {
+          "type": "integer",
+          "description": "local AS number (required when a vpn peer uses routing: bird)",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "router_id",
+        "config_file"
+      ],
+      "additionalProperties": false
+    },
+    "monitor": {
+      "type": "object",
+      "description": "drop logging and accounting (14)",
+      "properties": {
+        "nflog_group": {
+          "type": "integer",
+          "description": "nflog group drops are copied to",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "detail": {
+          "type": "boolean",
+          "description": "conntrack accounting and timestamps",
+          "default": false
+        },
+        "nflog_rate": {
+          "type": "integer",
+          "description": "packets/s cap on the nflog copy of drops; 0 = unlimited",
+          "default": 100,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "performance": {
+      "type": "object",
+      "description": "performance knobs (03, 04)",
+      "properties": {
+        "flowtable": {
+          "type": "boolean",
+          "description": "software flow offload for established tcp/udp (not with ha)",
+          "default": false
+        },
+        "rule_counters": {
+          "type": "boolean",
+          "description": "'counter' on policy/NAT rules",
+          "default": true
+        },
+        "conntrack_max": {
+          "type": "integer",
+          "description": "net.netfilter.nf_conntrack_max",
+          "default": 262144,
+          "minimum": 1024,
+          "maximum": 16777216
+        },
+        "queues": {
+          "type": "integer",
+          "description": "NIC combined queue pairs (absent: leave alone)",
+          "minimum": 1,
+          "maximum": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "portForward": {
+      "type": "object",
+      "description": "an IPv4 DNAT port forward (04 R-NAT)",
+      "properties": {
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp"
+          ],
+          "description": "protocol"
+        },
+        "port": {
+          "type": "integer",
+          "description": "WAN port",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "to": {
+          "type": "string",
+          "description": "LAN IPv4 address"
+        },
+        "to_port": {
+          "type": "integer",
+          "description": "LAN port (default: port)",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "wan_ip": {
+          "type": "string",
+          "description": "only this WAN IPv4 address (default: every WAN address)"
+        }
+      },
+      "required": [
+        "proto",
+        "port",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "snat": {
+      "type": "object",
+      "description": "a pinned outbound source address (04 R-NAT)",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "LAN IPv4 host or network (strict network, inside a LAN network)"
+        },
+        "wan_ip": {
+          "type": "string",
+          "description": "a configured WAN IPv4 address (shared one under HA)"
+        }
+      },
+      "required": [
+        "from",
+        "wan_ip"
+      ],
+      "additionalProperties": false
+    },
+    "zoneRule": {
+      "type": "object",
+      "description": "LAN zone to LAN zone rule (04)",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "LAN zone name"
+        },
+        "to": {
+          "type": "string",
+          "description": "LAN zone name"
+        },
+        "action": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "verdict"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "pinhole": {
+      "type": "object",
+      "description": "IPv6 inbound pinhole (07)",
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "IPv6 address inside a LAN's ipv6.prefix"
+        },
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp",
+            "icmp"
+          ],
+          "description": "protocol"
+        },
+        "ports": {
+          "type": "array",
+          "description": "ports: integers 1-65535 or 'low-high' strings",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]+-[0-9]+$"
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        "from": {
+          "enum": [
+            "wan",
+            "any"
+          ],
+          "description": "source side",
+          "default": "wan"
+        }
+      },
+      "required": [
+        "to",
+        "proto"
+      ],
+      "additionalProperties": false
+    },
+    "firewall": {
+      "type": "object",
+      "description": "firewall policy (04)",
+      "properties": {
+        "lan_to_wan": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "LAN to WAN forwarding (masqueraded)",
+          "default": "allow"
+        },
+        "wan_to_local": {
+          "type": "array",
+          "description": "services the box offers on the WAN",
+          "items": {
+            "enum": [
+              "icmp",
+              "ssh"
+            ],
+            "description": "service"
+          },
+          "default": [
+            "icmp"
+          ]
+        },
+        "lan_to_local": {
+          "type": "array",
+          "description": "services the box offers on the LANs",
+          "items": {
+            "enum": [
+              "dhcp",
+              "dns",
+              "icmp",
+              "ssh"
+            ],
+            "description": "service"
+          },
+          "default": [
+            "ssh",
+            "dhcp",
+            "dns",
+            "icmp"
+          ]
+        },
+        "port_forwards": {
+          "type": "array",
+          "description": "IPv4 port forwards",
+          "items": {
+            "$ref": "#/$defs/portForward"
+          },
+          "default": []
+        },
+        "snat": {
+          "type": "array",
+          "description": "pinned source addresses, first match wins",
+          "items": {
+            "$ref": "#/$defs/snat"
+          },
+          "default": []
+        },
+        "allow_lockout": {
+          "type": "boolean",
+          "description": "accept a config without ssh from the LAN, or a tcp/22 forward over the box's ssh",
+          "default": false
+        },
+        "zones": {
+          "type": "array",
+          "description": "zone matrix rules, first match wins",
+          "items": {
+            "$ref": "#/$defs/zoneRule"
+          },
+          "default": []
+        },
+        "inbound": {
+          "type": "array",
+          "description": "IPv6 pinholes",
+          "items": {
+            "$ref": "#/$defs/pinhole"
+          },
+          "default": []
+        },
+        "hold_ssh": {
+          "enum": [
+            "all",
+            "lan",
+            "none"
+          ],
+          "description": "ssh while only the hold ruleset is loaded",
+          "default": "all"
+        },
+        "between_zones": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "LAN zone to LAN zone traffic no zones rule mentions",
+          "default": "deny"
+        }
+      },
+      "additionalProperties": false
+    },
+    "policyRule": {
+      "type": "object",
+      "description": "outbound policy rule, first match wins (08)",
+      "properties": {
+        "action": {
+          "enum": [
+            "permit",
+            "deny"
+          ],
+          "description": "verdict"
+        },
+        "to": {
+          "type": "string",
+          "description": "IPv4 CIDR (not /0), 'lan', 'internet' or a tunnel name"
+        },
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp",
+            "icmp"
+          ],
+          "description": "protocol"
+        },
+        "ports": {
+          "type": "array",
+          "description": "ports: integers 1-65535 or 'low-high' strings",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]+-[0-9]+$"
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "action",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "inboundRule": {
+      "type": "object",
+      "description": "inbound policy rule, first match wins (08)",
+      "properties": {
+        "action": {
+          "enum": [
+            "permit",
+            "deny"
+          ],
+          "description": "verdict"
+        },
+        "from": {
+          "type": "string",
+          "description": "IPv4 CIDR (not /0), 'lan' or a tunnel name"
+        },
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp",
+            "icmp"
+          ],
+          "description": "protocol"
+        },
+        "ports": {
+          "type": "array",
+          "description": "ports: integers 1-65535 or 'low-high' strings",
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]+-[0-9]+$"
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "action",
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "inboundPolicy": {
+      "type": "object",
+      "description": "traffic towards the peers (08)",
+      "properties": {
+        "default": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "default verdict",
+          "default": "deny"
+        },
+        "rules": {
+          "type": "array",
+          "description": "rules",
+          "items": {
+            "$ref": "#/$defs/inboundRule"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "object",
+      "description": "a tunnel or peer policy (08); a peer's policy replaces the tunnel's",
+      "properties": {
+        "default": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "default verdict for internal destinations",
+          "default": "deny"
+        },
+        "rules": {
+          "type": "array",
+          "description": "rules",
+          "items": {
+            "$ref": "#/$defs/policyRule"
+          },
+          "default": []
+        },
+        "inbound": {
+          "$ref": "#/$defs/inboundPolicy"
+        },
+        "egress_ip": {
+          "type": "string",
+          "description": "WAN IPv4 address internet egress is masqueraded to (needs a permit to: internet rule)"
+        },
+        "internet_allow_private": {
+          "type": "boolean",
+          "description": "'internet' includes the private ranges",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "vpnPeer": {
+      "type": "object",
+      "description": "a WireGuard peer (08)",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "peer name, unique box-wide",
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+        },
+        "ip": {
+          "type": "string",
+          "description": "peer IPv4 address in the tunnel subnet (required for clients and bird peers)"
+        },
+        "public_key": {
+          "type": "string",
+          "description": "WireGuard public key, 44-character base64"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "host:port (IPv4 address or hostname)"
+        },
+        "remote_prefixes": {
+          "type": "array",
+          "description": "site networks behind the peer (IPv4, not /0)",
+          "items": {
+            "type": "string",
+            "description": "IPv4 network"
+          },
+          "minItems": 1
+        },
+        "policy": {
+          "$ref": "#/$defs/policy"
+        },
+        "routing": {
+          "enum": [
+            "static",
+            "bird"
+          ],
+          "description": "static or bird (needs remote_prefixes)",
+          "default": "static"
+        },
+        "bgp_asn": {
+          "type": "integer",
+          "description": "peer AS (routing bird only)",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "bgp_source": {
+          "type": "string",
+          "description": "routing bird only: host end of the transit (default the transit's first host)"
+        }
+      },
+      "required": [
+        "name",
+        "public_key"
+      ],
+      "additionalProperties": false
+    },
+    "vpnTunnel": {
+      "type": "object",
+      "description": "a WireGuard tunnel (08)",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "interface name (not a reserved word, unique across tunnels and namespaces)",
+          "pattern": "^[a-z][a-z0-9_-]{0,14}$"
+        },
+        "listen_port": {
+          "type": "integer",
+          "description": "UDP listen port, unique",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "address": {
+          "type": "string",
+          "description": "this end, IPv4 CIDR with prefix /30 or larger"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "host:port shown to clients"
+        },
+        "dns": {
+          "type": "array",
+          "description": "DNS servers handed to clients",
+          "items": {
+            "type": "string",
+            "description": "IPv4 address"
+          }
+        },
+        "client_isolation": {
+          "type": "boolean",
+          "description": "drop peer-to-peer traffic inside the tunnel",
+          "default": true
+        },
+        "isolate": {
+          "type": "boolean",
+          "description": "own namespace <namespace>-<name> with its own transit",
+          "default": false
+        },
+        "transit": {
+          "type": "string",
+          "description": "isolate only: the tunnel's own /30"
+        },
+        "policy": {
+          "$ref": "#/$defs/policy"
+        },
+        "peers": {
+          "type": "array",
+          "description": "peers",
+          "items": {
+            "$ref": "#/$defs/vpnPeer"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "listen_port",
+        "address"
+      ],
+      "additionalProperties": false
+    },
+    "vpnNamespace": {
+      "type": "object",
+      "description": "a VPN namespace (08)",
+      "properties": {
+        "transit": {
+          "type": "string",
+          "description": "IPv4 /30 between host (.1) and namespace (.2); required unless every tunnel is isolated"
+        },
+        "tunnels": {
+          "type": "array",
+          "description": "tunnels",
+          "items": {
+            "$ref": "#/$defs/vpnTunnel"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "dnsUpstream": {
+      "type": "object",
+      "description": "where the resolver sends what it does not answer itself (06)",
+      "properties": {
+        "mode": {
+          "enum": [
+            "recurse",
+            "forward"
+          ],
+          "description": "recurse from the roots or forward",
+          "default": "recurse"
+        },
+        "servers": {
+          "type": "array",
+          "description": "mode forward: IPv4/IPv6 server addresses",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "dnssec": {
+          "enum": [
+            "validate",
+            "off"
+          ],
+          "description": "DNSSEC validation",
+          "default": "validate"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dnsHost": {
+      "type": "object",
+      "description": "a name the box answers itself (06)",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "domain name (case-insensitive, trailing dot optional)"
+        },
+        "address": {
+          "description": "one IPv4/IPv6 address or a list",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "description": "addresses",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "only": {
+          "type": "array",
+          "description": "LAN zones that see it (default all)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "name",
+        "address"
+      ],
+      "additionalProperties": false
+    },
+    "dnsZone": {
+      "type": "object",
+      "description": "a forwarded or blocked zone (06); exactly one of forward and action",
+      "properties": {
+        "zone": {
+          "type": "string",
+          "description": "domain name (case-insensitive, trailing dot optional)"
+        },
+        "forward": {
+          "type": "array",
+          "description": "IPv4/IPv6 server addresses",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "via": {
+          "type": "string",
+          "description": "forward only: a tunnel name the servers are behind"
+        },
+        "source": {
+          "type": "string",
+          "description": "via only: query source address (default this node's address on the first LAN)"
+        },
+        "action": {
+          "enum": [
+            "nxdomain",
+            "refuse",
+            "address"
+          ],
+          "description": "block action"
+        },
+        "address": {
+          "type": "string",
+          "description": "action address only: the answer"
+        },
+        "only": {
+          "type": "array",
+          "description": "LAN zones that see it (default all)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "on_failure": {
+          "enum": [
+            "servfail",
+            "recurse"
+          ],
+          "description": "forward only: when the servers fail",
+          "default": "servfail"
+        }
+      },
+      "required": [
+        "zone"
+      ],
+      "additionalProperties": false
+    },
+    "dnsOverrides": {
+      "type": "object",
+      "description": "names and zones answered or forwarded by the box (06)",
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "description": "host overrides",
+          "items": {
+            "$ref": "#/$defs/dnsHost"
+          },
+          "default": []
+        },
+        "zones": {
+          "type": "array",
+          "description": "zone overrides",
+          "items": {
+            "$ref": "#/$defs/dnsZone"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "dnsLog": {
+      "type": "object",
+      "description": "query log (06, 14)",
+      "properties": {
+        "retain": {
+          "type": "string",
+          "description": "journal retention <n>d or <n>h (default: the longest lan.dns.query_log_retain of a logging zone, else 14d)",
+          "pattern": "^[1-9][0-9]{0,3}[dh]$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dns": {
+      "type": "object",
+      "description": "box-wide DNS (06)",
+      "properties": {
+        "upstream": {
+          "$ref": "#/$defs/dnsUpstream"
+        },
+        "overrides": {
+          "$ref": "#/$defs/dnsOverrides"
+        },
+        "log": {
+          "$ref": "#/$defs/dnsLog"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

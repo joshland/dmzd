@@ -1,0 +1,32 @@
+# overlaps between WAN, LAN, HA, secondaries and VPN claims
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+  secondary: [10.10.5.1/24]
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match: {mac: '52:54:00:00:00:03'}
+    address: 10.10.0.129/30
+  peer: 10.10.0.130
+  auth_pass_file: /etc/dmz/ha.secret
+  vip: {lan: 10.10.0.254/24, wan: 203.0.113.10/24}
+vpn:
+  r:
+    transit: 10.10.0.252/30
+    tunnels:
+    - name: wg0
+      listen_port: 51820
+      address: 10.10.0.65/26
+      peers:
+      - name: p1
+        public_key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+        ip: 10.10.0.66
+        remote_prefixes: [10.0.0.0/8]

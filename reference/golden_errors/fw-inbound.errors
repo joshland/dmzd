@@ -1,0 +1,14 @@
+firewall.wan_to_local: must be a list
+firewall.lan_to_local: must be a list
+firewall.zones: must be a list of {from, to, action}
+firewall.inbound[0]: must be a mapping
+firewall.inbound[1].foo: unknown key
+firewall.inbound[1].to: required (an IPv6 address)
+firewall.inbound[1].proto: must be tcp, udp or icmp
+firewall.inbound[2].to: 'zz' does not appear to be an IPv4 or IPv6 address
+firewall.inbound[2].ports: must be a non-empty list of ports or 'low-high' ranges
+firewall.inbound[3].ports: only with tcp or udp
+firewall.inbound[3].from: must be 'wan' or 'any' (a LAN or VPN source needs no pinhole)
+firewall.inbound[3].to: 2001:db8:9::1 is not inside any LAN's ipv6.prefix
+firewall.lan_to_local: no 'ssh'; this could lock you out (set firewall.allow_lockout: true to accept)
+firewall.snat: must be a list

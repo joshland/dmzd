@@ -1,0 +1,24 @@
+# isolated tunnels: derived namespace names and transits
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+vpn:
+  abcdefghijkl:
+    tunnels:
+    - {name: wg0, isolate: true, listen_port: 51820, address: 10.9.0.1/24}
+  s:
+    tunnels:
+    - {name: x, isolate: true, transit: 10.97.0.0/29, listen_port: 51821, address: 10.9.1.1/24}
+    - {name: y, isolate: true, transit: x, listen_port: 51822, address: 10.9.2.1/24}
+    - {name: zz, isolate: 'yes', transit: 10.97.1.0/30, listen_port: 51823, address: 10.9.4.1/24}
+  s-x: {transit: 10.99.0.0/30}
+  q-t: {transit: 10.99.5.0/30}
+  q:
+    tunnels:
+    - {name: t, isolate: true, transit: 10.97.2.0/30, listen_port: 51824, address: 10.9.5.1/24}

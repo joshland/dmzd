@@ -1,0 +1,3 @@
+lan.address: required
+lan.to_wan: must be 'allow' or 'deny'
+lan.to_local: must be a list

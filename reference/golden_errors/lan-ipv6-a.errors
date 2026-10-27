@@ -1,0 +1,5 @@
+lan.ipv6.prefix: 2001:db8:1::/56 must be a /64 (router advertisements and SLAAC need it)
+lan.ipv6.address: 2001:db8:2::1/64 must be a host address inside 2001:db8:1::/56
+lan.ipv6.ra: must be true or false
+lan.ipv6.dns: 'auto', false, or a list of IPv6 addresses
+lan.dhcp.range: required when DHCP is enabled

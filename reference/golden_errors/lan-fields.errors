@@ -1,0 +1,10 @@
+wan.gateway: same as the WAN address
+lan.mode: must be 'flat' or 'bird'
+lan.address: prefix must be /29 or larger
+lan.address: is the network/broadcast address
+lan.domain: invalid domain 'Bad.Domain'
+lan.dhcp.enabled: must be true or false
+lan.dns.enabled: must be true or false
+lan.dns.forwarders[0]: 'x' does not appear to be an IPv4 or IPv6 address
+lan.to_local: unknown service 'telnet' (allowed: dhcp, dns, icmp, ssh)
+lan.to_local: unknown service 'telnet' (allowed: dhcp, dns, icmp, ssh)

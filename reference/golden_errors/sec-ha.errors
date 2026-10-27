@@ -1,0 +1,5 @@
+ha.vip.secondary[0]: expected address with prefix, e.g. 10.0.0.1/24
+ha.vip.secondary[1]: 192.0.2.1/24 is not in any LAN/WAN network configured on this box
+ha.vip.secondary[2]: is the network/broadcast address
+ha.vip.secondary: HA needs a shared address in 10.30.0.0/24 (the extra LAN network from lan.secondary)
+ha.vip.secondary: HA needs a shared address in 198.51.100.0/24 (the extra WAN network from wan.secondary)

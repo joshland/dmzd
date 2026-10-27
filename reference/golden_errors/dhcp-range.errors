@@ -1,0 +1,10 @@
+lan.dhcp.foo: unknown key
+lan.dhcp.range: expected 'first - last'
+lan.dhcp.lease_time: integer seconds, at least 60
+lan.dhcp.reservations[0]: must be a mapping
+lan.dhcp.reservations[1].foo: unknown key
+lan.dhcp.reservations[1].mac: expected MAC like aa:bb:cc:dd:ee:ff
+lan.dhcp.reservations[1].ip: 'x' does not appear to be an IPv4 or IPv6 address
+lan.dhcp.reservations[1].hostname: invalid hostname 'Bad'
+lan.dhcp.reservations[2].mac: expected MAC like aa:bb:cc:dd:ee:ff
+lan.dhcp.reservations[2].ip: '' does not appear to be an IPv4 or IPv6 address

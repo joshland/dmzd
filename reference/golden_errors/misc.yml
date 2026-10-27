@@ -1,0 +1,13 @@
+# monitor, performance and LAN DNS options all wrong
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+  dns: {query_log: 1, policy: x, register_leases: x, query_log_retain: 14w, baz: 1}
+monitor: {nflog_group: 70000, detail: 1, nflog_rate: -1, foo: 1}
+performance: {flowtable: x, rule_counters: 2, conntrack_max: 10, queues: 65, bar: 1}

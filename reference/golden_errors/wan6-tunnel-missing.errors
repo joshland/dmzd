@@ -1,0 +1,2 @@
+wan.ipv6.address: not used with mode tunnel (the tunnel block carries the addresses)
+wan.ipv6.tunnel: required for mode tunnel (type, server_ipv4, client_ipv6, server_ipv6)

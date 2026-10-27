@@ -1,0 +1,4 @@
+lan.ipv6.foo: unknown key
+lan.ipv6.prefix: must be a global or unique-local prefix
+lan.ipv6.address: 'zz/64' does not appear to be an IPv4 or IPv6 interface
+lan.ipv6.dns[0]: 'x' does not appear to be an IPv4 or IPv6 address

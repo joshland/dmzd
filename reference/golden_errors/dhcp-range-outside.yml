@@ -1,0 +1,16 @@
+# range outside the LAN; reservation collisions
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp:
+    range: 10.11.0.1 - 10.11.0.9
+    reservations:
+    - {mac: '52:54:00:00:00:20', ip: 10.12.0.5}
+    - {mac: '52:54:00:00:00:21', ip: 10.10.0.0}
+    - {mac: '52:54:00:00:00:22', ip: 10.10.0.1, hostname: h}
+    - {mac: '52:54:00:00:00:20', ip: 10.10.0.0, hostname: h}

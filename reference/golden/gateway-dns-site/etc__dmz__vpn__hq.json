@@ -1,0 +1,42 @@
+{
+  "group": "hq",
+  "host_config": "networkd",
+  "host_ip": "10.98.255.1",
+  "host_routes": [
+    "172.31.3.0/30",
+    "192.168.60.0/24"
+  ],
+  "isolated": false,
+  "namespace": "hq",
+  "nft_file": "/etc/dmz/vpn/hq.nft",
+  "ns_ip": "10.98.255.2",
+  "prefixlen": 30,
+  "tunnels": [
+    {
+      "address": "172.31.3.1/30",
+      "key_file": "/etc/dmz/wg/hqwg/private.key",
+      "listen_port": 51821,
+      "mtu": 1420,
+      "name": "hqwg",
+      "peers": [
+        {
+          "allowed_ips": [
+            "172.31.3.2/32",
+            "192.168.60.0/24"
+          ],
+          "endpoint": "hq.example.net:51821",
+          "keepalive": 25,
+          "name": "hq",
+          "public_key": "JE7BxWWB723mjOzIrBm8vhqunnnvb63k1fwTkW4mvb8="
+        }
+      ],
+      "psk_dir": "/etc/dmz/wg/hqwg",
+      "routes": [
+        "192.168.60.0/24"
+      ]
+    }
+  ],
+  "version": 1,
+  "veth_host": "vh-hq",
+  "veth_ns": "host0"
+}

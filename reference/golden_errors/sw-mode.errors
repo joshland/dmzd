@@ -1,0 +1,2 @@
+wan.address: 'dhcp' cannot be combined with mode 'bird'
+ha.wan.shared: needs wan.mode 'gateway'

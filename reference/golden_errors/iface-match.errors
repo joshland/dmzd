@@ -1,0 +1,4 @@
+wan.match.foo: unknown key
+wan.match.mac: expected MAC like aa:bb:cc:dd:ee:ff
+wan.name: invalid interface name 'Bad'
+lan.match: required ({mac: ...} or {name: ...})

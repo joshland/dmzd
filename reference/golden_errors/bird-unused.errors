@@ -1,0 +1,2 @@
+bird.foo: unknown key
+bird: block present but nothing (wan, lan, vpn peers) uses 'bird'

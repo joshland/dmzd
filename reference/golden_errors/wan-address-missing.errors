@@ -1,0 +1,2 @@
+wan.address: required (CIDR or 'dhcp')
+wan.gateway: required when mode is 'gateway' with a static address

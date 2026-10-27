@@ -1,0 +1,2 @@
+dns.upstream.servers: needed with mode forward
+dns.log: must be a mapping

@@ -1,0 +1,7 @@
+wan.secondary: must be a list of CIDRs
+lan.secondary[0]: expected address with prefix, e.g. 10.0.0.1/24
+lan.secondary[1]: prefix must be /29 or larger
+lan.secondary[2]: is the network/broadcast address
+lan.secondary[3]: 10.10.0.1 is already used by a primary/shared address
+lan.secondary[5]: 10.30.0.1 is already used by lan.secondary[4]
+subnets: lan 10.10.0.0/24 overlaps lan.secondary 10.10.0.4/30

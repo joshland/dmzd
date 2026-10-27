@@ -1,0 +1,1 @@
+wan.ipv6.mode: must be one of slaac, static, tunnel (dhcpv6 and dhcpv6-pd are not supported yet)

@@ -1,0 +1,31 @@
+# bad underlay name, address and routes; multicast MAC; relative key file; bad takeback; low sync port
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: dhcp
+  dns: [9.9.9.9]
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match: {mac: '52:54:00:00:00:03'}
+    address: 10.254.0.1/30
+  peer: 10.254.0.2
+  auth_pass_file: /etc/dmz/ha.secret
+  vip: {lan: 10.10.0.254/24}
+  wan:
+    shared: true
+    underlay_name: toolongname12345
+    underlay_address: x
+    underlay_gateway: x
+    underlay_routes: []
+    mac: 01:00:5e:00:00:01
+  peer_lan: x
+  sync_key_file: rel
+  witness: x
+  takeback: {mode: x, delay: 10, max: 0, period: true, foo: 1}
+  sync_port: 80

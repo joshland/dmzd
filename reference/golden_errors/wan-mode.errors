@@ -1,0 +1,6 @@
+wan.mode: must be 'gateway' or 'bird'
+wan.address: prefix must be /30 or larger
+wan.address: is the network/broadcast address
+wan.gateway: 198.51.100.1 is outside 203.0.113.0/31
+wan.dns[0]: 'x' does not appear to be an IPv4 or IPv6 address
+wan.dhcp_servers: only with address 'dhcp'

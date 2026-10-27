@@ -1,0 +1,12 @@
+# WAN and LAN IPv6 networks overlap
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+  ipv6: {mode: static, address: '2001:db8:1::2/64', gateway: '2001:db8:1::1'}
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+  ipv6: {prefix: '2001:db8:1::/64'}

@@ -1,0 +1,361 @@
+{
+  "files": {
+    "/etc/bird/dmz-example.conf": {
+      "component": "bird",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/bird/dmz-vpn.conf": {
+      "component": "bird",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload bird"
+      ],
+      "owner": "root",
+      "validate": "bird -p -c %s"
+    },
+    "/etc/conntrackd/conntrackd.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart conntrackd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/dns-client.lua": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o600",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/dns-overrides.lua": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload dnsdist"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/dmz/nftables.hold": {
+      "component": "hold",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
+      "owner": "root",
+      "validate": "/usr/bin/nft -c -f %s"
+    },
+    "/etc/dmz/nftables.nft": {
+      "component": "firewall",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload nftables"
+      ],
+      "owner": "root",
+      "validate": "/usr/bin/nft -c -f %s"
+    },
+    "/etc/dnsdist.conf": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart dnsdist"
+      ],
+      "owner": "root",
+      "validate": "dnsdist --check-config -C %s"
+    },
+    "/etc/keepalived/keepalived.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o600",
+      "notify": [
+        "restart keepalived"
+      ],
+      "owner": "root",
+      "validate": "keepalived -t -f %s"
+    },
+    "/etc/knot-resolver/config.yaml": {
+      "component": "dns",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart knot-resolver"
+      ],
+      "owner": "root",
+      "validate": "kresctl validate %s"
+    },
+    "/etc/modules-load.d/dmz.conf": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/nftables.conf": {
+      "component": "firewall",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload nftables"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/sysctl.d/90-dmz.conf": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload sysctl"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-ha.link": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-ha.network": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-lan.link": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-lan.network": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-wan.link": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/network/10-dmz-wan.network": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "reload networkd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/bird.service.d/dmz-ha.conf": {
+      "component": "bird",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "reload bird"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart conntrackd"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/dmz-nic-tune.service": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart dmz-nic-tune"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/keepalived.service.d/dmz-ha.conf": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload",
+        "restart keepalived"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/etc/systemd/system/nftables.service.d/dmz.conf": {
+      "component": "hold",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload"
+      ],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/ha/bird-gate.sh": {
+      "component": "bird",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
+    "/usr/lib/dmz/ha/notify.sh": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    }
+  },
+  "owned_globs": [
+    "/etc/bird/dmz-example.conf",
+    "/etc/bird/dmz-vpn.conf",
+    "/etc/conntrackd/conntrackd.conf",
+    "/etc/dmz/dns-client.lua",
+    "/etc/dmz/dns-overrides.lua",
+    "/etc/dmz/he-update.json",
+    "/etc/dmz/nftables.hold",
+    "/etc/dmz/nftables.nft",
+    "/etc/dmz/vpn/*.json",
+    "/etc/dmz/vpn/*.nft",
+    "/etc/dnsdist.conf",
+    "/etc/kea/kea-dhcp4.conf",
+    "/etc/keepalived/keepalived.conf",
+    "/etc/knot-resolver/config.yaml",
+    "/etc/modules-load.d/dmz.conf",
+    "/etc/radvd.conf",
+    "/etc/sysctl.d/90-dmz.conf",
+    "/etc/systemd/journald@dmz-dns.conf",
+    "/etc/systemd/network/*-dmz-*",
+    "/etc/systemd/network/*-dmz-vh-*.network",
+    "/etc/systemd/system/bird.service.d/dmz-ha.conf",
+    "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf",
+    "/etc/systemd/system/dmz-he-update.service",
+    "/etc/systemd/system/dmz-he-update.timer",
+    "/etc/systemd/system/dmz-nic-tune.service",
+    "/etc/systemd/system/dnsdist.service.d/dmz-logns.conf",
+    "/etc/systemd/system/keepalived.service.d/dmz-*.conf",
+    "/etc/systemd/system/knot-resolver.service.d/dmz-*.conf",
+    "/etc/systemd/system/nftables.service.d/dmz.conf",
+    "/usr/lib/dmz/ha/*"
+  ],
+  "packages": [
+    "bird",
+    "conntrack-tools",
+    "dnsdist",
+    "ethtool",
+    "keepalived",
+    "knot-resolver",
+    "nftables",
+    "wireguard-tools"
+  ],
+  "services": [
+    {
+      "component": "network",
+      "enabled": true,
+      "name": "dmz-nic-tune.service",
+      "state": "started"
+    },
+    {
+      "component": "network",
+      "enabled": true,
+      "name": "systemd-networkd.service",
+      "state": "started"
+    },
+    {
+      "component": "hold",
+      "enabled": true,
+      "name": "nftables.service",
+      "state": null
+    },
+    {
+      "component": "firewall",
+      "enabled": true,
+      "name": "nftables.service",
+      "state": null
+    },
+    {
+      "component": "dhcp",
+      "enabled": false,
+      "name": "kea-dhcp4.service",
+      "state": "stopped"
+    },
+    {
+      "component": "dns",
+      "enabled": true,
+      "name": "dnsdist.service",
+      "state": "started"
+    },
+    {
+      "component": "dns",
+      "enabled": true,
+      "name": "knot-resolver.service",
+      "state": "started"
+    },
+    {
+      "component": "ha",
+      "enabled": true,
+      "name": "keepalived.service",
+      "state": "started"
+    },
+    {
+      "component": "ha",
+      "enabled": true,
+      "name": "conntrackd.service",
+      "state": "started"
+    },
+    {
+      "component": "bird",
+      "enabled": true,
+      "name": "bird.service",
+      "state": "started"
+    }
+  ],
+  "vpn_namespaces": []
+}

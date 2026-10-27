@@ -1,0 +1,27 @@
+vpn.r.tunnels[wg0].policy.foo: unknown key
+vpn.r.tunnels[wg0].policy.default: must be 'allow' or 'deny'
+vpn.r.tunnels[wg0].policy.internet_allow_private: must be true or false
+vpn.r.tunnels[wg0].policy.rules[0]: must be a mapping
+vpn.r.tunnels[wg0].policy.rules[1].bar: unknown key
+vpn.r.tunnels[wg0].policy.rules[1].action: must be 'permit' or 'deny'
+vpn.r.tunnels[wg0].policy.rules[1].proto: must be tcp, udp or icmp
+vpn.r.tunnels[wg0].policy.rules[1].ports: needs proto tcp or udp
+vpn.r.tunnels[wg0].policy.rules[2].ports: port 0 out of range 1-65535
+vpn.r.tunnels[wg0].policy.rules[2].to: required
+vpn.r.tunnels[wg0].policy.rules[3].to: 'wg0' is this tunnel; use client_isolation to control peer-to-peer
+vpn.r.tunnels[wg0].policy.rules[4].to: 'wgi' cannot be used: isolated tunnels never exchange traffic with other tunnels
+vpn.r.tunnels[wg0].policy.rules[5].to: unknown 'nowhere' (CIDR, 'lan', 'internet', a tunnel name)
+vpn.r.tunnels[wg0].policy.rules[6].to: 0.0.0.0/0 is ambiguous; use 'internet'
+vpn.r.tunnels[wg0].policy.inbound.baz: unknown key
+vpn.r.tunnels[wg0].policy.inbound.default: must be 'allow' or 'deny'
+vpn.r.tunnels[wg0].policy.inbound.rules[0].from: 'internet' is not valid for inbound rules
+vpn.r.tunnels[wg0].policy.inbound.rules[1].from: unknown 'nowhere' (CIDR, 'lan')
+vpn.r.tunnels[wg0].policy.inbound.rules[2].ports: needs proto tcp or udp
+vpn.r.tunnels[wg0].policy.egress_ip: 198.51.100.1 is not a configured WAN address (have: 203.0.113.2)
+vpn.r.tunnels[wg0].peers[p1].policy.egress_ip: 'x' does not appear to be an IPv4 or IPv6 address
+vpn.r.tunnels[wg1].policy: must be a mapping
+vpn.r.tunnels[wg2].policy.rules: must be a list
+vpn.r.tunnels[wg2].policy.inbound: must be a mapping
+vpn.iso.tunnels[wgi].policy.inbound.rules[0].from: 'wg0' cannot be used: isolated tunnels never exchange traffic with other tunnels
+vpn.r.tunnels[wg0].policy.egress_ip: set but there is no 'permit to: internet' rule to use it
+vpn.r.tunnels[wg0].peers[p2].policy.egress_ip: set but there is no 'permit to: internet' rule to use it

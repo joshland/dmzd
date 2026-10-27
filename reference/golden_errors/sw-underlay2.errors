@@ -1,0 +1,11 @@
+ha.wan.underlay_name: must differ from wan.name
+ha.wan.underlay_gateway: 10.78.0.1 is outside 10.77.5.0/24
+ha.wan.underlay_routes[0]: not the default route (the shared WAN carries it)
+ha.wan.underlay_routes[1]: 'x' does not appear to be an IPv4 or IPv6 network
+ha.wan.mac: all zeros
+ha.sync_key_file: must be a different file than ha.auth_pass_file (the VRRP password is at most 8 characters)
+ha.peer_lan: 10.30.0.3 is outside the LAN 10.10.0.0/24
+ha.witness: 10.30.0.5 is outside the LAN 10.10.0.0/24
+ha.takeback.window: required with mode 'window' (HH:MM-HH:MM, local time, may wrap midnight)
+ha.sync_port: 8000 is used by another service
+interfaces: wan/lan/ha names must be distinct

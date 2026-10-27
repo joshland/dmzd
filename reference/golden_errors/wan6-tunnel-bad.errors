@@ -1,0 +1,13 @@
+wan.ipv6.tunnel.foo: unknown key
+wan.ipv6.tunnel.type: must be one of he, 6in4
+wan.ipv6.tunnel.server_ipv4: must be a unicast address
+wan.ipv6.tunnel.client_ipv6: prefix must be /126 or larger (the broker gives a /64)
+wan.ipv6.tunnel.server_ipv6: 2001:db9::1 must be inside 2001:db8::2/127
+wan.ipv6.tunnel.local_ipv4: 'zz' does not appear to be an IPv4 or IPv6 address
+wan.ipv6.tunnel.mtu: an integer 1280-1480
+wan.ipv6.tunnel.ttl: an integer 1-255
+wan.ipv6.tunnel.update.bar: unknown key
+wan.ipv6.tunnel.update.tunnel_id: required, numeric
+wan.ipv6.tunnel.update.username: required
+wan.ipv6.tunnel.update.password_file: required, an absolute path (mode 0600; the password never goes in gateway.yml)
+wan.ipv6.tunnel.update.url: an https:// URL (the update key is sent with it, so plain http is refused; default https://ipv4.tunnelbroker.net/nic/update)

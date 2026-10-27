@@ -1,0 +1,14 @@
+# dmzd
+
+dmzd is the Go rebuild of the dmz firewall formula (`../dmz-formula`): `dmzd` renders and applies a firewall/router configuration, `dmzctl` is its CLI,
+`dmz-client` the VPN client helper, `dmz-witness` the optional HA lease witness. Licence: GPL-2.0-only.
+
+Start with [CLAUDE.md](CLAUDE.md) (rules), [docs/PLAN.md](docs/PLAN.md) (task order) and the formula's `docs/spec/` (the behaviour contract).
+
+## Commands
+
+- `make check`: gofmt, go vet, staticcheck, tests with `-race`. `make build`, `make test`, `make vuln` (govulncheck).
+- `make sync-reference`: refresh `reference/` from the formula (`FORMULA=path`, default `../dmz-formula`); refuses when the formula's test data is uncommitted.
+- `make golden`: the golden tests. They live in `internal/golden`: reference integrity (passes), and the render and error-golden harnesses, which skip per
+  example until `golden.RenderFunc` / `golden.ErrorsFunc` are set by the implementation (T2, T4, T5).
+- `tools/pyref.py render CONFIG OUTDIR` / `tools/pyref.py validate CONFIG`: what the formula does for any config (`--formula DIR` or `$FORMULA`).

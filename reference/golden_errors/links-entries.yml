@@ -1,0 +1,28 @@
+# pass 1 (shape, kind, name) and the ethernet checks
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+links:
+- x
+- {name: e0}
+- kind: ethernet
+  name: wan
+  match: {name: a}
+  foo: 1
+- kind: ethernet
+  name: e1
+  match: {name: eth1}
+- kind: ethernet
+  name: e1
+  match: {name: eth2}
+- kind: ethernet
+  name: e2
+  mtu: 50
+  match: {mac: zz, bad: 1}
+- {kind: ethernet, name: e3}

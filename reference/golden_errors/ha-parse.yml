@@ -1,0 +1,19 @@
+# HA addresses that do not parse; WAN VIP equals the gateway
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match: {mac: '52:54:00:00:00:03'}
+    address: x
+  peer: x
+  auth_pass_file: /etc/dmz/ha.secret
+  vip: {lan: x, wan: 203.0.113.1/24}

@@ -1,0 +1,23 @@
+# A bond of two NICs, in a VLAN-filtering bridge that also carries VLAN 20 (SPEC 9.1). The LAN is the bridge's VLAN 20.
+hostname: fw-a
+links:
+  - {name: bond0, kind: bond, mode: 802.3ad, lacp_rate: fast, hash: layer3+4, miimon: 100,
+     members: [{match: {mac: "aa:bb:cc:dd:ee:10"}}, {match: {mac: "aa:bb:cc:dd:ee:11"}}]}
+  - {name: eth-x, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:12"}, mtu: 1500}
+  - {name: br0, kind: bridge, stp: false, vlan_filtering: true,
+     members: [{link: bond0, vlans: [20, 30]}, {link: eth-x, pvid: 20, untagged: [20]}]}
+  - {name: v20, kind: vlan, parent: br0, id: 20}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+lan:
+  link: v20
+  address: 10.20.0.1/24
+  dhcp:
+    enabled: true
+    range: 10.20.0.100 - 10.20.0.253
+  dns:
+    enabled: true

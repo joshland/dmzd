@@ -1,0 +1,71 @@
+# policy shapes and rules, inbound rules, egress_ip
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+vpn:
+  r:
+    transit: 10.99.0.0/30
+    tunnels:
+    - name: wg0
+      listen_port: 51820
+      address: 10.9.0.1/24
+      policy:
+        foo: 1
+        default: x
+        internet_allow_private: 1
+        egress_ip: 198.51.100.1
+        rules:
+        - x
+        - bar: 1
+          action: x
+          proto: gre
+          ports: [80]
+          to: lan
+        - action: permit
+          proto: tcp
+          ports: [0]
+        - {action: permit, to: wg0}
+        - {action: permit, to: wgi}
+        - {action: permit, to: nowhere}
+        - {action: permit, to: 0.0.0.0/0}
+        inbound:
+          baz: 1
+          default: x
+          rules:
+          - {action: permit, from: internet}
+          - {action: permit, from: nowhere}
+          - action: permit
+            from: lan
+            proto: icmp
+            ports: [1]
+      peers:
+      - name: p1
+        public_key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+        ip: 10.9.0.2
+        policy: {egress_ip: x}
+      - name: p2
+        public_key: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=
+        ip: 10.9.0.3
+        policy: {egress_ip: 203.0.113.2}
+    - {name: wg1, listen_port: 51821, address: 10.9.1.1/24, policy: x}
+    - name: wg2
+      listen_port: 51822
+      address: 10.9.2.1/24
+      policy: {rules: x, inbound: x}
+  iso:
+    tunnels:
+    - name: wgi
+      isolate: true
+      transit: 10.98.0.0/30
+      listen_port: 51823
+      address: 10.9.3.1/24
+      policy:
+        inbound:
+          rules:
+          - {action: permit, from: wg0}

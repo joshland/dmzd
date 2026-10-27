@@ -1,0 +1,31 @@
+# underlay name equals the WAN; gateway outside; default route; zero MAC; same key file; peer and witness outside; window missing
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: dhcp
+  dns: [9.9.9.9]
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match: {mac: '52:54:00:00:00:03'}
+    address: 10.254.0.1/30
+  peer: 10.254.0.2
+  auth_pass_file: /etc/dmz/ha.secret
+  vip: {lan: 10.10.0.254/24}
+  wan:
+    shared: true
+    underlay_name: wan0
+    underlay_address: 10.77.5.160/24
+    underlay_gateway: 10.78.0.1
+    underlay_routes: [0.0.0.0/0, x]
+    mac: 00:00:00:00:00:00
+  peer_lan: 10.30.0.3
+  sync_key_file: /etc/dmz/ha.secret
+  witness: 10.30.0.5
+  takeback: {mode: window}
+  sync_port: 8000

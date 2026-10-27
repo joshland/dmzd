@@ -1,0 +1,54 @@
+# dmzd
+
+dmzd is the Go rebuild of the dmz firewall formula (an Ansible + Python formula for Arch Linux, in `../dmz-formula`). One daemon, `dmzd`, renders and applies a
+firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmz-witness` the optional HA lease witness. Licence: GPL-2.0-only.
+
+## Where the contract is
+
+Everything you build is specified in the formula repository. Read before writing code for an area:
+
+| What | Where |
+|---|---|
+| The behaviour contract, with requirement ids `R-<AREA>-n` | `../dmz-formula/docs/spec/` (start with `README.md`: conventions, golden index, legacy map) |
+| Owner decisions (`Q-<AREA>-n`), and the open-question index | `../dmz-formula/docs/decision/`, `../dmz-formula/docs/OPEN-QUESTIONS.md` |
+| Architecture of dmzd (API, modules, HA, tiers, delivery plan) | `../dmz-formula/docs/PLATFORM-SPEC.md` |
+| Alerting design | `../dmz-formula/docs/PLATFORM-ALERTING.md` |
+| The implementation order for this repository | [docs/PLAN.md](docs/PLAN.md) |
+
+**The first milestone is parity** (Q-CORE-1): dmzd reads today's `gateway.yml` (schema v1), produces byte-identical rendered files and `plan.json` for every
+reference example, the identical error list for every error case, applies with the formula's semantics, and passes the rig suite.
+
+## The reference
+
+`reference/` is a copy of the formula's test data at one formula commit (`reference/COMMIT`): `examples/`, `golden/` (rendered files and `plan.json` per example),
+`golden_errors/` (`<case>.yml` in, `<case>.errors` out) and `gateway.schema.json`. Refresh it with `make sync-reference`, only when the formula's tree is clean,
+and commit the refresh on its own with the new hash in the message.
+
+- **The pinned reference is the truth.** Make dmzd match it. Do not edit files under `reference/`.
+- **A bug in the reference is fixed in the formula first** (Q-PAR-1, Q-SCOPE-2), with its own test and golden change there; dmzd follows with a sync. Only a decision
+  record that says "dmzd only" allows dmzd to differ, and then the difference goes in [docs/DEVIATIONS.md](docs/DEVIATIONS.md) with the decision id.
+- `tools/pyref.py` runs the formula's Python on any config (render or validate) in the golden layout. Use it to answer "what does the formula do for this input?"
+  and for differential tests, instead of guessing from the Python source.
+
+## Rules for code
+
+- Go as in `go.mod`; the standard library first. A new dependency needs a reason in [docs/DEPS.md](docs/DEPS.md) (what, why, what the alternative was).
+- Every Go file starts with `// SPDX-License-Identifier: GPL-2.0-only`.
+- Cite requirement ids in comments and test names where the code implements one (`// R-FW-6`, `TestHold_RFW6_LanExcludesUnderlay`). Do not cite old "SPEC 9.x"
+  numbers in Go; rendered text that contains them is golden content and stays byte-for-byte.
+- Rendered output is produced from typed models, never by string-patching a previous output.
+- Tests: table-driven; golden tests compare bytes and report the first differing line. `make check` (fmt, vet, staticcheck, tests with `-race`) passes before every
+  commit.
+- No behaviour without a requirement. If the spec is silent or ambiguous, run `tools/pyref.py`; if the formula's behaviour looks wrong, raise a decision record.
+
+## Questions for the owner
+
+Escalate with a decision record, never a loose question in a comment: copy `../dmz-formula/docs/decision/TEMPLATE.md` to `../dmz-formula/docs/decision/<id>.md`
+(next free id in its area), add the row to the Open table of `../dmz-formula/docs/OPEN-QUESTIONS.md`, and commit those two files in the formula repository on
+their own (`docs: raise <id> [skip ci]`). That is the only change this session makes in `../dmz-formula`. Keep working on something else while it is open.
+
+## Git
+
+- Commit in small, reviewable steps; one task of docs/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
+- Do not push unless the owner says so. No CI runs here yet: the rig runners are registered to the formula repository and have to be moved first (Q-REPO-1).
+- The rig (Proxmox VMs, Forgejo workflows) is not available to this repository yet; do not try to reach it.

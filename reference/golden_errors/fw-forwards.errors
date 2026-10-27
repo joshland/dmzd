@@ -1,0 +1,23 @@
+firewall.lan_to_local: unknown service 'telnet' (allowed: dhcp, dns, icmp, ssh)
+firewall.port_forwards[0]: must be a mapping
+firewall.port_forwards[1].foo: unknown key
+firewall.port_forwards[1].proto: must be 'tcp' or 'udp'
+firewall.port_forwards[1].port: must be an integer 1-65535
+firewall.port_forwards[1].to_port: must be an integer 1-65535
+firewall.port_forwards[1].to: 'x' does not appear to be an IPv4 or IPv6 address
+firewall.port_forwards[2].to: 10.20.0.5 is outside the LAN 10.10.0.0/24
+firewall.port_forwards[3]: duplicate forward for tcp/80
+firewall.port_forwards[4]: forwarding tcp/22 on every WAN address would hijack SSH to this firewall (wan_to_local has 'ssh'); set wan_ip to a spare WAN address or firewall.allow_lockout: true
+firewall.port_forwards[5].to_port: must be an integer 1-65535
+firewall.port_forwards[5].wan_ip: 203.0.113.9 is not a configured WAN address (have: 203.0.113.2, 203.0.113.3)
+firewall.port_forwards[6].wan_ip: 'x' does not appear to be an IPv4 or IPv6 address
+firewall.port_forwards[8]: duplicate forward for udp/53 on 203.0.113.3
+firewall.snat[0]: must be a mapping
+firewall.snat[1].foo: unknown key
+firewall.snat[1].from: 10.10.0.1/24 has host bits set
+firewall.snat[1].wan_ip: 'x' does not appear to be an IPv4 or IPv6 address
+firewall.snat[2].from: 10.20.0.0/24 is not inside a LAN network (10.10.0.0/24)
+firewall.snat[2].wan_ip: 203.0.113.9 is not a configured WAN address (have: 203.0.113.2, 203.0.113.3)
+firewall.snat[4].from: 10.10.0.0/25 is already pinned
+firewall.snat[5].from: '' does not appear to be an IPv4 or IPv6 network
+firewall.snat[5].wan_ip: '' does not appear to be an IPv4 or IPv6 address

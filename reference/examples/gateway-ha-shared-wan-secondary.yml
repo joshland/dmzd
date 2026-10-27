@@ -1,0 +1,37 @@
+# The SECONDARY node of the pair in gateway-ha-shared-wan.yml (SPEC 9.9): same shared MAC, VRID, takeback policy mode `manual` (symmetric hardware:
+# stay where you are), its own NIC MACs, LAN address, HA address, peer and peer_lan, and a witness. The secondary never takes the WAN back.
+hostname: fw-b
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:11"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:12"}
+  name: lan0
+  address: 10.20.0.3/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+ha:
+  enabled: true
+  role: secondary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:13"}, name: ha0, address: 192.168.255.2/30}
+  peer: 192.168.255.1
+  vip:
+    lan: 10.20.0.1/24
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha.secret
+  wan:
+    shared: true
+    mac: "02:dd:7a:00:0a:99"
+  peer_lan: 10.20.0.2
+  witness: 10.20.0.5
+  takeback:
+    mode: manual
+  sync_key_file: /etc/dmz/ha-sync.key
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

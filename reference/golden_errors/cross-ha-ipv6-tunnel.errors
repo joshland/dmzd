@@ -1,0 +1,2 @@
+wan.ipv6.tunnel.local_ipv4: with ha it must be the shared WAN address 203.0.113.10 (or auto)
+ha.vip.lan6: 2001:db8:2::1/64 must be inside 2001:db8:1::/64

@@ -1,0 +1,4 @@
+dns.upstream.servers[0]: 'x' does not appear to be an IPv4 or IPv6 address
+dns.upstream.servers: only used with mode forward
+dns.overrides.hosts: must be a list
+dns.overrides.zones: must be a list

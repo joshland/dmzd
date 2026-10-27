@@ -1,0 +1,4 @@
+ha.interface.address: expected address with prefix, e.g. 10.0.0.1/24
+ha.peer: 'x' does not appear to be an IPv4 or IPv6 address
+ha.vip.lan: expected address with prefix, e.g. 10.0.0.1/24
+ha.vip.wan: same as wan.gateway

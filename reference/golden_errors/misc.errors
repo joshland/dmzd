@@ -1,0 +1,15 @@
+lan.dns.baz: unknown key
+monitor.foo: unknown key
+monitor.nflog_group: must be an integer 0-65535
+monitor.detail: must be true or false
+monitor.nflog_rate: must be a whole number of packets per second (default 100, 0 = unlimited)
+performance.bar: unknown key
+performance.flowtable: must be true or false
+performance.rule_counters: must be true or false
+performance.conntrack_max: must be an integer 1024-16777216
+performance.queues: must be an integer 1-64 (NIC queue pairs)
+lan.dns.query_log: must be true or false
+lan.dns.policy: must be 'full' or 'local'
+lan.dns.register_leases: must be true or false
+lan.dns.register_leases: needs lan.domain (the zone the names are registered in)
+lan.dns.query_log_retain: use a number of days or hours, e.g. 14d or 48h

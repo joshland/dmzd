@@ -1,0 +1,19 @@
+{
+  "dhcp": true,
+  "ha_address": "192.168.255.1",
+  "lan": "lan0",
+  "peer": "192.168.255.2",
+  "peer_lan": "10.20.0.3",
+  "role": "primary",
+  "sync_key_file": "/etc/dmz/ha-sync.key",
+  "sync_port": 7307,
+  "takeback": {
+    "delay": 300,
+    "max": 3,
+    "mode": "delay",
+    "period": 3600,
+    "window": null
+  },
+  "wan": "wan0",
+  "witness": "10.20.0.5"
+}

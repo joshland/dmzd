@@ -1,0 +1,9 @@
+ha.vip.secondary: HA needs a shared address in 10.10.5.0/24 (the extra WAN network from wan.secondary)
+subnets: lan 10.10.0.0/24 overlaps ha 10.10.0.128/30
+subnets: lan 10.10.0.0/24 overlaps vpn.r.transit 10.10.0.252/30
+subnets: lan 10.10.0.0/24 overlaps vpn tunnel wg0 10.10.0.64/26
+subnets: lan 10.10.0.0/24 overlaps vpn peer p1 prefix 10.0.0.0/8
+subnets: ha 10.10.0.128/30 overlaps vpn peer p1 prefix 10.0.0.0/8
+subnets: wan.secondary 10.10.5.0/24 overlaps vpn peer p1 prefix 10.0.0.0/8
+subnets: vpn.r.transit 10.10.0.252/30 overlaps vpn peer p1 prefix 10.0.0.0/8
+subnets: vpn tunnel wg0 10.10.0.64/26 overlaps vpn peer p1 prefix 10.0.0.0/8

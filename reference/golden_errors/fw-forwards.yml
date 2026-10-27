@@ -1,0 +1,31 @@
+# port forwards and SNAT pins
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+  secondary: [203.0.113.3/24]
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+firewall:
+  wan_to_local: [ssh]
+  lan_to_local: [ssh, telnet]
+  port_forwards:
+  - x
+  - {foo: 1, proto: x, port: 0, to: x}
+  - {proto: tcp, port: 80, to: 10.20.0.5}
+  - {proto: tcp, port: 80, to: 10.10.0.5}
+  - {proto: tcp, port: 22, to: 10.10.0.5}
+  - {proto: udp, port: 53, to_port: 70000, to: 10.10.0.5, wan_ip: 203.0.113.9}
+  - {proto: udp, port: 54, to: 10.10.0.6, wan_ip: x}
+  - {proto: udp, port: 53, to: 10.10.0.7, wan_ip: 203.0.113.3}
+  - {proto: udp, port: 53, to: 10.10.0.8, wan_ip: 203.0.113.3}
+  snat:
+  - x
+  - {foo: 1, from: 10.10.0.1/24, wan_ip: x}
+  - {from: 10.20.0.0/24, wan_ip: 203.0.113.9}
+  - {from: 10.10.0.0/25, wan_ip: 203.0.113.2}
+  - {from: 10.10.0.0/25, wan_ip: 203.0.113.3}
+  - {}

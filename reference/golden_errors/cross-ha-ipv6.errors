@@ -1,0 +1,3 @@
+wan.ipv6: with ha only mode 'tunnel' is supported (a static or SLAAC WAN address is per node; no shared v6 WAN address yet)
+lan.ipv6.address: required with ha (this node's own address; the shared gateway is ha.vip.lan6)
+ha.vip.lan6: required with ha when the LAN has ipv6 (the shared gateway address, e.g. the prefix's ::1/64)

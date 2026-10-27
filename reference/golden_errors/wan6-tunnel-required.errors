@@ -1,0 +1,5 @@
+wan.ipv6.tunnel.type: must be one of he, 6in4
+wan.ipv6.tunnel.server_ipv4: required
+wan.ipv6.tunnel.client_ipv6: required, with prefix (the tunnel /64)
+wan.ipv6.tunnel.server_ipv6: required (the default next hop)
+wan.ipv6.tunnel.update: required when the WAN address is dhcp and local_ipv4 is auto (the broker has to learn the new address)

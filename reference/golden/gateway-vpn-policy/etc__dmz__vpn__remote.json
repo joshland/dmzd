@@ -1,0 +1,72 @@
+{
+  "group": "remote",
+  "host_config": "networkd",
+  "host_ip": "10.99.255.1",
+  "host_routes": [
+    "10.99.0.0/24",
+    "172.31.2.0/30",
+    "192.168.60.0/24"
+  ],
+  "isolated": false,
+  "namespace": "remote",
+  "nft_file": "/etc/dmz/vpn/remote.nft",
+  "ns_ip": "10.99.255.2",
+  "prefixlen": 30,
+  "tunnels": [
+    {
+      "address": "10.99.0.1/24",
+      "key_file": "/etc/dmz/wg/roam/private.key",
+      "listen_port": 51820,
+      "mtu": 1420,
+      "name": "roam",
+      "peers": [
+        {
+          "allowed_ips": [
+            "10.99.0.2/32"
+          ],
+          "endpoint": null,
+          "keepalive": null,
+          "name": "alice",
+          "public_key": "K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA="
+        },
+        {
+          "allowed_ips": [
+            "10.99.0.3/32"
+          ],
+          "endpoint": null,
+          "keepalive": null,
+          "name": "carol",
+          "public_key": "TCbZB0wn2J7eWScMCsFLceBxsVI5UZ91R0svO6Y0gfU="
+        }
+      ],
+      "psk_dir": "/etc/dmz/wg/roam",
+      "routes": []
+    },
+    {
+      "address": "172.31.2.1/30",
+      "key_file": "/etc/dmz/wg/sites/private.key",
+      "listen_port": 51821,
+      "mtu": 1420,
+      "name": "sites",
+      "peers": [
+        {
+          "allowed_ips": [
+            "172.31.2.2/32",
+            "192.168.60.0/24"
+          ],
+          "endpoint": "site1.example.net:51821",
+          "keepalive": 25,
+          "name": "site1",
+          "public_key": "o1dZZCwxKRpaziAbbLT4725HKRrJnFia/1Y9E1ZpL9E="
+        }
+      ],
+      "psk_dir": "/etc/dmz/wg/sites",
+      "routes": [
+        "192.168.60.0/24"
+      ]
+    }
+  ],
+  "version": 1,
+  "veth_host": "vh-remote",
+  "veth_ns": "host0"
+}

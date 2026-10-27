@@ -1,0 +1,5 @@
+links[1].parent: 'nope' is not a declared link
+links[2].id: required, an integer 1-4094
+links[5].parent: 'v3' is a vlan; stacking VLANs (QinQ) is not supported
+links[4].id: VLAN 10 on 'e1' is already used by 'v3'
+links[3].mtu: 9000 exceeds the parent 'e1' (1500)

@@ -1,0 +1,7 @@
+wan.ipv6.tunnel.server_ipv4: IPv4 only in v1
+wan.ipv6.tunnel.client_ipv6: expected address with prefix, e.g. 2001:db8:1::1/64
+wan.ipv6.tunnel.server_ipv6: expected an IPv6 address
+wan.ipv6.tunnel.update: must be a mapping
+wan.ipv6.tunnel.update.tunnel_id: required, numeric
+wan.ipv6.tunnel.update.username: required
+wan.ipv6.tunnel.update.password_file: required, an absolute path (mode 0600; the password never goes in gateway.yml)

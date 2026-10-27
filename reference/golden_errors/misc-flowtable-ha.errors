@@ -1,0 +1,1 @@
+performance.flowtable: cannot be combined with ha (offloaded flows are not kept in sync by conntrackd)

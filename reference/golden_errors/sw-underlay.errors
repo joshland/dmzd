@@ -1,0 +1,14 @@
+ha.wan.underlay_name: invalid interface name 'toolongname12345' (at most 15 characters; the default is wan.name plus 'p')
+ha.wan.underlay_address: expected address with prefix, e.g. 10.0.0.1/24
+ha.wan.underlay_gateway: 'x' does not appear to be an IPv4 or IPv6 address
+ha.wan.underlay_routes: must be a non-empty list of CIDRs
+ha.wan.mac: 01:00:5e:00:00:01 is a multicast address; it must be a unicast MAC
+ha.sync_key_file: must be an absolute path
+ha.peer_lan: 'x' does not appear to be an IPv4 or IPv6 address
+ha.witness: 'x' does not appear to be an IPv4 or IPv6 address
+ha.takeback.foo: unknown key
+ha.takeback.mode: must be one of delay, manual, window
+ha.takeback.delay: integer, at least 30
+ha.takeback.max: integer, at least 1
+ha.takeback.period: integer, at least 60
+ha.sync_port: integer 1024-65535

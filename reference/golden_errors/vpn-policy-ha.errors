@@ -1,0 +1,2 @@
+vpn.r.tunnels[wg0].policy.egress_ip: 203.0.113.2 is not a shared (ha.vip) WAN address (have: 203.0.113.10)
+firewall.snat[0].wan_ip: 203.0.113.2 is not a shared (ha.vip) WAN address (have: 203.0.113.10)

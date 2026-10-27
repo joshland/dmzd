@@ -1,0 +1,6 @@
+links[0].parent: 'wan0' is not a declared link
+links[2].members[0].link: 'wan0p' is not a declared link
+links[0].parent: 'wan0' is the shared WAN's NIC; a link cannot sit on it with ha.wan.shared
+links[1].members[0]: is the shared WAN's NIC; a bond cannot take it with ha.wan.shared
+links[2].members[0]: is the shared WAN's NIC; a bridge cannot take it with ha.wan.shared
+interfaces: two interfaces share the same MAC

@@ -1,0 +1,65 @@
+# A branch office: DNS forwarded into a site-to-site tunnel, an active-backup bond with jumbo frames, and a 6in4 tunnel on a static WAN.
+# Pinned by its golden:
+# - dns.upstream.dnssec: off (Knot Resolver's dnssec disabled); a zone answered with a fixed address (action address);
+#   forward zones sent through a WireGuard tunnel (via), with an explicit source address and with the default one (the LAN address);
+# - a bond in mode active-backup with a primary member (PrimarySlave=yes), mtu on the bond and the VLAN (.netdev MTUBytes=) and on the
+#   member NICs (.link MTUBytes=);
+# - wan.ipv6 tunnel with local_ipv4 auto on a static WAN: the tunnel's Local= is the WAN address (no broker update needed).
+hostname: fw-a
+links:
+  - {name: eth-a, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:10"}, mtu: 9000}
+  - {name: eth-b, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:11"}, mtu: 9000}
+  - {name: bond0, kind: bond, mode: active-backup, miimon: 100, primary: eth-a, members: [eth-a, eth-b], mtu: 9000}
+  - {name: v20, kind: vlan, parent: bond0, id: 20, mtu: 1500}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9]
+  ipv6:
+    mode: tunnel
+    tunnel:
+      type: 6in4
+      server_ipv4: 198.51.100.7
+      client_ipv6: "2001:db8:ffff:1::2/64"
+      server_ipv6: "2001:db8:ffff:1::1"
+lan:
+  link: v20
+  address: 10.20.0.1/24
+  secondary: [10.21.0.1/24]       # the address hq routes back (its AllowedIPs hold 10.21.0.0/24)
+  domain: branch.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+  ipv6: {prefix: "2001:db8:20::/64"}
+dns:
+  upstream: {mode: recurse, dnssec: "off"}   # quoted: bare off is YAML false and is refused
+  overrides:
+    zones:
+      - {zone: corp.example.net, forward: [192.168.60.53, 192.168.60.54], via: hqwg, source: 10.21.0.1}
+      - {zone: 60.168.192.in-addr.arpa, forward: [192.168.60.53], via: hqwg, on_failure: recurse}
+      - {zone: printers.example.net, action: address, address: 10.20.0.30}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+vpn:
+  hq:
+    transit: 10.98.255.0/30
+    tunnels:
+      - name: hqwg
+        listen_port: 51821
+        address: 172.31.3.1/30
+        policy:
+          default: deny
+          rules:
+            - {action: permit, to: lan}
+          inbound:
+            default: allow
+        peers:
+          - name: hq
+            ip: 172.31.3.2
+            public_key: "JE7BxWWB723mjOzIrBm8vhqunnnvb63k1fwTkW4mvb8="
+            endpoint: hq.example.net:51821
+            remote_prefixes: [192.168.60.0/24]

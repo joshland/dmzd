@@ -1,0 +1,23 @@
+vpn.r.tunnels[wg0].peers[0]: must be a mapping
+vpn.r.tunnels[wg0].peers[1].foo: unknown key
+vpn.r.tunnels[wg0].peers[1].name: required, lowercase letters/digits/hyphens
+vpn.r.tunnels[wg0].peers[1].public_key: required
+vpn.r.tunnels[wg0].peers[1].ip: required for clients
+vpn.r.tunnels[wg0].peers[a].ip: 10.9.1.5 is outside the tunnel subnet 10.9.0.0/24
+vpn.r.tunnels[wg0].peers[a].name: already used in tunnel wg0
+vpn.r.tunnels[wg0].peers[a].public_key: required
+vpn.r.tunnels[wg0].peers[a].ip: required for clients
+vpn.r.tunnels[wg0].peers[b].public_key: not a WireGuard key (44-character base64)
+vpn.r.tunnels[wg0].peers[b].endpoint: expected host:port
+vpn.r.tunnels[wg0].peers[b].ip: same as the gateway end of the tunnel
+vpn.r.tunnels[wg0].peers[c].public_key: same key as peer a
+vpn.r.tunnels[wg0].peers[c].ip: is the network/broadcast address
+vpn.r.tunnels[wg0].peers[d].routing: must be 'static' or 'bird'
+vpn.r.tunnels[wg0].peers[d].bgp_asn: only valid with routing: bird
+vpn.r.tunnels[wg0].peers[d].bgp_source: only valid with routing: bird
+vpn.r.tunnels[wg0].peers[e].ip: 10.9.0.5 already used by peer d
+vpn.r.tunnels[wg0].peers[f].remote_prefixes: must be a non-empty list of CIDRs
+vpn.r.tunnels[wg0].peers[g].remote_prefixes[0]: 0.0.0.0/0 is not allowed (internet access is a policy rule)
+vpn.r.tunnels[wg0].peers[g].remote_prefixes[1]: 'x' does not appear to be an IPv4 or IPv6 network
+vpn.r.tunnels[wg0].peers[g].remote_prefixes[2]: 10.1.2.3/8 has host bits set
+vpn.r.tunnels[wg0].peers[g].ip: 'x' does not appear to be an IPv4 or IPv6 address

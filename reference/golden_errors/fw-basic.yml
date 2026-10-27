@@ -1,0 +1,22 @@
+# firewall scalars, services, zones; inbound not a list; lockout
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+firewall:
+  foo: 1
+  lan_to_wan: x
+  between_zones: x
+  hold_ssh: x
+  wan_to_local: [telnet]
+  lan_to_local: [dns]
+  zones:
+  - x
+  - {from: lan0, to: lan0, action: x, bar: 1}
+  - {from: nope}
+  inbound: x

@@ -1,0 +1,4 @@
+# wan and lan present but empty
+hostname: fw-a
+wan: {}
+lan: {}

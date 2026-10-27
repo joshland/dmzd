@@ -1,0 +1,31 @@
+# shared WAN with a static linked WAN, secondaries, IPv6 and a WAN VIP; peer_lan is the LAN VIP
+hostname: fw-a
+wan:
+  link: e1
+  mode: gateway
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+  secondary: [203.0.113.3/24]
+  ipv6: {mode: slaac}
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match: {mac: '52:54:00:00:00:03'}
+    address: 10.254.0.1/30
+  peer: 10.254.0.2
+  auth_pass_file: /etc/dmz/ha.secret
+  vip:
+    lan: 10.10.0.254/24
+    wan: 203.0.113.10/24
+    secondary: [203.0.113.11/24]
+  wan: {shared: true}
+  peer_lan: 10.10.0.254
+  sync_key_file: /etc/dmz/ha-sync.key
+links:
+- name: e1
+  match: {mac: '52:54:00:00:00:01'}

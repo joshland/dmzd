@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Command dmz-client: not implemented yet.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/version"
+)
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		fmt.Printf("dmz-client %s\n", version.Version)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "dmz-client: not implemented yet")
+	os.Exit(2)
+}

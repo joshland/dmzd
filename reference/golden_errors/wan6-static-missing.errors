@@ -1,0 +1,2 @@
+wan.ipv6.address: required for mode static
+wan.ipv6.gateway: required for mode static

@@ -1,0 +1,14 @@
+firewall.foo: unknown key
+firewall.lan_to_wan: must be 'allow' or 'deny'
+firewall.between_zones: must be 'allow' or 'deny' (what happens between LAN zones that firewall.zones does not mention)
+firewall.hold_ssh: must be one of all, lan, none (who may reach ssh while the hold ruleset is the only one loaded)
+firewall.wan_to_local: unknown service 'telnet' (allowed: icmp, ssh)
+firewall.zones[0]: must be a mapping
+firewall.zones[1].bar: unknown key
+firewall.zones[1]: from and to are the same zone
+firewall.zones[1].action: must be 'allow' or 'deny'
+firewall.zones[2].from: 'nope' is not a LAN zone (zones: lan0)
+firewall.zones[2].to: 'None' is not a LAN zone (zones: lan0)
+firewall.zones[2].action: must be 'allow' or 'deny'
+firewall.inbound: must be a list of {to, proto, ports, from}
+firewall.lan_to_local: no 'ssh'; this could lock you out (set firewall.allow_lockout: true to accept)

@@ -1,0 +1,4 @@
+interfaces: wan/lan/ha names must be distinct
+interfaces: two interfaces share the same MAC
+wan.name: 'e1' is also declared in links; use 'link: e1' instead of 'match'
+lan.name: 'e1' is also declared in links; use 'link: e1' instead of 'match'

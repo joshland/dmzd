@@ -1,0 +1,8 @@
+dns.foo: unknown key
+dns.upstream.bar: unknown key
+dns.upstream.mode: must be 'recurse' or 'forward'
+dns.upstream.servers: must be a list of addresses
+dns.upstream.dnssec: must be 'validate' or 'off'
+dns.log.baz: unknown key
+dns.log.retain: use a number of days or hours, e.g. 14d or 48h
+dns.overrides: must be a mapping

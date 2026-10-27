@@ -1,0 +1,1 @@
+firewall.port_forwards[0].wan_ip: 203.0.113.2 is not a shared (ha.vip) WAN address (have: 203.0.113.10)

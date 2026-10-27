@@ -1,0 +1,19 @@
+# vlan parent, id, uniqueness, QinQ, MTU against the parent
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+links:
+- name: e1
+  match: {name: eth1}
+  mtu: 1500
+- {kind: vlan, name: v1, parent: nope, id: 5}
+- {kind: vlan, name: v2, parent: e1, id: 0}
+- {kind: vlan, name: v3, parent: e1, id: 10, mtu: 9000}
+- {kind: vlan, name: v4, parent: e1, id: 10}
+- {kind: vlan, name: v5, parent: v3, id: 20}

@@ -1,0 +1,24 @@
+links[5].members: required, a non-empty list
+links[6].members[0]: must be a link name or a mapping
+links[6].members[1]: exactly one of 'match' or 'link' is required
+links[6].members[2].foo: unknown key for a bond member
+links[6].members[3].link: 'nope' is not a declared link
+links[6].members[4].link: 'br1' is a bridge; a bond takes ethernet members
+links[6].members[5].match: use {mac: ...} or {name: ...}
+links[6].members[6].match.mac: expected MAC like aa:bb:cc:dd:ee:ff
+links[6].members[7]: member listed twice
+links[6].members[9].vlans: unknown key for a bond member
+links[6].members[9].vlans: only with vlan_filtering: true on the bridge
+links[6].lacp_rate: 'fast' or 'slow', only with mode 802.3ad
+links[6].hash: one of layer2, layer2+3, layer3+4, not with active-backup
+links[6].miimon: milliseconds, 1-60000
+links[6].primary: a member link name, only with mode active-backup
+links[7].mode: must be one of 802.3ad, active-backup, balance-xor
+links[8].members[1].vlans: only with vlan_filtering: true on the bridge
+links[8].members[1].vlans: a list of VLAN ids 1-4094
+links[8].members[1].untagged: a list of VLAN ids 1-4094
+links[8].members[1].pvid: a VLAN id 1-4094
+links[8].stp: must be true or false
+links[9].members[1]: already a member of 'b1'; a device is a member of at most one bond or bridge
+links[9].vlan_filtering: must be true or false
+links[6].mtu: 1500 exceeds the member 'e4' (1400)

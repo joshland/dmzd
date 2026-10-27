@@ -1,0 +1,2 @@
+lan.ipv6.prefix: required (an explicit /64, e.g. 2001:db8:1::/64 or fd00:20::/64)
+lan.dns.enabled is false and wan.dns is empty: DHCP would hand clients no DNS server

@@ -1,0 +1,1 @@
+ipv6: wan.ipv6 2001:db8:1::/64 overlaps lan.ipv6 2001:db8:1::/64

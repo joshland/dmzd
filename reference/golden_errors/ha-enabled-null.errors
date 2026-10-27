@@ -1,0 +1,1 @@
+ha.enabled: must be true or false (or remove the ha block)

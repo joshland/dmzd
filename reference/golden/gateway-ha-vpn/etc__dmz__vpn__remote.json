@@ -1,0 +1,47 @@
+{
+  "group": "remote",
+  "host_config": "networkd",
+  "host_ip": "10.99.255.1",
+  "host_routes": [
+    "10.99.0.0/24"
+  ],
+  "isolated": false,
+  "namespace": "remote",
+  "nft_file": "/etc/dmz/vpn/remote.nft",
+  "ns_ip": "10.99.255.2",
+  "prefixlen": 30,
+  "tunnels": [
+    {
+      "address": "10.99.0.1/24",
+      "key_file": "/etc/dmz/wg/wgr0/private.key",
+      "listen_port": 51820,
+      "mtu": 1420,
+      "name": "wgr0",
+      "peers": [
+        {
+          "allowed_ips": [
+            "10.99.0.2/32"
+          ],
+          "endpoint": null,
+          "keepalive": null,
+          "name": "josh-laptop",
+          "public_key": "iDKv07H1+QnigsJ6qbNXlWzd1nz19/ciDHZsjbgYiUk="
+        },
+        {
+          "allowed_ips": [
+            "10.99.0.3/32"
+          ],
+          "endpoint": null,
+          "keepalive": null,
+          "name": "bob-phone",
+          "public_key": "NCb7xAYQ1JFrsiYD91TkIfcgLkYesYYrBIoMBg8h+Bs="
+        }
+      ],
+      "psk_dir": "/etc/dmz/wg/wgr0",
+      "routes": []
+    }
+  ],
+  "version": 1,
+  "veth_host": "vh-remote",
+  "veth_ns": "host0"
+}

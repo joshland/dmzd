@@ -1,0 +1,31 @@
+# HA pair (this is the primary) with a bird WAN and a bird LAN: no WAN VIP, each node keeps its own WAN address, bird announces on the
+# active node only (VRRP gates it: /usr/lib/dmz/ha/bird-gate.sh). Untested on the rig (docs/TODO.md: HA with a bird WAN); the golden pins what is rendered.
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: bird
+  address: 198.51.100.2/29
+  dns: [9.9.9.9]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: bird
+  address: 10.10.0.2/24
+  dhcp: {enabled: false}
+  dns: {enabled: true}
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    lan: 10.10.0.1/24
+  auth_pass_file: /etc/dmz/ha.secret
+bird:
+  router_id: 10.10.0.2
+  config_file: /etc/dmz/bird-site.conf
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dns, icmp]

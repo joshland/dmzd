@@ -1,0 +1,41 @@
+{
+  "group": "s2s",
+  "host_config": "networkd",
+  "host_ip": "10.98.255.1",
+  "host_routes": [
+    "172.31.1.0/30"
+  ],
+  "isolated": false,
+  "namespace": "s2s",
+  "nft_file": "/etc/dmz/vpn/s2s.nft",
+  "ns_ip": "10.98.255.2",
+  "prefixlen": 30,
+  "tunnels": [
+    {
+      "address": "172.31.1.1/30",
+      "key_file": "/etc/dmz/wg/branch1/private.key",
+      "listen_port": 51821,
+      "mtu": 1420,
+      "name": "branch1",
+      "peers": [
+        {
+          "allowed_ips": [
+            "172.31.1.2/32",
+            "192.168.50.0/24"
+          ],
+          "endpoint": "branch.example.net:51821",
+          "keepalive": 25,
+          "name": "branch1",
+          "public_key": "+QaGoZrRW1Vvfp45Aejx6bVGxr040UOwzrwnGCTgcAE="
+        }
+      ],
+      "psk_dir": "/etc/dmz/wg/branch1",
+      "routes": [
+        "192.168.50.0/24"
+      ]
+    }
+  ],
+  "version": 1,
+  "veth_host": "vh-s2s",
+  "veth_ns": "host0"
+}

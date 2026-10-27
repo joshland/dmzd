@@ -1,0 +1,9 @@
+links[0]: must be a mapping
+links[1].kind: must be one of ethernet, bond, bridge, vlan
+links[2].foo: unknown key for kind 'ethernet'
+links[2].name: invalid interface name 'wan'
+links[4].name: 'e1' is already declared
+links[5].mtu: must be an integer 68-9216
+links[5].match.bad: unknown key
+links[5].match.mac: expected MAC like aa:bb:cc:dd:ee:ff
+links[6].match: required ({mac: ...} or {name: ...})

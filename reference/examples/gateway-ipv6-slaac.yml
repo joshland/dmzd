@@ -1,0 +1,39 @@
+# IPv6 from the ISP by SLAAC on the WAN (SPEC 9.3), two LAN zones that may reach each other, no DNS service on the box. Pinned by its golden:
+# - wan.ipv6 mode slaac ([IPv6AcceptRA] in the WAN .network); ssh from the WAN with IPv6 on (the per-source IPv6 ssh meter);
+# - performance.flowtable (the flowtable and the offload rule in forward);
+# - firewall.between_zones: allow (one accept between the LAN zones instead of the per-zone rules);
+# - an icmp pinhole (firewall.inbound proto icmp: echo-request, rate limited);
+# - a zone with ipv6.ra: false (radvd leaves it out); interfaces matched by name (OriginalName=);
+# - dns.enabled: false in every zone (dnsdist and Knot Resolver are stopped and disabled; DHCP hands out wan.dns).
+hostname: fw-a
+wan:
+  match: {name: enp1s0}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+  ipv6: {mode: slaac}
+lan:
+  - name: office
+    match: {name: enp2s0}
+    address: 10.20.0.1/24
+    dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+    dns: {enabled: false}
+    ipv6: {prefix: "2001:db8:20::/64"}
+  - name: lab
+    match: {mac: "aa:bb:cc:dd:ee:03"}
+    address: 10.30.0.1/24
+    dhcp: {enabled: true, range: 10.30.0.100 - 10.30.0.199}
+    dns: {enabled: false}
+    ipv6: {prefix: "2001:db8:30::/64", address: "2001:db8:30::1/64", ra: false}
+performance:
+  flowtable: true
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp, ssh]
+  lan_to_local: [ssh, dhcp, icmp]
+  between_zones: allow
+  inbound:
+    - {to: "2001:db8:20::10", proto: icmp}
+    - {to: "2001:db8:20::10", proto: tcp, ports: [443, "8000-8080"], from: any}

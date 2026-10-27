@@ -1,0 +1,3 @@
+wan.ipv6.address: not used with mode slaac
+wan.ipv6.gateway: not used with mode slaac
+wan.ipv6.tunnel: not used with mode slaac

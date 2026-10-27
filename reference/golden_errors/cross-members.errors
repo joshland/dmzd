@@ -1,0 +1,2 @@
+wan.link: 'e2' is a member of 'b1' and cannot carry an address; use 'b1'
+links[3].parent: 'e1' is a member of 'b1'; put the VLAN on 'b1'

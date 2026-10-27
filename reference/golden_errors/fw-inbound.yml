@@ -1,0 +1,24 @@
+# IPv6 pinholes; service lists and snat that are not lists
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+  ipv6: {prefix: '2001:db8:1::/64'}
+firewall:
+  wan_to_local: ssh
+  lan_to_local: x
+  zones: x
+  snat: x
+  inbound:
+  - x
+  - {foo: 1}
+  - {to: zz, proto: tcp}
+  - to: 2001:db8:9::1
+    proto: icmp
+    ports: [1]
+    from: lan

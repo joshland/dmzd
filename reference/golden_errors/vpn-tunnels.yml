@@ -1,0 +1,30 @@
+# tunnel shapes, names, ports, addresses, endpoint, dns, peers
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+vpn:
+  r:
+    transit: 10.99.0.0/30
+    tunnels:
+    - x
+    - {name: Bad}
+    - name: wg0
+      foo: 1
+      isolate: false
+      client_isolation: 1
+      transit: 10.98.0.0/30
+      listen_port: 0
+      address: x
+      endpoint: host
+      dns: [x]
+      peers: x
+    - {name: wg0}
+    - {name: r}
+    - {name: wg1, listen_port: 51820, address: 10.9.1.1/31, endpoint: '1.2.3:5'}
+    - {name: wg2, listen_port: 51820}

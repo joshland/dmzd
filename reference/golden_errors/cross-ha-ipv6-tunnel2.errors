@@ -1,0 +1,3 @@
+ha.vip.wan: required for HA with a gateway-mode WAN
+wan.ipv6.tunnel: with ha the tunnel's local address is the shared WAN address, so ha.vip.wan is required
+ha.vip.lan6: must differ from lan.ipv6.address

@@ -1,0 +1,12 @@
+vpn.r.tunnels[wg0].peers[a].ip: required for clients
+vpn.r.tunnels[wg0].peers[a].routing: 'bird' needs remote_prefixes (used as the import filter)
+vpn.r.tunnels[wg0].peers[a].bgp_asn: required, integer 1-4294967295
+vpn.r.tunnels[wg0].peers[b].ip: required for BGP/bird peers
+vpn.r.tunnels[wg0].peers[b].bgp_source: 10.98.0.1 is outside the transit subnet 10.99.0.0/30
+vpn.r.tunnels[wg0].peers[c].bgp_source: 10.99.0.2 is the namespace end; use the host end 10.99.0.1
+vpn.r.tunnels[wg0].peers[d].bgp_source: 10.99.0.3 is the network/broadcast address
+vpn.r.tunnels[wg0].peers[e].bgp_asn: required, integer 1-4294967295
+vpn.r.tunnels[wg0].peers[e].bgp_source: 'x' does not appear to be an IPv4 or IPv6 address
+bird.router_id: required when wan, lan or a vpn peer uses 'bird'
+bird.local_asn: required (integer) when a vpn peer uses 'bird'
+bird.config_file: required when wan, lan or a vpn peer uses 'bird'

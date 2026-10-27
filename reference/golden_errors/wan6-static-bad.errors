@@ -1,0 +1,4 @@
+wan.ipv6.foo: unknown key
+wan.ipv6.address: prefix must be /126 or larger
+wan.ipv6.address: must be a global or unique-local address
+wan.ipv6.gateway: 2001:db8::1 must be link-local or inside fe80::/127

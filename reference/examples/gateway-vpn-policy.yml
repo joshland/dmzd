@@ -1,0 +1,91 @@
+# VPN policy branches of the firewall (SPEC 9.5, SR-013), pinned by its golden: two tunnels that reach each other, one isolated tunnel.
+# - roam: `default: allow` (LAN and the non-isolated tunnel `sites` through its inbound policy), a `to: <tunnel>` rule, icmp and
+#   bare-proto rules, client_isolation: false (peers may talk to each other inside the namespace).
+# - sites: inbound rules `from:` a network and `from:` a tunnel; a tunnel-level internet rule whose only peer has its own policy
+#   (so the tunnel-level unit, with its own egress_ip, has no peer left to translate: no snat rule for it).
+# - lab: isolated (its own namespace); `default: allow` reaches the LAN only.
+# Also: performance.rule_counters false (no `counter` in the filter/nat chains), performance.queues (ethtool -L),
+# firewall.snat pins, a port forward on one WAN address (wan_ip).
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  secondary: [203.0.113.3/29, 203.0.113.4/29]
+  gateway: 203.0.113.1
+  dns: [9.9.9.9]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.1/24
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+performance:
+  rule_counters: false
+  queues: 4
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 443, to: 10.20.0.10, wan_ip: 203.0.113.3}
+    - {proto: tcp, port: 8443, to: 10.20.0.11, to_port: 443}
+  snat:
+    - {from: 10.20.0.10/32, wan_ip: 203.0.113.3}
+    - {from: 10.20.0.64/27, wan_ip: 203.0.113.4}
+vpn:
+  remote:
+    transit: 10.99.255.0/30
+    tunnels:
+      - name: roam
+        listen_port: 51820
+        address: 10.99.0.1/24
+        client_isolation: false
+        policy:
+          default: allow
+          rules:
+            - {action: deny, to: 10.20.0.5}
+            - {action: permit, to: sites, proto: tcp, ports: [22, 443]}
+            - {action: permit, to: 10.20.0.0/24, proto: icmp}
+            - {action: permit, to: lan, proto: udp}
+            - {action: permit, to: internet}
+        peers:
+          - {name: alice, ip: 10.99.0.2, public_key: "K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA="}
+          - {name: carol, ip: 10.99.0.3, public_key: "TCbZB0wn2J7eWScMCsFLceBxsVI5UZ91R0svO6Y0gfU="}
+      - name: sites
+        listen_port: 51821
+        address: 172.31.2.1/30
+        policy:
+          default: deny
+          rules:
+            - {action: permit, to: lan, proto: tcp, ports: [443]}
+            - {action: permit, to: internet}
+          egress_ip: 203.0.113.4
+          inbound:
+            default: deny
+            rules:
+              - {action: permit, from: 10.20.0.0/25, proto: tcp, ports: [3389]}
+              - {action: permit, from: roam, proto: icmp}
+              - {action: deny, from: lan}
+        peers:
+          - name: site1
+            ip: 172.31.2.2
+            public_key: "o1dZZCwxKRpaziAbbLT4725HKRrJnFia/1Y9E1ZpL9E="
+            endpoint: site1.example.net:51821
+            remote_prefixes: [192.168.60.0/24]
+            policy:
+              default: deny
+              rules:
+                - {action: permit, to: lan}
+  lab:
+    tunnels:
+      - name: labwg
+        listen_port: 51822
+        address: 10.97.0.1/24
+        isolate: true
+        transit: 10.97.255.0/30
+        policy:
+          default: allow
+        peers:
+          - {name: lab1, ip: 10.97.0.2, public_key: "aNCgP71ARIm5h+fheuUXsrAlC+4OcZ0EONfkESn3Zgk="}

@@ -1,0 +1,40 @@
+# An HA pair (this is the primary) behind a residential ISP gateway that lets exactly one MAC and one DHCP address through (SPEC 9.9).
+# wan0 is a macvlan with one MAC that exists on the active node only; the physical NIC is renamed wan0p and carries nothing. The peer's file
+# is the same with role: secondary, its own lan.address / ha.interface.address / ha.peer / ha.peer_lan and the same ha.wan.mac.
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    lan: 10.20.0.1/24                  # no vip.wan: the DHCP address is the shared WAN address
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha.secret
+  wan:
+    shared: true
+    mac: "02:dd:7a:00:0a:99"           # what the ISP sees (default: 02:dd:7a:00:<vrid>:01)
+  peer_lan: 10.20.0.3                  # the peer's own LAN address: the second heartbeat path
+  witness: 10.20.0.5                   # optional tie-breaker host on the LAN
+  takeback:
+    mode: delay                        # delay | manual | window
+    delay: 300
+  sync_port: 7307
+  sync_key_file: /etc/dmz/ha-sync.key    # HMAC key of the guard's sync channel: >= 32 bytes, mode 0600, the same on both nodes (not the VRRP secret)
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

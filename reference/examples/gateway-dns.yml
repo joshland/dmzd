@@ -1,0 +1,51 @@
+# DNS (docs/DNS-DESIGN.md): dnsdist in front of Knot Resolver, host and zone overrides, per-zone policy and query log.
+# office resolves everything and registers DHCP lease names under office.example.net; guest only sees the overrides.
+hostname: fw-a
+links:
+  - {name: trunk0, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:02"}}
+  - {name: v20, kind: vlan, parent: trunk0, id: 20}
+  - {name: v30, kind: vlan, parent: trunk0, id: 30}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+dns:
+  upstream:
+    mode: forward                  # recurse (the default) iterates from the roots
+    servers: [9.9.9.9, 149.112.112.112]
+  overrides:
+    hosts:
+      - {name: nas.office.example.net, address: 10.20.0.5}
+      - {name: intranet.example.net, address: [10.20.0.8, 10.20.0.9], only: [office]}
+    zones:
+      - {zone: ads.example.com, action: nxdomain}
+      - {zone: ad.example.net, forward: [10.20.0.2, 10.20.0.3], on_failure: servfail}
+      - {zone: example.org, forward: [10.20.0.9], only: [office]}
+  log: {retain: 7d}
+lan:
+  - name: office
+    link: v20
+    address: 10.20.0.1/24
+    domain: office.example.net
+    dhcp:
+      enabled: true
+      range: 10.20.0.100 - 10.20.0.199
+      reservations:
+        - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.20.0.20}
+    dns: {enabled: true, query_log: true, register_leases: true}
+  - name: guest
+    link: v30
+    address: 10.30.0.1/24
+    to_local: [dhcp, dns, icmp]
+    dhcp: {enabled: true, range: 10.30.0.100 - 10.30.0.199, lease_time: 1800}
+    dns: {enabled: true, policy: local}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  zones:
+    - {from: office, to: guest, action: allow}
+    - {from: guest, to: office, action: deny}

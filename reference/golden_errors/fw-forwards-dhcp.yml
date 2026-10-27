@@ -1,0 +1,12 @@
+# port forward wan_ip with a dhcp WAN (no WAN address to name)
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: dhcp
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+firewall:
+  port_forwards:
+  - {proto: tcp, port: 80, to: 10.10.0.5, wan_ip: 203.0.113.2}

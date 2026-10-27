@@ -1,0 +1,7 @@
+ha.wan.shared: needs wan.address: dhcp (the DHCP address is the shared address)
+ha.vip.wan: not allowed with ha.wan.shared (the DHCP address is the shared WAN address)
+wan.link: not allowed with ha.wan.shared (the WAN is matched by wan.match; the physical NIC becomes the underlay)
+wan.secondary: not allowed with ha.wan.shared
+wan.ipv6: not allowed with ha.wan.shared yet (no IPv6 on the shared WAN, SPEC 9.9 non-goals)
+ha.vip.secondary[0]: 203.0.113.11/24 is not on the LAN; WAN-side shared addresses are not allowed with ha.wan.shared
+ha.peer_lan: same as ha.vip.lan (it is the peer's own address, not the shared one)

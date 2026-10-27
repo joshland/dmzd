@@ -1,0 +1,46 @@
+# The primary of a shared-WAN pair (SPEC 9.9) in the LAB/management shape: every optional key of ha.wan is set. Compare gateway-ha-shared-wan.yml (the
+# production shape). Here the physical NIC also carries a management address (breaks the one-MAC rule on a real ISP: dmzctl validate warns), management
+# networks stay on it whoever holds the WAN, the ISP's DHCP server is pinned, the shared MAC is the default (02:dd:7a:00:<vrid>:01), the takeback
+# happens in a nightly window, and the guard's channel uses another port.
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dhcp_servers: [100.64.77.1]           # only this server's offers are accepted (dhcpcd whitelist, nft rule pinned to it)
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    lan: 10.20.0.1/24
+  vrid: 12                               # the default shared MAC is 02:dd:7a:00:0c:01
+  auth_pass_file: /etc/dmz/ha.secret
+  wan:
+    shared: true
+    underlay_name: uplink0               # default: wan0p
+    underlay_address: 10.77.5.160/24     # LAB/management only
+    underlay_gateway: 10.77.5.1          # its default route has metric 1000
+    underlay_routes: [10.77.0.0/16, 172.16.77.0/24]
+  peer_lan: 10.20.0.3
+  takeback:
+    mode: window
+    window: "23:30-01:15"                # local time, wraps midnight
+    max: 2
+    period: 7200
+  sync_port: 7400
+  sync_key_file: /etc/dmz/ha-sync.key
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

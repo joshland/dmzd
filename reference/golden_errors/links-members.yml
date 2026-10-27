@@ -1,0 +1,62 @@
+# bond and bridge members and options
+hostname: fw-a
+wan:
+  match: {mac: '52:54:00:00:00:01'}
+  address: 203.0.113.2/24
+  gateway: 203.0.113.1
+lan:
+  match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  dhcp: {range: 10.10.0.100 - 10.10.0.200}
+links:
+- name: e1
+  match: {name: eth1}
+- name: e2
+  match: {name: eth2}
+- name: e3
+  match: {name: eth3}
+- name: e4
+  match: {name: eth4}
+  mtu: 1400
+- name: e5
+  match: {name: eth5}
+- {kind: bond, name: b0}
+- kind: bond
+  name: b1
+  mode: balance-xor
+  lacp_rate: fast
+  hash: bad
+  miimon: 0
+  primary: e2
+  mtu: 1500
+  members:
+  - 5
+  - link: e1
+    match: {name: x}
+  - {foo: 1, link: e2}
+  - {link: nope}
+  - {link: br1}
+  - {match: x}
+  - match: {mac: zz}
+  - e2
+  - {link: e4}
+  - link: e3
+    vlans: [5]
+- kind: bond
+  name: b2
+  mode: weird
+  members:
+  - match: {name: eth9}
+- kind: bridge
+  name: br1
+  stp: 'yes'
+  members:
+  - {link: e1}
+  - link: b2
+    pvid: 5000
+    vlans: [1, 5000]
+    untagged: x
+- kind: bridge
+  name: br2
+  vlan_filtering: 1
+  members: [e5, e4]

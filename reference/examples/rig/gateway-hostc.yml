@@ -1,0 +1,34 @@
+# Rig DUT: hostc on isonet2. ens18 = WAN (client net, static, docs/TEST-PLAN.md 1.7), ens19 = LAN (isonet2).
+# The second isonet DUT; no LAN client yet (see TEST-PLAN).
+# MACs are placeholders: tests/rig fills in the real ones at run time.
+hostname: rig-hostc
+wan:
+  match: {mac: "02:00:00:cc:00:18"}
+  name: wan0
+  mode: gateway
+  address: 10.77.5.162/24
+  gateway: 10.77.5.1
+  dns: [172.16.77.11, 172.16.77.21, 172.16.77.22]
+lan:
+  match: {mac: "02:00:00:cc:00:19"}
+  name: lan0
+  mode: flat
+  address: 192.168.88.1/24
+  domain: iso2.test
+  dhcp:
+    enabled: true
+    range: 192.168.88.100 - 192.168.88.199
+    lease_time: 600
+    reservations:
+      - {hostname: client1, mac: "02:00:00:cc:00:01", ip: 192.168.88.50}
+  dns:
+    enabled: true
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp, ssh]        # rig only: ens18 is also the management path (see TEST-PLAN 1.4)
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 8080, to: 192.168.88.50, to_port: 80}
+    - {proto: udp, port: 5353, to: 192.168.88.50, to_port: 5353}
+  snat: []
+monitor: {nflog_group: 1}
