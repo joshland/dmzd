@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go build:*)", "Bash(go test:*)", "Bash(go vet:*)", "Bash(go run:*)", "Bash(go tool:*)",
+      "Bash(go mod tidy:*)", "Bash(go list:*)", "Bash(go env:*)", "Bash(go version:*)", "Bash(gofmt:*)",
+      "Bash(make check:*)", "Bash(make test:*)", "Bash(make build:*)", "Bash(make golden:*)",
+      "Bash(python3 tools/pyref.py:*)",
+      "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"
+    ],
+    "deny": ["Bash(git push:*)", "Edit(reference/**)", "Write(reference/**)"]
+  }
+}
