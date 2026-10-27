@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package render
+
+import (
+	"fmt"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+// Kea DHCPv4 (R-DHCP-1 to R-DHCP-8): /etc/kea/kea-dhcp4.conf.
+const (
+	keaConf   = "/etc/kea/kea-dhcp4.conf"
+	keaLeases = "/var/lib/kea/kea-leases4.csv"
+	keaHAPort = 8000
+)
+
+func init() { Register("kea", renderKea) }
+
+// keaHAHook is the hot-standby hook of R-DHCP-7; the peer entry named this-server-name is where the local listener binds.
+func keaHAHook(m *model.Model) jobj {
+	ha := m.Ha
+	me, other := "dmz-primary", "dmz-secondary"
+	if !ha.IsPrimary() {
+		me, other = other, me
+	}
+	myRole, theirRole := "primary", "standby"
+	if !ha.IsPrimary() {
+		myRole, theirRole = "standby", "primary"
+	}
+	mine := jobj{{"name", me}, {"url", fmt.Sprintf("http://%s:%d/", ha.Link.Addr.Addr, keaHAPort)}, {"role", myRole}}
+	theirs := jobj{{"name", other}, {"url", fmt.Sprintf("http://%s:%d/", ha.Peer, keaHAPort)}, {"role", theirRole}}
+	peers := []any{mine, theirs}
+	if !ha.IsPrimary() {
+		peers = []any{theirs, mine}
+	}
+	return jobj{{"library", "libdhcp_ha.so"}, {"parameters", jobj{{"high-availability", []any{jobj{
+		{"this-server-name", me},
+		{"mode", "hot-standby"},
+		{"heartbeat-delay", 3000},
+		{"max-response-delay", 10000},
+		{"max-ack-delay", 5000},
+		{"max-unacked-clients", 5},
+		{"peers", peers},
+		{"multi-threading", jobj{
+			{"enable-multi-threading", true},
+			{"http-dedicated-listener", true},
+			{"http-listener-threads", 2},
+			{"http-client-threads", 2},
+		}},
+	}}}}}}
+}
+
+// keaSubnet is the subnet of one served zone (R-DHCP-4, R-DHCP-5). There is no "interface" key: interfaces-config binds the LANs.
+func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
+	d := l.Dhcp
+	options := []any{jobj{{"name", "routers"}, {"data", l.ServiceIP().String()}}}
+	var dns []string
+	if l.Dns.Enabled {
+		dns = []string{l.ServiceIP().String()}
+	} else {
+		for _, a := range m.Wan.Dns {
+			dns = append(dns, a.String())
+		}
+	}
+	if len(dns) > 0 {
+		options = append(options, jobj{{"name", "domain-name-servers"}, {"data", strings.Join(dns, ", ")}})
+	}
+	if l.Domain != nil && *l.Domain != "" {
+		options = append(options, jobj{{"name", "domain-name"}, {"data", *l.Domain}})
+	}
+	reservations := []any{}
+	for _, r := range d.Reservations {
+		e := jobj{{"hw-address", r.Mac}, {"ip-address", r.IP.String()}}
+		if r.Hostname != nil && *r.Hostname != "" {
+			e = append(e, jkv{"hostname", *r.Hostname})
+		}
+		reservations = append(reservations, e)
+	}
+	return jobj{
+		{"id", id},
+		{"subnet", l.Addr.Net.String()},
+		{"pools", []any{jobj{{"pool", fmt.Sprintf("%s - %s", d.Range.Lo, d.Range.Hi)}}}},
+		{"option-data", options},
+		{"reservations", reservations},
+	}
+}
+
+// keaBuild is the Kea config: one subnet per zone that has DHCP on (R-DHCP-3).
+func keaBuild(m *model.Model) jobj {
+	served := m.DhcpLans()
+	subnets := make([]jobj, len(served))
+	for i, l := range served {
+		subnets[i] = keaSubnet(m, l, i+1)
+	}
+	leaseTime := served[0].Dhcp.LeaseTime // the server-wide valid-lifetime is the first served zone's ...
+	for i, l := range served {
+		if l.Dhcp.LeaseTime != leaseTime { // ... and a zone with another lease time says so on its own subnet
+			subnets[i] = append(subnets[i], jkv{"valid-lifetime", l.Dhcp.LeaseTime})
+		}
+	}
+	subs := make([]any, len(subnets))
+	for i, s := range subnets {
+		subs[i] = s
+	}
+	hooks := []any{jobj{{"library", "libdhcp_lease_cmds.so"}}}
+	if m.Ha != nil {
+		hooks = append(hooks, keaHAHook(m))
+	}
+	ifaces := make([]any, len(served))
+	for i, l := range served {
+		ifaces[i] = l.Name
+	}
+	return jobj{{"Dhcp4", jobj{
+		{"interfaces-config", jobj{
+			{"interfaces", ifaces},
+			{"dhcp-socket-type", "raw"},
+			{"service-sockets-max-retries", 20},
+			{"service-sockets-retry-wait-time", 5000},
+		}},
+		{"control-sockets", []any{jobj{{"socket-type", "unix"}, {"socket-name", paths.KeaSocket}}}},
+		{"lease-database", jobj{{"type", "memfile"}, {"persist", true}, {"name", keaLeases}, {"lfc-interval", 3600}}},
+		{"valid-lifetime", leaseTime},
+		{"authoritative", true},
+		{"multi-threading", jobj{{"enable-multi-threading", true}, {"thread-pool-size", 4}, {"packet-queue-size", 64}}},
+		{"hooks-libraries", hooks},
+		{"subnet4", subs},
+		{"loggers", []any{jobj{{"name", "kea-dhcp4"}, {"severity", "INFO"}, {"debuglevel", 0},
+			{"output_options", []any{jobj{{"output", "stdout"}}}}}}},
+	}}}
+}
+
+// renderKea implements R-DHCP-2 (nothing served: remove the config, stop the service) and R-DHCP-3.
+func renderKea(m *model.Model, p *plan.Plan) {
+	if len(m.DhcpLans()) == 0 {
+		p.Own(keaConf)
+		p.AddService("kea-dhcp4.service", "dhcp", false, "stopped")
+		return
+	}
+	p.AddPackage("kea")
+	p.Own(keaConf)
+	// root:kea 0640 is what the package's tmpfiles rule sets on every boot (a root:root file would be rewritten after each boot)
+	p.AddFile(keaConf, jsonIndent(keaBuild(m))+"\n", plan.Component("dhcp"), plan.Owner("root", "kea"), plan.Mode(0o640),
+		plan.Notify("restart kea"), plan.Validate("kea-dhcp4 -t %s"))
+	p.AddService("kea-dhcp4.service", "dhcp", true, "started")
+}
