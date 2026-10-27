@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+// liveLink is what R-APPLY-15 reads of a running device.
+type liveLink struct {
+	Kind, Parent, Master string
+	ID                   any
+	Local, Remote        string
+	TTL                  any
+}
+
+type ipLink struct {
+	Ifname   string `json:"ifname"`
+	Link     any    `json:"link"`
+	Master   string `json:"master"`
+	Address  string `json:"address"`
+	Linkinfo struct {
+		Kind string `json:"info_kind"`
+		Data struct {
+			ID     any    `json:"id"`
+			Local  string `json:"local"`
+			Remote string `json:"remote"`
+			TTL    any    `json:"ttl"`
+		} `json:"info_data"`
+	} `json:"linkinfo"`
+}
+
+// parseIPLink reads `ip -d -j link show` (netlinks.parse_ip_link).
+func parseIPLink(text string) (map[string]liveLink, []ipLink, error) {
+	var raw []ipLink
+	if strings.TrimSpace(text) != "" {
+		if err := json.Unmarshal([]byte(text), &raw); err != nil {
+			return nil, nil, err
+		}
+	}
+	out := map[string]liveLink{}
+	for _, j := range raw {
+		l := liveLink{Kind: j.Linkinfo.Kind, Master: j.Master, ID: j.Linkinfo.Data.ID, Local: j.Linkinfo.Data.Local, Remote: j.Linkinfo.Data.Remote, TTL: j.Linkinfo.Data.TTL}
+		if l.Local == "" {
+			l.Local = "any"
+		}
+		if l.Kind == "vlan" {
+			if s, ok := j.Link.(string); ok {
+				l.Parent = s
+			}
+		}
+		out[j.Ifname] = l
+	}
+	return out, raw, nil
+}
+
+var nameRE = regexp.MustCompile(`(?m)^Name=(\S+)`)
+
+// netdevFiles maps the name each formula .netdev file declares to its path (netlinks.netdev_files), in sorted path order.
+func (e *Engine) netdevFiles() (names []string, byName map[string]string) {
+	a, _ := e.FS.Glob("/etc/systemd/network/*-dmz-link-*.netdev")
+	b, _ := e.FS.Glob("/etc/systemd/network/*-dmz-tunnel-*.netdev")
+	files := append(a, b...)
+	sort.Strings(files)
+	byName = map[string]string{}
+	for _, f := range files {
+		data, err := e.FS.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		if m := nameRE.FindStringSubmatch(string(data)); m != nil {
+			if _, dup := byName[m[1]]; !dup {
+				names = append(names, m[1])
+			}
+			byName[m[1]] = f
+		}
+	}
+	return names, byName
+}
+
+type drop struct{ Name, Why string }
+
+var liveKinds = map[string]bool{"vlan": true, "bond": true, "bridge": true, "sit": true}
+
+func numStr(v any) string {
+	switch n := v.(type) {
+	case nil:
+		return "None"
+	case float64:
+		return fmt.Sprintf("%d", int64(n))
+	}
+	return fmt.Sprint(v)
+}
+
+// planDrops is netlinks.plan_drops (R-APPLY-15, R-APPLY-16).
+func planDrops(live map[string]liveLink, old []string, planned []VLink, mgmt string, force bool) (drops []drop, blocked []string) {
+	want := map[string]VLink{}
+	var names []string
+	seen := map[string]bool{}
+	for _, n := range old {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for _, p := range planned {
+		want[p.Name] = p
+		if !seen[p.Name] {
+			seen[p.Name] = true
+			names = append(names, p.Name)
+		}
+	}
+	why := map[string]string{}
+	var order []string
+	for _, name := range names {
+		cur, ok := live[name]
+		if !ok || !liveKinds[cur.Kind] {
+			continue
+		}
+		p, planned := want[name]
+		switch {
+		case !planned:
+			why[name] = "no longer in links:"
+		case cur.Kind != p.Kind:
+			why[name] = fmt.Sprintf("is a %s, the plan wants a %s", cur.Kind, p.Kind)
+		case p.Kind == "vlan" && (cur.Parent != p.Parent || numStr(cur.ID) != fmt.Sprint(p.ID)):
+			why[name] = fmt.Sprintf("VLAN %s on %s, the plan wants VLAN %d on %s", numStr(cur.ID), cur.Parent, p.ID, p.Parent)
+		case p.Kind == "sit" && (cur.Local != orAny(p.Local) || cur.Remote != p.Remote || numStr(cur.TTL) != fmt.Sprint(p.TTL)):
+			why[name] = fmt.Sprintf("tunnel %s -> %s ttl %s, the plan wants %s -> %s ttl %d", cur.Local, cur.Remote, numStr(cur.TTL), orAny(p.Local), p.Remote, p.TTL)
+		default:
+			continue
+		}
+		order = append(order, name)
+	}
+	// VLANs before the bridge or bond they sit on
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := 1, 1
+		if live[order[i]].Kind == "vlan" {
+			a = 0
+		}
+		if live[order[j]].Kind == "vlan" {
+			b = 0
+		}
+		return a < b
+	})
+	for _, n := range order {
+		drops = append(drops, drop{n, why[n]})
+		if mgmt != "" && !force && (mgmt == n || live[mgmt].Master == n) {
+			blocked = append(blocked, n)
+		}
+	}
+	return drops, blocked
+}
+
+func orAny(s string) string {
+	if s == "" {
+		return "any"
+	}
+	return s
+}
+
+// managementDev is R-APPLY-16: `dev` of `ip -j route get <client>`.
+func (e *Engine) managementDev(ctx context.Context) string {
+	f := strings.Fields(e.Opt.SSHConnection)
+	if len(f) == 0 {
+		return ""
+	}
+	r := e.run(ctx, "ip", "-j", "route", "get", f[0])
+	if !r.OK() {
+		return ""
+	}
+	var routes []struct {
+		Dev string `json:"dev"`
+	}
+	if json.Unmarshal([]byte(r.Stdout), &routes) != nil || len(routes) == 0 {
+		return ""
+	}
+	return routes[0].Dev
+}
+
+// virtualLinks is step 9: R-APPLY-15 to R-APPLY-17.
+func (e *Engine) virtualLinks(ctx context.Context) error {
+	r := e.run(ctx, "ip", "-d", "-j", "link", "show")
+	if !r.OK() {
+		return fail("ip link show failed: %s", strings.TrimSpace(r.Stderr))
+	}
+	live, _, err := parseIPLink(r.Stdout)
+	if err != nil {
+		return fail("ip link show failed: %v", err)
+	}
+	old, byName := e.netdevFiles()
+	mgmt := e.managementDev(ctx)
+	drops, blocked := planDrops(live, old, e.in.Extras.VirtualLinks, mgmt, e.Opt.ForceNetwork)
+	if len(blocked) > 0 {
+		return fail("this apply would delete %s, the link your management session (%s) uses; run it from the console, or accept the cut with `dmzctl apply --force-network`", strings.Join(blocked, ", "), mgmt)
+	}
+	if len(drops) > 0 {
+		e.dropped = true
+	}
+	for _, d := range drops {
+		if e.Opt.Check {
+			e.report.change("would delete %s (%s)", d.Name, d.Why)
+			continue
+		}
+		if r := e.run(ctx, "ip", "link", "del", d.Name); !r.OK() {
+			if still := e.run(ctx, "ip", "link", "show", d.Name); still.OK() {
+				return fail("cannot delete %s: %s", d.Name, strings.TrimSpace(r.Stderr))
+			}
+		}
+		e.report.change("deleted %s (%s)", d.Name, d.Why)
+	}
+	if !e.Opt.Check {
+		planned := map[string]bool{}
+		for _, p := range e.in.Extras.VirtualLinks {
+			planned[p.Name] = true
+		}
+		for _, n := range old {
+			if !planned[n] {
+				_ = e.FS.Remove(byName[n])
+			}
+		}
+	}
+	return nil
+}
+
+// Sleep is replaced in tests.
+var Sleep = time.Sleep
+
+// waitLinks is R-APPLY-18: every planned virtual link, 21 attempts one second apart.
+func (e *Engine) waitLinks(ctx context.Context) error {
+	for _, v := range e.in.Extras.VirtualLinks {
+		ok := false
+		for i := 0; i < 21; i++ {
+			if e.run(ctx, "ip", "link", "show", v.Name).OK() {
+				ok = true
+				break
+			}
+			if i < 20 {
+				Sleep(time.Second)
+			}
+		}
+		if !ok {
+			return fail("the virtual link %s did not come up", v.Name)
+		}
+	}
+	return nil
+}
+
+// linkPreflight is R-APPLY-21: every expected NIC exists under its configured name.
+func (e *Engine) linkPreflight(ctx context.Context) error {
+	read := func() ([]ipLink, error) {
+		r := e.run(ctx, "ip", "-j", "link", "show")
+		if !r.OK() {
+			return nil, fail("ip link show failed: %s", strings.TrimSpace(r.Stderr))
+		}
+		_, raw, err := parseIPLink(r.Stdout)
+		return raw, err
+	}
+	links, err := read()
+	if err != nil {
+		return err
+	}
+	has := func(links []ipLink, n string) bool {
+		for _, l := range links {
+			if l.Ifname == n {
+				return true
+			}
+		}
+		return false
+	}
+	missing := func(links []ipLink) []Link {
+		var out []Link
+		for _, l := range e.in.Extras.Links {
+			if !has(links, l.Name) {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	m := missing(links)
+	if len(m) > 0 && e.Opt.RenameLinks && !e.Opt.Check {
+		for _, l := range m {
+			old := ""
+			for _, x := range links {
+				if l.Mac != "" && strings.EqualFold(x.Address, l.Mac) {
+					old = x.Ifname
+					break
+				}
+			}
+			if old == "" && l.MatchName != "" && has(links, l.MatchName) {
+				old = l.MatchName
+			}
+			if old == "" {
+				continue
+			}
+			e.Run.Run(ctx, Cmd{Argv: []string{"sh", "-ec", `ip link set dev "$0" down; ip link set dev "$0" name "$1"; ip link set dev "$1" up`, old, l.Name}})
+			e.report.change("renamed %s to %s", old, l.Name)
+		}
+		e.run(ctx, "networkctl", "reload")
+		if links, err = read(); err != nil {
+			return err
+		}
+		m = missing(links)
+	}
+	if len(m) > 0 && !e.Opt.Check {
+		var b strings.Builder
+		b.WriteString("These interfaces are not named as configured yet:\n")
+		for _, l := range m {
+			mac := l.Mac
+			if mac == "" {
+				mac = "n/a"
+			}
+			fmt.Fprintf(&b, "  %s  (MAC %s)\n", l.Name, mac)
+		}
+		b.WriteString("The .link files are installed, but a NIC is only renamed when udev next\nprocesses it. Either reboot and run the apply again, or re-run with\n-e dmz_rename_links=true to rename them now (each link drops briefly, so use\nthe console, not an SSH session over one of them).")
+		return fail("%s", b.String())
+	}
+	return nil
+}

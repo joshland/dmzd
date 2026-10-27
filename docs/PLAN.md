@@ -47,7 +47,7 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
   - [x] T5.8 HA: keepalived, conntrackd, the notify scripts (`notify.sh`, `wan.sh`, `ipv6.sh`, `bird-gate.sh` stay shell, rendered by dmzd) (10)
   - [x] T5.9 shared WAN: the guard's settings, macvlan, dhcpcd and its hook (11)
   Done when every golden directory matches.
-- [ ] **T6 The apply engine, part A** (12 R-APPLY-11 to 47). The formula's semantics: order (hold ruleset first), file install with validate commands, handlers,
+- [x] **T6 The apply engine, part A** (12 R-APPLY-11 to 47). The formula's semantics: order (hold ruleset first), file install with validate commands, handlers,
   services, virtual-link teardown that spares the management link, stale removal by owned globs, secret files, freeing port 53 from resolved. All side effects go
   through one runner interface (exec, file system under a root prefix), so the engine is tested without root by recording the commands against the expectations in
   12. Q-APPLY-8's four defects are fixed here (dmzd), each listed in docs/DEVIATIONS.md.

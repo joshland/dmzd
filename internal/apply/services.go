@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"context"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+func missingUnit(r Result) bool {
+	s := r.Stderr + r.Stdout
+	return strings.Contains(s, "not found") || strings.Contains(s, "No such file") || strings.Contains(s, "not-found") ||
+		strings.Contains(s, "does not exist") || strings.Contains(s, "Could not find") || strings.Contains(s, "not loaded")
+}
+
+func (e *Engine) unitEnabled(ctx context.Context, name string) (enabled, exists bool) {
+	r := e.run(ctx, "systemctl", "is-enabled", name)
+	out := strings.TrimSpace(r.Stdout)
+	switch out {
+	case "enabled", "enabled-runtime", "static", "alias", "indirect", "generated":
+		return true, true
+	case "disabled", "masked", "masked-runtime":
+		return false, true
+	}
+	if missingUnit(r) || out == "" && r.Code != 0 {
+		return false, false
+	}
+	return r.OK(), true
+}
+
+func (e *Engine) unitActive(ctx context.Context, name string) bool {
+	return strings.TrimSpace(e.run(ctx, "systemctl", "is-active", name).Stdout) == "active"
+}
+
+// convergeUnit enables and starts a unit (R-APPLY-32): a running unit is not restarted.
+func (e *Engine) convergeUnit(ctx context.Context, name string, enabled bool, state string) error {
+	return e.convergeServices(ctx, []plan.Service{{Name: name, Enabled: enabled, State: strp(state)}})
+}
+
+// enableOnly enables a unit and never starts it (R-APPLY-33).
+func (e *Engine) enableOnly(ctx context.Context, name string) error {
+	return e.convergeServices(ctx, []plan.Service{{Name: name, Enabled: true}})
+}
+
+// convergeServices is R-APPLY-32: in plan order, enable or disable, then start or stop; null state leaves the run state alone.
+func (e *Engine) convergeServices(ctx context.Context, svcs []plan.Service) error {
+	if !e.services() {
+		return nil
+	}
+	failed := false
+	for _, s := range svcs {
+		if err := e.convergeOne(ctx, s); err != nil {
+			failed = true
+			e.say("%s: %v", s.Name, err)
+		}
+	}
+	if failed {
+		e.diagnose(ctx)
+		return fail("a service did not start (see above)")
+	}
+	return nil
+}
+
+func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
+	enabled, exists := e.unitEnabled(ctx, s.Name)
+	if !exists {
+		if !s.Enabled {
+			return nil // disabling a unit that does not exist is not an error
+		}
+		return errf("Could not find the requested service %s", s.Name)
+	}
+	if enabled != s.Enabled {
+		if e.Opt.Check {
+			e.report.change("would %s %s", map[bool]string{true: "enable", false: "disable"}[s.Enabled], s.Name)
+		} else {
+			verb := "disable"
+			if s.Enabled {
+				verb = "enable"
+			}
+			if r := e.run(ctx, "systemctl", verb, s.Name); !r.OK() {
+				if !s.Enabled && missingUnit(r) {
+					return nil
+				}
+				return errf("systemctl %s %s: %s", verb, s.Name, strings.TrimSpace(r.Stderr))
+			}
+			e.report.change("%sd %s", verb, s.Name)
+		}
+	}
+	if s.State == nil {
+		return nil
+	}
+	active := e.unitActive(ctx, s.Name)
+	switch {
+	case *s.State == "started" && !active:
+		if e.Opt.Check {
+			e.report.change("would start %s", s.Name)
+			return nil
+		}
+		if r := e.run(ctx, "systemctl", "start", s.Name); !r.OK() {
+			return errf("systemctl start %s: %s", s.Name, strings.TrimSpace(r.Stderr))
+		}
+		e.report.change("started %s", s.Name)
+	case *s.State == "stopped" && active:
+		if e.Opt.Check {
+			e.report.change("would stop %s", s.Name)
+			return nil
+		}
+		if r := e.run(ctx, "systemctl", "stop", s.Name); !r.OK() {
+			return errf("systemctl stop %s: %s", s.Name, strings.TrimSpace(r.Stderr))
+		}
+		e.report.change("stopped %s", s.Name)
+	}
+	return nil
+}

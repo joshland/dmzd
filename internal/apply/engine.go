@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+// Engine applies a plan. Create it with New and call Apply once.
+type Engine struct {
+	Opt Options
+	FS  FS
+	Run Runner
+	Out io.Writer // messages; nil discards
+
+	in       Input
+	report   Report
+	notified map[string]bool
+	vpnPend  []string
+	secret   string
+	stale    []string
+	dropped  bool // R-APPLY-15 dropped at least one device
+}
+
+// Report says what the apply changed (or, in check mode, would change).
+type Report struct {
+	Changes []string // one line per change, in order
+	Diffs   map[string]string
+}
+
+func (r *Report) change(format string, a ...any) {
+	r.Changes = append(r.Changes, fmt.Sprintf(format, a...))
+}
+
+// Error is a failed apply: the message Ansible would fail with.
+type Error struct{ Msg string }
+
+func (e *Error) Error() string { return e.Msg }
+
+func fail(format string, a ...any) error { return &Error{fmt.Sprintf(format, a...)} }
+
+// New prepares an engine for one apply.
+func New(opt Options, fs FS, run Runner, in Input, out io.Writer) *Engine {
+	if out == nil {
+		out = io.Discard
+	}
+	return &Engine{Opt: opt, FS: fs, Run: run, Out: out, in: in, notified: map[string]bool{}, report: Report{Diffs: map[string]string{}}}
+}
+
+func (e *Engine) say(format string, a ...any) { fmt.Fprintf(e.Out, format+"\n", a...) }
+
+// run executes a command.
+func (e *Engine) run(ctx context.Context, argv ...string) Result {
+	return e.Run.Run(ctx, Cmd{Argv: argv})
+}
+func (e *Engine) sh(ctx context.Context, script string) Result {
+	return e.Run.Run(ctx, Cmd{Shell: script})
+}
+
+// selected reports whether a step with these tags runs under the --tags selection (R-APPLY-46).
+func (e *Engine) selected(tags ...string) bool {
+	if len(e.Opt.Tags) == 0 {
+		return true
+	}
+	for _, t := range tags {
+		if t == "always" {
+			return true
+		}
+		for _, s := range e.Opt.Tags {
+			if s == t {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (e *Engine) services() bool { return e.Opt.ManageServices }
+func (e *Engine) live() bool     { return e.Opt.ManageServices && !e.Opt.Check }
+
+// knownComponents are the components of R-APPLY-5; any other is "other".
+var knownComponents = map[string]bool{"hold": true, "system": true, "network": true, "firewall": true, "dhcp": true, "dns": true, "bird": true, "vpn": true, "ha": true}
+
+// runtimeDirs are created before any component (R-APPLY-12).
+var runtimeDirs = []string{"/etc/bird", "/etc/keepalived", "/etc/conntrackd", "/usr/lib/dmz/ha", "/etc/dmz/vpn"}
+
+// Apply runs the steps of R-APPLY-11. It stops at the first failure (R-APPLY-28); nothing is rolled back.
+func (e *Engine) Apply(ctx context.Context) (*Report, error) {
+	err := e.apply(ctx)
+	return &e.report, err
+}
+
+func (e *Engine) apply(ctx context.Context) error {
+	// 1 platform
+	if e.Opt.ManagePackages && e.Opt.OSFamily != "Archlinux" {
+		return fail("dmz supports Arch Linux only (set dmz_manage_packages=false to skip this check).")
+	}
+	// 2 secrets (render is the caller's), stale
+	if err := e.checkSecrets(); err != nil {
+		return err
+	}
+	e.stale = e.computeStale()
+	// 3 packages (with a --tags selection only when named)
+	if e.Opt.ManagePackages && (len(e.Opt.Tags) == 0 || e.tagNamed("packages")) {
+		if err := e.packages(ctx); err != nil {
+			return err
+		}
+	}
+	// 5 runtime directories
+	for _, d := range runtimeDirs {
+		if e.Opt.Check {
+			continue
+		}
+		if _, err := e.FS.Lstat(d); notExist(err) {
+			if err := e.FS.MkdirAll(d); err != nil {
+				return fail("cannot create %s: %v", d, err)
+			}
+		}
+	}
+	// 6 hold
+	if e.selected("firewall", "network") {
+		if err := e.converge(ctx, "hold"); err != nil {
+			return err
+		}
+		// 7 load the hold ruleset when inet dmz is absent
+		if e.live() {
+			if r := e.run(ctx, "nft", "list", "table", "inet", "dmz"); !r.OK() {
+				if r := e.run(ctx, "nft", "-f", "/etc/dmz/nftables.hold"); !r.OK() {
+					return fail("nft -f /etc/dmz/nftables.hold failed: %s", strings.TrimSpace(r.Stderr))
+				}
+				e.report.change("loaded the hold ruleset")
+			}
+		}
+	}
+	// 8 network manager conflict
+	if e.selected("network") && e.services() {
+		if err := e.networkPrep(ctx); err != nil {
+			return err
+		}
+	}
+	// 9 virtual links
+	if e.selected("network") && e.services() {
+		if err := e.virtualLinks(ctx); err != nil {
+			return err
+		}
+	}
+	// 10, 11 system and network
+	if e.selected("network") {
+		for _, c := range []string{"system", "network"} {
+			if err := e.converge(ctx, c); err != nil {
+				return err
+			}
+		}
+		if err := e.flush(ctx); err != nil {
+			return err
+		}
+		// 12, 13 wait for recreated links, try-restart
+		if e.live() && e.dropped {
+			if err := e.waitLinks(ctx); err != nil {
+				return err
+			}
+			e.run(ctx, "systemctl", "try-restart", "kea-dhcp4.service", "knot-resolver.service", "dnsdist.service", "keepalived.service", "conntrackd.service")
+			e.report.change("try-restart of the services that hold sockets on a recreated link")
+		}
+		// 14 systemd-networkd
+		if e.services() {
+			if err := e.convergeUnit(ctx, "systemd-networkd.service", true, "started"); err != nil {
+				return err
+			}
+		}
+	}
+	// 15 link-name preflight
+	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {
+		if err := e.linkPreflight(ctx); err != nil {
+			return err
+		}
+	}
+	// 16 to 21
+	for _, c := range []string{"firewall", "dhcp", "dns", "bird", "vpn", "ha"} {
+		if e.selected(c) {
+			if err := e.converge(ctx, c); err != nil {
+				return err
+			}
+		}
+	}
+	// 22 replay the VRRP state to ipv6.sh
+	if e.live() && e.in.Extras.HAIPv6 && e.selected("ha", "network") {
+		e.sh(ctx, `[ -x /usr/lib/dmz/ha/ipv6.sh ] && [ -s /run/dmz/ha.state ] && /usr/lib/dmz/ha/ipv6.sh "$(cat /run/dmz/ha.state)" || true`)
+	}
+	// 23 other
+	if err := e.converge(ctx, "other"); err != nil {
+		return err
+	}
+	// 24 stale
+	if err := e.removeStale(ctx); err != nil {
+		return err
+	}
+	// 25 resolv.conf
+	if e.Opt.ManageResolvConf && e.selected("network", "dns") {
+		if err := e.finalize(ctx); err != nil {
+			return err
+		}
+	}
+	// 26 final flush
+	return e.flush(ctx)
+}
+
+func onlyTag(tags []string, t string) bool {
+	for _, x := range tags {
+		if x != t {
+			return false
+		}
+	}
+	return len(tags) > 0
+}
+
+// tagNamed reports that the selection names the tag (packages and tools run only then).
+func (e *Engine) tagNamed(t string) bool {
+	for _, s := range e.Opt.Tags {
+		if s == t {
+			return true
+		}
+	}
+	return false
+}
+
+// packages is R-APPLY-43.
+func (e *Engine) packages(ctx context.Context) error {
+	wanted := []string{"nftables", "iproute2", "python-yaml"}
+	for _, p := range e.in.Plan.Packages {
+		dup := false
+		for _, w := range wanted {
+			if w == p {
+				dup = true
+			}
+		}
+		if !dup {
+			wanted = append(wanted, p)
+		}
+	}
+	r := e.run(ctx, append([]string{"pacman", "-T"}, wanted...)...)
+	if r.Err != nil || (r.Code != 0 && r.Code != 127) {
+		return fail("pacman -T failed: %s", strings.TrimSpace(r.Stderr))
+	}
+	var missing []string
+	for _, l := range strings.Split(r.Stdout, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			missing = append(missing, l)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	if e.Opt.Check {
+		e.report.change("would install: %s", strings.Join(missing, " "))
+		return nil
+	}
+	if r := e.run(ctx, append([]string{"pacman", "-S", "--needed", "--noconfirm"}, missing...)...); !r.OK() {
+		return fail("pacman -S failed: %s", strings.TrimSpace(r.Stderr))
+	}
+	e.report.change("installed packages: %s", strings.Join(missing, " "))
+	return nil
+}
+
+// networkPrep is R-APPLY-14.
+func (e *Engine) networkPrep(ctx context.Context) error {
+	conflict := false
+	if r := e.run(ctx, "systemctl", "is-active", "NetworkManager.service"); strings.TrimSpace(r.Stdout) == "active" {
+		conflict = true
+	}
+	if r := e.run(ctx, "systemctl", "list-units", "--state=active", "--no-legend", "--plain", "netctl@*.service", "netctl-auto@*.service"); strings.TrimSpace(r.Stdout) != "" {
+		conflict = true
+	}
+	if conflict {
+		return fail("Another network manager is active (NetworkManager.service or netctl). It would fight systemd-networkd over the same links. Stop and disable it first (systemctl disable --now NetworkManager), then re-run.")
+	}
+	return nil
+}
+
+// computeStale is R-APPLY-41: paths matching an owned glob that are files or symlinks, not backups, and not in the plan.
+func (e *Engine) computeStale() []string {
+	keep := map[string]bool{}
+	for _, f := range e.in.Plan.Files {
+		keep[f.Path] = true
+	}
+	globs := append([]string{}, e.in.Plan.OwnedGlobs...)
+	// Q-APPLY-8 (4): the VPN unit template is owned, so it goes when the last namespace does.
+	globs = append(globs, "/etc/systemd/system/dmz-vpn@.service")
+	found := map[string]bool{}
+	for _, g := range globs {
+		m, _ := e.FS.Glob(g)
+		for _, p := range m {
+			if strings.HasPrefix(path.Base(p), ".") && !strings.HasPrefix(path.Base(g), ".") {
+				continue
+			}
+			fi, err := e.FS.Lstat(p)
+			if err != nil || fi.IsDir || strings.HasSuffix(p, "~") || keep[p] {
+				continue
+			}
+			found[p] = true
+		}
+	}
+	out := make([]string, 0, len(found))
+	for p := range found {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+var vpnJSON = regexp.MustCompile(`^/etc/dmz/vpn/[^/]+[.]json$`)
+
+// removeStale is R-APPLY-42, with the fixes of Q-APPLY-8 (2): a removed network, sysctl or unit file is acted on, not only daemon-reload.
+func (e *Engine) removeStale(ctx context.Context) error {
+	var gone []string
+	for _, p := range e.stale {
+		if vpnJSON.MatchString(p) {
+			gone = append(gone, strings.TrimSuffix(path.Base(p), ".json"))
+		}
+	}
+	for _, ns := range gone {
+		if e.live() {
+			r := e.run(ctx, "systemctl", "disable", "--now", "dmz-vpn@"+ns+".service")
+			if !r.OK() && !strings.Contains(r.Stderr, "not found") && !strings.Contains(r.Stderr, "not loaded") && !strings.Contains(r.Stderr, "does not exist") {
+				return fail("cannot stop dmz-vpn@%s.service: %s", ns, strings.TrimSpace(r.Stderr))
+			}
+		}
+		e.report.change("stopped and disabled dmz-vpn@%s.service", ns)
+	}
+	for _, p := range e.stale {
+		// units: stop and disable before the file goes
+		if strings.HasPrefix(p, "/etc/systemd/system/") && (strings.HasSuffix(p, ".timer") || strings.HasSuffix(p, ".service")) && !strings.Contains(path.Base(p), "@.") {
+			if e.live() {
+				e.run(ctx, "systemctl", "disable", "--now", path.Base(p))
+			}
+		}
+		if e.Opt.Check {
+			e.report.change("would remove %s", p)
+		} else {
+			if err := e.FS.Remove(p); err != nil && !notExist(err) {
+				return fail("cannot remove %s: %v", p, err)
+			}
+			e.report.change("removed %s", p)
+		}
+		e.notify("daemon-reload")
+		switch {
+		case strings.HasPrefix(p, "/etc/systemd/network/"):
+			e.notify("reload networkd")
+		case strings.HasPrefix(p, "/etc/sysctl.d/"):
+			e.notify("reload sysctl")
+		}
+	}
+	return nil
+}
+
+var _ = plan.Handlers

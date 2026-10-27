@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"context"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+// checkSecrets is R-APPLY-10: the HA secret and the sync key are checked before any change, whatever --tags selects.
+func (e *Engine) checkSecrets() error {
+	needs := false
+	for _, f := range e.in.Plan.Files {
+		if hasSecret(f) {
+			needs = true
+		}
+	}
+	if needs {
+		file := e.in.Extras.HASecretFile
+		if err := e.checkSecretFile(file); err != nil {
+			return err
+		}
+		b, _ := e.FS.ReadFile(file)
+		e.secret = strings.TrimSpace(string(b))
+		if n := len(e.secret); n < 1 || n > 8 {
+			return fail("The HA secret in %s must be 1 to 8 characters (the VRRP PASS limit; keepalived rejects a longer one and the install step then fails with a bare \"failed to validate\").", file)
+		}
+	}
+	if k := e.in.Extras.HASyncKeyFile; k != "" {
+		fi, err := e.FS.Stat(k)
+		bad := err != nil || (fi.Mode != 0o600 && fi.Mode != 0o400) || (e.Opt.Root == "" && fi.Owner != "root")
+		if bad {
+			return fail("HA sync key file %s is missing, or is not owned by root with mode 0600 (or 0400). Both nodes need the same content, at least 32 bytes (umask 077; head -c 48 /dev/urandom | base64 -w0 > %s; copy it to the peer).", k, k)
+		}
+		b, _ := e.FS.ReadFile(k)
+		if len(strings.TrimSpace(string(b))) < 32 {
+			return fail("The HA sync key in %s must be at least 32 bytes (the HMAC key of the guard's channel; the VRRP secret is too short for that).", k)
+		}
+	}
+	return nil
+}
+
+func (e *Engine) checkSecretFile(file string) error {
+	fi, err := e.FS.Stat(file)
+	if err != nil {
+		return fail("HA secret file %s is missing. On the primary dmz-setup generates it; on the secondary create it with the same secret (umask 077; echo SECRET > %s).", file, file)
+	}
+	if fi.Mode&0o077 != 0 || (e.Opt.Root == "" && fi.Owner != "root") {
+		return fail("HA secret file %s must be owned by root with mode 0600 (chown root: %s; chmod 600 %s); the VRRP password is in it.", file, file, file)
+	}
+	return nil
+}
+
+// finalize is R-APPLY-40: systemd-resolved and /etc/resolv.conf.
+func (e *Engine) finalize(ctx context.Context) error {
+	var resolvers []string
+	if e.in.Extras.DNSEnabled {
+		if e.live() {
+			if strings.TrimSpace(e.run(ctx, "systemctl", "is-active", "dnsdist.service").Stdout) == "active" {
+				resolvers = []string{"127.0.0.1"}
+			}
+		}
+	} else {
+		resolvers = e.in.Extras.WanDNS
+	}
+	if len(resolvers) == 0 {
+		return nil
+	}
+	if e.services() {
+		if err := e.convergeResolved(ctx); err != nil {
+			return err
+		}
+	}
+	var b strings.Builder
+	b.WriteString("# Managed by dmz-formula\n")
+	for _, r := range resolvers {
+		b.WriteString("nameserver " + r + "\n")
+	}
+	want := b.String()
+	cur, err := e.FS.ReadFile("/etc/resolv.conf")
+	fi, lerr := e.FS.Lstat("/etc/resolv.conf")
+	if err == nil && lerr == nil && string(cur) == want && fi.Mode == 0o644 && !fi.IsLink {
+		return nil
+	}
+	if e.Opt.Check {
+		e.report.change("would write /etc/resolv.conf")
+		return nil
+	}
+	if lerr == nil && fi.IsLink {
+		_ = e.FS.Remove("/etc/resolv.conf") // a symlink there becomes a regular file
+	}
+	if err := e.FS.WriteFile("/etc/resolv.conf", []byte(want), 0o644); err != nil {
+		return fail("cannot write /etc/resolv.conf: %v", err)
+	}
+	e.report.change("wrote /etc/resolv.conf")
+	return nil
+}
+
+// convergeResolved disables and stops systemd-resolved; a missing unit is not an error.
+func (e *Engine) convergeResolved(ctx context.Context) error {
+	if e.Opt.Check {
+		return nil
+	}
+	return e.convergeServices(ctx, []plan.Service{{Name: "systemd-resolved.service", Enabled: false, State: strp("stopped")}})
+}

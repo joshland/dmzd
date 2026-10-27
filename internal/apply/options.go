@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"io"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+// Options are the role switches of R-APPLY-2 and the flags of R-APPLY-1.
+type Options struct {
+	Root             string // dmz_root: the prefix of every written path (tests only)
+	ManageServices   bool   // dmz_manage_services
+	ManagePackages   bool   // dmz_manage_packages
+	RenameLinks      bool   // dmz_rename_links
+	ManageResolvConf bool   // dmz_manage_resolv_conf
+	Validate         bool   // dmz_validate
+	SetOwner         bool   // dmz_set_owner
+	ForceNetwork     bool   // dmz_force_network
+	Check            bool   // --check
+	Tags             []string
+	OSFamily         string // "Archlinux" on a supported platform
+	SSHConnection    string // $SSH_CONNECTION of the process that runs the apply
+}
+
+// DefaultOptions are the defaults of R-APPLY-2.
+func DefaultOptions() Options {
+	return Options{ManageServices: true, ManagePackages: true, ManageResolvConf: true, Validate: true, SetOwner: true, OSFamily: "Archlinux"}
+}
+
+// Link is a NIC the config expects (R-APPLY-8 `links`).
+type Link struct{ Name, Mac, MatchName string }
+
+// VLink is a virtual link of the plan (R-APPLY-8 `virtual_links`): a vlan, bond or bridge, or the 6in4 device (kind "sit").
+type VLink struct {
+	Name, Kind string
+	Parent     string // vlan
+	ID         int64  // vlan
+	Local      string // sit: "" = any
+	Remote     string
+	TTL        int64
+}
+
+// Extras are the keys the render step adds to the plan for the apply (R-APPLY-8).
+type Extras struct {
+	Links          []Link
+	VirtualLinks   []VLink
+	HAIPv6         bool
+	DNSEnabled     bool
+	WanDNS         []string
+	Tunnels        []string
+	HASecretFile   string
+	HASyncKeyFile  string
+	BirdConfigFile string
+}
+
+// Input is what the engine applies.
+type Input struct {
+	Plan   *plan.Plan
+	Extras Extras
+}
+
+// Log receives the engine's messages (what Ansible would print).
+type Log = io.Writer
+
+// ExtrasFromModel computes the R-APPLY-8 keys from the model.
+func ExtrasFromModel(m *model.Model) Extras {
+	x := Extras{HAIPv6: m.Ha != nil && m.IPv6On(), BirdConfigFile: "", WanDNS: []string{}}
+	// links: the WAN (the underlay name with a shared WAN), the first LAN, the HA link, each without `link:`, then the ethernet links.
+	wanName := m.Wan.Name
+	if m.Ha != nil && m.Ha.Shared != nil {
+		wanName = m.Ha.Shared.Underlay
+	}
+	add := func(l model.Link, name string) {
+		if l.Via != nil && *l.Via != "" {
+			return
+		}
+		mn := ""
+		if l.MatchName != nil {
+			mn = *l.MatchName
+		}
+		x.Links = append(x.Links, Link{name, l.Mac, mn})
+	}
+	add(m.Wan.Link, wanName)
+	add(m.Lan0().Link, m.Lan0().Name)
+	if m.Ha != nil {
+		add(m.Ha.Link, m.Ha.Link.Name)
+	}
+	for _, l := range m.Links {
+		if l.Kind == "ethernet" {
+			mn := ""
+			if l.MatchName != nil {
+				mn = *l.MatchName
+			}
+			x.Links = append(x.Links, Link{l.Name, l.Mac, mn})
+		}
+	}
+	for _, l := range m.Links {
+		if l.Kind == "ethernet" {
+			continue
+		}
+		v := VLink{Name: l.Name, Kind: l.Kind}
+		if l.Parent != nil {
+			v.Parent = *l.Parent
+		}
+		if l.Vid != nil {
+			v.ID = *l.Vid
+		}
+		x.VirtualLinks = append(x.VirtualLinks, v)
+	}
+	if v6 := m.Wan.IPv6; v6 != nil && v6.Mode == "tunnel" {
+		t := v6.Tunnel
+		local := "any"
+		switch {
+		case t.Local != nil:
+			local = t.Local.String()
+		case m.Wan.Addr != nil:
+			local = m.Wan.Addr.Addr.String()
+		}
+		x.VirtualLinks = append(x.VirtualLinks, VLink{Name: m.Wan.TunnelName(), Kind: "sit", Local: local, Remote: t.Server.String(), TTL: t.TTL})
+	}
+	for _, l := range m.Lans {
+		if l.Dns.Enabled {
+			x.DNSEnabled = true
+		}
+	}
+	for _, a := range m.Wan.Dns {
+		x.WanDNS = append(x.WanDNS, a.String())
+	}
+	for _, t := range m.Tunnels() {
+		x.Tunnels = append(x.Tunnels, t.Name)
+	}
+	if m.Ha != nil {
+		x.HASecretFile = m.Ha.SecretFile
+		if m.Ha.Shared != nil {
+			x.HASyncKeyFile = m.Ha.Shared.SyncKeyFile
+		}
+	}
+	if m.Bird != nil {
+		x.BirdConfigFile = m.Bird.ConfigFile
+	}
+	return x
+}

@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"path"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+const haPlaceholder = "@@HA_SECRET@@"
+
+func hasSecret(f *plan.File) bool { return strings.Contains(f.Content, haPlaceholder) }
+
+// compFiles and compServices select a component's entries; "other" is everything that is not a known component (R-APPLY-23).
+func (e *Engine) compFiles(comp string) []*plan.File {
+	var out []*plan.File
+	for _, f := range e.in.Plan.Files {
+		c := f.Component
+		if c == "" {
+			c = "other"
+		}
+		if (comp == "other" && !knownComponents[c]) || c == comp {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func (e *Engine) compServices(comp string) []plan.Service {
+	var out []plan.Service
+	for _, s := range e.in.Plan.Services {
+		c := s.Component
+		if c == "" {
+			c = "other"
+		}
+		if (comp == "other" && !knownComponents[c]) || c == comp {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// converge is R-APPLY-24: keys, directories, files, handlers, services of one component.
+func (e *Engine) converge(ctx context.Context, comp string) error {
+	files, services := e.compFiles(comp), e.compServices(comp)
+	// 1 keys
+	if comp == "vpn" && len(e.in.Extras.Tunnels) > 0 {
+		if err := e.wgKeys(ctx); err != nil {
+			return err
+		}
+	}
+	if comp == "dns" && e.in.Extras.DNSEnabled && !e.Opt.Check {
+		if err := e.consoleKey(ctx); err != nil {
+			return err
+		}
+	}
+	// 2 directories of the files
+	if !e.Opt.Check {
+		seen := map[string]bool{}
+		for _, f := range files {
+			d := path.Dir(f.Path)
+			if !seen[d] {
+				seen[d] = true
+				if _, err := e.FS.Lstat(d); notExist(err) {
+					if err := e.FS.MkdirAll(d); err != nil {
+						return fail("cannot create %s: %v", d, err)
+					}
+				}
+			}
+		}
+	}
+	// 3 the keepalived track file (R-APPLY-37)
+	if comp == "ha" && len(files) > 0 && !e.Opt.Check {
+		if err := e.FS.MkdirAll("/run/dmz"); err != nil {
+			return fail("cannot create /run/dmz: %v", err)
+		}
+		if _, err := e.FS.Lstat("/run/dmz/ha.maint"); notExist(err) {
+			if err := e.FS.WriteFile("/run/dmz/ha.maint", []byte("0\n"), 0o644); err != nil {
+				return fail("cannot create /run/dmz/ha.maint: %v", err)
+			}
+		}
+	}
+	// 4 console key group
+	if comp == "dns" && e.in.Extras.DNSEnabled && !e.Opt.Check && e.Opt.SetOwner && e.FS.HasGroup("dnsdist") {
+		if _, err := e.FS.Lstat("/etc/dmz/dns-console.key"); err == nil {
+			_ = e.FS.Chown("/etc/dmz/dns-console.key", "root", "dnsdist")
+			_ = e.FS.Chmod("/etc/dmz/dns-console.key", 0o640)
+		}
+	}
+	// 5 files: without the secret first, then with it
+	var changed []*plan.File
+	var failed []string
+	for _, secret := range []bool{false, true} {
+		for _, f := range files {
+			if hasSecret(f) != secret {
+				continue
+			}
+			ch, err := e.install(ctx, f)
+			if err != nil {
+				failed = append(failed, err.Error())
+				continue
+			}
+			if ch {
+				changed = append(changed, f)
+			}
+		}
+	}
+	// 7 notify and flush. Q-APPLY-8 (3): the files installed before a failure keep their handlers, because the next apply sees them
+	// unchanged and would never notify; so the flush runs before the failure is reported.
+	for _, f := range changed {
+		for _, n := range f.Notify {
+			if ns, ok := strings.CutPrefix(n, "vpn:"); ok {
+				e.addVPN(ns)
+				continue
+			}
+			e.notified[n] = true
+		}
+	}
+	if len(e.vpnPend) > 0 {
+		e.notified["reload vpn namespaces"] = true
+	}
+	if len(failed) > 0 {
+		if err := e.flush(ctx); err != nil {
+			failed = append(failed, err.Error())
+		}
+		return fail("%s", strings.Join(failed, "\n"))
+	}
+	// 6 the bird.conf link (notifies reload bird, flushed with the rest)
+	if comp == "bird" && e.in.Extras.BirdConfigFile != "" {
+		if err := e.birdLink(); err != nil {
+			return err
+		}
+	}
+	if err := e.flush(ctx); err != nil {
+		return err
+	}
+	e.vpnPend = nil
+	// 8 nftables.service enabled at boot, never started
+	if e.services() && comp == "firewall" && e.in.Plan.File("/etc/nftables.conf") != nil {
+		if err := e.enableOnly(ctx, "nftables.service"); err != nil {
+			return err
+		}
+	}
+	// 9 free port 53
+	if comp == "dns" && e.in.Extras.DNSEnabled {
+		if err := e.flush(ctx); err != nil {
+			return err
+		}
+		if e.live() {
+			e.freePort53(ctx)
+		}
+	}
+	// 10 services (Q-APPLY-8 (1): the HA guard is stopped when the plan no longer has it)
+	if comp == "ha" && !e.Opt.Check {
+		have := false
+		for _, s := range services {
+			if s.Name == "dmz-ha-guard.service" {
+				have = true
+			}
+		}
+		if !have {
+			services = append(services, plan.Service{Name: "dmz-ha-guard.service", Component: "ha", Enabled: false, State: strp("stopped")})
+		}
+	}
+	return e.convergeServices(ctx, services)
+}
+
+func strp(s string) *string { return &s }
+
+func (e *Engine) addVPN(ns string) {
+	for _, x := range e.vpnPend {
+		if x == ns {
+			return
+		}
+	}
+	e.vpnPend = append(e.vpnPend, ns)
+}
+
+func (e *Engine) notify(h string) { e.notified[h] = true }
+
+// content is the file's final content (R-APPLY-26: the secret substituted).
+func (e *Engine) content(f *plan.File) []byte {
+	if hasSecret(f) {
+		return []byte(strings.ReplaceAll(f.Content, haPlaceholder, e.secret))
+	}
+	return []byte(f.Content)
+}
+
+// install is R-APPLY-25. It reports whether the file changed.
+func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
+	want := e.content(f)
+	cur, err := e.FS.ReadFile(f.Path)
+	info, ierr := e.FS.Stat(f.Path)
+	exists := err == nil && ierr == nil
+	changed := !exists || !bytes.Equal(cur, want) || info.Mode != f.Mode
+	if exists && e.Opt.SetOwner && (info.Owner != f.Owner || info.Group != f.Group) {
+		changed = true
+	}
+	if !changed {
+		return false, nil
+	}
+	if e.Opt.Check {
+		e.report.change("would change %s", f.Path)
+		if !hasSecret(f) {
+			e.report.Diffs[f.Path] = unifiedDiff(string(cur), string(want), f.Path)
+		}
+		return true, nil
+	}
+	dir := path.Dir(f.Path)
+	tmp, err := e.FS.WriteTemp(dir, want, f.Mode)
+	if err != nil {
+		return false, fail("%s: cannot write: %v", f.Path, err)
+	}
+	if e.Opt.SetOwner {
+		if err := e.FS.Chown(tmp, f.Owner, f.Group); err != nil {
+			_ = e.FS.Remove(tmp)
+			return false, fail("%s: cannot set owner %s:%s: %v", f.Path, f.Owner, f.Group, err)
+		}
+	}
+	if e.Opt.Validate && f.Validate != "" {
+		cmd := strings.ReplaceAll(f.Validate, "%s", e.FS.Real(tmp))
+		if r := e.Run.Run(ctx, Cmd{Shell: cmd}); !r.OK() {
+			_ = e.FS.Remove(tmp)
+			msg := strings.TrimSpace(r.Stderr + r.Stdout)
+			if hasSecret(f) {
+				msg = "(output not shown: the file holds the HA secret)"
+			}
+			return false, fail("failed to validate %s: %s", f.Path, msg)
+		}
+	}
+	if err := e.FS.Rename(tmp, f.Path); err != nil {
+		_ = e.FS.Remove(tmp)
+		return false, fail("%s: cannot install: %v", f.Path, err)
+	}
+	e.report.change("installed %s", f.Path)
+	return true, nil
+}
+
+// unifiedDiff is a small line diff for --check --diff output (the format is informative, not normative).
+func unifiedDiff(a, b, name string) string {
+	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
+	// longest common subsequence
+	n, m := len(al), len(bl)
+	lcs := make([][]int, n+1)
+	for i := range lcs {
+		lcs[i] = make([]int, m+1)
+	}
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if al[i] == bl[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else if lcs[i+1][j] >= lcs[i][j+1] {
+				lcs[i][j] = lcs[i+1][j]
+			} else {
+				lcs[i][j] = lcs[i][j+1]
+			}
+		}
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "--- %s\n+++ %s\n", name, name)
+	i, j := 0, 0
+	for i < n && j < m {
+		switch {
+		case al[i] == bl[j]:
+			i++
+			j++
+		case lcs[i+1][j] >= lcs[i][j+1]:
+			fmt.Fprintf(&out, "-%s\n", al[i])
+			i++
+		default:
+			fmt.Fprintf(&out, "+%s\n", bl[j])
+			j++
+		}
+	}
+	for ; i < n; i++ {
+		fmt.Fprintf(&out, "-%s\n", al[i])
+	}
+	for ; j < m; j++ {
+		fmt.Fprintf(&out, "+%s\n", bl[j])
+	}
+	return out.String()
+}
+
+// wgKeys is R-APPLY-35.
+func (e *Engine) wgKeys(ctx context.Context) error {
+	if e.Opt.Check {
+		return nil
+	}
+	for _, d := range []string{"/etc/dmz/wg"} {
+		if err := e.FS.MkdirMode(d, 0o700); err != nil {
+			return fail("cannot create %s: %v", d, err)
+		}
+	}
+	for _, t := range e.in.Extras.Tunnels {
+		dir := "/etc/dmz/wg/" + t
+		if err := e.FS.MkdirMode(dir, 0o700); err != nil {
+			return fail("cannot create %s: %v", dir, err)
+		}
+		priv, pub := dir+"/private.key", dir+"/public.key"
+		if _, err := e.FS.Lstat(priv); notExist(err) {
+			if r := e.Run.Run(ctx, Cmd{Shell: "umask 077 && wg genkey > " + e.FS.Real(priv)}); !r.OK() {
+				return fail("wg genkey failed for %s: %s", t, strings.TrimSpace(r.Stderr))
+			}
+			e.report.change("generated the key of tunnel %s", t)
+		}
+		if _, err := e.FS.Lstat(pub); notExist(err) {
+			if r := e.Run.Run(ctx, Cmd{Shell: "umask 022 && wg pubkey < " + e.FS.Real(priv) + " > " + e.FS.Real(pub)}); !r.OK() {
+				return fail("wg pubkey failed for %s: %s", t, strings.TrimSpace(r.Stderr))
+			}
+		}
+	}
+	return nil
+}
+
+// consoleKey is R-APPLY-36: the dnsdist console key, created once.
+func (e *Engine) consoleKey(ctx context.Context) error {
+	if _, err := e.FS.Lstat("/etc/dmz/dns-console.key"); err == nil {
+		return nil
+	}
+	script := "mkdir -p " + e.FS.Real("/etc/dmz") + " && umask 077 && openssl rand -base64 32 > " + e.FS.Real("/etc/dmz/dns-console.key")
+	if r := e.Run.Run(ctx, Cmd{Shell: script}); !r.OK() {
+		return fail("cannot create the dnsdist console key: %s", strings.TrimSpace(r.Stderr))
+	}
+	e.report.change("created /etc/dmz/dns-console.key")
+	return nil
+}
+
+// birdLink is R-APPLY-38.
+func (e *Engine) birdLink() error {
+	b := e.in.Extras.BirdConfigFile
+	if b == "/etc/bird.conf" {
+		return nil
+	}
+	if _, err := e.FS.Lstat(b); err != nil {
+		return nil
+	}
+	if t, err := e.FS.Readlink("/etc/bird.conf"); err == nil && t == b {
+		return nil
+	}
+	if e.Opt.Check {
+		e.report.change("would link /etc/bird.conf to %s", b)
+		return nil
+	}
+	if fi, err := e.FS.Lstat("/etc/bird.conf"); err == nil {
+		if !fi.IsLink && !fi.IsDir {
+			if _, err := e.FS.Lstat("/etc/bird.conf.dmz-orig"); notExist(err) {
+				data, _ := e.FS.ReadFile("/etc/bird.conf")
+				if err := e.FS.WriteFile("/etc/bird.conf.dmz-orig", data, fi.Mode); err != nil {
+					return fail("cannot back up /etc/bird.conf: %v", err)
+				}
+			}
+		}
+		if err := e.FS.Remove("/etc/bird.conf"); err != nil {
+			return fail("cannot replace /etc/bird.conf: %v", err)
+		}
+	}
+	if err := e.FS.Symlink(b, "/etc/bird.conf"); err != nil {
+		return fail("cannot link /etc/bird.conf: %v", err)
+	}
+	e.report.change("linked /etc/bird.conf to %s", b)
+	e.notify("reload bird")
+	return nil
+}
+
+// freePort53 is R-APPLY-39. The paths are not prefixed by the root.
+func (e *Engine) freePort53(ctx context.Context) {
+	script := `ss -H -lun | grep -Eq '127\.0\.0\.5[34](%lo)?:53' || exit 0
+mkdir -p /etc/systemd/resolved.conf.d
+printf '[Resolve]\nDNSStubListener=no\n' > /etc/systemd/resolved.conf.d/dmz-nostub.conf
+if [ -s /run/systemd/resolve/resolv.conf ]; then
+  cp /run/systemd/resolve/resolv.conf /etc/resolv.conf.dmz-new && mv -f /etc/resolv.conf.dmz-new /etc/resolv.conf
+fi
+systemctl restart systemd-resolved.service
+echo freed
+`
+	if r := e.sh(ctx, script); strings.Contains(r.Stdout, "freed") {
+		e.report.change("freed port 53 from systemd-resolved")
+	}
+}
