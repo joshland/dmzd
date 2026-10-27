@@ -1,0 +1,756 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package validate
+
+import (
+	"fmt"
+	"net/netip"
+	"sort"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+)
+
+// Key sets of the section checks (R-VAL-6).
+var keySets = map[string][]string{
+	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns"},
+	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers"},
+	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6"},
+	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
+	"wan.ipv6.tunnel":        {"type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update"},
+	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
+	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
+	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations"},
+	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases"},
+	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file"},
+	"ha.wan":                 {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
+	"ha.takeback":            {"mode", "delay", "window", "max", "period"},
+	"ha.interface":           {"match", "link", "name", "address"},
+	"ha.vip":                 {"wan", "lan", "lan6", "secondary"},
+	"monitor":                {"nflog_group", "detail", "nflog_rate"},
+	"performance":            {"flowtable", "rule_counters", "conntrack_max", "queues"},
+	"bird":                   {"router_id", "config_file", "local_asn"},
+	"firewall":               {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "between_zones"},
+}
+
+var matchKeys = []string{"mac", "name"}
+
+func inKeys(allowed []string, k any) bool {
+	s, ok := k.(string)
+	if !ok {
+		return false
+	}
+	for _, a := range allowed {
+		if a == s {
+			return true
+		}
+	}
+	return false
+}
+
+// claim is a subnet claim of the overlap check (R-VAL-338).
+type claim struct {
+	label string
+	net   netip.Prefix
+}
+
+// Validate returns the error list of R-VAL-1 for a loaded document; empty means valid. It never fails with an internal
+// error on odd input (R-VAL-16): a value the formula crashes on yields an error.
+func Validate(doc any) (errs []string) {
+	defer func() {
+		if p := recover(); p != nil {
+			errs = append(errs, fmt.Sprintf("config: unsupported value (%v)", p))
+		}
+	}()
+	cfg, ok := doc.(dict)
+	if !ok {
+		return []string{"config must be a YAML mapping"}
+	}
+	if _, multi := cfg.Get("lan"); multi {
+		if l, ok := get(cfg, "lan").([]any); ok {
+			errs = validateMulti(cfg, l)
+			return append(errs, checkDNS(cfg)...)
+		}
+	}
+	r := &run{cfg: cfg}
+	errs = r.validate()
+	return append(errs, checkDNS(cfg)...)
+}
+
+// run is one execution of the single-LAN validation (_validate).
+type run struct {
+	errs []string
+	cfg  dict
+
+	// the multi-LAN additions (4.3)
+	extraLanNets []claim
+	zones        []string
+	zonesSet     bool
+	extraLanV6   []claim
+
+	// state shared by the parts
+	declared     *links
+	via          []viaRef
+	nets         []claim // zone -> network: wan, lan, ha, underlay
+	claims       []claim
+	lanNets      []netip.Prefix
+	wanIPs       map[netip.Addr]bool
+	sharedWanIPs map[netip.Addr]bool
+	haOn         bool
+	wanAddr      *iface
+	lanAddr      *iface
+	vipLan       *iface
+	vipWan       *iface
+	haAddr       *iface
+	wan, lan, ha dict
+	wanName      string
+	lanName      string
+	haName       string
+	wanMode      any
+	wanDHCP      bool
+	vpnBird      bool
+	lanDNS, dhcp dict
+	lanDomain    any
+	lanDHCPOn    any
+	haShared     bool
+	underRaw     any
+}
+
+type viaRef struct{ path, ref string }
+
+func (r *run) err(path, text string) { r.errs = append(r.errs, path+": "+text) }
+func (r *run) raw(s string)          { r.errs = append(r.errs, s) }
+
+func chk[T any](r *run, path string, res result[T]) (T, bool) {
+	if res.err != "" {
+		r.err(path, res.err)
+		var zero T
+		return zero, false
+	}
+	return res.v, true
+}
+
+// chkp is `x = check(...)` for an interface-valued parser: nil when it failed.
+func chkIface(r *run, path string, res result[iface]) *iface {
+	v, ok := chk(r, path, res)
+	if !ok {
+		return nil
+	}
+	return &v
+}
+
+// section is the section check of R-VAL-6: the value as a mapping (or empty), with R-VAL-18 and R-VAL-19 emitted.
+func (r *run) section(path string, v any) dict {
+	if v == nil {
+		return emptyDict
+	}
+	d, ok := v.(dict)
+	if !ok {
+		p := path
+		if p == "" {
+			p = "config"
+		}
+		r.err(p, "must be a mapping")
+		return emptyDict
+	}
+	allowed, known := keySets[path]
+	for _, k := range d.Keys() {
+		if known && !inKeys(allowed, k) {
+			r.unknownKey(path, k)
+		}
+	}
+	return d
+}
+
+func (r *run) unknownKey(path string, k any) {
+	if path == "" {
+		r.err(pystr(k), "unknown key")
+		return
+	}
+	r.err(path+"."+pystr(k), "unknown key")
+}
+
+// unknown is _unknown: one error per key not in allowed.
+func (r *run) unknown(path string, d dict, allowed []string) {
+	for _, k := range d.Keys() {
+		if !inKeys(allowed, k) {
+			r.err(path+"."+pystr(k), "unknown key")
+		}
+	}
+}
+
+// boolKey is _bool: the value (default applied), with an error when it is not a boolean.
+func (r *run) boolKey(path string, d dict, key string, def bool) any {
+	v := getd(d, key, def)
+	if !isBool(v) {
+		r.err(path+"."+key, "must be true or false")
+	}
+	return v
+}
+
+// each iterates a value the way `for x in v or []` does; a value Python cannot iterate gets a "must be a list" error.
+func (r *run) each(path string, v any) []any {
+	if !truthy(v) {
+		return nil
+	}
+	items, ok := iterate(v)
+	if !ok {
+		r.err(path, "must be a list")
+		return nil
+	}
+	return items
+}
+
+func sortedStrings(s []string) []string { sort.Strings(s); return s }
+
+func addrSetList(m map[netip.Addr]bool) string {
+	s := make([]string, 0, len(m))
+	for a := range m {
+		s = append(s, a.String())
+	}
+	return strings.Join(sortedStrings(s), ", ")
+}
+
+func inNet(p netip.Prefix, a netip.Addr) bool { return p.Addr().Is4() == a.Is4() && p.Contains(a) }
+
+func (r *run) validate() []string {
+	cfg := r.cfg
+	cfg = r.section("", cfg)
+	r.cfg = cfg
+
+	if h := get(cfg, "hostname"); h == nil || !reHostname.MatchString(pystr(h)) {
+		r.err("hostname", "required, lowercase letters/digits/hyphens")
+	}
+	r.wan = r.section("wan", get(cfg, "wan"))
+	r.lan = r.section("lan", get(cfg, "lan"))
+	r.ha = r.section("ha", get(cfg, "ha"))
+	if !truthy(get(cfg, "wan")) {
+		r.err("wan", "required")
+	}
+	if !truthy(get(cfg, "lan")) {
+		r.err("lan", "required")
+	}
+
+	r.declared = r.checkLinks(get(cfg, "links"))
+	r.checkWAN()
+	r.checkLAN()
+	r.checkHA()
+	r.checkDHCP()
+	r.checkSecondaries()
+	r.checkMonitorPerf()
+	r.checkVPN(get(cfg, "vpn"))
+	r.checkCross()
+	r.checkBird()
+	r.checkFirewall()
+	return r.errs
+}
+
+// ifaceRef is link() (R-VAL-59 to R-VAL-65): how wan, lan and ha.interface name their device.
+func (r *run) ifaceRef(path string, d dict, def string) string {
+	if has(d, "link") {
+		if has(d, "match") {
+			r.err(path, "exactly one of 'match' or 'link' is allowed")
+		}
+		if has(d, "name") && path != "lan" {
+			r.err(path+".name", "not allowed with 'link' (the interface is named by the link)")
+		}
+		ref := get(d, "link")
+		if s, ok := ref.(string); ok && r.declared.has(s) {
+			r.via = append(r.via, viaRef{path, s})
+		} else {
+			r.err(path+".link", "'"+pystr(ref)+"' is not a declared link (links:)")
+		}
+		return pystr(ref)
+	}
+	m, ok := get(d, "match").(dict)
+	if !ok || m.Len() == 0 {
+		r.err(path+".match", "required ({mac: ...} or {name: ...})")
+	} else {
+		for _, k := range m.Keys() {
+			if !inKeys(matchKeys, k) {
+				r.err(path+".match."+pystr(k), "unknown key")
+			}
+		}
+		if has(m, "mac") {
+			chk(r, path+".match.mac", normMAC(get(m, "mac")))
+		}
+	}
+	n := getd(d, "name", def)
+	if !reIfname.MatchString(pystr(n)) {
+		r.err(path+".name", "invalid interface name '"+pystr(n)+"'")
+	}
+	return pystr(n)
+}
+
+func (r *run) addNet(label string, p netip.Prefix) { r.nets = append(r.nets, claim{label, p}) }
+
+func (r *run) checkWAN() {
+	cfg, wan := r.cfg, r.wan
+	r.wanMode = getd(wan, "mode", "gateway")
+	if truthy(get(cfg, "wan")) {
+		r.wanName = r.ifaceRef("wan", wan, "wan0")
+	}
+	if truthy(get(cfg, "wan")) {
+		if !isStr(r.wanMode, "gateway", "bird") {
+			r.err("wan.mode", "must be 'gateway' or 'bird'")
+		}
+		a := get(wan, "address")
+		bird := isStr(r.wanMode, "bird")
+		switch {
+		case isStr(a, "dhcp"):
+			r.wanDHCP = true
+			if bird {
+				r.err("wan.address", "'dhcp' cannot be combined with mode 'bird'")
+			}
+			if truthy(get(wan, "gateway")) {
+				r.err("wan.gateway", "not allowed with address 'dhcp'")
+			}
+		case a == nil:
+			r.err("wan.address", "required (CIDR or 'dhcp')")
+		default:
+			r.wanAddr = chkIface(r, "wan.address", parseIface4(a))
+			if r.wanAddr != nil {
+				r.addNet("wan", r.wanAddr.net)
+				if r.wanAddr.net.Bits() > 30 {
+					r.err("wan.address", "prefix must be /30 or larger")
+				}
+				if r.wanAddr.isNetOrBroadcast() {
+					r.err("wan.address", "is the network/broadcast address")
+				}
+			}
+		}
+		gw := get(wan, "gateway")
+		if isStr(r.wanMode, "gateway") && !r.wanDHCP && !truthy(gw) {
+			r.err("wan.gateway", "required when mode is 'gateway' with a static address")
+		}
+		if bird && truthy(gw) {
+			r.err("wan.gateway", "not allowed when mode is 'bird'")
+		}
+		if truthy(gw) {
+			if g, ok := chk(r, "wan.gateway", parseIP4(gw)); ok && r.wanAddr != nil {
+				if !inNet(r.wanAddr.net, g) {
+					r.err("wan.gateway", g.String()+" is outside "+r.wanAddr.net.String())
+				} else if g == r.wanAddr.ip {
+					r.err("wan.gateway", "same as the WAN address")
+				}
+			}
+		}
+		for i, d := range r.each("wan.dns", get(wan, "dns")) {
+			chk(r, fmt.Sprintf("wan.dns[%d]", i), parseIP4(d))
+		}
+		if servers := get(wan, "dhcp_servers"); servers != nil {
+			l, isList := servers.([]any)
+			switch {
+			case !r.wanDHCP:
+				r.err("wan.dhcp_servers", "only with address 'dhcp'")
+			case !isList || len(l) == 0:
+				r.err("wan.dhcp_servers", "must be a non-empty list of addresses")
+			default:
+				for i, d := range l {
+					chk(r, fmt.Sprintf("wan.dhcp_servers[%d]", i), parseIP4(d))
+				}
+			}
+		}
+	}
+
+	wan6 := r.section("wan.ipv6", get(wan, "ipv6"))
+	if get(wan, "ipv6") != nil && truthy(get(cfg, "wan")) {
+		mode6 := get(wan6, "mode")
+		switch {
+		case !isStr(mode6, "slaac", "static", "tunnel"):
+			r.err("wan.ipv6.mode", "must be one of slaac, static, tunnel (dhcpv6 and dhcpv6-pd are not supported yet)")
+		case isStr(mode6, "static"):
+			r.wanIPv6Static(wan6)
+		case isStr(mode6, "slaac"):
+			for _, k := range []string{"address", "gateway", "tunnel"} {
+				if has(wan6, k) {
+					r.err("wan.ipv6."+k, "not used with mode slaac")
+				}
+			}
+		default:
+			for _, k := range []string{"address", "gateway"} {
+				if has(wan6, k) {
+					r.err("wan.ipv6."+k, "not used with mode tunnel (the tunnel block carries the addresses)")
+				}
+			}
+			r.checkTunnel(get(wan6, "tunnel"))
+		}
+	}
+}
+
+func bothEnds(p netip.Prefix, pred func(netip.Addr) bool) bool {
+	return pred(p.Addr()) && pred(lastAddr(p))
+}
+
+func v6Special(a netip.Addr) bool { return a.IsLinkLocalUnicast() || a.IsMulticast() || a.IsLoopback() }
+
+func (r *run) wanIPv6Static(wan6 dict) {
+	var a6 *iface
+	if truthy(get(wan6, "address")) {
+		a6 = chkIface(r, "wan.ipv6.address", parseIface6(get(wan6, "address")))
+	} else {
+		r.err("wan.ipv6.address", "required for mode static")
+	}
+	if a6 != nil && a6.net.Bits() > 126 {
+		r.err("wan.ipv6.address", "prefix must be /126 or larger")
+	}
+	if a6 != nil && v6Special(a6.ip) {
+		r.err("wan.ipv6.address", "must be a global or unique-local address")
+	}
+	var gw6 netip.Addr
+	var gwOK bool
+	if truthy(get(wan6, "gateway")) {
+		gw6, gwOK = chk(r, "wan.ipv6.gateway", parseIP6(get(wan6, "gateway")))
+	} else {
+		r.err("wan.ipv6.gateway", "required for mode static")
+	}
+	if gwOK && a6 != nil && !(gw6.IsLinkLocalUnicast() || inNet(a6.net, gw6)) {
+		r.err("wan.ipv6.gateway", gw6.String()+" must be link-local or inside "+a6.net.String())
+	}
+}
+
+func (r *run) checkTunnel(tv any) {
+	t, ok := tv.(dict)
+	if !ok {
+		r.err("wan.ipv6.tunnel", "required for mode tunnel (type, server_ipv4, client_ipv6, server_ipv6)")
+		return
+	}
+	t = r.section("wan.ipv6.tunnel", t)
+	const p = "wan.ipv6.tunnel"
+	if !isStr(get(t, "type"), "he", "6in4") {
+		r.err(p+".type", "must be one of he, 6in4")
+	}
+	var srv netip.Addr
+	var srvOK bool
+	if truthy(get(t, "server_ipv4")) {
+		srv, srvOK = chk(r, p+".server_ipv4", parseIP4(get(t, "server_ipv4")))
+	} else {
+		r.err(p+".server_ipv4", "required")
+	}
+	if srvOK && (srv.IsMulticast() || srv.IsLoopback() || srv.IsUnspecified() || srv.IsLinkLocalUnicast()) {
+		r.err(p+".server_ipv4", "must be a unicast address")
+	}
+	var cl *iface
+	if truthy(get(t, "client_ipv6")) {
+		cl = chkIface(r, p+".client_ipv6", parseIface6(get(t, "client_ipv6")))
+	} else {
+		r.err(p+".client_ipv6", "required, with prefix (the tunnel /64)")
+	}
+	var sv6 netip.Addr
+	var sv6OK bool
+	if truthy(get(t, "server_ipv6")) {
+		sv6, sv6OK = chk(r, p+".server_ipv6", parseIP6(get(t, "server_ipv6")))
+	} else {
+		r.err(p+".server_ipv6", "required (the default next hop)")
+	}
+	if cl != nil && cl.net.Bits() > 126 {
+		r.err(p+".client_ipv6", "prefix must be /126 or larger (the broker gives a /64)")
+	}
+	if cl != nil && sv6OK && !inNet(cl.net, sv6) {
+		r.err(p+".server_ipv6", sv6.String()+" must be inside "+cl.net.String())
+	}
+	if cl != nil && sv6OK && cl.ip == sv6 {
+		r.err(p+".server_ipv6", "must differ from client_ipv6")
+	}
+	loc := getd(t, "local_ipv4", "auto")
+	if !isStr(loc, "auto") {
+		chk(r, p+".local_ipv4", parseIP4(loc))
+	}
+	if !intIn(getd(t, "mtu", int64(1480)), 1280, 1480) {
+		r.err(p+".mtu", "an integer 1280-1480")
+	}
+	if !intIn(getd(t, "ttl", int64(255)), 1, 255) {
+		r.err(p+".ttl", "an integer 1-255")
+	}
+	uv := get(t, "update")
+	if uv == nil {
+		if r.wanDHCP && isStr(loc, "auto") {
+			r.err(p+".update", "required when the WAN address is dhcp and local_ipv4 is auto (the broker has to learn the new address)")
+		}
+		return
+	}
+	u := r.section(p+".update", uv)
+	tid := get(u, "tunnel_id")
+	tidOK := false
+	if n, isInt := asBig(tid); isInt {
+		tidOK = n.Sign() > 0
+	} else if s, isS := tid.(string); isS {
+		tidOK = allDigits(s)
+	}
+	if !tidOK {
+		r.err(p+".update.tunnel_id", "required, numeric")
+	}
+	if un, isS := get(u, "username").(string); !isS || un == "" {
+		r.err(p+".update.username", "required")
+	}
+	if pf := get(u, "password_file"); !truthy(pf) || !strings.HasPrefix(pystr(pf), "/") {
+		r.err(p+".update.password_file", "required, an absolute path (mode 0600; the password never goes in gateway.yml)")
+	}
+	if has(u, "url") && !strings.HasPrefix(pystr(get(u, "url")), "https://") {
+		r.err(p+".update.url", "an https:// URL (the update key is sent with it, so plain http is refused; default https://ipv4.tunnelbroker.net/nic/update)")
+	}
+}
+
+var lanServices = []string{"ssh", "dhcp", "dns", "icmp"}
+
+func (r *run) checkLAN() {
+	cfg, lan := r.cfg, r.lan
+	if truthy(get(cfg, "lan")) {
+		r.lanName = r.ifaceRef("lan", lan, "lan0")
+	}
+	r.dhcp = r.section("lan.dhcp", get(lan, "dhcp"))
+	r.lanDNS = r.section("lan.dns", get(lan, "dns"))
+	r.lanDHCPOn = getd(r.dhcp, "enabled", true)
+	if !truthy(get(cfg, "lan")) {
+		return
+	}
+	if !isStr(getd(lan, "mode", "flat"), "flat", "bird") {
+		r.err("lan.mode", "must be 'flat' or 'bird'")
+	}
+	if truthy(get(lan, "address")) {
+		r.lanAddr = chkIface(r, "lan.address", parseIface4(get(lan, "address")))
+	} else {
+		r.err("lan.address", "required")
+	}
+	if r.lanAddr != nil {
+		r.addNet("lan", r.lanAddr.net)
+		if r.lanAddr.net.Bits() > 29 {
+			r.err("lan.address", "prefix must be /29 or larger")
+		}
+		if r.lanAddr.isNetOrBroadcast() {
+			r.err("lan.address", "is the network/broadcast address")
+		}
+	}
+	r.lanDomain = get(lan, "domain")
+	if r.lanDomain != nil && !reDomain.MatchString(pystr(r.lanDomain)) {
+		r.err("lan.domain", "invalid domain '"+pystr(r.lanDomain)+"'")
+	}
+	if !isBool(r.lanDHCPOn) {
+		r.err("lan.dhcp.enabled", "must be true or false")
+	}
+	if !isBool(getd(r.lanDNS, "enabled", true)) {
+		r.err("lan.dns.enabled", "must be true or false")
+	}
+	for i, f := range r.each("lan.dns.forwarders", get(r.lanDNS, "forwarders")) {
+		chk(r, fmt.Sprintf("lan.dns.forwarders[%d]", i), parseIP4(f))
+	}
+	if get(lan, "ipv6") != nil {
+		r.checkLANIPv6()
+	}
+	if has(lan, "to_wan") && !isStr(get(lan, "to_wan"), "allow", "deny") {
+		r.err("lan.to_wan", "must be 'allow' or 'deny'")
+	}
+	if has(lan, "to_local") {
+		if l, ok := get(lan, "to_local").([]any); !ok {
+			r.err("lan.to_local", "must be a list")
+		} else {
+			for _, sv := range l {
+				if !isStr(sv, lanServices...) {
+					r.err("lan.to_local", "unknown service '"+pystr(sv)+"' (allowed: dhcp, dns, icmp, ssh)")
+				}
+			}
+		}
+	}
+	if b, _ := r.lanDHCPOn.(bool); b {
+		if e, ok := getd(r.lanDNS, "enabled", true).(bool); ok && !e && !truthy(get(r.wan, "dns")) {
+			r.raw("lan.dns.enabled is false and wan.dns is empty: DHCP would hand clients no DNS server")
+		}
+	}
+}
+
+func (r *run) checkLANIPv6() {
+	lan6 := r.section("lan.ipv6", get(r.lan, "ipv6"))
+	var pre *netip.Prefix
+	if truthy(get(lan6, "prefix")) {
+		if p, ok := chk(r, "lan.ipv6.prefix", parseNet6(get(lan6, "prefix"))); ok {
+			pre = &p
+		}
+	} else {
+		r.err("lan.ipv6.prefix", "required (an explicit /64, e.g. 2001:db8:1::/64 or fd00:20::/64)")
+	}
+	if pre != nil && pre.Bits() != 64 {
+		r.err("lan.ipv6.prefix", pre.String()+" must be a /64 (router advertisements and SLAAC need it)")
+	}
+	if pre != nil && (bothEnds(*pre, netip.Addr.IsLinkLocalUnicast) || bothEnds(*pre, netip.Addr.IsMulticast) || bothEnds(*pre, netip.Addr.IsLoopback)) {
+		r.err("lan.ipv6.prefix", "must be a global or unique-local prefix")
+	}
+	if get(lan6, "address") != nil {
+		la6 := chkIface(r, "lan.ipv6.address", parseIface6(get(lan6, "address")))
+		if la6 != nil && pre != nil && (la6.net != *pre || la6.ip == pre.Addr()) {
+			r.err("lan.ipv6.address", pystr(get(lan6, "address"))+" must be a host address inside "+pre.String())
+		}
+	}
+	if !isBool(getd(lan6, "ra", true)) {
+		r.err("lan.ipv6.ra", "must be true or false")
+	}
+	d6 := getd(lan6, "dns", "auto")
+	if b, isB := d6.(bool); !isStr(d6, "auto") && !(isB && !b) {
+		l, ok := d6.([]any)
+		if !ok || len(l) == 0 {
+			r.err("lan.ipv6.dns", "'auto', false, or a list of IPv6 addresses")
+		} else {
+			for i, a := range l {
+				chk(r, fmt.Sprintf("lan.ipv6.dns[%d]", i), parseIP6(a))
+			}
+		}
+	}
+}
+
+func (r *run) checkDHCP() {
+	if !truthy(get(r.cfg, "lan")) {
+		return
+	}
+	if b, _ := r.lanDHCPOn.(bool); !b || r.lanAddr == nil {
+		return
+	}
+	dhcp, lanAddr := r.dhcp, r.lanAddr
+	if !truthy(get(dhcp, "range")) {
+		r.err("lan.dhcp.range", "required when DHCP is enabled")
+	} else if rg, ok := chk(r, "lan.dhcp.range", parseRange(get(dhcp, "range"))); ok {
+		net := lanAddr.net
+		lo, hi := rg.lo, rg.hi
+		if !inNet(net, lo) || !inNet(net, hi) {
+			r.err("lan.dhcp.range", fmt.Sprintf("%s - %s is outside %s", lo, hi, net))
+		} else if lo == net.Addr() || hi == lastAddr(net) {
+			r.err("lan.dhcp.range", "includes the network/broadcast address")
+		}
+		type res struct {
+			what string
+			ip   netip.Addr
+		}
+		reserved := []res{{"lan.address", lanAddr.ip}}
+		if r.vipLan != nil {
+			reserved = append(reserved, res{"ha.vip.lan", r.vipLan.ip})
+		}
+		for _, x := range reserved {
+			if lo.Compare(x.ip) <= 0 && x.ip.Compare(hi) <= 0 {
+				r.err("lan.dhcp.range", fmt.Sprintf("contains %s (%s)", x.what, x.ip))
+			}
+		}
+	}
+	if !intAtLeast(getd(dhcp, "lease_time", int64(3600)), 60) {
+		r.err("lan.dhcp.lease_time", "integer seconds, at least 60")
+	}
+	seenIP := map[netip.Addr]int{}
+	seenMAC := map[string]int{}
+	seenHost := map[string]int{}
+	for i, rv := range r.each("lan.dhcp.reservations", get(dhcp, "reservations")) {
+		p := fmt.Sprintf("lan.dhcp.reservations[%d]", i)
+		rd, ok := rv.(dict)
+		if !ok {
+			r.err(p, "must be a mapping")
+			continue
+		}
+		r.unknown(p, rd, []string{"hostname", "mac", "ip"})
+		mac, macOK := chk(r, p+".mac", normMAC(getd(rd, "mac", "")))
+		ip, ipOK := chk(r, p+".ip", parseIP4(getd(rd, "ip", "")))
+		hn := get(rd, "hostname")
+		if hn != nil && !reHostname.MatchString(pystr(hn)) {
+			r.err(p+".hostname", "invalid hostname '"+pystr(hn)+"'")
+		}
+		if ipOK {
+			if !inNet(lanAddr.net, ip) {
+				r.err(p+".ip", ip.String()+" is outside "+lanAddr.net.String())
+			}
+			if ip == lanAddr.net.Addr() || ip == lastAddr(lanAddr.net) {
+				r.err(p+".ip", ip.String()+" is the network/broadcast address")
+			}
+			if ip == lanAddr.ip || (r.vipLan != nil && ip == r.vipLan.ip) {
+				r.err(p+".ip", ip.String()+" collides with the gateway address")
+			}
+			if j, dup := seenIP[ip]; dup {
+				r.err(p+".ip", fmt.Sprintf("%s already used by reservation %d", ip, j))
+			}
+			seenIP[ip] = i
+		}
+		if macOK {
+			if j, dup := seenMAC[mac]; dup {
+				r.err(p+".mac", fmt.Sprintf("%s already used by reservation %d", mac, j))
+			}
+			seenMAC[mac] = i
+		}
+		if truthy(hn) {
+			k := pyrepr(hn)
+			if j, dup := seenHost[k]; dup {
+				r.err(p+".hostname", fmt.Sprintf("'%s' already used by reservation %d", pystr(hn), j))
+			}
+			seenHost[k] = i
+		}
+		if rng := get(dhcp, "range"); ipOK && truthy(rng) {
+			if rr := parseRange(rng); rr.err == "" && rr.v.lo.Compare(ip) <= 0 && ip.Compare(rr.v.hi) <= 0 {
+				r.err(p+".ip", ip.String()+" is inside the dynamic range; reservations must be outside it")
+			}
+		}
+	}
+}
+
+func (r *run) checkMonitorPerf() {
+	cfg := r.cfg
+	mon := r.section("monitor", get(cfg, "monitor"))
+	if !intIn(getd(mon, "nflog_group", int64(1)), 0, 65535) {
+		r.err("monitor.nflog_group", "must be an integer 0-65535")
+	}
+	if !isBool(getd(mon, "detail", false)) {
+		r.err("monitor.detail", "must be true or false")
+	}
+	if nr := get(mon, "nflog_rate"); nr != nil && !intAtLeast(nr, 0) {
+		r.err("monitor.nflog_rate", "must be a whole number of packets per second (default 100, 0 = unlimited)")
+	}
+	perf := r.section("performance", get(cfg, "performance"))
+	for _, k := range []string{"flowtable", "rule_counters"} {
+		if !isBool(getd(perf, k, false)) {
+			r.err("performance."+k, "must be true or false")
+		}
+	}
+	if cm := get(perf, "conntrack_max"); cm != nil && !intIn(cm, 1024, 16777216) {
+		r.err("performance.conntrack_max", "must be an integer 1024-16777216")
+	}
+	if q := get(perf, "queues"); q != nil && !intIn(q, 1, 64) {
+		r.err("performance.queues", "must be an integer 1-64 (NIC queue pairs)")
+	}
+	if b, ok := get(perf, "flowtable").(bool); ok && b && r.haOn {
+		r.err("performance.flowtable", "cannot be combined with ha (offloaded flows are not kept in sync by conntrackd)")
+	}
+	if truthy(get(cfg, "lan")) {
+		dns := r.lanDNS
+		if !isBool(getd(dns, "query_log", false)) {
+			r.err("lan.dns.query_log", "must be true or false")
+		}
+		if !isStr(getd(dns, "policy", "full"), "full", "local") {
+			r.err("lan.dns.policy", "must be 'full' or 'local'")
+		}
+		if !isBool(getd(dns, "register_leases", false)) {
+			r.err("lan.dns.register_leases", "must be true or false")
+		}
+		if truthy(get(dns, "register_leases")) && !truthy(r.lanDomain) {
+			r.err("lan.dns.register_leases", "needs lan.domain (the zone the names are registered in)")
+		}
+		if !reRetain.MatchString(pystr(getd(dns, "query_log_retain", "14d"))) {
+			r.err("lan.dns.query_log_retain", "use a number of days or hours, e.g. 14d or 48h")
+		}
+	}
+}
+
+// zoneNames is zone_names(): the LAN zone names of a config.
+func zoneNames(cfg dict) []string {
+	lan := get(cfg, "lan")
+	var entries []any
+	if l, ok := lan.([]any); ok {
+		entries = l
+	} else {
+		entries = []any{lan}
+	}
+	var out []string
+	for _, e := range entries {
+		if d, ok := e.(dict); ok {
+			if has(d, "link") {
+				out = append(out, pystr(getd(d, "name", get(d, "link"))))
+			} else {
+				out = append(out, pystr(getd(d, "name", "lan0")))
+			}
+		}
+	}
+	return out
+}
+
+var _ = config.Timestamp("")

@@ -30,7 +30,7 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 - [x] **T1 Loading** (01 R-CFG-1 to 4; Q-CFG-1). Read `gateway.yml` with YAML 1.1 semantics: `yes`/`no`/`on`/`off` are booleans, an unquoted all-digit `a:b:c` is
   a base-60 integer, `dnssec: off` is false. Pick the library by testing these cases (and anchors, merge keys, duplicate keys) against `pyref`; record the choice in
   docs/DEPS.md. Then every reference example validates against `reference/gateway.schema.json` (a JSON Schema 2020-12 library, also in DEPS.md). Null and non-string handling follows the reference as pinned; Q-CFG-2/3 change it in the formula first.
-- [ ] **T2 Validation** (02, R-VAL-1 to 432; 11.2 for the shared WAN). Every error golden passes, in order. The error format is `<path>: <text>`. Then differential
+- [x] **T2 Validation** (02, R-VAL-1 to 432; 11.2 for the shared WAN). Every error golden passes, in order. The error format is `<path>: <text>`. Then differential
   tests on mutated configs. Needs T1.
 - [ ] **T3 The derived model** (01 section 4, R-CFG-30 onwards: parsing helpers, zone names, devices, default MACs, namespace names, address sets). Typed Go structs; no renderer reads raw YAML.
 - [ ] **T4 The plan** (12.1, 12.2; 16). The Plan type: files (path, content, mode, owner, group, component, notify, validate), services (name, component,

@@ -24,7 +24,8 @@ type Map struct {
 	vals map[any]any
 }
 
-func newMap() *Map { return &Map{vals: map[any]any{}} }
+// NewMap returns an empty Map.
+func NewMap() *Map { return &Map{vals: map[any]any{}} }
 
 // ident folds keys that Python treats as one dict key: True == 1, 1.0 == 1.
 func ident(k any) any {

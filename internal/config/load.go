@@ -167,7 +167,7 @@ func constructMap(n *yaml.Node) (*Map, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := newMap()
+	m := NewMap()
 	for _, p := range pairs {
 		k, err := construct(p.k)
 		if err != nil {
