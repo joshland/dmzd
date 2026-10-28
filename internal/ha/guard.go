@@ -414,7 +414,7 @@ func (g *Guard) syncStart() {
 	g.Spawn(func() {
 		ok := false
 		if g.Sys.Which("conntrackd") {
-			rc, err := g.Sys.Run([]string{"conntrackd", "-C", "/etc/conntrackd/conntrackd.conf", "-n"}, 10*time.Second)
+			rc, err := g.Sys.Run([]string{"conntrackd", "-C", paths.ConntrackdConf, "-n"}, 10*time.Second)
 			ok = err == nil && rc == 0
 		}
 		got := false
@@ -471,7 +471,7 @@ func (g *Guard) takebackStart() {
 
 // Start writes the hold file before keepalived reads it (R-SW-5; 0 only when resuming) and calls Ready.
 func (g *Guard) Start() {
-	_ = g.Sys.MkdirAll("/run/dmz")
+	_ = g.Sys.MkdirAll(paths.RunDir)
 	g.mu.Lock()
 	hold := g.machine.Hold
 	g.mu.Unlock()

@@ -8,13 +8,14 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
 func init() { Register("conntrackd", renderConntrackd) }
 
 const (
-	ctConf   = "/etc/conntrackd/conntrackd.conf"
+	ctConf   = paths.ConntrackdConf
 	ctDropin = "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf"
 	ctPort   = 3780
 )

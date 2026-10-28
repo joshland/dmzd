@@ -23,6 +23,9 @@ const (
 	KeaSocket       = "/run/kea/kea4-ctrl-socket"
 	DNSLogNamespace = "dmz-dns"
 
+	RunDir         = "/run/dmz"                        // tmpfs directory of the HA flags
+	ConntrackdConf = "/etc/conntrackd/conntrackd.conf" // rendered by the conntrackd renderer, read by the guard and the notify script
+
 	// HA runtime flags (tmpfs)
 	HAStateFile = "/run/dmz/ha.state" // MASTER|BACKUP|FAULT, written by the keepalived notify script
 	HAMaintFile = "/run/dmz/ha.maint" // keepalived track_file; 0 = normal, 1 = demote this node
