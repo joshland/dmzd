@@ -2,19 +2,7 @@
 
 package render
 
-import (
-	"encoding/json"
-	"testing"
-)
-
-func testPyJSONString(t *testing.T, line string) string {
-	t.Helper()
-	var s string
-	if err := json.Unmarshal([]byte(line), &s); err != nil {
-		t.Fatalf("bad line %q: %v", line, err)
-	}
-	return s
-}
+import "testing"
 
 func TestJSONIndent_PyFormat(t *testing.T) {
 	got := jsonIndent(jobj{{"a", []any{}}, {"b", jobj{}}, {"c", []any{1, "é \"\\\n\x01😀", true}}, {"d", jobj{{"k", int64(3)}}}})

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-package render
+package pyyaml
 
 import (
 	"fmt"
+	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,19 +15,31 @@ import (
 // nested mappings, sequences, strings, booleans and integers. It ports PyYAML's scalar analysis (plain / single quoted / double
 // quoted) and its implicit resolver, so a string that would read back as another type is quoted. Not ported: line breaks inside a string (the emitter panics), line folding of long
 // scalars that contain spaces (width 80), and anchors/aliases (the data has none), and non-string mapping keys.
-// Values: yobj, []any, string, bool, int, int64.
+// Values: Map, []any, string, bool, int, int64.
 
-type ykv struct {
-	K string
+// KV is one key and value of a Map.
+type KV struct {
+	K any // a string, or a scalar key (integers)
 	V any
 }
-type yobj []ykv
 
-// yamlDump returns the document text as yaml.dump does, ending in a newline.
-func yamlDump(v any) string {
+// Map is a mapping in key order.
+type Map []KV
+
+// M builds a Map from alternating keys and values: M("a", 1, "b", 2).
+func M(kv ...any) Map {
+	m := make(Map, 0, len(kv)/2)
+	for i := 0; i+1 < len(kv); i += 2 {
+		m = append(m, KV{kv[i], kv[i+1]})
+	}
+	return m
+}
+
+// Dump returns the document text as yaml.dump does, ending in a newline.
+func Dump(v any) string {
 	var b strings.Builder
 	switch x := v.(type) {
-	case yobj:
+	case Map:
 		if len(x) == 0 {
 			return "{}\n"
 		}
@@ -43,7 +57,7 @@ func yamlDump(v any) string {
 
 func yamlEmpty(v any) (string, bool) {
 	switch x := v.(type) {
-	case yobj:
+	case Map:
 		if len(x) == 0 {
 			return "{}", true
 		}
@@ -56,13 +70,13 @@ func yamlEmpty(v any) (string, bool) {
 }
 
 // yamlMap writes a block mapping at indent; inline: the first line continues the current line ("- k: v").
-func yamlMap(b *strings.Builder, m yobj, indent int, inline bool) {
+func yamlMap(b *strings.Builder, m Map, indent int, inline bool) {
 	for i, kv := range m {
 		if !(inline && i == 0) {
 			b.WriteString(strings.Repeat(" ", indent))
 		}
-		if kv.K == "" || len(kv.K) >= 128 {
-			panic("render: YAML emitter does not support empty or very long mapping keys") // PyYAML writes them as `? key`
+		if ks, ok := kv.K.(string); ok && (ks == "" || len(ks) >= 128) {
+			panic("pyyaml: the emitter does not support empty or very long mapping keys") // PyYAML writes them as `? key`
 		}
 		b.WriteString(yamlScalar(kv.K))
 		b.WriteString(":")
@@ -77,7 +91,7 @@ func yamlValue(b *strings.Builder, v any, indent int, afterKey bool) {
 		return
 	}
 	switch x := v.(type) {
-	case yobj:
+	case Map:
 		if afterKey {
 			b.WriteString("\n")
 			yamlMap(b, x, indent+2, false)
@@ -108,8 +122,19 @@ func yamlSeq(b *strings.Builder, s []any, indent int, inline bool) {
 	}
 }
 
+// Plain is a scalar written as it is (a date, for instance).
+type Plain string
+
 func yamlScalar(v any) string {
 	switch x := v.(type) {
+	case nil:
+		return "null"
+	case Plain:
+		return string(x)
+	case *big.Int:
+		return x.String()
+	case float64:
+		return yamlFloat(x)
 	case bool:
 		if x {
 			return "true"
@@ -122,7 +147,7 @@ func yamlScalar(v any) string {
 	case string:
 		return yamlString(x)
 	}
-	panic(fmt.Sprintf("render: cannot write %T as YAML", v))
+	panic(fmt.Sprintf("pyyaml: cannot write %T as YAML", v))
 }
 
 // The implicit resolvers of PyYAML's Resolver, as (tag, regexp, first characters); a plain scalar that matches one is not a str.
@@ -300,4 +325,53 @@ func yamlDouble(s string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+// yamlFloat is PyYAML's represent_float: Python's repr, lower case, with ".0" before an exponent that has no point.
+func yamlFloat(f float64) string {
+	switch {
+	case math.IsNaN(f):
+		return ".nan"
+	case math.IsInf(f, 1):
+		return ".inf"
+	case math.IsInf(f, -1):
+		return "-.inf"
+	}
+	str := strconv.FormatFloat(f, 'e', -1, 64) // d.ddde±XX
+	mant, expS, _ := strings.Cut(str, "e")
+	exp, _ := strconv.Atoi(expS)
+	neg := strings.HasPrefix(mant, "-")
+	digits := strings.Replace(strings.TrimPrefix(mant, "-"), ".", "", 1)
+	var out string
+	switch {
+	case exp < -4 || exp >= 16:
+		out = digits[:1]
+		if len(digits) > 1 {
+			out += "." + digits[1:]
+		}
+		sign := "+"
+		if exp < 0 {
+			sign, exp = "-", -exp
+		}
+		out += fmt.Sprintf("e%s%02d", sign, exp)
+	case exp >= 0:
+		for len(digits) < exp+1 {
+			digits += "0"
+		}
+		out = digits[:exp+1] + "."
+		if rest := digits[exp+1:]; rest != "" {
+			out += rest
+		} else {
+			out += "0"
+		}
+	default:
+		out = "0." + strings.Repeat("0", -exp-1) + digits
+	}
+	if neg {
+		out = "-" + out
+	}
+	if !strings.Contains(out, ".") && strings.Contains(out, "e") {
+		out = strings.Replace(out, "e", ".0e", 1)
+	}
+	return out
 }

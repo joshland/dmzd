@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-package render
+package pyyaml
 
 import (
+	"bytes"
+	"encoding/json"
+	"math/big"
 	"math/rand"
 	"os/exec"
 	"strings"
@@ -15,13 +18,13 @@ func TestYamlDump_Shapes(t *testing.T) {
 		in   any
 		want string
 	}{
-		{"knot", yobj{{"network", yobj{{"listen", []any{yobj{{"interface", []any{"127.0.0.1@5301"}}}}}}}, {"dnssec", yobj{{"enable", false}}}},
+		{"knot", Map{{"network", Map{{"listen", []any{Map{{"interface", []any{"127.0.0.1@5301"}}}}}}}, {"dnssec", Map{{"enable", false}}}},
 			"network:\n  listen:\n  - interface:\n    - 127.0.0.1@5301\ndnssec:\n  enable: false\n"},
-		{"empty", yobj{{"a", []any{}}, {"b", yobj{}}}, "a: []\nb: {}\n"},
-		{"quoted", yobj{{"a", "true"}, {"b", "12"}, {"c", ""}, {"d", "fe80::"}, {"e", "::1"}}, "a: 'true'\nb: '12'\nc: ''\nd: 'fe80::'\ne: ::1\n"},
-		{"nested seq", []any{[]any{"x", "y"}, yobj{{"k", "v"}, {"l", "w"}}}, "- - x\n  - y\n- k: v\n  l: w\n"},
+		{"empty", Map{{"a", []any{}}, {"b", Map{}}}, "a: []\nb: {}\n"},
+		{"quoted", Map{{"a", "true"}, {"b", "12"}, {"c", ""}, {"d", "fe80::"}, {"e", "::1"}}, "a: 'true'\nb: '12'\nc: ''\nd: 'fe80::'\ne: ::1\n"},
+		{"nested seq", []any{[]any{"x", "y"}, Map{{"k", "v"}, {"l", "w"}}}, "- - x\n  - y\n- k: v\n  l: w\n"},
 	} {
-		if got := yamlDump(tc.in); got != tc.want {
+		if got := Dump(tc.in); got != tc.want {
 			t.Errorf("%s: got %q want %q", tc.name, got, tc.want)
 		}
 	}
@@ -72,7 +75,7 @@ func yamlRandValue(r *rand.Rand, depth int) any {
 		}
 		return l
 	default:
-		o := yobj{}
+		o := Map{}
 		seen := map[string]bool{}
 		for i := r.Intn(4); i > 0; i-- {
 			k := yamlRandString(r)
@@ -80,50 +83,59 @@ func yamlRandValue(r *rand.Rand, depth int) any {
 				continue
 			}
 			seen[k] = true
-			o = append(o, ykv{k, yamlRandValue(r, depth-1)})
+			o = append(o, KV{K: k, V: yamlRandValue(r, depth-1)})
 		}
 		return o
 	}
 }
 
 // TestYamlDump_DifferentialPyYAML compares the emitter with yaml.dump(SafeDumper, sort_keys=False, default_flow_style=False) on random
-// structures (R-DNS-20). The input is JSON; a Python dict keeps its order.
+// structures. Mappings travel as {"$m": [[key, value], ...]} so that the order survives JSON.
 func TestYamlDump_DifferentialPyYAML(t *testing.T) {
 	if out, err := exec.Command("python3", "-c", "import yaml").CombinedOutput(); err != nil {
 		t.Skipf("python3 with PyYAML not available: %v %s", err, out)
 	}
 	r := rand.New(rand.NewSource(7))
 	var docs []any
-	var js []string
+	var js []any
 	for i := 0; i < 3000; i++ {
 		v := yamlRandValue(r, 4)
-		if _, ok := v.(yobj); !ok {
-			v = yobj{{"root", v}}
+		if _, ok := v.(Map); !ok {
+			v = Map{{"root", v}}
 		}
 		docs = append(docs, v)
-		js = append(js, jsonIndent(yamlToJSON(v)))
+		js = append(js, toJSONTree(v))
+	}
+	in, err := json.Marshal(js)
+	if err != nil {
+		t.Fatal(err)
 	}
 	script := `
 import sys, json, yaml
+def conv(o):
+    if isinstance(o, dict) and "$m" in o:
+        return {k: conv(v) for k, v in o["$m"]}
+    if isinstance(o, list):
+        return [conv(x) for x in o]
+    return o
 class D(yaml.SafeDumper): pass
-for doc in json.load(sys.stdin):
-    print(json.dumps(yaml.dump(doc, Dumper=D, sort_keys=False, default_flow_style=False)))
+out = [yaml.dump(conv(doc), Dumper=D, sort_keys=False, default_flow_style=False) for doc in json.load(sys.stdin)]
+print(json.dumps(out))
 `
 	cmd := exec.Command("python3", "-I", "-c", script)
-	cmd.Stdin = strings.NewReader("[" + strings.Join(js, ",") + "]")
-	out, err := cmd.CombinedOutput()
+	cmd.Stdin = bytes.NewReader(in)
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("python: %v\n%s", err, out)
+		t.Fatalf("python: %v", err)
 	}
-	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-	if len(lines) != len(docs) {
-		t.Fatalf("python wrote %d documents, want %d: %s", len(lines), len(docs), out)
+	var want []string
+	if err := json.Unmarshal(out, &want); err != nil || len(want) != len(docs) {
+		t.Fatalf("python answer: %v (%d documents)", err, len(want))
 	}
 	bad := 0
 	for i, d := range docs {
-		want := testPyJSONString(t, lines[i])
-		if got := yamlDump(d); got != want {
-			t.Errorf("doc %d: got %q want %q\ninput %s", i, got, want, js[i])
+		if got := Dump(d); got != want[i] {
+			t.Errorf("doc %d: got %q want %q\ninput %s", i, got, want[i], js[i])
 			if bad++; bad > 5 {
 				t.Fatal("too many differences")
 			}
@@ -131,21 +143,29 @@ for doc in json.load(sys.stdin):
 	}
 }
 
-// yamlToJSON maps a yobj tree to jobj for JSON writing.
-func yamlToJSON(v any) any {
+func toJSONTree(v any) any {
 	switch x := v.(type) {
-	case yobj:
-		o := jobj{}
+	case Map:
+		pairs := make([]any, 0, len(x))
 		for _, kv := range x {
-			o = append(o, jkv{kv.K, yamlToJSON(kv.V)})
+			pairs = append(pairs, []any{kv.K, toJSONTree(kv.V)})
 		}
-		return o
+		return map[string]any{"$m": pairs}
 	case []any:
-		l := []any{}
-		for _, e := range x {
-			l = append(l, yamlToJSON(e))
+		l := make([]any, len(x))
+		for i, e := range x {
+			l[i] = toJSONTree(e)
 		}
 		return l
 	}
 	return v
+}
+
+// TestDump_ConfigScalars covers what a gateway.yml dump needs beyond strings: null, floats, big integers, plain dates and integer keys.
+func TestDump_ConfigScalars(t *testing.T) {
+	got := Dump(Map{{"a", nil}, {"b", 1.5}, {"c", 1e16}, {"d", 0.00001}, {"e", new(big.Int).Lsh(big.NewInt(1), 70)}, {"f", Plain("2001-12-14")}, {int64(5), "x"}, {"g", -2.0}})
+	want := "a: null\nb: 1.5\nc: 1.0e+16\nd: 1.0e-05\ne: 1180591620717411303424\nf: 2001-12-14\n5: x\ng: -2.0\n"
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
 }

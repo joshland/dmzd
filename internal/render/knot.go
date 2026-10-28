@@ -5,6 +5,7 @@ package render
 import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pyyaml"
 )
 
 // Knot Resolver 6, the private recursive backend behind dnsdist (R-DNS-20): /etc/knot-resolver/config.yaml.
@@ -18,22 +19,22 @@ const (
 
 func init() { Register("knot", renderKnot) }
 
-func knotBuild(m *model.Model) yobj {
+func knotBuild(m *model.Model) pyyaml.Map {
 	c := m.DnsConf
-	cfg := yobj{
-		{"logging", yobj{{"level", "notice"}, {"target", "syslog"}}},
-		{"network", yobj{{"listen", []any{yobj{{"interface", []any{"127.0.0.1@" + knotPort}}}}}}},
-		{"local-data", yobj{{"addresses", yobj{{dnsHealthName, "127.0.0.1"}}}}},
-	}
+	cfg := pyyaml.M(
+		"logging", pyyaml.M("level", "notice", "target", "syslog"),
+		"network", pyyaml.M("listen", []any{pyyaml.M("interface", []any{"127.0.0.1@" + knotPort})}),
+		"local-data", pyyaml.M("addresses", pyyaml.M(dnsHealthName, "127.0.0.1")),
+	)
 	if !c.Dnssec {
-		cfg = append(cfg, ykv{"dnssec", yobj{{"enable", false}}})
+		cfg = append(cfg, pyyaml.KV{K: "dnssec", V: pyyaml.M("enable", false)})
 	}
 	if c.Mode == "forward" && len(c.Servers) > 0 {
 		servers := []any{}
 		for _, a := range c.Servers {
 			servers = append(servers, a.String())
 		}
-		cfg = append(cfg, ykv{"forward", []any{yobj{{"subtree", "."}, {"servers", servers}}}})
+		cfg = append(cfg, pyyaml.KV{K: "forward", V: []any{pyyaml.M("subtree", ".", "servers", servers)}})
 	}
 	return cfg
 }
@@ -46,7 +47,7 @@ func renderKnot(m *model.Model, p *plan.Plan) {
 		return
 	}
 	p.AddPackage("knot-resolver")
-	p.AddFile(knotConf, knotHeader+yamlDump(knotBuild(m)), plan.Component("dns"), plan.Notify("restart knot-resolver"),
+	p.AddFile(knotConf, knotHeader+pyyaml.Dump(knotBuild(m)), plan.Component("dns"), plan.Notify("restart knot-resolver"),
 		plan.Validate("kresctl validate %s"))
 	p.AddService(knotService, "dns", true, "started")
 }
