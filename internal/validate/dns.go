@@ -112,12 +112,10 @@ func checkDNS(cfg dict) []string {
 					if ip := get(peer, "ip"); truthy(ip) {
 						vals = append(vals, pystr(ip)+"/32")
 					}
-					if rp, ok := get(peer, "remote_prefixes").(any); ok {
-						switch rp.(type) {
-						case []any, string, dict:
-							items, _ := iterate(rp)
-							vals = append(vals, items...)
-						}
+					switch rp := get(peer, "remote_prefixes").(type) {
+					case []any, string, dict:
+						items, _ := iterate(rp)
+						vals = append(vals, items...)
 					}
 					for _, v := range vals {
 						if !truthy(v) {
