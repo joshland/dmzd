@@ -350,7 +350,7 @@
       "component": "network",
       "enabled": false,
       "name": "dmz-he-update.timer",
-      "state": "stopped"
+      "state": null
     },
     {
       "component": "hold",
