@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Builds the centos packages of dmzd into /out. From the repository root:  docker build -f packaging/docker/Dockerfile.centos -t dmzd-pkg-centos .
+#                                                                     docker run --rm -v "$PWD/dist/centos:/out" dmzd-pkg-centos
+FROM quay.io/centos/centos:stream9
+ARG GO_VERSION=1.27.0
+RUN dnf -y install epel-release && dnf -y install rpm-build git make python3 tar gzip ca-certificates && dnf -y install --allowerasing curl && dnf clean all
+RUN arch=$(uname -m); case "$arch" in x86_64) a=amd64;; aarch64) a=arm64;; *) echo "unsupported $arch"; exit 1;; esac; \
+    curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-$a.tar.gz" | tar -C /usr/local -xz
+ENV PATH=/usr/local/go/bin:$PATH
+COPY . /src
+WORKDIR /src
+CMD d=$(mktemp -d) && python3 packaging/gen-metadata.py centos --rpm-dir $d && rpmbuild -bb --build-in-place --define "_topdir /root/rpmbuild" --define "dmz_inc $d" packaging/rpm/dmzd.spec && mkdir -p /out && cp /root/rpmbuild/RPMS/*/*.rpm /out/ && ls -l /out

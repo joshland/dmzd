@@ -11,3 +11,5 @@ renders (`dmz-vpn@.service`, `dmz-ha-guard.service`, `dmz-he-update.service`) ca
 `/usr/bin/dmzctl`. There is no `dmzd.service` yet: the daemon arrives with the API (PLAN.md, after parity).
 
 `makepkg` is not run in CI (there is none yet); `go build` of the same commands is covered by `make build`.
+
+Other distributions: see [../README.md](../README.md).

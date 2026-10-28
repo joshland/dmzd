@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Builds the debian packages of dmzd into /out. From the repository root:  docker build -f packaging/docker/Dockerfile.debian -t dmzd-pkg-debian .
+#                                                                     docker run --rm -v "$PWD/dist/debian:/out" dmzd-pkg-debian
+FROM debian:trixie
+ARG GO_VERSION=1.27.0
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential debhelper devscripts fakeroot dpkg-dev git make python3 ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN arch=$(uname -m); case "$arch" in x86_64) a=amd64;; aarch64) a=arm64;; *) echo "unsupported $arch"; exit 1;; esac; \
+    curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-$a.tar.gz" | tar -C /usr/local -xz
+ENV PATH=/usr/local/go/bin:$PATH
+COPY . /src
+WORKDIR /src
+CMD cp -r packaging/debian debian && python3 packaging/gen-metadata.py debian --debian-dir debian && dpkg-buildpackage -us -uc -b && mkdir -p /out && cp ../*.deb /out/ && ls -l /out

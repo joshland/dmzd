@@ -1,0 +1,24 @@
+Source: dmzd
+Section: net
+Priority: optional
+Maintainer: Joshua Schmidlkofer <joshua@ashbyte.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://git.ashbyte.com/Firewallers/dmzd
+
+Package: dmzd
+Architecture: any
+Depends: ${misc:Depends}, @DEPENDS@
+Recommends: @RECOMMENDS@
+Suggests: @SUGGESTS@
+Description: firewall and router configuration daemon and tools
+ dmzd renders and applies a firewall/router configuration. The package holds
+ dmzd, dmzctl, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and dmz-witness.
+
+Package: dmzd-features
+Architecture: all
+Depends: ${misc:Depends}, dmzd (= ${source:Version}), @FEATURES@
+Description: dmzd with every feature dependency
+ Meta package: DHCP, DNS, high availability, single-IP HA, routing and VPN
+ tools for a box that may run any mode of dmzd.

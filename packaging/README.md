@@ -1,0 +1,55 @@
+# Packages
+
+dmzd is packaged for Arch, Debian, Ubuntu, Fedora and CentOS Stream 9. Each build runs in a container, so nothing is installed on the build box.
+
+| Path | What |
+|---|---|
+| `deps.tsv` | the one list of dependencies, by tier and distribution (renders `docs/DEPENDENCIES.md` through `tools/gen-deps.py`) |
+| `gen-metadata.py` | reads `deps.tsv`; writes the Debian `control` and `changelog` and the RPM `Requires` include files, so the lists cannot drift |
+| `arch/` | `PKGBUILD`, the tmpfiles.d snippet (shared by all packages) |
+| `debian/` | debhelper-compat 13 source package (`control.in` becomes `control` per distribution, `changelog` is generated) |
+| `rpm/dmzd.spec` | the spec for Fedora and CentOS Stream 9 |
+| `docker/` | one `Dockerfile.<distro>` per target; each installs the build tools and the official Go tarball (`--build-arg GO_VERSION=`; go.mod needs Go 1.27, newer than any distribution ships), builds, and leaves the packages in `/out` |
+| `check-deps.sh` | asks the distribution's package manager whether every name in its `deps.tsv` column resolves |
+| `build.sh` | builds one or all targets with docker (or podman) |
+| `ci/release.yml` | release workflow skeleton, not active |
+
+## Package sets
+
+- `dmzd`: the programs (`dmzd`, `dmzctl`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmz-witness`; those that exist in `cmd/`) in `/usr/bin`, the
+  tmpfiles.d snippet, README and LICENSE, and the directories `/etc/dmz`, `/usr/lib/dmz/ha`, `/var/lib/dmz`. Depends on the always-needed tier of `deps.tsv`;
+  recommends the DHCP and DNS packages, suggests the HA, routing and VPN ones (Arch: optdepends).
+- `dmzd-features`: a meta package that depends on `dmzd` and on every feature tier, for a box that may run any mode.
+
+The binaries are static (`CGO_ENABLED=0`) and carry the version from `internal/version/version.go` (`-X .../internal/version.Version`).
+
+## Build one distribution
+
+    make package-debian           # or packaging/build.sh debian   (arch, debian, ubuntu, fedora, centos, all)
+    DOCKER=podman packaging/build.sh fedora
+
+The packages land in `dist/<distro>/` (git-ignored). `make packages` builds all five.
+
+## Verify the dependency names
+
+Names suffixed `?` in `deps.tsv` are not verified yet. In a container of the distribution (needs network):
+
+    docker run --rm --entrypoint sh dmzd-pkg-debian packaging/check-deps.sh
+
+It prints `name  ok|MISSING` for every name of that distribution's column and always exits 0. Fix a wrong name in `deps.tsv`, drop its `?`, and run
+`tools/gen-deps.py`. (CentOS: EPEL is enabled in its image; some names come from EPEL.)
+
+## Open point: the apply engine
+
+The apply engine installs feature packages only on Arch (R-APPLY-3). Other distributions are the open decision Q-PKG-1. These packages install the
+binaries and the base dependencies; `dmzctl apply` refuses on other distributions until the engine learns apt and dnf.
+
+## CI
+
+There is none yet ("CI will be added later"). `ci/release.yml` is a skeleton: a matrix over the five targets that runs `packaging/build.sh` and uploads
+`dist/<distro>/` as artefacts on a version tag. To enable it: register a docker-capable runner, copy it to `.forgejo/workflows/release.yml`, push a `v*` tag.
+
+## Tested
+
+Metadata generation, the shell and Python syntax, and the go build lines are exercised without containers; the container builds, `dpkg-buildpackage` and
+`rpmbuild` need someone who can run docker.
