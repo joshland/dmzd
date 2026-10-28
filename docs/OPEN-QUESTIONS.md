@@ -9,8 +9,6 @@ None (2026-10-27).
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| Id | Status | Question | What is needed |
-|---|---|---|---|
 
 ## Decided
 

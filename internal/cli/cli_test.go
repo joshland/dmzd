@@ -270,7 +270,7 @@ func TestApplyRecap_RAPPLY47(t *testing.T) {
 		t.Skip("openssl not installed (the console key is made with it)")
 	}
 	c, out, errb, _ := testCtx()
-	c.Runner = apply.OSRunner{} // the key files must really appear for the second apply to find them
+	c.Runner = apply.OSRunner{}                                                        // the key files must really appear for the second apply to find them
 	env := map[string]string{"DMZ_ROOT": root, "DMZ_APPLY_VARS": "dmz_validate=false"} // no root here: nft -c cannot run
 	c.Env = func(k string) string { return env[k] }
 	if code := Execute(c, Root("dmzctl"), []string{"-c", cfg, "apply"}); code != 0 {
