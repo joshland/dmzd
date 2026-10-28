@@ -144,10 +144,8 @@ func validateMulti(cfg dict, lans []any) []string {
 			var x any
 			if l, ok := get(e, "to_local").([]any); ok {
 				x = l
-			} else if v := get(fw, "lan_to_local"); truthy(v) {
-				x = v
 			} else {
-				x = []any{"ssh"}
+				x = svcList(get(fw, "lan_to_local"), []any{"ssh"})
 			}
 			if pyIn("ssh", x) {
 				anySSH = true

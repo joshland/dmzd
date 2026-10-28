@@ -47,7 +47,7 @@ func (r *run) checkVPN(raw any) {
 
 	takeNS := func(name any, path string) bool {
 		s := pystr(name)
-		if !reNS.MatchString(s) || isReserved(s) {
+		if !matchStr(reNS, name) || isReserved(s) {
 			r.err(path, "invalid namespace name '"+s+"' (lowercase letters/digits/hyphen, max 12 chars, not a reserved word)")
 			return false
 		}
@@ -114,7 +114,7 @@ func (r *run) checkVPN(raw any) {
 			}
 			r.unknown(tp, t, tunnelKeys)
 			tnameV := get(t, "name")
-			if !truthy(tnameV) || !reIfname.MatchString(pystr(tnameV)) || isReserved(pystr(tnameV)) {
+			if !truthy(tnameV) || !matchStr(reIfname, tnameV) || isReserved(pystr(tnameV)) {
 				r.err(tp+".name", "required, valid interface name, not a reserved word")
 				continue
 			}
@@ -201,7 +201,7 @@ func (r *run) checkVPN(raw any) {
 				}
 				r.unknown(pp, pr, peerKeys)
 				pn := get(pr, "name")
-				if !truthy(pn) || !reHostname.MatchString(pystr(pn)) {
+				if !truthy(pn) || !matchStr(reHostname, pn) {
 					r.err(pp+".name", "required, lowercase letters/digits/hyphens")
 				} else {
 					pp = fmt.Sprintf("%s.peers[%s]", tp, pystr(pn))

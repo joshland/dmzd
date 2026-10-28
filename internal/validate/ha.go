@@ -56,8 +56,10 @@ func (r *run) checkHA() {
 	if !intIn(getd(ha, "vrid", int64(10)), 1, 255) {
 		r.err("ha.vrid", "must be an integer 1-255")
 	}
-	if !truthy(get(ha, "auth_pass_file")) {
+	if apf := get(ha, "auth_pass_file"); !truthy(apf) {
 		r.err("ha.auth_pass_file", "required")
+	} else if nonstr(apf) {
+		r.err("ha.auth_pass_file", mustBeString)
 	}
 	if !isBool(getd(ha, "preempt", true)) {
 		r.err("ha.preempt", "must be true or false")
@@ -165,10 +167,7 @@ func (r *run) checkHAShared(vip dict) bool {
 		r.err("wan.ipv6", "not allowed with ha.wan.shared yet (no IPv6 on the shared WAN, SPEC 9.9 non-goals)")
 	}
 	if truthy(get(vip, "secondary")) {
-		items, ok := iterate(get(vip, "secondary"))
-		if !ok {
-			r.err("ha.vip.secondary", "must be a list")
-		}
+		items, _ := iterate(get(vip, "secondary")) // a non-list is reported by checkSecondaries
 		for i, v := range items {
 			if res := parseIface4(v); res.err == "" && r.lanAddr != nil && res.v.net != r.lanAddr.net {
 				r.err(fmt.Sprintf("ha.vip.secondary[%d]", i), pystr(v)+" is not on the LAN; WAN-side shared addresses are not allowed with ha.wan.shared")
@@ -186,7 +185,7 @@ func (r *run) checkHAShared(vip dict) bool {
 	}
 	under := pystr(underRaw)
 	r.underRaw = underRaw
-	if !reIfname.MatchString(under) {
+	if !matchStr(reIfname, underRaw) {
 		r.err("ha.wan.underlay_name", "invalid interface name '"+under+"' (at most 15 characters; the default is wan.name plus 'p')")
 	} else if pyEq(underRaw, r.wanNameAny()) {
 		r.err("ha.wan.underlay_name", "must differ from wan.name")
@@ -286,7 +285,7 @@ func (r *run) checkHAShared(vip dict) bool {
 		w := get(tb, "window")
 		if w == nil {
 			r.err("ha.takeback.window", "required with mode 'window' (HH:MM-HH:MM, local time, may wrap midnight)")
-		} else if mt := reWindow.FindStringSubmatch(pystr(w)); mt == nil {
+		} else if mt := windowMatch(w); mt == nil {
 			r.err("ha.takeback.window", "'"+pystr(w)+"' is not HH:MM-HH:MM")
 		} else if mt[1] == mt[3] && mt[2] == mt[4] {
 			r.err("ha.takeback.window", "start and end are the same")
