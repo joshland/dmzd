@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package haguardd
+
+import (
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"strconv"
+	"sync"
+	"syscall"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+)
+
+// Options are the daemon's seams; the zero value is the real daemon.
+type Options struct {
+	Clock   ha.Clock
+	Signals <-chan os.Signal // SIGHUP reloads, SIGTERM stops
+	Stderr  io.Writer
+	Exec    ExecFunc                                // ping and conntrackd
+	Listen  func(addr string) (net.Listener, error) // the sync server's listener, default tcp
+	Notify  func(msg string)                        // sd_notify, default NOTIFY_SOCKET
+	Started func(g *ha.Guard)                       // called once the guard is built (tests)
+}
+
+// Main runs the real daemon: signals are installed first, so a reload never kills a starting guard (11.3).
+func Main() int {
+	ch := make(chan os.Signal, 8)
+	signal.Notify(ch, syscall.SIGHUP, syscall.SIGTERM)
+	return Run(Options{Signals: ch})
+}
+
+// SdNotify sends msg to $NOTIFY_SOCKET (a leading @ is an abstract socket); failures are ignored.
+func SdNotify(msg string) {
+	addr := os.Getenv("NOTIFY_SOCKET")
+	if addr == "" {
+		return
+	}
+	if addr[0] == '@' {
+		addr = "\x00" + addr[1:]
+	}
+	c, err := net.Dial("unixgram", addr)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	_, _ = c.Write([]byte(msg))
+}
+
+// Run is dmz-ha-guard: the exit status.
+func Run(o Options) int {
+	if o.Stderr == nil {
+		o.Stderr = os.Stderr
+	}
+	if o.Clock == nil {
+		o.Clock = ha.RealClock{}
+	}
+	if o.Listen == nil {
+		o.Listen = func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
+	}
+	if o.Notify == nil {
+		o.Notify = SdNotify
+	}
+	die := func(f string, a ...any) int {
+		fmt.Fprintf(o.Stderr, "dmz-ha-guard: "+f+"\n", a...)
+		return 1
+	}
+	m, err := LoadConfig()
+	if err != nil {
+		return die("%v", err)
+	}
+	cfg, keyFile, err := BuildConfig(m)
+	if err != nil {
+		return die("%v", err)
+	}
+	key, err := LoadKey(keyFile)
+	if err != nil {
+		return die("%v", err)
+	}
+
+	sys := NewSystem(net.JoinHostPort(cfg.HAPeer, strconv.Itoa(cfg.SyncPort)), o.Stderr)
+	if o.Exec != nil {
+		sys.Exec = o.Exec
+	}
+	g := ha.NewGuard(cfg, key, o.Clock, sys)
+	if o.Started != nil {
+		o.Started(g)
+	}
+
+	var mu sync.Mutex // the current address and the running sync server
+	var srv *syncServer
+	addr := net.JoinHostPort(cfg.HAAddr, strconv.Itoa(cfg.SyncPort))
+	var ctl *controlServer
+	stop := make(chan struct{})
+	var stopOnce sync.Once
+	fatal := false
+	halt := func() { stopOnce.Do(func() { close(stop) }) }
+
+	// The listener is retried every loop turn until the HA address exists (networkd may not have configured it yet): the node stays held meanwhile.
+	g.Listener = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		ln, err := o.Listen(addr)
+		if err != nil {
+			return err
+		}
+		srv = serveSync(ln, g)
+		return nil
+	}
+	g.Ready = func() {
+		c, err := listenControl(paths.RP(paths.HAGuardSocket), g)
+		if err != nil {
+			sys.Log("cannot bind " + paths.HAGuardSocket + ": " + err.Error())
+			mu.Lock()
+			fatal = true
+			mu.Unlock()
+			halt()
+			return
+		}
+		mu.Lock()
+		ctl = c
+		mu.Unlock()
+		o.Notify("READY=1")
+	}
+
+	sigDone := make(chan struct{})
+	go func() {
+		defer close(sigDone)
+		for {
+			select {
+			case <-stop:
+				return
+			case s := <-o.Signals:
+				switch s {
+				case syscall.SIGTERM, syscall.SIGINT:
+					g.Stop() // a stop is not a failed takeback (R-SW-21)
+					halt()
+					return
+				case syscall.SIGHUP:
+					// The whole reload holds mu: the listener hook cannot bind the old address between Reload and the rebind.
+					mu.Lock()
+					reload(g, sys, func(newAddr string) {
+						addr = newAddr
+						if srv != nil {
+							srv.close()
+							srv = nil
+						}
+					})
+					mu.Unlock()
+				}
+			}
+		}
+	}()
+
+	g.Run(stop)
+	halt()
+	<-sigDone
+	mu.Lock()
+	defer mu.Unlock()
+	if srv != nil {
+		srv.close()
+	}
+	if ctl != nil {
+		ctl.close()
+	}
+	if fatal {
+		return 1
+	}
+	return 0
+}
+
+// reload is SIGHUP (R-SW-22): the config and the key are read again; whatever is wrong refuses the reload and the running settings stay.
+func reload(g *ha.Guard, sys *System, rebind func(addr string)) {
+	refuse := func(f string, a ...any) { sys.Log("reload refused, " + fmt.Sprintf(f, a...)) }
+	m, err := LoadConfig()
+	if err != nil {
+		refuse("the config does not load: %v", err)
+		return
+	}
+	cfg, keyFile, err := BuildConfig(m)
+	if err != nil {
+		refuse("ha.wan.shared is not configured any more (the running settings stay)")
+		return
+	}
+	key, err := LoadKey(keyFile)
+	if err != nil {
+		refuse("%v", err)
+		return
+	}
+	if _, err := g.Reload(cfg, key); err != nil {
+		return
+	}
+	sys.SetPeer(net.JoinHostPort(cfg.HAPeer, strconv.Itoa(cfg.SyncPort)))
+	if g.NeedRebind() {
+		rebind(net.JoinHostPort(cfg.HAAddr, strconv.Itoa(cfg.SyncPort)))
+	}
+}
