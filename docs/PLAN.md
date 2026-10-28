@@ -75,6 +75,11 @@ overlay as the pair's control plane (Q-FEAT-4), the API, alerting (PLATFORM-ALER
 providers (Q-FEAT-1), LAN IPv6 by prefix delegation (Q-FEAT-3), the WebUI and Terraform provider, ACME and DDNS, upgrades. DHCP relays (Q-FEAT-2) and Tailscale
 are in the Next tier.
 
+## Feature wishes (owner, not scheduled; each needs a requirement and decision first)
+
+- IP ranges support (address ranges, not only CIDRs, wherever the config takes addresses).
+- Port ranges in rules.
+
 ## Decisions that apply to dmzd only (deviations from the reference)
 
 Listed in docs/DEVIATIONS.md when implemented: Q-APPLY-8 (apply-engine defects), Q-CLI-3 (strict enrolment decoding), Q-FW-4 (explain agrees with nft, where the
