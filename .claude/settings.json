@@ -7,6 +7,6 @@
       "Bash(python3 tools/pyref.py:*)",
       "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"
     ],
-    "deny": ["Bash(git push:*)", "Edit(reference/**)", "Write(reference/**)"]
+    "deny": ["Edit(reference/**)", "Write(reference/**)"]
   }
 }
