@@ -57,6 +57,7 @@ Writing the formula's copy is the owner's instruction for this directory only; c
 
 - Commit in small, reviewable steps; one task of docs/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
 - Committing is allowed without asking. Never push without the owner's explicit approval. CI will be added later.
+- Every agent run that only watches (dispatch, wait, fetch of a CI or rig run, polling a long job) is handed to a Haiku subagent at low effort (`model: haiku`, `effort: low`) with the exact commands from docs/RIG-ACCESS.md; the lead reads its short report. Waiting on our own subagents needs no polling: their completion notifies the lead.
 - The rig runners now belong to the organization and the rigs are shared with the Ansible formula. Never dispatch a rig job or workflow without asking the owner first.
 
 ## Versioning
