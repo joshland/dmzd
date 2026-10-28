@@ -67,6 +67,7 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
   underlay rule because its conntrack entry for the flow is gone (a mass userspace conntrack delete, process not yet identified), dmzd failed the barrier in 6 of 6 runs
   before the conntrack listeners were added and passed it in 4 of 5 after, the formula passed 2 of 2 (Q-RIG-3 in the formula's `docs/decision/`). Open: the rig VLAN path (owner), the W deleter (kprobe on
   `nf_ct_delete`), the `SW12.*.garp-isp` 3-vs-4 count. Parity needs V and W green.
+- [ ] **T14 Tests** (docs/TESTING.md): the TEST-MAP of the formula's tests, the Go port of the missing ones, differential fuzzing against `tools/pyref.py`, netns tests, a rig smoke subset, then the soak and torture tests (cliw and cli1 over the VLAN trunk NICs).
 
 ## After parity (Core tier; PLATFORM-SPEC 16 and 19)
 
