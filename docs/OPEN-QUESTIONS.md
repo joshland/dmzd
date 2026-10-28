@@ -7,10 +7,10 @@ list is `../dmz-formula/docs/OPEN-QUESTIONS.md`.
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-None (2026-10-27).
-
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-PKG-1](decision/Q-PKG-1.md) | open | the apply engine on Debian, Ubuntu, Fedora, CentOS | which distributions first; engine support per distribution (recommended) |
+| [Q-RIG-2](decision/Q-RIG-2.md) | open | where the dmzd rig harness and workflows live (blocks T13) | A: an `impl` input in the formula's harness (recommended for the transition), B: a copy in dmzd, or C |
 
 ## Decided
 

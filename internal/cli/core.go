@@ -19,6 +19,46 @@ type ApplyOpts struct {
 	Check        bool
 	Tags         []string
 	ForceNetwork bool
+	// Vars are the role switches of R-APPLY-2 as `dmz_...=value` (the formula passed them with `ansible-playbook -e`): from `-e/--extra-vars`
+	// and from $DMZ_APPLY_VARS (comma separated). A harness that must keep /etc/resolv.conf alone sets DMZ_APPLY_VARS=dmz_manage_resolv_conf=false.
+	Vars []string
+}
+
+// applyVars sets the switches named by `dmz_...=value` entries on the engine options.
+func applyVars(opt *apply.Options, vars []string) error {
+	for _, v := range vars {
+		name, val, ok := strings.Cut(strings.TrimSpace(v), "=")
+		if !ok || name == "" {
+			return Errorf("bad variable %q (use dmz_manage_resolv_conf=false)", v)
+		}
+		var b bool
+		switch strings.ToLower(strings.TrimSpace(val)) {
+		case "true", "yes", "1", "on":
+			b = true
+		case "false", "no", "0", "off":
+		default:
+			return Errorf("%s: %q is not true or false", name, val)
+		}
+		switch strings.TrimSpace(name) {
+		case "dmz_manage_services":
+			opt.ManageServices = b
+		case "dmz_manage_packages":
+			opt.ManagePackages = b
+		case "dmz_rename_links":
+			opt.RenameLinks = b
+		case "dmz_manage_resolv_conf":
+			opt.ManageResolvConf = b
+		case "dmz_validate":
+			opt.Validate = b
+		case "dmz_set_owner":
+			opt.SetOwner = b
+		case "dmz_force_network":
+			opt.ForceNetwork = b
+		default:
+			return Errorf("unknown variable %q (known: dmz_manage_services, dmz_manage_packages, dmz_rename_links, dmz_manage_resolv_conf, dmz_validate, dmz_set_owner, dmz_force_network)", name)
+		}
+	}
+	return nil
 }
 
 // ApplyConfig validates the config at path, renders it and applies it with the engine (R-CLI-16; the formula ran the Ansible role). It returns
@@ -51,6 +91,13 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	opt.OSFamily = osFamily(c)
 	if root := c.Root(); root != "" { // a scratch root: files only (R-APPLY-2)
 		opt.Root, opt.ManageServices, opt.ManagePackages, opt.SetOwner, opt.ManageResolvConf = root, false, false, false, false
+	}
+	vars := o.Vars
+	if env := c.Env("DMZ_APPLY_VARS"); env != "" {
+		vars = append(strings.Split(env, ","), vars...)
+	}
+	if err := applyVars(&opt, vars); err != nil {
+		return c.Fail(err)
 	}
 	eng := apply.New(opt, apply.OSFS{Root: opt.Root, NoChown: !opt.SetOwner}, c.Runner, apply.Input{Plan: p, Extras: apply.ExtrasFromModel(m)}, c.Stderr)
 	rep, err := eng.Apply(c.Ctx)
@@ -105,9 +152,10 @@ func CoreCommands() []*Spec {
 				{Names: []string{"--check"}, Dest: "check", Kind: Bool, Help: "show what would change; change nothing"},
 				{Names: []string{"--tags"}, Dest: "tags", Kind: String, Help: "only these components: network,firewall,dhcp,dns,vpn,ha,bird"},
 				{Names: []string{"--force-network"}, Dest: "force-network", Kind: Bool, Help: "allow deleting the link the management session uses"},
+				{Names: []string{"-e", "--extra-vars"}, Dest: "extra-vars", Kind: Append, Metavar: "VAR=VALUE", Help: "a role switch, e.g. dmz_manage_resolv_conf=false (also $DMZ_APPLY_VARS, comma separated)"},
 			},
 			Run: func(c *Ctx, a *Args) int {
-				o := ApplyOpts{Check: a.Bool("check"), ForceNetwork: a.Bool("force-network")}
+				o := ApplyOpts{Check: a.Bool("check"), ForceNetwork: a.Bool("force-network"), Vars: a.List("extra-vars")}
 				if t := a.Str("tags"); t != "" {
 					o.Tags = strings.Split(t, ",")
 				}

@@ -242,3 +242,18 @@ func TestUnifiedDiff(t *testing.T) {
 		t.Errorf("no change: %q", got)
 	}
 }
+
+func TestApplyVars_RAPPLY2(t *testing.T) {
+	opt := apply.DefaultOptions()
+	if err := applyVars(&opt, []string{"dmz_manage_resolv_conf=false", "dmz_rename_links=true", " dmz_validate = no "}); err != nil {
+		t.Fatal(err)
+	}
+	if opt.ManageResolvConf || !opt.RenameLinks || opt.Validate {
+		t.Errorf("%+v", opt)
+	}
+	for _, bad := range []string{"dmz_bogus=true", "dmz_validate=maybe", "novalue"} {
+		if err := applyVars(&opt, []string{bad}); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
