@@ -93,6 +93,9 @@ func isStr(v any, opts ...string) bool {
 	return false
 }
 
+// nonstr is _nonstr: a value given where the spec says string that is not one (R-CFG-4, Q-CFG-3). Null is left to its own rules.
+func nonstr(v any) bool { _, ok := v.(string); return v != nil && !ok }
+
 func isBool(v any) bool { _, ok := v.(bool); return ok }
 
 // pyEq is Python's == for loaded values.
@@ -306,3 +309,20 @@ func pyFloat(f float64) string {
 }
 
 func emptyDictNew() dict { return config.NewMap() }
+
+// isAbs is `isinstance(v, str) and os.path.isabs(v)`.
+func isAbs(v any) bool { return hasPrefixStr(v, "/") }
+
+func hasPrefixStr(v any, prefix string) bool {
+	s, ok := v.(string)
+	return ok && strings.HasPrefix(s, prefix)
+}
+
+// windowMatch is the takeback window pattern on a string value (nil for anything else).
+func windowMatch(v any) []string {
+	s, ok := v.(string)
+	if !ok {
+		return nil
+	}
+	return reWindow.FindStringSubmatch(s)
+}

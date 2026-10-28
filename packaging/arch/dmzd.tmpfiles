@@ -1,0 +1,5 @@
+# Runtime directories of dmzd (R-APPLY-12, 16-paths). /run is a tmpfs: the HA flags live there and a reboot clears them.
+d /run/dmz 0755 root root -
+d /var/lib/dmz 0755 root root -
+d /var/lib/dmz/vpn 0700 root root -
+d /var/lib/dmz/vpn/requests 0700 root root -

@@ -149,7 +149,12 @@ func splitNet(s string) (netip.Addr, int, bool) {
 	return a, bits, true
 }
 
+const mustBeString = "must be a string"
+
 func parseIface4(v any) result[iface] {
+	if nonstr(v) {
+		return result[iface]{err: mustBeString}
+	}
 	raw := pystr(v)
 	if !strings.Contains(raw, "/") {
 		return result[iface]{err: "expected address with prefix, e.g. 10.0.0.1/24"}
@@ -166,6 +171,9 @@ func parseIface4(v any) result[iface] {
 }
 
 func parseIface6(v any) result[iface] {
+	if nonstr(v) {
+		return result[iface]{err: mustBeString}
+	}
 	raw := pystr(v)
 	if !strings.Contains(raw, "/") {
 		return result[iface]{err: "expected address with prefix, e.g. 2001:db8:1::1/64"}
@@ -184,6 +192,9 @@ func parseIface6(v any) result[iface] {
 func addrErr(s string) string { return reprStr(s) + " does not appear to be an IPv4 or IPv6 address" }
 
 func parseIP4(v any) result[netip.Addr] {
+	if nonstr(v) {
+		return result[netip.Addr]{err: mustBeString}
+	}
 	s := pystrip(pystr(v))
 	a, ok := parseAnyAddr(s)
 	if !ok {
@@ -196,6 +207,9 @@ func parseIP4(v any) result[netip.Addr] {
 }
 
 func parseIP6(v any) result[netip.Addr] {
+	if nonstr(v) {
+		return result[netip.Addr]{err: mustBeString}
+	}
 	s := pystrip(pystr(v))
 	a, ok := parseAnyAddr(s)
 	if !ok {
@@ -208,6 +222,9 @@ func parseIP6(v any) result[netip.Addr] {
 }
 
 func parseAddr(v any) result[netip.Addr] {
+	if nonstr(v) {
+		return result[netip.Addr]{err: mustBeString}
+	}
 	s := pystrip(pystr(v))
 	a, ok := parseAnyAddr(s)
 	if !ok {
@@ -232,6 +249,9 @@ func parseNetAny(s string, strict bool) (netip.Prefix, string) {
 func parseNet4(v any) result[netip.Prefix] { return parseNet4s(v, true) }
 
 func parseNet4s(v any, strict bool) result[netip.Prefix] {
+	if nonstr(v) {
+		return result[netip.Prefix]{err: mustBeString}
+	}
 	p, e := parseNetAny(pystrip(pystr(v)), strict)
 	if e != "" {
 		return result[netip.Prefix]{err: e}
@@ -243,6 +263,9 @@ func parseNet4s(v any, strict bool) result[netip.Prefix] {
 }
 
 func parseNet6(v any) result[netip.Prefix] {
+	if nonstr(v) {
+		return result[netip.Prefix]{err: mustBeString}
+	}
 	p, e := parseNetAny(pystrip(pystr(v)), true)
 	if e != "" {
 		return result[netip.Prefix]{err: e}
@@ -256,6 +279,9 @@ func parseNet6(v any) result[netip.Prefix] {
 type ipRange struct{ lo, hi netip.Addr }
 
 func parseRange(v any) result[ipRange] {
+	if nonstr(v) {
+		return result[ipRange]{err: mustBeString}
+	}
 	parts := strings.Split(pystr(v), "-")
 	if len(parts) != 2 {
 		return result[ipRange]{err: "expected 'first - last'"}
@@ -275,6 +301,9 @@ func parseRange(v any) result[ipRange] {
 }
 
 func normMAC(v any) result[string] {
+	if nonstr(v) {
+		return result[string]{err: mustBeString}
+	}
 	m := strings.ReplaceAll(strings.ToLower(pystrip(pystr(v))), "-", ":")
 	if !reMAC.MatchString(m) {
 		return result[string]{err: "expected MAC like aa:bb:cc:dd:ee:ff"}
@@ -283,6 +312,9 @@ func normMAC(v any) result[string] {
 }
 
 func parseWGKey(v any) result[string] {
+	if nonstr(v) {
+		return result[string]{err: mustBeString}
+	}
 	t := pystrip(pystr(v))
 	raw, err := base64.StdEncoding.Strict().DecodeString(t)
 	if err != nil || len(t) != 44 || len(raw) != 32 {
@@ -292,6 +324,9 @@ func parseWGKey(v any) result[string] {
 }
 
 func parseEndpoint(v any) result[string] {
+	if nonstr(v) {
+		return result[string]{err: mustBeString}
+	}
 	s := pystr(v)
 	i := strings.LastIndex(s, ":")
 	if i <= 0 {
@@ -336,3 +371,6 @@ func parsePorts(v any) string {
 	}
 	return ""
 }
+
+// matchStr is _m: the regex match for a string key; anything but a string does not match (the key's usual error follows).
+func matchStr(re *regexp.Regexp, v any) bool { return !nonstr(v) && re.MatchString(pystr(v)) }

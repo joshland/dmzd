@@ -188,9 +188,10 @@ func (r *run) boolKey(path string, d dict, key string, def bool) any {
 	return v
 }
 
-// each iterates a value the way `for x in v or []` does; a value Python cannot iterate gets a "must be a list" error.
+// each is iterate(): the entries of an iterated list key (02 section 6.1, R-VAL-16). Absent or null is empty; a list is itself; a string (its
+// characters) and a mapping (its keys) keep the documented quirk; anything else (a number, a boolean) records `<path>: must be a list`.
 func (r *run) each(path string, v any) []any {
-	if !truthy(v) {
+	if v == nil {
 		return nil
 	}
 	items, ok := iterate(v)
@@ -218,7 +219,7 @@ func (r *run) validate() []string {
 	cfg = r.section("", cfg)
 	r.cfg = cfg
 
-	if h := get(cfg, "hostname"); h == nil || !reHostname.MatchString(pystr(h)) {
+	if h := get(cfg, "hostname"); h == nil || !matchStr(reHostname, h) {
 		r.err("hostname", "required, lowercase letters/digits/hyphens")
 	}
 	r.wan = r.section("wan", get(cfg, "wan"))
@@ -274,9 +275,12 @@ func (r *run) ifaceRef(path string, d dict, def string) string {
 		if has(m, "mac") {
 			chk(r, path+".match.mac", normMAC(get(m, "mac")))
 		}
+		if nonstr(get(m, "name")) {
+			r.err(path+".match.name", mustBeString)
+		}
 	}
 	n := getd(d, "name", def)
-	if !reIfname.MatchString(pystr(n)) {
+	if !matchStr(reIfname, n) {
 		r.err(path+".name", "invalid interface name '"+pystr(n)+"'")
 	}
 	return pystr(n)
@@ -483,10 +487,10 @@ func (r *run) checkTunnel(tv any) {
 	if un, isS := get(u, "username").(string); !isS || un == "" {
 		r.err(p+".update.username", "required")
 	}
-	if pf := get(u, "password_file"); !truthy(pf) || !strings.HasPrefix(pystr(pf), "/") {
+	if pf := get(u, "password_file"); !truthy(pf) || !isAbs(pf) {
 		r.err(p+".update.password_file", "required, an absolute path (mode 0600; the password never goes in gateway.yml)")
 	}
-	if has(u, "url") && !strings.HasPrefix(pystr(get(u, "url")), "https://") {
+	if has(u, "url") && !hasPrefixStr(get(u, "url"), "https://") {
 		r.err(p+".update.url", "an https:// URL (the update key is sent with it, so plain http is refused; default https://ipv4.tunnelbroker.net/nic/update)")
 	}
 }
@@ -522,7 +526,7 @@ func (r *run) checkLAN() {
 		}
 	}
 	r.lanDomain = get(lan, "domain")
-	if r.lanDomain != nil && !reDomain.MatchString(pystr(r.lanDomain)) {
+	if r.lanDomain != nil && !matchStr(reDomain, r.lanDomain) {
 		r.err("lan.domain", "invalid domain '"+pystr(r.lanDomain)+"'")
 	}
 	if !isBool(r.lanDHCPOn) {
@@ -645,7 +649,7 @@ func (r *run) checkDHCP() {
 		mac, macOK := chk(r, p+".mac", normMAC(getd(rd, "mac", "")))
 		ip, ipOK := chk(r, p+".ip", parseIP4(getd(rd, "ip", "")))
 		hn := get(rd, "hostname")
-		if hn != nil && !reHostname.MatchString(pystr(hn)) {
+		if hn != nil && !matchStr(reHostname, hn) {
 			r.err(p+".hostname", "invalid hostname '"+pystr(hn)+"'")
 		}
 		if ipOK {
@@ -725,7 +729,7 @@ func (r *run) checkMonitorPerf() {
 		if truthy(get(dns, "register_leases")) && !truthy(r.lanDomain) {
 			r.err("lan.dns.register_leases", "needs lan.domain (the zone the names are registered in)")
 		}
-		if !reRetain.MatchString(pystr(getd(dns, "query_log_retain", "14d"))) {
+		if !matchStr(reRetain, getd(dns, "query_log_retain", "14d")) {
 			r.err("lan.dns.query_log_retain", "use a number of days or hours, e.g. 14d or 48h")
 		}
 	}
