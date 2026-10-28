@@ -5,10 +5,9 @@ list is `../dmz-formula/docs/OPEN-QUESTIONS.md`.
 
 ## Open
 
-None (2026-10-27).
-
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| `../dmz-formula/docs/decision/Q-RIG-3.md` | Open (2026-10-28) | Rig phases V and W fail with dmzd: the rig's VLAN path (V, fails with the formula too) and what clears hostb's conntrack entries (W, intermittent) | The owner checks the Proxmox VLAN path and chooses the parity gate; the record is in the formula repository. |
 
 ## Decided
 

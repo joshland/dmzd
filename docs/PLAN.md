@@ -64,8 +64,8 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 - [ ] **T13 The rig.** Runs on the formula's runners (`impl=dmzd` in `rig-suite.yml`; the build clones this repo with the org secret `DMZD_CLONE_TOKEN`).
   Status 2026-10-28 (dmzd 1.3.1, runs 125 to 144): A, C, D green; B green (run 136); V fails identically with the formula (run 129), so it is a rig
   fault in the VLAN path (tagged frames from cli1 never reach hosta's `ens19`), not dmzd; W is intermittent: hostb's sw12 barrier reply is dropped by its
-  underlay rule because its conntrack entry for the flow is gone (a mass userspace conntrack delete, process not yet identified), dmzd failed 7 of 7 runs
-  before the capture tooling was added and passed 4 of 5 after, the formula passed 2 of 2. Open: the rig VLAN path (owner), the W deleter (kprobe on
+  underlay rule because its conntrack entry for the flow is gone (a mass userspace conntrack delete, process not yet identified), dmzd failed the barrier in 6 of 6 runs
+  before the conntrack listeners were added and passed it in 4 of 5 after, the formula passed 2 of 2 (Q-RIG-3 in the formula's `docs/decision/`). Open: the rig VLAN path (owner), the W deleter (kprobe on
   `nf_ct_delete`), the `SW12.*.garp-isp` 3-vs-4 count. Parity needs V and W green.
 
 ## After parity (Core tier; PLATFORM-SPEC 16 and 19)
