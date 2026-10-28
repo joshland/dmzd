@@ -1,0 +1,71 @@
+# Maintainer: Joshua Schmidlkofer <joshua@ashbyte.com>
+#
+# dmzd: the Go rebuild of the dmz firewall formula. It replaces the formula's "tools" step (Q-APPLY-7, R-APPLY-44): the programs the
+# rendered units call (/usr/bin/dmzctl, dmz-vpn, dmz-ha-guard) are installed by this package.
+#
+# Build from a checkout:   cd packaging/arch && makepkg -si
+# The version is taken from internal/version/version.go (CLAUDE.md, Versioning).
+
+pkgbase=dmzd
+pkgname=(dmzd)
+pkgver=1.2.0
+pkgrel=1
+pkgdesc='Firewall and router configuration daemon and tools (dmzd, dmzctl, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmz-witness)'
+arch=(x86_64 aarch64)
+url='https://git.ashbyte.com/Firewallers/dmzd'
+license=(GPL-2.0-only)
+depends=(glibc iproute2 nftables systemd)
+makedepends=(go git)
+# Pulled in by the plan when a feature is on (12-apply R-APPLY-43); listed so that a package manager can offer them.
+optdepends=(
+  'kea: DHCPv4 server (lan.dhcp)'
+  'dnsdist: DNS front (lan.dns)'
+  'knot-resolver: DNS resolver behind dnsdist (lan.dns)'
+  'keepalived: VRRP (ha)'
+  'conntrack-tools: connection tracking, conntrackd state sync (ha)'
+  'radvd: router advertisements with HA (ipv6)'
+  'bird: BGP/OSPF (wan.mode bird, vpn peers with routing bird)'
+  'wireguard-tools: WireGuard (vpn)'
+  'dhcpcd: shared WAN address (ha.wan.shared)'
+  'iputils: ping, arping for the HA guard'
+  'ethtool: NIC tuning'
+  'openssl: console key of the DNS front'
+)
+source=()   # built from the checkout this PKGBUILD sits in: ../.. is the repository root
+sha256sums=()
+options=(!lto !debug)
+
+_root() { cd "$startdir/../.." && pwd; }
+
+pkgver() {
+  grep -oP 'Version = "\K[^"]+' "$(_root)/internal/version/version.go"
+}
+
+build() {
+  cd "$(_root)"
+  export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
+  local v; v=$(pkgver)
+  mkdir -p "$srcdir/bin"
+  for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness; do
+    [ -d "cmd/$p" ] || continue
+    go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$v" -o "$srcdir/bin/$p" "./cmd/$p"
+  done
+}
+
+check() {
+  cd "$(_root)"
+  go test ./...
+}
+
+package_dmzd() {
+  cd "$srcdir/bin"
+  for b in *; do
+    install -Dm755 "$b" "$pkgdir/usr/bin/$b"
+  done
+  cd "$(_root)"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  # the rendered files and units live under /etc and /usr/lib/dmz, written by the apply (16-paths); the package creates their parents
+  install -dm755 "$pkgdir/etc/dmz" "$pkgdir/usr/lib/dmz/ha" "$pkgdir/var/lib/dmz"
+  install -Dm644 packaging/arch/dmzd.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/dmzd.conf"
+}
