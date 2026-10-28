@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-10
 title: "dmzctl status when a tool is missing"
-status: open
+status: decided
 raised: 2026-10-27
-decided:
+decided: 2026-10-27
 decider: owner
 blocks: []
 spec: [docs/spec/13-cli.md R-CLI-18]
@@ -37,8 +37,11 @@ status screen is half empty).
 
 ## Decision
 
-Not decided.
+Owner (2026-10-27), verbatim: "1. yes"
+
+`dmzctl status` shows what can be shown. A tool that cannot be run (not installed, timed out) leaves its part of the screen empty or `unknown`, and one `! <tool> not available: <reason>` line per tool at the top says which; exit 0.
 
 ## Actions
 
-- [ ] Decide; then align `internal/ctl/status` and R-CLI-18 (add the `! <tool> not available` line if chosen)
+- [x] `internal/ctl/status`: the lines at the top; `TestStatus_MissingFileAndTools`
+- [ ] R-CLI-18 in the formula's spec text (the formula stops at the first missing tool; deviation row added here)

@@ -198,6 +198,7 @@ func TestStatus_BrokenConfig_RCLI18(t *testing.T) {
 	}
 }
 
+// TestStatus_MissingFileAndTools covers R-CLI-18 (exit 0, what can be shown) and Q-CLI-10 (the lines naming the missing tools).
 func TestStatus_MissingFileAndTools(t *testing.T) {
 	e := setup(t, "")
 	e.run.Default = apply.Result{Err: os.ErrNotExist} // no tool installed
@@ -205,7 +206,10 @@ func TestStatus_MissingFileAndTools(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	out := e.out.String()
-	if !strings.HasPrefix(out, "! config problem: cannot read "+e.cfg+": No such file or directory\n") || !strings.Contains(out, "systemd-networkd.service         unknown   <--") {
+	// Q-CLI-10: one line per tool that could not be run, at the top, then the screen with what could be shown
+	want := "! ip not available: command not found (is the package installed?)\n! systemctl not available: command not found (is the package installed?)\n\n" +
+		"! config problem: cannot read " + e.cfg + ": No such file or directory\n"
+	if !strings.HasPrefix(out, want) || !strings.Contains(out, "systemd-networkd.service         unknown   <--") {
 		t.Errorf("%s", out)
 	}
 }

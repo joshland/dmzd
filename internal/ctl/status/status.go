@@ -4,6 +4,7 @@
 package status
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,7 +168,7 @@ func (l *ipLink) state() string {
 
 // ipLinks is `ip -j addr`; empty when ip cannot be used.
 func ipLinks(c *cli.Ctx) []ipLink {
-	r, err := conn.RunTool(c, 0, "ip", "-j", "addr")
+	r, err := runTool(c, "ip", "-j", "addr")
 	if err != nil || r.Code != 0 {
 		return nil
 	}
@@ -362,7 +363,7 @@ func unitStates(c *cli.Ctx, units []Unit) []string {
 	for _, u := range units {
 		argv = append(argv, u.Name)
 	}
-	r, err := conn.RunTool(c, 0, argv...)
+	r, err := runTool(c, argv...)
 	if err != nil {
 		return states
 	}
@@ -375,7 +376,7 @@ func unitStates(c *cli.Ctx, units []Unit) []string {
 }
 
 func oneshotOK(c *cli.Ctx, unit string) bool {
-	r, err := conn.RunTool(c, 0, "systemctl", "show", unit, "-p", "Result", "-p", "ExecMainStatus")
+	r, err := runTool(c, "systemctl", "show", unit, "-p", "Result", "-p", "ExecMainStatus")
 	if err != nil || r.Code != 0 {
 		return false
 	}
@@ -388,8 +389,48 @@ func oneshotOK(c *cli.Ctx, unit string) bool {
 	return props["Result"] == "success" && props["ExecMainStatus"] == "0"
 }
 
-// Run is `dmzctl status`: always exit 0 (R-CLI-18).
+// missing lists the tools this run could not use, with the reason, in first-seen order (Q-CLI-10).
+var missing []string
+
+// runTool runs a tool; one that cannot be run (not installed, timed out) is noted for the `! <tool> not available` line.
+func runTool(c *cli.Ctx, argv ...string) (cli.Result, error) {
+	r, err := conn.RunTool(c, 0, argv...)
+	if err != nil {
+		var ee *cli.ExitError
+		if !errors.As(err, &ee) { // a non-zero exit is an answer, not a missing tool
+			reason := strings.TrimPrefix(err.Error(), argv[0]+": ")
+			line := fmt.Sprintf("! %s not available: %s", argv[0], reason)
+			for _, m := range missing {
+				if m == line {
+					return r, err
+				}
+			}
+			missing = append(missing, line)
+		}
+	}
+	return r, err
+}
+
+// Run is `dmzctl status`: always exit 0 (R-CLI-18). A tool that cannot be run leaves its part of the screen empty or `unknown`, and a
+// `! <tool> not available: <reason>` line at the top says which (Q-CLI-10).
 func Run(c *cli.Ctx, a *cli.Args) int {
+	missing = nil
+	saved := c.Stdout
+	var buf bytes.Buffer
+	c.Stdout = &buf
+	code := run(c, a)
+	c.Stdout = saved
+	if len(missing) > 0 {
+		for _, l := range missing {
+			c.Println(l)
+		}
+		c.Println()
+	}
+	_, _ = io.Copy(saved, &buf)
+	return code
+}
+
+func run(c *cli.Ctx, a *cli.Args) int {
 	m, err := LoadModel(c.ConfigPath(a))
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
@@ -482,7 +523,7 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 func vpnSection(c *cli.Ctx, m *model.Model) {
 	now := c.Now().Unix()
 	for _, ns := range m.Namespaces {
-		r, err := conn.RunTool(c, 0, "ip", "netns", "exec", ns.Name, "wg", "show", "all", "dump")
+		r, err := runTool(c, "ip", "netns", "exec", ns.Name, "wg", "show", "all", "dump")
 		if err != nil || r.Code != 0 {
 			c.Printf("  %s: n/a (namespace not running, or need root)\n", ns.Name)
 			continue

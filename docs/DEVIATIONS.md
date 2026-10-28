@@ -17,4 +17,6 @@ Differences from the pinned reference that a decision record allows for dmzd onl
 | Q-CLI-9 | The HA guard client waits 2 s for the guard's answer (11.10.2, R-CLI-36); the formula's Python waits 5 s. | T10 |
 | Q-CLI-9 | `dmz-client`: OS errors print Go's text (`dmz-client: open x: no such file or directory`), not Python's `[Errno 2] ...`; a corrupt pending request in `import` is `pending request '<name>' is corrupt`, not a traceback. | T11 |
 | Q-FW-7 | `dmzctl vpn explain` prints no NAT line for an allowed flow that has no `permit internet` rule (the formula's explain does; the nft rules and R-VPN-21 do not NAT it). Same row family as Q-FW-4. | T9 |
-
+| Q-CLI-10 | `dmzctl status` with a tool that cannot be run shows what it can, with a `! <tool> not available: <reason>` line per tool at the top, exit 0 (the formula stops at the first missing tool with exit 1). | T10 |
+| Q-CLI-11 | `dmzctl vpn explain --from IP` refuses an address that is not one of the peer's networks; `--from` is not in the formula's R-CLI-28. | T9 |
+| Q-FW-7 (planned) | After approval of dmzd the renderer changes R-VPN-26 case 1 (a `permit <cidr>` into another tunnel's subnet goes through the inbound check); the goldens change with it. Not yet implemented: see PLAN.md "After parity". | after T13 |

@@ -66,6 +66,8 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 
 ## After parity (Core tier; PLATFORM-SPEC 16 and 19)
 
+**First, once dmzd is approved (T13 green):** the renderer change of Q-FW-7: R-VPN-26 case 1 (a `permit <cidr>` into another tunnel's subnet goes through the inbound check) in `internal/render` and the vpn/firewall goldens, with its deviation row. `explain` already follows the rules.
+
 Multi-zone HA (several LAN zones with HA; refused today by R-VAL-393, and keepalived/conntrackd read only the first zone) is wanted, not yet scheduled (owner, 2026-10-27): it needs its own requirement and decision first.
 
 In this order unless the owner changes it: the single-ip lease and witness (11.14, R-SW-23 to 33; Q-LEASE-1 to 6; the standby route Q-HA-4), the admin WireGuard

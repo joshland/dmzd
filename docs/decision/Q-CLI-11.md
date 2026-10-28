@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-11
 title: "vpn explain --from: an address outside the peer's networks"
-status: open
+status: decided
 raised: 2026-10-27
-decided:
+decided: 2026-10-27
 decider: owner
 blocks: []
 spec: [docs/spec/08-vpn.md R-VPN-22, R-VPN-26, docs/spec/13-cli.md R-CLI-28]
@@ -37,8 +37,11 @@ Refuse: the answer to an impossible question would mislead. Add `--from` to R-CL
 
 ## Decision
 
-Not decided.
+Owner (2026-10-27), verbatim: "3. recommendation accepted"
+
+`vpn explain --from` refuses an address that is not one of the peer's networks (`--from: <ip> is not one of <peer>'s networks`), and `--from` becomes part of R-CLI-28.
 
 ## Actions
 
-- [ ] Decide; then R-CLI-28 and the text in `internal/vpnexplain`
+- [x] `internal/vpnexplain` and `internal/ctl/vpn` already refuse it
+- [ ] R-CLI-28 gets `--from` when the spec text moves to dmzd (the formula's copy is not edited)

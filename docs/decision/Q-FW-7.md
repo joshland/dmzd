@@ -27,7 +27,10 @@ Owner (2026-10-27), verbatim: "Eventually, dmz-formula will be superseded here, 
 
 (1) is a deviation: explain prints no NAT line without an internet rule. (2) The renderer follows the reference until parity is proven on the rig; afterwards dmzd changes it (case 1 goes through the inbound check) and logs the deviation. A change to the formula is not required first (it supersedes Q-PAR-1 for this point).
 
+Confirmed by the owner (2026-10-27), verbatim: "NAT: recommendations accepted. Ensure that we log this for the future change once we approve dmzd".
+
 ## Actions
 
 - [x] docs/DEVIATIONS.md: the NAT line (with Q-FW-4)
-- [ ] After parity: the renderer change and its golden, a deviation row
+- [ ] **After dmzd is approved (parity proven on the rig, T13):** change the renderer so that a `permit <cidr>` into another tunnel's subnet goes through the inbound check; update the firewall goldens and the vpn goldens; add the deviation row for Q-FW-7 (R-VPN-26 case 1) in docs/DEVIATIONS.md. Tracked in docs/PLAN.md "After parity".
+- [x] Owner confirmed the recommendations on 2026-10-27 ("NAT: recommendations accepted. Ensure that we log this for the future change once we approve dmzd")
