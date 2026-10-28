@@ -87,20 +87,21 @@ type Guard struct {
 	Listener func() error
 	Ready    func()
 
-	mu         sync.Mutex
-	cfg        Config
-	secret     []byte
-	machine    *Machine
-	replay     *Replay
-	flagsCT    bool
-	flagsLease bool
-	syncGen    int
-	lastPeerV  string
-	lastPull   float64
-	tbSaved    *Flaps
-	stopping   atomic.Bool
-	rebind     bool
-	listenerOK bool
+	mu          sync.Mutex
+	cfg         Config
+	secret      []byte
+	machine     *Machine
+	replay      *Replay
+	flagsCT     bool
+	flagsLease  bool
+	syncGen     int
+	lastPeerV   string
+	lastPull    float64
+	tbSaved     *Flaps
+	stopping    atomic.Bool
+	rebind      bool
+	listenerOK  bool
+	listenerGen int // bumped by every rebind request: a listener call that started before it must not mark the new address bound
 }
 
 // NewGuard builds the guard. It resumes as the holder when /run/dmz/ha.state says MASTER and the shared device exists (11.4, R-SW-14), then loads
@@ -621,6 +622,7 @@ func (g *Guard) Reload(cfg Config, key []byte) (changed []string, err error) {
 	if [3]string{cfg.HAAddr, strconv.Itoa(cfg.SyncPort), string(key)} != oldBind {
 		changed = append(changed, "sync listener rebound")
 		g.rebind, g.listenerOK = true, false
+		g.listenerGen++
 	}
 	g.mu.Unlock()
 	msg := "nothing changed"
@@ -665,12 +667,14 @@ func (g *Guard) safeTick() {
 		}
 	}()
 	g.mu.Lock()
-	need := g.Listener != nil && !g.listenerOK
+	need, gen := g.Listener != nil && !g.listenerOK, g.listenerGen
 	g.mu.Unlock()
 	if need {
 		ok := g.Listener() == nil
 		g.mu.Lock()
-		g.listenerOK = ok
+		if g.listenerGen == gen { // a reload that moved the address meanwhile leaves the listener to be bound again
+			g.listenerOK = ok
+		}
 		g.mu.Unlock()
 	}
 	g.Tick()

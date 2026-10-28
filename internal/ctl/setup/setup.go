@@ -64,6 +64,8 @@ type Options struct {
 	Validate string
 	DryRun   bool
 	Edit     bool
+	// PurgeHA makes "no HA" delete the whole ha: section instead of setting enabled: false (Q-CLI-5).
+	PurgeHA bool
 }
 
 // NewEnv is the real environment around a dmzctl context.
@@ -179,8 +181,9 @@ func pyOSError(err error) string {
 type exitPanic int
 
 type session struct {
-	e  *Env
-	in *bufio.Reader
+	e       *Env
+	in      *bufio.Reader
+	purgeHA bool
 }
 
 func (s *session) printf(f string, a ...any) { fmt.Fprintf(s.e.Out, f, a...) }
@@ -700,8 +703,13 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 		}
 		ha.set("preempt", s.askYN("  preempt: primary takes VIPs back after recovery", validate.Truthy(mgetd(ph, "preempt", role == "primary"))))
 		cfg.set("ha", ha.m)
-	} else {
+	} else if s.purgeHA || len(ph.Keys()) == 0 {
 		cfg.drop("ha")
+	} else {
+		// Q-CLI-5: answering "no HA" turns it off and keeps the rest (the shared-WAN keys, the secret file path); --purge-ha removes the section
+		ha := workOf(ph)
+		ha.set("enabled", false)
+		cfg.set("ha", ha.m)
 	}
 
 	if mode == "bird" || lanMode == "bird" {
@@ -784,7 +792,7 @@ func (s *session) load(path string) (any, error) {
 
 // Main runs dmz-setup and returns its exit status (R-CLI-37): 0 ok, 1 validation failed or the re-entry declined, 2 usage, I/O, end of input or a declined write.
 func Main(e *Env, o Options) (code int) {
-	s := &session{e: e, in: bufio.NewReader(e.In)}
+	s := &session{e: e, in: bufio.NewReader(e.In), purgeHA: o.PurgeHA}
 	defer func() {
 		if p := recover(); p != nil {
 			if x, ok := p.(exitPanic); ok {
@@ -909,9 +917,10 @@ func Command(prog string, mk func(*cli.Ctx) *Env) *cli.Spec {
 			{Names: []string{"--validate"}, Dest: "validate", Kind: cli.String, Metavar: "FILE", Help: "validate FILE and exit"},
 			{Names: []string{"--dry-run"}, Dest: "dry-run", Kind: cli.Bool, Help: "print YAML, write nothing"},
 			{Names: []string{"--edit"}, Dest: "edit", Kind: cli.Bool, Help: "use the existing output file's values as defaults"},
+			{Names: []string{"--purge-ha"}, Dest: "purge-ha", Kind: cli.Bool, Help: "with --edit: answering no to HA removes the ha section instead of setting enabled: false"},
 		},
 		Run: func(c *cli.Ctx, a *cli.Args) int {
-			return Main(mk(c), Options{Output: a.Str("output"), Validate: a.Str("validate"), DryRun: a.Bool("dry-run"), Edit: a.Bool("edit")})
+			return Main(mk(c), Options{Output: a.Str("output"), Validate: a.Str("validate"), DryRun: a.Bool("dry-run"), Edit: a.Bool("edit"), PurgeHA: a.Bool("purge-ha")})
 		},
 	}
 }

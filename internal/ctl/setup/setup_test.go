@@ -21,6 +21,7 @@ import (
 )
 
 type rig struct {
+	purgeHA  bool
 	env      *Env
 	out, err *bytes.Buffer
 	files    map[string]string
@@ -80,7 +81,7 @@ var (
 
 func (r *rig) gather(t *testing.T, prev *config.Map) (*config.Map, string) {
 	t.Helper()
-	s := &session{e: r.env, in: bufioReader(r.env)}
+	s := &session{e: r.env, in: bufioReader(r.env), purgeHA: r.purgeHA}
 	return s.gather(prev)
 }
 
@@ -706,3 +707,57 @@ func firstDiff(a, b string) string {
 }
 
 func bufioReader(e *Env) *bufio.Reader { return bufio.NewReader(e.In) }
+
+// Q-CLI-5: answering "no HA" under --edit turns it off and keeps the rest; --purge-ha removes the section.
+func TestEdit_QCLI5_NoHAKeepsTheSection(t *testing.T) {
+	base := editBase + "ha:\n  enabled: true\n  role: primary\n  auth_pass_file: /etc/dmz/ha.secret\n  keep_me: 1\n"
+	prevDoc, err := config.Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, purge := range []bool{false, true} {
+		r := newRig(nil, nil)
+		r.env.In = &haDecliner{out: r.out}
+		r.purgeHA = purge
+		cfg, _ := r.gather(t, prevDoc.(*config.Map))
+		ha, present := cfg.Get("ha")
+		if purge {
+			if present {
+				t.Errorf("--purge-ha kept the ha section: %v", ha)
+			}
+			continue
+		}
+		m, ok := ha.(*config.Map)
+		if !present || !ok {
+			t.Fatal("the ha section was dropped")
+		}
+		if v, _ := m.Get("enabled"); v != false {
+			t.Errorf("enabled = %v, want false", v)
+		}
+		if v, _ := m.Get("keep_me"); v != int64(1) {
+			t.Errorf("keep_me = %v: the rest of the section was not kept", v)
+		}
+		if _, ok := m.Get("role"); !ok {
+			t.Error("role was dropped")
+		}
+	}
+}
+
+// haDecliner answers every prompt with the default (a blank line) except the HA question, which it answers n.
+type haDecliner struct{ out *bytes.Buffer }
+
+func (h *haDecliner) Read(p []byte) (int, error) {
+	line := "\n"
+	if strings.HasSuffix(strings.TrimRight(h.out.String(), " "), "configure an A/B failover pair [Y/n]:") ||
+		strings.Contains(lastLine(h.out.String()), "configure an A/B failover pair") {
+		line = "n\n"
+	}
+	return copy(p, line), nil
+}
+
+func lastLine(s string) string {
+	if i := strings.LastIndex(s, "\n"); i >= 0 {
+		return s[i+1:]
+	}
+	return s
+}

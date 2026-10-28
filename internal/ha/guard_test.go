@@ -459,3 +459,29 @@ type notYet struct{}
 func (notYet) Error() string { return "address not there yet" }
 
 var errNotYet error = notYet{}
+
+// A reload that moves the sync address while the listener hook is running must leave the new address to be bound again (11.10.1).
+func TestGuard_ReloadDuringListenerCall(t *testing.T) {
+	tg := newTestGuard(t, "primary")
+	g := tg.guard
+	calls := 0
+	g.Listener = func() error {
+		calls++
+		if calls == 1 { // the address changes while the first bind is in flight
+			cfg := tg.cfg
+			cfg.HAAddr = "192.168.99.9"
+			if _, err := g.Reload(cfg, testKey); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil
+	}
+	g.safeTick()
+	if g.listenerOK {
+		t.Fatal("the listener call that started before the reload marked the new address bound")
+	}
+	g.safeTick()
+	if calls != 2 || !g.listenerOK {
+		t.Errorf("calls %d, listenerOK %v: the new address was not bound", calls, g.listenerOK)
+	}
+}
