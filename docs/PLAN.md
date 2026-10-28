@@ -57,9 +57,9 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 - [x] **T8 The HA guard** (11.1 to 11.10): the state machine with an injected clock (port 11.4's unit tests), the signed sync channel with the test vectors of
   11.10.1, the status JSON (11.10.3), takeback (11.5), the pivots (11.6). Absorbed into dmzd.
 - [ ] **T9 VPN enrolment and `vpn explain`** (08 R-ENR with the test vectors; R-VPN-26 with Q-FW-4: nft and explain agree, `explain --from IP`).
-- [ ] **T10 dmzctl** (13): output and exit codes as specified; unique-prefix long options (Q-CLI-1). Order: `validate`, `apply`, `status`, `ha`, `fw`, `conn`,
+- [x] **T10 dmzctl** (13): output and exit codes as specified; unique-prefix long options (Q-CLI-1). Order: `validate`, `apply`, `status`, `ha`, `fw`, `conn`,
   `dhcp`, `dns`, `vpn`, `ipv6`, `monitor`, the rest. `dmz-setup` becomes a builder that keeps keys it does not ask about (Q-CLI-2).
-- [ ] **T11 dmz-client** (13, 08): enrolment blob decoding strict (Q-CLI-3, a deviation).
+- [x] **T11 dmz-client** (13, 08): enrolment blob decoding strict (Q-CLI-3, a deviation).
 - [x] **T12 Packaging**: an Arch PKGBUILD for dmzd, dmzctl, dmz-client; it replaces the role's "tools" step (Q-APPLY-7).
 - [ ] **T13 The rig.** Blocked until the owner moves the runners and adds the management NIC (Q-REPO-1, Q-RIG-1). Then: a workflow input that deploys a dmzd build
   instead of running the role, phases A B C D V W green. That is parity.

@@ -49,8 +49,8 @@ what dmzd adds. Rules for reaching the rig: [RIG-ACCESS.md](RIG-ACCESS.md).
 | plan / apply / confirm: plan hash, snapshot, rollback timer (5 min, one pending apply), rollback at boot, management device (done, with a fake clock and runner); auto-confirm over a new connection is the client's (T10) | T7 | 12 part B, Q-APPLY-1 to 6; a fake clock and a fake runner |
 | HA guard state machine with an injected clock; signed sync channel vectors; status JSON; takeback; pivots (done; replay-differential against the formula's Machine on about 27000 steps) | T8 | `tests/test_haguard.py`, 11.4 and the vectors of 11.10.1 |
 | enrolment blob and `vpn explain`: vectors, strict decoding (Q-CLI-3), nft and explain agree (`explain --from IP`) | T9 | `tests/test_vpn_enroll.py`, `test_ctl_vpn.py`, 08 R-ENR |
-| `dmzctl` contract: output text and exit codes per command, unique-prefix long options, `dmz-setup` keeps keys it does not ask about | T10 | `tests/test_ctl_*.py`, `test_dmz_setup.py`, 13 |
-| `dmz-client` | T11 | 13, 08 |
+| `dmzctl` contract: output text and exit codes per command, unique-prefix long options, `dmz-setup` keeps keys it does not ask about (done: per-command tests on a recording runner, and differential tests that run the formula's `bin/dmzctl`, `dmz-setup`, `dmz-client`, `dmz-vpn` on the same inputs) | T10 | `tests/test_ctl_*.py`, `test_dmz_setup.py`, 13 |
+| `dmz-client` (done, with a differential test against `bin/dmz-client`) | T11 | 13, 08 |
 | fuzz targets (loader, validator, endpoint and enrolment decoders) | T2, T9 | go test fuzzing; seed corpus from `reference/golden_errors/` |
 | deviation tests: one per entry of DEVIATIONS.md (Q-APPLY-8's four defects, Q-CLI-3, Q-FW-4, Q-HA-3, Q-CFG-2 null handling) | with each | the decision records |
 
