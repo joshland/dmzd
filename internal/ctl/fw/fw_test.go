@@ -73,15 +73,6 @@ func at(m *config.Map, path ...string) any {
 	return v
 }
 
-func list(v any) []string {
-	var out []string
-	l, _ := v.([]any)
-	for _, e := range l {
-		out = append(out, e.(string))
-	}
-	return out
-}
-
 const nftJSON = `{"nftables": [
  {"metainfo": {"version": "1.1.7"}},
  {"table": {"family": "inet", "name": "dmz", "handle": 1}},

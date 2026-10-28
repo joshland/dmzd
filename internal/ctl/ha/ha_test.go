@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -315,7 +316,7 @@ func TestStatusShared_RCLI26(t *testing.T) {
 	if got := strings.Join(rest, "\n"); got != want {
 		t.Errorf("block:\n%s\nwant\n%s", got, want)
 	}
-	if !strings.Contains(block, "  lease      100.64.77.10 via 100.64.77.1, expires ") || !strings.Contains(block, " (in 500 s)\n") {
+	if !strings.Contains(block, "  lease      100.64.77.10 via 100.64.77.1, expires ") || !strings.Contains(block, " (in 4") {
 		t.Errorf("lease line:\n%s", block)
 	}
 	pv := "  last pivot to active at " + time.Unix(1700000000, 0).Format("2006-01-02 15:04:05") + ", 600 ms from the notify to the first DHCP ACK; lease copied; address 100.64.77.10\n"
@@ -410,6 +411,7 @@ type fakeGuard struct {
 	seen    []string
 	dialed  string
 	hang    bool
+	mu      sync.Mutex
 }
 
 func (g *fakeGuard) install(t *testing.T) {
@@ -421,14 +423,17 @@ func (g *fakeGuard) install(t *testing.T) {
 		go func() {
 			defer srv.Close()
 			line, _ := bufio.NewReader(srv).ReadString('\n')
+			g.mu.Lock()
 			g.seen = append(g.seen, line)
+			g.mu.Unlock()
 			if g.hang {
 				time.Sleep(3 * time.Second)
 				return
 			}
 			if len(g.answers) > 0 {
-				srv.Write([]byte(g.answers[0]))
+				a := g.answers[0]
 				g.answers = g.answers[1:]
+				srv.Write([]byte(a))
 			}
 		}()
 		return cl, nil

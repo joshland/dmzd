@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"syscall"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
@@ -53,7 +54,10 @@ func ReadHAState(c *cli.Ctx) string {
 // Errno is the text of an operating-system error as Python's strerror prints it (capitalised); other errors give their own text.
 func Errno(err error) string {
 	var pe *fs.PathError
-	if errors.As(err, &pe) {
+	var en syscall.Errno
+	if errors.As(err, &en) {
+		err = en
+	} else if errors.As(err, &pe) {
 		err = pe.Err
 	}
 	s := err.Error()
