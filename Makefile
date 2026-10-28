@@ -1,4 +1,4 @@
-.PHONY: build test check vuln golden sync-reference
+.PHONY: build test check vuln golden sync-reference packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
@@ -20,3 +20,9 @@ golden:
 
 sync-reference:
 	FORMULA="$(FORMULA)" sh tools/sync-reference
+
+packages:
+	packaging/build.sh all
+
+package-arch package-debian package-ubuntu package-fedora package-centos:
+	packaging/build.sh $(patsubst package-%,%,$@)

@@ -1,0 +1,8 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: dmzd
+Source: https://git.ashbyte.com/Firewallers/dmzd
+
+Files: *
+Copyright: Joshua Schmidlkofer
+License: GPL-2
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-2.

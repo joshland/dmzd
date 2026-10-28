@@ -1,0 +1,22 @@
+# NOT ACTIVE. A skeleton for the release workflow (Forgejo Actions or GitHub Actions syntax). It lives here, not in .forgejo/, because no CI
+# is set up for this repository yet. To enable it: register a docker-capable runner, copy this file to .forgejo/workflows/release.yml,
+# and push a version tag (v1.3.0). See packaging/README.md.
+name: release-packages
+on:
+  push:
+    tags: ['v*']
+jobs:
+  packages:
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [arch, debian, ubuntu, fedora, centos]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build ${{ matrix.distro }} packages
+        run: packaging/build.sh ${{ matrix.distro }}
+      - uses: actions/upload-artifact@v3
+        with:
+          name: dmzd-${{ matrix.distro }}
+          path: dist/${{ matrix.distro }}/
