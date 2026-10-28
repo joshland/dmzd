@@ -1,4 +1,581 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package ha holds the `dmzctl ha` commands (spec 13). Not written yet.
+// Package ha is `dmzctl ha`: VRRP state, shared addresses, maintenance, failover and the shared-WAN takeback (spec 13.11, R-CLI-26; 10 and 11).
 package ha
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+)
+
+func init() { cli.Register(Spec()) }
+
+// Sleep waits between two polls of `ha failover`; tests replace it.
+var Sleep = time.Sleep
+
+// Spec is the `ha` command group.
+func Spec() *cli.Spec {
+	return &cli.Spec{
+		Name: "ha", Help: "A/B pair: status, failover, maintenance",
+		Subs: []*cli.Spec{
+			{Name: "status", Help: "role, VRRP state, shared addresses, peer, conntrackd", Run: runStatus},
+			{Name: "failover", Help: "demote this node so the peer takes over",
+				Flags: []*cli.Flag{{Names: []string{"--wait"}, Dest: "wait", Kind: cli.Int, Default: "10", Help: "seconds to wait for the state change"}}, Run: runFailover},
+			{Name: "takeback", Help: "shared WAN port: make the primary the active node now (--reset: arm automatic takeback again)",
+				Flags: []*cli.Flag{{Names: []string{"--reset"}, Dest: "reset", Kind: cli.Bool, Help: "clear the takeback counter instead (after the flap limit stopped it)"}}, Run: runTakeback},
+			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
+				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
+		},
+	}
+}
+
+// ---- state
+
+func maintenanceOn(c *cli.Ctx) bool {
+	s, ok := ctlnet.ReadTrim(c, paths.HAMaintFile)
+	return ok && s != "" && s != "0"
+}
+
+type vipRow struct {
+	label string
+	addr  string // address with prefix
+	ip    string
+	dev   string // "" when not on this node
+}
+
+func vips(m *model.Model) []vipRow {
+	var out []vipRow
+	if m.Ha == nil {
+		return nil
+	}
+	out = append(out, vipRow{label: "lan", addr: m.Ha.VipLan.String(), ip: m.Ha.VipLan.Addr.String()})
+	if m.Ha.VipWan != nil {
+		out = append(out, vipRow{label: "wan", addr: m.Ha.VipWan.String(), ip: m.Ha.VipWan.Addr.String()})
+	}
+	for _, v := range m.Ha.VipSecondary {
+		out = append(out, vipRow{label: "secondary", addr: v.String(), ip: v.Addr.String()})
+	}
+	return out
+}
+
+// run runs a tool; a tool that cannot be run at all (not found, timed out) is an error, a non-zero exit is not.
+func run(c *cli.Ctx, argv ...string) (cli.Result, error) {
+	r := c.ExecRaw(0, apply.Cmd{Argv: argv})
+	var ee *cli.ExitError
+	if r.Err != nil && !errors.As(r.Err, &ee) {
+		return r, r.Err
+	}
+	return r, nil
+}
+
+// localAddresses is {ip: ifname} of every IPv4 address on this host (`ip -j addr`; empty when ip is unusable).
+func localAddresses(c *cli.Ctx) (map[string]string, error) {
+	r, err := run(c, "ip", "-j", "addr")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	if r.Code != 0 {
+		return out, nil
+	}
+	var links []struct {
+		Ifname   string `json:"ifname"`
+		AddrInfo []struct {
+			Family string `json:"family"`
+			Local  string `json:"local"`
+		} `json:"addr_info"`
+	}
+	if json.Unmarshal([]byte(r.Stdout), &links) != nil {
+		return out, nil
+	}
+	for _, l := range links {
+		for _, a := range l.AddrInfo {
+			if a.Family == "inet" && a.Local != "" {
+				out[a.Local] = l.Ifname
+			}
+		}
+	}
+	return out, nil
+}
+
+func unitActive(c *cli.Ctx, name string) (string, error) {
+	r, err := run(c, "systemctl", "is-active", name)
+	if err != nil {
+		return "", err
+	}
+	if s := strings.TrimSpace(r.Stdout); s != "" {
+		return s, nil
+	}
+	return "unknown", nil
+}
+
+// conntrackdLines are the interesting lines of `conntrackd -s`, or nil when it is not available.
+func conntrackdLines(c *cli.Ctx) ([]string, bool) {
+	r := c.ExecRaw(0, apply.Cmd{Argv: []string{"conntrackd", "-C", paths.ConntrackdConf, "-s"}})
+	if r.Err != nil {
+		return nil, false
+	}
+	keep := []string{"current active connections", "connections created", "connections destroyed", "failed", "cache internal", "cache external"}
+	out := []string{}
+	for _, l := range strings.Split(r.Stdout, "\n") {
+		for _, k := range keep {
+			if strings.Contains(l, k) {
+				out = append(out, strings.TrimSpace(l))
+				break
+			}
+		}
+	}
+	return out, true
+}
+
+func runStatus(c *cli.Ctx, a *cli.Args) int {
+	m, err := ctlnet.LoadModel(c, a)
+	if err != nil {
+		return c.Fail(err)
+	}
+	if m.Ha == nil {
+		c.Println("HA is not configured on this node (gateway.yml has no enabled ha: block)")
+		return 0
+	}
+	if err := status(c, m); err != nil {
+		return c.Fail(err)
+	}
+	return 0
+}
+
+func status(c *cli.Ctx, m *model.Model) error {
+	addrs, err := localAddresses(c)
+	if err != nil {
+		return err
+	}
+	rows := vips(m)
+	all := len(rows) > 0
+	for i := range rows {
+		rows[i].dev = addrs[rows[i].ip]
+		all = all && rows[i].dev != ""
+	}
+	state, inferred := ctlnet.ReadHAState(c), false
+	if state == "" {
+		inferred = true
+		state = "BACKUP"
+		if all {
+			state = "MASTER"
+		}
+	}
+	note := ""
+	if inferred {
+		note = " (inferred from addresses: no state file yet)"
+	}
+	c.Printf("role         %s\n", m.Ha.Role)
+	c.Printf("state        %s%s\n", state, note)
+	if maintenanceOn(c) {
+		c.Println("maintenance  ON (this node is demoted; `dmzctl ha maintenance off` to clear)")
+	} else {
+		c.Println("maintenance  off")
+	}
+	ka, err := unitActive(c, "keepalived")
+	if err != nil {
+		return err
+	}
+	c.Printf("keepalived   %s\n", ka)
+	pr, err := run(c, "ping", "-c1", "-W1", m.Ha.Peer.String())
+	if err != nil {
+		return err
+	}
+	reach := "reachable"
+	if pr.Code != 0 {
+		reach = "NOT reachable"
+	}
+	c.Printf("peer         %s %s on %s\n", m.Ha.Peer, reach, m.Ha.Link.Name)
+	c.Println("shared addresses")
+	for _, v := range rows {
+		where := "not on this node"
+		if v.dev != "" {
+			where = "held here on " + v.dev
+		}
+		c.Printf("  %-10s %-20s %s\n", v.label, v.addr, where)
+	}
+	if lines, ok := conntrackdLines(c); !ok {
+		c.Println("conntrackd   not available")
+	} else if len(lines) > 0 {
+		c.Println("conntrackd")
+		for _, l := range lines {
+			c.Printf("  %s\n", l)
+		}
+	}
+	if m.Ha.Shared != nil {
+		return sharedStatus(c, m)
+	}
+	return nil
+}
+
+// ---- the shared WAN block (11.7)
+
+// Guard is the guard's status file (11.10.3), read side. The numbers stay json.Number so they print as the guard wrote them.
+type Guard struct {
+	Phase      string      `json:"phase"`
+	Hold       bool        `json:"hold"`
+	Reason     string      `json:"reason"`
+	Syncing    *string     `json:"syncing"`
+	Ready      bool        `json:"ready"`
+	ReadySince *float64    `json:"ready_since"`
+	Mode       string      `json:"mode"`
+	Delay      json.Number `json:"delay"`
+	DelayBase  *float64    `json:"delay_base"`
+	Window     *string     `json:"window"`
+	Takebacks  json.Number `json:"takebacks"`
+	Max        json.Number `json:"max"`
+	Period     json.Number `json:"period"`
+	Blocked    *string     `json:"blocked"`
+	Failed     json.Number `json:"failed"`
+	Time       float64     `json:"time"`
+	WanPresent bool        `json:"wan_present"`
+	Holder     string      `json:"holder"`
+	Lease      *struct {
+		Address string  `json:"address"`
+		Gateway string  `json:"gateway"`
+		Expires float64 `json:"expires"`
+	} `json:"lease"`
+}
+
+// ReadGuard reads the status file; nil when it is missing or not JSON.
+func ReadGuard(c *cli.Ctx) *Guard {
+	t, _ := ctlnet.ReadTrim(c, paths.HAGuardFile)
+	if t == "" {
+		return nil
+	}
+	var g Guard
+	if json.Unmarshal([]byte(t), &g) != nil {
+		return nil
+	}
+	return &g
+}
+
+// readPivot is the key=value lines of the last pivot, nil when there is none.
+func readPivot(c *cli.Ctx) map[string]string {
+	t, _ := ctlnet.ReadTrim(c, paths.HAPivotFile)
+	if t == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for _, l := range strings.Split(t, "\n") {
+		if k, v, ok := strings.Cut(l, "="); ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// leakCounter is the packets of a named counter of table inet dmz, and whether it could be read.
+func leakCounter(c *cli.Ctx, name string) (int64, bool, error) {
+	r, err := run(c, "nft", "-j", "list", "counter", "inet", "dmz", name)
+	if err != nil {
+		return 0, false, err
+	}
+	if r.Code != 0 {
+		return 0, false, nil
+	}
+	var doc struct {
+		Nftables []map[string]json.RawMessage `json:"nftables"`
+	}
+	if json.Unmarshal([]byte(r.Stdout), &doc) != nil {
+		return 0, false, nil
+	}
+	for _, e := range doc.Nftables {
+		raw, ok := e["counter"]
+		if !ok {
+			continue
+		}
+		var ct struct {
+			Packets json.Number `json:"packets"`
+		}
+		if json.Unmarshal(raw, &ct) != nil {
+			return 0, false, nil
+		}
+		if ct.Packets == "" {
+			return 0, true, nil
+		}
+		n, err := ct.Packets.Int64()
+		return n, err == nil, nil
+	}
+	return 0, false, nil
+}
+
+func (c2 *clock) when(ts float64) string {
+	return time.Unix(int64(ts), 0).In(c2.loc).Format("2006-01-02 15:04:05")
+}
+
+type clock struct {
+	now float64
+	loc *time.Location
+}
+
+func nz(n json.Number) bool { f, _ := n.Float64(); return f != 0 }
+
+func sharedStatus(c *cli.Ctx, m *model.Model) error {
+	sh := m.Ha.Shared
+	g := ReadGuard(c)
+	nowT := c.Now()
+	ck := &clock{now: float64(nowT.UnixNano()) / 1e9, loc: nowT.Location()}
+	now := ck.now
+	c.Println("shared WAN")
+	present := "absent on this node"
+	if g != nil && g.WanPresent {
+		present = "present"
+	}
+	c.Printf("  device     %s (macvlan on %s, MAC %s) %s\n", m.Wan.Name, sh.Underlay, sh.Mac, present)
+	unit, err := unitActive(c, "dmz-ha-guard")
+	if err != nil {
+		return err
+	}
+	if g == nil {
+		c.Printf("  guard      %s; no status yet\n", unit)
+	} else {
+		age := now - g.Time
+		stale := ""
+		if age > 5 {
+			stale = fmt.Sprintf("  (status file %d s old: guard not running?)", int64(age))
+		}
+		c.Printf("  guard      %s%s\n", g.Phase, stale)
+		if g.Hold {
+			c.Printf("  hold       ON: %s\n", g.Reason)
+		} else {
+			c.Printf("  hold       off (%s)\n", g.Reason)
+		}
+		if g.Syncing != nil && *g.Syncing != "" {
+			c.Printf("  syncing    %s\n", *g.Syncing)
+		}
+		if g.Ready && g.ReadySince != nil && *g.ReadySince != 0 {
+			c.Printf("  ready      yes, for %d s\n", int64(now-*g.ReadySince))
+		} else {
+			c.Println("  ready      no")
+		}
+		c.Printf("  wan holder %s\n", g.Holder)
+		if g.Lease != nil {
+			gw := g.Lease.Gateway
+			if gw == "" {
+				gw = "?"
+			}
+			left := int64(g.Lease.Expires - now)
+			in := "EXPIRED"
+			if left > 0 {
+				in = fmt.Sprintf("in %d s", left)
+			}
+			c.Printf("  lease      %s via %s, expires %s (%s)\n", g.Lease.Address, gw, ck.when(g.Lease.Expires), in)
+		} else {
+			c.Println("  lease      none yet")
+		}
+		tb := fmt.Sprintf("%s of %s automatic in the last %s s; mode %s", g.Takebacks, g.Max, g.Period, g.Mode)
+		if g.Mode == "delay" {
+			tb += fmt.Sprintf(", delay %s s", g.Delay)
+			if nz(g.Failed) {
+				tb += fmt.Sprintf(" (doubled %sx after failed takebacks)", g.Failed)
+			}
+		}
+		if g.Mode == "window" {
+			tb += ", window " + optStr(g.Window)
+		}
+		c.Printf("  takebacks  %s\n", tb)
+		// a guard that was not reloaded after a config change is visible here
+		wantWin, haveWin := "", ""
+		if sh.TakebackMode == "window" && sh.TakebackWindow != nil {
+			wantWin = *sh.TakebackWindow
+		}
+		if g.Mode == "window" && g.Window != nil {
+			haveWin = *g.Window
+		}
+		haveDelay := float64(sh.TakebackDelay)
+		if g.DelayBase != nil {
+			haveDelay = *g.DelayBase
+		}
+		if sh.TakebackMode != g.Mode || wantWin != haveWin || float64(sh.TakebackDelay) != haveDelay {
+			want := fmt.Sprintf(" %d s", sh.TakebackDelay)
+			if sh.TakebackMode == "window" {
+				want = " " + wantWin
+			}
+			c.Printf("  STALE      gateway.yml says takeback %s%s, the running guard uses %s: `systemctl reload dmz-ha-guard`\n", sh.TakebackMode, want, g.Mode)
+		}
+		if g.Blocked != nil && *g.Blocked != "" {
+			c.Printf("  takeback   %s\n", *g.Blocked)
+		}
+	}
+	if pv := readPivot(c); len(pv) > 0 {
+		ms := ""
+		if v, ok := pv["ms"]; ok && v != "-" {
+			ms = fmt.Sprintf(", %s ms from the notify to the first DHCP ACK", v)
+		}
+		at := "?"
+		if f, err := parseFloat(pv["notify"]); err == nil {
+			at = ck.when(f)
+		}
+		addr := pv["addr"]
+		if addr == "" {
+			addr = "-"
+		}
+		c.Printf("  last pivot to %s at %s%s; lease %s; address %s\n", pyGet(pv, "dir"), at, ms, pyGet(pv, "lease"), addr)
+	} else {
+		c.Println("  last pivot none since boot")
+	}
+	garp, ok := ctlnet.ReadTrim(c, paths.HAGarpFile)
+	if !ok {
+		garp = "0"
+	}
+	c.Printf("  gratuitous ARPs  %s since the last pivot to active\n", garp)
+	mc, ok, err := leakCounter(c, "wan_mcast")
+	if err != nil {
+		return err
+	}
+	switch {
+	case !ok:
+		c.Println("  multicast on the WAN      unknown (nft counter wan_mcast not readable)")
+	case mc == 0:
+		c.Printf("  multicast on the WAN      %d packets dropped\n", mc)
+	default:
+		c.Printf("  multicast on the WAN      %d packets dropped  <-- something on this box talks multicast to the ISP side\n", mc)
+	}
+	leak, ok, err := leakCounter(c, "ha_leak")
+	if err != nil {
+		return err
+	}
+	switch {
+	case !ok:
+		c.Println("  HA signalling on the WAN  unknown (nft counter ha_leak not readable)")
+	case leak == 0:
+		c.Printf("  HA signalling on the WAN  %d packets\n", leak)
+	default:
+		c.Printf("  HA signalling on the WAN  %d packets  <-- DEFECT (R-SW-2)\n", leak)
+	}
+	return nil
+}
+
+func optStr(s *string) string {
+	if s == nil {
+		return "None"
+	}
+	return *s
+}
+
+func pyGet(m map[string]string, k string) string {
+	if v, ok := m[k]; ok {
+		return v
+	}
+	return "None"
+}
+
+var floatRE = regexp.MustCompile(`^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$`)
+
+func parseFloat(s string) (float64, error) {
+	if !floatRE.MatchString(s) {
+		return 0, errors.New("not a number")
+	}
+	var f float64
+	_, err := fmt.Sscan(strings.TrimSpace(s), &f)
+	return f, err
+}
+
+// ---- takeback, maintenance, failover
+
+func haOn(c *cli.Ctx, a *cli.Args) (*model.Model, error) {
+	m, err := ctlnet.LoadModel(c, a)
+	if err != nil {
+		return nil, err
+	}
+	if m.Ha == nil {
+		return nil, cli.Errorf("HA is not configured on this node")
+	}
+	return m, nil
+}
+
+func runTakeback(c *cli.Ctx, a *cli.Args) int {
+	m, err := ctlnet.LoadModel(c, a)
+	if err != nil {
+		return c.Fail(err)
+	}
+	if m.Ha == nil || m.Ha.Shared == nil {
+		return c.Failf("takeback needs ha.wan.shared (an HA pair with one shared WAN port)")
+	}
+	ans, err := GuardCall(c, map[string]any{"cmd": "takeback", "reset": a.Bool("reset")})
+	if err != nil {
+		return c.Fail(err)
+	}
+	c.Println(ans.Message)
+	if ans.OK {
+		return 0
+	}
+	return 1
+}
+
+func setMaintenance(c *cli.Ctx, mode string) error {
+	path := c.RP(paths.HAMaintFile)
+	data := "0\n"
+	if mode == "on" {
+		data = "1\n"
+	}
+	err := os.MkdirAll(filepath.Dir(path), 0o755)
+	if err == nil {
+		err = os.WriteFile(path, []byte(data), 0o644)
+	}
+	if err != nil {
+		return cli.Errorf("cannot write %s: %s (run as root)", path, ctlnet.Errno(err))
+	}
+	c.Printf("maintenance %s: keepalived re-evaluates priority within a few seconds\n", mode)
+	return nil
+}
+
+func runMaintenance(c *cli.Ctx, a *cli.Args) int {
+	if _, err := haOn(c, a); err != nil {
+		return c.Fail(err)
+	}
+	if err := setMaintenance(c, a.Str("mode")); err != nil {
+		return c.Fail(err)
+	}
+	return 0
+}
+
+func runFailover(c *cli.Ctx, a *cli.Args) int {
+	if _, err := haOn(c, a); err != nil {
+		return c.Fail(err)
+	}
+	wait := a.Int("wait")
+	state := ctlnet.ReadHAState(c)
+	if state == "BACKUP" || state == "FAULT" {
+		c.Printf("this node is already %s; nothing to fail over\n", state)
+		return 0
+	}
+	if err := setMaintenance(c, "on"); err != nil {
+		return c.Fail(err)
+	}
+	for i := 0; i < wait; i++ {
+		Sleep(time.Second)
+		state = ctlnet.ReadHAState(c)
+		if state != "" && state != "MASTER" {
+			break
+		}
+	}
+	done := state != "" && state != "MASTER"
+	if done {
+		c.Printf("failover complete: this node is now %s\n", state)
+	} else {
+		if state == "" {
+			state = "unknown"
+		}
+		c.Printf("still %s after %ds; check `dmzctl ha status` and the peer (it may be down or at lower priority)\n", state, wait)
+	}
+	c.Println("maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again")
+	if done {
+		return 0
+	}
+	return 1
+}
