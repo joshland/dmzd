@@ -156,7 +156,7 @@ func renderTunnel6(m *model.Model, p *plan.Plan) {
 		p.AddFile(tunnel6Service, tunnel6Unit, plan.Component("network"), plan.Notify("daemon-reload"))
 		p.AddFile(tunnel6Timer, tunnel6TimerUnit, plan.Component("network"), plan.Notify("daemon-reload"))
 		if m.Ha != nil {
-			p.AddService(tunnel6TimerName, "network", false, "stopped")
+			p.AddService(tunnel6TimerName, "network", false, "") // ipv6.sh starts and stops it with the VRRP state; an apply leaves the run state alone (Q-V6-2)
 		} else {
 			p.AddService(tunnel6TimerName, "network", true, "started")
 		}
