@@ -1,0 +1,535 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package ha
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+)
+
+type env struct {
+	t        *testing.T
+	root     string
+	cfg      string
+	out, err *bytes.Buffer
+	run      *apply.FakeRunner
+}
+
+func newEnv(t *testing.T, example string) *env {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", example))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	cfg := filepath.Join(root, "gateway.yml")
+	if err := os.WriteFile(cfg, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return &env{t: t, root: root, cfg: cfg, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}}
+}
+
+func (e *env) ctl(args ...string) int {
+	e.out.Reset()
+	e.err.Reset()
+	vars := map[string]string{"DMZ_ROOT": e.root, "DMZ_CONFIG": e.cfg}
+	c := &cli.Ctx{Prog: "dmzctl", Stdout: e.out, Stderr: e.err, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: e.run,
+		Now: time.Now, Ctx: context.Background()}
+	return cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{Spec()}}, append([]string{"ha"}, args...))
+}
+
+func (e *env) write(rel, text string) {
+	e.t.Helper()
+	p := filepath.Join(e.root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) read(rel string) string {
+	b, _ := os.ReadFile(filepath.Join(e.root, rel))
+	return string(b)
+}
+
+const ipJ = `[
+ {"ifname": "lo", "operstate": "UNKNOWN", "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8}]},
+ {"ifname": "wan0", "operstate": "UP", "addr_info": [{"family": "inet", "local": "203.0.113.2", "prefixlen": 29}, {"family": "inet", "local": "203.0.113.3", "prefixlen": 29}]},
+ {"ifname": "lan0", "operstate": "UP", "addr_info": [{"family": "inet", "local": "10.10.0.1", "prefixlen": 24}, {"family": "inet", "local": "10.10.0.254", "prefixlen": 24}, {"family": "inet", "local": "10.10.1.254", "prefixlen": 24}]},
+ {"ifname": "ha0", "operstate": "UP", "addr_info": [{"family": "inet", "local": "192.168.255.1", "prefixlen": 30}]}
+]`
+
+const ipJBackup = `[
+ {"ifname": "wan0", "operstate": "UP", "addr_info": [{"family": "inet", "local": "203.0.113.2", "prefixlen": 29}]},
+ {"ifname": "lan0", "operstate": "UP", "addr_info": [{"family": "inet", "local": "10.10.0.1", "prefixlen": 24}]}
+]`
+
+const conntrackdOut = "cache internal:\ncurrent active connections:\t\t      42\nconnections created:\t\t      99\tfailed:\t\t       0\n"
+
+func (e *env) haRunner(ip string) {
+	e.run.On(`^ip -j addr$`, apply.Result{Stdout: ip})
+	e.run.On(`^systemctl is-active keepalived$`, apply.Result{Stdout: "active\n"})
+	e.run.On(`^systemctl is-active dmz-ha-guard$`, apply.Result{Stdout: "active\n"})
+	e.run.On(`^ping `, apply.Result{Stdout: "1 received"})
+	e.run.On(`^conntrackd -C /etc/conntrackd/conntrackd.conf -s$`, apply.Result{Stdout: conntrackdOut})
+}
+
+func TestStatus_RCLI26(t *testing.T) {
+	e := newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	e.write("run/dmz/ha.state", "MASTER\n")
+	want := "role         primary\n" +
+		"state        MASTER\n" +
+		"maintenance  off\n" +
+		"keepalived   active\n" +
+		"peer         192.168.255.2 reachable on ha0\n" +
+		"shared addresses\n" +
+		"  lan        10.10.0.254/24       held here on lan0\n" +
+		"  wan        203.0.113.3/29       held here on wan0\n" +
+		"  secondary  203.0.113.6/29       not on this node\n" +
+		"  secondary  10.10.1.254/24       held here on lan0\n" +
+		"conntrackd\n" +
+		"  current active connections:\t\t      42\n" +
+		"  connections created:\t\t      99\tfailed:\t\t       0\n" +
+		"  cache internal:\n"
+	if rc := e.ctl("status"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	// conntrackd lines keep the order of the output
+	want = strings.Replace(want, "  current active connections:\t\t      42\n  connections created:\t\t      99\tfailed:\t\t       0\n  cache internal:\n",
+		"  cache internal:\n  current active connections:\t\t      42\n  connections created:\t\t      99\tfailed:\t\t       0\n", 1)
+	if e.out.String() != want {
+		t.Errorf("got\n%q\nwant\n%q", e.out.String(), want)
+	}
+	if got := e.run.Ran("ping"); len(got) != 1 || got[0] != "ping -c1 -W1 192.168.255.2" {
+		t.Errorf("ping: %v", got)
+	}
+}
+
+func TestStatusInferredBackupPeerDown_RCLI26(t *testing.T) {
+	e := newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJBackup)
+	e.run.On(`^ping `, apply.Result{Code: 1})
+	e.run.On(`^conntrackd `, apply.Result{Code: 127, Stderr: "no"})
+	if rc := e.ctl("status"); rc != 0 {
+		t.Fatal(e.err.String())
+	}
+	for _, s := range []string{"state        BACKUP (inferred from addresses: no state file yet)\n", "NOT reachable on ha0", "not on this node", "conntrackd   not available\n"} {
+		if !strings.Contains(e.out.String(), s) {
+			t.Errorf("missing %q in\n%s", s, e.out)
+		}
+	}
+	// all shared addresses here and no state file: MASTER, inferred
+	e = newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(strings.Replace(ipJ, `{"family": "inet", "local": "203.0.113.3", "prefixlen": 29}`, `{"family": "inet", "local": "203.0.113.3", "prefixlen": 29}, {"family": "inet", "local": "203.0.113.6", "prefixlen": 29}`, 1))
+	e.ctl("status")
+	if !strings.Contains(e.out.String(), "state        MASTER (inferred") {
+		t.Errorf("%s", e.out)
+	}
+}
+
+func TestStatusWithoutHA_RCLI26(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if rc := e.ctl("status"); rc != 0 || e.out.String() != "HA is not configured on this node (gateway.yml has no enabled ha: block)\n" {
+		t.Errorf("rc %d %q", rc, e.out)
+	}
+	for _, args := range [][]string{{"maintenance", "on"}, {"failover"}} {
+		if rc := e.ctl(args...); rc != 1 || e.err.String() != "dmzctl: HA is not configured on this node\n" {
+			t.Errorf("%v: rc %d %q", args, rc, e.err)
+		}
+	}
+	if rc := e.ctl("takeback"); rc != 1 || e.err.String() != "dmzctl: takeback needs ha.wan.shared (an HA pair with one shared WAN port)\n" {
+		t.Errorf("takeback: rc %d %q", rc, e.err)
+	}
+}
+
+func TestMaintenance_RCLI26(t *testing.T) {
+	e := newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	if rc := e.ctl("maintenance", "on"); rc != 0 || e.out.String() != "maintenance on: keepalived re-evaluates priority within a few seconds\n" {
+		t.Fatalf("rc %d %q %q", rc, e.out, e.err)
+	}
+	if e.read("run/dmz/ha.maint") != "1\n" {
+		t.Errorf("file %q", e.read("run/dmz/ha.maint"))
+	}
+	e.write("run/dmz/ha.state", "BACKUP\n")
+	e.ctl("status")
+	if !strings.Contains(e.out.String(), "maintenance  ON (this node is demoted; `dmzctl ha maintenance off` to clear)\n") {
+		t.Errorf("%s", e.out)
+	}
+	if rc := e.ctl("maintenance", "off"); rc != 0 || e.read("run/dmz/ha.maint") != "0\n" {
+		t.Errorf("rc %d %q", rc, e.read("run/dmz/ha.maint"))
+	}
+	e.ctl("status")
+	if !strings.Contains(e.out.String(), "maintenance  off\n") {
+		t.Errorf("%s", e.out)
+	}
+	if rc := e.ctl("maintenance", "maybe"); rc != 2 {
+		t.Errorf("rc %d", rc)
+	}
+	// an unwritable place: a file where the directory should be
+	e = newEnv(t, "gateway-ha-vpn.yml")
+	e.write("run", "x")
+	if rc := e.ctl("maintenance", "on"); rc != 1 || !strings.Contains(e.err.String(), "dmzctl: cannot write "+filepath.Join(e.root, "run/dmz/ha.maint")+": ") || !strings.Contains(e.err.String(), " (run as root)\n") {
+		t.Errorf("rc %d %q", rc, e.err)
+	}
+}
+
+func TestFailover_RCLI26(t *testing.T) {
+	var slept int
+	var onSleep func(int)
+	old := Sleep
+	Sleep = func(d time.Duration) {
+		slept++
+		if d != time.Second {
+			t.Errorf("sleep %v", d)
+		}
+		if onSleep != nil {
+			onSleep(slept)
+		}
+	}
+	defer func() { Sleep = old }()
+
+	t.Run("state changes", func(t *testing.T) {
+		e := newEnv(t, "gateway-ha-vpn.yml")
+		e.write("run/dmz/ha.state", "MASTER\n")
+		slept = 0
+		onSleep = func(n int) {
+			if n == 3 {
+				e.write("run/dmz/ha.state", "BACKUP\n")
+			}
+		}
+		rc := e.ctl("failover", "--wait", "10")
+		want := "maintenance on: keepalived re-evaluates priority within a few seconds\nfailover complete: this node is now BACKUP\n" +
+			"maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again\n"
+		if rc != 0 || e.out.String() != want || slept != 3 || e.read("run/dmz/ha.maint") != "1\n" {
+			t.Errorf("rc %d slept %d\n%q", rc, slept, e.out)
+		}
+	})
+	t.Run("timeout", func(t *testing.T) {
+		e := newEnv(t, "gateway-ha-vpn.yml")
+		e.write("run/dmz/ha.state", "MASTER\n")
+		slept, onSleep = 0, nil
+		rc := e.ctl("failover", "--wait", "3")
+		if rc != 1 || slept != 3 || !strings.Contains(e.out.String(), "still MASTER after 3s; check `dmzctl ha status` and the peer (it may be down or at lower priority)\n") ||
+			!strings.HasSuffix(e.out.String(), "maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again\n") {
+			t.Errorf("rc %d slept %d\n%q", rc, slept, e.out)
+		}
+	})
+	t.Run("no state file", func(t *testing.T) {
+		e := newEnv(t, "gateway-ha-vpn.yml")
+		slept, onSleep = 0, nil
+		if rc := e.ctl("failover", "--wait", "2"); rc != 1 || !strings.Contains(e.out.String(), "still unknown after 2s") {
+			t.Errorf("rc %d %q", rc, e.out)
+		}
+	})
+	t.Run("already backup", func(t *testing.T) {
+		for _, st := range []string{"BACKUP", "FAULT"} {
+			e := newEnv(t, "gateway-ha-vpn.yml")
+			e.write("run/dmz/ha.state", st+"\n")
+			if rc := e.ctl("failover"); rc != 0 || e.out.String() != "this node is already "+st+"; nothing to fail over\n" {
+				t.Errorf("rc %d %q", rc, e.out)
+			}
+			if _, err := os.Stat(filepath.Join(e.root, "run/dmz/ha.maint")); err == nil {
+				t.Error("maintenance written")
+			}
+		}
+	})
+}
+
+// ---- shared WAN
+
+const nftLeak = `{"nftables": [{"counter": {"family": "inet", "table": "dmz", "name": "NAME", "packets": N, "bytes": 0}}]}`
+
+func counter(name string, n int) apply.Result {
+	return apply.Result{Stdout: strings.NewReplacer("NAME", name, "N", fmt.Sprint(n)).Replace(nftLeak)}
+}
+
+func sharedEnv(t *testing.T) *env {
+	e := newEnv(t, "gateway-ha-shared-wan.yml")
+	e.haRunner(ipJ)
+	e.run.On(`^conntrackd `, apply.Result{Code: 127, Stderr: "no"})
+	e.run.On(`^nft -j list counter inet dmz ha_leak$`, counter("ha_leak", 0))
+	e.run.On(`^nft -j list counter inet dmz wan_mcast$`, counter("wan_mcast", 0))
+	e.write("run/dmz/ha.state", "MASTER\n")
+	return e
+}
+
+// guardFile writes the status file of the guard; `now` is the time of the test clock.
+func guardFile(e *env, now time.Time, edit func(map[string]any)) {
+	n := float64(now.Unix())
+	d := map[string]any{"phase": "ready", "hold": false, "reason": "sync complete", "syncing": nil, "ready": true, "ready_since": n - 120, "holder": "self",
+		"wan_present": true, "time": n, "mode": "delay", "delay": 300, "delay_base": 300, "window": nil, "takebacks": 1, "max": 3, "period": 3600, "failed": 0,
+		"blocked": nil, "lease": map[string]any{"address": "100.64.77.10", "gateway": "100.64.77.1", "expires": n + 500}}
+	if edit != nil {
+		edit(d)
+	}
+	b, _ := json.Marshal(d)
+	e.write("run/dmz/ha.guard", string(b))
+}
+
+func TestStatusShared_RCLI26(t *testing.T) {
+	e := sharedEnv(t)
+	now := time.Now()
+	guardFile(e, now, nil)
+	e.write("run/dmz/ha.pivot", "dir=active\nnotify=1700000000.5\nack=1700000001.1\nms=600\naddr=100.64.77.10\ngw=100.64.77.1\nlease=copied\ngarp=4\n")
+	e.write("run/dmz/ha.garp", "4\n")
+	if rc := e.ctl("status"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	i := strings.Index(e.out.String(), "shared WAN\n")
+	if i < 0 {
+		t.Fatalf("no shared block:\n%s", e.out)
+	}
+	block := e.out.String()[i:]
+	var rest []string
+	for _, l := range strings.Split(block, "\n") {
+		if !strings.HasPrefix(l, "  lease ") && !strings.HasPrefix(l, "  last pivot") {
+			rest = append(rest, l)
+		}
+	}
+	want := "shared WAN\n" +
+		"  device     wan0 (macvlan on wan0p, MAC 02:dd:7a:00:0a:99) present\n" +
+		"  guard      ready\n" +
+		"  hold       off (sync complete)\n" +
+		"  ready      yes, for 120 s\n" +
+		"  wan holder self\n" +
+		"  takebacks  1 of 3 automatic in the last 3600 s; mode delay, delay 300 s\n" +
+		"  gratuitous ARPs  4 since the last pivot to active\n" +
+		"  multicast on the WAN      0 packets dropped\n" +
+		"  HA signalling on the WAN  0 packets\n"
+	if got := strings.Join(rest, "\n"); got != want {
+		t.Errorf("block:\n%s\nwant\n%s", got, want)
+	}
+	if !strings.Contains(block, "  lease      100.64.77.10 via 100.64.77.1, expires ") || !strings.Contains(block, " (in 500 s)\n") {
+		t.Errorf("lease line:\n%s", block)
+	}
+	pv := "  last pivot to active at " + time.Unix(1700000000, 0).Format("2006-01-02 15:04:05") + ", 600 ms from the notify to the first DHCP ACK; lease copied; address 100.64.77.10\n"
+	if !strings.Contains(block, pv) {
+		t.Errorf("pivot line, want %q in\n%s", pv, block)
+	}
+	if got := e.run.Ran("nft -j list counter"); len(got) != 2 {
+		t.Errorf("counters read: %v", got)
+	}
+}
+
+func TestStatusSharedStates_RCLI26(t *testing.T) {
+	now := time.Now()
+	tests := []struct {
+		name string
+		edit func(map[string]any)
+		in   []string
+		out  []string
+	}{
+		{"syncing blocked", func(d map[string]any) {
+			d["phase"], d["hold"], d["reason"], d["syncing"], d["ready"], d["ready_since"], d["holder"] = "sync", true, "syncing", "conntrack, lease", false, nil, "peer"
+			d["blocked"] = "automatic takeback stopped: 3 takebacks within 3600 s"
+		}, []string{"  hold       ON: syncing\n", "  syncing    conntrack, lease\n", "  ready      no\n", "  wan holder peer\n", "  takeback   automatic takeback stopped: 3 takebacks within 3600 s\n"}, nil},
+		{"stale file", func(d map[string]any) { d["time"] = float64(now.Unix()) - 60 }, []string{"  guard      ready  (status file 60 s old: guard not running?)\n"}, nil},
+		{"guard not reloaded", func(d map[string]any) { d["mode"], d["delay_base"] = "manual", nil }, []string{"  STALE      gateway.yml says takeback delay 300 s, the running guard uses manual: `systemctl reload dmz-ha-guard`\n"}, nil},
+		{"backoff is not stale", func(d map[string]any) { d["delay"], d["failed"] = 600, 1 },
+			[]string{"mode delay, delay 600 s (doubled 1x after failed takebacks)\n"}, []string{"STALE"}},
+		{"lease expired", func(d map[string]any) {
+			d["lease"] = map[string]any{"address": "100.64.77.10", "gateway": "", "expires": float64(now.Unix()) - 5}
+		}, []string{" via ?, expires ", " (EXPIRED)\n"}, nil},
+		{"no lease", func(d map[string]any) { d["lease"] = nil }, []string{"  lease      none yet\n"}, nil},
+		{"absent here", func(d map[string]any) { d["wan_present"] = false }, []string{"MAC 02:dd:7a:00:0a:99) absent on this node\n"}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := sharedEnv(t)
+			guardFile(e, now, tc.edit)
+			if rc := e.ctl("status"); rc != 0 {
+				t.Fatalf("rc %d %s", rc, e.err)
+			}
+			for _, s := range tc.in {
+				if !strings.Contains(e.out.String(), s) {
+					t.Errorf("missing %q in\n%s", s, e.out)
+				}
+			}
+			for _, s := range tc.out {
+				if strings.Contains(e.out.String(), s) {
+					t.Errorf("unexpected %q in\n%s", s, e.out)
+				}
+			}
+		})
+	}
+}
+
+func TestStatusSharedNoGuardAndCounters_RCLI26(t *testing.T) {
+	e := sharedEnv(t)
+	if rc := e.ctl("status"); rc != 0 {
+		t.Fatal(e.err.String())
+	}
+	for _, s := range []string{"  guard      active; no status yet\n", "  last pivot none since boot\n", "  gratuitous ARPs  0 since the last pivot to active\n", "absent on this node\n"} {
+		if !strings.Contains(e.out.String(), s) {
+			t.Errorf("missing %q in\n%s", s, e.out)
+		}
+	}
+	e = sharedEnv(t)
+	e.run.On(`ha_leak$`, counter("ha_leak", 7))
+	e.run.On(`wan_mcast$`, apply.Result{Code: 1})
+	e.ctl("status")
+	for _, s := range []string{"  multicast on the WAN      unknown (nft counter wan_mcast not readable)\n", "  HA signalling on the WAN  7 packets  <-- DEFECT (R-SW-2)\n"} {
+		if !strings.Contains(e.out.String(), s) {
+			t.Errorf("missing %q in\n%s", s, e.out)
+		}
+	}
+	e.run.On(`wan_mcast$`, counter("wan_mcast", 3))
+	e.ctl("status")
+	if !strings.Contains(e.out.String(), "  multicast on the WAN      3 packets dropped  <-- something on this box talks multicast to the ISP side\n") {
+		t.Errorf("%s", e.out)
+	}
+	// a static-VIP HA config has no shared block
+	e = newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	e.ctl("status")
+	if strings.Contains(e.out.String(), "shared WAN") || strings.Contains(e.out.String(), "guard") {
+		t.Errorf("%s", e.out)
+	}
+}
+
+// ---- takeback: a fake guard
+
+type fakeGuard struct {
+	answers []string
+	seen    []string
+	dialed  string
+	hang    bool
+}
+
+func (g *fakeGuard) install(t *testing.T) {
+	old := Dial
+	t.Cleanup(func() { Dial = old })
+	Dial = func(path string) (net.Conn, error) {
+		g.dialed = path
+		cl, srv := net.Pipe()
+		go func() {
+			defer srv.Close()
+			line, _ := bufio.NewReader(srv).ReadString('\n')
+			g.seen = append(g.seen, line)
+			if g.hang {
+				time.Sleep(3 * time.Second)
+				return
+			}
+			if len(g.answers) > 0 {
+				srv.Write([]byte(g.answers[0]))
+				g.answers = g.answers[1:]
+			}
+		}()
+		return cl, nil
+	}
+}
+
+func TestTakeback_RCLI26(t *testing.T) {
+	e := newEnv(t, "gateway-ha-shared-wan.yml")
+	g := &fakeGuard{answers: []string{"{\"ok\": true, \"message\": \"takeback requested\"}\n", "{\"ok\": false, \"message\": \"not ready: syncing\"}\n"}}
+	g.install(t)
+	if rc := e.ctl("takeback"); rc != 0 || e.out.String() != "takeback requested\n" {
+		t.Errorf("rc %d %q %q", rc, e.out, e.err)
+	}
+	if rc := e.ctl("takeback", "--reset"); rc != 1 || e.out.String() != "not ready: syncing\n" {
+		t.Errorf("rc %d %q %q", rc, e.out, e.err)
+	}
+	if len(g.seen) != 2 || g.seen[0] != "{\"cmd\":\"takeback\",\"reset\":false}\n" || g.seen[1] != "{\"cmd\":\"takeback\",\"reset\":true}\n" {
+		t.Errorf("requests %q", g.seen)
+	}
+	if g.dialed != filepath.Join(e.root, "run/dmz/ha-guard.sock") {
+		t.Errorf("dialled %q", g.dialed)
+	}
+}
+
+func TestTakebackErrors_RCLI26(t *testing.T) {
+	e := newEnv(t, "gateway-ha-shared-wan.yml")
+	sock := filepath.Join(e.root, "run/dmz/ha-guard.sock")
+	// no guard: the real dialer, no socket
+	if rc := e.ctl("takeback"); rc != 1 || e.err.String() != "dmzctl: cannot reach the HA guard ("+sock+"): No such file or directory; is dmz-ha-guard.service running?\n" {
+		t.Errorf("rc %d %q", rc, e.err)
+	}
+	g := &fakeGuard{answers: []string{"not json\n"}}
+	g.install(t)
+	if rc := e.ctl("takeback"); rc != 1 || e.err.String() != "dmzctl: the HA guard sent an answer that is not understood\n" {
+		t.Errorf("rc %d %q", rc, e.err)
+	}
+	g = &fakeGuard{} // closes without an answer
+	g.install(t)
+	if rc := e.ctl("takeback"); rc != 1 || !strings.Contains(e.err.String(), "not understood") {
+		t.Errorf("rc %d %q", rc, e.err)
+	}
+	g = &fakeGuard{answers: []string{"{\"ok\": true}\n"}}
+	g.install(t)
+	if rc := e.ctl("takeback"); rc != 0 || e.out.String() != "\n" {
+		t.Errorf("missing message: rc %d %q", rc, e.out)
+	}
+}
+
+// TestGuardSocket_RCLI36 talks to a real unix socket.
+func TestGuardSocket_RCLI36(t *testing.T) {
+	dir, err := os.MkdirTemp("", "dmzha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	e := newEnv(t, "gateway-ha-shared-wan.yml")
+	e.root = dir // short path: unix socket paths are limited to ~100 bytes
+	os.WriteFile(filepath.Join(dir, "gateway.yml"), []byte(readFile(t, e.cfg)), 0o644)
+	e.cfg = filepath.Join(dir, "gateway.yml")
+	os.MkdirAll(filepath.Join(dir, "run/dmz"), 0o755)
+	ln, err := net.Listen("unix", filepath.Join(dir, "run/dmz/ha-guard.sock"))
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		line, _ := bufio.NewReader(c).ReadString('\n')
+		var req map[string]any
+		json.Unmarshal([]byte(line), &req)
+		c.Write([]byte(fmt.Sprintf("{\"ok\": true, \"message\": \"got %v %v\"}\n", req["cmd"], req["reset"])))
+	}()
+	if rc := e.ctl("takeback", "--reset"); rc != 0 || e.out.String() != "got takeback true\n" {
+		t.Errorf("rc %d %q %q", rc, e.out, e.err)
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestGuardTimeout_RCLI36(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes the 2 s timeout")
+	}
+	e := newEnv(t, "gateway-ha-shared-wan.yml")
+	(&fakeGuard{hang: true}).install(t)
+	start := time.Now()
+	rc := e.ctl("takeback")
+	if rc != 1 || !strings.Contains(e.err.String(), "cannot reach the HA guard (") || !strings.Contains(e.err.String(), "): timed out; is dmz-ha-guard.service running?") {
+		t.Errorf("rc %d %q", rc, e.err)
+	}
+	if d := time.Since(start); d < time.Second || d > 3*time.Second {
+		t.Errorf("took %v", d)
+	}
+}
