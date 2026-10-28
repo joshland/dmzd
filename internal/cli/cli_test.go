@@ -181,7 +181,6 @@ func TestEditPipeline_RCLI6(t *testing.T) {
 			Run: func(c *Ctx, a *Args) int { return Edit(c, a, m) }}
 		return Execute(c, spec, append([]string{"-c", src}, argv...)), out.String(), errb.String()
 	}
-	before, _ := os.ReadFile(src)
 	if code, out, _ := run(mut(false), "--no-apply"); code != 0 || out != "no change\n" && !strings.Contains(out, "monitoring") {
 		// the first dump rewrites the file with the header, so "no change" only holds for an already managed file
 		t.Logf("first run: %d %q", code, out)
@@ -218,7 +217,7 @@ func TestEditPipeline_RCLI6(t *testing.T) {
 	}
 	// a change that makes the config invalid is rejected and writes nothing
 	bad := func(cfg *config.Map) (string, error) { cfg.Set("bogus", int64(1)); return "x", nil }
-	before, _ = os.ReadFile(src)
+	before, _ := os.ReadFile(src)
 	code, _, errb = run(bad)
 	if code != 1 || !strings.HasPrefix(errb, "change rejected, config would be invalid:\n  - bogus: unknown key\n") {
 		t.Errorf("invalid: %d %s", code, errb)
