@@ -41,9 +41,10 @@ var memberKeys = map[string][]string{
 	"bridge": {"match", "link", "vlans", "pvid", "untagged"},
 }
 
+// members is a link's `members` as the cross-checks read it: a list, else empty (a non-list is reported where members are validated).
 func (l *link) members() []any {
-	items, _ := iterate(getOr(l.d, "members"))
-	return items
+	m, _ := get(l.d, "members").([]any)
+	return m
 }
 
 // getOr is d.get(k) or [].
@@ -108,7 +109,7 @@ func (r *run) checkLinks(raw any) *links {
 		}
 		nameV := get(d, "name")
 		name := pystr(nameV)
-		if !reIfname.MatchString(name) || isReserved(name) {
+		if !matchStr(reIfname, nameV) || isReserved(name) {
 			r.err(path+".name", "invalid interface name '"+name+"'")
 			continue
 		}
@@ -299,6 +300,10 @@ func (r *run) checkMaster(decl *links, l *link, masters map[[2]string]string) {
 			}
 			if bad {
 				r.err(mp+".match", "use {mac: ...} or {name: ...}")
+				continue
+			}
+			if nonstr(get(mm, "name")) {
+				r.err(mp+".match.name", mustBeString)
 				continue
 			}
 			if has(mm, "mac") {
