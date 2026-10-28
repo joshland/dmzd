@@ -1,0 +1,55 @@
+# ha-vip-secondary-number: ('ha', 'vip', 'secondary') = 12345 (bug_reports)
+hostname: fw-a
+wan:
+  match:
+    mac: aa:bb:cc:dd:ee:01
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns:
+  - 9.9.9.9
+  - 149.112.112.112
+lan:
+  match:
+    mac: aa:bb:cc:dd:ee:02
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp:
+    enabled: true
+    range: 10.20.0.100 - 10.20.0.199
+  dns:
+    enabled: true
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match:
+      mac: aa:bb:cc:dd:ee:03
+    name: ha0
+    address: 192.168.255.1/30
+  peer: 192.168.255.2
+  vip:
+    lan: 10.20.0.1/24
+    secondary: 12345
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha.secret
+  wan:
+    shared: true
+    mac: 02:dd:7a:00:0a:99
+  peer_lan: 10.20.0.3
+  witness: 10.20.0.5
+  takeback:
+    mode: delay
+    delay: 300
+  sync_port: 7307
+  sync_key_file: /etc/dmz/ha-sync.key
+firewall:
+  lan_to_wan: allow
+  wan_to_local:
+  - icmp
+  lan_to_local:
+  - ssh
+  - dhcp
+  - dns
+  - icmp
