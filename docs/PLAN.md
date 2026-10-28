@@ -61,8 +61,12 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
   `dhcp`, `dns`, `vpn`, `ipv6`, `monitor`, the rest. `dmz-setup` becomes a builder that keeps keys it does not ask about (Q-CLI-2).
 - [x] **T11 dmz-client** (13, 08): enrolment blob decoding strict (Q-CLI-3, a deviation).
 - [x] **T12 Packaging**: an Arch PKGBUILD for dmzd, dmzctl, dmz-client; it replaces the role's "tools" step (Q-APPLY-7).
-- [ ] **T13 The rig.** Blocked until the owner moves the runners and adds the management NIC (Q-REPO-1, Q-RIG-1). Then: a workflow input that deploys a dmzd build
-  instead of running the role, phases A B C D V W green. That is parity.
+- [ ] **T13 The rig.** Runs on the formula's runners (`impl=dmzd` in `rig-suite.yml`; the build clones this repo with the org secret `DMZD_CLONE_TOKEN`).
+  Status 2026-10-28 (dmzd 1.3.1, runs 125 to 144): A, C, D green; B green (run 136); V fails identically with the formula (run 129), so it is a rig
+  fault in the VLAN path (tagged frames from cli1 never reach hosta's `ens19`), not dmzd; W is intermittent: hostb's sw12 barrier reply is dropped by its
+  underlay rule because its conntrack entry for the flow is gone (a mass userspace conntrack delete, process not yet identified), dmzd failed 7 of 7 runs
+  before the capture tooling was added and passed 4 of 5 after, the formula passed 2 of 2. Open: the rig VLAN path (owner), the W deleter (kprobe on
+  `nf_ct_delete`), the `SW12.*.garp-isp` 3-vs-4 count. Parity needs V and W green.
 
 ## After parity (Core tier; PLATFORM-SPEC 16 and 19)
 
