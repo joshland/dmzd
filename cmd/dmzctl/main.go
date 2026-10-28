@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Command dmzctl: not implemented yet.
+// Command dmzctl operates and inspects the gateway (spec 13).
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
@@ -15,6 +19,27 @@ func main() {
 		fmt.Printf("dmzctl %s\n", version.Version)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "dmzctl: not implemented yet")
-	os.Exit(2)
+	// a closed stdout pipe (`dmzctl ... | head`) is not an error (R-CLI-3); Ctrl-C exits 130
+	sig := make(chan os.Signal, 2)
+	signal.Notify(sig, syscall.SIGPIPE, os.Interrupt)
+	ctx, cancel := context.WithCancel(context.Background())
+	interrupted := make(chan struct{})
+	go func() {
+		for s := range sig {
+			if s == os.Interrupt {
+				close(interrupted)
+				cancel()
+				return
+			}
+		}
+	}()
+	c := cli.NewCtx("dmzctl")
+	c.Ctx = ctx
+	code := cli.Execute(c, cli.Root("dmzctl"), os.Args[1:])
+	select {
+	case <-interrupted:
+		code = 130
+	default:
+	}
+	os.Exit(code)
 }

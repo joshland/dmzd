@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package cli
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/render"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
+)
+
+// ApplyOpts are the flags of `dmzctl apply` (R-CLI-16).
+type ApplyOpts struct {
+	Check        bool
+	Tags         []string
+	ForceNetwork bool
+}
+
+// ApplyConfig validates the config at path, renders it and applies it with the engine (R-CLI-16; the formula ran the Ansible role). It returns
+// the exit status; failures print `dmzctl: <message>` on stderr.
+func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return c.Failf("cannot read %s: %s (run dmz-setup first)", path, strerrorOf(err))
+	}
+	doc, err := config.Parse(b)
+	if err != nil {
+		return c.Failf("%s: invalid YAML: %v", path, err)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		var ce *model.ConfigError
+		if asConfigError(err, &ce) {
+			fmt.Fprintf(c.Stderr, "%s: %s is invalid:\n", c.Prog, path)
+			for _, e := range ce.Errors {
+				fmt.Fprintf(c.Stderr, "  - %s\n", e)
+			}
+			return 1
+		}
+		return c.Fail(err)
+	}
+	p := render.Render(m)
+	opt := apply.DefaultOptions()
+	opt.Check, opt.Tags, opt.ForceNetwork = o.Check, o.Tags, o.ForceNetwork
+	opt.SSHConnection = c.Env("SSH_CONNECTION")
+	opt.OSFamily = osFamily(c)
+	if root := c.Root(); root != "" { // a scratch root: files only (R-APPLY-2)
+		opt.Root, opt.ManageServices, opt.ManagePackages, opt.SetOwner, opt.ManageResolvConf = root, false, false, false, false
+	}
+	eng := apply.New(opt, apply.OSFS{Root: opt.Root, NoChown: !opt.SetOwner}, c.Runner, apply.Input{Plan: p, Extras: apply.ExtrasFromModel(m)}, c.Stderr)
+	rep, err := eng.Apply(c.Ctx)
+	for _, ch := range rep.Changes {
+		fmt.Fprintln(c.Stdout, ch)
+	}
+	if o.Check {
+		for _, f := range rep.Files {
+			if f.Diff != "" {
+				fmt.Fprint(c.Stdout, f.Diff)
+			}
+		}
+	}
+	if err != nil {
+		return c.Fail(err)
+	}
+	return 0
+}
+
+func asConfigError(err error, target **model.ConfigError) bool {
+	ce, ok := err.(*model.ConfigError)
+	if ok {
+		*target = ce
+	}
+	return ok
+}
+
+// osFamily reads /etc/os-release: "Archlinux" for Arch (R-APPLY-3).
+func osFamily(c *Ctx) string {
+	b, err := os.ReadFile(c.RP("/etc/os-release"))
+	if err != nil {
+		return ""
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, "ID="); ok && strings.Trim(v, `"`) == "arch" {
+			return "Archlinux"
+		}
+		if v, ok := strings.CutPrefix(l, "ID_LIKE="); ok && strings.Contains(v, "arch") {
+			return "Archlinux"
+		}
+	}
+	return "other"
+}
+
+// CoreCommands are validate and apply (13.4); setup is registered by its own package.
+func CoreCommands() []*Spec {
+	return []*Spec{
+		{Name: "validate", Help: "validate gateway.yml", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
+			Run: runValidate},
+		{Name: "apply", Help: "render and apply the config",
+			Flags: []*Flag{
+				{Names: []string{"--check"}, Dest: "check", Kind: Bool, Help: "show what would change; change nothing"},
+				{Names: []string{"--tags"}, Dest: "tags", Kind: String, Help: "only these components: network,firewall,dhcp,dns,vpn,ha,bird"},
+				{Names: []string{"--force-network"}, Dest: "force-network", Kind: Bool, Help: "allow deleting the link the management session uses"},
+			},
+			Run: func(c *Ctx, a *Args) int {
+				o := ApplyOpts{Check: a.Bool("check"), ForceNetwork: a.Bool("force-network")}
+				if t := a.Str("tags"); t != "" {
+					o.Tags = strings.Split(t, ",")
+				}
+				return ApplyConfig(c, c.ConfigPath(a), o)
+			}},
+	}
+}
+
+func runValidate(c *Ctx, a *Args) int {
+	path := c.ConfigPath(a)
+	if f := a.Str("file"); f != "" {
+		path = f
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return c.Failf("cannot read %s: %s", path, strerrorOf(err))
+	}
+	doc, err := config.Parse(b)
+	if err != nil {
+		return c.Failf("%s: invalid YAML: %v", path, err)
+	}
+	if doc == nil { // dmzctl turns an empty file into {} (R-VAL-2)
+		doc = config.NewMap()
+	}
+	if errs := validate.Validate(doc); len(errs) > 0 {
+		fmt.Fprintf(c.Stderr, "%s: %d problem(s):\n", path, len(errs))
+		for _, e := range errs {
+			fmt.Fprintf(c.Stderr, "  - %s\n", e)
+		}
+		return 1
+	}
+	c.Printf("%s: OK\n", path)
+	m, err := model.Resolve(doc)
+	if err != nil {
+		return c.Fail(err)
+	}
+	for _, l := range ZoneMatrix(m) {
+		c.Println(l)
+	}
+	for _, w := range Warnings(m) {
+		c.Printf("warning: %s\n", w)
+	}
+	return 0
+}
+
+// ZoneMatrix is R-VAL-12: who may start connections to whom, with two or more LAN zones.
+func ZoneMatrix(m *model.Model) []string {
+	if len(m.Lans) < 2 {
+		return nil
+	}
+	out := []string{fmt.Sprintf("zone matrix (who may start connections to whom; firewall.zones, default firewall.between_zones: %s):", m.Firewall.BetweenZones)}
+	for _, a := range m.Lans {
+		for _, b := range m.Lans {
+			if a.Zone == b.Zone {
+				continue
+			}
+			action, named := m.Firewall.BetweenZones, false
+			for _, r := range m.Firewall.Zones {
+				if r.Src == a.Zone && r.Dst == b.Zone {
+					action, named = r.Action, true
+				}
+			}
+			line := fmt.Sprintf("  %12s -> %-12s %s", a.Zone, b.Zone, action)
+			if !named {
+				line += "  (default)"
+			}
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// Warnings is R-VAL-13: the notes about a valid config, in order. They never change the exit status.
+func Warnings(m *model.Model) []string {
+	var out []string
+	svc := func(l *model.Lan) []string {
+		if l.ToLocal != nil {
+			return l.ToLocal
+		}
+		return m.Firewall.LanToLocal
+	}
+	has := func(l []string, s string) bool {
+		for _, x := range l {
+			if x == s {
+				return true
+			}
+		}
+		return false
+	}
+	if len(m.Lans) >= 2 {
+		for _, l := range m.Lans {
+			named := false
+			for _, r := range m.Firewall.Zones {
+				if r.Src == l.Zone || r.Dst == l.Zone {
+					named = true
+				}
+			}
+			if !named {
+				out = append(out, fmt.Sprintf("zone '%s' has no firewall.zones rule: it is %s to and from every other zone (firewall.between_zones)", l.Zone, m.Firewall.BetweenZones))
+			}
+		}
+	}
+	for _, l := range m.Lans {
+		if l.Dhcp.Enabled && !has(svc(l), "dhcp") {
+			out = append(out, fmt.Sprintf("zone '%s': dhcp is enabled but 'dhcp' is not in its to_local services, so Kea does not answer there", l.Zone))
+		}
+	}
+	for _, l := range m.Lans {
+		kea := l.Dhcp.Enabled && has(svc(l), "dhcp")
+		if l.Dns.Enabled && !has(svc(l), "dns") {
+			out = append(out, fmt.Sprintf("zone '%s': dns is enabled but 'dns' is not in its to_local services, so its clients cannot reach the resolver (they would be handed its address by DHCP)", l.Zone))
+		}
+		if l.Dns.RegisterLeases && !kea {
+			out = append(out, fmt.Sprintf("zone '%s': register_leases is on but Kea does not answer there (dhcp disabled or not in to_local): no names to register", l.Zone))
+		}
+	}
+	if has(m.Firewall.WanToLocal, "ssh") {
+		out = append(out, "firewall.wan_to_local has ssh: reachable from the internet; new connections are rate limited per source, but nothing here hardens sshd (key-only login is yours to set)")
+	}
+	if m.Ha != nil {
+		out = append(out, fmt.Sprintf("ha: the HA link %s must be a direct cable or a VLAN used by nothing else; the peer is trusted for vrrp, conntrackd, the Kea HA API and ssh only", m.Ha.Link.Name))
+		if m.Ha.Shared != nil && m.Ha.Shared.UnderlayAddr != nil {
+			out = append(out, fmt.Sprintf("ha.wan.underlay_address %s puts an address on the physical WAN NIC %s: that is a second identity (MAC and IP) towards the ISP, which breaks the one-MAC rule of a shared WAN port; use it in a lab or for management only", m.Ha.Shared.UnderlayAddr, m.Ha.Shared.Underlay))
+		}
+	}
+	return out
+}

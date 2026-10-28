@@ -70,3 +70,23 @@ func normInt(n *big.Int) any {
 	}
 	return n
 }
+
+// Clone deep-copies a loaded value.
+func Clone(v any) any {
+	switch v := v.(type) {
+	case *Map:
+		c := NewMap()
+		for _, k := range v.Keys() {
+			x, _ := v.Get(k)
+			c.Set(k, Clone(x))
+		}
+		return c
+	case []any:
+		c := make([]any, len(v))
+		for i, x := range v {
+			c[i] = Clone(x)
+		}
+		return c
+	}
+	return v
+}

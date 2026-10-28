@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+)
+
+// Ctx is what a command runs with: its streams, the environment, the tools it may run and the clock. Tests replace all of them.
+type Ctx struct {
+	Prog   string
+	Stdout io.Writer
+	Stderr io.Writer
+	Stdin  io.Reader
+	Env    func(string) string
+	Runner apply.Runner
+	Now    func() time.Time
+	// Ctx is the cancellation context of the process.
+	Ctx context.Context
+}
+
+// NewCtx is the context of the real process.
+func NewCtx(prog string) *Ctx {
+	return &Ctx{Prog: prog, Stdout: os.Stdout, Stderr: os.Stderr, Stdin: os.Stdin, Env: os.Getenv, Runner: apply.OSRunner{}, Now: time.Now, Ctx: context.Background()}
+}
+
+// UserError is a failure the user caused or can fix: `<prog>: <message>` on stderr and exit 1 (R-CLI-3).
+type UserError struct{ Msg string }
+
+func (e *UserError) Error() string { return e.Msg }
+
+// Errorf makes a UserError.
+func Errorf(format string, a ...any) error { return &UserError{fmt.Sprintf(format, a...)} }
+
+// Fail prints `<prog>: <message>` to stderr and returns 1.
+func (c *Ctx) Fail(err error) int {
+	fmt.Fprintf(c.Stderr, "%s: %s\n", c.Prog, err.Error())
+	return 1
+}
+
+// Failf is Fail with a format.
+func (c *Ctx) Failf(format string, a ...any) int { return c.Fail(Errorf(format, a...)) }
+
+// Printf writes to stdout.
+func (c *Ctx) Printf(format string, a ...any) { fmt.Fprintf(c.Stdout, format, a...) }
+
+// Println writes a line to stdout.
+func (c *Ctx) Println(a ...any) { fmt.Fprintln(c.Stdout, a...) }
+
+// Root is $DMZ_ROOT (R-CLI-2).
+func (c *Ctx) Root() string { return c.Env("DMZ_ROOT") }
+
+// RP is a path below $DMZ_ROOT.
+func (c *Ctx) RP(path string) string {
+	if r := strings.TrimRight(c.Root(), "/"); r != "" {
+		return r + "/" + strings.TrimLeft(path, "/")
+	}
+	return path
+}
+
+// ConfigPath is the gateway.yml a command works on: -c/--config, else $DMZ_CONFIG, else $DMZ_ROOT/etc/dmz/gateway.yml (R-CLI-2).
+func (c *Ctx) ConfigPath(a *Args) string {
+	if a != nil && a.Str("config") != "" {
+		return a.Str("config")
+	}
+	return config.Path(c.Env)
+}
+
+// DefaultTimeout of a command run by Exec (R-CLI-5).
+const DefaultTimeout = 30 * time.Second
+
+// Exec runs a tool and returns its stdout. A missing binary is `<cmd>: command not found (is the package installed?)` and a timeout
+// `<cmd line>: timed out after <n>s` (R-CLI-5). A non-zero exit returns the output with an *ExitError.
+func (c *Ctx) Exec(timeout time.Duration, argv ...string) (string, error) {
+	r := c.ExecRaw(timeout, apply.Cmd{Argv: argv})
+	return r.Stdout, r.Err
+}
+
+// ExitError is a tool that ran and failed.
+type ExitError struct {
+	Cmd    string
+	Code   int
+	Stderr string
+}
+
+func (e *ExitError) Error() string {
+	if s := strings.TrimSpace(e.Stderr); s != "" {
+		return fmt.Sprintf("%s: %s", e.Cmd, s)
+	}
+	return fmt.Sprintf("%s: exit status %d", e.Cmd, e.Code)
+}
+
+// Result is the outcome of ExecRaw.
+type Result struct {
+	Stdout, Stderr string
+	Code           int
+	Err            error // not found, timed out, or *ExitError for a non-zero exit
+}
+
+// ExecRaw runs a command with a timeout and classifies the failure.
+func (c *Ctx) ExecRaw(timeout time.Duration, cmd apply.Cmd) Result {
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(c.Ctx, timeout)
+	defer cancel()
+	r := c.Runner.Run(ctx, cmd)
+	res := Result{Stdout: r.Stdout, Stderr: r.Stderr, Code: r.Code}
+	name := cmd.String()
+	switch {
+	case ctx.Err() == context.DeadlineExceeded:
+		res.Err = Errorf("%s: timed out after %ds", name, int(timeout.Seconds()))
+	case r.Err != nil:
+		first := name
+		if len(cmd.Argv) > 0 {
+			first = cmd.Argv[0]
+		}
+		res.Err = Errorf("%s: command not found (is the package installed?)", first)
+	case r.Code != 0:
+		res.Err = &ExitError{Cmd: name, Code: r.Code, Stderr: r.Stderr}
+	}
+	return res
+}

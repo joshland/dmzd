@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package cli
+
+// groups are the command groups of dmzctl, registered by their packages in init functions (cmd/dmzctl blank-imports them).
+var groups []*Spec
+
+// Register adds a command or command group to dmzctl.
+func Register(s *Spec) { groups = append(groups, s) }
+
+// groupOrder is the order of `dmzctl -h` and of the usage line (13.4 onwards).
+var groupOrder = []string{"validate", "apply", "setup", "status", "monitor", "conn", "dns", "dhcp", "addr", "fw", "ha", "ipv6", "vpn"}
+
+// Root is the dmzctl command tree: the core commands and every registered group, in groupOrder (unknown names last, in registration order).
+func Root(prog string) *Spec {
+	all := append(CoreCommands(), groups...)
+	var subs []*Spec
+	used := map[*Spec]bool{}
+	for _, name := range groupOrder {
+		for _, s := range all {
+			if s.Name == name && !used[s] {
+				subs = append(subs, s)
+				used[s] = true
+			}
+		}
+	}
+	for _, s := range all {
+		if !used[s] {
+			subs = append(subs, s)
+		}
+	}
+	return &Spec{
+		Name:  prog,
+		Help:  "operate and inspect the gateway",
+		Desc:  "dmzctl: operate and inspect the dmz firewall/router.",
+		Flags: []*Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: String, Metavar: "FILE", Help: "the gateway.yml to use (default $DMZ_CONFIG or /etc/dmz/gateway.yml)"}},
+		Subs:  subs,
+	}
+}

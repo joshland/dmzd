@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package main
+
+// The command groups register themselves with cli.Register in their init functions.
+import (
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/addr"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/conn"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/dns"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/fw"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ipv6"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/monitor"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/setup"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/vpn"
+)
