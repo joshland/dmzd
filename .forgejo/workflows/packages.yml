@@ -1,0 +1,55 @@
+# Builds the dmzd packages in containers on the docker runner (git-ci-0). Manual dispatch only: nothing runs on a push (CI is added step by step, and the
+# rig runners must never be driven by this repository without the owner's go). The order of the matrix is the owner's (Q-PKG-1): Fedora, Ubuntu, Debian,
+# CentOS; Arch is the supported platform and is built first.
+#
+# What it proves: the package recipes build in a clean image of each distribution, and `packaging/check-deps.sh` says which dependency names resolve there.
+# What it does not do yet: publish the packages (the artefacts stay in the job log listing; release upload is a later step).
+name: packages
+on:
+  workflow_dispatch:
+    inputs:
+      distro:
+        description: "one of arch, fedora, ubuntu, debian, centos, or all (default all)"
+        default: "all"
+concurrency:
+  group: packages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: git-ci-0
+    timeout-minutes: 90
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Build
+        env:
+          DISTRO: ${{ inputs.distro }}
+        run: |
+          set -eu
+          cd src
+          case "${DISTRO:-all}" in
+            all|arch|fedora|ubuntu|debian|centos) ;;
+            *) echo "unknown distro '$DISTRO'"; exit 1 ;;
+          esac
+          d=${DISTRO:-all}
+          if [ "$d" = all ]; then order="arch fedora ubuntu debian centos"; else order="$d"; fi
+          rc=0
+          for t in $order; do
+            echo "::group::$t"
+            if OUT=$PWD/dist packaging/build.sh "$t"; then echo "RESULT $t built"; else echo "RESULT $t FAILED"; rc=1; fi
+            echo "::endgroup::"
+          done
+          exit $rc
+      - name: Dependency names
+        if: ${{ always() }}
+        run: |
+          cd src
+          for t in fedora ubuntu debian centos arch; do
+            [ -f packaging/docker/Dockerfile.$t ] || continue
+            echo "== $t"
+            docker run --rm --entrypoint sh "dmzd-pkg-$t" -c 'sh packaging/check-deps.sh' || true
+          done

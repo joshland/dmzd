@@ -111,6 +111,13 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 			}
 		}
 	}
+	failed := 0
+	if err != nil {
+		failed = 1
+	}
+	// An Ansible-style recap line: the rig suites read `changed=<n>` to check that a second apply changes nothing (R-APPLY-47).
+	fmt.Fprintf(c.Stdout, "localhost                  : ok=%d    changed=%d    unreachable=0    failed=%d    skipped=0    rescued=0    ignored=0\n",
+		len(rep.Changes)+1, len(rep.Changes), failed)
 	if err != nil {
 		return c.Fail(err)
 	}

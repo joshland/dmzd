@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -255,5 +256,35 @@ func TestApplyVars_RAPPLY2(t *testing.T) {
 		if err := applyVars(&opt, []string{bad}); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// TestApplyRecap_RAPPLY47: the apply output ends with the recap line the rig suites read (changed=<n>).
+func TestApplyRecap_RAPPLY47(t *testing.T) {
+	root := t.TempDir()
+	cfg := example(t, "gateway-standalone.yml")
+	for _, dir := range []string{"etc", "usr", "var", "run"} {
+		_ = os.MkdirAll(filepath.Join(root, dir), 0o755)
+	}
+	if _, err := exec.LookPath("openssl"); err != nil {
+		t.Skip("openssl not installed (the console key is made with it)")
+	}
+	c, out, errb, _ := testCtx()
+	c.Runner = apply.OSRunner{} // the key files must really appear for the second apply to find them
+	env := map[string]string{"DMZ_ROOT": root, "DMZ_APPLY_VARS": "dmz_validate=false"} // no root here: nft -c cannot run
+	c.Env = func(k string) string { return env[k] }
+	if code := Execute(c, Root("dmzctl"), []string{"-c", cfg, "apply"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb)
+	}
+	first := out.String()
+	if !strings.Contains(first, "changed=") || strings.Contains(first, "changed=0 ") {
+		t.Errorf("first apply recap:\n%s", first)
+	}
+	out.Reset()
+	if code := Execute(c, Root("dmzctl"), []string{"-c", cfg, "apply"}); code != 0 {
+		t.Fatalf("second apply exit %d: %s", code, errb)
+	}
+	if !strings.Contains(out.String(), "changed=0 ") {
+		t.Errorf("a second apply must report changed=0:\n%s", out)
 	}
 }

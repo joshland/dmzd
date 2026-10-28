@@ -1,9 +1,9 @@
 ---
 id: Q-RIG-2
 title: "Where the dmzd rig harness and workflows live"
-status: open
+status: decided
 raised: 2026-10-27
-decided:
+decided: 2026-10-27
 decider: owner
 blocks: [T13]
 spec: [docs/RIG-TEST-PLAN.md]
@@ -41,9 +41,12 @@ single. When the formula is retired the harness moves to dmzd (B) as a plain mov
 
 ## Decision
 
-Not decided.
+Owner (2026-10-27), verbatim: "q-rig-2: you can edit the formulas repo's harness."
+
+Option A: the harness stays in the formula repository and gains an `impl` switch (`formula|dmzd`) and a `dmzd_ref`; the dmzd tarball is built on cliw and served to the nodes by the coordinator. One concurrency group, one lock, the exact baseline. Edits are limited to the rig harness (`tests/rig/`, the generated workflows, their tests and docs); `dmz/`, `roles/` and the specs stay as they are. A push to the formula repository that touches `tests/rig/**` starts `rig-inventory` (read only); the owner's go is needed before any push or dispatch.
 
 ## Actions
 
-- [ ] Decide; then the `impl` input (A) or the copy and the shared lock (B)
+- [ ] The `impl` switch in the formula's harness (branch `wt-rig-dmzd` of the formula repository, not pushed)
+- [ ] When the formula is retired the harness moves to dmzd as a plain move
 - [x] `dmzctl apply -e VAR=VALUE` and `$DMZ_APPLY_VARS` (the rig's switch), `internal/cli`

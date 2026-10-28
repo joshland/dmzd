@@ -1,9 +1,9 @@
 ---
 id: Q-PKG-1
 title: "The apply engine on Debian, Ubuntu, Fedora and CentOS"
-status: open
+status: decided
 raised: 2026-10-27
-decided:
+decided: 2026-10-27
 decider: owner
 blocks: []
 spec: [docs/spec/12-apply.md R-APPLY-3, R-APPLY-43]
@@ -40,8 +40,11 @@ Say which distributions matter first.
 
 ## Decision
 
-Not decided.
+Owner (2026-10-27), verbatim: "q-pkg-1: we care only about arch until the next phase, order for dockers: fedora, ubuntu, debian, centos"
+
+The apply engine supports Arch only (R-APPLY-3 stays) until the next phase. The packages for the other distributions are built and checked, but not supported by `dmzctl apply`. The order in which the container builds are brought up, and later the engine support, is Fedora, Ubuntu, Debian, CentOS. The docker runner is `git-ci-0` (the owner); `.forgejo/workflows/packages.yml` builds on it by dispatch only.
 
 ## Actions
 
-- [ ] Decide; then the platform table in `internal/apply` and R-APPLY-3 / R-APPLY-43 for dmzd
+- [x] `packaging/build.sh all` builds Arch first, then fedora, ubuntu, debian, centos; `.forgejo/workflows/packages.yml` (dispatch only, on `git-ci-0`)
+- [ ] Next phase: the platform table in `internal/apply` and R-APPLY-3 / R-APPLY-43 for dmzd, in the order above

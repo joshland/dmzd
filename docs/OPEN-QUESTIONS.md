@@ -5,12 +5,12 @@ list is `../dmz-formula/docs/OPEN-QUESTIONS.md`.
 
 ## Open
 
+None (2026-10-27).
+
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-PKG-1](decision/Q-PKG-1.md) | open | the apply engine on Debian, Ubuntu, Fedora, CentOS | which distributions first; engine support per distribution (recommended) |
-| [Q-RIG-2](decision/Q-RIG-2.md) | open | where the dmzd rig harness and workflows live (blocks T13) | A: an `impl` input in the formula's harness (recommended for the transition), B: a copy in dmzd, or C |
 
 ## Decided
 
@@ -26,3 +26,5 @@ list is `../dmz-formula/docs/OPEN-QUESTIONS.md`.
 | 2026-10-27 | [Q-HA-5](decision/Q-HA-5.md) | guard control socket on exit; the reload race | leave the socket; race fixed |
 | 2026-10-27 | [Q-CLI-10](decision/Q-CLI-10.md) | `dmzctl status` when a tool is missing | show what can be shown, with a `! <tool> not available` line per missing tool |
 | 2026-10-27 | [Q-CLI-11](decision/Q-CLI-11.md) | `vpn explain --from` outside the peer's networks | refuse; `--from` joins R-CLI-28 |
+| 2026-10-27 | [Q-PKG-1](decision/Q-PKG-1.md) | the apply engine on other distributions | Arch only until the next phase; container builds in the order Fedora, Ubuntu, Debian, CentOS |
+| 2026-10-27 | [Q-RIG-2](decision/Q-RIG-2.md) | where the dmzd rig harness lives | in the formula's harness behind an `impl` switch (the owner allows editing it) |
