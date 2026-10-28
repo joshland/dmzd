@@ -287,7 +287,7 @@ func (r *run) checkBird() {
 	}
 	if cf := get(bird, "config_file"); !truthy(cf) {
 		r.err("bird.config_file", "required when wan, lan or a vpn peer uses 'bird'")
-	} else if !strings.HasPrefix(pystr(cf), "/") {
+	} else if !isAbs(cf) {
 		r.err("bird.config_file", "must be an absolute path")
 	}
 }
@@ -325,11 +325,10 @@ func (r *run) checkFirewall() {
 		allowed []string
 		text    string
 	}{{"wan_to_local", []string{"icmp", "ssh"}, "icmp, ssh"}, {"lan_to_local", lanServices, "dhcp, dns, icmp, ssh"}} {
-		v := get(fw, s.key)
-		if v == nil {
+		if !has(fw, s.key) {
 			continue
 		}
-		l, ok := v.([]any)
+		l, ok := get(fw, s.key).([]any)
 		if !ok {
 			r.err("firewall."+s.key, "must be a list")
 			continue
@@ -421,10 +420,7 @@ func (r *run) checkFirewall() {
 			}
 		}
 	}
-	lanToLocal := get(fw, "lan_to_local")
-	if !truthy(lanToLocal) {
-		lanToLocal = []any{"ssh"}
-	}
+	lanToLocal := svcList(get(fw, "lan_to_local"), []any{"ssh"})
 	if !pyIn("ssh", lanToLocal) && !truthy(get(fw, "allow_lockout")) {
 		r.err("firewall.lan_to_local", "no 'ssh'; this could lock you out (set firewall.allow_lockout: true to accept)")
 	}
@@ -471,10 +467,7 @@ func (r *run) checkFirewall() {
 			}
 		}
 		if isStr(get(f, "proto"), "tcp") && pyEq(get(f, "port"), int64(22)) && !wipOK {
-			wl := get(fw, "wan_to_local")
-			if !truthy(wl) {
-				wl = []any{"icmp"}
-			}
+			wl := svcList(get(fw, "wan_to_local"), []any{"icmp"})
 			if pyIn("ssh", wl) && !truthy(get(fw, "allow_lockout")) {
 				r.err(p, "forwarding tcp/22 on every WAN address would hijack SSH to this firewall (wan_to_local has 'ssh'); set wan_ip to a spare WAN address or firewall.allow_lockout: true")
 			}
@@ -549,4 +542,19 @@ func (r *run) checkWANIP(path string, ip netip.Addr) {
 	if !allowed[ip] {
 		r.err(path, fmt.Sprintf("%s is not %s%s", ip, kind, haveList(allowed)))
 	}
+}
+
+// svcList is _svc_list: a service list as the lockout checks read it; a missing, empty or malformed value (reported elsewhere) is the default.
+func svcList(v any, def []any) any {
+	switch x := v.(type) {
+	case []any:
+		if len(x) > 0 {
+			return x
+		}
+	case string:
+		if x != "" {
+			return x
+		}
+	}
+	return def
 }

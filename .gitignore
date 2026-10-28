@@ -2,3 +2,6 @@
 /out/
 *.test
 .claude/settings.local.json
+packaging/arch/src/
+packaging/arch/pkg/
+packaging/arch/*.pkg.tar.*

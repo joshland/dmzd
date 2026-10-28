@@ -60,7 +60,7 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 - [ ] **T10 dmzctl** (13): output and exit codes as specified; unique-prefix long options (Q-CLI-1). Order: `validate`, `apply`, `status`, `ha`, `fw`, `conn`,
   `dhcp`, `dns`, `vpn`, `ipv6`, `monitor`, the rest. `dmz-setup` becomes a builder that keeps keys it does not ask about (Q-CLI-2).
 - [ ] **T11 dmz-client** (13, 08): enrolment blob decoding strict (Q-CLI-3, a deviation).
-- [ ] **T12 Packaging**: an Arch PKGBUILD for dmzd, dmzctl, dmz-client; it replaces the role's "tools" step (Q-APPLY-7).
+- [x] **T12 Packaging**: an Arch PKGBUILD for dmzd, dmzctl, dmz-client; it replaces the role's "tools" step (Q-APPLY-7).
 - [ ] **T13 The rig.** Blocked until the owner moves the runners and adds the management NIC (Q-REPO-1, Q-RIG-1). Then: a workflow input that deploys a dmzd build
   instead of running the role, phases A B C D V W green. That is parity.
 

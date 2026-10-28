@@ -73,7 +73,7 @@ func checkDNS(cfg dict) []string {
 		err("dns.upstream.dnssec", "must be 'validate' or 'off'")
 	}
 	lg := keys("dns.log", orEmpty(get(d, "log")), []string{"retain"})
-	if has(lg, "retain") && !reRetain.MatchString(pystr(get(lg, "retain"))) {
+	if has(lg, "retain") && !matchStr(reRetain, get(lg, "retain")) {
 		err("dns.log.retain", "use a number of days or hours, e.g. 14d or 48h")
 	}
 
@@ -95,14 +95,14 @@ func checkDNS(cfg dict) []string {
 			if !ok {
 				continue
 			}
-			tl, _ := iterate(getOr(ns, "tunnels"))
+			tl, _ := get(ns, "tunnels").([]any)
 			for _, tv := range tl {
 				t, ok := tv.(dict)
 				if !ok || !truthy(get(t, "name")) {
 					continue
 				}
 				var nets []netip.Prefix
-				peers, _ := iterate(getOr(t, "peers"))
+				peers, _ := get(t, "peers").([]any)
 				for _, pv := range peers {
 					peer, ok := pv.(dict)
 					if !ok {
@@ -112,8 +112,11 @@ func checkDNS(cfg dict) []string {
 					if ip := get(peer, "ip"); truthy(ip) {
 						vals = append(vals, pystr(ip)+"/32")
 					}
-					rp, _ := iterate(getOr(peer, "remote_prefixes"))
-					vals = append(vals, rp...)
+					switch rp := get(peer, "remote_prefixes").(type) {
+					case []any, string, dict:
+						items, _ := iterate(rp)
+						vals = append(vals, items...)
+					}
 					for _, v := range vals {
 						if !truthy(v) {
 							continue
@@ -129,6 +132,10 @@ func checkDNS(cfg dict) []string {
 	}
 
 	name := func(path string, v any) string {
+		if nonstr(v) {
+			err(path, mustBeString)
+			return "."
+		}
 		s := strings.ToLower(strings.TrimRight(pystr(v), "."))
 		if !reDomain.MatchString(s) {
 			err(path, "invalid domain name '"+s+"'")

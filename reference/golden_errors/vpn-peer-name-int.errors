@@ -1,0 +1,1 @@
+vpn.hq.tunnels[hqwg].peers[0].name: required, lowercase letters/digits/hyphens
