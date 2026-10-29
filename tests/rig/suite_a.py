@@ -1179,16 +1179,23 @@ def d_soak(ctx):
     t = ctx.t
     secs = soak_secs()
     time.sleep(1)
-    cmd = "nft -t list table inet dmz | grep -v 'packets' | md5sum"
+    cmd = "nft -t list table inet dmz | grep -v 'packets'"
     base = L.sh(cmd)[1]
+    shown = False
     mem0 = mem_used_mb()
     samples, drift = [(0, mem0)], []
     t0 = time.time()
     while time.time() - t0 < secs:
         time.sleep(min(60, max(1, secs - (time.time() - t0))))
         L.rearm_deadman()
-        if L.sh(cmd)[1] != base:
+        now = L.sh(cmd)[1]
+        if now != base:
             drift.append(int(time.time() - t0))
+            if not shown:       # what changed, once: run 7 saw drift from 840 s on and could not say what
+                shown = True
+                import difflib
+                print("--- P5 ruleset drift, first change:\n" + "\n".join(list(difflib.unified_diff(
+                    base.splitlines(), now.splitlines(), "base", f"t+{drift[-1]}s", lineterm="", n=1))[:40]), flush=True)
         samples.append((int(time.time() - t0), mem_used_mb()))
     mem1 = samples[-1][1]
     peak = max(m for _, m in samples)
