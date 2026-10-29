@@ -2,7 +2,7 @@
   "networks": {
     "sa-wan": {
       "kind": "dhcp",
-      "note": "management and the shared WAN segment of the shared-ha rig: the node addresses and the one shared-WAN DHCP lease come from this segment's DHCP server",
+      "note": "management and the shared WAN segment of the shared-ha rig: the node addresses and the one shared-WAN DHCP lease come from this segment's DHCP server; sa-isp has two NICs here (ens18, ens19)",
       "cidr": "10.77.9.0/24"
     },
     "sa-lan": {
@@ -11,19 +11,63 @@
     },
     "sa-mesh": {
       "kind": "hidden",
-      "note": "sa-a <-> sa-b only: the HA link (ens20, to be added to both VMs)"
+      "note": "sa-a <-> sa-b only: the HA sync link (ens20)"
     }
   },
   "nodes": {
-    "dmz-sa-a": {"label": "sa-a", "role": "dut", "nics": {"ens18": "sa-wan", "ens19": "sa-lan", "ens20": "sa-mesh"}},
-    "dmz-sa-b": {"label": "sa-b", "role": "dut", "nics": {"ens18": "sa-wan", "ens19": "sa-lan", "ens20": "sa-mesh"}},
-    "dmz-sa-cli": {"label": "sa-cli", "role": "client", "nics": {"ens18": "sa-wan", "ens19": "sa-lan"}},
-    "dmz-sa-isp": {"label": "sa-isp", "role": "isp", "nics": {"ens18": "sa-wan"}}
+    "dmz-sa-a": {
+      "label": "sa-a",
+      "role": "dut",
+      "nics": {
+        "ens18": "sa-wan",
+        "ens19": "sa-lan",
+        "ens20": "sa-mesh"
+      }
+    },
+    "dmz-sa-b": {
+      "label": "sa-b",
+      "role": "dut",
+      "nics": {
+        "ens18": "sa-wan",
+        "ens19": "sa-lan",
+        "ens20": "sa-mesh"
+      }
+    },
+    "dmz-sa-cli": {
+      "label": "sa-cli",
+      "role": "client",
+      "nics": {
+        "ens18": "sa-wan",
+        "ens19": "sa-lan"
+      }
+    },
+    "dmz-sa-isp": {
+      "label": "sa-isp",
+      "role": "isp",
+      "nics": {
+        "ens18": "sa-wan",
+        "ens19": "sa-wan"
+      }
+    }
   },
   "macs": {
-    "dmz-sa-a": {"ens18": "bc:24:11:d2:fc:04", "ens19": "bc:24:11:3f:2a:ed"},
-    "dmz-sa-b": {"ens18": "bc:24:11:01:bd:85", "ens19": "bc:24:11:dd:dc:e6"},
-    "dmz-sa-cli": {"ens18": "bc:24:11:4b:97:c5", "ens19": "bc:24:11:7f:93:9e"},
-    "dmz-sa-isp": {"ens18": "bc:24:11:8b:1a:23", "ens19": "bc:24:11:0b:fe:76"}
+    "dmz-sa-a": {
+      "ens18": "bc:24:11:d2:fc:04",
+      "ens19": "bc:24:11:3f:2a:ed",
+      "ens20": "bc:24:11:52:d4:d2"
+    },
+    "dmz-sa-b": {
+      "ens18": "bc:24:11:01:bd:85",
+      "ens19": "bc:24:11:dd:dc:e6",
+      "ens20": "bc:24:11:f8:f0:19"
+    },
+    "dmz-sa-cli": {
+      "ens18": "bc:24:11:4b:97:c5",
+      "ens19": "bc:24:11:7f:93:9e"
+    },
+    "dmz-sa-isp": {
+      "ens18": "bc:24:11:8b:1a:23",
+      "ens19": "bc:24:11:0b:fe:76"
+    }
   }
 }

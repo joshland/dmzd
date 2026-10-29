@@ -1,5 +1,8 @@
 {
-  "client_net": {"cidr": "10.77.9.0/24", "note": "DHCP for now (leases .50 to .54 seen on 2026-10-29); static addresses and the gateway are decided with the owner"},
+  "client_net": {
+    "cidr": "10.77.9.0/24",
+    "note": "DHCP for now (leases .50 to .54 seen on 2026-10-29); static addresses and the gateway are decided with the owner"
+  },
   "nodes": {},
-  "note": "the shared-ha rig (dmz-sa-a, dmz-sa-b, dmz-sa-cli, dmz-sa-isp). No planned addresses yet: the inventory only reads NICs and MACs. sa-isp ens19 is on the sa-wan segment (it got 10.77.9.52) and is not in the plan."
+  "note": "the shared-ha rig (dmz-sa-a, dmz-sa-b, dmz-sa-cli, dmz-sa-isp). No planned addresses yet: the inventory only reads NICs and MACs. sa-isp has two NICs on sa-wan (ens18 10.77.9.51, ens19 10.77.9.52 by DHCP)."
 }
