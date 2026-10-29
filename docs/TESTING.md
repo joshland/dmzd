@@ -2,6 +2,17 @@
 
 Status: plan (owner request 2026-10-28). Nothing here is built yet; each tier is a task in docs/PLAN.md (T14).
 
+## HA mode names (owner, 2026-10-29)
+
+| Name | What it is | Config | Rig |
+|---|---|---|---|
+| **vip-ha** | each node has its own static WAN address; a shared WAN VIP moves to the master | `ha.vip.wan` | `rigcfg.ha`; the 6in4/HE tunnel hangs off the VIP |
+| **shared-ha** | one WAN address (usually one DHCP lease) on one shared MAC that the master takes over; each node keeps a private underlay NIC | `ha.wan.shared: true` | phase W, `rigcfg.ha_shared` |
+| **routed-ha** | no WAN VIP, no WAN check; the WAN is a BIRD routing session | `wan.mode: bird` | not tested yet; its requirements are not known (owner, later) |
+
+The "single-ip lease and witness" of docs/PLAN.md is a separate, unbuilt feature, not a mode. Tests and reports say vip-ha or shared-ha. IPv6 on a
+shared WAN is refused today, so the HE tunnel is tested in vip-ha only.
+
 ## Tiers (fast first; each tier gates the next)
 
 | Tier | What | Where | Budget |
