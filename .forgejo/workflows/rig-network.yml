@@ -8,12 +8,6 @@
 # collector runs on all six (same as rig-inventory) so the result of the change is in the same run.
 name: rig-network
 on:
-  push:
-    branches: [master]        # SR-031: a push to another branch must not drive the rig
-    paths:
-      - "tests/rig/network.json"
-      - "tests/rig/netconf.py"
-      - ".forgejo/workflows/rig-network.yml"
   workflow_dispatch:
 
 concurrency:

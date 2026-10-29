@@ -3,11 +3,6 @@
 # Same host-mode, plain git and shell rules as rig-inventory.yml (no actions/*, no containers).
 name: rig-provision
 on:
-  push:
-    branches: [master]        # SR-031: a push to another branch must not drive the rig
-    paths:
-      - "tools/rig/provision.sh"
-      - ".forgejo/workflows/rig-provision.yml"
   workflow_dispatch:
     inputs:
       sync:

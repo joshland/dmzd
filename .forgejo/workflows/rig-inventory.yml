@@ -11,15 +11,6 @@
 # node without a JavaScript runtime cannot break the job.
 name: rig-inventory
 on:
-  push:
-    branches: [master]        # SR-031: a push to another branch must not drive the rig
-    paths:
-      - "tests/rig/collect_node.py"
-      - "tests/rig/report.py"
-      - "tests/rig/rigjson.py"
-      - "tests/rig/rig.json"
-      - "tests/rig/ROUNDS.md"
-      - ".forgejo/workflows/rig-inventory.yml"
   workflow_dispatch:
     inputs:
       l2_seconds:

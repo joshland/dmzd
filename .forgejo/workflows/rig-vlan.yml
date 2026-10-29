@@ -3,10 +3,6 @@
 # it does not touch ens18, the firewall or the formula. setup (all nodes) -> probe (all nodes, in parallel) -> clean (always).
 name: rig-vlan
 on:
-  push:
-    branches: [master]        # SR-031: a push to another branch must not drive the rig
-    paths:
-      - "tests/rig/VLAN"
   workflow_dispatch:
 
 concurrency:

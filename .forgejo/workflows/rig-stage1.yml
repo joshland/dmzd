@@ -6,10 +6,6 @@
 # first change, and the teardown job always runs the rollback.
 name: rig-stage1
 on:
-  push:
-    branches: [master]        # SR-031: a push to another branch must not drive the rig
-    paths:
-      - "tests/rig/STAGE1"
   workflow_dispatch:
 
 concurrency:

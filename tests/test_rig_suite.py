@@ -107,6 +107,7 @@ class BrokenCopy(unittest.TestCase):
     """C6: the corrupted renderer produces a ruleset that `nft -c` rejects, the clean one is accepted."""
 
     @unittest.skipUnless(shutil.which("unshare") and shutil.which("nft"), "needs unshare and nft")
+    @unittest.skipUnless(os.path.isdir(os.path.join(ROOT, "dmz")), "needs the formula's Python renderer (dmz/), not in this repository")
     def test_nft_check_rejects_the_corrupted_copy(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

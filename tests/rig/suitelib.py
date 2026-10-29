@@ -375,8 +375,8 @@ HOME_DIR = f"{STATE}/home"
 
 
 def impl():
-    """DMZ_IMPL: `formula` (the Ansible role, default) or `dmzd` (the Go build). Empty counts as formula (a push has no dispatch input)."""
-    v = os.environ.get("DMZ_IMPL", "") or "formula"
+    """DMZ_IMPL: `dmzd` (the Go build of this repository, default); `formula` (the Ansible role) is not in this tree any more."""
+    v = os.environ.get("DMZ_IMPL", "") or "dmzd"
     if v not in ("formula", "dmzd"):
         raise ValueError(f"DMZ_IMPL={v!r}: formula or dmzd")
     return v

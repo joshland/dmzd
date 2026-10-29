@@ -60,3 +60,16 @@ fails, so all-success means zero failed checks. Use `--out` under a scratch dire
 - A run whose later jobs never start can hold the `rig` concurrency group; cancelling needs the
   dispatcher token and is the user's call.
 - To keep it cheap, hand dispatch/wait/fetch to a low-effort Haiku subagent with exact commands.
+
+## Running from this repository (2026-10-28)
+
+The rig workflows are in `.forgejo/workflows/rig-*.yml` here, dispatch-only (no push triggers: nothing starts without a dispatch), and `rig-suite`
+runs `impl=dmzd` built from the dispatched commit (`dmzd_ref` empty). The tools read and dispatch in the repository named by the credentials
+profile; point them at this one with
+
+    export DMZ_CI_REPO=Firewallers/dmzd
+
+Needed before the first dispatch (owner): `dmz-ci-audit` read access and `firewall-ci-dispatch` Actions write on `Firewallers/dmzd` (both tokens
+get HTTP 403 there today), the org secret `DMZD_CLONE_TOKEN` (and variables `DMZD_REPO`, `DMZD_GO_VERSION`) visible to this repository, and the
+runners enabled for it. The concurrency group `rig` is per repository, and `ci_run.py` checks busy runs only in the repository it dispatches to, so a
+run here and a run in the formula repository can collide on the nodes: the owner serialises them.

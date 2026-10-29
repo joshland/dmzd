@@ -17,23 +17,19 @@
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)
 name: rig-suite
 on:
-  push:
-    branches: [master]        # SR-031: a push to another branch must not drive the rig
-    paths:
-      - "tests/rig/SUITE"
   workflow_dispatch:
     inputs:
       suite:
         description: "replaces tests/rig/SUITE for this run: lines separated by ;  (e.g. phases: V; he: off). Empty = the committed file"
         default: ""
       impl:
-        description: "what the suites run against: formula (the Ansible role) or dmzd (the Go build)"
+        description: "what the suites run against: dmzd (the Go build of this repository; formula is no longer in this tree)"
         type: choice
-        options: [formula, dmzd]
-        default: formula
+        options: [dmzd]
+        default: dmzd
       dmzd_ref:
-        description: "impl dmzd: branch, tag or sha of the dmzd repository to build (letters, digits and . _ / - only)"
-        default: master
+        description: "branch, tag or sha of this repository to build (letters, digits and . _ / - only); empty = the dispatched commit"
+        default: ""
 
 concurrency:
   group: rig
@@ -63,7 +59,7 @@ jobs:
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
           set -eu
-          ref="${DMZD_REF:-master}"
+          ref="${DMZD_REF:-$GITHUB_SHA}"
           rest=$(printf '%s#' "$ref" | tr -d 'A-Za-z0-9._/-')
           [ "$rest" = "#" ] || { echo "the dmzd_ref input has characters that are not allowed (letters, digits and . _ / - only)"; exit 1; }
           mkdir -p /var/lib/dmz-rig

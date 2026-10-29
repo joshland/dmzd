@@ -8,10 +8,6 @@
 #    the inventory findings compare addresses with network.json (A1/A2) and A7 checks Docker stayed off.
 name: rig-reboot
 on:
-  push:
-    branches: [master]        # SR-031: a push to another branch must not drive the rig
-    paths:
-      - "tests/rig/REBOOT"
   workflow_dispatch:
 
 concurrency:

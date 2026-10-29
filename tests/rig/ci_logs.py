@@ -78,6 +78,8 @@ def load_profile(cred_dir, name, env=None, filename="forgejo.ini"):
             tf = os.path.join(cred_dir, sec["token_file"])
             _perm_check(tf)
             p["token"] = open(tf).read().strip()
+    if os.environ.get("DMZ_CI_REPO"):               # the repository whose runs and dispatches this tool reads (owner/name)
+        p["repo"] = os.environ["DMZ_CI_REPO"]
     for key, var in (("url", "FORGEJO_URL"), ("token", "FORGEJO_TOKEN"), ("username", "FORGEJO_USER"),
                      ("password", "FORGEJO_PASSWORD")):
         if env.get(var):
