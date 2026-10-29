@@ -74,3 +74,9 @@ NIC tuning) need four or more physical NICs per box and are listed in `../dmz-fo
 multi-zone tests (the v2 documents). If dmzd needs more than one LAN per firewall on the rig, a
 second LAN NIC (`ens21`) on the DUT and its client has to be added in Proxmox first; decide which
 nodes before the suite for it is written.
+
+## The VLAN trunk NICs (2026-10-29)
+
+hosta and hostb `ens21`, cli1 `ens20` (rig.json network `vlantrunk`) are for tagged VLANs 10 and 20 only. The Proxmox port is broader than that (its untagged
+side reaches the other rig networks, seen in inventory run 145), which was needed for the first VLAN tests; the tests must never use that untagged path.
+Phase V's V12 checks that untagged DHCP and another VLAN id get no answer from the firewall; the VLAN gate creates only tagged devices.
