@@ -61,6 +61,26 @@ class Spec(unittest.TestCase):
         self.assertEqual(a.network, b.network)
 
 
+class SharedHaSpec(unittest.TestCase):
+    """tests/rig/sa/network.json: the shared-ha rig is static in 10.77.9.160-169, .170 reserved."""
+    SA = json.load(open(os.path.join(RIG, "sa", "network.json")))
+    SARIG = json.load(open(os.path.join(RIG, "sa", "rig.json")))
+
+    def test_nodes_nics_and_pool(self):
+        pool = {f"10.77.9.{i}" for i in range(160, 170)}
+        used = []
+        for node, nics in self.SA["nodes"].items():
+            self.assertIn(node, self.SARIG["nodes"])
+            for nic, addr in nics.items():
+                self.assertIn(nic, self.SARIG["nodes"][node]["nics"], f"{node}:{nic}")
+                if self.SARIG["nodes"][node]["nics"][nic] == "sa-wan":
+                    used.append(str(ipaddress.ip_interface(addr).ip))
+        self.assertEqual(len(used), len(set(used)))
+        self.assertLessEqual(set(used), pool)
+        self.assertFalse(set(used) & set(self.SA["client_net"]["spares"]))
+        self.assertEqual(str(ipaddress.ip_interface(self.SA["client_net"]["ha_vip"]).ip), "10.77.9.170")
+
+
 class Sh(unittest.TestCase):
     def test_sh_times_out_instead_of_hanging(self):
         rc, out = netconf.sh(["sleep", "5"], timeout=1)

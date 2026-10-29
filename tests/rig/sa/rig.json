@@ -1,8 +1,8 @@
 {
   "networks": {
     "sa-wan": {
-      "kind": "dhcp",
-      "note": "management and the shared WAN segment of the shared-ha rig: the node addresses and the one shared-WAN DHCP lease come from this segment's DHCP server; sa-isp has two NICs here (ens18, ens19)",
+      "kind": "shared",
+      "note": "management and the shared WAN segment of the shared-ha rig, a shared VLAN with a gateway (10.77.9.1) so the runners reach the CI server. Static addresses 10.77.9.160-170 (tests/rig/sa/network.json); the shared-WAN DHCP lease is simulated by sa-isp, not served by the segment; sa-isp has two NICs here (ens18, ens19)",
       "cidr": "10.77.9.0/24"
     },
     "sa-lan": {

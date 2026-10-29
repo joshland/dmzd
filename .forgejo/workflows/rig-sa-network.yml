@@ -1,0 +1,58 @@
+# Give the shared-ha rig nodes (dmz-sa-*) their static addresses (tests/rig/sa/network.json), 10.77.9.160-169. Same guard as rig-network:
+# Runs on a push that touches that file, the script or this workflow, and on manual dispatch.
+#
+# Every node gets its static address from 10.77.9.160-169 and, where it has them, its isonet/isomesh test
+# addresses. Each node is guarded on its own: a duplicate-address check first, the saved networkd files
+# restored (and a 5 min timer as a backstop) if the node loses the CI server. Idempotent. When every node
+# is done the collector runs on all four (same as rig-sa-inventory) so the result is in the same run.
+name: rig-sa-network
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: rig-sa
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [sa-a, sa-b, sa-cli, sa-isp]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Configure
+        run: cd src && python3 tests/rig/netconf.py "dmz-${{ matrix.node }}" --spec tests/rig/sa/network.json
+
+  collect:
+    needs: configure
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [sa-a, sa-b, sa-cli, sa-isp]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 15
+    env:
+      NODE: dmz-${{ matrix.node }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Collect
+        run: |
+          cd src
+          python3 tests/rig/collect_node.py --node "$NODE" --rig tests/rig/sa/rig.json --net tests/rig/sa/network.json --out ../rig-inventory \
+            --run-id "${{ github.run_id }}" --l2-seconds 90
