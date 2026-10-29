@@ -1,0 +1,65 @@
+# Collect read-only details from every rig node. The result is printed in the job log as
+# checksummed RIGJSON| lines; rebuild the report from the fetched logs:
+#   tests/rig/ci_logs.py fetch --sha HEAD --wait --workflow rig-inventory
+#   tests/rig/report.py ci-logs/run-<N>
+#
+# Runs on pushes that touch the collector, report, rig.json, ROUNDS.md (or this file), and on manual dispatch.
+#
+# Each node's runner must carry a label equal to the node name (hosta, hostb, hostc, cli1, cli2, cliw)
+# and run in HOST mode as root (these tests exercise the host's real network and firewall, so no
+# container). Steps are plain git and shell only: no actions/checkout and no artifact actions, so a
+# node without a JavaScript runtime cannot break the job.
+name: rig-inventory
+on:
+  push:
+    branches: [master]        # SR-031: a push to another branch must not drive the rig
+    paths:
+      - "tests/rig/collect_node.py"
+      - "tests/rig/report.py"
+      - "tests/rig/rigjson.py"
+      - "tests/rig/rig.json"
+      - "tests/rig/ROUNDS.md"
+      - ".forgejo/workflows/rig-inventory.yml"
+  workflow_dispatch:
+    inputs:
+      l2_seconds:
+        description: "L2 beacon window in seconds (0 = skip)"
+        default: "90"
+
+concurrency:
+  group: rig
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, hostc, cli1, cli2, cliw]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 15
+    env:
+      NODE: ${{ matrix.node }}
+      L2_SECONDS: ${{ inputs.l2_seconds || '90' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: Collect
+        run: |
+          cd src
+          if [ "$L2_SECONDS" = "0" ]; then L2="--no-l2"; else L2="--l2-seconds $L2_SECONDS"; fi
+          python3 tests/rig/collect_node.py --node "$NODE" --out ../rig-inventory \
+            --run-id "${{ github.run_id }}" $L2
+      - name: Keep a copy on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/dmz-rig/inventory
+          cp -a rig-inventory/. /var/lib/dmz-rig/inventory/ || true

@@ -1,0 +1,6 @@
+Touching this file (and pushing) runs the rig-vlan workflow: the VLAN gate on isonet1 (hosta, hostb, cli1). See
+tests/rig/vlan_gate.py and .forgejo/workflows/rig-vlan.yml.
+last: first run
+last: second run, IPv6 multicast diagnostics
+last: third run, IPv6 enabled on the VLAN interfaces and the scope in the ping target
+last: moved to the VLAN-aware trunk NICs (ens21, cli1 ens20), VLANs 10 and 20

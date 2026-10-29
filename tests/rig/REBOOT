@@ -1,0 +1,3 @@
+Touching this file (and pushing) runs the rig-reboot workflow: every node is checked against
+network.json, rebooted, and then collected again. See .forgejo/workflows/rig-reboot.yml.
+last: after internal-DNS-only enforcement (round 14)

@@ -1,0 +1,83 @@
+# Stage 1 (docs/TEST-PLAN.md): one firewall alone. hostc is configured by the role, probed from hosta
+# on the client net, inspected on the box, then rolled back. Starts only by manual dispatch or by a push
+# that changes tests/rig/STAGE1: it reconfigures a node's network, so no other push may start it. Host-mode runners only; plain git and shell steps.
+#
+# DANGER: this reconfigures hostc's network and firewall. A rollback timer (25 min) is armed before the
+# first change, and the teardown job always runs the rollback.
+name: rig-stage1
+on:
+  push:
+    branches: [master]        # SR-031: a push to another branch must not drive the rig
+    paths:
+      - "tests/rig/STAGE1"
+  workflow_dispatch:
+
+concurrency:
+  group: rig
+  cancel-in-progress: false
+
+env:
+  DUT: hostc
+  PEER: hosta
+
+jobs:
+  apply:
+    runs-on: hostc
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD && git log -1 --format='commit %h %s'
+      - name: Apply
+        run: cd src && python3 tests/rig/stage1.py apply --node hostc
+
+  peer:
+    needs: apply
+    runs-on: hosta
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Probe the DUT from the client net
+        run: cd src && python3 tests/rig/stage1.py peer --node hostc
+
+  local:
+    needs: [apply, peer]
+    if: ${{ always() && needs.apply.result == 'success' }}
+    runs-on: hostc
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Inspect the DUT
+        run: cd src && python3 tests/rig/stage1.py local --node hostc
+
+  teardown:
+    needs: [apply, peer, local]
+    if: ${{ always() }}
+    runs-on: hostc
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Roll back and verify
+        run: cd src && python3 tests/rig/stage1.py teardown --node hostc

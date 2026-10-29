@@ -1,0 +1,3 @@
+phases: A B C D V W
+he: off
+last: full list after runs 99 to 114 (phase W green in runs 113 and 114; run 114 A B C D V W, he off: the only failures were two internet DNS lookups and the V13 threshold, fixed in a36356d). Run 115 re-runs A C V. he: off because the real Hurricane Electric tunnel was last run in runs 75 and 84; set he: on to include it.

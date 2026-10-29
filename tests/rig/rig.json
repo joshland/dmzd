@@ -1,0 +1,101 @@
+{
+  "networks": {
+    "clients": {
+      "kind": "dhcp",
+      "note": "management, DNS and internet from the client net; hosts are static (network.json), clients use DHCP",
+      "cidr": "10.77.5.0/24"
+    },
+    "isonet1": {
+      "cidr": "192.168.17.0/24",
+      "kind": "isolated",
+      "note": "no DHCP until the firewall under test provides it"
+    },
+    "isonet2": {
+      "cidr": "192.168.88.0/24",
+      "kind": "isolated",
+      "note": "no DHCP until the firewall under test provides it"
+    },
+    "isomesh": {
+      "kind": "hidden",
+      "note": "hosta <-> hostb only: HA link for HA tests"
+    },
+    "vlantrunk": {
+      "kind": "isolated",
+      "vlan_aware": true,
+      "vlans": [
+        10,
+        20
+      ],
+      "note": "VLAN-aware (trunk) bridge for phase V and the VLAN gate: only tagged VLAN 10 (XX_TEST_VLAN) and VLAN 20 (XX_TEST_VLAN_20); no untagged use, no addresses until a test creates VLAN devices. hosta and hostb ens21, cli1 ens20"
+    }
+  },
+  "nodes": {
+    "hosta": {
+      "role": "dut",
+      "nics": {
+        "ens18": "clients",
+        "ens19": "isonet1",
+        "ens20": "isomesh",
+        "ens21": "vlantrunk"
+      }
+    },
+    "hostb": {
+      "role": "dut",
+      "nics": {
+        "ens18": "clients",
+        "ens19": "isonet1",
+        "ens20": "isomesh",
+        "ens21": "vlantrunk"
+      }
+    },
+    "hostc": {
+      "role": "dut",
+      "nics": {
+        "ens18": "clients",
+        "ens19": "isonet2"
+      }
+    },
+    "cli1": {
+      "role": "client",
+      "nics": {
+        "ens18": "clients",
+        "ens19": "isonet1",
+        "ens20": "vlantrunk"
+      }
+    },
+    "cli2": {
+      "role": "client",
+      "nics": {
+        "ens18": "clients",
+        "ens19": "isonet2"
+      }
+    },
+    "cliw": {
+      "role": "client",
+      "nics": {
+        "ens18": "clients"
+      }
+    }
+  },
+  "macs": {
+    "hostc": {
+      "ens18": "bc:24:11:33:f8:55",
+      "ens19": "bc:24:11:7d:19:48"
+    },
+    "hosta": {
+      "ens18": "bc:24:11:6e:31:bb",
+      "ens19": "bc:24:11:0f:37:6a",
+      "ens20": "bc:24:11:f0:43:f1",
+      "ens21": "bc:24:11:6d:2d:ec"
+    },
+    "hostb": {
+      "ens18": "bc:24:11:fe:56:50",
+      "ens19": "bc:24:11:e0:0f:7e",
+      "ens20": "bc:24:11:94:d6:49",
+      "ens21": "bc:24:11:3c:ad:ff"
+    },
+    "cli1": {
+      "ens20": "bc:24:11:b8:c1:76"
+    }
+  }
+}

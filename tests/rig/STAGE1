@@ -1,0 +1,3 @@
+Touching this file (and pushing) runs the rig-stage1 workflow: hostc is configured as the DUT,
+probed from hosta, inspected, then rolled back. See .forgejo/workflows/rig-stage1.yml.
+last: attempt 6, repeat of the green run 35 (two in a row)

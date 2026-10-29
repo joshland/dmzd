@@ -1,0 +1,654 @@
+"""The rig suite's own tests: configs, coordinator, workflow, and the probes against real kernel networking."""
+import os
+import shutil
+import subprocess
+import tempfile
+import sys
+import threading
+import unittest
+from unittest import mock
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+RIG = os.path.join(ROOT, "tests", "rig")
+sys.path.insert(0, RIG)
+
+import coord  # noqa: E402
+import genwf  # noqa: E402
+import rigcfg  # noqa: E402
+import suite  # noqa: E402
+import suite_a  # noqa: E402
+import suite_b  # noqa: E402
+import suite_c  # noqa: E402
+import suite_e  # noqa: E402
+import suite_w  # noqa: E402
+import suitelib as L  # noqa: E402
+import dhcpc  # noqa: E402
+
+
+class Modules(unittest.TestCase):
+    """Every rig module loads and every global name its functions use exists. A phase that is not selected is never imported by a
+    run, so a typo in it (run 76: an IndentationError in suite_v.py, untouched by two runs that did not select phase V) would
+    otherwise surface only when that phase is next run, on the rig."""
+
+    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+
+    def test_every_module_imports_and_resolves_its_names(self):
+        import builtins
+        import importlib
+        import symtable
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rig")
+        problems = []
+        for name in self.NAMES:
+            path = os.path.join(here, name + ".py")
+            if not os.path.exists(path):
+                continue
+            with open(path) as fh:
+                src = fh.read()
+            try:
+                compile(src, path, "exec")
+                mod = importlib.import_module(name)
+            except Exception as ex:                         # noqa: BLE001
+                problems.append(f"{name}: {type(ex).__name__}: {ex}")
+                continue
+            known = set(dir(mod)) | set(dir(builtins))
+
+            def walk(table, where):
+                for sym in table.get_symbols():
+                    if sym.is_referenced() and sym.is_global() and sym.get_name() not in known:
+                        problems.append(f"{name}: {where or '<module>'}: undefined name {sym.get_name()!r}")
+                for child in table.get_children():
+                    walk(child, (where + "." if where else "") + child.get_name())
+
+            walk(symtable.symtable(src, path, "exec"), "")
+        self.assertEqual(problems, [])
+
+    def test_every_rig_script_parses(self):
+        import ast
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rig")
+        for f in sorted(os.listdir(here)):
+            if f.endswith(".py"):
+                with open(os.path.join(here, f)) as fh:
+                    ast.parse(fh.read(), f)
+
+
+class Configs(unittest.TestCase):
+    def test_every_generated_config_validates(self):
+        self.assertEqual(rigcfg.main(), 0)
+
+    def test_ha_pair_is_symmetric(self):
+        macs = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20", "ens21": "02:aa:00:00:00:21"}
+        a, b = rigcfg.ha("hosta", macs), rigcfg.ha("hostb", macs)
+        self.assertEqual(a["ha"]["vip"], b["ha"]["vip"])
+        self.assertEqual(a["ha"]["peer"], b["ha"]["interface"]["address"].split("/")[0])
+        self.assertEqual(b["ha"]["peer"], a["ha"]["interface"]["address"].split("/")[0])
+        self.assertNotEqual(a["lan"]["address"], b["lan"]["address"])
+
+
+class Workflow(unittest.TestCase):
+    def test_workflow_is_current(self):
+        self.assertEqual(os.system(f"{sys.executable} {RIG}/genwf.py --check"), 0,
+                         "run python3 tests/rig/genwf.py")
+
+    def test_phase_nodes_agree_with_the_workflow(self):
+        self.assertEqual({p: n for p, n, _ in genwf.PHASES}, suite.PHASE_NODES)
+
+    def test_block_names_are_unique_and_known_nodes(self):
+        for ph, mod in (("A", suite_a), ("B", suite_b), ("C", suite_c)):
+            names = [b.name for b in mod.blocks()]
+            self.assertEqual(len(names), len(set(names)), ph)
+            for b in mod.blocks():
+                for k in b.funcs:
+                    self.assertTrue(k in ("dut", "client", "wan") or k in suite.PHASE_NODES[ph], (ph, b.name, k))
+            for n in mod.PARTNERS:
+                self.assertIn(n, suite.PHASE_NODES[ph])
+
+
+class BrokenCopy(unittest.TestCase):
+    """C6: the corrupted renderer produces a ruleset that `nft -c` rejects, the clean one is accepted."""
+
+    @unittest.skipUnless(shutil.which("unshare") and shutil.which("nft"), "needs unshare and nft")
+    def test_nft_check_rejects_the_corrupted_copy(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            home = os.path.join(tmp, "home")
+            os.makedirs(home)
+            for item in ("dmz", "examples"):
+                shutil.copytree(os.path.join(ROOT, item), os.path.join(home, item),
+                                ignore=shutil.ignore_patterns("__pycache__"))
+            old = L.HOME_DIR
+            L.HOME_DIR = home
+            try:
+                broken = L.stage_broken_copy(os.path.join(tmp, "broken"))
+            finally:
+                L.HOME_DIR = old
+            script = ("import sys, yaml; sys.path.insert(0, sys.argv[1])\n"
+                      "from dmz.render import render_all\nfrom dmz.model import resolve\n"
+                      "cfg = yaml.safe_load(open(sys.argv[2]))\n"
+                      "f = [x for x in render_all(resolve(cfg)).files if x.path == '/etc/dmz/nftables.nft'][0]\n"
+                      "open(sys.argv[3], 'w').write(f.content)\n")
+            cfgf = os.path.join(ROOT, "examples", "rig", "gateway-hosta.yml")
+            rcs = {}
+            for name, d in (("clean", home), ("broken", broken)):
+                out = os.path.join(tmp, name + ".nft")
+                subprocess.run([sys.executable, "-c", script, d, cfgf, out], check=True)
+                rcs[name] = subprocess.run(["unshare", "-Urn", "nft", "-c", "-f", out], capture_output=True).returncode
+            self.assertEqual(rcs["clean"], 0)
+            self.assertNotEqual(rcs["broken"], 0)
+
+
+class Coordinator(unittest.TestCase):
+    def setUp(self):
+        self.srv = coord.Server(("127.0.0.1", 0), coord.Ctl)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        coord.PORT = self.srv.server_address[1]
+        coord.STATE.clear()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def test_barrier_kv_and_dead_nodes(self):
+        res = {}
+
+        def part(who):
+            res[who] = coord.call("127.0.0.1", {"op": "barrier", "phase": "T", "name": "x", "who": who,
+                                                "nodes": ["a", "b", "c"], "timeout": 10})
+
+        ths = [threading.Thread(target=part, args=(w,)) for w in "ab"]
+        [t.start() for t in ths]
+        coord.call("127.0.0.1", {"op": "put", "phase": "T", "k": "v", "v": {"n": 1}})
+        coord.call("127.0.0.1", {"op": "dead", "phase": "T", "who": "c"})
+        [t.join(15) for t in ths]
+        self.assertTrue(res["a"]["ok"] and res["b"]["ok"])
+        self.assertEqual(res["a"]["dead"], ["c"])
+        self.assertEqual(coord.call("127.0.0.1", {"op": "get", "phase": "T", "k": "v", "timeout": 2})["v"], {"n": 1})
+
+    def test_silent_node_is_not_waited_for(self):
+        coord.DEAD_AFTER = 1
+        try:
+            coord.call("127.0.0.1", {"op": "hb", "phase": "T3", "who": "z"})
+            import time
+            time.sleep(2.2)
+            r = coord.call("127.0.0.1", {"op": "barrier", "phase": "T3", "name": "q", "who": "a", "nodes": ["a", "z"], "timeout": 8})
+            self.assertTrue(r["ok"], r)
+            self.assertEqual(r["dead"], ["z"])
+        finally:
+            coord.DEAD_AFTER = 90
+
+    def test_barrier_times_out_naming_the_missing_node(self):
+        r = coord.call("127.0.0.1", {"op": "barrier", "phase": "T2", "name": "y", "who": "a", "nodes": ["a", "z"], "timeout": 1})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["missing"], ["z"])
+
+
+class Dhcp(unittest.TestCase):
+    def test_packet_roundtrip(self):
+        pkt = dhcpc.build(dhcpc.DISCOVER, 1234, "02:00:00:cc:00:01", hostname="client1")
+        p = dhcpc.parse(pkt)
+        self.assertEqual((p["xid"], p["chaddr"], p["type"], p["options"][12]), (1234, "02:00:00:cc:00:01", 1, b"client1"))
+
+
+def userns_ok():
+    if not all(shutil.which(x) for x in ("unshare", "ip", "nft", "nping")):
+        return False
+    cp = subprocess.run(["unshare", "-Urnm", "sh", "-c", "mount -t tmpfs tmpfs /run && mkdir -p /run/netns && ip netns add t"],
+                        capture_output=True)
+    return cp.returncode == 0
+
+
+@unittest.skipUnless(userns_ok(), "needs unprivileged user+net+mount namespaces, ip, nft, nping")
+class Lab(unittest.TestCase):
+    def test_probes_dhcp_nat_and_barriers_in_a_namespace_lab(self):
+        cp = subprocess.run(["unshare", "-Urnm", sys.executable, os.path.join(RIG, "lab_selftest.py")],
+                            capture_output=True, text=True, timeout=180)
+        out = cp.stdout + cp.stderr
+        self.assertNotIn("FAIL ", out, out)
+        self.assertEqual(cp.returncode, 0, out)
+        self.assertGreaterEqual(out.count("OK "), 15, out)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class RebootPhase(unittest.TestCase):
+    """C3 (phase E) is the one job that reboots a node outside rig-reboot: it must never start by accident."""
+
+    def _suite(self, text):
+        import tempfile
+        fh = tempfile.NamedTemporaryFile("w", suffix=".SUITE", delete=False)
+        fh.write(text)
+        fh.close()
+        self.addCleanup(os.unlink, fh.name)
+        return fh.name
+
+    def test_scenario(self):
+        self.assertEqual(suite_e.scenario(self._suite("phases: E\nc3: broken\n")), "broken")
+        self.assertEqual(suite_e.scenario(self._suite("phases: E\n")), "normal")
+        self.assertEqual(suite_e.scenario("/nonexistent"), "normal")
+
+    def test_not_selected_does_nothing(self):
+        import argparse
+        old = suite.SUITE_FILE
+        suite.SUITE_FILE = self._suite("phases: A B C D\n")
+        self.addCleanup(setattr, suite, "SUITE_FILE", old)
+        for cmd in ("c3-peek", "c3-reboot", "c3-verify", "c3-client", "c3-finish"):
+            self.assertEqual(suite.cmd_c3(argparse.Namespace(cmd=cmd, node="hostb")), 0)
+
+    def test_the_committed_suite_file_names_the_scenario(self):
+        """Phase E reboots a node: selecting it must come with an explicit `c3:` line (normal, broken or peek)."""
+        with open(suite.SUITE_FILE) as fh:
+            lines = fh.read().splitlines()
+        phases = [ln.split(":", 1)[1].split() for ln in lines if ln.lower().startswith("phases:")]
+        if phases and "E" in phases[0]:
+            self.assertTrue(any(ln.lower().startswith("c3:") for ln in lines), "phase E needs a `c3:` line")
+
+    def test_ruleset_normalisation_ignores_counters_and_set_contents(self):
+        a = "counter packets 5 bytes 300\n set x { elements = { 1.2.3.4 expires 3s } }"
+        b = "counter packets 9 bytes 700\n set x { elements = { 5.6.7.8 expires 9s } }"
+        norm = lambda x: __import__("re").sub(r"packets \d+ bytes \d+", "packets 0 bytes 0",
+                                              __import__("re").sub(r"elements = \{[^}]*\}", "elements = { }", x))
+        self.assertEqual(norm(a), norm(b))
+
+    def test_job_chain(self):
+        wf = genwf.build()
+        for job in ("e-reboot", "e-verify", "e-client", "e-finish"):
+            self.assertIn(f"  {job}:", wf)
+        self.assertIn("needs: [e-finish]", wf)
+
+
+class DispatchInput(unittest.TestCase):
+    """The `suite` dispatch input replaces tests/rig/SUITE for a run: it must reach the shell through env, never through the script text."""
+
+    def setUp(self):
+        import yaml
+        self.wf = yaml.safe_load(genwf.build())
+
+    def test_the_workflow_takes_a_suite_input(self):
+        on = self.wf.get("on", self.wf.get(True))            # YAML 1.1 reads a bare `on` as true
+        self.assertIn("suite", on["workflow_dispatch"]["inputs"])
+        self.assertEqual(on["workflow_dispatch"]["inputs"]["suite"]["default"], "")
+
+    def test_every_job_applies_it_through_the_environment(self):
+        for name, job in self.wf["jobs"].items():
+            fetch = job["steps"][0]
+            self.assertEqual(fetch["env"], {"SUITE_INPUT": "${{ inputs.suite }}"}, name)
+            self.assertIn("SUITE_INPUT", fetch["run"], name)
+
+    def test_the_input_is_never_interpolated_into_a_script(self):
+        for name, job in self.wf["jobs"].items():
+            for step in job["steps"]:
+                self.assertNotIn("inputs.", step.get("run", ""), f"{name}: {step.get('name')}")
+
+    def test_the_applying_shell_rewrites_suite_and_refuses_odd_characters(self):
+        import re
+        import subprocess
+        import tempfile
+        run = self.wf["jobs"]["coord"]["steps"][0]["run"]
+        body = run[run.index('if [ -n "${SUITE_INPUT'):]
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "tests", "rig"))
+            suite = os.path.join(d, "tests", "rig", "SUITE")
+            with open(suite, "w") as fh:
+                fh.write("phases: A B C D V\n")
+            ok = subprocess.run(["sh", "-c", "set -eu\n" + body], cwd=d, capture_output=True, text=True,
+                                env=dict(os.environ, SUITE_INPUT="phases: A V; only A: apply clients lanfw nat; he: off"))
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            with open(suite) as fh:
+                self.assertEqual(fh.read(), "phases: A V\nonly A: apply clients lanfw nat\nhe: off\n")
+            for bad in ("phases: V; $(id)", "phases: V`id`", "phases: V\nhe: on", "phases: V | cat"):
+                with open(suite, "w") as fh:
+                    fh.write("untouched\n")
+                r = subprocess.run(["sh", "-c", "set -eu\n" + body], cwd=d, capture_output=True, text=True, env=dict(os.environ, SUITE_INPUT=bad))
+                self.assertNotEqual(r.returncode, 0, bad)
+                with open(suite) as fh:
+                    self.assertEqual(fh.read(), "untouched\n", bad)
+            # no input: the committed file stays
+            r = subprocess.run(["sh", "-c", "set -eu\n" + body], cwd=d, capture_output=True, text=True, env=dict(os.environ, SUITE_INPUT=""))
+            self.assertEqual(r.returncode, 0)
+            with open(suite) as fh:
+                self.assertEqual(fh.read(), "untouched\n")
+
+
+class SpoofProbes(unittest.TestCase):
+    """suite_v's antispoof probes read the firewall's own counters: the regexes must match what nft prints."""
+
+    NFT = '''table inet dmz {
+	chain antispoof {
+		type filter hook prerouting priority raw; policy accept;
+		iifname "v20" ip saddr != { 0.0.0.0, 10.20.0.0/24 } counter packets 3 bytes 252 drop comment "spoofed IPv4 source on v20"
+		iifname "v20" ip6 saddr != { ::, fd00:20::/64, fe80::/10 } counter packets 5 bytes 520 drop comment "spoofed IPv6 source on v20"
+		ip6 saddr { ::, fe80::/10 } accept comment "link-local and DAD sources"
+		meta nfproto ipv6 fib saddr . iif check missing counter packets 7 bytes 728 drop comment "IPv6 source with no route back through the ingress interface"
+	}
+}'''
+
+    def counters(self, text):
+        import suite_v
+        with mock.patch.object(suite_v.L, "sh", return_value=(0, text)):
+            return {k: suite_v.antispoof_packets(k) for k in ("v4", "v6", "fib")}
+
+    def test_each_rule_is_found_and_not_confused_with_another(self):
+        self.assertEqual(self.counters(self.NFT), {"v4": 3, "v6": 5, "fib": 7})
+
+    def test_a_missing_rule_is_none(self):
+        self.assertEqual(self.counters("table inet dmz {\n}\n"), {"v4": None, "v6": None, "fib": None})
+
+    def test_the_rendered_chain_matches_these_patterns(self):
+        """the real renderer for the rig's VLAN config: the rules the probes look for exist, with the interface name the probes use"""
+        import re
+        import suite_v
+        from dmz import model
+        from dmz.render import render_all
+        m = model.resolve(rigcfg.vlan("hosta", {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens21": "02:aa:00:00:00:21"}, suite_v.VID))
+        text = {f.path: f.content for f in render_all(m).files}["/etc/dmz/nftables.nft"]
+        self.assertTrue(re.search(suite_v.SPOOF_RULES["v4"], text), "no IPv4 antispoof rule for v20")
+        v6 = model.resolve(rigcfg.ipv6("hosta", {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens21": "02:aa:00:00:00:21"}))
+        t6 = {f.path: f.content for f in render_all(v6).files}["/etc/dmz/nftables.nft"]
+        self.assertTrue(re.search(suite_v.SPOOF_RULES["v6"], t6), "no IPv6 antispoof rule for v20")
+        self.assertTrue(re.search(suite_v.SPOOF_RULES["fib"], t6), "no fib rule")
+
+
+class BrokenRulesVerify(unittest.TestCase):
+    """suite_e's `c3: brokenrules` verification, against fake command output: the hold in force passes, anything else fails."""
+
+    HOLD = '''table inet dmz {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state established,related accept
+		meta l4proto icmp icmp type echo-request limit rate 5/second accept
+		meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } limit rate 50/second accept
+		udp sport 67 udp dport 68 accept
+		udp sport 547 udp dport 546 accept
+		tcp dport 22 accept
+	}
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+}'''
+
+    class T:
+        def __init__(self):
+            self.rows = []
+
+        def rec(self, tid, status, msg=""):
+            self.rows.append((tid, status))
+            return status == "PASS"
+
+        def done(self):
+            return 1 if any(s in ("FAIL", "ERROR") for _, s in self.rows) else 0
+
+    def verify(self, failed="failed", table=None, ipf="1"):
+        import suite_e
+        t = self.T()
+        table = self.HOLD if table is None else table
+        outs = {"systemctl is-failed": (0, failed), "nft list table": (0 if table else 1, table), "sysctl -n": (0, ipf)}
+
+        def sh(cmd, *a, **kw):
+            for k, v in outs.items():
+                if cmd.startswith(k):
+                    return v
+            return (0, "")
+        with mock.patch.object(suite_e, "rollback_count", return_value=2):
+            rc = suite_e.verify_brokenrules(t, {"rollbacks": 2}, sh=sh)
+        return rc, dict(t.rows)
+
+    def test_the_hold_in_force_passes_every_check(self):
+        rc, rows = self.verify()
+        self.assertEqual(rc, 0, rows)
+        self.assertEqual(set(rows), {"C3.unit-failed", "C3.hold-in-force", "C3.forward-drops-everything", "C3.ssh-and-icmp-allowed",
+                                     "C3.ip_forward", "C3.ci", "C3.no-rollback"})
+
+    def test_a_unit_that_did_not_fail_is_a_failure(self):
+        rc, rows = self.verify(failed="active")
+        self.assertEqual((rc, rows["C3.unit-failed"]), (1, "FAIL"))
+
+    def test_the_real_ruleset_being_loaded_is_a_failure(self):
+        real = self.HOLD.replace("table inet dmz {", "table inet dmz {\n\tset lan_nets {\n\t}")
+        rc, rows = self.verify(table=real)
+        self.assertEqual(rows["C3.hold-in-force"], "FAIL")
+
+    def test_no_table_at_all_is_a_failure(self):
+        rc, rows = self.verify(table="")
+        self.assertEqual((rc, rows["C3.hold-in-force"]), (1, "FAIL"))
+
+    def test_ssh_is_found_although_an_earlier_rule_has_braces(self):
+        """run 81: a regex that stopped at the first closing brace never saw the ssh rule behind the icmpv6 type set"""
+        rc, rows = self.verify()
+        self.assertEqual(rows["C3.ssh-and-icmp-allowed"], "PASS")
+        no_ssh = self.HOLD.replace("\t\ttcp dport 22 accept\n", "")
+        self.assertEqual(self.verify(table=no_ssh)[1]["C3.ssh-and-icmp-allowed"], "FAIL")
+
+    def test_a_forward_chain_that_accepts_something_is_a_failure(self):
+        leaky = self.HOLD.replace("policy drop;\n\t}\n}", "policy drop;\n\t\tiifname \"lan0\" accept\n\t}\n}")
+        self.assertIn("accept", leaky.split("chain forward")[1])
+        rc, rows = self.verify(table=leaky)
+        self.assertEqual(rows["C3.forward-drops-everything"], "FAIL")
+
+    def test_a_forward_chain_with_policy_accept_is_a_failure(self):
+        rc, rows = self.verify(table=self.HOLD.replace("hook forward priority filter; policy drop;", "hook forward priority filter; policy accept;"))
+        self.assertEqual(rows["C3.forward-drops-everything"], "FAIL")
+
+    def test_the_scenario_name_is_read_from_suite(self):
+        import suite_e
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "SUITE")
+            with open(p, "w") as fh:
+                fh.write("phases: E\nc3: brokenrules\n")
+            self.assertEqual(suite_e.scenario(p), "brokenrules")
+
+
+class PhaseW(unittest.TestCase):
+    """Phase W (HA with a shared WAN port): plumbing, configs and the pure helpers its blocks judge with."""
+
+    MACS = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20", "ens21": "02:aa:00:00:00:21"}
+
+    def test_the_phase_is_wired_in_everywhere(self):
+        self.assertEqual(suite.PHASE_NODES["W"], ["hosta", "hostb", "cli1", "cliw"])
+        self.assertIn("W", [p for p, _, _ in genwf.PHASES])
+        wf = genwf.build()
+        for job in ("w-hosta", "w-hostb", "w-cli1", "w-cliw", "w-clean-hosta", "w-clean-cliw"):
+            self.assertIn(f"  {job}:", wf)
+        self.assertIs(suite.load_phase("W"), suite_w)
+
+    def test_block_names_are_unique_and_funcs_name_known_nodes(self):
+        names = [b.name for b in suite_w.blocks()]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(names[0], "sw0")
+        for b in suite_w.blocks():
+            for k in b.funcs:
+                self.assertTrue(k in ("dut", "client", "wan") or k in suite.PHASE_NODES["W"], (b.name, k))
+        for n in suite_w.PARTNERS:
+            self.assertIn(n, suite.PHASE_NODES["W"])
+
+    def test_the_smoke_selection_names_real_blocks(self):
+        names = {b.name for b in suite_w.blocks()}
+        self.assertLessEqual({"sw0", "fixture", "apply", "sw1", "clients", "sw2", "sw3"}, names)
+
+    def test_shared_configs_are_symmetric_and_keep_the_runner_path(self):
+        a, b = rigcfg.ha_shared("hosta", self.MACS), rigcfg.ha_shared("hostb", self.MACS)
+        for c, node in ((a, "hosta"), (b, "hostb")):
+            self.assertEqual((c["wan"]["address"], c["wan"]["name"]), ("dhcp", "wan0"))
+            self.assertNotIn("wan", c["ha"]["vip"])
+            self.assertNotIn("gateway", c["wan"])
+            hw = c["ha"]["wan"]
+            self.assertEqual((hw["shared"], hw["mac"], hw["underlay_name"]), (True, rigcfg.SHARED_MAC, "ens18"))
+            self.assertEqual(hw["underlay_address"], L.NET["nodes"][node]["ens18"])
+            self.assertEqual(hw["underlay_gateway"], L.GATEWAY)
+            self.assertEqual(int(rigcfg.SHARED_MAC[:2], 16) & 3, 2)                 # locally administered unicast
+        self.assertEqual(a["ha"]["peer_lan"], b["lan"]["address"].split("/")[0])
+        self.assertEqual(b["ha"]["peer_lan"], a["lan"]["address"].split("/")[0])
+        self.assertEqual(a["ha"]["vip"], b["ha"]["vip"])
+        self.assertEqual(rigcfg.ha_shared("hosta", self.MACS, takeback={"mode": "manual"}, witness=True)["ha"]["witness"], rigcfg.WITNESS)
+
+    def test_guard_status_is_read_from_the_json(self):
+        f = suite_w.facts({"vrrp": "BACKUP", "phase": "sync", "syncing": "conntrack, lease", "ready": False, "holder": "peer", "takebacks": 1, "max": 2})
+        self.assertEqual((f["state"], f["syncing"], f["ready"], f["holder"], f["takebacks"]), ("BACKUP", True, False, "peer", 1))
+        f = suite_w.facts({"vrrp": "BACKUP", "phase": "ready", "syncing": "", "ready": True})
+        self.assertEqual((f["syncing"], f["ready"]), (False, True))
+        self.assertEqual((suite_w.facts(None)["ready"], suite_w.facts({})["state"]), (False, None))
+        self.assertEqual(suite_w.parse_garp("4\n"), 4)
+        self.assertEqual(suite_w.parse_garp("t1 a\nt2 b\n\nt3 c\n"), 3)
+        self.assertEqual(suite_w.parse_garp(""), 0)
+        self.assertTrue(suite_w.garp_ok(8, 4, 4) and suite_w.garp_ok(4, 4, 4) and not suite_w.garp_ok(5, 4, 4))
+        ln = "1700000000.1 rig-hosta dmz-ha[42]: pivot dir=active notify=1699999990 ack=1699999991 ms=1234 addr=100.64.77.10 gw=100.64.77.1 lease=copied garp=4"
+        self.assertEqual(suite_w.pivot_info([ln, "x dmz-ha: pivot dir=standby notify=1 ack=- ms=- addr=- gw=- lease=- garp=0"]),
+                         [("active", 1234, "4"), ("standby", None, "0")])
+
+    def test_wan_state_reads_the_mac_from_sysfs_not_from_ip_addr_json(self):
+        ipj = '[{"ifname":"wan0","flags":["UP"],"addr_info":[{"family":"inet","local":"100.64.77.10","prefixlen":24}]}]'      # `ip -j addr` has no "address"
+        with mock.patch.object(suite_w.L, "sh", return_value=(0, ipj)), mock.patch.object(suite_w.L, "nic_mac", return_value="02:DD:7A:00:11:99"):
+            s = suite_w.wan_state()
+        self.assertEqual((s["exists"], s["mac"], s["ips"]), (True, "02:dd:7a:00:11:99", ["100.64.77.10"]))
+
+    def test_shared_config_whitelists_the_isp_dhcp_server(self):
+        self.assertEqual(rigcfg.ha_shared("hosta", self.MACS)["wan"]["dhcp_servers"], ["100.64.77.1"])
+
+    def test_pivots_are_counted_by_their_notify_epoch(self):
+        old = "1700000100.0 h dmz-ha[1]: pivot dir=active notify=1699999990 ack=1699999991 ms=900 addr=a gw=g lease=copied garp=4"
+        new = "1700000200.0 h dmz-ha[1]: pivot dir=standby notify=1700000150 ack=- ms=- addr=- gw=- lease=- garp=0"
+        with mock.patch.object(suite_w, "pivot_lines", return_value=[old, new]):
+            self.assertEqual(suite_w.pivots_since(1700000120), [new])        # the old pivot's `active` line was written late, inside this block
+            self.assertEqual(len(suite_w.pivots_since(1699999000)), 2)
+
+    def test_sync_is_found_in_the_guards_journal(self):
+        out = ("1700000001.5 rig-hosta dmz-ha-guard[7]: sync: peer is active\n1700000004.2 rig-hosta dmz-ha-guard[7]: ready: sync complete\n"
+               "1700000009.0 rig-hosta dmz-ha-guard[7]: sync: again")
+        with mock.patch.object(suite_w.L, "sh", return_value=(0, out)):
+            self.assertEqual(suite_w.guard_journal_times(1700000000), {"syncing": 1700000001.5, "ready": 1700000004.2})
+
+    def test_physical_arp_is_the_one_mac_proof(self):
+        st = {"nft": {"arp": {rigcfg.SHARED_MAC: 9, "bc:24:11:6e:31:bb": 3, "other": 5}}}
+        self.assertEqual(suite_w.phys_arp(st, ["BC:24:11:6E:31:BB", None]), 3)
+        self.assertEqual(suite_w.phys_arp({"nft": None}, ["x"]), 0)
+
+    def test_rollback_repairs_neighbours_that_learned_the_shared_mac(self):
+        text = L.ROLLBACK_SH.format(state="/s", backup="/b", units="u", rigip="10.77.5.160")
+        self.assertIn("arping -U -c 2 -I ens18 10.77.5.160", text)
+        self.assertIn("ip neigh flush dev ens18", text)
+
+    def test_arp_who_problems_name_the_flux(self):
+        S, A, B = rigcfg.SHARED_MAC, "02:aa:00:00:00:a1", "02:aa:00:00:00:b1"
+        good = {L.ip_of("hosta"): [A], L.ip_of("hostb"): [B], "100.64.77.10": [S], "192.168.17.2": [], "192.168.17.3": [], "192.168.17.1": []}
+        self.assertEqual(suite_w.arp_who_problems(good, [A, B]), [])
+        flux = dict(good, **{L.ip_of("hostb"): sorted([B, S]), "100.64.77.10": sorted([B, S]), "192.168.17.3": [B]})
+        probs = suite_w.arp_who_problems(flux, [A, B])
+        self.assertEqual(len(probs), 3)
+        self.assertTrue(any("hostb's rig address" in p for p in probs) and any("shared WAN address" in p for p in probs) and any("LAN side" in p for p in probs))
+        self.assertTrue(suite_w.arp_who_problems({}, [A, B]))                      # silence is a problem too: the probe must see the nodes
+        self.assertTrue(suite_w.arp_who_problems(good, [None, B]))                 # unknown physical MAC: no verdict
+
+    def test_netheal_is_installed_by_prepare_and_left_alone_by_the_rollback(self):
+        import inspect
+        self.assertIn("install_netheal", inspect.getsource(L.DUT.prepare))
+        for needle in ("rig-netheal", "netheal"):
+            self.assertNotIn(needle, L.ROLLBACK_SH)
+
+    def test_both_dut_paths_of_a_scenario_quiesce_at_the_same_steps(self):
+        """Run 113: hostb called quiesce("sw10m.1") before the command that hosta's call comes after, and waited out its cap. Every scenario with two
+        DUT paths must call quiesce with the same tags, in the same order, with the same `want`."""
+        import ast
+        import inspect
+
+        def calls(fn):
+            tree = ast.parse(__import__("textwrap").dedent(inspect.getsource(fn)))
+            found = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "quiesce"]
+            found.sort(key=lambda n: (n.lineno, n.col_offset))
+            return [(ast.unparse(n.args[1]), next((ast.unparse(k.value) for k in n.keywords if k.arg == "want"), "'hosta'")) for n in found]
+
+        for a, b in ((suite_w.sw9_hosta, suite_w.sw9_hostb), (suite_w.sw10_manual_hosta, suite_w.sw10_manual_hostb),
+                     (suite_w.sw10_window_hosta, suite_w.sw10_window_hostb)):
+            fa, fb = getattr(a, "__wrapped__", a), getattr(b, "__wrapped__", b)
+            self.assertTrue(calls(fa), a.__name__)
+            self.assertEqual(calls(fa), calls(fb), (a.__name__, b.__name__))
+
+    def test_the_second_dut_joins_a_step_only_after_the_first_marks_it(self):
+        """hostb's later quiesce calls come after a marker that hosta puts just before its own call (the WAN holder changes in between)."""
+        import inspect
+        for hosta, hostb, marks in ((suite_w.sw10_manual_hosta, suite_w.sw10_manual_hostb, ["w.sw10m.step.1"]),
+                                    (suite_w.sw10_window_hosta, suite_w.sw10_window_hostb, ["w.sw10w.step.1"]),
+                                    (suite_w.sw9_hosta, suite_w.sw9_hostb, ["w.sw9.step."])):
+            for m in marks:
+                self.assertIn(m, inspect.getsource(getattr(hosta, "__wrapped__", hosta)))
+                self.assertIn(m, inspect.getsource(hostb))
+
+    def test_guard_config_matches_the_applied_takeback(self):
+        ok = suite_w.guard_config_ok
+        self.assertTrue(ok({"mode": "manual"}, {"mode": "manual"}))
+        self.assertFalse(ok({"mode": "delay"}, {"mode": "manual"}))                  # a guard that did not reload its config (run 112)
+        self.assertTrue(ok({"mode": "window", "window": "03:00 - 04:00"}, {"mode": "window", "window": "03:00-04:00"}))
+        self.assertFalse(ok({"mode": "window", "window": None}, {"mode": "window", "window": "03:00-04:00"}))
+        self.assertFalse(ok({}, {"mode": "manual"}))
+
+    def test_coordinator_waits_survive_a_hung_socket(self):
+        calls = []
+
+        class Sy:
+            def get(self, key, timeout):
+                calls.append(timeout)
+                if len(calls) == 1:
+                    raise TimeoutError("timed out")          # the 405 s hang of run 112, here at once
+                return {"done": True} if len(calls) == 3 else None
+
+            def put(self, key, value):
+                if len(calls) < 99:
+                    calls.append("put")
+                    if calls.count("put") < 3:
+                        raise OSError("reset")
+
+        ctx = type("C", (), {"sy": Sy()})()
+        with mock.patch.object(suite_w.time, "sleep"):
+            self.assertEqual(suite_w.kv_get(ctx, "k", 100), {"done": True})
+            suite_w.kv_put(ctx, "k", 1)
+        self.assertLessEqual(max(c for c in calls if c != "put"), 10)            # never one long blocking call
+        self.assertEqual(calls.count("put"), 3)
+
+    def test_window_opens_ahead_on_a_minute_boundary(self):
+        start, win = suite_w.window_for(1_000_000_030)
+        self.assertEqual(start % 60, 0)
+        self.assertGreaterEqual(start - 1_000_000_030, 360)
+        self.assertRegex(win, r"^\d\d:\d\d-\d\d:\d\d$")
+
+    def test_the_isp_verdict_separates_the_shared_mac_from_everything_else(self):
+        S, A, B, X = rigcfg.SHARED_MAC, "02:aa:00:00:00:a1", "02:aa:00:00:00:b1", "02:00:00:00:00:99"
+        clean = {"nft": {"dhcp": {S: 4}, "arp": {S: 9}, "ip": {S: 100}, "vrrp": {}, "mc4": {X: 3}, "ip6": {X: 2}, "drop": {}}}
+        v = suite_w.isp_verdict(clean, S, [A, B])
+        self.assertEqual((v["others"], v["drops"], v["node_nics"], v["signalling"]), ({}, 0, {}, 0))      # other hosts' multicast is not the pair's
+        bad = {"nft": {"dhcp": {S: 4, B: 1}, "arp": {A: 2}, "ip": {}, "vrrp": {A: 1}, "mc4": {S: 1}, "ip6": {}, "drop": {B: 3}}}
+        v = suite_w.isp_verdict(bad, S, [A, B])
+        self.assertEqual(v["others"], {B: {"dhcp": 1}, A: {"arp": 2, "vrrp": 1}})
+        self.assertEqual((v["drops"], v["signalling"]), (3, 2))
+        self.assertEqual(suite_w.isp_verdict({"nft": {"dhcpsrv": {"fa:15:77:0d:59:77": 2}}}, S, [A, B])["servers"], 2)
+        self.assertEqual(suite_w.isp_verdict({"nft": {"dhcpsrv": {"fa:15:77:0d:59:77": 2}}}, S, [A, B])["others"], {})
+        self.assertEqual(set(v["node_nics"]), {A, B})
+        self.assertEqual(suite_w.isp_verdict({"nft": None}, S, [])["drops"], 0)
+
+    def test_dhcp_exchanges_ignore_renewals(self):
+        e = [{"xid": 1, "reply": "OFFER", "variant": None}, {"xid": 1, "reply": "ACK", "variant": "selecting"},
+             {"xid": 2, "reply": "ACK", "variant": "renew"}, {"xid": 3, "reply": "ACK", "variant": "init-reboot"},
+             {"xid": 3, "reply": "ACK", "variant": "init-reboot"}, {"xid": 4, "reply": "NAK", "variant": "init-reboot"}]
+        self.assertEqual(suite_w.exchanges(e), (2, 1))
+        self.assertEqual(suite_w.dhcp_new({"dhcp": e[:2]}, {"dhcp": e}), e[2:])
+        self.assertEqual(suite_w.garp_of({"sniff": {"garp": {rigcfg.SHARED_MAC: 4, "x": 1}}}), 4)
+        self.assertEqual(suite_w.other_garps({"sniff": {"garp": {rigcfg.SHARED_MAC: 4, "x": 1}}}), 1)
+
+    def test_capture_lines_are_read_by_timestamp(self):
+        txt = "1700000000.100000 ARP, Request who-has 1.2.3.4\nreading from file x, link-type EN10MB\n1700000005.5 IP a > b\n"
+        self.assertEqual(len(suite_w.cap_frames(txt)), 2)
+        self.assertEqual(len(suite_w.cap_frames(txt, before=1700000001)), 1)
+
+    def test_dead_and_cut_rulesets_are_valid_nft(self):
+        if not (shutil.which("unshare") and shutil.which("nft")):
+            self.skipTest("needs unshare and nft")
+        for text in (suite_w.DEAD, suite_w.CUT):
+            cp = subprocess.run(["unshare", "-Urn", "nft", "-c", "-f", "-"], input=text, capture_output=True, text=True)
+            if cp.returncode and "Operation not permitted" in cp.stderr:
+                self.skipTest("no unprivileged netns")
+            self.assertEqual(cp.returncode, 0, cp.stderr)
+        self.assertIn("ens20", suite_w.CUT)
+        self.assertNotIn("ens19", suite_w.CUT)
+
+    def test_rollback_removes_what_phase_w_leaves_on_a_node(self):
+        for needle in ("table inet rigdead", "table inet rigcut", "ip link del wan0", "dhcpcd", "ha-takeback.json"):
+            self.assertIn(needle, L.ROLLBACK_SH)

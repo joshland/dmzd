@@ -1,0 +1,46 @@
+# Install the rig's test tools on every node (tools/rig/provision.sh). Changes the nodes' packages:
+# it runs only on a push that touches the script or this file, or on manual dispatch.
+# Same host-mode, plain git and shell rules as rig-inventory.yml (no actions/*, no containers).
+name: rig-provision
+on:
+  push:
+    branches: [master]        # SR-031: a push to another branch must not drive the rig
+    paths:
+      - "tools/rig/provision.sh"
+      - ".forgejo/workflows/rig-provision.yml"
+  workflow_dispatch:
+    inputs:
+      sync:
+        description: "pacman -Syu first (upgrades the node; the kernel may change, reboot after)"
+        default: "no"
+
+# One job per node at a time, and never alongside an inventory run.
+concurrency:
+  group: rig
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, hostc, cli1, cli2, cliw]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 30
+    env:
+      SYNC: ${{ inputs.sync || 'no' }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: Install tools
+        run: |
+          cd src
+          if [ "$SYNC" = "yes" ]; then sh tools/rig/provision.sh --sync; else sh tools/rig/provision.sh; fi

@@ -1,0 +1,11 @@
+{
+  "note": "The Hurricane Electric tunnel of the test network (tunnelbroker.net). Not secrets: the update key and the account password are NOT here. The opt-in scenario `.he` of phase V uses it (`he: on` in tests/rig/SUITE); the perimeter firewall must map IP protocol 41 as docs/TEST-PLAN.md 1.9 says. The tunnel's local address is the WAN VIP, so the perimeter never needs to know which node is active.",
+  "server_ipv4": "198.51.100.238",
+  "client_ipv4_public": "203.0.113.200",
+  "server_ipv6": "2001:db8:a:659::1",
+  "client_ipv6": "2001:db8:a:659::2/64",
+  "routed_64": "2001:db8:b:659::/64",
+  "anycast_resolver_v6": "2001:470:20::2",
+  "anycast_resolver_v4": "74.82.42.42",
+  "endpoint_ipv4_private": "10.77.5.170"
+}

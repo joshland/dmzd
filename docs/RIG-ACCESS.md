@@ -3,7 +3,9 @@
 The rig (hosta, hostb, hostc, cli1, cli2, cliw) is reachable only through Forgejo Actions on
 `https://git.ashbyte.com`, repo `Firewallers/linux-dmzctl`. There is no SSH access; do not try.
 The tooling lives in the sibling repo `../dmz-formula` (stdlib-only Python). Run every command
-below from `../dmz-formula`.
+below from `../dmz-formula`, or (since 2026-10-28) from this repository: `tests/rig/` is a copy of the formula's rig tooling and
+`credentials/` holds the owner's tokens (git-ignored). The copy is the working one for dmzd; the workflows the runners execute still live in the
+formula repository (copies in `.forgejo/rig-workflows/`, inactive), so a change to the suites reaches the rig only after the same change is pushed there.
 
 ## Two accounts
 

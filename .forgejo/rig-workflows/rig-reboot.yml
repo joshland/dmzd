@@ -1,0 +1,85 @@
+# Reboot every rig node, then collect again. Starts on a push that touches tests/rig/REBOOT, or by
+# manual dispatch; nothing else reboots the rig.
+#
+# 1. reboot: each node must already match tests/rig/network.json (files and addresses, networkd enabled);
+#    only then is the reboot scheduled. The job is killed by the reboot and shows as failed: expected.
+# 2. collect: `if: always()`, so it is queued while the runners are down and starts when each one comes
+#    back. It first waits for the boot id to change, then runs the collector (L2 beacons included);
+#    the inventory findings compare addresses with network.json (A1/A2) and A7 checks Docker stayed off.
+name: rig-reboot
+on:
+  push:
+    branches: [master]        # SR-031: a push to another branch must not drive the rig
+    paths:
+      - "tests/rig/REBOOT"
+  workflow_dispatch:
+
+concurrency:
+  group: rig
+  cancel-in-progress: false
+
+jobs:
+  reboot:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, hostc, cli1, cli2, cliw]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    env:
+      NODE: ${{ matrix.node }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Check, then reboot
+        run: |
+          set -eu
+          cd src
+          python3 tests/rig/netconf.py "$NODE" --check
+          install -d -m 0755 /var/lib/dmz-rig
+          cat /proc/sys/kernel/random/boot_id > /var/lib/dmz-rig/boot-id-before-reboot
+          echo "rebooting $NODE in 5 s (boot id $(cat /var/lib/dmz-rig/boot-id-before-reboot))"
+          systemd-run --on-active=5s --unit=rig-reboot systemctl reboot
+          sleep 120
+
+  collect:
+    needs: reboot
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, hostc, cli1, cli2, cliw]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 30
+    env:
+      NODE: ${{ matrix.node }}
+    steps:
+      - name: Wait for the new boot
+        run: |
+          set -eu
+          old=$(cat /var/lib/dmz-rig/boot-id-before-reboot 2>/dev/null || echo none)
+          for i in $(seq 1 60); do
+            now=$(cat /proc/sys/kernel/random/boot_id)
+            [ "$now" != "$old" ] && break
+            sleep 5
+          done
+          [ "$now" != "$old" ] || { echo "node has not rebooted (boot id unchanged)"; exit 1; }
+          echo "rebooted: up $(cut -d' ' -f1 /proc/uptime) s"
+          sleep 30    # let networkd, resolved and timesyncd settle
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Collect
+        run: |
+          cd src
+          python3 tests/rig/collect_node.py --node "$NODE" --out ../rig-inventory \
+            --run-id "${{ github.run_id }}" --l2-seconds 90

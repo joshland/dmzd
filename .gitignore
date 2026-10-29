@@ -8,3 +8,4 @@ packaging/arch/*.pkg.tar.*
 
 dist/
 debian/.gocache
+credentials

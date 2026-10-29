@@ -1,0 +1,80 @@
+# The VLAN gate: tagged VLANs 10 and 20 on the VLAN-aware trunk between hosta, hostb (ens21) and cli1 (ens20), before the formula builds on VLANs.
+# Starts on a push that touches tests/rig/VLAN, or by manual dispatch. It creates rv20 and rv10 on the trunk NIC and removes them at the end;
+# it does not touch ens18, the firewall or the formula. setup (all nodes) -> probe (all nodes, in parallel) -> clean (always).
+name: rig-vlan
+on:
+  push:
+    branches: [master]        # SR-031: a push to another branch must not drive the rig
+    paths:
+      - "tests/rig/VLAN"
+  workflow_dispatch:
+
+concurrency:
+  group: rig
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, cli1]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    env:
+      NODE: ${{ matrix.node }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Create the VLAN interfaces
+        run: cd src && python3 tests/rig/vlan_gate.py setup "$NODE"
+
+  probe:
+    needs: [setup]
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, cli1]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    env:
+      NODE: ${{ matrix.node }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Probe the peers
+        run: cd src && python3 tests/rig/vlan_gate.py probe "$NODE"
+
+  clean:
+    needs: [probe]
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, cli1]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    env:
+      NODE: ${{ matrix.node }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Remove the VLAN interfaces
+        run: cd src && python3 tests/rig/vlan_gate.py clean "$NODE"
+

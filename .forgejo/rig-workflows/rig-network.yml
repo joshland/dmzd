@@ -1,0 +1,65 @@
+# Give the rig nodes their static addresses (tests/rig/network.json, written by tests/rig/netconf.py).
+# Runs on a push that touches that file, the script or this workflow, and on manual dispatch.
+#
+# Every node gets its static client-net address from 10.77.5.160-169 (outside the DHCP range) and, where
+# it has them, its isonet/isomesh test addresses. None of the new addresses is in use, and each node is
+# guarded on its own: a duplicate-address check first, the saved networkd files restored (and a 5 min
+# timer as a backstop) if the node loses the CI server. Idempotent. When every node is done the
+# collector runs on all six (same as rig-inventory) so the result of the change is in the same run.
+name: rig-network
+on:
+  push:
+    branches: [master]        # SR-031: a push to another branch must not drive the rig
+    paths:
+      - "tests/rig/network.json"
+      - "tests/rig/netconf.py"
+      - ".forgejo/workflows/rig-network.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: rig
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, hostc, cli1, cli2, cliw]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Configure
+        run: cd src && python3 tests/rig/netconf.py "${{ matrix.node }}"
+
+  collect:
+    needs: configure
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, hostc, cli1, cli2, cliw]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 15
+    env:
+      NODE: ${{ matrix.node }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Collect
+        run: |
+          cd src
+          python3 tests/rig/collect_node.py --node "$NODE" --out ../rig-inventory \
+            --run-id "${{ github.run_id }}" --l2-seconds 90
