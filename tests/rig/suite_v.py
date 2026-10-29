@@ -35,6 +35,7 @@ answer on it, and untagged frames on the same wire must get nothing. Ids are `V.
 import json
 import os
 import re
+import signal
 import time
 
 import dhcpc
@@ -649,12 +650,21 @@ def c_clients(ctx, bridge=False, sfx=None):
     c.nic = CLI_NIC
     L.sh(f"ip link add link {CLI_NIC} name vl10 type vlan id 10 && ip link set vl10 up", ns=NS)
     for ifn, label in ((CLI_NIC, "untagged"), ("vl10", "VLAN 10")):
-        with L.in_ns(NS):
-            try:
+        tid = f"V12.{label.replace(' ', '')}{sfx}"
+        print(f"V12: DHCP discover on {ifn} ({label})", flush=True)
+        # a hard limit: a probe that blocks (rather than times out) must not hold the job until its 40-minute limit
+        signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("the probe blocked")))
+        signal.alarm(30)
+        try:
+            with L.in_ns(NS):
                 got = dhcpc.discover_request(ifn, dhcpc.random_mac(7), timeout=5)
-                t.rec(f"V12.{label.replace(' ', '')}{sfx}", "FAIL", f"{label} DHCP got a lease {got.ip}: the VLAN leaks")
-            except dhcpc.DhcpError:
-                t.rec(f"V12.{label.replace(' ', '')}{sfx}", "PASS", f"{label} DHCP gets no answer")
+            t.rec(tid, "FAIL", f"{label} DHCP got a lease {got.ip}: the VLAN leaks")
+        except dhcpc.DhcpError:
+            t.rec(tid, "PASS", f"{label} DHCP gets no answer")
+        except Exception as ex:      # noqa: BLE001  a crash or a blocked probe is a result, not a hang
+            t.rec(tid, "ERROR", f"{label} DHCP probe: {type(ex).__name__}: {ex}")
+        finally:
+            signal.alarm(0)
     L.sh("ip link del vl10", ns=NS)
 
 
