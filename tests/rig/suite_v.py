@@ -155,7 +155,7 @@ def d_state_zones(ctx):
         with open("/etc/kea/kea-dhcp4.conf") as fh:
             k = json.load(fh)["Dhcp4"]
         subs = sorted(x["subnet"] for x in k["subnet4"])
-        t.rec("Z0.kea.zones", "PASS" if subs == ["10.20.0.0/24", "10.10.0.0/24"] and k["interfaces-config"]["interfaces"] == ["v20", "v10"] else "FAIL",
+        t.rec("Z0.kea.zones", "PASS" if subs == ["10.10.0.0/24", "10.20.0.0/24"] and k["interfaces-config"]["interfaces"] == ["v20", "v10"] else "FAIL",
               f"Kea: {k['interfaces-config']['interfaces']} {subs}")
     except (OSError, ValueError, KeyError) as ex:
         t.rec("Z0.kea.zones", "FAIL", str(ex))
