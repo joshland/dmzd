@@ -62,12 +62,11 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 - [x] **T11 dmz-client** (13, 08): enrolment blob decoding strict (Q-CLI-3, a deviation).
 - [x] **T12 Packaging**: an Arch PKGBUILD for dmzd, dmzctl, dmz-client; it replaces the role's "tools" step (Q-APPLY-7).
 - [ ] **T13 The rig.** Runs on the formula's runners (`impl=dmzd` in `rig-suite.yml`; the build clones this repo with the org secret `DMZD_CLONE_TOKEN`).
-  Status 2026-10-28 (dmzd 1.3.1, runs 125 to 144): A, C, D green; B green (run 136); V fails identically with the formula (run 129), so it is a rig
-  fault in the VLAN path (tagged frames from cli1 never reach hosta's `ens19`), not dmzd; W is intermittent: hostb's sw12 barrier reply is dropped by its
-  underlay rule because its conntrack entry for the flow is gone (a mass userspace conntrack delete, process not yet identified), dmzd failed the barrier in 6 of 6 runs
-  before the conntrack listeners were added and passed it in 4 of 5 after, the formula passed 2 of 2 (Q-RIG-3 in the formula's `docs/decision/`). Open: the rig VLAN path (owner), the W deleter (kprobe on
-  `nf_ct_delete`), the `SW12.*.garp-isp` 3-vs-4 count. Parity needs V and W green.
-- [ ] **T14 Tests** (docs/TESTING.md): the TEST-MAP of the formula's tests, the Go port of the missing ones, differential fuzzing against `tools/pyref.py`, netns tests, a rig smoke subset, then the soak and torture tests (cliw and cli1 over the VLAN trunk NICs).
+  Status 2026-10-28 (dmzd 1.3.1; the rig now runs from this repository, runs 1 to 6 of `Firewallers/dmzd`): the VLAN rig fault is fixed by the VLAN-aware trunk
+  NICs (hosta/hostb `ens21`, cli1 `ens20`, VLANs 10 and 20 only; `tests/rig/rig.json` network `vlantrunk`). VLAN gate green (run 2); V green (run 6: 147 PASS,
+  0 FAIL); W green once (run 5: 321 PASS, 0 FAIL), but it was intermittent before (Q-RIG-3, the conntrack deleter), so it needs several green runs in a row.
+  A, B, C, D were green in runs 125 to 144 (formula repository) and are not yet re-run from this repository. Open: the trunk's untagged side shares a layer 2
+  with the clients net (owner), the W deleter (kprobe on `nf_ct_delete`), the `SW12.*.garp-isp` 3-vs-4 count. Parity needs A B C D V W green from here.
 
 ## After parity (Core tier; PLATFORM-SPEC 16 and 19)
 
