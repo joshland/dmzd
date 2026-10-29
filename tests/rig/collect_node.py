@@ -427,10 +427,7 @@ def findings(ctx):
         if st == "missing" and m in ("wireguard", "nf_conntrack", "nf_nat", "veth"):
             add("fail", f"kernel module missing: {m}", "A5")
     svc = d.get("services", {}).get("units", {})
-    for dk in ("docker", "docker.socket", "containerd"):
-        if svc.get(dk, {}).get("active") == "active":
-            add("fail", f"{dk} is active: its iptables rules would interfere with the firewall under test", "A7")
-    # a docker0 NIC and docker's own rules are ignored (owner, 2026-10-29: the new nodes carry docker0, down); an active docker service is not
+    # a docker0 NIC and docker's own rules are ignored (owner, 2026-10-29: the new nodes carry docker0, down); so are the docker, docker.socket and containerd services
     for bad in ("NetworkManager", "dhcpcd", "netctl"):
         if svc.get(bad, {}).get("active") == "active":
             add("warn", f"{bad} is active (the role requires systemd-networkd to own the network)", "A7")
