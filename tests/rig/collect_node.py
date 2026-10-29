@@ -430,8 +430,7 @@ def findings(ctx):
     for dk in ("docker", "docker.socket", "containerd"):
         if svc.get(dk, {}).get("active") == "active":
             add("fail", f"{dk} is active: its iptables rules would interfere with the firewall under test", "A7")
-    if "docker0" in nics or "docker" in (d.get("firewall", {}).get("iptables", "") or "").lower():
-        add("fail", "docker left a docker0 NIC or iptables/nft rules behind", "A7")
+    # a docker0 NIC and docker's own rules are ignored (owner, 2026-10-29: the new nodes carry docker0, down); an active docker service is not
     for bad in ("NetworkManager", "dhcpcd", "netctl"):
         if svc.get(bad, {}).get("active") == "active":
             add("warn", f"{bad} is active (the role requires systemd-networkd to own the network)", "A7")
@@ -450,6 +449,7 @@ def main():
     ap.add_argument("--node", default=socket.gethostname().split(".")[0])
     ap.add_argument("--out", default="rig-inventory")
     ap.add_argument("--rig", default=os.path.join(HERE, "rig.json"))
+    ap.add_argument("--net", default=os.path.join(HERE, "network.json"), help="the addressing plan (a profile's network.json)")
     ap.add_argument("--no-active", action="store_true", help="skip ping/DNS/HTTPS checks")
     ap.add_argument("--no-l2", action="store_true", help="skip the L2 beacon exchange")
     ap.add_argument("--l2-seconds", type=int, default=90)
@@ -469,11 +469,11 @@ def main():
         log.warning("cannot read %s: %s", args.rig, ex)
         rig = {}
     try:
-        netplan = json.load(open(os.path.join(HERE, "network.json"))).get("nodes", {})
+        netplan = json.load(open(args.net)).get("nodes", {})
     except (OSError, ValueError):
         netplan = {}
     try:
-        netcfg = json.load(open(os.path.join(HERE, "network.json"))).get("client_net", {})
+        netcfg = json.load(open(args.net)).get("client_net", {})
     except (OSError, ValueError):
         netcfg = {}
     ctx = {"node": args.node, "active": not args.no_active, "rig": rig, "data": {}, "nic_names": [],

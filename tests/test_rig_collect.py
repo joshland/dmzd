@@ -97,12 +97,12 @@ class Findings(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertIn("host-mode", got[0]["msg"])
 
-    def test_docker_is_flagged(self):
+    def test_docker0_is_ignored_but_an_active_docker_is_flagged(self):
         d = sample()
         d["services"]["units"]["docker"] = {"active": "active", "enabled": "enabled"}
         d["nics"]["docker0"] = {"mac": "02:42:00:00:00:01", "kind": "bridge", "ipv4": [], "carrier": "0"}
         got = [f for f in collect_node.findings(self.ctx(d)) if f.get("id") == "A7"]
-        self.assertEqual(len(got), 2)
+        self.assertEqual(len(got), 1)     # the active service; the docker0 NIC is ignored (owner, 2026-10-29)
         self.assertFalse(any("unexpected NIC docker0" in f["msg"] for f in collect_node.findings(self.ctx(d))))
 
     def test_internal_dns_is_enforced(self):
