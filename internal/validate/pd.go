@@ -99,7 +99,7 @@ func checkPD(cfg dict) []string {
 	known := lanZoneNames(cfg)
 	maxID := int64(1)<<(64-hint) - 1
 	seen := map[int64]string{}
-	lanDicts := []any{}
+	var lanDicts []any
 	if l, ok := get(cfg, "lan").([]any); ok {
 		lanDicts = l
 	} else {
