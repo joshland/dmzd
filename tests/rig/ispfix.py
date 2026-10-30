@@ -556,14 +556,23 @@ def cmd_selftest(a):
     return 0 if ok else 1
 
 
-PROBE_SPA = {"rig": "10.77.5.249", "lan": "192.168.17.250"}      # unused sender addresses (a probe with sender 0.0.0.0 is only answered for
+def _rig_probe():
+    """An unused address on the rig's client net (.249 of its /24): the main rig's 10.77.5.0/24 or a profile's."""
+    try:
+        import rigprofile
+        return rigprofile.load_net()["client_net"]["cidr"].rsplit(".", 1)[0] + ".249"
+    except (OSError, KeyError, ValueError):
+        return "10.77.5.249"
+
+
+PROBE_SPA = {"rig": _rig_probe(), "lan": "192.168.17.250"}      # unused sender addresses (a probe with sender 0.0.0.0 is only answered for
                                                                     # addresses of the receiving interface itself, which hides exactly the flux we look for)
 
 
 def probe_spa(ip):
     if in_net(socket.inet_aton(ip)):
         return GW
-    return PROBE_SPA["rig"] if ip.startswith("10.77.5.") else PROBE_SPA["lan"]
+    return PROBE_SPA["rig"] if ip.startswith(PROBE_SPA["rig"].rsplit(".", 1)[0] + ".") else PROBE_SPA["lan"]
 
 
 def arp_who(targets, tries=3, wait=1.2):
