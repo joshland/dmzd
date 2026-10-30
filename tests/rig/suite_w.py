@@ -14,6 +14,7 @@ A node "dies" (die/revive below): keepalived and the guard stop, wan0 goes, and 
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -152,6 +153,12 @@ def rec_arp_who(ctx, label):
         res = None
     nm = node_macs(ctx)
     probs = arp_who_problems(res, nm) if res is not None else [f"the probe failed: {out[-200:]}"]
+    if probs and res is not None:
+        # Where does the who-has die? A capture on the underlay NIC while the probe repeats shows the request leaving and any reply arriving.
+        cap = subprocess.Popen(["timeout", "6", "tcpdump", "-nel", "-i", "ens18", "arp"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        time.sleep(1)
+        fx("arpwho", *arp_who_addrs()[:2], timeout=30)
+        print(f"--- {label} arp capture on ens18 while the probe repeats:\n{cap.communicate()[0][-2500:]}", flush=True)
     ctx.t.rec(f"{label}.arp-who", "PASS" if not probs else "FAIL", f"who-has from the fake ISP's side: {res}" + ("" if not probs else f"; PROBLEMS: {probs}"))
 
 
