@@ -112,6 +112,12 @@ def s_dut(ctx):
     except OSError:
         pass
     stop = threading.Event()
+
+    def keep_armed():                                                   # the dead-man timer is re-armed per block (40 min), a soak block lasts hours
+        while not stop.wait(600):
+            L.rearm_deadman()
+
+    threading.Thread(target=keep_armed, daemon=True).start()
     th = threading.Thread(target=stress.sample, args=(out, secs, SAMPLE_EVERY, lambda: ha_name(ctx), nft_size, stop), daemon=True)
     th.start()
     t0 = time.time()

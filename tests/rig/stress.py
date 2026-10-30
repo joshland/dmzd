@@ -441,6 +441,8 @@ def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
         res["fd"][name] = {"first": f[0], "last": f[-1], "max": max(f)}
         if f[-1] > f[0] * 1.2 + 20:
             res["problems"].append(f"{name} open fds grew from {f[0]} to {f[-1]}")
+    if not res["rss"]:
+        res["problems"].append("no watched daemon was running in the steady window (the verdict would be vacuous)")
     avail = [int(r["mem_avail_kb"] or 0) for r in rows]
     res["mem_avail_min_mb"] = round(min(avail) / 1024)
     ct = [int(r["ct_count"] or 0) for r in rows if r["ct_count"]]
