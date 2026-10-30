@@ -24,6 +24,7 @@ import suite_w as W
 import suitelib as L
 from suitelib import Block
 
+PARTNERS = {"hosta": "cli1", "hostb": "cli1", "cli1": "hosta"}
 SOFT_LIMIT = 20.0            # seconds, as phase W (SW4)
 HARD_LIMIT = 30.0            # as phase W (SW5)
 FIRST_EVENT = 600

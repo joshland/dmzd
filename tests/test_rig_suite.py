@@ -30,7 +30,19 @@ class Modules(unittest.TestCase):
     run, so a typo in it (run 76: an IndentationError in suite_v.py, untouched by two runs that did not select phase V) would
     otherwise surface only when that phase is next run, on the rig."""
 
-    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+
+    def test_every_phase_module_has_the_runner_interface(self):
+        """suite.py calls m.blocks() and m.PARTNERS for the phase it loads (run 22: suite_s had no PARTNERS and all four jobs died)."""
+        import importlib
+        import suite
+        for phase in suite.PHASE_NODES:
+            m = suite.load_phase(phase)
+            self.assertTrue(callable(getattr(m, "blocks", None)), phase)
+            self.assertIsInstance(getattr(m, "PARTNERS", None), dict, phase)
+            for b in m.blocks():
+                self.assertTrue(b.name and b.funcs, (phase, b.name))
+        importlib.import_module("suite_s")
 
     def test_every_module_imports_and_resolves_its_names(self):
         import builtins
