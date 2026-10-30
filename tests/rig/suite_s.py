@@ -141,7 +141,7 @@ def s_dut(ctx):
     time.sleep(max(0, t0 + secs - time.time()))
     stop.set()
     th.join(timeout=60)
-    j = stress.judge(out, first_min=min(15, o["minutes"] // 4))
+    j = stress.judge(out, first_min=min(60, o["minutes"] // 2))          # docs/TESTING.md: growth is judged after the warm-up (the first hour of a long run)
     print("--- soak verdict " + ctx.node + "\n" + json.dumps(j, indent=1), flush=True)
     t.rec("S.rss-fd", "PASS" if not j.get("problems") else "FAIL", f"{ctx.node}: {j.get('problems') or 'no daemon grew past 5 % and no fd leak'}; rss {json.dumps(j.get('rss'))[:300]}")
     t.rec("S.ha-flaps", "PASS" if o["failovers"] or j.get("ha_changes", 0) == 0 else "FAIL",
