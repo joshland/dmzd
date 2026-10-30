@@ -67,7 +67,7 @@ def run(cmd, timeout=15):
     """-> (returncode, stdout+stderr stripped). Never raises."""
     try:
         cp = subprocess.run(cmd if isinstance(cmd, list) else cmd, shell=isinstance(cmd, str),
-                            capture_output=True, text=True, timeout=timeout)
+                            capture_output=True, text=True, errors="replace", timeout=timeout)
         out = (cp.stdout or "") + (("\n" + cp.stderr) if cp.stderr.strip() and cp.returncode else "")
         return cp.returncode, out.strip()
     except FileNotFoundError:
@@ -90,7 +90,7 @@ def jrun(cmd, timeout=15):
 
 def read(path, default=None):
     try:
-        with open(path) as fh:
+        with open(path, errors="replace") as fh:        # lease files hold binary option bytes
             return fh.read().strip()
     except OSError:
         return default
