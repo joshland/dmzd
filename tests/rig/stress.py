@@ -39,31 +39,69 @@ class _Sink(socketserver.BaseRequestHandler):
             pass
 
 
-class _Hold(socketserver.BaseRequestHandler):
-    """tcp/9101: echoes one byte per byte received and keeps the connection until the peer closes (the connection holders)."""
-
-    def handle(self):
-        try:
-            while True:
-                b = self.request.recv(16)
-                if not b:
-                    return
-                self.request.sendall(b)
-        except OSError:
-            pass
-
-
 class _Srv(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
     request_queue_size = 4096
 
 
+class _HoldSrv:
+    """tcp/9101 as one selector loop (15000 connections as 15000 threads starved the box in run 31): echoes what it reads, closes with the peer."""
+
+    def __init__(self, bind, port):
+        import selectors
+        self.sel = selectors.DefaultSelector()
+        self.ls = socket.socket()
+        self.ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.ls.bind((bind, port))
+        self.ls.listen(4096)
+        self.ls.setblocking(False)
+        self.sel.register(self.ls, selectors.EVENT_READ)
+        self.stopped = threading.Event()
+
+    def serve_forever(self):
+        try:
+            import resource
+            hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+            resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+        except (ValueError, OSError, ImportError):
+            pass
+        while not self.stopped.is_set():
+            for key, _ in self.sel.select(timeout=0.5):
+                c = key.fileobj
+                if c is self.ls:
+                    for _ in range(256):
+                        try:
+                            n, _a = self.ls.accept()
+                        except OSError:
+                            break
+                        n.setblocking(False)
+                        self.sel.register(n, 1)
+                    continue
+                try:
+                    b = c.recv(4096)
+                    if b:
+                        c.send(b)
+                        continue
+                except (BlockingIOError, InterruptedError):
+                    continue
+                except OSError:
+                    pass
+                self.sel.unregister(c)
+                c.close()
+
+    def shutdown(self):
+        self.stopped.set()
+
+    def server_close(self):
+        self.ls.close()
+
+
 def serve(bind="0.0.0.0", sink=SINK_PORT, hold=HOLD_PORT):
     """-> the two servers (already serving in threads)."""
     out = []
-    for port, h in ((sink, _Sink), (hold, _Hold)):
-        s = _Srv((bind, port), h)
+    for port, h in ((sink, _Sink), (hold, None)):
+        s = _Srv((bind, port), h) if h else _HoldSrv(bind, port)
         threading.Thread(target=s.serve_forever, daemon=True).start()
         out.append(s)
     return out
@@ -178,7 +216,7 @@ class Holders:
         pending = self.count
         next_send = time.monotonic() + self.period
         while not self.stop.is_set():
-            for _ in range(min(pending, 200)):       # connect in bursts of 200 so the SYN rate stays sane
+            for _ in range(min(pending, 100)):       # connect in bursts of 100 every tick (500 a second) so the SYN rate stays sane
                 try:
                     c = socket.socket()
                     c.setblocking(False)
