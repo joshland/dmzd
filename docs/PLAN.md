@@ -68,6 +68,26 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
   A, B, C, D were green in runs 125 to 144 (formula repository) and are not yet re-run from this repository. Open: the trunk's untagged side shares a layer 2
   with the clients net (owner), the W deleter (kprobe on `nf_ct_delete`), the `SW12.*.garp-isp` 3-vs-4 count. Parity needs A B C D V W green from here.
 
+## Direction change (owner, 2026-10-30): fix forward
+
+The rig shake-down, the non-soak rounds, both 2-hour soaks and both torture-plus-failover runs on vip-ha and shared-ha have shown the core services work. The formula
+is no longer the pace-setter: dmzd moves forward on its own, and where the reference or the spec holds it back, dmzd changes and the difference goes in
+docs/DEVIATIONS.md (strict parity is not required beyond what the work needs). Existing configs are not migrated (schema v2 has no v1 migration).
+
+Order of work, replacing the "In this order" list below where they differ:
+
+1. WireGuard admin overlay as the pair's control plane (Q-FEAT-4).
+2. The API, with schema v2 (no v1 migration).
+3. LAN IPv6 by prefix delegation (Q-FEAT-3).
+4. IP ranges and port ranges (addresses and ports in rules and everywhere the config takes them).
+5. WebUI and Terraform provider.
+6. Prometheus exporter, Grafana dashboards and Alertmanager setup.
+7. Packaging and OS preparation (the "Distribution: OS preparation" section below), after the API.
+8. Tests: the tier work of docs/TESTING.md (Go ports, differential tests, netns tests, the packaged-install rig check), then a return to intense feature testing on the rigs.
+
+Rig status at the change: run 25 (full non-soak round, main rig) one flaky failure, fixed; run 26 (sa W) green; soaks green (runs 28, 29); torture and failovers green
+on vip-ha (run 32) and shared-ha in part (run 31: the holders check failed, the server was reworked; run 34 not finished and abandoned).
+
 ## After parity (Core tier; PLATFORM-SPEC 16 and 19)
 
 **First, once dmzd is approved (T13 green):** the renderer change of Q-FW-7: R-VPN-26 case 1 (a `permit <cidr>` into another tunnel's subnet goes through the inbound check) in `internal/render` and the vpn/firewall goldens, with its deviation row. `explain` already follows the rules.
