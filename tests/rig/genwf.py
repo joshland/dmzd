@@ -15,13 +15,14 @@ PHASES = [("A", ["hosta", "hostc", "cli1", "cli2", "cliw"], 210),
           ("B", ["hosta", "hostb", "cli1", "cliw"], 90),
           ("C", ["hosta", "hostc", "cli1", "cli2", "cliw"], 150),
           ("V", ["hosta", "cli1", "cliw"], 40),
-          ("W", ["hosta", "hostb", "cli1", "cliw"], 170)]
+          ("W", ["hosta", "hostb", "cli1", "cliw"], 170),
+          ("S", ["hosta", "hostb", "cli1", "cliw"], 420)]
 
 sys.path.insert(0, HERE)
 import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml, phase W only)
-SA_PHASES = [PHASES[-1]]    # W
+SA_PHASES = [PHASES[-2], PHASES[-1]]    # W, S
 COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
 DMZD_IF = "${{ inputs.impl == 'dmzd' }}"

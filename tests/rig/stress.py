@@ -306,9 +306,9 @@ def churn(host, stop, per_second=200, port=HOLD_PORT):
     return c
 
 
-def iperf(host, seconds=20, streams=1, reverse=False, udp_mbit=None, port=5201):
+def iperf(host, seconds=20, streams=1, reverse=False, udp_mbit=None, port=5201, prefix=()):
     """-> {"gbit": .., "retrans": .., "error": ..} from one iperf3 client run (the server runs on the far end, `iperf3 -s`)."""
-    cmd = ["iperf3", "-c", host, "-p", str(port), "-t", str(seconds), "-P", str(streams), "-J"]
+    cmd = list(prefix) + ["iperf3", "-c", host, "-p", str(port), "-t", str(seconds), "-P", str(streams), "-J"]
     if reverse:
         cmd.append("-R")
     if udp_mbit:
@@ -467,6 +467,7 @@ def main(argv=None):
     ld.add_argument("--udp-rate", type=int, default=100)
     ld.add_argument("--holders", type=int, default=20)
     ld.add_argument("--churn", type=int, default=0)
+    ld.add_argument("--probe", action="store_true", help="also run the outage prober")
     sm = sub.add_parser("sample")
     sm.add_argument("--out", required=True)
     sm.add_argument("--seconds", type=int, default=60)
@@ -487,10 +488,14 @@ def main(argv=None):
         ho = Holders(a.host, a.holders, stop)
         ho.start()
         ch = churn(a.host, stop, a.churn) if a.churn else None
+        pr = Prober(a.host, stop)
+        if a.probe:
+            pr.start()
         time.sleep(a.seconds)
         stop.set()
         time.sleep(0.5)
-        print(json.dumps({"http": h.summary(), "udp": u.summary(), "holders": ho.summary(), "churn": ch.summary() if ch else None}))
+        print(json.dumps({"http": h.summary(), "udp": u.summary(), "holders": ho.summary(), "churn": ch.summary() if ch else None,
+                          "probe": {"n": len(pr.records), "outages": pr.outages()}}))
         return 0
     if a.cmd == "sample":
         print(json.dumps({"rows": sample(a.out, a.seconds, a.every)}))

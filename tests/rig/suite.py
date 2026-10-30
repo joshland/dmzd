@@ -39,6 +39,7 @@ PHASE_NODES = {
     "C": ["hosta", "hostc", "cli1", "cli2", "cliw"],
     "V": ["hosta", "cli1", "cliw"],
     "W": ["hosta", "hostb", "cli1", "cliw"],
+    "S": ["hosta", "hostb", "cli1", "cliw"],
 }
 
 
@@ -247,6 +248,8 @@ def load_phase(phase):
         import suite_v as m
     elif phase == "W":
         import suite_w as m
+    elif phase == "S":
+        import suite_s as m
     else:
         import suite_c as m
     return m
@@ -305,7 +308,7 @@ def cmd_cleanup(a):
         L.sh("ip link del rigfix 2>/dev/null; ip -6 addr del 2001:db8:6:ffff::1/128 dev lo 2>/dev/null")       # phase V, 6in4
         for u in ("rig-broker", "rig-v6web", "rig-v6hold"):
             L.stop_unit(u)
-        for u in ("rig-cliw-sniff", "rig-cliw-tun", "rig-cliw-iso", "rig-bird-fix"):
+        for u in ("rig-cliw-sniff", "rig-cliw-tun", "rig-cliw-iso", "rig-bird-fix", "rig-stress-srv", "rig-stress-iperf"):
             L.stop_unit(u)
         L.sh(f"{sys.executable} {HERE}/ispfix.py teardown; ip link del swm0 2>/dev/null; ip netns del ispt 2>/dev/null")      # phase W, the fake ISP
         t.skip("cleanup", "cliw keeps the coordinator until the last phase")
