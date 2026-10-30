@@ -18,8 +18,10 @@ import (
 	"sync"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 )
@@ -32,6 +34,10 @@ type Service struct {
 
 	// PeerOverride replaces the peer client built from admin.peer (tests).
 	PeerOverride *PeerClient
+
+	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
+	Metrics *metrics.Source
+	Alerts  *alerts.Engine
 
 	mu      sync.Mutex
 	pending []byte // the document of the apply that waits for its confirm: written to ConfigPath at the confirm

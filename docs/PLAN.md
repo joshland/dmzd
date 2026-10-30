@@ -81,7 +81,7 @@ Order of work, replacing the "In this order" list below where they differ:
 3. LAN IPv6 by prefix delegation (Q-FEAT-3).
 4. IP ranges and port ranges (addresses and ports in rules and everywhere the config takes them).
 5. WebUI and Terraform provider.
-6. Prometheus exporter, Grafana dashboards and Alertmanager setup.
+6. Prometheus exporter, Grafana dashboards and Alertmanager setup (1.10.0: docs/OBSERVABILITY.md).
 7. Packaging and OS preparation (the "Distribution: OS preparation" section below), after the API.
 8. Tests: the tier work of docs/TESTING.md (Go ports, differential tests, netns tests, the packaged-install rig check), then a return to intense feature testing on the rigs.
 

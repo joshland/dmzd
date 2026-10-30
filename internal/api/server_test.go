@@ -139,3 +139,32 @@ func TestSaveWritesOnConfirm(t *testing.T) {
 		t.Error("the document was not saved at the confirm")
 	}
 }
+
+func TestMetricsAndAlertsEndpoints(t *testing.T) {
+	s, _ := newService(t)
+	root := t.TempDir()
+	run := &apply.FakeRunner{}
+	run.On(`^systemctl is-active`, apply.Result{Stdout: "active\n"})
+	s.Observe(run, root, "node-a")
+	h := Handler(s)
+
+	req := httptest.NewRequest("GET", "/metrics", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "text/plain") {
+		t.Fatalf("metrics: %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"dmz_up 1", `dmz_build_info{version="test"} 1`, "# TYPE dmz_link_present gauge", `dmz_link_present{iface="wan0"} 0`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	code, out := call(t, h, "GET", "/v1/alerts", "")
+	if code != 200 || out["alerts"] == nil {
+		t.Errorf("alerts: %d %v", code, out)
+	}
+	if code, _ := call(t, h, "POST", "/v1/alerts/ack", `{"ID":"AL-NONE","Subject":"x"}`); code != 404 {
+		t.Errorf("acking an alert that is not firing is a 404: %d", code)
+	}
+}

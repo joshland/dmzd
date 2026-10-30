@@ -158,9 +158,12 @@ func Handler(s *Service) http.Handler {
 		ui.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ui/", http.StatusFound) })
+	observeRoutes(mux, s, reply, body)
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)
 	})
 	return mux
 }
+
+func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }

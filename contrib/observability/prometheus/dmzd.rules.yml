@@ -1,0 +1,58 @@
+# Rules for dmzd. dmzd raises its own alerts (PLATFORM-ALERTING) and exports them as dmz_alert_firing; the first group forwards them, so the catalogue grows without
+# a change here. The second group watches what dmzd cannot see about itself.
+groups:
+  - name: dmzd-alerts
+    rules:
+      - alert: DmzdAlert
+        expr: dmz_alert_firing == 1
+        labels:
+          severity: "{{ $labels.severity }}"
+        annotations:
+          summary: "{{ $labels.id }} on {{ $labels.instance }}: {{ $labels.subject }}"
+          description: "dmzd raised {{ $labels.id }} ({{ $labels.severity }}) for {{ $labels.subject }}. dmzctl alerts shows the reason and the runbook entry."
+
+  - name: dmzd-health
+    rules:
+      - alert: DmzdDown
+        expr: up{job="dmzd"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "dmzd on {{ $labels.instance }} does not answer"
+          description: "Prometheus cannot scrape the API. The firewall may still forward traffic; check the box and the token."
+      - alert: DmzNoMaster
+        expr: sum by (site) (dmz_ha_state{state="MASTER"}) == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "no node of {{ $labels.site }} is MASTER"
+      - alert: DmzTwoMasters
+        expr: sum by (site) (dmz_ha_state{state="MASTER"}) > 1
+        for: 10s
+        labels: { severity: critical }
+        annotations:
+          summary: "two nodes of {{ $labels.site }} are MASTER"
+          description: "Split brain: both nodes claim the VIPs."
+      - alert: DmzHaFlapping
+        expr: changes(dmz_ha_state{state="MASTER"}[10m]) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} changed HA state {{ $value }} times in 10 minutes"
+      - alert: DmzConntrackHigh
+        expr: dmz_conntrack_entries / dmz_conntrack_max > 0.8
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }}: connection table {{ $value | humanizePercentage }} full"
+      - alert: DmzLinkErrors
+        expr: rate(dmz_link_rx_errors_total[5m]) + rate(dmz_link_tx_errors_total[5m]) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} {{ $labels.iface }}: interface errors"
+      - alert: DmzWireguardPeerStale
+        expr: dmz_wg_peer_latest_handshake_seconds > 0 and time() - dmz_wg_peer_latest_handshake_seconds > 600
+        for: 5m
+        labels: { severity: info }
+        annotations:
+          summary: "{{ $labels.instance }} {{ $labels.iface }} peer {{ $labels.peer }}: no handshake for over 10 minutes"

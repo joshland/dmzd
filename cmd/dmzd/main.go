@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
@@ -144,6 +145,9 @@ func cmdServe(args []string, stderr *os.File) int {
 		return 1
 	}
 	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, Version: version.Version}
+	host, _ := os.Hostname()
+	svc.Observe(apply.OSRunner{}, "", host)
+	go svc.Watch(ctx, 10*time.Second)
 	audit := &api.Audit{Path: *auditFile}
 	_ = os.MkdirAll(filepath.Dir(*auditFile), 0o750)
 	srv := &http.Server{Handler: audit.Middleware("root(socket)", api.Handler(svc))}

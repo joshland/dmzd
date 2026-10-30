@@ -1,0 +1,7 @@
+# /etc/grafana/provisioning/dashboards/dmzd.yml: loads the dashboard from this directory.
+apiVersion: 1
+providers:
+  - name: dmzd
+    folder: dmzd
+    type: file
+    options: { path: /var/lib/grafana/dashboards/dmzd }

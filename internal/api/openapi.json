@@ -204,6 +204,59 @@
           }
         }
       }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Prometheus text format: links, conntrack, services, nft counters, HA state, WireGuard handshakes, pending apply, alerts (dmz_alert_firing)",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "text/plain; version=0.0.4"
+          }
+        }
+      }
+    },
+    "/v1/alerts": {
+      "get": {
+        "summary": "the alerts (firing; ?all=1 adds resolved ones)",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "{alerts: [...]}"
+          }
+        }
+      }
+    },
+    "/v1/alerts/ack": {
+      "post": {
+        "summary": "acknowledge an alert: a defect resolves once its condition is gone, a problem is silenced",
+        "x-scope": "apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ID": {
+                    "type": "string"
+                  },
+                  "Subject": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{acknowledged}"
+          },
+          "404": {
+            "description": "no such firing alert"
+          }
+        }
+      }
     }
   },
   "components": {

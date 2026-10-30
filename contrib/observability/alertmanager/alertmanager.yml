@@ -1,0 +1,42 @@
+# Alertmanager for dmzd. Critical alerts go to the webhook (and mail), warnings to mail only. Secrets are read from files, never written here.
+global:
+  smtp_smarthost: "mail.example.org:587"          # a relay on the LAN: the standby has no internet route of its own on a shared WAN
+  smtp_from: "dmzd@example.org"
+  smtp_auth_username: "dmzd"
+  smtp_auth_password_file: /etc/alertmanager/smtp.password
+
+route:
+  receiver: mail
+  group_by: [alertname, site]
+  group_wait: 15s
+  group_interval: 2m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: page
+      repeat_interval: 1h
+    - matchers: [severity="info"]
+      receiver: "null"
+
+inhibit_rules:
+  # a down node explains its own warnings; a critical alert explains a warning on the same box
+  - source_matchers: [alertname="DmzdDown"]
+    target_matchers: [severity=~"warning|info"]
+    equal: [instance]
+  - source_matchers: [severity="critical"]
+    target_matchers: [severity="warning"]
+    equal: [alertname, instance]
+
+receivers:
+  - name: "null"
+  - name: mail
+    email_configs:
+      - to: "ops@example.org"
+        send_resolved: true
+  - name: page
+    email_configs:
+      - to: "ops@example.org"
+        send_resolved: true
+    webhook_configs:                                # ntfy, Gotify, Matrix and others take a webhook
+      - url: "http://127.0.0.1:8080/dmzd-alert"
+        send_resolved: true

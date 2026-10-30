@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package metrics
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
+
+// The shipped Prometheus rules, Alertmanager config and Grafana dashboard must parse, and every dmz_ metric they name must be one the exporter writes.
+func TestContribObservability(t *testing.T) {
+	dir := "../../contrib/observability"
+	names := regexp.MustCompile(`dmz_[a-z0-9_]+`)
+	check := func(path string) {
+		b, err := os.ReadFile(filepath.Join(dir, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range names.FindAllString(string(b), -1) {
+			if _, ok := help[n]; !ok {
+				t.Errorf("%s uses %s, which the exporter does not write", path, n)
+			}
+		}
+	}
+	for _, f := range []string{"prometheus/dmzd.yml", "prometheus/dmzd.rules.yml", "alertmanager/alertmanager.yml", "grafana/provisioning.yml"} {
+		b, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v any
+		if err := yaml.Unmarshal(b, &v); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+		check(f)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "grafana/dmzd-overview.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dash struct {
+		Panels []struct {
+			ID      int                     `json:"id"`
+			Targets []struct{ Expr string } `json:"targets"`
+		} `json:"panels"`
+	}
+	if err := json.Unmarshal(b, &dash); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[int]bool{}
+	for _, p := range dash.Panels {
+		if ids[p.ID] || len(p.Targets) == 0 {
+			t.Errorf("panel %d: duplicate id or no query", p.ID)
+		}
+		ids[p.ID] = true
+	}
+	check("grafana/dmzd-overview.json")
+}

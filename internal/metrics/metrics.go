@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package metrics collects the state a firewall operator watches (links, conntrack, services, named nft counters, HA state, WireGuard handshakes, a pending apply)
+// and writes it in the Prometheus text format (PLATFORM-SPEC 6, PLATFORM-ALERTING D-1). It has no client library: the format is a few lines of text. Reading
+// goes through apply.Runner and a root prefix, so tests need no host.
+package metrics
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+)
+
+// Label is one label of a sample.
+type Label struct{ K, V string }
+
+// Sample is one value of a metric.
+type Sample struct {
+	Name   string
+	Labels []Label
+	Value  float64
+}
+
+// Snapshot is what one collection saw.
+type Snapshot struct {
+	Time    time.Time
+	Samples []Sample
+}
+
+// Get returns the value of the first sample with the name and the given label values (k, v pairs), and whether there was one.
+func (s *Snapshot) Get(name string, kv ...string) (float64, bool) {
+	for _, x := range s.Samples {
+		if x.Name != name {
+			continue
+		}
+		ok := true
+		for i := 0; i+1 < len(kv); i += 2 {
+			found := false
+			for _, l := range x.Labels {
+				if l.K == kv[i] && l.V == kv[i+1] {
+					found = true
+				}
+			}
+			ok = ok && found
+		}
+		if ok {
+			return x.Value, true
+		}
+	}
+	return 0, false
+}
+
+// Source is where the numbers come from.
+type Source struct {
+	Run     apply.Runner
+	Root    string // prefix of /sys, /proc and /run (tests)
+	Version string
+	Links   func() []string       // interface names worth reporting (the configured ones)
+	Units   func() []string       // systemd units that should be active
+	Pending func() *apply.Pending // the apply that waits for its confirm
+	Now     func() time.Time
+}
+
+func (s *Source) path(p string) string { return filepath.Join(s.Root, p) }
+
+func (s *Source) readInt(p string) (float64, bool) {
+	b, err := os.ReadFile(s.path(p))
+	if err != nil {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(strings.TrimSpace(string(b)), 64)
+	return v, err == nil
+}
+
+// Collect reads everything once. A source that cannot be read leaves its samples out; the other metrics are not affected.
+func (s *Source) Collect(ctx context.Context) *Snapshot {
+	now := time.Now
+	if s.Now != nil {
+		now = s.Now
+	}
+	sn := &Snapshot{Time: now()}
+	add := func(name string, v float64, kv ...string) {
+		var ls []Label
+		for i := 0; i+1 < len(kv); i += 2 {
+			ls = append(ls, Label{kv[i], kv[i+1]})
+		}
+		sn.Samples = append(sn.Samples, Sample{name, ls, v})
+	}
+	add("dmz_up", 1)
+	add("dmz_build_info", 1, "version", s.Version)
+
+	if s.Links != nil {
+		for _, ifc := range s.Links() {
+			base := "/sys/class/net/" + ifc
+			if _, err := os.Stat(s.path(base)); err != nil {
+				add("dmz_link_present", 0, "iface", ifc)
+				continue
+			}
+			add("dmz_link_present", 1, "iface", ifc)
+			if v, ok := s.readInt(base + "/carrier"); ok {
+				add("dmz_link_carrier", v, "iface", ifc)
+			}
+			for _, st := range []string{"rx_bytes", "tx_bytes", "rx_errors", "tx_errors", "rx_dropped", "tx_dropped"} {
+				if v, ok := s.readInt(base + "/statistics/" + st); ok {
+					add("dmz_link_"+st+"_total", v, "iface", ifc)
+				}
+			}
+		}
+	}
+	if v, ok := s.readInt("/proc/sys/net/netfilter/nf_conntrack_count"); ok {
+		add("dmz_conntrack_entries", v)
+	}
+	if v, ok := s.readInt("/proc/sys/net/netfilter/nf_conntrack_max"); ok {
+		add("dmz_conntrack_max", v)
+	}
+	if b, err := os.ReadFile(s.path("/run/dmz/ha.state")); err == nil {
+		st := strings.TrimSpace(string(b))
+		for _, name := range []string{"MASTER", "BACKUP", "FAULT"} {
+			v := 0.0
+			if st == name {
+				v = 1
+			}
+			add("dmz_ha_state", v, "state", name)
+		}
+	}
+	if s.Units != nil && s.Run != nil {
+		units := s.Units()
+		if len(units) > 0 {
+			r := s.Run.Run(ctx, apply.Cmd{Argv: append([]string{"systemctl", "is-active"}, units...)})
+			lines := strings.Split(strings.TrimSpace(r.Stdout), "\n")
+			for i, u := range units {
+				v := 0.0
+				if i < len(lines) && strings.TrimSpace(lines[i]) == "active" {
+					v = 1
+				}
+				add("dmz_service_active", v, "unit", u)
+			}
+		}
+	}
+	if s.Run != nil {
+		s.nftCounters(ctx, add)
+		s.wireguard(ctx, add)
+	}
+	if s.Pending != nil {
+		if p := s.Pending(); p != nil {
+			add("dmz_apply_pending", 1)
+			add("dmz_apply_pending_seconds_left", p.Deadline.Sub(sn.Time).Seconds())
+		} else {
+			add("dmz_apply_pending", 0)
+		}
+	}
+	return sn
+}
+
+func (s *Source) nftCounters(ctx context.Context, add func(string, float64, ...string)) {
+	r := s.Run.Run(ctx, apply.Cmd{Argv: []string{"nft", "-j", "list", "counters"}})
+	if !r.OK() {
+		return
+	}
+	for _, c := range parseCounters(r.Stdout) {
+		add("dmz_nft_counter_packets_total", c.packets, "table", c.table, "name", c.name)
+		add("dmz_nft_counter_bytes_total", c.bytes, "table", c.table, "name", c.name)
+	}
+}
+
+func (s *Source) wireguard(ctx context.Context, add func(string, float64, ...string)) {
+	r := s.Run.Run(ctx, apply.Cmd{Argv: []string{"wg", "show", "all", "dump"}})
+	if !r.OK() {
+		return
+	}
+	for _, p := range parseWgDump(r.Stdout) {
+		add("dmz_wg_peer_latest_handshake_seconds", p.handshake, "iface", p.iface, "peer", p.peer)
+		add("dmz_wg_peer_receive_bytes_total", p.rx, "iface", p.iface, "peer", p.peer)
+		add("dmz_wg_peer_transmit_bytes_total", p.tx, "iface", p.iface, "peer", p.peer)
+	}
+}
+
+// Text writes the snapshot in the Prometheus text exposition format, grouped by metric name.
+func (s *Snapshot) Text() string {
+	byName := map[string][]Sample{}
+	var names []string
+	for _, x := range s.Samples {
+		if _, ok := byName[x.Name]; !ok {
+			names = append(names, x.Name)
+		}
+		byName[x.Name] = append(byName[x.Name], x)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, n := range names {
+		typ := "gauge"
+		if strings.HasSuffix(n, "_total") {
+			typ = "counter"
+		}
+		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n", n, help[n], n, typ)
+		for _, x := range byName[n] {
+			b.WriteString(n)
+			if len(x.Labels) > 0 {
+				b.WriteByte('{')
+				for i, l := range x.Labels {
+					if i > 0 {
+						b.WriteByte(',')
+					}
+					fmt.Fprintf(&b, `%s="%s"`, l.K, escape(l.V))
+				}
+				b.WriteByte('}')
+			}
+			b.WriteString(" " + strconv.FormatFloat(x.Value, 'g', -1, 64) + "\n")
+		}
+	}
+	return b.String()
+}
+
+func escape(v string) string {
+	return strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "\n", "\\n").Replace(v)
+}
+
+var help = map[string]string{
+	"dmz_up":                               "dmzd is running",
+	"dmz_build_info":                       "the dmzd version, as a label",
+	"dmz_link_present":                     "the configured interface exists",
+	"dmz_link_carrier":                     "the interface has carrier",
+	"dmz_link_rx_bytes_total":              "bytes received on the interface",
+	"dmz_link_tx_bytes_total":              "bytes sent on the interface",
+	"dmz_link_rx_errors_total":             "receive errors on the interface",
+	"dmz_link_tx_errors_total":             "transmit errors on the interface",
+	"dmz_link_rx_dropped_total":            "received packets dropped by the interface",
+	"dmz_link_tx_dropped_total":            "transmit packets dropped by the interface",
+	"dmz_conntrack_entries":                "connection tracking entries in use",
+	"dmz_conntrack_max":                    "connection tracking table size",
+	"dmz_ha_state":                         "this node's VRRP state (1 for the current one)",
+	"dmz_service_active":                   "a managed systemd unit is active",
+	"dmz_nft_counter_packets_total":        "packets counted by a named nftables counter",
+	"dmz_nft_counter_bytes_total":          "bytes counted by a named nftables counter",
+	"dmz_wg_peer_latest_handshake_seconds": "unix time of the peer's latest handshake, 0 if none",
+	"dmz_wg_peer_receive_bytes_total":      "bytes received from the WireGuard peer",
+	"dmz_wg_peer_transmit_bytes_total":     "bytes sent to the WireGuard peer",
+	"dmz_apply_pending":                    "an apply waits for its confirm",
+	"dmz_apply_pending_seconds_left":       "seconds until the pending apply rolls back",
+	"dmz_alert_firing":                     "an alert is firing (1) or resolved (0)",
+}

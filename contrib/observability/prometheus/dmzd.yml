@@ -1,0 +1,24 @@
+# Prometheus: scrape dmzd's /metrics. Create the token with `dmzd token create prometheus read` and keep it in a file only root and Prometheus can read.
+# dmzd's own certificate is self-signed: pin it with the file Prometheus trusts (ca_file below is /etc/dmz/api.crt copied to the Prometheus host).
+scrape_configs:
+  - job_name: dmzd
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 15s
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/dmzd.token
+    tls_config:
+      ca_file: /etc/prometheus/dmzd-api.crt
+      server_name: dmzd
+    static_configs:
+      - targets: ["192.168.1.1:8443"]        # one entry per node: the pair is two targets
+        labels: { site: main }
+
+rule_files:
+  - /etc/prometheus/rules/dmzd.rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:9093"]

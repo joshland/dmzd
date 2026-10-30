@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package api
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/render"
+)
+
+// Observe wires the exporter and the alert engine to the service: the configured interfaces and the units the plan starts are what gets watched.
+func (s *Service) Observe(run apply.Runner, root, node string) {
+	s.Alerts = &alerts.Engine{Node: node}
+	s.Metrics = &metrics.Source{Run: run, Root: root, Version: s.Version,
+		Pending: s.Mgr.Status,
+		Links: func() []string {
+			m, err := s.currentModel()
+			if err != nil {
+				return nil
+			}
+			names := []string{m.Wan.Name}
+			for _, l := range m.Lans {
+				names = append(names, l.Name)
+			}
+			if m.Ha != nil {
+				names = append(names, m.Ha.Link.Name)
+			}
+			if m.Admin != nil {
+				for _, p := range m.Admin.Paths {
+					names = append(names, p.Iface)
+				}
+			}
+			return names
+		},
+		Units: func() []string {
+			m, err := s.currentModel()
+			if err != nil {
+				return nil
+			}
+			var u []string
+			for _, sv := range render.Render(m).Services {
+				if sv.State != nil && *sv.State == "started" {
+					u = append(u, sv.Name)
+				}
+			}
+			return u
+		}}
+}
+
+func (s *Service) currentModel() (*model.Model, error) {
+	b, err := os.ReadFile(s.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	v, err := config.Parse(b)
+	if err != nil {
+		return nil, err
+	}
+	return model.Resolve(v)
+}
+
+// Collect reads the metrics once and evaluates the alerts on them; the snapshot carries the alerts as dmz_alert_firing samples.
+func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
+	if s.Metrics == nil {
+		return &metrics.Snapshot{Time: time.Now(), Samples: []metrics.Sample{{Name: "dmz_up", Value: 1}}}
+	}
+	sn := s.Metrics.Collect(ctx)
+	if s.Alerts != nil {
+		if m, err := s.currentModel(); err == nil {
+			s.Alerts.SetRules(alerts.Standard(m.Wan.Name))
+		}
+		s.Alerts.Eval(sn)
+		sn.Samples = append(sn.Samples, s.Alerts.Samples()...)
+	}
+	return sn
+}
+
+// Watch evaluates the alerts every interval until ctx ends, so they move on without anyone scraping.
+func (s *Service) Watch(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.Collect(ctx)
+		}
+	}
+}
+
+func observeRoutes(mux *http.ServeMux, s *Service, reply func(http.ResponseWriter, int, any), body func(*http.Request) []byte) {
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		_, _ = w.Write([]byte(s.Collect(r.Context()).Text()))
+	})
+	mux.HandleFunc("GET /v1/alerts", func(w http.ResponseWriter, r *http.Request) {
+		if s.Alerts == nil {
+			reply(w, 200, map[string]any{"alerts": []any{}})
+			return
+		}
+		reply(w, 200, map[string]any{"alerts": s.Alerts.List(r.URL.Query().Get("all") != "")})
+	})
+	mux.HandleFunc("POST /v1/alerts/ack", func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ ID, Subject string }
+		if err := jsonUnmarshal(body(r), &req); err != nil || s.Alerts == nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "give {\"ID\":..., \"Subject\":...}"})
+			return
+		}
+		if err := s.Alerts.Ack(req.ID, req.Subject); err != nil {
+			reply(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		reply(w, 200, map[string]any{"acknowledged": true})
+	})
+}
