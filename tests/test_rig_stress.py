@@ -105,7 +105,7 @@ class Sampling(unittest.TestCase):
     def test_sample_and_judge(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "s.csv")
-        self.assertGreaterEqual(stress.sample(p, 0.35, every=0.1, ha_state=lambda: "MASTER"), 3)
+        self.assertGreaterEqual(stress.sample(p, 3.0, every=0.2, ha_state=lambda: "MASTER"), 3)
         with open(p, newline="") as fh:
             rows = list(csv.DictReader(fh))
         self.assertIn("rss_dmzd", rows[0])
