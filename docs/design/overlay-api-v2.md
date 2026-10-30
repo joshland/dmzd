@@ -14,7 +14,7 @@ Schema v2 in full (interfaces, zones, a policy matrix over zones) rewrites every
 
 ## Steps
 
-### S1. Admin overlay (Q-FEAT-4)
+### S1. Admin overlay (Q-FEAT-4) — core done in 1.4.0 (validate, model, render, hold and main ruleset, key generation); open: pairing commands (`dmzctl admin`), rig phase
 - Config: `admin: {overlay: {enabled, ula_prefix (default: generated /64, stored), paths: [ha, lan], port}}` in v2.
 - Render: one WireGuard interface per path (`wgadm-ha`, `wgadm-lan`), keys in `/etc/dmz/` (mode 0600, never rolled back, Q-APPLY-2), addresses from the pair's ULA /64.
 - Firewall: the overlay port is in the hold ruleset and cannot be filtered by user rules (like the management device, Q-APPLY-6).

@@ -55,6 +55,11 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 			return err
 		}
 	}
+	if comp == "network" && len(e.in.Extras.AdminKeys) > 0 {
+		if err := e.adminKeys(ctx); err != nil {
+			return err
+		}
+	}
 	if comp == "dns" && e.in.Extras.DNSEnabled && !e.Opt.Check {
 		if err := e.consoleKey(ctx); err != nil {
 			return err
@@ -327,6 +332,33 @@ func (e *Engine) wgKeys(ctx context.Context) error {
 		if _, err := e.FS.Lstat(pub); notExist(err) {
 			if r := e.Run.Run(ctx, Cmd{Shell: "umask 022 && wg pubkey < " + e.FS.Real(priv) + " > " + e.FS.Real(pub)}); !r.OK() {
 				return fail("wg pubkey failed for %s: %s", t, strings.TrimSpace(r.Stderr))
+			}
+		}
+	}
+	return nil
+}
+
+// adminKeys creates the admin overlay's private keys once (mode 0640, group systemd-network, which reads them) and a public key beside each. Keys are never
+// regenerated, removed or rolled back: the peer has been told the public key.
+func (e *Engine) adminKeys(ctx context.Context) error {
+	if e.Opt.Check {
+		return nil
+	}
+	if err := e.FS.MkdirMode("/etc/dmz/admin", 0o750); err != nil {
+		return fail("cannot create /etc/dmz/admin: %v", err)
+	}
+	for _, priv := range e.in.Extras.AdminKeys {
+		pub := strings.TrimSuffix(priv, ".key") + ".pub"
+		if _, err := e.FS.Lstat(priv); notExist(err) {
+			script := "umask 027 && wg genkey > " + e.FS.Real(priv) + " && (chgrp systemd-network " + e.FS.Real(priv) + " 2>/dev/null || true)"
+			if r := e.Run.Run(ctx, Cmd{Shell: script}); !r.OK() {
+				return fail("wg genkey failed for %s: %s", priv, strings.TrimSpace(r.Stderr))
+			}
+			e.report.change("generated the admin overlay key %s", priv)
+		}
+		if _, err := e.FS.Lstat(pub); notExist(err) {
+			if r := e.Run.Run(ctx, Cmd{Shell: "umask 022 && wg pubkey < " + e.FS.Real(priv) + " > " + e.FS.Real(pub)}); !r.OK() {
+				return fail("wg pubkey failed for %s: %s", priv, strings.TrimSpace(r.Stderr))
 			}
 		}
 	}

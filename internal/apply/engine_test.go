@@ -494,3 +494,17 @@ func TestPackages_RAPPLY43(t *testing.T) {
 		t.Errorf("install: %v", run.Log)
 	}
 }
+
+// TestAdminKeys creates the overlay's keys once: genkey and pubkey for each path, none on a second apply.
+func TestAdminKeys(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/systemd/network/06-dmz-wgadm-lan.netdev", "x", plan.Component("network"))
+	e, fsys, run := newEnv(t, p, Extras{AdminKeys: []string{"/etc/dmz/admin/wgadm-lan.key"}}, nil)
+	apply(t, e)
+	if len(run.Ran("wg genkey > /etc/dmz/admin/wgadm-lan.key")) != 1 || len(run.Ran("wg pubkey < /etc/dmz/admin/wgadm-lan.key")) != 1 {
+		t.Errorf("keys: %v", run.Log)
+	}
+	if fi, _ := fsys.Lstat("/etc/dmz/admin"); fi.Mode != 0o750 {
+		t.Errorf("key dir mode %o", fi.Mode)
+	}
+}

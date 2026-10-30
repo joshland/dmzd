@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package render
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
+)
+
+const adminKey = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE="
+
+func adminModel(t *testing.T, role, extra string) *model.Model {
+	t.Helper()
+	b, err := os.ReadFile("../../reference/examples/gateway-ha-vpn.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(b), "role: primary", "role: "+role, 1) + "\nschema_version: 2\nadmin:\n  enabled: true\n  prefix: fd5a:1c2d:3e4f::/64\n" + extra
+	doc, err := config.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := validate.Validate(doc); len(errs) > 0 {
+		t.Fatalf("invalid: %v", errs)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestAdminOverlay_Render(t *testing.T) {
+	extra := "  paths: [lan, ha]\n  peer:\n    public_key: " + adminKey + "\n    endpoints: {lan: 10.10.0.2, ha: 192.168.255.2}\n"
+	for _, tc := range []struct {
+		role, lanSelf, haSelf string
+	}{
+		{"primary", "fd5a:1c2d:3e4f::1/112", "fd5a:1c2d:3e4f::1:1/112"},
+		{"secondary", "fd5a:1c2d:3e4f::2/112", "fd5a:1c2d:3e4f::1:2/112"},
+	} {
+		p := Render(adminModel(t, tc.role, extra))
+		nd := p.File("/etc/systemd/network/06-dmz-wgadm-lan.netdev")
+		if nd == nil {
+			t.Fatalf("%s: no lan netdev", tc.role)
+		}
+		for _, want := range []string{"Name=wgadm-lan", "ListenPort=51900", "PrivateKeyFile=/etc/dmz/admin/wgadm-lan.key", "PublicKey=" + adminKey,
+			"Endpoint=10.10.0.2:51900", "PersistentKeepalive=25"} {
+			if !strings.Contains(nd.Content, want) {
+				t.Errorf("%s lan netdev lacks %q:\n%s", tc.role, want, nd.Content)
+			}
+		}
+		if ha := p.File("/etc/systemd/network/06-dmz-wgadm-ha.netdev"); ha == nil || !strings.Contains(ha.Content, "ListenPort=51901") || !strings.Contains(ha.Content, "Endpoint=192.168.255.2:51901") {
+			t.Errorf("%s: ha netdev wrong: %v", tc.role, ha)
+		}
+		if n := p.File("/etc/systemd/network/26-dmz-wgadm-lan.network"); n == nil || !strings.Contains(n.Content, "Address="+tc.lanSelf) {
+			t.Errorf("%s: lan network wrong (want %s): %v", tc.role, tc.lanSelf, n)
+		}
+		if n := p.File("/etc/systemd/network/26-dmz-wgadm-ha.network"); n == nil || !strings.Contains(n.Content, "Address="+tc.haSelf) {
+			t.Errorf("%s: ha network wrong (want %s): %v", tc.role, tc.haSelf, n)
+		}
+	}
+}
+
+func TestAdminOverlay_NeverFiltered(t *testing.T) {
+	p := Render(adminModel(t, "primary", ""))
+	for _, path := range []string{"/etc/dmz/nftables.hold", "/etc/dmz/nftables.nft"} {
+		f := p.File(path)
+		if f == nil || !strings.Contains(f.Content, "udp dport 51900 accept") {
+			t.Errorf("%s does not accept the overlay port", path)
+		}
+	}
+}
+
+func TestAdminOverlay_NoPeerStillRendersTheInterface(t *testing.T) {
+	p := Render(adminModel(t, "primary", ""))
+	nd := p.File("/etc/systemd/network/06-dmz-wgadm-lan.netdev")
+	if nd == nil || strings.Contains(nd.Content, "WireGuardPeer") {
+		t.Fatalf("want an interface without a peer: %v", nd)
+	}
+}

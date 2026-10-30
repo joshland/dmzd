@@ -209,6 +209,8 @@ func resolve(cfg dict) *Model {
 	}
 	m.Namespaces = resolveVPN(cfg)
 	m.DnsConf = resolveDNS(get(cfg, "dns"), lans)
+	m.Admin = resolveAdmin(cfg, ha, lan)
+	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
 	return m
 }
 
@@ -686,3 +688,5 @@ func getOrNil(d dict, k string) any {
 	}
 	return get(d, k)
 }
+
+func pyEqInt(v any, n int64) bool { x, ok := v.(int64); return ok && x == n }

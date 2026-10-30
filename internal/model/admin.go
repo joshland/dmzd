@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package model
+
+import (
+	"net/netip"
+	"strconv"
+)
+
+// Admin is the admin overlay (schema v2, docs/design/overlay-api-v2.md S1): one WireGuard interface per path, each a /112 inside the pair's unique-local /64.
+type Admin struct {
+	Port      int64        `json:"port"`
+	Prefix    netip.Prefix `json:"prefix"`
+	Paths     []AdminPath  `json:"paths"`
+	PeerKey   string       `json:"peer_key"` // empty: no peer yet (the interface exists so that its public key can be read and exchanged)
+	NodeIndex int          `json:"node_index"`
+}
+
+// AdminPath is one overlay interface.
+type AdminPath struct {
+	Name     string      `json:"name"`     // lan or ha
+	Iface    string      `json:"iface"`    // wgadm-lan, wgadm-ha
+	Port     int64       `json:"port"`     // UDP listen port: the overlay port plus the path's index
+	Self     netip.Addr  `json:"self"`     // this node's overlay address
+	Peer     netip.Addr  `json:"peer"`     // the other node's overlay address
+	Endpoint *netip.Addr `json:"endpoint"` // the peer's IPv4 address on this path; nil without a peer
+	Underlay string      `json:"underlay"` // the device the overlay's UDP arrives on
+}
+
+// KeyFile is where the interface's private key lives (written by apply, never rolled back).
+func (p AdminPath) KeyFile() string { return "/etc/dmz/admin/" + p.Iface + ".key" }
+
+// Bits is the prefix length of each path's subnet.
+const AdminPathBits = 112
+
+// adminAddr builds the address of node (1 for the primary, 2 for the secondary) on path index idx: the pair's /64, hextet 7 = idx, hextet 8 = node.
+func adminAddr(prefix netip.Prefix, idx, node int) netip.Addr {
+	b := prefix.Addr().As16()
+	b[13] = byte(idx)
+	b[15] = byte(node)
+	return netip.AddrFrom16(b)
+}
+
+func resolveAdmin(cfg dict, ha *Ha, lan *Lan) *Admin {
+	a, ok := get(cfg, "admin").(dict)
+	if !ok || !truthy(get(a, "enabled")) {
+		return nil
+	}
+	node, peerNode := 1, 2
+	if ha != nil && !ha.IsPrimary() {
+		node, peerNode = 2, 1
+	}
+	out := &Admin{Port: i64(getd(a, "port", int64(51900))), Prefix: must(netip.ParsePrefix(str(get(a, "prefix")))), NodeIndex: node}
+	var eps dict
+	if p, ok := get(a, "peer").(dict); ok {
+		out.PeerKey = str(get(p, "public_key"))
+		eps, _ = get(p, "endpoints").(dict)
+	}
+	names := []any{"lan"}
+	if l, ok := get(a, "paths").([]any); ok {
+		names = l
+	}
+	for _, n := range names {
+		name := str(n)
+		idx := 0
+		under := lan.Name
+		if name == "ha" {
+			idx, under = 1, ha.Link.Name
+		}
+		p := AdminPath{Name: name, Iface: "wgadm-" + name, Port: out.Port + int64(idx), Underlay: under,
+			Self: adminAddr(out.Prefix, idx, node), Peer: adminAddr(out.Prefix, idx, peerNode)}
+		if eps != nil {
+			e := ip4(get(eps, name))
+			p.Endpoint = &e
+		}
+		out.Paths = append(out.Paths, p)
+	}
+	return out
+}
+
+// String is a short form for messages.
+func (p AdminPath) String() string {
+	return p.Iface + " " + p.Self.String() + "/" + strconv.Itoa(AdminPathBits)
+}

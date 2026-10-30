@@ -464,6 +464,8 @@ type Model struct {
 	Performance   Performance  `json:"performance"`
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
+	V2            bool         `json:"v2,omitempty"`    // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
+	Admin         *Admin       `json:"admin,omitempty"` // schema v2: the admin overlay
 
 	// Raw is the validated document. Only code that has no model field yet (the CLI) reads it; renderers do not.
 	Raw any `json:"-"`

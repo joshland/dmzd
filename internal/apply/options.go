@@ -54,6 +54,7 @@ type Extras struct {
 	DNSEnabled     bool
 	WanDNS         []string
 	Tunnels        []string
+	AdminKeys      []string // the admin overlay's private key files (docs/design/overlay-api-v2.md S1)
 	HASecretFile   string
 	HASyncKeyFile  string
 	BirdConfigFile string
@@ -98,6 +99,11 @@ func ExtrasFromModel(m *model.Model) Extras {
 				mn = *l.MatchName
 			}
 			x.Links = append(x.Links, Link{l.Name, l.Mac, mn})
+		}
+	}
+	if m.Admin != nil {
+		for _, ap := range m.Admin.Paths {
+			x.AdminKeys = append(x.AdminKeys, ap.KeyFile())
 		}
 	}
 	for _, l := range m.Links {
