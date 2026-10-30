@@ -79,6 +79,20 @@ overlay as the pair's control plane (Q-FEAT-4), the API, alerting (PLATFORM-ALER
 providers (Q-FEAT-1), LAN IPv6 by prefix delegation (Q-FEAT-3), the WebUI and Terraform provider, ACME and DDNS, upgrades. DHCP relays (Q-FEAT-2) and Tailscale
 are in the Next tier.
 
+## Distribution: OS preparation (owner, 2026-10-29)
+
+A packaged dmzd must prepare the OS itself; the rig's provision scripts and the apply engine's workarounds are the checklist to fold into the package
+(install scriptlets, systemd units, sysctl and modules-load drop-ins), each with its requirement id:
+
+- port 53 free for dnsdist: systemd-resolved's stub listener off (`dmz-nostub.conf`, R-APPLY-39), `/etc/resolv.conf` pointing at the real resolvers;
+- Docker absent or masked, and its nft/iptables tables gone (the rig's tools/rig/provision.sh "docker off");
+- the kernel modules and sysctls the firewall, conntrack, WireGuard and HA need (modules-load.d, sysctl.d) and a conntrack table sized to the RAM;
+- the runtime packages as dependencies (nftables, kea, dnsdist, knot-resolver, keepalived, conntrack-tools, wireguard-tools, bird, iproute2);
+- systemd-networkd as the network manager, `systemd-networkd-wait-online` not failing the boot;
+- the dmzd service, the HA guard and witness units enabled by the package or by `dmz-setup`, and nothing started before a config exists.
+
+A rig check (tier 3) installs the package on a clean node and runs `dmzctl apply` with no manual preparation.
+
 ## Feature wishes (owner, not scheduled; each needs a requirement and decision first)
 
 - IP ranges support (address ranges, not only CIDRs, wherever the config takes addresses).
