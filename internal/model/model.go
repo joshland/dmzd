@@ -273,9 +273,18 @@ type Performance struct {
 type PortForward struct {
 	Proto  string      `json:"proto"`
 	Port   int64       `json:"port"`
+	PortHi int64       `json:"port_hi,omitempty"` // a range Port-PortHi (forwarded to the same ports); 0: a single port
 	To     netip.Addr  `json:"to"`
 	ToPort int64       `json:"to_port"`
 	WanIP  *netip.Addr `json:"wan_ip"`
+}
+
+// fwdHi is the top of the range on the LAN side (a range keeps its ports), 0 for a single port.
+func (p PortForward) FwdHi() int64 {
+	if p.PortHi == 0 {
+		return 0
+	}
+	return p.ToPort + p.PortHi - p.Port
 }
 
 type SnatPin struct {

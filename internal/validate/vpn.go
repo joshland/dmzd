@@ -432,8 +432,8 @@ func (r *run) checkPolicy(path string, polV any, owner string, tunnels map[strin
 					r.err(rp+"."+field, "'"+t+"' cannot be used: isolated tunnels never exchange traffic with other tunnels")
 				}
 			default:
-				n := parseNet4s(t, false)
-				if n.err != "" {
+				nets, nerr := ParseNet4Range(t, false)
+				if nerr != "" {
 					msg := "unknown '" + t + "' (CIDR, 'lan'"
 					if field == "to" {
 						msg += ", 'internet', a tunnel name"
@@ -441,8 +441,11 @@ func (r *run) checkPolicy(path string, polV any, owner string, tunnels map[strin
 					r.err(rp+"."+field, msg+")")
 					continue
 				}
-				if n.v.Bits() == 0 {
-					r.err(rp+"."+field, "0.0.0.0/0 is ambiguous; use 'internet'")
+				for _, n := range nets {
+					if n.Bits() == 0 {
+						r.err(rp+"."+field, "0.0.0.0/0 is ambiguous; use 'internet'")
+						break
+					}
 				}
 			}
 		}

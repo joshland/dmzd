@@ -174,8 +174,16 @@ func fwMeter(name, typ, timeout string) []string {
 		"        timeout " + timeout, "    }"}
 }
 
+// pfDport is the destination port match of a forward: 8080, or the range 8000-8010.
+func pfDport(lo, hi int64) string {
+	if hi == 0 {
+		return strconv.FormatInt(lo, 10)
+	}
+	return fmt.Sprintf("%d-%d", lo, hi)
+}
+
 func pfLabel(pf model.PortForward) string {
-	s := fmt.Sprintf("port forward %s/%d", pf.Proto, pf.Port)
+	s := fmt.Sprintf("port forward %s/%s", pf.Proto, pfDport(pf.Port, pf.PortHi))
 	if pf.WanIP != nil {
 		s += " on " + pf.WanIP.String()
 	}
@@ -665,8 +673,8 @@ func buildFirewall(m *model.Model) string {
 		fwd.add(fmt.Sprintf("iifname %s oifname %s accept", fwIfs(toWan), fwIfs(wanIfs)), "lan -> wan")
 	}
 	for _, pf := range m.Firewall.PortForwards {
-		fwd.add(fmt.Sprintf(`iifname "%s" oifname %s ip daddr %s %s dport %d ct status dnat counter accept`,
-			wan, fwIfs(lanOf(m, pf.To, false)), pf.To, pf.Proto, pf.ToPort), pfLabel(pf))
+		fwd.add(fmt.Sprintf(`iifname "%s" oifname %s ip daddr %s %s dport %s ct status dnat counter accept`,
+			wan, fwIfs(lanOf(m, pf.To, false)), pf.To, pf.Proto, pfDport(pf.ToPort, pf.FwdHi())), pfLabel(pf))
 	}
 	for _, ph := range m.Firewall.Inbound { // IPv6 is routed, not NATed: an explicit pinhole is the only way in from the WAN
 		src := ""
@@ -718,6 +726,10 @@ func buildFirewall(m *model.Model) string {
 			match += fmt.Sprintf("ip daddr %s ", pf.WanIP)
 		} else if len(wanAddrs) > 0 {
 			match += "ip daddr " + "{ " + joinStr(wanAddrs) + " }" + " "
+		}
+		if pf.PortHi != 0 { // a range keeps its ports: the address is rewritten, the port is not
+			pre.add(fmt.Sprintf("%s%s dport %s counter dnat ip to %s", match, pf.Proto, pfDport(pf.Port, pf.PortHi), pf.To), pfLabel(pf))
+			continue
 		}
 		pre.add(fmt.Sprintf("%s%s dport %d counter dnat ip to %s:%d", match, pf.Proto, pf.Port, pf.To, pf.ToPort), pfLabel(pf))
 	}

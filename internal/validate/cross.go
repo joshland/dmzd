@@ -426,6 +426,11 @@ func (r *run) checkFirewall() {
 	}
 
 	seenFwd := map[string]bool{}
+	type fwdPort struct {
+		proto, wip string
+		lo, hi     int64
+	}
+	var fwdPorts []fwdPort
 	for i, fv := range r.each("firewall.port_forwards", get(fw, "port_forwards")) {
 		p := fmt.Sprintf("firewall.port_forwards[%d]", i)
 		f, ok := fv.(dict)
@@ -437,13 +442,21 @@ func (r *run) checkFirewall() {
 		if !isStr(get(f, "proto"), "tcp", "udp") {
 			r.err(p+".proto", "must be 'tcp' or 'udp'")
 		}
-		for _, k := range []string{"port", "to_port"} {
-			var def any
-			if k == "to_port" {
-				def = get(f, "port")
+		pLo, pHi, rangeOK := ForwardPorts(get(f, "port"))
+		isRange := pHi != 0
+		switch {
+		case !rangeOK: // the formula's messages, word for word
+			r.err(p+".port", "must be an integer 1-65535")
+			if !intIn(getd(f, "to_port", get(f, "port")), 1, 65535) {
+				r.err(p+".to_port", "must be an integer 1-65535")
 			}
-			if !intIn(getd(f, k, def), 1, 65535) {
-				r.err(p+"."+k, "must be an integer 1-65535")
+		case isRange:
+			if _, has := f.Get("to_port"); has {
+				r.err(p+".to_port", "a port range is forwarded to the same ports: leave to_port out")
+			}
+		default:
+			if !intIn(getd(f, "to_port", get(f, "port")), 1, 65535) {
+				r.err(p+".to_port", "must be an integer 1-65535")
 			}
 		}
 		to, toOK := chk(r, p+".to", parseIP4(getd(f, "to", "")))
@@ -466,7 +479,7 @@ func (r *run) checkFirewall() {
 				r.checkWANIP(p+".wan_ip", w)
 			}
 		}
-		if isStr(get(f, "proto"), "tcp") && pyEq(get(f, "port"), int64(22)) && !wipOK {
+		if isStr(get(f, "proto"), "tcp") && rangeOK && pLo <= 22 && 22 <= max(pLo, pHi) && !wipOK {
 			wl := svcList(get(fw, "wan_to_local"), []any{"icmp"})
 			if pyIn("ssh", wl) && !truthy(get(fw, "allow_lockout")) {
 				r.err(p, "forwarding tcp/22 on every WAN address would hijack SSH to this firewall (wan_to_local has 'ssh'); set wan_ip to a spare WAN address or firewall.allow_lockout: true")
@@ -477,6 +490,14 @@ func (r *run) checkFirewall() {
 			wipS = wip.String()
 		}
 		key := pyrepr(get(f, "proto")) + "|" + pyrepr(get(f, "port")) + "|" + wipS
+		if rangeOK { // a range collides with any forward of the same protocol and address whose ports overlap it
+			for _, o := range fwdPorts {
+				if o.proto == pystr(get(f, "proto")) && o.wip == wipS && o.lo <= max(pLo, pHi) && pLo <= max(o.lo, o.hi) && (isRange || o.hi != 0) {
+					r.err(p, fmt.Sprintf("the ports of this forward overlap an earlier forward (%d-%d)", o.lo, max(o.lo, o.hi)))
+				}
+			}
+			fwdPorts = append(fwdPorts, fwdPort{pystr(get(f, "proto")), wipS, pLo, pHi})
+		}
 		if seenFwd[key] {
 			msg := fmt.Sprintf("duplicate forward for %s/%s", pystr(get(f, "proto")), pystr(get(f, "port")))
 			if wipOK {
@@ -505,7 +526,11 @@ func (r *run) checkFirewall() {
 			continue
 		}
 		r.unknown(p, e, []string{"from", "wan_ip"})
-		if src, ok := chk(r, p+".from", parseNet4(getd(e, "from", ""))); ok {
+		srcs, srcErr := ParseNet4Range(getd(e, "from", ""), true) // a range is its CIDRs, each pinned like a network
+		if srcErr != "" {
+			r.err(p+".from", srcErr)
+		}
+		for _, src := range srcs {
 			if r.lanAddr != nil {
 				in := false
 				for _, n := range r.lanNets {

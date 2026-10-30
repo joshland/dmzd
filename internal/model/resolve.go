@@ -439,13 +439,23 @@ func resolveFirewall(f dict) Firewall {
 	}
 	for _, xv := range items(f, "port_forwards") {
 		x := xv.(dict)
-		pf := PortForward{Proto: str(get(x, "proto")), Port: i64(get(x, "port")), To: ip4(get(x, "to")), WanIP: optIP4(get(x, "wan_ip"))}
-		pf.ToPort = i64(getd(x, "to_port", get(x, "port")))
+		lo, hi, _ := validate.ForwardPorts(get(x, "port"))
+		pf := PortForward{Proto: str(get(x, "proto")), Port: lo, PortHi: hi, To: ip4(get(x, "to")), WanIP: optIP4(get(x, "wan_ip"))}
+		pf.ToPort = lo
+		if hi == 0 {
+			pf.ToPort = i64(getd(x, "to_port", get(x, "port")))
+		}
 		fw.PortForwards = append(fw.PortForwards, pf)
 	}
 	for _, xv := range items(f, "snat") {
 		x := xv.(dict)
-		fw.Snat = append(fw.Snat, SnatPin{Src: net4(get(x, "from"), true), WanIP: ip4(get(x, "wan_ip"))})
+		srcs, perr := validate.ParseNet4Range(get(x, "from"), true)
+		if perr != "" {
+			panic(perr)
+		}
+		for _, src := range srcs {
+			fw.Snat = append(fw.Snat, SnatPin{Src: src, WanIP: ip4(get(x, "wan_ip"))})
+		}
 	}
 	for _, xv := range items(f, "zones") {
 		x := xv.(dict)
@@ -534,7 +544,15 @@ func resolveRules(l []any, field string, tunnelNames map[string]bool) []Rule {
 		case tunnelNames[t]:
 			rule.Kind, rule.Value = "tunnel", t
 		default:
-			rule.Kind, rule.Value = "net", net4(t, false)
+			nets, perr := validate.ParseNet4Range(t, false) // a range is one rule per CIDR, in place (first match keeps its position)
+			if perr != "" {
+				panic(perr)
+			}
+			for _, n := range nets {
+				rule.Kind, rule.Value = "net", n
+				out = append(out, rule)
+			}
+			continue
 		}
 		out = append(out, rule)
 	}
