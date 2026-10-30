@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+)
+
+// Handler serves the API (docs/design/overlay-api-v2.md S2). Errors are JSON `{"error": "...", "errors": [...]}` with a status that says whose fault it was.
+func Handler(s *Service) http.Handler {
+	mux := http.NewServeMux()
+	reply := func(w http.ResponseWriter, code int, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	fail := func(w http.ResponseWriter, err error) {
+		var ie *InvalidError
+		var stale *apply.StalePlanError
+		var pend *apply.PendingError
+		switch {
+		case errors.As(err, &ie):
+			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "errors": ie.Errors})
+		case errors.As(err, &stale), errors.As(err, &pend):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		default:
+			reply(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		}
+	}
+	body := func(r *http.Request) []byte { b, _ := io.ReadAll(io.LimitReader(r.Body, 4<<20)); return b }
+
+	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 200, map[string]string{"version": s.Version})
+	})
+	mux.HandleFunc("GET /v1/config", func(w http.ResponseWriter, r *http.Request) {
+		b, err := os.ReadFile(s.ConfigPath)
+		if err != nil {
+			reply(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "application/yaml")
+		_, _ = w.Write(b)
+	})
+	mux.HandleFunc("POST /v1/validate", func(w http.ResponseWriter, r *http.Request) {
+		errs := s.Validate(body(r))
+		reply(w, 200, map[string]any{"valid": len(errs) == 0, "errors": errs})
+	})
+	mux.HandleFunc("POST /v1/plan", func(w http.ResponseWriter, r *http.Request) {
+		cp, err := s.Plan(r.Context(), body(r))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, cp)
+	})
+	mux.HandleFunc("POST /v1/apply", func(w http.ResponseWriter, r *http.Request) {
+		var req ApplyRequest
+		if b := body(r); len(b) > 0 {
+			if err := json.Unmarshal(b, &req); err != nil {
+				reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
+				return
+			}
+		}
+		p, rep, err := s.Apply(r.Context(), req)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"pending": p, "report": rep})
+	})
+	mux.HandleFunc("POST /v1/confirm", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(body(r), &req)
+		if err := s.Confirm(r.Context(), req.ID); err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"confirmed": true})
+	})
+	mux.HandleFunc("POST /v1/rollback", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Rollback(r.Context(), "rolled back through the API"); err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"rolled_back": true})
+	})
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 200, map[string]any{"version": s.Version, "pending": s.Mgr.Status()})
+	})
+	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(OpenAPI)
+	})
+	return mux
+}

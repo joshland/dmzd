@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+)
+
+func newService(t *testing.T) (*Service, string) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "gateway.yml")
+	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, b, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	run := &apply.FakeRunner{}
+	run.On(`^systemctl is-enabled `, apply.Result{Stdout: "disabled\n", Code: 1})
+	run.On(`^systemctl is-active `, apply.Result{Stdout: "inactive\n", Code: 3})
+	run.On(`^nft list table inet dmz`, apply.Result{Code: 1})
+	run.On(`^ip -d -j link show`, apply.Result{Stdout: "[]"})
+	run.On(`^ip -j link show`, apply.Result{Stdout: `[{"ifname":"wan0","address":"aa:bb:cc:dd:ee:01"},{"ifname":"lan0","address":"aa:bb:cc:dd:ee:02"}]`})
+	opt := apply.DefaultOptions()
+	opt.ManagePackages, opt.ManageResolvConf = false, false
+	mgr := apply.NewManager(opt, apply.NewMemFS(), run, apply.RealClock{}, "test", nil)
+	return &Service{Mgr: mgr, ConfigPath: cfg, Version: "test"}, cfg
+}
+
+func call(t *testing.T, h http.Handler, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func TestVersionAndOpenAPI(t *testing.T) {
+	s, _ := newService(t)
+	h := Handler(s)
+	if code, out := call(t, h, "GET", "/v1/version", ""); code != 200 || out["version"] != "test" {
+		t.Errorf("version: %d %v", code, out)
+	}
+	code, out := call(t, h, "GET", "/v1/openapi.json", "")
+	if code != 200 || out["openapi"] != "3.0.3" {
+		t.Errorf("openapi: %d %v", code, out)
+	}
+	paths, _ := out["paths"].(map[string]any)
+	for _, p := range []string{"/v1/plan", "/v1/apply", "/v1/confirm", "/v1/rollback", "/v1/status", "/v1/validate", "/v1/config"} {
+		if _, ok := paths[p]; !ok {
+			t.Errorf("openapi lacks %s", p)
+		}
+	}
+}
+
+func TestValidate(t *testing.T) {
+	s, _ := newService(t)
+	h := Handler(s)
+	if _, out := call(t, h, "POST", "/v1/validate", ""); out["valid"] != true {
+		t.Errorf("the example on disk should be valid: %v", out)
+	}
+	code, out := call(t, h, "POST", "/v1/validate", "hostname: x\n")
+	if code != 200 || out["valid"] != false || len(out["errors"].([]any)) == 0 {
+		t.Errorf("an incomplete document should be invalid: %d %v", code, out)
+	}
+}
+
+func TestPlanApplyConfirm(t *testing.T) {
+	s, cfg := newService(t)
+	h := Handler(s)
+	code, plan := call(t, h, "POST", "/v1/plan", "")
+	if code != 200 || plan["Hash"] == "" || plan["Hash"] == nil {
+		t.Fatalf("plan: %d %v", code, plan)
+	}
+	hash := plan["Hash"].(string)
+
+	code, out := call(t, h, "POST", "/v1/apply", `{"hash":"stale"}`)
+	if code != http.StatusConflict {
+		t.Errorf("a stale hash must be refused with 409: %d %v", code, out)
+	}
+	code, out = call(t, h, "POST", "/v1/apply", `{"hash":"`+hash+`","window_minutes":1}`)
+	if code != 200 || out["pending"] == nil {
+		t.Fatalf("apply: %d %v", code, out)
+	}
+	id := out["pending"].(map[string]any)["id"].(string)
+	if code, out = call(t, h, "POST", "/v1/apply", `{}`); code != http.StatusConflict {
+		t.Errorf("a second apply while one waits must be 409: %d %v", code, out)
+	}
+	if _, st := call(t, h, "GET", "/v1/status", ""); st["pending"] == nil {
+		t.Errorf("status shows no pending apply: %v", st)
+	}
+	if code, out = call(t, h, "POST", "/v1/confirm", `{"id":"`+id+`"}`); code != 200 {
+		t.Errorf("confirm: %d %v", code, out)
+	}
+	if _, st := call(t, h, "GET", "/v1/status", ""); st["pending"] != nil {
+		t.Errorf("a confirmed apply is still pending: %v", st)
+	}
+	if _, err := os.Stat(cfg); err != nil {
+		t.Errorf("the document disappeared: %v", err)
+	}
+}
+
+func TestInvalidDocumentIs422(t *testing.T) {
+	s, _ := newService(t)
+	code, out := call(t, Handler(s), "POST", "/v1/plan", "hostname: x\n")
+	if code != http.StatusUnprocessableEntity || out["errors"] == nil {
+		t.Errorf("want 422 with errors: %d %v", code, out)
+	}
+}
+
+func TestSaveWritesOnConfirm(t *testing.T) {
+	s, cfg := newService(t)
+	h := Handler(s)
+	b, _ := os.ReadFile(cfg)
+	doc := strings.Replace(string(b), "hostname:", "hostname:", 1) + "\n# saved through the api\n"
+	req, _ := json.Marshal(ApplyRequest{Document: doc, Save: true, WindowMinutes: 1})
+	code, out := call(t, h, "POST", "/v1/apply", string(req))
+	if code != 200 {
+		t.Fatalf("apply: %d %v", code, out)
+	}
+	if got, _ := os.ReadFile(cfg); strings.Contains(string(got), "saved through the api") {
+		t.Fatal("the document was saved before the confirm")
+	}
+	id := out["pending"].(map[string]any)["id"].(string)
+	call(t, h, "POST", "/v1/confirm", `{"id":"`+id+`"}`)
+	if got, _ := os.ReadFile(cfg); !strings.Contains(string(got), "saved through the api") {
+		t.Error("the document was not saved at the confirm")
+	}
+}
