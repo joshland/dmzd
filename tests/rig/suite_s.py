@@ -56,7 +56,9 @@ def mod(o):
 def s_serve(ctx):
     o = opts()
     ns = server_ns(o)
-    ok1, out1 = L.systemd_run("rig-stress-srv", f"python3 {L.STATE}/bin/stress.py serve --bind 0.0.0.0", ns=ns)
+    # one thread per connection: lift systemd's default task and fd limits (run 30: 5119 of 15000 holders opened, the sink refused the churn)
+    ok1, out1 = L.systemd_run("rig-stress-srv", f"python3 {L.STATE}/bin/stress.py serve --bind 0.0.0.0", ns=ns,
+                              props=("TasksMax=infinity", "LimitNOFILE=1048576"))
     ok2, out2 = (L.systemd_run("rig-stress-iperf", "iperf3 -s -p 5201", ns=ns) if ns else (True, "iperf3 -s already runs on cliw (coord-start)"))
     ctx.t.rec("S.serve", "PASS" if ok1 and ok2 else "FAIL", f"sink/hold servers {ok1}, iperf3 server {ok2} {out1[-80:]} {out2[-80:]}")
 

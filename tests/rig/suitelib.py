@@ -324,12 +324,13 @@ def nic_mac(name, ns=None):
     return out.strip()
 
 
-def systemd_run(unit, cmd, ns=None, restart=False):
+def systemd_run(unit, cmd, ns=None, restart=False, props=()):
     """Start a long-running command as a transient unit that survives this CI job."""
     sh(f"systemctl stop {unit}.service 2>/dev/null; systemctl reset-failed {unit}.service 2>/dev/null")
     argv = ["systemd-run", f"--unit={unit}", "--collect"]
     if restart:
         argv += ["--property=Restart=always", "--property=RestartSec=2"]
+    argv += [f"--property={p}" for p in props]
     argv += (["ip", "netns", "exec", ns] if ns else []) + shlex.split(cmd)
     rc, out = sh(argv)
     time.sleep(1)
