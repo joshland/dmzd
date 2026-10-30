@@ -102,7 +102,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - hosta
         run: cd src && python3 tests/rig/suite.py story --phase W --node hosta
         env:
@@ -134,7 +134,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - hostb
         run: cd src && python3 tests/rig/suite.py story --phase W --node hostb
         env:
@@ -166,7 +166,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - cli1
         run: cd src && python3 tests/rig/suite.py story --phase W --node cli1
         env:
@@ -198,7 +198,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - cliw
         run: cd src && python3 tests/rig/suite.py story --phase W --node cliw
         env:
@@ -230,7 +230,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - clean up hosta
         run: cd src && python3 tests/rig/suite.py cleanup --phase W --node hosta
         env:
@@ -262,7 +262,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - clean up hostb
         run: cd src && python3 tests/rig/suite.py cleanup --phase W --node hostb
         env:
@@ -294,7 +294,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - clean up cli1
         run: cd src && python3 tests/rig/suite.py cleanup --phase W --node cli1
         env:
@@ -326,7 +326,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Phase W - clean up cliw
         run: cd src && python3 tests/rig/suite.py cleanup --phase W --node cliw
         env:
@@ -358,7 +358,7 @@ jobs:
         run: |
           set -eu
           mkdir -p /var/lib/dmz-rig
-          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.5.165:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
       - name: Stop the coordinator
         run: cd src && python3 tests/rig/suite.py coord-stop
         env:

@@ -22,7 +22,7 @@ import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml, phase W only)
 SA_PHASES = [PHASES[-1]]    # W
-COORD_ADDR = rigprofile.load_net()["nodes"]["cliw"]["ens18"].split("/")[0]
+COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
 DMZD_IF = "${{ inputs.impl == 'dmzd' }}"
 
@@ -155,7 +155,7 @@ def build():
         prev = cleans
     if PROFILE:
         out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
-        return out
+        return out.replace(MAIN_COORD_ADDR, COORD_ADDR)     # FETCH_DMZD_STEP was formatted with the main rig's address at import
     # A8: the dead-man timer proven on a real network loss (hostb is idle; phase D in tests/rig/SUITE)
     out += job("d-break", "hostb", 15, prev, "python3 tests/rig/suite.py a8-break --node hostb", "A8 - cut hostb off the network")
     out += job("d-verify", "hostb", 15, ["d-break"], "python3 tests/rig/suite.py a8-verify --node hostb", "A8 - check how hostb came back")
