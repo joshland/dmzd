@@ -45,7 +45,7 @@ Goal: nothing leaks or drifts over days. One DUT pair in HA with a steady, modes
 - Every 15 min: `dmzctl apply` of an unchanged config (must be a no-op, R-APPLY idempotence) and of a config with one rule toggled.
 - Sampled every minute into one CSV: dmzd RSS and open file descriptors, goroutine count, nft ruleset size, conntrack count, Kea and
   resolver memory, DHCP lease count, HA state (no flap), WAN and LAN packet loss.
-- Pass: RSS growth under 5 % after the first hour, fd and goroutine counts flat, zero HA flaps, zero failed applies, loss under 0.1 %.
+- Pass: RSS growth under 5 % after the first hour (a process may also grow up to 2 MB: conntrackd's cache warms up), fd and goroutine counts flat, zero HA flaps, zero failed applies, loss under 0.1 %.
 
 ## Torture (tier 5)
 

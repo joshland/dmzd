@@ -129,6 +129,20 @@ class Sampling(unittest.TestCase):
         self.assertTrue(any("dmzd RSS grew" in x for x in j["problems"]), j)
         self.assertEqual(j["ha_changes"], 1)
 
+    def test_a_small_daemon_may_grow_within_the_absolute_allowance(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "c.csv")
+        cols = ["t", "mem_avail_kb", "swap_used_kb", "ct_count", "ct_max", "ha_state", "nft_bytes"] + \
+               [f"{k}_{n}" for n in stress.WATCH for k in ("rss", "fd")]
+        with open(p, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols)
+            w.writeheader()
+            for i in range(10):
+                r = {c: 0 for c in cols}
+                r.update(t=1000 + i * 600, mem_avail_kb=500000, rss_conntrackd=15000 + i * 180, fd_conntrackd=5)
+                w.writerow(r)
+        self.assertEqual(stress.judge(p, first_min=15)["problems"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

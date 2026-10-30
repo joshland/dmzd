@@ -418,8 +418,8 @@ def sample(out, seconds, every=30, ha_state=None, nft_size=None, stop=None):
     return n
 
 
-def judge(path, first_min=15, rss_growth_pct=5.0):
-    """Soak verdicts from a sample CSV (docs/TESTING.md): RSS growth of every watched daemon after the first `first_min` minutes, fd growth, memory low
+def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
+    """Soak verdicts from a sample CSV (docs/TESTING.md): RSS growth of every watched daemon after the first `first_min` minutes (over `rss_growth_pct` and over `rss_growth_abs_kb`), fd growth, memory low
     point, conntrack peak, HA state changes. -> {"rows", "minutes", "rss": {name: {"first","last","growth_pct"}}, ..., "problems": [..]}"""
     with open(path, newline="") as fh:
         rows = list(csv.DictReader(fh))
@@ -435,7 +435,7 @@ def judge(path, first_min=15, rss_growth_pct=5.0):
         first, last = a[0], a[-1]
         g = round(100.0 * (last - first) / first, 2) if first else 0.0
         res["rss"][name] = {"first_kb": first, "last_kb": last, "growth_pct": g}
-        if g > rss_growth_pct:
+        if g > rss_growth_pct and last - first > rss_growth_abs_kb:      # a small process (conntrackd's cache) may grow a little without leaking
             res["problems"].append(f"{name} RSS grew {g}% after the first {first_min} min ({first} to {last} kB)")
         f = [int(r[f"fd_{name}"] or 0) for r in steady]
         res["fd"][name] = {"first": f[0], "last": f[-1], "max": max(f)}
