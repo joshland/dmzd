@@ -442,7 +442,11 @@ def c_v6(ctx):
     t.run("V6.gw", lambda: (L.sh(f"ping -6 -n -c3 -W2 {VIP6}", ns=NS)[0] == 0, f"the shared gateway {VIP6} answers"))
 
     def dns6():
-        st, fl, ans, rc, raw = L.dig(VIP6, "example.com", ns=NS)
+        for _ in range(3):                                              # the first recursive lookup after the RA settles can run into a cold cache
+            st, fl, ans, rc, raw = L.dig(VIP6, "example.com", ns=NS)
+            if st == "NOERROR" and ans:
+                break
+            time.sleep(3)
         return st == "NOERROR" and len(ans) > 0, f"example.com via [{VIP6}] -> {st}"
 
     t.run("V6.dns", dns6)
