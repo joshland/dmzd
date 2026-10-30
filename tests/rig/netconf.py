@@ -33,6 +33,7 @@ NETDIR = "/etc/systemd/network"
 STATE = "/var/lib/dmz-rig"
 BACKUP = f"{STATE}/net-backup"
 TIMER = "rig-netguard"
+RUNNER_UNIT = "forgejo-runner.service"  # the runner service name on every rig node (inventory, run 10)
 results = []
 
 
@@ -211,6 +212,13 @@ def main():
         return 1
     sh(f"systemctl stop {TIMER}.timer")
     rec("N6", "PASS", "rollback timer cancelled")
+    if "ens18" in todo:
+        # A new ens18 address drops the runner's connection to the CI server (run 9 never reported back). Restart it
+        # from a transient timer, after this job has had time to finish: a direct restart would kill this very job.
+        rc, out = sh(["systemd-run", "--unit=rig-runner-restart", "--on-active=20s", "systemctl", "restart", RUNNER_UNIT])
+        rec("N8", "PASS" if rc == 0 else "FAIL", f"{RUNNER_UNIT} restart scheduled in 20 s: {out[-80:]}")
+        if rc:
+            return 1
     rc, out = sh("networkctl list --no-pager | grep -E 'ens' ")
     print(out)
     return 0
