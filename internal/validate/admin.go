@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // The admin overlay (schema v2; docs/design/overlay-api-v2.md S1, Q-FEAT-4): a WireGuard network between the pair's nodes, one interface per path.
@@ -19,11 +20,16 @@ import (
 //	  peer:
 //	    public_key: <base64>
 //	    endpoints: {lan: 192.168.1.3, ha: 10.0.0.2}   # the peer's IPv4 address on each path
+//	    api_port: 8443                 # the peer's API on its overlay address (default 8443)
+//	    api_token_file: /etc/dmz/admin/peer.token      # a token (scope apply) made on the peer, for config sync
+//	    api_cert_sha256: <hex>         # the SHA-256 of the peer API's certificate (it is self-signed)
 var adminKeys = []string{"enabled", "port", "prefix", "paths", "peer"}
-var adminPeerKeys = []string{"public_key", "endpoints"}
+var adminPeerKeys = []string{"public_key", "endpoints", "api_port", "api_token_file", "api_cert_sha256"}
 
 // wgKey is a WireGuard key: 32 bytes in base64, 44 characters ending in '='.
 var wgKey = regexp.MustCompile(`^[A-Za-z0-9+/]{43}=$`)
+
+var sha256Hex = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
 // AdminPaths are the overlay's paths in the order of their interfaces.
 var AdminPaths = []string{"lan", "ha"}
@@ -110,6 +116,21 @@ func checkAdmin(cfg dict) []string {
 		}
 		if k, ok := get(peer, "public_key").(string); !ok || !wgKey.MatchString(k) {
 			err("admin.peer.public_key", "must be a WireGuard public key (44 base64 characters)")
+		}
+		if v, ok := peer.Get("api_port"); ok {
+			if n, isInt := v.(int64); !isInt || n < 1 || n > 65535 {
+				err("admin.peer.api_port", "must be an integer from 1 to 65535")
+			}
+		}
+		if v, ok := peer.Get("api_token_file"); ok {
+			if sv, isStr := v.(string); !isStr || !strings.HasPrefix(sv, "/") {
+				err("admin.peer.api_token_file", "must be an absolute path")
+			}
+		}
+		if v, ok := peer.Get("api_cert_sha256"); ok {
+			if sv, isStr := v.(string); !isStr || !sha256Hex.MatchString(sv) {
+				err("admin.peer.api_cert_sha256", "must be 64 hex characters")
+			}
 		}
 		eps, isMap := get(peer, "endpoints").(dict)
 		if !isMap {

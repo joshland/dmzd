@@ -30,6 +30,9 @@ type Service struct {
 	ConfigPath string
 	Version    string
 
+	// PeerOverride replaces the peer client built from admin.peer (tests).
+	PeerOverride *PeerClient
+
 	mu      sync.Mutex
 	pending []byte // the document of the apply that waits for its confirm: written to ConfigPath at the confirm
 }

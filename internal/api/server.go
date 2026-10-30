@@ -95,6 +95,60 @@ func Handler(s *Service) http.Handler {
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"version": s.Version, "pending": s.Mgr.Status()})
 	})
+	mux.HandleFunc("GET /v1/sync/shared", func(w http.ResponseWriter, r *http.Request) {
+		sh, err := s.SharedNow()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, sh)
+	})
+	mux.HandleFunc("GET /v1/sync/status", func(w http.ResponseWriter, r *http.Request) {
+		st, err := s.SyncStatus(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, st)
+	})
+	mux.HandleFunc("POST /v1/sync/plan", func(w http.ResponseWriter, r *http.Request) {
+		var req SyncRequest
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
+			return
+		}
+		cp, err := s.SyncPlan(r.Context(), req)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, cp)
+	})
+	mux.HandleFunc("POST /v1/sync/apply", func(w http.ResponseWriter, r *http.Request) {
+		var req SyncRequest
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
+			return
+		}
+		p, rep, err := s.SyncApply(r.Context(), req)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"pending": p, "report": rep})
+	})
+	mux.HandleFunc("POST /v1/sync/push", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			WindowMinutes int `json:"window_minutes"`
+		}
+		_ = json.Unmarshal(body(r), &req)
+		res, err := s.Push(r.Context(), req.WindowMinutes)
+		if err != nil {
+			reply(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "result": res})
+			return
+		}
+		reply(w, 200, res)
+	})
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)

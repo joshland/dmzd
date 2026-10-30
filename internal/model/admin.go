@@ -14,6 +14,14 @@ type Admin struct {
 	Paths     []AdminPath  `json:"paths"`
 	PeerKey   string       `json:"peer_key"` // empty: no peer yet (the interface exists so that its public key can be read and exchanged)
 	NodeIndex int          `json:"node_index"`
+	PeerAPI   *PeerAPI     `json:"peer_api,omitempty"` // how this node reaches the peer's API (config sync); nil without a peer
+}
+
+// PeerAPI is the peer's API as seen over the overlay.
+type PeerAPI struct {
+	URL        string `json:"url"` // https://[peer overlay address of the first path]:port
+	TokenFile  string `json:"token_file"`
+	CertSHA256 string `json:"cert_sha256"`
 }
 
 // AdminPath is one overlay interface.
@@ -74,6 +82,11 @@ func resolveAdmin(cfg dict, ha *Ha, lan *Lan) *Admin {
 			p.Endpoint = &e
 		}
 		out.Paths = append(out.Paths, p)
+	}
+	if p, ok := get(a, "peer").(dict); ok && len(out.Paths) > 0 {
+		port := i64(getd(p, "api_port", int64(8443)))
+		out.PeerAPI = &PeerAPI{URL: "https://[" + out.Paths[0].Peer.String() + "]:" + strconv.FormatInt(port, 10),
+			TokenFile: str(getd(p, "api_token_file", "/etc/dmz/admin/peer.token")), CertSHA256: str(getd(p, "api_cert_sha256", ""))}
 	}
 	return out
 }

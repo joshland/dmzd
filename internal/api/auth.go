@@ -147,6 +147,10 @@ func (t *Tokens) Lookup(secret string) (Token, bool) {
 // needScope is the scope a request needs.
 func needScope(method, path string) string {
 	switch {
+	case path == "/v1/sync/apply" || path == "/v1/sync/push":
+		return "apply"
+	case path == "/v1/sync/plan":
+		return "plan"
 	case path == "/v1/apply" || path == "/v1/confirm" || path == "/v1/rollback":
 		return "apply"
 	case path == "/v1/plan" || path == "/v1/validate":

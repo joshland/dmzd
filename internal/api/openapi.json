@@ -149,6 +149,61 @@
         },
         "x-scope": "read"
       }
+    },
+    "/v1/sync/shared": {
+      "get": {
+        "summary": "the shared sections (firewall, vpn, dns, monitor, performance) of this node as YAML text, and their digest",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/v1/sync/status": {
+      "get": {
+        "summary": "compare this node's shared sections with the peer's (over the admin overlay)",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/v1/sync/plan": {
+      "post": {
+        "summary": "peer-facing: the plan of this node's document with the given shared sections",
+        "x-scope": "plan",
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/v1/sync/apply": {
+      "post": {
+        "summary": "peer-facing: apply this node's document with the given shared sections under the rollback timer; saved at the confirm",
+        "x-scope": "apply",
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/v1/sync/push": {
+      "post": {
+        "summary": "send this node's shared sections to the peer: plan there, apply, check the peer's API, confirm; roll the peer back on failure",
+        "x-scope": "apply",
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
     }
   },
   "components": {

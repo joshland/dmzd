@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+)
+
+// Configuration sync between the HA nodes (docs/design/overlay-api-v2.md S2b). Each node keeps its own gateway.yml (addresses, MACs, role differ); the sections
+// below are the ones that must be equal on both. One node pushes them to the other over the admin overlay: plan on the peer, apply there under the rollback
+// timer, check that the peer's API still answers, confirm.
+
+// SharedSections are the top-level sections that are the same on both nodes.
+var SharedSections = []string{"firewall", "vpn", "dns", "monitor", "performance"}
+
+// PeerClient talks to the peer's API. The peer's certificate is self-signed: it is pinned by the SHA-256 of its leaf certificate.
+type PeerClient struct {
+	BaseURL    string
+	Token      string
+	CertSHA256 string
+	HTTP       *http.Client // nil: a pinning client is made
+}
+
+func (c *PeerClient) client() *http.Client {
+	if c.HTTP != nil {
+		return c.HTTP
+	}
+	pin := strings.ToLower(c.CertSHA256)
+	return &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // the certificate is checked against a pin in VerifyPeerCertificate
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("the peer sent no certificate")
+			}
+			sum := sha256.Sum256(raw[0])
+			if pin == "" || hex.EncodeToString(sum[:]) != pin {
+				return fmt.Errorf("the peer's certificate (sha256 %x) is not the pinned one", sum)
+			}
+			return nil
+		}}}}
+}
+
+// Do calls the peer; a non-2xx answer is an error carrying the peer's message. out may be nil.
+func (c *PeerClient) Do(ctx context.Context, method, path string, in, out any) error {
+	var rd io.Reader
+	if in != nil {
+		b, _ := json.Marshal(in)
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := c.client().Do(req)
+	if err != nil {
+		return fmt.Errorf("the peer is unreachable: %w", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if resp.StatusCode/100 != 2 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(b, &e)
+		if e.Error == "" {
+			e.Error = strings.TrimSpace(string(b))
+		}
+		return fmt.Errorf("the peer answered %d: %s", resp.StatusCode, e.Error)
+	}
+	if out != nil {
+		return json.Unmarshal(b, out)
+	}
+	return nil
+}
+
+// peer builds the client from the document on disk (admin.peer), unless a test set one.
+func (s *Service) peer() (*PeerClient, error) {
+	if s.PeerOverride != nil {
+		return s.PeerOverride, nil
+	}
+	b, err := os.ReadFile(s.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	v, err := config.Parse(b)
+	if err != nil {
+		return nil, err
+	}
+	m, err := model.Resolve(v)
+	if err != nil {
+		return nil, err
+	}
+	if m.Admin == nil || m.Admin.PeerAPI == nil {
+		return nil, errors.New("no peer is configured (admin.peer)")
+	}
+	pa := m.Admin.PeerAPI
+	tok, err := os.ReadFile(pa.TokenFile)
+	if err != nil {
+		return nil, fmt.Errorf("the peer token: %w", err)
+	}
+	return &PeerClient{BaseURL: pa.URL, Token: strings.TrimSpace(string(tok)), CertSHA256: pa.CertSHA256}, nil
+}
+
+// Shared is the shared sections of the document on disk, as YAML text, and their digest.
+type Shared struct {
+	Sections map[string]string `json:"sections"`
+	Digest   string            `json:"digest"`
+}
+
+func sharedDigest(sections map[string]string) (string, error) {
+	names := make([]string, 0, len(sections))
+	for n := range sections {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, n := range names {
+		v, err := config.Parse([]byte(sections[n]))
+		if err != nil {
+			return "", fmt.Errorf("section %s: %w", n, err)
+		}
+		b.WriteString(n + "=" + canonical(v) + "\n")
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// SharedNow reads the shared sections of the document on disk.
+func (s *Service) SharedNow() (*Shared, error) {
+	b, err := os.ReadFile(s.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	sec, err := config.Sections(b, SharedSections)
+	if err != nil {
+		return nil, err
+	}
+	d, err := sharedDigest(sec)
+	return &Shared{Sections: sec, Digest: d}, err
+}
+
+// SyncRequest is the body of the peer-facing calls: the sections to take over.
+type SyncRequest struct {
+	Sections      map[string]string `json:"sections"`
+	WindowMinutes int               `json:"window_minutes"`
+}
+
+// merged is the local document with the given shared sections.
+func (s *Service) merged(sec map[string]string) ([]byte, error) {
+	for n := range sec {
+		ok := false
+		for _, a := range SharedSections {
+			ok = ok || a == n
+		}
+		if !ok {
+			return nil, fmt.Errorf("section %q is not shared between the nodes", n)
+		}
+	}
+	b, err := os.ReadFile(s.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	return config.ReplaceSections(b, SharedSections, sec)
+}
+
+// SyncPlan is the plan of the local document with the peer's shared sections.
+func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePlan, error) {
+	doc, err := s.merged(r.Sections)
+	if err != nil {
+		return nil, err
+	}
+	return s.Plan(ctx, doc)
+}
+
+// SyncApply applies the local document with the peer's shared sections and saves it at the confirm.
+func (s *Service) SyncApply(ctx context.Context, r SyncRequest) (*apply.Pending, *apply.Report, error) {
+	doc, err := s.merged(r.Sections)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.Apply(ctx, ApplyRequest{Document: string(doc), Save: true, WindowMinutes: r.WindowMinutes})
+}
+
+// SyncStatus compares the shared sections of this node and the peer.
+type SyncStatus struct {
+	Local  string `json:"local"`
+	Peer   string `json:"peer"`
+	InSync bool   `json:"in_sync"`
+}
+
+// SyncStatus reads both digests.
+func (s *Service) SyncStatus(ctx context.Context) (*SyncStatus, error) {
+	loc, err := s.SharedNow()
+	if err != nil {
+		return nil, err
+	}
+	pc, err := s.peer()
+	if err != nil {
+		return nil, err
+	}
+	var theirs Shared
+	if err := pc.Do(ctx, "GET", "/v1/sync/shared", nil, &theirs); err != nil {
+		return nil, err
+	}
+	return &SyncStatus{Local: loc.Digest, Peer: theirs.Digest, InSync: loc.Digest == theirs.Digest}, nil
+}
+
+// PushResult is what Push reports.
+type PushResult struct {
+	Changed bool              `json:"changed"`
+	Plan    *apply.ChangePlan `json:"peer_plan"`
+}
+
+// Push sends this node's shared sections to the peer: plan there (a plan with an error stops the push), apply under the rollback timer, check that the peer's
+// API still answers, confirm. A failure after the apply rolls the peer back at once; if even that call fails the peer's rollback timer does it.
+func (s *Service) Push(ctx context.Context, windowMinutes int) (*PushResult, error) {
+	loc, err := s.SharedNow()
+	if err != nil {
+		return nil, err
+	}
+	pc, err := s.peer()
+	if err != nil {
+		return nil, err
+	}
+	var theirs Shared
+	if err := pc.Do(ctx, "GET", "/v1/sync/shared", nil, &theirs); err != nil {
+		return nil, err
+	}
+	if theirs.Digest == loc.Digest {
+		return &PushResult{}, nil // already the same: nothing to plan or apply
+	}
+	req := SyncRequest{Sections: loc.Sections, WindowMinutes: windowMinutes}
+	var cp apply.ChangePlan
+	if err := pc.Do(ctx, "POST", "/v1/sync/plan", req, &cp); err != nil {
+		return nil, fmt.Errorf("the peer cannot take these sections: %w", err)
+	}
+	if cp.Error != "" {
+		return nil, fmt.Errorf("the peer's plan fails: %s", cp.Error)
+	}
+	res := &PushResult{Plan: &cp}
+	if cp.Empty() {
+		return res, nil
+	}
+	var ap struct {
+		Pending *apply.Pending `json:"pending"`
+	}
+	if err := pc.Do(ctx, "POST", "/v1/sync/apply", req, &ap); err != nil {
+		return nil, fmt.Errorf("the peer's apply failed: %w", err)
+	}
+	res.Changed = true
+	var ver map[string]string
+	if err := pc.Do(ctx, "GET", "/v1/version", nil, &ver); err != nil {
+		_ = pc.Do(ctx, "POST", "/v1/rollback", nil, nil)
+		return res, fmt.Errorf("the peer's API did not answer after the apply; asked it to roll back: %w", err)
+	}
+	if ap.Pending == nil {
+		return res, errors.New("the peer applied but reported no pending apply to confirm")
+	}
+	if err := pc.Do(ctx, "POST", "/v1/confirm", map[string]string{"id": ap.Pending.ID}, nil); err != nil {
+		return res, fmt.Errorf("the peer's confirm failed (its timer will roll it back): %w", err)
+	}
+	return res, nil
+}

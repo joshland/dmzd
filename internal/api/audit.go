@@ -39,7 +39,7 @@ type statusWriter struct {
 func (w *statusWriter) WriteHeader(c int) { w.code = c; w.ResponseWriter.WriteHeader(c) }
 
 // audited are the calls that change something or read an actor-visible decision.
-var audited = map[string]bool{"/v1/plan": true, "/v1/apply": true, "/v1/confirm": true, "/v1/rollback": true}
+var audited = map[string]bool{"/v1/plan": true, "/v1/apply": true, "/v1/confirm": true, "/v1/rollback": true, "/v1/sync/plan": true, "/v1/sync/apply": true, "/v1/sync/push": true}
 
 // Middleware records audited requests. actor is the actor of calls that carry none (the unix socket: "root").
 func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler {
