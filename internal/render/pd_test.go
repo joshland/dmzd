@@ -73,11 +73,11 @@ func TestPD_DnsdistAcceptsTheDelegatedRange(t *testing.T) {
 	m := pdModel(t, "gateway-standalone.yml", "ipv6_pd: {enabled: true, zones: {lan0: {subnet_id: 0, dns: true}}}\n")
 	var found bool
 	for _, f := range Render(m).Files {
-		if strings.Contains(f.Path, "dnsdist") && strings.Contains(f.Content, "2000::/3") {
+		if f.Path == "/etc/dmz/dns-overrides.lua" && strings.Contains(f.Content, "2000::/3") {
 			found = true
 		}
 	}
 	if !found {
-		t.Error("dnsdist does not accept the delegated prefix's clients")
+		t.Error("the dnsdist zone data does not accept the delegated prefix's clients")
 	}
 }
