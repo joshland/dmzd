@@ -38,6 +38,8 @@ func run(args []string, stdout, stderr *os.File) int {
 		return cmdRender(args[1:], stderr)
 	case "serve":
 		return cmdServe(args[1:], stderr)
+	case "token":
+		return cmdToken(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "dmzd: unknown command %q\n", args[0])
 	return 2
@@ -96,11 +98,25 @@ func cmdServe(args []string, stderr *os.File) int {
 	fs.SetOutput(stderr)
 	sock := fs.String("socket", "/run/dmz/dmzd.sock", "the unix socket to listen on (mode 0600)")
 	cfgPath := fs.String("config", "", "the gateway.yml (default: the configured path)")
+	listen := fs.String("listen", "", "also serve TLS with bearer tokens on this address (an interface address of the LAN, management or overlay network, never a wildcard)")
+	tokenFile := fs.String("tokens", "/etc/dmz/api-tokens.json", "the token file (see dmzd token)")
+	certFile := fs.String("cert", "/etc/dmz/api.crt", "the TLS certificate of the network listener (a self-signed one is made when missing)")
+	keyFile := fs.String("key", "/etc/dmz/api.key", "its private key")
+	auditFile := fs.String("audit", "/var/log/dmz/api-audit.log", "the audit log of plans, applies, confirms and rollbacks")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *cfgPath == "" {
 		*cfgPath = config.Path(os.Getenv)
+	}
+	var lnIP net.IP
+	if *listen != "" {
+		ip, err := api.CheckListenAddr(*listen)
+		if err != nil {
+			fmt.Fprintf(stderr, "dmzd: %v\n", err)
+			return 2
+		}
+		lnIP = ip
 	}
 	mgr := apply.NewManager(apply.DefaultOptions(), apply.OSFS{}, apply.OSRunner{}, apply.RealClock{}, version.Version, stderr)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -127,12 +143,71 @@ func cmdServe(args []string, stderr *os.File) int {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
 		return 1
 	}
-	srv := &http.Server{Handler: api.Handler(&api.Service{Mgr: mgr, ConfigPath: *cfgPath, Version: version.Version})}
+	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, Version: version.Version}
+	audit := &api.Audit{Path: *auditFile}
+	_ = os.MkdirAll(filepath.Dir(*auditFile), 0o750)
+	srv := &http.Server{Handler: audit.Middleware("root(socket)", api.Handler(svc))}
 	go func() { <-ctx.Done(); _ = srv.Shutdown(context.Background()) }()
+	if lnIP != nil {
+		cert, err := api.EnsureCert(*certFile, *keyFile, lnIP)
+		if err != nil {
+			fmt.Fprintf(stderr, "dmzd: TLS certificate: %v\n", err)
+			return 1
+		}
+		ns := api.NetworkServer(*listen, cert, &api.Tokens{Path: *tokenFile}, audit, api.Handler(svc))
+		go func() { <-ctx.Done(); _ = ns.Shutdown(context.Background()) }()
+		go func() {
+			if err := ns.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				fmt.Fprintf(stderr, "dmzd: network listener: %v\n", err)
+			}
+		}()
+		fmt.Fprintf(stderr, "dmzd: API on https://%s (bearer tokens)\n", *listen)
+	}
 	fmt.Fprintf(stderr, "dmzd %s: API on %s\n", version.Version, *sock)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// cmdToken manages the API tokens (root, on the token file): create NAME SCOPE (the secret is printed once), list, revoke ID.
+func cmdToken(args []string, stdout, stderr *os.File) int {
+	fs := flag.NewFlagSet("token", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	file := fs.String("tokens", "/etc/dmz/api-tokens.json", "the token file")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rest := fs.Args()
+	tk := &api.Tokens{Path: *file}
+	switch {
+	case len(rest) == 3 && rest[0] == "create":
+		secret, t, err := tk.Create(rest[1], rest[2])
+		if err != nil {
+			fmt.Fprintf(stderr, "dmzd token: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "%s\n", secret)
+		fmt.Fprintf(stderr, "token %s (%s, scope %s) created; the secret above is shown once\n", t.ID, t.Name, t.Scope)
+		return 0
+	case len(rest) == 1 && rest[0] == "list":
+		l, err := tk.List()
+		if err != nil {
+			fmt.Fprintf(stderr, "dmzd token: %v\n", err)
+			return 1
+		}
+		for _, t := range l {
+			fmt.Fprintf(stdout, "%s  %-8s %s  %s\n", t.ID, t.Scope, t.Created.Format("2006-01-02"), t.Name)
+		}
+		return 0
+	case len(rest) == 2 && rest[0] == "revoke":
+		if err := tk.Revoke(rest[1]); err != nil {
+			fmt.Fprintf(stderr, "dmzd token: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	fmt.Fprintln(stderr, "usage: dmzd token [--tokens FILE] create NAME read|plan|apply|admin | list | revoke ID")
+	return 2
 }

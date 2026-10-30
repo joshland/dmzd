@@ -22,7 +22,7 @@ Schema v2 in full (interfaces, zones, a policy matrix over zones) rewrites every
 - HA signals (VRRP, conntrackd, heartbeat, lease) stay native.
 - Tests: golden renders (new example), apply engine recorded commands, a unit test for the ULA derivation, a rig phase later (tests are post-packaging).
 
-### S2. The API — slice 1 done in 1.5.0 (`dmzd serve` on a root-only unix socket: validate, plan, apply, confirm, rollback, status, OpenAPI; `internal/api`). Open: tokens and the network listener, audit log, node proxy and HA sync (S2b), `dmzctl` as a client, config get/put history
+### S2. The API — slice 1 done in 1.5.0 (`dmzd serve` on a root-only unix socket: validate, plan, apply, confirm, rollback, status, OpenAPI; `internal/api`). Done in 1.5.1: bearer tokens with scopes (`dmzd token create|list|revoke`; hashes only on disk), the TLS network listener (`--listen IP:PORT`, wildcard refused, self-signed certificate made when missing), the audit log (plans, applies, confirms, rollbacks, and refused calls). Open: node proxy and HA sync (S2b), `dmzctl` as a client, config get/put history
 - Unix socket (root) first; network listener off by default, binds the management address or the overlay only; tokens with scopes `read plan apply admin`; audit log.
 - Endpoints: config (get, put, validate), plan (diff, hash), apply, confirm, rollback, status per module, HA, nodes (a node path proxies to the peer over the overlay).
 - OpenAPI is the source of truth; `dmzctl` becomes a client of it (the existing local commands keep working through the socket).

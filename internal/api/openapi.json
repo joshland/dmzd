@@ -1,24 +1,193 @@
 {
   "openapi": "3.0.3",
-  "info": {"title": "dmzd management API", "version": "1.0.0", "description": "Plan, apply with a rollback timer, confirm and roll back the gateway configuration. The unix socket is root-only."},
-  "paths": {
-    "/v1/version": {"get": {"summary": "dmzd version", "responses": {"200": {"description": "{version}"}}}},
-    "/v1/config": {"get": {"summary": "the configuration document on disk (YAML)", "responses": {"200": {"description": "YAML"}, "404": {"description": "no document"}}}},
-    "/v1/validate": {"post": {"summary": "validate a document (the body; empty means the one on disk)", "requestBody": {"content": {"application/yaml": {}}},
-      "responses": {"200": {"description": "{valid, errors[]}"}}}},
-    "/v1/plan": {"post": {"summary": "the change plan of a document against the host; changes nothing", "requestBody": {"content": {"application/yaml": {}}},
-      "responses": {"200": {"description": "the change plan with its hash"}, "422": {"description": "the document is invalid: {error, errors[]}"}}}},
-    "/v1/apply": {"post": {"summary": "apply under the confirm protocol", "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApplyRequest"}}}},
-      "responses": {"200": {"description": "{pending, report}"}, "409": {"description": "the plan is stale, or another apply waits for its confirm"}, "422": {"description": "invalid document"}}}},
-    "/v1/confirm": {"post": {"summary": "keep the applied configuration (cancels the rollback timer)", "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}}}}}},
-      "responses": {"200": {"description": "{confirmed}"}}}},
-    "/v1/rollback": {"post": {"summary": "restore the state before the pending apply", "responses": {"200": {"description": "{rolled_back}"}}}},
-    "/v1/status": {"get": {"summary": "version and the apply that waits for its confirm", "responses": {"200": {"description": "{version, pending}"}}}},
-    "/v1/openapi.json": {"get": {"summary": "this document", "responses": {"200": {"description": "OpenAPI 3"}}}}
+  "info": {
+    "title": "dmzd management API",
+    "version": "1.0.0",
+    "description": "Plan, apply with a rollback timer, confirm and roll back the gateway configuration. The unix socket is root-only."
   },
-  "components": {"schemas": {"ApplyRequest": {"type": "object", "properties": {
-    "document": {"type": "string", "description": "YAML; empty: the document on disk"},
-    "hash": {"type": "string", "description": "the plan hash the client saw; empty: plan and apply now"},
-    "window_minutes": {"type": "integer", "minimum": 0, "maximum": 60, "description": "rollback window; 0 is the default (5)"},
-    "save": {"type": "boolean", "description": "write the document to disk when the apply is confirmed"}}}}}
+  "paths": {
+    "/v1/version": {
+      "get": {
+        "summary": "dmzd version",
+        "responses": {
+          "200": {
+            "description": "{version}"
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/v1/config": {
+      "get": {
+        "summary": "the configuration document on disk (YAML)",
+        "responses": {
+          "200": {
+            "description": "YAML"
+          },
+          "404": {
+            "description": "no document"
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/v1/validate": {
+      "post": {
+        "summary": "validate a document (the body; empty means the one on disk)",
+        "requestBody": {
+          "content": {
+            "application/yaml": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{valid, errors[]}"
+          }
+        },
+        "x-scope": "plan"
+      }
+    },
+    "/v1/plan": {
+      "post": {
+        "summary": "the change plan of a document against the host; changes nothing",
+        "requestBody": {
+          "content": {
+            "application/yaml": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the change plan with its hash"
+          },
+          "422": {
+            "description": "the document is invalid: {error, errors[]}"
+          }
+        },
+        "x-scope": "plan"
+      }
+    },
+    "/v1/apply": {
+      "post": {
+        "summary": "apply under the confirm protocol",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{pending, report}"
+          },
+          "409": {
+            "description": "the plan is stale, or another apply waits for its confirm"
+          },
+          "422": {
+            "description": "invalid document"
+          }
+        },
+        "x-scope": "apply"
+      }
+    },
+    "/v1/confirm": {
+      "post": {
+        "summary": "keep the applied configuration (cancels the rollback timer)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{confirmed}"
+          }
+        },
+        "x-scope": "apply"
+      }
+    },
+    "/v1/rollback": {
+      "post": {
+        "summary": "restore the state before the pending apply",
+        "responses": {
+          "200": {
+            "description": "{rolled_back}"
+          }
+        },
+        "x-scope": "apply"
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "summary": "version and the apply that waits for its confirm",
+        "responses": {
+          "200": {
+            "description": "{version, pending}"
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "summary": "this document",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3"
+          }
+        },
+        "x-scope": "read"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApplyRequest": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "YAML; empty: the document on disk"
+          },
+          "hash": {
+            "type": "string",
+            "description": "the plan hash the client saw; empty: plan and apply now"
+          },
+          "window_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60,
+            "description": "rollback window; 0 is the default (5)"
+          },
+          "save": {
+            "type": "boolean",
+            "description": "write the document to disk when the apply is confirmed"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API token (dmzd token create NAME SCOPE). Scopes: read < plan < apply < admin. The root-only unix socket needs no token."
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ]
 }
