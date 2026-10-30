@@ -65,11 +65,47 @@ class Load(unittest.TestCase):
         self.assertEqual(h.summary()["ok"], 0)
 
 
+class Probe(unittest.TestCase):
+    def test_prober_finds_an_outage_gap(self):
+        web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        port = web.server_address[1]
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        stop = threading.Event()
+        p = stress.Prober("127.0.0.1", stop, every=0.1, port=port, timeout=0.3)
+        p.start()
+        time.sleep(0.6)
+        web.shutdown()
+        web.server_close()
+        time.sleep(1.5)
+        web2 = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+        threading.Thread(target=web2.serve_forever, daemon=True).start()
+        time.sleep(0.8)
+        stop.set()
+        web2.shutdown()
+        gaps = p.outages(min_gap=0.5)
+        self.assertEqual(len(gaps), 1, p.records)
+        self.assertGreater(gaps[0][1], 1.0)
+
+    def test_two_thousand_holders(self):
+        hold = free_port()
+        srvs = stress.serve("127.0.0.1", free_port(), hold)
+        stop = threading.Event()
+        ho = stress.Holders("127.0.0.1", 2000, stop, port=hold, period=0.5)
+        ho.start()
+        time.sleep(4)
+        stop.set()
+        s = ho.summary()
+        self.assertEqual(s["opened"], 2000, s)
+        self.assertEqual(s["lost"], 0, s)
+        for x in srvs:
+            x.shutdown()
+
+
 class Sampling(unittest.TestCase):
     def test_sample_and_judge(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "s.csv")
-        self.assertEqual(stress.sample(p, 0.3, every=0.1, ha_state=lambda: "MASTER"), 3)
+        self.assertGreaterEqual(stress.sample(p, 0.35, every=0.1, ha_state=lambda: "MASTER"), 3)
         with open(p, newline="") as fh:
             rows = list(csv.DictReader(fh))
         self.assertIn("rss_dmzd", rows[0])

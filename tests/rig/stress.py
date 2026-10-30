@@ -149,52 +149,144 @@ def udp_load(host, stop, rate=100, workers=2, port=UDP_PORT, timeout=2):
 
 
 class Holders:
-    """`count` long-lived TCP connections to the hold server, each exchanging a byte every `period` s; one that breaks is counted (and not reopened:
-    a connection the firewall should have kept is the finding)."""
+    """`count` long-lived TCP connections to the hold server, one selector loop for all of them: every `period` s each sends a byte and expects it
+    back. A connection that breaks or does not answer within 4 periods is counted as lost (and not reopened: a connection the firewall should
+    have kept is the finding)."""
 
     def __init__(self, host, count, stop, port=HOLD_PORT, period=5.0):
         self.host, self.port, self.count, self.stop, self.period = host, port, count, stop, period
         self.opened = self.lost = self.open_failed = 0
-        self.lock = threading.Lock()
         self.errors = []
-        self.threads = []
+        self.lock = threading.Lock()
 
-    def _one(self):
-        try:
-            s = socket.create_connection((self.host, self.port), timeout=10)
-        except OSError:
-            with self.lock:
-                self.open_failed += 1
-            return
+    def _lose(self, why):
         with self.lock:
-            self.opened += 1
-        s.settimeout(self.period * 4)
-        try:
-            while not self.stop.is_set():
-                s.sendall(b"h")
-                if not s.recv(1):
-                    raise OSError("closed by peer")
-                self.stop.wait(self.period)
-        except OSError as ex:
-            with self.lock:
-                self.lost += 1
-                if len(self.errors) < 5:
-                    self.errors.append(str(ex))
-        finally:
-            s.close()
+            self.lost += 1
+            if len(self.errors) < 5:
+                self.errors.append(why)
 
-    def start(self, ramp=0.002):
-        def spawn():
-            for _ in range(self.count):
-                t = threading.Thread(target=self._one, daemon=True)
-                t.start()
-                self.threads.append(t)
-                time.sleep(ramp)
-        threading.Thread(target=spawn, daemon=True).start()
+    def _run(self):
+        import resource
+        import selectors
+        try:
+            soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+            resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+        except (ValueError, OSError):
+            pass
+        sel = selectors.DefaultSelector()
+        live = {}                                    # sock -> time of the last byte seen
+        pending = self.count
+        next_send = time.monotonic() + self.period
+        while not self.stop.is_set():
+            for _ in range(min(pending, 200)):       # connect in bursts of 200 so the SYN rate stays sane
+                try:
+                    c = socket.socket()
+                    c.setblocking(False)
+                    c.connect_ex((self.host, self.port))
+                    sel.register(c, selectors.EVENT_WRITE)
+                    live[c] = None
+                except OSError:
+                    with self.lock:
+                        self.open_failed += 1
+                pending -= 1
+            now = time.monotonic()
+            for key, ev in sel.select(timeout=0.2):
+                c = key.fileobj
+                if ev & selectors.EVENT_WRITE and live.get(c) is None:
+                    err = c.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+                    sel.unregister(c)
+                    if err:
+                        with self.lock:
+                            self.open_failed += 1
+                        live.pop(c, None)
+                        c.close()
+                        continue
+                    live[c] = now
+                    with self.lock:
+                        self.opened += 1
+                    sel.register(c, selectors.EVENT_READ)
+                elif ev & selectors.EVENT_READ:
+                    try:
+                        d = c.recv(64)
+                    except OSError as ex:
+                        d, why = b"", str(ex)
+                    else:
+                        why = "closed by peer"
+                    if d:
+                        live[c] = now
+                    else:
+                        sel.unregister(c)
+                        live.pop(c, None)
+                        c.close()
+                        self._lose(why)
+            now = time.monotonic()
+            if now >= next_send:
+                next_send = now + self.period
+                for c, seen in list(live.items()):
+                    if seen is None:
+                        continue
+                    if now - seen > self.period * 4:
+                        try:
+                            sel.unregister(c)
+                        except (KeyError, ValueError):
+                            pass
+                        live.pop(c, None)
+                        c.close()
+                        self._lose("no answer for %.0f s" % (now - seen))
+                        continue
+                    try:
+                        c.send(b"h")
+                    except OSError as ex:
+                        try:
+                            sel.unregister(c)
+                        except (KeyError, ValueError):
+                            pass
+                        live.pop(c, None)
+                        c.close()
+                        self._lose(str(ex))
+        for c in list(live):
+            c.close()
+
+    def start(self, ramp=None):
+        threading.Thread(target=self._run, daemon=True).start()
 
     def summary(self):
         with self.lock:
             return {"wanted": self.count, "opened": self.opened, "open_failed": self.open_failed, "lost": self.lost, "errors": list(self.errors)}
+
+
+class Prober:
+    """One request every `every` s to the HTTP service, with the time of each; outages() lists the gaps: [(start offset s, length s), ...]."""
+
+    def __init__(self, host, stop, every=0.5, port=HTTP_PORT, timeout=2):
+        self.host, self.port, self.every, self.timeout, self.stop = host, port, every, timeout, stop
+        self.records = []
+        self.t0 = time.time()
+
+    def _run(self):
+        while not self.stop.is_set():
+            t = time.time()
+            try:
+                with urllib.request.urlopen(f"http://{self.host}:{self.port}/", timeout=self.timeout) as r:
+                    r.read(256)
+                self.records.append((t, True))
+            except OSError:
+                self.records.append((t, False))
+            self.stop.wait(max(0, self.every - (time.time() - t)))
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def outages(self, min_gap=1.0):
+        out, start, last_ok = [], None, None
+        for t, ok in self.records:
+            if ok:
+                if start is not None and t - start >= min_gap:
+                    out.append((start - self.t0, t - start))
+                start, last_ok = None, t
+            elif start is None:
+                start = last_ok if last_ok is not None else t
+        return out
 
 
 def churn(host, stop, per_second=200, port=HOLD_PORT):
