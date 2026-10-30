@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""Load, torture and sampling tools for the rig's soak and torture phase (docs/TESTING.md tier 5). Stdlib only (iperf3 for throughput).
+
+    stress.py serve  [--bind IP]                          sink and hold servers (tcp/9100 sink, tcp/9101 hold) next to coord.py's services
+    stress.py load   --host IP [--seconds N ...]          cli1: HTTP and UDP request load, long-lived holders, optional iperf3 windows
+    stress.py sample --out FILE [--seconds N] [--every S] a DUT: a CSV of dmzd and service RSS, fds, conntrack, memory, HA state
+    stress.py judge  FILE [--first-min M]                 the soak verdicts on a sample CSV, as JSON
+
+The functions are imported by suite_s.py; every one returns plain data so the suite decides pass or fail (R-<AREA> ids sit in suite_s.py).
+"""
+import argparse
+import csv
+import json
+import os
+import socket
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+SINK_PORT = 9100
+HOLD_PORT = 9101
+HTTP_PORT = 8081
+UDP_PORT = 9001
+WATCH = ("dmzd", "dmz-ha-guard", "dnsdist", "kea-dhcp4", "kresd", "knotd", "keepalived", "conntrackd", "bird", "dmz-witness")
+
+
+# ------------------------------------------------------------------ servers
+class _Sink(socketserver.BaseRequestHandler):
+    """Reads and discards until the peer closes (tcp/9100): the receiving end of bulk transfers."""
+
+    def handle(self):
+        try:
+            while self.request.recv(65536):
+                pass
+        except OSError:
+            pass
+
+
+class _Hold(socketserver.BaseRequestHandler):
+    """tcp/9101: echoes one byte per byte received and keeps the connection until the peer closes (the connection holders)."""
+
+    def handle(self):
+        try:
+            while True:
+                b = self.request.recv(16)
+                if not b:
+                    return
+                self.request.sendall(b)
+        except OSError:
+            pass
+
+
+class _Srv(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 4096
+
+
+def serve(bind="0.0.0.0", sink=SINK_PORT, hold=HOLD_PORT):
+    """-> the two servers (already serving in threads)."""
+    out = []
+    for port, h in ((sink, _Sink), (hold, _Hold)):
+        s = _Srv((bind, port), h)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        out.append(s)
+    return out
+
+
+# ------------------------------------------------------------------ load
+class Counter:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.ok = self.fail = 0
+        self.lat = []
+
+    def add(self, ok, dt=None):
+        with self.lock:
+            if ok:
+                self.ok += 1
+                if dt is not None and len(self.lat) < 200000:
+                    self.lat.append(dt)
+            else:
+                self.fail += 1
+
+    def summary(self):
+        with self.lock:
+            lat = sorted(self.lat)
+            p = lambda q: round(lat[min(len(lat) - 1, int(len(lat) * q))] * 1000, 1) if lat else None  # noqa: E731
+            tot = self.ok + self.fail
+            return {"ok": self.ok, "fail": self.fail, "loss_pct": round(100.0 * self.fail / tot, 3) if tot else None,
+                    "p50_ms": p(0.5), "p99_ms": p(0.99)}
+
+
+def _paced(stop, rate, fn, workers):
+    """`workers` threads, together about `rate` calls a second until `stop` is set."""
+    per = max(rate / workers, 0.01)
+
+    def loop():
+        nxt = time.monotonic()
+        while not stop.is_set():
+            fn()
+            nxt += 1.0 / per
+            d = nxt - time.monotonic()
+            if d > 0:
+                stop.wait(d)
+            else:
+                nxt = time.monotonic()
+    ts = [threading.Thread(target=loop, daemon=True) for _ in range(workers)]
+    for t in ts:
+        t.start()
+    return ts
+
+
+def http_load(host, stop, rate=200, workers=8, port=HTTP_PORT, timeout=4):
+    c = Counter()
+
+    def one():
+        t0 = time.monotonic()
+        try:
+            with urllib.request.urlopen(f"http://{host}:{port}/", timeout=timeout) as r:
+                r.read(512)
+            c.add(True, time.monotonic() - t0)
+        except OSError:
+            c.add(False)
+    _paced(stop, rate, one, workers)
+    return c
+
+
+def udp_load(host, stop, rate=100, workers=2, port=UDP_PORT, timeout=2):
+    c = Counter()
+
+    def one():
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(timeout)
+        t0 = time.monotonic()
+        try:
+            s.sendto(b"ping", (host, port))
+            s.recv(256)
+            c.add(True, time.monotonic() - t0)
+        except OSError:
+            c.add(False)
+        finally:
+            s.close()
+    _paced(stop, rate, one, workers)
+    return c
+
+
+class Holders:
+    """`count` long-lived TCP connections to the hold server, each exchanging a byte every `period` s; one that breaks is counted (and not reopened:
+    a connection the firewall should have kept is the finding)."""
+
+    def __init__(self, host, count, stop, port=HOLD_PORT, period=5.0):
+        self.host, self.port, self.count, self.stop, self.period = host, port, count, stop, period
+        self.opened = self.lost = self.open_failed = 0
+        self.lock = threading.Lock()
+        self.errors = []
+        self.threads = []
+
+    def _one(self):
+        try:
+            s = socket.create_connection((self.host, self.port), timeout=10)
+        except OSError:
+            with self.lock:
+                self.open_failed += 1
+            return
+        with self.lock:
+            self.opened += 1
+        s.settimeout(self.period * 4)
+        try:
+            while not self.stop.is_set():
+                s.sendall(b"h")
+                if not s.recv(1):
+                    raise OSError("closed by peer")
+                self.stop.wait(self.period)
+        except OSError as ex:
+            with self.lock:
+                self.lost += 1
+                if len(self.errors) < 5:
+                    self.errors.append(str(ex))
+        finally:
+            s.close()
+
+    def start(self, ramp=0.002):
+        def spawn():
+            for _ in range(self.count):
+                t = threading.Thread(target=self._one, daemon=True)
+                t.start()
+                self.threads.append(t)
+                time.sleep(ramp)
+        threading.Thread(target=spawn, daemon=True).start()
+
+    def summary(self):
+        with self.lock:
+            return {"wanted": self.count, "opened": self.opened, "open_failed": self.open_failed, "lost": self.lost, "errors": list(self.errors)}
+
+
+def churn(host, stop, per_second=200, port=HOLD_PORT):
+    """Short connections opened and closed as fast as asked: the conntrack table's turnover."""
+    c = Counter()
+
+    def one():
+        try:
+            s = socket.create_connection((host, port), timeout=3)
+            s.sendall(b"c")
+            s.recv(1)
+            s.close()
+            c.add(True)
+        except OSError:
+            c.add(False)
+    _paced(stop, per_second, one, 8)
+    return c
+
+
+def iperf(host, seconds=20, streams=1, reverse=False, udp_mbit=None, port=5201):
+    """-> {"gbit": .., "retrans": .., "error": ..} from one iperf3 client run (the server runs on the far end, `iperf3 -s`)."""
+    cmd = ["iperf3", "-c", host, "-p", str(port), "-t", str(seconds), "-P", str(streams), "-J"]
+    if reverse:
+        cmd.append("-R")
+    if udp_mbit:
+        cmd += ["-u", "-b", f"{udp_mbit}M"]
+    try:
+        cp = subprocess.run(cmd, capture_output=True, text=True, timeout=seconds + 30)
+        j = json.loads(cp.stdout or "{}")
+    except (subprocess.TimeoutExpired, ValueError, FileNotFoundError) as ex:
+        return {"gbit": None, "retrans": None, "error": str(ex)}
+    if "error" in j:
+        return {"gbit": None, "retrans": None, "error": j["error"]}
+    end = j.get("end", {})
+    side = end.get("sum_received") or end.get("sum") or {}
+    sent = end.get("sum_sent") or {}
+    return {"gbit": round(side.get("bits_per_second", 0) / 1e9, 3), "retrans": sent.get("retransmits"),
+            "lost_pct": side.get("lost_percent"), "error": None}
+
+
+# ------------------------------------------------------------------ sampling
+def _proc_table():
+    """{comm: [pid, ...]} for the watched daemons."""
+    out = {}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/comm") as fh:
+                comm = fh.read().strip()
+        except OSError:
+            continue
+        if comm in WATCH:
+            out.setdefault(comm, []).append(int(pid))
+    return out
+
+
+def _rss_kb(pid):
+    try:
+        with open(f"/proc/{pid}/status") as fh:
+            for ln in fh:
+                if ln.startswith("VmRSS:"):
+                    return int(ln.split()[1])
+    except OSError:
+        pass
+    return 0
+
+
+def _fds(pid):
+    try:
+        return len(os.listdir(f"/proc/{pid}/fd"))
+    except OSError:
+        return 0
+
+
+def _read_int(path):
+    try:
+        with open(path) as fh:
+            return int(fh.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _meminfo():
+    d = {}
+    with open("/proc/meminfo") as fh:
+        for ln in fh:
+            k, v = ln.split(":", 1)
+            d[k] = int(v.split()[0])
+    return d
+
+
+def sample_once(ha_state=None, nft_size=None):
+    """One CSV row: time, per-daemon RSS (kB) and fds, memory, conntrack, optional HA state and the nft ruleset size."""
+    row = {"t": round(time.time(), 1)}
+    procs = _proc_table()
+    for name in WATCH:
+        pids = procs.get(name, [])
+        row[f"rss_{name}"] = sum(_rss_kb(p) for p in pids)
+        row[f"fd_{name}"] = sum(_fds(p) for p in pids)
+    m = _meminfo()
+    row["mem_avail_kb"] = m.get("MemAvailable")
+    row["swap_used_kb"] = m.get("SwapTotal", 0) - m.get("SwapFree", 0)
+    row["ct_count"] = _read_int("/proc/sys/net/netfilter/nf_conntrack_count")
+    row["ct_max"] = _read_int("/proc/sys/net/netfilter/nf_conntrack_max")
+    row["ha_state"] = ha_state() if ha_state else ""
+    row["nft_bytes"] = nft_size() if nft_size else ""
+    return row
+
+
+def sample(out, seconds, every=30, ha_state=None, nft_size=None, stop=None):
+    """Append a row every `every` s for `seconds` (or until `stop`); the header is written once. -> the number of rows."""
+    stop = stop or threading.Event()
+    end = time.monotonic() + seconds
+    n = 0
+    new = not os.path.exists(out)
+    with open(out, "a", newline="") as fh:
+        w = None
+        while not stop.is_set() and time.monotonic() < end:
+            row = sample_once(ha_state, nft_size)
+            if w is None:
+                w = csv.DictWriter(fh, fieldnames=list(row))
+                if new:
+                    w.writeheader()
+            w.writerow(row)
+            fh.flush()
+            n += 1
+            stop.wait(every)
+    return n
+
+
+def judge(path, first_min=15, rss_growth_pct=5.0):
+    """Soak verdicts from a sample CSV (docs/TESTING.md): RSS growth of every watched daemon after the first `first_min` minutes, fd growth, memory low
+    point, conntrack peak, HA state changes. -> {"rows", "minutes", "rss": {name: {"first","last","growth_pct"}}, ..., "problems": [..]}"""
+    with open(path, newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    if len(rows) < 3:
+        return {"rows": len(rows), "problems": ["fewer than 3 samples"]}
+    t0 = float(rows[0]["t"])
+    steady = [r for r in rows if float(r["t"]) - t0 >= first_min * 60] or rows[len(rows) // 2:]
+    res = {"rows": len(rows), "minutes": round((float(rows[-1]["t"]) - t0) / 60, 1), "rss": {}, "fd": {}, "problems": []}
+    for name in WATCH:
+        a = [int(r[f"rss_{name}"] or 0) for r in steady]
+        if not a or max(a) == 0:
+            continue
+        first, last = a[0], a[-1]
+        g = round(100.0 * (last - first) / first, 2) if first else 0.0
+        res["rss"][name] = {"first_kb": first, "last_kb": last, "growth_pct": g}
+        if g > rss_growth_pct:
+            res["problems"].append(f"{name} RSS grew {g}% after the first {first_min} min ({first} to {last} kB)")
+        f = [int(r[f"fd_{name}"] or 0) for r in steady]
+        res["fd"][name] = {"first": f[0], "last": f[-1], "max": max(f)}
+        if f[-1] > f[0] * 1.2 + 20:
+            res["problems"].append(f"{name} open fds grew from {f[0]} to {f[-1]}")
+    avail = [int(r["mem_avail_kb"] or 0) for r in rows]
+    res["mem_avail_min_mb"] = round(min(avail) / 1024)
+    ct = [int(r["ct_count"] or 0) for r in rows if r["ct_count"]]
+    res["ct_peak"] = max(ct) if ct else None
+    ctmax = [int(r["ct_max"]) for r in rows if r["ct_max"]]
+    if ct and ctmax and max(ct) > 0.9 * ctmax[0]:
+        res["problems"].append(f"conntrack peaked at {max(ct)} of {ctmax[0]}")
+    states = [r["ha_state"] for r in rows if r["ha_state"]]
+    res["ha_changes"] = sum(1 for a, b in zip(states, states[1:]) if a != b)
+    res["swap_max_mb"] = round(max(int(r["swap_used_kb"] or 0) for r in rows) / 1024)
+    return res
+
+
+# ------------------------------------------------------------------ cli
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("serve")
+    s.add_argument("--bind", default="0.0.0.0")
+    ld = sub.add_parser("load")
+    ld.add_argument("--host", required=True)
+    ld.add_argument("--seconds", type=int, default=60)
+    ld.add_argument("--http-rate", type=int, default=200)
+    ld.add_argument("--udp-rate", type=int, default=100)
+    ld.add_argument("--holders", type=int, default=20)
+    ld.add_argument("--churn", type=int, default=0)
+    sm = sub.add_parser("sample")
+    sm.add_argument("--out", required=True)
+    sm.add_argument("--seconds", type=int, default=60)
+    sm.add_argument("--every", type=int, default=30)
+    jd = sub.add_parser("judge")
+    jd.add_argument("file")
+    jd.add_argument("--first-min", type=int, default=15)
+    a = ap.parse_args(argv)
+    if a.cmd == "serve":
+        serve(a.bind)
+        print(f"stress: sink tcp/{SINK_PORT}, hold tcp/{HOLD_PORT} on {a.bind}", flush=True)
+        while True:
+            time.sleep(3600)
+    if a.cmd == "load":
+        stop = threading.Event()
+        h = http_load(a.host, stop, a.http_rate)
+        u = udp_load(a.host, stop, a.udp_rate)
+        ho = Holders(a.host, a.holders, stop)
+        ho.start()
+        ch = churn(a.host, stop, a.churn) if a.churn else None
+        time.sleep(a.seconds)
+        stop.set()
+        time.sleep(0.5)
+        print(json.dumps({"http": h.summary(), "udp": u.summary(), "holders": ho.summary(), "churn": ch.summary() if ch else None}))
+        return 0
+    if a.cmd == "sample":
+        print(json.dumps({"rows": sample(a.out, a.seconds, a.every)}))
+        return 0
+    print(json.dumps(judge(a.file, a.first_min), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
