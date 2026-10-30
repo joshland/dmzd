@@ -28,7 +28,7 @@ Schema v2 in full (interfaces, zones, a policy matrix over zones) rewrites every
 - OpenAPI is the source of truth; `dmzctl` becomes a client of it (the existing local commands keep working through the socket).
 - Tests: handler tests with an in-memory engine; golden OpenAPI document.
 
-### S3. LAN IPv6 by prefix delegation (Q-FEAT-3): schema, renderers (networkd DHCPv6-PD, radvd or networkd RA, firewall), HA behaviour.
+### S3. LAN IPv6 by prefix delegation (Q-FEAT-3) — 1.7.0: `ipv6_pd:` (v2) asks the provider for a prefix (hint 48 to 63, default 56) on the WAN through networkd DHCPv6 and gives each listed LAN zone a /64 (`subnet_id`), announced by networkd's own router advertisements; dnsdist accepts the zone's clients. Open: HA (refused: the PD is bound to one node's DUID, 11.13), `nat66` fallback when the provider gives no PD, `dmzctl ipv6 probe`, renumbering per RFC 9096 (firewall pinholes need a fixed prefix), a rig test.
 ### S4. IP ranges and port ranges: one parsing layer (model), used by validation, firewall, DHCP and DNS overrides; every place the config takes an address or port.
 ### S5. Terraform provider (generated from the OpenAPI document) and the WebUI (plan and review views first).
 ### S6. Observability: Prometheus exporter in dmzd, Grafana dashboards, Alertmanager rules and setup (PLATFORM-ALERTING).

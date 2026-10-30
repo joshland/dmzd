@@ -21,3 +21,4 @@ Differences from the pinned reference that a decision record allows for dmzd onl
 | Q-CLI-11 | `dmzctl vpn explain --from IP` refuses an address that is not one of the peer's networks; `--from` is not in the formula's R-CLI-28. | T9 |
 | Q-FW-7 (planned) | After approval of dmzd the renderer changes R-VPN-26 case 1 (a `permit <cidr>` into another tunnel's subnet goes through the inbound check); the goldens change with it. Not yet implemented: see PLAN.md "After parity". | after T13 |
 | Direction 2026-10-30 | Schema v2 (`schema_version: 2`) adds the `admin:` section (the admin WireGuard overlay, Q-FEAT-4): a v1 document is unchanged and its goldens stay byte-identical; a v2 document owns `*-dmz-wgadm-*` network files. The formula has no equivalent. | S1 |
+| Q-FEAT-3 | Schema v2 `ipv6_pd:` (LAN IPv6 by DHCPv6 prefix delegation, networkd): not in the formula (R-V6-1 lists it as not built). v1 files are unchanged. | S3 |

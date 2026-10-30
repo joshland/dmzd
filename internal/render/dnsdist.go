@@ -156,6 +156,9 @@ func dnsdistZones(m *model.Model) []luaMap {
 		if l.IPv6 != nil {
 			nets = append(nets, l.IPv6.Prefix.String())
 		}
+		if z := m.PDFor(l); z != nil && z.Dns { // the delegated prefix is not known until the lease: the global unicast range, kept out of reach of the WAN by the input chain
+			nets = append(nets, "2000::/3")
+		}
 		out = append(out, luaMap{"name": l.Zone, "nets": nets, "policy": l.Dns.Policy, "log": l.Dns.QueryLog})
 	}
 	for _, t := range m.Tunnels() {

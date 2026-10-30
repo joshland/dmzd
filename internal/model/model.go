@@ -464,6 +464,7 @@ type Model struct {
 	Performance   Performance  `json:"performance"`
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
+	PD            *PD          `json:"pd,omitempty"`    // schema v2: LAN IPv6 by prefix delegation
 	V2            bool         `json:"v2,omitempty"`    // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
 	Admin         *Admin       `json:"admin,omitempty"` // schema v2: the admin overlay
 
@@ -489,6 +490,9 @@ func (m *Model) LanNetworks() []netip.Prefix {
 
 // IPv6On reports that the WAN or any zone uses IPv6.
 func (m *Model) IPv6On() bool {
+	if m.PD != nil {
+		return true
+	}
 	if m.Wan.IPv6 != nil {
 		return true
 	}

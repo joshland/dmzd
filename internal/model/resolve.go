@@ -210,6 +210,7 @@ func resolve(cfg dict) *Model {
 	m.Namespaces = resolveVPN(cfg)
 	m.DnsConf = resolveDNS(get(cfg, "dns"), lans)
 	m.Admin = resolveAdmin(cfg, ha, lan)
+	m.PD = resolvePD(cfg)
 	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
 	return m
 }
