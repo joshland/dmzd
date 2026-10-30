@@ -1,10 +1,13 @@
-.PHONY: build test check vuln golden sync-reference packages package-arch package-debian package-ubuntu package-fedora package-centos
+.PHONY: build test check check-provider vuln golden sync-reference packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
 
 test:
 	go test -race ./...
+
+check-provider:
+	cd terraform && go vet ./... && go test ./...
 
 check:
 	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
