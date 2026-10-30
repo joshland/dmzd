@@ -47,7 +47,10 @@ func TestRangeCoversExactly(t *testing.T) {
 }
 
 func TestParseNet4Range(t *testing.T) {
-	for _, tc := range []struct{ in, errHas string; n int }{
+	for _, tc := range []struct {
+		in, errHas string
+		n          int
+	}{
 		{"10.0.0.0/24", "", 1}, {"10.0.0.5-10.0.0.9", "", 3}, {"10.0.0.5 - 10.0.0.9", "", 3},
 		{"10.0.0.9-10.0.0.5", "starts after", 0}, {"10.0.0.5-banana", "two IPv4 addresses", 0}, {"::1-::5", "two IPv4 addresses", 0},
 	} {
