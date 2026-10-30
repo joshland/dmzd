@@ -57,8 +57,8 @@ LOCK_KINDS = ("arp", "dhcp", "ip")          # what makes a node "the first MAC s
 
 def dns_servers():
     try:
-        with open(os.path.join(HERE, "network.json")) as fh:
-            return json.load(fh)["client_net"]["dns"]
+        import rigprofile
+        return rigprofile.load_net()["client_net"]["dns"]
     except (OSError, KeyError, ValueError):
         return ["172.16.77.11"]
 

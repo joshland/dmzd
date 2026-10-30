@@ -17,8 +17,12 @@ PHASES = [("A", ["hosta", "hostc", "cli1", "cli2", "cliw"], 210),
           ("V", ["hosta", "cli1", "cliw"], 40),
           ("W", ["hosta", "hostb", "cli1", "cliw"], 170)]
 
-with open(os.path.join(HERE, "network.json")) as _fh:
-    COORD_ADDR = json.load(_fh)["nodes"]["cliw"]["ens18"].split("/")[0]
+sys.path.insert(0, HERE)
+import rigprofile  # noqa: E402
+
+PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml, phase W only)
+SA_PHASES = [PHASES[-1]]    # W
+COORD_ADDR = rigprofile.load_net()["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
 DMZD_IF = "${{ inputs.impl == 'dmzd' }}"
 
@@ -119,19 +123,25 @@ FETCH_DMZD_STEP = f"""      - name: Fetch dmzd from the coordinator (impl dmzd)
 
 
 def job(name, node, minutes, needs, cmd, title, post="", build=False):
-    s = f"  {name}:\n    runs-on: {node}\n    timeout-minutes: {minutes}\n"
+    s = f"  {name}:\n    runs-on: {rigprofile.label(node, PROFILE)}\n    timeout-minutes: {minutes}\n"
     if needs:
         s += "    needs: [" + ", ".join(needs) + "]\n    if: ${{ always() }}\n"
     s += "    steps:\n" + FETCH + (BUILD_STEP if build else FETCH_DMZD_STEP)
-    s += f"      - name: {title}\n        run: cd src && {cmd}\n        env:\n          DMZ_IMPL: ${{{{ inputs.impl }}}}\n" + post
+    s += f"      - name: {title}\n        run: cd src && {cmd}\n        env:\n          DMZ_IMPL: ${{{{ inputs.impl }}}}\n" + (f"          DMZ_RIG_PROFILE: {PROFILE}\n" if PROFILE else "") + post
     return s
 
 
 def build():
     out = HEAD
+    phases = PHASES
+    if PROFILE:
+        phases = SA_PHASES
+        out = out.replace("name: rig-suite", f"name: rig-{PROFILE}-suite").replace("group: rig\n", f"group: rig-{PROFILE}\n")
+        out = out.replace('        default: ""\n      impl:', '        default: "phases: W; he: off"\n      impl:', 1)
+        out = out.replace("# The rig suite (", f"# THE {PROFILE.upper()} RIG (shared-ha, phase W only; the roles hosta, hostb, cli1, cliw run on sa-a, sa-b, sa-cli, sa-isp). The rig suite (", 1)
     out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
     prev = ["coord"]
-    for ph, nodes, minutes in PHASES:
+    for ph, nodes, minutes in phases:
         stories = []
         for n in nodes:
             name = f"{ph.lower()}-{n}"
@@ -143,6 +153,9 @@ def build():
             out += job(name, n, 20, stories, f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
             cleans.append(name)
         prev = cleans
+    if PROFILE:
+        out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
+        return out
     # A8: the dead-man timer proven on a real network loss (hostb is idle; phase D in tests/rig/SUITE)
     out += job("d-break", "hostb", 15, prev, "python3 tests/rig/suite.py a8-break --node hostb", "A8 - cut hostb off the network")
     out += job("d-verify", "hostb", 15, ["d-break"], "python3 tests/rig/suite.py a8-verify --node hostb", "A8 - check how hostb came back")
@@ -158,6 +171,12 @@ def build():
 
 
 def main():
+    global PROFILE, OUT
+    if "--profile" in sys.argv:
+        PROFILE = sys.argv[sys.argv.index("--profile") + 1]
+        OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", f"rig-{PROFILE}-suite.yml")
+        rigprofile.PROFILE = PROFILE
+        globals()["COORD_ADDR"] = rigprofile.load_net(PROFILE)["nodes"]["cliw"]["ens18"].split("/")[0]
     text = build()
     if "--check" in sys.argv:
         try:

@@ -36,5 +36,17 @@
       "ens18": "10.77.9.163/24",
       "ens19": "10.77.9.164/24"
     }
+  },
+  "roles": {
+    "hosta": "dmz-sa-a",
+    "hostb": "dmz-sa-b",
+    "cli1": "dmz-sa-cli",
+    "cliw": "dmz-sa-isp"
+  },
+  "labels": {
+    "hosta": "sa-a",
+    "hostb": "sa-b",
+    "cli1": "sa-cli",
+    "cliw": "sa-isp"
   }
 }

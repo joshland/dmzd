@@ -32,8 +32,10 @@ DEADMAN_MIN = 40       # re-armed at every block, so a node that drops off the n
 NETNS = "lan"
 GUEST_NS = "guest"       # phase V, zones: the guest VLAN device (its parent stays in `lan`)
 
-with open(os.path.join(HERE, "network.json")) as _fh:
-    NET = json.load(_fh)
+sys.path.insert(0, HERE)
+import rigprofile  # noqa: E402
+
+NET = rigprofile.load_net()      # the main rig, or the profile DMZ_RIG_PROFILE names (the sa rig)
 
 
 def ip_of(node, nic="ens18"):
