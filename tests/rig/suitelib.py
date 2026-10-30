@@ -604,6 +604,9 @@ def diagnose(why):
         ("curl", f"curl -sSv -m 8 -o /dev/null https://{host}/ 2>&1 | head -20"),
         ("services", "systemctl --no-pager --failed; systemctl is-active nftables kea-dhcp4 dnsdist knot-resolver "
                      "keepalived conntrackd systemd-networkd systemd-resolved"),
+        ("resolved", "for f in /etc/systemd/resolved.conf /etc/systemd/resolved.conf.d/*.conf /run/systemd/resolved.conf.d/*.conf; do "
+                     "[ -f $f ] && { echo \"== $f\"; grep -v '^#' $f; }; done; "
+                     "systemctl show systemd-resolved -p ActiveEnterTimestamp -p MainPID; ss -H -lunp 'sport = :53'"),
         ("journal", "journalctl -b --no-pager -n 60 -u systemd-networkd -u systemd-resolved -u nftables "
                     "-u keepalived -u 'dmz-*'"),
     ):
