@@ -81,10 +81,10 @@ func TestPlanApplyConfirm(t *testing.T) {
 	s, cfg := newService(t)
 	h := Handler(s)
 	code, plan := call(t, h, "POST", "/v1/plan", "")
-	if code != 200 || plan["Hash"] == "" || plan["Hash"] == nil {
+	if code != 200 || plan["hash"] == "" || plan["hash"] == nil {
 		t.Fatalf("plan: %d %v", code, plan)
 	}
-	hash := plan["Hash"].(string)
+	hash := plan["hash"].(string)
 
 	code, out := call(t, h, "POST", "/v1/apply", `{"hash":"stale"}`)
 	if code != http.StatusConflict {

@@ -166,6 +166,10 @@ type actorKey struct{}
 // RequireToken wraps a handler with bearer-token authentication and scope checks. The actor (token name and id) is passed on in the request context for the audit log.
 func RequireToken(tokens *Tokens, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/ui/") { // the page itself holds nothing; its API calls carry the token
+			next.ServeHTTP(w, r)
+			return
+		}
 		secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
 			setActor(r, "unauthenticated")

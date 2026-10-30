@@ -16,28 +16,28 @@ import (
 // ChangePlan is the structured diff of desired against observed state (R-APPLY-50): every action the apply would take, with the effects
 // in plain words, and the content address of R-APPLY-51 (Q-APPLY-5).
 type ChangePlan struct {
-	Files    []FileChange
-	Handlers []string
-	Services []ServiceChange
-	Drops    []LinkDrop
-	Blocked  []string
-	Packages []string
-	Removed  []string
-	Effects  []string
+	Files    []FileChange    `json:"files"`
+	Handlers []string        `json:"handlers"`
+	Services []ServiceChange `json:"services"`
+	Drops    []LinkDrop      `json:"drops"`
+	Blocked  []string        `json:"blocked"`
+	Packages []string        `json:"packages"`
+	Removed  []string        `json:"removed"`
+	Effects  []string        `json:"effects"`
 	// Error is a failure the apply would hit before changing anything (a missing HA secret, a blocked link deletion, a network manager
 	// that is active). The plan is still returned so that the client can show it.
-	Error string
+	Error string `json:"error,omitempty"`
 
-	Hash  string
-	Parts Parts
-	Facts map[string]string // the observed facts the hash covers, by key
+	Hash  string            `json:"hash"`
+	Parts Parts             `json:"parts"`
+	Facts map[string]string `json:"facts"` // the observed facts the hash covers, by key
 }
 
 // Parts are the three inputs of the hash, each as a digest, so that a refusal can say which one changed (Q-APPLY-5).
 type Parts struct {
-	Document string // the normalised configuration document
-	Rendered string // the rendered plan and the dmzd version
-	Observed string // the observed facts the diff read
+	Document string `json:"document"` // the normalised configuration document
+	Rendered string `json:"rendered"` // the rendered plan and the dmzd version
+	Observed string `json:"observed"` // the observed facts the diff read
 }
 
 func digest(parts ...string) string {

@@ -145,3 +145,24 @@ func TestTLSListenerRoundTrip(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+func TestUIIsServedWithoutATokenButTheAPIIsNot(t *testing.T) {
+	h, _, _ := authChain(t)
+	for _, path := range []string{"/ui/"} {
+		req := httptest.NewRequest("GET", path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>dmzd</title>") {
+			t.Errorf("%s: %d", path, rec.Code)
+		}
+		if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") {
+			t.Errorf("%s: no CSP: %q", path, csp)
+		}
+	}
+	if code := doReq(h, "GET", "/", "", ""); code != 302 {
+		t.Errorf("/ should redirect to the UI: %d", code)
+	}
+	if code := doReq(h, "GET", "/v1/status", "", ""); code != 401 {
+		t.Errorf("the API behind the page still needs a token: %d", code)
+	}
+}

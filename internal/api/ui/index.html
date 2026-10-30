@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dmzd</title>
+<style>
+  :root { --bg:#f6f7f9; --fg:#1b1f24; --mut:#5b6672; --card:#fff; --line:#d8dde3; --acc:#0b57d0; --ok:#1a7f37; --bad:#b42318; --warn:#9a6700; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171a; --fg:#e6e9ec; --mut:#9aa5b1; --card:#1c2024; --line:#323941; --acc:#7aa7ff; --ok:#56d364; --bad:#ff7b72; --warn:#d29922; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:1rem; padding:.7rem 1rem; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { margin:0; font-size:1.1rem; }
+  header .sp { flex:1; }
+  main { max-width:1100px; margin:0 auto; padding:1rem; display:grid; gap:1rem; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:1rem; }
+  h2 { margin:.1rem 0 .6rem; font-size:1rem; }
+  textarea { width:100%; min-height:22rem; font:13px/1.4 var(--mono); background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.6rem; resize:vertical; }
+  input[type=password], input[type=number] { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; }
+  button { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:.4rem .8rem; cursor:pointer; font:inherit; }
+  button.p { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button.d { border-color:var(--bad); color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin:.5rem 0 0; }
+  .mut { color:var(--mut); } .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  pre { margin:.4rem 0 0; padding:.6rem; background:var(--bg); border:1px solid var(--line); border-radius:6px; overflow:auto; font:12.5px/1.4 var(--mono); max-height:24rem; }
+  table { border-collapse:collapse; width:100%; } th, td { text-align:left; padding:.25rem .5rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  .tag { font:12px var(--mono); padding:0 .35rem; border:1px solid var(--line); border-radius:4px; }
+  details { margin:.2rem 0; } summary { cursor:pointer; font-family:var(--mono); font-size:13px; }
+  .add { color:var(--ok); } .del { color:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>dmzd</h1><span id="ver" class="mut"></span><span class="sp"></span>
+  <label class="mut">API token <input id="tok" type="password" size="28" autocomplete="off" placeholder="dmzt_… (not needed on the socket)"></label>
+  <button id="save">Use</button>
+</header>
+<main>
+  <section>
+    <h2>Pending apply</h2>
+    <div id="pending" class="mut">…</div>
+    <div class="row"><button id="confirm" class="p" disabled>Confirm</button><button id="rollback" class="d" disabled>Roll back</button><button id="refresh">Refresh</button></div>
+  </section>
+  <section>
+    <h2>Configuration</h2>
+    <textarea id="doc" spellcheck="false" placeholder="gateway.yml"></textarea>
+    <div class="row">
+      <button id="load">Load from the box</button>
+      <button id="validate">Validate</button>
+      <button id="plan" class="p">Plan</button>
+      <label class="mut">rollback window <input id="win" type="number" min="1" max="60" value="5" style="width:4.5rem"> min</label>
+      <label class="mut"><input id="save2" type="checkbox" checked> save when confirmed</label>
+      <button id="apply" class="d" disabled title="plan first: the apply refuses a plan that changed">Apply the planned document</button>
+    </div>
+    <div id="msg" class="row"></div>
+  </section>
+  <section id="planbox" hidden>
+    <h2>Plan <span id="hash" class="tag"></span></h2>
+    <div id="effects"></div>
+    <div id="files"></div>
+    <div id="svcs"></div>
+  </section>
+  <section>
+    <h2>Pair sync</h2>
+    <div class="row"><button id="syncst">Compare with the peer</button><button id="push" class="d">Push shared sections</button></div>
+    <pre id="sync" hidden></pre>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let planned = null;   // {hash, document} the Apply button may use
+const tokKey = "dmzd.token";
+$("tok").value = sessionStorage.getItem(tokKey) || "";
+$("save").onclick = () => { sessionStorage.setItem(tokKey, $("tok").value.trim()); refresh(); };
+
+async function api(method, path, body, raw) {
+  const h = {};
+  const t = sessionStorage.getItem(tokKey);
+  if (t) h.Authorization = "Bearer " + t;
+  let data = body;
+  if (body !== undefined && typeof body !== "string") { data = JSON.stringify(body); h["Content-Type"] = "application/json"; }
+  const r = await fetch(path, { method, headers: h, body: data });
+  const text = await r.text();
+  let j = null; try { j = JSON.parse(text); } catch (e) {}
+  if (!r.ok) { const err = new Error((j && j.error) || text || r.status); err.status = r.status; err.body = j; throw err; }
+  return raw ? text : j;
+}
+const say = (t, cls) => { const m = $("msg"); m.className = "row " + (cls || ""); m.textContent = t; };
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+async function refresh() {
+  try {
+    const v = await api("GET", "/v1/status");
+    $("ver").textContent = "v" + v.version;
+    const p = v.pending;
+    $("pending").innerHTML = p ? `<b class="warn">An apply waits for its confirm</b> (id ${esc(p.id)}). It rolls back at <b>${esc(new Date(p.deadline).toLocaleTimeString())}</b> unless you confirm.` : "None.";
+    $("confirm").disabled = $("rollback").disabled = !p;
+    $("confirm").dataset.id = p ? p.id : "";
+  } catch (e) { $("pending").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+$("load").onclick = async () => { try { $("doc").value = await api("GET", "/v1/config", undefined, true); say("Loaded.", "ok"); } catch (e) { say(e.message, "bad"); } };
+
+$("validate").onclick = async () => {
+  try {
+    const r = await api("POST", "/v1/validate", $("doc").value);
+    if (r.valid) say("The document is valid.", "ok");
+    else { say("", "bad"); $("msg").innerHTML = `<span class="bad">${r.errors.length} error(s):</span><pre>${esc(r.errors.join("\n"))}</pre>`; }
+  } catch (e) { say(e.message, "bad"); }
+};
+
+function diffHtml(d) {
+  return d.split("\n").map(l => l[0] === "+" ? `<span class="add">${esc(l)}</span>` : l[0] === "-" ? `<span class="del">${esc(l)}</span>` : esc(l)).join("\n");
+}
+
+$("plan").onclick = async () => {
+  planned = null; $("apply").disabled = true;
+  try {
+    const cp = await api("POST", "/v1/plan", $("doc").value);
+    $("planbox").hidden = false;
+    $("hash").textContent = cp.hash.slice(0, 12);
+    $("effects").innerHTML = (cp.error ? `<p class="bad">The apply would fail: ${esc(cp.error)}</p>` : "") +
+      ((cp.effects || []).length ? "<ul>" + cp.effects.map(e => `<li>${esc(e)}</li>`).join("") + "</ul>" : (cp.error ? "" : `<p class="ok">Nothing to change.</p>`));
+    $("files").innerHTML = (cp.files || []).length ? "<h3>Files</h3>" + cp.files.map(f =>
+      `<details><summary><span class="tag">${esc(f.action)}</span> ${esc(f.path)}${f.secret ? " (secret)" : ""}</summary><pre>${f.diff ? diffHtml(f.diff) : "no diff shown"}</pre></details>`).join("") : "";
+    const parts = [];
+    for (const s of cp.services || []) parts.push(`<tr><td>${esc(s.name)}</td><td>${esc(s.action)}</td></tr>`);
+    for (const d of cp.drops || []) parts.push(`<tr><td>${esc(d.name)}</td><td>delete link: ${esc(d.why)}</td></tr>`);
+    for (const p of cp.packages || []) parts.push(`<tr><td>${esc(p)}</td><td>install</td></tr>`);
+    for (const r of cp.removed || []) parts.push(`<tr><td>${esc(r)}</td><td>remove stale file</td></tr>`);
+    $("svcs").innerHTML = parts.length ? "<h3>Services and others</h3><table>" + parts.join("") + "</table>" : "";
+    if (!cp.error) { planned = { hash: cp.hash, document: $("doc").value }; $("apply").disabled = false; }
+    say("Planned. Nothing has changed on the box.", "mut");
+  } catch (e) {
+    $("planbox").hidden = true;
+    if (e.body && e.body.errors) { say("", "bad"); $("msg").innerHTML = `<span class="bad">The document is invalid:</span><pre>${esc(e.body.errors.join("\n"))}</pre>`; } else say(e.message, "bad");
+  }
+};
+
+$("apply").onclick = async () => {
+  if (!planned) return;
+  if (!confirm("Apply this plan? The box rolls back by itself unless you confirm within the window.")) return;
+  try {
+    const r = await api("POST", "/v1/apply", { document: planned.document, hash: planned.hash, window_minutes: +$("win").value, save: $("save2").checked });
+    say("Applied. Confirm before " + new Date(r.pending.deadline).toLocaleTimeString() + " or it rolls back.", "warn");
+    planned = null; $("apply").disabled = true; refresh();
+  } catch (e) { say(e.status === 409 ? "The box changed since the plan, or another apply waits: " + e.message + " (plan again)" : e.message, "bad"); }
+};
+
+$("confirm").onclick = async () => { try { await api("POST", "/v1/confirm", { id: $("confirm").dataset.id }); say("Confirmed.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); } };
+$("rollback").onclick = async () => { if (!confirm("Roll back to the state before the apply?")) return; try { await api("POST", "/v1/rollback"); say("Rolled back.", "ok"); refresh(); } catch (e) { say(e.message, "bad"); } };
+$("refresh").onclick = refresh;
+
+const sync = t => { $("sync").hidden = false; $("sync").textContent = t; };
+$("syncst").onclick = async () => { try { const s = await api("GET", "/v1/sync/status"); sync(`this node  ${s.local}\npeer       ${s.peer}\n${s.in_sync ? "in sync" : "DIFFERENT: push the shared sections to bring the peer up to date"}`); } catch (e) { sync(e.message); } };
+$("push").onclick = async () => { if (!confirm("Push this node's shared sections (firewall, vpn, dns, monitor, performance) to the peer?")) return; try { const r = await api("POST", "/v1/sync/push", { window_minutes: +$("win").value }); sync(r.changed ? "The peer applied and confirmed the new sections." : "The peer already has them."); } catch (e) { sync(e.message); } };
+
+refresh();
+</script>
+</body>
+</html>

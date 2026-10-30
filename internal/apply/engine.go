@@ -32,32 +32,40 @@ type Engine struct {
 
 // Report says what the apply changed (or, in check mode, would change).
 type Report struct {
-	Changes []string // one line per change, in order
-	Diffs   map[string]string
+	Changes []string          `json:"changes"` // one line per change, in order
+	Diffs   map[string]string `json:"diffs,omitempty"`
 
 	// The same, structured (R-APPLY-50): what a plan shows.
-	Files    []FileChange
-	Handlers []string // the handlers that run (in check mode: would run), in order
-	Services []ServiceChange
-	Drops    []LinkDrop
-	Blocked  []string // drops refused because they would cut the management session (R-APPLY-16)
-	Packages []string // to install
-	Removed  []string // stale files removed
+	Files    []FileChange    `json:"files"`
+	Handlers []string        `json:"handlers"` // the handlers that run (in check mode: would run), in order
+	Services []ServiceChange `json:"services"`
+	Drops    []LinkDrop      `json:"drops"`
+	Blocked  []string        `json:"blocked"`  // drops refused because they would cut the management session (R-APPLY-16)
+	Packages []string        `json:"packages"` // to install
+	Removed  []string        `json:"removed"`  // stale files removed
 
 	facts map[string]string
 }
 
 // FileChange is one file the apply installs: Action is "create" or "change". Secret files carry no diff.
 type FileChange struct {
-	Path, Action, Diff string
-	Secret             bool
+	Path   string `json:"path"`
+	Action string `json:"action"`
+	Diff   string `json:"diff,omitempty"`
+	Secret bool   `json:"secret,omitempty"`
 }
 
 // ServiceChange is one unit action: enable, disable, start, stop.
-type ServiceChange struct{ Name, Action string }
+type ServiceChange struct {
+	Name   string `json:"name"`
+	Action string `json:"action"`
+}
 
 // LinkDrop is a virtual link deleted, with the reason of R-APPLY-15.
-type LinkDrop struct{ Name, Why string }
+type LinkDrop struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
 
 // fact records an observed fact the diff read; the plan hash covers exactly these (Q-APPLY-5).
 func (e *Engine) fact(key, val string) {
