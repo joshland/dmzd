@@ -15,7 +15,7 @@ set -eu
 NET="iproute2 iputils nftables ethtool conntrack-tools wireguard-tools"
 CAPTURE="tcpdump wireshark-cli tcpreplay python-scapy"
 PROBE="nmap bind openbsd-netcat socat hping mtr traceroute iperf3 curl"
-SUPPORT="git jq strace lsof python python-yaml ansible-core"
+SUPPORT="kea git jq strace lsof python python-yaml ansible-core"
 PKGS="$NET $CAPTURE $PROBE $SUPPORT"
 
 # command -> package, for the closing check
@@ -23,7 +23,7 @@ CHECK="ip:iproute2 ping:iputils arping:iputils nft:nftables ethtool:ethtool conn
  conntrackd:conntrack-tools wg:wireguard-tools tcpdump:tcpdump tshark:wireshark-cli tcpreplay:tcpreplay
  nmap:nmap ncat:nmap nping:nmap dig:bind nc:openbsd-netcat socat:socat hping3:hping mtr:mtr
  traceroute:traceroute iperf3:iperf3 curl:curl git:git jq:jq strace:strace python3:python
- ansible-playbook:ansible-core ss:iproute2 bridge:iproute2 tc:iproute2"
+ kea-dhcp4:kea ansible-playbook:ansible-core ss:iproute2 bridge:iproute2 tc:iproute2"
 
 if [ "$(id -u)" -ne 0 ]; then echo "provision: must run as root" >&2; exit 2; fi
 command -v pacman >/dev/null || { echo "provision: pacman not found (Arch Linux only)" >&2; exit 2; }
