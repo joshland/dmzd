@@ -1,0 +1,39 @@
+# Overlay, API and schema v2: implementation plan
+
+Owner direction 2026-10-30 (docs/PLAN.md "Direction change"): fix forward. Specs: PLATFORM-SPEC 2, 3, 12, 16; Q-FEAT-4 (overlay), Q-MIG-1 (superseded: nothing is migrated).
+Where this plan departs from the formula's contract, the row goes in docs/DEVIATIONS.md in the same commit.
+
+## Staging (the default; change it if the owner says otherwise)
+
+Schema v2 in full (interfaces, zones, a policy matrix over zones) rewrites every renderer's input. Doing it first would stall the overlay and the API. So:
+
+1. **v2 is introduced additively.** `schema_version: 2` selects the v2 JSON Schema. v2 starts as v1's shape plus new sections (`admin` overlay, `api`), keyed by name
+   rather than list position where new. v1 files still load (no migration tool is written; v1 is simply the old dialect while it exists).
+2. **The restructure (interfaces, zones, firewall matrix) is the last v2 step**, done renderer by renderer once the API and providers exist, so the Terraform
+   provider and WebUI are generated from the final schema, not rewritten.
+
+## Steps
+
+### S1. Admin overlay (Q-FEAT-4)
+- Config: `admin: {overlay: {enabled, ula_prefix (default: generated /64, stored), paths: [ha, lan], port}}` in v2.
+- Render: one WireGuard interface per path (`wgadm-ha`, `wgadm-lan`), keys in `/etc/dmz/` (mode 0600, never rolled back, Q-APPLY-2), addresses from the pair's ULA /64.
+- Firewall: the overlay port is in the hold ruleset and cannot be filtered by user rules (like the management device, Q-APPLY-6).
+- Pairing: one node issues a request, the other approves, in the existing enrolment format (08 R-ENR); keys are exchanged once.
+- HA signals (VRRP, conntrackd, heartbeat, lease) stay native.
+- Tests: golden renders (new example), apply engine recorded commands, a unit test for the ULA derivation, a rig phase later (tests are post-packaging).
+
+### S2. The API
+- Unix socket (root) first; network listener off by default, binds the management address or the overlay only; tokens with scopes `read plan apply admin`; audit log.
+- Endpoints: config (get, put, validate), plan (diff, hash), apply, confirm, rollback, status per module, HA, nodes (a node path proxies to the peer over the overlay).
+- OpenAPI is the source of truth; `dmzctl` becomes a client of it (the existing local commands keep working through the socket).
+- Tests: handler tests with an in-memory engine; golden OpenAPI document.
+
+### S3. LAN IPv6 by prefix delegation (Q-FEAT-3): schema, renderers (networkd DHCPv6-PD, radvd or networkd RA, firewall), HA behaviour.
+### S4. IP ranges and port ranges: one parsing layer (model), used by validation, firewall, DHCP and DNS overrides; every place the config takes an address or port.
+### S5. Terraform provider (generated from the OpenAPI document) and the WebUI (plan and review views first).
+### S6. Observability: Prometheus exporter in dmzd, Grafana dashboards, Alertmanager rules and setup (PLATFORM-ALERTING).
+### S7. Packaging and OS preparation (PLAN "Distribution: OS preparation"), then S8 tests and intense feature testing.
+
+## First commit of S1
+Decide the exact v2 `admin` keys, add them to a v2 schema file (`internal/config/schema_v2.json`), the model types, validation errors, and a render for
+`wgadm-*` with a golden example. Then the apply side.
