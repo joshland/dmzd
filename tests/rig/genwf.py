@@ -23,6 +23,8 @@ import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml, phase W only)
 SA_PHASES = [PHASES[-2], PHASES[-1]]    # W, S
+XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
+XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")
 COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
 DMZD_IF = "${{ inputs.impl == 'dmzd' }}"
@@ -171,8 +173,51 @@ def build():
     return out
 
 
+def build_xrig():
+    """rig-xrig-suite.yml: phase X on the cross-rig profile (hosta, hostb, cli1 = sa-a, sa-b, sa-cli; hostc, cli2, cliw of the main rig). The coordinator is
+    the main rig's cliw, which every node reaches (the two client nets are routed). The concurrency group is `rig` (the main rig's nodes are in use);
+    the sa rig's own group (rig-sa) is a different one, so the owner must not dispatch rig-sa-suite or any sa job while this runs."""
+    global PROFILE
+    PROFILE = "xrig"
+    try:
+        out = HEAD.replace("name: rig-suite", "name: rig-xrig-suite")
+        out = out.replace('        default: ""\n      impl:', '        default: "phases: X"\n      impl:', 1)
+        out = out.replace("# The rig suite (", "# THE CROSS-RIG SUITE (phase X only: the shared-ha rig's sa-a, sa-b, sa-cli as the roles hosta, hostb, cli1, and the main rig's hostc, cli2, cliw;\n"
+                          "# WireGuard site-to-site and a road warrior with HA; it reconfigures hosts on BOTH rigs and must not run beside any other rig run). The rig suite (", 1)
+        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        prev = ["coord"]
+        for ph, nodes, minutes in XRIG_PHASES:
+            stories = []
+            for n in nodes:
+                name = f"{ph.lower()}-{n}"
+                out += job(name, n, minutes, prev, f"python3 tests/rig/suite.py story --phase {ph} --node {n}", f"Phase {ph} - {n}")
+                stories.append(name)
+            cleans = []
+            for n in nodes:
+                name = f"{ph.lower()}-clean-{n}"
+                out += job(name, n, 20, stories, f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
+                cleans.append(name)
+            prev = cleans
+        out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
+        return out
+    finally:
+        PROFILE = ""
+
+
 def main():
     global PROFILE, OUT
+    if "--xrig" in sys.argv:
+        text = build_xrig()
+        if "--check" in sys.argv:
+            try:
+                cur = open(XRIG_OUT).read()
+            except OSError:
+                cur = ""
+            return 0 if cur == text else 1
+        os.makedirs(os.path.dirname(XRIG_OUT), exist_ok=True)
+        open(XRIG_OUT, "w").write(text)
+        print(f"wrote {os.path.relpath(XRIG_OUT)}")
+        return 0
     if "--profile" in sys.argv:
         PROFILE = sys.argv[sys.argv.index("--profile") + 1]
         OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", f"rig-{PROFILE}-suite.yml")

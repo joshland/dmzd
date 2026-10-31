@@ -1,0 +1,90 @@
+{
+  "client_net": {
+    "cidr": "10.77.9.0/24",
+    "gateway": "10.77.9.1",
+    "dns": [
+      "172.16.77.11",
+      "172.16.77.21",
+      "172.16.77.22"
+    ],
+    "ha_vip": "10.77.9.170/24",
+    "spares": [
+      "10.77.9.165",
+      "10.77.9.166",
+      "10.77.9.167",
+      "10.77.9.168",
+      "10.77.9.169"
+    ]
+  },
+  "client_nets": {
+    "main": {
+      "cidr": "10.77.5.0/24",
+      "gateway": "10.77.5.1",
+      "dns": [
+        "172.16.77.11",
+        "172.16.77.21",
+        "172.16.77.22"
+      ],
+      "ha_vip": "10.77.5.170/24",
+      "spares": [
+        "10.77.5.166",
+        "10.77.5.167",
+        "10.77.5.168",
+        "10.77.5.169"
+      ]
+    },
+    "sa": {
+      "cidr": "10.77.9.0/24",
+      "gateway": "10.77.9.1",
+      "dns": [
+        "172.16.77.11",
+        "172.16.77.21",
+        "172.16.77.22"
+      ],
+      "ha_vip": "10.77.9.170/24",
+      "spares": [
+        "10.77.9.165",
+        "10.77.9.166",
+        "10.77.9.167",
+        "10.77.9.168",
+        "10.77.9.169"
+      ]
+    }
+  },
+  "note": "The cross-rig profile (phase X): hosta, hostb and cli1 are the shared-ha rig's sa-a, sa-b and sa-cli (10.77.9.0/24), hostc, cli2 and cliw are the main rig's (10.77.5.0/24), and the two client nets are routed to each other. client_net is the sa rig's (the HA pair's WAN VIP and gateway); the coordinator is the main rig's cliw. Addresses are copied from network.json and sa/network.json (a unit test keeps them equal).",
+  "nodes": {
+    "hosta": {
+      "ens18": "10.77.9.160/24",
+      "ens19": "192.168.17.11/24",
+      "ens20": "10.254.0.1/30"
+    },
+    "hostb": {
+      "ens18": "10.77.9.161/24",
+      "ens19": "192.168.17.12/24",
+      "ens20": "10.254.0.2/30"
+    },
+    "cli1": {
+      "ens18": "10.77.9.162/24",
+      "ens19": "192.168.17.21/24"
+    },
+    "hostc": {
+      "ens18": "10.77.5.162/24",
+      "ens19": "192.168.88.11/24"
+    },
+    "cli2": {
+      "ens18": "10.77.5.164/24",
+      "ens19": "192.168.88.21/24"
+    },
+    "cliw": {
+      "ens18": "10.77.5.165/24"
+    }
+  },
+  "labels": {
+    "hosta": "sa-a",
+    "hostb": "sa-b",
+    "cli1": "sa-cli",
+    "hostc": "hostc",
+    "cli2": "cli2",
+    "cliw": "cliw"
+  }
+}

@@ -73,3 +73,29 @@ Needed before the first dispatch (owner): `dmz-ci-audit` read access and `firewa
 get HTTP 403 there today), the org secret `DMZD_CLONE_TOKEN` (and variables `DMZD_REPO`, `DMZD_GO_VERSION`) visible to this repository, and the
 runners enabled for it. The concurrency group `rig` is per repository, and `ci_run.py` checks busy runs only in the repository it dispatches to, so a
 run here and a run in the formula repository can collide on the nodes: the owner serialises them.
+
+## The cross-rig run (phase X, `rig-xrig-suite.yml`)
+
+One run uses both rigs: the shared-ha rig's `sa-a`, `sa-b`, `sa-cli` (the roles hosta, hostb, cli1) and the main rig's `hostc`, `cli2`, `cliw`. The
+two client nets (10.77.9.0/24 and 10.77.5.0/24) are routed to each other; the coordinator is the main rig's `cliw` (10.77.5.165), which every node job
+reaches. Profile: `tests/rig/xrig/network.json` (`DMZ_RIG_PROFILE=xrig`, set by the workflow). Design and ids: the header of `tests/rig/suite_x.py`.
+
+| Part | What it proves |
+|---|---|
+| `X.S2S.*` | a WireGuard site-to-site tunnel between the sa pair (endpoint: the WAN VIP) and hostc; sa-cli and cli2 reach each other over it (http, banner, a 1300-byte packet with DF), the policy denies tcp/22 |
+| `X.HA.soft.*`, `X.HA.hard.*` | a soft and a hard failover of the pair under probes from both sites and through the road-warrior tunnel: each outage under phase W's limits (20 s, 30 s), the new master has a fresh handshake with hostc and with the road warrior, the primary takes the address back |
+| `X.RW.*` | cli2 enrolled with `dmz-client` against the VIP, handshake, the LAN host behind the pair through the tunnel, the road-warrior policy, the same after both failovers, the peer removed at the end |
+
+Under HA both nodes carry the same tunnel keys (R-VPN-14): the suite copies `/etc/dmz/wg` from sa-a to sa-b through the coordinator before sa-b's first
+apply and again once the peers exist. That is a lab shortcut; an operator copies the files.
+
+    export DMZ_CI_REPO=Firewallers/dmzd
+    python3 -u tests/rig/ci_run.py dispatch rig-xrig-suite.yml --dry-run          # default input is "phases: X"
+    python3 -u tests/rig/ci_run.py dispatch rig-xrig-suite.yml                    # only with the owner's go
+    python3 -u tests/rig/ci_run.py wait RUN --jobs N --timeout 540
+
+**Ask the owner first, every time.** The run reconfigures firewalls and clients on BOTH rigs. Its concurrency group is `rig` (the main rig's nodes), the sa
+rig's own group is `rig-sa`, and `ci_run.py` checks only the repository's busy runs: make sure no `rig-sa-*` run and no other `rig-*` run is active
+before dispatching, and do not start one until it has finished. A run takes about 40 minutes.
+
+`python3 tests/rig/genwf.py --xrig` writes the workflow (`--xrig --check` for the test); `rig-suite.yml` and `rig-sa-suite.yml` are not touched by it.

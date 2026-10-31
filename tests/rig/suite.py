@@ -17,6 +17,7 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     C  VPN: cli1 <-wg-> hosta and cli2 <-wg-> hostc (enrolled with dmz-client), policy, egress
     V  VLAN: hosta's LAN is VLAN 20 on ens19 (`links:`), cli1 is tagged on it (SPEC 9.1)
     W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address, SPEC 9.9, ids W.SW<n>.*)
+    X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
 """
 import argparse
 import os
@@ -41,6 +42,12 @@ PHASE_NODES = {
     "W": ["hosta", "hostb", "cli1", "cliw"],
     "S": ["hosta", "hostb", "cli1", "cliw"],
 }
+# Phases that run on the cross-rig profile (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml); not part of rig-suite.yml, so PHASE_NODES keeps
+# agreeing with genwf.PHASES.
+XRIG_PHASE_NODES = {
+    "X": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],
+}
+ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES}
 
 
 def selected_phases():
@@ -76,7 +83,7 @@ def run_phase(phase, node, blocks, partners):
     if only:
         blocks = [b for b in blocks if b.name in only]
         print(f"== only these blocks: {[b.name for b in blocks]}", flush=True)
-    nodes = PHASE_NODES[phase]
+    nodes = ALL_PHASE_NODES[phase]
     sy = L.Sync(phase, node, nodes, t)
     ctx = Ctx(phase, node, t, sy, partners)
     role = role_of(node)
@@ -160,7 +167,7 @@ def cmd_coord_start(a):
     for _ in range(20):
         try:
             if coord.call(L.COORD_HOST, {"op": "ping"}, timeout=5).get("ok"):
-                for p in PHASE_NODES:
+                for p in ALL_PHASE_NODES:
                     coord.call(L.COORD_HOST, {"op": "reset", "phase": p}, timeout=5)
                 print(f"TEST coord.up PASS coordinator and services on {L.COORD_HOST} (iperf3 {'up' if ok2 else 'DOWN'})")
                 return 0
@@ -250,6 +257,8 @@ def load_phase(phase):
         import suite_w as m
     elif phase == "S":
         import suite_s as m
+    elif phase == "X":
+        import suite_x as m
     else:
         import suite_c as m
     return m
@@ -275,6 +284,9 @@ def cmd_story(a):
     if a.phase not in selected_phases():
         print(f"phase {a.phase} not selected in tests/rig/SUITE: nothing to do")
         return 0
+    if a.phase in XRIG_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "xrig":
+        print(f"phase {a.phase} runs on the cross-rig profile only (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml)")
+        return 2
     L.stage_home()
     L.stage_scripts()
     if a.node == "cliw":
@@ -319,7 +331,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["coord-start", "coord-stop", "story", "cleanup", "a8-break", "a8-verify",
                                        "c3-peek", "c3-reboot", "c3-verify", "c3-client", "c3-finish"])
-    ap.add_argument("--phase", choices=sorted(PHASE_NODES))
+    ap.add_argument("--phase", choices=sorted(ALL_PHASE_NODES))
     ap.add_argument("--node")
     a = ap.parse_args()
     if os.geteuid() != 0:

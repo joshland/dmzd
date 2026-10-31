@@ -247,15 +247,16 @@ def ha_shared(node, macs, takeback=None, witness=False):
     return cfg
 
 
-def vpn(cfg, node, rw_pubkeys=(), s2s=None):
-    """Add the road-warrior tunnel `wgr0` (peers get enrolled at run time) and optionally a site tunnel."""
+def vpn(cfg, node, rw_pubkeys=(), s2s=None, endpoint=None):
+    """Add the road-warrior tunnel `wgr0` (peers get enrolled at run time) and optionally a site tunnel.
+    endpoint: the host clients dial (default the node's own WAN address; an HA pair gives the WAN VIP, R-VPN-14)."""
     cfg = copy.deepcopy(cfg)
     lan = LAN[node]
     cfg["vpn"] = {"remote": {"transit": "10.99.255.0/30", "tunnels": [{
         "name": "wgr0",
         "listen_port": WAN_PORT,
         "address": "10.99.0.1/24",
-        "endpoint": f"{L.ip_of(node)}:{WAN_PORT}",
+        "endpoint": f"{endpoint or L.ip_of(node)}:{WAN_PORT}",
         "dns": [f"{lan}.1"],
         "client_isolation": True,
         "policy": {"default": "deny", "rules": [
@@ -267,6 +268,14 @@ def vpn(cfg, node, rw_pubkeys=(), s2s=None):
     if s2s:
         cfg["vpn"]["s2s"] = s2s
     return cfg
+
+
+def xrig(node, macs):
+    """Phase X (cross-rig): the sa pair (hosta, hostb: HA with the WAN VIP, phase B's config) or hostc (standalone), each with the road-warrior
+    tunnel `wgr0`; the pair's clients dial the WAN VIP. The site tunnels are added at run time (`dmzctl vpn site add`), as in phase C."""
+    if node == "hostc":
+        return vpn(base(node, macs), node)
+    return vpn(ha(node, macs), node, endpoint=L.VIP_WAN)
 
 
 def all_configs():
@@ -291,6 +300,8 @@ def all_configs():
     out.append(("he-hosta", "hosta", he("hosta", macs)))
     for n in ("hosta", "hostb"):
         out.append((f"ha-he-{n}", n, ha_he(n, macs)))
+    for n in ("hosta", "hostb", "hostc"):
+        out.append((f"xrig-{n}", n, xrig(n, macs)))
     key = "iDKv07H1+QnigsJ6qbNXlWzd1nz19/ciDHZsjbgYiUk="
     for n in ("hosta", "hostc"):
         out.append((f"vpn-{n}", n, vpn(base(n, macs), n, rw_pubkeys=[("cli", key)])))
