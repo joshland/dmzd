@@ -59,11 +59,10 @@ func unit(c *cli.Ctx, verb, name string) string {
 
 // ------------------------------------------------------------------ check
 
-type item struct{ level, what, detail string }
-
-func runCheck(c *cli.Ctx, a *cli.Args) int {
-	var rows []item
-	add := func(level, what, detail string) { rows = append(rows, item{level, what, detail}) }
+// Rows runs the read-only checks of `dmzctl host check` against the config at path.
+func Rows(c *cli.Ctx, path string) []Row {
+	var rows []Row
+	add := func(level, what, detail string) { rows = append(rows, Row{level, what, detail}) }
 
 	if b, err := os.ReadFile(c.RP("/etc/os-release")); err == nil && osIsArch(string(b)) {
 		add("ok", "operating system", "Arch Linux")
@@ -100,7 +99,6 @@ func runCheck(c *cli.Ctx, a *cli.Args) int {
 			add("FIX", t, "not installed (pacman -S "+pkgOf(t)+")")
 		}
 	}
-	path := c.ConfigPath(a)
 	switch cfg, err := cli.LoadConfig(path); {
 	case err != nil:
 		add("info", "gateway.yml", path+" does not exist or cannot be read: dmzctl host adopt --write")
@@ -111,13 +109,21 @@ func runCheck(c *cli.Ctx, a *cli.Args) int {
 			add("ok", "gateway.yml", path+" is valid")
 		}
 	}
+	return rows
+}
+
+// Row is one line of `host check`: Level is ok, info, warn or FIX.
+type Row struct{ Level, What, Detail string }
+
+func runCheck(c *cli.Ctx, a *cli.Args) int {
+	rows := Rows(c, c.ConfigPath(a))
 	t := [][]string{{"", "CHECK", "STATE"}}
 	fix := 0
 	for _, r := range rows {
-		if r.level == "FIX" {
+		if r.Level == "FIX" {
 			fix++
 		}
-		t = append(t, []string{r.level, r.what, r.detail})
+		t = append(t, []string{r.Level, r.What, r.Detail})
 	}
 	c.Printf("%s", cli.Table(t))
 	if fix > 0 {
@@ -169,6 +175,26 @@ func discover(c *cli.Ctx) (*Net, error) {
 		ssh = f[2]
 	}
 	return ParseNet(host, r.Stdout, routes, string(resolv), ssh)
+}
+
+// DraftYAML is the draft gateway.yml of the network the box has now, with the notes `adopt` prints (read-only; `dmzctl bootstrap` writes it).
+func DraftYAML(c *cli.Ctx) (string, []string, error) {
+	n, err := discover(c)
+	if err != nil {
+		return "", nil, err
+	}
+	d := MakeDraft(n, c.Now().UTC().Format("2006-01-02"))
+	return d.YAML, d.Notes, nil
+}
+
+// Managed reports whether dmzd already manages the interfaces: NetworkManager neither active nor enabled and systemd-networkd active.
+// Pending is true while a takeover waits for its `host confirm` (the dead-man timer is running).
+func Managed(c *cli.Ctx) (managed, pending bool) {
+	if unit(c, "is-active", Timer+".timer") == "active" {
+		return false, true
+	}
+	nm, en := unit(c, "is-active", "NetworkManager.service"), unit(c, "is-enabled", "NetworkManager.service")
+	return nm != "active" && en != "enabled" && unit(c, "is-active", "systemd-networkd.service") == "active", false
 }
 
 func runAdopt(c *cli.Ctx, a *cli.Args) int {

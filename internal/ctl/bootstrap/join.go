@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package bootstrap
+
+import (
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
+)
+
+// bundle is what the primary hands over inside the SSH session (never on a screen or in a log). Secrets are base64 of the file content, trimmed.
+type bundle struct {
+	V       int       `json:"v"`
+	Vrid    int64     `json:"vrid"`
+	VIP     string    `json:"vip"`
+	Peer    string    `json:"peer"`
+	Secret  string    `json:"secret"`
+	Sync    string    `json:"sync,omitempty"`
+	Tunnels []bTunnel `json:"tunnels"`
+	Missing []string  `json:"missing,omitempty"` // tunnels the primary has no key for yet
+}
+
+type bTunnel struct {
+	Name    string `json:"name"`
+	Private string `json:"private"`
+	Public  string `json:"public"`
+}
+
+// joined is the secondary's record of a completed join: what it was paired with and the hashes of what it wrote.
+type joined struct {
+	Addr   string            `json:"addr"`
+	FP     string            `json:"fp"`
+	At     int64             `json:"at"`
+	Hashes map[string]string `json:"hashes"`
+}
+
+// target is one file the join writes.
+type target struct {
+	key, label, path string
+	mode             os.FileMode
+	data             []byte
+	flag             string // the flag that allows replacing a different file: rotate-ha-secret or replace-keys
+}
+
+func (b *boot) secondarySecrets(do bool) result {
+	c, m := b.c, b.m
+	tok := b.a.Str("join")
+	secret := c.RP(m.Ha.SecretFile)
+	if tok == "" {
+		if _, err := os.Stat(secret); err != nil {
+			return result{state: stRefused, detail: "the HA secret " + secret + " is missing: on the primary run `dmzctl bootstrap`, then here `dmzctl bootstrap --join TOKEN`"}
+		}
+		if err := secretMode(c, secret); err != nil {
+			return result{state: stRefused, detail: err.Error()}
+		}
+		if raw, _ := os.ReadFile(secret); vrrpValid(strings.TrimSpace(string(raw))) != nil {
+			return result{state: stRefused, detail: "the HA secret in " + secret + " is not 1 to 8 characters"}
+		}
+		return result{state: stOK, detail: "HA secret present in " + secret + " (not compared with the primary: --join TOKEN does that)"}
+	}
+	t, err := ParseToken(tok, c.Now())
+	if err != nil {
+		return result{state: stRefused, detail: err.Error()}
+	}
+	switch {
+	case t.Addr != m.Ha.Peer.String():
+		return result{state: stRefused, detail: fmt.Sprintf("the token is from %s but this node's ha.peer is %s", t.Addr, m.Ha.Peer)}
+	case t.Vrid != m.Ha.Vrid:
+		return result{state: stRefused, detail: fmt.Sprintf("the primary's ha.vrid is %d, this node's is %d", t.Vrid, m.Ha.Vrid)}
+	case t.VIP != m.Ha.VipLan.String():
+		return result{state: stRefused, detail: fmt.Sprintf("the primary's ha.vip.lan is %s, this node's is %s", t.VIP, m.Ha.VipLan)}
+	}
+	if j, ok := b.loadJoined(); ok && j.Addr == t.Addr && !b.a.Bool("rotate") && !b.a.Bool("replace-keys") && b.joinedIntact(j) {
+		return result{state: stOK, detail: "joined " + t.Addr + " at " + stamp(time.Unix(j.At, 0)) + "; the files are as they were written"}
+	}
+	if !do {
+		return result{state: stWould, detail: "pull the HA secret and the tunnel keys from " + t.Addr + " over SSH (host key " + t.FP + " pinned); nothing is replaced unless identical or you allow it"}
+	}
+	return b.pull(t)
+}
+
+func (b *boot) loadJoined() (joined, bool) {
+	var j joined
+	raw, err := os.ReadFile(b.c.RP(joinedPath))
+	if err != nil || json.Unmarshal(raw, &j) != nil {
+		return joined{}, false
+	}
+	return j, true
+}
+
+// joinedIntact: every file the join wrote still has the content it had.
+func (b *boot) joinedIntact(j joined) bool {
+	if len(j.Hashes) == 0 {
+		return false
+	}
+	for _, t := range b.targetPaths() {
+		want, ok := j.Hashes[t.key]
+		if !ok {
+			continue
+		}
+		raw, err := os.ReadFile(t.path)
+		if err != nil || sum(raw) != want {
+			return false
+		}
+	}
+	return true
+}
+
+func (b *boot) targetPaths() []target {
+	m, c := b.m, b.c
+	out := []target{{key: "secret", path: c.RP(m.Ha.SecretFile)}}
+	if m.Ha.Shared != nil && m.Ha.Shared.SyncKeyFile != "" {
+		out = append(out, target{key: "sync", path: c.RP(m.Ha.Shared.SyncKeyFile)})
+	}
+	for _, t := range m.Tunnels() {
+		kd := c.RP(t.KeyDir())
+		out = append(out, target{key: "tunnel/" + t.Name + "/private", path: filepath.Join(kd, "private.key")},
+			target{key: "tunnel/" + t.Name + "/public", path: filepath.Join(kd, "public.key")})
+	}
+	return out
+}
+
+func firstLine(s string) string {
+	l, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	if len(l) > 160 {
+		l = l[:160]
+	}
+	return l
+}
+
+// pull is the secondary's side of Q-CLI-13: pin the primary's host key to the token's fingerprint, ask for the bundle over SSH, compare it with
+// what is here, write what is missing, verify by hash and tell the primary it is done.
+func (b *boot) pull(t Token) result {
+	c, m := b.c, b.m
+	refuse := func(f string, a ...any) result { return result{state: stRefused, detail: fmt.Sprintf(f, a...)} }
+
+	// where to connect: the token's HA address, or --primary (the HA link of this node may not be up before its takeover); either way the key is pinned
+	dest := t.Addr
+	if p := b.a.Str("primary"); p != "" {
+		dest = p
+	}
+	// the host key: scan, compare with the token's fingerprint, pin exactly that key for the connection
+	scan := c.ExecRaw(20*time.Second, apply.Cmd{Argv: []string{"ssh-keyscan", "-T", "10", "-t", "ed25519", dest}})
+	if scan.Err != nil {
+		return refuse("cannot read the SSH host key of %s: %s", dest, firstLine(scan.Err.Error()))
+	}
+	var blob string
+	for _, ln := range strings.Split(scan.Stdout, "\n") {
+		if typ, bl, ok := pubFields(ln, 1); ok && typ == "ssh-ed25519" {
+			blob = bl
+			break
+		}
+	}
+	got, err := Fingerprint(blob)
+	if blob == "" || err != nil {
+		return refuse("%s offered no ssh-ed25519 host key", dest)
+	}
+	if subtle.ConstantTimeCompare([]byte(got), []byte(t.FP)) != 1 {
+		return refuse("the SSH host key of %s is %s but the token says %s: refusing (a wrong host, or someone in between). Nothing was sent.", dest, got, t.FP)
+	}
+	if err := ensureDir(filepath.Dir(c.RP(stateDir)), 0o755); err != nil {
+		return refuse("%v", err)
+	}
+	if err := ensureDir(c.RP(stateDir), 0o700); err != nil {
+		return refuse("%v", err)
+	}
+	kh, err := os.CreateTemp(c.RP(stateDir), "known_hosts-")
+	if err != nil {
+		return refuse("%v", err)
+	}
+	defer os.Remove(kh.Name())
+	fmt.Fprintf(kh, "%s ssh-ed25519 %s\n", dest, blob)
+	kh.Close()
+	base := []string{"ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + kh.Name(), "-o", "GlobalKnownHostsFile=/dev/null",
+		"-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "ConnectTimeout=10"}
+	if id := b.a.Str("ssh-identity"); id != "" {
+		base = append(base, "-i", id)
+	}
+	base = append(base, b.a.Str("ssh-user")+"@"+dest)
+	ask := func(mode string) (string, error) {
+		r := c.ExecRaw(90*time.Second, apply.Cmd{Argv: append(append([]string{}, base...), "dmzctl bootstrap --export-pairing "+mode), Stdin: t.Nonce + "\n"})
+		if r.Err != nil {
+			why := firstLine(r.Stderr)
+			if why == "" {
+				why = firstLine(r.Err.Error())
+			}
+			return "", fmt.Errorf("the primary %s answered %q: %s", dest, mode, why)
+		}
+		return r.Stdout, nil
+	}
+
+	raw, err := ask("bundle")
+	if err != nil {
+		return refuse("%v", err)
+	}
+	var bd bundle
+	if json.Unmarshal([]byte(raw), &bd) != nil || bd.V != 1 {
+		return refuse("the primary sent an answer this dmzctl cannot read (different versions?)")
+	}
+	if bd.Vrid != m.Ha.Vrid || bd.VIP != m.Ha.VipLan.String() {
+		return refuse("the primary's vrid/vip.lan (%d, %s) differ from this node's (%d, %s)", bd.Vrid, bd.VIP, m.Ha.Vrid, m.Ha.VipLan)
+	}
+	if len(bd.Missing) > 0 {
+		return refuse("the primary has no key yet for tunnel(s) %s: let its bootstrap finish (the first apply makes them), then pair", strings.Join(bd.Missing, ", "))
+	}
+	have := map[string]bTunnel{}
+	for _, tn := range bd.Tunnels {
+		have[tn.Name] = tn
+	}
+	var ts []target
+	sec, err := base64.StdEncoding.DecodeString(bd.Secret)
+	if err != nil || vrrpValid(strings.TrimSpace(string(sec))) != nil {
+		return refuse("the primary's HA secret is not 1 to 8 characters")
+	}
+	ts = append(ts, target{key: "secret", label: "HA secret", path: c.RP(m.Ha.SecretFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sec)) + "\n"), flag: "rotate"})
+	if m.Ha.Shared != nil && m.Ha.Shared.SyncKeyFile != "" {
+		sk, err := base64.StdEncoding.DecodeString(bd.Sync)
+		if err != nil || syncValid(strings.TrimSpace(string(sk))) != nil {
+			return refuse("the primary sent no usable HA sync key (this node's config has a shared WAN)")
+		}
+		ts = append(ts, target{key: "sync", label: "HA sync key", path: c.RP(m.Ha.Shared.SyncKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sk)) + "\n"), flag: "rotate"})
+	}
+	names := map[string]bool{}
+	for _, tn := range m.Tunnels() {
+		names[tn.Name] = true
+		pk, ok := have[tn.Name]
+		if !ok {
+			return refuse("tunnel %s is in this node's config but not on the primary: the two gateway.yml files differ", tn.Name)
+		}
+		kd := c.RP(tn.KeyDir())
+		ts = append(ts, target{key: "tunnel/" + tn.Name + "/private", label: "key of tunnel " + tn.Name, path: filepath.Join(kd, "private.key"), mode: 0o600, data: []byte(pk.Private + "\n"), flag: "replace-keys"},
+			target{key: "tunnel/" + tn.Name + "/public", label: "public key of tunnel " + tn.Name, path: filepath.Join(kd, "public.key"), mode: 0o644, data: []byte(pk.Public + "\n"), flag: "replace-keys"})
+	}
+	for n := range have {
+		if !names[n] {
+			return refuse("tunnel %s is on the primary but not in this node's config: the two gateway.yml files differ", n)
+		}
+	}
+	// compare before writing anything: a conflict stops the whole pull
+	var writes []target
+	for _, tg := range ts {
+		cur, err := os.ReadFile(tg.path)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			writes = append(writes, tg)
+		case err != nil:
+			return refuse("%v", err)
+		case sum(cur) == sum(tg.data):
+		case !b.a.Bool(tg.flag):
+			return refuse("%s (%s) differs from the primary's and is not replaced. If this node's is the mistake, run again with --%s (the old file is backed up first).", tg.label, tg.path, flagName(tg.flag))
+		default:
+			writes = append(writes, tg)
+		}
+	}
+	var done []string
+	for _, tg := range writes {
+		bk, err := backup(c, tg.path)
+		if err != nil {
+			return refuse("cannot back up %s: %v", tg.path, err)
+		}
+		if strings.HasPrefix(tg.key, "tunnel") { // /etc/dmz/wg and /etc/dmz/wg/<tunnel>: 0700, as the apply makes them (R-APPLY-35)
+			if err := ensureDir(filepath.Dir(filepath.Dir(tg.path)), 0o700); err != nil || ensureDir(filepath.Dir(tg.path), 0o700) != nil {
+				return refuse("cannot create %s", filepath.Dir(tg.path))
+			}
+		} else if err := ensureDir(filepath.Dir(tg.path), 0o755); err != nil {
+			return refuse("%v", err)
+		}
+		if err := atomicWrite(tg.path, tg.data, tg.mode); err != nil {
+			return refuse("cannot write %s: %v", tg.path, err)
+		}
+		d := tg.label
+		if bk != "" {
+			d += " (old one in " + bk + ")"
+		}
+		done = append(done, d)
+	}
+	// verify: read the files back and compare their hashes with the ones the primary computes from its own
+	hraw, err := ask("hashes")
+	if err != nil {
+		return refuse("written, but %v", err)
+	}
+	var theirs map[string]string
+	if json.Unmarshal([]byte(hraw), &theirs) != nil {
+		return refuse("written, but the primary's hashes cannot be read")
+	}
+	mine := map[string]string{}
+	var bad []string
+	for _, tg := range ts {
+		cur, err := os.ReadFile(tg.path)
+		if err != nil {
+			return refuse("cannot read back %s: %v", tg.path, err)
+		}
+		mine[tg.key] = sum(cur)
+		if theirs[tg.key] != mine[tg.key] {
+			bad = append(bad, tg.key)
+		}
+	}
+	if len(bad) > 0 {
+		sort.Strings(bad)
+		return refuse("NOT identical to the primary's: %s (the two nodes would disagree: do not apply)", strings.Join(bad, ", "))
+	}
+	if _, err := ask("done"); err != nil {
+		fmt.Fprintf(c.Stderr, "note: the primary was not told the pairing is done (%v); its token stays valid until it expires\n", err)
+	}
+	rec, _ := json.Marshal(joined{Addr: t.Addr, FP: t.FP, At: nowUnix(c), Hashes: mine})
+	if err := atomicWrite(c.RP(joinedPath), rec, 0o600); err != nil {
+		return refuse("%v", err)
+	}
+	b.verdict(t)
+	detail := fmt.Sprintf("paired with %s: %d file(s) identical (sha256 compared)", t.Addr, len(ts))
+	st := stOK
+	if len(done) > 0 {
+		st = stChanged
+		detail = fmt.Sprintf("paired with %s: wrote %s; %d file(s) identical (sha256 compared)", t.Addr, strings.Join(done, ", "), len(ts))
+	}
+	return result{state: st, detail: detail}
+}
+
+func flagName(f string) string {
+	if f == "rotate" {
+		return "rotate-ha-secret"
+	}
+	return f
+}
+
+// verdict checks the link to the primary and shows the HA state, once the files are in place.
+func (b *boot) verdict(t Token) {
+	c := b.c
+	r := c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"ping", "-c1", "-W1", t.Addr}})
+	if r.Err != nil {
+		c.Printf("  note: the HA link does not answer yet: %s is not reachable from here (cabling, the ha: address, or the interface is not up before the takeover)\n", t.Addr)
+	} else {
+		c.Printf("  the HA link answers: %s is reachable\n", t.Addr)
+	}
+	if managed, _ := host.Managed(c); managed {
+		if err := ha.Status(c, b.m); err != nil {
+			c.Printf("  note: dmzctl ha status: %v\n", err)
+		}
+	} else {
+		c.Println("  VRRP and conntrackd are not running yet: after the takeover and the first apply, `dmzctl ha status` shows the pair")
+	}
+}

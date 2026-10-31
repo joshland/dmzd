@@ -155,6 +155,9 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 	return 0
 }
 
+// Status prints what `dmzctl ha status` prints for a loaded model (used by `dmzctl bootstrap` to verify a pair).
+func Status(c *cli.Ctx, m *model.Model) error { return status(c, m) }
+
 func status(c *cli.Ctx, m *model.Model) error {
 	addrs, err := localAddresses(c)
 	if err != nil {

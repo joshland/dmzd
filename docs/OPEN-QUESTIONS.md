@@ -113,3 +113,5 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-27 | [Q-VAL-9](decision/Q-VAL-9.md) | Name collisions after normalisation | Validate normalised names for collisions and interface-name lengths. |
 | 2026-10-31 | [Q-HA-6](decision/Q-HA-6.md) | Should the BACKUP node keep site-to-site WireGuard peers quiet, so the partner does not follow the backup's address? | Option A: the VRRP MASTER holds the site peers (schema v2, dmzd only; DEVIATIONS.md) |
 | 2026-10-31 | [Q-HA-7](decision/Q-HA-7.md) | A road-warrior client does not re-handshake with the new HA master: who restarts it? | Option A: `dmz-client watch` restarts a stalled handshake; more defects are triaged from real-world testing |
+| 2026-10-31 | [Q-CLI-12](decision/Q-CLI-12.md) | `dmzctl bootstrap`: what does it cover | node + HA pair, on top of `dmzctl host`; every step skips if done, every change backed up first |
+| 2026-10-31 | [Q-CLI-13](decision/Q-CLI-13.md) | `dmzctl bootstrap`: how the HA secret and shared keys reach the secondary | pairing token (no secret in it) + SSH with the host key pinned to the token's fingerprint |

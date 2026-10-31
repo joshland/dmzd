@@ -33,6 +33,9 @@ On the box, as root, ideally on its console (or with a second SSH session open):
 - `takeover` arms a timer first. If anything fails, or you do not confirm in time, the box goes back to NetworkManager by itself (`/usr/lib/dmz/takeover-rollback.sh`).
 - `dmzctl host check` lists what is left to fix: NetworkManager or netctl active, a missing tool, a docker daemon (it installs firewall rules of its own; on a firewall run `systemctl mask --now docker.service docker.socket`).
 
+Instead of the three commands above, `dmzctl bootstrap` does them in order and goes on for an HA pair: [BOOTSTRAP.md](BOOTSTRAP.md). Two nodes: [HA-SETUP.md](HA-SETUP.md); changing a secret or key
+later: [KEY-ROTATION.md](KEY-ROTATION.md).
+
 ## 4. Run the daemon
 
     systemctl enable --now dmzd          # /run/dmz/dmzd.sock, root only; starts only when /etc/dmz/gateway.yml exists

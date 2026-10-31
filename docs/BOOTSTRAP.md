@@ -1,0 +1,115 @@
+# dmzctl bootstrap
+
+`dmzctl bootstrap` takes a base-installed Arch box, or both boxes of an HA pair, up to the first apply. It sits on top of `dmzctl host check|adopt|takeover|confirm`
+([INSTALL.md](INSTALL.md)) and adds what an HA pair needs before the first apply: the VRRP secret, the shared tunnel keys and the pairing of the two nodes
+(decisions [Q-CLI-12](decision/Q-CLI-12.md) and [Q-CLI-13](decision/Q-CLI-13.md)).
+
+Three promises:
+
+- **Idempotent.** Every step looks first and says `ok` (already done), `changed`, `would change` (a plan) or `refused`. A second run changes nothing and runs nothing that changes the machine.
+- **Repeatable.** A run that stopped half-way continues on the next run. There is no hidden state: only the config, the secret and key files, and the files under `/var/lib/dmz/bootstrap`.
+- **Safe.** `--dry-run` writes nothing, the plan is shown and asked about before anything happens, only one run at a time, every write is atomic, every replaced file is copied to `/var/lib/dmz/backup` first, and a secret or key is never replaced unless you ask.
+
+## The steps
+
+| Step | What it checks or does | Refuses when |
+|---|---|---|
+| `preflight` | the read-only checks of `dmzctl host check` | not Arch, a missing tool (`nft ip wg conntrack ethtool`), netctl active |
+| `config` | `gateway.yml` exists. If not, writes a draft from the running network (`host adopt`) and **stops** so you can review it | never overwrites an existing file |
+| `validate` | the config validates; `--role` agrees with it; this node's own HA address is not `ha.peer` | an invalid config, a role mismatch |
+| `secrets` | primary: creates the HA secret (and, with a shared WAN, the HA sync key) if missing. Secondary: needs `--join` (below) or a secret already in place | a secret file readable by others or not owned by root, a secret that is not 1 to 8 characters (sync key: at least 32) |
+| `takeover` | `dmzctl host takeover` (NetworkManager off, systemd-networkd on, config applied, a dead-man timer) unless already done or `--no-takeover` | the takeover fails (it rolls back by itself) |
+| `pairing` | HA primary: issues a pairing token | no ed25519 SSH host key |
+
+The tunnel keys (`/etc/dmz/wg/<tunnel>/`) are made by the first apply on the primary (R-APPLY-35), which the takeover runs. Bootstrap does not make them; it carries them to the
+secondary before the secondary's own first apply, so that both nodes hold the same key.
+
+`dmzctl host confirm` stays yours. Bootstrap tells you when it is due and never confirms for you.
+
+## One node
+
+    dmzctl bootstrap --dry-run         # the plan; nothing is written
+    dmzctl bootstrap                   # shows the plan, asks, does it
+    dmzctl host confirm                # within 10 minutes, once you can still reach the box
+
+With no `/etc/dmz/gateway.yml` the first run writes a draft and stops. Edit it, then run the same command again. Run it a third time and it says `nothing to do`.
+
+## An HA pair
+
+Prepare both `gateway.yml` files first ([HA-SETUP.md](HA-SETUP.md)): the same `vrid`, `vip` and `peer`/`interface` addresses mirrored, `role: primary` on one and `role: secondary` on the other.
+
+On the primary:
+
+    dmzctl bootstrap
+    dmzctl host confirm
+
+It creates `ha.auth_pass_file`, takes over, applies (which makes the tunnel keys) and prints a pairing token valid for 30 minutes (`--ttl`). The token holds the primary's HA address, the
+SHA-256 fingerprint of its SSH host key, an expiry and a random nonce. **No secret is in it.**
+
+On the secondary:
+
+    dmzctl bootstrap --join dmzpair1.…
+
+`--join` connects over SSH to the primary, with the host key **pinned** to the fingerprint in the token (a different key is a hard refusal, there is never a prompt), asks for the secret
+and the keys through a fixed command on the primary (`dmzctl bootstrap --export-pairing`; the nonce goes on stdin), writes them with the rules above, and then verifies:
+
+- both nodes hold identical content (sha256 compared; the contents are never printed);
+- the token's `vrid` and `vip.lan` match this node's config, and its address is this node's `ha.peer`;
+- the HA link answers (`ping`), and, once the takeover is done, `dmzctl ha status` is shown.
+
+Then it carries on with the takeover. `dmzctl host confirm` here too, and `dmzctl ha status` on both.
+
+What it needs: root on both nodes, and an SSH key of the secondary's root accepted by the primary's root (`PermitRootLogin prohibit-password` is enough; it never asks for a password: `BatchMode=yes`).
+Use `--ssh-user` and `--ssh-identity FILE` for another account or key. The secondary must reach the primary before its own takeover, when the HA NIC may not have its address yet: either give it
+an address by hand (`ip addr add 192.168.255.2/30 dev <ha nic>; ip link set <ha nic> up`) or use `--primary ADDR` to connect to the primary's management address (the host key is pinned all the same).
+
+Once the primary heard `done`, the token is spent. A rerun of the same `--join` command says `ok` and does not contact the primary, as long as the files are as the join wrote them.
+
+## Flags
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | the plan only; nothing is written or run (not even the lock file) |
+| `--yes`, `-y` | do not ask before applying the plan |
+| `--role standalone\|primary\|secondary` | checked against `gateway.yml`; default is what it says |
+| `--no-takeover` | leave NetworkManager and the interfaces alone (the apply will refuse until `host takeover`) |
+| `--window MIN` | minutes the takeover waits for `host confirm` (1 to 60, default 10) |
+| `--join TOKEN` | secondary: pull the secret and the keys from the primary |
+| `--primary ADDR` | with `--join`: connect to this address instead of the token's HA address |
+| `--ssh-user USER`, `--ssh-identity FILE` | with `--join`: the account and key on the primary |
+| `--rotate-ha-secret` | replace the HA secret (on the primary, a new one; with `--join`, the secondary takes the primary's); the old file is backed up. On the primary it also voids the old token. [KEY-ROTATION.md](KEY-ROTATION.md) |
+| `--replace-keys` | with `--join`: replace tunnel keys here that differ from the primary's; the old files are backed up |
+| `--new-token`, `--ttl MIN` | primary: issue another token (after one was used, or to pair another node); how long it lives (1 to 1440 minutes, default 30) |
+| `-c FILE` | the `gateway.yml` (before `bootstrap`: `dmzctl -c FILE bootstrap`) |
+
+## Re-running and recovering
+
+- Stopped half-way, for any reason: fix the cause (the message says what) and run the same command again. Steps already done say `ok`.
+- A takeover that was not confirmed rolls back by itself (`dmz-takeover-rollback`); run bootstrap again to take over again.
+- Two runs at once: the second is refused (`/run/dmz/bootstrap.lock`; the lock disappears with the process).
+- A replaced file is in `/var/lib/dmz/backup/` (directory 0700, copies 0600) as `<dir>-<file>.<UTC time>`.
+- A token expired or spent: on the primary `dmzctl bootstrap --new-token`.
+- Exit status: 0 for done, nothing to do, or "stopped for you to review the draft"; 1 for a refusal or a failure.
+
+## What it never does
+
+- Overwrite `gateway.yml`, an existing HA secret or an existing tunnel key without the flag that says so.
+- Print a secret or key: not in the output, not in the token, not on a command line, not in an error.
+- Confirm the takeover, enable the daemon, open the API listener or create API tokens ([INSTALL.md](INSTALL.md) steps 4 and after).
+- Change addresses, roles or the shared parts of either `gateway.yml`.
+- Apply a pairing whose files differ from the primary's: a hash mismatch is a refusal ("do not apply").
+- Guess: a contradiction (peer address equals this node's, `--join` on a primary, `vrid` or `vip.lan` different between the nodes, different tunnels on the two nodes) is a refusal.
+
+## Files
+
+| Path | Written by | Mode |
+|---|---|---|
+| `/etc/dmz/ha.secret` (`ha.auth_pass_file`) | primary: bootstrap; secondary: `--join` | 0600 |
+| `ha.sync_key_file` (shared WAN) | the same | 0600 |
+| `/etc/dmz/wg/<tunnel>/private.key`, `public.key` | primary: the apply; secondary: `--join` | 0600, 0644 (directories 0700) |
+| `/var/lib/dmz/bootstrap/pairing.json` | primary: the token and whether it was used | 0600 (directory 0700) |
+| `/var/lib/dmz/bootstrap/joined.json` | secondary: what it was paired with and the hashes of what it wrote | 0600 |
+| `/var/lib/dmz/backup/` | any replaced file | 0700 |
+| `/run/dmz/bootstrap.lock` | the lock | 0600 |
+
+Not verified on a rig yet: the takeover through bootstrap on real hardware and a pairing over a real HA link. The unit tests run both nodes in process with a fake `ssh`.
