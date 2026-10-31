@@ -100,6 +100,8 @@ func journalRunner(e *env) {
 	e.run.On("journalctl", apply.Result{Stdout: strings.Join(dnsLines, "\n") + "\n"})
 }
 
+// TestHistory reads journalctl -t dmz-dns lines (--since default 1h) and applies --client, --name and --failed.
+// R-LOG-7
 func TestHistory_RCLI22(t *testing.T) {
 	e := setup(t, "")
 	journalRunner(e)
@@ -156,6 +158,7 @@ func TestTop_RCLI22(t *testing.T) {
 	}
 }
 
+// R-DNS-21: dumpStats() through the console and kresctl metrics, no console is not an error.
 func TestStats_RCLI22(t *testing.T) {
 	e := setup(t, "")
 	dump := "acl-drops                          \t          1    latency-tcp-avg100                 \t          0.0\n" +
@@ -296,6 +299,7 @@ func rawOverrides(t *testing.T, e *env) *config.Map {
 
 func dumpOf(v any) string { s, _ := cli.Dump(v); return strings.TrimPrefix(s, cli.EditHeader) }
 
+// R-DNS-19: a host override edits gateway.yml, writes the data file (0644) and runs dmzReload(), no apply.
 func TestHostAdd_RCLI22(t *testing.T) {
 	e := overrideEnv(t)
 	if rc := e.do("dns", "override", "host", "add", "Wiki.Office.Example.Net.", "10.20.0.7"); rc != 0 {
@@ -449,6 +453,7 @@ func TestListEmpty_RCLI22(t *testing.T) {
 	}
 }
 
+// R-DNS-19: a reload that does not start with `reloaded` puts the previous data file back.
 func TestRefusedReloadPutsFileBack_RCLI22(t *testing.T) {
 	e := overrideEnv(t)
 	os.WriteFile(DataFile, []byte("-- old table\n"), 0o644)
@@ -496,6 +501,7 @@ func TestWriteFailure_RCLI22(t *testing.T) {
 	}
 }
 
+// R-DNS-19: the HA hint line after an override.
 func TestHAHint_RCLI22(t *testing.T) {
 	e := setup(t, "gateway-ha-vpn.yml")
 	e.run.On("dnsdist", apply.Result{Stdout: reloadOK})
@@ -526,6 +532,7 @@ func ls(ip, host string, cltt int64, state int) dhcp.Lease {
 	return dhcp.Lease{IP: ip, Hostname: host, CLTT: cltt, ValidLft: 3600, State: state}
 }
 
+// R-DNS-23: the lease-name rules (zone, label, configured names, last committed lease wins).
 func TestLeaseNames_RDNS(t *testing.T) {
 	m := exampleModel(t)
 	const n = 1_000_000
@@ -650,6 +657,7 @@ func keaDial(leases []dhcp.Lease) dhcp.Dialer {
 	}
 }
 
+// R-DNS-23: --sync writes dns-leases.lua and runs dmzReload().
 func TestLeasesCommand_RCLI22(t *testing.T) {
 	e := setup(t, "gateway-dns.yml")
 	old := dhcp.Dial

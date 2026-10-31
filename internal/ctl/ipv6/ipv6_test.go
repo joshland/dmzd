@@ -97,6 +97,7 @@ func readStateT(t *testing.T, e *env) map[string]any {
 	return m
 }
 
+// R-HE-6: update calls the broker once, repoints the tunnel, records state, never leaks the key.
 func TestUpdate_RHE6(t *testing.T) {
 	e, calls, _ := setup(t, "gateway-6in4.yml")
 	ipRunner(e, "198.51.100.7", "any")
@@ -127,6 +128,8 @@ func (e *env) read(rel string) string {
 	return string(b)
 }
 
+// R-HE-6: --if-changed skips an unchanged address and retries after a failure.
+// R-SEC-12: a broker answer with a terminal escape is stored escaped and clipped.
 func TestUpdateIfChanged_RHE6(t *testing.T) {
 	e, calls, answer := setup(t, "gateway-6in4.yml")
 	ipRunner(e, "198.51.100.7", "198.51.100.7")
@@ -163,6 +166,9 @@ func TestUpdateIfChanged_RHE6(t *testing.T) {
 	}
 }
 
+// R-HE-6, R-HE-5: under HA only the MASTER updates the broker, with myip=<WAN VIP>.
+// TestUpdateHA: on an HA node that is not MASTER, update prints the broker notice on stdout (exit 0) and calls nothing.
+// R-CLI-27
 func TestUpdateHA_RHE6(t *testing.T) {
 	for _, st := range []string{"BACKUP", "FAULT", "STOP", ""} {
 		e, calls, _ := setup(t, "gateway-ha-6in4.yml")
@@ -198,6 +204,9 @@ func TestUpdateHA_RHE6(t *testing.T) {
 	}
 }
 
+// R-HE-6, R-SEC-16: the password file is refused when open-through-symlink, mode 0644 or empty, naming the file.
+// TestUpdateErrors: without a 6in4 tunnel the command fails with the stated message.
+// R-CLI-27
 func TestUpdateErrors_RHE6(t *testing.T) {
 	e, _, _ := setup(t, "gateway-6in4.yml")
 	ipRunner(e, "198.51.100.7", "any")
@@ -229,12 +238,14 @@ func TestUpdateErrors_RHE6(t *testing.T) {
 	}
 }
 
+// R-SEC-2: the fetch refuses any scheme but https.
 func TestFetchRefusesHTTP_RHE6(t *testing.T) {
 	if _, err := fetch("http://example.invalid/x", "u", "p"); err == nil || err.Error() != "the update URL must be https://" {
 		t.Errorf("%v", err)
 	}
 }
 
+// R-SEC-2: no redirect is followed and credentials never reach another URL.
 func TestFetchNoRedirect_RHE6(t *testing.T) {
 	var auth string
 	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { auth = r.Header.Get("Authorization") }))

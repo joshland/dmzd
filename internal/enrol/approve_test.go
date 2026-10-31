@@ -33,6 +33,8 @@ func str(s string) *string { return &s }
 
 func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
 
+// TestAllocateIP checks the free-address allocation of the client tunnel.
+// R-VPN-27
 func TestAllocateIP_RVPN27(t *testing.T) {
 	for _, c := range []struct {
 		tunnel string
@@ -73,6 +75,8 @@ func docOf(t *testing.T, yaml string) any {
 	return d
 }
 
+// TestFreeSubnet checks the pools (transit top down, tunnel and site bottom up), the used networks and the exhaustion error.
+// R-VPN-27
 func TestFreeSubnet_RVPN27(t *testing.T) {
 	for _, c := range []struct {
 		name, yaml string
@@ -101,6 +105,8 @@ func TestFreeSubnet_RVPN27(t *testing.T) {
 	}
 }
 
+// TestFreePort checks the first free listen port from 51820.
+// R-VPN-27
 func TestFreePort_RVPN27(t *testing.T) {
 	d := docOf(t, "vpn: {a: {tunnels: [{name: x, listen_port: 51820}, {name: y, listen_port: 51821}, {name: z, listen_port: 51823}]}}")
 	if got := FreePort(d, BasePort); got != 51822 {
