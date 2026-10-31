@@ -367,9 +367,10 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         kick = L.Prober(lambda: "up" if L.ping_stats("10.99.0.1", 1, wait=1)[1] else None, 1.0)   # keeps the road warrior's tunnel carrying traffic
         kick.start()
         wglog = []
+        L.sh("rm -f /tmp/xr-cli2.txt; (timeout 150 tcpdump -nn -l -i ens18 'udp and dst port 51820' > /tmp/xr-cli2.txt 2>&1 &); sleep 1", timeout=20)
         def _wglog():
             while time.time() - t0 < WINDOW - 5:
-                o = L.sh("wg show wgr0 latest-handshakes endpoints transfer 2>&1 | tr '\\t\\n' '  '", timeout=10)[1].strip()
+                o = L.sh("for w in latest-handshakes endpoints transfer; do wg show wgr0 $w 2>&1; done | tr '\\t\\n' '  '", timeout=10)[1].strip()
                 wglog.append(f"+{time.time() - t0:.0f}s {o[-200:]}")
                 time.sleep(5)
         threading.Thread(target=_wglog, daemon=True).start()
@@ -425,6 +426,9 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         time.sleep(max(0, WINDOW - (time.time() - t0)))
     time.sleep(max(0, WINDOW - (time.time() - t0)))
     if n == "cli2":
+        out = L.sh("echo \"cli2 sent to the VIP: $(grep -c UDP /tmp/xr-cli2.txt) packets; handshake initiations (148): $(grep -c 'length 148' /tmp/xr-cli2.txt)\"; "
+                   "grep UDP /tmp/xr-cli2.txt | awk '{split($1,a,\":\"); b=int((a[2]*60+a[3])/5)*5; n[b\" \"$NF]++} END {for (k in n) print k, n[k]}' | sort -n | head -80", timeout=20)[1]
+        print(f"::group::cli2 packets to the VIP over its ens18 ({label}): 5 s bucket, length, count\n{out}\n::endgroup::", flush=True)
         print("::group::cli2 road-warrior tunnel counters every 5 s (latest-handshake epoch, endpoint, rx tx)\n" + "\n".join(wglog) + "\n::endgroup::", flush=True)
     if kick:
         kick.stop()
