@@ -24,6 +24,7 @@ import base64
 import copy
 import os
 import re
+import threading
 import time
 
 import rigcfg
@@ -365,6 +366,13 @@ def timeline(ctx, label, start_fn, end_fn, limit):
     if n == "cli2":
         kick = L.Prober(lambda: "up" if L.ping_stats("10.99.0.1", 1, wait=1)[1] else None, 1.0)   # keeps the road warrior's tunnel carrying traffic
         kick.start()
+        wglog = []
+        def _wglog():
+            while time.time() - t0 < WINDOW - 5:
+                o = L.sh("wg show wgr0 latest-handshakes endpoints transfer 2>&1 | tr '\\t\\n' '  '", timeout=10)[1].strip()
+                wglog.append(f"+{time.time() - t0:.0f}s {o[-200:]}")
+                time.sleep(5)
+        threading.Thread(target=_wglog, daemon=True).start()
     if n == "hosta":
         time.sleep(10)
         start_fn(ctx)
@@ -381,8 +389,8 @@ def timeline(ctx, label, start_fn, end_fn, limit):
               "hosta has a fresh handshake with hostc after taking the address back")
     elif n == "hostb":
         # what reaches this node while it is MASTER: ARP (does the router learn the VIP?) and the road warrior's WireGuard port
-        L.sh("rm -f /tmp/xr-dump.txt /tmp/xr-veth.txt; (timeout 70 tcpdump -nn -l -e -i ens18 'arp or udp port 51820' > /tmp/xr-dump.txt 2>&1 &); "
-             "(timeout 70 tcpdump -nn -l -i vh-remote 'udp port 51820' > /tmp/xr-veth.txt 2>&1 &); sleep 1", timeout=20)
+        L.sh("rm -f /tmp/xr-dump.txt /tmp/xr-veth.txt; (timeout 140 tcpdump -nn -l -e -i ens18 'arp or udp port 51820' > /tmp/xr-dump.txt 2>&1 &); "
+             "(timeout 140 tcpdump -nn -l -i vh-remote 'udp port 51820' > /tmp/xr-veth.txt 2>&1 &); sleep 1", timeout=20)
         time.sleep(26)
         st = B.ha_state(ctx.dut)[0]
         t.rec(f"{label}.takeover", "PASS" if st == "MASTER" else "FAIL", f"hostb is {st} while hosta is down")
@@ -395,6 +403,8 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         ok = wait_handshake("remote", "wgr0", limit + RW_EXTRA, newer_than=moved)
         if not ok:
             diag(ctx, f"{label}-no-rw-handshake")
+        t.rec(f"{label}.handshake-rw", "PASS" if ok else "FAIL", "the new master has a fresh handshake with the road warrior (cli2 drives traffic)")
+        time.sleep(max(0, DOWN + 10 + 8 - (time.time() - t0)))      # until hosta is about to return: the capture covers all of hostb's time as MASTER
         out = L.sh("echo \"handshake initiations (148 bytes) from cli2: $(grep -c 'UDP, length 148' /tmp/xr-dump.txt), responses sent (92 bytes): $(grep -c 'UDP, length 92' /tmp/xr-dump.txt)\"; grep -c 'UDP' /tmp/xr-dump.txt; grep -c -i 'arp' /tmp/xr-dump.txt; grep -i 'arp' /tmp/xr-dump.txt | head -12 | cut -c1-200; "
                    "grep UDP /tmp/xr-dump.txt | awk '{print $1, $NF, $(NF-3)}' | head -60", timeout=20)[1]
         out2 = L.sh("echo '-- on vh-remote (udp/51820 packets, count):'; grep -c UDP /tmp/xr-veth.txt; grep UDP /tmp/xr-veth.txt | head -4 | cut -c1-160; "
@@ -404,7 +414,6 @@ def timeline(ctx, label, start_fn, end_fn, limit):
                     "echo '-- listening udp in the remote namespace'; ip netns exec remote ss -ulnp 2>&1 | head -5", timeout=30)[1]
         print(f"::group::capture {label} hostb: the road warrior's packets past ens18\n{out2}\n::endgroup::", flush=True)
         print(f"::group::capture {label} hostb: ens18 ARP and udp/51820 while MASTER (counts: udp, arp)\n{out}\n::endgroup::", flush=True)
-        t.rec(f"{label}.handshake-rw", "PASS" if ok else "FAIL", "the new master has a fresh handshake with the road warrior (cli2 drives traffic)")
         time.sleep(max(0, WINDOW - (time.time() - t0)))
         t.rec(f"{label}.back", "PASS" if B.wait_state(ctx.dut, "BACKUP", 30) == "BACKUP" else "FAIL", "hostb went back to BACKUP")
     else:
@@ -415,6 +424,8 @@ def timeline(ctx, label, start_fn, end_fn, limit):
             diag(ctx, f"{label}-hosta-back")
         time.sleep(max(0, WINDOW - (time.time() - t0)))
     time.sleep(max(0, WINDOW - (time.time() - t0)))
+    if n == "cli2":
+        print("::group::cli2 road-warrior tunnel counters every 5 s (latest-handshake epoch, endpoint, rx tx)\n" + "\n".join(wglog) + "\n::endgroup::", flush=True)
     if kick:
         kick.stop()
         kick.join(timeout=5)
