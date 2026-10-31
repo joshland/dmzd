@@ -366,14 +366,16 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         diag(ctx, f"{label}-down")
         st = B.ha_state(ctx.dut)[0]
         t.rec(f"{label}.hosta-state", "PASS" if st in ("BACKUP", "FAULT", "STOP", None) else "FAIL", f"hosta after taking it down: {st}")
+        back = time.time() - 2       # the handshake follows the address (the peers are re-added when hosta becomes MASTER): stamp before it returns
         end_fn(ctx)
         B.wait_state(ctx.dut, "MASTER", 40)
         diag(ctx, f"{label}-preempt")
         t.rec(f"{label}.preempt", "PASS" if B.ha_state(ctx.dut)[0] == "MASTER" else "FAIL", "hosta took the addresses back (preempt)")
-        back = time.time()
         t.rec(f"{label}.handshake-back", "PASS" if wait_handshake("s2s", TUN["A"], limit + 5, newer_than=back) else "FAIL",
               "hosta has a fresh handshake with hostc after taking the address back")
     elif n == "hostb":
+        # what reaches this node while it is MASTER: ARP (does the router learn the VIP?) and the road warrior's WireGuard port
+        L.sh("rm -f /tmp/xr-dump.txt; (timeout 70 tcpdump -nn -l -e -i ens18 'arp or udp port 51820' > /tmp/xr-dump.txt 2>&1 &); sleep 1", timeout=20)
         time.sleep(26)
         st = B.ha_state(ctx.dut)[0]
         t.rec(f"{label}.takeover", "PASS" if st == "MASTER" else "FAIL", f"hostb is {st} while hosta is down")
@@ -386,6 +388,9 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         ok = wait_handshake("remote", "wgr0", limit + 20, newer_than=moved)
         if not ok:
             diag(ctx, f"{label}-no-rw-handshake")
+        out = L.sh("grep -c 'UDP' /tmp/xr-dump.txt; grep -c -i 'arp' /tmp/xr-dump.txt; grep -i 'arp' /tmp/xr-dump.txt | head -12 | cut -c1-200; "
+                   "grep UDP /tmp/xr-dump.txt | head -6 | cut -c1-200", timeout=20)[1]
+        print(f"::group::capture {label} hostb: ens18 ARP and udp/51820 while MASTER (counts: udp, arp)\n{out}\n::endgroup::", flush=True)
         t.rec(f"{label}.handshake-rw", "PASS" if ok else "FAIL", "the new master has a fresh handshake with the road warrior (cli2 drives traffic)")
         time.sleep(max(0, WINDOW - (time.time() - t0)))
         t.rec(f"{label}.back", "PASS" if B.wait_state(ctx.dut, "BACKUP", 30) == "BACKUP" else "FAIL", "hostb went back to BACKUP")
