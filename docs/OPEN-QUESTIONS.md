@@ -115,3 +115,5 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-31 | [Q-HA-7](decision/Q-HA-7.md) | A road-warrior client does not re-handshake with the new HA master: who restarts it? | Option A: `dmz-client watch` restarts a stalled handshake; more defects are triaged from real-world testing |
 | 2026-10-31 | [Q-CLI-12](decision/Q-CLI-12.md) | `dmzctl bootstrap`: what does it cover | node + HA pair, on top of `dmzctl host`; every step skips if done, every change backed up first |
 | 2026-10-31 | [Q-CLI-13](decision/Q-CLI-13.md) | `dmzctl bootstrap`: how the HA secret and shared keys reach the secondary | pairing token (no secret in it) + SSH with the host key pinned to the token's fingerprint |
+| 2026-10-31 | [Q-PKG-2](decision/Q-PKG-2.md) | where the downloadable builds live | release attachments, the Arch registry and the generic registry (all three) |
+| 2026-10-31 | [Q-PKG-3](decision/Q-PKG-3.md) | what approving a build means | a draft release the owner publishes |

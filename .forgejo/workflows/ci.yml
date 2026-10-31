@@ -1,0 +1,67 @@
+# Regression CI: runs on every push to master, every pull request and by hand, in Docker on the `docker` runner (the one build-packages uses).
+# It never touches the rig: the rig workflows (rig-*.yml) are dispatch-only, run on other runners, and nothing here may use their labels.
+# The steps live in packaging/ci/regress.sh (run in an Arch container, as build-packages does); this file only picks the step per job.
+name: ci
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: docker
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: gofmt, vet, staticcheck, tests with -race
+        run: docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh check
+
+  provider:
+    runs-on: docker
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: the Terraform provider (vet, tests)
+        run: docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh provider
+
+  freshness:
+    runs-on: docker
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: generated files are current (docs/TEST-MAP.md, the rig workflows)
+        run: docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh freshness
+
+  python:
+    runs-on: docker
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # tests/test_rig_dmzd.py and two tests of tests/test_rig_suite.py need a built dmzctl under /var/lib/dmz-rig and the formula's `dmz` module;
+      # a clean container has neither (they fail the same way on a clean checkout), so regress.sh skips exactly those, with the reason in the script.
+      - name: python tests (workflow, release and rig-tooling unit tests)
+        run: docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh python
+
+  vuln:
+    runs-on: docker
+    timeout-minutes: 15
+    # report-only: govulncheck fetches its database from vuln.go.dev, so a network failure there must not fail the build. A finding is still visible in the log.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: govulncheck (report only)
+        run: docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh vuln
+
+  summary:
+    runs-on: docker
+    needs: [check, provider, freshness, python]
+    if: ${{ always() }}
+    steps:
+      - name: result
+        run: |
+          echo "check: ${{ needs.check.result }}  provider: ${{ needs.provider.result }}  freshness: ${{ needs.freshness.result }}  python: ${{ needs.python.result }}"
+          [ "${{ needs.check.result }}" = success ] && [ "${{ needs.provider.result }}" = success ] \
+            && [ "${{ needs.freshness.result }}" = success ] && [ "${{ needs.python.result }}" = success ]

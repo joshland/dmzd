@@ -4,7 +4,7 @@ Arch Linux is the only supported platform. Start from a base install with workin
 
 ## 1. Get the packages
 
-CI builds them (`.forgejo/workflows/build-packages.yml`, runner git-ci-0): the artifact `dmzd-arch` holds `dmzd`, `dmzd-features`, `terraform-provider-dmz` and `SHA256SUMS`. Or build them yourself:
+Released builds are downloadable from the Firewallers organization (release attachments, the Arch registry, the generic registry: [RELEASING.md](RELEASING.md), [CI.md](CI.md)). CI also builds them (`.forgejo/workflows/build-packages.yml`, runner git-ci-0): the artifact `dmzd-arch` holds `dmzd`, `dmzd-features`, `terraform-provider-dmz` and `SHA256SUMS`. Or build them yourself:
 
     git clone https://git.ashbyte.com/Firewallers/dmzd && cd dmzd/packaging/arch && makepkg -s      # or: packaging/build.sh arch (in a container)
 

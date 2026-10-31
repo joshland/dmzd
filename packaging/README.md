@@ -12,7 +12,7 @@ dmzd is packaged for Arch, Debian, Ubuntu, Fedora and CentOS Stream 9. Each buil
 | `docker/` | one `Dockerfile.<distro>` per target; each installs the build tools and the official Go tarball (`--build-arg GO_VERSION=`; go.mod needs Go 1.27, newer than any distribution ships), builds, and leaves the packages in `/out` |
 | `check-deps.sh` | asks the distribution's package manager whether every name in its `deps.tsv` column resolves |
 | `build.sh` | builds one or all targets with docker (or podman) |
-| `ci/release.yml` | release workflow skeleton, not active |
+| `ci/` | the scripts the CI workflows call (`regress.sh`, `check-tag.sh`, `build-binaries.sh`, `release.sh`) |
 
 ## Package sets
 
@@ -46,8 +46,9 @@ binaries and the base dependencies; `dmzctl apply` refuses on other distribution
 
 ## CI
 
-There is none yet ("CI will be added later"). `ci/release.yml` is a skeleton: a matrix over the five targets that runs `packaging/build.sh` and uploads
-`dist/<distro>/` as artefacts on a version tag. To enable it: register a docker-capable runner, copy it to `.forgejo/workflows/release.yml`, push a `v*` tag.
+`.forgejo/workflows/ci.yml` (regression on every push and pull request), `release.yml` (a `v*` tag builds every target and the static tarballs and leaves a DRAFT release) and
+`publish.yml` (publishing the draft fills the Firewallers registries) run on the `docker` runner; the logic is in `ci/` (`regress.sh`, `check-tag.sh`, `build-binaries.sh`,
+`release.sh`). See [docs/CI.md](../docs/CI.md), [docs/RELEASING.md](../docs/RELEASING.md) and [docs/FORGEJO-SETUP.md](../docs/FORGEJO-SETUP.md). The old skeleton `ci/release.yml` is gone.
 
 ## Tested
 

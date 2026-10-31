@@ -1,0 +1,399 @@
+"""The CI workflows (ci, release, publish) and the release scripts: structure, the tag check, and packaging/ci/release.sh against a fake Forgejo."""
+import glob
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+WF = os.path.join(ROOT, ".forgejo", "workflows")
+CI = os.path.join(ROOT, "packaging", "ci")
+FAKE = os.path.join(ROOT, "tests", "ci_fake_curl.py")
+NEW = ("ci", "release", "publish")
+RIG_LABELS = {"hosta", "hostb", "hostc", "cli1", "cli2", "cliw", "sa-a", "sa-b", "sa-cli", "sa-isp"}
+TOKEN = "s3cr3t-token-value-0123456789"
+
+
+def load(name):
+    with open(os.path.join(WF, name + ".yml")) as fh:
+        d = yaml.safe_load(fh)
+    d["on"] = d.pop(True, d.get("on"))      # YAML 1.1 reads the key `on` as True
+    return d
+
+
+def labels(d):
+    out = set()
+    for j in d["jobs"].values():
+        r = j["runs-on"]
+        out.update(r if isinstance(r, list) else [r])
+    return out
+
+
+def raw(name):
+    with open(os.path.join(WF, name + ".yml")) as fh:
+        return fh.read()
+
+
+class Workflows(unittest.TestCase):
+    def test_parse_and_names(self):
+        for n in NEW:
+            d = load(n)
+            self.assertEqual(d["name"], n)
+            self.assertTrue(d["jobs"], n)
+
+    def test_runner_labels_are_the_docker_ones_and_never_a_rig_label(self):
+        known = set()
+        for f in glob.glob(os.path.join(WF, "*.yml")):
+            if os.path.basename(f)[:-4] in NEW:
+                continue
+            known |= labels(yaml.safe_load(open(f)))
+        for n in NEW:
+            got = labels(load(n))
+            self.assertFalse(got & RIG_LABELS, f"{n} uses a rig runner: {got & RIG_LABELS}")
+            self.assertLessEqual(got, known, f"{n}: a label no other workflow uses")
+            self.assertLessEqual(got, {"docker", "git-ci-0"}, n)
+
+    def test_no_workflow_touches_the_rig(self):
+        for n in NEW:
+            t = raw(n)
+            for word in ("rig-suite", "rig-sa", "rig-xrig", "ci_run.py", "DMZ_CI_REPO"):
+                self.assertNotIn(word, t, f"{n} mentions {word}")
+
+    def test_ci_triggers_and_concurrency(self):
+        d = load("ci")
+        self.assertEqual(d["on"]["push"]["branches"], ["master"])
+        self.assertIn("pull_request", d["on"])
+        self.assertIn("workflow_dispatch", d["on"])
+        self.assertTrue(d["concurrency"]["cancel-in-progress"])
+        self.assertIn("github.ref", d["concurrency"]["group"])
+
+    def test_ci_jobs_and_report_only_vuln(self):
+        d = load("ci")
+        self.assertLessEqual({"check", "provider", "freshness", "python", "vuln", "summary"}, set(d["jobs"]))
+        self.assertTrue(d["jobs"]["vuln"]["continue-on-error"])
+        for j in ("check", "provider", "freshness", "python"):
+            self.assertNotIn("continue-on-error", d["jobs"][j], j)
+        self.assertEqual(set(d["jobs"]["summary"]["needs"]), {"check", "provider", "freshness", "python"})
+
+    def test_ci_runs_the_steps_through_regress_sh(self):
+        t = raw("ci")
+        for step in ("check", "provider", "freshness", "python", "vuln"):
+            self.assertIn(f"packaging/ci/regress.sh {step}", t)
+
+    def test_release_triggers(self):
+        d = load("release")
+        self.assertEqual(d["on"]["push"]["tags"], ["v*"])
+        self.assertTrue(d["on"]["workflow_dispatch"]["inputs"]["tag"]["required"])
+
+    def test_release_chain(self):
+        j = load("release")["jobs"]
+        self.assertEqual(set(j), {"verify", "gate", "arch", "other-distros", "binaries", "draft"})
+        for n in ("gate", "arch", "other-distros", "binaries"):
+            self.assertEqual(j[n]["needs"], "verify", n)
+        self.assertEqual(set(j["draft"]["needs"]), {"verify", "gate", "arch", "other-distros", "binaries"})
+        self.assertTrue(j["other-distros"]["continue-on-error"])
+        self.assertNotIn("continue-on-error", j["arch"])
+
+    def test_release_verifies_the_tag_and_makes_a_draft_only(self):
+        t = raw("release")
+        self.assertIn("packaging/ci/check-tag.sh", t)
+        self.assertIn("release.sh draft", t)
+        self.assertNotIn("release.sh publish", t)
+        self.assertNotIn('"draft": false', t.lower())
+
+    def test_publish_triggers(self):
+        d = load("publish")
+        self.assertEqual(d["on"]["release"]["types"], ["published"])
+        self.assertTrue(d["on"]["workflow_dispatch"]["inputs"]["tag"]["required"])
+        t = raw("publish")
+        for sub in ("release.sh fetch", "release.sh registry", "release.sh summary"):
+            self.assertIn(sub, t)
+        self.assertLess(t.index("release.sh fetch"), t.index("release.sh registry"))
+
+    def test_the_secret_is_the_one_name_and_never_echoed(self):
+        for n in NEW:
+            t = raw(n)
+            for line in t.splitlines():
+                if "secrets." in line:
+                    self.assertIn("secrets.DMZD_RELEASE_TOKEN", line, n)
+                    self.assertTrue(line.strip().startswith("DMZD_RELEASE_TOKEN:"), f"{n}: the secret is used outside an env entry: {line}")
+                self.assertNotRegex(line, r"(echo|printf).*(TOKEN|secrets)", f"{n}: {line}")
+            self.assertNotIn("-e DMZD_RELEASE_TOKEN=", t, n)         # by name only, never a value on the command line
+        self.assertIn("secrets.DMZD_RELEASE_TOKEN", raw("release"))
+        self.assertIn("secrets.DMZD_RELEASE_TOKEN", raw("publish"))
+        self.assertNotIn("secrets.", raw("ci"))
+
+    def test_user_input_reaches_scripts_through_env_not_inline(self):
+        for n in ("release", "publish"):
+            for line in raw(n).splitlines():
+                if line.strip().startswith(("run:", "packaging/", "docker run", "\"pacman")) or "release.sh" in line:
+                    self.assertNotIn("${{ inputs", line, f"{n}: inputs expanded inside a script line: {line}")
+                    self.assertNotIn("github.event.release", line, n)
+
+    def test_scripts_exist_and_are_executable(self):
+        for s in ("check-tag.sh", "release.sh", "regress.sh", "build-binaries.sh"):
+            p = os.path.join(CI, s)
+            self.assertTrue(os.access(p, os.X_OK), s)
+            r = subprocess.run(["sh", "-n", p], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, s + r.stderr)
+            self.assertIn("SPDX-License-Identifier: GPL-2.0-only", open(p).read().split("\n", 3)[1])
+
+    def test_regress_skips_only_the_known_tests(self):
+        t = open(os.path.join(CI, "regress.sh")).read()
+        self.assertIn("--ignore=tests/test_rig_dmzd.py", t)
+        self.assertEqual(t.count("--deselect"), 2)
+
+
+class CheckTag(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+        self.vf = os.path.join(self.d, "version.go")
+        with open(self.vf, "w") as fh:
+            fh.write('package version\n\nvar Version = "1.13.0"\n')
+
+    def run_tag(self, tag):
+        return subprocess.run([os.path.join(CI, "check-tag.sh"), tag], env={**os.environ, "VERSION_FILE": self.vf}, capture_output=True, text=True)
+
+    def test_matches(self):
+        for tag in ("v1.13.0", "v1.13.0-rc1"):
+            r = self.run_tag(tag)
+            self.assertEqual(r.returncode, 0, tag + r.stderr)
+
+    def test_mismatch_is_refused_loudly(self):
+        for tag in ("v1.13.1", "v1.12.0", "1.13.0", "v1.13.0x", "v1.13", "v1.13.0-"):
+            r = self.run_tag(tag)
+            self.assertNotEqual(r.returncode, 0, tag)
+            self.assertIn("check-tag:", r.stderr)
+
+    def test_the_real_version_file_parses(self):
+        v = subprocess.run([os.path.join(CI, "check-tag.sh"), "v0.0.0"], cwd=ROOT, capture_output=True, text=True)
+        self.assertIn("does not match the source version", v.stderr)        # parsed it, found it different
+
+    def test_git_checks(self):
+        g = os.path.join(self.d, "repo")
+        os.mkdir(g)
+        def git(*a):
+            return subprocess.run(["git", "-C", g, "-c", "user.email=t@t", "-c", "user.name=t", *a], capture_output=True, text=True, check=True)
+        git("init", "-q")
+        shutil.copy(self.vf, os.path.join(g, "version.go"))
+        git("add", "."); git("commit", "-qm", "x"); git("tag", "v1.13.0")
+        env = {**os.environ, "VERSION_FILE": os.path.join(g, "version.go")}
+        run = lambda: subprocess.run([os.path.join(CI, "check-tag.sh"), "v1.13.0", "--git"], cwd=g, env=env, capture_output=True, text=True)
+        self.assertEqual(run().returncode, 0, run().stderr)
+        open(os.path.join(g, "dirty"), "w").write("x")
+        r = run(); self.assertNotEqual(r.returncode, 0); self.assertIn("not clean", r.stderr)
+        os.remove(os.path.join(g, "dirty"))
+        with open(os.path.join(g, "version.go"), "a") as fh:
+            fh.write("// later\n")
+        git("commit", "-qam", "later")
+        r = run(); self.assertNotEqual(r.returncode, 0); self.assertIn("not the checked-out commit", r.stderr)
+
+
+class ReleaseScript(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+        self.state = os.path.join(self.d, "state")
+        self.files = os.path.join(self.d, "files")
+        os.mkdir(self.files)
+        self.vf = os.path.join(self.d, "version.go")
+        with open(self.vf, "w") as fh:
+            fh.write('package version\n\nvar Version = "1.13.0"\n')
+        for name, body in (("dmzd-1.13.0-1-x86_64.pkg.tar.zst", b"pkg-one"), ("dmzd-1.13.0-linux-amd64.tar.gz", b"tarball")):
+            with open(os.path.join(self.files, name), "wb") as fh:
+                fh.write(body)
+        self.sums()
+        self.env = {**os.environ, "CURL": FAKE, "FAKE_STATE": self.state, "FAKE_TOKEN": TOKEN, "DMZD_RELEASE_TOKEN": TOKEN,
+                    "VERSION_FILE": self.vf, "FORGEJO_URL": "http://fake.invalid", "GITHUB_REPOSITORY": "Firewallers/dmzd", "FAKE_BASE": "http://fake.invalid"}
+
+    def sums(self, d=None):
+        d = d or self.files
+        subprocess.run("sha256sum $(ls | grep -v SHA256SUMS) > SHA256SUMS", shell=True, cwd=d, check=True)
+
+    def rel(self, *args, env=None, cwd=None):
+        return subprocess.run([os.path.join(CI, "release.sh"), *args], env=env or self.env, cwd=cwd or self.d, capture_output=True, text=True)
+
+    def st(self):
+        with open(os.path.join(self.state, "state.json")) as fh:
+            return json.load(fh)
+
+    def calls(self):
+        p = os.path.join(self.state, "calls.log")
+        return [json.loads(x) for x in open(p)] if os.path.exists(p) else []
+
+    def publish(self):
+        s = self.st()
+        for r in s["releases"]:
+            r["draft"] = False
+        with open(os.path.join(self.state, "state.json"), "w") as fh:
+            json.dump(s, fh)
+
+    def test_draft_is_created_once_and_a_second_run_changes_nothing(self):
+        r = self.rel("draft", "v1.13.0", self.files)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        s = self.st()
+        self.assertEqual(len(s["releases"]), 1)
+        self.assertTrue(s["releases"][0]["draft"])
+        self.assertEqual(sorted(a["name"] for a in s["releases"][0]["assets"]), sorted(os.listdir(self.files)))
+        before = json.dumps(self.st()["releases"][0]["assets"])
+        r2 = self.rel("draft", "v1.13.0", self.files)
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        self.assertEqual(len(self.st()["releases"]), 1)
+        self.assertEqual(json.dumps(self.st()["releases"][0]["assets"]), before)
+        self.assertIn("is attached already", r2.stdout)
+        self.assertTrue(self.st()["releases"][0]["draft"])
+
+    def test_a_prerelease_tag_makes_a_prerelease_draft(self):
+        r = self.rel("draft", "v1.13.0-rc1", self.files)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rel = self.st()["releases"][0]
+        self.assertTrue(rel["prerelease"])
+        self.assertTrue(rel["draft"])
+
+    def test_version_mismatch_is_refused_and_nothing_is_called(self):
+        r = self.rel("draft", "v1.14.0", self.files)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("does not match", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_sha256sums_mismatch_is_refused_before_any_upload(self):
+        with open(os.path.join(self.files, "dmzd-1.13.0-linux-amd64.tar.gz"), "wb") as fh:
+            fh.write(b"tampered")
+        r = self.rel("draft", "v1.13.0", self.files)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("SHA256SUMS does not match", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_missing_sums_file_is_refused(self):
+        os.remove(os.path.join(self.files, "SHA256SUMS"))
+        r = self.rel("draft", "v1.13.0", self.files)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_a_published_release_is_never_touched(self):
+        self.assertEqual(self.rel("draft", "v1.13.0", self.files).returncode, 0)
+        self.publish()
+        n = len(self.calls())
+        r = self.rel("draft", "v1.13.0", self.files)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("PUBLISHED release", r.stderr)
+        writes = [c for c in self.calls()[n:] if any(a in ("POST", "PATCH", "DELETE") for a in c["argv"])]
+        self.assertEqual(writes, [])
+
+    def test_a_changed_file_is_refused_unless_replace_is_set(self):
+        self.assertEqual(self.rel("draft", "v1.13.0", self.files).returncode, 0)
+        with open(os.path.join(self.files, "dmzd-1.13.0-linux-amd64.tar.gz"), "wb") as fh:
+            fh.write(b"a different, longer tarball")
+        self.sums()
+        r = self.rel("draft", "v1.13.0", self.files)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("REPLACE_ASSETS=1", r.stderr)
+        r = self.rel("draft", "v1.13.0", self.files, env={**self.env, "REPLACE_ASSETS": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sizes = {a["name"]: a["size"] for a in self.st()["releases"][0]["assets"]}
+        self.assertEqual(sizes["dmzd-1.13.0-linux-amd64.tar.gz"], len(b"a different, longer tarball"))
+
+    def test_the_token_is_never_in_argv_or_output_and_always_in_the_config_file(self):
+        outs = [self.rel("draft", "v1.13.0", self.files)]
+        self.publish()
+        outs.append(self.rel("fetch", "v1.13.0", os.path.join(self.d, "pub")))
+        outs.append(self.rel("registry", "v1.13.0", os.path.join(self.d, "pub")))
+        outs.append(self.rel("--dry-run", "draft", "v1.13.0", self.files))
+        for r in outs:
+            self.assertNotIn(TOKEN, r.stdout)
+            self.assertNotIn(TOKEN, r.stderr)
+        calls = self.calls()
+        self.assertTrue(calls)
+        for c in calls:
+            self.assertNotIn(TOKEN, " ".join(c["argv"]))
+            self.assertTrue(c["token_in_config"], c)
+
+    def test_dry_run_without_a_token_makes_no_call_and_prints_the_writes(self):
+        env = {k: v for k, v in self.env.items() if k != "DMZD_RELEASE_TOKEN"}
+        r = self.rel("--dry-run", "draft", "v1.13.0", self.files, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertIn("DRY-RUN POST http://fake.invalid/api/v1/repos/Firewallers/dmzd/releases", r.stdout)
+        self.assertIn("token ****", r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "state.json")))
+
+    def test_dry_run_with_a_token_only_reads(self):
+        r = self.rel("--dry-run", "draft", "v1.13.0", self.files)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for c in self.calls():
+            self.assertNotIn("POST", c["argv"])
+            self.assertNotIn("PATCH", c["argv"])
+        self.assertEqual(self.st()["releases"], [])
+
+    def test_a_real_run_needs_the_token(self):
+        env = {k: v for k, v in self.env.items() if k != "DMZD_RELEASE_TOKEN"}
+        r = self.rel("draft", "v1.13.0", self.files, env=env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("DMZD_RELEASE_TOKEN is not set", r.stderr)
+
+    def test_fetch_refuses_a_draft_and_verifies_a_published_release(self):
+        self.assertEqual(self.rel("draft", "v1.13.0", self.files).returncode, 0)
+        out = os.path.join(self.d, "pub")
+        r = self.rel("fetch", "v1.13.0", out)
+        self.assertNotEqual(r.returncode, 0)
+        self.publish()
+        r = self.rel("fetch", "v1.13.0", out)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(sorted(os.listdir(out)), sorted(os.listdir(self.files)))
+
+    def test_fetch_refuses_assets_that_do_not_match_sha256sums(self):
+        self.assertEqual(self.rel("draft", "v1.13.0", self.files).returncode, 0)
+        self.publish()
+        s = self.st()
+        h = [a for a in s["releases"][0]["assets"] if a["name"].endswith(".tar.gz")][0]["blob"]
+        with open(os.path.join(self.state, "blobs", h), "wb") as fh:
+            fh.write(b"swapped after upload")
+        r = self.rel("fetch", "v1.13.0", os.path.join(self.d, "pub"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("does not match", r.stderr)
+
+    def test_registry_uploads_then_a_second_run_is_idempotent(self):
+        self.assertEqual(self.rel("draft", "v1.13.0", self.files).returncode, 0)
+        self.publish()
+        pub = os.path.join(self.d, "pub")
+        self.assertEqual(self.rel("fetch", "v1.13.0", pub).returncode, 0)
+        r = self.rel("registry", "v1.13.0", pub)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        s = self.st()
+        self.assertEqual(sorted(s["generic"]), sorted(f"dmzd/1.13.0/{f}" for f in os.listdir(pub)))
+        self.assertEqual([a["name"] for a in s["arch"]], ["dmzd-1.13.0-1-x86_64.pkg.tar.zst"])
+        r2 = self.rel("registry", "v1.13.0", pub)
+        self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+        self.assertIn("identical", r2.stdout)
+        self.assertIn("skipped", r2.stdout)
+        self.assertEqual(len(self.st()["arch"]), 1)
+
+    def test_registry_refuses_a_generic_file_that_differs_unless_replace_is_set(self):
+        self.assertEqual(self.rel("draft", "v1.13.0", self.files).returncode, 0)
+        self.publish()
+        pub = os.path.join(self.d, "pub")
+        self.assertEqual(self.rel("fetch", "v1.13.0", pub).returncode, 0)
+        self.assertEqual(self.rel("registry", "v1.13.0", pub).returncode, 0)
+        with open(os.path.join(pub, "dmzd-1.13.0-linux-amd64.tar.gz"), "wb") as fh:
+            fh.write(b"changed")
+        self.sums(pub)
+        r = self.rel("registry", "v1.13.0", pub)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("REPLACE_PACKAGES=1", r.stderr)
+        r = self.rel("registry", "v1.13.0", pub, env={**self.env, "REPLACE_PACKAGES": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_summary_prints_the_pacman_and_curl_lines(self):
+        r = self.rel("summary", "v1.13.0", self.files)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("[firewallers]", r.stdout)
+        self.assertIn("Server = http://fake.invalid/api/packages/Firewallers/arch/dmzd/$arch", r.stdout)
+        self.assertIn("curl -LO http://fake.invalid/Firewallers/dmzd/releases/download/v1.13.0/dmzd-1.13.0-linux-amd64.tar.gz", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
