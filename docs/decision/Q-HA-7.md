@@ -51,3 +51,16 @@ Option A: a client-side watchdog in `dmz-client` (`dmz-client watch [tunnel] [--
 - [x] docs/DEVIATIONS.md row (a new dmz-client behaviour).
 - [x] Rig phase X: cli2 runs the watchdog; the road-warrior outage limit is the failover limit plus threshold + 10 s (suite_x.py RW_EXTRA).
 - [ ] Rig run to confirm X.HA.*.handshake-rw and X.HA.*.rw.outage now pass (needs a dispatch).
+
+## Run 43 (2026-10-31, after the watchdog, 1.12.2)
+
+Soft failover: X.HA.soft.* pass (longest road-warrior outage 21 s, limit 55 s; the watchdog reset the peer once). Hard failover: X.HA.hard.handshake-rw and
+rw.outage fail (one 74 s outage, no watchdog action). Evidence from cli2's counters: its endpoint for the peer is `10.77.9.160:51820`, hosta's own address, not the VIP
+`10.77.9.170`, and its receive counter keeps growing during the outage (the rig's `kick` ping of the tunnel address is answered by hosta), so "sent and heard nothing" never holds.
+
+Cause (from the logs; not yet proven by a fix): WireGuard follows the source address of the last valid packet. When hosta started a handshake itself it used its own
+address as the source, and cli2 roamed to it; from then on the client talks to hosta directly and never to the VIP, so it does not follow the failover.
+
+- [ ] Watchdog: pin the peer's endpoint to the configured VIP endpoint (from the client's config) whenever the observed endpoint differs, and use the configured endpoint
+  (not the roamed one) when it resets a peer. `wg set <if> peer <key> endpoint <VIP:port>` does not need a handshake. Test the decision logic with an injected endpoint.
+- [ ] Rig: stop answering `kick` pings from the tunnel address (ping a LAN host instead) so a dead path is silent, and run again. This needs another push and a dispatch.
