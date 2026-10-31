@@ -1,0 +1,33 @@
+# Builds the Arch packages of dmzd (dmzd, dmzd-features, terraform-provider-dmz) on the docker runner (git-ci-0) and keeps them as artifacts.
+# Runs on a version tag and by hand (Actions > build-packages > Run workflow). The rig workflows are separate and never run from here.
+name: build-packages
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - name: make check, in the Arch image the package is built in
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh -c '
+            pacman -Syu --noconfirm --needed base-devel go git >/dev/null &&
+            git config --global --add safe.directory /src &&
+            make check && make check-provider'
+
+  packages:
+    runs-on: docker
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: packaging/build.sh arch
+      - name: checksums
+        run: cd dist/arch && sha256sum *.pkg.tar.* > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v3
+        with:
+          name: dmzd-arch
+          path: dist/arch/

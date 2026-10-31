@@ -82,7 +82,7 @@ Order of work, replacing the "In this order" list below where they differ:
 4. IP ranges and port ranges (addresses and ports in rules and everywhere the config takes them).
 5. WebUI and Terraform provider.
 6. Prometheus exporter, Grafana dashboards and Alertmanager setup (1.10.0: docs/OBSERVABILITY.md).
-7. Packaging and OS preparation (the "Distribution: OS preparation" section below), after the API.
+7. Packaging and OS preparation (the "Distribution: OS preparation" section below), after the API. Arch only (owner, 2026-10-30): CI-built packages on git-ci-0 (`.forgejo/workflows/build-packages.yml`), an installable package with the service, `dmzctl host check|adopt|takeover|confirm` to leave NetworkManager and convert a base-installed box to dmzd-managed interfaces (docs/INSTALL.md). The HA guard metrics and the rest of the alert work: docs/TODO-OBSERVABILITY.md (next week).
 8. Tests: the tier work of docs/TESTING.md (Go ports, differential tests, netns tests, the packaged-install rig check), then a return to intense feature testing on the rigs.
 
 Rig status at the change: run 25 (full non-soak round, main rig) one flaky failure, fixed; run 26 (sa W) green; soaks green (runs 28, 29); torture and failovers green

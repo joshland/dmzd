@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package host is `dmzctl host`: getting a base-installed Arch box from NetworkManager (or netctl) to dmzd's management of its interfaces.
+//
+//	dmzctl host check              what stands in the way (read-only)
+//	dmzctl host adopt [--write]    a draft gateway.yml from the network the box has now
+//	dmzctl host takeover           stop NetworkManager, hand the interfaces to systemd-networkd and apply the config, under a dead-man timer
+//	dmzctl host confirm            keep it: cancel the timer and mask NetworkManager
+package host
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+)
+
+func init() { cli.Register(Spec()) }
+
+// Timer is the transient unit of the dead-man timer; RollbackScript is what it runs.
+const (
+	Timer          = "dmz-takeover-rollback"
+	RollbackScript = "/usr/lib/dmz/takeover-rollback.sh"
+)
+
+// Spec is the `host` command group.
+func Spec() *cli.Spec {
+	return &cli.Spec{
+		Name: "host", Help: "prepare this Arch box for dmzd: check, draft a config, take over the interfaces",
+		Desc: "dmzctl host: from a base-installed Arch box to dmzd managing its interfaces.\n\n" +
+			"  dmzctl host check               what stands in the way\n" +
+			"  dmzctl host adopt --write       a draft /etc/dmz/gateway.yml from the current network\n" +
+			"  dmzctl host takeover            stop NetworkManager, start systemd-networkd, apply the config (rolls back by itself)\n" +
+			"  dmzctl host confirm             keep the result\n",
+		Subs: []*cli.Spec{
+			{Name: "check", Help: "what stands in the way of dmzd (read-only)", Run: runCheck},
+			{Name: "adopt", Help: "a draft gateway.yml from the running network",
+				Flags: []*cli.Flag{
+					{Names: []string{"--write"}, Dest: "write", Kind: cli.Bool, Help: "write it to the config path (refuses to replace a file)"},
+					{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --write: replace an existing file"},
+				}, Run: runAdopt},
+			{Name: "takeover", Help: "hand the interfaces to dmzd under a dead-man timer",
+				Flags: []*cli.Flag{{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes to confirm before it rolls back (1 to 60)"}},
+				Run:   runTakeover},
+			{Name: "confirm", Help: "keep the takeover: cancel the timer, mask NetworkManager", Run: runConfirm},
+		},
+	}
+}
+
+func unit(c *cli.Ctx, verb, name string) string {
+	return strings.TrimSpace(c.ExecRaw(10*time.Second, applyCmd("systemctl", verb, name)).Stdout)
+}
+
+// ------------------------------------------------------------------ check
+
+type item struct{ level, what, detail string }
+
+func runCheck(c *cli.Ctx, a *cli.Args) int {
+	var rows []item
+	add := func(level, what, detail string) { rows = append(rows, item{level, what, detail}) }
+
+	if b, err := os.ReadFile(c.RP("/etc/os-release")); err == nil && osIsArch(string(b)) {
+		add("ok", "operating system", "Arch Linux")
+	} else {
+		add("FIX", "operating system", "dmzd supports Arch Linux only")
+	}
+	nm, nmEn := unit(c, "is-active", "NetworkManager.service"), unit(c, "is-enabled", "NetworkManager.service")
+	switch {
+	case nm == "active":
+		add("FIX", "NetworkManager", "active: it fights systemd-networkd over the same links (the apply refuses). dmzctl host takeover")
+	case nmEn == "enabled":
+		add("FIX", "NetworkManager", "enabled: it starts at the next boot. dmzctl host takeover, then confirm")
+	default:
+		add("ok", "NetworkManager", "not active, not enabled")
+	}
+	if out := strings.TrimSpace(c.ExecRaw(10*time.Second, applyCmd("systemctl", "list-units", "--state=active", "--no-legend", "--plain", "netctl@*.service", "netctl-auto@*.service")).Stdout); out != "" {
+		add("FIX", "netctl", "a netctl profile is active; `netctl stop-all` and disable it")
+	}
+	if unit(c, "is-active", "systemd-networkd.service") == "active" {
+		add("ok", "systemd-networkd", "active")
+	} else {
+		add("info", "systemd-networkd", "not active: the takeover starts it")
+	}
+	if out := strings.TrimSpace(c.ExecRaw(10*time.Second, applyCmd("ss", "-H", "-lunp", "sport = :53")).Stdout); out != "" {
+		add("info", "port 53", "in use ("+firstLine(out)+"): the apply frees it from systemd-resolved when DNS is on (R-APPLY-39)")
+	} else {
+		add("ok", "port 53", "free")
+	}
+	if unit(c, "is-active", "docker.service") == "active" {
+		add("warn", "docker", "active: it installs firewall rules of its own. On a firewall: systemctl mask --now docker.service docker.socket")
+	}
+	for _, t := range []string{"nft", "ip", "wg", "conntrack", "ethtool"} {
+		if c.ExecRaw(5*time.Second, applyCmd("sh", "-c", "command -v "+t)).Err != nil {
+			add("FIX", t, "not installed (pacman -S "+pkgOf(t)+")")
+		}
+	}
+	path := c.ConfigPath(a)
+	switch cfg, err := cli.LoadConfig(path); {
+	case err != nil:
+		add("info", "gateway.yml", path+" does not exist or cannot be read: dmzctl host adopt --write")
+	default:
+		if _, merr := model.Resolve(cfg); merr != nil {
+			add("FIX", "gateway.yml", path+" is invalid: dmzctl validate")
+		} else {
+			add("ok", "gateway.yml", path+" is valid")
+		}
+	}
+	t := [][]string{{"", "CHECK", "STATE"}}
+	fix := 0
+	for _, r := range rows {
+		if r.level == "FIX" {
+			fix++
+		}
+		t = append(t, []string{r.level, r.what, r.detail})
+	}
+	c.Printf("%s", cli.Table(t))
+	if fix > 0 {
+		c.Printf("\n%d thing(s) to fix before dmzd can manage this box.\n", fix)
+		return 1
+	}
+	return 0
+}
+
+func osIsArch(s string) bool {
+	for _, l := range strings.Split(s, "\n") {
+		if v, ok := strings.CutPrefix(l, "ID="); ok && strings.Trim(v, `"`) == "arch" {
+			return true
+		}
+		if v, ok := strings.CutPrefix(l, "ID_LIKE="); ok && strings.Contains(v, "arch") { // the apply engine accepts the same derivatives
+			return true
+		}
+	}
+	return false
+}
+
+func pkgOf(tool string) string {
+	return map[string]string{"nft": "nftables", "ip": "iproute2", "wg": "wireguard-tools", "conntrack": "conntrack-tools", "ethtool": "ethtool"}[tool]
+}
+
+func firstLine(s string) string {
+	l, _, _ := strings.Cut(s, "\n")
+	if len(l) > 80 {
+		l = l[:80]
+	}
+	return l
+}
+
+// ------------------------------------------------------------------ adopt
+
+func discover(c *cli.Ctx) (*Net, error) {
+	r := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show"))
+	if r.Err != nil {
+		return nil, r.Err
+	}
+	routes := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show", "default")).Stdout
+	resolv, _ := os.ReadFile(c.RP("/etc/resolv.conf"))
+	host, _ := os.Hostname()
+	if h := strings.TrimSpace(c.ExecRaw(5*time.Second, applyCmd("hostname")).Stdout); h != "" {
+		host = h
+	}
+	ssh := ""
+	if f := strings.Fields(c.Env("SSH_CONNECTION")); len(f) == 4 {
+		ssh = f[2]
+	}
+	return ParseNet(host, r.Stdout, routes, string(resolv), ssh)
+}
+
+func runAdopt(c *cli.Ctx, a *cli.Args) int {
+	n, err := discover(c)
+	if err != nil {
+		return c.Fail(err)
+	}
+	d := MakeDraft(n, c.Now().UTC().Format("2006-01-02"))
+	path := c.ConfigPath(a)
+	if a.Bool("write") {
+		if _, err := os.Stat(path); err == nil && !a.Bool("force") {
+			return c.Failf("%s exists: use --force to replace it, or omit --write to print the draft", path)
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return c.Fail(err)
+		}
+		if err := os.WriteFile(path, []byte(d.YAML), 0o640); err != nil {
+			return c.Fail(err)
+		}
+		c.Printf("wrote %s\n", path)
+	} else {
+		c.Printf("%s", d.YAML)
+	}
+	for _, note := range d.Notes {
+		fmt.Fprintf(c.Stderr, "note: %s\n", note)
+	}
+	doc, err := config.Parse([]byte(d.YAML))
+	if err == nil {
+		_, err = model.Resolve(doc)
+	}
+	if err != nil {
+		fmt.Fprintf(c.Stderr, "the draft does not validate yet: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(c.Stderr, "the draft validates. Review it, then: dmzctl host takeover")
+	return 0
+}
+
+// ------------------------------------------------------------------ takeover
+
+const rollbackScript = `#!/bin/sh
+# Written by dmzctl host takeover. Runs when the takeover was not confirmed in time: back to NetworkManager.
+nft delete table inet dmz 2>/dev/null
+rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link
+systemctl disable --now systemd-networkd.service systemd-networkd.socket 2>/dev/null
+systemctl unmask NetworkManager.service 2>/dev/null
+systemctl enable --now NetworkManager.service NetworkManager-dispatcher.service
+logger -t dmzctl "host takeover not confirmed: NetworkManager restored"
+`
+
+var nmUnits = []string{"NetworkManager.service", "NetworkManager-wait-online.service", "NetworkManager-dispatcher.service"}
+
+func runTakeover(c *cli.Ctx, a *cli.Args) int {
+	window, err := strconv.Atoi(a.Str("window"))
+	if err != nil || window < 1 || window > 60 {
+		return c.Failf("--window must be 1 to 60 minutes")
+	}
+	path := c.ConfigPath(a)
+	cfg, err := cli.LoadConfig(path)
+	if err != nil {
+		return c.Failf("%s: %v (dmzctl host adopt --write first)", path, err)
+	}
+	if _, err := model.Resolve(cfg); err != nil {
+		return c.Failf("%s is not valid yet: %v", path, err)
+	}
+	if unit(c, "is-active", Timer+".timer") == "active" {
+		return c.Failf("a takeover is already waiting for its confirm: dmzctl host confirm, or wait for the rollback")
+	}
+	script := c.RP(RollbackScript)
+	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+		return c.Fail(err)
+	}
+	if err := os.WriteFile(script, []byte(rollbackScript), 0o755); err != nil {
+		return c.Fail(err)
+	}
+	// the timer first: whatever happens next, the box comes back by itself
+	arm := c.ExecRaw(15*time.Second, applyCmd("systemd-run", "--unit="+Timer, fmt.Sprintf("--on-active=%dm", window), "/bin/sh", RollbackScript))
+	if arm.Err != nil {
+		return c.Failf("cannot arm the dead-man timer, nothing was changed: %v", arm.Err)
+	}
+	step := func(what string, argv ...string) bool {
+		if r := c.ExecRaw(60*time.Second, applyCmd(argv...)); r.Err != nil {
+			fmt.Fprintf(c.Stderr, "%s failed: %v\n", what, r.Err)
+			return false
+		}
+		return true
+	}
+	ok := step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nmUnits...)...) &&
+		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
+		cli.ApplyConfig(c, path, cli.ApplyOpts{}) == 0
+	if !ok {
+		fmt.Fprintln(c.Stderr, "the takeover failed: rolling back to NetworkManager now")
+		c.ExecRaw(60*time.Second, applyCmd("systemctl", "start", Timer+".service")) // the rollback script, without waiting for the timer
+		return 1
+	}
+	deadline := c.Now().Add(time.Duration(window) * time.Minute).Format("15:04")
+	c.Printf("\nThe interfaces are managed by dmzd now. Check that you can still reach the box (open a second session),\n"+
+		"then run:  dmzctl host confirm\nWithout it the box returns to NetworkManager at %s.\n", deadline)
+	return 0
+}
+
+func runConfirm(c *cli.Ctx, a *cli.Args) int {
+	if unit(c, "is-active", Timer+".timer") != "active" {
+		return c.Failf("no takeover is waiting for its confirm (it was confirmed, or it already rolled back)")
+	}
+	for _, u := range []string{Timer + ".timer", Timer + ".service"} {
+		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", u))
+	}
+	if r := c.ExecRaw(30*time.Second, applyCmd(append([]string{"systemctl", "mask"}, nmUnits[0], nmUnits[2])...)); r.Err != nil {
+		fmt.Fprintf(c.Stderr, "note: could not mask NetworkManager: %v\n", r.Err)
+	}
+	c.Println("Confirmed. NetworkManager is masked; dmzd manages the interfaces.")
+	return 0
+}

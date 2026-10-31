@@ -1,0 +1,18 @@
+[Unit]
+Description=dmzd management API (plan, apply, confirm, metrics, alerts)
+Documentation=https://git.ashbyte.com/Firewallers/dmzd
+# nothing runs before a configuration exists (docs/PLAN.md, distribution): dmzctl host adopt --write creates it
+ConditionPathExists=/etc/dmz/gateway.yml
+After=network.target systemd-networkd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/dmzd serve
+Restart=on-failure
+RestartSec=2
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

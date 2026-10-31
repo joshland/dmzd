@@ -46,3 +46,7 @@ AL-SVC-1, AL-CT-1, AL-HA-20 and AL-APPLY-1 are new ids; add them to the catalogu
 - `contrib/observability/grafana/dmzd-overview.json` and `provisioning.yml`: one dashboard with alerts, HA state, throughput, errors, connection table, carrier, services, WireGuard.
 
 A test (`internal/metrics/contrib_test.go`) parses every file and checks that each `dmz_` metric they name is one the exporter writes. The packaging step installs these files (docs/PLAN.md, distribution).
+
+## What is missing
+
+See [TODO-OBSERVABILITY.md](TODO-OBSERVABILITY.md): the HA guard metrics and alerts first (owner: super important), then the other metrics and the rest of the alert work.

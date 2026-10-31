@@ -10,7 +10,7 @@ fi
 OUT=${OUT:-$PWD/dist}
 [ $# -eq 1 ] || { echo "usage: $0 arch|debian|ubuntu|fedora|centos|all" >&2; exit 2; }
 targets=$1
-[ "$1" = all ] && targets="arch fedora ubuntu debian centos"   # Arch is the supported platform; then the owner's order for the others (Q-PKG-1)
+[ "$1" = all ] && targets="arch"   # Arch is the only supported platform (owner, 2026-10-30); the others build when named, but are not maintained
 for t in $targets; do
   [ -f "packaging/docker/Dockerfile.$t" ] || { echo "build.sh: unknown target $t" >&2; exit 2; }
   mkdir -p "$OUT/$t"

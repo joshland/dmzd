@@ -1,0 +1,17 @@
+post_install() {
+  cat <<'EOF'
+dmzd is installed. To let it manage this box's interfaces:
+
+  dmzctl host check                what stands in the way (NetworkManager, ...)
+  dmzctl host adopt --write        a draft /etc/dmz/gateway.yml from the current network; review it
+  dmzctl host takeover             stop NetworkManager, start systemd-networkd, apply the config (rolls back by itself)
+  dmzctl host confirm              keep it
+  systemctl enable --now dmzd      the management API on /run/dmz/dmzd.sock
+
+docs: /usr/share/doc/dmzd/INSTALL.md
+EOF
+}
+
+post_upgrade() {
+  systemctl try-restart dmzd.service >/dev/null 2>&1 || true
+}
