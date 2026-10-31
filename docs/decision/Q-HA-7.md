@@ -1,9 +1,9 @@
 ---
 id: Q-HA-7
 title: "A road-warrior client does not re-handshake with the new HA master: who restarts it?"
-status: open
+status: decided
 raised: 2026-10-31
-decided:
+decided: 2026-10-31
 decider: owner
 blocks: []
 spec: [formula:docs/spec/10-ha.md, formula:docs/spec/08-vpn.md]
@@ -40,9 +40,14 @@ A first (small, the client helper is ours), B later if clients other than `dmz-c
 
 ## Decision
 
-Not decided.
+Owner (2026-10-31), verbatim: "Q-HA-7: option A seems best.  If we have more defects in real-world testing, we can triage it"
+
+Option A: a client-side watchdog in `dmz-client` (`dmz-client watch [tunnel] [--threshold 25] [--interval 5] [--cooldown N]`, 1.12.2). When the latest handshake is older than the threshold, the client sent data since the last look and received nothing, the peer is removed and added back with the same endpoint, allowed IPs, keepalive and preshared key; removing a peer destroys its keypairs, so the next packet must start a handshake with whoever answers the VIP now. Rate limited by the cooldown, logged. A template unit `dmz-client-watch@.service` (Arch package) runs it per tunnel, off until enabled. Option B (server-initiated handshakes) is not done; further defects found in real-world use are triaged then, as the owner said. A one-way flow (data out, never answered) also triggers a restart every cooldown; that costs one handshake.
 
 ## Actions
 
-- [ ] Owner chooses an option.
-- [ ] Rig phase X (tests/rig/suite_x.py): the road-warrior failover checks (X.HA.*.handshake-rw, X.HA.*.rw.outage) stay failing until this is decided; then make them pass or mark the limit.
+- [x] `dmz-client watch` and its unit tests (internal/ctl/clientcmd/watch.go, req_ha_test.go).
+- [x] Packaging: `dmz-client-watch@.service` in the Arch package.
+- [x] docs/DEVIATIONS.md row (a new dmz-client behaviour).
+- [x] Rig phase X: cli2 runs the watchdog; the road-warrior outage limit is the failover limit plus threshold + 10 s (suite_x.py RW_EXTRA).
+- [ ] Rig run to confirm X.HA.*.handshake-rw and X.HA.*.rw.outage now pass (needs a dispatch).

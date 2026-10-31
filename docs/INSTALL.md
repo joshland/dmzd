@@ -16,6 +16,8 @@ CI builds them (`.forgejo/workflows/build-packages.yml`, runner git-ci-0): the a
 bird, radvd, dhcpcd, ...); install only `dmzd` if you want a subset, and the apply installs what the configuration needs.
 `terraform-provider-dmz` is for the workstation Terraform runs on, not for the firewall.
 
+On a road-warrior machine of an HA pair, `systemctl enable --now dmz-client-watch@<tunnel>` runs `dmz-client watch <tunnel>`: after a failover the client does not start a new handshake by itself, and the watchdog restarts a stalled one within about 30 s (Q-HA-7; `--threshold` and `--interval` change the timing).
+
 ## 3. Hand the interfaces to dmzd
 
 On the box, as root, ideally on its console (or with a second SSH session open):

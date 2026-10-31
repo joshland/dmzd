@@ -1,0 +1,14 @@
+[Unit]
+Description=dmz-client watchdog for the road-warrior tunnel %i (restarts a handshake that stalls after an HA failover, Q-HA-7)
+Documentation=https://git.ashbyte.com/Firewallers/dmzd
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/dmz-client watch %i
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -84,6 +84,10 @@ func Spec(c *cli.Ctx, d *Deps) *cli.Spec {
 			{Name: "up", Help: "wg-quick up", Run: h.updown("up"), Args: []*cli.Arg{tunnelArg}},
 			{Name: "down", Help: "wg-quick down", Run: h.updown("down"), Args: []*cli.Arg{tunnelArg}},
 			{Name: "status", Help: "wg show", Run: h.status, Args: []*cli.Arg{tunnelArg}},
+			{Name: "watch", Help: "restart a road-warrior handshake that stalls (after an HA failover, Q-HA-7)", Run: h.watch, Args: []*cli.Arg{tunnelArg}, Flags: []*cli.Flag{
+				{Names: []string{"--threshold"}, Dest: "threshold", Kind: cli.Int, Default: "25", Metavar: "SECONDS", Help: "handshake age that counts as stalled (default 25)"},
+				{Names: []string{"--interval"}, Dest: "interval", Kind: cli.Int, Default: "5", Metavar: "SECONDS", Help: "how often the counters are read (default 5)"},
+				{Names: []string{"--cooldown"}, Dest: "cooldown", Kind: cli.Int, Default: "0", Metavar: "SECONDS", Help: "least time between two restarts of one peer (default: the threshold)"}}},
 		},
 	}
 }

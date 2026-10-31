@@ -40,9 +40,13 @@ SECRET = "righa-17"
 S2S_PORT = rigcfg.S2S_PORT
 SOFT_LIMIT = 20.0            # seconds, as phase W (SW4): a tunnel re-handshakes after the move
 HARD_LIMIT = 30.0            # as phase W (SW5)
-DOWN = 70                    # seconds hosta stays down: a road warrior only re-handshakes with the new master after WireGuard's own timers
-                             # (REKEY_TIMEOUT 5 s + KEEPALIVE_TIMEOUT 10 s without an answer to its data), so hostb must hold the VIP longer than they take
-RW_EXTRA = 15                # seconds added to the limit for the road warrior's outage: those WireGuard timers (the server cannot shorten them)
+DOWN = 70                    # seconds hosta stays down: long enough for the new master to hold the VIP while the client's watchdog notices and re-handshakes
+WATCH_THRESHOLD = 25         # dmz-client watch (Q-HA-7, decided 2026-10-31): a handshake older than this with data sent and nothing received is restarted
+WATCH_INTERVAL = 5           # seconds between its looks at the counters
+# Without the watchdog a road warrior does not re-handshake with the new master at all (runs 36 to 42: the outage lasted as long as hosta was down).
+# With it the outage is the failover itself, plus up to one threshold and one interval before the watchdog acts, plus the handshake: the limit gets
+# threshold + 10 s on top, as the owner's Q-HA-7 decision says (the watchdog's detection time plus a handshake).
+RW_EXTRA = WATCH_THRESHOLD + 10
 WINDOW = 150                 # seconds of one failover timeline
 SITE = {"hosta": "A", "hostb": "A", "cli1": "A", "hostc": "C", "cli2": "C"}
 TUN = {"A": "hostc", "C": "sa"}                                  # the site tunnel (and peer) name on each side's firewalls
@@ -210,6 +214,8 @@ def blk_rw_enrol(ctx):
     ctx.t.rec("RW.endpoint", "PASS" if f"{VIP}:51820" in txt else "FAIL", f"the client's config dials the WAN VIP {VIP}:51820 ({re.findall(r'Endpoint.*', txt)})")
     C.bring_up(ctx, tag="RW")
     ctx.data["tip"] = C.tunnel_ip()
+    ok, out = L.systemd_run("rig-rw-watch", f"{' '.join(C.CLIENT_BIN)} watch {C.TUN} --threshold {WATCH_THRESHOLD} --interval {WATCH_INTERVAL}")
+    ctx.t.rec("RW.watch", "PASS" if ok else "FAIL", f"dmz-client watch {C.TUN} runs in the background (threshold {WATCH_THRESHOLD} s, every {WATCH_INTERVAL} s)")
 
 
 # ------------------------------------------------------------------ site to site
@@ -460,6 +466,8 @@ def blk_rw_clean(ctx):
         rc, out = ctx.dut.dmzctl(["vpn", "client", "list"])
         t.rec("RW.removed", "PASS" if ok and "cli2" not in out else "FAIL", f"cli2 is no longer a client: {out[-120:]!r}")
     elif n == "cli2":
+        print("::group::dmz-client watch log (restarts it made)\n" + L.sh("journalctl -u rig-rw-watch.service --no-pager -o cat | tail -40")[1] + "\n::endgroup::", flush=True)
+        L.sh("systemctl stop rig-rw-watch.service 2>/dev/null; systemctl reset-failed rig-rw-watch.service 2>/dev/null")
         time.sleep(8)
         t.rec("RW.cut", "PASS" if L.ping_stats(RES["A"], 2, wait=1)[1] == 0 else "FAIL", "after its peer was removed the tunnel carries nothing")
         L.sh("ip link del wgr0 2>/dev/null")

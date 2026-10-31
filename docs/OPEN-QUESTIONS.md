@@ -12,8 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
-| [Q-HA-6](decision/Q-HA-6.md) | Open (2026-10-31) | Should the BACKUP node keep site-to-site WireGuard peers quiet (as for the HE tunnel and BGP), so the partner does not follow the backup's address? Implemented as option A for schema v2 (dmzd only) until decided. | The owner picks A (take peers down on BACKUP), B (no endpoint or keepalive on BACKUP) or C (unsupported). |
-| [Q-HA-7](decision/Q-HA-7.md) | Open (2026-10-31) | A road-warrior client does not re-handshake with the new HA master (rig phase X): client watchdog, server-initiated handshake, or a documented limit? | The owner picks A (watchdog in dmz-client), B (the HA pair syncs client endpoints) or C (document it). |
 
 ## Work lists that are not decisions
 
@@ -113,3 +111,5 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-27 | [Q-VAL-7](decision/Q-VAL-7.md) | `wan.secondary` with a DHCP WAN | Refuse it now; static extra addresses on a DHCP WAN raised as Q-FEAT-1. |
 | 2026-10-27 | [Q-VAL-8](decision/Q-VAL-8.md) | Duplicate `to_local` entries | Refuse duplicates. |
 | 2026-10-27 | [Q-VAL-9](decision/Q-VAL-9.md) | Name collisions after normalisation | Validate normalised names for collisions and interface-name lengths. |
+| 2026-10-31 | [Q-HA-6](decision/Q-HA-6.md) | Should the BACKUP node keep site-to-site WireGuard peers quiet, so the partner does not follow the backup's address? | Option A: the VRRP MASTER holds the site peers (schema v2, dmzd only; DEVIATIONS.md) |
+| 2026-10-31 | [Q-HA-7](decision/Q-HA-7.md) | A road-warrior client does not re-handshake with the new HA master: who restarts it? | Option A: `dmz-client watch` restarts a stalled handshake; more defects are triaged from real-world testing |

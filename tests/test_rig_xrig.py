@@ -270,3 +270,19 @@ class QHA6(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QHA7(unittest.TestCase):
+    """Q-HA-7 (decided 2026-10-31): cli2 runs `dmz-client watch`, and the road warrior's outage limit is the watchdog's threshold plus 10 s."""
+
+    def test_the_limit_covers_the_watchdog(self):
+        self.assertEqual(suite_x.RW_EXTRA, suite_x.WATCH_THRESHOLD + 10)
+        self.assertLess(suite_x.SOFT_LIMIT + suite_x.RW_EXTRA, suite_x.DOWN)
+        self.assertLess(suite_x.HARD_LIMIT + suite_x.RW_EXTRA, suite_x.DOWN)
+
+    def test_cli2_starts_and_stops_the_watchdog(self):
+        enrol = inspect.getsource(suite_x.blk_rw_enrol)
+        self.assertIn("watch", enrol)
+        self.assertIn("--threshold", enrol)
+        self.assertIn("rig-rw-watch", enrol)
+        self.assertIn("rig-rw-watch", inspect.getsource(suite_x.blk_rw_clean))

@@ -74,6 +74,8 @@ package_dmzd() {
   install -dm755 "$pkgdir/etc/dmz" "$pkgdir/usr/lib/dmz/ha" "$pkgdir/var/lib/dmz" "$pkgdir/usr/share/$pkgname"
   install -Dm644 packaging/arch/dmzd.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/dmzd.conf"
   install -Dm644 packaging/arch/dmzd.service "$pkgdir/usr/lib/systemd/system/dmzd.service"
+  # off until enabled on a road-warrior machine: systemctl enable --now dmz-client-watch@<tunnel> (docs/INSTALL.md, Q-HA-7)
+  install -Dm644 packaging/arch/dmz-client-watch@.service "$pkgdir/usr/lib/systemd/system/dmz-client-watch@.service"
   install -Dm644 docs/INSTALL.md "$pkgdir/usr/share/doc/$pkgname/INSTALL.md"
   install -Dm644 docs/OBSERVABILITY.md "$pkgdir/usr/share/doc/$pkgname/OBSERVABILITY.md"
   # Prometheus rules, Alertmanager config and the Grafana dashboard (docs/OBSERVABILITY.md): examples to copy, not enabled by anything
