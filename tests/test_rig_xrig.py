@@ -227,8 +227,8 @@ class Helpers(unittest.TestCase):
             self.assertEqual(modes["wg/wgr0"], 0o700)
 
 
-class QHA5(unittest.TestCase):
-    """Run 35 follow-up: the pair's configs are schema v2 (the site peers are the master's, Q-HA-5), the diagnostics never print a key, and the
+class QHA6(unittest.TestCase):
+    """Run 35 follow-up: the pair's configs are schema v2 (the site peers are the master's, Q-HA-6), the diagnostics never print a key, and the
     road warrior's handshake check is fed with traffic."""
 
     def test_the_pair_is_v2_and_hostc_is_not(self):

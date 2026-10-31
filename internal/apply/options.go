@@ -51,7 +51,7 @@ type Extras struct {
 	Links          []Link
 	VirtualLinks   []VLink
 	HAIPv6         bool
-	HASiteNS       []string // Q-HA-5: namespaces with a site peer only the HA MASTER holds
+	HASiteNS       []string // Q-HA-6: namespaces with a site peer only the HA MASTER holds
 	DNSEnabled     bool
 	WanDNS         []string
 	Tunnels        []string

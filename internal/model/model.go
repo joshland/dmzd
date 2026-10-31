@@ -586,13 +586,13 @@ func (m *Model) NsOf(t *Tunnel) *Namespace { return m.Namespace(t.Namespace) }
 
 func (m *Model) UsesBird() bool { return m.Bird != nil }
 
-// HAGatedPeer reports a site peer that dials its partner (Q-HA-5): under HA only the MASTER holds it. Schema v2 only: the formula's
+// HAGatedPeer reports a site peer that dials its partner (Q-HA-6): under HA only the MASTER holds it. Schema v2 only: the formula's
 // references (v1) combine HA and site peers and keep the peer on both nodes (docs/DEVIATIONS.md).
 func (m *Model) HAGatedPeer(p *Peer) bool {
 	return m.Ha != nil && m.V2 && p.Site() && p.Endpoint != nil && *p.Endpoint != ""
 }
 
-// HASiteNamespaces lists the VPN namespaces that hold a gated site peer (Q-HA-5), in model order.
+// HASiteNamespaces lists the VPN namespaces that hold a gated site peer (Q-HA-6), in model order.
 func (m *Model) HASiteNamespaces() []string {
 	var out []string
 	for _, ns := range m.Namespaces {

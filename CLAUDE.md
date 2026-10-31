@@ -10,7 +10,7 @@ Everything you build is specified in the formula repository. Read before writing
 | What | Where |
 |---|---|
 | The behaviour contract, with requirement ids `R-<AREA>-n` | `../dmz-formula/docs/spec/` (start with `README.md`: conventions, golden index, legacy map) |
-| Owner decisions (`Q-<AREA>-n`), and the open-question index | `../dmz-formula/docs/decision/`, `../dmz-formula/docs/OPEN-QUESTIONS.md` |
+| Owner decisions (`Q-<AREA>-n`), and the open-question index | [docs/decision/](docs/decision/), [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) |
 | Architecture of dmzd (API, modules, HA, tiers, delivery plan) | `../dmz-formula/docs/PLATFORM-SPEC.md` |
 | Alerting design | `../dmz-formula/docs/PLATFORM-ALERTING.md` |
 | The implementation order for this repository | [docs/PLAN.md](docs/PLAN.md) |
@@ -43,9 +43,10 @@ and commit the refresh on its own with the new hash in the message.
 
 ## Questions for the owner
 
-Escalate with a decision record, never a loose question in a comment: copy `../dmz-formula/docs/decision/TEMPLATE.md` to `../dmz-formula/docs/decision/<id>.md`
-(next free id in its area), add the row to the Open table of `../dmz-formula/docs/OPEN-QUESTIONS.md`, and commit those two files in the formula repository on
-their own (`docs: raise <id> [skip ci]`). That is the only change this session makes in `../dmz-formula`. Keep working on something else while it is open.
+Escalate with a decision record in this repository, never a loose question in a comment: copy `docs/decision/TEMPLATE.md` to `docs/decision/<id>.md` (next free id in its
+area; look at the whole directory), add the row to the Open table of `docs/OPEN-QUESTIONS.md`, and commit those two files on their own (`docs: raise <id>`). The records
+all live here (the formula's copies are history from before 2026-10-31; nothing new goes into `../dmz-formula/docs/decision/`). Keep working on something else while it is
+open. A decision that makes dmzd differ from the reference also gets a row in docs/DEVIATIONS.md.
 
 ## Bug reports
 

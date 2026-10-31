@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: []
-spec: [docs/spec/13-cli.md R-CLI-30, docs/spec/08-vpn.md R-ENR-7]
+spec: [formula:docs/spec/13-cli.md R-CLI-30, formula:docs/spec/08-vpn.md R-ENR-7]
 related: [Q-CLI-3]
 superseded_by:
 ---

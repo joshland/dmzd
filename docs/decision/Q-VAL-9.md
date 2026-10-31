@@ -1,0 +1,32 @@
+---
+id: Q-VAL-9
+title: "Name collisions after normalisation"
+status: decided
+raised: 2026-10-27
+decided: 2026-10-27
+decider: owner
+blocks: []
+spec: [formula:docs/spec/02-validation.md, formula:docs/spec/08-vpn.md, formula:docs/spec/09-bird.md]
+related: []
+superseded_by:
+---
+
+# Q-VAL-9: Name collisions after normalisation
+
+## Question
+
+Tunnels `wg-r0` and `wg_r0` both validate but render two `src_wg_r0` sets, and nft refuses the ruleset. BIRD peer names may collide the same way. `he-<wan.name>` has no 15-character check.
+
+## Recommendation
+
+Validate the normalised names and their lengths.
+
+## Decision
+
+Owner (2026-10-27), verbatim: "recommendation ok"
+
+Validate normalised names for collisions and interface-name lengths.
+
+## Actions
+
+- [ ] Formula fix with error goldens

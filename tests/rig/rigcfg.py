@@ -276,7 +276,7 @@ def xrig(node, macs):
     if node == "hostc":
         return vpn(base(node, macs), node)
     cfg = vpn(ha(node, macs), node, endpoint=L.VIP_WAN)
-    # Q-HA-5 (dmzd only, schema v2): the pair's site peers are held by the VRRP master only, or the partner follows the backup's address (run 35)
+    # Q-HA-6 (dmzd only, schema v2): the pair's site peers are held by the VRRP master only, or the partner follows the backup's address (run 35)
     return {"schema_version": 2, **cfg}
 
 

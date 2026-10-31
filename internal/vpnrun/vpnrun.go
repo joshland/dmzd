@@ -48,7 +48,7 @@ type Peer struct {
 	AllowedIPs []string `json:"allowed_ips"`
 	Endpoint   *string  `json:"endpoint"`
 	Keepalive  *int     `json:"keepalive"`
-	HAGated    bool     `json:"ha_gated"` // Q-HA-5: a site peer only the HA MASTER holds
+	HAGated    bool     `json:"ha_gated"` // Q-HA-6: a site peer only the HA MASTER holds
 }
 
 type Tunnel struct {
@@ -72,7 +72,7 @@ type State struct {
 	HostConfig string   `json:"host_config"`
 	HostRoutes []string `json:"host_routes"`
 	NftFile    string   `json:"nft_file"`
-	HAState    string   `json:"ha_state_file"` // Q-HA-5: the VRRP state file that gates the peers marked ha_gated
+	HAState    string   `json:"ha_state_file"` // Q-HA-6: the VRRP state file that gates the peers marked ha_gated
 	Tunnels    []Tunnel `json:"tunnels"`
 }
 
@@ -225,7 +225,7 @@ func (r *Runtime) ensureVeth() error {
 }
 
 // wgConf is the `wg syncconf` file of one tunnel.
-// haMaster is true when no peer is gated or the node's VRRP state is MASTER (Q-HA-5). A missing or unreadable state file is not MASTER:
+// haMaster is true when no peer is gated or the node's VRRP state is MASTER (Q-HA-6). A missing or unreadable state file is not MASTER:
 // keepalived tells the notify script, which reloads this unit, as soon as the node takes over.
 func (r *Runtime) haMaster() bool {
 	if r.S.HAState == "" {
@@ -244,7 +244,7 @@ func (r *Runtime) wgConf(t *Tunnel) (string, error) {
 	master := r.haMaster()
 	for _, p := range t.Peers {
 		if p.HAGated && !master {
-			r.Env.Logf(fmt.Sprintf("tunnel %s: peer %s is held by the HA master only (Q-HA-5), not configured here", t.Name, p.Name))
+			r.Env.Logf(fmt.Sprintf("tunnel %s: peer %s is held by the HA master only (Q-HA-6), not configured here", t.Name, p.Name))
 			continue
 		}
 		out = append(out, "", "[Peer]", "# "+p.Name, "PublicKey = "+p.PublicKey)

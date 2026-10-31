@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// R-HA-9, Q-HA-5. TestHAGate_RHA9_QHA5: a peer marked ha_gated is configured only while the VRRP state file says MASTER; a peer without
+// R-HA-9, Q-HA-6. TestHAGate_RHA9_QHA6: a peer marked ha_gated is configured only while the VRRP state file says MASTER; a peer without
 // the mark (a road warrior) is always configured.
-func TestHAGate_RHA9_QHA5(t *testing.T) {
+func TestHAGate_RHA9_QHA6(t *testing.T) {
 	gated := strings.Replace(stateJSON, `"endpoint":"1.2.3.4:51820","keepalive":25}`,
 		`"endpoint":"1.2.3.4:51820","keepalive":25,"ha_gated":true},{"name":"rw","public_key":"RWPUB","allowed_ips":["10.8.0.3/32"],"endpoint":null,"keepalive":null}`, 1)
 	gated = strings.Replace(gated, `"nft_file"`, `"ha_state_file":"/run/dmz/ha.state","nft_file"`, 1)

@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: []
-spec: [docs/spec/11-shared-wan.md 11.10, docs/spec/13-cli.md R-CLI-36]
+spec: [formula:docs/spec/11-shared-wan.md 11.10, formula:docs/spec/13-cli.md R-CLI-36]
 related: []
 superseded_by:
 ---

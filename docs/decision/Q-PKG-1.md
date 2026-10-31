@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: []
-spec: [docs/spec/12-apply.md R-APPLY-3, R-APPLY-43]
+spec: [formula:docs/spec/12-apply.md R-APPLY-3, formula:R-APPLY-43]
 related: [Q-APPLY-7]
 superseded_by:
 ---

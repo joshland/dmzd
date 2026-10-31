@@ -100,7 +100,7 @@ func vpnHostRoutes(ns *model.Namespace) []string {
 	return vpnDedup(out)
 }
 
-// vpnState builds the namespace state file. gated marks the site peers that only the HA MASTER holds (Q-HA-5, docs/DEVIATIONS.md);
+// vpnState builds the namespace state file. gated marks the site peers that only the HA MASTER holds (Q-HA-6, docs/DEVIATIONS.md);
 // the keys are absent without HA or without such a peer, so the formula's state files are unchanged.
 func vpnState(m *model.Model, ns *model.Namespace) map[string]any {
 	gatedAny := false

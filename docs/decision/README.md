@@ -1,8 +1,37 @@
-# Decision records (dmzd)
+# Decision records
 
-Questions the owner answered while dmzd was built, in the format of the formula's records (`../dmz-formula/docs/decision/`, [TEMPLATE.md](TEMPLATE.md)):
-the question, the options, the recommendation, the owner's answer word for word, and what it means. The index is [../OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
+The one place for dmzd's decisions (moved here from the formula repository on 2026-10-31; the formula's `docs/decision/` is the history before that and takes no new records).
 
-Ids continue the formula's numbering per area (`Q-CLI-4` follows the formula's `Q-CLI-3`), so an id never means two things. Before adding one, look in
-both directories. How a record moves (raise, explain, decide, follow up, change) is as in the formula's README. A decision that makes dmzd differ
-from the pinned reference also gets a row in [../DEVIATIONS.md](../DEVIATIONS.md) with the decision id.
+Every question escalated to the owner gets one record here: `docs/decision/<id>.md` in this repository, made from [TEMPLATE.md](TEMPLATE.md). The record keeps the
+question, the options, the recommendation, the owner's answer word for word, and what that answer means. The list of records, open and decided, is
+[../OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
+
+## How a question moves
+
+1. **Raise.** Copy the template to `<id>.md` with `status: open`, fill in the question, the options and a recommendation, and add a line to the
+   open list in OPEN-QUESTIONS.md.
+2. **Explain.** When the owner asks for more, add the explanation to Context and set `status: needs-discussion`. The question stays in the open list.
+3. **Decide.** Quote the answer verbatim under Decision with its date, say what it means, list the Actions, and set `status: decided` and `decided:`.
+   Move the line from the open list to the Decided table in OPEN-QUESTIONS.md. A spec requirement that follows from it cites the id.
+4. **Follow up.** Tick each action with its commit. A new question that an answer raises gets its own record (for example Q-FEAT-1 from Q-VAL-7).
+5. **Change.** A decision is never edited away. A later decision gets a new record; the old one gets `status: superseded` and `superseded_by:`.
+
+## Ids
+
+`Q-<AREA>-<n>`, numbered from 1 per area, never reused. Areas: CORE (the 2026-10-26 core questions), LEASE, MIG, SCOPE, REPO, RIG, PAR, CFG, VAL,
+FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by an answer), PKG. Add an area when none fits.
+
+## Status
+
+| Status | Meaning |
+|---|---|
+| `open` | waiting for the owner |
+| `needs-discussion` | the owner asked for more; the explanation is in the record, waiting for the owner |
+| `decided` | answered; the actions may still be open |
+| `superseded` | replaced by a later record |
+
+## Fields
+
+Every record has the same front matter: `id`, `title`, `status`, `raised`, `decided`, `decider`, `blocks`, `spec`, `related`, `superseded_by`. Entries of `spec:` name
+the repository they point into: `formula:docs/spec/10-ha.md R-HA-9` (the formula's spec, which dmzd implements) or `dmzd:docs/DEVIATIONS.md`. A decision that makes
+dmzd differ from the pinned reference also gets a row in [../DEVIATIONS.md](../DEVIATIONS.md) with the decision id.

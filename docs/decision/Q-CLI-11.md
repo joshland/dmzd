@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: []
-spec: [docs/spec/08-vpn.md R-VPN-22, R-VPN-26, docs/spec/13-cli.md R-CLI-28]
+spec: [formula:docs/spec/08-vpn.md R-VPN-22, formula:R-VPN-26, formula:docs/spec/13-cli.md R-CLI-28]
 related: [Q-FW-4]
 superseded_by:
 ---

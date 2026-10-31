@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: []
-spec: [docs/spec/13-cli.md R-CLI-18]
+spec: [formula:docs/spec/13-cli.md R-CLI-18]
 related: []
 superseded_by:
 ---

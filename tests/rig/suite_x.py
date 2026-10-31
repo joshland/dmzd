@@ -309,7 +309,7 @@ def probe_s2s(ctx, tag="S2S"):
 def blk_s2s_probe(ctx, tag="S2S"):
     n = ctx.node
     if n in ("hosta", "hostb", "hostc") and tag == "S2S":
-        diag(ctx, "s2s-probe")                  # before the probes: hostb is the backup and must not hold the site peer (Q-HA-5)
+        diag(ctx, "s2s-probe")                  # before the probes: hostb is the backup and must not hold the site peer (Q-HA-6)
     if n in ("cli1", "cli2"):
         probe_s2s(ctx, tag)
     elif n in ("hosta", "hostc") and tag == "S2S":

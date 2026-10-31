@@ -143,9 +143,9 @@ func haSiteModel(t *testing.T, v2 bool) *model.Model {
 	return m
 }
 
-// R-HA-9, Q-HA-5. TestHA_RHA9_QHA5_SiteGate: a v2 HA document with an endpoint site peer marks it ha_gated, names the state file and has the
+// R-HA-9, Q-HA-6. TestHA_RHA9_QHA6_SiteGate: a v2 HA document with an endpoint site peer marks it ha_gated, names the state file and has the
 // notify script reload the namespace; v1 (the formula's references) renders neither.
-func TestHA_RHA9_QHA5_SiteGate(t *testing.T) {
+func TestHA_RHA9_QHA6_SiteGate(t *testing.T) {
 	for _, v2 := range []bool{false, true} {
 		m := haSiteModel(t, v2)
 		if len(m.Namespaces) == 0 {

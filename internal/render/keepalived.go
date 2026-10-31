@@ -224,7 +224,7 @@ func kaNotifyScript(m *model.Model) string {
 		v6 = fmt.Sprintf("[ -x %s ] && %s \"$STATE\"\n", kaIPv6, kaIPv6)
 	}
 	vpn := ""
-	for _, ns := range m.HASiteNamespaces() { // Q-HA-5: the site peers follow the VRRP state; dmz-vpn reads the state file written above
+	for _, ns := range m.HASiteNamespaces() { // Q-HA-6: the site peers follow the VRRP state; dmz-vpn reads the state file written above
 		vpn += fmt.Sprintf("systemctl --no-block reload dmz-vpn@%s.service 2>/dev/null || logger -t dmz-ha \"cannot reload dmz-vpn@%s\"\n", ns, ns)
 	}
 	if m.Ha.Shared != nil {

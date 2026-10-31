@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// R-APPLY-22, Q-HA-5. TestSiteReplay_RAPPLY22_QHA5: after the ha and vpn components the apply hands the current VRRP state to every
+// R-APPLY-22, Q-HA-6. TestSiteReplay_RAPPLY22_QHA6: after the ha and vpn components the apply hands the current VRRP state to every
 // namespace with a gated site peer, and does nothing for a plan without one or in check mode.
-func TestSiteReplay_RAPPLY22_QHA5(t *testing.T) {
+func TestSiteReplay_RAPPLY22_QHA6(t *testing.T) {
 	const reload = "dmz-vpn@s2s.service"
 	for _, tc := range []struct {
 		name  string
