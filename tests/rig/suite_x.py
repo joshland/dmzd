@@ -108,6 +108,9 @@ def diag(ctx, label):
     iface = TUN[site(n)]
     cmds = [("ha state", "cat /run/dmz/ha.state 2>/dev/null; ip -br addr show | grep -E '10\\.77\\.(5|9)\\.'"),
             ("main routes", "ip route"),
+            ("udp sockets on 51820/51821 (main ns, then ns remote) and UDP counters",
+             "ss -ulnp | grep -E ':5182[01]\\b' ; echo '-- ns remote:'; ip netns exec remote ss -ulnp 2>&1 | head -4; echo '-- ns s2s:'; ip netns exec s2s ss -ulnp 2>&1 | head -4; "
+             "nstat -az UdpInDatagrams UdpNoPorts UdpInErrors UdpRcvbufErrors 2>&1 | head -6"),
             ("main route to the partner", f"ip route get {ENDPOINT[site(n)].split(':')[0]}")]
     for name, cmd in cmds:
         print(f"::group::diag {label} {n}: {name}\n{L.sh(cmd, timeout=15)[1][-1500:]}\n::endgroup::", flush=True)
@@ -393,7 +396,7 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         if not ok:
             diag(ctx, f"{label}-no-rw-handshake")
         out = L.sh("echo \"handshake initiations (148 bytes) from cli2: $(grep -c 'UDP, length 148' /tmp/xr-dump.txt), responses sent (92 bytes): $(grep -c 'UDP, length 92' /tmp/xr-dump.txt)\"; grep -c 'UDP' /tmp/xr-dump.txt; grep -c -i 'arp' /tmp/xr-dump.txt; grep -i 'arp' /tmp/xr-dump.txt | head -12 | cut -c1-200; "
-                   "grep UDP /tmp/xr-dump.txt | head -6 | cut -c1-200", timeout=20)[1]
+                   "grep UDP /tmp/xr-dump.txt | awk '{print $1, $NF, $(NF-3)}' | head -60", timeout=20)[1]
         out2 = L.sh("echo '-- on vh-remote (udp/51820 packets, count):'; grep -c UDP /tmp/xr-veth.txt; grep UDP /tmp/xr-veth.txt | head -4 | cut -c1-160; "
                     "echo '-- sysctl'; sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter net.ipv4.conf.ens18.rp_filter net.ipv4.conf.vh-remote.rp_filter 2>&1; "
                     "echo '-- nft rules naming the road-warrior port, the namespace veth or dnat'; nft -a list ruleset 2>&1 | grep -n -i -E '51820|dnat|vh-remote' | head -20 | cut -c1-200; "
