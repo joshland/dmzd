@@ -44,7 +44,7 @@ BOUND|REBOOT|RENEW|REBIND)
         logger -t dmz-ha "WAN address changed $old -> $new_ip_address: flushing conntrack entries of the old one"
         /usr/bin/conntrack -D -q "$old" >/dev/null 2>&1
     fi
-    ;;
+@@tunnel_update@@    ;;
 esac
 exit 0
 `

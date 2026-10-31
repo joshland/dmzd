@@ -1,0 +1,58 @@
+# shared-ha with an HE 6in4 tunnel, node A (the primary). An HA pair behind an ISP device that lets exactly one MAC and one DHCP address through.
+# The WAN is a macvlan with ONE MAC that exists on the active node only; the physical NIC is renamed wan0p and carries nothing. Whichever node is active
+# holds the ISP's lease; on a failover the other node takes the same MAC and lease over. There is no WAN VIP: the DHCP address is the shared WAN address.
+# The tunnel ends on the DHCP address the ACTIVE node holds, so it is up on the active node only and follows the WAN on a failover; the broker is told the new address when the
+# lease changes. That address must receive IP protocol 41 from the broker (216.66.22.2 for HE): the ISP device has to pass it, or be in IP passthrough. The LAN's IPv6 gateway is a
+# shared address (ha.vip.lan6) and the router advertisements come from the active node only. IPv6 has no address of its own on the WAN: the tunnel carries the routed /64.
+#   install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret          # the HE update key, the same file on both nodes
+# Node B's file is node-b-he.yml: role secondary, its own LAN and HA addresses and NIC MACs. ha.wan.mac, the keys and the VIP are the same on both.
+#   install -m 0600 /dev/null /etc/dmz/ha.secret   && openssl rand -hex 16 > /etc/dmz/ha.secret     # VRRP secret, the same on both nodes
+#   install -m 0600 /dev/null /etc/dmz/ha-sync.key && openssl rand -hex 32 > /etc/dmz/ha-sync.key   # HMAC key of the guard's sync channel (>= 32 bytes), the same on both
+schema_version: 2             # the HE tunnel on a shared WAN is a schema v2 feature
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [9.9.9.9, 149.112.112.112]
+  ipv6:
+    mode: tunnel                                       # no WAN IPv6 address: the tunnel's address carries the LAN's /64
+    tunnel:
+      type: he
+      server_ipv4: 216.66.22.2                         # "Server IPv4 Address" on the tunnel's page
+      client_ipv6: "2001:470:1f0e:abc::2/64"           # "Client IPv6 Address"
+      server_ipv6: "2001:470:1f0e:abc::1"              # "Server IPv6 Address"
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}   # required here: the DHCP address can change
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+  ipv6: {prefix: "2001:470:1f0f:abc::/64", address: "2001:470:1f0f:abc::2/64"}   # "Routed /64"; this node's own address in it
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    lan: 10.20.0.1/24                                 # no vip.wan: the DHCP address is the shared WAN address
+    lan6: "2001:470:1f0f:abc::1/64"                    # the shared IPv6 gateway of the LAN
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha.secret
+  wan:
+    shared: true
+    mac: "02:dd:7a:00:0a:99"                          # the one MAC the ISP sees (default 02:dd:7a:00:<vrid>:01); the same on both nodes
+  peer_lan: 10.20.0.3                                 # the peer's own LAN address: the second heartbeat path
+  witness: 10.20.0.5                                  # optional tie-breaker host on the LAN (it only has to answer ping)
+  takeback:
+    mode: delay                                       # delay | manual | window: when the primary takes the WAN back after it returns
+    delay: 300
+  sync_port: 7307
+  sync_key_file: /etc/dmz/ha-sync.key
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

@@ -8,6 +8,8 @@ import (
 	"strconv"
 )
 
+func (r *run) v2() bool { n, _ := get(r.cfg, "schema_version").(int64); return n == 2 }
+
 func (r *run) checkHA() {
 	cfg, ha := r.cfg, r.ha
 	r.haOn = truthy(get(cfg, "ha")) && truthy(get(ha, "enabled"))
@@ -163,7 +165,7 @@ func (r *run) checkHAShared(vip dict) bool {
 	if truthy(get(r.wan, "secondary")) {
 		r.err("wan.secondary", "not allowed with ha.wan.shared")
 	}
-	if get(r.wan, "ipv6") != nil {
+	if get(r.wan, "ipv6") != nil && !r.v2() { // schema v2: a 6in4 tunnel on the shared WAN (checkHAIPv6); v1 keeps the formula's refusal
 		r.err("wan.ipv6", "not allowed with ha.wan.shared yet (no IPv6 on the shared WAN, SPEC 9.9 non-goals)")
 	}
 	if truthy(get(vip, "secondary")) {

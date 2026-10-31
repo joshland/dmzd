@@ -215,7 +215,15 @@ func (r *run) checkHAIPv6() {
 			if t == nil {
 				t = emptyDict
 			}
-			if !truthy(vipWanV) {
+			if r.haShared && r.v2() {
+				// a shared WAN has no WAN VIP: the tunnel ends on the DHCP address the active node holds (the guard moves it), and the broker is told when it changes
+				if loc, ok := t.Get("local_ipv4"); ok && !isStr(loc, "auto") {
+					r.err("wan.ipv6.tunnel.local_ipv4", "with ha.wan.shared the tunnel ends on the DHCP address: it must be 'auto' (or left out)")
+				}
+				if get(t, "update") == nil {
+					r.err("wan.ipv6.tunnel.update", "required with ha.wan.shared: the DHCP address can change, and the broker has to be told where the tunnel ends")
+				}
+			} else if !truthy(vipWanV) {
 				r.err("wan.ipv6.tunnel", "with ha the tunnel's local address is the shared WAN address, so ha.vip.wan is required")
 			} else {
 				ip := strings.SplitN(pystr(vipWanV), "/", 2)[0]

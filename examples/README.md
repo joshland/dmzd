@@ -6,7 +6,7 @@ Arch Linux only. Every file here is a complete `gateway.yml`, validated by `go t
 |---|---|---|
 | one firewall | [standalone/gateway.yml](standalone/gateway.yml) | [standalone/gateway-he.yml](standalone/gateway-he.yml) |
 | two firewalls sharing a WAN address and a LAN gateway (VRRP) | [vip-ha/node-a.yml](vip-ha/node-a.yml) and [node-b.yml](vip-ha/node-b.yml) | [vip-ha/node-a-he.yml](vip-ha/node-a-he.yml) and [node-b-he.yml](vip-ha/node-b-he.yml) |
-| two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml) and [node-b.yml](shared-ha/node-b.yml) | not possible today (see below) |
+| two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml) and [node-b.yml](shared-ha/node-b.yml) | [shared-ha/node-a-he.yml](shared-ha/node-a-he.yml) and [node-b-he.yml](shared-ha/node-b-he.yml) (schema v2) |
 
 ## 1. Download
 
@@ -86,9 +86,12 @@ Create a tunnel at tunnelbroker.net and copy its values into `wan.ipv6.tunnel` (
 - **standalone:** works with a DHCP or a static WAN. With DHCP dmzd updates the tunnel's endpoint at the broker whenever the address changes.
 - **vip-ha:** the tunnel ends on the WAN VIP, so it is up on the master only and moves with it. The WAN must be static (the tunnel's local address is the VIP). The LAN has a shared IPv6 gateway
   (`ha.vip.lan6`) and the router advertisements come from the master only. Put `he.secret` on both nodes.
-- **shared-ha:** not possible today. dmzd refuses `wan.ipv6` on a shared WAN (`wan.ipv6: not allowed with ha.wan.shared yet`): the address behind the ISP device is private and moves between nodes, which a 6in4 tunnel
-  cannot follow. IPv6 for a shared-WAN pair needs a design decision first (the options are a tunnel ended on a public address the ISP device forwards, or prefix delegation, which the provider may not offer).
-  `go test ./examples` checks that this limit is still real; if it changes, the test fails and this section must change with it.
+- **shared-ha** (schema v2, `schema_version: 2`): the WAN has no IPv6 address of its own; the tunnel carries the routed /64 for the LAN. The tunnel ends on the DHCP address the **active** node holds, so it is up on the
+  active node only: networkd keeps it down, the VRRP notify chain brings it up after the WAN pivot, and a new lease tells the broker the new address at once (the 5-minute timer is the backstop). Because the
+  address is DHCP, `tunnel.update` is required and `local_ipv4` must stay `auto`. The LAN has a shared IPv6 gateway (`ha.vip.lan6`); router advertisements come from the active node only.
+  **The ISP device must pass IP protocol 41 from the broker (216.66.22.2 for HE) to that address**, so it has to be in IP passthrough or forward protocol 41 to the box. A v1 document keeps the old refusal
+  (`wan.ipv6: not allowed with ha.wan.shared yet`); `go test ./examples` checks both.
+  Only the first LAN zone can carry IPv6 under HA today: several LAN zones with HA are refused (R-VAL-393, a separate piece of work).
 
 ## Other things to try
 

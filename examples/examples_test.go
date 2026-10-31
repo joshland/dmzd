@@ -51,14 +51,14 @@ func TestEveryExampleValidatesAndRenders(t *testing.T) {
 			t.Errorf("%s renders nothing", f)
 		}
 	}
-	if n != 8 {
-		t.Errorf("expected 8 examples (standalone 2, vip-ha 4, shared-ha 2), found %d", n)
+	if n != 10 {
+		t.Errorf("expected 10 examples (standalone 2, vip-ha 4, shared-ha 4), found %d", n)
 	}
 }
 
 // pair: the settings the two nodes must agree on, and the ones that must differ.
 func TestPairsAgree(t *testing.T) {
-	for _, dir := range [][2]string{{"vip-ha/node-a.yml", "vip-ha/node-b.yml"}, {"vip-ha/node-a-he.yml", "vip-ha/node-b-he.yml"}, {"shared-ha/node-a.yml", "shared-ha/node-b.yml"}} {
+	for _, dir := range [][2]string{{"vip-ha/node-a.yml", "vip-ha/node-b.yml"}, {"vip-ha/node-a-he.yml", "vip-ha/node-b-he.yml"}, {"shared-ha/node-a.yml", "shared-ha/node-b.yml"}, {"shared-ha/node-a-he.yml", "shared-ha/node-b-he.yml"}} {
 		da, _ := load(t, dir[0])
 		db, _ := load(t, dir[1])
 		a, err := model.Resolve(da)
@@ -92,25 +92,31 @@ func TestPairsAgree(t *testing.T) {
 	}
 }
 
-// The shared-ha README says there is no HE tunnel example: the validator refuses IPv6 on a shared WAN. If that changes, this test fails and the README must follow.
-func TestSharedWANRefusesAnIPv6Tunnel(t *testing.T) {
-	_, text := load(t, "shared-ha/node-a.yml")
-	withTunnel := strings.Replace(text, "  dns: [9.9.9.9, 149.112.112.112]\nlan:", `  dns: [9.9.9.9, 149.112.112.112]
-  ipv6:
-    mode: tunnel
-    tunnel:
-      type: he
-      server_ipv4: 216.66.22.2
-      client_ipv6: "2001:470:1f0e:abc::2/64"
-      server_ipv6: "2001:470:1f0e:abc::1"
-      update: {tunnel_id: 1, username: u, password_file: /etc/dmz/he.secret}
-lan:`, 1)
-	doc, err := config.Parse([]byte(withTunnel))
+// The HE tunnel on a shared WAN is a schema v2 feature: a v1 document keeps the formula's refusal, and the v2 example carries the settings the README tells you to keep.
+func TestSharedWANTunnelNeedsSchemaV2(t *testing.T) {
+	_, text := load(t, "shared-ha/node-a-he.yml")
+	v1 := strings.Replace(text, "schema_version: 2", "schema_version: 1", 1)
+	doc, err := config.Parse([]byte(v1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	errs := strings.Join(validate.Validate(doc), "; ")
-	if !strings.Contains(errs, "wan.ipv6") || !strings.Contains(errs, "shared WAN") {
-		t.Errorf("expected IPv6 on a shared WAN to be refused, got: %s", errs)
+	if errs := strings.Join(validate.Validate(doc), "; "); !strings.Contains(errs, "not allowed with ha.wan.shared") {
+		t.Errorf("a v1 document must keep the refusal, got: %s", errs)
+	}
+	for name, edit := range map[string]func(string) string{
+		"no update job": func(s string) string {
+			return strings.Replace(s, "      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}   # required here: the DHCP address can change\n", "", 1)
+		},
+		"a fixed local address": func(s string) string {
+			return strings.Replace(s, "      type: he\n", "      type: he\n      local_ipv4: 198.51.100.7\n", 1)
+		},
+	} {
+		d, err := config.Parse([]byte(edit(text)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if errs := validate.Validate(d); len(errs) == 0 {
+			t.Errorf("%s must be refused on a shared WAN", name)
+		}
 	}
 }

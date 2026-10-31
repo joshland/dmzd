@@ -109,10 +109,21 @@ func renderSharedwan(m *model.Model, p *plan.Plan) {
 	p.Own(paths.DhcpcdConf, sharedwanGuardUnit, sharedwanGuardSetting)
 	p.AddFile(paths.DhcpcdConf, sharedwanDhcpcdConf(m), plan.Component("ha"))
 	p.AddFile(sharedwanWanSh, sharedwanWanScript(m), plan.Mode(0o755), plan.Component("ha"))
-	p.AddFile(sharedwanHook, sharedwanFill(sharedwan_hook_script, sharedwanCommon(m)...), plan.Mode(0o755), plan.Component("ha"))
+	p.AddFile(sharedwanHook, sharedwanFill(sharedwan_hook_script, append(sharedwanCommon(m), "@@tunnel_update@@", sharedwanTunnelUpdate(m))...), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanCheck, sharedwanFill(sharedwan_check_script, sharedwanCommon(m)...), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanGuardUnit, sharedwanFill(sharedwan_guard_unit, sharedwanCommon(m)...), plan.Component("ha"),
 		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
 	p.AddFile(sharedwanGuardSetting, sharedwanGuardSettings(m), plan.Component("ha"), plan.Notify("reload dmz-ha-guard"))
 	p.AddService("dmz-ha-guard.service", "ha", true, "started")
+}
+
+// sharedwanTunnelUpdate is what the lease hook adds when a 6in4 tunnel ends on the shared WAN address (schema v2): the broker learns the new address at once,
+// not at the next 5-minute timer. Empty without a tunnel that has an update job, so the formula's goldens are unchanged.
+func sharedwanTunnelUpdate(m *model.Model) string {
+	if v6 := m.Wan.IPv6; v6 == nil || v6.Mode != "tunnel" || v6.Tunnel.Update == nil {
+		return ""
+	}
+	return `    # the 6in4 tunnel ends on this address: tell the broker where it is now (only when it changed)
+    [ "$old" != "$new_ip_address" ] && ( /usr/bin/dmzctl ipv6 tunnel update --if-changed >/dev/null 2>&1 & )
+`
 }
