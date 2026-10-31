@@ -50,7 +50,7 @@ Option A: a client-side watchdog in `dmz-client` (`dmz-client watch [tunnel] [--
 - [x] Packaging: `dmz-client-watch@.service` in the Arch package.
 - [x] docs/DEVIATIONS.md row (a new dmz-client behaviour).
 - [x] Rig phase X: cli2 runs the watchdog; the road-warrior outage limit is the failover limit plus threshold + 10 s (suite_x.py RW_EXTRA).
-- [ ] Rig run to confirm X.HA.*.handshake-rw and X.HA.*.rw.outage now pass (needs a dispatch).
+- [x] Rig run to confirm X.HA.*.handshake-rw and X.HA.*.rw.outage now pass: run 44 (2026-10-31, 1.12.3), all 14 jobs green, 140 checks, 0 failed.
 
 ## Run 43 (2026-10-31, after the watchdog, 1.12.2)
 
@@ -65,3 +65,14 @@ address as the source, and cli2 roamed to it; from then on the client talks to h
   (not the roamed one) when it resets a peer. `wg set <if> peer <key> endpoint <VIP:port>` does not need a handshake. Test the decision logic with an injected endpoint.
 - [x] Rig: the `kick` prober pings a LAN host behind the pair (RES['A']) instead of the tunnel address, so a dead path is silent (suite_x.py).
 - [ ] Rig run to confirm X.HA.hard.* now pass (needs a push and a dispatch).
+
+## Run 44 (2026-10-31, 1.12.3): green
+
+`rig-xrig-suite` run 44: 14 of 14 jobs, 140 checks passed, none failed. Longest road-warrior outage 16 s in both failovers (limits 55 s and 65 s); the site tunnel 1 s.
+The watchdog's own log shows it working: four resets after 51 to 70 s of silence, and nine times "the endpoint moved to 10.77.9.160 / .161, pinned back to the configured
+10.77.9.170". So the servers do answer from their own addresses, and the client keeps pulling the endpoint back to the VIP.
+
+Follow-ups (not blocking, to triage with real-world findings, as the owner said):
+- [ ] The cause stays on the server: replies and the server's own handshakes leave from the node's address, not the VIP. A server-side fix (a source address pinned to the
+  VIP for the road-warrior port, for example by policy routing or the sticky source) would help clients that are not `dmz-client`. Raise it if a real-world client needs it.
+- [ ] Rig: the watchdog journal printed in phase X includes entries of earlier runs (the unit name is reused); print it `--since` the unit's start.
