@@ -5,6 +5,8 @@ package clientcmd
 import (
 	"context"
 	"fmt"
+	"net/netip"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +20,11 @@ import (
 // latest handshake is older than the threshold, the client sent data since the last look and received nothing, the peer is removed and added again with
 // the same endpoint, allowed IPs, keepalive and preshared key. Removing a peer destroys its keypairs, so the next packet (or its keepalive) must
 // start a handshake with whoever now answers the endpoint; setting the same endpoint or keepalive on a peer that still holds a valid session would not.
+
+// Run 43 follow-up (Q-HA-7): WireGuard follows the source address of the last valid packet, so a server that starts a handshake from its own address (not the
+// VIP) pulls the client's endpoint onto that node, and the client then no longer follows a failover. The watchdog therefore also pins each peer's endpoint
+// to the configured one (an IP literal in the client's .conf; a name is resolved by wg and not compared) whenever the observed endpoint differs, which forces
+// no handshake, and a reset re-adds the peer with the configured endpoint, not the roamed one.
 
 // WatchConfig is the watchdog's timing. Cooldown is the least time between two resets of one peer (0: the threshold).
 type WatchConfig struct {
@@ -44,12 +51,55 @@ type Peer struct {
 type Tunnel interface {
 	Peers() ([]Peer, error)
 	Reset(p Peer) error
+	Configured() map[string]string     // public key -> the endpoint of the client's .conf
+	Pin(p Peer, endpoint string) error // set the peer's endpoint, nothing else
 }
 
 type peerState struct {
 	seen     bool
 	rx, tx   uint64
 	lastKick time.Time
+	roamed   string // the last roamed endpoint that was logged
+}
+
+// pinnable reports whether the configured endpoint can be compared with what `wg show` prints: an address and port, not a name.
+func pinnable(endpoint string) bool {
+	_, err := netip.ParseAddrPort(endpoint)
+	return err == nil
+}
+
+// ParseConf reads the peers of a wg config (`[Peer]` sections with PublicKey and Endpoint) into key -> endpoint.
+func ParseConf(text string) map[string]string {
+	out := map[string]string{}
+	var key, ep string
+	flush := func() {
+		if key != "" && ep != "" {
+			out[key] = ep
+		}
+		key, ep = "", ""
+	}
+	for _, ln := range strings.Split(text, "\n") {
+		ln = strings.TrimSpace(ln)
+		switch {
+		case strings.EqualFold(ln, "[Peer]"):
+			flush()
+		case strings.HasPrefix(ln, "["):
+			flush()
+		default:
+			k, v, ok := strings.Cut(ln, "=")
+			if !ok {
+				continue
+			}
+			switch strings.ToLower(strings.TrimSpace(k)) {
+			case "publickey":
+				key = strings.TrimSpace(v)
+			case "endpoint":
+				ep = strings.TrimSpace(v)
+			}
+		}
+	}
+	flush()
+	return out
 }
 
 // decide looks at one sample of a peer (Q-HA-7): it returns true when the peer is to be reset, and why. started is when the watch began; a peer that
@@ -86,11 +136,24 @@ func Watch(ctx context.Context, t Tunnel, cfg WatchConfig, now func() time.Time,
 		if err != nil {
 			logf("cannot read the tunnel: %v", err)
 		}
+		configured := t.Configured()
 		for _, p := range peers {
 			st := states[p.Key]
 			if st == nil {
 				st = &peerState{}
 				states[p.Key] = st
+			}
+			if want := configured[p.Key]; want != "" {
+				if pinnable(want) && p.Endpoint != "" && p.Endpoint != want {
+					if st.roamed != p.Endpoint {
+						st.roamed = p.Endpoint
+						logf("peer %s: the endpoint moved to %s, pinned back to the configured %s", shortKey(p.Key), p.Endpoint, want)
+					}
+					if err := t.Pin(p, want); err != nil {
+						logf("peer %s: cannot pin the endpoint: %v", shortKey(p.Key), err)
+					}
+				}
+				p.Endpoint = want // a reset goes back to the configured endpoint
 			}
 			kick, why := decide(st, p, now(), started, cfg)
 			if !kick {
@@ -151,6 +214,26 @@ func none(s string) string {
 type wgTunnel struct {
 	c     *cli.Ctx
 	iface string
+	conf  string // the client's .conf, read for the configured endpoints
+}
+
+func (w wgTunnel) Configured() map[string]string {
+	b, err := os.ReadFile(w.conf)
+	if err != nil {
+		return nil
+	}
+	return ParseConf(string(b))
+}
+
+func (w wgTunnel) Pin(p Peer, endpoint string) error {
+	r, err := wg(w.c, "", "wg", "set", w.iface, "peer", p.Key, "endpoint", endpoint)
+	if err != nil {
+		return err
+	}
+	if r.Code != 0 {
+		return fmt.Errorf("wg set peer endpoint: %s", strings.TrimSpace(r.Stderr))
+	}
+	return nil
 }
 
 func (w wgTunnel) Peers() ([]Peer, error) {
@@ -218,7 +301,7 @@ func (h *handler) watch(c *cli.Ctx, a *cli.Args) int {
 		fmt.Fprintf(c.Stdout, "%s dmz-client watch %s: %s\n", time.Now().UTC().Format(time.RFC3339), iface, fmt.Sprintf(f, args...))
 	}
 	logf("watching: a handshake older than %s with data sent and nothing received starts a new one (Q-HA-7)", cfg.Threshold)
-	Watch(ctx, wgTunnel{c: c, iface: iface}, cfg, time.Now, func(ctx context.Context, d time.Duration) bool {
+	Watch(ctx, wgTunnel{c: c, iface: iface, conf: path}, cfg, time.Now, func(ctx context.Context, d time.Duration) bool {
 		select {
 		case <-ctx.Done():
 			return false

@@ -61,6 +61,7 @@ rw.outage fail (one 74 s outage, no watchdog action). Evidence from cli2's count
 Cause (from the logs; not yet proven by a fix): WireGuard follows the source address of the last valid packet. When hosta started a handshake itself it used its own
 address as the source, and cli2 roamed to it; from then on the client talks to hosta directly and never to the VIP, so it does not follow the failover.
 
-- [ ] Watchdog: pin the peer's endpoint to the configured VIP endpoint (from the client's config) whenever the observed endpoint differs, and use the configured endpoint
+- [x] Watchdog: pin the peer's endpoint to the configured VIP endpoint (from the client's config) whenever the observed endpoint differs, and use the configured endpoint
   (not the roamed one) when it resets a peer. `wg set <if> peer <key> endpoint <VIP:port>` does not need a handshake. Test the decision logic with an injected endpoint.
-- [ ] Rig: stop answering `kick` pings from the tunnel address (ping a LAN host instead) so a dead path is silent, and run again. This needs another push and a dispatch.
+- [x] Rig: the `kick` prober pings a LAN host behind the pair (RES['A']) instead of the tunnel address, so a dead path is silent (suite_x.py).
+- [ ] Rig run to confirm X.HA.hard.* now pass (needs a push and a dispatch).

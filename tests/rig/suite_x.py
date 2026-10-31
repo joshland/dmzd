@@ -370,7 +370,8 @@ def timeline(ctx, label, start_fn, end_fn, limit):
     t0 = time.time()
     kick = None
     if n == "cli2":
-        kick = L.Prober(lambda: "up" if L.ping_stats("10.99.0.1", 1, wait=1)[1] else None, 1.0)   # keeps the road warrior's tunnel carrying traffic
+        kick = L.Prober(lambda: "up" if L.ping_stats(RES["A"], 1, wait=1)[1] else None, 1.0)   # keeps the road warrior's tunnel carrying traffic: a LAN host
+        # behind the pair, not the tunnel's own address (a node that lost the VIP still answers that one, which hid the dead path from the watchdog, run 43)
         kick.start()
         wglog = []
         L.sh("rm -f /tmp/xr-cli2.txt; (timeout 150 tcpdump -nn -l -i ens18 'udp and dst port 51820' > /tmp/xr-cli2.txt 2>&1 &); sleep 1", timeout=20)

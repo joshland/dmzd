@@ -260,7 +260,10 @@ class QHA6(unittest.TestCase):
     def test_handshake_rw_is_fed_by_a_traffic_prober(self):
         tl = inspect.getsource(suite_x.timeline)
         self.assertIn('kick = L.Prober', tl)
-        self.assertIn('10.99.0.1', tl)
+        # Q-HA-7 (run 43): the prober pings a LAN host behind the pair; the tunnel's own address is answered by a node that lost the VIP and hides a dead path
+        kick = tl.split('kick = L.Prober', 1)[1].split('\n', 1)[0]
+        self.assertIn('RES["A"]', kick)
+        self.assertNotIn('10.99.0.1', kick)
         self.assertIn('.handshake-rw', tl)
 
     def test_hostb_takes_part_in_the_probe_block(self):

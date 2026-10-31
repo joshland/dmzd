@@ -61,6 +61,15 @@ type fakeTunnel struct {
 	frames [][]Peer
 	i      int
 	reset  []string
+	resetP []Peer
+	conf   map[string]string
+	pinned []string // "key endpoint"
+}
+
+func (f *fakeTunnel) Configured() map[string]string { return f.conf }
+func (f *fakeTunnel) Pin(p Peer, ep string) error {
+	f.pinned = append(f.pinned, p.Key+" "+ep)
+	return nil
 }
 
 func (f *fakeTunnel) Peers() ([]Peer, error) {
@@ -68,7 +77,11 @@ func (f *fakeTunnel) Peers() ([]Peer, error) {
 	f.i++
 	return p, nil
 }
-func (f *fakeTunnel) Reset(p Peer) error { f.reset = append(f.reset, p.Key); return nil }
+func (f *fakeTunnel) Reset(p Peer) error {
+	f.reset = append(f.reset, p.Key)
+	f.resetP = append(f.resetP, p)
+	return nil
+}
 
 // Q-HA-7. TestWatchLoop_QHA7: the loop reads, decides per peer and resets only the stalled one, with a log line; it stops when the sleep says so.
 func TestWatchLoop_QHA7(t *testing.T) {
@@ -181,6 +194,85 @@ func TestReset_QHA7(t *testing.T) {
 			}
 			if tc.p.PSK != "" && r.stdin[1] != "PSK1=\n" {
 				t.Errorf("stdin of the add %q", r.stdin[1])
+			}
+		})
+	}
+}
+
+// Q-HA-7. TestParseConf_QHA7: the configured endpoint of every [Peer] is read from the client's .conf; sections without both keys are ignored.
+func TestParseConf_QHA7(t *testing.T) {
+	conf := "[Interface]\nPrivateKey = PRIV=\nAddress = 10.99.0.2/24\n\n[Peer]\nPublicKey = PEER1=\nAllowedIPs = 10.99.0.1/32\nEndpoint = 10.77.9.170:51820\n\n" +
+		"[Peer]\nPublicKey = PEER2=\nAllowedIPs = 0.0.0.0/0\n\n[Peer]\nEndpoint = 1.2.3.4:5\n\n[Peer]\nPublicKey = PEER3=\nEndpoint = vpn.example.net:51820\n"
+	got := ParseConf(conf)
+	if len(got) != 2 || got["PEER1="] != "10.77.9.170:51820" || got["PEER3="] != "vpn.example.net:51820" {
+		t.Errorf("%v", got)
+	}
+	for _, v := range got {
+		if strings.Contains(v, "PRIV") {
+			t.Error("the private key was read")
+		}
+	}
+}
+
+// Q-HA-7. TestWatchPin_QHA7: a peer whose observed endpoint differs from the configured IP endpoint is pinned back (logged once per roamed address, no reset on
+// its own); a name is never compared; a peer with no configured endpoint is left alone; a reset re-adds the peer with the configured endpoint.
+func TestWatchPin_QHA7(t *testing.T) {
+	const vip, own = "10.77.9.170:51820", "10.77.9.160:51820"
+	tests := []struct {
+		name      string
+		conf      map[string]string
+		endpoints []string // the observed endpoint at each look (data flows, answered: no reset)
+		stalled   bool     // sent and heard nothing from the second look: a reset follows
+		wantPins  int
+		wantLogs  int
+		wantReset string // endpoint of the reset, "" none
+	}{
+		{"on the VIP: nothing", map[string]string{"K": vip}, []string{vip, vip, vip}, false, 0, 0, ""},
+		{"roamed to the node's own address: pinned back, logged once", map[string]string{"K": vip}, []string{vip, own, own, own}, false, 3, 1, ""},
+		{"roamed twice: logged twice", map[string]string{"K": vip}, []string{own, vip, "10.77.9.161:51820"}, false, 2, 2, ""},
+		{"a configured name is not compared", map[string]string{"K": "vpn.example.net:51820"}, []string{own, own}, false, 0, 0, ""},
+		{"no configured endpoint: left alone", map[string]string{}, []string{own, own}, false, 0, 0, ""},
+		{"never seen an endpoint: nothing to pin", map[string]string{"K": vip}, []string{"", ""}, false, 0, 0, ""},
+		{"reset goes to the configured endpoint, not the roamed one", map[string]string{"K": vip}, []string{own, own, own, own, own}, true, 5, 1, vip},
+		{"reset with a configured name keeps the name", map[string]string{"K": "vpn.example.net:51820"}, []string{own, own, own, own, own}, true, 0, 0, "vpn.example.net:51820"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var frames [][]Peer
+			for i, ep := range tc.endpoints {
+				at := t0.Add(time.Duration(i*5) * time.Second)
+				p := Peer{Key: "K", Endpoint: ep, Handshake: at.Add(-40 * time.Second), Rx: 100, Tx: uint64(100 + 10*i)}
+				if !tc.stalled {
+					p.Rx = uint64(100 + 10*i)
+				}
+				frames = append(frames, []Peer{p})
+			}
+			ft := &fakeTunnel{frames: frames, conf: tc.conf}
+			var logs []string
+			n := 0
+			Watch(context.Background(), ft, WatchConfig{Threshold: 25 * time.Second, Interval: 5 * time.Second},
+				func() time.Time { return t0.Add(time.Duration(n*5) * time.Second) },
+				func(context.Context, time.Duration) bool { n++; return n < len(tc.endpoints) },
+				func(f string, a ...any) { logs = append(logs, sprintf(f, a...)) })
+			pinLogs := 0
+			for _, l := range logs {
+				if strings.Contains(l, "pinned back") {
+					pinLogs++
+				}
+			}
+			if len(ft.pinned) != tc.wantPins || pinLogs != tc.wantLogs {
+				t.Errorf("pins %v, pin logs %d (%q), want %d and %d", ft.pinned, pinLogs, logs, tc.wantPins, tc.wantLogs)
+			}
+			for _, pin := range ft.pinned {
+				if pin != "K "+tc.conf["K"] {
+					t.Errorf("pinned %q", pin)
+				}
+			}
+			switch {
+			case tc.wantReset == "" && len(ft.reset) != 0:
+				t.Errorf("unexpected reset %v", ft.reset)
+			case tc.wantReset != "" && (len(ft.resetP) != 1 || ft.resetP[0].Endpoint != tc.wantReset):
+				t.Errorf("reset %+v, want endpoint %s", ft.resetP, tc.wantReset)
 			}
 		})
 	}
