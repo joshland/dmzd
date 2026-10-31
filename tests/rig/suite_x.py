@@ -96,6 +96,28 @@ def wait_handshake(ns, iface, within, newer_than=None):
     return False
 
 
+def diag(ctx, label):
+    """Where do the site tunnel's packets go? Log the VRRP state, the peers' endpoints, handshakes, transfer and allowed IPs (no keys: only the single-field
+    listings, never the full one, which starts with the private key), the routes and the counters of the site interface, in the tunnel namespace and the main one."""
+    n = ctx.node
+    if n not in ("hosta", "hostb", "hostc"):
+        return
+    iface = TUN[site(n)]
+    cmds = [("ha state", "cat /run/dmz/ha.state 2>/dev/null; ip -br addr show | grep -E '10\\.77\\.(5|9)\\.'"),
+            ("main routes", "ip route"),
+            ("main route to the partner", f"ip route get {ENDPOINT[site(n)].split(':')[0]}")]
+    for name, cmd in cmds:
+        print(f"::group::diag {label} {n}: {name}\n{L.sh(cmd, timeout=15)[1][-1500:]}\n::endgroup::", flush=True)
+    for ns in ("s2s", "remote"):
+        if n == "hostc" and ns == "remote":
+            continue
+        ifc = iface if ns == "s2s" else "wgr0"
+        body = "".join(f"-- wg {w}\n{L.sh(f'wg show {ifc} {w}', ns=ns, timeout=15)[1][-800:]}\n"
+                       for w in ("endpoints", "latest-handshakes", "transfer", "allowed-ips"))
+        body += f"-- ip route\n{L.sh('ip route', ns=ns, timeout=15)[1][-800:]}\n-- ip -s link {ifc}\n{L.sh(f'ip -s link show {ifc}', ns=ns, timeout=15)[1][-800:]}"
+        print(f"::group::diag {label} {n}: netns {ns} {ifc}\n{body}\n::endgroup::", flush=True)
+
+
 def master_of(ctx):
     return B.ha_state(ctx.dut)[0] == "MASTER"
 
@@ -279,6 +301,8 @@ def probe_s2s(ctx, tag="S2S"):
 
 def blk_s2s_probe(ctx, tag="S2S"):
     n = ctx.node
+    if n in ("hosta", "hostb", "hostc") and tag == "S2S":
+        diag(ctx, "s2s-probe")                  # before the probes: hostb is the backup and must not hold the site peer (Q-HA-5)
     if n in ("cli1", "cli2"):
         probe_s2s(ctx, tag)
     elif n in ("hosta", "hostc") and tag == "S2S":
@@ -331,14 +355,20 @@ def timeline(ctx, label, start_fn, end_fn, limit):
     for _, p in probers:
         p.start()
     t0 = time.time()
+    kick = None
+    if n == "cli2":
+        kick = L.Prober(lambda: "up" if L.ping_stats("10.99.0.1", 1, wait=1)[1] else None, 1.0)   # keeps the road warrior's tunnel carrying traffic
+        kick.start()
     if n == "hosta":
         time.sleep(10)
         start_fn(ctx)
         time.sleep(15)
+        diag(ctx, f"{label}-down")
         st = B.ha_state(ctx.dut)[0]
         t.rec(f"{label}.hosta-state", "PASS" if st in ("BACKUP", "FAULT", "STOP", None) else "FAIL", f"hosta after taking it down: {st}")
         end_fn(ctx)
         B.wait_state(ctx.dut, "MASTER", 40)
+        diag(ctx, f"{label}-preempt")
         t.rec(f"{label}.preempt", "PASS" if B.ha_state(ctx.dut)[0] == "MASTER" else "FAIL", "hosta took the addresses back (preempt)")
         back = time.time()
         t.rec(f"{label}.handshake-back", "PASS" if wait_handshake("s2s", TUN["A"], limit + 5, newer_than=back) else "FAIL",
@@ -347,16 +377,29 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         time.sleep(26)
         st = B.ha_state(ctx.dut)[0]
         t.rec(f"{label}.takeover", "PASS" if st == "MASTER" else "FAIL", f"hostb is {st} while hosta is down")
-        moved = t0 + 10              # hosta went down here
+        diag(ctx, f"{label}-takeover")
+        moved = t0 + 10 - 8          # hosta went down here (this node's clock of the barrier differs by a few seconds: 8 s of slack)
         t.rec(f"{label}.handshake-site", "PASS" if wait_handshake("s2s", TUN["A"], limit + 5, newer_than=moved) else "FAIL",
               "the new master has a fresh handshake with hostc (same key, the VIP moved)")
-        t.rec(f"{label}.handshake-rw", "PASS" if wait_handshake("remote", "wgr0", limit + 5, newer_than=moved) else "FAIL",
-              "the new master has a fresh handshake with the road warrior")
+        # cli2 keeps pinging through the tunnel (the `kick` prober), so the road warrior re-handshakes with the new master within WireGuard's
+        # rekey timers; wait up to the limit plus the 15 s of REKEY_TIMEOUT + KEEPALIVE_TIMEOUT
+        ok = wait_handshake("remote", "wgr0", limit + 20, newer_than=moved)
+        if not ok:
+            diag(ctx, f"{label}-no-rw-handshake")
+        t.rec(f"{label}.handshake-rw", "PASS" if ok else "FAIL", "the new master has a fresh handshake with the road warrior (cli2 drives traffic)")
         time.sleep(max(0, WINDOW - (time.time() - t0)))
         t.rec(f"{label}.back", "PASS" if B.wait_state(ctx.dut, "BACKUP", 30) == "BACKUP" else "FAIL", "hostb went back to BACKUP")
     else:
+        if n == "hostc":
+            time.sleep(28)
+            diag(ctx, f"{label}-hosta-down")
+            time.sleep(40)
+            diag(ctx, f"{label}-hosta-back")
         time.sleep(max(0, WINDOW - (time.time() - t0)))
     time.sleep(max(0, WINDOW - (time.time() - t0)))
+    if kick:
+        kick.stop()
+        kick.join(timeout=5)
     for name, p in probers:
         p.stop()
         p.join(timeout=5)
@@ -399,7 +442,7 @@ def blocks():
     B_.append(Block("s2s-key", {"dut": d_s2s_key}, timeout=900))
     B_.append(Block("ha-sync", {"hosta": d_ha_sync, "hostb": d_ha_sync}, timeout=1500))
     B_.append(Block("ha-same", {"hosta": d_ha_same, "hostb": d_ha_same}, timeout=300))
-    B_.append(Block("s2s-probe", {"cli1": blk_s2s_probe, "cli2": blk_s2s_probe, "hosta": blk_s2s_probe, "hostc": blk_s2s_probe}, timeout=300))
+    B_.append(Block("s2s-probe", {"cli1": blk_s2s_probe, "cli2": blk_s2s_probe, "hosta": blk_s2s_probe, "hostb": blk_s2s_probe, "hostc": blk_s2s_probe}, timeout=300))
     B_.append(Block("rw-probe", {"hosta": blk_rw_probe, "cli2": blk_rw_probe}, timeout=300))
     B_.append(Block("failover-soft", {"hosta": blk_failover_soft, "hostb": blk_failover_soft, "cli1": blk_failover_soft,
                                        "cli2": blk_failover_soft, "hostc": blk_failover_soft, "cliw": blk_failover_soft}, timeout=400))

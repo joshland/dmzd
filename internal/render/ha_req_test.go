@@ -120,3 +120,62 @@ func TestHA_RHA1_RHA2_Refused(t *testing.T) {
 		})
 	}
 }
+
+// haSiteDoc is gateway-ha-vpn (HA, a site peer with an endpoint) with schema_version 2.
+func haSiteModel(t *testing.T, v2 bool) *model.Model {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "reference", "examples", "gateway-ha-vpn.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	if v2 {
+		text = "schema_version: 2\n" + text
+	}
+	doc, err := config.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// R-HA-9, Q-HA-5. TestHA_RHA9_QHA5_SiteGate: a v2 HA document with an endpoint site peer marks it ha_gated, names the state file and has the
+// notify script reload the namespace; v1 (the formula's references) renders neither.
+func TestHA_RHA9_QHA5_SiteGate(t *testing.T) {
+	for _, v2 := range []bool{false, true} {
+		m := haSiteModel(t, v2)
+		if len(m.Namespaces) == 0 {
+			t.Fatal("no namespaces")
+		}
+		var site bool
+		for _, ns := range m.Namespaces {
+			for _, tn := range ns.Tunnels {
+				for _, p := range tn.Peers {
+					site = site || (p.Site() && p.Endpoint != nil && *p.Endpoint != "")
+				}
+			}
+		}
+		if !site {
+			t.Skip("example has no site peer with an endpoint")
+		}
+		p := Render(m)
+		notify, _ := fileText(p, "/usr/lib/dmz/ha/notify.sh")
+		state := ""
+		for _, ns := range m.Namespaces {
+			s, _ := fileText(p, "/etc/dmz/vpn/"+ns.Name+".json")
+			state += s
+		}
+		gated := strings.Contains(state, `"ha_gated": true`) && strings.Contains(state, `"ha_state_file": "/run/dmz/ha.state"`)
+		reload := strings.Contains(notify, "systemctl --no-block reload dmz-vpn@")
+		if gated != v2 || reload != v2 {
+			t.Errorf("v2=%v: ha_gated=%v reload=%v", v2, gated, reload)
+		}
+		if got := len(m.HASiteNamespaces()) > 0; got != v2 {
+			t.Errorf("v2=%v: HASiteNamespaces=%v", v2, m.HASiteNamespaces())
+		}
+	}
+}

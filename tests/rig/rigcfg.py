@@ -275,7 +275,9 @@ def xrig(node, macs):
     tunnel `wgr0`; the pair's clients dial the WAN VIP. The site tunnels are added at run time (`dmzctl vpn site add`), as in phase C."""
     if node == "hostc":
         return vpn(base(node, macs), node)
-    return vpn(ha(node, macs), node, endpoint=L.VIP_WAN)
+    cfg = vpn(ha(node, macs), node, endpoint=L.VIP_WAN)
+    # Q-HA-5 (dmzd only, schema v2): the pair's site peers are held by the VRRP master only, or the partner follows the backup's address (run 35)
+    return {"schema_version": 2, **cfg}
 
 
 def all_configs():

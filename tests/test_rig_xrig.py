@@ -227,5 +227,46 @@ class Helpers(unittest.TestCase):
             self.assertEqual(modes["wg/wgr0"], 0o700)
 
 
+class QHA5(unittest.TestCase):
+    """Run 35 follow-up: the pair's configs are schema v2 (the site peers are the master's, Q-HA-5), the diagnostics never print a key, and the
+    road warrior's handshake check is fed with traffic."""
+
+    def test_the_pair_is_v2_and_hostc_is_not(self):
+        for n in ("hosta", "hostb"):
+            self.assertEqual(rigcfg.xrig(n, MACS)["schema_version"], 2)
+        self.assertNotIn("schema_version", rigcfg.xrig("hostc", MACS))
+
+    def test_diag_prints_no_private_key(self):
+        src = inspect.getsource(suite_x.diag)
+        self.assertNotIn("dump", src)
+        self.assertNotIn("showconf", src)
+        for w in ("endpoints", "latest-handshakes", "transfer", "allowed-ips", "ip route", "ip -s link"):
+            self.assertIn(w, src)
+
+    def test_diag_runs_on_the_duts_only_and_at_the_failover_points(self):
+        ran = []
+        ctx = mock.Mock(node="cli1")
+        with mock.patch.object(suite_x.L, "sh", side_effect=lambda *a, **k: ran.append(a) or (0, "")):
+            suite_x.diag(ctx, "x")
+            self.assertEqual(ran, [])
+            ctx.node = "hostb"
+            suite_x.diag(ctx, "x")
+        self.assertTrue(any("wg show hostc endpoints" in a[0] for a in ran))
+        self.assertTrue(any("wg show wgr0 latest-handshakes" in a[0] for a in ran))
+        tl = inspect.getsource(suite_x.timeline)
+        for label in ("-down", "-preempt", "-takeover", "-hosta-down", "-hosta-back"):
+            self.assertIn(label, tl)
+
+    def test_handshake_rw_is_fed_by_a_traffic_prober(self):
+        tl = inspect.getsource(suite_x.timeline)
+        self.assertIn('kick = L.Prober', tl)
+        self.assertIn('10.99.0.1', tl)
+        self.assertIn('.handshake-rw', tl)
+
+    def test_hostb_takes_part_in_the_probe_block(self):
+        names = {b.name: b for b in suite_x.blocks()}
+        self.assertIn("hostb", names["s2s-probe"].funcs)
+
+
 if __name__ == "__main__":
     unittest.main()

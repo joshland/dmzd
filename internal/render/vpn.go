@@ -100,7 +100,10 @@ func vpnHostRoutes(ns *model.Namespace) []string {
 	return vpnDedup(out)
 }
 
-func vpnState(ns *model.Namespace) map[string]any {
+// vpnState builds the namespace state file. gated marks the site peers that only the HA MASTER holds (Q-HA-5, docs/DEVIATIONS.md);
+// the keys are absent without HA or without such a peer, so the formula's state files are unchanged.
+func vpnState(m *model.Model, ns *model.Namespace) map[string]any {
+	gatedAny := false
 	tunnels := []any{}
 	for _, t := range ns.Tunnels {
 		peers := []any{}
@@ -117,9 +120,14 @@ func vpnState(ns *model.Namespace) map[string]any {
 					keepalive = 25
 				}
 			}
-			peers = append(peers, map[string]any{
+			pm := map[string]any{
 				"name": p.Name, "public_key": p.PublicKey, "allowed_ips": allowed, "endpoint": endpoint, "keepalive": keepalive,
-			})
+			}
+			if m.HAGatedPeer(p) {
+				pm["ha_gated"] = true
+				gatedAny = true
+			}
+			peers = append(peers, pm)
 			for _, n := range p.Prefixes {
 				routes = append(routes, n.String())
 			}
@@ -130,13 +138,17 @@ func vpnState(ns *model.Namespace) map[string]any {
 			"routes": vpnDedup(routes), "peers": peers,
 		})
 	}
-	return map[string]any{
+	st := map[string]any{
 		"version": 1, "namespace": ns.Name, "group": ns.Group, "isolated": ns.Isolated,
 		"veth_host": ns.VethHost(), "veth_ns": ns.VethNS(),
 		"host_ip": ns.HostIP().String(), "ns_ip": ns.NsIP().String(), "prefixlen": ns.Transit.Bits(),
 		"host_config": "networkd", "host_routes": vpnHostRoutes(ns),
 		"nft_file": paths.VPNStateDir + "/" + ns.Name + ".nft", "tunnels": tunnels,
 	}
+	if gatedAny {
+		st["ha_state_file"] = paths.HAStateFile
+	}
+	return st
 }
 
 func vpnHostNetwork(ns *model.Namespace) string {
@@ -164,7 +176,7 @@ func renderVPN(m *model.Model, p *plan.Plan) {
 	for _, ns := range m.Namespaces {
 		tag := "vpn:" + ns.Name
 		p.VPNNamespaces = append(p.VPNNamespaces, ns.Name)
-		p.AddFile(paths.VPNStateDir+"/"+ns.Name+".json", pyJSONDumps(vpnState(ns)), plan.Component("vpn"), plan.Mode(0o640), plan.Notify(tag))
+		p.AddFile(paths.VPNStateDir+"/"+ns.Name+".json", pyJSONDumps(vpnState(m, ns)), plan.Component("vpn"), plan.Mode(0o640), plan.Notify(tag))
 		p.AddFile(paths.VPNStateDir+"/"+ns.Name+".nft", vpnNsNft(ns), plan.Component("vpn"), plan.Mode(0o640), plan.Notify(tag),
 			plan.Validate("/usr/bin/nft -c -f %s"))
 		p.AddFile("/etc/systemd/network/20-dmz-vh-"+ns.Name+".network", vpnHostNetwork(ns), plan.Component("vpn"), plan.Notify("reload networkd"))

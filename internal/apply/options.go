@@ -51,6 +51,7 @@ type Extras struct {
 	Links          []Link
 	VirtualLinks   []VLink
 	HAIPv6         bool
+	HASiteNS       []string // Q-HA-5: namespaces with a site peer only the HA MASTER holds
 	DNSEnabled     bool
 	WanDNS         []string
 	Tunnels        []string
@@ -71,7 +72,7 @@ type Log = io.Writer
 
 // ExtrasFromModel computes the R-APPLY-8 keys from the model.
 func ExtrasFromModel(m *model.Model) Extras {
-	x := Extras{HAIPv6: m.Ha != nil && m.IPv6On(), BirdConfigFile: "", WanDNS: []string{}}
+	x := Extras{HAIPv6: m.Ha != nil && m.IPv6On(), HASiteNS: m.HASiteNamespaces(), BirdConfigFile: "", WanDNS: []string{}}
 	// links: the WAN (the underlay name with a shared WAN), the first LAN, the HA link, each without `link:`, then the ethernet links.
 	wanName := m.Wan.Name
 	if m.Ha != nil && m.Ha.Shared != nil {

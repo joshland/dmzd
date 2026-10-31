@@ -236,6 +236,12 @@ func (e *Engine) apply(ctx context.Context) error {
 	if e.live() && e.in.Extras.HAIPv6 && e.selected("ha", "network") {
 		e.sh(ctx, `[ -x /usr/lib/dmz/ha/ipv6.sh ] && [ -s /run/dmz/ha.state ] && /usr/lib/dmz/ha/ipv6.sh "$(cat /run/dmz/ha.state)" || true`)
 	}
+	// 22b Q-HA-5: hand the current VRRP state to the site peers (dmz-vpn reads /run/dmz/ha.state on every reload)
+	if e.live() && e.selected("ha", "vpn") {
+		for _, ns := range e.in.Extras.HASiteNS {
+			e.sh(ctx, `[ -s /run/dmz/ha.state ] && systemctl --no-block reload dmz-vpn@`+ns+`.service || true`)
+		}
+	}
 	// 23 other
 	if err := e.converge(ctx, "other"); err != nil {
 		return err
