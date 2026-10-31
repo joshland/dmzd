@@ -32,7 +32,7 @@ The rig suites (suite_a/b/c/e/v/w, about 6000 lines of Python) stay in the formu
 formula and `impl=dmzd` already drives them. Port only what the formula cannot test:
 
 1. Port to Go (tiers 0 to 2): the formula's pure-Python unit tests (`tests/test_*.py`, 34 files) that have no Go equivalent yet; keep the golden ones as they are.
-   First step is a table, `docs/TEST-MAP.md`: formula test, requirement ids, Go test or "missing".
+   First step is a table, `docs/TEST-MAP.md` (generated: `make testmap`, `python3 tools/testmap.py --check`): requirement ids, the formula tests the spec names, the Go tests that cite them, or "MISSING". Golden tests cover many requirements without citing them, so MISSING is an upper bound: port the test or add the citation where a test already covers it.
 2. Keep in the formula: the rig suites, until parity (T13) is green. After parity, port the A, B, V smoke subset to a dmzd-owned Go or Python
    runner (decision needed: the rig is shared, Q-RIG-n).
 

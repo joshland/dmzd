@@ -1,10 +1,13 @@
-.PHONY: build test check check-provider vuln golden sync-reference packages package-arch package-debian package-ubuntu package-fedora package-centos
+.PHONY: build test check check-provider testmap vuln golden sync-reference packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
 
 test:
 	go test -race ./...
+
+testmap:
+	python3 tools/testmap.py >/dev/null
 
 check-provider:
 	cd terraform && go vet ./... && go test ./...
