@@ -61,7 +61,7 @@ as their gateway and DNS server. Each node has its own addresses too (`.2` and `
     dmzctl apply          # on node B first (it becomes the standby), then on node A
     dmzctl ha status      # on either node: who is MASTER, the VIPs, conntrackd sync
 
-The primary has `preempt: true`: it takes the VIPs back after it returns. Failover under load was tested at about 2.5 s for the longest outage (`docs/TESTING.md`).
+The primary has `preempt: true`: it takes the VIPs back after it returns.
 
 ### shared-ha
 
