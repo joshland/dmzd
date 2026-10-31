@@ -39,7 +39,10 @@ SECRET = "righa-17"
 S2S_PORT = rigcfg.S2S_PORT
 SOFT_LIMIT = 20.0            # seconds, as phase W (SW4): a tunnel re-handshakes after the move
 HARD_LIMIT = 30.0            # as phase W (SW5)
-WINDOW = 95                  # seconds of one failover timeline
+DOWN = 70                    # seconds hosta stays down: a road warrior only re-handshakes with the new master after WireGuard's own timers
+                             # (REKEY_TIMEOUT 5 s + KEEPALIVE_TIMEOUT 10 s without an answer to its data), so hostb must hold the VIP longer than they take
+RW_EXTRA = 15                # seconds added to the limit for the road warrior's outage: those WireGuard timers (the server cannot shorten them)
+WINDOW = 150                 # seconds of one failover timeline
 SITE = {"hosta": "A", "hostb": "A", "cli1": "A", "hostc": "C", "cli2": "C"}
 TUN = {"A": "hostc", "C": "sa"}                                  # the site tunnel (and peer) name on each side's firewalls
 ADDR = {"A": ("172.31.1.1/30", "172.31.1.2"), "C": ("172.31.1.2/30", "172.31.1.1")}      # (this end's address, the peer's ip)
@@ -362,7 +365,7 @@ def timeline(ctx, label, start_fn, end_fn, limit):
     if n == "hosta":
         time.sleep(10)
         start_fn(ctx)
-        time.sleep(15)
+        time.sleep(DOWN)
         diag(ctx, f"{label}-down")
         st = B.ha_state(ctx.dut)[0]
         t.rec(f"{label}.hosta-state", "PASS" if st in ("BACKUP", "FAULT", "STOP", None) else "FAIL", f"hosta after taking it down: {st}")
@@ -385,7 +388,7 @@ def timeline(ctx, label, start_fn, end_fn, limit):
               "the new master has a fresh handshake with hostc (same key, the VIP moved)")
         # cli2 keeps pinging through the tunnel (the `kick` prober), so the road warrior re-handshakes with the new master within WireGuard's
         # rekey timers; wait up to the limit plus the 15 s of REKEY_TIMEOUT + KEEPALIVE_TIMEOUT
-        ok = wait_handshake("remote", "wgr0", limit + 20, newer_than=moved)
+        ok = wait_handshake("remote", "wgr0", limit + RW_EXTRA, newer_than=moved)
         if not ok:
             diag(ctx, f"{label}-no-rw-handshake")
         out = L.sh("grep -c 'UDP' /tmp/xr-dump.txt; grep -c -i 'arp' /tmp/xr-dump.txt; grep -i 'arp' /tmp/xr-dump.txt | head -12 | cut -c1-200; "
@@ -398,7 +401,7 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         if n == "hostc":
             time.sleep(28)
             diag(ctx, f"{label}-hosta-down")
-            time.sleep(40)
+            time.sleep(10 + DOWN + 10 - 28)
             diag(ctx, f"{label}-hosta-back")
         time.sleep(max(0, WINDOW - (time.time() - t0)))
     time.sleep(max(0, WINDOW - (time.time() - t0)))
@@ -411,8 +414,9 @@ def timeline(ctx, label, start_fn, end_fn, limit):
         outs = p.outages()
         worst = max((ln for _, ln in outs), default=0.0)
         cnt = len(p.records)
-        t.rec(f"{label}.{name}.outage", "PASS" if worst < limit and cnt > 100 else "FAIL",
-              f"{cnt} probes, longest outage {worst:.1f}s (want < {limit:.0f} s), gaps {[(round(s), round(ln, 1)) for s, ln in outs]}")
+        lim = limit + RW_EXTRA if name == "rw" else limit
+        t.rec(f"{label}.{name}.outage", "PASS" if worst < lim and cnt > 100 else "FAIL",
+              f"{cnt} probes, longest outage {worst:.1f}s (want < {lim:.0f} s), gaps {[(round(s), round(ln, 1)) for s, ln in outs]}")
 
 
 def blk_failover_soft(ctx):
