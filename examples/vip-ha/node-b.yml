@@ -1,0 +1,35 @@
+# vip-ha, node B (the secondary): node-a.yml with role secondary and this node's own addresses and NIC MACs.
+schema_version: 1
+hostname: fw-b
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:11"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.4/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:12"}
+  name: lan0
+  address: 10.20.0.3/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+ha:
+  enabled: true
+  role: secondary
+  interface:
+    match: {mac: "aa:bb:cc:dd:ee:13"}
+    name: ha0
+    address: 192.168.255.2/30
+  peer: 192.168.255.1
+  vip:
+    wan: 203.0.113.3/29
+    lan: 10.20.0.1/24
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha.secret
+  preempt: true
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

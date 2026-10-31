@@ -1,0 +1,45 @@
+# vip-ha with an HE 6in4 tunnel, node A. The tunnel ends on the shared WAN address (the VIP), so it is up on the master only and moves with it.
+# The LAN's IPv6 gateway is a shared address too (vip.lan6); router advertisements come from the master only.
+# With HA the WAN address must be static (the tunnel's local address is the VIP). The HE secret is the same file on both nodes.
+#   install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret
+schema_version: 1
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+  ipv6:
+    mode: tunnel
+    tunnel:
+      type: he
+      server_ipv4: 216.66.22.2
+      client_ipv6: "2001:470:1f0e:abc::2/64"
+      server_ipv6: "2001:470:1f0e:abc::1"
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+  ipv6: {prefix: "2001:470:1f0f:abc::/64", address: "2001:470:1f0f:abc::2/64"}   # this node's own IPv6 address on the LAN
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    wan: 203.0.113.3/29
+    lan: 10.20.0.1/24
+    lan6: "2001:470:1f0f:abc::1/64"                   # the shared IPv6 gateway of the LAN
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha.secret
+  preempt: true
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

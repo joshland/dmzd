@@ -1,0 +1,32 @@
+# The same firewall with a Hurricane Electric (HE) 6in4 tunnel, for IPv6 on a connection that has none.
+# Take the values from the tunnel's page at tunnelbroker.net. The WAN has a DHCP address here, so dmzd tells the broker whenever it changes.
+#   install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret     # the "update key", one line
+schema_version: 1
+hostname: fw
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [9.9.9.9, 149.112.112.112]
+  ipv6:
+    mode: tunnel
+    tunnel:
+      type: he
+      server_ipv4: 216.66.22.2                       # "Server IPv4 Address"
+      client_ipv6: "2001:470:1f0e:abc::2/64"         # "Client IPv6 Address"
+      server_ipv6: "2001:470:1f0e:abc::1"            # "Server IPv6 Address"
+      mtu: 1480
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.1/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true}
+  ipv6: {prefix: "2001:470:1f0f:abc::/64"}           # "Routed /64": the LAN's IPv6 network, announced by router advertisements
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

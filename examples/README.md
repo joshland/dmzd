@@ -1,0 +1,96 @@
+# Examples: configuring dmzd
+
+Arch Linux only. Every file here is a complete `gateway.yml`, validated by `go test ./examples` (and so by the same validator `dmzctl validate` uses). Copy one, change the MAC addresses and the addresses, and apply it.
+
+| You want | Start from | With an HE IPv6 tunnel |
+|---|---|---|
+| one firewall | [standalone/gateway.yml](standalone/gateway.yml) | [standalone/gateway-he.yml](standalone/gateway-he.yml) |
+| two firewalls sharing a WAN address and a LAN gateway (VRRP) | [vip-ha/node-a.yml](vip-ha/node-a.yml) and [node-b.yml](vip-ha/node-b.yml) | [vip-ha/node-a-he.yml](vip-ha/node-a-he.yml) and [node-b-he.yml](vip-ha/node-b-he.yml) |
+| two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml) and [node-b.yml](shared-ha/node-b.yml) | not possible today (see below) |
+
+## 1. Download
+
+The source and the CI builds are on <https://git.ashbyte.com/Firewallers/dmzd> (the download site will move later).
+
+    git clone https://git.ashbyte.com/Firewallers/dmzd.git          # these examples, the docs, the source
+
+The packages are built by CI on the docker runner: open the repository's **Actions**, pick the latest `build-packages` run and download the artifact `dmzd-arch`. It holds
+`dmzd-<version>-x86_64.pkg.tar.zst`, `dmzd-features-<version>-x86_64.pkg.tar.zst`, `terraform-provider-dmz-<version>-x86_64.pkg.tar.zst` and `SHA256SUMS`. To build them yourself on an Arch box:
+
+    cd dmzd/packaging/arch && makepkg -s
+
+## 2. Install
+
+On each firewall, as root (see [../docs/INSTALL.md](../docs/INSTALL.md) for the whole story):
+
+    sha256sum -c SHA256SUMS --ignore-missing
+    pacman -U dmzd-*.pkg.tar.zst dmzd-features-*.pkg.tar.zst        # not terraform-provider-dmz: that one is for the workstation Terraform runs on
+    dmzctl host check                                               # what is left to fix (NetworkManager, missing tools, docker)
+
+`dmzd-features` brings Kea, dnsdist, Knot Resolver, keepalived and the rest. Install only `dmzd` and the apply installs just what your configuration needs.
+
+## 3. Configure
+
+Find the MAC address of every NIC: `ip -br link`. The `match: {mac: ...}` lines say which physical NIC is the WAN, the LAN and the HA link; dmzd renames them to `wan0`, `lan0` and `ha0`.
+Then, on the firewall (the same for all three modes; for a pair do it on both nodes, with each node's own file):
+
+    install -d /etc/dmz
+    cp standalone/gateway.yml /etc/dmz/gateway.yml                  # or the node's file, as /etc/dmz/gateway.yml
+    $EDITOR /etc/dmz/gateway.yml                                    # MACs, addresses, hostname
+    dmzctl validate
+    dmzctl host takeover                                            # first time on a box that runs NetworkManager: hands the interfaces over, rolls back by itself
+    dmzctl host confirm                                             # within 10 minutes
+    dmzctl apply                                                    # later changes: validate, then apply
+    dmzctl status
+
+If the box already has a working network and you want a starting point instead of a file from here, `dmzctl host adopt --write` drafts one from what the box has now.
+
+### Standalone
+
+One firewall: static WAN, one LAN with DHCP and DNS, two DHCP reservations and a port forward. Nothing else is needed. With the tunnel variant the WAN is DHCP and dmzd tells
+the broker when the address changes.
+
+### vip-ha
+
+Two firewalls, three NICs each (WAN, LAN, and a cable between them for VRRP, state sync and the heartbeat). The master holds the WAN VIP `203.0.113.3` and the LAN VIP `10.20.0.1`; clients use the VIP
+as their gateway and DNS server. Each node has its own addresses too (`.2` and `.4`, `10.20.0.2` and `.3`). The VIPs, `vrid`, the secret file and the firewall are the same on both.
+
+    # on both nodes: the VRRP secret, the same file
+    install -m 0600 /dev/null /etc/dmz/ha.secret && openssl rand -hex 16 > /etc/dmz/ha.secret      # on node A; copy the file to node B
+    # node A: /etc/dmz/gateway.yml = vip-ha/node-a.yml     node B: /etc/dmz/gateway.yml = vip-ha/node-b.yml
+    dmzctl apply          # on node B first (it becomes the standby), then on node A
+    dmzctl ha status      # on either node: who is MASTER, the VIPs, conntrackd sync
+
+The primary has `preempt: true`: it takes the VIPs back after it returns. Failover under load was tested at about 2.5 s for the longest outage (`docs/TESTING.md`).
+
+### shared-ha
+
+For an ISP device that lets exactly one MAC and one DHCP address through (a residential gateway, a cable modem). The WAN is a macvlan with one MAC (`ha.wan.mac`) that exists on the active node only;
+whichever node is active holds the ISP's lease, and a failover moves the MAC and the lease. There is no WAN VIP. The nodes check each other over the HA cable and over the LAN (`peer_lan`), and an
+optional witness on the LAN breaks ties.
+
+    # on node A, then copy both files to node B (the same bytes):
+    install -m 0600 /dev/null /etc/dmz/ha.secret   && openssl rand -hex 16 > /etc/dmz/ha.secret
+    install -m 0600 /dev/null /etc/dmz/ha-sync.key && openssl rand -hex 32 > /etc/dmz/ha-sync.key
+    dmzctl apply          # node B first, then node A
+    dmzctl ha status
+
+`takeback` decides when the primary takes the WAN back after it returns: `delay` (here 300 s), `manual` or `window`. Set `ha.wan.mac` to the MAC the ISP device already knows if you want the first lease to come from it.
+
+## The HE tunnel (Hurricane Electric 6in4)
+
+Create a tunnel at tunnelbroker.net and copy its values into `wan.ipv6.tunnel` (`server_ipv4`, `client_ipv6`, `server_ipv6`) and the routed /64 into `lan.ipv6.prefix`. The "update key" goes in a file of mode 0600:
+
+    install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret
+
+- **standalone:** works with a DHCP or a static WAN. With DHCP dmzd updates the tunnel's endpoint at the broker whenever the address changes.
+- **vip-ha:** the tunnel ends on the WAN VIP, so it is up on the master only and moves with it. The WAN must be static (the tunnel's local address is the VIP). The LAN has a shared IPv6 gateway
+  (`ha.vip.lan6`) and the router advertisements come from the master only. Put `he.secret` on both nodes.
+- **shared-ha:** not possible today. dmzd refuses `wan.ipv6` on a shared WAN (`wan.ipv6: not allowed with ha.wan.shared yet`): the address behind the ISP device is private and moves between nodes, which a 6in4 tunnel
+  cannot follow. IPv6 for a shared-WAN pair needs a design decision first (the options are a tunnel ended on a public address the ISP device forwards, or prefix delegation, which the provider may not offer).
+  `go test ./examples` checks that this limit is still real; if it changes, the test fails and this section must change with it.
+
+## Other things to try
+
+The `schema_version: 2` sections (admin overlay between the nodes, prefix delegation, IP and port ranges, the API, WebUI and metrics) are in [../docs/design/overlay-api-v2.md](../docs/design/overlay-api-v2.md) and [../docs/OBSERVABILITY.md](../docs/OBSERVABILITY.md).
+The rig's own configurations, used by the test suites, are in [rig/](rig/).
