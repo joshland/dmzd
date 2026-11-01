@@ -160,3 +160,14 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 - that the runner's cache server is reachable (no `actions/cache` is used until the probe says so, so each job downloads the Go modules again: a minute or two per job);
 - whether `git-ci-0` is a host runner with a Docker daemon and whether it has node (the probe's `git-ci-0` job);
 - whether `GET /api/v1/repos/.../releases` lists drafts for the service account (the script walks the pages and relies on it; with write access it should).
+
+## Verified on git.ashbyte.com (2026-11-01, ci run 47, runner-probe run 48)
+
+| Question | Answer |
+|---|---|
+| Does `container: image: archlinux:latest` work on the `docker` label? | Yes. `ci.yml` run 47: all six jobs green (check, provider, freshness, python, vuln, summary). `pacman -Syu` works in the container; JavaScript actions run once nodejs is installed. |
+| Does a job on the `docker` label have a docker CLI or socket? | No (`node:22-bookworm`, root, no `/var/run/docker.sock`). Do not call `docker` from jobs on this label. |
+| Network from the Arch container | proxy.golang.org and vuln.go.dev answer (200). `make vuln` works. |
+| Is `git-ci-0` a host runner with Docker? | Yes: user `forgejo-runner` in the `docker` group, Docker 29.9.2 client and server, can pull `archlinux:latest` in about 11 s, 4 CPUs, 16 GB, 26 GB free. It has no node (JavaScript actions cannot run there: use plain `git fetch`, as `release.yml` does) and no Go. |
+| Cache server for `actions/cache` | `ACTIONS_CACHE_URL` is set on the runner (not yet used by our workflows). |
+| `release: published` event delivery, Arch registry upload path, attachment limits | Still unverified: needs the release smoke test below. |
