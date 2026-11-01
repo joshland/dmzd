@@ -20,7 +20,16 @@ git config --global --add safe.directory "$(pwd)"
 
 check()     { make check; }
 provider()  { make check-provider; }
-freshness() { python3 tools/testmap.py --check; python3 tests/rig/genwf.py --check; }
+freshness() {
+  # docs/TEST-MAP.md is generated from the formula's spec, which lives in a sibling repository that moves on its own: without it the check cannot say
+  # anything, so it is skipped with a notice (make check and make testmap on a workstation keep it honest).
+  if [ -d ../dmz-formula/docs/spec ]; then
+    python3 tools/testmap.py --check
+  else
+    echo "::notice::testmap --check skipped: ../dmz-formula/docs/spec is not checked out here"
+  fi
+  python3 tests/rig/genwf.py --check
+}
 vuln()      { make vuln; }
 python_tests() {
   # test_rig_dmzd.py and the two deselected tests need a built dmzctl under /var/lib/dmz-rig and the formula's `dmz` Python module, which a
