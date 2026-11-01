@@ -1,0 +1,93 @@
+# Runner probe: what can the runner labels `docker` and `git-ci-0` do? Dispatch-only, read-only: no checkout, no secrets, no repo writes, nothing installed
+# outside the throw-away containers. Run it once after changing a runner and read the three jobs' logs (docs/FORGEJO-SETUP.md, "Runner probe").
+# Each job prints, whatever fails (the jobs never exit non-zero because of a missing tool; a missing tool is the answer):
+#   image/OS, user, node, docker client and daemon, /var/run/docker.sock, go, free disk and memory, and (where there is a docker daemon) whether
+#   archlinux:latest can be pulled. `docker-arch` additionally tries what ci.yml does first: pacman -Syu with nodejs, git and the Go toolchain, a build
+#   user (makepkg refuses root), and the runner's cache server variable. No rig label is used.
+name: runner-probe
+on:
+  workflow_dispatch:
+jobs:
+  docker-label:
+    runs-on: docker
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - name: what the job container of the `docker` label has
+        run: |
+          set +e
+          echo "== image / OS"; head -3 /etc/os-release; uname -m
+          echo "== user"; id; echo "HOME=$HOME"
+          echo "== node";   command -v node && node --version || echo "no node"
+          echo "== docker client"; command -v docker && docker --version || echo "no docker CLI"
+          echo "== docker socket"; ls -l /var/run/docker.sock 2>&1
+          if command -v docker >/dev/null 2>&1; then
+            docker version --format 'client {{.Client.Version}}  server {{.Server.Version}}' 2>&1 | head -3
+            docker info --format 'storage {{.Driver}}  root {{.DockerRootDir}}  cpus {{.NCPU}}  mem {{.MemTotal}}' 2>&1 | head -3
+            echo "== pull archlinux:latest"; docker pull -q archlinux:latest 2>&1 | tail -2
+          else
+            echo "no docker client: jobs here cannot run docker run (ci, release and publish do not need it: they use container: archlinux:latest)"
+          fi
+          echo "== go"; command -v go && go version || echo "no go"
+          echo "== disk"; df -h / "$PWD" 2>&1 | head -4
+          echo "== memory"; free -m 2>&1 | head -3 || head -3 /proc/meminfo
+          echo "== cache server"; echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL:-unset}"; echo "ACTIONS_RESULTS_URL=${ACTIONS_RESULTS_URL:-unset}"
+          echo "RESULT docker-label probed"
+          exit 0
+
+  docker-arch:
+    runs-on: docker
+    container:
+      image: archlinux:latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - name: what ci.yml needs from an Arch container on the `docker` label
+        run: |
+          set +e
+          echo "== image / OS"; head -3 /etc/os-release; uname -m
+          echo "== user"; id
+          echo "== pacman -Syu with the CI toolchain"
+          if pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest >/tmp/pacman.log 2>&1; then
+            echo "ok: pacman works in the container"
+          else
+            echo "FAILED: pacman (a Landlock or sandbox error here means the host kernel or docker is too old for this pacman: see docs/FORGEJO-SETUP.md)"; tail -15 /tmp/pacman.log
+          fi
+          echo "== node";  command -v node && node --version || echo "no node (the JavaScript actions cannot run)"
+          echo "== go";    command -v go && go version || echo "no go"
+          echo "== git";   command -v git && git --version || echo "no git"
+          echo "== build user (makepkg refuses root)"
+          useradd -m probe 2>&1 && su probe -c id || echo "cannot create or use a build user"
+          echo "== network: Go module proxy and the package mirror"
+          (command -v curl >/dev/null || pacman -S --noconfirm --needed curl >/dev/null 2>&1)
+          curl -fsS -o /dev/null -w "proxy.golang.org %{http_code}\n" https://proxy.golang.org/ 2>&1 | tail -1
+          curl -fsS -o /dev/null -w "vuln.go.dev %{http_code}\n" https://vuln.go.dev/index/db.json 2>&1 | tail -1
+          echo "== disk"; df -h / 2>&1 | head -3
+          echo "== memory"; free -m 2>&1 | head -3 || head -3 /proc/meminfo
+          echo "== cache server"; echo "ACTIONS_CACHE_URL=${ACTIONS_CACHE_URL:-unset}"
+          echo "RESULT docker-arch probed"
+          exit 0
+
+  git-ci-0:
+    runs-on: git-ci-0
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - name: what the `git-ci-0` label has (the other distributions' packages need a docker daemon here)
+        run: |
+          set +e
+          echo "== host / OS"; head -3 /etc/os-release; uname -m; hostname
+          echo "== user"; id; echo "HOME=$HOME"
+          echo "== node";   command -v node && node --version || echo "no node (JavaScript actions such as checkout and upload-artifact cannot run here)"
+          echo "== docker client"; command -v docker && docker --version || echo "no docker CLI"
+          echo "== docker socket"; ls -l /var/run/docker.sock 2>&1
+          if command -v docker >/dev/null 2>&1; then
+            docker version --format 'client {{.Client.Version}}  server {{.Server.Version}}' 2>&1 | head -3
+            docker info --format 'storage {{.Driver}}  root {{.DockerRootDir}}  cpus {{.NCPU}}  mem {{.MemTotal}}' 2>&1 | head -3
+            echo "== pull archlinux:latest"; docker pull -q archlinux:latest 2>&1 | tail -2
+          fi
+          echo "== go"; command -v go && go version || echo "no go"
+          echo "== disk"; df -h / "$PWD" 2>&1 | head -4
+          echo "== memory"; free -m 2>&1 | head -3 || head -3 /proc/meminfo
+          echo "RESULT git-ci-0 probed"
+          exit 0

@@ -16,8 +16,11 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 
 ## 2. Runners and labels
 
-- **What / why:** the three workflows use the labels `docker` (`ci`, `release`, `publish`, same as `build-packages.yml`) and `git-ci-0` (`packages.yml`). Each job runs `docker run archlinux:latest ...`
-  and `packaging/build.sh`, which builds images, so the runner's job environment needs the Docker CLI **and** access to a Docker daemon (the socket).
+- **What / why:** the workflows use the labels `docker` (`ci`, `release`, `publish`, same as `build-packages.yml`) and `git-ci-0` (`packages.yml`, and the one best-effort job of `release` that builds the
+  other distributions' packages). **The `docker` label's jobs need no docker CLI and no socket**: they run inside `container: archlinux:latest` (CI run 45 showed the label's default job container,
+  `node:22-bookworm`, has no `docker` command). What they do need: the runner can start a job container from `archlinux:latest` (a Docker daemon on the runner host, which it already has), the container
+  reaches the Arch mirrors, and `pacman` works in it (the first step installs nodejs for the JavaScript actions, git and the Go toolchain). Only the **other distributions' packages**
+  (`packaging/build.sh` builds images) need a real Docker daemon and CLI in the job: that job is on `git-ci-0` and is optional.
 - **Where:** a runner is registered with a token from Site Administration > Actions > Runners (instance), or the org's Settings > Actions > Runners, or the repo's. Labels are given at
   registration (`forgejo-runner register --labels ...`) and shown in that list. `build-packages.yml` already works with `docker` on `git-ci-0`, so if that run has passed, the label has Docker access.
 - **If you set one up:** a label of the `host` kind (`docker:host`) runs jobs on the machine, where the Docker socket is simply there; a container label (`docker:docker://node:20-bookworm`) needs the socket
@@ -26,7 +29,18 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
   must be above the workflow's (`release` jobs set up to 60 minutes; the runner config `runner.timeout`, default 3 h); network to `registry-1.docker.io`, the Arch mirrors, `proxy.golang.org`, and
   (for the report-only vuln job) `vuln.go.dev`; one job at a time per runner by default (`runner.capacity`), so a release (six parallel jobs) is faster with `capacity: 2` or more.
 - **Verify:** dispatch `ci` (Actions > ci > Run workflow); every job leaves "Waiting" within a minute and `check` passes.
-- **Breaks without it:** jobs wait forever ("Waiting for a runner"); with a runner but no Docker socket: `docker: command not found` or `Cannot connect to the Docker daemon` in the first step.
+- **Breaks without it:** jobs wait forever ("Waiting for a runner"); a `container:` job that cannot start fails before its first step (image pull); `pacman` failing in the first step means the container has no network
+  or the host is too old for this pacman's sandbox (a Landlock error); `docker: command not found` or `Cannot connect to the Docker daemon` can now only come from the `other-distros` job.
+- **Runner probe:** do not guess, ask the runners. Dispatch `runner-probe` (Actions > runner-probe > Run workflow). It is read-only (no checkout, no secrets, no writes) and has three jobs, none of which fails
+  because something is missing; read each log:
+
+  | Job | Reads as |
+  |---|---|
+  | `docker-label` | the default job container of the `docker` label. `no docker CLI` is expected and fine. `no node` would also be fine here. `ACTIONS_CACHE_URL` set means the cache server may be reachable (then `actions/cache` can be added to `ci.yml`) |
+  | `docker-arch` | what `ci.yml` does first. `ok: pacman works in the container` and a `go version`, `node --version` and `git --version` line mean `ci`, `release` (gate, arch, binaries, draft) and `publish` will run. A `FAILED: pacman` block is the reason otherwise (network, sandbox). `cannot create or use a build user` would break the Arch package build. The `proxy.golang.org` and `vuln.go.dev` lines say whether Go modules and the report-only vuln job can fetch |
+  | `git-ci-0` | the label of the `other-distros` job. `docker client` and `server` lines and a successful `pull archlinux:latest` mean `packaging/build.sh` can build the other packages there. `no docker CLI` or a missing socket means that job cannot work: drop it from `release.yml` (the draft does not depend on it) or fix the runner. `no node` means `actions/upload-artifact` cannot run there, so even a good build loses its packages: say so and the job will be changed to attach them another way |
+
+  A job that never leaves "Waiting for a runner" has no runner for its label: that is the answer for `git-ci-0` if it happens (cancel the run).
 - **The rig runners are separate.** Labels `hosta`, `hostb`, `hostc`, `cli1`, `cli2`, `cliw` and the `sa-*` ones belong to the rig; the rig workflows use the concurrency group `rig` and are dispatch-only.
   Nothing in `ci`, `release` or `publish` uses them, and `tests/test_ci_workflows.py` fails if one does. Do not add the `docker` label to a rig runner.
 
@@ -117,12 +131,13 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 
 ## Smoke test (do this once everything above is set)
 
+0. Dispatch `runner-probe` (item 2) and read its three logs first: it tells you which of the steps below can work at all.
 1. Dispatch `ci`: Actions > ci > Run workflow on `master`. All of `check`, `provider`, `freshness`, `python`, `summary` pass (`vuln` may be red: report only).
 2. Make a throw-away pre-release tag at the current version (from a clean `master`; the tag must equal `v` + `internal/version/version.go`, here `1.13.0`):
 
        git tag -a v1.13.0-rc1 -m "smoke test" && git push origin v1.13.0-rc1
 
-3. Watch Actions > release: `verify`, `gate`, `arch`, `binaries`, `draft` green (`other-distros` may be red).
+3. Watch Actions > release: `verify`, `gate`, `arch`, `binaries`, `draft` green (`other-distros` may be red or never get a runner; `draft-more` runs only if it built).
 4. Releases shows a **Draft** `v1.13.0-rc1` marked pre-release with the packages, tarballs and `SHA256SUMS`. Download one file and check it: `sha256sum -c` against `SHA256SUMS`.
 5. Publish the draft. Watch for a `publish` run (item 4); if none starts, dispatch it with the tag.
 6. Check both registries and the links from the job summary:
@@ -140,4 +155,8 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 - the Arch registry's upload URL (`ARCH_UPLOAD_URL`), whether it needs the package signature uploaded too, and where the repository key is served;
 - the status-check names for branch protection;
 - the app.ini key names for package and attachment limits and for artifact retention;
+- that `container: image: archlinux:latest` is honoured on the `docker` label (the runner log of a job shows `Start image=archlinux:latest`; run 45 showed `Start image=node:22-bookworm` for a job without it), that `pacman -Syu` works inside it
+  on this host (the probe's `docker-arch` job), and that `actions/checkout`, `upload-artifact@v3` and `download-artifact@v3` run in it once nodejs is installed;
+- that the runner's cache server is reachable (no `actions/cache` is used until the probe says so, so each job downloads the Go modules again: a minute or two per job);
+- whether `git-ci-0` is a host runner with a Docker daemon and whether it has node (the probe's `git-ci-0` job);
 - whether `GET /api/v1/repos/.../releases` lists drafts for the service account (the script walks the pages and relies on it; with write access it should).

@@ -2,21 +2,26 @@
 
 What runs, when, and where. The one-time Forgejo settings the workflows need are in [FORGEJO-SETUP.md](FORGEJO-SETUP.md); cutting a release is in [RELEASING.md](RELEASING.md).
 
-All three workflows run in Docker on the `docker` runner label (the one `build-packages.yml` already uses): each job starts an Arch container and runs a script from `packaging/ci/`.
-The workflows stay thin; the logic is in the scripts, which you can run by hand. **Nothing here uses a rig runner**: the rig workflows (`rig-*.yml`) are dispatch-only, run on
+All three workflows run on the `docker` runner label (the one `build-packages.yml` already uses). Each job that builds runs **inside** an Arch container (`container: archlinux:latest`), so nothing starts a
+nested docker: the label's default job container has no `docker` command (CI run 45 failed on exactly that). The first step of such a job installs nodejs (the JavaScript actions run in the container), git and
+the Go toolchain with pacman, then the checkout and a script from `packaging/ci/` run. The only job that needs a real Docker daemon is the optional `other-distros` one (fedora, ubuntu, debian, centos), which is
+on the `git-ci-0` label and is best effort. What each runner label can do is found by dispatching `runner-probe` (read-only). The workflows stay thin; the logic is in the scripts, which you can run by hand. **Nothing here uses a rig runner**: the rig workflows (`rig-*.yml`) are dispatch-only, run on
 their own labels, and a unit test (`tests/test_ci_workflows.py`) fails if a CI workflow names one of them.
 
 | Workflow | Starts on | Does |
 |---|---|---|
 | `ci.yml` | push to `master`, every pull request, by hand | `check` (gofmt, vet, staticcheck, tests with `-race`), `provider` (Terraform provider vet and tests), `freshness` (`docs/TEST-MAP.md` and the generated rig workflows are current), `python` (the unit tests of the workflows and the rig tooling), `vuln` (govulncheck, **report only**), `summary` (green only when the four above are). A newer push to the same ref cancels the older run. |
-| `release.yml` | push of a tag `v*`, or by hand with a tag | `verify` (tag = `v` + `internal/version/version.go`, clean checkout of that tag), `gate` (the whole regression suite), `arch` (Arch packages), `other-distros` (fedora, ubuntu, debian, centos; a failure does not stop the release), `binaries` (static linux amd64 and arm64 tarballs of the seven programs and of the Terraform provider), then `draft`: SHA256SUMS and a **DRAFT** release with every file attached. |
+| `release.yml` | push of a tag `v*`, or by hand with a tag | `verify` (tag = `v` + `internal/version/version.go`, clean checkout of that tag), `gate` (the whole regression suite), `arch` (Arch packages), `other-distros` (fedora, ubuntu, debian, centos, on `git-ci-0`; best effort: nothing waits for it), `binaries` (static linux amd64 and arm64 tarballs of the seven programs and of the Terraform provider), then `draft`: SHA256SUMS and a **DRAFT** release with the Arch packages and tarballs attached, and `draft-more` when the other distributions built. |
+| `runner-probe.yml` | by hand only | read-only: what the `docker` and `git-ci-0` runner labels have (OS, user, node, docker, go, disk, memory, pacman in an Arch container); no secrets, no checkout, no writes |
 | `publish.yml` | the release being **published**, or by hand with a tag | downloads the release's files, checks them against SHA256SUMS, uploads them to the Firewallers generic registry and the Arch packages to the Arch registry, prints the `pacman.conf` and `curl` lines in the job summary. |
 
 ## The scripts (`packaging/ci/`)
 
 | Script | What |
 |---|---|
-| `regress.sh STEP` | `check`, `provider`, `freshness`, `vuln`, `python` or `all`, run inside the Arch container from the repository root |
+| `regress.sh STEP` | `check`, `provider`, `freshness`, `vuln`, `python` or `all`, from the repository root. In CI the job is already in the Arch container and sets `DMZD_CI_NATIVE=1` (native); run by hand on a host with docker, it re-runs itself in `docker run archlinux:latest` |
+| `build-arch.sh OUT` | the Arch packages inside an Arch container, as a build user (`makepkg` refuses root); the Dockerfile's recipe without nested docker |
+| `gather.sh ARTIFACTS OUT` | collects the packages and tarballs from the downloaded artifacts and writes `SHA256SUMS` (sorted, checkable) |
 | `check-tag.sh TAG [--git]` | the tag must be `v` + the source version (`v1.13.0` or `v1.13.0-rc1`); `--git` adds a clean tree and tag = HEAD |
 | `build-binaries.sh VERSION OUT` | the static tarballs (CGO off, version stamped, amd64 and arm64) |
 | `release.sh` | `notes`, `draft`, `fetch`, `registry`, `summary` against the Forgejo API; `--dry-run` prints every write with the token masked |
@@ -26,7 +31,8 @@ with the same name and a different size is refused unless `REPLACE_ASSETS=1` (th
 
 ## Run a step by hand
 
-    docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh check
+    packaging/ci/regress.sh check                    # on a host with docker: runs itself in an Arch container
+    docker run --rm -e DMZD_CI_NATIVE=1 -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh check     # the same, spelled out
     packaging/ci/check-tag.sh v1.13.0
     GITHUB_REPOSITORY=Firewallers/dmzd packaging/ci/release.sh --dry-run draft v1.13.0 dist-files     # no token needed: prints what it would do
 
@@ -34,6 +40,10 @@ with the same name and a different size is refused unless `REPLACE_ASSETS=1` (th
 
 `tests/test_rig_dmzd.py` and two tests of `tests/test_rig_suite.py` need a built `dmzctl` under `/var/lib/dmz-rig` and the formula's `dmz` Python module. A clean container has neither, and the
 tests fail the same way on a clean checkout, so `regress.sh python` skips exactly those three places (the reason is in the script). The rig itself is never run from CI.
+
+**Release jobs.** `draft` needs `verify`, `gate`, `arch` and `binaries` only: it makes the DRAFT release from the Arch packages and the tarballs even when the other distributions fail or have no runner. If
+`other-distros` did build, `draft-more` rewrites `SHA256SUMS` for the whole set and refreshes the same draft (`REPLACE_ASSETS=1`, only ever on a draft); if not, it is skipped. No Go module cache is used (the
+runner's cache server is unverified, see FORGEJO-SETUP.md): each job downloads the modules again.
 
 `vuln` is report-only because govulncheck reads its database from `vuln.go.dev`: a network failure there must not fail a build. Read its log; a finding is real.
 

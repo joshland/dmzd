@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# The Arch packages (dmzd, dmzd-features, terraform-provider-dmz), built INSIDE an Arch container from the repository root:  build-arch.sh OUTDIR
+# The same recipe as packaging/docker/Dockerfile.arch without a nested docker: makepkg refuses root, so a build user does the work. The container
+# is thrown away after the job, so the checkout is handed to that user and git is told every directory is safe for it.
+# Needs base-devel, go and git (the workflows' prepare step installs them).
+set -eu
+out=${1:?usage: $0 OUTDIR}
+user=${BUILD_USER:-builder}
+root=$(pwd)
+[ -f packaging/arch/PKGBUILD ] || { echo "build-arch: run from the repository root (packaging/arch/PKGBUILD not found)" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "build-arch: run as root inside the container (it creates the build user)" >&2; exit 1; }
+id "$user" >/dev/null 2>&1 || useradd -m "$user"
+chown -R "$user" "$root"
+su "$user" -c "git config --global --add safe.directory '*'"
+su "$user" -c "cd '$root/packaging/arch' && makepkg -f --nocheck --noconfirm -s"
+mkdir -p "$out"
+cp "$root"/packaging/arch/*.pkg.tar.* "$out/"
+ls -l "$out"

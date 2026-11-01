@@ -1,6 +1,7 @@
 # Publish: when the owner publishes the draft release, copy its files into the Firewallers package registries (Arch and generic) and print the
 # install and download lines. Whether this Forgejo delivers the `release: published` event to Actions is UNVERIFIED (docs/FORGEJO-SETUP.md has the
 # check); if it does not, run this workflow by hand (Actions > publish > Run workflow, with the tag): the steps are the same.
+# The job runs INSIDE an Arch container (`container: archlinux:latest`): the job container of the `docker` label has no docker CLI (CI run 45).
 name: publish
 on:
   release:
@@ -16,18 +17,21 @@ concurrency:
 jobs:
   registries:
     runs-on: docker
+    container:
+      image: archlinux:latest
     timeout-minutes: 30
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
       DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
     steps:
+      - name: prepare the Arch container (nodejs for the actions, git, python and curl for release.sh)
+        run: pacman -Syu --noconfirm --needed nodejs git python curl
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name }}
       - name: download the release files, verify SHA256SUMS, fill both registries, print the summary
         run: |
-          docker run --rm -e DMZD_RELEASE_TOKEN -e GITHUB_REPOSITORY -v "$PWD:/src" -w /src archlinux:latest sh -c \
-            "pacman -Syu --noconfirm --needed git python curl >/dev/null && git config --global --add safe.directory /src &&
-             packaging/ci/release.sh fetch '$TAG' published &&
-             packaging/ci/release.sh registry '$TAG' published &&
-             packaging/ci/release.sh summary '$TAG' published"
+          git config --global --add safe.directory "$PWD"
+          packaging/ci/release.sh fetch "$TAG" published
+          packaging/ci/release.sh registry "$TAG" published
+          packaging/ci/release.sh summary "$TAG" published

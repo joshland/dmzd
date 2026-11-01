@@ -1,6 +1,10 @@
 # Release build: a push of a tag vX.Y.Z (or vX.Y.Z-rc1, a pre-release) builds everything and leaves a DRAFT release with the files attached.
 # Nothing is public until the owner clicks Publish (docs/RELEASING.md); publishing starts publish.yml, which fills the package registries.
-# Needs the org secret DMZD_RELEASE_TOKEN (write:repository; docs/FORGEJO-SETUP.md). Runs only on the `docker` runner label; never on a rig runner.
+# Needs the org secret DMZD_RELEASE_TOKEN (write:repository; docs/FORGEJO-SETUP.md). Runs on the `docker` runner label (and `git-ci-0` for the other
+# distributions' packages); never on a rig runner.
+# Every job that builds runs INSIDE an Arch container (`container: archlinux:latest`): the job container of the `docker` label has no docker CLI (CI run
+# 45), so nothing here starts a nested docker. The first step installs nodejs for the JavaScript actions and the toolchain. makepkg refuses root, so the
+# Arch packages are built by packaging/ci/build-arch.sh, which uses a build user.
 name: release
 on:
   push:
@@ -29,79 +33,107 @@ jobs:
 
   gate:
     runs-on: docker
+    container:
+      image: archlinux:latest
     needs: verify
     timeout-minutes: 45
+    env:
+      DMZD_CI_NATIVE: "1"
     steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: the regression suite as the gate (check, provider, freshness, python tests)
-        run: docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh all
+        run: packaging/ci/regress.sh all
 
   arch:
     runs-on: docker
+    container:
+      image: archlinux:latest
     needs: verify
     timeout-minutes: 60
     steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the toolchain makepkg needs)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - name: build the Arch packages (dmzd, dmzd-features, terraform-provider-dmz)
-        run: packaging/build.sh arch
+      - name: build the Arch packages (dmzd, dmzd-features, terraform-provider-dmz) as a build user
+        run: packaging/ci/build-arch.sh dist/arch
       - uses: actions/upload-artifact@v3
         with:
           name: pkg-arch
           path: dist/arch/
 
-  other-distros:
-    runs-on: docker
-    needs: verify
-    timeout-minutes: 60
-    # Arch is the supported platform (owner, 2026-10-30); the others build on request and a failure here does not stop the release.
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        distro: [fedora, ubuntu, debian, centos]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-      - name: build ${{ matrix.distro }} packages
-        run: packaging/build.sh ${{ matrix.distro }}
-      - uses: actions/upload-artifact@v3
-        with:
-          name: pkg-${{ matrix.distro }}
-          path: dist/${{ matrix.distro }}/
-
   binaries:
     runs-on: docker
+    container:
+      image: archlinux:latest
     needs: verify
     timeout-minutes: 30
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: static linux amd64 and arm64 tarballs, the Terraform provider
         run: |
-          ver="${TAG#v}"
-          docker run --rm -v "$PWD:/src" -w /src archlinux:latest sh -c \
-            "pacman -Syu --noconfirm --needed go base-devel git >/dev/null && git config --global --add safe.directory /src && sh packaging/ci/build-binaries.sh $ver /src/dist/bin"
+          git config --global --add safe.directory "$PWD"
+          packaging/ci/build-binaries.sh "${TAG#v}" dist/bin
       - uses: actions/upload-artifact@v3
         with:
           name: pkg-binaries
           path: dist/bin/
 
+  # The other distributions' packages need a real docker daemon (packaging/build.sh runs docker build). This job waits for the answer of the runner
+  # probe (runner-probe.yml, docs/FORGEJO-SETUP.md): the `git-ci-0` label may be a host runner (docker there, maybe no node) or have no runner at all.
+  # It is best effort: it needs only `verify`, no other job needs it, so the draft is made whether it works or not. The git steps are manual (no
+  # JavaScript action) because a host runner may not have node; the artifact upload is the one action, and its failure only loses these packages.
+  other-distros:
+    runs-on: git-ci-0
+    needs: verify
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [fedora, ubuntu, debian, centos]
+    env:
+      REF: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      DISTRO: ${{ matrix.distro }}
+    steps:
+      - name: fetch the tag
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "$REF"
+          git checkout -q FETCH_HEAD
+      - name: build the packages
+        run: cd src && OUT=$PWD/dist packaging/build.sh "$DISTRO"
+      - uses: actions/upload-artifact@v3
+        with:
+          name: pkg-${{ matrix.distro }}
+          path: src/dist/${{ matrix.distro }}/
+
   draft:
     runs-on: docker
-    needs: [verify, gate, arch, other-distros, binaries]
+    container:
+      image: archlinux:latest
+    # NOT on other-distros: the draft is made from the Arch packages and the tarballs whether the other distributions built or not.
+    needs: [verify, gate, arch, binaries]
     timeout-minutes: 30
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+      GIT_CHECKS: "1"
     steps:
+      - name: prepare the Arch container (nodejs for the actions, git, python and curl for release.sh)
+        run: pacman -Syu --noconfirm --needed nodejs git python curl
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
@@ -110,13 +142,41 @@ jobs:
         with:
           path: artifacts
       - name: gather the files and write SHA256SUMS
-        run: |
-          set -eu
-          rm -rf release-files && mkdir release-files
-          find artifacts -type f \( -name '*.pkg.tar.*' -o -name '*.deb' -o -name '*.rpm' -o -name '*.tar.gz' \) -exec cp {} release-files/ \;
-          cd release-files && sha256sum * > SHA256SUMS && cat SHA256SUMS
+        run: packaging/ci/gather.sh artifacts release-files
       - name: create or refresh the DRAFT release and attach the files
-        # the token goes into the container by name (-e NAME), never as a value on a command line
+        # the token is in the job environment (never on a command line); the tagged commit is the release's target
         run: |
-          docker run --rm -e DMZD_RELEASE_TOKEN -e GITHUB_REPOSITORY -e GITHUB_SHA -e GIT_CHECKS=1 -v "$PWD:/src" -w /src archlinux:latest sh -c \
-            "pacman -Syu --noconfirm --needed git python curl >/dev/null && git config --global --add safe.directory /src && packaging/ci/release.sh draft '$TAG' release-files"
+          git config --global --add safe.directory "$PWD"
+          GITHUB_SHA=$(git rev-parse HEAD) packaging/ci/release.sh draft "$TAG" release-files
+
+  # After the draft exists: when the other distributions did build, add their packages to the same DRAFT (SHA256SUMS is rewritten for the whole set, so
+  # the draft's own files may be replaced: REPLACE_ASSETS=1 touches only this draft). If that job did not run or failed, this one is skipped and the
+  # draft stays as `draft` made it.
+  draft-more:
+    runs-on: docker
+    container:
+      image: archlinux:latest
+    needs: [draft, other-distros]
+    if: ${{ always() && needs.draft.result == 'success' && needs.other-distros.result == 'success' }}
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+      GIT_CHECKS: "1"
+      REPLACE_ASSETS: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, python and curl for release.sh)
+        run: pacman -Syu --noconfirm --needed nodejs git python curl
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v3
+        with:
+          path: artifacts
+      - name: gather every file and rewrite SHA256SUMS
+        run: packaging/ci/gather.sh artifacts release-files
+      - name: refresh the DRAFT release with the whole set
+        run: |
+          git config --global --add safe.directory "$PWD"
+          GITHUB_SHA=$(git rev-parse HEAD) packaging/ci/release.sh draft "$TAG" release-files

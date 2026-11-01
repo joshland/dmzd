@@ -91,12 +91,70 @@ class Workflows(unittest.TestCase):
 
     def test_release_chain(self):
         j = load("release")["jobs"]
-        self.assertEqual(set(j), {"verify", "gate", "arch", "other-distros", "binaries", "draft"})
+        self.assertEqual(set(j), {"verify", "gate", "arch", "other-distros", "binaries", "draft", "draft-more"})
         for n in ("gate", "arch", "other-distros", "binaries"):
             self.assertEqual(j[n]["needs"], "verify", n)
-        self.assertEqual(set(j["draft"]["needs"]), {"verify", "gate", "arch", "other-distros", "binaries"})
+        # the draft is independent of the other distributions: it must not wait for a job that may never get a runner
+        self.assertEqual(set(j["draft"]["needs"]), {"verify", "gate", "arch", "binaries"})
+        self.assertNotIn("other-distros", j["draft"]["needs"])
         self.assertTrue(j["other-distros"]["continue-on-error"])
         self.assertNotIn("continue-on-error", j["arch"])
+        self.assertEqual(set(j["draft-more"]["needs"]), {"draft", "other-distros"})
+        self.assertIn("needs.other-distros.result == 'success'", j["draft-more"]["if"])
+        self.assertEqual(j["draft-more"]["env"]["REPLACE_ASSETS"], "1")
+        self.assertNotIn("REPLACE_ASSETS", j["draft"]["env"])
+
+    def test_container_jobs_run_in_arch_and_need_no_nested_docker(self):
+        # run 45: the job container of the `docker` label has no docker CLI. Every job that builds runs in `container: archlinux:latest`.
+        for n in NEW:
+            for name, job in load(n)["jobs"].items():
+                text = yaml.safe_dump(job)
+                if job["runs-on"] == "git-ci-0":
+                    continue                           # the other distributions' packages: a real docker daemon is the point (see the probe)
+                self.assertNotIn("docker run", text, f"{n}/{name}")
+                self.assertNotIn("docker build", text, f"{n}/{name}")
+                self.assertNotIn("packaging/build.sh", text, f"{n}/{name}")
+        for n, jobs in (("ci", ("check", "provider", "freshness", "python", "vuln")), ("release", ("gate", "arch", "binaries", "draft", "draft-more")),
+                        ("publish", ("registries",))):
+            d = load(n)["jobs"]
+            for name in jobs:
+                job = d[name]
+                self.assertEqual(job["runs-on"], "docker", f"{n}/{name}")
+                self.assertEqual(job["container"]["image"], "archlinux:latest", f"{n}/{name}")
+                first = job["steps"][0]["run"]
+                self.assertIn("pacman -Syu --noconfirm --needed", first, f"{n}/{name}")
+                self.assertIn("nodejs", first, f"{n}/{name}: the JavaScript actions need node in the container")
+                uses = [i for i, st in enumerate(job["steps"]) if "uses" in st]
+                self.assertTrue(uses and uses[0] > 0, f"{n}/{name}: the prepare step must come before the first action")
+        for n, name in (("ci", "check"), ("ci", "provider"), ("ci", "freshness"), ("ci", "python"), ("ci", "vuln"), ("release", "gate")):
+            self.assertEqual(load(n)["jobs"][name]["env"]["DMZD_CI_NATIVE"], "1", f"{n}/{name}")
+
+    def test_the_other_distributions_need_a_docker_daemon_and_no_javascript_to_fetch(self):
+        job = load("release")["jobs"]["other-distros"]
+        self.assertEqual(job["runs-on"], "git-ci-0")
+        self.assertTrue(job["continue-on-error"])
+        self.assertNotIn("container", job)
+        fetch = job["steps"][0]["run"]
+        self.assertIn("git fetch", fetch)
+        self.assertNotIn("uses", job["steps"][0])       # a host runner may have no node
+        self.assertIn("packaging/build.sh", job["steps"][1]["run"])
+        self.assertIn("runner-probe", raw("release"))     # the comment says it waits for the probe's answer
+
+    def test_the_arch_packages_are_built_by_a_build_user_not_root(self):
+        t = yaml.safe_dump(load("release")["jobs"]["arch"])
+        self.assertIn("packaging/ci/build-arch.sh", t)
+        b = open(os.path.join(CI, "build-arch.sh")).read()
+        self.assertIn("useradd", b)
+        self.assertIn("makepkg -f --nocheck --noconfirm -s", b)
+        self.assertIn('su "$user"', b)
+        self.assertNotIn("sudo", b)
+
+    def test_regress_runs_natively_or_re_runs_itself_in_docker(self):
+        t = open(os.path.join(CI, "regress.sh")).read()
+        self.assertIn("DMZD_CI_NATIVE", t)
+        self.assertIn("exec docker run --rm -e DMZD_CI_NATIVE=1", t)       # the local path
+        self.assertIn('safe.directory "$(pwd)"', t)
+        self.assertNotIn("safe.directory /src", t)
 
     def test_release_verifies_the_tag_and_makes_a_draft_only(self):
         t = raw("release")
@@ -135,7 +193,7 @@ class Workflows(unittest.TestCase):
                     self.assertNotIn("github.event.release", line, n)
 
     def test_scripts_exist_and_are_executable(self):
-        for s in ("check-tag.sh", "release.sh", "regress.sh", "build-binaries.sh"):
+        for s in ("check-tag.sh", "release.sh", "regress.sh", "build-binaries.sh", "build-arch.sh", "gather.sh"):
             p = os.path.join(CI, s)
             self.assertTrue(os.access(p, os.X_OK), s)
             r = subprocess.run(["sh", "-n", p], capture_output=True, text=True)
@@ -146,6 +204,90 @@ class Workflows(unittest.TestCase):
         t = open(os.path.join(CI, "regress.sh")).read()
         self.assertIn("--ignore=tests/test_rig_dmzd.py", t)
         self.assertEqual(t.count("--deselect"), 2)
+
+
+class RunnerProbe(unittest.TestCase):
+    def test_dispatch_only_read_only_and_never_a_rig_label(self):
+        d = load("runner-probe")
+        self.assertEqual(list(d["on"]), ["workflow_dispatch"])
+        self.assertEqual(set(d["jobs"]), {"docker-label", "docker-arch", "git-ci-0"})
+        self.assertEqual(labels(d), {"docker", "git-ci-0"})
+        self.assertFalse(labels(d) & RIG_LABELS)
+        t = raw("runner-probe")
+        self.assertNotIn("secrets.", t)
+        self.assertNotIn("uses:", t)                     # no checkout, no action: nothing is written anywhere
+        for word in ("rig-suite", "ci_run.py", "DMZ_CI_REPO", "git push", "release.sh"):
+            self.assertNotIn(word, t)
+        for name, job in d["jobs"].items():
+            self.assertTrue(job["continue-on-error"], name)         # one failing label must not hide the other
+        self.assertEqual(d["jobs"]["docker-arch"]["container"]["image"], "archlinux:latest")
+
+    def test_every_probe_step_is_valid_shell_and_never_fails_on_a_missing_tool(self):
+        for name, job in load("runner-probe")["jobs"].items():
+            for st in job["steps"]:
+                r = subprocess.run(["sh", "-n"], input=st["run"], text=True, capture_output=True)
+                self.assertEqual(r.returncode, 0, name + r.stderr)
+                self.assertIn("set +e", st["run"], name)
+                self.assertTrue(st["run"].rstrip().endswith("exit 0"), name)
+                # a backtick inside double quotes would run a command: the probe only reads
+                for line in st["run"].splitlines():
+                    if line.strip().startswith("echo") and '"' in line:
+                        self.assertNotIn("`", line, name + ": " + line)
+
+
+class Gather(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+
+    def run_gather(self):
+        return subprocess.run([os.path.join(CI, "gather.sh"), os.path.join(self.d, "a"), os.path.join(self.d, "out")], capture_output=True, text=True)
+
+    def test_collects_packages_and_tarballs_and_writes_a_sorted_checking_sums_file(self):
+        for rel in ("x/dmzd-1.pkg.tar.zst", "y/dmzd-1-linux-amd64.tar.gz", "z/dmzd_1_amd64.deb", "z/dmzd-1.rpm", "z/notes.txt"):
+            p = os.path.join(self.d, "a", rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "w").write(rel)
+        r = self.run_gather()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = sorted(os.listdir(os.path.join(self.d, "out")))
+        self.assertEqual(got, ["SHA256SUMS", "dmzd-1-linux-amd64.tar.gz", "dmzd-1.pkg.tar.zst", "dmzd-1.rpm", "dmzd_1_amd64.deb"])
+        self.assertNotIn("notes.txt", got)
+        names = [ln.split()[-1] for ln in open(os.path.join(self.d, "out", "SHA256SUMS")).read().splitlines()]
+        self.assertEqual(names, sorted(names))
+        self.assertNotIn("SHA256SUMS", names)
+        c = subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=os.path.join(self.d, "out"), capture_output=True, text=True)
+        self.assertEqual(c.returncode, 0, c.stdout + c.stderr)
+
+    def test_a_second_run_is_the_same_and_an_empty_artifact_dir_is_refused(self):
+        os.makedirs(os.path.join(self.d, "a"))
+        r = self.run_gather()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no release files", r.stderr)
+        open(os.path.join(self.d, "a", "p.pkg.tar.zst"), "w").write("p")
+        self.run_gather()
+        first = open(os.path.join(self.d, "out", "SHA256SUMS")).read()
+        self.run_gather()
+        self.assertEqual(first, open(os.path.join(self.d, "out", "SHA256SUMS")).read())
+
+
+class BuildArch(unittest.TestCase):
+    @unittest.skipIf(os.geteuid() == 0, "as root the script would create a user")
+    def test_refuses_to_run_as_a_normal_user(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        os.makedirs(os.path.join(d, "packaging", "arch"))
+        open(os.path.join(d, "packaging", "arch", "PKGBUILD"), "w").write("pkgname=x\n")
+        r = subprocess.run([os.path.join(CI, "build-arch.sh"), "out"], cwd=d, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("as root inside the container", r.stderr)
+
+    def test_refuses_outside_the_repository_root(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        r = subprocess.run([os.path.join(CI, "build-arch.sh"), "out"], cwd=d, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("repository root", r.stderr)
 
 
 class CheckTag(unittest.TestCase):
