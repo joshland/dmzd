@@ -111,6 +111,14 @@ func Handler(s *Service) http.Handler {
 		}
 		reply(w, 200, st)
 	})
+	// `dmzctl doctor` over the API (read scope); the report is built by internal/ctl/doctor, which sets DoctorReport
+	mux.HandleFunc("GET /v1/doctor", func(w http.ResponseWriter, r *http.Request) {
+		if DoctorReport == nil {
+			reply(w, http.StatusNotImplemented, map[string]any{"error": "doctor is not linked into this build"})
+			return
+		}
+		reply(w, 200, DoctorReport(s.ConfigPath))
+	})
 	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
 	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {
 		d, err := PublicKeyDigests(s.ConfigPath)

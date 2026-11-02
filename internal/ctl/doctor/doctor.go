@@ -257,6 +257,13 @@ func PeerKeysFrom(configPath string) func() (map[string]string, error) {
 	}
 }
 
+func init() {
+	api.DoctorReport = func(configPath string) any {
+		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath)})
+		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
+	}
+}
+
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)

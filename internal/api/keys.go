@@ -19,6 +19,9 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
+// DoctorReport builds the `dmzctl doctor` report for a config path (set by internal/ctl/doctor; nil when that package is not linked).
+var DoctorReport func(configPath string) any
+
 // peerKeyTTL is how long the HA peer's digests are reused: the alert engine asks on every collection.
 const peerKeyTTL = 60 * time.Second
 

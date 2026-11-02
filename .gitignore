@@ -10,3 +10,4 @@ dist/
 debian/.gocache
 credentials
 __pycache__/
+.sample/

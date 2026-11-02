@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
 	"net"
 	"net/http"
 	"os"

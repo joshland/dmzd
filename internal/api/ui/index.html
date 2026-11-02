@@ -66,6 +66,17 @@
     <div class="row"><button id="syncst">Compare with the peer</button><button id="push" class="d">Push shared sections</button></div>
     <pre id="sync" hidden></pre>
   </section>
+  <section>
+    <h2>Alerts</h2>
+    <div class="row"><button id="alerts-refresh">Refresh</button><label class="mut"><input id="alerts-all" type="checkbox"> include resolved</label></div>
+    <div id="alerts" class="mut">…</div>
+  </section>
+  <section>
+    <h2>Doctor</h2>
+    <p class="mut" style="margin:.2rem 0">Read-only checks of this node and its HA pair. A key that differs from the peer's is fixed by hand.</p>
+    <div class="row"><button id="doctor-run" class="p">Run the checks</button><span id="doctor-sum" class="mut"></span></div>
+    <div id="doctor"></div>
+  </section>
 </main>
 <script>
 "use strict";
@@ -157,7 +168,47 @@ const sync = t => { $("sync").hidden = false; $("sync").textContent = t; };
 $("syncst").onclick = async () => { try { const s = await api("GET", "/v1/sync/status"); sync(`this node  ${s.local}\npeer       ${s.peer}\n${s.in_sync ? "in sync" : "DIFFERENT: push the shared sections to bring the peer up to date"}`); } catch (e) { sync(e.message); } };
 $("push").onclick = async () => { if (!confirm("Push this node's shared sections (firewall, vpn, dns, monitor, performance) to the peer?")) return; try { const r = await api("POST", "/v1/sync/push", { window_minutes: +$("win").value }); sync(r.changed ? "The peer applied and confirmed the new sections." : "The peer already has them."); } catch (e) { sync(e.message); } };
 
+const sevCls = { critical: "bad", warning: "warn", info: "mut" };
+async function loadAlerts() {
+  try {
+    const r = await api("GET", "/v1/alerts" + ($("alerts-all").checked ? "?all=1" : ""));
+    const a = r.alerts || [];
+    if (!a.length) { $("alerts").innerHTML = `<span class="ok">No alerts.</span>`; return; }
+    $("alerts").innerHTML = "<table><tr><th>id</th><th>subject</th><th>severity</th><th>state</th><th>reason</th><th></th></tr>" + a.map(x => {
+      const ack = x.class === "defect" && x.state === "firing" && !x.acked
+        ? `<button class="ack" data-id="${esc(x.id)}" data-subject="${esc(x.subject)}">Acknowledge</button>` : "";
+      return `<tr><td><span class="tag">${esc(x.id)}</span></td><td>${esc(x.subject)}</td><td class="${sevCls[x.severity] || ""}">${esc(x.severity)}</td>` +
+        `<td>${esc(x.state)}${x.acked ? " (acked)" : ""}</td><td>${esc(x.reason)}</td><td>${ack}</td></tr>`;
+    }).join("") + "</table>";
+  } catch (e) { $("alerts").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+$("alerts-refresh").onclick = loadAlerts;
+$("alerts-all").onchange = loadAlerts;
+$("alerts").onclick = async e => {
+  const b = e.target.closest("button.ack");
+  if (!b) return;
+  try { await api("POST", "/v1/alerts/ack", { ID: b.dataset.id, Subject: b.dataset.subject }); say("Acknowledged " + b.dataset.id + ".", "ok"); loadAlerts(); }
+  catch (err) { say(err.message, "bad"); }
+};
+
+const levelCls = { ok: "ok", warn: "warn", defect: "bad" };
+const levelTag = { ok: "ok     ", warn: "warn   ", defect: "DEFECT " };
+$("doctor-run").onclick = async () => {
+  try {
+    const r = await api("GET", "/v1/doctor");
+    const f = r.findings || [];
+    const n = { ok: 0, warn: 0, defect: 0 };
+    f.forEach(x => n[x.level]++);
+    $("doctor-sum").textContent = `${n.ok} ok, ${n.warn} warning(s), ${n.defect} defect(s): exit ${r.exit}`;
+    $("doctor").innerHTML = "<table>" + f.map(x =>
+      `<tr><td class="${levelCls[x.level] || ""}"><span class="tag">${esc(levelTag[x.level] || x.level)}</span></td>` +
+      `<td>${esc(x.check)}</td><td>${x.alert ? `<span class="tag">${esc(x.alert)}</span>` : ""}</td><td>${esc(x.text)}</td></tr>`).join("") + "</table>";
+  } catch (e) { $("doctor").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+};
+
 refresh();
+loadAlerts();
+setInterval(loadAlerts, 15000);
 </script>
 </body>
 </html>
