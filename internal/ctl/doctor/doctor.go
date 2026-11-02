@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package doctor is `dmzctl doctor` (Q-CLI-14): the baseline checks of a node and its HA pair. It is read-only. Each finding is ok, warn or defect; a
+// defect with an alert id is an alert (PLATFORM-ALERTING). It never repairs anything: a tunnel key that differs between the HA nodes is fixed by hand,
+// because the difference may be malfeasance or a disaster recovery (Q-CLI-14, Q-HA-8).
+package doctor
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/version"
+)
+
+func init() {
+	cli.Register(&cli.Spec{
+		Name: "doctor",
+		Help: "baseline checks of the node and its HA pair; alerts on defects (read-only)",
+		Desc: "Exit 0: every check passes. Exit 1: warnings only. Exit 2: at least one defect (an alert). A key that differs between the HA nodes is reported as " +
+			"AL-HA-11 and is fixed by hand.",
+		Flags: []*cli.Flag{
+			{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "print the findings as JSON"},
+		},
+		Run: Run,
+	})
+}
+
+// Level is the outcome of one check.
+type Level string
+
+const (
+	OK     Level = "ok"
+	Warn   Level = "warn"
+	Defect Level = "defect"
+)
+
+// Finding is one check's outcome. Alert is the PLATFORM-ALERTING id when the outcome is an alert ("" when there is none yet).
+type Finding struct {
+	Check string `json:"check"`
+	Level Level  `json:"level"`
+	Alert string `json:"alert,omitempty"`
+	Text  string `json:"text"`
+}
+
+// Env is what the checks read. PeerKeys returns the HA peer's tunnel public-key digests; nil skips the comparison.
+type Env struct {
+	ConfigPath string
+	PeerKeys   func() (map[string]string, error)
+}
+
+// Diagnose runs every check and returns the findings in order.
+func Diagnose(env Env) []Finding {
+	m, err := status.LoadModel(env.ConfigPath)
+	if err != nil {
+		first, _, _ := strings.Cut(err.Error(), "\n")
+		return []Finding{{Check: "config", Level: Defect, Text: first + " (the other checks need a valid config; run dmzctl validate)"}}
+	}
+	out := []Finding{{Check: "config", Level: OK, Text: "valid"}}
+	if m.Ha == nil {
+		out = append(out, Finding{Check: "ha", Level: OK, Text: "not enabled: the HA checks do not apply"})
+	} else {
+		out = append(out, checkGuard()...)
+		out = append(out, checkVRRP()...)
+		out = append(out, checkSecrets(m)...)
+		out = append(out, checkPeerKeys(env)...)
+	}
+	out = append(out, checkKeys(m)...)
+	return out
+}
+
+// checkGuard reads the HA guard's status file (the guard writes it every few seconds).
+func checkGuard() []Finding {
+	b, err := os.ReadFile(paths.RP(paths.HAGuardFile))
+	if err != nil {
+		return []Finding{{Check: "ha.guard", Level: Warn, Text: "no guard status file (" + paths.HAGuardFile + "): is dmz-ha-guard running?"}}
+	}
+	var j struct {
+		Phase  string `json:"phase"`
+		Ready  bool   `json:"ready"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(b, &j); err != nil {
+		return []Finding{{Check: "ha.guard", Level: Warn, Text: "the guard status file is not JSON: " + err.Error()}}
+	}
+	switch {
+	case j.Phase == "link_down":
+		return []Finding{{Check: "ha.guard", Level: Defect, Alert: "AL-HA-2",
+			Text: "the HA link is down on both paths (phase link_down)" + reason(j.Reason)}}
+	case j.Ready:
+		return []Finding{{Check: "ha.guard", Level: OK, Text: "phase " + j.Phase + ", ready"}}
+	default:
+		return []Finding{{Check: "ha.guard", Level: Warn, Text: "phase " + j.Phase + ", not ready" + reason(j.Reason)}}
+	}
+}
+
+// checkVRRP reads the keepalived state the notify script writes.
+func checkVRRP() []Finding {
+	b, err := os.ReadFile(paths.RP(paths.HAStateFile))
+	if err != nil {
+		return []Finding{{Check: "ha.vrrp", Level: Warn, Text: "no VRRP state file (" + paths.HAStateFile + "): keepalived has not reported yet"}}
+	}
+	switch s := strings.TrimSpace(string(b)); s {
+	case "MASTER", "BACKUP":
+		return []Finding{{Check: "ha.vrrp", Level: OK, Text: "VRRP " + s}}
+	case "FAULT":
+		return []Finding{{Check: "ha.vrrp", Level: Defect, Alert: "AL-HA-20", Text: "VRRP state FAULT: this node carries no traffic"}}
+	default:
+		return []Finding{{Check: "ha.vrrp", Level: Warn, Text: "unknown VRRP state " + fmt.Sprintf("%q", s)}}
+	}
+}
+
+// checkSecrets: the HA secret and the sync key are root-only files (mode 0600).
+func checkSecrets(m *model.Model) []Finding {
+	var out []Finding
+	files := []struct{ check, path string }{{"ha.secret", m.Ha.SecretFile}}
+	if m.Ha.Shared != nil && m.Ha.Shared.SyncKeyFile != "" {
+		files = append(files, struct{ check, path string }{"ha.sync-key", m.Ha.Shared.SyncKeyFile})
+	}
+	for _, f := range files {
+		if f.path == "" {
+			continue
+		}
+		out = append(out, checkMode(f.check, paths.RP(f.path), 0o600))
+	}
+	return out
+}
+
+// checkKeys: every tunnel has a private and a public key, the private one mode 0600. Missing keys are a defect (the tunnel cannot come up).
+func checkKeys(m *model.Model) []Finding {
+	var out []Finding
+	for _, t := range m.Tunnels() {
+		dir := t.KeyDir()
+		out = append(out, checkMode("key "+t.Name+" private", paths.RP(dir+"/private.key"), 0o600))
+		if _, err := os.Stat(paths.RP(dir + "/public.key")); err != nil {
+			out = append(out, Finding{Check: "key " + t.Name + " public", Level: Defect, Text: "no public key at " + dir + "/public.key"})
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, Finding{Check: "keys", Level: OK, Text: "no tunnels"})
+	}
+	return out
+}
+
+// checkPeerKeys compares each tunnel's public-key digest with the HA peer's. A difference is AL-HA-11: the admin fixes it by hand.
+func checkPeerKeys(env Env) []Finding {
+	if env.PeerKeys == nil {
+		return []Finding{{Check: "ha.keys", Level: Warn, Text: "the tunnel keys were not compared with the peer (no peer client)"}}
+	}
+	peer, err := env.PeerKeys()
+	if err != nil {
+		return []Finding{{Check: "ha.keys", Level: Warn, Text: "cannot compare tunnel keys with the peer: " + err.Error()}}
+	}
+	local, err := api.PublicKeyDigests(env.ConfigPath)
+	if err != nil {
+		return []Finding{{Check: "ha.keys", Level: Warn, Text: "cannot read the local public keys: " + err.Error()}}
+	}
+	m, err := status.LoadModel(env.ConfigPath)
+	if err != nil {
+		return []Finding{{Check: "ha.keys", Level: Warn, Text: "cannot read the config: " + err.Error()}}
+	}
+	var out []Finding
+	for _, t := range m.Tunnels() {
+		name := t.Name
+		mine, ok := local[name]
+		if !ok {
+			continue // reported by checkKeys
+		}
+		theirs, ok := peer[name]
+		switch {
+		case !ok:
+			out = append(out, Finding{Check: "ha.keys " + name, Level: Defect, Alert: "AL-HA-11",
+				Text: "the peer has no public key for tunnel " + name + ". Fix by hand: decide which node is right, then copy " + t.KeyDir() + "/ to the other node (see docs/HA-SETUP.md)"})
+		case theirs != mine:
+			out = append(out, Finding{Check: "ha.keys " + name, Level: Defect, Alert: "AL-HA-11",
+				Text: fmt.Sprintf("the tunnel key differs from the peer's (local %s, peer %s). Fix by hand: this may be malfeasance or a DR leftover, so decide which key is right, then copy %s/ to the other node (see docs/HA-SETUP.md)",
+					short(mine), short(theirs), t.KeyDir())})
+		default:
+			out = append(out, Finding{Check: "ha.keys " + name, Level: OK, Text: "same public key as the peer"})
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, Finding{Check: "ha.keys", Level: OK, Text: "no tunnel keys to compare"})
+	}
+	return out
+}
+
+// checkMode is ok when the file exists with exactly mode want; a missing file is a defect, a wrong mode too.
+func checkMode(check, path string, want os.FileMode) Finding {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return Finding{Check: check, Level: Defect, Text: "missing: " + path}
+	}
+	if got := fi.Mode().Perm(); got != want {
+		return Finding{Check: check, Level: Defect, Text: fmt.Sprintf("%s has mode %04o, want %04o", path, got, want)}
+	}
+	return Finding{Check: check, Level: OK, Text: fmt.Sprintf("%s mode %04o", path, want)}
+}
+
+func plural(word string, n int) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
+}
+
+func reason(r string) string {
+	if r == "" {
+		return ""
+	}
+	return " (" + r + ")"
+}
+
+func short(h string) string {
+	if len(h) > 12 {
+		return h[:12]
+	}
+	return h
+}
+
+// PeerKeysFrom asks the HA peer for its tunnel public-key digests (GET /v1/keys/public, scope read).
+func PeerKeysFrom(configPath string) func() (map[string]string, error) {
+	return func() (map[string]string, error) {
+		peer, err := api.PeerFromConfig(configPath)
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		var out struct {
+			Tunnels map[string]string `json:"tunnels"`
+		}
+		if err := peer.Do(ctx, "GET", "/v1/keys/public", nil, &out); err != nil {
+			return nil, err
+		}
+		return out.Tunnels, nil
+	}
+}
+
+// Run is `dmzctl doctor`.
+func Run(c *cli.Ctx, a *cli.Args) int {
+	path := c.ConfigPath(a)
+	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path)})
+	code := exitCode(findings)
+	if a.Bool("json") {
+		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")
+		c.Printf("%s\n", b)
+		return code
+	}
+	c.Printf("dmzctl doctor %s\n", version.Version)
+	nOK, nWarn, nDef := 0, 0, 0
+	for _, f := range findings {
+		tag := map[Level]string{OK: "ok     ", Warn: "warn   ", Defect: "DEFECT "}[f.Level]
+		id := ""
+		if f.Alert != "" {
+			id = " [" + f.Alert + "]"
+		}
+		c.Printf("  %s %-18s%s %s\n", tag, f.Check, id, f.Text)
+		switch f.Level {
+		case OK:
+			nOK++
+		case Warn:
+			nWarn++
+		case Defect:
+			nDef++
+		}
+	}
+	c.Printf("\n%d ok, %d %s, %d %s\n", nOK, nWarn, plural("warning", nWarn), nDef, plural("defect", nDef))
+	return code
+}
+
+func exitCode(fs []Finding) int {
+	code := 0
+	for _, f := range fs {
+		switch f.Level {
+		case Defect:
+			return 2
+		case Warn:
+			code = 1
+		}
+	}
+	return code
+}

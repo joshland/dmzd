@@ -87,3 +87,24 @@ between the nodes over the admin overlay; addresses, MACs and roles stay local, 
 | `vip` equal to the node's own address, or on another network | validation: "same network and prefix as …, not equal to it" |
 | the secondary applied before it had the secret | the apply refuses: "HA secret file … is missing" |
 | HA with a DHCP WAN and no `ha.wan.shared` | validation: "HA needs a static WAN address (or wan.mode 'bird'; or ha.wan.shared: true …)" |
+
+## Checking the pair: dmzctl doctor
+
+`dmzctl doctor` runs the baseline checks of a node and its HA pair. It is read-only and changes nothing, so it is safe to run at any time, on either node.
+
+    dmzctl doctor            # findings, one per line, then a summary
+    dmzctl doctor --json     # the same findings as JSON
+
+Each line is `ok`, `warn` or `DEFECT`. A defect that is an alert carries its PLATFORM-ALERTING id:
+
+| id | what it means |
+|---|---|
+| AL-HA-2 | the HA link is down on both paths (the guard reports phase `link_down`) |
+| AL-HA-11 | a tunnel's public key differs from the HA peer's (or the peer has no key for it) |
+| AL-HA-20 | the VRRP state is FAULT: this node carries no traffic |
+
+Exit codes: 0 everything passes, 1 warnings only, 2 at least one defect.
+
+**A tunnel key that differs between the nodes is fixed by hand.** It can be the result of tampering or a disaster recovery, so doctor never rewrites a key. Decide
+which key is correct, then copy the tunnel's key directory (`/etc/dmz/wg/<tunnel>/`) to the other node and apply there. Node keys (the overlay between the nodes)
+are rotated by hand too (Q-HA-8).

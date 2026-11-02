@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package doctor
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// The fixture is the vip-ha example (HA on, a static WAN) with two site tunnels appended, so the key checks have something to read. The tests
+// run under a temporary DMZ_ROOT, so every /etc, /run and /var path lands there.
+
+const tunnels = `
+vpn:
+  remote:
+    transit: 10.99.255.0/30
+    tunnels:
+      - name: s2s-a
+        listen_port: 51841
+        address: 172.31.11.1/30
+      - name: s2s-b
+        listen_port: 51842
+        address: 172.31.12.1/30
+`
+
+const pubA = "AAAA-public-key-of-s2s-a"
+const pubB = "BBBB-public-key-of-s2s-b"
+
+type fixture struct {
+	root, cfg string
+}
+
+func newFixture(t *testing.T, cfgExtra string) fixture {
+	t.Helper()
+	root := t.TempDir()
+	t.Setenv("DMZ_ROOT", root)
+	example, err := os.ReadFile(filepath.Join(exampleDir(t), "vip-ha", "node-a.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "gateway.yml")
+	if err := os.WriteFile(cfg, append(example, []byte(cfgExtra)...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture{root: root, cfg: cfg}
+	// a healthy node by default: guard ready, VRRP MASTER, the HA secret 0600, both tunnels with their keys 0600 and public keys
+	f.write(t, "/run/dmz/ha.guard", `{"phase":"ready","ready":true}`, 0o644)
+	f.write(t, "/run/dmz/ha.state", "MASTER\n", 0o644)
+	f.write(t, "/etc/dmz/ha.secret", "secret", 0o600)
+	for name, pub := range map[string]string{"s2s-a": pubA, "s2s-b": pubB} {
+		f.write(t, "/etc/dmz/wg/"+name+"/private.key", "private-"+name, 0o600)
+		f.write(t, "/etc/dmz/wg/"+name+"/public.key", pub+"\n", 0o644)
+	}
+	return f
+}
+
+func (f fixture) write(t *testing.T, path, body string, mode os.FileMode) {
+	t.Helper()
+	full := filepath.Join(f.root, strings.TrimLeft(path, "/"))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(body), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(full, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f fixture) remove(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(f.root, strings.TrimLeft(path, "/"))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func exampleDir(t *testing.T) string {
+	t.Helper()
+	_, here, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(here), "..", "..", "..", "examples")
+}
+
+// find returns the finding of a check (the first with that name), or fails.
+func find(t *testing.T, fs []Finding, check string) Finding {
+	t.Helper()
+	for _, f := range fs {
+		if f.Check == check {
+			return f
+		}
+	}
+	t.Fatalf("no finding %q in %+v", check, fs)
+	return Finding{}
+}
+
+// digest is the peer's answer format: the SHA-256 (hex) of the public key text, as api.PublicKeyDigests computes it.
+func digest(pub string) string {
+	sum := sha256.Sum256([]byte(pub))
+	return hex.EncodeToString(sum[:])
+}
+
+func peerSame() func() (map[string]string, error) {
+	return func() (map[string]string, error) {
+		return map[string]string{"s2s-a": digest(pubA), "s2s-b": digest(pubB)}, nil
+	}
+}
+
+func TestDiagnoseHealthy(t *testing.T) {
+	f := newFixture(t, tunnels)
+	fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame()})
+	if code := exitCode(fs); code != 0 {
+		t.Fatalf("healthy node: exit %d, findings %+v", code, fs)
+	}
+	find(t, fs, "ha.guard")
+	if got := find(t, fs, "ha.keys s2s-a"); got.Level != OK {
+		t.Errorf("matching key: %+v", got)
+	}
+}
+
+func TestDiagnoseCases(t *testing.T) {
+	type tc struct {
+		name   string
+		mutate func(t *testing.T, f fixture)
+		peer   func() (map[string]string, error)
+		check  string
+		level  Level
+		alert  string
+		code   int
+		noPeer bool // no peer client at all (Env.PeerKeys nil)
+	}
+	missingPeer := func() (map[string]string, error) { return map[string]string{"s2s-a": digest(pubA)}, nil }
+	differs := func() (map[string]string, error) {
+		return map[string]string{"s2s-a": digest(pubA), "s2s-b": digest("CCCC-other")}, nil
+	}
+	unreachable := func() (map[string]string, error) { return nil, errors.New("connection refused") }
+	cases := []tc{
+		{name: "guard missing", mutate: func(t *testing.T, f fixture) { f.remove(t, "/run/dmz/ha.guard") }, check: "ha.guard", level: Warn, code: 1},
+		{name: "guard not ready", mutate: func(t *testing.T, f fixture) {
+			f.write(t, "/run/dmz/ha.guard", `{"phase":"wait_primary","ready":false,"reason":"no peer"}`, 0o644)
+		}, check: "ha.guard", level: Warn, code: 1},
+		{name: "link down", mutate: func(t *testing.T, f fixture) {
+			f.write(t, "/run/dmz/ha.guard", `{"phase":"link_down","ready":false}`, 0o644)
+		}, check: "ha.guard", level: Defect, alert: "AL-HA-2", code: 2},
+		{name: "VRRP FAULT", mutate: func(t *testing.T, f fixture) { f.write(t, "/run/dmz/ha.state", "FAULT\n", 0o644) },
+			check: "ha.vrrp", level: Defect, alert: "AL-HA-20", code: 2},
+		{name: "VRRP BACKUP is fine", mutate: func(t *testing.T, f fixture) { f.write(t, "/run/dmz/ha.state", "BACKUP\n", 0o644) },
+			check: "ha.vrrp", level: OK, code: 0},
+		{name: "secret readable by others", mutate: func(t *testing.T, f fixture) { f.write(t, "/etc/dmz/ha.secret", "secret", 0o644) },
+			check: "ha.secret", level: Defect, code: 2},
+		{name: "private key missing", mutate: func(t *testing.T, f fixture) { f.remove(t, "/etc/dmz/wg/s2s-b/private.key") },
+			check: "key s2s-b private", level: Defect, code: 2},
+		{name: "private key mode", mutate: func(t *testing.T, f fixture) {
+			f.write(t, "/etc/dmz/wg/s2s-a/private.key", "private-s2s-a", 0o640)
+		}, check: "key s2s-a private", level: Defect, code: 2},
+		{name: "peer key differs", peer: differs, check: "ha.keys s2s-b", level: Defect, alert: "AL-HA-11", code: 2},
+		{name: "peer lacks a tunnel", peer: missingPeer, check: "ha.keys s2s-b", level: Defect, alert: "AL-HA-11", code: 2},
+		{name: "peer unreachable", peer: unreachable, check: "ha.keys", level: Warn, code: 1},
+		{name: "no peer client", noPeer: true, check: "ha.keys", level: Warn, code: 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, tunnels)
+			if c.mutate != nil {
+				c.mutate(t, f)
+			}
+			peer := c.peer
+			if peer == nil {
+				peer = peerSame()
+			}
+			env := Env{ConfigPath: f.cfg, PeerKeys: peer}
+			if c.noPeer {
+				env.PeerKeys = nil
+			}
+			fs := Diagnose(env)
+			got := find(t, fs, c.check)
+			if got.Level != c.level || got.Alert != c.alert {
+				t.Errorf("%s: got %s %q, want %s %q (findings %+v)", c.check, got.Level, got.Alert, c.level, c.alert, fs)
+			}
+			if code := exitCode(fs); code != c.code {
+				t.Errorf("exit %d, want %d", code, c.code)
+			}
+		})
+	}
+}
+
+func TestDiagnoseKeyMismatchNeverRepairs(t *testing.T) {
+	f := newFixture(t, tunnels)
+	before, err := os.ReadFile(filepath.Join(f.root, "etc/dmz/wg/s2s-b/private.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	Diagnose(Env{ConfigPath: f.cfg, PeerKeys: func() (map[string]string, error) {
+		return map[string]string{"s2s-a": digest(pubA), "s2s-b": digest("CCCC-other")}, nil
+	}})
+	after, err := os.ReadFile(filepath.Join(f.root, "etc/dmz/wg/s2s-b/private.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("doctor changed a key file: it is read-only")
+	}
+}
+
+func TestDiagnoseBrokenConfig(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("DMZ_ROOT", root)
+	cfg := filepath.Join(root, "gateway.yml")
+	if err := os.WriteFile(cfg, []byte("schema_version: 1\nhostname: [\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := Diagnose(Env{ConfigPath: cfg})
+	if len(fs) != 1 || fs[0].Check != "config" || fs[0].Level != Defect {
+		t.Fatalf("broken config: %+v", fs)
+	}
+	if exitCode(fs) != 2 {
+		t.Fatalf("broken config exit %d, want 2", exitCode(fs))
+	}
+}
+
+func TestStandaloneSkipsHA(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("DMZ_ROOT", root)
+	example, err := os.ReadFile(filepath.Join(exampleDir(t), "standalone", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "gateway.yml")
+	if err := os.WriteFile(cfg, example, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := Diagnose(Env{ConfigPath: cfg})
+	for _, f := range fs {
+		if strings.HasPrefix(f.Check, "ha.") {
+			t.Fatalf("standalone node ran an HA check: %+v", f)
+		}
+	}
+}
+
+func TestExitCode(t *testing.T) {
+	cases := []struct {
+		fs   []Finding
+		want int
+	}{
+		{nil, 0},
+		{[]Finding{{Level: OK}}, 0},
+		{[]Finding{{Level: OK}, {Level: Warn}}, 1},
+		{[]Finding{{Level: Warn}, {Level: Defect}}, 2},
+	}
+	for _, c := range cases {
+		if got := exitCode(c.fs); got != c.want {
+			t.Errorf("%+v: exit %d, want %d", c.fs, got, c.want)
+		}
+	}
+}

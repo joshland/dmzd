@@ -111,6 +111,15 @@ func Handler(s *Service) http.Handler {
 		}
 		reply(w, 200, st)
 	})
+	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
+	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {
+		d, err := PublicKeyDigests(s.ConfigPath)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"tunnels": d})
+	})
 	mux.HandleFunc("POST /v1/sync/plan", func(w http.ResponseWriter, r *http.Request) {
 		var req SyncRequest
 		if err := json.Unmarshal(body(r), &req); err != nil {
