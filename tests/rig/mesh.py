@@ -69,18 +69,28 @@ def relan(obj, old, new):
     return obj
 
 
+def link_policy(peer_prefix):
+    """What crosses a site tunnel (R-VPN-16): outbound to the peer's LAN, and inbound from it, ICMP and SSH/HTTP only; everything else is denied."""
+    rules = [{"action": "permit", "to": peer_prefix, "proto": "icmp"},
+             {"action": "permit", "to": peer_prefix, "proto": "tcp", "ports": [22, 80]}]
+    inbound = [{"action": "permit", "from": peer_prefix, "proto": "icmp"},
+               {"action": "permit", "from": peer_prefix, "proto": "tcp", "ports": [22, 80]}]
+    return {"default": "deny", "rules": rules, "inbound": {"default": "deny", "rules": inbound}}
+
+
 def s2s_tunnels(rig, node):
-    """The site tunnels this node carries: listen on the link port, own transit address. Peers are added later."""
+    """The site tunnels this node carries: listen on the link port, own transit address, and the policy toward the peer site's LAN."""
     out = []
     for idx in NODE_LINKS[rig].get(node, []):
         name, a_rig, b_rig, a_tun, b_tun, transit_a, port = S2S_LINKS[idx]
         side = SIDE[(rig, idx)]
         if side == "a":
-            tname, addr = a_tun, transit_a
+            tname, addr, peer_site = a_tun, transit_a, b_rig
         else:
             base = transit_a.split("/")[0].rsplit(".", 1)[0]
-            tname, addr = b_tun, f"{base}.2/30"
-        out.append({"name": tname, "listen_port": port, "address": addr})
+            tname, addr, peer_site = b_tun, f"{base}.2/30", a_rig
+        out.append({"name": tname, "listen_port": port, "address": addr,
+                    "policy": link_policy(f"{LAN[peer_site]}.0/24")})
     return out
 
 

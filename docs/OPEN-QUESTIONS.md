@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-APPLY-9](decision/Q-APPLY-9.md) | Open (2026-11-02) | A dropped virtual link is waited for before networkd is reloaded: is the reload-first order a dmzd-only deviation, or does the formula change too? | The owner reads the rig run 62 evidence; dmzd has already reloaded networkd first (1.14.6). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
 
 ## Work lists that are not decisions

@@ -203,8 +203,11 @@ func (e *Engine) apply(ctx context.Context) error {
 		if err := e.flush(ctx); err != nil {
 			return err
 		}
-		// 12, 13 wait for recreated links, try-restart
+		// 12, 13 wait for recreated links, try-restart. A dropped link comes back only when networkd reads its files again, and the reload
+		// that does that comes at step 14: reload now, or the wait can only fail (the he-wan0 tunnel of rig-sa, run 62: dropped at 21:18:29,
+		// back at 21:18:49, after the 21 s wait had given up)
 		if e.live() && e.dropped {
+			e.run(ctx, "networkctl", "reload")
 			if err := e.waitLinks(ctx); err != nil {
 				return err
 			}

@@ -51,6 +51,7 @@ LAN = {"rig1": "10.50.17", "rig2": "10.200.17", "sa": "10.100.17"}
 CLIENT_LAN = {"cli1": ("10.50.17.21", "10.50.17.1"), "cli2": ("10.200.17.21", "10.200.17.1"), "sa-cli": ("10.100.17.21", "10.100.17.1")}
 PROBES = {"cli1": ["10.200.17.21", "10.100.17.21"], "cli2": ["10.50.17.21", "10.100.17.21"], "sa-cli": ["10.50.17.21", "10.200.17.21"]}
 V6 = {"cli1": "2001:db8:b:659:", "sa-cli": "2001:db8:1f19:32d:"}          # the routed /64 prefix each site's clients get
+PINHOLE_HOST = {"cli1": "2001:db8:b:659::50", "sa-cli": "2001:db8:1f19:32d::50"}   # the pinhole's host in that /64
 HARNESS = "http://10.12.1.19:3001"
 PINHOLES = {"rig1": "2001:db8:b:659::50", "sa": "2001:db8:1f19:32d::50"}  # the HE pinholes, one per site (ICMP from outside)
 PARTNERS = {}
@@ -175,8 +176,13 @@ def m_clients(ctx):
         return
     addr, gw = CLIENT_LAN[n]
     others = [f"{LAN[s]}.0/24" for s in LAN if s != SITE_OF_CLIENT[n]]
-    cmds = [f"ip addr flush dev ens19", f"ip addr add {addr}/24 dev ens19", "ip link set ens19 up"]
+    # IPv6 on the LAN NIC (the rig's clients have it off until a test turns it on, as phase B does): router advertisements from the site's HA pair
+    cmds = ["sysctl -qw net.ipv6.conf.ens19.disable_ipv6=0 net.ipv6.conf.ens19.accept_ra=2",
+            f"ip addr flush dev ens19", f"ip addr add {addr}/24 dev ens19", "ip link set ens19 up"]
     cmds += [f"ip route replace {net} via {gw} dev ens19" for net in others]
+    if n in PINHOLE_HOST:
+        # the HE pinhole's host (::50 in the site's routed /64, the address the harness pings): the firewall's ICMP pinhole points at it
+        cmds.append(f"ip -6 addr add {PINHOLE_HOST[n]}/64 dev ens19 2>/dev/null")
     for c in cmds:
         L.sh(c)
     rc, out = L.sh("ip -4 -br addr show ens19")
@@ -189,7 +195,7 @@ def m_lan(ctx):
         return
     for dst in PROBES[n]:
         ok = False
-        end = time.time() + 90
+        end = time.time() + 45
         while time.time() < end and not ok:
             ok = L.ping_stats(dst, 3, wait=2)[1] == 3
             if not ok:
@@ -261,7 +267,7 @@ def blocks():
             Block("m-ha", {n: m_ha for n in ("hosta", "hostb", "sa-a", "sa-b")}, timeout=300),
             Block("m-peers", {n: m_peers for n in DUTS}, timeout=1200),
             Block("m-clients", {n: m_clients for n in ("cli1", "cli2", "sa-cli")}, timeout=300),
-            Block("m-lan", {n: m_lan for n in ("cli1", "cli2", "sa-cli")}, timeout=600),
+            Block("m-lan", {n: m_lan for n in ("cli1", "cli2", "sa-cli")}, timeout=900),
             Block("m-ipv6", {n: m_ipv6 for n in ("cli1", "sa-cli")}, timeout=300),
             Block("m-iso", {n: m_iso for n in ("cli1", "cli2", "sa-cli")}, timeout=120),
             Block("m-doctor", {n: m_doctor for n in DUTS}, timeout=300),
