@@ -10,7 +10,10 @@ only place that raises them.
 | AL-WG-2 | problem | critical | a tunnel's private key is not mode 0600: other users on the node can read it | 0 | `chmod 0600` and `chown root:root` the file, then check nothing else has read it (a key that was readable may be compromised) |
 | AL-WG-3 | problem | warning | a tunnel's public key is missing (`public.key`): the peers cannot be given it | 0 | recreate it from the private key (`wg pubkey`) and check it against the peer |
 
-`dmzctl doctor` raises AL-WG-1 to 3 as defects (exit code 2), with the id in its output.
+The daemon's alert engine raises AL-WG-1 to 3 on every collection (`internal/api/keys.go` keyRule), so they show in `dmzctl alerts`, the metrics
+(`dmz_alert_firing`) and the journal. `dmzctl doctor` runs the same conditions (`internal/alerts/keys.go`) and reports them as defects, exit code 2.
+
+AL-HA-11 is raised by the engine on an HA node whose peer answers, after its 60 s hold, from the peer's public-key digests (cached for 60 s).
 
 ## Points to settle in the formula's catalogue
 

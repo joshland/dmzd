@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
@@ -71,7 +72,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkGuard()...)
 		out = append(out, checkVRRP()...)
 		out = append(out, checkSecrets(m)...)
-		out = append(out, checkPeerKeys(env)...)
+		out = append(out, checkPeerKeys(env, m)...)
 	}
 	out = append(out, checkKeys(m)...)
 	return out
@@ -129,29 +130,52 @@ func checkSecrets(m *model.Model) []Finding {
 		if f.path == "" {
 			continue
 		}
-		out = append(out, checkMode(f.check, paths.RP(f.path), 0o600, "", ""))
+		out = append(out, checkMode(f.check, paths.RP(f.path), 0o600))
 	}
 	return out
 }
 
-// checkKeys: every tunnel has a private and a public key, the private one mode 0600. Missing keys are a defect (the tunnel cannot come up).
+// checkKeys: every tunnel has its private key (mode 0600) and its public key. The conditions are the alert engine's (alerts.WGKeyConds): a missing
+// or unsafe key is a defect with its AL-WG id, since the tunnel cannot come up or its key can be read by others.
 func checkKeys(m *model.Model) []Finding {
-	var out []Finding
+	var kts []alerts.KeyTunnel
 	for _, t := range m.Tunnels() {
-		dir := t.KeyDir()
-		out = append(out, checkMode("key "+t.Name+" private", paths.RP(dir+"/private.key"), 0o600, "AL-WG-1", "AL-WG-2"))
-		if _, err := os.Stat(paths.RP(dir + "/public.key")); err != nil {
-			out = append(out, Finding{Check: "key " + t.Name + " public", Level: Defect, Alert: "AL-WG-3", Text: "no public key at " + dir + "/public.key"})
+		kts = append(kts, keyTunnel(t))
+	}
+	if len(kts) == 0 {
+		return []Finding{{Check: "keys", Level: OK, Text: "no tunnels"}}
+	}
+	conds := alerts.WGKeyConds(kts)
+	var out []Finding
+	for _, t := range kts {
+		mine := condsFor(conds, t.Name)
+		if len(mine) == 0 {
+			out = append(out, Finding{Check: "key " + t.Name, Level: OK, Text: "private key 0600 and public key present"})
+		}
+		for _, c := range mine {
+			out = append(out, Finding{Check: "key " + t.Name, Level: Defect, Alert: c.ID, Text: c.Reason})
 		}
 	}
-	if len(out) == 0 {
-		out = append(out, Finding{Check: "keys", Level: OK, Text: "no tunnels"})
+	return out
+}
+
+func keyTunnel(t *model.Tunnel) alerts.KeyTunnel {
+	return alerts.KeyTunnel{Name: t.Name, Private: paths.RP(t.KeyDir() + "/private.key"), Public: paths.RP(t.KeyDir() + "/public.key")}
+}
+
+func condsFor(conds []alerts.Cond, subject string) []alerts.Cond {
+	var out []alerts.Cond
+	for _, c := range conds {
+		if c.Subject == subject {
+			out = append(out, c)
+		}
 	}
 	return out
 }
 
-// checkPeerKeys compares each tunnel's public-key digest with the HA peer's. A difference is AL-HA-11: the admin fixes it by hand.
-func checkPeerKeys(env Env) []Finding {
+// checkPeerKeys compares each tunnel's public-key digest with the HA peer's, with the alert engine's condition (alerts.HAKeyConds, AL-HA-11). Doctor
+// reports the difference at once as a defect; the engine raises it after the hold.
+func checkPeerKeys(env Env, m *model.Model) []Finding {
 	if env.PeerKeys == nil {
 		return []Finding{{Check: "ha.keys", Level: Warn, Text: "the tunnel keys were not compared with the peer (no peer client)"}}
 	}
@@ -163,28 +187,23 @@ func checkPeerKeys(env Env) []Finding {
 	if err != nil {
 		return []Finding{{Check: "ha.keys", Level: Warn, Text: "cannot read the local public keys: " + err.Error()}}
 	}
-	m, err := status.LoadModel(env.ConfigPath)
-	if err != nil {
-		return []Finding{{Check: "ha.keys", Level: Warn, Text: "cannot read the config: " + err.Error()}}
-	}
-	var out []Finding
+	var names []string
 	for _, t := range m.Tunnels() {
-		name := t.Name
-		mine, ok := local[name]
-		if !ok {
+		names = append(names, t.Name)
+	}
+	conds := alerts.HAKeyConds(names, local, peer, nil)
+	var out []Finding
+	for _, name := range names {
+		if _, ok := local[name]; !ok {
 			continue // reported by checkKeys
 		}
-		theirs, ok := peer[name]
-		switch {
-		case !ok:
-			out = append(out, Finding{Check: "ha.keys " + name, Level: Defect, Alert: "AL-HA-11",
-				Text: "the peer has no public key for tunnel " + name + ". Fix by hand: decide which node is right, then copy " + t.KeyDir() + "/ to the other node (see docs/HA-SETUP.md)"})
-		case theirs != mine:
-			out = append(out, Finding{Check: "ha.keys " + name, Level: Defect, Alert: "AL-HA-11",
-				Text: fmt.Sprintf("the tunnel key differs from the peer's (local %s, peer %s). Fix by hand: this may be malfeasance or a DR leftover, so decide which key is right, then copy %s/ to the other node (see docs/HA-SETUP.md)",
-					short(mine), short(theirs), t.KeyDir())})
-		default:
+		mine := condsFor(conds, name)
+		if len(mine) == 0 {
 			out = append(out, Finding{Check: "ha.keys " + name, Level: OK, Text: "same public key as the peer"})
+		}
+		for _, c := range mine {
+			out = append(out, Finding{Check: "ha.keys " + name, Level: Defect, Alert: c.ID,
+				Text: c.Reason + ". Fix by hand: decide which key is right, then copy the tunnel's key directory to the other node (docs/HA-SETUP.md)"})
 		}
 	}
 	if len(out) == 0 {
@@ -193,15 +212,14 @@ func checkPeerKeys(env Env) []Finding {
 	return out
 }
 
-// checkMode is ok when the file exists with exactly mode want. A missing file is a defect with the missing id, a wrong mode a defect with the mode id
-// ("" for none).
-func checkMode(check, path string, want os.FileMode, missingID, modeID string) Finding {
+// checkMode is ok when the file exists with exactly mode want; a missing file or a wrong mode is a defect.
+func checkMode(check, path string, want os.FileMode) Finding {
 	fi, err := os.Stat(path)
 	if err != nil {
-		return Finding{Check: check, Level: Defect, Alert: missingID, Text: "missing: " + path}
+		return Finding{Check: check, Level: Defect, Text: "missing: " + path}
 	}
 	if got := fi.Mode().Perm(); got != want {
-		return Finding{Check: check, Level: Defect, Alert: modeID, Text: fmt.Sprintf("%s has mode %04o, want %04o", path, got, want)}
+		return Finding{Check: check, Level: Defect, Text: fmt.Sprintf("%s has mode %04o, want %04o", path, got, want)}
 	}
 	return Finding{Check: check, Level: OK, Text: fmt.Sprintf("%s mode %04o", path, want)}
 }
@@ -218,13 +236,6 @@ func reason(r string) string {
 		return ""
 	}
 	return " (" + r + ")"
-}
-
-func short(h string) string {
-	if len(h) > 12 {
-		return h[:12]
-	}
-	return h
 }
 
 // PeerKeysFrom asks the HA peer for its tunnel public-key digests (GET /v1/keys/public, scope read).

@@ -3,16 +3,79 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
+
+// peerKeyTTL is how long the HA peer's digests are reused: the alert engine asks on every collection.
+const peerKeyTTL = 60 * time.Second
+
+// peerCache holds the peer's tunnel-key digests and when they were fetched.
+type peerCache struct {
+	mu      sync.Mutex
+	at      time.Time
+	digests map[string]string
+	err     error
+}
+
+// peerDigests returns the HA peer's digests, fetched at most once per peerKeyTTL (a failed fetch is cached too).
+func (s *Service) peerDigests() (map[string]string, error) {
+	c := &s.peerKeys
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && time.Since(c.at) < peerKeyTTL {
+		return c.digests, c.err
+	}
+	peer, err := s.peer()
+	if err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		var out struct {
+			Tunnels map[string]string `json:"tunnels"`
+		}
+		err = peer.Do(ctx, "GET", "/v1/keys/public", nil, &out)
+		cancel()
+		c.digests = out.Tunnels
+	}
+	c.at, c.err = time.Now(), err
+	return c.digests, c.err
+}
+
+// keyRule is the tunnel-key rule of the alert engine: AL-WG-1 to 3 on every node, and AL-HA-11 on an HA node whose peer answers.
+func (s *Service) keyRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		var kts []alerts.KeyTunnel
+		var names []string
+		for _, t := range m.Tunnels() {
+			kts = append(kts, alerts.KeyTunnel{Name: t.Name, Private: paths.RP(t.KeyDir() + "/private.key"), Public: paths.RP(t.KeyDir() + "/public.key")})
+			names = append(names, t.Name)
+		}
+		out := alerts.WGKeyConds(kts)
+		if m.Ha != nil && m.Admin != nil && m.Admin.PeerAPI != nil {
+			local, lerr := PublicKeyDigests(s.ConfigPath)
+			if lerr == nil {
+				peer, perr := s.peerDigests()
+				out = append(out, alerts.HAKeyConds(names, local, peer, perr)...)
+			}
+		}
+		return out
+	}
+}
 
 // PublicKeyDigests is the SHA-256 (hex) of each tunnel's public key on this node, by tunnel name. Only public keys are served: the digests
 // let an HA peer tell whether it holds the same key for a tunnel (Q-HA-8, Q-CLI-14) without the private key leaving the node.
