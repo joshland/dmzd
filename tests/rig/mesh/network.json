@@ -1,0 +1,66 @@
+{
+  "client_net": {
+    "cidr": "10.77.5.0/24",
+    "gateway": "10.77.5.1",
+    "dns": [
+      "172.16.77.11",
+      "172.16.77.21",
+      "172.16.77.22"
+    ],
+    "ha_vip": "10.77.5.170/24",
+    "spares": [
+      "10.77.5.166",
+      "10.77.5.167",
+      "10.77.5.168",
+      "10.77.5.169"
+    ],
+    "note": ""
+  },
+  "note": "The integration mesh (phase M, tests/rig/suite_m.py): rig-1 (hosta, hostb, cli1; WAN VIP 10.77.5.170), rig-2 (hostc, cli2; cliw is the coordinator), and rig-sa (sa-a, sa-b, sa-cli, sa-isp; shared-ha, lease 10.77.9.170 from ispfix --profile sa on sa-isp). The rig-1 and rig-2 addresses are the main rig's (tests/rig/network.json); the LANs are set by the mesh configs (tests/rig/mesh.py), and the clients are re-addressed by the suite. The sa nodes are named as the runners are.",
+  "nodes": {
+    "hosta": {
+      "ens18": "10.77.5.160/24",
+      "ens19": "192.168.17.11/24",
+      "ens20": "10.254.0.1/30"
+    },
+    "hostb": {
+      "ens18": "10.77.5.161/24",
+      "ens19": "192.168.17.12/24",
+      "ens20": "10.254.0.2/30"
+    },
+    "hostc": {
+      "ens18": "10.77.5.162/24",
+      "ens19": "192.168.88.11/24"
+    },
+    "cli1": {
+      "ens18": "10.77.5.163/24",
+      "ens19": "192.168.17.21/24"
+    },
+    "cli2": {
+      "ens18": "10.77.5.164/24",
+      "ens19": "192.168.88.21/24"
+    },
+    "cliw": {
+      "ens18": "10.77.5.165/24"
+    },
+    "sa-a": {
+      "ens18": "10.77.9.160/24",
+      "ens19": "192.168.17.11/24",
+      "ens20": "10.254.0.1/30"
+    },
+    "sa-b": {
+      "ens18": "10.77.9.161/24",
+      "ens19": "192.168.17.12/24",
+      "ens20": "10.254.0.2/30"
+    },
+    "sa-cli": {
+      "ens18": "10.77.9.162/24",
+      "ens19": "192.168.17.21/24"
+    },
+    "sa-isp": {
+      "ens18": "10.77.9.163/24",
+      "ens19": "10.77.9.164/24"
+    }
+  },
+  "sa_isp_fixture": "10.77.9.164"
+}

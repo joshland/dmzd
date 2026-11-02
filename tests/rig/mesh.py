@@ -141,6 +141,30 @@ def build_sa(macs):
     return out
 
 
+# A runtime node name (the rig's own name for the machine) -> (site, the logical name its builder uses, the profile it is built under)
+RUNTIME = {"hosta": ("rig1", "hosta", ""), "hostb": ("rig1", "hostb", ""), "hostc": ("rig2", "hostc", ""),
+           "sa-a": ("sa", "hosta", "sa"), "sa-b": ("sa", "hostb", "sa")}
+
+
+def config_for(runtime, macs):
+    """The config of one runtime node with its real MACs (the suite calls this on the node, under the profile RUNTIME names)."""
+    import rigcfg
+    site, logical, _ = RUNTIME[runtime]
+    if site == "rig1":
+        cfg = relan(rigcfg.ha_he(logical, macs), OLD_LAN["rig1"], LAN["rig1"])
+    elif site == "rig2":
+        cfg = relan(rigcfg.base(logical, macs), OLD_LAN["rig2"], LAN["rig2"])
+        cfg["lan"]["address"] = f"{LAN['rig2']}.1/24"
+    else:
+        cfg = rigcfg.ha_shared(logical, macs)
+        cfg["wan"]["dhcp_servers"] = [SA_ISP_FIXTURE]
+        cfg["_primary"] = logical == "hosta"
+        cfg = relan(cfg, OLD_LAN["sa"], LAN["sa"])
+        cfg = he_update(cfg)
+        cfg["ha"]["vip"]["lan"] = f"{LAN['sa']}.1/24"
+    return with_s2s(cfg, site, logical)
+
+
 def dummy_macs(node):
     return {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20", "ens21": "02:aa:00:00:00:21"}
 
@@ -169,10 +193,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None, help="write the YAML of every config here")
     ap.add_argument("--check", action="store_true", help="validate every config with dmzctl (dummy MACs)")
+    ap.add_argument("--dump-one", default=None, metavar="RUNTIME", help="print the config of one runtime node (hosta, hostb, hostc, sa-a, sa-b) as JSON, with --macs")
+    ap.add_argument("--macs", default="{}", help="the node's NIC MACs as JSON (ens18: ...)")
     ap.add_argument("--dmzctl", default=None, help="a dmzctl binary to validate with (go build ./cmd/dmzctl)")
     ap.add_argument("--only", choices=["main", "sa"], default=None)
     ap.add_argument("--dump", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
+    if args.dump_one:
+        print(json.dumps(config_for(args.dump_one, json.loads(args.macs))))
+        return 0
     if args.dump:
         print(json.dumps([[lbl, node, cfg] for lbl, node, cfg in generate(args.only)], default=str))
         return 0

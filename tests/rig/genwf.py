@@ -25,6 +25,8 @@ PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-h
 SA_PHASES = [PHASES[-2], PHASES[-1]]    # W, S
 XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
 XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")
+MESH_PHASES = [("M", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 420)]   # the integration mesh (profile mesh)
+MESH_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-mesh-suite.yml")
 COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
 DMZD_IF = "${{ inputs.impl == 'dmzd' }}"
@@ -204,8 +206,52 @@ def build_xrig():
         PROFILE = ""
 
 
+def build_mesh():
+    """rig-mesh-suite.yml: phase M on the mesh profile (rig-1, rig-2 and rig-sa in one run; the coordinator is cliw). The concurrency group is `rig`:
+    the run reconfigures hosts on all three rigs, so nothing else may run while it does (the owner dispatches it)."""
+    global PROFILE
+    PROFILE = "mesh"
+    try:
+        out = HEAD.replace("name: rig-suite", "name: rig-mesh-suite")
+        out = out.replace('        default: ""\n      impl:', '        default: "phases: M"\n      impl:', 1)
+        out = out.replace("# The rig suite (", "# THE INTEGRATION MESH (phase M): rig-1 (vip-ha, HE tunnel 1), rig-2 (single) and rig-sa (shared-ha, HE tunnel 2, lease 10.77.9.170 from\n"
+                          "# sa-isp) in one WireGuard mesh with the clients on each LAN; it reconfigures hosts on all three rigs. The rig suite (", 1)
+        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        out = out.replace('DMZ_RIG_PROFILE: xrig', 'DMZ_RIG_PROFILE: mesh')
+        prev = ["coord"]
+        for ph, nodes, minutes in MESH_PHASES:
+            stories = []
+            for n in nodes:
+                name = f"{ph.lower()}-{n}"
+                out += job(name, n, minutes, prev, f"python3 tests/rig/suite.py story --phase {ph} --node {n}", f"Phase {ph} - {n}")
+                stories.append(name)
+            cleans = []
+            for n in nodes:
+                name = f"{ph.lower()}-clean-{n}"
+                out += job(name, n, 20, stories, f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
+                cleans.append(name)
+            prev = cleans
+        out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
+        return out
+    finally:
+        PROFILE = ""
+
+
 def main():
     global PROFILE, OUT
+    if "--mesh" in sys.argv:
+        text = build_mesh()
+        if "--check" in sys.argv:
+            try:
+                cur = open(MESH_OUT).read()
+            except OSError:
+                cur = ""
+            print("up to date" if cur == text else "rig-mesh-suite.yml is stale: run tests/rig/genwf.py --mesh")
+            return 0 if cur == text else 1
+        with open(MESH_OUT, "w") as fh:
+            fh.write(text)
+        print(f"wrote {MESH_OUT}")
+        return 0
     if "--xrig" in sys.argv:
         text = build_xrig()
         if "--check" in sys.argv:

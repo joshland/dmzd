@@ -47,7 +47,9 @@ PHASE_NODES = {
 XRIG_PHASE_NODES = {
     "X": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],
 }
-ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES}
+# Phase M: the integration mesh (rig-mesh-suite.yml, profile mesh: rig-1, rig-2 and rig-sa in one run, tests/rig/suite_m.py)
+MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]}
+ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES}
 
 
 def selected_phases():
@@ -74,6 +76,10 @@ def only_blocks(phase):
 
 
 def role_of(node):
+    if node in ("sa-a", "sa-b"):
+        return "dut"
+    if node == "sa-isp":
+        return "wan"
     return "dut" if node.startswith("host") else ("wan" if node == "cliw" else "client")
 
 
@@ -259,6 +265,8 @@ def load_phase(phase):
         import suite_s as m
     elif phase == "X":
         import suite_x as m
+    elif phase == "M":
+        import suite_m as m
     else:
         import suite_c as m
     return m
@@ -287,6 +295,9 @@ def cmd_story(a):
     if a.phase in XRIG_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "xrig":
         print(f"phase {a.phase} runs on the cross-rig profile only (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml)")
         return 2
+    if a.phase in MESH_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "mesh":
+        print(f"phase {a.phase} runs on the mesh profile only (DMZ_RIG_PROFILE=mesh, workflow rig-mesh-suite.yml)")
+        return 2
     L.stage_home()
     L.stage_scripts()
     if a.node == "cliw":
@@ -301,6 +312,9 @@ def cmd_cleanup(a):
         return 0
     t = L.Tests(a.phase, a.node)
     role = role_of(a.node)
+    if a.phase == "M":
+        import suite_m
+        return suite_m.cleanup(a.node, t)
     if role == "dut":
         if os.path.exists(L.ROLLBACK):
             L.DUT(a.node, t).rollback()

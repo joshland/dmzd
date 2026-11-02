@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Phase M: the integration mesh (tests/rig/mesh.py, profile DMZ_RIG_PROFILE=mesh, workflow rig-mesh-suite.yml). Ids `M.<id>`.
+
+Three sites, one WireGuard mesh, two Hurricane Electric tunnels:
+
+    rig-1   vip-ha   hosta, hostb (LAN 10.50.17.0/24, WAN VIP 10.77.5.170), cli1 behind them. HE tunnel 1 (local = the VIP).
+    rig-2   single   hostc (LAN 10.200.17.0/24, WAN 10.77.5.162), cli2 behind it. cliw (10.77.5.165) is the coordinator.
+    rig-sa  shared-ha sa-a, sa-b (LAN 10.100.17.0/24, the lease 10.77.9.170 that sa-isp hands out), sa-cli behind them. HE tunnel 2.
+
+The site-to-site links (mesh.S2S_LINKS): rig-1 <-> rig-2, rig-1 <-> rig-sa, rig-2 <-> rig-sa, each on its own port (51841 to 51843). The sync link
+10.254.0.0/30 is identical on both HA pairs and in no tunnel: it is never routed (M.iso checks it).
+
+Blocks (each runs on every node, and a barrier separates them):
+    isp        sa-isp: the fake ISP for the shared WAN (ispfix --profile sa): one MAC, the lease 10.77.9.170 from 10.77.9.164
+    apply      the five DUTs apply their configs; each HA pair's primary creates the tunnel keys and the secondary takes them before its first apply
+               (the lab shortcut of the xrig suite: an operator copies them; the automatic sync is Q-HA-8, not built)
+    ha         the pairs' VRRP states; sa-a holds the lease 10.77.9.170 on wan0
+    peers      each DUT publishes its tunnels' public keys and adds the site peers with `dmzctl vpn site add`
+    clients    cli1, cli2, sa-cli take their LAN addresses (10.50.17.21, 10.200.17.21, 10.100.17.21) and the routes to the other LANs
+    lan        the clients reach each other's LAN address across the mesh (ICMP)
+    ipv6       cli1 and sa-cli have a global address from their site's routed /64 (the HE tunnel's)
+    iso        the sync link 10.254.0.0/30 is not routed: a node cannot reach the other pair's sync address
+    doctor     `dmzctl doctor` on every DUT: exit 0 or 1 (1 when the peer's key comparison is not set up)
+    harness    cliw asks the ICMP harness (10.12.1.19, no key) to ping the HE pinholes: they must answer; the harness is outside, so this is the
+               internet side of each HE tunnel. Needs cliw to reach 10.12.1.19.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+import rigcfg
+import suite_b as B
+import suite_x as X
+import suitelib as L
+from suitelib import Block
+import mesh as M
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NODES = ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]
+DUTS = ["hosta", "hostb", "hostc", "sa-a", "sa-b"]
+HA_PAIRS = {"rig1": ("hosta", "hostb"), "sa": ("sa-a", "sa-b")}
+PRIMARY = {"rig1": "hosta", "rig2": "hostc", "sa": "sa-a"}           # the node whose keys the site's peers see
+RT = {"hosta": ("rig1", "hosta"), "hostb": ("rig1", "hostb"), "hostc": ("rig2", "hostc"), "sa-a": ("sa", "hosta"), "sa-b": ("sa", "hostb")}
+SITE_OF_CLIENT = {"cli1": "rig1", "cli2": "rig2", "sa-cli": "sa"}
+SITE_OF_NODE = {"hosta": "rig1", "hostb": "rig1", "hostc": "rig2", "sa-a": "sa", "sa-b": "sa"}
+ENDPOINT_IP = {"rig1": "10.77.5.170", "rig2": "10.77.5.162", "sa": "10.77.9.170"}
+LAN = {"rig1": "10.50.17", "rig2": "10.200.17", "sa": "10.100.17"}
+CLIENT_LAN = {"cli1": ("10.50.17.21", "10.50.17.1"), "cli2": ("10.200.17.21", "10.200.17.1"), "sa-cli": ("10.100.17.21", "10.100.17.1")}
+PROBES = {"cli1": ["10.200.17.21", "10.100.17.21"], "cli2": ["10.50.17.21", "10.100.17.21"], "sa-cli": ["10.50.17.21", "10.200.17.21"]}
+V6 = {"cli1": "2001:db8:b:659:", "sa-cli": "2001:db8:1f19:32d:"}          # the routed /64 prefix each site's clients get
+HARNESS = "http://10.12.1.19:3001"
+PINHOLES = {"rig1": "2001:db8:b:659::50", "sa": "2001:db8:1f19:32d::50"}  # the HE pinholes, one per site (ICMP from outside)
+PARTNERS = {}
+
+
+def macs_of(nics=("ens18", "ens19", "ens20", "ens21")):
+    out = {}
+    for nic in nics:
+        try:
+            out[nic] = L.nic_mac(nic)
+        except Exception:                                   # noqa: BLE001
+            pass
+    return out
+
+
+def tunnels_of(node):
+    """The site tunnels a DUT carries: [(my tunnel, my transit, peer site, peer tunnel, peer transit, port)]."""
+    site, logical = RT[node]
+    out = []
+    for idx in M.NODE_LINKS[site].get(logical, []):
+        name, a_rig, b_rig, a_tun, b_tun, transit_a, port = M.S2S_LINKS[idx]
+        h1, h2 = transit_a.split("/")[0], transit_a.split("/")[0].rsplit(".", 1)[0] + ".2"
+        if M.SIDE[(site, idx)] == "a":
+            out.append((a_tun, h1, b_rig, b_tun, h2, port))
+        else:
+            out.append((b_tun, h2, a_rig, a_tun, h1, port))
+    return out
+
+
+def ha_secret_files(node):
+    """The HA secret and (on the shared WAN) the sync key, root-only, written before the first apply (as xrig does)."""
+    os.makedirs("/etc/dmz", exist_ok=True)
+    with open("/etc/dmz/ha.secret", "w") as fh:
+        fh.write(X.SECRET + "\n")
+    os.chmod("/etc/dmz/ha.secret", 0o600)
+    if node.startswith("sa-"):
+        with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
+            fh.write(rigcfg.SYNC_KEY + "\n")
+        os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
+
+
+def config_of(node):
+    """This DUT's config with its real MACs. The rig-1 and rig-2 builders run under the mesh profile (the same addresses as the main rig); the
+    sa builders need the sa profile, so they are built in a child process under DMZ_RIG_PROFILE=sa."""
+    macs = macs_of()
+    if node.startswith("sa-"):
+        import json as _json
+        env = dict(os.environ, DMZ_RIG_PROFILE="sa")
+        cp = subprocess.run([sys.executable, M.__file__, "--dump-one", node, "--macs", _json.dumps(macs)],
+                            capture_output=True, text=True, env=env, timeout=120)
+        if cp.returncode:
+            raise RuntimeError(f"the sa config failed: {cp.stderr[-300:]}")
+        return _json.loads(cp.stdout)
+    return M.config_for(node, macs)
+
+
+# ------------------------------------------------------------------ blocks
+def m_isp(ctx):
+    t = ctx.t
+    rc, out = L.sh(f"{sys.executable} {L.STATE}/bin/ispfix.py setup --profile sa --mac {rigcfg.SHARED_MAC} --nic ens19 --mode fixed", timeout=180)
+    t.rec("M.isp.up", "PASS" if rc == 0 else "FAIL", f"the fake ISP on sa-isp serves 10.77.9.170 (profile sa): {out[-200:]}")
+
+
+def m_apply(ctx):
+    t, n = ctx.t, ctx.node
+    d = ctx.dut = L.DUT(n, t)
+    if not d.prepare():
+        ctx.broken = True
+        return
+    if n in ("hosta", "hostb", "sa-a", "sa-b"):
+        ha_secret_files(n)
+    if n == "hostb" or n == "sa-b":
+        key = "keys-rig1" if n == "hostb" else "keys-sa"
+        blob = ctx.sy.get(key, timeout=1200)
+        ok, why = X.install_keys(blob) if blob else (False, f"{key} missing")
+        t.rec("M.keys-first", "PASS" if ok else "FAIL", f"{n} takes its pair's tunnel keys before its first apply {why}")
+    cfg = ctx.data["base"] = config_of(n)
+    rc, _ = d.apply(cfg, "apply")
+    if rc:
+        ctx.broken = True
+        return
+    if n in ("hosta", "sa-a"):
+        have = os.path.exists("/etc/dmz/wg")
+        t.rec("M.keys-made", "PASS" if have else "FAIL", f"the first apply on {n} made the tunnel keys")
+        ctx.sy.put("keys-rig1" if n == "hosta" else "keys-sa", X.pack_keys())
+    rc, out, _ = d.ansible()
+    t.rec("M.C2", "PASS" if rc == 0 and "changed=0" in out else "FAIL", f"second apply on {n} changes nothing")
+
+
+def m_ha(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in ("hosta", "hostb", "sa-a", "sa-b"):
+        return
+    want = {"hosta": "MASTER", "hostb": "BACKUP", "sa-a": "MASTER", "sa-b": "BACKUP"}[n]
+    st = B.wait_state(ctx.dut, want, 120)
+    t.rec("M.ha.state", "PASS" if st == want else "FAIL", f"{n} is {st} (want {want})")
+    if n == "sa-a":
+        rc, out = L.sh("ip -4 -br addr show wan0")
+        t.rec("M.sa.lease", "PASS" if "10.77.9.170" in out else "FAIL", f"sa-a holds the lease 10.77.9.170 on wan0: {out.strip()[:120]}")
+
+
+def m_peers(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in DUTS:
+        return
+    links = tunnels_of(n)
+    for mine, _, _, _, _, _ in links:
+        rc, key = L.sh(f"cat /etc/dmz/wg/{mine}/public.key")
+        ctx.sy.put(f"pub-{n}-{mine}", key.strip())
+    for mine, my_transit, peer_site, peer_tun, peer_transit, port in links:
+        pub = ctx.sy.get(f"pub-{PRIMARY[peer_site]}-{peer_tun}", timeout=900)
+        ep = f"{ENDPOINT_IP[peer_site]}:{port}"
+        args = ["vpn", "site", "add", peer_site, "--tunnel", mine, "--pubkey", pub, "--endpoint", ep,
+                "--remote", f"{LAN[peer_site]}.0/24", "--ip", peer_transit]
+        rc, out = ctx.dut.dmzctl(args)
+        t.rec(f"M.peer.{mine}", "PASS" if rc == 0 else "FAIL", f"{n}: site {peer_site} on {mine} ({ep}, transit {peer_transit}): {out[-160:]}")
+
+
+def m_clients(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in CLIENT_LAN:
+        return
+    addr, gw = CLIENT_LAN[n]
+    others = [f"{LAN[s]}.0/24" for s in LAN if s != SITE_OF_CLIENT[n]]
+    cmds = [f"ip addr flush dev ens19", f"ip addr add {addr}/24 dev ens19", "ip link set ens19 up"]
+    cmds += [f"ip route replace {net} via {gw} dev ens19" for net in others]
+    for c in cmds:
+        L.sh(c)
+    rc, out = L.sh("ip -4 -br addr show ens19")
+    t.rec("M.client.addr", "PASS" if addr in out else "FAIL", f"{n} ens19 is {addr}: {out.strip()[:100]}")
+
+
+def m_lan(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in PROBES:
+        return
+    for dst in PROBES[n]:
+        ok = False
+        end = time.time() + 90
+        while time.time() < end and not ok:
+            ok = L.ping_stats(dst, 3, wait=2)[1] == 3
+            if not ok:
+                time.sleep(5)
+        t.rec(f"M.lan.{dst}", "PASS" if ok else "FAIL", f"{n} reaches the LAN address {dst} across the mesh (ICMP)")
+
+
+def m_ipv6(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in V6:
+        return
+    end = time.time() + 120
+    got = ""
+    while time.time() < end:
+        _, got = L.sh("ip -6 -br addr show dev ens19 scope global")
+        if V6[n] in got:
+            break
+        time.sleep(5)
+    t.rec(f"M.ipv6.{n}", "PASS" if V6[n] in got else "FAIL", f"{n} has a global address from {V6[n]}/64 (router advertisements): {got.strip()[:120]}")
+    _, routes = L.sh("ip -6 route show default dev ens19")
+    t.rec(f"M.ipv6.route.{n}", "PASS" if routes.strip() else "FAIL", f"{n} has an IPv6 default route via ens19: {routes.strip()[:120]}")
+
+
+def m_iso(ctx):
+    """The sync link 10.254.0.0/30 (identical on both pairs, on purpose) is in no tunnel and no route: a client must not reach either sync address."""
+    t, n = ctx.t, ctx.node
+    if n not in CLIENT_LAN:
+        return
+    for dst in ("10.254.0.1", "10.254.0.2"):
+        _, recv = L.ping_stats(dst, 2, wait=1)
+        t.rec(f"M.iso.{n}.{dst}", "PASS" if recv == 0 else "FAIL", f"{n} cannot reach the sync address {dst} (not routed): {recv} replies")
+
+
+def m_doctor(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in DUTS:
+        return
+    rc, out = ctx.dut.dmzctl(["doctor", "--json"])
+    try:
+        code = json.loads(out).get("exit")
+    except ValueError:
+        code = None
+    t.rec(f"M.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on {n}: exit {code} (0 and 1 are fine, 2 is a defect)")
+
+
+def m_harness(ctx):
+    t, n = ctx.t, ctx.node
+    if n != "cliw":
+        return
+    body = json.dumps({"targets": list(PINHOLES.values()), "count": 5, "timeout": 2}).encode()
+    try:
+        req = urllib.request.Request(HARNESS + "/v1/ping", data=body, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            doc = json.loads(resp.read())
+    except Exception as ex:                                 # noqa: BLE001
+        t.rec("M.harness", "FAIL", f"the ICMP harness ({HARNESS}) did not answer from cliw: {ex}")
+        return
+    summary = doc.get("summary", {})
+    for site, addr in PINHOLES.items():
+        s = summary.get(addr, {})
+        recv = s.get("received", 0)
+        t.rec(f"M.harness.{site}", "PASS" if recv >= 4 else "FAIL",
+              f"the ICMP harness pings the {site} HE pinhole {addr}: received {recv} of {s.get('sent', 0)}")
+
+
+def blocks():
+    return [Block("m-isp", {"sa-isp": m_isp}, timeout=300),
+            Block("m-apply", {n: m_apply for n in ("hosta", "hostb", "hostc", "sa-a", "sa-b")}, timeout=2400),
+            Block("m-ha", {n: m_ha for n in ("hosta", "hostb", "sa-a", "sa-b")}, timeout=300),
+            Block("m-peers", {n: m_peers for n in DUTS}, timeout=1200),
+            Block("m-clients", {n: m_clients for n in ("cli1", "cli2", "sa-cli")}, timeout=300),
+            Block("m-lan", {n: m_lan for n in ("cli1", "cli2", "sa-cli")}, timeout=600),
+            Block("m-ipv6", {n: m_ipv6 for n in ("cli1", "sa-cli")}, timeout=300),
+            Block("m-iso", {n: m_iso for n in ("cli1", "cli2", "sa-cli")}, timeout=120),
+            Block("m-doctor", {n: m_doctor for n in DUTS}, timeout=300),
+            Block("m-harness", {"cliw": m_harness}, timeout=300)]
+
+
+def cleanup(node, t):
+    """After the phase: the DUTs roll back to the state before the first apply; sa-isp takes its fake ISP down."""
+    if node in DUTS:
+        if os.path.exists(L.ROLLBACK):
+            L.DUT(node, t).rollback()
+        else:
+            t.skip("cleanup", "no rollback script: nothing was applied")
+    if node == "sa-isp":
+        L.sh(f"{sys.executable} {L.STATE}/bin/ispfix.py teardown", timeout=120)
+        t.rec("M.isp.down", "PASS", "the fake ISP is removed")
+    return t.done()
