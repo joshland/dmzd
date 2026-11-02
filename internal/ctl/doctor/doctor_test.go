@@ -156,7 +156,7 @@ func TestDiagnoseCases(t *testing.T) {
 		{name: "private key missing", mutate: func(t *testing.T, f fixture) { f.remove(t, "/etc/dmz/wg/s2s-b/private.key") },
 			check: "key s2s-b", level: Defect, alert: "AL-WG-1", code: 2},
 		{name: "public key missing", mutate: func(t *testing.T, f fixture) { f.remove(t, "/etc/dmz/wg/s2s-a/public.key") },
-			check: "key s2s-a", level: Defect, alert: "AL-WG-3", code: 2},
+			check: "key s2s-a", level: Warn, alert: "AL-WG-3", code: 1},
 		{name: "private key mode", mutate: func(t *testing.T, f fixture) {
 			f.write(t, "/etc/dmz/wg/s2s-a/private.key", "private-s2s-a", 0o640)
 		}, check: "key s2s-a", level: Defect, alert: "AL-WG-2", code: 2},

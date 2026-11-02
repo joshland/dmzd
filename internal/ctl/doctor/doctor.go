@@ -153,7 +153,7 @@ func checkKeys(m *model.Model) []Finding {
 			out = append(out, Finding{Check: "key " + t.Name, Level: OK, Text: "private key 0600 and public key present"})
 		}
 		for _, c := range mine {
-			out = append(out, Finding{Check: "key " + t.Name, Level: Defect, Alert: c.ID, Text: c.Reason})
+			out = append(out, Finding{Check: "key " + t.Name, Level: levelOf(c), Alert: c.ID, Text: c.Reason})
 		}
 	}
 	return out
@@ -161,6 +161,14 @@ func checkKeys(m *model.Model) []Finding {
 
 func keyTunnel(t *model.Tunnel) alerts.KeyTunnel {
 	return alerts.KeyTunnel{Name: t.Name, Private: paths.RP(t.KeyDir() + "/private.key"), Public: paths.RP(t.KeyDir() + "/public.key")}
+}
+
+// levelOf maps an alert's severity to the doctor's level: a warning-severity alert is a warning, everything else a defect (as the engine shows it).
+func levelOf(c alerts.Cond) Level {
+	if c.Severity == "warning" {
+		return Warn
+	}
+	return Defect
 }
 
 func condsFor(conds []alerts.Cond, subject string) []alerts.Cond {
