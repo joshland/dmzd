@@ -17,10 +17,17 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NICS = {"hosta": "ens21", "hostb": "ens21", "cli1": "ens20"}
+# Rig profiles: rig1 (hosta, hostb: ens21 trunk; cli1: ens20) and sa (shared-ha rig: sa-a, sa-b, sa-cli on ens19, the VLAN-aware sa-lan bridge).
+# VLAN_GATE_RIG selects one; rig1 is the default.
+PROFILES = {
+    "rig1": {"nics": {"hosta": "ens21", "hostb": "ens21", "cli1": "ens20"}, "last": {"hosta": 11, "hostb": 12, "cli1": 21}},
+    "sa": {"nics": {"sa-a": "ens19", "sa-b": "ens19", "sa-cli": "ens19"}, "last": {"sa-a": 11, "sa-b": 12, "sa-cli": 21}},
+}
+PROFILE = PROFILES[os.environ.get("VLAN_GATE_RIG", "rig1")]
+NICS = PROFILE["nics"]
 VLANS = {20: "10.20.0", 10: "10.10.0"}
 NIC = None
-LAST = {"hosta": 11, "hostb": 12, "cli1": 21}
+LAST = PROFILE["last"]
 with open(os.path.join(HERE, "network.json")) as _fh:
     NET = json.load(_fh)
 
