@@ -70,6 +70,8 @@ The parity milestone is 1.0.0 as scaffolded; tasks after it bump as above.
 
 ## Direction change (owner, 2026-10-30): fix forward
 
+HA key sync (owner, 2026-11-02, Q-HA-8): s2s and road-warrior WireGuard keys sync automatically between the HA nodes over the admin overlay; node keys stay manual.
+
 The rig shake-down, the non-soak rounds, both 2-hour soaks and both torture-plus-failover runs on vip-ha and shared-ha have shown the core services work. The formula
 is no longer the pace-setter: dmzd moves forward on its own, and where the reference or the spec holds it back, dmzd changes and the difference goes in
 docs/DEVIATIONS.md (strict parity is not required beyond what the work needs). Existing configs are not migrated (schema v2 has no v1 migration).
