@@ -44,7 +44,7 @@ differs between the HA nodes is never repaired automatically: the administrator 
 
 ## Implementation choices (dmzd's design, not decided by the owner)
 
-- **Exit codes:** 0 when everything passes, 1 for warnings only, 2 for any defect, as PLATFORM-ALERTING defines for `dmzctl alerts`.
+- **Exit codes:** 0 when everything passes, 1 for warnings only, 2 for any defect, as PLATFORM-ALERTING defines for `dmzctl alerts`. Severities (owner, 2026-11-02): AL-HA-11 and AL-WG-3 are warnings; AL-WG-1 and AL-WG-2 are defects.
 - **Checks (baseline):** the config validates; the plan matches the applied state (no drift); each unit the plan owns is running; the HA guard is in a healthy phase and the
   VRRP state is what the role expects; the HA link and the LAN heartbeat are up; conntrackd is syncing; the HA secret, sync key and tunnel keys exist with mode 0600 and
   root-owned; the tunnel public keys match between the two nodes (a digest compare over the pinned overlay, Q-HA-8); no alert is firing.

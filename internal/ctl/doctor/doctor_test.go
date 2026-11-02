@@ -160,8 +160,8 @@ func TestDiagnoseCases(t *testing.T) {
 		{name: "private key mode", mutate: func(t *testing.T, f fixture) {
 			f.write(t, "/etc/dmz/wg/s2s-a/private.key", "private-s2s-a", 0o640)
 		}, check: "key s2s-a", level: Defect, alert: "AL-WG-2", code: 2},
-		{name: "peer key differs", peer: differs, check: "ha.keys s2s-b", level: Defect, alert: "AL-HA-11", code: 2},
-		{name: "peer lacks a tunnel", peer: missingPeer, check: "ha.keys s2s-b", level: Defect, alert: "AL-HA-11", code: 2},
+		{name: "peer key differs", peer: differs, check: "ha.keys s2s-b", level: Warn, alert: "AL-HA-11", code: 1},
+		{name: "peer lacks a tunnel", peer: missingPeer, check: "ha.keys s2s-b", level: Warn, alert: "AL-HA-11", code: 1},
 		{name: "peer unreachable", peer: unreachable, check: "ha.keys", level: Warn, code: 1},
 		{name: "no peer client", noPeer: true, check: "ha.keys", level: Warn, code: 1},
 	}

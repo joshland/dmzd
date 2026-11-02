@@ -210,7 +210,7 @@ func checkPeerKeys(env Env, m *model.Model) []Finding {
 			out = append(out, Finding{Check: "ha.keys " + name, Level: OK, Text: "same public key as the peer"})
 		}
 		for _, c := range mine {
-			out = append(out, Finding{Check: "ha.keys " + name, Level: Defect, Alert: c.ID,
+			out = append(out, Finding{Check: "ha.keys " + name, Level: levelOf(c), Alert: c.ID,
 				Text: c.Reason + ". Fix by hand: decide which key is right, then copy the tunnel's key directory to the other node (docs/HA-SETUP.md)"})
 		}
 	}

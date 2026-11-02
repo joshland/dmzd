@@ -11,13 +11,16 @@ only place that raises them.
 | AL-WG-3 | problem | warning | a tunnel's public key is missing (`public.key`): the peers cannot be given it | 0 | recreate it from the private key (`wg pubkey`) and check it against the peer |
 
 The daemon's alert engine raises AL-WG-1 to 3 on every collection (`internal/api/keys.go` keyRule), so they show in `dmzctl alerts`, the metrics
-(`dmz_alert_firing`) and the journal. `dmzctl doctor` runs the same conditions (`internal/alerts/keys.go`) and reports them as defects, exit code 2.
+(`dmz_alert_firing`) and the journal. `dmzctl doctor` runs the same conditions (`internal/alerts/keys.go`): AL-WG-1 and 2 are defects (exit 2), AL-WG-3 and AL-HA-11 are warnings (exit 1).
 
 AL-HA-11 is raised by the engine on an HA node whose peer answers, after its 60 s hold, from the peer's public-key digests (cached for 60 s).
 
-## Points to settle in the formula's catalogue
+## Severities settled (owner, 2026-11-02)
 
-- **AL-HA-11** is listed there as a warning-severity problem with a 60 s hold. `dmzctl doctor` (Q-CLI-14) reports a key that differs between the HA nodes as a defect
-  and exits 2, because a difference that may be malfeasance or a disaster recovery needs the administrator now. The two should agree: either the catalogue raises the
-  severity, or doctor reports this as a warning.
+- **AL-HA-11** is a warning-severity problem with a 60 s hold, in the engine and in `dmzctl doctor` (exit 1). The admin still fixes the key by hand.
+- **AL-WG-1 and AL-WG-2** are critical, and `dmzctl doctor` exits 2 for them.
+- **AL-WG-3** is a warning (exit 1).
+
+## Still to settle
+
 - **ha.secret and ha.sync-key** are checked by doctor for mode and presence, but have no alert id yet. They need one (a suggestion: AL-HA-14, the same shape as AL-WG-1 and 2).
