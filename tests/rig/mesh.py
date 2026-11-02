@@ -43,6 +43,7 @@ HE_SA = {                                  # tunnel 2 (the owner's account; the 
     "update_url": "https://ipv4.tunnelbroker.net/nic/update",
 }
 PASSWORD_FILE = "/etc/dmz/he.secret"
+SA_ISP_FIXTURE = "10.77.9.164"            # ispfix --profile sa on sa-isp (the second NIC): the shared WAN lease 10.77.9.170 is offered by it
 S2S_LINKS = [                              # (name, side a rig, side b rig, a tunnel name, b tunnel name, transit /30 a, port)
     ("rig1-rig2", "rig1", "rig2", "s2s-rig2", "s2s-rig1", "172.31.11.1/30", 51841),
     ("rig1-sa", "rig1", "sa", "s2s-sa", "s2s-rig1", "172.31.12.1/30", 51842),
@@ -130,6 +131,8 @@ def build_sa(macs):
     out = []
     for node in ("hosta", "hostb"):
         cfg = rigcfg.ha_shared(node, macs)
+        # the lease comes from the fake ISP on sa-isp (ispfix --profile sa, fixture address 10.77.9.164): that is the only DHCP server wan0 may use
+        cfg["wan"]["dhcp_servers"] = [SA_ISP_FIXTURE]
         cfg["_primary"] = node == "hosta"
         cfg = relan(cfg, OLD_LAN["sa"], LAN["sa"])
         cfg = he_update(cfg)

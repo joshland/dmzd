@@ -41,12 +41,31 @@ import dhcpc  # noqa: E402
 NS = "isp"
 MV = "ispm"
 MV_MAC = "02:77:15:70:00:01"
-NET = "100.64.77.0/24"
-NET_ADDR, NET_MASK = 0x64404D00, 0xFFFFFF00
-GW = "100.64.77.1"
-LEASE_IP = "100.64.77.10"
 MASK = "255.255.255.0"
-SVC_IP = "203.0.113.10"
+# The fixture's addresses depend on the profile (--profile). cliw (phase W on the main rig): the fixture is cliw's macvlan at 100.64.77.1 (the
+# gateway), the lease is 100.64.77.10, the pair's traffic is masqueraded out of the namespace, and the test services sit on 203.0.113.10.
+# sa (phase W on the shared-ha rig, run on sa-isp): the lease is 10.77.9.170 and the router is the segment's real gateway, 10.77.9.1; the fixture
+# answers from its own address (10.77.9.164) on the second NIC; the real gateway forwards, so there is no NAT and no test service.
+PROFILES = {
+    "cliw": {"net": "100.64.77.0/24", "gw": "100.64.77.1", "lease": "100.64.77.10", "fix": "100.64.77.1", "svc": "203.0.113.10", "nat": True},
+    "sa": {"net": "10.77.9.0/24", "gw": "10.77.9.1", "lease": "10.77.9.170", "fix": "10.77.9.164", "svc": None, "nat": False},
+}
+PROFILE = "cliw"
+NET = GW = LEASE_IP = FIX = SVC_IP = ""
+NAT = True
+NET_MASK = 0xFFFFFF00
+NET_ADDR = 0
+
+
+def apply_profile(name):
+    """Set the fixture's addresses for the profile (the default is cliw, as before --profile existed)."""
+    global PROFILE, NET, NET_ADDR, NET_MASK, GW, LEASE_IP, FIX, SVC_IP, NAT
+    p = PROFILES[name]
+    PROFILE, NET, GW, LEASE_IP, FIX, SVC_IP, NAT = name, p["net"], p["gw"], p["lease"], p["fix"], p["svc"], p["nat"]
+    NET_ADDR = struct.unpack("!I", socket.inet_aton(NET.split("/")[0]))[0] & NET_MASK
+
+
+apply_profile("cliw")
 VETH_ROOT, VETH_NS = "ispv0", "ispv1"
 VETH_ROOT_IP, VETH_NS_IP = "169.254.77.1", "169.254.77.2"
 STATE_DIR = "/var/lib/dmz-rig/ispfix"
@@ -121,8 +140,8 @@ def classify(frame):
 class Policy:
     """The one-address DHCP server's decisions, without any socket: handle(request packet) -> (reply bytes or None, destination, log entry)."""
 
-    def __init__(self, mode="fixed", mac=None, ip=LEASE_IP, gw=GW, lease=600, dns=(), on_lock=None):
-        self.mode, self.ip, self.gw, self.lease, self.dns = mode, ip, gw, int(lease), list(dns)
+    def __init__(self, mode="fixed", mac=None, ip=None, gw=None, lease=600, dns=(), on_lock=None):
+        self.mode, self.ip, self.gw, self.lease, self.dns = mode, ip or LEASE_IP, gw or GW, int(lease), list(dns)
         self.mac = mac.lower() if mac else None
         self.on_lock = on_lock
         self._lock = threading.Lock()
@@ -451,32 +470,36 @@ def cmd_setup(a):
              f"ip link set {MV} netns {NS}",
              f"ip -n {NS} link set lo up", f"ip -n {NS} link set {MV} up", f"ip -n {NS} link set {MV} allmulticast on",
              f"ip link set {a.nic} promisc on",                 # the parent must hand multicast (VRRP, LLMNR, mDNS) from the pair to the macvlan
-             f"ip -n {NS} addr add {GW}/24 dev {MV}", f"ip -n {NS} addr add {SVC_IP}/32 dev lo",
-             f"ip netns exec {NS} sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv4.ip_forward=1 net.ipv4.conf.all.rp_filter=0",
-             f"ip link add {VETH_ROOT} type veth peer name {VETH_NS}", f"ip link set {VETH_NS} netns {NS}",
-             f"ip addr add {VETH_ROOT_IP}/30 dev {VETH_ROOT}", f"ip link set {VETH_ROOT} up",
-             f"ip -n {NS} addr add {VETH_NS_IP}/30 dev {VETH_NS}", f"ip -n {NS} link set {VETH_NS} up",
-             f"ip -n {NS} route add default via {VETH_ROOT_IP}",
-             f"ip route replace {NET} via {VETH_NS_IP} dev {VETH_ROOT}",
-             "sysctl -qw net.ipv4.ip_forward=1"]
-    for s in steps:
-        rc, out = run(s)
+             f"ip -n {NS} addr add {FIX}/24 dev {MV}"]
+    if SVC_IP:
+        steps.append(f"ip -n {NS} addr add {SVC_IP}/32 dev lo")
+    steps.append(f"ip netns exec {NS} sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv4.ip_forward=1 net.ipv4.conf.all.rp_filter=0")
+    if NAT:
+        steps += [f"ip link add {VETH_ROOT} type veth peer name {VETH_NS}", f"ip link set {VETH_NS} netns {NS}",
+                  f"ip addr add {VETH_ROOT_IP}/30 dev {VETH_ROOT}", f"ip link set {VETH_ROOT} up",
+                  f"ip -n {NS} addr add {VETH_NS_IP}/30 dev {VETH_NS}", f"ip -n {NS} link set {VETH_NS} up",
+                  f"ip -n {NS} route add default via {VETH_ROOT_IP}",
+                  f"ip route replace {NET} via {VETH_NS_IP} dev {VETH_ROOT}",
+                  "sysctl -qw net.ipv4.ip_forward=1"]
+    for s_ in steps:
+        rc, out = run(s_)
         if rc:
-            print(f"ispfix: {s}: {out}", file=sys.stderr)
+            print(f"ispfix: {s_}: {out}", file=sys.stderr)
             cmd_teardown(a, quiet=True)
             return 1
-    nat = (f"table ip ispfix {{\n  chain post {{\n    type nat hook postrouting priority srcnat; policy accept;\n"
-           f'    ip saddr {NET} oifname != "{VETH_ROOT}" masquerade\n  }}\n}}\n')
-    run(["nft", "-f", "-"], check=True, input=nat)
+    if NAT:
+        nat = (f"table ip ispfix {{\n  chain post {{\n    type nat hook postrouting priority srcnat; policy accept;\n"
+               f'    ip saddr {NET} oifname != "{VETH_ROOT}" masquerade\n  }}\n}}\n')
+        run(["nft", "-f", "-"], check=True, input=nat)
     me = os.path.abspath(__file__)
     start_unit(a, UNIT, ["ip", "netns", "exec", NS, sys.executable, me, "serve", "--state", a.state, "--mode", mode,
-                         "--lease", str(a.lease)] + (["--mac", mac] if mac else []))
-    if not a.no_services:
+                         "--lease", str(a.lease), "--profile", PROFILE] + (["--mac", mac] if mac else []))
+    if SVC_IP and not a.no_services:
         start_unit(a, UNIT_SVC, ["ip", "netns", "exec", NS, sys.executable, os.path.join(HERE, "coord.py"), "--no-ctl",
                                  "--bind", SVC_IP, "--name", "isp"])
     for _ in range(40):
         if ctl_call(a.state, {"op": "status"}):
-            print(f"ispfix: up, mode {mode}, allowed {mac}, gateway {GW}, lease {LEASE_IP}, services on {SVC_IP}")
+            print(f"ispfix: up, profile {PROFILE}, mode {mode}, allowed {mac}, gateway {GW}, lease {LEASE_IP}, services on {SVC_IP or 'none'}")
             return 0
         time.sleep(0.25)
     print("ispfix: the daemon did not come up", file=sys.stderr)
@@ -615,6 +638,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["setup", "status", "reset-counters", "selftest", "teardown", "serve", "arpwho"])
     ap.add_argument("ips", nargs="*", help="arpwho: the addresses to ask for")
+    ap.add_argument("--profile", choices=sorted(PROFILES), default="cliw", help="cliw (the main rig, 100.64.77.x) or sa (the shared-ha rig, the lease 10.77.9.170)")
     ap.add_argument("--mode", choices=["fixed", "first"], default="fixed")
     ap.add_argument("--mac")
     ap.add_argument("--nic", default="ens18")
@@ -623,6 +647,7 @@ def main():
     ap.add_argument("--no-systemd", action="store_true", help="start the pieces as plain background processes (the namespace lab)")
     ap.add_argument("--no-services", action="store_true", help="do not start the test services on 203.0.113.10")
     a = ap.parse_args()
+    apply_profile(a.profile)
     if os.geteuid() != 0:
         print("ispfix: must run as root", file=sys.stderr)
         return 2
