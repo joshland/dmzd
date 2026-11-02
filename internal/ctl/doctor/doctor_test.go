@@ -154,10 +154,12 @@ func TestDiagnoseCases(t *testing.T) {
 		{name: "secret readable by others", mutate: func(t *testing.T, f fixture) { f.write(t, "/etc/dmz/ha.secret", "secret", 0o644) },
 			check: "ha.secret", level: Defect, code: 2},
 		{name: "private key missing", mutate: func(t *testing.T, f fixture) { f.remove(t, "/etc/dmz/wg/s2s-b/private.key") },
-			check: "key s2s-b private", level: Defect, code: 2},
+			check: "key s2s-b private", level: Defect, alert: "AL-WG-1", code: 2},
+		{name: "public key missing", mutate: func(t *testing.T, f fixture) { f.remove(t, "/etc/dmz/wg/s2s-a/public.key") },
+			check: "key s2s-a public", level: Defect, alert: "AL-WG-3", code: 2},
 		{name: "private key mode", mutate: func(t *testing.T, f fixture) {
 			f.write(t, "/etc/dmz/wg/s2s-a/private.key", "private-s2s-a", 0o640)
-		}, check: "key s2s-a private", level: Defect, code: 2},
+		}, check: "key s2s-a private", level: Defect, alert: "AL-WG-2", code: 2},
 		{name: "peer key differs", peer: differs, check: "ha.keys s2s-b", level: Defect, alert: "AL-HA-11", code: 2},
 		{name: "peer lacks a tunnel", peer: missingPeer, check: "ha.keys s2s-b", level: Defect, alert: "AL-HA-11", code: 2},
 		{name: "peer unreachable", peer: unreachable, check: "ha.keys", level: Warn, code: 1},

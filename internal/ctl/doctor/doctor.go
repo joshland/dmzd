@@ -129,7 +129,7 @@ func checkSecrets(m *model.Model) []Finding {
 		if f.path == "" {
 			continue
 		}
-		out = append(out, checkMode(f.check, paths.RP(f.path), 0o600))
+		out = append(out, checkMode(f.check, paths.RP(f.path), 0o600, "", ""))
 	}
 	return out
 }
@@ -139,9 +139,9 @@ func checkKeys(m *model.Model) []Finding {
 	var out []Finding
 	for _, t := range m.Tunnels() {
 		dir := t.KeyDir()
-		out = append(out, checkMode("key "+t.Name+" private", paths.RP(dir+"/private.key"), 0o600))
+		out = append(out, checkMode("key "+t.Name+" private", paths.RP(dir+"/private.key"), 0o600, "AL-WG-1", "AL-WG-2"))
 		if _, err := os.Stat(paths.RP(dir + "/public.key")); err != nil {
-			out = append(out, Finding{Check: "key " + t.Name + " public", Level: Defect, Text: "no public key at " + dir + "/public.key"})
+			out = append(out, Finding{Check: "key " + t.Name + " public", Level: Defect, Alert: "AL-WG-3", Text: "no public key at " + dir + "/public.key"})
 		}
 	}
 	if len(out) == 0 {
@@ -193,14 +193,15 @@ func checkPeerKeys(env Env) []Finding {
 	return out
 }
 
-// checkMode is ok when the file exists with exactly mode want; a missing file is a defect, a wrong mode too.
-func checkMode(check, path string, want os.FileMode) Finding {
+// checkMode is ok when the file exists with exactly mode want. A missing file is a defect with the missing id, a wrong mode a defect with the mode id
+// ("" for none).
+func checkMode(check, path string, want os.FileMode, missingID, modeID string) Finding {
 	fi, err := os.Stat(path)
 	if err != nil {
-		return Finding{Check: check, Level: Defect, Text: "missing: " + path}
+		return Finding{Check: check, Level: Defect, Alert: missingID, Text: "missing: " + path}
 	}
 	if got := fi.Mode().Perm(); got != want {
-		return Finding{Check: check, Level: Defect, Text: fmt.Sprintf("%s has mode %04o, want %04o", path, got, want)}
+		return Finding{Check: check, Level: Defect, Alert: modeID, Text: fmt.Sprintf("%s has mode %04o, want %04o", path, got, want)}
 	}
 	return Finding{Check: check, Level: OK, Text: fmt.Sprintf("%s mode %04o", path, want)}
 }
