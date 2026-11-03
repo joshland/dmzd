@@ -123,12 +123,24 @@ class Sync:
         raise last
 
     def barrier(self, name, timeout=None):
-        try:
-            r = self._call({"op": "barrier", "name": name, "who": self.node, "nodes": self.nodes,
-                            "timeout": timeout or self.timeout}, timeout)
-        except Exception as ex:                                # noqa: BLE001
-            self.t.rec(f"sync.{name}", "ERROR", f"coordinator: {type(ex).__name__}: {ex}")
-            return False
+        """Wait at a barrier. The coordinator's barrier is idempotent: asking again for a barrier that has already been released answers ok at once,
+        so a lost reply (the sa-a nodes lost releases in runs 62 and 84, and the barrier then failed the job) is retried, not failed. A real
+        'missing' answer is final."""
+        total = float(timeout or self.timeout)
+        started = time.time()
+        r, last = None, None
+        while True:
+            try:
+                r = self._call({"op": "barrier", "name": name, "who": self.node, "nodes": self.nodes,
+                                "timeout": total}, min(total, 240))
+                break
+            except Exception as ex:                            # noqa: BLE001
+                last = ex
+                if time.time() - started > total + 120:
+                    self.t.rec(f"sync.{name}", "ERROR", f"coordinator: {type(last).__name__}: {last} (after retries)")
+                    return False
+                time.sleep(3)
+                continue
         if not r.get("ok"):
             self.t.rec(f"sync.{name}", "ERROR", f"barrier timed out, missing {r.get('missing')}")
             return False
