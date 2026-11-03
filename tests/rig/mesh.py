@@ -74,9 +74,9 @@ def link_policy(peer_prefix):
     to this site's LAN (`to: lan`), and this site's LAN packets come from it (`from: lan`); ICMP and SSH/HTTP only. peer_prefix is not in the rules:
     it is the peer's LAN, the one the tunnel routes to (remote_prefixes)."""
     rules = [{"action": "permit", "to": "lan", "proto": "icmp"},
-             {"action": "permit", "to": "lan", "proto": "tcp", "ports": [22, 80]}]
+             {"action": "permit", "to": "lan", "proto": "tcp", "ports": [22, 80, 5201]}]      # 5201: iperf3, the traffic test of phases F and G
     inbound = [{"action": "permit", "from": "lan", "proto": "icmp"},
-               {"action": "permit", "from": "lan", "proto": "tcp", "ports": [22, 80]}]
+               {"action": "permit", "from": "lan", "proto": "tcp", "ports": [22, 80, 5201]}]
     return {"default": "deny", "rules": rules, "inbound": {"default": "deny", "rules": inbound}}
 
 

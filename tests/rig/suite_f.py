@@ -114,16 +114,18 @@ def f_handshakes(ctx):
 
 # ------------------------------------------------------------------ verify
 def analyse(path):
-    """-> (avg bit/s, the longest run of seconds below FLOOR_BPS, bytes received) from one iperf3 JSON file."""
+    """-> (avg bit/s, the longest run of seconds below FLOOR_BPS, bytes received, iperf3's error text or ''), from one iperf3 JSON file."""
     with open(path) as fh:
         doc = json.load(fh)
+    if "error" in doc:
+        return 0.0, 0, 0, str(doc["error"])
     bps = [iv["sum"]["bits_per_second"] for iv in doc.get("intervals", [])]
     gap = run = 0
     for b in bps:
         run = run + 1 if b < FLOOR_BPS else 0
         gap = max(gap, run)
     end = doc.get("end", {}).get("sum_received", {})
-    return end.get("bits_per_second", 0.0), gap, end.get("bytes", 0)
+    return end.get("bits_per_second", 0.0), gap, end.get("bytes", 0), ""
 
 
 def f_verify(ctx):
@@ -141,10 +143,10 @@ def f_verify(ctx):
         if not os.path.exists(path):
             t.rec(f"{ctx.phase}.flow.{n}-{dst}", "FAIL", "no iperf3 report")
             continue
-        avg, gap, nbytes = analyse(path)
-        ok = nbytes > 0 and gap <= limit
-        t.rec(f"{ctx.phase}.flow.{n}-{dst}", "PASS" if ok else "FAIL",
-              f"{n} -> {dst}: {avg / 1e6:.1f} Mbit/s average, {nbytes / 1e6:.0f} MB, the longest silence {gap} s (limit {limit} s)")
+        avg, gap, nbytes, err = analyse(path)
+        ok = nbytes > 0 and gap <= limit and not err
+        detail = f"{n} -> {dst}: {avg / 1e6:.1f} Mbit/s average, {nbytes / 1e6:.0f} MB, the longest silence {gap} s (limit {limit} s)"
+        t.rec(f"{ctx.phase}.flow.{n}-{dst}", "PASS" if ok else "FAIL", detail + (f"; iperf3 said: {err}" if err else ""))
 
 
 def f_doctor(ctx):
