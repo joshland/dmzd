@@ -264,10 +264,14 @@ def build_failover():
             # waited for every story would never start (runs 74, 77, 79)
             cleans = []
             for n in nodes:
+                # the rebooting masters get no cleanup job: their runners restart with the reboot, and a cleanup queued on one never started (runs 74,
+                # 77, 79, 82). The violent phase is the last one, so the mesh stays applied on those two nodes until the next run applies it again.
+                if n in REBOOTING.get(ph, set()):
+                    continue
                 name = f"{ph.lower()}-clean-{n}"
                 out += job(name, n, 20, [f"{ph.lower()}-{n}"], f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
                 cleans.append(name)
-            prev = [c for c, n in zip(cleans, nodes) if n not in REBOOTING.get(ph, set())]
+            prev = cleans
         out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
         return out
     finally:
