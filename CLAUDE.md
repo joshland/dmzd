@@ -3,9 +3,13 @@
 dmzd is the Go rebuild of the dmz firewall formula (an Ansible + Python formula for Arch Linux, in `../dmz-formula`). One daemon, `dmzd`, renders and applies a
 firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmz-witness` the optional HA lease witness. Licence: GPL-2.0-only.
 
+**The formula is frozen** (owner, 2026-11-02). It was the bootstrap and basic concept-test framework, and it gave dmzd its baseline. Nothing is changed in
+`../dmz-formula` any more: no fixes, no bug reports, no decision records, no commits, no pushes, no reference refreshes unless the owner asks. dmzd is the
+only place where changes are made, and where dmzd's behaviour differs from the formula's, it does so by decision.
+
 ## Where the contract is
 
-Everything you build is specified in the formula repository. Read before writing code for an area:
+The formula's spec is the baseline for the behaviour dmzd keeps. Read it before writing code for an area:
 
 | What | Where |
 |---|---|
@@ -21,12 +25,12 @@ reference example, the identical error list for every error case, applies with t
 ## The reference
 
 `reference/` is a copy of the formula's test data at one formula commit (`reference/COMMIT`): `examples/`, `golden/` (rendered files and `plan.json` per example),
-`golden_errors/` (`<case>.yml` in, `<case>.errors` out) and `gateway.schema.json`. Refresh it with `make sync-reference`, only when the formula's tree is clean,
-and commit the refresh on its own with the new hash in the message.
+`golden_errors/` (`<case>.yml` in, `<case>.errors` out) and `gateway.schema.json`. It is not refreshed any more, since the formula is frozen; `make sync-reference`
+stays for when the owner asks for it, and then the refresh is committed on its own with the new hash in the message.
 
-- **The pinned reference is the truth.** Make dmzd match it. Do not edit files under `reference/`.
-- **A bug in the reference is fixed in the formula first** (Q-PAR-1, Q-SCOPE-2), with its own test and golden change there; dmzd follows with a sync. Only a decision
-  record that says "dmzd only" allows dmzd to differ, and then the difference goes in [docs/DEVIATIONS.md](docs/DEVIATIONS.md) with the decision id.
+- **The pinned reference is the baseline.** Make dmzd match it where dmzd keeps the behaviour. Do not edit files under `reference/`.
+- **A bug in the reference is not fixed in the formula** (the formula is frozen). dmzd fixes it, and the record says "dmzd only" (Q-APPLY-9 is the first): the
+  difference goes in [docs/DEVIATIONS.md](docs/DEVIATIONS.md) with the decision id. The formula's own tests and goldens are not changed.
 - `tools/pyref.py` runs the formula's Python on any config (render or validate) in the golden layout. Use it to answer "what does the formula do for this input?"
   and for differential tests, instead of guessing from the Python source.
 
@@ -50,14 +54,13 @@ open. A decision that makes dmzd differ from the reference also gets a row in do
 
 ## Bug reports
 
-A defect found in the formula goes in `bug_reports/report-NN.md` (next free number, format in `bug_reports/README.md`), in this repository **and**
-in `../dmz-formula/bug_reports/`, byte for byte. Keep the two directories identical (`diff -r bug_reports ../dmz-formula/bug_reports`).
-Writing the formula's copy is the owner's instruction for this directory only; commit in the formula repository only when the owner says so.
+A defect found in the baseline goes in `bug_reports/report-NN.md` in this repository only (next free number, format in `bug_reports/README.md`). Nothing is written
+to `../dmz-formula/bug_reports/` any more: the formula is frozen, and the copies there are history.
 
 ## Git
 
 - Commit in small, reviewable steps; one task of docs/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
-- Committing is allowed without asking. Pushing needs the owner's approval; on 2026-10-27 the owner gave a **budget of 20 pushes** (the count used is kept in the memory note `push-budget`; spend them on whole milestones, not on every commit). A push to the formula repository that touches `tests/rig/**` starts `rig-inventory` on the nodes, so it still needs the owner's go like a dispatch. CI will be added later.
+- Committing is allowed without asking. Pushing needs the owner's approval; on 2026-10-27 the owner gave a **budget of 20 pushes** (the count used is kept in the memory note `push-budget`; spend them on whole milestones, not on every commit). Nothing is pushed to the formula repository. CI runs on every push to this repository (`ci.yml`).
 - Every agent run that only watches (dispatch, wait, fetch of a CI or rig run, polling a long job) is handed to a Haiku subagent at low effort (`model: haiku`, `effort: low`) with the exact commands from docs/RIG-ACCESS.md; the lead reads its short report. Waiting on our own subagents needs no polling: their completion notifies the lead.
 - The rig runners now belong to the organization and the rigs are shared with the Ansible formula. Never dispatch a rig job or workflow without asking the owner first.
 
