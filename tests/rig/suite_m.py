@@ -234,7 +234,8 @@ def m_iso(ctx):
 
 
 DIAG_DUT = [
-    "wg show all latest-handshakes; wg show all transfer; wg show all endpoints",
+    "ip netns list; ip netns exec remote wg show all latest-handshakes; ip netns exec remote wg show all transfer; ip netns exec remote wg show all endpoints",
+    "ip netns exec remote ip -4 route; ip netns exec remote ip -br addr",
     "ip -4 route; ip -br addr",
     "sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter",
     "nft list ruleset 2>&1 | grep -n -E '10\\.(50|200|100)\\.17|tunnel|s2s|forward' | head -60",
