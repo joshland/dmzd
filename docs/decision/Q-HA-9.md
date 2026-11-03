@@ -78,7 +78,7 @@ Meaning for the spec and the code:
 ## Actions
 
 - [x] Spike: LL, WireGuard over an LL endpoint, a ULA inside (this record).
-- [ ] Spike on a host with packages: keepalived, conntrackd, Kea HA (needs the owner to install them or a rig run).
+- [x] Spike with keepalived 2.4.3, conntrack-tools 1.4.9 and Kea HA in rootless namespaces: [ha-linklocal-spike.md](../design/ha-linklocal-spike.md). Result: conntrackd and Kea take the LL directly (conntrackd via `Interface`, Kea with a raw `%ifname` zone and the same interface name on both nodes); keepalived refuses an IPv4 VIP over an LL transport, so it keeps a v4 transport (169.254/16 works) or a second instance with v6 VIPs; the LL is tentative for about 1.6 s after link up.
 - [ ] Decide the pairing step (Q-HA-10).
 - [ ] Schema: the mode, the link kind (dedicated or VLAN), the interfaces whose LL carries a heartbeat; validation errors; the sysctl exceptions (Q-CFG-4).
 - [ ] Firewall: ND (types 135/136) and the hello, heartbeat and WireGuard ports on the HA link.

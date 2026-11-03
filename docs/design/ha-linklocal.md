@@ -6,7 +6,7 @@ the DEVIATIONS row goes in the same commit. The mode is opt-in and off for v1 an
 
 ## Steps (each is one or a few commits; the first three need no pairing decision)
 
-1. **Finish the spike** (docs/design/ha-linklocal-spike.md): keepalived with LL unicast peers and v4 VIPs, conntrackd over an LL channel, Kea HA with a zoned peer URL,
+1. **Spike: done 2026-11-03** (docs/design/ha-linklocal-spike.md; open: real conntrackd packet exchange, Kea over the real tunnel, hardware): keepalived with LL unicast peers and v4 VIPs, conntrackd over an LL channel, Kea HA with a zoned peer URL,
    DAD timing. Output: which daemons keep a v4 transport, which take the LL, which need the inner ULA. Gate for steps 5 and 6.
 2. **sysctl in the schema** (Q-CFG-4, owner is designing it): a `sysctl` section in v2; the HA link's IPv6 settings (IPv6 on, `accept_ra` 0, `forwarding` 0, address
    generation mode) are rendered from it.
