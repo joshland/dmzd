@@ -1,10 +1,10 @@
 ---
 id: Q-APPLY-9
 title: "A dropped virtual link is waited for before networkd is reloaded"
-status: open
+status: decided
 raised: 2026-11-02
-decided:
-decider:
+decided: 2026-11-02
+decider: owner
 blocks: []
 spec: [formula:docs/spec/12-apply.md]
 related: [Q-APPLY-8]
@@ -39,8 +39,12 @@ and the handlers still run at their step. A test that pins this order is not wri
 ## Recommendation
 
 A now, and C as a follow-up. The formula's apply order (the same as dmzd's before this change) is the reference; the formula's copy of this defect needs a bug report
-(bug_reports/) before dmzd and the formula disagree on purpose. The owner decides whether this stays a dmzd-only difference (DEVIATIONS.md) or the formula changes too.
+(bug_reports/) before dmzd and the formula disagree on purpose. Decided dmzd only (see Decision).
 
 ## Decision
 
-Open. Waiting for the owner.
+Owner (2026-11-02), verbatim: "dmzd only. We're not changing dmz-formua at all any more. It was a boot strap and basic concept test framework. It provided us with a
+baseline for this implementation."
+
+So: option A is kept in dmzd only. The formula is no longer changed, so no bug report or formula fix follows from this. The difference from the formula's apply order is
+recorded in docs/DEVIATIONS.md (Q-APPLY-9). Option C (why a drop happens at all) stays open as dmzd work.

@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-APPLY-9](decision/Q-APPLY-9.md) | Open (2026-11-02) | A dropped virtual link is waited for before networkd is reloaded: is the reload-first order a dmzd-only deviation, or does the formula change too? | The owner reads the rig run 62 evidence; dmzd has already reloaded networkd first (1.14.6). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
 
 ## Work lists that are not decisions
@@ -115,6 +114,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-31 | [Q-HA-6](decision/Q-HA-6.md) | Should the BACKUP node keep site-to-site WireGuard peers quiet, so the partner does not follow the backup's address? | Option A: the VRRP MASTER holds the site peers (schema v2, dmzd only; DEVIATIONS.md) |
 | 2026-10-31 | [Q-HA-7](decision/Q-HA-7.md) | A road-warrior client does not re-handshake with the new HA master: who restarts it? | Option A: `dmz-client watch` restarts a stalled handshake; more defects are triaged from real-world testing |
 | 2026-11-02 | [Q-HA-8](decision/Q-HA-8.md) | How are WireGuard keys kept equal between the HA nodes? | Node keys stay manually rotated for now; site-to-site and road-warrior keys sync automatically between the HA nodes (refines Q-HA-3) |
+| 2026-11-02 | [Q-APPLY-9](decision/Q-APPLY-9.md) | A dropped virtual link is waited for before networkd is reloaded | dmzd only: reload networkd before the wait (1.14.6). The formula is no longer changed. |
 | 2026-11-02 | [Q-CLI-14](decision/Q-CLI-14.md) | dmzctl doctor: a baseline health check of the HA behaviour, with alerts | Read-only `dmzctl doctor` with the alert exit codes; a key mismatch raises AL-HA-11 and is fixed by hand |
 | 2026-10-31 | [Q-CLI-12](decision/Q-CLI-12.md) | `dmzctl bootstrap`: what does it cover | node + HA pair, on top of `dmzctl host`; every step skips if done, every change backed up first |
 | 2026-10-31 | [Q-CLI-13](decision/Q-CLI-13.md) | `dmzctl bootstrap`: how the HA secret and shared keys reach the secondary | pairing token (no secret in it) + SSH with the host key pinned to the token's fingerprint |
