@@ -34,6 +34,9 @@ FLOOR_BPS = 1e5                                        # 100 kbit/s: below this 
 MASTERS = {"hosta": "hostb", "sa-a": "sa-b"}           # the node that fails over -> its partner
 VIP_CHECK = {"hostb": ("ens18", "10.77.5.170"), "sa-b": ("wan0", "10.77.9.170")}
 FLOW_DIR = "/var/tmp/f-flows"
+# iperf3 runs one test at a time per server: two clients sending to one server collide (run 77: "the server is busy"). Each source therefore has its own
+# port on every destination: flows from cli1 go to port 5201, from cli2 to 5202, from sa-cli to 5203, on whichever client they end.
+PORT = {"cli1": 5201, "cli2": 5202, "sa-cli": 5203}
 PARTNERS = {}   # the story runner reads it (suite.py run_phase): the traffic has no partner mapping
 PARAMS = {"F": "manual", "G": "violent"}
 
@@ -44,12 +47,16 @@ def mode_of(ctx):
 
 # ------------------------------------------------------------------ traffic
 def f_iperf_srv(ctx):
+    """One iperf3 server per source that sends to this client, each on its own port (PORT)."""
     t, n = ctx.t, ctx.node
     if n not in CLIENTS:
         return
-    L.sh("pkill -x iperf3 2>/dev/null; sleep 1; iperf3 -s -D -p 5201", timeout=30)
+    L.sh("pkill -x iperf3 2>/dev/null; sleep 1", timeout=30)
+    ports = [PORT[s] for s in CLIENTS if s != n]
+    for p in ports:
+        L.sh(f"iperf3 -s -D -p {p}", timeout=30)
     rc, out = L.sh("pgrep -x iperf3 | wc -l", timeout=10)
-    t.rec(f"{ctx.phase}.iperf.server.{n}", "PASS" if out.strip() != "0" else "FAIL", f"iperf3 server running on {n}")
+    t.rec(f"{ctx.phase}.iperf.server.{n}", "PASS" if int(out.strip() or 0) >= len(ports) else "FAIL", f"iperf3 servers on {n}: ports {ports}, running {out.strip()}")
 
 
 def f_flows(ctx):
@@ -64,7 +71,7 @@ def f_flows(ctx):
         path = os.path.join(FLOW_DIR, f"{n}-{dst}.json")
         if os.path.exists(path):
             os.remove(path)
-        cmd = ["iperf3", "-c", IP[dst], "-p", "5201", "-t", str(FLOW_SECONDS), "-i", "1", "-J", "--logfile", path]
+        cmd = ["iperf3", "-c", IP[dst], "-p", str(PORT[n]), "-t", str(FLOW_SECONDS), "-i", "1", "-J", "--logfile", path]
         started.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
     ctx.data["flows"] = started
     t.rec(f"{ctx.phase}.flows.{n}", "PASS" if len(started) == 2 else "FAIL", f"{n} started {len(started)} flows ({FLOW_SECONDS} s each) to {[d for d in CLIENTS if d != n]}")
