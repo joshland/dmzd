@@ -36,6 +36,8 @@ B.
 
 Owner (2026-11-03), verbatim: "sysctl management should be incorporated in the gateway.yml schema in any case."
 
+Owner confirmed (2026-11-03), verbatim: "Q-CFG-4: Option B."
+
 Schema v2 gets a `sysctl` section; v1 is unchanged (so the goldens stay). Which keys are allowed, and which are refused because a requirement fixes them, is settled when
 the section is designed, with the error list.
 
