@@ -122,3 +122,5 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-31 | [Q-CLI-13](decision/Q-CLI-13.md) | `dmzctl bootstrap`: how the HA secret and shared keys reach the secondary | pairing token (no secret in it) + SSH with the host key pinned to the token's fingerprint |
 | 2026-10-31 | [Q-PKG-2](decision/Q-PKG-2.md) | where the downloadable builds live | release attachments, the Arch registry and the generic registry (all three) |
 | 2026-10-31 | [Q-PKG-3](decision/Q-PKG-3.md) | what approving a build means | a draft release the owner publishes |
+| 2026-11-03 | [Q-HA-9](decision/Q-HA-9.md) | IPv6 link-local as the transport layer of a shared-ha pair | Opt-in mode: native LL discovery and heartbeat, WireGuard over LL, ULA inside; keepalived stays (future: docs/design/future-dmzd-keepalive.md). |
+| 2026-11-03 | [Q-CFG-4](decision/Q-CFG-4.md) | Where does sysctl management live? | In the gateway.yml schema (v2 first). |
