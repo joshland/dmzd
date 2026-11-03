@@ -30,6 +30,7 @@ MESH_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-mesh-sui
 FAILOVER_PHASES = [("F", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 480),
                    ("G", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 480)]   # manual, then violent
 FAILOVER_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-failover-suite.yml")
+REBOOTING = {"G": {"hosta", "sa-a"}}     # the violent phase reboots these masters: the stop job does not wait for their cleanups
 COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
 DMZD_IF = "${{ inputs.impl == 'dmzd' }}"
@@ -259,12 +260,14 @@ def build_failover():
                 name = f"{ph.lower()}-{n}"
                 out += job(name, n, minutes, prev, f"python3 tests/rig/suite.py story --phase {ph} --node {n}", f"Phase {ph} - {n}")
                 stories.append(name)
+            # each node's cleanup waits for its own story only: a node that reboots in this phase never reports its story job, and a cleanup that
+            # waited for every story would never start (runs 74, 77, 79)
             cleans = []
             for n in nodes:
                 name = f"{ph.lower()}-clean-{n}"
-                out += job(name, n, 20, stories, f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
+                out += job(name, n, 20, [f"{ph.lower()}-{n}"], f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
                 cleans.append(name)
-            prev = cleans
+            prev = [c for c, n in zip(cleans, nodes) if n not in REBOOTING.get(ph, set())]
         out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
         return out
     finally:

@@ -400,7 +400,7 @@ jobs:
   f-clean-hosta:
     runs-on: hosta
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-hosta]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -432,7 +432,7 @@ jobs:
   f-clean-hostb:
     runs-on: hostb
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-hostb]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -464,7 +464,7 @@ jobs:
   f-clean-cli1:
     runs-on: cli1
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-cli1]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -496,7 +496,7 @@ jobs:
   f-clean-hostc:
     runs-on: hostc
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-hostc]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -528,7 +528,7 @@ jobs:
   f-clean-cli2:
     runs-on: cli2
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-cli2]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -560,7 +560,7 @@ jobs:
   f-clean-sa-a:
     runs-on: sa-a
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-sa-a]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -592,7 +592,7 @@ jobs:
   f-clean-sa-b:
     runs-on: sa-b
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-sa-b]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -624,7 +624,7 @@ jobs:
   f-clean-sa-cli:
     runs-on: sa-cli
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-sa-cli]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -656,7 +656,7 @@ jobs:
   f-clean-sa-isp:
     runs-on: sa-isp
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-sa-isp]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -688,7 +688,7 @@ jobs:
   f-clean-cliw:
     runs-on: cliw
     timeout-minutes: 20
-    needs: [f-hosta, f-hostb, f-cli1, f-hostc, f-cli2, f-sa-a, f-sa-b, f-sa-cli, f-sa-isp, f-cliw]
+    needs: [f-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1040,7 +1040,7 @@ jobs:
   g-clean-hosta:
     runs-on: hosta
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-hosta]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1072,7 +1072,7 @@ jobs:
   g-clean-hostb:
     runs-on: hostb
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-hostb]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1104,7 +1104,7 @@ jobs:
   g-clean-cli1:
     runs-on: cli1
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-cli1]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1136,7 +1136,7 @@ jobs:
   g-clean-hostc:
     runs-on: hostc
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-hostc]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1168,7 +1168,7 @@ jobs:
   g-clean-cli2:
     runs-on: cli2
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-cli2]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1200,7 +1200,7 @@ jobs:
   g-clean-sa-a:
     runs-on: sa-a
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-sa-a]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1232,7 +1232,7 @@ jobs:
   g-clean-sa-b:
     runs-on: sa-b
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-sa-b]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1264,7 +1264,7 @@ jobs:
   g-clean-sa-cli:
     runs-on: sa-cli
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-sa-cli]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1296,7 +1296,7 @@ jobs:
   g-clean-sa-isp:
     runs-on: sa-isp
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-sa-isp]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1328,7 +1328,7 @@ jobs:
   g-clean-cliw:
     runs-on: cliw
     timeout-minutes: 20
-    needs: [g-hosta, g-hostb, g-cli1, g-hostc, g-cli2, g-sa-a, g-sa-b, g-sa-cli, g-sa-isp, g-cliw]
+    needs: [g-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1360,7 +1360,7 @@ jobs:
   stop:
     runs-on: cliw
     timeout-minutes: 10
-    needs: [g-clean-hosta, g-clean-hostb, g-clean-cli1, g-clean-hostc, g-clean-cli2, g-clean-sa-a, g-clean-sa-b, g-clean-sa-cli, g-clean-sa-isp, g-clean-cliw]
+    needs: [g-clean-hostb, g-clean-cli1, g-clean-hostc, g-clean-cli2, g-clean-sa-b, g-clean-sa-cli, g-clean-sa-isp, g-clean-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
