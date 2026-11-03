@@ -201,6 +201,10 @@ def m_lan(ctx):
             if not ok:
                 time.sleep(5)
         t.rec(f"M.lan.{dst}", "PASS" if ok else "FAIL", f"{n} reaches the LAN address {dst} across the mesh (ICMP)")
+        if not ok:
+            # what the ping saw, in the job log (the diagnostic block below has the routes and the tunnels)
+            print(f"::group::m-lan {n} -> {dst} ping\n{L.sh(f'ping -c3 -W2 {dst}', timeout=30)[1][-1200:]}\n"
+                  f"{L.sh(f'ip -4 route get {dst}', timeout=15)[1][-400:]}\n::endgroup::", flush=True)
 
 
 def m_ipv6(ctx):
@@ -227,6 +231,25 @@ def m_iso(ctx):
     for dst in ("10.254.0.1", "10.254.0.2"):
         _, recv = L.ping_stats(dst, 2, wait=1)
         t.rec(f"M.iso.{n}.{dst}", "PASS" if recv == 0 else "FAIL", f"{n} cannot reach the sync address {dst} (not routed): {recv} replies")
+
+
+DIAG_DUT = [
+    "wg show all latest-handshakes; wg show all transfer; wg show all endpoints",
+    "ip -4 route; ip -br addr",
+    "sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter",
+    "nft list ruleset 2>&1 | grep -n -E '10\\.(50|200|100)\\.17|tunnel|s2s|forward' | head -60",
+    "conntrack -L 2>/dev/null | grep -E 'icmp' | head -12",
+]
+DIAG_CLIENT = ["ip -4 route; ip -br addr", "ip -6 route show default; ip -br -6 addr show dev ens19"]
+
+
+def m_diag(ctx):
+    """Diagnostics, not checks: the routes, the tunnels' handshakes and counters, the forwarding rules that mention the LANs (no key material: wg
+    shows the public keys and the handshake times only). Printed into the job log, grouped per node."""
+    n = ctx.node
+    cmds = DIAG_CLIENT if n in CLIENT_LAN else (DIAG_DUT if n in DUTS else [])
+    for c in cmds:
+        print(f"::group::diag {n}: {c[:60]}\n{L.sh(c, timeout=30)[1][-2500:]}\n::endgroup::", flush=True)
 
 
 def m_doctor(ctx):
@@ -268,6 +291,7 @@ def blocks():
             Block("m-peers", {n: m_peers for n in DUTS}, timeout=1200),
             Block("m-clients", {n: m_clients for n in ("cli1", "cli2", "sa-cli")}, timeout=300),
             Block("m-lan", {n: m_lan for n in ("cli1", "cli2", "sa-cli")}, timeout=900),
+            Block("m-diag", {n: m_diag for n in DUTS + list(CLIENT_LAN)}, timeout=180),
             Block("m-ipv6", {n: m_ipv6 for n in ("cli1", "sa-cli")}, timeout=300),
             Block("m-iso", {n: m_iso for n in ("cli1", "cli2", "sa-cli")}, timeout=120),
             Block("m-doctor", {n: m_doctor for n in DUTS}, timeout=300),
