@@ -43,6 +43,8 @@ HE_SA = {                                  # tunnel 2 (the owner's account; the 
     "update_url": "https://ipv4.tunnelbroker.net/nic/update",
 }
 PASSWORD_FILE = "/etc/dmz/he.secret"
+ACCOUNTING = os.environ.get("MESH_ACCOUNTING", "on") != "off"      # phase P: on; phase Q: off (suite_perf.py sets it before the configs are built)
+QUEUES = max(1, min(os.cpu_count() or 2, 8))
 SA_ISP_FIXTURE = "10.77.9.164"            # ispfix --profile sa on sa-isp (the second NIC): the shared WAN lease 10.77.9.170 is offered by it
 S2S_LINKS = [                              # (name, side a rig, side b rig, a tunnel name, b tunnel name, transit /30 a, port)
     ("rig1-rig2", "rig1", "rig2", "s2s-rig2", "s2s-rig1", "172.31.11.1/30", 51841),
@@ -98,7 +100,9 @@ def with_s2s(cfg, rig, node):
     cfg = copy.deepcopy(cfg)
     tunnels = s2s_tunnels(rig, node)
     cfg["vpn"] = {"remote": {"transit": "10.99.255.0/30", "tunnels": tunnels}}
-    cfg["performance"] = {"tunnel_counters": True}     # accounting of the site tunnels (dmzd only; the phases F and G read the counters)
+    # accounting of the site tunnels (dmzd only; the failover phases F and G read the counters; the performance phases P and Q compare it on and off),
+    # and the NIC queues: one combined queue per vCPU of the node, at most 8 (performance.queues -> ethtool -L on the LAN NICs)
+    cfg["performance"] = {"tunnel_counters": ACCOUNTING, "queues": QUEUES}
     return {"schema_version": 2, **cfg}
 
 

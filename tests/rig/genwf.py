@@ -30,6 +30,9 @@ MESH_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-mesh-sui
 FAILOVER_PHASES = [("F", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 480),
                    ("G", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 480)]   # manual, then violent
 FAILOVER_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-failover-suite.yml")
+PERF_PHASES = [("P", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 60),
+               ("Q", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 60)]   # accounting on, then off
+PERF_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-perf-suite.yml")
 REBOOTING = {"G": {"hosta", "sa-a"}}     # the violent phase reboots these masters: the stop job does not wait for their cleanups
 COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
@@ -278,8 +281,52 @@ def build_failover():
         PROFILE = ""
 
 
+def build_perf():
+    """rig-perf-suite.yml: the standard performance test, phase P (tunnel accounting on) then phase Q (off), each with its setup, three-way iperf3
+    load for seven minutes and cleanup. No reboots, so each cleanup waits for its own story. Concurrency group `rig`."""
+    global PROFILE
+    PROFILE = "mesh"
+    try:
+        out = HEAD.replace("name: rig-suite", "name: rig-perf-suite")
+        out = out.replace('        default: ""\n      impl:', '        default: "phases: P Q"\n      impl:', 1)
+        out = out.replace("# The rig suite (", "# THE PERFORMANCE TEST (phases P and Q, docs/PERFORMANCE_TEST.md): the mesh with a three-way client-to-client iperf3 load for seven\n"
+                          "# minutes, once with the tunnels' accounting on (P) and once off (Q). It reconfigures hosts on all three rigs. The rig suite (", 1)
+        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        out = out.replace('DMZ_RIG_PROFILE: xrig', 'DMZ_RIG_PROFILE: mesh')
+        prev = ["coord"]
+        for ph, nodes, minutes in PERF_PHASES:
+            stories = []
+            for n in nodes:
+                name = f"{ph.lower()}-{n}"
+                out += job(name, n, minutes, prev, f"python3 tests/rig/suite.py story --phase {ph} --node {n}", f"Phase {ph} - {n}")
+                stories.append(name)
+            cleans = []
+            for n in nodes:
+                name = f"{ph.lower()}-clean-{n}"
+                out += job(name, n, 20, [f"{ph.lower()}-{n}"], f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
+                cleans.append(name)
+            prev = cleans
+        out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
+        return out
+    finally:
+        PROFILE = ""
+
+
 def main():
     global PROFILE, OUT
+    if "--perf" in sys.argv:
+        text = build_perf()
+        if "--check" in sys.argv:
+            try:
+                cur = open(PERF_OUT).read()
+            except OSError:
+                cur = ""
+            print("up to date" if cur == text else "rig-perf-suite.yml is stale: run tests/rig/genwf.py --perf")
+            return 0 if cur == text else 1
+        with open(PERF_OUT, "w") as fh:
+            fh.write(text)
+        print(f"wrote {PERF_OUT}")
+        return 0
     if "--failover" in sys.argv:
         text = build_failover()
         if "--check" in sys.argv:

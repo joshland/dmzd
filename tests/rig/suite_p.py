@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Phase P: the standard performance test with the tunnel accounting ON (suite_perf.py)."""
+import os
+
+os.environ["MESH_ACCOUNTING"] = "on"        # before mesh.py is imported (the configs read it)
+
+import suite_perf  # noqa: E402
+
+
+def blocks():
+    return suite_perf.blocks_for("P")
+
+
+def cleanup(node, t):
+    return suite_perf.cleanup(node, t)
