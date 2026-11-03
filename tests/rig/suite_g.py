@@ -4,6 +4,9 @@ blocks in their violent form (suite_f.py)."""
 import suite_f
 
 
+PARTNERS = suite_f.PARTNERS
+
+
 def blocks():
     return suite_f.blocks_for("G")
 

@@ -34,6 +34,7 @@ FLOOR_BPS = 1e5                                        # 100 kbit/s: below this 
 MASTERS = {"hosta": "hostb", "sa-a": "sa-b"}           # the node that fails over -> its partner
 VIP_CHECK = {"hostb": ("ens18", "10.77.5.170"), "sa-b": ("wan0", "10.77.9.170")}
 FLOW_DIR = "/var/tmp/f-flows"
+PARTNERS = {}   # the story runner reads it (suite.py run_phase): the traffic has no partner mapping
 PARAMS = {"F": "manual", "G": "violent"}
 
 
