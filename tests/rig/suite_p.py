@@ -7,6 +7,9 @@ os.environ["MESH_ACCOUNTING"] = "on"        # before mesh.py is imported (the co
 import suite_perf  # noqa: E402
 
 
+PARTNERS = suite_perf.PARTNERS
+
+
 def blocks():
     return suite_perf.blocks_for("P")
 

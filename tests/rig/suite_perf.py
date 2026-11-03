@@ -32,6 +32,7 @@ DUTS = ["hosta", "hostb", "hostc", "sa-a", "sa-b"]
 CLIENTS = F.CLIENTS
 PARAMS = {"P": ("on", "tunnel accounting ON"), "Q": ("off", "tunnel accounting OFF")}
 SETUP_SKIP = {"m-scan", "m-exc-probe", "m-exc-count", "m-harness"}      # the scans and drop checks are not part of the performance run
+PARTNERS = {}   # the story runner reads it (suite.py run_phase)
 
 
 def label(ctx):
