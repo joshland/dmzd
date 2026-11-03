@@ -41,7 +41,16 @@ Owner confirmed (2026-11-03), verbatim: "Q-CFG-4: Option B."
 Schema v2 gets a `sysctl` section; v1 is unchanged (so the goldens stay). Which keys are allowed, and which are refused because a requirement fixes them, is settled when
 the section is designed, with the error list.
 
+Owner's answers (2026-11-03), verbatim, on the design questions:
+1. "I think that vetted allow list, but we should provide a dangerous sysctl override option. This should allow the admin to add a separate set of sysctls that they want us to override."
+2. "Critical sysctls should be disallowed from override - if the admin adds them to the dangerous overrides, we should allow it, 'enough rope to blow your leg off'"
+3. "Let's try structured. I think that we will create a gateway.yml skill with the aim of using LLMs for this."
+4. "automatic and visible"
+5. "We should use explicit default written back."
+
+The design is in [sysctl-schema.md](../design/sysctl-schema.md).
+
 ## Actions
 
-- [ ] Design the section (keys, scopes, errors) in docs/design/overlay-api-v2.md or a new design note.
+- [x] Design the section: docs/design/sysctl-schema.md (provisional; open points listed there).
 - [ ] Implement in the v2 schema and the sysctl renderer; DEVIATIONS row.

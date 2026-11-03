@@ -8,7 +8,7 @@ the DEVIATIONS row goes in the same commit. The mode is opt-in and off for v1 an
 
 1. **Spike: done 2026-11-03** (docs/design/ha-linklocal-spike.md; open: real conntrackd packet exchange, Kea over the real tunnel, hardware): keepalived with LL unicast peers and v4 VIPs, conntrackd over an LL channel, Kea HA with a zoned peer URL,
    DAD timing. Output: which daemons keep a v4 transport, which take the LL, which need the inner ULA. Gate for steps 5 and 6.
-2. **sysctl in the schema** (Q-CFG-4, owner is designing it): a `sysctl` section in v2; the HA link's IPv6 settings (IPv6 on, `accept_ra` 0, `forwarding` 0, address
+2. **sysctl in the schema** (Q-CFG-4, decided; design: sysctl-schema.md): a `sysctl` section in v2; the HA link's IPv6 settings (IPv6 on, `accept_ra` 0, `forwarding` 0, address
    generation mode) are rendered from it.
 3. **Doctor: machine-id collision.** `dmzctl host check` and bootstrap compare a salted hash of the machine-id between the nodes and refuse a match with the fix.
 4. **Schema and validation** (v2): `ha.link: {mode: v4 | linklocal, kind: dedicated | vlan, vlan, heartbeat_interfaces: []}`; errors for a missing link, a VLAN without
