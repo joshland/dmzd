@@ -27,6 +27,9 @@ XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)] 
 XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")
 MESH_PHASES = [("M", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 420)]   # the integration mesh (profile mesh)
 MESH_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-mesh-suite.yml")
+FAILOVER_PHASES = [("F", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 480),
+                   ("G", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 480)]   # manual, then violent
+FAILOVER_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-failover-suite.yml")
 COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
 DMZD_IF = "${{ inputs.impl == 'dmzd' }}"
@@ -237,8 +240,52 @@ def build_mesh():
         PROFILE = ""
 
 
+def build_failover():
+    """rig-failover-suite.yml: phase F (manual failover) then phase G (violent failover) on the mesh profile, with the iperf3 traffic between the three
+    clients. Each phase sets the mesh up, runs its traffic and failover, then rolls back before the next phase. Concurrency group `rig`."""
+    global PROFILE
+    PROFILE = "mesh"
+    try:
+        out = HEAD.replace("name: rig-suite", "name: rig-failover-suite")
+        out = out.replace('        default: ""\n      impl:', '        default: "phases: F G"\n      impl:', 1)
+        out = out.replace("# The rig suite (", "# THE FAILOVER SUITE (phases F and G): the integration mesh under iperf3 traffic between the three clients, with a manual failover (F) and then a\n"
+                          "# violent one (G: kill -9 of dmzd and a forced reboot of each master). It reconfigures hosts on all three rigs. The rig suite (", 1)
+        out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
+        out = out.replace('DMZ_RIG_PROFILE: xrig', 'DMZ_RIG_PROFILE: mesh')
+        prev = ["coord"]
+        for ph, nodes, minutes in FAILOVER_PHASES:
+            stories = []
+            for n in nodes:
+                name = f"{ph.lower()}-{n}"
+                out += job(name, n, minutes, prev, f"python3 tests/rig/suite.py story --phase {ph} --node {n}", f"Phase {ph} - {n}")
+                stories.append(name)
+            cleans = []
+            for n in nodes:
+                name = f"{ph.lower()}-clean-{n}"
+                out += job(name, n, 20, stories, f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
+                cleans.append(name)
+            prev = cleans
+        out += job("stop", "cliw", 10, prev, "python3 tests/rig/suite.py coord-stop", "Stop the coordinator")
+        return out
+    finally:
+        PROFILE = ""
+
+
 def main():
     global PROFILE, OUT
+    if "--failover" in sys.argv:
+        text = build_failover()
+        if "--check" in sys.argv:
+            try:
+                cur = open(FAILOVER_OUT).read()
+            except OSError:
+                cur = ""
+            print("up to date" if cur == text else "rig-failover-suite.yml is stale: run tests/rig/genwf.py --failover")
+            return 0 if cur == text else 1
+        with open(FAILOVER_OUT, "w") as fh:
+            fh.write(text)
+        print(f"wrote {FAILOVER_OUT}")
+        return 0
     if "--mesh" in sys.argv:
         text = build_mesh()
         if "--check" in sys.argv:

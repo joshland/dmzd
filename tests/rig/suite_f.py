@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Phases F (manual failover) and G (violent failover): the mesh of phase M, under iperf3 traffic between all three clients, with a failover of both
+HA pairs while the traffic runs. Ids `F.<id>` / `G.<id>`. The setup is phase M's blocks (suite_m.py), unchanged.
+
+Traffic: iperf3 servers on cli1, cli2 and sa-cli; six TCP flows, every client to each of the other two (a 3-way mesh of flows, each direction),
+240 s long, one-second reports (JSON). They start in f-flows and run in the background, across the failover.
+
+Failover, both pairs at once (rig-1: hosta -> hostb; rig-sa: sa-a -> sa-b):
+    manual   F  `dmzctl ha failover` on the master (demote: the partner takes over, the VIP and the lease move)
+    violent  G  `kill -9` of the dmzd HA process on the master, then a forced reboot of the master (systemctl reboot -ff, after 10 s)
+
+Checks: the partner becomes MASTER within 90 s and holds the VIP (10.77.5.170 on ens18; the shared-WAN lease 10.77.9.170 for sa); the flows keep
+moving: no gap longer than the limit in any flow's one-second reports (manual 45 s, violent 120 s), each flow carried data; the site tunnels handshake
+again on the new master (wg latest-handshakes in the `remote` namespace); the new masters' doctor exits 0 or 1. A violent run also expects the
+master's own job to fail (it reboots); that is recorded as expected, not as a check.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+import suite_b as B
+import suite_m as MS
+import suitelib as L
+from suitelib import Block
+
+CLIENTS = ["cli1", "cli2", "sa-cli"]
+IP = {"cli1": "10.50.17.21", "cli2": "10.200.17.21", "sa-cli": "10.100.17.21"}
+FLOW_SECONDS = 240
+SETTLE_SECONDS = 60
+GAP_LIMIT = {"manual": 45, "violent": 120}           # seconds without a report above the floor, per flow
+FLOOR_BPS = 1e5                                        # 100 kbit/s: below this a one-second report counts as silence
+MASTERS = {"hosta": "hostb", "sa-a": "sa-b"}           # the node that fails over -> its partner
+VIP_CHECK = {"hostb": ("ens18", "10.77.5.170"), "sa-b": ("wan0", "10.77.9.170")}
+FLOW_DIR = "/var/tmp/f-flows"
+PARAMS = {"F": "manual", "G": "violent"}
+
+
+def mode_of(ctx):
+    return PARAMS.get(ctx.phase, "manual")
+
+
+# ------------------------------------------------------------------ traffic
+def f_iperf_srv(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in CLIENTS:
+        return
+    L.sh("pkill -x iperf3 2>/dev/null; sleep 1; iperf3 -s -D -p 5201", timeout=30)
+    rc, out = L.sh("pgrep -x iperf3 | wc -l", timeout=10)
+    t.rec(f"{ctx.phase}.iperf.server.{n}", "PASS" if out.strip() != "0" else "FAIL", f"iperf3 server running on {n}")
+
+
+def f_flows(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in CLIENTS:
+        return
+    os.makedirs(FLOW_DIR, exist_ok=True)
+    started = []
+    for dst in CLIENTS:
+        if dst == n:
+            continue
+        path = os.path.join(FLOW_DIR, f"{n}-{dst}.json")
+        if os.path.exists(path):
+            os.remove(path)
+        cmd = ["iperf3", "-c", IP[dst], "-p", "5201", "-t", str(FLOW_SECONDS), "-i", "1", "-J", "--logfile", path]
+        started.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
+    ctx.data["flows"] = started
+    t.rec(f"{ctx.phase}.flows.{n}", "PASS" if len(started) == 2 else "FAIL", f"{n} started {len(started)} flows ({FLOW_SECONDS} s each) to {[d for d in CLIENTS if d != n]}")
+
+
+def f_settle(ctx):
+    time.sleep(SETTLE_SECONDS)
+
+
+# ------------------------------------------------------------------ failover
+def f_failover(ctx):
+    t, n = ctx.t, ctx.node
+    mode = mode_of(ctx)
+    if n in MASTERS:
+        if mode == "manual":
+            rc, out = ctx.dut.dmzctl(["ha", "failover"])
+            t.rec(f"{ctx.phase}.failover.{n}", "PASS" if rc == 0 else "FAIL", f"manual failover on {n}: rc {rc} {out[-160:]}")
+        else:
+            L.sh("pkill -9 -x dmzd; systemctl kill -s KILL dmz-ha-guard.service 2>/dev/null", timeout=30)
+            L.sh("systemd-run --on-active=10 --unit dmz-f-reboot systemctl reboot --force --force", timeout=30)
+            t.rec(f"{ctx.phase}.kill.{n}", "PASS", f"kill -9 of dmzd and the HA guard on {n}; a forced reboot in 10 s (expected: the job ends here)")
+        return
+    if n in MASTERS.values():
+        want = "MASTER"
+        st = B.wait_state(ctx.dut, want, 90)
+        t.rec(f"{ctx.phase}.takeover.{n}", "PASS" if st == want else "FAIL", f"{n} is {st} within 90 s of the failover (want {want})")
+        dev, addr = VIP_CHECK[n]
+        rc, out = L.sh(f"ip -4 -br addr show {dev}")
+        t.rec(f"{ctx.phase}.vip.{n}", "PASS" if addr in out else "FAIL", f"{n} holds {addr} on {dev}: {out.strip()[:100]}")
+
+
+def f_handshakes(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in MASTERS.values():
+        return
+    time.sleep(30)
+    rc, out = L.sh("ip netns exec remote wg show all latest-handshakes", timeout=20)
+    now = time.time()
+    ages = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[-1].isdigit() and int(parts[-1]) > 0:
+            ages.append(now - int(parts[-1]))
+    t.rec(f"{ctx.phase}.handshakes.{n}", "PASS" if ages and min(ages) < 180 else "FAIL",
+          f"{n}: site tunnels handshake again (newest {min(ages):.0f} s ago, {len(ages)} peers)" if ages else f"{n}: no site handshake in the remote namespace")
+
+
+# ------------------------------------------------------------------ verify
+def analyse(path):
+    """-> (avg bit/s, the longest run of seconds below FLOOR_BPS, bytes received) from one iperf3 JSON file."""
+    with open(path) as fh:
+        doc = json.load(fh)
+    bps = [iv["sum"]["bits_per_second"] for iv in doc.get("intervals", [])]
+    gap = run = 0
+    for b in bps:
+        run = run + 1 if b < FLOOR_BPS else 0
+        gap = max(gap, run)
+    end = doc.get("end", {}).get("sum_received", {})
+    return end.get("bits_per_second", 0.0), gap, end.get("bytes", 0)
+
+
+def f_verify(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in CLIENTS:
+        return
+    limit = GAP_LIMIT[mode_of(ctx)]
+    deadline = time.time() + FLOW_SECONDS + 240
+    for dst in CLIENTS:
+        if dst == n:
+            continue
+        path = os.path.join(FLOW_DIR, f"{n}-{dst}.json")
+        while time.time() < deadline and not (os.path.exists(path) and '"end"' in open(path).read()):
+            time.sleep(5)
+        if not os.path.exists(path):
+            t.rec(f"{ctx.phase}.flow.{n}-{dst}", "FAIL", "no iperf3 report")
+            continue
+        avg, gap, nbytes = analyse(path)
+        ok = nbytes > 0 and gap <= limit
+        t.rec(f"{ctx.phase}.flow.{n}-{dst}", "PASS" if ok else "FAIL",
+              f"{n} -> {dst}: {avg / 1e6:.1f} Mbit/s average, {nbytes / 1e6:.0f} MB, the longest silence {gap} s (limit {limit} s)")
+
+
+def f_doctor(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in MASTERS.values():
+        return
+    rc, out = ctx.dut.dmzctl(["doctor", "--json"])
+    try:
+        code = json.loads(out).get("exit")
+    except ValueError:
+        code = None
+    t.rec(f"{ctx.phase}.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on the new master {n}: exit {code}")
+
+
+def blocks_for(phase):
+    """The setup blocks of phase M (the mesh comes up and passes its checks) and then the failover blocks."""
+    setup = [b for b in MS.blocks() if b.name != "m-harness"]
+    failover = [
+        Block(f"{phase.lower()}-iperf", {n: f_iperf_srv for n in CLIENTS}, timeout=180),
+        Block(f"{phase.lower()}-flows", {n: f_flows for n in CLIENTS}, timeout=300),
+        Block(f"{phase.lower()}-settle", {n: f_settle for n in list(MS.DUTS) + CLIENTS}, timeout=SETTLE_SECONDS + 300),
+        Block(f"{phase.lower()}-failover", {n: f_failover for n in list(MASTERS) + list(MASTERS.values())}, timeout=300),
+        Block(f"{phase.lower()}-settle2", {n: f_settle for n in list(MS.DUTS) + CLIENTS}, timeout=SETTLE_SECONDS + 300),
+        Block(f"{phase.lower()}-handshakes", {n: f_handshakes for n in MASTERS.values()}, timeout=300),
+        Block(f"{phase.lower()}-verify", {n: f_verify for n in CLIENTS}, timeout=FLOW_SECONDS + 900),
+        Block(f"{phase.lower()}-doctor", {n: f_doctor for n in MASTERS.values()}, timeout=300),
+        Block(f"{phase.lower()}-harness", {"cliw": MS.m_harness}, timeout=300),
+    ]
+    return setup + failover
+
+
+def blocks():
+    """Phase F: the manual failover."""
+    return blocks_for("F")
+
+
+def cleanup(node, t):
+    if node in CLIENTS:
+        L.sh("pkill -x iperf3 2>/dev/null; rm -rf " + FLOW_DIR, timeout=30)
+        t.rec("cleanup.iperf", "PASS", "iperf3 stopped")
+    return MS.cleanup(node, t)

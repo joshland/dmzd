@@ -48,7 +48,9 @@ XRIG_PHASE_NODES = {
     "X": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],
 }
 # Phase M: the integration mesh (rig-mesh-suite.yml, profile mesh: rig-1, rig-2 and rig-sa in one run, tests/rig/suite_m.py)
-MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]}
+MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
+                    "F": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
+                    "G": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]}
 ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES}
 
 
@@ -267,6 +269,10 @@ def load_phase(phase):
         import suite_x as m
     elif phase == "M":
         import suite_m as m
+    elif phase in ("F", "G"):
+        import suite_f as m_f
+        import suite_g as m_g
+        m = m_f if phase == "F" else m_g
     else:
         import suite_c as m
     return m
@@ -315,6 +321,9 @@ def cmd_cleanup(a):
     if a.phase == "M":
         import suite_m
         return suite_m.cleanup(a.node, t)
+    if a.phase in ("F", "G"):
+        import suite_f
+        return suite_f.cleanup(a.node, t)
     if role == "dut":
         if os.path.exists(L.ROLLBACK):
             L.DUT(a.node, t).rollback()
