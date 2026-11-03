@@ -42,6 +42,24 @@ const (
 var identRE = regexp.MustCompile(`[^A-Za-z0-9_]`)
 
 // fwIdent is the nft identifier of a name: every character outside [A-Za-z0-9_] becomes "_" (R-VPN-15).
+// tunnelCounter is the name of a tunnel's accounting counter in one direction ("out": from this site's LANs into the tunnel, "in": back).
+func tunnelCounter(tunnel, dir string) string {
+	return "tun_" + fwIdent(tunnel) + "_" + dir
+}
+
+// tunnelCounterUnits is one unit per tunnel (a tunnel with several peers has one unit per peer; its counters are per tunnel).
+func tunnelCounterUnits(units []fwUnit) []fwUnit {
+	seen := map[string]bool{}
+	var out []fwUnit
+	for _, u := range units {
+		if !seen[u.t.Name] {
+			seen[u.t.Name] = true
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 func fwIdent(parts ...string) string {
 	out := make([]string, len(parts))
 	for i, p := range parts {
@@ -433,6 +451,13 @@ func buildFirewall(m *model.Model) string {
 	if shared != nil {
 		lines = append(lines, "    counter "+fwHALeak+" {", "    }", "    counter "+fwWANMcast+" {", "    }")
 	}
+	if m.Performance.TunnelCounters {
+		for _, u := range tunnelCounterUnits(units) {
+			for _, dir := range []string{"out", "in"} {
+				lines = append(lines, "    counter "+tunnelCounter(u.t.Name, dir)+" {", "    }")
+			}
+		}
+	}
 
 	// drop_log
 	cnt := m.Performance.RuleCounters
@@ -608,6 +633,15 @@ func buildFirewall(m *model.Model) string {
 	}
 	if m.Performance.Flowtable {
 		fwd.add("ct state established meta l4proto { tcp, udp } flow add @ft", "software flow offload")
+	}
+	if m.Performance.TunnelCounters {
+		// accounting (performance.tunnel_counters): the established traffic is accepted below, before the VPN policy, so the policy's rule counters see
+		// only connection setup; these count every packet of each tunnel, one counter per direction
+		for _, u := range tunnelCounterUnits(units) {
+			v := m.NsOf(u.t).VethHost()
+			fwd.add(fmt.Sprintf(`iifname %s oifname "%s" counter name "%s"`, fwIfs(lanNames), v, tunnelCounter(u.t.Name, "out")), "accounting: "+u.t.Name+" out")
+			fwd.add(fmt.Sprintf(`iifname "%s" oifname %s counter name "%s"`, v, fwIfs(lanNames), tunnelCounter(u.t.Name, "in")), "accounting: "+u.t.Name+" in")
+		}
 	}
 	fwd.add("ct state established,related accept")
 	if ipv6 {

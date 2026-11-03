@@ -470,7 +470,7 @@ func resolveFirewall(f dict) Firewall {
 
 func resolvePerformance(d dict) Performance {
 	return Performance{
-		Flowtable: truthy(getd(d, "flowtable", false)), RuleCounters: truthy(getd(d, "rule_counters", true)),
+		Flowtable: truthy(getd(d, "flowtable", false)), RuleCounters: truthy(getd(d, "rule_counters", true)), TunnelCounters: truthy(getd(d, "tunnel_counters", false)),
 		ConntrackMax: optI64(getd(d, "conntrack_max", int64(262144))), Queues: optI64(get(d, "queues")),
 	}
 }

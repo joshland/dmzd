@@ -264,10 +264,11 @@ type Bird struct {
 }
 
 type Performance struct {
-	Flowtable    bool   `json:"flowtable"`
-	RuleCounters bool   `json:"rule_counters"`
-	ConntrackMax *int64 `json:"conntrack_max"`
-	Queues       *int64 `json:"queues"`
+	Flowtable      bool   `json:"flowtable"`
+	RuleCounters   bool   `json:"rule_counters"`
+	TunnelCounters bool   `json:"tunnel_counters,omitempty"` // per tunnel and direction, named counters on the forward path (accounting, dmz_nft_counter_*): dmzd only, default off
+	ConntrackMax   *int64 `json:"conntrack_max"`
+	Queues         *int64 `json:"queues"`
 }
 
 type PortForward struct {

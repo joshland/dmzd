@@ -98,6 +98,7 @@ def with_s2s(cfg, rig, node):
     cfg = copy.deepcopy(cfg)
     tunnels = s2s_tunnels(rig, node)
     cfg["vpn"] = {"remote": {"transit": "10.99.255.0/30", "tunnels": tunnels}}
+    cfg["performance"] = {"tunnel_counters": True}     # accounting of the site tunnels (dmzd only; the phases F and G read the counters)
     return {"schema_version": 2, **cfg}
 
 

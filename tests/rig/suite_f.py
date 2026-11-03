@@ -169,22 +169,14 @@ def f_doctor(ctx):
 
 
 def rule_bytes():
-    """{(chain, comment): bytes} of the VPN policy rules on this node (the rules' own counters, read from the ruleset)."""
-    rc, out = L.sh("nft -j list ruleset", timeout=60)
+    """{counter name: bytes} of this node's tunnel accounting counters (performance.tunnel_counters: tun_<tunnel>_<out|in>), from `nft -j list counters`."""
+    rc, out = L.sh("nft -j list counters", timeout=60)
     try:
         doc = json.loads(out)
     except ValueError:
         return {}
-    res = {}
-    for e in doc.get("nftables", []):
-        r = e.get("rule")
-        if not r or not (r.get("chain", "").startswith(("pol_", "inb_"))):
-            continue
-        for x in r.get("expr", []):
-            if "counter" in x:
-                res[(r["chain"], r.get("comment", ""))] = x["counter"].get("bytes", 0)
-                break
-    return res
+    return {e["counter"]["name"]: e["counter"].get("bytes", 0) for e in doc.get("nftables", [])
+            if "counter" in e and e["counter"].get("name", "").startswith("tun_")}
 
 
 def f_acct_before(ctx):
@@ -200,11 +192,11 @@ def f_acct_after(ctx):
     after = rule_bytes()
     moved = sum(max(0, after.get(k, 0) - before.get(k, 0)) for k in after)
     ctx.data["acct_moved"] = moved
-    if n == "hostc":   # the rig-2 site carries the traffic whichever way the rig-1 and sa pairs fail over: its rules must have counted it
+    if n == "hostc":   # the rig-2 site carries the traffic whichever way the rig-1 and sa pairs fail over: its tunnel counters must have counted it
         t.rec(f"{ctx.phase}.acct", "PASS" if moved > 0 else "FAIL",
-              f"hostc's VPN policy rules counted {moved / 1e6:.1f} MB during the traffic test (dmz_vpn_rule_bytes_total)")
+              f"hostc's tunnel counters counted {moved / 1e6:.1f} MB during the traffic test (dmz_nft_counter_bytes_total, name tun_*)")
     else:
-        t.rec(f"{ctx.phase}.acct.{n}", "PASS", f"{n}: the VPN policy rules counted {moved / 1e6:.1f} MB during the traffic test (information)")
+        t.rec(f"{ctx.phase}.acct.{n}", "PASS", f"{n}: the tunnel counters counted {moved / 1e6:.1f} MB during the traffic test (information)")
 
 
 def blocks_for(phase):

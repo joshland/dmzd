@@ -28,7 +28,7 @@ var keySets = map[string][]string{
 	"ha.interface":           {"match", "link", "name", "address"},
 	"ha.vip":                 {"wan", "lan", "lan6", "secondary"},
 	"monitor":                {"nflog_group", "detail", "nflog_rate"},
-	"performance":            {"flowtable", "rule_counters", "conntrack_max", "queues"},
+	"performance":            {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
 	"bird":                   {"router_id", "config_file", "local_asn"},
 	"firewall":               {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "between_zones"},
 }
@@ -701,7 +701,7 @@ func (r *run) checkMonitorPerf() {
 		r.err("monitor.nflog_rate", "must be a whole number of packets per second (default 100, 0 = unlimited)")
 	}
 	perf := r.section("performance", get(cfg, "performance"))
-	for _, k := range []string{"flowtable", "rule_counters"} {
+	for _, k := range []string{"flowtable", "rule_counters", "tunnel_counters"} {
 		if !isBool(getd(perf, k, false)) {
 			r.err("performance."+k, "must be true or false")
 		}
