@@ -28,9 +28,11 @@ The section is machine-readable on purpose: a `gateway.yml` skill for LLMs will 
 2. **Critical keys are not tunable** (the owner: "disallowed from override"): the keys a requirement fixes, among them `net.ipv4.ip_forward`, `*.forwarding` on LAN
    and WAN, `rp_filter`, `accept_redirects`, `send_redirects`, `accept_source_route`, `nf_conntrack_tcp_loose`, the global `disable_ipv6`, `accept_ra` on a LAN. Setting one in
    `tuning` or `interfaces` is an error that names the requirement (R-NET-7, R-HA-14, R-V6-2, R-BGP-7, and so on).
-3. **`dangerous` is the escape hatch** (the owner: "enough rope to blow your leg off"): it accepts any key, including the critical ones, and renders last so it wins. It
-   is never silent: `dmzctl validate` and `plan` print a warning per key, the plan shows the key and the value it overrides, `dmzctl host check` (doctor) lists them, and the
-   status JSON carries `sysctl_dangerous`.
+3. **`dangerous` is the escape hatch** (the owner: "enough rope to blow your leg off"): it accepts any key, including the critical ones, and renders last so it wins.
+   It is never silent. A key that alters a core feature (a critical key, or any key the catalogue marks `core`) is, in the owner's words (2026-11-03), "ultimately a
+   validation error", and "even with dangerous overrides we should alert on that": the apply is allowed, but `validate` reports it as a **critical finding** (not a
+   plain warning), the plan shows it, doctor lists it, the status JSON carries `sysctl_dangerous`, and it goes to the alert channel (PLATFORM-ALERTING) while it is in effect.
+   Any other dangerous key gets a warning in `validate` and `plan`.
 4. **Automatic and visible** (the owner): a feature that needs sysctls adds them itself (`ha.link.mode: linklocal` adds the HA link's IPv6 settings), as ordinary entries in
    the rendered model, with a comment line naming the requirement or decision. They appear in the plan diff. An admin value for an allowlisted key wins over the automatic one;
    a critical automatic key cannot be overridden except under `dangerous`.
