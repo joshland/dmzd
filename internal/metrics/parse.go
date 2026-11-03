@@ -37,6 +37,52 @@ func parseCounters(out string) []counter {
 	return res
 }
 
+// ruleCounter is the counter of one rule of a VPN policy chain (pol_<tunnel>, inb_<tunnel>): the rule's comment names it.
+type ruleCounter struct {
+	table, chain, rule string
+	packets, bytes     float64
+}
+
+// parseRuleCounters reads `nft -j list ruleset` and returns the counter of every rule in a chain named pol_* or inb_* that has one.
+func parseRuleCounters(out string) []ruleCounter {
+	var doc struct {
+		Nftables []struct {
+			Rule *struct {
+				Table   string                       `json:"table"`
+				Chain   string                       `json:"chain"`
+				Comment string                       `json:"comment"`
+				Expr    []map[string]json.RawMessage `json:"expr"`
+			} `json:"rule"`
+		} `json:"nftables"`
+	}
+	if json.Unmarshal([]byte(out), &doc) != nil {
+		return nil
+	}
+	var res []ruleCounter
+	for _, e := range doc.Nftables {
+		r := e.Rule
+		if r == nil || !(strings.HasPrefix(r.Chain, "pol_") || strings.HasPrefix(r.Chain, "inb_")) {
+			continue
+		}
+		for _, x := range r.Expr {
+			raw, ok := x["counter"]
+			if !ok {
+				continue
+			}
+			var c struct {
+				Packets float64 `json:"packets"`
+				Bytes   float64 `json:"bytes"`
+			}
+			if json.Unmarshal(raw, &c) != nil {
+				break
+			}
+			res = append(res, ruleCounter{r.Table, r.Chain, r.Comment, c.Packets, c.Bytes})
+			break
+		}
+	}
+	return res
+}
+
 type wgPeer struct {
 	iface, peer string
 	handshake   float64

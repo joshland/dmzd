@@ -70,13 +70,11 @@ def relan(obj, old, new):
 
 
 def link_policy(peer_prefix):
-    """What crosses a site tunnel (R-VPN-16, formula firewall.py: pol_ is the peer -> destination policy, inb_ the LAN -> peer policy). The peer's packets go
-    to this site's LAN (`to: lan`), and this site's LAN packets come from it (`from: lan`); ICMP and SSH/HTTP only. peer_prefix is not in the rules:
-    it is the peer's LAN, the one the tunnel routes to (remote_prefixes)."""
-    rules = [{"action": "permit", "to": "lan", "proto": "icmp"},
-             {"action": "permit", "to": "lan", "proto": "tcp", "ports": [22, 80, 5201]}]      # 5201: iperf3, the traffic test of phases F and G
-    inbound = [{"action": "permit", "from": "lan", "proto": "icmp"},
-               {"action": "permit", "from": "lan", "proto": "tcp", "ports": [22, 80, 5201]}]
+    """What crosses a site tunnel (R-VPN-16, formula firewall.py: pol_ is the peer -> destination policy, inb_ the LAN -> peer policy). Open between the two
+    LANs: the peer's packets may go to this site's LAN (`to: lan`), and this site's LAN packets may go to the peer (`from: lan`), any protocol. Anything
+    else is denied. peer_prefix is the peer's LAN, the one the tunnel routes to (remote_prefixes); the rules name the local LAN, as the formula does."""
+    rules = [{"action": "permit", "to": "lan"}]
+    inbound = [{"action": "permit", "from": "lan"}]
     return {"default": "deny", "rules": rules, "inbound": {"default": "deny", "rules": inbound}}
 
 

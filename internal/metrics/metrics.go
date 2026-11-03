@@ -146,6 +146,7 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 	}
 	if s.Run != nil {
 		s.nftCounters(ctx, add)
+		s.nftRuleCounters(ctx, add)
 		s.wireguard(ctx, add)
 	}
 	if s.Pending != nil {
@@ -157,6 +158,20 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		}
 	}
 	return sn
+}
+
+// nftRuleCounters exports the traffic accounting of the VPN policy rules (R-VPN-15, the rules' own counters): what each site-to-site or road-warrior
+// policy rule has passed, by tunnel chain and rule comment (the comment names the rule, e.g. "s2s-rig2: permit lan").
+func (s *Source) nftRuleCounters(ctx context.Context, add func(string, float64, ...string)) {
+	r := s.Run.Run(ctx, apply.Cmd{Argv: []string{"nft", "-j", "list", "ruleset"}})
+	if !r.OK() {
+		return
+	}
+	for _, c := range parseRuleCounters(r.Stdout) {
+		labels := []string{"table", c.table, "chain", c.chain, "rule", c.rule}
+		add("dmz_vpn_rule_packets_total", c.packets, labels...)
+		add("dmz_vpn_rule_bytes_total", c.bytes, labels...)
+	}
 }
 
 func (s *Source) nftCounters(ctx context.Context, add func(string, float64, ...string)) {
@@ -239,6 +254,8 @@ var help = map[string]string{
 	"dmz_service_active":                   "a managed systemd unit is active",
 	"dmz_nft_counter_packets_total":        "packets counted by a named nftables counter",
 	"dmz_nft_counter_bytes_total":          "bytes counted by a named nftables counter",
+	"dmz_vpn_rule_packets_total":           "packets passed by a VPN policy rule (its own counter), by chain and rule comment",
+	"dmz_vpn_rule_bytes_total":             "bytes passed by a VPN policy rule (its own counter), by chain and rule comment",
 	"dmz_wg_peer_latest_handshake_seconds": "unix time of the peer's latest handshake, 0 if none",
 	"dmz_wg_peer_receive_bytes_total":      "bytes received from the WireGuard peer",
 	"dmz_wg_peer_transmit_bytes_total":     "bytes sent to the WireGuard peer",

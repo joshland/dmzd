@@ -253,6 +253,57 @@ def m_diag(ctx):
         print(f"::group::diag {n}: {c[:60]}\n{L.sh(c, timeout=30)[1][-2500:]}\n::endgroup::", flush=True)
 
 
+SCAN_PORTS = "1-1024,5201,8080,9000,9002"
+FIREWALL_LAN = {"rig1": "10.50.17.1", "rig2": "10.200.17.1", "sa": "10.100.17.1"}
+SCAN_TARGETS = {"cli1": ["10.200.17.21", "10.100.17.21"], "cli2": ["10.50.17.21", "10.100.17.21"], "sa-cli": ["10.50.17.21", "10.200.17.21"]}
+FIREWALL_PROBE = {"cli1": "10.200.17.1", "cli2": "10.50.17.1", "sa-cli": "10.50.17.1"}   # a LAN address of a firewall that is not the client's own site
+DROP_NODES = ["hosta", "hostb", "hostc", "sa-a", "sa-b"]
+
+
+def m_scan(ctx):
+    """A TCP port scan of the other two clients' LAN addresses, across the open mesh (nmap -sT, ports 1-1024 and the test services)."""
+    t, n = ctx.t, ctx.node
+    if n not in SCAN_TARGETS:
+        return
+    for dst in SCAN_TARGETS[n]:
+        rc, out = L.sh(f"nmap -Pn -sT -p {SCAN_PORTS} -T4 --open {dst} 2>&1", timeout=600)
+        opened = [ln.split()[0] for ln in out.splitlines() if "/tcp" in ln and " open " in ln]
+        print(f"::group::scan {n} -> {dst}\n{out[-1500:]}\n::endgroup::", flush=True)
+        t.rec(f"M.scan.{n}-{dst}", "PASS" if "Nmap done" in out else "FAIL",
+              f"{n} scanned {dst} ({SCAN_PORTS}): open {opened or 'none'}")
+
+
+def m_exc_probe(ctx):
+    """The clients probe a firewall's LAN address, which its input chain does not open: the packets are dropped and logged (drop_log)."""
+    t, n = ctx.t, ctx.node
+    if n not in FIREWALL_PROBE:
+        return
+    dst = FIREWALL_PROBE[n]
+    rc, out = L.sh(f"nmap -Pn -sT -p {SCAN_PORTS} -T4 {dst} 2>&1", timeout=600)
+    t.rec(f"M.exc.probe.{n}", "PASS" if "Nmap done" in out else "FAIL", f"{n} probed the firewall's LAN address {dst}: {out.count('filtered')} ports filtered, {out.count('open')} lines with open")
+
+
+def m_exc_count(ctx):
+    """The firewalls count their logged drops: the kernel log's dmz-drop lines (rate limited) and the drop_log chain's counter."""
+    t, n = ctx.t, ctx.node
+    if n not in DROP_NODES:
+        return
+    _, lines = L.sh("journalctl -k --no-pager --since '-20 min' 2>/dev/null | grep -c 'dmz-drop' || true", timeout=60)
+    _, ruleset = L.sh("nft -j list ruleset", timeout=60)
+    dropped = 0
+    try:
+        for e in json.loads(ruleset).get("nftables", []):
+            r = e.get("rule")
+            if r and r.get("chain") == "drop_log":
+                for x in r.get("expr", []):
+                    if "counter" in x:
+                        dropped += x["counter"].get("packets", 0)
+                        break
+    except ValueError:
+        pass
+    t.rec(f"M.exc.logged.{n}", "PASS", f"{n}: {lines.strip() or '0'} logged drops (kernel log, last 20 min), drop_log counter {dropped} packets")
+
+
 def m_doctor(ctx):
     t, n = ctx.t, ctx.node
     if n not in DUTS:
@@ -292,6 +343,9 @@ def blocks():
             Block("m-peers", {n: m_peers for n in DUTS}, timeout=1200),
             Block("m-clients", {n: m_clients for n in ("cli1", "cli2", "sa-cli")}, timeout=300),
             Block("m-lan", {n: m_lan for n in ("cli1", "cli2", "sa-cli")}, timeout=900),
+            Block("m-scan", {n: m_scan for n in SCAN_TARGETS}, timeout=1500),
+            Block("m-exc-probe", {n: m_exc_probe for n in FIREWALL_PROBE}, timeout=900),
+            Block("m-exc-count", {n: m_exc_count for n in DROP_NODES}, timeout=300),
             Block("m-diag", {n: m_diag for n in DUTS + list(CLIENT_LAN)}, timeout=180),
             Block("m-ipv6", {n: m_ipv6 for n in ("cli1", "sa-cli")}, timeout=300),
             Block("m-iso", {n: m_iso for n in ("cli1", "cli2", "sa-cli")}, timeout=120),

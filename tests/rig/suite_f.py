@@ -161,10 +161,50 @@ def f_doctor(ctx):
     t.rec(f"{ctx.phase}.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on the new master {n}: exit {code}")
 
 
+def rule_bytes():
+    """{(chain, comment): bytes} of the VPN policy rules on this node (the rules' own counters, read from the ruleset)."""
+    rc, out = L.sh("nft -j list ruleset", timeout=60)
+    try:
+        doc = json.loads(out)
+    except ValueError:
+        return {}
+    res = {}
+    for e in doc.get("nftables", []):
+        r = e.get("rule")
+        if not r or not (r.get("chain", "").startswith(("pol_", "inb_"))):
+            continue
+        for x in r.get("expr", []):
+            if "counter" in x:
+                res[(r["chain"], r.get("comment", ""))] = x["counter"].get("bytes", 0)
+                break
+    return res
+
+
+def f_acct_before(ctx):
+    if ctx.node in MS.DUTS:
+        ctx.data["acct"] = rule_bytes()
+
+
+def f_acct_after(ctx):
+    t, n = ctx.t, ctx.node
+    if n not in MS.DUTS:
+        return
+    before = ctx.data.get("acct", {})
+    after = rule_bytes()
+    moved = sum(max(0, after.get(k, 0) - before.get(k, 0)) for k in after)
+    ctx.data["acct_moved"] = moved
+    if n == "hostc":   # the rig-2 site carries the traffic whichever way the rig-1 and sa pairs fail over: its rules must have counted it
+        t.rec(f"{ctx.phase}.acct", "PASS" if moved > 0 else "FAIL",
+              f"hostc's VPN policy rules counted {moved / 1e6:.1f} MB during the traffic test (dmz_vpn_rule_bytes_total)")
+    else:
+        t.rec(f"{ctx.phase}.acct.{n}", "PASS", f"{n}: the VPN policy rules counted {moved / 1e6:.1f} MB during the traffic test (information)")
+
+
 def blocks_for(phase):
     """The setup blocks of phase M (the mesh comes up and passes its checks) and then the failover blocks."""
     setup = [b for b in MS.blocks() if b.name != "m-harness"]
     failover = [
+        Block(f"{phase.lower()}-acct0", {n: f_acct_before for n in list(MS.DUTS)}, timeout=120),
         Block(f"{phase.lower()}-iperf", {n: f_iperf_srv for n in CLIENTS}, timeout=180),
         Block(f"{phase.lower()}-flows", {n: f_flows for n in CLIENTS}, timeout=300),
         Block(f"{phase.lower()}-settle", {n: f_settle for n in list(MS.DUTS) + CLIENTS}, timeout=SETTLE_SECONDS + 300),
@@ -172,6 +212,7 @@ def blocks_for(phase):
         Block(f"{phase.lower()}-settle2", {n: f_settle for n in list(MS.DUTS) + CLIENTS}, timeout=SETTLE_SECONDS + 300),
         Block(f"{phase.lower()}-handshakes", {n: f_handshakes for n in MASTERS.values()}, timeout=300),
         Block(f"{phase.lower()}-verify", {n: f_verify for n in CLIENTS}, timeout=FLOW_SECONDS + 900),
+        Block(f"{phase.lower()}-acct1", {n: f_acct_after for n in list(MS.DUTS)}, timeout=180),
         Block(f"{phase.lower()}-doctor", {n: f_doctor for n in MASTERS.values()}, timeout=300),
         Block(f"{phase.lower()}-harness", {"cliw": MS.m_harness}, timeout=300),
     ]
