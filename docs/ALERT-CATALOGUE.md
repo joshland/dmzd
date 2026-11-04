@@ -9,8 +9,9 @@ only place that raises them.
 | AL-WG-1 | problem | critical | a tunnel's private key is missing (`/etc/dmz/wg/<tunnel>/private.key`): the tunnel cannot come up | 0 | restore the key from the HA peer (`dmzctl bootstrap --join`) or make a new one with `dmzctl vpn key` on the node that owns the tunnel |
 | AL-WG-2 | problem | critical | a tunnel's private key is not mode 0600: other users on the node can read it | 0 | `chmod 0600` and `chown root:root` the file, then check nothing else has read it (a key that was readable may be compromised) |
 | AL-WG-3 | problem | warning | a tunnel's public key is missing (`public.key`): the peers cannot be given it | 0 | recreate it from the private key (`wg pubkey`) and check it against the peer |
+| AL-SYS-1 | problem | critical | a `sysctl.dangerous` key that overrides a core feature (Q-CFG-4 rule 3) is in effect | 0 | remove the key from `sysctl.dangerous`, or accept the risk knowingly; the subject is the key |
 
-The daemon's alert engine raises AL-WG-1 to 3 on every collection (`internal/api/keys.go` keyRule), so they show in `dmzctl alerts`, the metrics
+The daemon's alert engine raises AL-SYS-1 and AL-WG-1 to 3 on every collection (`internal/api/keys.go` keyRule), so they show in `dmzctl alerts`, the metrics
 (`dmz_alert_firing`) and the journal. `dmzctl doctor` runs the same conditions (`internal/alerts/keys.go`): AL-WG-1 and 2 are defects (exit 2), AL-WG-3 and AL-HA-11 are warnings (exit 1).
 
 AL-HA-11 is raised by the engine on an HA node whose peer answers, after its 60 s hold, from the peer's public-key digests (cached for 60 s).

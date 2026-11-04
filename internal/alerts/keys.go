@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 // The tunnel-key conditions (docs/ALERT-CATALOGUE.md, Q-HA-8, Q-CLI-14). They are plain functions of the key files and the peer's digests, so the daemon's
@@ -64,6 +66,19 @@ func HAKeyConds(names []string, local, peer map[string]string, peerErr error) []
 			out = append(out, Cond{ID: "AL-HA-11", Subject: name, Class: Problem, Severity: "warning", For: KeyDiffHold,
 				Req: "Q-HA-8", Reason: "the public key of tunnel " + name + " differs from the HA peer's: this may be malfeasance or a DR leftover, so fix it by hand"})
 		}
+	}
+	return out
+}
+
+// SysctlConds returns AL-SYS-1 for each dangerous sysctl key that overrides a core feature (Q-CFG-4 rule 3); other dangerous keys raise nothing.
+func SysctlConds(act []sysctl.Active) []Cond {
+	var out []Cond
+	for _, a := range act {
+		if a.Severity != sysctl.SevCritical {
+			continue
+		}
+		out = append(out, Cond{ID: "AL-SYS-1", Subject: a.Key, Class: Problem, Severity: "critical", Req: "Q-CFG-4",
+			Reason: fmt.Sprintf("the dangerous sysctl override %s=%v alters a core feature of the firewall", a.Key, a.Value)})
 	}
 	return out
 }

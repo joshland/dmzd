@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 // Handler serves the API (docs/design/overlay-api-v2.md S2). Errors are JSON `{"error": "...", "errors": [...]}` with a status that says whose fault it was.
@@ -93,7 +94,13 @@ func Handler(s *Service) http.Handler {
 		reply(w, 200, map[string]any{"rolled_back": true})
 	})
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, map[string]any{"version": s.Version, "pending": s.Mgr.Status()})
+		st := map[string]any{"version": s.Version, "pending": s.Mgr.Status()}
+		if m, err := s.currentModel(); err == nil { // Q-CFG-4: the dangerous sysctl keys in effect
+			if d := sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts); len(d) > 0 {
+				st["sysctl_dangerous"] = d
+			}
+		}
+		reply(w, 200, st)
 	})
 	mux.HandleFunc("GET /v1/sync/shared", func(w http.ResponseWriter, r *http.Request) {
 		sh, err := s.SharedNow()

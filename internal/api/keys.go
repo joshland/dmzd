@@ -17,6 +17,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 // DoctorReport builds the `dmzctl doctor` report for a config path (set by internal/ctl/doctor; nil when that package is not linked).
@@ -69,6 +70,7 @@ func (s *Service) keyRule() alerts.Rule {
 			names = append(names, t.Name)
 		}
 		out := alerts.WGKeyConds(kts)
+		out = append(out, alerts.SysctlConds(sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts))...)
 		if m.Ha != nil && m.Admin != nil && m.Admin.PeerAPI != nil {
 			local, lerr := PublicKeyDigests(s.ConfigPath)
 			if lerr == nil {

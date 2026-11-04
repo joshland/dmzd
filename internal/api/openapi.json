@@ -133,7 +133,7 @@
         "summary": "version and the apply that waits for its confirm",
         "responses": {
           "200": {
-            "description": "{version, pending}"
+            "description": "{version, pending, sysctl_dangerous?: [{key, value, severity}] (Q-CFG-4)}"
           }
         },
         "x-scope": "read"

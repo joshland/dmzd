@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 func writeKey(t *testing.T, dir, name string, mode os.FileMode) string {
@@ -119,5 +120,13 @@ func TestWGKeyAlertThroughEngine(t *testing.T) {
 	e.Eval(&metrics.Snapshot{Time: now.Add(time.Minute)})
 	if got := e.List(false); len(got) != 0 {
 		t.Fatalf("after the fix the alert should resolve: %+v", got)
+	}
+}
+
+func TestSysctlConds_QCFG4(t *testing.T) {
+	act := []sysctl.Active{{Key: "a", Value: 0, Severity: sysctl.SevCritical}, {Key: "b", Value: 1, Severity: sysctl.SevWarning}}
+	got := SysctlConds(act)
+	if len(got) != 1 || got[0].ID != "AL-SYS-1" || got[0].Subject != "a" || got[0].Severity != "critical" {
+		t.Errorf("got %+v", got)
 	}
 }

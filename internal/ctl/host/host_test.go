@@ -15,6 +15,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 const twoNics = `[
@@ -230,5 +231,17 @@ func TestOsIsArch(t *testing.T) {
 		if got := osIsArch(in); got != want {
 			t.Errorf("%q: %v", in, got)
 		}
+	}
+}
+
+func TestSysctlRows_QCFG4(t *testing.T) {
+	m := &model.Model{Sysctl: &sysctl.Section{Dangerous: map[string]any{"a": 0, "b": 1}}, SysctlAlerts: []sysctl.Finding{
+		{Path: "sysctl.dangerous", Key: "a", Severity: sysctl.SevCritical}, {Path: "sysctl.dangerous", Key: "b", Severity: sysctl.SevWarning}}}
+	rows := SysctlRows(m)
+	if len(rows) != 2 || rows[0].Level != "warn" || !strings.Contains(rows[0].Detail, "CRITICAL") || !strings.Contains(rows[0].Detail, "a=0") || !strings.Contains(rows[1].Detail, "b=1") {
+		t.Errorf("rows %+v", rows)
+	}
+	if got := SysctlRows(&model.Model{}); got != nil {
+		t.Errorf("no section: %+v", got)
 	}
 }

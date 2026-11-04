@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 func init() { cli.Register(Spec()) }
@@ -111,6 +112,9 @@ func Rows(c *cli.Ctx, path string) []Row {
 			add("FIX", "gateway.yml", path+" is invalid: dmzctl validate")
 		} else {
 			add("ok", "gateway.yml", path+" is valid")
+		}
+		if m, merr := model.Resolve(cfg); merr == nil {
+			rows = append(rows, SysctlRows(m)...)
 		}
 	}
 	return rows
@@ -312,4 +316,27 @@ func runConfirm(c *cli.Ctx, a *cli.Args) int {
 	}
 	c.Println("Confirmed. NetworkManager is masked; dmzd manages the interfaces.")
 	return 0
+}
+
+// SysctlRows is the Q-CFG-4 doctor row: the dangerous sysctl keys in effect. Both rows are warn: FIX would fail `host check` and a dangerous key never
+// blocks (Q-CFG-4 rule 3). A critical one (a core feature) is marked CRITICAL in its own row. No row when there are none.
+func SysctlRows(m *model.Model) []Row {
+	act := sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts)
+	var crit, warn []string
+	for _, a := range act {
+		s := fmt.Sprintf("%s=%v", a.Key, a.Value)
+		if a.Severity == sysctl.SevCritical {
+			crit = append(crit, s)
+		} else {
+			warn = append(warn, s)
+		}
+	}
+	var rows []Row
+	if len(crit) > 0 {
+		rows = append(rows, Row{"warn", "sysctl", "CRITICAL: dangerous override of a core feature in effect: " + strings.Join(crit, ", ")})
+	}
+	if len(warn) > 0 {
+		rows = append(rows, Row{"warn", "sysctl", "dangerous override in effect: " + strings.Join(warn, ", ")})
+	}
+	return rows
 }

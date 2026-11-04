@@ -11,6 +11,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
@@ -115,6 +116,14 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	if err != nil {
 		failed = 1
 	}
+	if o.Check { // Q-CFG-4: the sysctl findings and one line per dangerous key
+		for _, l := range sysctl.Lines(m.SysctlWarnings, m.SysctlAlerts) {
+			fmt.Fprintln(c.Stdout, l)
+		}
+		for _, l := range sysctl.PlanLines(sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts)) {
+			fmt.Fprintln(c.Stdout, l)
+		}
+	}
 	// An Ansible-style recap line: the rig suites read `changed=<n>` to check that a second apply changes nothing (R-APPLY-47).
 	fmt.Fprintf(c.Stdout, "localhost                  : ok=%d    changed=%d    unreachable=0    failed=%d    skipped=0    rescued=0    ignored=0\n",
 		len(rep.Changes)+1, len(rep.Changes), failed)
@@ -204,6 +213,9 @@ func runValidate(c *Ctx, a *Args) int {
 	}
 	for _, w := range Warnings(m) {
 		c.Printf("warning: %s\n", w)
+	}
+	for _, l := range sysctl.Lines(m.SysctlWarnings, m.SysctlAlerts) { // Q-CFG-4: never blocks
+		c.Println(l)
 	}
 	return 0
 }
