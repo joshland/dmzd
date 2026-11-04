@@ -518,6 +518,7 @@ func TestLinkOverlayKey_QHA9(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = fsys.WriteFile("/var/lib/dmz/ha/pair.key", []byte("KEY1\n"), 0o600)
+	fsys.Groups["systemd-network"] = true
 	e, fsys, _ := newEnvOn(t, fsys, p, Extras{LinkOverlayKey: "/var/lib/dmz/ha/pair.key"}, nil)
 	apply(t, e)
 	got, err := fsys.ReadFile("/etc/dmz/ha/wgha0.key")
@@ -526,6 +527,10 @@ func TestLinkOverlayKey_QHA9(t *testing.T) {
 	}
 	if fi, _ := fsys.Lstat("/etc/dmz/ha/wgha0.key"); fi.Mode != 0o640 {
 		t.Errorf("mode %o", fi.Mode)
+	}
+	// networkd (user systemd-network) must traverse the key directory (run 106: wgha0 was never created)
+	if fi, _ := fsys.Lstat("/etc/dmz/ha"); e.Opt.SetOwner && fi.Group != "systemd-network" {
+		t.Errorf("key dir group %q", fi.Group)
 	}
 	_ = fsys.WriteFile("/var/lib/dmz/ha/pair.key", []byte("KEY2\n"), 0o600)
 	e, fsys, _ = newEnvOn(t, fsys, p, Extras{LinkOverlayKey: "/var/lib/dmz/ha/pair.key"}, nil)

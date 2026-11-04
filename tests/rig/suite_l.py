@@ -228,10 +228,17 @@ def l8_apply(ctx):
 
 def l8(ctx):
     t, me = ctx.t, ctx.node
-    addr = L.sh(f"ip -6 -o addr show dev {OVL_IF}")[1]
-    peer = inner_peer(addr)
+    for _ in range(8):                                                  # networkd creates the netdev asynchronously after `networkctl reload`
+        addr = L.sh(f"ip -6 -o addr show dev {OVL_IF}")[1]
+        peer = inner_peer(addr)
+        if peer:
+            break
+        time.sleep(2)
     t.rec("L8.up", "PASS" if peer else "FAIL", f"{me} {OVL_IF} has an inner ULA /126: {addr.strip()[:120]!r}")
     if not peer:
+        diag = ("ls -l /etc/systemd/network | grep wgha; for f in /etc/systemd/network/*-dmz-wgha.*; do echo \"== $f\"; sed 's/^PrivateKey=.*/PrivateKey=<redacted>/' $f; done; "
+                f"networkctl status {OVL_IF} --no-pager; journalctl -u systemd-networkd -n 30 --no-pager; ls -ld /etc/dmz /etc/dmz/ha; ls -l /etc/dmz/ha; cat {PIN_FILE}")
+        print(f"--- {me} diagnostics:\n{L.sh(diag, timeout=60)[1][-4000:]}", flush=True)
         print(f"--- {me} networkctl {OVL_IF}:\n{L.sh(f'networkctl status {OVL_IF} --no-pager; wg show {OVL_IF}')[1][-1500:]}", flush=True)
         return
     for _ in range(12):                                                 # the keepalive (5 s) opens the tunnel; allow a minute

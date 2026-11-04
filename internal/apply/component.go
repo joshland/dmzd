@@ -353,6 +353,9 @@ func (e *Engine) adminKeys(ctx context.Context) error {
 	if err := e.FS.MkdirMode("/etc/dmz/admin", 0o750); err != nil {
 		return fail("cannot create /etc/dmz/admin: %v", err)
 	}
+	if e.Opt.SetOwner && e.FS.HasGroup("systemd-network") {
+		_ = e.FS.Chown("/etc/dmz/admin", "root", "systemd-network")
+	}
 	for _, priv := range e.in.Extras.AdminKeys {
 		pub := strings.TrimSuffix(priv, ".key") + ".pub"
 		if _, err := e.FS.Lstat(priv); notExist(err) {
@@ -387,6 +390,9 @@ func (e *Engine) linkOverlayKey() error {
 	}
 	if err := e.FS.MkdirMode("/etc/dmz/ha", 0o750); err != nil {
 		return fail("cannot create /etc/dmz/ha: %v", err)
+	}
+	if e.Opt.SetOwner && e.FS.HasGroup("systemd-network") { // networkd runs as systemd-network: it must be able to traverse the directory to read the key
+		_ = e.FS.Chown("/etc/dmz/ha", "root", "systemd-network")
 	}
 	if err := e.FS.WriteFile(dst, src, 0o640); err != nil {
 		return fail("cannot write %s: %v", dst, err)

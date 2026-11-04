@@ -5,4 +5,4 @@
 package version
 
 // Version is the build version (CLAUDE.md, Versioning). It is a var so that a release build can override it with -ldflags -X.
-var Version = "1.20.0"
+var Version = "1.20.1"
