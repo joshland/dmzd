@@ -20,7 +20,7 @@ func TestObs_QHA9_RSW24_LLPathCountsAsAlivePeer(t *testing.T) {
 		o     Obs
 		class string
 	}{
-		{"LL alone", Obs{LL: llUpState()}, "up"},
+		{"LL alone: v4 transport (VRRP) lost, peer alive", Obs{LL: llUpState()}, "link_down"},
 		{"LL down, LAN up", Obs{LL: llDownState(), LANPing: true}, "link_down"},
 		{"all paths down", Obs{LL: llDownState()}, "dead"},
 		{"mode v4, nothing", Obs{}, "dead"},
@@ -35,9 +35,15 @@ func TestObs_QHA9_RSW24_LLPathCountsAsAlivePeer(t *testing.T) {
 func TestRuntime_QHA9_RSW24_AStandbyNeverBecomesActiveBesideALiveLLPath(t *testing.T) {
 	m := readyMachine(t, "secondary")
 	run1(m, 4, 10, Obs{Peer: peerActive(), VRRP: "BACKUP"})
-	// ICMP and /state are gone but the LL path hears the peer: the LAN-only "link down" verdict must not fire.
+	// ICMP and /state (v4, VRRP's transport) are gone but the LL path hears the peer: held, never active beside it (run 100, L4).
 	run1(m, 11, 14, Obs{LL: llUpState(), LANPing: true, VRRP: "BACKUP"})
-	at(t, m, "ready", false)
+	at(t, m, "link_down", true)
+	m = readyMachine(t, "secondary")
+	run1(m, 4, 10, Obs{Peer: peerActive(), VRRP: "BACKUP"})
+	run1(m, 11, 14, Obs{LL: llUpState(), VRRP: "BACKUP"})
+	at(t, m, "link_down", true)
+	m = readyMachine(t, "secondary")
+	run1(m, 4, 10, Obs{Peer: peerActive(), VRRP: "BACKUP"})
 	// every path down and the peer alive only on the LAN: link down, as before.
 	run1(m, 15, 16, Obs{LL: llDownState(), LANPing: true, VRRP: "BACKUP"})
 	at(t, m, "link_down", true)

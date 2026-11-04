@@ -368,10 +368,44 @@ func TestPath_QHA10_MismatchPathIsNotUp(t *testing.T) {
 	if v := p.Verdict(); v.Up || !strings.Contains(v.Reason, "pin") {
 		t.Fatalf("mismatching key must be down: %+v", v)
 	}
+	if p.PinState() != "mismatch" || p.KeyBearingAllowed() {
+		t.Fatalf("mismatch: state %s (run 100: it said pinned from the old key)", p.PinState())
+	}
 	back := mkPeer("KEY-B", 4)
 	p.Handle(back.Hello(), "fe80::2")
 	p.Handle(back.Heartbeat(), "fe80::2")
 	if !p.Verdict().Up {
 		t.Fatalf("restored: %+v", p.Verdict())
+	}
+}
+
+// Run 100 (L2, L3, L6): a restarted peer learns our key only from a hello, and a node that knows its peer sent heartbeats only: the restarted node stayed
+// `silent` for good. A known peer whose key is unknown (or every few ticks) now gets a unicast hello too.
+func TestPath_QHA10_RestartedPeerRelearnsTheKey(t *testing.T) {
+	c := newClock()
+	a := NewPath(Config{Key: key, Node: "a", Pair: "51", Iface: "ha0", Boot: 1, Pub: "KEY-A", Pin: "KEY-B", Now: c.Now})
+	b := NewPath(Config{Key: key, Node: "b", Pair: "51", Iface: "ha0", Boot: 2, Pub: "KEY-B", Pin: "KEY-A", Now: c.Now})
+	ta, tb := newPipes()
+	tick := func(x, y *Path, tx, ty *pipe) {
+		c.add(time.Second)
+		_ = x.Step(tx)
+		_ = y.Step(ty)
+		for i := 0; i < 6; i++ {
+			_ = x.Pump(tx, 0)
+			_ = y.Pump(ty, 0)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		tick(a, b, ta, tb)
+	}
+	if a.PinState() != "pinned" || b.PinState() != "pinned" {
+		t.Fatalf("before the restart: a %s b %s", a.PinState(), b.PinState())
+	}
+	b = NewPath(Config{Key: key, Node: "b", Pair: "51", Iface: "ha0", Boot: 9, Pub: "KEY-B", Pin: "KEY-A", Now: c.Now}) // b restarts
+	for i := 0; i < 8; i++ {
+		tick(a, b, ta, tb)
+	}
+	if b.PinState() != "pinned" || !b.Verdict().Up || a.PinState() != "pinned" {
+		t.Fatalf("after b restarted: b %s up %v, a %s", b.PinState(), b.Verdict().Up, a.PinState())
 	}
 }

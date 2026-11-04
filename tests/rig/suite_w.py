@@ -829,14 +829,18 @@ def dut_checks(ctx, label, new, before, seen, act_at, pivots):
 
 def stats_flow(name, label):
     def start(ctx):
-        th = Flow(NS)
-        th.start()
-        ctx.threads.append(th)
-        ctx.data[name] = th
-        for _ in range(16):             # the first echo can wait on a SYN retransmit (phase L run 96: none in 4 s); fail only after 16 s
-            time.sleep(1)
-            if th.sent > 1 or th.failed:
+        for attempt in range(2):        # run 100 (L): the first connect right after the L4/L5 cuts timed out once; one more try, the verdict is the last
+            th = Flow(NS)
+            th.start()
+            ctx.threads.append(th)
+            ctx.data[name] = th
+            for _ in range(16):         # the first echo can wait on a SYN retransmit (phase L run 96: none in 4 s); fail only after 16 s
+                time.sleep(1)
+                if th.sent > 1 or th.failed:
+                    break
+            if th.sent > 1 and not th.failed:
                 break
+            th.stop()
         ctx.t.rec(f"{label}.flow-start", "PASS" if th.is_alive() and not th.failed and th.sent > 1 else "FAIL",
                   f"a TCP session to {TARGET}:9002 through the pair's NAT: {th.sent} echoes {th.failed or ''}")
 

@@ -109,8 +109,8 @@ func TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive(t *testing.T) {
 	if st[1].Iface != "lan0" || st[1].Up || st[1].Reason != "no link-local address" {
 		t.Fatalf("lan0 is down for its own reason: %+v", st[1])
 	}
-	// the guard counts it: an LL path alone is a live peer, and with the injected clock past the timeout every path is down
-	if c := (ha.Obs{LL: st}).Class(); c != "up" {
+	// the guard counts it: an LL path alone is a live peer beside a dead v4 link (VRRP): held, link_down (R-SW-9), and with the injected clock past the timeout every path is down
+	if c := (ha.Obs{LL: st}).Class(); c != "link_down" {
 		t.Fatalf("class %s", c)
 	}
 	mu.Lock()

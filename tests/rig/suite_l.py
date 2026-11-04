@@ -11,7 +11,7 @@ heartbeat on the HA link ens20 and the LAN ens19, next to keepalived's v4 transp
     L6  every path is cut (the node dies, as SW5): the standby takes over within the formula's limit (30 s); back, then 60 s without a pivot (no flapping)
     L7  the HA interface has addr_gen_mode 0, accept_ra 0, forwarding 0 and IPv6 on (Q-CFG-4, automatic for linklocal)
 
-Everything runs on both nodes at once (blocks are barriers), as in W. Block ids: sw0 fixture apply sw1 clients settle l1 l2 l2-settle l3 l3-settle l4 l5
+Everything runs on both nodes at once (blocks are barriers), as in W. Block ids: sw0 fixture apply sw1 clients settle l1 l2 l2-settle l3 l3-settle l4 l4-settle l5
 l6-flow l6-hard l6-ready l6-back l7 final. `only L: l1 l7` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig:
 tests/test_rig_suite.py (PhaseL) runs the pure judges and the wiring.
 """
@@ -337,6 +337,7 @@ def blocks():
         G("l3-after", {"dut": l3_after}, 240),
         G("l3-settle", {"dut": l_settle("L3.post")}, 420),
         G("l4", {"dut": l4}, 240),
+        G("l4-settle", {"dut": l_settle("L4.post")}, 420),     # run 100: L5 started while hostb still held the WAN from the L4 split
         G("l5", {"dut": l5}, 240),
         G("l5-settle", {"dut": l_settle("L5.post")}, 420),
         # L6: every path cut = the node dies (as SW5); the limit is the formula's

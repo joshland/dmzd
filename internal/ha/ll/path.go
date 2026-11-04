@@ -14,6 +14,9 @@ import (
 )
 
 // Defaults (Q-HA-9): one heartbeat a second, the path is down after three silent intervals.
+// helloEvery: a hello (with the pair key) goes to a known peer every this many ticks, so a restarted peer relearns the key.
+const helloEvery = 5
+
 const (
 	DefaultInterval = time.Second
 	DefaultPort     = 7946
@@ -61,9 +64,10 @@ type Config struct {
 
 // Path is the protocol state of one interface, without sockets.
 type Path struct {
-	cfg Config
-	mu  sync.Mutex
-	seq uint64
+	cfg   Config
+	mu    sync.Mutex
+	seq   uint64
+	steps int
 
 	peerNode    string
 	peerBoot    uint64
@@ -177,10 +181,18 @@ func (p *Path) PeerKey() string {
 }
 
 // PinState is the peer's key against the pin (Q-HA-10).
-func (p *Path) PinState() pairing.PinState { return pairing.Check(p.cfg.Pin, p.PeerKey()) }
+func (p *Path) PinState() pairing.PinState {
+	p.mu.Lock()
+	mm := p.keyMismatch
+	p.mu.Unlock()
+	if mm {
+		return pairing.Mismatch // the refused hello is not remembered, but the path must say so
+	}
+	return pairing.Check(p.cfg.Pin, p.PeerKey())
+}
 
 // KeyBearingAllowed is the gate for key-bearing state (the overlay): true only for a pinned peer that advertised exactly the pinned key.
-func (p *Path) KeyBearingAllowed() bool { return pairing.KeyBearingAllowed(p.cfg.Pin, p.PeerKey()) }
+func (p *Path) KeyBearingAllowed() bool { return p.PinState() == pairing.Pinned }
 
 // Verdict is the path's state at the injected clock's now.
 func (p *Path) Verdict() Verdict {
@@ -206,15 +218,21 @@ func (p *Path) Verdict() Verdict {
 // Step is one tick of the loop: send a hello while the peer is unknown, otherwise a heartbeat to it; then drain what arrives for up to Interval.
 func (p *Path) Step(tr Transport) error {
 	p.mu.Lock()
-	peer := p.peerLL
+	peer, pub := p.peerLL, p.peerPub
+	p.steps++
+	again := p.steps%helloEvery == 0
 	p.mu.Unlock()
-	var err error
 	if peer == "" {
-		err = tr.Send("", p.Hello())
-	} else {
-		err = tr.Send(peer, p.Heartbeat())
+		return tr.Send("", p.Hello())
 	}
-	return err
+	// A heartbeat carries no key. A peer that restarted answers our heartbeats but only learns our key from a hello, and we only learn its key from its
+	// hello (it sends them while it does not know us): while the peer's key is not the pin, and every helloEvery ticks, a unicast hello goes out too.
+	if p.cfg.Pin != "" && pub != p.cfg.Pin || again {
+		if err := tr.Send(peer, p.Hello()); err != nil {
+			return err
+		}
+	}
+	return tr.Send(peer, p.Heartbeat())
 }
 
 // Pump handles one received datagram (or a timeout) and answers a hello at once. It returns nil on a timeout.

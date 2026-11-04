@@ -113,7 +113,9 @@ type Obs struct {
 	LL          []LLState // link-local paths (Q-HA-9, R-SW-24); nil unless ha.link.mode is linklocal
 }
 
-func (o Obs) haUp() bool { return o.Peer != nil || o.HAPing || o.llUp() }
+// haUp is the v4 HA link: keepalived's VRRP adverts travel on it, so a node may be released (go active when the peer is gone) only while it works.
+// A live LL path with a dead v4 link is a live peer beside a broken VRRP transport: the node is held (link_down), never active beside it (R-SW-9, Q-HA-9).
+func (o Obs) haUp() bool { return o.Peer != nil || o.HAPing }
 
 // llUp is true when any link-local path hears the peer (Q-HA-9, R-SW-24): a live LL path is a live peer.
 func (o Obs) llUp() bool {
@@ -159,7 +161,7 @@ func (o Obs) Class() string {
 		return "active"
 	case o.haUp():
 		return "up"
-	case o.LANPing:
+	case o.LANPing || o.llUp():
 		return "link_down"
 	}
 	return "dead"
@@ -371,7 +373,7 @@ func (m *Machine) sync(now float64, o Obs) {
 
 // runtime is R-SW-9 and the takeback rules (11.5), for a node that is released and synced.
 func (m *Machine) runtime(now float64, o Obs) {
-	if o.VRRP != "MASTER" && !o.haUp() && o.LANPing {
+	if o.VRRP != "MASTER" && !o.haUp() && (o.LANPing || o.llUp()) {
 		m.goTo(now, PhaseLinkDown, true, "ha link down, peer alive on lan")
 		return
 	}

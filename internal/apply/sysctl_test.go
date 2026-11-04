@@ -90,7 +90,7 @@ func TestSysctlApply_QCFG4(t *testing.T) {
 func TestSysctlLater_QCFG4(t *testing.T) {
 	content := sysSect + "-net.ipv6.conf.ha0.accept_ra = 0\n-net.ipv6.conf.wan0.accept_ra = 0\n"
 	e, _, run := newEnv(t, sysPlan(content), Extras{}, nil)
-	run.On(`^ip link show dev ha0`, Result{Code: 1})
+	run.On(`^ip link show dev ha0`, Result{Code: 1}, Result{}) // missing at the first look, up when the later step looks
 	r := apply(t, e)
 	got := run.Ran("sysctl -e -w")
 	if len(got) != 1 || !strings.Contains(got[0], "net.ipv6.conf.ha0.accept_ra=0") || strings.Contains(got[0], "wan0") {
@@ -98,6 +98,14 @@ func TestSysctlLater_QCFG4(t *testing.T) {
 	}
 	if len(r.Sysctl) == 0 {
 		t.Errorf("no plan note")
+	}
+	// a link that is still missing after the apply (wan0 on a standby) writes nothing and reports no change (run 100, L.apply.second)
+	e, _, run = newEnv(t, sysPlan(content), Extras{}, nil)
+	run.On(`^ip link show dev ha0`, Result{Code: 1})
+	run.On(`^ip link show dev wan0`, Result{Code: 1})
+	apply(t, e)
+	if got := run.Ran("sysctl -e -w"); len(got) != 0 {
+		t.Errorf("keys of a missing link written: %v", got)
 	}
 	// no per-interface keys: no extra step
 	e, _, run = newEnv(t, sysPlan(sysSect), Extras{}, nil)

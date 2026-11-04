@@ -215,6 +215,21 @@ func (e *Engine) sysctlRestoreStep(ctx context.Context) {
 
 // sysctlLaterStep runs once the links are up.
 func (e *Engine) sysctlLaterStep(ctx context.Context) {
-	e.sysctlWrite(ctx, "the per-interface keys of the new links", e.sysctlLater)
+	// Only interfaces that exist now: a link the HA guard creates later (wan0 on a standby) has nothing to write, and the unchanged second apply must
+	// report no change (run 100, L.apply.second).
+	var kv []string
+	exists := map[string]bool{}
+	for _, k := range e.sysctlLater {
+		_, ifn, _ := sysctl.Lookup(strings.SplitN(k, "=", 2)[0])
+		ok, seen := exists[ifn]
+		if !seen {
+			ok = !e.live() || e.run(ctx, "ip", "link", "show", "dev", ifn).OK()
+			exists[ifn] = ok
+		}
+		if ok {
+			kv = append(kv, k)
+		}
+	}
+	e.sysctlWrite(ctx, "the per-interface keys of the new links", kv)
 	e.sysctlLater = nil
 }
