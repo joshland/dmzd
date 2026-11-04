@@ -28,6 +28,8 @@ type Finding struct {
 type Result struct {
 	Errors []Finding
 	Alerts []Finding
+	// Warnings are the silenceable TunableWarn warnings (Severity "warning"); they do not block the apply.
+	Warnings []Finding
 }
 
 // toInt converts a decoded YAML/JSON scalar to an integer; bool is accepted for 0/1 keys by the caller.
@@ -84,6 +86,10 @@ func checkValue(e Entry, v any) string {
 // Validate checks the section. known tells whether an interface name exists (nil accepts any).
 func Validate(s Section, known func(ifname string) bool) Result {
 	var r Result
+	silenced := map[string]bool{}
+	for _, k := range s.Silence {
+		silenced[k] = true
+	}
 	add := func(f Finding) {
 		if f.Severity == SevError {
 			r.Errors = append(r.Errors, f)
@@ -104,7 +110,23 @@ func Validate(s Section, known func(ifname string) bool) Result {
 		default:
 			if m := checkValue(e, v); m != "" {
 				add(Finding{path, k, fmt.Sprintf("sysctl: %s %s", k, m), e.Requirement, SevError})
+			} else if e.Group == TunableWarn && !silenced[k] {
+				msg := fmt.Sprintf("sysctl: %s is set away from its default (%s); list it under sysctl.silence to switch this warning off", k, e.Description)
+				if strings.Contains(e.Description, "monitor.detail") {
+					msg = fmt.Sprintf("sysctl: %s is set away from its default; monitor.detail overrides the value where it applies; list it under sysctl.silence to switch this warning off", k)
+				}
+				r.Warnings = append(r.Warnings, Finding{path, k, msg, e.Requirement, SevWarning})
 			}
+		}
+	}
+	for _, k := range s.Silence {
+		e, _, ok := Lookup(k)
+		_, dang := s.Dangerous[k]
+		switch {
+		case !ok:
+			add(Finding{"sysctl.silence", k, fmt.Sprintf("sysctl.silence: %s is not in the catalogue", k), "Q-CFG-4", SevError})
+		case dang || e.Group != TunableWarn || e.Core || e.PerInterface():
+			add(Finding{"sysctl.silence", k, fmt.Sprintf("sysctl.silence: %s: this warning cannot be silenced", k), "Q-CFG-4", SevError})
 		}
 	}
 	for name, is := range s.Interfaces {
@@ -138,6 +160,7 @@ func Validate(s Section, known func(ifname string) bool) Result {
 	}
 	sortFindings(r.Errors)
 	sortFindings(r.Alerts)
+	sortFindings(r.Warnings)
 	return r
 }
 
@@ -154,20 +177,25 @@ func sortFindings(f []Finding) {
 type Setting struct {
 	Key    string
 	Value  any
-	Source string // "admin", "default" or "dangerous"
+	Source string // "admin", "default", "feature" (a config-dependent override) or "dangerous"
 }
 
 // Effective lists every catalogue key with the admin's value or the default (Q-CFG-4 rule 5), then the dangerous keys,
-// which win by coming last. Per-interface entries exist only for interfaces named in the section. The section is assumed valid.
-func Effective(s Section) []Setting {
+// which win by coming last. overrides carries the config-dependent values a feature fixes (rp_filter 2 with bird,
+// nf_conntrack_tcp_loose 1 with HA, disable_ipv6 1 without IPv6): they replace the catalogue default, and beat an admin value
+// only on a critical key (a tunable key keeps the admin's value). Per-interface entries exist only for interfaces named in the section. The section is assumed valid.
+func Effective(s Section, overrides map[string]any) []Setting {
 	var out []Setting
 	for _, e := range Catalogue {
 		if e.PerInterface() {
 			continue
 		}
-		if v, ok := s.Tuning[e.Key]; ok {
+		ov, hasOv := overrides[e.Key]
+		if v, ok := s.Tuning[e.Key]; ok && !(hasOv && e.Group == Critical) {
 			n, _, _ := toInt(v)
 			out = append(out, Setting{e.Key, n, "admin"})
+		} else if hasOv {
+			out = append(out, Setting{e.Key, ov, "feature"})
 		} else {
 			out = append(out, Setting{e.Key, e.Default, "default"})
 		}

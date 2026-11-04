@@ -6,7 +6,9 @@ package sysctl
 type Section struct {
 	Tuning     map[string]any              `yaml:"tuning,omitempty" json:"tuning,omitempty"`
 	Interfaces map[string]InterfaceSection `yaml:"interfaces,omitempty" json:"interfaces,omitempty"`
-	Dangerous  map[string]any              `yaml:"dangerous,omitempty" json:"dangerous,omitempty"`
+	// Silence lists TunableWarn keys whose warning is switched off; a core, critical or dangerous key cannot be silenced.
+	Silence   []string       `yaml:"silence,omitempty" json:"silence,omitempty"`
+	Dangerous map[string]any `yaml:"dangerous,omitempty" json:"dangerous,omitempty"`
 }
 
 // InterfaceSection holds the per-interface settings; absent (nil) fields take the catalogue default.

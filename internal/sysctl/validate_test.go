@@ -79,7 +79,7 @@ func TestEffective_QCFG4_DefaultsWrittenBack(t *testing.T) {
 		Dangerous:  map[string]any{"vm.swappiness": 1},
 	}
 	got := map[string]Setting{}
-	for _, st := range Effective(s) {
+	for _, st := range Effective(s, nil) {
 		got[st.Key] = st
 	}
 	want := map[string]Setting{
@@ -135,6 +135,119 @@ func TestCatalogue_QCFG4_CriticalIsCore(t *testing.T) {
 		}
 		if e.Requirement == "" {
 			t.Errorf("%s: no requirement", e.Key)
+		}
+	}
+}
+
+func TestValidate_QCFG4_TunableWarn(t *testing.T) {
+	cases := []struct {
+		key     string
+		val     any
+		monitor bool
+	}{
+		{"net.ipv4.icmp_echo_ignore_broadcasts", 0, false},
+		{"net.ipv4.tcp_syncookies", 0, false},
+		{"net.ipv6.conf.all.use_tempaddr", 2, false},
+		{"net.ipv6.conf.default.use_tempaddr", 1, false},
+		{"net.netfilter.nf_conntrack_acct", 1, true},
+		{"net.netfilter.nf_conntrack_timestamp", 1, true},
+	}
+	for _, tc := range cases {
+		t.Run("warns "+tc.key, func(t *testing.T) {
+			r := Validate(Section{Tuning: map[string]any{tc.key: tc.val}}, nil)
+			if len(r.Errors) != 0 || len(r.Alerts) != 0 || len(r.Warnings) != 1 {
+				t.Fatalf("%+v", r)
+			}
+			w := r.Warnings[0]
+			if w.Severity != SevWarning || w.Key != tc.key {
+				t.Errorf("%+v", w)
+			}
+			if tc.monitor && !strings.Contains(w.Message, "monitor.detail") {
+				t.Errorf("message lacks monitor.detail: %s", w.Message)
+			}
+			r = Validate(Section{Tuning: map[string]any{tc.key: tc.val}, Silence: []string{tc.key}}, nil)
+			if len(r.Errors)+len(r.Alerts)+len(r.Warnings) != 0 {
+				t.Errorf("silenced key still reports: %+v", r)
+			}
+		})
+	}
+	t.Run("out of range is an error, not a warning", func(t *testing.T) {
+		r := Validate(Section{Tuning: map[string]any{"net.ipv4.tcp_syncookies": 5}}, nil)
+		if len(r.Errors) != 1 || len(r.Warnings) != 0 {
+			t.Fatalf("%+v", r)
+		}
+	})
+}
+
+func TestValidate_QCFG4_Silence(t *testing.T) {
+	tests := []struct {
+		name string
+		s    Section
+		want string
+	}{
+		{"critical key", Section{Silence: []string{"net.ipv4.ip_forward"}}, "cannot be silenced"},
+		{"plain tunable key", Section{Silence: []string{"net.core.netdev_budget"}}, "cannot be silenced"},
+		{"unknown key", Section{Silence: []string{"vm.swappiness"}}, "not in the catalogue"},
+		{"key under dangerous", Section{Silence: []string{"net.ipv4.tcp_syncookies"}, Dangerous: map[string]any{"net.ipv4.tcp_syncookies": 0}}, "cannot be silenced"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := Validate(tc.s, nil)
+			if len(r.Errors) != 1 || !strings.Contains(r.Errors[0].Message, tc.want) {
+				t.Fatalf("%+v", r.Errors)
+			}
+		})
+	}
+	t.Run("silence never hides a dangerous alert", func(t *testing.T) {
+		r := Validate(Section{Silence: []string{"net.ipv4.tcp_syncookies"}, Dangerous: map[string]any{"net.ipv4.ip_forward": 0}}, nil)
+		if len(r.Alerts) != 1 || r.Alerts[0].Severity != SevCritical {
+			t.Fatalf("%+v", r)
+		}
+	})
+}
+
+func TestEffective_QCFG4_Overrides(t *testing.T) {
+	s := Section{Tuning: map[string]any{"net.core.netdev_budget": 900, "net.ipv4.tcp_syncookies": 0}}
+	ov := map[string]any{
+		"net.ipv4.conf.all.rp_filter": int64(2),
+		"net.core.netdev_budget":      int64(1234), // tunable: admin wins
+		"net.ipv4.tcp_syncookies":     int64(1),
+	}
+	got := map[string]Setting{}
+	for _, st := range Effective(s, ov) {
+		got[st.Key] = st
+	}
+	want := map[string]Setting{
+		"net.ipv4.conf.all.rp_filter": {"net.ipv4.conf.all.rp_filter", int64(2), "feature"},
+		"net.core.netdev_budget":      {"net.core.netdev_budget", int64(900), "admin"},
+		"net.ipv4.tcp_syncookies":     {"net.ipv4.tcp_syncookies", int64(0), "admin"},
+		"net.ipv4.ip_forward":         {"net.ipv4.ip_forward", int64(1), "default"},
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s = %+v, want %+v", k, got[k], w)
+		}
+	}
+	for _, st := range Effective(Section{Tuning: map[string]any{"net.ipv4.conf.all.rp_filter": 0}}, ov) {
+		if st.Key == "net.ipv4.conf.all.rp_filter" && st.Source != "feature" {
+			t.Errorf("critical override lost: %+v", st)
+		}
+	}
+}
+
+func TestEffective_QCFG4_OrderDeterministic(t *testing.T) {
+	s := Section{Dangerous: map[string]any{"b": 1, "a": 1}, Interfaces: map[string]InterfaceSection{"z0": {}, "a0": {}}}
+	ov := map[string]any{"net.ipv4.conf.all.rp_filter": 2, "net.netfilter.nf_conntrack_tcp_loose": 1}
+	first := Effective(s, ov)
+	for n := 0; n < 20; n++ {
+		got := Effective(s, ov)
+		if len(got) != len(first) {
+			t.Fatal("length differs")
+		}
+		for i := range got {
+			if got[i] != first[i] {
+				t.Fatalf("order differs at %d", i)
+			}
 		}
 	}
 }

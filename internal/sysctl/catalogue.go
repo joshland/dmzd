@@ -14,6 +14,8 @@ const (
 	Tunable Group = iota
 	// Critical keys are fixed by a requirement; only sysctl.dangerous may override them (Q-CFG-4).
 	Critical
+	// TunableWarn keys are tunable like Tunable ones but every use produces a warning, which sysctl.silence switches off (Q-CFG-4).
+	TunableWarn
 )
 
 // Type is the value type of a key.
@@ -60,25 +62,27 @@ var Catalogue = []Entry{
 	{Key: "net.ipv4.conf.default.accept_redirects", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "ICMP redirects are never accepted (new interfaces)", Requirement: "R-NET-7"},
 	{Key: "net.ipv4.conf.all.send_redirects", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "ICMP redirects are never sent", Requirement: "R-NET-7"},
 	{Key: "net.ipv4.conf.all.accept_source_route", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "source-routed packets are dropped", Requirement: "R-NET-7"},
-	{Key: "net.ipv4.icmp_echo_ignore_broadcasts", Group: Critical, Core: false, Type: Bool01, Default: 1, Description: "no answers to broadcast pings", Requirement: "R-NET-7"},
-	{Key: "net.ipv4.tcp_syncookies", Group: Critical, Core: false, Type: Bool01, Default: 1, Description: "SYN cookies under flood", Requirement: "R-NET-7"},
 	{Key: "net.ipv6.conf.all.disable_ipv6", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "global IPv6 switch (1 when no zone has IPv6)", Requirement: "R-V6-2"},
 	{Key: "net.ipv6.conf.default.disable_ipv6", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "IPv6 switch for new interfaces", Requirement: "R-V6-2"},
 	{Key: "net.ipv6.conf.all.forwarding", Group: Critical, Core: true, Type: Bool01, Default: 1, Description: "IPv6 forwarding", Requirement: "R-NET-7"},
 	{Key: "net.ipv6.conf.default.accept_ra", Group: Critical, Core: true, Type: Enum, Allowed: []int64{0, 1, 2}, Default: 0, Description: "no router advertisements on the LANs", Requirement: "R-NET-7"},
 	{Key: "net.ipv6.conf.all.accept_redirects", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "ICMPv6 redirects are never accepted", Requirement: "R-NET-7"},
 	{Key: "net.ipv6.conf.default.accept_redirects", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "ICMPv6 redirects are never accepted (new interfaces)", Requirement: "R-NET-7"},
-	{Key: "net.ipv6.conf.all.use_tempaddr", Group: Critical, Core: false, Type: Enum, Allowed: []int64{0, 1, 2}, Default: 0, Description: "no temporary addresses on the gateway itself", Requirement: "R-NET-7"},
-	{Key: "net.ipv6.conf.default.use_tempaddr", Group: Critical, Core: false, Type: Enum, Allowed: []int64{0, 1, 2}, Default: 0, Description: "no temporary addresses (new interfaces)", Requirement: "R-NET-7"},
 	{Key: "net.netfilter.nf_conntrack_tcp_loose", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "mid-stream pickup (0 single node, 1 with HA)", Requirement: "R-HA-14"},
 	{Key: "net.netfilter.nf_conntrack_tcp_be_liberal", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "out-of-window segments (1 with HA)", Requirement: "R-HA-14"},
 	{Key: "net.ipv4.ip_nonlocal_bind", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "VIP binding (HA)", Requirement: "R-HA-14"},
 	{Key: "net.ipv6.ip_nonlocal_bind", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "VIP binding (HA)", Requirement: "R-HA-14"},
-	{Key: "net.netfilter.nf_conntrack_acct", Group: Critical, Core: false, Type: Bool01, Default: 0, Description: "conntrack accounting: driven by monitor.detail", Requirement: "R-LOG-8"},
-	{Key: "net.netfilter.nf_conntrack_timestamp", Group: Critical, Core: false, Type: Bool01, Default: 0, Description: "conntrack timestamps: driven by monitor.detail", Requirement: "R-LOG-8"},
 	{Key: "net.ipv4.conf." + IfPlaceholder + ".arp_ignore", Group: Critical, Core: true, Type: Int, Min: 0, Max: 8, Default: 0, Description: "shared WAN port ARP handling", Requirement: "R-HA-14"},
 	{Key: "net.ipv4.conf." + IfPlaceholder + ".arp_announce", Group: Critical, Core: true, Type: Int, Min: 0, Max: 2, Default: 0, Description: "shared WAN port ARP handling", Requirement: "R-HA-14"},
 	{Key: "net.ipv4.conf." + IfPlaceholder + ".arp_filter", Group: Critical, Core: true, Type: Bool01, Default: 0, Description: "shared WAN port ARP handling", Requirement: "R-HA-14"},
+
+	// TunableWarn: tunable within the range, every use is a warning the admin can silence (sysctl.silence).
+	{Key: "net.ipv4.icmp_echo_ignore_broadcasts", Group: TunableWarn, Type: Bool01, Default: 1, Description: "no answers to broadcast pings", Requirement: "R-NET-7"},
+	{Key: "net.ipv4.tcp_syncookies", Group: TunableWarn, Type: Bool01, Default: 1, Description: "SYN cookies under flood", Requirement: "R-NET-7"},
+	{Key: "net.ipv6.conf.all.use_tempaddr", Group: TunableWarn, Type: Enum, Allowed: []int64{0, 1, 2}, Default: 0, Description: "no temporary addresses on the gateway itself", Requirement: "R-NET-7"},
+	{Key: "net.ipv6.conf.default.use_tempaddr", Group: TunableWarn, Type: Enum, Allowed: []int64{0, 1, 2}, Default: 0, Description: "no temporary addresses (new interfaces)", Requirement: "R-NET-7"},
+	{Key: "net.netfilter.nf_conntrack_acct", Group: TunableWarn, Type: Bool01, Default: 0, Description: "conntrack accounting: driven by monitor.detail", Requirement: "R-LOG-8"},
+	{Key: "net.netfilter.nf_conntrack_timestamp", Group: TunableWarn, Type: Bool01, Default: 0, Description: "conntrack timestamps: driven by monitor.detail", Requirement: "R-LOG-8"},
 
 	// Tunable: performance.
 	{Key: "net.core.netdev_max_backlog", Type: Int, Min: 1000, Max: 1000000, Default: 5000, Description: "per-CPU input queue length", Requirement: "R-NET-7"},
