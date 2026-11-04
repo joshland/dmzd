@@ -246,7 +246,15 @@ type Guard struct {
 	Time       float64     `json:"time"`
 	WanPresent bool        `json:"wan_present"`
 	Holder     string      `json:"holder"`
-	Lease      *struct {
+	LLPaths    []struct {
+		Interface string   `json:"interface"`
+		Up        bool     `json:"up"`
+		LastSeen  *float64 `json:"last_seen"`
+		PeerLL    *string  `json:"peer_ll"`
+		Drops     int      `json:"drops"`
+		Reason    string   `json:"reason"`
+	} `json:"ll_paths"`
+	Lease *struct {
 		Address string  `json:"address"`
 		Gateway string  `json:"gateway"`
 		Expires float64 `json:"expires"`
@@ -366,6 +374,23 @@ func sharedStatus(c *cli.Ctx, m *model.Model) error {
 			c.Println("  ready      no")
 		}
 		c.Printf("  wan holder %s\n", g.Holder)
+		for _, p := range g.LLPaths { // Q-HA-9, R-SW-24: every link-local path on its own line
+			st, peer := "DOWN", "-"
+			if p.Up {
+				st = "up"
+			}
+			if p.PeerLL != nil {
+				peer = *p.PeerLL
+			}
+			line := fmt.Sprintf("  ll path    %s %s, peer %s, %d dropped", p.Interface, st, peer, p.Drops)
+			if p.LastSeen != nil && *p.LastSeen != 0 {
+				line += fmt.Sprintf(", last heard %d s ago", int64(now-*p.LastSeen))
+			}
+			if !p.Up && p.Reason != "" {
+				line += " (" + p.Reason + ")"
+			}
+			c.Println(line)
+		}
 		if g.Lease != nil {
 			gw := g.Lease.Gateway
 			if gw == "" {

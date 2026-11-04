@@ -11,6 +11,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 // The fixture is the vip-ha example (HA on, a static WAN) with two site tunnels appended, so the key checks have something to read. The tests
@@ -258,5 +261,18 @@ func TestExitCode(t *testing.T) {
 		if got := exitCode(c.fs); got != c.want {
 			t.Errorf("%+v: exit %d, want %d", c.fs, got, c.want)
 		}
+	}
+}
+
+// Q-CFG-4: a dangerous sysctl override in effect is a doctor warning, a critical one says CRITICAL; none gives no row.
+func TestCheckSysctl_QCFG4(t *testing.T) {
+	m := &model.Model{Sysctl: &sysctl.Section{Dangerous: map[string]any{"a": 0, "b": 1}}, SysctlAlerts: []sysctl.Finding{
+		{Path: "sysctl.dangerous", Key: "a", Severity: sysctl.SevCritical}, {Path: "sysctl.dangerous", Key: "b", Severity: sysctl.SevWarning}}}
+	fs := checkSysctl(m)
+	if len(fs) != 2 || fs[0].Level != Warn || fs[0].Check != "sysctl" || !strings.Contains(fs[0].Text, "CRITICAL") || !strings.Contains(fs[1].Text, "b=1") {
+		t.Errorf("findings %+v", fs)
+	}
+	if got := checkSysctl(&model.Model{}); got != nil {
+		t.Errorf("no section: %+v", got)
 	}
 }

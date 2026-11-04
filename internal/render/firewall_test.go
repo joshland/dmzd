@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
@@ -217,4 +218,11 @@ func variants(root any, base string) []testutil.Case {
 	set("no-lan-to-wan", "firewall", "lan_to_wan", false)
 	set("wan-ssh", "firewall", "wan_to_local", []any{"ssh", "icmp"})
 	return out
+}
+
+// Q-HA-9: the renderer's copy of the link-local heartbeat port must equal ll.DefaultPort, or the firewall opens a port the heartbeat does not use.
+func TestLLHeartbeatPort_QHA9_EqualsLibraryDefault(t *testing.T) {
+	if llHeartbeatPort != ll.DefaultPort {
+		t.Fatalf("render llHeartbeatPort %d != ll.DefaultPort %d", llHeartbeatPort, ll.DefaultPort)
+	}
 }

@@ -124,3 +124,43 @@ func TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive(t *testing.T) {
 		t.Fatalf("all paths down must not be alive: %+v", st)
 	}
 }
+
+// Q-HA-9, R-SW-22: SIGHUP re-reads the LL interfaces and mode: a path is added, one is removed, the others keep running, and leaving linklocal mode drops all.
+func TestLLPaths_QHA9_ReloadAddsAndRemovesPaths(t *testing.T) {
+	clock := &fakeClock{t: 1_800_000_000}
+	var mu sync.Mutex
+	opened := map[string]int{}
+	open := func(iface string) (ll.Transport, error) {
+		mu.Lock()
+		opened[iface]++
+		mu.Unlock()
+		return nil, errors.New("no link-local address")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := StartLL(ctx, llModel("v4", "lan0"), llKey, clock, open, func(string) {})
+	names := func() []string {
+		var out []string
+		for _, p := range s.Probe() {
+			out = append(out, p.Iface)
+		}
+		return out
+	}
+	if len(names()) != 0 {
+		t.Fatalf("v4 mode has no LL path: %v", names())
+	}
+	add, rem := s.Reload(llModel("linklocal", "lan0"), llKey)
+	if len(add) != 2 || len(rem) != 0 || len(names()) != 2 {
+		t.Fatalf("added %v removed %v now %v", add, rem, names())
+	}
+	add, rem = s.Reload(llModel("linklocal", "dmz0"), llKey)
+	if len(add) != 1 || add[0] != "dmz0" || len(rem) != 1 || rem[0] != "lan0" {
+		t.Fatalf("added %v removed %v", add, rem)
+	}
+	if n := names(); len(n) != 2 || n[0] != "ha0" || n[1] != "dmz0" {
+		t.Fatalf("paths %v", n)
+	}
+	if add, rem = s.Reload(llModel("v4"), llKey); len(add) != 0 || len(rem) != 2 || len(names()) != 0 {
+		t.Fatalf("leaving linklocal: added %v removed %v now %v", add, rem, names())
+	}
+}

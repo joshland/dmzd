@@ -19,6 +19,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
 var clock = time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
@@ -824,5 +825,23 @@ func TestBootstrap_QCLI13_PrimaryAddressOverrideKeepsThePin(t *testing.T) {
 	}
 	if !strings.Contains(ssh, "root@10.0.0.5") || !strings.Contains(ssh, "StrictHostKeyChecking=yes") {
 		t.Errorf("ssh: %s", ssh)
+	}
+}
+
+// Q-HA-9: --join refuses a token whose machine-id hash equals this machine's (a cloned image), before anything is pulled or written.
+func TestBootstrap_QHA9_JoinRefusesSameMachineID(t *testing.T) {
+	_, s, token, _ := pair(t)
+	tk, err := ParseToken(token, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk.MID = pairing.MachineIDHash("0123456789abcdef0123456789abcdef", pairing.Salt(tk.Vrid))
+	s.put("etc/machine-id", "0123456789abcdef0123456789abcdef\n", 0o444)
+	s.now = clock
+	if rc := s.ctl("", "--yes", "--no-takeover", "--join", tk.Encode()); rc != 1 || !strings.Contains(s.out.String(), "same machine-id") {
+		t.Fatalf("rc %d, want a refusal naming the machine-id:\n%s", rc, s.out.String())
+	}
+	if s.exists("etc/dmz/ha.secret") {
+		t.Error("a refused join wrote the HA secret")
 	}
 }

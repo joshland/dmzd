@@ -92,11 +92,11 @@ func Run(o Options) int {
 	if o.Started != nil {
 		o.Started(g)
 	}
-	if LLInterfaces(m) != nil { // Q-HA-9: only in linklocal mode; v4 has no such path
-		llCtx, llStop := context.WithCancel(context.Background())
-		defer llStop()
-		g.LLProbe = StartLL(llCtx, m, key, o.Clock, o.LLOpen, sys.Log).Probe
-	}
+	// Q-HA-9: paths only in linklocal mode (none in v4: the status stays byte-identical); a SIGHUP can add or remove them.
+	llCtx, llStop := context.WithCancel(context.Background())
+	defer llStop()
+	llp := StartLL(llCtx, m, key, o.Clock, o.LLOpen, sys.Log)
+	g.LLProbe = llp.Probe
 
 	var mu sync.Mutex // the current address and the running sync server
 	var srv *syncServer
@@ -150,7 +150,7 @@ func Run(o Options) int {
 				case syscall.SIGHUP:
 					// The whole reload holds mu: the listener hook cannot bind the old address between Reload and the rebind.
 					mu.Lock()
-					reload(g, sys, func(newAddr string) {
+					reload(g, sys, llp, func(newAddr string) {
 						addr = newAddr
 						if srv != nil {
 							srv.close()
@@ -181,7 +181,7 @@ func Run(o Options) int {
 }
 
 // reload is SIGHUP (R-SW-22): the config and the key are read again; whatever is wrong refuses the reload and the running settings stay.
-func reload(g *ha.Guard, sys *System, rebind func(addr string)) {
+func reload(g *ha.Guard, sys *System, llp *llPaths, rebind func(addr string)) {
 	refuse := func(f string, a ...any) { sys.Log("reload refused, " + fmt.Sprintf(f, a...)) }
 	m, err := LoadConfig()
 	if err != nil {
@@ -200,6 +200,9 @@ func reload(g *ha.Guard, sys *System, rebind func(addr string)) {
 	}
 	if _, err := g.Reload(cfg, key); err != nil {
 		return
+	}
+	if added, removed := llp.Reload(m, key); len(added)+len(removed) > 0 { // Q-HA-9
+		sys.Log(fmt.Sprintf("reloaded: link-local paths added %v, removed %v", added, removed))
 	}
 	sys.SetPeer(net.JoinHostPort(cfg.HAPeer, strconv.Itoa(cfg.SyncPort)))
 	if g.NeedRebind() {

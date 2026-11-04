@@ -16,6 +16,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -75,6 +76,16 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerKeys(env, m)...)
 	}
 	out = append(out, checkKeys(m)...)
+	out = append(out, checkSysctl(m)...)
+	return out
+}
+
+// checkSysctl is the Q-CFG-4 row: dangerous sysctl keys in effect (the same rows as `dmzctl host check`; always a warning, never a defect).
+func checkSysctl(m *model.Model) []Finding {
+	var out []Finding
+	for _, r := range host.SysctlRows(m) {
+		out = append(out, Finding{Check: "sysctl", Level: Warn, Text: r.Detail})
+	}
 	return out
 }
 

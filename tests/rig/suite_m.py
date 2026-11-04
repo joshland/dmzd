@@ -220,7 +220,11 @@ def m_ipv6(ctx):
         time.sleep(5)
     t.rec(f"M.ipv6.{n}", "PASS" if V6[n] in got else "FAIL", f"{n} has a global address from {V6[n]}/64 (router advertisements): {got.strip()[:120]}")
     _, routes = L.sh("ip -6 route show default dev ens19")
-    t.rec(f"M.ipv6.route.{n}", "PASS" if routes.strip() else "FAIL", f"{n} has an IPv6 default route via ens19: {routes.strip()[:120]}")
+    if routes.strip():
+        t.rec(f"M.ipv6.route.{n}", "PASS", f"{n} has an IPv6 default route via ens19: {routes.strip()[:120]}")
+    else:
+        t.rec(f"M.ipv6.route.{n}", "FAIL", f"observed: `ip -6 route show default dev ens19` printed nothing on {n}, so there is no IPv6 default route on ens19. "
+              "The address check above only proves a global address; the default route comes from the router advertisement (RA) of the gateway, so no route means no usable RA arrived (router lifetime 0, RA not sent or filtered, or accept_ra off)")
 
 
 def m_iso(ctx):
