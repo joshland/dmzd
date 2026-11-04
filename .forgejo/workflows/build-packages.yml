@@ -1,9 +1,7 @@
 # Builds the Arch packages of dmzd (dmzd, dmzd-features, terraform-provider-dmz) on the docker runner (git-ci-0) and keeps them as artifacts.
-# Runs on a version tag and by hand (Actions > build-packages > Run workflow). The rig workflows are separate and never run from here.
+# Runs by hand only (Actions > build-packages > Run workflow); a tag is built by release.yml, which needs no docker CLI. The rig workflows are separate and never run from here.
 name: build-packages
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 jobs:

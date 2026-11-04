@@ -4,6 +4,8 @@
 # The same recipe as packaging/docker/Dockerfile.arch without a nested docker: makepkg refuses root, so a build user does the work. The container
 # is thrown away after the job, so the checkout is handed to that user and git is told every directory is safe for it.
 # Needs base-devel, go and git (the workflows' prepare step installs them).
+# `-d` (no dependency check): the build user has no sudo, so `makepkg -s` cannot install anything, and the static Go binaries need none of the runtime
+# `depends` to build; base-devel, go and git are installed by the workflow as root.
 set -eu
 out=${1:?usage: $0 OUTDIR}
 user=${BUILD_USER:-builder}
@@ -13,7 +15,7 @@ root=$(pwd)
 id "$user" >/dev/null 2>&1 || useradd -m "$user"
 chown -R "$user" "$root"
 su "$user" -c "git config --global --add safe.directory '*'"
-su "$user" -c "cd '$root/packaging/arch' && makepkg -f --nocheck --noconfirm -s"
+su "$user" -c "cd '$root/packaging/arch' && makepkg -f --nocheck --noconfirm -d"
 mkdir -p "$out"
 cp "$root"/packaging/arch/*.pkg.tar.* "$out/"
 ls -l "$out"
