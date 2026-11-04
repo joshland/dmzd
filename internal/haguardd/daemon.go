@@ -3,6 +3,7 @@
 package haguardd
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -25,6 +26,7 @@ type Options struct {
 	Listen  func(addr string) (net.Listener, error) // the sync server's listener, default tcp
 	Notify  func(msg string)                        // sd_notify, default NOTIFY_SOCKET
 	Started func(g *ha.Guard)                       // called once the guard is built (tests)
+	LLOpen  OpenFunc                                // the link-local transport per interface (Q-HA-9), default the real sockets
 }
 
 // Main runs the real daemon: signals are installed first, so a reload never kills a starting guard (11.3).
@@ -89,6 +91,11 @@ func Run(o Options) int {
 	g := ha.NewGuard(cfg, key, o.Clock, sys)
 	if o.Started != nil {
 		o.Started(g)
+	}
+	if LLInterfaces(m) != nil { // Q-HA-9: only in linklocal mode; v4 has no such path
+		llCtx, llStop := context.WithCancel(context.Background())
+		defer llStop()
+		g.LLProbe = StartLL(llCtx, m, key, o.Clock, o.LLOpen, sys.Log).Probe
 	}
 
 	var mu sync.Mutex // the current address and the running sync server

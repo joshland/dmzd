@@ -86,6 +86,8 @@ type Guard struct {
 	// once, after the hold file is written (sd_notify READY=1).
 	Listener func() error
 	Ready    func()
+	// LLProbe, when set (ha.link.mode linklocal only), returns the state of the link-local heartbeat paths (Q-HA-9, R-SW-24).
+	LLProbe func() []LLState
 
 	mu          sync.Mutex
 	cfg         Config
@@ -298,6 +300,9 @@ func (g *Guard) observe() Obs {
 	}
 	wg.Wait()
 	o := Obs{Peer: peer, HAPing: ha, LANPing: lan, VRRP: g.vrrp()}
+	if g.LLProbe != nil {
+		o.LL = g.LLProbe()
+	}
 	if cfg.Witness != "" {
 		o.WitnessPing = &wit
 	}
@@ -539,6 +544,13 @@ func (g *Guard) StatusJSON(o Obs, now float64) string {
 	pairs = append(pairs, kv{"time", now}, kv{"vrrp", nullable(o.VRRP)}, kv{"wan_present", g.wanPresent()},
 		kv{"peer", obj{{"state", o.Peer.enc()}, {"ha_ping", o.HAPing}, {"lan_ping", o.LANPing}, {"witness_ping", o.WitnessPing}}},
 		kv{"lease", g.LeaseSummary().enc()}, kv{"holder", holder})
+	if len(o.LL) > 0 { // only in linklocal mode: the v4 status stays byte-identical (Q-HA-9)
+		l := make([]any, len(o.LL))
+		for i, p := range o.LL {
+			l[i] = p.enc()
+		}
+		pairs = append(pairs, kv{"ll_paths", l})
+	}
 	return pyEncode(pairs)
 }
 

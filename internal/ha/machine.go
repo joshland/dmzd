@@ -110,9 +110,38 @@ type Obs struct {
 	CTDone      bool
 	LeaseDone   bool
 	Kea         string
+	LL          []LLState // link-local paths (Q-HA-9, R-SW-24); nil unless ha.link.mode is linklocal
 }
 
-func (o Obs) haUp() bool { return o.Peer != nil || o.HAPing }
+func (o Obs) haUp() bool { return o.Peer != nil || o.HAPing || o.llUp() }
+
+// llUp is true when any link-local path hears the peer (Q-HA-9, R-SW-24): a live LL path is a live peer.
+func (o Obs) llUp() bool {
+	for _, p := range o.LL {
+		if p.Up {
+			return true
+		}
+	}
+	return false
+}
+
+// LLState is one link-local heartbeat path as the guard reports it (Q-HA-9, R-SW-24). LastSeen is epoch seconds, 0 when never.
+type LLState struct {
+	Iface    string
+	Up       bool
+	LastSeen float64
+	PeerLL   string
+	Drops    int
+	Reason   string
+}
+
+func (l LLState) enc() obj {
+	var seen *float64
+	if l.LastSeen != 0 {
+		seen = &l.LastSeen
+	}
+	return obj{{"interface", l.Iface}, {"up", l.Up}, {"last_seen", seen}, {"peer_ll", nullable(l.PeerLL)}, {"drops", l.Drops}, {"reason", l.Reason}}
+}
 
 func (o Obs) peerActive() bool { return o.Peer != nil && o.Peer.VRRP == "MASTER" }
 
