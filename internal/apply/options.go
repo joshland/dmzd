@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
@@ -55,6 +56,7 @@ type Extras struct {
 	DNSEnabled     bool
 	WanDNS         []string
 	Tunnels        []string
+	LinkOverlayKey string   // the pair key file the link-local overlay's WireGuard key is copied from (Q-HA-9); "" without an active overlay
 	AdminKeys      []string // the admin overlay's private key files (docs/design/overlay-api-v2.md S1)
 	HASecretFile   string
 	HASyncKeyFile  string
@@ -101,6 +103,9 @@ func ExtrasFromModel(m *model.Model) Extras {
 			}
 			x.Links = append(x.Links, Link{l.Name, l.Mac, mn})
 		}
+	}
+	if m.Ha != nil && m.Ha.Overlay.Active() {
+		x.LinkOverlayKey = paths.HAPairKey
 	}
 	if m.Admin != nil {
 		for _, ap := range m.Admin.Paths {

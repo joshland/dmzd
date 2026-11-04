@@ -358,6 +358,9 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 		Vrid: i64(getd(h, "vrid", int64(10))), SecretFile: str(get(h, "auth_pass_file")), Preempt: truthy(getd(h, "preempt", true)),
 	}
 	ha.LinkMode = resolveHaLink(h)
+	if ha.LinkLocal() && truthy(getd(get(h, "link").(dict), "overlay", true)) {
+		ha.Overlay = newLinkOverlay(ha)
+	}
 	if has(h, "peer_key") {
 		ha.PeerKey = str(get(h, "peer_key"))
 	}

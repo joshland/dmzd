@@ -139,6 +139,7 @@ func HALinkSchemaFragment() map[string]any {
 			"mode":                 map[string]any{"enum": []any{"v4", "linklocal"}, "default": "v4", "description": "v4 (default) or IPv6 link-local."},
 			"kind":                 map[string]any{"enum": []any{"dedicated", "vlan"}, "description": "A dedicated link or a VLAN on a shared one."},
 			"vlan":                 map[string]any{"type": "integer", "minimum": 1, "maximum": 4094, "description": "Required with kind vlan, forbidden with dedicated."},
+			"overlay":              map[string]any{"type": "boolean", "default": true, "description": "WireGuard overlay over the link-local link (Q-HA-9 layers 2 and 3); made only once the peer is pinned. false opts out. Mode linklocal only."},
 			"heartbeat_interfaces": map[string]any{"type": "array", "uniqueItems": true, "items": map[string]any{"type": "string"}, "description": "Extra declared interfaces that carry the heartbeat; mode linklocal only."},
 		},
 	}

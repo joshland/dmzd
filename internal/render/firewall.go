@@ -538,6 +538,9 @@ func buildFirewall(m *model.Model) string {
 	for _, r := range adminInputRules(m) {
 		inp.add(r, "admin overlay: never filtered by a user rule")
 	}
+	for _, r := range linkOverlayInputRules(m) {
+		inp.add(r, "HA link overlay (link-local mode)")
+	}
 	if m.Ha != nil { // R-SEC-8: the peer gets what HA needs and nothing else
 		hl := fmt.Sprintf(`iifname "%s" ip saddr %s`, m.Ha.Link.Name, m.Ha.Peer)
 		inp.add(hl+" ip protocol vrrp accept", "HA peer: vrrp")
@@ -918,6 +921,9 @@ func buildHold(m *model.Model) string {
 	}
 	for _, r := range adminInputRules(m) {
 		lines = append(lines, "        "+r+"                  # the admin overlay (schema v2)")
+	}
+	for _, r := range linkOverlayInputRules(m) {
+		lines = append(lines, "        "+r+"                  # the HA link overlay (link-local mode)")
 	}
 	for _, r := range haLinkLocalRules(m) {
 		lines = append(lines, "        "+r.rule+"                  # "+r.comment)

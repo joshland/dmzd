@@ -5,6 +5,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"io/fs"
 	"math/big"
 	"os"
@@ -180,6 +181,7 @@ func (c *Ctx) rulesetCheck(cfg *config.Map) string {
 	if err != nil {
 		return ""
 	}
+	hooverlay.Attach(m, c.RP)
 	p := render.Render(m)
 	f := p.File("/etc/dmz/nftables.nft")
 	if f == nil {

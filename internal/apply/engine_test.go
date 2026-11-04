@@ -508,3 +508,29 @@ func TestAdminKeys(t *testing.T) {
 		t.Errorf("key dir mode %o", fi.Mode)
 	}
 }
+
+// TestLinkOverlayKey_QHA9 copies the pair key for networkd once and again when the pair key changed.
+func TestLinkOverlayKey_QHA9(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/systemd/network/07-dmz-wgha.netdev", "x", plan.Component("network"))
+	fsys := NewMemFS()
+	if err := fsys.MkdirAll("/var/lib/dmz/ha"); err != nil {
+		t.Fatal(err)
+	}
+	_ = fsys.WriteFile("/var/lib/dmz/ha/pair.key", []byte("KEY1\n"), 0o600)
+	e, fsys, _ := newEnvOn(t, fsys, p, Extras{LinkOverlayKey: "/var/lib/dmz/ha/pair.key"}, nil)
+	apply(t, e)
+	got, err := fsys.ReadFile("/etc/dmz/ha/wgha0.key")
+	if err != nil || string(got) != "KEY1\n" {
+		t.Fatalf("key copy %q %v", got, err)
+	}
+	if fi, _ := fsys.Lstat("/etc/dmz/ha/wgha0.key"); fi.Mode != 0o640 {
+		t.Errorf("mode %o", fi.Mode)
+	}
+	_ = fsys.WriteFile("/var/lib/dmz/ha/pair.key", []byte("KEY2\n"), 0o600)
+	e, fsys, _ = newEnvOn(t, fsys, p, Extras{LinkOverlayKey: "/var/lib/dmz/ha/pair.key"}, nil)
+	apply(t, e)
+	if got, _ := fsys.ReadFile("/etc/dmz/ha/wgha0.key"); string(got) != "KEY2\n" {
+		t.Errorf("not refreshed: %q", got)
+	}
+}

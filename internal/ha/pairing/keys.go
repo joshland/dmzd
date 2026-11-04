@@ -87,6 +87,7 @@ type Pin struct {
 	Code   string `json:"code,omitempty"`  // the code the admin confirmed
 	Prev   string `json:"prev,omitempty"`  // the key this pin replaced (a re-pair)
 	Local  string `json:"local,omitempty"` // this node's public key at the time
+	LL     string `json:"ll,omitempty"`    // the peer's link-local address when pinned (the overlay's WireGuard endpoint, Q-HA-9); a re-pair refreshes it
 }
 
 // SourceConfirmed is a pin made by `dmzctl ha pair`.

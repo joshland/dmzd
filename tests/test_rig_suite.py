@@ -694,6 +694,15 @@ class PhaseL(unittest.TestCase):
         self.assertTrue(c["ha"]["wan"]["shared"])
         self.assertNotIn("peer_key", c["ha"])
 
+    def test_l8_judges(self):
+        import suite_l as SL
+        self.assertEqual(SL.inner_peer("5: wgha0 inet6 fd61:7f2f:cee::1/126 scope global"), "fd61:7f2f:cee::2")
+        self.assertEqual(SL.inner_peer("5: wgha0 inet6 fd61:7f2f:cee::2/126 scope global"), "fd61:7f2f:cee::1")
+        self.assertEqual(SL.inner_peer(""), "")
+        self.assertEqual(SL.handshake_age("KEY=\t1000\n", 1030), 30)
+        self.assertIsNone(SL.handshake_age("KEY=\t0\n", 1030))
+        self.assertIsNone(SL.handshake_age("", 1030))
+
     def test_judges(self):
         import suite_l as SL
         self.assertTrue(SL.paths_up(self.DOC)[0])

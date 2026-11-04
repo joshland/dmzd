@@ -59,6 +59,14 @@ func checkHALink(cfg dict) []string {
 	if has(l, "vlan") && !intIn(get(l, "vlan"), 1, 4094) {
 		err("ha.link.vlan", "must be an integer 1-4094 (Q-HA-9)")
 	}
+	if has(l, "overlay") {
+		switch {
+		case !isBool(get(l, "overlay")):
+			err("ha.link.overlay", "must be true or false (Q-HA-9)")
+		case !linklocal:
+			err("ha.link.overlay", "only with mode 'linklocal' (Q-HA-9)")
+		}
+	}
 	if has(l, "heartbeat_interfaces") {
 		hb, ok := get(l, "heartbeat_interfaces").([]any)
 		switch {

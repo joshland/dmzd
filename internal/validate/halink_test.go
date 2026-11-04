@@ -60,3 +60,23 @@ func TestHAPeerKey_QHA10(t *testing.T) {
 		})
 	}
 }
+
+func TestHALink_QHA9_Overlay(t *testing.T) {
+	hdr := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n  link: "
+	for _, tc := range []struct{ name, doc, want string }{
+		{"opt out", hdr + "{mode: linklocal, overlay: false}\n", ""},
+		{"not a bool", hdr + "{mode: linklocal, overlay: 3}\n", "ha.link.overlay: must be true or false"},
+		{"v4 mode", hdr + "{mode: v4, overlay: true}\n", "ha.link.overlay: only with mode 'linklocal'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(Validate(doc), "\n")
+			if tc.want == "" && strings.Contains(got, "overlay") || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got:\n%s", tc.want, got)
+			}
+		})
+	}
+}

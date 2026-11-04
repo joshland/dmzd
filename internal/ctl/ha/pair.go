@@ -103,7 +103,7 @@ func confirmPin(c *cli.Ctx, a *cli.Args, m *model.Model, pub string, peer ll.Pee
 	c.Printf("peer key      %s\n", pairing.Fingerprint(peer.Key))
 	c.Printf("this node key %s\n", pairing.Fingerprint(pub))
 	c.Printf("code          %s\n", code)
-	pin := pairing.Pin{Peer: peer.Key, At: c.Now().Unix(), Code: code, Local: pub, Source: pairing.SourceConfirmed}
+	pin := pairing.Pin{Peer: peer.Key, At: c.Now().Unix(), Code: code, Local: pub, Source: pairing.SourceConfirmed, LL: strings.SplitN(peer.LL, "%", 2)[0]}
 	action := "pair"
 	if stored != nil {
 		action, pin.Prev = "re-pair", stored.Peer
@@ -116,6 +116,10 @@ func confirmPin(c *cli.Ctx, a *cli.Args, m *model.Model, pub string, peer ll.Pee
 	case m.Ha.PeerKey != "":
 		pin.Source, action = pairing.SourceConfig, "pin (ha.peer_key)"
 		c.Println("the peer's key equals ha.peer_key of gateway.yml: nothing to compare")
+	case stored != nil && stored.Peer == peer.Key && stored.LL != pin.LL:
+		pin = *stored
+		pin.LL = strings.SplitN(peer.LL, "%", 2)[0]
+		action = "refresh the peer's link-local address of"
 	case stored != nil && stored.Peer == peer.Key:
 		c.Printf("already pinned (since %s): nothing to do\n", time.Unix(stored.At, 0).Format("2006-01-02 15:04:05"))
 		return 0

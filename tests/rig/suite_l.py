@@ -9,9 +9,11 @@ heartbeat on the HA link ens20 and the LAN ens19, next to keepalived's v4 transp
     L4  the v4 path on ens20 is cut (nft, IPv4 only): the guard still counts the peer alive through LL, hostb never takes the WAN (no active-active)
     L5  the LL path alone is cut (UDP 7946 over IPv6 on ens20 and ens19), v4 stays: the peer is still alive, no pivot
     L6  every path is cut (the node dies, as SW5): the standby takes over within the formula's limit (30 s); back, then 60 s without a pivot (no flapping)
+    L8  after the pin the apply renders the WireGuard overlay over LL (wgha0, Q-HA-9 layers 2 and 3): the interface is up with its inner ULA /126, the peer's inner
+        address answers ping (both roles: ::1 and ::2), the handshake is recent (< 180 s), the heartbeat paths are still up and pinned, and the second apply changes nothing
     L7  the HA interface has addr_gen_mode 0, accept_ra 0, forwarding 0 and IPv6 on (Q-CFG-4, automatic for linklocal)
 
-Everything runs on both nodes at once (blocks are barriers), as in W. Block ids: sw0 fixture apply sw1 clients settle l1 l2 l2-settle l3 l3-settle l4 l4-settle l5
+Everything runs on both nodes at once (blocks are barriers), as in W. Block ids: sw0 fixture apply sw1 clients settle l1 l2 l2-settle l3 l3-settle l8-apply l8 l8-settle l4 l4-settle l5
 l6-flow l6-hard l6-ready l6-back l7 final. `only L: l1 l7` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig:
 tests/test_rig_suite.py (PhaseL) runs the pure judges and the wiring.
 """
@@ -193,6 +195,57 @@ def l7(ctx):
     t.rec("L7.ll-address", "PASS" if "fe80:" in ll else "FAIL", f"{HA_IF} has a link-local address: {ll.strip()[:100]!r}")
 
 
+# ------------------------------------------------------------------ L8: the overlay
+OVL_IF = "wgha0"
+HS_MAX = 180
+
+
+def inner_peer(addr_out):
+    """The peer's inner address from `ip -6 -o addr show dev wgha0` output: the same /126 with the last group 1 and 2 swapped ("" when none)."""
+    m = re.search(r"inet6 (fd[0-9a-f:]*:)([12])/126", addr_out)
+    return m.group(1) + ("2" if m.group(2) == "1" else "1") if m else ""
+
+
+def handshake_age(wg_out, now):
+    """Seconds since the latest handshake of `wg show <if> latest-handshakes` (one `<pubkey>\\t<epoch>` line); None when there is none or it is 0."""
+    for ln in wg_out.splitlines():
+        f = ln.split()
+        if len(f) == 2 and f[1].isdigit() and int(f[1]) > 0:
+            return now - int(f[1])
+    return None
+
+
+def l8_apply(ctx):
+    """The overlay needs an apply after the pin: the apply attaches the pin and the peer's LL address (docs/design/ha-linklocal.md step 6)."""
+    t, d = ctx.t, ctx.dut
+    cfg = rigcfg.ha_ll(ctx.node, ctx.data["macs"], takeback=W.MANUAL)
+    rc, out = d.apply(cfg, "apply")
+    t.rec("L8.apply", "PASS" if rc == 0 else "FAIL", f"{ctx.node}: apply after the pin rc={rc}")
+    rc, out, dt = d.ansible()
+    m = re.search(r"changed=(\d+)", out)
+    t.rec("L8.second-apply", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
+
+
+def l8(ctx):
+    t, me = ctx.t, ctx.node
+    addr = L.sh(f"ip -6 -o addr show dev {OVL_IF}")[1]
+    peer = inner_peer(addr)
+    t.rec("L8.up", "PASS" if peer else "FAIL", f"{me} {OVL_IF} has an inner ULA /126: {addr.strip()[:120]!r}")
+    if not peer:
+        print(f"--- {me} networkctl {OVL_IF}:\n{L.sh(f'networkctl status {OVL_IF} --no-pager; wg show {OVL_IF}')[1][-1500:]}", flush=True)
+        return
+    for _ in range(12):                                                 # the keepalive (5 s) opens the tunnel; allow a minute
+        rc, out = L.sh(f"ping -6 -c 2 -W 2 {peer}", timeout=20)
+        if rc == 0:
+            break
+        time.sleep(5)
+    t.rec("L8.ping", "PASS" if rc == 0 else "FAIL", f"{me}: ping {peer} over the overlay rc={rc}: {out.strip()[-120:]!r}")
+    age = handshake_age(L.sh(f"wg show {OVL_IF} latest-handshakes")[1], int(time.time()))
+    t.rec("L8.handshake", "PASS" if age is not None and age < HS_MAX else "FAIL", f"{me}: latest handshake {age} s ago (limit {HS_MAX})")
+    t.rec("L8.native", "PASS" if paths_up(doc())[0] and paths_pin(doc(), "pinned") else "FAIL",
+          f"{me}: the native ll paths stay up and pinned beside the overlay: {paths_up(doc())[1]}")
+
+
 # ------------------------------------------------------------------ L2: pair
 def l2(ctx):
     t, d, me = ctx.t, ctx.dut, ctx.node
@@ -337,6 +390,9 @@ def blocks():
         G("l3", {"hostb": l3_hostb, "hosta": l3_hosta}, 600),
         G("l3-after", {"dut": l3_after}, 240),
         G("l3-settle", {"dut": l_settle("L3.post")}, 420),
+        G("l8-apply", {"dut": l8_apply}, 900),
+        G("l8", {"dut": l8}, 240),
+        G("l8-settle", {"dut": l_settle("L8.post")}, 420),
         G("l4", {"dut": l4}, 240),
         G("l4-settle", {"dut": l_settle("L4.post")}, 420),     # run 100: L5 started while hostb still held the WAN from the L4 split
         G("l5", {"dut": l5}, 240),

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"fmt"
+	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"os"
 	"strings"
 
@@ -85,6 +86,7 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 		}
 		return c.Fail(err)
 	}
+	hooverlay.Attach(m, c.RP)
 	p := render.Render(m)
 	opt := apply.DefaultOptions()
 	opt.Check, opt.Tags, opt.ForceNetwork = o.Check, o.Tags, o.ForceNetwork

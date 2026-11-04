@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package render
+
+import (
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+)
+
+func llModel(t *testing.T, role, linkExtra string) *model.Model {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "ha-linklocal-fw", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(b), "role: primary", "role: "+role, 1)
+	if linkExtra != "" {
+		text = strings.Replace(text, "link: {mode: linklocal", "link: {mode: linklocal, "+linkExtra, 1)
+	}
+	doc, err := config.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func activate(m *model.Model) {
+	m.Ha.Overlay.PeerKey = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE="
+	m.Ha.Overlay.PeerLL = netip.MustParseAddr("fe80::2")
+}
+
+// Q-HA-9 layers 2 and 3: golden bytes of the overlay's files and rules; the inner prefix is the same on both roles, ::1 primary and ::2 secondary.
+func TestLinkOverlay_QHA9_Golden(t *testing.T) {
+	for _, role := range []string{"primary", "secondary"} {
+		m := llModel(t, role, "")
+		if m.Ha.Overlay == nil {
+			t.Fatal("no overlay in a linklocal config")
+		}
+		activate(m)
+		p := Render(m)
+		dir := filepath.Join("testdata", "ha-linklocal-overlay", role)
+		files := map[string]string{
+			"07-dmz-wgha.netdev":  p.File("/etc/systemd/network/07-dmz-wgha.netdev").Content,
+			"27-dmz-wgha.network": p.File("/etc/systemd/network/27-dmz-wgha.network").Content,
+			"nftables.nft":        p.File("/etc/dmz/nftables.nft").Content,
+		}
+		for name, got := range files {
+			path := filepath.Join(dir, name)
+			if os.Getenv("UPDATE_GOLDEN") != "" {
+				_ = os.MkdirAll(dir, 0o755)
+				_ = os.WriteFile(path, []byte(got), 0o644)
+			}
+			want, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(want) != got {
+				t.Errorf("%s/%s differs from the golden", role, name)
+			}
+		}
+	}
+}
+
+func TestLinkOverlay_QHA9_InnerULAByRole(t *testing.T) {
+	pre, a1, a2 := model.InnerULA(10, true)
+	pre2, b2, b1 := model.InnerULA(10, false)
+	if pre != pre2 || a1 != b1 || a2 != b2 || !pre.Contains(a1) || pre.Bits() != 126 || a1.As16()[0] != 0xfd {
+		t.Errorf("%v %v %v / %v %v %v", pre, a1, a2, pre2, b1, b2)
+	}
+	if other, _, _ := model.InnerULA(11, true); other == pre {
+		t.Error("another vrid must give another prefix")
+	}
+}
+
+func TestLinkOverlay_QHA9_NotCreatedUnpinnedOrOptedOut(t *testing.T) {
+	m := llModel(t, "primary", "")
+	p := Render(m) // no pin facts
+	if p.File("/etc/systemd/network/07-dmz-wgha.netdev") != nil || strings.Contains(p.File("/etc/dmz/nftables.nft").Content, "51910") {
+		t.Error("an unpinned overlay must render nothing")
+	}
+	m = llModel(t, "primary", "overlay: false")
+	if m.Ha.Overlay != nil {
+		t.Error("overlay: false must opt out")
+	}
+	// only the HA link is open to the overlay port, and only the pinned peer's inner address comes in on the interface
+	m = llModel(t, "primary", "")
+	activate(m)
+	nft := Render(m).File("/etc/dmz/nftables.nft").Content
+	if !strings.Contains(nft, `iifname "ha0" udp dport 51910 accept`) || strings.Count(nft, "51910") != 1 {
+		t.Errorf("rules:\n%s", nft)
+	}
+}

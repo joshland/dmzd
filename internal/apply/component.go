@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
@@ -57,6 +58,11 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 	}
 	if comp == "network" && len(e.in.Extras.AdminKeys) > 0 {
 		if err := e.adminKeys(ctx); err != nil {
+			return err
+		}
+	}
+	if comp == "network" && e.in.Extras.LinkOverlayKey != "" {
+		if err := e.linkOverlayKey(); err != nil {
 			return err
 		}
 	}
@@ -362,6 +368,33 @@ func (e *Engine) adminKeys(ctx context.Context) error {
 			}
 		}
 	}
+	return nil
+}
+
+// linkOverlayKey copies the pair key to the file networkd reads (0640, group systemd-network): the pair key is the WireGuard key of the link-local overlay
+// (Q-HA-9) and stays 0600 root where it is. The copy follows the source, so a re-keyed pair is picked up.
+func (e *Engine) linkOverlayKey() error {
+	if e.Opt.Check {
+		return nil
+	}
+	src, err := e.FS.ReadFile(e.in.Extras.LinkOverlayKey)
+	if err != nil {
+		return fail("cannot read the pair key %s: %v", e.in.Extras.LinkOverlayKey, err)
+	}
+	dst := model.LinkOverlayKeyFile
+	if have, err := e.FS.ReadFile(dst); err == nil && string(have) == string(src) {
+		return nil
+	}
+	if err := e.FS.MkdirMode("/etc/dmz/ha", 0o750); err != nil {
+		return fail("cannot create /etc/dmz/ha: %v", err)
+	}
+	if err := e.FS.WriteFile(dst, src, 0o640); err != nil {
+		return fail("cannot write %s: %v", dst, err)
+	}
+	if e.Opt.SetOwner && e.FS.HasGroup("systemd-network") {
+		_ = e.FS.Chown(dst, "root", "systemd-network")
+	}
+	e.report.change("wrote the link-local overlay key %s", dst)
 	return nil
 }
 

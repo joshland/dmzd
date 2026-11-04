@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"os"
 	"sort"
 	"strconv"
@@ -74,6 +75,7 @@ func (s *Service) prepare(doc []byte) (apply.Input, string, []byte, error) {
 		}
 		return apply.Input{}, "", nil, err
 	}
+	hooverlay.Attach(m, nil)
 	in := apply.Input{Plan: render.Render(m), Extras: apply.ExtrasFromModel(m)}
 	sum := sha256.Sum256([]byte(canonical(v)))
 	return in, hex.EncodeToString(sum[:]), doc, nil
