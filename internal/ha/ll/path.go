@@ -65,17 +65,18 @@ type Path struct {
 	mu  sync.Mutex
 	seq uint64
 
-	peerNode string
-	peerBoot uint64
-	peerSeq  uint64
-	peerTS   int64
-	peerLL   string
-	lastSeen time.Time
-	everSeen bool
-	drops    int
-	lastDrop string
-	haveBoot bool
-	peerPub  string
+	peerNode    string
+	peerBoot    uint64
+	peerSeq     uint64
+	peerTS      int64
+	peerLL      string
+	lastSeen    time.Time
+	everSeen    bool
+	drops       int
+	lastDrop    string
+	haveBoot    bool
+	peerPub     string
+	keyMismatch bool // the last hello carried a key other than the pin
 }
 
 // NewPath builds a path and fills the defaults.
@@ -133,6 +134,7 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 	if f.Kind == KindHello && p.cfg.Pin != "" && f.Pub != p.cfg.Pin {
 		// Q-HA-10: a pinned peer's key never changes by itself; another key (or none) is rejected, and the callback logs it loudly. Not remembered as the peer.
 		p.drop("peer key does not match the pin")
+		p.keyMismatch = true // Q-HA-10: the path of a peer with another key is not a live peer, even if its signed heartbeats still verify
 		if p.cfg.OnMismatch != nil {
 			cb := p.cfg.OnMismatch
 			defer cb(p.cfg.Pin, f.Pub)
@@ -158,6 +160,7 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 	}
 	if f.Kind == KindHello {
 		p.peerPub = f.Pub
+		p.keyMismatch = false
 	}
 	p.haveBoot, p.peerNode, p.peerBoot, p.peerSeq, p.peerTS, p.peerLL = true, f.Node, f.Boot, f.Seq, f.TS, from
 	if f.Kind == KindHeartbeat {
@@ -185,6 +188,8 @@ func (p *Path) Verdict() Verdict {
 	defer p.mu.Unlock()
 	v := Verdict{LastSeen: p.lastSeen, Seq: p.peerSeq, PeerLL: p.peerLL, Drops: p.drops}
 	switch {
+	case p.keyMismatch:
+		v.Reason = "peer key does not match the pin"
 	case !p.everSeen:
 		v.Reason = "no heartbeat yet"
 		if p.lastDrop != "" {

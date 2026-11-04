@@ -655,3 +655,17 @@ func (m *Model) NatSource() *netip.Addr {
 	}
 	return nil
 }
+
+// HeartbeatLL reports whether name carries the link-local heartbeat as a listed heartbeat interface (Q-HA-9): networkd must then keep the
+// kernel's link-local address on it (LinkLocalAddressing=no would switch address generation off).
+func (m *Model) HeartbeatLL(name string) bool {
+	if m.Ha == nil || !m.Ha.LinkLocal() {
+		return false
+	}
+	for _, n := range m.Ha.LinkMode.HeartbeatInterfaces {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}

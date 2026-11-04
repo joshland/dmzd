@@ -171,6 +171,11 @@ def l1(ctx):
     ok, secs = wait_doc(lambda x: paths_up(x)[0], 90)
     _, detail = paths_up(doc())
     t.rec("L1.paths", "PASS" if ok else "FAIL", f"{me}: ll paths {list(LL_IFACES)} after {secs:.0f}s: {detail}")
+    if not ok:     # run 98: ens19 had no link-local address; record why, on both nodes
+        for i in LL_IFACES:
+            for c in (f"sysctl net.ipv6.conf.{i}", f"ip -6 addr show dev {i}", f"ip -d link show {i}", f"networkctl status {i} --no-pager"):
+                print(f"--- {me} {c}:\n{L.sh(c)[1][-1500:]}", flush=True)
+        print(f"--- {me} 90-dmz.conf heartbeat lines:\n{L.sh('grep -n -E "ens19|ens20" /etc/sysctl.d/90-dmz.conf')[1]}", flush=True)
     txt = d.dmzctl(["ha", "status"])[1]
     lines = [ln for ln in txt.splitlines() if "ll path" in ln]
     good = all(any(f"ll path    {i} up, peer fe80:" in ln for ln in lines) for i in LL_IFACES)
@@ -248,6 +253,7 @@ def one_path(ctx, tid, table, text, expect_down, why, secs=40):
     """Cut one transport on both nodes: the peer stays counted alive over the other, hostb never takes the WAN, hosta never loses it."""
     t, me = ctx.t, ctx.node
     peer_ha = L.ip_of(W.other(me), "ens20")
+    print(f"--- ha status on {me} before the {tid} cut:\n{W.ha_facts()['text']}", flush=True)
     w = W.Watch().start()
     samples = []
     try:

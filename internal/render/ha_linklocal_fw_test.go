@@ -78,3 +78,22 @@ func TestHaLinkLocalFirewall_QHA9_OffByDefault(t *testing.T) {
 		})
 	}
 }
+
+// Q-HA-9. TestHaLinkLocalNetworkd_QHA9: the HA link and a heartbeat LAN keep networkd's link-local addressing on (LinkLocalAddressing=no would stop fe80:: generation).
+func TestHaLinkLocalNetworkd_QHA9(t *testing.T) {
+	doc, err := config.Load(filepath.Join("testdata", "ha-linklocal-fw", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Render(m)
+	for _, f := range []string{"/etc/systemd/network/10-dmz-ha.network", "/etc/systemd/network/10-dmz-lan.network"} {
+		got, ok := fileText(p, f)
+		if !ok || !strings.Contains(got, "LinkLocalAddressing=ipv6") {
+			t.Errorf("%s: want LinkLocalAddressing=ipv6 (ok=%v):\n%s", f, ok, got)
+		}
+	}
+}

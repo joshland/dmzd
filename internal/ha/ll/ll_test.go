@@ -348,3 +348,30 @@ func TestDiscover_QHA10_FindsThePeerKey(t *testing.T) {
 		t.Errorf("keyless peer: %v", err)
 	}
 }
+
+// Q-HA-10: a pinned path whose peer now advertises another key is down, though its signed heartbeats still verify; the right key brings it back.
+func TestPath_QHA10_MismatchPathIsNotUp(t *testing.T) {
+	now := func() time.Time { return time.Unix(1_800_000_000, 0) }
+	mkPeer := func(pub string, boot uint64) *Path {
+		return NewPath(Config{Key: key, Node: "b", Pair: "51", Iface: "ha0", Boot: boot, Pub: pub, Now: now})
+	}
+	p := NewPath(Config{Key: key, Node: "a", Pair: "51", Iface: "ha0", Boot: 1, Pin: "KEY-B", Timeout: time.Minute, Now: now})
+	good := mkPeer("KEY-B", 2)
+	p.Handle(good.Hello(), "fe80::2")
+	p.Handle(good.Heartbeat(), "fe80::2")
+	if !p.Verdict().Up {
+		t.Fatalf("matching key: %+v", p.Verdict())
+	}
+	evil := mkPeer("KEY-EVIL", 3)
+	p.Handle(evil.Hello(), "fe80::2")
+	p.Handle(evil.Heartbeat(), "fe80::2")
+	if v := p.Verdict(); v.Up || !strings.Contains(v.Reason, "pin") {
+		t.Fatalf("mismatching key must be down: %+v", v)
+	}
+	back := mkPeer("KEY-B", 4)
+	p.Handle(back.Hello(), "fe80::2")
+	p.Handle(back.Heartbeat(), "fe80::2")
+	if !p.Verdict().Up {
+		t.Fatalf("restored: %+v", p.Verdict())
+	}
+}
