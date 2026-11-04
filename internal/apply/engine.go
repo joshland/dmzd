@@ -28,6 +28,8 @@ type Engine struct {
 	secret   string
 	stale    []string
 	dropped  bool // R-APPLY-15 dropped at least one device
+
+	sysctlRestore, sysctlLater []string // Q-CFG-4 step 6
 }
 
 // Report says what the apply changed (or, in check mode, would change).
@@ -40,9 +42,10 @@ type Report struct {
 	Handlers []string        `json:"handlers"` // the handlers that run (in check mode: would run), in order
 	Services []ServiceChange `json:"services"`
 	Drops    []LinkDrop      `json:"drops"`
-	Blocked  []string        `json:"blocked"`  // drops refused because they would cut the management session (R-APPLY-16)
-	Packages []string        `json:"packages"` // to install
-	Removed  []string        `json:"removed"`  // stale files removed
+	Blocked  []string        `json:"blocked"`          // drops refused because they would cut the management session (R-APPLY-16)
+	Packages []string        `json:"packages"`         // to install
+	Removed  []string        `json:"removed"`          // stale files removed
+	Sysctl   []string        `json:"sysctl,omitempty"` // Q-CFG-4: kernel values restored, recorded or applied late
 
 	facts map[string]string
 }
@@ -195,6 +198,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	}
 	// 10, 11 system and network
 	if e.selected("network") {
+		e.sysctlPrepare(ctx)
 		for _, c := range []string{"system", "network"} {
 			if err := e.converge(ctx, c); err != nil {
 				return err
@@ -203,6 +207,7 @@ func (e *Engine) apply(ctx context.Context) error {
 		if err := e.flush(ctx); err != nil {
 			return err
 		}
+		e.sysctlRestoreStep(ctx)
 		// 12, 13 wait for recreated links, try-restart. A dropped link comes back only when networkd reads its files again, and the reload
 		// that does that comes at step 14: reload now, or the wait can only fail (the he-wan0 tunnel of rig-sa, run 62: dropped at 21:18:29,
 		// back at 21:18:49, after the 21 s wait had given up)
@@ -220,6 +225,9 @@ func (e *Engine) apply(ctx context.Context) error {
 				return err
 			}
 		}
+	}
+	if e.selected("network") {
+		e.sysctlLaterStep(ctx) // Q-CFG-4: per-interface keys of links that appeared after the first sysctl --system
 	}
 	// 15 link-name preflight
 	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {
