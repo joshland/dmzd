@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/netip"
 	"strconv"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 // Iface is an address with its prefix, host bits kept (the formula's IPv4Interface / IPv6Interface).
@@ -477,6 +479,12 @@ type Model struct {
 	PD            *PD          `json:"pd,omitempty"`    // schema v2: LAN IPv6 by prefix delegation
 	V2            bool         `json:"v2,omitempty"`    // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
 	Admin         *Admin       `json:"admin,omitempty"` // schema v2: the admin overlay
+
+	// Sysctl is the v2 `sysctl` section (Q-CFG-4); nil when absent. The renderer does not read it yet. SysctlWarnings are the silenceable warnings and
+	// SysctlAlerts the findings that do not block the apply (a dangerous key: critical for a core one), for the plan and doctor.
+	Sysctl         *sysctl.Section  `json:"sysctl,omitempty"`
+	SysctlWarnings []sysctl.Finding `json:"sysctl_warnings,omitempty"`
+	SysctlAlerts   []sysctl.Finding `json:"sysctl_alerts,omitempty"`
 
 	// Raw is the validated document. Only code that has no model field yet (the CLI) reads it; renderers do not.
 	Raw any `json:"-"`

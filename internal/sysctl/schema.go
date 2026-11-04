@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package sysctl
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+func entryDoc(e Entry) string {
+	return fmt.Sprintf("%s (%s)", e.Description, e.Requirement)
+}
+
+// valueSchema is the JSON Schema of one catalogue entry's value.
+func valueSchema(e Entry) map[string]any {
+	m := map[string]any{"description": entryDoc(e), "default": e.Default}
+	switch e.Type {
+	case Bool01:
+		m["type"] = []any{"integer", "boolean"}
+		m["minimum"], m["maximum"] = 0, 1
+		m["default"] = e.Default
+	case Enum:
+		al := make([]any, len(e.Allowed))
+		for i, a := range e.Allowed {
+			al[i] = a
+		}
+		m["type"] = "integer"
+		m["enum"] = al
+	default:
+		m["type"] = "integer"
+		m["minimum"], m["maximum"] = e.Min, e.Max
+	}
+	return m
+}
+
+// SchemaFragment is the JSON Schema of the v2 `sysctl` section, generated from the catalogue (Q-CFG-4). Tuning keys are typed properties; critical keys are not
+// listed (they belong under dangerous); interfaces.<name>.ipv6 has the four per-interface keys; dangerous takes any key; silence lists known keys.
+func SchemaFragment() map[string]any {
+	tuning := map[string]any{}
+	var silence []any
+	for _, e := range Catalogue {
+		if e.Group == Critical || e.PerInterface() {
+			continue
+		}
+		tuning[e.Key] = valueSchema(e)
+		if e.Group == TunableWarn {
+			silence = append(silence, e.Key)
+		}
+	}
+	sort.Slice(silence, func(i, j int) bool { return silence[i].(string) < silence[j].(string) })
+	ipv6 := map[string]any{}
+	for _, e := range Catalogue {
+		if e.IfField != "" {
+			ipv6[e.IfField] = valueSchema(e)
+		}
+	}
+	return map[string]any{
+		"type":                 "object",
+		"description":          "Kernel sysctl settings (Q-CFG-4). tuning and interfaces are a vetted allowlist; dangerous accepts any key; schema_version 2 only.",
+		"additionalProperties": false,
+		"properties": map[string]any{
+			"tuning": map[string]any{
+				"type": "object", "additionalProperties": false, "properties": tuning,
+				"description": "Vetted tunable keys, each with a range; every catalogue key is rendered with its default when absent.",
+			},
+			"interfaces": map[string]any{
+				"type": "object", "description": "Per interface name (a link, WAN, LAN zone or HA interface).",
+				"additionalProperties": map[string]any{
+					"type": "object", "additionalProperties": false,
+					"properties": map[string]any{"ipv6": map[string]any{"type": "object", "additionalProperties": false, "properties": ipv6}},
+				},
+			},
+			"dangerous": map[string]any{
+				"type": "object", "additionalProperties": map[string]any{"type": []any{"integer", "boolean", "string", "number"}},
+				"description": "Any key, any value, rendered last. A key that alters a core feature is a critical finding and an alert.",
+			},
+			"silence": map[string]any{
+				"type": "array", "uniqueItems": true, "items": map[string]any{"enum": silence},
+				"description": "Tunable keys whose warning is switched off.",
+			},
+		},
+	}
+}
+
+func groupName(e Entry) string {
+	switch {
+	case e.Group == Critical:
+		return "critical (dangerous only)"
+	case e.Group == TunableWarn:
+		return "tunable, warns"
+	case e.PerInterface():
+		return "tunable per interface"
+	}
+	return "tunable"
+}
+
+func rangeText(e Entry) string {
+	switch e.Type {
+	case Bool01:
+		return "0 or 1"
+	case Enum:
+		s := make([]string, len(e.Allowed))
+		for i, a := range e.Allowed {
+			s[i] = fmt.Sprint(a)
+		}
+		return strings.Join(s, ", ")
+	}
+	return fmt.Sprintf("%d to %d", e.Min, e.Max)
+}
+
+// KeysDoc is docs/SYSCTL-KEYS.md, generated from the catalogue (Q-CFG-4).
+func KeysDoc() string {
+	var b strings.Builder
+	b.WriteString("<!-- Generated from internal/sysctl/catalogue.go by `go test ./internal/sysctl -run Generated -update`. Do not edit. -->\n\n")
+	b.WriteString("# sysctl keys (schema v2, Q-CFG-4)\n\n")
+	b.WriteString("Keys of the `sysctl` section of `gateway.yml`. Tunable keys go under `sysctl.tuning` (or, per interface, `sysctl.interfaces.<name>.ipv6`); critical keys are fixed by a requirement and only `sysctl.dangerous` overrides them, which raises a critical finding. See [the design](design/sysctl-schema.md).\n\n")
+	b.WriteString("| Key | Group | Type | Range | Default | Description | Requirement |\n|---|---|---|---|---|---|---|\n")
+	for _, e := range Catalogue {
+		typ := map[Type]string{Int: "integer", Bool01: "0/1", Enum: "enum"}[e.Type]
+		key := e.Key
+		if e.IfField != "" {
+			key = fmt.Sprintf("%s (`interfaces.<name>.ipv6.%s`)", "`"+e.Key+"`", e.IfField)
+		} else {
+			key = "`" + key + "`"
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %d | %s | %s |\n", key, groupName(e), typ, rangeText(e), e.Default, e.Description, e.Requirement)
+	}
+	return b.String()
+}

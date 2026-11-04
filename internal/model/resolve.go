@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
@@ -211,6 +212,9 @@ func resolve(cfg dict) *Model {
 	m.DnsConf = resolveDNS(get(cfg, "dns"), lans)
 	m.Admin = resolveAdmin(cfg, ha, lan)
 	m.PD = resolvePD(cfg)
+	var sres sysctl.Result
+	m.Sysctl, sres, _ = validate.Sysctl(cfg)
+	m.SysctlWarnings, m.SysctlAlerts = sres.Warnings, sres.Alerts
 	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
 	return m
 }
