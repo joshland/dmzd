@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	hactl "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 func init() { cli.Register(Spec()) }
@@ -122,7 +124,7 @@ func atoi(s string) int {
 func (b *boot) steps() []step {
 	return []step{
 		{"preflight", b.preflight}, {"config", b.config}, {"validate", b.validate},
-		{"secrets", b.secrets}, {"takeover", b.takeover}, {"pairing", b.pairing},
+		{"secrets", b.secrets}, {"takeover", b.takeover}, {"pairing", b.pairing}, {"linkpair", b.linkpair},
 	}
 }
 
@@ -490,6 +492,47 @@ func (b *boot) hostKeyFP() (string, error) {
 		return "", fmt.Errorf("%s is not an ssh-ed25519 public key", hostKeyPub)
 	}
 	return Fingerprint(blob)
+}
+
+// ------------------------------------------------------------------ pair the link-local link (Q-HA-10)
+
+const guardUnit = "dmz-ha-guard.service"
+
+// linkpair runs `dmzctl ha pair` for a link-local pair, after the join (the sync key signs the hello) and the takeover (the HA link is up), and before the
+// overlay, which needs the pin (Q-HA-9, Q-HA-10). The pair command shares the heartbeat's UDP port, so a running guard is stopped around it and started
+// again afterwards (the guard's control-socket hand-over stays open, docs/design/ha-linklocal.md). The code compare stays with the operator.
+func (b *boot) linkpair(do bool) result {
+	m := b.m
+	if m == nil || m.Ha == nil || !m.Ha.LinkLocal() || b.role == "standalone" {
+		return result{state: stOK, detail: "no link-local HA: nothing to pair"}
+	}
+	if pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(b.c.RP(paths.HAPeerPin))) != "" {
+		return result{state: stOK, detail: "the peer's key is pinned"}
+	}
+	if b.a.Bool("no-takeover") {
+		return result{state: stOK, detail: "skipped (--no-takeover): run dmzctl ha pair once the HA link is up"}
+	}
+	if !do {
+		return result{state: stWould, detail: "dmzctl ha pair (run on both nodes at about the same time; compare the code on both consoles); dmz-ha-guard is stopped meanwhile"}
+	}
+	_, err := b.c.Exec(10*time.Second, "systemctl", "is-active", "--quiet", guardUnit)
+	wasActive := err == nil
+	if wasActive {
+		if _, err := b.c.Exec(30*time.Second, "systemctl", "stop", guardUnit); err != nil {
+			return result{state: stRefused, detail: "cannot stop " + guardUnit + " for the pairing: " + err.Error()}
+		}
+	}
+	root := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE"}}, Subs: []*cli.Spec{hactl.Spec()}}
+	rc := cli.Execute(b.c, root, []string{"-c", b.path, "ha", "pair"})
+	if wasActive {
+		if _, err := b.c.Exec(30*time.Second, "systemctl", "start", guardUnit); err != nil {
+			b.c.Printf("warning: %s did not start again: %v\n", guardUnit, err)
+		}
+	}
+	if rc != 0 {
+		return result{state: stRefused, detail: "dmzctl ha pair did not pin the peer (see above); run bootstrap again once the other node runs it too"}
+	}
+	return result{state: stChanged, detail: "the peer's key is pinned"}
 }
 
 // ------------------------------------------------------------------ the end

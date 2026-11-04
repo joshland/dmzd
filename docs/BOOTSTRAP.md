@@ -20,6 +20,7 @@ Three promises:
 | `secrets` | primary: creates the HA secret (and, with a shared WAN, the HA sync key) if missing. Secondary: needs `--join` (below) or a secret already in place | a secret file readable by others or not owned by root, a secret that is not 1 to 8 characters (sync key: at least 32) |
 | `takeover` | `dmzctl host takeover` (NetworkManager off, systemd-networkd on, config applied, a dead-man timer) unless already done or `--no-takeover` | the takeover fails (it rolls back by itself) |
 | `pairing` | HA primary: issues a pairing token | no ed25519 SSH host key |
+| `linkpair` | link-local HA (`ha.link.mode: linklocal`): runs `dmzctl ha pair` (below) unless the peer is pinned already | the code is not confirmed, no peer answers |
 
 The tunnel keys (`/etc/dmz/wg/<tunnel>/`) are made by the first apply on the primary (R-APPLY-35), which the takeover runs. Bootstrap does not make them; it carries them to the
 secondary before the secondary's own first apply, so that both nodes hold the same key.
@@ -69,7 +70,7 @@ Each node makes a key pair for the pair (`/var/lib/dmz/ha/pair.key`, mode 0600),
 `--yes` skips the question and is for tests and automation only. `--show-key` prints this node's public key; put it in the peer's `ha.peer_key` (schema v2) to pin without the compare step, which wins over a stored pin and refuses a peer that advertises another key.
 Running `dmzctl ha pair` again is the re-pair (new NIC, new keys): it warns that it replaces the pin, and every pair, re-pair and refusal is a line in `/var/lib/dmz/ha/pair.log`.
 Until a peer is pinned the heartbeat still works (sync key), but key-bearing state (the overlay, later) is refused; once pinned, a hello with another key is dropped and logged as `SECURITY:` by the guard. `dmzctl ha status` shows `key unpinned|pinned|mismatch` per path.
-The pair command uses the heartbeat's UDP port: pair before the guard runs, or stop `dmz-ha-guard` meanwhile.
+The pair command uses the heartbeat's UDP port. `dmzctl bootstrap` does all of this itself in its `linkpair` step (after the takeover, before the overlay): it stops `dmz-ha-guard` if it runs, runs `dmzctl ha pair` (the code compare stays yours; run bootstrap on both nodes at about the same time), starts the guard again even when the pairing fails, and says `ok` once a pin or `ha.peer_key` exists. A hand-over through the guard's control socket (no stop) is still open. By hand, `dmzctl ha pair` on its own needs the guard stopped meanwhile.
 
 Then it carries on with the takeover. `dmzctl host confirm` here too, and `dmzctl ha status` on both.
 
