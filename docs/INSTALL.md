@@ -1,5 +1,7 @@
 # Installing dmzd on Arch Linux
 
+In a hurry: [QUICKSTART.md](QUICKSTART.md).
+
 Arch Linux is the only supported platform. Start from a base install with working networking and SSH.
 
 ## 1. Get the packages

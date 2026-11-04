@@ -5,7 +5,7 @@ dmzd is the Go rebuild of the dmz firewall formula (`../dmz-formula`): `dmzd` re
 
 Start with [CLAUDE.md](CLAUDE.md) (rules), [docs/PLAN.md](docs/PLAN.md) (task order) and the formula's `docs/spec/` (the behaviour contract).
 
-Setting up a box and an HA pair: [docs/INSTALL.md](docs/INSTALL.md), [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md) (`dmzctl bootstrap`), [docs/HA-SETUP.md](docs/HA-SETUP.md) and
+Start here: [docs/QUICKSTART.md](docs/QUICKSTART.md). Setting up a box and an HA pair: [docs/INSTALL.md](docs/INSTALL.md), [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md) (`dmzctl bootstrap`), [docs/HA-SETUP.md](docs/HA-SETUP.md) and
 [docs/KEY-ROTATION.md](docs/KEY-ROTATION.md). Decisions: [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md).
 
 Builds, CI and releases: [docs/CI.md](docs/CI.md) (what runs when), [docs/RELEASING.md](docs/RELEASING.md) (cut and publish a release),
