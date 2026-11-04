@@ -50,9 +50,13 @@ func TestLinkOverlay_QHA9_Golden(t *testing.T) {
 		p := Render(m)
 		dir := filepath.Join("testdata", "ha-linklocal-overlay", role)
 		files := map[string]string{
-			"07-dmz-wgha.netdev":  p.File("/etc/systemd/network/07-dmz-wgha.netdev").Content,
-			"27-dmz-wgha.network": p.File("/etc/systemd/network/27-dmz-wgha.network").Content,
-			"nftables.nft":        p.File("/etc/dmz/nftables.nft").Content,
+			"07-dmz-wgha.netdev":              p.File("/etc/systemd/network/07-dmz-wgha.netdev").Content,
+			"27-dmz-wgha.network":             p.File("/etc/systemd/network/27-dmz-wgha.network").Content,
+			"dmz-ha-overlay-endpoint.service": p.File("/etc/systemd/system/dmz-ha-overlay-endpoint.service").Content,
+			"nftables.nft":                    p.File("/etc/dmz/nftables.nft").Content,
+		}
+		if strings.Contains(files["07-dmz-wgha.netdev"], "Endpoint=") {
+			t.Errorf("%s: networkd cannot resolve a scoped link-local Endpoint= (run 110)", role)
 		}
 		for name, got := range files {
 			path := filepath.Join(dir, name)

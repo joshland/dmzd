@@ -228,6 +228,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	}
 	if e.selected("network") {
 		e.sysctlLaterStep(ctx) // Q-CFG-4: per-interface keys of links that appeared after the first sysctl --system
+		e.overlayEndpointStep(ctx)
 	}
 	// 15 link-name preflight
 	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {
