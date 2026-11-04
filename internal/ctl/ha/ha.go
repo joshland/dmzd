@@ -37,6 +37,7 @@ func Spec() *cli.Spec {
 				Flags: []*cli.Flag{{Names: []string{"--reset"}, Dest: "reset", Kind: cli.Bool, Help: "clear the takeback counter instead (after the flap limit stopped it)"}}, Run: runTakeback},
 			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
 				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
+			pairSpec(),
 		},
 	}
 }
@@ -253,6 +254,7 @@ type Guard struct {
 		PeerLL    *string  `json:"peer_ll"`
 		Drops     int      `json:"drops"`
 		Reason    string   `json:"reason"`
+		Pin       string   `json:"pin"` // Q-HA-10: unpinned | pinned | mismatch | silent
 	} `json:"ll_paths"`
 	Lease *struct {
 		Address string  `json:"address"`
@@ -383,6 +385,9 @@ func sharedStatus(c *cli.Ctx, m *model.Model) error {
 				peer = *p.PeerLL
 			}
 			line := fmt.Sprintf("  ll path    %s %s, peer %s, %d dropped", p.Interface, st, peer, p.Drops)
+			if p.Pin != "" {
+				line += ", key " + p.Pin
+			}
 			if p.LastSeen != nil && *p.LastSeen != 0 {
 				line += fmt.Sprintf(", last heard %d s ago", int64(now-*p.LastSeen))
 			}

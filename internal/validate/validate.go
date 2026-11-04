@@ -22,7 +22,7 @@ var keySets = map[string][]string{
 	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
 	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations"},
 	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases"},
-	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link"},
+	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key"},
 	"ha.link":                {"mode", "kind", "vlan", "heartbeat_interfaces"},
 	"ha.wan":                 {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
 	"ha.takeback":            {"mode", "delay", "window", "max", "period"},

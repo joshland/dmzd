@@ -47,4 +47,4 @@ is logged. Until a pin exists the overlay and the LL hello carry no state, only 
 ## Actions
 
 - [x] The owner picks B.
-- [ ] Implement `dmzctl ha pair` and the pin store (plan step 6).
+- [x] Implement `dmzctl ha pair` and the pin store (1.19.0; plan step 6, first half). Running it from inside `dmzctl bootstrap` and the overlay's use of the pin are still open.

@@ -13,7 +13,9 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // llRetry is the pause before a path whose socket could not be opened (no link-local address yet, DAD) tries again.
@@ -35,9 +37,10 @@ type llPaths struct {
 	log   func(string)
 	boot  uint64
 
-	mu    sync.Mutex
-	key   []byte
-	paths []*llPath
+	mu       sync.Mutex
+	key      []byte
+	pub, pin string // this node's pair public key and the peer's pin (Q-HA-10)
+	paths    []*llPath
 }
 
 type llPath struct {
@@ -79,13 +82,34 @@ func StartLL(ctx context.Context, m *model.Model, key []byte, clock ha.Clock, op
 	return s
 }
 
+// mismatch is the loud report of a pinned peer advertising another key (Q-HA-10): every refused hello logs, so the line repeats while it lasts.
+func (s *llPaths) mismatch(iface string) func(pinned, seen string) {
+	return func(pinned, seen string) {
+		got := "no key"
+		if seen != "" {
+			got = pairing.Fingerprint(seen)
+		}
+		s.log("SECURITY: link-local path " + iface + ": the peer advertises " + got + " but " + pairing.Fingerprint(pinned) +
+			" is pinned; hello refused (a re-pair is `dmzctl ha pair`, an admin decision)")
+	}
+}
+
+// pairIdentity is this node's pair public key ("" until `dmzctl ha pair` made one) and the effective pin of the peer (ha.peer_key, else the stored pin).
+func pairIdentity(m *model.Model) (pub, pin string) {
+	if _, p, err := pairing.LoadKey(paths.RP(paths.HAPairKey)); err == nil {
+		pub = p
+	}
+	return pub, pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(paths.RP(paths.HAPeerPin)))
+}
+
 // Reload makes the running paths match the model (R-SW-22): a path whose interface is gone stops, a new one starts, the others keep running. A
 // changed key restarts them all (the key is fixed per ll.Path). It reports the interfaces added and removed.
 func (s *llPaths) Reload(m *model.Model, key []byte) (added, removed []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rekey := !bytes.Equal(key, s.key)
-	s.key = append([]byte(nil), key...)
+	pub, pin := pairIdentity(m)
+	rekey := !bytes.Equal(key, s.key) || pub != s.pub || pin != s.pin // the key, the advertised key and the pin are fixed per ll.Path
+	s.key, s.pub, s.pin = append([]byte(nil), key...), pub, pin
 	want := LLInterfaces(m)
 	keep := map[string]bool{}
 	for _, n := range want {
@@ -111,7 +135,8 @@ func (s *llPaths) Reload(m *model.Model, key []byte) (added, removed []string) {
 		}
 		ctx, cancel := context.WithCancel(s.ctx)
 		lp := &llPath{iface: name, cancel: cancel, err: "socket not open yet"}
-		lp.p = ll.NewPath(ll.Config{Key: s.key, Node: m.Hostname, Pair: strconv.FormatInt(m.Ha.Vrid, 10), Iface: name, Now: now, Boot: s.boot})
+		lp.p = ll.NewPath(ll.Config{Key: s.key, Node: m.Hostname, Pair: strconv.FormatInt(m.Ha.Vrid, 10), Iface: name, Now: now, Boot: s.boot,
+			Pub: pub, Pin: pin, OnMismatch: s.mismatch(name)})
 		next = append(next, lp)
 		if !rekey {
 			added = append(added, name)
@@ -156,7 +181,7 @@ func (s *llPaths) Probe() []ha.LLState {
 	out := make([]ha.LLState, 0, len(paths))
 	for _, l := range paths {
 		v := l.p.Verdict()
-		st := ha.LLState{Iface: l.iface, Up: v.Up, PeerLL: v.PeerLL, Drops: v.Drops, Reason: v.Reason}
+		st := ha.LLState{Iface: l.iface, Up: v.Up, PeerLL: v.PeerLL, Drops: v.Drops, Reason: v.Reason, Pin: string(l.p.PinState())}
 		if !v.LastSeen.IsZero() {
 			st.LastSeen = float64(v.LastSeen.UnixNano()) / 1e9
 		}

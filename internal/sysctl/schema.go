@@ -143,3 +143,11 @@ func HALinkSchemaFragment() map[string]any {
 		},
 	}
 }
+
+// HAPeerKeySchemaFragment is the JSON Schema of `ha.peer_key` (Q-HA-10): the peer's pair public key, a pre-seeded pin.
+func HAPeerKeySchemaFragment() map[string]any {
+	return map[string]any{
+		"type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$",
+		"description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin for link-local HA, schema_version 2 and ha.link.mode linklocal only. It wins over the pin `dmzctl ha pair` stores.",
+	}
+}

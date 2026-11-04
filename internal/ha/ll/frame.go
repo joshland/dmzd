@@ -47,7 +47,8 @@ type Frame struct {
 	Iface string `json:"if"`
 	Boot  uint64 `json:"boot"`
 	Seq   uint64 `json:"seq"`
-	TS    int64  `json:"ts"` // epoch seconds
+	TS    int64  `json:"ts"`            // epoch seconds
+	Pub   string `json:"pub,omitempty"` // a hello advertises the sender's pair public key (Q-HA-10); only the hello, never state
 	Sig   string `json:"sig"`
 }
 

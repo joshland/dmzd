@@ -2,7 +2,11 @@
 
 package validate
 
-import "strconv"
+import (
+	"strconv"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
+)
 
 // The `ha.link` section (schema v2; Q-HA-9, docs/design/ha-linklocal.md step 4): mode v4 (default, today's behaviour) or linklocal; kind dedicated or vlan;
 // the VLAN id; the extra heartbeat interfaces. ha.interface.address and ha.peer stay required in both modes: keepalived needs a v4 transport
@@ -13,8 +17,11 @@ func checkHALink(cfg dict) []string {
 	var errs []string
 	err := func(path, text string) { errs = append(errs, path+": "+text) }
 	h, _ := get(cfg, "ha").(dict)
+	if h != nil && has(h, "peer_key") { // Q-HA-10: the pre-seeded pin; the same rules in one place
+		errs = append(errs, checkPeerKey(cfg, h)...)
+	}
 	if h == nil || !has(h, "link") {
-		return nil
+		return errs
 	}
 	lv := get(h, "link")
 	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
@@ -67,6 +74,24 @@ func checkHALink(cfg dict) []string {
 				}
 			}
 		}
+	}
+	return errs
+}
+
+// checkPeerKey validates ha.peer_key (Q-HA-10, option A as a pre-seed): the peer's pair public key, 32 bytes in base64, schema v2, link-local mode only. It pins the
+// peer without the compare-and-confirm step of `dmzctl ha pair`, and it wins over a stored pin.
+func checkPeerKey(cfg, h dict) []string {
+	var errs []string
+	err := func(text string) { errs = append(errs, "ha.peer_key: "+text) }
+	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+		err("needs schema_version: 2 (Q-HA-10)")
+	}
+	l, _ := get(h, "link").(dict)
+	if l == nil || !isStr(getd(l, "mode", "v4"), "linklocal") {
+		err("only with ha.link.mode 'linklocal' (Q-HA-10)")
+	}
+	if s, ok := get(h, "peer_key").(string); !ok || !pairing.ValidPublicKey(s) {
+		err("must be the peer's pair public key: 44 characters of base64 (32 bytes); `dmzctl ha pair --show-key` prints it on the peer (Q-HA-10)")
 	}
 	return errs
 }

@@ -16,7 +16,11 @@ the DEVIATIONS row goes in the same commit. The mode is opt-in and off for v1 an
    *Done (step 4):* `ha.link` in schema v2 (internal/validate/halink.go, model `Ha.LinkMode` / `Ha.LinkLocal()`, generated schema fragment); linklocal adds the HA interface's IPv6 sysctls automatically (admin wins, comment names Q-HA-9). `ha.interface.address` and `ha.peer` stay required in both modes because keepalived needs a v4 transport; a later step derives an IPv4 link-local 169.254 pair.
 5. **Native LL hello and heartbeat** (Go module, `internal/ha/ll`): signed UDP per interface, zones by interface name, no configured address, no route; hello for
    discovery; the verdicts per path feed the existing guard (R-SW-24). Firewall: ND (types 135 and 136), the hello and heartbeat ports on the listed interfaces.
-6. **Pairing and the overlay over LL** (waits on Q-HA-10): the pin, `dmzctl ha pair` or the chosen option, the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,
+6. **Pairing and the overlay over LL.** *Done, first half (1.19.0, Q-HA-10 option B):* `dmzctl ha pair` (internal/ctl/ha/pair.go), the pair key and pin store (internal/ha/pairing/keys.go,
+   /var/lib/dmz/ha/pair.key and peer.json), the hello advertising the key (internal/ha/ll: `Frame.Pub`, `Discover`, `Announce`, the pin check in `Path.Handle`), `ha.peer_key` in schema v2,
+   the guard's reporting (`ll_paths[].pin`, a `SECURITY:` log line on a changed key) and `KeyBearingAllowed` as the gate. *Remaining:* the pair command talks on the heartbeat's port itself (pair before the guard runs, or stop it; a hand-over through the guard's
+   control socket is open), `dmzctl bootstrap` does not run `ha pair` itself yet, and the rest of the step (the overlay, which must call the gate) waits: the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,
+   the daemons the spike put on the inner addresses. Builds on S1 of overlay-api-v2.md. Originally: (waits on Q-HA-10): the pin, `dmzctl ha pair` or the chosen option, the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,
    the daemons the spike put on the inner addresses. Builds on S1 of overlay-api-v2.md.
 7. **Rig phase:** pull each path in turn (HA link, LAN) and watch the verdicts and the failover; then the pair on the overlay.
 

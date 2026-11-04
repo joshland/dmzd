@@ -257,6 +257,8 @@ type Ha struct {
 	Shared       *SharedWan `json:"shared"`
 	// LinkMode is ha.link (Q-HA-9, schema v2): how the pair's link is addressed. Link above is the physical HA interface, hence the name.
 	LinkMode *HaLink `json:"link_mode,omitempty"` // nil when ha.link is absent (mode v4)
+	// PeerKey is ha.peer_key (Q-HA-10): the peer's pair public key, a pre-seeded pin. "" when absent.
+	PeerKey string `json:"peer_key,omitempty"`
 }
 
 // HaLink is ha.link (Q-HA-9): Mode is "v4" (the default, today's behaviour) or "linklocal"; Kind "dedicated" or "vlan" (Vlan then set).

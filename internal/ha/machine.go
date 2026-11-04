@@ -133,6 +133,7 @@ type LLState struct {
 	PeerLL   string
 	Drops    int
 	Reason   string
+	Pin      string // Q-HA-10: the peer's key against the pin (pairing.PinState); "" when the path does not say
 }
 
 func (l LLState) enc() obj {
@@ -140,7 +141,11 @@ func (l LLState) enc() obj {
 	if l.LastSeen != 0 {
 		seen = &l.LastSeen
 	}
-	return obj{{"interface", l.Iface}, {"up", l.Up}, {"last_seen", seen}, {"peer_ll", nullable(l.PeerLL)}, {"drops", l.Drops}, {"reason", l.Reason}}
+	o := obj{{"interface", l.Iface}, {"up", l.Up}, {"last_seen", seen}, {"peer_ll", nullable(l.PeerLL)}, {"drops", l.Drops}, {"reason", l.Reason}}
+	if l.Pin != "" {
+		o = append(o, kv{"pin", l.Pin})
+	}
+	return o
 }
 
 func (o Obs) peerActive() bool { return o.Peer != nil && o.Peer.VRRP == "MASTER" }

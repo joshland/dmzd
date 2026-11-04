@@ -37,3 +37,26 @@ func TestHALink_QHA9(t *testing.T) {
 		})
 	}
 }
+
+func TestHAPeerKey_QHA10(t *testing.T) {
+	const key = "q3wjnBrzVwCNvnE3Cs2g4nBZ0n1m1sxk6Vf7oQeYb2k="
+	hdr := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n  link: {mode: linklocal}\n  peer_key: "
+	for _, tc := range []struct{ name, yml, want string }{
+		{"valid", hdr + key + "\n", ""},
+		{"not base64 of 32 bytes", hdr + "abc\n", "ha.peer_key: must be the peer's pair public key"},
+		{"not a string", hdr + "5\n", "ha.peer_key: must be the peer's pair public key"},
+		{"v1 refuses", "lan: {name: lan0}\nha: {enabled: true, peer_key: " + key + "}\n", "ha.peer_key: needs schema_version: 2"},
+		{"v4 mode refuses", "schema_version: 2\nlan: {name: lan0}\nha: {enabled: true, peer_key: " + key + "}\n", "ha.peer_key: only with ha.link.mode 'linklocal'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.yml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(checkHALink(doc.(dict)), "; ")
+			if tc.want == "" && got != "" || !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

@@ -40,6 +40,11 @@
             }
           },
           "type": "object"
+        },
+        "peer_key": {
+          "description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin for link-local HA, schema_version 2 and ha.link.mode linklocal only. It wins over the pin `dmzctl ha pair` stores.",
+          "pattern": "^[A-Za-z0-9+/]{43}=$",
+          "type": "string"
         }
       },
       "type": "object"

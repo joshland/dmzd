@@ -58,6 +58,19 @@ and the keys through a fixed command on the primary (`dmzctl bootstrap --export-
 - the token's `vrid` and `vip.lan` match this node's config, and its address is this node's `ha.peer`;
 - the HA link answers (`ping`), and, once the takeover is done, `dmzctl ha status` is shown.
 
+### Pairing the link-local link (Q-HA-10)
+
+With `ha.link.mode: linklocal` (schema v2) the two nodes also pin each other's key, after the join has put the sync key on both. Run on both nodes at about the same time:
+
+    dmzctl ha pair
+
+Each node makes a key pair for the pair (`/var/lib/dmz/ha/pair.key`, mode 0600), finds the peer by its link-local hello, and prints the peer's key fingerprint and a six-digit code derived (SHA-256) from both public keys.
+**Check that both consoles show the same code**, then answer `y` on both; a wrong host on the link shows a different code. The peer's key is stored as the pin in `/var/lib/dmz/ha/peer.json` and `systemctl reload dmz-ha-guard` applies it.
+`--yes` skips the question and is for tests and automation only. `--show-key` prints this node's public key; put it in the peer's `ha.peer_key` (schema v2) to pin without the compare step, which wins over a stored pin and refuses a peer that advertises another key.
+Running `dmzctl ha pair` again is the re-pair (new NIC, new keys): it warns that it replaces the pin, and every pair, re-pair and refusal is a line in `/var/lib/dmz/ha/pair.log`.
+Until a peer is pinned the heartbeat still works (sync key), but key-bearing state (the overlay, later) is refused; once pinned, a hello with another key is dropped and logged as `SECURITY:` by the guard. `dmzctl ha status` shows `key unpinned|pinned|mismatch` per path.
+The pair command uses the heartbeat's UDP port: pair before the guard runs, or stop `dmz-ha-guard` meanwhile.
+
 Then it carries on with the takeover. `dmzctl host confirm` here too, and `dmzctl ha status` on both.
 
 What it needs: root on both nodes, and an SSH key of the secondary's root accepted by the primary's root (`PermitRootLogin prohibit-password` is enough; it never asks for a password: `BatchMode=yes`).

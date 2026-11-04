@@ -3,6 +3,7 @@
 package ll
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"strings"
@@ -248,4 +249,102 @@ func runVeth(t *testing.T) {
 		}
 	}
 	t.Fatalf("a=%+v b=%+v", pa.Verdict(), pb.Verdict())
+}
+
+// Q-HA-10: the hello advertises the pair key, a heartbeat does not; the key is part of the signature.
+func TestHello_QHA10_AdvertisesPairKeyUnderTheMAC(t *testing.T) {
+	cfg := Config{Key: key, Node: "a", Pair: "51", Iface: "ha0", Boot: 1, Pub: "PUBKEY-A", Now: func() time.Time { return time.Unix(1_800_000_000, 0) }}
+	p := NewPath(cfg)
+	h, err := Decode(key, p.Hello())
+	if err != nil || h.Pub != "PUBKEY-A" {
+		t.Fatalf("hello %+v %v", h, err)
+	}
+	if hb, err := Decode(key, p.Heartbeat()); err != nil || hb.Pub != "" {
+		t.Fatalf("a heartbeat carries no key: %+v %v", hb, err)
+	}
+	forged := bytes.Replace(p.Hello(), []byte("PUBKEY-A"), []byte("PUBKEY-X"), 1)
+	if _, err := Decode(key, forged); err == nil {
+		t.Error("a swapped key must break the MAC")
+	}
+}
+
+// Q-HA-10: unpinned, the heartbeat works with the sync key but no key-bearing state is allowed; pinned, only the pinned key is accepted and a change is
+// rejected, counted and reported.
+func TestPath_QHA10_PinGatesKeyBearingState(t *testing.T) {
+	now := func() time.Time { return time.Unix(1_800_000_000, 0) }
+	peer := func(pub string) []byte {
+		return NewPath(Config{Key: key, Node: "b", Pair: "51", Iface: "ha0", Boot: 2, Pub: pub, Now: now}).Hello()
+	}
+	mk := func(pin string, cb func(a, b string)) *Path {
+		return NewPath(Config{Key: key, Node: "a", Pair: "51", Iface: "ha0", Boot: 1, Pin: pin, OnMismatch: cb, Now: now})
+	}
+	// unpinned: the hello is accepted and heartbeats go, the gate stays shut
+	p := mk("", nil)
+	if ok, _ := p.Handle(peer("KEY-B"), "fe80::2"); !ok || p.PeerKey() != "KEY-B" || p.PinState() != "unpinned" || p.KeyBearingAllowed() {
+		t.Fatalf("unpinned: key %q state %s gate %v", p.PeerKey(), p.PinState(), p.KeyBearingAllowed())
+	}
+	// pinned and matching
+	p = mk("KEY-B", nil)
+	if ok, _ := p.Handle(peer("KEY-B"), "fe80::2"); !ok || p.PinState() != "pinned" || !p.KeyBearingAllowed() {
+		t.Fatalf("pinned: state %s", p.PinState())
+	}
+	// pinned and changed (or missing): rejected, not remembered, reported
+	for _, seen := range []string{"KEY-EVIL", ""} {
+		var gotPin, gotSeen string
+		p = mk("KEY-B", func(a, b string) { gotPin, gotSeen = a, b })
+		if ok, _ := p.Handle(peer(seen), "fe80::66"); ok || p.Verdict().PeerLL != "" || p.KeyBearingAllowed() {
+			t.Fatalf("seen %q: accepted", seen)
+		}
+		if gotPin != "KEY-B" || gotSeen != seen || p.Verdict().Drops != 1 {
+			t.Errorf("seen %q: callback %q %q, drops %d", seen, gotPin, gotSeen, p.Verdict().Drops)
+		}
+	}
+}
+
+// fakeDisc answers every hello with the peer's hello after the first datagram.
+type fakeDisc struct {
+	peer  []byte
+	sent  int
+	queue [][]byte
+}
+
+func (f *fakeDisc) Send(to string, b []byte) error {
+	f.sent++
+	if f.peer != nil {
+		f.queue = append(f.queue, f.peer)
+	}
+	return nil
+}
+func (f *fakeDisc) Recv(d time.Duration) ([]byte, string, error) {
+	if len(f.queue) == 0 {
+		return nil, "", ErrTimeout
+	}
+	b := f.queue[0]
+	f.queue = f.queue[1:]
+	return b, "fe80::2", nil
+}
+func (f *fakeDisc) Close() error { return nil }
+
+func TestDiscover_QHA10_FindsThePeerKey(t *testing.T) {
+	now := func() time.Time { return time.Now() }
+	cfg := Config{Key: key, Node: "a", Pair: "51", Iface: "ha0", Boot: 1, Pub: "KEY-A", Interval: 2 * time.Millisecond, Now: now}
+	hello := func(pub string) []byte {
+		return NewPath(Config{Key: key, Node: "b", Pair: "51", Iface: "ha0", Boot: 2, Pub: pub, Now: now}).Hello()
+	}
+	got, err := Discover(&fakeDisc{peer: hello("KEY-B")}, cfg, time.Second)
+	if err != nil || got.Key != "KEY-B" || got.LL != "fe80::2" || got.Node != "b" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// a pin in the config does not hide a new key from a re-pair
+	pinned := cfg
+	pinned.Pin = "KEY-OLD"
+	if got, err = Discover(&fakeDisc{peer: hello("KEY-NEW")}, pinned, time.Second); err != nil || got.Key != "KEY-NEW" {
+		t.Fatalf("re-pair: %+v %v", got, err)
+	}
+	if _, err = Discover(&fakeDisc{}, cfg, 20*time.Millisecond); err == nil || !strings.Contains(err.Error(), "no peer answered") {
+		t.Errorf("silence: %v", err)
+	}
+	if _, err = Discover(&fakeDisc{peer: hello("")}, cfg, 20*time.Millisecond); err == nil || !strings.Contains(err.Error(), "no pair key") {
+		t.Errorf("keyless peer: %v", err)
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
 // Defaults (Q-HA-9): one heartbeat a second, the path is down after three silent intervals.
@@ -50,6 +51,12 @@ type Config struct {
 	Timeout  time.Duration // 0 = 3 * Interval
 	Now      func() time.Time
 	Boot     uint64 // this process start; random in production
+
+	// Pub is this node's pair public key, advertised in the hello (Q-HA-10); "" advertises none. Pin is the peer's pinned key ("" = unpinned): with a pin,
+	// a hello with another key (or none) is dropped and OnMismatch is called, so the change is logged loudly. Heartbeats work unpinned (R-SW-24).
+	Pub        string
+	Pin        string
+	OnMismatch func(pinned, seen string)
 }
 
 // Path is the protocol state of one interface, without sockets.
@@ -68,6 +75,7 @@ type Path struct {
 	drops    int
 	lastDrop string
 	haveBoot bool
+	peerPub  string
 }
 
 // NewPath builds a path and fills the defaults.
@@ -88,6 +96,9 @@ func (p *Path) frame(kind string) []byte {
 	p.mu.Lock()
 	p.seq++
 	f := Frame{Kind: kind, Node: p.cfg.Node, Pair: p.cfg.Pair, Iface: p.cfg.Iface, Boot: p.cfg.Boot, Seq: p.seq, TS: p.cfg.Now().Unix()}
+	if kind == KindHello {
+		f.Pub = p.cfg.Pub
+	}
 	p.mu.Unlock()
 	return Encode(p.cfg.Key, f)
 }
@@ -119,6 +130,15 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 	if f.Node == p.cfg.Node {
 		return false, false // our own multicast hello looped back: not a drop
 	}
+	if f.Kind == KindHello && p.cfg.Pin != "" && f.Pub != p.cfg.Pin {
+		// Q-HA-10: a pinned peer's key never changes by itself; another key (or none) is rejected, and the callback logs it loudly. Not remembered as the peer.
+		p.drop("peer key does not match the pin")
+		if p.cfg.OnMismatch != nil {
+			cb := p.cfg.OnMismatch
+			defer cb(p.cfg.Pin, f.Pub)
+		}
+		return false, false
+	}
 	now := p.cfg.Now()
 	if math.Abs(float64(now.Unix()-f.TS)) > ha.ReplayWindow {
 		p.drop("stale timestamp")
@@ -136,12 +156,28 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 			return false, false
 		}
 	}
+	if f.Kind == KindHello {
+		p.peerPub = f.Pub
+	}
 	p.haveBoot, p.peerNode, p.peerBoot, p.peerSeq, p.peerTS, p.peerLL = true, f.Node, f.Boot, f.Seq, f.TS, from
 	if f.Kind == KindHeartbeat {
 		p.lastSeen, p.everSeen = now, true
 	}
 	return true, f.Kind == KindHello
 }
+
+// PeerKey is the public key the peer advertised in its last accepted hello ("" = none seen).
+func (p *Path) PeerKey() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.peerPub
+}
+
+// PinState is the peer's key against the pin (Q-HA-10).
+func (p *Path) PinState() pairing.PinState { return pairing.Check(p.cfg.Pin, p.PeerKey()) }
+
+// KeyBearingAllowed is the gate for key-bearing state (the overlay): true only for a pinned peer that advertised exactly the pinned key.
+func (p *Path) KeyBearingAllowed() bool { return pairing.KeyBearingAllowed(p.cfg.Pin, p.PeerKey()) }
 
 // Verdict is the path's state at the injected clock's now.
 func (p *Path) Verdict() Verdict {
