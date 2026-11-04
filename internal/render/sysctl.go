@@ -8,6 +8,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
 func init() { Register("sysctl", renderSysctl) }
@@ -114,6 +115,7 @@ func renderSysctl(m *model.Model, p *plan.Plan) {
 				fmt.Sprintf("-net.ipv4.conf.%s.arp_filter = 1", d))
 		}
 	}
+	lines = sysctlSection(m, lines)
 	p.AddFile("/etc/sysctl.d/90-dmz.conf", strings.Join(lines, "\n"), plan.Component("network"), plan.Notify("reload sysctl"))
 	mods := []string{"nf_conntrack", "nf_nat", "nft_log", "nfnetlink_log"}
 	if len(m.Tunnels()) > 0 {
@@ -127,6 +129,78 @@ func renderSysctl(m *model.Model, p *plan.Plan) {
 	p.AddPackage("wireguard-tools")
 	p.AddPackage("conntrack-tools")
 	sysctlNicTune(m, p)
+}
+
+// sysctlSection applies the v2 `sysctl` section to the renderer's lines (Q-CFG-4): admin values replace the value of a line the renderer
+// already writes, the other catalogue tunables follow as explicit values or defaults, then the per-interface keys, and the dangerous
+// keys come last so they win in sysctl.d. A model without a section (v1) returns the lines untouched.
+func sysctlSection(m *model.Model, lines []string) []string {
+	s := m.Sysctl
+	if s == nil || (len(s.Tuning) == 0 && len(s.Interfaces) == 0 && len(s.Dangerous) == 0) {
+		return lines
+	}
+	val := func(v any) string {
+		if b, ok := v.(bool); ok {
+			return fmt.Sprint(sysctlB(b))
+		}
+		return fmt.Sprint(v)
+	}
+	var tun, ifs, dang []sysctl.Setting
+	for _, st := range sysctl.Effective(*s, nil) {
+		_, ifn, _ := sysctl.Lookup(st.Key)
+		switch {
+		case st.Source == "dangerous":
+			dang = append(dang, st)
+		case ifn != "":
+			ifs = append(ifs, st)
+		default:
+			tun = append(tun, st)
+		}
+	}
+	// keys the renderer writes today: an admin value replaces the line's value, the line keeps its place.
+	written := map[string]bool{}
+	for i, l := range lines {
+		k, _, ok := strings.Cut(l, " = ")
+		if !ok || strings.HasPrefix(l, "#") {
+			continue
+		}
+		k = strings.TrimPrefix(k, "-")
+		written[k] = true
+		for _, st := range tun {
+			if st.Key != k || st.Source != "admin" {
+				continue
+			}
+			if m.MonitorDetail && (k == "net.netfilter.nf_conntrack_acct" || k == "net.netfilter.nf_conntrack_timestamp") {
+				continue // monitor.detail wins where it applies (Q-CFG-4)
+			}
+			lines[i] = l[:strings.Index(l, " = ")+3] + val(st.Value)
+		}
+	}
+	var blk []string
+	for _, st := range tun {
+		e, _, _ := sysctl.Lookup(st.Key)
+		if written[st.Key] || e.Group == sysctl.Critical {
+			continue
+		}
+		blk = append(blk, fmt.Sprintf("-%s = %s", st.Key, val(st.Value)))
+	}
+	if len(blk) > 0 {
+		lines = append(lines, "# sysctl section (Q-CFG-4): tunable keys, the admin's value or the catalogue default, written every time so removing an entry restores it")
+		lines = append(lines, blk...)
+	}
+	if len(ifs) > 0 {
+		lines = append(lines, "# sysctl section (Q-CFG-4): per-interface keys; the leading - because the interface may not exist yet")
+		for _, st := range ifs {
+			lines = append(lines, fmt.Sprintf("-%s = %s", st.Key, val(st.Value)))
+		}
+	}
+	if len(dang) > 0 {
+		lines = append(lines, "# dangerous overrides (Q-CFG-4): the admin takes the risk; these override the renderer")
+		for _, st := range dang {
+			lines = append(lines, fmt.Sprintf("-%s = %s", strings.TrimPrefix(st.Key, "-"), val(st.Value)))
+		}
+	}
+	return lines
 }
 
 // sysctlNicTune is the oneshot unit with multiqueue and UDP GRO forwarding on the forwarding NICs; every ethtool call is best effort.
