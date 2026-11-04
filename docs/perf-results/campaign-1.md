@@ -10,3 +10,4 @@ six flows, CPU is the mean of hosta, hostc and sa-a; the noise floor is the larg
 | 116 | backlog (level 1) | +1.4 (noise 5.0) | +1.3 (noise 5.0) | -0.2 (noise 5.0) | noise |
 | 117 | conntrack (level 1) | +2.4 (noise 5.0) | +2.7 (noise 5.0) | +0.2 (noise 5.0) | noise |
 | 118 | buffers (level 1) | +3.6 (noise 5.0) | +3.7 (noise 5.0) | +0.0 (noise 5.0) | noise |
+| 119 | nic-queues-hi (1 queue) | -16.5 (noise 5.0) | +7.1 (noise 5.0) | -10.6 (noise 5.0) | worse |
