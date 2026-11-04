@@ -145,7 +145,7 @@ class Workflows(unittest.TestCase):
         self.assertIn("packaging/ci/build-arch.sh", t)
         b = open(os.path.join(CI, "build-arch.sh")).read()
         self.assertIn("useradd", b)
-        self.assertIn("makepkg -f --nocheck --noconfirm -s", b)
+        self.assertIn("makepkg -f --nocheck --noconfirm -d", b)
         self.assertIn('su "$user"', b)
         self.assertNotIn("sudo", b)
 
