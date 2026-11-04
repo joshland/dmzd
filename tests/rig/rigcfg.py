@@ -4,6 +4,7 @@
     base(node, macs)        one firewall alone (hosta, hostb or hostc), static WAN, rig NIC names
     ha(node, macs)          hosta (primary) / hostb (secondary) with the WAN VIP .170 and the LAN VIP .254
     ha_shared(node, macs)   the same pair with one shared WAN MAC and one DHCP address (phase W, SPEC 9.9)
+    ha_ll(node, macs)       phase W's pair in link-local HA mode (phase L, Q-HA-9)
     vpn(cfg, node, ...)     adds the road-warrior tunnel (and, for hosta/hostc, the site-to-site one)
 
 `macs` is {"ens18": mac, "ens19": mac, "ens20": mac}, read from the node at run time. NICs keep their ens
@@ -247,6 +248,14 @@ def ha_shared(node, macs, takeback=None, witness=False):
     return cfg
 
 
+def ha_ll(node, macs, takeback=None):
+    """Phase L (Q-HA-9): phase W's shared-ha pair in link-local mode (schema v2, ha.link.mode: linklocal). The HA link ens20 and the LAN ens19 carry
+    the signed link-local heartbeat; ha.interface.address and ha.peer stay (keepalived's v4 transport). No ha.peer_key: the pin is made by `dmzctl ha pair`."""
+    cfg = {"schema_version": 2, **ha_shared(node, macs, takeback=takeback)}
+    cfg["ha"]["link"] = {"mode": "linklocal", "kind": "dedicated", "heartbeat_interfaces": ["ens19"]}
+    return cfg
+
+
 def vpn(cfg, node, rw_pubkeys=(), s2s=None, endpoint=None):
     """Add the road-warrior tunnel `wgr0` (peers get enrolled at run time) and optionally a site tunnel.
     endpoint: the host clients dial (default the node's own WAN address; an HA pair gives the WAN VIP, R-VPN-14)."""
@@ -290,6 +299,7 @@ def all_configs():
         out.append((f"ha-{n}", n, ha(n, macs)))
     for n in ("hosta", "hostb"):
         out.append((f"ha-shared-{n}", n, ha_shared(n, macs)))
+        out.append((f"ha-ll-{n}", n, ha_ll(n, macs, takeback={"mode": "manual"})))
         out.append((f"ha-shared-manual-{n}", n, ha_shared(n, macs, takeback={"mode": "manual"}, witness=True)))
         out.append((f"ha-shared-window-{n}", n, ha_shared(n, macs, takeback={"mode": "window", "window": "03:00-04:00"})))
     out.append(("vlan-hosta", "hosta", vlan("hosta", macs)))

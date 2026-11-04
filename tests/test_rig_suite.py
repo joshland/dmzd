@@ -30,7 +30,7 @@ class Modules(unittest.TestCase):
     run, so a typo in it (run 76: an IndentationError in suite_v.py, untouched by two runs that did not select phase V) would
     otherwise surface only when that phase is next run, on the rig."""
 
-    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_x", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_x", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
 
     def test_every_phase_module_has_the_runner_interface(self):
         """suite.py calls m.blocks() and m.PARTNERS for the phase it loads (run 22: suite_s had no PARTNERS and all four jobs died)."""
@@ -665,3 +665,54 @@ class PhaseW(unittest.TestCase):
     def test_rollback_removes_what_phase_w_leaves_on_a_node(self):
         for needle in ("table inet rigdead", "table inet rigcut", "ip link del wan0", "dhcpcd", "ha-takeback.json"):
             self.assertIn(needle, L.ROLLBACK_SH)
+
+
+class PhaseL(unittest.TestCase):
+    """Phase L (link-local HA, Q-HA-9): wiring, the config and the pure judges its blocks use. The rig-less rehearsal of the phase."""
+
+    MACS = PhaseW.MACS
+    DOC = {"ll_paths": [{"interface": "ens20", "up": True, "peer_ll": "fe80::1", "pin": "pinned", "reason": ""},
+                        {"interface": "ens19", "up": True, "peer_ll": "fe80::2", "pin": "pinned", "reason": ""}],
+           "peer": {"state": None, "ha_ping": False}}
+
+    def test_wired_in_everywhere(self):
+        import suite_l
+        self.assertEqual(suite.PHASE_NODES["L"], ["hosta", "hostb", "cli1", "cliw"])
+        self.assertIs(suite.load_phase("L"), suite_l)
+        self.assertIn("  l-hosta:", genwf.build())
+        names = [b.name for b in suite_l.blocks()]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(names[0], "sw0")
+        for b in suite_l.blocks():
+            for k in b.funcs:
+                self.assertTrue(k in ("dut", "client", "wan") or k in suite.PHASE_NODES["L"], (b.name, k))
+
+    def test_config_is_linklocal_schema_v2(self):
+        c = rigcfg.ha_ll("hosta", self.MACS)
+        self.assertEqual(c["schema_version"], 2)
+        self.assertEqual(c["ha"]["link"]["mode"], "linklocal")
+        self.assertTrue(c["ha"]["wan"]["shared"])
+        self.assertNotIn("peer_key", c["ha"])
+
+    def test_judges(self):
+        import suite_l as SL
+        self.assertTrue(SL.paths_up(self.DOC)[0])
+        down = {"ll_paths": [dict(self.DOC["ll_paths"][0], up=False, reason="silent"), self.DOC["ll_paths"][1]]}
+        self.assertFalse(SL.paths_up(down)[0])
+        self.assertFalse(SL.paths_up({"ll_paths": [dict(self.DOC["ll_paths"][0], peer_ll="10.0.0.1")]}, ("ens20",))[0])
+        self.assertTrue(SL.paths_pin(self.DOC, "pinned"))
+        self.assertFalse(SL.paths_pin(self.DOC, "mismatch"))
+        self.assertTrue(SL.peer_alive(self.DOC))
+        self.assertFalse(SL.peer_alive({"ll_paths": [dict(self.DOC["ll_paths"][0], up=False)], "peer": {"state": None, "ha_ping": False}}))
+        self.assertTrue(SL.peer_alive({"peer": {"state": {"vrrp": "MASTER"}}}))
+        self.assertEqual(SL.code_of("peer x\ncode          123456\n"), "123456")
+        self.assertIsNone(SL.code_of("no code"))
+        self.assertTrue(SL.sysctl_ok({"disable_ipv6": "0", "accept_ra": "0", "forwarding": "0", "addr_gen_mode": "0"})[0])
+        self.assertFalse(SL.sysctl_ok({"disable_ipv6": "0", "accept_ra": "1", "forwarding": "0", "addr_gen_mode": "0"})[0])
+
+    def test_cut_tables_are_one_family_and_ha_only(self):
+        import suite_l as SL
+        self.assertIn("meta nfproto ipv4 iifname \"ens20\" drop", SL.V4_CUT)
+        self.assertIn("meta nfproto ipv4 oifname \"ens20\" drop", SL.V4_CUT)
+        self.assertIn("meta nfproto ipv6 udp dport 7946 oifname", SL.LL_CUT)
+        self.assertNotIn("ens18", SL.LL_CUT + SL.V4_CUT)

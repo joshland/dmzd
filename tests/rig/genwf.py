@@ -16,13 +16,14 @@ PHASES = [("A", ["hosta", "hostc", "cli1", "cli2", "cliw"], 210),
           ("C", ["hosta", "hostc", "cli1", "cli2", "cliw"], 150),
           ("V", ["hosta", "cli1", "cliw"], 40),
           ("W", ["hosta", "hostb", "cli1", "cliw"], 170),
-          ("S", ["hosta", "hostb", "cli1", "cliw"], 420)]
+          ("S", ["hosta", "hostb", "cli1", "cliw"], 420),
+          ("L", ["hosta", "hostb", "cli1", "cliw"], 120)]
 
 sys.path.insert(0, HERE)
 import rigprofile  # noqa: E402
 
-PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml, phase W only)
-SA_PHASES = [PHASES[-2], PHASES[-1]]    # W, S
+PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml: phases W, S, L)
+SA_PHASES = [PHASES[-3], PHASES[-2], PHASES[-1]]    # W, S, L
 XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
 XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")
 MESH_PHASES = [("M", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 420)]   # the integration mesh (profile mesh)
@@ -53,6 +54,7 @@ HEAD = """# The rig suite (docs/TEST-PLAN.md): multi-node stories that run as pa
 #   C  WireGuard: cli1<->hosta, cli2<->hostc road warriors (dmz-client), policy, egress, site-to-site
 #   V  VLAN: hosta's LAN is VLAN 20 on ens19 (links:), cli1 tagged on it
 #   W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address; SPEC 9.9)
+#   L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, ha pair, a wrong key, one path cut, all cut (dmzd only)
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)
 name: rig-suite
@@ -150,7 +152,7 @@ def build():
         phases = SA_PHASES
         out = out.replace("name: rig-suite", f"name: rig-{PROFILE}-suite").replace("group: rig\n", f"group: rig-{PROFILE}\n")
         out = out.replace('        default: ""\n      impl:', '        default: "phases: W; he: off"\n      impl:', 1)
-        out = out.replace("# The rig suite (", f"# THE {PROFILE.upper()} RIG (shared-ha, phase W only; the roles hosta, hostb, cli1, cliw run on sa-a, sa-b, sa-cli, sa-isp). The rig suite (", 1)
+        out = out.replace("# The rig suite (", f"# THE {PROFILE.upper()} RIG (shared-ha, phases W, S and L; the roles hosta, hostb, cli1, cliw run on sa-a, sa-b, sa-cli, sa-isp). The rig suite (", 1)
     out += job("coord", "cliw", 10, [], "python3 tests/rig/suite.py coord-start", "Start the coordinator and the services", build=True)
     prev = ["coord"]
     for ph, nodes, minutes in phases:

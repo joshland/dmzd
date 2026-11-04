@@ -21,7 +21,7 @@ shared WAN is refused today, so the HE tunnel is tested in vip-ha only.
 | 1 | Differential: dmzd vs `tools/pyref.py` on every example and a fuzzed config corpus (render and validate) | CI | under 3 min |
 | 2 | Netns tests: apply a rendered ruleset in a network namespace (needs root or a user namespace), send packets, assert verdicts; HA guard state machine with an injected clock | CI runner with `unshare -Urn` | under 5 min |
 | 3 | Rig smoke: A1 apply, C2 idempotence, V (VLAN on the trunk NICs), one DHCP/DNS/NAT pass | the rig, one DUT | about 15 min |
-| 4 | Rig full: A, B, C, D, E, V, W | the rig, nightly or on a release tag | about 2 h 30 |
+| 4 | Rig full: A, B, C, D, E, V, W (and L for link-local HA, below) | the rig, nightly or on a release tag | about 2 h 30 |
 | 5 | Soak and torture (below) | the rig, nightly or on demand | hours |
 
 Rule: a rig check exists only if tiers 0 to 2 cannot show the same thing. Every check names its requirement id (`R-<AREA>-n`).
@@ -68,3 +68,21 @@ existing report reader works. Needs the owner's go per run (shared rig, RIG-ACCE
 - Tiers 0 to 2 run on every push in parallel jobs (Go build cache, `-race` only in the full job); the golden and differential jobs shard by example.
 - Rig smoke (tier 3) on every merge to master; full (tier 4) nightly; tier 5 weekly or on demand.
 - A failing tier stops the later ones; a flaky check is quarantined with a bug report, never retried silently.
+
+## Phase L: link-local HA (Q-HA-9, Q-HA-10)
+
+`tests/rig/suite_l.py`, on phase W's shared-ha fixture (SW0 to SW1 pair plus the client) with `rigcfg.ha_ll` (schema v2, `ha.link.mode: linklocal`, the
+LAN ens19 as a second heartbeat interface). Ids `L.<n>.*`; it runs on the sa rig (`rig-sa-suite.yml`, which now carries W, S and L; `rig-suite.yml` carries
+all three too). Dispatch (after asking the owner, docs/RIG-ACCESS.md): `python3 -u tests/rig/ci_run.py dispatch rig-sa-suite.yml --suite "phases: L; he: off"`.
+
+| Id | What |
+|---|---|
+| L1 | both nodes: an ll path up per HA interface (ens20, ens19) with a peer address `fe80::`, in the guard JSON and in `dmzctl ha status`; key unpinned before pairing |
+| L2 | `dmzctl ha pair --yes` on both with the guard stopped: the same code on both, `peer.json` written (0600), the paths report key pinned |
+| L3 | hostb advertises another pair key: hosta reports key mismatch, the path is down, the guard logs `SECURITY:`; the key is put back and the paths pin again |
+| L4 | the v4 path on ens20 cut (IPv4 only): the peer is still counted alive over LL, hostb never takes the WAN or the LAN VIP |
+| L5 | the LL path alone cut (UDP 7946 over IPv6): the peer is still alive over v4, no pivot |
+| L6 | all paths cut (the node dies, as SW5): takeover under 30 s, the primary takes back, 60 s later no pivot and no state change |
+| L7 | the HA interface has `addr_gen_mode` 0, `accept_ra` 0, `forwarding` 0, IPv6 on (Q-CFG-4, automatic) |
+
+No rig is needed for the wiring, the config and the judges: `python3 -m unittest tests.test_rig_suite.PhaseL` (also part of `make check`).

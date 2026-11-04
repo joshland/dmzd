@@ -2,8 +2,8 @@
 """The rig suite: multi-node test stories that run as parallel CI jobs and meet at barriers.
 
     suite.py coord-start | coord-stop             on cliw: the coordinator and test services
-    suite.py story   --phase A|B|C|V|W --node NODE  run this node's part of a phase
-    suite.py cleanup --phase A|B|C|V|W --node NODE   roll the node back (DUT) or restore it (client)
+    suite.py story   --phase A|B|C|V|W|S|L --node NODE  run this node's part of a phase
+    suite.py cleanup --phase A|B|C|V|W|S|L --node NODE   roll the node back (DUT) or restore it (client)
 
 A phase is a list of blocks (suitelib/blocks below). Every node walks the whole list in order; a block
 holds one function per node or role, and all nodes meet at a barrier on the coordinator after each
@@ -17,6 +17,7 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     C  VPN: cli1 <-wg-> hosta and cli2 <-wg-> hostc (enrolled with dmz-client), policy, egress
     V  VLAN: hosta's LAN is VLAN 20 on ens19 (`links:`), cli1 is tagged on it (SPEC 9.1)
     W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address, SPEC 9.9, ids W.SW<n>.*)
+    L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, `dmzctl ha pair`, wrong key, one path cut, all cut (rig-sa-suite.yml, ids L.<n>)
     X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
 """
 import argparse
@@ -41,6 +42,7 @@ PHASE_NODES = {
     "V": ["hosta", "cli1", "cliw"],
     "W": ["hosta", "hostb", "cli1", "cliw"],
     "S": ["hosta", "hostb", "cli1", "cliw"],
+    "L": ["hosta", "hostb", "cli1", "cliw"],
 }
 # Phases that run on the cross-rig profile (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml); not part of rig-suite.yml, so PHASE_NODES keeps
 # agreeing with genwf.PHASES.
@@ -267,6 +269,8 @@ def load_phase(phase):
         import suite_w as m
     elif phase == "S":
         import suite_s as m
+    elif phase == "L":
+        import suite_l as m
     elif phase == "X":
         import suite_x as m
     elif phase == "M":
