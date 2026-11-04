@@ -198,6 +198,8 @@ def l7(ctx):
 # ------------------------------------------------------------------ L8: the overlay
 OVL_IF = "wgha0"
 HS_MAX = 180
+OVL_PORT = 51910
+UNDERLAY = "ens20"                                                       # the HA link on the rig
 
 
 def inner_peer(addr_out):
@@ -249,6 +251,12 @@ def l8(ctx):
     t.rec("L8.ping", "PASS" if rc == 0 else "FAIL", f"{me}: ping {peer} over the overlay rc={rc}: {out.strip()[-120:]!r}")
     age = handshake_age(L.sh(f"wg show {OVL_IF} latest-handshakes")[1], int(time.time()))
     t.rec("L8.handshake", "PASS" if age is not None and age < HS_MAX else "FAIL", f"{me}: latest handshake {age} s ago (limit {HS_MAX})")
+    if rc != 0 or age is None or age >= HS_MAX:                         # what the handshake needs: the endpoint, the rule, the socket, the link-local address
+        diag = (f"wg show {OVL_IF}; ip -6 addr show dev {UNDERLAY}; nft list ruleset | grep -n {OVL_PORT}; ss -ulpn | grep {OVL_PORT}; "
+                f"networkctl status {OVL_IF} --no-pager; journalctl -u systemd-networkd -n 30 --no-pager; "
+                "for f in /etc/systemd/network/*-dmz-wgha.*; do echo \"== $f\"; sed 's/^PrivateKey=.*/PrivateKey=<redacted>/' $f; done; "
+                f"cat {PIN_FILE}; ip -6 route show table all | grep -E 'fe80|{OVL_IF}'")
+        print(f"--- {me} overlay handshake diagnostics:\n{L.sh(diag, timeout=60)[1][-5000:]}", flush=True)
     t.rec("L8.native", "PASS" if paths_up(doc())[0] and paths_pin(doc(), "pinned") else "FAIL",
           f"{me}: the native ll paths stay up and pinned beside the overlay: {paths_up(doc())[1]}")
 
