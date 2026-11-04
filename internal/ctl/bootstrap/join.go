@@ -82,8 +82,8 @@ func (b *boot) secondarySecrets(do bool) result {
 	case t.VIP != m.Ha.VipLan.String():
 		return result{state: stRefused, detail: fmt.Sprintf("the primary's ha.vip.lan is %s, this node's is %s", t.VIP, m.Ha.VipLan)}
 	}
-	// Q-HA-9: an absent peer fact (an older token) skips its check. TODO(Q-HA-9): linkLocal is false until ha.link.mode exists.
-	if fs := pairing.CheckPair(LocalFacts(c, m), pairing.PairFacts{MachineIDHash: t.MID, HAInterfaceName: t.Iface}, false); len(fs) > 0 {
+	// Q-HA-9: an absent peer fact (an older token) skips its check.
+	if fs := pairing.CheckPair(LocalFacts(c, m), pairing.PairFacts{MachineIDHash: t.MID, HAInterfaceName: t.Iface}, m.Ha.LinkLocal()); len(fs) > 0 {
 		return result{state: stRefused, detail: fs[0].Message}
 	}
 	if j, ok := b.loadJoined(); ok && j.Addr == t.Addr && !b.a.Bool("rotate") && !b.a.Bool("replace-keys") && b.joinedIntact(j) {

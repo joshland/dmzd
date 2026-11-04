@@ -133,3 +133,37 @@ func TestSysctlSection_QCFG4_Golden(t *testing.T) {
 		t.Errorf("90-dmz.conf: %s", firstDiffText(string(want), got))
 	}
 }
+
+// Q-HA-9. TestSysctlSection_QHA9_LinkLocalGolden: link-local mode adds the HA interface's IPv6 keys with a comment; the admin's addr_gen_mode wins.
+func TestSysctlSection_QHA9_LinkLocalGolden(t *testing.T) {
+	dir := filepath.Join("testdata", "sysctl-linklocal")
+	doc, err := config.Load(filepath.Join(dir, "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := fileText(Render(m), sysctlConf)
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		if err := os.WriteFile(filepath.Join(dir, "90-dmz.conf"), []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(filepath.Join(dir, "90-dmz.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != got {
+		t.Errorf("90-dmz.conf: %s", firstDiffText(string(want), got))
+	}
+	for _, line := range []string{"-net.ipv6.conf.ha0.addr_gen_mode = 2", "-net.ipv6.conf.ha0.accept_ra = 0", "-net.ipv6.conf.ha0.disable_ipv6 = 0"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("missing %q", line)
+		}
+	}
+	if strings.Contains(got, "addr_gen_mode = 0") {
+		t.Error("the admin's addr_gen_mode must win over the automatic value")
+	}
+}

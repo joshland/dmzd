@@ -22,7 +22,8 @@ var keySets = map[string][]string{
 	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
 	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations"},
 	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases"},
-	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file"},
+	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link"},
+	"ha.link":                {"mode", "kind", "vlan", "heartbeat_interfaces"},
 	"ha.wan":                 {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
 	"ha.takeback":            {"mode", "delay", "window", "max", "period"},
 	"ha.interface":           {"match", "link", "name", "address"},
@@ -69,12 +70,12 @@ func Validate(doc any) (errs []string) {
 	if _, multi := cfg.Get("lan"); multi {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
-			return append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...)
+			return append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
-	return append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...)
+	return append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...)
 }
 
 // run is one execution of the single-LAN validation (_validate).

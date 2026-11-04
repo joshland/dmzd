@@ -190,7 +190,14 @@ func sysctlSection(m *model.Model, lines []string) []string {
 	}
 	if len(ifs) > 0 {
 		lines = append(lines, "# sysctl section (Q-CFG-4): per-interface keys; the leading - because the interface may not exist yet")
+		auto := map[string]bool{}
+		for _, k := range m.SysctlAuto {
+			auto[k] = true
+		}
 		for _, st := range ifs {
+			if auto[st.Key] {
+				lines = append(lines, "# automatic for the link-local HA link (Q-HA-9); set it under sysctl.interfaces to override")
+			}
 			lines = append(lines, fmt.Sprintf("-%s = %s", st.Key, val(st.Value)))
 		}
 	}

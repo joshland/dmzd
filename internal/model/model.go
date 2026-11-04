@@ -255,7 +255,20 @@ type Ha struct {
 	SecretFile   string     `json:"secret_file"`
 	Preempt      bool       `json:"preempt"`
 	Shared       *SharedWan `json:"shared"`
+	// LinkMode is ha.link (Q-HA-9, schema v2): how the pair's link is addressed. Link above is the physical HA interface, hence the name.
+	LinkMode *HaLink `json:"link_mode,omitempty"` // nil when ha.link is absent (mode v4)
 }
+
+// HaLink is ha.link (Q-HA-9): Mode is "v4" (the default, today's behaviour) or "linklocal"; Kind "dedicated" or "vlan" (Vlan then set).
+type HaLink struct {
+	Mode                string   `json:"mode"`
+	Kind                string   `json:"kind,omitempty"`
+	Vlan                int64    `json:"vlan,omitempty"`
+	HeartbeatInterfaces []string `json:"heartbeat_interfaces,omitempty"`
+}
+
+// LinkLocal reports whether the HA link runs in link-local mode (Q-HA-9). A nil Ha is false.
+func (h *Ha) LinkLocal() bool { return h != nil && h.LinkMode != nil && h.LinkMode.Mode == "linklocal" }
 
 func (h *Ha) IsPrimary() bool { return h.Role == "primary" }
 
@@ -485,6 +498,8 @@ type Model struct {
 	Sysctl         *sysctl.Section  `json:"sysctl,omitempty"`
 	SysctlWarnings []sysctl.Finding `json:"sysctl_warnings,omitempty"`
 	SysctlAlerts   []sysctl.Finding `json:"sysctl_alerts,omitempty"`
+	// SysctlAuto lists the concrete per-interface keys the model added for the link-local HA link (Q-HA-9); the renderer marks them.
+	SysctlAuto []string `json:"sysctl_auto,omitempty"`
 
 	// Raw is the validated document. Only code that has no model field yet (the CLI) reads it; renderers do not.
 	Raw any `json:"-"`

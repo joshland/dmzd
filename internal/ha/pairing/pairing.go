@@ -42,7 +42,7 @@ type Finding struct {
 
 // CheckPair compares the two nodes. linkLocal is whether the config asks for link-local HA addressing, where Kea needs the same interface name on both
 // nodes (docs/design/ha-linklocal-spike.md).
-// TODO(Q-HA-9): the caller passes false until the config field ha.link.mode exists.
+// The caller passes Ha.LinkLocal() (ha.link.mode).
 func CheckPair(local, peer PairFacts, linkLocal bool) []Finding {
 	var out []Finding
 	if local.MachineIDHash != "" && local.MachineIDHash == peer.MachineIDHash {

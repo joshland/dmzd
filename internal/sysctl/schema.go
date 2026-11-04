@@ -128,3 +128,18 @@ func KeysDoc() string {
 	}
 	return b.String()
 }
+
+// HALinkSchemaFragment is the JSON Schema of `ha.link` (Q-HA-9, schema v2). The cross-field rules (vlan with kind, heartbeat_interfaces only with
+// linklocal, declared names) are validation errors, not schema.
+func HALinkSchemaFragment() map[string]any {
+	return map[string]any{
+		"type": "object", "additionalProperties": false,
+		"description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. mode v4 is today's behaviour.",
+		"properties": map[string]any{
+			"mode":                 map[string]any{"enum": []any{"v4", "linklocal"}, "default": "v4", "description": "v4 (default) or IPv6 link-local."},
+			"kind":                 map[string]any{"enum": []any{"dedicated", "vlan"}, "description": "A dedicated link or a VLAN on a shared one."},
+			"vlan":                 map[string]any{"type": "integer", "minimum": 1, "maximum": 4094, "description": "Required with kind vlan, forbidden with dedicated."},
+			"heartbeat_interfaces": map[string]any{"type": "array", "uniqueItems": true, "items": map[string]any{"type": "string"}, "description": "Extra declared interfaces that carry the heartbeat; mode linklocal only."},
+		},
+	}
+}

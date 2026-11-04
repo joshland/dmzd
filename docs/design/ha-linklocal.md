@@ -13,6 +13,7 @@ the DEVIATIONS row goes in the same commit. The mode is opt-in and off for v1 an
 3. **Doctor: machine-id collision.** `dmzctl host check` and bootstrap compare a salted hash of the machine-id between the nodes and refuse a match with the fix.
 4. **Schema and validation** (v2): `ha.link: {mode: v4 | linklocal, kind: dedicated | vlan, vlan, heartbeat_interfaces: []}`; errors for a missing link, a VLAN without
    an id, `linklocal` with a v1 document. `mode: v4` (the default) is today's behaviour; the admin can switch the scheme off explicitly.
+   *Done (step 4):* `ha.link` in schema v2 (internal/validate/halink.go, model `Ha.LinkMode` / `Ha.LinkLocal()`, generated schema fragment); linklocal adds the HA interface's IPv6 sysctls automatically (admin wins, comment names Q-HA-9). `ha.interface.address` and `ha.peer` stay required in both modes because keepalived needs a v4 transport; a later step derives an IPv4 link-local 169.254 pair.
 5. **Native LL hello and heartbeat** (Go module, `internal/ha/ll`): signed UDP per interface, zones by interface name, no configured address, no route; hello for
    discovery; the verdicts per path feed the existing guard (R-SW-24). Firewall: ND (types 135 and 136), the hello and heartbeat ports on the listed interfaces.
 6. **Pairing and the overlay over LL** (waits on Q-HA-10): the pin, `dmzctl ha pair` or the chosen option, the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,

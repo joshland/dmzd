@@ -216,6 +216,7 @@ func resolve(cfg dict) *Model {
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)
 	m.SysctlWarnings, m.SysctlAlerts = sres.Warnings, sres.Alerts
 	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
+	linkLocalSysctl(m)
 	return m
 }
 
@@ -356,6 +357,7 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 		VipLan: iface4(get(vip, "lan")), VipSecondary: ifaces4(items(vip, "secondary")),
 		Vrid: i64(getd(h, "vrid", int64(10))), SecretFile: str(get(h, "auth_pass_file")), Preempt: truthy(getd(h, "preempt", true)),
 	}
+	ha.LinkMode = resolveHaLink(h)
 	if truthy(get(vip, "wan")) {
 		v := iface4(get(vip, "wan"))
 		ha.VipWan = &v
@@ -713,3 +715,61 @@ func getOrNil(d dict, k string) any {
 }
 
 func pyEqInt(v any, n int64) bool { x, ok := v.(int64); return ok && x == n }
+
+// resolveHaLink reads ha.link (Q-HA-9); nil when absent (mode v4).
+func resolveHaLink(h dict) *HaLink {
+	d, ok := get(h, "link").(dict)
+	if !ok {
+		return nil
+	}
+	l := &HaLink{Mode: "v4"}
+	l.Mode = str(getd(d, "mode", "v4"))
+	if has(d, "kind") {
+		l.Kind = str(get(d, "kind"))
+	}
+	if n, ok := get(d, "vlan").(int64); ok {
+		l.Vlan = n
+	}
+	for _, x := range items(d, "heartbeat_interfaces") {
+		l.HeartbeatInterfaces = append(l.HeartbeatInterfaces, str(x))
+	}
+	return l
+}
+
+// linkLocalSysctl adds the automatic per-interface settings of the link-local HA link to the effective sysctl section (Q-HA-9, sysctl-schema.md rule 4):
+// IPv6 on, no RA, no forwarding, EUI-64 addresses (a cloned machine-id would give both nodes the same stable-privacy address). A value the admin set wins.
+func linkLocalSysctl(m *Model) {
+	if !m.Ha.LinkLocal() {
+		return
+	}
+	name := m.Ha.Link.Name
+	s := sysctl.Section{}
+	if m.Sysctl != nil {
+		s = *m.Sysctl
+	}
+	ifs := make(map[string]sysctl.InterfaceSection, len(s.Interfaces)+1)
+	for k, v := range s.Interfaces {
+		ifs[k] = v
+	}
+	is := ifs[name]
+	var v6 sysctl.IPv6
+	if is.IPv6 != nil {
+		v6 = *is.IPv6
+	}
+	zero, off := int64(0), false
+	set := func(field string, have bool, apply func()) {
+		if have {
+			return
+		}
+		apply()
+		m.SysctlAuto = append(m.SysctlAuto, "net.ipv6.conf."+name+"."+field)
+	}
+	set("disable_ipv6", v6.Disable != nil, func() { v6.Disable = &off })
+	set("accept_ra", v6.AcceptRA != nil, func() { v6.AcceptRA = &zero })
+	set("forwarding", v6.Forwarding != nil, func() { v6.Forwarding = &zero })
+	set("addr_gen_mode", v6.AddrGenMode != nil, func() { v6.AddrGenMode = &zero })
+	is.IPv6 = &v6
+	ifs[name] = is
+	s.Interfaces = ifs
+	m.Sysctl = &s
+}
