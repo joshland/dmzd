@@ -187,6 +187,9 @@ def he_host(n="50"):
 with open(os.path.join(HERE, "he.json")) as _fh:
     import json as _json
     HE = _json.load(_fh)
+# he.json holds documentation addresses only. The real tunnel of the test network comes from the Forgejo variable DMZ_RIG_HE (a JSON
+# object with the same keys), so the owner's public address and prefixes are not in the repository.
+HE.update(_json.loads(os.environ.get("DMZ_RIG_HE") or "{}"))
 
 
 def ha(node, macs):

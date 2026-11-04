@@ -4,8 +4,8 @@
     rig-1   vip-ha   hosta, hostb (WAN VIP 10.77.5.170, LAN 10.50.17.0/24), cli1 behind them. HE tunnel 1 (the existing he.json tunnel,
                      local = the VIP, no update block).
     rig-2   single   hostc (WAN 10.77.5.162, LAN 10.200.17.0/24), cli2 behind it.
-    rig-sa  shared-ha sa-a, sa-b (lease 10.77.9.170, LAN 10.100.17.0/24), sa-cli behind them. HE tunnel 2 (client 203.0.113.220, server
-                     198.51.100.82, shared WAN: local auto, update block with the username and /etc/dmz/he.secret).
+    rig-sa  shared-ha sa-a, sa-b (lease 10.77.9.170, LAN 10.100.17.0/24), sa-cli behind them. HE tunnel 2 (DMZ_RIG_HE_SA; the
+                     values here are placeholders, shared WAN: local auto, update block with the username and /etc/dmz/he.secret).
 
 Site-to-site WireGuard: one tunnel per link, each side listens on the link's port; the peers (keys, endpoints, remote prefixes) are added
 after the apply by the suite (the keys are made on the node). Links:
@@ -44,6 +44,7 @@ HE_SA = {                                  # tunnel 2 (the owner's account; the 
     "client_ipv4_public": "203.0.113.220",
     "update_url": "https://ipv4.tunnelbroker.net/nic/update",
 }
+HE_SA.update(json.loads(os.environ.get("DMZ_RIG_HE_SA") or "{}"))   # the real values: Forgejo variable DMZ_RIG_HE_SA (JSON, same keys)
 PASSWORD_FILE = "/etc/dmz/he.secret"
 ACCOUNTING = os.environ.get("MESH_ACCOUNTING", "on") != "off"      # phase P: on; phase Q: off (suite_perf.py sets it before the configs are built)
 QUEUES = max(1, min(os.cpu_count() or 2, 8))

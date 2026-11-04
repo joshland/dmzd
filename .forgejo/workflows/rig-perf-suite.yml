@@ -77,6 +77,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py coord-start
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-hosta:
     runs-on: hosta
@@ -109,6 +111,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node hosta
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-hostb:
     runs-on: hostb
@@ -141,6 +145,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node hostb
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-cli1:
     runs-on: cli1
@@ -173,6 +179,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node cli1
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-hostc:
     runs-on: hostc
@@ -205,6 +213,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-cli2:
     runs-on: cli2
@@ -237,6 +247,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-sa-a:
     runs-on: sa-a
@@ -269,6 +281,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node sa-a
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-sa-b:
     runs-on: sa-b
@@ -301,6 +315,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node sa-b
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-sa-cli:
     runs-on: sa-cli
@@ -333,6 +349,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node sa-cli
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-sa-isp:
     runs-on: sa-isp
@@ -365,6 +383,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node sa-isp
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-cliw:
     runs-on: cliw
@@ -397,6 +417,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase P --node cliw
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-hosta:
     runs-on: hosta
@@ -429,6 +451,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node hosta
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-hostb:
     runs-on: hostb
@@ -461,6 +485,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node hostb
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-cli1:
     runs-on: cli1
@@ -493,6 +519,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node cli1
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-hostc:
     runs-on: hostc
@@ -525,6 +553,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-cli2:
     runs-on: cli2
@@ -557,6 +587,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-sa-a:
     runs-on: sa-a
@@ -589,6 +621,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node sa-a
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-sa-b:
     runs-on: sa-b
@@ -621,6 +655,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node sa-b
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-sa-cli:
     runs-on: sa-cli
@@ -653,6 +689,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node sa-cli
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-sa-isp:
     runs-on: sa-isp
@@ -685,6 +723,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node sa-isp
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   p-clean-cliw:
     runs-on: cliw
@@ -717,6 +757,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase P --node cliw
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-hosta:
     runs-on: hosta
@@ -749,6 +791,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node hosta
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-hostb:
     runs-on: hostb
@@ -781,6 +825,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node hostb
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-cli1:
     runs-on: cli1
@@ -813,6 +859,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node cli1
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-hostc:
     runs-on: hostc
@@ -845,6 +893,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-cli2:
     runs-on: cli2
@@ -877,6 +927,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-sa-a:
     runs-on: sa-a
@@ -909,6 +961,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node sa-a
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-sa-b:
     runs-on: sa-b
@@ -941,6 +995,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node sa-b
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-sa-cli:
     runs-on: sa-cli
@@ -973,6 +1029,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node sa-cli
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-sa-isp:
     runs-on: sa-isp
@@ -1005,6 +1063,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node sa-isp
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-cliw:
     runs-on: cliw
@@ -1037,6 +1097,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Q --node cliw
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-hosta:
     runs-on: hosta
@@ -1069,6 +1131,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node hosta
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-hostb:
     runs-on: hostb
@@ -1101,6 +1165,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node hostb
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-cli1:
     runs-on: cli1
@@ -1133,6 +1199,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node cli1
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-hostc:
     runs-on: hostc
@@ -1165,6 +1233,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-cli2:
     runs-on: cli2
@@ -1197,6 +1267,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-sa-a:
     runs-on: sa-a
@@ -1229,6 +1301,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node sa-a
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-sa-b:
     runs-on: sa-b
@@ -1261,6 +1335,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node sa-b
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-sa-cli:
     runs-on: sa-cli
@@ -1293,6 +1369,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node sa-cli
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-sa-isp:
     runs-on: sa-isp
@@ -1325,6 +1403,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node sa-isp
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   q-clean-cliw:
     runs-on: cliw
@@ -1357,6 +1437,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Q --node cliw
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh
   stop:
     runs-on: cliw
@@ -1389,4 +1471,6 @@ jobs:
         run: cd src && python3 tests/rig/suite.py coord-stop
         env:
           DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: mesh

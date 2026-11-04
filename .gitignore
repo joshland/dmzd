@@ -14,3 +14,5 @@ __pycache__/
 # release job scratch (downloaded artifacts, gathered files): keeps the draft job's clean-tree check true
 /artifacts/
 /release-files/
+# real device configs (OPNsense backups etc.) never go in the repository
+/samples/

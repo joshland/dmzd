@@ -99,3 +99,6 @@ rig's own group is `rig-sa`, and `ci_run.py` checks only the repository's busy r
 before dispatching, and do not start one until it has finished. A run takes about 40 minutes.
 
 `python3 tests/rig/genwf.py --xrig` writes the workflow (`--xrig --check` for the test); `rig-suite.yml` and `rig-sa-suite.yml` are not touched by it.
+
+The real Hurricane Electric tunnels (the `.he` scenario, phase M) are not in the repository: `tests/rig/he.json` and `HE_SA` in `tests/rig/mesh.py`
+hold documentation addresses. Set the Forgejo variables `DMZ_RIG_HE` and `DMZ_RIG_HE_SA` (JSON objects with the same keys) for real runs.

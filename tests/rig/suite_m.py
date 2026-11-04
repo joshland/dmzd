@@ -50,10 +50,15 @@ ENDPOINT_IP = {"rig1": "10.77.5.170", "rig2": "10.77.5.162", "sa": "10.77.9.170"
 LAN = {"rig1": "10.50.17", "rig2": "10.200.17", "sa": "10.100.17"}
 CLIENT_LAN = {"cli1": ("10.50.17.21", "10.50.17.1"), "cli2": ("10.200.17.21", "10.200.17.1"), "sa-cli": ("10.100.17.21", "10.100.17.1")}
 PROBES = {"cli1": ["10.200.17.21", "10.100.17.21"], "cli2": ["10.50.17.21", "10.100.17.21"], "sa-cli": ["10.50.17.21", "10.200.17.21"]}
-V6 = {"cli1": "2001:db8:b:659:", "sa-cli": "2001:db8:1f19:32d:"}          # the routed /64 prefix each site's clients get
-PINHOLE_HOST = {"cli1": "2001:db8:b:659::50", "sa-cli": "2001:db8:1f19:32d::50"}   # the pinhole's host in that /64
+def _v6pre(routed):
+    """'2001:db8:b:659::/64' -> '2001:db8:b:659:' (the routed /64's prefix as the clients' addresses start)."""
+    return routed.split("/")[0].rstrip(":") + ":"
+
+
+V6 = {"cli1": _v6pre(rigcfg.HE["routed_64"]), "sa-cli": _v6pre(M.HE_SA["routed_64"])}   # the routed /64 prefix each site's clients get
+PINHOLE_HOST = {c: p + ":50" for c, p in V6.items()}                                   # the pinhole's host in that /64
+PINHOLES = {"rig1": PINHOLE_HOST["cli1"], "sa": PINHOLE_HOST["sa-cli"]}                 # the HE pinholes, one per site (ICMP from outside)
 HARNESS = "http://10.12.1.19:3001"
-PINHOLES = {"rig1": "2001:db8:b:659::50", "sa": "2001:db8:1f19:32d::50"}  # the HE pinholes, one per site (ICMP from outside)
 PARTNERS = {}
 
 

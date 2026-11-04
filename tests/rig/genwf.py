@@ -141,7 +141,7 @@ def job(name, node, minutes, needs, cmd, title, post="", build=False):
     if needs:
         s += "    needs: [" + ", ".join(needs) + "]\n    if: ${{ always() }}\n"
     s += "    steps:\n" + FETCH + (BUILD_STEP if build else FETCH_DMZD_STEP)
-    s += f"      - name: {title}\n        run: cd src && {cmd}\n        env:\n          DMZ_IMPL: ${{{{ inputs.impl }}}}\n" + (f"          DMZ_RIG_PROFILE: {PROFILE}\n" if PROFILE else "") + post
+    s += f"      - name: {title}\n        run: cd src && {cmd}\n        env:\n          DMZ_IMPL: ${{{{ inputs.impl }}}}\n          DMZ_RIG_HE: ${{{{ vars.DMZ_RIG_HE }}}}\n          DMZ_RIG_HE_SA: ${{{{ vars.DMZ_RIG_HE_SA }}}}\n" + (f"          DMZ_RIG_PROFILE: {PROFILE}\n" if PROFILE else "") + post
     return s
 
 
