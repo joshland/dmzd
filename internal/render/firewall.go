@@ -547,6 +547,9 @@ func buildFirewall(m *model.Model) string {
 			inp.add(fmt.Sprintf("%s tcp dport %d accept", hl, shared.SyncPort), "HA peer: guard sync channel")
 		}
 		inp.add(hl+" meta l4proto icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept", "HA peer: ping")
+		for _, r := range haLinkLocalRules(m) { // Q-HA-9
+			inp.add(r.rule, r.comment)
+		}
 	}
 	for _, l := range m.Lans {
 		services := m.Firewall.LanToLocal
@@ -847,6 +850,35 @@ func uniqAddrs(l []netip.Addr) []netip.Addr {
 	return out
 }
 
+// llHeartbeatPort is the link-local heartbeat's UDP port: a copy of ll.DefaultPort in internal/ha/ll (the renderer does not import it) (Q-HA-9).
+const llHeartbeatPort = 7946
+
+type haLLRule struct{ rule, comment string }
+
+// haLinkLocalRules are the input rules of the link-local HA link (Q-HA-9, schema v2): on the HA interface and each heartbeat interface,
+// neighbour discovery (without it the link does not come up; router solicitation and advert are not accepted, accept_ra is 0) and the
+// heartbeat UDP from fe80::/10 to fe80::/10 or ff02::1. Nil for v1 and for mode v4.
+func haLinkLocalRules(m *model.Model) []haLLRule {
+	if !m.Ha.LinkLocal() {
+		return nil
+	}
+	ifs := []string{m.Ha.Link.Name}
+	for _, n := range m.Ha.LinkMode.HeartbeatInterfaces {
+		if n != m.Ha.Link.Name {
+			ifs = append(ifs, n)
+		}
+	}
+	var out []haLLRule
+	for _, n := range ifs {
+		out = append(out,
+			haLLRule{fmt.Sprintf(`iifname "%s" meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept`, n),
+				"HA link-local (Q-HA-9) " + n + ": neighbour discovery"},
+			haLLRule{fmt.Sprintf(`iifname "%s" ip6 saddr fe80::/10 ip6 daddr { fe80::/10, ff02::1 } udp dport %d accept`, n, llHeartbeatPort),
+				"HA link-local (Q-HA-9) " + n + ": heartbeat"})
+	}
+	return out
+}
+
 // buildHold renders /etc/dmz/nftables.hold: nothing forwarded, nothing accepted from outside but what is needed to reach the box and
 // to bring the network up (R-FW-1, R-SEC-26 hold_ssh). The real ruleset replaces it atomically; when it fails to load this one stays.
 func buildHold(m *model.Model) string {
@@ -886,6 +918,9 @@ func buildHold(m *model.Model) string {
 	}
 	for _, r := range adminInputRules(m) {
 		lines = append(lines, "        "+r+"                  # the admin overlay (schema v2)")
+	}
+	for _, r := range haLinkLocalRules(m) {
+		lines = append(lines, "        "+r.rule+"                  # "+r.comment)
 	}
 	lines = append(lines, "    }", "    chain forward {", "        type filter hook forward priority filter; policy drop;", "    }", "}")
 	return strings.Join(lines, "\n") + "\n"

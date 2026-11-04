@@ -1,0 +1,43 @@
+# HA pair, link-local HA link (Q-HA-9); static WAN, one LAN with DHCP and DNS, a port forward and two reservations.
+# Copy to /etc/dmz/gateway.yml, change the MAC addresses (ip -br link) and the addresses, then: dmzctl validate && dmzctl apply
+schema_version: 2
+hostname: fw
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}        # the NIC facing the internet; it is renamed to `name`
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]          # for the box itself; clients get the box as their resolver
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}        # the NIC facing your network
+  name: lan0
+  address: 10.20.0.1/24
+  domain: lan.example.net
+  dhcp:
+    enabled: true
+    range: 10.20.0.100 - 10.20.0.199
+    reservations:
+      - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.20.0.20}
+      - {hostname: nas, mac: "aa:bb:cc:00:00:02", ip: 10.20.0.21}
+  dns: {enabled: true}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]                     # the WAN side answers ping and nothing else
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 443, to: 10.20.0.21, to_port: 443}
+
+ha:
+  enabled: true
+  role: primary
+  interface: {name: ha0, match: {mac: "aa:bb:cc:dd:ee:03"}, address: 169.254.77.1/30}
+  peer: 169.254.77.2
+  auth_pass_file: /etc/dmz/ha.secret
+  vrid: 10
+  vip: {wan: 203.0.113.3/29, lan: 10.20.0.254/24}
+  link: {mode: linklocal, kind: dedicated, heartbeat_interfaces: [lan0]}
+sysctl:
+  interfaces:
+    ha0:
+      ipv6: {addr_gen_mode: 2}
