@@ -54,6 +54,7 @@ On the secondary:
 and the keys through a fixed command on the primary (`dmzctl bootstrap --export-pairing`; the nonce goes on stdin), writes them with the rules above, and then verifies:
 
 - both nodes hold identical content (sha256 compared; the contents are never printed);
+- the two nodes do not share a machine-id (Q-HA-9): the token carries a salted SHA-256 of the primary's `/etc/machine-id` (never the id) and its HA interface name; a cloned image gives both nodes the same stable-privacy link-local address, so the join refuses and says to run `rm /etc/machine-id && systemd-machine-id-setup` or set an explicit EUI-64 address. A token without these fields (older primary) skips the check. The interface-name check (needed by link-local HA) waits for `ha.link.mode`;
 - the token's `vrid` and `vip.lan` match this node's config, and its address is this node's `ha.peer`;
 - the HA link answers (`ping`), and, once the takeover is done, `dmzctl ha status` is shown.
 

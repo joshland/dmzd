@@ -25,7 +25,9 @@ type Token struct {
 	Expiry int64  `json:"exp"`   // unix seconds
 	Nonce  string `json:"nonce"` // base64url, 16 random bytes
 	Vrid   int64  `json:"vrid"`
-	VIP    string `json:"vip"` // the LAN VIP, as a cross-check of the two nodes' configs
+	VIP    string `json:"vip"`             // the LAN VIP, as a cross-check of the two nodes' configs
+	MID    string `json:"mid,omitempty"`   // salted hash of the primary's machine-id (Q-HA-9); absent in older tokens: the check is skipped
+	Iface  string `json:"iface,omitempty"` // the primary's HA interface name (Q-HA-9)
 }
 
 func checksum(payload string) string {

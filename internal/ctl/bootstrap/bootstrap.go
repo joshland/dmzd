@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"os"
 	"path/filepath"
 	"strings"
@@ -464,7 +465,7 @@ func (b *boot) pairing(do bool) result {
 		return result{state: stRefused, detail: err.Error()}
 	}
 	t := Token{Addr: b.m.Ha.Link.Addr.Addr.String(), FP: fp, Expiry: now.Add(time.Duration(b.a.Int("ttl")) * time.Minute).Unix(), Nonce: nonce,
-		Vrid: b.m.Ha.Vrid, VIP: b.m.Ha.VipLan.String()}
+		Vrid: b.m.Ha.Vrid, VIP: b.m.Ha.VipLan.String(), MID: LocalFacts(b.c, b.m).MachineIDHash, Iface: b.m.Ha.Link.Name}
 	rec := Pairing{Token: t.Encode(), Nonce: nonce, Expiry: t.Expiry}
 	raw, _ := json.Marshal(rec)
 	if err := ensureDir(filepath.Dir(b.c.RP(stateDir)), 0o755); err != nil {
@@ -504,4 +505,10 @@ func (b *boot) summary() {
 	if _, pending := host.Managed(c); pending {
 		c.Println("\nThe takeover waits for you. Check that you can still reach this box, then: dmzctl host confirm")
 	}
+}
+
+// LocalFacts are this node's facts for the pair check (Q-HA-9); the raw machine-id is read and hashed here and goes no further.
+func LocalFacts(c *cli.Ctx, m *model.Model) pairing.PairFacts {
+	raw, _ := os.ReadFile(c.RP("/etc/machine-id"))
+	return pairing.PairFacts{MachineIDHash: pairing.MachineIDHash(string(raw), pairing.Salt(m.Ha.Vrid)), HAInterfaceName: m.Ha.Link.Name}
 }

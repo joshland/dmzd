@@ -99,6 +99,10 @@ func Rows(c *cli.Ctx, path string) []Row {
 			add("FIX", t, "not installed (pacman -S "+pkgOf(t)+")")
 		}
 	}
+	// Q-HA-9: the peer's hash arrives with the pairing token (bootstrap --join), so host check only reports whether this node has a usable machine-id.
+	if b, err := os.ReadFile(c.RP("/etc/machine-id")); err != nil || strings.TrimSpace(string(b)) == "" {
+		add("warn", "machine-id", "/etc/machine-id is empty or missing: run systemd-machine-id-setup (a pair needs two different ids, Q-HA-9)")
+	}
 	switch cfg, err := cli.LoadConfig(path); {
 	case err != nil:
 		add("info", "gateway.yml", path+" does not exist or cannot be read: dmzctl host adopt --write")

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"os"
 	"path/filepath"
 	"sort"
@@ -80,6 +81,10 @@ func (b *boot) secondarySecrets(do bool) result {
 		return result{state: stRefused, detail: fmt.Sprintf("the primary's ha.vrid is %d, this node's is %d", t.Vrid, m.Ha.Vrid)}
 	case t.VIP != m.Ha.VipLan.String():
 		return result{state: stRefused, detail: fmt.Sprintf("the primary's ha.vip.lan is %s, this node's is %s", t.VIP, m.Ha.VipLan)}
+	}
+	// Q-HA-9: an absent peer fact (an older token) skips its check. TODO(Q-HA-9): linkLocal is false until ha.link.mode exists.
+	if fs := pairing.CheckPair(LocalFacts(c, m), pairing.PairFacts{MachineIDHash: t.MID, HAInterfaceName: t.Iface}, false); len(fs) > 0 {
+		return result{state: stRefused, detail: fs[0].Message}
 	}
 	if j, ok := b.loadJoined(); ok && j.Addr == t.Addr && !b.a.Bool("rotate") && !b.a.Bool("replace-keys") && b.joinedIntact(j) {
 		return result{state: stOK, detail: "joined " + t.Addr + " at " + stamp(time.Unix(j.At, 0)) + "; the files are as they were written"}
