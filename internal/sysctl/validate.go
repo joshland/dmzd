@@ -212,7 +212,7 @@ func Effective(s Section, overrides map[string]any) []Setting {
 			}
 			if v, ok := s.Interfaces[n].IPv6.field(e.IfField); ok {
 				out = append(out, Setting{e.Concrete(n), v, "admin"})
-			} else {
+			} else if !s.Partial[n] {
 				out = append(out, Setting{e.Concrete(n), e.Default, "default"})
 			}
 		}

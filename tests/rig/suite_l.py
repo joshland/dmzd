@@ -69,8 +69,8 @@ def peer_alive(doc):
 
 
 def code_of(out):
-    m = re.search(r"^code\s+(\d{6})\s*$", out or "", re.M)
-    return m.group(1) if m else None
+    m = re.search(r"^code\s+(\d{3}) (\d{3})\s*$", out or "", re.M)   # printed as "375 350"
+    return m.group(1) + " " + m.group(2) if m else None
 
 
 def sysctl_ok(vals):
@@ -156,6 +156,8 @@ def l_apply(ctx):
         return
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
+    if not (m and m.group(1) == "0"):
+        print(f"--- second apply on {ctx.node}, rc={rc}:\n{out[-3000:]}", flush=True)     # which change repeats (run 96 hid it)
     t.rec("L.apply.second", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
 
 

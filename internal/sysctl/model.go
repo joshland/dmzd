@@ -9,6 +9,9 @@ type Section struct {
 	// Silence lists TunableWarn keys whose warning is switched off; a core, critical or dangerous key cannot be silenced.
 	Silence   []string       `yaml:"silence,omitempty" json:"silence,omitempty"`
 	Dangerous map[string]any `yaml:"dangerous,omitempty" json:"dangerous,omitempty"`
+	// Partial names interfaces (set by the resolver, never read from the config) that get only their explicitly set keys, no catalogue defaults:
+	// a heartbeat interface that is also the LAN keeps its forwarding and accept_ra (Q-HA-9).
+	Partial map[string]bool `yaml:"-" json:"-"`
 }
 
 // InterfaceSection holds the per-interface settings; absent (nil) fields take the catalogue default.

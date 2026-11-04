@@ -705,7 +705,7 @@ class PhaseL(unittest.TestCase):
         self.assertTrue(SL.peer_alive(self.DOC))
         self.assertFalse(SL.peer_alive({"ll_paths": [dict(self.DOC["ll_paths"][0], up=False)], "peer": {"state": None, "ha_ping": False}}))
         self.assertTrue(SL.peer_alive({"peer": {"state": {"vrrp": "MASTER"}}}))
-        self.assertEqual(SL.code_of("peer x\ncode          123456\n"), "123456")
+        self.assertEqual(SL.code_of("peer x\ncode          123 456\n"), "123 456")
         self.assertIsNone(SL.code_of("no code"))
         self.assertTrue(SL.sysctl_ok({"disable_ipv6": "0", "accept_ra": "0", "forwarding": "0", "addr_gen_mode": "0"})[0])
         self.assertFalse(SL.sysctl_ok({"disable_ipv6": "0", "accept_ra": "1", "forwarding": "0", "addr_gen_mode": "0"})[0])

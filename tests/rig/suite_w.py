@@ -833,7 +833,10 @@ def stats_flow(name, label):
         th.start()
         ctx.threads.append(th)
         ctx.data[name] = th
-        time.sleep(4)
+        for _ in range(16):             # the first echo can wait on a SYN retransmit (phase L run 96: none in 4 s); fail only after 16 s
+            time.sleep(1)
+            if th.sent > 1 or th.failed:
+                break
         ctx.t.rec(f"{label}.flow-start", "PASS" if th.is_alive() and not th.failed and th.sent > 1 else "FAIL",
                   f"a TCP session to {TARGET}:9002 through the pair's NAT: {th.sent} echoes {th.failed or ''}")
 

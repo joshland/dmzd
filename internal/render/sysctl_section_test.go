@@ -167,3 +167,26 @@ func TestSysctlSection_QHA9_LinkLocalGolden(t *testing.T) {
 		t.Error("the admin's addr_gen_mode must win over the automatic value")
 	}
 }
+
+// Q-HA-9. TestSysctlSection_QHA9_HeartbeatInterfaceOnlyEnablesIPv6: a heartbeat interface other than the HA link gets disable_ipv6 = 0 and nothing else
+// (it is usually the LAN: forwarding and accept_ra stay as configured); an admin value for it wins.
+func TestSysctlSection_QHA9_HeartbeatInterfaceOnlyEnablesIPv6(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "sysctl-linklocal", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := strings.Replace(string(b), "link: {mode: linklocal, kind: dedicated}", "link: {mode: linklocal, kind: dedicated, heartbeat_interfaces: [lan0, wan0]}", 1)
+	base = strings.Replace(base, "sysctl:\n  interfaces:\n", "sysctl:\n  interfaces:\n    wan0:\n      ipv6: {disable: true}\n", 1)
+	got := renderSysctlYAML(t, base)
+	if !strings.Contains(got, "net.ipv6.conf.lan0.disable_ipv6 = 0") {
+		t.Errorf("lan0 (heartbeat interface) must get disable_ipv6 = 0:\n%s", got)
+	}
+	if strings.Contains(got, "net.ipv6.conf.wan0.disable_ipv6 = 0") || !strings.Contains(got, "net.ipv6.conf.wan0.disable_ipv6 = 1") {
+		t.Errorf("the admin's disable_ipv6 on wan0 must win:\n%s", got)
+	}
+	for _, k := range []string{"lan0.forwarding", "lan0.accept_ra", "lan0.addr_gen_mode"} {
+		if strings.Contains(got, "net.ipv6.conf."+k) {
+			t.Errorf("%s must not be set automatically:\n%s", k, got)
+		}
+	}
+}

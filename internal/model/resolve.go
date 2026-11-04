@@ -745,7 +745,6 @@ func linkLocalSysctl(m *Model) {
 	if !m.Ha.LinkLocal() {
 		return
 	}
-	name := m.Ha.Link.Name
 	s := sysctl.Section{}
 	if m.Sysctl != nil {
 		s = *m.Sysctl
@@ -754,25 +753,45 @@ func linkLocalSysctl(m *Model) {
 	for k, v := range s.Interfaces {
 		ifs[k] = v
 	}
-	is := ifs[name]
-	var v6 sysctl.IPv6
-	if is.IPv6 != nil {
-		v6 = *is.IPv6
-	}
 	zero, off := int64(0), false
-	set := func(field string, have bool, apply func()) {
-		if have {
-			return
-		}
-		apply()
-		m.SysctlAuto = append(m.SysctlAuto, "net.ipv6.conf."+name+"."+field)
+	partial := map[string]bool{}
+	for k, v := range s.Partial {
+		partial[k] = v
 	}
-	set("disable_ipv6", v6.Disable != nil, func() { v6.Disable = &off })
-	set("accept_ra", v6.AcceptRA != nil, func() { v6.AcceptRA = &zero })
-	set("forwarding", v6.Forwarding != nil, func() { v6.Forwarding = &zero })
-	set("addr_gen_mode", v6.AddrGenMode != nil, func() { v6.AddrGenMode = &zero })
-	is.IPv6 = &v6
-	ifs[name] = is
+	// apply sets one interface's keys; full is the dedicated HA link (no RA, no forwarding, EUI-64), otherwise only IPv6 itself is switched on:
+	// a heartbeat interface is usually the LAN, where forwarding and RA must stay as configured (phase L run 96: no link-local address on ens19).
+	apply := func(name string, full bool) {
+		is := ifs[name]
+		var v6 sysctl.IPv6
+		if is.IPv6 != nil {
+			v6 = *is.IPv6
+		}
+		set := func(field string, have bool, f func()) {
+			if have {
+				return
+			}
+			f()
+			m.SysctlAuto = append(m.SysctlAuto, "net.ipv6.conf."+name+"."+field)
+		}
+		set("disable_ipv6", v6.Disable != nil, func() { v6.Disable = &off })
+		if full {
+			set("accept_ra", v6.AcceptRA != nil, func() { v6.AcceptRA = &zero })
+			set("forwarding", v6.Forwarding != nil, func() { v6.Forwarding = &zero })
+			set("addr_gen_mode", v6.AddrGenMode != nil, func() { v6.AddrGenMode = &zero })
+		}
+		is.IPv6 = &v6
+		ifs[name] = is
+	}
+	apply(m.Ha.Link.Name, true)
+	for _, n := range m.Ha.LinkMode.HeartbeatInterfaces {
+		if n != m.Ha.Link.Name {
+			apply(n, false)
+			if _, listed := s.Interfaces[n]; !listed { // an interface the admin lists keeps the catalogue defaults for its other keys
+				partial[n] = true
+			}
+		}
+	}
 	s.Interfaces = ifs
+	s.Partial = partial
 	m.Sysctl = &s
 }
