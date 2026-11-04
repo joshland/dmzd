@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
-| [Q-HA-10](decision/Q-HA-10.md) | Open (2026-11-03) | How does a shared-ha pair approve and pin each other over link-local (the pairing step)? | Option B recommended: compare a fingerprint code on both consoles and confirm, inside `dmzctl bootstrap`; the result is the pin. |
 
 ## Work lists that are not decisions
 
@@ -123,4 +122,5 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-31 | [Q-PKG-2](decision/Q-PKG-2.md) | where the downloadable builds live | release attachments, the Arch registry and the generic registry (all three) |
 | 2026-10-31 | [Q-PKG-3](decision/Q-PKG-3.md) | what approving a build means | a draft release the owner publishes |
 | 2026-11-03 | [Q-HA-9](decision/Q-HA-9.md) | IPv6 link-local as the transport layer of a shared-ha pair | Opt-in mode: native LL discovery and heartbeat, WireGuard over LL, ULA inside; keepalived stays (future: docs/design/future-dmzd-keepalive.md). |
+| 2026-11-03 | [Q-HA-10](decision/Q-HA-10.md) | Pairing step for a shared-ha pair over link-local | Option B: compare a short code on both consoles and confirm, inside `dmzctl bootstrap`; the result is stored as the pin. |
 | 2026-11-03 | [Q-CFG-4](decision/Q-CFG-4.md) | Where does sysctl management live? | In the gateway.yml schema (v2 first). |

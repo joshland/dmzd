@@ -1,9 +1,9 @@
 ---
 id: Q-HA-10
 title: "How does a shared-ha pair approve and pin each other over link-local (the pairing step)?"
-status: open
+status: decided
 raised: 2026-11-03
-decided:
+decided: 2026-11-03
 decider: owner
 blocks: [Q-HA-9]
 spec: [formula:docs/spec/10-ha.md, formula:docs/spec/08-vpn.md]
@@ -42,8 +42,9 @@ is logged. Until a pin exists the overlay and the LL hello carry no state, only 
 
 ## Decision
 
-Not decided.
+**Option B** (owner, 2026-11-03): compare and confirm a short code on both consoles, run inside `dmzctl bootstrap`; the result is stored as the pin that A would hold (A stays the way to pre-seed or repair). C is a later convenience.
 
 ## Actions
 
-- [ ] The owner picks an option (A, B, C, or a mix).
+- [x] The owner picks B.
+- [ ] Implement `dmzctl ha pair` and the pin store (plan step 6).
