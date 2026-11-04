@@ -87,8 +87,34 @@ Fill in after each run (the baseline is the first P and Q pair).
 
 | Run | Phase | Accounting | Aggregate Mbit/s | Retransmits | CPU busy (hostc, sa-a, cli1) | Verdict |
 |---|---|---|---|---|---|---|
-| _ | P | on | _ | _ | _ | baseline |
-| _ | Q | off | _ | _ | _ | baseline |
+| 90 | P | on | 4620 | not recorded here | hostc 88.0, sa-a 61.9, cli1 23.8 | earlier reference (see below) |
+| 90 | Q | off | 4717 | not recorded here | hostc 88.0, sa-a 62.0, cli1 23.6 | earlier reference |
+| 114 | P | on | 6162 | 218874 | hostc 77.7, sa-a 69.4, cli1 35.2 | baseline |
+| 114 | Q | off | 6197 | 227937 | hostc 78.1, sa-a 69.1, cli1 35.7 | baseline |
+| 115 | P | on | 6271 | 222463 | hostc 78.5, sa-a 69.5, cli1 35.8 | baseline repeat |
+| 115 | Q | off | 6265 | 224903 | hostc 77.4, sa-a 68.7, cli1 35.7 | baseline repeat |
+
+Runs 90 and 114 are not the same rig state: the aggregate is 33% higher in 114 (4620 to 6162) and the CPU on hosta and hostc is lower (91 to 78%), with the same
+`host` CPU type and no change to the apply path that carries traffic. The cause is not established (other tenants of the hypervisor, the host's own state, a kernel or
+driver update on the rig are all possible). Runs 114 and 115 agree to 1.8% on the aggregate, so they set the baseline; run 90 stays as the earlier reference and is not
+used for the gates. Re-measure after any rig change.
+
+### Proposed gates (not yet in force: the owner decides)
+
+Baseline = mean of runs 114 and 115, phases P and Q (aggregate 6224 Mbit/s, retransmits 223544, slowest flow 1007 Mbit/s, hosta/hostc about 78% busy,
+sa-a about 69%, cli1 about 36%). Run-to-run spread seen: aggregate 1.8%, retransmits 4%, CPU under 1 point.
+
+| Metric | good | warn | bad (the run fails) |
+|---|---|---|---|
+| Aggregate of six flows | within 5% of 6224 (5913 or more) | 5 to 10% below | more than 10% below (under 5602) |
+| Slowest single flow | 900 Mbit/s or more | 800 to 900 | under 800 (the standing floor of 100 Mbit/s stays: a stalled flow fails first) |
+| Retransmits (sum) | up to 15% above 223544 | 15 to 30% above | more than 30% above |
+| CPU busy on hosta, hostc, sa-a | within 5 points of baseline | 5 to 10 points above | more than 10 points above |
+| Accounting P against Q | aggregate within 5% of each other | | |
+
+Reasons: the 5% and 10% steps are the campaign's noise floor and the standing gate of this file. Retransmits move more than throughput (the 1-queue run was +7%), so
+the bands are wider. CPU is gated upward only: a lower value is not a failure. A `warn` is reported and does not fail the run; a `bad` fails it. These gates are
+for one rig (the `host` CPU type, six flows, `phases: P Q`) and must be re-set from a fresh pair of runs when the rig, the CPU type or the flow set changes.
 
 ## Tuning campaign
 
