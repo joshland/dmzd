@@ -22,7 +22,7 @@ the DEVIATIONS row goes in the same commit. The mode is opt-in and off for v1 an
    control socket is open), `dmzctl bootstrap` does not run `ha pair` itself yet, and the rest of the step (the overlay, which must call the gate) waits: the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,
    the daemons the spike put on the inner addresses. Builds on S1 of overlay-api-v2.md. Originally: (waits on Q-HA-10): the pin, `dmzctl ha pair` or the chosen option, the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,
    the daemons the spike put on the inner addresses. Builds on S1 of overlay-api-v2.md.
-7. **Rig phase:** pull each path in turn (HA link, LAN) and watch the verdicts and the failover; then the pair on the overlay.
+7. **Rig phase (phase L, runs 96-102; run 102 25 of 26 jobs green, the one check fixed in 1.19.5):** pull each path in turn (HA link, LAN) and watch the verdicts and the failover; then the pair on the overlay.
 
 ## Tests
 

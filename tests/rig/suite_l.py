@@ -281,7 +281,8 @@ def one_path(ctx, tid, table, text, expect_down, why, secs=40):
         t.rec(f"{tid}.holder", "PASS" if w.always and w.falls == 0 and f["state"] == "MASTER" else "FAIL",
               f"hosta kept {W.WAN} through the cut (always {w.always}, left {w.falls}x), state {f['state']}")
     else:
-        t.rec(f"{tid}.no-split-brain", "PASS" if w.never and not any(s[3] for s in samples) and f["state"] == "BACKUP" else "FAIL",
+        t.rec(f"{tid}.no-split-brain", "PASS" if w.never and not any(s[3] for s in samples) and f["state"] in ("BACKUP", "FAULT") else "FAIL",
+              # FAULT is keepalived's state while its own transport (IPv4 on the HA link) is cut: not master, so no split brain (run 102); it must be BACKUP again after (post.settled)
               f"hostb never created {W.WAN} nor held the LAN VIP during the cut (never {w.never}, appeared {w.rises}x), state {f['state']}")
     ok, secs = wait_doc(lambda x: paths_up(x)[0], 90)
     t.rec(f"{tid}.restored", "PASS" if ok else "FAIL", f"{me}: both paths back after {secs:.0f}s: {paths_up(doc())[1]}")
