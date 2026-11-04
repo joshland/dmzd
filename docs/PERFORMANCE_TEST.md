@@ -90,6 +90,61 @@ Fill in after each run (the baseline is the first P and Q pair).
 | _ | P | on | _ | _ | _ | baseline |
 | _ | Q | off | _ | _ | _ | baseline |
 
+## Tuning campaign
+
+Q-CFG-4 (owner, 2026-11-03): a progressive series of load and performance tests with the tunables, ending in recommended values
+(docs/design/sysctl-schema.md step 7). The catalogue defaults change only on that evidence. Each run is the owner's call (shared rig).
+
+**Option.** The suite line `sysctl: <family>[-hi] ...` (tests/rig/perftune.py) makes every DUT's `gateway.yml` (schema v2) carry `sysctl.tuning`
+with that family's candidate values; the plain name is level 1, `-hi` level 2, several families combine. `base` or no line: no change. Block
+`p-sysctl`/`q-sysctl` reads every candidate key back with `sysctl -n` on the five DUTs and records `P.sysctl.<node>` / `Q.sysctl.<node>`
+with `family=... key=value ...`; it fails if a value differs from what was asked. Copy that line into the results file's `## Tuning` section.
+`tools/perf_compare.py` compares two results files.
+
+| Family | Key | Default | Level 1 | Level 2 | Rationale |
+|---|---|---|---|---|---|
+| backlog | net.core.netdev_max_backlog | 5000 | 16000 | 64000 | per-CPU input queue: drops at 90% CPU show as retransmits |
+| backlog | net.core.netdev_budget | 600 | 1200 | 2400 | packets per NAPI poll: fewer softirq restarts under load |
+| backlog | net.core.netdev_budget_usecs | 8000 | 16000 | 32000 | time cap that goes with the budget |
+| conntrack | net.netfilter.nf_conntrack_max | 262144 | 524288 | 1048576 | table size: the three-way load is few flows, so expect no gain; shows the memory cost |
+| conntrack | ..._tcp_timeout_established | 432000 | 86400 | 43200 | shorter idle keep: smaller table at the same traffic |
+| conntrack | ..._udp_timeout | 30 | 15 | 10 | unreplied UDP kept shorter |
+| conntrack | ..._udp_timeout_stream | 120 | 60 | 30 | bidirectional UDP kept shorter |
+| buffers | net.core.rmem_max | 212992 | 4194304 | 16777216 | socket receive ceiling for the iperf3 streams and the VPN sockets |
+| buffers | net.core.wmem_max | 212992 | 4194304 | 16777216 | send ceiling, same reason |
+| nic-queues | performance.queues (not a sysctl) | one per vCPU, at most 8 | default | 1 | sensitivity probe: how much the queue count matters |
+
+Not in the campaign: `ipv4-fwd` (`net.ipv4.ip_forward` is critical, R-NET-7, not tunable). TCP autotuning keys are not in the catalogue yet.
+
+**Order.** T0 baseline (no change). T1 the same again: the spread between T0 and T1 per metric is the noise floor (never below 5%). Then one family per
+run, level 1 first, level 2 only when level 1 beat the noise. A change counts when it is outside the noise floor on the aggregate of the six flows
+without a worse retransmit count or CPU. The last run combines the winners (T9 is an example). Compare each run with T0 and T1:
+
+    tools/perf_compare.py docs/perf-results/run-<T0>.md docs/perf-results/run-<Tn>.md --repeat docs/perf-results/run-<T1>.md
+
+Dispatch lines (checked in; the workflow must be on master, `DMZ_CI_REPO=Firewallers/dmzd`):
+
+    # T0: baseline
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q"
+    # T1: baseline repeat (noise)
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q"
+    # T2: backlog
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: backlog"
+    # T3: backlog level 2
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: backlog-hi"
+    # T4: conntrack
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: conntrack"
+    # T5: conntrack level 2
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: conntrack-hi"
+    # T6: buffers
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: buffers"
+    # T7: buffers level 2
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: buffers-hi"
+    # T8: nic-queues (one queue)
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: nic-queues-hi"
+    # T9: combination of the winners (example)
+    python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q; sysctl: backlog conntrack buffers"
+
 ## Changes to the test
 
 Any change to the method (duration, streams, flows, the gates) is recorded here with the date and the reason, so the baseline stays comparable.

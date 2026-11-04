@@ -30,6 +30,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import perftune  # noqa: E402
+
 LAN = {"rig1": "10.50.17", "rig2": "10.200.17", "sa": "10.100.17"}
 OLD_LAN = {"rig1": "192.168.17", "rig2": "192.168.88", "sa": "192.168.17"}
 HE_SA = {                                  # tunnel 2 (the owner's account; the update password is /etc/dmz/he.secret, not here)
@@ -103,6 +105,7 @@ def with_s2s(cfg, rig, node):
     # accounting of the site tunnels (dmzd only; the failover phases F and G read the counters; the performance phases P and Q compare it on and off),
     # and the NIC queues: one combined queue per vCPU of the node, at most 8 (performance.queues -> ethtool -L on the LAN NICs)
     cfg["performance"] = {"tunnel_counters": ACCOUNTING, "queues": QUEUES}
+    perftune.apply(cfg, perftune.requested(), QUEUES)       # the tuning campaign (SUITE `sysctl:`; none = unchanged)
     return {"schema_version": 2, **cfg}
 
 

@@ -20,6 +20,7 @@ import time
 
 import suite_f as F
 import suite_m as MS
+import perftune
 import suitelib as L
 from suitelib import Block
 
@@ -125,10 +126,24 @@ def p_doctor(ctx):
     t.rec(f"{ctx.phase}.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on {n}: exit {code}")
 
 
+def p_sysctl(ctx):
+    """Read back the candidate keys from the DUT (the effective values) and record the family with them (the results file lists this line)."""
+    t, n = ctx.t, ctx.node
+    vals = {}
+    for k in perftune.ALL_KEYS:
+        rc, out = L.sh(["sysctl", "-n", k], timeout=20)
+        vals[k] = out.strip() if rc == 0 else "?"
+    sel = perftune.requested()
+    bad = [f"{k}: want {v}, got {vals[k]}" for k, v in perftune.tuning(sel).items() if vals.get(k) != str(v)]
+    t.rec(f"{ctx.phase}.sysctl.{n}", "FAIL" if bad else "PASS",
+          f"sysctl on {n}: {perftune.readback_line(perftune.label(sel), vals)}" + (f" MISMATCH {bad}" if bad else ""))
+
+
 def blocks_for(phase):
     setup = [b for b in MS.blocks() if b.name not in SETUP_SKIP]
     perf = [
         Block(f"{phase.lower()}-iperf", {n: F.f_iperf_srv for n in CLIENTS}, timeout=180),
+        Block(f"{phase.lower()}-sysctl", {n: p_sysctl for n in DUTS}, timeout=120),
         Block(f"{phase.lower()}-cpu0", {n: p_cpu0 for n in DUTS + CLIENTS}, timeout=120),
         Block(f"{phase.lower()}-flows", {n: p_flows for n in CLIENTS}, timeout=300),
         Block(f"{phase.lower()}-verify", {n: p_verify for n in CLIENTS}, timeout=FLOW_SECONDS + 900),

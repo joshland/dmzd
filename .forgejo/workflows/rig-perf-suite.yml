@@ -14,6 +14,7 @@
 #   C  WireGuard: cli1<->hosta, cli2<->hostc road warriors (dmz-client), policy, egress, site-to-site
 #   V  VLAN: hosta's LAN is VLAN 20 on ens19 (links:), cli1 tagged on it
 #   W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address; SPEC 9.9)
+#   L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, ha pair, a wrong key, one path cut, all cut (dmzd only)
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)
 name: rig-perf-suite
