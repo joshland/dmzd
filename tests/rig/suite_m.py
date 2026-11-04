@@ -138,7 +138,13 @@ def m_apply(ctx):
         t.rec("M.keys-made", "PASS" if have else "FAIL", f"the first apply on {n} made the tunnel keys")
         ctx.sy.put("keys-rig1" if n == "hosta" else "keys-sa", X.pack_keys())
     rc, out, _ = d.ansible()
-    t.rec("M.C2", "PASS" if rc == 0 and "changed=0" in out else "FAIL", f"second apply on {n} changes nothing")
+    ok2 = rc == 0 and "changed=0" in out
+    why = ""
+    if not ok2:
+        # Diagnostics: what the second apply did (the output lines are the changes it reported).
+        print(f"--- M.C2 second apply on {n}: rc={rc}, output follows ---\n{out[-4000:]}\n--- end M.C2 output ---", flush=True)
+        why = f" (rc={rc}: {out.strip()[-300:]!r})"
+    t.rec("M.C2", "PASS" if ok2 else "FAIL", f"second apply on {n} changes nothing{why}")
 
 
 def m_ha(ctx):
