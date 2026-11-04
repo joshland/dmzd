@@ -18,10 +18,15 @@ the DEVIATIONS row goes in the same commit. The mode is opt-in and off for v1 an
    discovery; the verdicts per path feed the existing guard (R-SW-24). Firewall: ND (types 135 and 136), the hello and heartbeat ports on the listed interfaces.
 6. **Pairing and the overlay over LL.** *Done, first half (1.19.0, Q-HA-10 option B):* `dmzctl ha pair` (internal/ctl/ha/pair.go), the pair key and pin store (internal/ha/pairing/keys.go,
    /var/lib/dmz/ha/pair.key and peer.json), the hello advertising the key (internal/ha/ll: `Frame.Pub`, `Discover`, `Announce`, the pin check in `Path.Handle`), `ha.peer_key` in schema v2,
-   the guard's reporting (`ll_paths[].pin`, a `SECURITY:` log line on a changed key) and `KeyBearingAllowed` as the gate. *Remaining:* the pair command talks on the heartbeat's port itself (pair before the guard runs, or stop it; a hand-over through the guard's
-   control socket is open), `dmzctl bootstrap` does not run `ha pair` itself yet, and the rest of the step (the overlay, which must call the gate) waits: the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,
-   the daemons the spike put on the inner addresses. Builds on S1 of overlay-api-v2.md. Originally: (waits on Q-HA-10): the pin, `dmzctl ha pair` or the chosen option, the WireGuard endpoint `[fe80::…%if]`, the inner ULA by role,
-   the daemons the spike put on the inner addresses. Builds on S1 of overlay-api-v2.md.
+   the guard's reporting (`ll_paths[].pin`, a `SECURITY:` log line on a changed key) and `KeyBearingAllowed` as the gate. *Done, second half (1.19.6, 1.20.0):* `dmzctl bootstrap` runs `ha pair` itself (step `linkpair`; the guard is stopped and started again around it, a hand-over through the guard's control socket stays open as a later refinement), and the WireGuard overlay (below).
+   *Remaining:* moving the LL-hostile daemons (Kea HA peer URL, the API's peer address) onto the inner addresses (the spike showed Kea works there), a netns smoke test of the rendered overlay, a rig run of L8.
+
+   **The overlay (Q-HA-9 layers 2 and 3).** The model (`internal/model/linkoverlay.go`) is config only: `Ha.Overlay` exists when mode is linklocal and `ha.link.overlay` is not false. The host state is filled in by `internal/ha/overlay.Attach`
+   (called before every render: apply, API, the ruleset check): this node's pair key must exist and a stored pin must carry the peer's link-local address (`Pin.LL`, written by `dmzctl ha pair`); the gate is `pairing.KeyBearingAllowed(EffectivePin(ha.peer_key, stored), stored.Peer)`, so a
+   config pin that differs from the stored key is a mismatch and nothing is made. Without all of it `Overlay.Active()` is false and nothing is rendered, no file and no firewall rule: the overlay is never created unpinned.
+   Interface `wgha0`, UDP port 51910 (constant), key = the pair X25519 key (WireGuard keys are X25519), peer public key = the pin, endpoint `[fe80::…%<ha link>]:51910`, keepalive 5 s, `AllowedIPs` = the peer's inner address /128.
+   **Inner ULA derivation:** `fd` + the first 5 bytes of SHA-256(`dmz-ha-overlay/<vrid>`) is a /48 (both nodes derive it from their own config, nothing is exchanged), its first /126 is the overlay subnet, the primary is `::1` and the secondary `::2`.
+   Firewall: `iifname <ha link> udp dport 51910 accept` and `iifname wgha0 ip6 saddr <peer inner> accept` in the main and hold rulesets. VRRP, the heartbeat and conntrackd stay native. A re-pair that changes the peer's address needs one apply.
 7. **Rig phase (phase L, runs 96-102; run 102 25 of 26 jobs green, the one check fixed in 1.19.5):** pull each path in turn (HA link, LAN) and watch the verdicts and the failover; then the pair on the overlay.
 
 ## Tests
