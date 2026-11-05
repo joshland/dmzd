@@ -7,11 +7,11 @@
 One daemon. One file. One firewall, or two that take turns.</p>
 
 <p align="center">
-  <a href="docs/QUICKSTART.md">Quickstart</a> ·
-  <a href="docs/INSTALL.md">Install</a> ·
-  <a href="docs/HA-SETUP.md">HA setup</a> ·
-  <a href="examples/README.md">Examples</a> ·
-  <a href="docs/RELEASING.md">Releases</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/QUICKSTART.md">Quickstart</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/INSTALL.md">Install</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/HA-SETUP.md">HA setup</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/examples/README.md">Examples</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/releases">Releases</a> ·
   GPL-2.0-only
 </p>
 
