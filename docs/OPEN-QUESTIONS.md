@@ -130,5 +130,5 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-11-05 | [Q-FW-10](decision/Q-FW-10.md) | Static source-port mappings for sensitive outbound behaviour | Option B: `static_ports` on named ports of a SNAT rule. |
 | 2026-11-05 | [Q-CFG-5](decision/Q-CFG-5.md) | Schema v2 is the standard | New files and generated output are v2; v1 stays readable as legacy input. |
 | 2026-11-05 | [Q-AI-1](decision/Q-AI-1.md) | AI assistance: a gateway.yml skill, an MCP server, and how secrets stay away from the model | Option A: skill + `dmz-mcp` (user process, plan-scope token) + `dmzctl secret` + `dmzctl diagram`; the model never sees a secret. |
-| 2026-11-05 | [Q-REMOTE-1](decision/Q-REMOTE-1.md) | Running dmzctl remotely: transport and authentication | Option C: SSH carries the API through `dmzd proxy`, scope per authorized key; the HTTPS listener stays opt-in for the WebUI and Terraform. |
-| 2026-11-05 | [Q-PKG-4](decision/Q-PKG-4.md) | A dmzd-tools package for the operator's workstation | Option A: `dmzd-tools` owns dmzctl, dmz-mcp and the skill; `dmzd` depends on it. |
+| 2026-11-05 | [Q-REMOTE-1](decision/Q-REMOTE-1.md) | Running dmzctl remotely: transport and authentication | Option C, as recommended (decided 2026-11-05). |
+| 2026-11-05 | [Q-PKG-4](decision/Q-PKG-4.md) | A dmzd-tools package for the operator's workstation | Option A, as recommended (decided 2026-11-05). |

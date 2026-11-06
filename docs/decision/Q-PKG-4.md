@@ -1,9 +1,9 @@
 ---
 id: Q-PKG-4
 title: "A dmzd-tools package for the operator's workstation"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-05
 decider: owner
 blocks: []
 spec: []
@@ -33,7 +33,9 @@ A, for Arch, Debian and RPM in the same step. The package contains no service an
 
 ## Decision
 
-Not decided.
+Owner (2026-11-05), verbatim: "recommendation ok ... dmzd-tools is a good dependency."
+
+Option A: `dmzd-tools` owns dmzctl, dmz-mcp and the skill; `dmzd` depends on `dmzd-tools`.
 
 ## Actions
 

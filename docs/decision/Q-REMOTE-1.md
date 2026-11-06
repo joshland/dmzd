@@ -1,9 +1,9 @@
 ---
 id: Q-REMOTE-1
 title: "Running dmzctl remotely: transport and authentication"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-05
 decider: owner
 blocks: [Q-PKG-4]
 spec: []
@@ -37,7 +37,9 @@ Host keys are pinned (known_hosts, strict). The AI server (`dmz-mcp`) uses the s
 
 ## Decision
 
-Not decided.
+Owner (2026-11-05), verbatim: "I think option c. The admin can still ssh into the server and run dmzctl from there, but this will probably work more smoothly."
+
+Option C: SSH carries the API through `dmzd proxy`, with the scope and name bound to each authorized key. The HTTPS listener stays opt-in for the WebUI and Terraform; an admin may still ssh in and run dmzctl on the box.
 
 ## Actions
 
