@@ -10,7 +10,7 @@ Where secrets live: files named in `gateway.yml` by `*_file` keys (examples: `ha
 | a WireGuard private key | `! dmzctl secret generate /etc/dmz/wg.key --kind wg` |
 | a value only the user has (a tunnel broker password) | `! dmzctl secret set /etc/dmz/he.secret` (prompts without echo, twice; refuses a pipe, so a script cannot feed or capture it) |
 | see what is missing or too open | `dmzctl secret check` (names, status, mode, size only) |
-| an API token | `! sudo dmzd token create --name mcp --scope plan` (shown once: the user stores it in `~/.config/dmz/plan.token`, mode 0600, themselves) |
+| an API token | the user runs, in their own terminal: `umask 077; ssh root@FIREWALL 'dmzd token create assistant plan' > ~/.config/dmz/plan.token` (the token goes straight into the file, shown once; never use `!` for this, and never `cat` it). See `docs/MCP.md` in the dmzd repo |
 
 In Claude Code, `!` runs the command in the session so its output goes to the user, but it still lands in the transcript: **only run commands whose output is safe** (the ones above print paths, never values). Do not use `!` with `cat` on a secret.
 

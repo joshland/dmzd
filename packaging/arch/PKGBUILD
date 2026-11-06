@@ -10,7 +10,7 @@ pkgbase=dmzd
 pkgname=(dmzd dmzd-features terraform-provider-dmz)
 pkgver=1.3.0
 pkgrel=1
-pkgdesc='Firewall and router configuration daemon and tools (dmzd, dmzctl, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmz-witness)'
+pkgdesc='Firewall and router configuration daemon and tools (dmzd, dmzctl, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmz-witness, dmz-mcp)'
 arch=(x86_64 aarch64)
 url='https://git.ashbyte.com/Firewallers/dmzd'
 license=(GPL-2.0-only)
@@ -46,7 +46,7 @@ build() {
   export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
   local v; v=$(pkgver)
   mkdir -p "$srcdir/bin"
-  for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness; do
+  for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness dmz-mcp; do
     [ -d "cmd/$p" ] || continue
     go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$v" -o "$srcdir/bin/$p" "./cmd/$p"
   done

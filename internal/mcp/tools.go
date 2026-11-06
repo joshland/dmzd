@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/diagram"
+	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/render"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
+)
+
+// tool is one MCP tool. Apply tools are listed only when the config enables them (R-AI-1).
+type tool struct {
+	Name        string
+	Description string
+	Schema      map[string]any
+	Apply       bool
+	run         func(s *Server, ctx context.Context, raw json.RawMessage) (string, error)
+}
+
+const yamlType = "application/yaml"
+const jsonType = "application/json"
+
+var sourceSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"config": map[string]any{"type": "string", "description": "the gateway.yml text. Secrets are never inline: use *_file keys. Give config or path, not both."},
+		"path":   map[string]any{"type": "string", "description": "a gateway.yml on this host: under your home or the current directory, or /etc/dmz/gateway.yml. Secret files, symlinks to elsewhere and other /etc/dmz files are refused."},
+	},
+	"additionalProperties": false,
+}
+
+var allTools = []*tool{
+	{
+		Name:        "dmz_validate",
+		Description: "Validate a gateway.yml locally and return the error list. Never changes anything, never touches the network, never reads a secret file and never returns the document.",
+		Schema:      sourceSchema,
+		run:         runValidate,
+	},
+	{
+		Name: "dmz_render",
+		Description: "Render the files a config would write, locally. Returns each file's path, size and mode, the secret-file paths it carries, and a digest of the rendered text. " +
+			"Never returns file contents, never reads a secret file, never changes the host. The apply hash comes only from dmz_plan.",
+		Schema: sourceSchema,
+		run:    runRender,
+	},
+	{
+		Name:        "dmz_diagram",
+		Description: "The architecture of a config as Archify JSON (render it with the Archify skill). Local only. Never includes a secret or a secret file path, never changes anything.",
+		Schema:      sourceSchema,
+		run:         runDiagram,
+	},
+	{
+		Name: "dmz_secrets_check",
+		Description: "List the secret files a config names (*_file keys) with their state: status, mode and size. Never opens or reads a secret file, never shows content. " +
+			"Returns the commands the user must run in a terminal themselves; it never sets, generates or pastes a value.",
+		Schema: sourceSchema,
+		run:    runSecretsCheck,
+	},
+	{
+		Name:        "dmz_status",
+		Description: "The dmzd version and the apply that waits for its confirm, over the API (plan token). Never changes anything.",
+		Schema:      map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+		run:         runStatus,
+	},
+	{
+		Name:        "dmz_get_config",
+		Description: "The configuration document on the host, over the API (plan token). Read only. Secrets are never in it: secret files appear by path only.",
+		Schema:      map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+		run:         runGetConfig,
+	},
+	{
+		Name: "dmz_plan",
+		Description: "The change plan of a config against the host, over the API (plan token). Changes nothing on the host, never applies. " +
+			"Remembers the plan hash and the document for dmz_apply in this session. Without config, the document on the host is planned.",
+		Schema: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{"config": map[string]any{"type": "string", "description": "the gateway.yml text (optional; secrets are never inline)"}},
+			"additionalProperties": false,
+		},
+		run: runPlan,
+	},
+	{
+		Name: "dmz_apply",
+		Description: "Apply the plan whose hash the last dmz_plan of this session returned, under dmzd's rollback timer (apply token). " +
+			"Refuses any other hash and any hash planned earlier. Never applies without a fresh dmz_plan. Keep it with dmz_confirm, undo it with dmz_rollback.",
+		Schema: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{"plan_hash": map[string]any{"type": "string", "description": "the plan_hash of the last dmz_plan"}},
+			"required":             []string{"plan_hash"},
+			"additionalProperties": false,
+		},
+		Apply: true,
+		run:   runApply,
+	},
+	{
+		Name:        "dmz_confirm",
+		Description: "Keep the pending applied configuration (apply token): cancels the rollback timer. Never confirms without a pending apply. Never applies anything.",
+		Schema: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{"id": map[string]any{"type": "string", "description": "the apply id (optional: the apply of this session)"}},
+			"additionalProperties": false,
+		},
+		Apply: true,
+		run:   runConfirm,
+	},
+	{
+		Name:        "dmz_rollback",
+		Description: "Restore the state before the pending apply (apply token). Never applies anything and never changes the configuration file.",
+		Schema:      map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+		Apply:       true,
+		run:         runRollback,
+	},
+}
+
+// source returns the config text of a tool call: the text itself, or the file a path names (screened as well).
+func (s *Server) source(raw json.RawMessage) (text, origin string, err error) {
+	var a struct {
+		Config *string `json:"config"`
+		Path   *string `json:"path"`
+	}
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return "", "", errors.New("the arguments must be a JSON object")
+	}
+	switch {
+	case a.Config != nil && a.Path != nil:
+		return "", "", errors.New("give config or path, not both")
+	case a.Config != nil:
+		return *a.Config, "the config text", nil
+	case a.Path != nil:
+		b, abs, err := readConfigPath(*a.Path)
+		if err != nil {
+			return "", "", err
+		}
+		if err := ScreenInput("path (the file's content)", string(b)); err != nil {
+			return "", "", fmt.Errorf("%s: %w", abs, err)
+		}
+		return string(b), abs, nil
+	}
+	return "", "", errors.New("give config (the text) or path (a file)")
+}
+
+// loadModel parses, validates and resolves a config text, as dmzctl does.
+func loadModel(text string) (any, *model.Model, error) {
+	v, err := config.Parse([]byte(text))
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid YAML: %v", err)
+	}
+	if v == nil {
+		v = config.NewMap()
+	}
+	if errs := validate.Validate(v); len(errs) > 0 {
+		return nil, nil, invalid(errs)
+	}
+	m, err := model.Resolve(v)
+	if err != nil {
+		var ce *model.ConfigError
+		if errors.As(err, &ce) {
+			return nil, nil, invalid(ce.Errors)
+		}
+		return nil, nil, err
+	}
+	return v, m, nil
+}
+
+// invalidError is a config the validator refuses; Errors is the list dmzctl prints.
+type invalidError struct{ Errors []string }
+
+func (e *invalidError) Error() string {
+	return "the config is invalid:\n  - " + strings.Join(e.Errors, "\n  - ")
+}
+
+func invalid(errs []string) error { return &invalidError{Errors: errs} }
+
+func runValidate(s *Server, _ context.Context, raw json.RawMessage) (string, error) {
+	text, origin, err := s.source(raw)
+	if err != nil {
+		return "", err
+	}
+	errs := []string{}
+	if _, _, err := loadModel(text); err != nil {
+		var ie *invalidError
+		if errors.As(err, &ie) {
+			errs = ie.Errors
+		} else {
+			errs = []string{err.Error()} // invalid YAML: a list of one
+		}
+	}
+	return jsonText(map[string]any{"origin": origin, "valid": len(errs) == 0, "errors": errs})
+}
+
+func runRender(s *Server, _ context.Context, raw json.RawMessage) (string, error) {
+	text, origin, err := s.source(raw)
+	if err != nil {
+		return "", err
+	}
+	doc, m, err := loadModel(text)
+	if err != nil {
+		return "", err
+	}
+	hooverlay.Attach(m, nil)
+	p := render.Render(m)
+	refs := secretfiles.Needed(doc)
+	files := make([]*renderedFile, 0, len(p.Files))
+	for _, f := range p.Files {
+		rf := &renderedFile{Path: f.Path, Size: len(f.Content), Mode: fmt.Sprintf("%04o", f.Mode), SecretPaths: []string{}}
+		for _, r := range refs {
+			if r.Path != "" && strings.Contains(f.Content, r.Path) && !contains(rf.SecretPaths, r.Path) {
+				rf.SecretPaths = append(rf.SecretPaths, r.Path)
+			}
+		}
+		files = append(files, rf)
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	h := sha256.New()
+	for _, f := range p.Files {
+		fmt.Fprintf(h, "%s\x00%d\x00%s\x00", f.Path, f.Mode, f.Content)
+	}
+	return jsonText(map[string]any{
+		"origin":          origin,
+		"files":           files,
+		"rendered_sha256": hex.EncodeToString(h.Sum(nil)),
+		"note":            "rendered_sha256 digests the rendered text locally. The plan hash that dmz_apply needs comes only from dmz_plan, which also covers the host state.",
+	})
+}
+
+type renderedFile struct {
+	Path        string   `json:"path"`
+	Size        int      `json:"size"`
+	Mode        string   `json:"mode"`
+	SecretPaths []string `json:"secret_paths"`
+}
+
+func runDiagram(s *Server, _ context.Context, raw json.RawMessage) (string, error) {
+	text, _, err := s.source(raw)
+	if err != nil {
+		return "", err
+	}
+	_, m, err := loadModel(text)
+	if err != nil {
+		return "", err
+	}
+	b, err := diagram.Marshal(diagram.FromModel(m))
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func runSecretsCheck(s *Server, _ context.Context, raw json.RawMessage) (string, error) {
+	text, origin, err := s.source(raw)
+	if err != nil {
+		return "", err
+	}
+	v, err := config.Parse([]byte(text))
+	if err != nil {
+		return "", fmt.Errorf("invalid YAML: %v", err)
+	}
+	type row struct {
+		Setting string `json:"setting"`
+		Path    string `json:"path"`
+		Purpose string `json:"purpose"`
+		Kind    string `json:"kind"`
+		Status  string `json:"status"`
+		Mode    string `json:"mode"`
+		Size    int64  `json:"size"`
+	}
+	rows := []row{}
+	var commands []string
+	ok := true
+	for _, r := range secretfiles.Needed(v) {
+		st := secretfiles.Inspect(expandHome(r.Path))
+		rows = append(rows, row{Setting: r.Key, Path: r.Path, Purpose: r.Purpose, Kind: r.Kind, Status: st.Status, Mode: fmt.Sprintf("%04o", st.Mode), Size: st.Size})
+		if st.OK() {
+			continue
+		}
+		ok = false
+		switch st.Status {
+		case secretfiles.StatusMissing:
+			if r.Kind == "hex" || r.Kind == "wg" || r.Kind == "token" {
+				cmd := fmt.Sprintf("dmzctl secret generate %s --kind %s", r.Path, r.Kind)
+				if strings.HasSuffix(r.Key, "auth_pass_file") {
+					cmd += " --bytes 4" // a VRRP password is at most 8 characters: 4 bytes of hex
+				}
+				commands = append(commands, cmd)
+			}
+			commands = append(commands, fmt.Sprintf("dmzctl secret set %s", r.Path))
+		case secretfiles.StatusBadMode:
+			commands = append(commands, fmt.Sprintf("chmod 600 %s", r.Path))
+		default:
+			commands = append(commands, fmt.Sprintf("dmzctl secret set %s --force", r.Path))
+		}
+	}
+	if commands == nil {
+		commands = []string{}
+	}
+	return jsonText(map[string]any{
+		"origin":       origin,
+		"ok":           ok,
+		"secret_files": rows,
+		"commands":     commands,
+		"note":         "Run these commands yourself in a terminal (dmzctl secret set prompts with no echo). Never paste a secret value into the chat or the input.",
+	})
+}
+
+// api calls dmzd with the plan token, or the apply token when apply is set. A socket needs no token: it is root-only (api/auth.go).
+func (s *Server) api(ctx context.Context, method, path, ctype string, body []byte, apply bool) ([]byte, error) {
+	cl := NewClient(s.cfg)
+	if cl == nil {
+		return nil, errors.New("no dmzd is configured: set url or socket in the dmz-mcp config (docs/MCP.md)")
+	}
+	setting, file := "token_file", s.cfg.TokenFile
+	if apply {
+		setting, file = "apply_token_file", s.cfg.ApplyTokenFile
+	}
+	tok := ""
+	if file != "" || s.cfg.Socket == "" {
+		t, err := s.readToken(file, setting)
+		if err != nil {
+			return nil, err
+		}
+		tok = t
+	}
+	return cl.Do(ctx, method, path, ctype, tok, body)
+}
+
+func runStatus(s *Server, ctx context.Context, _ json.RawMessage) (string, error) {
+	b, err := s.api(ctx, http.MethodGet, "/v1/status", "", nil, false)
+	if err != nil {
+		return "", err
+	}
+	return pretty(b), nil
+}
+
+func runGetConfig(s *Server, ctx context.Context, _ json.RawMessage) (string, error) {
+	b, err := s.api(ctx, http.MethodGet, "/v1/config", "", nil, false)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func runPlan(s *Server, ctx context.Context, raw json.RawMessage) (string, error) {
+	var a struct {
+		Config *string `json:"config"`
+	}
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return "", errors.New("the arguments must be a JSON object")
+	}
+	doc := ""
+	if a.Config != nil {
+		doc = *a.Config
+	}
+	b, err := s.api(ctx, http.MethodPost, "/v1/plan", yamlType, []byte(doc), false)
+	if err != nil {
+		return "", err
+	}
+	var cp struct {
+		Hash string `json:"hash"`
+	}
+	if err := json.Unmarshal(b, &cp); err != nil || cp.Hash == "" {
+		return "", errors.New("dmzd sent a plan without a hash")
+	}
+	s.mu.Lock()
+	s.planHash, s.planDoc = cp.Hash, doc
+	s.mu.Unlock()
+	return "plan_hash: " + cp.Hash + "\n" + pretty(b), nil
+}
+
+func runApply(s *Server, ctx context.Context, raw json.RawMessage) (string, error) {
+	var a struct {
+		PlanHash string `json:"plan_hash"`
+	}
+	if err := json.Unmarshal(raw, &a); err != nil || a.PlanHash == "" {
+		return "", errors.New("plan_hash is required: the hash of the last dmz_plan")
+	}
+	s.mu.Lock()
+	want, doc := s.planHash, s.planDoc
+	s.mu.Unlock()
+	if want == "" {
+		return "", errors.New("there is no plan in this session: run dmz_plan first")
+	}
+	if a.PlanHash != want {
+		return "", errors.New("plan_hash is not the hash of the last dmz_plan in this session: plan again")
+	}
+	body, _ := json.Marshal(map[string]any{"document": doc, "hash": want})
+	b, err := s.api(ctx, http.MethodPost, "/v1/apply", jsonType, body, true)
+	s.mu.Lock()
+	s.planHash, s.planDoc = "", ""
+	s.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Pending struct {
+			ID       string    `json:"id"`
+			Deadline time.Time `json:"deadline"`
+		} `json:"pending"`
+	}
+	_ = json.Unmarshal(b, &r)
+	s.mu.Lock()
+	s.pendingID = r.Pending.ID
+	s.mu.Unlock()
+	return fmt.Sprintf("applied; the rollback timer runs until %s. Run dmz_confirm to keep it or dmz_rollback to undo it.\n", r.Pending.Deadline.Format(time.RFC3339)) + pretty(b), nil
+}
+
+func runConfirm(s *Server, ctx context.Context, raw json.RawMessage) (string, error) {
+	var a struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return "", errors.New("the arguments must be a JSON object")
+	}
+	s.mu.Lock()
+	id := a.ID
+	if id == "" {
+		id = s.pendingID
+	}
+	s.mu.Unlock()
+	if id == "" {
+		return "", errors.New("no pending apply in this session: give id")
+	}
+	body, _ := json.Marshal(map[string]string{"id": id})
+	b, err := s.api(ctx, http.MethodPost, "/v1/confirm", jsonType, body, true)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.pendingID = ""
+	s.mu.Unlock()
+	return pretty(b), nil
+}
+
+func runRollback(s *Server, ctx context.Context, _ json.RawMessage) (string, error) {
+	b, err := s.api(ctx, http.MethodPost, "/v1/rollback", "", nil, true)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.pendingID = ""
+	s.mu.Unlock()
+	return pretty(b), nil
+}
+
+// jsonText is an indented JSON text of v (the result of a local tool).
+func jsonText(v any) (string, error) {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// pretty indents a JSON answer, or returns it as it is.
+func pretty(b []byte) string {
+	var buf bytes.Buffer
+	if json.Indent(&buf, b, "", "  ") == nil {
+		return buf.String()
+	}
+	return string(b)
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

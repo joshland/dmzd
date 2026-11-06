@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package mcp
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+)
+
+// Config is ~/.config/dmz/mcp.json (or $DMZ_MCP_CONFIG). It names where dmzd is and which token files to read; it never holds a
+// token itself (R-AI-2). The file must be mode 0600 and owned by the user (R-AI-2).
+type Config struct {
+	URL            string `json:"url"`              // https://host:port of the dmzd API (or empty with a socket)
+	Socket         string `json:"socket"`           // the unix socket of the API
+	CertSHA256     string `json:"cert_sha256"`      // the pin of the API's certificate (hex SHA-256 of the leaf)
+	TokenFile      string `json:"token_file"`       // a plan-scope token (read, plan)
+	ApplyTokenFile string `json:"apply_token_file"` // an apply-scope token; only with AllowApply
+	AllowApply     bool   `json:"allow_apply"`      // enables dmz_apply, dmz_confirm and dmz_rollback
+
+	// Path is the file the config was read from ("" when there is none).
+	Path string `json:"-"`
+}
+
+var pinRe = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+// ApplyEnabled reports whether the apply tools are offered (allow_apply and an apply token file).
+func (c *Config) ApplyEnabled() bool {
+	return c != nil && c.AllowApply && c.ApplyTokenFile != ""
+}
+
+// DefaultConfigPath is $DMZ_MCP_CONFIG, or ~/.config/dmz/mcp.json.
+func DefaultConfigPath() (string, error) {
+	if p := os.Getenv("DMZ_MCP_CONFIG"); p != "" {
+		return p, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "dmz", "mcp.json"), nil
+}
+
+// LoadDefaultConfig loads the default config file. A missing file is fine: the local tools still work.
+func LoadDefaultConfig() (*Config, error) {
+	p, err := DefaultConfigPath()
+	if err != nil {
+		return nil, err
+	}
+	return LoadConfig(p)
+}
+
+// LoadConfig reads and checks the config at path. A missing file gives an empty config. The error names the file and the rule,
+// never a value.
+func LoadConfig(path string) (*Config, error) {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &Config{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s", path)
+	}
+	if err := checkPrivateFile(path, fi, "the config"); err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s", path)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var c Config
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("%s is not valid JSON for dmz-mcp (see docs/MCP.md)", path)
+	}
+	c.Path = path
+	c.TokenFile = expandHome(c.TokenFile)
+	c.ApplyTokenFile = expandHome(c.ApplyTokenFile)
+	c.Socket = expandHome(c.Socket)
+	if err := c.check(path); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func (c *Config) check(path string) error {
+	if c.URL != "" && c.Socket != "" {
+		return fmt.Errorf("%s: set url or socket, not both", path)
+	}
+	if c.URL != "" {
+		if !strings.HasPrefix(c.URL, "https://") {
+			return fmt.Errorf("%s: url must start with https://", path)
+		}
+		if !pinRe.MatchString(c.CertSHA256) {
+			return fmt.Errorf("%s: cert_sha256 must be the 64 hex characters of the API certificate's SHA-256", path)
+		}
+	}
+	return nil
+}
+
+// checkPrivateFile refuses a file that is not a regular file, not owned by the user, or readable by group or others (R-AI-2).
+func checkPrivateFile(path string, fi fs.FileInfo, what string) error {
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%s (%s) must be a regular file, not a symlink", what, path)
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s (%s) must be a regular file", what, path)
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%s (%s) must be mode 0600: run chmod 600 %s", what, path, path)
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {
+		return fmt.Errorf("%s (%s) must belong to the user who runs dmz-mcp", what, path)
+	}
+	return nil
+}
+
+// readToken reads a token file at call time (R-AI-2): trimmed, held in memory, and remembered for the redaction filter.
+func (s *Server) readToken(path, setting string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("%s is not set in the dmz-mcp config", setting)
+	}
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return "", fmt.Errorf("cannot read the token file %s", path)
+	}
+	if err := checkPrivateFile(path, fi, "the token file"); err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) > 4096 {
+		return "", fmt.Errorf("cannot read the token file %s", path)
+	}
+	tok := strings.TrimSpace(string(b))
+	if tok == "" {
+		return "", fmt.Errorf("the token file %s is empty", path)
+	}
+	s.mu.Lock()
+	s.seen[tok] = true
+	s.mu.Unlock()
+	return tok, nil
+}
+
+// expandHome replaces a leading ~ with the home directory.
+func expandHome(p string) string {
+	if p != "~" && !strings.HasPrefix(p, "~/") {
+		return p
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return p
+	}
+	return filepath.Join(home, strings.TrimPrefix(p, "~"))
+}

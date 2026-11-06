@@ -1,0 +1,73 @@
+# dmz-mcp: the dmzd tools for an AI assistant
+
+`dmz-mcp` is a stdio MCP server (design: `docs/design/ai-skill-mcp.md`, decision `docs/decision/Q-AI-1.md`). It runs as your user,
+never as root, and gives an assistant tools to validate, render, diagram and check a `gateway.yml`, and to plan (and, when you
+enable it, apply) a change on a dmzd. It never sees a token, a key or a secret file.
+
+## Configure it
+
+Create `~/.config/dmz/mcp.json` (or point `DMZ_MCP_CONFIG` at another file). It must be mode 0600 and owned by you; `dmz-mcp`
+refuses to start otherwise and names the file.
+
+```json
+{
+  "url": "https://fw.example:8443",
+  "socket": "",
+  "cert_sha256": "<64 hex characters: the SHA-256 of the API certificate>",
+  "token_file": "~/.config/dmz/plan.token",
+  "apply_token_file": "",
+  "allow_apply": false
+}
+```
+
+- `url` or `socket` (the unix socket of the API, root-only: then no token is sent). `url` needs `cert_sha256`, the pin of the
+  certificate (the same value `dmzctl` shows for a peer); the certificate is checked against the pin, not the system roots.
+- `token_file` holds a plan-scope token. It is read at each call, trimmed, and kept in memory only. It must be mode 0600.
+- `apply_token_file` and `allow_apply: true` together enable `dmz_apply`, `dmz_confirm` and `dmz_rollback`. Without both, those
+  three tools do not appear at all.
+- Without a config, the local tools (`dmz_validate`, `dmz_render`, `dmz_diagram`, `dmz_secrets_check`) still work.
+
+No token, key or password can be given as a flag, an environment variable or a tool argument.
+
+## Create the tokens yourself
+
+On your workstation, run this yourself (the token goes from the firewall's stdout straight into your file; it never reaches a
+chat). It creates a plan-scope token (it can plan and read, not apply):
+
+```sh
+umask 077
+ssh root@fw.example 'dmzd token create assistant plan' > ~/.config/dmz/plan.token
+chmod 600 ~/.config/dmz/plan.token
+```
+
+Create an apply-scope token the same way (`dmzd token create assistant-apply apply`) only if you want the assistant to apply, and
+store it in a separate file. Do not paste
+either token into a chat.
+
+## Register it in Claude Code
+
+```sh
+claude mcp add dmz -- dmz-mcp
+```
+
+## Secret files
+
+A config never holds a secret inline: it names secret files with `*_file` keys. Make them yourself in a terminal:
+
+```sh
+dmzctl secret generate /etc/dmz/ha.secret --kind hex --bytes 4   # random material (a VRRP password is at most 8 characters), mode 0600, prints only the path
+dmzctl secret set /etc/dmz/ha.sync.key                  # a value typed with no echo
+dmzctl secret check gateway.yml                         # which files the config needs, and their state
+```
+
+`dmz_secrets_check` lists the same state and prints these commands for you to run. It never sets or reads a value.
+
+## What it never does
+
+- It never reads a secret file (a path ending in `.secret`, `.key` or `.token`, or any file under `/etc/dmz/` except
+  `gateway.yml`), and it refuses a `path` outside your home directory and the current directory, or a symlink to such a place.
+- It never returns a token, a key, a PEM block, a password or a secret file's content. Every reply and every log line goes
+  through a redaction filter; an input that holds a secret-looking value is refused and the error names the argument.
+- It never applies without a plan: `dmz_apply` takes the hash of the last `dmz_plan` of the session, and a different or
+  older hash is refused.
+- It never runs as root and never writes a configuration file.
