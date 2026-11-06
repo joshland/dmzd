@@ -13,7 +13,7 @@ import (
 
 // Key sets of the section checks (R-VAL-6).
 var keySets = map[string][]string{
-	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl"},
+	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes"},
 	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers"},
 	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6"},
 	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
@@ -70,12 +70,12 @@ func Validate(doc any) (errs []string) {
 	if _, multi := cfg.Get("lan"); multi {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
-			return append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...)
+			return append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
-	return append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...)
+	return append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...)
 }
 
 // run is one execution of the single-LAN validation (_validate).

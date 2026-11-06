@@ -211,6 +211,9 @@ func resolve(cfg dict) *Model {
 	m.Namespaces = resolveVPN(cfg)
 	m.DnsConf = resolveDNS(get(cfg, "dns"), lans)
 	m.Admin = resolveAdmin(cfg, ha, lan)
+	if len(items(cfg, "routes")) > 0 {
+		m.Routes = resolveRoutes(cfg, lans)
+	}
 	m.PD = resolvePD(cfg)
 	var sres sysctl.Result
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)

@@ -493,9 +493,10 @@ type Model struct {
 	Performance   Performance  `json:"performance"`
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
-	PD            *PD          `json:"pd,omitempty"`    // schema v2: LAN IPv6 by prefix delegation
-	V2            bool         `json:"v2,omitempty"`    // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
-	Admin         *Admin       `json:"admin,omitempty"` // schema v2: the admin overlay
+	PD            *PD          `json:"pd,omitempty"`     // schema v2: LAN IPv6 by prefix delegation
+	V2            bool         `json:"v2,omitempty"`     // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
+	Admin         *Admin       `json:"admin,omitempty"`  // schema v2: the admin overlay
+	Routes        []Route      `json:"routes,omitempty"` // schema v2: static routes (R-RT-1)
 
 	// Sysctl is the v2 `sysctl` section (Q-CFG-4); nil when absent. The renderer does not read it yet. SysctlWarnings are the silenceable warnings and
 	// SysctlAlerts the findings that do not block the apply (a dangerous key: critical for a core one), for the plan and doctor.
