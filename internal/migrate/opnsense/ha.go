@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package opnsense
+
+import (
+	"net/netip"
+	"strconv"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/pyyaml"
+)
+
+// ha maps CARP virtual IPs and hasync onto the `ha` section for a static-VIP pair (R-MIG-8). The export holds one node: the peer's own
+// addresses, the cable between the nodes and every secret are for the admin to supply.
+func (c *conv) ha(wan *iface, lans []*iface) pyyaml.Map {
+	type vip struct {
+		key  string
+		cidr netip.Prefix
+		vhid int
+		skew int
+	}
+	var vips []vip
+	for _, v := range c.root.At("virtualip").Children("vip") {
+		if v.Str("mode") != "carp" {
+			if v.Str("mode") == "ipalias" {
+				c.rep.add(Unmapped, "virtual IP", "IP alias %s/%s on %s: add it as `secondary` on the interface by hand", v.Str("subnet"), v.Str("subnet_bits"), v.Str("interface"))
+			}
+			continue
+		}
+		a, err := netip.ParseAddr(v.Str("subnet"))
+		bits, _ := strconv.Atoi(v.Str("subnet_bits"))
+		if err != nil || !a.Is4() {
+			c.rep.add(Unmapped, "virtual IP", "CARP address %s on %s is not IPv4", v.Str("subnet"), v.Str("interface"))
+			continue
+		}
+		vh, _ := strconv.Atoi(v.Str("vhid"))
+		sk, _ := strconv.Atoi(v.Str("advskew"))
+		vips = append(vips, vip{v.Str("interface"), netip.PrefixFrom(a, bits), vh, sk})
+	}
+	if len(vips) == 0 {
+		return nil
+	}
+	var wanV, lanV []vip
+	for _, v := range vips {
+		switch {
+		case wan != nil && v.key == wan.key:
+			wanV = append(wanV, v)
+		case len(lans) > 0 && v.key == lans[0].key:
+			lanV = append(lanV, v)
+		default:
+			c.rep.add(Unmapped, "virtual IP", "CARP address %s on interface %s: dmzd shares addresses on the WAN and the first LAN only", v.cidr, v.key)
+		}
+	}
+	if len(wanV) == 0 && len(lanV) == 0 {
+		return nil
+	}
+	role := "primary"
+	switch c.opt.Node {
+	case "a":
+	case "b":
+		role = "secondary"
+	default:
+		if vips[0].skew > 0 {
+			role = "secondary"
+		}
+		c.rep.add(Review, "ha", "role `%s` taken from the CARP advskew %d (use `--node a|b` to set it)", role, vips[0].skew)
+	}
+	if len(lans) > 1 {
+		c.rep.add(Review, "ha", "%d LAN zones with HA: dmzd's pair shares one LAN address (`ha.vip.lan`), so the validator refuses this file until all but one zone are removed or the pair is split", len(lans))
+	}
+	c.haOn = true
+	c.wanOwn = map[string]bool{} // under HA a forward names a shared address, not this node's own (Q-FW-3)
+	for _, x := range wanV {
+		c.wanOwn[x.cidr.Addr().String()] = true
+	}
+	v := pyyaml.Map{}
+	var secondary []any
+	if len(wanV) > 0 {
+		v = append(v, pyyaml.KV{K: "wan", V: wanV[0].cidr.String()})
+		for _, x := range wanV[1:] {
+			secondary = append(secondary, x.cidr.String())
+		}
+	}
+	if len(lanV) > 0 {
+		v = append(v, pyyaml.KV{K: "lan", V: lanV[0].cidr.String()})
+		for _, x := range lanV[1:] {
+			secondary = append(secondary, x.cidr.String())
+		}
+	}
+	if len(secondary) > 0 {
+		v = append(v, pyyaml.KV{K: "secondary", V: secondary})
+		c.rep.add(Review, "ha", "%d further CARP address(es) written as `ha.vip.secondary`; check which of the WAN addresses is the main one (the first in the file is `vip.wan`)", len(secondary))
+	}
+	vrid := 0
+	for _, x := range append(lanV, wanV...) {
+		vrid = x.vhid
+		break
+	}
+	own, peer := "192.168.255.1/30", "192.168.255.2"
+	if role == "secondary" {
+		own, peer = "192.168.255.2/30", "192.168.255.1"
+	}
+	h := pyyaml.M("enabled", true, "role", role,
+		"interface", pyyaml.M("match", pyyaml.M("mac", c.macFor("ha0")), "name", "ha0", "address", own),
+		"peer", peer, "vip", v)
+	if vrid >= 1 && vrid <= 255 {
+		h = append(h, pyyaml.KV{K: "vrid", V: vrid})
+	}
+	h = append(h, pyyaml.KV{K: "auth_pass_file", V: "/etc/dmz/ha.secret"}, pyyaml.KV{K: "preempt", V: !c.root.On("hasync/disablepreempt")})
+	c.rep.add(Mapped, "ha", "%d CARP address(es) as the shared addresses of a static-VIP pair, role %s, VRID %d", len(wanV)+len(lanV), role, vrid)
+	c.rep.add(Review, "ha", "the HA link is a placeholder: dmzd's pair needs a dedicated cable (`ha.interface`, default 192.168.255.0/30); OPNsense's pfsync rides the %q interface", c.root.Str("hasync/pfsyncinterface"))
+	c.rep.add(Review, "ha", "the VRRP password is not copied (R-MIG-2): put one at `/etc/dmz/ha.secret` (at most 8 characters, the same on both nodes)")
+	if len(wanV) > 0 && wan.addr.IsValid() {
+		c.rep.add(Review, "ha", "this node's own WAN address is %s; the peer's own addresses are not in this export: write its file (`node-b.yml`) from its own export or by hand", wan.addr)
+	}
+	if p := c.root.Str("hasync/pfsyncpeerip"); p != "" {
+		c.rep.add(Review, "ha", "OPNsense's pfsync peer is %s: that is the peer's LAN address, not the new HA link", p)
+	}
+	if c.root.Str("hasync/synchronizetoip") != "" {
+		c.rep.add(Unmapped, "ha", "configuration sync (XMLRPC to %s) is not migrated: dmzd keeps both nodes' files equal itself", c.root.Str("hasync/synchronizetoip"))
+	}
+	return h
+}

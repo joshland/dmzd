@@ -14,6 +14,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ipv6"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/migrate"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/monitor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/setup"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"

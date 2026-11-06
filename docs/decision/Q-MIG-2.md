@@ -55,5 +55,5 @@ Not decided.
 
 ## Actions
 
-- [ ] Implement option A in `internal/migrate/opnsense` and `dmzctl migrate opnsense` (1.21.0).
-- [ ] Requirement ids `R-MIG-n` in docs/design/opnsense-migrator.md; unit tests over synthetic XML, plus a test over `samples/` that skips when the files are absent.
+- [x] Implement option A in `internal/migrate/opnsense` and `dmzctl migrate opnsense` (1.21.0).
+- [x] Requirement ids `R-MIG-n` in docs/design/opnsense-migrator.md; unit tests over synthetic XML, plus a test over `samples/` that skips when the files are absent.

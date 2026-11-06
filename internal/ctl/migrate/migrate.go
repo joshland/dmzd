@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package migrate is `dmzctl migrate opnsense`: read an OPNsense config.xml backup and write a gateway.yml and a report (Q-MIG-2, R-MIG-1).
+package migrate
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
+)
+
+func init() { cli.Register(Spec()) }
+
+// Spec is the `migrate` command group.
+func Spec() *cli.Spec {
+	return &cli.Spec{
+		Name: "migrate", Help: "convert another firewall's configuration",
+		Desc: "dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b]\n\n" +
+			"Reads an OPNsense backup (System > Configuration > Backups) and writes gateway.yml and migration-report.md into DIR (default: the current directory).\n" +
+			"It never touches this host and never copies a secret. A MAC address is not in the backup: give each NIC with --mac ix0=aa:bb:cc:dd:ee:ff (and ha0=... for an HA pair);\n" +
+			"a missing one is written as a placeholder that fails validation, so the file cannot be applied by accident. Exit 0 when the file validates, 1 when it needs your edits.",
+		Subs: []*cli.Spec{{Name: "opnsense", Help: "OPNsense config.xml to gateway.yml and a report",
+			Flags: []*cli.Flag{
+				{Names: []string{"--in"}, Dest: "in", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the config.xml backup"},
+				{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Default: ".", Metavar: "DIR", Help: "where gateway.yml and migration-report.md go"},
+				{Names: []string{"--mac"}, Dest: "mac", Kind: cli.Append, Metavar: "DEV=MAC", Help: "the MAC of an OPNsense device on the new host, e.g. ix0=aa:bb:cc:dd:ee:ff"},
+				{Names: []string{"--node"}, Dest: "node", Kind: cli.String, Choices: []string{"a", "b"}, Help: "HA pair: this export is node a (primary) or b (secondary); default from the CARP advskew"},
+			},
+			Run: runOPNsense}},
+	}
+}
+
+var macRE = regexp.MustCompile(`^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$`)
+
+func runOPNsense(c *cli.Ctx, a *cli.Args) int {
+	in := a.Str("in")
+	data, err := os.ReadFile(in)
+	if err != nil {
+		return c.Fail(cli.Errorf("cannot read %s: %v", in, err))
+	}
+	macs := map[string]string{}
+	for _, kv := range a.List("mac") {
+		dev, mac, ok := strings.Cut(kv, "=")
+		if !ok || dev == "" || !macRE.MatchString(mac) {
+			return c.Fail(cli.Errorf("--mac wants DEV=aa:bb:cc:dd:ee:ff, got %q", kv))
+		}
+		macs[dev] = mac
+	}
+	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Node: a.Str("node"), Source: filepath.Base(in)})
+	if err != nil {
+		return c.Fail(cli.Errorf("%v", err))
+	}
+	out := a.Str("out")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return c.Fail(cli.Errorf("%v", err))
+	}
+	// gateway.yml holds no secret, but it names the network: 0640.
+	if err := os.WriteFile(filepath.Join(out, "gateway.yml"), []byte(res.YAML), 0o640); err != nil {
+		return c.Fail(cli.Errorf("%v", err))
+	}
+	if err := os.WriteFile(filepath.Join(out, "migration-report.md"), []byte(res.Report.Markdown()), 0o640); err != nil {
+		return c.Fail(cli.Errorf("%v", err))
+	}
+	r := &res.Report
+	fmt.Fprintf(c.Stdout, "wrote %s and %s: %d mapped, %d to review, %d not migrated\n",
+		filepath.Join(out, "gateway.yml"), filepath.Join(out, "migration-report.md"), r.Count(opnsense.Mapped), r.Count(opnsense.Review), r.Count(opnsense.Unmapped))
+	if len(r.Errors) > 0 {
+		fmt.Fprintf(c.Stdout, "gateway.yml does not validate yet (%d errors); first: %s\n", len(r.Errors), r.Errors[0])
+		return 1
+	}
+	fmt.Fprintln(c.Stdout, "gateway.yml validates")
+	return 0
+}

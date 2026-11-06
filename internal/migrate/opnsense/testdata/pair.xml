@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<opnsense>
+  <system><hostname>fw-a</hostname><domain>lab.example</domain><dnsserver>9.9.9.9</dnsserver><dnsserver>2620:fe::fe</dnsserver><ssh><enabled>enabled</enabled></ssh></system>
+  <interfaces>
+    <wan><if>ix0_vlan10</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+    <opt1><if>ix0_vlan20</if><descr>Guest Net</descr><enable>1</enable><ipaddr>10.30.0.2</ipaddr><subnet>24</subnet></opt1>
+    <opt2><if>lo1</if><descr>Lo1</descr><enable>1</enable><ipaddr>10.99.0.1</ipaddr><subnet>32</subnet></opt2>
+    <lo0><if>lo0</if><ipaddr>127.0.0.1</ipaddr><subnet>8</subnet><virtual>1</virtual></lo0>
+  </interfaces>
+  <vlans>
+    <vlan><if>ix0</if><tag>10</tag><vlanif>ix0_vlan10</vlanif></vlan>
+    <vlan><if>ix0</if><tag>20</tag><vlanif>ix0_vlan20</vlanif></vlan>
+  </vlans>
+  <dhcpd><lan><enable>1</enable><range><from>10.20.0.100</from><to>10.20.0.199</to></range>
+    <staticmap><mac>AA:BB:CC:00:00:01</mac><ipaddr>10.20.0.50</ipaddr><hostname>printer</hostname></staticmap></lan></dhcpd>
+  <virtualip>
+    <vip><interface>wan</interface><mode>carp</mode><subnet>203.0.113.3</subnet><subnet_bits>29</subnet_bits><vhid>10</vhid><advskew>0</advskew><password>SECRET-CARP</password></vip>
+    <vip><interface>lan</interface><mode>carp</mode><subnet>10.20.0.1</subnet><subnet_bits>24</subnet_bits><vhid>11</vhid><advskew>0</advskew><password>SECRET-CARP</password></vip>
+  </virtualip>
+  <hasync><pfsyncinterface>lan</pfsyncinterface><pfsyncpeerip>10.20.0.3</pfsyncpeerip><password>SECRET-SYNC</password></hasync>
+  <nat>
+    <outbound><mode>hybrid</mode></outbound>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network/></source><destination><network>wanip</network><port>web_ports</port></destination><target>web01</target><local-port>web_ports</local-port><descr>web</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp/udp</protocol><source><network/></source><destination><network>wanip</network><port>2222</port></destination><target>10.20.0.60</target><local-port>22</local-port><descr>ssh to a box</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network/></source><destination><network>wanip</network><port>8080</port></destination><target>10.77.0.5</target><local-port>8080</local-port><descr>routed away</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>10.0.0.0/8</network></source><destination><network>wanip</network><port>9000</port></destination><target>10.20.0.61</target><descr>restricted</descr></rule>
+  </nat>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+    <Firewall>
+      <Alias><aliases>
+        <alias><enabled>1</enabled><name>web01</name><type>host</type><content>10.20.0.70</content></alias>
+        <alias><enabled>1</enabled><name>web_ports</name><type>port</type><content>80
+443</content></alias>
+      </aliases></Alias>
+      <Filter><rules>
+        <rule><enabled>1</enabled><action>pass</action><interface>lan</interface><direction>in</direction><ipprotocol>inet</ipprotocol><protocol>any</protocol><source_net>lan</source_net><destination_net>any</destination_net><description>Default allow LAN to any</description></rule>
+        <rule><enabled>1</enabled><action>block</action><interface>wan</interface><protocol>tcp</protocol><source_net>any</source_net><destination_net>any</destination_net><description>odd</description></rule>
+      </rules></Filter>
+    </Firewall>
+    <unboundplus><general><enabled>1</enabled></general><hosts>
+      <host><enabled>1</enabled><hostname>nas</hostname><domain>lab.example</domain><rr>A</rr><server>10.20.0.80</server></host>
+      <host><enabled>1</enabled><hostname>nas</hostname><domain>lab.example</domain><rr>A</rr><server>10.20.0.81</server></host>
+      <host><enabled>1</enabled><hostname>bad_name</hostname><domain>lab.example</domain><rr>A</rr><server>10.20.0.82</server></host>
+    </hosts></unboundplus>
+    <wireguard><server><server uuid="x"><name>wg0</name><privkey>PRIVATE-KEY-MATERIAL</privkey></server></server></wireguard>
+  </OPNsense>
+</opnsense>
