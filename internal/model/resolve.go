@@ -214,6 +214,7 @@ func resolve(cfg dict) *Model {
 	if len(items(cfg, "routes")) > 0 {
 		m.Routes = resolveRoutes(cfg, lans)
 	}
+	m.Routing = resolveRouting(cfg, lans)
 	m.PD = resolvePD(cfg)
 	var sres sysctl.Result
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)
@@ -460,6 +461,7 @@ func resolveFirewall(f dict) Firewall {
 		if hi == 0 {
 			pf.ToPort = i64(getd(x, "to_port", get(x, "port")))
 		}
+		pf.From = natPrefixes(get(x, "from"))
 		fw.PortForwards = append(fw.PortForwards, pf)
 	}
 	for _, xv := range items(f, "snat") {
@@ -468,8 +470,19 @@ func resolveFirewall(f dict) Firewall {
 		if perr != "" {
 			panic(perr)
 		}
+		var to *netip.Prefix
+		if get(x, "to") != nil {
+			ps, _ := validate.ParseNet4Range(get(x, "to"), true)
+			p := ps[0]
+			to = &p
+		}
+		static := truthy(getd(x, "static_ports", false))
+		var ports [][2]int64
+		if static && get(x, "ports") != nil {
+			ports = portRanges(get(x, "ports"))
+		}
 		for _, src := range srcs {
-			fw.Snat = append(fw.Snat, SnatPin{Src: src, WanIP: ip4(get(x, "wan_ip"))})
+			fw.Snat = append(fw.Snat, SnatPin{Src: src, WanIP: ip4(get(x, "wan_ip")), To: to, Static: static, Ports: ports})
 		}
 	}
 	for _, xv := range items(f, "zones") {
@@ -800,4 +813,15 @@ func linkLocalSysctl(m *Model) {
 	s.Interfaces = ifs
 	s.Partial = partial
 	m.Sysctl = &s
+}
+
+// natPrefixes reads a schema v2 `from` list of IPv4 CIDRs (R-NAT-1); nil when absent. The document is validated first.
+func natPrefixes(v any) []netip.Prefix {
+	l, _ := v.([]any)
+	var out []netip.Prefix
+	for _, x := range l {
+		ps, _ := validate.ParseNet4Range(x, true)
+		out = append(out, ps...)
+	}
+	return out
 }

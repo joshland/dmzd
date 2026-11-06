@@ -291,12 +291,13 @@ type Performance struct {
 }
 
 type PortForward struct {
-	Proto  string      `json:"proto"`
-	Port   int64       `json:"port"`
-	PortHi int64       `json:"port_hi,omitempty"` // a range Port-PortHi (forwarded to the same ports); 0: a single port
-	To     netip.Addr  `json:"to"`
-	ToPort int64       `json:"to_port"`
-	WanIP  *netip.Addr `json:"wan_ip"`
+	Proto  string         `json:"proto"`
+	Port   int64          `json:"port"`
+	PortHi int64          `json:"port_hi,omitempty"` // a range Port-PortHi (forwarded to the same ports); 0: a single port
+	To     netip.Addr     `json:"to"`
+	ToPort int64          `json:"to_port"`
+	WanIP  *netip.Addr    `json:"wan_ip"`
+	From   []netip.Prefix `json:"from,omitempty"` // schema v2 (R-NAT-1): only these sources; nil = any source
 }
 
 // fwdHi is the top of the range on the LAN side (a range keeps its ports), 0 for a single port.
@@ -308,8 +309,11 @@ func (p PortForward) FwdHi() int64 {
 }
 
 type SnatPin struct {
-	Src   netip.Prefix `json:"src"`
-	WanIP netip.Addr   `json:"wan_ip"`
+	Src    netip.Prefix  `json:"src"`
+	WanIP  netip.Addr    `json:"wan_ip"`
+	To     *netip.Prefix `json:"to,omitempty"`           // schema v2 (R-NAT-2): only destinations in this network; nil = any
+	Static bool          `json:"static_ports,omitempty"` // schema v2 (R-NAT-3): keep the source port of tcp/udp (Ports, or all when empty)
+	Ports  [][2]int64    `json:"ports,omitempty"`
 }
 
 // ZoneRule is a firewall.zones entry: traffic from one LAN zone to another.
@@ -493,10 +497,11 @@ type Model struct {
 	Performance   Performance  `json:"performance"`
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
-	PD            *PD          `json:"pd,omitempty"`     // schema v2: LAN IPv6 by prefix delegation
-	V2            bool         `json:"v2,omitempty"`     // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
-	Admin         *Admin       `json:"admin,omitempty"`  // schema v2: the admin overlay
-	Routes        []Route      `json:"routes,omitempty"` // schema v2: static routes (R-RT-1)
+	PD            *PD          `json:"pd,omitempty"`      // schema v2: LAN IPv6 by prefix delegation
+	V2            bool         `json:"v2,omitempty"`      // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
+	Admin         *Admin       `json:"admin,omitempty"`   // schema v2: the admin overlay
+	Routes        []Route      `json:"routes,omitempty"`  // schema v2: static routes (R-RT-1)
+	Routing       *Routing     `json:"routing,omitempty"` // schema v2: internal routing, OSPF and filters (R-RTG-1)
 
 	// Sysctl is the v2 `sysctl` section (Q-CFG-4); nil when absent. The renderer does not read it yet. SysctlWarnings are the silenceable warnings and
 	// SysctlAlerts the findings that do not block the apply (a dangerous key: critical for a core one), for the plan and doctor.

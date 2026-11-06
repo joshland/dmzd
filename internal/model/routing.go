@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package model
+
+import (
+	"net/netip"
+	"strconv"
+)
+
+// Routing is the internal routing section (schema v2; docs/design/routing-nat-v2.md S3, Q-FEAT-5): OSPF on the LAN zones, the
+// static protocol for the S1 routes, and named import and export filters. It is separate from Bird, the WAN and BGP section.
+type Routing struct {
+	RouterID     netip.Addr `json:"router_id"`
+	ExportRoutes bool       `json:"export_routes"`  // R-RTG-2: the S1 routes go to BIRD's static protocol
+	OSPF         *OSPF      `json:"ospf,omitempty"` // nil unless routing.ospf.enabled
+	Filters      []Filter   `json:"filters"`        // in file order
+}
+
+// OSPF is the enabled OSPF protocol (R-RTG-2). Import and Export name a filter; "" accepts everything.
+type OSPF struct {
+	Version int64      `json:"version"` // 2 (IPv4) or 3 (IPv6)
+	Areas   []OSPFArea `json:"areas"`
+	Import  string     `json:"import"`
+	Export  string     `json:"export"`
+}
+
+// OSPFArea is one area; ID is the id as written: "0" or a dotted id.
+type OSPFArea struct {
+	ID         string      `json:"id"`
+	Interfaces []OSPFIface `json:"interfaces"`
+}
+
+// OSPFIface is one interface of an area. Cost, Hello and Dead are nil when not set (BIRD's defaults apply).
+type OSPFIface struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"` // broadcast | ptp | nbma | ptmp | stub
+	Cost     *int64 `json:"cost"`
+	Hello    *int64 `json:"hello"`
+	Dead     *int64 `json:"dead"`
+	Passive  bool   `json:"passive"`
+	AuthType string `json:"auth_type,omitempty"` // "" or md5
+	KeyID    int64  `json:"key_id,omitempty"`
+	KeyFile  string `json:"key_file,omitempty"`
+}
+
+// Filter is a named filter: rules in order, then the Default verdict (accept | reject).
+type Filter struct {
+	Name    string       `json:"name"`
+	Default string       `json:"default"`
+	Rules   []FilterRule `json:"rules"`
+}
+
+// FilterRule is one rule. Match is nil when the rule has no prefix; Source is "" or ospf | static | device; Preference and
+// OSPFMetric are nil when not set; Action is accept or reject.
+type FilterRule struct {
+	Match      *netip.Prefix `json:"match"`
+	OrLonger   bool          `json:"or_longer"`
+	Source     string        `json:"source"`
+	Preference *int64        `json:"preference"`
+	OSPFMetric *int64        `json:"ospf_metric"`
+	Action     string        `json:"action"`
+}
+
+// resolveRouting reads the `routing` section of a validated v2 document; nil when there is none.
+func resolveRouting(cfg dict, lans []*Lan) *Routing {
+	if !has(cfg, "routing") {
+		return nil
+	}
+	r := sub(cfg, "routing")
+	rt := &Routing{Filters: []Filter{}}
+	if v := get(r, "router_id"); v != nil {
+		rt.RouterID = ip4(v)
+	} else {
+		rt.RouterID = lans[0].Addr.Addr
+	}
+	rt.ExportRoutes = truthy(getd(sub(r, "static"), "export_routes", false))
+	if o := sub(r, "ospf"); truthy(getd(o, "enabled", false)) {
+		ospf := &OSPF{Version: i64(getd(o, "version", int64(2))), Import: str(getd(o, "import", "")), Export: str(getd(o, "export", ""))}
+		for _, a := range items(o, "areas") {
+			ad := a.(dict)
+			area := OSPFArea{ID: areaID(get(ad, "id")), Interfaces: []OSPFIface{}}
+			for _, x := range items(ad, "interfaces") {
+				area.Interfaces = append(area.Interfaces, resolveOSPFIface(x.(dict)))
+			}
+			ospf.Areas = append(ospf.Areas, area)
+		}
+		rt.OSPF = ospf
+	}
+	for _, f := range items(r, "filters") {
+		rt.Filters = append(rt.Filters, resolveFilter(f.(dict)))
+	}
+	return rt
+}
+
+// areaID is the area id as text: an integer 0 is "0", a dotted id stays as written.
+func areaID(v any) string {
+	if n, ok := v.(int64); ok {
+		return strconv.FormatInt(n, 10)
+	}
+	return str(v)
+}
+
+func resolveOSPFIface(d dict) OSPFIface {
+	f := OSPFIface{Name: str(get(d, "name")), Type: str(getd(d, "type", "broadcast")), Cost: optI64(get(d, "cost")),
+		Hello: optI64(get(d, "hello")), Dead: optI64(get(d, "dead")), Passive: truthy(getd(d, "passive", false))}
+	if has(d, "auth") {
+		au := sub(d, "auth")
+		f.AuthType = str(get(au, "type"))
+		f.KeyID = i64(get(au, "key_id"))
+		f.KeyFile = str(get(au, "key_file"))
+	}
+	return f
+}
+
+func resolveFilter(d dict) Filter {
+	f := Filter{Name: str(get(d, "name")), Default: str(getd(d, "default", "reject")), Rules: []FilterRule{}}
+	for _, x := range items(d, "rules") {
+		rd := x.(dict)
+		rule := FilterRule{OrLonger: truthy(getd(rd, "or_longer", false)), Source: str(getd(rd, "source", "")), Action: str(get(rd, "action"))}
+		if has(rd, "match") {
+			p := must(netip.ParsePrefix(str(get(rd, "match"))))
+			rule.Match = &p
+		}
+		if has(rd, "set") {
+			s := sub(rd, "set")
+			rule.Preference = optI64(get(s, "preference"))
+			rule.OSPFMetric = optI64(get(s, "ospf_metric"))
+		}
+		f.Rules = append(f.Rules, rule)
+	}
+	return f
+}

@@ -3,6 +3,7 @@
 package render
 
 import (
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -107,10 +108,18 @@ func birdIncludeConf(m *model.Model) string {
 }
 
 func birdExampleConf(m *model.Model) string {
+	mainFile, routerID, routingInclude := "/etc/bird/bird.conf", netip.Addr{}, ""
+	if m.Routing != nil {
+		routerID = m.Routing.RouterID // the bird section's router id wins when both exist (validated equal)
+		routingInclude = "include \"" + birdRouting + "\";\n\n"
+	}
+	if m.Bird != nil {
+		mainFile, routerID = m.Bird.ConfigFile, m.Bird.RouterID
+	}
 	return `# Starting point for the operator-owned main BIRD config. dmz-formula does NOT use
-# this file; copy it to ` + m.Bird.ConfigFile + ` and adapt it.
+# this file; copy it to ` + mainFile + ` and adapt it.
 log syslog all;
-router id ` + m.Bird.RouterID.String() + `;
+router id ` + routerID.String() + `;
 
 protocol device {
 }
@@ -130,7 +139,7 @@ protocol kernel {
     };
 }
 
-include "` + birdInclude + `";
+` + routingInclude + `include "` + birdInclude + `";
 `
 }
 
@@ -151,7 +160,10 @@ ExecReload=-` + BirdGateScript + `
 
 // renderBird: R-BIRD-*; bird itself is the operator's, never stopped by us.
 func renderBird(m *model.Model, p *plan.Plan) {
-	if !m.UsesBird() {
+	if m.V2 {
+		p.Own(birdRouting) // a v2 document owns it, so removing `routing:` removes the file; v1 plans (the goldens) are unchanged (R-RTG-2)
+	}
+	if !m.UsesBird() && m.Routing == nil {
 		p.Own(birdInclude, birdExample, birdDropin)
 		return
 	}
@@ -159,6 +171,9 @@ func renderBird(m *model.Model, p *plan.Plan) {
 	p.Own(birdInclude, birdExample, birdDropin)
 	p.AddFile(birdInclude, birdIncludeConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
 	p.AddFile(birdExample, birdExampleConf(m), plan.Component("bird"))
+	if m.Routing != nil {
+		p.AddFile(birdRouting, birdRoutingConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
+	}
 	if m.Ha != nil {
 		p.AddFile(BirdGateScript, birdGate, plan.Mode(0o755), plan.Component("bird"))
 		p.AddFile(birdDropin, birdGateDropin, plan.Component("bird"), plan.Notify("daemon-reload", "reload bird"))

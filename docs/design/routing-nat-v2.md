@@ -64,3 +64,10 @@ OPNsense `staticroutes` map to `routes:` (gateway name resolved through Gateways
 ## S5 Everything is v2
 
 Examples and their README move to `schema_version: 2`; `dmzctl migrate upgrade FILE` rewrites a v1 file's `schema_version` to 2 (it adds nothing else; every v1 document is a valid v2 document) and prints what changed (Q-CFG-5, Q-MIG-1).
+
+## Built (1.22.0) and known limits
+
+- S1 routes, S2 NAT (`from`, `to`, `static_ports` with `ports`), S3 `routing:` (OSPF v2/v3, typed filters, `dmzctl routing status`) are implemented with unit and render tests; nothing has run against BIRD or on a rig yet.
+- BIRD has no `passive` interface option: `passive: true` renders `stub yes`. A static route's `metric` is not rendered into BIRD (networkd has it). The md5 key file must hold BIRD's `password` block for `key_id`.
+- A `static_ports` rule for a network keeps only the listed ports; the rest of that network's traffic uses the general masquerade.
+- HA with `routing.ospf` is refused (R-RTG-3) until a rig run passes.

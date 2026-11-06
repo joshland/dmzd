@@ -357,6 +357,68 @@ func inStepRules(st policy.Step) labelled {
 }
 
 // lanOf is the LAN interface names whose networks contain ip (all LANs when none does).
+// fwdOut is the LAN interface a forward to ip leaves on (R-NAT-1, R-RT-3): the zone that holds ip, else the zone whose route
+// carries it (a host behind a router, Q-FEAT-5), else every LAN.
+func fwdOut(m *model.Model, ip netip.Addr) []string {
+	for _, r := range m.Routes {
+		if r.To.Contains(ip) && !inLanNets(m, ip) {
+			for _, l := range m.Lans {
+				if l.Zone == r.Zone {
+					return []string{l.Name}
+				}
+			}
+		}
+	}
+	return lanOf(m, ip, false)
+}
+
+func inLanNets(m *model.Model, ip netip.Addr) bool {
+	for _, l := range m.Lans {
+		for _, n := range l.Networks() {
+			if n.Contains(ip) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fromMatch is the `ip saddr` match of a port forward restricted to sources (R-NAT-1); empty for any source.
+func fromMatch(from []netip.Prefix) string {
+	if len(from) == 0 {
+		return ""
+	}
+	return "ip saddr " + fwNets(from) + " "
+}
+
+// snatRule is one SNAT rule (R-NAT-2, R-NAT-3): the source, then the destination when set, then the tcp/udp source ports kept
+// by a static_ports rule (no randomisation flag, Q-FW-10), then the translation.
+func snatRule(wan string, pin model.SnatPin) string {
+	match := fmt.Sprintf(`oifname "%s" ip saddr %s `, wan, pin.Src)
+	if pin.To != nil {
+		match += fmt.Sprintf("ip daddr %s ", pin.To)
+	}
+	if pin.Static {
+		if len(pin.Ports) > 0 {
+			match += "meta l4proto { tcp, udp } th sport " + fwPorts(pin.Ports) + " "
+		} else {
+			match += "meta l4proto { tcp, udp } "
+		}
+	}
+	return match + fmt.Sprintf("counter snat ip to %s", pin.WanIP)
+}
+
+func snatLabel(pin model.SnatPin) string {
+	label := fmt.Sprintf("pinned: %s -> %s", pin.Src, pin.WanIP)
+	if pin.To != nil {
+		label += " to " + pin.To.String()
+	}
+	if pin.Static {
+		label += " (static ports)"
+	}
+	return label
+}
+
 func lanOf(m *model.Model, ip netip.Addr, six bool) []string {
 	var hit, all []string
 	for _, l := range m.Lans {
@@ -713,8 +775,8 @@ func buildFirewall(m *model.Model) string {
 		fwd.add(fmt.Sprintf("iifname %s oifname %s accept", fwIfs(toWan), fwIfs(wanIfs)), "lan -> wan")
 	}
 	for _, pf := range m.Firewall.PortForwards {
-		fwd.add(fmt.Sprintf(`iifname "%s" oifname %s ip daddr %s %s dport %s ct status dnat counter accept`,
-			wan, fwIfs(lanOf(m, pf.To, false)), pf.To, pf.Proto, pfDport(pf.ToPort, pf.FwdHi())), pfLabel(pf))
+		fwd.add(fmt.Sprintf(`iifname "%s" oifname %s %sip daddr %s %s dport %s ct status dnat counter accept`,
+			wan, fwIfs(fwdOut(m, pf.To)), fromMatch(pf.From), pf.To, pf.Proto, pfDport(pf.ToPort, pf.FwdHi())), pfLabel(pf))
 	}
 	for _, ph := range m.Firewall.Inbound { // IPv6 is routed, not NATed: an explicit pinhole is the only way in from the WAN
 		src := ""
@@ -767,6 +829,7 @@ func buildFirewall(m *model.Model) string {
 		} else if len(wanAddrs) > 0 {
 			match += "ip daddr " + "{ " + joinStr(wanAddrs) + " }" + " "
 		}
+		match += fromMatch(pf.From)
 		if pf.PortHi != 0 { // a range keeps its ports: the address is rewritten, the port is not
 			pre.add(fmt.Sprintf("%s%s dport %s counter dnat ip to %s", match, pf.Proto, pfDport(pf.Port, pf.PortHi), pf.To), pfLabel(pf))
 			continue
@@ -775,8 +838,8 @@ func buildFirewall(m *model.Model) string {
 	}
 
 	post := newChain("postrouting", "type nat hook postrouting priority srcnat;", cnt)
-	for _, pin := range m.Firewall.Snat { // first: a pinned host must not fall into a broader rule
-		post.add(fmt.Sprintf(`oifname "%s" ip saddr %s counter snat ip to %s`, wan, pin.Src, pin.WanIP), fmt.Sprintf("pinned: %s -> %s", pin.Src, pin.WanIP))
+	for _, pin := range m.Firewall.Snat { // first: a pinned host must not fall into a broader rule (R-NAT-2: the first match wins)
+		post.add(snatRule(wan, pin), snatLabel(pin))
 	}
 	var keys []string
 	egress := map[string][]netip.Prefix{}

@@ -5,6 +5,7 @@ package validate
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -435,8 +436,8 @@ func (r *run) checkFirewall() {
 
 	seenFwd := map[string]bool{}
 	type fwdPort struct {
-		proto, wip string
-		lo, hi     int64
+		proto, wip, from string
+		lo, hi           int64
 	}
 	var fwdPorts []fwdPort
 	for i, fv := range r.each("firewall.port_forwards", get(fw, "port_forwards")) {
@@ -446,7 +447,9 @@ func (r *run) checkFirewall() {
 			r.err(p, "must be a mapping")
 			continue
 		}
-		r.unknown(p, f, []string{"proto", "port", "to", "to_port", "wan_ip"})
+		r.unknown(p, f, []string{"proto", "port", "to", "to_port", "wan_ip", "from"})
+		r.v2Keys(p, f, "from")
+		_, fromKey := r.natFrom(p, f) // R-NAT-1
 		if !isStr(get(f, "proto"), "tcp", "udp") {
 			r.err(p+".proto", "must be 'tcp' or 'udp'")
 		}
@@ -497,14 +500,14 @@ func (r *run) checkFirewall() {
 		if wipOK {
 			wipS = wip.String()
 		}
-		key := pyrepr(get(f, "proto")) + "|" + pyrepr(get(f, "port")) + "|" + wipS
-		if rangeOK { // a range collides with any forward of the same protocol and address whose ports overlap it
+		key := pyrepr(get(f, "proto")) + "|" + pyrepr(get(f, "port")) + "|" + wipS + "|" + fromKey
+		if rangeOK { // a range collides with any forward of the same protocol, source and address whose ports overlap it
 			for _, o := range fwdPorts {
-				if o.proto == pystr(get(f, "proto")) && o.wip == wipS && o.lo <= max(pLo, pHi) && pLo <= max(o.lo, o.hi) && (isRange || o.hi != 0) {
+				if o.proto == pystr(get(f, "proto")) && o.wip == wipS && o.from == fromKey && o.lo <= max(pLo, pHi) && pLo <= max(o.lo, o.hi) && (isRange || o.hi != 0) {
 					r.err(p, fmt.Sprintf("the ports of this forward overlap an earlier forward (%d-%d)", o.lo, max(o.lo, o.hi)))
 				}
 			}
-			fwdPorts = append(fwdPorts, fwdPort{pystr(get(f, "proto")), wipS, pLo, pHi})
+			fwdPorts = append(fwdPorts, fwdPort{pystr(get(f, "proto")), wipS, fromKey, pLo, pHi})
 		}
 		if seenFwd[key] {
 			msg := fmt.Sprintf("duplicate forward for %s/%s", pystr(get(f, "proto")), pystr(get(f, "port")))
@@ -525,7 +528,7 @@ func (r *run) checkFirewall() {
 		}
 		snatL = l
 	}
-	var seenSrc []netip.Prefix
+	var seenSrc []string
 	for i, ev := range snatL {
 		p := fmt.Sprintf("firewall.snat[%d]", i)
 		e, ok := ev.(dict)
@@ -533,11 +536,14 @@ func (r *run) checkFirewall() {
 			r.err(p, "must be a mapping")
 			continue
 		}
-		r.unknown(p, e, []string{"from", "wan_ip"})
+		r.unknown(p, e, []string{"from", "wan_ip", "to", "static_ports", "ports"})
+		r.v2Keys(p, e, "to", "static_ports", "ports")
 		srcs, srcErr := ParseNet4Range(getd(e, "from", ""), true) // a range is its CIDRs, each pinned like a network
 		if srcErr != "" {
 			r.err(p+".from", srcErr)
 		}
+		toP := r.natTo(p, e)    // R-NAT-2
+		r.natStatic(p, e, srcs) // R-NAT-3
 		for _, src := range srcs {
 			if r.lanAddr != nil {
 				in := false
@@ -555,10 +561,14 @@ func (r *run) checkFirewall() {
 					r.err(p+".from", fmt.Sprintf("%s is not inside a LAN network (%s)", src, strings.Join(s, ", ")))
 				}
 			}
-			if containsPrefix(seenSrc, src) {
+			key := src.String() + "|"
+			if toP != nil {
+				key += toP.String()
+			}
+			if slices.Contains(seenSrc, key) {
 				r.err(p+".from", src.String()+" is already pinned")
 			}
-			seenSrc = append(seenSrc, src)
+			seenSrc = append(seenSrc, key)
 		}
 		if w, ok := chk(r, p+".wan_ip", parseIP4(getd(e, "wan_ip", ""))); ok {
 			r.checkWANIP(p+".wan_ip", w)
