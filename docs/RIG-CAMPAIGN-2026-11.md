@@ -1,0 +1,73 @@
+# Rig campaign, November 2026 (dmzd 1.24.0)
+
+Status: plan. Owner request 2026-11-06: a rig run for clients, failover and the other features on rig-1, rig-2 and rig-sa, then a full VPN test. Nothing here has
+been dispatched. Method and rules: docs/RIG-ACCESS.md (every dispatch needs the owner's go; the runs reconfigure shared nodes), docs/RIG-TEST-PLAN.md,
+docs/TESTING.md, docs/PERFORMANCE_TEST.md.
+
+## The rigs
+
+| Rig | Mode | Nodes | Client | Concurrency group |
+|---|---|---|---|---|
+| rig-1 | vip-ha | hosta, hostb | cli1 | `rig` |
+| rig-2 | single | hostc | cli2 | `rig` |
+| rig-sa | shared-ha | sa-a, sa-b | sa-cli | `rig-sa` |
+| coordinator and fake internet | | cliw | | `rig` |
+
+Rules: one run at a time per group; the mesh (M, F, G, P, Q) and cross-rig (X) runs use all three rigs, so nothing else may run beside them. The dmzd under test
+is built from the dispatched commit (`impl=dmzd`, `dmzd_ref` empty), so the commit must be pushed first. `he: off` unless the real HE variables are set.
+
+## What is new since the last rig runs (no rig coverage yet)
+
+Schema v2 as the standard; routes; DNAT `from`/SNAT `to`/static ports; the Go DNS-names daemon (ledger, hook, reconcile, hash); `dns.advertise_peer`; zone sync
+and AL-HA-14; `dmzd proxy` and `dmzctl --host`; the `dmzd-tools` split. BIRD/OSPF is **not** in this campaign (design notes only, docs/design/bird-routing.md).
+Existing phases (A, B, C, D, E, V, W, L, M, F, G, X, P, Q, S) do not exercise these, so they get a new phase **N**, below.
+
+## Stages
+
+Each stage gates the next: a failing stage is read, fixed and re-run before going on. Durations are from the earlier runs.
+
+| # | Stage | Dispatch | Rigs | About |
+|---|---|---|---|---|
+| 0 | CI green on the pushed commit; read-only inventories | `rig-inventory.yml`, `rig-sa-inventory.yml` | all | 10 min |
+| 1 | Regression of the core on dmzd 1.24: phases A B C D V (single and vip-ha, clients, firewall, NAT, DHCP, DNS, VLAN, VPN road warriors, rollback timer) | `rig-suite.yml --suite "phases: A B C D V; he: off"` | rig-1, rig-2 | 2 h |
+| 2 | HA and clients: B (vip-ha failover, Kea hot standby, session survival), then W and L on rig-sa (shared-ha, link-local) | `rig-suite.yml` "phases: B"; `rig-sa-suite.yml` "phases: W L; he: off" | rig-1; rig-sa | 1 h + 1 h |
+| 3 | **New features, phase N** (below), on vip-ha, shared-ha and single | `rig-suite.yml` "phases: N"; `rig-sa-suite.yml` "phases: N" | all, one at a time | 1 h + 1 h |
+| 4 | Reboot recovery: phase E (hostb reboots with a persistent dead-man timer) | `rig-suite.yml` "phases: E" | rig-1 | 15 min, owner's go for the reboot |
+| 5 | **Full VPN**: C again with the v2 examples; mesh M (three sites, WireGuard mesh, HE off); cross-rig X (site-to-site to a shared-ha pair, road warrior, failover under probes) | `rig-suite.yml` "phases: C"; `rig-mesh-suite.yml` "phases: M; he: off"; `rig-xrig-suite.yml` | all | 30 + 40 + 40 min |
+| 6 | Failover under traffic: F (manual) and G (violent) with six iperf3 flows through both pairs and the tunnels | `rig-failover-suite.yml` | all | 40 min |
+| 7 | Performance: P and Q (accounting on and off) | `rig-perf-suite.yml` | all | 50 min |
+| 8 | Soak and torture S, optional, owner's call on length | `rig-suite.yml` "phases: S; stress: vip; minutes: 120; failovers: on" | rig-1 | hours |
+
+Stages 5 to 7 are the VPN test: road warriors and site-to-site (C), the mesh (M), the cross-rig tunnel through a failover (X, F, G), and the load (P, Q).
+
+## Phase N: the new features (to be written first)
+
+Files: `tests/rig/suite_n.py` (blocks), configs in `rigcfg.py` (schema v2 documents for the pair and the single), wiring in `genwf.py`, a judge test in
+`tests/test_rig_suite.py` like phase L. Ids `N.<n>.*`, each citing its requirement id. Runs on the rig-1 pair (vip-ha), rig-sa (shared-ha) and rig-2 (single) where the check applies.
+
+| Id | What | Pass when |
+|---|---|---|
+| N1 | Zone sync (Q-HA-11): change a reservation on the master only; doctor on the pair | AL-HA-14 raised naming the zone and key; after the sync push both nodes agree and the alert is gone; a differing `address` raises nothing |
+| N2 | DNS names, new lease (R-DNSN-1..4): cli1 takes a DHCP lease with a hostname | the name resolves via the master's dnsdist within 5 s; a renewal causes no dnsdist reload (reload counter in `dmzctl dns status`); the table hash is equal on both nodes (hot-standby replicated, hook or reconcile) |
+| N3 | Static beats dynamic (R-DNSN-2) | a static override for a name a client then requests keeps the static address; a later lease with the same hostname from another MAC supersedes the older lease record |
+| N4 | Failover and failback (R-DNSN-5) | soft failover: every name resolves via the new master within 10 s (record whether the standby's hook fired: L-HA-1); failback: the returning node has the leases handed out meanwhile and the hashes converge; the names never vanish during either |
+| N5 | Guards | Kea restarted on the master: no name lost (empty-Kea guard); dmzd restarted: ledger recovered, same hash; a violent kill of the daemon: same |
+| N6 | `dns.advertise_peer` (R-DNSN-6) | a client's lease lists the VIP and both real LAN addresses as DNS; with the master's dnsdist stopped the client still resolves through the peer address |
+| N7 | v2 NAT and routes (R-NAT-1..4, R-RT-1..4) on rig-2 and rig-1 | a port forward with `from` accepts cliw and refuses a source outside it; an SNAT `to` address is seen by cliw; a static port keeps its source port; a route to a network behind cliw is in the table and carries a ping |
+| N8 | Remote CLI (R-REMOTE) | from cliw, `dmzctl --host root@hosta status` through a forced-command key with scope read works, `apply` is refused with the scope message, the audit log names the key; a plan-scope key can plan but not apply |
+| N9 | `dmzd-tools` | the tools package installs alone on cliw (no dmzd), `dmzctl --version` and the skill path exist; dmzd's package pulls it in |
+
+Not tested on the rig (no BIRD in this campaign): OSPF, BGP filters, `dmzctl routing status`.
+
+## Before the first dispatch
+
+1. CI is green on the pushed commit (a Haiku watcher reports it).
+2. Access: `dmz-ci-audit` read and `firewall-ci-dispatch` Actions write on `Firewallers/dmzd`, the org secret and variables, runners enabled (RIG-ACCESS.md; a 403 means the owner has to grant it).
+3. Phase N written and its judge test passing (`make check`), the workflows regenerated (`python3 tests/rig/genwf.py --check`), pushed.
+4. The owner's go for each stage; stage 4 and 8 need an explicit go (reboot, hours). The formula's own runs on these nodes must not be active.
+
+## Reading the results
+
+Per run a Haiku subagent dispatches, waits and fetches with the exact commands of RIG-ACCESS.md and reports pass/fail counts and the first failing lines. Failures
+are read by the lead: a defect in dmzd gets a fix and a re-run of the stage; a defect in a test gets a fix; a baseline defect goes in `bug_reports/` (dmzd only).
+Results are logged in `docs/TEST-RESULTS.md` (or its dmzd equivalent) with the run id and the commit.
