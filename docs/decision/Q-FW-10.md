@@ -1,9 +1,9 @@
 ---
 id: Q-FW-10
 title: "Static source-port mappings for sensitive outbound behaviour"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-05
 decider: owner
 blocks: []
 spec: [formula:docs/spec/04-firewall.md]
@@ -31,7 +31,10 @@ B: scoped to named ports, so a general rule cannot disable randomisation for a w
 
 ## Decision
 
-Not decided.
+Owner (2026-11-05), verbatim: "Option B."
+
+Option B: `static_ports` on a SNAT rule, with explicit `ports`, so only the named ports are preserved.
+
 
 ## Actions
 

@@ -1,9 +1,9 @@
 ---
 id: Q-FEAT-5
 title: "Remote subnets reached through routes"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-05
 decider: owner
 blocks: [Q-FW-9]
 spec: []
@@ -31,9 +31,15 @@ A first, with the zone attribution (`zone:` defaults to the zone holding `via`),
 
 ## Decision
 
-Not decided.
+Owner (2026-11-05), verbatim: "option a and option c ... we need to support bird for internal routing as well ... we also need to probably support OSPF, thought I suck at that protocol ... we will need to have some means of setting up bird, filtering routes, etc. ... We can put option c for a design improvement in the future, but consider that this is coming as we address this feature"
+
+Option A (static `routes:` in schema v2) is built. BIRD is also required for internal routing, and OSPF (v2 and v3) with it; the config needs a way to set BIRD up and to filter
+routes (import/export filters, per-protocol). Option B (remote subnets as zones of their own, `networks:` in v2) is a future design improvement, but the route model must not
+block it: a route's destination is a named set from the start. (The record's option C, BIRD only, is not chosen as the sole answer; BIRD is the second track beside A.)
+
 
 ## Actions
 
 - [ ] Schema v2 `routes`, validation (`via` on a zone, no overlap with a zone), the networkd renderer, the zone address sets, goldens (v2 only; v1 unchanged).
 - [ ] The migrator maps `staticroutes` and resolves forward targets and DHCP/DNS sources against them.
+- [ ] BIRD for internal routing: static, OSPF (v2/v3) and a filter language in the config (import/export filters per protocol and per neighbour); today's `bird` section covers the WAN only. Needs its own design note (docs/design/routing-bird-ospf.md) and a record for the filter syntax.

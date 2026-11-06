@@ -1,9 +1,9 @@
 ---
 id: Q-FW-9
 title: "Inbound DNAT and outbound SNAT: what the rules can say"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-05
 decider: owner
 blocks: []
 spec: [formula:docs/spec/04-firewall.md]
@@ -32,7 +32,10 @@ A now; B only on a concrete need (neither sample uses 1:1 NAT: `onetoone` and `n
 
 ## Decision
 
-Not decided.
+Owner (2026-11-05), verbatim: "option a, we must have Q-FEAT-5"
+
+Option A in schema v2: source-restricted forwards, port lists and ranges, targets in routed subnets (needs Q-FEAT-5, built first), SNAT by source network and by destination. 1:1 NAT is not built (not required).
+
 
 ## Actions
 

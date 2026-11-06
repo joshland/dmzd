@@ -119,6 +119,14 @@ A rig check (tier 3) installs the package on a clean node and runs `dmzctl apply
 
 - IP ranges support (address ranges, not only CIDRs, wherever the config takes addresses).
 - Port ranges in rules.
+- Aliases for hosts, ports and networks, usable in firewall rules, forwards and NAT (one definition, many uses; the migrator then maps OPNsense aliases instead of resolving them).
+- Let's Encrypt certificate handling, with HTTP validation and DNS validation (for the API, the WebUI and anything else that serves TLS).
+- Remote subnets as zones of their own (Q-FEAT-5 option B), coming with the routes work.
+
+## Routing and NAT build order (owner, 2026-11-05)
+
+1. Q-FEAT-5: static `routes:` (schema v2), then BIRD and OSPF for internal routing with route filters.
+2. Q-FW-9: DNAT/SNAT extensions on top of routes. 3. Q-FW-10: `static_ports`. 4. The migrator maps routes, source-restricted forwards, network SNAT and static ports.
 
 ## Decisions that apply to dmzd only (deviations from the reference)
 

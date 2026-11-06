@@ -1,9 +1,9 @@
 ---
 id: Q-MIG-2
 title: "An OPNsense migrator: what it reads, what it writes, what it refuses to guess"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-05
 decider: owner
 blocks: []
 spec: []
@@ -51,7 +51,12 @@ A, in steps. Rules for the first version:
 
 ## Decision
 
-Not decided.
+Owner (2026-11-05), verbatim: "your recommendations are good"
+
+Option A stands: the migrator writes schema v1 for what v1 can say, offline, no secrets, no guessed MACs or rules, everything unmapped in the report. Routes, source-restricted forwards,
+network SNAT and static ports are mapped once Q-FEAT-5, Q-FW-9 and Q-FW-10 are built, and those need schema v2: the migrator then writes v2 only when the output uses a v2 feature (a file
+that needs none stays v1, so it also works on an older dmzd). The owner's earlier remark, "make schema v2 standard for everything, or explain it more clearly", is answered by docs/design/opnsense-migrator.md (what `schema_version` means) and is open as a direction for later.
+
 
 ## Actions
 
