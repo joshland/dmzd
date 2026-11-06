@@ -321,3 +321,31 @@ func TestValidatePeer_QHA11(t *testing.T) {
 		})
 	}
 }
+
+// TestHostFlag_SubcommandOwnHostIsNotRemote: stage 1 of the rig campaign (run 135, A.H7) showed `dmzctl dhcp reserve --host rig7 ...` taken as the
+// remote transport, because the root --host and the subcommand's --host shared the key "host". The root flag has its own key; the subcommand's --host
+// is the reservation's hostname (Q-REMOTE-1).
+func TestHostFlag_SubcommandOwnHostIsNotRemote(t *testing.T) {
+	var remote string
+	old := RemoteHook
+	RemoteHook = func(_ *Ctx, host string, _ *Spec, _ *Args) int { remote = host; return 0 }
+	defer func() { RemoteHook = old }()
+	ran := ""
+	root := &Spec{Name: "dmzctl",
+		Flags: []*Flag{{Names: []string{"--host"}, Dest: "remote_host", Kind: String}},
+		Subs: []*Spec{{Name: "reserve", Flags: []*Flag{{Names: []string{"--host"}, Dest: "host", Kind: String}},
+			Run: func(_ *Ctx, a *Args) int { ran = a.Str("host"); return 0 }}}}
+	for _, tc := range []struct {
+		argv                []string
+		wantRemote, wantRan string
+	}{
+		{[]string{"reserve", "--host", "rig7"}, "", "rig7"},
+		{[]string{"--host", "alice@fw", "reserve"}, "alice@fw", ""},
+	} {
+		remote, ran = "", ""
+		c, _, _, _ := testCtx()
+		if code := Execute(c, root, tc.argv); code != 0 || remote != tc.wantRemote || ran != tc.wantRan {
+			t.Errorf("%v: code %d, remote %q (want %q), ran with host %q (want %q)", tc.argv, code, remote, tc.wantRemote, ran, tc.wantRan)
+		}
+	}
+}

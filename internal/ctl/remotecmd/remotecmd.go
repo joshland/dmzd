@@ -46,7 +46,7 @@ func Run(c *cli.Ctx, host string, spec *cli.Spec, a *cli.Args) int {
 		return c.Failf("--host needs a command (validate, plan, apply, confirm, rollback, status, doctor, config)")
 	}
 	cmd := a.Path[1]
-	cl := &remote.Client{Host: host, Identity: pick(a.Str("identity"), c.Env("DMZCTL_IDENTITY"))}
+	cl := &remote.Client{Host: host, Identity: pick(a.Str("remote_identity"), c.Env("DMZCTL_IDENTITY"))}
 	ctx, cancel := context.WithTimeout(c.Ctx, apiTimeout)
 	defer cancel()
 	call := func(method, path, ctype string, body []byte) (int, []byte, error) {

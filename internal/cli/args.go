@@ -117,10 +117,11 @@ func Execute(c *Ctx, root *Spec, argv []string) int {
 		fmt.Fprintf(c.Stderr, "%v\n", err)
 		return 2
 	}
-	if h := args.Str("host"); h == "" && c.Prog == "dmzctl" {
-		args.vals["host"] = c.Env("DMZCTL_HOST")
+	// The root flag has its own key: a subcommand's own --host (dhcp reserve --host NAME) must not select the remote transport.
+	if h := args.Str("remote_host"); h == "" && c.Prog == "dmzctl" {
+		args.vals["remote_host"] = c.Env("DMZCTL_HOST")
 	}
-	if h := args.Str("host"); h != "" && RemoteHook != nil {
+	if h := args.Str("remote_host"); h != "" && RemoteHook != nil {
 		return RemoteHook(c, h, spec, args)
 	}
 	if spec.Run == nil {

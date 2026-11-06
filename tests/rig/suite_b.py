@@ -774,12 +774,19 @@ def c_n_q1(ctx):
     r = nq("example.com")
     t.rec("N2.public", "PASS" if r[0] == "NOERROR" else "FAIL", f"example.com -> {r}")
     with L.in_ns(NS):
-        try:
-            ls = dhcpc.discover_request("ens19", dhcpc.random_mac(5151), hostname="najlease", timeout=8)
-            ctx.data["nlease"] = ls
-            t.rec("N3.lease", "PASS", f"client 'najlease' holds {ls.ip} from the HA pair")
-        except dhcpc.DhcpError as ex:
-            t.rec("N3.lease", "FAIL", str(ex))
+        # The apply of block n-set adds the lease-names hook (register_leases, dmzd 1.24.0), so Kea restarts and, in HA, waits to reach hot-standby
+        # again before it serves: stage 1 of the 2026-11 campaign (run 135) saw no reply within 8 s. Retry for up to about 45 s (Q-DNS-5).
+        mac, err = dhcpc.random_mac(5151), None
+        for _ in range(5):
+            try:
+                ls = dhcpc.discover_request("ens19", mac, hostname="najlease", timeout=8)
+                ctx.data["nlease"] = ls
+                t.rec("N3.lease", "PASS", f"client 'najlease' holds {ls.ip} from the HA pair")
+                return
+            except dhcpc.DhcpError as ex:
+                err = ex
+                time.sleep(1)
+        t.rec("N3.lease", "FAIL", str(err))
 
 
 def d_n_sync(ctx):
