@@ -5,6 +5,7 @@
     ha(node, macs)          hosta (primary) / hostb (secondary) with the WAN VIP .170 and the LAN VIP .254
     ha_shared(node, macs)   the same pair with one shared WAN MAC and one DHCP address (phase W, SPEC 9.9)
     ha_ll(node, macs)       phase W's pair in link-local HA mode (phase L, Q-HA-9)
+    n_pair(node, macs, shared)  the pair (vip-ha, or shared-ha) with the v2 features of phase N; n_single(node, macs): the same on one node
     vpn(cfg, node, ...)     adds the road-warrior tunnel (and, for hosta/hostc, the site-to-site one)
 
 `macs` is {"ens18": mac, "ens19": mac, "ens20": mac}, read from the node at run time. NICs keep their ens
@@ -258,6 +259,54 @@ def ha_ll(node, macs, takeback=None):
     cfg["ha"]["link"] = {"mode": "linklocal", "kind": "dedicated", "heartbeat_interfaces": ["ens19"]}
     return cfg
 
+# ------------------------------------------------------------------ phase N (docs/RIG-CAMPAIGN-2026-11.md): schema v2 features on the pair and on the single
+N_STATIC_NAME, N_STATIC_ADDR = "n3static.iso1.test", "192.0.2.93"      # R-DNSN-2: a static override (dns.overrides.hosts)
+N_FWD_PORT = 8090                                                       # R-NAT-1: forward tcp/8090 -> the client's :80, only from N_FWD_FROM
+N_FWD_FROM = ["10.77.5.165/32"]                                         # cliw on the client net (the main rig); the refused source is a spare address of cliw
+N_STATIC_PORT = 5060                                                    # R-NAT-3 (Q-FW-10): a udp/tcp source port the SNAT keeps
+N_ROUTE_TO = "172.30.99.0/24"                                           # R-RT-1: a network behind the LAN client (cli1 / cli2 carry 172.30.99.1 on lo)
+N_ROUTE_HOST = "172.30.99.1"
+N_RES = {"hosta": "192.168.17.50", "hostb": "192.168.17.50", "hostc": "192.168.88.50"}
+
+
+def n_features(cfg, node, kind):
+    """The schema v2 content of phase N on top of a node config. kind: vip (rig-1 pair), shared (rig-sa pair), single (hostc).
+    R-DNSN-1..6 (register_leases, advertise_peer, a static override), R-NAT-1..3 (from, to, static_ports), R-RT-1 (a route)."""
+    cfg["schema_version"] = 2
+    res = N_RES[node]
+    lan = cfg["lan"]
+    lan["dns"] = dict(lan.get("dns") or {}, enabled=True, register_leases=True)
+    if kind != "single":
+        lan["dns"]["advertise_peer"] = True                              # R-DNSN-6: needs ha.peer_lan (ha_shared sets it; the vip pair gets it here)
+        cfg["ha"].setdefault("peer_lan", "192.168.17.3" if node == "hosta" else "192.168.17.2")
+    cfg["dns"] = {"overrides": {"hosts": [{"name": N_STATIC_NAME, "address": N_STATIC_ADDR}]}}
+    fw = cfg["firewall"]
+    fw["port_forwards"] = list(fw.get("port_forwards") or []) + [
+        {"proto": "tcp", "port": N_FWD_PORT, "to": res, "to_port": 80, "from": list(N_FWD_FROM)}]
+    snat = []
+    if kind == "vip":
+        snat.append({"from": res, "to": f"{L.COORD_HOST}/32", "wan_ip": L.VIP_WAN})                  # the pair's egress to cliw is pinned to the VIP
+    elif kind == "single":
+        wan_net = cfg["wan"]["address"].split("/")[1]
+        cfg["wan"]["secondary"] = [f"{L.SPARES[0]}/{wan_net}"]
+        snat.append({"from": res, "to": f"{L.COORD_HOST}/32", "wan_ip": L.SPARES[0]})
+    if kind != "shared":                                                 # shared-ha has one DHCP address: no wan_ip to pin to
+        snat.append({"from": res, "wan_ip": L.VIP_WAN if kind == "vip" else L.SPARES[0], "static_ports": True, "ports": [N_STATIC_PORT]})
+    fw["snat"] = snat
+    cfg["routes"] = [{"to": N_ROUTE_TO, "via": res, "name": "n7net"}]
+    return cfg
+
+
+def n_pair(node, macs, shared=False):
+    """Phase N's pair: vip-ha (rig-1, `ha`) or shared-ha (rig-sa, `ha_shared` with manual takeback as phase L), with the v2 features."""
+    cfg = ha_shared(node, macs, takeback={"mode": "manual"}) if shared else ha(node, macs)
+    return n_features(cfg, node, "shared" if shared else "vip")
+
+
+def n_single(node, macs):
+    """Phase N on the single (hostc, rig-2)."""
+    return n_features(base(node, macs), node, "single")
+
 
 def vpn(cfg, node, rw_pubkeys=(), s2s=None, endpoint=None):
     """Add the road-warrior tunnel `wgr0` (peers get enrolled at run time) and optionally a site tunnel.
@@ -305,6 +354,10 @@ def all_configs():
         out.append((f"ha-ll-{n}", n, ha_ll(n, macs, takeback={"mode": "manual"})))
         out.append((f"ha-shared-manual-{n}", n, ha_shared(n, macs, takeback={"mode": "manual"}, witness=True)))
         out.append((f"ha-shared-window-{n}", n, ha_shared(n, macs, takeback={"mode": "window", "window": "03:00-04:00"})))
+    for n in ("hosta", "hostb"):
+        out.append((f"n-vip-{n}", n, n_pair(n, macs)))
+        out.append((f"n-shared-{n}", n, n_pair(n, macs, shared=True)))
+    out.append(("n-single-hostc", "hostc", n_single("hostc", macs)))
     out.append(("vlan-hosta", "hosta", vlan("hosta", macs)))
     out.append(("vlan-bridge-hosta", "hosta", vlan("hosta", macs, bridge=True)))
     out.append(("zones-hosta", "hosta", zones("hosta", macs)))

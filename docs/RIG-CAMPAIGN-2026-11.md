@@ -40,10 +40,10 @@ Each stage gates the next: a failing stage is read, fixed and re-run before goin
 
 Stages 5 to 7 are the VPN test: road warriors and site-to-site (C), the mesh (M), the cross-rig tunnel through a failover (X, F, G), and the load (P, Q).
 
-## Phase N: the new features (to be written first)
+## Phase N: the new features (written 2026-11-06, not run yet)
 
-Files: `tests/rig/suite_n.py` (blocks), configs in `rigcfg.py` (schema v2 documents for the pair and the single), wiring in `genwf.py`, a judge test in
-`tests/test_rig_suite.py` like phase L. Ids `N.<n>.*`, each citing its requirement id. Runs on the rig-1 pair (vip-ha), rig-sa (shared-ha) and rig-2 (single) where the check applies.
+Files: `tests/rig/suite_n.py` (blocks), configs in `rigcfg.py` (`n_pair`, `n_single`: schema v2 documents, validated by the real dmzctl), wiring in `suite.py` and `genwf.py` (`phases: N` in
+`rig-suite.yml` with 6 nodes, in `rig-sa-suite.yml` with 4), a judge test in `tests/test_rig_suite.py` (`PhaseN`). How each check is judged: docs/TESTING.md "Phase N". Ids `N.<n>.*`, each citing its requirement id. Runs on the rig-1 pair (vip-ha), rig-sa (shared-ha) and rig-2 (single) where the check applies.
 
 | Id | What | Pass when |
 |---|---|---|
@@ -57,13 +57,15 @@ Files: `tests/rig/suite_n.py` (blocks), configs in `rigcfg.py` (schema v2 docume
 | N8 | Remote CLI (R-REMOTE) | from cliw, `dmzctl --host root@hosta status` through a forced-command key with scope read works, `apply` is refused with the scope message, the audit log names the key; a plan-scope key can plan but not apply |
 | N9 | `dmzd-tools` | the tools package installs alone on cliw (no dmzd), `dmzctl --version` and the skill path exist; dmzd's package pulls it in |
 
+As written (2026-11-06): **SKIP by design until the rig has what they need** - N1's doctor and push half (no `admin.peer` overlay, token and pin on the rig), N8 (needs sshd and `dmzd serve` on hosta), N9's install half (no staged package yet), N7 on rig-sa (except the route: no second WAN source, one DHCP address). N7's route goes via the LAN client, not cliw (R-RT-1: the next hop must be inside a LAN zone).
+
 Not tested on the rig (no BIRD in this campaign): OSPF, BGP filters, `dmzctl routing status`.
 
 ## Before the first dispatch
 
 1. CI is green on the pushed commit (a Haiku watcher reports it).
 2. Access: `dmz-ci-audit` read and `firewall-ci-dispatch` Actions write on `Firewallers/dmzd`, the org secret and variables, runners enabled (RIG-ACCESS.md; a 403 means the owner has to grant it).
-3. Phase N written and its judge test passing (`make check`), the workflows regenerated (`python3 tests/rig/genwf.py --check`), pushed.
+3. Phase N written (done) and its judge test passing (`make check`), the workflows regenerated (`python3 tests/rig/genwf.py --check`), pushed.
 4. The owner's go for each stage; stage 4 and 8 need an explicit go (reboot, hours). The formula's own runs on these nodes must not be active.
 
 ## Reading the results

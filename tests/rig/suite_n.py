@@ -1,0 +1,990 @@
+#!/usr/bin/env python3
+"""Phase N: the new features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md "Phase N"; docs/TESTING.md "Phase N"). Ids are `N.<n>.*`, each check cites its requirement id.
+
+Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
+  rig-suite.yml (main rig):   hosta + hostb = the vip-ha pair (WAN VIP, LAN VIP; rigcfg.n_pair), cli1, hostc + cli2 = the single (rigcfg.n_single), cliw
+  rig-sa-suite.yml (sa rig):  the shared-ha pair behind the fake ISP (phase W's sw0/fixture/sw1 blocks; manual takeback), cli1, cliw
+
+    N1  zone sync (Q-HA-11, AL-HA-14): `dmzctl validate --peer` refuses a changed reservation naming zone and key, accepts a differing address; with a peer API
+        (admin.peer) also doctor AL-HA-14 and the sync push (SKIP while the rig has no admin overlay)
+    N2  DNS names, new lease (R-DNSN-1..4): a hostname lease resolves at the master within 5 s; a renewal makes no dnsdist reload; the table hash is equal on both nodes
+    N3  static beats dynamic (R-DNSN-2): a static override keeps its address; the later lease with the same hostname from another MAC wins on both nodes
+    N4  soft failover and failback (R-DNSN-5): names resolve at the new master within 10 s and never vanish; the lease handed out meanwhile reaches the returning node
+    N5  guards (R-DNSN-4): Kea restarted, the names daemon restarted, the names daemon killed (SIGKILL): same table hash, no name lost
+    N6  `dns.advertise_peer` (R-DNSN-6): option 6 is the VIP and both real LAN addresses; with the master's dnsdist stopped the peer address still answers
+    N7  v2 NAT and routes (R-NAT-1..3, R-RT-1..2): a forward with `from`, an SNAT `to`, a kept source port, a route through the LAN client (rig-1 and rig-2; rig-sa: route only)
+    N8  remote CLI (Q-REMOTE-1): `dmzctl --host` through forced-command keys of scope read and plan, the refusal text, the audit log (SKIP without sshd and dmzd serve)
+    N9  `dmzd-tools` (Q-PKG-4): the packaging says dmzd depends on dmzd-tools and the tools package on openssh only; with staged packages it installs alone on cliw
+
+Block ids: gate0 sw0 fixture apply sw1 haup clients dnsup settle n1 n2-pre n2-lease n2-mid n2-renew n2-hash n3-static n3-dup n3-check n4-pre n4-probe n4-fail n4-after n4-back
+n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 final.
+`only N: n2-pre n2-lease` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig: tests/test_rig_suite.py (PhaseN).
+"""
+import json
+import os
+import re
+import time
+
+import dhcpc
+import rigcfg
+import rigprofile
+import suite_b as B
+import suite_w as W
+import suitelib as L
+from suitelib import Block
+
+PARTNERS = {"hosta": "cli1", "hostb": "cli1", "cli1": "hosta", "hostc": "cli2", "cli2": "hostc"}
+NS = L.NETNS
+DOM = "iso1.test"
+LAN = "192.168.17.1"                                   # the LAN VIP
+REAL = {"hosta": "192.168.17.2", "hostb": "192.168.17.3"}
+RES = "192.168.17.50"
+WEB = L.COORD_HOST
+VIP = L.VIP_WAN
+NAMES_UNIT = "dmz-dnsnames"
+SOCK = "/run/dmz/dmzd.sock"
+MAC = {"n2": "02:00:00:cc:00:72", "n3s": "02:00:00:cc:00:73", "n3a": "02:00:00:cc:00:74", "n3b": "02:00:00:cc:00:75", "n4": "02:00:00:cc:00:76", "n6": "02:00:00:cc:00:77"}
+H_N2, H_N3S, H_N3D, H_N4 = "n2host", "n3static", "n3dup", "n4new"
+RESOLVE_LIMIT = 5.0                                    # R-DNSN-4: the name resolves at the master within 5 s of the lease
+FAILOVER_LIMIT = 10.0                                  # R-DNSN-5: names resolve at the new master within 10 s
+STATIC_NAME, STATIC_ADDR = rigcfg.N_STATIC_NAME, rigcfg.N_STATIC_ADDR
+N8_DIR = f"{L.STATE}/n8"
+N8_MARK = "# rig phase N"
+PKG_DIR = f"{L.STATE}/pkg"                             # where a CI package build would stage the Arch packages (none yet)
+SA = rigprofile.PROFILE == "sa"
+
+
+# ------------------------------------------------------------------ pure judges (tests/test_rig_suite.py PhaseN)
+def dns_status(text):
+    """`dmzctl dns status` -> {node, hash, names, records, active, superseded, kea, reconciles, reason, empty_held, reloads, reload_failures, recovered}."""
+    t = text or ""
+    out = {"node": None, "hash": None, "names": None, "records": None, "active": None, "superseded": None, "kea": None, "reconciles": None,
+           "reason": None, "empty_held": None, "reloads": None, "reload_failures": None, "recovered": 0}
+    m = re.search(r"^node\s+(\S+)", t, re.M)
+    out["node"] = m and m.group(1)
+    m = re.search(r"^table hash\s+([0-9a-f]+)", t, re.M)
+    out["hash"] = m and m.group(1)
+    m = re.search(r"^names\s+(\d+) \(ledger: (\d+) records, (\d+) active, (\d+) superseded\)", t, re.M)
+    if m:
+        out["names"], out["records"], out["active"], out["superseded"] = (int(x) for x in m.groups())
+    m = re.search(r"^kea\s+(up|down), (\d+) reconciles, last (?:never|.*? ago \((\S+)\)), (\d+) empty replies held", t, re.M)
+    if m:
+        out["kea"], out["reconciles"], out["reason"], out["empty_held"] = m.group(1), int(m.group(2)), m.group(3), int(m.group(4))
+    m = re.search(r"^dnsdist reloads\s+(\d+) ok, (\d+) failed", t, re.M)
+    if m:
+        out["reloads"], out["reload_failures"] = int(m.group(1)), int(m.group(2))
+    m = re.search(r"^ledger\s+(\d+) unreadable lines", t, re.M)
+    out["recovered"] = int(m.group(1)) if m else 0
+    return out
+
+
+def lease_rows(text):
+    """`dmzctl dns leases` (the daemon's table) -> [{name, address, zone, source}]; [] for "no lease names"."""
+    rows = []
+    for ln in (text or "").splitlines():
+        f = ln.split()
+        if len(f) >= 4 and f[0] != "NAME" and re.match(r"^\d+\.\d+\.\d+\.\d+$", f[1]):
+            rows.append({"name": f[0], "address": f[1], "zone": f[2], "source": f[3]})
+    return rows
+
+
+def row_of(rows, host):
+    """The row of a host label (the table's names are `host.domain`)."""
+    for r in rows:
+        if r["name"].split(".")[0] == host:
+            return r
+    return None
+
+
+def option6_ok(dns, vip, reals):
+    """R-DNSN-6: option 6 is the VIP first, then both real LAN addresses (address order), nothing else. (ok, detail)"""
+    want = [vip] + sorted(reals, key=lambda a: tuple(int(x) for x in a.split(".")))
+    return dns == want, f"option 6 {dns} (want {want})"
+
+
+def doctor_findings(text):
+    """`dmzctl doctor --json` -> (exit, [finding]); (None, []) when the text is not the report."""
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError):
+        return None, []
+    return doc.get("exit"), [f for f in doc.get("findings") or [] if isinstance(f, dict)]
+
+
+def zone_defects(findings):
+    """The AL-HA-14 findings of doctor (check `ha.zones <zone>`, level defect)."""
+    return [f for f in findings if f.get("alert") == "AL-HA-14" and f.get("level") == "defect"]
+
+
+def peer_compared(findings):
+    """True when doctor really compared the zones with the peer (an `ok` or per-zone defect finding); False for 'no peer client' or 'cannot compare'."""
+    for f in findings:
+        if f.get("check") == "ha.zones" and f.get("level") == "warn":
+            return False
+    return any(f.get("check", "").startswith("ha.zones") for f in findings)
+
+
+def diff_names(err):
+    """The (zone, key) pairs `validate --peer` names: `zone ens19, dhcp: here ...`."""
+    return re.findall(r"zone (\S+), (\S+): here", err or "")
+
+
+def longest_bad_span(records, bad=("timeout",), interval=0.0):
+    """Longest stretch in seconds of consecutive samples whose code is in `bad`. records = [(t, code)]."""
+    best, start, last = 0.0, None, None
+    for t, code in records:
+        if code in bad:
+            start = t if start is None else start
+            last = t
+            best = max(best, last - start + interval)
+        else:
+            start = None
+    return best
+
+
+def never_vanish(records, interval=0.25, max_gap=FAILOVER_LIMIT):
+    """R-DNSN-5: during a failover a name may not answer for a moment (the VIP moves) but never answers NXDOMAIN or a wrong address. (ok, detail)"""
+    wrong = [c for _, c in records if c not in ("ok", "timeout")]
+    gap = longest_bad_span(records, ("timeout",), interval)
+    n = len(records)
+    return (not wrong and gap <= max_gap and n > 0), f"{n} samples, {len(wrong)} wrong or missing answers {sorted(set(wrong))}, longest silence {gap:.1f} s (limit {max_gap:.0f})"
+
+
+def static_port_kept(conntrack_out, cli, sport):
+    """R-NAT-3: a conntrack line of the flow from `cli` with source port `sport` whose reply tuple ends in dport=`sport` (the SNAT kept the port).
+    True/False, None when the flow is not in the output."""
+    seen = False
+    for ln in (conntrack_out or "").splitlines():
+        if f"src={cli}" in ln and f"sport={sport} " in ln + " ":
+            seen = True
+            ports = re.findall(r"dport=(\d+)", ln)
+            if len(ports) >= 2 and ports[1] == str(sport):
+                return True
+    return False if seen else None
+
+
+def scope_refused(rc, out, scope):
+    """Q-REMOTE-1: a call above the key's scope is refused with the scope message of dmzd proxy."""
+    return rc != 0 and f"scope {scope}" in (out or "") and "not enough" in (out or "")
+
+
+def audit_has(log, actor):
+    """The audit log names the key: lines carrying `ssh:<name>`."""
+    return [ln for ln in (log or "").splitlines() if f"ssh:{actor}" in ln]
+
+
+def pkg_depends(pkgbuild):
+    """Q-PKG-4 from packaging/arch/PKGBUILD: (dmzd depends on dmzd-tools, dmzd-tools depends on openssh only). Both are booleans."""
+    m = re.search(r"package_dmzd-tools\(\)\s*\{(.*?)\n\}", pkgbuild, re.S)
+    tools = m.group(1) if m else ""
+    dep = re.search(r"^\s*depends=\(([^)]*)\)", tools, re.M)
+    only_ssh = bool(dep) and dep.group(1).split() == ["openssh"]
+    m2 = re.search(r"package_dmzd\(\)\s*\{(.*?)\n\}", pkgbuild, re.S)
+    dmzd_dep = bool(m2) and "dmzd-tools" in (m2.group(1) if m2 else "") and "depends=" in (m2.group(1) if m2 else "")
+    return dmzd_dep, only_ssh
+
+
+def answered_by(results):
+    """results = [(server, status)] in the order a resolver tries them: the first server that answered NOERROR, or None."""
+    for server, st in results:
+        if st == "NOERROR":
+            return server
+    return None
+
+
+# ------------------------------------------------------------------ small helpers
+def pair(fn):
+    return {"hosta": fn, "hostb": fn}
+
+
+def gate0(ctx):
+    if ctx.sy and not SA:
+        W.kv_put(ctx, "w.gate", "ok")
+
+
+def G(name, funcs, timeout=300):
+    return Block(name, {k: W.gated(name, f) for k, f in funcs.items()}, timeout)
+
+
+def status_of(d):
+    rc, out = d.dmzctl(["dns", "status"])
+    return dns_status(out) if rc == 0 else None
+
+
+def leases_of(d):
+    rc, out = d.dmzctl(["dns", "leases"])
+    return lease_rows(out) if rc == 0 else []
+
+
+def nq(name, server=LAN, qtype="A"):
+    st, fl, ans, rc, raw = L.dig(server, name, qtype, ns=NS)
+    return st, sorted(a[-1] for a in ans)
+
+
+def wait_resolve(name, want, limit, server=LAN, step=0.5):
+    """(ok, seconds): `name` answers NOERROR with exactly `want` (a list) within `limit` s."""
+    t0 = time.time()
+    while True:
+        r = nq(name, server)
+        if r == ("NOERROR", sorted(want)):
+            return True, time.time() - t0
+        if time.time() - t0 >= limit:
+            return False, time.time() - t0
+        time.sleep(step)
+
+
+def wait_for(fn, timeout, step=1.0):
+    return W.wait_for(fn, timeout, step)
+
+
+def hash_converge(ctx, tag, timeout=45):
+    """R-DNSN-3: both nodes publish their table hash on the coordinator until they are equal. (ok, mine, theirs)"""
+    me, peer = ctx.node, W.other(ctx.node)
+    end = time.time() + timeout
+    mine = theirs = None
+    while time.time() < end:
+        st = status_of(ctx.dut)
+        mine = st and st["hash"]
+        W.kv_put(ctx, f"n.h.{tag}.{me}", mine)
+        theirs = W.kv_get(ctx, f"n.h.{tag}.{peer}", 3)
+        if mine and mine == theirs:
+            return True, mine, theirs
+        time.sleep(2)
+    return False, mine, theirs
+
+
+def lease(mac, host, total=60):
+    got, secs = L.lease_retry("ens19", mac, hostname=host, ns=NS, total=total)
+    return got
+
+
+def release(ls):
+    if ls is None:
+        return
+    with L.in_ns(NS):
+        try:
+            dhcpc.release(ls)
+        except (OSError, dhcpc.DhcpError):
+            pass
+
+
+# ------------------------------------------------------------------ setup
+def n_apply(ctx):
+    """The pair: the VRRP secret (and the guard's sync key for shared-ha), the v2 config (rigcfg.n_pair), the idempotent second apply."""
+    t = ctx.t
+    d = ctx.dut = L.DUT(ctx.node, t)
+    if not d.prepare():
+        W.fail_gate(ctx, f"dut.prepare failed on {ctx.node}")
+        return
+    os.makedirs("/etc/dmz", exist_ok=True)
+    with open("/etc/dmz/ha.secret", "w") as fh:
+        fh.write(B.SECRET + "\n")
+    os.chmod("/etc/dmz/ha.secret", 0o600)
+    if SA:
+        with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
+            fh.write(rigcfg.SYNC_KEY + "\n")
+        os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
+    macs = ctx.data["macs"] = {n: L.nic_mac(n) for n in ("ens18", "ens19", "ens20")}
+    ctx.data["base"] = rigcfg.n_pair(ctx.node, macs, shared=SA)
+    rc, out = d.apply(ctx.data["base"], "apply")
+    if rc:
+        W.fail_gate(ctx, f"the apply failed on {ctx.node}")
+        return
+    rc, out, dt = d.ansible()
+    m = re.search(r"changed=(\d+)", out)
+    t.rec("N.apply.second", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
+
+
+def s_apply(ctx):
+    """The single (hostc): rigcfg.n_single, the idempotent second apply. A failure here only silences hostc's own blocks, not the pair's."""
+    t = ctx.t
+    d = ctx.dut = L.DUT(ctx.node, t)
+    if not d.prepare():
+        ctx.broken = True
+        return
+    macs = ctx.data["macs"] = {n: L.nic_mac(n) for n in ("ens18", "ens19")}
+    rc, out = d.apply(rigcfg.n_single(ctx.node, macs), "apply")
+    if rc:
+        ctx.broken = True
+        return
+    rc, out, dt = d.ansible()
+    m = re.search(r"changed=(\d+)", out)
+    t.rec("N.apply.second", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
+
+
+def n_haup(ctx):
+    """The vip pair: hosta MASTER, hostb BACKUP (hosta preempts)."""
+    t, d = ctx.t, ctx.dut
+    want = "MASTER" if ctx.node == "hosta" else "BACKUP"
+    st = B.wait_state(d, want, 90)
+    t.rec("N.haup", "PASS" if st == want else "FAIL", f"{ctx.node} is {st} (want {want})")
+
+
+def n_clients(ctx):
+    """cli1 / cli2: the isonet NIC in the namespace, the reserved lease, a web service on :80 (the forward target)."""
+    t = ctx.t
+    me = ctx.node
+    res, name = (RES, "cli1") if me == "cli1" else ("192.168.88.50", "cli2")
+    c = ctx.cli = L.Client(me, t)
+    t.run("client.ns", c.setup_ns)
+    ls, secs = L.lease_retry("ens19", rigcfg.RESERVED_MAC, hostname=rigcfg.CLIENT_NAME, ns=NS, total=240)
+    c.lease = ls
+    c.configure(ls)
+    t.rec("N.client.lease", "PASS" if ls.ip == res else "FAIL", f"{me} got {ls.ip} (want the reservation {res}) after {secs:.0f}s, router {ls.router}")
+    ok, out = L.systemd_run("rig-cli-svc", f"python3 {L.STATE}/bin/coord.py --no-ctl --name {name} --bind {ls.ip} --http 80 --tcp 9000 --udp 5353 --hold 9002", ns=NS)
+    t.rec("N.client.service", "PASS" if ok else "FAIL", f"web service on {ls.ip}:80")
+    if me == "cli1":
+        t.run("N.client.vip", lambda: (L.ping_stats(LAN, 3, ns=NS)[1] == 3, f"the LAN VIP {LAN} answers"))
+
+
+def n_dnsup(ctx):
+    """The names daemon runs on both nodes with Kea up: `dmzctl dns status` answers (R-DNSN-1)."""
+    t, d = ctx.t, ctx.dut
+    ok, secs = wait_for(lambda: (status_of(d) or {}).get("kea") == "up", 120, 3)
+    st = status_of(d) or {}
+    t.rec("N.dnsup", "PASS" if ok else "FAIL", f"{ctx.node}: {NAMES_UNIT} answers, kea {st.get('kea')}, {st.get('names')} names, hash {str(st.get('hash'))[:12]} after {secs:.0f}s")
+    t.rec("N.dnsup.unit", "PASS" if W.svc(NAMES_UNIT) else "FAIL", f"{NAMES_UNIT} is active on {ctx.node}")
+
+
+def settle(label):
+    """Back to hosta master, hostb ready standby. rig-sa: phase W's settle (manual takeback); rig-1: maintenance off and wait for the preempt."""
+    if SA:
+        return W.settle(label, manual=True)
+
+    def fn(ctx):
+        t, d, me = ctx.t, ctx.dut, ctx.node
+        L.sh("systemctl start kea-dhcp4 dnsdist 2>/dev/null")
+        if me == "hosta":
+            d.dmzctl(["ha", "maintenance", "off"])
+        want = "MASTER" if me == "hosta" else "BACKUP"
+        st = B.wait_state(d, want, 90)
+        t.rec(f"{label}.settled", "PASS" if st == want else "FAIL", f"{me} is {st} (want {want})")
+    return fn
+
+
+# ------------------------------------------------------------------ N1: zone sync (Q-HA-11)
+def api(method, path, body=None, timeout=300):
+    """A call on dmzd's root-only unix socket (the same API the network listener serves): (status, parsed JSON or text)."""
+    import http.client
+    import socket as so
+
+    class C(http.client.HTTPConnection):
+        def connect(self):
+            self.sock = so.socket(so.AF_UNIX, so.SOCK_STREAM)
+            self.sock.settimeout(timeout)
+            self.sock.connect(SOCK)
+
+    c = C("dmzd", timeout=timeout)
+    try:
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers={"Content-Type": "application/json"})
+        r = c.getresponse()
+        raw = r.read().decode(errors="replace")
+        try:
+            return r.status, json.loads(raw)
+        except ValueError:
+            return r.status, raw
+    except OSError as ex:
+        return 0, str(ex)
+    finally:
+        c.close()
+
+
+def doctor(d):
+    rc, out = d.dmzctl(["doctor", "--json"])
+    return doctor_findings(out)
+
+
+def n1(ctx):
+    """N1 (Q-HA-11, AL-HA-14). The offline half runs everywhere; the doctor and push half needs a peer API (admin.peer) and is SKIP without it."""
+    import copy
+    import yaml
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    if me == "hosta":
+        macs, tmp = ctx.data["macs"], "/tmp/n1"
+        os.makedirs(tmp, exist_ok=True)
+        a = rigcfg.n_pair("hosta", macs, shared=SA)
+        b = rigcfg.n_pair("hostb", macs, shared=SA)
+        b2 = copy.deepcopy(b)
+        b2["lan"]["dhcp"]["reservations"][0]["ip"] = "192.168.17.51"
+        files = {}
+        for name, cfg in (("a", a), ("b", b), ("b2", b2)):
+            files[name] = f"{tmp}/{name}.yml"
+            with open(files[name], "w") as fh:
+                yaml.safe_dump(cfg, fh, sort_keys=False)
+        rc, out = d.dmzctl(["validate", "--peer", files["b"], files["a"]])
+        t.rec("N1.peer-equal", "PASS" if rc == 0 else "FAIL", f"Q-HA-11: the two nodes' files differ in node-own keys only (address, match, role): validate --peer rc={rc} {out[-160:]!r}")
+        rc, out = d.dmzctl(["validate", "--peer", files["b2"], files["a"]])
+        named = diff_names(out)
+        t.rec("N1.peer-refused", "PASS" if rc == 1 and ("ens19", "dhcp") in named and "Q-HA-11" in out else "FAIL",
+              f"Q-HA-11: one reservation differs: rc={rc}, names {named}")
+    exit_code, findings = doctor(d)
+    if not peer_compared(findings):
+        txt = [f.get("text") for f in findings if f.get("check") == "ha.zones"]
+        t.skip("N1.sync", f"doctor did not compare the zones with the peer ({txt}): the rig has no admin overlay and peer token yet (admin.peer.api_*), so AL-HA-14 and the push are not reachable")
+        ctx.data["peer_api"] = False
+        return
+    ctx.data["peer_api"] = True
+    t.rec("N1.doctor-equal", "PASS" if not zone_defects(findings) else "FAIL", f"{me}: the shared zone keys equal the peer's before the change: {[f.get('text') for f in findings if f.get('check', '').startswith('ha.zones')]}")
+    if me == "hosta":                                                   # the change is on the master only
+        rc, out = d.dmzctl(["dhcp", "reserve", "--host", "n1res", "--mac", "02:00:00:cc:00:79", "--ip", "192.168.17.79"])
+        t.rec("N1.change", "PASS" if rc == 0 else "FAIL", f"a reservation added on hosta only: rc={rc} {out[-100:]!r}")
+
+
+def n1_after(ctx):
+    """N1, second half: doctor on both nodes names the zone and key (AL-HA-14); the push from the master makes them equal; the alert is gone."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    if not ctx.data.get("peer_api"):
+        return
+    exit_code, findings = doctor(d)
+    defects = zone_defects(findings)
+    named = [f for f in defects if "dhcp" in f.get("text", "") and f.get("check", "").endswith("ens19")]
+    t.rec("N1.al-ha-14", "PASS" if named and exit_code == 2 else "FAIL", f"{me}: AL-HA-14 for zone ens19, key dhcp, exit {exit_code}: {[f.get('text', '')[:100] for f in defects]}")
+    W.kv_put(ctx, f"n1.seen.{me}", True)
+    W.kv_get(ctx, f"n1.seen.{W.other(me)}", 120)
+    if me == "hosta":
+        status, res = api("POST", "/v1/sync/push", {})
+        zd = (res or {}).get("zone_diff") if isinstance(res, dict) else None
+        t.rec("N1.push", "PASS" if status == 200 and zd and any(z.get("key") == "dhcp" for z in zd) else "FAIL", f"POST /v1/sync/push: status {status}, zone_diff {zd}")
+        W.kv_put(ctx, "n1.pushed", True)
+    else:
+        W.kv_get(ctx, "n1.pushed", 600)
+    ok, secs = wait_for(lambda: not zone_defects(doctor(d)[1]), 60, 3)
+    exit_code, findings = doctor(d)
+    t.rec("N1.synced", "PASS" if ok else "FAIL", f"{me}: after the push the zone keys agree and AL-HA-14 is gone after {secs:.0f}s (exit {exit_code})")
+    ok2, mine, theirs = hash_converge(ctx, "n1")
+    keys = [k for f in findings for _, k in diff_names(f.get("text", ""))]
+    t.rec("N1.address-ignored", "PASS" if "address" not in keys else "FAIL", f"Q-HA-11: a differing lan.address between the nodes raises nothing (node-own key); keys named: {keys}")
+
+
+# ------------------------------------------------------------------ N2: a new lease
+def n2_pre(ctx):
+    st = status_of(ctx.dut) or {}
+    W.kv_put(ctx, f"n2.r0.{ctx.node}", st.get("reloads"))
+    ctx.t.rec("N2.status", "PASS" if st.get("hash") else "FAIL", f"R-DNSN-1: {ctx.node} dns status: {st.get('names')} names, reloads {st.get('reloads')}, hash {str(st.get('hash'))[:12]}")
+
+
+def n2_lease(ctx):
+    t = ctx.t
+    ls = ctx.data["n2"] = lease(MAC["n2"], H_N2)
+    ok, secs = wait_resolve(f"{H_N2}.{DOM}", [ls.ip], 12)
+    t.rec("N2.resolve", "PASS" if ok and secs <= RESOLVE_LIMIT else "FAIL", f"R-DNSN-4: {H_N2}.{DOM} -> {ls.ip} at the master's dnsdist after {secs:.1f} s (limit {RESOLVE_LIMIT:.0f})")
+    W.kv_put(ctx, "n2.ip", ls.ip)
+
+
+def n2_mid(ctx):
+    t, d = ctx.t, ctx.dut
+    ip = W.kv_get(ctx, "n2.ip", 60)
+    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N2) or {}).get("address") == ip, 30, 2)
+    st = status_of(d) or {}
+    row = row_of(leases_of(d), H_N2)
+    t.rec("N2.table", "PASS" if ok else "FAIL", f"R-DNSN-1: {ctx.node}'s table has {H_N2} -> {row} after {secs:.0f}s (the standby learns by Kea's replication: hook or reconcile)")
+    W.kv_put(ctx, f"n2.r1.{ctx.node}", st.get("reloads"))
+
+
+def n2_renew(ctx):
+    ls = ctx.data.get("n2")
+    if ls is None:
+        return
+    with L.in_ns(NS):
+        try:
+            new = dhcpc.renew(ls)
+            ctx.t.rec("N2.renew", "PASS" if new.ip == ls.ip else "FAIL", f"the lease is renewed with the same address {new.ip}")
+        except (OSError, dhcpc.DhcpError) as ex:
+            ctx.t.rec("N2.renew", "FAIL", f"renew failed: {ex}")
+
+
+def n2_hash(ctx):
+    t, d = ctx.t, ctx.dut
+    time.sleep(5)                                                       # past the 1 to 2 s debounce
+    st = status_of(d) or {}
+    r1 = W.kv_get(ctx, f"n2.r1.{ctx.node}", 5)
+    t.rec("N2.no-reload", "PASS" if st.get("reloads") is not None and st.get("reloads") == r1 else "FAIL",
+          f"R-DNSN-4: a renewal changes no name, so no dnsdist reload on {ctx.node}: reloads {r1} -> {st.get('reloads')}")
+    ok, mine, theirs = hash_converge(ctx, "n2")
+    t.rec("N2.hash", "PASS" if ok else "FAIL", f"R-DNSN-3: the table hash is equal on both nodes: {str(mine)[:12]} / {str(theirs)[:12]}")
+
+
+# ------------------------------------------------------------------ N3: static beats dynamic
+def n3_static(ctx):
+    t = ctx.t
+    sname = STATIC_NAME.split(".")[0]
+    ls = ctx.data["n3s"] = lease(MAC["n3s"], sname)
+    time.sleep(4)
+    seen = [nq(STATIC_NAME) for _ in range(3)]
+    t.rec("N3.static-kept", "PASS" if all(r == ("NOERROR", [STATIC_ADDR]) for r in seen) else "FAIL",
+          f"R-DNSN-2: a client asked for the host name {sname} and was leased {ls.ip}; {STATIC_NAME} still answers {seen[-1]} (the override {STATIC_ADDR})")
+    W.kv_put(ctx, "n3.static.ip", ls.ip)
+
+
+def n3_dup(ctx):
+    """Two MACs, one hostname, three seconds apart (the table's `seen` is the lease's cltt in whole seconds): the later one wins."""
+    t = ctx.t
+    a = ctx.data["n3a"] = lease(MAC["n3a"], H_N3D)
+    time.sleep(3.5)
+    b = ctx.data["n3b"] = lease(MAC["n3b"], H_N3D)
+    ok, secs = wait_resolve(f"{H_N3D}.{DOM}", [b.ip], 10)
+    t.rec("N3.later-wins", "PASS" if ok and a.ip != b.ip else "FAIL", f"R-DNSN-2 rule 3: {H_N3D} first {a.ip}, then (another MAC) {b.ip}: resolves {nq(f'{H_N3D}.{DOM}')} after {secs:.1f} s")
+    W.kv_put(ctx, "n3.dup.ip", b.ip)
+
+
+def n3_check(ctx):
+    t, d = ctx.t, ctx.dut
+    ip = W.kv_get(ctx, "n3.dup.ip", 60)
+    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N3D) or {}).get("address") == ip, 30, 2)
+    rows = leases_of(d)
+    t.rec("N3.table-later", "PASS" if ok else "FAIL", f"R-DNSN-2/3: {ctx.node}'s table has {H_N3D} -> {(row_of(rows, H_N3D) or {}).get('address')} (want the later lease {ip}) after {secs:.0f}s")
+    st = row_of(rows, STATIC_NAME.split(".")[0])
+    t.rec("N3.table-static", "PASS" if st and st["address"] == STATIC_ADDR and st["source"] == "static" else "FAIL", f"R-DNSN-2: the static name in the table: {st}")
+    s = status_of(d) or {}
+    t.rec("N3.superseded", "PASS" if (s.get("superseded") or 0) >= 1 else "FAIL", f"the loser of the collision is kept as superseded: {s.get('superseded')} (design: it stays until its lease ends)")
+
+
+# ------------------------------------------------------------------ N4: failover and failback
+def n4_pre(ctx):
+    """L-HA-1, recorded only: does the standby's table hold the dynamic names before any failover (the hook fired, or a reconcile found them)?"""
+    t, d = ctx.t, ctx.dut
+    st, rows = status_of(d) or {}, leases_of(d)
+    has = [h for h in (H_N2, H_N3D) if row_of(rows, h)]
+    t.rec("N4.L-HA-1", "PASS", f"info: {ctx.node} (state {'master' if ctx.node == 'hosta' else 'standby'}) has {has} in its table; {st.get('reconciles')} reconciles, last reason {st.get('reason')}, "
+          f"ledger {st.get('records')} records (the standby's own hook fired for replicated leases when the names are there before any reconcile reason of ha-state or vrrp)")
+    W.kv_put(ctx, f"n4.names.{ctx.node}", st.get("names"))
+
+
+class Resolver:
+    """A thread asking for the names at the VIP every 0.5 s through the failover; records (t, ok|timeout|nx|wrong)."""
+
+    def __init__(self, want):
+        self.want, self.records, self.go = want, [], True
+        self.th = None
+
+    def sample(self):
+        out = "ok"
+        for name, ips in self.want.items():
+            st, ans = nq(name)
+            if st == "TIMEOUT":
+                return "timeout"
+            if st != "NOERROR" or ans != sorted(ips):
+                out = "nx" if st in ("NXDOMAIN", "NOERROR") else "wrong"
+        return out
+
+    def run(self):
+        while self.go:
+            self.records.append((time.time(), self.sample()))
+            time.sleep(0.5)
+
+    def start(self):
+        import threading
+        self.th = threading.Thread(target=self.run, daemon=True)
+        self.th.start()
+        return self
+
+    def stop(self):
+        self.go = False
+        if self.th:
+            self.th.join(15)
+
+
+def n4_probe(ctx):
+    want = {f"{H_N2}.{DOM}": [ctx.data["n2"].ip], STATIC_NAME: [STATIC_ADDR], f"{H_N3D}.{DOM}": [ctx.data["n3b"].ip]}
+    ctx.data["n4want"] = want
+    ctx.data["n4res"] = Resolver(want).start()
+    time.sleep(5)
+
+
+def n4_fail(ctx):
+    t, d = ctx.t, ctx.dut
+    if ctx.node == "hosta":
+        rc, out = d.dmzctl(["ha", "failover", "--wait", "20"])
+        t.rec("N4.failover", "PASS" if rc == 0 else "FAIL", f"R-DNSN-5: dmzctl ha failover --wait 20 on hosta: rc={rc} {out[-100:]!r}")
+    else:
+        st = B.wait_state(d, "MASTER", 45)
+        t.rec("N4.takeover", "PASS" if st == "MASTER" else "FAIL", f"hostb is {st} after the soft failover")
+
+
+def n4_after(ctx):
+    t = ctx.t
+    want = ctx.data["n4want"]
+    t0 = time.time()
+    for name, ips in want.items():
+        ok, secs = wait_resolve(name, ips, FAILOVER_LIMIT)
+        t.rec(f"N4.{name.split('.')[0]}", "PASS" if ok else "FAIL", f"R-DNSN-5: {name} resolves {nq(name)} at the new master {secs:.1f} s after the failover (limit {FAILOVER_LIMIT:.0f})")
+    ls = ctx.data["n4"] = lease(MAC["n4"], H_N4, total=90)
+    ok, secs = wait_resolve(f"{H_N4}.{DOM}", [ls.ip], 12)
+    t.rec("N4.new-lease", "PASS" if ok else "FAIL", f"a lease handed out by the new master ({ls.ip}) resolves after {secs:.1f} s")
+
+
+def n4_back(ctx):
+    settle("N4.back")(ctx)
+
+
+def n4_stop(ctx):
+    t = ctx.t
+    r = ctx.data.get("n4res")
+    if r:
+        r.stop()
+        ok, detail = never_vanish(r.records, 0.5)
+        t.rec("N4.never-vanish", "PASS" if ok else "FAIL", f"R-DNSN-5: through the failover and the failback: {detail}")
+    ls = ctx.data.get("n4")
+    if ls:
+        ok, secs = wait_resolve(f"{H_N4}.{DOM}", [ls.ip], 20)
+        t.rec("N4.after-failback", "PASS" if ok else "FAIL", f"the lease handed out meanwhile resolves at the returned master: {nq(f'{H_N4}.{DOM}')}")
+        ok, secs = wait_resolve(f"{H_N4}.{DOM}", [ls.ip], 20, server=REAL["hosta"])
+        t.rec("N4.returned-table", "PASS" if ok else "FAIL", f"R-DNSN-5: hosta's own dnsdist ({REAL['hosta']}) has the name after it returned: {nq(f'{H_N4}.{DOM}', REAL['hosta'])}")
+
+
+def n4_hash(ctx):
+    ok, mine, theirs = hash_converge(ctx, "n4", 60)
+    ctx.t.rec("N4.hash", "PASS" if ok else "FAIL", f"R-DNSN-5: the hashes converge after the failback: {str(mine)[:12]} / {str(theirs)[:12]}")
+
+
+# ------------------------------------------------------------------ N5: guards
+def guard(label, action):
+    """On the master: snapshot the table, do `action`, wait for the daemon, the table must be the same (no name lost, R-DNSN-4 guards)."""
+    def fn(ctx):
+        t, d = ctx.t, ctx.dut
+        if ctx.node != "hosta":
+            return
+        ip = W.kv_get(ctx, "n2.ip", 5)
+        before = status_of(d) or {}
+        rows0 = {r["name"]: r["address"] for r in leases_of(d)}
+        action(ctx)
+        ok, secs = wait_for(lambda: (status_of(d) or {}).get("kea") == "up", 90, 3)
+        time.sleep(8)
+        after = status_of(d) or {}
+        rows1 = {r["name"]: r["address"] for r in leases_of(d)}
+        lost = sorted(set(rows0) - set(rows1))
+        t.rec(f"{label}.names", "PASS" if ok and not lost and rows0 else "FAIL", f"{label}: {len(rows0)} names before, {len(rows1)} after, lost {lost}, daemon back after {secs:.0f}s")
+        t.rec(f"{label}.hash", "PASS" if before.get("hash") and before.get("hash") == after.get("hash") else "FAIL",
+              f"{label}: table hash {str(before.get('hash'))[:12]} -> {str(after.get('hash'))[:12]} (records {before.get('records')} -> {after.get('records')}, "
+              f"empty replies held {before.get('empty_held')} -> {after.get('empty_held')}, ledger lines skipped {after.get('recovered')})")
+        t.rec(f"{label}.dns", "PASS" if rows1.get(f"{H_N2}.{DOM}") == ip else "FAIL", f"{H_N2}.{DOM} is still {rows1.get(f'{H_N2}.{DOM}')} in the table (want {ip})")
+    return fn
+
+
+def act_kea(ctx):
+    L.sh("systemctl restart kea-dhcp4")
+
+
+def act_dmzd(ctx):
+    L.sh(f"systemctl restart {NAMES_UNIT}.service")
+
+
+def act_kill(ctx):
+    L.sh(f"systemctl kill -s SIGKILL {NAMES_UNIT}.service")
+    time.sleep(5)                                                       # RestartSec=3
+
+
+def n5_run(label, action):
+    return guard(label, action)
+
+
+# ------------------------------------------------------------------ N6: advertise_peer
+def n6_lease(ctx):
+    t = ctx.t
+    ls = ctx.data["n6"] = lease(MAC["n6"], "n6host")
+    ok, detail = option6_ok(ls.dns, LAN, list(REAL.values()))
+    t.rec("N6.option6", "PASS" if ok else "FAIL", f"R-DNSN-6: a client's lease lists the VIP and both real LAN addresses as DNS: {detail}")
+
+
+def n6_stop(ctx):
+    if ctx.node == "hosta":
+        L.sh("systemctl stop dnsdist")
+        time.sleep(2)
+        ctx.t.rec("N6.master-dnsdist-down", "PASS" if not W.svc("dnsdist") else "FAIL", "the master's dnsdist is stopped")
+
+
+def n6_resolve(ctx):
+    t = ctx.t
+    ls = ctx.data.get("n6")
+    order = ls.dns if ls else [LAN, REAL["hosta"], REAL["hostb"]]
+    results = []
+    for srv in order:
+        results.append((srv, nq(STATIC_NAME, srv)[0]))
+        if results[-1][1] == "NOERROR":
+            break
+    who = answered_by(results)
+    t.rec("N6.peer-answers", "PASS" if who == REAL["hostb"] else "FAIL", f"R-DNSN-6: with the master's dnsdist stopped the resolver list {order} is answered by {who} (want the peer {REAL['hostb']}): {results}")
+
+
+def n6_start(ctx):
+    if ctx.node == "hosta":
+        L.sh("systemctl start dnsdist")
+        time.sleep(3)
+        ok, secs = wait_resolve(STATIC_NAME, [STATIC_ADDR], 20)
+        ctx.t.rec("N6.master-back", "PASS" if W.svc("dnsdist") else "FAIL", f"the master's dnsdist is back, {STATIC_NAME} answers {nq(STATIC_NAME)}")
+
+
+# ------------------------------------------------------------------ N7: NAT and routes
+def n7_prep(ctx):
+    """The LAN client is the router for N_ROUTE_TO: the network's first address on lo (R-RT-1 needs the next hop inside a LAN zone)."""
+    L.sh(f"ip addr add {rigcfg.N_ROUTE_HOST}/24 dev lo 2>/dev/null; ip link set lo up", ns=NS)
+
+
+def n7_wan(ctx):
+    """cliw: the forward with `from` (R-NAT-1) accepts cliw's address and drops a spare address of cliw; for the pair (VIP) and the single (hostc)."""
+    t = ctx.t
+    if SA:
+        t.skip("N7.from", "rig-sa: the WAN side is the fake ISP segment; cliw has no second client address there (R-NAT-1 `from` is tested on the main rig)")
+        return
+    spare = L.SPARES[3]
+    L.sh(f"ip addr add {spare}/24 dev ens18 2>/dev/null")
+    try:
+        for label, addr, svc in (("pair", VIP, "cli1"), ("single", L.ip_of("hostc"), "cli2")):
+            j = L.http_json(addr, rigcfg.N_FWD_PORT)
+            t.rec(f"N7.from-allowed.{label}", "PASS" if (j or {}).get("service") == svc else "FAIL", f"R-NAT-1: tcp/{rigcfg.N_FWD_PORT} on {addr} from {WEB} (in `from`) reaches {svc}: {j}")
+            r = L.tcp_probe(addr, rigcfg.N_FWD_PORT, src=spare)
+            t.rec(f"N7.from-refused.{label}", "PASS" if r == "dropped" else "FAIL", f"R-NAT-1: the same port from {spare} (outside `from`) is {r} (want dropped)")
+            j = L.http_json(addr, 8080)
+            t.rec(f"N7.other-forward.{label}", "PASS" if j else "FAIL", f"the unrestricted forward 8080 on {addr} still works (it has no `from`): {j}")
+    finally:
+        L.sh(f"ip addr del {spare}/24 dev ens18 2>/dev/null")
+
+
+def n7_snat(ctx):
+    """R-NAT-2: the SNAT with `to` pins the pinned client's egress to cliw to the WAN address of the rule; R-NAT-3: udp from source port 5060 keeps it."""
+    t, me = ctx.t, ctx.node
+    if SA:
+        t.skip("N7.snat-to", "rig-sa: one DHCP WAN address, no wan_ip to pin to (rigcfg.n_features adds no snat for shared-ha)")
+        return
+    res, want = (RES, VIP) if me == "cli1" else ("192.168.88.50", L.SPARES[0])
+    j = L.http_json(WEB, 8081, ns=NS, src=res)
+    t.rec("N7.snat-to", "PASS" if (j or {}).get("client") == want else "FAIL", f"R-NAT-2: {res} to {WEB} (matches `to`) is seen by cliw as {(j or {}).get('client')} (want {want})")
+    import socket
+    with L.in_ns(NS):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(3)
+        try:
+            s.bind((res, rigcfg.N_STATIC_PORT))
+            s.sendto(b"n7", (WEB, 9001))
+            got = s.recv(2048).decode(errors="replace")
+        except OSError as ex:
+            got = f"error {ex}"
+        finally:
+            s.close()
+    t.rec("N7.static-port.flow", "PASS" if got.startswith("cliw") else "FAIL", f"udp {res}:{rigcfg.N_STATIC_PORT} -> {WEB}:9001 answered: {got[:60]!r}")
+
+
+def n7_dut(ctx):
+    """R-NAT-3 on the DUT (the master and the single): conntrack shows the source port kept; R-RT-1/2: the route is in the table and carries a ping."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    res = RES if me in ("hosta", "hostb") else "192.168.88.50"
+    master = me in ("hosta", "hostc")
+    if not SA and master:
+        if L.sh("command -v conntrack")[0] != 0:
+            t.skip("N7.static-port", "no conntrack tool on the node")
+        else:
+            out = L.sh(f"conntrack -L -p udp -s {res} 2>/dev/null")[1]
+            kept = static_port_kept(out, res, rigcfg.N_STATIC_PORT)
+            t.rec("N7.static-port", "PASS" if kept else "FAIL", f"R-NAT-3 (Q-FW-10): the SNAT kept source port {rigcfg.N_STATIC_PORT} (reply tuple dport): {kept}; {out.strip().splitlines()[:1]}")
+    rt = L.sh(f"ip route show {rigcfg.N_ROUTE_TO}")[1]
+    t.rec("N7.route", "PASS" if f"via {res}" in rt else "FAIL", f"R-RT-2: {me} has the route {rigcfg.N_ROUTE_TO} via {res} (on both nodes of a pair): {rt!r}")
+    rc, out = L.sh(f"ping -c 3 -W 2 {rigcfg.N_ROUTE_HOST}", timeout=20)
+    t.rec("N7.route-ping", "PASS" if rc == 0 else "FAIL", f"R-RT-1: {me} reaches {rigcfg.N_ROUTE_HOST} behind the LAN client through the route: rc={rc} {out.strip().splitlines()[-1:]}")
+
+
+def n7_clean(ctx):
+    L.sh(f"ip addr del {rigcfg.N_ROUTE_HOST}/24 dev lo 2>/dev/null", ns=NS)
+
+
+# ------------------------------------------------------------------ N8: the remote CLI (Q-REMOTE-1)
+def n8_precondition_dut():
+    """Why the forced-command setup cannot be done safely on this node, or ''."""
+    if L.sh("systemctl is-active sshd.service")[1].strip() != "active":
+        return "sshd is not active on hosta (the rig reaches nodes through the runner, not ssh): no forced-command key can be tried"
+    if not os.path.exists(SOCK):
+        return f"{SOCK} does not exist: no `dmzd serve` runs on the rig node"
+    if not os.path.exists(os.path.join(L.HOME_DIR, "bin", "dmzd")):
+        return "the staged dmzd binary is missing"
+    return ""
+
+
+def n8_key(ctx):
+    """cliw: a key pair for each scope; the public halves go to hosta through the coordinator."""
+    t = ctx.t
+    if L.sh("command -v ssh ssh-keygen")[0] != 0:
+        W.kv_put(ctx, "n8.pub", {"skip": "no ssh client on cliw"})
+        return
+    os.makedirs(N8_DIR, exist_ok=True)
+    pubs = {}
+    for name in ("rig-read", "rig-plan"):
+        L.sh(f"rm -f {N8_DIR}/{name} {N8_DIR}/{name}.pub; ssh-keygen -q -t ed25519 -N '' -f {N8_DIR}/{name} -C {name}")
+        pubs[name] = open(f"{N8_DIR}/{name}.pub").read().strip()
+    W.kv_put(ctx, "n8.pub", pubs)
+
+
+def n8_auth(ctx):
+    t = ctx.t
+    if ctx.node != "hosta":
+        return
+    why = n8_precondition_dut()
+    pubs = W.kv_get(ctx, "n8.pub", 60) or {}
+    if why or "skip" in pubs or not pubs:
+        why = why or pubs.get("skip") or "no key from cliw"
+        W.kv_put(ctx, "n8.state", {"skip": why})
+        t.skip("N8.setup", why)
+        return
+    dmzd = os.path.join(L.HOME_DIR, "bin", "dmzd")
+    os.makedirs("/root/.ssh", mode=0o700, exist_ok=True)
+    keys = "/root/.ssh/authorized_keys"
+    L.sh(f"cp -p {keys} {N8_DIR}.authorized_keys.orig 2>/dev/null; touch {keys}")
+    with open(keys, "a") as fh:
+        for name, scope in (("rig-read", "read"), ("rig-plan", "plan")):
+            fh.write(f'command="{dmzd} proxy --scope {scope} --name {name}",restrict {pubs[name]}  {N8_MARK}\n')
+    scan = [ln for ln in L.sh("ssh-keyscan -t ed25519 127.0.0.1 2>/dev/null")[1].splitlines() if ln and not ln.startswith("#")]
+    W.kv_put(ctx, "n8.state", {"ok": True, "hostkey": scan[0].split(" ", 1)[1] if scan and " " in scan[0] else ""})
+    t.rec("N8.setup", "PASS", f"Q-REMOTE-1: two forced-command lines (scope read and plan) added to root's authorized_keys, marked {N8_MARK!r}")
+
+
+def n8_run(ctx):
+    t = ctx.t
+    if ctx.node != "cliw":
+        return
+    st = W.kv_get(ctx, "n8.state", 90) or {}
+    if st.get("skip") or not st.get("ok"):
+        t.skip("N8.remote", st.get("skip") or "the node did not set up the keys")
+        return
+    host = L.ip_of("hosta")
+    kh = os.path.expanduser("~/.ssh/known_hosts")
+    os.makedirs(os.path.dirname(kh), mode=0o700, exist_ok=True)
+    with open(kh, "a") as fh:
+        fh.write(f"{host} {st['hostkey']}\n")
+    ctl = L.dmzctl_argv()
+
+    def run(key, *args):
+        import subprocess
+        cp = subprocess.run(ctl + ["--host", f"root@{host}", "--identity", f"{N8_DIR}/{key}"] + list(args), capture_output=True, text=True, timeout=120, cwd=L.HOME_DIR, env=L.rig_env())
+        return cp.returncode, (cp.stdout + cp.stderr).strip()
+
+    rc, out = run("rig-read", "status")
+    t.rec("N8.read-status", "PASS" if rc == 0 else "FAIL", f"Q-REMOTE-1: dmzctl --host root@{host} status through the read key: rc={rc} {out[-120:]!r}")
+    rc, out = run("rig-read", "plan")
+    t.rec("N8.read-no-plan", "PASS" if scope_refused(rc, out, "read") else "FAIL", f"plan is refused for a read key with the scope message: rc={rc} {out[-200:]!r}")
+    rc, out = run("rig-read", "apply")
+    t.rec("N8.read-refused", "PASS" if scope_refused(rc, out, "read") else "FAIL", f"apply is refused for a read key with the scope message (never reaches dmzd): rc={rc} {out[-200:]!r}")
+    rc, out = run("rig-plan", "plan")
+    t.rec("N8.plan-plans", "PASS" if rc == 0 else "FAIL", f"the plan key can plan: rc={rc} {out[-120:]!r}")
+    rc, out = run("rig-plan", "apply")
+    t.rec("N8.plan-refused", "PASS" if scope_refused(rc, out, "plan") else "FAIL", f"the plan key cannot apply: rc={rc} {out[-200:]!r}")
+
+
+def n8_audit(ctx):
+    t = ctx.t
+    if ctx.node != "hosta":
+        return
+    st = W.kv_get(ctx, "n8.state", 5) or {}
+    if st.get("skip") or not st.get("ok"):
+        return
+    log = L.sh("cat /var/log/dmz/api-audit.log 2>/dev/null")[1]
+    for name in ("rig-read", "rig-plan"):
+        lines = audit_has(log, name)
+        t.rec(f"N8.audit.{name}", "PASS" if lines else "FAIL", f"the audit log names the key ssh:{name}: {len(lines)} line(s) {lines[-1:][0][-140:] if lines else ''!r}")
+
+
+def n8_clean(ctx):
+    if ctx.node == "hosta":
+        L.sh(f"grep -v '{N8_MARK}' /root/.ssh/authorized_keys > /root/.ssh/authorized_keys.n8 2>/dev/null; "
+             f"cat /root/.ssh/authorized_keys.n8 > /root/.ssh/authorized_keys 2>/dev/null; rm -f /root/.ssh/authorized_keys.n8")
+    elif ctx.node == "cliw":
+        L.sh(f"sed -i '/^{L.ip_of('hosta')} /d' ~/.ssh/known_hosts 2>/dev/null; rm -rf {N8_DIR}")
+
+
+# ------------------------------------------------------------------ N9: dmzd-tools (Q-PKG-4)
+def n9(ctx):
+    t = ctx.t
+    if ctx.node != "cliw":
+        return
+    with open(os.path.join(L.ROOT, "packaging", "arch", "PKGBUILD")) as fh:
+        dep, only_ssh = pkg_depends(fh.read())
+    t.rec("N9.dmzd-depends", "PASS" if dep else "FAIL", "Q-PKG-4: package_dmzd depends on dmzd-tools (packaging/arch/PKGBUILD)")
+    t.rec("N9.tools-alone", "PASS" if only_ssh else "FAIL", "Q-PKG-4: dmzd-tools depends on openssh only, so it installs alone")
+    pkgs = sorted(f for f in (os.listdir(PKG_DIR) if os.path.isdir(PKG_DIR) else []) if f.startswith("dmzd-tools-") and f.endswith(".pkg.tar.zst"))
+    if not pkgs or L.sh("command -v pacman")[0] != 0:
+        t.skip("N9.install", f"no built dmzd-tools package staged in {PKG_DIR} (the CI package build of Q-PKG-4 is still an open action) or no pacman on cliw: not installed")
+        return
+    if L.sh("pacman -Qq dmzd 2>/dev/null")[0] == 0:
+        t.skip("N9.install", "dmzd is installed on cliw: the tools-alone install cannot be shown here")
+        return
+    rc, out = L.sh(f"pacman -U --noconfirm {PKG_DIR}/{pkgs[-1]}", timeout=300)
+    try:
+        t.rec("N9.install", "PASS" if rc == 0 else "FAIL", f"dmzd-tools installed alone on cliw: rc={rc} {out[-120:]!r}")
+        rc, out = L.sh("/usr/bin/dmzctl --version")
+        t.rec("N9.version", "PASS" if rc == 0 and re.search(r"\d+\.\d+\.\d+", out) else "FAIL", f"dmzctl --version: {out!r}")
+        t.rec("N9.skill", "PASS" if os.path.isdir("/usr/share/dmzd-tools/skills/dmzd-gateway") else "FAIL", "/usr/share/dmzd-tools/skills/dmzd-gateway exists")
+        t.rec("N9.no-daemon", "PASS" if L.sh("pacman -Qq dmzd 2>/dev/null")[0] != 0 else "FAIL", "the daemon package was not pulled in")
+    finally:
+        L.sh("pacman -R --noconfirm dmzd-tools", timeout=120)
+
+
+# ------------------------------------------------------------------ the end
+def c_end(ctx):
+    """The LAN client: the leases of the phase are released."""
+    for k in ("n2", "n3s", "n3a", "n3b", "n4", "n6"):
+        release(ctx.data.get(k))
+    ctx.t.rec("final.released", "PASS", f"{ctx.node}: the phase's test leases are released")
+
+
+def d_end(ctx):
+    """Both nodes: services up; the cleanup jobs roll the nodes back."""
+    t = ctx.t
+    L.sh("systemctl start kea-dhcp4 dnsdist 2>/dev/null")
+    t.rec("final.services", "PASS" if W.svc("dnsdist") and W.svc(NAMES_UNIT) else "FAIL", f"{ctx.node}: dnsdist and {NAMES_UNIT} active")
+
+
+def blocks(sa=None):
+    sa = SA if sa is None else sa
+    B_ = []
+    if sa:
+        B_ += [Block("sw0", {"hostb": W.sw0, "cliw": W.sw0}, timeout=300),
+               G("fixture", {"cliw": W.w_fixture}, 300),
+               G("apply", {"hosta": n_apply, "hostb": n_apply, "cliw": W.w_prep}, 1500),
+               G("sw1", {"hosta": W.d_sw1, "hostb": W.d_sw1, "cliw": W.w_sw1}, 600),
+               G("clients", {"cli1": n_clients}, 420),
+               G("settle", {"hosta": settle("N.pre"), "hostb": settle("N.pre")}, 420)]
+    else:
+        B_ += [Block("gate0", {"cliw": gate0}, timeout=60),
+               G("apply", {"hosta": n_apply, "hostb": n_apply, "hostc": s_apply, "cliw": B.w_prep}, 1500),
+               G("haup", {"hosta": n_haup, "hostb": n_haup}, 300),
+               G("clients", {"cli1": n_clients, "cli2": n_clients}, 420)]
+    B_ += [
+        G("dnsup", pair(n_dnsup), 240),
+        G("n1", pair(n1), 300),
+        G("n1-after", pair(n1_after), 900),
+        G("n2-pre", pair(n2_pre), 60),
+        G("n2-lease", {"cli1": n2_lease}, 180),
+        G("n2-mid", pair(n2_mid), 120),
+        G("n2-renew", {"cli1": n2_renew}, 60),
+        G("n2-hash", pair(n2_hash), 180),
+        G("n3-static", {"cli1": n3_static}, 180),
+        G("n3-dup", {"cli1": n3_dup}, 240),
+        G("n3-check", pair(n3_check), 180),
+        G("n4-pre", pair(n4_pre), 60),
+        G("n4-probe", {"cli1": n4_probe}, 120),
+        G("n4-fail", pair(n4_fail), 180),
+        G("n4-after", {"cli1": n4_after}, 240),
+        G("n4-back", pair(n4_back), 420),
+        G("n4-stop", {"cli1": n4_stop}, 180),
+        G("n4-hash", pair(n4_hash), 180),
+        G("n5-kea", {"hosta": n5_run("N5.kea", act_kea)}, 300),
+        G("n5-dmzd", {"hosta": n5_run("N5.dmzd", act_dmzd)}, 300),
+        G("n5-kill", {"hosta": n5_run("N5.kill", act_kill)}, 300),
+        G("n6-lease", {"cli1": n6_lease}, 120),
+        G("n6-stop", pair(n6_stop), 60),
+        G("n6-resolve", {"cli1": n6_resolve}, 120),
+        G("n6-start", pair(n6_start), 90),
+        G("n7-prep", {"cli1": n7_prep, "cli2": n7_prep}, 60),
+        G("n7-wan", {"cliw": n7_wan}, 180),
+        G("n7-snat", {"cli1": n7_snat, "cli2": n7_snat}, 120),
+        G("n7-dut", {"hosta": n7_dut, "hostb": n7_dut, "hostc": n7_dut}, 180),
+        G("n7-clean", {"cli1": n7_clean, "cli2": n7_clean}, 60),
+        G("n8-key", {"cliw": n8_key}, 90),
+        G("n8-auth", {"hosta": n8_auth}, 120),
+        G("n8-run", {"cliw": n8_run}, 300),
+        G("n8-audit", {"hosta": n8_audit}, 60),
+        G("n8-clean", {"hosta": n8_clean, "cliw": n8_clean}, 60),
+        G("n9", {"cliw": n9}, 420),
+        G("final", {"hosta": d_end, "hostb": d_end, "cli1": c_end}, 120),
+    ]
+    if sa:                                                              # the sa rig has no hostc and cli2
+        for b in B_:
+            b.funcs = {k: f for k, f in b.funcs.items() if k not in ("hostc", "cli2")}
+    return B_

@@ -86,3 +86,27 @@ all three too). Dispatch (after asking the owner, docs/RIG-ACCESS.md): `python3 
 | L7 | the HA interface has `addr_gen_mode` 0, `accept_ra` 0, `forwarding` 0, IPv6 on (Q-CFG-4, automatic) |
 
 No rig is needed for the wiring, the config and the judges: `python3 -m unittest tests.test_rig_suite.PhaseL` (also part of `make check`).
+
+## Phase N: the new features of 1.24 (R-DNSN, Q-HA-11, R-NAT, R-RT, Q-REMOTE-1, Q-PKG-4)
+
+`tests/rig/suite_n.py`; plan and stages in [RIG-CAMPAIGN-2026-11.md](RIG-CAMPAIGN-2026-11.md). Ids `N.<n>.*`. Configs are schema v2 documents from `rigcfg.n_pair` (the pair) and `rigcfg.n_single`
+(hostc): `lan.dns.register_leases` and `advertise_peer`, a static override (`dns.overrides.hosts`), a forward with `from`, an SNAT with `to`, a `static_ports` rule and a route via the LAN client
+(R-RT-1 needs the next hop inside a LAN zone, so the network "behind" the router is `172.30.99.0/24` on cli1's/cli2's `lo`, not behind cliw). Every one passes the real `dmzctl validate`.
+
+- `rig-suite.yml`, `phases: N` (6 nodes): the vip-ha pair hosta+hostb with cli1, and the single hostc with cli2 (N7 only), cliw as the WAN client.
+- `rig-sa-suite.yml`, `phases: N` (4 nodes): the shared-ha pair behind the fake ISP (phase W's `sw0`, `fixture`, `sw1` blocks, manual takeback), cli1, cliw.
+- Dispatch only after asking the owner (docs/RIG-ACCESS.md): `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: N; he: off"`.
+
+| Id | What | Judged by | Where |
+|---|---|---|---|
+| N1 | zone sync (Q-HA-11, AL-HA-14) | `dmzctl validate --peer`: equal zones and a differing `lan.address` rc 0; a changed reservation rc 1 naming `zone ens19, dhcp`. With a peer API: `dmzctl doctor --json` has a defect finding `ha.zones ens19` with alert AL-HA-14 (exit 2) on both nodes, `POST /v1/sync/push` on the master reports `zone_diff` with `dhcp`, then no AL-HA-14 and equal hashes | offline half everywhere; doctor and push half **SKIP** until the rig has `admin.peer` (overlay, token, certificate pin) |
+| N2 | new lease (R-DNSN-1..4) | the hostname resolves via the master's dnsdist within 5 s; `dmzctl dns status` reload counter is unchanged 5 s after a renewal; the table row exists on the standby; the table hash (`dns status`) is equal on both nodes (published on the coordinator) | pair |
+| N3 | static beats dynamic (R-DNSN-2) | a lease for a client that sends the static name's hostname leaves the static address (query and `dns leases` source `static`); two MACs with one hostname 3.5 s apart: the later one resolves and is in both nodes' tables; `superseded` is at least 1 | pair |
+| N4 | soft failover and failback (R-DNSN-5) | `dmzctl ha failover --wait 20` on hosta; each name resolves at the new master within 10 s; a lease from the new master resolves; `ha maintenance off` (vip) or `settle` (sa) for the failback; a resolver thread (0.5 s) shows no NXDOMAIN or wrong answer and no silence over 10 s; the returned node's own dnsdist answers the lease handed out meanwhile; hashes converge. L-HA-1 (did the standby's hook fire) is recorded as an info line | pair |
+| N5 | guards (R-DNSN-4) | on the master: `kea-dhcp4` restarted, `dmz-dnsnames` restarted, `dmz-dnsnames` SIGKILLed (systemd restarts it after 3 s): no name lost from `dns leases`, the table hash unchanged, the lease name still in the table | pair |
+| N6 | `advertise_peer` (R-DNSN-6) | the lease's option 6 is exactly the VIP then both real LAN addresses; with the master's dnsdist stopped, the resolver list is answered by hostb's real address | pair |
+| N7 | NAT and routes (R-NAT-1..3, R-RT-1, 2) | cliw to the VIP/hostc on tcp/8090: allowed from cliw's address, dropped from a spare address (`from`); the forward without `from` still works; cliw sees the client as the VIP (pair) or the spare WAN address (single) for destination cliw (`to`); a udp flow from source port 5060 shows `dport=5060` in the reply tuple of `conntrack -L` (kept port); `ip route show 172.30.99.0/24` via the client on both pair nodes and hostc, and `ping` of 172.30.99.1 from each | main rig: all; sa rig: route only (the other checks are **SKIP**: the fake ISP segment has no second source address and one DHCP WAN address) |
+| N8 | remote CLI (Q-REMOTE-1) | cliw: `dmzctl --host root@hosta --identity KEY status` works with a `--scope read` forced-command key; `plan` and `apply` are refused with `scope read ... not enough`; the plan key plans and is refused `apply`; `/var/log/dmz/api-audit.log` has `ssh:rig-read` and `ssh:rig-plan`. Keys are added to root's `authorized_keys` with a marker line and removed again | **SKIP** unless sshd and `/run/dmz/dmzd.sock` exist on hosta (the rig reaches nodes through the runner, not ssh) |
+| N9 | `dmzd-tools` (Q-PKG-4) | `packaging/arch/PKGBUILD`: `package_dmzd` depends on `dmzd-tools`, `dmzd-tools` depends on `openssh` only; with a staged package in `/var/lib/dmz-rig/pkg`: `pacman -U` alone on cliw, `dmzctl --version`, the skill directory, no `dmzd` package; removed afterwards | static half always; install half **SKIP** until CI stages built packages (the open action of Q-PKG-4) |
+
+No rig is needed for the wiring, the configs and the judges: `python3 -m unittest tests.test_rig_suite.PhaseN`.

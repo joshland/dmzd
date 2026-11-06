@@ -30,7 +30,7 @@ class Modules(unittest.TestCase):
     run, so a typo in it (run 76: an IndentationError in suite_v.py, untouched by two runs that did not select phase V) would
     otherwise surface only when that phase is next run, on the rig."""
 
-    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_x", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_n", "suite_x", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
 
     def test_every_phase_module_has_the_runner_interface(self):
         """suite.py calls m.blocks() and m.PARTNERS for the phase it loads (run 22: suite_s had no PARTNERS and all four jobs died)."""
@@ -725,3 +725,210 @@ class PhaseL(unittest.TestCase):
         self.assertIn("meta nfproto ipv4 oifname \"ens20\" drop", SL.V4_CUT)
         self.assertIn("meta nfproto ipv6 udp dport 7946 oifname", SL.LL_CUT)
         self.assertNotIn("ens18", SL.LL_CUT + SL.V4_CUT)
+
+
+class PhaseN(unittest.TestCase):
+    """Phase N (the new features of 1.24, docs/RIG-CAMPAIGN-2026-11.md): wiring, the v2 configs and the pure judges its blocks use. No rig needed."""
+
+    MACS = PhaseW.MACS
+    STATUS = ("node             rig-hosta\ntable hash       " + "ab" * 32 + "\nnames            3 (ledger: 4 records, 3 active, 1 superseded)\n"
+              "kea              up, 7 reconciles, last 12s ago (vrrp), 2 empty replies held\ndnsdist reloads  5 ok, 1 failed, one pending\n"
+              "ledger           2 unreadable lines were skipped on the last start\n")
+
+    def test_wired_in_everywhere(self):
+        import suite_n
+        self.assertEqual(suite.PHASE_NODES["N"], ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"])
+        self.assertEqual(suite.SA_PHASE_NODES["N"], ["hosta", "hostb", "cli1", "cliw"])
+        self.assertIs(suite.load_phase("N"), suite_n)
+        self.assertIn("  n-hostc:", genwf.build())
+        self.assertNotIn("  n-hostc:", self.sa_workflow())
+        self.assertIn("  n-hostb:", self.sa_workflow())
+        for sa in (False, True):
+            bl = suite_n.blocks(sa)
+            names = [b.name for b in bl]
+            self.assertEqual(len(names), len(set(names)), sa)
+            nodes = suite.SA_PHASE_NODES["N"] if sa else suite.PHASE_NODES["N"]
+            for b in bl:
+                for k in b.funcs:
+                    self.assertTrue(k in nodes, (sa, b.name, k))
+        self.assertEqual([b.name for b in suite_n.blocks(True)][:3], ["sw0", "fixture", "apply"])
+        self.assertEqual([b.name for b in suite_n.blocks(False)][:2], ["gate0", "apply"])
+
+    @staticmethod
+    def sa_workflow():
+        old = (genwf.PROFILE, genwf.COORD_ADDR)
+        import rigprofile
+        try:
+            genwf.PROFILE = "sa"
+            rigprofile.PROFILE, genwf.COORD_ADDR = "sa", rigprofile.load_net("sa")["nodes"]["cliw"]["ens18"].split("/")[0]
+            return genwf.build()
+        finally:
+            genwf.PROFILE, genwf.COORD_ADDR = old
+            rigprofile.PROFILE = ""
+
+    def test_every_check_cites_a_requirement(self):
+        """Each N.<n> check names its requirement id (R-DNSN, Q-HA-11, R-NAT, R-RT, Q-REMOTE-1, Q-PKG-4) in its text."""
+        import re
+        import suite_n
+        src = open(os.path.join(RIG, "suite_n.py")).read()
+        ids = set(re.findall(r'"(N\d\.[A-Za-z0-9.{}_-]+)"', src))
+        for n in range(1, 10):
+            self.assertTrue([i for i in ids if i.startswith(f"N{n}.")], f"N{n} has no check")
+        self.assertTrue(re.search(r"R-DNSN-\d", src) and "Q-HA-11" in src and "R-NAT-1" in src and "R-RT-1" in src and "Q-REMOTE-1" in src and "Q-PKG-4" in src)
+        self.assertEqual(suite_n.RESOLVE_LIMIT, 5.0)
+        self.assertEqual(suite_n.FAILOVER_LIMIT, 10.0)
+
+    def test_configs_are_v2_with_the_features(self):
+        for shared in (False, True):
+            for n in ("hosta", "hostb"):
+                c = rigcfg.n_pair(n, self.MACS, shared=shared)
+                self.assertEqual(c["schema_version"], 2)
+                self.assertTrue(c["lan"]["dns"]["register_leases"] and c["lan"]["dns"]["advertise_peer"])
+                self.assertIn("peer_lan", c["ha"])
+                self.assertEqual(c["dns"]["overrides"]["hosts"][0]["name"], rigcfg.N_STATIC_NAME)
+                fwd = [f for f in c["firewall"]["port_forwards"] if f["port"] == rigcfg.N_FWD_PORT][0]
+                self.assertEqual(fwd["from"], rigcfg.N_FWD_FROM)
+                self.assertEqual(c["routes"][0]["to"], rigcfg.N_ROUTE_TO)
+                self.assertEqual(c["routes"][0]["via"], "192.168.17.50")
+                snat = c["firewall"]["snat"]
+                self.assertEqual(bool(snat), not shared)           # shared-ha has no wan_ip to pin to
+        vip = rigcfg.n_pair("hosta", self.MACS)
+        self.assertEqual(vip["firewall"]["snat"][0]["to"], f"{L.COORD_HOST}/32")
+        self.assertTrue(vip["firewall"]["snat"][1]["static_ports"] and vip["firewall"]["snat"][1]["ports"] == [rigcfg.N_STATIC_PORT])
+        single = rigcfg.n_single("hostc", self.MACS)
+        self.assertNotIn("ha", single)
+        self.assertEqual(single["routes"][0]["via"], "192.168.88.50")
+        self.assertNotIn("advertise_peer", single["lan"]["dns"])
+        self.assertEqual(single["wan"]["secondary"], [f"{L.SPARES[0]}/24"])
+        labels = [lb for lb, _, _ in rigcfg.all_configs()]
+        for lb in ("n-vip-hosta", "n-vip-hostb", "n-shared-hosta", "n-shared-hostb", "n-single-hostc"):
+            self.assertIn(lb, labels)
+
+    def test_configs_pass_the_validator(self):
+        """The real dmzctl validates every phase N config (skipped when go is not installed)."""
+        if not shutil.which("go"):
+            self.skipTest("no go toolchain")
+        import yaml
+        tmp = tempfile.mkdtemp()
+        try:
+            exe = os.path.join(tmp, "dmzctl")
+            cp = subprocess.run(["go", "build", "-o", exe, "./cmd/dmzctl"], cwd=ROOT, capture_output=True, text=True)
+            if cp.returncode:
+                self.skipTest("dmzctl does not build here: " + cp.stderr[-200:])
+            for label, node, cfg in rigcfg.all_configs():
+                if not label.startswith("n-"):
+                    continue
+                f = os.path.join(tmp, label + ".yml")
+                with open(f, "w") as fh:
+                    yaml.safe_dump(cfg, fh, sort_keys=False)
+                r = subprocess.run([exe, "-c", f, "validate"], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, (label, r.stdout + r.stderr))
+            # Q-HA-11 on the pair's two files: equal zones pass, a changed reservation is refused naming zone and key
+            import copy
+            a, b = rigcfg.n_pair("hosta", self.MACS), rigcfg.n_pair("hostb", self.MACS)
+            b2 = copy.deepcopy(b)
+            b2["lan"]["dhcp"]["reservations"][0]["ip"] = "192.168.17.51"
+            fs = {}
+            for k, c in (("a", a), ("b", b), ("b2", b2)):
+                fs[k] = os.path.join(tmp, k + ".yml")
+                with open(fs[k], "w") as fh:
+                    yaml.safe_dump(c, fh, sort_keys=False)
+            r = subprocess.run([exe, "validate", "--peer", fs["b"], fs["a"]], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            r = subprocess.run([exe, "validate", "--peer", fs["b2"], fs["a"]], capture_output=True, text=True)
+            import suite_n
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(("ens19", "dhcp"), suite_n.diff_names(r.stderr))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_dns_status_and_leases(self):
+        import suite_n as N
+        st = N.dns_status(self.STATUS)
+        self.assertEqual((st["node"], st["hash"], st["names"], st["records"], st["active"], st["superseded"]), ("rig-hosta", "ab" * 32, 3, 4, 3, 1))
+        self.assertEqual((st["kea"], st["reconciles"], st["reason"], st["empty_held"], st["reloads"], st["reload_failures"], st["recovered"]), ("up", 7, "vrrp", 2, 5, 1, 2))
+        self.assertIsNone(N.dns_status("no daemon")["hash"])
+        rows = N.lease_rows("NAME                  ADDRESS         ZONE   SOURCE  EXPIRES\nn2host.iso1.test  192.168.17.101  ens19  fw-a  9m0s\nn3static.iso1.test  192.0.2.93  ens19  static  0s\n")
+        self.assertEqual([r["source"] for r in rows], ["fw-a", "static"])
+        self.assertEqual(N.row_of(rows, "n2host")["address"], "192.168.17.101")
+        self.assertIsNone(N.row_of(rows, "nobody"))
+        self.assertEqual(N.lease_rows("no lease names\n"), [])
+
+    def test_option6(self):
+        import suite_n as N
+        self.assertTrue(N.option6_ok(["192.168.17.1", "192.168.17.2", "192.168.17.3"], "192.168.17.1", ["192.168.17.3", "192.168.17.2"])[0])
+        self.assertFalse(N.option6_ok(["192.168.17.1"], "192.168.17.1", ["192.168.17.2", "192.168.17.3"])[0])
+        self.assertFalse(N.option6_ok(["192.168.17.2", "192.168.17.1", "192.168.17.3"], "192.168.17.1", ["192.168.17.2", "192.168.17.3"])[0])
+        self.assertEqual(N.answered_by([("a", "TIMEOUT"), ("b", "REFUSED"), ("c", "NOERROR")]), "c")
+        self.assertIsNone(N.answered_by([("a", "TIMEOUT")]))
+
+    def test_doctor_judges(self):
+        import json
+        import suite_n as N
+        ok = {"check": "ha.zones", "level": "ok", "text": "the shared zone keys equal the peer's"}
+        warn = {"check": "ha.zones", "level": "warn", "text": "the shared zone keys were not compared with the peer (no peer client)"}
+        bad = {"check": "ha.zones ens19", "level": "defect", "alert": "AL-HA-14", "text": "zone ens19, dhcp: here a, peer b. Make them equal"}
+        ex, fs = N.doctor_findings(json.dumps({"exit": 2, "findings": [bad, ok]}))
+        self.assertEqual(ex, 2)
+        self.assertEqual(len(N.zone_defects(fs)), 1)
+        self.assertTrue(N.peer_compared(fs))
+        self.assertFalse(N.peer_compared([warn]))
+        self.assertFalse(N.peer_compared([{"check": "config", "level": "ok", "text": "valid"}]))
+        self.assertTrue(N.peer_compared([ok]))
+        self.assertEqual(N.doctor_findings("garbage"), (None, []))
+        self.assertEqual(N.diff_names("  - zone ens19, dhcp: here x, peer y\n  - zone lan1, domain: here x, peer y"), [("ens19", "dhcp"), ("lan1", "domain")])
+
+    def test_never_vanish(self):
+        import suite_n as N
+        ok = [(i * 0.5, "ok") for i in range(20)]
+        self.assertTrue(N.never_vanish(ok)[0])
+        gap = [(0, "ok"), (1, "timeout"), (4, "timeout"), (5, "ok")]
+        self.assertTrue(N.never_vanish(gap, 0.5)[0])
+        self.assertFalse(N.never_vanish([(0, "ok"), (1, "timeout"), (13, "timeout"), (14, "ok")], 0.5)[0])
+        self.assertFalse(N.never_vanish([(0, "ok"), (1, "nx"), (2, "ok")])[0])
+        self.assertFalse(N.never_vanish([])[0])
+        self.assertEqual(N.longest_bad_span([(0, "ok"), (1, "timeout"), (3, "timeout"), (4, "ok"), (5, "timeout")], interval=0.5), 2.5)
+
+    def test_static_port(self):
+        import suite_n as N
+        kept = "udp 17 28 src=192.168.17.50 dst=10.77.5.165 sport=5060 dport=9001 src=10.77.5.165 dst=10.77.5.170 sport=9001 dport=5060 [ASSURED]"
+        moved = "udp 17 28 src=192.168.17.50 dst=10.77.5.165 sport=5060 dport=9001 src=10.77.5.165 dst=10.77.5.170 sport=9001 dport=41234"
+        self.assertTrue(N.static_port_kept(kept, "192.168.17.50", 5060))
+        self.assertFalse(N.static_port_kept(moved, "192.168.17.50", 5060))
+        self.assertIsNone(N.static_port_kept("", "192.168.17.50", 5060))
+        self.assertIsNone(N.static_port_kept(kept, "192.168.17.99", 5060))
+
+    def test_remote_judges(self):
+        import suite_n as N
+        msg = "dmzctl: this key's scope read is not enough for POST /v1/apply (needs apply)"
+        self.assertTrue(N.scope_refused(1, msg, "read"))
+        self.assertFalse(N.scope_refused(0, msg, "read"))
+        self.assertFalse(N.scope_refused(1, "ssh to x failed", "read"))
+        self.assertFalse(N.scope_refused(1, msg, "plan"))
+        log = "2026-11-06 ssh:rig-read GET /v1/status 200\n2026-11-06 ssh:rig-plan POST /v1/apply 403\n"
+        self.assertEqual(len(N.audit_has(log, "rig-plan")), 1)
+        self.assertEqual(N.audit_has(log, "nobody"), [])
+
+    def test_packaging_judge_on_the_real_pkgbuild(self):
+        import suite_n as N
+        with open(os.path.join(ROOT, "packaging", "arch", "PKGBUILD")) as fh:
+            dep, only_ssh = N.pkg_depends(fh.read())
+        self.assertTrue(dep, "package_dmzd must depend on dmzd-tools (Q-PKG-4)")
+        self.assertTrue(only_ssh, "dmzd-tools depends on openssh only (Q-PKG-4)")
+        self.assertEqual(N.pkg_depends("package_dmzd-tools() {\n  depends=(openssh glibc)\n}\npackage_dmzd() {\n  depends=(x)\n}\n"), (False, False))
+
+    def test_skips_are_decided_before_any_risky_step(self):
+        """N8 and N9 are SKIP, never a guess, when their precondition is missing (no sshd, no dmzd serve, no staged package)."""
+        import suite_n as N
+        with mock.patch.object(N.L, "sh", return_value=(3, "inactive")):
+            self.assertIn("sshd is not active", N.n8_precondition_dut())
+        with mock.patch.object(N.L, "sh", return_value=(0, "active")), mock.patch.object(N.os.path, "exists", return_value=False):
+            self.assertIn("does not exist", N.n8_precondition_dut())
+        t = L.Tests("N", "cliw")
+        ctx = L.Ctx("N", "cliw", t, None, {})
+        with mock.patch.object(N, "PKG_DIR", "/nonexistent"), mock.patch.object(N.L, "sh", return_value=(1, "")), mock.patch("builtins.print"):
+            N.n9(ctx)
+        res = dict(t.results)
+        self.assertEqual(res["N9.install"], "SKIP")
+        self.assertEqual(res["N9.dmzd-depends"], "PASS")
+        self.assertEqual(res["N9.tools-alone"], "PASS")

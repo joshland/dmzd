@@ -2,8 +2,8 @@
 """The rig suite: multi-node test stories that run as parallel CI jobs and meet at barriers.
 
     suite.py coord-start | coord-stop             on cliw: the coordinator and test services
-    suite.py story   --phase A|B|C|V|W|S|L --node NODE  run this node's part of a phase
-    suite.py cleanup --phase A|B|C|V|W|S|L --node NODE   roll the node back (DUT) or restore it (client)
+    suite.py story   --phase A|B|C|V|W|S|L|N --node NODE  run this node's part of a phase
+    suite.py cleanup --phase A|B|C|V|W|S|L|N --node NODE   roll the node back (DUT) or restore it (client)
 
 A phase is a list of blocks (suitelib/blocks below). Every node walks the whole list in order; a block
 holds one function per node or role, and all nodes meet at a barrier on the coordinator after each
@@ -18,6 +18,8 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     V  VLAN: hosta's LAN is VLAN 20 on ens19 (`links:`), cli1 is tagged on it (SPEC 9.1)
     W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address, SPEC 9.9, ids W.SW<n>.*)
     L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, `dmzctl ha pair`, wrong key, one path cut, all cut (rig-sa-suite.yml, ids L.<n>)
+    N  New features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md): zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools
+       (rig-suite.yml: vip-ha pair + single; rig-sa-suite.yml: shared-ha pair; ids N.<n>.*)
     X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
 """
 import argparse
@@ -43,7 +45,10 @@ PHASE_NODES = {
     "W": ["hosta", "hostb", "cli1", "cliw"],
     "S": ["hosta", "hostb", "cli1", "cliw"],
     "L": ["hosta", "hostb", "cli1", "cliw"],
+    "N": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],
 }
+# Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
+SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"]}
 # Phases that run on the cross-rig profile (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml); not part of rig-suite.yml, so PHASE_NODES keeps
 # agreeing with genwf.PHASES.
 XRIG_PHASE_NODES = {
@@ -56,6 +61,13 @@ MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa
                     "P": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
                     "Q": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]}
 ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES}
+
+
+def phase_nodes(phase):
+    """The nodes that meet at the barriers of a phase on this rig (the sa profile has fewer nodes in phase N)."""
+    if os.environ.get("DMZ_RIG_PROFILE") == "sa" and phase in SA_PHASE_NODES:
+        return SA_PHASE_NODES[phase]
+    return ALL_PHASE_NODES[phase]
 
 
 def selected_phases():
@@ -95,7 +107,7 @@ def run_phase(phase, node, blocks, partners):
     if only:
         blocks = [b for b in blocks if b.name in only]
         print(f"== only these blocks: {[b.name for b in blocks]}", flush=True)
-    nodes = ALL_PHASE_NODES[phase]
+    nodes = phase_nodes(phase)
     sy = L.Sync(phase, node, nodes, t)
     ctx = Ctx(phase, node, t, sy, partners)
     role = role_of(node)
@@ -271,6 +283,8 @@ def load_phase(phase):
         import suite_s as m
     elif phase == "L":
         import suite_l as m
+    elif phase == "N":
+        import suite_n as m
     elif phase == "X":
         import suite_x as m
     elif phase == "M":
@@ -351,6 +365,7 @@ def cmd_cleanup(a):
         c.teardown_ns()
         t.run("cleanup.restored", c.restored)
     else:
+        L.sh(f"ip addr del {L.SPARES[3]}/24 dev ens18 2>/dev/null")                                                # phase N, the second source address
         L.sh("ip link del wgr0 2>/dev/null; ip link del wgi0 2>/dev/null; ip link del wgb0 2>/dev/null")
         L.sh("ip -6 addr del fd00:77::165/64 dev ens18 2>/dev/null; ip -6 route del fd00:20::/64 2>/dev/null")     # phase V, IPv6
         L.sh("ip link del rigfix 2>/dev/null; ip -6 addr del 2001:db8:6:ffff::1/128 dev lo 2>/dev/null")       # phase V, 6in4
