@@ -42,3 +42,4 @@ Option B: the lease-names daemon becomes part of dmzd (Go), not a companion pack
 - [ ] The interface work of LEASED-SPEC section 10 in dmzd: `leased.json` renderer, Kea hook entry, unit and permissions, `dmzctl dns leases` (needed in every option).
 - [ ] The daemon (A: package it; B: write it in Go with the Zig tests as oracle).
 - [ ] The rig blocks N7, N8 and the HA tests L-HA-1..5 (ask the owner before any dispatch).
+- [ ] Design of the state, precedence, triggers and HA behaviour: docs/design/dns-names.md (R-DNSN-1..7).

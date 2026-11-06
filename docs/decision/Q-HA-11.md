@@ -1,9 +1,9 @@
 ---
 id: Q-HA-11
 title: "DHCP and DNS-registration settings of a zone are not kept equal between the HA nodes"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-06
 decider: owner
 blocks: []
 spec: [formula:docs/spec/05-dhcp.md, formula:docs/spec/10-ha.md]
@@ -35,8 +35,10 @@ A with C as its safety net (the doctor check also catches a node that was not sy
 
 ## Decision
 
-Not decided.
+Owner (2026-11-06), on the DNS-names design: "for sane HA, we need to have consistent override behavior. The firewalls should stay in lock step as much as possible. If we have split dhcp entries, it will lead to confusion at each reconcile cycle."
+
+Option A with C, and stricter: the shared zone keys are synced, and the validator on a pair **refuses** a mismatch (not only a warning), since Kea HA needs equal subnets and pools and the DNS names depend on the same keys. The doctor check stays as the safety net. Design: docs/design/dns-names.md.
 
 ## Actions
 
-- [ ] Key-level zone sync, the doctor/alert check, tests with two documents that differ only in a reservation.
+- [ ] Key-level zone sync, the doctor/alert check, the pair validator refusal, tests with two documents that differ only in a reservation.

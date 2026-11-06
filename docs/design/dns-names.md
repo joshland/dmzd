@@ -1,0 +1,68 @@
+# DNS names daemon (dmzd, from leaselinkd's dmz-leased)
+
+Status: design, decided by Q-DNS-5 (port to Go, part of dmzd) and Q-HA-11 (zone settings shared on an HA pair). Ids: R-DNSN-n (new area; the
+formula's spec has no daemon). Oracle for behaviour: `../leaselinkd/docs/LEASED-SPEC.md` and its Zig tests.
+
+## Goal
+
+One central process per node owns the dynamic DNS overrides for dnsdist. Both nodes of an HA pair compute the same table from the same inputs, so the
+firewalls stay in lock step without a sync protocol between the daemons.
+
+## State (R-DNSN-1)
+
+dmzd keeps its own durable ledger (as leaselinkd does), one record per name:
+
+| Field | Meaning |
+|---|---|
+| name, address, mac | the override; mac may be empty for static records |
+| source | `static`, `fw-a` or `fw-b` (the node whose Kea granted the lease) |
+| seen | time the record was last confirmed (grant, renewal, reconcile) |
+| expires | lease expiry plus a grace window; empty for `static` |
+
+If Kea's lease metadata does not say which node granted a replicated lease, the source is `dynamic` with a `granted_by` field. Check against Kea first.
+
+## Precedence (R-DNSN-2)
+
+1. `static` (the shared `dns` overrides and the DHCP reservations of the shared zone config) is authoritative and never expires. A dynamic record cannot take
+   its name or its address.
+2. Dynamic records from either node live until their expiry window has passed.
+3. A name collision between dynamic records is won by the later `seen` (a renewal, or a new lease with that hostname, supersedes the older record whichever
+   node granted it). Ties break on the lower MAC, so both nodes choose the same winner. The loser is logged, kept as superseded, then removed.
+4. Name rules are the existing `LeaseNames` (single label, zone domain, sanitising, fixed names). They are identical on both nodes.
+5. A node that is down does not freeze its records: they expire on their own clocks.
+
+Same inputs and the same rules give the same table on both nodes (R-DNSN-3). The table has a canonical form and a hash.
+
+## Triggers (R-DNSN-4)
+
+Event-driven. The hook and the ledger are trusted; a full reconcile is a repair step, not a timer.
+
+- Hook: a lease commit, release or expiry appends to the ledger (fsync) and schedules a rebuild. Changes are debounced (1 to 2 s) and coalesced into one
+  table build and one dnsdist reload. A renewal that changes no name triggers no reload.
+- Full reconcile (read the lease list from the local Kea) only on: daemon start; a Kea/HA state change on this node (partner-down, takeover, sync complete,
+  restart); a VRRP master transition; `dmzctl dns reconcile`; and a safety net of about 15 minutes with random jitter, so the nodes never run it together.
+- Cheap drift check between events (about every 60 s): the ledger's active-lease count against Kea's own counter (`statistic-get`). Only a mismatch
+  escalates to a full read.
+- Empty-Kea guard: an empty or unreachable Kea never wipes the existing dynamic names.
+
+## HA behaviour (R-DNSN-5)
+
+- Leases replicate by Kea hot-standby (R-DHCP-7). The daemons never talk to each other.
+- Each node derives its table from its own Kea and the shared config. Whether the standby's hook fires for replicated leases is unverified (L-HA-1); the
+  state-change reconcile and the count check cover it either way.
+- Failover: VRRP and Kea state changes force an immediate full reconcile on the new master, so the table is right within seconds.
+- Failback: the returning node syncs its leases from its partner first; its start-up reconcile runs afterwards, behind the empty-Kea guard.
+- Each node publishes the table hash (`dmzctl dns status`, HA status). `dmzctl doctor` compares them; a mismatch is only alerted after it has lasted
+  longer than the grace period (about two safety-net periods), never auto-merged.
+
+## Standby as a backup resolver (R-DNSN-6)
+
+Per zone, off by default: `dns.advertise_peer: true`. DHCP option 6 then lists the VIP first and the peer's real LAN address second (vip-ha and shared-ha both
+have a LAN VIP, `ha.vip.lan`; the real addresses are each node's own `lan.address` and the peer's `ha.peer_lan`). Both real addresses are listed, never
+"master then backup", since the roles swap. Requires the shared zone settings (Q-HA-11) so Kea is configured the same on both nodes. The skill suggests it
+for every HA pair.
+
+## Interface work first (R-DNSN-7)
+
+`leased.json` renderer, the Kea `run_script` hook entry, the unit and permissions (`dns-client.lua` group), `dmzctl dns leases` using the daemon; see
+LEASED-SPEC section 9 and 10. Then the daemon, with the Zig cases as the oracle. Rig blocks N7, N8 and L-HA-1..5 need the owner's go-ahead.
