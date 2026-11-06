@@ -20,7 +20,11 @@ import (
 // LoadModel reads and validates the config of the command and resolves it. An invalid config is
 // `<path> is invalid:` followed by `  - <error>` lines, as a user error.
 func LoadModel(c *cli.Ctx, a *cli.Args) (*model.Model, error) {
-	path := c.ConfigPath(a)
+	return LoadModelAt(c.ConfigPath(a))
+}
+
+// LoadModelAt is LoadModel for the config at path (a positional FILE, say).
+func LoadModelAt(path string) (*model.Model, error) {
 	cfg, err := cli.LoadConfig(path)
 	if err != nil {
 		return nil, err

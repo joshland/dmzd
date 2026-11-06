@@ -1,0 +1,71 @@
+# Test fixture (not an example): schema v2 with two LAN zones on VLANs, static routes, internal OSPF with an md5 key file, port
+# forwards with sources and a target port, a SNAT pin with a destination, a 6in4 tunnel to a broker and a WireGuard tunnel with a
+# peer. The peer public key below is a fixture value: it must never reach the diagram (R-AI-6). The key files are paths only.
+schema_version: 2
+hostname: fw-r
+links:
+  - {name: trunk0, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:02"}}
+  - {name: v20, kind: vlan, parent: trunk0, id: 20}
+  - {name: v30, kind: vlan, parent: trunk0, id: 30}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9]
+  ipv6:
+    mode: tunnel
+    tunnel:
+      type: he
+      server_ipv4: 216.66.22.2
+      client_ipv6: "2001:470:1f0e:abc::2/64"
+      server_ipv6: "2001:470:1f0e:abc::1"
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}
+lan:
+  - name: office
+    link: v20
+    address: 10.20.0.1/24
+    dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+    dns: {enabled: true}
+  - name: guest
+    link: v30
+    address: 10.30.0.1/24
+    to_local: [dhcp, icmp]
+    dhcp: {enabled: false}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  port_forwards:
+    - {proto: tcp, port: 443, to: 10.20.0.21, to_port: 8443, from: [192.0.2.0/24]}
+    - {proto: udp, port: 5060, to: 10.30.0.5}
+  snat:
+    - {from: 10.30.0.0/24, wan_ip: 203.0.113.2, to: 198.51.100.0/24}
+routes:
+  - {to: 10.77.0.0/16, via: 10.20.0.254, metric: 100, name: core}
+routing:
+  router_id: 10.20.0.1
+  static: {export_routes: true}
+  ospf:
+    enabled: true
+    version: 2
+    areas:
+      - id: 0
+        interfaces:
+          - {name: v20, type: broadcast, auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf.v20.key}}
+    import: internal-in
+  filters:
+    - name: internal-in
+      default: reject
+      rules:
+        - {match: 10.0.0.0/8, or_longer: true, action: accept}
+vpn:
+  remote:
+    transit: 10.99.255.0/30
+    tunnels:
+      - name: roam
+        listen_port: 51820
+        address: 10.99.0.1/24
+        peers:
+          - {name: alice, ip: 10.99.0.2, public_key: "K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA="}

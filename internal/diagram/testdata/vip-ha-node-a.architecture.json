@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "fw-a",
+    "subtitle": "vip-ha",
+    "output": "fw-a.architecture.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow"
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 3
+  },
+  "components": [
+    {
+      "id": "internet",
+      "type": "external",
+      "label": "Internet",
+      "row": 0,
+      "col": 0,
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "fw-a",
+      "type": "security",
+      "label": "fw-a",
+      "sublabel": "wan0 203.0.113.2/29",
+      "tag": "primary",
+      "row": 1,
+      "col": 0,
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "ha-link",
+      "type": "messagebus",
+      "label": "HA link",
+      "sublabel": "ha0 · vrid 10",
+      "row": 1,
+      "col": 1,
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "ha-peer",
+      "type": "security",
+      "label": "HA peer",
+      "sublabel": "192.168.255.2",
+      "tag": "primary",
+      "row": 1,
+      "col": 2,
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "lan-lan0",
+      "type": "backend",
+      "label": "LAN lan0",
+      "sublabel": "10.20.0.0/24",
+      "row": 2,
+      "col": 0,
+      "size": [
+        120,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "HA pair",
+      "wraps": [
+        "fw-a",
+        "ha-link",
+        "ha-peer"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "LAN zones",
+      "wraps": [
+        "lan-lan0"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "from": "internet",
+      "to": "fw-a",
+      "label": "wan0 VIP 203.0.113.3/29",
+      "variant": "emphasis",
+      "labelDy": 24
+    },
+    {
+      "id": "c2",
+      "from": "fw-a",
+      "to": "ha-link",
+      "label": "VRRP",
+      "variant": "dashed",
+      "labelDy": 61
+    },
+    {
+      "id": "c3",
+      "from": "ha-link",
+      "to": "ha-peer",
+      "label": "VRRP",
+      "variant": "dashed",
+      "labelDy": 61
+    },
+    {
+      "id": "c4",
+      "from": "internet",
+      "to": "ha-peer",
+      "variant": "default"
+    },
+    {
+      "id": "c5",
+      "from": "fw-a",
+      "to": "lan-lan0",
+      "label": "lan0 · VIP 10.20.0.1/24",
+      "variant": "default",
+      "labelDy": 24
+    },
+    {
+      "id": "c6",
+      "from": "ha-peer",
+      "to": "lan-lan0",
+      "label": "lan0 · VIP 10.20.0.1/24",
+      "variant": "default",
+      "labelDy": 24
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Addressing",
+      "items": [
+        "WAN 203.0.113.2/29",
+        "WAN gateway 203.0.113.1",
+        "lan0 10.20.0.0/24, router 10.20.0.1",
+        "HA VIP WAN 203.0.113.3/29",
+        "HA VIP LAN 10.20.0.1/24"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Firewall policy",
+      "items": [
+        "LAN to WAN: allow",
+        "WAN to local: icmp",
+        "LAN to local: ssh, dhcp, dns, icmp",
+        "inbound pinholes: 0",
+        "between zones: deny"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Services",
+      "items": [
+        "lan0: DHCP 10.20.0.100-10.20.0.199",
+        "lan0: DNS on",
+        "DNS mode recurse, 0 forwarder(s)",
+        "HA primary, preempt on, vrid 10"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Routing",
+      "items": [
+        "none"
+      ]
+    }
+  ]
+}

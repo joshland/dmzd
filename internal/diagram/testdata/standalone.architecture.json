@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "fw",
+    "subtitle": "single",
+    "output": "fw.architecture.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow"
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 1
+  },
+  "components": [
+    {
+      "id": "internet",
+      "type": "external",
+      "label": "Internet",
+      "row": 0,
+      "col": 0,
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "fw",
+      "type": "security",
+      "label": "fw",
+      "sublabel": "wan0 203.0.113.2/29",
+      "row": 1,
+      "col": 0,
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "lan-lan0",
+      "type": "backend",
+      "label": "LAN lan0",
+      "sublabel": "10.20.0.0/24",
+      "row": 2,
+      "col": 0,
+      "size": [
+        120,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "LAN zones",
+      "wraps": [
+        "lan-lan0"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "from": "internet",
+      "to": "fw",
+      "label": "wan0 203.0.113.2/29",
+      "variant": "emphasis",
+      "labelDy": 24
+    },
+    {
+      "id": "c2",
+      "from": "fw",
+      "to": "lan-lan0",
+      "label": "lan0",
+      "variant": "default",
+      "labelDy": 24
+    },
+    {
+      "id": "c3",
+      "from": "internet",
+      "to": "fw",
+      "label": "DNAT :443 -> 10.20.0.21",
+      "variant": "default",
+      "labelDy": 24
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Addressing",
+      "items": [
+        "WAN 203.0.113.2/29",
+        "WAN gateway 203.0.113.1",
+        "lan0 10.20.0.0/24, router 10.20.0.1"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Firewall policy",
+      "items": [
+        "LAN to WAN: allow",
+        "WAN to local: icmp",
+        "LAN to local: ssh, dhcp, dns, icmp",
+        "inbound pinholes: 0",
+        "between zones: deny"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Services",
+      "items": [
+        "lan0: DHCP 10.20.0.100-10.20.0.199",
+        "lan0: DNS on",
+        "DNS mode recurse, 0 forwarder(s)",
+        "port forwards: 1"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Routing",
+      "items": [
+        "none"
+      ]
+    }
+  ]
+}
