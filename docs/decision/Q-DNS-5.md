@@ -1,9 +1,9 @@
 ---
 id: Q-DNS-5
 title: "Lease names for dnsdist (dmz-leased): port it to Go, or ship the Zig daemon"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-05
 decider: owner
 blocks: []
 spec: [formula:docs/spec/06-dns.md]
@@ -33,7 +33,9 @@ B, because the rules and the file writer are already Go, the rest is a small dae
 
 ## Decision
 
-Not decided.
+Owner (2026-11-05), verbatim: "option B, port it to go, incorporate it into the dmzd fully since dns forwarding is a core feature."
+
+Option B: the lease-names daemon becomes part of dmzd (Go), not a companion package; the Zig behaviour and tests are the oracle. The OPNsense Unbound product stays out. The interface work comes first.
 
 ## Actions
 

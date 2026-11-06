@@ -132,4 +132,4 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-11-05 | [Q-AI-1](decision/Q-AI-1.md) | AI assistance: a gateway.yml skill, an MCP server, and how secrets stay away from the model | Option A: skill + `dmz-mcp` (user process, plan-scope token) + `dmzctl secret` + `dmzctl diagram`; the model never sees a secret. |
 | 2026-11-05 | [Q-REMOTE-1](decision/Q-REMOTE-1.md) | Running dmzctl remotely: transport and authentication | Option C, as recommended (decided 2026-11-05). |
 | 2026-11-05 | [Q-PKG-4](decision/Q-PKG-4.md) | A dmzd-tools package for the operator's workstation | Option A, as recommended (decided 2026-11-05). |
-| 2026-11-05 | [Q-DNS-5](decision/Q-DNS-5.md) | Lease names for dnsdist (dmz-leased): port it to Go, or ship the Zig daemon | Option B: port to Go (the rules and the file writer are already Go); the dmzd-side interface work comes first in every option. |
+| 2026-11-05 | [Q-DNS-5](decision/Q-DNS-5.md) | Lease names for dnsdist (dmz-leased): port it to Go, or ship the Zig daemon | Option B, decided 2026-11-05: ported to Go and part of dmzd. |
