@@ -61,6 +61,14 @@ func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 	var dns []string
 	if l.Dns.Enabled {
 		dns = []string{l.ServiceIP().String()}
+		if l.Dns.AdvertisePeer && m.Ha != nil && l.Vip != nil && m.Ha.PeerLanAddr.IsValid() {
+			// R-DNSN-6: the VIP, then both real LAN addresses in address order (the roles swap, so "master then backup" would differ per node)
+			real := []string{l.Addr.Addr.String(), m.Ha.PeerLanAddr.String()}
+			if m.Ha.PeerLanAddr.Less(l.Addr.Addr) {
+				real[0], real[1] = real[1], real[0]
+			}
+			dns = append(dns, real...)
+		}
 	} else {
 		for _, a := range m.Wan.Dns {
 			dns = append(dns, a.String())
@@ -109,6 +117,9 @@ func keaBuild(m *model.Model) jobj {
 	hooks := []any{jobj{{"library", "libdhcp_lease_cmds.so"}}}
 	if m.Ha != nil {
 		hooks = append(hooks, keaHAHook(m))
+	}
+	if leasedActive(m) { // R-DNSN-7: Kea tells the lease-names daemon about every lease event
+		hooks = append(hooks, jobj{{"library", "libdhcp_run_script.so"}, {"parameters", jobj{{"name", paths.KeaHookScript}, {"sync", false}}}})
 	}
 	ifaces := make([]any, len(served))
 	for i, l := range served {

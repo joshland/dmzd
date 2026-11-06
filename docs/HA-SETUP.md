@@ -113,10 +113,15 @@ are rotated by hand too (Q-HA-8).
 ## Zone keys that must be equal (Q-HA-11)
 
 Kea runs hot-standby and the DNS names come from the same zone table, so these keys of each `lan[]` zone are equal on both nodes: `dhcp` (range, lease time,
-reservations), `domain`, `dns` (including `register_leases`), `to_local`, `to_wan` and `ipv6.ra`. The node's own keys stay per node: `match`, `name`, `address`,
+reservations), `domain`, `dns` (including `register_leases` and `advertise_peer`), `to_local`, `to_wan` and `ipv6.ra`. The node's own keys stay per node: `match`, `name`, `address`,
 `secondary`, `ipv6.address`, `link`. Zones are matched by `name`; a zone on one node only is reported, never created.
 
 - The config sync (`/v1/sync/*`, the WebUI) carries these keys with the shared sections; its status and push result list the per-zone differences
   (`zone_diff`: zone, key, here, peer).
 - `dmzctl doctor` compares them with the peer and raises AL-HA-14 (a defect, exit 2) per zone on a difference.
 - `dmzctl validate --peer PEER.yml` refuses (exit 1) a pair whose shared zone keys differ; use it on both files before applying.
+
+## The standby as a backup resolver (R-DNSN-6)
+
+Schema v2, per zone, off by default: `dns: {enabled: true, advertise_peer: true}` with `ha.peer_lan` set to the other node's own LAN address (on a pair without the shared WAN
+too). Kea's DHCP option 6 is then the VIP, followed by both real LAN addresses in address order, the same list on both nodes. See docs/design/dns-names.md.

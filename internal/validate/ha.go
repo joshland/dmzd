@@ -144,6 +144,9 @@ func (r *run) checkHAShared(vip dict) bool {
 	}
 	if !shared {
 		for _, k := range []string{"peer_lan", "witness", "takeback", "sync_port", "sync_key_file"} {
+			if k == "peer_lan" && r.v2() { // R-DNSN-6: the peer's real LAN address, for dns.advertise_peer; checked in checkAdvertisePeer
+				continue
+			}
 			if has(ha, k) {
 				r.err("ha."+k, "only with ha.wan.shared: true")
 			}

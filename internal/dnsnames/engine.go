@@ -1,0 +1,517 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package dnsnames
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
+)
+
+// Clock is the time source; tests inject a fake one so nothing sleeps.
+type Clock interface{ Now() time.Time }
+
+// KeaReader is the local Kea as the engine sees it.
+type KeaReader interface {
+	// Leases is every lease Kea has (lease4-get-all).
+	Leases(ctx context.Context) ([]leasezones.Lease, error)
+	// Assigned is Kea's own count of assigned addresses (statistic-get), the cheap drift check of R-DNSN-4.
+	Assigned(ctx context.Context) (int, error)
+	// HAState is the local HA state ("hot-standby", "partner-down", ...), "" when Kea has no HA hook.
+	HAState(ctx context.Context) (string, error)
+}
+
+// Reloader makes dnsdist re-read /etc/dmz/dns-leases.lua.
+type Reloader interface {
+	Reload(ctx context.Context) error
+}
+
+// Config of the engine. A zero field takes the default.
+type Config struct {
+	Node         string        // fw-a or fw-b: the source of records this node's Kea granted
+	LuaFile      string        // /etc/dmz/dns-leases.lua
+	Debounce     time.Duration // hook events are coalesced for this long (R-DNSN-4: 1 to 2 s); default 1.5 s
+	SafetyNet    time.Duration // full reconcile when nothing else did (about 15 min)
+	SafetyJitter time.Duration // random extra, so the nodes never run it together (default 3 min)
+	CountEvery   time.Duration // cheap drift check (default 60 s)
+	EmptyConfirm time.Duration // an empty Kea must stay empty this long before it wipes names (default 60 s; 0 disables the guard)
+	Grace        time.Duration // added to a lease's expiry
+	DefaultTTL   time.Duration // for an event without a lease time (default 1 h)
+	BackoffMin   time.Duration // reload retry (default 1 s)
+	BackoffMax   time.Duration // (default 60 s)
+	Static       []Record      // static records (shared overrides, reservations); they win every collision
+	Jitter       func(max time.Duration) time.Duration
+	Logf         func(format string, args ...any)
+}
+
+func (c *Config) defaults() {
+	set := func(d *time.Duration, v time.Duration) {
+		if *d == 0 {
+			*d = v
+		}
+	}
+	set(&c.Debounce, 1500*time.Millisecond)
+	set(&c.SafetyNet, 15*time.Minute)
+	set(&c.SafetyJitter, 3*time.Minute)
+	set(&c.CountEvery, 60*time.Second)
+	set(&c.EmptyConfirm, 60*time.Second)
+	set(&c.DefaultTTL, time.Hour)
+	set(&c.BackoffMin, time.Second)
+	set(&c.BackoffMax, 60*time.Second)
+	if c.Node == "" {
+		c.Node = SourceFwA
+	}
+	if c.Jitter == nil {
+		c.Jitter = func(max time.Duration) time.Duration { return 0 }
+	}
+	if c.Logf == nil {
+		c.Logf = func(string, ...any) {}
+	}
+}
+
+// Event is one lease event from the Kea hook (LEASED-SPEC 9). Removal events delete by address, so a stale release is harmless.
+type Event struct {
+	Event    string `json:"event"` // lease4_committed, leases4_committed, lease4_renew, lease4_release, lease4_expire, lease4_decline, lease4_recover
+	Hostname string `json:"hostname,omitempty"`
+	Address  string `json:"address"`
+	MAC      string `json:"mac,omitempty"`
+	CLTT     int64  `json:"cltt,omitempty"`
+	ValidLft int64  `json:"valid_lft,omitempty"`
+	State    int    `json:"state,omitempty"`
+}
+
+// Removal is a release, expire, decline or recover.
+func (e Event) Removal() bool {
+	switch e.Event {
+	case "lease4_release", "lease4_expire", "lease4_decline", "lease4_recover":
+		return true
+	}
+	return false
+}
+
+// Status is what `dmzctl dns status` shows.
+type Status struct {
+	Node            string `json:"node"`
+	TableHash       string `json:"table_hash"`
+	Names           int    `json:"names"`
+	Records         int    `json:"records"`
+	Active          int    `json:"active"`
+	Superseded      int    `json:"superseded"`
+	KeaUp           bool   `json:"kea_up"`
+	LastReconcile   int64  `json:"last_reconcile"`
+	LastReason      string `json:"last_reconcile_reason"`
+	Reconciles      int    `json:"reconciles"`
+	EmptyHeld       int    `json:"empty_held"`
+	Reloads         int    `json:"reloads"`
+	ReloadFailures  int    `json:"reload_failures"`
+	ReloadPending   bool   `json:"reload_pending"`
+	LedgerRecovered int    `json:"ledger_recovered"`
+}
+
+// Row is one name of the table with its source (for `dmzctl dns leases`).
+type Row struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Zone    string `json:"zone"`
+	MAC     string `json:"mac,omitempty"`
+	Source  string `json:"source"`
+	Seen    int64  `json:"seen"`
+	Expires int64  `json:"expires"`
+}
+
+// Engine is the daemon's logic: no goroutines and no sleeping of its own. Event feeds the hook, Reconcile reads Kea, Tick does whatever is due at the
+// clock's time. All methods are safe for concurrent use.
+type Engine struct {
+	mu     sync.Mutex
+	cfg    Config
+	clk    Clock
+	kea    KeaReader
+	rl     Reloader
+	ledger *Ledger
+	zt     *leasezones.Table
+
+	rebuildDue time.Time // zero: nothing pending
+	lastHash   string    // hash of the table the file on disk was written from
+	fileHash   string    // hash of the file's bytes (to skip a write that changes nothing)
+	table      Result
+	tableHash  string
+
+	needReload bool
+	retryAt    time.Time
+	backoff    time.Duration
+
+	nextSafety time.Time
+	nextCount  time.Time
+	haState    string
+	lastMis    [2]int // the drift pair that already caused a reconcile
+	guard      emptyGuard
+	confirmAt  time.Time
+
+	logged map[string]int64
+	st     Status
+}
+
+// New opens the engine on a ledger and a zone table.
+func New(cfg Config, clk Clock, kea KeaReader, rl Reloader, ledger *Ledger, zt *leasezones.Table) *Engine {
+	cfg.defaults()
+	e := &Engine{cfg: cfg, clk: clk, kea: kea, rl: rl, ledger: ledger, zt: zt, logged: map[string]int64{}}
+	now := clk.Now()
+	e.nextSafety = now.Add(cfg.SafetyNet + cfg.Jitter(cfg.SafetyJitter))
+	e.nextCount = now.Add(cfg.CountEvery)
+	e.st.Node = cfg.Node
+	e.st.LedgerRecovered = ledger.Recovered
+	e.refresh(now)
+	if b, err := os.ReadFile(cfg.LuaFile); err == nil {
+		e.fileHash = bytesHash(b)
+	}
+	return e
+}
+
+func bytesHash(b []byte) string { return Hash([]leasezones.Name{{Name: string(b)}}) }
+
+// SetTable replaces the zone table (SIGHUP) and rebuilds.
+func (e *Engine) SetTable(zt *leasezones.Table) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.zt = zt
+	e.rebuildDue = e.clk.Now()
+}
+
+func (e *Engine) records(now time.Time) []Record {
+	recs := append([]Record(nil), e.cfg.Static...)
+	return append(recs, e.ledger.Records()...)
+}
+
+// refresh recomputes the table from the ledger (no I/O besides logging).
+func (e *Engine) refresh(now time.Time) {
+	e.table = Resolve(e.zt, e.records(now), now)
+	e.tableHash = Hash(e.table.Names)
+}
+
+// Event applies one hook event to the ledger and schedules a rebuild (R-DNSN-4: debounced, coalesced). A renewal that changes no name changes no
+// ledger line worth a reload: the rebuild finds the same hash.
+func (e *Engine) Event(ev Event) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.clk.Now()
+	if ev.Address == "" {
+		return fmt.Errorf("event %s without an address", ev.Event)
+	}
+	var changed bool
+	var err error
+	if ev.Removal() {
+		changed, err = e.ledger.Del(ev.Address)
+	} else {
+		changed, err = e.ledger.Put(e.recordOf(ev, now))
+	}
+	if err != nil {
+		return err
+	}
+	if changed && e.rebuildDue.IsZero() {
+		e.rebuildDue = now.Add(e.cfg.Debounce)
+	}
+	return nil
+}
+
+// recordOf is the ledger record of a commit or renewal: seen is the lease's cltt (a time in the future counts as now), expires is cltt + lifetime
+// (or now + the default for an event without one) plus the grace window.
+func (e *Engine) recordOf(ev Event, now time.Time) Record {
+	seen := ev.CLTT
+	if seen <= 0 || seen > now.Unix() {
+		seen = now.Unix()
+	}
+	exp := now.Add(e.cfg.DefaultTTL).Unix()
+	if ev.ValidLft > 0 {
+		exp = seen + ev.ValidLft
+	}
+	return Record{Name: normHost(ev.Hostname), Address: ev.Address, MAC: ev.MAC, Source: e.cfg.Node, Seen: seen, Expires: exp + int64(e.cfg.Grace/time.Second)}
+}
+
+// Reconcile reads every lease from the local Kea and makes the ledger agree (R-DNSN-4): at start, on a Kea/HA state change, a VRRP transition,
+// `dmzctl dns reconcile` and the safety net. An unreachable or empty Kea never wipes names (the empty-Kea guard).
+func (e *Engine) Reconcile(ctx context.Context, reason string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.reconcile(ctx, reason)
+}
+
+func (e *Engine) reconcile(ctx context.Context, reason string) error {
+	now := e.clk.Now()
+	e.nextSafety = now.Add(e.cfg.SafetyNet + e.cfg.Jitter(e.cfg.SafetyJitter))
+	leases, err := e.kea.Leases(ctx)
+	if err != nil {
+		e.st.KeaUp = false
+		e.cfg.Logf("reconcile (%s): Kea unreachable, names kept: %v", reason, err)
+		return err
+	}
+	e.st.KeaUp = true
+	var live []Record
+	for _, l := range leases {
+		if !l.Active(float64(now.Unix())) {
+			continue
+		}
+		live = append(live, e.recordOf(Event{Hostname: l.Hostname, Address: l.IP, MAC: l.MAC, CLTT: l.CLTT, ValidLft: l.ValidLft}, now))
+	}
+	dyn := 0
+	for _, r := range e.ledger.Records() {
+		if r.Source != SourceStatic {
+			dyn++
+		}
+	}
+	switch e.guard.decide(len(live), dyn, now, e.cfg.EmptyConfirm) {
+	case guardHoldFirst, guardHoldAgain:
+		e.st.EmptyHeld++
+		e.confirmAt = now.Add(e.cfg.EmptyConfirm)
+		e.cfg.Logf("reconcile (%s): Kea has no leases but the ledger has %d records; held until a second empty reply confirms", reason, dyn)
+		return nil
+	}
+	e.confirmAt = time.Time{}
+	have := map[string]bool{}
+	added, removed := 0, 0
+	for _, r := range live {
+		have[r.Address] = true
+		if old, ok := e.ledger.Get(r.Address); !ok {
+			added++
+		} else if old.Name != r.Name {
+			added++
+		}
+		if _, err := e.ledger.Put(r); err != nil {
+			return err
+		}
+	}
+	for _, r := range e.ledger.Records() {
+		if !have[r.Address] {
+			if _, err := e.ledger.Del(r.Address); err != nil {
+				return err
+			}
+			removed++
+		}
+	}
+	e.st.Reconciles++
+	e.st.LastReconcile, e.st.LastReason = now.Unix(), reason
+	if added > 0 || removed > 0 {
+		e.cfg.Logf("reconcile (%s): added=%d removed=%d", reason, added, removed)
+	}
+	return e.build(ctx, now)
+}
+
+// Tick does what is due at the clock's time: the debounced rebuild, the reload retry, the confirming read of an empty Kea, the cheap count check and
+// the safety net. It returns the first error of a step that failed (the step is retried by a later Tick).
+func (e *Engine) Tick(ctx context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.clk.Now()
+	var first error
+	keep := func(err error) {
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	if !e.rebuildDue.IsZero() && !now.Before(e.rebuildDue) {
+		keep(e.build(ctx, now))
+	}
+	if e.needReload && !now.Before(e.retryAt) {
+		keep(e.doReload(ctx, now))
+	}
+	if !e.confirmAt.IsZero() && !now.Before(e.confirmAt) {
+		keep(e.reconcile(ctx, "empty-kea-confirm"))
+	}
+	if !now.Before(e.nextSafety) {
+		keep(e.reconcile(ctx, "safety-net"))
+	}
+	if !now.Before(e.nextCount) {
+		e.nextCount = now.Add(e.cfg.CountEvery)
+		keep(e.countCheck(ctx, now))
+	}
+	return first
+}
+
+// countCheck is the cheap drift check of R-DNSN-4: the ledger's active-lease count against Kea's counter, and the HA state. Only a mismatch (the same
+// pair does not escalate twice) or a state change reads every lease.
+func (e *Engine) countCheck(ctx context.Context, now time.Time) error {
+	if st, err := e.kea.HAState(ctx); err == nil {
+		if e.haState != "" && st != e.haState {
+			e.haState = st
+			return e.reconcile(ctx, "kea-ha-state")
+		}
+		e.haState = st
+	}
+	n, err := e.kea.Assigned(ctx)
+	if err != nil {
+		e.st.KeaUp = false
+		return nil
+	}
+	e.st.KeaUp = true
+	mine := 0
+	for _, r := range e.ledger.Records() {
+		if r.Source != SourceStatic && r.Active(now) {
+			mine++
+		}
+	}
+	if n == mine {
+		e.lastMis = [2]int{}
+		return nil
+	}
+	if e.lastMis == [2]int{mine, n} {
+		return nil
+	}
+	e.lastMis = [2]int{mine, n}
+	return e.reconcile(ctx, fmt.Sprintf("count-mismatch ledger=%d kea=%d", mine, n))
+}
+
+// build makes the table, and when it differs from what the file holds writes the file and reloads dnsdist.
+func (e *Engine) build(ctx context.Context, now time.Time) error {
+	e.rebuildDue = time.Time{}
+	// expired records leave the ledger on their own clock (R-DNSN-2 rule 2, 5)
+	for _, r := range e.ledger.Records() {
+		if r.Source != SourceStatic && !r.Active(now) {
+			if _, err := e.ledger.Del(r.Address); err != nil {
+				return err
+			}
+		}
+	}
+	e.refresh(now)
+	logged := map[string]int64{}
+	for _, l := range e.table.Losers { // a loser is logged once while it stays a loser (R-DNSN-2 rule 3)
+		key := l.Rec.Address + ">" + l.Winner
+		if t, ok := e.logged[key]; ok {
+			logged[key] = t
+			continue
+		}
+		logged[key] = now.Unix()
+		e.cfg.Logf("conflict name=%s old=%s new=%s: %s", l.Name, l.Rec.Address, l.Winner, l.Why)
+	}
+	e.logged = logged
+	e.st.Superseded = len(e.table.Losers)
+	if e.tableHash == e.lastHash && e.fileHash != "" {
+		return nil // no name changed: no write, no reload
+	}
+	content := leasezones.LuaFile("Written by dmzd (dns-names) from its ledger; dnsdist merges it under the zones that register.", e.table.Names)
+	if h := bytesHash([]byte(content)); h != e.fileHash {
+		if err := writeAtomic(e.cfg.LuaFile, content, 0o644); err != nil {
+			e.rebuildDue = now.Add(e.cfg.BackoffMin)
+			return err
+		}
+		e.fileHash = h
+		e.needReload = true
+		e.retryAt = now
+		e.backoff = 0
+	}
+	e.lastHash = e.tableHash
+	if e.needReload {
+		return e.doReload(ctx, now)
+	}
+	return nil
+}
+
+// doReload runs the reload; a failure keeps the old table in dnsdist and is retried with a capped exponential backoff (LEASED-SPEC 5.2).
+func (e *Engine) doReload(ctx context.Context, now time.Time) error {
+	err := e.rl.Reload(ctx)
+	if err == nil {
+		e.needReload = false
+		e.backoff = 0
+		e.st.Reloads++
+		return nil
+	}
+	e.st.ReloadFailures++
+	switch {
+	case e.backoff == 0:
+		e.backoff = e.cfg.BackoffMin
+	case e.backoff*2 > e.cfg.BackoffMax:
+		e.backoff = e.cfg.BackoffMax
+	default:
+		e.backoff *= 2
+	}
+	e.retryAt = now.Add(e.backoff)
+	e.cfg.Logf("dnsdist reload failed (retry in %s): %v", e.backoff, err)
+	return err
+}
+
+// Status is the numbers of `dmzctl dns status`.
+func (e *Engine) Status() Status {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.clk.Now()
+	st := e.st
+	st.TableHash, st.Names, st.Records = e.tableHash, len(e.table.Names), e.ledger.Len()
+	st.Active = 0
+	for _, r := range e.ledger.Records() {
+		if r.Source != SourceStatic && r.Active(now) {
+			st.Active++
+		}
+	}
+	st.ReloadPending = e.needReload || !e.rebuildDue.IsZero()
+	return st
+}
+
+// Rows is the table with its sources, sorted by name.
+func (e *Engine) Rows() []Row {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var rows []Row
+	for _, n := range e.table.Names {
+		r := Row{Name: n.Name, Address: n.IP, Zone: n.Zone, MAC: n.MAC}
+		if rec, ok := e.ledger.Get(n.IP); ok {
+			r.Source, r.Seen, r.Expires = rec.Source, rec.Seen, rec.Expires
+		}
+		rows = append(rows, r)
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
+	return rows
+}
+
+// ReloadNow forces a rewrite of the file and a reload (`dmzctl dns reload`).
+func (e *Engine) ReloadNow(ctx context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.fileHash, e.lastHash = "", ""
+	return e.build(ctx, e.clk.Now())
+}
+
+func normHost(h string) string {
+	for len(h) > 0 && (h[len(h)-1] == '.' || h[len(h)-1] == ' ') {
+		h = h[:len(h)-1]
+	}
+	return lower(h)
+}
+
+func lower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 32
+		}
+	}
+	return string(b)
+}
+
+func writeAtomic(path, data string, mode os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".dmz-names-")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	_, err = f.WriteString(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(name, mode)
+	}
+	if err == nil {
+		err = os.Rename(name, path)
+	}
+	if err != nil {
+		os.Remove(name)
+	}
+	return err
+}

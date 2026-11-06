@@ -1,0 +1,597 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package dnsnames
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
+)
+
+var zt = &leasezones.Table{Version: 1, Zones: []leasezones.Zone{
+	{Zone: "office", Domain: "office.example.net", Register: true, Networks: []string{"192.168.17.0/24"}},
+	{Zone: "guest", Domain: "guest.example.net", Register: false, Networks: []string{"192.168.88.0/24"}},
+}, Fixed: []string{"nas.office.example.net."}}
+
+var t0 = time.Unix(1_700_000_000, 0)
+
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) Now() time.Time          { return c.t }
+func (c *fakeClock) Advance(d time.Duration) { c.t = c.t.Add(d) }
+
+type fakeKea struct {
+	leases   []leasezones.Lease
+	err      error
+	assigned int
+	ha       string
+	reads    int
+	counts   int
+}
+
+func (k *fakeKea) Leases(context.Context) ([]leasezones.Lease, error) {
+	k.reads++
+	return k.leases, k.err
+}
+func (k *fakeKea) Assigned(context.Context) (int, error)   { k.counts++; return k.assigned, k.err }
+func (k *fakeKea) HAState(context.Context) (string, error) { return k.ha, nil }
+
+type fakeReload struct {
+	calls int
+	fail  bool
+}
+
+func (r *fakeReload) Reload(context.Context) error {
+	r.calls++
+	if r.fail {
+		return errors.New("error: console down")
+	}
+	return nil
+}
+
+type rig struct {
+	e   *Engine
+	clk *fakeClock
+	kea *fakeKea
+	rl  *fakeReload
+	lua string
+	led string
+}
+
+func newRig(t *testing.T, mod func(*Config)) *rig {
+	t.Helper()
+	d := t.TempDir()
+	r := &rig{clk: &fakeClock{t0}, kea: &fakeKea{}, rl: &fakeReload{}, lua: filepath.Join(d, "dns-leases.lua"), led: filepath.Join(d, "ledger.jsonl")}
+	led, err := OpenLedger(r.led)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Node: SourceFwA, LuaFile: r.lua}
+	if mod != nil {
+		mod(&cfg)
+	}
+	r.e = New(cfg, r.clk, r.kea, r.rl, led, zt)
+	return r
+}
+
+func (r *rig) lease(host, ip, mac string, ago, valid int64) leasezones.Lease {
+	return leasezones.Lease{IP: ip, MAC: mac, Hostname: host, CLTT: r.clk.Now().Unix() - ago, ValidLft: valid}
+}
+
+func (r *rig) commit(t *testing.T, host, ip, mac string) {
+	t.Helper()
+	err := r.e.Event(Event{Event: "lease4_committed", Hostname: host, Address: ip, MAC: mac, CLTT: r.clk.Now().Unix(), ValidLft: 3600})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *rig) file(t *testing.T) string {
+	t.Helper()
+	b, _ := os.ReadFile(r.lua)
+	return string(b)
+}
+
+// ---- R-DNSN-2, R-DNSN-3 ----
+
+func TestResolve_RDNSN2_Precedence(t *testing.T) {
+	now := t0
+	exp := now.Unix() + 3600
+	dyn := func(name, ip, mac string, seen, expires int64) Record {
+		return Record{Name: name, Address: ip, MAC: mac, Source: SourceFwA, Seen: seen, Expires: expires}
+	}
+	cases := []struct {
+		name string
+		recs []Record
+		want string // canonical table
+	}{
+		{"one lease", []Record{dyn("pc1", "192.168.17.5", "aa", 10, exp)}, "pc1.office.example.net.\t192.168.17.5\n"},
+		{"later seen wins", []Record{dyn("pc1", "192.168.17.5", "aa", 10, exp), dyn("pc1", "192.168.17.6", "bb", 20, exp)}, "pc1.office.example.net.\t192.168.17.6\n"},
+		{"tie breaks on the lower MAC", []Record{dyn("pc1", "192.168.17.6", "bb", 10, exp), dyn("pc1", "192.168.17.5", "aa", 10, exp)}, "pc1.office.example.net.\t192.168.17.5\n"},
+		{"expired is not in the table", []Record{dyn("pc1", "192.168.17.5", "aa", 10, now.Unix()-1)}, ""},
+		{"static holds the name", []Record{{Name: "pc1.office.example.net.", Source: SourceStatic}, dyn("pc1", "192.168.17.5", "aa", 10, exp)}, ""},
+		{"static holds the address", []Record{{Name: "x.office.example.net.", Address: "192.168.17.5", Source: SourceStatic}, dyn("pc1", "192.168.17.5", "aa", 10, exp)}, ""},
+		{"a fixed name of the zone table is never produced", []Record{dyn("nas", "192.168.17.9", "aa", 10, exp)}, ""},
+		{"a zone that does not register", []Record{dyn("g1", "192.168.88.5", "aa", 10, exp)}, ""},
+		{"fqdn under the zone domain", []Record{dyn("pc2.office.example.net", "192.168.17.7", "aa", 10, exp)}, "pc2.office.example.net.\t192.168.17.7\n"},
+		{"not a single label", []Record{dyn("a.b", "192.168.17.7", "aa", 10, exp)}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Canonical(Resolve(zt, c.recs, now).Names); got != c.want {
+				t.Errorf("table:\n%q\nwant\n%q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestResolve_RDNSN3_SameInputsSameHash(t *testing.T) {
+	exp := t0.Unix() + 3600
+	recs := []Record{
+		{Name: "pc1", Address: "192.168.17.5", MAC: "aa", Source: SourceFwA, Seen: 10, Expires: exp},
+		{Name: "pc1", Address: "192.168.17.6", MAC: "bb", Source: SourceFwB, Seen: 10, Expires: exp},
+		{Name: "pc2", Address: "192.168.17.7", MAC: "cc", Source: SourceFwA, Seen: 5, Expires: exp},
+	}
+	rev := []Record{recs[2], recs[1], recs[0]}
+	a, b := Hash(Resolve(zt, recs, t0).Names), Hash(Resolve(zt, rev, t0).Names)
+	if a != b || a == Hash(nil) {
+		t.Fatalf("hashes %s %s", a, b)
+	}
+	// the source of a record is not part of the table: fw-a and fw-b see the same table
+	recs[0].Source, recs[1].Source = SourceFwB, SourceFwA
+	if Hash(Resolve(zt, recs, t0).Names) != a {
+		t.Fatal("the source changed the hash")
+	}
+}
+
+func TestResolve_RDNSN2_LoserIsReported(t *testing.T) {
+	exp := t0.Unix() + 3600
+	res := Resolve(zt, []Record{
+		{Name: "pc1", Address: "192.168.17.5", MAC: "aa", Source: SourceFwA, Seen: 10, Expires: exp},
+		{Name: "pc1", Address: "192.168.17.6", MAC: "bb", Source: SourceFwB, Seen: 20, Expires: exp},
+	}, t0)
+	if len(res.Losers) != 1 || res.Losers[0].Rec.Address != "192.168.17.5" || res.Losers[0].Winner != "192.168.17.6" {
+		t.Fatalf("%+v", res.Losers)
+	}
+}
+
+// ---- ledger recovery (Zig ledger tests) ----
+
+func TestLedger_RDNSN1_Recovery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "l.jsonl")
+	l, err := OpenLedger(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := Record{Name: "pc1", Address: "192.168.17.5", MAC: "aa", Source: SourceFwA, Seen: 1, Expires: 99}
+	b := Record{Name: "pc2", Address: "192.168.17.6", Source: SourceFwA, Seen: 1, Expires: 99}
+	for _, r := range []Record{a, b} {
+		if ch, err := l.Put(r); !ch || err != nil {
+			t.Fatal(ch, err)
+		}
+	}
+	if ch, _ := l.Put(a); ch {
+		t.Error("an identical put is a change")
+	}
+	if ch, _ := l.Del("192.168.17.6"); !ch {
+		t.Error("del")
+	}
+	if ch, _ := l.Del("192.168.17.6"); ch {
+		t.Error("a second del is a change")
+	}
+	// a crash tore the last line, and there is garbage in the middle
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o640)
+	f.WriteString("not json\n{\"op\":\"put\",\"rec\":{\"name\":\"zz\",\"addr")
+	f.Close()
+	l2, err := OpenLedger(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l2.Recovered != 2 || l2.Len() != 1 {
+		t.Fatalf("recovered %d, %d records", l2.Recovered, l2.Len())
+	}
+	if r, ok := l2.Get("192.168.17.5"); !ok || r != a {
+		t.Fatalf("%+v", r)
+	}
+	// the file was rewritten clean: a third open skips nothing
+	l3, _ := OpenLedger(path)
+	if l3.Recovered != 0 || l3.Len() != 1 {
+		t.Fatalf("after compaction: recovered %d, %d records", l3.Recovered, l3.Len())
+	}
+	// and an append after recovery starts on its own line
+	l3.Put(b)
+	l4, _ := OpenLedger(path)
+	if l4.Len() != 2 || l4.Recovered != 0 {
+		t.Fatalf("%d records, recovered %d", l4.Len(), l4.Recovered)
+	}
+}
+
+func TestLedger_Compacts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "l.jsonl")
+	l, _ := OpenLedger(path)
+	for i := 0; i < 600; i++ {
+		l.Put(Record{Name: "pc1", Address: "192.168.17.5", Source: SourceFwA, Seen: int64(i), Expires: 99})
+	}
+	b, _ := os.ReadFile(path)
+	if n := strings.Count(string(b), "\n"); n > 300 {
+		t.Fatalf("%d lines for one record", n)
+	}
+}
+
+// ---- empty-Kea guard (Zig empty_guard tests) ----
+
+func TestGuard_RDNSN4(t *testing.T) {
+	var g emptyGuard
+	ms := func(n int64) time.Time { return time.UnixMilli(n) }
+	steps := []struct {
+		live, ledger int
+		at           int64
+		confirm      time.Duration
+		want         guardAction
+	}{
+		{0, 5, 1000, 0, guardApply},                      // disabled
+		{0, 0, 1000, time.Minute, guardApply},            // an empty ledger is never held
+		{0, 3, 1_000, time.Minute, guardHoldFirst},       // first empty holds
+		{0, 3, 30_000, time.Minute, guardHoldAgain},      // early second empty holds
+		{0, 3, 60_999, time.Minute, guardHoldAgain},      // one ms short
+		{0, 3, 61_000, time.Minute, guardApplyConfirmed}, // late enough
+		{0, 3, 70_000, time.Minute, guardHoldFirst},      // a new episode starts afresh
+		{2, 3, 80_000, time.Minute, guardApply},          // a non-empty set ends it
+		{0, 3, 90_000, time.Minute, guardHoldFirst},      // and the next empty is a first again
+		{0, 0, 95_000, time.Minute, guardApply},          // a ledger emptied by events ends it
+		{0, 3, 100_000, time.Minute, guardHoldFirst},
+	}
+	for i, s := range steps {
+		if got := g.decide(s.live, s.ledger, ms(s.at), s.confirm); got != s.want {
+			t.Fatalf("step %d: %v, want %v", i, got, s.want)
+		}
+	}
+}
+
+func TestEngine_RDNSN4_EmptyKeaNeverWipes(t *testing.T) {
+	r := newRig(t, nil)
+	r.kea.leases = []leasezones.Lease{r.lease("pc1", "192.168.17.5", "aa", 10, 3600)}
+	ctx := context.Background()
+	if err := r.e.Reconcile(ctx, "start"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(r.file(t), "pc1.office.example.net.") {
+		t.Fatalf("file:\n%s", r.file(t))
+	}
+	r.kea.leases = nil
+	r.e.Reconcile(ctx, "ha")
+	if !strings.Contains(r.file(t), "pc1.office.example.net.") {
+		t.Fatal("the first empty reply wiped the names")
+	}
+	if r.e.Status().EmptyHeld != 1 {
+		t.Fatal("not counted")
+	}
+	r.clk.Advance(30 * time.Second)
+	r.e.Tick(ctx) // before the confirm time nothing is read
+	reads := r.kea.reads
+	if !strings.Contains(r.file(t), "pc1") {
+		t.Fatal("wiped early")
+	}
+	r.clk.Advance(31 * time.Second)
+	r.e.Tick(ctx) // the confirming read is due
+	if r.kea.reads != reads+1 {
+		t.Fatalf("reads %d -> %d", reads, r.kea.reads)
+	}
+	if strings.Contains(r.file(t), "pc1") {
+		t.Fatalf("a confirmed empty Kea did not clear the names:\n%s", r.file(t))
+	}
+}
+
+func TestEngine_RDNSN4_UnreachableKeaKeepsNames(t *testing.T) {
+	r := newRig(t, nil)
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(context.Background())
+	r.kea.err = errors.New("no socket")
+	if err := r.e.Reconcile(context.Background(), "start"); err == nil {
+		t.Fatal("no error")
+	}
+	if r.e.Status().KeaUp || !strings.Contains(r.file(t), "pc1") {
+		t.Fatal("names lost or Kea reported up")
+	}
+}
+
+// ---- coalescing and reload (Zig reload tests) ----
+
+func TestEngine_RDNSN4_BurstIsOneReload(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	for i, ip := range []string{"192.168.17.5", "192.168.17.6", "192.168.17.7"} {
+		r.commit(t, "pc"+string(rune('1'+i)), ip, "aa")
+		r.clk.Advance(200 * time.Millisecond)
+		r.e.Tick(ctx)
+	}
+	if r.rl.calls != 0 || r.file(t) != "" {
+		t.Fatalf("written before the debounce: %d reloads", r.rl.calls)
+	}
+	r.clk.Advance(time.Second)
+	r.e.Tick(ctx)
+	if r.rl.calls != 1 {
+		t.Fatalf("%d reloads for one burst", r.rl.calls)
+	}
+	for _, n := range []string{"pc1", "pc2", "pc3"} {
+		if !strings.Contains(r.file(t), n+".office.example.net.") {
+			t.Errorf("%s missing", n)
+		}
+	}
+}
+
+func TestEngine_RDNSN4_RenewalChangesNoReload(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if r.rl.calls != 1 {
+		t.Fatal(r.rl.calls)
+	}
+	r.clk.Advance(time.Hour / 2)
+	r.commit(t, "pc1", "192.168.17.5", "aa") // renewal: new seen and expiry, same name
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if r.rl.calls != 1 {
+		t.Fatalf("a renewal reloaded dnsdist (%d)", r.rl.calls)
+	}
+}
+
+func TestEngine_RDNSN4_ReloadBackoff(t *testing.T) {
+	r := newRig(t, func(c *Config) { c.CountEvery, c.SafetyNet = 100*time.Hour, 100*time.Hour })
+	ctx := context.Background()
+	r.rl.fail = true
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx) // call 1 fails: retry in 1 s
+	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 32 * time.Second, 60 * time.Second, 60 * time.Second}
+	for i, w := range want {
+		if r.rl.calls != i+1 {
+			t.Fatalf("round %d: %d calls", i, r.rl.calls)
+		}
+		r.clk.Advance(w - time.Millisecond)
+		r.e.Tick(ctx)
+		if r.rl.calls != i+1 {
+			t.Fatalf("round %d: retried %s early", i, time.Millisecond)
+		}
+		r.clk.Advance(time.Millisecond)
+		r.e.Tick(ctx)
+	}
+	r.rl.fail = false
+	r.clk.Advance(60 * time.Second)
+	r.e.Tick(ctx)
+	st := r.e.Status()
+	if st.Reloads != 1 || st.ReloadPending {
+		t.Fatalf("%+v", st)
+	}
+	n := r.rl.calls
+	r.clk.Advance(time.Hour)
+	r.e.Tick(ctx)
+	if r.rl.calls != n {
+		t.Fatal("reloaded again after success")
+	}
+}
+
+func TestEngine_RDNSN2_ExpiryOnItsOwnClock(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.e.Event(Event{Event: "lease4_committed", Hostname: "pc1", Address: "192.168.17.5", CLTT: t0.Unix(), ValidLft: 100})
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if !strings.Contains(r.file(t), "pc1") {
+		t.Fatal("no name")
+	}
+	r.clk.Advance(99 * time.Second)
+	// the expiry is noticed by the next rebuild: a release of another lease schedules one
+	r.e.Event(Event{Event: "lease4_release", Address: "192.168.17.99"})
+	r.e.Event(Event{Event: "lease4_committed", Hostname: "pc2", Address: "192.168.17.6", CLTT: r.clk.Now().Unix(), ValidLft: 100})
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	f := r.file(t)
+	if strings.Contains(f, "pc1") || !strings.Contains(f, "pc2") {
+		t.Fatalf("expired name kept:\n%s", f)
+	}
+}
+
+func TestEngine_RDNSN2_RemovalByAddressOnly(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.commit(t, "pc2", "192.168.17.6", "bb")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	r.e.Event(Event{Event: "lease4_release", Address: "192.168.17.5"}) // no host name needed
+	r.e.Event(Event{Event: "lease4_expire", Address: "192.168.17.77"}) // a stale event for an unknown address is harmless
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if f := r.file(t); strings.Contains(f, "pc1") || !strings.Contains(f, "pc2") {
+		t.Fatal(f)
+	}
+}
+
+// ---- triggers (R-DNSN-4) ----
+
+func TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.kea.leases = []leasezones.Lease{r.lease("pc1", "192.168.17.5", "aa", 10, 3600)}
+	r.kea.assigned = 1
+	r.e.Reconcile(ctx, "start")
+	base := r.kea.reads
+	r.clk.Advance(61 * time.Second)
+	r.e.Tick(ctx)
+	if r.kea.counts != 1 || r.kea.reads != base {
+		t.Fatalf("matching counts read the leases: counts=%d reads=%d", r.kea.counts, r.kea.reads-base)
+	}
+	r.kea.assigned = 2 // a lease the ledger does not know
+	r.kea.leases = append(r.kea.leases, r.lease("pc2", "192.168.17.6", "bb", 5, 3600))
+	r.clk.Advance(61 * time.Second)
+	r.e.Tick(ctx)
+	if r.kea.reads != base+1 || !strings.Contains(r.file(t), "pc2") {
+		t.Fatalf("mismatch did not reconcile: reads %d\n%s", r.kea.reads-base, r.file(t))
+	}
+	r.clk.Advance(61 * time.Second) // counts agree again
+	r.e.Tick(ctx)
+	if r.kea.reads != base+1 {
+		t.Fatal("escalated without a mismatch")
+	}
+	// a persistent mismatch (Kea counts a lease with no name that expired) is read once, not every minute
+	r.kea.assigned = 5
+	r.clk.Advance(61 * time.Second)
+	r.e.Tick(ctx)
+	r.clk.Advance(61 * time.Second)
+	r.e.Tick(ctx)
+	if r.kea.reads != base+2 {
+		t.Fatalf("a standing mismatch read %d times", r.kea.reads-base-1)
+	}
+}
+
+func TestEngine_RDNSN4_HAStateChangeReconciles(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.kea.ha = "partner-down"
+	r.e.Tick(ctx)
+	r.clk.Advance(61 * time.Second)
+	r.e.Tick(ctx) // first sight of a state: remembered
+	base := r.kea.reads
+	r.kea.ha = "hot-standby"
+	r.clk.Advance(61 * time.Second)
+	r.e.Tick(ctx)
+	if r.kea.reads != base+1 || r.e.Status().LastReason != "kea-ha-state" {
+		t.Fatalf("reads %d, reason %q", r.kea.reads-base, r.e.Status().LastReason)
+	}
+}
+
+func TestEngine_RDNSN4_SafetyNetWithJitter(t *testing.T) {
+	r := newRig(t, func(c *Config) { c.Jitter = func(max time.Duration) time.Duration { return 2 * time.Minute } })
+	ctx := context.Background()
+	r.kea.assigned = 0
+	r.clk.Advance(16 * time.Minute)
+	r.e.Tick(ctx)
+	if r.kea.reads != 0 {
+		t.Fatal("ran before net+jitter")
+	}
+	r.clk.Advance(time.Minute + time.Second)
+	r.e.Tick(ctx)
+	if r.kea.reads != 1 || r.e.Status().LastReason != "safety-net" {
+		t.Fatalf("reads %d", r.kea.reads)
+	}
+}
+
+func TestEngine_RDNSN4_ReconcileAddsAndRemoves(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.commit(t, "gone", "192.168.17.9", "aa")
+	r.kea.leases = []leasezones.Lease{r.lease("pc1", "192.168.17.5", "bb", 10, 3600)}
+	r.e.Reconcile(ctx, "vrrp")
+	f := r.file(t)
+	if !strings.Contains(f, "pc1.office") || strings.Contains(f, "gone") {
+		t.Fatal(f)
+	}
+	if st := r.e.Status(); st.LastReason != "vrrp" || st.Names != 1 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+// ---- hook intake and the socket ----
+
+func TestHookEvents(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	evs, err := HookEvents("lease4_committed", env(map[string]string{"KEA_LEASE4_ADDRESS": "192.168.17.5", "KEA_LEASE4_HOSTNAME": "PC1.", "KEA_LEASE4_HWADDR": "aa:bb",
+		"KEA_LEASE4_VALID_LIFETIME": "3600", "KEA_LEASE4_CLTT": "100"}))
+	if err != nil || len(evs) != 1 || evs[0].Hostname != "PC1." || evs[0].ValidLft != 3600 || evs[0].CLTT != 100 {
+		t.Fatalf("%+v %v", evs, err)
+	}
+	// the older variable names
+	evs, err = HookEvents("lease4_release", env(map[string]string{"LEASE4_ADDRESS": "192.168.17.5"}))
+	if err != nil || len(evs) != 1 || !evs[0].Removal() {
+		t.Fatalf("%+v %v", evs, err)
+	}
+	// a batch, one entry without an address
+	evs, err = HookEvents("leases4_committed", env(map[string]string{"KEA_LEASES4_SIZE": "3",
+		"KEA_LEASES4_AT0_ADDRESS": "192.168.17.5", "KEA_LEASES4_AT0_HOSTNAME": "a",
+		"KEA_LEASES4_AT2_ADDRESS": "192.168.17.7", "KEA_LEASES4_AT2_HOSTNAME": "c"}))
+	if err != nil || len(evs) != 2 || evs[1].Address != "192.168.17.7" {
+		t.Fatalf("%+v %v", evs, err)
+	}
+	for _, bad := range []struct{ p string }{{"lease6_committed"}, {"lease4_committed"}} {
+		if _, err := HookEvents(bad.p, env(nil)); err == nil {
+			t.Errorf("%s accepted", bad.p)
+		}
+	}
+	if _, err := HookEvents("leases4_committed", env(map[string]string{"KEA_LEASES4_SIZE": "100000"})); err == nil {
+		t.Error("huge batch accepted")
+	}
+}
+
+func TestSocket_RDNSN7_EventStatusLeases(t *testing.T) {
+	r := newRig(t, nil)
+	sock := filepath.Join(t.TempDir(), "s.sock")
+	ln, err := Listen(sock, -1, 0o660)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go Serve(ctx, ln, r.e)
+	evs, _ := HookEvents("lease4_committed", func(k string) string {
+		return map[string]string{"KEA_LEASE4_ADDRESS": "192.168.17.5", "KEA_LEASE4_HOSTNAME": "pc1", "KEA_LEASE4_VALID_LIFETIME": "3600"}[k]
+	})
+	if err := SendHook(sock, evs); err != nil {
+		t.Fatal(err)
+	}
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	resp, err := Call(sock, Request{Cmd: "status"}, time.Second)
+	if err != nil || resp.Status.Names != 1 || resp.Status.TableHash == "" {
+		t.Fatalf("%+v %v", resp, err)
+	}
+	resp, err = Call(sock, Request{Cmd: "leases"}, time.Second)
+	if err != nil || len(resp.Rows) != 1 || resp.Rows[0].Name != "pc1.office.example.net." || resp.Rows[0].Source != SourceFwA {
+		t.Fatalf("%+v %v", resp, err)
+	}
+	if _, err := Call(sock, Request{Cmd: "nonsense"}, time.Second); err == nil {
+		t.Fatal("unknown command accepted")
+	}
+	r.kea.leases = []leasezones.Lease{r.lease("pc9", "192.168.17.9", "aa", 1, 3600)}
+	if _, err := Call(sock, Request{Cmd: "reconcile"}, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(r.file(t), "pc9") {
+		t.Fatal("reconcile over the socket did nothing")
+	}
+}
+
+func TestDnsdistReloader_LEASED52(t *testing.T) {
+	cases := []struct {
+		name, out string
+		err       error
+		ok        bool
+	}{
+		{"reloaded", "reloaded: 3 hosts\n", nil, true},
+		{"error line", "error: boom\n", nil, false},
+		{"no output", "", nil, false},
+		{"non-zero exit", "reloaded", errors.New("exit 1"), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var argv []string
+			r := &DnsdistReloader{Client: "/etc/dmz/dns-client.lua", Run: func(_ context.Context, a ...string) (string, error) { argv = a; return c.out, c.err }}
+			if err := r.Reload(context.Background()); (err == nil) != c.ok {
+				t.Fatal(err)
+			}
+			if strings.Join(argv, " ") != "dnsdist -C /etc/dmz/dns-client.lua -c -e dmzReload()" {
+				t.Fatal(argv)
+			}
+		})
+	}
+}

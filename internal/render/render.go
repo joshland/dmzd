@@ -34,6 +34,7 @@ var order = []struct {
 	{"kea", []string{"dhcp"}},
 	{"dnsdist", []string{"dns"}},
 	{"knot", []string{"dns"}},
+	{"leased", []string{"dns"}},
 	{"keepalived", []string{"ha"}},
 	{"sharedwan", []string{"ha"}},
 	{"radvd", []string{"ha"}},

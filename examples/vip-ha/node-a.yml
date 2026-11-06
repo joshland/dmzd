@@ -17,7 +17,7 @@ lan:
   address: 10.20.0.2/24                              # this node's own LAN address; clients use the VIP 10.20.0.1
   domain: lan.example.net
   dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
-  dns: {enabled: true}
+  dns: {enabled: true, advertise_peer: true}      # R-DNSN-6: clients also get both real LAN addresses (needs ha.peer_lan)
 ha:
   enabled: true
   role: primary
@@ -29,6 +29,7 @@ ha:
   vip:
     wan: 203.0.113.3/29                               # the address the world sees; it moves with the master
     lan: 10.20.0.1/24                                 # the gateway of the LAN; it moves with the master
+  peer_lan: 10.20.0.3                                 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
   vrid: 10
   auth_pass_file: /etc/dmz/ha.secret
   preempt: true                                       # the primary takes the VIPs back when it returns

@@ -10,7 +10,7 @@ import (
 // handlerOrder is the table of R-APPLY-29: a flush runs each notified handler once, in this order, not in notification order.
 var handlerOrder = []string{
 	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "restart kea", "restart knot-resolver",
-	"restart dnsdist", "reload dnsdist", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard",
+	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard",
 	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces",
 }
 
@@ -59,6 +59,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"reload nftables":          {"nft", "-f", "/etc/nftables.conf"},
 		"restart dmz-nic-tune":     {"systemctl", "restart", "dmz-nic-tune.service"},
 		"restart kea":              {"systemctl", "restart", "kea-dhcp4.service"},
+		"restart dmz-dnsnames":     {"systemctl", "restart", "dmz-dnsnames.service"},
 		"restart knot-resolver":    {"systemctl", "restart", "knot-resolver.service"},
 		"restart keepalived":       {"systemctl", "restart", "keepalived.service"},
 		"restart dmz-ha-guard":     {"systemctl", "restart", "dmz-ha-guard.service"},
@@ -92,6 +93,8 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		if r := e.sh(ctx, "systemctl is-active --quiet keepalived.service && systemctl reload keepalived.service || systemctl restart keepalived.service"); !r.OK() {
 			return fail("handler %q failed: %s", name, strings.TrimSpace(r.Stderr))
 		}
+	case "reload dmz-dnsnames": // SIGHUP: the daemon re-reads leased.json
+		e.sh(ctx, "systemctl is-active --quiet dmz-dnsnames.service && systemctl reload dmz-dnsnames.service || true")
 	case "reload dmz-ha-guard":
 		e.sh(ctx, "systemctl is-active --quiet dmz-ha-guard.service && systemctl reload dmz-ha-guard.service || true")
 	case "reload vpn namespaces":

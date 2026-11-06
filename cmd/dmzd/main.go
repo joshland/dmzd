@@ -20,6 +20,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
@@ -30,7 +31,7 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd proxy --scope S --name N | dmzd --version")
+		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd proxy --scope S --name N | dmzd dns-names | dmzd --version")
 		return 2
 	}
 	switch args[0] {
@@ -41,6 +42,10 @@ func run(args []string, stdout, stderr *os.File) int {
 		return cmdRender(args[1:], stderr)
 	case "serve":
 		return cmdServe(args[1:], stderr)
+	case "dns-names":
+		return cmdDNSNames(stderr)
+	case "dns-hook":
+		return cmdDNSHook(args[1:], stderr)
 	case "token":
 		return cmdToken(args[1:], stdout, stderr)
 	case "proxy":
@@ -245,6 +250,37 @@ func cmdProxy(args []string, stderr *os.File) int {
 	defer cancel()
 	if err := remote.RunProxy(ctx, cfg, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintf(stderr, "dmzd proxy: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// cmdDNSNames runs the lease-names daemon (Q-DNS-5, R-DNSN-1..4): the unit dmz-dnsnames.service starts it.
+func cmdDNSNames(stderr *os.File) int {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	o := dnsnames.DefaultRunOptions()
+	o.Logf = func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) }
+	if err := dnsnames.Run(ctx, o); err != nil {
+		fmt.Fprintf(stderr, "dmzd dns-names: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// cmdDNSHook is what Kea's run_script hook starts (the script kea-leaselink execs it with the hook point as its argument): it hands the lease event
+// to the daemon within 2 s and never fails loudly into Kea (R-DNSN-4: a missed event is repaired by the reconcile).
+func cmdDNSHook(args []string, stderr *os.File) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "usage: dmzd dns-hook <kea hook point>")
+		return 2
+	}
+	evs, err := dnsnames.HookEvents(args[0], os.Getenv)
+	if err == nil {
+		err = dnsnames.SendHook(dnsnames.DefaultRunOptions().Socket, evs)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "dmzd dns-hook: %v\n", err)
 		return 1
 	}
 	return 0

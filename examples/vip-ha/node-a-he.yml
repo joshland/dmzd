@@ -25,7 +25,7 @@ lan:
   address: 10.20.0.2/24
   domain: lan.example.net
   dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
-  dns: {enabled: true}
+  dns: {enabled: true, advertise_peer: true}      # R-DNSN-6: clients also get both real LAN addresses (needs ha.peer_lan)
   ipv6: {prefix: "2001:470:1f0f:abc::/64", address: "2001:470:1f0f:abc::2/64"}   # this node's own IPv6 address on the LAN
 ha:
   enabled: true
@@ -36,6 +36,7 @@ ha:
     wan: 203.0.113.3/29
     lan: 10.20.0.1/24
     lan6: "2001:470:1f0f:abc::1/64"                   # the shared IPv6 gateway of the LAN
+  peer_lan: 10.20.0.3                                 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
   vrid: 10
   auth_pass_file: /etc/dmz/ha.secret
   preempt: true

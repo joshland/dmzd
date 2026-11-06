@@ -265,7 +265,7 @@ func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 	dns := Dns{
 		Enabled: truthy(getd(n, "enabled", true)), Forwarders: addrs4(items(n, "forwarders")),
 		QueryLog: truthy(getd(n, "query_log", false)), QueryLogRetain: str(getd(n, "query_log_retain", "14d")),
-		Policy: str(getd(n, "policy", "full")), RegisterLeases: truthy(getd(n, "register_leases", false)),
+		Policy: str(getd(n, "policy", "full")), RegisterLeases: truthy(getd(n, "register_leases", false)), AdvertisePeer: truthy(getd(n, "advertise_peer", false)),
 	}
 	var ifname string
 	if has(l, "link") {
@@ -360,6 +360,9 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 		Role: str(get(h, "role")), Link: l, Peer: ip4(get(h, "peer")),
 		VipLan: iface4(get(vip, "lan")), VipSecondary: ifaces4(items(vip, "secondary")),
 		Vrid: i64(getd(h, "vrid", int64(10))), SecretFile: str(get(h, "auth_pass_file")), Preempt: truthy(getd(h, "preempt", true)),
+	}
+	if has(h, "peer_lan") {
+		ha.PeerLanAddr = ip4(get(h, "peer_lan"))
 	}
 	ha.LinkMode = resolveHaLink(h)
 	if ha.LinkLocal() && truthy(getd(get(h, "link").(dict), "overlay", true)) {

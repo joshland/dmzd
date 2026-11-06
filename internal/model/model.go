@@ -90,6 +90,7 @@ type Dns struct {
 	QueryLogRetain string       `json:"query_log_retain"` // "14d" / "48h"
 	Policy         string       `json:"policy"`           // full | local
 	RegisterLeases bool         `json:"register_leases"`
+	AdvertisePeer  bool         `json:"advertise_peer,omitempty"` // R-DNSN-6 (schema v2): DHCP option 6 also lists the real LAN addresses of both nodes
 }
 
 // RetainHours is the query log retention in hours (R-CFG-34).
@@ -255,6 +256,8 @@ type Ha struct {
 	SecretFile   string     `json:"secret_file"`
 	Preempt      bool       `json:"preempt"`
 	Shared       *SharedWan `json:"shared"`
+	// PeerLanAddr is ha.peer_lan as a v2 document may give it without the shared WAN (R-DNSN-6); invalid when absent.
+	PeerLanAddr netip.Addr `json:"-"`
 	// LinkMode is ha.link (Q-HA-9, schema v2): how the pair's link is addressed. Link above is the physical HA interface, hence the name.
 	LinkMode *HaLink `json:"link_mode,omitempty"` // nil when ha.link is absent (mode v4)
 	// PeerKey is ha.peer_key (Q-HA-10): the peer's pair public key, a pre-seeded pin. "" when absent.

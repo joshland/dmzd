@@ -14,6 +14,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
+	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
@@ -44,6 +45,8 @@ func Spec() *cli.Spec {
 		{Name: "reload", Help: "have dnsdist re-read /etc/dmz/dns-overrides.lua (and the lease names) now", Run: runReload},
 		{Name: "leases", Help: "names the active DHCP leases get (zones with register_leases); --sync publishes them",
 			Flags: []*cli.Flag{{Names: []string{"--sync"}, Dest: "sync", Kind: cli.Bool, Help: "write /etc/dmz/dns-leases.lua and reload dnsdist"}}, Run: runLeases},
+		{Name: "status", Help: "the lease-names daemon: table hash, name and record counts, last reconcile, reloads", Run: runStatus},
+		{Name: "reconcile", Help: "have the lease-names daemon read Kea's leases now (repair step; normally event driven)", Run: runReconcile},
 		{Name: "override", Help: "host and zone overrides, applied live (no restart)", Subs: []*cli.Spec{
 			{Name: "list", Help: "every override", Run: runOverrideList},
 			{Name: "host", Help: "answer a name with fixed addresses (and the PTR that goes with it)", Subs: []*cli.Spec{
@@ -329,6 +332,20 @@ func runFlush(c *cli.Ctx, a *cli.Args) int {
 // ---- leases ----
 
 func runLeases(c *cli.Ctx, a *cli.Args) int {
+	if !a.Bool("sync") { // R-DNSN-7: the daemon's table is the truth when it runs; the stage-1 reader below is the fallback and the --sync path
+		if resp, err := dnsnames.Call(c.RP(paths.DNSNamesSocket), dnsnames.Request{Cmd: "leases"}, 5*time.Second); err == nil {
+			if len(resp.Rows) == 0 {
+				c.Println("no lease names")
+				return 0
+			}
+			rows := [][]string{{"NAME", "ADDRESS", "ZONE", "SOURCE", "EXPIRES"}}
+			for _, r := range resp.Rows {
+				rows = append(rows, []string{strings.TrimRight(r.Name, "."), r.Address, r.Zone, r.Source, c.Now().Sub(time.Unix(r.Expires, 0)).Round(time.Second).String()})
+			}
+			fmt.Fprint(c.Stdout, cli.Table(rows))
+			return 0
+		}
+	}
 	m, err := loadModel(c, a)
 	if err != nil {
 		return c.Fail(err)
@@ -420,3 +437,38 @@ func atomicWrite(path, data string, mode os.FileMode) error {
 }
 
 func secs(n int) time.Duration { return time.Duration(n) * time.Second }
+
+// ---- the lease-names daemon (R-DNSN-4, R-DNSN-5) ----
+
+func runStatus(c *cli.Ctx, a *cli.Args) int {
+	resp, err := dnsnames.Call(c.RP(paths.DNSNamesSocket), dnsnames.Request{Cmd: "status"}, 5*time.Second)
+	if err != nil {
+		return c.Fail(err)
+	}
+	st := resp.Status
+	c.Printf("node             %s\n", st.Node)
+	c.Printf("table hash       %s\n", st.TableHash)
+	c.Printf("names            %d (ledger: %d records, %d active, %d superseded)\n", st.Names, st.Records, st.Active, st.Superseded)
+	kea := "down"
+	if st.KeaUp {
+		kea = "up"
+	}
+	last := "never"
+	if st.LastReconcile > 0 {
+		last = fmt.Sprintf("%s ago (%s)", c.Now().Sub(time.Unix(st.LastReconcile, 0)).Round(time.Second), st.LastReason)
+	}
+	c.Printf("kea              %s, %d reconciles, last %s, %d empty replies held\n", kea, st.Reconciles, last, st.EmptyHeld)
+	c.Printf("dnsdist reloads  %d ok, %d failed%s\n", st.Reloads, st.ReloadFailures, map[bool]string{true: ", one pending", false: ""}[st.ReloadPending])
+	if st.LedgerRecovered > 0 {
+		c.Printf("ledger           %d unreadable lines were skipped on the last start\n", st.LedgerRecovered)
+	}
+	return 0
+}
+
+func runReconcile(c *cli.Ctx, a *cli.Args) int {
+	if _, err := dnsnames.Call(c.RP(paths.DNSNamesSocket), dnsnames.Request{Cmd: "reconcile", Reason: "operator"}, 30*time.Second); err != nil {
+		return c.Fail(err)
+	}
+	c.Println("reconciled with Kea")
+	return 0
+}

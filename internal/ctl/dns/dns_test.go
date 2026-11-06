@@ -18,6 +18,8 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
+	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
+	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
@@ -692,3 +694,54 @@ func TestNoKea_RCLI22(t *testing.T) {
 		t.Errorf("%d %q", rc, e.err)
 	}
 }
+
+type noKea struct{}
+
+func (noKea) Leases(context.Context) ([]leasezones.Lease, error) { return nil, nil }
+func (noKea) Assigned(context.Context) (int, error)              { return 0, nil }
+func (noKea) HAState(context.Context) (string, error)            { return "", nil }
+
+type okReload struct{}
+
+func (okReload) Reload(context.Context) error { return nil }
+
+// R-DNSN-7, R-DNSN-4: `dns leases`, `dns status` and `dns reconcile` talk to the daemon's socket; without it `dns leases` falls back to Kea.
+func TestDaemonCommands_RDNSN7(t *testing.T) {
+	e := setup(t, "gateway-dns.yml")
+	e.env["DMZ_ROOT"] = e.dir
+	sock := filepath.Join(e.dir, "run/dmz/dnsnames.sock")
+	os.MkdirAll(filepath.Dir(sock), 0o755)
+	ln, err := dnsnames.Listen(sock, -1, 0o660)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	zt := &leasezones.Table{Version: 1, Zones: []leasezones.Zone{{Zone: "office", Domain: "office.example.net", Register: true, Networks: []string{"10.20.0.0/24"}}}}
+	led, _ := dnsnames.OpenLedger("")
+	clk := &fixedClock{now}
+	eng := dnsnames.New(dnsnames.Config{LuaFile: filepath.Join(e.dir, "out.lua")}, clk, noKea{}, okReload{}, led, zt)
+	go dnsnames.Serve(context.Background(), ln, eng)
+	eng.Event(dnsnames.Event{Event: "lease4_committed", Hostname: "pc1", Address: "10.20.0.101", CLTT: now.Unix(), ValidLft: 3600})
+	clk.t = clk.t.Add(2 * time.Second) // the debounce passes
+	if err := eng.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if rc := e.do("dns", "reconcile"); rc != 0 || !strings.Contains(e.out.String(), "reconciled") {
+		t.Fatalf("%d %s %s", rc, e.out, e.err)
+	}
+	if rc := e.do("dns", "status"); rc != 0 || !strings.Contains(e.out.String(), "table hash") || !strings.Contains(e.out.String(), "reconciles, last") {
+		t.Fatalf("%d %s %s", rc, e.out, e.err)
+	}
+	// reconcile found no lease in Kea: the empty-Kea guard keeps the name
+	if rc := e.do("dns", "leases"); rc != 0 || !strings.Contains(e.out.String(), "pc1.office.example.net  10.20.0.101  office  fw-a") {
+		t.Fatalf("%d %s", rc, e.out)
+	}
+	ln.Close()
+	if rc := e.do("dns", "status"); rc != 1 || !strings.Contains(e.err.String(), "not reachable") {
+		t.Errorf("%d %q", rc, e.err)
+	}
+}
+
+type fixedClock struct{ t time.Time }
+
+func (c *fixedClock) Now() time.Time { return c.t }

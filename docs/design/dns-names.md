@@ -1,6 +1,6 @@
 # DNS names daemon (dmzd, from leaselinkd's dmz-leased)
 
-Status: design, decided by Q-DNS-5 (port to Go, part of dmzd) and Q-HA-11 (zone settings shared on an HA pair). Ids: R-DNSN-n (new area; the
+Status: built (2026-11-06, steps A to E of Q-DNS-5; the rig blocks N7, N8 and L-HA-1..5 and a real Kea are still open). Design decided by Q-DNS-5 (port to Go, part of dmzd) and Q-HA-11 (zone settings shared on an HA pair). Ids: R-DNSN-n (new area; the
 formula's spec has no daemon). Oracle for behaviour: `../leaselinkd/docs/LEASED-SPEC.md` and its Zig tests.
 
 ## Goal
@@ -66,3 +66,23 @@ for every HA pair.
 
 `leased.json` renderer, the Kea `run_script` hook entry, the unit and permissions (`dns-client.lua` group), `dmzctl dns leases` using the daemon; see
 LEASED-SPEC section 9 and 10. Then the daemon, with the Zig cases as the oracle. Rig blocks N7, N8 and L-HA-1..5 need the owner's go-ahead.
+
+## As built (2026-11-06)
+
+- `internal/leasezones`: the zone table (`/etc/dmz/leased.json`, version 1, plus `ha` and `node`) and the name rules of R-DNSN-2 rule 4. `dmzctl dns leases --sync` (stage 1) uses the
+  same code, so its output is unchanged.
+- `internal/render/leased.go` (schema v2 only, so every v1 golden stays byte for byte): `leased.json`, the Kea `libdhcp_run_script.so` entry
+  (`/usr/share/kea/scripts/kea-leaselink`, `sync: false`), that script (it execs `dmzd dns-hook <hook point>`) and `dmz-dnsnames.service`, only when a served zone has
+  `dns.register_leases`. The files are owned by the plan, so removing the setting removes them and stops the unit. The daemon is a mode of dmzd and runs as root: it reads
+  Kea's socket and `dns-client.lua` itself, so `dns-client.lua` keeps root 0600 (the Zig design's group access is not needed). The hook runs as the `kea` user and needs only
+  the daemon socket `/run/dmz/dnsnames.sock` (root:kea 0660).
+- `internal/dnsnames`: `dmzd dns-names` (the daemon) and `dmzd dns-hook` (the hook). Ledger `/var/lib/dmz/dns-names.jsonl` (JSON lines, one `put` or `del` per line keyed by
+  address, fsync per append, torn or garbage lines skipped and the file rewritten on open, compacted when it grows). The ledger holds the host name as Kea gave it; the zone
+  rules run when the table is built, so a new `leased.json` (SIGHUP) applies without reading Kea again. The table hash is SHA-256 of `name TAB address` lines (the source is
+  not part of it, so both nodes publish the same value). Control protocol: one JSON line in, one out, over the socket (not HTTP as in the Zig daemon).
+- Superseded records: a collision loser is logged once and stays a candidate until its lease expires, is released or Kea no longer has it. It is not purged by age: Kea
+  still holds the lease as active, and purging it would lose the name when the winner goes. This is the one place the daemon differs from the wording of rule 3.
+- `dns.advertise_peer` (schema v2, per zone, default false): needs `ha`, `lan.dns.enabled` and `ha.peer_lan` (accepted in a v2 document without the shared WAN for this
+  purpose). Option 6 is the VIP, then the two real LAN addresses in address order, the same list on both nodes.
+- Unverified: a live Kea (the `statistic-get-all` key `subnet[N].assigned-addresses` and the `status-get` HA state path), whether the standby's hook fires (L-HA-1), the
+  source of a replicated lease (every record of a node is its own `fw-a`/`fw-b` for now).

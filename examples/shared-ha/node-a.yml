@@ -18,7 +18,7 @@ lan:
   address: 10.20.0.2/24
   domain: lan.example.net
   dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
-  dns: {enabled: true}
+  dns: {enabled: true, advertise_peer: true}      # R-DNSN-6: clients also get both real LAN addresses (ha.peer_lan below)
 ha:
   enabled: true
   role: primary

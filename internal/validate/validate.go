@@ -21,7 +21,7 @@ var keySets = map[string][]string{
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
 	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
 	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations"},
-	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases"},
+	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases", "advertise_peer"},
 	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key"},
 	"ha.link":                {"mode", "kind", "vlan", "heartbeat_interfaces", "overlay"},
 	"ha.wan":                 {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
@@ -237,6 +237,7 @@ func (r *run) validate() []string {
 	r.checkWAN()
 	r.checkLAN()
 	r.checkHA()
+	r.checkAdvertisePeer()
 	r.checkDHCP()
 	r.checkSecondaries()
 	r.checkMonitorPerf()
