@@ -124,3 +124,4 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-11-03 | [Q-HA-9](decision/Q-HA-9.md) | IPv6 link-local as the transport layer of a shared-ha pair | Opt-in mode: native LL discovery and heartbeat, WireGuard over LL, ULA inside; keepalived stays (future: docs/design/future-dmzd-keepalive.md). |
 | 2026-11-03 | [Q-HA-10](decision/Q-HA-10.md) | Pairing step for a shared-ha pair over link-local | Option B: compare a short code on both consoles and confirm, inside `dmzctl bootstrap`; the result is stored as the pin. |
 | 2026-11-03 | [Q-CFG-4](decision/Q-CFG-4.md) | Where does sysctl management live? | In the gateway.yml schema (v2 first). |
+| 2026-11-05 | [Q-MIG-2](decision/Q-MIG-2.md) | An OPNsense migrator: what it reads, what it writes, what it refuses to guess | Option A: schema v1, offline, no secrets, no guessed MACs or rules; everything unmapped is reported. |
