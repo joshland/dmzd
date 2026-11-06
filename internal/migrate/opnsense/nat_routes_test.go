@@ -23,7 +23,7 @@ func TestConvert_RMIG10_StaticRoutes(t *testing.T) {
 	res := natRoutesRes(t)
 	md := res.Report.Markdown()
 	for _, want := range []string{
-		"routes:\n- to: 10.77.0.0/16\n  via: 10.20.0.9\n  name: core\n- to: 10.78.0.0/16\n  via: 10.20.0.9\n  name: by address\n", // gateway name and address
+		"routes:\n- to: 10.88.0.0/16\n  via: 10.20.0.9\n  name: core\n- to: 10.78.0.0/16\n  via: 10.20.0.9\n  name: by address\n", // gateway name and address
 	} {
 		if !strings.Contains(res.YAML, want) {
 			t.Errorf("gateway.yml lacks %q\n%s", want, res.YAML)
@@ -53,7 +53,7 @@ func TestConvert_RMIG6_PortForwardsSourceAndRanges(t *testing.T) {
 	for _, want := range []string{
 		"port: 443\n    to: 10.20.0.70\n    from:\n    - 10.0.0.0/8\n    - 192.168.1.0/24\n", // a network alias with two entries
 		"port: 1000-2000\n    to: 10.20.0.71\n    from:\n    - 203.0.113.50\n",               // a range, a host source
-		"port: 8080\n    to: 10.77.0.5\n",                                                    // behind the route
+		"port: 8080\n    to: 10.88.0.5\n",                                                    // behind the route
 		"port: 2000-2100\n    to: 10.20.0.72\n",                                              // a port alias with a range
 		"port: 53\n    to: 10.20.0.72\n",                                                     // and its single port
 	} {
@@ -108,12 +108,12 @@ func TestConvert_RMIG6_OutboundNAT(t *testing.T) {
 // TestConvert_RMIG6_RoutedTargetAndLANGate: the port forward's target check accepts a mapped route's destination (R-RT-3) and refuses an address that
 // is on neither a LAN zone nor a mapped route.
 func TestConvert_RMIG6_RoutedTargetAndLANGate(t *testing.T) {
-	c := &conv{routeNets: []netip.Prefix{netip.MustParsePrefix("10.77.0.0/16"), netip.MustParsePrefix("10.78.0.0/16")}}
+	c := &conv{routeNets: []netip.Prefix{netip.MustParsePrefix("10.88.0.0/16"), netip.MustParsePrefix("10.78.0.0/16")}}
 	for _, tc := range []struct {
 		ip   string
 		want bool
 	}{
-		{"10.77.0.5", true},
+		{"10.88.0.5", true},
 		{"10.78.200.1", true},
 		{"10.79.0.5", false},
 		{"not an address", false},
@@ -122,7 +122,7 @@ func TestConvert_RMIG6_RoutedTargetAndLANGate(t *testing.T) {
 			t.Errorf("inRoute(%s) = %v, want %v", tc.ip, got, tc.want)
 		}
 	}
-	if (&conv{}).inRoute("10.77.0.5") {
+	if (&conv{}).inRoute("10.88.0.5") {
 		t.Error("no route mapped: nothing is behind a route")
 	}
 }

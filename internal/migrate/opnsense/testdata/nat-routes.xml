@@ -6,7 +6,7 @@
     <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
   </interfaces>
   <staticroutes>
-    <route><network>10.77.0.0/16</network><gateway>CORE_GW</gateway><descr>core</descr><disabled>0</disabled></route>
+    <route><network>10.88.0.0/16</network><gateway>CORE_GW</gateway><descr>core</descr><disabled>0</disabled></route>
     <route><network>10.78.0.0/16</network><gateway>10.20.0.9</gateway><descr>by address</descr></route>
     <route><network>10.79.0.0/16</network><gateway>192.0.2.9</gateway><descr>not on a LAN</descr></route>
     <route><network>10.20.0.0/16</network><gateway>CORE_GW</gateway><descr>over the LAN</descr></route>
@@ -28,7 +28,7 @@
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>udp</protocol><source><network>203.0.113.50</network></source><destination><network>wanip</network><port>1000:2000</port></destination><target>10.20.0.71</target><local-port>1000:2000</local-port><descr>range from host</descr></rule>
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>any</network></source><destination><network>wanip</network><port>3000:3010</port></destination><target>10.20.0.71</target><local-port>4000</local-port><descr>range to other ports</descr></rule>
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>10.0.0.0/8</network></source><destination><not>1</not><network>wanip</network><port>444</port></destination><target>10.20.0.71</target><descr>negated destination</descr></rule>
-    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>any</network></source><destination><network>wanip</network><port>8080</port></destination><target>10.77.0.5</target><local-port>8080</local-port><descr>behind route</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>any</network></source><destination><network>wanip</network><port>8080</port></destination><target>10.88.0.5</target><local-port>8080</local-port><descr>behind route</descr></rule>
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>any</network></source><destination><network>wanip</network><port>rng</port></destination><target>10.20.0.72</target><descr>port alias range</descr></rule>
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>10.99.0.0/16</network><port>1234</port></source><destination><network>wanip</network><port>445</port></destination><target>10.20.0.73</target><descr>source port</descr></rule>
   </nat>
