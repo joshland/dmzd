@@ -1,6 +1,6 @@
 # Routing and NAT in schema v2 (Q-FEAT-5, Q-FW-9, Q-FW-10)
 
-Owner decisions of 2026-11-05. All of it is `schema_version: 2`. Build order: S1 routes, S2 NAT, S3 BIRD/OSPF, S4 migrator, S5 v2 examples and `dmzctl config upgrade`.
+Owner decisions of 2026-11-05. All of it is `schema_version: 2`. Build order: S1 routes, S2 NAT, S3 BIRD/OSPF, S4 migrator, S5 v2 examples and `dmzctl migrate upgrade`.
 Requirement ids: `R-RT-n` (routes), `R-NAT-n` (DNAT/SNAT/static ports), `R-RTG-n` (BIRD/OSPF/filters). Each is cited in code and test names.
 
 ## S1 Static routes (R-RT)
@@ -63,4 +63,4 @@ OPNsense `staticroutes` map to `routes:` (gateway name resolved through Gateways
 
 ## S5 Everything is v2
 
-Examples and their README move to `schema_version: 2`; `dmzctl config upgrade FILE` rewrites a v1 file's `schema_version` to 2 (it adds nothing else; every v1 document is a valid v2 document) and prints what changed (Q-CFG-5, Q-MIG-1).
+Examples and their README move to `schema_version: 2`; `dmzctl migrate upgrade FILE` rewrites a v1 file's `schema_version` to 2 (it adds nothing else; every v1 document is a valid v2 document) and prints what changed (Q-CFG-5, Q-MIG-1).

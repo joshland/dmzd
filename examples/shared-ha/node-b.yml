@@ -1,5 +1,5 @@
 # shared-ha, node B (the secondary): node-a.yml with role secondary and this node's own addresses and NIC MACs. ha.wan.mac, vrid, the VIP and both key files are the same.
-schema_version: 1
+schema_version: 2
 hostname: fw-b
 wan:
   match: {mac: "aa:bb:cc:dd:ee:11"}

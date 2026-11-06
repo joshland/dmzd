@@ -4,7 +4,7 @@
 # Node B's file is node-b.yml: role secondary, its own LAN and HA addresses and NIC MACs. ha.wan.mac, the keys and the VIP are the same on both.
 #   install -m 0600 /dev/null /etc/dmz/ha.secret   && openssl rand -hex 16 > /etc/dmz/ha.secret     # VRRP secret, the same on both nodes
 #   install -m 0600 /dev/null /etc/dmz/ha-sync.key && openssl rand -hex 32 > /etc/dmz/ha-sync.key   # HMAC key of the guard's sync channel (>= 32 bytes), the same on both
-schema_version: 1
+schema_version: 2
 hostname: fw-a
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}

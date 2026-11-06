@@ -2,7 +2,7 @@
 # The LAN's IPv6 gateway is a shared address too (vip.lan6); router advertisements come from the master only.
 # With HA the WAN address must be static (the tunnel's local address is the VIP). The HE secret is the same file on both nodes.
 #   install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret
-schema_version: 1
+schema_version: 2
 hostname: fw-a
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}

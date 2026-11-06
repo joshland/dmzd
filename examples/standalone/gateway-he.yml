@@ -1,7 +1,7 @@
 # The same firewall with a Hurricane Electric (HE) 6in4 tunnel, for IPv6 on a connection that has none.
 # Take the values from the tunnel's page at tunnelbroker.net. The WAN has a DHCP address here, so dmzd tells the broker whenever it changes.
 #   install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret     # the "update key", one line
-schema_version: 1
+schema_version: 2
 hostname: fw
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}

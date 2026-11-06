@@ -1,6 +1,6 @@
 # A single firewall (no HA): static WAN, one LAN with DHCP and DNS, a port forward and two reservations.
 # Copy to /etc/dmz/gateway.yml, change the MAC addresses (ip -br link) and the addresses, then: dmzctl validate && dmzctl apply
-schema_version: 1
+schema_version: 2
 hostname: fw
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}        # the NIC facing the internet; it is renamed to `name`

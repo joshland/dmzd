@@ -1,6 +1,7 @@
 # Rig DUT: hosta on isonet1. ens18 = WAN (client net, static, docs/TEST-PLAN.md 1.7), ens19 = LAN (isonet1).
 # hostb uses the same file with its own MACs/hostname and WAN address 10.77.5.161/24 when it is the DUT.
 # MACs are placeholders: tests/rig fills in the real ones at run time.
+schema_version: 2
 hostname: rig-hosta
 wan:
   match: {mac: "02:00:00:aa:00:18"}

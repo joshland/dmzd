@@ -1,12 +1,13 @@
 # Examples: configuring dmzd
 
 Arch Linux only. Every file here is a complete `gateway.yml`, validated by `go test ./examples` (and so by the same validator `dmzctl validate` uses). Copy one, change the MAC addresses and the addresses, and apply it.
+All of them are `schema_version: 2`, the standard. `schema_version: 1` is the legacy format: still read, and `dmzctl migrate upgrade FILE` changes its version line to 2.
 
 | You want | Start from | With an HE IPv6 tunnel |
 |---|---|---|
 | one firewall | [standalone/gateway.yml](standalone/gateway.yml) | [standalone/gateway-he.yml](standalone/gateway-he.yml) |
 | two firewalls sharing a WAN address and a LAN gateway (VRRP) | [vip-ha/node-a.yml](vip-ha/node-a.yml) and [node-b.yml](vip-ha/node-b.yml) | [vip-ha/node-a-he.yml](vip-ha/node-a-he.yml) and [node-b-he.yml](vip-ha/node-b-he.yml) |
-| two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml) and [node-b.yml](shared-ha/node-b.yml) | [shared-ha/node-a-he.yml](shared-ha/node-a-he.yml) and [node-b-he.yml](shared-ha/node-b-he.yml) (schema v2) |
+| two firewalls behind an ISP that allows one MAC and one DHCP address | [shared-ha/node-a.yml](shared-ha/node-a.yml) and [node-b.yml](shared-ha/node-b.yml) | [shared-ha/node-a-he.yml](shared-ha/node-a-he.yml) and [node-b-he.yml](shared-ha/node-b-he.yml) |
 
 ## 1. Download
 
@@ -86,14 +87,14 @@ Create a tunnel at tunnelbroker.net and copy its values into `wan.ipv6.tunnel` (
 - **standalone:** works with a DHCP or a static WAN. With DHCP dmzd updates the tunnel's endpoint at the broker whenever the address changes.
 - **vip-ha:** the tunnel ends on the WAN VIP, so it is up on the master only and moves with it. The WAN must be static (the tunnel's local address is the VIP). The LAN has a shared IPv6 gateway
   (`ha.vip.lan6`) and the router advertisements come from the master only. Put `he.secret` on both nodes.
-- **shared-ha** (schema v2, `schema_version: 2`): the WAN has no IPv6 address of its own; the tunnel carries the routed /64 for the LAN. The tunnel ends on the DHCP address the **active** node holds, so it is up on the
+- **shared-ha** (`schema_version: 2`): the WAN has no IPv6 address of its own; the tunnel carries the routed /64 for the LAN. The tunnel ends on the DHCP address the **active** node holds, so it is up on the
   active node only: networkd keeps it down, the VRRP notify chain brings it up after the WAN pivot, and a new lease tells the broker the new address at once (the 5-minute timer is the backstop). Because the
   address is DHCP, `tunnel.update` is required and `local_ipv4` must stay `auto`. The LAN has a shared IPv6 gateway (`ha.vip.lan6`); router advertisements come from the active node only.
-  **The ISP device must pass IP protocol 41 from the broker (216.66.22.2 for HE) to that address**, so it has to be in IP passthrough or forward protocol 41 to the box. A v1 document keeps the old refusal
+  **The ISP device must pass IP protocol 41 from the broker (216.66.22.2 for HE) to that address**, so it has to be in IP passthrough or forward protocol 41 to the box. A `schema_version: 1` document keeps the old refusal
   (`wan.ipv6: not allowed with ha.wan.shared yet`); `go test ./examples` checks both.
   Only the first LAN zone can carry IPv6 under HA today: several LAN zones with HA are refused (R-VAL-393, a separate piece of work).
 
 ## Other things to try
 
-The `schema_version: 2` sections (admin overlay between the nodes, prefix delegation, IP and port ranges, the API, WebUI and metrics) are in [../docs/design/overlay-api-v2.md](../docs/design/overlay-api-v2.md) and [../docs/OBSERVABILITY.md](../docs/OBSERVABILITY.md).
+The sections that only schema v2 has (admin overlay between the nodes, prefix delegation, IP and port ranges, the API, WebUI and metrics) are in [../docs/design/overlay-api-v2.md](../docs/design/overlay-api-v2.md) and [../docs/OBSERVABILITY.md](../docs/OBSERVABILITY.md).
 The rig's own configurations, used by the test suites, are in [rig/](rig/).
