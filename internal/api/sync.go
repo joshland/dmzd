@@ -123,10 +123,11 @@ func (s *Service) peer() (*PeerClient, error) {
 // Shared is the shared sections of the document on disk, as YAML text, and their digest.
 type Shared struct {
 	Sections map[string]string `json:"sections"`
+	Zones    ZoneSet           `json:"zones,omitempty"` // Q-HA-11: the shared keys of each lan[] zone
 	Digest   string            `json:"digest"`
 }
 
-func sharedDigest(sections map[string]string) (string, error) {
+func sharedDigest(sections map[string]string, zones ZoneSet) (string, error) {
 	names := make([]string, 0, len(sections))
 	for n := range sections {
 		names = append(names, n)
@@ -139,6 +140,22 @@ func sharedDigest(sections map[string]string) (string, error) {
 			return "", fmt.Errorf("section %s: %w", n, err)
 		}
 		b.WriteString(n + "=" + canonical(v) + "\n")
+	}
+	zn := make([]string, 0, len(zones))
+	for n := range zones {
+		zn = append(zn, n)
+	}
+	sort.Strings(zn)
+	for _, n := range zn {
+		for _, k := range ZoneKeys {
+			if t, ok := zones[n][k]; ok {
+				v, err := config.Parse([]byte(t))
+				if err != nil {
+					return "", fmt.Errorf("zone %s, %s: %w", n, k, err)
+				}
+				b.WriteString("zone " + n + "." + k + "=" + canonical(v) + "\n")
+			}
+		}
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:]), nil
@@ -154,18 +171,23 @@ func (s *Service) SharedNow() (*Shared, error) {
 	if err != nil {
 		return nil, err
 	}
-	d, err := sharedDigest(sec)
-	return &Shared{Sections: sec, Digest: d}, err
+	zs, err := ZonesOf(b)
+	if err != nil {
+		return nil, err
+	}
+	d, err := sharedDigest(sec, zs)
+	return &Shared{Sections: sec, Zones: zs, Digest: d}, err
 }
 
 // SyncRequest is the body of the peer-facing calls: the sections to take over.
 type SyncRequest struct {
 	Sections      map[string]string `json:"sections"`
+	Zones         ZoneSet           `json:"zones,omitempty"` // Q-HA-11
 	WindowMinutes int               `json:"window_minutes"`
 }
 
 // merged is the local document with the given shared sections.
-func (s *Service) merged(sec map[string]string) ([]byte, error) {
+func (s *Service) merged(sec map[string]string, zones ZoneSet) ([]byte, error) {
 	for n := range sec {
 		ok := false
 		for _, a := range SharedSections {
@@ -179,12 +201,16 @@ func (s *Service) merged(sec map[string]string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return config.ReplaceSections(b, SharedSections, sec)
+	out, err := config.ReplaceSections(b, SharedSections, sec)
+	if err != nil {
+		return nil, err
+	}
+	return applyZones(out, zones) // Q-HA-11
 }
 
 // SyncPlan is the plan of the local document with the peer's shared sections.
 func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePlan, error) {
-	doc, err := s.merged(r.Sections)
+	doc, err := s.merged(r.Sections, r.Zones)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +219,7 @@ func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePla
 
 // SyncApply applies the local document with the peer's shared sections and saves it at the confirm.
 func (s *Service) SyncApply(ctx context.Context, r SyncRequest) (*apply.Pending, *apply.Report, error) {
-	doc, err := s.merged(r.Sections)
+	doc, err := s.merged(r.Sections, r.Zones)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -205,6 +231,8 @@ type SyncStatus struct {
 	Local  string `json:"local"`
 	Peer   string `json:"peer"`
 	InSync bool   `json:"in_sync"`
+	// ZoneDiff is the per-zone difference of the shared zone keys (Q-HA-11); a zone on one side only is reported, not created.
+	ZoneDiff []ZoneDiff `json:"zone_diff,omitempty"`
 }
 
 // SyncStatus reads both digests.
@@ -221,13 +249,15 @@ func (s *Service) SyncStatus(ctx context.Context) (*SyncStatus, error) {
 	if err := pc.Do(ctx, "GET", "/v1/sync/shared", nil, &theirs); err != nil {
 		return nil, err
 	}
-	return &SyncStatus{Local: loc.Digest, Peer: theirs.Digest, InSync: loc.Digest == theirs.Digest}, nil
+	return &SyncStatus{Local: loc.Digest, Peer: theirs.Digest, InSync: loc.Digest == theirs.Digest, ZoneDiff: CompareZoneSets(loc.Zones, theirs.Zones)}, nil
 }
 
 // PushResult is what Push reports.
 type PushResult struct {
 	Changed bool              `json:"changed"`
 	Plan    *apply.ChangePlan `json:"peer_plan"`
+	// ZoneDiff is what differed in the shared zone keys before the push (Q-HA-11); the plan shows the resulting file changes.
+	ZoneDiff []ZoneDiff `json:"zone_diff,omitempty"`
 }
 
 // Push sends this node's shared sections to the peer: plan there (a plan with an error stops the push), apply under the rollback timer, check that the peer's
@@ -248,7 +278,7 @@ func (s *Service) Push(ctx context.Context, windowMinutes int) (*PushResult, err
 	if theirs.Digest == loc.Digest {
 		return &PushResult{}, nil // already the same: nothing to plan or apply
 	}
-	req := SyncRequest{Sections: loc.Sections, WindowMinutes: windowMinutes}
+	req := SyncRequest{Sections: loc.Sections, Zones: loc.Zones, WindowMinutes: windowMinutes}
 	var cp apply.ChangePlan
 	if err := pc.Do(ctx, "POST", "/v1/sync/plan", req, &cp); err != nil {
 		return nil, fmt.Errorf("the peer cannot take these sections: %w", err)
@@ -256,7 +286,7 @@ func (s *Service) Push(ctx context.Context, windowMinutes int) (*PushResult, err
 	if cp.Error != "" {
 		return nil, fmt.Errorf("the peer's plan fails: %s", cp.Error)
 	}
-	res := &PushResult{Plan: &cp}
+	res := &PushResult{Plan: &cp, ZoneDiff: CompareZoneSets(loc.Zones, theirs.Zones)}
 	if cp.Empty() {
 		return res, nil
 	}

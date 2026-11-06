@@ -101,6 +101,7 @@ Each line is `ok`, `warn` or `DEFECT`. A defect that is an alert carries its PLA
 |---|---|
 | AL-HA-2 | the HA link is down on both paths (the guard reports phase `link_down`) |
 | AL-HA-11 | a tunnel's public key differs from the HA peer's (or the peer has no key for it) |
+| AL-HA-14 | a shared zone key differs from the HA peer's (Q-HA-11, see below) |
 | AL-HA-20 | the VRRP state is FAULT: this node carries no traffic |
 
 Exit codes: 0 everything passes, 1 warnings only, 2 at least one defect.
@@ -108,3 +109,14 @@ Exit codes: 0 everything passes, 1 warnings only, 2 at least one defect.
 **A tunnel key that differs between the nodes is fixed by hand.** It can be the result of tampering or a disaster recovery, so doctor never rewrites a key. Decide
 which key is correct, then copy the tunnel's key directory (`/etc/dmz/wg/<tunnel>/`) to the other node and apply there. Node keys (the overlay between the nodes)
 are rotated by hand too (Q-HA-8).
+
+## Zone keys that must be equal (Q-HA-11)
+
+Kea runs hot-standby and the DNS names come from the same zone table, so these keys of each `lan[]` zone are equal on both nodes: `dhcp` (range, lease time,
+reservations), `domain`, `dns` (including `register_leases`), `to_local`, `to_wan` and `ipv6.ra`. The node's own keys stay per node: `match`, `name`, `address`,
+`secondary`, `ipv6.address`, `link`. Zones are matched by `name`; a zone on one node only is reported, never created.
+
+- The config sync (`/v1/sync/*`, the WebUI) carries these keys with the shared sections; its status and push result list the per-zone differences
+  (`zone_diff`: zone, key, here, peer).
+- `dmzctl doctor` compares them with the peer and raises AL-HA-14 (a defect, exit 2) per zone on a difference.
+- `dmzctl validate --peer PEER.yml` refuses (exit 1) a pair whose shared zone keys differ; use it on both files before applying.

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
@@ -116,7 +117,7 @@ func peerSame() func() (map[string]string, error) {
 
 func TestDiagnoseHealthy(t *testing.T) {
 	f := newFixture(t, tunnels)
-	fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame()})
+	fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg)})
 	if code := exitCode(fs); code != 0 {
 		t.Fatalf("healthy node: exit %d, findings %+v", code, fs)
 	}
@@ -178,7 +179,7 @@ func TestDiagnoseCases(t *testing.T) {
 			if peer == nil {
 				peer = peerSame()
 			}
-			env := Env{ConfigPath: f.cfg, PeerKeys: peer}
+			env := Env{ConfigPath: f.cfg, PeerKeys: peer, PeerZones: zonesOfFile(t, f.cfg)}
 			if c.noPeer {
 				env.PeerKeys = nil
 			}
@@ -274,5 +275,65 @@ func TestCheckSysctl_QCFG4(t *testing.T) {
 	}
 	if got := checkSysctl(&model.Model{}); got != nil {
 		t.Errorf("no section: %+v", got)
+	}
+}
+
+// zonesOfFile is a peer whose shared zone keys equal the file's own.
+func zonesOfFile(t *testing.T, path string) func() (api.ZoneSet, error) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zs, err := api.ZonesOf(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() (api.ZoneSet, error) { return zs, nil }
+}
+
+// Q-HA-11: a shared zone key that differs from the peer's is a defect (AL-HA-14); a peer that cannot be asked is a warning.
+func TestDiagnose_QHA11_ZoneMismatch(t *testing.T) {
+	f := newFixture(t, tunnels)
+	b, _ := os.ReadFile(f.cfg)
+	own, err := api.ZonesOf(b)
+	if err != nil || len(own) == 0 {
+		t.Fatalf("no zones in the fixture: %v", err)
+	}
+	var zone string
+	for z := range own {
+		zone = z
+	}
+	cases := []struct {
+		name  string
+		peer  func() (api.ZoneSet, error)
+		level Level
+		alert string
+	}{
+		{"equal", func() (api.ZoneSet, error) { return own, nil }, OK, ""},
+		{"one key differs", func() (api.ZoneSet, error) {
+			z := api.ZoneSet{zone: map[string]string{}}
+			for k, v := range own[zone] {
+				z[zone][k] = v
+			}
+			z[zone]["dhcp"] = "enabled: true\nreservations:\n  - {hostname: x, mac: \"aa:bb:cc:00:00:09\", ip: 10.10.0.9}\n"
+			return z, nil
+		}, Defect, "AL-HA-14"},
+		{"peer lacks the zone", func() (api.ZoneSet, error) { return api.ZoneSet{}, nil }, Defect, "AL-HA-14"},
+		{"peer unreachable", func() (api.ZoneSet, error) { return nil, os.ErrNotExist }, Warn, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: c.peer})
+			var got *Finding
+			for i := range fs {
+				if strings.HasPrefix(fs[i].Check, "ha.zones") {
+					got = &fs[i]
+				}
+			}
+			if got == nil || got.Level != c.level || got.Alert != c.alert {
+				t.Errorf("got %+v, want %s %q (findings %+v)", got, c.level, c.alert, fs)
+			}
+		})
 	}
 }

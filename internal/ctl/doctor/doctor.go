@@ -57,6 +57,7 @@ type Finding struct {
 type Env struct {
 	ConfigPath string
 	PeerKeys   func() (map[string]string, error)
+	PeerZones  func() (api.ZoneSet, error) // the peer's shared zone keys (Q-HA-11); nil skips the comparison
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -74,6 +75,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkVRRP()...)
 		out = append(out, checkSecrets(m)...)
 		out = append(out, checkPeerKeys(env, m)...)
+		out = append(out, checkPeerZones(env)...)
 	}
 	out = append(out, checkKeys(m)...)
 	out = append(out, checkSysctl(m)...)
@@ -231,6 +233,52 @@ func checkPeerKeys(env Env, m *model.Model) []Finding {
 	return out
 }
 
+// checkPeerZones compares the shared zone keys (dhcp, domain, dns, to_local, to_wan, ipv6.ra) with the HA peer's (Q-HA-11, AL-HA-14). A difference is a
+// defect: Kea HA needs equal subnets and pools and the DNS names depend on the same keys. the sync push (POST /v1/sync/push, the WebUI) makes them equal.
+func checkPeerZones(env Env) []Finding {
+	if env.PeerZones == nil {
+		return []Finding{{Check: "ha.zones", Level: Warn, Text: "the shared zone keys were not compared with the peer (no peer client)"}}
+	}
+	peer, err := env.PeerZones()
+	if err != nil {
+		return []Finding{{Check: "ha.zones", Level: Warn, Text: "cannot compare the zone keys with the peer: " + err.Error()}}
+	}
+	b, err := os.ReadFile(env.ConfigPath)
+	if err != nil {
+		return []Finding{{Check: "ha.zones", Level: Warn, Text: "cannot read the local config: " + err.Error()}}
+	}
+	local, err := api.ZonesOf(b)
+	if err != nil {
+		return []Finding{{Check: "ha.zones", Level: Warn, Text: "cannot read the local zones: " + err.Error()}}
+	}
+	diffs := api.CompareZoneSets(local, peer)
+	if len(diffs) == 0 {
+		return []Finding{{Check: "ha.zones", Level: OK, Text: "the shared zone keys equal the peer's"}}
+	}
+	var out []Finding
+	for _, d := range diffs {
+		out = append(out, Finding{Check: "ha.zones " + d.Zone, Level: Defect, Alert: "AL-HA-14", Text: d.String() + ". Make them equal: push the sync from the node that is right"})
+	}
+	return out
+}
+
+// PeerZonesFrom asks the HA peer for its shared zone keys (GET /v1/sync/shared).
+func PeerZonesFrom(configPath string) func() (api.ZoneSet, error) {
+	return func() (api.ZoneSet, error) {
+		peer, err := api.PeerFromConfig(configPath)
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		var sh api.Shared
+		if err := peer.Do(ctx, "GET", "/v1/sync/shared", nil, &sh); err != nil {
+			return nil, err
+		}
+		return sh.Zones, nil
+	}
+}
+
 // checkMode is ok when the file exists with exactly mode want; a missing file or a wrong mode is a defect.
 func checkMode(check, path string, want os.FileMode) Finding {
 	fi, err := os.Stat(path)
@@ -278,7 +326,7 @@ func PeerKeysFrom(configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(configPath string) any {
-		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath)})
+		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), PeerZones: PeerZonesFrom(configPath)})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -286,7 +334,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path)})
+	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), PeerZones: PeerZonesFrom(path)})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")
