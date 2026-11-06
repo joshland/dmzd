@@ -39,4 +39,5 @@ Option A: `dmzd-tools` owns dmzctl, dmz-mcp and the skill; `dmzd` depends on `dm
 
 ## Actions
 
-- [ ] PKGBUILD split (`dmzd-tools` first), Debian and RPM equivalents, `dmz-mcp` in all three lists, CI package build and release artifacts.
+- [x] PKGBUILD split (`dmzd-tools` first), Debian and RPM equivalents, `dmz-mcp` in all three lists (packaging/ only; not built or installed by a real package manager yet).
+- [ ] CI package build and release artifacts: verify the Arch build (`packaging/ci/build-arch.sh`), the Debian and RPM builds, and that the release tarball and `gather.sh` pick up the new packages.

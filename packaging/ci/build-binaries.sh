@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Static release tarballs, run INSIDE the Arch container from the repository root:  build-binaries.sh VERSION OUTDIR
 # CGO off, the version stamped (-X internal/version.Version), linux/amd64 and linux/arm64 (Go cross-compiles pure Go; no new dependency).
-# Writes dmzd-VERSION-linux-ARCH.tar.gz (the seven programs, LICENSE, README.md) and terraform-provider-dmz-VERSION-linux-ARCH.tar.gz.
+# Writes dmzd-VERSION-linux-ARCH.tar.gz (the programs, LICENSE, README.md) and terraform-provider-dmz-VERSION-linux-ARCH.tar.gz.
 set -eu
 ver=${1:?usage: $0 VERSION OUTDIR}
 out=${2:?usage: $0 VERSION OUTDIR}
 mkdir -p "$out"
-progs="dmzctl dmzd dmz-client dmz-vpn dmz-ha-guard dmz-setup dmz-witness"
+progs="dmzctl dmzd dmz-client dmz-vpn dmz-ha-guard dmz-setup dmz-witness dmz-mcp"
 ldflags="-s -w -X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$ver"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

@@ -3,6 +3,7 @@
 #   rpmbuild -bb --build-in-place --define "dmz_version $V" --define "dmz_inc $DIR" packaging/rpm/dmzd.spec
 # The Requires lines come from packaging/deps.tsv through gen-metadata.py. No BuildRequires on golang: go.mod needs a newer Go than the
 # distributions ship; the build container installs the official toolchain.
+# dmzctl and dmz-mcp are in the dmzd-tools subpackage (Q-PKG-4, option A); dmzd requires it.
 %global debug_package %{nil}
 %global _missing_build_ids_terminate_build 0
 %{!?dmz_version:%global dmz_version %(grep '^var Version' internal/version/version.go | cut -d'"' -f2)}
@@ -11,14 +12,23 @@
 Name:           dmzd
 Version:        %{dmz_version}
 Release:        1%{?dist}
-Summary:        Firewall and router configuration daemon and tools
+Summary:        Firewall and router configuration daemon
 License:        GPL-2.0-only
 URL:            https://git.ashbyte.com/Firewallers/dmzd
+Requires:       %{name}-tools = %{version}-%{release}
 %include %{dmz_inc}/requires-core.inc
 
 %description
-dmzd renders and applies a firewall/router configuration. The package holds dmzd, dmzctl, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard
-and dmz-witness.
+dmzd renders and applies a firewall/router configuration. The package holds dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and
+dmz-witness. dmzctl and dmz-mcp are in dmzd-tools, which this package requires.
+
+%package tools
+Summary:        dmzctl and dmz-mcp: the client side of dmzd, without the daemon
+Requires:       openssh-clients
+
+%description tools
+dmzctl (the CLI, also used on the box) and dmz-mcp (the MCP server), the dmzd-gateway skill under /usr/share/dmzd-tools/skills and the
+docs. No service and no root-only files: for the operator's workstation.
 
 %package features
 Summary:        dmzd with every feature dependency
@@ -35,25 +45,52 @@ Meta package: DHCP, DNS, high availability, single-IP HA, routing and VPN tools 
 %build
 export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
 mkdir -p %{_builddir}/dmzd-bin
-for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness; do
+for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness dmz-mcp; do
   [ -d cmd/$p ] || continue
   go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=%{version}" -o %{_builddir}/dmzd-bin/$p ./cmd/$p
 done
 
 %install
 install -d %{buildroot}%{_bindir} %{buildroot}/etc/dmz %{buildroot}/usr/lib/dmz/ha %{buildroot}/var/lib/dmz
-install -m755 %{_builddir}/dmzd-bin/* %{buildroot}%{_bindir}/
+for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness; do
+  install -m755 %{_builddir}/dmzd-bin/$b %{buildroot}%{_bindir}/
+done
 install -Dm644 packaging/arch/dmzd.tmpfiles %{buildroot}%{_tmpfilesdir}/dmzd.conf
+# dmzd-tools: no service, no root-only files
+install -d %{buildroot}%{_datadir}/dmzd-tools/skills
+install -m755 %{_builddir}/dmzd-bin/dmzctl %{_builddir}/dmzd-bin/dmz-mcp %{buildroot}%{_bindir}/
+cp -a skills/dmzd-gateway %{buildroot}%{_datadir}/dmzd-tools/skills/
 
 %files
 %license LICENSE
 %doc README.md
-%{_bindir}/dmz*
+%{_bindir}/dmzd
+%{_bindir}/dmz-client
+%{_bindir}/dmz-setup
+%{_bindir}/dmz-vpn
+%{_bindir}/dmz-ha-guard
+%{_bindir}/dmz-witness
 %dir /etc/dmz
 %dir /usr/lib/dmz
 %dir /usr/lib/dmz/ha
 %dir /var/lib/dmz
 %{_tmpfilesdir}/dmzd.conf
+
+%files tools
+%license LICENSE
+%doc README.md docs/MCP.md
+%{_bindir}/dmzctl
+%{_bindir}/dmz-mcp
+%{_datadir}/dmzd-tools
+
+%post tools
+cat <<'MSG'
+dmzd-tools is installed: dmzctl and dmz-mcp for this box or the operator's workstation. Nothing runs here; no service is enabled.
+
+  dmzctl --help                        the CLI (the daemon is dmzd, a separate package)
+  ln -s /usr/share/dmzd-tools/skills/dmzd-gateway ~/.claude/skills/
+                                       the Claude Code skill, for your user (run it yourself; nothing touches your home directory)
+MSG
 
 %files features
 

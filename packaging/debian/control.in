@@ -7,14 +7,23 @@ Standards-Version: 4.6.2
 Rules-Requires-Root: no
 Homepage: https://git.ashbyte.com/Firewallers/dmzd
 
+Package: dmzd-tools
+Architecture: any
+Depends: ${misc:Depends}, openssh-client
+Description: dmzctl and dmz-mcp: the client side of dmzd, without the daemon
+ dmzctl (the CLI, also used on the box) and dmz-mcp (the MCP server), the dmzd-gateway
+ skill under /usr/share/dmzd-tools/skills and the docs. No service and no root-only
+ files: for the operator's workstation.
+
 Package: dmzd
 Architecture: any
-Depends: ${misc:Depends}, @DEPENDS@
+Depends: ${misc:Depends}, dmzd-tools (= ${source:Version}), @DEPENDS@
 Recommends: @RECOMMENDS@
 Suggests: @SUGGESTS@
-Description: firewall and router configuration daemon and tools
+Description: firewall and router configuration daemon
  dmzd renders and applies a firewall/router configuration. The package holds
- dmzd, dmzctl, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and dmz-witness.
+ dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and dmz-witness. dmzctl and
+ dmz-mcp are in dmzd-tools, which this package depends on.
 
 Package: dmzd-features
 Architecture: all

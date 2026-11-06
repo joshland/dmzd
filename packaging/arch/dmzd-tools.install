@@ -1,0 +1,11 @@
+post_install() {
+  cat <<'MSG'
+dmzd-tools is installed: dmzctl and dmz-mcp for this box or the operator's workstation. Nothing runs here; no service is enabled.
+
+  dmzctl --help                        the CLI (the daemon is dmzd, a separate package)
+  ln -s /usr/share/dmzd-tools/skills/dmzd-gateway ~/.claude/skills/
+                                       the Claude Code skill, for your user (run it yourself; nothing touches your home directory)
+
+docs: /usr/share/doc/dmzd-tools/
+MSG
+}

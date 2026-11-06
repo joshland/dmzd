@@ -16,10 +16,18 @@ dmzd is packaged for Arch, Debian, Ubuntu, Fedora and CentOS Stream 9. Each buil
 
 ## Package sets
 
-- `dmzd`: the programs (`dmzd`, `dmzctl`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmz-witness`; those that exist in `cmd/`) in `/usr/bin`, the
-  tmpfiles.d snippet, README and LICENSE, and the directories `/etc/dmz`, `/usr/lib/dmz/ha`, `/var/lib/dmz`. Depends on the always-needed tier of `deps.tsv`;
-  recommends the DHCP and DNS packages, suggests the HA, routing and VPN ones (Arch: optdepends).
+- `dmzd-tools` (Q-PKG-4, option A): `dmzctl` and `dmz-mcp` in `/usr/bin`, the `dmzd-gateway` skill in `/usr/share/dmzd-tools/skills/dmzd-gateway`,
+  README, `MCP.md` and LICENSE. No service and no root-only files; depends on `openssh` (Debian `openssh-client`, Fedora `openssh-clients`), not on `dmzd`,
+  so it installs alone on the operator's workstation. Its post-install message prints the link command for the skill
+  (`ln -s /usr/share/dmzd-tools/skills/dmzd-gateway ~/.claude/skills/`); nothing touches a home directory.
+- `dmzd`: the daemon's programs (`dmzd`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmz-witness`; those that exist in `cmd/`) in `/usr/bin`, the
+  tmpfiles.d snippet, README and LICENSE, and the directories `/etc/dmz`, `/usr/lib/dmz/ha`, `/var/lib/dmz`. Depends on `dmzd-tools` and on the always-needed
+  tier of `deps.tsv`; recommends the DHCP and DNS packages, suggests the HA, routing and VPN ones (Arch: optdepends). It does not ship `dmzctl` or `dmz-mcp`:
+  two packages cannot own the same file.
 - `dmzd-features`: a meta package that depends on `dmzd` and on every feature tier, for a box that may run any mode.
+
+The `dmzd-tools` list (openssh) is written by hand in `arch/PKGBUILD` and `debian/control.in`, and in `rpm/dmzd.spec`; it is not in `deps.tsv`, which
+lists the daemon's tiers only.
 
 The binaries are static (`CGO_ENABLED=0`) and carry the version from `internal/version/version.go` (`-X .../internal/version.Version`).
 

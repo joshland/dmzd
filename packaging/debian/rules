@@ -5,8 +5,9 @@ export CGO_ENABLED = 0
 export GOFLAGS = -trimpath -mod=readonly
 export GOCACHE = $(CURDIR)/debian/.gocache
 VERSION := $(shell sed -n 's/^var Version = "\(.*\)"/\1/p' internal/version/version.go)
-CMDS := dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness
+CMDS := dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness dmz-mcp
 D := $(CURDIR)/debian/dmzd
+T := $(CURDIR)/debian/dmzd-tools
 
 %:
 	dh $@
@@ -24,9 +25,18 @@ override_dh_auto_build:
 	  go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$(VERSION)" -o debian/bin/$$p ./cmd/$$p || exit 1; \
 	done
 
+# dmzctl and dmz-mcp go to dmzd-tools (Q-PKG-4); the daemon's programs to dmzd. The two packages must not own the same file.
 override_dh_auto_install:
 	install -d $(D)/usr/bin $(D)/etc/dmz $(D)/usr/lib/dmz/ha $(D)/var/lib/dmz
-	for b in debian/bin/*; do install -m755 $$b $(D)/usr/bin/; done
+	for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness; do install -m755 debian/bin/$$b $(D)/usr/bin/; done
 	install -Dm644 packaging/arch/dmzd.tmpfiles $(D)/usr/lib/tmpfiles.d/dmzd.conf
 	install -Dm644 README.md $(D)/usr/share/doc/dmzd/README.md
 	install -Dm644 LICENSE $(D)/usr/share/doc/dmzd/LICENSE
+	install -d $(T)/usr/bin $(T)/usr/share/dmzd-tools/skills $(T)/usr/share/doc/dmzd-tools
+	install -m755 debian/bin/dmzctl debian/bin/dmz-mcp $(T)/usr/bin/
+	cp -r skills/dmzd-gateway $(T)/usr/share/dmzd-tools/skills/
+	find $(T)/usr/share/dmzd-tools -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+	chmod 755 $(T)/usr/share/dmzd-tools/skills/dmzd-gateway/scripts/*.sh
+	install -Dm644 README.md $(T)/usr/share/doc/dmzd-tools/README.md
+	install -Dm644 docs/MCP.md $(T)/usr/share/doc/dmzd-tools/MCP.md
+	install -Dm644 LICENSE $(T)/usr/share/doc/dmzd-tools/LICENSE
