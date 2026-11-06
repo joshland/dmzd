@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<opnsense>
+  <system><hostname>fw-b</hostname><domain>lab.example</domain><dnsserver>9.9.9.9</dnsserver><ssh><enabled>enabled</enabled></ssh></system>
+  <interfaces>
+    <wan><if>ix0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.2</ipaddr><subnet>24</subnet></lan>
+  </interfaces>
+  <staticroutes>
+    <route><network>10.77.0.0/16</network><gateway>CORE_GW</gateway><descr>core</descr><disabled>0</disabled></route>
+    <route><network>10.78.0.0/16</network><gateway>10.20.0.9</gateway><descr>by address</descr></route>
+    <route><network>10.79.0.0/16</network><gateway>192.0.2.9</gateway><descr>not on a LAN</descr></route>
+    <route><network>10.20.0.0/16</network><gateway>CORE_GW</gateway><descr>over the LAN</descr></route>
+    <route><network>10.80.0.0/16</network><gateway>CORE_GW</gateway><descr>off</descr><disabled>1</disabled></route>
+    <route><network>10.81.7.0/16</network><gateway>CORE_GW</gateway><descr>host bits</descr></route>
+  </staticroutes>
+  <nat>
+    <outbound><mode>hybrid</mode>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>any</protocol><source><network>10.20.0.0/24</network></source><destination><network>198.51.100.0/24</network></destination><target>203.0.113.2</target><descr>lan to partner</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp/udp</protocol><staticnatport>1</staticnatport><source><network>sip_host</network><port>sip_ports</port></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>sip static</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><staticnatport>1</staticnatport><source><network>10.20.0.61</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>static host</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><staticnatport>1</staticnatport><source><network>10.20.0.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>static net</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>192.0.2.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>outside lan</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><not>1</not><network>10.20.0.0/24</network></source><destination><any>1</any></destination><target>203.0.113.2</target><descr>negated</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.20.0.0/24</network></source><destination><network>198.51.100.0/24</network><port>443</port></destination><target>203.0.113.2</target><descr>dest port</descr></rule>
+      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><source><network>10.20.0.0/24</network></source><destination><any>1</any></destination><descr>interface address</descr></rule>
+    </outbound>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>mgmt</network></source><destination><network>wanip</network><port>443</port></destination><target>10.20.0.70</target><local-port>443</local-port><descr>web from mgmt</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>udp</protocol><source><network>203.0.113.50</network></source><destination><network>wanip</network><port>1000:2000</port></destination><target>10.20.0.71</target><local-port>1000:2000</local-port><descr>range from host</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>any</network></source><destination><network>wanip</network><port>3000:3010</port></destination><target>10.20.0.71</target><local-port>4000</local-port><descr>range to other ports</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>10.0.0.0/8</network></source><destination><not>1</not><network>wanip</network><port>444</port></destination><target>10.20.0.71</target><descr>negated destination</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>any</network></source><destination><network>wanip</network><port>8080</port></destination><target>10.77.0.5</target><local-port>8080</local-port><descr>behind route</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>any</network></source><destination><network>wanip</network><port>rng</port></destination><target>10.20.0.72</target><descr>port alias range</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>10.99.0.0/16</network><port>1234</port></source><destination><network>wanip</network><port>445</port></destination><target>10.20.0.73</target><descr>source port</descr></rule>
+  </nat>
+  <OPNsense>
+    <Gateways>
+      <gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item>
+      <gateway_item><name>CORE_GW</name><interface>lan</interface><gateway>10.20.0.9</gateway><ipprotocol>inet</ipprotocol></gateway_item>
+    </Gateways>
+    <Firewall>
+      <Alias><aliases>
+        <alias><enabled>1</enabled><name>mgmt</name><type>network</type><content>10.0.0.0/8
+192.168.1.0/24</content></alias>
+        <alias><enabled>1</enabled><name>sip_host</name><type>host</type><content>10.20.0.60</content></alias>
+        <alias><enabled>1</enabled><name>sip_ports</name><type>port</type><content>5060
+10000:20000</content></alias>
+        <alias><enabled>1</enabled><name>rng</name><type>port</type><content>2000:2100
+53</content></alias>
+      </aliases></Alias>
+    </Firewall>
+  </OPNsense>
+</opnsense>

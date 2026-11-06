@@ -24,7 +24,7 @@
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network/></source><destination><network>wanip</network><port>web_ports</port></destination><target>web01</target><local-port>web_ports</local-port><descr>web</descr></rule>
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp/udp</protocol><source><network/></source><destination><network>wanip</network><port>2222</port></destination><target>10.20.0.60</target><local-port>22</local-port><descr>ssh to a box</descr></rule>
     <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network/></source><destination><network>wanip</network><port>8080</port></destination><target>10.77.0.5</target><local-port>8080</local-port><descr>routed away</descr></rule>
-    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><network>10.0.0.0/8</network></source><destination><network>wanip</network><port>9000</port></destination><target>10.20.0.61</target><descr>restricted</descr></rule>
+    <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><not>1</not><network>10.0.0.0/8</network></source><destination><network>wanip</network><port>9000</port></destination><target>10.20.0.61</target><descr>restricted</descr></rule>
   </nat>
   <OPNsense>
     <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>

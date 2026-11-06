@@ -61,6 +61,9 @@ type conv struct {
 	wanOwn   map[string]bool // WAN addresses a port forward may name (this node's, or the shared ones under HA)
 	haOn     bool
 	consumed map[*Node]bool // filter rules already expressed in gateway.yml
+	zones    []zoneNet      // the LAN zones written, for the route checks (routes.go)
+	// routeNets are the destinations of the routes written (R-MIG-10): a port forward may target one (R-MIG-6).
+	routeNets []netip.Prefix
 }
 
 type vlan struct {
@@ -121,6 +124,9 @@ func (c *conv) build() pyyaml.Map {
 		lans = append(lans, c.lan(i, len(lans) == 0))
 		lanIfs = append(lanIfs, i)
 	}
+	for _, i := range lanIfs {
+		c.zones = append(c.zones, zoneOf(i))
+	}
 	if len(c.links) > 0 {
 		out = append(out[:linksAt], append(pyyaml.Map{{K: "links", V: c.links}}, out[linksAt:]...)...)
 	}
@@ -151,6 +157,9 @@ func (c *conv) build() pyyaml.Map {
 	}
 	if ha := c.ha(wanIf, lanIfs); ha != nil {
 		out = append(out, pyyaml.KV{K: "ha", V: ha})
+	}
+	if rts := c.routes(wanIf); len(rts) > 0 {
+		out = append(out, pyyaml.KV{K: "routes", V: rts})
 	}
 	out = append(out, pyyaml.KV{K: "firewall", V: c.firewall(wanIf, lanIfs, lans)})
 	if d := c.dns(); d != nil {
@@ -329,14 +338,21 @@ func (c *conv) lan(i *iface, first bool) pyyaml.Map {
 		m = append(m, pyyaml.KV{K: "dhcp", V: pyyaml.M("enabled", false)}) // the schema's default is on
 	}
 	m = append(m, pyyaml.KV{K: "dns", V: pyyaml.M("enabled", c.root.On("OPNsense/unboundplus/general/enabled"))})
-	if i.v6.IsValid() && i.v6.Bits() == 64 && !i.v6.Addr().IsLinkLocalUnicast() {
-		pfx := i.v6.Masked()
+	if pfx := ipv6Prefix(i); pfx.IsValid() {
 		m = append(m, pyyaml.KV{K: "ipv6", V: pyyaml.M("prefix", strings.ToLower(pfx.String()), "address", strings.ToLower(i.v6.String()))})
 		c.rep.add(Review, "lan "+i.key, "static IPv6 %s: written as the zone's prefix; router advertisements are not enabled (set `ipv6.ra`) and IPv6 pinholes are not migrated", i.v6)
 	} else if i.v6.IsValid() {
 		c.rep.add(Unmapped, "lan "+i.key, "IPv6 address %s is not a /64 global prefix: not migrated", i.v6)
 	}
 	return m
+}
+
+// ipv6Prefix is the /64 global prefix a LAN zone is written with, invalid when the interface has none that dmzd maps.
+func ipv6Prefix(i *iface) netip.Prefix {
+	if i.v6.IsValid() && i.v6.Bits() == 64 && !i.v6.Addr().IsLinkLocalUnicast() {
+		return i.v6.Masked()
+	}
+	return netip.Prefix{}
 }
 
 func (c *conv) dhcp(i *iface) pyyaml.Map {
@@ -445,11 +461,6 @@ func (c *conv) unmappedSections() {
 	if len(plug) > 0 {
 		sort.Strings(plug)
 		c.rep.add(Unmapped, "plugins and services", "present in the export and not migrated: %s (WireGuard, OpenVPN, IPsec and BGP/OSPF have dmzd features, but no automatic mapping yet)", strings.Join(plug, ", "))
-	}
-	for _, g := range c.root.Children("staticroutes") {
-		if n := len(g.Children("route")); n > 0 {
-			c.rep.add(Unmapped, "static routes", "%d static route(s): dmzd v1 has no static route section; add them with a network file by hand", n)
-		}
 	}
 	for _, t := range []string{"laggs/lagg", "bridges/bridged", "gres/gre"} {
 		n := 0

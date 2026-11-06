@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,11 +43,42 @@ func (c *conv) hosts(s string, depth int) (out []string, ok bool) {
 	return out, len(out) > 0
 }
 
-// ports resolves a port number or a port alias to single ports. A range ("1000:2000") or an unknown name is not ok.
-func (c *conv) ports(s string, depth int) (out []int, ok bool) {
-	s = strings.TrimSpace(s)
+// portSpec is a port or a port range (OPNsense writes a range as low:high; the schema as 'low-high'). hi is 0 for one port.
+type portSpec struct{ lo, hi int }
+
+// value is the port as the schema writes it: an integer, or 'low-high' for a range.
+func (p portSpec) value() any {
+	if p.hi == 0 {
+		return p.lo
+	}
+	return fmt.Sprintf("%d-%d", p.lo, p.hi)
+}
+
+// parsePort reads one port or range "a" or "a:b" (a < b; "a:a" is the port a). ok is false for anything else.
+func parsePort(s string) (portSpec, bool) {
 	if n, err := strconv.Atoi(s); err == nil {
-		return []int{n}, n >= 1 && n <= 65535
+		return portSpec{lo: n}, n >= 1 && n <= 65535
+	}
+	a, b, found := strings.Cut(s, ":")
+	if !found {
+		return portSpec{}, false
+	}
+	lo, e1 := strconv.Atoi(a)
+	hi, e2 := strconv.Atoi(b)
+	if e1 != nil || e2 != nil || lo < 1 || hi > 65535 || lo > hi {
+		return portSpec{}, false
+	}
+	if lo == hi {
+		return portSpec{lo: lo}, true
+	}
+	return portSpec{lo: lo, hi: hi}, true
+}
+
+// ports resolves a port, a port range or a port alias (nested up to four deep) to ports and ranges. An unknown name is not ok.
+func (c *conv) ports(s string, depth int) (out []portSpec, ok bool) {
+	s = strings.TrimSpace(s)
+	if p, ok := parsePort(s); ok {
+		return []portSpec{p}, true
 	}
 	al := c.aliases[s]
 	if al == nil || depth > 4 || al.Str("type") != "port" {
@@ -60,6 +92,41 @@ func (c *conv) ports(s string, depth int) (out []int, ok bool) {
 		out = append(out, p...)
 	}
 	return out, len(out) > 0
+}
+
+// cidrs resolves a source to the IPv4 networks it stands for: an address (a /32), a canonical CIDR, or a host or network alias (nested up to four deep,
+// each entry of the alias one network). ok is false for anything else (interface names, groups, urltables, IPv6, non-canonical CIDRs).
+func (c *conv) cidrs(s string, depth int) (out []netip.Prefix, ok bool) {
+	s = strings.TrimSpace(s)
+	if a, err := netip.ParseAddr(s); err == nil {
+		if !a.Is4() {
+			return nil, false
+		}
+		return []netip.Prefix{netip.PrefixFrom(a, 32)}, true
+	}
+	if p, err := netip.ParsePrefix(s); err == nil {
+		return []netip.Prefix{p}, p.Addr().Is4() && p == p.Masked()
+	}
+	al := c.aliases[s]
+	if al == nil || depth > 4 || (al.Str("type") != "host" && al.Str("type") != "network") {
+		return nil, false
+	}
+	for _, e := range strings.Fields(al.Str("content")) {
+		p, ok := c.cidrs(e, depth+1)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, p...)
+	}
+	return out, len(out) > 0
+}
+
+// fromText is a source as the schema's `from` writes it: a host as its address, a network as its CIDR.
+func fromText(p netip.Prefix) string {
+	if p.Bits() == 32 {
+		return p.Addr().String()
+	}
+	return p.String()
 }
 
 func (c *conv) firewall(wan *iface, lans []*iface, zones []pyyaml.Map) pyyaml.Map {
@@ -130,6 +197,8 @@ func (c *conv) baseLocal() []any {
 	return l
 }
 
+// portForwards maps destination NAT rules (R-MIG-6): TCP and/or UDP, one IPv4 target that is on a LAN zone or behind a mapped route, a WAN address,
+// ports or port aliases (ranges too, when the local port is the same range), and a source that is any, or a CIDR, host or alias (R-NAT-1 `from`).
 func (c *conv) portForwards(wan *iface) []any {
 	var out []any
 	if wan == nil {
@@ -145,7 +214,8 @@ func (c *conv) portForwards(wan *iface) []any {
 		why := ""
 		var wanIP string
 		var protos []string
-		var dports, lports []int
+		var dports, lports []portSpec
+		var from []netip.Prefix
 		var to string
 		switch {
 		case n.Str("nordr") == "1":
@@ -154,8 +224,19 @@ func (c *conv) portForwards(wan *iface) []any {
 			why = "not on the WAN interface (NAT reflection or another interface)"
 		case n.Str("ipprotocol") != "" && n.Str("ipprotocol") != "inet":
 			why = "not IPv4"
-		case n.Str("source/network") != "" && n.Str("source/network") != "any", n.Str("source/not") == "1", n.Str("destination/not") == "1":
-			why = "restricted to a source or negated: dmzd's port forward has no source filter, so mapping it would open more than it did"
+		case n.Str("source/not") == "1", n.Str("destination/not") == "1":
+			why = "negated source or destination: dmzd's port forward cannot negate a match"
+		case n.Str("source/port") != "" && n.Str("source/port") != "any":
+			why = "restricted to a source port: dmzd's port forward has no source port match"
+		}
+		if why == "" {
+			if s := n.Str("source/network"); s != "" && s != "any" {
+				if nets, ok := c.cidrs(s, 0); ok {
+					from = nets
+				} else {
+					why = "the source `" + s + "` is not an IPv4 address, CIDR, or a host or network alias"
+				}
+			}
 		}
 		if why == "" {
 			switch strings.ToLower(n.Str("protocol")) {
@@ -183,24 +264,11 @@ func (c *conv) portForwards(wan *iface) []any {
 		if why == "" {
 			var ok bool
 			if dports, ok = c.ports(n.Str("destination/port"), 0); !ok {
-				why = "the destination port `" + n.Str("destination/port") + "` is not a port, a list of ports or a port alias (ranges are not migrated)"
+				why = "the destination port `" + n.Str("destination/port") + "` is not a port, a port range, a list of ports or a port alias"
 			}
 		}
 		if why == "" {
-			if lp := n.Str("local-port"); lp == "" {
-				lports = dports
-			} else if p, ok := c.ports(lp, 0); !ok {
-				why = "the local port `" + lp + "` is not a port or a port alias"
-			} else if len(p) == len(dports) {
-				lports = p
-			} else if len(p) == 1 {
-				lports = make([]int, len(dports))
-				for i := range lports {
-					lports[i] = p[0]
-				}
-			} else {
-				why = "the destination and local port lists differ in length"
-			}
+			lports, why = c.localPorts(n.Str("local-port"), dports)
 		}
 		if why == "" {
 			if h, ok := c.hosts(n.Str("target"), 0); ok && len(h) == 1 {
@@ -209,8 +277,8 @@ func (c *conv) portForwards(wan *iface) []any {
 				why = "the target `" + n.Str("target") + "` is not one IPv4 address or a one-host alias"
 			}
 		}
-		if why == "" && !c.inLAN(to) {
-			why = "the target " + to + " is not on a directly attached LAN (it is behind a static route): dmzd v1 forwards to its own LAN zones only"
+		if why == "" && !c.inLAN(to) && !c.inRoute(to) {
+			why = "the target " + to + " is not on a directly attached LAN or behind a mapped static route"
 		}
 		if why == "" && wanIP != "" && !c.wanOwn[wanIP] {
 			why = "the destination " + wanIP + " is not an address of this WAN" + map[bool]string{true: " that dmzd shares (ha.vip)", false: ""}[c.haOn]
@@ -219,14 +287,21 @@ func (c *conv) portForwards(wan *iface) []any {
 			c.rep.add(Unmapped, "port forward", "%q: %s", descr, why)
 			continue
 		}
+		var fromV []any
+		for _, p := range from {
+			fromV = append(fromV, fromText(p))
+		}
 		for _, p := range protos {
 			for i, dp := range dports {
-				m := pyyaml.M("proto", p, "port", dp, "to", to)
+				m := pyyaml.M("proto", p, "port", dp.value(), "to", to)
 				if lports[i] != dp {
-					m = append(m, pyyaml.KV{K: "to_port", V: lports[i]})
+					m = append(m, pyyaml.KV{K: "to_port", V: lports[i].lo})
 				}
 				if wanIP != "" {
 					m = append(m, pyyaml.KV{K: "wan_ip", V: wanIP})
+				}
+				if fromV != nil {
+					m = append(m, pyyaml.KV{K: "from", V: fromV})
 				}
 				out = append(out, m)
 			}
@@ -239,9 +314,43 @@ func (c *conv) portForwards(wan *iface) []any {
 	return out
 }
 
-// snat maps an outbound NAT rule that pins one IPv4 source to one WAN address. Rules that use the interface address are the default and are not listed.
+// localPorts are the local ports a forward maps to, one per destination port (lp is local-port, "" for the same ports). A port range is forwarded to the
+// same range (the schema has no to_port for a range), so a range needs a local range that is the same; the other cases as before.
+func (c *conv) localPorts(lp string, dports []portSpec) ([]portSpec, string) {
+	if lp == "" {
+		return dports, ""
+	}
+	p, ok := c.ports(lp, 0)
+	if !ok {
+		return nil, "the local port `" + lp + "` is not a port, a port range or a port alias"
+	}
+	if slices.ContainsFunc(dports, func(x portSpec) bool { return x.hi != 0 }) {
+		if slices.Equal(p, dports) {
+			return p, ""
+		}
+		return nil, "a port range is forwarded to the same range: the local port must be that range (or left out)"
+	}
+	switch {
+	case len(p) == len(dports):
+		return p, ""
+	case len(p) == 1:
+		out := make([]portSpec, len(dports))
+		for i := range out {
+			out[i] = p[0]
+		}
+		return out, ""
+	}
+	return nil, "the destination and local port lists differ in length"
+}
+
+// snat maps outbound NAT rules (R-MIG-6, R-NAT-1..3): an IPv4 source that is a host, a CIDR or an alias leaves one IPv4 WAN address, to any destination
+// or to one CIDR or host (`to`). A static-port rule keeps its source ports (`static_ports`, with `ports` when the rule names them). A rule that uses the
+// interface address is not written (dmzd's default masquerade covers it).
 func (c *conv) snat(wan *iface) []any {
 	var out []any
+	if wan == nil {
+		return nil
+	}
 	for _, n := range c.root.At("nat/outbound").Children("rule") {
 		if n.Str("disabled") == "1" {
 			continue
@@ -249,20 +358,103 @@ func (c *conv) snat(wan *iface) []any {
 		t := n.Str("target")
 		if t == "" {
 			if n.Str("staticnatport") == "1" || n.Str("sourceport") != "" {
-				c.rep.add(Unmapped, "outbound NAT", "%q: static source ports are not supported", n.Str("descr"))
+				c.rep.add(Unmapped, "outbound NAT", "%q: static source ports on a rule that uses the interface address are not supported", n.Str("descr"))
 			}
 			continue
 		}
-		src, ok := c.hosts(n.Str("source/network"), 0)
-		a, err := netip.ParseAddr(t)
-		if !ok || len(src) != 1 || err != nil || !a.Is4() || n.Str("destination/any") != "1" {
-			c.rep.add(Unmapped, "outbound NAT", "%q: only one IPv4 source pinned to one IPv4 WAN address, to any destination, is migrated", n.Str("descr"))
+		rules, srcs, why := c.snatRules(n, wan, t)
+		if why != "" {
+			c.rep.add(Unmapped, "outbound NAT", "%q: %s", n.Str("descr"), why)
 			continue
 		}
-		out = append(out, pyyaml.M("from", src[0], "wan_ip", a.String()))
-		c.rep.add(Mapped, "outbound NAT", "%q: %s leaves as %s", n.Str("descr"), src[0], a)
+		for _, m := range rules {
+			out = append(out, m)
+		}
+		c.rep.add(Mapped, "outbound NAT", "%q: %s leaves as %s", n.Str("descr"), strings.Join(srcs, ", "), t)
 	}
 	return out
+}
+
+// snatRules is one outbound rule as schema v2 SNAT entries, one per source network, or the reason it is not mapped (R-NAT-1..3).
+func (c *conv) snatRules(n *Node, wan *iface, target string) (rules []pyyaml.Map, srcs []string, why string) {
+	if i := n.Str("interface"); i != "" && i != wan.key {
+		return nil, nil, "not on the WAN interface"
+	}
+	if ip := n.Str("ipprotocol"); ip != "" && ip != "inet" {
+		return nil, nil, "not IPv4"
+	}
+	if n.Str("source/not") == "1" || n.Str("destination/not") == "1" {
+		return nil, nil, "negated source or destination"
+	}
+	static := n.Str("staticnatport") == "1"
+	proto := strings.ToLower(n.Str("protocol"))
+	if proto != "" && proto != "any" && !(static && proto == "tcp/udp") {
+		return nil, nil, "protocol `" + n.Str("protocol") + "` is not supported here (SNAT matches every protocol; static ports cover tcp/udp)"
+	}
+	t, err := netip.ParseAddr(target)
+	if err != nil || !t.Is4() {
+		return nil, nil, "the target `" + target + "` is not one IPv4 address"
+	}
+	src, ok := c.cidrs(n.Str("source/network"), 0)
+	if !ok {
+		return nil, nil, "the source `" + n.Str("source/network") + "` is not an IPv4 address, CIDR, or a host or network alias"
+	}
+	for _, s := range src {
+		in := false
+		for _, l := range c.lanNets {
+			if l.Bits() <= s.Bits() && l.Contains(s.Addr()) {
+				in = true
+			}
+		}
+		if !in {
+			return nil, nil, "the source " + s.String() + " is not inside a LAN network"
+		}
+	}
+	if d := n.Str("destination/port"); d != "" && d != "any" {
+		return nil, nil, "a destination port cannot be matched by SNAT (dmzd's SNAT matches the destination network only)"
+	}
+	var to netip.Prefix
+	if d := n.Str("destination/network"); d != "" && d != "any" && n.Str("destination/any") != "1" {
+		nets, ok := c.cidrs(d, 0)
+		if !ok || len(nets) != 1 {
+			return nil, nil, "the destination `" + d + "` is not one IPv4 address or CIDR"
+		}
+		to = nets[0]
+	} else if n.Str("destination/any") != "1" {
+		return nil, nil, "the destination is neither any nor a network"
+	}
+	var ports []portSpec
+	if static {
+		if sp := n.Str("source/port"); sp != "" && sp != "any" {
+			p, ok := c.ports(sp, 0)
+			if !ok {
+				return nil, nil, "the source port `" + sp + "` is not a port, a port range or a port alias"
+			}
+			ports = p
+		}
+		if len(ports) == 0 && !(len(src) == 1 && src[0].Bits() == 32) {
+			return nil, nil, "static source ports without named ports are migrated only when the source is one host"
+		}
+	}
+	for _, s := range src {
+		m := pyyaml.M("from", fromText(s), "wan_ip", t.String())
+		if to.IsValid() {
+			m = append(m, pyyaml.KV{K: "to", V: to.String()})
+		}
+		if static {
+			m = append(m, pyyaml.KV{K: "static_ports", V: true})
+			if len(ports) > 0 {
+				pl := make([]any, len(ports))
+				for i, p := range ports {
+					pl[i] = p.value()
+				}
+				m = append(m, pyyaml.KV{K: "ports", V: pl})
+			}
+		}
+		rules = append(rules, m)
+		srcs = append(srcs, fromText(s))
+	}
+	return rules, srcs, ""
 }
 
 // otherRules lists the enabled filter rules, which dmzd v1 cannot express (R-MIG-6): the report gives interface, action and description.

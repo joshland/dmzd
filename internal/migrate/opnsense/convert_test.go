@@ -104,7 +104,7 @@ func TestConvert_RMIG6_PortForwards(t *testing.T) {
 		t.Errorf("tcp/udp must give two forwards\n%s", y)
 	}
 	md := res.Report.Markdown()
-	for _, want := range []string{`"routed away": the target 10.77.0.5 is not on a directly attached LAN`, `"restricted": restricted to a source`} {
+	for _, want := range []string{`"routed away": the target 10.77.0.5 is not on a directly attached LAN`, `"restricted": negated source`} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report lacks %q\n%s", want, md)
 		}
