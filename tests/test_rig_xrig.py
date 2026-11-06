@@ -231,10 +231,10 @@ class QHA6(unittest.TestCase):
     """Run 35 follow-up: the pair's configs are schema v2 (the site peers are the master's, Q-HA-6), the diagnostics never print a key, and the
     road warrior's handshake check is fed with traffic."""
 
-    def test_the_pair_is_v2_and_hostc_is_not(self):
-        for n in ("hosta", "hostb"):
+    def test_every_node_is_v2(self):
+        # Q-CFG-5 (2026-11-05): schema v2 is the standard; hostc's config comes from an example, and the examples are v2 now
+        for n in ("hosta", "hostb", "hostc"):
             self.assertEqual(rigcfg.xrig(n, MACS)["schema_version"], 2)
-        self.assertNotIn("schema_version", rigcfg.xrig("hostc", MACS))
 
     def test_diag_prints_no_private_key(self):
         src = inspect.getsource(suite_x.diag)
