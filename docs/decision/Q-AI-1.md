@@ -1,9 +1,9 @@
 ---
 id: Q-AI-1
 title: "AI assistance: a gateway.yml skill, an MCP server, and how secrets stay away from the model"
-status: open
+status: decided
 raised: 2026-11-05
-decided:
+decided: 2026-11-06
 decider: owner
 blocks: []
 spec: []
@@ -35,7 +35,7 @@ A. Rules (R-AI-1..):
 
 ## Decision
 
-Not decided.
+Owner (2026-11-06): "q-ai-1 is approved." Option A as built: skill + `dmz-mcp` (user process, plan-scope token) + `dmzctl secret` + `dmzctl diagram`.
 
 ## Actions
 
