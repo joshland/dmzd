@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package opnsense converts an OPNsense config.xml backup into a dmzd gateway.yml (schema v1) and a report (docs/design/opnsense-migrator.md, Q-MIG-2).
+// Package opnsense converts an OPNsense config.xml backup into a dmzd gateway.yml (schema v2, Q-CFG-5) and a report (docs/design/opnsense-migrator.md, Q-MIG-2).
 //
 // It is read-only and offline. What maps exactly is written; everything else is listed in the report (R-MIG-4). Secrets are never copied (R-MIG-2).
 package opnsense
@@ -104,7 +104,7 @@ func (c *conv) build() pyyaml.Map {
 	r := c.root
 	c.readAliases()
 	c.readInterfaces()
-	out := pyyaml.M("schema_version", 1)
+	out := pyyaml.M("schema_version", 2)
 	host := r.Str("system/hostname")
 	if host != "" {
 		out = append(out, pyyaml.KV{K: "hostname", V: host})

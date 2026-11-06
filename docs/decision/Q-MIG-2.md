@@ -28,7 +28,7 @@ user hashes).
 
 ## Options
 
-- A: the migrator writes schema v1 only what maps with certainty, and reports everything else (what was skipped, why, what to do by hand).
+- A: the migrator writes only what maps with certainty, and reports everything else (what was skipped, why, what to do by hand).
 - B: as A, and it also translates the filter rules into a best-effort `firewall.zones` / `inbound` set. Cost: a wrong guess opens a firewall; OPNsense rules are
   per interface, first-match, with aliases, groups and floating rules, and dmzd's v1 matrix is coarser.
 - C: as A, but target schema v2 with the overlay and PD. Cost: nothing in the exports needs v2 yet.
@@ -53,9 +53,8 @@ A, in steps. Rules for the first version:
 
 Owner (2026-11-05), verbatim: "your recommendations are good"
 
-Option A stands: the migrator writes schema v1 for what v1 can say, offline, no secrets, no guessed MACs or rules, everything unmapped in the report. Routes, source-restricted forwards,
-network SNAT and static ports are mapped once Q-FEAT-5, Q-FW-9 and Q-FW-10 are built, and those need schema v2: the migrator then writes v2 only when the output uses a v2 feature (a file
-that needs none stays v1, so it also works on an older dmzd). The owner's earlier remark, "make schema v2 standard for everything, or explain it more clearly", is answered by docs/design/opnsense-migrator.md (what `schema_version` means) and is open as a direction for later.
+Option A stands: the migrator writes what maps with certainty (as schema v2, Q-CFG-5), offline, no secrets, no guessed MACs or rules, everything unmapped in the report. Routes, source-restricted forwards,
+network SNAT and static ports are mapped once Q-FEAT-5, Q-FW-9 and Q-FW-10 are built, and those are v2 features. Schema v2 became the standard for everything the same day (Q-CFG-5).
 
 
 ## Actions

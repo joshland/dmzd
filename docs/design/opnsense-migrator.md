@@ -1,7 +1,9 @@
 # OPNsense migrator (Q-MIG-2)
 
-`dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b]` reads an OPNsense backup and writes `gateway.yml` (schema v1) and
+`dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b]` reads an OPNsense backup and writes `gateway.yml` (schema v2, Q-CFG-5) and
 `migration-report.md`. Exit 0 when the file validates, 1 when it still needs edits. Code: `internal/migrate/opnsense`, `internal/ctl/migrate`.
+
+`schema_version: 2` is the standard (Q-CFG-5): v2 is a superset of the formula's v1 and adds dmzd's own sections; v1 files are still read.
 
 ## Requirements
 
