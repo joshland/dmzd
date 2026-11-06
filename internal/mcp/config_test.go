@@ -170,3 +170,33 @@ func TestDefaultConfigPath_RAI2(t *testing.T) {
 		t.Fatalf("default path %q", p)
 	}
 }
+
+func TestLoadConfig_RREMOTE1_Host(t *testing.T) {
+	tests := []struct{ name, json, want string }{
+		{"host only", `{"host":"plan@fw.example:22","identity":"~/.ssh/id_dmz"}`, ""},
+		{"host and url", `{"host":"fw","url":"https://fw:8443","cert_sha256":"` + strings.Repeat("a", 64) + `"}`, "not both"},
+		{"host and socket", `{"host":"fw","socket":"/x"}`, "not both"},
+		{"bad host", `{"host":"-oProxyCommand=x"}`, "host"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "mcp.json")
+			if err := os.WriteFile(p, []byte(tc.json), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c, err := LoadConfig(p)
+			if tc.want == "" {
+				if err != nil || c.Host == "" || !NewClientOK(c) {
+					t.Fatalf("err %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+// NewClientOK reports that a config yields a client.
+func NewClientOK(c *Config) bool { return NewClient(c) != nil }

@@ -27,6 +27,9 @@ refuses to start otherwise and names the file.
   three tools do not appear at all.
 - Without a config, the local tools (`dmz_validate`, `dmz_render`, `dmz_diagram`, `dmz_secrets_check`) still work.
 
+Instead of `url`/`socket`, `"host": "plan@fw.example[:port]"` (and an optional `"identity"` key file) reaches dmzd over SSH with a scoped
+key and no token: see [REMOTE.md](REMOTE.md). With `host`, `allow_apply: true` alone enables the apply tools (the firewall enforces the key's scope).
+
 No token, key or password can be given as a flag, an environment variable or a tool argument.
 
 ## Create the tokens yourself

@@ -21,6 +21,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
@@ -29,7 +30,7 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd --version")
+		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd proxy --scope S --name N | dmzd --version")
 		return 2
 	}
 	switch args[0] {
@@ -42,6 +43,8 @@ func run(args []string, stdout, stderr *os.File) int {
 		return cmdServe(args[1:], stderr)
 	case "token":
 		return cmdToken(args[1:], stdout, stderr)
+	case "proxy":
+		return cmdProxy(args[1:], stderr)
 	}
 	fmt.Fprintf(stderr, "dmzd: unknown command %q\n", args[0])
 	return 2
@@ -215,4 +218,34 @@ func cmdToken(args []string, stdout, stderr *os.File) int {
 	}
 	fmt.Fprintln(stderr, "usage: dmzd token [--tokens FILE] create NAME read|plan|apply|admin | list | revoke ID")
 	return 2
+}
+
+// cmdProxy is the forced command of an SSH key (Q-REMOTE-1): HTTP requests on stdin go to the API socket with the key's scope enforced, and are audited
+// under the key's name. Nothing is printed on stdout but responses.
+func cmdProxy(args []string, stderr *os.File) int {
+	fs := flag.NewFlagSet("proxy", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	scope := fs.String("scope", "", "the most this key may do: read, plan, apply or admin (required)")
+	name := fs.String("name", "", "the key's name in the audit log (required)")
+	sock := fs.String("socket", "/run/dmz/dmzd.sock", "the API's unix socket")
+	auditFile := fs.String("audit", "/var/log/dmz/api-audit.log", "the audit log")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	cfg := remote.ProxyConfig{Scope: *scope, Name: *name, Audit: &api.Audit{Path: *auditFile},
+		Dial: func(ctx context.Context) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", *sock)
+		}}
+	if err := cfg.Validate(); err != nil {
+		fmt.Fprintf(stderr, "dmzd proxy: %v\n", err)
+		return 2
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer cancel()
+	if err := remote.RunProxy(ctx, cfg, os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintf(stderr, "dmzd proxy: %v\n", err)
+		return 1
+	}
+	return 0
 }

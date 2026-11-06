@@ -90,6 +90,7 @@ Start: [examples/vip-ha/](examples/vip-ha/) · [Quickstart, part 3](docs/QUICKST
 - **VPN.** WireGuard with the same server key on both HA nodes, so the partner finds the same key behind a moving address.
 - **An API and a Terraform provider**, for when the fleet is bigger than the person.
 - **Observability.** Metrics, logs and an alert catalogue you can read. [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
+- **Remote operation.** `dmzctl --host` and `dmz-mcp` over SSH, with a scope per key and no token. [docs/REMOTE.md](docs/REMOTE.md)
 - **Honest tests.** Golden files for every example, an identical error list for every error case, differential tests against the original formula, and a rig of real nodes.
 
 ## What you will want to know

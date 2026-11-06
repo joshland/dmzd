@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -164,7 +165,8 @@ func osFamily(c *Ctx) string {
 func CoreCommands() []*Spec {
 	return []*Spec{
 		{Name: "validate", Help: "validate gateway.yml", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
-			Run: runValidate},
+			Flags: []*Flag{{Names: []string{"--peer"}, Dest: "peer", Kind: String, Help: "the HA peer's config: refuse when the shared zone keys differ (Q-HA-11)"}},
+			Run:   runValidate},
 		{Name: "apply", Help: "render and apply the config",
 			Flags: []*Flag{
 				{Names: []string{"--check"}, Dest: "check", Kind: Bool, Help: "show what would change; change nothing"},
@@ -204,6 +206,23 @@ func runValidate(c *Ctx, a *Args) int {
 			fmt.Fprintf(c.Stderr, "  - %s\n", e)
 		}
 		return 1
+	}
+	if pf := a.Str("peer"); pf != "" { // Q-HA-11: a pair whose shared zone keys differ is refused
+		pb, err := os.ReadFile(pf)
+		if err != nil {
+			return c.Failf("cannot read %s: %s", pf, strerrorOf(err))
+		}
+		diffs, err := api.CompareZones(b, pb)
+		if err != nil {
+			return c.Failf("%s: %v", pf, err)
+		}
+		if len(diffs) > 0 {
+			fmt.Fprintf(c.Stderr, "%s and %s differ in keys that must be equal on an HA pair (Q-HA-11):\n", path, pf)
+			for _, d := range diffs {
+				fmt.Fprintf(c.Stderr, "  - %s\n", d)
+			}
+			return 1
+		}
 	}
 	c.Printf("%s: OK\n", path)
 	m, err := model.Resolve(doc)

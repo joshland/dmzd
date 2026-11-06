@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 )
 
 // Config is ~/.config/dmz/mcp.json (or $DMZ_MCP_CONFIG). It names where dmzd is and which token files to read; it never holds a
@@ -21,6 +23,8 @@ type Config struct {
 	URL            string `json:"url"`              // https://host:port of the dmzd API (or empty with a socket)
 	Socket         string `json:"socket"`           // the unix socket of the API
 	CertSHA256     string `json:"cert_sha256"`      // the pin of the API's certificate (hex SHA-256 of the leaf)
+	Host           string `json:"host"`             // [user@]host[:port]: reach dmzd over SSH (Q-REMOTE-1, docs/REMOTE.md); no token, the key's scope applies
+	Identity       string `json:"identity"`         // optional ssh key file for host (a path; the key stays with the user)
 	TokenFile      string `json:"token_file"`       // a plan-scope token (read, plan)
 	ApplyTokenFile string `json:"apply_token_file"` // an apply-scope token; only with AllowApply
 	AllowApply     bool   `json:"allow_apply"`      // enables dmz_apply, dmz_confirm and dmz_rollback
@@ -33,7 +37,7 @@ var pinRe = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
 // ApplyEnabled reports whether the apply tools are offered (allow_apply and an apply token file).
 func (c *Config) ApplyEnabled() bool {
-	return c != nil && c.AllowApply && c.ApplyTokenFile != ""
+	return c != nil && c.AllowApply && (c.ApplyTokenFile != "" || c.Host != "")
 }
 
 // DefaultConfigPath is $DMZ_MCP_CONFIG, or ~/.config/dmz/mcp.json.
@@ -84,6 +88,7 @@ func LoadConfig(path string) (*Config, error) {
 	c.TokenFile = expandHome(c.TokenFile)
 	c.ApplyTokenFile = expandHome(c.ApplyTokenFile)
 	c.Socket = expandHome(c.Socket)
+	c.Identity = expandHome(c.Identity)
 	if err := c.check(path); err != nil {
 		return nil, err
 	}
@@ -91,8 +96,13 @@ func LoadConfig(path string) (*Config, error) {
 }
 
 func (c *Config) check(path string) error {
-	if c.URL != "" && c.Socket != "" {
-		return fmt.Errorf("%s: set url or socket, not both", path)
+	if n := b2i(c.URL != "") + b2i(c.Socket != "") + b2i(c.Host != ""); n > 1 {
+		return fmt.Errorf("%s: set url or socket or host, not both", path)
+	}
+	if c.Host != "" {
+		if _, _, err := remote.ParseHost(c.Host); err != nil {
+			return fmt.Errorf("%s: host: %v", path, err)
+		}
 	}
 	if c.URL != "" {
 		if !strings.HasPrefix(c.URL, "https://") {
@@ -103,6 +113,13 @@ func (c *Config) check(path string) error {
 		}
 	}
 	return nil
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // checkPrivateFile refuses a file that is not a regular file, not owned by the user, or readable by group or others (R-AI-2).

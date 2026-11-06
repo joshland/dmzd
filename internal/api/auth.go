@@ -193,3 +193,11 @@ func RequireToken(tokens *Tokens, next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// NeedScope is the scope a request needs; the SSH proxy (internal/remote) enforces a key's scope with this same table (Q-REMOTE-1).
+func NeedScope(method, path string) string { return needScope(method, path) }
+
+// ScopeAllows reports whether a caller of scope have may make a request that needs scope need. An unknown scope allows nothing.
+func ScopeAllows(have, need string) bool {
+	return scopeRank(have) >= 0 && scopeRank(have) >= scopeRank(need)
+}

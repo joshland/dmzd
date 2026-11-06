@@ -329,6 +329,9 @@ func (s *Server) api(ctx context.Context, method, path, ctype string, body []byt
 		setting, file = "apply_token_file", s.cfg.ApplyTokenFile
 	}
 	tok := ""
+	if s.cfg.Host != "" { // over SSH the key's scope is the authority: no token exists to read
+		return cl.Do(ctx, method, path, ctype, "", body)
+	}
 	if file != "" || s.cfg.Socket == "" {
 		t, err := s.readToken(file, setting)
 		if err != nil {

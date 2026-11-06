@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/remotecmd" // dmzctl --host (Q-REMOTE-1)
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 

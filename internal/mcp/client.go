@@ -17,6 +17,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 )
 
 // maxBody caps a response body (R-AI-2 bounds: 4 MiB).
@@ -39,24 +41,29 @@ type Client struct {
 	URL    string // https://host:port
 	Socket string // unix socket path
 	Pin    string // hex SHA-256 of the API certificate
+	Host   string // [user@]host[:port]: the API over `ssh host dmzd proxy` (Q-REMOTE-1); no token is sent
+	Ident  string // ssh key file for Host
 }
 
 // NewClient returns the client of a config, or nil when no API is configured.
 func NewClient(c *Config) *Client {
-	if c == nil || (c.URL == "" && c.Socket == "") {
+	if c == nil || (c.URL == "" && c.Socket == "" && c.Host == "") {
 		return nil
 	}
-	return &Client{URL: c.URL, Socket: c.Socket, Pin: c.CertSHA256}
+	return &Client{URL: c.URL, Socket: c.Socket, Pin: c.CertSHA256, Host: c.Host, Ident: c.Identity}
 }
 
 func (c *Client) base() string {
-	if c.Socket != "" {
+	if c.Socket != "" || c.Host != "" {
 		return "http://dmzd" // the host is ignored by the socket dialer
 	}
 	return strings.TrimSuffix(c.URL, "/")
 }
 
 func (c *Client) httpClient() *http.Client {
+	if c.Host != "" {
+		return (&remote.Client{Host: c.Host, Identity: c.Ident}).HTTP()
+	}
 	tr := &http.Transport{DisableKeepAlives: true}
 	if c.Socket != "" {
 		sock := c.Socket

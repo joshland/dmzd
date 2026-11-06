@@ -288,3 +288,36 @@ func TestApplyRecap_RAPPLY47(t *testing.T) {
 		t.Errorf("a second apply must report changed=0:\n%s", out)
 	}
 }
+
+// Q-HA-11: `validate --peer` refuses a pair whose shared zone keys differ, and accepts one that differs only in node-own keys.
+func TestValidatePeer_QHA11(t *testing.T) {
+	base, err := os.ReadFile(example(t, "gateway-standalone.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name, s string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a := write("a.yml", string(base))
+	cases := []struct {
+		name, peer string
+		code       int
+	}{
+		{"one reservation differs", strings.Replace(string(base), "10.10.0.20", "10.10.0.21", 1), 1},
+		{"only the address differs", strings.Replace(string(base), "10.10.0.1/24", "10.10.0.2/24", 1), 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cx, _, errb, _ := testCtx()
+			code := Execute(cx, Root("dmzctl"), []string{"validate", "--peer", write("p.yml", c.peer), a})
+			if code != c.code || (c.code == 1 && !strings.Contains(errb.String(), "Q-HA-11")) {
+				t.Errorf("exit %d (want %d), stderr %q", code, c.code, errb.String())
+			}
+		})
+	}
+}

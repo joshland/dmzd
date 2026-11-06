@@ -98,6 +98,9 @@ type usageError struct {
 
 func (e *usageError) Error() string { return e.msg }
 
+// RemoteHook runs a command against a remote dmzd when --host (or $DMZCTL_HOST) is set (Q-REMOTE-1). It is set by internal/ctl/remotecmd.
+var RemoteHook func(c *Ctx, host string, spec *Spec, a *Args) int
+
 // Execute parses argv (without the program name) against root and runs the command. It returns the exit status.
 func Execute(c *Ctx, root *Spec, argv []string) int {
 	spec, args, err := parse(root, root.Name, argv)
@@ -113,6 +116,12 @@ func Execute(c *Ctx, root *Spec, argv []string) int {
 		}
 		fmt.Fprintf(c.Stderr, "%v\n", err)
 		return 2
+	}
+	if h := args.Str("host"); h == "" && c.Prog == "dmzctl" {
+		args.vals["host"] = c.Env("DMZCTL_HOST")
+	}
+	if h := args.Str("host"); h != "" && RemoteHook != nil {
+		return RemoteHook(c, h, spec, args)
 	}
 	if spec.Run == nil {
 		fmt.Fprint(c.Stdout, helpText(spec, args.Path))
