@@ -599,6 +599,8 @@ def d_sw1(ctx):
         t.rec("SW1.lease-server", "PASS" if srv == GW else "FAIL", f"the lease came from {GW} (LEASE_SERVER in wan-lease.env): {srv!r}")
         pids = L.sh("pgrep -af dhcpcd")[1]
         t.rec("SW1.dhcpcd", "PASS" if pids and "ens18" not in pids and "ens19" not in pids else "FAIL", f"dhcpcd runs for {WAN} only: {pids[:200]!r}")
+        # the guard rewrites its status once a second and the pivot to active runs from the MASTER notify: allow the file to catch up (run 138)
+        wait_for(lambda: ha_facts(d)["state"] == "MASTER", 20, 1)
         f = ha_facts(d)
         t.rec("SW1.state", "PASS" if f["state"] == "MASTER" else "FAIL", f"keepalived state {f['state']} (want MASTER); status: {f['text'][-300:]!r}")
     else:
