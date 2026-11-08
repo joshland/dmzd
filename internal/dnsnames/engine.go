@@ -204,6 +204,7 @@ func (e *Engine) Event(ev Event) error {
 	if ev.Address == "" {
 		return fmt.Errorf("event %s without an address", ev.Event)
 	}
+	e.cfg.Logf("hook event %s: address %s host %q mac %s", ev.Event, ev.Address, ev.Hostname, ev.MAC) // the evidence for a node whose hook does not reach the table (rig run 148)
 	var changed bool
 	var err error
 	if ev.Removal() {

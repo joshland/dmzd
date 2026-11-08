@@ -45,18 +45,29 @@ func (k *KeaSocket) Assigned(context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	var stats map[string][][]json.Number
-	if err := json.Unmarshal(r.Args, &stats); err != nil {
+	return parseAssigned(r.Args)
+}
+
+// parseAssigned sums the subnets' assigned-addresses from a statistic-get-all answer. Kea returns each statistic as a list of samples, newest first, and a
+// sample is [value, "timestamp"]: the timestamp is a string, so the sample is not a list of numbers (the count check never ran on the rig until this was fixed,
+// run 148).
+func parseAssigned(args json.RawMessage) (int, error) {
+	var stats map[string][][]json.RawMessage
+	if err := json.Unmarshal(args, &stats); err != nil {
 		return 0, fmt.Errorf("statistic-get-all: %v", err)
 	}
 	total := 0
 	for name, v := range stats {
 		if assignedRE.MatchString(name) && len(v) > 0 && len(v[0]) > 0 {
-			n, err := v[0][0].Int64()
+			var n json.Number
+			if err := json.Unmarshal(v[0][0], &n); err != nil {
+				return 0, fmt.Errorf("statistic %s: %v", name, err)
+			}
+			i, err := n.Int64()
 			if err != nil {
 				return 0, fmt.Errorf("statistic %s: %v", name, err)
 			}
-			total += int(n)
+			total += int(i)
 		}
 	}
 	return total, nil

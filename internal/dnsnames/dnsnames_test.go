@@ -4,6 +4,7 @@ package dnsnames
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -593,5 +594,19 @@ func TestDnsdistReloader_LEASED52(t *testing.T) {
 				t.Fatal(argv)
 			}
 		})
+	}
+}
+
+// TestKea_RDNSN4_AssignedParsesTheRealAnswer: statistic-get-all as Kea sends it ([value, "timestamp"] samples, newest first) is summed over the subnets.
+func TestKea_RDNSN4_AssignedParsesTheRealAnswer(t *testing.T) {
+	args := json.RawMessage(`{"subnet[1].assigned-addresses": [[3, "2026-11-08 22:49:50.123456"], [2, "2026-11-08 22:40:00.000000"]],
+		"subnet[2].assigned-addresses": [[4, "2026-11-08 22:49:50.123456"]], "subnet[1].total-addresses": [[250, "2026-11-08 22:49:50.123456"]],
+		"pkt4-received": [[9, "2026-11-08 22:49:50.123456"]]}`)
+	n, err := parseAssigned(args)
+	if err != nil || n != 7 {
+		t.Fatalf("assigned %d, err %v (want 7)", n, err)
+	}
+	if _, err := parseAssigned(json.RawMessage(`{"subnet[1].assigned-addresses": [["x", "t"]]}`)); err == nil {
+		t.Fatal("a non-numeric value is accepted")
 	}
 }
