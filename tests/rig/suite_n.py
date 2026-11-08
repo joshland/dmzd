@@ -716,6 +716,15 @@ def n6_start(ctx):
 
 
 # ------------------------------------------------------------------ N7: NAT and routes
+def n7_diag(t, label, cmds, ns=None):
+    """Evidence for a failed N7 check (a packet trace and the state around it), recorded as a PASS line so it stays in the log: `N7.diag.<label>`."""
+    parts = []
+    for c in cmds:
+        rc, out = L.sh(c, ns=ns, timeout=30) if ns else L.sh(c, timeout=30)
+        parts.append(f"$ {c} (rc={rc})\n{(out or '').strip()[-1200:]}")
+    t.rec(f"N7.diag.{label}", "PASS", "diagnostics, not a check:\n" + "\n".join(parts))
+
+
 def n7_prep(ctx):
     """The LAN client is the router for N_ROUTE_TO: the network's first address on lo (R-RT-1 needs the next hop inside a LAN zone)."""
     L.sh(f"ip addr add {rigcfg.N_ROUTE_HOST}/24 dev lo 2>/dev/null; ip link set lo up", ns=NS)
@@ -748,7 +757,10 @@ def n7_snat(ctx):
         t.skip("N7.snat-to", "rig-sa: one DHCP WAN address, no wan_ip to pin to (rigcfg.n_features adds no snat for shared-ha)")
         return
     res, want = (RES, VIP) if me == "cli1" else ("192.168.88.50", L.SPARES[0])
+    L.sh(f"rm -f /tmp/n7snat.txt; (timeout 12 tcpdump -l -U -nn -e -i any 'host {WEB} and (port 8081 or port 9001)' > /tmp/n7snat.txt 2>&1 &); sleep 1", ns=NS, timeout=20)
     j = L.http_json(WEB, 8081, ns=NS, src=res)
+    if (j or {}).get("client") != want:
+        n7_diag(t, "snat." + me, ["cat /tmp/n7snat.txt | head -30", f"ip -br addr", f"ip route get {WEB} from {res}", "ip neigh"], ns=NS)
     t.rec("N7.snat-to", "PASS" if (j or {}).get("client") == want else "FAIL", f"R-NAT-2: {res} to {WEB} (matches `to`) is seen by cliw as {(j or {}).get('client')} (want {want})")
     import socket
     with L.in_ns(NS):
@@ -779,7 +791,14 @@ def n7_dut(ctx):
             t.rec("N7.static-port", "PASS" if kept else "FAIL", f"R-NAT-3 (Q-FW-10): the SNAT kept source port {rigcfg.N_STATIC_PORT} (reply tuple dport): {kept}; {out.strip().splitlines()[:1]}")
     rt = L.sh(f"ip route show {rigcfg.N_ROUTE_TO}")[1]
     t.rec("N7.route", "PASS" if f"via {res}" in rt else "FAIL", f"R-RT-2: {me} has the route {rigcfg.N_ROUTE_TO} via {res} (on both nodes of a pair): {rt!r}")
+    L.sh("rm -f /tmp/n7ping.txt; (timeout 10 tcpdump -l -U -nn -e -i any icmp > /tmp/n7ping.txt 2>&1 &); sleep 1", timeout=20)
     rc, out = L.sh(f"ping -c 3 -W 2 {rigcfg.N_ROUTE_HOST}", timeout=20)
+    if rc != 0:
+        n7_diag(t, "route." + me, ["cat /tmp/n7ping.txt | head -30", f"ip route get {rigcfg.N_ROUTE_HOST}", f"ip neigh show {res}", "sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter",
+                                   "nft list ruleset | grep -i -E 'dmz-drop|counter' | head -20"])
+        n7_diag(t, "client." + me, ["ip -br addr", "ip route", "ip neigh", "sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.all.accept_local", "ip addr show lo"], ns=NS)
+    if me == "hostc":
+        n7_diag(t, "snatstate.hostc", ["ip -br addr show ens18", "ip neigh show dev ens18", f"conntrack -L -s {res} 2>/dev/null | head", "nft list ruleset | grep -i -E 'snat|masq' | head"])
     t.rec("N7.route-ping", "PASS" if rc == 0 else "FAIL", f"R-RT-1: {me} reaches {rigcfg.N_ROUTE_HOST} behind the LAN client through the route: rc={rc} {out.strip().splitlines()[-1:]}")
 
 
