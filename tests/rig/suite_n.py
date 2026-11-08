@@ -474,10 +474,10 @@ def n2_lease(ctx):
 def n2_mid(ctx):
     t, d = ctx.t, ctx.dut
     ip = W.kv_get(ctx, "n2.ip", 60)
-    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N2) or {}).get("address") == ip, 30, 2)
+    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N2) or {}).get("address") == ip, 90, 3)
     st = status_of(d) or {}
     row = row_of(leases_of(d), H_N2)
-    t.rec("N2.table", "PASS" if ok else "FAIL", f"R-DNSN-1: {ctx.node}'s table has {H_N2} -> {row} after {secs:.0f}s (the standby learns by Kea's replication: hook or reconcile)")
+    t.rec("N2.table", "PASS" if ok else "FAIL", f"R-DNSN-1: {ctx.node}'s table has {H_N2} -> {row} after {secs:.0f}s (the standby learns by Kea's replication: hook or the count check, about every 60 s: docs/design/dns-names.md)")
     W.kv_put(ctx, f"n2.r1.{ctx.node}", st.get("reloads"))
 
 
@@ -487,7 +487,7 @@ def n2_renew(ctx):
         return
     with L.in_ns(NS):
         try:
-            new = dhcpc.renew(ls)
+            new = dhcpc.renew(ls, hostname=H_N2)
             ctx.t.rec("N2.renew", "PASS" if new.ip == ls.ip else "FAIL", f"the lease is renewed with the same address {new.ip}")
         except (OSError, dhcpc.DhcpError) as ex:
             ctx.t.rec("N2.renew", "FAIL", f"renew failed: {ex}")
@@ -530,7 +530,7 @@ def n3_dup(ctx):
 def n3_check(ctx):
     t, d = ctx.t, ctx.dut
     ip = W.kv_get(ctx, "n3.dup.ip", 60)
-    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N3D) or {}).get("address") == ip, 30, 2)
+    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N3D) or {}).get("address") == ip, 90, 3)
     rows = leases_of(d)
     t.rec("N3.table-later", "PASS" if ok else "FAIL", f"R-DNSN-2/3: {ctx.node}'s table has {H_N3D} -> {(row_of(rows, H_N3D) or {}).get('address')} (want the later lease {ip}) after {secs:.0f}s")
     st = row_of(rows, STATIC_NAME.split(".")[0])

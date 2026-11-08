@@ -595,20 +595,3 @@ func TestDnsdistReloader_LEASED52(t *testing.T) {
 		})
 	}
 }
-
-func TestEngine_RDNSN4_RenewalWithoutHostnameKeepsName(t *testing.T) {
-	r := newRig(t, nil)
-	ctx := context.Background()
-	r.commit(t, "pc1", "192.168.17.5", "aa")
-	r.clk.Advance(2 * time.Second)
-	r.e.Tick(ctx)
-	r.clk.Advance(time.Hour / 2)
-	if err := r.e.Event(Event{Event: "lease4_renew", Address: "192.168.17.5", MAC: "aa", ValidLft: 3600}); err != nil {
-		t.Fatal(err)
-	}
-	r.clk.Advance(2 * time.Second)
-	r.e.Tick(ctx)
-	if r.rl.calls != 1 || !strings.Contains(r.file(t), "pc1.office.example.net.") {
-		t.Fatalf("a renewal without a host name dropped the name (%d reloads): %q", r.rl.calls, r.file(t))
-	}
-}

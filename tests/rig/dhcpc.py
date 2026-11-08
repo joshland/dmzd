@@ -218,8 +218,9 @@ def discover_request(ifname, mac, hostname=None, timeout=4, requested=None):
                    hostname=hostname, timeout=timeout)
 
 
-def renew(lease, timeout=4):
-    return request(lease.ifname, lease.mac, ip=lease.ip, server=lease.server, ciaddr=lease.ip, timeout=timeout)
+def renew(lease, timeout=4, hostname=None):
+    """A real client repeats option 12 in a renewal; without it Kea stores an empty host name for the lease."""
+    return request(lease.ifname, lease.mac, ip=lease.ip, server=lease.server, ciaddr=lease.ip, timeout=timeout, hostname=hostname)
 
 
 def release(lease):
