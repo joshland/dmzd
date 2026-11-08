@@ -538,7 +538,13 @@ func buildFirewall(m *model.Model) string {
 		if l.Mode == "bird" { // a routing daemon may learn prefixes behind this LAN: the routes decide
 			continue
 		}
-		nets := append(append([]netip.Prefix{}, l.Networks()...), netip.MustParsePrefix("0.0.0.0/32"))
+		nets := append([]netip.Prefix{}, l.Networks()...)
+		for _, r := range m.Routes { // R-RT-1, Q-RT-1: a network behind a router on this LAN is a legal source on it (else its replies are dropped as spoofed)
+			if r.Zone == l.Zone && r.To.Addr().Is4() {
+				nets = append(nets, r.To)
+			}
+		}
+		nets = append(nets, netip.MustParsePrefix("0.0.0.0/32"))
 		asp.add(fmt.Sprintf(`iifname "%s" ip saddr != %s counter drop`, l.Name, fwNets(nets)), "spoofed IPv4 source on "+l.Name)
 	}
 	if ipv6 {

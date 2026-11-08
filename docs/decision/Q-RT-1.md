@@ -1,9 +1,9 @@
 ---
 id: Q-RT-1
 title: "May a static route's destination network be a legal source on its LAN (anti-spoof)?"
-status: open
+status: decided
 raised: 2026-11-08
-decided:
+decided: 2026-11-08
 decider: owner
 blocks: ["R-RT-1", "rig phase N7 (route-ping)"]
 spec: ["R-SEC-1", "R-RT-1", "R-RT-2"]
@@ -36,9 +36,13 @@ whose routes decide). Not changing the packets' reverse-path check: the kernel's
 
 ## Decision
 
-Not decided.
+Owner (2026-11-08), verbatim: "recommendation A is good, seems obvious, and is required for functioning."
+
+Option A: each static route's `to` network (IPv4) is an allowed source of the LAN zone that carries the route. The anti-spoof rule of every other LAN is unchanged, and
+`rp_filter` still requires the route back through the same interface. IPv6 routes are not covered (the IPv6 anti-spoof rule is per LAN prefix and no v6 route
+test needs it yet).
 
 ## Actions
 
-- [ ] Render: the route's `to` joins the LAN's anti-spoof set (internal/render/firewall.go), with a requirement id and a golden for a v2 example with routes.
-- [ ] docs/DEVIATIONS.md row (dmzd only: the formula has no static routes).
+- [x] Render (1.24.4): the route's `to` joins the LAN's anti-spoof set (internal/render/firewall.go), with a requirement id and a golden for a v2 example with routes.
+- [x] docs/DEVIATIONS.md row (dmzd only: the formula has no static routes).

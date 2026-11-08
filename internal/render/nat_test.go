@@ -153,3 +153,36 @@ func TestNAT_RRT_RoutedForward(t *testing.T) {
 		}
 	}
 }
+
+// TestAntispoof_RRT1_Q_RT1_RoutedNetworkIsASource: the route's network joins the allowed sources of the LAN that carries it (office, v20) and of no other LAN.
+func TestAntispoof_RRT1_Q_RT1_RoutedNetworkIsASource(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-multi-lan.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b) + "\nschema_version: 2\nroutes:\n  - {to: 10.77.0.0/16, via: 10.20.0.2}\n"
+	doc, err := config.Parse([]byte(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := validate.Validate(doc); len(errs) > 0 {
+		t.Fatalf("invalid: %v", errs)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asp := chainText(t, nft(m), "chain antispoof")
+	for _, ln := range strings.Split(asp, "\n") {
+		if !strings.Contains(ln, "spoofed IPv4 source") {
+			continue
+		}
+		has := strings.Contains(ln, "10.77.0.0/16")
+		if want := strings.Contains(ln, `iifname "v20"`); has != want {
+			t.Errorf("10.77.0.0/16 allowed=%v, want %v on: %s", has, want, ln)
+		}
+	}
+	if !strings.Contains(asp, "10.77.0.0/16") {
+		t.Errorf("the route network is in no anti-spoof rule:\n%s", asp)
+	}
+}
