@@ -58,7 +58,10 @@
 #   --host NAME         the host label (default: this machine's short hostname with a leading dmz-test or dmz- removed, so
 #                       dmz-testhosta is hosta, dmz-cli1 is cli1 and dmz-sa-a is sa-a; must be a rig node unless --any-host)
 #   --role ROLE         dut | client | wan (default: from the node name: host* and sa-a, sa-b dut; cliw and sa-isp wan; cli* and sa-cli client)
-#   --any-host          allow a hostname that is not one of the six rig nodes
+#   --topology NAME     which rig the node belongs to: the label `topology` on every line it ships (default from the node name: sa-* shared-ha,
+#                       the other rig nodes main (rig-1, rig-2 and their cliw), anything else other). {rig="dmz", topology="shared-ha"} then
+#                       finds the sa rig and {topology="main"} the main rig
+#   --any-host          allow a hostname that is not one of the rig nodes
 #   --loki-url URL      the Loki push URL (default $DMZ_LOKI_URL, else http://10.77.1.250:3100/loki/api/v1/push). REQUIRED on the sa-* nodes:
 #                       they sit on the shared-ha rig's own segment (10.77.9.0/24), so the main rig's default may not be reachable from
 #                       there and the script will not guess (only --remove works without it)
@@ -100,7 +103,7 @@ default_host() {   # minimal images (Arch base, containers) may have no `hostnam
 
 apply=0 restart=0 remove=0 status=0 print_only=0 any_host=0 no_dropin=0 no_systemd=0 no_files=0
 loki_given=0; [ -z "${DMZ_LOKI_URL:-}" ] || loki_given=1
-host="$(default_host)" role="" loki_url="${DMZ_LOKI_URL:-$DEFAULT_LOKI}" logfile="/var/lib/dmz-rig/*.log" max_age="12h"
+host="$(default_host)" role="" topology="" loki_url="${DMZ_LOKI_URL:-$DEFAULT_LOKI}" logfile="/var/lib/dmz-rig/*.log" max_age="12h"
 config="" service="" dropin_dir="" exec_path="" install_upstream=0 upstream_version="1.20.1" install_path="/usr/local/bin/alloy" own_unit=0 unit_dir="/etc/systemd/system"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -119,6 +122,7 @@ while [ $# -gt 0 ]; do
     --print) print_only=1; shift ;;
     --host) host="${2:?--host needs a name}"; shift 2 ;;
     --role) role="${2:?--role needs dut, client or wan}"; shift 2 ;;
+    --topology) topology="${2:?--topology needs a name}"; shift 2 ;;
     --any-host) any_host=1; shift ;;
     --loki-url) loki_url="${2:?--loki-url needs a URL}"; loki_given=1; shift 2 ;;
     --logfile) logfile="${2:?--logfile needs a glob}"; shift 2 ;;
@@ -151,6 +155,10 @@ if [ -z "$role" ]; then
   case "$host" in host*|sa-a|sa-b) role=dut ;; cliw|sa-isp) role=wan ;; cli*|sa-cli) role=client ;; *) role=other ;; esac
 fi
 [[ "$role" =~ ^(dut|client|wan|other)$ ]] || die "--role must be dut, client or wan" 2
+if [ -z "$topology" ]; then
+  case "$host" in sa-*) topology=shared-ha ;; *) if [ "$known" = 1 ]; then topology=main; else topology=other; fi ;; esac
+fi
+[[ "$topology" =~ ^[a-z0-9_-]+$ ]] || die "--topology may only contain lower-case letters, digits, dashes and underscores" 2
 case "$host" in
   sa-*) if [ "$loki_given" = 0 ] && [ "$remove" = 0 ]; then
           die "'$host' is on the shared-ha rig's own segment: give the Loki push URL that is reachable from there with --loki-url (or DMZ_LOKI_URL); the main rig's default ($DEFAULT_LOKI) is not assumed to be" 2
@@ -179,8 +187,9 @@ loki.write "dmz_rig" {
     url = "${loki_url}"
   }
   external_labels = {
-    rig  = "dmz",
-    role = "${role}",
+    rig      = "dmz",
+    topology = "${topology}",
+    role     = "${role}",
   }
 }
 
