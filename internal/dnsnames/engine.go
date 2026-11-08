@@ -141,6 +141,7 @@ type Engine struct {
 	fileHash   string    // hash of the file's bytes (to skip a write that changes nothing)
 	table      Result
 	tableHash  string
+	lastSeen   [2]int // the last (ledger, Kea) counts the count check logged
 
 	needReload bool
 	retryAt    time.Time
@@ -353,6 +354,10 @@ func (e *Engine) countCheck(ctx context.Context, now time.Time) error {
 		if r.Source != SourceStatic && r.Active(now) {
 			mine++
 		}
+	}
+	if pair := [2]int{mine, n}; pair != e.lastSeen {
+		e.lastSeen = pair
+		e.cfg.Logf("count check: ledger active=%d, Kea assigned=%d", mine, n) // logged when the pair changes: the evidence for a standby that does not learn (rig run 144)
 	}
 	if n == mine {
 		e.lastMis = [2]int{}

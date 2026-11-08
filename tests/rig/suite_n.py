@@ -717,12 +717,8 @@ def n6_start(ctx):
 
 # ------------------------------------------------------------------ N7: NAT and routes
 def n7_diag(t, label, cmds, ns=None):
-    """Evidence for a failed N7 check (a packet trace and the state around it), recorded as a PASS line so it stays in the log: `N7.diag.<label>`."""
-    parts = []
-    for c in cmds:
-        rc, out = L.sh(c, ns=ns, timeout=30) if ns else L.sh(c, timeout=30)
-        parts.append(f"$ {c} (rc={rc})\n{(out or '').strip()[-1200:]}")
-    t.rec(f"N7.diag.{label}", "PASS", "diagnostics, not a check:\n" + "\n".join(parts))
+    """Failed-check evidence for N7, kept in Loki (L.diag_private), not in the public job log."""
+    L.diag_private(t, f"N7.{label}", cmds, ns=ns)
 
 
 def n7_prep(ctx):
@@ -796,7 +792,6 @@ def n7_dut(ctx):
     if rc != 0:
         n7_diag(t, "route." + me, ["cat /tmp/n7ping.txt | head -30", f"ip route get {rigcfg.N_ROUTE_HOST}", f"ip neigh show {res}", "sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter",
                                    "nft list ruleset | grep -i -E 'dmz-drop|counter' | head -20"])
-        n7_diag(t, "client." + me, ["ip -br addr", "ip route", "ip neigh", "sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.all.accept_local", "ip addr show lo"], ns=NS)
     if me == "hostc":
         n7_diag(t, "snatstate.hostc", ["ip -br addr show ens18", "ip neigh show dev ens18", f"conntrack -L -s {res} 2>/dev/null | head", "nft list ruleset | grep -i -E 'snat|masq' | head"])
     t.rec("N7.route-ping", "PASS" if rc == 0 else "FAIL", f"R-RT-1: {me} reaches {rigcfg.N_ROUTE_HOST} behind the LAN client through the route: rc={rc} {out.strip().splitlines()[-1:]}")

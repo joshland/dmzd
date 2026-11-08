@@ -49,6 +49,18 @@ VIP_WAN = NET["client_net"]["ha_vip"].split("/")[0]
 SEEN_FAIL = ("FAIL", "ERROR")
 
 
+def diag_private(t, label, cmds, ns=None):
+    """Evidence for a failed check goes to Loki, not to the job log: the repository and its Actions logs are public, Loki is private.
+    Each command's output is written to the node's journal as syslog identifier `rig-diag` (the node ships its journal to Loki), one line per
+    output line, prefixed `[label]`. The job log only gets a PASS line (not a check) that says where to look:
+    {rig="dmz", syslog_identifier="rig-diag"} |= "[label]"."""
+    for c in cmds:
+        rc, out = sh(c, ns=ns, timeout=30) if ns else sh(c, timeout=30)
+        text = f"$ {c} (rc={rc})\n{(out or '').strip()[-6000:]}"
+        sh("logger -t rig-diag -f -", input="".join(f"[{label}] {ln}\n" for ln in text.splitlines()))
+    t.rec(f"diag.{label}", "PASS", f'diagnostics, not a check: kept private, in Loki: {{rig="dmz", syslog_identifier="rig-diag"}} |= "[{label}]"')
+
+
 def sh(cmd, timeout=120, ns=None, env=None, input=None):
     """(rc, combined output). Strings run in a shell; with ns the command runs inside that netns."""
     if ns:
