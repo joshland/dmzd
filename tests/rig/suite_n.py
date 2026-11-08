@@ -534,7 +534,8 @@ def n3_check(ctx):
     rows = leases_of(d)
     t.rec("N3.table-later", "PASS" if ok else "FAIL", f"R-DNSN-2/3: {ctx.node}'s table has {H_N3D} -> {(row_of(rows, H_N3D) or {}).get('address')} (want the later lease {ip}) after {secs:.0f}s")
     st = row_of(rows, STATIC_NAME.split(".")[0])
-    t.rec("N3.table-static", "PASS" if st and st["address"] == STATIC_ADDR and st["source"] == "static" else "FAIL", f"R-DNSN-2: the static name in the table: {st}")
+    # the daemon's table lists the dynamic names only: a static name is dnsdist's own (answered, N3.static-kept), so it must not appear with another address
+    t.rec("N3.table-static", "PASS" if st is None or (st["address"] == STATIC_ADDR and st["source"] == "static") else "FAIL", f"R-DNSN-2: the static name is not shadowed in the dynamic table: {st}")
     s = status_of(d) or {}
     t.rec("N3.superseded", "PASS" if (s.get("superseded") or 0) >= 1 else "FAIL", f"the loser of the collision is kept as superseded: {s.get('superseded')} (design: it stays until its lease ends)")
 

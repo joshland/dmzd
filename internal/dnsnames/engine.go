@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -208,7 +209,12 @@ func (e *Engine) Event(ev Event) error {
 	if ev.Removal() {
 		changed, err = e.ledger.Del(ev.Address)
 	} else {
-		changed, err = e.ledger.Put(e.recordOf(ev, now))
+		rec := e.recordOf(ev, now)
+		// R-DNSN-4: a renewal that carries no host name (the client sent no option 12) changes no name: the lease keeps the name its record has.
+		if old, ok := e.ledger.Get(ev.Address); ok && rec.Name == "" && old.Name != "" && (ev.MAC == "" || strings.EqualFold(old.MAC, ev.MAC)) {
+			rec.Name = old.Name
+		}
+		changed, err = e.ledger.Put(rec)
 	}
 	if err != nil {
 		return err

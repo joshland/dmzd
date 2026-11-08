@@ -37,6 +37,22 @@ func DefaultRunOptions() RunOptions {
 		Socket: paths.RP(paths.DNSNamesSocket), Client: paths.RP(paths.DNSClientFile), HAFile: paths.RP(paths.HAStateFile)}
 }
 
+// reloadTable re-reads leased.json when its bytes differ from the last read and gives the engine the new table; a bad file keeps the old one.
+func reloadTable(path string, last []byte, e *Engine, logf func(string, ...any)) []byte {
+	b, err := os.ReadFile(path)
+	if err != nil || string(b) == string(last) {
+		return last
+	}
+	t, err := leasezones.Parse(b)
+	if err != nil {
+		logf("leased.json not reloaded, the old table stays: %v", err)
+		return last
+	}
+	e.SetTable(t)
+	logf("leased.json changed: the zone table was reloaded")
+	return b
+}
+
 func loadTable(path string) (*leasezones.Table, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -52,10 +68,15 @@ func Run(ctx context.Context, o RunOptions) error {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
+	// The handler comes first: `systemctl reload` right after the start sends SIGHUP, and before Notify that kills the daemon (rig run 140).
+	sig := make(chan os.Signal, 4)
+	signal.Notify(sig, syscall.SIGHUP, syscall.SIGUSR2)
+	defer signal.Stop(sig)
 	zt, err := loadTable(o.Table)
 	if err != nil {
 		return err
 	}
+	tableRaw, _ := os.ReadFile(o.Table)
 	led, err := OpenLedger(o.Ledger)
 	if err != nil {
 		return err
@@ -86,9 +107,6 @@ func Run(ctx context.Context, o RunOptions) error {
 	_ = e.Reconcile(ctx, "start") // an unreachable Kea is retried by the safety net and the count check
 	logf("dns-names started: node=%s, %d records, table %s", node, led.Len(), e.Status().TableHash)
 
-	sig := make(chan os.Signal, 4)
-	signal.Notify(sig, syscall.SIGHUP, syscall.SIGUSR2)
-	defer signal.Stop(sig)
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	lastHA, _ := os.ReadFile(o.HAFile)
@@ -99,11 +117,7 @@ func Run(ctx context.Context, o RunOptions) error {
 			return nil
 		case s := <-sig:
 			if s == syscall.SIGHUP {
-				if t, err := loadTable(o.Table); err != nil {
-					logf("leased.json not reloaded, the old table stays: %v", err)
-				} else {
-					e.SetTable(t)
-				}
+				tableRaw = reloadTable(o.Table, tableRaw, e, logf)
 			} else {
 				_ = e.Reconcile(ctx, "signal")
 			}
@@ -113,6 +127,7 @@ func Run(ctx context.Context, o RunOptions) error {
 			}
 			if time.Since(haPoll) >= 2*time.Second { // R-DNSN-4: a VRRP master transition forces a full reconcile
 				haPoll = time.Now()
+				tableRaw = reloadTable(o.Table, tableRaw, e, logf) // leased.json written after the start or a lost SIGHUP: the zones must not stay stale
 				if cur, _ := os.ReadFile(o.HAFile); string(cur) != string(lastHA) {
 					lastHA = cur
 					_ = e.Reconcile(ctx, "vrrp")
