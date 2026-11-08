@@ -12,6 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
+| [Q-RT-1](decision/Q-RT-1.md) | Open (2026-11-08) | May a static route's destination network be a legal source on its LAN (anti-spoof drops the routed network's replies, rig run 144)? | The owner picks A (add the route's network to the LAN's allowed sources, recommended), B (opt-in key) or C (leave it). |
 
 ## Work lists that are not decisions
 
