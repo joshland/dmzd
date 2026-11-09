@@ -140,12 +140,16 @@ class Sync:
         'missing' answer is final."""
         total = float(timeout or self.timeout)
         started = time.time()
+        deadline = started + total
         r, last = None, None
         while True:
+            # Short polls, not one long wait: a node whose reply is lost (a conntrack flush on a standby whose management network is also its WAN side dropped the coordinator's replies
+            # and the one long poll hung for 4 minutes: run 162) asks again within seconds. The coordinator keeps who arrived, so a repeated question is safe and a barrier that has been released
+            # answers ok at once. Only the end of the whole window is final.
+            window = max(1.0, min(30.0, deadline - time.time()))
             try:
                 r = self._call({"op": "barrier", "name": name, "who": self.node, "nodes": self.nodes,
-                                "timeout": total}, min(total, 240))
-                break
+                                "timeout": window}, window)
             except Exception as ex:                            # noqa: BLE001
                 last = ex
                 if time.time() - started > total + 120:
@@ -153,6 +157,8 @@ class Sync:
                     return False
                 time.sleep(3)
                 continue
+            if r.get("ok") or time.time() >= deadline:
+                break
         if not r.get("ok"):
             self.t.rec(f"sync.{name}", "ERROR", f"barrier timed out, missing {r.get('missing')}")
             return False
@@ -164,8 +170,21 @@ class Sync:
         self._call({"op": "put", "k": k, "v": v}, 30)
 
     def get(self, k, timeout=180):
-        r = self._call({"op": "get", "k": k, "timeout": timeout}, timeout)
-        return r.get("v") if r.get("ok") else None
+        """Wait for a key in short polls (see barrier): a lost reply is asked again within seconds, only the end of the whole window is final."""
+        deadline = time.time() + timeout
+        while True:
+            window = max(1.0, min(30.0, deadline - time.time()))
+            try:
+                r = self._call({"op": "get", "k": k, "timeout": window}, window)
+            except Exception:                                  # noqa: BLE001
+                if time.time() >= deadline:
+                    raise
+                time.sleep(3)
+                continue
+            if r.get("ok"):
+                return r.get("v")
+            if time.time() >= deadline:
+                return None
 
     def dead(self):
         self.stop_heartbeat()

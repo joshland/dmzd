@@ -1,4 +1,4 @@
-"""The rig's barrier client retries a lost reply (the coordinator's barrier is idempotent) and treats a real 'missing' as final."""
+"""The rig's barrier client retries a lost reply (the coordinator's barrier is idempotent), asks again in short polls while the window lasts, and treats a 'missing' at the end of the whole window as final."""
 import os
 import sys
 
@@ -42,7 +42,22 @@ def test_lost_reply_then_release_is_ok(monkeypatch):
 
 
 def test_real_missing_is_final(monkeypatch):
+    # the window is over when the answer comes (the clock runs 100 s per look): the one answer is the end
     sy, t, calls = sync_with([{"ok": False, "missing": ["cli1"]}], monkeypatch)
-    assert sy.barrier("m-lan") is False
+    clock = [1000.0]
+
+    def now():
+        clock[0] += 100
+        return clock[0]
+    monkeypatch.setattr(L.time, "time", now)
+    assert sy.barrier("m-lan", timeout=1) is False
     assert len(calls) == 1
     assert t.out and t.out[0][1] == "ERROR" and "missing ['cli1']" in t.out[0][2]
+
+
+def test_missing_inside_the_window_asks_again(monkeypatch):
+    """A node that is late is not a failure while the window lasts: the poll is short (30 s at most), so a lost reply costs seconds, not the whole window (run 162)."""
+    sy, t, calls = sync_with([{"ok": False, "missing": ["cli1"]}, {"ok": False, "missing": ["cli1"]}, {"ok": True, "dead": []}], monkeypatch)
+    assert sy.barrier("m-late", timeout=300) is True
+    assert len(calls) == 3 and all(c["timeout"] <= 30 for c in calls)
+    assert t.out == []
