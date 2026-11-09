@@ -35,7 +35,7 @@ const leasedHookScript = `#!/bin/sh
 exec ` + leasedBin + ` dns-hook "$@"
 `
 
-// leasedUnitText is dmz-dnsnames.service. The daemon runs as root like dmzd (it reads Kea's control socket and dnsdist's console file); the hook
+// leasedUnitText is dmz-dnsnames.service (R-DNSN-10: low priority and small). The daemon runs as root like dmzd (it reads Kea's control socket and dnsdist's console file); the hook
 // reaches it through the socket, which is group kea.
 const leasedUnitText = `[Unit]
 Description=dmzd lease names for dnsdist (R-DNSN-1)

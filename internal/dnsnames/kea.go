@@ -137,7 +137,7 @@ func luaQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
 }
 
-// Push implements Pusher: dmzLeasesBegin(), dmzLeasesAdd({...}) per chunk, dmzLeasesCommit() (the Lua is in render/dnsdist_template.go). Only the commit swaps the
+// Push implements Pusher (R-DNSN-8): dmzLeasesBegin(), dmzLeasesAdd({...}) per chunk, dmzLeasesCommit() (the Lua is in render/dnsdist_template.go). Only the commit swaps the
 // names in, so a failure in between leaves the table that is in force. The commit's answer must say "reloaded".
 func (r *DnsdistReloader) Push(ctx context.Context, names []leasezones.Name) error {
 	to := r.Timeout

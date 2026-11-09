@@ -534,7 +534,7 @@ func (e *Engine) build(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// pushTable sends the table to dnsdist: the changes since the last successful push as one delta when it can, the whole table at the start, after a kick, after a
+// pushTable (R-DNSN-8) sends the table to dnsdist: the changes since the last successful push as one delta when it can, the whole table at the start, after a kick, after a
 // failed or doubtful delta, or when most of it changed. A failed call changes nothing here, so the retry computes the delta again against what dnsdist is known to hold.
 func (e *Engine) pushTable(ctx context.Context) error {
 	names := e.table.Names

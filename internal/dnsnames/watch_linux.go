@@ -12,7 +12,7 @@ import (
 	"unsafe"
 )
 
-// Watch reports changes of the given files with inotify (Q-DNS-6): no polling, no timer. It watches each file's directory, not the file, so a file that is
+// Watch (R-DNSN-11) reports changes of the given files with inotify (Q-DNS-6): no polling, no timer. It watches each file's directory, not the file, so a file that is
 // replaced by a rename (Kea's lease-file cleanup, an atomic write of leased.json, the keepalived notify script) is still seen. fn gets the path that changed,
 // or "" after an overflow of the kernel's queue (some event was lost: re-check everything). It returns when ctx ends.
 func Watch(ctx context.Context, paths []string, fn func(path string)) error {

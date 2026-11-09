@@ -27,7 +27,7 @@ type DNSEvent struct {
 	State    int    `json:"state,omitempty"`
 }
 
-// maxDNSEvents is how many lease events one request may carry; a bigger batch is refused whole.
+// R-DNSN-9: lease events over the API. maxDNSEvents is how many lease events one request may carry; a bigger batch is refused whole.
 const maxDNSEvents = 2048
 
 // DNSEventsRequest is the body of POST /v1/dns/events and POST /v1/dns/forward (Q-DNS-6): lease events in the form of the Kea hook's (DNSEvent).

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Forwarder hands the lease events of this node's own Kea hook to the HA peer (Q-DNS-6): it posts them to the local API's unix socket
+// Forwarder (R-DNSN-9) hands the lease events of this node's own Kea hook to the HA peer (Q-DNS-6): it posts them to the local API's unix socket
 // (POST /v1/dns/forward), which holds the peer's address, certificate pin and token and sends them on to the peer's POST /v1/dns/events. It is
 // fire-and-forget: an event is idempotent (a put or delete by address), a lost one is repaired by the next reconcile (start, VRRP or Kea state change,
 // the count check, the operator), and nothing is queued without a bound, so a peer that is down costs a few events, not memory.

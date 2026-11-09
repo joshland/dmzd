@@ -1,5 +1,7 @@
 # DNS names daemon (dmzd, from leaselinkd's dmz-leased)
 
+> **Current behaviour is specified in [../spec/dns-names.md](../spec/dns-names.md) and the contracts in [../contracts/](../contracts/).** This file is the design history and the as-built notes of the steps that led there; where it differs from the spec, the spec is right (the gate `tools/specgate.py` keeps the spec honest, this file is not checked).
+
 Status: built (2026-11-06, steps A to E of Q-DNS-5; the rig blocks N7, N8 and L-HA-1..5 and a real Kea are still open). Design decided by Q-DNS-5 (port to Go, part of dmzd) and Q-HA-11 (zone settings shared on an HA pair). Ids: R-DNSN-n (new area; the
 formula's spec has no daemon). Oracle for behaviour: `../leaselinkd/docs/LEASED-SPEC.md` and its Zig tests.
 
