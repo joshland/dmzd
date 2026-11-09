@@ -61,7 +61,7 @@ fi
 # Go version against go.mod (Go may also fetch a newer toolchain itself when GOTOOLCHAIN allows it; say so rather than guess).
 want=$(sed -n 's/^go \([0-9.]*\).*/\1/p' go.mod)
 if command -v go >/dev/null 2>&1; then
-  have=$(go env GOVERSION | sed 's/^go//')
+  have=$(go env GOVERSION | sed 's/^go//; s/[^0-9.].*//')  # Arch reports e.g. go1.27.3-X:nodwarf5
   echo "dev-setup: go $have (go.mod wants $want)"
   if [ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | head -n1)" != "$want" ]; then
     echo "dev-setup: go $have is older than $want; Go will try to download go$want (GOTOOLCHAIN=$(go env GOTOOLCHAIN))" >&2
