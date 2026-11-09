@@ -21,6 +21,8 @@ const (
 	sharedwanGuardBin     = "/usr/bin/dmz-ha-guard"
 	sharedwanGuardSetting = "/etc/dmz/ha-guard.json"
 	sharedwanWanMetric    = 10
+	// SharedWanStandbyMetric is the metric of the standby's default route through the LAN VIP (R-SW-35, Q-HA-4): above the WAN's, so it never competes with it.
+	SharedWanStandbyMetric = 2000
 )
 
 // Constants other renderers (keepalived) refer to.
@@ -69,13 +71,21 @@ func sharedwanWanScript(m *model.Model) string {
 			"announce_underlay() {\n    ( /usr/bin/arping -U -c 2 -I $UNDER " + sh.UnderlayAddr.Addr.String() + " >/dev/null 2>&1 & )\n}\n\n"
 		call = "    announce_underlay\n"
 	}
+	// R-SW-35 (Q-HA-4, schema 2 only: a v1 document keeps the formula's script byte for byte): while standby the node has a default route through the LAN VIP, so its own
+	// DNS, NTP, package and alert traffic leaves through the active node; the MASTER pivot removes it before the shared WAN comes up.
+	routeUp, routeDown := "", ""
+	if m.V2 && m.Ha.VipLan.Addr.IsValid() {
+		via := "default via " + m.Ha.VipLan.Addr.String() + " dev " + m.Lan0().Name + " metric " + strconv.Itoa(SharedWanStandbyMetric)
+		routeUp = "    ip route del " + via + " 2>/dev/null    # leaving standby (R-SW-35)\n"
+		routeDown = "    case \"$STATE\" in BACKUP|FAULT) ip route replace " + via + " ;; esac    # standby: out through the active node (R-SW-35)\n"
+	}
 	var at []string
 	for _, t := range sharedwanGarpAt {
 		at = append(at, strconv.Itoa(t))
 	}
 	return sharedwanFill(sharedwan_wan_script, append(sharedwanCommon(m),
 		"@@sh_underlay@@", sh.Underlay, "@@sh_mac@@", sh.Mac, "@@at@@", strings.Join(at, " "),
-		"@@announce@@", announce, "@@call@@", call)...)
+		"@@announce@@", announce, "@@call@@", call, "@@route_up@@", routeUp, "@@route_down@@", routeDown)...)
 }
 
 // sharedwanGuardSettings is json.dumps(d, indent=2, sort_keys=True) of the guard's view of gateway.yml.

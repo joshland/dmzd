@@ -132,7 +132,7 @@ burst() {
 up() {
     t0=$(now)
     stop_burst
-    echo 0 > $GARP
+@@route_up@@    echo 0 > $GARP
     rm -f $ACK
     if ! ip link show $WAN >/dev/null 2>&1; then
         ip link add link $UNDER name $WAN address $MAC type macvlan mode private || { log "cannot create $WAN on $UNDER"; return 1; }
@@ -173,7 +173,7 @@ down() {
     $DHCPCD -x $WAN >/dev/null 2>&1       # exit, no release: the ISP keeps the lease for the next holder
     ip link del $WAN 2>/dev/null
     rm -f $ACK
-@@call@@    if [ $had = 1 ]; then
+@@route_down@@@@call@@    if [ $had = 1 ]; then
         t1=$(now)
         line="dir=standby notify=$t0 ack=- ms=$(awk -v a="$t1" -v b="$t0" 'BEGIN { printf "%d", (a - b) * 1000 }') addr=- gw=- lease=- garp=0"
         echo "$line" | tr ' ' '\n' > $PIVOT.$$ && mv -f $PIVOT.$$ $PIVOT
