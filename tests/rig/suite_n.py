@@ -347,9 +347,15 @@ def n_dnsup(ctx):
 
 
 def settle(label):
-    """Back to hosta master, hostb ready standby. rig-sa: phase W's settle (manual takeback); rig-1: maintenance off and wait for the preempt."""
+    """Back to hosta master, hostb ready standby. rig-sa: maintenance off, then phase W's settle (manual takeback); rig-1: maintenance off and wait for the preempt."""
     if SA:
-        return W.settle(label, manual=True)
+        base = W.settle(label, manual=True)
+
+        def sa(ctx):
+            if ctx.node == "hosta":   # `dmzctl ha failover` leaves the node in maintenance (FAULT): it must be taken out before the manual takeback can happen (run 153)
+                ctx.dut.dmzctl(["ha", "maintenance", "off"])
+            base(ctx)
+        return sa
 
     def fn(ctx):
         t, d, me = ctx.t, ctx.dut, ctx.node
