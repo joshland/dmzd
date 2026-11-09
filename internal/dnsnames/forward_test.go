@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
 )
 
 // forwardServer is a stand-in for the dmzd API on a unix socket: it records the events of every POST /v1/dns/forward.
@@ -110,5 +113,98 @@ func TestHandle_QDNS6_RemoteEventsAreNotForwarded(t *testing.T) {
 	}
 	if resp := Handle(context.Background(), r.e, Request{Cmd: "event", Events: ev, Remote: true}); !resp.OK || n != 1 {
 		t.Fatalf("remote event: %+v forwarded %d", resp, n)
+	}
+}
+
+// ---- Q-DNS-6: the loop is driven by events, not a ticker ----
+
+// TestWatch_QDNS6_SeesWritesAndRenames: a write to a watched file and a rename over it are reported; another file in the directory is not.
+func TestWatch_QDNS6_SeesWritesAndRenames(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "kea-leases4.csv")
+	if err := os.WriteFile(target, []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 16)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Watch(ctx, []string{target}, func(p string) { got <- p }) }()
+	time.Sleep(100 * time.Millisecond) // the watch is set up before Watch blocks; a short pause is enough for the goroutine to start
+	f, err := os.OpenFile(target, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString("b\n")
+	f.Close()
+	select {
+	case p := <-got:
+		if p != target {
+			t.Fatalf("path %q", p)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a write was not seen")
+	}
+	for len(got) > 0 {
+		<-got
+	}
+	tmp := filepath.Join(dir, "kea-leases4.csv.2")
+	os.WriteFile(tmp, []byte("c\n"), 0o644)
+	select {
+	case p := <-got:
+		t.Fatalf("an unrelated file was reported: %q", p)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case p := <-got:
+		if p != target {
+			t.Fatalf("path %q", p)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a rename over the file was not seen")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Watch did not return when the context ended")
+	}
+}
+
+// TestEngine_QDNS6_NextDueAndScheduledCountCheck: NextDue is the earliest due time; a scheduled count check runs after the debounce and escalates on a mismatch.
+func TestEngine_QDNS6_NextDueAndScheduledCountCheck(t *testing.T) {
+	r := newRig(t, func(c *Config) { c.CountEvery, c.SafetyNet = 100*time.Hour, 200*time.Hour })
+	ctx := context.Background()
+	if d := r.e.NextDue(); !d.Equal(r.clk.Now().Add(100*time.Hour)) && d.Before(r.clk.Now().Add(90*time.Hour)) {
+		t.Fatalf("idle next due %v", d)
+	}
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	if d := r.e.NextDue(); !d.Equal(r.clk.Now().Add(1500 * time.Millisecond)) {
+		t.Fatalf("after an event the rebuild is due first: %v", d)
+	}
+	select {
+	case <-r.e.Woken():
+	default:
+		t.Fatal("an event did not wake the loop")
+	}
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	r.kea.assigned = 2 // Kea says 2 leases, the ledger has 1
+	r.kea.leases = []leasezones.Lease{r.lease("pc1", "192.168.17.5", "aa", 10, 3600), r.lease("pc2", "192.168.17.6", "bb", 10, 3600)}
+	before := r.kea.counts
+	r.e.ScheduleCountCheck()
+	r.e.Tick(ctx)
+	if r.kea.counts != before {
+		t.Fatal("the count check ran before the debounce")
+	}
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if r.kea.counts != before+1 {
+		t.Fatalf("count checks %d -> %d", before, r.kea.counts)
+	}
+	if st := r.e.Status(); st.Reconciles < 1 {
+		t.Fatalf("a mismatch did not escalate to a reconcile: %+v", st)
 	}
 }

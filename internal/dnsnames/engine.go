@@ -142,6 +142,8 @@ type Engine struct {
 	rl     Reloader
 	pl     Pusher        // set when Live: the table goes to dnsdist over the console
 	fwd    func([]Event) // see SetForward
+	cntDue time.Time     // a count check is due (the lease-file watch asked for one)
+	wake   chan struct{} // poked when a due time may have moved earlier: the daemon loop recomputes its timer
 	pushed bool          // the table was pushed at least once since the start (the first build always pushes: dnsdist may have restarted)
 	ledger *Ledger
 	zt     *leasezones.Table
@@ -171,7 +173,7 @@ type Engine struct {
 // New opens the engine on a ledger and a zone table.
 func New(cfg Config, clk Clock, kea KeaReader, rl Reloader, ledger *Ledger, zt *leasezones.Table) *Engine {
 	cfg.defaults()
-	e := &Engine{cfg: cfg, clk: clk, kea: kea, rl: rl, ledger: ledger, zt: zt, logged: map[string]int64{}}
+	e := &Engine{cfg: cfg, clk: clk, kea: kea, rl: rl, ledger: ledger, zt: zt, logged: map[string]int64{}, wake: make(chan struct{}, 1)}
 	now := clk.Now()
 	e.nextSafety = now.Add(cfg.SafetyNet + cfg.Jitter(cfg.SafetyJitter))
 	e.nextCount = now.Add(cfg.CountEvery)
@@ -187,6 +189,48 @@ func New(cfg Config, clk Clock, kea KeaReader, rl Reloader, ledger *Ledger, zt *
 }
 
 func bytesHash(b []byte) string { return Hash([]leasezones.Name{{Name: string(b)}}) }
+
+// Woken is poked (non-blocking, coalesced) whenever a due time may have moved earlier; the daemon loop then recomputes its timer instead of ticking.
+func (e *Engine) Woken() <-chan struct{} { return e.wake }
+
+func (e *Engine) poke() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+// NextDue is the earliest time Tick has something to do (the zero time: nothing is scheduled).
+func (e *Engine) NextDue() time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var d time.Time
+	min := func(t time.Time) {
+		if !t.IsZero() && (d.IsZero() || t.Before(d)) {
+			d = t
+		}
+	}
+	min(e.rebuildDue)
+	if e.needReload {
+		min(e.retryAt)
+	}
+	min(e.confirmAt)
+	min(e.cntDue)
+	min(e.nextSafety)
+	min(e.nextCount)
+	return d
+}
+
+// ScheduleCountCheck asks for the cheap drift check after the debounce (the Kea lease file changed: a lease this node only received, or one that went). A burst of
+// changes is one check; a renewal that changes no count costs one statistics read and no more.
+func (e *Engine) ScheduleCountCheck() {
+	e.mu.Lock()
+	if e.cntDue.IsZero() {
+		e.cntDue = e.clk.Now().Add(e.cfg.Debounce)
+	}
+	e.mu.Unlock()
+	e.poke()
+}
 
 // SetForward sets what happens to the events this node's own Kea hook delivers (Q-DNS-6): the daemon hands them to the peer through the API. nil: nothing.
 func (e *Engine) SetForward(f func([]Event)) {
@@ -217,6 +261,7 @@ func (e *Engine) SetTable(zt *leasezones.Table) {
 	defer e.mu.Unlock()
 	e.zt = zt
 	e.rebuildDue = e.clk.Now()
+	e.poke()
 }
 
 func (e *Engine) records(now time.Time) []Record {
@@ -252,6 +297,7 @@ func (e *Engine) Event(ev Event) error {
 	}
 	if changed && e.rebuildDue.IsZero() {
 		e.rebuildDue = now.Add(e.cfg.Debounce)
+		e.poke()
 	}
 	return nil
 }
@@ -275,6 +321,7 @@ func (e *Engine) recordOf(ev Event, now time.Time) Record {
 func (e *Engine) Reconcile(ctx context.Context, reason string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	defer e.poke() // an empty Kea sets a confirming read: the loop must arm its timer for it
 	return e.reconcile(ctx, reason)
 }
 
@@ -361,6 +408,10 @@ func (e *Engine) Tick(ctx context.Context) error {
 	}
 	if !now.Before(e.nextSafety) {
 		keep(e.reconcile(ctx, "safety-net"))
+	}
+	if !e.cntDue.IsZero() && !now.Before(e.cntDue) {
+		e.cntDue = time.Time{}
+		keep(e.countCheck(ctx, now))
 	}
 	if !now.Before(e.nextCount) {
 		e.nextCount = now.Add(e.cfg.CountEvery)

@@ -123,3 +123,13 @@ Example, in an external ISC Kea or dhcpd hook (any HTTP client works):
       https://firewall:PORT/v1/dns/events
 
 The firewall must run `dmzd serve` with its token listener (admin overlay), and the zone that registers the names must have `register_leases: true`.
+
+## The daemon's loop (Q-DNS-6, 1.27.0)
+
+- There is no ticker. A single timer is armed for the earliest due time (`Engine.NextDue`: a debounced rebuild, a push retry, the confirming read of an empty Kea,
+  the drift check, the safety net) and re-armed when an event moves a due time earlier (`Engine.Woken`). An idle daemon with nothing due wakes only for those.
+- Files are watched with inotify (`Watch`, on the directories, so renames are seen): `leased.json` (re-read), the keepalived state file (a VRRP transition: full
+  reconcile) and Kea's lease file `/var/lib/kea/kea-leases4.csv` (a change schedules one count check after the 1.5 s debounce: one statistics read, and a full read
+  only when the counts differ). That last one is how a node learns a lease it only received by HA replication; the hook does not report those.
+- Still running until the rig proves the watch (rig check `N2.watch`: the standby learns a replicated lease within 6 s): the drift check every 10 s and the safety net
+  every 15 minutes. Then they go (Q-DNS-6, decision point 4).

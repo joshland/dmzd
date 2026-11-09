@@ -474,10 +474,12 @@ def n2_lease(ctx):
 def n2_mid(ctx):
     t, d = ctx.t, ctx.dut
     ip = W.kv_get(ctx, "n2.ip", 60)
-    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N2) or {}).get("address") == ip, 90, 3)
+    ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N2) or {}).get("address") == ip, 90, 1)
     st = status_of(d) or {}
     row = row_of(leases_of(d), H_N2)
     t.rec("N2.table", "PASS" if ok else "FAIL", f"R-DNSN-1: {ctx.node}'s table has {H_N2} -> {row} after {secs:.0f}s (the standby learns by Kea's replication: hook or the count check, about every 60 s: docs/design/dns-names.md)")
+    if ctx.node == "hostb":     # Q-DNS-6: the standby sees the replicated lease in Kea's lease file (inotify), so it learns it in about the debounce, not at the next poll
+        ctx.t.rec("N2.watch", "PASS" if ok and secs <= 6 else "FAIL", f"Q-DNS-6: the standby learned the replicated lease {H_N2} after {secs:.0f} s (limit 6 s: the lease-file watch, debounce 1.5 s, one count check, one push)")
     W.kv_put(ctx, f"n2.r1.{ctx.node}", st.get("reloads"))
 
 

@@ -28,14 +28,15 @@ type RunOptions struct {
 	Socket    string
 	Client    string // dnsdist console client file
 	APISocket string // the dmzd API's unix socket (the peer forward goes through it)
-	HAFile    string // the keepalived notify script's state file, polled for a VRRP transition
+	KeaLeases string // Kea's lease file (memfile): watched for changes the hook does not report (Q-DNS-6); empty: not watched
+	HAFile    string // the keepalived notify script's state file, watched for a VRRP transition
 	Logf      func(format string, args ...any)
 }
 
 // DefaultRunOptions are the paths of the packaged system.
 func DefaultRunOptions() RunOptions {
 	return RunOptions{Table: paths.RP(paths.LeasedJSON), Ledger: paths.RP(paths.DNSNamesLedger), Lua: paths.RP(paths.DNSLeasesFile),
-		Socket: paths.RP(paths.DNSNamesSocket), Client: paths.RP(paths.DNSClientFile), APISocket: paths.RP("/run/dmz/dmzd.sock"), HAFile: paths.RP(paths.HAStateFile)}
+		Socket: paths.RP(paths.DNSNamesSocket), Client: paths.RP(paths.DNSClientFile), APISocket: paths.RP("/run/dmz/dmzd.sock"), KeaLeases: paths.RP(paths.KeaLeasesCSV), HAFile: paths.RP(paths.HAStateFile)}
 }
 
 // reloadTable re-reads leased.json when its bytes differ from the last read and gives the engine the new table; a bad file keeps the old one.
@@ -111,11 +112,44 @@ func Run(ctx context.Context, o RunOptions) error {
 	_ = e.Reconcile(ctx, "start") // an unreachable Kea is retried by the safety net and the count check
 	logf("dns-names started: node=%s, %d records, table %s", node, led.Len(), e.Status().TableHash)
 
-	tick := time.NewTicker(500 * time.Millisecond)
-	defer tick.Stop()
+	// Event-driven loop (Q-DNS-6): no ticker. A timer is armed for the earliest due time (a debounced rebuild, a retry, the confirming read, the drift check,
+	// the safety net) and re-armed when something moves it earlier; the files that matter are watched with inotify (leased.json, the keepalived state file,
+	// Kea's lease file) instead of being polled.
+	changed := make(chan string, 16)
+	watched := []string{o.Table, o.HAFile}
+	if o.KeaLeases != "" {
+		watched = append(watched, o.KeaLeases)
+	}
+	go func() {
+		err := Watch(ctx, watched, func(p string) {
+			select {
+			case changed <- p:
+			default: // a full channel means plenty is pending; each handler re-reads the file anyway
+			}
+		})
+		if err != nil {
+			logf("file watch not running (%v): the drift check and the safety net still run", err)
+		}
+	}()
 	lastHA, _ := os.ReadFile(o.HAFile)
-	haPoll := time.Now()
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
 	for {
+		var tc <-chan time.Time
+		if d := e.NextDue(); !d.IsZero() {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			wait := time.Until(d)
+			if wait < 0 {
+				wait = 0
+			}
+			timer.Reset(wait)
+			tc = timer.C
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -125,17 +159,23 @@ func Run(ctx context.Context, o RunOptions) error {
 			} else {
 				_ = e.Reconcile(ctx, "signal")
 			}
-		case <-tick.C:
+		case <-tc:
 			if err := e.Tick(ctx); err != nil {
 				logf("tick: %v", err)
 			}
-			if time.Since(haPoll) >= 2*time.Second { // R-DNSN-4: a VRRP master transition forces a full reconcile
-				haPoll = time.Now()
-				tableRaw = reloadTable(o.Table, tableRaw, e, logf) // leased.json written after the start or a lost SIGHUP: the zones must not stay stale
+		case <-e.Woken():
+		case p := <-changed:
+			if p == "" || p == o.Table { // leased.json written after the start or a lost SIGHUP: the zones must not stay stale
+				tableRaw = reloadTable(o.Table, tableRaw, e, logf)
+			}
+			if p == "" || p == o.HAFile { // R-DNSN-4: a VRRP master transition forces a full reconcile
 				if cur, _ := os.ReadFile(o.HAFile); string(cur) != string(lastHA) {
 					lastHA = cur
 					_ = e.Reconcile(ctx, "vrrp")
 				}
+			}
+			if p == "" || (o.KeaLeases != "" && p == o.KeaLeases) { // a lease this node only received (HA replication) or one that went: one cheap count check
+				e.ScheduleCountCheck()
 			}
 		}
 	}

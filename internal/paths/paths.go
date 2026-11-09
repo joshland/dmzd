@@ -35,8 +35,9 @@ const (
 	ConntrackdConf = "/etc/conntrackd/conntrackd.conf" // rendered by the conntrackd renderer, read by the guard and the notify script
 
 	// HA runtime flags (tmpfs)
-	HAStateFile = "/run/dmz/ha.state" // MASTER|BACKUP|FAULT, written by the keepalived notify script
-	HAMaintFile = "/run/dmz/ha.maint" // keepalived track_file; 0 = normal, 1 = demote this node
+	KeaLeasesCSV = "/var/lib/kea/kea-leases4.csv" // Kea's memfile lease database: the names daemon watches it (Q-DNS-6)
+	HAStateFile  = "/run/dmz/ha.state"            // MASTER|BACKUP|FAULT, written by the keepalived notify script
+	HAMaintFile  = "/run/dmz/ha.maint"            // keepalived track_file; 0 = normal, 1 = demote this node
 	// HA with a shared WAN port
 	HAHoldFile     = "/run/dmz/ha.hold"       // track_file owned by dmz-ha-guard: 1 = this node stays in FAULT
 	HAGuardFile    = "/run/dmz/ha.guard"      // the guard's status, JSON
