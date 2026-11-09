@@ -24,3 +24,4 @@ area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/))
 | HA (static-VIP high availability) | [ha.md](ha.md) | [ha-state](../contracts/ha-state.md), [peer-sync](../contracts/peer-sync.md) |
 | SW (HA with a shared WAN port: config, guard, pivots, takeback) | [shared-wan.md](shared-wan.md) | [ha-guard](../contracts/ha-guard.md), [ha-state](../contracts/ha-state.md) |
 | SW (the single-ip lease, the witness, the link-local transport and pairing) | [shared-wan-lease.md](shared-wan-lease.md) | [ha-lease](../contracts/ha-lease.md), [ha-guard](../contracts/ha-guard.md) |
+| DHCP (Kea DHCPv4 per LAN zone) | [dhcp.md](dhcp.md) | [lease-event](../contracts/lease-event.md) (schema 2 lease names) |
