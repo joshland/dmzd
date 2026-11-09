@@ -54,7 +54,7 @@ A defect found in the baseline goes in `bug_reports/report-NN.md` in this reposi
 - Commit in small steps, one task of docs/PLAN.md per commit or several. Messages say what and why. Do not add a Claude `Co-Authored-By` trailer. If the session itself supplies an attribution line, end the message with that line.
 - Committing is allowed without asking. Pushing needs the owner's approval. On 2026-10-27 the owner gave a budget of 20 pushes; spend them on whole milestones, not on every commit. The count lives in the owner's notes (`push-budget`), not in this repo: ask before spending one, and say which milestone it covers.
 - Nothing is pushed to the formula repository. CI runs on every push to this repository (`ci.yml`).
-- The rig runners belong to the organization and are shared with the Ansible formula. Never dispatch a rig job or workflow without asking the owner first.
+- The rig runners belong to the organization and are shared with the Ansible formula. Rig dispatch is pre-authorized (owner, 2026-11-08) for every stage of docs/RIG-CAMPAIGN-2026-11.md, including stage 4 (the hostb reboot) and stage 8 (the soak). Tell the owner in the conversation, before dispatching, each time you start stage 4 or stage 8 (stage, command, expected duration). Never dispatch beside a run that is still active in the same concurrency group.
 - A run that only watches (wait, fetch a CI or rig log, poll a long job) goes to a subagent, with the exact commands from [docs/RIG-ACCESS.md](docs/RIG-ACCESS.md). Read its short report. Do not poll a subagent: its completion is the signal. Do not pick a model for that subagent unless the owner names one.
 
 ## Versioning

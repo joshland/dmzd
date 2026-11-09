@@ -68,7 +68,7 @@ to `../dmz-formula/bug_reports/` any more: the formula is frozen, and the copies
 - Commit in small, reviewable steps; one task of docs/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
 - Committing is allowed without asking. Pushing needs the owner's approval; on 2026-10-27 the owner gave a **budget of 20 pushes** (the count used is kept in the memory note `push-budget`; spend them on whole milestones, not on every commit). Nothing is pushed to the formula repository. CI runs on every push to this repository (`ci.yml`).
 - Every agent run that only watches (dispatch, wait, fetch of a CI or rig run, polling a long job) is handed to a Haiku subagent at low effort (`model: haiku`, `effort: low`) with the exact commands from docs/RIG-ACCESS.md; the lead reads its short report. Waiting on our own subagents needs no polling: their completion notifies the lead.
-- The rig runners now belong to the organization and the rigs are shared with the Ansible formula. Never dispatch a rig job or workflow without asking the owner first.
+- The rig runners now belong to the organization and the rigs are shared with the Ansible formula. Rig dispatch is pre-authorized (owner, 2026-11-08) for every stage of docs/RIG-CAMPAIGN-2026-11.md, including stage 4 (the hostb reboot) and stage 8 (the soak). Tell the owner in the conversation, before dispatching, each time you start stage 4 or stage 8 (stage, command, expected duration). Never dispatch beside a run that is still active in the same concurrency group.
 
 ## Versioning
 
