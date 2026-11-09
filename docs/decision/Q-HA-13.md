@@ -1,9 +1,9 @@
 ---
 id: Q-HA-13
 title: "Seal the keys and secrets the HA nodes share to the nodes' own paired WireGuard keys"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-09
 decider: owner
 blocks: ["R-HA-21"]
 spec: ["docs/spec/ha.md R-HA-8, R-HA-21", "docs/contracts/peer-sync.md"]
@@ -33,7 +33,9 @@ Today (1.28.0) the backup pulls the primary's site-to-site and road-warrior tunn
 
 ## Decision
 
-Not decided.
+Owner (2026-11-09), verbatim: "q-ha-13: option b."
+
+Option B: the tunnel keys (and later the VRRP password and the guard's sync key) are sealed to the peer's paired node key, as a layer on top of the pinned, token-authenticated API, which stays. The sealed payload also works over any carrier. A pair without node keys keeps using the API path alone.
 
 ## Actions
 

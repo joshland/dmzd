@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
-| [Q-HA-13](decision/Q-HA-13.md) | Open (2026-11-09) | Seal the keys and secrets the HA nodes share to the nodes' own paired WireGuard keys? | The owner picks B (a sealed layer on top of the pinned API; recommended), A (as built) or C (sealed instead of token and pin). |
 
 ## Work lists that are not decisions
 
@@ -138,3 +137,4 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-11-08 | [Q-RT-1](decision/Q-RT-1.md) | May a static route's destination network be a legal source on its LAN (anti-spoof)? | Yes (option A): the route's IPv4 network joins that LAN's allowed sources; other LANs unchanged (dmzd only, 1.24.4). |
 | 2026-11-08 | [Q-DNS-6](decision/Q-DNS-6.md) | Lease names: how the daemon learns leases and what it costs | Events only: one lease event, several sources (local hook, lease-directory watch, an endpoint for an external DHCP server, peer forward), a live dnsdist table, small systemd and Go limits, no periodic checks once the watch is proven. |
 | 2026-11-09 | [Q-HA-12](decision/Q-HA-12.md) | How the pair deals with a zone mismatch (Q-HA-11) | Not refused at apply: a general configuration drift alarm, a forced sync-off switch for stepped migrations and A/B tests, and a clear sync-failure message (options B and C). |
+| 2026-11-09 | [Q-HA-13](decision/Q-HA-13.md) | Seal the keys and secrets the HA nodes share to the nodes' own paired WireGuard keys | Option B: a sealed layer (ephemeral X25519, HKDF, AEAD, bound to the paired node keys) on top of the pinned API, carrying the tunnel keys and later the VRRP password and the sync key. |
