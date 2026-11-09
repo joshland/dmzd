@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
@@ -58,9 +59,10 @@ type Finding struct {
 type Env struct {
 	ConfigPath     string
 	PeerKeys       func() (map[string]string, error)
-	NamesReconcile func() error                // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
-	PeerShared     func() (api.Shared, error)  // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
-	PeerZones      func() (api.ZoneSet, error) // the peer's shared zone keys (Q-HA-11); nil skips the comparison
+	NamesReconcile func() error                      // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
+	PeerShared     func() (api.Shared, error)        // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
+	PeerZones      func() (api.ZoneSet, error)       // the peer's shared zone keys (Q-HA-11); nil skips the comparison
+	PeerFacts      func() (pairing.PairFacts, error) // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -82,6 +84,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkSecrets(m)...)
 		out = append(out, checkPeerKeys(env, m)...)
 		out = append(out, checkPeerZones(env)...)
+		out = append(out, checkPeerPair(env, m)...)
 		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(m)...)
@@ -269,6 +272,51 @@ func checkPeerZones(env Env) []Finding {
 	return out
 }
 
+// checkPeerPair is R-SW-40 for a running pair (`dmzctl bootstrap --join` already refuses it at pairing): two nodes with one machine-id (a cloned image) have the same stable-privacy
+// link-local address and fail DAD; in the link-local mode the two HA interfaces must have one name (Kea's zoned peer URL). Only a salted hash of the id is compared.
+func checkPeerPair(env Env, m *model.Model) []Finding {
+	if env.PeerFacts == nil {
+		return nil
+	}
+	peer, err := env.PeerFacts()
+	if err != nil {
+		return []Finding{{Check: "ha.pair", Level: Warn, Text: "cannot compare the machine-id and the HA interface name with the peer: " + err.Error()}}
+	}
+	raw, _ := os.ReadFile(paths.RP("/etc/machine-id"))
+	local := pairing.PairFacts{MachineIDHash: pairing.MachineIDHash(string(raw), pairing.Salt(m.Ha.Vrid)), HAInterfaceName: m.Ha.Link.Name}
+	fs := pairing.CheckPair(local, peer, m.Ha.LinkLocal())
+	if len(fs) == 0 {
+		return []Finding{{Check: "ha.pair", Level: OK, Text: "the two nodes have different machine-ids" + func() string {
+			if m.Ha.LinkLocal() {
+				return " and the same HA interface name"
+			}
+			return ""
+		}()}}
+	}
+	var out []Finding
+	for _, f := range fs {
+		out = append(out, Finding{Check: "ha.pair " + f.Code, Level: Defect, Text: f.Message})
+	}
+	return out
+}
+
+// PeerFactsFrom asks the HA peer for its pair facts (GET /v1/ha/pair-facts, read scope).
+func PeerFactsFrom(configPath string) func() (pairing.PairFacts, error) {
+	return func() (pairing.PairFacts, error) {
+		peer, err := api.PeerFromConfig(configPath)
+		if err != nil {
+			return pairing.PairFacts{}, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		var f api.PairFactsJSON
+		if err := peer.Do(ctx, "GET", "/v1/ha/pair-facts", nil, &f); err != nil {
+			return pairing.PairFacts{}, err
+		}
+		return pairing.PairFacts{MachineIDHash: f.MachineIDHash, HAInterfaceName: f.HAInterfaceName}, nil
+	}
+}
+
 // checkPeerDrift is the configuration drift alarm (Q-HA-12): every shared section (firewall, vpn, dns, monitor, performance) is compared with the HA peer's, and the last sync
 // results are read. A difference is AL-HA-15 (defect); a failed sync is AL-HA-16 (defect) with the clear message it was recorded with. While the operator has sync switched off the
 // difference is intended: it is shown, never raised.
@@ -403,7 +451,7 @@ func PeerKeysFrom(configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(configPath string) any {
-		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(configPath), PeerZones: PeerZonesFrom(configPath)})
+		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(configPath), PeerZones: PeerZonesFrom(configPath), PeerFacts: PeerFactsFrom(configPath)})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -411,7 +459,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(path), PeerZones: PeerZonesFrom(path)})
+	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(path), PeerZones: PeerZonesFrom(path), PeerFacts: PeerFactsFrom(path)})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

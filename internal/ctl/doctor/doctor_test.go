@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
@@ -441,5 +443,41 @@ func TestCheckGuard_RSW4_LinkDownWordingSaysThePeerIsAlive(t *testing.T) {
 	}
 	if strings.Contains(f[0].Text, "both paths") {
 		t.Errorf("the old wording says both paths are down, which is not what link_down means: %q", f[0].Text)
+	}
+}
+
+// R-SW-40 (Q-HA-9): doctor on a running pair finds a cloned machine-id (the same salted hash on both nodes) and, in the link-local mode, two HA interface names.
+func TestDiagnose_RSW40_PairFacts(t *testing.T) {
+	f := newFixture(t, tunnels)
+	f.write(t, "/etc/machine-id", "0123456789abcdef0123456789abcdef\n", 0o444)
+	m, err := status.LoadModel(f.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := pairing.MachineIDHash("0123456789abcdef0123456789abcdef", pairing.Salt(m.Ha.Vrid))
+	other := pairing.MachineIDHash("ffffffffffffffffffffffffffffffff", pairing.Salt(m.Ha.Vrid))
+	run := func(peer pairing.PairFacts, err error) Finding {
+		fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg), PeerFacts: func() (pairing.PairFacts, error) { return peer, err }})
+		for _, x := range fs {
+			if strings.HasPrefix(x.Check, "ha.pair") {
+				return x
+			}
+		}
+		t.Fatalf("no ha.pair finding in %+v", fs)
+		return Finding{}
+	}
+	if g := run(pairing.PairFacts{MachineIDHash: other, HAInterfaceName: m.Ha.Link.Name}, nil); g.Level != OK {
+		t.Errorf("different machine-ids: %+v", g)
+	}
+	if g := run(pairing.PairFacts{MachineIDHash: mine}, nil); g.Level != Defect || g.Check != "ha.pair machine-id" || !strings.Contains(g.Text, "rm /etc/machine-id") {
+		t.Errorf("a cloned machine-id: %+v", g)
+	}
+	if g := run(pairing.PairFacts{}, errors.New("connection refused")); g.Level != Warn || !strings.Contains(g.Text, "connection refused") {
+		t.Errorf("an unreachable peer is a warning: %+v", g)
+	}
+	// the raw machine-id never leaves the node: the facts the API serves hold only the salted hash
+	got, err := api.LocalPairFacts(f.cfg)
+	if err != nil || got.MachineIDHash != mine || strings.Contains(got.MachineIDHash, "0123456789abcdef") {
+		t.Errorf("local facts %+v %v", got, err)
 	}
 }

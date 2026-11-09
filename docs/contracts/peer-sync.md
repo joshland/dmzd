@@ -14,6 +14,7 @@ The two nodes of an HA pair, through each other's API (`dmzd serve`), over the a
 | `POST /v1/sync/apply` | apply | apply them on the peer under the rollback timer and save them at the confirm |
 | `POST /v1/sync/push` | apply | on the caller: do the four steps below against its peer |
 | `GET /v1/keys/public` | read | SHA-256 of each tunnel's public key, by tunnel name |
+| `GET /v1/ha/pair-facts` | read | the salted machine-id hash and the HA interface name (R-SW-40); the doctor compares them with its own |
 | `GET /v1/keys/tunnels` | apply | **the primary serves the key pairs (private and public) of its site-to-site and road-warrior tunnels**: `{"tunnels": [{name, namespace, private, public}]}`; only an HA node answers; `Cache-Control: no-store` |
 | `POST /v1/keys/sync` | apply | the receiver (the backup) pulls the primary's keys now; the primary calls this after a confirmed change |
 

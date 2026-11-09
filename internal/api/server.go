@@ -130,6 +130,15 @@ func Handler(s *Service) http.Handler {
 		}
 		reply(w, 200, DoctorReport(s.ConfigPath))
 	})
+	// the pair facts (salted machine-id hash, HA interface name) for the peer's doctor (R-SW-40, Q-HA-9)
+	mux.HandleFunc("GET /v1/ha/pair-facts", func(w http.ResponseWriter, r *http.Request) {
+		f, err := LocalPairFacts(s.ConfigPath)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, PairFactsJSON{MachineIDHash: f.MachineIDHash, HAInterfaceName: f.HAInterfaceName})
+	})
 	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
 	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {
 		d, err := PublicKeyDigests(s.ConfigPath)

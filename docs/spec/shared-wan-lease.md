@@ -146,11 +146,11 @@ link> udp dport 51910 accept` and `iifname wgha0 ip6 saddr <peer inner> accept` 
 never created unpinned. VRRP, the heartbeat and conntrackd stay native. **Gap** (docs/design/ha-linklocal.md step 6): the daemons that cannot use a zoned link-local address (Kea's HA peer URL,
 the API's peer address) are not moved onto the inner addresses yet, and there is no network-namespace smoke test of the rendered overlay.
 
-**R-SW-40** (built, gap; TestBootstrap_QHA9_JoinRefusesSameMachineID, TestCheckPair_QHA9, TestMachineIDHash_QHA9; Q-HA-9) **Two machines, one interface name.** `dmzctl bootstrap --join` shall
+**R-SW-40** (built, gap; TestBootstrap_QHA9_JoinRefusesSameMachineID, TestCheckPair_QHA9, TestMachineIDHash_QHA9, TestDiagnose_RSW40_PairFacts; Q-HA-9) **Two machines, one interface name.** `dmzctl bootstrap --join` shall
 refuse a pair whose nodes share a machine-id (cloned images give the same stable-privacy link-local address and fail DAD), comparing only a salted hash (`SHA-256` of `dmzd-ha-pair:<vrid>` and
 the id), with the fix in the message (`rm /etc/machine-id && systemd-machine-id-setup`, or an explicit EUI-64 address); in the link-local mode it also refuses two different HA interface names
-(Kea's zoned peer URL needs the same name on both nodes). The token fields are `mid` and `iface`, both optional (an unknown value skips its check). **Gap:** Q-HA-9 also asks `dmzctl host
-check` (doctor) to detect the collision; only bootstrap does.
+(Kea's zoned peer URL needs the same name on both nodes). The token fields are `mid` and `iface`, both optional (an unknown value skips its check). `dmzctl doctor` on a running pair does the same comparison against the peer's `GET /v1/ha/pair-facts` (read scope; the answer holds the salted hash and the HA interface name, never the machine-id): a cloned id or, in the link-local mode, two interface names is a defect (`ha.pair machine-id`, `ha.pair ha-interface-name`); an unreachable or older peer is a warning. **Gap:** `dmzctl host
+check` (the pre-adoption host check) does not look at it.
 
 ### Constants of the link-local transport
 
