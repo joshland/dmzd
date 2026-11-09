@@ -1,0 +1,511 @@
+# CONFIGURATION: Configuration
+
+Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+
+Status: written 2026-10-27 from `dmz/schema.py` (what is accepted), `dmz/model.py` (`resolve`: defaults and derived values), `dmz/paths.py`, and the
+examples. The JSON Schema of the same input is [gateway.schema.json](../../reference/gateway.schema.json).
+Validation rules that relate keys to each other, and every error text, are in the validation area (R-VAL); what a key *does* is in
+the feature file named in each table. This file says which keys exist, their types, allowed values and defaults, and every name or value
+`resolve` derives from them.
+
+Column **Spec** names the file that specifies the key's behaviour. Column **St** is the status: every key below is **built** (accepted by
+`schema.py` and used by the renderers) unless marked otherwise. Keys that earlier documents describe and dmzd does not accept (for example a
+`wan:` list, `weight`, `wan_policy`, `lan.ipv6.prefix: auto`, `routed:`) are in the list of keys that are not built (R-NB); dmzd rejects them as unknown keys.
+
+Notation: *CIDR4* is an IPv4 address with a prefix length (`10.0.0.1/24`, host bits allowed, IPv4 only); *IP4* an IPv4 address; *NET4* an IPv4
+network (host bits must be zero, unless stated); *CIDR6*, *IP6*, *NET6* the same for IPv6; *IP* either family. *IFNAME* matches
+`^[a-z][a-z0-9_-]{0,14}$`; *HOSTNAME* one label of 1 to 63 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit; *DOMAIN* such labels joined by dots;
+*RETAIN* `^[1-9][0-9]{0,3}[dh]$`. Regexes are anchored at both ends (Python `\Z`: no trailing newline is accepted). Reserved words (`RESERVED`):
+`lan wan ha main local internet default`.
+
+## 1. The file
+
+**R-CFG-1** (built) The configuration shall be read from `/etc/dmz/gateway.yml`. The environment variable `DMZ_CONFIG`, when
+set, replaces the whole path; otherwise `DMZ_ROOT`, when set, is prefixed to it (`DMZ_ROOT=/tmp/x` gives `/tmp/x/etc/dmz/gateway.yml`). There is no
+version key: the accepted shape is "schema v1" as described here. The document shall be a YAML mapping; anything else (including an empty file,
+which loads as null) is the single error `config must be a YAML mapping` (02).
+
+**R-CFG-2** (built; no golden) The file shall be loaded with YAML 1.1 scalar resolution as PyYAML `safe_load` does it. A Go YAML 1.2 parser differs,
+and dmzd shall reproduce the 1.1 results:
+
+| Written | Loads as | Consequence |
+|---|---|---|
+| `yes`, `no`, `on`, `off`, `true`, `false` (any case: `Yes`, `OFF`, ...) | boolean | `enabled: yes` is true; `to_wan: no` is the boolean false and fails the `allow`/`deny` enum |
+| `y`, `n` | string | |
+| `10:20:30:40:50:59`, `12:34` (digits and colons, each group after the first 0-59) | integer (base 60) | an unquoted all-digit MAC is an integer and fails the MAC check; quote MACs |
+| `0644`, `0x1f`, `1_000` | integer 420, 31, 1000 | |
+| `~`, `null`, empty value | null | see R-CFG-3 |
+| `14d`, `03:00-04:00`, `10.0.0.1`, `2001:db8::1`, `10.0.0.100 - 10.0.0.250` | string | |
+
+A key repeated in one mapping is not an error: the last occurrence wins.
+
+**R-CFG-3** (built; no golden) A key present with the value null is **not** the same as an absent key in dmzd. Its behaviour:
+
+- a key with a default or an enum (every boolean, `mode`, `default`, `policy`, `vrid`, `lease_time`, `mtu`, `nflog_group`, `takeback.*`, `sync_port`,
+  `query_log_retain`, `dns.log.retain`, `wan.name`, `lan.name`, `ha.interface.name`, `lan.ipv6.dns`, `lan.to_local`, `links[].kind` and the
+  per-kind link keys, rule `ports`, ...) is refused with that key's type or enum error, exactly as for any other wrong value;
+- an optional key without a default that dmzd reads with "is it set" (`wan.ipv6`, `wan.secondary`, `wan.dns`, `lan.secondary`,
+  `lan.dhcp.reservations`, `lan.ipv6.address`, `ha.vip.secondary`, `ha.witness`, `ha.wan.mac`, `ha.wan.underlay_*`, `peers`, `remote_prefixes`,
+  `policy`, `egress_ip`, `endpoint`, `monitor.nflog_rate`, `performance.queues`, `performance.conntrack_max`, every section mapping such as
+  `firewall:`, `monitor:`, `dns:`) is treated as absent (exceptions: `firewall.wan_to_local` and `firewall.lan_to_local`, where a present null is refused with `must be a list`, Q-CFG-2, report-03);
+- a required string read through `str()` accepts null as the text `None` where the text passes the check: `dns.overrides.hosts[].name: null` and
+  `dns.overrides.zones[].zone: null` validate and resolve to the name `none.`; `match: {name: null}` validates and matches nothing (bug, see the
+  report); elsewhere `'None'` fails the check with that key's usual error (`'None' does not appear to be an IPv4 or IPv6 address`).
+
+The JSON Schema refuses null for every key (stricter on purpose; whether dmzd keeps the lenient behaviour is an open question for the owner).
+
+**R-CFG-4** (built) Types:
+
+- A boolean key accepts only a YAML boolean. Exception: `ha.enabled` is read as Python truthiness (`bool(v)`): any non-empty string or non-zero number
+  turns HA on, only an absent/null `enabled` with a non-empty `ha:` block is an error.
+- An integer key accepts only a YAML integer; a boolean is not an integer (`vrid: true` is refused). Floats are refused.
+- An address, network, MAC, name or path key accepts only a string (Q-CFG-3, report-01): a YAML number or boolean is refused (`hostname: 123`, `lan.domain: 123`, a peer
+  `name: 123`, a reservation `hostname: 7`), with `<path>: must be a string` for the parsed keys and the key's usual error for name, hostname, domain, path and
+  retention keys. `str()` remains only for parsing a string. Null keeps its own rules (R-CFG-3). The JSON Schema requires strings.
+- A list key given a scalar or mapping is refused; the error differs per key (`must be a list`, or for some keys one parse error per character
+  of a string, e.g. `wan.dns: "9.9.9.9"`); the texts are in 02.
+
+## 2. Unknown keys
+
+**R-CFG-5** (built) An unknown key shall be an error `<path>.<key>: unknown key` (for a link,
+`<path>.<key>: unknown key for kind '<kind>'`; for a bond/bridge member, `<path>.<key>: unknown key for a <kind> member`; a member `match` with any
+key other than `mac`/`name` gives `<path>.match: use {mac: ...} or {name: ...}`). Every mapping in the file has a closed key set, but some key
+sets are checked only in some states. The complete list of conditional checks:
+
+| Mapping | Key set checked only when |
+|---|---|
+| `ha.interface`, `ha.vip`, `ha.wan` | `ha.enabled` is true |
+| `ha.takeback` | `ha.enabled` is true and `ha.wan.shared` is `true` |
+| `wan.ipv6.tunnel`, `wan.ipv6.tunnel.update` | `wan.ipv6.mode` is `tunnel` |
+| `lan.dhcp.reservations[]` | `lan.dhcp.enabled` is `true` or absent, and `lan.address` parses |
+| `wan.match`, `lan.match`, `ha.interface.match` | the entry has no `link` (with both, only `exactly one of 'match' or 'link'` is reported) |
+| `lan[i]` for i > 0 | always, but of the errors of such an entry only those whose path starts with `lan` are kept (02) |
+
+Every other mapping (the top level, `links[]` per kind, `wan`, `wan.ipv6`, `lan`, `lan.dhcp`, `lan.dns`, `lan.ipv6`, `ha`, `bird`, `firewall` and
+its list items, `monitor`, `performance`, `vpn.<ns>`, tunnels, peers, policies and rules, `dns` and everything under it) is checked always. The JSON
+Schema expresses the same conditions (`unevaluatedProperties: false` inside `if`/`then`); the last-row filter is not expressible and does not matter
+for the key sets.
+
+## 3. Keys
+
+### 3.1 Top level
+
+**R-CFG-6** (built; every golden) The top-level keys:
+
+| Key | Type | Allowed / default | Spec | Notes |
+|---|---|---|---|---|
+| `hostname` | string | HOSTNAME; required | 03 | the box's host name |
+| `links` | list of link mappings (3.2) | default `[]` | 03 | declared layer-2 devices |
+| `wan` | mapping (3.3) | required (non-empty) | 03, 04 | exactly one WAN; a list is not accepted |
+| `lan` | mapping or non-empty list of mappings (3.4) | required (non-empty) | 03-06 | |
+| `ha` | mapping (3.5) | default: no HA | 10, 11 | |
+| `bird` | mapping (3.6) | default: no BIRD | 09 | only when something uses `bird` |
+| `firewall` | mapping (3.7) | defaults per key | 04 | |
+| `monitor` | mapping (3.8) | defaults per key | 14 | |
+| `performance` | mapping (3.8) | defaults per key | 03, 04 | |
+| `vpn` | mapping namespace name -> namespace (3.9) | default `{}` | 08 | |
+| `dns` | mapping (3.10) | defaults per key | 06 | |
+
+### 3.2 `links[]`
+
+**R-CFG-7** (built; goldens gateway-vlan, gateway-bond-bridge, gateway-multi-lan, gateway-dns) Each entry is a mapping whose key
+set depends on `kind` (`schema.LINK_KEYS`). `kind` defaults to `ethernet` when `match` is present; without `match` it is required. Behaviour: 03 (R-LINK).
+
+| Key | Kinds | Type | Allowed / default | Notes |
+|---|---|---|---|---|
+| `name` | all | string | IFNAME, not RESERVED, unique; required | the kernel name |
+| `kind` | all | enum | `ethernet` `bond` `bridge` `vlan` | see above |
+| `mtu` | all | integer | 68-9216; default: none (1500 is used for the parent/member comparison) | |
+| `match` | ethernet | mapping (R-CFG-8) | required | |
+| `mode` | bond | enum | `802.3ad` (default) `active-backup` `balance-xor` | |
+| `lacp_rate` | bond | enum | `fast` `slow`; mode 802.3ad only; default none | |
+| `hash` | bond | enum | `layer2` `layer2+3` `layer3+4`; not with active-backup; default none | |
+| `miimon` | bond | integer | 1-60000 ms; default 100 (model) | |
+| `primary` | bond | string | a member link name; active-backup only | |
+| `members` | bond, bridge | non-empty list | each a link name (string) or a member mapping | a string `x` is read as `{link: x}` |
+| `stp` | bridge | boolean | default false | |
+| `vlan_filtering` | bridge | boolean | default false | |
+| `parent` | vlan | string | a declared ethernet, bond or bridge link; required | |
+| `id` | vlan | integer | 1-4094; required | |
+
+Member mapping (`schema.MEMBER_KEYS`): exactly one of `match` (R-CFG-8) or `link` (string: a declared `ethernet` link for a bond; `ethernet` or `bond`
+for a bridge). Bridge members also take `vlans` (list of integers 1-4094), `pvid` (integer 1-4094) and `untagged` (list of integers 1-4094), only with
+`vlan_filtering: true`. Defaults in the model: `vlans` `[]`, `pvid` none, `untagged` `[]`.
+
+**R-CFG-8** (built) A `match` mapping (`schema.MATCH_KEYS`) is non-empty and has `mac` (string, normalised by R-CFG-30) and/or `name` (string: the
+kernel name). Used by `wan`, `lan`, `ha.interface`, ethernet links and members. When both are given, the model keeps both (`mac` and `match_name`);
+03 says which one the rendered `.link` file uses.
+
+### 3.3 `wan`
+
+**R-CFG-9** (built; every golden) `wan` (`schema.KEYS["wan"]`):
+
+| Key | Type | Allowed / default | Spec | Notes |
+|---|---|---|---|---|
+| `match` | mapping (R-CFG-8) | exactly one of `match` and `link` | 03 | |
+| `link` | string | a declared link | 03 | then the interface is that link; refused with `ha.wan.shared` |
+| `name` | string | IFNAME; default `wan0`; not with `link` | 03 | the name given to the matched NIC |
+| `mode` | enum | `gateway` (default) `bird` | 03, 09 | `bird`: no `gateway`, routes from BIRD |
+| `address` | string | CIDR4 (prefix /30 or larger) or `dhcp`; required | 03 | `dhcp` not with mode `bird` |
+| `gateway` | string | IP4 in the address's network; required for mode `gateway` with a static address; not with `dhcp` or `bird` | 03 | |
+| `dns` | list of IP4 | default `[]` | 05 | handed to DHCP clients of a LAN zone whose DNS is off (Kea `domain-name-servers`) |
+| `secondary` | list of CIDR4 | prefix /30 or larger; default `[]` | 03, 04 | extra WAN addresses; refused with `ha.wan.shared` |
+| `ipv6` | mapping (R-CFG-10) | default: no IPv6 on the WAN | 07 | refused with `ha.wan.shared` |
+| `dhcp_servers` | non-empty list of IP4 | only with `address: dhcp`; default `[]` (any server) | 04, 11 | pins the DHCP servers accepted |
+
+**R-CFG-10** (built; goldens gateway-ipv6, gateway-ipv6-slaac, gateway-6in4, gateway-ha-6in4) `wan.ipv6`:
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `mode` | enum | `slaac` `static` `tunnel`; required | `dhcpv6`, `dhcpv6-pd` are not built (17) |
+| `address` | string | mode `static` only, required there: CIDR6, prefix /126 or larger, global or ULA | |
+| `gateway` | string | mode `static` only, required there: IP6, link-local or inside the address's network | |
+| `tunnel` | mapping (R-CFG-11) | mode `tunnel` only, required there | |
+
+With `ha`, only mode `tunnel` is accepted (07).
+
+**R-CFG-11** (built; goldens gateway-6in4, gateway-ha-6in4) `wan.ipv6.tunnel` (07 R-HE):
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `type` | enum | `he` `6in4`; required | |
+| `server_ipv4` | string | IP4, unicast; required | |
+| `client_ipv6` | string | CIDR6, prefix /126 or larger; required | |
+| `server_ipv6` | string | IP6 inside `client_ipv6`'s network, not equal to it; required | |
+| `local_ipv4` | string | `auto` (default) or IP4 | under HA: `auto` or the address of `ha.vip.wan` |
+| `mtu` | integer | 1280-1480; default 1480 | |
+| `ttl` | integer | 1-255; default 255 | |
+| `update` | mapping | required when `wan.address` is `dhcp` and `local_ipv4` is `auto` | |
+
+`update`: `tunnel_id` (integer > 0 or a string of digits; required; the model keeps it as a string), `username` (non-empty string; required),
+`password_file` (absolute path; required), `url` (string starting `https://`; default `https://ipv4.tunnelbroker.net/nic/update`).
+
+### 3.4 `lan`
+
+**R-CFG-12** (built, gap; earlier status: built, was R-0 and SPEC 9.2; goldens gateway-standalone (mapping), gateway-multi-lan and gateway-dns (list)) `lan`
+is either one mapping (the v1 form) or a non-empty list of the same mappings, one per **LAN zone**, in file order. The mapping form is exactly a
+list of one entry with the same content: it validates and renders the same (goldens). The first entry is "the LAN" for everything that names one:
+`ha.vip.lan`, `lan.mode: bird`, the DNS `via` source address (06), the error paths of 02 for a single LAN. With a list, error paths are `lan[i].<key>`
+(02). Entries with `mode: bird`, or more than one entry together with `ha.enabled`, are refused (02).
+
+**R-CFG-13** (built) A LAN entry (`schema.KEYS["lan"]`):
+
+| Key | Type | Allowed / default | Spec | Notes |
+|---|---|---|---|---|
+| `match` | mapping (R-CFG-8) | exactly one of `match` and `link` | 03 | |
+| `link` | string | a declared link | 03 | the interface is that link |
+| `name` | string | with `match`: IFNAME, default `lan0`, the interface name (and the zone name); with `link`: the zone name, default the link's name | 03, 04 | in a list every zone name is IFNAME and not RESERVED; with the single-mapping `link` form the zone name is not checked (bug) |
+| `mode` | enum | `flat` (default) `bird` | 03, 09 | `bird` only with one LAN |
+| `address` | string | CIDR4, prefix /29 or larger; required | 03 | this node's own address under HA |
+| `domain` | string | DOMAIN (lower case, no trailing dot); default none | 05, 06 | DHCP `domain-name`, reservation and lease names |
+| `dhcp` | mapping (R-CFG-14) | defaults per key | 05 | |
+| `dns` | mapping (R-CFG-15) | defaults per key | 06 | |
+| `secondary` | list of CIDR4 | prefix /29 or larger; default `[]` | 03, 04 | same subnet as `address` = alias; other subnet = an extra network of the zone |
+| `to_wan` | enum | `allow` `deny`; default: `firewall.lan_to_wan` | 04 | per-zone override |
+| `to_local` | list of enum | `ssh` `dhcp` `dns` `icmp`; default: `firewall.lan_to_local` | 04, 05 | per-zone override; `[]` is a valid override |
+| `ipv6` | mapping (R-CFG-16) | default: no IPv6 in the zone | 07 | |
+
+**R-CFG-14** (built) `lan.dhcp` (05):
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `enabled` | boolean | default true | DHCP is served only if also `dhcp` is in the zone's effective `to_local` (R-CFG-44) |
+| `range` | string | `"<IP4> - <IP4>"` (R-CFG-31), inside the LAN network; required when enabled | ignored by the model when `enabled` is false |
+| `lease_time` | integer | seconds, at least 60; default 3600 | |
+| `reservations` | list of mappings | default `[]` | keys `hostname` (HOSTNAME, optional), `mac` (required), `ip` (IP4, required) |
+
+**R-CFG-15** (built; goldens gateway-dns, gateway-dns-site) `lan.dns` (06):
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `enabled` | boolean | default true | the box answers DNS for the zone |
+| `forwarders` | list of IP4 | default `[]` | legacy; read as the upstream when `dns.upstream` is absent (R-CFG-41) |
+| `query_log` | boolean | default **false** | per-zone query log (14) |
+| `query_log_retain` | string | RETAIN; default `14d` | feeds the default of `dns.log.retain` (R-CFG-34) |
+| `policy` | enum | `full` (default) `local` | |
+| `register_leases` | boolean | default false; needs `lan.domain` | lease names under the domain |
+
+**R-CFG-16** (built; goldens gateway-ipv6, gateway-ipv6-slaac, gateway-ha-6in4) `lan.ipv6` (07):
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `prefix` | string | NET6, exactly /64, global or ULA; required | |
+| `address` | string | CIDR6, a host address inside `prefix` (prefix length must be 64); default `<prefix>::1/64` (R-CFG-36) | required with HA |
+| `ra` | boolean | default true | router advertisements |
+| `dns` | `auto`, `false`, or a non-empty list of IP6 | default `auto` | RDNSS; R-CFG-36 |
+
+### 3.5 `ha`
+
+**R-CFG-17** (built; goldens gateway-ha-vpn, gateway-bird-ha, gateway-ha-6in4, gateway-ha-shared-wan*, rig/gateway-hosta) `ha` (`schema.KEYS["ha"]`; 10).
+An empty `ha: {}` or `ha.enabled` false means standalone; then only the `ha` key set itself is checked.
+
+| Key | Type | Allowed / default | Spec | Notes |
+|---|---|---|---|---|
+| `enabled` | boolean (truthiness, R-CFG-4) | required when the block is non-empty | 10 | |
+| `role` | enum | `primary` `secondary`; required | 10 | |
+| `interface` | mapping | required | 10 | keys `match`, `link`, `name` (IFNAME, default `ha0`, not with `link`), `address` (CIDR4, prefix /30 or larger, required) |
+| `peer` | string | IP4 in the HA network, not this node's; required | 10 | |
+| `vip` | mapping | `lan` required | 10 | keys below |
+| `vrid` | integer | 1-255; default 10 | 10, 11 | |
+| `auth_pass_file` | string | non-empty; required | 10 | path of the VRRP password file |
+| `preempt` | boolean | default true | 10 | |
+| `wan` | mapping (R-CFG-19) | default: not shared | 11 | |
+| `peer_lan` | string | IP4; only and required with `ha.wan.shared` | 11 | |
+| `witness` | string | IP4; only with `ha.wan.shared`; default none | 11 | |
+| `takeback` | mapping (R-CFG-19) | only with `ha.wan.shared` | 11 | |
+| `sync_port` | integer | 1024-65535, not 22 53 67 3780 8000; default 7307; only with `ha.wan.shared` | 11 | |
+| `sync_key_file` | string | absolute path, not `auth_pass_file`; only and required with `ha.wan.shared` | 11 | |
+
+**R-CFG-18** (built) `ha.vip` (10): `lan` (CIDR4, same network and prefix as `lan.address`, a different address; required), `wan` (CIDR4, same network
+and prefix as `wan.address`; required for a `gateway`-mode WAN unless shared; refused with `wan.mode: bird` and with `ha.wan.shared`), `lan6` (CIDR6
+inside `lan.ipv6.prefix`; required when the LAN has `ipv6`), `secondary` (list of CIDR4, each in a configured LAN or WAN network; default `[]`).
+
+**R-CFG-19** (built; was SPEC 9.9.1) `ha.wan` and `ha.takeback` (11):
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `ha.wan.shared` | boolean | default false | every other `ha.wan` key and `peer_lan`, `witness`, `takeback`, `sync_port`, `sync_key_file` need it true |
+| `ha.wan.mac` | string | unicast, not all zeros, not a NIC's MAC; default `02:dd:7a:00:<vrid>:01` (R-CFG-38) | |
+| `ha.wan.underlay_name` | string | IFNAME, not `wan.name`; default `<wan.name>p` | |
+| `ha.wan.underlay_address` | string | CIDR4; default none | lab/management only |
+| `ha.wan.underlay_gateway` | string | IP4 inside `underlay_address`'s network; needs `underlay_address` | lab/management only |
+| `ha.wan.underlay_routes` | non-empty list of NET4 | not /0; needs `underlay_gateway`; default `[]` | lab/management only |
+| `ha.takeback.mode` | enum | `delay` (default) `manual` `window` | |
+| `ha.takeback.delay` | integer | at least 30; default 300 | seconds |
+| `ha.takeback.window` | string | `HH:MM-HH:MM` (`^([01][0-9]\|2[0-3]):([0-5][0-9])-([01][0-9]\|2[0-3]):([0-5][0-9])$`), start != end; required with and only with mode `window` | local time, may wrap midnight; quote it in YAML |
+| `ha.takeback.max` | integer | at least 1; default 3 | |
+| `ha.takeback.period` | integer | at least 60; default 3600 | seconds |
+
+### 3.6 `bird`
+
+**R-CFG-20** (built; goldens gateway-bird-ha, gateway-ha-vpn) `bird` (09): `router_id` (IP4; required), `config_file` (absolute path; required),
+`local_asn` (integer 1-4294967295; required when a VPN peer has `routing: bird`; default none). The block is refused when nothing uses BIRD (`wan.mode`,
+`lan.mode` or a peer `routing` of `bird`), and required (`router_id`, `config_file`) when something does.
+
+### 3.7 `firewall`
+
+**R-CFG-21** (built; every golden) `firewall` (04):
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `lan_to_wan` | enum | `allow` (default) `deny` | masqueraded LAN to WAN forwarding |
+| `wan_to_local` | list of enum | `icmp` `ssh`; default `[icmp]` | |
+| `lan_to_local` | list of enum | `ssh` `dhcp` `dns` `icmp`; default `[ssh, dhcp, dns, icmp]` | lock-out guard in 02 |
+| `port_forwards` | list | default `[]` | R-CFG-22 |
+| `snat` | list | default `[]` | R-CFG-22 |
+| `allow_lockout` | boolean (truthiness) | default false | |
+| `zones` | list | default `[]` | R-CFG-22 |
+| `inbound` | list | default `[]` | R-CFG-22; IPv6 pinholes (07) |
+| `hold_ssh` | enum | `all` (default) `lan` `none` | ssh while only the hold ruleset is loaded |
+| `between_zones` | enum | `deny` (default) `allow` | LAN zone pairs no `zones` rule mentions |
+
+**R-CFG-22** (built) List items (all closed key sets):
+
+| List | Keys | Defaults |
+|---|---|---|
+| `port_forwards[]` | `proto` (`tcp` `udp`, required), `port` (integer 1-65535, required), `to` (IP4 in a LAN network, required), `to_port` (integer 1-65535), `wan_ip` (IP4, a WAN address) | `to_port` = `port`; `wan_ip` none = every WAN address |
+| `snat[]` | `from` (NET4, strict: host bits zero; inside a LAN network; required), `wan_ip` (IP4, a WAN address; required) | |
+| `zones[]` | `from`, `to` (LAN zone names, different; required), `action` (`allow` `deny`; required) | |
+| `inbound[]` | `to` (IP6 inside a LAN's `ipv6.prefix`; required), `proto` (`tcp` `udp` `icmp`; required), `ports` (port list, R-CFG-33; required with tcp/udp, refused with icmp), `from` (`wan` `any`) | `from` = `wan` |
+
+### 3.8 `monitor`, `performance`
+
+**R-CFG-23** (built) `monitor` (14): `nflog_group` (integer 0-65535; default 1), `detail` (boolean; default false),
+`nflog_rate` (integer >= 0; default **100**; 0 or null = unlimited; packets per second on the nflog copy of drops).
+
+**R-CFG-24** (built) `performance` (03, 04): `flowtable` (boolean; default false; refused with HA), `rule_counters`
+(boolean; default **true**), `conntrack_max` (integer 1024-16777216; default 262144), `queues` (integer 1-64; default none = leave the NIC alone).
+
+### 3.9 `vpn`
+
+**R-CFG-25** (built; goldens gateway-ha-vpn, gateway-vpn-policy, gateway-dns-site) `vpn` maps a namespace name to a
+namespace (08). The name matches `^[a-z][a-z0-9-]{0,11}$` (at most 12 characters, so the host veth `vh-<ns>` fits 15) and is not RESERVED.
+Namespace keys: `transit` (NET4 /30; required unless the namespace has at least one tunnel and every tunnel has `isolate: true`), `tunnels` (list;
+default `[]`). Tunnel keys:
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `name` | string | IFNAME, not RESERVED, unique among tunnels and namespace names; required | the WireGuard interface |
+| `listen_port` | integer | 1-65535, unique; required | |
+| `address` | string | CIDR4, prefix /30 or larger; required | this end |
+| `endpoint` | string | `host:port` (R-CFG-32); default none | shown to clients |
+| `dns` | list of IP4 | default `[]` | |
+| `client_isolation` | boolean | default true | |
+| `isolate` | boolean | default false | own namespace `<ns>-<name>` (R-CFG-40) |
+| `transit` | string | NET4 /30; required with and only with `isolate: true` | |
+| `policy` | mapping (R-CFG-27) | default: the empty policy | |
+| `peers` | list (R-CFG-26) | default `[]` | |
+
+**R-CFG-26** (built) Peer keys: `name` (HOSTNAME, unique box-wide; required), `public_key` (44-character base64 that decodes to 32 bytes, unique;
+required), `ip` (IP4 in the tunnel network, not the network/broadcast/gateway address; required unless the peer has `remote_prefixes` and
+`routing: static`), `endpoint` (`host:port`), `remote_prefixes` (non-empty list of NET4, not /0; default `[]`), `routing` (`static` (default) `bird`;
+`bird` needs `remote_prefixes`), `bgp_asn` (integer 1-4294967295; required with and only with `bird`), `bgp_source` (IP4, the host end of the
+namespace's transit; only with `bird`; default R-CFG-40), `policy` (R-CFG-27; default: the tunnel's).
+
+**R-CFG-27** (built) Policy keys: `default` (`allow` `deny`; default `deny`), `rules` (list; default `[]`), `inbound` (mapping
+with `default` (`allow` `deny`; default `deny`) and `rules` (list; default `[]`)), `egress_ip` (IP4, a WAN address (a shared one under HA); needs a
+`permit` to `internet` rule; default none), `internet_allow_private` (boolean; default false). Rule keys: `action` (`permit` `deny`; required), `to`
+(outbound rules) or `from` (inbound rules) (required: a NET4 with host bits allowed, not /0; `lan`; a tunnel name; `internet` in `to` only), `proto`
+(`tcp` `udp` `icmp`; default any), `ports` (port list, R-CFG-33; needs `tcp` or `udp`).
+
+### 3.10 `dns`
+
+**R-CFG-28** (built; goldens gateway-dns, gateway-dns-site; was DNS-DESIGN section 3) `dns` (06):
+
+| Key | Type | Allowed / default | Notes |
+|---|---|---|---|
+| `upstream.mode` | enum | `recurse` (default) `forward` | |
+| `upstream.servers` | list of IP | required with and only with `forward`; default `[]` | |
+| `upstream.dnssec` | enum | `validate` (default) `off` | model: boolean `dnssec = (value == validate)` |
+| `overrides.hosts[]` | mapping | keys `name` (DOMAIN after R-CFG-35; required), `address` (IP or non-empty list of IP; required), `only` (non-empty list of LAN zone names; default all) | |
+| `overrides.zones[]` | mapping | keys `zone` (required), exactly one of `forward` (non-empty list of IP) and `action` (`nxdomain` `refuse` `address`); `address` (IP; with and only with `action: address`); `via` (a tunnel name; forward only); `source` (IP; only with `via`); `on_failure` (`servfail` (default) `recurse`; forward only); `only` (as for hosts) | |
+| `log.retain` | string | RETAIN; default R-CFG-34 | journal retention of the query log |
+
+## 4. The derived model
+
+`model.resolve` runs only on a config that validates. Everything below shall be computed identically; renderers use only these values.
+
+**R-CFG-29** (built) Interface and zone names:
+
+| Value | Rule |
+|---|---|
+| WAN interface | `wan.link` if present, else `wan.name`, else `wan0` |
+| LAN interface (per entry) | `link` if present, else `name`, else `lan0` |
+| LAN zone name (per entry) | with `link`: `name` if present, else the link; with `match`: the interface name |
+| HA interface | `ha.interface.link` if present, else `ha.interface.name`, else `ha0` |
+| `via` | the link name an interface sits on (`link`), else none; then `mac` and `match_name` are empty |
+| shared WAN underlay | `ha.wan.underlay_name`, else `<WAN interface>p` |
+| 6in4 device | `he-<WAN interface>` (no length check: a WAN name longer than 12 characters gives an over-long device name; bug, see the report) |
+| VPN namespaces | R-CFG-40 |
+
+**R-CFG-30** (built) MAC normalisation (`norm_mac`): `str(v)`, strip surrounding whitespace, lower-case, replace every `-` with `:`, then the result
+must match `^([0-9a-f]{2}:){5}[0-9a-f]{2}$`. Mixed separators are accepted (`AA-bb:CC-dd:ee:FF`). Every MAC in the model (`wan.mac`, `lan.mac`,
+`ha.link.mac`, link and member MACs, reservations, the shared MAC) is the normalised form; MAC comparisons (duplicates, the shared MAC check) use it.
+
+**R-CFG-31** (built) Address parsing (each strips surrounding whitespace of `str(v)`; Python `ipaddress` semantics, for example no leading zeros in
+IPv4 octets):
+
+| Parser | Accepts | Notes |
+|---|---|---|
+| CIDR4 (`parse_iface`) | `a.b.c.d/len` with host bits allowed | must contain `/`; IPv4 only |
+| CIDR6 (`parse_iface6`) | IPv6 with `/len` | |
+| IP4 (`parse_ip`), IP6 (`parse_ip6`), IP (`parse_addr`) | a bare address | no prefix |
+| NET4 (`parse_net`) | strict network (host bits zero), or a bare address as /32 | the policy rule `to`/`from` uses non-strict: host bits are masked |
+| NET6 (`parse_net6`) | strict IPv6 network | |
+| range (`parse_range`) | `"<IP4> - <IP4>"`: split on every `-`, exactly two parts, each stripped, first <= last | spaces around `-` optional |
+
+**R-CFG-32** (built) Endpoint parsing (`parse_endpoint`): split `str(v)` at the **last** `:` into host and port. Both
+parts are required; the port is all digits and 1-65535; the host is an IPv4 address, or else a hostname that matches DOMAIN after lower-casing
+and is not made only of digits and dots. An IPv6 endpoint (with or without brackets) is refused. The model keeps the original string.
+
+**R-CFG-33** (built) A port list (`ports`) is a non-empty list of integers 1-65535 (not booleans) or strings `"<lo>-<hi>"` (digits, no spaces) with
+1 <= lo <= hi <= 65535. The model turns it into ordered (lo, hi) pairs: an integer `p` is `(p, p)`. Text form (used by `vpn explain` and the access
+row, 08): pairs joined by `,`, a pair with lo == hi as `lo`, else `lo-hi`; a rule reads `<action> <target>[ <proto>[/<ports>]]`.
+
+**R-CFG-34** (built) Retention strings (RETAIN) are hours: `<n>d` is n x 24, `<n>h` is n. The effective query log retention is
+`dns.log.retain` if set, else the largest `query_log_retain` among LAN zones with `dns.enabled` and `query_log` true, else `14d` (336 hours); it is
+rendered as `MaxRetentionSec=<hours>h` (14).
+
+**R-CFG-35** (built) DNS names in `dns.overrides` (`name`, `zone`): `str(v)`, trailing dots removed, lower-cased, then one trailing dot added
+(`Nas.Example.NET.` -> `nas.example.net.`). The check against DOMAIN runs on the form without the dot. Duplicates are compared in this form.
+
+**R-CFG-36** (built; goldens gateway-ipv6, gateway-ha-6in4) LAN values:
+
+- `service_ip` (router and DNS server handed to clients): `ha.vip.lan`'s address on the first LAN when HA is on, else the zone's `address`.
+  Only the first LAN gets the VIP.
+- `networks`: the network of `address`, then the network of each `secondary` in order, without duplicates. `lan_networks` (box-wide): the zones'
+  `networks` in zone order, without duplicates.
+- `to_wan`: none when absent (use `firewall.lan_to_wan`), else `value == allow`. `to_local`: none when absent, else the list.
+- IPv6: `address` defaults to the prefix's network address + 1 with length 64 (`2001:db8:1::/64` -> `2001:db8:1::1/64`). `dns: auto` is
+  `[that address]` when `lan.dns.enabled`, else `[]`; `dns: false` is `[]`; a list is used as given. With HA and `ha.vip.lan6`: the zone's `vip` is
+  that address, and every entry of `dns` equal to the node's own address is replaced by the VIP's address.
+- DHCP: `range` is parsed only when `enabled`; reservation MACs normalised.
+
+**R-CFG-37** (built) WAN values: `dhcp` = (`address == "dhcp"`), then `addr` is none; `wan_addresses` = the primary address (if static) then every
+`secondary` address, in order; NAT source (`nat_source`) = the address of `ha.vip.wan` under HA, else none (plain masquerade). 6in4 `local`: none
+for `auto`, except under HA with `ha.vip.wan`, where `auto` becomes the address of `ha.vip.wan`. `ipv6_on` (box-wide) = the WAN or any LAN has `ipv6`.
+
+**R-CFG-38** (built) Shared WAN defaults (`SharedWan`): `mac` = `ha.wan.mac` normalised, else
+`02:dd:7a:00:<vrid>:01` with vrid as two lower-case hex digits (`vrid` 10 -> `02:dd:7a:00:0a:01`, 255 -> `02:dd:7a:00:ff:01`); `underlay` R-CFG-29;
+`takeback_mode` `delay`, `takeback_delay` 300, `takeback_window` none, `takeback_max` 3, `takeback_period` 3600, `sync_port` 7307; `witness`,
+`underlay_addr`, `underlay_gateway` none; `underlay_routes` `[]`. Without `ha.wan.shared: true` there is no `SharedWan`.
+
+**R-CFG-39** (built) HA values: `vrid` 10, `preempt` true, `vip_secondary` `[]`, `vip_wan` none when absent; the model exists only when
+`ha.enabled` is truthy.
+
+**R-CFG-40** (built) VPN namespaces, in this order: for each `vpn` key in file order, for each of its
+tunnels in order: an isolated tunnel creates the namespace `<ns>-<tunnel>` (with the tunnel's own `transit`) at that position; the first
+non-isolated tunnel creates the namespace `<ns>` (with the group's `transit`) at that position, and later non-isolated tunnels join it. A group
+with no tunnels creates `<ns>` after its (empty) loop. A group whose tunnels are all isolated creates no `<ns>` namespace, even when `transit` is
+given (it is still claimed for the overlap check, 02). The derived name `<ns>-<tunnel>` shall match the namespace rule (`^[a-z][a-z0-9-]{0,11}$`,
+not RESERVED, not taken): a 12-character limit on the combination. Per namespace: `host_ip` = the transit's first host (`.1` of the /30), `ns_ip` =
+the second (`.2`), host veth `vh-<ns>`, namespace end `host0`, unit `dmz-vpn@<ns>.service`; per tunnel: key directory `/etc/dmz/wg/<tunnel>`,
+`group` = the `vpn` key, `policy` = its policy or the empty policy (`default deny`, no rules, inbound `deny`, no rules). Per peer: `policy` none
+when absent, and the effective policy is the peer's, else the tunnel's (no merging); `bgp_source` defaults to the `host_ip` of the tunnel's
+namespace (the isolated one for an isolated tunnel); `networks` = `<ip>/32` (if `ip`) then the `remote_prefixes`. Policy rules resolve their target
+as `lan`, `internet`, a tunnel name (when it is one) or a network. `internet` excludes `PRIVATE_NETS` unless `internet_allow_private` (08).
+
+**R-CFG-41** (built) DNS values: `mode`, `servers` from `dns.upstream`; when the `dns` mapping has no `upstream` key at all, the
+first LAN zone (in order) with `dns.enabled` and a non-empty `forwarders` list sets `servers` to those forwarders and `mode` to `forward`. Host and
+zone names per R-CFG-35; a host `address` scalar becomes a one-entry list; `on_failure` `servfail`; `source` none (06: the node's first LAN
+address is used).
+
+**R-CFG-42** (built) Link values: `kind` per R-CFG-7; bond `mode` `802.3ad`, `miimon` 100; bridge `stp`, `vlan_filtering` false; a member string is
+`{link: <string>}`; VLAN `vid` = `id`.
+
+**R-CFG-43** (built) Monitor and performance values: `nflog_group` 1, `monitor_detail` false, `nflog_rate` 100 (an explicit `0` or null renders no
+`limit rate`); `flowtable` false, `rule_counters` true, `conntrack_max` 262144, `queues` none.
+
+**R-CFG-44** (built) The DHCP zones (`dhcp_lans`) are the zones with `dhcp.enabled` and `dhcp` in their effective
+service list (`to_local` if set, else `firewall.lan_to_local` with its default).
+
+**R-CFG-45** (built) Firewall values: `lan_to_wan` = (`value == allow`), `wan_to_local` default `[icmp]`, `lan_to_local` default
+`[ssh, dhcp, dns, icmp]`, `allow_lockout` false, `hold_ssh` `all`, `between_zones` `deny`, port forward `to_port` = `port`, pinhole `from` `wan`,
+SNAT `from` as a strict NET4.
+
+**R-CFG-46** (built) [gateway.schema.json](../../reference/gateway.schema.json) (JSON Schema 2020-12) is part of this contract for key
+sets, types, enums, simple ranges, patterns and defaults. It is stricter than the config reader in one point only: null (R-CFG-3; non-string scalars
+are refused by both since report-01, R-CFG-4). `tests/test_json_schema.py` checks that every example validates under both, that structural negatives fail under both, that an extra
+key at any mapping of any example is refused by both or by neither, and that the JSON Schema's key sets, enums and patterns equal
+`dmz/schema.py`'s constants.
+
+## 5. Constants
+
+| Name | Value | Where |
+|---|---|---|
+| config path | `/etc/dmz/gateway.yml` (`DMZ_CONFIG`, `DMZ_ROOT`) | paths.py |
+| default interface names | `wan0`, `lan0`, `ha0` | model |
+| `DEFAULT_MTU` | 1500 (link MTU comparisons) | schema |
+| `SYNC_PORT_DEFAULT` / taken | 7307 / 22, 53, 67, 3780, 8000 | schema |
+| default shared MAC | `02:dd:7a:00:<vrid:02x>:01` | model |
+| default 6in4 MTU / TTL / update URL | 1480 / 255 / `https://ipv4.tunnelbroker.net/nic/update` | model |
+| `PRIVATE_NETS` | 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8 | model (08) |
+| WireGuard key directory | `/etc/dmz/wg/<tunnel>` | model, paths.py |
+| prefix limits | WAN, HA, tunnel address /30 or larger; LAN /29 or larger; WAN secondary /30; LAN secondary /29; transit exactly /30 | schema |
+
+## Deviations from earlier documents
+
+- SPEC.md section 3 line 123 says `wan.dns` are "upstream resolvers for Knot". The resolver never uses them: the upstream is `dns.upstream` (or the
+  legacy `lan.dns.forwarders`, R-CFG-41); `wan.dns` is only the DHCP DNS option of a zone whose DNS is off (R-CFG-9).
+- SPEC.md section 3 line 144: `lan.dns.forwarders` "empty = full recursion; else forward to these IPs". Now: read only when `dns:` has no `upstream`
+  key, and only from the first DNS-enabled zone with forwarders (R-CFG-41).
+- SPEC.md section 3.2 line 220 shows `dns: { query_log: true, query_log_retain: 14d }   # defaults`. The default of `query_log` is **false**
+  (model.py:774, SR-019); `14d` is right.
+- SPEC.md section 3.2 line 226: `nflog_rate` "default unlimited". The default is **100** packets/s (model.py:452, 699); 0 or null is unlimited.
+- SPEC.md section 3 line 108: "Unknown keys are an error." True, but some key sets are checked only in some states (R-CFG-5 table).
+- SPEC.md section 3.1 rule 7: "`ha.enabled: true` requires `ha.interface`, `peer`, `vip.lan`, and `vip.wan`". Also `role` and `auth_pass_file`;
+  `vip.wan` is refused with `ha.wan.shared` and with `wan.mode: bird`. `ha.enabled` is read as truthiness, not as a strict boolean (R-CFG-4).
+- SPEC.md section 9.2 (lines 786-797, `wan_policy` line 792): `wan:` accepts a list, entries have `weight`/`priority`, `wan_policy`. Not accepted (17); `wan` is one mapping.
+  The default zone names "`wan0`, `lan0`, ..." apply per entry: two `match` LAN entries without `name` both default to `lan0` and collide.
+- SPEC.md section 9.3 (line 843) shows `lan.ipv6: { prefix: auto, ra: true, dhcpv6: false, dns: auto }`; `prefix: auto` and `dhcpv6` are not
+  accepted; `prefix` is an explicit /64.
+- SPEC.md section 9.4 (lines 926-929): `routed:` under `wan.ipv6.tunnel` is not accepted. R-4.7 "`password_file` exists with mode 0600" is not a
+  schema check (the role checks files, 12).
+- SPEC.md section 9.9.1: matches the code, except that the `ha.wan` and `ha.takeback` key sets are checked only with `ha.enabled` (and, for
+  `takeback`, `ha.wan.shared`) true.
+- SPEC.md section 4.9 (line 445): the isolated namespace is "`s2s-<name>`" for the default group: generally `<group>-<tunnel>`, limited to 12
+  characters in total (R-CFG-40).
+- DNS-DESIGN.md section 3 (line 93): "`via` names a tunnel that exists and is not isolated". The code checks only that the tunnel exists
+  (schema.py check_dns, `via`); see 06.
+- DNS-DESIGN.md section 12: "`dns.log.retain` (default: the longest `query_log_retain` of a zone that logs, else 14 d)": a zone counts only when its
+  `dns.enabled` is also true (R-CFG-34).

@@ -34,11 +34,11 @@ def convert(text):
                 # a status the gate does not know ("built, stage 1", "built, not rig-tested"): it becomes `built, gap` and the words stay as the first evidence note
                 word = keep[0]
                 keep[0] = "not built" if word.startswith("not built") else ("built, gap" if word.startswith("built") else "built")
-                keep.insert(1, "formula status: " + word)
+                keep.insert(1, "earlier status: " + word)
             para = para[:i] + "; ".join(keep) + para[j - 1:]
         out.append(para)
     text = "".join(out)
-    text = re.sub(r"\[([0-9]{2}-[a-z-]+\.md)\]\(\1(#[^)]*)?\)", r"\1 (formula spec)", text)
+    text = re.sub(r"\[([0-9]{2}-[a-z-]+\.md)\]\(\1(#[^)]*)?\)", r"\1 (sibling area)", text)
     text = re.sub(r"\[([^\]]+)\]\(\.\./[^)]*\)", r"\1", text)
     return text
 
@@ -50,8 +50,8 @@ def main():
     text = re.sub(r"(?m)^Origin \(non-normative\):.*\n", "", text)
     lines = text.split("\n")
     lines[0] = f"# {title.upper().split(' ')[0]}: {title}"
-    note = (f"\nMigrated from the formula's frozen `{src}.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. "
-            "Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).\n")
+    note = (f"\nImported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. "
+            "Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).\n")
     text = "\n".join(lines[:1]) + "\n" + note + "\n".join(lines[1:])
     with open(os.path.join(ROOT, "docs", "spec", name + ".md"), "w", encoding="utf-8") as fh:
         fh.write(text)

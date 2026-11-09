@@ -3,7 +3,7 @@
 Migrated from the formula's frozen `05-dhcp.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
 Area: **R-DHCP**. The box serves DHCPv4 to its LAN zones with Kea (`kea-dhcp4`, Kea 3.x, no control agent). Key types and defaults (`lan[].dhcp.*`,
-`lan[].domain`, `lan[].to_local`, `firewall.lan_to_local`): 01-config.md (formula spec); range and reservation rules: 02-validation.md (formula spec).
+`lan[].domain`, `lan[].to_local`, `firewall.lan_to_local`): 01-config.md (sibling area); range and reservation rules: 02-validation.md (sibling area).
 Exact bytes: the goldens' `etc__kea__kea-dhcp4.conf` (gateway-standalone, gateway-multi-lan, gateway-ha-vpn, gateway-ha-shared-wan-secondary, ...).
 There is no DHCPv6 (07-ipv6.md).
 

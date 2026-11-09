@@ -3,9 +3,9 @@
 Migrated from the formula's frozen `07-ipv6.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
 Areas: **R-V6** (IPv6 addressing, RA, sysctl, DNS, HA) and **R-HE** (the 6in4 tunnel to a broker, Hurricane Electric style). This is old SPEC 9.3 and 9.4
-**as built**. Key types and defaults (`wan.ipv6.*`, `lan[].ipv6.*`, `ha.vip.lan6`, `firewall.inbound`): 01-config.md (formula spec); validation texts:
-02-validation.md (formula spec); firewall rules (ICMPv6 set, antispoof, pinholes, proto 41, MSS clamp): 04-firewall.md (formula spec); the resolver:
-06-dns.md (formula spec); keepalived and conntrackd: 10-ha.md (formula spec); networkd file rules in general: 03-network.md (formula spec).
+**as built**. Key types and defaults (`wan.ipv6.*`, `lan[].ipv6.*`, `ha.vip.lan6`, `firewall.inbound`): 01-config.md (sibling area); validation texts:
+02-validation.md (sibling area); firewall rules (ICMPv6 set, antispoof, pinholes, proto 41, MSS clamp): 04-firewall.md (sibling area); the resolver:
+06-dns.md (sibling area); keepalived and conntrackd: 10-ha.md (sibling area); networkd file rules in general: 03-network.md (sibling area).
 
 `dmz/render/conntrackd.py`, `dmz/render/sysctl.py`, `dmz/ctl/ipv6.py`, `dmz/model.py` (`_wan6`, `_lan6`, HA part of `resolve`).
 
@@ -14,7 +14,7 @@ Areas: **R-V6** (IPv6 addressing, RA, sysctl, DNS, HA) and **R-HE** (the 6in4 tu
 Built: WAN `mode` `static`, `slaac` or `tunnel` (6in4); per LAN zone one explicit /64 with RA (SLAAC) and RDNSS; v6 firewall (routed, no NAT66, explicit
 pinholes); DNS on v6; HA with a 6in4 tunnel on the WAN VIP, a shared LAN gateway address and radvd on the master.
 
-**R-V6-1** (built, gap; TestPD_Render, TestPD_NoPDLeavesTheNetworkUntouched, TestPD_DhcpWanAsksForBoth, TestSharedWANTunnel; Q-FEAT-3, 17-not-built.md (formula spec)) The following are not implemented and are refused or absent: WAN `dhcpv6` and `dhcpv6-pd` (refused:
+**R-V6-1** (built, gap; TestPD_Render, TestPD_NoPDLeavesTheNetworkUntouched, TestPD_DhcpWanAsksForBoth, TestSharedWANTunnel; Q-FEAT-3, 17-not-built.md (sibling area)) The following are not implemented and are refused or absent: WAN `dhcpv6` and `dhcpv6-pd` (refused:
 `wan.ipv6.mode: must be one of slaac, static, tunnel (dhcpv6 and dhcpv6-pd are not supported yet)`); prefix delegation; stateful DHCPv6 (Kea6) and DHCPv6 on the
 LANs (RA flags `Managed`/`OtherInformation` are always off); LAN `prefix: auto` (the prefix is required and must be a /64); the tunnel's `routed:` list and a
 /48 with `assign` (the LAN prefix is the explicit `lan.ipv6.prefix`; unknown keys under `wan.ipv6.tunnel` are refused); several tunnels or several WANs
