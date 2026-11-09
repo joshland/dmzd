@@ -208,3 +208,27 @@ func TestEngine_QDNS6_NextDueAndScheduledCountCheck(t *testing.T) {
 		t.Fatalf("a mismatch did not escalate to a reconcile: %+v", st)
 	}
 }
+
+// TestEngine_QDNS6_KickPushesAgain: after a kick the next build pushes the table although no name changed (dnsdist restarted and lost it).
+func TestEngine_QDNS6_KickPushesAgain(t *testing.T) {
+	r, p := newLiveRig(t)
+	ctx := context.Background()
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if p.pushes != 1 {
+		t.Fatalf("pushes %d", p.pushes)
+	}
+	if resp := Handle(ctx, r.e, Request{Cmd: "kick"}); !resp.OK {
+		t.Fatalf("%+v", resp)
+	}
+	r.e.Tick(ctx)
+	if p.pushes != 1 {
+		t.Fatal("pushed before the debounce")
+	}
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if p.pushes != 2 || len(p.last) != 1 {
+		t.Fatalf("pushes %d table %+v", p.pushes, p.last)
+	}
+}

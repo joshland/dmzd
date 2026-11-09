@@ -232,6 +232,18 @@ func (e *Engine) ScheduleCountCheck() {
 	e.poke()
 }
 
+// Kick makes the next build push the table to dnsdist even though no name changed: dnsdist has just (re)started and holds none (Q-DNS-6). It returns at once;
+// the push happens on the loop, after the usual short debounce.
+func (e *Engine) Kick() {
+	e.mu.Lock()
+	e.pushed = false
+	if e.rebuildDue.IsZero() {
+		e.rebuildDue = e.clk.Now().Add(e.cfg.Debounce)
+	}
+	e.mu.Unlock()
+	e.poke()
+}
+
 // SetForward sets what happens to the events this node's own Kea hook delivers (Q-DNS-6): the daemon hands them to the peer through the API. nil: nothing.
 func (e *Engine) SetForward(f func([]Event)) {
 	e.mu.Lock()

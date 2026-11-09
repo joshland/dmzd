@@ -14,7 +14,11 @@ import (
 const (
 	leasedUnit    = "/etc/systemd/system/dmz-dnsnames.service"
 	leasedService = "dmz-dnsnames.service"
-	leasedBin     = "/usr/bin/dmzd"
+	// leasedDnsdistDropin runs `dmzd dns-kick` after every start of dnsdist, a restart after a crash included (Q-DNS-6): dnsdist then holds no lease names until
+	// the names daemon pushes them. A separate drop-in: the formula's dnsdist drop-in (dmz-logns.conf) stays byte for byte.
+	leasedDnsdistDropin     = "/etc/systemd/system/dnsdist.service.d/dmz-names.conf"
+	leasedDnsdistDropinText = "[Service]\nExecStartPost=-" + leasedBin + " dns-kick\n"
+	leasedBin               = "/usr/bin/dmzd"
 )
 
 func init() { Register("leased", renderLeased) }
@@ -37,7 +41,6 @@ const leasedUnitText = `[Unit]
 Description=dmzd lease names for dnsdist (R-DNSN-1)
 Wants=kea-dhcp4.service
 After=kea-dhcp4.service dnsdist.service
-PartOf=dnsdist.service
 
 [Service]
 Type=simple
@@ -61,7 +64,7 @@ func renderLeased(m *model.Model, p *plan.Plan) {
 	if !m.V2 {
 		return
 	}
-	p.Own(paths.LeasedJSON, paths.KeaHookScript, leasedUnit)
+	p.Own(paths.LeasedJSON, paths.KeaHookScript, leasedUnit, leasedDnsdistDropin)
 	if !leasedActive(m) {
 		p.AddService(leasedService, "dns", false, "stopped")
 		return
@@ -69,5 +72,6 @@ func renderLeased(m *model.Model, p *plan.Plan) {
 	p.AddFile(paths.LeasedJSON, leasezones.FromModel(m).JSON(), plan.Component("dns"), plan.Notify("reload dmz-dnsnames"))
 	p.AddFile(paths.KeaHookScript, leasedHookScript, plan.Component("dns"), plan.Mode(0o755))
 	p.AddFile(leasedUnit, leasedUnitText, plan.Component("dns"), plan.Notify("daemon-reload", "restart dmz-dnsnames"))
+	p.AddFile(leasedDnsdistDropin, leasedDnsdistDropinText, plan.Component("dns"), plan.Notify("daemon-reload"))
 	p.AddService(leasedService, "dns", true, "started")
 }

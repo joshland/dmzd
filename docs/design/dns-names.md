@@ -92,8 +92,10 @@ LEASED-SPEC section 9 and 10. Then the daemon, with the Zig cases as the oracle.
 - The daemon does not write `dns-leases.lua` and does not make dnsdist re-read its data file. After a change it pushes the whole name table over dnsdist's
   console: `dmzLeasesBegin()`, `dmzLeasesAdd({...})` in chunks of 600 names, `dmzLeasesCommit()` (the Lua is `dnsdistLiveLua`, added to `dnsdist.conf` only for a
   v2 document that registers lease names; every other document renders the formula's file byte for byte). Only the commit swaps the names in.
-- `dmzReload()` (an apply) keeps the pushed names. After a dnsdist restart there are none until the daemon pushes again: the unit is `PartOf=dnsdist.service`, so
-  a restart of dnsdist restarts the daemon, whose start-up reconcile pushes the table. The first build after a start always pushes.
+- `dmzReload()` (an apply) keeps the pushed names. After a dnsdist (re)start there are none until the daemon pushes again: dnsdist's drop-in
+  `dmz-names.conf` runs `dmzd dns-kick` as `ExecStartPost=` after EVERY start of dnsdist, a restart after a crash included (dnsdist is Type=notify, so its console
+  is up). The kick returns at once and the daemon pushes after the debounce; with no daemon running yet (boot) it only says so, and the daemon's first build pushes.
+  If the daemon crashes, systemd restarts it and its first build pushes.
 - Steady-state disk writes of the daemon are the ledger appends only.
 
 ## Events from other places (Q-DNS-6, 1.26.0)

@@ -31,7 +31,7 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd proxy --scope S --name N | dmzd dns-names | dmzd --version")
+		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd proxy --scope S --name N | dmzd dns-names | dmzd dns-kick | dmzd --version")
 		return 2
 	}
 	switch args[0] {
@@ -46,6 +46,8 @@ func run(args []string, stdout, stderr *os.File) int {
 		return cmdDNSNames(stderr)
 	case "dns-hook":
 		return cmdDNSHook(args[1:], stderr)
+	case "dns-kick":
+		return cmdDNSKick(stderr)
 	case "token":
 		return cmdToken(args[1:], stdout, stderr)
 	case "proxy":
@@ -263,6 +265,16 @@ func cmdDNSNames(stderr *os.File) int {
 	o.Logf = func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) }
 	if err := dnsnames.Run(ctx, o); err != nil {
 		fmt.Fprintf(stderr, "dmzd dns-names: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// cmdDNSKick is what dnsdist's ExecStartPost runs (Q-DNS-6): dnsdist has just started or been restarted after a crash and holds no lease names, so the names
+// daemon is asked to push its table. It returns at once and never holds up dnsdist's start: with no daemon running yet (boot) it only says so.
+func cmdDNSKick(stderr *os.File) int {
+	if _, err := dnsnames.Call(dnsnames.DefaultRunOptions().Socket, dnsnames.Request{Cmd: "kick"}, 2*time.Second); err != nil {
+		fmt.Fprintf(stderr, "dmzd dns-kick: %v\n", err)
 		return 1
 	}
 	return 0

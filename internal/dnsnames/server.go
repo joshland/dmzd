@@ -19,7 +19,7 @@ import (
 
 // Request is one line from a client.
 type Request struct {
-	Cmd    string  `json:"cmd"` // event | status | leases | reconcile | reload
+	Cmd    string  `json:"cmd"` // event | status | leases | reconcile | reload | kick
 	Events []Event `json:"events,omitempty"`
 	Reason string  `json:"reason,omitempty"` // for reconcile: why (vrrp, ha-state, operator)
 	Remote bool    `json:"remote,omitempty"` // for event: the events come from the peer or an external DHCP server through the API, so they are not forwarded again
@@ -59,6 +59,9 @@ func Handle(ctx context.Context, e *Engine, rq Request) Response {
 		if err := e.Reconcile(ctx, reason); err != nil {
 			return Response{Error: err.Error()}
 		}
+		return Response{OK: true}
+	case "kick": // dnsdist (re)started: push the table again
+		e.Kick()
 		return Response{OK: true}
 	case "reload":
 		if err := e.ReloadNow(ctx); err != nil {
