@@ -975,6 +975,16 @@ def d_end(ctx):
     t = ctx.t
     L.sh("systemctl start kea-dhcp4 dnsdist 2>/dev/null")
     t.rec("final.services", "PASS" if W.svc("dnsdist") and W.svc(NAMES_UNIT) else "FAIL", f"{ctx.node}: dnsdist and {NAMES_UNIT} active")
+    # Q-DNS-6 / R-DNSN-10: the measurement the limits are tuned from (MemoryHigh 24M, MemoryMax 48M are starting values). Recorded, judged only against the hard limit.
+    rc, out = L.sh(f"systemctl show {NAMES_UNIT} -p MemoryCurrent -p MemoryPeak -p CPUUsageNSec -p NRestarts -p ActiveEnterTimestamp")
+    kv = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+    def num(k):
+        v = kv.get(k, "")
+        return int(v) if v.isdigit() else None
+    peak, cur, cpu = num("MemoryPeak"), num("MemoryCurrent"), num("CPUUsageNSec")
+    mb = lambda v: "?" if v is None else f"{v / 1048576:.1f} MiB"
+    t.rec("final.names-footprint", "PASS" if peak is None or peak <= 48 * 1048576 else "FAIL",
+          f"R-DNSN-10 {ctx.node}: {NAMES_UNIT} memory now {mb(cur)}, peak {mb(peak)} (limit 48 MiB), cpu {'?' if cpu is None else f'{cpu / 1e9:.2f} s'} since {kv.get('ActiveEnterTimestamp', '?')}, restarts {kv.get('NRestarts', '?')}")
 
 
 def blocks(sa=None):
