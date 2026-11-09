@@ -52,7 +52,7 @@ A key repeated in one mapping is not an error: the last occurrence wins.
   `dns.overrides.zones[].zone: null` validate and resolve to the name `none.`; `match: {name: null}` validates and matches nothing (bug, see the
   report); elsewhere `'None'` fails the check with that key's usual error (`'None' does not appear to be an IPv4 or IPv6 address`).
 
-The JSON Schema refuses null for every key (stricter on purpose; whether dmzd keeps the lenient behaviour is an open question for the owner).
+The JSON Schema refuses null for every key (decided: Q-CFG-2, reaffirmed Q-CFG-6; null is an error at every key).
 
 **R-CFG-4** (built) Types:
 

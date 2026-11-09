@@ -769,7 +769,7 @@ bytes`): see [shared-wan.md](shared-wan.md).
 
 ### 6.1 Quirks that are in the goldens
 
-- A multi-LAN pinhole (`firewall.inbound[].to`) into any zone but zone 0 is refused (R-VAL-367; case multi-link-zones). Kept as built; see the open questions.
+- A multi-LAN pinhole (`firewall.inbound[].to`) into any zone but zone 0 is refused (R-VAL-367; case multi-link-zones). Kept as built; Q-VAL-3 decided to check every zone and Q-VAL-10 asks to carry that out.
 - `ha.wan` that is not a mapping suppresses R-VAL-152 (case sw-wan-not-mapping).
 - `ha.enabled` is tested for truthiness, not for a boolean: `enabled: "no"` turns HA on; only absent/null gives R-VAL-202.
 - `firewall.lan_to_local: []` counts as `[ssh]` for the lock-out check (R-VAL-368) and for R-VAL-397.
