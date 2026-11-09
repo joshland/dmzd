@@ -754,6 +754,14 @@ class PhaseN(unittest.TestCase):
         self.assertEqual([b.name for b in suite_n.blocks(True)][:3], ["sw0", "fixture", "apply"])
         self.assertEqual([b.name for b in suite_n.blocks(False)][:2], ["gate0", "apply"])
 
+    def test_standby_route_judge_RSW35(self):
+        import suite_n
+        ok = "default via 192.168.17.1 dev ens19 metric 2000\ndefault via 10.77.2.1 dev ens18 proto dhcp metric 100\n"
+        self.assertTrue(suite_n.standby_route(ok, "192.168.17.1")[0])
+        self.assertFalse(suite_n.standby_route("default via 10.77.2.1 dev ens18 metric 100\n", "192.168.17.1")[0])
+        self.assertFalse(suite_n.standby_route("default via 192.168.17.10 dev ens19 metric 2000\n", "192.168.17.1")[0])  # another address that merely starts like the VIP
+        self.assertIn("n10", [b.name for b in suite_n.blocks(True)])
+
     @staticmethod
     def sa_workflow():
         old = (genwf.PROFILE, genwf.COORD_ADDR)

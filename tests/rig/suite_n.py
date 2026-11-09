@@ -15,6 +15,7 @@ Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
     N7  v2 NAT and routes (R-NAT-1..3, R-RT-1..2): a forward with `from`, an SNAT `to`, a kept source port, a route through the LAN client (rig-1 and rig-2; rig-sa: route only)
     N8  remote CLI (Q-REMOTE-1): `dmzctl --host` through forced-command keys of scope read and plan, the refusal text, the audit log (SKIP without sshd and dmzd serve)
     N9  `dmzd-tools` (Q-PKG-4): the packaging says dmzd depends on dmzd-tools and the tools package on openssh only; with staged packages it installs alone on cliw
+    N10 the standby's default route (R-SW-35, Q-HA-4; rig-sa only): the BACKUP has `default via <VIP> metric 2000`, the MASTER has none
 
 Block ids: gate0 sw0 fixture apply sw1 haup clients dnsup settle n1 n2-pre n2-lease n2-mid n2-renew n2-hash n3-static n3-dup n3-check n4-pre n4-probe n4-fail n4-after n4-back
 n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 final.
@@ -938,6 +939,29 @@ def n9(ctx):
         L.sh("pacman -R --noconfirm dmzd-tools", timeout=120)
 
 
+# ------------------------------------------------------------------ N10: the standby's default route (R-SW-35, Q-HA-4; shared-ha only)
+def standby_route(text, vip):
+    """(has the standby route, the default routes seen): `default via <vip> ... metric 2000`."""
+    rows = [l.strip() for l in text.splitlines() if l.strip().startswith("default")]
+    return any(f"via {vip} " in r + " " and "metric 2000" in r for r in rows), rows
+
+
+def n10(ctx):
+    t = ctx.t
+    if not SA:
+        return
+    want = "MASTER" if ctx.node == "hosta" else "BACKUP"
+    st = B.wait_state(ctx.dut, want, 90)
+    rc, out = L.sh("ip -4 route show default")
+    has, rows = standby_route(out, LAN)
+    if st == "BACKUP":
+        t.rec("N10.standby-route", "PASS" if has else "FAIL", f"R-SW-35: {ctx.node} is BACKUP and has default via {LAN} metric 2000: {rows}")
+    elif st == "MASTER":
+        t.rec("N10.master-no-standby-route", "PASS" if not has else "FAIL", f"R-SW-35: {ctx.node} is MASTER and has no default via the VIP: {rows}")
+    else:
+        t.rec("N10.state", "FAIL", f"{ctx.node} is {st}, want {want}")
+
+
 # ------------------------------------------------------------------ the end
 def c_end(ctx):
     """The LAN client: the leases of the phase are released."""
@@ -1005,6 +1029,7 @@ def blocks(sa=None):
         G("n8-audit", {"hosta": n8_audit}, 60),
         G("n8-clean", {"hosta": n8_clean, "cliw": n8_clean}, 60),
         G("n9", {"cliw": n9}, 420),
+        G("n10", pair(n10), 180),
         G("final", {"hosta": d_end, "hostb": d_end, "cli1": c_end}, 120),
     ]
     if sa:                                                              # the sa rig has no hostc and cli2
