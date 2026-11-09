@@ -1,5 +1,7 @@
 # dmzd
 
+OpenCode reads [AGENTS.md](AGENTS.md), not this file. Keep the two in step: a rule change lands in both in the same commit.
+
 dmzd is the Go rebuild of the dmz firewall formula (an Ansible + Python formula for Arch Linux, in `../dmz-formula`). One daemon, `dmzd`, renders and applies a
 firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmz-witness` the optional HA lease witness. Licence: GPL-2.0-only.
 

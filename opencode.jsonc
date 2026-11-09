@@ -1,0 +1,33 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Port of .claude/settings.json. Last matching rule wins.
+  // Shell is ask-by-default; the allow list is the Claude one.
+  // git push stays ask: CLAUDE.md requires the owner's approval and a push budget.
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "go build *", "effect": "allow" },
+    { "action": "shell", "resource": "go test *", "effect": "allow" },
+    { "action": "shell", "resource": "go vet *", "effect": "allow" },
+    { "action": "shell", "resource": "go run *", "effect": "allow" },
+    { "action": "shell", "resource": "go tool *", "effect": "allow" },
+    { "action": "shell", "resource": "go mod tidy *", "effect": "allow" },
+    { "action": "shell", "resource": "go list *", "effect": "allow" },
+    { "action": "shell", "resource": "go env *", "effect": "allow" },
+    { "action": "shell", "resource": "go version *", "effect": "allow" },
+    { "action": "shell", "resource": "gofmt *", "effect": "allow" },
+    { "action": "shell", "resource": "make check *", "effect": "allow" },
+    { "action": "shell", "resource": "make test *", "effect": "allow" },
+    { "action": "shell", "resource": "make build *", "effect": "allow" },
+    { "action": "shell", "resource": "make golden *", "effect": "allow" },
+    { "action": "shell", "resource": "python3 tools/pyref.py *", "effect": "allow" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "git add *", "effect": "allow" },
+    { "action": "shell", "resource": "git commit *", "effect": "allow" },
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "edit", "resource": "reference/**", "effect": "deny" },
+    { "action": "edit", "resource": "**/reference/**", "effect": "deny" }
+  ]
+}
