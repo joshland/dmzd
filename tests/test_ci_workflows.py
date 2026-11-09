@@ -200,10 +200,12 @@ class Workflows(unittest.TestCase):
             self.assertEqual(r.returncode, 0, s + r.stderr)
             self.assertIn("SPDX-License-Identifier: GPL-2.0-only", open(p).read().split("\n", 3)[1])
 
-    def test_regress_skips_only_the_known_tests(self):
+    def test_regress_skips_no_python_test(self):
+        """the tests that needed the formula or a rig-built dmzctl run on a clean checkout now (2026-11-09): nothing is ignored or deselected"""
         t = open(os.path.join(CI, "regress.sh")).read()
-        self.assertIn("--ignore=tests/test_rig_dmzd.py", t)
-        self.assertEqual(t.count("--deselect"), 2)
+        self.assertNotIn("--ignore", t)
+        self.assertNotIn("--deselect", t)
+        self.assertNotIn("testmap", t)
 
 
 class RunnerProbe(unittest.TestCase):

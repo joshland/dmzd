@@ -74,7 +74,7 @@ func (e *Engine) finalize(ctx context.Context) error {
 		}
 	}
 	var b strings.Builder
-	b.WriteString("# Managed by dmz-formula\n")
+	b.WriteString("# Managed by dmzd\n")
 	for _, r := range resolvers {
 		b.WriteString("nameserver " + r + "\n")
 	}

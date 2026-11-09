@@ -339,7 +339,7 @@ func fetch(url, user, password string) (string, error) {
 		return "", cli.Errorf("cannot reach the broker: %v", err)
 	}
 	req.SetBasicAuth(user, password)
-	req.Header.Set("User-Agent", "dmz-formula")
+	req.Header.Set("User-Agent", "dmzd")
 	cl := &http.Client{Timeout: 20 * time.Second, CheckRedirect: noRedirect}
 	resp, err := cl.Do(req)
 	if err != nil {

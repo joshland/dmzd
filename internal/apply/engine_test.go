@@ -421,7 +421,7 @@ func TestResolvConf_RAPPLY40(t *testing.T) {
 	e, fsys, run := newEnv(t, &plan.Plan{}, x, func(o *Options) { o.ManageResolvConf = true })
 	fsys.Put("/etc/resolv.conf", "old", 0o644)
 	apply(t, e)
-	if c, _ := fsys.Content("/etc/resolv.conf"); c != "# Managed by dmz-formula\nnameserver 9.9.9.9\nnameserver 1.1.1.1\n" {
+	if c, _ := fsys.Content("/etc/resolv.conf"); c != "# Managed by dmzd\nnameserver 9.9.9.9\nnameserver 1.1.1.1\n" {
 		t.Errorf("resolv.conf = %q", c)
 	}
 	if len(run.Ran("disable systemd-resolved.service")) != 0 && len(run.Ran("is-enabled systemd-resolved")) == 0 {
@@ -432,7 +432,7 @@ func TestResolvConf_RAPPLY40(t *testing.T) {
 	fsys.Put("/etc/resolv.conf", "old", 0o644)
 	run.On(`^systemctl is-active dnsdist`, Result{Stdout: "active\n"})
 	apply(t, e)
-	if c, _ := fsys.Content("/etc/resolv.conf"); c != "# Managed by dmz-formula\nnameserver 127.0.0.1\n" {
+	if c, _ := fsys.Content("/etc/resolv.conf"); c != "# Managed by dmzd\nnameserver 127.0.0.1\n" {
 		t.Errorf("resolv.conf with dnsdist = %q", c)
 	}
 	e, fsys, _ = newEnv(t, &plan.Plan{}, Extras{DNSEnabled: true}, func(o *Options) { o.ManageResolvConf = true })

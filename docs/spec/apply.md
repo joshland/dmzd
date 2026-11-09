@@ -361,7 +361,7 @@ owned and is never removed.
 - resolver list: with `dns_enabled`: `[127.0.0.1]` when manage services, not in check mode, and `systemctl is-active dnsdist.service` prints
   `active`, else empty; without `dns_enabled`: `wan_dns`.
 - list non-empty and manage services: `systemd-resolved.service` disabled and stopped (a missing unit is not an error).
-- list non-empty: `/etc/resolv.conf` replaced (a symlink there becomes a regular file), mode 0644, content `# Managed by dmz-formula\n`
+- list non-empty: `/etc/resolv.conf` replaced (a symlink there becomes a regular file), mode 0644, content `# Managed by dmzd\n`
   then `nameserver <a>\n` per address in order. Empty list: `/etc/resolv.conf` and resolved are left alone.
 
 ## 12.10 Stale files
