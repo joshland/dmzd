@@ -151,8 +151,11 @@ func (s *Service) Confirm(ctx context.Context, id string) error {
 		if err := os.WriteFile(tmp, doc, 0o640); err != nil {
 			return fmt.Errorf("confirmed, but the document could not be saved: %w", err)
 		}
-		return os.Rename(tmp, s.ConfigPath)
+		if err := os.Rename(tmp, s.ConfigPath); err != nil {
+			return err
+		}
 	}
+	go s.NotifyPeerKeys(context.Background()) // Q-HA-8: the primary tells the backup to pull; a no-op on every other node
 	return nil
 }
 

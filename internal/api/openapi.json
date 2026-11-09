@@ -236,6 +236,37 @@
         }
       }
     },
+    "/v1/keys/tunnels": {
+      "get": {
+        "summary": "an HA node serves the key pairs (private and public) of its site-to-site and road-warrior tunnels to its peer (Q-HA-8: the backup pulls the primary's); never cached",
+        "x-scope": "apply",
+        "responses": {
+          "200": {
+            "description": "{tunnels: [{name, namespace, private, public}]}"
+          },
+          "409": {
+            "description": "this node is not an HA node"
+          }
+        }
+      }
+    },
+    "/v1/keys/sync": {
+      "post": {
+        "summary": "the backup pulls the primary's tunnel keys now and writes the ones it has none for; a different key of its own is a conflict and is not overwritten",
+        "x-scope": "apply",
+        "responses": {
+          "200": {
+            "description": "{written, unchanged, skipped}"
+          },
+          "409": {
+            "description": "this node holds a different key for a tunnel: nothing overwritten"
+          },
+          "502": {
+            "description": "the peer is not reachable or this node is not a backup"
+          }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "summary": "Prometheus text format: links, conntrack, services, nft counters, HA state, WireGuard handshakes, pending apply, alerts (dmz_alert_firing)",

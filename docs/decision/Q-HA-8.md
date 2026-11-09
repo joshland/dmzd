@@ -62,10 +62,10 @@ These follow from the decision and the existing design (docs/design/overlay-api-
 
 ## Actions
 
-- [ ] dmzd: an API endpoint on the primary that returns the s2s and road-warrior tunnel keys (private and public) to the backup, over the pinned overlay, with an
+- [x] (1.28.0) dmzd: an API endpoint on the primary that returns the s2s and road-warrior tunnel keys (private and public) to the backup, over the pinned overlay, with an
       apply-scope token. Spec it in overlay-api-v2.md S2b.
-- [ ] dmzd: the backup pulls and writes the keys (mode 0600, root-owned) and reloads the tunnel; a mismatch raises the alert of the conflict rule above.
-- [ ] dmzd: the sync runs after each apply on the primary and on a timer on the backup; it is off when the admin overlay is off, and then the old manual path stays.
-- [ ] Tests: unit tests for the conflict rule and the pull; a rig phase in the integration mesh (tests/rig/mesh.py) that rotates one s2s key on the primary and
+- [x] (1.28.0) dmzd: the backup pulls and writes the keys (mode 0600, root-owned) and reloads the tunnel; a mismatch raises the alert of the conflict rule above.
+- [x] (1.28.0, changed: no timer; the primary notifies after a confirmed change, the backup pulls at its API start and on request) dmzd: the sync runs after each apply on the primary and on a timer on the backup; it is off when the admin overlay is off, and then the old manual path stays.
+- [ ] (unit tests done, 1.28.0; the rig phase is open) Tests: unit tests for the conflict rule and the pull; a rig phase in the integration mesh (tests/rig/mesh.py) that rotates one s2s key on the primary and
       checks the backup's handshake after a failover.
-- [ ] docs/DEVIATIONS.md row when it lands (a dmzd-only behaviour).
+- [x] docs/DEVIATIONS.md row when it lands (a dmzd-only behaviour).

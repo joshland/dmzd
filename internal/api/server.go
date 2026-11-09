@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
@@ -205,6 +206,29 @@ func Handler(s *Service) http.Handler {
 			return
 		}
 		reply(w, 200, map[string]any{"forwarded": len(req.Events)})
+	})
+	// Q-HA-8: the backup pulls the primary's tunnel keys; the primary asks it to pull after a confirmed change.
+	mux.HandleFunc("GET /v1/keys/tunnels", func(w http.ResponseWriter, r *http.Request) {
+		out, err := s.TunnelKeysOut()
+		if err != nil {
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		reply(w, 200, out)
+	})
+	mux.HandleFunc("POST /v1/keys/sync", func(w http.ResponseWriter, r *http.Request) {
+		res, err := s.PullTunnelKeys(r.Context())
+		switch {
+		case err != nil && res == nil:
+			reply(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		case err != nil:
+			reply(w, http.StatusInternalServerError, map[string]any{"error": err.Error(), "result": res})
+		case len(res.Conflicts) > 0:
+			reply(w, http.StatusConflict, map[string]any{"error": "this node holds a different key for: " + strings.Join(res.Conflicts, ", ") + "; nothing was overwritten", "result": res})
+		default:
+			reply(w, 200, res)
+		}
 	})
 	ui := http.StripPrefix("/ui/", http.FileServerFS(UI()))
 	mux.HandleFunc("GET /ui/", func(w http.ResponseWriter, r *http.Request) {

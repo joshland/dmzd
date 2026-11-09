@@ -183,12 +183,17 @@ refuses a mismatch; that is not built (its Actions are open).
 **R-HA-20** (built; TestHA_RHA9_QHA6_SiteGate, TestHAGate_RHA9_QHA6; rig X; Q-HA-6) In a schema v2 document with HA, a site-to-site peer that has an `endpoint` shall be held by the VRRP MASTER only: the BACKUP, FAULT and STOP node keeps it out of the
 tunnel, so the partner never follows the backup's address (`ha_gated` peers are configured only while the node is MASTER). The formula does not do this; every v1 document and every reference render is unchanged.
 
-**R-HA-21** (built, gap; TestPublicKeyDigests; rig X (a lab copy of the keys); Q-HA-3, Q-HA-8) Each node shall serve the SHA-256 digest of every tunnel's **public** key (`GET /v1/keys/public`, read scope) and compare them with its peer's;
-a difference raises AL-HA-11, the private key never leaves the node ([peer-sync](../contracts/peer-sync.md)). **Gap (planned):** Q-HA-8 decides that the site-to-site and road-warrior tunnel keys are synced automatically between the nodes
-over the admin overlay (the overlay's own keys stay rotated by hand); that sync is not built (all its Actions are open), so an operator copies `/etc/dmz/wg` to the peer, as the formula does and as the rig does in a lab shortcut.
+**R-HA-21** (built; TestTunnelKeys_RHA21_ServedByAnHANodeOnly, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope, TestTunnelKeys_RHA21_PrimaryNotifiesAfterAChange,
+TestTunnelKeys_RHA21_SyncEndpointReportsAConflict, TestPublicKeyDigests; rig X (still a lab copy of the keys: the rig phase for the sync is open); Q-HA-3, Q-HA-8) The site-to-site and road-warrior tunnel keys shall be kept equal between the HA nodes
+automatically ([peer-sync](../contracts/peer-sync.md)): the **backup** (`ha.role: secondary`) pulls the **primary**'s key pairs over the admin overlay's pinned, authenticated API (`GET /v1/keys/tunnels`, apply scope: it serves private keys) and writes
+the ones it has none for (private 0600, public 0644, root), then reloads that namespace's tunnels. It shall **never overwrite** a different private key of its own: that tunnel is a conflict, reported (HTTP 409 naming it, and AL-HA-11 from
+the public-key digest comparison), and the operator decides. The pull happens when the backup's API starts, when the primary asks (`POST /v1/keys/sync`, which the primary calls after a confirmed change), and on request; there is no timer. The
+overlay's own node keys are not synced: they are rotated by hand. Every key from the peer is checked for the WireGuard form and the tunnel name, never the peer's path, picks the directory. **Gap:** the rig phase that rotates a key on the primary and checks
+the backup's handshake after a failover (Q-HA-8's last test action) is not written; until then the sync is verified by unit tests only.
 
-**R-HA-22** (built, gap; Q-HA-2, Q-HA-1) With HA, `preempt: false` keeps the maintenance weight at -80 (Q-HA-1; R-HA-6). **Gap:** Q-HA-2 decides that HA with `wan.mode: bird` is refused until it is rig-tested; the validator today
-accepts it without `ha.vip.wan` (R-BGP-9 in the formula spec says it is untested).
+**R-HA-22** (built; TestHA_RHA22_QHA2_BirdWanRefusedInV2; Q-HA-1, Q-HA-2, Q-SCOPE-1) With HA, `preempt: false` keeps the maintenance weight at -80 (Q-HA-1; R-HA-6). HA with `wan.mode: bird` shall be refused in a **schema 2** document
+(`wan.mode: HA with a bird WAN is not supported yet: it has never been rig-tested (Q-HA-2), use a static WAN or ha.wan.shared`) because it has never run on the rig; **schema 1 still accepts it**, so the formula's reference example (golden
+`gateway-bird-ha`) stays valid and parity holds (a DEVIATIONS row). The refusal is lifted when a rig run passes.
 
 **R-HA-23** (built; rig L, W; Q-HA-4, Q-HA-5, Q-HA-9, Q-HA-10) The shared-WAN pivots, the standby's default route via `ha.vip.lan` (metric 2000), the guard's control socket and its generation counter, the link-local transport
 (`ha.link.mode: linklocal`) and the pairing of the nodes (`dmzctl ha pair`, `dmzctl bootstrap`) are specified with the shared WAN in the formula's `11-shared-wan.md` (R-SW-n), with dmzd's changes in `docs/design/ha-linklocal.md` and

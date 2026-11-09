@@ -161,6 +161,8 @@ func needScope(method, path string) string {
 	switch {
 	case path == "/v1/dns/events":
 		return EventsScope
+	case path == "/v1/keys/tunnels" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: apply scope, over the pinned overlay (Q-HA-8)
+		return "apply"
 	case path == "/v1/dns/forward": // this node's names daemon, over the root-only unix socket, asks for its events to go to the peer
 		return "apply"
 	case path == "/v1/alerts/ack":

@@ -1,6 +1,6 @@
 # Contract: configuration and key sync between the HA nodes
 
-**Status:** built for the configuration sync and the key digests; the automatic tunnel-key sync is planned (Q-HA-8). Component spec: [../spec/ha.md](../spec/ha.md) R-HA-18, R-HA-21.
+**Status:** built (the configuration sync, the key digests and, since 1.28.0, the tunnel-key sync of Q-HA-8; its rig phase is open). Component spec: [../spec/ha.md](../spec/ha.md) R-HA-18, R-HA-21.
 
 ## 1. Parties and direction
 
@@ -14,6 +14,8 @@ The two nodes of an HA pair, through each other's API (`dmzd serve`), over the a
 | `POST /v1/sync/apply` | apply | apply them on the peer under the rollback timer and save them at the confirm |
 | `POST /v1/sync/push` | apply | on the caller: do the four steps below against its peer |
 | `GET /v1/keys/public` | read | SHA-256 of each tunnel's public key, by tunnel name |
+| `GET /v1/keys/tunnels` | apply | **the primary serves the key pairs (private and public) of its site-to-site and road-warrior tunnels**: `{"tunnels": [{name, namespace, private, public}]}`; only an HA node answers; `Cache-Control: no-store` |
+| `POST /v1/keys/sync` | apply | the receiver (the backup) pulls the primary's keys now; the primary calls this after a confirmed change |
 
 ## 2. Transport and authority
 
@@ -32,11 +34,15 @@ Applying the same sections twice changes nothing. There is no merge: the pushed 
 
 **Compare:** `dmzctl doctor` and the status call compare digests of the shared sections and the zone keys; a difference raises AL-HA-14 (defect) naming the zone and the key. A differing `address` of a zone is not a difference (it is a node-own key).
 
-**Key digests:** each node serves the digests of its tunnels' public keys; the peer compares and raises AL-HA-11 on a difference. The private keys are not served.
+**Key digests:** each node serves the digests of its tunnels' public keys; the peer compares and raises AL-HA-11 on a difference.
+
+**Tunnel keys (Q-HA-8 option C):** the direction is fixed: the **backup** (`ha.role: secondary`) pulls the **primary**'s keys; the primary never pulls (the call is refused). For each tunnel the peer serves: the tunnel must be in this node's own document (the tunnel name, never a path from the peer,
+picks `/etc/dmz/wg/<name>/`), both keys must have the WireGuard form (43 base64 characters and `=`); a tunnel with no key here is **written** (private 0600, public 0644, atomic, root) and its namespace is reloaded (`systemctl reload-or-restart dmz-vpn@<ns>`); an equal key is unchanged; a **different** private key
+is a **conflict**: nothing is written, the call answers 409 naming the tunnels, and AL-HA-11 raises from the digests. The overlay's own node keys are not part of it. The pull runs when the backup's API starts, on `POST /v1/keys/sync`, and the primary sends that after every confirmed change; there is no timer.
 
 ## 5. Failure behaviour
 
-An unreachable peer is an error naming it; nothing is applied locally by a failed push. A certificate that does not match the pin is a hard error. The rollback timer on the peer covers a push that cuts the peer off. When the peer cannot be reached or no peer is configured, `dmzctl doctor` reports a warning that the zone keys were not compared; it raises no AL-HA-14.
+An unreachable peer is an error naming it; nothing is applied locally by a failed push or a failed key pull (the keys already written stay: each tunnel is atomic). The primary's notice after a change is best effort and silent: the backup also pulls at its start and on request. A certificate that does not match the pin is a hard error. The rollback timer on the peer covers a push that cuts the peer off. When the peer cannot be reached or no peer is configured, `dmzctl doctor` reports a warning that the zone keys were not compared; it raises no AL-HA-14.
 
 ## 6. Versioning
 
@@ -44,4 +50,4 @@ An unreachable peer is an error naming it; nothing is applied locally by a faile
 
 ## 7. Tests
 
-TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).
+TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope, TestTunnelKeys_RHA21_SyncEndpointReportsAConflict; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).

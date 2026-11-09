@@ -3,6 +3,7 @@
 package validate
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -78,5 +79,28 @@ func TestHALink_QHA9_Overlay(t *testing.T) {
 				t.Errorf("want %q, got:\n%s", tc.want, got)
 			}
 		})
+	}
+}
+
+// R-HA-22, Q-HA-2: HA with a bird WAN is refused in a schema 2 document; the formula's schema 1 reference (golden gateway-bird-ha) stays valid.
+func TestHA_RHA22_QHA2_BirdWanRefusedInV2(t *testing.T) {
+	b, err := os.ReadFile("../../reference/examples/gateway-bird-ha.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := Validate(doc); len(errs) != 0 {
+		t.Fatalf("the schema 1 reference is refused: %v", errs)
+	}
+	doc2, err := config.Parse(append(append([]byte{}, b...), []byte("\nschema_version: 2\n")...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(Validate(doc2), "; ")
+	if !strings.Contains(got, "wan.mode: HA with a bird WAN is not supported yet") {
+		t.Fatalf("a schema 2 HA bird WAN is accepted: %q", got)
 	}
 }

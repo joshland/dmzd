@@ -85,6 +85,11 @@ func (r *run) checkHA() {
 		if truthy(get(vip, "wan")) {
 			r.err("ha.vip.wan", "not used when wan.mode is 'bird'")
 		}
+		// R-HA-22, Q-HA-2, Q-SCOPE-1: HA with a bird WAN has never run on the rig (the gate only holds the dmz_* sessions, the operator's own WAN sessions announce from both
+		// nodes), so a schema 2 document is refused; schema 1 is the formula's reference (golden gateway-bird-ha) and stays accepted until a rig run passes.
+		if r.v2() {
+			r.err("wan.mode", "HA with a bird WAN is not supported yet: it has never been rig-tested (Q-HA-2), use a static WAN or ha.wan.shared")
+		}
 	case r.haShared:
 	default:
 		if r.wanDHCP {

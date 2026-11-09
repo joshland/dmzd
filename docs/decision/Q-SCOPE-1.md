@@ -36,5 +36,5 @@ Refuse HA with a bird WAN in validation (formula and dmzd), with an error golden
 
 ## Actions
 
-- [ ] Formula: the validation rule and an error golden (a deviation per Q-PAR-1)
-- [ ] `gateway-bird-ha` golden: keep the example valid (bird LAN only) or turn it into an error golden
+- [x] dmzd only (the formula is frozen): the validation rule for schema 2 documents (1.28.0, TestHA_RHA22_QHA2_BirdWanRefusedInV2); the formula's error golden is not added (reference/ is not edited)
+- [x] `gateway-bird-ha` stays valid (schema 1): parity; the refusal is for schema 2
