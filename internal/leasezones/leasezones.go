@@ -30,6 +30,7 @@ type Zone struct {
 type Table struct {
 	Version int      `json:"version"`
 	HA      bool     `json:"ha"`
+	Peer    bool     `json:"peer,omitempty"` // an HA peer's API is configured (admin.peer): this node's lease events are forwarded to it (Q-DNS-6)
 	Node    string   `json:"node,omitempty"` // fw-a (the HA primary) or fw-b: the source of the records this node's Kea grants (R-DNSN-1)
 	Zones   []Zone   `json:"zones"`
 	Fixed   []string `json:"fixed"`
@@ -47,7 +48,7 @@ func (t *Table) Registers() bool {
 
 // FromModel builds the table from the model. The fixed names are what the box answers itself: its own name, the reservations, the host overrides.
 func FromModel(m *model.Model) *Table {
-	t := &Table{Version: Version, HA: m.Ha != nil, Zones: []Zone{}, Fixed: []string{}}
+	t := &Table{Version: Version, HA: m.Ha != nil, Peer: m.Admin != nil && m.Admin.PeerAPI != nil, Zones: []Zone{}, Fixed: []string{}}
 	if m.Ha != nil {
 		t.Node = "fw-b"
 		if m.Ha.IsPrimary() {

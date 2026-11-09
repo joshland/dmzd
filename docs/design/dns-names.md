@@ -95,3 +95,31 @@ LEASED-SPEC section 9 and 10. Then the daemon, with the Zig cases as the oracle.
 - `dmzReload()` (an apply) keeps the pushed names. After a dnsdist restart there are none until the daemon pushes again: the unit is `PartOf=dnsdist.service`, so
   a restart of dnsdist restarts the daemon, whose start-up reconcile pushes the table. The first build after a start always pushes.
 - Steady-state disk writes of the daemon are the ledger appends only.
+
+## Events from other places (Q-DNS-6, 1.26.0)
+
+The lease event (`dnsnames.Event`: `event`, `address`, `hostname`, `mac`, `cltt`, `valid_lft`, `state`; a put or delete by address, so it is idempotent) is the one
+interface. It reaches a node's table from:
+
+| Source | How |
+|---|---|
+| this node's Kea | the `run_script` hook (`dmzd dns-hook`), as before |
+| an external DHCP server | its own hook posts the event to `POST /v1/dns/events` on the firewall's API, with a token of scope `events` |
+| the HA peer | the peer's names daemon forwards its hook events the same way (token of scope `apply` or higher: the admin.peer token) |
+
+`POST /v1/dns/events` takes `{"events": [...]}` (at most 2048; an unknown event type, an address that is not an IP address or an oversized host name is a 400). The API
+hands them to the local names daemon marked `remote`, so they are never forwarded again (no loops). The scope `events` is outside the read < plan < apply < admin
+ladder: it posts lease events and nothing else (create it with the token commands, scope `events`).
+
+Forwarding to the peer: with `admin.peer` configured the zone table carries `peer: true`; the daemon queues its own hook events (256 at most; more are dropped and
+counted, logged at most once a minute) and posts batches of up to 64 to its own API's unix socket (`POST /v1/dns/forward`), which holds the peer's address, certificate
+pin and token. Fire-and-forget: a lost event is repaired by the next reconcile. An external DHCP server that serves both firewalls posts to both (or to the VIP);
+duplicates change nothing.
+
+Example, in an external ISC Kea or dhcpd hook (any HTTP client works):
+
+    curl -sS --cacert firewall.pem -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+      -d '{"events":[{"event":"lease4_committed","address":"192.168.17.50","hostname":"printer","mac":"02:00:00:aa:bb:cc","valid_lft":3600}]}' \
+      https://firewall:PORT/v1/dns/events
+
+The firewall must run `dmzd serve` with its token listener (admin overlay), and the zone that registers the names must have `register_leases: true`.

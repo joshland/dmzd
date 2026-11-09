@@ -205,6 +205,37 @@
         }
       }
     },
+    "/v1/dns/events": {
+      "post": {
+        "summary": "lease events from an external DHCP server's hook or from the HA peer (the Kea hook's event form, at most 2048 per request); the names daemon applies them",
+        "x-scope": "events",
+        "responses": {
+          "200": {
+            "description": "accepted"
+          },
+          "400": {
+            "description": "an unknown event type, an address that is not an IP address, or too many events"
+          },
+          "502": {
+            "description": "the lease-names daemon is not reachable"
+          }
+        }
+      }
+    },
+    "/v1/dns/forward": {
+      "post": {
+        "summary": "this node's names daemon asks for its own lease events to be sent to the HA peer (POST /v1/dns/events there)",
+        "x-scope": "apply",
+        "responses": {
+          "200": {
+            "description": "forwarded"
+          },
+          "502": {
+            "description": "no peer is configured, or the peer did not accept them"
+          }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "summary": "Prometheus text format: links, conntrack, services, nft counters, HA state, WireGuard handshakes, pending apply, alerts (dmz_alert_firing)",

@@ -22,19 +22,20 @@ func (realClock) Now() time.Time { return time.Now() }
 
 // RunOptions of `dmzd dns-names`.
 type RunOptions struct {
-	Table  string // leased.json
-	Ledger string
-	Lua    string
-	Socket string
-	Client string // dnsdist console client file
-	HAFile string // the keepalived notify script's state file, polled for a VRRP transition
-	Logf   func(format string, args ...any)
+	Table     string // leased.json
+	Ledger    string
+	Lua       string
+	Socket    string
+	Client    string // dnsdist console client file
+	APISocket string // the dmzd API's unix socket (the peer forward goes through it)
+	HAFile    string // the keepalived notify script's state file, polled for a VRRP transition
+	Logf      func(format string, args ...any)
 }
 
 // DefaultRunOptions are the paths of the packaged system.
 func DefaultRunOptions() RunOptions {
 	return RunOptions{Table: paths.RP(paths.LeasedJSON), Ledger: paths.RP(paths.DNSNamesLedger), Lua: paths.RP(paths.DNSLeasesFile),
-		Socket: paths.RP(paths.DNSNamesSocket), Client: paths.RP(paths.DNSClientFile), HAFile: paths.RP(paths.HAStateFile)}
+		Socket: paths.RP(paths.DNSNamesSocket), Client: paths.RP(paths.DNSClientFile), APISocket: paths.RP("/run/dmz/dmzd.sock"), HAFile: paths.RP(paths.HAStateFile)}
 }
 
 // reloadTable re-reads leased.json when its bytes differ from the last read and gives the engine the new table; a bad file keeps the old one.
@@ -104,6 +105,9 @@ func Run(ctx context.Context, o RunOptions) error {
 	}
 	defer ln.Close()
 	go Serve(ctx, ln, e)
+	fw := &Forwarder{Socket: o.APISocket, Enabled: e.PeerOn, Logf: logf} // Q-DNS-6: this node's hook events go to the HA peer, if one is configured
+	e.SetForward(fw.Add)
+	go fw.Run(ctx)
 	_ = e.Reconcile(ctx, "start") // an unreachable Kea is retried by the safety net and the count check
 	logf("dns-names started: node=%s, %d records, table %s", node, led.Len(), e.Status().TableHash)
 

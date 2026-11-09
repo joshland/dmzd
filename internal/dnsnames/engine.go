@@ -140,8 +140,9 @@ type Engine struct {
 	clk    Clock
 	kea    KeaReader
 	rl     Reloader
-	pl     Pusher // set when Live: the table goes to dnsdist over the console
-	pushed bool   // the table was pushed at least once since the start (the first build always pushes: dnsdist may have restarted)
+	pl     Pusher        // set when Live: the table goes to dnsdist over the console
+	fwd    func([]Event) // see SetForward
+	pushed bool          // the table was pushed at least once since the start (the first build always pushes: dnsdist may have restarted)
 	ledger *Ledger
 	zt     *leasezones.Table
 
@@ -186,6 +187,29 @@ func New(cfg Config, clk Clock, kea KeaReader, rl Reloader, ledger *Ledger, zt *
 }
 
 func bytesHash(b []byte) string { return Hash([]leasezones.Name{{Name: string(b)}}) }
+
+// SetForward sets what happens to the events this node's own Kea hook delivers (Q-DNS-6): the daemon hands them to the peer through the API. nil: nothing.
+func (e *Engine) SetForward(f func([]Event)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.fwd = f
+}
+
+// PeerOn is true when the zone table says an HA peer's API is configured.
+func (e *Engine) PeerOn() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.zt != nil && e.zt.Peer
+}
+
+func (e *Engine) forward(evs []Event) {
+	e.mu.Lock()
+	f := e.fwd
+	e.mu.Unlock()
+	if f != nil && len(evs) > 0 {
+		f(evs)
+	}
+}
 
 // SetTable replaces the zone table (SIGHUP) and rebuilds.
 func (e *Engine) SetTable(zt *leasezones.Table) {

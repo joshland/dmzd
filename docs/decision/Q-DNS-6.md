@@ -50,6 +50,6 @@ Option B:
 
 - [x] Systemd limits and Go limits in the unit (a09ed90, 1.25.0); still to do: measure RSS on the rig and tune.
 - [x] Live dnsdist table over the console, repush when dnsdist restarts (the unit is PartOf dnsdist.service), `dmzctl dns leases --sync` asks the daemon (1.25.0). Changed from the decision text: there is NO cold-start names file (dnsdist reads /dev/null; a file left by an older version would resurrect stale names); for the moment between a dnsdist restart and the daemon's push the registering zones answer NXDOMAIN. Verify on the rig.
-- [ ] The `event` endpoint on the API (token, scope) and the peer forward; docs/design/dns-names.md.
+- [x] The `event` endpoint on the API (scope `events`) and the peer forward (1.26.0, docs/design/dns-names.md). To verify on the rig: N1/N8 need the admin overlay and the peer token, which the rig does not have yet.
 - [ ] `inotify` watch of the Kea lease directory with a debounced reconcile; a rig check (info line in phase N) that a replicated lease changes the standby's CSV, and how fast.
 - [ ] Drop the periodic drift check and safety net once the watch is proven; replace by the listed triggers.

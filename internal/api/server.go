@@ -173,6 +173,39 @@ func Handler(s *Service) http.Handler {
 		}
 		reply(w, 200, res)
 	})
+	// Q-DNS-6: lease events from an external DHCP server's hook (scope events) or from the HA peer; and, from this node's names daemon, the events to send to the peer.
+	mux.HandleFunc("POST /v1/dns/events", func(w http.ResponseWriter, r *http.Request) {
+		var req DNSEventsRequest
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request: " + err.Error()})
+			return
+		}
+		if err := s.DNSEvents(req.Events); err != nil {
+			code := http.StatusBadGateway
+			if checkDNSEvents(req.Events) != nil {
+				code = http.StatusBadRequest
+			}
+			reply(w, code, map[string]any{"error": err.Error()})
+			return
+		}
+		reply(w, 200, map[string]any{"accepted": len(req.Events)})
+	})
+	mux.HandleFunc("POST /v1/dns/forward", func(w http.ResponseWriter, r *http.Request) {
+		var req DNSEventsRequest
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request: " + err.Error()})
+			return
+		}
+		if err := s.ForwardDNSEvents(r.Context(), req.Events); err != nil {
+			code := http.StatusBadGateway
+			if checkDNSEvents(req.Events) != nil {
+				code = http.StatusBadRequest
+			}
+			reply(w, code, map[string]any{"error": err.Error()})
+			return
+		}
+		reply(w, 200, map[string]any{"forwarded": len(req.Events)})
+	})
 	ui := http.StripPrefix("/ui/", http.FileServerFS(UI()))
 	mux.HandleFunc("GET /ui/", func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

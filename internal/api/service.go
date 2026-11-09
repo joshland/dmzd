@@ -36,6 +36,9 @@ type Service struct {
 	// PeerOverride replaces the peer client built from admin.peer (tests).
 	PeerOverride *PeerClient
 
+	// NamesSocket is the lease-names daemon's socket; empty: the packaged path.
+	NamesSocket string
+
 	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
 	Metrics *metrics.Source
 	Alerts  *alerts.Engine

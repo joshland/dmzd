@@ -24,6 +24,18 @@ import (
 // Scopes in order of power.
 var Scopes = []string{"read", "plan", "apply", "admin"}
 
+// EventsScope is the narrow scope of an external DHCP server's hook (Q-DNS-6): it may post lease events (POST /v1/dns/events) and nothing else. It is not on
+// the ladder above; a token of `apply` scope or higher may post events too (the HA peer uses its own token).
+const EventsScope = "events"
+
+// allows reports whether a token of scope have may make a request that needs scope need.
+func allows(have, need string) bool {
+	if need == EventsScope {
+		return have == EventsScope || scopeRank(have) >= scopeRank("apply")
+	}
+	return scopeRank(have) >= 0 && scopeRank(have) >= scopeRank(need)
+}
+
 func scopeRank(s string) int {
 	for i, x := range Scopes {
 		if x == s {
@@ -76,8 +88,8 @@ func hashToken(tok string) string { s := sha256.Sum256([]byte(tok)); return hex.
 
 // Create adds a token of the given scope and returns the secret (shown once).
 func (t *Tokens) Create(name, scope string) (string, Token, error) {
-	if scopeRank(scope) < 0 {
-		return "", Token{}, fmt.Errorf("scope must be one of %s", strings.Join(Scopes, ", "))
+	if scopeRank(scope) < 0 && scope != EventsScope {
+		return "", Token{}, fmt.Errorf("scope must be one of %s, %s", strings.Join(Scopes, ", "), EventsScope)
 	}
 	if strings.TrimSpace(name) == "" {
 		return "", Token{}, errors.New("a token needs a name")
@@ -147,6 +159,10 @@ func (t *Tokens) Lookup(secret string) (Token, bool) {
 // needScope is the scope a request needs.
 func needScope(method, path string) string {
 	switch {
+	case path == "/v1/dns/events":
+		return EventsScope
+	case path == "/v1/dns/forward": // this node's names daemon, over the root-only unix socket, asks for its events to go to the peer
+		return "apply"
 	case path == "/v1/alerts/ack":
 		return "apply"
 	case path == "/v1/sync/apply" || path == "/v1/sync/push":
@@ -186,7 +202,7 @@ func RequireToken(tokens *Tokens, next http.Handler) http.Handler {
 			return
 		}
 		setActor(r, "token:"+tk.Name+"("+tk.ID+")")
-		if scopeRank(tk.Scope) < scopeRank(needScope(r.Method, r.URL.Path)) {
+		if !allows(tk.Scope, needScope(r.Method, r.URL.Path)) {
 			http.Error(w, `{"error":"the token's scope `+tk.Scope+` is not enough for this request"}`, http.StatusForbidden)
 			return
 		}
@@ -198,6 +214,4 @@ func RequireToken(tokens *Tokens, next http.Handler) http.Handler {
 func NeedScope(method, path string) string { return needScope(method, path) }
 
 // ScopeAllows reports whether a caller of scope have may make a request that needs scope need. An unknown scope allows nothing.
-func ScopeAllows(have, need string) bool {
-	return scopeRank(have) >= 0 && scopeRank(have) >= scopeRank(need)
-}
+func ScopeAllows(have, need string) bool { return allows(have, need) }

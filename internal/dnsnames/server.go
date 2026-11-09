@@ -22,6 +22,7 @@ type Request struct {
 	Cmd    string  `json:"cmd"` // event | status | leases | reconcile | reload
 	Events []Event `json:"events,omitempty"`
 	Reason string  `json:"reason,omitempty"` // for reconcile: why (vrrp, ha-state, operator)
+	Remote bool    `json:"remote,omitempty"` // for event: the events come from the peer or an external DHCP server through the API, so they are not forwarded again
 }
 
 // Response is the one line back.
@@ -40,6 +41,9 @@ func Handle(ctx context.Context, e *Engine, rq Request) Response {
 			if err := e.Event(ev); err != nil {
 				return Response{Error: err.Error()}
 			}
+		}
+		if !rq.Remote {
+			e.forward(rq.Events)
 		}
 		return Response{OK: true}
 	case "status":
