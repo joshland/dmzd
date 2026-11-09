@@ -109,3 +109,11 @@ class ExpectedFailures(unittest.TestCase):
             with open(os.path.join(idx, "INDEX.md"), "a") as fh:
                 fh.write("| 77 | e-finish | failure | hostb | 9 | `z` |\n")
             self.assertFalse(campaign.failed_jobs(7, d) <= campaign.EXPECTED_FAILED_JOBS["4"])
+
+class RepairBaseProfiles(RepairBase):
+    def test_other_profiles_are_left_alone(self):
+        L, d, t = self.dut()
+        with mock.patch.dict(L.os.environ, {"DMZ_RIG_PROFILE": "xrig"}), mock.patch.object(L.glob, "glob", return_value=["/x-dmz-y"]), \
+                mock.patch.object(L, "sh") as sh:
+            d.repair_base()
+        sh.assert_not_called()

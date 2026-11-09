@@ -705,6 +705,8 @@ class DUT:
         every rollback restored a dmzd-rendered base (the rig's 10-rig-*.network files, which carry hostb's .12 and the HA link address, were
         gone) and nothing noticed. A node that is not configured by dmzd (no /etc/dmz/gateway.yml) and still has dmzd's networkd files was
         left that way by an aborted run: remove them and write the rig's own files again (netconf.py, with its guard) BEFORE the snapshot is taken."""
+        if os.environ.get("DMZ_RIG_PROFILE", "main") not in ("", "main"):
+            return      # run 184 (xrig): the repair rewrote the runner NIC mid-run and the CI check timed out on hosta and hostb; main profile only
         left = glob.glob("/etc/systemd/network/*-dmz-*")
         if not left or os.path.exists(self.cfg_path):
             return
