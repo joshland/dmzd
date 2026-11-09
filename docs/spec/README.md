@@ -27,3 +27,4 @@ area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/))
 | DHCP (Kea DHCPv4 per LAN zone) | [dhcp.md](dhcp.md) | [lease-event](../contracts/lease-event.md) (schema 2 lease names) |
 | BGP (BIRD: VPN peer sessions and a bird WAN) | [bird.md](bird.md) | |
 | LOG (logging and monitoring) | [logging.md](logging.md) | |
+| V6, HE (IPv6, prefix delegation, 6in4 tunnels) | [ipv6.md](ipv6.md) | |
