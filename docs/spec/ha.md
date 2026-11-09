@@ -1,0 +1,195 @@
+# HA. High availability with static VIPs (R-HA)
+
+Two nodes (a primary and a secondary) apply their own `gateway.yml`, which differ only in `hostname`, their own addresses and `ha.role`. keepalived runs one VRRP instance over a dedicated HA link
+(unicast) and moves every shared address (VIP); conntrackd replicates connection state over the same link; Kea runs hot-standby; a notify script records the state and drives conntrackd, the IPv6
+pieces and BIRD. The shared-WAN mode (one MAC, one DHCP address, the HA guard, the link-local transport) changes several of these rules and is specified in the formula's `11-shared-wan.md` (R-SW-n), not yet
+migrated; this file says where.
+
+Migrated from the formula's `10-ha.md` on 2026-11-09 (the pilot model of [README.md](README.md)); R-HA-1 to R-HA-17 keep their numbers and their text, R-HA-18 and R-HA-19 are rewritten for what dmzd does now, and
+R-HA-20 to R-HA-23 are new in dmzd. Evidence: goldens (`gateway-ha-vpn`, `gateway-ha-6in4`, `gateway-bird-ha`, `gateway-ha-shared-wan*`), Go tests by name, rig blocks (phase B, L, W, X). Python origins and the
+formula's own tests are history. References such as "formula spec" name files of `../dmz-formula/docs/spec/` that have not moved here.
+
+Contracts: [ha-state](../contracts/ha-state.md) (the state and maintenance files that keepalived, the CLI and the other daemons share), [peer-sync](../contracts/peer-sync.md) (configuration sync and key sync between the nodes).
+
+## 10.1 Configuration and what is refused
+
+**R-HA-1** (built; TestHA_RHA1_RHA2_Refused) `ha.enabled: true` turns HA on. Keys: `role` (`primary` |
+`secondary`, required), `interface` (the HA link: `match`/`link`, `name` default `ha0`, `address` a CIDR of prefix /30 or larger, required), `peer` (the other node's HA address,
+inside that network, not this node's), `vip.lan` (required; same network and prefix as the first LAN's address, not equal to it), `vip.wan` (required with `wan.mode: gateway`
+unless `ha.wan.shared`; same network and prefix as `wan.address`, not equal to it or to `wan.gateway`; refused with `wan.mode: bird` and with a shared WAN), `vip.lan6`
+(07-ipv6.md (formula spec)), `vip.secondary` (extra shared addresses, each on the first LAN's networks or the WAN's networks), `vrid` (integer 1 to 255, default 10; typed by
+the user, the same on both nodes), `auth_pass_file` (required, R-HA-8), `preempt` (boolean, default true). `ha.wan` and the shared-WAN keys: 11-shared-wan.md (formula spec)
+11.1 (R-SW-1).
+
+**R-HA-2** (built; TestHA_RHA1_RHA2_Refused) The following are refused with HA (texts in 02-validation.md (formula spec)):
+- **several LAN zones**: `ha: several LAN zones with HA are not supported yet (ha.vip.lan is one address)`;
+- a DHCP WAN without a shared WAN: `wan.address: HA needs a static WAN address (or wan.mode 'bird'; or ha.wan.shared: true for one shared DHCP address, SPEC 9.9)`;
+- `performance.flowtable: true` (offloaded flows are not kept in sync by conntrackd);
+- `ha.vip.wan` with `wan.mode: bird` (each node keeps its own WAN address; 09-bird.md (formula spec) R-BGP-9).
+
+## 10.2 Plan
+
+**R-HA-3** (built; TestHA_RHA3_StandaloneEmitsNothing; goldens `gateway-ha-*`, `gateway-bird-ha`)
+With HA the plan shall have packages `keepalived` and `conntrack-tools`, services `keepalived.service` and `conntrackd.service` (enabled, started; component `ha`), and:
+
+| Path | Mode | Notify | Validate |
+|---|---|---|---|
+| `/etc/keepalived/keepalived.conf` | 0600 | `restart keepalived` (shared WAN: `reload keepalived`, R-SW-14) | `keepalived -t -f %s` |
+| `/usr/lib/dmz/ha/notify.sh` | 0755 | none | none |
+| `/usr/lib/dmz/ha/ipv6.sh` | 0755 | none | none; only when R-HA-11 has anything to do |
+| `/etc/systemd/system/keepalived.service.d/dmz-ha.conf` | 0644 | `daemon-reload`, `restart keepalived` (shared WAN: `daemon-reload` only) | none |
+| `/etc/conntrackd/conntrackd.conf` | 0644 | `restart conntrackd` | none |
+| `/etc/systemd/system/conntrackd.service.d/dmz-ha.conf` | 0644 | `daemon-reload`, `restart conntrackd` | none |
+
+plus BIRD's gate files with BIRD (09-bird.md (formula spec)) and the shared-WAN files (11-shared-wan.md (formula spec) 11.3). Owned (removed when not rendered):
+`/etc/keepalived/keepalived.conf`, `/usr/lib/dmz/ha/*`, `/etc/systemd/system/keepalived.service.d/dmz-*.conf`, the two conntrackd paths. Without HA the files are removed
+and both services are disabled and stopped. Before installing, the role makes `/run/dmz` and creates `/run/dmz/ha.maint` with `0` if it is missing (`keepalived -t` fails
+when a `track_file` is missing, and `/run` is empty after boot).
+
+## 10.3 keepalived
+
+**R-HA-4** (built; goldens `*/etc__keepalived__keepalived.conf`) `keepalived.conf` is the golden byte for byte; its rules, in file order:
+1. The comment line, then `global_defs { router_id <hostname>; enable_script_security; script_user root; vrrp_check_unicast_src }`. `vrrp_check_unicast_src` (SR-008): an
+   advertisement whose source is not the configured peer is ignored.
+2. `track_file dmz_maint { file "/run/dmz/ha.maint"; weight -80; init_file 0 }` (shared WAN: weight 0, and a second `track_file dmz_hold`, 11.3.1).
+3. Only with `wan.mode: gateway` and a `wan.gateway` (a static WAN) and no shared WAN: `vrrp_script dmz_wan_check { script "/usr/bin/ping -c 1 -W 1 -I <wan.name> <wan.gateway>";
+   interval 2; timeout 3; fall 3; rise 2; weight -60 }` (shared WAN: a different script, 11.3.1). With `wan.mode: bird` there is no WAN check.
+4. `vrrp_instance DMZ` with:
+   - `state MASTER` when the node is the primary **and** `preempt` is true (and no shared WAN), else `state BACKUP`;
+   - `interface <ha link name>`, `virtual_router_id <vrid>`, `priority 150` (primary) or `100` (secondary), `advert_int 1`;
+   - `nopreempt` when `preempt` is false (always with a shared WAN);
+   - `unicast_src_ip <this node's HA address>`, `unicast_peer { <ha.peer> }` (no multicast);
+   - `authentication { auth_type PASS; auth_pass @@HA_SECRET@@ }`: the literal placeholder, substituted at install (R-HA-8);
+   - `virtual_ipaddress`, one line `<CIDR> dev <device>` each, in this order: `vip.lan` on the first LAN device; `vip.wan` on the WAN device (if set); each `vip.secondary` in
+     config order, on the first LAN device when its network is one of that LAN's networks, else on the WAN device when its network is the WAN address's or a WAN secondary's;
+   - `track_interface { <first LAN name> <wan.name> }` (shared WAN: the underlay instead of `wan.name`);
+   - `track_script { dmz_wan_check }` when item 3 rendered it;
+   - `track_file { dmz_maint }` (shared WAN: also `dmz_hold`);
+   - `notify_master "/usr/lib/dmz/ha/notify.sh MASTER"`, likewise `notify_backup` (BACKUP), `notify_fault` (FAULT), `notify_stop` (STOP).
+
+**R-HA-5** (built; rig B: L.state, L.vips, R1, R2, N6.preempt) Priority arithmetic (static VIPs). A tracked interface down puts the node in FAULT.
+
+| Node | Base | Maintenance on (-80) | WAN check failing (-60) | Both |
+|---|---|---|---|---|
+| primary | 150 | 70 | 90 | 10 |
+| secondary | 100 | 20 | 40 | -40 (below keepalived's range; the lowest anyway) |
+
+With `preempt: true` the higher priority takes the VIPs: a primary in maintenance or without its uplink yields to a healthy secondary, and takes them back when it recovers.
+With `preempt: false` both nodes start BACKUP with `nopreempt`; no golden or rig run covers this mode (R-HA-6).
+Measured on the rig (phase B, run 114 green): a soft failover (`dmzctl ha failover`, R1) and a hard one (`systemctl stop keepalived`, R2) each move the VIPs within the 26 s
+window, the primary takes them back (preempt), the longest outage seen by 0.2 s probes through the WAN VIP is under 5 s, a TCP session survives a hard failover (L.session),
+and egress pinned to the VIP keeps its source (R2.egress-pinned).
+
+**R-HA-6** (built) `/run/dmz/ha.maint` is a keepalived `track_file`: `0` = normal, any other integer = maintenance (weight -80 applies). It is on tmpfs, so a reboot clears
+maintenance. `dmzctl ha maintenance on|off` writes `1` or `0`; `dmzctl ha failover` writes `1` on a MASTER and waits up to `--wait` seconds for the state file to leave
+MASTER; maintenance stays on afterwards (13-cli.md (formula spec)). Under `nopreempt` a lower priority does not move the master role (that is why the shared WAN uses weight 0,
+11.3.1); the static-VIP renderer keeps weight -80 also with `preempt: false`.
+
+**R-HA-7** (built; TestHA_RHA7_Dropin; golden `*/etc__systemd__system__keepalived.service.d__dmz-ha.conf`) The keepalived drop-in (static
+VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service network-online.target`, `[Service] ExecStartPre=/usr/bin/mkdir -p /run/dmz`. Shared WAN: also
+`dmz-ha-guard.service` and `ExecStopPost=-/usr/lib/dmz/ha/wan.sh STOP` (11.3.1).
+
+**R-HA-8** (built; TestHA_RHA8_SecretPlaceholder) The VRRP password:
+- A rendered file whose content contains `@@HA_SECRET@@` is a secret-bearing file (only `keepalived.conf`). When the plan has one, the apply shall require that
+  `ha.auth_pass_file` exists, is owned by root and has no group or other permission bits (mode `..00`), and that its content, trimmed, is 1 to 8 characters (the VRRP PASS
+  limit; keepalived refuses a longer one). Failure messages are in 12-apply.md (formula spec).
+- The placeholder is replaced by the trimmed secret only at install time; the rendered plan, the goldens and logs never hold the secret. No backup copy of the installed file
+  is kept (SR-021).
+- `dmz-setup` generates the secret on the primary (8 characters from a URL-safe random token) and writes it 0600; the secondary is given the same secret by hand.
+  The secret file itself is never rendered or rewritten by an apply.
+- PASS authentication is a shared password in clear on the HA link; the link must be a direct cable or a dedicated VLAN (SR-008; 15-security.md (formula spec)).
+
+## 10.4 Notify scripts and the state file
+
+**R-HA-9** (built; TestHA_RHA9_QHA6_SiteGate; goldens `gateway-ha-vpn`, `gateway-bird-ha` `usr__lib__dmz__ha__notify.sh`; rig B.L.conntrackd-sync) `/usr/lib/dmz/ha/notify.sh <STATE>` (`/bin/sh`) shall, in order:
+1. `mkdir -p /run/dmz`; write `<STATE>` and a newline to `/run/dmz/ha.state.<pid>` and rename it to `/run/dmz/ha.state` (atomic);
+2. `logger -t dmz-ha "VRRP state: <STATE>"`;
+3. shared WAN only: the WAN pivot `/usr/lib/dmz/ha/wan.sh <STATE>` (11.6);
+4. conntrackd, with `CT = /usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf` (the conntrack-tools `primary-backup.sh` pattern):
+   - MASTER: `CT -c` (commit the external cache into the kernel), `CT -f` (flush the caches), `CT -R` (resync the internal cache with the kernel), `CT -B` (bulk send to the peer);
+   - BACKUP: `CT -t` (shorten kernel conntrack timers), `CT -n` (request a resync from the peer);
+   - FAULT: `CT -t`;
+   - STOP: nothing;
+   each failure is logged with `logger -t dmz-ha "conntrackd -<x> (<what>) failed"` and does not stop the script;
+5. when R-HA-11 renders `ipv6.sh`: `[ -x /usr/lib/dmz/ha/ipv6.sh ] && /usr/lib/dmz/ha/ipv6.sh "$STATE"`;
+6. when BIRD is in use: `[ -x /usr/lib/dmz/ha/bird-gate.sh ] && /usr/lib/dmz/ha/bird-gate.sh` (09-bird.md (formula spec) R-BGP-8);
+7. `exit 0`.
+
+**R-HA-10** (built) `/run/dmz/ha.state` holds the last VRRP state (`MASTER` | `BACKUP` | `FAULT` | `STOP`) and is the only state source for `dmzctl ha status`,
+`dmzctl status` and `bird-gate.sh`. Missing (no transition since boot): `dmzctl ha status` infers the state from whether the VIPs are on this node and says so; `bird-gate.sh`
+treats it as BACKUP.
+
+**R-HA-11** (built; TestHA_RHA11_Ipv6ScriptFollowsVrrpState; golden `gateway-ha-6in4`; rig B: V6.*, H.R.*) `/usr/lib/dmz/ha/ipv6.sh <STATE>` makes the IPv6 pieces follow the VRRP state:
+on MASTER add the LAN IPv6 gateway VIPs (`nodad`), bring the 6in4 tunnel up and, with a broker update, start `dmz-he-update.timer` and run `dmzctl ipv6 tunnel update` in the background, restart radvd; on
+BACKUP, FAULT and STOP stop radvd first, then remove those addresses, stop the update timer and take the tunnel down (Q-V6-2: the broker is updated by the master only). Rendered only when at least one of these exists. The role runs it once more after
+every apply with the state in `/run/dmz/ha.state` (when the file is non-empty), because keepalived runs notify scripts only on a transition. Content and rules:
+07-ipv6.md (formula spec).
+
+## 10.5 conntrackd
+
+**R-HA-12** (built; TestHA_RHA12_Conntrackd; goldens `*/etc__conntrackd__conntrackd.conf`; rig B.L.conntrackd, B.L.conntrackd-sync, B.L.session)
+`/etc/conntrackd/conntrackd.conf` is the golden byte for byte (FTFW over UDP, conntrack-tools' `doc/sync/ftfw/conntrackd.conf`). Its variable parts:
+- `Sync { Mode FTFW {} UDP { IPv4_address <this node's HA address>; IPv4_Destination_Address <ha.peer>; Port 3780; Interface <ha link name>; SndSocketBuffer 1249280;
+  RcvSocketBuffer 1249280; Checksum on } }`;
+- `General` fixed values (Nice -1, HashSize 32768, HashLimit 131072, LogFile off, Syslog on, LockFile `/var/lock/conntrack.lock`, UNIX socket `/var/run/conntrackd.ctl` backlog
+  20, NetlinkBufferSize 2097152, NetlinkBufferSizeMaxGrowth 8388608);
+- `Filter From Userspace`: `Protocol Accept` TCP, UDP, ICMP, plus `IPv6-ICMP` when IPv6 is on; `Address Ignore`: the addresses the box owns, so its own traffic is not
+  replicated: `IPv4_address` for 127.0.0.1, this node's HA address, the peer, the first LAN's address, `vip.lan`, the WAN address (when static), `vip.wan`, every LAN and WAN
+  secondary address, every `vip.secondary`, without duplicates and **sorted as strings** (byte order, not numeric); then `IPv6_address` for every LAN's IPv6 address and IPv6
+  VIP and the 6in4 tunnel's client address, sorted as strings.
+
+**R-HA-13** (built; golden `*/etc__systemd__system__conntrackd.service.d__dmz-ha.conf`) The conntrackd drop-in shall be `[Service]`, `ExecStart=` (reset), then
+`ExecStart=/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf`. Reason: the packaged unit ran a bare `conntrackd`, which on Arch did not read the config and listened on an
+abstract socket, so `conntrackd -C ... -s`, `dmzctl ha status` and the notify script could not reach it.
+
+## 10.6 Kernel settings
+
+**R-HA-14** (built; TestHA_RHA14_Sysctl; rig B.V6.nonlocal) With HA `/etc/sysctl.d/90-dmz.conf` shall contain
+`net.ipv4.ip_nonlocal_bind = 0` and `net.ipv6.ip_nonlocal_bind = 0` (explicit: a host upgraded from a release that set 1 keeps it until reboot otherwise; SR-017: no process
+may bind a VIP it does not hold; dnsdist's wildcard bind needs none, R-DNS-3), `-net.netfilter.nf_conntrack_tcp_be_liberal = 1` and `-net.netfilter.nf_conntrack_tcp_loose = 1`
+(the leading `-` lets `sysctl --system` ignore a missing key). Without HA the file has `-net.netfilter.nf_conntrack_tcp_loose = 0` (a stray ACK must not create state) and no
+`be_liberal` line.
+Why `tcp_loose = 1` is explicit: connections synced by conntrackd arrive mid-stream on the new master and must be picked up; a node that previously ran a single-node config
+keeps `tcp_loose = 0` until reboot unless the value is written, and then every flow that conntrackd flushes at its start turns INVALID and is dropped (rig run 99: the runner
+lost CI). `tcp_be_liberal = 1` also lets out-of-window segments through as valid, the documented price of mid-stream pickup (SR-017).
+
+## 10.7 Firewall, DHCP, DNS, BIRD
+
+**R-HA-15** (built; TestHA_RHA15_PeerRules; rig B.L.vrrp-allowed) The input chain shall accept from the peer (`iifname <ha link>
+ip saddr <ha.peer>`) exactly: `ip protocol vrrp`, `udp dport 3780` (conntrackd), `tcp dport { 22, 8000 }` (ssh, the Kea HA API), ICMP echo-request, echo-reply,
+destination-unreachable and time-exceeded; with a shared WAN also `tcp dport <sync_port>`. Nothing else from the peer (SR-008). SNAT to the WAN VIP and the rest of the
+ruleset under HA: 04-firewall.md (formula spec).
+
+**R-HA-16** (built; link) Kea hot-standby over the HA link, port 8000 on each node's HA address, server names `dmz-primary` / `dmz-secondary`: 05-dhcp.md (formula spec)
+(rig B.L.kea-ha, L.kea-standby (the standby serves after the primary's Kea stops, 22 s in run 47), L.kea-back). DNS: both nodes run dnsdist and Knot, R-DNS-22. BIRD: only
+the master runs the `dmz_*` sessions, R-BGP-8.
+
+## 10.8 Shared WAN, config sync, open items
+
+**R-HA-17** (built; 11-shared-wan.md (formula spec)) With `ha.wan.shared: true` the rules above change as 11 says: R-SW-1 (validation), 11.3.1 (keepalived: both BACKUP,
+`nopreempt`, maintenance weight 0, `dmz_hold`, `wan-check.sh`, underlay in `track_interface`, `reload` instead of `restart`, R-SW-14), 11.3.3 and R-SW-2 (VRRP must not leave
+on the WAN), 11.3.4 (sysctl), 11.6 (the WAN pivot in the notify script). R-SW-12: single-node and static-VIP HA configs render as before.
+
+**R-HA-18** (built, gap; TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestDiagnose_QHA11_ZoneMismatch; Q-HA-11) The nodes still apply their own `gateway.yml`; what must be
+equal on both is kept equal by a **sync over the admin overlay** ([peer-sync](../contracts/peer-sync.md)): the sections `firewall`, `vpn`, `dns`, `monitor` and `performance` are the shared ones, a node pushes them to its
+peer (plan on the peer, apply under the rollback timer, check the peer's API answers, confirm), and the node-own keys (`hostname`, addresses, `ha.role`, `vrid`, the secret, `preempt`, the VIPs) are never synced and are kept
+equal by hand. `dmzctl doctor` compares the shared zone keys (`dhcp`, `domain`, `dns`, `to_local`, `to_wan`, `ipv6.ra`) with the peer's and reports a difference as AL-HA-14 (defect). **Gap:** Q-HA-11 also says the validator on a pair
+refuses a mismatch; that is not built (its Actions are open).
+
+**R-HA-19** (not built) HA with several LAN zones is refused (`ha: several LAN zones with HA are not supported yet (ha.vip.lan is one address)`, R-HA-2).
+
+## 10.9 What dmzd adds
+
+**R-HA-20** (built; TestHA_RHA9_QHA6_SiteGate, TestHAGate_RHA9_QHA6; rig X; Q-HA-6) In a schema v2 document with HA, a site-to-site peer that has an `endpoint` shall be held by the VRRP MASTER only: the BACKUP, FAULT and STOP node keeps it out of the
+tunnel, so the partner never follows the backup's address (`ha_gated` peers are configured only while the node is MASTER). The formula does not do this; every v1 document and every reference render is unchanged.
+
+**R-HA-21** (built, gap; TestPublicKeyDigests; rig X (a lab copy of the keys); Q-HA-3, Q-HA-8) Each node shall serve the SHA-256 digest of every tunnel's **public** key (`GET /v1/keys/public`, read scope) and compare them with its peer's;
+a difference raises AL-HA-11, the private key never leaves the node ([peer-sync](../contracts/peer-sync.md)). **Gap (planned):** Q-HA-8 decides that the site-to-site and road-warrior tunnel keys are synced automatically between the nodes
+over the admin overlay (the overlay's own keys stay rotated by hand); that sync is not built (all its Actions are open), so an operator copies `/etc/dmz/wg` to the peer, as the formula does and as the rig does in a lab shortcut.
+
+**R-HA-22** (built, gap; Q-HA-2, Q-HA-1) With HA, `preempt: false` keeps the maintenance weight at -80 (Q-HA-1; R-HA-6). **Gap:** Q-HA-2 decides that HA with `wan.mode: bird` is refused until it is rig-tested; the validator today
+accepts it without `ha.vip.wan` (R-BGP-9 in the formula spec says it is untested).
+
+**R-HA-23** (built; rig L, W; Q-HA-4, Q-HA-5, Q-HA-9, Q-HA-10) The shared-WAN pivots, the standby's default route via `ha.vip.lan` (metric 2000), the guard's control socket and its generation counter, the link-local transport
+(`ha.link.mode: linklocal`) and the pairing of the nodes (`dmzctl ha pair`, `dmzctl bootstrap`) are specified with the shared WAN in the formula's `11-shared-wan.md` (R-SW-n), with dmzd's changes in `docs/design/ha-linklocal.md` and
+the decision records; they move to `docs/spec/` as the shared-WAN area.

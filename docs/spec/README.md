@@ -21,3 +21,4 @@ area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/))
 | Area | File | Contracts |
 |---|---|---|
 | DNSN (lease names for dnsdist) | [dns-names.md](dns-names.md) | [lease-event](../contracts/lease-event.md), [names-socket](../contracts/names-socket.md), [dnsdist-console](../contracts/dnsdist-console.md), [dns-events-api](../contracts/dns-events-api.md) |
+| HA (static-VIP high availability) | [ha.md](ha.md) | [ha-state](../contracts/ha-state.md), [peer-sync](../contracts/peer-sync.md) |

@@ -1,0 +1,47 @@
+# Contract: configuration and key sync between the HA nodes
+
+**Status:** built for the configuration sync and the key digests; the automatic tunnel-key sync is planned (Q-HA-8). Component spec: [../spec/ha.md](../spec/ha.md) R-HA-18, R-HA-21.
+
+## 1. Parties and direction
+
+The two nodes of an HA pair, through each other's API (`dmzd serve`), over the admin overlay. A node reaches its peer with the address, certificate pin and token file of its `admin.peer` section.
+
+| Call (on the peer) | Scope | Purpose |
+|---|---|---|
+| `GET /v1/sync/shared` | read | the peer's shared sections and their digest |
+| `GET /v1/sync/status` | read | compare the shared sections of both nodes: `in_sync`, both digests, `zone_diff` |
+| `POST /v1/sync/plan` | plan | plan the shared sections of the caller on the peer's document |
+| `POST /v1/sync/apply` | apply | apply them on the peer under the rollback timer and save them at the confirm |
+| `POST /v1/sync/push` | apply | on the caller: do the four steps below against its peer |
+| `GET /v1/keys/public` | read | SHA-256 of each tunnel's public key, by tunnel name |
+
+## 2. Transport and authority
+
+HTTPS from node to node with TLS 1.3. The peer's certificate is self-signed and **pinned** by the SHA-256 of its leaf certificate (`admin.peer.cert_sha256`); a different certificate is refused, there is no fall back. The caller authenticates with a bearer
+token (the file `admin.peer.token_file`) of at least the scope the call needs. The unix socket needs no token (it is root-only).
+
+## 3. Messages
+
+The **shared sections** are `firewall`, `vpn`, `dns`, `monitor`, `performance`; no other top-level section is synced, so every node-own key (`hostname`, addresses, `ha.role`, `vrid`, the secret, `preempt`, the VIPs) stays as it is. A sync request names the sections to take over
+and the call refuses a section that is not shared. `POST /v1/sync/push` takes `{"window_minutes": N}`. The status answer carries `zone_diff`: the zone keys that differ (`dhcp`, `domain`, `dns`, `to_local`, `to_wan`, `ipv6.ra`), each with the zone and the key.
+
+## 4. Semantics
+
+**Push (the caller's side):** (1) plan the caller's shared sections on the peer; (2) apply them there under the rollback timer; (3) check that the peer's API still answers; (4) confirm. A failure at (2) or (3) rolls the peer back to what it had. The result says what was done and where it stopped.
+Applying the same sections twice changes nothing. There is no merge: the pushed sections replace the peer's.
+
+**Compare:** `dmzctl doctor` and the status call compare digests of the shared sections and the zone keys; a difference raises AL-HA-14 (defect) naming the zone and the key. A differing `address` of a zone is not a difference (it is a node-own key).
+
+**Key digests:** each node serves the digests of its tunnels' public keys; the peer compares and raises AL-HA-11 on a difference. The private keys are not served.
+
+## 5. Failure behaviour
+
+An unreachable peer is an error naming it; nothing is applied locally by a failed push. A certificate that does not match the pin is a hard error. The rollback timer on the peer covers a push that cuts the peer off. When the peer cannot be reached or no peer is configured, `dmzctl doctor` reports a warning that the zone keys were not compared; it raises no AL-HA-14.
+
+## 6. Versioning
+
+`/v1/`; new shared sections would be added to the list on both nodes together (a node that does not know a section refuses it). The key-digest call returns a map and ignores tunnels it does not know.
+
+## 7. Tests
+
+TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).
