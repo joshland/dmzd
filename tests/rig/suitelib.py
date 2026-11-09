@@ -293,6 +293,19 @@ def tcp_banner(ip, port, timeout=4.0, ns=None, src=None):
             s.close()
 
 
+def eventually(fn, within=30, every=2):
+    """Call fn() until it returns something truthy (or a (truthy, text) pair whose first element is) or `within` seconds pass; return the last
+    result. For a state that a change settles into (an address, a rule, a resolver after a reload): one sample right after the change is a
+    race, and run 172 (F7) and run 175 (N2.public) each lost a job to one (docs/TEST-STREAMLINING-NOTES.md item 11)."""
+    end = time.time() + within
+    while True:
+        r = fn()
+        ok = r[0] if isinstance(r, tuple) else r
+        if ok or time.time() >= end:
+            return r
+        time.sleep(every)
+
+
 def http_json(ip, port, timeout=5.0, ns=None, src=None, path="/"):
     """GET and parse the coordinator-style JSON answer; None when it did not work."""
     with in_ns(ns):

@@ -772,11 +772,7 @@ def c_n_q1(ctx):
     r = nq("x.ads.test")
     t.rec("N2.block", "PASS" if r[0] == "NXDOMAIN" else "FAIL", f"x.ads.test -> {r}")
     # run 175: a cold resolver right after n-set timed out once; the answer is the point, not the first attempt
-    for _ in range(4):
-        r = nq("example.com")
-        if r[0] == "NOERROR":
-            break
-        time.sleep(5)
+    r = L.eventually(lambda: (lambda x: (x[0] == "NOERROR", x))(nq("example.com")), 20, 5)[1]
     t.rec("N2.public", "PASS" if r[0] == "NOERROR" else "FAIL", f"example.com -> {r}")
     with L.in_ns(NS):
         # The apply of block n-set adds the lease-names hook (register_leases, dmzd 1.24.0), so Kea restarts and, in HA, waits to reach hot-standby

@@ -9,7 +9,7 @@
 Two accounts, two files (docs/ci-dispatch.md): dispatching uses `credentials/dispatcher.ini` profile [ci-dispatch] (a token that
 can write Actions); reading uses `credentials/forgejo.ini` profile [ci-auditor] (read only). A token is never printed.
 
-Safety: a dispatch is refused while any job of any run is still queued or running (a second run queues behind the first on the rig
+Safety: a dispatch is refused while any job of a run on the same rig (rig-1/2 and cliw, or rig-sa; ci.yml never counts) is still queued or running (a second run queues behind the first on the rig
 and, when it starts, can kill the first one's coordinator); `rig-stage1`, `rig-reboot`, `rig-provision` and `rig-network` change or
 reboot nodes and need --confirmed; --dry-run prints the request and sends nothing. Exit codes: 0 done, 1 a job failed, 2 timeout or
 unknown run, 3 refused (rig busy or confirmation missing), 4 usage or credentials error.
@@ -55,10 +55,25 @@ def job_states(client, repo, run):
     return [(t["name"], t["status"]) for t in d.get("workflow_runs", []) if t.get("run_number") == run]
 
 
-def busy(client, repo):
-    """Names of jobs that are not terminal, over every recent run: the rig is in use."""
+def rig_groups(workflow):
+    """Which rigs a workflow uses: {"rig"} (rig-1, rig-2, cliw), {"sa"} (rig-sa), both, or none (ci.yml, packages, release: the docker runners,
+    not a rig; they never block a dispatch: docs/TEST-STREAMLINING-NOTES.md item 3)."""
+    w = workflow or ""
+    if w.startswith("rig-sa-"):
+        return {"sa"}
+    if w in ("rig-failover-suite.yml", "rig-perf-suite.yml", "rig-xrig-suite.yml", "rig-mesh-suite.yml"):
+        return {"rig", "sa"}
+    if w.startswith("rig-") or w == "runner-probe.yml":
+        return {"rig"}
+    return set()
+
+
+def busy(client, repo, workflow=None):
+    """Names of jobs that are not terminal on a rig that `workflow` would use (every rig when None): that rig is in use."""
+    want = rig_groups(workflow) if workflow else {"rig", "sa"}
     d = client.api(f"/repos/{repo}/actions/tasks?limit=100")
-    return sorted(f"run {t['run_number']} {t['name']} ({t['status']})" for t in d.get("workflow_runs", []) if t.get("status") not in DONE)
+    return sorted(f"run {t['run_number']} {t['name']} ({t['status']})" for t in d.get("workflow_runs", [])
+                  if t.get("status") not in DONE and rig_groups(t.get("workflow_id")) & want)
 
 
 def check_dispatch_args(workflow, suite, inputs, ref):
@@ -85,7 +100,7 @@ def dispatch(cred_dir, workflow, suite=None, inputs=None, ref="master", confirme
     repo = rprof.get("repo")
     if not repo:
         raise ValueError("the [ci-auditor] profile has no repo = owner/name")
-    wait_for = busy(rcl, repo)
+    wait_for = busy(rcl, repo, workflow)
     if wait_for and not force:
         raise Refused("the rig is busy, not dispatching: " + "; ".join(wait_for[:4]))
     body = {"ref": ref, "return_run_info": True}
