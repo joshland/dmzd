@@ -2,9 +2,9 @@
 
 
 Area: **R-DHCP**. The box serves DHCPv4 to its LAN zones with Kea (`kea-dhcp4`, Kea 3.x, no control agent). Key types and defaults (`lan[].dhcp.*`,
-`lan[].domain`, `lan[].to_local`, `firewall.lan_to_local`): 01-config.md (sibling area); range and reservation rules: 02-validation.md (sibling area).
+`lan[].domain`, `lan[].to_local`, `firewall.lan_to_local`): [config.md](config.md); range and reservation rules: [validation.md](validation.md).
 Exact bytes: the goldens' `etc__kea__kea-dhcp4.conf` (gateway-standalone, gateway-multi-lan, gateway-ha-vpn, gateway-ha-shared-wan-secondary, ...).
-There is no DHCPv6 (07-ipv6.md).
+There is no DHCPv6 ([ipv6.md](ipv6.md)).
 
 
 ## 1. Which zones are served
@@ -15,11 +15,11 @@ default `[ssh, dhcp, dns, icmp]`). Reason (SR-023): Kea receives the initial DIS
 verdict cannot stop it; the zone's service list therefore decides at the Kea level. Was SPEC 4.3, R-2.6 (DHCP part), SR-023.
 
 **R-DHCP-2** (built; rig H8) When no zone is served the plan shall: write no Kea file, still own
-`/etc/kea/kea-dhcp4.conf` (an existing one is removed as stale, 12-apply.md), and set `kea-dhcp4.service` disabled and stopped (component `dhcp`). The `kea`
+`/etc/kea/kea-dhcp4.conf` (an existing one is removed as stale, [apply.md](apply.md)), and set `kea-dhcp4.service` disabled and stopped (component `dhcp`). The `kea`
 package is not added (and not removed).
 
 `dmzctl validate` warns (not an error) for each zone with DHCP enabled that is not served: `zone '<zone>': dhcp is enabled but 'dhcp' is not in its to_local
-services, so Kea does not answer there` (13-cli.md owns the warning list).
+services, so Kea does not answer there` ([cli.md](cli.md) owns the warning list).
 
 ## 2. The configuration file
 
@@ -47,7 +47,7 @@ One object `Dhcp4`:
 |---|---|
 | `id` | *k* (so ids follow the served order: a zone that stops being served renumbers the later ones) |
 | `subnet` | the zone's primary network (`lan.address`'s network); secondary networks get no subnet and no pool |
-| `pools` | `[{pool: "<first> - <last>"}]` from `dhcp.range` (required when DHCP is enabled; inside the network, excluding the box's addresses, the VIP and every reservation: 02-validation.md) |
+| `pools` | `[{pool: "<first> - <last>"}]` from `dhcp.range` (required when DHCP is enabled; inside the network, excluding the box's addresses, the VIP and every reservation: [validation.md](validation.md)) |
 | `option-data` | R-DHCP-5 |
 | `reservations` | per `dhcp.reservations` item in order: `{hw-address: <mac, lower-case colon form>, ip-address: <ip>}` plus `hostname: <h>` when given; an empty list when none |
 | `valid-lifetime` | only when the zone's `lease_time` differs from the global `valid-lifetime` |
@@ -65,12 +65,12 @@ No other option (NTP, MTU, static routes, search list) is rendered.
 
 ## 3. Firewall interplay
 
-**R-DHCP-6** (built; 04-firewall.md; rig H9) The firewall's input rule `iifname "<zone if>" udp dport 67 accept` (comment `lan dhcp server` / `lan <zone> dhcp server`) exists for every
+**R-DHCP-6** (built; [firewall.md](firewall.md); rig H9) The firewall's input rule `iifname "<zone if>" udp dport 67 accept` (comment `lan dhcp server` / `lan <zone> dhcp server`) exists for every
 zone whose service list has `dhcp`; it admits what passes netfilter (unicast renewals, relayed requests); broadcast requests reach Kea through the raw socket whatever the
 verdict, which is why R-DHCP-1 couples the two. Kea's replies leave through the raw socket (the output chain's policy is accept in any case). Under HA the input
 chain accepts `tcp dport { 22, 8000 }` from `ha.peer` on the HA link only (the Kea HA API, comment `HA peer: ssh, kea ha api`). There is no DHCP verdict on the
 forward path and no reply-symmetry (policy routing) involvement: DHCP is local to each zone. After a virtual link was recreated the apply try-restarts
-`kea-dhcp4.service` (Kea binds its raw sockets to the interface index; 12-apply.md).
+`kea-dhcp4.service` (Kea binds its raw sockets to the interface index; [apply.md](apply.md)).
 
 ## 4. HA: hot standby
 
@@ -84,14 +84,14 @@ forward path and no reply-symmetry (policy routing) involvement: DHCP is local t
 `<me>` is `dmz-primary` for `ha.role: primary`, `dmz-secondary` for `secondary`. Each peer entry is `{name, url, role}`; the list is always primary first. This node's
 entry has `url` `http://<ha.interface.address IP>:8000/`, the other's `http://<ha.peer>:8000/`. Roles: `dmz-primary` `primary`, `dmz-secondary` `standby`. The HA
 traffic runs on Kea's own HTTP listener (no `kea-ctrl-agent`); the listener binds the address of this node's entry. Plain HTTP on the HA link; the link is trusted
-(10-ha.md, SR-008). The same config applies with a shared WAN port: R-SW changes nothing in Kea. Was SPEC 4.3 "HA".
+([ha.md](ha.md), SR-008). The same config applies with a shared WAN port: R-SW changes nothing in Kea. Was SPEC 4.3 "HA".
 
 ## 5. Leases, the control socket and lease names
 
 **R-DHCP-8** (built) Leases are kept by Kea in `/var/lib/kea/kea-leases4.csv` (memfile, persistent, cleaned every 3600 s). dmzd never reads the file;
 `dmzctl dhcp leases|status|release` and `dmzctl dns leases` use the control socket `/run/kea/kea4-ctrl-socket` (unix stream, one JSON request
 `{command, service: [dhcp4], arguments?}` per connection; `lease4-get-all` comes from `libdhcp_lease_cmds.so`). `dmzctl dhcp history` reads the `kea-dhcp4` journal.
-Command behaviour: 13-cli.md.
+Command behaviour: [cli.md](cli.md).
 
 **R-DHCP-9** (built, gap; rig N2, N3, N4; Q-DNS-5, Q-DNS-6) DHCP lease names in DNS. **Schema 1** (kept): no Kea hook is rendered; `dmzctl dns leases --sync` pulls `lease4-get-all`,
 maps active leases with a hostname to `<label>.<zone domain>` for zones with `dns.register_leases` and a `domain`, and writes `/etc/dmz/dns-leases.lua` for dnsdist. **Schema 2** (dmzd): the names daemon

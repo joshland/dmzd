@@ -1,8 +1,6 @@
 # dmzd behaviour specification (component specs)
 
-What dmzd does **now**, one file per component. This directory is the pilot of the model decided on 2026-11-09 (component specs + communication contracts); it starts with the lease-names
-area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/)). The other areas still live in the formula's frozen spec (`../dmz-formula/docs/spec/`) and in
-`docs/design/`; they move here one area at a time, by copying the formula's file and folding in [../DEVIATIONS.md](../DEVIATIONS.md).
+What dmzd does **now**, one file per component. Every area of the behaviour is here; the history, options and arguments behind a requirement are in the decision records ([../decision/](../decision/)), and the interface contracts are in [../contracts/](../contracts/).
 
 ## Conventions
 
@@ -32,3 +30,10 @@ area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/))
 | DNS (dnsdist in front of Knot Resolver; lease naming rules) | [dns.md](dns.md) | |
 | CFG (the gateway.yml configuration) | [config.md](config.md) | |
 | VAL (validation: the error list, warnings, post-render checks) | [validation.md](validation.md) | |
+| NET, LINK (networkd files, links, addresses, routes) | [network.md](network.md) | |
+| FW, NAT (the nftables ruleset) | [firewall.md](firewall.md) | |
+| VPN (WireGuard namespaces, policy, enrolment, sites) | [vpn.md](vpn.md) | |
+| APPLY (plan, apply, rollback timer, confirm) | [apply.md](apply.md) | |
+| CLI (dmzctl, dmz-client, dmz-setup, exit codes) | [cli.md](cli.md) | |
+| PATH (files, units, ownership) | [paths.md](paths.md) | |
+| NB (keys and features that are not built) | [not-built.md](not-built.md) | |

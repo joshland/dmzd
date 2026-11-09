@@ -2,18 +2,17 @@
 
 
 Areas: **R-V6** (IPv6 addressing, RA, sysctl, DNS, HA) and **R-HE** (the 6in4 tunnel to a broker, Hurricane Electric style). This is old SPEC 9.3 and 9.4
-**as built**. Key types and defaults (`wan.ipv6.*`, `lan[].ipv6.*`, `ha.vip.lan6`, `firewall.inbound`): 01-config.md (sibling area); validation texts:
-02-validation.md (sibling area); firewall rules (ICMPv6 set, antispoof, pinholes, proto 41, MSS clamp): 04-firewall.md (sibling area); the resolver:
-06-dns.md (sibling area); keepalived and conntrackd: 10-ha.md (sibling area); networkd file rules in general: 03-network.md (sibling area).
+**as built**. Key types and defaults (`wan.ipv6.*`, `lan[].ipv6.*`, `ha.vip.lan6`, `firewall.inbound`): [config.md](config.md); validation texts:
+[validation.md](validation.md); firewall rules (ICMPv6 set, antispoof, pinholes, proto 41, MSS clamp): [firewall.md](firewall.md); the resolver:
+[dns.md](dns.md); keepalived and conntrackd: [ha.md](ha.md); networkd file rules in general: [network.md](network.md).
 
-`dmz/render/conntrackd.py`, `dmz/render/sysctl.py`, `dmz/ctl/ipv6.py`, `dmz/model.py` (`_wan6`, `_lan6`, HA part of `resolve`).
 
 ## 1. What is built and what is not
 
 Built: WAN `mode` `static`, `slaac` or `tunnel` (6in4); per LAN zone one explicit /64 with RA (SLAAC) and RDNSS; v6 firewall (routed, no NAT66, explicit
 pinholes); DNS on v6; HA with a 6in4 tunnel on the WAN VIP, a shared LAN gateway address and radvd on the master.
 
-**R-V6-1** (built, gap; TestPD_Render, TestPD_NoPDLeavesTheNetworkUntouched, TestPD_DhcpWanAsksForBoth, TestSharedWANTunnel; Q-FEAT-3, 17-not-built.md (sibling area)) The following are not implemented and are refused or absent: WAN `dhcpv6` and `dhcpv6-pd` (refused:
+**R-V6-1** (built, gap; TestPD_Render, TestPD_NoPDLeavesTheNetworkUntouched, TestPD_DhcpWanAsksForBoth, TestSharedWANTunnel; Q-FEAT-3, [not-built.md](not-built.md)) The following are not implemented and are refused or absent: WAN `dhcpv6` and `dhcpv6-pd` (refused:
 `wan.ipv6.mode: must be one of slaac, static, tunnel (dhcpv6 and dhcpv6-pd are not supported yet)`); prefix delegation; stateful DHCPv6 (Kea6) and DHCPv6 on the
 LANs (RA flags `Managed`/`OtherInformation` are always off); LAN `prefix: auto` (the prefix is required and must be a /64); the tunnel's `routed:` list and a
 /48 with `assign` (the LAN prefix is the explicit `lan.ipv6.prefix`; unknown keys under `wan.ipv6.tunnel` are refused); several tunnels or several WANs
@@ -26,8 +25,8 @@ behind NAT (R-4.3); `dmz-setup` import of the tunnel page (R-4.9); the tunnel ro
 
 **R-V6-2** (built; goldens gateway-standalone vs gateway-ipv6) IPv6 is **on** when `wan.ipv6` is
 present or any LAN zone has `ipv6`. Off: the sysctl file disables IPv6 (`disable_ipv6 = 1`), no v6 address, `LinkLocalAddressing=no` everywhere, no v6
-firewall rules beyond the base ones of 04-firewall.md. On: the sysctl block of 03-network.md R-NET-7 (forwarding on, `default.accept_ra = 0`, redirects off,
-temporary addresses off, `disable_ipv6 = 0` explicitly), dnsdist also listens on `[::]:53` (06-dns.md), the v6 rules of 04-firewall.md, and with HA
+firewall rules beyond the base ones of [firewall.md](firewall.md). On: the sysctl block of [network.md](network.md) R-NET-7 (forwarding on, `default.accept_ra = 0`, redirects off,
+temporary addresses off, `disable_ipv6 = 0` explicitly), dnsdist also listens on `[::]:53` ([dns.md](dns.md)), the v6 rules of [firewall.md](firewall.md), and with HA
 conntrackd syncs `IPv6-ICMP` (R-V6-10). Kernel RA processing is never used: networkd handles the SLAAC WAN's RAs in user space.
 
 ## 3. WAN
@@ -70,13 +69,13 @@ AddressAutonomousConfiguration=yes
 ```
 With `ra: false` the address is configured and nothing is advertised (no golden). No DNSSL, no route information, no explicit prefix lifetimes (networkd defaults).
 
-**R-V6-7** (built; 04-firewall.md) No NAT66: LAN prefixes are routed. Unsolicited inbound v6 is dropped except `firewall.inbound` pinholes (`{to, proto, ports, from:
+**R-V6-7** (built; [firewall.md](firewall.md)) No NAT66: LAN prefixes are routed. Unsolicited inbound v6 is dropped except `firewall.inbound` pinholes (`{to, proto, ports, from:
 wan|any}`, `to` inside some LAN prefix), which become forward-chain accepts towards the LAN whose prefix holds `to` (all LANs when none), from the WAN group (the WAN and
 its tunnel) unless `from: any`; an `icmp` pinhole admits echo-request at 20/second. The ICMPv6 mandatory set, the per-LAN v6 source check and `fib saddr . iif oif
-missing` (antispoof), and the v6 echo and ssh meters are 04-firewall.md. Was R-3.3, R-3.4.
+missing` (antispoof), and the v6 echo and ssh meters are [firewall.md](firewall.md). Was R-3.3, R-3.4.
 
-**R-V6-8** (built; 06-dns.md; rig V.S3) DNS over v6: dnsdist listens on `[::]:53` when IPv6 is
-on; a zone's v6 prefix is part of its DNS ACL; AAAA records come from recursion and from `dns.overrides.hosts` entries with v6 addresses (06-dns.md). Lease names
+**R-V6-8** (built; [dns.md](dns.md); rig V.S3) DNS over v6: dnsdist listens on `[::]:53` when IPv6 is
+on; a zone's v6 prefix is part of its DNS ACL; AAAA records come from recursion and from `dns.overrides.hosts` entries with v6 addresses ([dns.md](dns.md)). Lease names
 have A records only.
 
 ## 5. HA
@@ -89,10 +88,10 @@ have A records only.
 - networkd never sends RAs under HA (no `IPv6SendRA`); the tunnel's `.network` has `ActivationPolicy=manual` (R-HE-3).
 - radvd (R-V6-11) and the script `ipv6.sh` (R-V6-12) move the v6 pieces with the VRRP state. The v4 VRRP instance is the only source of truth: keepalived carries no v6
   VIPs.
-- sysctl: `net.ipv6.ip_nonlocal_bind = 0` (all HA, 03-network.md R-NET-7): nothing binds the VIP; the sit device only uses it as its local address.
+- sysctl: `net.ipv6.ip_nonlocal_bind = 0` (all HA, [network.md](network.md) R-NET-7): nothing binds the VIP; the sit device only uses it as its local address.
 
 **R-V6-10** (built; golden gateway-ha-6in4 `etc__conntrackd__conntrackd.conf`; rig `V6.sync`, `V6.session`)
-conntrackd (10-ha.md) ignores, besides the v4 ones, `IPv6_address <a>` for every LAN zone's own v6 address, the shared `ha.vip.lan6`, and the tunnel's client address
+conntrackd ([ha.md](ha.md)) ignores, besides the v4 ones, `IPv6_address <a>` for every LAN zone's own v6 address, the shared `ha.vip.lan6`, and the tunnel's client address
 (sorted, one line each), and syncs protocol `IPv6-ICMP` in addition to TCP, UDP, ICMP whenever IPv6 is on. Forwarded inner v6 flows are synced like v4 ones; the
 tunnel's outer protocol-41 state is not synced and not needed.
 
@@ -118,14 +117,14 @@ zero-lifetime RA, the new one announces itself on start.
   `ip -6 addr del <vip/len> dev <if> 2>/dev/null`; with `tunnel.update` `systemctl --no-block stop dmz-he-update.timer 2>/dev/null`; with a tunnel `ip link set he-<wan> down 2>/dev/null`.
 - anything else: nothing. Always `exit 0`. Idempotent for the state the node is in.
 After every apply with HA and IPv6 on (plan flag `ha_ipv6`), the apply runs `ipv6.sh "$(cat /run/dmz/ha.state)"` when both exist (errors ignored), because
-keepalived runs the notify script only on a state change (12-apply.md).
+keepalived runs the notify script only on a state change ([apply.md](apply.md)).
 
 ## 6. The 6in4 tunnel (R-HE)
 
 Device name: `he-<wan interface name>` (e.g. `he-wan0`). `type` is `he` or `6in4`; it changes only the comment label.
 
 **R-HE-1** (built; golden gateway-6in4; rig V.T0) `/etc/systemd/network/05-dmz-tunnel-he-<wan>.netdev`
-(networkd file rules of 03-network.md R-NET-1):
+(networkd file rules of [network.md](network.md) R-NET-1):
 ```
 # Generated by dmz-formula (6in4 tunnel <type>).
 [NetDev]
@@ -148,11 +147,11 @@ NAT) is accepted without a warning; the upstream NAT must forward protocol 41 to
 **R-HE-3** (built; golden gateway-6in4; rig V.T0, V.T1) `10-dmz-tunnel-he-<wan>.network`: `[Match] Name=he-<wan>`; `[Network]` `Address=<client_ipv6>` (the tunnel /64,
 prefix /126 or larger), `LinkLocalAddressing=ipv6`, `IPv6AcceptRA=no`, `ConfigureWithoutCarrier=yes`; `[Route]` `Destination=::/0` `Gateway=<server_ipv6>`
 `GatewayOnLink=yes` (no metric); `[Link]` `RequiredForOnline=no`, plus `ActivationPolicy=manual` with HA. `server_ipv6` is inside the client's network and differs from
-it. The tunnel is a virtual link for the apply's teardown step (03-network.md R-LINK-10): plan entry `{name: he-<wan>, kind: sit, local: <Local= value>, remote:
-<server_ipv4>, ttl}`; a live device whose local, remote or TTL differs is deleted before `networkctl reload` (12-apply.md). Modules `sit`, `tunnel4`
-(03-network.md R-NET-9).
+it. The tunnel is a virtual link for the apply's teardown step ([network.md](network.md) R-LINK-10): plan entry `{name: he-<wan>, kind: sit, local: <Local= value>, remote:
+<server_ipv4>, ttl}`; a live device whose local, remote or TTL differs is deleted before `networkctl reload` ([apply.md](apply.md)). Modules `sit`, `tunnel4`
+([network.md](network.md) R-NET-9).
 
-**R-HE-4** (built; 04-firewall.md; golden gateway-6in4 `etc__dmz__nftables.nft`; rig V.T3, V.T4) Firewall (rules and order in 04-firewall.md): protocol 41 accepted on the
+**R-HE-4** (built; [firewall.md](firewall.md); golden gateway-6in4 `etc__dmz__nftables.nft`; rig V.T3, V.T4) Firewall (rules and order in [firewall.md](firewall.md)): protocol 41 accepted on the
 WAN from `server_ipv4` only (comment `6in4 from the broker <server>`); ICMP echo-request from `server_ipv4` on the WAN at 5/second (the broker's reachability check); the
 tunnel device is in the WAN group (`wan_to_local` services on it, `lan -> wan` forwarding to it, pinholes from it); in the forward chain, after `ct state invalid drop`,
 `oifname "he-<wan>"` and `iifname "he-<wan>"` TCP SYNs get `tcp option maxseg size set rt mtu` (comment `MSS clamp to the tunnel MTU`).
@@ -189,7 +188,7 @@ The three paths are always owned (removed when the tunnel or `update` goes). `up
    `{"ip", "when" (unix seconds), "ok", "result" (sanitised, at most 80 characters)}`. Print `<ip>: <result>` (exit 0) or, on stderr,
    `<ip>: the broker did not accept the update: <result>` (exit 1).
 `dmzctl ipv6 tunnel status` prints the device (state, local, remote, ttl, or `MISSING`), a `ping -6` of `server_ipv6`, the v6 default route, the LAN prefixes and the
-last update (13-cli.md). Was R-4.4, R-4.8.
+last update ([cli.md](cli.md)). Was R-4.4, R-4.8.
 
 ## Deviations from earlier documents
 

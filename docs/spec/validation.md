@@ -5,7 +5,7 @@ Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md).
 Status: as built 2026-10-27 (`dmz/schema.py`, `dmz/advice.py`, `dmz/ctl/core.py`, `roles/dmz/tasks/render.yml`). Evidence for every catalogue row: the error golden
 named in its Case column (`tests/golden_errors/<case>.yml` in, `tests/golden_errors/<case>.errors` out; `tests/test_golden_errors.py`, regenerate with
 `UPDATE_GOLDEN=1 python -m unittest tests.test_golden_errors`). Every row of section 3 is built and exercised by at least one case. The keys themselves (types,
-defaults, meaning) are in 01-config.md (sibling area); this file is only about what is refused and how it is reported.
+defaults, meaning) are in [config.md](config.md); this file is only about what is refused and how it is reported.
 
 ## 1. The contract
 
@@ -299,7 +299,7 @@ run first.
 
 ### 3.8 Shared WAN port (ha.wan)
 
-Runs inside the HA block, after R-VAL-149 (SPEC 9.9.1, moving to 11-shared-wan.md (sibling area); this table is the complete list, in
+Runs inside the HA block, after R-VAL-149 (SPEC 9.9.1, moving to [shared-wan.md](shared-wan.md); this table is the complete list, in
 evaluation order). "Shared" means `ha.wan` is a mapping with `shared: true` (the boolean). When `ha.wan` is present but not a mapping, the
 `ha.wan: must be a mapping` error (R-VAL-18) is the only one from this block: R-VAL-152 is skipped too.
 
@@ -763,7 +763,7 @@ golden; the texts are the play's failure messages, whitespace of the folded YAML
 
 The items a to i are parts of R-VAL-15, not requirements of their own. The HA guard checks the sync key again at start and on
 reload (`dmz-ha-guard: <file> is missing or shorter than 32 bytes`, exit 1; on reload `dmz-ha-guard: reload refused, <file> is missing or shorter than 32
-bytes`): see 11-shared-wan.md (sibling area).
+bytes`): see [shared-wan.md](shared-wan.md).
 
 ## 6. Built behaviour a reimplementation must know about
 

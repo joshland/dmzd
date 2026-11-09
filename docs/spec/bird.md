@@ -5,9 +5,9 @@ As built. dmzd does not run a routing design of its own: the operator owns BIRD'
 BGP session per VPN peer that has `routing: bird`, links `/etc/bird.conf` to the operator's file, loosens `rp_filter`, and, on an HA pair, keeps the `dmz_*` sessions down on
 every node that is not the VRRP master.
 
-Related: the keys (`bird:`, `wan.mode`, `lan.mode`, `peers[].routing`, `bgp_asn`, `bgp_source`) in 01-config.md (sibling area) and their errors in
-02-validation.md (sibling area); the WAN network file without a gateway, and `rp_filter`, in 03-network.md (sibling area); the tcp/179 input rule and antispoof in
-04-firewall.md (sibling area); tunnels, namespaces and host routes in 08-vpn.md (sibling area); the keepalived notify script in 10-ha.md (sibling area).
+Related: the keys (`bird:`, `wan.mode`, `lan.mode`, `peers[].routing`, `bgp_asn`, `bgp_source`) in [config.md](config.md) and their errors in
+[validation.md](validation.md); the WAN network file without a gateway, and `rp_filter`, in [network.md](network.md); the tcp/179 input rule and antispoof in
+[firewall.md](firewall.md); tunnels, namespaces and host routes in [vpn.md](vpn.md); the keepalived notify script in [ha.md](ha.md).
 
 Goldens: `gateway-ha-vpn` (HA, two VPN peers with `routing: bird`: include with `disabled yes`, gate script, drop-in), `gateway-bird-ha` (HA with `wan.mode: bird` and
 `lan.mode: bird`, no VPN bird peer: the include says so, gate script, drop-in). No golden has a bird VPN peer without HA.
@@ -17,7 +17,7 @@ Goldens: `gateway-ha-vpn` (HA, two VPN peers with `routing: bird`: include with 
 **R-BGP-1** (built) BIRD is in use when `wan.mode: bird`, the (single) LAN has
 `mode: bird`, or a VPN peer has `routing: bird`; then the `bird:` block is required (`router_id`, an absolute `config_file`; `local_asn` an integer 1 to 4294967295, required
 only when a VPN peer uses bird). A `bird:` block with nothing using bird is refused. `lan.mode: bird` is refused with more than one LAN zone; `wan.mode: bird` is refused with
-`wan.address: dhcp` and with `wan.gateway`. Exact texts: 02-validation.md (sibling area).
+`wan.address: dhcp` and with `wan.gateway`. Exact texts: [validation.md](validation.md).
 
 **R-BGP-2** (built; goldens `gateway-ha-vpn`, `gateway-bird-ha`) When the model has a `bird:` block the plan shall have
 package `bird`, service `bird.service` (enabled, started), and the files of R-BGP-3 and R-BGP-4 (component `bird`). When it has none, the owned files (the include, the
@@ -35,10 +35,10 @@ example, the gate drop-in) are removed, and `bird.service` is left alone: it is 
     ipv4 { import filter dmz_in_<n>; export filter dmz_out_lan; }; }`, where `disabled yes;` (with the comment `# enabled on the VRRP MASTER by /usr/lib/dmz/ha`) is present
     only with HA.
 `bgp_source` defaults to the host end of the namespace's veth (the transit network's first host); `remote_prefixes` are required for a bird peer and are both the import
-filter and, with the peer's address, its AllowedIPs (08-vpn.md (sibling area)). IPv4 only.
+filter and, with the peer's address, its AllowedIPs ([vpn.md](vpn.md)). IPv4 only.
 
 The BGP sessions run across the tunnel from the main namespace: the firewall input chain admits `tcp dport 179` from the peer's address to `bgp_source` on the namespace's
-veth (04-firewall.md (sibling area)); the bird peer's `remote_prefixes` get **no** static host route (BIRD installs them; 08-vpn.md (sibling area)). C.K10 (single node,
+veth ([firewall.md](firewall.md)); the bird peer's `remote_prefixes` get **no** static host route (BIRD installs them; [vpn.md](vpn.md)). C.K10 (single node,
 hosta against a BIRD fixture on cliw, `tests/rig/birdfix.py`) shows: the session is Established; only the prefix inside `remote_prefixes` is imported and reaches the kernel;
 only the LAN is exported; after `remote_prefixes` changes, the import follows and the old prefix leaves the kernel; a second apply changes nothing.
 
@@ -63,7 +63,7 @@ operator's full configuration before the reload (TEST-PLAN J3, not built); a bro
 
 **R-BGP-7** (built; golden `gateway-bird-ha` `etc__sysctl.d__90-dmz.conf`) With `wan.mode: bird`, `lan.mode: bird` or any `routing: bird` peer,
 `net.ipv4.conf.{all,default}.rp_filter` shall be 2 (loose) instead of 1. With `wan.mode: bird` the WAN network file has the address and no `Gateway=`: BIRD owns the default
-route (03-network.md (sibling area)). With `lan.mode: bird` the LAN has no antispoof rule (a routing daemon may learn prefixes behind it; 04-firewall.md (sibling area)).
+route ([network.md](network.md)). With `lan.mode: bird` the LAN has no antispoof rule (a routing daemon may learn prefixes behind it; [firewall.md](firewall.md)).
 `wan.mode: bird` and `lan.mode: bird` render nothing else in BIRD's files: the sessions for them are the operator's, in `bird.config_file`.
 
 ## 9.5 HA gating
@@ -74,14 +74,14 @@ With HA and BIRD in use the plan shall add:
   `birdc disable "dmz_*"`; output discarded, errors ignored, exit 0;
 - `/etc/systemd/system/bird.service.d/dmz-ha.conf` (notify `daemon-reload`, `reload bird`): `ExecStartPost=-/usr/lib/dmz/ha/bird-gate.sh` and
   `ExecReload=-/usr/lib/dmz/ha/bird-gate.sh` (the gate is applied again after every start and reload, because the include starts the sessions `disabled`);
-- in the keepalived notify script (10-ha.md (sibling area) R-HA-9), as its last action, `[ -x /usr/lib/dmz/ha/bird-gate.sh ] && /usr/lib/dmz/ha/bird-gate.sh`.
+- in the keepalived notify script ([ha.md](ha.md) R-HA-9), as its last action, `[ -x /usr/lib/dmz/ha/bird-gate.sh ] && /usr/lib/dmz/ha/bird-gate.sh`.
 Only protocols named `dmz_*` are gated: the VPN sessions of R-BGP-3. The operator's own sessions in `bird.config_file` (the WAN and LAN BGP of `wan.mode: bird` or
 `lan.mode: bird`) are not touched unless the operator names them `dmz_*`.
 
 **R-BGP-9** (built, gap; earlier status: built in validation and rendering only; never run on the rig) HA with `wan.mode: bird`: each node keeps its own static WAN address, `ha.vip.wan` is refused,
 there is no WAN gateway ping track script (keepalived tracks the LAN and WAN interfaces and the maintenance file only), and the only HA-specific BIRD behaviour is R-BGP-8. Status
 precisely: validation and the rendered files are pinned by golden `gateway-bird-ha` and unit tests; no rig run has exercised BIRD on a WAN at all, single node or HA
-(TEST-PLAN J1, J2 not built; L-ha says bird gating is not run; docs/TODO.md "HA with a bird WAN"; 11-shared-wan.md (sibling area) 11.13 item 1). The HA gating of
+(TEST-PLAN J1, J2 not built; L-ha says bird gating is not run; docs/TODO.md "HA with a bird WAN"; [shared-wan.md](shared-wan.md) 11.13 item 1). The HA gating of
 VPN bird sessions (golden `gateway-ha-vpn`) has not run on the rig either: C.K10 is a single node.
 
 Note to R-BGP-9: in a **schema 2** document HA with `wan.mode: bird` is refused (R-HA-22, ha.md; DEVIATIONS Q-HA-2) until a rig run passes; schema 1 still accepts it, so golden `gateway-bird-ha` stands.
@@ -97,6 +97,6 @@ Note to R-BGP-9: in a **schema 2** document HA with `wan.mode: bird` is refused 
   sessions) are gated, so with `wan.mode: bird` the operator's WAN sessions announce from both nodes unless the operator names them `dmz_*`.
 - SPEC 4.5 says a lost uplink is detected by "gateway ping, or bird session state"; there is no bird session check: with `wan.mode: bird` no WAN track script is rendered.
 - SPEC 4.1 says a bird WAN gets `[Network] IPv4Forwarding=yes`; the WAN network file has no such line (golden `gateway-bird-ha`); forwarding is the sysctl's
-  (03-network.md (sibling area)).
+  ([network.md](network.md)).
 - docs/TODO.md says "VRRP gates which node's bird announces" for a bird WAN; that holds only for `dmz_*` protocols (R-BGP-8).
 - `dmz/render/__init__.py` HANDLERS maps `reload bird` to `systemctl reload bird`; the role's handler, which is what runs, uses `reload-or-restart`.

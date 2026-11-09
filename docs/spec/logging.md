@@ -6,8 +6,8 @@ times in monitor mode), DHCP lease history, the DNS query history of the zones t
 journal or to kernel interfaces; nothing is shipped off the box by dmzd.
 `dmz/render/dnsdist.py`, `dmz/ctl/conn.py`, `dmz/ctl/monitor.py`, `dmz/ctl/dns.py`, `dmz/ctl/dhcp.py`.
 
-Related: the ruleset in 04-firewall.md (sibling area); the query-log lines in 06-dns.md (sibling area) R-DNS-17; the commands' options and output in
-13-cli.md (sibling area); the shared-WAN guard's journal lines in 11-shared-wan.md (sibling area) 11.10.7 and 11.10.8; paths in 16-paths.md (sibling area).
+Related: the ruleset in [firewall.md](firewall.md); the query-log lines in [dns.md](dns.md) R-DNS-17; the commands' options and output in
+[cli.md](cli.md); the shared-WAN guard's journal lines in [shared-wan.md](shared-wan.md) 11.10.7 and 11.10.8; paths in [paths.md](paths.md).
 
 ## 14.1 The boundary
 
@@ -19,7 +19,7 @@ configurable group that nothing on the box listens to (R-LOG-3), conntrack accou
 fixed tags (`dmz-drop:`, `dmz-dns`, `dmz-ha`) a shipper can select on.
 
 **R-LOG-2** (built; goldens `*/etc__dmz__nftables.nft` chain `drop_log`; rig A.G1, A.G2, A.G4, A.G6) Every default drop of the `input` and `forward` chains of `table inet dmz`, every `deny` verdict of a zone-to-zone or policy rule, and everything
-arriving on a shared WAN's underlay (11-shared-wan.md (sibling area)) shall `jump drop_log` (or `counter jump drop_log`). The chain is exactly:
+arriving on a shared WAN's underlay ([shared-wan.md](shared-wan.md)) shall `jump drop_log` (or `counter jump drop_log`). The chain is exactly:
 ```
 chain drop_log {
     [limit rate <nflog_rate>/second ]log prefix "dmz-drop: " group <nflog_group> comment "copy to netlink monitor (nflog)"
@@ -30,7 +30,7 @@ chain drop_log {
 The `limit` on the first rule is present only when `nflog_rate` is non-zero (R-LOG-3). The kernel-log copy is capped at 10 per second for the whole box. The final `counter`
 stays even with `performance.rule_counters: false`, so the drop count is always exact while both log copies are rate-limited. Not logged (counted or silent): antispoof drops
 (`counter drop` in the raw prerouting chain), `ct state invalid drop`, the per-source ICMP flood meter, broadcast and multicast to the box, and every drop inside a VPN
-namespace's own ruleset (08-vpn.md (sibling area)).
+namespace's own ruleset ([vpn.md](vpn.md)).
 
 **R-LOG-3** (built; rig A.G2, A.G4) `monitor.nflog_group`: integer 0 to
 65535, default 1. `monitor.nflog_rate`: packets per second for the nflog copy, default **100** (SR-014); `0` (or an explicit `null`) means unlimited, i.e. no `limit` on that
@@ -44,7 +44,7 @@ counts are a lower bound (the copy is rate-limited).
 
 ## 14.2 The DNS query log
 
-**R-LOG-5** (built; 06-dns.md (sibling area) R-DNS-17) The query log is **off by default** for every LAN zone (`lan[].dns.query_log: false`; SR-019) and is never on for
+**R-LOG-5** (built; [dns.md](dns.md) R-DNS-17) The query log is **off by default** for every LAN zone (`lan[].dns.query_log: false`; SR-019) and is never on for
 tunnel clients. dnsdist writes one line per query of a logging zone: `client=<ip> qname=<name> qtype=<TYPE> rcode=<RCODE>`.
 
 **R-LOG-6** (built; golden `gateway-dns` and `gateway-ha-vpn` (`etc__systemd__system__dnsdist.service.d__dmz-logns.conf`, `etc__systemd__journald@dmz-dns.conf`); rig A.N11,
@@ -60,7 +60,7 @@ errors) goes to the `dmz-dns` namespace; the role's restart handler therefore re
 **R-LOG-7** (built; rig A.N11.history, A.N11.history-block, A.I5) `dmzctl dns history|top` read
 `journalctl --namespace=dmz-dns -t dmz-dns --since <N seconds ago> -o short-iso` and parse each line with
 `client=(\S+)\s+qname=(\S+)\s+qtype=(\S+)\s+rcode=([A-Z0-9]+)` (searched anywhere in the line) and the leading ISO timestamp. Filters: `--client` (exact), `--name` (the name
-or any name below it, case-insensitive, trailing dot ignored), `--failed` (rcode not NOERROR); `--since` default 1h. Output: 13-cli.md (sibling area).
+or any name below it, case-insensitive, trailing dot ignored), `--failed` (rcode not NOERROR); `--since` default 1h. Output: [cli.md](cli.md).
 
 ## 14.3 Conntrack accounting (monitor mode)
 
@@ -81,11 +81,11 @@ G5.persist-on, G5.persist-off) `/etc/sysctl.d/90-dmz.conf` shall carry `-net.net
 | nftables kernel-log copy of drops | kernel log -> journal | prefix `dmz-drop: ` | *read*: `dmzctl conn drops` (R-LOG-4) |
 | nftables nflog copy of drops | nflog group `monitor.nflog_group` | prefix `dmz-drop: ` | nothing on the box |
 | dnsdist query lines and messages | journal namespace `dmz-dns` when a zone logs, else the main journal | `SyslogIdentifier=dmz-dns`, unit `dnsdist.service` | *read*: `dmzctl dns history|top` (R-LOG-7) |
-| Kea DHCPv4 | stdout -> journal (`loggers`: `kea-dhcp4`, INFO, debuglevel 0, output `stdout`) | unit `kea-dhcp4` | *read*: `dmzctl dhcp history` (`journalctl -u kea-dhcp4`, message ids DHCP4_LEASE_ALLOC, DHCP4_LEASE_REUSE, DHCP4_LEASE_ADVERT, DHCP4_RELEASE, DHCP4_DECLINE_LEASE; 13-cli.md (sibling area)) |
+| Kea DHCPv4 | stdout -> journal (`loggers`: `kea-dhcp4`, INFO, debuglevel 0, output `stdout`) | unit `kea-dhcp4` | *read*: `dmzctl dhcp history` (`journalctl -u kea-dhcp4`, message ids DHCP4_LEASE_ALLOC, DHCP4_LEASE_REUSE, DHCP4_LEASE_ADVERT, DHCP4_RELEASE, DHCP4_DECLINE_LEASE; [cli.md](cli.md)) |
 | Knot Resolver | syslog -> journal (`logging: {level: notice, target: syslog}`) | unit `knot-resolver` | nothing |
 | keepalived notify script, `ipv6.sh` | `logger -t dmz-ha` | `dmz-ha` (`VRRP state: <STATE>`, failure lines) | nothing (the state itself is the file `/run/dmz/ha.state`) |
 | conntrackd | syslog (`Syslog on`, `LogFile off`) | unit `conntrackd` | nothing |
-| shared-WAN guard, pivot | journal | 11-shared-wan.md (sibling area) 11.10.7, 11.10.8 | `dmzctl ha status` reads files, not the journal |
+| shared-WAN guard, pivot | journal | [shared-wan.md](shared-wan.md) 11.10.7, 11.10.8 | `dmzctl ha status` reads files, not the journal |
 | BIRD | the operator's config (the example has `log syslog all;`) | unit `bird` | nothing |
 | VPN namespace units | journal | `dmz-vpn@<ns>.service` | nothing |
 | the apply | the apply's output; dmzd prints a failed dnsdist start's journal (R-DNS-18) | | |
@@ -93,7 +93,7 @@ G5.persist-on, G5.persist-off) `/etc/sysctl.d/90-dmz.conf` shall carry `-net.net
 | the apply (dmzd) | `dmzctl apply` output and the journal of `dmzd` | unit `dmzd.service` | nothing |
 | rig nodes (not part of the product) | journal shipped to Loki by `tools/alloy-add.sh` | labels `rig`, `host`, `role`, `topology` | `tools/loki.py` |
 
-**R-LOG-10** (built; 13-cli.md (sibling area)) The status commands read state, not logs: `dmzctl status` reads `systemctl is-active` for the
+**R-LOG-10** (built; [cli.md](cli.md)) The status commands read state, not logs: `dmzctl status` reads `systemctl is-active` for the
 units the config expects (networkd, nftables, kea-dhcp4 when a zone serves DHCP, dnsdist and knot-resolver when DNS is on, keepalived and conntrackd with HA, bird with a
 `bird:` block, every `dmz-vpn@<ns>`), the links (`ip -j addr`), `/proc/sys/net/netfilter/nf_conntrack_count` and `_max`, Kea's active leases (`lease4-get-all`), and
 `wg show all dump` per namespace; `dmzctl ha status` reads `/run/dmz/ha.state`, `/run/dmz/ha.maint`, the VIPs on the links, a ping of the peer, and

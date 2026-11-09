@@ -1,0 +1,479 @@
+# CLI: cli
+
+Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+
+The programs an operator, a script or a client machine runs: `dmzctl` (operate and inspect), `dmz-client` (enrol a client machine into the VPN),
+`dmz-vpn` (run by `dmz-vpn@.service`), `dmz-ha-guard` (run by `dmz-ha-guard.service`; only its CLI and control-socket side here, behaviour in
+[shared-wan.md](shared-wan.md)) and `dmz-setup` (interactive builder of `gateway.yml`). In the Go reimplementation `dmzctl` keeps its name and becomes an
+API client of `dmzd`, and `dmz-client` is ported to Go; both shall stay compatible with what users and scripts see today: command names, flags, output
+formats, exit codes and wire formats. Evidence: Rig phases use `dmzctl` throughout (e.g. C.K1 to C.K13 for `vpn`). CLI_GUIDE.md was checked
+against `--help`. No golden covers CLI output; the formats below are the contract.
+
+## 13.1 Programs, environment, conventions
+
+**R-CLI-1** (built) Installation: the programs are installed to `/usr/bin` ([apply.md](apply.md)).
+
+**R-CLI-2** (built) Environment:
+
+| Variable | Effect |
+|---|---|
+| `DMZ_CONFIG` | path of `gateway.yml` (default `/etc/dmz/gateway.yml`); `dmzctl -c/--config FILE` overrides it for one command |
+| `DMZ_ROOT` | prefix for the paths the tools read and write (`/etc/dmz/gateway.yml` becomes `$DMZ_ROOT/etc/dmz/gateway.yml`; also `/etc/dmz/wg`, `/var/lib/dmz/vpn/requests`, `/var/lib/dmz/he-update.json`, `/run/dmz/*`, the Kea socket, `/proc/sys/net/netfilter/*`, `/etc/dmz/vpn` for `dmz-vpn --state-dir`); for tests and dry runs. Not applied to: the dnsdist data/lease files and console client (`/etc/dmz/dns-*.lua`), `dmz-setup --output`, `vpn ns`/`status` commands that call `ip`/`wg` |
+| `DMZ_HOME` | directory holding `site.yml` and `inventory.ini` for `dmzctl apply` (search order: `DMZ_HOME`, the source checkout `<lib>/..`, `/usr/share/dmz`; none: `cannot find site.yml (set DMZ_HOME)`) |
+| `SHELL` | `dmzctl vpn ns shell` (default `/bin/sh`) |
+| `XDG_CONFIG_HOME` | `dmz-client` state directory for a non-root user |
+| `NOTIFY_SOCKET` | `dmz-ha-guard` readiness (`READY=1`) |
+
+**R-CLI-3** (built; bin/dmzctl:39-54) `dmzctl` exit status:
+
+| Status | When |
+|---|---|
+| 0 | success; also a closed stdout pipe (`dmzctl ... | head`) |
+| 1 | a user error: `dmzctl: <message>` on stderr, no traceback; a rejected config edit; a command-specific failure noted below |
+| 2 | usage error (argparse, usage on stderr); `dmzctl` or a command group without a subcommand prints its help on stdout and exits 2 |
+| 3 | `dmzctl vpn explain` verdict DENY |
+| 130 | interrupted (Ctrl-C) |
+| other | passed through: `apply` (the apply engine's status), `vpn ping`/`trace` (the tool's status) |
+
+Messages that span lines (`<config> is invalid:` followed by `\n  - <error>` lines) keep that form. A Go implementation shall print to the same
+stream (stdout or stderr) as listed per command.
+
+**R-CLI-4** (built) Argument parsing follows the usual long-option conventions: `-h/--help` on every level prints help and exits 0; long options may be abbreviated
+to any unique prefix (`--dry` for `--dry-run`); `--opt=value` and `--opt value` are both accepted; options may follow positionals; `choices` errors and
+missing required options exit 2 with `<prog> <path>: error: <text>`. Integer options (`--port`, `-n`, `--count`, `--wait`, `--limit`, `--asn`,
+`--position`, `--del-rule`, `--del-inbound-rule`) reject non-integers with exit 2.
+
+**R-CLI-5** (built) Shared formats:
+- *Table*: a header row and data rows; every cell is `str()`'d (None as empty) and made terminal-safe (below); columns are left-justified to the
+  widest cell of the column (header included), separated by two spaces, trailing spaces stripped from each line. No row separators.
+- *Terminal-safe text* (`safe`): every non-printable character (not printable in the Unicode sense) becomes `\xNN` (code point < 256, two lower-case hex digits) or
+  `\uNNNN` (four lower-case hex digits). Applied to table cells and to network-sourced text (DHCP host names, DNS names, a broker's answer, request comments).
+- *Bytes* (`human_bytes`, base 1024): below 1024 `<n>B` (no decimals); else one decimal and a unit `K M G T` (`1.5K`, `3.0M`; T is the largest).
+- *Age* (`human_age`, integer seconds): `<s>s` below 60; `<m>m<ss>s` below 3600; `<h>h<mm>m` below 86400; else `<d>d<hh>h` (two-digit zero-padded second field).
+- *Duration argument* (`--since`): `^(\d+)([smhdw])$` (s, m, h, d, w = 604800 s); else `bad duration '<v>' (use e.g. 90s, 15m, 1h, 2d)`. Passed to
+  journalctl as `--since "<seconds> seconds ago"`.
+- *Journal reads*: `journalctl --no-pager -o cat <args>`; the commands below add `-o short-iso` (the later `-o` wins); blank lines dropped.
+- *Commands run*: a missing binary is `<cmd>: command not found (is the package installed?)`; a timeout (default 30 s) is `<cmd line>: timed out after <n>s`.
+
+## 13.2 The config-edit pipeline
+
+**R-CLI-6** (built; tests test_ctl_vpn.Misc.test_every_mutation_leaves_valid_yaml_and_backup, AddrHA, DhcpTests, FwTests)
+Every command that changes `gateway.yml` (`addr add|rm`, `dhcp reserve`, `fw forward add|rm`, `fw snat add|rm`, `monitor on|off --persist`, `dns override
+host|zone add|rm`, `vpn init`, `vpn request approve`, `vpn client rm|rotate`, `vpn site add|rm`, `vpn policy set`) does, in order:
+
+1. Load the YAML (`cannot read <path>: <strerror>`, `<path>: invalid YAML: <error>`); an empty file is `{}`.
+2. Apply the change to a deep copy (a refusal is a user error, exit 1).
+3. Validate ([validation.md](validation.md)). Errors: stderr `change rejected, config would be invalid:` then `  - <error>` per error; exit 1.
+4. Unchanged result: stdout `no change`; exit 0 (no apply).
+5. SR-007: render the main ruleset for the new config and run `nft -c -f -` on it. A failure (other than `Operation not permitted`, and except when
+   nft cannot be run at all) is stderr `change rejected, the ruleset it renders does not load:` and `  <first stderr line>`; exit 1.
+6. `--dry-run`: print a unified diff (`--- current`, `+++ proposed`, 3 lines of context) of the two YAML dumps to stdout; exit 0. Nothing is written.
+7. Write `<path>.bak` (mode 0600, the previous file byte for byte) and then `<path>` (mode 0644), each atomically (temporary file in the same directory,
+   chmod, rename). The new file is `# Managed by dmz-setup / dmzctl. Comments are not preserved on rewrite.\n` followed by a block-style YAML dump with
+   keys in insertion order (comments and formatting of a hand-edited file are lost). Write failure: `cannot write <path>: <strerror>`.
+8. Print the command's summary line (stdout).
+9. `--no-apply`: stdout `not applied (--no-apply); run `dmzctl apply` when ready`; exit 0. Else apply: the full `dmzctl apply` (13.4) and its exit
+   status; the `dns override` commands instead apply live (13.8).
+
+Under HA an edit applies to the node it runs on only.
+
+## 13.3 Input formats the commands parse
+
+**R-CLI-7** (built; tests ConnParse) A `conntrack -L` / `conntrack -E -o timestamp` line: leading tokens in `[...]`
+are dropped (an `[NEW]`/`[UPDATE]`/`[DESTROY]` token, case-insensitive, sets the event; timestamps are ignored); an `ipv4 2`/`ipv6 10` prefix (2 tokens)
+is skipped; then `<proto> <protonum>` (protonum digits, else the line is ignored), an optional TTL (digits), an optional state (a token without `=` and
+not starting with `[`), then `key=value` tokens: the first `src=` starts the original tuple, the second the reply tuple; `src dst sport dport type code id
+packets bytes` go into the current tuple (before any `src=` they are ignored); other keys (`mark`, `delta-time`, `zone`, `use`) are kept as extras;
+`[FLAG]` tokens (`UNREPLIED`, `ASSURED`) are flags. Age = `delta-time` when it is digits. A line without an original `src` is ignored.
+
+**R-CLI-8** (built; parse_drop; tests ConnParse.test_parse_drop) A kernel log line (`journalctl -k -o short-iso`) is a drop when it contains
+`dmz-drop:` (the log prefix of the `drop_log` chain, 04). Timestamp = the line's leading `YYYY-MM-DDTHH:MM:SS` shown as `YYYY-MM-DD HH:MM:SS` (zone
+dropped). After the prefix: `KEY=VALUE` tokens (`IN OUT SRC DST PROTO SPT DPT LEN ...`; `SPT`, `DPT`, `LEN` as integers when digits) and the bare flags
+`SYN ACK FIN RST PSH URG ECE CWR DF MF`. No `SRC` -> not a drop.
+
+**R-CLI-9** (built; tests DnsTests) A DNS query log line (journal namespace `dmz-dns`, identifier `dmz-dns`, written by dnsdist,
+[dns.md](dns.md)) contains `client=<ip> qname=<name> qtype=<TYPE> rcode=<RCODE>` (whitespace-separated, rcode `[A-Z0-9]+`), anywhere in the line;
+timestamp as in R-CLI-8. A name filter matches the name itself or any name below it (case-insensitive, trailing dot ignored).
+
+**R-CLI-10** (built; tests DhcpTests.test_client_*) Kea control socket (`/run/kea/kea4-ctrl-socket`, unix stream): send
+`{"command": "<cmd>", "service": ["dhcp4"][, "arguments": {...}]}` (JSON, no newline), read until the bytes received parse as JSON (5 s timeout per read),
+close. A list reply (kea-ctrl-agent style) uses its first element. `result` 0: the `arguments` object; 3 ("not found"): empty; other: `Kea <cmd>: <text>`.
+Errors: `Kea control socket <path> not found (is kea-dhcp4 running?)`, `no permission on <path> (run as root)`, `Kea control socket <path>: <error>`,
+`Kea returned an empty or unreadable response`. Commands used: `status-get`, `statistic-get-all`, `lease4-get-all`, `lease4-del`.
+A lease is a `lease4-get-all` object: `ip-address`, `hw-address`, `hostname`, `cltt`, `valid-lft`, `state`. Expiry = `cltt + valid-lft`. Status:
+`state` 1 = `declined`; `state` 2 or expiry <= now = `expired`; else `active`. (There is no lease-file parser; leases come from the socket.)
+
+**R-CLI-11** (built; parse_history; tests DhcpTests.test_parse_history) Kea journal (`journalctl -u kea-dhcp4 -o short-iso`), first matching pattern wins:
+
+| Event | Pattern |
+|---|---|
+| ALLOC | `DHCP4_LEASE_ALLOC.*?lease (\d+\.\d+\.\d+\.\d+) has been allocated` |
+| REUSE | `DHCP4_LEASE_REUSE.*?lease (\d+\.\d+\.\d+\.\d+)` |
+| OFFER | `DHCP4_LEASE_ADVERT.*?lease (\d+\.\d+\.\d+\.\d+) will be advertised` |
+| RELEASE | `DHCP4_RELEASE\b.*?address (\d+\.\d+\.\d+\.\d+) was released` |
+| DECLINE | `DHCP4_DECLINE_LEASE.*?[Aa]ddr(?:ess)? (\d+\.\d+\.\d+\.\d+)` |
+
+MAC from `\[hwtype=\d+ ([0-9a-fA-F:]+)\]`, lower-cased; timestamp as in R-CLI-8.
+
+**R-CLI-12** (built; tests Allocation.test_parse_wg_dump, StatusTests.test_wg_dump_parser) WireGuard dumps, tab-separated:
+- `wg show <if> dump` (`vpn status`): line 1 = interface `private-key public-key listen-port fwmark`; each further line with at least 8 fields = peer
+  `public-key preshared-key endpoint allowed-ips latest-handshake rx tx keepalive` (`(none)` endpoint = none; empty numbers = 0).
+- `wg show all dump` (`dmzctl status`): every line starts with the interface name; 5 fields = interface, 9 fields = a peer of an interface already seen;
+  non-digit numbers = 0.
+- A peer counts as **connected** in `dmzctl status` when its latest handshake is non-zero and at most **180 s** old.
+
+**R-CLI-13** (built; tests FwTests) `nft -j list table inet dmz`: every `rule` object that has a `counter` expression gives a
+row `{chain, handle, packets, bytes, text}`; text = the rule's `comment` when present, else a description built from its `match` expressions
+(`<left> <op if not ==> <right>`, payload as `<protocol> <field>`, meta key, `ct <key>`, sets `{a,b}`, prefixes `addr/len`, ranges `a-b`) and verdict
+(`accept drop reject return masquerade jump <target> goto <target> snat dnat redirect log ['prefix'] queue continue`), or `(no match)`. A named `counter`
+object gives a row with chain `-` and text `named counter <name>`. Sort: non-zero first, then packets descending, chain, handle.
+
+**R-CLI-14** (built) Other inputs: `ip -j addr` (links and IPv4 `addr_info`), `systemctl is-active <units...>` (one word per unit, in order),
+`systemctl show <unit> -p Result -p ExecMainStatus`, `conntrack -S` (per-CPU `key=value` tokens, summed, `cpu` ignored), `conntrack -C`,
+`/proc/sys/net/netfilter/nf_conntrack_{count,max,acct,timestamp}`, `kresctl metrics` (JSON, flattened to `a.b.c` numeric leaves), the dnsdist console
+(`dnsdist -C /etc/dmz/dns-client.lua -c -e <lua>`; `dumpStats()` read as `<name> <number>` pairs), `conntrackd -C /etc/conntrackd/conntrackd.conf -s`,
+the HA files and guard socket (R-CLI-36).
+
+## 13.4 `dmzctl` core: validate, apply, setup
+
+**R-CLI-15** (built) `dmzctl [-c FILE] validate [FILE]`: validates FILE (default: the config). Errors: stderr `<path>: <n> problem(s):` and
+`  - <error>` lines, exit 1. Valid: stdout `<path>: OK`, then (more than one LAN zone) the zone matrix: `zone matrix (who may start connections to whom;
+firewall.zones, default firewall.between_zones: <deny|allow>):` and per ordered zone pair `  <src right-justified to 12> -> <dst left-justified to 12>
+<allow|deny>` plus `  (default)` when no `firewall.zones` rule names the pair; then `warning: <text>` lines ([validation.md](validation.md) lists the
+warnings). Exit 0.
+
+**R-CLI-16** (built) `dmzctl apply [--check] [--tags T] [--force-network]` runs the apply engine with check mode and diffs, the tags T and the
+network-force switch as given; the exit status is the apply's. Tags: `network,firewall,dhcp,dns,vpn,ha,bird`. The apply engine is [apply.md](apply.md).
+
+**R-CLI-17** (built) `dmzctl setup [ARGS...]` runs `dmz-setup` (13.12) in-process with ARGS. Options for dmz-setup must follow `--`
+(`dmzctl setup -- --validate FILE`); without it argparse rejects them (exit 2).
+
+## 13.5 `dmzctl status`
+
+**R-CLI-18** (built; tests StatusTests, StatusOneshot) One screen, stdout, exit 0 always. An invalid config does not fail it:
+`! config problem: <first line of the error>` and `  (showing what can be seen without it; run `dmzctl validate`)` and a blank line; then sections
+without the config. Layout:
+
+```
+<hostname | (unknown host)>[   HA <role> / <state>[  MAINTENANCE]]
+<blank>
+Links
+  <ifname, 10 wide> <operstate, 8 wide> <inet addr/prefix, ", "-joined | ->       wan, each LAN, the HA link, each vh-<ns>; absent = MISSING (all non-lo links without a config)
+  shared addresses held here: <vip/prefix on dev, ", "-joined | none>         HA only
+<blank>
+Services
+  <unit, 32 wide> <is-active state>[   <--]                                     "<--" unless active
+  nftables.service                 active (oneshot, last run ok)                 inactive oneshot whose Result=success and ExecMainStatus=0
+<blank>
+Traffic
+  conntrack   <count>[ / <max> (<pct, 1 decimal>%)] | n/a
+  DHCP leases <n> active | n/a (Kea not reachable)                              when some LAN serves DHCP, or without a config
+<blank>
+VPN                                                                              when namespaces exist
+  <ns>/<tunnel>: <k>/<n> peers connected
+    <peer, 20 wide> handshake <age> ago  rx <bytes> tx <bytes>[ [INTERNET]]      one line per connected peer (R-CLI-12, 180 s)
+  <ns>/<tunnel>: interface missing
+  <ns>: n/a (namespace not running, or need root)
+```
+Units, in order: `systemd-networkd.service`, `nftables.service`, then `kea-dhcp4.service` (some LAN serves DHCP), `dnsdist.service` and
+`knot-resolver.service` (some LAN has DNS), `keepalived.service` and `conntrackd.service` (HA), `bird.service`, `dmz-vpn@<ns>.service` per namespace.
+HA state: the content of `/run/dmz/ha.state` upper-cased; without the file `MASTER` when every VIP is on a local interface, else `BACKUP`.
+
+## 13.6 `dmzctl monitor`
+
+**R-CLI-19** (built; tests MonitorMode) `monitor [status]`: stdout lines `monitor mode   on|off|n/a` (on only when accounting and
+timestamps are both on), `  conntrack accounting   on|off|n/a`, `  conntrack timestamps   on|off|n/a`, with a valid config `  gateway.yml monitor.detail
+true|false` (+ `   <-- differs from the running state (reboot/apply will reset it)`), `  rule counters          <n> rule(s) | n/a (need root?)` (counter rules
+outside `drop_log`, + `   (performance.rule_counters: false)`), `  flowtable              active: ...` when `nft list flowtables` shows `flowtable ft`,
+`  conntrack table        <count>[ / <max> (<pct>%)]`. Exit 0.
+
+**R-CLI-20** (built) `monitor on|off [--persist [--dry-run] [--no-apply]]` writes `1`/`0` to `nf_conntrack_acct` and `nf_conntrack_timestamp` (error
+`cannot set <path>: <strerror> (need root, and the nf_conntrack module loaded)`), prints `monitor mode on|off: conntrack accounting and timestamps
+enabled|disabled (runtime; reset to the configured value on reboot or apply)` (without `--persist`; with it the text ends at `(runtime)`), and for `on`
+a flowtable note and `try: dmzctl conn top | dmzctl conn list | dmzctl conn watch | dmzctl fw counters`. `--persist` then edits `monitor.detail`
+(true; for off the key is removed and an empty `monitor:` too) through the pipeline, summary `monitor.detail enabled|disabled`.
+
+## 13.7 `dmzctl conn`
+
+**R-CLI-21** (built; tests ConnCommands) Filters (list, top, watch): `--src IP`, `--dst IP` (original direction, exact; `list` and
+`watch` check them: `bad IP address '<v>'`), `--port N` (original sport or dport), `--proto P` (exact protocol name), `--state S` (case-insensitive).
+Entries come from `conntrack -L` (60 s timeout; non-zero: `conntrack -L failed: <stderr | need root?>`).
+
+| Command | Output (stdout) |
+|---|---|
+| `conn list [filters] [--limit N=200, 0 = all]` | table `PROTO STATE [AGE] TTL ORIGINAL REPLY [BYTES(o/r)]` (AGE when any entry has delta-time, BYTES when any has accounting); STATE = state, `-` for a stateless non-icmp entry, empty for icmp, `UNREPLIED` appended (space-separated) when flagged; ORIGINAL/REPLY `<src>[:<sport>] -> <dst>[:<dport>]`; BYTES `<orig>/<reply>`. Then a blank line and `<n> connection(s)[ (showing <k>)]` |
+| `conn top [--by src|dst|port] [-n 10] [filters]` | table `<SRC|DST|PORT> CONNECTIONS [BYTES]`, count descending then key; port key `<proto>/<dport>` or `<proto>` |
+| `conn watch [filters]` | streams `conntrack -E -o timestamp`; per matching event `<event or ?, 8 wide> <proto, 5 wide> <orig tuple>  <state>[ UNREPLIED]` (right-stripped), flushed; Ctrl-C prints a newline and exits 0 |
+| `conn stats` | `table      <count> / <max> (<pct>% full)` or `table      <count> entries` or `table      unknown (conntrack module not loaded?)` (count from /proc, else `conntrack -C`); then from `conntrack -S` the keys `found invalid insert insert_failed drop early_drop error search_restart` present, as `<key, 14 wide> <n>` + `   <-- table full or clashing` for non-zero insert_failed/drop/early_drop. `conntrack -S` failure: user error |
+| `conn kill [--src] [--dst] [--proto] [--port]` | `conntrack -D [-s SRC] [-d DST] [-p PROTO] [--dport PORT]`; `--port` matches the **destination** port only and needs `--proto` (`--port needs --proto (conntrack requires a protocol)`); no filter: `refusing to delete everything: give at least one of --src --dst --proto --port`. Prints conntrack's stderr (or stdout, or `done`); a non-zero exit is an error unless the text has `0 flow entries` |
+| `conn drops [--since 1h] [-n 50, 0 = all] [--src IP] [--port N]` | from `journalctl -k --since ... -o short-iso` (R-CLI-8), filters on SRC and SPT/DPT; table `TIME IN OUT PROTO SRC SPORT DST DPORT FLAGS` of the last n (OUT `-` when empty); blank line; `<n> drop(s) in the last <since>[ (showing last <k>)]  [rate-limited log copy; counts are a lower bound]`; `top sources: <ip> (<n>), ...` (up to 5) |
+
+## 13.8 `dmzctl dns`
+
+**R-CLI-22** (built; tests DnsTests, test_ctl_dns) Query log commands read `journalctl --namespace=dmz-dns -t dmz-dns --since ... -o short-iso`
+(120 s timeout). Common options: `--since` (default 1h), `--client IP`, `--name N`, `--failed` (rcode not NOERROR).
+
+| Command | Output (stdout) |
+|---|---|
+| `dns history [common] [-n 50]` | table `TIME CLIENT NAME TYPE RCODE` of the last n; blank line; `<n> query|queries in the last <since>[ (showing last <k>)]` (singular for 1) |
+| `dns top [common] [--by name|client] [-n 20]` | table `<NAME|CLIENT> QUERIES FAILED` (names normalised lower-case without trailing dot; FAILED empty when 0); blank line; `<n> queries in the last <since>` |
+| `dns stats [--raw]` | `dnsdist (the front)` and `  <label padded> <value>` for the present counters of `queries self-answered responses frontend-nxdomain frontend-servfail rule-refused acl-drops downstream-timeouts` (labels as listed), then `resolver (Knot)`; or `dnsdist: no answer from its console`. Then `kresctl metrics` (failure: `kresctl metrics failed: <text>`, not JSON: `kresctl metrics did not return JSON`): `--raw` prints every numeric leaf `<a.b.c> <value>` sorted; else curated `<label padded> <value>` lines (cache hits, misses, hit ratio `<x.y>%`, requests, answers, NXDOMAIN, SERVFAIL, DNSSEC secure/bogus, queries to upstream; each the first sorted metric name containing the listed substrings); none found: `no recognisable counters; showing all (use --raw to see them unfiltered)` and the first 40 |
+| `dns flush [NAME] [--exact]` | `kresctl cache clear [--exact-name] [NAME.]` (a trailing dot is added); `--exact` without NAME is an error; prints kresctl's stdout, or `cache cleared` when it is empty, plus ` (<NAME as given>)`; failure `kresctl cache clear failed: <text>` |
+| `dns reload` | dnsdist console `dmzReload()`; output must start with `reloaded` (printed), else `dnsdist kept the previous table: <out>` |
+| `dns leases [--sync]` | table `NAME ADDRESS ZONE` of the names active leases get (rules: [dns.md](dns.md)) or `no lease names (a zone needs dns.register_leases: true and a domain, and a client must send a hostname)`; `skipped <host> (<ip>): <reason>` lines; `--sync` writes `/etc/dmz/dns-leases.lua` (0644) and reloads |
+| `dns override list` | table `KIND NAME ANSWER SEEN BY` from the raw config: hosts (`host`, name, addresses `, `-joined, `only` zones `,`-joined or `all`), zones (`zone`, zone, `forward <servers>[ via <tunnel>]` or `<action>[ <address>]`); empty: `no overrides (dns.overrides in gateway.yml)` |
+| `dns override host add NAME ADDR... [--only ZONE...]` / `host rm NAME` | edits `dns.overrides.hosts` (name lower-cased without trailing dot; one address stored as a string, several as a list; an existing name is replaced in place); rm of an unknown name: `no host override '<name>' (dmzctl dns override list)`; an emptied list removes the key |
+| `dns override zone add DOMAIN (--forward SERVER... [--via TUNNEL] [--on-failure servfail|recurse] | --block nxdomain|refuse | --address IP) [--only ZONE...]` / `zone rm DOMAIN` | edits `dns.overrides.zones` likewise; no action: `say what to do with the zone: --forward SERVER..., --block nxdomain|refuse or --address IP`; addresses parsed as IPv4 or IPv6 (`<v>: <error>`) |
+
+Override edits use the pipeline (R-CLI-6, with `--dry-run`/`--no-apply`) but apply **live** instead of running the role: render the dnsdist data file
+for the new config, write `/etc/dmz/dns-overrides.lua` (0644; `cannot write <path>: <strerror> (run as root)`), run `dmzReload()`; a refused reload
+puts the previous file back and is an error. Under HA it prints `HA: copy gateway.yml to the other node and run `dmzctl dns reload` there after `dmzctl
+apply --tags dns` (the two nodes do not sync overrides at run time)`. Summaries: `host override <name> -> <addrs>`, `removed host override <name>`,
+`zone override <zone>`, `removed zone override <zone>`.
+
+## 13.9 `dmzctl dhcp`
+
+**R-CLI-23** (built; tests DhcpTests)
+
+| Command | Behaviour and output (stdout) |
+|---|---|
+| `dhcp status` | with a valid config and no LAN serving DHCP: `DHCP is disabled in gateway.yml (lan.dhcp.enabled: false)`, exit 0. `status-get`: `kea-dhcp4   pid <pid>, up <age>, last reload <age> ago`; with Kea HA `HA          <role> state=<state>; peer <name> state=<last-state> in-touch=<bool>`; `statistic-get-all`: `pool        <assigned>/<total> addresses assigned (<pct, 0 decimals>%)[  range <first> - <last>]` (first `*.total-addresses` / `*.assigned-addresses` keys; range of the first served LAN), then `discover request ack sent nak sent offer sent declines` as `<label, 11 wide> <n>`; `warning     many NAKs: clients may be asking for addresses outside the pool` when naks > acks/2 |
+| `dhcp leases [--active|--expired] [--mac M] [--ip I] [--host SUBSTR]` | `lease4-get-all`, filtered (MAC normalised, host case-insensitive substring), sorted by IP; table `IP MAC HOSTNAME STATE EXPIRES` (HOSTNAME `-` when empty; EXPIRES `in <age>` or `ago <age>`); blank line; `<n> lease(s)` |
+| `dhcp history [--mac M] [--since 1d] [-n 50]` | R-CLI-11; table `TIME EVENT IP MAC`; blank line; `<n> event(s) in the last <since>  (ALLOC = grant or renewal, OFFER = answer to a discover)` |
+| `dhcp release IP` | `lease4-del {"ip-address": IP}`; result 3: `no lease for <ip>`; else `released <ip>` |
+| `dhcp reserve --host H --mac M --ip I [--dry-run] [--no-apply]` | appends `{hostname (lower-cased), mac (normalised), ip}` to `lan.dhcp.reservations` (pipeline); refuses a duplicate MAC (`MAC <mac> already reserved (<host> <ip>)`), IP (`IP <ip> already reserved for <host or mac>`) or hostname (`hostname '<h>' already reserved (<ip>)`); bad values `--mac: <error>`, `bad IPv4 address '<v>'`; summary `reserved <ip> for <host> (<mac>)`. Works on the mapping form of `lan:` only |
+
+## 13.10 `dmzctl addr`, `dmzctl fw`
+
+**R-CLI-24** (built; tests AddrHA, AddrStandalone)
+- `addr list`: table `ZONE KIND ADDRESS INTERFACE`: `wan` primary (or `dhcp`), `lan` (or `lan <zone>` with several LANs) primary, secondaries; with HA
+  `ha primary`, `wan vip`, `lan vip`, and each `ha.vip.secondary` as `vip-secondary` with zone `wan` when its network is a WAN network, else `lan`;
+  INTERFACE `(shared)` for VIPs.
+- `addr add wan|lan [CIDR] [--vip CIDR]`: CIDR and VIP are IPv4 with prefix (`'<v>' is not an IPv4 address with prefix (e.g. 10.10.1.1/24)`); none
+  given: `give an address, and/or --vip with HA`; `--vip` without HA: `--vip needs HA enabled (ha.enabled: true)`; under HA a node address in another
+  subnet than the primary needs `--vip`. Appends to `<zone>.secondary` and/or `ha.vip.secondary` (duplicates refused). Summary `added <cidr>[ and <vip>
+  (shared)]`.
+- `addr rm wan|lan CIDR [--vip CIDR]`: removes CIDR from `<zone>.secondary`, else from `ha.vip.secondary`; refuses to orphan a shared address whose
+  network existed only because of CIDR (message names the `--vip` to add); empty lists are removed. Summary `removed <cidr>`.
+- Both work on the mapping form of `wan:`/`lan:` only.
+
+**R-CLI-25** (built; tests FwTests)
+- `fw show [--all]`: stdout of `nft list table inet dmz` (failure: `nft list table inet dmz failed: <stderr | need root?> (the ruleset may not be
+  loaded)`); `--all` also prints `nft list table ip dmz_nat` after a blank line when that succeeds (there is no such table; NAT is in `inet dmz`).
+- `fw counters [--nonzero] [--chain C]`: R-CLI-13; table `CHAIN PACKETS BYTES RULE`.
+- `fw forward list`: table `# PROTO WAN IP WAN PORT TO TO PORT` (WAN IP `any` when unset) or `no port forwards`.
+- `fw forward add --proto tcp|udp --port P --to IP [--to-port P] [--wan-ip IP]`: appends `{proto, port, to, to_port, wan_ip?}` (`to_port` always written);
+  a same proto/port/wan_ip forward is refused (`<proto>/<port>[ on <ip>] is already forwarded to <to>`). Summary `forward <proto>/<port>[ on <ip>] -> <to>:<to_port>`.
+- `fw forward rm --proto --port [--wan-ip]`: without `--wan-ip` removes every forward of proto/port, refused when they differ in `wan_ip`; none: `no forward
+  for <proto>/<port>[ on <ip>]`. Summary `removed forward ...`.
+- `fw snat list|add --from HOST/NET --wan-ip IP|rm --from HOST/NET`: table `# LAN HOST/NETWORK OUTBOUND WAN IP` or `no pinned outbound addresses (LAN hosts use
+  the default NAT source)`; add stores `from` without a `/32` suffix; summaries `pinned outbound <src> -> <ip>`, `unpinned <src>`.
+- Ports `bad port '<v>'`, `port <n> out of range 1-65535`; addresses `bad IPv4 address '<v>'`, `bad address/network '<v>': <error>`.
+
+## 13.11 `dmzctl ha`, `dmzctl ipv6`
+
+**R-CLI-26** (built; tests HaTests, HaSharedTests)
+- `ha status`: without HA `HA is not configured on this node (gateway.yml has no enabled ha: block)`, exit 0. Else `role         <role>`, `state        <state>[
+  (inferred from addresses: no state file yet)]`, `maintenance  ON (...) | off`, `keepalived   <is-active>`, `peer         <ip> reachable|NOT reachable on
+  <ha link>` (`ping -c1 -W1`), `shared addresses` and `  <label, 10 wide> <vip, 20 wide> held here on <dev> | not on this node`, conntrackd lines
+  (`conntrackd -s` lines containing `current active connections`, `connections created`, `connections destroyed`, `failed`, `cache internal`, `cache
+  external`) or `conntrackd   not available`. With `ha.wan.shared` the shared-WAN block of [shared-wan.md](shared-wan.md) 11.7.
+- `ha maintenance on|off`: writes `1\n`/`0\n` to `/run/dmz/ha.maint` (`cannot write <path>: <strerror> (run as root)`); prints `maintenance <mode>:
+  keepalived re-evaluates priority within a few seconds`.
+- `ha failover [--wait 10]`: state BACKUP/FAULT: `this node is already <state>; nothing to fail over`, exit 0. Else maintenance on, poll the state file
+  once a second for up to `--wait` s; `failover complete: this node is now <state>` (exit 0) or `still <state|unknown> after <n>s; check `dmzctl ha status`
+  and the peer (it may be down or at lower priority)` (exit 1); always `maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again`.
+- `ha takeback [--reset]`: needs `ha.wan.shared` (`takeback needs ha.wan.shared (an HA pair with one shared WAN port)`); one guard request (R-CLI-36);
+  prints the answer's `message`; exit 0 when `ok`, else 1.
+- Without HA, `maintenance` and `failover` are `HA is not configured on this node`.
+
+**R-CLI-27** (built) `ipv6 tunnel status|update [--if-changed]`: behaviour and output in
+[ipv6.md](ipv6.md) (R-HE). Without a 6in4 tunnel: `no 6in4 tunnel configured (wan.ipv6.mode: tunnel)`. `update` prints `<ip>: <result>` on stdout (exit 0) or the failure on
+stderr (exit 1); state file `/var/lib/dmz/he-update.json`. With HA on a node that is not MASTER: `this node is not the HA master (state <STATE|unknown>); the broker is
+updated by the master only` on stdout, exit 0 (Q-V6-2).
+
+## 13.12 `dmzctl vpn`
+
+Model, policy and enrolment semantics are in [vpn.md](vpn.md). Config-changing subcommands take `--dry-run` and `--no-apply` (R-CLI-6).
+
+**R-CLI-28** (built; tests test_ctl_vpn Commands) Inspection:
+
+| Command | Output (stdout) |
+|---|---|
+| `vpn status [--ns NS]` | per tunnel `ip netns exec <ns> wg show <t> dump` (R-CLI-12); table `NS TUNNEL PEER ENDPOINT HANDSHAKE RX TX ADDRESS`: per peer name + ` [INTERNET]`, live endpoint else configured else `-`, `<age> ago` or `never`, bytes, peer ip or its prefixes `,`-joined; a tunnel whose dump fails: `(not running)` and empty cells; without peers `(no peers yet)`, `-` x4, the tunnel address. No tunnels: `no VPN tunnels configured` |
+| `vpn ns list` | table `NAMESPACE KIND VETH TRANSIT TUNNELS STATE` (`isolated|shared`, `vh-<ns>`, transit, tunnels `,`-joined or `-`, `up` when `ip netns list` lists it else `down`); none: `no VPN namespaces configured` |
+| `vpn ns shell NS` | replaces the process with `ip netns exec <ns> $SHELL` |
+| `vpn ns exec NS [--] CMD...` | replaces the process with `ip netns exec <ns> CMD...` (a leading `--` is dropped; nothing left: `no command given (dmzctl vpn ns exec NS -- CMD ...)`) |
+| `vpn ping NS HOST [-c 4]` | `ip netns exec <ns> ping -c <n> -- <host>`, output and exit status passed through |
+| `vpn trace NS HOST` | the first of `traceroute -n`, `tracepath -n` that `which` finds, as `ip netns exec <ns> <tool> -n -- <host>`; neither: `neither traceroute nor tracepath is installed` |
+| `vpn access [--internet]` | table `PEER (tunnel)`, `LAN <LAN networks ", "-joined>`, `INTERNET`, `OTHER TUNNELS`; rows `<peer> (<tunnel>)` and the access summary (08 R-VPN-24); `--internet` keeps peers with internet egress; empty: `no peers` / `no peer has internet access` |
+| `vpn explain PEER --to IP [--proto tcp|udp|icmp] [--port N]` | 08 R-VPN-22; exit 0 ALLOW, 3 DENY |
+| `vpn map [--format text|mermaid|dot]` | R-CLI-29 |
+
+Unknown namespaces: `unknown namespace '<ns>' (have: <names | none>)`.
+
+**R-CLI-29** (built; tests VpnViewCmds.test_map_formats) `vpn map` text format (box-drawing characters U+2514, U+2500, U+251C,
+U+2502, arrow U+2192; only the first LAN and its primary and secondary addresses are drawn):
+
+```
+INTERNET
+  └─ <wan> <addr | dhcp>[  (+<n> secondary)]
+     main namespace  (nftables table inet dmz, bird: yes|no)
+     ├─ <lan> <addr, secondaries ", "-joined>  [LAN]
+     ├─ <ha link>  <addr>  [HA <role>, peer <peer>]                              HA only
+     ├─ vh-<ns>  <host_ip>/<len>  → netns <ns>[  [isolated]]                     "└─" for the last namespace
+     │     <tunnel>  udp/<port>  <address>  (client-isolated | clients may talk)  "   " instead of "│  " under the last namespace
+     │        <client|site> <peer, 14 wide> <ip, 14 wide> LAN: <lan summary>[  [INTERNET]]
+```
+(two spaces between `<wan>` and its address.) `mermaid`: `graph LR`, `internet((Internet)) --- wan["<wan>"]`, `wan --- main{{"firewall<br/>nft inet dmz"}}`,
+`main --- lan["<lan> <addr>"]`, `main --- ha["<link> HA <role>"]`, per namespace `main ---|vh-<ns>| ns_<ns>["netns <ns>"]`, per tunnel `ns_<ns> ---
+t_<t>["<t> udp/<port>"]`, per peer `t_<t> --- p_<t>_<peer>["<peer>"]` and `p_... -.->|internet nat| internet` for internet peers (ids with `-` as `_`).
+`dot`: `digraph dmz {`, `rankdir=LR;`, `internet [shape=cloud];`, the same graph as labelled edges, `}`. Exact strings are as shown above.
+
+**R-CLI-30** (built; tests Requests, Approve; rig C.K7) Enrolment (store and rules: 08 R-ENR-7, R-ENR-8):
+
+| Command | Output |
+|---|---|
+| `vpn request import FILE|-` | decode (`bad request: <error>`, `cannot read <path>: <strerror>`), store; stdout `stored request '<name>'  fingerprint <fp>` and `compare the fingerprint with the client, then: dmzctl vpn request approve <name>` |
+| `vpn request add --name N --pubkey K [--tunnel T] [--comment C]` | the same, from a key typed in (phones); field errors as in 08 R-ENR-3 |
+| `vpn request list` | table `NAME TUNNEL FINGERPRINT RECEIVED EXPIRES IN` (`<age> ago`, age of the time left), tunnel `-`; or `no pending requests` |
+| `vpn request show NAME` | `name:        <n>`, `tunnel:      <t | (not specified)>`, `public key:  <k>`, `fingerprint: <fp>`, `received:    <YYYY-MM-DD HH:MM:SS local>`, `comment:     <safe comment | ->` |
+| `vpn request approve NAME [--tunnel T] [--ip auto|IP] [--policy default:allow|default:deny] [--internet] [--psk] [--out FILE] [--yes] [--dry-run] [--no-apply]` | stdout `approving '<name>' into tunnel <t> as <ip>/<len>`, `fingerprint <fp>  (must match what the client read out)`, `effective access:`, the access lines (R-CLI-31), the pipeline output (summary `added peer '<name>' to <t>`), then the response blob after a blank line (or `response written to <file>`); stderr `server fingerprint (tell the client): <fp>` |
+| `vpn request deny NAME` | removes the request (expired too); `denied and removed request '<name>'` |
+
+**R-CLI-31** (built) Access lines (approve, `client show`, `site show`):
+```
+  default: <allow|deny>
+  <i>. <rule label>                               per rule; "  (no rules)" when none
+  INTERNET: yes, FULL routing; masqueraded to <egress_ip | HA WAN VIP | the WAN address>
+  INTERNET: yes, restricted ports, routed fully through the tunnel; masqueraded to <...>
+  internet: no
+  inbound (LAN -> peer): default <d>, <n> rule(s)       only with inbound rules or inbound default allow
+```
+
+**R-CLI-32** (built; tests Commands, Sites, Policy, Keys) Clients, sites, policy, keys, init:
+
+| Command | Output / summary |
+|---|---|
+| `vpn init NS [--transit CIDR] [--tunnel T] [--port N] [--address CIDR] [--endpoint H:P]` | adds `vpn.<NS>: {transit, tunnels: [...]}` (transit default: free /30, top down; with `--tunnel` a tunnel `{name, listen_port, address[, endpoint]}`, address default the first host of a free /24 in 10.99.0.0/16); `namespace '<ns>' already exists`, `tunnel '<t>' already exists`, `--address: '<v>' is not a CIDR`; summary `added VPN namespace '<ns>'` |
+| `vpn client list` | table `CLIENT TUNNEL IP FINGERPRINT ACCESS POLICY` (ACCESS `[INTERNET]` or empty, POLICY `own|tunnel`); or `no clients` |
+| `vpn client show NAME` | `client:      <n>`, `tunnel:      <t> (namespace <ns>)`, `address:     <ip>`, `public key:  <k>`, `fingerprint: <fp>`, `policy:      peer-specific|inherited from tunnel`, the access lines, `client routes: <allowed_ips ", "-joined>`; unknown: `no client named '<n>' (see `dmzctl vpn client list`)` |
+| `vpn client rm NAME` / `vpn client rotate NAME --pubkey K` | summaries `removed client '<n>'`, `replaced the key of '<n>' (new fingerprint <fp>)`; `no client named '<n>'`; key errors `--pubkey: not a WireGuard key (44-character base64)` |
+| `vpn site add NAME --endpoint H:P --pubkey K --remote CIDR[,...] [--tunnel T] [--ns G] [--isolate] [--bird --asn N] [--ip IP] [--address CIDR] [--port N]` | 08 R-VPN-29; summary `added site '<n>'`; errors `--remote needs at least one CIDR`, `--remote <p>: <error>`, `--bird needs --asn (the remote AS number)`, `--tunnel adds a peer to an existing tunnel; it cannot be combined with --ns/--isolate`, `a peer named '<n>' already exists`, `unknown tunnel '<t>'` |
+| `vpn site list` | table `SITE TUNNEL NAMESPACE ENDPOINT PREFIXES ROUTING` (`static` or `bird AS<n>`); or `no sites` |
+| `vpn site show NAME [--remote]` | `site:        <n>`, `tunnel:      <t> (namespace <ns>[, isolated])`, `address:     <ip>`, `endpoint:    <ep | ->`, `prefixes:    <", "-joined>`, `routing:     <static | bird (AS<n>, source <ip>)>`, `public key:  <k>`, `fingerprint: <fp>`, the access lines. `--remote`: R-CLI-33 |
+| `vpn site rm NAME` | summary `removed site '<n>'`; `no site named '<n>'` |
+| `vpn policy show TARGET [--peer]` | target: a tunnel (unless `--peer`), else a peer (`no tunnel or peer named '<n>'`). `policy of tunnel <t>` or `policy of peer <p>[ (inherited from the tunnel)]`, `  default: <d>`, rules `  <i>. <label>` or `  (no rules)`, `  inbound default: <d>`, `  in <i>. <action> from <lan | tunnel | cidr>[ <proto>]` (ports are not shown), `  egress_ip: <ip | ->   internet_allow_private: True|False` |
+| `vpn policy set TARGET [--peer] [--default allow|deny] [--add-rule R]... [--position N] [--del-rule N]... [--inbound-default allow|deny] [--add-inbound-rule R]... [--del-inbound-rule N]... [--egress-ip IP|none] [--internet-allow-private true|false]` | R-CLI-34; summary `updated policy of '<target>'` |
+| `vpn key show-public TUNNEL` | `<key>` and `fingerprint: <fp>`; `unknown tunnel '<t>' (have: <names | none>)`; `no key at <path>; run `dmzctl apply` first (the role creates it)` |
+| `vpn key rotate TUNNEL [--force] [--no-apply] [--keep-old]` | 08 R-VPN-31: `new server key for <t>: <key>`, `fingerprint: <fp>`; stderr `every peer must be given the new server public key`; with `--no-apply` a hint line; after the apply `reloaded dmz-vpn@<ns>: <t> now uses the new key` and `removed <path>.prev`; a failed reload: stderr warning, exit 1 |
+
+**R-CLI-33** (built; tests Sites.test_show_remote) `vpn site show NAME --remote`:
+
+```
+# --- WireGuard on the remote side ---
+[Interface]
+PrivateKey = <the remote's private key>
+Address = <peer ip>/<tunnel prefix>
+ListenPort = <port of the peer endpoint>                        only when the peer has an endpoint
+<blank>
+[Peer]
+PublicKey = <our public key | <run `dmzctl apply` first, then `dmzctl vpn key show-public <t>`>>
+Endpoint = <HA WAN VIP | static WAN address | <this firewall's WAN address>>:<listen_port>
+AllowedIPs = <LAN networks>, <tunnel address>/32[, <bgp_source>/32]
+PersistentKeepalive = 25
+<blank>
+# They announce/route these prefixes to us: <prefixes>
+# They should reach (policy permitting): <LAN networks>
+```
+and for `routing: bird`, after a blank line: `# --- BGP ---`, `# neighbor (on the remote): <bgp_source>  remote AS <local_asn | ?>`, `# remote local
+address: <peer ip>   local AS <bgp_asn>   multihop 2`, `# this side: local <bgp_source> as <local_asn>, neighbor <peer ip> as <bgp_asn>`, `# the remote
+must route <bgp_source>/32 into the tunnel (it is in AllowedIPs above)`. No trailing blank line.
+
+**R-CLI-34** (built; tests Policy, Allocation.test_parse_rule_text) `policy set`: no option: `nothing to change (see --help)`. A rule text is
+`permit|deny TARGET [PROTO[/PORTS]]` split on whitespace (2 or 3 tokens: `rule '<text>': expected 'permit|deny TARGET [proto[/ports]]'`; `rule '<text>':
+action must be permit or deny`; `rule '<text>': protocol must be tcp, udp or icmp`; ports `,`-separated, digits become integers, `a-b` stays a string,
+else `rule '<text>': bad port '<x>'`), giving `{action, to|from: TARGET[, proto][, ports]}`; target validity is left to the validator. Order of edits on
+the target's `policy` (created when missing; `rules: []` is always ensured): `--default`; `--del-rule` numbers (1-based, de-duplicated, highest first;
+out of range: `--del-rule <n>: there are <k> rule(s)`); `--add-rule`s appended, or each inserted at index `--position - 1` (so several rules with one
+`--position` end up in reverse order); the `inbound` block is created when any inbound option is given: `--inbound-default`, `--del-inbound-rule`
+(`--del-inbound-rule <n>: there are <k> inbound rule(s)`), `--add-inbound-rule`s appended; `--egress-ip none` removes the key, another value sets it;
+`--internet-allow-private` sets a boolean. Then the pipeline validates.
+
+## 13.13 `dmz-client`
+
+**R-CLI-35** (built; bin/dmz-client; tests test_vpn_enroll Client) `dmz-client [--dir DIR] <command>`; state directory and files: 08 R-ENR-10.
+Errors: `dmz-client: <message>` on stderr, exit 1 (also any OS error); no command: help, exit 2; usage errors 2.
+
+| Command | Behaviour and output |
+|---|---|
+| `init [--force]` | existing key without `--force`: stdout `key already exists in <dir> (use --force to replace it)` and, when `public.key` exists, `public key:  <k>`, `fingerprint: <fp>`; exit 0. Else `wg genkey`, `wg pubkey` (failures `wg genkey failed: <stderr>`), write the keys; stdout `created <dir>/private.key (0600)`, `public key:  <k>`, `fingerprint: <fp>` |
+| `request --name N [--tunnel T] [--comment C] [--out FILE]` | needs `public.key` (`no key in <dir>: run `dmz-client init` first`); `created` = now; writes `pending/<N>.json`; the blob to stdout, or to FILE (0644, trailing newline) with stderr `request written to <file>`; stderr blank line, `fingerprint: <fp>`, `Send the blob to the firewall admin and read them the fingerprint.` |
+| `import FILE|- [--yes] [--fingerprint FP]` | 08 R-ENR-10 checks; stdout `server fingerprint: <fp>`, `  endpoint:   <ep>`, `  address:    <addr>`, `  routes:     <allowed_ips>`, and `  NOTE: all your traffic will go through the firewall (full routing)` for 0.0.0.0/0. `--fingerprint FP` (case-insensitive, trimmed) must equal the server fingerprint (`fingerprint does not match the one you expected; NOT installing`); else without `--yes` ask `Does the fingerprint match what the admin told you? [y/N]` on a TTY (non-TTY or no: `not confirmed; use --yes or --fingerprint FP to proceed non-interactively`). Writes `<dir>/<tunnel>.conf`; stdout `wrote <path> (0600). Bring it up with: dmz-client up <tunnel>` |
+| `up [TUNNEL]`, `down [TUNNEL]` | `wg-quick up|down <dir>/<tunnel>.conf`, output not captured, its exit status. Without TUNNEL the only `*.conf` in DIR (`give the tunnel name (<names | none configured>)`); a missing file `<path> does not exist` |
+| `status [TUNNEL]` | `wg show [TUNNEL]`, its exit status |
+
+Missing `wg`/`wg-quick`: `<cmd>: command not found (install wireguard-tools)`.
+
+## 13.14 `dmz-vpn`, `dmz-ha-guard`
+
+**R-CLI-36** (built; bin/dmz-vpn, bin/dmz-ha-guard) 
+- `dmz-vpn up|reload|down NAMESPACE [--state-dir DIR]` (default `/etc/dmz/vpn` under `DMZ_ROOT`): 08 R-VPN-10. Progress lines on stderr (`creating
+  namespace <ns>`, `creating veth vh-<ns> <-> host0`, `creating wireguard <t> in the main namespace, moving it into <ns>`, `removing stale tunnel <t>`,
+  `removing stale route <dst>`, `deleting namespace <ns>`). Errors `dmz-vpn: <message>` (`cannot read <path>: <strerror>`, `<path>: invalid JSON: <error>`,
+  command failures), exit 1. Not run by hand.
+- `dmz-ha-guard` takes no arguments; it reads the config from `DMZ_CONFIG`/`DMZ_ROOT`; without `ha.wan.shared`: stderr `dmz-ha-guard: ha.wan.shared is not
+  configured`, exit 1; a sync key shorter than the minimum: `dmz-ha-guard: <file> is missing or shorter than <n> bytes`, exit 1. SIGHUP reloads, SIGTERM stops.
+- Guard control socket `/run/dmz/ha-guard.sock` (unix stream, mode 0600, root only): the client sends one JSON object and `\n`, reads one line of JSON
+  (5 s timeout). Requests `{"cmd": "takeback", "reset": false|true}` -> `{"ok": bool, "message": str}`; `{"cmd": "status"}` -> `{"ok": true, "status":
+  {...}}`; anything else `{"ok": false, "message": "unknown command"}`; a malformed request `{"ok": false, "message": "<error>"}`. Client errors:
+  `cannot reach the HA guard (<path>): <error>; is dmz-ha-guard.service running?`, `the HA guard sent an answer that is not understood`. The status file
+  `/run/dmz/ha.guard` and the rest: [shared-wan.md](shared-wan.md) 11.10.
+
+## 13.15 `dmz-setup`
+
+**R-CLI-37** (built; bin/dmz-setup) `dmz-setup [--output FILE] [--validate FILE] [--dry-run] [--edit]`; `dmzctl setup -- ARGS`
+runs it. Exit 0 ok, 1 validation failed (or the operator declined to re-enter answers), 2 usage/IO error, end of input, or a declined write.
+- `--validate FILE`: load YAML (`cannot read <file>: <error>` on stderr, exit 2), validate; errors on stderr as a blank line, `<n> problem(s):`, `  - <error>`
+  lines, exit 1; else stdout `<file>: OK`, exit 0.
+- Interactive: asks identity (hostname, default the short host name), WAN (link chosen from `/sys/class/net` entries that have a `device` and are not
+  bridges, stored by **MAC** plus a final name, default `wan0`; mode gateway|bird; address CIDR or `dhcp`; gateway, default the first host; upstream DNS,
+  default `9.9.9.9, 149.112.112.112`), LAN (link, default name `lan0`; mode flat|bird; address, default `10.10.0.1/24`; domain, default
+  `lan.example.net`; DHCP on/off, range `first - last` (default .100 to the second-last host on a /24), lease time 3600, reservations; DNS on/off and
+  forwarders), optional HA (role, HA link with name `ha0` and a /30 address `192.168.255.1/30` or `.2/30`, peer, WAN VIP (gateway mode), LAN VIP
+  (default the last host), vrid 10, secret, preempt), bird (when a side uses it: router id, config file `/etc/dmz/bird.conf`), firewall (lan_to_wan,
+  wan_to_local from `icmp, ssh`, lan_to_local from `ssh, dhcp, dns, icmp`, port forwards). Each answer is checked on entry and re-asked on error; the
+  whole config is then validated; on errors they are listed and the questions are asked again with the answers as defaults.
+- HA secret: generated on the primary (8 characters of `token_urlsafe`, the VRRP PASS limit), printed once; entered (1-8 characters) on the secondary;
+  written to `ha.auth_pass_file` = `/etc/dmz/ha.secret` (0600).
+- Output: `# Generated by dmz-setup. Safe to edit; re-run `dmz-setup --validate` after.\n` plus the YAML dump (insertion order), shown between two lines of
+  60 `-`, then written atomically (0644) to `--output` (default `/etc/dmz/gateway.yml`) after a confirmation; `--dry-run` writes nothing. An existing
+  output file needs confirmation unless `--edit`; writing the default path as non-root is refused (exit 2) after that confirmation and before the interview. Stdout `wrote <file>[ and
+  /etc/dmz/ha.secret (0600)]`.
+- `--edit` loads `--output` as defaults; the keys it does not ask about that it keeps are `vpn`, `monitor`, `performance`, `wan.secondary`,
+  `lan.secondary`, `lan.dns.query_log`, `lan.dns.query_log_retain`, `firewall.snat`, `ha.vip.secondary`, existing reservations and port forwards. It
+  does not cover multi-LAN, `links`, `dns`, IPv6, shared-WAN HA or the other later keys; edit those by hand or with `dmzctl`.
+
+## Deviations from earlier documents
+
+- SPEC 4.8 listed `dmzctl status | setup | validate | apply [--check]`; `apply` also has `--tags` and `--force-network`, `setup` needs `--` before
+  dmz-setup options (R-CLI-17), and `dmzctl validate [FILE]` prints the zone matrix and warnings (R-CLI-15).
+- SPEC 4.8 `conn top [--by src|dst|port]`, `conn kill --src IP [...]`: as built `kill` takes `--src --dst --proto --port` and `--port` is the destination
+  port only; CLI_GUIDE section 5 says "`--port` matches source or destination", which is wrong for `kill` (it is right for `list`, `top`, `watch`, `drops`).
+- SPEC 4.8 `dns history ... [--since 1h]` read "a Knot Resolver Lua rule ... 14 days": the log is written by dnsdist into the journal namespace
+  `dmz-dns` for zones with `dns.query_log: true`, retention by that namespace's journald config ([dns.md](dns.md)). `dns top [--by name|client]`,
+  `dns stats` (dnsdist and Knot counters), `dns flush [name] [--exact]`; `dns flush` clears Knot's cache only (no dnsdist packet-cache expunge).
+- SPEC 4.8 `dhcp leases [--active|--expired] [--mac|--ip|--host]`, `dhcp history [--mac M] [--since 1d]`: as built, plus `-n`; leases come from the Kea
+  control socket (`lease4-get-all`), not a lease file.
+- SPEC 4.8 `addr add wan|lan CIDR [--vip]`: CIDR is optional with `--vip CIDR` (a shared-only address), and `addr rm` takes `--vip` to remove a pair.
+- SPEC 4.8 `fw show | counters | forward list|add|rm`: also `fw snat`; `fw show --all` names a table `ip dmz_nat` that does not exist.
+- SPEC 4.8 `monitor on|off|status [--persist]`: `--persist` also takes `--dry-run`/`--no-apply`; plain `monitor` is `status`.
+- SPEC 4.8 omitted `dmzctl ipv6`, `dmzctl dns override|reload|leases`, `dmzctl vpn` (in 4.9), `ha takeback` details; all are listed here.
+- SPEC 4.8 "Rewriting drops YAML comments (... switch to `ruamel.yaml` if hand-commented files matter)": still the case; the rewritten file starts with
+  `# Managed by dmz-setup / dmzctl. Comments are not preserved on rewrite.` and the previous file is kept as `gateway.yml.bak` (0600). Edits are also
+  checked with `nft -c` before writing (SR-007), which 4.8 did not mention.
+- SPEC 4.7 said `dmz-setup` validates "section 3.1 plus ...": it runs the full validator ([validation.md](validation.md)). It said the role runs
+  `dmz-setup --validate` as a pre-task: the role validates through the same schema module ([apply.md](apply.md)). `--output FILE` was not listed.
+- SPEC 4.9 `vpn policy show ... counters`: no counters are shown (R-CLI-32). `vpn site add ... --bird bgp`: `--bird` is a flag.
+- CLI_GUIDE section 1 ("IPv4 only", "One WAN, one LAN", "VLANs, bonds, bridges ... not supported") predates v2; the CLI as built handles several LAN zones
+  in `status`, `validate`, `addr list` and the VPN views, but `dhcp reserve` and `addr add|rm` work on a single mapping-form `lan:` only.

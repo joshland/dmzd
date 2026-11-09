@@ -18,7 +18,7 @@ dmzd is its own project. The formula it grew from (`../dmz-formula`, an Ansible 
 | Where dmzd's output differs from the goldens that were inherited | [docs/DEVIATIONS.md](docs/DEVIATIONS.md) |
 | The implementation order for this repository | [docs/PLAN.md](docs/PLAN.md) |
 
-Nine areas of the old formula's spec (config, validation, firewall and a few more) are still being imported into `docs/spec/`, one area per commit with `tools/spec_migrate.py`, as a one-time copy of text that is dmzd's now. Once an area is imported nothing points back at the formula. The gate checks only the imported areas.
+Every area of the behaviour is in `docs/spec/` and checked by the gate; nothing points back at the formula.
 
 ## The goldens
 
