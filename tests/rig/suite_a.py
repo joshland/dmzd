@@ -745,8 +745,21 @@ def d_alias(ctx):
 def w_alias(ctx):
     for dn in ("hosta", "hostc"):
         sp, c = INFO[dn]["spare"], INFO[dn]["client"]
-        ctx.t.run(f"{dn}.F7.ping", lambda sp=sp: (L.ping_stats(sp, 3)[1] == 3, f"secondary WAN address {sp} answers ping"))
-        j = L.http_json(sp, 8450)
+        # run 172: hosta's spare address answered 9 s after the edit (hostc at once); poll, do not sample once
+        def up(sp=sp):
+            end = time.time() + 30
+            while True:
+                ok = L.ping_stats(sp, 3)[1] == 3
+                if ok or time.time() > end:
+                    return ok, f"secondary WAN address {sp} answers ping"
+                time.sleep(2)
+        ctx.t.run(f"{dn}.F7.ping", up)
+        j = None
+        for _ in range(8):
+            j = L.http_json(sp, 8450)
+            if j:
+                break
+            time.sleep(2)
         ctx.t.rec(f"{dn}.F7.bound", "PASS" if jfield(j, "service") == c else "FAIL", f"forward bound to {sp}: {j}")
         ctx.t.rec(f"{dn}.F7.other", "PASS" if L.tcp_probe(wan(dn), 8450) == "dropped" else "FAIL",
                   f"the same port on the primary WAN address {wan(dn)} stays closed")
