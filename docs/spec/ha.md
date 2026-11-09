@@ -202,7 +202,7 @@ from the pinned primary and only if it is no more than 10 minutes old, and **ref
 
 **R-HA-23** (built, gap; rig L, W; Q-HA-4, Q-HA-5, Q-HA-9, Q-HA-10) The shared-WAN pivots, the guard and its control socket, the link-local transport (`ha.link.mode: linklocal`) and the pairing of the nodes (`dmzctl ha pair`, `dmzctl bootstrap`) are specified in
 [shared-wan.md](shared-wan.md) (R-SW-1 to R-SW-22, R-SW-34, R-SW-35) and [shared-wan-lease.md](shared-wan-lease.md) (R-SW-23 to R-SW-33, R-SW-36 to R-SW-40), with their contracts [ha-guard](../contracts/ha-guard.md) and [ha-lease](../contracts/ha-lease.md).
-**Gap:** the standby's default route via `ha.vip.lan` (metric 2000, Q-HA-4) is not built (R-SW-35, planned); the single-ip lease and the witness are not built (R-SW-23 to R-SW-33).
+**Gap:** the standby's default route via `ha.vip.lan` (metric 2000, Q-HA-4) is rendered for schema 2 but has no rig evidence yet (R-SW-35); the single-ip lease and the witness are not built (R-SW-23 to R-SW-33).
 
 **R-HA-24** (built; TestSeal_QHA13_RoundTrip, TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt, TestSeal_QHA13_TamperingAndContext; Q-HA-13) Secrets the two nodes share shall be sealed to the node they are for with the nodes' own approved pair keys (`internal/ha/seal`, standard
 library only): a fresh X25519 key per blob, an AEAD key from HKDF-SHA256 over the ephemeral-to-recipient and the sender-static-to-recipient Diffie-Hellman results and all three public keys, AES-256-GCM, the header and a context string as additional data. A blob opens only with the recipient's private key and only if its

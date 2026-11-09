@@ -631,6 +631,5 @@ new address bound: a generation counter, bumped by every rebind request, makes s
 **Gap:** Q-HA-5 also decided that the control socket stays as the formula leaves it on exit; dmzd closes its Go unix listener at a clean exit, which by Go's default unlinks the socket file (read
 from the code, not tested). A stale socket at the next start is unlinked before the bind in either case.
 
-**R-SW-35** (planned; Q-HA-4, Q-LEASE-6) While standby, a node with a shared WAN shall have `default via <ha.vip.lan> dev <lan> metric 2000`, added by the BACKUP pivot and removed by the MASTER
-pivot before the VIP and the shared WAN come up; the active node treats the standby as one more LAN host (no ruleset change). Not built: no pivot script or renderer adds the route (the
-rendered `wan.sh` is the formula's byte for byte); the decision's actions and its phase W scenario are open.
+**R-SW-35** (built, gap; TestSharedWAN_RSW35_StandbyDefaultRouteViaTheVIP; Q-HA-4, Q-LEASE-6) In a **schema 2** document a node with a shared WAN shall have `default via <ha.vip.lan> dev <lan> metric 2000` while standby, added by the BACKUP (and FAULT) pivot and removed by the MASTER
+pivot before the shared WAN comes up (`wan.sh`, rendered by `internal/render/sharedwan.go`); the active node treats the standby as one more LAN host (no ruleset change). Schema 1 keeps the formula's `wan.sh` byte for byte (DEVIATIONS row). **Gap:** no rig evidence yet: the decision's phase W scenario (the standby reaches the internet through the active node; the route is gone after a pivot) is not written.
