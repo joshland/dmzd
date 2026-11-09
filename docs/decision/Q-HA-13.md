@@ -40,5 +40,5 @@ Option B: the tunnel keys (and later the VRRP password and the guard's sync key)
 ## Actions
 
 - [x] (1.30.0) A sealed bundle format (sender and recipient node public keys, ephemeral key, nonce, ciphertext, a version byte) in a small package (internal/ha/seal) with test vectors; `GET /v1/keys/tunnels` answers sealed to the caller's node key when the pair keys exist.
-- [ ] (open) The VRRP password and the guard's sync key join the bundle (R-HA-8's "given by hand"); rotation as a single `dmzctl ha keys rotate`.
+- [ ] (open, 2026-11-08 finding) The VRRP password and the guard's sync key already reach the backup at `dmzctl bootstrap --join` (SSH, one-time nonce; R-HA-8 now says so). What stays open is *rotation*: both secrets would ride the sealed key exchange so one `dmzctl ha keys rotate` on the primary changes them on both nodes. Not built: changing the VRRP password on a running pair needs a coordinated keepalived reload on both nodes (a brief window where they disagree breaks the election), a design the owner has not seen yet.
 - [x] (1.30.0) docs/contracts/peer-sync.md, docs/spec/ha.md R-HA-21 and the new R-HA-24. [ ] open: R-HA-8 and a rig phase for the sealed exchange.

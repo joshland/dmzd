@@ -95,7 +95,7 @@ VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service n
   limit; keepalived refuses a longer one). Failure messages are in 12-apply.md (formula spec).
 - The placeholder is replaced by the trimmed secret only at install time; the rendered plan, the goldens and logs never hold the secret. No backup copy of the installed file
   is kept (SR-021).
-- `dmz-setup` generates the secret on the primary (8 characters from a URL-safe random token) and writes it 0600; the secondary is given the same secret by hand.
+- `dmz-setup` generates the secret on the primary (8 characters from a URL-safe random token) and writes it 0600; the secondary is given the same secret by `dmzctl bootstrap --join` (over SSH, with the primary's one-time pairing nonce; the same pull carries the guard's sync key and the tunnel keys, Q-CLI-13; TestBootstrap_QHA9_JoinRefusesSameMachineID and the bootstrap join tests), or by hand.
   The secret file itself is never rendered or rewritten by an apply.
 - PASS authentication is a shared password in clear on the HA link; the link must be a direct cable or a dedicated VLAN (SR-008; 15-security.md (formula spec)).
 
@@ -207,5 +207,5 @@ from the pinned primary and only if it is no more than 10 minutes old, and **ref
 **R-HA-24** (built; TestSeal_QHA13_RoundTrip, TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt, TestSeal_QHA13_TamperingAndContext; Q-HA-13) Secrets the two nodes share shall be sealed to the node they are for with the nodes' own approved pair keys (`internal/ha/seal`, standard
 library only): a fresh X25519 key per blob, an AEAD key from HKDF-SHA256 over the ephemeral-to-recipient and the sender-static-to-recipient Diffie-Hellman results and all three public keys, AES-256-GCM, the header and a context string as additional data. A blob opens only with the recipient's private key and only if its
 sender is the one the pin names; every changed byte, another context and a blob made with another key refuse to open, with an answer that says no more than that. Stated limits: no forward secrecy against the recipient's own key, and a stolen recipient key can forge blobs to it; the replay window is the caller's (the
-tunnel-key sync puts an issue time in the payload). **Not yet built:** the VRRP password and the guard's sync key joining the sealed bundle (R-HA-8's "given by hand") and the rig phase for the sealed exchange (Q-HA-13 Actions).
+tunnel-key sync puts an issue time in the payload). **Not yet built:** the VRRP password and the guard's sync key riding the *sealed* tunnel-key exchange for later **rotation** (today both travel only at `bootstrap --join`, over SSH with the nonce; a rotation is by hand on both nodes, which is the gap `dmzctl ha keys rotate` would close), and the rig phase for the sealed exchange (Q-HA-13 Actions).
 
