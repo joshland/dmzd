@@ -129,21 +129,28 @@ func TestWatch_QDNS6_SeesWritesAndRenames(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- Watch(ctx, []string{target}, func(p string) { got <- p }) }()
-	time.Sleep(100 * time.Millisecond) // the watch is set up before Watch blocks; a short pause is enough for the goroutine to start
-	f, err := os.OpenFile(target, os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.WriteString("b\n")
-	f.Close()
-	select {
-	case p := <-got:
-		if p != target {
-			t.Fatalf("path %q", p)
+	// the watch is set up inside Watch's goroutine: write until the first event arrives (under load that can take a while)
+	seenWrite := false
+	for i := 0; i < 100 && !seenWrite; i++ {
+		f, err := os.OpenFile(target, os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(2 * time.Second):
+		f.WriteString("b\n")
+		f.Close()
+		select {
+		case p := <-got:
+			if p != target {
+				t.Fatalf("path %q", p)
+			}
+			seenWrite = true
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if !seenWrite {
 		t.Fatal("a write was not seen")
 	}
+	time.Sleep(50 * time.Millisecond) // the writes of the loop above may still be on their way
 	for len(got) > 0 {
 		<-got
 	}
