@@ -52,7 +52,8 @@ type Config struct {
 	Node         string        // fw-a or fw-b: the source of records this node's Kea granted
 	LuaFile      string        // /etc/dmz/dns-leases.lua
 	Live         bool          // push the table to dnsdist (Q-DNS-6) instead of writing LuaFile and reloading; needs a Reloader that is also a Pusher
-	Debounce     time.Duration // hook events are coalesced for this long (R-DNSN-4: 1 to 2 s); default 1.5 s
+	Debounce     time.Duration // hook events are coalesced until this long after the LAST change (trailing, R-DNSN-4); default 1.5 s
+	MaxWait      time.Duration // ... but never later than this after the FIRST change of the window, so a steady stream cannot starve the rebuild; default 10 s
 	Poll         bool          // the FALLBACK (default off, Q-DNS-6): run the drift check every CountEvery and a full reconcile every SafetyNet although nothing happened; the daemon turns it on when the lease-file watch cannot start
 	SafetyNet    time.Duration // the fallback full reconcile (about 15 min; only with Poll)
 	SafetyJitter time.Duration // random extra, so the nodes never run it together (default 3 min)
@@ -74,6 +75,7 @@ func (c *Config) defaults() {
 		}
 	}
 	set(&c.Debounce, 1500*time.Millisecond)
+	set(&c.MaxWait, 10*time.Second)
 	set(&c.SafetyNet, 15*time.Minute)
 	set(&c.SafetyJitter, 3*time.Minute)
 	set(&c.CountEvery, 10*time.Second)
@@ -160,6 +162,7 @@ type Engine struct {
 	zt          *leasezones.Table
 
 	rebuildDue time.Time // zero: nothing pending
+	winStart   time.Time // the first change of the open debounce window (zero: none); only an event-armed window slides, a retry or an immediate rebuild does not
 	lastHash   string    // hash of the table the file on disk was written from
 	fileHash   string    // hash of the file's bytes (to skip a write that changes nothing)
 	table      Result
@@ -333,9 +336,23 @@ func (e *Engine) Event(ev Event) error {
 	if err != nil {
 		return err
 	}
-	if changed && e.rebuildDue.IsZero() {
-		e.rebuildDue = now.Add(e.cfg.Debounce)
-		e.poke()
+	if changed {
+		switch {
+		case e.rebuildDue.IsZero():
+			e.winStart = now
+			e.rebuildDue = now.Add(e.cfg.Debounce)
+			e.poke()
+		case !e.winStart.IsZero() && e.rebuildDue.After(now):
+			// trailing debounce: a later change pushes the rebuild out to Debounce after itself, capped at MaxWait after the window's first change
+			due := now.Add(e.cfg.Debounce)
+			if limit := e.winStart.Add(e.cfg.MaxWait); due.After(limit) {
+				due = limit
+			}
+			if due.After(e.rebuildDue) {
+				e.rebuildDue = due
+				e.poke()
+			}
+		}
 	}
 	return nil
 }
@@ -500,6 +517,7 @@ func (e *Engine) countCheck(ctx context.Context, now time.Time) error {
 // build makes the table, and when it differs from what the file holds writes the file and reloads dnsdist.
 func (e *Engine) build(ctx context.Context, now time.Time) error {
 	e.rebuildDue = time.Time{}
+	e.winStart = time.Time{}
 	if err := e.ledger.Sync(); err != nil { // the debounce window's one fsync (Q-DNS-6)
 		e.cfg.Logf("ledger fsync: %v", err)
 	}

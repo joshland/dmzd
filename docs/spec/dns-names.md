@@ -36,8 +36,8 @@ The source is not part of it, so both nodes publish the same value for the same 
 TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch, TestEngine_RDNSN4_HAStateChangeReconciles, TestEngine_RDNSN4_SafetyNetWithJitter, TestEngine_RDNSN4_ReconcileAddsAndRemoves,
 TestEngine_RDNSN4_ReloadBackoff, TestKea_RDNSN4_AssignedParsesTheRealAnswer, TestGuard_RDNSN4, TestEngine_QDNS6_NoPeriodicWork, TestDiagnose_QDNS6_DoctorIsAReconcileTrigger; rig N2 (N2.watch), N3, N4, N5; Q-DNS-5, Q-DNS-6)
 The daemon shall rebuild on events, and shall do **nothing on a clock** while nothing happens (Q-DNS-6).
-- An event ([lease-event](../contracts/lease-event.md)) updates the ledger and schedules a rebuild after the **debounce** (1.5 s from the first change; later changes join the same window). A burst is
-  one rebuild. A renewal that changes no name changes nothing in dnsdist.
+- An event ([lease-event](../contracts/lease-event.md)) updates the ledger and schedules a rebuild after the **debounce**: a *trailing* window, 1.5 s after the **last** change of a burst, but never later than **10 s (`MaxWait`) after the first**, so a steady stream cannot starve the rebuild
+  (TestEngine_RDNSN4_TrailingDebounceHasAMaximumWait). A burst is one rebuild. A renewal that changes no name changes nothing in dnsdist.
 - A **full reconcile** (read Kea's lease list, make the ledger agree) shall run on: daemon start; a VRRP transition (the keepalived state file changed); `dmzctl dns reconcile` or the socket command;
   **`dmzctl doctor`** (running it asks the daemon to reconcile once); a count mismatch (below); a Kea or HA state change seen by the count check.
 - The **count check** (the ledger's active leases against Kea's own `assigned-addresses` counter, one statistics read; a full read only on a mismatch) shall run when Kea's lease file changes (after the

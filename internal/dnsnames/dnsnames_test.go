@@ -317,7 +317,12 @@ func TestEngine_RDNSN4_BurstIsOneReload(t *testing.T) {
 	if r.rl.calls != 0 || r.file(t) != "" {
 		t.Fatalf("written before the debounce: %d reloads", r.rl.calls)
 	}
-	r.clk.Advance(time.Second)
+	r.clk.Advance(time.Second) // 1.6 s after the first event, 1.0 s after the last: a trailing window is still open
+	r.e.Tick(ctx)
+	if r.rl.calls != 0 {
+		t.Fatalf("rebuilt %d times before the quiet period after the last event", r.rl.calls)
+	}
+	r.clk.Advance(600 * time.Millisecond) // 1.6 s after the last event
 	r.e.Tick(ctx)
 	if r.rl.calls != 1 {
 		t.Fatalf("%d reloads for one burst", r.rl.calls)
@@ -326,6 +331,23 @@ func TestEngine_RDNSN4_BurstIsOneReload(t *testing.T) {
 		if !strings.Contains(r.file(t), n+".office.example.net.") {
 			t.Errorf("%s missing", n)
 		}
+	}
+}
+
+// A steady stream of events slides the window but never past MaxWait after the first change (Q-DNS-6: a trailing debounce with a maximum wait).
+func TestEngine_RDNSN4_TrailingDebounceHasAMaximumWait(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	for i := 0; i < 12; i++ { // one new lease per second: 12 s of stream, each within the 1.5 s quiet period of the one before
+		r.commit(t, "pc"+string(rune('a'+i)), "192.168.17."+string(rune('1'+i%9))+string(rune('0'+i/9)), "aa")
+		r.clk.Advance(time.Second)
+		r.e.Tick(ctx)
+		if i < 9 && r.rl.calls != 0 {
+			t.Fatalf("rebuilt at %d s, inside the 10 s maximum wait", i+1)
+		}
+	}
+	if r.rl.calls < 1 {
+		t.Fatal("the stream starved the rebuild past the maximum wait")
 	}
 }
 
