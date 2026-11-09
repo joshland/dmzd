@@ -53,3 +53,5 @@ Option B:
 - [x] The `event` endpoint on the API (scope `events`) and the peer forward (1.26.0, docs/design/dns-names.md). To verify on the rig: N1/N8 need the admin overlay and the peer token, which the rig does not have yet.
 - [x] `inotify` watch of leased.json, the keepalived state file and Kea's lease file, a timer-driven loop instead of the 500 ms ticker (1.27.0); the rig check is `N2.watch` (the standby learns a replicated lease within 6 s). Changed from the decision text: the watch triggers the cheap count check, not a full reconcile, so a burst of renewals costs one statistics read.
 - [ ] Drop the periodic drift check and safety net once the watch is proven; replace by the listed triggers.
+- [x] Delta pushes (1.27.2, the owner's "yes, do 1" of 2026-11-09): `dmzLeasesPatch`, the entry-count check, full push at the start, after a kick or a doubtful delta.
+- [ ] Trailing debounce with a maximum wait, and fewer spawns per event on the hook side (after the lease-file watch is proven on the rig).

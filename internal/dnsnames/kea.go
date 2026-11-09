@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -188,4 +189,45 @@ func (r *DnsdistReloader) Push(ctx context.Context, names []leasezones.Name) err
 		return fmt.Errorf("dnsdist push: %s", strings.TrimSpace(out))
 	}
 	return nil
+}
+
+// patchRE reads "N entries live" from the answer of dmzLeasesPatch ("patched: N entries live, M lease names").
+var patchRE = regexp.MustCompile(`patched: (\d+) entries live`)
+
+// Patch implements Patcher: dmzLeasesPatch({puts}, {dels}) in one console call. The answer says how many entries dnsdist holds; "error" (no table pushed yet, a
+// dnsdist that restarted) is a failure, so the engine falls back to the whole table on the retry.
+func (r *DnsdistReloader) Patch(ctx context.Context, puts []leasezones.Name, dels []string) (int, error) {
+	to := r.Timeout
+	if to <= 0 {
+		to = 5 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, to)
+	defer cancel()
+	run := r.Run
+	if run == nil {
+		run = func(ctx context.Context, argv ...string) (string, error) {
+			out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput()
+			return string(out), err
+		}
+	}
+	var b strings.Builder
+	b.WriteString("dmzLeasesPatch({")
+	for _, n := range puts {
+		b.WriteString("[" + luaQuote(n.Name) + "]={a={" + luaQuote(n.IP) + "}},")
+	}
+	b.WriteString("},{")
+	for _, n := range dels {
+		b.WriteString(luaQuote(n) + ",")
+	}
+	b.WriteString("})")
+	out, err := run(ctx, "dnsdist", "-C", r.Client, "-c", "-e", b.String())
+	if err != nil {
+		return 0, fmt.Errorf("dnsdist patch: %v: %s", err, strings.TrimSpace(out))
+	}
+	m := patchRE.FindStringSubmatch(out)
+	if m == nil {
+		return 0, fmt.Errorf("dnsdist patch: %s", strings.TrimSpace(out))
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n, nil
 }

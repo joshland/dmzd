@@ -32,6 +32,15 @@ type Reloader interface {
 	Reload(ctx context.Context) error
 }
 
+// Patcher is the optional delta of a Pusher: the names that changed in one call (Q-DNS-6). It answers how many entries dnsdist holds afterwards; the engine
+// compares that with the table it expects and pushes the whole table again on a mismatch (dnsdist lost it: a restart nobody kicked).
+type Patcher interface {
+	Patch(ctx context.Context, puts []leasezones.Name, dels []string) (int, error)
+}
+
+// patchMax is the most changes sent as a delta; more is cheaper as a whole table.
+const patchMax = 600
+
 // Pusher hands the whole name table to dnsdist over its console (Q-DNS-6): no file, no reload of the data file. Used when Config.Live is set and the
 // Reloader also implements it.
 type Pusher interface {
@@ -135,18 +144,19 @@ type Row struct {
 // Engine is the daemon's logic: no goroutines and no sleeping of its own. Event feeds the hook, Reconcile reads Kea, Tick does whatever is due at the
 // clock's time. All methods are safe for concurrent use.
 type Engine struct {
-	mu     sync.Mutex
-	cfg    Config
-	clk    Clock
-	kea    KeaReader
-	rl     Reloader
-	pl     Pusher        // set when Live: the table goes to dnsdist over the console
-	fwd    func([]Event) // see SetForward
-	cntDue time.Time     // a count check is due (the lease-file watch asked for one)
-	wake   chan struct{} // poked when a due time may have moved earlier: the daemon loop recomputes its timer
-	pushed bool          // the table was pushed at least once since the start (the first build always pushes: dnsdist may have restarted)
-	ledger *Ledger
-	zt     *leasezones.Table
+	mu          sync.Mutex
+	cfg         Config
+	clk         Clock
+	kea         KeaReader
+	rl          Reloader
+	pl          Pusher            // set when Live: the table goes to dnsdist over the console
+	fwd         func([]Event)     // see SetForward
+	cntDue      time.Time         // a count check is due (the lease-file watch asked for one)
+	wake        chan struct{}     // poked when a due time may have moved earlier: the daemon loop recomputes its timer
+	pushedNames map[string]string // name -> address: what dnsdist holds after the last successful push
+	pushed      bool              // the table was pushed at least once since the start (the first build always pushes: dnsdist may have restarted)
+	ledger      *Ledger
+	zt          *leasezones.Table
 
 	rebuildDue time.Time // zero: nothing pending
 	lastHash   string    // hash of the table the file on disk was written from
@@ -524,11 +534,61 @@ func (e *Engine) build(ctx context.Context, now time.Time) error {
 	return nil
 }
 
+// pushTable sends the table to dnsdist: the changes since the last successful push as one delta when it can, the whole table at the start, after a kick, after a
+// failed or doubtful delta, or when most of it changed. A failed call changes nothing here, so the retry computes the delta again against what dnsdist is known to hold.
+func (e *Engine) pushTable(ctx context.Context) error {
+	names := e.table.Names
+	if p, ok := e.pl.(Patcher); ok && e.pushed && e.pushedNames != nil {
+		var puts []leasezones.Name
+		var dels []string
+		have := make(map[string]bool, len(names))
+		for _, n := range names {
+			have[n.Name] = true
+			if old, ok := e.pushedNames[n.Name]; !ok || old != n.IP {
+				puts = append(puts, n)
+			}
+		}
+		for n := range e.pushedNames {
+			if !have[n] {
+				dels = append(dels, n)
+			}
+		}
+		sort.Strings(dels)
+		if len(puts)+len(dels) == 0 {
+			return nil
+		}
+		if len(puts)+len(dels) <= patchMax {
+			held, err := p.Patch(ctx, puts, dels)
+			if err != nil {
+				return err
+			}
+			if held == len(names) {
+				e.pushedNames = namesMap(names)
+				return nil
+			}
+			e.cfg.Logf("dnsdist holds %d lease names after a delta, %d expected: pushing the whole table", held, len(names))
+		}
+	}
+	if err := e.pl.Push(ctx, names); err != nil {
+		return err
+	}
+	e.pushedNames = namesMap(names)
+	return nil
+}
+
+func namesMap(names []leasezones.Name) map[string]string {
+	m := make(map[string]string, len(names))
+	for _, n := range names {
+		m[n.Name] = n.IP
+	}
+	return m
+}
+
 // doReload runs the reload; a failure keeps the old table in dnsdist and is retried with a capped exponential backoff (LEASED-SPEC 5.2).
 func (e *Engine) doReload(ctx context.Context, now time.Time) error {
 	var err error
 	if e.pl != nil {
-		err = e.pl.Push(ctx, e.table.Names)
+		err = e.pushTable(ctx)
 	} else {
 		err = e.rl.Reload(ctx)
 	}

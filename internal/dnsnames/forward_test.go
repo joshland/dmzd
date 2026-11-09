@@ -5,6 +5,8 @@ package dnsnames
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -237,5 +239,173 @@ func TestEngine_QDNS6_KickPushesAgain(t *testing.T) {
 	r.e.Tick(ctx)
 	if p.pushes != 2 || len(p.last) != 1 {
 		t.Fatalf("pushes %d table %+v", p.pushes, p.last)
+	}
+}
+
+// ---- Q-DNS-6: deltas ----
+
+// fakePatch is a fakePush that also takes deltas and keeps what "dnsdist" holds, so the tests can tell a full push from a delta.
+type fakePatch struct {
+	fakePush
+	patches    int
+	lastPuts   []leasezones.Name
+	lastDels   []string
+	held       map[string]string
+	patchFail  bool
+	lieAbout   int // when not 0, the entry count the fake reports instead of the true one (dnsdist lost the table)
+	fullPushes int
+}
+
+func (p *fakePatch) Push(ctx context.Context, names []leasezones.Name) error {
+	if err := p.fakePush.Push(ctx, names); err != nil {
+		return err
+	}
+	p.fullPushes++
+	p.held = map[string]string{}
+	for _, n := range names {
+		p.held[n.Name] = n.IP
+	}
+	return nil
+}
+
+func (p *fakePatch) Patch(_ context.Context, puts []leasezones.Name, dels []string) (int, error) {
+	p.patches++
+	if p.patchFail {
+		return 0, errors.New("error: console down")
+	}
+	p.lastPuts, p.lastDels = puts, dels
+	for _, d := range dels {
+		delete(p.held, d)
+	}
+	for _, n := range puts {
+		p.held[n.Name] = n.IP
+	}
+	if p.lieAbout != 0 {
+		return p.lieAbout, nil
+	}
+	return len(p.held), nil
+}
+
+func newPatchRig(t *testing.T) (*rig, *fakePatch) {
+	t.Helper()
+	d := t.TempDir()
+	p := &fakePatch{}
+	r := &rig{clk: &fakeClock{t0}, kea: &fakeKea{}, rl: &p.fakeReload, lua: filepath.Join(d, "dns-leases.lua"), led: filepath.Join(d, "ledger.jsonl")}
+	led, err := OpenLedger(r.led)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.e = New(Config{Node: SourceFwA, LuaFile: r.lua, Live: true, CountEvery: 100 * time.Hour, SafetyNet: 100 * time.Hour}, r.clk, r.kea, p, led, zt)
+	return r, p
+}
+
+func (r *rig) settle(t *testing.T) {
+	t.Helper()
+	r.clk.Advance(2 * time.Second)
+	if err := r.e.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestEngine_QDNS6_TrickleIsDeltas: the first push is the whole table; each later lease is a delta that carries only that name; a release is a delta with the name to delete.
+func TestEngine_QDNS6_TrickleIsDeltas(t *testing.T) {
+	r, p := newPatchRig(t)
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.settle(t)
+	if p.fullPushes != 1 || p.patches != 0 {
+		t.Fatalf("first push: full %d patches %d", p.fullPushes, p.patches)
+	}
+	for i, h := range []string{"pc2", "pc3", "pc4"} {
+		r.commit(t, h, fmt.Sprintf("192.168.17.%d", 6+i), "aa")
+		r.settle(t)
+	}
+	if p.fullPushes != 1 || p.patches != 3 || len(p.lastPuts) != 1 || p.lastPuts[0].Name != "pc4.office.example.net." || len(p.lastDels) != 0 {
+		t.Fatalf("full %d patches %d last %+v %v", p.fullPushes, p.patches, p.lastPuts, p.lastDels)
+	}
+	if len(p.held) != 4 {
+		t.Fatalf("dnsdist holds %d", len(p.held))
+	}
+	if err := r.e.Event(Event{Event: "lease4_release", Address: "192.168.17.6"}); err != nil {
+		t.Fatal(err)
+	}
+	r.settle(t)
+	if p.patches != 4 || len(p.lastPuts) != 0 || len(p.lastDels) != 1 || p.lastDels[0] != "pc2.office.example.net." || len(p.held) != 3 {
+		t.Fatalf("release: patches %d puts %+v dels %v held %d", p.patches, p.lastPuts, p.lastDels, len(p.held))
+	}
+	// a renewal changes no name: nothing is sent
+	r.clk.Advance(time.Hour / 2)
+	r.commit(t, "pc3", "192.168.17.7", "aa")
+	r.settle(t)
+	if p.patches != 4 || p.fullPushes != 1 {
+		t.Fatalf("a renewal was pushed: patches %d full %d", p.patches, p.fullPushes)
+	}
+}
+
+// TestEngine_QDNS6_WrongCountPushesWhole: when dnsdist reports another number of entries than the table has, the whole table is pushed at once.
+func TestEngine_QDNS6_WrongCountPushesWhole(t *testing.T) {
+	r, p := newPatchRig(t)
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.settle(t)
+	p.lieAbout = 99 // dnsdist "holds" something else: it lost the table
+	r.commit(t, "pc2", "192.168.17.6", "aa")
+	r.settle(t)
+	if p.patches != 1 || p.fullPushes != 2 || len(p.held) != 2 {
+		t.Fatalf("patches %d full %d held %d", p.patches, p.fullPushes, len(p.held))
+	}
+}
+
+// TestEngine_QDNS6_FailedDeltaRetriesAsDelta: a delta that fails changes nothing known about dnsdist, so the retry sends the same delta (it is idempotent).
+func TestEngine_QDNS6_FailedDeltaRetriesAsDelta(t *testing.T) {
+	r, p := newPatchRig(t)
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.settle(t)
+	p.patchFail = true
+	r.commit(t, "pc2", "192.168.17.6", "aa")
+	r.clk.Advance(2 * time.Second)
+	_ = r.e.Tick(context.Background()) // the push fails: Tick reports it
+	if p.patches != 1 || !r.e.Status().ReloadPending {
+		t.Fatalf("patches %d pending %v", p.patches, r.e.Status().ReloadPending)
+	}
+	p.patchFail = false
+	r.settle(t)
+	if p.patches != 2 || len(p.lastPuts) != 1 || p.lastPuts[0].Name != "pc2.office.example.net." || p.fullPushes != 1 || r.e.Status().ReloadPending {
+		t.Fatalf("patches %d puts %+v full %d", p.patches, p.lastPuts, p.fullPushes)
+	}
+}
+
+// TestEngine_QDNS6_KickAfterDeltasPushesWhole: after a kick (dnsdist restarted) the next push is the whole table although only deltas were sent before.
+func TestEngine_QDNS6_KickAfterDeltasPushesWhole(t *testing.T) {
+	r, p := newPatchRig(t)
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.settle(t)
+	r.commit(t, "pc2", "192.168.17.6", "aa")
+	r.settle(t)
+	if p.patches != 1 {
+		t.Fatalf("patches %d", p.patches)
+	}
+	r.e.Kick()
+	r.settle(t)
+	if p.fullPushes != 2 || p.patches != 1 {
+		t.Fatalf("after a kick: full %d patches %d", p.fullPushes, p.patches)
+	}
+}
+
+// TestDnsdistReloader_QDNS6_PatchCommand: one console call with the puts and the dels; the count comes from the answer; an error answer is a failure.
+func TestDnsdistReloader_QDNS6_PatchCommand(t *testing.T) {
+	var cmd string
+	rl := &DnsdistReloader{Client: "/etc/dmz/dns-client.lua", Run: func(_ context.Context, argv ...string) (string, error) {
+		cmd = argv[len(argv)-1]
+		return "patched: 7 entries live, 6 lease names\n", nil
+	}}
+	n, err := rl.Patch(context.Background(), []leasezones.Name{{Name: "a.iso1.test.", IP: "192.168.17.5"}}, []string{"b.iso1.test.", "c.iso1.test."})
+	if err != nil || n != 7 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if want := `dmzLeasesPatch({["a.iso1.test."]={a={"192.168.17.5"}},},{"b.iso1.test.","c.iso1.test.",})`; cmd != want {
+		t.Fatalf("command %s", cmd)
+	}
+	bad := &DnsdistReloader{Run: func(context.Context, ...string) (string, error) { return "error: no table was pushed yet\n", nil }}
+	if _, err := bad.Patch(context.Background(), nil, nil); err == nil {
+		t.Fatal("an error answer is accepted")
 	}
 }

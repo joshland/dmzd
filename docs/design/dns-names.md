@@ -96,6 +96,10 @@ LEASED-SPEC section 9 and 10. Then the daemon, with the Zig cases as the oracle.
   `dmz-names.conf` runs `dmzd dns-kick` as `ExecStartPost=` after EVERY start of dnsdist, a restart after a crash included (dnsdist is Type=notify, so its console
   is up). The kick returns at once and the daemon pushes after the debounce; with no daemon running yet (boot) it only says so, and the daemon's first build pushes.
   If the daemon crashes, systemd restarts it and its first build pushes.
+- Deltas (1.27.2): after the first full push the daemon sends only what changed, in one console call (`dmzLeasesPatch(puts, dels)`, at most 600 changes; more is a full
+  push). A renewal that changes no name sends nothing. dnsdist answers with how many entries it holds; if that is not the number the daemon expects (dnsdist lost the
+  table and nobody kicked it), the whole table is pushed at once. A failed delta changes nothing the daemon believes about dnsdist, so the retry sends the delta again
+  (it is idempotent). The first push, a kick and a doubtful delta are full pushes. Cost of a trickle: one console call per debounce window, sized by the changes.
 - Steady-state disk writes of the daemon are the ledger appends only.
 
 ## Events from other places (Q-DNS-6, 1.26.0)

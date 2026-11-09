@@ -200,30 +200,48 @@ const dnsdistConfTemplate = dnsdistConfBody + dnsdistConfTail
 // dnsdistLiveLua is added between body and tail when lease names are registered (schema v2, Q-DNS-6): dmz-dnsnames pushes the names over the console
 // (dmzLeasesBegin, dmzLeasesAdd in chunks, dmzLeasesCommit), so a change is one small console call: no file is written and the whole data file is not
 // re-read. dmzReload (an apply) keeps the pushed names. After a dnsdist restart there are none until the daemon pushes again (it is PartOf dnsdist.service).
-const dnsdistLiveLua = `-- Lease names pushed by dmz-dnsnames (Q-DNS-6).
+const dnsdistLiveLua = `-- Lease names pushed by dmz-dnsnames (Q-DNS-6): a full table (dmzLeasesBegin/Add/Commit) or a delta (dmzLeasesPatch).
 local dmzReloadBase = dmzReload
+
+local function dmzDelLease(st, n)
+  if st.lnames[n] then
+    local h = st.hosts[n]
+    st.hosts[n] = nil
+    st.lnames[n] = nil
+    for _, a in ipairs(h and h.a or {}) do
+      local p = reverse4(a)
+      if st.lptr[p] == n then st.ptr[p] = nil; st.lptr[p] = nil end
+    end
+  end
+end
+
+local function dmzAddLease(st, key, e)
+  local n = key:lower()
+  if st.ldom:check(newDNSName(n)) and not st.hosts[n] then
+    st.hosts[n] = {a = e.a or {}, aaaa = e.aaaa or {}, only = {}, only_set = {}}
+    st.lnames[n] = true
+    for _, a in ipairs(e.a or {}) do
+      local p = reverse4(a)
+      if not st.ptr[p] then st.ptr[p] = n; st.lptr[p] = n end
+    end
+    return true
+  end
+  return false
+end
+
 local function dmzApplyLeases(names)
   local st = dmz.st
-  for n in pairs(st.lnames) do st.hosts[n] = nil end
+  for n in pairs(st.lnames or {}) do st.hosts[n] = nil end
   for p in pairs(st.lptr or {}) do st.ptr[p] = nil end
   st.lnames, st.lptr = {}, {}
   local added, ignored = 0, 0
   for key, e in pairs(names) do
-    local n = key:lower()
-    if st.ldom:check(newDNSName(n)) and not st.hosts[n] then
-      st.hosts[n] = {a = e.a or {}, aaaa = e.aaaa or {}, only = {}, only_set = {}}
-      st.lnames[n] = true
-      for _, a in ipairs(e.a or {}) do
-        local p = reverse4(a)
-        if not st.ptr[p] then st.ptr[p] = n; st.lptr[p] = true end
-      end
-      added = added + 1
-    else
-      ignored = ignored + 1
-    end
+    if dmzAddLease(st, key, e) then added = added + 1 else ignored = ignored + 1 end
   end
   return added, ignored
 end
+
+local function dmzCount(t) local c = 0 for _ in pairs(t) do c = c + 1 end return c end
 
 function dmzReload()
   local rc = dmzReloadBase()
@@ -236,7 +254,25 @@ function dmzLeasesAdd(t) for n, e in pairs(t) do dmz.pending[n] = e end; return 
 function dmzLeasesCommit()
   dmz.live, dmz.pending = dmz.pending or {}, nil
   local a, i = dmzApplyLeases(dmz.live)
-  return string.format("reloaded: %%d lease names, %%d ignored", a, i)
+  return string.format("reloaded: %%d entries live, %%d lease names, %%d ignored", dmzCount(dmz.live), a, i)
+end
+
+-- A delta: puts is {name = {a = {ip}}}, dels a list of names. Only the changed names are touched. Without a full table first it refuses, so the caller pushes the
+-- whole table; the answer says how many entries dnsdist holds, so a caller that expects another number pushes the whole table again.
+function dmzLeasesPatch(puts, dels)
+  if not dmz.live then return "error: no table was pushed yet" end
+  local st = dmz.st
+  st.lptr = st.lptr or {}
+  for _, key in ipairs(dels) do
+    dmz.live[key] = nil
+    dmzDelLease(st, key:lower())
+  end
+  for key, e in pairs(puts) do
+    dmz.live[key] = e
+    dmzDelLease(st, key:lower())
+    dmzAddLease(st, key, e)
+  end
+  return string.format("patched: %%d entries live, %%d lease names", dmzCount(dmz.live), dmzCount(st.lnames))
 end
 
 `

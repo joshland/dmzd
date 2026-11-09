@@ -211,7 +211,7 @@ local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n 
 dmzLeasesBegin()
 dmzLeasesAdd({["a.iso1.test."] = {a = {"192.168.17.5"}}, ["static.iso1.test."] = {a = {"192.168.17.6"}}, ["x.other.test."] = {a = {"10.0.0.1"}}})
 local rc = dmzLeasesCommit()
-assert(rc == "reloaded: 1 lease names, 2 ignored", rc)
+assert(rc == "reloaded: 3 entries live, 1 lease names, 2 ignored", rc)
 assert(dmz.st.hosts["a.iso1.test."].a[1] == "192.168.17.5")
 assert(dmz.st.hosts["static.iso1.test."].a[1] == "192.0.2.9", "a static name was overwritten")
 assert(dmz.st.ptr["5.17.168.192.in-addr.arpa."] == "a.iso1.test.")
@@ -223,6 +223,25 @@ dmzLeasesAdd({["b.iso1.test."] = {a = {"192.168.17.7"}}})
 dmzLeasesCommit()
 assert(dmz.st.hosts["a.iso1.test."] == nil and dmz.st.ptr["5.17.168.192.in-addr.arpa."] == nil, "a gone name stays")
 assert(dmz.st.hosts["b.iso1.test."] and count(dmz.st.lnames) == 1)
+
+-- the delta: add, change the address of one, remove one; only those names are touched
+rc = dmzLeasesPatch({["c.iso1.test."] = {a = {"192.168.17.8"}}, ["b.iso1.test."] = {a = {"192.168.17.9"}}}, {})
+assert(rc == "patched: 2 entries live, 2 lease names", rc)
+assert(dmz.st.hosts["b.iso1.test."].a[1] == "192.168.17.9" and dmz.st.ptr["7.17.168.192.in-addr.arpa."] == nil, "a changed address leaves its old PTR")
+assert(dmz.st.ptr["9.17.168.192.in-addr.arpa."] == "b.iso1.test." and dmz.st.ptr["8.17.168.192.in-addr.arpa."] == "c.iso1.test.")
+rc = dmzLeasesPatch({}, {"b.iso1.test."})
+assert(rc == "patched: 1 entries live, 1 lease names", rc)
+assert(dmz.st.hosts["b.iso1.test."] == nil and dmz.st.ptr["9.17.168.192.in-addr.arpa."] == nil and dmz.st.hosts["c.iso1.test."])
+-- a static name stays untouched by a delta, an unknown name in dels is harmless, a name outside a registering domain is counted live but not served
+rc = dmzLeasesPatch({["static.iso1.test."] = {a = {"1.2.3.4"}}, ["y.other.test."] = {a = {"10.0.0.2"}}}, {"nobody.iso1.test."})
+assert(rc == "patched: 3 entries live, 1 lease names", rc)
+assert(dmz.st.hosts["static.iso1.test."].a[1] == "192.0.2.9" and dmz.st.hosts["y.other.test."] == nil)
+-- an apply keeps what the deltas built
+assert(dmzReload() == "reloaded: base")
+assert(dmz.st.hosts["c.iso1.test."] and dmz.st.ptr["8.17.168.192.in-addr.arpa."] == "c.iso1.test.")
+-- without a full table first a delta refuses
+dmz.live = nil
+assert(dmzLeasesPatch({}, {}):sub(1, 5) == "error")
 print("ok")
 `
 	out, err := exec.Command(lua, "-e", script).CombinedOutput()
