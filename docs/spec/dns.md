@@ -1,10 +1,9 @@
 # DNS: DNS (dnsdist in front of Knot Resolver)
 
-Migrated from the formula's frozen `06-dns.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
 As built (stage 1 of docs/DNS-DESIGN.md, its section 12). dnsdist is the only daemon clients talk to: it binds port 53 on every address, decides per client zone who may ask
 what, answers overrides, blocks and lease names itself, and routes everything else to a pool. Knot Resolver 6 is the private backend on `127.0.0.1:5301` (recursion or
-forwarding, cache, DNSSEC validation). Python origin: `dmz/render/dnsdist.py`, `dmz/render/knot.py`, `dmz/lease_names.py`, `dmz/ctl/dns.py`.
+forwarding, cache, DNSSEC validation). 
 
 Related: the keys are in 01-config.md (sibling area) (`dns:`, `lan[].dns`, `lan[].domain`, `vpn...tunnels[].dns`), their errors in 02-validation.md (sibling area);
 the per-zone `dns` accept in the firewall in 04-firewall.md (sibling area); the DNS server Kea hands out in 05-dhcp.md (sibling area); `/etc/resolv.conf` and freeing
@@ -72,7 +71,7 @@ answer at all. A Go reimplementation that keeps dnsdist keeps the line; one that
   root:dnsdist 0640 on every apply, because dnsdist reads it at start as its own user. Key handling as a secret: 15-security.md (sibling area).
 - `/etc/dmz/dns-client.lua` (root:root 0600) shall contain only: a comment line, the same "read the first line of the key file and `setKey`" block, and
   `controlSocket("127.0.0.1:5199")`. It holds no secret. Every console call is `dnsdist -C /etc/dmz/dns-client.lua -c -e '<lua>'` and needs root.
-- Console commands the formula uses: `dmzReload()` (reload, R-DNS-11) and `dumpStats()` (`dmzctl dns stats`, R-DNS-21).
+- Console commands dmzd uses: `dmzReload()` (reload, R-DNS-11) and `dumpStats()` (`dmzctl dns stats`, R-DNS-21).
 
 ## 6.4 The data file `/etc/dmz/dns-overrides.lua`
 
@@ -157,7 +156,7 @@ The `reloaded:` prefix is the success contract for every caller (the role's hand
 7. **Policy**: client zone with `policy: local` -> REFUSED.
 8. Otherwise pool `rec` (Knot).
 
-Spoofed answers use dnsdist's default TTL (the formula sets none). There is no dnsdist packet cache; the only cache is Knot's. Answers from a forward pool are not
+Spoofed answers use dnsdist's default TTL (dmzd sets none). There is no dnsdist packet cache; the only cache is Knot's. Answers from a forward pool are not
 DNSSEC-validated by the box (Knot is not on that path).
 
 **R-DNS-13** (built; rig A.N2.nodata, A.N7.nodata) NODATA shall be NOERROR with QR and RA set and an empty answer
@@ -212,7 +211,7 @@ An apply that changes nothing restarts nothing (A.N1.idempotent).
 new config, writes it atomically (0644), runs `dmzReload()`. A result that does not start with `reloaded` raises `dnsdist kept the previous table: <output>` and puts the
 previous data file back (when there was one). gateway.yml stays edited in that case. With HA it ends with the line
 ``HA: copy gateway.yml to the other node and run `dmzctl dns reload` there after `dmzctl apply --tags dns` (the two nodes do not sync overrides at run time)``.
-`dmzctl dns reload` runs `dmzReload()` and fails the same way. No dnsdist restart and no Ansible run (A.N8.same-pid).
+`dmzctl dns reload` runs `dmzReload()` and fails the same way. No dnsdist restart and no separate configuration-management run (A.N8.same-pid).
 
 ## 6.11 Knot Resolver
 
@@ -270,8 +269,8 @@ PTR; AAAA and other types are NODATA (A.N7.name, A.N7.ptr, A.N7.nodata); after a
 
 ## 6.15 Lease names, stage 2: the names daemon (dmzd)
 
-In dmzd the formula's planned `dmz-leased` (Zig) is replaced by the Go names daemon: event driven through a Kea `run_script` hook, a ledger, reconcile against `lease4-get-all`, names pushed to dnsdist over its console.
-Its requirements are **R-DNSN-1 to R-DNSN-11** in [dns-names.md](dns-names.md) and its interfaces are the contracts listed there; R-DNS-23 above keeps the naming rules (the daemon applies the same naming rules, dns-names.md). The seven interface items the formula listed as its half of the `dmz-leased` contract are, in dmzd:
+In dmzd the names daemon is written in Go: event driven through a Kea `run_script` hook, a ledger, reconcile against `lease4-get-all`, names pushed to dnsdist over its console.
+Its requirements are **R-DNSN-1 to R-DNSN-11** in [dns-names.md](dns-names.md) and its interfaces are the contracts listed there; R-DNS-23 above keeps the naming rules (the daemon applies the same naming rules, dns-names.md). The seven interface items of the names daemon contract are:
 
 **R-DNS-24** (built; TestEngine_RDNSN4_BurstIsOneReload, TestHookEvents, TestLeased_RDNSN7; rig N2 to N6; R-DNSN-7, Q-DNS-5, Q-DNS-6) For schema 2 documents whose LAN zones register lease names: `/etc/dmz/leased.json`
 is rendered (the zones, the fixed names of R-DNS-8, the `ha` flag); Kea's `hooks-libraries` has `libdhcp_run_script.so` with `name` `/usr/share/kea/scripts/kea-leaselink` and `sync` false; the unit

@@ -31,3 +31,4 @@ area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/))
 | SEC (security requirements) | [security.md](security.md) | |
 | DNS (dnsdist in front of Knot Resolver; lease naming rules) | [dns.md](dns.md) | |
 | CFG (the gateway.yml configuration) | [config.md](config.md) | |
+| VAL (validation: the error list, warnings, post-render checks) | [validation.md](validation.md) | |

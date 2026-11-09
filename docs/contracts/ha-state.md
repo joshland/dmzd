@@ -1,6 +1,6 @@
 # Contract: the HA state and maintenance files
 
-**Status:** built (formula R-HA-6, R-HA-9, R-HA-10; carried unchanged). Component spec: [../spec/ha.md](../spec/ha.md).
+**Status:** built (R-HA-6, R-HA-9, R-HA-10; carried unchanged). Component spec: [../spec/ha.md](../spec/ha.md).
 
 ## 1. Parties and direction
 

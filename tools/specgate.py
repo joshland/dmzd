@@ -64,7 +64,15 @@ def definitions():
             if m.group(1) in defs:
                 errors.append("%s: %s is defined twice" % (f, m.group(1)))
             defs[m.group(1)] = status
+        # a catalogue row `| **R-VAL-17** | key | message | ... |` defines an error id that code cites; it has no status of its own
+        for m in re.finditer(r"(?m)^\|\s*\*\*(R-([A-Z][A-Z0-9]*)-(\d+))\*\*\s*\|", text):
+            if m.group(1) in defs:
+                errors.append("%s: %s is defined twice" % (f, m.group(1)))
+            defs[m.group(1)] = ROW
     return defs, errors
+
+
+ROW = "error row"
 
 
 def code_files():
@@ -105,7 +113,7 @@ def main():
             target = os.path.normpath(os.path.join(os.path.dirname(path), link))
             if not os.path.exists(target):
                 errors.append("%s: link %s does not exist" % (name, link))
-    uncited = sorted(i for i in defs if i not in cites)
+    uncited = sorted(i for i in defs if i not in cites and defs[i] != ROW)
     print("specgate: %d requirements in %d migrated area(s) (%s); %d cited by code or tests" % (len(defs), len(areas), ", ".join(sorted(areas)) or "none", len(cites)))
     if uncited:
         print("not cited by any code or test (fine when a rig block or a golden is the evidence): " + ", ".join(uncited))

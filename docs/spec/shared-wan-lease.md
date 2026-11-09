@@ -1,9 +1,7 @@
 # SW (lease). The single-ip lease, the witness and the link-local transport of a shared-WAN pair (R-SW-23 to R-SW-33, R-SW-36 to R-SW-40)
 
-The second half of the shared-WAN area; the first half (config, pivots, the guard, takeback) is [shared-wan.md](shared-wan.md). Migrated from the formula's `11-shared-wan.md` 11.14 on
-2026-11-09 (R-SW-23 to R-SW-33 keep their numbers and their text), plus what dmzd built for the pair's transport on IPv6 link-local and the pairing of the nodes (R-SW-36 to R-SW-40, new in
-dmzd; decisions Q-HA-9 and Q-HA-10, plan in [docs/design/ha-linklocal.md](../design/ha-linklocal.md)). References such as "formula spec" name files of `../dmz-formula/docs/spec/` that have
-not moved here; "PLATFORM-ALERTING" and "PLATFORM-SPEC" are the formula's `docs/PLATFORM-ALERTING.md` and `docs/PLATFORM-SPEC.md`.
+The second half of the shared-WAN area; the first half (config, pivots, the guard, takeback) is [shared-wan.md](shared-wan.md). R-SW-23 to R-SW-33 keep their numbers and their text), plus what dmzd built for the pair's transport on IPv6 link-local and the pairing of the nodes (R-SW-36 to R-SW-40, new in
+dmzd; decisions Q-HA-9 and Q-HA-10, plan in [docs/design/ha-linklocal.md](../design/ha-linklocal.md)).
 
 Contracts: [ha-lease](../contracts/ha-lease.md) (the link-local frames, the pin, and the lease and witness messages as far as they are designed), [ha-guard](../contracts/ha-guard.md) (the
 guard's status JSON, which carries the link-local paths).

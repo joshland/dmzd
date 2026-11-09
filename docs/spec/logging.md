@@ -1,10 +1,9 @@
 # LOGGING: Logging and monitoring
 
-Migrated from the formula's frozen `14-logging.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
-As built (was SPEC 4.10). The formula keeps what an operator needs to troubleshoot **now** on the box: recent drops, rule counters, live conntrack (with byte counts and
+As built (was SPEC 4.10). dmzd keeps what an operator needs to troubleshoot **now** on the box: recent drops, rule counters, live conntrack (with byte counts and
 times in monitor mode), DHCP lease history, the DNS query history of the zones that ask for it, VPN handshakes and traffic, and the HA state. Everything goes to the systemd
-journal or to kernel interfaces; nothing is shipped off the box by the formula. Python origin: `dmz/render/firewall.py` (`drop_log`), `dmz/render/sysctl.py`,
+journal or to kernel interfaces; nothing is shipped off the box by dmzd.
 `dmz/render/dnsdist.py`, `dmz/ctl/conn.py`, `dmz/ctl/monitor.py`, `dmz/ctl/dns.py`, `dmz/ctl/dhcp.py`.
 
 Related: the ruleset in 04-firewall.md (sibling area); the query-log lines in 06-dns.md (sibling area) R-DNS-17; the commands' options and output in
@@ -15,7 +14,7 @@ Related: the ruleset in 04-firewall.md (sibling area); the query-log lines in 06
 **R-LOG-1** (built) In scope (on the box, from the journal and the kernel): drops (rate-limited kernel-log copy, R-LOG-2), rule counters (`dmzctl fw counters`), conntrack
 (`dmzctl conn list|top|watch|stats|kill`), conntrack accounting and timestamps in monitor mode (R-LOG-8), DHCP history from Kea's journal (R-LOG-9), DNS query history of
 logging zones (R-LOG-5 to R-LOG-7), VPN handshakes and rx/tx (`wg show`), HA state (R-LOG-10).
-Out of scope: long-term storage, a log shipper, a conntrack-event or nflog consumer, dashboards. The formula keeps them possible: the nflog copy of every drop goes to a
+Out of scope: long-term storage, a log shipper, a conntrack-event or nflog consumer, dashboards. dmzd keeps them possible: the nflog copy of every drop goes to a
 configurable group that nothing on the box listens to (R-LOG-3), conntrack accounting can be switched on, chain and set names are stable, and log lines are `key=value` with
 fixed tags (`dmz-drop:`, `dmz-dns`, `dmz-ha`) a shipper can select on.
 
@@ -35,7 +34,7 @@ namespace's own ruleset (08-vpn.md (sibling area)).
 
 **R-LOG-3** (built; rig A.G2, A.G4) `monitor.nflog_group`: integer 0 to
 65535, default 1. `monitor.nflog_rate`: packets per second for the nflog copy, default **100** (SR-014); `0` (or an explicit `null`) means unlimited, i.e. no `limit` on that
-rule. An nflog group has a single listener; the formula installs none, so the copies are discarded by the kernel at no cost until a monitor attaches (`tcpdump -i nflog:1`
+rule. An nflog group has a single listener; dmzd installs none, so the copies are discarded by the kernel at no cost until a monitor attaches (`tcpdump -i nflog:1`
 on the rig, A.G2). With `nflog_rate: 5`, a burst of 60 drops gives at most a few dozen copies while the counter rises by 60 (A.G4).
 
 **R-LOG-4** (built; rig A.G3) `dmzctl conn drops` reads the kernel-log copy: `journalctl -k --since <N seconds ago>
@@ -75,7 +74,7 @@ G5.persist-on, G5.persist-off) `/etc/sysctl.d/90-dmz.conf` shall carry `-net.net
 
 ## 14.4 What goes to the journal
 
-**R-LOG-9** (built) The formula's components log as follows; a reimplementation keeps the identifiers the readers depend on (marked *read*).
+**R-LOG-9** (built) dmzd's components log as follows; a reimplementation keeps the identifiers the readers depend on (marked *read*).
 
 | Source | Where | Identifier / unit | Read by |
 |---|---|---|---|
@@ -89,7 +88,7 @@ G5.persist-on, G5.persist-off) `/etc/sysctl.d/90-dmz.conf` shall carry `-net.net
 | shared-WAN guard, pivot | journal | 11-shared-wan.md (sibling area) 11.10.7, 11.10.8 | `dmzctl ha status` reads files, not the journal |
 | BIRD | the operator's config (the example has `log syslog all;`) | unit `bird` | nothing |
 | VPN namespace units | journal | `dmz-vpn@<ns>.service` | nothing |
-| the apply | Ansible's output; the role prints a failed dnsdist start's journal (R-DNS-18) | | |
+| the apply | the apply's output; dmzd prints a failed dnsdist start's journal (R-DNS-18) | | |
 | the lease-names daemon (dmzd, schema 2) | journal | unit `dmz-dnsnames.service`; the Kea hook is `dmzd dns-hook`, run by Kea | *read*: `dmzctl dns status` reads the daemon's socket; the rig reads `hook event`, `count check` and `reconcile` lines (dns-names.md, R-DNSN-4) |
 | the apply (dmzd) | `dmzctl apply` output and the journal of `dmzd` | unit `dmzd.service` | nothing |
 | rig nodes (not part of the product) | journal shipped to Loki by `tools/alloy-add.sh` | labels `rig`, `host`, `role`, `topology` | `tools/loki.py` |
@@ -101,9 +100,9 @@ units the config expects (networkd, nftables, kea-dhcp4 when a zone serves DHCP,
 `conntrackd -C /etc/conntrackd/conntrackd.conf -s` (plus the guard's files with a shared WAN); `dmzctl fw counters` reads `nft -j list table inet dmz`; `dmzctl dns stats`
 reads dnsdist's `dumpStats()` and `kresctl metrics`.
 
-## 14.5 Outside the formula: Alloy and Loki
+## 14.5 Outside dmzd: Alloy and Loki
 
-**R-LOG-11** (built, gap; earlier status: built as an operator tool; not part of the contract) Shipping logs off the box is outside the formula: the role installs no shipper and renders no shipper
+**R-LOG-11** (built, gap; earlier status: built as an operator tool; not part of the contract) Shipping logs off the box is outside dmzd: dmzd installs no shipper and renders no shipper
 configuration. `tools/alloy-add.sh` is an operator tool for the **test rig** only: run on a rig node, it adds a managed block (between `// BEGIN dmz-rig` and `// END dmz-rig`,
 its own file `dmz-rig.alloy` in a configuration directory) to Grafana Alloy's configuration that ships the whole systemd journal (kernel lines, so `dmz-drop:`, included) and
 the rig's own log files to the rig's Loki (default `http://10.77.1.250:3100`) with the labels `rig="dmz"`, `host`, `role` (`dut` | `client` | `wan`), `job`, `unit`, `level`;
@@ -117,7 +116,7 @@ not implement it.
   is opt-in per zone, and retention is `dns.log.retain` or the longest `query_log_retain` of a logging zone (default 14 d). Knot logs only to syslog.
 - SPEC 4.10 shows the nflog rule "unlimited"; as built it is limited to `nflog_rate` (default 100/s, SR-014), unlimited only with `0`.
 - SPEC 4.10 mentions "a rotated file under `/var/log/dmz/`" as a fallback; none exists.
-- SPEC 4.10 says "no shipper is installed in v1"; still true for the formula; `tools/alloy-add.sh` is a rig tool, not a formula feature.
+- SPEC 4.10 says "no shipper is installed in v1"; still true for dmzd; `tools/alloy-add.sh` is a rig tool, not a dmzd feature.
 - DNS-DESIGN 8 gives `dns.log.max_size` (`SystemMaxUse=`, 200 MB) and a 7-day default; neither exists (SR-019's fix status says "no size cap yet").
 - docs/TEST-RESULTS.md lists G4 as not automated; the rig suite runs it (A.G4).
 - TEST-PLAN G1 says "at most 10/s"; the rig check only asserts that `dmz-drop` lines exist.

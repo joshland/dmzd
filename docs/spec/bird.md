@@ -1,10 +1,9 @@
 # BIRD: BGP sessions of VPN peers and a bird WAN
 
-Migrated from the formula's frozen `09-bird.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
-As built. The formula does not run a routing design of its own: the operator owns BIRD's main configuration (`bird.config_file`), and the formula renders one include with a
+As built. dmzd does not run a routing design of its own: the operator owns BIRD's main configuration (`bird.config_file`), and dmzd renders one include with a
 BGP session per VPN peer that has `routing: bird`, links `/etc/bird.conf` to the operator's file, loosens `rp_filter`, and, on an HA pair, keeps the `dmz_*` sessions down on
-every node that is not the VRRP master. Python origin: `dmz/render/bird.py`, `roles/dmz/tasks/bird_link.yml`.
+every node that is not the VRRP master.
 
 Related: the keys (`bird:`, `wan.mode`, `lan.mode`, `peers[].routing`, `bgp_asn`, `bgp_source`) in 01-config.md (sibling area) and their errors in
 02-validation.md (sibling area); the WAN network file without a gateway, and `rp_filter`, in 03-network.md (sibling area); the tcp/179 input rule and antispoof in
@@ -22,7 +21,7 @@ only when a VPN peer uses bird). A `bird:` block with nothing using bird is refu
 
 **R-BGP-2** (built; goldens `gateway-ha-vpn`, `gateway-bird-ha`) When the model has a `bird:` block the plan shall have
 package `bird`, service `bird.service` (enabled, started), and the files of R-BGP-3 and R-BGP-4 (component `bird`). When it has none, the owned files (the include, the
-example, the gate drop-in) are removed, and `bird.service` is left alone: it is never stopped or disabled by the formula (BIRD may be the operator's for other reasons).
+example, the gate drop-in) are removed, and `bird.service` is left alone: it is never stopped or disabled by dmzd (BIRD may be the operator's for other reasons).
 
 ## 9.2 Rendered files
 
@@ -44,7 +43,7 @@ hosta against a BIRD fixture on cliw, `tests/rig/birdfix.py`) shows: the session
 only the LAN is exported; after `remote_prefixes` changes, the import follows and the old prefix leaves the kernel; a second apply changes nothing.
 
 **R-BGP-4** (built; goldens `gateway-ha-vpn`, `gateway-bird-ha`) `/etc/bird/dmz-example.conf`
-(0644, no notify) shall be a starting point the formula never uses: `log syslog all;`, `router id <bird.router_id>;`, `protocol device`, `protocol direct lan_direct` with
+(0644, no notify) shall be a starting point dmzd never uses: `log syslog all;`, `router id <bird.router_id>;`, `protocol device`, `protocol direct lan_direct` with
 `ipv4; interface "<first LAN name>";`, `protocol kernel` with `ipv4 { import all; export where source = RTS_BGP; };`, and `include "/etc/bird/dmz-vpn.conf";`. The operator
 copies it to `bird.config_file` and adapts it; the include line is how the operator's config picks up the dmz sessions.
 
@@ -54,7 +53,7 @@ copies it to `bird.config_file` and adapts it; the include line is how the opera
 `bird.config_file` exists **and** `/etc/bird.conf` is not already a symlink to it, the apply shall:
 1. if `/etc/bird.conf` exists and is a regular file (not a symlink): copy it to `/etc/bird.conf.dmz-orig`, never overwriting an existing `.dmz-orig`, keeping its mode;
 2. replace `/etc/bird.conf` with a symlink to `bird.config_file`, and notify `reload bird`.
-A missing `bird.config_file` leaves `/etc/bird.conf` untouched (no error). The formula never writes, validates or removes the operator's file; the symlink and `.dmz-orig` are not
+A missing `bird.config_file` leaves `/etc/bird.conf` untouched (no error). dmzd never writes, validates or removes the operator's file; the symlink and `.dmz-orig` are not
 removed when bird is switched off.
 
 **R-BGP-6** (built) The handler `reload bird` runs `systemctl reload-or-restart bird` (it starts a stopped BIRD). There is no check of the
@@ -92,7 +91,7 @@ Note to R-BGP-9: in a **schema 2** document HA with `wan.mode: bird` is refused 
 ## Deviations from earlier documents
 
 - SPEC 4.2 says BIRD is installed "only if `wan.mode` or `lan.mode` is `bird`"; as built a VPN peer with `routing: bird` also turns it on.
-- SPEC 4.2 says the formula installs the operator's file and runs `birdc configure check` before the reload; as built it only symlinks `/etc/bird.conf` to it and validates its
+- SPEC 4.2 says dmzd installs the operator's file and runs `birdc configure check` before the reload; as built it only symlinks `/etc/bird.conf` to it and validates its
   own include with `bird -p -c`.
 - SPEC 4.2 and 4.5 say the active node "announces bird routes" and the notify script toggles "a bird filter/`protocol ... disabled`"; as built only `dmz_*` protocols (the VPN
   sessions) are gated, so with `wan.mode: bird` the operator's WAN sessions announce from both nodes unless the operator names them `dmz_*`.

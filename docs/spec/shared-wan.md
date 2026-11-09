@@ -1,23 +1,23 @@
 # SW. HA with a shared WAN port: one MAC, one DHCP address (R-SW-1 to R-SW-22)
 
-Migrated from the formula's `11-shared-wan.md` (sections 11.1 to 11.13) on 2026-11-09 (the model of [README.md](README.md)). R-SW-1 to R-SW-22 keep their numbers and the formula's text
+R-SW-1 to R-SW-22 keep their numbers and their text
 wherever dmzd does the same; where dmzd differs, the text says what dmzd does and names the decision. R-SW-34 and R-SW-35 are new in dmzd. The single-ip lease (R-SW-23 to R-SW-33),
 the link-local transport and the pairing of the nodes (R-SW-36 to R-SW-40) are in [shared-wan-lease.md](shared-wan-lease.md). Evidence: goldens (`gateway-ha-shared-wan`,
 `gateway-ha-shared-wan-lab`, `gateway-ha-shared-wan-secondary`), the error cases `sw-*` of `reference/golden_errors`, Go tests by name, rig phase W (`tests/rig/suite_w.py`, block ids
-`W.SW<n>.*`). References such as "formula spec" name files of `../dmz-formula/docs/spec/` that have not moved here. Times are seconds, wall clock on the node unless said otherwise.
+`W.SW<n>.*`). Times are seconds, wall clock on the node unless said otherwise.
 
 Contracts: [ha-guard](../contracts/ha-guard.md) (the sync channel, the control socket, the status JSON, the takeback state file, the lease env file, the runtime files, the pivot
-record and the guard's log lines: formula 11.10), [ha-state](../contracts/ha-state.md) (`/run/dmz/ha.state`, `/run/dmz/ha.maint`), [ha-lease](../contracts/ha-lease.md) (the
+record and the guard's log lines: 11.10), [ha-state](../contracts/ha-state.md) (`/run/dmz/ha.state`, `/run/dmz/ha.maint`), [ha-lease](../contracts/ha-lease.md) (the
 link-local heartbeat and, planned, the lease). The static-VIP HA that this mode changes is [ha.md](ha.md) (R-HA-17 lists the changes).
 
 In dmzd the guard is the Go program `dmz-ha-guard` (`cmd/dmz-ha-guard`, packages `internal/ha` for the decisions and `internal/haguardd` for the daemon); the rendered scripts
-(`wan.sh`, `dhcpcd-hook.sh`, `wan-check.sh`, `notify.sh`) are byte for byte the formula's (goldens).
+(`wan.sh`, `dhcpcd-hook.sh`, `wan-check.sh`, `notify.sh`) are unchanged byte for byte (goldens).
 
 **Goal.** An HA pair behind a residential ISP gateway that lets exactly one MAC and one (DHCP) address through: a cable modem
 that locks to the first CPE MAC, an ONT with a MAC binding, a provider router in bridge mode. The ISP side must only ever see one
 MAC, one address and no HA signalling.
 
-**Non-goals.** No effect on single nodes or on HA with a static WAN VIP (R-SW-12). No IPv6 on the shared WAN in schema 1 (DHCPv6/PD is open, formula spec 07-ipv6.md); a 6in4
+**Non-goals.** No effect on single nodes or on HA with a static WAN VIP (R-SW-12). No IPv6 on the shared WAN in schema 1 (DHCPv6/PD is open, see [ipv6.md](ipv6.md)); a 6in4
 tunnel on top of the DHCP address is built in schema 2 (11.13 item 3). HA with a `bird` WAN is a separate item (11.13; refused in schema 2, [ha.md](ha.md) R-HA-22).
 
 ## 11.1 Config
@@ -166,7 +166,7 @@ input/forward chains drop everything arriving on it except, with `underlay_addre
 | `etc/sysctl.d/90-dmz.conf` | | `reload sysctl` | 11.3.4 |
 
 In schema 2 with a 6in4 tunnel on the shared WAN, `dhcpcd-hook.sh` also runs `dmzctl ipv6 tunnel update --if-changed` in the background when the address changed (TestSharedWANTunnel,
-TestSharedWANWithoutATunnelHasNoBrokerUpdateInTheHook); without a tunnel the hook is the formula's byte for byte.
+TestSharedWANWithoutATunnelHasNoBrokerUpdateInTheHook); without a tunnel the hook is unchanged byte for byte.
 
 Services (plan): `dmz-ha-guard.service` (component `ha`, enabled, started), besides keepalived and conntrackd as today. Handler texts shown by
 `dmzctl plan`: `reload keepalived` = "systemctl reload keepalived (SIGHUP: keeps the VRRP state and runs no notify script; restart when it is
@@ -279,7 +279,7 @@ Shared mode adds, after the HA block (the `-` prefix as above):
 -net.ipv4.conf.<wan.name>.arp_ignore = 1       -net.ipv4.conf.<wan.name>.arp_announce = 2       -net.ipv4.conf.<wan.name>.arp_filter = 1
 ```
 (one assignment per line in the file; the golden has the exact order and comments). `wan.sh` sets the same values at run time (11.6) because
-the shared device does not exist at boot. A schema 2 `sysctl` section changes this file only as its own spec says (Q-CFG-4); a schema 1 document renders the formula's bytes.
+the shared device does not exist at boot. A schema 2 `sysctl` section changes this file only as its own spec says (Q-CFG-4); a schema 1 document renders the earlier bytes.
 
 ## 11.4 Startup and recovery
 
@@ -515,7 +515,7 @@ rig W.SW1.status-text, L1.status-text) `dmzctl ha status` shall show the measure
 ## 11.8 Requirements in this file
 
 R-SW-1 (11.1), R-SW-2 to R-SW-4 (11.2), R-SW-5 (11.3), R-SW-6 to R-SW-9 (11.4), R-SW-10 and R-SW-21 (11.5), R-SW-11, R-SW-16, R-SW-17, R-SW-19, R-SW-20 (11.6), R-SW-13 (11.7),
-R-SW-12, R-SW-14, R-SW-15, R-SW-18, R-SW-22 (below), R-SW-34 and R-SW-35 (11.15). The formula's summary table is replaced by the paragraphs.
+R-SW-12, R-SW-14, R-SW-15, R-SW-18, R-SW-22 (below), R-SW-34 and R-SW-35 (11.15).
 
 **R-SW-12** (built; TestGoldenRender; goldens `gateway-standalone`, `gateway-ha-vpn`, `gateway-ha-6in4`, `gateway-bird-ha`) Single-node and static-VIP HA configs shall render byte-for-byte as
 before (goldens), and start with no new wait; the one deliberate change is HA's `nf_conntrack_tcp_loose = 1` (11.3.4). Nothing of 11.3 is rendered without `ha.wan.shared`.
@@ -576,13 +576,13 @@ The link-local heartbeat's constants are in [shared-wan-lease.md](shared-wan-lea
 ## 11.10 Interfaces
 
 The interfaces of the guard (the sync channel, the control socket, the status JSON, the takeback state file, the lease env file, the runtime files, the pivot record and journal line, the
-guard's log lines) are the contract [ha-guard](../contracts/ha-guard.md), the formula's 11.10.1 to 11.10.8 carried over with dmzd's additions.
+guard's log lines) are the contract [ha-guard](../contracts/ha-guard.md), 11.10.1 to 11.10.8 carried over with dmzd's additions.
 
 ## 11.11 As built: decisions, deviations and what was verified
 
 Where the build chose (the contract above stands):
 
-- **INIT-REBOOT verified** (formula, dhcpcd 10.5.2, dnsmasq as the server, unprivileged namespace lab, `unshare -Urmn`): with the lease file copied to `/var/lib/dhcpcd/<wan.name>.lease` (mtime
+- **INIT-REBOOT verified** (dhcpcd 10.5.2, dnsmasq as the server, unprivileged namespace lab, `unshare -Urmn`): with the lease file copied to `/var/lib/dhcpcd/<wan.name>.lease` (mtime
   kept) and `clientid`, `noarp`, `ipv4only`, `lastlease` in the config, a fresh dhcpcd on a new macvlan logs `rebinding lease of <address>` and the server sees DHCPREQUEST/DHCPACK
   only, no DISCOVER (first ACK 0.05 to 1.5 s after the start). With the server dead it logs `timed out contacting a DHCP server, using last lease` after 5 s and keeps the address. With
   the address and the default route already on the device (11.6 step 3) dhcpcd takes them over (`changing route`) and confirms the lease. A dhcpcd fallback is not needed.
@@ -596,7 +596,7 @@ Where the build chose (the contract above stands):
 - **Route metric** (R-SW-19): dhcpcd's own default (1000 plus the ifindex) lost to the underlay's lab route (metric 1000) in rig run 99.
 - **Takeback details**: `max` and the latch count automatic takebacks only. The command on the *secondary* while it is active releases the WAN to a ready primary (the same hold as
   `POST /release`); on the primary it starts the handover.
-- **Teardown** (dmzd, Q-APPLY-8): when a node is switched back to a non-shared config, the apply stops and disables `dmz-ha-guard.service` (the formula leaves it running and the unit file
+- **Teardown** (dmzd, Q-APPLY-8): when a node is switched back to a non-shared config, the apply stops and disables `dmz-ha-guard.service` (earlier it was left running and the unit file
   behind). Plan and goldens are unchanged.
 - **The peer's `/state` answer is echoed as sent** in the status JSON's `peer.state` (keys of a newer peer included); no decision reads the extra keys.
 
@@ -606,7 +606,7 @@ requests in one second collide on the replay cache.
 
 ## 11.13 Open items
 
-What ran on the rig (formula, phase W, SW0 to SW12, runs 113 and 114, 2026-10-26): both nodes on **one Proxmox host** (one bridge, no physical switch) and a fake ISP on `cliw`. What did
+What ran on the rig (phase W, SW0 to SW12, runs 113 and 114, 2026-10-26): both nodes on **one Proxmox host** (one bridge, no physical switch) and a fake ISP on `cliw`. What did
 not run: reboot variants of SW6 and SW7 (service restarts and kills only), a cross-host run, IPv6, real ISP gear, the standby's own route to the internet, and the teardown back to a
 non-shared node. dmzd runs the same phase (`tests/rig/suite_w.py`, SW0 to SW13).
 
@@ -628,8 +628,8 @@ non-shared node. dmzd runs the same phase (`tests/rig/suite_w.py`, SW0 to SW13).
 
 **R-SW-34** (built, gap; TestGuard_ReloadDuringListenerCall; Q-HA-5) A reload that moves the sync listener's address, port or key shall not let a listener call that started before it mark the
 new address bound: a generation counter, bumped by every rebind request, makes such a call leave the new address to be bound again; the whole reload also holds the daemon's listener lock.
-**Gap:** Q-HA-5 also decided that the control socket stays as the formula leaves it on exit; dmzd closes its Go unix listener at a clean exit, which by Go's default unlinks the socket file (read
+**Gap:** Q-HA-5 also decided that the control socket stays as it was left on exit; dmzd closes its Go unix listener at a clean exit, which by Go's default unlinks the socket file (read
 from the code, not tested). A stale socket at the next start is unlinked before the bind in either case.
 
 **R-SW-35** (built; TestSharedWAN_RSW35_StandbyDefaultRouteViaTheVIP; rig N10 (run 170, 1.31.0); Q-HA-4, Q-LEASE-6) In a **schema 2** document a node with a shared WAN shall have `default via <ha.vip.lan> dev <lan> metric 2000` while standby, added by the BACKUP (and FAULT) pivot and removed by the MASTER
-pivot before the shared WAN comes up (`wan.sh`, rendered by `internal/render/sharedwan.go`); the active node treats the standby as one more LAN host (no ruleset change). Schema 1 keeps the formula's `wan.sh` byte for byte (DEVIATIONS row). Rig N10 shows the route on the BACKUP and none on the MASTER; not yet shown: the standby's own traffic reaching the internet through the active node, and the route gone right after a pivot (phase W scenario).
+pivot before the shared WAN comes up (`wan.sh`, rendered by `internal/render/sharedwan.go`); the active node treats the standby as one more LAN host (no ruleset change). Schema 1 keeps the earlier `wan.sh` byte for byte (DEVIATIONS row). Rig N10 shows the route on the BACKUP and none on the MASTER; not yet shown: the standby's own traffic reaching the internet through the active node, and the route gone right after a pivot (phase W scenario).

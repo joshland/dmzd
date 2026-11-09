@@ -22,7 +22,7 @@ A name entry is `["host.zone.domain."] = {a = {"192.168.17.50"}}`.
 | `dmzLeasesAdd({entries})` | add entries to the table being built (at most 600 per call) | `pending` |
 | `dmzLeasesCommit()` | swap the built table in, in one step | `reloaded: N entries live, M lease names, K ignored` |
 | `dmzLeasesPatch({puts}, {dels})` | change only those names: `puts` are entries (added, or replaced when the address differs), `dels` a list of names | `patched: N entries live, M lease names`, or `error: no table was pushed yet` before any full table |
-| `dmzReload()` | an apply re-reads the data file; it keeps the pushed names | `reloaded: ...` (the formula's text) |
+| `dmzReload()` | an apply re-reads the data file; it keeps the pushed names | `reloaded: ...` |
 
 "Entries live" is what the daemon sent and dnsdist holds; "lease names" is what it serves: a name outside a registering domain, or equal to a static name, is held but ignored (never served, never replacing a static name).
 `dmzReload` and the console functions run under dnsdist's one Lua lock, so a query never sees half a table.
@@ -43,7 +43,7 @@ computes the delta again against that, so it sends the same change, which is saf
 ## 6. Versioning
 
 The functions are part of `dnsdist.conf`, rendered by the same dmzd version as the daemon; an apply that changes them restarts dnsdist and the daemon together (the unit text changes with it). A daemon that finds `dmzLeasesPatch`
-missing gets an error answer and falls back to the whole table. The formula's `dnsdist.conf` (every document without lease names) has none of these functions and is byte for byte unchanged.
+missing gets an error answer and falls back to the whole table. The `dnsdist.conf` (every document without lease names) has none of these functions and is byte for byte unchanged.
 
 ## 7. Tests
 

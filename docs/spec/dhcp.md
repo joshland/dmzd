@@ -1,6 +1,5 @@
 # DHCP: Kea DHCPv4 per LAN zone
 
-Migrated from the formula's frozen `05-dhcp.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
 Area: **R-DHCP**. The box serves DHCPv4 to its LAN zones with Kea (`kea-dhcp4`, Kea 3.x, no control agent). Key types and defaults (`lan[].dhcp.*`,
 `lan[].domain`, `lan[].to_local`, `firewall.lan_to_local`): 01-config.md (sibling area); range and reservation rules: 02-validation.md (sibling area).
@@ -89,15 +88,15 @@ traffic runs on Kea's own HTTP listener (no `kea-ctrl-agent`); the listener bind
 
 ## 5. Leases, the control socket and lease names
 
-**R-DHCP-8** (built) Leases are kept by Kea in `/var/lib/kea/kea-leases4.csv` (memfile, persistent, cleaned every 3600 s). The formula never reads the file;
+**R-DHCP-8** (built) Leases are kept by Kea in `/var/lib/kea/kea-leases4.csv` (memfile, persistent, cleaned every 3600 s). dmzd never reads the file;
 `dmzctl dhcp leases|status|release` and `dmzctl dns leases` use the control socket `/run/kea/kea4-ctrl-socket` (unix stream, one JSON request
 `{command, service: [dhcp4], arguments?}` per connection; `lease4-get-all` comes from `libdhcp_lease_cmds.so`). `dmzctl dhcp history` reads the `kea-dhcp4` journal.
 Command behaviour: 13-cli.md.
 
-**R-DHCP-9** (built, gap; rig N2, N3, N4; Q-DNS-5, Q-DNS-6) DHCP lease names in DNS. **Schema 1** (the formula's behaviour, kept): no Kea hook is rendered; `dmzctl dns leases --sync` pulls `lease4-get-all`,
+**R-DHCP-9** (built, gap; rig N2, N3, N4; Q-DNS-5, Q-DNS-6) DHCP lease names in DNS. **Schema 1** (kept): no Kea hook is rendered; `dmzctl dns leases --sync` pulls `lease4-get-all`,
 maps active leases with a hostname to `<label>.<zone domain>` for zones with `dns.register_leases` and a `domain`, and writes `/etc/dmz/dns-leases.lua` for dnsdist. **Schema 2** (dmzd): the names daemon
 owns the table ([dns-names.md](dns-names.md), R-DNSN-1 to R-DNSN-11): Kea's `libdhcp_run_script.so` hook (R-DNSN-7) hands each lease event to it, it pushes names to dnsdist over the console, and
-`dmzctl dns leases --sync` goes through the daemon. Reservation hostnames are names the box itself answers (06-dns.md, formula spec) and win over a lease of the same name. **Gap:** the formula's stage 2 daemon
+`dmzctl dns leases --sync` goes through the daemon. Reservation hostnames are names the box itself answers (dns.md) and win over a lease of the same name. **Gap:** the stage 2 daemon
 `dmz-leased` (Zig) is not built here; the Go names daemon replaces it (Q-CORE-4).
 
 ## Deviations from earlier documents
@@ -108,5 +107,5 @@ owns the table ([dns-names.md](dns-names.md), R-DNSN-1 to R-DNSN-11): Kea's `lib
 - SPEC 3.1 rule 6 says DHCP hands out the LAN address as DNS "if DHCP is enabled and DNS is enabled"; the per-zone `to_local` is not consulted for the DNS option (only warned).
 - SPEC 4.3 "Journald logging": Kea logs to stdout, which the unit sends to the journal.
 - R-2.6 "Kea listens on exactly the LAN links": on exactly the served zones' interfaces (R-DHCP-1).
-- DNS-DESIGN.md / LEASED-SPEC.md describe the lease-name hook and `dmz-leased` as the formula side; as built it is the `dmzctl dns leases --sync` pull (stage 1).
+- DNS-DESIGN.md / LEASED-SPEC.md describe the lease-name hook and `dmz-leased` as the planned side; as built it is the `dmzctl dns leases --sync` pull (stage 1).
 - There is no global DHCP setting: lease time, range, reservations and options are per zone; the global `valid-lifetime` is a byproduct (the first served zone's value).

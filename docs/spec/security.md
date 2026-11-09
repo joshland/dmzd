@@ -1,8 +1,7 @@
 # SECURITY: Security requirements
 
-Migrated from the formula's frozen `15-security.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
-Security requirements of the formula: every finding of docs/SECURITY-REVIEW.md (2026-10-23, fixes 2026-10-23 and 2026-10-24) that is marked
+Security requirements of dmzd: every finding of docs/SECURITY-REVIEW.md (2026-10-23, fixes 2026-10-23 and 2026-10-24) that is marked
 fixed, the handling of secrets, the guarantees that keep management access, and the findings that remain open or accepted. Where a fix lives in another area's file, the
 requirement here states the security property and names the implementing requirement; the rule itself is not repeated. This file is the basis for
 PLATFORM-SPEC section 12 (Security and access).
@@ -42,7 +41,7 @@ no ESC, BEL, CR, C0/C1 controls, DEL) and at most 200 characters; a blob that br
 R-ENR (08).
 
 **R-SEC-5** (built; was SR-005) Every name validator (hostname, domain, interface, namespace, peer and enrolment names, CLI
-arguments) shall match the whole string: a value with a trailing newline is rejected. In Python this is `\Z` or `fullmatch`, never `$`. Implemented by R-VAL (02).
+arguments) shall match the whole string: a value with a trailing newline is rejected. Implemented by R-VAL (02).
 
 **R-SEC-6** (built; was SR-006) A VPN namespace shall load its ruleset before its veth and tunnels exist and switch forwarding on last.
 Implemented by R-FW-37.
@@ -170,9 +169,9 @@ Other files with mode below `0644`: `/etc/kea/kea-dhcp4.conf` root:kea `0640`, `
 | SR-008 parts | decided not to do | MAC pinning, Kea HA basic-auth, WireGuard on the HA link |
 | SR-012 upstream escaping | needs verification on the box | Kea `hostname-char-set` with DDNS off; Knot `dname2str` (moot for the dnsdist log) |
 
-## What dmzd adds (schema 2 and the daemon; not in the formula)
+## What dmzd adds (schema 2 and the daemon)
 
-**R-SEC-32** (built; TestStrictDecoding_QCLI3; Q-CLI-3) An enrolment blob shall be decoded strictly: a `created` that is not a JSON integer in the int64 range, an unknown field and trailing data are refused, where the formula accepts them (extends R-SEC-18).
+**R-SEC-32** (built; TestStrictDecoding_QCLI3; Q-CLI-3) An enrolment blob shall be decoded strictly: a `created` that is not a JSON integer in the int64 range, an unknown field and trailing data are refused, where schema 1 accepts them (extends R-SEC-18).
 
 **R-SEC-33** (built; TestSeal_QHA13_RoundTrip, TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt, TestSeal_QHA13_TamperingAndContext; Q-HA-13) Secrets the two nodes of a pair share shall travel sealed to the node they are for (R-HA-24, ha.md) on top of the pinned, token-authenticated channel; a paired backup refuses a plaintext answer.
 

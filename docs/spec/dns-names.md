@@ -74,7 +74,7 @@ TestEngine_QDNS6_PushFailureRetries, TestEngine_QDNS6_KickPushesAgain, TestEngin
 TestEngine_QDNS6_KickAfterDeltasPushesWhole, TestDnsdistReloader_QDNS6_PushSequence, TestDnsdistReloader_QDNS6_PatchCommand; rig N2, N4; Q-DNS-6) The daemon shall push names to dnsdist over its console and write no
 names file ([dnsdist-console](../contracts/dnsdist-console.md)): the whole table at the first build after a start, after a kick, after a doubtful delta, and when more than 600 names changed; otherwise only the
 changed names in one call, followed by the entry-count check. dnsdist's `dnsdist.conf` shall carry the push functions only for a v2 document that registers lease names (every other document renders the
-formula's file byte for byte), and shall read no names file (`/dev/null`). After every start of dnsdist, a crash restart included, `ExecStartPost=-/usr/bin/dmzd dns-kick` asks the daemon to push again; until it
+the plain file byte for byte), and shall read no names file (`/dev/null`). After every start of dnsdist, a crash restart included, `ExecStartPost=-/usr/bin/dmzd dns-kick` asks the daemon to push again; until it
 does the registering zones answer NXDOMAIN for lease names. **Known behaviour:** there is no cold-start names file (Q-DNS-6 changed this from its first text).
 
 **R-DNSN-9** (built; TestDNSEvents_QDNS6_AcceptedAndMarkedRemote, TestDNSEvents_QDNS6_BadEventsRefused, TestDNSEvents_QDNS6_DaemonDownIs502, TestDNSForward_QDNS6_GoesToThePeer,

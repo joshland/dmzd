@@ -2,12 +2,11 @@
 
 Two nodes (a primary and a secondary) apply their own `gateway.yml`, which differ only in `hostname`, their own addresses and `ha.role`. keepalived runs one VRRP instance over a dedicated HA link
 (unicast) and moves every shared address (VIP); conntrackd replicates connection state over the same link; Kea runs hot-standby; a notify script records the state and drives conntrackd, the IPv6
-pieces and BIRD. The shared-WAN mode (one MAC, one DHCP address, the HA guard, the link-local transport) changes several of these rules and is specified in the formula's `11-shared-wan.md` (R-SW-n), not yet
+pieces and BIRD. The shared-WAN mode (one MAC, one DHCP address, the HA guard, the link-local transport) changes several of these rules and is specified in [shared-wan.md](shared-wan.md) (R-SW-n), not yet
 migrated; this file says where.
 
-Migrated from the formula's `10-ha.md` on 2026-11-09 (the pilot model of [README.md](README.md)); R-HA-1 to R-HA-17 keep their numbers and their text, R-HA-18 and R-HA-19 are rewritten for what dmzd does now, and
-R-HA-20 to R-HA-23 are new in dmzd. Evidence: goldens (`gateway-ha-vpn`, `gateway-ha-6in4`, `gateway-bird-ha`, `gateway-ha-shared-wan*`), Go tests by name, rig blocks (phase B, L, W, X). Python origins and the
-formula's own tests are history. References such as "formula spec" name files of `../dmz-formula/docs/spec/` that have not moved here.
+R-HA-1 to R-HA-17 keep their numbers and their text, R-HA-18 and R-HA-19 are rewritten for what dmzd does now, and
+R-HA-20 to R-HA-23 are new in dmzd. Evidence: goldens (`gateway-ha-vpn`, `gateway-ha-6in4`, `gateway-bird-ha`, `gateway-ha-shared-wan*`), Go tests by name, rig blocks (phase B, L, W, X)..
 
 Contracts: [ha-state](../contracts/ha-state.md) (the state and maintenance files that keepalived, the CLI and the other daemons share), [peer-sync](../contracts/peer-sync.md) (configuration sync and key sync between the nodes).
 
@@ -184,7 +183,7 @@ difference is shown as intended, with who, when and why, never raised.
 ## 10.9 What dmzd adds
 
 **R-HA-20** (built; TestHA_RHA9_QHA6_SiteGate, TestHAGate_RHA9_QHA6; rig X; Q-HA-6) In a schema v2 document with HA, a site-to-site peer that has an `endpoint` shall be held by the VRRP MASTER only: the BACKUP, FAULT and STOP node keeps it out of the
-tunnel, so the partner never follows the backup's address (`ha_gated` peers are configured only while the node is MASTER). The formula does not do this; every v1 document and every reference render is unchanged.
+tunnel, so the partner never follows the backup's address (`ha_gated` peers are configured only while the node is MASTER). Only schema 2 does this; every v1 document and every reference render is unchanged.
 
 **R-HA-21** (built; TestTunnelKeys_RHA21_ServedByAnHANodeOnly, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope, TestTunnelKeys_RHA21_PrimaryNotifiesAfterAChange,
 TestTunnelKeys_RHA21_SyncEndpointReportsAConflict, TestPublicKeyDigests, TestTunnelKeys_QHA13_ServedSealedToThePairedNode, TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary, TestTunnelKeys_QHA13_UnpairedBackupExplains; rig X (still a lab copy of the keys: the rig phase for the sync is open); Q-HA-3, Q-HA-8, Q-HA-13) The site-to-site and road-warrior tunnel keys shall be kept equal between the HA nodes
@@ -197,7 +196,7 @@ Between **paired** nodes (a pair key and a pin exist: `dmzctl ha pair`, or `ha.p
 from the pinned primary and only if it is no more than 10 minutes old, and **refuses a plaintext answer** (a downgrade). A pair without node keys keeps the plaintext path inside the pinned, token-authenticated channel.
 
 **R-HA-22** (built; TestHA_RHA22_QHA2_BirdWanRefusedInV2; Q-HA-1, Q-HA-2, Q-SCOPE-1) With HA, `preempt: false` keeps the maintenance weight at -80 (Q-HA-1; R-HA-6). HA with `wan.mode: bird` shall be refused in a **schema 2** document
-(`wan.mode: HA with a bird WAN is not supported yet: it has never been rig-tested (Q-HA-2), use a static WAN or ha.wan.shared`) because it has never run on the rig; **schema 1 still accepts it**, so the formula's reference example (golden
+(`wan.mode: HA with a bird WAN is not supported yet: it has never been rig-tested (Q-HA-2), use a static WAN or ha.wan.shared`) because it has never run on the rig; **schema 1 still accepts it**, so the reference example (golden
 `gateway-bird-ha`) stays valid and parity holds (a DEVIATIONS row). The refusal is lifted when a rig run passes.
 
 **R-HA-23** (built, gap; rig L, W; Q-HA-4, Q-HA-5, Q-HA-9, Q-HA-10) The shared-WAN pivots, the guard and its control socket, the link-local transport (`ha.link.mode: linklocal`) and the pairing of the nodes (`dmzctl ha pair`, `dmzctl bootstrap`) are specified in

@@ -1,8 +1,8 @@
 # Contract: the HA guard of a shared-WAN pair
 
-**Status:** built (the formula's 11.10.1 to 11.10.8, carried over; R-SW-13, R-SW-15, R-SW-18, R-SW-22; dmzd's additions are named where they occur). Component spec:
+**Status:** built (11.10.1 to 11.10.8, carried over; R-SW-13, R-SW-15, R-SW-18, R-SW-22; dmzd's additions are named where they occur). Component spec:
 [../spec/shared-wan.md](../spec/shared-wan.md); the link-local frames and the planned lease are [ha-lease](ha-lease.md). Code: `internal/ha` (protocol and decisions), `internal/haguardd`
-(sockets, signals, files), `internal/ctl/ha` (the CLI side), the rendered `wan.sh` and `dhcpcd-hook.sh` (goldens `gateway-ha-shared-wan*`). Where the formula's text and the code differ, this
+(sockets, signals, files), `internal/ctl/ha` (the CLI side), the rendered `wan.sh` and `dhcpcd-hook.sh` (goldens `gateway-ha-shared-wan*`). Where the text and the code differ, this
 file says what the code does.
 
 ## 1. Parties and direction
@@ -74,7 +74,7 @@ Unix stream socket, mode 0600 (root), created when the guard is ready (an old on
 object plus `\n` as the answer. Requests: `{"cmd": "takeback"}`, `{"cmd": "takeback", "reset": true}`, `{"cmd": "status"}`. Answers: `{"ok": bool, "message":
 str}` for takeback (texts in spec 11.5); `{"ok": true, "status": {<the status object of 3.3 without the daemon fields>}}` for status; an unknown command
 `{"ok": false, "message": "unknown command"}`; a malformed line `{"ok": false, "message": "<parse error>"}`. `reset` counts when it is truthy (a non-empty string or a non-zero number also counts).
-Timeouts in dmzd: the client (`dmzctl`) waits 2 s for the answer, the guard gives a connection 5 s and reads at most 131072 bytes (the formula: server 2 s, client 5 s; Q-CLI-9).
+Timeouts in dmzd: the client (`dmzctl`) waits 2 s for the answer, the guard gives a connection 5 s and reads at most 131072 bytes (earlier: server 2 s, client 5 s; Q-CLI-9).
 
 ### 3.3 Status JSON (`/run/dmz/ha.guard`, rewritten atomically every tick, mode 0644)
 
@@ -89,11 +89,11 @@ Timeouts in dmzd: the client (`dmzctl`) waits 2 s for the answer, the guard give
 `phase` in `listen wait_primary wait_witness link_down sync ready takeback yield`; `delay` = the *effective* delay (with backoff), `delay_base` the configured one (`dmzctl ha status` compares
 mode, window and `delay_base` with gateway.yml and prints a `STALE` line when the running guard has not been reloaded); `takebacks` = automatic takebacks of the last `period`; `holder` = `self`
 (vrrp MASTER) / `peer` (peer reports MASTER) / `none`; `peer.state` is the last `/state` answer or null, echoed as the peer sent it (keys of a newer peer included); `witness_ping` null when no
-witness; `ready_since` float or null; `lease` null without an env file. The key order is the one above (the formula's).
+witness; `ready_since` float or null; `lease` null without an env file. The key order is the one above ..
 
 **dmzd addition** (link-local mode only, schema 2; Q-HA-9): a last key `ll_paths`, a list with one object per heartbeat path, in this order:
 `{"interface": "ens20", "up": true, "last_seen": 1761400000.1 | null, "peer_ll": "fe80::..." | null, "drops": 0, "reason": "", "pin": "pinned"}` (`pin` is one of `unpinned`, `pinned`, `mismatch`,
-`silent`, [ha-lease](ha-lease.md); `reason` says why a path is down, empty when up). In the v4 mode the key is absent, so the status is the formula's byte for byte.
+`silent`, [ha-lease](ha-lease.md); `reason` says why a path is down, empty when up). In the v4 mode the key is absent, so the status is unchanged byte for byte.
 
 ### 3.4 Takeback state file (`/var/lib/dmz/ha-takeback.json`)
 
@@ -170,8 +170,8 @@ guard leaves the hold as it was, and the unit restarts it after 2 s with a fresh
 
 ## 6. Versioning
 
-The formats are the formula's and fixed by the goldens and the worked example: the peer of a dmzd node may be a formula node during a migration. New keys are added only at the end of a JSON
-object (`ll_paths`), only in a mode a formula node cannot be in (schema 2); readers ignore unknown keys (the guard echoes the peer's answer as sent and parses only the keys it knows). A new sync
+The formats are fixed by the goldens and the worked example: the peer of a dmzd node may be an older node during a migration. New keys are added only at the end of a JSON
+object (`ll_paths`), only in a mode an older node cannot be in (schema 2); readers ignore unknown keys (the guard echoes the peer's answer as sent and parses only the keys it knows). A new sync
 call would be a new path: an older peer answers 404 (signed), which the caller treats as a failed call. There is no version field on the channel; a change of the signing rule would need one.
 
 ## 7. Tests

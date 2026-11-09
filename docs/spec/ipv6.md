@@ -1,6 +1,5 @@
 # IPV6: IPv6 and 6in4 tunnels
 
-Migrated from the formula's frozen `07-ipv6.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
 Areas: **R-V6** (IPv6 addressing, RA, sysctl, DNS, HA) and **R-HE** (the 6in4 tunnel to a broker, Hurricane Electric style). This is old SPEC 9.3 and 9.4
 **as built**. Key types and defaults (`wan.ipv6.*`, `lan[].ipv6.*`, `ha.vip.lan6`, `firewall.inbound`): 01-config.md (sibling area); validation texts:
@@ -21,7 +20,7 @@ LANs (RA flags `Managed`/`OtherInformation` are always off); LAN `prefix: auto` 
 (R-4.5); a per-node static or SLAAC v6 WAN with HA; IPv6 on a shared WAN port (`wan.ipv6: not allowed with ha.wan.shared yet ...`); VPN tunnels and peers
 over v6 (R-3.6); BIRD over v6 (R-3.8); v6 in `dmzctl conn/fw/addr/dhcp/vpn explain` (R-3.9); NPTv6/NAT66; the validator warning for a private `local_ipv4`
 behind NAT (R-4.3); `dmz-setup` import of the tunnel page (R-4.9); the tunnel route metric "from the v6 default-route order" (R-4.1).
-**dmzd deviations (schema 2 only; schema 1 keeps every refusal above):** `ipv6_pd:` (LAN IPv6 by DHCPv6 prefix delegation through networkd, Q-FEAT-3) is built, so "prefix delegation" and a WAN `dhcpv6` request are no longer refused in a schema 2 document with `ipv6_pd`; a 6in4 tunnel on a shared WAN (`ha.wan.shared` with `wan.ipv6.mode: tunnel`) is accepted (the tunnel ends on the active node's DHCP address, `local_ipv4` must be `auto`, `tunnel.update` required, the lease hook tells the broker at once, `ha.vip.wan` is not needed), where the formula refuses `wan.ipv6` on a shared WAN (DEVIATIONS: Q-FEAT-3 and the 2026-10-30 direction). Everything else in the list stays not built.
+**dmzd deviations (schema 2 only; schema 1 keeps every refusal above):** `ipv6_pd:` (LAN IPv6 by DHCPv6 prefix delegation through networkd, Q-FEAT-3) is built, so "prefix delegation" and a WAN `dhcpv6` request are no longer refused in a schema 2 document with `ipv6_pd`; a 6in4 tunnel on a shared WAN (`ha.wan.shared` with `wan.ipv6.mode: tunnel`) is accepted (the tunnel ends on the active node's DHCP address, `local_ipv4` must be `auto`, `tunnel.update` required, the lease hook tells the broker at once, `ha.vip.wan` is not needed), where schema 1 refuses `wan.ipv6` on a shared WAN (DEVIATIONS: Q-FEAT-3 and the 2026-10-30 direction). Everything else in the list stays not built.
 
 ## 2. Turning IPv6 on
 
