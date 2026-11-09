@@ -113,6 +113,9 @@ A packaged dmzd must prepare the OS itself; the rig's provision scripts and the 
 - systemd-networkd as the network manager, `systemd-networkd-wait-online` not failing the boot;
 - the dmzd service, the HA guard and witness units enabled by the package or by `dmz-setup`, and nothing started before a config exists.
 
+**Every OS-level workaround found on a rig goes into this list**, in the same commit as the workaround, with its requirement id (a workaround with no entry here is
+lost when the package replaces the provision scripts).
+
 A rig check (tier 3) installs the package on a clean node and runs `dmzctl apply` with no manual preparation.
 
 ## Feature wishes (owner, not scheduled; each needs a requirement and decision first)

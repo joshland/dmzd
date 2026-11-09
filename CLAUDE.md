@@ -23,8 +23,10 @@ The formula's spec is the baseline for the behaviour dmzd keeps; where an area h
 | Alerting design | `../dmz-formula/docs/PLATFORM-ALERTING.md` |
 | The implementation order for this repository | [docs/PLAN.md](docs/PLAN.md) |
 
-**The first milestone is parity** (Q-CORE-1): dmzd reads today's `gateway.yml` (schema v1), produces byte-identical rendered files and `plan.json` for every
-reference example, the identical error list for every error case, applies with the formula's semantics, and passes the rig suite.
+**Parity was the first milestone** (Q-CORE-1), and it is no longer binding. dmzd started by reading today's `gateway.yml` (schema v1) and reproducing the
+formula's rendered files, `plan.json`, error lists and apply semantics; the reference examples and goldens remain the baseline for the behaviour dmzd keeps. Where a
+deliberate decision makes dmzd differ, **record the difference in [docs/DEVIATIONS.md](docs/DEVIATIONS.md) with the decision id and carry on**; do not stop for
+parity, and do not treat a golden mismatch as a defect when a decision names the difference.
 
 ## The reference
 

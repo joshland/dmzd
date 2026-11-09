@@ -22,7 +22,7 @@ The formula's spec is the baseline for the behaviour dmzd keeps; where an area h
 | Alerting design | `../dmz-formula/docs/PLATFORM-ALERTING.md` |
 | Implementation order for this repository | [docs/PLAN.md](docs/PLAN.md) |
 
-The first milestone was parity (Q-CORE-1): schema v1 `gateway.yml`, byte-identical rendered files and `plan.json`, the same error list, the formula's apply semantics, the rig suite. Since 2026-10-30 the owner said **fix forward**: dmzd moves on its own. Where it must differ from the reference, record the difference in [docs/DEVIATIONS.md](docs/DEVIATIONS.md). Do not migrate existing configs (schema v2 has no v1 migration).
+The first milestone was parity (Q-CORE-1): schema v1 `gateway.yml`, byte-identical rendered files and `plan.json`, the same error list, the formula's apply semantics, the rig suite. Since 2026-10-30 the owner said **fix forward**: dmzd moves on its own. Parity is no longer binding where a deliberate decision differs: record the difference in [docs/DEVIATIONS.md](docs/DEVIATIONS.md) with the decision id and carry on, do not stop for parity. Do not migrate existing configs (schema v2 has no v1 migration).
 
 ## The reference
 
