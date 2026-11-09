@@ -1,0 +1,191 @@
+# SECURITY: Security requirements
+
+Migrated from the formula's frozen `15-security.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+
+Security requirements of the formula: every finding of docs/SECURITY-REVIEW.md (2026-10-23, fixes 2026-10-23 and 2026-10-24) that is marked
+fixed, the handling of secrets, the guarantees that keep management access, and the findings that remain open or accepted. Where a fix lives in another area's file, the
+requirement here states the security property and names the implementing requirement; the rule itself is not repeated. This file is the basis for
+PLATFORM-SPEC section 12 (Security and access).
+
+## 1. Threat model
+
+The review read the repository against these attackers; `dmzd` shall be held to the same list:
+
+| # | Attacker | Reaches |
+|---|---|---|
+| a | on the WAN, including one spoofing the 6in4 broker's IPv4 address | WAN-facing input, port forwards, pinholes, protocol 41 |
+| b | a malicious or compromised LAN or guest client | its zone's `to_local` services, other zones, the WAN, forged sources |
+| c | a VPN peer (road warrior or site) | its policy's destinations, the namespace, enrolment requests |
+| d | untrusted data from the network | DHCP hostnames, DNS names, a broker's HTTP answer, enrolment blobs, printed by root tools |
+| e | a rogue node on the HA link | VRRP, conntrackd, Kea HA API, the guard sync channel |
+| f | a low-privilege local user | secret files, paths root reads or installs from, `/proc/<pid>/cmdline` |
+| g | anyone with write access to the repository or CI | code root runs on the box and on the lab nodes |
+
+Out of scope (review "Not examined"): runtime behaviour of third-party daemons and their CVEs (sshd, journald, kernel, Kea, Knot, dnsdist), package supply chain beyond
+pacman signature checking, sshd hardening (the admin's).
+
+## 2. Requirements from the fixed findings
+
+**R-SEC-1** (built; rig-verified runs 79, 80; was SR-001) IPv6 sources shall be validated: per LAN prefix check and `fib saddr . iif oif missing drop` for IPv6 on every
+interface, before conntrack. Implemented by R-FW-15, R-FW-16.
+
+**R-SEC-2** (built; rig-verified runs 79, 80; was SR-002) The tunnel broker update key shall travel only over
+TLS to the configured host: `wan.ipv6.tunnel.update.url` must start with `https://` (validation, and the fetch refuses any other scheme), the request uses an explicit
+default TLS context with certificate verification, and no redirect is followed (the key is never re-sent to another URL). There is no `insecure` option. Implemented by
+R-HE (07).
+
+**R-SEC-3** (built; unit-tested; the hold at boot rig-verified runs 80, 82; the role's first-task load on a clean host not rig-verified; was SR-003) No apply shall
+enable forwarding or configure links before a fail-closed ruleset is loaded. Implemented by R-FW-5, R-FW-8 and the apply order (R-APPLY, 12).
+
+**R-SEC-4** (built; was SR-004) An enrolment request's `comment` shall consist of printable characters only (`str.isprintable()`:
+no ESC, BEL, CR, C0/C1 controls, DEL) and at most 200 characters; a blob that breaks this is rejected. Blobs are at most 16 KiB with a strict field set. Implemented by
+R-ENR (08).
+
+**R-SEC-5** (built; was SR-005) Every name validator (hostname, domain, interface, namespace, peer and enrolment names, CLI
+arguments) shall match the whole string: a value with a trailing newline is rejected. In Python this is `\Z` or `fullmatch`, never `$`. Implemented by R-VAL (02).
+
+**R-SEC-6** (built; was SR-006) A VPN namespace shall load its ruleset before its veth and tunnels exist and switch forwarding on last.
+Implemented by R-FW-37.
+
+**R-SEC-7** (built; was SR-007) A valid `gateway.yml` shall not render a ruleset nft refuses because of
+data length: rule comments are clipped to 128 bytes (R-FW-13), and every `dmzctl` edit runs `nft -c` on the rendered ruleset before `gateway.yml` is written (R-FW-3).
+
+**R-SEC-8** (built; rig pending; was SR-008) The HA peer shall reach only what HA needs: VRRP, conntrackd (udp 3780), ssh and the Kea
+HA API (tcp 22, 8000), the guard sync port with a shared WAN, and ping, matched on the HA interface and the peer address (R-FW-19). keepalived shall set
+`vrrp_check_unicast_src` (R-HA, 10). The HA link shall be a direct cable or a VLAN nothing else uses (documented; not enforced). Decided and not done: pinning the peer by
+MAC, Kea HA basic authentication, WireGuard over the HA link.
+
+**R-SEC-9** (built; rig Z4; was SR-009) LAN zones shall not reach each other unless `firewall.zones`
+allows it (`between_zones: deny` default). Implemented by R-FW-24, R-FW-25. `dmzctl validate` prints the zone matrix and warns about a zone no rule mentions (R-CLI, 13).
+
+**R-SEC-10** (built; rig run 80 good boot, run 82 corrupted ruleset; was SR-010) A boot whose main ruleset does not load shall stay fail-closed and visible
+(`systemctl --failed`). Implemented by R-FW-7.
+
+**R-SEC-11** (built; rig-verified runs 79, 80; was SR-011) IPv4 sources from a LAN shall be inside that LAN's networks (or `0.0.0.0`), also when bird makes `rp_filter`
+loose; a `mode: bird` LAN is exempt (routes learned from a peer decide). Implemented by R-FW-15.
+
+**R-SEC-12** (built; was SR-012) Every `dmzctl` output of network-derived text (DHCP lease hostnames, DNS names and history, the
+broker's answer in `ipv6 tunnel update|status`, `vpn request show`, every table) shall replace each non-printable character with `\xNN` (code point below 256) or `\uNNNN`.
+Implemented by R-CLI (13).
+
+**R-SEC-13** (built; rig pending; was SR-013) A packet from one tunnel to another shall
+need the destination's inbound permission as well as the source's outbound permission, and `vpn explain` shall apply the same rule. Implemented by R-FW-31, R-FW-32 and
+R-VPN (08).
+
+**R-SEC-14** (built; rig pending; was SR-014) ICMP to the box shall be limited per source address (10/s, burst 10, IPv4 and IPv6 echo),
+and the nflog copy of drops capped (`monitor.nflog_rate`, default 100/s, 0 unlimited). Implemented by R-FW-11, R-FW-17, R-FW-34.
+
+**R-SEC-15** (built; rig E2.rate; was SR-015) New ssh connections from the WAN side (WAN, 6in4 tunnel, shared-WAN underlay) shall be
+metered per source address (10 a minute, burst 5, IPv4 and IPv6); `dmzctl validate` warns when `wan_to_local` has `ssh`. Implemented by R-FW-18 and R-CLI (13). sshd's own
+configuration is not managed.
+
+**R-SEC-16** (built; was SR-016) A secret file read by a dmz tool shall be opened with `O_NOFOLLOW` and checked on the open
+descriptor (`fstat`): owner root or the running user, mode `& 0o077 == 0`, non-empty first line; anything else is an error naming the file. The apply shall refuse an HA
+secret file that is not root-owned with group/other bits clear (section 3).
+
+**R-SEC-17** (built; rig V6.nonlocal; was SR-017) No global `ip_nonlocal_bind` (both families set to `0` explicitly under HA;
+the resolver binds with freebind, dnsdist binds the wildcard). `nf_conntrack_tcp_be_liberal = 1` and `nf_conntrack_tcp_loose = 1` only with HA (conntrackd mid-stream
+pickup; accepted cost: out-of-window segments are not INVALID there); without HA `tcp_loose = 0`. Implemented by R-NET (03).
+
+**R-SEC-18** (built; was SR-018) An imported enrolment request's `created` shall be clamped to the import time (on store and on
+load), so a future value counts from now and the 7-day expiry holds. Implemented by R-ENR (08).
+
+**R-SEC-19** (built; rig-verified run 98; was SR-019) The DNS query log shall be opt-in per LAN zone (`lan[].dns.query_log`, default off), written by
+dnsdist, with retention `dns.log.retain` (default: the longest `query_log_retain` of a logging zone). No journal size cap (`SystemMaxUse=`) is set. Implemented by R-DNS
+(06) and R-LOG (14).
+
+**R-SEC-20** (built; no test; was SR-020) Repository hygiene: `*.out` is git-ignored and `debug-samples.sh` writes with `umask 077`. (Lab tooling; nothing for `dmzd`.)
+
+**R-SEC-21** (built; was SR-021) Installing a rendered file shall not keep a backup copy of the previous version (a keepalived.conf
+backup keeps the old VRRP secret). Implemented by R-APPLY (12).
+
+**R-SEC-22** (built; was SR-022) `dmzctl vpn key rotate` shall delete `private.key.prev` once the new key is live; `--keep-old` keeps it; with
+`--no-apply` it stays and the command says to delete it. PSK files of removed peers are not removed (not part of the fix). Implemented by R-CLI (13).
+
+**R-SEC-23** (built; was SR-023) Kea's raw sockets bypass netfilter, so Kea shall serve only the LAN zones that have
+both `dhcp.enabled` and `dhcp` in their effective `to_local`; `dmzctl validate` warns when the two disagree. Implemented by R-DHCP (05).
+
+**R-SEC-24** (built; rig pending; was SR-024) WAN DHCP answers shall be refused from loopback and the box's LAN networks, or
+accepted only from `wan.dhcp_servers` when set. Implemented by R-FW-21.
+
+**R-SEC-25** (built; rig pending; was SR-027) Units that run dmz code shall be confined as far as their job allows:
+`dmz-he-update.service` with `NoNewPrivileges=yes`, empty `CapabilityBoundingSet=`, `ProtectSystem=strict`, `StateDirectory=dmz`, `ProtectHome`, `PrivateTmp`,
+`PrivateDevices`, `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectControlGroups`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`,
+`RestrictSUIDSGID`, `LockPersonality`; `dmz-vpn@.service` with `NoNewPrivileges`, `RestrictSUIDSGID`, `LockPersonality` and no mount sandboxing (the network namespace is
+a bind mount that must stay visible; rig run 85); `dmz-nic-tune.service` with `NoNewPrivileges`, `ProtectHome`, `RestrictSUIDSGID`, `LockPersonality`. Unit texts: goldens.
+
+**R-SEC-26** (built; was SR-028) The apply shall refuse to install the tools from a
+checkout that is not root-owned or is group/world writable, unless `dmz_allow_foreign_checkout: true` (not checked under a test root). For `dmzd`: root executes only
+root-owned, non-writable code (a package).
+
+**R-SEC-27** (built; was SR-029, documented) Replacing a declared virtual device (`links:`) whose parameters differ deletes and recreates it; the device the management
+session arrives on, and devices it depends on, shall not be deleted (R-LINK, 03). That an existing device with the same name is taken over is a documented limit.
+
+**R-SEC-28** (built; was SR-030) A user-supplied host passed to an external command (`vpn ns ping`, `vpn ns trace`) shall
+follow `--`, so it is never parsed as an option. In general every subprocess is an argv list, never a shell string.
+
+**R-SEC-29** (built; `python3 tests/rig/genwf.py --check`; was SR-031) CI (lab tooling): every push trigger has `branches: [master]`; the checkout passes the token through
+`GIT_CONFIG_*` environment variables, never on a command line; `inputs.*` reach scripts through `env:`, not interpolated into `run:`.
+
+## 3. Secrets
+
+**R-SEC-30** (built) Secrets shall never appear in `gateway.yml`, the rendered plan, `plan.json`, a state file, a log line or an error message; config names the *file*.
+
+| Secret | File | Owner, mode | Made by | Checks |
+|---|---|---|---|---|
+| VRRP password (HA) | `ha.auth_pass_file` | root, group/other bits clear (`0600`) | `dmz-setup` on the primary (`secrets.token_urlsafe(6)[:8]`, written `0600`); copied by hand to the secondary with `umask 077` | the apply asserts: exists, root-owned, mode ends in `00`, 1 to 8 characters after trim (VRRP PASS limit) |
+| keepalived.conf | `/etc/keepalived/keepalived.conf` | root `0600` | rendered with the placeholder `@@HA_SECRET@@`; the apply substitutes the secret in a task that logs nothing (also hides `--diff`) | no backup (R-SEC-21) |
+| guard sync HMAC key (shared WAN) | `ha.sync_key_file` | root, mode exactly `0600` or `0400` | the admin (`umask 077; head -c 48 /dev/urandom \| base64 -w0`), same content on both nodes | the apply asserts exists, root, mode, at least 32 bytes after trim; `dmz-ha-guard` refuses to start or reload with a missing or shorter key (it does not check the mode) |
+| dnsdist console key | `/etc/dmz/dns-console.key` | root:dnsdist `0640` | the apply, once (`umask 077; openssl rand -base64 32`), never replaced; then chowned to group `dnsdist` and `0640` when that group exists and owners are managed | read by dnsdist at start (`setKey`) and by `/etc/dmz/dns-client.lua` (root `0600`) for `dnsdist -c`; the console listens on `127.0.0.1` only |
+| WireGuard server key | `/etc/dmz/wg/<tunnel>/private.key` | root `0600`, directory `0700` | the apply, once (`umask 077; wg genkey`); `public.key` with `umask 022` | the state JSON holds key *paths*; `wg syncconf` gets the key through a `0600` temp file deleted afterwards |
+| WireGuard PSK | `/etc/dmz/wg/<tunnel>/<peer>.psk` | root `0600` | `dmzctl vpn request approve --psk` | the response blob carrying a PSK is written `0600` (`0644` without) |
+| client private key | client side only | `0600` | `dmz-client` | never on the server or in `gateway.yml` (SPEC 6 item 8) |
+| broker update key | `update.password_file` | root (or the running user), `0600` | the admin | R-SEC-16 on every read; never in `he-update.json` or the state file |
+
+Other files with mode below `0644`: `/etc/kea/kea-dhcp4.conf` root:kea `0640`, `/etc/dmz/vpn/<ns>.json` and `.nft` `0640`, enrolment request files `0600`.
+
+## 4. Management access and fail-closed guarantees
+
+**R-SEC-31** (built) The box shall keep its management path and fail closed:
+1. Lock-out guard: no config without ssh from a LAN zone, and no `tcp/22` forward on every WAN address while the WAN offers ssh, unless `firewall.allow_lockout: true`
+   (R-FW-38, 02).
+2. The hold ruleset is in force from the first apply's first step and at every boot until the main ruleset loads; it forwards nothing and keeps ssh per `hold_ssh`
+   (R-FW-5 to R-FW-8).
+3. A ruleset is validated before install and replaced atomically; a failure leaves the previous table loaded (R-FW-2 to R-FW-4).
+4. A failed VPN namespace start forwards nothing (R-FW-37).
+5. `dmz_vlinks` never deletes the device of the management session (R-SEC-27).
+6. The role installs no backups of rendered files and deletes only files matching owned globs under root-owned directories (12).
+7. Runtime state under `/run/dmz` is root-owned; keepalived runs scripts with `enable_script_security` from root-owned `0755` files in `/usr/lib/dmz/ha` (10).
+
+## 5. Open and accepted findings
+
+| Finding | Status | What remains |
+|---|---|---|
+| SR-025 ICMPv6 handling / ND spoofing | open, documented limit | a LAN client can spoof NS/NA like ARP (a switch's job: RA-Guard, ND inspection); RAs from LANs are ignored (`accept_ra = 0`), off-link ND fails the hop-limit check, MLD is dropped with multicast; the forwarded ICMPv6 error accept is redundant (unsolicited errors are INVALID) |
+| SR-026 HA IPv6 split brain | open, documented limit | keepalived killed without its stop notification leaves radvd advertising and the tunnel up on the old master until fenced; clients keep the dead router up to `AdvDefaultLifetime` 1800 s; the shared link-local router address (was R-3.7) is not built |
+| SR-029 devices taken over | documented limit | R-SEC-27 |
+| SR-003 clean-host first apply | fixed, not rig-verified | needs `rig-stage1` with the owner's go |
+| SR-019 query log size | fixed (opt-in) | no `SystemMaxUse=` cap |
+| SR-022 PSK files of removed peers | not addressed | they stay in `/etc/dmz/wg/<tunnel>/` |
+| SR-008 parts | decided not to do | MAC pinning, Kea HA basic-auth, WireGuard on the HA link |
+| SR-012 upstream escaping | needs verification on the box | Kea `hostname-char-set` with DDNS off; Knot `dname2str` (moot for the dnsdist log) |
+
+## What dmzd adds (schema 2 and the daemon; not in the formula)
+
+**R-SEC-32** (built; TestStrictDecoding_QCLI3; Q-CLI-3) An enrolment blob shall be decoded strictly: a `created` that is not a JSON integer in the int64 range, an unknown field and trailing data are refused, where the formula accepts them (extends R-SEC-18).
+
+**R-SEC-33** (built; TestSeal_QHA13_RoundTrip, TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt, TestSeal_QHA13_TamperingAndContext; Q-HA-13) Secrets the two nodes of a pair share shall travel sealed to the node they are for (R-HA-24, ha.md) on top of the pinned, token-authenticated channel; a paired backup refuses a plaintext answer.
+
+**R-SEC-34** (built; TestProxy_ScopeTable, TestProxy_ScopeUsesAPITable; Q-REMOTE-1) A remote `dmzctl --host` call shall reach the daemon through a forced-command key whose scope (`read`, `plan`, `apply`, `events`) is the most it may do: a call above the scope is refused with the scope named, and the audit log names the key (rig N8).
+
+## Deviations from earlier documents
+
+- docs/DNS-DESIGN.md 5 says the console key is root `0600`; the role makes it root:dnsdist `0640` so dnsdist can read it. The comment in
+  `dns-client.lua` ("root only") describes the older mode.
+- docs/SECURITY-REVIEW.md marks SR-029 "[FIXED: unit-tested, rig run pending]" in its info list and "documented" in the fix status table: it is a documented limit with
+  a guard (R-SEC-27).
+- docs/SECURITY-REVIEW.md "Checked and found sound" names Knot Resolver's query-log Lua and `knot.py`; the resolver and query log are now dnsdist in front of Knot (06).
+- docs/SECURITY-REVIEW.md SR-014's fix text proposed 5/s per source; built is 10/s burst 10.
+- docs/SECURITY-REVIEW.md SR-016 proposed requiring `st_uid == 0`; built also accepts the running user's own file.
+- docs/FIREWALL.md "Known limits" holds SR-023 and SR-028, which are fixed requirements here (R-SEC-23, R-SEC-26).
+- The sync key mode check (`0600` or `0400` exactly) is stricter than the HA secret check (group/other bits clear, so `0700` passes).

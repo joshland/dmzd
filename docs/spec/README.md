@@ -28,3 +28,4 @@ area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/))
 | BGP (BIRD: VPN peer sessions and a bird WAN) | [bird.md](bird.md) | |
 | LOG (logging and monitoring) | [logging.md](logging.md) | |
 | V6, HE (IPv6, prefix delegation, 6in4 tunnels) | [ipv6.md](ipv6.md) | |
+| SEC (security requirements) | [security.md](security.md) | |
