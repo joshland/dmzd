@@ -139,5 +139,4 @@ The firewall must run `dmzd serve` with its token listener (admin overlay), and 
 - Files are watched with inotify (`Watch`, on the directories, so renames are seen): `leased.json` (re-read), the keepalived state file (a VRRP transition: full
   reconcile) and Kea's lease file `/var/lib/kea/kea-leases4.csv` (a change schedules one count check after the 1.5 s debounce: one statistics read, and a full read
   only when the counts differ). That last one is how a node learns a lease it only received by HA replication; the hook does not report those.
-- Still running until the rig proves the watch (rig check `N2.watch`: the standby learns a replicated lease within 6 s): the drift check every 10 s and the safety net
-  every 15 minutes. Then they go (Q-DNS-6, decision point 4).
+- The drift check every 10 s and the safety net every 15 minutes are gone by default (1.29.1): the watch is proven on the rig (`N2.watch`, runs 160 and 162), and they remain only as the fallback `Config.Poll`, turned on when the watch cannot start.

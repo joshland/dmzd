@@ -129,7 +129,8 @@ func Run(ctx context.Context, o RunOptions) error {
 			}
 		})
 		if err != nil {
-			logf("file watch not running (%v): the drift check and the safety net still run", err)
+			logf("file watch not running (%v): the drift check (10 s) and the safety net (15 min) run instead", err)
+			e.EnablePolling()
 		}
 	}()
 	lastHA, _ := os.ReadFile(o.HAFile)

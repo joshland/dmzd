@@ -422,7 +422,7 @@ func TestEngine_RDNSN2_RemovalByAddressOnly(t *testing.T) {
 // ---- triggers (R-DNSN-4) ----
 
 func TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRig(t, func(c *Config) { c.Poll = true }) // the fallback polling is what these two tests exercise
 	ctx := context.Background()
 	r.kea.leases = []leasezones.Lease{r.lease("pc1", "192.168.17.5", "aa", 10, 3600)}
 	r.kea.assigned = 1
@@ -457,7 +457,7 @@ func TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch(t *testing.T) {
 }
 
 func TestEngine_RDNSN4_HAStateChangeReconciles(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRig(t, func(c *Config) { c.Poll = true }) // the fallback polling is what these two tests exercise
 	ctx := context.Background()
 	r.kea.ha = "partner-down"
 	r.e.Tick(ctx)
@@ -473,7 +473,10 @@ func TestEngine_RDNSN4_HAStateChangeReconciles(t *testing.T) {
 }
 
 func TestEngine_RDNSN4_SafetyNetWithJitter(t *testing.T) {
-	r := newRig(t, func(c *Config) { c.Jitter = func(max time.Duration) time.Duration { return 2 * time.Minute } })
+	r := newRig(t, func(c *Config) {
+		c.Poll = true
+		c.Jitter = func(max time.Duration) time.Duration { return 2 * time.Minute }
+	})
 	ctx := context.Background()
 	r.kea.assigned = 0
 	r.clk.Advance(16 * time.Minute)

@@ -405,3 +405,17 @@ func TestDiagnose_QHA12_Drift(t *testing.T) {
 		t.Fatalf("a failed sync: %+v", s)
 	}
 }
+
+// Q-DNS-6: running the doctor asks the names daemon to reconcile once; a failing call is not a finding.
+func TestDiagnose_QDNS6_DoctorIsAReconcileTrigger(t *testing.T) {
+	f := newFixture(t, tunnels)
+	n := 0
+	before := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame()})
+	after := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), NamesReconcile: func() error { n++; return os.ErrNotExist }})
+	if n != 1 {
+		t.Fatalf("the reconcile was asked %d times", n)
+	}
+	if len(before) != len(after) {
+		t.Fatalf("the reconcile changed the findings: %d vs %d", len(before), len(after))
+	}
+}

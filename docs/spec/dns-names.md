@@ -32,18 +32,19 @@ The source is not part of it, so both nodes publish the same value for the same 
 
 ## When the table is rebuilt
 
-**R-DNSN-4** (built, gap; TestEngine_RDNSN4_BurstIsOneReload, TestEngine_RDNSN4_RenewalChangesNoReload, TestEngine_RDNSN4_EmptyKeaNeverWipes, TestEngine_RDNSN4_UnreachableKeaKeepsNames,
+**R-DNSN-4** (built; TestEngine_RDNSN4_BurstIsOneReload, TestEngine_RDNSN4_RenewalChangesNoReload, TestEngine_RDNSN4_EmptyKeaNeverWipes, TestEngine_RDNSN4_UnreachableKeaKeepsNames,
 TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch, TestEngine_RDNSN4_HAStateChangeReconciles, TestEngine_RDNSN4_SafetyNetWithJitter, TestEngine_RDNSN4_ReconcileAddsAndRemoves,
-TestEngine_RDNSN4_ReloadBackoff, TestKea_RDNSN4_AssignedParsesTheRealAnswer, TestGuard_RDNSN4; rig N2, N3, N4, N5; Q-DNS-5, Q-DNS-6)
-The daemon shall rebuild on events, not on a schedule where an event can do the job.
+TestEngine_RDNSN4_ReloadBackoff, TestKea_RDNSN4_AssignedParsesTheRealAnswer, TestGuard_RDNSN4, TestEngine_QDNS6_NoPeriodicWork, TestDiagnose_QDNS6_DoctorIsAReconcileTrigger; rig N2 (N2.watch), N3, N4, N5; Q-DNS-5, Q-DNS-6)
+The daemon shall rebuild on events, and shall do **nothing on a clock** while nothing happens (Q-DNS-6).
 - An event ([lease-event](../contracts/lease-event.md)) updates the ledger and schedules a rebuild after the **debounce** (1.5 s from the first change; later changes join the same window). A burst is
   one rebuild. A renewal that changes no name changes nothing in dnsdist.
-- A **full reconcile** (read Kea's lease list, make the ledger agree) shall run on: daemon start; a Kea or HA state change on this node; a VRRP transition (the keepalived state file changed);
-  `dmzctl dns reconcile` or the socket command; a count mismatch (below).
+- A **full reconcile** (read Kea's lease list, make the ledger agree) shall run on: daemon start; a VRRP transition (the keepalived state file changed); `dmzctl dns reconcile` or the socket command;
+  **`dmzctl doctor`** (running it asks the daemon to reconcile once); a count mismatch (below); a Kea or HA state change seen by the count check.
 - The **count check** (the ledger's active leases against Kea's own `assigned-addresses` counter, one statistics read; a full read only on a mismatch) shall run when Kea's lease file changes (after the
-  debounce), which is how a node learns a lease it only received by HA replication: the standby's hook does not fire for replicated leases (L-HA-1, answered by rig runs 148 and 150).
-- **Gap (planned, Q-DNS-6):** until the lease-file watch is proven on the rig (`N2.watch`) the count check also runs every 10 s and a **safety-net** reconcile every 15 minutes with random jitter. Both go
-  once it is proven; `dmzctl doctor` becomes a reconcile trigger.
+  debounce), which is how a node learns a lease it only received by HA replication: the standby's hook does not fire for replicated leases (L-HA-1, answered by rig runs 148 and 150). The watch is proven on the
+  rig on both topologies (`N2.watch`: the standby learned a replicated lease in 0 s, runs 160 and 162).
+- There is **no periodic drift check and no safety-net reconcile** by default. They are the **fallback** (`Config.Poll`: the count check every 10 s, a jittered full reconcile every 15 minutes) that the daemon turns on only
+  when the lease-file watch cannot start (it says so in the journal). A lost event on a node whose watch runs stays undetected until one of the triggers above (the accepted cost, Q-DNS-6).
 - **Empty-Kea guard:** an empty reply, or an unreachable Kea, shall never wipe existing dynamic names; an empty reply is held until a second one, 60 s later, confirms it.
 - A failed push to dnsdist keeps the table in dnsdist and is retried with a capped exponential backoff (1 s up to 60 s).
 
@@ -87,4 +88,4 @@ came through the API.
 
 **R-DNSN-11** (built; TestWatch_QDNS6_SeesWritesAndRenames, TestEngine_QDNS6_NextDueAndScheduledCountCheck; rig N2.watch; Q-DNS-6) The daemon's loop shall be driven by events: a timer armed for the earliest due time
 (`Engine.NextDue`; re-armed through `Engine.Woken`), no fixed ticker, and inotify on the directories of `leased.json`, the keepalived state file and Kea's lease file (renames are seen). SIGHUP re-reads `leased.json`
-and SIGUSR2 reconciles. If the watch cannot start, the daemon says so and the drift check and safety net still run.
+and SIGUSR2 reconciles. If the watch cannot start, the daemon says so and turns the polling fallback on (R-DNSN-4).

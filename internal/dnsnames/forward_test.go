@@ -186,8 +186,12 @@ func TestWatch_QDNS6_SeesWritesAndRenames(t *testing.T) {
 func TestEngine_QDNS6_NextDueAndScheduledCountCheck(t *testing.T) {
 	r := newRig(t, func(c *Config) { c.CountEvery, c.SafetyNet = 100*time.Hour, 200*time.Hour })
 	ctx := context.Background()
-	if d := r.e.NextDue(); !d.Equal(r.clk.Now().Add(100*time.Hour)) && d.Before(r.clk.Now().Add(90*time.Hour)) {
-		t.Fatalf("idle next due %v", d)
+	if d := r.e.NextDue(); !d.IsZero() {
+		t.Fatalf("an idle engine without the fallback has nothing due: %v", d) // Q-DNS-6: no periodic work
+	}
+	r.e.EnablePolling() // the fallback (the lease-file watch cannot run): the drift check is due again
+	if d := r.e.NextDue(); !d.Equal(r.clk.Now().Add(100 * time.Hour)) {
+		t.Fatalf("with the fallback the drift check is due: %v", d)
 	}
 	r.commit(t, "pc1", "192.168.17.5", "aa")
 	if d := r.e.NextDue(); !d.Equal(r.clk.Now().Add(1500 * time.Millisecond)) {
@@ -407,5 +411,23 @@ func TestDnsdistReloader_QDNS6_PatchCommand(t *testing.T) {
 	bad := &DnsdistReloader{Run: func(context.Context, ...string) (string, error) { return "error: no table was pushed yet\n", nil }}
 	if _, err := bad.Patch(context.Background(), nil, nil); err == nil {
 		t.Fatal("an error answer is accepted")
+	}
+}
+
+// TestEngine_QDNS6_NoPeriodicWork: by default the engine does nothing on a clock when nothing happens: a day later no Kea is read, nothing is due (Q-DNS-6 step 5; the fallback is EnablePolling).
+func TestEngine_QDNS6_NoPeriodicWork(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	reads, counts := r.kea.reads, r.kea.counts
+	r.clk.Advance(24 * time.Hour)
+	if d := r.e.NextDue(); !d.IsZero() {
+		t.Fatalf("something is due with no event: %v", d)
+	}
+	r.e.Tick(ctx)
+	if r.kea.reads != reads || r.kea.counts != counts {
+		t.Fatalf("a day of nothing read Kea: reads %d->%d, counts %d->%d", reads, r.kea.reads, counts, r.kea.counts)
 	}
 }

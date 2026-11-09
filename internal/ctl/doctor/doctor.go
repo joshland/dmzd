@@ -18,6 +18,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
+	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
@@ -55,14 +56,18 @@ type Finding struct {
 
 // Env is what the checks read. PeerKeys returns the HA peer's tunnel public-key digests; nil skips the comparison.
 type Env struct {
-	ConfigPath string
-	PeerKeys   func() (map[string]string, error)
-	PeerShared func() (api.Shared, error)  // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
-	PeerZones  func() (api.ZoneSet, error) // the peer's shared zone keys (Q-HA-11); nil skips the comparison
+	ConfigPath     string
+	PeerKeys       func() (map[string]string, error)
+	NamesReconcile func() error                // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
+	PeerShared     func() (api.Shared, error)  // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
+	PeerZones      func() (api.ZoneSet, error) // the peer's shared zone keys (Q-HA-11); nil skips the comparison
 }
 
 // Diagnose runs every check and returns the findings in order.
 func Diagnose(env Env) []Finding {
+	if env.NamesReconcile != nil { // Q-DNS-6: running the doctor is a reconcile trigger of the names daemon; its answer is not a finding (the daemon may not run here)
+		_ = env.NamesReconcile()
+	}
 	m, err := status.LoadModel(env.ConfigPath)
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
@@ -313,6 +318,12 @@ func checkPeerDrift(env Env) []Finding {
 	return out
 }
 
+// NamesReconcileNow asks the lease-names daemon to read Kea's leases now (reason "doctor"); a daemon that is not running is fine (no names registered on this node).
+func NamesReconcileNow() error {
+	_, err := dnsnames.Call(paths.RP(paths.DNSNamesSocket), dnsnames.Request{Cmd: "reconcile", Reason: "doctor"}, 10*time.Second)
+	return err
+}
+
 // PeerSharedFrom asks the HA peer for its shared sections (GET /v1/sync/shared).
 func PeerSharedFrom(configPath string) func() (api.Shared, error) {
 	return func() (api.Shared, error) {
@@ -392,7 +403,7 @@ func PeerKeysFrom(configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(configPath string) any {
-		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), PeerShared: PeerSharedFrom(configPath), PeerZones: PeerZonesFrom(configPath)})
+		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(configPath), PeerZones: PeerZonesFrom(configPath)})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -400,7 +411,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), PeerShared: PeerSharedFrom(path), PeerZones: PeerZonesFrom(path)})
+	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(path), PeerZones: PeerZonesFrom(path)})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

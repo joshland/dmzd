@@ -53,9 +53,10 @@ type Config struct {
 	LuaFile      string        // /etc/dmz/dns-leases.lua
 	Live         bool          // push the table to dnsdist (Q-DNS-6) instead of writing LuaFile and reloading; needs a Reloader that is also a Pusher
 	Debounce     time.Duration // hook events are coalesced for this long (R-DNSN-4: 1 to 2 s); default 1.5 s
-	SafetyNet    time.Duration // full reconcile when nothing else did (about 15 min)
+	Poll         bool          // the FALLBACK (default off, Q-DNS-6): run the drift check every CountEvery and a full reconcile every SafetyNet although nothing happened; the daemon turns it on when the lease-file watch cannot start
+	SafetyNet    time.Duration // the fallback full reconcile (about 15 min; only with Poll)
 	SafetyJitter time.Duration // random extra, so the nodes never run it together (default 3 min)
-	CountEvery   time.Duration // cheap drift check (default 10 s: the standby's hook does not fire for replicated leases, so this is how it learns them)
+	CountEvery   time.Duration // the fallback drift check (default 10 s; only with Poll); the lease-file watch schedules the same check after a change
 	EmptyConfirm time.Duration // an empty Kea must stay empty this long before it wipes names (default 60 s; 0 disables the guard)
 	Grace        time.Duration // added to a lease's expiry
 	DefaultTTL   time.Duration // for an event without a lease time (default 1 h)
@@ -185,8 +186,10 @@ func New(cfg Config, clk Clock, kea KeaReader, rl Reloader, ledger *Ledger, zt *
 	cfg.defaults()
 	e := &Engine{cfg: cfg, clk: clk, kea: kea, rl: rl, ledger: ledger, zt: zt, logged: map[string]int64{}, wake: make(chan struct{}, 1)}
 	now := clk.Now()
-	e.nextSafety = now.Add(cfg.SafetyNet + cfg.Jitter(cfg.SafetyJitter))
-	e.nextCount = now.Add(cfg.CountEvery)
+	if cfg.Poll {
+		e.nextSafety = now.Add(cfg.SafetyNet + cfg.Jitter(cfg.SafetyJitter))
+		e.nextCount = now.Add(cfg.CountEvery)
+	}
 	e.st.Node = cfg.Node
 	e.st.LedgerRecovered = ledger.Recovered
 	e.refresh(now)
@@ -226,8 +229,10 @@ func (e *Engine) NextDue() time.Time {
 	}
 	min(e.confirmAt)
 	min(e.cntDue)
-	min(e.nextSafety)
-	min(e.nextCount)
+	if e.cfg.Poll {
+		min(e.nextSafety)
+		min(e.nextCount)
+	}
 	return d
 }
 
@@ -250,6 +255,17 @@ func (e *Engine) Kick() {
 	if e.rebuildDue.IsZero() {
 		e.rebuildDue = e.clk.Now().Add(e.cfg.Debounce)
 	}
+	e.mu.Unlock()
+	e.poke()
+}
+
+// EnablePolling turns the fallback on: the drift check every CountEvery and the full reconcile every SafetyNet (jittered), for a node whose lease-file watch cannot run.
+func (e *Engine) EnablePolling() {
+	e.mu.Lock()
+	now := e.clk.Now()
+	e.cfg.Poll = true
+	e.nextSafety = now.Add(e.cfg.SafetyNet + e.cfg.Jitter(e.cfg.SafetyJitter))
+	e.nextCount = now.Add(e.cfg.CountEvery)
 	e.mu.Unlock()
 	e.poke()
 }
@@ -349,7 +365,9 @@ func (e *Engine) Reconcile(ctx context.Context, reason string) error {
 
 func (e *Engine) reconcile(ctx context.Context, reason string) error {
 	now := e.clk.Now()
-	e.nextSafety = now.Add(e.cfg.SafetyNet + e.cfg.Jitter(e.cfg.SafetyJitter))
+	if e.cfg.Poll {
+		e.nextSafety = now.Add(e.cfg.SafetyNet + e.cfg.Jitter(e.cfg.SafetyJitter))
+	}
 	leases, err := e.kea.Leases(ctx)
 	if err != nil {
 		e.st.KeaUp = false
@@ -428,14 +446,14 @@ func (e *Engine) Tick(ctx context.Context) error {
 	if !e.confirmAt.IsZero() && !now.Before(e.confirmAt) {
 		keep(e.reconcile(ctx, "empty-kea-confirm"))
 	}
-	if !now.Before(e.nextSafety) {
+	if e.cfg.Poll && !now.Before(e.nextSafety) {
 		keep(e.reconcile(ctx, "safety-net"))
 	}
 	if !e.cntDue.IsZero() && !now.Before(e.cntDue) {
 		e.cntDue = time.Time{}
 		keep(e.countCheck(ctx, now))
 	}
-	if !now.Before(e.nextCount) {
+	if e.cfg.Poll && !now.Before(e.nextCount) {
 		e.nextCount = now.Add(e.cfg.CountEvery)
 		keep(e.countCheck(ctx, now))
 	}

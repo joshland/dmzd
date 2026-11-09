@@ -57,5 +57,6 @@ Option B:
 - [ ] Trailing debounce with a maximum wait, and fewer spawns per event on the hook side (after the lease-file watch is proven on the rig).
 - [x] The pilot of the spec model (2026-11-09): docs/spec/dns-names.md (R-DNSN-1 to 11), docs/contracts/ (lease-event, names-socket, dnsdist-console, dns-events-api), tools/specgate.py in `make check`.
 - [x] The ledger fsync moved to the debounce window (1.27.3, the owner: "debounce window ok").
-- [ ] Gaps the spec names (R-DNSN-4, R-DNSN-10): the periodic checks until `N2.watch` is proven; the daemon's RSS and CPU measured on the rig.
+- [x] (1.29.1) The periodic checks are gone by default (a fallback only when the watch cannot start); `dmzctl doctor` is a reconcile trigger. The watch is proven by `N2.watch` in rig runs 160 (rig-1) and 162 (rig-sa).
+- [ ] Still open (R-DNSN-10): the daemon's RSS and CPU measured on the rig, the limits tuned.
 
