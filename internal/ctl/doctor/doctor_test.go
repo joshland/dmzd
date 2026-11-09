@@ -419,3 +419,27 @@ func TestDiagnose_QDNS6_DoctorIsAReconcileTrigger(t *testing.T) {
 		t.Fatalf("the reconcile changed the findings: %d vs %d", len(before), len(after))
 	}
 }
+
+// R-SW-4 (shared-wan.md, guard classes): link_down means the HA link is broken while the peer is alive on another path; the finding must not say the peer is unreachable.
+func TestCheckGuard_RSW4_LinkDownWordingSaysThePeerIsAlive(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("DMZ_ROOT", root)
+	if err := os.MkdirAll(filepath.Join(root, "run/dmz"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "run/dmz/ha.guard"), []byte(`{"phase":"link_down","ready":false,"reason":"ha link down, peer alive on lan"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := checkGuard()
+	if len(f) != 1 || f[0].Level != Defect || f[0].Alert != "AL-HA-2" {
+		t.Fatalf("%+v", f)
+	}
+	for _, want := range []string{"peer is alive on another path", "link_down", "does not contest", "ha link down, peer alive on lan"} {
+		if !strings.Contains(f[0].Text, want) {
+			t.Errorf("missing %q in %q", want, f[0].Text)
+		}
+	}
+	if strings.Contains(f[0].Text, "both paths") {
+		t.Errorf("the old wording says both paths are down, which is not what link_down means: %q", f[0].Text)
+	}
+}

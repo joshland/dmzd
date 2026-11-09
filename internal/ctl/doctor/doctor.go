@@ -115,7 +115,7 @@ func checkGuard() []Finding {
 	switch {
 	case j.Phase == "link_down":
 		return []Finding{{Check: "ha.guard", Level: Defect, Alert: "AL-HA-2",
-			Text: "the HA link is down on both paths (phase link_down)" + reason(j.Reason)}}
+			Text: "the HA link is broken but the peer is alive on another path (the LAN, or a link-local path): phase link_down, this node holds and does not contest the VIP until the HA link is back" + reason(j.Reason)}}
 	case j.Ready:
 		return []Finding{{Check: "ha.guard", Level: OK, Text: "phase " + j.Phase + ", ready"}}
 	default:
