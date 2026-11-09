@@ -176,7 +176,7 @@ Other files with mode below `0644`: `/etc/kea/kea-dhcp4.conf` root:kea `0640`, `
 
 **R-SEC-33** (built; TestSeal_QHA13_RoundTrip, TestSeal_QHA13_OnlyTheNamedSenderCanHaveMadeIt, TestSeal_QHA13_TamperingAndContext; Q-HA-13) Secrets the two nodes of a pair share shall travel sealed to the node they are for (R-HA-24, ha.md) on top of the pinned, token-authenticated channel; a paired backup refuses a plaintext answer.
 
-**R-SEC-34** (built; TestProxy_ScopeTable, TestProxy_ScopeUsesAPITable; Q-REMOTE-1) A remote `dmzctl --host` call shall reach the daemon through a forced-command key whose scope (`read`, `plan`, `apply`, `events`) is the most it may do: a call above the scope is refused with the scope named, and the audit log names the key (rig N8).
+**R-SEC-34** (built; TestProxy_ScopeTable, TestProxy_ScopeUsesAPITable; Q-REMOTE-1) A remote `dmzctl --host` call shall reach the daemon through a forced-command key whose scope (`read`, `plan` or `apply`, the API's token scopes) is the most it may do: a call above the scope is refused with the scope named, and the audit log names the key (rig N8).
 
 ## Deviations from earlier documents
 
