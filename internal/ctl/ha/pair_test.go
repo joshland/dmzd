@@ -167,6 +167,7 @@ func TestPair_QHA10_ShowKeyAndRefusals(t *testing.T) {
 func TestStatusShared_QHA9_ShowsLLPaths(t *testing.T) {
 	e := sharedEnv(t)
 	now := time.Now()
+	e.freeze(now)
 	guardFile(e, now, func(d map[string]any) {
 		n := float64(now.Unix())
 		d["ll_paths"] = []any{

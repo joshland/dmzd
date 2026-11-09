@@ -26,7 +26,11 @@ type env struct {
 	cfg      string
 	out, err *bytes.Buffer
 	run      *apply.FakeRunner
+	frozen   time.Time // when set, the commands run at this time: a test that writes `now` into a status file must not depend on the second changing under it
 }
+
+// freeze makes the commands of this env see `now` as the current time.
+func (e *env) freeze(now time.Time) { e.frozen = now }
 
 func newEnv(t *testing.T, example string) *env {
 	t.Helper()
@@ -47,7 +51,12 @@ func (e *env) ctl(args ...string) int {
 	e.err.Reset()
 	vars := map[string]string{"DMZ_ROOT": e.root, "DMZ_CONFIG": e.cfg}
 	c := &cli.Ctx{Prog: "dmzctl", Stdout: e.out, Stderr: e.err, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: e.run,
-		Now: time.Now, Ctx: context.Background()}
+		Now: func() time.Time {
+			if !e.frozen.IsZero() {
+				return e.frozen
+			}
+			return time.Now()
+		}, Ctx: context.Background()}
 	return cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{Spec()}}, append([]string{"ha"}, args...))
 }
 
@@ -286,6 +295,7 @@ func guardFile(e *env, now time.Time, edit func(map[string]any)) {
 func TestStatusShared_RCLI26(t *testing.T) {
 	e := sharedEnv(t)
 	now := time.Now()
+	e.freeze(now)
 	guardFile(e, now, nil)
 	e.write("run/dmz/ha.pivot", "dir=active\nnotify=1700000000.5\nack=1700000001.1\nms=600\naddr=100.64.77.10\ngw=100.64.77.1\nlease=copied\ngarp=4\n")
 	e.write("run/dmz/ha.garp", "4\n")
@@ -353,6 +363,7 @@ func TestStatusSharedStates_RCLI26(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			e := sharedEnv(t)
+			e.freeze(now)
 			guardFile(e, now, tc.edit)
 			if rc := e.ctl("status"); rc != 0 {
 				t.Fatalf("rc %d %s", rc, e.err)
