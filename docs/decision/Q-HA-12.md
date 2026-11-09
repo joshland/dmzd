@@ -1,9 +1,9 @@
 ---
 id: Q-HA-12
 title: "How does the pair 'refuse a zone mismatch' (Q-HA-11) when a validator sees one document?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-09
 decider: owner
 blocks: ["R-HA-18"]
 spec: ["docs/spec/ha.md R-HA-18"]
@@ -35,9 +35,16 @@ A. It is what Q-HA-11 says ("refuses, not only a warning") without a new service
 
 ## Decision
 
-Not decided.
+Owner (2026-11-09), verbatim: "I think that we need a configuration drift alarm. It may happen on other things as well. Most of the time, we want all of the firewall configurations to be entirely compatible, unless we're doing a stepped migation of some kind. We should also offer a way to forcibly disable sync - then substantial changes could be made on the backup and a/b testing could be completed. I think that means options B and C? We also need a clear message indicating the sync failure if fw-a cannot transmit the messages it expects to be accepted"
+
+So: B and C, not A. A mismatch is **not refused at apply**; it is **alarmed**, and the sync push is the repair. Meaning, in plain words:
+1. **A configuration drift alarm, general:** not only the six zone keys (AL-HA-14) but every shared section (`firewall`, `vpn`, `dns`, `monitor`, `performance`) is compared between the nodes; a difference raises an alarm. "May happen on other things as well": the mechanism is a drift check any shared state can join (tunnel keys already have AL-HA-11).
+2. **A forced "sync off" switch,** for a stepped migration or an A/B test: while it is on, nothing is pushed to this node, this node pushes nothing and pulls no keys, and the drift is shown as intended (with who set it, when and why), not as a defect. It is explicit, visible in `dmzctl ha status` and the doctor, and never silent.
+3. **A clear sync-failure message:** when this node cannot transmit what it expects the peer to accept (peer unreachable, certificate pin mismatch, token refused, the peer refused because its sync is off, the peer's apply failed and was rolled back, the peer's API did not answer afterwards), the message says which, what was expected, and what to do. The last result is kept, shown in the status and the doctor, and a failing sync raises an alarm.
 
 ## Actions
 
-- [ ] The check in `Service.Plan` and `Service.Apply` (internal/api), the message, tests with two documents that differ only in a reservation (Q-HA-11's test), an unreachable peer (warn, not refuse) and the sync push itself (which must not be refused by its own difference).
-- [ ] docs/spec/ha.md R-HA-18: the gap closed; docs/contracts/peer-sync.md.
+- [ ] **Sync switch:** `dmzctl ha sync off [--reason TEXT]`, `on`, `status`; a state file on each node (who, when, why); a node with sync off refuses an incoming sync plan/apply and key pull with a message naming the switch; its own push and pull are refused locally with the same message.
+- [ ] **Sync result:** the last push, pull and key sync (when, ok or the failure with its cause and the fix) kept in a state file; shown by `dmzctl ha status` and the doctor.
+- [ ] **Drift alarm:** the doctor and the alert engine compare every shared section (digest) and the zone keys; a difference is an alarm (a new id, AL-HA-14 stays for the zone keys), reduced to an info line "intended: sync off since ..." while the switch is on; a failing sync is an alarm of its own.
+- [ ] docs/spec/ha.md R-HA-18, docs/contracts/peer-sync.md, docs/ALERT-CATALOGUE.md; tests.
