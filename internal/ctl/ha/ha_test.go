@@ -39,6 +39,9 @@ func newEnv(t *testing.T, example string) *env {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
+	// paths.Root reads the process environment, not the Ctx's: without this a root run (CI) reads and writes the real /var/lib/dmz/ha-sync.json, which another
+	// package's tests also write (CI runs 163 and 165).
+	t.Setenv("DMZ_ROOT", root)
 	cfg := filepath.Join(root, "gateway.yml")
 	if err := os.WriteFile(cfg, b, 0o644); err != nil {
 		t.Fatal(err)
