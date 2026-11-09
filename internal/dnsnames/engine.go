@@ -32,10 +32,17 @@ type Reloader interface {
 	Reload(ctx context.Context) error
 }
 
+// Pusher hands the whole name table to dnsdist over its console (Q-DNS-6): no file, no reload of the data file. Used when Config.Live is set and the
+// Reloader also implements it.
+type Pusher interface {
+	Push(ctx context.Context, names []leasezones.Name) error
+}
+
 // Config of the engine. A zero field takes the default.
 type Config struct {
 	Node         string        // fw-a or fw-b: the source of records this node's Kea granted
 	LuaFile      string        // /etc/dmz/dns-leases.lua
+	Live         bool          // push the table to dnsdist (Q-DNS-6) instead of writing LuaFile and reloading; needs a Reloader that is also a Pusher
 	Debounce     time.Duration // hook events are coalesced for this long (R-DNSN-4: 1 to 2 s); default 1.5 s
 	SafetyNet    time.Duration // full reconcile when nothing else did (about 15 min)
 	SafetyJitter time.Duration // random extra, so the nodes never run it together (default 3 min)
@@ -133,6 +140,8 @@ type Engine struct {
 	clk    Clock
 	kea    KeaReader
 	rl     Reloader
+	pl     Pusher // set when Live: the table goes to dnsdist over the console
+	pushed bool   // the table was pushed at least once since the start (the first build always pushes: dnsdist may have restarted)
 	ledger *Ledger
 	zt     *leasezones.Table
 
@@ -168,7 +177,9 @@ func New(cfg Config, clk Clock, kea KeaReader, rl Reloader, ledger *Ledger, zt *
 	e.st.Node = cfg.Node
 	e.st.LedgerRecovered = ledger.Recovered
 	e.refresh(now)
-	if b, err := os.ReadFile(cfg.LuaFile); err == nil {
+	if p, ok := rl.(Pusher); ok && cfg.Live {
+		e.pl = p
+	} else if b, err := os.ReadFile(cfg.LuaFile); err == nil {
 		e.fileHash = bytesHash(b)
 	}
 	return e
@@ -395,6 +406,16 @@ func (e *Engine) build(ctx context.Context, now time.Time) error {
 	}
 	e.logged = logged
 	e.st.Superseded = len(e.table.Losers)
+	if e.pl != nil { // Q-DNS-6: the table goes to dnsdist as it is; nothing is written
+		if e.pushed && e.tableHash == e.lastHash {
+			return nil // no name changed: no push
+		}
+		e.lastHash = e.tableHash
+		e.needReload = true
+		e.retryAt = now
+		e.backoff = 0
+		return e.doReload(ctx, now)
+	}
 	if e.tableHash == e.lastHash && e.fileHash != "" {
 		return nil // no name changed: no write, no reload
 	}
@@ -418,8 +439,14 @@ func (e *Engine) build(ctx context.Context, now time.Time) error {
 
 // doReload runs the reload; a failure keeps the old table in dnsdist and is retried with a capped exponential backoff (LEASED-SPEC 5.2).
 func (e *Engine) doReload(ctx context.Context, now time.Time) error {
-	err := e.rl.Reload(ctx)
+	var err error
+	if e.pl != nil {
+		err = e.pl.Push(ctx, e.table.Names)
+	} else {
+		err = e.rl.Reload(ctx)
+	}
 	if err == nil {
+		e.pushed = true
 		e.needReload = false
 		e.backoff = 0
 		e.st.Reloads++
@@ -476,7 +503,7 @@ func (e *Engine) Rows() []Row {
 func (e *Engine) ReloadNow(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.fileHash, e.lastHash = "", ""
+	e.fileHash, e.lastHash, e.pushed = "", "", false
 	return e.build(ctx, e.clk.Now())
 }
 

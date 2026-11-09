@@ -86,3 +86,12 @@ LEASED-SPEC section 9 and 10. Then the daemon, with the Zig cases as the oracle.
   purpose). Option 6 is the VIP, then the two real LAN addresses in address order, the same list on both nodes.
 - Unverified: a live Kea (the `statistic-get-all` key `subnet[N].assigned-addresses` and the `status-get` HA state path), whether the standby's hook fires (L-HA-1), the
   source of a replicated lease (every record of a node is its own `fw-a`/`fw-b` for now).
+
+## Live table (Q-DNS-6, 1.25.0)
+
+- The daemon does not write `dns-leases.lua` and does not make dnsdist re-read its data file. After a change it pushes the whole name table over dnsdist's
+  console: `dmzLeasesBegin()`, `dmzLeasesAdd({...})` in chunks of 600 names, `dmzLeasesCommit()` (the Lua is `dnsdistLiveLua`, added to `dnsdist.conf` only for a
+  v2 document that registers lease names; every other document renders the formula's file byte for byte). Only the commit swaps the names in.
+- `dmzReload()` (an apply) keeps the pushed names. After a dnsdist restart there are none until the daemon pushes again: the unit is `PartOf=dnsdist.service`, so
+  a restart of dnsdist restarts the daemon, whose start-up reconcile pushes the table. The first build after a start always pushes.
+- Steady-state disk writes of the daemon are the ledger appends only.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -608,5 +609,121 @@ func TestKea_RDNSN4_AssignedParsesTheRealAnswer(t *testing.T) {
 	}
 	if _, err := parseAssigned(json.RawMessage(`{"subnet[1].assigned-addresses": [["x", "t"]]}`)); err == nil {
 		t.Fatal("a non-numeric value is accepted")
+	}
+}
+
+// ---- Q-DNS-6: the table is pushed to dnsdist live ----
+
+type fakePush struct {
+	fakeReload
+	pushes int
+	last   []leasezones.Name
+}
+
+func (p *fakePush) Push(_ context.Context, names []leasezones.Name) error {
+	p.pushes++
+	if p.fail {
+		return errors.New("error: console down")
+	}
+	p.last = append([]leasezones.Name(nil), names...)
+	return nil
+}
+
+func newLiveRig(t *testing.T) (*rig, *fakePush) {
+	t.Helper()
+	d := t.TempDir()
+	p := &fakePush{}
+	r := &rig{clk: &fakeClock{t0}, kea: &fakeKea{}, rl: &p.fakeReload, lua: filepath.Join(d, "dns-leases.lua"), led: filepath.Join(d, "ledger.jsonl")}
+	led, err := OpenLedger(r.led)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.e = New(Config{Node: SourceFwA, LuaFile: r.lua, Live: true, CountEvery: 100 * time.Hour, SafetyNet: 100 * time.Hour}, r.clk, r.kea, p, led, zt)
+	return r, p
+}
+
+// TestEngine_QDNS6_LivePushWritesNoFile: a lease is pushed once after the debounce, a renewal that changes no name pushes nothing, and no names file is written.
+func TestEngine_QDNS6_LivePushWritesNoFile(t *testing.T) {
+	r, p := newLiveRig(t)
+	ctx := context.Background()
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if p.pushes != 1 || len(p.last) != 1 || p.last[0].Name != "pc1.office.example.net." {
+		t.Fatalf("pushes %d, table %+v", p.pushes, p.last)
+	}
+	r.clk.Advance(time.Hour / 2)
+	r.commit(t, "pc1", "192.168.17.5", "aa") // a renewal
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if p.pushes != 1 {
+		t.Fatalf("a renewal pushed (%d)", p.pushes)
+	}
+	if _, err := os.Stat(r.lua); err == nil {
+		t.Fatal("a names file was written")
+	}
+	if st := r.e.Status(); st.Reloads != 1 {
+		t.Fatalf("status reloads %d", st.Reloads)
+	}
+}
+
+// TestEngine_QDNS6_FirstBuildPushes: the first build after the start pushes even an empty table (dnsdist may have restarted and lost the names).
+func TestEngine_QDNS6_FirstBuildPushes(t *testing.T) {
+	r, p := newLiveRig(t)
+	if err := r.e.ReloadNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if p.pushes != 1 {
+		t.Fatalf("pushes %d", p.pushes)
+	}
+}
+
+// TestEngine_QDNS6_PushFailureRetries: a failed push keeps the old table in dnsdist and is retried with the backoff until it works.
+func TestEngine_QDNS6_PushFailureRetries(t *testing.T) {
+	r, p := newLiveRig(t)
+	ctx := context.Background()
+	p.fail = true
+	r.commit(t, "pc1", "192.168.17.5", "aa")
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if p.pushes != 1 || !r.e.Status().ReloadPending {
+		t.Fatalf("pushes %d pending %v", p.pushes, r.e.Status().ReloadPending)
+	}
+	p.fail = false
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if p.pushes != 2 || len(p.last) != 1 || r.e.Status().ReloadPending {
+		t.Fatalf("pushes %d table %+v pending %v", p.pushes, p.last, r.e.Status().ReloadPending)
+	}
+}
+
+// TestDnsdistReloader_QDNS6_PushSequence: begin, the names in chunks, commit; every console argument stays small; only the commit's "reloaded" is success.
+func TestDnsdistReloader_QDNS6_PushSequence(t *testing.T) {
+	var calls []string
+	rl := &DnsdistReloader{Client: "/etc/dmz/dns-client.lua", Run: func(_ context.Context, argv ...string) (string, error) {
+		calls = append(calls, argv[len(argv)-1])
+		if strings.HasPrefix(argv[len(argv)-1], "dmzLeasesCommit") {
+			return "reloaded: 1300 lease names, 0 ignored\n", nil
+		}
+		return "pending\n", nil
+	}}
+	var names []leasezones.Name
+	for i := 0; i < 1300; i++ {
+		names = append(names, leasezones.Name{Name: fmt.Sprintf("h%d.iso1.test.", i), IP: "192.168.17.5"})
+	}
+	if err := rl.Push(context.Background(), names); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 5 || calls[0] != "dmzLeasesBegin()" || calls[4] != "dmzLeasesCommit()" || !strings.HasPrefix(calls[1], `dmzLeasesAdd({["h0.iso1.test."]={a={"192.168.17.5"}},`) {
+		t.Fatalf("%d calls: %.80q ... %.40q", len(calls), calls[1], calls[len(calls)-1])
+	}
+	for _, c := range calls {
+		if len(c) > 100000 {
+			t.Fatalf("an argument of %d bytes", len(c))
+		}
+	}
+	bad := &DnsdistReloader{Run: func(_ context.Context, argv ...string) (string, error) { return "error: nope\n", nil }}
+	if err := bad.Push(context.Background(), names[:2]); err == nil {
+		t.Fatal("an error answer is accepted")
 	}
 }

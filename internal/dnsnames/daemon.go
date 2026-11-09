@@ -88,7 +88,7 @@ func Run(ctx context.Context, o RunOptions) error {
 	if node == "" {
 		node = SourceFwA
 	}
-	e := New(Config{Node: node, LuaFile: o.Lua, Logf: logf,
+	e := New(Config{Node: node, LuaFile: o.Lua, Live: true, Logf: logf,
 		Jitter: func(max time.Duration) time.Duration { return time.Duration(rand.Int63n(int64(max) + 1)) }},
 		realClock{}, NewKeaSocket(), &DnsdistReloader{Client: o.Client}, led, zt)
 	if err := os.MkdirAll(paths.RP(paths.RunDir), 0o755); err != nil {

@@ -369,6 +369,15 @@ func runLeases(c *cli.Ctx, a *cli.Args) int {
 		c.Printf("skipped %s (%s): %s\n", cli.Safe(s.Host), s.IP, s.Why)
 	}
 	if a.Bool("sync") {
+		// Q-DNS-6: with the names daemon running, dnsdist takes the names by push and reads no names file; --sync then asks the daemon to reconcile with Kea and push
+		sock := c.RP(paths.DNSNamesSocket)
+		if _, err := dnsnames.Call(sock, dnsnames.Request{Cmd: "reconcile", Reason: "operator"}, 10*time.Second); err == nil {
+			if _, err := dnsnames.Call(sock, dnsnames.Request{Cmd: "reload"}, 10*time.Second); err != nil {
+				return c.Fail(err)
+			}
+			c.Println("reloaded: the lease-names daemon reconciled with Kea and pushed the names to dnsdist")
+			return 0
+		}
 		if err := atomicWrite(LeasesFile, LeaseFile(names), 0o644); err != nil {
 			return c.Failf("cannot write %s: %s (run as root)", LeasesFile, errText(err))
 		}

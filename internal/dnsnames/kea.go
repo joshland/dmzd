@@ -127,3 +127,65 @@ func (r *DnsdistReloader) Reload(ctx context.Context) error {
 	}
 	return nil
 }
+
+// pushChunk is how many names go into one console call: the argument of one command stays far below the kernel's 128 KiB limit for a single argument.
+const pushChunk = 600
+
+// luaQuote is a Lua string literal for a DNS name or an address (letters, digits, dots and dashes; the escapes are for safety only).
+func luaQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
+}
+
+// Push implements Pusher: dmzLeasesBegin(), dmzLeasesAdd({...}) per chunk, dmzLeasesCommit() (the Lua is in render/dnsdist_template.go). Only the commit swaps the
+// names in, so a failure in between leaves the table that is in force. The commit's answer must say "reloaded".
+func (r *DnsdistReloader) Push(ctx context.Context, names []leasezones.Name) error {
+	to := r.Timeout
+	if to <= 0 {
+		to = 5 * time.Second
+	}
+	run := r.Run
+	if run == nil {
+		run = func(ctx context.Context, argv ...string) (string, error) {
+			out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput()
+			return string(out), err
+		}
+	}
+	call := func(expr string) (string, error) {
+		cctx, cancel := context.WithTimeout(ctx, to)
+		defer cancel()
+		out, err := run(cctx, "dnsdist", "-C", r.Client, "-c", "-e", expr)
+		if err != nil {
+			return out, fmt.Errorf("dnsdist push: %v: %s", err, strings.TrimSpace(out))
+		}
+		if strings.Contains(out, "error") {
+			return out, fmt.Errorf("dnsdist push: %s", strings.TrimSpace(out))
+		}
+		return out, nil
+	}
+	if _, err := call("dmzLeasesBegin()"); err != nil {
+		return err
+	}
+	for i := 0; i < len(names); i += pushChunk {
+		end := i + pushChunk
+		if end > len(names) {
+			end = len(names)
+		}
+		var b strings.Builder
+		b.WriteString("dmzLeasesAdd({")
+		for _, n := range names[i:end] {
+			b.WriteString("[" + luaQuote(n.Name) + "]={a={" + luaQuote(n.IP) + "}},")
+		}
+		b.WriteString("})")
+		if _, err := call(b.String()); err != nil {
+			return err
+		}
+	}
+	out, err := call("dmzLeasesCommit()")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(out, "reloaded") {
+		return fmt.Errorf("dnsdist push: %s", strings.TrimSpace(out))
+	}
+	return nil
+}

@@ -37,6 +37,7 @@ const leasedUnitText = `[Unit]
 Description=dmzd lease names for dnsdist (R-DNSN-1)
 Wants=kea-dhcp4.service
 After=kea-dhcp4.service dnsdist.service
+PartOf=dnsdist.service
 
 [Service]
 Type=simple

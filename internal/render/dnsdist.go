@@ -339,8 +339,12 @@ func dnsdistConfText(m *model.Model) string {
 	if m.IPv6On() {
 		local6 = "addLocal(\"[::]:53\")\n"
 	}
-	s := strings.NewReplacer("%(data)s", dnsdistData, "%(leases)s", dnsdistLeases, "%(key)s", dnsdistKey, "%(console)s", dnsdistConsole,
-		"%(backend)s", dnsdistBackend, "%(health)s", dnsHealthName, "%(local6)s", local6).Replace(dnsdistConfTemplate)
+	tmpl, leases := dnsdistConfTemplate, dnsdistLeases
+	if leasedActive(m) { // Q-DNS-6: the names are pushed live; no names file is read (a file left by an older version would resurrect stale names)
+		tmpl, leases = dnsdistConfBody+dnsdistLiveLua+dnsdistConfTail, "/dev/null"
+	}
+	s := strings.NewReplacer("%(data)s", dnsdistData, "%(leases)s", leases, "%(key)s", dnsdistKey, "%(console)s", dnsdistConsole,
+		"%(backend)s", dnsdistBackend, "%(health)s", dnsHealthName, "%(local6)s", local6).Replace(tmpl)
 	return strings.ReplaceAll(s, "%%", "%")
 }
 

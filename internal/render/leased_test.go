@@ -4,6 +4,7 @@ package render
 
 import (
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -159,9 +160,73 @@ func TestAdvertisePeer_RDNSN6(t *testing.T) {
 
 // TestLeased_QDNS6_UnitIsSmallAndLowPriority: the names daemon's unit carries the owner's limits (Q-DNS-6): low priority, a memory ceiling, a Go memory limit.
 func TestLeased_QDNS6_UnitIsSmallAndLowPriority(t *testing.T) {
-	for _, want := range []string{"Nice=10", "CPUWeight=20", "IOWeight=10", "MemoryHigh=24M", "MemoryMax=48M", "Environment=GOMEMLIMIT=20MiB GOGC=50"} {
+	for _, want := range []string{"Nice=10", "CPUWeight=20", "IOWeight=10", "MemoryHigh=24M", "MemoryMax=48M", "Environment=GOMEMLIMIT=20MiB GOGC=50", "PartOf=dnsdist.service"} {
 		if !strings.Contains(leasedUnitText, want) {
 			t.Errorf("dmz-dnsnames.service lacks %q", want)
 		}
+	}
+}
+
+// TestLeased_QDNS6_DnsdistTakesLivePushes: with lease names registered (v2) dnsdist.conf has the live-push functions and reads no names file; a document
+// without them renders the formula's file unchanged (parity).
+func TestLeased_QDNS6_DnsdistTakesLivePushes(t *testing.T) {
+	live := dnsdistConfText(leasedModel(t, true, nil))
+	for _, want := range []string{"function dmzLeasesBegin()", "function dmzLeasesCommit()", "local dmzReloadBase = dmzReload", `dofile", "/dev/null"`} {
+		if want == `dofile", "/dev/null"` {
+			want = `pcall(dofile, "/dev/null")`
+		}
+		if !strings.Contains(live, want) {
+			t.Errorf("the live dnsdist.conf lacks %q", want)
+		}
+	}
+	if strings.Contains(live, "%%") || strings.Contains(live, "%(") {
+		t.Error("an unreplaced placeholder is left in the live dnsdist.conf")
+	}
+	plain := dnsdistConfText(leasedModel(t, false, nil))
+	if strings.Contains(plain, "dmzLeasesCommit") || !strings.Contains(plain, dnsdistLeases) {
+		t.Error("a document without lease names changed (parity)")
+	}
+}
+
+// TestLeased_QDNS6_LiveLuaBehaviour runs the pushed-names Lua against stubs of dnsdist's API: a push adds names and PTR entries, a second push removes
+// what is gone, a static name is never overwritten, a name outside a registering domain is ignored, and dmzReload keeps the pushed names.
+func TestLeased_QDNS6_LiveLuaBehaviour(t *testing.T) {
+	lua, err := exec.LookPath("lua")
+	if err != nil {
+		t.Skip("no lua interpreter")
+	}
+	live := strings.ReplaceAll(dnsdistLiveLua, "%%", "%")
+	script := `
+local function newDNSName(n) return n end
+local function reverse4(a) local p = {} for o in a:gmatch("%d+") do table.insert(p, 1, o) end return table.concat(p, ".") .. ".in-addr.arpa." end
+dmz = {st = {hosts = {["static.iso1.test."] = {a = {"192.0.2.9"}, aaaa = {}, only = {}, only_set = {}}}, ptr = {},
+             ldom = {check = function(self, n) return n:sub(-10) == ".iso1.test" or n:sub(-11) == ".iso1.test." end}, lnames = {}}, servers = {}}
+function dmzReload()  -- the base: a fresh table in force, as the real one builds it
+  dmz.st = {hosts = {["static.iso1.test."] = {a = {"192.0.2.9"}, aaaa = {}, only = {}, only_set = {}}}, ptr = {},
+            ldom = dmz.st.ldom, lnames = {}}
+  return "reloaded: base"
+end
+` + live + `
+local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+dmzLeasesBegin()
+dmzLeasesAdd({["a.iso1.test."] = {a = {"192.168.17.5"}}, ["static.iso1.test."] = {a = {"192.168.17.6"}}, ["x.other.test."] = {a = {"10.0.0.1"}}})
+local rc = dmzLeasesCommit()
+assert(rc == "reloaded: 1 lease names, 2 ignored", rc)
+assert(dmz.st.hosts["a.iso1.test."].a[1] == "192.168.17.5")
+assert(dmz.st.hosts["static.iso1.test."].a[1] == "192.0.2.9", "a static name was overwritten")
+assert(dmz.st.ptr["5.17.168.192.in-addr.arpa."] == "a.iso1.test.")
+assert(dmz.st.hosts["x.other.test."] == nil)
+assert(dmzReload() == "reloaded: base")
+assert(dmz.st.hosts["a.iso1.test."], "an apply dropped the pushed names")
+dmzLeasesBegin()
+dmzLeasesAdd({["b.iso1.test."] = {a = {"192.168.17.7"}}})
+dmzLeasesCommit()
+assert(dmz.st.hosts["a.iso1.test."] == nil and dmz.st.ptr["5.17.168.192.in-addr.arpa."] == nil, "a gone name stays")
+assert(dmz.st.hosts["b.iso1.test."] and count(dmz.st.lnames) == 1)
+print("ok")
+`
+	out, err := exec.Command(lua, "-e", script).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ok" {
+		t.Fatalf("lua: %v\n%s", err, out)
 	}
 }
