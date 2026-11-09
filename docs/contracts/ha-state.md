@@ -9,7 +9,7 @@
 | `/run/dmz/ha.state` | keepalived's notify script `/usr/lib/dmz/ha/notify.sh <STATE>` (once per VRRP transition) | `dmzctl ha status`, `dmzctl status`, `bird-gate.sh`, the lease-names daemon ([dns-names](../spec/dns-names.md): a change is a VRRP transition and forces a full reconcile) |
 | `/run/dmz/ha.maint` | `dmzctl ha maintenance on\|off`, `dmzctl ha failover`; created with `0` at install | keepalived, as a `track_file` (`dmz_maint`) |
 
-Both are on tmpfs (`/run`): a reboot clears them. The shared-WAN guard's own files (`/run/dmz/ha.guard`, `ha.pivot`, ...) are part of the shared-WAN area (formula spec `11-shared-wan.md`), not yet migrated.
+Both are on tmpfs (`/run`): a reboot clears them. The shared-WAN guard's own files (`/run/dmz/ha.guard`, `ha.pivot`, ...) are part of the shared-WAN area: [../spec/shared-wan.md](../spec/shared-wan.md) and the contract [ha-guard](ha-guard.md).
 
 ## 2. Transport and authority
 

@@ -1,0 +1,184 @@
+# Contract: the HA guard of a shared-WAN pair
+
+**Status:** built (the formula's 11.10.1 to 11.10.8, carried over; R-SW-13, R-SW-15, R-SW-18, R-SW-22; dmzd's additions are named where they occur). Component spec:
+[../spec/shared-wan.md](../spec/shared-wan.md); the link-local frames and the planned lease are [ha-lease](ha-lease.md). Code: `internal/ha` (protocol and decisions), `internal/haguardd`
+(sockets, signals, files), `internal/ctl/ha` (the CLI side), the rendered `wan.sh` and `dhcpcd-hook.sh` (goldens `gateway-ha-shared-wan*`). Where the formula's text and the code differ, this
+file says what the code does.
+
+## 1. Parties and direction
+
+| Interface | From | To |
+|---|---|---|
+| 3.1 sync channel (HTTP + HMAC) | the guard of one node (client) | the guard of the peer (server, on its HA-link address) |
+| 3.2 control socket `/run/dmz/ha-guard.sock` | `dmzctl ha takeback`, `dmzctl ha takeback --reset`, any local root client | this node's guard |
+| 3.3 status JSON `/run/dmz/ha.guard` | the guard, every tick | `dmzctl ha status`, `dmzctl doctor` (AL-HA-2 on phase `link_down`), the rig (phase W, L) |
+| 3.4 takeback state file `/var/lib/dmz/ha-takeback.json` | the guard | the guard after a restart or a reboot |
+| 3.5 lease env file `/var/lib/dmz/wan-lease.env` | `dhcpcd-hook.sh` on the active node; the standby's guard (copy from `/lease`) | `wan.sh` (sources it), the guard (`/state`, the status), `wan-check.sh`, the rig |
+| 3.6 runtime files | `notify.sh`, `wan.sh`, the hook, the guard | keepalived (`ha.hold`, `ha.maint`), the guard, `dmzctl ha status` |
+| 3.7 pivot record and journal line | `wan.sh` | `dmzctl ha status`, the rig |
+| 3.8 guard log lines | the guard | the journal (unit `dmz-ha-guard`), the rig, the operator |
+| `/etc/dmz/ha-guard.json` | the render | nobody reads it at run time: a change of it makes the apply reload the guard (R-SW-22), which reads `gateway.yml` itself |
+
+## 2. Transport and authority
+
+- **Sync channel:** HTTP/1.0 over TCP, the server bound to this node's HA-link address (`ha.interface.address` IP), port `ha.sync_port` (default 7307). The firewall accepts it only from
+  `ha.peer` on the HA link and drops (and counts in `ha_leak`) any attempt to send it out on the WAN or the underlay. Authority is the HMAC key `ha.sync_key_file` (root, 0600 or 0400, at least
+  32 bytes after stripping whitespace, the same on both nodes, not the VRRP secret): a request or an answer without a valid signature is not believed.
+- **Control socket:** a unix stream socket, mode 0600 (root only); no further authentication.
+- **Files:** root-owned; `/run/dmz` is tmpfs (cleared by a boot), `/var/lib/dmz` persists. Modes in 3.3 to 3.6.
+
+## 3. Messages
+
+### 3.1 The sync channel
+
+HTTP/1.0 over TCP, server bound to the HA-link address, port `sync_port`; the client (`http://<ha.peer>:<sync_port>`) sends one request per
+connection. Bodies are JSON (`Content-Type: application/json`, UTF-8, `json.dumps` separators `, ` `: `; only the signature over the **bytes as sent**
+matters). Calls (method, path exactly as sent, no query string):
+
+| Call | Request body | Answer 200 body |
+|---|---|---|
+| `GET /state` | none | `{"role": "primary", "vrrp": "MASTER", "ready": true, "hold": false, "reason": "...", "phase": "ready", "syncing": null, "wan_holder": true, "lease": {"address": "100.64.77.10", "gateway": "100.64.77.1", "expires": 1761400400} \| null, "time": 1761400000}` (`vrrp`: MASTER/BACKUP/FAULT/STOP or null; `wan_holder` = `wan.name` exists and vrrp is MASTER; `lease` from the env file: `expires = LEASE_OBTAINED + LEASE_TIME`) |
+| `GET /lease` | none | `{"lease_b64": "<base64 of /var/lib/dhcpcd/<wan>.lease>", "mtime": 1761399990.5, "env": "<content of wan-lease.env or empty>"}`; 404 `{"error": "no lease"}` when the file is missing |
+| `POST /release` | `{}` | `{"ok": true, "why": "released"}` / `{"ok": false, "why": "not active"}` (always HTTP 200; spec 11.5) |
+
+Headers: request `X-Dmz-Time: <int epoch seconds>`, `X-Dmz-Sig: <hex>`; POST also `Content-Length`. Signature (HMAC-SHA256, key = the stripped key file bytes,
+lower-case hex digest), parts joined with `\n` (no trailing newline):
+- request: `HMAC(key, method "\n" path "\n" time "\n" hex(SHA-256(body)))`; an empty body hashes the empty string.
+- answer: `X-Dmz-Time: <int>` always; `X-Dmz-Sig = HMAC(key, "resp" "\n" status "\n" time "\n" <the request's X-Dmz-Sig> "\n" hex(SHA-256(answer body)))`,
+  present only when the request's signature was valid (so a 403 for a bad or replayed request, a 413 and a 403 for a missing timestamp are **unsigned**;
+  the client treats an unsigned or wrongly signed answer, or one whose time differs more than 10 s, as a failed call).
+
+Server checks, in order: `Content-Length` > 131072 -> 413 `{"error": "too large"}`; `X-Dmz-Time` not an integer -> 403 `{"error": "no timestamp"}`; signature
+mismatch (constant-time compare) -> 403 `{"error": "bad signature"}`; |now - time| > 10 s, or this signature already seen within the last 20 s
+(2 x window) -> 403 `{"error": "stale or replayed"}` (the signature is recorded when accepted); unknown (method, path) -> 404 `{"error": "unknown call"}` (signed);
+handler error -> 500 `{"error": "<text>"}` (signed). Two identical requests (same method, path, body) signed within the same second therefore collide: the second is refused and its caller treats it as a
+failed call (the guard's loops are 1 s apart, a collision only costs one retry). dmzd only: a method other than GET or POST is answered 501 `{"error": "unsupported method"}`, unsigned and without
+`X-Dmz-Time`; the server gives each connection 10 s.
+
+Worked example (key = the 32 ASCII bytes `0123456789abcdef0123456789abcdef`):
+```
+GET /state, time 1761400000, body empty
+  string to sign : "GET\n/state\n1761400000\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  X-Dmz-Sig      : 3525fe98f119c5487566872548fe9733425fd5398b5b39d1d47a7c242499fa2c
+POST /release, time 1761400001, body {}
+  string to sign : "POST\n/release\n1761400001\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  request X-Dmz-Sig : 9597eb2e52e9a7a17b3f1f8a7ae65e4c4ca92219116ff7dc7c139dd39d75f9b2
+  answer 200 body   : {"ok": true, "why": "released"}   X-Dmz-Time: 1761400001
+  string to sign : "resp\n200\n1761400001\n9597eb2e...f9b2\n<hex SHA-256 of the answer body>"
+  answer X-Dmz-Sig  : 45822ee8ba4b6703e1d73f989e1c30aaf7bc807987bd20346ffba5bfd90cb4db   (for the body above, 32 bytes `{"ok": true, "why": "released"}`)
+```
+
+### 3.2 Control socket (`/run/dmz/ha-guard.sock`)
+
+Unix stream socket, mode 0600 (root), created when the guard is ready (an old one is unlinked first). One request per connection: one JSON object on one line, one JSON
+object plus `\n` as the answer. Requests: `{"cmd": "takeback"}`, `{"cmd": "takeback", "reset": true}`, `{"cmd": "status"}`. Answers: `{"ok": bool, "message":
+str}` for takeback (texts in spec 11.5); `{"ok": true, "status": {<the status object of 3.3 without the daemon fields>}}` for status; an unknown command
+`{"ok": false, "message": "unknown command"}`; a malformed line `{"ok": false, "message": "<parse error>"}`. `reset` counts when it is truthy (a non-empty string or a non-zero number also counts).
+Timeouts in dmzd: the client (`dmzctl`) waits 2 s for the answer, the guard gives a connection 5 s and reads at most 131072 bytes (the formula: server 2 s, client 5 s; Q-CLI-9).
+
+### 3.3 Status JSON (`/run/dmz/ha.guard`, rewritten atomically every tick, mode 0644)
+
+```json
+{"role": "primary", "phase": "ready", "hold": false, "reason": "sync complete", "syncing": null, "ready": true, "ready_since": 1761399700.2,
+ "mode": "delay", "delay": 300, "delay_base": 300, "window": null, "takebacks": 1, "max": 3, "period": 3600, "blocked": null, "failed": 0, "manual_pending": false,
+ "time": 1761400000.4, "vrrp": "MASTER", "wan_present": true,
+ "peer": {"state": {"role": "secondary", "vrrp": "BACKUP", "ready": true, "hold": false, "reason": "...", "phase": "ready", "syncing": null,
+          "wan_holder": false, "lease": null, "time": 1761400000}, "ha_ping": true, "lan_ping": true, "witness_ping": null},
+ "lease": {"address": "100.64.77.10", "gateway": "100.64.77.1", "expires": 1761400400}, "holder": "self"}
+```
+`phase` in `listen wait_primary wait_witness link_down sync ready takeback yield`; `delay` = the *effective* delay (with backoff), `delay_base` the configured one (`dmzctl ha status` compares
+mode, window and `delay_base` with gateway.yml and prints a `STALE` line when the running guard has not been reloaded); `takebacks` = automatic takebacks of the last `period`; `holder` = `self`
+(vrrp MASTER) / `peer` (peer reports MASTER) / `none`; `peer.state` is the last `/state` answer or null, echoed as the peer sent it (keys of a newer peer included); `witness_ping` null when no
+witness; `ready_since` float or null; `lease` null without an env file. The key order is the one above (the formula's).
+
+**dmzd addition** (link-local mode only, schema 2; Q-HA-9): a last key `ll_paths`, a list with one object per heartbeat path, in this order:
+`{"interface": "ens20", "up": true, "last_seen": 1761400000.1 | null, "peer_ll": "fe80::..." | null, "drops": 0, "reason": "", "pin": "pinned"}` (`pin` is one of `unpinned`, `pinned`, `mismatch`,
+`silent`, [ha-lease](ha-lease.md); `reason` says why a path is down, empty when up). In the v4 mode the key is absent, so the status is the formula's byte for byte.
+
+### 3.4 Takeback state file (`/var/lib/dmz/ha-takeback.json`)
+
+JSON object, root 0600, written atomically (temp file + rename) only when the state changed, directory created on demand:
+`{"tb_times": [1761399000.1, ...], "tb_failed": 0, "tb_blocked": null, "window_done": 739911}` (`tb_times`: epoch seconds of automatic takebacks; `tb_failed`: int;
+`tb_blocked`: string or null; `window_done`: ordinal day of the last window instance tried, int or null). **The file is removed when all four are empty**
+(`[]`, 0, null, null), which is also what `--reset` does. Load at guard start: entries of `tb_times` older than `period` (or in the future) are dropped, `tb_failed`
+clamped at >= 0; a file that is not valid JSON or has a bad shape is ignored with the line `ignoring the corrupt takeback state <file>: <why>`. A save
+failure logs `cannot save <file>: <errno text>` and is retried at the next change. Saved every tick it differs, and at exit.
+
+### 3.5 Lease env file (`/var/lib/dmz/wan-lease.env`)
+
+Shell `KEY=value` lines (no quoting), written by the dhcpcd hook, copied by the standby from `/lease`'s `env` (rewritten when different, with a trailing newline, mode 0644):
+`LEASE_IP`, `LEASE_PREFIX` (CIDR length, default 24), `LEASE_ROUTER` (first router), `LEASE_TIME` (seconds), `LEASE_SERVER` (the DHCP server identifier; the rig reads
+it to check which server answered), `LEASE_OBTAINED` (epoch seconds when the hook ran). Sourced by `wan.sh`, parsed by the guard (`LEASE_IP` empty -> no lease; an unparsable
+`LEASE_OBTAINED` or `LEASE_TIME` gives `expires` 0).
+
+### 3.6 Runtime files
+
+All under `/run/dmz` (tmpfs) unless noted: `ha.state` (notify.sh: `MASTER|BACKUP|FAULT|STOP`, atomic; [ha-state](ha-state.md)), `ha.maint` (maintenance; [ha-state](ha-state.md)), `ha.hold`
+(`1\n`|`0\n`, written in place), `ha.guard` (JSON, 3.3), `ha-guard.sock` (3.2), `ha.pivot` (key=value lines, one per line, rewritten atomically), `ha.garp` (integer), `ha.ack` (epoch seconds
+with fraction of the first DHCP answer since the last pivot; removed at every pivot start and stop), `ha.burst.pid`, `wan.lock`. Persistent: `/var/lib/dmz/wan-lease.env`,
+`/var/lib/dmz/ha-takeback.json`, `/var/lib/dhcpcd/<wan.name>.lease` (mode 0640, owner of the directory, mtime = the active node's). Config: `/etc/dmz/dhcpcd-wan.conf`,
+`/etc/dmz/ha-sync.key` (operator-supplied path), `/etc/dmz/ha-guard.json`. Link-local mode: [ha-lease](ha-lease.md) 2.
+
+### 3.7 Pivot record and journal line
+
+The record is the line below with the spaces turned into newlines (`ha.pivot`: `key=value` per line), rewritten after each step. The journal line is written with `logger -t dmz-ha`
+as `pivot <line>` (so `journalctl -t dmz-ha` shows `pivot dir=active ...`), once per pivot: for `active` after the last gratuitous ARP (30 s), for `standby` at the end of the stop.
+Grammar (all values without spaces):
+```
+line   = "dir=" dir " notify=" epoch " ack=" (epoch | "-") " ms=" (int | "-") " addr=" (ipv4 | "") " gw=" (ipv4 | "") " lease=" kind " garp=" int
+dir    = "active" | "standby"
+epoch  = digits "." digits            ; seconds since 1970 from date +%s.%N
+kind   = "copied" | "expired" | "none" | "-"      ; "-" for standby
+```
+`ms` = integer milliseconds from `notify` to `ack` (`-` while no ACK); `addr`/`gw` are the IPv4 global address and default-route gateway on `<wan>` at write time
+(`-` for standby; empty while not yet known); `garp` the count in `ha.garp`. Example: `pivot dir=active notify=1761399990.123456789 ack=1761399991.9 ms=1776 addr=100.64.77.10 gw=100.64.77.1 lease=copied garp=4`.
+
+### 3.8 Guard log lines
+
+Written to stderr (journal, unit `dmz-ha-guard`) as `dmz-ha-guard: <text>`: every phase/reason change `<phase>: <reason>`, the takeback and sync messages of spec 11.4 and 11.5, `takeback counter
+reset`, `reloaded: <k old -> new; ...|nothing changed>` (a rebind adds `sync listener rebound`), `reload refused, <why>`, and `tick failed: <error>` (a tick failure never kills the loop; a dead
+guard leaves the hold as it was, and the unit restarts it after 2 s with a fresh hold of 1, or resumes if the node is the active one). dmzd adds, in the link-local mode:
+`link-local path <if>: <error>` (a socket that cannot open or a path that stopped), `reloaded: link-local paths added [...], removed [...]`, and the `SECURITY:` line of a refused key
+([ha-lease](ha-lease.md)).
+
+## 4. Semantics
+
+- **The peer's state is a snapshot.** `/state` is read every tick (1 s); the decision uses the last answer of that tick only; a failed call is "no answer" (none), never an old answer.
+- **Lease copy is idempotent.** The standby writes the lease file only when its bytes differ, then always sets its mtime to the active node's (dhcpcd decides the lease's age from the mtime); the
+  env file only when its content differs. Copying twice changes nothing.
+- **`/release` is a request, not a command:** it is honoured only by a node whose own vrrp is MASTER, and its effect is bounded (yield bound 10 s). The caller logs whether it was accepted.
+- **Control requests** are answered from the guard's current state; `takeback` on the primary only sets a request flag that the next tick acts on.
+- **Replay:** a signature is accepted once within 20 s; a request older or newer than 10 s is refused. Ordering between calls is not guaranteed and not needed (each call is self-contained).
+- **The hold file** is written only when its content differs from the decision (and at start), in place, so keepalived's inotify never sees it empty.
+- **The status file** is the guard's view at the end of a tick; a reader that finds it older than 5 s treats the guard as possibly not running (`dmzctl ha status` says so).
+
+## 5. Failure behaviour
+
+| Failure | What happens |
+|---|---|
+| peer guard down, kernel up | `/state` fails, `ha_ping` answers: class `up`, never `dead` (no false takeover) |
+| HA link down, LAN up | class `link_down`: held, no contest (R-SW-9) |
+| a channel call fails (timeout, bad or missing signature, stale answer) | treated as no answer; the next tick tries again; a sync task retries `/lease` 5 times |
+| a replay collision (two identical calls in one second) | the second is refused 403; its caller counts it as failed and retries at the next tick |
+| the HA address does not exist yet | the listener is retried every tick; the guard is already READY and held |
+| the control socket cannot be bound | the guard logs it and exits 1; systemd restarts it after 2 s |
+| a reload with a bad config or a short key | refused with a log line, the running settings stay |
+| the takeback state file is corrupt | ignored with a log line; the guard starts with an empty flap state |
+| a save of the state file fails | logged, retried at the next change |
+| the guard dies | the hold file keeps its value; the unit restarts the guard (a fresh hold of 1, or a resume on the active node) |
+| no lease file on the active node | `/lease` answers 404; the standby's next pivot starts dhcpcd with DISCOVER |
+
+## 6. Versioning
+
+The formats are the formula's and fixed by the goldens and the worked example: the peer of a dmzd node may be a formula node during a migration. New keys are added only at the end of a JSON
+object (`ll_paths`), only in a mode a formula node cannot be in (schema 2); readers ignore unknown keys (the guard echoes the peer's answer as sent and parses only the keys it knows). A new sync
+call would be a new path: an older peer answers 404 (signed), which the caller treats as a failed call. There is no version field on the channel; a change of the signing rule would need one.
+
+## 7. Tests
+
+TestChannel_RSW18_Vectors (the worked example), TestChannel_RSW18_GoodAndSignedErrors, TestChannel_RSW18_Refusals, TestChannel_RSW18_ReplayIsRefused, TestChannel_RSW18_ForgedOrBrokenAnswersAreNotBelieved,
+TestSyncChannel_RSW18_LoopbackRoundTrip, TestGuard_StateDoc, TestGuard_RSW18_TheStandbyCopiesTheLeaseWithItsMtime, TestGuard_PullWithoutALeaseOrAPeer, TestGuard_StatusJSON_11_10_3,
+TestPeerRaw_R11_10_3, TestControlSocket_11_10_2, TestGuard_ControlTakebackStatusAndReset, TestGuardSocket_RCLI36, TestGuardTimeout_RCLI36, TestGuard_RSW15_FlapStateSurvivesARestart,
+TestGuard_RSW15_PrunedOnLoadAndResetRemovesTheFile, TestGuard_CorruptStateFileIsIgnored, TestGuard_SaveFailureIsLoggedAndRetried, TestGuard_RSW5_HoldFileIsWrittenInPlaceAndRepaired,
+TestRun_RCLI36_SignalsReadyAndRebind, TestRun_RCLI36_StartupErrors, TestStatus_QHA9_RSW24_LLPathsOnlyInLinkLocalMode, TestDifferential_AgainstTheFormula; goldens `gateway-ha-shared-wan*`
+(`wan.sh`, `dhcpcd-hook.sh`); rig W (SW1.status-text, SW6, SW9, SW10), L1.
