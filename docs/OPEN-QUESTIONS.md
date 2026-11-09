@@ -135,3 +135,5 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-11-05 | [Q-DNS-5](decision/Q-DNS-5.md) | Lease names for dnsdist (dmz-leased): port it to Go, or ship the Zig daemon | Option B, decided 2026-11-05: ported to Go and part of dmzd. |
 | 2026-11-05 | [Q-HA-11](decision/Q-HA-11.md) | DHCP and DNS-registration settings of a zone are not kept equal between the HA nodes | Option A (key-level zone sync) plus a doctor check (C), decided 2026-11-06; a pair with unequal zone settings is refused. |
 | 2026-11-08 | [Q-RT-1](decision/Q-RT-1.md) | May a static route's destination network be a legal source on its LAN (anti-spoof)? | Yes (option A): the route's IPv4 network joins that LAN's allowed sources; other LANs unchanged (dmzd only, 1.24.4). |
+| 2026-11-08 | [Q-DNS-6](decision/Q-DNS-6.md) | Lease names: how the daemon learns leases and what it costs | Events only: one lease event, several sources (local hook, lease-directory watch, an endpoint for an external DHCP server, peer forward), a live dnsdist table, small systemd and Go limits, no periodic checks once the watch is proven. |
+

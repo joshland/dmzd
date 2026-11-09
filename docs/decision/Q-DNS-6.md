@@ -1,0 +1,55 @@
+---
+id: Q-DNS-6
+title: "Lease names: event sources, an endpoint for an external DHCP server, a live dnsdist table, and small defaults"
+status: decided
+raised: 2026-11-08
+decided: 2026-11-08
+decider: owner
+blocks: ["R-DNSN-4", "R-DNSN-5"]
+spec: ["docs/design/dns-names.md"]
+related: ["Q-DNS-5", "Q-HA-11"]
+superseded_by:
+---
+
+# Q-DNS-6: Lease names: event sources, an endpoint for an external DHCP server, a live dnsdist table, and small defaults
+
+## Question
+
+How does the names daemon learn leases, from which DHCP server, and what does it cost? Evidence: rig runs 148 and 150 (Loki): the standby's Kea hook never fires for
+replicated leases, so a standby learned them only by a poll (60 s, then 10 s in 1.24.6). The owner also asked for a network whose DHCP server is another device while
+the firewall manages DNS, and set the priorities: blazingly fast networking, smallest memory footprint, low disk I/O, low memory growth, reasonable CPU limits for
+every non-networking task, and no scheduled task where an event will do (except a real security reason).
+
+## Options
+
+- A. Keep polling (10 s). Simple; not event-driven; periodic work on every node.
+- B. Events only, the lease event as the stable interface, several sources, a live dnsdist table, small resource defaults (below).
+
+## Recommendation
+
+B.
+
+## Decision
+
+Owner (2026-11-08), verbatim: "Your suggestions are all good ... The systemd limits, the go limits, the event architecture - they're all good"
+
+Option B:
+1. **One lease event** (address, hostname, MAC, lifetime, cltt, type; put or delete by address, idempotent) is the interface. Sources: the local Kea hook (today);
+   a watch (`inotify` on the lease directory, not the file: the hourly lease-file cleanup renames it) for leases a node only receives; an authenticated endpoint on the
+   firewall that an external DHCP server's own hook posts to (`event`, behind a token); an RFC 2136 receiver only if someone needs it; passive DHCP snooping only as an option.
+2. **The peer** gets the master's events over the same endpoint, fire-and-forget (no queue; events are idempotent).
+3. **A live dnsdist table**: the daemon pushes entries through dnsdist's control socket instead of rewriting the names file and reloading; steady-state disk writes are zero.
+   After a dnsdist restart the daemon repushes the table (itself an event). The names file stays as the cold-start copy.
+4. **No periodic work on a node whose event source is proven.** Reconcile only on: daemon start, a VRRP or Kea state change, an `inotify` overflow or rotation,
+   `dmzctl dns reconcile`, and `dmzctl doctor`. The 10 s drift check and the 15 minute safety net go once the watch is proven on the rig. Accepted cost: a lost event
+   stays undetected until one of those triggers.
+5. **Small defaults**: the daemon runs at low priority (`Nice`, `CPUWeight`, `IOWeight`), with `MemoryHigh`/`MemoryMax` and a Go memory limit (`GOMEMLIMIT`, `GOGC`).
+   Starting values, to be tuned after measuring the daemon's real RSS on the rig: Nice=10, CPUWeight=20, IOWeight=10, MemoryHigh=24M, MemoryMax=48M, GOMEMLIMIT=20MiB, GOGC=50.
+
+## Actions
+
+- [ ] Systemd limits and Go limits in the unit (internal/render, packaging); measure RSS on the rig and tune.
+- [ ] Live dnsdist table over the control socket, repush on dnsdist start; the names file kept as the cold-start copy.
+- [ ] The `event` endpoint on the API (token, scope) and the peer forward; docs/design/dns-names.md.
+- [ ] `inotify` watch of the Kea lease directory with a debounced reconcile; a rig check (info line in phase N) that a replicated lease changes the standby's CSV, and how fast.
+- [ ] Drop the periodic drift check and safety net once the watch is proven; replace by the listed triggers.
