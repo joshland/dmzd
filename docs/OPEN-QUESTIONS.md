@@ -12,6 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
+| [Q-HA-12](decision/Q-HA-12.md) | Open (2026-11-09) | How does the pair "refuse a zone mismatch" (Q-HA-11) when a validator sees one document? | The owner picks A (refuse at apply against the live peer, fail open when it is down; recommended), B (refuse only inside the sync flow) or C (alert only). |
 
 ## Work lists that are not decisions
 
