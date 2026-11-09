@@ -75,7 +75,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn := s.Metrics.Collect(ctx)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule()))
+			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule()))
 		}
 		s.Alerts.Eval(sn)
 		sn.Samples = append(sn.Samples, s.Alerts.Samples()...)

@@ -26,9 +26,12 @@ func Handler(s *Service) http.Handler {
 		var ie *InvalidError
 		var stale *apply.StalePlanError
 		var pend *apply.PendingError
+		var off *SyncOffError
 		switch {
 		case errors.As(err, &ie):
 			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "errors": ie.Errors})
+		case errors.As(err, &off):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "sync_off": true})
 		case errors.As(err, &stale), errors.As(err, &pend):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		default:
@@ -169,7 +172,14 @@ func Handler(s *Service) http.Handler {
 		_ = json.Unmarshal(body(r), &req)
 		res, err := s.Push(r.Context(), req.WindowMinutes)
 		if err != nil {
-			reply(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "result": res})
+			var off *SyncOffError
+			code, msg := http.StatusBadGateway, err.Error()
+			if errors.As(err, &off) {
+				code = http.StatusConflict
+			} else {
+				_, msg = ExplainSync("push", err) // the clear message: what was expected, what happened, what to do
+			}
+			reply(w, code, map[string]any{"error": msg, "result": res})
 			return
 		}
 		reply(w, 200, res)
@@ -221,6 +231,11 @@ func Handler(s *Service) http.Handler {
 		res, err := s.PullTunnelKeys(r.Context())
 		switch {
 		case err != nil && res == nil:
+			var off *SyncOffError
+			if errors.As(err, &off) {
+				reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "sync_off": true})
+				return
+			}
 			reply(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 		case err != nil:
 			reply(w, http.StatusInternalServerError, map[string]any{"error": err.Error(), "result": res})

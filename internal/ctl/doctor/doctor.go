@@ -57,6 +57,7 @@ type Finding struct {
 type Env struct {
 	ConfigPath string
 	PeerKeys   func() (map[string]string, error)
+	PeerShared func() (api.Shared, error)  // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
 	PeerZones  func() (api.ZoneSet, error) // the peer's shared zone keys (Q-HA-11); nil skips the comparison
 }
 
@@ -76,6 +77,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkSecrets(m)...)
 		out = append(out, checkPeerKeys(env, m)...)
 		out = append(out, checkPeerZones(env)...)
+		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(m)...)
 	out = append(out, checkSysctl(m)...)
@@ -262,6 +264,70 @@ func checkPeerZones(env Env) []Finding {
 	return out
 }
 
+// checkPeerDrift is the configuration drift alarm (Q-HA-12): every shared section (firewall, vpn, dns, monitor, performance) is compared with the HA peer's, and the last sync
+// results are read. A difference is AL-HA-15 (defect); a failed sync is AL-HA-16 (defect) with the clear message it was recorded with. While the operator has sync switched off the
+// difference is intended: it is shown, never raised.
+func checkPeerDrift(env Env) []Finding {
+	if env.PeerShared == nil {
+		return nil
+	}
+	hold, _ := api.ReadSyncHold()
+	var out []Finding
+	if hold.Off {
+		out = append(out, Finding{Check: "ha.sync", Level: OK, Text: "intended: " + hold.Message()})
+	}
+	peer, err := env.PeerShared()
+	if err != nil {
+		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot compare the shared sections with the peer: " + err.Error()})
+	} else if b, rerr := os.ReadFile(env.ConfigPath); rerr != nil {
+		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot read the local config: " + rerr.Error()})
+	} else if sec, serr := api.SharedSectionsOf(b); serr != nil {
+		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot read the local shared sections: " + serr.Error()})
+	} else {
+		mine, theirs := api.SectionDigests(sec), api.SectionDigests(peer.Sections)
+		diff := 0
+		for _, name := range api.SharedSections {
+			if mine[name] == theirs[name] {
+				continue
+			}
+			diff++
+			if hold.Off {
+				out = append(out, Finding{Check: "ha.drift " + name, Level: OK, Text: "intended: the shared section " + name + " differs from the peer's while sync is off"})
+				continue
+			}
+			out = append(out, Finding{Check: "ha.drift " + name, Level: Defect, Alert: "AL-HA-15",
+				Text: "the shared section " + name + " differs from the peer's. Push the sync from the node that is right; if this is a stepped migration or an A/B test, switch sync off first (`dmzctl ha sync off --reason ...`)"})
+		}
+		if diff == 0 {
+			out = append(out, Finding{Check: "ha.drift", Level: OK, Text: "the shared sections equal the peer's"})
+		}
+	}
+	if !hold.Off {
+		res, _ := api.ReadSyncResults()
+		for _, kind := range []string{"push", "keys"} {
+			if r, ok := res[kind]; ok && !r.OK {
+				out = append(out, Finding{Check: "ha.sync " + kind, Level: Defect, Alert: "AL-HA-16", Text: r.Error})
+			}
+		}
+	}
+	return out
+}
+
+// PeerSharedFrom asks the HA peer for its shared sections (GET /v1/sync/shared).
+func PeerSharedFrom(configPath string) func() (api.Shared, error) {
+	return func() (api.Shared, error) {
+		peer, err := api.PeerFromConfig(configPath)
+		if err != nil {
+			return api.Shared{}, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		var sh api.Shared
+		err = peer.Do(ctx, "GET", "/v1/sync/shared", nil, &sh)
+		return sh, err
+	}
+}
+
 // PeerZonesFrom asks the HA peer for its shared zone keys (GET /v1/sync/shared).
 func PeerZonesFrom(configPath string) func() (api.ZoneSet, error) {
 	return func() (api.ZoneSet, error) {
@@ -326,7 +392,7 @@ func PeerKeysFrom(configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(configPath string) any {
-		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), PeerZones: PeerZonesFrom(configPath)})
+		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), PeerShared: PeerSharedFrom(configPath), PeerZones: PeerZonesFrom(configPath)})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -334,7 +400,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), PeerZones: PeerZonesFrom(path)})
+	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), PeerShared: PeerSharedFrom(path), PeerZones: PeerZonesFrom(path)})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

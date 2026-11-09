@@ -56,6 +56,61 @@ func (s *Service) peerDigests() (map[string]string, error) {
 	return c.digests, c.err
 }
 
+// sharedCache holds the peer's shared sections and when they were fetched.
+type sharedCache struct {
+	mu  sync.Mutex
+	at  time.Time
+	val map[string]string
+	err error
+}
+
+// peerSectionDigests is the peer's per-section digests, fetched at most once per peerKeyTTL (a failed fetch is cached too).
+func (s *Service) peerSectionDigests() (map[string]string, error) {
+	c := &s.peerShared
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && time.Since(c.at) < peerKeyTTL {
+		return c.val, c.err
+	}
+	peer, err := s.peer()
+	if err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		var sh Shared
+		err = peer.Do(ctx, "GET", "/v1/sync/shared", nil, &sh)
+		cancel()
+		c.val = SectionDigests(sh.Sections)
+	}
+	c.at, c.err = time.Now(), err
+	return c.val, c.err
+}
+
+// syncRule is the drift and failing-sync alarms of an HA node (Q-HA-12): AL-HA-15 for a shared section that differs from the peer's, AL-HA-16 for a sync that failed.
+// Both are quiet while the operator has sync switched off.
+func (s *Service) syncRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		m, err := s.currentModel()
+		if err != nil || m.Ha == nil {
+			return nil
+		}
+		off, _ := ReadSyncHold()
+		var out []alerts.Cond
+		if m.Admin != nil && m.Admin.PeerAPI != nil {
+			if sh, err := s.SharedNow(); err == nil {
+				peer, perr := s.peerSectionDigests()
+				out = append(out, alerts.HADriftConds(SectionDigests(sh.Sections), peer, perr, off.Off)...)
+			}
+		}
+		res, _ := ReadSyncResults()
+		var fails []alerts.SyncFail
+		for _, k := range []string{"push", "keys"} {
+			if r, ok := res[k]; ok && !r.OK {
+				fails = append(fails, alerts.SyncFail{Kind: k, Cause: r.Cause, Message: r.Error})
+			}
+		}
+		return append(out, alerts.SyncFailConds(fails, off.Off)...)
+	}
+}
+
 // keyRule is the tunnel-key rule of the alert engine: AL-WG-1 to 3 on every node, and AL-HA-11 on an HA node whose peer answers.
 func (s *Service) keyRule() alerts.Rule {
 	return func(cur, prev *metrics.Snapshot) []alerts.Cond {

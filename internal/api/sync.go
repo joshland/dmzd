@@ -127,6 +127,21 @@ type Shared struct {
 	Digest   string            `json:"digest"`
 }
 
+// SectionDigests is the SHA-256 (hex) of each shared section's text, by section name: what the drift alarm and the doctor compare (Q-HA-12).
+func SectionDigests(sections map[string]string) map[string]string {
+	out := make(map[string]string, len(sections))
+	for n, t := range sections {
+		sum := sha256.Sum256([]byte(t))
+		out[n] = hex.EncodeToString(sum[:])
+	}
+	return out
+}
+
+// SharedSectionsOf is the shared sections of a document, as text by section name.
+func SharedSectionsOf(doc []byte) (map[string]string, error) {
+	return config.Sections(doc, SharedSections)
+}
+
 func sharedDigest(sections map[string]string, zones ZoneSet) (string, error) {
 	names := make([]string, 0, len(sections))
 	for n := range sections {
@@ -210,6 +225,9 @@ func (s *Service) merged(sec map[string]string, zones ZoneSet) ([]byte, error) {
 
 // SyncPlan is the plan of the local document with the peer's shared sections.
 func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePlan, error) {
+	if err := checkSyncOn(); err != nil { // Q-HA-12: a node with sync off takes nothing from its peer
+		return nil, err
+	}
 	doc, err := s.merged(r.Sections, r.Zones)
 	if err != nil {
 		return nil, err
@@ -219,6 +237,9 @@ func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePla
 
 // SyncApply applies the local document with the peer's shared sections and saves it at the confirm.
 func (s *Service) SyncApply(ctx context.Context, r SyncRequest) (*apply.Pending, *apply.Report, error) {
+	if err := checkSyncOn(); err != nil {
+		return nil, nil, err
+	}
 	doc, err := s.merged(r.Sections, r.Zones)
 	if err != nil {
 		return nil, nil, err
@@ -263,6 +284,18 @@ type PushResult struct {
 // Push sends this node's shared sections to the peer: plan there (a plan with an error stops the push), apply under the rollback timer, check that the peer's
 // API still answers, confirm. A failure after the apply rolls the peer back at once; if even that call fails the peer's rollback timer does it.
 func (s *Service) Push(ctx context.Context, windowMinutes int) (*PushResult, error) {
+	res, err := s.push(ctx, windowMinutes)
+	var off *SyncOffError
+	if !errors.As(err, &off) { // a refusal by our own switch is not a failed attempt: the switch is the state
+		RecordSync("push", err)
+	}
+	return res, err
+}
+
+func (s *Service) push(ctx context.Context, windowMinutes int) (*PushResult, error) {
+	if err := checkSyncOn(); err != nil {
+		return nil, err
+	}
 	loc, err := s.SharedNow()
 	if err != nil {
 		return nil, err

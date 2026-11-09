@@ -337,3 +337,71 @@ func TestDiagnose_QHA11_ZoneMismatch(t *testing.T) {
 		})
 	}
 }
+
+// sharedOfFile is a peer whose shared sections are the file's own, with one section's text replaced when edit names it.
+func sharedOfFile(t *testing.T, path, section, text string) func() (api.Shared, error) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec, err := api.SharedSectionsOf(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if section != "" {
+		sec[section] = text
+	}
+	return func() (api.Shared, error) { return api.Shared{Sections: sec}, nil }
+}
+
+// Q-HA-12: a shared section that differs from the peer's is AL-HA-15 (defect); equal is ok; an unreachable peer is a warning; while sync is switched off a difference is shown as
+// intended, never raised; a failed sync is AL-HA-16 with the recorded message, and none while sync is off.
+func TestDiagnose_QHA12_Drift(t *testing.T) {
+	t.Setenv("DMZ_ROOT", t.TempDir())
+	f := newFixture(t, tunnels)
+	find := func(fs []Finding, prefix string) []Finding {
+		var out []Finding
+		for _, x := range fs {
+			if strings.HasPrefix(x.Check, prefix) {
+				out = append(out, x)
+			}
+		}
+		return out
+	}
+	env := func(peer func() (api.Shared, error)) Env {
+		return Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerShared: peer}
+	}
+	if d := find(Diagnose(env(sharedOfFile(t, f.cfg, "", ""))), "ha.drift"); len(d) != 1 || d[0].Level != OK {
+		t.Fatalf("equal sections: %+v", d)
+	}
+	d := find(Diagnose(env(sharedOfFile(t, f.cfg, "dns", "different: true\n"))), "ha.drift")
+	if len(d) != 1 || d[0].Level != Defect || d[0].Alert != "AL-HA-15" || !strings.Contains(d[0].Check, "dns") || !strings.Contains(d[0].Text, "dmzctl ha sync off") {
+		t.Fatalf("a differing section: %+v", d)
+	}
+	if d := find(Diagnose(env(func() (api.Shared, error) { return api.Shared{}, os.ErrNotExist })), "ha.drift"); len(d) != 1 || d[0].Level != Warn {
+		t.Fatalf("an unreachable peer: %+v", d)
+	}
+	// sync switched off on purpose: the difference is intended
+	if err := api.SetSyncHold(true, "A/B test", "joshua"); err != nil {
+		t.Fatal(err)
+	}
+	fs := Diagnose(env(sharedOfFile(t, f.cfg, "dns", "different: true\n")))
+	if d := find(fs, "ha.drift dns"); len(d) != 1 || d[0].Level != OK || !strings.Contains(d[0].Text, "intended") {
+		t.Fatalf("an intended difference: %+v", d)
+	}
+	if s := find(fs, "ha.sync"); len(s) != 1 || s[0].Level != OK || !strings.Contains(s[0].Text, "A/B test") {
+		t.Fatalf("the switch is not shown: %+v", s)
+	}
+	api.RecordSync("push", os.ErrNotExist)
+	if s := find(Diagnose(env(sharedOfFile(t, f.cfg, "", ""))), "ha.sync push"); len(s) != 0 {
+		t.Fatalf("a failed sync raised while sync is off: %+v", s)
+	}
+	if err := api.SetSyncHold(false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	s := find(Diagnose(env(sharedOfFile(t, f.cfg, "", ""))), "ha.sync push")
+	if len(s) != 1 || s[0].Level != Defect || s[0].Alert != "AL-HA-16" || !strings.HasPrefix(s[0].Text, "This node could not") {
+		t.Fatalf("a failed sync: %+v", s)
+	}
+}

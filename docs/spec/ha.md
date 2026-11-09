@@ -170,11 +170,14 @@ the master runs the `dmz_*` sessions, R-BGP-8.
 `nopreempt`, maintenance weight 0, `dmz_hold`, `wan-check.sh`, underlay in `track_interface`, `reload` instead of `restart`, R-SW-14), 11.3.3 and R-SW-2 (VRRP must not leave
 on the WAN), 11.3.4 (sysctl), 11.6 (the WAN pivot in the notify script). R-SW-12: single-node and static-VIP HA configs render as before.
 
-**R-HA-18** (built, gap; TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestDiagnose_QHA11_ZoneMismatch; Q-HA-11) The nodes still apply their own `gateway.yml`; what must be
-equal on both is kept equal by a **sync over the admin overlay** ([peer-sync](../contracts/peer-sync.md)): the sections `firewall`, `vpn`, `dns`, `monitor` and `performance` are the shared ones, a node pushes them to its
-peer (plan on the peer, apply under the rollback timer, check the peer's API answers, confirm), and the node-own keys (`hostname`, addresses, `ha.role`, `vrid`, the secret, `preempt`, the VIPs) are never synced and are kept
-equal by hand. `dmzctl doctor` compares the shared zone keys (`dhcp`, `domain`, `dns`, `to_local`, `to_wan`, `ipv6.ra`) with the peer's and reports a difference as AL-HA-14 (defect). **Gap:** Q-HA-11 also says the validator on a pair
-refuses a mismatch; that is not built (its Actions are open).
+**R-HA-18** (built; TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestDiagnose_QHA11_ZoneMismatch, TestSyncHold_QHA12_SwitchRoundTrip, TestExplainSync_QHA12_Causes, TestSyncSwitch_QHA12_RefusesBothWays,
+TestSyncResult_QHA12_RecordedWithItsCause, TestSyncCommands_QHA12, TestDiagnose_QHA12_Drift, TestHADriftConds_QHA12, TestSyncFailConds_QHA12; rig N1 (skipped until the rig has the admin overlay); Q-HA-11, Q-HA-12) The nodes still apply their own `gateway.yml`; what must be equal on both
+is kept equal by a **sync over the admin overlay** ([peer-sync](../contracts/peer-sync.md)): the sections `firewall`, `vpn`, `dns`, `monitor` and `performance` are the shared ones, a node pushes them to its peer (plan on the peer, apply under the rollback timer,
+check the peer's API answers, confirm), and the node-own keys (`hostname`, addresses, `ha.role`, `vrid`, the secret, `preempt`, the VIPs) are never synced. A difference between the nodes is **alarmed, not refused** (Q-HA-12): `dmzctl doctor` compares every shared section with the
+peer's (AL-HA-15) and the shared zone keys (AL-HA-14), and the alert engine raises AL-HA-15 after a 3 minute hold. A node that **cannot transmit what it expects the peer to accept** records the failure with its cause and a clear message (what it expected, what happened, what to
+do: peer unreachable, certificate not the pinned one, token refused, the peer has sync switched off, the peer rolled back, the peer refused) in `/var/lib/dmz/ha-sync.json`; `dmzctl ha status` and the doctor show it and the engine raises AL-HA-16. For a stepped migration or an A/B test the operator can
+**switch sync off** on a node (`dmzctl ha sync off --reason ...`, state in `/var/lib/dmz/ha-sync-hold.json`, `on` to resume): while it is off nothing is pushed to the node (the peer's plan and apply are refused with HTTP 409 and a message naming the switch), the node pushes nothing and pulls no keys, and a
+difference is shown as intended, with who, when and why, never raised.
 
 **R-HA-19** (not built) HA with several LAN zones is refused (`ha: several LAN zones with HA are not supported yet (ha.vip.lan is one address)`, R-HA-2).
 

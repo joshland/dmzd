@@ -22,6 +22,13 @@ AL-HA-11 is raised by the engine on an HA node whose peer answers, after its 60 
 - **AL-WG-1 and AL-WG-2** are critical, and `dmzctl doctor` exits 2 for them.
 - **AL-WG-3** is a warning (exit 1).
 
+## Configuration drift and failing sync (Q-HA-12, 2026-11-09)
+
+- **AL-HA-15** (warning problem, 3 min hold, `internal/alerts/hasync.go`): a shared section (`firewall`, `vpn`, `dns`, `monitor`, `performance`) differs from the HA peer's. Raised by the engine on an HA node whose peer answers (peer digests cached for 60 s) and by
+  `dmzctl doctor` as a defect (`ha.drift <section>`, exit 2). The zone keys inside the `lan` sections keep AL-HA-14 (doctor). The nodes are meant to be entirely compatible; a stepped migration or an A/B test switches sync off first.
+- **AL-HA-16** (warning problem, no hold): the last push or key sync failed; the reason is the clear message the failure was recorded with (what this node expected, what happened, what to do). In the engine and in `dmzctl doctor` (`ha.sync <kind>`, defect).
+- **While sync is switched off** (`dmzctl ha sync off`) neither is raised: the difference is intended, and the doctor and `dmzctl ha status` say so with who, when and why. Other state that must stay equal can join the same mechanism.
+
 ## Still to settle
 
 - **ha.secret and ha.sync-key** are checked by doctor for mode and presence, but have no alert id yet. They need one (a suggestion: AL-HA-14, the same shape as AL-WG-1 and 2).

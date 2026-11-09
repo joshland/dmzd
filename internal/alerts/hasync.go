@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package alerts
+
+import (
+	"sort"
+	"time"
+)
+
+// DriftHold is how long a difference between the nodes' shared sections must last before it is an alarm: a push in progress makes the nodes differ for a moment (AL-HA-15).
+const DriftHold = 3 * time.Minute
+
+// SyncFail is the last result of a failed sync attempt as the alert engine needs it (the state file of internal/api, Q-HA-12).
+type SyncFail struct {
+	Kind    string // push, keys
+	Cause   string // unreachable, pin, token, off, refused, rolled-back, unknown
+	Message string // the clear message
+}
+
+// HADriftConds returns AL-HA-15 for each shared section whose digest differs between this node and the HA peer (Q-HA-12: the configuration drift alarm; the zone keys have their own
+// AL-HA-14 in `dmzctl doctor`). local and peer map section names to a digest. A peer that cannot be asked gives no condition (the doctor warns). With sync switched off on this
+// node the difference is intended and raises nothing.
+func HADriftConds(local, peer map[string]string, peerErr error, syncOff bool) []Cond {
+	if peerErr != nil || syncOff {
+		return nil
+	}
+	names := make([]string, 0, len(local))
+	for n := range local {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []Cond
+	for _, n := range names {
+		if local[n] != peer[n] {
+			out = append(out, Cond{ID: "AL-HA-15", Subject: n, Class: Problem, Severity: "warning", For: DriftHold, Req: "Q-HA-12",
+				Reason: "the shared section " + n + " differs from the HA peer's: push the sync from the node that is right, or switch sync off (`dmzctl ha sync off`) if the difference is a stepped migration"})
+		}
+	}
+	return out
+}
+
+// SyncFailConds returns AL-HA-16 for each kind of sync whose last attempt failed: the node could not transmit what it expects the peer to accept. The message is the clear one
+// the failure was recorded with. With sync switched off on this node nothing is raised.
+func SyncFailConds(fails []SyncFail, syncOff bool) []Cond {
+	if syncOff {
+		return nil
+	}
+	var out []Cond
+	for _, f := range fails {
+		out = append(out, Cond{ID: "AL-HA-16", Subject: f.Kind, Class: Problem, Severity: "warning", Req: "Q-HA-12", Reason: f.Message})
+	}
+	return out
+}

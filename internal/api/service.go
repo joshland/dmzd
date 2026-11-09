@@ -43,7 +43,8 @@ type Service struct {
 	Metrics *metrics.Source
 	Alerts  *alerts.Engine
 
-	peerKeys peerCache // the HA peer's tunnel-key digests, cached for the key alerts (AL-HA-11)
+	peerShared sharedCache // the peer's shared sections, cached for the drift alarm (Q-HA-12)
+	peerKeys   peerCache   // the HA peer's tunnel-key digests, cached for the key alerts (AL-HA-11)
 
 	mu      sync.Mutex
 	pending []byte // the document of the apply that waits for its confirm: written to ConfigPath at the confirm

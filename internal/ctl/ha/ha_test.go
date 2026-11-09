@@ -321,6 +321,7 @@ func TestStatusShared_RCLI26(t *testing.T) {
 		"  wan holder self\n" +
 		"  takebacks  1 of 3 automatic in the last 3600 s; mode delay, delay 300 s\n" +
 		"  gratuitous ARPs  4 since the last pivot to active\n" +
+		"  sync             on\n" +
 		"  multicast on the WAN      0 packets dropped\n" +
 		"  HA signalling on the WAN  0 packets\n"
 	if got := strings.Join(rest, "\n"); got != want {

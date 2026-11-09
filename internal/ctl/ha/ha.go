@@ -38,6 +38,7 @@ func Spec() *cli.Spec {
 			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
 				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
 			pairSpec(),
+			syncSpec(),
 		},
 	}
 }
@@ -466,6 +467,7 @@ func sharedStatus(c *cli.Ctx, m *model.Model) error {
 		garp = "0"
 	}
 	c.Printf("  gratuitous ARPs  %s since the last pivot to active\n", garp)
+	printSync(c) // Q-HA-12: the sync switch and the last results
 	mc, ok, err := leakCounter(c, "wan_mcast")
 	if err != nil {
 		return err

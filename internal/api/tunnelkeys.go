@@ -67,6 +67,18 @@ func (s *Service) TunnelKeysOut() (*TunnelKeys, error) {
 
 // PullTunnelKeys makes the backup take the primary's keys for tunnels it has none for. It is for the BACKUP only: the primary creates keys on its first apply, the backup adopts them.
 func (s *Service) PullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
+	res, err := s.pullTunnelKeys(ctx)
+	var off *SyncOffError
+	if !errors.As(err, &off) && !(err != nil && strings.Contains(err.Error(), "does not pull")) {
+		RecordSync("keys", err)
+	}
+	return res, err
+}
+
+func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
+	if err := checkSyncOn(); err != nil {
+		return nil, err
+	}
 	m, err := loadModel(s.ConfigPath)
 	if err != nil {
 		return nil, err
@@ -165,3 +177,5 @@ func (s *Service) SyncKeysAtStart(ctx context.Context) {
 	}
 	_, _ = s.PullTunnelKeys(ctx)
 }
+
+// (SyncKeysAtStart and NotifyPeerKeys keep quiet on a node that is switched off: the refusal is already the answer.)
