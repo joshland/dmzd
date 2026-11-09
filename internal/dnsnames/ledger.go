@@ -12,13 +12,44 @@ import (
 )
 
 // Ledger is the durable state of R-DNSN-1: a JSON-lines file, one operation per line, replayed on open. A put replaces the record of its address, a
-// del removes it. Every append is fsynced before it returns, so a committed event survives a crash; a torn last line or a garbage line is skipped on
-// open (counted in Recovered) and the file is rewritten from the replayed state. The file is compacted when it holds many more lines than records.
+// del removes it. An append is written at once and fsynced by Sync, which the engine calls when it builds the table (once per debounce window) and at shutdown
+// (Q-DNS-6: low disk I/O; the ledger is a cache of Kea, so a crash loses at most the events of the last window and the start-up reconcile repairs them). A torn last
+// line or a garbage line is skipped on open (counted in Recovered) and the file is rewritten from the replayed state. The file is compacted when it holds many more
+// lines than records.
 type Ledger struct {
 	path      string
 	recs      map[string]Record // by address
 	lines     int
 	Recovered int // lines skipped on the last open
+
+	f     *os.File // the file, open for appending; nil until the first append and after a compaction
+	dirty bool     // appended since the last fsync
+	syncs int      // fsyncs made (the tests count them)
+}
+
+// Sync makes the appended lines durable: one fsync, and none when nothing was appended since the last one.
+func (l *Ledger) Sync() error {
+	if !l.dirty || l.f == nil {
+		return nil
+	}
+	if err := l.f.Sync(); err != nil {
+		return err
+	}
+	l.dirty = false
+	l.syncs++
+	return nil
+}
+
+// Close syncs and closes the file.
+func (l *Ledger) Close() error {
+	err := l.Sync()
+	if l.f != nil {
+		if cerr := l.f.Close(); err == nil {
+			err = cerr
+		}
+		l.f = nil
+	}
+	return err
 }
 
 type ledgerLine struct {
@@ -114,17 +145,17 @@ func (l *Ledger) append(ln ledgerLine) error {
 		return nil
 	}
 	b, _ := json.Marshal(ln)
-	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
+	if l.f == nil {
+		f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+		if err != nil {
+			return err
+		}
+		l.f = f
+	}
+	if _, err := l.f.Write(append(b, '\n')); err != nil {
 		return err
 	}
-	defer f.Close()
-	if _, err := f.Write(append(b, '\n')); err != nil {
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		return err
-	}
+	l.dirty = true
 	if l.lines > 2*len(l.recs)+256 {
 		return l.compact()
 	}
@@ -163,6 +194,11 @@ func (l *Ledger) compact() error {
 		os.Remove(tmp)
 		return err
 	}
+	if l.f != nil { // it points at the replaced file; the next append opens the new one
+		l.f.Close()
+		l.f = nil
+	}
+	l.dirty = false // the new file was fsynced before the rename
 	l.lines = len(recs)
 	return nil
 }

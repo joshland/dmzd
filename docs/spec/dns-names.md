@@ -12,11 +12,11 @@ Contracts: [lease-event](../contracts/lease-event.md) (the message), [names-sock
 
 ## State
 
-**R-DNSN-1** (built; TestLedger_RDNSN1_Recovery, TestLedger_Compacts; Q-DNS-5) The daemon shall keep a durable ledger of the leases it knows, `/var/lib/dmz/dns-names.jsonl`: JSON lines, one `put` or `del` per line, keyed by
+**R-DNSN-1** (built; TestLedger_RDNSN1_Recovery, TestLedger_Compacts, TestLedger_QDNS6_OneFsyncPerWindow; Q-DNS-5, Q-DNS-6) The daemon shall keep a durable ledger of the leases it knows, `/var/lib/dmz/dns-names.jsonl`: JSON lines, one `put` or `del` per line, keyed by
 address. A record is: host name (as Kea gave it, the zone rules run when the table is built), address, MAC, source (`fw-a` or `fw-b`: the node whose Kea granted the lease; the daemon produces no `static` records: static names are dnsdist's own data),
-`seen` (unix seconds: the lease's `cltt`, so both nodes agree) and `expires` (lease expiry plus a grace window, default none). Every append shall be fsynced before the event is acknowledged. Torn or garbage lines
-shall be skipped and the file rewritten on open; it shall be compacted when it grows. **Gap:** an fsync per event is more disk I/O than Q-DNS-6 allows ("low disk I/O"); the ledger is a cache of Kea and
-a lost tail is repaired by a reconcile, so the fsync can move to the debounce window (planned, see R-DNSN-10).
+`seen` (unix seconds: the lease's `cltt`, so both nodes agree) and `expires` (lease expiry plus a grace window, default none). An append shall be written at once and fsynced **once per debounce window** (when the table is built; and once more at shutdown), not once per event: the ledger is a cache of Kea, so a crash may lose the
+events of the last window and the start-up reconcile repairs them (Q-DNS-6: low disk I/O). A build with nothing appended since the last fsync syncs nothing. Torn or garbage lines shall be skipped and the file
+rewritten on open; it shall be compacted when it grows.
 
 ## Precedence and names
 
@@ -83,8 +83,7 @@ token of the narrow scope `events`; the daemon shall forward its own hook events
 came through the API.
 
 **R-DNSN-10** (built, gap; TestLeased_QDNS6_UnitIsSmallAndLowPriority; Q-DNS-6) The unit shall run the daemon at low priority and small: `Nice=10`, `CPUWeight=20`, `IOWeight=10`, `MemoryHigh=24M`,
-`MemoryMax=48M`, `GOMEMLIMIT=20MiB`, `GOGC=50` (starting values: to be tuned after the daemon's RSS is measured on the rig). **Gap (planned):** the fsync per ledger append (R-DNSN-1) and the full-table
-resend on a first push are the remaining disk and CPU costs to review against "low disk I/O" and "reasonable CPU".
+`MemoryMax=48M`, `GOMEMLIMIT=20MiB`, `GOGC=50` (starting values: to be tuned after the daemon's RSS is measured on the rig). **Gap (planned):** the whole-table push at the first build, after a kick and on a doubtful delta is the remaining cost to review against "reasonable CPU" once the daemon's RSS and CPU are measured.
 
 **R-DNSN-11** (built; TestWatch_QDNS6_SeesWritesAndRenames, TestEngine_QDNS6_NextDueAndScheduledCountCheck; rig N2.watch; Q-DNS-6) The daemon's loop shall be driven by events: a timer armed for the earliest due time
 (`Engine.NextDue`; re-armed through `Engine.Woken`), no fixed ticker, and inotify on the directories of `leased.json`, the keepalived state file and Kea's lease file (renames are seen). SIGHUP re-reads `leased.json`

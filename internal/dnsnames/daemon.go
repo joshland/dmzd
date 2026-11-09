@@ -83,6 +83,7 @@ func Run(ctx context.Context, o RunOptions) error {
 	if err != nil {
 		return err
 	}
+	defer led.Close() // the last window's appends are fsynced on the way out
 	if led.Recovered > 0 {
 		logf("ledger: skipped %d unreadable lines on open", led.Recovered)
 	}

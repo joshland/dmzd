@@ -56,5 +56,6 @@ Option B:
 - [x] Delta pushes (1.27.2, the owner's "yes, do 1" of 2026-11-09): `dmzLeasesPatch`, the entry-count check, full push at the start, after a kick or a doubtful delta.
 - [ ] Trailing debounce with a maximum wait, and fewer spawns per event on the hook side (after the lease-file watch is proven on the rig).
 - [x] The pilot of the spec model (2026-11-09): docs/spec/dns-names.md (R-DNSN-1 to 11), docs/contracts/ (lease-event, names-socket, dnsdist-console, dns-events-api), tools/specgate.py in `make check`.
-- [ ] Gaps the spec names (R-DNSN-1, R-DNSN-4, R-DNSN-10): the fsync per ledger append, the periodic checks until `N2.watch` is proven.
+- [x] The ledger fsync moved to the debounce window (1.27.3, the owner: "debounce window ok").
+- [ ] Gaps the spec names (R-DNSN-4, R-DNSN-10): the periodic checks until `N2.watch` is proven; the daemon's RSS and CPU measured on the rig.
 

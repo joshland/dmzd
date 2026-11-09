@@ -28,7 +28,7 @@ An unknown `cmd` is `{"ok": false, "error": "unknown command ..."}`.
 
 ## 4. Semantics
 
-Commands are serialised by the engine's lock; none blocks on dnsdist except `reload` (and `reconcile`, which pushes). `event` is idempotent ([lease-event](lease-event.md)); `reconcile`, `reload`, `kick` are safe to repeat.
+`event` is answered once the line is appended to the ledger (written, not yet fsynced: the fsync comes at the end of the debounce window, R-DNSN-1). Commands are serialised by the engine's lock; none blocks on dnsdist except `reload` (and `reconcile`, which pushes). `event` is idempotent ([lease-event](lease-event.md)); `reconcile`, `reload`, `kick` are safe to repeat.
 
 ## 5. Failure behaviour
 

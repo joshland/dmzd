@@ -482,6 +482,9 @@ func (e *Engine) countCheck(ctx context.Context, now time.Time) error {
 // build makes the table, and when it differs from what the file holds writes the file and reloads dnsdist.
 func (e *Engine) build(ctx context.Context, now time.Time) error {
 	e.rebuildDue = time.Time{}
+	if err := e.ledger.Sync(); err != nil { // the debounce window's one fsync (Q-DNS-6)
+		e.cfg.Logf("ledger fsync: %v", err)
+	}
 	// expired records leave the ledger on their own clock (R-DNSN-2 rule 2, 5)
 	for _, r := range e.ledger.Records() {
 		if r.Source != SourceStatic && !r.Active(now) {

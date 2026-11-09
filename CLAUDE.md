@@ -9,12 +9,14 @@ only place where changes are made, and where dmzd's behaviour differs from the f
 
 ## Where the contract is
 
-The formula's spec is the baseline for the behaviour dmzd keeps. Read it before writing code for an area:
+The formula's spec is the baseline for the behaviour dmzd keeps; where an area has moved to `docs/spec/`, that file is the spec and the formula's is history. Read it before writing code for an area:
 
 | What | Where |
 |---|---|
 | The behaviour contract, with requirement ids `R-<AREA>-n` | `../dmz-formula/docs/spec/` (start with `README.md`: conventions, golden index, legacy map) |
-| Owner decisions (`Q-<AREA>-n`), and the open-question index | [docs/decision/](docs/decision/), [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) |
+| **dmzd's own spec**, area by area (what dmzd does now; migrated from the formula's spec one area at a time, the lease-names area first) | [docs/spec/](docs/spec/) (README: conventions), checked by `tools/specgate.py` in `make check` |
+| **Communication contracts** (every interface between components or nodes: message, transport, authority, failure behaviour) | [docs/contracts/](docs/contracts/) |
+| Owner decisions (`Q-<AREA>-n`) are history; a decision is done when the spec change it names is made | [docs/decision/](docs/decision/), [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) |
 | Architecture of dmzd (API, modules, HA, tiers, delivery plan) | `../dmz-formula/docs/PLATFORM-SPEC.md` |
 | Alerting design | `../dmz-formula/docs/PLATFORM-ALERTING.md` |
 | The implementation order for this repository | [docs/PLAN.md](docs/PLAN.md) |

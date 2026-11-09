@@ -727,3 +727,37 @@ func TestDnsdistReloader_QDNS6_PushSequence(t *testing.T) {
 		t.Fatal("an error answer is accepted")
 	}
 }
+
+// TestLedger_QDNS6_OneFsyncPerWindow: appends are written at once and fsynced once when the table is built (the end of the debounce window), not once per event;
+// nothing is synced when nothing was appended; Close syncs; what was appended is readable after a reopen.
+func TestLedger_QDNS6_OneFsyncPerWindow(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		r.commit(t, fmt.Sprintf("pc%d", i), fmt.Sprintf("192.168.17.%d", 10+i), "aa")
+	}
+	if r.e.ledger.syncs != 0 {
+		t.Fatalf("%d fsyncs before the window ended", r.e.ledger.syncs)
+	}
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if r.e.ledger.syncs != 1 {
+		t.Fatalf("%d fsyncs for one window of five events", r.e.ledger.syncs)
+	}
+	r.e.ReloadNow(ctx) // builds again with nothing appended
+	if r.e.ledger.syncs != 1 {
+		t.Fatalf("a build with nothing appended synced (%d)", r.e.ledger.syncs)
+	}
+	r.commit(t, "late", "192.168.17.99", "bb")
+	if err := r.e.ledger.Close(); err != nil || r.e.ledger.syncs != 2 {
+		t.Fatalf("close: %v, fsyncs %d", err, r.e.ledger.syncs)
+	}
+	back, err := OpenLedger(r.led)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+	if back.Len() != 6 {
+		t.Fatalf("%d records after a reopen, want 6", back.Len())
+	}
+}
