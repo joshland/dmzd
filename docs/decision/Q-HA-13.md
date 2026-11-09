@@ -39,6 +39,6 @@ Option B: the tunnel keys (and later the VRRP password and the guard's sync key)
 
 ## Actions
 
-- [ ] A sealed bundle format (sender and recipient node public keys, ephemeral key, nonce, ciphertext, a version byte) in a small package (internal/ha/seal) with test vectors; `GET /v1/keys/tunnels` answers sealed to the caller's node key when the pair keys exist.
-- [ ] The VRRP password and the guard's sync key join the bundle (R-HA-8's "given by hand"); rotation as a single `dmzctl ha keys rotate`.
-- [ ] docs/contracts/peer-sync.md, docs/spec/ha.md R-HA-8 and R-HA-21; a rig phase for the sealed exchange.
+- [x] (1.30.0) A sealed bundle format (sender and recipient node public keys, ephemeral key, nonce, ciphertext, a version byte) in a small package (internal/ha/seal) with test vectors; `GET /v1/keys/tunnels` answers sealed to the caller's node key when the pair keys exist.
+- [ ] (open) The VRRP password and the guard's sync key join the bundle (R-HA-8's "given by hand"); rotation as a single `dmzctl ha keys rotate`.
+- [x] (1.30.0) docs/contracts/peer-sync.md, docs/spec/ha.md R-HA-21 and the new R-HA-24. [ ] open: R-HA-8 and a rig phase for the sealed exchange.

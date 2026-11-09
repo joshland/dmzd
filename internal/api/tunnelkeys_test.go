@@ -3,7 +3,9 @@
 package api
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -13,6 +15,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/seal"
 )
 
 const (
@@ -176,5 +182,119 @@ func TestTunnelKeys_RHA21_SyncEndpointReportsAConflict(t *testing.T) {
 	}
 	if readKey(root, "s2s-a", "private.key") != keyC {
 		t.Fatal("overwritten")
+	}
+}
+
+// ---- Q-HA-13: sealed to the paired node ----
+
+// pairNode gives the node below root its pair key and a pin on the peer's public key, as `dmzctl ha pair` leaves them.
+func pairNode(t *testing.T, root, myPriv, peerPub string) {
+	t.Helper()
+	dir := filepath.Join(root, "var/lib/dmz/ha")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pair.key"), []byte(myPriv+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := pairing.SavePin(filepath.Join(dir, "peer.json"), pairing.Pin{Peer: peerPub, Source: pairing.SourceConfirmed}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func pairKeys(t *testing.T) (priv, pub string) {
+	t.Helper()
+	p, q, err := pairing.NewKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, q
+}
+
+func sealedAnswer(t *testing.T, senderPriv, recipientPub string, issued time.Time, tunnels []TunnelKey) TunnelKeys {
+	t.Helper()
+	plain, _ := json.Marshal(sealedKeys{Issued: issued.Unix(), Tunnels: tunnels})
+	blob, err := seal.Seal(senderPriv, recipientPub, plain, []byte(sealContext))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return TunnelKeys{Tunnels: []TunnelKey{}, Sealed: base64.StdEncoding.EncodeToString(blob)}
+}
+
+var oneKey = []TunnelKey{{Name: "s2s-a", Namespace: "remote", Private: keyA, Public: keyB}}
+
+// TestTunnelKeys_QHA13_ServedSealedToThePairedNode: a paired primary answers with a sealed blob and no key in the clear; only the paired backup opens it.
+func TestTunnelKeys_QHA13_ServedSealedToThePairedNode(t *testing.T) {
+	s, root := haNode(t, "node-a.yml")
+	putKeys(t, root, "s2s-a", keyA, keyB)
+	pPriv, pPub := pairKeys(t)
+	bPriv, bPub := pairKeys(t)
+	pairNode(t, root, pPriv, bPub)
+	out, err := s.TunnelKeysOut()
+	if err != nil || out.Sealed == "" || len(out.Tunnels) != 0 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if raw, _ := json.Marshal(out); strings.Contains(string(raw), keyA) {
+		t.Fatal("the private key is in the answer in the clear")
+	}
+	blob, _ := base64.StdEncoding.DecodeString(out.Sealed)
+	plain, err := seal.Open(bPriv, pPub, blob, []byte(sealContext))
+	if err != nil || !strings.Contains(string(plain), keyA) {
+		t.Fatalf("the paired backup cannot open it: %v", err)
+	}
+	cPriv, _ := pairKeys(t)
+	if _, err := seal.Open(cPriv, pPub, blob, []byte(sealContext)); err == nil {
+		t.Fatal("a node that is not the pinned peer opened it")
+	}
+}
+
+// TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary: it adopts sealed keys from its pinned primary; it refuses a plaintext answer (a downgrade), a blob from another
+// sender, an old blob (replay), and writes nothing in any of those cases.
+func TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary(t *testing.T) {
+	bPriv, bPub := pairKeys(t)
+	pPriv, pPub := pairKeys(t)
+	mPriv, _ := pairKeys(t)
+	cases := []struct {
+		name string
+		ans  TunnelKeys
+		want string // "" = adopted
+	}{
+		{"sealed by the pinned primary", sealedAnswer(t, pPriv, bPub, time.Now(), oneKey), ""},
+		{"plaintext although paired (downgrade)", TunnelKeys{Tunnels: oneKey}, "unsealed"},
+		{"sealed by another sender", sealedAnswer(t, mPriv, bPub, time.Now(), oneKey), "not from the paired node"},
+		{"a replay of an old blob", sealedAnswer(t, pPriv, bPub, time.Now().Add(-time.Hour), oneKey), "made"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s, root := haNode(t, "node-b.yml")
+			pairNode(t, root, bPriv, pPub)
+			pc, _ := peerServing(t, c.ans)
+			s.PeerOverride = pc
+			res, err := s.PullTunnelKeys(t.Context())
+			if c.want == "" {
+				if err != nil || len(res.Written) != 1 || readKey(root, "s2s-a", "private.key") != keyA {
+					t.Fatalf("not adopted: %+v %v", res, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want an error with %q, got %v", c.want, err)
+			}
+			if _, serr := os.Stat(filepath.Join(root, "etc/dmz/wg/s2s-a")); serr == nil {
+				t.Fatal("a refused answer wrote keys")
+			}
+		})
+	}
+}
+
+// TestTunnelKeys_QHA13_UnpairedBackupExplains: a backup with no pair key cannot open a sealed answer and says what to do; an unpaired pair still uses the plaintext path.
+func TestTunnelKeys_QHA13_UnpairedBackupExplains(t *testing.T) {
+	_, bPub := pairKeys(t)
+	pPriv, _ := pairKeys(t)
+	s, _ := haNode(t, "node-b.yml")
+	pc, _ := peerServing(t, sealedAnswer(t, pPriv, bPub, time.Now(), oneKey))
+	s.PeerOverride = pc
+	if _, err := s.PullTunnelKeys(t.Context()); err == nil || !strings.Contains(err.Error(), "dmzctl ha pair") {
+		t.Fatalf("%v", err)
 	}
 }

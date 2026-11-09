@@ -36,6 +36,10 @@ Applying the same sections twice changes nothing. There is no merge: the pushed 
 
 **Key digests:** each node serves the digests of its tunnels' public keys; the peer compares and raises AL-HA-11 on a difference.
 
+**Sealed to the paired node (Q-HA-13 option B).** When both nodes are paired (this node has `/var/lib/dmz/ha/pair.key` and a pin: `/var/lib/dmz/ha/peer.json` or `ha.peer_key`), `GET /v1/keys/tunnels` answers `{"tunnels": [], "sealed": "<base64>"}`: the key pairs are in the blob, sealed with `internal/ha/seal` (context
+`dmzd/keys/tunnels/v1`) from this node's pair key to the pinned peer's public key, whoever asks; the payload is `{"issued": <unix>, "tunnels": [...]}`. The pulling node opens it with its own pair key, requires the sender to be its pinned primary, and refuses a blob older (or newer) than 10 minutes. A paired node that receives the keys in the clear
+**refuses them** (a downgrade); a node with no pair key that receives a sealed answer says so (`dmzctl ha pair` first). A pair without node keys uses the plaintext form inside the pinned TLS channel.
+
 **Tunnel keys (Q-HA-8 option C):** the direction is fixed: the **backup** (`ha.role: secondary`) pulls the **primary**'s keys; the primary never pulls (the call is refused). For each tunnel the peer serves: the tunnel must be in this node's own document (the tunnel name, never a path from the peer,
 picks `/etc/dmz/wg/<name>/`), both keys must have the WireGuard form (43 base64 characters and `=`); a tunnel with no key here is **written** (private 0600, public 0644, atomic, root) and its namespace is reloaded (`systemctl reload-or-restart dmz-vpn@<ns>`); an equal key is unchanged; a **different** private key
 is a **conflict**: nothing is written, the call answers 409 naming the tunnels, and AL-HA-11 raises from the digests. The overlay's own node keys are not part of it. The pull runs when the backup's API starts, on `POST /v1/keys/sync`, and the primary sends that after every confirmed change; there is no timer.
@@ -55,4 +59,4 @@ An unreachable peer is an error naming it; nothing is applied locally by a faile
 
 ## 7. Tests
 
-TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope, TestTunnelKeys_RHA21_SyncEndpointReportsAConflict; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).
+TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope, TestTunnelKeys_RHA21_SyncEndpointReportsAConflict, TestTunnelKeys_QHA13_ServedSealedToThePairedNode, TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary, TestTunnelKeys_QHA13_UnpairedBackupExplains, TestSeal_QHA13_RoundTrip; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).

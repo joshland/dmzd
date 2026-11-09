@@ -4,6 +4,8 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +15,9 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/seal"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -28,9 +33,36 @@ type TunnelKey struct {
 	Public    string `json:"public"`
 }
 
-// TunnelKeys is the answer of GET /v1/keys/tunnels.
+// TunnelKeys is the answer of GET /v1/keys/tunnels. Between paired nodes (Q-HA-13) the key pairs are not in it in the clear: Sealed holds them, sealed to the peer's pinned node key
+// (internal/ha/seal), and Tunnels is empty. Without a pairing (a v4-mode pair without node keys) Tunnels carries them and the pinned TLS channel and the token are the protection.
 type TunnelKeys struct {
 	Tunnels []TunnelKey `json:"tunnels"`
+	Sealed  string      `json:"sealed,omitempty"` // base64 of a seal.Seal blob whose plaintext is sealedKeys
+}
+
+// sealedKeys is what a Sealed blob holds: the key pairs and when they were sealed (a pull rejects an old blob: replay).
+type sealedKeys struct {
+	Issued  int64       `json:"issued"`
+	Tunnels []TunnelKey `json:"tunnels"`
+}
+
+// sealContext is the context both ends give to the seal (a blob made for another purpose does not open here).
+const sealContext = "dmzd/keys/tunnels/v1"
+
+// sealMaxAge is how old a sealed blob may be when it is opened.
+const sealMaxAge = 10 * time.Minute
+
+// pairIdentity is this node's private pair key and the public key of the peer it is paired with (the pin), when both exist. Not paired: ok is false.
+func pairIdentity(m *model.Model) (priv, pinned string, ok bool) {
+	pin := pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(paths.RP(paths.HAPeerPin)))
+	if pin == "" {
+		return "", "", false
+	}
+	priv, _, err := pairing.LoadKey(paths.RP(paths.HAPairKey))
+	if err != nil {
+		return "", "", false
+	}
+	return priv, pin, true
 }
 
 // KeySyncResult says what a pull did, by tunnel name.
@@ -62,7 +94,45 @@ func (s *Service) TunnelKeysOut() (*TunnelKeys, error) {
 		}
 		out.Tunnels = append(out.Tunnels, TunnelKey{Name: t.Name, Namespace: t.Namespace, Private: strings.TrimSpace(string(priv)), Public: strings.TrimSpace(string(pub))})
 	}
+	if myPriv, pinned, paired := pairIdentity(m); paired { // Q-HA-13: the keys leave sealed to the paired node, whoever asks (a stolen token reads nothing)
+		plain, _ := json.Marshal(sealedKeys{Issued: time.Now().Unix(), Tunnels: out.Tunnels})
+		blob, err := seal.Seal(myPriv, pinned, plain, []byte(sealContext))
+		if err != nil {
+			return nil, fmt.Errorf("sealing the tunnel keys to the paired node: %w", err)
+		}
+		return &TunnelKeys{Tunnels: []TunnelKey{}, Sealed: base64.StdEncoding.EncodeToString(blob)}, nil
+	}
 	return out, nil
+}
+
+// openKeys gives the key pairs of an answer: sealed ones are opened with this node's pair key and must come from the pinned peer, no older than sealMaxAge; a paired node refuses plaintext
+// (a downgrade); an unpaired node takes plaintext as before and cannot open a sealed answer.
+func openKeys(m *model.Model, in *TunnelKeys) ([]TunnelKey, error) {
+	myPriv, pinned, paired := pairIdentity(m)
+	switch {
+	case in.Sealed == "" && paired && len(in.Tunnels) > 0:
+		return nil, errors.New("the primary sent the tunnel keys unsealed although this node is paired with it: refused (the keys are sent sealed to the paired node's key)")
+	case in.Sealed == "":
+		return in.Tunnels, nil
+	case !paired:
+		return nil, errors.New("the primary sealed the tunnel keys to its paired node, but this node has no pair key and pin for it: run `dmzctl ha pair` first")
+	}
+	blob, err := base64.StdEncoding.DecodeString(in.Sealed)
+	if err != nil {
+		return nil, errors.New("the sealed tunnel keys are not base64")
+	}
+	plain, err := seal.Open(myPriv, pinned, blob, []byte(sealContext))
+	if err != nil {
+		return nil, err
+	}
+	var sk sealedKeys
+	if err := json.Unmarshal(plain, &sk); err != nil {
+		return nil, errors.New("the sealed tunnel keys are not what was expected")
+	}
+	if age := time.Since(time.Unix(sk.Issued, 0)); age > sealMaxAge || age < -sealMaxAge {
+		return nil, fmt.Errorf("the sealed tunnel keys were made %s ago: refused (a replay, or the clocks differ by more than %s)", age.Round(time.Second), sealMaxAge)
+	}
+	return sk.Tunnels, nil
 }
 
 // PullTunnelKeys makes the backup take the primary's keys for tunnels it has none for. It is for the BACKUP only: the primary creates keys on its first apply, the backup adopts them.
@@ -99,9 +169,13 @@ func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 	if err := pc.Do(cctx, "GET", "/v1/keys/tunnels", nil, &in); err != nil {
 		return nil, err
 	}
+	keys, err := openKeys(m, &in)
+	if err != nil {
+		return nil, err
+	}
 	res := &KeySyncResult{}
 	reload := map[string]bool{}
-	for _, k := range in.Tunnels {
+	for _, k := range keys {
 		t := m.Tunnel(k.Name) // the name picks the directory: the peer's own path is never used
 		if t == nil || !wgKey.MatchString(k.Private) || !wgKey.MatchString(k.Public) {
 			res.Skipped = append(res.Skipped, k.Name)
