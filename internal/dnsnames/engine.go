@@ -39,7 +39,7 @@ type Config struct {
 	Debounce     time.Duration // hook events are coalesced for this long (R-DNSN-4: 1 to 2 s); default 1.5 s
 	SafetyNet    time.Duration // full reconcile when nothing else did (about 15 min)
 	SafetyJitter time.Duration // random extra, so the nodes never run it together (default 3 min)
-	CountEvery   time.Duration // cheap drift check (default 60 s)
+	CountEvery   time.Duration // cheap drift check (default 10 s: the standby's hook does not fire for replicated leases, so this is how it learns them)
 	EmptyConfirm time.Duration // an empty Kea must stay empty this long before it wipes names (default 60 s; 0 disables the guard)
 	Grace        time.Duration // added to a lease's expiry
 	DefaultTTL   time.Duration // for an event without a lease time (default 1 h)
@@ -59,7 +59,7 @@ func (c *Config) defaults() {
 	set(&c.Debounce, 1500*time.Millisecond)
 	set(&c.SafetyNet, 15*time.Minute)
 	set(&c.SafetyJitter, 3*time.Minute)
-	set(&c.CountEvery, 60*time.Second)
+	set(&c.CountEvery, 10*time.Second)
 	set(&c.EmptyConfirm, 60*time.Second)
 	set(&c.DefaultTTL, time.Hour)
 	set(&c.BackoffMin, time.Second)

@@ -610,8 +610,8 @@ def n4_after(ctx):
         ok, secs = wait_resolve(name, ips, FAILOVER_LIMIT)
         t.rec(f"N4.{name.split('.')[0]}", "PASS" if ok else "FAIL", f"R-DNSN-5: {name} resolves {nq(name)} at the new master {secs:.1f} s after the failover (limit {FAILOVER_LIMIT:.0f})")
     ls = ctx.data["n4"] = lease(MAC["n4"], H_N4, total=90)
-    ok, secs = wait_resolve(f"{H_N4}.{DOM}", [ls.ip], 12)
-    t.rec("N4.new-lease", "PASS" if ok else "FAIL", f"a lease handed out by the new master ({ls.ip}) resolves after {secs:.1f} s")
+    ok, secs = wait_resolve(f"{H_N4}.{DOM}", [ls.ip], 20)    # the Kea primary may still answer; the new master learns it by the 10 s count check
+    t.rec("N4.new-lease", "PASS" if ok else "FAIL", f"a lease handed out after the failover ({ls.ip}) resolves at the new master after {secs:.1f} s (limit 20)")
 
 
 def n4_back(ctx):

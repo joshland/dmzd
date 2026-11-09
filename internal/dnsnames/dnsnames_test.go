@@ -256,7 +256,7 @@ func TestGuard_RDNSN4(t *testing.T) {
 }
 
 func TestEngine_RDNSN4_EmptyKeaNeverWipes(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRig(t, func(c *Config) { c.CountEvery = 100 * time.Hour }) // the count check would add reads of its own; this test counts the confirming ones
 	r.kea.leases = []leasezones.Lease{r.lease("pc1", "192.168.17.5", "aa", 10, 3600)}
 	ctx := context.Background()
 	if err := r.e.Reconcile(ctx, "start"); err != nil {

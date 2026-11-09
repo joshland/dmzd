@@ -41,15 +41,15 @@ Event-driven. The hook and the ledger are trusted; a full reconcile is a repair 
   table build and one dnsdist reload. A renewal that changes no name triggers no reload.
 - Full reconcile (read the lease list from the local Kea) only on: daemon start; a Kea/HA state change on this node (partner-down, takeover, sync complete,
   restart); a VRRP master transition; `dmzctl dns reconcile`; and a safety net of about 15 minutes with random jitter, so the nodes never run it together.
-- Cheap drift check between events (about every 60 s): the ledger's active-lease count against Kea's own counter (`statistic-get`). Only a mismatch
+- Cheap drift check between events (every 10 s; it was 60 s until rig run 150 showed a lease granted just after a failover reaching the new master 40 s late): the ledger's active-lease count against Kea's own counter (`statistic-get`). Only a mismatch
   escalates to a full read.
 - Empty-Kea guard: an empty or unreachable Kea never wipes the existing dynamic names.
 
 ## HA behaviour (R-DNSN-5)
 
 - Leases replicate by Kea hot-standby (R-DHCP-7). The daemons never talk to each other.
-- Each node derives its table from its own Kea and the shared config. Whether the standby's hook fires for replicated leases is unverified (L-HA-1); the
-  state-change reconcile and the count check cover it either way.
+- Each node derives its table from its own Kea and the shared config. The standby's hook does NOT fire for replicated leases (L-HA-1, answered by rig runs 148 and 150: no hook event on the standby, only
+  count-check and state-change reconciles), so the count check is how a standby learns leases: a new lease reaches its table within about 10 s plus the debounce.
 - Failover: VRRP and Kea state changes force an immediate full reconcile on the new master, so the table is right within seconds.
 - Failback: the returning node syncs its leases from its partner first; its start-up reconcile runs afterwards, behind the empty-Kea guard.
 - Each node publishes the table hash (`dmzctl dns status`, HA status). `dmzctl doctor` compares them; a mismatch is only alerted after it has lasted
