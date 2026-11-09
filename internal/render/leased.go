@@ -44,6 +44,13 @@ ExecStart=` + leasedBin + ` dns-names
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
+# Q-DNS-6: a small, low-priority daemon that never competes with the data path. Starting values, tuned after measuring its RSS on the rig.
+Nice=10
+CPUWeight=20
+IOWeight=10
+MemoryHigh=24M
+MemoryMax=48M
+Environment=GOMEMLIMIT=20MiB GOGC=50
 
 [Install]
 WantedBy=multi-user.target

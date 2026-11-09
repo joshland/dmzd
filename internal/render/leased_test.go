@@ -156,3 +156,12 @@ func TestAdvertisePeer_RDNSN6(t *testing.T) {
 		t.Errorf("default is not the VIP only:\n%s", got)
 	}
 }
+
+// TestLeased_QDNS6_UnitIsSmallAndLowPriority: the names daemon's unit carries the owner's limits (Q-DNS-6): low priority, a memory ceiling, a Go memory limit.
+func TestLeased_QDNS6_UnitIsSmallAndLowPriority(t *testing.T) {
+	for _, want := range []string{"Nice=10", "CPUWeight=20", "IOWeight=10", "MemoryHigh=24M", "MemoryMax=48M", "Environment=GOMEMLIMIT=20MiB GOGC=50"} {
+		if !strings.Contains(leasedUnitText, want) {
+			t.Errorf("dmz-dnsnames.service lacks %q", want)
+		}
+	}
+}
