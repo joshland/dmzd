@@ -165,7 +165,7 @@ class Nft(unittest.TestCase):
             self.skipTest("needs unshare and nft")
         script = ("ip link add ispm type dummy && nft -c -f - <<'EOF'\n" + F.ruleset() + "EOF\n")
         cp = subprocess.run(["unshare", "-Urn", "sh", "-c", script], capture_output=True, text=True)
-        if cp.returncode and "Operation not permitted" in cp.stderr:
+        if cp.returncode and ("Operation not permitted" in cp.stderr or "Unknown device type" in cp.stderr):
             self.skipTest("no unprivileged netns")
         self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
 

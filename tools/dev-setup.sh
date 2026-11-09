@@ -8,7 +8,7 @@
 #
 # The package list is the one CI installs (.forgejo/workflows/ci.yml, packaging/ci/regress.sh), less nodejs, which only the
 # runner's JavaScript actions use. staticcheck and govulncheck are not installed system-wide: go.mod declares them as tools, and
-# `go tool` builds them; this script warms that cache. Nothing here touches the rig, the credentials or ../dmz-formula.
+# `go tool` builds them; this script warms that cache. Nothing here touches the rig, the credentials.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -81,12 +81,6 @@ fi
 if [ "$mode" != check ]; then
   python3 -c 'import yaml, pytest' 2>/dev/null || { echo "dev-setup: python3 cannot import yaml and pytest" >&2; fail=1; }
   command -v make >/dev/null 2>&1 || { echo "dev-setup: make not on PATH" >&2; fail=1; }
-fi
-
-# The formula is frozen and optional: only the differential tools read it.
-if [ ! -d ../dmz-formula/.git ]; then
-  echo "dev-setup: note: ../dmz-formula is not checked out. Not needed for make check; needed for tools/pyref.py, pyvalidate.py,"
-  echo "dev-setup:       pyrender.py, pymodel.py, make testmap and make sync-reference. Clone it read-only next to this repository if you use those."
 fi
 
 if [ "$fail" = 0 ]; then

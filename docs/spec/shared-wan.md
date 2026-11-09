@@ -62,7 +62,7 @@ Schema 2 adds `ha.link` (the link-local mode) and `ha.peer_key` (a pre-seeded pi
 `underlay_gateway` (none), `underlay_routes` (empty), `takeback_mode` `delay`, `takeback_delay` 300, `takeback_window` none, `takeback_max` 3,
 `takeback_period` 3600, `sync_port` 7307, `sync_key_file`. The MAC is normalised to lower-case colon form.
 
-**R-SW-1** (built; TestGoldenErrors, TestDifferential_Pyref, TestPeerLanV1StillNeedsShared; golden_errors `sw-conflicts`, `sw-links`, `sw-mode`, `sw-not-shared`, `sw-underlay` to
+**R-SW-1** (built; TestGoldenErrors, TestPeerLanV1StillNeedsShared; golden_errors `sw-conflicts`, `sw-links`, `sw-mode`, `sw-not-shared`, `sw-underlay` to
 `sw-underlay5`, `sw-wan-not-mapping`, `wan-dhcp-servers`) Validation shall be as in the table below. Errors are strings `<path>: <text>`; dmzd produces the same *path*, the same condition
 and these texts (the reference error lists are matched byte for byte). **Schema 2 differs in one row** (DEVIATIONS row "Direction 2026-10-30", S6): `wan.ipv6` is accepted on a shared WAN when it
 is a 6in4 tunnel (`wan.ipv6.mode: tunnel`; `wan.ipv6.tunnel.local_ipv4` must be `auto` or left out, `wan.ipv6.tunnel.update` is required, `ha.vip.wan` is not needed; the errors name those keys);
@@ -140,11 +140,11 @@ and `bootstrap --join` copies it to the secondary (Q-CLI-12, Q-CLI-13). In the l
 signalling shall ever be sent on the WAN.** The firewall's output path drops VRRP (proto 112), conntrackd (udp 3780), the guard channel (tcp `sync_port`) and multicast on `wan.name` and the
 underlay, and counts it (a non-zero counter is a defect: `dmzctl ha status` marks it, 11.7, and the alert AL-HA-6 raises when `ha_leak` rises).
 
-**R-SW-3** (built; goldens `gateway-ha-shared-wan*` network and sysctl files; TestDifferential_NetworkPyrender; rig W.SW1.standby-no-wan, W.SW3.nodes-silent) The standby shall send nothing on the
+**R-SW-3** (built; goldens `gateway-ha-shared-wan*` network and sysctl files; rig W.SW1.standby-no-wan, W.SW3.nodes-silent) The standby shall send nothing on the
 WAN (no address, no IPv6, no LLDP, no DHCP): networkd does not manage `wan.name` (`Unmanaged=yes`); the underlay's `.network` has `LinkLocalAddressing=no`, `IPv6AcceptRA=no`, `LLDP=no`,
 `EmitLLDP=no`, no DHCP. `disable_ipv6=1` on both.
 
-**R-SW-4** (built; goldens `gateway-ha-shared-wan*` `etc__dmz__nftables.nft`; TestDifferential_FirewallPyref) The firewall's WAN zone is `wan.name`. Rules shall match it by name
+**R-SW-4** (built; goldens `gateway-ha-shared-wan*` `etc__dmz__nftables.nft`) The firewall's WAN zone is `wan.name`. Rules shall match it by name
 (`iifname`/`oifname`), so they load on a node where it does not exist. The flowtable never lists `wan.name` (it may not exist when the ruleset loads); the underlay is not a zone, and the
 input/forward chains drop everything arriving on it except, with `underlay_address`, what `wan_to_local` allows.
 
@@ -332,7 +332,7 @@ holder (guard restart on the active node)`, no listen phase, so an apply that re
 
 **R-SW-6** (built; TestStartup_ListenKeepsTheBestEvidenceSeen, TestStartup_PeerActiveSyncsThenReleases, TestStartup_SyncWaitsForKea, TestStartup_SyncIsBounded,
 TestStartup_BothStartingPrimaryReleasesAtOnce, TestStartup_BothStartingSecondaryWaitsForThePrimary, TestStartup_LinkDownStaysHeld, TestStartup_LinkDownLooksAgainEvery2s, TestGuard_SyncTasksOpenTheGate,
-TestDifferential_AgainstTheFormula; rig W.SW1.state, W.SW6.syncing, W.SW7.primary-active) The guard shall decide startup and the held phases by the table and the rules above.
+rig W.SW1.state, W.SW6.syncing, W.SW7.primary-active) The guard shall decide startup and the held phases by the table and the rules above.
 
 **R-SW-7** (built; TestStartup_RSW7_PeerSilentNoWitnessReleases, TestStartup_RSW7_WitnessSilentWaits30And40, TestStartup_WitnessWaitEnds) A lone survivor shall become active even
 when the witness is silent: after the 3 s listen plus 30 s (primary) or 40 s (secondary), i.e. 33/43 s from the guard start; without a witness, after the listen. (The single-ip lease adds

@@ -771,7 +771,12 @@ def c_n_q1(ctx):
     t.rec("N2.vip", "PASS" if r == ("NOERROR", [NHOST4]) else "FAIL", f"{NHOST} through the LAN VIP {LAN} -> {r} (the reply must come from the VIP: dig drops one that does not)")
     r = nq("x.ads.test")
     t.rec("N2.block", "PASS" if r[0] == "NXDOMAIN" else "FAIL", f"x.ads.test -> {r}")
-    r = nq("example.com")
+    # run 175: a cold resolver right after n-set timed out once; the answer is the point, not the first attempt
+    for _ in range(4):
+        r = nq("example.com")
+        if r[0] == "NOERROR":
+            break
+        time.sleep(5)
     t.rec("N2.public", "PASS" if r[0] == "NOERROR" else "FAIL", f"example.com -> {r}")
     with L.in_ns(NS):
         # The apply of block n-set adds the lease-names hook (register_leases, dmzd 1.24.0), so Kea restarts and, in HA, waits to reach hot-standby

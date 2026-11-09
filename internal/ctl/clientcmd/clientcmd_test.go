@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -366,80 +365,5 @@ func TestClient_RENR8_EndToEnd(t *testing.T) {
 	conf, _ := os.ReadFile(r.dir + "/wgr0.conf")
 	if !strings.Contains(string(conf), "PrivateKey = "+key(10)) || !strings.Contains(string(conf), "PublicKey = "+key(99)) {
 		t.Errorf("%s", conf)
-	}
-}
-
-// Differential: the formula's bin/dmz-client, with a fake wg on PATH, against this program (R-CLI-35).
-func TestClient_RCLI35_DiffPython(t *testing.T) {
-	py, err := exec.LookPath("python3")
-	script, _ := filepath.Abs(filepath.Join("..", "..", "..", "..", "dmz-formula", "bin", "dmz-client"))
-	if _, e := os.Stat(script); err != nil || e != nil {
-		t.Skip("python3 or the formula is not available")
-	}
-	bin := t.TempDir()
-	priv, pub := key(10), pubOf(key(10))
-	fake := "#!/bin/sh\ncase \"$1\" in genkey) echo " + priv + ";; pubkey) cat >/dev/null; echo " + pub + ";; esac\n"
-	if err := os.WriteFile(filepath.Join(bin, "wg"), []byte(fake), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	tmp := t.TempDir()
-	pyDir, goDir := filepath.Join(tmp, "py"), filepath.Join(tmp, "go")
-	resp, _ := enrol.NewResponse("josh-laptop", key(99), "vpn.example.net:51820", "10.99.0.4/24", "wgr0", []string{"10.10.0.254"}, []string{"0.0.0.0/0"}, "", 25)
-	respFile := filepath.Join(tmp, "resp.txt")
-	os.WriteFile(respFile, []byte(resp.Encode()), 0o644)
-
-	runPy := func(dir string, args ...string) (int, string, string) {
-		cmd := exec.Command(py, append([]string{"-I", script, "--dir", dir}, args...)...)
-		var o, e bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &o, &e
-		rc := 0
-		if err := cmd.Run(); err != nil {
-			var ee *exec.ExitError
-			if !errors.As(err, &ee) {
-				t.Skip(err)
-			}
-			rc = ee.ExitCode()
-		}
-		return rc, o.String(), e.String()
-	}
-	runGo := func(dir string, args ...string) (int, string, string) {
-		var o, e bytes.Buffer
-		c := &cli.Ctx{Prog: "dmz-client", Stdout: &o, Stderr: &e, Stdin: strings.NewReader(""), Env: func(string) string { return "" },
-			Runner: apply.OSRunner{}, Now: time.Now, Ctx: context.Background()}
-		rc := Main(c, &Deps{Home: "/h", IsTTY: func() bool { return false }}, append([]string{"--dir", dir}, args...))
-		return rc, o.String(), e.String()
-	}
-	norm := func(s string, dir string) string { return strings.ReplaceAll(s, dir, "DIR") }
-	steps := [][]string{{"init"}, {"init"}, {"request", "--name", "josh-laptop", "--tunnel", "wgr0", "--comment", "hi"},
-		{"request", "--name", "x1"}, {"request", "--name", "Bad Name"}, {"import", respFile}, {"import", respFile, "--yes"}}
-	for _, s := range steps {
-		prc, pout, perr := runPy(pyDir, s...)
-		grc, gout, gerr := runGo(goDir, s...)
-		if s[0] == "request" && prc == 0 && len(s) > 3 {
-			// the blob embeds the clock: compare decoded
-			pb, _ := enrol.DecodeRequest(strings.TrimSpace(pout))
-			gb, _ := enrol.DecodeRequest(strings.TrimSpace(gout))
-			pb.Created, gb.Created = 0, 0
-			if pb != gb || pb.Name == "" {
-				t.Errorf("%v: blobs %+v %+v", s, pb, gb)
-			}
-			pout, gout = "", ""
-		}
-		if prc != grc || norm(pout, pyDir) != norm(gout, goDir) {
-			t.Errorf("%v: rc %d/%d\npy out %q\ngo out %q", s, prc, grc, pout, gout)
-		}
-		if s[0] != "import" || len(s) < 3 { // python's OS error texts differ; only compare stderr of our own messages
-			if norm(perr, pyDir) != norm(gerr, goDir) && !strings.Contains(perr, "Errno") {
-				t.Errorf("%v: stderr\npy %q\ngo %q", s, perr, gerr)
-			}
-		}
-	}
-	for _, f := range []string{"private.key", "public.key", "wgr0.conf", "pending/x1.json"} {
-		pb, pe := os.ReadFile(filepath.Join(pyDir, f))
-		gb, ge := os.ReadFile(filepath.Join(goDir, f))
-		if (pe == nil) != (ge == nil) || string(pb) != string(gb) {
-			t.Errorf("%s differs:\npy %q\ngo %q", f, pb, gb)
-		}
 	}
 }

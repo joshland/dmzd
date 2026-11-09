@@ -180,5 +180,5 @@ TestChannel_RSW18_Vectors (the worked example), TestChannel_RSW18_GoodAndSignedE
 TestSyncChannel_RSW18_LoopbackRoundTrip, TestGuard_StateDoc, TestGuard_RSW18_TheStandbyCopiesTheLeaseWithItsMtime, TestGuard_PullWithoutALeaseOrAPeer, TestGuard_StatusJSON_11_10_3,
 TestPeerRaw_R11_10_3, TestControlSocket_11_10_2, TestGuard_ControlTakebackStatusAndReset, TestGuardSocket_RCLI36, TestGuardTimeout_RCLI36, TestGuard_RSW15_FlapStateSurvivesARestart,
 TestGuard_RSW15_PrunedOnLoadAndResetRemovesTheFile, TestGuard_CorruptStateFileIsIgnored, TestGuard_SaveFailureIsLoggedAndRetried, TestGuard_RSW5_HoldFileIsWrittenInPlaceAndRepaired,
-TestRun_RCLI36_SignalsReadyAndRebind, TestRun_RCLI36_StartupErrors, TestStatus_QHA9_RSW24_LLPathsOnlyInLinkLocalMode, TestDifferential_AgainstTheFormula; goldens `gateway-ha-shared-wan*`
+TestRun_RCLI36_SignalsReadyAndRebind, TestRun_RCLI36_StartupErrors, TestStatus_QHA9_RSW24_LLPathsOnlyInLinkLocalMode; goldens `gateway-ha-shared-wan*`
 (`wan.sh`, `dhcpcd-hook.sh`); rig W (SW1.status-text, SW6, SW9, SW10), L1.

@@ -85,7 +85,11 @@ class Modules(unittest.TestCase):
 
 class Configs(unittest.TestCase):
     def test_every_generated_config_validates(self):
-        self.assertEqual(rigcfg.main(), 0)
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:  # the rig's dmzctl is not on this node: build one
+            subprocess.run(["go", "build", "-o", os.path.join(tmp, "bin", "dmzctl"), "./cmd/dmzctl"], cwd=ROOT, check=True)
+            with mock.patch.dict(os.environ, {"DMZD_BIN_DIR": os.path.join(tmp, "bin")}):
+                self.assertEqual(rigcfg.main(), 0)
 
     def test_ha_pair_is_symmetric(self):
         macs = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20", "ens21": "02:aa:00:00:00:21"}
@@ -117,36 +121,6 @@ class Workflow(unittest.TestCase):
 
 class BrokenCopy(unittest.TestCase):
     """C6: the corrupted renderer produces a ruleset that `nft -c` rejects, the clean one is accepted."""
-
-    @unittest.skipUnless(shutil.which("unshare") and shutil.which("nft"), "needs unshare and nft")
-    @unittest.skipUnless(os.path.isdir(os.path.join(ROOT, "dmz")), "needs the formula's Python renderer (dmz/), not in this repository")
-    def test_nft_check_rejects_the_corrupted_copy(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            home = os.path.join(tmp, "home")
-            os.makedirs(home)
-            for item in ("dmz", "examples"):
-                shutil.copytree(os.path.join(ROOT, item), os.path.join(home, item),
-                                ignore=shutil.ignore_patterns("__pycache__"))
-            old = L.HOME_DIR
-            L.HOME_DIR = home
-            try:
-                broken = L.stage_broken_copy(os.path.join(tmp, "broken"))
-            finally:
-                L.HOME_DIR = old
-            script = ("import sys, yaml; sys.path.insert(0, sys.argv[1])\n"
-                      "from dmz.render import render_all\nfrom dmz.model import resolve\n"
-                      "cfg = yaml.safe_load(open(sys.argv[2]))\n"
-                      "f = [x for x in render_all(resolve(cfg)).files if x.path == '/etc/dmz/nftables.nft'][0]\n"
-                      "open(sys.argv[3], 'w').write(f.content)\n")
-            cfgf = os.path.join(ROOT, "examples", "rig", "gateway-hosta.yml")
-            rcs = {}
-            for name, d in (("clean", home), ("broken", broken)):
-                out = os.path.join(tmp, name + ".nft")
-                subprocess.run([sys.executable, "-c", script, d, cfgf, out], check=True)
-                rcs[name] = subprocess.run(["unshare", "-Urn", "nft", "-c", "-f", out], capture_output=True).returncode
-            self.assertEqual(rcs["clean"], 0)
-            self.assertNotEqual(rcs["broken"], 0)
 
 
 class Coordinator(unittest.TestCase):
@@ -350,14 +324,26 @@ class SpoofProbes(unittest.TestCase):
     def test_the_rendered_chain_matches_these_patterns(self):
         """the real renderer for the rig's VLAN config: the rules the probes look for exist, with the interface name the probes use"""
         import re
+        import subprocess
+        import tempfile
+        import yaml
         import suite_v
-        from dmz import model
-        from dmz.render import render_all
-        m = model.resolve(rigcfg.vlan("hosta", {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens21": "02:aa:00:00:00:21"}, suite_v.VID))
-        text = {f.path: f.content for f in render_all(m).files}["/etc/dmz/nftables.nft"]
+        macs = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens21": "02:aa:00:00:00:21"}
+
+        def nft(cfg):
+            with tempfile.TemporaryDirectory() as tmp:
+                f = os.path.join(tmp, "gateway.yml")
+                with open(f, "w") as fh:
+                    yaml.safe_dump(cfg, fh)
+                subprocess.run(["go", "run", "./cmd/dmzd", "render", "--config", f, "--out", os.path.join(tmp, "out")],
+                               cwd=ROOT, check=True, capture_output=True)
+                for dp, _, fs in os.walk(os.path.join(tmp, "out")):
+                    if "etc__dmz__nftables.nft" in fs:
+                        return open(os.path.join(dp, "etc__dmz__nftables.nft")).read()
+            self.fail("dmzd render wrote no nftables.nft")
+        text = nft(rigcfg.vlan("hosta", macs, suite_v.VID))
         self.assertTrue(re.search(suite_v.SPOOF_RULES["v4"], text), "no IPv4 antispoof rule for v20")
-        v6 = model.resolve(rigcfg.ipv6("hosta", {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens21": "02:aa:00:00:00:21"}))
-        t6 = {f.path: f.content for f in render_all(v6).files}["/etc/dmz/nftables.nft"]
+        t6 = nft(rigcfg.ipv6("hosta", macs))
         self.assertTrue(re.search(suite_v.SPOOF_RULES["v6"], t6), "no IPv6 antispoof rule for v20")
         self.assertTrue(re.search(suite_v.SPOOF_RULES["fib"], t6), "no fib rule")
 

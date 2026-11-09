@@ -1,11 +1,9 @@
 # Reaching the rig CI (ci-audit and ci-dispatch)
 
-The rig (hosta, hostb, hostc, cli1, cli2, cliw) is reachable only through Forgejo Actions on
-`https://git.ashbyte.com`, repo `Firewallers/linux-dmzctl`. There is no SSH access; do not try.
-The tooling lives in the sibling repo `../dmz-formula` (stdlib-only Python). Run every command
-below from `../dmz-formula`, or (since 2026-10-28) from this repository: `tests/rig/` is a copy of the formula's rig tooling and
-`credentials/` holds the owner's tokens (git-ignored). The copy is the working one for dmzd; the workflows the runners execute still live in the
-formula repository (copies in `.forgejo/rig-workflows/`, inactive), so a change to the suites reaches the rig only after the same change is pushed there.
+The rig (hosta, hostb, hostc, cli1, cli2, cliw, and rig-sa's sa-a, sa-b, sa-cli, sa-isp) is reachable only through Forgejo Actions on
+`https://git.ashbyte.com`, repo `Firewallers/dmzd` (set `DMZ_CI_REPO=Firewallers/dmzd`). There is no SSH access; do not try.
+The tooling is in this repository (`tests/rig/`, stdlib-only Python) and the workflows the runners execute are `.forgejo/workflows/`. Run every
+command below from the repository root. `credentials/` holds the owner's tokens (git-ignored, INI files, mode 0600).
 
 ## Two accounts
 
@@ -16,8 +14,7 @@ formula repository (copies in `.forgejo/rig-workflows/`, inactive), so a change 
 
 Both tokens expire 2027-01-08. The files are mode 0600 and git-ignored. Never print, copy or
 commit a token or password, and do not copy the credentials into this repo; point the scripts at
-the files where they already are. Format: `../dmz-formula/docs/credentials-format.md`;
-account notes: `../dmz-formula/docs/ci-auditor.md`, `../dmz-formula/docs/ci-dispatch.md`.
+the files where they already are.
 
 ## Check access
 
@@ -55,7 +52,7 @@ fails, so all-success means zero failed checks. Use `--out` under a scratch dire
 
 - Pushes to the formula repo that touch only non-trigger paths start nothing; marker files
   (`tests/rig/SUITE`, `STAGE1`, `REBOOT`, ...) start runs. Prefer dispatch over pushing.
-- Node-side logs are in Loki as `{rig="dmz", host=...}`; see `../dmz-formula/credentials/` for the
+- Node-side logs are in Loki as `{rig="dmz", host=...}`; see `credentials/` for the
   Grafana access file and ask before using it.
 - A run whose later jobs never start can hold the `rig` concurrency group; cancelling needs the
   dispatcher token and is the user's call.

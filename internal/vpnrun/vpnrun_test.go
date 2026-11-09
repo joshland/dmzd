@@ -5,10 +5,7 @@ package vpnrun
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"syscall"
@@ -201,91 +198,3 @@ func TestUsage(t *testing.T) {
 		t.Error("--state-dir")
 	}
 }
-
-// ---- differential against the formula's dmz/vpnrun.py (R-VPN-10)
-
-func TestPlan_RVPN10_MatchesPython(t *testing.T) {
-	formula, _ := filepath.Abs("../../../dmz-formula")
-	if _, err := os.Stat(filepath.Join(formula, "dmz", "vpnrun.py")); err != nil {
-		t.Skip("formula not available")
-	}
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 not available")
-	}
-	files, _ := filepath.Glob("../../reference/golden/*/etc__dmz__vpn__*.json")
-	if len(files) == 0 {
-		t.Fatal("no golden vpn state files")
-	}
-	for _, jf := range files {
-		ns := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(jf), "etc__dmz__vpn__"), ".json")
-		for _, scenario := range []string{"fresh", "converged"} {
-			for _, action := range []string{"up", "reload", "down"} {
-				name := fmt.Sprintf("%s/%s/%s/%s", filepath.Base(filepath.Dir(jf)), ns, scenario, action)
-				t.Run(name, func(t *testing.T) { diffOne(t, formula, jf, ns, scenario, action) })
-			}
-		}
-	}
-}
-
-func diffOne(t *testing.T, formula, jf, ns, scenario, action string) {
-	root := t.TempDir()
-	raw, _ := os.ReadFile(jf)
-	text := strings.ReplaceAll(string(raw), "/etc/dmz", root+"/etc/dmz")
-	dir := filepath.Join(root, "etc/dmz/vpn")
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, ns+".json"), []byte(text), 0o644)
-	os.WriteFile(filepath.Join(dir, ns+".nft"), []byte("x"), 0o644)
-	var st State
-	if err := json.Unmarshal([]byte(text), &st); err != nil {
-		t.Fatal(err)
-	}
-	for i, tn := range st.Tunnels {
-		os.MkdirAll(tn.PSKDir, 0o755)
-		os.WriteFile(tn.KeyFile, []byte("KEY"+fmt.Sprint(i)+"\n"), 0o600)
-		for j, p := range tn.Peers {
-			if j%2 == 0 {
-				os.WriteFile(filepath.Join(tn.PSKDir, p.Name+".psk"), []byte("PSK"+p.Name+"\n"), 0o600)
-			}
-		}
-	}
-	tmp := t.TempDir()
-	out, err := exec.Command("python3", "-I", "testdata/plan.py", formula, dir, tmp, action, ns, scenario).Output()
-	if err != nil {
-		t.Fatalf("python: %v %s", err, out)
-	}
-	var py struct {
-		Cmds  [][]string `json:"cmds"`
-		Logs  []string   `json:"logs"`
-		Confs []string   `json:"confs"`
-	}
-	if err := json.Unmarshal(out, &py); err != nil {
-		t.Fatal(err)
-	}
-	f := &fakeEnv{ns: ns, have: scenario == "converged", files: map[string]string{}}
-	for _, tn := range st.Tunnels {
-		f.tunnels = append(f.tunnels, tn.Name)
-	}
-	f.files = nil
-	env := &diskEnv{fakeEnv: f}
-	var errs strings.Builder
-	if rc := Main([]string{action, ns, "--state-dir", dir}, env, "", func(s string) { errs.WriteString(s) }); rc != 0 {
-		t.Fatalf("rc %d %s", rc, errs.String())
-	}
-	if !reflect.DeepEqual(f.cmds, py.Cmds) {
-		t.Errorf("commands differ\n go %q\n py %q", f.cmds, py.Cmds)
-	}
-	if !same(f.logs, py.Logs) {
-		t.Errorf("logs differ\n go %q\n py %q", f.logs, py.Logs)
-	}
-	if !same(f.confs, py.Confs) {
-		t.Errorf("wg confs differ\n go %q\n py %q", f.confs, py.Confs)
-	}
-}
-
-// diskEnv answers file reads from the disk and the rest like fakeEnv.
-type diskEnv struct{ *fakeEnv }
-
-func (diskEnv) ReadFile(p string) ([]byte, error) { return os.ReadFile(p) }
-func (diskEnv) Exists(p string) bool              { _, err := os.Stat(p); return err == nil }
-
-func same(a, b []string) bool { return len(a) == 0 && len(b) == 0 || reflect.DeepEqual(a, b) }

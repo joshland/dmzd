@@ -6,10 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -602,109 +600,6 @@ func TestWriteFile_RCLI37_Atomic(t *testing.T) {
 }
 
 // ---------------------------------------------------------------- differential against the formula's bin/dmz-setup
-
-const pyDriver = `
-import importlib.machinery, importlib.util, sys
-l = importlib.machinery.SourceFileLoader("dmz_setup", sys.argv[1])
-sp = importlib.util.spec_from_loader("dmz_setup", l)
-ds = importlib.util.module_from_spec(sp)
-l.exec_module(ds)
-ds.list_links = lambda: {"eth0": "aa:bb:cc:dd:ee:01", "eth1": "aa:bb:cc:dd:ee:02", "eth2": "aa:bb:cc:dd:ee:03"}
-ds.socket.gethostname = lambda: "FW-A.example.net"
-ds.os.geteuid = lambda: 0
-sys.exit(ds.main(sys.argv[2:]))
-`
-
-func TestDifferential_RCLI37_AgainstPython(t *testing.T) {
-	py, err := exec.LookPath("python3")
-	bin := "../../../../dmz-formula/bin/dmz-setup"
-	if _, e2 := os.Stat(bin); err != nil || e2 != nil {
-		t.Skip("python3 or the formula is not available")
-	}
-	if out, err := exec.Command(py, "-c", "import yaml").CombinedOutput(); err != nil {
-		t.Skipf("no PyYAML: %s", out)
-	}
-	links := []Link{{"eth0", "aa:bb:cc:dd:ee:01"}, {"eth1", "aa:bb:cc:dd:ee:02"}, {"eth2", "aa:bb:cc:dd:ee:03"}}
-	cases := []struct {
-		name    string
-		answers []string
-	}{
-		{"standalone defaults", []string{"", "eth0", "", "", "203.0.113.2/29", "", "", "eth1", "", "", "", "", "", "", "", "n", "", "", "n", "", "", "", "n", "y"}},
-		{"dhcp wan, bird lan", []string{"fw-b", "eth0", "wan1", "gateway", "dhcp", "", "eth1", "", "bird", "192.168.1.1/24", "Home.Lan", "n", "y", "1.1.1.1, 8.8.8.8", "n", "", "", "y", "icmp,ssh", "ssh", "n", "y"}},
-		{"reservations forwards", []string{"fw-a", "eth0", "", "gateway", "203.0.113.2/29", "203.0.113.1", "1.1.1.1", "eth1", "", "flat", "10.10.0.1/24", "lan.example.net", "y", "10.10.0.50 - 10.10.0.60", "7200", "y", "printer", "AA-BB-CC-00-00-01", "10.10.0.20", "n", "y", "-", "n", "n", "ssh, icmp", "ssh,dns", "y", "tcp", "443", "10.10.0.5", "8443", "n", "y"}},
-		{"errors re-asked", []string{"BAD NAME", "", "eth0", "bad name", "", "gate", "dhcp", "eth1", "", "", "10.10.0.1", "", "y", "nonsense", "", "", "", "n", "", "", "n", "", "", "", "n", "y"}},
-		{"ha primary with entered secret", []string{"", "eth0", "", "", "203.0.113.2/29", "", "", "eth1", "", "", "", "", "y", "", "", "n", "y", "-", "y", "", "eth2", "", "", "", "203.0.113.3/29", "", "", "n", "pw1", "", "", "", "", "n", "y"}},
-		{"ha secondary too-long secret then ok", []string{"", "eth0", "", "", "203.0.113.2/29", "", "", "eth1", "", "", "", "", "y", "", "", "n", "y", "-", "y", "secondary", "eth2", "", "", "", "203.0.113.3/29", "", "", "n", "waytoolongsecret", "ok", "", "", "", "", "n", "y"}},
-		{"validation loop", []string{"", "eth0", "", "", "203.0.113.2/29", "198.51.100.1", "", "eth1", "", "", "", "", "y", "", "", "n", "y", "-", "n", "", "", "", "n", "y", "", "", "", "", "203.0.113.1", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "y"}},
-		{"declined write", []string{"", "eth0", "", "", "203.0.113.2/29", "", "", "eth1", "", "", "", "", "y", "", "", "n", "y", "-", "n", "", "", "", "n", "n"}},
-		{"eof", []string{"", "eth0", "", ""}},
-	}
-	for _, c := range cases {
-		for _, dry := range []bool{false, true} {
-			t.Run(c.name, func(t *testing.T) {
-				dir := t.TempDir()
-				pyOut := filepath.Join(dir, "py.yml")
-				goOut := filepath.Join(dir, "go.yml")
-				drv := filepath.Join(dir, "drv.py")
-				if err := os.WriteFile(drv, []byte(pyDriver), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				in := strings.Join(c.answers, "\n") + "\n"
-				args := func(o string) []string {
-					a := []string{"--output", o}
-					if dry {
-						a = append(a, "--dry-run")
-					}
-					return a
-				}
-				cmd := exec.Command(py, append([]string{"-I", drv, bin}, args(pyOut)...)...)
-				cmd.Stdin = strings.NewReader(in)
-				var pout, perr bytes.Buffer
-				cmd.Stdout, cmd.Stderr = &pout, &perr
-				pcode := 0
-				if err := cmd.Run(); err != nil {
-					var ee *exec.ExitError
-					if !errors.As(err, &ee) {
-						t.Fatal(err)
-					}
-					pcode = ee.ExitCode()
-				}
-				r := newRig(nil, links)
-				r.env.In = strings.NewReader(in)
-				r.env.Hostname = func() string { return "fw-a" }
-				r.env.Exists = func(string) bool { return false }
-				r.env.WriteFile = osWriteFile
-				// a generated secret differs from run to run; the cases enter theirs
-				gcode := Main(r.env, Options{Output: goOut, DryRun: dry})
-				norm := func(s, o string) string { return strings.ReplaceAll(s, o, "OUT") }
-				if gcode != pcode {
-					t.Errorf("exit go %d, python %d\ngo stdout:\n%s\npython stdout:\n%s", gcode, pcode, r.out, pout.String())
-				}
-				if a, b := norm(r.out.String(), goOut), norm(pout.String(), pyOut); a != b {
-					t.Errorf("stdout differs (%s)\n--- go\n%s\n--- python\n%s", firstDiff(a, b), a, b)
-				}
-				if a, b := norm(r.err.String(), goOut), norm(perr.String(), pyOut); a != b {
-					t.Errorf("stderr differs\n--- go\n%s\n--- python\n%s", a, b)
-				}
-				gb, gerr := os.ReadFile(goOut)
-				pb, perr2 := os.ReadFile(pyOut)
-				if (gerr == nil) != (perr2 == nil) || string(gb) != string(pb) {
-					t.Errorf("written file differs:\n--- go\n%s\n--- python\n%s", gb, pb)
-				}
-			})
-		}
-	}
-}
-
-func firstDiff(a, b string) string {
-	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
-	for i := range al {
-		if i >= len(bl) || al[i] != bl[i] {
-			return fmt.Sprintf("line %d", i+1)
-		}
-	}
-	return "length"
-}
 
 func bufioReader(e *Env) *bufio.Reader { return bufio.NewReader(e.In) }
 

@@ -45,7 +45,7 @@ class Impl(unittest.TestCase):
 
     def test_default_and_unknown(self):
         with mock.patch.dict(os.environ, {"DMZ_IMPL": ""}):
-            self.assertEqual(L.impl(), "formula")
+            self.assertEqual(L.impl(), "dmzd")
         with mock.patch.dict(os.environ, {"DMZ_IMPL": "ansible"}):
             self.assertRaises(ValueError, L.impl)
 
@@ -288,8 +288,8 @@ class Workflow(unittest.TestCase):
 
     def test_inputs(self):
         ins = self.wf.get("on", self.wf.get(True))["workflow_dispatch"]["inputs"]
-        self.assertEqual((ins["impl"]["default"], ins["impl"]["options"]), ("formula", ["formula", "dmzd"]))
-        self.assertEqual(ins["dmzd_ref"]["default"], "master")
+        self.assertEqual((ins["impl"]["default"], ins["impl"]["options"]), ("dmzd", ["dmzd"]))
+        self.assertEqual(ins["dmzd_ref"]["default"], "")  # empty: the dispatched commit
 
     def test_every_job_fetches_only_for_dmzd_and_exports_the_impl(self):
         for name, job in self.wf["jobs"].items():
@@ -321,7 +321,7 @@ class Workflow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(f"{d}/src")
             for ref, ok in (("master", True), ("feature/a_b-1.2", True), ("", True), ("a b", False), ("$(id)", False), ("a;b", False)):
-                r = subprocess.run(["sh", "-c", body], cwd=d, capture_output=True, text=True, env=dict(os.environ, DMZD_REF=ref))
+                r = subprocess.run(["sh", "-c", body], cwd=d, capture_output=True, text=True, env=dict(os.environ, DMZD_REF=ref, GITHUB_SHA="0" * 40))
                 self.assertEqual(r.returncode == 0, ok, (ref, r.stderr))
 
     def test_other_workflows_untouched_by_genwf(self):

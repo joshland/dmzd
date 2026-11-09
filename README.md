@@ -91,7 +91,7 @@ Start: [examples/vip-ha/](examples/vip-ha/) · [Quickstart, part 3](docs/QUICKST
 - **An API and a Terraform provider**, for when the fleet is bigger than the person.
 - **Observability.** Metrics, logs and an alert catalogue you can read. [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
 - **Remote operation.** `dmzctl --host` and `dmz-mcp` over SSH, with a scope per key and no token. [docs/REMOTE.md](docs/REMOTE.md)
-- **Honest tests.** Golden files for every example, an identical error list for every error case, differential tests against the original formula, and a rig of real nodes.
+- **Honest tests.** Golden files for every example, an identical error list for every error case, and a rig of real nodes.
 
 ## What you will want to know
 
@@ -105,19 +105,13 @@ If you are the one who gets the call when the network goes quiet, this was built
 
 ## Working on dmzd
 
-dmzd is the Go rebuild of the dmz firewall formula. Rules and conventions are in [CLAUDE.md](CLAUDE.md), the task order in [docs/PLAN.md](docs/PLAN.md), decisions in
+dmzd is a firewall/router configuration daemon. Rules and conventions are in [CLAUDE.md](CLAUDE.md), the task order in [docs/PLAN.md](docs/PLAN.md), decisions in
 [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md). Builds, CI and releases: [docs/CI.md](docs/CI.md), [docs/RELEASING.md](docs/RELEASING.md), [docs/FORGEJO-SETUP.md](docs/FORGEJO-SETUP.md).
 Setting up a box and a pair: [docs/INSTALL.md](docs/INSTALL.md), [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md), [docs/HA-SETUP.md](docs/HA-SETUP.md), [docs/KEY-ROTATION.md](docs/KEY-ROTATION.md).
 
 ## Commands
 
 - `tools/dev-setup.sh`: install the development requirements on Arch (the packages CI uses, the Go modules, staticcheck and govulncheck); `--check` reports only.
-- `make check`: gofmt, go vet, staticcheck, tests with `-race`. `make build`, `make test`, `make vuln` (govulncheck).
-- `make sync-reference`: refresh `reference/` from the formula (`FORMULA=path`, default `../dmz-formula`); refuses when the formula's test data is uncommitted.
+- `make check`: gofmt, go vet, staticcheck, the spec gate, pytest of the rig tooling, tests with `-race`. `make build`, `make test`, `make vuln` (govulncheck).
 - `make golden`: the golden tests. They live in `internal/golden`: reference integrity (passes), and the render and error-golden harnesses, which skip per
   example until `golden.RenderFunc` / `golden.ErrorsFunc` are set by the implementation (T2, T4, T5).
-- `tools/yamldump.py FILE...`: PyYAML's load of each file, the oracle of the loader's differential test.
-- `tools/pyvalidate.py FILE...`: the formula's `validate` on many configs in one process, the oracle of the validator's differential test (`DMZ_DIFF_FULL=1` runs all ~13000 mutations).
-- `DMZ_DIFF_ANSIBLE=1 go test ./internal/apply`: applies rendered plans with the formula's Ansible role and with dmzd's engine under a scratch root and compares the file trees (about 30 s per example; `DMZ_DIFF_FULL=1` runs all).
-- `tools/pymodel.py FILE...`: the formula's resolved model (fields and derived properties) as JSON, the oracle of `internal/model`'s differential test.
-- `tools/pyref.py render CONFIG OUTDIR` / `tools/pyref.py validate CONFIG`: what the formula does for any config (`--formula DIR` or `$FORMULA`).

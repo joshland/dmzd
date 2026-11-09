@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -580,67 +579,6 @@ func TestLeaseNames_RDNS(t *testing.T) {
 		})
 	}
 }
-
-// TestLeaseNamesDifferential_RDNS compares LeaseNames and LeaseFile with dmz/lease_names.py on the same leases.
-func TestLeaseNamesDifferential_RDNS(t *testing.T) {
-	formula, _ := filepath.Abs("../../../../dmz-formula")
-	if _, err := os.Stat(filepath.Join(formula, "dmz", "lease_names.py")); err != nil {
-		t.Skip("formula not available")
-	}
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 not available")
-	}
-	const n = 1_000_000
-	leases := []dhcp.Lease{ls("10.20.0.101", "PC1", n-10, 0), ls("10.20.0.102", "laptop.office.example.net.", n-9, 0), ls("10.30.0.101", "guestpc", n-10, 0),
-		ls("10.20.0.103", "a.b.example.org", n-10, 0), ls("10.20.0.104", "nas", n-10, 0), ls("10.20.0.105", "-bad-", n-10, 0), ls("10.20.0.106", "old", n-7200, 0),
-		ls("10.20.0.107", "declined", n-10, 1), ls("10.20.0.108", "", n-10, 0), ls("10.99.9.9", "stray", n-10, 0), ls("10.20.0.110", "twin", n-100, 0),
-		ls("10.20.0.111", "twin", n-5, 0), ls("10.20.0.120", "Quo\"te", n-5, 0), ls("10.20.0.121", "printer", n-5, 0), ls("10.20.0.130", "zed", n-1, 0),
-		ls("10.20.0.131", "alpha", n-2, 0)}
-	jl, _ := json.Marshal(leases)
-	script := `
-import json, sys, yaml
-sys.path.insert(0, sys.argv[1])
-from dmz import model, lease_names
-m = model.resolve(yaml.safe_load(open(sys.argv[2])))
-raw = json.loads(sys.argv[3])
-ls = [{"ip-address": l["ip-address"], "hostname": l["hostname"], "cltt": l["cltt"], "valid-lft": l["valid-lft"], "state": l["state"]} for l in raw]
-hosts, skipped = lease_names.names(m, ls, 1000000)
-print(json.dumps({"hosts": [[k, v["a"][0], v["zone"]] for k, v in sorted(hosts.items())], "skipped": [list(s) for s in skipped], "file": lease_names.lease_file(hosts)}))
-`
-	ex, _ := filepath.Abs("../../../reference/examples/gateway-dns.yml")
-	cmd := exec.Command("python3", "-I", "-c", script, formula, ex, string(jl))
-	out, err := cmd.Output()
-	if err != nil {
-		t.Skipf("python failed: %v", err)
-	}
-	var py struct {
-		Hosts   [][]string
-		Skipped [][]string
-		File    string
-	}
-	if err := json.Unmarshal(out, &py); err != nil {
-		t.Fatal(err)
-	}
-	names, skips := LeaseNames(exampleModel(t), leases, n)
-	var gh, gs [][]string
-	for _, x := range names {
-		gh = append(gh, []string{x.Name, x.IP, x.Zone})
-	}
-	for _, s := range skips {
-		gs = append(gs, []string{s.IP, s.Host, s.Why})
-	}
-	if a, b := mustJSON(gh), mustJSON(py.Hosts); a != b {
-		t.Errorf("hosts\n go %s\n py %s", a, b)
-	}
-	if a, b := mustJSON(gs), mustJSON(py.Skipped); a != b {
-		t.Errorf("skipped\n go %s\n py %s", a, b)
-	}
-	if got := LeaseFile(names); got != py.File {
-		t.Errorf("lease file\n go:\n%s\n py:\n%s", got, py.File)
-	}
-}
-
-func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
 
 // kea serves one fixed lease list on a pipe.
 func keaDial(leases []dhcp.Lease) dhcp.Dialer {

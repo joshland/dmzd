@@ -19,7 +19,6 @@
     { "action": "shell", "resource": "make test *", "effect": "allow" },
     { "action": "shell", "resource": "make build *", "effect": "allow" },
     { "action": "shell", "resource": "make golden *", "effect": "allow" },
-    { "action": "shell", "resource": "python3 tools/pyref.py *", "effect": "allow" },
     { "action": "shell", "resource": "git status *", "effect": "allow" },
     { "action": "shell", "resource": "git diff *", "effect": "allow" },
     { "action": "shell", "resource": "git log *", "effect": "allow" },
