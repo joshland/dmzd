@@ -66,3 +66,32 @@ class Eventually(unittest.TestCase):
             self.assertEqual(L.eventually(fn, within=60), (True, "x"))
             self.assertEqual(len(calls), 3)
             self.assertEqual(L.eventually(lambda: None, within=0), None)
+
+
+class RepairBase(unittest.TestCase):
+    """run 179: leftover 10-dmz-* networkd files on an unconfigured node are removed and the rig's base rewritten before the snapshot."""
+
+    def dut(self):
+        import suitelib as L
+        t = mock.Mock()
+        return L, L.DUT("hostb", t), t
+
+    def test_leftover_files_trigger_netconf(self):
+        L, d, t = self.dut()
+        with mock.patch.object(L.glob, "glob", return_value=["/etc/systemd/network/10-dmz-lan.network"]), \
+                mock.patch.object(L.os.path, "exists", return_value=False), mock.patch.object(L.os, "remove") as rm, \
+                mock.patch.object(L, "sh", return_value=(0, "ok")) as sh:
+            d.repair_base()
+        rm.assert_called_once()
+        self.assertIn("netconf.py", sh.call_args[0][0][1])
+        self.assertEqual(t.rec.call_args[0][:2], ("dut.base-repaired", "PASS"))
+
+    def test_a_configured_node_or_a_clean_one_is_left_alone(self):
+        L, d, t = self.dut()
+        with mock.patch.object(L.glob, "glob", return_value=[]), mock.patch.object(L, "sh") as sh:
+            d.repair_base()
+        sh.assert_not_called()
+        with mock.patch.object(L.glob, "glob", return_value=["/x-dmz-y"]), mock.patch.object(L.os.path, "exists", return_value=True), \
+                mock.patch.object(L, "sh") as sh:
+            d.repair_base()
+        sh.assert_not_called()

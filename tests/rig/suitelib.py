@@ -11,6 +11,7 @@
 import contextlib
 import errno
 import http.client
+import glob
 import json
 import os
 import re
@@ -699,6 +700,26 @@ class DUT:
         except OSError as ex:
             print(f"rig-netheal: not installed: {ex}", flush=True)
 
+    def repair_base(self):
+        """Run 179 (phase E, the baseline check after the rollback): hostb's saved network directory already held 10-dmz-wan/lan/ha.network, so
+        every rollback restored a dmzd-rendered base (the rig's 10-rig-*.network files, which carry hostb's .12 and the HA link address, were
+        gone) and nothing noticed. A node that is not configured by dmzd (no /etc/dmz/gateway.yml) and still has dmzd's networkd files was
+        left that way by an aborted run: remove them and write the rig's own files again (netconf.py, with its guard) BEFORE the snapshot is taken."""
+        left = glob.glob("/etc/systemd/network/*-dmz-*")
+        if not left or os.path.exists(self.cfg_path):
+            return
+        try:
+            with open(os.path.join(HERE, "network.json")) as fh:
+                if self.node not in json.load(fh)["nodes"]:       # rig-sa has its own plan: not repaired here
+                    return
+        except (OSError, ValueError, KeyError):
+            return
+        for f in left:
+            os.remove(f)
+        rc, out = sh([sys.executable, f"{HERE}/netconf.py", self.node], timeout=300)
+        self.t.rec("dut.base-repaired", "PASS" if rc == 0 else "FAIL",
+                   f"removed {len(left)} leftover dmzd networkd file(s) and rewrote the rig's base: {out[-160:]}")
+
     def prepare(self, minutes=None):
         minutes = minutes or DEADMAN_MIN
         os.makedirs(BACKUP, exist_ok=True)
@@ -706,6 +727,7 @@ class DUT:
         ok, out = reach_forgejo()
         if not self.t.rec("dut.preflight", "PASS" if ok else "ERROR", f"CI server reachable (http {out})"):
             return False
+        self.repair_base()
         shutil.rmtree(f"{BACKUP}/network", ignore_errors=True)
         shutil.copytree("/etc/systemd/network", f"{BACKUP}/network", symlinks=True)
         sh(f"cp -a --remove-destination -L /etc/resolv.conf {BACKUP}/resolv.conf")
