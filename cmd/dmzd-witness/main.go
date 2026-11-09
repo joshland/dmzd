@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Command dmz-witness: not implemented yet.
+// Command dmzd-witness: not implemented yet.
 package main
 
 import (
@@ -12,9 +12,9 @@ import (
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
-		fmt.Printf("dmz-witness %s\n", version.Version)
+		fmt.Printf("dmzd-witness %s\n", version.Version)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "dmz-witness: not implemented yet")
+	fmt.Fprintln(os.Stderr, "dmzd-witness: not implemented yet")
 	os.Exit(2)
 }

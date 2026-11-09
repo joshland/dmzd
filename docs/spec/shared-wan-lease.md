@@ -6,8 +6,8 @@ dmzd; decisions Q-HA-9 and Q-HA-10, plan in [docs/design/ha-linklocal.md](../des
 Contracts: [ha-lease](../contracts/ha-lease.md) (the link-local frames, the pin, and the lease and witness messages as far as they are designed), [ha-guard](../contracts/ha-guard.md) (the
 guard's status JSON, which carries the link-local paths).
 
-**What is built and what is not.** The lease itself (R-SW-23 to R-SW-33) is **not built in dmzd**: `internal/lease` and `internal/witness` hold only a package comment, and `cmd/dmz-witness`
-prints `dmz-witness: not implemented yet` and exits 2 (its `--version` works). What is built is the transport layer the lease is meant to ride on: a signed UDP heartbeat per link-local path,
+**What is built and what is not.** The lease itself (R-SW-23 to R-SW-33) is **not built in dmzd**: `internal/lease` and `internal/witness` hold only a package comment, and `cmd/dmzd-witness`
+prints `dmzd-witness: not implemented yet` and exits 2 (its `--version` works). What is built is the transport layer the lease is meant to ride on: a signed UDP heartbeat per link-local path,
 each path seen separately (R-SW-36), the pairing step that pins the peer's key (R-SW-38), and the WireGuard overlay between the pinned nodes (R-SW-39). Without the lease the pair's protection
 against two active nodes is the guard of [shared-wan.md](shared-wan.md) (11.4: every start held, R-SW-9), which does not fence a partitioned active node.
 
@@ -53,7 +53,7 @@ the active node keeps its lease while the standby *or* the witness grants it, an
 standby becomes active by itself only with a witness grant, while the peer is silent on both paths and its own promise has ended (R-SW-26); while the witness is unreachable, automatic failover
 is impossible and dmzd shall say so (status, alerts AL-WIT-1/2 of PLATFORM-ALERTING); (c) a planned handover between nodes that hear each other needs no witness (R-SW-30); (d) the admin can
 force a takeover (R-SW-33); (e) a configuration with a witness and no working alert channel shall be warned about in the plan and raise a standing alert (AL-HA-13), not refused (PLATFORM-ALERTING
-D-4; the admin has the last word). What runs it (Q-LEASE-2): one Go package in the dmzd module (`internal/witness`), built as a small standalone `dmz-witness` for several platforms (Linux
+D-4; the admin has the last word). What runs it (Q-LEASE-2): one Go package in the dmzd module (`internal/witness`), built as a small standalone `dmzd-witness` for several platforms (Linux
 amd64 and arm64 first), and also runnable inside any dmzd, with the same protocol. It replaces the ping-only `ha.witness` of 11.4 when configured as a lease witness; the ping witness stays
 for the startup table. Not built: the package is empty, the binary a stub; the alerts AL-WIT-1, AL-WIT-2 and AL-HA-13 do not exist in `internal/alerts`. The link-local mode does not involve
 the witness (Q-HA-9).
@@ -141,7 +141,7 @@ UDP port **51910**, keepalive 5 s, `AllowedIPs` = the peer's inner address /128.
 link-local endpoint, rig run 110): the apply sets it with `wg set` when `wg show wgha0 endpoints` differs, and `dmz-ha-overlay-endpoint.service` sets it again at boot. Inner addresses: `fd` and
 the first 5 bytes of SHA-256(`dmz-ha-overlay/<vrid>`) is a /48, its first /126 is the overlay subnet, the primary is `::1` and the secondary `::2` (nothing is exchanged). Firewall: `iifname <ha
 link> udp dport 51910 accept` and `iifname wgha0 ip6 saddr <peer inner> accept` in the main and hold rulesets. Without all of the above nothing is rendered, no file and no rule: the overlay is
-never created unpinned. VRRP, the heartbeat and conntrackd stay native. **Gap** (docs/design/ha-linklocal.md step 6): the daemons that cannot use a zoned link-local address (Kea's HA peer URL,
+never created unpinned. VRRP, the heartbeat and conntrackd stay native. **Gap** (docs/design/ha-linklocal.md step 6; what depends on the overlay and how each piece fails: [overlay-dependencies](../design/overlay-dependencies.md), Q-HA-14): the daemons that cannot use a zoned link-local address (Kea's HA peer URL,
 the API's peer address) are not moved onto the inner addresses yet, and there is no network-namespace smoke test of the rendered overlay.
 
 **R-SW-40** (built, gap; TestBootstrap_QHA9_JoinRefusesSameMachineID, TestCheckPair_QHA9, TestMachineIDHash_QHA9, TestDiagnose_RSW40_PairFacts; Q-HA-9) **Two machines, one interface name.** `dmzctl bootstrap --join` shall

@@ -20,7 +20,7 @@ dmzd is packaged for Arch, Debian, Ubuntu, Fedora and CentOS Stream 9. Each buil
   README, `MCP.md` and LICENSE. No service and no root-only files; depends on `openssh` (Debian `openssh-client`, Fedora `openssh-clients`), not on `dmzd`,
   so it installs alone on the operator's workstation. Its post-install message prints the link command for the skill
   (`ln -s /usr/share/dmzd-tools/skills/dmzd-gateway ~/.claude/skills/`); nothing touches a home directory.
-- `dmzd`: the daemon's programs (`dmzd`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmz-witness`; those that exist in `cmd/`) in `/usr/bin`, the
+- `dmzd`: the daemon's programs (`dmzd`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmzd-witness`; those that exist in `cmd/`) in `/usr/bin`, the
   tmpfiles.d snippet, README and LICENSE, and the directories `/etc/dmz`, `/usr/lib/dmz/ha`, `/var/lib/dmz`. Depends on `dmzd-tools` and on the always-needed
   tier of `deps.tsv`; recommends the DHCP and DNS packages, suggests the HA, routing and VPN ones (Arch: optdepends). It does not ship `dmzctl` or `dmz-mcp`:
   two packages cannot own the same file.

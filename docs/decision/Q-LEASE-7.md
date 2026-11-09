@@ -29,9 +29,12 @@ Build the witness and the lease; a pair without a witness keeps working as it do
 
 Owner (2026-11-09), verbatim: "r-sw-23: the witnes is supposed to be optional.  We should build it dmzd-witness"
 
-The witness is optional (a pair runs without one, with the Q-LEASE-1 and Q-LEASE-6 behaviour). It is built now. The owner wrote the name "dmzd-witness"; the stub and Q-LEASE-2 call the binary `dmz-witness`, and the name stays `dmz-witness` until the owner says the binary is renamed.
+The witness is optional (a pair runs without one, with the Q-LEASE-1 and Q-LEASE-6 behaviour). It is built now. Owner (2026-11-09), verbatim, on the name: "dmzd-witness should b the package, we should make the bin name match"
+
+The package and the binary are both `dmzd-witness` (renamed from the stub `dmz-witness`).
 
 ## Actions
 
 - [ ] Build `internal/lease`, `internal/witness`, `cmd/dmz-witness` (R-SW-23 to 33), with the ha-lease contract and a rig phase.
-- [ ] Confirm the binary name with the owner.
+- [x] Rename `cmd/dmz-witness` to `cmd/dmzd-witness` and every reference (2026-11-09).
+- [ ] Package `dmzd-witness` separately from `dmzd` (arch, deb, rpm), as Q-LEASE-2 already asks.

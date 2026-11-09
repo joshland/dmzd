@@ -44,7 +44,7 @@ def render():
           "Generated from [packaging/deps.tsv](../packaging/deps.tsv) by `tools/gen-deps.py`; edit the table there. The package names are what the distribution calls",
           "them; a name followed by `?` is not verified against the repository yet (`packaging/check-deps.sh` in the build containers says which names do not resolve).",
           "",
-          "dmzd itself is one static Go binary set (`dmzd`, `dmzctl`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmz-witness`): no libc, no Python at run time.",
+          "dmzd itself is one static Go binary set (`dmzd`, `dmzctl`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmzd-witness`): no libc, no Python at run time.",
           "What it needs on the box are the tools it runs and the daemons it configures. The apply engine installs the feature packages itself when the plan needs them",
           "(R-APPLY-43), but only on Arch for now: other distributions are the decision Q-PKG-1. The packages below make a box ready before the first apply.", ""]
     for tier, title, note in TIERS:

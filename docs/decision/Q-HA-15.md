@@ -1,7 +1,7 @@
 ---
 id: Q-HA-15
 title: "How do the VRRP password and the guard's sync key rotate?"
-status: open
+status: decided
 raised: 2026-11-09
 decided: 
 decider: owner
@@ -29,8 +29,12 @@ B. The sync key is the one that matters and rotates safely; the VRRP password is
 
 ## Decision
 
-Not decided. The owner asked for advice (2026-11-09): "q-ha-13:give me advice".
+The owner asked for advice (2026-11-09): "q-ha-13:give me advice". The advice was B.
+
+Owner (2026-11-09), verbatim: "q-ha-13: we should enforce a maintenance on the backup node while we rotate"
+
+Rotation of the VRRP password and the guard's sync key (option B's two phases) is **only done with the backup node in maintenance, and the tool enforces it**: `dmzctl ha rotate` refuses unless the backup is in maintenance (it puts it there itself and lifts it afterwards, naming the state it found). In maintenance the backup does not contest the VIP, so the one moment the two nodes hold different VRRP passwords cannot make two masters. The sync key can still use the key-id overlap; the maintenance covers it as well.
 
 ## Actions
 
-- [ ] The owner picks A, B or C.
+- [ ] Build `dmzctl ha rotate`: maintenance on the backup (enforced), stage sealed, reload the master then the backup, verify the handshake and VRRP state, lift maintenance; rig phase.

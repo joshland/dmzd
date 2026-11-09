@@ -7,7 +7,7 @@ set -eu
 ver=${1:?usage: $0 VERSION OUTDIR}
 out=${2:?usage: $0 VERSION OUTDIR}
 mkdir -p "$out"
-progs="dmzctl dmzd dmz-client dmz-vpn dmz-ha-guard dmz-setup dmz-witness dmz-mcp"
+progs="dmzctl dmzd dmz-client dmz-vpn dmz-ha-guard dmz-setup dmzd-witness dmz-mcp"
 ldflags="-s -w -X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$ver"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

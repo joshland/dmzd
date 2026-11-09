@@ -20,7 +20,7 @@ Requires:       %{name}-tools = %{version}-%{release}
 
 %description
 dmzd renders and applies a firewall/router configuration. The package holds dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and
-dmz-witness. dmzctl and dmz-mcp are in dmzd-tools, which this package requires.
+dmzd-witness. dmzctl and dmz-mcp are in dmzd-tools, which this package requires.
 
 %package tools
 Summary:        dmzctl and dmz-mcp: the client side of dmzd, without the daemon
@@ -45,14 +45,14 @@ Meta package: DHCP, DNS, high availability, single-IP HA, routing and VPN tools 
 %build
 export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
 mkdir -p %{_builddir}/dmzd-bin
-for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness dmz-mcp; do
+for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp; do
   [ -d cmd/$p ] || continue
   go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=%{version}" -o %{_builddir}/dmzd-bin/$p ./cmd/$p
 done
 
 %install
 install -d %{buildroot}%{_bindir} %{buildroot}/etc/dmz %{buildroot}/usr/lib/dmz/ha %{buildroot}/var/lib/dmz
-for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness; do
+for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do
   install -m755 %{_builddir}/dmzd-bin/$b %{buildroot}%{_bindir}/
 done
 install -Dm644 packaging/arch/dmzd.tmpfiles %{buildroot}%{_tmpfilesdir}/dmzd.conf
@@ -69,7 +69,7 @@ cp -a skills/dmzd-gateway %{buildroot}%{_datadir}/dmzd-tools/skills/
 %{_bindir}/dmz-setup
 %{_bindir}/dmz-vpn
 %{_bindir}/dmz-ha-guard
-%{_bindir}/dmz-witness
+%{_bindir}/dmzd-witness
 %dir /etc/dmz
 %dir /usr/lib/dmz
 %dir /usr/lib/dmz/ha

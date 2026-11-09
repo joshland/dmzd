@@ -13,7 +13,7 @@ pkgbase=dmzd
 pkgname=(dmzd-tools dmzd dmzd-features terraform-provider-dmz)
 pkgver=1.32.0
 pkgrel=1
-pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmz-witness)'
+pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
 arch=(x86_64 aarch64)
 url='https://git.ashbyte.com/Firewallers/dmzd'
 license=(GPL-2.0-only)
@@ -49,7 +49,7 @@ build() {
   export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
   local v; v=$(pkgver)
   mkdir -p "$srcdir/bin"
-  for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness dmz-mcp; do
+  for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp; do
     [ -d "cmd/$p" ] || continue
     go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$v" -o "$srcdir/bin/$p" "./cmd/$p"
   done
@@ -90,7 +90,7 @@ package_dmzd() {
   # the daemon's own programs: dmzctl and dmz-mcp come from dmzd-tools (this package depends on it)
   depends=("dmzd-tools=$pkgver-$pkgrel" "${depends[@]}")
   cd "$srcdir/bin"
-  for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmz-witness; do
+  for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do
     install -Dm755 "$b" "$pkgdir/usr/bin/$b"
   done
   cd "$(_root)"

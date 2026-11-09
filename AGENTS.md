@@ -1,6 +1,6 @@
 # dmzd
 
-dmzd is a firewall/router configuration daemon for Linux, written in Go. One daemon, `dmzd`, renders and applies a firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmz-witness` the optional HA lease witness. Licence: GPL-2.0-only.
+dmzd is a firewall/router configuration daemon for Linux, written in Go. One daemon, `dmzd`, renders and applies a firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmzd-witness` the optional HA lease witness. Licence: GPL-2.0-only.
 
 This file is the OpenCode copy of [CLAUDE.md](CLAUDE.md). OpenCode loads `AGENTS.md` only. When a rule here changes, change `CLAUDE.md` in the same commit, and the other way around.
 

@@ -1,7 +1,7 @@
 # Contract: the link-local heartbeat, the pair pin, and the lease (planned)
 
 **Status:** the link-local hello and heartbeat and the pin are **built** (Q-HA-9, Q-HA-10; R-SW-36, R-SW-38). The lease renewals and grants and the witness protocol are **planned, not built**
-(Q-LEASE-1 to Q-LEASE-6; R-SW-23 to R-SW-33): `internal/lease` and `internal/witness` are empty packages and `cmd/dmz-witness` is a stub that exits 2. Component spec:
+(Q-LEASE-1 to Q-LEASE-6; R-SW-23 to R-SW-33): `internal/lease` and `internal/witness` are empty packages and `cmd/dmzd-witness` is a stub that exits 2. Component spec:
 [../spec/shared-wan-lease.md](../spec/shared-wan-lease.md). Code: `internal/ha/ll` (frames, paths, sockets, discovery), `internal/ha/pairing` (keys, pin, code), `internal/haguardd/ll.go` (the
 guard's paths), `internal/ctl/ha/pair.go` (`dmzctl ha pair`).
 
@@ -27,7 +27,7 @@ Both nodes send and receive on every path: the heartbeat is symmetric, and each 
 - **The pin** is local: `/var/lib/dmz/ha/peer.json` (0600), written by `dmzctl ha pair` after the admin confirmed the code on both consoles, or pre-seeded by `ha.peer_key` in gateway.yml, which wins.
   This node's key: `/var/lib/dmz/ha/pair.key` (0600, base64 X25519 private key).
 - **Planned lease:** signed UDP datagrams with the same key and the replay rules of the sync channel ([ha-guard](ha-guard.md) 3.1), on every heartbeat path (Q-LEASE-3); HTTP stays for the lease
-  copy and takeback. The witness speaks the same protocol whether it runs as `dmz-witness` or inside a dmzd (Q-LEASE-2). Nothing of this exists yet.
+  copy and takeback. The witness speaks the same protocol whether it runs as `dmzd-witness` or inside a dmzd (Q-LEASE-2). Nothing of this exists yet.
 
 ## 3. Messages
 

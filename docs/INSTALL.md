@@ -14,7 +14,7 @@ Released builds are downloadable from the Firewallers organization (release atta
 
     pacman -U dmzd-*.pkg.tar.zst dmzd-features-*.pkg.tar.zst
 
-`dmzd` brings the programs (`dmzd`, `dmzctl`, `dmz-setup`, `dmz-client`, `dmz-vpn`, `dmz-ha-guard`, `dmz-witness`) and the units. `dmzd-features` pulls in every feature dependency (Kea, dnsdist, Knot Resolver, keepalived,
+`dmzd` brings the programs (`dmzd`, `dmzctl`, `dmz-setup`, `dmz-client`, `dmz-vpn`, `dmz-ha-guard`, `dmzd-witness`) and the units. `dmzd-features` pulls in every feature dependency (Kea, dnsdist, Knot Resolver, keepalived,
 bird, radvd, dhcpcd, ...); install only `dmzd` if you want a subset, and the apply installs what the configuration needs.
 `terraform-provider-dmz` is for the workstation Terraform runs on, not for the firewall.
 

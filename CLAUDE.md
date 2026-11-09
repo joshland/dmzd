@@ -3,7 +3,7 @@
 OpenCode reads [AGENTS.md](AGENTS.md), not this file. Keep the two in step: a rule change lands in both in the same commit.
 
 dmzd is a firewall/router configuration daemon for Linux, written in Go. One daemon, `dmzd`, renders and applies a
-firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmz-witness` the optional HA lease witness. Licence: GPL-2.0-only.
+firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmzd-witness` the optional HA lease witness. Licence: GPL-2.0-only.
 
 ## Where the contract is
 

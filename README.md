@@ -34,7 +34,7 @@ I believe a tool should make the right thing easy and the wrong thing loud. That
 - **A way back.** The takeover of a live box arms a ten-minute rollback timer. If you cannot reach the machine afterwards, it puts itself back. You do not need to be brave. You need to keep a console open.
 - **Read the box, do not guess.** `dmzctl host check` and `dmzctl bootstrap --dry-run` look at what is really there before anything is written.
 
-One daemon (`dmzd`), one CLI (`dmzctl`), a VPN client helper (`dmz-client`), and an optional lease witness for HA (`dmz-witness`). That is the whole cast.
+One daemon (`dmzd`), one CLI (`dmzctl`), a VPN client helper (`dmz-client`), and an optional lease witness for HA (`dmzd-witness`). That is the whole cast.
 
 I do not claim it is finished. A firewall is never finished; it is only maintained honestly. But it is a good armor, and it is getting better on purpose.
 

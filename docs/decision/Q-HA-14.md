@@ -1,9 +1,9 @@
 ---
 id: Q-HA-14
 title: "Which addresses does the Kea HA peer URL use?"
-status: decided
+status: needs-discussion
 raised: 2026-11-09
-decided: 2026-11-09
+decided:
 decider: owner
 blocks: []
 spec: [shared-wan-lease.md]
@@ -25,8 +25,11 @@ Use the inner overlay addresses, so Kea's HA traffic rides the pinned, keyed tun
 
 Owner (2026-11-09), verbatim: "r-sw-39: Ideally inner-overlay address"
 
-The Kea HA peer URL uses the inner ULA addresses by role inside the WireGuard overlay when the overlay is up. The exact fallback when the overlay is down is not decided; the rig phase L8 shows it.
+The direction (inner address) stands. The owner added (2026-11-09), verbatim: "q-ha-14: we need clear understanding of th e overlay dependent pieces and how to deal with it failing"
+
+So the decision waits for the inventory and the failure handling in [overlay-dependencies.md](../design/overlay-dependencies.md): what depends on the overlay, what must not, and how each dependent piece fails (the Kea double-serving risk is the hard one). Not decided until the owner has read it.
 
 ## Actions
 
-- [ ] Render the peer URL from the inner addresses; a rig check in phase L.
+- [ ] The owner reads docs/design/overlay-dependencies.md and answers its two questions.
+- [ ] Then: render the peer URL from the inner addresses, the failure handling per piece, a rig check that cuts only UDP 51910 (phase L8).

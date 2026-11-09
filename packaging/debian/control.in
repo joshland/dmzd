@@ -22,7 +22,7 @@ Recommends: @RECOMMENDS@
 Suggests: @SUGGESTS@
 Description: firewall and router configuration daemon
  dmzd renders and applies a firewall/router configuration. The package holds
- dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and dmz-witness. dmzctl and
+ dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and dmzd-witness. dmzctl and
  dmz-mcp are in dmzd-tools, which this package depends on.
 
 Package: dmzd-features

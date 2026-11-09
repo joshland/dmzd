@@ -24,7 +24,7 @@ SINK_PORT = 9100
 HOLD_PORT = 9101
 HTTP_PORT = 8081
 UDP_PORT = 9001
-WATCH = ("dmzd", "dmz-ha-guard", "dnsdist", "kea-dhcp4", "kresd", "knotd", "keepalived", "conntrackd", "bird", "dmz-witness")
+WATCH = ("dmzd", "dmz-ha-guard", "dnsdist", "kea-dhcp4", "kresd", "knotd", "keepalived", "conntrackd", "bird", "dmzd-witness")
 
 
 # ------------------------------------------------------------------ servers

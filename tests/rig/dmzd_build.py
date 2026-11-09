@@ -28,7 +28,7 @@ REPO = "https://git.ashbyte.com/Firewallers/dmzd.git"
 MODULE = "git.ashbyte.com/Firewallers/dmzd"
 GO_JSON = "https://go.dev/dl/?mode=json&include=all"
 GO_TGZ = "https://go.dev/dl/{name}"
-CMDS = ("dmzd", "dmzctl", "dmz-client", "dmz-setup", "dmz-vpn", "dmz-ha-guard", "dmz-witness")
+CMDS = ("dmzd", "dmzctl", "dmz-client", "dmz-setup", "dmz-vpn", "dmz-ha-guard", "dmzd-witness")
 REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 VER_RE = re.compile(r"^[0-9]+(\.[0-9]+){1,2}$")
 

@@ -27,7 +27,7 @@ Carry out Q-VAL-3: check all zones, change the golden, add a Deviations row.
 
 ## Decision
 
-Not decided. The owner asked for clarity (2026-11-09): "r-val-367: I need some clarity".
+Not decided. The owner asked for clarity (2026-11-09): "r-val-367: I need some clarity". After the explanation: "we wil circleback to r-val-367". Parked by the owner; it stays open.
 
 ## Actions
 
