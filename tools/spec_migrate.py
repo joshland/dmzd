@@ -27,11 +27,14 @@ def convert(text):
                 j += 1
             meta = para[i:j - 1]
             parts = [p.strip() for p in re.split(r";\s*", meta)]
-            keep = [p for p in parts if not re.match(r"(tests/|test_)", p)]
+            keep = [p for p in parts if not re.match(r"(tests/|test_|dmz/|roles/)", p)]
             if not keep:
                 keep = ["built"]
-            if keep[0] not in ("built", "built, gap", "planned", "not built") and not re.match(r"(built|planned|not built)\b", keep[0]):
-                keep.insert(0, "built")
+            if keep[0] not in ("built", "built, gap", "planned", "not built"):
+                # a status the gate does not know ("built, stage 1", "built, not rig-tested"): it becomes `built, gap` and the words stay as the first evidence note
+                word = keep[0]
+                keep[0] = "not built" if word.startswith("not built") else ("built, gap" if word.startswith("built") else "built")
+                keep.insert(1, "formula status: " + word)
             para = para[:i] + "; ".join(keep) + para[j - 1:]
         out.append(para)
     text = "".join(out)
