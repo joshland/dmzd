@@ -111,6 +111,7 @@ Setting up a box and a pair: [docs/INSTALL.md](docs/INSTALL.md), [docs/BOOTSTRAP
 
 ## Commands
 
+- `tools/dev-setup.sh`: install the development requirements on Arch (the packages CI uses, the Go modules, staticcheck and govulncheck); `--check` reports only.
 - `make check`: gofmt, go vet, staticcheck, tests with `-race`. `make build`, `make test`, `make vuln` (govulncheck).
 - `make sync-reference`: refresh `reference/` from the formula (`FORMULA=path`, default `../dmz-formula`); refuses when the formula's test data is uncommitted.
 - `make golden`: the golden tests. They live in `internal/golden`: reference integrity (passes), and the render and error-golden harnesses, which skip per
