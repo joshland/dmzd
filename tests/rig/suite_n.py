@@ -67,7 +67,7 @@ def dns_status(text):
     m = re.search(r"^names\s+(\d+) \(ledger: (\d+) records, (\d+) active, (\d+) superseded\)", t, re.M)
     if m:
         out["names"], out["records"], out["active"], out["superseded"] = (int(x) for x in m.groups())
-    m = re.search(r"^kea\s+(up|down), (\d+) reconciles, last (?:never|.*? ago \((\S+)\)), (\d+) empty replies held", t, re.M)
+    m = re.search(r"^kea\s+(up|down), (\d+) reconciles, last (?:never|.*? ago \(([^)]*)\)), (\d+) empty replies held", t, re.M)
     if m:
         out["kea"], out["reconciles"], out["reason"], out["empty_held"] = m.group(1), int(m.group(2)), m.group(3), int(m.group(4))
     m = re.search(r"^dnsdist reloads\s+(\d+) ok, (\d+) failed", t, re.M)
