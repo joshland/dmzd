@@ -95,3 +95,17 @@ class RepairBase(unittest.TestCase):
                 mock.patch.object(L, "sh") as sh:
             d.repair_base()
         sh.assert_not_called()
+
+
+class ExpectedFailures(unittest.TestCase):
+    def test_the_reboot_job_of_stage_4_may_fail_and_nothing_else(self):
+        with tempfile.TemporaryDirectory() as d:
+            idx = os.path.join(d, "r7", "run-7")
+            os.makedirs(idx)
+            with open(os.path.join(idx, "INDEX.md"), "w") as fh:
+                fh.write("| 74 | e-reboot | failure | hostb | 60 | `x` |\n| 75 | e-verify | success | hostb | 9 | `y` |\n")
+            self.assertEqual(campaign.failed_jobs(7, d), {"e-reboot"})
+            self.assertLessEqual(campaign.failed_jobs(7, d), campaign.EXPECTED_FAILED_JOBS["4"])
+            with open(os.path.join(idx, "INDEX.md"), "a") as fh:
+                fh.write("| 77 | e-finish | failure | hostb | 9 | `z` |\n")
+            self.assertFalse(campaign.failed_jobs(7, d) <= campaign.EXPECTED_FAILED_JOBS["4"])

@@ -43,6 +43,10 @@ STEPS = [
     ("8", "rig-suite.yml", "phases: S; stress: vip; minutes: 120; failovers: on", "rig", True, "soak and torture (about 2.5 hours)"),
 ]
 
+# Jobs that fail by design: the node reboots under the runner, and the failed job is what starts the verify job (suite_e.py, genwf.py).
+EXPECTED_FAILED_JOBS = {"4": {"e-reboot"}}
+INDEX_ROW = re.compile(r"^\|\s*\d+\s*\|\s*(\S+)\s*\|\s*failure\s*\|", re.M)
+
 RUN_RE = re.compile(r"run (\d+) \(id \d+\), (\d+) jobs")
 TEST_RE = re.compile(r" TEST (\S+) (PASS|FAIL|SKIP)\b(.*)")
 
@@ -106,6 +110,16 @@ def summarise(run, out_dir):
     return "\n".join(lines), counts, fails
 
 
+def failed_jobs(run, out_dir):
+    """Names of the jobs the run's INDEX.md lists as failed (summarise() has fetched it)."""
+    names = set()
+    for dp, _, fs in os.walk(os.path.join(out_dir, f"r{run}")):
+        if "INDEX.md" in fs:
+            with open(os.path.join(dp, "INDEX.md"), errors="replace") as fh:
+                names |= set(INDEX_ROW.findall(fh.read()))
+    return names
+
+
 def run_step(step, out_dir):
     sid, workflow, suite, _, _, what = step
     say(f"step {sid}: {workflow} {suite!r} ({what})")
@@ -116,7 +130,7 @@ def run_step(step, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, f"{sid}.summary.txt"), "w") as fh:
         fh.write(f"step {sid} {workflow} {suite}\nexit {rc}\n{text}\n")
-    ok = rc == 0 and counts["FAIL"] == 0
+    ok = counts["FAIL"] == 0 and (rc == 0 or (rc == 1 and failed_jobs(run, out_dir) <= EXPECTED_FAILED_JOBS.get(sid, set())))
     say(f"step {sid}: {'PASS' if ok else 'FAILED'} (exit {rc})\n{text}")
     return ok
 
