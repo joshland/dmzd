@@ -29,3 +29,4 @@ area ([dns-names.md](dns-names.md), contracts in [../contracts/](../contracts/))
 | LOG (logging and monitoring) | [logging.md](logging.md) | |
 | V6, HE (IPv6, prefix delegation, 6in4 tunnels) | [ipv6.md](ipv6.md) | |
 | SEC (security requirements) | [security.md](security.md) | |
+| DNS (dnsdist in front of Knot Resolver; lease naming rules) | [dns.md](dns.md) | |

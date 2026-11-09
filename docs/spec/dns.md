@@ -1,0 +1,300 @@
+# DNS: DNS (dnsdist in front of Knot Resolver)
+
+Migrated from the formula's frozen `06-dns.md` on 2026-11-09 (docs/spec/README.md). Status and evidence now name dmzd's tests and the rig; the formula's Python tests are not cited. Differences from the formula are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+
+As built (stage 1 of docs/DNS-DESIGN.md, its section 12). dnsdist is the only daemon clients talk to: it binds port 53 on every address, decides per client zone who may ask
+what, answers overrides, blocks and lease names itself, and routes everything else to a pool. Knot Resolver 6 is the private backend on `127.0.0.1:5301` (recursion or
+forwarding, cache, DNSSEC validation). Python origin: `dmz/render/dnsdist.py`, `dmz/render/knot.py`, `dmz/lease_names.py`, `dmz/ctl/dns.py`.
+
+Related: the keys are in 01-config.md (formula spec) (`dns:`, `lan[].dns`, `lan[].domain`, `vpn...tunnels[].dns`), their errors in 02-validation.md (formula spec);
+the per-zone `dns` accept in the firewall in 04-firewall.md (formula spec); the DNS server Kea hands out in 05-dhcp.md (formula spec); `/etc/resolv.conf` and freeing
+port 53 from systemd-resolved in 12-apply.md (formula spec); the `dmzctl dns` commands in 13-cli.md (formula spec); the query-log journal namespace and retention in
+14-logging.md (formula spec); the console key in 15-security.md (formula spec).
+
+Goldens: `gateway-dns` (overrides: hosts with `only`, a block, forward zones, `policy: local`, `register_leases`, a logging zone, `dns.upstream` forward),
+`gateway-dns-site` (forward zones `via` a tunnel with an explicit and a default `source`, `on_failure: recurse`, `action: address`, `dnssec: off`, a LAN secondary network,
+a LAN IPv6 prefix), `gateway-ipv6-slaac` (DNS off in every zone), `gateway-ipv6` and `gateway-6in4` (the `[::]:53` listener), every other example (the plain case).
+
+## 6.1 Components
+
+**R-DNS-1** (built; every golden's plan.json; rig A.N1, A.I7)
+DNS is **on** when at least one LAN zone has `dns.enabled` (default true). Then the plan shall contain:
+
+| Path | Mode | Notify | Validate | Content |
+|---|---|---|---|---|
+| `/etc/dnsdist.conf` | 0644 | `restart dnsdist` | `dnsdist --check-config -C %s` | static Lua, R-DNS-3 |
+| `/etc/dmz/dns-overrides.lua` | 0644 | `reload dnsdist` | none | the data, R-DNS-6 |
+| `/etc/dmz/dns-client.lua` | 0600 | none | none | console client settings, R-DNS-5 |
+| `/etc/knot-resolver/config.yaml` | 0644 | `restart knot-resolver` | `kresctl validate %s` | R-DNS-20 |
+| `/etc/systemd/system/dnsdist.service.d/dmz-logns.conf` | 0644 | `daemon-reload`, `restart dnsdist` | none | only when a zone logs (14-logging.md (formula spec) R-LOG-6) |
+| `/etc/systemd/journald@dmz-dns.conf` | 0644 | `restart journald@dmz-dns` | none | only when a zone logs (R-LOG-6) |
+
+all owner root:root, component `dns`; packages `dnsdist` and `knot-resolver`; services `dnsdist.service` and `knot-resolver.service` enabled and started.
+The owned set (removed when not rendered) is the six paths above plus `/etc/systemd/system/knot-resolver.service.d/dmz-*.conf` (an earlier release put the log
+namespace on Knot). `/etc/dmz/dns-leases.lua` and `/etc/dmz/dns-console.key` are **not** owned: an apply never deletes them.
+DNS is **off** when no LAN zone has `dns.enabled`: no file is rendered (the owned ones are removed), no package is added, both services are disabled and stopped
+(golden `gateway-ipv6-slaac`). DHCP then hands out `wan.dns` (05-dhcp.md (formula spec)).
+
+**R-DNS-2** (built; DNS-DESIGN 12) The split is fixed: `dnsdist.conf` depends only on whether IPv6 is on
+(`Model.ipv6_on`: `wan.ipv6` or any `lan[].ipv6`); every other configuration change (zones, client networks, names, routes, forward servers, policy, log flags) changes only
+the data file and is applied by `dmzReload()` without a restart. A change of `dnsdist.conf` restarts dnsdist.
+
+## 6.2 `/etc/dnsdist.conf` (static)
+
+**R-DNS-3** (built; goldens `*/etc__dnsdist.conf`; rig A.N1.check, A.N1.front, B.N1.wildcard)
+The file is the golden byte for byte; its only variable is the IPv6 listener line. In order it shall:
+1. `addLocal("0.0.0.0:53")`, and `addLocal("[::]:53")` only when IPv6 is on (goldens `gateway-ipv6`, `gateway-6in4`). The wildcard bind is deliberate: a reply leaves from the
+   address the query came to, so an HA VIP needs no `ip_nonlocal_bind` and a standby runs dnsdist with no VIP (verified locally and on the rig, B.N1.no-nonlocal, B.N2.vip).
+2. `setUDPTimeout(10)` (R-DNS-4).
+3. `setServFailWhenNoServer(true)`: a query routed to a pool with no server up gets SERVFAIL at once instead of being dropped (the client would wait out its own timeout).
+4. `setConsoleACL({"127.0.0.1/32"})`; then, only if `/etc/dmz/dns-console.key` can be opened, `setKey(<its first line>)` and `controlSocket("127.0.0.1:5199")`. Without the key
+   file there is no console (and no live reload).
+5. One backend: `newServer({address = "127.0.0.1:5301", pool = "rec", name = "resolver", checkName = "dmz-health.invalid.", checkType = "A", checkInterval = 2,
+   checkTimeout = 1500, maxCheckFailures = 2})`. The health name is answered by Knot itself (R-DNS-20), so the check does not depend on the upstream.
+6. The qtype and rcode name tables used by the query log (R-DNS-17): qtypes 1 A, 2 NS, 5 CNAME, 6 SOA, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 33 SRV, 43 DS, 48 DNSKEY, 64 SVCB,
+   65 HTTPS, 255 ANY, else `TYPE<n>`; rcodes 0 NOERROR, 1 FORMERR, 2 SERVFAIL, 3 NXDOMAIN, 4 NOTIMP, 5 REFUSED, else `RCODE<n>`.
+7. The global table `dmz.st` (empty at start), the function `dmzReload()` (R-DNS-11), the per-query action (R-DNS-12) installed as the only query rule
+   (`addAction(AllRule(), LuaAction(action), {name = "dmz"})`), the logging response rule (`{name = "dmz-log"}`, R-DNS-17), and finally one call of `dmzReload()`;
+   a result starting `error` is written with `warnlog("dmz: " .. rc)` and dnsdist starts anyway with the empty table.
+
+With the empty table (data file missing or invalid at start) `setACL` is never called, so dnsdist keeps its built-in default ACL, every client has no zone, and every query
+goes to the pool `rec`. No golden or test exercises this branch.
+
+**R-DNS-4** (built; every golden `dnsdist.conf`, comment `a cold DNSSEC recursion takes seconds: do not drop the query at the 2 s default`; rig A.I3, A.N5.dnssec)
+`setUDPTimeout(10)` shall be set. Reason: dnsdist's default of 2 s dropped the query while Knot was still doing a cold DNSSEC recursion (several seconds); the client then got no
+answer at all. A Go reimplementation that keeps dnsdist keeps the line; one that replaces dnsdist shall give the backend at least 10 s before giving up on a UDP query.
+
+## 6.3 The console
+
+**R-DNS-5** (built; golden `*/etc__dmz__dns-client.lua`; rig A.N1.console, A.N1.key)
+- The key `/etc/dmz/dns-console.key` shall be created once, when DNS is on and the file does not exist: `openssl rand -base64 32` (32 random bytes, base64, one line), umask 077.
+  It is never rewritten by a later apply, so a running dnsdist and its clients keep agreeing. When the group `dnsdist` exists (the package creates it) the file is set to
+  root:dnsdist 0640 on every apply, because dnsdist reads it at start as its own user. Key handling as a secret: 15-security.md (formula spec).
+- `/etc/dmz/dns-client.lua` (root:root 0600) shall contain only: a comment line, the same "read the first line of the key file and `setKey`" block, and
+  `controlSocket("127.0.0.1:5199")`. It holds no secret. Every console call is `dnsdist -C /etc/dmz/dns-client.lua -c -e '<lua>'` and needs root.
+- Console commands the formula uses: `dmzReload()` (reload, R-DNS-11) and `dumpStats()` (`dmzctl dns stats`, R-DNS-21).
+
+## 6.4 The data file `/etc/dmz/dns-overrides.lua`
+
+**R-DNS-6** (built; goldens `*/etc__dmz__dns-overrides.lua`)
+The file shall be two comment lines (`-- Generated by dmz-formula from /etc/dmz/gateway.yml - do not edit.`, `-- Read by dnsdist's dmzReload(); a change here is applied without a
+restart.`), then `return {`, then the five keys in this order, each as `  <key> = <value>,`: `zones`, `hosts`, `ptr`, `routes`, `lease_domains`, then `}`. Values are written
+with these literal rules (the goldens show the layout):
+
+| Value | Lua |
+|---|---|
+| boolean | `true` / `false` |
+| integer | decimal |
+| string | `"..."` with `\` -> `\\`, `"` -> `\"`, newline -> `\n` |
+| empty list or map | `{}` |
+| list of scalars only | one line: `{a, b, c}` |
+| list with a map or list inside | `{` newline, each item on its own line indented two spaces per level and followed by `,`, closing `}` at the parent's indent |
+| map | `{` newline, `["<key>"] = <value>,` per entry with keys **sorted** (byte order), closing `}` |
+
+Identical input gives an identical file (no spurious reload).
+
+**R-DNS-7** (built; goldens `gateway-dns`, `gateway-dns-site`) `zones`: one map per client zone, in this order:
+every LAN zone with `dns.enabled` in file order (`name` = the zone name, `nets` = its IPv4 networks (primary and secondaries, R-NET) as CIDR strings plus its IPv6 prefix when
+`lan[].ipv6` is set, `policy` = `lan[].dns.policy` (`full` default | `local`), `log` = `lan[].dns.query_log` (default false)); then every VPN tunnel that has `dns:` set, in model
+order (`name` = the tunnel name, `nets` = `[<the tunnel's address network>]`, `policy` = `full`, `log` = false). Only the tunnel's own subnet is a client network, not the peers'
+`remote_prefixes`.
+
+**R-DNS-8** (built; golden `gateway-dns`; rig A.N2, A.N5.reservation, A.I1) `hosts`: a map from a fully
+qualified lower-case name with trailing dot to `{a = [...], aaaa = [...], only = [...]}`, built in this order, a later entry replacing an earlier one with the same name:
+1. for every LAN zone with `dns.enabled` and a `domain`: `<hostname>.<domain>.` -> `a = [service address]` (the zone's own address, or its VIP under HA);
+   then for each DHCP reservation with a `hostname`: `<hostname>.<domain>.` -> `a = [reservation ip]`. `only` is empty.
+2. every `dns.overrides.hosts[]` entry: its IPv4 addresses into `a`, IPv6 into `aaaa` (config order), its `only` list. Host overrides win.
+
+**R-DNS-9** (built; goldens `gateway-dns`, `gateway-dns-site`) `ptr`: for every `hosts` entry **without** `only`, in the insertion order of R-DNS-8, for each address in
+`a` then `aaaa`: `<reverse pointer name>.` -> the entry's name, unless that reverse name is already set (the first name for an address wins). A name with `only` has no PTR.
+
+**R-DNS-10** (built; goldens `gateway-dns`, `gateway-dns-site`) `routes`: one map per
+`dns.overrides.zones[]` entry, in config order. Always `zone` (lower-case, trailing dot) and `only` (list of LAN zone names, empty = all). Then either
+`action` (`nxdomain` | `refuse` | `address`) plus `address` (the address as a string) for `address`, or `forward` (server addresses as strings), `on_failure` (`servfail`
+default | `recurse`) and, with `via`, `via` (the tunnel name) and `source` (the entry's `source`, default **this node's own address on the first LAN**, not a VIP).
+`lease_domains`: for every LAN zone with `dns.enabled`, `dns.register_leases` and a `domain`: `{domain = "<domain>.", zone = "<zone>"}`.
+
+Why the default `source`: a query sent into a tunnel namespace must leave with an address the far end has in its AllowedIPs and routes back (a site's `remote_prefixes` hold our
+LAN), and the reply must be deliverable to the host; the veth address and the tunnel's own address are neither, and a standby has no VIP to bind. The far end's tunnel policy
+must admit the queries (udp and tcp 53 from that address).
+
+## 6.5 `dmzReload()`
+
+**R-DNS-11** (built; rig A.N8, A.N9, C.N12)
+`dmzReload()` shall build a complete new table and swap it in one assignment; a failure before the swap leaves the table in force.
+1. Load `/etc/dmz/dns-overrides.lua` (`dofile` in `pcall`). On failure return `error: <message>` and change nothing.
+2. Zones: for each `zones[]` entry a netmask group of its `nets`, kept in data order with name, policy and log flag. `setACL({"127.0.0.0/8", <every zone net>})` (replaces the
+   ACL; a client outside it gets no answer at all; `::1` is not in it).
+3. Copy `hosts` and `ptr`. Register every `lease_domains[].domain` in a suffix set.
+4. Lease names: load `/etc/dmz/dns-leases.lua` (`pcall(dofile)`; a missing or broken file is the same as an empty one). For each `hosts[name]` of it, with `name` lower-cased:
+   accept it only if the name is at or below a registering domain **and** not already in `hosts`; then `hosts[name] = {a = e.a or {}, aaaa = e.aaaa or {}, only = {}}` and,
+   for each IPv4 address of `a`, the PTR `<reversed octets>.in-addr.arpa.` -> name unless that PTR exists. No PTR for `aaaa`. Count accepted and ignored names.
+5. Routes: add every `zone` to a suffix-match set; index the route by zone; for a `forward` route the pool is `z:<zone>` and every server address yields a wanted server keyed
+   `z:<zone>|<address>`.
+6. Servers: for each wanted key not yet created, `newServer({address = <addr>:53 (IPv6 as [addr]:53), pool = "z:<zone>", name = <key>, checkName = <zone>, checkType = "SOA",
+   checkInterval = 2, checkTimeout = 1500, maxCheckFailures = 2, source = <source>})` (`source` only with `via`). Every server created earlier whose key is no longer wanted
+   is removed (`rmServer`). Adding or removing a forward zone or server is therefore live too.
+7. Swap the table and return `reloaded: <N> names (<L> from leases, <I> lease names ignored), <R> routes` (N counts all names including lease names, R the routes).
+
+The `reloaded:` prefix is the success contract for every caller (the role's handler, `dmzctl`, dmz-leased).
+
+## 6.6 Answering a query
+
+**R-DNS-12** (built; rig A.N2 to A.N5, A.N7, B.N2, C.N12) For each query that passed the ACL, in this order
+(first match decides):
+1. **Client zone**: the first zone (data order) whose networks contain the source address; none for loopback and for a client outside every zone network (cannot happen
+   past the ACL except loopback). The box itself resolves through 127.0.0.1 (12-apply.md (formula spec)), so it has no zone.
+2. **Visibility**: an entry with an empty `only` is visible to everyone; an entry with `only` is visible to a client whose zone name is in it, and to a client with no zone.
+3. **Host name**: if `hosts[qname]` (lower-cased, trailing dot) exists and is visible: qtype A with a non-empty `a` -> spoofed answer with all `a` addresses; AAAA with a
+   non-empty `aaaa` -> all `aaaa` addresses; any other case -> NODATA (R-DNS-13). Not visible -> continue.
+4. **PTR**: qtype PTR and `ptr[qname]` exists -> answer that name (raw PTR record). No visibility check (names with `only` have no PTR).
+5. **Zone route**: the **longest** suffix match among the route zones (the apex included). If it is not visible to the client, continue at 6 (a less specific visible route is
+   **not** tried). Visible: `nxdomain` -> NXDOMAIN; `refuse` -> REFUSED; `address` -> the address for qtype A when it is IPv4 or AAAA when it is IPv6, NODATA otherwise
+   (every name below the zone and the apex); `forward` -> pool `z:<zone>`, except that with `on_failure: recurse` and no server of that pool up the query goes to pool `rec`.
+   With `on_failure: servfail` and the pool down the client gets SERVFAIL (R-DNS-3 item 3), in about 2 s after the tunnel or server went down (rig C.N12.down).
+6. **Registering zone**: the name is at or below a `lease_domains` domain -> NXDOMAIN. This includes the apex of the domain. Such a zone is answered by the box only:
+   reservations, overrides and lease names exist, nothing else does.
+7. **Policy**: client zone with `policy: local` -> REFUSED.
+8. Otherwise pool `rec` (Knot).
+
+Spoofed answers use dnsdist's default TTL (the formula sets none). There is no dnsdist packet cache; the only cache is Knot's. Answers from a forward pool are not
+DNSSEC-validated by the box (Knot is not on that path).
+
+**R-DNS-13** (built; rig A.N2.nodata, A.N7.nodata) NODATA shall be NOERROR with QR and RA set and an empty answer
+(the query echoed back with the header changed). No SOA is added.
+
+**R-DNS-14** (built; golden `gateway-dns`; rig A.N3, A.N5.public) `policy: local` lets a zone's clients reach host names,
+PTRs, zone routes and lease names (steps 3 to 6) and refuses everything else. `only` on a host or zone gives split-horizon: the listed zones see the entry; another zone falls
+through (to the public answer for a host; to steps 6 to 8 for a zone).
+
+## 6.7 Forward zones
+
+**R-DNS-15** (built; goldens `gateway-dns`, `gateway-dns-site`; rig A.N4, C.N12) A forward zone sends the whole subtree to its
+servers (a dnsdist pool of one or more, the pool's default load-balancing policy), each health-checked every 2 s with an SOA query for the zone apex and marked down after 2
+failures. With `via: <tunnel>` the queries leave from `source` (R-DNS-10) and are routed into the tunnel's namespace by the host routes of the tunnel
+(08-vpn.md (formula spec)); validation requires every server to lie behind that tunnel (a peer address or one of its `remote_prefixes`). The tunnel stopped: SERVFAIL within
+about 2 s, other names unaffected; started: answers again, dnsdist not restarted (C.N12.down, C.N12.down-public, C.N12.back, C.N12.same-pid).
+`on_failure` accepts `servfail` (default) and `recurse` (R-DNS-12 step 5); `recurse` is for a zone where the public answer is an acceptable second best.
+
+## 6.8 Validation summary
+
+**R-DNS-16** (built; exact texts in 02-validation.md (formula spec)) The semantic rules the data relies on: a zone or host name is a valid
+domain (stored lower-case with a trailing dot); each zone entry has exactly one of `forward` and `action`; `forward` is a non-empty list of addresses; `via` names an existing
+tunnel and every `forward` address lies behind it; `source` only with `via`; `on_failure` only with `forward` and only `servfail` | `recurse`; `address` only with
+`action: address` and then required; `only` is a non-empty list of existing LAN zone names; a zone or host name appears once; a host name may not lie at or below a zone with
+`action: nxdomain` or `refuse`; `register_leases` needs `lan[].domain`; `dns.upstream.mode` is `recurse` | `forward`, `servers` only and required with `forward`;
+`dnssec` is `validate` | `off`. `dmzctl validate` warns (13-cli.md (formula spec)) when a zone has DNS on but `dns` not in its `to_local`, and when a zone has
+`register_leases` but Kea does not answer there.
+
+## 6.9 Query log lines
+
+**R-DNS-17** (built; rig A.N11,
+A.I5) Only a client whose zone has `log = true` (a LAN zone with `dns.query_log: true`; tunnels never log) produces lines, one per query, written with dnsdist's `infolog`:
+`client=<source address> qname=<qname lower-cased, trailing dot removed> qtype=<name> rcode=<name>` (names per R-DNS-3 item 6). Two sources:
+- answers dnsdist makes itself (steps 3 to 7 of R-DNS-12) are logged by the query action with the rcode it gives (NOERROR for spoofed, PTR and NODATA answers);
+- queries sent to a pool (steps 5 forward and 8) are tagged and logged by the response rule `dmz-log` with the backend's rcode.
+
+Not logged: queries dropped by the ACL; a query whose backend never answers. Whether a SERVFAIL generated by `setServFailWhenNoServer` passes the response rule is not
+verified. Where the lines go (journal namespace, identifier, retention) and who reads them: 14-logging.md (formula spec) R-LOG-5 to R-LOG-7.
+
+## 6.10 Apply and live changes
+
+**R-DNS-18** (built; rig A.N1.idempotent, A.N1.same-pid) Handlers:
+- `restart dnsdist`: `systemctl restart dnsdist`; on failure print the unit status, the last 30 journal lines of the unit from every namespace, the port 53 listeners,
+  `ls -ld /etc/dmz /etc/dmz/dns-*` and `runuser -u dnsdist -- dnsdist --check-config`, then fail.
+- `reload dnsdist`: if dnsdist is not active, succeed with `reloaded: not running, it reads the data when it starts`; else run `dmzReload()` through the console and fail
+  unless the output contains `reloaded`. A bad data file therefore fails the apply and leaves the previous table in force.
+- `restart knot-resolver`: `systemctl restart knot-resolver`.
+An apply that changes nothing restarts nothing (A.N1.idempotent).
+
+**R-DNS-19** (built; rig A.N8, A.N9, B.N5) `dmzctl dns override host|zone add|rm` (13-cli.md (formula spec)) edits
+`dns.overrides` in gateway.yml through the common edit path (validated, `.bak` kept, `--dry-run`, `--no-apply`), then, instead of a full apply: renders the data file from the
+new config, writes it atomically (0644), runs `dmzReload()`. A result that does not start with `reloaded` raises `dnsdist kept the previous table: <output>` and puts the
+previous data file back (when there was one). gateway.yml stays edited in that case. With HA it ends with the line
+``HA: copy gateway.yml to the other node and run `dmzctl dns reload` there after `dmzctl apply --tags dns` (the two nodes do not sync overrides at run time)``.
+`dmzctl dns reload` runs `dmzReload()` and fails the same way. No dnsdist restart and no Ansible run (A.N8.same-pid).
+
+## 6.11 Knot Resolver
+
+**R-DNS-20** (built; goldens `*/etc__knot-resolver__config.yaml`; rig A.N1.backend,
+A.I2, A.I3, A.I8, A.N10) `/etc/knot-resolver/config.yaml` shall be two comment lines (the goldens) and then this YAML, keys in this order, block style:
+- `logging: {level: notice, target: syslog}`;
+- `network: {listen: [{interface: ["127.0.0.1@5301"]}]}`: loopback only, never a LAN or WAN address;
+- `local-data: {addresses: {dmz-health.invalid: 127.0.0.1}}`: the dnsdist health name;
+- `dnssec: {enable: false}` only with `dns.upstream.dnssec: off` (golden `gateway-dns-site`); validation is Knot 6's default otherwise;
+- `forward: [{subtree: ".", servers: [<addresses>]}]` only when the upstream mode is `forward` with servers (golden `gateway-dns`); otherwise Knot recurses from the roots.
+
+The upstream: `dns.upstream` when the key is present (mode default `recurse`); when it is absent, the `forwarders` of the first LAN zone with DNS on that has any are the
+servers and the mode is `forward` (the older per-LAN key; no warning is printed). Knot has no views, no per-client policy, no query log and no overrides: a Knot restart loses
+nothing but its cache. Knot down: queries routed to `rec` get SERVFAIL within about 2 s (health check), overrides still answer (A.N10.servfail, A.N10.overrides-still).
+
+## 6.12 Statistics and cache
+
+**R-DNS-21** (built; rig A.N11.stats, A.I6) `dmzctl dns stats` reads dnsdist's counters through the console (`dumpStats()`:
+`queries`, `self-answered`, `responses`, `frontend-nxdomain`, `frontend-servfail`, `rule-refused`, `acl-drops`, `downstream-timeouts`; no console is not an error) and Knot's
+(`kresctl metrics`, JSON). `dmzctl dns flush [NAME] [--exact]` runs `kresctl cache clear [--exact-name] [NAME.]` (Knot's cache; dnsdist has none). Output formats: 13-cli.
+
+## 6.13 HA
+
+**R-DNS-22** (built; rig B.N1 to B.N6) On an HA pair both nodes run dnsdist and Knot with the same rendered files (the VIP is the clients' DNS server through DHCP, and the
+wildcard listener answers on it on whichever node holds it). The nodes do not synchronise overrides or lease names at run time: each applies its own gateway.yml (R-DNS-19),
+and each publishes the lease names its own Kea knows (B.N3.sync: the standby has the leases through Kea HA, 05-dhcp.md (formula spec)). After a failover the new master
+answers from its own table (B.N4).
+
+## 6.14 Lease names, stage 1 (the stand-in)
+
+**R-DNS-23** (built; rig A.N7, B.N3) `dmzctl dns leases` reads Kea's leases
+(`lease4-get-all` over `/run/kea/kea4-ctrl-socket`) and computes names. Sort the leases by `cltt` ascending, then for each:
+1. hostname = `hostname` trimmed, lower-cased, trailing dot removed; empty -> ignore silently.
+2. inactive (`state` != 0, or `cltt + valid-lft <= now`) -> ignore silently.
+3. `ip-address` not an address -> skip `bad address`.
+4. registering zones = LAN zones with DNS on, `register_leases` and a `domain`; the first whose IPv4 networks contain the address is the zone; none -> skip
+   `its zone does not register lease names` (also for an address in no zone).
+5. label = the first label if the hostname ends with `.<zone domain>`, else the whole hostname; it must be a single DNS label (lower-case letters, digits and inner hyphens, 1 to 63 characters, starting and ending with a letter or digit) -> else skip
+   `not a single DNS label`.
+6. name = `<label>.<domain>.`; a name in `hosts` of R-DNS-8 (the box, reservations, overrides, in any zone) -> skip
+   `that name is configured (reservation, override or the box)`.
+7. name already taken by another address -> the earlier holder is reported `replaced by the later lease <ip>` (the last committed lease wins).
+Without `--sync` it only prints the names and skips. With `--sync` it writes `/etc/dmz/dns-leases.lua` (0644, atomically) and runs `dmzReload()`. Nothing runs it on a
+schedule: it is by hand (the rig calls it). The file format:
+```
+-- Written by `dmzctl dns leases --sync` (stage 1) from Kea's active leases; dnsdist merges it under the zones that register.
+return {
+  hosts = {
+<per name, sorted: "  [\"<fqdn>\"] = " followed by the map {a = {"<ip>"}} written by the R-DNS-6 rules at indent 0>
+  },
+}
+```
+dnsdist enforces the zone and "never over a configured name" rules again (R-DNS-11 step 4), so the file cannot reach beyond a registering zone. A lease name answers A and its
+PTR; AAAA and other types are NODATA (A.N7.name, A.N7.ptr, A.N7.nodata); after a release and another sync it is NXDOMAIN (A.N7.gone).
+
+## 6.15 Lease names, stage 2: the names daemon (dmzd)
+
+In dmzd the formula's planned `dmz-leased` (Zig) is replaced by the Go names daemon: event driven through a Kea `run_script` hook, a ledger, reconcile against `lease4-get-all`, names pushed to dnsdist over its console.
+Its requirements are **R-DNSN-1 to R-DNSN-11** in [dns-names.md](dns-names.md) and its interfaces are the contracts listed there; R-DNS-23 above keeps the naming rules (the daemon applies the same naming rules, dns-names.md). The seven interface items the formula listed as its half of the `dmz-leased` contract are, in dmzd:
+
+**R-DNS-24** (built; TestEngine_RDNSN4_BurstIsOneReload, TestHookEvents, TestLeased_RDNSN7; rig N2 to N6; R-DNSN-7, Q-DNS-5, Q-DNS-6) For schema 2 documents whose LAN zones register lease names: `/etc/dmz/leased.json`
+is rendered (the zones, the fixed names of R-DNS-8, the `ha` flag); Kea's `hooks-libraries` has `libdhcp_run_script.so` with `name` `/usr/share/kea/scripts/kea-leaselink` and `sync` false; the unit
+`dmz-dnsnames.service` is enabled only when a zone registers; the daemon reaches dnsdist's console (root, so no group change to the client file and key); `dmzctl dns leases` asks the daemon, `--sync`
+stays the fallback. Schema 1 keeps the stage 1 behaviour (R-DNS-23, no hook). Whether the standby's hook fires for replicated leases is answered in dns-names.md (it does not; the lease-file watch and the
+count check cover it, rig runs 148 and 150).
+
+## Deviations from earlier documents
+
+- SPEC 4.4 (v1) describes Knot Resolver as the client-facing resolver on the LAN address, VIP and 127.0.0.1 with ACLs and a hints zone; as built Knot is loopback-only on port
+  5301 behind dnsdist, and local names live in dnsdist's data file.
+- DNS-DESIGN 4 names `/etc/dnsdist/dnsdist.conf` and pools in `dnsdist.conf` (`t-<tunnel>`, `local`); as built the file is `/etc/dnsdist.conf` and forward pools are created by
+  `dmzReload()`, one per zone (`z:<zone>`).
+- DNS-DESIGN 4 lists drop-ins with `Restart=on-failure` and `RestartSec=1`; none is rendered (the only dnsdist drop-in is the log namespace, rendered only when a zone logs).
+- DNS-DESIGN 5 step 2 and 8 expunge dnsdist's pool caches; dnsdist has no packet cache, and `dmzctl dns flush` clears Knot's cache only.
+- DNS-DESIGN 3 says `via` must name a tunnel that "is not isolated"; the code only checks that the tunnel exists and that the servers lie behind it. It also says the old
+  `lan.dns.forwarders` is read "with a validate warning"; no warning exists.
+- DNS-DESIGN 7 calls the fallback `on_failure: recursor`; the code accepts `servfail` | `recurse`. It also says the `source` is the veth address; as built it is the node's own first
+  LAN address (DNS-DESIGN 12 agrees).
+- DNS-DESIGN 12 says the forward-server health check is an `A` query for `x.<zone>`; as built it is an `SOA` query for the zone apex.
+- DNS-DESIGN 12 says "the apex and other types of an existing name are NODATA" in a registering zone; as built other types of an existing name are NODATA but the apex of a
+  registering domain (with no host entry) is NXDOMAIN (R-DNS-12 step 6).
+- DNS-DESIGN 9.0 expects NODATA through `NegativeAndSOAAction`; as built NODATA carries no SOA (R-DNS-13).
+- DNS-DESIGN 8 gives `dns.log.max_size` and a 7-day default retention; neither a size cap nor that default exists (14-logging.md (formula spec)).
+- `dmz/lease_names.py` says the sync runs "by hand or from a timer"; no timer is rendered.
+- This repository's `docs/LEASED-SPEC.md` is older than leaselinkd's; R-DNS-24 follows leaselinkd's working copy (2026-10-24 revision).
