@@ -12,6 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
+| [Q-HA-13](decision/Q-HA-13.md) | Open (2026-11-09) | Seal the keys and secrets the HA nodes share to the nodes' own paired WireGuard keys? | The owner picks B (a sealed layer on top of the pinned API; recommended), A (as built) or C (sealed instead of token and pin). |
 
 ## Work lists that are not decisions
 
