@@ -4,6 +4,8 @@ package ll
 
 import (
 	"context"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"sync"
@@ -58,6 +60,7 @@ type Config struct {
 	// Pub is this node's pair public key, advertised in the hello (Q-HA-10); "" advertises none. Pin is the peer's pinned key ("" = unpinned): with a pin,
 	// a hello with another key (or none) is dropped and OnMismatch is called, so the change is logged loudly. Heartbeats work unpinned (R-SW-36).
 	Pub        string
+	Nonce      []byte // this node's pairing nonce (pairing.NonceLen bytes) for the commit-then-reveal exchange of `dmzctl ha pair` (Q-HA-20); nil outside pairing
 	Pin        string
 	OnMismatch func(pinned, seen string)
 }
@@ -81,6 +84,11 @@ type Path struct {
 	haveBoot    bool
 	peerPub     string
 	keyMismatch bool // the last hello carried a key other than the pin
+
+	// the pairing exchange (Q-HA-20): the peer's commitment (the first one wins), its verified reveal, and the first thing that went wrong
+	peerCommit string
+	peerShare  *pairing.Share
+	pairErr    error
 }
 
 // NewPath builds a path and fills the defaults.
@@ -101,8 +109,13 @@ func (p *Path) frame(kind string) []byte {
 	p.mu.Lock()
 	p.seq++
 	f := Frame{Kind: kind, Node: p.cfg.Node, Pair: p.cfg.Pair, Iface: p.cfg.Iface, Boot: p.cfg.Boot, Seq: p.seq, TS: p.cfg.Now().Unix()}
-	if kind == KindHello {
+	switch kind {
+	case KindHello:
 		f.Pub = p.cfg.Pub
+	case KindPairCommit:
+		f.PV, f.Com = pairing.PairVersion, pairing.Commit(pairing.Share{Pub: p.cfg.Pub, Nonce: p.cfg.Nonce})
+	case KindPairReveal:
+		f.PV, f.Pub, f.Nonce = pairing.PairVersion, p.cfg.Pub, hex.EncodeToString(p.cfg.Nonce)
 	}
 	p.mu.Unlock()
 	return Encode(p.cfg.Key, f)
@@ -111,6 +124,71 @@ func (p *Path) frame(kind string) []byte {
 // Hello returns a signed hello; Heartbeat a signed heartbeat.
 func (p *Path) Hello() []byte     { return p.frame(KindHello) }
 func (p *Path) Heartbeat() []byte { return p.frame(KindHeartbeat) }
+
+// PairCommit returns this node's signed commitment (pairing.Commit of cfg.Pub and cfg.Nonce).
+func (p *Path) PairCommit() []byte { return p.frame(KindPairCommit) }
+
+// PairReveal returns this node's signed reveal of its key and nonce. The caller sends it only once the peer's commitment is held (PeerCommitted): the
+// order is what makes the code unchoosable (Q-HA-20).
+func (p *Path) PairReveal() []byte { return p.frame(KindPairReveal) }
+
+// PeerCommitted reports whether the peer's commitment has been received.
+func (p *Path) PeerCommitted() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.peerCommit != ""
+}
+
+// PeerShare is the peer's revealed share, once it was received and opened the peer's commitment.
+func (p *Path) PeerShare() (pairing.Share, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.peerShare == nil {
+		return pairing.Share{}, false
+	}
+	return *p.peerShare, true
+}
+
+// PairErr is the first violation of the exchange: a changed commitment, or a reveal that does not open the commitment (or came before it).
+func (p *Path) PairErr() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pairErr
+}
+
+// handlePair processes a pc or pr frame that passed every other check; p.mu is held. It reports whether the frame was accepted.
+func (p *Path) handlePair(f Frame) bool {
+	switch f.Kind {
+	case KindPairCommit:
+		if !pairing.ValidCommit(f.Com) {
+			p.drop("malformed commitment")
+			return false
+		}
+		switch {
+		case p.peerCommit == "":
+			p.peerCommit = f.Com
+		case p.peerCommit != f.Com:
+			p.pairErr = errors.New("the peer sent a second, different commitment: pairing restarted on it, or a third party is answering; run `dmzctl ha pair` on both nodes again")
+			p.drop("changed commitment")
+			return false
+		}
+	case KindPairReveal:
+		nonce, err := hex.DecodeString(f.Nonce)
+		sh := pairing.Share{Pub: f.Pub, Nonce: nonce}
+		switch {
+		case p.peerCommit == "":
+			p.pairErr = errors.New("the peer revealed its key before it committed to it: refused (Q-HA-20)")
+			p.drop("reveal before commitment")
+			return false
+		case err != nil || !pairing.VerifyReveal(p.peerCommit, sh):
+			p.pairErr = errors.New("the peer's revealed key and nonce do not match its commitment: refused. Someone on the link is choosing keys to fake the code (Q-HA-20)")
+			p.drop("reveal does not match commitment")
+			return false
+		}
+		p.peerShare = &sh
+	}
+	return true
+}
 
 func (p *Path) drop(reason string) {
 	p.drops++
@@ -161,6 +239,13 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 			p.drop("replayed boot")
 			return false, false
 		}
+	}
+	if f.Kind == KindPairCommit || f.Kind == KindPairReveal {
+		if !p.handlePair(f) {
+			return false, false
+		}
+		p.haveBoot, p.peerNode, p.peerBoot, p.peerSeq, p.peerTS, p.peerLL = true, f.Node, f.Boot, f.Seq, f.TS, from
+		return true, false
 	}
 	if f.Kind == KindHello {
 		p.peerPub = f.Pub

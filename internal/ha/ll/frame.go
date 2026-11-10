@@ -27,6 +27,7 @@ import (
 	"strconv"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
 // Version is the frame version; a frame of another version is dropped.
@@ -36,6 +37,10 @@ const Version = 1
 const (
 	KindHello     = "hello"
 	KindHeartbeat = "hb"
+
+	// Pairing (Q-HA-20, R-SW-38): commit, then reveal. Only `dmzctl ha pair` sends them; a node that predates pairing version 2 drops both as an unknown kind.
+	KindPairCommit = "pc"
+	KindPairReveal = "pr"
 )
 
 // Frame is the datagram. Field order is the signing order (encoding/json emits struct order).
@@ -47,8 +52,11 @@ type Frame struct {
 	Iface string `json:"if"`
 	Boot  uint64 `json:"boot"`
 	Seq   uint64 `json:"seq"`
-	TS    int64  `json:"ts"`            // epoch seconds
-	Pub   string `json:"pub,omitempty"` // a hello advertises the sender's pair public key (Q-HA-10); only the hello, never state
+	TS    int64  `json:"ts"`              // epoch seconds
+	Pub   string `json:"pub,omitempty"`   // a hello advertises the sender's pair public key (Q-HA-10); only the hello, never state; a reveal carries it too
+	PV    int    `json:"pv,omitempty"`    // the pairing protocol version; pc and pr only (hello and heartbeat bytes stay what version 1 nodes sign)
+	Com   string `json:"com,omitempty"`   // pc: the commitment, hex SHA-256 (pairing.Commit)
+	Nonce string `json:"nonce,omitempty"` // pr: the nonce, hex, NonceLen bytes
 	Sig   string `json:"sig"`
 }
 
@@ -77,7 +85,13 @@ func Decode(key, b []byte) (Frame, error) {
 	if f.V != Version {
 		return Frame{}, errors.New("unsupported version " + strconv.Itoa(f.V))
 	}
-	if f.Kind != KindHello && f.Kind != KindHeartbeat {
+	switch f.Kind {
+	case KindHello, KindHeartbeat:
+	case KindPairCommit, KindPairReveal:
+		if f.PV != pairing.PairVersion {
+			return Frame{}, errors.New("unsupported pairing version " + strconv.Itoa(f.PV))
+		}
+	default:
 		return Frame{}, errors.New("unknown kind")
 	}
 	if !hmac.Equal([]byte(f.Sig), []byte(sign(key, f))) {

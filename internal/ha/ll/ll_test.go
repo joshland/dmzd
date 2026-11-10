@@ -301,54 +301,6 @@ func TestPath_QHA10_PinGatesKeyBearingState(t *testing.T) {
 	}
 }
 
-// fakeDisc answers every hello with the peer's hello after the first datagram.
-type fakeDisc struct {
-	peer  []byte
-	sent  int
-	queue [][]byte
-}
-
-func (f *fakeDisc) Send(to string, b []byte) error {
-	f.sent++
-	if f.peer != nil {
-		f.queue = append(f.queue, f.peer)
-	}
-	return nil
-}
-func (f *fakeDisc) Recv(d time.Duration) ([]byte, string, error) {
-	if len(f.queue) == 0 {
-		return nil, "", ErrTimeout
-	}
-	b := f.queue[0]
-	f.queue = f.queue[1:]
-	return b, "fe80::2", nil
-}
-func (f *fakeDisc) Close() error { return nil }
-
-func TestDiscover_QHA10_FindsThePeerKey(t *testing.T) {
-	now := func() time.Time { return time.Now() }
-	cfg := Config{Key: key, Node: "a", Pair: "51", Iface: "ha0", Boot: 1, Pub: "KEY-A", Interval: 2 * time.Millisecond, Now: now}
-	hello := func(pub string) []byte {
-		return NewPath(Config{Key: key, Node: "b", Pair: "51", Iface: "ha0", Boot: 2, Pub: pub, Now: now}).Hello()
-	}
-	got, err := Discover(&fakeDisc{peer: hello("KEY-B")}, cfg, time.Second)
-	if err != nil || got.Key != "KEY-B" || got.LL != "fe80::2" || got.Node != "b" {
-		t.Fatalf("%+v %v", got, err)
-	}
-	// a pin in the config does not hide a new key from a re-pair
-	pinned := cfg
-	pinned.Pin = "KEY-OLD"
-	if got, err = Discover(&fakeDisc{peer: hello("KEY-NEW")}, pinned, time.Second); err != nil || got.Key != "KEY-NEW" {
-		t.Fatalf("re-pair: %+v %v", got, err)
-	}
-	if _, err = Discover(&fakeDisc{}, cfg, 20*time.Millisecond); err == nil || !strings.Contains(err.Error(), "no peer answered") {
-		t.Errorf("silence: %v", err)
-	}
-	if _, err = Discover(&fakeDisc{peer: hello("")}, cfg, 20*time.Millisecond); err == nil || !strings.Contains(err.Error(), "no pair key") {
-		t.Errorf("keyless peer: %v", err)
-	}
-}
-
 // Q-HA-10: a pinned path whose peer now advertises another key is down, though its signed heartbeats still verify; the right key brings it back.
 func TestPath_QHA10_MismatchPathIsNotUp(t *testing.T) {
 	now := func() time.Time { return time.Unix(1_800_000_000, 0) }

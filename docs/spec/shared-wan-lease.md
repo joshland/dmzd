@@ -116,13 +116,19 @@ guard runs the heartbeat and `dmzctl ha pair` refuses without it (`link-local pa
 firewall rules and has no heartbeat.
 
 **R-SW-38** (built; TestPair_QHA10_ConfirmStoresThePinAndBothSidesShowTheSameCode, TestPair_QHA10_DeclineStoresNothing, TestPair_QHA10_RePairReplacesAndIsLogged,
-TestPair_QHA10_ConfigPeerKeyIsThePreSeed, TestPair_QHA10_ShowKeyAndRefusals, TestCode_QHA10_BothSidesDeriveTheSameCode, TestKeys_QHA10_PublicDerivationAndFingerprint, TestCheck_QHA10_PinStates,
+TestPair_QHA10_ConfigPeerKeyIsThePreSeed, TestPair_QHA10_ShowKeyAndRefusals, TestCode_RSW38_BothSidesDeriveTheSameCode, TestCommit_RSW38_ContractVectors, TestCode_RSW38_LabelsAreDomainSeparated, TestVerifyReveal_RSW38_TheCommitmentBinds,
+TestCode_RSW38_GrindingCannotChooseTheCode, TestPair_RSW38_AttackerAndOldPeerAreRefused, TestKeys_QHA10_PublicDerivationAndFingerprint, TestCheck_QHA10_PinStates,
 TestStore_QHA10_KeyAndPinFiles0600, TestHello_QHA10_AdvertisesPairKeyUnderTheMAC, TestPath_QHA10_PinGatesKeyBearingState, TestPath_QHA10_MismatchPathIsNotUp,
-TestPath_QHA10_RestartedPeerRelearnsTheKey, TestDiscover_QHA10_FindsThePeerKey, TestBootstrap_QHA10_RunsHaPairAroundTheGuardAndSecondRunSaysOk,
-TestBootstrap_QHA10_DeclinedCodeRefusesAndStillRestartsTheGuard; rig L2, L3; Q-HA-10) **Pairing: compare and confirm.** Each node has a pair key (X25519, the WireGuard text form,
+TestPath_QHA10_RestartedPeerRelearnsTheKey, TestDiscover_RSW38_CommitThenRevealFindsThePeerKey, TestDiscover_RSW38_RefusalsAndTheCommitmentBinds, TestHandle_RSW38_RevealBeforeCommitIsRefused, TestDecode_RSW38_PairingVersion,
+TestHandle_RSW38_ReplayedPairingFramesAreDropped, TestBootstrap_QHA10_RunsHaPairAroundTheGuardAndSecondRunSaysOk,
+TestBootstrap_QHA10_DeclinedCodeRefusesAndStillRestartsTheGuard; rig L2, L3; Q-HA-10, Q-HA-20) **Pairing: compare and confirm.** Each node has a pair key (X25519, the WireGuard text form,
 `/var/lib/dmz/ha/pair.key`, 0600, made on first use). `dmzctl ha pair` (on both nodes at about the same time; link-local mode with a shared WAN and a sync key of at least 32 bytes) finds
-the peer by a signed hello on the HA interface that advertises the peer's public key (waits up to `--timeout`, default 120 s), prints the peer's name and link-local address, both key
-fingerprints (`SHA256:` and the unpadded base64 of the key's SHA-256) and a six-digit code derived from both public keys (`"123 456"`), keeps announcing itself meanwhile, and asks `Does the
+the peer by a signed hello on the HA interface that advertises the peer's public key (waits up to `--timeout`, default 120 s) and runs the **commit-then-reveal exchange** (pairing protocol 2, Q-HA-20,
+[../contracts/ha-lease.md](../contracts/ha-lease.md) 3): each node sends `H(pub, nonce)` first and reveals `pub` and `nonce` only after it holds the peer's commitment; a reveal that does not open its
+commitment, a changed commitment or a reveal first fails the command at once with nothing pinned, and a peer that sends a key but no commitment (pairing protocol 1) is refused after the timeout, with no
+fallback (old and new nodes cannot pair; a pin made earlier stays valid). It then prints the peer's name and link-local address, both key
+fingerprints (`SHA256:` and the unpadded base64 of the key's SHA-256) and a six-digit code derived from **both public keys and both nonces** (`"123 456"`), which an attacker who can choose its key cannot
+steer to match the other console's code (one guess in 10^6 per attempt, where the version 1 code over the keys alone could be ground in about 2^20 tries), keeps announcing itself meanwhile, and asks `Does the
 other node show the same code (<code>)? Pin this peer? [y/N]`. Only a yes stores the peer's key as the pin (`/var/lib/dmz/ha/peer.json`, 0600, with the time, the code, the source
 `confirmed`, this node's key, the replaced key on a re-pair, and the peer's link-local address); a no stores nothing and fails. A re-pair that replaces a different pinned key warns first;
 an equal key is "already pinned"; an equal key at a new link-local address refreshes only the address. `ha.peer_key` in gateway.yml is the pre-seed and wins: an equal advertised key is pinned
@@ -132,6 +138,7 @@ question (automation only); `--show-key` prints this node's public key for `ha.p
 path `mismatch` (not up, even if heartbeats still verify) and logs `SECURITY: link-local path <if>: the peer advertises <fingerprint|no key> but <fingerprint> is pinned; hello refused (a
 re-pair is `dmzctl ha pair`, an admin decision)` for every refused hello. Key states per path: `unpinned` (no pin: the heartbeat works, no key-bearing state is accepted), `pinned`, `mismatch`,
 `silent` (pinned, no key seen yet). Only `pinned` allows key-bearing state (the overlay, R-SW-39).
+**Rig proof pending** for pairing protocol 2: block L2 (`dmzctl ha pair --yes` on both nodes, the same code) has not run on the new build.
 
 **R-SW-39** (built, gap; TestLinkOverlay_QHA9_Golden, TestLinkOverlay_QHA9_InnerULAByRole, TestLinkOverlay_QHA9_NotCreatedUnpinnedOrOptedOut, TestAttach_QHA10_OnlyAPinnedPeerWithAnLLAddressActivates;
 rig L8; Q-HA-9, Q-HA-10) **The overlay over link-local.** In the link-local mode with `ha.link.overlay` not `false`, and only when this node has its pair key and a stored pin that carries the
@@ -163,6 +170,7 @@ check` (the pre-adoption host check) does not look at it.
 | frame version | 1 | path |
 | overlay | interface `wgha0`, UDP 51910, keepalive 5 s, inner /126 by role | render |
 | pair files | `/var/lib/dmz/ha/pair.key` (0600), `/var/lib/dmz/ha/peer.json` (0600), `/var/lib/dmz/ha/pair.log` (0600) | `dmzctl ha pair` |
-| pair code | six digits, `SHA-256("dmzd-ha-pair-code\n" + sorted key 1 + "\n" + sorted key 2)`, first 4 bytes big-endian mod 1000000 | `internal/ha/pairing` |
+| pairing protocol | version 2: commitment `SHA-256("dmzd-ha-pair-commit\n" + pub + "\n" + hex(nonce))`, nonce 32 bytes | `internal/ha/pairing`, `internal/ha/ll` |
+| pair code | six digits, `SHA-256("dmzd-ha-pair-code-2\n" + s1 + "\n" + s2)` over the two sorted `pub + "\n" + hex(nonce)` strings, first 4 bytes big-endian mod 1000000 | `internal/ha/pairing` |
 
 Requirement ids R-SW-34 and R-SW-35 are in [shared-wan.md](shared-wan.md) (11.15).

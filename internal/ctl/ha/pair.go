@@ -25,7 +25,7 @@ import (
 )
 
 // `dmzctl ha pair` (Q-HA-10, option B; docs/design/ha-linklocal.md step 6): compare and confirm. Both nodes run it. Each finds the other by a hello on the HA
-// link, prints both key fingerprints and a six-digit code derived from both public keys, and asks the admin to check that the other console shows the same code.
+// link, prints both key fingerprints and a six-digit code derived from both public keys and both nonces (commit then reveal, R-SW-38), and asks the admin to check that the other console shows the same code.
 // A yes stores the peer's key as the pin (/var/lib/dmz/ha/peer.json). The same command re-pairs (new NIC, new keys) and the change is logged.
 
 // OpenLL opens the link-local transport of an interface; tests replace it.
@@ -85,7 +85,12 @@ func runPair(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Failf("cannot open the link-local socket on %s: %v", iface, err)
 	}
-	cfg := ll.Config{Key: syncKey, Node: m.Hostname, Pair: fmt.Sprint(m.Ha.Vrid), Iface: iface, Pub: pub, Boot: uint64(c.Now().UnixNano())}
+	nonce, err := pairing.NewNonce(PairRand) // R-SW-38: fresh for every run, never stored
+	if err != nil {
+		_ = tr.Close()
+		return c.Fail(err)
+	}
+	cfg := ll.Config{Key: syncKey, Node: m.Hostname, Pair: fmt.Sprint(m.Ha.Vrid), Iface: iface, Pub: pub, Nonce: nonce, Boot: uint64(c.Now().UnixNano())}
 	c.Printf("looking for the peer on %s (up to %d s)...\n", iface, a.Int("timeout"))
 	peer, err := ll.Discover(tr, cfg, time.Duration(a.Int("timeout"))*time.Second)
 	if err != nil {
@@ -98,11 +103,12 @@ func runPair(c *cli.Ctx, a *cli.Args) int {
 	go func() { ll.Announce(actx, tr, cfg); close(done) }()
 	defer func() { stop(); <-done; _ = tr.Close() }()
 
-	return confirmPin(c, a, m, pub, peer, stored)
+	return confirmPin(c, a, m, pairing.Share{Pub: pub, Nonce: nonce}, peer, stored)
 }
 
-func confirmPin(c *cli.Ctx, a *cli.Args, m *model.Model, pub string, peer ll.Peer, stored *pairing.Pin) int {
-	code := pairing.Code(pub, peer.Key)
+func confirmPin(c *cli.Ctx, a *cli.Args, m *model.Model, own pairing.Share, peer ll.Peer, stored *pairing.Pin) int {
+	pub := own.Pub
+	code := pairing.Code(own, peer.Share)
 	c.Printf("peer          %s (%s)\n", peer.Node, peer.LL)
 	c.Printf("peer key      %s\n", pairing.Fingerprint(peer.Key))
 	c.Printf("this node key %s\n", pairing.Fingerprint(pub))

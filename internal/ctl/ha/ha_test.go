@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll/llsim"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,12 +22,14 @@ import (
 )
 
 type env struct {
-	t        *testing.T
-	root     string
-	cfg      string
-	out, err *bytes.Buffer
-	run      *apply.FakeRunner
-	frozen   time.Time // when set, the commands run at this time: a test that writes `now` into a status file must not depend on the second changing under it
+	t         *testing.T
+	root      string
+	cfg       string
+	out, err  *bytes.Buffer
+	run       *apply.FakeRunner
+	peer      *llsim.Peer       // the scripted peer of the last `ha pair` (pair_test.go)
+	peerTweak func(*llsim.Peer) // set before e.pair to make the peer misbehave
+	frozen    time.Time         // when set, the commands run at this time: a test that writes `now` into a status file must not depend on the second changing under it
 }
 
 // freeze makes the commands of this env see `now` as the current time.

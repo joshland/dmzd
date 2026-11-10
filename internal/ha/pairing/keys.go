@@ -7,21 +7,19 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // The pair key and the pin (Q-HA-10, option B). Each node has a WireGuard-style X25519 key pair for the pair (private key 0600 under /var/lib/dmz/ha/).
-// The link-local hello advertises the public key. `dmzctl ha pair` shows both fingerprints and a short code derived from both public keys; the admin
+// The link-local hello advertises the public key. `dmzctl ha pair` shows both fingerprints and a short code derived from both keys and both nonces (commit.go); the admin
 // confirms the same code on both consoles and the peer's public key is stored as the pin. Keys are base64 (the WireGuard text form, 44 characters).
 
 // KeyLen is the length of an X25519 key in bytes.
@@ -65,21 +63,9 @@ func Fingerprint(pub string) string {
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(h[:])
 }
 
-// CodeLabel domain-separates the confirmation code from every other hash of a key.
+// CodeLabel is the label of the version 1 code (a hash of the two keys alone). It is kept only so that a test can show a version 1 code never equals a
+// version 2 code; nothing computes it (Q-HA-20: version 1 is gone, see CodeLabelV2 in commit.go).
 const CodeLabel = "dmzd-ha-pair-code\n"
-
-// Code is the six-digit confirmation code of two public keys, shown as "123 456". Both nodes compute the same code because the keys are put in sorted
-// order first; a different key on either side (a wrong neighbour on the link) gives a different code. Invalid input gives "".
-func Code(a, b string) string {
-	if !ValidPublicKey(a) || !ValidPublicKey(b) {
-		return ""
-	}
-	k := []string{a, b}
-	sort.Strings(k)
-	h := sha256.Sum256([]byte(CodeLabel + k[0] + "\n" + k[1]))
-	n := binary.BigEndian.Uint32(h[:4]) % 1000000
-	return fmt.Sprintf("%03d %03d", n/1000, n%1000)
-}
 
 // Pin is the stored decision: the peer's public key, when it was confirmed and how.
 type Pin struct {

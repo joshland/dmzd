@@ -52,5 +52,6 @@ Commit then reveal. Each node sends H(pub ‖ nonce) first and reveals pub and n
 ## Actions
 
 - [x] The owner picks (option A, 2026-11-10).
-- [ ] Spec: the pairing requirement in shared-wan-lease.md (link-local transport and pairing); the protocol version (Q-HA-19).
-- [ ] Tests: a grinding attacker cannot match the code (a test that the commitment binds); rig N block (pairing).
+- [x] Spec: R-SW-38 in shared-wan-lease.md and the contract docs/contracts/ha-lease.md (pairing protocol version 2, with a test vector), 1.33.5. The protocol version is the pairing version in the frame (`pv`); Q-HA-19's N/N-1 window (A-3) does not cover pairing: both nodes need version 2 to pair.
+- [x] Tests: `TestCode_RSW38_GrindingCannotChooseTheCode`, `TestVerifyReveal_RSW38_TheCommitmentBinds`, `TestDiscover_RSW38_RefusalsAndTheCommitmentBinds`, `TestPair_RSW38_AttackerAndOldPeerAreRefused` (1.33.5).
+- [ ] Rig proof pending: rig block L2 (`tests/rig/suite_l.py`, `dmzctl ha pair --yes` on both nodes, same code) runs the new exchange unchanged (the output line `code  ddd ddd` is as before); it has not been run on the new build. No rig-side code change was needed.

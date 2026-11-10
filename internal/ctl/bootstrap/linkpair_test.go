@@ -8,33 +8,16 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	hactl "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll/llsim"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
 const llSync = "0123456789abcdef0123456789abcdef"
-
-type llFake struct {
-	hello []byte
-	q     [][]byte
-}
-
-func (f *llFake) Send(string, []byte) error { f.q = append(f.q, f.hello); return nil }
-func (f *llFake) Recv(time.Duration) ([]byte, string, error) {
-	if len(f.q) == 0 {
-		time.Sleep(time.Millisecond)
-		return nil, "", ll.ErrTimeout
-	}
-	b := f.q[0]
-	f.q = f.q[1:]
-	return b, "fe80::2", nil
-}
-func (f *llFake) Close() error { return nil }
 
 // guardRun answers the guard unit as active until it is stopped, and logs the calls.
 type guardRun struct {
@@ -73,10 +56,12 @@ func linkLocalPrimary(t *testing.T) (*node, *guardRun) {
 func TestBootstrap_QHA10_RunsHaPairAroundTheGuardAndSecondRunSaysOk(t *testing.T) {
 	n, g := linkLocalPrimary(t)
 	_, peerPub, _ := pairing.NewKey(rand.New(rand.NewSource(42)))
-	hello := ll.NewPath(ll.Config{Key: []byte(llSync), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Now: time.Now}).Hello()
+	peerNonce, _ := pairing.NewNonce(rand.New(rand.NewSource(43)))
 	oldOpen, oldRand := hactl.OpenLL, hactl.PairRand
 	t.Cleanup(func() { hactl.OpenLL, hactl.PairRand = oldOpen, oldRand })
-	hactl.OpenLL = func(string) (ll.Transport, error) { return &llFake{hello: hello}, nil }
+	hactl.OpenLL = func(string) (ll.Transport, error) {
+		return llsim.New(ll.Config{Key: []byte(llSync), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Nonce: peerNonce}), nil
+	}
 	hactl.PairRand = rand.New(rand.NewSource(7))
 	c := n.ctx("y\n")
 	c.Runner = g
@@ -109,10 +94,12 @@ func TestBootstrap_QHA10_RunsHaPairAroundTheGuardAndSecondRunSaysOk(t *testing.T
 func TestBootstrap_QHA10_DeclinedCodeRefusesAndStillRestartsTheGuard(t *testing.T) {
 	n, g := linkLocalPrimary(t)
 	_, peerPub, _ := pairing.NewKey(rand.New(rand.NewSource(42)))
-	hello := ll.NewPath(ll.Config{Key: []byte(llSync), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Now: time.Now}).Hello()
+	peerNonce, _ := pairing.NewNonce(rand.New(rand.NewSource(43)))
 	oldOpen, oldRand := hactl.OpenLL, hactl.PairRand
 	t.Cleanup(func() { hactl.OpenLL, hactl.PairRand = oldOpen, oldRand })
-	hactl.OpenLL = func(string) (ll.Transport, error) { return &llFake{hello: hello}, nil }
+	hactl.OpenLL = func(string) (ll.Transport, error) {
+		return llsim.New(ll.Config{Key: []byte(llSync), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Nonce: peerNonce}), nil
+	}
 	hactl.PairRand = rand.New(rand.NewSource(7))
 	c := n.ctx("n\n")
 	c.Runner = g

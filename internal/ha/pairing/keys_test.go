@@ -6,7 +6,6 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
 )
 
@@ -17,40 +16,6 @@ func detKey(t *testing.T, seed int64) (priv, pub string) {
 		t.Fatal(err)
 	}
 	return priv, pub
-}
-
-func TestCode_QHA10_BothSidesDeriveTheSameCode(t *testing.T) {
-	_, a := detKey(t, 1)
-	_, b := detKey(t, 2)
-	_, c := detKey(t, 3)
-	re := regexp.MustCompile(`^\d{3} \d{3}$`)
-	for _, tc := range []struct {
-		name           string
-		x1, x2, y1, y2 string
-		same           bool
-	}{
-		{"a-b seen from both sides", a, b, b, a, true},
-		{"same keys, same call", a, b, a, b, true},
-		{"a wrong neighbour shows another code", a, b, a, c, false},
-		{"either key changed", a, b, c, b, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c1, c2 := Code(tc.x1, tc.x2), Code(tc.y1, tc.y2)
-			if !re.MatchString(c1) || !re.MatchString(c2) {
-				t.Fatalf("codes %q %q", c1, c2)
-			}
-			if (c1 == c2) != tc.same {
-				t.Errorf("%q vs %q, same=%v", c1, c2, tc.same)
-			}
-		})
-	}
-	if Code("junk", a) != "" || Code(a, "") != "" {
-		t.Error("an invalid key gives no code")
-	}
-	// the derivation is pinned: a change of the construction would split a pair of different versions
-	if got := Code(a, b); got != Code(b, a) || got == "" {
-		t.Errorf("order dependent: %q %q", got, Code(b, a))
-	}
 }
 
 func TestKeys_QHA10_PublicDerivationAndFingerprint(t *testing.T) {

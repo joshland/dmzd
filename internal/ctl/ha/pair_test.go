@@ -13,33 +13,21 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll/llsim"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
 const syncKey = "0123456789abcdef0123456789abcdef"
 
-// fakeLink is the HA link as the pair command sees it: whatever it sends is answered by the scripted peer's hello.
-type fakeLink struct {
-	hello []byte
-	q     [][]byte
-}
+// silentLink is a link with nobody on it.
+type silentLink struct{}
 
-func (f *fakeLink) Send(to string, b []byte) error {
-	if f.hello != nil {
-		f.q = append(f.q, f.hello)
-	}
-	return nil
+func (silentLink) Send(string, []byte) error { return nil }
+func (silentLink) Recv(time.Duration) ([]byte, string, error) {
+	time.Sleep(time.Millisecond)
+	return nil, "", ll.ErrTimeout
 }
-func (f *fakeLink) Recv(d time.Duration) ([]byte, string, error) {
-	if len(f.q) == 0 {
-		time.Sleep(time.Millisecond)
-		return nil, "", ll.ErrTimeout
-	}
-	b := f.q[0]
-	f.q = f.q[1:]
-	return b, "fe80::2", nil
-}
-func (f *fakeLink) Close() error { return nil }
+func (silentLink) Close() error { return nil }
 
 // pairEnv is a link-local shared-ha node with its sync key, a peer whose key is peerPub, and the fake link.
 func pairEnv(t *testing.T, peerKeyYAML string) (e *env, peerPub string) {
@@ -59,9 +47,15 @@ func pairEnv(t *testing.T, peerKeyYAML string) (e *env, peerPub string) {
 func (e *env) pair(t *testing.T, peerPub, stdin string, args ...string) int {
 	t.Helper()
 	now := func() time.Time { return time.Now() }
-	link := &fakeLink{}
+	var link ll.Transport = silentLink{}
+	e.peer = nil
 	if peerPub != "" {
-		link.hello = ll.NewPath(ll.Config{Key: []byte(syncKey), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Now: now}).Hello()
+		nonce, _ := pairing.NewNonce(rand.New(rand.NewSource(43)))
+		e.peer = llsim.New(ll.Config{Key: []byte(syncKey), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Nonce: nonce, Now: now})
+		if e.peerTweak != nil {
+			e.peerTweak(e.peer)
+		}
+		link = e.peer
 	}
 	OpenLL = func(string) (ll.Transport, error) { return link, nil }
 	PairRand = rand.New(rand.NewSource(7))
@@ -82,7 +76,13 @@ func TestPair_QHA10_ConfirmStoresThePinAndBothSidesShowTheSameCode(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := pairing.Code(peerPub, localPub) // the peer computes it with the keys the other way round
+	// the peer computes the code from its own share and the share it received from this node: the same six digits (R-SW-38)
+	peerSeen, ok := e.peer.Path.PeerShare()
+	if !ok || peerSeen.Pub != localPub {
+		t.Fatalf("the peer did not receive this node's reveal: %+v %v", peerSeen, ok)
+	}
+	peerNonce, _ := pairing.NewNonce(rand.New(rand.NewSource(43)))
+	want := pairing.Code(pairing.Share{Pub: peerPub, Nonce: peerNonce}, peerSeen)
 	for _, s := range []string{"code          " + want, "peer key      " + pairing.Fingerprint(peerPub), "pinned."} {
 		if !strings.Contains(e.out.String(), s) {
 			t.Errorf("output lacks %q:\n%s", s, e.out)
@@ -100,6 +100,35 @@ func TestPair_QHA10_ConfirmStoresThePinAndBothSidesShowTheSameCode(t *testing.T)
 	// the same peer again: nothing to do, nothing asked
 	if rc := e.pair(t, peerPub, ""); rc != 0 || !strings.Contains(e.out.String(), "already pinned") {
 		t.Errorf("repeat: rc %d\n%s", rc, e.out)
+	}
+}
+
+// R-SW-38, Q-HA-20: a peer that reveals another key than it committed to (a key ground to fake the code), a peer of pairing protocol 1 and a peer that
+// never reveals are all refused, and nothing is pinned.
+func TestPair_RSW38_AttackerAndOldPeerAreRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		tweak func(*llsim.Peer)
+		want  string
+	}{
+		{"reveal does not open the commitment", func(p *llsim.Peer) {
+			_, other, _ := pairing.NewKey(rand.New(rand.NewSource(77)))
+			n, _ := pairing.NewNonce(rand.New(rand.NewSource(78)))
+			p.Reveal = ll.NewPath(ll.Config{Key: []byte(syncKey), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 6, Pub: other, Nonce: n, Now: time.Now})
+		}, "do not match its commitment"},
+		{"pairing protocol 1 peer", func(p *llsim.Peer) { p.Old = true }, "pairing protocol 1"},
+		{"never reveals", func(p *llsim.Peer) { p.Silent = true }, "never revealed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, peerPub := pairEnv(t, "")
+			e.peerTweak = tc.tweak
+			if rc := e.pair(t, peerPub, "y\n", "--timeout", "1"); rc != 1 || !strings.Contains(e.err.String(), tc.want) {
+				t.Fatalf("rc %d\n%s%s", rc, e.out, e.err)
+			}
+			if pairing.LoadPin(e.root+"/var/lib/dmz/ha/peer.json") != nil {
+				t.Error("a pin was stored")
+			}
+		})
 	}
 }
 
