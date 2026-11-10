@@ -47,6 +47,19 @@ Goal: nothing leaks or drifts over days. One DUT pair in HA with a steady, modes
   resolver memory, DHCP lease count, HA state (no flap), WAN and LAN packet loss.
 - Pass: RSS growth under 5 % after the first hour (a process may also grow up to 2 MB: conntrackd's cache warms up), fd and goroutine counts flat, zero HA flaps, zero failed applies, loss under 0.1 %.
 
+### Reading a soak
+
+Phase S (`tests/rig/suite_s.py`) has each DUT sample every 30 s (`tests/rig/stress.py sample_once`) into `stress-<node>.csv` in the rig's state directory: per daemon RSS (kB),
+fds, cumulative CPU ticks (`cpu_<name>`, utime+stime) and threads (`thr_<name>`), plus load average, NIC byte totals, memory, swap, conntrack, HA state and nft size.
+The file stays on the node, so at the end the job log carries it verbatim between the lines `--- samples-csv BEGIN <node>` and `--- samples-csv END <node>`,
+after `--- soak verdict <node>` (JSON) and `--- samples <node>: N rows`. To report on a finished run:
+
+    python3 tests/rig/ci_logs.py fetch <run> --out DIR
+    python3 tools/soak_report.py DIR/run-<run> [--out report.md] [--svg charts/]
+
+The report gives per node RSS, fd, CPU, thread, memory, conntrack, HA-change and S.* verdict tables with sparklines; two runs or nodes add a comparison table;
+`--svg` writes standalone line charts (RSS, CPU %, conntrack, memory available).
+
 ## Torture (tier 5)
 
 cliw (the internet) and cli1 (the LAN, over the trunk NIC) are the endpoints; hosta is the DUT. All run as tagged traffic on VLAN 10 and 20.
