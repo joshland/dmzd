@@ -1,34 +1,41 @@
-# Alert catalogue: additions made in dmzd
+# Alert catalogue
 
-The catalogue of record is `../dmz-formula/docs/PLATFORM-ALERTING.md` section 5. The ids below were created in dmzd (1.14.1) and are not yet in that file. They
-belong in its section 5.2 (HA and the shared WAN), in the same columns, once the owner says the formula's copy may change. Until then `dmzctl doctor` is the
-only place that raises them.
+The catalogue of record: every `AL-*` id that dmzd's code raises, in `dmzd` (the alert engine, `internal/alerts`) or in `dmzctl doctor`
+(`internal/ctl/doctor`). `TestCatalogue_ListsEveryAlertIdInCode` (internal/alerts) extracts the ids from the non-test Go code and fails when one
+is missing from the table below, so a new id is added here in the same commit that raises it. The requirement ids are in [spec/](spec/); how alerts are
+exported (`dmz_alert_firing`, `dmzctl alerts`, Alertmanager) is in [OBSERVABILITY.md](OBSERVABILITY.md); the HA ones are described for operators in
+[HA-SETUP.md](HA-SETUP.md).
 
-| id | class | severity | condition | for | handling |
-|---|---|---|---|---|---|
-| AL-WG-1 | problem | critical | a tunnel's private key is missing (`/etc/dmz/wg/<tunnel>/private.key`): the tunnel cannot come up | 0 | restore the key from the HA peer (`dmzctl bootstrap --join`) or make a new one with `dmzctl vpn key` on the node that owns the tunnel |
-| AL-WG-2 | problem | critical | a tunnel's private key is not mode 0600: other users on the node can read it | 0 | `chmod 0600` and `chown root:root` the file, then check nothing else has read it (a key that was readable may be compromised) |
-| AL-WG-3 | problem | warning | a tunnel's public key is missing (`public.key`): the peers cannot be given it | 0 | recreate it from the private key (`wg pubkey`) and check it against the peer |
-| AL-SYS-1 | problem | critical | a `sysctl.dangerous` key that overrides a core feature (Q-CFG-4 rule 3) is in effect | 0 | remove the key from `sysctl.dangerous`, or accept the risk knowingly; the subject is the key |
+Class: a *problem* resolves by itself when the condition goes away; a *defect* is a bug or a broken invariant and stays until acknowledged. `for` is the
+hold: the condition must last that long before the alert fires. "Engine" means raised on every collection by the daemon (`dmzctl alerts`, the metrics and
+the journal show it); "doctor" means `dmzctl doctor` raises it (a defect finding exits 2, a warning exits 1).
 
-The daemon's alert engine raises AL-SYS-1 and AL-WG-1 to 3 on every collection (`internal/api/keys.go` keyRule), so they show in `dmzctl alerts`, the metrics
-(`dmz_alert_firing`) and the journal. `dmzctl doctor` runs the same conditions (`internal/alerts/keys.go`): AL-WG-1 and 2 are defects (exit 2), AL-WG-3 and AL-HA-11 are warnings (exit 1).
+| id | class | severity | condition | for | requirement | handled in | what to do |
+|---|---|---|---|---|---|---|---|
+| AL-SVC-1 | problem | critical | a service dmzd manages is not active (`dmz_service_active` is 0); the subject is the unit | 10 s | R-APPLY-24 | engine, `alerts.ServiceDown` | `journalctl -u <unit>`; `dmzctl apply` converges the unit again |
+| AL-WAN-1 | problem | critical | the WAN interface is gone or has no carrier | 5 s | | engine, `alerts.WANLink` | cable, upstream device, or the interface name in the config |
+| AL-CT-1 | problem | warning | the connection tracking table is over 80 % full; new connections are dropped when it is full | 60 s | | engine, `alerts.ConntrackFull` | raise `nf_conntrack_max` (a `sysctl` key) or find the flood |
+| AL-HA-2 | defect | (doctor, exit 2) | the HA link is broken but the peer is alive on another path: guard phase `link_down`, this node holds and does not contest the VIP | 0 | R-SW-9 | doctor (`ha.guard`) | repair the HA link |
+| AL-HA-6 | defect | critical | the `ha_leak` counter rose: HA signalling tried to leave on the shared WAN and was dropped | 0 | R-SW-2 | engine, `alerts.HALeak` | a bug in the ruleset or a mis-set `ha.link`; report it with the plan |
+| AL-HA-11 | problem | warning | a tunnel's public key differs from the HA peer's, or the peer does not have it | 60 s | Q-HA-8 | engine (`alerts.HAKeyConds`), doctor | the admin fixes the key by hand (`dmzctl vpn key`, the key sync) |
+| AL-HA-14 | defect | (doctor, exit 2) | a shared LAN zone key (`dhcp`, `domain`, `dns`, `to_local`, `to_wan`, `ipv6.ra`) differs from the HA peer's | 0 | Q-HA-11 | doctor (`ha.zones <zone>`) | make them equal: push the sync from the node that is right |
+| AL-HA-15 | problem | warning | a shared section (`firewall`, `vpn`, `dns`, `monitor`, `performance`) differs from the peer's; not raised while `dmzctl ha sync off` | 3 min | Q-HA-12 | engine (`alerts.HADriftConds`), doctor as a defect (`ha.drift <section>`) | push the sync from the node that is right |
+| AL-HA-16 | problem | warning | the last config push or key sync to the peer failed; the reason is the message the failure was recorded with; not raised while sync is off | 0 | Q-HA-12 | engine (`alerts.SyncFailConds`), doctor as a defect (`ha.sync <kind>`) | the message says what was expected, what happened and what to do |
+| AL-HA-20 | problem | critical | this node is in VRRP state FAULT and carries no traffic | 5 s | | engine, `alerts.HAFault`; doctor (`ha.vrrp`) | `journalctl -u keepalived`; check the tracked interfaces |
+| AL-APPLY-1 | problem | warning | an applied configuration is unconfirmed and rolls back in under 60 s | 0 | R-APPLY-52 | engine, `alerts.ApplyExpiring` | `dmzctl confirm`, or let it roll back |
+| AL-APPLY-2 | problem | critical | the state of an earlier apply is unreadable, so applies are refused | 0 | R-APPLY-55 | engine, `alerts.ApplyStateCorrupt` | see the journal for the file; remove `pending.json` and `snapshot.json` in `/var/lib/dmz/apply`, restart dmzd |
+| AL-WG-1 | problem | critical | a tunnel's private key is missing (`/etc/dmz/wg/<tunnel>/private.key`): the tunnel cannot come up | 0 | | engine (`alerts.WGKeyConds`), doctor defect | restore the key from the HA peer (`dmzctl bootstrap --join`) or make a new one with `dmzctl vpn key` on the node that owns the tunnel |
+| AL-WG-2 | problem | critical | a tunnel's private key is not mode 0600 | 0 | | engine, doctor defect | `chmod 0600` and `chown root:root`; a key that was readable may be compromised |
+| AL-WG-3 | problem | warning | a tunnel's public key is missing (`public.key`) | 0 | | engine, doctor warning | recreate it from the private key (`wg pubkey`) and check it against the peer |
+| AL-SYS-1 | problem | critical | a `sysctl.dangerous` key that overrides a core feature is in effect; the subject is the key | 0 | Q-CFG-4 | engine, `alerts.SysctlConds` | remove the key from `sysctl.dangerous`, or accept the risk knowingly |
 
-AL-HA-11 is raised by the engine on an HA node whose peer answers, after its 60 s hold, from the peer's public-key digests (cached for 60 s).
+## Settled
 
-## Severities settled (owner, 2026-11-02)
-
-- **AL-HA-11** is a warning-severity problem with a 60 s hold, in the engine and in `dmzctl doctor` (exit 1). The admin still fixes the key by hand.
-- **AL-WG-1 and AL-WG-2** are critical, and `dmzctl doctor` exits 2 for them.
-- **AL-WG-3** is a warning (exit 1).
-
-## Configuration drift and failing sync (Q-HA-12, 2026-11-09)
-
-- **AL-HA-15** (warning problem, 3 min hold, `internal/alerts/hasync.go`): a shared section (`firewall`, `vpn`, `dns`, `monitor`, `performance`) differs from the HA peer's. Raised by the engine on an HA node whose peer answers (peer digests cached for 60 s) and by
-  `dmzctl doctor` as a defect (`ha.drift <section>`, exit 2). The zone keys inside the `lan` sections keep AL-HA-14 (doctor). The nodes are meant to be entirely compatible; a stepped migration or an A/B test switches sync off first.
-- **AL-HA-16** (warning problem, no hold): the last push or key sync failed; the reason is the clear message the failure was recorded with (what this node expected, what happened, what to do). In the engine and in `dmzctl doctor` (`ha.sync <kind>`, defect).
-- **While sync is switched off** (`dmzctl ha sync off`) neither is raised: the difference is intended, and the doctor and `dmzctl ha status` say so with who, when and why. Other state that must stay equal can join the same mechanism.
+- AL-HA-11 is a warning-severity problem with a 60 s hold (owner, 2026-11-02); AL-WG-1 and AL-WG-2 are critical (doctor exit 2), AL-WG-3 is a warning (exit 1).
+- While sync is switched off (`dmzctl ha sync off`) neither AL-HA-15 nor AL-HA-16 is raised: the difference is intended, and the doctor and `dmzctl ha status` say so with who, when and why.
+- AL-HA-11 and AL-HA-15 read the peer's digests from a cache (60 s); a peer that cannot be asked gives no condition (the doctor warns).
 
 ## Still to settle
 
-- **ha.secret and ha.sync-key** are checked by doctor for mode and presence, but have no alert id yet. They need one (a suggestion: AL-HA-14, the same shape as AL-WG-1 and 2).
+- `ha.secret` and `ha.sync-key` are checked by the doctor for mode and presence, but have no alert id yet (a suggestion: the same shape as AL-WG-1 and AL-WG-2).
+- Not built: alerts for the witness and the lease, flapping detection, a lost routing neighbour (design/bird-routing.md B10), push channels (see OBSERVABILITY.md).
