@@ -424,18 +424,18 @@ Part A does (`networkctl reload`, R-APPLY-15 to 21); netlink is used only to rea
 
 **R-APPLY-49** (not built; gap: the CLI's in-process engine is a second path, now locked (R-APPLY-54) and refused under a pending apply (R-APPLY-56); the move to the socket waits for Q-APPLY-10) Every change shall go through validate, plan, apply, confirm, in every client. Validate is R-APPLY-4.
 
-**R-APPLY-50** (not built) Plan: a structured diff of desired against observed state, per module, with a derived list of effects in plain
+**R-APPLY-50** (built; TestBlockedPlanShowsTheCut_RAPPLY50, TestPlanHash_RAPPLY51) Plan: a structured diff of desired against observed state, per module, with a derived list of effects in plain
 words (addresses removed, rules that open or close a port, sessions that would be cut, peers affected). Making a plan changes nothing
 (`POST /v1/plan`). At parity the diff contains at least every action Part A would take for the same input and host: files installed, changed
 (with diff, secrets masked) or removed, handlers that would run, services enabled, disabled, started or stopped, virtual links dropped (with the
 R-APPLY-15 reason and the R-APPLY-16 block), packages to install.
 
-**R-APPLY-51** (not built) Plans are content-addressed: apply refuses a plan whose base state changed since the plan was made.
+**R-APPLY-51** (built; TestPlanHash_RAPPLY51, TestStalePlanRefused_RAPPLY51) Plans are content-addressed: apply refuses a plan whose base state changed since the plan was made.
 
-**R-APPLY-52** (not built) Apply (`POST /v1/apply`) applies a plan with the semantics of Part A and arms a rollback (dead-man) timer; the
+**R-APPLY-52** (built; TestApplyConfirm_RAPPLY52_53, TestFailedApplyRollsBack_RAPPLY52, TestRollbackUnitStates_RAPPLY52) Apply (`POST /v1/apply`) applies a plan with the semantics of Part A and arms a rollback (dead-man) timer; the
 pre-apply state is snapshotted first. Diagnostics of a failure are collected before a rollback.
 
-**R-APPLY-53** (not built) Confirm (`POST /v1/confirm`) cancels the timer. When the timer expires unconfirmed, dmzd rolls back to the snapshot.
+**R-APPLY-53** (built; TestApplyConfirm_RAPPLY52_53, TestRollbackOnTimeout_RAPPLY53) Confirm (`POST /v1/confirm`) cancels the timer. When the timer expires unconfirmed, dmzd rolls back to the snapshot.
 
 **R-APPLY-54** (built; TestApply_RAPPLY54_TwoConcurrentAppliesOneWins, TestApply_RAPPLY54_TheLockExcludesEngineAndManager; report-06) **One apply at a time.** An apply and a rollback shall hold the exclusive `flock` on `/run/dmz/apply.lock` for their whole run, in the daemon's Manager and in the engine of an in-process run alike (the CLI), so that they exclude each other. An apply that finds the lock held is refused with `another apply is running (the apply lock is held); wait for it` (`BusyError`) and changes nothing; the Manager takes the lock before its pending check, so of two concurrent applies exactly one runs and the other gets `BusyError` or, once the first waits for its confirm, `PendingError`. A rollback (timer or boot) waits for the lock. A check run (`--check`) changes nothing and takes no lock.
 
