@@ -233,13 +233,13 @@ Recorded so they are not raised again without new reasons:
 
 | Item | Bucket | Status |
 |---|---|---|
-| S-1 | Phase 0 | done in 1.32.1 (36c070c); rig proof pending |
-| S-3 | Phase 0 | done in 1.32.5; rig proof pending |
+| S-1 | Phase 0 | done in 1.32.1 (36c070c); rig proof: run 197 (rig-sa-suite W L N, build d5f0dba / 1.33.0, 459 PASS 0 FAIL 2 SKIP by design) |
+| S-3 | Phase 0 | done in 1.32.5; rig proof: run 197 (the sync channel v2 through every pivot, takeback and restart of phases W and L) |
 | S-5 (cap, 413) | Phase 0 | done in 1.32.6 (the alias refusal waits for Q-CFG-7's spec step) |
 | S-10 | Phase 0 | done in 1.32.7 |
 | S-11 | Phase 0 | done in 1.32.8 |
 | S-13 | Phase 0 | done in 1.32.9 (vpnrun, `dmzctl secret` and the host probes are not moved; named in R-SEC-38) |
-| A-1 | Phase 0 | done in 1.33.0 (lock, durable state, pending refusal, the CLI through the daemon: Q-APPLY-10 = A); rig proof pending |
+| A-1 | Phase 0 | done in 1.33.0 (lock, durable state, pending refusal, the CLI through the daemon: Q-APPLY-10 = A); rig proof: run 194 (rollback timer, in-process path, 11 PASS 0 FAIL); a rig block for the daemon-path apply, confirm and rollback is still to write |
 | A-6 | Phase 0 | done (bullets 1 to 8); R-API, R-OVL, R-ALERT were written fresh from code and tests, review them |
 | S-9, S-12, S-14 | Phase 1 | open |
 | A-4a, A-4b, A-7 | Phase 1 | open |

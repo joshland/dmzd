@@ -1,6 +1,6 @@
 # report-04: the peer's lease env is sourced as root shell on the active node
 
-- **Status:** fixed in dmzd 1.32.1 (rig proof pending: Phase 0 milestone)
+- **Status:** fixed in dmzd 1.32.1 (rig proof: run 197, phases W L N on a shared-WAN pair, 2026-11-10)
 - **Found:** 2026-11-09, security review ([review/RECOMMENDATIONS-2026-11-09.md](../docs/review/RECOMMENDATIONS-2026-11-09.md) S-1)
 - **Area:** shared-WAN HA guard (`internal/ha`), rendered `wan.sh`
 - **Requirements:** R-SW-41 (new); contract ha-guard 3.1 (`GET /lease`) and 3.5

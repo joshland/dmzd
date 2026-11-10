@@ -1,6 +1,6 @@
 # report-05: the guard sync MAC can be reflected
 
-- **Status:** fixed in dmzd 1.32.5 (rig proof pending: a pair at the Phase 0 milestone)
+- **Status:** fixed in dmzd 1.32.5 (rig proof: run 197, phases W L N on a shared-WAN pair, 2026-11-10)
 - **Found:** 2026-11-09, security review (S-3)
 - **Area:** HA guard sync channel (`internal/ha/channel.go`, `internal/haguardd`)
 - **Requirements:** R-SW-42 (new), R-SW-18; contract ha-guard 3.1

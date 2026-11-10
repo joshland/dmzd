@@ -1,6 +1,6 @@
 # report-06: the apply is not serialised, and its state is not durable
 
-- **Status:** fixed in three steps (lock 1.32.2; durable state 1.32.3; pending refusal 1.32.4; the socket path waits for Q-APPLY-10), rig proof pending
+- **Status:** fixed in three steps (lock 1.32.2; durable state 1.32.3; pending refusal 1.32.4; the socket path waits for Q-APPLY-10), rig proof: run 194 for the rollback timer (in-process path); the daemon-path apply, confirm and rollback block is still to write
 - **Found:** 2026-11-09, security and architecture review (A-1)
 - **Area:** apply (`internal/apply`, `internal/cli/core.go`)
 - **Requirements:** R-APPLY-49, R-APPLY-54 (lock), R-APPLY-55 (durable state)
