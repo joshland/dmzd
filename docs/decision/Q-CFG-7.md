@@ -47,4 +47,5 @@ Refused ("option 1" is option A). An anchor, an alias or a `<<` merge key in `ga
 
 - [x] Confirm no example or golden uses anchors (grep, 2026-11-09).
 - [x] The owner picks (option A, 2026-11-10).
-- [ ] config.md requirement; a golden_errors case; a DEVIATIONS row if any golden changes.
+- [x] config.md requirement R-CFG-48 (built, Go tests, 1.33.2).
+- [ ] A golden_errors case (a new file under reference/golden_errors/; the owner's step) and a DEVIATIONS row.

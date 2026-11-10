@@ -36,7 +36,10 @@ func Load(path string) (any, error) {
 
 // Parse parses one YAML document into the value tree described in value.go. An empty document is nil. Whether the
 // result is a mapping is the validator's first check (R-CFG-1: `config must be a YAML mapping`), not an error here.
-func Parse(b []byte) (any, error) {
+func Parse(b []byte) (any, error) { return parse(b, false) }
+
+// parse is Parse; allowAliases lifts the R-CFG-48 refusal, for the tests of the constructor and its budget (R-CFG-47) only.
+func parse(b []byte, allowAliases bool) (any, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
@@ -54,12 +57,36 @@ func Parse(b []byte) (any, error) {
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 {
 		return nil, errors.New("not a YAML document")
 	}
+	if !allowAliases {
+		if err := refuseAnchors(doc.Content[0]); err != nil {
+			return nil, err
+		}
+	}
 	c := &ctor{}
 	return c.construct(doc.Content[0])
 }
 
 func errAt(n *yaml.Node, format string, a ...any) error {
 	return fmt.Errorf("line %d, column %d: %s", n.Line, n.Column, fmt.Sprintf(format, a...))
+}
+
+// refuseAnchors walks the document once, in order, without following aliases, and refuses the first anchor, alias or `<<` merge key (R-CFG-48, Q-CFG-7).
+func refuseAnchors(n *yaml.Node) error {
+	const what = "YAML anchors, aliases and merge keys are not allowed; write the value where it applies"
+	switch {
+	case n.Kind == yaml.AliasNode:
+		return errAt(n, "%s (alias *%s)", what, n.Value)
+	case n.Anchor != "":
+		return errAt(n, "%s (anchor &%s)", what, n.Anchor)
+	case n.Kind == yaml.ScalarNode && n.Tag == "!!merge" && n.Style == 0 && n.Value == "<<":
+		return errAt(n, "%s (merge key <<)", what)
+	}
+	for _, c := range n.Content {
+		if err := refuseAnchors(c); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // MaxNodes is the budget of one document (R-CFG-47): the number of nodes the constructor visits, counting every visit of an aliased or merged node. A real

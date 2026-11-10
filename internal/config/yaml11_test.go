@@ -92,7 +92,7 @@ func keysOf(m *Map) string {
 // TestMappings_RCFG2 covers anchors, merge keys and repeated keys; the expectations are PyYAML's, including order.
 func TestMappings_RCFG2(t *testing.T) {
 	get := func(doc, key string) string {
-		m := mustParse(t, doc).(*Map)
+		m := mustParseAliases(t, doc).(*Map)
 		v, _ := m.Get(key)
 		return keysOf(v.(*Map))
 	}
@@ -105,9 +105,47 @@ func TestMappings_RCFG2(t *testing.T) {
 	if got := get("h: {<<: [{a: 1, b: 1}, {b: 2, c: 2}], c: 3}\n", "h"); got != "b=1 c=3 a=1" {
 		t.Errorf("merge list: %s", got)
 	}
-	l := mustParse(t, "a: &a [1, 2]\nb: *a\n").(*Map)
+	l := mustParseAliases(t, "a: &a [1, 2]\nb: *a\n").(*Map)
 	if b, _ := l.Get("b"); !reflect.DeepEqual(b, []any{int64(1), int64(2)}) {
 		t.Errorf("alias list: %#v", b)
+	}
+}
+
+// mustParseAliases parses with the R-CFG-48 refusal lifted, to test the constructor's own YAML 1.1 behaviour (R-CFG-2) and budget (R-CFG-47).
+func mustParseAliases(t *testing.T, doc string) any {
+	t.Helper()
+	v, err := parse([]byte(doc), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// TestParse_RCFG48_AnchorsAliasesAndMergesAreRefused: an anchor, an alias or a `<<` merge key is a config error naming the line and column (Q-CFG-7); the
+// alias bomb never reaches the constructor; look-alikes (quoted, in a value) are fine.
+func TestParse_RCFG48_AnchorsAliasesAndMergesAreRefused(t *testing.T) {
+	tests := []struct{ name, doc, want string }{
+		{"anchor on a mapping", "a: 1\nb: &x {c: 1}\n", "line 2, column 4: YAML anchors"},
+		{"anchor on a scalar", "a: &x 1\n", "line 1, column 4: YAML anchors"},
+		{"alias (its anchor is refused first)", "a: &x 1\nb: *x\n", "(anchor &x)"},
+		{"alias of nothing", "b: [*x]\n", "x"},
+		{"merge key", "g: {<<: {a: 1}, b: 2}\n", "(merge key <<)"},
+		{"merge key, block", "g:\n  <<: {a: 1}\n", "line 2, column 3: YAML anchors"},
+		{"anchored key", "&k a: 1\n", "(anchor &k)"},
+		{"bomb", "l0: &l0 [x, x]\nl1: [*l0, *l0]\n", "YAML anchors, aliases and merge keys are not allowed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(tc.doc))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Parse(%q) = %v, want an error containing %q", tc.doc, err, tc.want)
+			}
+		})
+	}
+	for _, doc := range []string{"a: \"&x\"\nb: '*x'\nc: '<<'\nd: a&b\n", "\"<<\": 1\n", "a: [1, 2]\n"} {
+		if _, err := Parse([]byte(doc)); err != nil {
+			t.Errorf("Parse(%q): %v", doc, err)
+		}
 	}
 }
 
@@ -154,11 +192,11 @@ func TestParse_RCFG47_AliasBombIsRefusedUnderTheBudget(t *testing.T) {
 		}
 		return b.String()
 	}
-	if _, err := Parse([]byte(bomb(3))); err != nil { // about 11 000 nodes
+	if _, err := parse([]byte(bomb(3)), true); err != nil { // about 11 000 nodes
 		t.Fatalf("a small expansion was refused: %v", err)
 	}
 	start := time.Now()
-	_, err := Parse([]byte(bomb(9))) // 10^10 nodes unbudgeted
+	_, err := parse([]byte(bomb(9)), true) // 10^10 nodes unbudgeted
 	if err == nil || !strings.Contains(err.Error(), "document too large after expanding aliases") {
 		t.Fatalf("the bomb was not refused: %v", err)
 	}
@@ -176,7 +214,7 @@ func TestParse_RCFG47_AliasBombIsRefusedUnderTheBudget(t *testing.T) {
 	}
 	// merges count too
 	merge := "a: &a {k: v}\nb: {<<: *a}\n"
-	if _, err := Parse([]byte(merge)); err != nil {
+	if _, err := parse([]byte(merge), true); err != nil {
 		t.Errorf("a merge: %v", err)
 	}
 }
