@@ -136,13 +136,14 @@ func TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites(t *testing.T) {
 	}
 }
 
-// TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope: the call that serves private keys, and the one that asks for a pull, need the apply scope.
-func TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope(t *testing.T) {
+// TestTunnelKeys_RHA21_PrivateKeysNeedPeerScope: the call that serves private keys, and the one that asks for a pull, need the peer scope (admin has it too;
+// apply no longer does, R-SEC-40).
+func TestTunnelKeys_RHA21_PrivateKeysNeedPeerScope(t *testing.T) {
 	for _, c := range []struct {
 		scope, path string
 		want        bool
-	}{{"read", "/v1/keys/tunnels", false}, {"plan", "/v1/keys/tunnels", false}, {"events", "/v1/keys/tunnels", false}, {"apply", "/v1/keys/tunnels", true},
-		{"admin", "/v1/keys/sync", true}, {"read", "/v1/keys/sync", false}, {"read", "/v1/keys/public", true}} {
+	}{{"read", "/v1/keys/tunnels", false}, {"plan", "/v1/keys/tunnels", false}, {"events", "/v1/keys/tunnels", false}, {"apply", "/v1/keys/tunnels", false}, {"peer", "/v1/keys/tunnels", true},
+		{"apply", "/v1/keys/sync", false}, {"peer", "/v1/keys/sync", true}, {"admin", "/v1/keys/sync", true}, {"read", "/v1/keys/sync", false}, {"read", "/v1/keys/public", true}} {
 		method := "GET"
 		if c.path == "/v1/keys/sync" {
 			method = "POST"

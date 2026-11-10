@@ -121,6 +121,9 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := s.checkProtected(ScopeOf(ctx), doc); err != nil { // R-SEC-39
+		return nil, nil, err
+	}
 	var expected *apply.ChangePlan
 	if r.Hash != "" {
 		expected = &apply.ChangePlan{Hash: r.Hash}

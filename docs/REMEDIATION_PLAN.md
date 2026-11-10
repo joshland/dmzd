@@ -246,7 +246,8 @@ Recorded so they are not raised again without new reasons:
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
 | Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
 | Q-HA-14 | Kea (a) decided 2026-11-10 | left: whether `overlay: false` survives |
-| S-2, S-4, S-5 (aliases), S-6, S-8 | ready (decided) | open |
+| S-2 | part done in 1.33.1 (the `admin` scope for protected keys, R-SEC-39; the `peer` scope for key export, R-SEC-40; key export audited) | open: the `*_file` path confinement (R-SEC-41) waits for Q-SEC-3 (directories, and the edit of 42 files under `reference/`) |
+| S-4, S-5 (aliases), S-6, S-8 | ready (decided) | open |
 | A-3, A-2/F-3, S-7, F-2 | Phase 2 | open |
 | F-1, F-4, F-5, F-6, F-10, F-11, F-12, F-9, F-8, F-7 | Phase 3 | open |
 | A-4c, A-4d, A-5 | Phase 4 | open |

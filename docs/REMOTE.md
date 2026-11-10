@@ -12,7 +12,7 @@ plan, apply, confirm, rollback, sync call and alert ack, allowed or refused, is 
 `ssh:<name>`.
 
 Scopes, lowest first: `read` (status, doctor, config, version), `plan` (adds validate and plan), `apply` (adds apply, confirm, rollback), `admin`
-(adds tokens and the audit log). A higher scope includes the lower ones.
+(adds tokens and the audit log, and the changes that only `admin` may make: the HA peer, the overlay peer keys and endpoints, the tunnel broker URL and any `*_file` key, R-SEC-39). A higher scope includes the lower ones. The `peer` scope is for the token a node holds for its HA peer and is not a key scope: it does what `apply` does and may fetch key material (R-SEC-40).
 
 ## Setup on the firewall
 

@@ -252,3 +252,17 @@ func TestClient_SSHMissing(t *testing.T) {
 		t.Fatalf("want an ssh error, got %v", err)
 	}
 }
+
+// TestProxy_RSEC39_ScopeReachesTheDaemon: the key's scope goes to the daemon in X-Dmz-Scope, whatever the client puts there, so that the daemon can refuse a
+// change to a protected key below admin; a peer-scope key is refused at start.
+func TestProxy_RSEC39_ScopeReachesTheDaemon(t *testing.T) {
+	for _, scope := range []string{"read", "plan", "apply", "admin"} {
+		_, f, _ := run(t, scope, req("GET", "/v1/status", "X-Dmz-Scope: admin\r\n", ""))
+		if len(f.seen) != 1 || f.seen[0].Header.Get(api.ScopeHeader) != scope {
+			t.Errorf("scope %s: the daemon saw %v", scope, f.seen)
+		}
+	}
+	if err := (&ProxyConfig{Scope: "peer", Name: "k"}).Validate(); err == nil {
+		t.Error("an ssh key of scope peer was accepted")
+	}
+}

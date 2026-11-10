@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -28,12 +29,56 @@ var Scopes = []string{"read", "plan", "apply", "admin"}
 // the ladder above; a token of `apply` scope or higher may post events too (the HA peer uses its own token).
 const EventsScope = "events"
 
+// PeerScope is the scope of the token a node holds for its HA peer (Q-SEC-2, R-SEC-40): it can do what `apply` can, and it alone (with `admin`) may fetch key
+// material (GET /v1/keys/tunnels, POST /v1/keys/sync). It is not on the ladder: an `apply` token no longer reaches the key export. A plan that touches a
+// protected key still needs `admin` (R-SEC-39).
+const PeerScope = "peer"
+
 // allows reports whether a token of scope have may make a request that needs scope need.
 func allows(have, need string) bool {
-	if need == EventsScope {
-		return have == EventsScope || scopeRank(have) >= scopeRank("apply")
+	switch need {
+	case EventsScope:
+		return have == EventsScope || effRank(have) >= scopeRank("apply")
+	case PeerScope:
+		return have == PeerScope || scopeRank(have) >= scopeRank("admin")
 	}
-	return scopeRank(have) >= 0 && scopeRank(have) >= scopeRank(need)
+	return effRank(have) >= 0 && effRank(have) >= scopeRank(need)
+}
+
+// effRank is the rank of a scope on the ladder; the peer scope counts as apply for every request that does not need the peer scope itself.
+func effRank(s string) int {
+	if s == PeerScope {
+		return scopeRank("apply")
+	}
+	return scopeRank(s)
+}
+
+type scopeKey struct{}
+
+// ScopeOf is the scope the caller of a request has: the token's (network listener), the key's (SSH proxy, passed in ScopeHeader on the unix socket), or admin
+// for a caller on the root-only unix socket that names none (root).
+func ScopeOf(ctx context.Context) string {
+	if s, ok := ctx.Value(scopeKey{}).(string); ok {
+		return s
+	}
+	return "admin"
+}
+
+// ScopeHeader is how the SSH proxy tells the daemon, on the root-only unix socket, the scope of the key the call came in with (R-SEC-39). It is read only by
+// TrustScopeHeader, which only the unix-socket server wraps; the network listener takes the scope from the token and ignores the header.
+const ScopeHeader = "X-Dmz-Scope"
+
+// TrustScopeHeader puts the scope named in ScopeHeader into the request context. An unknown value is the least scope, read.
+func TrustScopeHeader(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if v := r.Header.Get(ScopeHeader); v != "" {
+			if scopeRank(v) < 0 && v != PeerScope && v != EventsScope {
+				v = "read"
+			}
+			r = r.WithContext(context.WithValue(r.Context(), scopeKey{}, v))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func scopeRank(s string) int {
@@ -88,8 +133,8 @@ func hashToken(tok string) string { s := sha256.Sum256([]byte(tok)); return hex.
 
 // Create adds a token of the given scope and returns the secret (shown once).
 func (t *Tokens) Create(name, scope string) (string, Token, error) {
-	if scopeRank(scope) < 0 && scope != EventsScope {
-		return "", Token{}, fmt.Errorf("scope must be one of %s, %s", strings.Join(Scopes, ", "), EventsScope)
+	if scopeRank(scope) < 0 && scope != EventsScope && scope != PeerScope {
+		return "", Token{}, fmt.Errorf("scope must be one of %s, %s", strings.Join(Scopes, ", "), EventsScope+", "+PeerScope)
 	}
 	if strings.TrimSpace(name) == "" {
 		return "", Token{}, errors.New("a token needs a name")
@@ -161,8 +206,8 @@ func needScope(method, path string) string {
 	switch {
 	case path == "/v1/dns/events":
 		return EventsScope
-	case path == "/v1/keys/tunnels" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: apply scope, over the pinned overlay (Q-HA-8)
-		return "apply"
+	case path == "/v1/keys/tunnels" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: peer scope only (Q-SEC-2), over the pinned overlay (Q-HA-8)
+		return PeerScope
 	case path == "/v1/dns/forward": // this node's names daemon, over the root-only unix socket, asks for its events to go to the peer
 		return "apply"
 	case path == "/v1/alerts/ack":
@@ -204,6 +249,7 @@ func RequireToken(tokens *Tokens, next http.Handler) http.Handler {
 			return
 		}
 		setActor(r, "token:"+tk.Name+"("+tk.ID+")")
+		r = r.WithContext(context.WithValue(r.Context(), scopeKey{}, tk.Scope))
 		if !allows(tk.Scope, needScope(r.Method, r.URL.Path)) {
 			http.Error(w, `{"error":"the token's scope `+tk.Scope+` is not enough for this request"}`, http.StatusForbidden)
 			return

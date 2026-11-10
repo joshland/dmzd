@@ -87,7 +87,10 @@ func build(s *Service) (http.Handler, []string) {
 		var busy *apply.BusyError
 		var blocked *apply.BlockedError
 		var off *SyncOffError
+		var sc *ScopeError
 		switch {
+		case errors.As(err, &sc):
+			reply(w, http.StatusForbidden, map[string]any{"error": err.Error(), "scope": sc.Scope, "needs": "admin", "keys": sc.Keys})
 		case errors.As(err, &ie):
 			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "errors": ie.Errors})
 		case errors.As(err, &off):

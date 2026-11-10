@@ -42,7 +42,7 @@ type ProxyConfig struct {
 
 // Validate checks the scope and name.
 func (c *ProxyConfig) Validate() error {
-	if !api.ScopeAllows(c.Scope, "read") {
+	if !api.ScopeAllows(c.Scope, "read") || c.Scope == api.PeerScope {
 		return fmt.Errorf("--scope must be one of %s", strings.Join(api.Scopes, ", "))
 	}
 	if strings.TrimSpace(c.Name) == "" || len(c.Name) > 64 || strings.ContainsAny(c.Name, "\r\n\t") {
@@ -149,6 +149,7 @@ func handle(ctx context.Context, cfg *ProxyConfig, w http.ResponseWriter, r *htt
 			out.Header.Set(k, v)
 		}
 	}
+	out.Header.Set(api.ScopeHeader, cfg.Scope) // R-SEC-39: the daemon refuses a plan that touches a protected key unless this is admin
 	tr := &http.Transport{DisableKeepAlives: true, DialContext: func(c context.Context, _, _ string) (net.Conn, error) { return cfg.Dial(c) }}
 	defer tr.CloseIdleConnections()
 	cl := &http.Client{Transport: tr, Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

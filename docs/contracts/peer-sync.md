@@ -15,8 +15,8 @@ The two nodes of an HA pair, through each other's API (`dmzd serve`), over the a
 | `POST /v1/sync/push` | apply | on the caller: do the four steps below against its peer |
 | `GET /v1/keys/public` | read | SHA-256 of each tunnel's public key, by tunnel name |
 | `GET /v1/ha/pair-facts` | read | the salted machine-id hash and the HA interface name (R-SW-40); the doctor compares them with its own |
-| `GET /v1/keys/tunnels` | apply | **the primary serves the key pairs (private and public) of its site-to-site and road-warrior tunnels**: `{"tunnels": [{name, namespace, private, public}]}`; only an HA node answers; `Cache-Control: no-store` |
-| `POST /v1/keys/sync` | apply | the receiver (the backup) pulls the primary's keys now; the primary calls this after a confirmed change |
+| `GET /v1/keys/tunnels` | peer | **the primary serves the key pairs (private and public) of its site-to-site and road-warrior tunnels**: `{"tunnels": [{name, namespace, private, public}]}`; only an HA node answers; `Cache-Control: no-store` |
+| `POST /v1/keys/sync` | peer | the receiver (the backup) pulls the primary's keys now; the primary calls this after a confirmed change |
 
 ## 2. Transport and authority
 
@@ -60,4 +60,4 @@ An unreachable peer is an error naming it; nothing is applied locally by a faile
 
 ## 7. Tests
 
-TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedApplyScope, TestTunnelKeys_RHA21_SyncEndpointReportsAConflict, TestTunnelKeys_QHA13_ServedSealedToThePairedNode, TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary, TestTunnelKeys_QHA13_UnpairedBackupExplains, TestSeal_QHA13_RoundTrip; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).
+TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedPeerScope, TestTunnelKeys_RHA21_SyncEndpointReportsAConflict, TestTunnelKeys_QHA13_ServedSealedToThePairedNode, TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary, TestTunnelKeys_QHA13_UnpairedBackupExplains, TestSeal_QHA13_RoundTrip; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).

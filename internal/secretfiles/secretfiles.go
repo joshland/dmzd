@@ -33,7 +33,7 @@ var Table = []Entry{
 	{Pattern: "ha.auth_pass_file", Purpose: "VRRP password of the HA pair (at most 8 characters)", Default: "/etc/dmz/ha.secret", Kind: "hex"},
 	{Pattern: "ha.sync_key_file", Purpose: "HMAC key of the shared-WAN guard's sync channel (at least 32 bytes; not the VRRP secret)", Default: "/etc/dmz/ha-sync.key", Kind: "hex"},
 	{Pattern: "wan.ipv6.tunnel.update.password_file", Purpose: "password of the 6in4 tunnel broker's update API", Default: "/etc/dmz/he.secret", Kind: "password"},
-	{Pattern: "admin.peer.api_token_file", Purpose: "API token (scope apply) of the peer, for config sync", Default: "/etc/dmz/admin/peer.token", Kind: "token"},
+	{Pattern: "admin.peer.api_token_file", Purpose: "API token (scope peer) of the peer, for config sync", Default: "/etc/dmz/admin/peer.token", Kind: "token"},
 	{Pattern: "routing.ospf.areas[].interfaces[].auth.key_file", Purpose: "OSPF authentication key of an interface", Default: "/etc/dmz/ospf.key", Kind: "password"},
 }
 

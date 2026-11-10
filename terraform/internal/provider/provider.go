@@ -38,7 +38,7 @@ func (p *dmzProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *
 		Description: "Manages a dmzd firewall through its management API.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint":    schema.StringAttribute{Optional: true, Description: "https://host:port of the network listener, or unix:///run/dmz/dmzd.sock. Also DMZ_ENDPOINT."},
-			"token":       schema.StringAttribute{Optional: true, Sensitive: true, Description: "API token with scope apply (dmzd token create NAME apply). Also DMZ_TOKEN."},
+			"token":       schema.StringAttribute{Optional: true, Sensitive: true, Description: "API token with scope apply (dmzd token create NAME apply); a change to the HA peer, the overlay peer keys, the tunnel broker URL or a *_file key needs scope admin (R-SEC-39). Also DMZ_TOKEN."},
 			"cert_sha256": schema.StringAttribute{Optional: true, Description: "SHA-256 (hex) of the API's self-signed certificate. Also DMZ_CERT_SHA256."},
 		},
 	}

@@ -60,6 +60,6 @@ The decision is done once the spec change in security.md (and the R-SEC-34 scope
 ## Actions
 
 - [x] The owner picks A, B or C (A, 2026-11-10).
-- [ ] Spec: a requirement in security.md for path confinement and (A) the admin scope; R-SEC-34's scope table updated.
+- [x] Spec: R-SEC-39 (the admin scope, protected keys) and R-SEC-40 (peer scope for key export) in security.md; R-SEC-34 names the four scopes. R-SEC-41 (path confinement) waits for Q-SEC-3.
 - [ ] Error goldens for a refused path; the DEVIATIONS row if any golden changes.
-- [ ] `keys/tunnels` and `keys/sync` audited (Phase 0, S-11, whatever the answer).
+- [x] `keys/tunnels` and `keys/sync` audited (R-SEC-37, S-11) and behind the peer scope (R-SEC-40).
