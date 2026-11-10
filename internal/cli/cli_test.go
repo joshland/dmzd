@@ -349,3 +349,36 @@ func TestHostFlag_SubcommandOwnHostIsNotRemote(t *testing.T) {
 		}
 	}
 }
+
+// TestApply_RAPPLY56_TheCLIRefusesUnderAPendingApply: an in-process apply, `--check` aside, does not run while the daemon's apply waits for its confirm.
+func TestApply_RAPPLY56_TheCLIRefusesUnderAPendingApply(t *testing.T) {
+	cfg := example(t, "gateway-standalone.yml")
+	for _, c := range []struct{ name, record, want string }{
+		{"pending", `{"id":"1761400000000000000"}`, "waiting for its confirm (1761400000000000000)"},
+		{"unreadable", `{"id":`, "waiting for its confirm (unreadable)"},
+	} {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "var/lib/dmz/apply"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "var/lib/dmz/apply/pending.json"), []byte(c.record), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cx, _, errb, run := testCtx()
+		env := map[string]string{"DMZ_ROOT": root, "DMZ_APPLY_VARS": "dmz_validate=false"}
+		cx.Env = func(k string) string { return env[k] }
+		if code := Execute(cx, Root("dmzctl"), []string{"-c", cfg, "apply"}); code != 1 || !strings.Contains(errb.String(), c.want) {
+			t.Errorf("%s: exit %d, stderr %q", c.name, code, errb)
+		}
+		if len(run.Log) != 0 {
+			t.Errorf("%s: commands ran: %v", c.name, run.Log)
+		}
+		if _, err := os.Stat(filepath.Join(root, "etc/nftables.conf")); err == nil {
+			t.Errorf("%s: files were written", c.name)
+		}
+		errb.Reset()
+		if code := Execute(cx, Root("dmzctl"), []string{"-c", cfg, "apply", "--check"}); strings.Contains(errb.String(), "waiting for its confirm") {
+			t.Errorf("%s: --check was refused (exit %d)", c.name, code)
+		}
+	}
+}

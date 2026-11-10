@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"os"
@@ -103,6 +104,11 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	if err := applyVars(&opt, vars); err != nil {
 		return c.Fail(err)
 	}
+	if !o.Check { // R-APPLY-56: an in-process apply never runs under an apply that waits for its confirm, whose rollback would overwrite it
+		if id, ok := pendingApply(c); ok {
+			return c.Failf("an apply is waiting for its confirm (%s); confirm it, or wait for the rollback", id)
+		}
+	}
 	eng := apply.New(opt, apply.OSFS{Root: opt.Root, NoChown: !opt.SetOwner}, c.Runner, apply.Input{Plan: p, Extras: apply.ExtrasFromModel(m)}, c.Stderr)
 	rep, err := eng.Apply(c.Ctx)
 	for _, ch := range rep.Changes {
@@ -134,6 +140,22 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 		return c.Fail(err)
 	}
 	return 0
+}
+
+// pendingApply reports the daemon's pending apply (R-APPLY-56): the record is read from the state directory; a record that does not parse still counts
+// as pending (the daemon refuses applies then too, R-APPLY-55), with the id "unreadable".
+func pendingApply(c *Ctx) (string, bool) {
+	b, err := os.ReadFile(c.RP(apply.StateDir + "/pending.json"))
+	if err != nil {
+		return "", false
+	}
+	var p struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(b, &p) != nil || p.ID == "" {
+		return "unreadable", true
+	}
+	return p.ID, true
 }
 
 func asConfigError(err error, target **model.ConfigError) bool {

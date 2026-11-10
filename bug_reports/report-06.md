@@ -1,6 +1,6 @@
 # report-06: the apply is not serialised, and its state is not durable
 
-- **Status:** fixed in three steps (lock 1.32.2; durable state; one path through the socket), rig proof pending
+- **Status:** fixed in three steps (lock 1.32.2; durable state 1.32.3; pending refusal 1.32.4; the socket path waits for Q-APPLY-10), rig proof pending
 - **Found:** 2026-11-09, security and architecture review (A-1)
 - **Area:** apply (`internal/apply`, `internal/cli/core.go`)
 - **Requirements:** R-APPLY-49, R-APPLY-54 (lock), R-APPLY-55 (durable state)
@@ -27,7 +27,7 @@ The CLI goes through the socket when the daemon runs (R-APPLY-49).
 
 ## Fix and test
 
-Commit 1 (lock): `internal/apply/lock.go`, `Manager.Apply`, `Engine.Apply`, rollback paths; R-APPLY-54. Commit 2 (1.32.3, durable state): `FS.WriteDurable`, `Manager.persist`, `BlockedError`, the metric and AL-APPLY-2; R-APPLY-55. Commit 3: see the plan, A-1.
+Commit 1 (lock): `internal/apply/lock.go`, `Manager.Apply`, `Engine.Apply`, rollback paths; R-APPLY-54. Commit 2 (1.32.3, durable state): `FS.WriteDurable`, `Manager.persist`, `BlockedError`, the metric and AL-APPLY-2; R-APPLY-55. Commit 3 (1.32.4): the CLI refuses an in-process apply under a pending one (R-APPLY-56). Moving the CLI to the socket is not done: the spec is silent on the semantics, Q-APPLY-10 is raised and R-APPLY-49 stays not built with the gap named.
 Rig: the apply, confirm, rollback block.
 
 ## Related decisions
