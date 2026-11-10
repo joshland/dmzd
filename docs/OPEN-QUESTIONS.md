@@ -80,7 +80,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-27 | [Q-DNS-2](decision/Q-DNS-2.md) | Hosts behind a site tunnel and the dnsdist ACL | Serve remote hosts by default; dnsdist admits any source; firewall policy is the only control. |
 | 2026-10-27 | [Q-DNS-3](decision/Q-DNS-3.md) | dnsdist before the first reload uses its default ACL | A loopback-only ACL in `dnsdist.conf`, including `::1`. |
 | 2026-10-27 | [Q-DNS-4](decision/Q-DNS-4.md) | dmz-leased integration gaps | Plan the formula side together with the dmz-leased branch. |
-| 2026-10-27 | [Q-DNS-5](decision/Q-DNS-5.md) | A failed live reload leaves `gateway.yml` edited | Roll both back. |
+| 2026-10-27 | [Q-DNS-9](decision/Q-DNS-9.md) | A failed live reload leaves `gateway.yml` edited (was numbered Q-DNS-5; the id collided with the lease-names record, rebuilt 2026-11-10) | Roll both back. |
 | 2026-10-27 | [Q-FEAT-1](decision/Q-FEAT-1.md) | Static extra WAN addresses on a DHCP WAN | Allowed as an admin override (warning); the DHCP address is the golden path; WAN addressing becomes explicit address providers. |
 | 2026-10-27 | [Q-FEAT-2](decision/Q-FEAT-2.md) | DHCP for remote subnets through relays | Later tier, probably Next. |
 | 2026-10-27 | [Q-FEAT-3](decision/Q-FEAT-3.md) | LAN IPv6: the admin chooses whether and from where | `none`, `tunnel` or `provider` per zone; provider = DHCPv6-PD; NAT66 only as an explicit fallback; tier Core. |
