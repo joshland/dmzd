@@ -9,6 +9,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 func mustParse(t *testing.T, doc string) any {
@@ -137,5 +140,43 @@ func TestPath_RCFG1(t *testing.T) {
 		if got := Path(func(k string) string { return tc.env[k] }); got != tc.want {
 			t.Errorf("Path(%v) = %q, want %q", tc.env, got, tc.want)
 		}
+	}
+}
+
+// TestParse_RCFG47_AliasBombIsRefusedUnderTheBudget: an alias bomb (each level lists the previous one ten times) is refused by the node budget, quickly and
+// within a memory bound; the same shape at a harmless depth still parses.
+func TestParse_RCFG47_AliasBombIsRefusedUnderTheBudget(t *testing.T) {
+	bomb := func(levels int) string {
+		var b strings.Builder
+		b.WriteString("l0: &l0 [x, x, x, x, x, x, x, x, x, x]\n")
+		for i := 1; i <= levels; i++ {
+			fmt.Fprintf(&b, "l%d: &l%d [%s]\n", i, i, strings.TrimSuffix(strings.Repeat(fmt.Sprintf("*l%d, ", i-1), 10), ", "))
+		}
+		return b.String()
+	}
+	if _, err := Parse([]byte(bomb(3))); err != nil { // about 11 000 nodes
+		t.Fatalf("a small expansion was refused: %v", err)
+	}
+	start := time.Now()
+	_, err := Parse([]byte(bomb(9))) // 10^10 nodes unbudgeted
+	if err == nil || !strings.Contains(err.Error(), "document too large after expanding aliases") {
+		t.Fatalf("the bomb was not refused: %v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("the refusal took %v", d)
+	}
+	// the memory bound is the budget itself: the constructor stops at MaxNodes visits, one small value each
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(bomb(9)), &doc); err != nil {
+		t.Fatal(err)
+	}
+	c := &ctor{}
+	if _, err := c.construct(doc.Content[0]); err == nil || c.nodes != MaxNodes+1 {
+		t.Errorf("visited %d nodes (%v), want exactly %d", c.nodes, err, MaxNodes+1)
+	}
+	// merges count too
+	merge := "a: &a {k: v}\nb: {<<: *a}\n"
+	if _, err := Parse([]byte(merge)); err != nil {
+		t.Errorf("a merge: %v", err)
 	}
 }

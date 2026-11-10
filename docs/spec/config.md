@@ -509,3 +509,5 @@ key at any mapping of any example is refused by both or by neither, and that the
   (schema.py check_dns, `via`); see 06.
 - DNS-DESIGN.md section 12: "`dns.log.retain` (default: the longest `query_log_retain` of a zone that logs, else 14 d)": a zone counts only when its
   `dns.enabled` is also true (R-CFG-34).
+
+**R-CFG-47** (built; TestParse_RCFG47_AliasBombIsRefusedUnderTheBudget; S-5) **A document has a node budget.** Loading shall count every node the constructor visits, an aliased or merged node once per use, and refuse the document past 100 000 nodes with `line L, column C: document too large after expanding aliases and merges (more than 100000 nodes)`, so that an alias bomb costs neither time nor memory. (Q-CFG-7 decides whether aliases are accepted at all; the budget holds either way.)

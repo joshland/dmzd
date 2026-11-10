@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -166,5 +167,42 @@ func TestMetricsAndAlertsEndpoints(t *testing.T) {
 	}
 	if code, _ := call(t, h, "POST", "/v1/alerts/ack", `{"ID":"AL-NONE","Subject":"x"}`); code != 404 {
 		t.Errorf("acking an alert that is not firing is a 404: %d", code)
+	}
+}
+
+// TestBodyLimit_RSEC35: a body over the limit is refused with 413 and the limit named, never cut and planned; one at the limit gets through.
+func TestBodyLimit_RSEC35(t *testing.T) {
+	s, _ := newService(t)
+	chain := LimitBody(Handler(s))
+	for _, c := range []struct {
+		name string
+		size int
+		len  int64 // the declared length; -1 is unknown (chunked)
+		want int
+	}{
+		{"over, declared", MaxRequestBody + 1, MaxRequestBody + 1, 413},
+		{"over, unknown length", MaxRequestBody + 1, -1, 413},
+		{"far over", 3 * MaxRequestBody, -1, 413},
+		{"at the limit", MaxRequestBody, MaxRequestBody, 200},
+	} {
+		body := strings.Repeat(" ", c.size-2) + "{}"
+		req := httptest.NewRequest("POST", "/v1/validate", strings.NewReader(body))
+		req.ContentLength = c.len
+		rec := httptest.NewRecorder()
+		chain.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("%s: status %d", c.name, rec.Code)
+		}
+		if c.want == 413 && !strings.Contains(rec.Body.String(), strconv.Itoa(MaxRequestBody)) {
+			t.Errorf("%s: the answer does not name the limit: %s", c.name, rec.Body)
+		}
+	}
+	// the audit middleware reads at most the limit plus one byte and hands it on, so the handler chain still refuses it, and no unauthenticated body is buffered beyond that
+	a := &Audit{Path: t.TempDir() + "/audit.log"}
+	big := httptest.NewRequest("POST", "/v1/apply", strings.NewReader(strings.Repeat("x", MaxRequestBody+10)))
+	rec := httptest.NewRecorder()
+	a.Middleware("root", Handler(s)).ServeHTTP(rec, big)
+	if rec.Code != 413 {
+		t.Errorf("audited route: %d", rec.Code)
 	}
 }

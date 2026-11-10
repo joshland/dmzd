@@ -48,7 +48,7 @@ func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler 
 			next.ServeHTTP(w, r)
 			return
 		}
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+		body, _ := io.ReadAll(io.LimitReader(r.Body, MaxRequestBody+1)) // LimitBody, outside this, has refused anything longer
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		sw := &statusWriter{ResponseWriter: w, code: 200}
 		var who string

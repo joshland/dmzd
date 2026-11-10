@@ -188,3 +188,5 @@ Other files with mode below `0644`: `/etc/kea/kea-dhcp4.conf` root:kea `0640`, `
 - docs/SECURITY-REVIEW.md SR-016 proposed requiring `st_uid == 0`; built also accepts the running user's own file.
 - docs/FIREWALL.md "Known limits" holds SR-023 and SR-028, which are fixed requirements here (R-SEC-23, R-SEC-26).
 - The sync key mode check (`0600` or `0400` exactly) is stricter than the HA secret check (group/other bits clear, so `0700` passes).
+
+**R-SEC-35** (built; TestBodyLimit_RSEC35; S-5) **A request body is never cut.** The management API shall refuse a request body larger than 4 MiB (4194304 bytes) with HTTP 413 and `{"error": "request body is larger than 4194304 bytes", "limit": 4194304}`, on the unix socket and on the network listener alike, before a handler sees it; a body of unknown length is read to the limit plus one byte. A document is never planned or applied from a truncated body.

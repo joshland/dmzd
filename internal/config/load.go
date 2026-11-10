@@ -54,17 +54,35 @@ func Parse(b []byte) (any, error) {
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 {
 		return nil, errors.New("not a YAML document")
 	}
-	return construct(doc.Content[0])
+	c := &ctor{}
+	return c.construct(doc.Content[0])
 }
 
 func errAt(n *yaml.Node, format string, a ...any) error {
 	return fmt.Errorf("line %d, column %d: %s", n.Line, n.Column, fmt.Sprintf(format, a...))
 }
 
-func construct(n *yaml.Node) (any, error) {
+// MaxNodes is the budget of one document (R-CFG-47): the number of nodes the constructor visits, counting every visit of an aliased or merged node. A real
+// gateway.yml has a few thousand; the cap stops an alias bomb ("billion laughs") long before it costs memory.
+const MaxNodes = 100_000
+
+// ctor builds the value tree and counts what it visits.
+type ctor struct{ nodes int }
+
+func (c *ctor) spend(n *yaml.Node) error {
+	if c.nodes++; c.nodes > MaxNodes {
+		return errAt(n, "document too large after expanding aliases and merges (more than %d nodes)", MaxNodes)
+	}
+	return nil
+}
+
+func (c *ctor) construct(n *yaml.Node) (any, error) {
+	if err := c.spend(n); err != nil {
+		return nil, err
+	}
 	switch n.Kind {
 	case yaml.AliasNode:
-		return construct(n.Alias)
+		return c.construct(n.Alias)
 	case yaml.ScalarNode:
 		return constructScalar(n)
 	case yaml.SequenceNode:
@@ -72,8 +90,8 @@ func construct(n *yaml.Node) (any, error) {
 			return nil, errAt(n, "unsupported tag %s", n.Tag)
 		}
 		out := make([]any, 0, len(n.Content))
-		for _, c := range n.Content {
-			v, err := construct(c)
+		for _, e := range n.Content {
+			v, err := c.construct(e)
 			if err != nil {
 				return nil, err
 			}
@@ -84,7 +102,7 @@ func construct(n *yaml.Node) (any, error) {
 		if n.Style&yaml.TaggedStyle != 0 && n.Tag != "!!map" {
 			return nil, errAt(n, "unsupported tag %s", n.Tag)
 		}
-		return constructMap(n)
+		return c.constructMap(n)
 	}
 	return nil, errAt(n, "unexpected node")
 }
@@ -107,9 +125,12 @@ type pair struct{ k, v *yaml.Node }
 
 // mappingPairs lists the key/value nodes of a mapping in the order PyYAML builds the dict from: for `<<`, the merged
 // mappings first (of a sequence of mappings, the last one first, so that an earlier mapping wins), then the mapping's own pairs.
-func mappingPairs(n *yaml.Node) ([]pair, error) {
+func (c *ctor) mappingPairs(n *yaml.Node) ([]pair, error) {
+	if err := c.spend(n); err != nil {
+		return nil, err
+	}
 	if n.Kind == yaml.AliasNode {
-		return mappingPairs(n.Alias)
+		return c.mappingPairs(n.Alias)
 	}
 	if n.Kind != yaml.MappingNode {
 		return nil, errAt(n, "expected a mapping for merging, but found %s", kindName(n))
@@ -120,14 +141,14 @@ func mappingPairs(n *yaml.Node) ([]pair, error) {
 		if k.Kind == yaml.ScalarNode && k.Tag == "!!merge" && k.Style == 0 {
 			switch src := resolveAlias(v); src.Kind {
 			case yaml.MappingNode:
-				p, err := mappingPairs(src)
+				p, err := c.mappingPairs(src)
 				if err != nil {
 					return nil, err
 				}
 				merged = append(merged, p...)
 			case yaml.SequenceNode:
 				for j := len(src.Content) - 1; j >= 0; j-- {
-					p, err := mappingPairs(src.Content[j])
+					p, err := c.mappingPairs(src.Content[j])
 					if err != nil {
 						return nil, err
 					}
@@ -162,14 +183,14 @@ func kindName(n *yaml.Node) string {
 	return "node"
 }
 
-func constructMap(n *yaml.Node) (*Map, error) {
-	pairs, err := mappingPairs(n)
+func (c *ctor) constructMap(n *yaml.Node) (*Map, error) {
+	pairs, err := c.mappingPairs(n)
 	if err != nil {
 		return nil, err
 	}
 	m := NewMap()
 	for _, p := range pairs {
-		k, err := construct(p.k)
+		k, err := c.construct(p.k)
 		if err != nil {
 			return nil, err
 		}
@@ -177,7 +198,7 @@ func constructMap(n *yaml.Node) (*Map, error) {
 		case []any, *Map:
 			return nil, errAt(p.k, "found unhashable key")
 		}
-		v, err := construct(p.v)
+		v, err := c.construct(p.v)
 		if err != nil {
 			return nil, err
 		}

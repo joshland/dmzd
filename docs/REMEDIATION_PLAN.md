@@ -235,7 +235,7 @@ Recorded so they are not raised again without new reasons:
 |---|---|---|
 | S-1 | Phase 0 | done in 1.32.1 (36c070c); rig proof pending |
 | S-3 | Phase 0 | done in 1.32.5; rig proof pending |
-| S-5 (cap, 413) | Phase 0 | open |
+| S-5 (cap, 413) | Phase 0 | done in 1.32.6 (the alias refusal waits for Q-CFG-7's spec step) |
 | S-10 | Phase 0 | open |
 | S-11 | Phase 0 | open |
 | S-13 | Phase 0 | open |

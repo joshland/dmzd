@@ -3,16 +3,52 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
+
+// MaxRequestBody is the largest request body the API reads (R-SEC-35). A bigger body is refused with 413; it is never cut and planned.
+const MaxRequestBody = 4 << 20
+
+// LimitBody refuses a request whose body is over MaxRequestBody with 413 and a message naming the limit, before any handler sees it. A body of unknown length
+// is read up to the limit plus one byte.
+func LimitBody(next http.Handler) http.Handler {
+	tooLarge := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "request body is larger than " + strconv.Itoa(MaxRequestBody) + " bytes", "limit": MaxRequestBody})
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body == nil || r.Body == http.NoBody {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.ContentLength > MaxRequestBody {
+			tooLarge(w)
+			return
+		}
+		b, err := io.ReadAll(io.LimitReader(r.Body, MaxRequestBody+1))
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(b) > MaxRequestBody {
+			tooLarge(w)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(b))
+		next.ServeHTTP(w, r)
+	})
+}
 
 // Handler serves the API (docs/design/overlay-api-v2.md S2). Errors are JSON `{"error": "...", "errors": [...]}` with a status that says whose fault it was.
 func Handler(s *Service) http.Handler {
@@ -273,7 +309,7 @@ func Handler(s *Service) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)
 	})
-	return mux
+	return LimitBody(mux)
 }
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
