@@ -1,4 +1,4 @@
-# The single-node lane (runner single-ctl: the controller of hostc and cli2): collect read-only details from the node. Its own concurrency group. The result is printed in the job log as
+# The single-node lane (runner clic: the controller of hostc and cli2): collect read-only details from the node. Its own concurrency group. The result is printed in the job log as
 # checksummed RIGJSON| lines; rebuild the report from the fetched logs:
 #   tests/rig/ci_logs.py fetch --sha HEAD --wait --workflow rig-inventory
 #   tests/rig/report.py ci-logs/run-<N>
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [single-ctl]
+        node: [clic]
     runs-on: ${{ matrix.node }}
     timeout-minutes: 15
     env:

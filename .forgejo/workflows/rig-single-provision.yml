@@ -1,4 +1,4 @@
-# The single-node lane (runner single-ctl, the controller of hostc and cli2): install the rig test tools on the node (tools/rig/provision.sh). Changes the node's packages:
+# The single-node lane (runner clic, the controller of hostc and cli2): install the rig test tools on the node (tools/rig/provision.sh). Changes the node's packages:
 # it runs only on a push that touches the script or this file, or on manual dispatch.
 # Same host-mode, plain git and shell rules as rig-inventory.yml (no actions/*, no containers).
 name: rig-single-provision
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [single-ctl]
+        node: [clic]
     runs-on: ${{ matrix.node }}
     timeout-minutes: 30
     env:
