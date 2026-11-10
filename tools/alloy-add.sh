@@ -3,7 +3,7 @@
 # systemd drop-in that lets Alloy read the journal without getting in the way of the tests. Run it ON the node.
 #
 # The rig (docs/TEST-PLAN.md): hosta, hostb, hostc are the firewalls under test, cli1 and cli2 are LAN clients, cliw is the
-# "internet". The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
+# "internet". single-ctl is the controller and fake ISP of the single-node lane (hostc and cli2; docs/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
 # Imported from the dmz-formula (tools/alloy-add.sh, 2026-11-08); changed here only for the sa-* nodes. Every node ships its whole systemd journal (kernel lines included, so the firewall's `dmz-drop:` log arrives
 # too) and the rig's own log files, labelled so that {rig="dmz", host="hosta"} finds one node and {rig="dmz", role="dut"}
 # all three firewalls. The labels (job, host, unit, level) follow the other hosts already in Loki.
@@ -57,7 +57,7 @@
 #   --print             only print the block, without reviewing any file
 #   --host NAME         the host label (default: this machine's short hostname with a leading dmz-test or dmz- removed, so
 #                       dmz-testhosta is hosta, dmz-cli1 is cli1 and dmz-sa-a is sa-a; must be a rig node unless --any-host)
-#   --role ROLE         dut | client | wan (default: from the node name: host* and sa-a, sa-b dut; cliw and sa-isp wan; cli* and sa-cli client)
+#   --role ROLE         dut | client | wan (default: from the node name: host* and sa-a, sa-b dut; cliw, sa-isp and single-ctl wan; cli* and sa-cli client)
 #   --topology NAME     which rig the node belongs to: the label `topology` on every line it ships (default from the node name: sa-* shared-ha,
 #                       the other rig nodes main (rig-1, rig-2 and their cliw), anything else other). {rig="dmz", topology="shared-ha"} then
 #                       finds the sa rig and {topology="main"} the main rig
@@ -87,7 +87,7 @@
 # Exit codes: 0 done / nothing to do / proposal printed, 1 could not change it safely (or --status found a problem), 2 usage error.
 set -euo pipefail
 
-RIG_NODES="hosta hostb hostc cli1 cli2 cliw sa-a sa-b sa-cli sa-isp"
+RIG_NODES="hosta hostb hostc cli1 cli2 cliw single-ctl sa-a sa-b sa-cli sa-isp"
 DEFAULT_LOKI="http://10.77.1.250:3100/loki/api/v1/push"
 
 default_host() {   # minimal images (Arch base, containers) may have no `hostname` command
@@ -152,7 +152,7 @@ if [ "$any_host" = 0 ] && [ "$known" = 0 ]; then
   die "'$host' is not a rig node (${RIG_NODES}); this script is for them. Use --host NAME for the node you mean, or --any-host" 2
 fi
 if [ -z "$role" ]; then
-  case "$host" in host*|sa-a|sa-b) role=dut ;; cliw|sa-isp) role=wan ;; cli*|sa-cli) role=client ;; *) role=other ;; esac
+  case "$host" in host*|sa-a|sa-b) role=dut ;; cliw|sa-isp|single-ctl) role=wan ;; cli*|sa-cli) role=client ;; *) role=other ;; esac
 fi
 [[ "$role" =~ ^(dut|client|wan|other)$ ]] || die "--role must be dut, client or wan" 2
 if [ -z "$topology" ]; then
