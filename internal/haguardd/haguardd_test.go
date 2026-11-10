@@ -134,17 +134,17 @@ func TestSyncChannel_RSW18_LoopbackRoundTrip(t *testing.T) {
 	g, sys, ln := guardOnLoopback(t)
 	key := []byte(strings.TrimSpace(keyText))
 	clock := func() float64 { return float64(time.Now().Unix()) }
-	st, body, err := ha.PeerCall(key, sys, "GET", "/state", nil, time.Second, clock)
+	st, body, err := ha.PeerCall(key, "secondary", sys, "GET", "/state", nil, time.Second, clock)
 	if err != nil || st != 200 || !json.Valid(body) {
 		t.Fatalf("state: %d %q %v", st, body, err)
 	}
-	if st, body, err = ha.PeerCall(key, sys, "GET", "/nothing", nil, time.Second, clock); err != nil || st != 404 {
+	if st, body, err = ha.PeerCall(key, "secondary", sys, "GET", "/nothing", nil, time.Second, clock); err != nil || st != 404 {
 		t.Fatalf("unknown: %d %q %v", st, body, err)
 	}
-	if st, _, err = ha.PeerCall(key, sys, "GET", "/lease", nil, time.Second, clock); err != nil || st != 404 {
+	if st, _, err = ha.PeerCall(key, "secondary", sys, "GET", "/lease", nil, time.Second, clock); err != nil || st != 404 {
 		t.Fatalf("lease: %d %v", st, err)
 	}
-	if _, _, err = ha.PeerCall([]byte("another key of at least 32 bytes!!!"), sys, "GET", "/state", nil, time.Second, clock); err == nil {
+	if _, _, err = ha.PeerCall([]byte("another key of at least 32 bytes!!!"), "secondary", sys, "GET", "/state", nil, time.Second, clock); err == nil {
 		t.Error("a wrong key must fail (the answer is signed with the server's key)")
 	}
 	// raw: an unsigned request is a 403 over HTTP/1.0 with a body

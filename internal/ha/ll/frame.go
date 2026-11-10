@@ -11,7 +11,7 @@
 //
 // The multicast hello is discovery, not authentication: a frame is only believed (and its source only remembered) with a valid MAC.
 //
-// Wire format: one JSON object per datagram (Frame), versioned. The MAC is the guard's own construction (ha.SignRequest, 11.10.1, R-SW-18):
+// Wire format: one JSON object per datagram (Frame), versioned. The MAC is the guard's own construction (ha.SignFrame, the guard's own construction without the nonce, R-SW-18):
 // HMAC-SHA256 keyed with the pair's HA key over method "\n" path "\n" time "\n" hex(SHA-256(body)), with method = "LL1", path = "/ll/<pair>/<iface>",
 // time = the frame timestamp and body = the frame JSON with an empty Sig. The key is the pair's sync key (the guard's HMAC key, loaded by the
 // caller); the formula's VRRP secret is up to 8 characters and too short to key an HMAC.
@@ -57,7 +57,7 @@ func signPath(f Frame) string { return "/ll/" + f.Pair + "/" + f.Iface }
 func sign(key []byte, f Frame) string {
 	f.Sig = ""
 	body, _ := json.Marshal(f)
-	return ha.SignRequest(key, "LL1", signPath(f), body, f.TS)
+	return ha.SignFrame(key, "LL1", signPath(f), body, f.TS)
 }
 
 // Encode signs and encodes a frame.

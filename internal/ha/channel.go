@@ -4,6 +4,7 @@ package ha
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -22,13 +23,21 @@ type Request struct {
 	Method, Path  string
 	ContentLength int
 	Time, Sig     string // X-Dmz-Time, X-Dmz-Sig
+	Nonce         string // X-Dmz-Nonce: 128 random bits, hex (R-SW-42)
+	From, To      string // X-Dmz-From, X-Dmz-To: the node roles of the sender and of the receiver (R-SW-42)
+	Version       string // X-Dmz-Sync: SyncVersion
 	Body          []byte
 }
+
+// SyncVersion is the version of the signed sync channel (R-SW-42): 2 signs the sender, the receiver and a nonce. There is no version 1 on the wire any more:
+// the two nodes of a pair are upgraded together (until the compatibility window of Q-HA-19 exists).
+const SyncVersion = "2"
 
 // Reply is an answer: the status, X-Dmz-Time, X-Dmz-Sig (empty when unsigned) and the body.
 type Reply struct {
 	Status    int
 	Time, Sig string
+	From      string // X-Dmz-From: the responder's role (R-SW-42)
 	Body      []byte
 }
 
@@ -48,14 +57,37 @@ func sha256hex(b []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-// SignRequest is HMAC(key, method "\n" path "\n" time "\n" hex(SHA-256(body))) (11.10.1).
-func SignRequest(secret []byte, method, path string, body []byte, ts int64) string {
+// NewNonce returns 128 random bits as 32 hex digits.
+func NewNonce() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("crypto/rand: " + err.Error()) // no entropy: nothing safe to do
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// otherRole is the role of the peer of a node.
+func otherRole(role string) string {
+	if role == "primary" {
+		return "secondary"
+	}
+	return "primary"
+}
+
+// SignRequest is HMAC(key, method "\n" path "\n" time "\n" nonce "\n" from "\n" to "\n" hex(SHA-256(body))) (R-SW-42, contract ha-guard 3.1).
+func SignRequest(secret []byte, method, path string, body []byte, ts int64, nonce, from, to string) string {
+	return mac(secret, method, path, strconv.FormatInt(ts, 10), nonce, from, to, sha256hex(body))
+}
+
+// SignFrame is the construction of the link-local heartbeat frames (internal/ha/ll, R-SW-36): HMAC(key, method "\n" path "\n" time "\n" hex(SHA-256(body))).
+// Frames carry their own node ids, boot and sequence numbers; they do not use the nonce scheme of the TCP channel.
+func SignFrame(secret []byte, method, path string, body []byte, ts int64) string {
 	return mac(secret, method, path, strconv.FormatInt(ts, 10), sha256hex(body))
 }
 
-// SignResponse is HMAC(key, "resp" "\n" status "\n" time "\n" request signature "\n" hex(SHA-256(answer body))) (11.10.1).
-func SignResponse(secret []byte, status int, body []byte, ts int64, reqSig string) string {
-	return mac(secret, "resp", strconv.Itoa(status), strconv.FormatInt(ts, 10), reqSig, sha256hex(body))
+// SignResponse is HMAC(key, "resp" "\n" status "\n" time "\n" request signature "\n" request nonce "\n" responder "\n" hex(SHA-256(answer body))) (R-SW-42).
+func SignResponse(secret []byte, status int, body []byte, ts int64, reqSig, nonce, responder string) string {
+	return mac(secret, "resp", strconv.Itoa(status), strconv.FormatInt(ts, 10), reqSig, nonce, responder, sha256hex(body))
 }
 
 // Replay remembers the signatures seen inside the window: a captured request cannot be sent again (11.10.1: 10 s tolerance, 20 s of memory).
@@ -70,8 +102,9 @@ func NewReplay(clock func() float64) *Replay {
 	return &Replay{Clock: clock, seen: map[string]float64{}}
 }
 
-// Fresh reports whether a request signed at ts with sig is inside the window and new, and records it.
-func (r *Replay) Fresh(ts int64, sig string) bool {
+// Fresh reports whether a request signed at ts is inside the window and its nonce is new, and records the nonce (R-SW-42: two calls in one second
+// have two nonces, so they no longer collide).
+func (r *Replay) Fresh(ts int64, nonce string) bool {
 	now := r.Clock()
 	if math.Abs(now-float64(ts)) > ReplayWindow {
 		return false
@@ -83,23 +116,23 @@ func (r *Replay) Fresh(ts int64, sig string) bool {
 			delete(r.seen, s)
 		}
 	}
-	if _, dup := r.seen[sig]; dup {
+	if _, dup := r.seen[nonce]; dup {
 		return false
 	}
-	r.seen[sig] = now
+	r.seen[nonce] = now
 	return true
 }
 
 // Handler serves one (method, path): the body in, the HTTP status and the JSON answer out; an error is a 500 with the text.
 type Handler func(body []byte) (int, []byte, error)
 
-// Serve applies the server checks of 11.10.1 in order and calls the handler.
-func Serve(secret []byte, handlers map[[2]string]Handler, replay *Replay, req Request) Reply {
+// Serve applies the server checks of 11.10.1 and R-SW-42 in order and calls the handler. self is this node's role.
+func Serve(secret []byte, self string, handlers map[[2]string]Handler, replay *Replay, req Request) Reply {
 	reply := func(status int, body []byte, reqSig string) Reply {
 		ts := int64(replay.Clock())
-		r := Reply{Status: status, Time: strconv.FormatInt(ts, 10), Body: body}
+		r := Reply{Status: status, Time: strconv.FormatInt(ts, 10), From: self, Body: body}
 		if reqSig != "" {
-			r.Sig = SignResponse(secret, status, body, ts, reqSig)
+			r.Sig = SignResponse(secret, status, body, ts, reqSig, req.Nonce, self)
 		}
 		return r
 	}
@@ -107,15 +140,22 @@ func Serve(secret []byte, handlers map[[2]string]Handler, replay *Replay, req Re
 	if req.ContentLength > MaxBody {
 		return reply(413, errBody("too large"), "")
 	}
+	if req.Version != SyncVersion {
+		return reply(403, errBody("unsupported sync version"), "")
+	}
 	ts, err := strconv.ParseInt(strings.TrimSpace(req.Time), 10, 64)
 	if err != nil {
 		return reply(403, errBody("no timestamp"), "")
 	}
-	want := SignRequest(secret, req.Method, req.Path, req.Body, ts)
-	if !hmac.Equal([]byte(req.Sig), []byte(want)) {
+	want := SignRequest(secret, req.Method, req.Path, req.Body, ts, req.Nonce, req.From, req.To)
+	if !hmac.Equal([]byte(req.Sig), []byte(want)) || len(req.Nonce) != 32 {
 		return reply(403, errBody("bad signature"), "")
 	}
-	if !replay.Fresh(ts, req.Sig) {
+	// R-SW-42: a request is for this node and from the other one; a bounced copy of our own request, or a self-claim, is refused
+	if req.From == self || req.To != self || req.From != otherRole(self) {
+		return reply(403, errBody("wrong sender or receiver"), "")
+	}
+	if !replay.Fresh(ts, req.Nonce) {
 		return reply(403, errBody("stale or replayed"), "")
 	}
 	fn := handlers[[2]string{req.Method, req.Path}]
@@ -130,10 +170,11 @@ func Serve(secret []byte, handlers map[[2]string]Handler, replay *Replay, req Re
 }
 
 // PeerCall is a signed call to the peer. It fails when the peer does not answer or answers unsigned, badly signed or too late (11.10.1).
-func PeerCall(secret []byte, tr Transport, method, path string, body []byte, timeout time.Duration, clock func() float64) (int, []byte, error) {
+func PeerCall(secret []byte, self string, tr Transport, method, path string, body []byte, timeout time.Duration, clock func() float64) (int, []byte, error) {
 	ts := int64(clock())
-	sig := SignRequest(secret, method, path, body, ts)
-	req := Request{Method: method, Path: path, Time: strconv.FormatInt(ts, 10), Sig: sig}
+	peer, nonce := otherRole(self), NewNonce()
+	sig := SignRequest(secret, method, path, body, ts, nonce, self, peer)
+	req := Request{Method: method, Path: path, Time: strconv.FormatInt(ts, 10), Sig: sig, Nonce: nonce, From: self, To: peer, Version: SyncVersion}
 	if method == "POST" {
 		req.Body, req.ContentLength = body, len(body)
 	}
@@ -145,7 +186,7 @@ func PeerCall(secret []byte, tr Transport, method, path string, body []byte, tim
 	if err != nil {
 		return 0, nil, errors.New("answer without a timestamp")
 	}
-	if !hmac.Equal([]byte(rep.Sig), []byte(SignResponse(secret, rep.Status, rep.Body, rts, sig))) {
+	if rep.From != peer || !hmac.Equal([]byte(rep.Sig), []byte(SignResponse(secret, rep.Status, rep.Body, rts, sig, nonce, peer))) {
 		return 0, nil, errors.New("answer with a bad signature")
 	}
 	if math.Abs(clock()-float64(rts)) > ReplayWindow {

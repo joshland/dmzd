@@ -16,4 +16,5 @@ Related decisions.
 | [report-02](report-02.md) | `wan.dns` (and similar iterated keys) given as a number or boolean crashes `validate` | fixed |
 | [report-03](report-03.md) | `firewall.wan_to_local: null` and `lan_to_local: null` validate, then `resolve` crashes | fixed |
 | [report-04](report-04.md) | The peer's lease env is sourced as root shell on the active node | fixed (rig proof pending) |
+| [report-05](report-05.md) | The guard sync MAC can be reflected | fixed (rig proof pending) |
 | [report-06](report-06.md) | The apply is not serialised and its state is not durable | fixed in steps; the socket path waits for Q-APPLY-10 (rig proof pending) |

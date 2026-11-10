@@ -55,7 +55,8 @@ func (s *syncServer) conn(c net.Conn) {
 	var rep ha.Reply
 	switch req.Method {
 	case "GET", "POST":
-		hr := ha.Request{Method: req.Method, Path: req.RequestURI, Time: req.Header.Get("X-Dmz-Time"), Sig: req.Header.Get("X-Dmz-Sig")}
+		hr := ha.Request{Method: req.Method, Path: req.RequestURI, Time: req.Header.Get("X-Dmz-Time"), Sig: req.Header.Get("X-Dmz-Sig"),
+			Nonce: req.Header.Get("X-Dmz-Nonce"), From: req.Header.Get("X-Dmz-From"), To: req.Header.Get("X-Dmz-To"), Version: req.Header.Get("X-Dmz-Sync")}
 		n := int(max(req.ContentLength, 0))
 		hr.ContentLength = n
 		if n <= ha.MaxBody && n > 0 {
@@ -72,6 +73,9 @@ func (s *syncServer) conn(c net.Conn) {
 	fmt.Fprintf(&b, "HTTP/1.0 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n", rep.Status, http.StatusText(rep.Status), len(rep.Body))
 	if rep.Time != "" {
 		b.WriteString("X-Dmz-Time: " + rep.Time + "\r\n")
+	}
+	if rep.From != "" {
+		b.WriteString("X-Dmz-From: " + rep.From + "\r\n")
 	}
 	if rep.Sig != "" {
 		b.WriteString("X-Dmz-Sig: " + rep.Sig + "\r\n")

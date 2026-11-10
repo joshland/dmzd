@@ -226,7 +226,8 @@ func (s *System) RoundTrip(req ha.Request, timeout time.Duration) (ha.Reply, err
 	defer c.Close()
 	_ = c.SetDeadline(deadline)
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "%s %s HTTP/1.0\r\nHost: %s\r\nX-Dmz-Time: %s\r\nX-Dmz-Sig: %s\r\nConnection: close\r\n", req.Method, req.Path, hp, req.Time, req.Sig)
+	fmt.Fprintf(&b, "%s %s HTTP/1.0\r\nHost: %s\r\nX-Dmz-Sync: %s\r\nX-Dmz-Time: %s\r\nX-Dmz-Nonce: %s\r\nX-Dmz-From: %s\r\nX-Dmz-To: %s\r\nX-Dmz-Sig: %s\r\nConnection: close\r\n",
+		req.Method, req.Path, hp, req.Version, req.Time, req.Nonce, req.From, req.To, req.Sig)
 	if req.Method == "POST" {
 		fmt.Fprintf(&b, "Content-Length: %d\r\n", len(req.Body))
 	}
@@ -246,5 +247,5 @@ func (s *System) RoundTrip(req ha.Request, timeout time.Duration) (ha.Reply, err
 	if err != nil {
 		return ha.Reply{}, err
 	}
-	return ha.Reply{Status: resp.StatusCode, Time: resp.Header.Get("X-Dmz-Time"), Sig: resp.Header.Get("X-Dmz-Sig"), Body: body}, nil
+	return ha.Reply{Status: resp.StatusCode, Time: resp.Header.Get("X-Dmz-Time"), From: resp.Header.Get("X-Dmz-From"), Sig: resp.Header.Get("X-Dmz-Sig"), Body: body}, nil
 }

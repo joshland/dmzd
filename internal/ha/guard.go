@@ -236,11 +236,18 @@ func orZero(s string) string {
 
 // ---- probes
 
+// role is this node's role in the pair, the node id of the signed channel (R-SW-42).
+func (g *Guard) role() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.machine.Role
+}
+
 func (g *Guard) peerCall(method, p string, body []byte, timeout time.Duration) (int, []byte, error) {
 	g.mu.Lock()
 	secret := g.secret
 	g.mu.Unlock()
-	return PeerCall(secret, g.Sys, method, p, body, timeout, g.Clock.Now)
+	return PeerCall(secret, g.role(), g.Sys, method, p, body, timeout, g.Clock.Now)
 }
 
 func (g *Guard) peerState() *PeerState {
@@ -362,7 +369,7 @@ func (g *Guard) HandleSync(req Request) Reply {
 		{"GET", "/lease"}:    g.leaseDoc,
 		{"POST", "/release"}: g.releaseDoc,
 	}
-	return Serve(secret, h, g.replay, req)
+	return Serve(secret, g.role(), h, g.replay, req)
 }
 
 // ---- sync tasks

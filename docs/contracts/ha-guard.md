@@ -9,7 +9,7 @@ file says what the code does.
 
 | Interface | From | To |
 |---|---|---|
-| 3.1 sync channel (HTTP + HMAC) | the guard of one node (client) | the guard of the peer (server, on its HA-link address) |
+| 3.1 sync channel (HTTP + HMAC, version 2) | the guard of one node (client) | the guard of the peer (server, on its HA-link address) |
 | 3.2 control socket `/run/dmz/ha-guard.sock` | `dmzctl ha takeback`, `dmzctl ha takeback --reset`, any local root client | this node's guard |
 | 3.3 status JSON `/run/dmz/ha.guard` | the guard, every tick | `dmzctl ha status`, `dmzctl doctor` (AL-HA-2 on phase `link_down`), the rig (phase W, L) |
 | 3.4 takeback state file `/var/lib/dmz/ha-takeback.json` | the guard | the guard after a restart or a reboot |
@@ -41,31 +41,38 @@ matters). Calls (method, path exactly as sent, no query string):
 | `GET /lease` | none | `{"lease_b64": "<base64 of /var/lib/dhcpcd/<wan>.lease>", "mtime": 1761399990.5, "env": "<content of wan-lease.env or empty>"}`; 404 `{"error": "no lease"}` when the file is missing |
 | `POST /release` | `{}` | `{"ok": true, "why": "released"}` / `{"ok": false, "why": "not active"}` (always HTTP 200; spec 11.5) |
 
-Headers: request `X-Dmz-Time: <int epoch seconds>`, `X-Dmz-Sig: <hex>`; POST also `Content-Length`. Signature (HMAC-SHA256, key = the stripped key file bytes,
-lower-case hex digest), parts joined with `\n` (no trailing newline):
-- request: `HMAC(key, method "\n" path "\n" time "\n" hex(SHA-256(body)))`; an empty body hashes the empty string.
-- answer: `X-Dmz-Time: <int>` always; `X-Dmz-Sig = HMAC(key, "resp" "\n" status "\n" time "\n" <the request's X-Dmz-Sig> "\n" hex(SHA-256(answer body)))`,
+Headers (version 2, R-SW-42; there is no version 1 on the wire, the two nodes of a pair are upgraded together): request `X-Dmz-Sync: 2`, `X-Dmz-Time: <int epoch seconds>`,
+`X-Dmz-Nonce: <32 hex digits, 128 random bits, fresh for every request>`, `X-Dmz-From: <the sender's role, primary or secondary>`, `X-Dmz-To: <the receiver's role>`,
+`X-Dmz-Sig: <hex>`; POST also `Content-Length`. Signature (HMAC-SHA256, key = the stripped key file bytes, lower-case hex digest), parts joined with `\n` (no trailing newline):
+- request: `HMAC(key, method "\n" path "\n" time "\n" nonce "\n" from "\n" to "\n" hex(SHA-256(body)))`; an empty body hashes the empty string.
+- answer: `X-Dmz-Time: <int>` and `X-Dmz-From: <the responder's role>` always; `X-Dmz-Sig = HMAC(key, "resp" "\n" status "\n" time "\n" <the request's X-Dmz-Sig> "\n" <the request's nonce> "\n" <the responder's role> "\n" hex(SHA-256(answer body)))`,
   present only when the request's signature was valid (so a 403 for a bad or replayed request, a 413 and a 403 for a missing timestamp are **unsigned**;
-  the client treats an unsigned or wrongly signed answer, or one whose time differs more than 10 s, as a failed call).
+  the client treats an unsigned or wrongly signed answer, one whose `X-Dmz-From` is not the peer's role, or one whose time differs more than 10 s, as a failed call).
 
-Server checks, in order: `Content-Length` > 131072 -> 413 `{"error": "too large"}`; `X-Dmz-Time` not an integer -> 403 `{"error": "no timestamp"}`; signature
-mismatch (constant-time compare) -> 403 `{"error": "bad signature"}`; |now - time| > 10 s, or this signature already seen within the last 20 s
-(2 x window) -> 403 `{"error": "stale or replayed"}` (the signature is recorded when accepted); unknown (method, path) -> 404 `{"error": "unknown call"}` (signed);
-handler error -> 500 `{"error": "<text>"}` (signed). Two identical requests (same method, path, body) signed within the same second therefore collide: the second is refused and its caller treats it as a
-failed call (the guard's loops are 1 s apart, a collision only costs one retry). dmzd only: a method other than GET or POST is answered 501 `{"error": "unsupported method"}`, unsigned and without
-`X-Dmz-Time`; the server gives each connection 10 s.
+A node's id is its role (`ha.role`): the peer of `primary` is `secondary` and the other way round. A request the node signed itself and that an attacker bounces back to it, and
+a request that claims to come from the node itself, therefore fail the identity check although their MAC is valid.
 
-Worked example (key = the 32 ASCII bytes `0123456789abcdef0123456789abcdef`):
+Server checks, in order: `Content-Length` > 131072 -> 413 `{"error": "too large"}`; `X-Dmz-Sync` not `2` -> 403 `{"error": "unsupported sync version"}`; `X-Dmz-Time` not an integer -> 403
+`{"error": "no timestamp"}`; signature mismatch or a nonce that is not 32 characters (constant-time compare) -> 403 `{"error": "bad signature"}`; `From` is this node, or `To` is not this node,
+or `From` is not the peer's role -> 403 `{"error": "wrong sender or receiver"}`; |now - time| > 10 s, or this nonce already seen within the last 20 s (2 x window) -> 403
+`{"error": "stale or replayed"}` (the nonce is recorded when accepted); unknown (method, path) -> 404 `{"error": "unknown call"}` (signed); handler error -> 500
+`{"error": "<text>"}` (signed). Two identical requests in one second carry two nonces and are both served. dmzd only: a method other than GET or POST is answered 501
+`{"error": "unsupported method"}`, unsigned and without `X-Dmz-Time`; the server gives each connection 10 s.
+
+The link-local heartbeat frames ([ha-lease](ha-lease.md)) are not on this channel: they carry node ids, a boot id and a sequence number in the frame, and keep their own construction
+(`ha.SignFrame`). The planned lease messages of F-2 shall use the nonce, sender and receiver scheme of this section.
+
+Worked example (key = the 32 ASCII bytes `0123456789abcdef0123456789abcdef`; the vectors were checked with an independent HMAC implementation):
 ```
-GET /state, time 1761400000, body empty
-  string to sign : "GET\n/state\n1761400000\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-  X-Dmz-Sig      : 3525fe98f119c5487566872548fe9733425fd5398b5b39d1d47a7c242499fa2c
-POST /release, time 1761400001, body {}
-  string to sign : "POST\n/release\n1761400001\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-  request X-Dmz-Sig : 9597eb2e52e9a7a17b3f1f8a7ae65e4c4ca92219116ff7dc7c139dd39d75f9b2
-  answer 200 body   : {"ok": true, "why": "released"}   X-Dmz-Time: 1761400001
-  string to sign : "resp\n200\n1761400001\n9597eb2e...f9b2\n<hex SHA-256 of the answer body>"
-  answer X-Dmz-Sig  : 45822ee8ba4b6703e1d73f989e1c30aaf7bc807987bd20346ffba5bfd90cb4db   (for the body above, 32 bytes `{"ok": true, "why": "released"}`)
+GET /state, time 1761400000, from primary, to secondary, nonce 00112233445566778899aabbccddeeff, body empty
+  string to sign : "GET\n/state\n1761400000\n00112233445566778899aabbccddeeff\nprimary\nsecondary\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  X-Dmz-Sig      : ba11c02913378bb02c1bfca0713d9803c134dfbebed6063751dd62f6eea3c126
+POST /release, time 1761400001, from secondary, to primary, nonce ffeeddccbbaa99887766554433221100, body {}
+  string to sign : "POST\n/release\n1761400001\nffeeddccbbaa99887766554433221100\nsecondary\nprimary\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  request X-Dmz-Sig : e5014b3228217ad2a4232e8aed7fb6dc5897a8ae1df2ceb087acc8ed80b89fb1
+  answer 200 body   : {"ok": true, "why": "released"}   X-Dmz-Time: 1761400001   X-Dmz-From: primary
+  string to sign : "resp\n200\n1761400001\ne5014b32...9fb1\nffeeddccbbaa99887766554433221100\nprimary\n<hex SHA-256 of the answer body>"
+  answer X-Dmz-Sig  : 980a334a01b578ef6f0f8ffdb25f887b934b30a8bf453f02b1d8e42ae4752062   (for the body above, 32 bytes `{"ok": true, "why": "released"}`)
 ```
 
 ### 3.2 Control socket (`/run/dmz/ha-guard.sock`)
@@ -176,7 +183,7 @@ call would be a new path: an older peer answers 404 (signed), which the caller t
 
 ## 7. Tests
 
-TestChannel_RSW18_Vectors (the worked example), TestChannel_RSW18_GoodAndSignedErrors, TestChannel_RSW18_Refusals, TestChannel_RSW18_ReplayIsRefused, TestChannel_RSW18_ForgedOrBrokenAnswersAreNotBelieved,
+TestChannel_RSW42_Vectors (the worked example), TestChannel_RSW42_TwoIdenticalCallsInOneSecond, TestChannel_RSW42_ReflectedAndSelfClaimedRequestsAreRefused, TestChannel_RSW18_GoodAndSignedErrors, TestChannel_RSW18_Refusals, TestChannel_RSW18_ReplayIsRefused, TestChannel_RSW18_ForgedOrBrokenAnswersAreNotBelieved,
 TestSyncChannel_RSW18_LoopbackRoundTrip, TestGuard_StateDoc, TestGuard_RSW18_TheStandbyCopiesTheLeaseWithItsMtime, TestGuard_PullWithoutALeaseOrAPeer, TestGuard_StatusJSON_11_10_3,
 TestPeerRaw_R11_10_3, TestControlSocket_11_10_2, TestGuard_ControlTakebackStatusAndReset, TestGuardSocket_RCLI36, TestGuardTimeout_RCLI36, TestGuard_RSW15_FlapStateSurvivesARestart,
 TestGuard_RSW15_PrunedOnLoadAndResetRemovesTheFile, TestGuard_CorruptStateFileIsIgnored, TestGuard_SaveFailureIsLoggedAndRetried, TestGuard_RSW5_HoldFileIsWrittenInPlaceAndRepaired,
