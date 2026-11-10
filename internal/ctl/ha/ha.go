@@ -377,7 +377,7 @@ func sharedStatus(c *cli.Ctx, m *model.Model) error {
 			c.Println("  ready      no")
 		}
 		c.Printf("  wan holder %s\n", g.Holder)
-		for _, p := range g.LLPaths { // Q-HA-9, R-SW-24: every link-local path on its own line
+		for _, p := range g.LLPaths { // Q-HA-9, R-SW-36: every link-local path on its own line
 			st, peer := "DOWN", "-"
 			if p.Up {
 				st = "up"

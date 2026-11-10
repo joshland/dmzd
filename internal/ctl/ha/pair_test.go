@@ -165,7 +165,7 @@ func TestPair_QHA10_ShowKeyAndRefusals(t *testing.T) {
 	}
 }
 
-// Q-HA-9, R-SW-24, Q-HA-10: `ha status` shows every link-local path with its key state.
+// Q-HA-9, R-SW-36, Q-HA-10: `ha status` shows every link-local path with its key state.
 func TestStatusShared_QHA9_ShowsLLPaths(t *testing.T) {
 	e := sharedEnv(t)
 	now := time.Now()

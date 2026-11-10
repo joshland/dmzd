@@ -110,14 +110,14 @@ type Obs struct {
 	CTDone      bool
 	LeaseDone   bool
 	Kea         string
-	LL          []LLState // link-local paths (Q-HA-9, R-SW-24); nil unless ha.link.mode is linklocal
+	LL          []LLState // link-local paths (Q-HA-9, R-SW-36); nil unless ha.link.mode is linklocal
 }
 
 // haUp is the v4 HA link: keepalived's VRRP adverts travel on it, so a node may be released (go active when the peer is gone) only while it works.
 // A live LL path with a dead v4 link is a live peer beside a broken VRRP transport: the node is held (link_down), never active beside it (R-SW-9, Q-HA-9).
 func (o Obs) haUp() bool { return o.Peer != nil || o.HAPing }
 
-// llUp is true when any link-local path hears the peer (Q-HA-9, R-SW-24): a live LL path is a live peer.
+// llUp is true when any link-local path hears the peer (Q-HA-9, R-SW-36): a live LL path is a live peer.
 func (o Obs) llUp() bool {
 	for _, p := range o.LL {
 		if p.Up {
@@ -127,7 +127,7 @@ func (o Obs) llUp() bool {
 	return false
 }
 
-// LLState is one link-local heartbeat path as the guard reports it (Q-HA-9, R-SW-24). LastSeen is epoch seconds, 0 when never.
+// LLState is one link-local heartbeat path as the guard reports it (Q-HA-9, R-SW-36). LastSeen is epoch seconds, 0 when never.
 type LLState struct {
 	Iface    string
 	Up       bool

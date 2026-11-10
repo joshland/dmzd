@@ -23,7 +23,7 @@ const (
 	GroupAllNodes   = "ff02::1"
 )
 
-// Verdict is the state of one path (R-SW-24).
+// Verdict is the state of one path (R-SW-36).
 type Verdict struct {
 	Up       bool
 	LastSeen time.Time
@@ -56,7 +56,7 @@ type Config struct {
 	Boot     uint64 // this process start; random in production
 
 	// Pub is this node's pair public key, advertised in the hello (Q-HA-10); "" advertises none. Pin is the peer's pinned key ("" = unpinned): with a pin,
-	// a hello with another key (or none) is dropped and OnMismatch is called, so the change is logged loudly. Heartbeats work unpinned (R-SW-24).
+	// a hello with another key (or none) is dropped and OnMismatch is called, so the change is logged loudly. Heartbeats work unpinned (R-SW-36).
 	Pub        string
 	Pin        string
 	OnMismatch func(pinned, seen string)

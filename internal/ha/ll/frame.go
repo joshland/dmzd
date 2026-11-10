@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package ll is the native link-local heartbeat of an HA pair (Q-HA-9, layer 1; R-SW-24: every path is seen separately). Library only: no daemon
+// Package ll is the native link-local heartbeat of an HA pair (Q-HA-9, layer 1; R-SW-36: every path is seen separately). Library only: no daemon
 // wiring. For one named interface, with no configured address, a node
 //
 //   - waits until its fe80:: address is no longer tentative (DAD takes about 1.6 s after link up; bind fails with errno 99 until then),

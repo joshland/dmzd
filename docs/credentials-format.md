@@ -66,7 +66,7 @@ A template is committed as `credentials/forgejo.ini.example`.
 
 ## Operations
 
-- **Create:** follow [ci-auditor.md](ci-auditor.md), then
+- **Create:** create the read-only `ci-auditor` account on the forge and its token (the account guide is not kept in this repository), then
   `install -m 0600 credentials/forgejo.ini.example credentials/forgejo.ini` and edit it.
 - **Rotate:** generate a new token, replace `token` and `created`/`expires`, revoke the
   old token on the server, run `python3 tests/rig/ci_logs.py whoami` to confirm.

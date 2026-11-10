@@ -86,7 +86,7 @@ type Guard struct {
 	// once, after the hold file is written (sd_notify READY=1).
 	Listener func() error
 	Ready    func()
-	// LLProbe, when set (ha.link.mode linklocal only), returns the state of the link-local heartbeat paths (Q-HA-9, R-SW-24).
+	// LLProbe, when set (ha.link.mode linklocal only), returns the state of the link-local heartbeat paths (Q-HA-9, R-SW-36).
 	LLProbe func() []LLState
 
 	mu          sync.Mutex

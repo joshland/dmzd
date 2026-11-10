@@ -240,7 +240,7 @@ Recorded so they are not raised again without new reasons:
 | S-11 | Phase 0 | done in 1.32.8 |
 | S-13 | Phase 0 | done in 1.32.9 (vpnrun, `dmzctl secret` and the host probes are not moved; named in R-SEC-38) |
 | A-1 | Phase 0 | lock, durable state and the pending refusal done (1.32.2 to 1.32.4); the socket path waits for Q-APPLY-10; rig proof pending |
-| A-6 | Phase 0 | open |
+| A-6 | Phase 0 | bullets 1, 2, 7, 8 done; 3, 4, 5, 6 open (spec files for the design-only areas, dead citations, the alert catalogue, the handover) |
 | S-9, S-12, S-14 | Phase 1 | open |
 | A-4a, A-4b, A-7 | Phase 1 | open |
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |

@@ -28,7 +28,7 @@ func openSock(iface string) (ll.Transport, error) {
 	return ll.OpenSock(iface, ll.DefaultPort, 10*time.Second)
 }
 
-// llPaths is the set of link-local heartbeat paths of the guard (Q-HA-9, R-SW-24): one per HA interface and heartbeat interface, each run by
+// llPaths is the set of link-local heartbeat paths of the guard (Q-HA-9, R-SW-36): one per HA interface and heartbeat interface, each run by
 // ll.Path with the pair's sync key and reported separately. SIGHUP re-reads the interfaces and the key (Reload).
 type llPaths struct {
 	ctx   context.Context
@@ -173,7 +173,7 @@ func (l *llPath) run(ctx context.Context, open OpenFunc, log func(string)) {
 	}
 }
 
-// Probe is the guard's LLProbe: the state of every path (R-SW-24).
+// Probe is the guard's LLProbe: the state of every path (R-SW-36).
 func (s *llPaths) Probe() []ha.LLState {
 	s.mu.Lock()
 	paths := append([]*llPath(nil), s.paths...)

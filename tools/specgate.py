@@ -7,9 +7,12 @@
 Errors (exit 1):
   * code or a test cites an id (`R-DNSN-4`, `RDNSN4`) of a migrated area that docs/spec does not define;
   * a requirement has no status, or a status outside: built, built gap, planned, not built;
-  * a decision record (Q-AREA-n), a Go test (TestName) or a relative link named in docs/spec or docs/contracts does not exist.
+  * a decision record (Q-AREA-n), a Go test (TestName) or a relative link named in docs/spec or docs/contracts does not exist;
+  * non-test Go code cites a requirement whose status is `not built` or `planned` (the code is then built, or the status is wrong);
+  * a relative markdown link anywhere under docs/ points at a file that does not exist.
 An area is migrated when docs/spec/*.md defines at least one id of it; the other areas are still the formula's spec and are not checked here.
-Not an error, only listed: a defined requirement no code or test cites (rig-only evidence is fine).
+Not an error, only listed: a defined requirement no code or test cites (rig-only evidence is fine); a `built` requirement whose evidence
+names no test, rig block or golden and which nothing cites (a warning for now, to become an error once the backlog is clear).
 """
 import os
 import re
@@ -85,10 +88,41 @@ def code_files():
                 yield os.path.join(d, f)
 
 
+def definition_meta():
+    """{id: the text of the status parenthesis}, to see what evidence a requirement names."""
+    meta = {}
+    d = os.path.join(ROOT, "docs", "spec")
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if f.endswith(".md"):
+            text = read(os.path.join(d, f))
+            for m in re.finditer(r"(?m)^\*\*(R-[A-Z][A-Z0-9]*-\d+)\*\*\s*\(", text):
+                i, depth, j = m.end(), 1, m.end()
+                while j < len(text) and depth:
+                    depth += {"(": 1, ")": -1}.get(text[j], 0)
+                    j += 1
+                meta[m.group(1)] = text[i:j - 1]
+    return meta
+
+
+def doc_links():
+    """Every relative markdown link of every .md file under docs/ that points at a missing file."""
+    bad = []
+    for d, dirs, fs in os.walk(os.path.join(ROOT, "docs")):
+        for f in sorted(fs):
+            if not f.endswith(".md"):
+                continue
+            path = os.path.join(d, f)
+            text = re.sub(r"(?s)```.*?```", "", read(path))   # links in code blocks are examples
+            for link in sorted(set(LINK.findall(text))):
+                if not os.path.exists(os.path.normpath(os.path.join(d, link))):
+                    bad.append("%s: link %s does not exist" % (os.path.relpath(path, ROOT), link))
+    return bad
+
+
 def main():
     defs, errors = definitions()
     areas = {i.split("-")[1] for i in defs}
-    cites, go_text = {}, ""
+    cites, go_text, prod_cites = {}, "", {}
     for path in code_files():
         text = read(path)
         if path.endswith(".go"):
@@ -97,6 +131,12 @@ def main():
             area, n = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
             if area in areas:
                 cites.setdefault("R-%s-%s" % (area, n), set()).add(os.path.relpath(path, ROOT))
+                if path.endswith(".go") and not path.endswith("_test.go"):
+                    prod_cites.setdefault("R-%s-%s" % (area, n), set()).add(os.path.relpath(path, ROOT))
+    for rid, files in sorted(prod_cites.items()):
+        if defs.get(rid) in ("not built", "planned"):
+            errors.append("%s is %s but non-test code cites it (%s): the code is built, or the status is wrong" % (rid, defs[rid], ", ".join(sorted(files)[:3])))
+    errors += doc_links()
     for rid, files in sorted(cites.items()):
         if rid not in defs:
             errors.append("%s is cited (%s) but not defined in docs/spec" % (rid, ", ".join(sorted(files)[:3])))
@@ -113,10 +153,15 @@ def main():
             target = os.path.normpath(os.path.join(os.path.dirname(path), link))
             if not os.path.exists(target):
                 errors.append("%s: link %s does not exist" % (name, link))
+    meta = definition_meta()
+    noevidence = sorted(i for i in defs if defs[i] in ("built", "built, gap") and i not in cites
+                        and not re.search(r"Test[A-Z]|\brig\b|golden", meta.get(i, "")))
     uncited = sorted(i for i in defs if i not in cites and defs[i] != ROW)
     print("specgate: %d requirements in %d migrated area(s) (%s); %d cited by code or tests" % (len(defs), len(areas), ", ".join(sorted(areas)) or "none", len(cites)))
     if uncited:
         print("not cited by any code or test (fine when a rig block or a golden is the evidence): " + ", ".join(uncited))
+    if noevidence:
+        print("WARNING built, with no test, rig block or golden named and no citation (an error once the backlog is clear): " + ", ".join(noevidence))
     for e in errors:
         print("ERROR " + e)
     return 1 if errors else 0

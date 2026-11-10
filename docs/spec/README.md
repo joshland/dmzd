@@ -12,7 +12,8 @@ What dmzd does **now**, one file per component. Every area of the behaviour is h
 - **Contracts.** Where two components, or two nodes, talk, the message, the transport, the authority and the failure behaviour are specified once in [../contracts/](../contracts/) and the component
   specs link to it. Every bug of rig campaign 2026-11 that was not a typo sat at such an interface.
 - **The gate.** `python3 tools/specgate.py` (part of `make check`) fails when: a test or code comment cites an id of a migrated area that is not defined here; a requirement has no status;
-  a decision, contract or spec file named in a requirement does not exist. It lists, without failing, the requirements nothing cites (rig-only evidence is fine).
+  a decision, contract or spec file named in a requirement does not exist; non-test Go code cites a requirement that is `not built` or `planned`; a relative markdown link under docs/ points at a missing file.
+  It lists, without failing, the requirements nothing cites (rig-only evidence is fine), and warns about `built` requirements that name no test, rig block or golden and that nothing cites (to become an error once the backlog is clear).
 
 ## Migrated areas
 
