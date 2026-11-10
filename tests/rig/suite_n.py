@@ -8,7 +8,7 @@ Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
     N1  zone sync (Q-HA-11, AL-HA-14): `dmzctl validate --peer` refuses a changed reservation naming zone and key, accepts a differing address; with a peer API
         (admin.peer) also doctor AL-HA-14 and the sync push (SKIP while the rig has no admin overlay)
     N2  DNS names, new lease (R-DNSN-1..4): a hostname lease resolves at the master within 5 s; a renewal makes no dnsdist reload; the table hash is equal on both nodes
-    N3  static beats dynamic (R-DNSN-2): a static override keeps its address; the later lease with the same hostname from another MAC wins on both nodes
+    N3  static beats dynamic (R-DNSN-2): a static override keeps its address; the first lease keeps a hostname another MAC then asks for (R-DNSN-12), on both nodes
     N4  soft failover and failback (R-DNSN-5): names resolve at the new master within 10 s and never vanish; the lease handed out meanwhile reaches the returning node
     N5  guards (R-DNSN-4): Kea restarted, the names daemon restarted, the names daemon killed (SIGKILL): same table hash, no name lost
     N6  `dns.advertise_peer` (R-DNSN-6): option 6 is the VIP and both real LAN addresses; with the master's dnsdist stopped the peer address still answers
@@ -526,14 +526,14 @@ def n3_static(ctx):
 
 
 def n3_dup(ctx):
-    """Two MACs, one hostname, three seconds apart (the table's `seen` is the lease's cltt in whole seconds): the later one wins."""
+    """Two MACs, one hostname, three seconds apart: the first holder keeps the name (R-DNSN-12; it was the later one before Q-DNS-8)."""
     t = ctx.t
     a = ctx.data["n3a"] = lease(MAC["n3a"], H_N3D)
     time.sleep(3.5)
     b = ctx.data["n3b"] = lease(MAC["n3b"], H_N3D)
-    ok, secs = wait_resolve(f"{H_N3D}.{DOM}", [b.ip], 10)
-    t.rec("N3.later-wins", "PASS" if ok and a.ip != b.ip else "FAIL", f"R-DNSN-2 rule 3: {H_N3D} first {a.ip}, then (another MAC) {b.ip}: resolves {nq(f'{H_N3D}.{DOM}')} after {secs:.1f} s")
-    W.kv_put(ctx, "n3.dup.ip", b.ip)
+    ok, secs = wait_resolve(f"{H_N3D}.{DOM}", [a.ip], 10)
+    t.rec("N3.first-holder-keeps", "PASS" if ok and a.ip != b.ip else "FAIL", f"R-DNSN-12: {H_N3D} first {a.ip}, then (another MAC) {b.ip}: resolves {nq(f'{H_N3D}.{DOM}')} after {secs:.1f} s")
+    W.kv_put(ctx, "n3.dup.ip", a.ip)
 
 
 def n3_check(ctx):
@@ -541,7 +541,7 @@ def n3_check(ctx):
     ip = W.kv_get(ctx, "n3.dup.ip", 60)
     ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N3D) or {}).get("address") == ip, 90, 3)
     rows = leases_of(d)
-    t.rec("N3.table-later", "PASS" if ok else "FAIL", f"R-DNSN-2/3: {ctx.node}'s table has {H_N3D} -> {(row_of(rows, H_N3D) or {}).get('address')} (want the later lease {ip}) after {secs:.0f}s")
+    t.rec("N3.table-first", "PASS" if ok else "FAIL", f"R-DNSN-12: {ctx.node}'s table has {H_N3D} -> {(row_of(rows, H_N3D) or {}).get('address')} (want the first holder's lease {ip}) after {secs:.0f}s")
     st = row_of(rows, STATIC_NAME.split(".")[0])
     # the daemon's table lists the dynamic names only: a static name is dnsdist's own (answered, N3.static-kept), so it must not appear with another address
     t.rec("N3.table-static", "PASS" if st is None or (st["address"] == STATIC_ADDR and st["source"] == "static") else "FAIL", f"R-DNSN-2: the static name is not shadowed in the dynamic table: {st}")
@@ -595,7 +595,7 @@ class Resolver:
 
 
 def n4_probe(ctx):
-    want = {f"{H_N2}.{DOM}": [ctx.data["n2"].ip], STATIC_NAME: [STATIC_ADDR], f"{H_N3D}.{DOM}": [ctx.data["n3b"].ip]}
+    want = {f"{H_N2}.{DOM}": [ctx.data["n2"].ip], STATIC_NAME: [STATIC_ADDR], f"{H_N3D}.{DOM}": [ctx.data["n3a"].ip]}
     ctx.data["n4want"] = want
     ctx.data["n4res"] = Resolver(want).start()
     time.sleep(5)
