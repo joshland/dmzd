@@ -51,5 +51,5 @@ A denylist plus first holder keeps. Lease names refuse `wpad`, `isatap`, `localh
 ## Actions
 
 - [x] The owner picks (option A, 2026-11-10).
-- [ ] dns-names.md requirement (DNSN); the lease-event contract if the event format changes.
-- [ ] Unit tests with hostile hostnames and a name contest between two MACs.
+- [x] dns-names.md requirement R-DNSN-12 (built in 1.33.4); the lease-event format is unchanged. Left: the admin-extendable list (needs a `dns` key and a schema entry under `reference/`).
+- [x] Unit tests with hostile hostnames and a name contest between two MACs.

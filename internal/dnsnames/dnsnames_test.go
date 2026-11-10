@@ -114,7 +114,7 @@ func TestResolve_RDNSN2_Precedence(t *testing.T) {
 		want string // canonical table
 	}{
 		{"one lease", []Record{dyn("pc1", "192.168.17.5", "aa", 10, exp)}, "pc1.office.example.net.\t192.168.17.5\n"},
-		{"later seen wins", []Record{dyn("pc1", "192.168.17.5", "aa", 10, exp), dyn("pc1", "192.168.17.6", "bb", 20, exp)}, "pc1.office.example.net.\t192.168.17.6\n"},
+		{"later seen wins for one MAC", []Record{dyn("pc1", "192.168.17.5", "aa", 10, exp), dyn("pc1", "192.168.17.6", "aa", 20, exp)}, "pc1.office.example.net.\t192.168.17.6\n"},
 		{"tie breaks on the lower MAC", []Record{dyn("pc1", "192.168.17.6", "bb", 10, exp), dyn("pc1", "192.168.17.5", "aa", 10, exp)}, "pc1.office.example.net.\t192.168.17.5\n"},
 		{"expired is not in the table", []Record{dyn("pc1", "192.168.17.5", "aa", 10, now.Unix()-1)}, ""},
 		{"static holds the name", []Record{{Name: "pc1.office.example.net.", Source: SourceStatic}, dyn("pc1", "192.168.17.5", "aa", 10, exp)}, ""},
@@ -156,7 +156,7 @@ func TestResolve_RDNSN2_LoserIsReported(t *testing.T) {
 	exp := t0.Unix() + 3600
 	res := Resolve(zt, []Record{
 		{Name: "pc1", Address: "192.168.17.5", MAC: "aa", Source: SourceFwA, Seen: 10, Expires: exp},
-		{Name: "pc1", Address: "192.168.17.6", MAC: "bb", Source: SourceFwB, Seen: 20, Expires: exp},
+		{Name: "pc1", Address: "192.168.17.6", MAC: "aa", Source: SourceFwB, Seen: 20, Expires: exp},
 	}, t0)
 	if len(res.Losers) != 1 || res.Losers[0].Rec.Address != "192.168.17.5" || res.Losers[0].Winner != "192.168.17.6" {
 		t.Fatalf("%+v", res.Losers)
@@ -784,5 +784,82 @@ func TestLedger_QDNS6_OneFsyncPerWindow(t *testing.T) {
 	defer back.Close()
 	if back.Len() != 6 {
 		t.Fatalf("%d records after a reopen, want 6", back.Len())
+	}
+}
+
+// ---- R-DNSN-12: denied names and first holder keeps ----
+
+func TestResolve_RDNSN12_FirstHolderKeeps(t *testing.T) {
+	exp := t0.Unix() + 3600
+	dyn := func(name, ip, mac string, seen, since, expires int64) Record {
+		return Record{Name: name, Address: ip, MAC: mac, Source: SourceFwA, Seen: seen, Since: since, Expires: expires}
+	}
+	cases := []struct {
+		name string
+		recs []Record
+		want string
+	}{
+		{"a later MAC cannot take a bound name", []Record{dyn("nas2", "192.168.17.5", "aa", 500, 10, exp), dyn("nas2", "192.168.17.6", "bb", 900, 900, exp)}, "nas2.office.example.net.\t192.168.17.5\n"},
+		{"the holder's renewal does not matter", []Record{dyn("nas2", "192.168.17.6", "bb", 900, 900, exp), dyn("nas2", "192.168.17.5", "aa", 2000, 10, exp)}, "nas2.office.example.net.\t192.168.17.5\n"},
+		{"upper-case MAC is the same MAC", []Record{dyn("nas2", "192.168.17.5", "AA", 100, 10, exp), dyn("nas2", "192.168.17.7", "aa", 200, 10, exp)}, "nas2.office.example.net.\t192.168.17.7\n"},
+		{"the holder's lease expired: the name is free", []Record{dyn("nas2", "192.168.17.5", "aa", 500, 10, t0.Unix()-1), dyn("nas2", "192.168.17.6", "bb", 900, 900, exp)}, "nas2.office.example.net.\t192.168.17.6\n"},
+		{"no Since falls back to Seen", []Record{dyn("nas2", "192.168.17.5", "aa", 10, 0, exp), dyn("nas2", "192.168.17.6", "bb", 20, 0, exp)}, "nas2.office.example.net.\t192.168.17.5\n"},
+		{"the same MAC may move to another address", []Record{dyn("nas2", "192.168.17.5", "aa", 10, 10, exp), dyn("nas2", "192.168.17.9", "aa", 50, 10, exp)}, "nas2.office.example.net.\t192.168.17.9\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Canonical(Resolve(zt, c.recs, t0).Names); got != c.want {
+				t.Errorf("table:\n%q\nwant\n%q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestResolve_RDNSN12_DeniedNames(t *testing.T) {
+	exp := t0.Unix() + 3600
+	for _, h := range []string{"wpad", "WPAD", "Wpad.", " wpad ", "wpad.office.example.net", "WPAD.Office.Example.Net.", "isatap", "ISATAP.", "localhost", "LocalHost"} {
+		t.Run(h, func(t *testing.T) {
+			res := Resolve(zt, []Record{{Name: h, Address: "192.168.17.5", MAC: "aa", Source: SourceFwA, Seen: 10, Expires: exp}}, t0)
+			if len(res.Names) != 0 || len(res.Skips) != 1 || !strings.Contains(res.Skips[0].Why, "may not be claimed") {
+				t.Fatalf("%+v", res)
+			}
+		})
+	}
+	for _, h := range []string{"wpad.evil.net", "wpad.localhost", "a.wpad", "wpad2", "mywpad", "wpad_"} { // dotted names are no label; look-alikes are fine or refused by the label rule
+		res := Resolve(zt, []Record{{Name: h, Address: "192.168.17.5", MAC: "aa", Source: SourceFwA, Seen: 10, Expires: exp}}, t0)
+		for _, n := range res.Names {
+			if strings.HasPrefix(n.Name, "wpad.") {
+				t.Errorf("%q became %s", h, n.Name)
+			}
+		}
+	}
+}
+
+// A MAC that renews keeps its Since; a new MAC does not inherit it; expiry releases the name.
+func TestEngine_RDNSN12_BindingAndExpiry(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	commit := func(host, ip, mac string, valid int64) {
+		r.e.Event(Event{Event: "lease4_committed", Hostname: host, Address: ip, MAC: mac, CLTT: r.clk.Now().Unix(), ValidLft: valid})
+	}
+	tick := func() { r.clk.Advance(2 * time.Second); r.e.Tick(ctx) }
+	commit("nas2", "192.168.17.5", "aa", 100)
+	tick()
+	commit("nas2", "192.168.17.6", "bb", 3600) // the contest: no name for bb
+	tick()
+	if f := r.file(t); !strings.Contains(f, "192.168.17.5") || strings.Contains(f, "192.168.17.6") {
+		t.Fatalf("bb took the name:\n%s", f)
+	}
+	r.clk.Advance(50 * time.Second)
+	commit("nas2", "192.168.17.5", "AA", 100) // the holder renews (moves seen later), still the holder
+	tick()
+	if f := r.file(t); !strings.Contains(f, "192.168.17.5") {
+		t.Fatalf("renewal lost the name:\n%s", f)
+	}
+	r.clk.Advance(200 * time.Second)            // aa's lease ends; bb's is still active
+	commit("other", "192.168.17.8", "cc", 3600) // any change schedules the rebuild that notices the expiry
+	tick()
+	if f := r.file(t); !strings.Contains(f, "192.168.17.6") || strings.Contains(f, "192.168.17.5") {
+		t.Fatalf("the name was not released on expiry:\n%s", f)
 	}
 }

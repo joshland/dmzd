@@ -126,6 +126,10 @@ type Name struct{ Name, IP, MAC, Zone string }
 // Skip is a lease that did not become a name, and why.
 type Skip struct{ IP, Host, Why string }
 
+// Denied are the labels a LAN client may never claim through its DHCP hostname (R-DNSN-12): the names clients look up to find a proxy
+// configuration (wpad), a tunnel router (isatap) or themselves (localhost).
+var Denied = []string{"wpad", "isatap", "localhost"}
+
 var labelRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Classify applies the name rules to one hostname and address (R-DNSN-2 rule 4): the FQDN and zone, or the reason it is no name. ok is false and
@@ -161,6 +165,11 @@ func (t *Table) Classify(hostname, ip string) (fqdn, zone, why string, ok bool) 
 	}
 	if !labelRE.MatchString(label) {
 		return "", "", "not a single DNS label", false
+	}
+	for _, d := range Denied {
+		if label == d {
+			return "", "", "that name may not be claimed through DHCP", false // R-DNSN-12
+		}
 	}
 	fqdn = label + "." + zn.Domain + "."
 	for _, f := range t.Fixed {

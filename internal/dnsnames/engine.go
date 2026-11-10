@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -368,7 +369,24 @@ func (e *Engine) recordOf(ev Event, now time.Time) Record {
 	if ev.ValidLft > 0 {
 		exp = seen + ev.ValidLft
 	}
-	return Record{Name: normHost(ev.Hostname), Address: ev.Address, MAC: ev.MAC, Source: e.cfg.Node, Seen: seen, Expires: exp + int64(e.cfg.Grace/time.Second)}
+	r := Record{Name: normHost(ev.Hostname), Address: ev.Address, MAC: ev.MAC, Source: e.cfg.Node, Seen: seen, Expires: exp + int64(e.cfg.Grace/time.Second)}
+	r.Since = e.sinceOf(r, now)
+	return r
+}
+
+// sinceOf is when r's MAC began to hold r's name (R-DNSN-12): the earliest Since of a live ledger record with the same name and MAC (a renewal, or
+// the same client on another address), else the lease's own seen time. Expiry ends the binding: an expired record is not looked at.
+func (e *Engine) sinceOf(r Record, now time.Time) int64 {
+	since := r.Seen
+	if r.Name == "" || r.MAC == "" {
+		return since
+	}
+	for _, o := range e.ledger.Records() {
+		if o.Source != SourceStatic && o.Name == r.Name && strings.EqualFold(o.MAC, r.MAC) && o.Active(now) && o.since() < since {
+			since = o.since()
+		}
+	}
+	return since
 }
 
 // Reconcile reads every lease from the local Kea and makes the ledger agree (R-DNSN-4): at start, on a Kea/HA state change, a VRRP transition,

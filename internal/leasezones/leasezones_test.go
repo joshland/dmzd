@@ -12,8 +12,8 @@ var tbl = &Table{Version: 1, Zones: []Zone{
 	{Zone: "guest", Domain: "guest.example.net", Register: false, Networks: []string{"192.168.88.0/24"}},
 }, Fixed: []string{"nas.office.example.net."}}
 
-// TestClassify_RDNSN2 ports the Zig classify cases: normalisation, the label rule, dotted names, fixed names, zones by address.
-func TestClassify_RDNSN2(t *testing.T) {
+// TestClassify_RDNSN2_RDNSN12 ports the Zig classify cases: normalisation, the label rule, dotted names, fixed names, zones by address.
+func TestClassify_RDNSN2_RDNSN12(t *testing.T) {
 	cases := []struct {
 		name, host, ip, fqdn, why string
 	}{
@@ -29,6 +29,12 @@ func TestClassify_RDNSN2(t *testing.T) {
 		{"zone does not register", "pc1", "192.168.88.5", "", "its zone does not register lease names"},
 		{"no zone has the address", "pc1", "10.0.0.5", "", "its zone does not register lease names"},
 		{"bad address", "pc1", "not-an-ip", "", "bad address"},
+		{"wpad is denied", "wpad", "192.168.17.5", "", "that name may not be claimed through DHCP"},
+		{"case variant", "WpAd", "192.168.17.5", "", "that name may not be claimed through DHCP"},
+		{"trailing dot", "isatap.", "192.168.17.5", "", "that name may not be claimed through DHCP"},
+		{"fqdn under the zone domain", "localhost.office.example.net", "192.168.17.5", "", "that name may not be claimed through DHCP"},
+		{"denied label with a foreign domain is no label", "wpad.evil.net", "192.168.17.5", "", "not a single DNS label"},
+		{"look-alike is allowed", "wpad2", "192.168.17.5", "wpad2.office.example.net.", ""},
 		{"no host name is silent", "", "192.168.17.5", "", ""},
 	}
 	for _, c := range cases {

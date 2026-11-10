@@ -253,6 +253,7 @@ answers from its own table (B.N4).
    `not a single DNS label`.
 6. name = `<label>.<domain>.`; a name in `hosts` of R-DNS-8 (the box, reservations, overrides, in any zone) -> skip
    `that name is configured (reservation, override or the box)`.
+   a label in `leasezones.Denied` (`wpad`, `isatap`, `localhost`) -> skip `that name may not be claimed through DHCP` (R-DNSN-12).
 7. name already taken by another address -> the earlier holder is reported `replaced by the later lease <ip>` (the last committed lease wins).
 Without `--sync` it only prints the names and skips. With `--sync` it writes `/etc/dmz/dns-leases.lua` (0644, atomically) and runs `dmzReload()`. Nothing runs it on a
 schedule: it is by hand (the rig calls it). The file format:

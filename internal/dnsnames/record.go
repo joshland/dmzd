@@ -31,6 +31,7 @@ type Record struct {
 	Source  string `json:"source"`
 	Seen    int64  `json:"seen"`              // unix seconds: the lease's cltt (grant or renewal), so both nodes agree on it
 	Expires int64  `json:"expires,omitempty"` // unix seconds; 0 for static
+	Since   int64  `json:"since,omitempty"`   // unix seconds: when this MAC first held this name without a gap; 0 means Seen (R-DNSN-12)
 }
 
 // Active is a static record, or a dynamic one whose expiry is after now.
@@ -57,7 +58,8 @@ type Result struct {
 //
 //  1. a static record is authoritative: a dynamic record cannot take its name or its address;
 //  2. a dynamic record lives until its expiry has passed;
-//  3. a name collision between dynamic records is won by the later seen, a tie by the lower MAC (then the lower address);
+//  3. a name collision between dynamic records is won by the MAC that has held the name longest (R-DNSN-12), and among that MAC's records by the later
+//     seen, a tie by the lower MAC (then the lower address);
 //  4. the name rules are leasezones' (single label, zone domain, fixed names).
 func Resolve(zt *leasezones.Table, recs []Record, now time.Time) Result {
 	var res Result
@@ -94,7 +96,7 @@ func Resolve(zt *leasezones.Table, recs []Record, now time.Time) Result {
 		by[fqdn] = append(by[fqdn], cand{r, fqdn, zone})
 	}
 	for fqdn, cs := range by {
-		sort.Slice(cs, func(i, j int) bool { return better(cs[i].rec, cs[j].rec) })
+		sort.Slice(cs, func(i, j int) bool { return holds(cs[i].rec, cs[j].rec) })
 		w := cs[0]
 		res.Names = append(res.Names, leasezones.Name{Name: fqdn, IP: w.rec.Address, MAC: w.rec.MAC, Zone: w.zone})
 		for _, l := range cs[1:] {
@@ -104,6 +106,23 @@ func Resolve(zt *leasezones.Table, recs []Record, now time.Time) Result {
 	sort.Slice(res.Names, func(i, j int) bool { return res.Names[i].Name < res.Names[j].Name })
 	sort.Slice(res.Losers, func(i, j int) bool { return res.Losers[i].Rec.Address < res.Losers[j].Rec.Address })
 	return res
+}
+
+// since is when the record's MAC began to hold its name (R-DNSN-12).
+func (r Record) since() int64 {
+	if r.Since > 0 {
+		return r.Since
+	}
+	return r.Seen
+}
+
+// holds orders two candidates for one name: the MAC that has held the name longest first (R-DNSN-12: a second MAC cannot take a bound name), then
+// better (R-DNSN-2 rule 3) within one MAC and as the tie-break between MACs bound at the same second.
+func holds(a, b Record) bool {
+	if am, bm := strings.ToLower(a.MAC), strings.ToLower(b.MAC); am != bm && a.since() != b.since() {
+		return a.since() < b.since()
+	}
+	return better(a, b)
 }
 
 // better orders two candidates for one name: later seen first, then lower MAC, then lower address (R-DNSN-2 rule 3).
