@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+)
+
+// DefaultSocket is the daemon's management socket (`dmzd serve`).
+const DefaultSocket = "/run/dmz/dmzd.sock"
+
+// daemonConfig is the config file the daemon serves (`dmzd serve --config`, default config.DefaultPath); a variable so that a test can point it at a scratch file.
+var daemonConfig = config.DefaultPath
+
+// daemonApply is the part of the daemon's answer to POST /v1/apply that the CLI prints.
+type daemonApply struct {
+	Pending *struct {
+		ID       string    `json:"id"`
+		Deadline time.Time `json:"deadline"`
+	} `json:"pending"`
+	Report *struct {
+		Changes []string `json:"changes"`
+	} `json:"report"`
+	Error  string   `json:"error"`
+	Errors []string `json:"errors"`
+}
+
+// daemon is a client of the daemon's unix socket.
+type daemon struct {
+	hc *http.Client
+}
+
+// dialDaemon returns a client when the daemon answers on the socket (Q-APPLY-10, R-APPLY-49), nil when there is none to talk to.
+func dialDaemon(c *Ctx) *daemon {
+	sock := c.Socket
+	if sock == "" {
+		return nil
+	}
+	conn, err := net.DialTimeout("unix", sock, time.Second)
+	if err != nil {
+		return nil
+	}
+	_ = conn.Close()
+	return &daemon{hc: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", sock)
+	}}}}
+}
+
+func (d *daemon) post(ctx context.Context, path string, body any) (int, []byte, error) {
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequestWithContext(ctx, "POST", "http://dmzd"+path, bytes.NewReader(b))
+	resp, err := d.hc.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	return resp.StatusCode, out, err
+}
+
+func (d *daemon) get(ctx context.Context, path string) (int, []byte, error) {
+	req, _ := http.NewRequestWithContext(ctx, "GET", "http://dmzd"+path, nil)
+	resp, err := d.hc.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	return resp.StatusCode, out, err
+}
+
+// viaDaemon reports whether a plain apply or edit goes through the daemon (R-APPLY-49, Q-APPLY-10 option A): the daemon runs, nothing selects the
+// in-process engine (a scratch root, --check, --tags, -e or $DMZ_APPLY_VARS, --force-network), and the config is the daemon's own file.
+func viaDaemon(c *Ctx, path string, o ApplyOpts) *daemon {
+	if c.Root() != "" || o.Check || len(o.Tags) > 0 || o.ForceNetwork || len(o.Vars) > 0 || c.Env("DMZ_APPLY_VARS") != "" {
+		return nil
+	}
+	if path != daemonConfig {
+		return nil
+	}
+	return dialDaemon(c)
+}
+
+// ApplyThroughDaemon sends the document to the daemon's apply, which snapshots, arms the rollback timer and waits for the confirm (R-APPLY-52). save asks
+// the daemon to write the document to its config path when the apply is confirmed, so that a rolled-back change leaves the file as it was (Q-DNS-9).
+// confirmNow confirms at once. It returns the exit status.
+func ApplyThroughDaemon(c *Ctx, d *daemon, doc string, save bool, o ApplyOpts) int {
+	window := o.WindowMinutes
+	st, body, err := d.post(c.Ctx, "/v1/apply", map[string]any{"document": doc, "save": save, "window_minutes": window})
+	if err != nil {
+		return c.Failf("the daemon did not answer: %v", err)
+	}
+	var r daemonApply
+	_ = json.Unmarshal(body, &r)
+	if st != http.StatusOK {
+		if len(r.Errors) > 0 {
+			fmt.Fprintf(c.Stderr, "%s: the configuration is invalid:\n", c.Prog)
+			for _, e := range r.Errors {
+				fmt.Fprintf(c.Stderr, "  - %s\n", e)
+			}
+			return 1
+		}
+		if r.Error == "" {
+			r.Error = fmt.Sprintf("the daemon answered %d", st)
+		}
+		return c.Failf("%s", r.Error)
+	}
+	n := 0
+	if r.Report != nil {
+		n = len(r.Report.Changes)
+		for _, ch := range r.Report.Changes {
+			fmt.Fprintln(c.Stdout, ch)
+		}
+	}
+	fmt.Fprintf(c.Stdout, "localhost                  : ok=%d    changed=%d    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0\n", n+1, n)
+	if r.Pending == nil {
+		return 0
+	}
+	if !o.ConfirmNow {
+		fmt.Fprintf(c.Stdout, "applied through the daemon; it rolls back at %s unless confirmed: dmzctl confirm\n", r.Pending.Deadline.Local().Format("15:04:05"))
+		return 0
+	}
+	return confirmID(c, d, r.Pending.ID)
+}
+
+func confirmID(c *Ctx, d *daemon, id string) int {
+	st, body, err := d.post(c.Ctx, "/v1/confirm", map[string]string{"id": id})
+	if err != nil {
+		return c.Failf("the daemon did not answer: %v", err)
+	}
+	if st != http.StatusOK {
+		var r daemonApply
+		_ = json.Unmarshal(body, &r)
+		return c.Failf("confirm: %s", r.Error)
+	}
+	c.Println("confirmed")
+	return 0
+}
+
+// runConfirm is `dmzctl confirm`: it confirms the apply that waits (R-APPLY-53).
+func runConfirm(c *Ctx, a *Args) int {
+	d := dialDaemon(c)
+	if d == nil {
+		return c.Failf("the daemon is not running: there is nothing to confirm (an in-process apply has no rollback timer)")
+	}
+	st, body, err := d.get(c.Ctx, "/v1/status")
+	if err != nil || st != http.StatusOK {
+		return c.Failf("cannot read the daemon's status")
+	}
+	var s struct {
+		Pending *struct {
+			ID string `json:"id"`
+		} `json:"pending"`
+	}
+	_ = json.Unmarshal(body, &s)
+	if s.Pending == nil {
+		return c.Failf("no apply is waiting for a confirm")
+	}
+	return confirmID(c, d, s.Pending.ID)
+}

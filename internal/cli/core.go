@@ -26,6 +26,11 @@ type ApplyOpts struct {
 	// Vars are the role switches of R-APPLY-2 as `dmz_...=value` (the formula passed them with `ansible-playbook -e`): from `-e/--extra-vars`
 	// and from $DMZ_APPLY_VARS (comma separated). A harness that must keep /etc/resolv.conf alone sets DMZ_APPLY_VARS=dmz_manage_resolv_conf=false.
 	Vars []string
+	// ConfirmNow confirms at once an apply that went through the daemon; WindowMinutes is its rollback window (0: the daemon's default). Neither means anything in-process.
+	ConfirmNow    bool
+	WindowMinutes int
+	// Daemon lets the apply go through the daemon when it runs (only `apply` and `edit` set it, Q-APPLY-10; `host` and `vpn key` stay in-process).
+	Daemon bool
 }
 
 // applyVars sets the switches named by `dmz_...=value` entries on the engine options.
@@ -75,6 +80,12 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	doc, err := config.Parse(b)
 	if err != nil {
 		return c.Failf("%s: invalid YAML: %v", path, err)
+	}
+	if o.Daemon {
+		if d := viaDaemon(c, path, o); d != nil {
+			// the daemon validates and renders itself; the document goes as it is, and is saved on the confirm when it came from an edit
+			return ApplyThroughDaemon(c, d, string(b), false, o)
+		}
 	}
 	m, err := model.Resolve(doc)
 	if err != nil {
@@ -186,6 +197,7 @@ func osFamily(c *Ctx) string {
 // CoreCommands are validate and apply (13.4); setup is registered by its own package.
 func CoreCommands() []*Spec {
 	return []*Spec{
+		{Name: "confirm", Help: "confirm the apply that waits for it (cancels the rollback timer)", Run: runConfirm},
 		{Name: "validate", Help: "validate gateway.yml", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
 			Flags: []*Flag{{Names: []string{"--peer"}, Dest: "peer", Kind: String, Help: "the HA peer's config: refuse when the shared zone keys differ (Q-HA-11)"}},
 			Run:   runValidate},
@@ -195,9 +207,12 @@ func CoreCommands() []*Spec {
 				{Names: []string{"--tags"}, Dest: "tags", Kind: String, Help: "only these components: network,firewall,dhcp,dns,vpn,ha,bird"},
 				{Names: []string{"--force-network"}, Dest: "force-network", Kind: Bool, Help: "allow deleting the link the management session uses"},
 				{Names: []string{"-e", "--extra-vars"}, Dest: "extra-vars", Kind: Append, Metavar: "VAR=VALUE", Help: "a role switch, e.g. dmz_manage_resolv_conf=false (also $DMZ_APPLY_VARS, comma separated)"},
+				{Names: []string{"--confirm-now"}, Dest: "confirm-now", Kind: Bool, Help: "through the daemon: confirm at once instead of waiting for `dmzctl confirm` (for scripts)"},
+				{Names: []string{"--window"}, Dest: "window", Kind: Int, Metavar: "MIN", Help: "through the daemon: the rollback window in minutes (1 to 60; default 5)"},
 			},
 			Run: func(c *Ctx, a *Args) int {
-				o := ApplyOpts{Check: a.Bool("check"), ForceNetwork: a.Bool("force-network"), Vars: a.List("extra-vars")}
+				o := ApplyOpts{Check: a.Bool("check"), ForceNetwork: a.Bool("force-network"), Vars: a.List("extra-vars"), Daemon: true,
+					ConfirmNow: a.Bool("confirm-now") || c.Env("DMZ_CONFIRM_NOW") != "", WindowMinutes: a.Int("window")}
 				if t := a.Str("tags"); t != "" {
 					o.Tags = strings.Split(t, ",")
 				}

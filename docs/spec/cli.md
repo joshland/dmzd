@@ -142,8 +142,8 @@ firewall.zones, default firewall.between_zones: <deny|allow>):` and per ordered 
 <allow|deny>` plus `  (default)` when no `firewall.zones` rule names the pair; then `warning: <text>` lines ([validation.md](validation.md) lists the
 warnings). Exit 0.
 
-**R-CLI-16** (built) `dmzctl apply [--check] [--tags T] [--force-network]` runs the apply engine with check mode and diffs, the tags T and the
-network-force switch as given; the exit status is the apply's. Tags: `network,firewall,dhcp,dns,vpn,ha,bird`. The apply engine is [apply.md](apply.md).
+**R-CLI-16** (built; TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon) `dmzctl apply [--check] [--tags T] [--force-network] [--confirm-now] [--window MIN]` goes through the daemon when it runs and nothing selects the in-process engine (R-APPLY-49, Q-APPLY-10); otherwise it runs the apply engine with check mode and diffs, the tags T and the
+network-force switch as given; the exit status is the apply's. `dmzctl confirm` confirms the apply that waits (R-APPLY-53). Tags: `network,firewall,dhcp,dns,vpn,ha,bird`. The apply engine is [apply.md](apply.md).
 
 **R-CLI-17** (built) `dmzctl setup [ARGS...]` runs `dmz-setup` (13.12) in-process with ARGS. Options for dmz-setup must follow `--`
 (`dmzctl setup -- --validate FILE`); without it argparse rejects them (exit 2).

@@ -15,7 +15,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
-| [Q-APPLY-10](decision/Q-APPLY-10.md) | Open (2026-11-10) | Should `dmzctl apply`, `edit`, `host`, `vpn key` go through the daemon's socket, and with which semantics (confirm, `--check`, `--tags`)? | Pick A (socket for plain apply and edit, a confirm-now flag for scripts), B (all four) or C (stay in-process, change R-APPLY-49); recommended A. |
 
 ## Work lists that are not decisions
 
@@ -38,6 +37,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-11-10 | [Q-HA-19](decision/Q-HA-19.md) | Which dmzd versions may run together in a pair? | Option A. Protocol version, N/N-1 window, drift alarm held back during skew, backup-first upgrade. |
 | 2026-11-10 | [Q-CFG-7](decision/Q-CFG-7.md) | Are YAML anchors and aliases allowed in gateway.yml? | Option A. Anchors, aliases and merge keys are refused. |
 | 2026-11-10 | [Q-HA-20](decision/Q-HA-20.md) | Should the pairing code resist an attacker who can choose keys? | Option A. Commit-then-reveal pairing; the code covers both keys and both nonces. |
+| 2026-11-10 | [Q-APPLY-10](decision/Q-APPLY-10.md) | Should `dmzctl apply`, `edit`, `host`, `vpn key` go through the daemon's socket? | Option A. Plain `apply` and `edit` go through the daemon with a confirm (`--confirm-now` for scripts); the rest stays in-process, locked. |
 | 2026-11-10 | [Q-DNS-8](decision/Q-DNS-8.md) | Which DNS names may a LAN client claim through its DHCP hostname? | Option A. Denylist (`wpad`, `isatap`, `localhost`, static names, admin list); a name stays with its MAC until the lease ends. |
 | 2026-11-10 | [Q-SEC-2](decision/Q-SEC-2.md) | Is the `apply` scope meant to be less than root? | Option A: an `admin` scope above `apply` for peers, overlay keys, the broker URL and `*_file` keys; `*_file` paths confined; key export peer-only and audited. |
 | 2026-11-09 | [Q-CFG-6](decision/Q-CFG-6.md) | Is the JSON Schema the standard for null and typing? | Yes; null is refused everywhere (open to argument). |

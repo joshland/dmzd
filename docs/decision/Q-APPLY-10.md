@@ -1,9 +1,9 @@
 ---
 id: Q-APPLY-10
 title: "Should dmzctl apply, edit, host and vpn key go through the daemon's socket, and with which semantics?"
-status: open
+status: decided
 raised: 2026-11-10
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [R-APPLY-49]
 spec: [docs/spec/apply.md, docs/spec/cli.md]
@@ -41,9 +41,16 @@ A, with a `--confirm-now` (or `--no-rollback`) flag for scripts and the rig, so 
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "q-apply-10: option a; ... no fears on upgrade paths or compatibility. All existing deployments are in rigs only."
+
+Option A. With the daemon running, `dmzctl apply` and `dmzctl edit` go through it (`POST /v1/apply`, under the rollback timer, then `dmzctl confirm`); `--confirm-now` (and
+`$DMZ_CONFIRM_NOW`) confirms at once and `--window MIN` sets the window. The in-process engine keeps `--check`, `--tags`, `-e`/`$DMZ_APPLY_VARS`, `--force-network`, a scratch
+root (`$DMZ_ROOT`), a config file other than the daemon's own, `host`, `vpn key`, the editing commands that apply with their own last step, and a box with no daemon; it holds the
+apply lock and refuses under a pending apply (R-APPLY-54, R-APPLY-56). An edit through the daemon is saved by the daemon when it is confirmed, so a rolled-back edit leaves
+`gateway.yml` as it was (Q-DNS-9). The rig suites set `DMZ_APPLY_VARS`, so they stay in-process and are unchanged.
 
 ## Actions
 
-- [ ] The owner picks A, B or C and the name of the "confirm at once" flag.
-- [ ] Amend R-APPLY-49 and R-CLI-16; implement; rig block: apply, confirm, rollback.
+- [x] The owner picks A (2026-11-10); the flag is `--confirm-now`.
+- [x] Amend R-APPLY-49 and R-CLI-16; implement (1.33.0).
+- [ ] Rig block: `dmzctl apply` through the daemon, confirm and rollback on a node (the suites stay in-process).

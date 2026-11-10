@@ -12,7 +12,6 @@ not built are marked "(not built)" in their own files and listed here only by re
 | Item | Where | Note |
 |---|---|---|
 | Single-ip lease, self-fencing, lease witness | [shared-wan.md](shared-wan.md) 11.14, R-SW-23 to R-SW-33 | core in dmzd (Q-CORE-6; Q-LEASE-1 to 6); the hardware watchdog and fencing hardware are later |
-| Every client through the socket (R-APPLY-49): `dmzctl apply`, `edit`, `host`, `vpn key` | [apply.md](apply.md) R-APPLY-49 | the plan, apply and confirm routes are built (R-APPLY-50 to 53); the CLI's in-process engine is locked and refused under a pending apply (R-APPLY-54, 56); the move waits for Q-APPLY-10 |
 
 ## Networking
 

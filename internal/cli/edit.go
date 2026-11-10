@@ -153,6 +153,16 @@ func Edit(c *Ctx, a *Args, mut Mutation) int {
 		fmt.Fprint(c.Stdout, UnifiedDiff(oldText, newText, "current", "proposed", 3))
 		return 0
 	}
+	if !opts.NoApply {
+		// Q-APPLY-10 option A: with the daemon running the edit is applied through it, under the rollback timer. The file is written by the daemon when the apply
+		// is confirmed, so a rolled-back edit leaves gateway.yml as it was (Q-DNS-9).
+		if d := viaDaemon(c, path, ApplyOpts{}); d != nil {
+			if summary != "" {
+				c.Println(summary)
+			}
+			return ApplyThroughDaemon(c, d, newText, true, ApplyOpts{ConfirmNow: c.Env("DMZ_CONFIRM_NOW") != ""})
+		}
+	}
 	if err := writeConfig(path, newText, oldFileBytes(path)); err != nil {
 		return c.Fail(err)
 	}

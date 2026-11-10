@@ -5,6 +5,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -380,5 +383,158 @@ func TestApply_RAPPLY56_TheCLIRefusesUnderAPendingApply(t *testing.T) {
 		if code := Execute(cx, Root("dmzctl"), []string{"-c", cfg, "apply", "--check"}); strings.Contains(errb.String(), "waiting for its confirm") {
 			t.Errorf("%s: --check was refused (exit %d)", c.name, code)
 		}
+	}
+}
+
+// fakeDaemon serves the three routes the CLI uses on a unix socket and records what it was sent.
+type fakeDaemon struct {
+	sock    string
+	applies []map[string]any
+	confirm []string
+	pending bool
+	status  int
+	reply   string
+}
+
+func startFakeDaemon(t *testing.T) *fakeDaemon {
+	t.Helper()
+	d := &fakeDaemon{sock: filepath.Join(t.TempDir(), "d.sock"), status: 200,
+		reply: `{"pending": {"id": "42", "deadline": "2026-10-27T12:05:00Z"}, "report": {"changes": ["wrote /etc/x", "reloaded y"]}}`}
+	ln, err := net.Listen("unix", d.sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/apply", func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		d.applies = append(d.applies, m)
+		w.WriteHeader(d.status)
+		_, _ = w.Write([]byte(d.reply))
+	})
+	mux.HandleFunc("POST /v1/confirm", func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		d.confirm = append(d.confirm, m["id"])
+		_, _ = w.Write([]byte(`{"confirmed": true}`))
+	})
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
+		if d.pending {
+			_, _ = w.Write([]byte(`{"pending": {"id": "42"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"pending": null}`))
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return d
+}
+
+// TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon: with the daemon running, `apply` sends the document to it and waits for the confirm; --confirm-now confirms at once;
+// the options that select the in-process engine keep it (Q-APPLY-10, option A).
+func TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon(t *testing.T) {
+	cfg := example(t, "gateway-standalone.yml")
+	old := daemonConfig
+	daemonConfig = cfg
+	t.Cleanup(func() { daemonConfig = old })
+	want, _ := os.ReadFile(cfg)
+
+	d := startFakeDaemon(t)
+	run := func(args ...string) (int, string, string, *apply.FakeRunner) {
+		cx, out, errb, r := testCtx()
+		cx.Socket = d.sock
+		code := Execute(cx, Root("dmzctl"), append([]string{"-c", cfg}, args...))
+		return code, out.String(), errb.String(), r
+	}
+	code, out, errb, r := run("apply")
+	if code != 0 || len(d.applies) != 1 || d.applies[0]["document"] != string(want) || d.applies[0]["save"] != false {
+		t.Fatalf("exit %d, %q, sent %v", code, errb, d.applies)
+	}
+	if !strings.Contains(out, "wrote /etc/x") || !strings.Contains(out, "changed=2 ") || !strings.Contains(out, "unless confirmed: dmzctl confirm") || len(d.confirm) != 0 {
+		t.Errorf("output:\n%s\nconfirms %v", out, d.confirm)
+	}
+	if len(r.Log) != 0 {
+		t.Errorf("the in-process engine ran too: %v", r.Log)
+	}
+	if code, out, _, _ = run("apply", "--confirm-now", "--window", "10"); code != 0 || len(d.confirm) != 1 || d.confirm[0] != "42" || !strings.Contains(out, "confirmed") || d.applies[1]["window_minutes"] != float64(10) {
+		t.Errorf("confirm-now: exit %d, confirms %v, sent %v\n%s", code, d.confirm, d.applies[1], out)
+	}
+	// in-process: --check, --tags, -e, a scratch root
+	n := len(d.applies)
+	for _, args := range [][]string{{"apply", "--check"}, {"apply", "--tags", "dns"}, {"apply", "-e", "dmz_validate=false", "--check"}} {
+		run(args...)
+	}
+	if len(d.applies) != n {
+		t.Errorf("an option that selects the in-process engine went to the daemon: %d sends", len(d.applies)-n)
+	}
+	// a refusal from the daemon is shown, exit 1
+	d.status, d.reply = 409, `{"error": "an apply is waiting for its confirm (7); confirm it, or wait for the rollback"}`
+	if code, _, errb, _ = run("apply"); code != 1 || !strings.Contains(errb, "waiting for its confirm (7)") {
+		t.Errorf("refusal: %d %q", code, errb)
+	}
+	d.status, d.reply = 422, `{"error": "the document is invalid", "errors": ["lan: required"]}`
+	if code, _, errb, _ = run("apply"); code != 1 || !strings.Contains(errb, "- lan: required") {
+		t.Errorf("invalid: %d %q", code, errb)
+	}
+	// no daemon: in-process as before (the socket is gone)
+	cx, _, errb2, _ := testCtx()
+	cx.Socket = filepath.Join(t.TempDir(), "none.sock")
+	if code := Execute(cx, Root("dmzctl"), []string{"-c", cfg, "apply", "--check"}); code != 0 && strings.Contains(errb2.String(), "daemon") {
+		t.Errorf("no daemon: %d %q", code, errb2)
+	}
+}
+
+// TestConfirm_RAPPLY53_ConfirmsThePendingApply: `dmzctl confirm` asks the daemon for the pending id and confirms it.
+func TestConfirm_RAPPLY53_ConfirmsThePendingApply(t *testing.T) {
+	d := startFakeDaemon(t)
+	cx, out, errb, _ := testCtx()
+	cx.Socket = d.sock
+	if code := Execute(cx, Root("dmzctl"), []string{"confirm"}); code != 1 || !strings.Contains(errb.String(), "no apply is waiting") {
+		t.Errorf("nothing pending: %d %q", code, errb)
+	}
+	d.pending = true
+	if code := Execute(cx, Root("dmzctl"), []string{"confirm"}); code != 0 || len(d.confirm) != 1 || d.confirm[0] != "42" || !strings.Contains(out.String(), "confirmed") {
+		t.Errorf("pending: %d %v %q", code, d.confirm, out)
+	}
+	cx.Socket = filepath.Join(t.TempDir(), "none.sock")
+	if code := Execute(cx, Root("dmzctl"), []string{"confirm"}); code != 1 {
+		t.Errorf("no daemon: %d", code)
+	}
+}
+
+// TestEdit_RAPPLY49_AnEditGoesThroughTheDaemonAndIsSavedOnConfirm: the file is not written by the CLI; the daemon saves it when the apply is confirmed.
+func TestEdit_RAPPLY49_AnEditGoesThroughTheDaemonAndIsSavedOnConfirm(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "gateway.yml")
+	b, _ := os.ReadFile(example(t, "gateway-standalone.yml"))
+	if err := os.WriteFile(cfg, b, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	old := daemonConfig
+	daemonConfig = cfg
+	t.Cleanup(func() { daemonConfig = old })
+	d := startFakeDaemon(t)
+	cx, _, errb, _ := testCtx()
+	cx.Socket = d.sock
+	spec := &Spec{Name: "dmzctl", Flags: []*Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: String}}, Subs: []*Spec{
+		{Name: "edit-test", Flags: EditFlags(), Run: func(c *Ctx, a *Args) int {
+			return Edit(c, a, func(m *config.Map) (string, error) { m.Set("hostname", "edited-fw"); return "set hostname", nil })
+		}}}}
+	if code := Execute(cx, spec, []string{"-c", cfg, "edit-test"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb)
+	}
+	if len(d.applies) != 1 || d.applies[0]["save"] != true || !strings.Contains(d.applies[0]["document"].(string), "hostname: edited-fw") {
+		t.Fatalf("sent %v", d.applies)
+	}
+	if after, _ := os.ReadFile(cfg); string(after) != string(b) {
+		t.Error("the CLI wrote the file itself; a rolled-back edit would leave it edited")
+	}
+	// --no-apply still writes the file, as before
+	if code := Execute(cx, spec, []string{"-c", cfg, "edit-test", "--no-apply"}); code != 0 {
+		t.Fatalf("no-apply exit %d", code)
+	}
+	if after, _ := os.ReadFile(cfg); !strings.Contains(string(after), "edited-fw") {
+		t.Error("--no-apply did not write the file")
 	}
 }

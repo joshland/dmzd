@@ -22,6 +22,8 @@ type Ctx struct {
 	Stdin  io.Reader
 	Env    func(string) string
 	Runner apply.Runner
+	// Socket is the daemon's management socket; empty means there is none to use (tests, a scratch root). NewCtx sets $DMZ_SOCKET or DefaultSocket.
+	Socket string
 	Now    func() time.Time
 	// Ctx is the cancellation context of the process.
 	Ctx context.Context
@@ -29,7 +31,7 @@ type Ctx struct {
 
 // NewCtx is the context of the real process.
 func NewCtx(prog string) *Ctx {
-	return &Ctx{Prog: prog, Stdout: os.Stdout, Stderr: os.Stderr, Stdin: os.Stdin, Env: os.Getenv, Runner: apply.OSRunner{}, Now: time.Now, Ctx: context.Background()}
+	return &Ctx{Prog: prog, Stdout: os.Stdout, Stderr: os.Stderr, Stdin: os.Stdin, Env: os.Getenv, Runner: apply.OSRunner{}, Socket: socketFromEnv(), Now: time.Now, Ctx: context.Background()}
 }
 
 // UserError is a failure the user caused or can fix: `<prog>: <message>` on stderr and exit 1 (R-CLI-3).
@@ -128,4 +130,11 @@ func (c *Ctx) ExecRaw(timeout time.Duration, cmd apply.Cmd) Result {
 		res.Err = &ExitError{Cmd: name, Code: r.Code, Stderr: r.Stderr}
 	}
 	return res
+}
+
+func socketFromEnv() string {
+	if s := os.Getenv("DMZ_SOCKET"); s != "" {
+		return s
+	}
+	return DefaultSocket
 }
