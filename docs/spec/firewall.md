@@ -42,21 +42,26 @@ line of nft's error (skipped when nft cannot run or answers "Operation not permi
 **R-FW-4** (built; role handler `Reload nftables`) The `reload nftables` handler shall run `nft -f /etc/nftables.conf` (not `systemctl reload`; the plan's handler
 table text `systemctl reload nftables` is descriptive only). A failed load leaves the previous `inet dmz` table in force.
 
-**R-FW-5** (built; every golden `etc__dmz__nftables.hold`; rig C3.hold.icmp, C3.hold.ssh, C3.hold.no-forward, C3.hold.no-dns; was SR-003,
-SR-010) The hold ruleset shall be table `inet dmz` with exactly two chains and no sets, counters or comments other than those below, in this order:
+**R-FW-5** (built; every golden `etc__dmz__nftables.hold`, tests TestHold_RFW5_PerSourceICMPAndND and TestHold_RFW6_SSHModes; rig C3.hold.icmp, C3.hold.ssh, C3.hold.no-forward, C3.hold.no-dns; was SR-003,
+SR-010; changed by Q-FW-11) The hold ruleset shall be table `inet dmz` with exactly two chains, no counters or comments other than those below, and only the per-source meter sets below, in this order:
 
 1. Header lines `# dmzd. The hold ruleset: fail closed until /etc/dmz/nftables.nft is loaded.` and `# ssh while it is in force (firewall.hold_ssh): <value>`.
-2. `chain input`, `type filter hook input priority filter; policy drop;`, rules: `iif "lo" accept`; `ct state invalid drop`; `ct state established,related accept`;
-   `meta l4proto icmp icmp type echo-request limit rate 5/second accept`; ICMPv6 `{ echo-request, nd-router-solicit, nd-router-advert, nd-neighbor-solicit,
-   nd-neighbor-advert, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } limit rate 50/second accept`; `udp sport 67 udp dport 68 accept`
-   and `udp sport 547 udp dport 546 accept`, each followed by an nft `#` comment (exact bytes: golden); then the ssh rule of R-FW-6, if any.
-3. `chain forward`, `type filter hook forward priority filter; policy drop;`, no rules.
+2. The meter sets `icmp4_src` and `icmp6_src` (as the main ruleset's, R-SEC-14: `size 65535`, `flags dynamic,timeout`, `timeout 1m`), and with `hold_ssh: all` also `ssh4_src` and `ssh6_src` (`timeout 5m`).
+3. `chain input`, `type filter hook input priority filter; policy drop;`, rules: `iif "lo" accept`; `ct state invalid drop`; `ct state established,related accept`;
+   ICMP echo-request metered per source (`add @icmp4_src { ip saddr limit rate over 10/second burst 10 packets } drop`) then accepted; ICMPv6 `{ echo-request, nd-router-solicit,
+   nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, destination-unreachable, packet-too-big, time-exceeded, parameter-problem }` metered per source
+   (`add @icmp6_src { ip6 saddr limit rate over 50/second burst 50 packets } drop`), then the four ND types accepted only with `ip6 hoplimit 255` and `{ echo-request,
+   destination-unreachable, packet-too-big, time-exceeded, parameter-problem }` accepted; `udp sport 67 udp dport 68 accept` and `udp sport 547 udp dport 546 accept`, each followed by an nft `#` comment (exact bytes: golden); then
+   the ssh rules of R-FW-6, if any. No global (shared) rate limit remains: one source's flood cannot use up the budget of another, so neighbour discovery on the LAN is not starved from the WAN.
+4. `chain forward`, `type filter hook forward priority filter; policy drop;`, no rules.
 
-The hold has no output chain, no NAT and nothing that depends on the config except the ssh rule.
+The hold has no output chain, no NAT and nothing that depends on the config except the ssh rules.
 
-**R-FW-6** (built; no golden for `lan`/`none`, all 15 goldens are `all`) `firewall.hold_ssh` (default `all`) shall select the hold's last input rule: `all` renders `tcp dport 22 accept`; `lan` renders
+**R-FW-6** (built; every golden is `lan` by default; tests TestHold_RFW6_SSHModes, TestHold_RFW6_AllMeterBeforeAccept, TestHold_RFW6_AllMeterCoversWANGroup; changed by Q-FW-11) `firewall.hold_ssh` (default `lan`) shall select the hold's ssh rules. `lan` renders
 `iifname != <wan group> tcp dport 22 accept` (one name as `"wan0"`, several as `{ "wan0", "he-wan0" }`, R-FW-12); with `ha.wan.shared` the group also holds the
-underlay, `{ "wan0", "wan0p" }` (Q-FW-2); `none` renders no rule.
+underlay, `{ "wan0", "wan0p" }` (Q-FW-2); no ssh is admitted from the WAN side. `all` renders, in order, the R-SEC-15 per-source meter for the WAN group
+(`iifname <wan group> tcp dport 22 ct state new add @ssh4_src { ip saddr limit rate over 10/minute burst 5 packets } drop`, and the same with `ip6`/`@ssh6_src`), then `tcp dport 22 accept`: ssh from the WAN side is reachable but metered; an admin who reaches the box only from the WAN sets `all`.
+`none` renders no rule. The lock-out guard (R-FW-38) is unchanged.
 
 **R-FW-7** (built; golden `etc__systemd__system__nftables.service.d__dmz.conf`; rig run 80 good boot, run 82 corrupted ruleset; was SR-010) The drop-in shall reset
 `ExecStart=` and set two `ExecStart=` lines: `/usr/bin/nft -f /etc/dmz/nftables.hold`, then `/bin/sh -c 'test ! -e /etc/dmz/nftables.nft || exec /usr/bin/nft -f
@@ -387,7 +392,7 @@ R-2.4); per-WAN NAT (was R-2.7); a user-supplied raw ruleset; time-based rules; 
 
 ## 14. Branches without a golden
 
-Unit tests or rig only, no golden file: `hold_ssh: lan|none`; `rule_counters: false`; flowtable; `between_zones: allow`; `firewall.snat` pins; port forward with `wan_ip`
+Unit tests or rig only, no golden file: `hold_ssh: none`; `rule_counters: false`; flowtable; `between_zones: allow`; `firewall.snat` pins; port forward with `wan_ip`
 (forward and DNAT form); pinholes with `from: any`, `proto: icmp`, `proto: udp`; `nflog_rate: 0`; `ssh6_src` and the IPv6 ssh meter rule; `ssh` in the underlay's
 services; VPN `to: <tunnel>`, `from: <cidr>`, `from: <tunnel>`, `default: allow` (internal
 hand-over), `inbound.default: allow`, `proto: icmp` and proto without ports in policy rules; `client_isolation: false` in `dmz_ns`; a tunnel without peers (set without

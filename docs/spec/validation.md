@@ -574,7 +574,7 @@ The `firewall` section check runs first.
 |---|---|---|---|---|
 | **R-VAL-346** | `firewall.lan_to_wan` | `must be 'allow' or 'deny'` | default `allow` | fw-basic |
 | **R-VAL-347** | `firewall.between_zones` | `must be 'allow' or 'deny' (what happens between LAN zones that firewall.zones does not mention)` | default `deny` | fw-basic |
-| **R-VAL-348** | `firewall.hold_ssh` | `must be one of all, lan, none (who may reach ssh while the hold ruleset is the only one loaded)` | default `all` | fw-basic |
+| **R-VAL-348** | `firewall.hold_ssh` | `must be one of all, lan, none (who may reach ssh while the hold ruleset is the only one loaded)` | default `lan` | fw-basic |
 | **R-VAL-349** | `firewall.<key>` | `must be a list` | `wan_to_local`, then `lan_to_local`: present and not a list; a present null is refused like any other non-list (Q-CFG-2, report-03) | fw-inbound, fw-wan-to-local-null, fw-lan-to-local-null |
 | **R-VAL-350** | `firewall.wan_to_local` | `unknown service '<v>' (allowed: icmp, ssh)` | an entry not in `icmp ssh` | fw-basic |
 | **R-VAL-351** | `firewall.lan_to_local` | `unknown service '<v>' (allowed: dhcp, dns, icmp, ssh)` | an entry not in `ssh dhcp dns icmp` | fw-forwards |

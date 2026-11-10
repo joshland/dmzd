@@ -326,7 +326,7 @@ func (r *run) checkFirewall() {
 	if !isStr(getd(fw, "between_zones", "deny"), "allow", "deny") {
 		r.err("firewall.between_zones", "must be 'allow' or 'deny' (what happens between LAN zones that firewall.zones does not mention)")
 	}
-	if !isStr(getd(fw, "hold_ssh", "all"), "all", "lan", "none") {
+	if !isStr(getd(fw, "hold_ssh", "lan"), "all", "lan", "none") {
 		r.err("firewall.hold_ssh", "must be one of all, lan, none (who may reach ssh while the hold ruleset is the only one loaded)")
 	}
 	for _, s := range []struct {

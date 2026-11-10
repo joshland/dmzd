@@ -24,19 +24,20 @@ import (
 func init() { Register("firewall", renderFirewall) }
 
 const (
-	fwTable      = "dmz"
-	fwICMP4      = "icmp4_src" // per-source meters (R-SEC-14)
-	fwICMP6      = "icmp6_src"
-	fwICMPRate   = 10
-	fwICMPBurst  = 10
-	fwSSHRate    = 10 // new ssh connections per minute from one WAN source (R-SEC-15)
-	fwSSHBurst   = 5
-	fwSSH4       = "ssh4_src"
-	fwSSH6       = "ssh6_src"
-	fwHALeak     = "ha_leak"   // named counter: HA signalling that tried to leave on the shared WAN (R-SW-2)
-	fwWANMcast   = "wan_mcast" // named counter: multicast the box tried to send on the shared WAN
-	fwHAUDPPorts = 3780        // conntrackd
-	fwHoldUnit   = "/etc/systemd/system/nftables.service.d/dmz.conf"
+	fwTable         = "dmz"
+	fwICMP4         = "icmp4_src" // per-source meters (R-SEC-14)
+	fwICMP6         = "icmp6_src"
+	fwICMPRate      = 10
+	fwICMPBurst     = 10
+	fwHoldICMP6Rate = 50 // per source, in the hold (R-FW-5)
+	fwSSHRate       = 10 // new ssh connections per minute from one WAN source (R-SEC-15)
+	fwSSHBurst      = 5
+	fwSSH4          = "ssh4_src"
+	fwSSH6          = "ssh6_src"
+	fwHALeak        = "ha_leak"   // named counter: HA signalling that tried to leave on the shared WAN (R-SW-2)
+	fwWANMcast      = "wan_mcast" // named counter: multicast the box tried to send on the shared WAN
+	fwHAUDPPorts    = 3780        // conntrackd
+	fwHoldUnit      = "/etc/systemd/system/nftables.service.d/dmz.conf"
 )
 
 var identRE = regexp.MustCompile(`[^A-Za-z0-9_]`)
@@ -961,32 +962,54 @@ func buildHold(m *model.Model) string {
 	if m.Ha != nil && m.Ha.Shared != nil { // the physical NIC under the shared WAN faces the ISP too
 		wanGroup = append(wanGroup, m.Ha.Shared.Underlay)
 	}
-	ssh := ""
+	// R-FW-5, R-FW-6 (Q-FW-11): ssh from the WAN side is metered per source; `lan` admits no WAN ssh at all.
+	var ssh []string
 	switch m.Firewall.HoldSSH {
 	case "all":
-		ssh = "tcp dport 22 accept"
+		over := fmt.Sprintf("limit rate over %d/minute burst %d packets", fwSSHRate, fwSSHBurst)
+		wan := "iifname " + fwIfs(wanGroup)
+		ssh = []string{
+			fmt.Sprintf("%s tcp dport 22 ct state new add @%s { ip saddr %s } drop", wan, fwSSH4, over),
+			fmt.Sprintf("%s tcp dport 22 ct state new add @%s { ip6 saddr %s } drop", wan, fwSSH6, over),
+			"tcp dport 22 accept",
+		}
 	case "lan":
-		ssh = "iifname != " + fwIfs(wanGroup) + " tcp dport 22 accept"
+		ssh = []string{"iifname != " + fwIfs(wanGroup) + " tcp dport 22 accept"}
 	}
+	const icmp6Types = "{ echo-request, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, " +
+		"destination-unreachable, packet-too-big, time-exceeded, parameter-problem }"
 	lines := []string{
 		"# dmzd. The hold ruleset: fail closed until /etc/dmz/nftables.nft is loaded.",
 		"# ssh while it is in force (firewall.hold_ssh): " + m.Firewall.HoldSSH,
 		"table inet " + fwTable,
 		"delete table inet " + fwTable,
 		"table inet " + fwTable + " {",
+	}
+	lines = append(lines, fwMeter(fwICMP4, "ipv4_addr", "1m")...)
+	lines = append(lines, fwMeter(fwICMP6, "ipv6_addr", "1m")...)
+	if m.Firewall.HoldSSH == "all" {
+		lines = append(lines, fwMeter(fwSSH4, "ipv4_addr", "5m")...)
+		lines = append(lines, fwMeter(fwSSH6, "ipv6_addr", "5m")...)
+	}
+	lines = append(lines,
 		"    chain input {",
 		"        type filter hook input priority filter; policy drop;",
 		`        iif "lo" accept`,
 		"        ct state invalid drop",
 		"        ct state established,related accept",
-		"        meta l4proto icmp icmp type echo-request limit rate 5/second accept",
-		"        meta l4proto ipv6-icmp icmpv6 type { echo-request, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, " +
-			"nd-neighbor-advert, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } limit rate 50/second accept",
+		fmt.Sprintf("        meta l4proto icmp icmp type echo-request add @%s { ip saddr limit rate over %d/second burst %d packets } drop",
+			fwICMP4, fwICMPRate, fwICMPBurst),
+		"        meta l4proto icmp icmp type echo-request accept",
+		fmt.Sprintf("        meta l4proto ipv6-icmp icmpv6 type %s add @%s { ip6 saddr limit rate over %d/second burst %d packets } drop",
+			icmp6Types, fwICMP6, fwHoldICMP6Rate, fwHoldICMP6Rate),
+		// neighbour discovery from off-link is spoofable; a genuine one has hop limit 255
+		"        meta l4proto ipv6-icmp icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept",
+		"        meta l4proto ipv6-icmp icmpv6 type { echo-request, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept",
 		"        udp sport 67 udp dport 68 accept          # a DHCPv4 client's answers: networkd has to be able to get its lease",
 		"        udp sport 547 udp dport 546 accept        # and DHCPv6",
-	}
-	if ssh != "" {
-		lines = append(lines, "        "+ssh)
+	)
+	for _, r := range ssh {
+		lines = append(lines, "        "+r)
 	}
 	for _, r := range adminInputRules(m) {
 		lines = append(lines, "        "+r+"                  # the admin overlay (schema v2)")

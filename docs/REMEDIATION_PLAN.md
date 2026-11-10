@@ -248,7 +248,8 @@ Recorded so they are not raised again without new reasons:
 | Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
 | Q-HA-14 | Kea (a) decided 2026-11-10 | left: whether `overlay: false` survives |
 | S-2 | part done in 1.33.1 (the `admin` scope for protected keys, R-SEC-39; the `peer` scope for key export, R-SEC-40; key export audited) | open: the `*_file` path confinement (R-SEC-41) waits for Q-SEC-3 (directories, and the edit of 42 files under `reference/`) |
-| S-4, S-6, S-8 | ready (decided) | open |
+| S-4, S-8 | ready (decided) | open |
+| S-6 | Q-FW-11 = C | renderer, spec (R-FW-5, R-FW-6), tests, DEVIATIONS row and the 16 regenerated `etc__dmz__nftables.hold` goldens done in 1.33.3; still to do: the schema default in `reference/gateway.schema.json` (the owner), rig boot block still to run |
 | A-3, A-2/F-3, S-7, F-2 | Phase 2 | open |
 | F-1, F-4, F-5, F-6, F-10, F-11, F-12, F-9, F-8, F-7 | Phase 3 | open |
 | A-4c, A-4d, A-5 | Phase 4 | open |

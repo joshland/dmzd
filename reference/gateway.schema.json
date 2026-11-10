@@ -1529,7 +1529,7 @@
             "none"
           ],
           "description": "ssh while only the hold ruleset is loaded",
-          "default": "all"
+          "default": "lan"
         },
         "between_zones": {
           "enum": [

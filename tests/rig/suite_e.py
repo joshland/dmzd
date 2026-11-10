@@ -377,7 +377,7 @@ def client_brokenrules(t, a):
         L.sh(f"ip addr add 192.168.17.77/24 dev ens19 && ip link set ens19 up && ip route replace default via {LAN_GW}", ns=L.NETNS)
         t.run("C3.hold.icmp", lambda: (L.ping_stats(LAN_GW, 3, ns=L.NETNS)[1] >= 1, f"ping the box {LAN_GW}: the hold answers echo requests"))
         t.run("C3.hold.ssh", lambda: (L.sh(f"python3 -c \"import socket; socket.create_connection(('{LAN_GW}', 22), 4).close()\"", ns=L.NETNS, timeout=20)[0] == 0,
-                                      f"tcp/22 on {LAN_GW} is open (hold_ssh: all)"))
+                                      f"tcp/22 on {LAN_GW} is open (hold_ssh default lan: ssh from the LAN side is admitted, Q-FW-11)"))
         t.run("C3.hold.no-forward", lambda: (L.ping_stats(WEB, 3, ns=L.NETNS)[1] == 0, f"ping cliw {WEB} THROUGH the box gets no answer: nothing is forwarded"))
         st, fl, ans, rc, raw = L.dig(LAN_GW, "git.ashbyte.com", ns=L.NETNS)
         t.rec("C3.hold.no-dns", "PASS" if not (st == "NOERROR" and ans) else "FAIL", f"DNS to the box is not served by the hold: {st}")

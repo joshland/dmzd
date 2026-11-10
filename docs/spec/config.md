@@ -296,7 +296,7 @@ inside `lan.ipv6.prefix`; required when the LAN has `ipv6`), `secondary` (list o
 | `allow_lockout` | boolean (truthiness) | default false | |
 | `zones` | list | default `[]` | R-CFG-22 |
 | `inbound` | list | default `[]` | R-CFG-22; IPv6 pinholes (07) |
-| `hold_ssh` | enum | `all` (default) `lan` `none` | ssh while only the hold ruleset is loaded |
+| `hold_ssh` | enum | `all` `lan` (default) `none` | ssh while only the hold ruleset is loaded |
 | `between_zones` | enum | `deny` (default) `allow` | LAN zone pairs no `zones` rule mentions |
 
 **R-CFG-22** (built) List items (all closed key sets):
@@ -460,7 +460,7 @@ address is used).
 service list (`to_local` if set, else `firewall.lan_to_local` with its default).
 
 **R-CFG-45** (built) Firewall values: `lan_to_wan` = (`value == allow`), `wan_to_local` default `[icmp]`, `lan_to_local` default
-`[ssh, dhcp, dns, icmp]`, `allow_lockout` false, `hold_ssh` `all`, `between_zones` `deny`, port forward `to_port` = `port`, pinhole `from` `wan`,
+`[ssh, dhcp, dns, icmp]`, `allow_lockout` false, `hold_ssh` `lan`, `between_zones` `deny`, port forward `to_port` = `port`, pinhole `from` `wan`,
 SNAT `from` as a strict NET4.
 
 **R-CFG-46** (built) [gateway.schema.json](../../reference/gateway.schema.json) (JSON Schema 2020-12) is part of this contract for key

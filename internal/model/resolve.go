@@ -447,7 +447,7 @@ func resolveFirewall(f dict) Firewall {
 		LanToLocal:   []string{"ssh", "dhcp", "dns", "icmp"},
 		PortForwards: []PortForward{}, Snat: []SnatPin{}, Zones: []ZoneRule{}, Inbound: []Pinhole{},
 		AllowLockout: truthy(getd(f, "allow_lockout", false)),
-		HoldSSH:      str(getd(f, "hold_ssh", "all")), BetweenZones: str(getd(f, "between_zones", "deny")),
+		HoldSSH:      str(getd(f, "hold_ssh", "lan")), BetweenZones: str(getd(f, "between_zones", "deny")),
 	}
 	// A null list crashes the formula's resolve (list(None)); Q-CFG-2 makes null an error everywhere, so until then it reads as absent.
 	if get(f, "wan_to_local") != nil {

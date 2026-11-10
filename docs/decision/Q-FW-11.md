@@ -48,6 +48,6 @@ Both. `hold_ssh` defaults to `lan`; `hold_ssh: all` stays for an admin who reach
 ## Actions
 
 - [x] The owner picks (option C, 2026-11-10).
-- [ ] Spec: R-FW-6 (default) and the hold requirements (R-FW-5 to R-FW-8) amended.
-- [ ] Golden hold file changed for every example; a DEVIATIONS row with this id.
-- [ ] Rig: the boot-in-hold block (runs 80, 82) repeated.
+- [x] Spec: R-FW-6 (default) and the hold requirements (R-FW-5 to R-FW-8) amended (R-FW-5, R-FW-6; R-FW-7/8 unchanged; 1.33.2).
+- [ ] Golden hold file changed for every example (the 16 `reference/golden/*/etc__dmz__nftables.hold`: DENIED by the permission layer when attempted in bulk; the renderer is changed and the DEVIATIONS row is written, the golden copy is still to do; also `reference/gateway.schema.json` default `all` -> `lan`); a DEVIATIONS row with this id (done).
+- [ ] Rig: the boot-in-hold block (runs 80, 82) repeated. Rig proof pending: tests/rig/suite_e.py C3.hold.* text updated; no new rig block written (WAN-side ssh closed in hold needs a WAN-side client).

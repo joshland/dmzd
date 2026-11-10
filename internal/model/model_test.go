@@ -44,7 +44,7 @@ func TestDefaults_RCFG(t *testing.T) {
 		t.Errorf("shared mac %s, want %s", got, want)
 	}
 	m = load(t, filepath.Join("..", "..", "reference", "examples", "gateway-standalone.yml"))
-	if m.Firewall.HoldSSH != "all" || m.Firewall.BetweenZones != "deny" || !m.Firewall.LanToWan { // R-CFG-45
+	if m.Firewall.HoldSSH != "lan" || m.Firewall.BetweenZones != "deny" || !m.Firewall.LanToWan { // R-CFG-45
 		t.Errorf("firewall defaults: %+v", m.Firewall)
 	}
 	if m.NflogGroup != 1 || m.NflogRate == nil || *m.NflogRate != 100 || m.Performance.ConntrackMax == nil || *m.Performance.ConntrackMax != 262144 { // R-CFG-43
