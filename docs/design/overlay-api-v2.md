@@ -3,6 +3,8 @@
 Owner direction 2026-10-30 (docs/PLAN.md "Direction change"): fix forward. Specs: PLATFORM-SPEC 2, 3, 12, 16; Q-FEAT-4 (overlay), Q-MIG-1 (superseded: nothing is migrated).
 Where this plan departs from the formula's contract, the row goes in docs/DEVIATIONS.md in the same commit.
 
+The requirements that came out of S1 and S2 are in [../spec/overlay.md](../spec/overlay.md) (R-OVL) and [../spec/api.md](../spec/api.md) (R-API); this page is the staging and the reasoning.
+
 ## Staging (the default; change it if the owner says otherwise)
 
 Schema v2 in full (interfaces, zones, a policy matrix over zones) rewrites every renderer's input. Doing it first would stall the overlay and the API. So:

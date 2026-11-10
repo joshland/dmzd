@@ -1,6 +1,6 @@
 # The skill, the MCP server and secrets (Q-AI-1)
 
-Requirement ids `R-AI-n`. Everything is local-first: validating, rendering and diagramming need no running dmzd.
+Requirement ids `R-AI-n`; the requirements are in [../spec/ai.md](../spec/ai.md), and this page keeps the detail behind them (tool list, redaction patterns, the diagram's shape). Everything is local-first: validating, rendering and diagramming need no running dmzd.
 
 ## Pieces
 

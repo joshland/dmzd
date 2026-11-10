@@ -36,4 +36,4 @@ rig run (needs the owner's go-ahead), then B9 and B7.
 ## Rules that stay
 
 - Rendered from typed models; keys are files at mode 0600, never inline; filter names are unique and a referenced filter must exist.
-- No requirement ids beyond R-RTG-1..4 until the open items above are decided; new ones are added to docs/design/routing-nat-v2.md as they are written.
+- No requirement ids beyond R-RTG-1..4 until the open items above are decided; new ones are added to docs/spec/routing.md as they are written.

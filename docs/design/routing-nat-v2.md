@@ -1,7 +1,7 @@
 # Routing and NAT in schema v2 (Q-FEAT-5, Q-FW-9, Q-FW-10)
 
 Owner decisions of 2026-11-05. All of it is `schema_version: 2`. Build order: S1 routes, S2 NAT, S3 BIRD/OSPF, S4 migrator, S5 v2 examples and `dmzctl migrate upgrade`.
-Requirement ids: `R-RT-n` (routes), `R-NAT-n` (DNAT/SNAT/static ports), `R-RTG-n` (BIRD/OSPF/filters). Each is cited in code and test names.
+Requirement ids: `R-RT-n` (routes), `R-NAT-n` (DNAT/SNAT/static ports), `R-RTG-n` (BIRD/OSPF/filters). The requirements are in [../spec/routing.md](../spec/routing.md) (R-RT, R-RTG) and [../spec/firewall.md](../spec/firewall.md) (R-NAT).
 
 ## S1 Static routes (R-RT)
 
@@ -13,10 +13,7 @@ routes:
     metric: 100             # optional, 1..65535
     name: core              # optional label; a route's destination is a NAMED SET (name defaults to its `to`) so a later `networks:` (Q-FEAT-5 option B) and aliases can refer to it
 ```
-- R-RT-1 validation: `to` a canonical network, not overlapping a zone or the WAN network or another route (same `to` twice is an error); `via` on exactly one zone; `via` is not this node's own address.
-- R-RT-2 networkd: a `[Route]` (Destination, Gateway, Metric) in the zone's `.network`. Under HA the route is on both nodes.
-- R-RT-3 the destination belongs to the zone's address set: port-forward `to`, DNS `only`, firewall zone rules and `vpn explain` accept it wherever they accept the zone's own prefix.
-- R-RT-4 a v1 document with `routes:` is refused (`routes needs schema_version 2`) like other v2 sections.
+The requirements R-RT-1 to 4 are in [../spec/routing.md](../spec/routing.md).
 
 ## S2 NAT (R-NAT)
 
@@ -52,10 +49,7 @@ routing:
         - {source: ospf, action: accept}                           # protocol-source match
         - {set: {preference: 150, ospf_metric: 20}, action: accept}
 ```
-- R-RTG-1 validation: interface names exist (zones, links, `ha0`); `type` in broadcast|ptp|nbma|ptmp|stub; auth keys are files (mode 0600), never inline; filter names unique; a referenced filter exists; at least one area 0 when ospf is enabled (or a stated reason: abr).
-- R-RTG-2 rendered from typed models; the golden is the BIRD file; `birdc configure check` is the apply-time validate command (the existing bird component's validate hook).
-- R-RTG-3 HA plus `routing.ospf` is refused until a rig run passes (same rule as Q-SCOPE-1 for a bird WAN).
-- R-RTG-4 a `dmzctl routing status` shows `birdc show ospf neighbors` and the route table (read-only, like the other status commands).
+The requirements R-RTG-1 to 4 are in [../spec/routing.md](../spec/routing.md).
 
 ## S4 Migrator
 
