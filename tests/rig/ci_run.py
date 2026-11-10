@@ -61,6 +61,8 @@ def rig_groups(workflow):
     w = workflow or ""
     if w.startswith("rig-sa-"):
         return {"sa"}
+    if w.startswith("rig-single-"):
+        return {"single"}
     if w in ("rig-failover-suite.yml", "rig-perf-suite.yml", "rig-xrig-suite.yml", "rig-mesh-suite.yml"):
         return {"rig", "sa"}
     if w.startswith("rig-") or w == "runner-probe.yml":
@@ -70,7 +72,7 @@ def rig_groups(workflow):
 
 def busy(client, repo, workflow=None):
     """Names of jobs that are not terminal on a rig that `workflow` would use (every rig when None): that rig is in use."""
-    want = rig_groups(workflow) if workflow else {"rig", "sa"}
+    want = rig_groups(workflow) if workflow else {"rig", "sa", "single"}
     d = client.api(f"/repos/{repo}/actions/tasks?limit=100")
     return sorted(f"run {t['run_number']} {t['name']} ({t['status']})" for t in d.get("workflow_runs", [])
                   if t.get("status") not in DONE and rig_groups(t.get("workflow_id")) & want)
