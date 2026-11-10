@@ -14,6 +14,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-HA-14](decision/Q-HA-14.md) | Needs discussion | Which addresses does the Kea HA peer URL use, and how does each overlay-dependent piece fail? | Decided 2026-11-10: inner addresses in every pair (Q-HA-17) and Kea option (a), guard-gated takeover. Left: whether `overlay: false` survives (proposed: refused after one deprecation release). |
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
+| [Q-SEC-3](decision/Q-SEC-3.md) | Open | Where do the confined secret files live (Q-SEC-2), and who moves the goldens? | Pick A (move to `/etc/dmz/ha/`, `/etc/dmz/peer/`, `/etc/dmz/he/`, `/etc/dmz/ospf/`), B (file-name patterns in `/etc/dmz/`) or C (A with a one-release grace); for A and C your edit of 42 files under `reference/`. |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
 
 ## Work lists that are not decisions
