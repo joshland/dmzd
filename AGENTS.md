@@ -44,10 +44,22 @@ A defect goes in `bug_reports/report-NN.md` in this repository (next free number
 ## Git
 
 - Commit in small steps, one task of docs/PLAN.md per commit or several. Messages say what and why. Do not add a Claude `Co-Authored-By` trailer. If the session itself supplies an attribution line, end the message with that line.
-- Committing is allowed without asking. Pushing needs the owner's approval. On 2026-10-27 the owner gave a budget of 20 pushes; spend them on whole milestones, not on every commit. The count lives in the owner's notes (`push-budget`), not in this repo: ask before spending one, and say which milestone it covers.
+- Committing is allowed without asking. Pushing needs the owner's approval. The owner gives a push budget; spend it on whole milestones, not on every commit. The count used lives in the owner's notes (`push-budget`), not in this repo: ask before spending one, and say which milestone it covers. Nothing is pushed to the formula repository.
 - CI runs on every push to this repository (`ci.yml`).
 - The rig runners belong to the organization. Rig dispatch is pre-authorized (owner, 2026-11-08) for every stage of docs/RIG-CAMPAIGN-2026-11.md, including stage 4 (the hostb reboot) and stage 8 (the soak). Tell the owner in the conversation, before dispatching, each time you start stage 4 or stage 8 (stage, command, expected duration). Never dispatch beside a run that is still active in the same concurrency group.
 - A run that only watches (dispatch, wait, fetch of a CI or rig log, polling a long job) is a background shell loop with `tests/rig/ci_run.py wait` (docs/RIG-ACCESS.md), not a model; the completion is the signal.
+
+## Working notes
+
+- **Reading order** for a new session: this file, [docs/spec/README.md](docs/spec/README.md) (the spec model), [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md), [docs/REMEDIATION_PLAN.md](docs/REMEDIATION_PLAN.md), [docs/RIG-CAMPAIGN-2026-11.md](docs/RIG-CAMPAIGN-2026-11.md), [docs/RIG-ACCESS.md](docs/RIG-ACCESS.md).
+- **The spec model.** Every area is a file in `docs/spec/`; interface contracts are in `docs/contracts/`; decision records are history. `tools/specgate.py` (in `make check`) fails when a cited id is undefined, a status is missing, a named test, decision or link does not exist, or production code cites a `not built` or `planned` id. Do not mark a requirement `built` without a named test, rig block or golden: an earlier draft overclaimed and the owner's review caught it.
+- **Not built.** The single-ip lease and the witness are stubs (`internal/lease`, `internal/witness`; the binary and package are `dmzd-witness`); the Q-HA-4 standby default route is not built. [docs/spec/not-built.md](docs/spec/not-built.md) and the `not built` requirements say what else.
+- **Adding behaviour.** Update the spec requirement, its contract if an interface changed, and the tests (cite the id in a comment or test name); then `make check`. Alert ids go in [docs/ALERT-CATALOGUE.md](docs/ALERT-CATALOGUE.md) (a test checks it).
+- **A decision made.** Quote the owner's words verbatim in the record, move its row in `docs/OPEN-QUESTIONS.md` to Decided, and add a row to `docs/DEVIATIONS.md` if the output differs from the goldens.
+- **The rigs.** rig-1 (vip-ha: hosta, hostb, cli1), rig-2 (single: hostc, cli2), cliw (the coordinator, shared by both), rig-sa (shared-ha: sa-a, sa-b, sa-cli, sa-isp, its own concurrency group); see [docs/RIG-NETWORK.md](docs/RIG-NETWORK.md). `ci.yml` starts by itself on every push; rig runs start only by dispatch, and the rig builds dmzd from the **pushed** master commit. Evidence beyond the public job logs is in Loki (the repository is public, so detail stays there): `python3 tools/loki.py '{rig="dmz",host="hosta"} |~ "count check"' --since 30m`.
+- **Tooling** in `tools/`: `specgate.py`, `loki.py`, `alloy-add.sh` (ships a rig node's journal to Loki), `forgejo-purge-runs.py` (dry run by default), `spec_migrate.py`, `gen-deps.py`.
+- **Credentials** live in `credentials/` (mode 0600, git-ignored); never print a token or put one in a commit, a log or a bug report.
+- **Gotchas.** Commit decision records with `git add <the two files>`, not by stashing. A conntrackd flush on a standby whose management network is also its WAN side (rig-sa) can drop that node's own long-lived flows; the harness tolerates it and the product behaviour is as designed (R-HA-14).
 
 ## Versioning
 
