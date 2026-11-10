@@ -157,6 +157,9 @@ def s_dut(ctx):
     t.rec("S.memory", "PASS" if j.get("swap_max_mb", 0) < 200 else "FAIL", f"{ctx.node}: lowest MemAvailable {j.get('mem_avail_min_mb')} MB, swap peak {j.get('swap_max_mb')} MB, conntrack peak {j.get('ct_peak')}")
     with open(out) as fh:
         print(f"--- samples {ctx.node}: {sum(1 for _ in fh) - 1} rows in {out}", flush=True)
+        fh.seek(0)
+        body = fh.read()
+    print(f"--- samples-csv BEGIN {ctx.node}\n{body}" + ("" if body.endswith("\n") else "\n") + f"--- samples-csv END {ctx.node}", flush=True)   # tools/soak_report.py reads these blocks
 
 
 # ------------------------------------------------------------------ cli1

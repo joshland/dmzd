@@ -24,6 +24,7 @@ SINK_PORT = 9100
 HOLD_PORT = 9101
 HTTP_PORT = 8081
 UDP_PORT = 9001
+PROC = "/proc"                  # a test points it at a fake tree
 WATCH = ("dmzd", "dmz-ha-guard", "dnsdist", "kea-dhcp4", "kresd", "knotd", "keepalived", "conntrackd", "bird", "dmzd-witness")
 
 
@@ -369,11 +370,11 @@ def iperf(host, seconds=20, streams=1, reverse=False, udp_mbit=None, port=5201, 
 def _proc_table():
     """{comm: [pid, ...]} for the watched daemons."""
     out = {}
-    for pid in os.listdir("/proc"):
+    for pid in os.listdir(PROC):
         if not pid.isdigit():
             continue
         try:
-            with open(f"/proc/{pid}/comm") as fh:
+            with open(f"{PROC}/{pid}/comm") as fh:
                 comm = fh.read().strip()
         except OSError:
             continue
@@ -384,7 +385,7 @@ def _proc_table():
 
 def _rss_kb(pid):
     try:
-        with open(f"/proc/{pid}/status") as fh:
+        with open(f"{PROC}/{pid}/status") as fh:
             for ln in fh:
                 if ln.startswith("VmRSS:"):
                     return int(ln.split()[1])
@@ -395,9 +396,36 @@ def _rss_kb(pid):
 
 def _fds(pid):
     try:
-        return len(os.listdir(f"/proc/{pid}/fd"))
+        return len(os.listdir(f"{PROC}/{pid}/fd"))
     except OSError:
         return 0
+
+
+def _cpu_thr(pid):
+    """-> (utime+stime in clock ticks, thread count) from /proc/<pid>/stat; (0, 0) when the process is gone."""
+    try:
+        with open(f"{PROC}/{pid}/stat") as fh:
+            f = fh.read().rsplit(")", 1)[1].split()          # after the comm, which may hold spaces: f[0] is the state (field 3)
+        return int(f[11]) + int(f[12]), int(f[17])
+    except (OSError, IndexError, ValueError):
+        return 0, 0
+
+
+def _net_bytes():
+    """-> (rx, tx) byte totals of every NIC but lo, from /proc/net/dev; (None, None) when unreadable."""
+    rx = tx = 0
+    try:
+        with open(f"{PROC}/net/dev") as fh:
+            for ln in list(fh)[2:]:
+                name, _, rest = ln.partition(":")
+                if name.strip() == "lo" or not rest:
+                    continue
+                f = rest.split()
+                rx += int(f[0])
+                tx += int(f[8])
+    except (OSError, IndexError, ValueError):
+        return None, None
+    return rx, tx
 
 
 def _read_int(path):
@@ -410,7 +438,7 @@ def _read_int(path):
 
 def _meminfo():
     d = {}
-    with open("/proc/meminfo") as fh:
+    with open(f"{PROC}/meminfo") as fh:
         for ln in fh:
             k, v = ln.split(":", 1)
             d[k] = int(v.split()[0])
@@ -418,18 +446,29 @@ def _meminfo():
 
 
 def sample_once(ha_state=None, nft_size=None):
-    """One CSV row: time, per-daemon RSS (kB) and fds, memory, conntrack, optional HA state and the nft ruleset size."""
+    """One CSV row: time, per-daemon RSS (kB), fds, cumulative CPU ticks and threads, loadavg, NIC byte totals, memory, conntrack, optional HA state and the nft ruleset size."""
     row = {"t": round(time.time(), 1)}
     procs = _proc_table()
     for name in WATCH:
         pids = procs.get(name, [])
         row[f"rss_{name}"] = sum(_rss_kb(p) for p in pids)
         row[f"fd_{name}"] = sum(_fds(p) for p in pids)
+        ct = [_cpu_thr(p) for p in pids]
+        row[f"cpu_{name}"] = sum(c for c, _ in ct)           # cumulative clock ticks (utime+stime), the report turns the slope into CPU %
+        row[f"thr_{name}"] = sum(n for _, n in ct)
     m = _meminfo()
     row["mem_avail_kb"] = m.get("MemAvailable")
     row["swap_used_kb"] = m.get("SwapTotal", 0) - m.get("SwapFree", 0)
     row["ct_count"] = _read_int("/proc/sys/net/netfilter/nf_conntrack_count")
     row["ct_max"] = _read_int("/proc/sys/net/netfilter/nf_conntrack_max")
+    try:
+        with open(f"{PROC}/loadavg") as fh:
+            row["load1"] = float(fh.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        row["load1"] = ""
+    rx, tx = _net_bytes()
+    row["net_rx_bytes"] = "" if rx is None else rx
+    row["net_tx_bytes"] = "" if tx is None else tx
     row["ha_state"] = ha_state() if ha_state else ""
     row["nft_bytes"] = nft_size() if nft_size else ""
     return row

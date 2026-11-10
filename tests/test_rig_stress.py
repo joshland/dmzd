@@ -112,6 +112,37 @@ class Sampling(unittest.TestCase):
         self.assertEqual(rows[0]["ha_state"], "MASTER")
         self.assertIsNotNone(stress.judge(p, first_min=0)["rows"])
 
+    def test_sample_once_records_cpu_threads_load_and_nic_bytes_from_a_fake_proc(self):
+        d = tempfile.mkdtemp()
+
+        def w(rel, text):
+            f = os.path.join(d, rel)
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, "w") as fh:
+                fh.write(text)
+        stat = "%d (dm zd) S 1 1 1 0 -1 4194560 100 0 0 0 %d %d 0 0 20 0 %d 0 5 1000 100 18446744073709551615"
+        for pid, ut, st, thr in ((10, 100, 20, 7), (11, 5, 5, 3)):
+            w(f"{pid}/comm", "dmzd\n")
+            w(f"{pid}/status", "Name:\tdmzd\nVmRSS:\t   2000 kB\n")
+            w(f"{pid}/stat", stat % (pid, ut, st, thr))
+        w("12/comm", "bash\n")
+        w("meminfo", "MemAvailable: 1000 kB\nSwapTotal: 10 kB\nSwapFree: 10 kB\n")
+        w("loadavg", "0.42 0.30 0.20 1/100 999\n")
+        w("net/dev", "Inter-|   Receive\n face |bytes\n    lo: 999 1 0 0 0 0 0 0 999 1 0 0 0 0 0 0\n"
+                     "  eth0: 1000 1 0 0 0 0 0 0 2000 1 0 0 0 0 0 0\n  eth1: 10 1 0 0 0 0 0 0 20 1 0 0 0 0 0 0\n")
+        old = stress.PROC
+        stress.PROC = d
+        try:
+            r = stress.sample_once()
+        finally:
+            stress.PROC = old
+        self.assertEqual(r["cpu_dmzd"], 100 + 20 + 5 + 5)
+        self.assertEqual(r["thr_dmzd"], 10)
+        self.assertEqual(r["rss_dmzd"], 4000)
+        self.assertEqual(r["cpu_bird"], 0)
+        self.assertEqual(r["load1"], 0.42)
+        self.assertEqual((r["net_rx_bytes"], r["net_tx_bytes"]), (1010, 2020))
+
     def test_judge_flags_growth_and_ha_flaps(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "g.csv")
