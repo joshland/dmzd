@@ -43,8 +43,8 @@ STEPS = [
     ("8", "rig-suite.yml", "phases: S; stress: vip; minutes: 120; failovers: on", "rig", True, "soak and torture (about 2.5 hours)"),
 ]
 
-# Jobs that fail by design: the node reboots under the runner, and the failed job is what starts the verify job (suite_e.py, genwf.py).
-EXPECTED_FAILED_JOBS = {"4": {"e-reboot"}}
+# Jobs that fail by design (stage 6: the violent kill of the active node, run 190): the node reboots under the runner, and the failed job is what starts the verify job (suite_e.py, genwf.py).
+EXPECTED_FAILED_JOBS = {"4": {"e-reboot"}, "6": {"g-hosta", "g-sa-a"}}
 INDEX_ROW = re.compile(r"^\|\s*\d+\s*\|\s*(\S+)\s*\|\s*failure\s*\|", re.M)
 
 RUN_RE = re.compile(r"run (\d+) \(id \d+\), (\d+) jobs")
