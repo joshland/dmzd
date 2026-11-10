@@ -52,7 +52,29 @@ func LimitBody(next http.Handler) http.Handler {
 
 // Handler serves the API (docs/design/overlay-api-v2.md S2). Errors are JSON `{"error": "...", "errors": [...]}` with a status that says whose fault it was.
 func Handler(s *Service) http.Handler {
-	mux := http.NewServeMux()
+	h, _ := build(s)
+	return h
+}
+
+// router is a ServeMux that remembers the patterns registered on it, so that a test can walk every route (S-11: a new route cannot slip past the audit).
+type router struct {
+	mux      *http.ServeMux
+	patterns []string
+}
+
+func (r *router) HandleFunc(pattern string, f func(http.ResponseWriter, *http.Request)) {
+	r.patterns = append(r.patterns, pattern)
+	r.mux.HandleFunc(pattern, f)
+}
+
+// Routes lists every route pattern of the API ("METHOD /path").
+func Routes(s *Service) []string {
+	_, r := build(s)
+	return r
+}
+
+func build(s *Service) (http.Handler, []string) {
+	mux := &router{mux: http.NewServeMux()}
 	reply := func(w http.ResponseWriter, code int, v any) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
@@ -309,7 +331,7 @@ func Handler(s *Service) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)
 	})
-	return LimitBody(mux)
+	return LimitBody(mux.mux), mux.patterns
 }
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }

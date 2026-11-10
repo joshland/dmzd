@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -38,13 +39,22 @@ type statusWriter struct {
 
 func (w *statusWriter) WriteHeader(c int) { w.code = c; w.ResponseWriter.WriteHeader(c) }
 
-// audited are the calls that change something or read an actor-visible decision.
-var audited = map[string]bool{"/v1/plan": true, "/v1/apply": true, "/v1/confirm": true, "/v1/rollback": true, "/v1/sync/plan": true, "/v1/sync/apply": true, "/v1/sync/push": true, "/v1/alerts/ack": true}
+// unaudited are the read-only calls that are not recorded when they succeed: the page itself, the version, the API description and the metrics scrape (polled every
+// few seconds, they change nothing and show nothing but numbers). Every other request is audited, whatever its path, so a new route is covered without being listed
+// (R-SEC-37). A refusal (401, 403) is always recorded, these paths included.
+var unaudited = map[string]bool{"GET /": true, "GET /v1/version": true, "GET /v1/openapi.json": true, "GET /metrics": true}
 
-// Middleware records audited requests. actor is the actor of calls that carry none (the unix socket: "root").
+func isUnaudited(method, path string) bool {
+	return strings.HasPrefix(path, "/ui/") && method == "GET" || unaudited[method+" "+path]
+}
+
+// keyExport are the routes that hand out or move key material: their lines carry level "alert" so that a log matcher or the alert engine can pick them out.
+var keyExport = map[string]bool{"/v1/keys/tunnels": true, "/v1/keys/sync": true, "/v1/keys/public": true}
+
+// Middleware records every request that is not in unaudited, and every refusal. actor is the actor of calls that carry none (the unix socket: "root").
 func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !audited[r.URL.Path] || a == nil {
+		if a == nil {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -57,9 +67,24 @@ func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler 
 		if actor == "" {
 			actor = defaultActor
 		}
+		refused := sw.code == http.StatusUnauthorized || sw.code == http.StatusForbidden
+		if isUnaudited(r.Method, r.URL.Path) && !refused {
+			return
+		}
+		level := "info"
+		switch {
+		case keyExport[r.URL.Path]:
+			level = "alert"
+		case refused:
+			level = "warn"
+		}
+		source := r.RemoteAddr
+		if source == "" || source == "@" { // the unix socket has no peer address
+			source = "unix"
+		}
 		sum := sha256.Sum256(body)
-		line, _ := json.Marshal(map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "actor": actor, "method": r.Method, "path": r.URL.Path,
-			"status": sw.code, "body_sha256": hex.EncodeToString(sum[:])})
+		line, _ := json.Marshal(map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "actor": actor, "source": source, "level": level, "method": r.Method,
+			"path": r.URL.Path, "status": sw.code, "body_sha256": hex.EncodeToString(sum[:])})
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if f, err := os.OpenFile(a.Path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {

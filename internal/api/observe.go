@@ -98,7 +98,7 @@ func (s *Service) Watch(ctx context.Context, every time.Duration) {
 	}
 }
 
-func observeRoutes(mux *http.ServeMux, s *Service, reply func(http.ResponseWriter, int, any), body func(*http.Request) []byte) {
+func observeRoutes(mux *router, s *Service, reply func(http.ResponseWriter, int, any), body func(*http.Request) []byte) {
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_, _ = w.Write([]byte(s.Collect(r.Context()).Text()))

@@ -166,3 +166,58 @@ func TestUIIsServedWithoutATokenButTheAPIIsNot(t *testing.T) {
 		t.Errorf("the API behind the page still needs a token: %d", code)
 	}
 }
+
+// TestAudit_RSEC37_EveryRouteIsAudited walks every route the API registers: each one writes an audit line (with the actor, the source and the level), except the few
+// read-only calls named in unaudited, which still write one when they are refused. A new route needs no entry.
+func TestAudit_RSEC37_EveryRouteIsAudited(t *testing.T) {
+	s, _ := newService(t)
+	routes := Routes(s)
+	if len(routes) < 20 {
+		t.Fatalf("only %d routes found", len(routes))
+	}
+	for _, pat := range routes {
+		method, path, _ := strings.Cut(pat, " ")
+		path = strings.TrimSuffix(path, "{$}")
+		if strings.HasSuffix(path, "/") && path != "/" {
+			path += "x" // a subtree pattern
+		}
+		for _, refuse := range []bool{false, true} {
+			a := &Audit{Path: filepath.Join(t.TempDir(), "audit.log")}
+			code := 200
+			if refuse {
+				code = 401
+			}
+			h := a.Middleware("root", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+			req := httptest.NewRequest(method, path, strings.NewReader(""))
+			req.RemoteAddr = "192.0.2.7:4242"
+			h.ServeHTTP(httptest.NewRecorder(), req)
+			b, _ := os.ReadFile(a.Path)
+			exempt := isUnaudited(method, path)
+			if exempt && !refuse {
+				if len(b) != 0 {
+					t.Errorf("%s: exempt route was audited", pat)
+				}
+				if method != "GET" {
+					t.Errorf("%s: only GET may be exempt", pat)
+				}
+				continue
+			}
+			line := string(b)
+			for _, want := range []string{`"path":"` + path + `"`, `"method":"` + method + `"`, `"actor":"root"`, `"source":"192.0.2.7:4242"`, `"level":`} {
+				if !strings.Contains(line, want) {
+					t.Errorf("%s (refused %v): audit line lacks %s: %q", pat, refuse, want, line)
+				}
+			}
+			if refuse && !strings.Contains(line, `"level":"warn"`) && !strings.Contains(line, `"level":"alert"`) {
+				t.Errorf("%s: a refusal must be at level warn or alert: %q", pat, line)
+			}
+		}
+	}
+	// the key-export routes are at level alert, and a failed authentication names its source
+	a := &Audit{Path: filepath.Join(t.TempDir(), "audit.log")}
+	h := a.Middleware("root", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/v1/keys/tunnels", nil))
+	if b, _ := os.ReadFile(a.Path); !strings.Contains(string(b), `"level":"alert"`) {
+		t.Errorf("key export: %s", b)
+	}
+}
