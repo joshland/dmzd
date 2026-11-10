@@ -15,6 +15,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
+| [Q-APPLY-10](decision/Q-APPLY-10.md) | Open (2026-11-10) | Should `dmzctl apply`, `edit`, `host`, `vpn key` go through the daemon's socket, and with which semantics (confirm, `--check`, `--tags`)? | Pick A (socket for plain apply and edit, a confirm-now flag for scripts), B (all four) or C (stay in-process, change R-APPLY-49); recommended A. |
 
 ## Work lists that are not decisions
 
