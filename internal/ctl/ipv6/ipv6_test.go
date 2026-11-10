@@ -275,10 +275,14 @@ func TestStatus_RHE6(t *testing.T) {
 	}
 	out := e.out.String()
 	for _, s := range []string{"tunnel he-wan0 (he): server ", "  device   UNKNOWN  local any  remote 198.51.100.30  ttl 255\n", " answers (ping -6)\n",
-		"  default  default via 2001:470:1f0a:1234::1 dev he-wan0 metric 1024\n", "  routed   ", "  update   last 0s ago: good 198.51.100.7 (198.51.100.7); every 5 minutes by dmz-he-update.timer\n"} {
+		"  default  default via 2001:470:1f0a:1234::1 dev he-wan0 metric 1024\n", "  routed   "} {
 		if !strings.Contains(out, s) {
 			t.Errorf("missing %q in\n%s", s, out)
 		}
+	}
+	// the age of the last update is wall-clock seconds: 0 or 1 (a second boundary may fall between the update and the status, as in CI run 198)
+	if !regexp.MustCompile(`  update   last [01]s ago: good 198\.51\.100\.7 \(198\.51\.100\.7\); every 5 minutes by dmz-he-update\.timer\n`).MatchString(out) {
+		t.Errorf("no update line in\n%s", out)
 	}
 	e2, _, _ := setup(t, "gateway-6in4.yml")
 	e2.run.On(`^ip -d -j link show`, apply.Result{Code: 1})
