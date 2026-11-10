@@ -20,6 +20,8 @@ type Engine struct {
 	FS  FS
 	Run Runner
 	Out io.Writer // messages; nil discards
+	// LockHeld says the caller (the Manager) already holds the apply lock (R-APPLY-54); the engine then does not take it.
+	LockHeld bool
 
 	in       Input
 	report   Report
@@ -136,6 +138,13 @@ var runtimeDirs = []string{"/etc/bird", "/etc/keepalived", "/etc/conntrackd", "/
 
 // Apply runs the steps of R-APPLY-11. It stops at the first failure (R-APPLY-28); nothing is rolled back.
 func (e *Engine) Apply(ctx context.Context) (*Report, error) {
+	if !e.LockHeld && !e.Opt.Check { // R-APPLY-54: the whole run holds the apply lock; a check run changes nothing
+		release, err := e.FS.Lock(LockPath, false)
+		if err != nil {
+			return &e.report, err
+		}
+		defer release()
+	}
 	err := e.apply(ctx)
 	return &e.report, err
 }

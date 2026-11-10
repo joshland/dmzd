@@ -18,6 +18,7 @@ type MemFS struct {
 	seq    int
 	// FailWrite makes WriteFile and WriteTemp fail for paths that match (tests of failure handling).
 	FailWrite func(path string) bool
+	locks     memLocks
 }
 
 type memNode struct {

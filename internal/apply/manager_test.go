@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -272,5 +273,71 @@ func TestBlockedPlanShowsTheCut_RAPPLY50(t *testing.T) {
 	}
 	if len(run.Ran("ip link del")) != 0 {
 		t.Error("a link was deleted")
+	}
+}
+
+// TestApply_RAPPLY54_TwoConcurrentAppliesOneWins: two Apply calls at once never both run (A-1, report-06).
+func TestApply_RAPPLY54_TwoConcurrentAppliesOneWins(t *testing.T) {
+	m, _, _, _ := newMgr(t)
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, _, errs[i] = m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "doc", nil, 0)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	ok := 0
+	for _, err := range errs {
+		var busy *BusyError
+		var pend *PendingError
+		switch {
+		case err == nil:
+			ok++
+		case errors.As(err, &busy), errors.As(err, &pend):
+		default:
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("%d applies succeeded, want exactly 1", ok)
+	}
+}
+
+// TestApply_RAPPLY54_TheLockExcludesEngineAndManager: whoever holds the apply lock (the CLI's in-process engine, the daemon) keeps the other out.
+func TestApply_RAPPLY54_TheLockExcludesEngineAndManager(t *testing.T) {
+	m, fsys, run, _ := newMgr(t)
+	release, err := fsys.Lock(LockPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var busy *BusyError
+	if _, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "doc", nil, 0); !errors.As(err, &busy) {
+		t.Errorf("Manager.Apply with the lock held: %v", err)
+	}
+	opt := DefaultOptions()
+	opt.ManagePackages, opt.ManageResolvConf = false, false
+	if _, err := New(opt, fsys, run, Input{Plan: mgrPlan("a")}, nil).Apply(context.Background()); !errors.As(err, &busy) {
+		t.Errorf("Engine.Apply with the lock held: %v", err)
+	}
+	opt.Check = true // a check run changes nothing and needs no lock
+	if _, err := New(opt, fsys, run, Input{Plan: mgrPlan("a")}, nil).Apply(context.Background()); errors.As(err, &busy) {
+		t.Errorf("a check run was refused: %v", err)
+	}
+	release()
+	if _, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "doc", nil, 0); err != nil {
+		t.Errorf("Apply after the release: %v", err)
+	}
+	// the lock is released after the apply, so a CLI engine is refused by the pending apply's own rule, not by a stuck lock
+	if r, err := fsys.Lock(LockPath, false); err != nil {
+		t.Errorf("the lock stayed held after Apply: %v", err)
+	} else {
+		r()
 	}
 }

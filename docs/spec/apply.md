@@ -436,3 +436,5 @@ R-APPLY-15 reason and the R-APPLY-16 block), packages to install.
 pre-apply state is snapshotted first. Diagnostics of a failure are collected before a rollback.
 
 **R-APPLY-53** (not built) Confirm (`POST /v1/confirm`) cancels the timer. When the timer expires unconfirmed, dmzd rolls back to the snapshot.
+
+**R-APPLY-54** (built; TestApply_RAPPLY54_TwoConcurrentAppliesOneWins, TestApply_RAPPLY54_TheLockExcludesEngineAndManager; report-06) **One apply at a time.** An apply and a rollback shall hold the exclusive `flock` on `/run/dmz/apply.lock` for their whole run, in the daemon's Manager and in the engine of an in-process run alike (the CLI), so that they exclude each other. An apply that finds the lock held is refused with `another apply is running (the apply lock is held); wait for it` (`BusyError`) and changes nothing; the Manager takes the lock before its pending check, so of two concurrent applies exactly one runs and the other gets `BusyError` or, once the first waits for its confirm, `PendingError`. A rollback (timer or boot) waits for the lock. A check run (`--check`) changes nothing and takes no lock.

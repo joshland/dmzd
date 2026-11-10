@@ -109,6 +109,8 @@ type FS interface {
 	Real(path string) string
 	// HasGroup reports whether a group exists on the host.
 	HasGroup(name string) bool
+	// Lock takes the exclusive apply lock at path (R-APPLY-54); wait false returns *BusyError when it is held.
+	Lock(path string, wait bool) (release func(), err error)
 }
 
 // OSFS is the real file system below Root ("" = the real root).

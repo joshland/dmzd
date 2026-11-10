@@ -152,6 +152,13 @@ func (m *Manager) Apply(ctx context.Context, in Input, docDigest string, expecte
 	if window < MinWindow || window > MaxWindow {
 		return nil, nil, fmt.Errorf("the rollback window must be 1 to 60 minutes")
 	}
+	// R-APPLY-54: the lock is taken before the pending check and held to the end of the engine run, so two applies (two API calls, or the
+	// API and the CLI) never interleave; the loser gets *BusyError, or *PendingError once the winner waits for its confirm.
+	release, err := m.FS.Lock(LockPath, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
 	m.mu.Lock()
 	if m.pending != nil {
 		id := m.pending.ID
@@ -183,6 +190,7 @@ func (m *Manager) Apply(ctx context.Context, in Input, docDigest string, expecte
 	m.mu.Unlock()
 
 	e := New(m.Opt, m.FS, m.Run, in, m.Out)
+	e.LockHeld = true
 	rep, err := e.Apply(ctx)
 	if err != nil {
 		m.diagnostics(ctx, p.ID)
@@ -222,6 +230,11 @@ func (m *Manager) expire(id string) error {
 	if cur == nil || cur.ID != id {
 		return nil
 	}
+	release, err := m.FS.Lock(LockPath, true) // a CLI apply that is running finishes first (R-APPLY-54)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx := context.Background()
 	m.diagnostics(ctx, id)
 	return m.rollback(ctx, "the apply was not confirmed in time")
@@ -238,6 +251,11 @@ func (m *Manager) RecoverAtBoot(ctx context.Context) error {
 	if p == nil {
 		return nil
 	}
+	release, err := m.FS.Lock(LockPath, true)
+	if err != nil {
+		return err
+	}
+	defer release()
 	m.diagnostics(ctx, p.ID)
 	return m.rollback(ctx, "the box restarted before the apply was confirmed")
 }
