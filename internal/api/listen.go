@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// CheckListenAddr refuses an address the API must not bind (PLATFORM-SPEC 12: the network listener is off by default, binds the management or overlay address
+// CheckListenAddr refuses an address the API must not bind (R-API-3: the network listener is off by default, binds the management or overlay address
 // only and is never on the WAN): a wildcard address would answer on every interface, the WAN included.
 func CheckListenAddr(addr string) (net.IP, error) {
 	host, _, err := net.SplitHostPort(addr)

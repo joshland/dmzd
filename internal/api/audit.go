@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// The audit log (PLATFORM-SPEC 12): one JSON line for every request that plans, applies, confirms or rolls back: the time, the actor, the call, the status
+// The audit log (R-SEC-37): one JSON line for every request that plans, applies, confirms or rolls back: the time, the actor, the call, the status
 // and the hash of the document that came with it.
 
 // setActor tells the audit middleware who is calling (the token check runs inside it and also reports who was refused).

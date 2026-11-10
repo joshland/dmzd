@@ -381,8 +381,8 @@ drop`; rig E8) and `1` plus `tcp_be_liberal = 1` with HA (mid-stream pickup of s
 ## 13. Not built
 
 From older documents, not built (detail in 17): per-WAN health verdict hooks (was R-2.2) and reply-symmetry connmark rules (was R-2.3), both multi-WAN; sets
-`lan_nets6`, `bogons6`, `zone_<name>`, `ifaces_<zone>` (was SPEC 9.5); DHCPv6 client/server accepts and link-local input per link (was R-3.3; the hold has a DHCPv6
-client accept, the main ruleset does not); ICMPv6 redirect from link-local (was R-3.3); `bridge.filter` (was SPEC 9.5); zone selectors on port forwards and VPN egress (was
+`lan_nets6`, `bogons6`, `zone_<name>`, `ifaces_<zone>`; DHCPv6 client/server accepts and link-local input per link (was R-3.3; the hold has a DHCPv6
+client accept, the main ruleset does not); ICMPv6 redirect from link-local (was R-3.3); `bridge.filter`; zone selectors on port forwards and VPN egress (was
 R-2.4); per-WAN NAT (was R-2.7); a user-supplied raw ruleset; time-based rules; per-host LAN rules.
 
 ## 14. Branches without a golden
@@ -402,13 +402,12 @@ hand-over), `inbound.default: allow`, `proto: icmp` and proto without ports in p
 | SPEC 3 `firewall:` keys, `snat`, port forwards | R-FW-26, R-NAT-1 to R-NAT-3; validation 02 |
 | SPEC 3.1 rule 9 (lock-out guard) | R-FW-38 |
 | SPEC 3.2 `performance.flowtable`, `rule_counters`, `monitor.nflog_*` | R-FW-35, R-FW-14, R-FW-34 |
-| SPEC 9.5 | R-FW-9 (as built), section 13 (not built) |
 | R-2.5 zone matrix | R-FW-24, R-FW-25 |
 | R-2.2, R-2.3, R-2.4, R-2.7 | not built (17) |
 | R-3.3 (firewall, IPv6) | R-FW-17 items 4 and 6, R-FW-18, R-FW-23 item 5; `bogons6`/DHCPv6 not built |
 | R-3.4 pinholes | R-FW-27 |
 | R-4.2 (6in4 firewall) | R-FW-20, R-FW-23 item 2 |
-| SPEC 9.9.3.3 | R-FW-9 item 9, R-FW-17 items 9-10, R-FW-19, R-FW-21, R-FW-33, R-FW-35 (owner: R-SW-2, R-SW-17) |
+| the shared-WAN firewall items | R-FW-9 item 9, R-FW-17 items 9-10, R-FW-19, R-FW-21, R-FW-33, R-FW-35 (owner: R-SW-2, R-SW-17) |
 | SR-001, SR-011 | R-FW-15, R-FW-16 |
 | SR-003 | R-FW-5, R-FW-8 |
 | SR-006 | R-FW-37 |

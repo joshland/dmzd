@@ -15,8 +15,8 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
        LAN client abilities, DHCP, DNS, firewall, NAT, forwards, SNAT, logging, dmzctl, performance
     B  HA: hosta + hostb as a pair (WAN VIP, LAN VIP), a web service on cli1 with and without HA
     C  VPN: cli1 <-wg-> hosta and cli2 <-wg-> hostc (enrolled with dmz-client), policy, egress
-    V  VLAN: hosta's LAN is VLAN 20 on ens19 (`links:`), cli1 is tagged on it (SPEC 9.1)
-    W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address, SPEC 9.9, ids W.SW<n>.*)
+    V  VLAN: hosta's LAN is VLAN 20 on ens19 (`links:`), cli1 is tagged on it (docs/spec/network.md)
+    W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address, docs/spec/shared-wan.md, ids W.SW<n>.*)
     L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, `dmzctl ha pair`, wrong key, one path cut, all cut (rig-sa-suite.yml, ids L.<n>)
     N  New features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md): zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools
        (rig-suite.yml: vip-ha pair + single; rig-sa-suite.yml: shared-ha pair; ids N.<n>.*)

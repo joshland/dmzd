@@ -35,6 +35,6 @@ Owner (2026-10-27), verbatim: "This should be treated as an "admin-override" sce
 
 ## Actions
 
-- [ ] PLATFORM-SPEC 3 (schema v2): WAN address providers
+- [ ] the former platform spec (schema v2): WAN address providers
 - [ ] Spec 01/03: the override and the golden-path rule when the work starts
 - [ ] Q-VAL-7: formula refusal stays; record the dmzd deviation

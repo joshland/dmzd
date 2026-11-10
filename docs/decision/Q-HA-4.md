@@ -5,8 +5,8 @@ status: decided
 raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
-blocks: [PLATFORM-ALERTING D-4 on a shared WAN]
-spec: [formula:docs/spec/11-shared-wan.md 11.13 item 2, formula:docs/spec/10-ha.md, formula:docs/PLATFORM-ALERTING.md 4]
+blocks: [the former alerting design on a shared WAN]
+spec: [formula:docs/spec/11-shared-wan.md 11.13 item 2, formula:docs/spec/10-ha.md]
 related: [Q-LEASE-4, Q-LEASE-6, Q-RIG-1, Q-FEAT-4]
 superseded_by:
 ---
@@ -28,7 +28,7 @@ The owner asked (2026-10-27): "HA passive node: no default route to the internet
   network; that is not a production answer. This is 11.13 item 2, never built.
 
 **What the standby needs the internet for:** its own DNS (Knot recurses, and the box resolves through it), NTP (TLS, log times, certificates; the lease itself needs no
-clock, R-SW-25), package updates, and pushing alerts ([Q-LEASE-6](Q-LEASE-6.md), PLATFORM-ALERTING D-4). Everything else it does is on the LAN or the HA link: the
+clock, R-SW-25), package updates, and pushing alerts ([Q-LEASE-6](Q-LEASE-6.md), the former alerting design). Everything else it does is on the LAN or the HA link: the
 heartbeat and lease, conntrackd, Kea hot standby, the witness.
 
 **Inbound, to the standby:** from the LAN, its own LAN address works today (ssh and the services `lan_to_local` admits). VPN clients reach it through the active node like
@@ -55,7 +55,7 @@ no internet-side access, the dmzd API on the LAN/management address (Q-RIG-1).
 
 Two limits to state in the user documentation:
 - when the active node dies, the standby's route has no gateway until it takes over; that is exactly when the standby needs to report. So the alert channel should be
-  reachable over the LAN, or the witness reports (PLATFORM-ALERTING D-3); queued pushes go out after a takeover;
+  reachable over the LAN, or the witness reports (the former alerting design); queued pushes go out after a takeover;
 - the standby's own flows through the active node are synced back by conntrackd like any LAN flow; harmless, but visible in `dmzctl conn`.
 
 Tests: a phase W scenario in which the standby resolves a name, syncs time and passes `dmzctl alerts test` through the active node; after a takeover the route is gone

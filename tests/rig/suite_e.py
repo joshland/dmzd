@@ -12,7 +12,7 @@
     broken    the network configuration is moved away before the reboot, so the node boots without an address and
               the runner cannot reach CI; the persistent timer (4 minutes after boot) has to restore the node
     brokenrules  the real ruleset (/etc/dmz/nftables.nft) is corrupted before the reboot: nftables.service must FAIL at boot and
-              the hold ruleset (SECURITY-REVIEW SR-003/SR-010) must stay in force: forward drops everything, ssh and icmp
+              the hold ruleset (security review SR-003/SR-010) must stay in force: forward drops everything, ssh and icmp
               reach the box, the runner still reaches CI, and a LAN client behind the box cannot get through it
 
 The transient timer of suitelib.DUT.prepare() is lost at reboot, hence the units in /etc/systemd/system here.

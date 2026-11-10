@@ -30,4 +30,4 @@ Owner (2026-10-27), verbatim: "dmzctl in-process is only workable locally, and v
 ## Actions
 
 - [x] `internal/cli`: Ctx with injectable streams, runner and clock; commands in `internal/ctl/*`
-- [ ] After parity: the API and a client mode of dmzctl (PLATFORM-SPEC 16); local mode stays for root on the node
+- [ ] After parity: the API and a client mode of dmzctl (the former platform spec); local mode stays for root on the node

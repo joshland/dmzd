@@ -23,7 +23,7 @@ const (
 	KeaSocket       = "/run/kea/kea4-ctrl-socket"
 	DNSLogNamespace = "dmz-dns"
 
-	// The lease-names daemon (R-DNSN-7, LEASED-SPEC 9)
+	// The lease-names daemon (R-DNSN-7)
 	LeasedJSON     = "/etc/dmz/leased.json"                 // the zone table, rendered
 	DNSLeasesFile  = "/etc/dmz/dns-leases.lua"              // the names dnsdist merges
 	DNSNamesSocket = "/run/dmz/dnsnames.sock"               // intake of the Kea hook and the control commands of dmzctl dns

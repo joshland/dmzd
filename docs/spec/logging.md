@@ -118,6 +118,6 @@ not implement it.
 - SPEC 4.10 mentions "a rotated file under `/var/log/dmz/`" as a fallback; none exists.
 - SPEC 4.10 says "no shipper is installed in v1"; still true for dmzd; `tools/alloy-add.sh` is a rig tool, not a dmzd feature.
 - DNS-DESIGN 8 gives `dns.log.max_size` (`SystemMaxUse=`, 200 MB) and a 7-day default; neither exists (SR-019's fix status says "no size cap yet").
-- docs/TEST-RESULTS.md lists G4 as not automated; the rig suite runs it (A.G4).
+- G4 is automated: the rig suite runs it (A.G4).
 - TEST-PLAN G1 says "at most 10/s"; the rig check only asserts that `dmz-drop` lines exist.
 - `dmzctl dns history --since` help says "retention is 14d"; retention is configurable (R-LOG-6).

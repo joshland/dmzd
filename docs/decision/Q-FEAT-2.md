@@ -25,8 +25,8 @@ Raised with Q-DHCP-1. Today Kea serves one subnet per local LAN zone. A relayed 
 
 Owner (2026-10-27), verbatim: "later tier, probably next"
 
-Later tier, probably **Next** (PLATFORM-SPEC 19). Q-DHCP-1's stable subnet ids are still written so relayed subnets fit.
+Later tier, probably **Next** (the former platform spec). Q-DHCP-1's stable subnet ids are still written so relayed subnets fit.
 
 ## Actions
 
-- [x] PLATFORM-SPEC 19: Next tier; 17-not-built row (2026-10-27)
+- [x] the former platform spec: Next tier; 17-not-built row (2026-10-27)

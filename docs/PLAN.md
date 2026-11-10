@@ -90,14 +90,14 @@ Order of work, replacing the "In this order" list below where they differ:
 Rig status at the change: run 25 (full non-soak round, main rig) one flaky failure, fixed; run 26 (sa W) green; soaks green (runs 28, 29); torture and failovers green
 on vip-ha (run 32) and shared-ha in part (run 31: the holders check failed, the server was reworked; run 34 not finished and abandoned).
 
-## After parity (Core tier; PLATFORM-SPEC 16 and 19)
+## After parity (Core tier)
 
 **First, once dmzd is approved (T13 green):** the renderer change of Q-FW-7: R-VPN-26 case 1 (a `permit <cidr>` into another tunnel's subnet goes through the inbound check) in `internal/render` and the vpn/firewall goldens, with its deviation row. `explain` already follows the rules.
 
 Multi-zone HA (several LAN zones with HA; refused today by R-VAL-393, and keepalived/conntrackd read only the first zone) is wanted, not yet scheduled (owner, 2026-10-27): it needs its own requirement and decision first.
 
 In this order unless the owner changes it: the single-ip lease and witness (11.14, R-SW-23 to 33; Q-LEASE-1 to 6; the standby route Q-HA-4), the admin WireGuard
-overlay as the pair's control plane (Q-FEAT-4), the API, alerting (PLATFORM-ALERTING; Q-ALERT-1), schema v2 with the v1 migration (Q-MIG-1) and WAN address
+overlay as the pair's control plane (Q-FEAT-4), the API, alerting (docs/ALERT-CATALOGUE.md; Q-ALERT-1), schema v2 with the v1 migration (Q-MIG-1) and WAN address
 providers (Q-FEAT-1), LAN IPv6 by prefix delegation (Q-FEAT-3), the WebUI and Terraform provider, ACME and DDNS, upgrades. DHCP relays (Q-FEAT-2) and Tailscale
 are in the Next tier.
 

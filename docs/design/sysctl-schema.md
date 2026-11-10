@@ -31,7 +31,7 @@ The section is machine-readable on purpose: a `gateway.yml` skill for LLMs will 
 3. **`dangerous` is the escape hatch** (the owner: "enough rope to blow your leg off"): it accepts any key, including the critical ones, and renders last so it wins.
    It is never silent. A key that alters a core feature (a critical key, or any key the catalogue marks `core`) is, in the owner's words (2026-11-03), "ultimately a
    validation error", and "even with dangerous overrides we should alert on that": the apply is allowed, but `validate` reports it as a **critical finding** (not a
-   plain warning), the plan shows it, doctor lists it, the status JSON carries `sysctl_dangerous`, and it goes to the alert channel (PLATFORM-ALERTING) while it is in effect.
+   plain warning), the plan shows it, doctor lists it, the status JSON carries `sysctl_dangerous`, and it goes to the alert channel (AL-SYS-1, docs/ALERT-CATALOGUE.md) while it is in effect.
    Any other dangerous key gets a warning in `validate` and `plan`.
 4. **Automatic and visible** (the owner): a feature that needs sysctls adds them itself (`ha.link.mode: linklocal` adds the HA link's IPv6 settings), as ordinary entries in
    the rendered model, with a comment line naming the requirement or decision. They appear in the plan diff. An admin value for an allowlisted key wins over the automatic one;

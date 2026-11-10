@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package doctor is `dmzctl doctor` (Q-CLI-14): the baseline checks of a node and its HA pair. It is read-only. Each finding is ok, warn or defect; a
-// defect with an alert id is an alert (PLATFORM-ALERTING). It never repairs anything: a tunnel key that differs between the HA nodes is fixed by hand,
+// defect with an alert id is an alert (docs/ALERT-CATALOGUE.md). It never repairs anything: a tunnel key that differs between the HA nodes is fixed by hand,
 // because the difference may be malfeasance or a disaster recovery (Q-CLI-14, Q-HA-8).
 package doctor
 
@@ -47,7 +47,7 @@ const (
 	Defect Level = "defect"
 )
 
-// Finding is one check's outcome. Alert is the PLATFORM-ALERTING id when the outcome is an alert ("" when there is none yet).
+// Finding is one check's outcome. Alert is the docs/ALERT-CATALOGUE.md id when the outcome is an alert ("" when there is none yet).
 type Finding struct {
 	Check string `json:"check"`
 	Level Level  `json:"level"`

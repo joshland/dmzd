@@ -182,7 +182,7 @@ With `ha`, only mode `tunnel` is accepted (07).
 
 ### 3.4 `lan`
 
-**R-CFG-12** (built, gap; earlier status: built, was R-0 and SPEC 9.2; goldens gateway-standalone (mapping), gateway-multi-lan and gateway-dns (list)) `lan`
+**R-CFG-12** (built, gap; earlier status: built; goldens gateway-standalone (mapping), gateway-multi-lan and gateway-dns (list)) `lan`
 is either one mapping (the v1 form) or a non-empty list of the same mappings, one per **LAN zone**, in file order. The mapping form is exactly a
 list of one entry with the same content: it validates and renders the same (goldens). The first entry is "the LAN" for everything that names one:
 `ha.vip.lan`, `lan.mode: bird`, the DNS `via` source address (06), the error paths of 02 for a single LAN. With a list, error paths are `lan[i].<key>`
@@ -260,7 +260,7 @@ An empty `ha: {}` or `ha.enabled` false means standalone; then only the `ha` key
 and prefix as `wan.address`; required for a `gateway`-mode WAN unless shared; refused with `wan.mode: bird` and with `ha.wan.shared`), `lan6` (CIDR6
 inside `lan.ipv6.prefix`; required when the LAN has `ipv6`), `secondary` (list of CIDR4, each in a configured LAN or WAN network; default `[]`).
 
-**R-CFG-19** (built; was SPEC 9.9.1) `ha.wan` and `ha.takeback` (11):
+**R-CFG-19** (built) `ha.wan` and `ha.takeback` (11):
 
 | Key | Type | Allowed / default | Notes |
 |---|---|---|---|

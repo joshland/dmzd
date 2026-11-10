@@ -72,4 +72,4 @@ Not tested on the rig (no BIRD in this campaign): OSPF, BGP filters, `dmzctl rou
 
 Per run a Haiku subagent dispatches, waits and fetches with the exact commands of RIG-ACCESS.md and reports pass/fail counts and the first failing lines. Failures
 are read by the lead: a defect in dmzd gets a fix and a re-run of the stage; a defect in a test gets a fix; a baseline defect goes in `bug_reports/` (dmzd only).
-Results are logged in `docs/TEST-RESULTS.md` (or its dmzd equivalent) with the run id and the commit.
+Results are recorded in the commit message or the bug report that follows the run, with the run id and the commit (CI.md and CI-RUN-132.md are an example).

@@ -6,7 +6,7 @@ raised: 2026-10-26
 decided: 2026-10-26
 decider: owner
 blocks: []
-spec: [formula:docs/PLATFORM-SPEC.md 16, formula:docs/spec/README.md]
+spec: [formula:docs/spec/README.md]
 related: []
 superseded_by:
 ---
@@ -19,7 +19,7 @@ What must the Go daemon do before anything else is built on it?
 
 ## Context
 
-PLATFORM-SPEC's first-release tier included the WebUI, Terraform, ACME, DDNS and upgrades, which is too much to gate the first release on.
+the former platform spec's first-release tier included the WebUI, Terraform, ACME, DDNS and upgrades, which is too much to gate the first release on.
 
 ## Recommendation
 
@@ -33,4 +33,4 @@ Parity is the first milestone. The formula stays the reference until dmzd passes
 
 ## Actions
 
-- [x] PLATFORM-SPEC decisions table and section 16 (done 2026-10-26)
+- [x] the former platform spec (done 2026-10-26)

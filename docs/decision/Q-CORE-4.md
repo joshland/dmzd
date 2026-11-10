@@ -6,7 +6,7 @@ raised: 2026-10-26
 decided: 2026-10-26
 decider: owner
 blocks: []
-spec: [formula:docs/PLATFORM-SPEC.md decisions]
+spec: []
 related: [Q-DNS-4]
 superseded_by:
 ---

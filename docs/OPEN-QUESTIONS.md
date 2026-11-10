@@ -23,11 +23,10 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
   - whether `networkctl reload` fails on a first install before networkd runs;
   - whether a SERVFAIL produced with no backend up is logged;
   - the forward-zone SOA health check, which only the rig covers;
-  - docs/TEST-RESULTS.md says G4 is not automated, but the suite runs it.
 
 ## Decided
 
-Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](../../dmz-formula/docs/PLATFORM-SPEC.md) "Decisions"). The rest were answered on 2026-10-27 (five rounds).
+Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/). The rest were answered on 2026-10-27 (five rounds).
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
@@ -101,7 +100,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 | 2026-10-27 | [Q-LEASE-2](decision/Q-LEASE-2.md) | What runs the witness? | Both: a small standalone `dmz-witness` that runs anywhere, and the same code inside any dmzd. |
 | 2026-10-27 | [Q-LEASE-3](decision/Q-LEASE-3.md) | Lease constants and transport | Signed UDP for heartbeat and lease, HTTP for lease copy and takeback; `L` 1 s, `R` 200 ms, `G` 0.5 s as starting values. |
 | 2026-10-27 | [Q-LEASE-4](decision/Q-LEASE-4.md) | Does the 11.13 open list stay open for parity? | Port it as built; teardown comes with dmzd's stale removal; the standby's own internet route is next; config sync waits for the API. |
-| 2026-10-27 | [Q-LEASE-5](decision/Q-LEASE-5.md) | May a pair use several witnesses at once? | No: one witness per pair; `dmz-witness` runs on several platforms; its availability is alerted (PLATFORM-ALERTING). |
+| 2026-10-27 | [Q-LEASE-5](decision/Q-LEASE-5.md) | May a pair use several witnesses at once? | No: one witness per pair; `dmz-witness` runs on several platforms; its availability is alerted (docs/ALERT-CATALOGUE.md). |
 | 2026-10-27 | [Q-LEASE-6](decision/Q-LEASE-6.md) | With one witness, what happens while the witness is down? | Never a WAN outage; automatic failover is impossible and dmzd warns; admin can force a takeover; missing alert plumbing is a loud warning, not a refusal ("enough rope"). |
 | 2026-10-27 | [Q-MIG-1](decision/Q-MIG-1.md) | v1 to v2 migration: a Python importer or a dmzd migration? | A dmzd migration with golden tests. |
 | 2026-10-27 | [Q-NET-1](decision/Q-NET-1.md) | LAN zones 2..n get no link-name preflight | Preflight and rename every zone. |

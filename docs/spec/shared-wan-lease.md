@@ -51,8 +51,8 @@ when neither the standby nor the witness grants. Not built: no LAN-life detector
 behind it) and that grants the lease to one node at a time, with a monotonically increasing epoch. With a witness configured (Q-LEASE-6): (a) **a witness failure never takes the WAN down**:
 the active node keeps its lease while the standby *or* the witness grants it, and when neither does the active side of R-SW-28 applies; (b) **automatic failover needs the witness**: the
 standby becomes active by itself only with a witness grant, while the peer is silent on both paths and its own promise has ended (R-SW-26); while the witness is unreachable, automatic failover
-is impossible and dmzd shall say so (status, alerts AL-WIT-1/2 of PLATFORM-ALERTING); (c) a planned handover between nodes that hear each other needs no witness (R-SW-30); (d) the admin can
-force a takeover (R-SW-33); (e) a configuration with a witness and no working alert channel shall be warned about in the plan and raise a standing alert (AL-HA-13), not refused (PLATFORM-ALERTING
+is impossible and dmzd shall say so (status, and the alerts AL-WIT-1 and AL-WIT-2, which are not built); (c) a planned handover between nodes that hear each other needs no witness (R-SW-30); (d) the admin can
+force a takeover (R-SW-33); (e) a configuration with a witness and no working alert channel shall be warned about in the plan and raise a standing alert (AL-HA-13, not built), not refused (
 D-4; the admin has the last word). What runs it (Q-LEASE-2): one Go package in the dmzd module (`internal/witness`), built as a small standalone `dmzd-witness` for several platforms (Linux
 amd64 and arm64 first), and also runnable inside any dmzd, with the same protocol. It replaces the ping-only `ha.witness` of 11.4 when configured as a lease witness; the ping witness stays
 for the startup table. Not built: the package is empty, the binary a stub; the alerts AL-WIT-1, AL-WIT-2 and AL-HA-13 do not exist in `internal/alerts`. The link-local mode does not involve
@@ -76,7 +76,7 @@ off from the WAN, because two active nodes are possible otherwise (`--yes` for s
 R-SW-28's wait. Not built: `dmzctl ha` has no `takeover` command.
 
 **Later (not core):** hardware watchdog. dmzd feeds `/dev/watchdog` only while the HA state machine is healthy, so a hung kernel or a wedged dmzd reboots the node instead of keeping the
-WAN (PLATFORM-SPEC 7.3 rule 5). Fencing hardware (a switch port or a smart plug) is in the same tier. A replacement of keepalived by dmzd itself, which would carry the lease in the same
+WAN. Fencing hardware (a switch port or a smart plug) is in the same tier. A replacement of keepalived by dmzd itself, which would carry the lease in the same
 state machine, is a direction only ([future-dmzd-keepalive](../design/future-dmzd-keepalive.md)).
 
 ## 11.16 The link-local transport (dmzd)

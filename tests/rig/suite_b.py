@@ -6,7 +6,7 @@ net: WAN VIP 10.77.5.170, LAN VIP 192.168.17.1 (the clients' gateway), VRRP and 
 Covers TEST-PLAN L-ha: VIP ownership, failover time, session survival, Kea hot standby, `dmzctl ha`,
 the web service on cli1 with HA (phase A has it without). Ids are `B.<id>`.
 
-The last blocks add IPv6 to the pair (SPEC 9.3 R-3.7, 9.4 R-4.6; ids `V6.*`): a 6in4 tunnel to cliw (the broker's server end, pointing at the WAN VIP)
+The last blocks add IPv6 to the pair (docs/spec/ipv6.md; ids `V6.*`): a 6in4 tunnel to cliw (the broker's server end, pointing at the WAN VIP)
 and a routed /64 on the LAN. V6.state: the master has the tunnel up, the shared gateway address ::1 and radvd, the standby none of them.
 V6.ra/gw/dns/out: cli1 gets a SLAAC address from the master's radvd and reaches the shared gateway, its DNS and the address behind the broker.
 V6.R: a soft failover moves all three to hostb and back to hosta; cli1's pings to the address behind the broker resume (the outage is measured).
@@ -348,7 +348,7 @@ def d_inspect(ctx):
     t.rec("L.vrrp-allowed", "PASS" if "vrrp" in rs or "ens20" in rs else "FAIL", "the HA link is trusted in the ruleset")
 
 
-# ------------------------------------------------------------------ IPv6 with HA (SPEC 9.3 R-3.7, 9.4 R-4.6)
+# ------------------------------------------------------------------ IPv6 with HA (docs/spec/ipv6.md)
 BROKER_LOG = f"{L.STATE}/broker.log"
 T6 = rigcfg.T6_TARGET
 VIP6 = "2001:db8:6:2::1"

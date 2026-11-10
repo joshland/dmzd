@@ -1,6 +1,6 @@
 # Overlay, API and schema v2: implementation plan
 
-Owner direction 2026-10-30 (docs/PLAN.md "Direction change"): fix forward. Specs: PLATFORM-SPEC 2, 3, 12, 16; Q-FEAT-4 (overlay), Q-MIG-1 (superseded: nothing is migrated).
+Owner direction 2026-10-30 (docs/PLAN.md "Direction change"): fix forward. Specs: docs/spec/api.md, docs/spec/overlay.md; Q-FEAT-4 (overlay), Q-MIG-1 (superseded: nothing is migrated).
 Where this plan departs from the formula's contract, the row goes in docs/DEVIATIONS.md in the same commit.
 
 The requirements that came out of S1 and S2 are in [../spec/overlay.md](../spec/overlay.md) (R-OVL) and [../spec/api.md](../spec/api.md) (R-API); this page is the staging and the reasoning.
@@ -33,7 +33,7 @@ Schema v2 in full (interfaces, zones, a policy matrix over zones) rewrites every
 ### S3. LAN IPv6 by prefix delegation (Q-FEAT-3) — 1.7.0: `ipv6_pd:` (v2) asks the provider for a prefix (hint 48 to 63, default 56) on the WAN through networkd DHCPv6 and gives each listed LAN zone a /64 (`subnet_id`), announced by networkd's own router advertisements; dnsdist accepts the zone's clients. Open: HA (refused: the PD is bound to one node's DUID, 11.13), `nat66` fallback when the provider gives no PD, `dmzctl ipv6 probe`, renumbering per RFC 9096 (firewall pinholes need a fixed prefix), a rig test.
 ### S4. IP ranges and port ranges — 1.8.0: `firewall.port_forwards[].port` takes `'low-high'` (the same ports on the LAN side, so `to_port` stays out; overlaps are refused); VPN policy `to`/`from` and `firewall.snat[].from` take `a.b.c.d-e.f.g.h`, expanded to the minimal CIDR list in place so the renderers, the policy compiler and `vpn explain` see only CIDRs. Ports in policy rules and pinholes already took ranges. Open: ranges in `remote_prefixes`, DHCP reservations and DNS overrides (nothing to range there), IPv6 ranges, a port range mapped to a different LAN range (nft cannot offset a range).
 ### S5. Terraform provider and WebUI — 1.9.0: the WebUI is one embedded page at `/ui/` (validate, plan review with per-file diffs, apply with the rollback window, confirm, rollback, pair sync; no build step, CSP, the token kept in sessionStorage). The provider is the nested module `terraform/` (`make check-provider`): `dmz_config` manages the whole document (plan-time validation, apply with the plan hash, health check, confirm, drift on read) and `dmz_status`. Open: per-object resources and a generated provider (after the schema v2 restructure gives the API per-object endpoints), registry publishing, a Terraform acceptance test against a rig box, UI forms for the structured sections.
-### S6. Observability: Prometheus exporter in dmzd, Grafana dashboards, Alertmanager rules and setup (PLATFORM-ALERTING).
+### S6. Observability: Prometheus exporter in dmzd, Grafana dashboards, Alertmanager rules and setup (docs/OBSERVABILITY.md).
 ### S7. Packaging and OS preparation (PLAN "Distribution: OS preparation"), then S8 tests and intense feature testing.
 
 ## First commit of S1

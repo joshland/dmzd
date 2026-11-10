@@ -1,6 +1,6 @@
 # Observability: metrics, alerts, dashboards
 
-dmzd exports Prometheus metrics, runs its own alert engine (PLATFORM-ALERTING) and ships the Prometheus, Alertmanager and Grafana setup in `contrib/observability/`.
+dmzd exports Prometheus metrics, runs its own alert engine (R-ALERT, [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md)) and ships the Prometheus, Alertmanager and Grafana setup in `contrib/observability/`.
 
 ## Metrics: `GET /metrics`
 
@@ -35,7 +35,7 @@ The engine evaluates every 10 s and on every scrape. A problem fires after its c
 | AL-HA-20 | problem | critical | this node is in VRRP state FAULT | 5 s |
 | AL-APPLY-1 | problem | warning | an unconfirmed apply rolls back within a minute | 0 |
 
-AL-SVC-1, AL-CT-1, AL-HA-20 and AL-APPLY-1 are new ids; add them to the catalogue in PLATFORM-ALERTING section 5. Not built yet: the witness and lease alerts (the lease is not built), flapping detection (A-5), push channels
+The ids are in [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md). Not built yet: the witness and lease alerts (the lease is not built), flapping detection (A-5), push channels
 (webhook and mail, D-2; Alertmanager covers them meanwhile), the diagnostics bundle of a defect (H-1), persistence of alert state across a restart, and the alerts of the peer over the HA channel (A-6).
 
 ## Prometheus, Alertmanager, Grafana

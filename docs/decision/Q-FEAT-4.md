@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: []
-spec: [formula:docs/spec/08-vpn.md, formula:docs/spec/10-ha.md, formula:docs/spec/11-shared-wan.md, formula:docs/PLATFORM-SPEC.md 12]
+spec: [formula:docs/spec/08-vpn.md, formula:docs/spec/10-ha.md, formula:docs/spec/11-shared-wan.md]
 related: [Q-HA-3, Q-HA-4, Q-RIG-1, Q-APPLY-6, Q-LEASE-6]
 superseded_by:
 ---
@@ -79,6 +79,6 @@ As recommended: the admin WireGuard overlay is the pair's control plane, in the 
 
 ## Actions
 
-- [ ] PLATFORM-SPEC: the overlay in the HA and API sections
+- [ ] the former platform spec: the overlay in the HA and API sections
 - [ ] Spec: requirements when the Core work starts (08, 10, 11, 12)
 - [ ] Tier table: Tailscale module in Next or Later

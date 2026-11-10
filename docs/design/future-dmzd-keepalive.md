@@ -20,7 +20,7 @@ requirements". Related: Q-HA-9 (LL transport), Q-LEASE-1 to 6 and R-SW-23 to R-S
   layer 1), plus the LAN and the witness where present. Verdicts per path, not one aggregate.
 - Moves VIPs through netlink and announces them (gratuitous ARP and unsolicited NA), sets the sysctls it needs (Q-CFG-4), and drives conntrackd and BIRD directly.
 - The WAN-MAC and DHCP lease takeover (11.x) become steps of the same machine.
-- Status in the daemon's API (the platform spec's `Status`), alerts through PLATFORM-ALERTING.
+- Status in the daemon's API (the platform spec's `Status`), alerts through the alert engine (docs/spec/alerts.md).
 
 ## Prerequisites
 

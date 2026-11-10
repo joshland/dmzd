@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The control protocol (LEASED-SPEC 9, intake and operator interface): one JSON request line on the unix socket, one JSON response line. The Kea hook
+// The control protocol (docs/contracts/names-socket.md, intake and operator interface): one JSON request line on the unix socket, one JSON response line. The Kea hook
 // sends `event` (a batch for leases4_committed); dmzctl sends `status`, `leases`, `reconcile` and `reload`. The socket is root:kea 0660, the commands
 // that change nothing but the schedule are the only ones the hook needs.
 

@@ -299,7 +299,7 @@ run first.
 
 ### 3.8 Shared WAN port (ha.wan)
 
-Runs inside the HA block, after R-VAL-149 (SPEC 9.9.1, moving to [shared-wan.md](shared-wan.md); this table is the complete list, in
+Runs inside the HA block, after R-VAL-149 (moving to [shared-wan.md](shared-wan.md); this table is the complete list, in
 evaluation order). "Shared" means `ha.wan` is a mapping with `shared: true` (the boolean). When `ha.wan` is present but not a mapping, the
 `ha.wan: must be a mapping` error (R-VAL-18) is the only one from this block: R-VAL-152 is skipped too.
 
@@ -797,9 +797,9 @@ and the `dns:` check skips what the vpn check reports. A reimplementation shall 
 
 ## Deviations from earlier documents
 
-- SPEC 9.9.1 (validation of the shared WAN port) gave text fragments and said a reimplementation "should use these texts"; this file makes the full texts
-  normative (R-VAL-1) and adds what 9.9.1 did not say: `ha.wan` not a mapping hides R-VAL-152, the evaluation order, the `ha.vip.secondary` parse errors left to
-  R-VAL-227, and that `takeback.window` is checked for format even with another mode before R-VAL-190. 9.9.1's window pattern used `\d`; the code uses `[0-9]`.
+- The earlier shared-WAN validation text gave text fragments and said a reimplementation "should use these texts"; this file makes the full texts
+  normative (R-VAL-1) and adds what it did not say: `ha.wan` not a mapping hides R-VAL-152, the evaluation order, the `ha.vip.secondary` parse errors left to
+  R-VAL-227, and that `takeback.window` is checked for format even with another mode before R-VAL-190. its window pattern used `\d`; the code uses `[0-9]`.
 - SPEC 3.1 item 7 ("exactly one of each [role] in the pair"): not validated (a node sees only its own config).
 - SPEC 3.1 item 8 ("if1/if2/if3 must resolve to three different links"): the code checks that the device names are distinct and that no two `match.mac`
   values are equal (R-VAL-323, R-VAL-324); two `match.name` values naming the same NIC are not detected.
@@ -810,4 +810,4 @@ and the `dns:` check skips what the vpn check reports. A reimplementation shall 
 - SPEC R-4.7: `local_ipv4` is only parsed, not checked for unicast or for being a WAN address (R-VAL-104); `client_ipv6` must have a prefix of /126 or
   shorter, not exactly the tunnel /64 (R-VAL-101); `routed` prefixes are not built.
 - CLI_GUIDE "a `wan_ip` that is not a configured WAN address": with HA and shared WAN addresses the allowed set is the shared ones only (R-VAL-320).
-- SECURITY-REVIEW SR-005 (regexes accept a trailing newline): fixed; every pattern is end-anchored without a trailing newline (R-VAL-4).
+- SR-005 of the security review (regexes accept a trailing newline): fixed; every pattern is end-anchored without a trailing newline (R-VAL-4).

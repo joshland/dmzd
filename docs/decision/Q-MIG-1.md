@@ -6,7 +6,7 @@ raised: 2026-10-26
 decided: 2026-10-27
 decider: owner
 blocks: [schema v2]
-spec: [formula:docs/PLATFORM-SPEC.md 3]
+spec: []
 related: [Q-CORE-2]
 superseded_by:
 ---
@@ -34,4 +34,4 @@ A dmzd migration with golden tests. No Python importer.
 
 ## Actions
 
-- [x] PLATFORM-SPEC decisions table and section 3 updated (done 2026-10-27)
+- [x] the former platform spec updated (done 2026-10-27)

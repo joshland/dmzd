@@ -19,7 +19,7 @@ Which values do `L`, the renewal interval and `G` take, and which transport carr
 
 ## Context
 
-PLATFORM-SPEC 7.1 proposes `L` = 1 s, renewal every 200 ms and `G` = 0.5 s. The as-built sync channel is HTTP with an HMAC (timeouts of 1.5 s to 3 s), too slow for those values.
+the former platform spec proposes `L` = 1 s, renewal every 200 ms and `G` = 0.5 s. The as-built sync channel is HTTP with an HMAC (timeouts of 1.5 s to 3 s), too slow for those values.
 
 ## Recommendation
 

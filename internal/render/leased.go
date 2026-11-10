@@ -9,7 +9,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
-// The lease-names daemon (R-DNSN-7, LEASED-SPEC 9 and 10): /etc/dmz/leased.json, the Kea run_script hook script and the unit. All of it is for schema v2
+// The lease-names daemon (R-DNSN-7): /etc/dmz/leased.json, the Kea run_script hook script and the unit. All of it is for schema v2
 // documents with a zone that has dns.register_leases; a v1 document renders none of it, so the goldens of the reference stay as they are.
 const (
 	leasedUnit    = "/etc/systemd/system/dmz-dnsnames.service"

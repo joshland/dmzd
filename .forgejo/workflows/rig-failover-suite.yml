@@ -13,7 +13,7 @@
 #   B  hosta + hostb as an HA pair (WAN VIP, LAN VIP): failover, session survival, a web service with HA
 #   C  WireGuard: cli1<->hosta, cli2<->hostc road warriors (dmz-client), policy, egress, site-to-site
 #   V  VLAN: hosta's LAN is VLAN 20 on ens19 (links:), cli1 tagged on it
-#   W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address; SPEC 9.9)
+#   W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address; docs/spec/shared-wan.md)
 #   L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, ha pair, a wrong key, one path cut, all cut (dmzd only)
 #   N  New features of dmzd 1.24: zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools (dmzd only; docs/RIG-CAMPAIGN-2026-11.md)
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it

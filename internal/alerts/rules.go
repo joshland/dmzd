@@ -9,8 +9,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 )
 
-// The rules built so far; the ids are those of PLATFORM-ALERTING section 5 where one exists (AL-WAN-1, AL-HA-6) and new ones otherwise (AL-SVC-1, AL-CT-1,
-// AL-HA-20, AL-APPLY-1), to be added to that catalogue.
+// The rules built so far; every id they raise is a row of docs/ALERT-CATALOGUE.md (a test checks it).
 
 // ServiceDown: a unit dmzd manages is not active.
 func ServiceDown(cur, _ *metrics.Snapshot) []Cond {

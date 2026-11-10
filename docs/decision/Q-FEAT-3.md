@@ -55,7 +55,7 @@ dhcpcd (already used on the shared WAN) and systemd-networkd both implement PD a
 `ipv6` per LAN zone: `none`, `tunnel` (HE, as built) or `provider`. `provider` means: request PD (with a size hint, /56), give each zone a /64 at a stable
 index (the Q-DHCP-1 idea), and follow prefix changes per RFC 9096. When the provider gives no PD, the admin chooses the fallback explicitly: `nat66` (ULA inside, masquerade
 to the WAN address; marked non-standard) or `none`. A `dmzctl ipv6 probe` reports what the provider offers (RA flags, PD size) before the admin chooses. Tier: Core
-(PLATFORM-SPEC 19 already lists DHCPv6 and PD for the first release); NAT66 with HA after a rig test.
+(the former platform spec already lists DHCPv6 and PD for the first release); NAT66 with HA after a rig test.
 
 ## Decision
 
@@ -71,4 +71,4 @@ The recommendation above is the decision: per LAN zone `none`, `tunnel` (HE) or 
 
 - [ ] Schema v2: the `ipv6` source key per zone (v1 keeps today's keys)
 - [ ] Spec 07: requirements when the work starts; the shared-WAN DUID handling with 11.13 item 3
-- [x] PLATFORM-SPEC 19 and 17-not-built updated (2026-10-27)
+- [x] the former platform spec's not-built list updated (2026-10-27)

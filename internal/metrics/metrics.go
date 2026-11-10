@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package metrics collects the state a firewall operator watches (links, conntrack, services, named nft counters, HA state, WireGuard handshakes, a pending apply)
-// and writes it in the Prometheus text format (PLATFORM-SPEC 6, PLATFORM-ALERTING D-1). It has no client library: the format is a few lines of text. Reading
+// and writes it in the Prometheus text format (docs/OBSERVABILITY.md). It has no client library: the format is a few lines of text. Reading
 // goes through apply.Runner and a root prefix, so tests need no host.
 package metrics
 

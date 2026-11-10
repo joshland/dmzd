@@ -6,7 +6,7 @@
     ci_run.py state 79                                                job states of a run
     ci_run.py wait 79 [--timeout 3600]                                until every job is terminal; exit 0 only if all succeeded
 
-Two accounts, two files (docs/ci-dispatch.md): dispatching uses `credentials/dispatcher.ini` profile [ci-dispatch] (a token that
+Two accounts, two files (docs/RIG-ACCESS.md): dispatching uses `credentials/dispatcher.ini` profile [ci-dispatch] (a token that
 can write Actions); reading uses `credentials/forgejo.ini` profile [ci-auditor] (read only). A token is never printed.
 
 Safety: a dispatch is refused while any job of a run on the same rig (rig-1/2 and cliw, or rig-sa; ci.yml never counts) is still queued or running (a second run queues behind the first on the rig

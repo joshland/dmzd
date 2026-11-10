@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase V: VLAN. hosta's LAN is VLAN 20 on the trunk NIC (ens21), declared in `links:` (SPEC 9.1); cli1 is tagged on it and cliw is the "internet".
+"""Phase V: VLAN. hosta's LAN is VLAN 20 on the trunk NIC (ens21), declared in `links:` (docs/spec/network.md); cli1 is tagged on it and cliw is the "internet".
 
 The formula's own networkd files must create the VLAN (no `ip link add` here), Kea must serve it, the firewall and the resolver must
 answer on it, and untagged frames on the same wire must get nothing. Ids are `V.<id>`.
@@ -14,14 +14,14 @@ answer on it, and untagged frames on the same wire must get nothing. Ids are `V.
     V13 the VLAN device counted the traffic
     then the same LAN on a VLAN-filtering bridge (`.br` ids; the VLAN moves from the trunk NIC to br0: networkd cannot do that by itself, the
     role deletes the old device first, dmz_vlinks) and back to the plain VLAN (`.back`; br0 must disappear, V5)
-    last: two LAN zones on VLANs 20 and 10 (`.zones`, SPEC 9.2): office (DHCP, DNS, ssh) and guest (DHCP only, the WAN's DNS, may not
+    last: two LAN zones on VLANs 20 and 10 (`.zones`, docs/spec/config.md): office (DHCP, DNS, ssh) and guest (DHCP only, the WAN's DNS, may not
     reach office). cli1 is tagged on both: VLAN 20 in netns `lan`, VLAN 10 in netns `guest`, so the traffic between them crosses hosta.
     Z1 office lease and options   Z2 guest lease and options (no DNS from the box)   Z3 both reach the internet through the NAT
     Z4 guest -> office is dropped, office -> guest works   Z5 the box answers guest ping but not guest DNS, and office DNS and ssh
-    then IPv6 (`.v6`, SPEC 9.3): a ULA /64 between hosta and cliw (the client net has no IPv6), a routed ULA /64 on the office zone
+    then IPv6 (`.v6`, docs/spec/ipv6.md): a ULA /64 between hosta and cliw (the client net has no IPv6), a routed ULA /64 on the office zone
     S1 router advertisement: cli1 gets a SLAAC address and a default route   S2 ND and ping to the box over v6   S3 DNS over v6
     S4 outbound routed to cliw (no NAT66: cliw has a route back to the prefix)   S5 unsolicited inbound is dropped, the ICMP pinhole works
-    then a 6in4 tunnel (`.6in4`, SPEC 9.4) with cliw as the broker's server end (a sit device there, an "internet" address on its lo, a stub of
+    then a 6in4 tunnel (`.6in4`, docs/spec/ipv6.md) with cliw as the broker's server end (a sit device there, an "internet" address on its lo, a stub of
     the broker's update endpoint): T0 the sit device and routes   T1 the broker's address answers through the tunnel   T2 dmzctl status
     T3 a TCP download through the tunnel, with the SYN's MSS clamped to the tunnel MTU   T4 outbound routed, the pinhole works, unsolicited is
     dropped   T5 dmzctl ipv6 tunnel update calls the stub with the right credentials, --if-changed does not, a world-readable key is refused

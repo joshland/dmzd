@@ -6,7 +6,7 @@ raised: 2026-11-03
 decided: 2026-11-03
 decider: owner
 blocks: []
-spec: [formula:docs/spec/10-ha.md, formula:docs/spec/03-network.md, formula:docs/spec/05-dhcp.md, formula:docs/spec/11-shared-wan.md, formula:docs/PLATFORM-SPEC.md 7]
+spec: [formula:docs/spec/10-ha.md, formula:docs/spec/03-network.md, formula:docs/spec/05-dhcp.md, formula:docs/spec/11-shared-wan.md]
 related: [Q-FEAT-4, Q-HA-3, Q-HA-10, Q-CFG-4, Q-LEASE-1, Q-LEASE-6]
 superseded_by:
 ---
@@ -22,7 +22,7 @@ every interface, regardless of its configuration, without touching routing on v6
 ## Context
 
 Today the pair uses a configured IPv4 address pair on the HA link (`ha.interface.address`, `ha.peer`, a /30 or larger) for VRRP (unicast), conntrackd, the Kea HA API
-and the guard's signed HTTP; ICMP on the HA link and on `peer_lan` is the heartbeat (spec 10-ha, PLATFORM-SPEC 7.3). The admin overlay (Q-FEAT-4, S1 of
+and the guard's signed HTTP; ICMP on the HA link and on `peer_lan` is the heartbeat (spec 10-ha, the former platform spec). The admin overlay (Q-FEAT-4, S1 of
 docs/design/overlay-api-v2.md) runs WireGuard between the nodes over a configured path (`ha` or `lan`) and already holds that "VRRP, conntrackd, heartbeat and lease
 stay native": the lease and the heartbeat must see each physical path separately (R-SW-24), and a WireGuard handshake retry (about 5 s) is longer than the lease `L` (1 s).
 

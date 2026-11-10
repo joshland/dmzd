@@ -81,7 +81,7 @@ Only protocols named `dmz_*` are gated: the VPN sessions of R-BGP-3. The operato
 **R-BGP-9** (built, gap; earlier status: built in validation and rendering only; never run on the rig) HA with `wan.mode: bird`: each node keeps its own static WAN address, `ha.vip.wan` is refused,
 there is no WAN gateway ping track script (keepalived tracks the LAN and WAN interfaces and the maintenance file only), and the only HA-specific BIRD behaviour is R-BGP-8. Status
 precisely: validation and the rendered files are pinned by golden `gateway-bird-ha` and unit tests; no rig run has exercised BIRD on a WAN at all, single node or HA
-(TEST-PLAN J1, J2 not built; L-ha says bird gating is not run; docs/TODO.md "HA with a bird WAN"; [shared-wan.md](shared-wan.md) 11.13 item 1). The HA gating of
+(TEST-PLAN J1, J2 not built; L-ha says bird gating is not run; [shared-wan.md](shared-wan.md) 11.13 item 1). The HA gating of
 VPN bird sessions (golden `gateway-ha-vpn`) has not run on the rig either: C.K10 is a single node.
 
 Note to R-BGP-9: in a **schema 2** document HA with `wan.mode: bird` is refused (R-HA-22, ha.md; DEVIATIONS Q-HA-2) until a rig run passes; schema 1 still accepts it, so golden `gateway-bird-ha` stands.
@@ -98,5 +98,5 @@ Note to R-BGP-9: in a **schema 2** document HA with `wan.mode: bird` is refused 
 - SPEC 4.5 says a lost uplink is detected by "gateway ping, or bird session state"; there is no bird session check: with `wan.mode: bird` no WAN track script is rendered.
 - SPEC 4.1 says a bird WAN gets `[Network] IPv4Forwarding=yes`; the WAN network file has no such line (golden `gateway-bird-ha`); forwarding is the sysctl's
   ([network.md](network.md)).
-- docs/TODO.md says "VRRP gates which node's bird announces" for a bird WAN; that holds only for `dmz_*` protocols (R-BGP-8).
+- The older claim "VRRP gates which node's bird announces" for a bird WAN holds only for `dmz_*` protocols (R-BGP-8).
 - `dmz/render/__init__.py` HANDLERS maps `reload bird` to `systemctl reload bird`; the role's handler, which is what runs, uses `reload-or-restart`.

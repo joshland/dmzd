@@ -1,7 +1,7 @@
 # IPV6: IPv6 and 6in4 tunnels
 
 
-Areas: **R-V6** (IPv6 addressing, RA, sysctl, DNS, HA) and **R-HE** (the 6in4 tunnel to a broker, Hurricane Electric style). This is old SPEC 9.3 and 9.4
+Areas: **R-V6** (IPv6 addressing, RA, sysctl, DNS, HA) and **R-HE** (the 6in4 tunnel to a broker, Hurricane Electric style). This is the earlier IPv6 and 6in4 specs
 **as built**. Key types and defaults (`wan.ipv6.*`, `lan[].ipv6.*`, `ha.vip.lan6`, `firewall.inbound`): [config.md](config.md); validation texts:
 [validation.md](validation.md); firewall rules (ICMPv6 set, antispoof, pinholes, proto 41, MSS clamp): [firewall.md](firewall.md); the resolver:
 [dns.md](dns.md); keepalived and conntrackd: [ha.md](ha.md); networkd file rules in general: [network.md](network.md).
@@ -208,4 +208,4 @@ last update ([cli.md](cli.md)). Was R-4.4, R-4.8.
 - R-4.6 "the conntrack sync does not cover tunnel state, so v6 sessions are expected to re-establish": inner v6 flows are synced and survive a failover (rig `V6.session`).
 - R-4.7 "`password_file` exists with mode 0600" is checked when the update runs, not at validation (a 0400 file passes); `tunnel_id` may be an integer or a digit string.
 - R-4.2 "the tunnel link is its own zone (`he-<wan>`)": it is a member of the WAN group, not a separate zone.
-- SPEC 9.3 status text says the `tunnel` WAN mode is not built; it is (section 6).
+- The `tunnel` WAN mode is built (section 6), although an earlier status text said it was not.

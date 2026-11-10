@@ -15,7 +15,7 @@ superseded_by:
 
 ## Question
 
-The rig suite does not cover HA with a bird WAN (docs/TODO.md). Parity is signed off by the rig suite.
+The rig suite does not cover HA with a bird WAN (no rig run of HA with a bird WAN exists; docs/spec/bird.md). Parity is signed off by the rig suite.
 
 ## Options
 

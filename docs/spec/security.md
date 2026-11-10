@@ -1,10 +1,10 @@
 # SECURITY: Security requirements
 
 
-Security requirements of dmzd: every finding of docs/SECURITY-REVIEW.md (2026-10-23, fixes 2026-10-23 and 2026-10-24) that is marked
+Security requirements of dmzd: every finding (the `SR-nnn` ids) of the 2026-10-23 security review (fixes 2026-10-23 and 2026-10-24; the review document is not in this repository) that is marked
 fixed, the handling of secrets, the guarantees that keep management access, and the findings that remain open or accepted. Where a fix lives in another area's file, the
 requirement here states the security property and names the implementing requirement; the rule itself is not repeated. This file is the basis for
-PLATFORM-SPEC section 12 (Security and access).
+the security and access rules of the API (api.md).
 
 ## 1. Threat model
 
@@ -181,11 +181,10 @@ Other files with mode below `0644`: `/etc/kea/kea-dhcp4.conf` root:kea `0640`, `
 
 - docs/DNS-DESIGN.md 5 says the console key is root `0600`; the role makes it root:dnsdist `0640` so dnsdist can read it. The comment in
   `dns-client.lua` ("root only") describes the older mode.
-- docs/SECURITY-REVIEW.md marks SR-029 "[FIXED: unit-tested, rig run pending]" in its info list and "documented" in the fix status table: it is a documented limit with
-  a guard (R-SEC-27).
-- docs/SECURITY-REVIEW.md "Checked and found sound" names Knot Resolver's query-log Lua and `knot.py`; the resolver and query log are now dnsdist in front of Knot (06).
-- docs/SECURITY-REVIEW.md SR-014's fix text proposed 5/s per source; built is 10/s burst 10.
-- docs/SECURITY-REVIEW.md SR-016 proposed requiring `st_uid == 0`; built also accepts the running user's own file.
+- SR-029 is a documented limit with a guard (R-SEC-27), not a fixed defect.
+- The resolver and query log are dnsdist in front of Knot (06), not Knot Resolver's query-log Lua and `knot.py` the review checked.
+- SR-014: the per-source rate built is 10/s burst 10 (the review proposed 5/s).
+- SR-016: the secret-file owner check built accepts root and also the running user's own file (the review proposed root only).
 - docs/FIREWALL.md "Known limits" holds SR-023 and SR-028, which are fixed requirements here (R-SEC-23, R-SEC-26).
 - The sync key mode check (`0600` or `0400` exactly) is stricter than the HA secret check (group/other bits clear, so `0700` passes).
 

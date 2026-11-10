@@ -5,8 +5,8 @@ status: decided
 raised: 2026-10-26
 decided: 2026-10-27
 decider: owner
-blocks: [dmzd API listener on the rig (PLATFORM-SPEC 15)]
-spec: [formula:docs/PLATFORM-SPEC.md 12, formula:15, formula:docs/TEST-PLAN.md 1]
+blocks: [dmzd API listener on the rig (the former platform spec)]
+spec: [formula:15, formula:docs/TEST-PLAN.md 1]
 related: [Q-REPO-1, Q-APPLY-6, Q-APPLY-1]
 superseded_by:
 ---
@@ -19,7 +19,7 @@ Today every DUT's `ens18` is the firewall's WAN and also the runner's SSH path. 
 
 ## Context
 
-Because `ens18` carries both roles, the harness needs workarounds: ControlMaster SSH sessions that survive rule changes, `netheal.py` flushing neighbours, the WAN NIC kept out of renames (H10), the 40-minute dead-man timer around every block, and phase W keeping rig addresses on the physical NIC under the macvlan. dmzd's API listener must never be on the WAN (PLATFORM-SPEC 12), so it cannot bind to `ens18`.
+Because `ens18` carries both roles, the harness needs workarounds: ControlMaster SSH sessions that survive rule changes, `netheal.py` flushing neighbours, the WAN NIC kept out of renames (H10), the 40-minute dead-man timer around every block, and phase W keeping rig addresses on the physical NIC under the macvlan. dmzd's API listener must never be on the WAN (the former platform spec), so it cannot bind to `ens18`.
 
 ## Recommendation
 

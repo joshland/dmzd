@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: [R-SW-29]
-spec: [formula:docs/spec/11-shared-wan.md R-SW-27 to R-SW-29, formula:docs/PLATFORM-ALERTING.md]
+spec: [formula:docs/spec/11-shared-wan.md R-SW-27 to R-SW-29]
 related: [Q-LEASE-1, Q-LEASE-2, Q-LEASE-5]
 superseded_by:
 ---
@@ -33,7 +33,7 @@ party fails.
 
 ## Recommendation
 
-The majority of three. It never makes the witness a single point of failure, keeps the no-overlap guarantee while any two parties talk, and falls back to the documented two-node behaviour when the witness is gone. Witness loss is an alert (PLATFORM-ALERTING), not an outage.
+The majority of three. It never makes the witness a single point of failure, keeps the no-overlap guarantee while any two parties talk, and falls back to the documented two-node behaviour when the witness is gone. Witness loss is an alert (the former alerting design), not an outage.
 
 ## Decision
 
@@ -48,7 +48,7 @@ The rule (R-SW-29, R-SW-33):
 3. **A planned handover** between two nodes that hear each other needs no witness (R-SW-30).
 4. **Admin override:** the admin can force the standby to take over without a witness grant (R-SW-33).
 5. **The alerting plumbing is required with a witness.** A configuration with a witness and no push channel is refused by the plan, and `dmzctl alerts test` proves the
-   channel from each node (PLATFORM-ALERTING D-4).
+   channel from each node (the former alerting design).
 
 Consequence for the shared WAN: the standby has no internet route of its own (11.13), so on its own it cannot push "failover impossible" when the active node is dead.
 D-4 therefore needs a channel each node can reach without the WAN (a webhook or mail relay on the LAN), or the standby's own internet route, which moves from "next after
@@ -60,7 +60,7 @@ The alerting plumbing is **not** a hard requirement: a witness without a push ch
 
 ## Actions
 
-- [x] Spec R-SW-29 (e) and PLATFORM-ALERTING D-4: warning, not refusal (2026-10-27)
+- [x] Spec R-SW-29 (e) and the former alerting design: warning, not refusal (2026-10-27)
 - [ ] dmzd: `dmzctl ha takeover --force` with its guards and confirmation
 - [ ] dmzd: the standby's own internet route, or a LAN-reachable alert channel, for witness setups (Q-HA-4)
 - [ ] Rig: phase W scenarios: witness off (no WAN change, alerts on both nodes); witness off then active killed (standby stays dark, alert, forced takeover works)

@@ -95,7 +95,7 @@ between the nodes over the admin overlay; addresses, MACs and roles stay local, 
     dmzctl doctor            # findings, one per line, then a summary
     dmzctl doctor --json     # the same findings as JSON
 
-Each line is `ok`, `warn` or `DEFECT`. A defect that is an alert carries its PLATFORM-ALERTING id:
+Each line is `ok`, `warn` or `DEFECT`. A defect that is an alert carries its alert id (docs/ALERT-CATALOGUE.md):
 
 | id | what it means |
 |---|---|

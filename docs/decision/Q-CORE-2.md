@@ -15,7 +15,7 @@ superseded_by:
 
 ## Question
 
-Does dmzd start on today's `gateway.yml` or on PLATFORM-SPEC's interfaces/zones/networks document?
+Does dmzd start on today's `gateway.yml` or on the former platform spec's interfaces/zones/networks document?
 
 ## Recommendation
 

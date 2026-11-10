@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// API tokens with scopes (PLATFORM-SPEC 12): `read` < `plan` < `apply` < `admin`; a higher scope includes the lower ones. Only the SHA-256 of a token is stored
+// API tokens with scopes (R-API-2): `read` < `plan` < `apply` < `admin`; a higher scope includes the lower ones. Only the SHA-256 of a token is stored
 // (/etc/dmz/api-tokens.json, mode 0600); the token itself is shown once, at creation. The unix socket needs no token: it is root-only.
 
 // Scopes in order of power.

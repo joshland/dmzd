@@ -84,7 +84,7 @@ The schema is the same for both, so model 2 can be added later without a config 
 - Secrets at mode 0600 in `/etc/dmz/ipsec/`, substituted at install time (the pattern of the VRRP secret), never in rendered text that is world-readable.
 - Status and metrics read the SAs over VICI. Metrics for namespaced tunnels are already a known gap ([../OBSERVABILITY.md](../OBSERVABILITY.md)); this widens it, so close the
   gap for WireGuard in the same step.
-- An alert for a tunnel that is down (PLATFORM-ALERTING).
+- An alert for a tunnel that is down (docs/spec/alerts.md).
 
 ## Rendering and packaging
 

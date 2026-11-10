@@ -5,8 +5,8 @@ status: decided
 raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
-blocks: [PLATFORM-ALERTING D-2]
-spec: [formula:docs/PLATFORM-ALERTING.md 4]
+blocks: [the former alerting design]
+spec: []
 related: [Q-LEASE-5]
 superseded_by:
 ---
@@ -15,7 +15,7 @@ superseded_by:
 
 ## Question
 
-PLATFORM-ALERTING D-1 makes alerts visible locally (API, `dmzctl alerts`, WebUI, journal, metrics). Which push channels does dmzd itself send to?
+the former alerting design makes alerts visible locally (API, `dmzctl alerts`, WebUI, journal, metrics). Which push channels does dmzd itself send to?
 
 ## Context
 
@@ -42,4 +42,4 @@ Webhook (signed JSON) and e-mail (SMTP through a relay the user names) for the f
 
 ## Actions
 
-- [x] PLATFORM-ALERTING D-2: the two channels (done 2026-10-27)
+- [x] the former alerting design: the two channels (done 2026-10-27)

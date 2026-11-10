@@ -94,7 +94,7 @@ func (c *Config) defaults() {
 	}
 }
 
-// Event is one lease event from the Kea hook (LEASED-SPEC 9). Removal events delete by address, so a stale release is harmless.
+// Event is one lease event from the Kea hook (docs/contracts/lease-event.md). Removal events delete by address, so a stale release is harmless.
 type Event struct {
 	Event    string `json:"event"` // lease4_committed, leases4_committed, lease4_renew, lease4_release, lease4_expire, lease4_decline, lease4_recover
 	Hostname string `json:"hostname,omitempty"`

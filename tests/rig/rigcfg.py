@@ -3,7 +3,7 @@
 
     base(node, macs)        one firewall alone (hosta, hostb or hostc), static WAN, rig NIC names
     ha(node, macs)          hosta (primary) / hostb (secondary) with the WAN VIP .170 and the LAN VIP .254
-    ha_shared(node, macs)   the same pair with one shared WAN MAC and one DHCP address (phase W, SPEC 9.9)
+    ha_shared(node, macs)   the same pair with one shared WAN MAC and one DHCP address (phase W, docs/spec/shared-wan.md)
     ha_ll(node, macs)       phase W's pair in link-local HA mode (phase L, Q-HA-9)
     n_pair(node, macs, shared)  the pair (vip-ha, or shared-ha) with the v2 features of phase N; n_single(node, macs): the same on one node
     vpn(cfg, node, ...)     adds the road-warrior tunnel (and, for hosta/hostc, the site-to-site one)
@@ -54,7 +54,7 @@ def base(node, macs):
 
 
 def vlan(node, macs, vid=20, bridge=False):
-    """Phase V: the LAN is VLAN `vid` on the LAN NIC (SPEC 9.1). The NIC is declared in links:, the VLAN sits on it, lan: names the VLAN.
+    """Phase V: the LAN is VLAN `vid` on the LAN NIC (docs/spec/network.md). The NIC is declared in links:, the VLAN sits on it, lan: names the VLAN.
     With bridge, the NIC is the only member of a VLAN-filtering bridge `br0` and the VLAN sits on the bridge."""
     cfg = base(node, macs)
     net = f"10.{vid}.0"
@@ -76,7 +76,7 @@ def vlan(node, macs, vid=20, bridge=False):
 
 
 def zones(node, macs):
-    """Phase V, last scenario (SPEC 9.2): two LAN zones on VLANs 20 and 10 over the LAN NIC. office has DHCP (the reservation), DNS and
+    """Phase V, last scenario (docs/spec/config.md): two LAN zones on VLANs 20 and 10 over the LAN NIC. office has DHCP (the reservation), DNS and
     ssh to the box; guest has DHCP only, uses the WAN's DNS, may ping the box, and may not reach office."""
     cfg = vlan(node, macs, 20)
     cfg["links"].append({"name": "v10", "kind": "vlan", "parent": VLAN_NIC[node], "id": 10})
@@ -92,7 +92,7 @@ def zones(node, macs):
 
 
 def ipv6(node, macs):
-    """Phase V, IPv6 scenario (SPEC 9.3): the zones config plus a static ULA WAN address with cliw as the v6 next hop, a routed
+    """Phase V, IPv6 scenario (docs/spec/ipv6.md): the zones config plus a static ULA WAN address with cliw as the v6 next hop, a routed
     ULA /64 on the office zone (router advertisements, DNS over v6), and one ICMP pinhole to fd00:20::50."""
     cfg = zones(node, macs)
     cfg["wan"]["ipv6"] = {"mode": "static", "address": V6_WAN, "gateway": V6_GW}
@@ -102,7 +102,7 @@ def ipv6(node, macs):
 
 
 def tunnel6(node, macs):
-    """Phase V, 6in4 scenario (SPEC 9.4): the zones config with a 6in4 tunnel to cliw (the broker's server end), documentation-prefix
+    """Phase V, 6in4 scenario (docs/spec/ipv6.md): the zones config with a 6in4 tunnel to cliw (the broker's server end), documentation-prefix
     addresses, an update block that points at the stub on cliw, and the office zone's /64 routed through the tunnel."""
     cfg = zones(node, macs)
     cfg["wan"]["ipv6"] = {"mode": "tunnel", "tunnel": {
@@ -133,7 +133,7 @@ V6_NOHOLE = "fd00:20::beef"
 
 
 def ha6(node, macs):
-    """Phase B, IPv6 scenario (SPEC 9.3 R-3.7 and 9.4 R-4.6): the HA pair with a 6in4 tunnel to cliw (the broker's server end, which points at the
+    """Phase B, IPv6 scenario (docs/spec/ipv6.md): the HA pair with a 6in4 tunnel to cliw (the broker's server end, which points at the
     WAN VIP) and a routed /64 on the LAN. The tunnel's local address is the shared WAN address, the LAN gateway is the shared ::1, and the
     nodes have their own ::2 (hosta) and ::3 (hostb)."""
     primary = node == "hosta"
@@ -225,7 +225,7 @@ UNDERLAY_ROUTES = ["10.77.0.0/16", "172.16.77.0/24"]
 
 
 def ha_shared(node, macs, takeback=None, witness=False):
-    """Phase W (SPEC 9.9): the HA pair with ONE WAN MAC and ONE DHCP address behind a residential gateway (the fake ISP, ispfix.py).
+    """Phase W (docs/spec/shared-wan.md): the HA pair with ONE WAN MAC and ONE DHCP address behind a residential gateway (the fake ISP, ispfix.py).
     The WAN is the shared macvlan `wan0` (it exists only on the active node); the physical NIC keeps the name `ens18` (ha.wan.underlay_name),
     so the runner, the rig scripts and the rollback still find it, and keeps its rig address and default route (underlay_address and
     underlay_gateway are lab-only keys: on the rig the claim proven is "the ISP gateway saw one MAC and one address", not "the wire

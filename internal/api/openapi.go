@@ -15,7 +15,7 @@ var OpenAPI []byte
 //go:embed ui
 var uiFS embed.FS
 
-// UI is the WebUI: one static page that calls the API (PLATFORM-SPEC 2). It holds no secret; its calls carry the user's token.
+// UI is the WebUI: one static page that calls the API (R-API-4). It holds no secret; its calls carry the user's token.
 func UI() fs.FS {
 	sub, _ := fs.Sub(uiFS, "ui")
 	return sub

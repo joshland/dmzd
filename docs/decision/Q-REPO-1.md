@@ -6,7 +6,7 @@ raised: 2026-10-26
 decided: 2026-10-27
 decider: owner
 blocks: [delivery plan step 2]
-spec: [formula:docs/PLATFORM-SPEC.md 16]
+spec: []
 related: [Q-RIG-1, Q-REPO-2]
 superseded_by:
 ---

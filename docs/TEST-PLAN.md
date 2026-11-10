@@ -1,7 +1,7 @@
 # dmzd test plan
 
 How dmzd is tested, from a unit test on a laptop to the six-node rig. It is derived from the formula's plan
-(`../dmz-formula/docs/TEST-PLAN.md`, feature map `FEATURE-MAP.md`, results `TEST-RESULTS.md`) and keeps its test ids, because **the first
+(the formula's plan, a feature map and its results) and keeps its test ids, because **the first
 milestone is parity** (Q-CORE-1): every check the formula passes, dmzd passes with the same ids. The rig itself (nodes, addresses, phases) is
 described once, in the formula's plan sections 1.1 to 1.9 and in [RIG-NETWORK.md](RIG-NETWORK.md); this file says what is different for dmzd and
 what dmzd adds. Rules for reaching the rig: [RIG-ACCESS.md](RIG-ACCESS.md).
@@ -118,7 +118,7 @@ quarantined, not retried silently (formula plan 4).
 - **Multi-LAN and zone tests** need a second LAN NIC (`ens21`) on a DUT and its client; RIG-NETWORK.md lists this as open. Until it exists,
   multi-zone behaviour is covered by tier 0 to 2 only. The owner decides which nodes get the NIC before the suite for it is written.
 - **hostc in HA** needs a third NIC (not planned).
-- **Bare-metal-only items** (bonding, LACP, real trunks, NIC tuning) stay out of the rig: `../dmz-formula/docs/BARE_METAL.md`.
+- **Bare-metal-only items** (bonding, LACP, real trunks, NIC tuning) stay out of the rig (not run on the rig).
 - Deviation checks that have a rig-visible effect (Q-APPLY-8 apply-engine defects, rollback timer behaviour, per-node confirm under HA) get new
   ids in the dmzd block `Z.*` of the suite when T6/T7 land.
 
@@ -135,7 +135,7 @@ suite runs apply configuration to the nodes, so the owner says go for each; `rig
 |---|---|
 | each commit | `make check` |
 | each task of PLAN.md | its tier-0 tests named in section 2 pass; DEVIATIONS.md updated when it differs from the reference |
-| parity (Q-CORE-1) | all goldens and error goldens byte-identical; `DMZ_DIFF_FULL=1 go test ./...` green; tier 1 and 2 green; rig phases A B C D V W green twice, with the same ids and counts as the formula's last full run (TEST-RESULTS.md) |
+| parity (Q-CORE-1) | all goldens and error goldens byte-identical; `DMZ_DIFF_FULL=1 go test ./...` green; tier 1 and 2 green; rig phases A B C D V W green twice, with the same ids and counts as the last full run of the inherited suite (runs 114 to 116) |
 | after parity | the Core-tier features (lease and witness, admin overlay, API, alerting) each add their own rows here before they are built |
 
 ## 6. Order of work
@@ -151,5 +151,5 @@ suite runs apply configuration to the nodes, so the owner says go for each; `rig
 
 - Who owns the `Z.*` rig ids and where the dmzd-only suite lives (`tests/rig/` of this repository or the formula's): needs the owner's decision
   when the rig is shared with a second code base.
-- The formula's `TEST-RESULTS.md` is the baseline of "same ids, same counts"; refresh it from the first dmzd full run.
+- The inherited suite's runs 114 to 116 are the baseline of "same ids, same counts"; the dmzd runs are recorded under docs/RIG-CAMPAIGN-2026-11.md.
 - Whether the lab tiers run in CI once CI exists (CI will be added later).

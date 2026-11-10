@@ -17,7 +17,7 @@ Metrics to add:
 - conntrackd sync: cache entries, internal and external, last error (`conntrackd -s`), and the standby's Kea HA state (`status-get`)
 - the peer's view: each node's alert list and key facts over the HA channel (A-6), so either node's `/metrics` shows the pair (`dmz_peer_*`)
 
-Alerts to add (ids of PLATFORM-ALERTING 5.2): AL-HA-1 (peer silent on one path), AL-HA-2 (both paths), AL-HA-3 (fenced), AL-HA-4 (WAN kept under R-SW-28), AL-HA-5 (two active nodes: a defect), AL-HA-7
+Alerts to add (ids for the catalogue in ALERT-CATALOGUE.md): AL-HA-1 (peer silent on one path), AL-HA-2 (both paths), AL-HA-3 (fenced), AL-HA-4 (WAN kept under R-SW-28), AL-HA-5 (two active nodes: a defect), AL-HA-7
 (`wan_mcast`), AL-HA-8 (STALE), AL-HA-9 (takeback failed, backoff), AL-HA-10 (VRRP flapping, conntrackd sync failing), AL-HA-11 (a tunnel key or secret differs between the nodes; needs the sync
 digests), AL-HA-12 (forced takeover, until acknowledged), AL-HA-13 (a witness without a successful `alerts test`). AL-HA-20 (FAULT), AL-HA-6 are built.
 
@@ -30,7 +30,7 @@ digests), AL-HA-12 (forced takeover, until acknowledged), AL-HA-13 (a witness wi
 - BIRD: protocol and neighbour state, routes imported and exported; IPv6: delegated prefix and its lifetime (prefix delegation), RA sent
 - the WAN: address present, gateway reachable (ARP/ping), link speed and duplex, DHCP lease time left; ACME certificate expiry once ACME exists
 - the API itself: requests by path and status, token use, audit-log write errors, applies by outcome and duration, rollbacks, plan hash refusals
-- node health: the engine's drift check against the rendered state (desired against observed, PLATFORM-SPEC 6), time since the last apply and the last confirm
+- node health: the engine's drift check against the rendered state (desired against observed), time since the last apply and the last confirm
 
 ## 3. Alert engine work
 
@@ -40,5 +40,5 @@ digests), AL-HA-12 (forced takeover, until acknowledged), AL-HA-13 (a witness wi
 - the diagnostics bundle of a defect (H-1: state JSON, nft ruleset and counters, the journal tail, the plan in force, `/var/lib/dmz/diag/`), the safe-state action of a defect, and "a rig run fails on any defect alert"
 - delivery from dmzd itself (D-2): signed webhook and e-mail through a relay, queued on disk and retried, `dmzctl alerts channel add`, `dmzctl alerts test`; the standby hands its pushes to the active node over the HA channel; D-4 (a witness without a push channel warns loudly)
 - `dmzctl alerts [--all] [ack]` with the exit codes 0, 1, 2, the journal entry per state change (`ALERT_ID`, `ALERT_STATE`, `ALERT_SEVERITY`), the alerts in the WebUI front page
-- the structured log events with their `hint` catalogue (PLATFORM-SPEC 6), and the alert runbook (PLATFORM-ALERTING 6) written
-- add the ids that are new (AL-SVC-1, AL-CT-1, AL-HA-20, AL-APPLY-1) to the catalogue in the formula's PLATFORM-ALERTING.md
+- the structured log events with their `hint` catalogue, and the alert runbook written
+- add the ids that are new (AL-SVC-1, AL-CT-1, AL-HA-20, AL-APPLY-1) to docs/ALERT-CATALOGUE.md (done)

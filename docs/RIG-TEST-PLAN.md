@@ -4,7 +4,7 @@ What the rig has to prove before dmzd replaces the formula: **parity** (Q-CORE-1
 nodes. The rig, its addressing and its safety rules are not repeated here: [RIG-NETWORK.md](RIG-NETWORK.md), [RIG-ACCESS.md](RIG-ACCESS.md) and the formula's
 `docs/TEST-PLAN.md` (sections 1 and 3; its ids A to SW are the ids used here). The tier-0 to 2 plan is [TEST-PLAN.md](TEST-PLAN.md).
 
-**Baseline.** The formula passed every phase (A, B, C, D, V, W, and E on demand) in runs 114 to 116 (`../dmz-formula/docs/TEST-RESULTS.md`). dmzd has to pass the
+**Baseline.** The inherited suite passed every phase (A, B, C, D, V, W, and E on demand) in runs 114 to 116. dmzd has to pass the
 same checks with the same ids. A check that passes for the formula and fails for dmzd is a dmzd defect until a decision record says otherwise.
 
 ## 1. The three modes
@@ -98,7 +98,7 @@ The formula's harness stages a copy of the formula (`bin/dmzctl` as Python, the 
 ## 6. Not covered by the rig (and why)
 
 - Several LAN zones, and multi-zone HA: needs a second LAN NIC (`ens21`) on a DUT and its client (RIG-NETWORK.md); tier 0 to 2 only until then.
-- A real switch, bonding, LACP, real trunks, NIC offloads: bare metal (`../dmz-formula/docs/BARE_METAL.md`).
+- A real switch, bonding, LACP, real trunks, NIC offloads: bare metal only; not run on the rig.
 - IPv6 on the shared WAN (refused by validation), a real ISP modem or ONT.
 - Cross-host placement of the VMs (all six are on one Proxmox host today; SW0 and phase W are to be re-run when they move).
 - G4 (`nflog_rate` burst) and I3 (DNSSEC against the internet roots): not automated in the formula either.

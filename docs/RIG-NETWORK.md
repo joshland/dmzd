@@ -68,7 +68,7 @@ Confirmed from the repo docs:
 The test plan says HA needs a third NIC (TEST-PLAN.md, "HA (needs a third NIC)"). That is the
 `ens20` isomesh on hosta and hostb, and it is done. The VLAN gate needs no new NIC: it uses
 `ens19` on isonet1 (hosta, hostb, cli1). Bare-metal-only items (bonding, LACP, real switch trunks,
-NIC tuning) need four or more physical NICs per box and are listed in `../dmz-formula/docs/BARE_METAL.md`.
+NIC tuning) need four or more physical NICs per box and are not run on the rig.
 
 **Open:** I found no written list of extra interfaces needed for the Go rebuild's multi-LAN or
 multi-zone tests (the v2 documents). If dmzd needs more than one LAN per firewall on the rig, a
