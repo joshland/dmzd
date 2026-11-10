@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // The pair key and the pin (Q-HA-10, option B). Each node has a WireGuard-style X25519 key pair for the pair (private key 0600 under /var/lib/dmz/ha/).
@@ -154,11 +156,11 @@ func SavePin(path string, p Pin) error {
 
 // LoadKey reads this node's private key and returns it with its public key; a missing file is os.ErrNotExist.
 func LoadKey(path string) (priv, pub string, err error) {
-	raw, err := os.ReadFile(path)
+	raw, err := secretfiles.Read(path, secretfiles.Policy{}) // R-SEC-16
 	if err != nil {
 		return "", "", err
 	}
-	priv = strings.TrimSpace(string(raw))
+	priv = string(raw)
 	pub, err = PublicOf(priv)
 	if err != nil {
 		return "", "", fmt.Errorf("%s: %v", path, err)

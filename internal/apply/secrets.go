@@ -19,22 +19,21 @@ func (e *Engine) checkSecrets() error {
 	}
 	if needs {
 		file := e.in.Extras.HASecretFile
-		if err := e.checkSecretFile(file); err != nil {
+		b, err := e.readSecretFile(file)
+		if err != nil {
 			return err
 		}
-		b, _ := e.FS.ReadFile(file)
 		e.secret = strings.TrimSpace(string(b))
 		if n := len(e.secret); n < 1 || n > 8 {
 			return fail("The HA secret in %s must be 1 to 8 characters (the VRRP PASS limit; keepalived rejects a longer one and the install step then fails with a bare \"failed to validate\").", file)
 		}
 	}
 	if k := e.in.Extras.HASyncKeyFile; k != "" {
-		fi, err := e.FS.Stat(k)
+		b, fi, err := e.FS.ReadSecret(k) // R-SEC-16: no symlink, the metadata of the open descriptor
 		bad := err != nil || (fi.Mode != 0o600 && fi.Mode != 0o400) || (e.Opt.Root == "" && fi.Owner != "root")
 		if bad {
 			return fail("HA sync key file %s is missing, or is not owned by root with mode 0600 (or 0400). Both nodes need the same content, at least 32 bytes (umask 077; head -c 48 /dev/urandom | base64 -w0 > %s; copy it to the peer).", k, k)
 		}
-		b, _ := e.FS.ReadFile(k)
 		if len(strings.TrimSpace(string(b))) < 32 {
 			return fail("The HA sync key in %s must be at least 32 bytes (the HMAC key of the guard's channel; the VRRP secret is too short for that).", k)
 		}
@@ -42,15 +41,16 @@ func (e *Engine) checkSecrets() error {
 	return nil
 }
 
-func (e *Engine) checkSecretFile(file string) error {
-	fi, err := e.FS.Stat(file)
+// readSecretFile reads the HA secret file under R-SEC-16 and the rules of R-APPLY-10.
+func (e *Engine) readSecretFile(file string) ([]byte, error) {
+	b, fi, err := e.FS.ReadSecret(file)
 	if err != nil {
-		return fail("HA secret file %s is missing. On the primary dmz-setup generates it; on the secondary create it with the same secret (umask 077; echo SECRET > %s).", file, file)
+		return nil, fail("HA secret file %s is missing, or is a symbolic link or not a regular file (%v). On the primary dmz-setup generates it; on the secondary create it with the same secret (umask 077; echo SECRET > %s).", file, err, file)
 	}
 	if fi.Mode&0o077 != 0 || (e.Opt.Root == "" && fi.Owner != "root") {
-		return fail("HA secret file %s must be owned by root with mode 0600 (chown root: %s; chmod 600 %s); the VRRP password is in it.", file, file, file)
+		return nil, fail("HA secret file %s must be owned by root with mode 0600 (chown root: %s; chmod 600 %s); the VRRP password is in it.", file, file, file)
 	}
-	return nil
+	return b, nil
 }
 
 // finalize is R-APPLY-40: systemd-resolved and /etc/resolv.conf.

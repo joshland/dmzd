@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -109,6 +110,9 @@ type FS interface {
 	Real(path string) string
 	// HasGroup reports whether a group exists on the host.
 	HasGroup(name string) bool
+	// ReadSecret reads a secret file as R-SEC-16 says: opened with O_NOFOLLOW (a symlink is an error), the metadata taken from the open descriptor, not from a
+	// second lookup of the path, and at most 64 KiB read.
+	ReadSecret(path string) ([]byte, Info, error)
 	// WriteDurable replaces path with data so that a crash leaves the old or the new content, never a part: temp file in the same directory, fsync,
 	// rename, fsync of the directory (R-APPLY-55).
 	WriteDurable(path string, data []byte, mode uint32) error
@@ -193,6 +197,27 @@ func (o OSFS) WriteTemp(dir string, data []byte, mode uint32) (string, error) {
 		name = strings.TrimPrefix(name, strings.TrimRight(o.Root, "/"))
 	}
 	return name, nil
+}
+
+// ReadSecret is R-SEC-16 for the engine: no symlink, fstat on the descriptor.
+func (o OSFS) ReadSecret(p string) ([]byte, Info, error) {
+	f, err := os.OpenFile(o.Real(p), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		if errors.Is(err, syscall.ELOOP) {
+			return nil, Info{}, fmt.Errorf("%s is a symbolic link: refused", p)
+		}
+		return nil, Info{}, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, Info{}, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, Info{}, fmt.Errorf("%s is not a regular file", p)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	return b, info(fi, o.Real(p)), err
 }
 
 // WriteDurable is the crash-safe replace of R-APPLY-55.

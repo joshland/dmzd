@@ -238,7 +238,7 @@ Recorded so they are not raised again without new reasons:
 | S-5 (cap, 413) | Phase 0 | done in 1.32.6 (the alias refusal waits for Q-CFG-7's spec step) |
 | S-10 | Phase 0 | done in 1.32.7 |
 | S-11 | Phase 0 | done in 1.32.8 |
-| S-13 | Phase 0 | open |
+| S-13 | Phase 0 | done in 1.32.9 (vpnrun, `dmzctl secret` and the host probes are not moved; named in R-SEC-38) |
 | A-1 | Phase 0 | lock, durable state and the pending refusal done (1.32.2 to 1.32.4); the socket path waits for Q-APPLY-10; rig proof pending |
 | A-6 | Phase 0 | open |
 | S-9, S-12, S-14 | Phase 1 | open |

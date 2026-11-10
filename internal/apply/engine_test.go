@@ -22,6 +22,8 @@ func newEnv(t *testing.T, p *plan.Plan, x Extras, mod func(*Options)) (*Engine, 
 func newEnvOn(t *testing.T, fsys *MemFS, p *plan.Plan, x Extras, mod func(*Options)) (*Engine, *MemFS, *FakeRunner) {
 	t.Helper()
 	run := &FakeRunner{}
+	run.On(`^wg genkey$`, Result{Stdout: "cHJpdmF0ZS1rZXktZm9yLXRlc3Rz\n"})
+	run.On(`^wg pubkey$`, Result{Stdout: "cHVibGljLWtleS1mb3ItdGVzdHM=\n"})
 	run.On(`^systemctl is-enabled `, Result{Stdout: "disabled\n", Code: 1})
 	run.On(`^systemctl is-active `, Result{Stdout: "inactive\n", Code: 3})
 	run.On(`^nft list table inet dmz`, Result{Code: 1})
@@ -451,8 +453,19 @@ func TestKeysAndRuntimeFiles_RAPPLY35_37(t *testing.T) {
 	p.AddFile("/etc/dnsdist.conf", "x", plan.Component("dns"))
 	e, fsys, run := newEnv(t, p, Extras{Tunnels: []string{"wgr0"}, DNSEnabled: true}, nil)
 	apply(t, e)
-	if len(run.Ran("wg genkey > /etc/dmz/wg/wgr0/private.key")) != 1 || len(run.Ran("wg pubkey")) != 1 {
+	if len(run.Ran("wg genkey")) != 1 || len(run.Ran("wg pubkey")) != 1 {
 		t.Errorf("keys: %v", run.Log)
+	}
+	if c, _ := fsys.Content("/etc/dmz/wg/wgr0/private.key"); c != "cHJpdmF0ZS1rZXktZm9yLXRlc3Rz\n" {
+		t.Errorf("private key %q", c)
+	}
+	if fi, _ := fsys.Lstat("/etc/dmz/wg/wgr0/private.key"); fi.Mode != 0o600 {
+		t.Errorf("private key mode %o", fi.Mode)
+	}
+	for _, c := range run.Log { // R-SEC-16: no key path goes through a shell
+		if strings.Contains(c, "sh -c") && strings.Contains(c, "private.key") {
+			t.Errorf("a shell touched a key: %s", c)
+		}
 	}
 	if fi, _ := fsys.Lstat("/etc/dmz/wg/wgr0"); fi.Mode != 0o700 {
 		t.Errorf("key dir mode %o", fi.Mode)
@@ -501,8 +514,14 @@ func TestAdminKeys(t *testing.T) {
 	p.AddFile("/etc/systemd/network/06-dmz-wgadm-lan.netdev", "x", plan.Component("network"))
 	e, fsys, run := newEnv(t, p, Extras{AdminKeys: []string{"/etc/dmz/admin/wgadm-lan.key"}}, nil)
 	apply(t, e)
-	if len(run.Ran("wg genkey > /etc/dmz/admin/wgadm-lan.key")) != 1 || len(run.Ran("wg pubkey < /etc/dmz/admin/wgadm-lan.key")) != 1 {
+	if len(run.Ran("wg genkey")) != 1 || len(run.Ran("wg pubkey")) != 1 {
 		t.Errorf("keys: %v", run.Log)
+	}
+	if fi, _ := fsys.Lstat("/etc/dmz/admin/wgadm-lan.key"); fi.Mode != 0o640 {
+		t.Errorf("admin key mode %o", fi.Mode)
+	}
+	if c, _ := fsys.Content("/etc/dmz/admin/wgadm-lan.pub"); c != "cHVibGljLWtleS1mb3ItdGVzdHM=\n" {
+		t.Errorf("public key %q", c)
 	}
 	if fi, _ := fsys.Lstat("/etc/dmz/admin"); fi.Mode != 0o750 {
 		t.Errorf("key dir mode %o", fi.Mode)

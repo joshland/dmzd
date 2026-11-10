@@ -39,6 +39,8 @@ func TestExamplesApply_RAPPLY47(t *testing.T) {
 				fsys.Put(x.HASyncKeyFile, strings.Repeat("k", 48), 0o600)
 			}
 			run := &FakeRunner{}
+			run.On(`^wg genkey$`, Result{Stdout: "cHJpdmF0ZS1rZXktZm9yLXRlc3Rz\n"})
+			run.On(`^wg pubkey$`, Result{Stdout: "cHVibGljLWtleS1mb3ItdGVzdHM=\n"})
 			run.On(`^systemctl is-enabled `, Result{Stdout: "disabled\n", Code: 1})
 			run.On(`^systemctl is-active `, Result{Stdout: "inactive\n", Code: 3})
 			run.On(`^nft list table inet dmz`, Result{Code: 1})
@@ -85,6 +87,8 @@ func TestExamplesApply_RAPPLY47(t *testing.T) {
 				fsys.Put("/etc/dmz/wg/"+tn+"/public.key", "k", 0o644)
 			}
 			run2 := &FakeRunner{}
+			run2.On(`^wg genkey$`, Result{Stdout: "cHJpdmF0ZS1rZXktZm9yLXRlc3Rz\n"})
+			run2.On(`^wg pubkey$`, Result{Stdout: "cHVibGljLWtleS1mb3ItdGVzdHM=\n"})
 			run2.On(`^systemctl is-enabled `, Result{Stdout: "enabled\n"})
 			run2.On(`^systemctl is-active `, Result{Stdout: "active\n"})
 			run2.On(`^systemctl is-active NetworkManager`, Result{Stdout: "inactive\n", Code: 3})

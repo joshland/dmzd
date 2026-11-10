@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // `dmzctl ha pair` (Q-HA-10, option B; docs/design/ha-linklocal.md step 6): compare and confirm. Both nodes run it. Each finds the other by a hello on the HA
@@ -59,8 +61,10 @@ func runPair(c *cli.Ctx, a *cli.Args) int {
 	case m.Ha.Shared == nil:
 		return c.Failf("link-local pairing needs ha.wan.shared: its sync key signs the hello (Q-HA-9)")
 	}
-	raw, _ := os.ReadFile(c.RP(m.Ha.Shared.SyncKeyFile))
-	syncKey := []byte(strings.TrimSpace(string(raw)))
+	syncKey, kerr := secretfiles.Read(c.RP(m.Ha.Shared.SyncKeyFile), secretfiles.Policy{}) // R-SEC-16
+	if kerr != nil && !errors.Is(kerr, os.ErrNotExist) && !strings.HasSuffix(kerr.Error(), " is empty") {
+		return c.Failf("%v", kerr)
+	}
 	if len(syncKey) < coreha.MinKey {
 		return c.Failf("%s is missing or shorter than %d bytes: bootstrap the pair first (dmzctl bootstrap)", m.Ha.Shared.SyncKeyFile, coreha.MinKey)
 	}

@@ -22,6 +22,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // Configuration sync between the HA nodes (docs/design/overlay-api-v2.md S2b). Each node keeps its own gateway.yml (addresses, MACs, role differ); the sections
@@ -113,11 +114,11 @@ func (s *Service) peer() (*PeerClient, error) {
 		return nil, errors.New("no peer is configured (admin.peer)")
 	}
 	pa := m.Admin.PeerAPI
-	tok, err := os.ReadFile(pa.TokenFile)
+	tok, err := secretfiles.Read(pa.TokenFile, secretfiles.Policy{}) // R-SEC-16
 	if err != nil {
 		return nil, fmt.Errorf("the peer token: %w", err)
 	}
-	return &PeerClient{BaseURL: pa.URL, Token: strings.TrimSpace(string(tok)), CertSHA256: pa.CertSHA256}, nil
+	return &PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256}, nil
 }
 
 // Shared is the shared sections of the document on disk, as YAML text, and their digest.

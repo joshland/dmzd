@@ -12,6 +12,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // ErrNoShared is a config without ha.wan.shared.
@@ -55,8 +56,10 @@ func LoadConfig() (*model.Model, error) {
 
 // LoadKey reads the sync key (stripped); a key shorter than ha.MinKey bytes is an error naming the file.
 func LoadKey(keyFile string) ([]byte, error) {
-	b, _ := os.ReadFile(paths.RP(keyFile))
-	key := []byte(strings.TrimSpace(string(b)))
+	key, err := secretfiles.Read(paths.RP(keyFile), secretfiles.Policy{}) // R-SEC-16: no symlink, root or the running user, no group or other bits
+	if err != nil && !errors.Is(err, os.ErrNotExist) && !strings.HasSuffix(err.Error(), " is empty") {
+		return nil, err
+	}
 	if len(key) < ha.MinKey {
 		return nil, fmt.Errorf("%s is missing or shorter than %d bytes", keyFile, ha.MinKey)
 	}

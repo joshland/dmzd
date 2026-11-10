@@ -5,6 +5,7 @@ package apply
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,8 @@ func newMgr(t *testing.T) (*Manager, *MemFS, *FakeRunner, *FakeClock) {
 	t.Helper()
 	fsys := NewMemFS()
 	run := &FakeRunner{}
+	run.On(`^wg genkey$`, Result{Stdout: "cHJpdmF0ZS1rZXktZm9yLXRlc3Rz\n"})
+	run.On(`^wg pubkey$`, Result{Stdout: "cHVibGljLWtleS1mb3ItdGVzdHM=\n"})
 	run.On(`^systemctl is-enabled `, Result{Stdout: "disabled\n", Code: 1})
 	run.On(`^systemctl is-active `, Result{Stdout: "inactive\n", Code: 3})
 	run.On(`^nft list table inet dmz`, Result{})
@@ -402,5 +405,29 @@ func TestRecoverAtBoot_RAPPLY55_CorruptStateBlocksApplyNotTheDaemon(t *testing.T
 	m, _, _, _ := newMgr(t) // no state at all: not blocked
 	if err := m.RecoverAtBoot(context.Background()); err != nil || m.Blocked() != "" {
 		t.Errorf("clean boot: %v %q", err, m.Blocked())
+	}
+}
+
+// TestDiagnostics_RSEC38_OnlyTheNewestAreKept: the state directory keeps the newest KeepDiagnostics files.
+func TestDiagnostics_RSEC38_OnlyTheNewestAreKept(t *testing.T) {
+	m, fsys, run, _ := newMgr(t)
+	for i := 0; i < 15; i++ {
+		fsys.Put(StateDir+"/diagnostics-"+strconv.Itoa(1700000000000000000+i)+".txt", "old", 0o600)
+	}
+	m.diagnostics(context.Background(), "1800000000000000000")
+	files, _ := fsys.Glob(StateDir + "/diagnostics-*.txt")
+	if len(files) != KeepDiagnostics {
+		t.Fatalf("%d files kept: %v", len(files), files)
+	}
+	if _, ok := fsys.Content(StateDir + "/diagnostics-1800000000000000000.txt"); !ok {
+		t.Error("the newest file was removed")
+	}
+	if _, ok := fsys.Content(StateDir + "/diagnostics-1700000000000000000.txt"); ok {
+		t.Error("the oldest file was kept")
+	}
+	for _, c := range run.Log {
+		if strings.Contains(c, "sh -c") {
+			t.Errorf("a shell ran a diagnostics command: %s", c)
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -330,18 +331,55 @@ func (e *Engine) wgKeys(ctx context.Context) error {
 		}
 		priv, pub := dir+"/private.key", dir+"/public.key"
 		if _, err := e.FS.Lstat(priv); notExist(err) {
-			if r := e.Run.Run(ctx, Cmd{Shell: "umask 077 && wg genkey > " + e.FS.Real(priv)}); !r.OK() {
-				return fail("wg genkey failed for %s: %s", t, strings.TrimSpace(r.Stderr))
+			if err := e.wgGenKey(ctx, priv, 0o600, ""); err != nil {
+				return fail("wg genkey failed for %s: %v", t, err)
 			}
 			e.report.change("generated the key of tunnel %s", t)
 		}
 		if _, err := e.FS.Lstat(pub); notExist(err) {
-			if r := e.Run.Run(ctx, Cmd{Shell: "umask 022 && wg pubkey < " + e.FS.Real(priv) + " > " + e.FS.Real(pub)}); !r.OK() {
-				return fail("wg pubkey failed for %s: %s", t, strings.TrimSpace(r.Stderr))
+			if err := e.wgPubKey(ctx, priv, pub); err != nil {
+				return fail("wg pubkey failed for %s: %v", t, err)
 			}
 		}
 	}
 	return nil
+}
+
+// wgGenKey runs `wg genkey` as an argument list (no shell: the path is never part of a command string, R-SEC-16) and writes the key to path with mode; group
+// "" leaves the owner alone, otherwise the file's group is set when the group exists (a failure there is ignored, as `chgrp ... || true` was).
+func (e *Engine) wgGenKey(ctx context.Context, path string, mode uint32, group string) error {
+	r := e.Run.Run(ctx, Cmd{Argv: []string{"wg", "genkey"}})
+	key := strings.TrimSpace(r.Stdout)
+	if !r.OK() || key == "" {
+		if msg := strings.TrimSpace(r.Stderr); msg != "" {
+			return errors.New(msg)
+		}
+		return errors.New("no key was produced")
+	}
+	if err := e.FS.WriteFile(path, []byte(key+"\n"), mode); err != nil {
+		return err
+	}
+	if group != "" && e.Opt.SetOwner && e.FS.HasGroup(group) {
+		_ = e.FS.Chown(path, "root", group)
+	}
+	return nil
+}
+
+// wgPubKey derives the public key of the private key file with `wg pubkey` (the key goes in on stdin) and writes it, mode 0644.
+func (e *Engine) wgPubKey(ctx context.Context, priv, pub string) error {
+	key, err := e.FS.ReadFile(priv)
+	if err != nil {
+		return err
+	}
+	r := e.Run.Run(ctx, Cmd{Argv: []string{"wg", "pubkey"}, Stdin: string(key)})
+	out := strings.TrimSpace(r.Stdout)
+	if !r.OK() || out == "" {
+		if msg := strings.TrimSpace(r.Stderr); msg != "" {
+			return errors.New(msg)
+		}
+		return errors.New("no public key was produced")
+	}
+	return e.FS.WriteFile(pub, []byte(out+"\n"), 0o644)
 }
 
 // adminKeys creates the admin overlay's private keys once (mode 0640, group systemd-network, which reads them) and a public key beside each. Keys are never
@@ -359,15 +397,14 @@ func (e *Engine) adminKeys(ctx context.Context) error {
 	for _, priv := range e.in.Extras.AdminKeys {
 		pub := strings.TrimSuffix(priv, ".key") + ".pub"
 		if _, err := e.FS.Lstat(priv); notExist(err) {
-			script := "umask 027 && wg genkey > " + e.FS.Real(priv) + " && (chgrp systemd-network " + e.FS.Real(priv) + " 2>/dev/null || true)"
-			if r := e.Run.Run(ctx, Cmd{Shell: script}); !r.OK() {
-				return fail("wg genkey failed for %s: %s", priv, strings.TrimSpace(r.Stderr))
+			if err := e.wgGenKey(ctx, priv, 0o640, "systemd-network"); err != nil {
+				return fail("wg genkey failed for %s: %v", priv, err)
 			}
 			e.report.change("generated the admin overlay key %s", priv)
 		}
 		if _, err := e.FS.Lstat(pub); notExist(err) {
-			if r := e.Run.Run(ctx, Cmd{Shell: "umask 022 && wg pubkey < " + e.FS.Real(priv) + " > " + e.FS.Real(pub)}); !r.OK() {
-				return fail("wg pubkey failed for %s: %s", priv, strings.TrimSpace(r.Stderr))
+			if err := e.wgPubKey(ctx, priv, pub); err != nil {
+				return fail("wg pubkey failed for %s: %v", priv, err)
 			}
 		}
 	}

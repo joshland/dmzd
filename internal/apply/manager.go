@@ -406,11 +406,27 @@ func (m *Manager) snapshot(ctx context.Context, in Input) (*Snapshot, error) {
 func (m *Manager) diagnostics(ctx context.Context, id string) {
 	var b strings.Builder
 	for _, c := range []string{"journalctl -n 80 --no-pager", "nft list ruleset", "ip -br addr", "ip route", "ip -6 route", "systemctl --failed --no-pager"} {
-		r := m.Run.Run(ctx, Cmd{Shell: c})
+		r := m.Run.Run(ctx, Cmd{Argv: strings.Fields(c)}) // an argument list, no shell (R-SEC-38)
 		fmt.Fprintf(&b, "$ %s\n%s%s\n", c, r.Stdout, r.Stderr)
 	}
 	_ = m.FS.MkdirMode(StateDir, 0o700)
 	_ = m.FS.WriteFile(StateDir+"/diagnostics-"+id+".txt", []byte(b.String()), 0o600)
+	m.pruneDiagnostics()
+}
+
+// KeepDiagnostics is how many diagnostics files stay in the state directory (R-SEC-38): the newest ones.
+const KeepDiagnostics = 10
+
+// pruneDiagnostics removes all but the newest KeepDiagnostics files. The ids are Unix nanoseconds, so the name order is the time order.
+func (m *Manager) pruneDiagnostics() {
+	files, err := m.FS.Glob(StateDir + "/diagnostics-*.txt")
+	if err != nil || len(files) <= KeepDiagnostics {
+		return
+	}
+	sort.Strings(files)
+	for _, f := range files[:len(files)-KeepDiagnostics] {
+		_ = m.FS.Remove(f)
+	}
 }
 
 // Rollback restores the snapshot of the pending apply now.

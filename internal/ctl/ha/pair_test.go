@@ -6,6 +6,7 @@ import (
 	"context"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,7 @@ func pairEnv(t *testing.T, peerKeyYAML string) (e *env, peerPub string) {
 		t.Fatal(err)
 	}
 	e.write("etc/dmz/ha-sync.key", syncKey+"\n")
+	_ = os.Chmod(filepath.Join(e.root, "etc/dmz/ha-sync.key"), 0o600) // R-SEC-16
 	_, peerPub, _ = pairing.NewKey(rand.New(rand.NewSource(42)))
 	return e, peerPub
 }

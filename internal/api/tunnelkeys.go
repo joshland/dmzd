@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/seal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // Tunnel key sync between the HA nodes (Q-HA-8 option C, R-HA-21). Both nodes must carry the same private key for a site-to-site or road-warrior tunnel (R-VPN-14): either
@@ -87,7 +88,7 @@ func (s *Service) TunnelKeysOut() (*TunnelKeys, error) {
 	}
 	out := &TunnelKeys{Tunnels: []TunnelKey{}}
 	for _, t := range m.Tunnels() {
-		priv, err1 := os.ReadFile(paths.RP(filepath.Join(t.KeyDir(), "private.key")))
+		priv, err1 := secretfiles.Read(paths.RP(filepath.Join(t.KeyDir(), "private.key")), secretfiles.Policy{}) // R-SEC-16
 		pub, err2 := os.ReadFile(paths.RP(filepath.Join(t.KeyDir(), "public.key")))
 		if err1 != nil || err2 != nil {
 			continue

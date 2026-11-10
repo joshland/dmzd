@@ -39,6 +39,21 @@ func NewMemFS() *MemFS {
 
 func clean(p string) string { return path.Clean("/" + p) }
 
+// ReadSecret is the test double of OSFS.ReadSecret: a symlink is refused.
+func (m *MemFS) ReadSecret(p string) ([]byte, Info, error) {
+	n, ok := m.nodes[clean(p)]
+	if !ok {
+		return nil, Info{}, fs.ErrNotExist
+	}
+	if n.link {
+		return nil, Info{}, fmt.Errorf("%s is a symbolic link: refused", p)
+	}
+	if n.dir {
+		return nil, Info{}, fmt.Errorf("%s is not a regular file", p)
+	}
+	return append([]byte(nil), n.data...), m.inf(n), nil
+}
+
 // WriteDurable is WriteFile: the in-memory replace is atomic already; FailWrite still applies.
 func (m *MemFS) WriteDurable(p string, data []byte, mode uint32) error {
 	return m.WriteFile(p, data, mode)
