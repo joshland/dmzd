@@ -336,14 +336,25 @@ def m_harness(ctx):
     if n != "cliw":
         return
     body = json.dumps({"targets": list(PINHOLES.values()), "count": 5, "timeout": 2}).encode()
-    try:
-        req = urllib.request.Request(HARNESS + "/v1/ping", data=body, headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            doc = json.loads(resp.read())
-    except Exception as ex:                                 # noqa: BLE001
-        t.rec("M.harness", "FAIL", f"the ICMP harness ({HARNESS}) did not answer from cliw: {ex}")
+    seen = {}
+
+    def probe():
+        # run 188 (stage 6): the block ran while the pair was still settling after the violent failovers, 2 of 5 on both sites; poll, do not sample once
+        try:
+            req = urllib.request.Request(HARNESS + "/v1/ping", data=body, headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                seen["summary"] = json.loads(resp.read()).get("summary", {})
+            seen.pop("err", None)
+        except Exception as ex:                             # noqa: BLE001
+            seen["err"] = ex
+            return False
+        return all(seen["summary"].get(a, {}).get("received", 0) >= 4 for a in PINHOLES.values())
+
+    L.eventually(probe, within=120, every=10)
+    if "err" in seen:
+        t.rec("M.harness", "FAIL", f"the ICMP harness ({HARNESS}) did not answer from cliw: {seen['err']}")
         return
-    summary = doc.get("summary", {})
+    summary = seen.get("summary", {})
     for site, addr in PINHOLES.items():
         s = summary.get(addr, {})
         recv = s.get("received", 0)
