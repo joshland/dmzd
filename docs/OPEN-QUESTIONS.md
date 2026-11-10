@@ -15,6 +15,14 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
+| [Q-SEC-2](decision/Q-SEC-2.md) | Open (2026-11-09) | Is the `apply` scope meant to be less than root? (an apply caller can send root secrets off the box) | Pick A (an `admin` scope plus path confinement), B (confinement only) or C; recommended A. |
+| [Q-FW-11](decision/Q-FW-11.md) | Open (2026-11-09) | What does the hold ruleset admit for ssh, and with what limits? | Pick A (default `lan`), B (keep `all`, add meters) or C (both); recommended C. |
+| [Q-HA-17](decision/Q-HA-17.md) | Open (2026-11-09) | Authenticate Kea HA and conntrackd on the HA link (re-open SR-008)? | Pick A (both on the overlay, with Q-HA-14), B (Kea basic auth) or C (keep); recommended A. |
+| [Q-HA-18](decision/Q-HA-18.md) | Open (2026-11-09) | One HA authority: does the guard decide for every component in both modes? | Pick A (the guard, a separate process; partly reverses Q-CORE-4), B (keep the split) or C (inside dmzd); recommended A. |
+| [Q-HA-19](decision/Q-HA-19.md) | Open (2026-11-09) | Which dmzd versions may run together in a pair? | Pick A (protocol version, N/N-1) or B (same version only); recommended A. |
+| [Q-CFG-7](decision/Q-CFG-7.md) | Open (2026-11-09) | Are YAML anchors and aliases allowed in gateway.yml? | Pick A (refused) or B (budget); recommended A. |
+| [Q-HA-20](decision/Q-HA-20.md) | Open (2026-11-09) | Should the pairing code resist an attacker who can choose keys? | Pick A (commit then reveal), B (longer code) or C (keep, document); recommended A. |
+| [Q-DNS-8](decision/Q-DNS-8.md) | Open (2026-11-09) | Which DNS names may a LAN client claim through its DHCP hostname? | Pick A (denylist plus first holder keeps), B (denylist) or C (keep); recommended A. |
 
 ## Work lists that are not decisions
 

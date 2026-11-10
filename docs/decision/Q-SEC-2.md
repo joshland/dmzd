@@ -1,0 +1,57 @@
+---
+id: Q-SEC-2
+title: "Is the apply scope meant to be less than root?"
+status: open
+raised: 2026-11-09
+decided:
+decider: owner
+blocks: [S-2 (docs/REMEDIATION_PLAN.md)]
+spec: [security.md, config.md, validation.md]
+related: [Q-REMOTE-1, Q-HA-13, Q-SEC-1]
+superseded_by:
+---
+
+# Q-SEC-2: Is the apply scope meant to be less than root?
+
+## Question
+
+An `apply`-scope caller (a Terraform token, an MCP session with `allow_apply`, an ssh key with scope `apply`) can make dmzd read any root-owned
+one-line secret and send it off the box. Is `apply` meant to be weaker than root, so that this is a defect to close, or is apply equal to root by design?
+The answer sets how far the fix goes (review item S-2, docs/review/RECOMMENDATIONS-2026-11-09.md).
+
+## Context
+
+- `admin.peer.api_token_file` is checked only for being an absolute path (`internal/validate/admin.go:125`). `internal/api/sync.go:116` reads that file and sends
+  its content as `Authorization: Bearer` to the configured peer URL. The URL, the peer's overlay key and endpoint, and the cert pin all come from the config.
+- So a config that points the peer at the attacker and sets `api_token_file: /etc/dmz/wg/<t>/private.key`, the `ha.sync_key_file` or `/var/lib/dmz/ha/pair.key`
+  leaks that secret on the next `GET /v1/sync/status`, which needs only read scope. The tunnel broker `url` + `password_file` pair has the same shape.
+- `GET /v1/keys/tunnels` returns plaintext WireGuard private keys to any apply token on an unpaired v4 pair (`internal/api/tunnelkeys.go:96-106`), and the call
+  is not audited (`internal/api/audit.go:42`).
+- R-SEC-30 says secrets never leave their files; Q-HA-13 promises that "a stolen token reads nothing".
+- An apply caller can already open ports and add VPN peers, so it can reach the box in other ways. The difference here is that the secrets themselves leave the
+  box, silently, and keep working after the config is reverted.
+
+## Options
+
+- A. **Apply is less than root.** Add an `admin` scope (API token, ssh key, MCP flag). Changes to `admin.peer`, the overlay peer keys and endpoints, the
+  broker URL and any `*_file` key need `admin`; an apply-scope plan that touches them is refused, with the keys named. Key export gets a peer-only scope and is
+  audited. Every `*_file` key is also confined as in B. Cost: a new scope through the API, remote, MCP and Terraform; error goldens.
+- B. **Apply equals root, documented.** Only the file paths are confined: each `*_file` key must live in its own per-kind directory (`/etc/dmz/peer/`,
+  `/etc/dmz/ha/`, `/etc/dmz/he/`), and a path that is another known secret is refused. Key export is audited. Cost: small; error goldens.
+- C. Keep it as it is and document the risk.
+
+## Recommendation
+
+A. The scopes exist so that automation (Terraform, an AI through MCP) can be given less than root. If `apply` can take the keys, the scope split guards
+nothing that matters. The confinement in B is part of A in any case.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] The owner picks A, B or C.
+- [ ] Spec: a requirement in security.md for path confinement and (A) the admin scope; R-SEC-34's scope table updated.
+- [ ] Error goldens for a refused path; the DEVIATIONS row if any golden changes.
+- [ ] `keys/tunnels` and `keys/sync` audited (Phase 0, S-11, whatever the answer).
