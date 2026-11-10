@@ -1,9 +1,9 @@
 ---
 id: Q-HA-19
 title: "Which dmzd versions may run together in a pair?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [A-3, F-10, F-11 (docs/REMEDIATION_PLAN.md)]
 spec: [ha.md]
@@ -43,11 +43,13 @@ A. A pair exists so that one node can be worked on while the other carries traff
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "q-ha-19: option a"
+
+A pair protocol version with an N/N-1 window. Each node sends its protocol version in hello and pair-facts. A peer one protocol version behind is accepted; outside the window, sync and coordinated apply are refused with an alarm. The drift alarm (AL-HA-15) is held back while the dmzd versions differ. The upgrade order is backup first, in maintenance (the Q-HA-15 pattern), then a failover, then the old primary. A rig phase runs the pair at N and N-1. Work item A-3.
 
 ## Actions
 
-- [ ] The owner picks A or B.
+- [x] The owner picks (option A, 2026-11-10).
 - [ ] peer-sync and ha-guard contracts: the protocol version and the window.
 - [ ] ha.md requirement; HA-SETUP.md upgrade procedure.
 - [ ] Rig phase with mixed versions.

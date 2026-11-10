@@ -23,8 +23,9 @@ The decision ids below are raised (records in docs/decision/, rows in OPEN-QUEST
 |---|---|
 | **Phase 0: fix now** (no decision, no golden change) | S-1, S-3, S-5 (size cap and 413 only), S-10, S-11, S-13, A-1, A-6 |
 | **Phase 1: harden and test** (no decision) | S-9, S-12, S-14, A-4a, A-4b, A-7 |
-| **Decide first** (owner) | D-1 → S-2; D-2 → S-6; D-3 → S-7; D-4 → A-2, F-3; D-5 → A-3; D-6 → S-5 (aliases); D-7 → S-4 (pairing protocol change); D-8 → S-8 |
-| **Phase 2: HA correctness** (after D-3, D-4, D-5) | A-3, A-2 with F-3 and Q-HA-14, S-7, then F-2 |
+| **Decided** (2026-11-10) | Q-SEC-2 = A → S-2; Q-FW-11 = C → S-6; Q-HA-18 = A → A-2, F-3; Q-HA-19 = A → A-3; Q-CFG-7 = A → S-5 (aliases); Q-HA-20 = A → S-4; Q-DNS-8 = A → S-8; Q-HA-17 = A, the overlay in every HA pair → S-7 |
+| **Decide first** (owner) | Q-HA-14 (left: Kea option (a), and whether `overlay: false` survives) |
+| **Phase 2: HA correctness** (decided; Q-HA-14 still open) | A-3, A-2 with F-3 and Q-HA-14, S-7, then F-2 |
 | **Phase 3: features** | F-1, F-4, F-5, F-6, then P2 (F-7 to F-12) |
 | **Phase 4: structure** | A-4c, A-4d, A-5 |
 | **Not done** | see [Not doing](#not-doing) |
@@ -155,17 +156,17 @@ Raised 2026-11-09 (records written, not yet committed; commit them alone as `doc
 | Q-HA-20 (D-7) | Pairing code protocol | **A** commit-then-reveal with nonces, the code over both keys and nonces (old nodes cannot pair with new ones; pairing is rare); **B** a longer code (8 or 9 digits) over the same hash; **C** keep it and document that the code adds little beyond the sync key. | S-4 |
 | Q-DNS-8 (D-8) | Lease names a LAN client may claim | **A** denylist (`wpad`, `isatap`, `localhost`, and names in `dns.overrides`) plus a name bound to its MAC until that lease expires; **B** denylist only. | S-8 |
 
-Q-HA-14 and Q-HA-16 stay open as they are; if Q-HA-18 is decided A, their answers are built inside the guard.
+Q-HA-14 and Q-HA-16 stay open; with Q-HA-18 decided A (2026-11-10), their answers are built inside the guard.
 
 ## Items blocked on a decision
 
 | Item | After | Work in outline |
 |---|---|---|
-| S-2 | Q-SEC-2 | Confine every `*_file` key to a per-kind directory (`/etc/dmz/peer/`, `/etc/dmz/ha/`, ...); refuse a path that is another known secret; the scope split per the decision; `keys/tunnels` behind the peer-only scope, audited. Error goldens for the refused paths. |
-| S-6 | Q-FW-11 | Hold ruleset golden change (all examples), DEVIATIONS row; rig boot block. |
-| S-5 (aliases) | Q-CFG-7 | Loader change and an error golden. |
-| S-4 | Q-HA-20 | Pairing protocol version bump; contract change; rig N block (pairing). |
-| S-8 | Q-DNS-8 | leasezones change; DNSN requirement; unit tests with a hostile hostname. |
+| S-2 | Q-SEC-2 = **A** (decided 2026-11-10) | Confine every `*_file` key to a per-kind directory (`/etc/dmz/peer/`, `/etc/dmz/ha/`, ...); refuse a path that is another known secret; an `admin` scope above `apply` through the API, ssh keys, MCP and Terraform, required by any plan that touches `admin.peer`, overlay peer keys and endpoints, the broker URL or a `*_file` key; `keys/tunnels` behind the peer-only scope, audited. Error goldens for the refused paths. |
+| S-6 | Q-FW-11 = **C** (decided 2026-11-10) | Hold ruleset golden change (all examples), DEVIATIONS row; rig boot block. |
+| S-5 (aliases) | Q-CFG-7 = **A** (decided 2026-11-10) | Loader change and an error golden. |
+| S-4 | Q-HA-20 = **A** (decided 2026-11-10) | Pairing protocol version bump; contract change; rig N block (pairing). |
+| S-8 | Q-DNS-8 = **A** (decided 2026-11-10) | leasezones change; DNSN requirement; unit tests with a hostile hostname. |
 
 ---
 
@@ -173,13 +174,16 @@ Q-HA-14 and Q-HA-16 stay open as they are; if Q-HA-18 is decided A, their answer
 
 Order matters: the skew policy first (every later HA change is a rolling upgrade), then the single authority, then the lease on top of it.
 
-1. **A-3** (after Q-HA-19): pair protocol version in hello and pair-facts; the peer-sync contract states the window; the drift alarm (AL-HA-15) is held back
+1. **A-3** (Q-HA-19 = A): pair protocol version in hello and pair-facts; the peer-sync contract states the window; the drift alarm (AL-HA-15) is held back
    while versions differ; a rig phase with the pair at N and N-1. Write the upgrade procedure in HA-SETUP.md. ~3 days.
-2. **A-2 + F-3 + Q-HA-14** (after Q-HA-18): the guard's state machine runs in VIP mode too; inputs are per path with damping (Q-HA-16 option A) at the
+2. **A-2 + F-3 + Q-HA-14** (Q-HA-18 = A): the guard's state machine runs in VIP mode too; inputs are per path with damping (Q-HA-16 option A) at the
    inputs; outputs drive keepalived (`track_file`/priority), Kea (`ha-maintenance-start`, partner-down), conntrackd and BIRD; the seven flag files become one state
    published by the guard plus a socket API; dnsnames reads the socket. Contracts ha-state and ha-guard rewritten. Built behind a mode switch, rig both modes,
    then the old path removed. ~2–3 weeks.
-3. **S-7** (after Q-HA-17): Kea HA URLs and conntrackd move to the overlay (or get auth), with the failure behaviour Q-HA-14 picks.
+3. **S-7** (Q-HA-17 = A, the overlay in every HA pair): classic VIP pairs gain pairing (R-SW-38) and the overlay (R-SW-39), with the peer's HA address as the
+   WireGuard endpoint. Kea HA URLs and conntrackd move to the inner addresses in every pair, and the native tcp 8000 and udp 3780 rules on the HA link are
+   removed. An upgrade step pairs existing classic pairs (minor version bump; the mixed-version rule of Q-HA-19 applies). Failure handling per Q-HA-14
+   (guard-gated Kea takeover under Q-HA-18). Rig: cut only the overlay port, then fail over inside the cut.
 4. **F-2** shared-WAN lease and witness (R-SW-23..33): on the S-3 authentication scheme and inside the single authority. The injected-clock tests (R-SW-32) are
    written first. `dmzd-witness` returns to the package here. L.
 
@@ -239,8 +243,10 @@ Recorded so they are not raised again without new reasons:
 | A-6 | Phase 0 | open |
 | S-9, S-12, S-14 | Phase 1 | open |
 | A-4a, A-4b, A-7 | Phase 1 | open |
-| Q-SEC-2, Q-FW-11, Q-HA-17, Q-HA-18, Q-HA-19, Q-CFG-7, Q-HA-20, Q-DNS-8 | raised 2026-11-09, open | waiting for the owner |
-| S-2, S-4, S-5 (aliases), S-6, S-8 | blocked on a decision | open |
+| Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
+| Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
+| Q-HA-14 | needs discussion | Kea option (a); whether `overlay: false` survives |
+| S-2, S-4, S-5 (aliases), S-6, S-8 | ready (decided) | open |
 | A-3, A-2/F-3, S-7, F-2 | Phase 2 | open |
 | F-1, F-4, F-5, F-6, F-10, F-11, F-12, F-9, F-8, F-7 | Phase 3 | open |
 | A-4c, A-4d, A-5 | Phase 4 | open |

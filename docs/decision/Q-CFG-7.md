@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-7
 title: "Are YAML anchors and aliases allowed in gateway.yml?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [S-5 (docs/REMEDIATION_PLAN.md)]
 spec: [config.md, validation.md]
@@ -39,10 +39,12 @@ A. It removes a parser feature that no current config uses, and it keeps the doc
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "q-cfg-7: option 1 is best, we're notusing the feature and it's high risk"
+
+Refused ("option 1" is option A). An anchor, an alias or a `<<` merge key in `gateway.yml` is a config error naming the line. The loader keeps a node budget as a second guard. One golden_errors case; config.md gains the requirement.
 
 ## Actions
 
 - [x] Confirm no example or golden uses anchors (grep, 2026-11-09).
-- [ ] The owner picks A or B.
+- [x] The owner picks (option A, 2026-11-10).
 - [ ] config.md requirement; a golden_errors case; a DEVIATIONS row if any golden changes.

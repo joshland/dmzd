@@ -29,6 +29,14 @@ The direction (inner address) stands. The owner added (2026-11-09), verbatim: "q
 
 So the decision waits for the inventory and the failure handling in [overlay-dependencies.md](../design/overlay-dependencies.md): what depends on the overlay, what must not, and how each dependent piece fails (the Kea double-serving risk is the hard one). Not decided until the owner has read it.
 
+### Note of 2026-11-10 (from Q-HA-17 and Q-HA-18)
+
+- [Q-HA-17](Q-HA-17.md) put the overlay in every HA pair, classic VIP pairs included, with Kea HA and conntrackd on the inner addresses. So this record's direction (inner addresses) now applies to every pair.
+- [Q-HA-18](Q-HA-18.md) made the guard the single HA authority. That fits overlay-dependencies.md's Kea option (a): the guard keeps the standby's Kea from taking over while it hears the peer on a native path.
+- Remaining for the owner:
+  - Confirm option (a) for Kea.
+  - Decide whether `overlay: false` survives. Proposed: refused for HA pairs after one deprecation release, because an opted-out pair brings the unauthenticated tcp 8000 and udp 3780 back. This replaces the earlier proposal to keep it as the documented fall-back.
+
 ## Actions
 
 - [ ] The owner reads docs/design/overlay-dependencies.md and answers its two questions.

@@ -1,9 +1,9 @@
 ---
 id: Q-HA-20
 title: "Should the pairing code resist an attacker who can choose keys?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [S-4 (docs/REMEDIATION_PLAN.md)]
 spec: [shared-wan-lease.md, ha.md]
@@ -45,10 +45,12 @@ link). The protocol change is small and contained in `pairing`.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "q-ha-20: option a"
+
+Commit then reveal. Each node sends H(pub ‖ nonce) first and reveals pub and nonce only after it holds the other's commitment; the six-digit code is computed over both keys and both nonces. The pairing protocol version goes up (Q-HA-19 sets which versions may pair). Work item S-4.
 
 ## Actions
 
-- [ ] The owner picks A, B or C.
+- [x] The owner picks (option A, 2026-11-10).
 - [ ] Spec: the pairing requirement in shared-wan-lease.md (link-local transport and pairing); the protocol version (Q-HA-19).
 - [ ] Tests: a grinding attacker cannot match the code (a test that the commitment binds); rig N block (pairing).

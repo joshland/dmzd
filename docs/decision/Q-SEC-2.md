@@ -1,9 +1,9 @@
 ---
 id: Q-SEC-2
 title: "Is the apply scope meant to be less than root?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [S-2 (docs/REMEDIATION_PLAN.md)]
 spec: [security.md, config.md, validation.md]
@@ -47,11 +47,19 @@ nothing that matters. The confinement in B is part of A in any case.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "q-sec-2: option A"
+
+The `apply` scope is less than root.
+- A new `admin` scope sits above `apply`, in every client that carries a scope: API tokens, ssh forced-command keys (Q-REMOTE-1), the MCP server's flags and the Terraform provider.
+- A plan whose diff touches any of the following needs `admin`: `admin.peer`, the overlay peer keys and endpoints, the tunnel broker `url`, or any `*_file` key. An `apply`-scope apply of such a plan is refused, naming the keys.
+- Every `*_file` key is confined to its own per-kind directory, and a path that is another known secret is refused (option B's confinement, as part of A).
+- Key export (`keys/tunnels`, `keys/sync`) moves to a peer-only scope and is audited.
+
+The decision is done once the spec change in security.md (and the R-SEC-34 scope table) is made; work item S-2 in docs/REMEDIATION_PLAN.md.
 
 ## Actions
 
-- [ ] The owner picks A, B or C.
+- [x] The owner picks A, B or C (A, 2026-11-10).
 - [ ] Spec: a requirement in security.md for path confinement and (A) the admin scope; R-SEC-34's scope table updated.
 - [ ] Error goldens for a refused path; the DEVIATIONS row if any golden changes.
 - [ ] `keys/tunnels` and `keys/sync` audited (Phase 0, S-11, whatever the answer).

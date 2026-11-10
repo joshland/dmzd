@@ -1,9 +1,9 @@
 ---
 id: Q-FW-11
 title: "What does the hold ruleset admit for ssh, and with what limits?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [S-6 (docs/REMEDIATION_PLAN.md)]
 spec: [firewall.md, security.md]
@@ -41,11 +41,13 @@ C. A box in hold is a box in trouble, and that is when an exposed, unmetered ssh
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "q-fw-11: option c"
+
+Both. `hold_ssh` defaults to `lan`; `hold_ssh: all` stays for an admin who reaches the box only from the WAN. Whatever ssh the hold admits from the WAN side (WAN, 6in4 tunnel, shared-WAN underlay) carries the R-SEC-15 per-source meter (10 a minute, burst 5). The hold's ICMP and ICMPv6 limits become per source, and ND is accepted only with hop-limit 255. The change is to R-FW-6 and the hold requirements (R-FW-5 to R-FW-8); every golden hold file changes, with a DEVIATIONS row citing this id.
 
 ## Actions
 
-- [ ] The owner picks A, B or C.
+- [x] The owner picks (option C, 2026-11-10).
 - [ ] Spec: R-FW-6 (default) and the hold requirements (R-FW-5 to R-FW-8) amended.
 - [ ] Golden hold file changed for every example; a DEVIATIONS row with this id.
 - [ ] Rig: the boot-in-hold block (runs 80, 82) repeated.

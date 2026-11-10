@@ -1,9 +1,9 @@
 ---
 id: Q-DNS-8
 title: "Which DNS names may a LAN client claim through its DHCP hostname?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [S-8 (docs/REMEDIATION_PLAN.md)]
 spec: [dns-names.md, dns.md, dhcp.md]
@@ -44,10 +44,12 @@ place.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "q-dns-8: option a"
+
+A denylist plus first holder keeps. Lease names refuse `wpad`, `isatap`, `localhost`, any name in `dns.overrides` or a reservation, and an admin-extendable list. A dynamic name stays bound to the MAC that holds it until that lease expires or is released; a second client asking for it gets no name, and an event is logged. Work item S-8.
 
 ## Actions
 
-- [ ] The owner picks A, B or C.
+- [x] The owner picks (option A, 2026-11-10).
 - [ ] dns-names.md requirement (DNSN); the lease-event contract if the event format changes.
 - [ ] Unit tests with hostile hostnames and a name contest between two MACs.

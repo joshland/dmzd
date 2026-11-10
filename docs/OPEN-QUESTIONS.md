@@ -11,18 +11,10 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-14](decision/Q-HA-14.md) | Needs discussion | Which addresses does the Kea HA peer URL use, and how does each overlay-dependent piece fail? | Read [overlay-dependencies.md](design/overlay-dependencies.md); answer its two questions (Kea failure option a, b or c; keep `overlay: false` as a fall-back). |
+| [Q-HA-14](decision/Q-HA-14.md) | Needs discussion | Which addresses does the Kea HA peer URL use, and how does each overlay-dependent piece fail? | Inner addresses in every pair (Q-HA-17). Left: confirm Kea option (a) (guard-gated takeover, Q-HA-18), and whether `overlay: false` survives (proposed: refused after one deprecation release). |
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
-| [Q-SEC-2](decision/Q-SEC-2.md) | Open (2026-11-09) | Is the `apply` scope meant to be less than root? (an apply caller can send root secrets off the box) | Pick A (an `admin` scope plus path confinement), B (confinement only) or C; recommended A. |
-| [Q-FW-11](decision/Q-FW-11.md) | Open (2026-11-09) | What does the hold ruleset admit for ssh, and with what limits? | Pick A (default `lan`), B (keep `all`, add meters) or C (both); recommended C. |
-| [Q-HA-17](decision/Q-HA-17.md) | Open (2026-11-09) | Authenticate Kea HA and conntrackd on the HA link (re-open SR-008)? | Pick A (both on the overlay, with Q-HA-14), B (Kea basic auth) or C (keep); recommended A. |
-| [Q-HA-18](decision/Q-HA-18.md) | Open (2026-11-09) | One HA authority: does the guard decide for every component in both modes? | Pick A (the guard, a separate process; partly reverses Q-CORE-4), B (keep the split) or C (inside dmzd); recommended A. |
-| [Q-HA-19](decision/Q-HA-19.md) | Open (2026-11-09) | Which dmzd versions may run together in a pair? | Pick A (protocol version, N/N-1) or B (same version only); recommended A. |
-| [Q-CFG-7](decision/Q-CFG-7.md) | Open (2026-11-09) | Are YAML anchors and aliases allowed in gateway.yml? | Pick A (refused) or B (budget); recommended A. |
-| [Q-HA-20](decision/Q-HA-20.md) | Open (2026-11-09) | Should the pairing code resist an attacker who can choose keys? | Pick A (commit then reveal), B (longer code) or C (keep, document); recommended A. |
-| [Q-DNS-8](decision/Q-DNS-8.md) | Open (2026-11-09) | Which DNS names may a LAN client claim through its DHCP hostname? | Pick A (denylist plus first holder keeps), B (denylist) or C (keep); recommended A. |
 
 ## Work lists that are not decisions
 
@@ -39,6 +31,14 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (also in [PLATFORM-SPEC.md](.
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-10 | [Q-HA-17](decision/Q-HA-17.md) | Authenticate Kea HA and conntrackd on the HA link (re-open SR-008)? | Option A, with the WireGuard overlay in every HA pair (classic VIP pairs too); Kea HA and conntrackd on the inner addresses, their native ports closed. |
+| 2026-11-10 | [Q-FW-11](decision/Q-FW-11.md) | What does the hold ruleset admit for ssh, and with what limits? | Option C. Default `lan`; WAN ssh in hold metered per source; per-source ICMP/ND limits. |
+| 2026-11-10 | [Q-HA-18](decision/Q-HA-18.md) | One HA authority: does the guard decide for every component in both HA modes? | Option A. The guard, a separate process, decides for every component in both modes. |
+| 2026-11-10 | [Q-HA-19](decision/Q-HA-19.md) | Which dmzd versions may run together in a pair? | Option A. Protocol version, N/N-1 window, drift alarm held back during skew, backup-first upgrade. |
+| 2026-11-10 | [Q-CFG-7](decision/Q-CFG-7.md) | Are YAML anchors and aliases allowed in gateway.yml? | Option A. Anchors, aliases and merge keys are refused. |
+| 2026-11-10 | [Q-HA-20](decision/Q-HA-20.md) | Should the pairing code resist an attacker who can choose keys? | Option A. Commit-then-reveal pairing; the code covers both keys and both nonces. |
+| 2026-11-10 | [Q-DNS-8](decision/Q-DNS-8.md) | Which DNS names may a LAN client claim through its DHCP hostname? | Option A. Denylist (`wpad`, `isatap`, `localhost`, static names, admin list); a name stays with its MAC until the lease ends. |
+| 2026-11-10 | [Q-SEC-2](decision/Q-SEC-2.md) | Is the `apply` scope meant to be less than root? | Option A: an `admin` scope above `apply` for peers, overlay keys, the broker URL and `*_file` keys; `*_file` paths confined; key export peer-only and audited. |
 | 2026-11-09 | [Q-CFG-6](decision/Q-CFG-6.md) | Is the JSON Schema the standard for null and typing? | Yes; null is refused everywhere (open to argument). |
 | 2026-11-09 | [Q-DNS-7](decision/Q-DNS-7.md) | Do lease renewals stay in the names daemon's events? | Yes, renewals stay. |
 | 2026-11-09 | [Q-LEASE-7](decision/Q-LEASE-7.md) | Is the witness optional, built as its own binary? | Optional, built now; the package and the binary are `dmzd-witness`. |

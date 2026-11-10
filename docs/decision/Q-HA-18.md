@@ -1,9 +1,9 @@
 ---
 id: Q-HA-18
 title: "One HA authority: does the guard decide for every component in both HA modes?"
-status: open
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-10
 decider: owner
 blocks: [A-2, F-3 (docs/REMEDIATION_PLAN.md), R-HA-25]
 spec: [ha.md, shared-wan.md, shared-wan-lease.md]
@@ -51,11 +51,13 @@ once. A separate process keeps the fencing decision alive through a dmzd upgrade
 
 ## Decision
 
-Not decided.
+Owner (2026-11-10), verbatim: "Q-ha-18: option a"
+
+The guard is the single HA authority in both modes (VIP-HA and shared-WAN), as its own small process. Its inputs are per path, with flap damping at the inputs (Q-HA-16). It publishes one verdict, and keepalived (`track_file`/priority), Kea (maintenance and partner-down), conntrackd and BIRD follow it. One published state and a socket API replace the tmpfs flag files. This reverses Q-CORE-4's "`dmzd` absorbs the HA guard" for the guard alone: the guard stays out of dmzd's process so that a dmzd restart or upgrade does not interrupt the HA decision. Q-HA-14 and Q-HA-16 are answered inside the guard. Work item A-2 in docs/REMEDIATION_PLAN.md.
 
 ## Actions
 
-- [ ] The owner picks A, B or C.
-- [ ] Q-CORE-4 annotated (the guard part reversed, citing this id) if A.
+- [x] The owner picks (option A, 2026-11-10).
+- [ ] Q-CORE-4 annotated: the guard part reversed, citing this id.
 - [ ] Contracts ha-state and ha-guard rewritten for the single verdict; ha.md and shared-wan.md requirements.
 - [ ] Built behind a mode switch, rig in both modes, then the old path removed.
