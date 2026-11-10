@@ -13,7 +13,7 @@ file says what the code does.
 | 3.2 control socket `/run/dmz/ha-guard.sock` | `dmzctl ha takeback`, `dmzctl ha takeback --reset`, any local root client | this node's guard |
 | 3.3 status JSON `/run/dmz/ha.guard` | the guard, every tick | `dmzctl ha status`, `dmzctl doctor` (AL-HA-2 on phase `link_down`), the rig (phase W, L) |
 | 3.4 takeback state file `/var/lib/dmz/ha-takeback.json` | the guard | the guard after a restart or a reboot |
-| 3.5 lease env file `/var/lib/dmz/wan-lease.env` | `dhcpcd-hook.sh` on the active node; the standby's guard (copy from `/lease`) | `wan.sh` (sources it), the guard (`/state`, the status), `wan-check.sh`, the rig |
+| 3.5 lease env file `/var/lib/dmz/wan-lease.env` | `dhcpcd-hook.sh` on the active node; the standby's guard (copy from `/lease`) | `wan.sh` (reads it key by key, never sources it), the guard (`/state`, the status), `wan-check.sh`, the rig |
 | 3.6 runtime files | `notify.sh`, `wan.sh`, the hook, the guard | keepalived (`ha.hold`, `ha.maint`), the guard, `dmzctl ha status` |
 | 3.7 pivot record and journal line | `wan.sh` | `dmzctl ha status`, the rig |
 | 3.8 guard log lines | the guard | the journal (unit `dmz-ha-guard`), the rig, the operator |
@@ -106,9 +106,9 @@ failure logs `cannot save <file>: <errno text>` and is retried at the next chang
 
 ### 3.5 Lease env file (`/var/lib/dmz/wan-lease.env`)
 
-Shell `KEY=value` lines (no quoting), written by the dhcpcd hook, copied by the standby from `/lease`'s `env` (rewritten when different, with a trailing newline, mode 0644):
+Shell-free `KEY=value` lines (no quoting), written by the dhcpcd hook, copied by the standby from `/lease`'s `env` through a typed record (R-SW-41: only these keys, each of its shape, in this order, else the whole lease is refused; the dhcpcd lease blob is capped at 16 KiB and must be a DHCP message) and rewritten when different, with a trailing newline, mode 0644:
 `LEASE_IP`, `LEASE_PREFIX` (CIDR length, default 24), `LEASE_ROUTER` (first router), `LEASE_TIME` (seconds), `LEASE_SERVER` (the DHCP server identifier; the rig reads
-it to check which server answered), `LEASE_OBTAINED` (epoch seconds when the hook ran). Sourced by `wan.sh`, parsed by the guard (`LEASE_IP` empty -> no lease; an unparsable
+it to check which server answered), `LEASE_OBTAINED` (epoch seconds when the hook ran). Read key by key by `wan.sh` (never sourced, R-SW-41), parsed by the guard (`LEASE_IP` empty -> no lease; an unparsable
 `LEASE_OBTAINED` or `LEASE_TIME` gives `expires` 0).
 
 ### 3.6 Runtime files

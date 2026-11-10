@@ -15,3 +15,4 @@ Related decisions.
 | [report-01](report-01.md) | Numbers and booleans accepted in string fields reach the output with their YAML type | fixed |
 | [report-02](report-02.md) | `wan.dns` (and similar iterated keys) given as a number or boolean crashes `validate` | fixed |
 | [report-03](report-03.md) | `firewall.wan_to_local: null` and `lan_to_local: null` validate, then `resolve` crashes | fixed |
+| [report-04](report-04.md) | The peer's lease env is sourced as root shell on the active node | fixed (rig proof pending) |

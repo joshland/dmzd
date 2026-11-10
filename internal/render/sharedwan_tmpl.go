@@ -54,7 +54,8 @@ const sharedwan_check_script = `#!/bin/sh
 # demoted for lacking a WAN it may not have; the active node pings the DHCP gateway through @@w@@.
 ip link show @@w@@ >/dev/null 2>&1 || exit 0
 gw=$(ip -4 route show default dev @@w@@ 2>/dev/null | sed -n 's/^default via \([0-9.]*\).*/\1/p' | head -n 1)
-[ -n "$gw" ] || gw=$(sed -n 's/^LEASE_ROUTER=//p' @@paths_HA_LEASE_ENV@@ 2>/dev/null)
+[ -n "$gw" ] || gw=$(sed -n 's/^LEASE_ROUTER=//p' @@paths_HA_LEASE_ENV@@ 2>/dev/null | head -n 1)
+case $gw in *[!0-9.]*) gw= ;; esac    # R-SW-41: a value of the lease file is data, never an option or a command
 [ -n "$gw" ] || exit 0
 exec /usr/bin/ping -c 1 -W 1 -I @@w@@ "$gw" >/dev/null 2>&1
 `
@@ -79,6 +80,8 @@ STATE="${1:-}"
 log() { logger -t dmz-ha "$*"; }
 now() { date +%s.%N; }
 addr() { ip -4 -o addr show dev $WAN scope global 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n 1; }
+# R-SW-41: the lease env file is read, never sourced: one key per call, and the value is checked again before use (report-04)
+lease_get() { sed -n "s/^$1=//p" $ENVF 2>/dev/null | head -n 1; }
 gw() { ip -4 route show default dev $WAN 2>/dev/null | sed -n 's/^default via \([0-9.]*\).*/\1/p' | head -n 1; }
 
 # no ARP flux (rig run 106): an interface answers ARP only for the addresses it carries itself, and asks with its own address as the source.
@@ -148,8 +151,14 @@ up() {
     # the copied lease, if it has not expired: address and default route at once, dhcpcd then asks the ISP to confirm it
     leasekind=none
     if [ -r $ENVF ]; then
-        LEASE_IP=; LEASE_PREFIX=; LEASE_ROUTER=; LEASE_TIME=0; LEASE_OBTAINED=0
-        . $ENVF
+        LEASE_IP=$(lease_get LEASE_IP); LEASE_PREFIX=$(lease_get LEASE_PREFIX); LEASE_ROUTER=$(lease_get LEASE_ROUTER)
+        LEASE_TIME=$(lease_get LEASE_TIME); LEASE_OBTAINED=$(lease_get LEASE_OBTAINED)
+        case $LEASE_IP in ''|*[!0-9.]*) LEASE_IP= ;; esac
+        case $LEASE_PREFIX in ''|*[!0-9]*|???*) LEASE_PREFIX=24 ;; esac
+        [ "$LEASE_PREFIX" -le 32 ] || LEASE_PREFIX=24
+        case $LEASE_ROUTER in *[!0-9.]*) LEASE_ROUTER= ;; esac
+        case $LEASE_TIME in ''|*[!0-9]*|?????????????*) LEASE_TIME=0 ;; esac
+        case $LEASE_OBTAINED in ''|*[!0-9]*|?????????????*) LEASE_OBTAINED=0 ;; esac
         left=$(( LEASE_OBTAINED + LEASE_TIME - $(date +%s) ))
         if [ -n "$LEASE_IP" ] && [ "$left" -gt 10 ]; then
             ip addr replace "$LEASE_IP/${LEASE_PREFIX:-24}" dev $WAN valid_lft $left preferred_lft $left

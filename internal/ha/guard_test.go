@@ -11,6 +11,9 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
+// leaseBlob is a minimal dhcpcd lease file: a DHCP message of 240 bytes (BOOTP header, magic cookie) plus a marker.
+var leaseBlob = string(append(append(make([]byte, 236), 0x63, 0x82, 0x53, 0x63), "\x01\x02binary lease\xff"...))
+
 const leaseEnv = "LEASE_IP=100.64.77.10\nLEASE_PREFIX=24\nLEASE_ROUTER=100.64.77.1\nLEASE_TIME=600\nLEASE_OBTAINED=1700000000\n"
 
 func TestGuard_RSW5_HoldFileIsWrittenInPlaceAndRepaired(t *testing.T) {
@@ -65,14 +68,14 @@ func TestGuard_RSW18_TheStandbyCopiesTheLeaseWithItsMtime(t *testing.T) {
 	b := newTestGuard(t, "secondary")
 	b.sys.peer = a.guard
 	b.clock.set(a.clock.Now())
-	a.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", "\x01\x02binary lease\xff")
+	a.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", leaseBlob)
 	a.sys.files[paths.DhcpcdLeaseDir+"/wan0.lease"].mtime = 1_700_000_000.5
 	a.sys.setFile(paths.HALeaseEnv, leaseEnv)
 	if !b.guard.PullLease() {
 		t.Fatal("pull failed")
 	}
 	f := b.sys.files[paths.DhcpcdLeaseDir+"/wan0.lease"]
-	if string(f.data) != "\x01\x02binary lease\xff" || f.mtime != 1_700_000_000.5 || f.mode != 0o640 {
+	if string(f.data) != leaseBlob || f.mtime != 1_700_000_000.5 || f.mode != 0o640 {
 		t.Fatalf("%q %v %v", f.data, f.mtime, f.mode)
 	}
 	if b.sys.owners[paths.DhcpcdLeaseDir+"/wan0.lease"] != paths.DhcpcdLeaseDir {
@@ -210,7 +213,7 @@ func TestGuard_SyncTasksOpenTheGate(t *testing.T) {
 	b.clock.set(a.clock.Now())
 	a.sys.setFile(paths.HAStateFile, "MASTER\n")
 	a.sys.setFile("/sys/class/net/wan0", "")
-	a.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", "lease")
+	a.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", leaseBlob)
 	a.sys.setFile(paths.HALeaseEnv, leaseEnv)
 	a.guard = NewGuard(a.cfg, testKey, a.clock, a.sys) // resumes as the holder
 	a.guard.Spawn = func(f func()) { f() }
@@ -230,7 +233,7 @@ func TestGuard_SyncTasksOpenTheGate(t *testing.T) {
 	if len(b.sys.runs) != 1 || b.sys.runs[0][0] != "conntrackd" || b.sys.runs[0][3] != "-n" {
 		t.Fatal(b.sys.runs)
 	}
-	if v, _ := b.sys.get(paths.DhcpcdLeaseDir + "/wan0.lease"); v != "lease" {
+	if v, _ := b.sys.get(paths.DhcpcdLeaseDir + "/wan0.lease"); v != leaseBlob {
 		t.Fatal("lease not copied")
 	}
 	// without conntrackd and without a lease the gate still opens, and says so
@@ -404,7 +407,7 @@ func TestGuard_RSW10_CoordinatedHandover(t *testing.T) {
 	prim.sys.peer, sec.sys.peer = sec.guard, prim.guard
 	sec.clock.set(prim.clock.Now())
 	sec.sys.setFile(paths.HAStateFile, "MASTER\n")
-	sec.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", "L")
+	sec.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", leaseBlob)
 	sec.guard.Machine().Step(sec.clock.Now(), Obs{VRRP: "MASTER", Peer: peerStandby()})
 	sec.guard.Machine().Phase, sec.guard.Machine().Hold = "ready", false
 	prim.sys.setFile(paths.HAStateFile, "BACKUP\n")
@@ -420,7 +423,7 @@ func TestGuard_RSW10_CoordinatedHandover(t *testing.T) {
 	if sm := sec.guard.Machine(); sm.Phase != "yield" || !sm.Hold {
 		t.Fatalf("secondary %s %v", sm.Phase, sm.Hold)
 	}
-	if v, _ := prim.sys.get(paths.DhcpcdLeaseDir + "/wan0.lease"); v != "L" {
+	if v, _ := prim.sys.get(paths.DhcpcdLeaseDir + "/wan0.lease"); v != leaseBlob {
 		t.Fatal("the final lease was not copied")
 	}
 	prim.clock.Sleep(time.Second)
@@ -483,5 +486,97 @@ func TestGuard_ReloadDuringListenerCall(t *testing.T) {
 	g.safeTick()
 	if calls != 2 || !g.listenerOK {
 		t.Errorf("calls %d, listenerOK %v: the new address was not bound", calls, g.listenerOK)
+	}
+}
+
+func TestParseLeaseEnv_RSW41(t *testing.T) {
+	good := "LEASE_IP=100.64.77.10\nLEASE_PREFIX=24\nLEASE_ROUTER=100.64.77.1\nLEASE_TIME=600\nLEASE_SERVER=100.64.77.1\nLEASE_OBTAINED=1700000000\n"
+	e, err := ParseLeaseEnv(good)
+	if err != nil || e.Text() != good {
+		t.Fatalf("%v\n%q", err, e.Text())
+	}
+	if e, err := ParseLeaseEnv("LEASE_IP=100.64.77.10\nLEASE_ROUTER=\n"); err != nil || e.Router != "" {
+		t.Fatalf("an empty router is allowed: %v", err)
+	}
+	for _, c := range []struct{ name, text string }{
+		{"command substitution", "LEASE_IP=$(id)\n"},
+		{"command substitution in the router", "LEASE_IP=1.2.3.4\nLEASE_ROUTER=$(touch /x)\n"},
+		{"backticks", "LEASE_IP=1.2.3.4\nLEASE_SERVER=`id`\n"},
+		{"semicolon", "LEASE_IP=1.2.3.4;id\n"},
+		{"a newline carries a second command", "LEASE_IP=1.2.3.4\nid\n"},
+		{"extra key", "LEASE_IP=1.2.3.4\nPATH=/tmp\n"},
+		{"lowercase key", "LEASE_IP=1.2.3.4\nlease_time=5\n"},
+		{"duplicate key", "LEASE_IP=1.2.3.4\nLEASE_IP=1.2.3.5\n"},
+		{"IPv6 address", "LEASE_IP=fe80::1\n"},
+		{"IPv4-mapped IPv6", "LEASE_IP=::ffff:1.2.3.4\n"},
+		{"prefix 33", "LEASE_IP=1.2.3.4\nLEASE_PREFIX=33\n"},
+		{"negative time", "LEASE_IP=1.2.3.4\nLEASE_TIME=-1\n"},
+		{"time with a space", "LEASE_IP=1.2.3.4\nLEASE_TIME=1 2\n"},
+		{"time too long", "LEASE_IP=1.2.3.4\nLEASE_TIME=99999999999999999999\n"},
+		{"empty time", "LEASE_IP=1.2.3.4\nLEASE_TIME=\n"},
+		{"no LEASE_IP", "LEASE_PREFIX=24\n"},
+		{"empty", ""},
+		{"quoted value", "LEASE_IP=\"1.2.3.4\"\n"},
+	} {
+		if _, err := ParseLeaseEnv(c.text); err == nil {
+			t.Errorf("%s: accepted %q", c.name, c.text)
+		}
+	}
+}
+
+func TestCheckLeaseBlob_RSW41(t *testing.T) {
+	ok := []byte(leaseBlob)
+	big := append(append([]byte(nil), ok...), make([]byte, MaxLeaseBlob)...)
+	nocookie := append([]byte(nil), ok...)
+	nocookie[236] = 0
+	for _, c := range []struct {
+		name string
+		b    []byte
+		want bool
+	}{{"a lease", ok, true}, {"empty", nil, false}, {"short", ok[:100], false}, {"over the cap", big, false}, {"no cookie", nocookie, false}} {
+		if err := CheckLeaseBlob(c.b); (err == nil) != c.want {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+func TestGuard_RSW41_AHostileLeaseWritesNothing(t *testing.T) {
+	for _, c := range []struct{ name, env, blob string }{
+		{"injected env", "LEASE_IP=$(id)\n", leaseBlob},
+		{"extra key", leaseEnv + "LD_PRELOAD=/tmp/x\n", leaseBlob},
+		{"not a lease file", leaseEnv, "#!/bin/sh\nid\n"},
+	} {
+		a := newTestGuard(t, "primary")
+		b := newTestGuard(t, "secondary")
+		b.sys.peer = a.guard
+		b.clock.set(a.clock.Now())
+		a.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", c.blob)
+		a.sys.setFile(paths.HALeaseEnv, c.env)
+		if b.guard.PullLease() {
+			t.Errorf("%s: pulled", c.name)
+		}
+		if b.sys.Exists(paths.HALeaseEnv) || b.sys.Exists(paths.DhcpcdLeaseDir+"/wan0.lease") {
+			t.Errorf("%s: a file was written", c.name)
+		}
+		if len(b.sys.logs) == 0 {
+			t.Errorf("%s: not logged", c.name)
+		}
+	}
+}
+
+func TestGuard_RSW41_TheEnvIsWrittenFromTheTypedRecord(t *testing.T) {
+	a := newTestGuard(t, "primary")
+	b := newTestGuard(t, "secondary")
+	b.sys.peer = a.guard
+	b.clock.set(a.clock.Now())
+	a.sys.setFile(paths.DhcpcdLeaseDir+"/wan0.lease", leaseBlob)
+	a.sys.setFile(paths.HALeaseEnv, "LEASE_OBTAINED=1700000000\nLEASE_TIME=0600\nLEASE_IP=100.64.77.10\n")
+	if !b.guard.PullLease() {
+		t.Fatal("pull failed")
+	}
+	got, _ := b.sys.get(paths.HALeaseEnv)
+	want := "LEASE_IP=100.64.77.10\nLEASE_PREFIX=24\nLEASE_ROUTER=\nLEASE_TIME=600\nLEASE_SERVER=\nLEASE_OBTAINED=1700000000\n"
+	if got != want {
+		t.Fatalf("%q", got)
 	}
 }

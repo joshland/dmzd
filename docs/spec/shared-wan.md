@@ -217,6 +217,8 @@ line and the running settings stay. Log: `dmz-ha-guard: reloaded: <k old -> new;
   11.4) and by takeback (11.5), never by a VRRP priority race. Priorities stay 150/100 so a simultaneous start still elects the
   primary.
 
+**R-SW-41** (built; TestParseLeaseEnv_RSW41, TestCheckLeaseBlob_RSW41, TestGuard_RSW41_AHostileLeaseWritesNothing, TestGuard_RSW41_TheEnvIsWrittenFromTheTypedRecord; golden `gateway-ha-shared-wan` `wan.sh`; report-04; rig: a pivot with a copied lease) **The peer's lease is data, never code.** The standby's guard shall parse the `env` of the peer's `/lease` answer into a typed record (`LEASE_IP` an IPv4 address, `LEASE_PREFIX` 0 to 32 (default 24), `LEASE_ROUTER` and `LEASE_SERVER` an IPv4 address or empty, `LEASE_TIME` and `LEASE_OBTAINED` non-negative integers) and write the file from that record, in a fixed order, never the peer's bytes. An unknown key, a duplicate, a line that is not `KEY=value` or a value of another shape shall refuse the whole lease (nothing is written, the guard logs `sync: lease env from the peer refused: <why>`). The dhcpcd lease file shall be at most 16 KiB and a DHCP message (at least 240 bytes, magic cookie `63 82 53 63`), else the lease is refused the same way. `wan.sh` shall read the file with `sed` one key at a time and check each value's shape again before use; it never sources the file.
+
 **R-SW-5** (built; TestStartup_RSW5_EveryStartIsHeld, TestGuard_RSW5_HoldFileIsWrittenInPlaceAndRepaired; golden `keepalived.conf` `init_file 1`) Every start shall begin held: boot and
 keepalived start always begin with the hold file at 1 (`init_file 1`, and the guard writes `1` before keepalived starts), except the guard restart on the active node of 11.4 (R-SW-14).
 

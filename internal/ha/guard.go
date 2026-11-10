@@ -385,6 +385,20 @@ func (g *Guard) PullLease() bool {
 	if err != nil {
 		return false
 	}
+	// R-SW-41: the peer's lease is checked whole before anything is written (no partial write)
+	if err := CheckLeaseBlob(data); err != nil {
+		g.Sys.Log("sync: lease from the peer refused: " + err.Error())
+		return false
+	}
+	var env *LeaseEnv
+	if strings.TrimSpace(j.Env) != "" {
+		e, err := ParseLeaseEnv(j.Env)
+		if err != nil {
+			g.Sys.Log("sync: lease env from the peer refused: " + err.Error())
+			return false
+		}
+		env = &e
+	}
 	lf := g.leaseFile()
 	d := path.Dir(lf)
 	if g.Sys.MkdirAll(d) != nil {
@@ -396,14 +410,11 @@ func (g *Guard) PullLease() bool {
 		}
 	}
 	_ = g.Sys.SetModTime(lf, j.Mtime) // dhcpcd decides on expiry from the file's mtime
-	if j.Env != "" {
+	if env != nil {
 		_ = g.Sys.MkdirAll(path.Dir(paths.HALeaseEnv))
-		if cur, _ := g.readStripped(paths.HALeaseEnv); cur != strings.TrimSpace(j.Env) || !g.Sys.Exists(paths.HALeaseEnv) {
-			env := j.Env
-			if !strings.HasSuffix(env, "\n") {
-				env += "\n"
-			}
-			if g.Sys.WriteAtomic(paths.HALeaseEnv, []byte(env), 0o644, "") != nil {
+		text := env.Text() // written from the typed record, never the peer's bytes (R-SW-41)
+		if cur, err := g.Sys.ReadFile(paths.HALeaseEnv); err != nil || string(cur) != text {
+			if g.Sys.WriteAtomic(paths.HALeaseEnv, []byte(text), 0o644, "") != nil {
 				return false
 			}
 		}
