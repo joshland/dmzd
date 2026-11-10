@@ -3,11 +3,11 @@
 The catalogue of record: every `AL-*` id that dmzd's code raises, in `dmzd` (the alert engine, `internal/alerts`) or in `dmzctl doctor`
 (`internal/ctl/doctor`). `TestCatalogue_ListsEveryAlertIdInCode` (internal/alerts) extracts the ids from the non-test Go code and fails when one
 is missing from the table below, so a new id is added here in the same commit that raises it. The requirement ids are in [spec/](spec/); how alerts are
-exported (`dmz_alert_firing`, `dmzctl alerts`, Alertmanager) is in [OBSERVABILITY.md](OBSERVABILITY.md); the HA ones are described for operators in
+exported (`dmz_alert_firing`, `GET /v1/alerts`, Alertmanager) is in [OBSERVABILITY.md](OBSERVABILITY.md); the HA ones are described for operators in
 [HA-SETUP.md](HA-SETUP.md).
 
 Class: a *problem* resolves by itself when the condition goes away; a *defect* is a bug or a broken invariant and stays until acknowledged. `for` is the
-hold: the condition must last that long before the alert fires. "Engine" means raised on every collection by the daemon (`dmzctl alerts`, the metrics and
+hold: the condition must last that long before the alert fires. "Engine" means raised on every collection by the daemon (`GET /v1/alerts`, the metrics and
 the journal show it); "doctor" means `dmzctl doctor` raises it (a defect finding exits 2, a warning exits 1).
 
 | id | class | severity | condition | for | requirement | handled in | what to do |

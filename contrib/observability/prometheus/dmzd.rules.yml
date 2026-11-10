@@ -9,7 +9,7 @@ groups:
           severity: "{{ $labels.severity }}"
         annotations:
           summary: "{{ $labels.id }} on {{ $labels.instance }}: {{ $labels.subject }}"
-          description: "dmzd raised {{ $labels.id }} ({{ $labels.severity }}) for {{ $labels.subject }}. dmzctl alerts shows the reason and the runbook entry."
+          description: "dmzd raised {{ $labels.id }} ({{ $labels.severity }}) for {{ $labels.subject }}. GET /v1/alerts on the node (dmzctl doctor for the on-demand checks) shows the reason and the runbook entry."
 
   - name: dmzd-health
     rules:
