@@ -1,0 +1,246 @@
+# Remediation plan (review of 2026-11-09)
+
+The triage of [review/RECOMMENDATIONS-2026-11-09.md](review/RECOMMENDATIONS-2026-11-09.md) into work: what is fixed now, what needs an owner decision first,
+what is scheduled as a feature, and what is not done. Item ids (S-n security, F-n features, A-n design) are the review's. This plan does not override
+[PLAN.md](PLAN.md); accepted items move into PLAN.md as tasks when they start.
+
+## How an item is worked
+
+Every fix follows the rules in CLAUDE.md:
+
+1. A defect gets a bug report first (`bug_reports/report-NN.md`, next free is **report-04**).
+2. Behaviour that changes needs a requirement: add or amend the `R-<AREA>-n` in `docs/spec/` in the same commit as the code. Cite the id in code and test names.
+3. If the spec is silent or the fix changes golden output, raise a decision record (`docs/decision/<id>.md` + the Open row in OPEN-QUESTIONS.md, committed alone as
+   `docs: raise <id>`). A golden change gets a row in DEVIATIONS.md with the decision id.
+4. `make check` passes before each commit. A significant fix bumps the patch version in the same commit; a phase that adds a feature bumps the minor.
+5. A fix that a unit test cannot prove (HA link, pivots, boot) names the rig block that proves it, and that block runs before the item is marked done.
+
+The decision ids below are raised (records in docs/decision/, rows in OPEN-QUESTIONS.md).
+
+## Triage summary
+
+| Bucket | Items |
+|---|---|
+| **Phase 0: fix now** (no decision, no golden change) | S-1, S-3, S-5 (size cap and 413 only), S-10, S-11, S-13, A-1, A-6 |
+| **Phase 1: harden and test** (no decision) | S-9, S-12, S-14, A-4a, A-4b, A-7 |
+| **Decide first** (owner) | D-1 → S-2; D-2 → S-6; D-3 → S-7; D-4 → A-2, F-3; D-5 → A-3; D-6 → S-5 (aliases); D-7 → S-4 (pairing protocol change); D-8 → S-8 |
+| **Phase 2: HA correctness** (after D-3, D-4, D-5) | A-3, A-2 with F-3 and Q-HA-14, S-7, then F-2 |
+| **Phase 3: features** | F-1, F-4, F-5, F-6, then P2 (F-7 to F-12) |
+| **Phase 4: structure** | A-4c, A-4d, A-5 |
+| **Not done** | see [Not doing](#not-doing) |
+
+---
+
+## Phase 0: fix now
+
+Small, high value, nothing user-visible changes in the goldens. Order is by risk.
+
+### S-1: lease env from the peer is sourced as root shell (High)
+
+- **Bug report:** report-04.
+- **Where:** `internal/ha/guard.go` PullLease writes the peer's `env` verbatim to `paths.HALeaseEnv`; `internal/render/sharedwan_tmpl.go` wan.sh does `. $ENVF`.
+- **Fix:**
+  1. In Go, parse the peer's `env` into a typed struct (`LEASE_IP` an IPv4 address, `LEASE_PREFIX` 0..32, `LEASE_ROUTER` an IPv4 address, `LEASE_TIME` and
+     `LEASE_OBTAINED` non-negative int64). Any other key, a duplicate or an unparsable value: refuse the whole lease and log it (no partial write).
+  2. Write the file from the struct, one `KEY=value` per line, so its content is fixed by the code, not the peer.
+  3. wan.sh stops sourcing: it reads each key with `sed -n 's/^LEASE_IP=//p'` and checks the shape again (`case` patterns) before use.
+  4. Validate the copied dhcpcd lease blob (size cap, and that it is a lease file dhcpcd accepts) before it is written.
+- **Spec:** amend the lease-copy requirement in shared-wan.md (and the ha-guard contract's `/lease` message) to say the env is a typed record, never executed.
+- **Tests:** table test of the parser with injection cases (`$(...)`, backticks, `;`, a newline in a value, extra keys); a golden diff for wan.sh. The template
+  change is a golden change, but it is a security fix with no change to behaviour: put a DEVIATIONS row citing report-04, no decision needed.
+- **Rig:** the shared-WAN pivot block (W suite) must pass with a copied lease.
+
+### S-3: the guard sync MAC can be reflected (Medium)
+
+- **Bug report:** report-05.
+- **Where:** `internal/ha/channel.go` `SignRequest`/`SignResponse`; the ha-guard contract.
+- **Fix:**
+  1. The signed string gains the sender node id, the receiver node id and a 128-bit random nonce:
+     `HMAC(key, method \n path \n time \n nonce \n from \n to \n sha256(body))`.
+  2. A receiver refuses a request whose `from` is itself or whose `to` is not itself; the replay cache keys on the nonce, so two GETs in one second no longer collide.
+  3. The response MAC covers the request's nonce and the responder's id.
+  4. Version the header (`X-DMZ-Sync: 2`). Accept v1 only during a pair upgrade window (see A-3); until A-3 exists, the two nodes upgrade together, as today.
+- **Spec:** the ha-guard contract's authentication section; the planned ha-lease contract gets the same scheme **before** F-2 is built.
+- **Tests:** a reflection test (A's own request replayed to A is refused); a self-claim test; a nonce-replay test; the existing round-trip tests updated.
+
+### S-5 (part): oversized bodies are cut silently
+
+- **Where:** `internal/api/server.go` (4 MiB limit).
+- **Fix:** refuse an oversized body with 413 and a message naming the limit; never plan a truncated document. Add a node budget to `config/load.go`'s alias
+  expansion now (for example 100 000 nodes; an error past it) as a safety cap whatever D-6 decides.
+- **Tests:** a body over the limit gets 413; a billion-laughs document is refused under the budget, within a memory bound (`testing.AllocsPerRun` or a size assertion).
+
+### S-10: no server timeouts or connection limits
+
+- **Fix:** `ReadHeaderTimeout`, `ReadTimeout`, `IdleTimeout`, `MaxHeaderBytes` on the API's network server and unix-socket server; a connection cap
+  (`netutil.LimitListener`-style, standard library only) on the guard sync server.
+- **Spec:** one line in the API/overlay area (or security.md) naming the limits.
+
+### S-11: audit gaps
+
+- **Fix:** audit every authenticated request in one place (`internal/api/audit.go` middleware), not a route list; audit every authentication failure with the
+  source and the route. Key-export routes (`keys/tunnels`, `keys/sync`) are logged at a level the alert engine can match.
+- **Tests:** a table over every route registered on the mux asserts that each one is audited, so a new route cannot slip through.
+
+### S-13: secret files are not read as R-SEC-16 says
+
+- **Fix:** one `internal/secretfiles.Read(path, Policy)` doing `O_NOFOLLOW`, `fstat` on the descriptor, owner and mode checks, non-empty first line. Replace
+  the Stat-then-ReadFile in `internal/apply/secrets.go`, the peer token read in `internal/api/sync.go` and every other secret read (grep for `ReadFile` of
+  `*_file` keys). Diagnostics files: keep the newest N (for example 10). Subprocesses in `apply/component.go` and `apply/manager.go` that build a shell string
+  become argv lists.
+- **Tests:** a symlink to a secret is refused; mode 0644 is refused; a test that walks the code for `exec.Command("sh", "-c"` outside an allow-list.
+
+### A-1: two apply paths, unserialised apply, non-durable state (High)
+
+- **Bug report:** report-06 (the race and the durability); the CLI bypass is the R-APPLY-49 gap.
+- **Fix, in three commits:**
+  1. **Lock.** `Manager.Apply` holds its mutex, or an "applying" state, from the pending check to the end of the engine run; a second call gets
+     `PendingError` (or a new `BusyError`). The engine takes an exclusive `flock` on `/run/dmz/apply.lock` for its whole run, so the in-process CLI and the
+     daemon exclude each other too.
+  2. **Durable state.** `snapshot.json` and `pending.json` are written temp file + fsync + rename + fsync of the directory. `RecoverAtBoot` with a corrupt
+     snapshot raises an alert and refuses to start the API's apply routes until an operator clears it, instead of crash-looping.
+  3. **One path.** `dmzctl apply`, `edit`, `host`, `vpn key` go through the socket (`/v1/plan`, `/v1/apply`, `/v1/confirm`) when `dmzd serve` is running; the
+     in-process engine stays only for `--root`, bootstrap, and a box with no daemon (it still takes the flock). The CLI prints the rollback deadline and
+     `dmzctl confirm` confirms.
+- **Spec:** R-APPLY-49 becomes built; a new requirement for the lock and for durable state.
+- **Tests:** two concurrent `Apply` calls, exactly one succeeds (with `-race`); a CLI apply while one is pending is refused; a truncated snapshot file at boot
+  gives the alert, not a panic.
+- **Rig:** the apply/confirm/rollback block; a power-cut test is out of scope for the rig (unit test with a fault-injecting FS).
+
+### A-6: docs drift
+
+One commit per bullet, docs only:
+
+1. R-APPLY-49..53: set the status (built, citing the tests that exist) once A-1's third commit lands; R-APPLY-50..53 now. Fix not-built.md's first table and the
+   dmz-leased line (built, Q-DNS-5).
+2. **Q-DNS-5 collision:** the 2026-10-27 "roll both back" decision gets a new id (next free Q-DNS-n), a record rebuilt from the OPEN-QUESTIONS row, and the row
+   renumbered. Grep for citations of Q-DNS-5 and point each at the right one.
+3. Spec files for the areas defined only in docs/design: API and peer sync (R-API), overlay (R-OVL), alerts (R-ALERT), routing (R-RT, R-RTG), MCP (R-AI),
+   migrator (R-MIG). Move the requirement paragraphs; designs keep the reasoning and link back. Add them to the migrated-areas table and to specgate.
+4. Remove or rewrite every citation of a document that does not exist here (`SECURITY-REVIEW.md`, `TODO.md`, `BARE_METAL.md`, `ci-dispatch.md`,
+   `TEST-RESULTS.md`, PLATFORM-SPEC, PLATFORM-ALERTING, SPEC 9.x outside golden content). Where the old text carried a fact, state it in place.
+5. ALERT-CATALOGUE.md becomes the catalogue of record, with every AL-* id the code raises (generated list checked by a test).
+6. HANDOVER-2026-11-09.md: fold what is still true into CLAUDE.md and AGENTS.md (in step, same commit), delete the rest.
+7. bug_reports/README.md still describes the formula-first process; rewrite it for dmzd alone.
+8. **specgate** gains three checks: a "not built" or "planned" id cited by non-test Go code fails; a "built" id with no test citation and no rig evidence fails
+   (start as a warning, become failing once the backlog is clear); a markdown link to a missing file in docs/ fails.
+
+---
+
+## Phase 1: harden and test (no decision needed)
+
+| Item | Work | Done when |
+|---|---|---|
+| S-9 | Sandbox `dmzd.service` and the rendered `dmz-ha-guard.service`: `CapabilityBoundingSet` (the set each needs, found by trial on the rig), `AmbientCapabilities` none, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK`, `SystemCallArchitectures=native`, `SystemCallFilter=@system-service`, `ProtectClock`, `ProtectKernelLogs`, `ProtectKernelModules`, `UMask=0077`, `ProtectSystem=full` with `ReadWritePaths=` for what each writes. Requirement in security.md beside R-SEC-25. | `systemd-analyze security` scores recorded in the requirement; rig full run passes. Guard unit text is a golden change (DEVIATIONS row, security fix). |
+| S-12 | Web UI: build the DOM with `textContent`/`setAttribute`, no `innerHTML` with data; CSP with a per-response nonce, drop `'unsafe-inline'`. | A test that greps `ui/` for `innerHTML` and `unsafe-inline`. |
+| S-14 | CI: pin every action by commit SHA; a dated `archlinux` base image (or the repo's own image) instead of `latest` + `-Syu`; release jobs on their own runner label, ephemeral; package signing per FORGEJO-SETUP §8. `genwf.py --check` enforces the SHA pins. | The workflows pass `genwf.py --check` with the new rules. |
+| A-4a | A CI job in the Arch container runs each rendered file's existing `Validate` command (`nft -c -f`, `kea-dhcp4 -t`, `keepalived -t -f`, `bird -p -c`, `dnsdist --check-config`, `kresd`/knot check, `systemd-analyze verify` for units) over every golden example. | Job green on all 18 examples; a deliberately broken golden fails it. |
+| A-4b | Go fuzz targets: `config.Parse`, `model.Resolve`, `render.Render` chained (no panic; a document validate accepts renders), `pyyaml.Dump`, the enrolment blob decoder, the lease env parser (S-1), the sync frame parser (S-3). Seed corpora from examples and golden_errors. Run 1 minute each in CI, longer in a nightly. | Targets exist and run in CI; crashers found are bug reports. |
+| A-7 | Move Kea lease parsing out of `internal/ctl/dhcp` into `internal/kea` (dnsnames stops importing a CLI package); `internal/paths` takes the root as a value, no `os.Getenv("DMZ_ROOT")`; delete the stub packages `internal/lease`, `internal/witness`, `internal/vpn` and stop packaging the "not implemented" `dmzd-witness` until F-2 (or keep the binary and say so in not-built.md); a comment in each formula byte-compat shim (`pyyaml`, `ha/pyjson.go`, `validate/pyval.go`, the Ansible recap line) that bars new users. | `go list` shows no `internal/ctl/...` import from a daemon package (a test asserts it). |
+
+---
+
+## Decisions to raise
+
+Raised 2026-11-09 (records written, not yet committed; commit them alone as `docs: raise <ids>`). Recommended option first.
+
+| Id | Question | Options (recommended first) | Unblocks |
+|---|---|---|---|
+| Q-SEC-2 (D-1) | Is the `apply` scope meant to be less than root? | **A** yes: add an `admin` scope; changes to `admin.peer`, overlay peer keys and endpoints, the broker URL and any `*_file` key need it; key export gets a peer-only scope. **B** no: document that apply = root, and fix only the file-path confinement. | S-2 |
+| Q-FW-11 (D-2) | Default of `hold_ssh` | **A** `lan` by default; **B** keep `all`, but the hold carries the per-source ssh meter and per-source ICMP/ND limits; **C** both. Recommended C. | S-6 |
+| Q-HA-17 (D-3) | Re-open SR-008: authenticate Kea HA and conntrackd | **A** move both onto the `wgha0` overlay (with Q-HA-14's failure answer); **B** Kea basic auth/TLS on the HA link, conntrackd stays; **C** keep the acceptance. | S-7 |
+| Q-HA-18 (D-4) | One HA authority | **A** the guard becomes the single HA authority in both modes, a separate small process; keepalived, Kea, conntrackd and BIRD follow its verdict; it replaces the flag files with a socket API. Partly reverses Q-CORE-4 ("dmzd absorbs the guard"). **B** keep today's split and build Q-HA-14/16 per component. | A-2, F-3, Q-HA-14, Q-HA-16 |
+| Q-HA-19 (D-5) | Version skew in a pair | **A** a pair protocol version, N/N-1 allowed, sync refused outside it, the drift alarm held back while versions differ, and an upgrade order of backup first, in maintenance; **B** both nodes must run the same version (refuse sync otherwise). | A-3, F-11 |
+| Q-CFG-7 (D-6) | YAML anchors and aliases in gateway.yml | **A** refused (a config error naming the line); **B** allowed under a node budget. Golden_errors case either way. | S-5 |
+| Q-HA-20 (D-7) | Pairing code protocol | **A** commit-then-reveal with nonces, the code over both keys and nonces (old nodes cannot pair with new ones; pairing is rare); **B** a longer code (8 or 9 digits) over the same hash; **C** keep it and document that the code adds little beyond the sync key. | S-4 |
+| Q-DNS-8 (D-8) | Lease names a LAN client may claim | **A** denylist (`wpad`, `isatap`, `localhost`, and names in `dns.overrides`) plus a name bound to its MAC until that lease expires; **B** denylist only. | S-8 |
+
+Q-HA-14 and Q-HA-16 stay open as they are; if Q-HA-18 is decided A, their answers are built inside the guard.
+
+## Items blocked on a decision
+
+| Item | After | Work in outline |
+|---|---|---|
+| S-2 | Q-SEC-2 | Confine every `*_file` key to a per-kind directory (`/etc/dmz/peer/`, `/etc/dmz/ha/`, ...); refuse a path that is another known secret; the scope split per the decision; `keys/tunnels` behind the peer-only scope, audited. Error goldens for the refused paths. |
+| S-6 | Q-FW-11 | Hold ruleset golden change (all examples), DEVIATIONS row; rig boot block. |
+| S-5 (aliases) | Q-CFG-7 | Loader change and an error golden. |
+| S-4 | Q-HA-20 | Pairing protocol version bump; contract change; rig N block (pairing). |
+| S-8 | Q-DNS-8 | leasezones change; DNSN requirement; unit tests with a hostile hostname. |
+
+---
+
+## Phase 2: HA correctness
+
+Order matters: the skew policy first (every later HA change is a rolling upgrade), then the single authority, then the lease on top of it.
+
+1. **A-3** (after Q-HA-19): pair protocol version in hello and pair-facts; the peer-sync contract states the window; the drift alarm (AL-HA-15) is held back
+   while versions differ; a rig phase with the pair at N and N-1. Write the upgrade procedure in HA-SETUP.md. ~3 days.
+2. **A-2 + F-3 + Q-HA-14** (after Q-HA-18): the guard's state machine runs in VIP mode too; inputs are per path with damping (Q-HA-16 option A) at the
+   inputs; outputs drive keepalived (`track_file`/priority), Kea (`ha-maintenance-start`, partner-down), conntrackd and BIRD; the seven flag files become one state
+   published by the guard plus a socket API; dnsnames reads the socket. Contracts ha-state and ha-guard rewritten. Built behind a mode switch, rig both modes,
+   then the old path removed. ~2–3 weeks.
+3. **S-7** (after Q-HA-17): Kea HA URLs and conntrackd move to the overlay (or get auth), with the failure behaviour Q-HA-14 picks.
+4. **F-2** shared-WAN lease and witness (R-SW-23..33): on the S-3 authentication scheme and inside the single authority. The injected-clock tests (R-SW-32) are
+   written first. `dmzd-witness` returns to the package here. L.
+
+---
+
+## Phase 3: features
+
+Each needs a requirement and, where the spec is silent, a decision record before it is built (PLAN.md "Feature wishes" rule).
+
+| Order | Item | First step |
+|---|---|---|
+| 1 | F-1 CAKE on the WAN | Raise Q-NET-4: keys (`wan.shaping.down/up/overhead`), ingress via IFB, behaviour with a shared WAN pivot. |
+| 2 | F-4 config history, backup/restore | Raise Q-APPLY-10: retention, what a backup contains (secrets sealed or excluded), restore always through plan/apply. Builds on A-1. |
+| 3 | F-5 `dmzctl test` | Requirement in cli.md: the checks, their output, exit codes; the MCP `test` tool shares them (Q-AI-1). Can gate an automatic confirm later. |
+| 4 | F-6 Kea DHCPv6 and the RA M/O flags | Raise Q-V6-4: stateful vs stateless per zone, stable v6 subnet ids (Q-DHCP-1 pattern), HA hot standby for dhcp6. |
+| 5 | F-10 coordinated HA apply | After A-1 and A-3: backup first, confirm, then the master; Q-APPLY-4 revisited. |
+| 6 | F-11 upgrade flow | After A-3: `dmzctl upgrade` under a rollback timer, one node at a time. |
+| 7 | F-12 observability gaps, F-9 DoT upstream and DNS blocklists, F-8 named sets from feeds | Each its own decision. |
+| 8 | F-7 multi-WAN failover | Q-CORE-7 revisited; single node only first; refused with HA. |
+
+P3 items (IPv6 WireGuard peers, multi-LAN HA, VLAN-aware bridge, time-based rules and a guest preset, ACME and DDNS, flowtable with HA) stay in PLAN.md's
+"Feature wishes" until the owner picks them.
+
+## Phase 4: structure
+
+| Item | Work |
+|---|---|
+| A-4c | A netns integration tier: a privileged CI container loads the rendered ruleset into namespaces wired as WAN/LAN/guest and probes it (allowed, refused, NAT), so firewall behaviour is checked without the rig. Start with the standalone example. |
+| A-4d | One readiness endpoint (`/v1/status/converged`: applied, units reloaded, HA settled) that rig checks wait on instead of per-check polling. Rig checks move to it one suite at a time. |
+| A-5 | Every golden_errors case also runs through `gateway.schema.json`, and a test asserts the two agree; a fuzz differential (validate accepts ⇒ the schema accepts); a single v1→v2 normalising step before validation, so `internal/validate` handles one schema. |
+
+---
+
+## Not doing
+
+Recorded so they are not raised again without new reasons:
+
+- UPnP / NAT-PMP (a LAN host opening WAN holes contradicts plan/apply; a pinhole API or Terraform covers the need).
+- Inline IDS/IPS (at most an nfqueue or mirror hook to an external sensor, if asked).
+- A captive portal.
+- An authoritative DNS server, RFC 2136.
+- Distributions other than Arch before 2.0.
+- A keepalived replacement or IPsec before the lease (F-2) ships.
+- Load-balanced multi-WAN before failover.
+
+## Tracking
+
+| Item | Bucket | Status |
+|---|---|---|
+| S-1 | Phase 0 | open |
+| S-3 | Phase 0 | open |
+| S-5 (cap, 413) | Phase 0 | open |
+| S-10 | Phase 0 | open |
+| S-11 | Phase 0 | open |
+| S-13 | Phase 0 | open |
+| A-1 | Phase 0 | open |
+| A-6 | Phase 0 | open |
+| S-9, S-12, S-14 | Phase 1 | open |
+| A-4a, A-4b, A-7 | Phase 1 | open |
+| Q-SEC-2, Q-FW-11, Q-HA-17, Q-HA-18, Q-HA-19, Q-CFG-7, Q-HA-20, Q-DNS-8 | raised 2026-11-09, open | waiting for the owner |
+| S-2, S-4, S-5 (aliases), S-6, S-8 | blocked on a decision | open |
+| A-3, A-2/F-3, S-7, F-2 | Phase 2 | open |
+| F-1, F-4, F-5, F-6, F-10, F-11, F-12, F-9, F-8, F-7 | Phase 3 | open |
+| A-4c, A-4d, A-5 | Phase 4 | open |
