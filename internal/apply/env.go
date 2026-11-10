@@ -109,6 +109,9 @@ type FS interface {
 	Real(path string) string
 	// HasGroup reports whether a group exists on the host.
 	HasGroup(name string) bool
+	// WriteDurable replaces path with data so that a crash leaves the old or the new content, never a part: temp file in the same directory, fsync,
+	// rename, fsync of the directory (R-APPLY-55).
+	WriteDurable(path string, data []byte, mode uint32) error
 	// Lock takes the exclusive apply lock at path (R-APPLY-54); wait false returns *BusyError when it is held.
 	Lock(path string, wait bool) (release func(), err error)
 }
@@ -190,6 +193,37 @@ func (o OSFS) WriteTemp(dir string, data []byte, mode uint32) (string, error) {
 		name = strings.TrimPrefix(name, strings.TrimRight(o.Root, "/"))
 	}
 	return name, nil
+}
+
+// WriteDurable is the crash-safe replace of R-APPLY-55.
+func (o OSFS) WriteDurable(p string, data []byte, mode uint32) error {
+	real := o.Real(p)
+	dir := filepath.Dir(real)
+	f, err := os.CreateTemp(dir, ".dmz-dur-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	_, werr := f.Write(data)
+	var serr error
+	if werr == nil {
+		serr = f.Sync()
+	}
+	cerr := f.Close()
+	if err := errors.Join(werr, serr, cerr, os.Chmod(name, fs.FileMode(mode))); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, real); err != nil {
+		os.Remove(name)
+		return err
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
 }
 func (o OSFS) Rename(a, b string) error { return os.Rename(o.Real(a), o.Real(b)) }
 func (o OSFS) Remove(p string) error    { return os.Remove(o.Real(p)) }

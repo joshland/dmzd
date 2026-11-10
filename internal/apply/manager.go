@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -79,6 +80,7 @@ type Manager struct {
 	mu      sync.Mutex
 	timer   Stopper
 	pending *Pending
+	blocked string // why the apply routes are refused (R-APPLY-55); empty when they are not
 	input   *Input // the plan being applied, for the rollback's handlers
 }
 
@@ -102,6 +104,26 @@ func (m *Manager) Status() *Pending {
 	}
 	p := *m.pending
 	return &p
+}
+
+// BlockedError is the refusal of an apply while the state of an earlier one is unreadable (R-APPLY-55).
+type BlockedError struct{ Why string }
+
+func (e *BlockedError) Error() string {
+	return "apply is refused: " + e.Why + "; check the host, remove " + StateDir + "/pending.json and snapshot.json, and restart dmzd"
+}
+
+// SnapshotError is a snapshot that is missing or does not parse: the rollback it was for cannot happen.
+type SnapshotError struct{ Err error }
+
+func (e *SnapshotError) Error() string { return e.Err.Error() }
+func (e *SnapshotError) Unwrap() error { return e.Err }
+
+// Blocked returns why applies are refused after a corrupt state, or "" (R-APPLY-55).
+func (m *Manager) Blocked() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.blocked
 }
 
 // Load reads a pending apply from disk (after a restart of dmzd).
@@ -160,6 +182,11 @@ func (m *Manager) Apply(ctx context.Context, in Input, docDigest string, expecte
 	}
 	defer release()
 	m.mu.Lock()
+	if m.blocked != "" {
+		why := m.blocked
+		m.mu.Unlock()
+		return nil, nil, &BlockedError{why}
+	}
 	if m.pending != nil {
 		id := m.pending.ID
 		m.mu.Unlock()
@@ -241,9 +268,14 @@ func (m *Manager) expire(id string) error {
 }
 
 // RecoverAtBoot rolls back an apply that was pending when the box went down (Q-APPLY-3). Call it once at start.
+//
+// An unreadable pending record or snapshot (R-APPLY-55) is not an error that stops the daemon: it is logged, the apply routes are refused
+// (BlockedError, metric dmz_apply_state_corrupt, alert AL-APPLY-2) and the rest of dmzd runs, so a box that lost power in the middle of an
+// apply does not crash-loop.
 func (m *Manager) RecoverAtBoot(ctx context.Context) error {
 	if err := m.Load(); err != nil {
-		return err
+		m.block(err.Error())
+		return nil
 	}
 	m.mu.Lock()
 	p := m.pending
@@ -257,7 +289,20 @@ func (m *Manager) RecoverAtBoot(ctx context.Context) error {
 	}
 	defer release()
 	m.diagnostics(ctx, p.ID)
-	return m.rollback(ctx, "the box restarted before the apply was confirmed")
+	err = m.rollback(ctx, "the box restarted before the apply was confirmed")
+	var se *SnapshotError
+	if errors.As(err, &se) {
+		m.block(err.Error())
+		return nil
+	}
+	return err
+}
+
+func (m *Manager) block(why string) {
+	fmt.Fprintf(m.Out, "dmzd: the apply state is unusable, applies are refused: %s\n", why)
+	m.mu.Lock()
+	m.blocked = why
+	m.mu.Unlock()
 }
 
 func (m *Manager) persist(p *Pending, s *Snapshot) error {
@@ -268,11 +313,13 @@ func (m *Manager) persist(p *Pending, s *Snapshot) error {
 	if err != nil {
 		return err
 	}
-	if err := m.FS.WriteFile(m.snapshotPath(), sb, 0o600); err != nil {
+	// R-APPLY-55: the snapshot first, durably, then the pending record; a crash between the two leaves a snapshot nothing refers to, never a pending
+	// apply without its snapshot
+	if err := m.FS.WriteDurable(m.snapshotPath(), sb, 0o600); err != nil {
 		return err
 	}
 	pb, _ := json.Marshal(p)
-	return m.FS.WriteFile(m.pendingPath(), pb, 0o600)
+	return m.FS.WriteDurable(m.pendingPath(), pb, 0o600)
 }
 
 // snapshotPaths are the files the snapshot covers: the plan's files, everything an owned glob matches, and the files written outside the plan.
@@ -367,16 +414,23 @@ func (m *Manager) diagnostics(ctx context.Context, id string) {
 }
 
 // Rollback restores the snapshot of the pending apply now.
-func (m *Manager) Rollback(ctx context.Context, reason string) error { return m.rollback(ctx, reason) }
+func (m *Manager) Rollback(ctx context.Context, reason string) error {
+	release, err := m.FS.Lock(LockPath, false)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return m.rollback(ctx, reason)
+}
 
 func (m *Manager) rollback(ctx context.Context, reason string) error {
 	b, err := m.FS.ReadFile(m.snapshotPath())
 	if err != nil {
-		return fmt.Errorf("no snapshot to roll back to: %w", err)
+		return &SnapshotError{fmt.Errorf("no snapshot to roll back to: %w", err)}
 	}
 	var s Snapshot
 	if err := json.Unmarshal(b, &s); err != nil {
-		return fmt.Errorf("the snapshot is corrupt: %w", err)
+		return &SnapshotError{fmt.Errorf("the snapshot is corrupt: %w", err)}
 	}
 	fmt.Fprintf(m.Out, "rolling back: %s\n", reason)
 	notify := map[string]bool{}

@@ -133,10 +133,6 @@ func cmdServe(args []string, stderr *os.File) int {
 	mgr := apply.NewManager(apply.DefaultOptions(), apply.OSFS{}, apply.OSRunner{}, apply.RealClock{}, version.Version, stderr)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if err := mgr.Load(); err != nil {
-		fmt.Fprintf(stderr, "dmzd: %v\n", err)
-		return 1
-	}
 	if err := mgr.RecoverAtBoot(ctx); err != nil {
 		fmt.Fprintf(stderr, "dmzd: boot recovery: %v\n", err)
 		return 1

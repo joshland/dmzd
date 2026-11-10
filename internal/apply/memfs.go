@@ -39,6 +39,11 @@ func NewMemFS() *MemFS {
 
 func clean(p string) string { return path.Clean("/" + p) }
 
+// WriteDurable is WriteFile: the in-memory replace is atomic already; FailWrite still applies.
+func (m *MemFS) WriteDurable(p string, data []byte, mode uint32) error {
+	return m.WriteFile(p, data, mode)
+}
+
 func (m *MemFS) Real(p string) string   { return clean(p) }
 func (m *MemFS) HasGroup(n string) bool { return m.Groups[n] }
 

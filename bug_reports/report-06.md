@@ -27,7 +27,7 @@ The CLI goes through the socket when the daemon runs (R-APPLY-49).
 
 ## Fix and test
 
-Commit 1 (lock): `internal/apply/lock.go`, `Manager.Apply`, `Engine.Apply`, rollback paths; R-APPLY-54. Commits 2 and 3: see the plan, A-1.
+Commit 1 (lock): `internal/apply/lock.go`, `Manager.Apply`, `Engine.Apply`, rollback paths; R-APPLY-54. Commit 2 (1.32.3, durable state): `FS.WriteDurable`, `Manager.persist`, `BlockedError`, the metric and AL-APPLY-2; R-APPLY-55. Commit 3: see the plan, A-1.
 Rig: the apply, confirm, rollback block.
 
 ## Related decisions

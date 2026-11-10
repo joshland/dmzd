@@ -81,9 +81,18 @@ func ApplyExpiring(cur, _ *metrics.Snapshot) []Cond {
 	return nil
 }
 
+// ApplyStateCorrupt: the state of an earlier apply is unreadable, so applies are refused until an operator clears it (AL-APPLY-2, R-APPLY-55).
+func ApplyStateCorrupt(cur, _ *metrics.Snapshot) []Cond {
+	if v, ok := cur.Get("dmz_apply_state_corrupt"); ok && v > 0 {
+		return []Cond{{ID: "AL-APPLY-2", Subject: "apply", Class: Problem, Severity: "critical", Req: "R-APPLY-55",
+			Reason: "the state of an earlier apply is unreadable; applies are refused (see the dmzd journal for the file; remove pending.json and snapshot.json in /var/lib/dmz/apply and restart dmzd)"}}
+	}
+	return nil
+}
+
 // Standard is the rule set for a box whose WAN interface is wan.
 func Standard(wan string) []Rule {
-	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring}
+	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt}
 }
 
 func label(s metrics.Sample, k string) string {

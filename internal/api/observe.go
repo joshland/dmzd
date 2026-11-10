@@ -21,6 +21,7 @@ func (s *Service) Observe(run apply.Runner, root, node string) {
 	s.Alerts = &alerts.Engine{Node: node}
 	s.Metrics = &metrics.Source{Run: run, Root: root, Version: s.Version,
 		Pending: s.Mgr.Status,
+		Blocked: s.Mgr.Blocked,
 		Links: func() []string {
 			m, err := s.currentModel()
 			if err != nil {

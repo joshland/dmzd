@@ -26,13 +26,15 @@ func Handler(s *Service) http.Handler {
 		var ie *InvalidError
 		var stale *apply.StalePlanError
 		var pend *apply.PendingError
+		var busy *apply.BusyError
+		var blocked *apply.BlockedError
 		var off *SyncOffError
 		switch {
 		case errors.As(err, &ie):
 			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "errors": ie.Errors})
 		case errors.As(err, &off):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "sync_off": true})
-		case errors.As(err, &stale), errors.As(err, &pend):
+		case errors.As(err, &stale), errors.As(err, &pend), errors.As(err, &busy), errors.As(err, &blocked):
 			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
 		default:
 			reply(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -99,6 +101,9 @@ func Handler(s *Service) http.Handler {
 	})
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 		st := map[string]any{"version": s.Version, "pending": s.Mgr.Status()}
+		if why := s.Mgr.Blocked(); why != "" {
+			st["apply_blocked"] = why
+		}
 		if m, err := s.currentModel(); err == nil { // Q-CFG-4: the dangerous sysctl keys in effect
 			if d := sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts); len(d) > 0 {
 				st["sysctl_dangerous"] = d

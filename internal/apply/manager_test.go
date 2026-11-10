@@ -341,3 +341,66 @@ func TestApply_RAPPLY54_TheLockExcludesEngineAndManager(t *testing.T) {
 		r()
 	}
 }
+
+// failFS is a file system whose durable writes can be made to fail part-way (a power cut as far as the Manager can tell).
+type failDurableFS struct {
+	*MemFS
+	failOn string
+}
+
+func (f failDurableFS) WriteDurable(p string, data []byte, mode uint32) error {
+	if strings.HasSuffix(p, f.failOn) {
+		return errors.New("injected: power cut")
+	}
+	return f.MemFS.WriteDurable(p, data, mode)
+}
+
+// TestPersist_RAPPLY55_AFailedWriteLeavesNoPendingWithoutItsSnapshot: the snapshot is written before the pending record, and a failure refuses the apply.
+func TestPersist_RAPPLY55_AFailedWriteLeavesNoPendingWithoutItsSnapshot(t *testing.T) {
+	for _, failOn := range []string{"snapshot.json", "pending.json"} {
+		m, mem, _, _ := newMgr(t)
+		m.FS = failDurableFS{mem, failOn}
+		_, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "doc", nil, 0)
+		if err == nil || !strings.Contains(err.Error(), "injected") {
+			t.Fatalf("%s: %v", failOn, err)
+		}
+		if _, ok := mem.Content(StateDir + "/pending.json"); ok {
+			t.Errorf("%s: a pending record without a complete state", failOn)
+		}
+		if mem.nodes["/etc/systemd/network/10-dmz-lan.network"] != nil {
+			t.Errorf("%s: the engine ran after the state could not be written", failOn)
+		}
+		if m.Status() != nil {
+			t.Errorf("%s: pending in memory", failOn)
+		}
+	}
+}
+
+// TestRecoverAtBoot_RAPPLY55_CorruptStateBlocksApplyNotTheDaemon: a truncated snapshot or pending file gives a block, an alert metric and a refusal, no error and no panic.
+func TestRecoverAtBoot_RAPPLY55_CorruptStateBlocksApplyNotTheDaemon(t *testing.T) {
+	for _, c := range []struct{ name, pending, snapshot string }{
+		{"truncated snapshot", `{"id":"1","hash":"h"}`, `{"files":[{"pa`},
+		{"missing snapshot", `{"id":"1","hash":"h"}`, ""},
+		{"truncated pending", `{"id":"1","ha`, ""},
+	} {
+		m, fsys, _, _ := newMgr(t)
+		fsys.Put(StateDir+"/pending.json", c.pending, 0o600)
+		if c.snapshot != "" {
+			fsys.Put(StateDir+"/snapshot.json", c.snapshot, 0o600)
+		}
+		if err := m.RecoverAtBoot(context.Background()); err != nil {
+			t.Errorf("%s: boot recovery returned %v", c.name, err)
+		}
+		if m.Blocked() == "" {
+			t.Errorf("%s: not blocked", c.name)
+		}
+		var be *BlockedError
+		if _, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "doc", nil, 0); !errors.As(err, &be) {
+			t.Errorf("%s: apply: %v", c.name, err)
+		}
+	}
+	m, _, _, _ := newMgr(t) // no state at all: not blocked
+	if err := m.RecoverAtBoot(context.Background()); err != nil || m.Blocked() != "" {
+		t.Errorf("clean boot: %v %q", err, m.Blocked())
+	}
+}

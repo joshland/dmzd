@@ -65,6 +65,7 @@ type Source struct {
 	Links   func() []string       // interface names worth reporting (the configured ones)
 	Units   func() []string       // systemd units that should be active
 	Pending func() *apply.Pending // the apply that waits for its confirm
+	Blocked func() string         // why applies are refused after a corrupt apply state, "" when they are not (R-APPLY-55)
 	Now     func() time.Time
 }
 
@@ -156,6 +157,13 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		} else {
 			add("dmz_apply_pending", 0)
 		}
+	}
+	if s.Blocked != nil {
+		v := 0.0
+		if s.Blocked() != "" {
+			v = 1
+		}
+		add("dmz_apply_state_corrupt", v)
 	}
 	return sn
 }
@@ -261,5 +269,6 @@ var help = map[string]string{
 	"dmz_wg_peer_transmit_bytes_total":     "bytes sent to the WireGuard peer",
 	"dmz_apply_pending":                    "an apply waits for its confirm",
 	"dmz_apply_pending_seconds_left":       "seconds until the pending apply rolls back",
+	"dmz_apply_state_corrupt":              "1 when the state of an earlier apply is unreadable and applies are refused",
 	"dmz_alert_firing":                     "an alert is firing (1) or resolved (0)",
 }
