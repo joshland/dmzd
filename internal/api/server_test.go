@@ -3,6 +3,7 @@
 package api
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -204,5 +205,17 @@ func TestBodyLimit_RSEC35(t *testing.T) {
 	a.Middleware("root", Handler(s)).ServeHTTP(rec, big)
 	if rec.Code != 413 {
 		t.Errorf("audited route: %d", rec.Code)
+	}
+}
+
+// TestHarden_RSEC36: the API servers cut slow and idle clients and bound the headers.
+func TestHarden_RSEC36(t *testing.T) {
+	for name, srv := range map[string]*http.Server{"unix": Harden(&http.Server{}), "network": NetworkServer("127.0.0.1:0", tls.Certificate{}, &Tokens{}, &Audit{}, http.NotFoundHandler())} {
+		if srv.ReadHeaderTimeout <= 0 || srv.ReadTimeout <= 0 || srv.IdleTimeout <= 0 || srv.MaxHeaderBytes <= 0 || srv.MaxHeaderBytes > 1<<20 {
+			t.Errorf("%s: %v %v %v %d", name, srv.ReadHeaderTimeout, srv.ReadTimeout, srv.IdleTimeout, srv.MaxHeaderBytes)
+		}
+		if srv.WriteTimeout != 0 {
+			t.Errorf("%s: a WriteTimeout would cut a long apply", name)
+		}
 	}
 }

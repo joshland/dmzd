@@ -393,3 +393,39 @@ func TestSystem_KeaState(t *testing.T) {
 		t.Errorf("%q %v", st, ok)
 	}
 }
+
+// TestSyncChannel_RSEC36_ConnectionCap: with every slot taken by a silent connection, the next connection is closed unread; a freed slot serves again.
+func TestSyncChannel_RSEC36_ConnectionCap(t *testing.T) {
+	old := MaxSyncConns
+	MaxSyncConns = 2
+	t.Cleanup(func() { MaxSyncConns = old })
+	_, _, ln := guardOnLoopback(t)
+	var held []net.Conn
+	for i := 0; i < 2; i++ {
+		c, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, c) // sends nothing: the server waits for a request line
+		defer c.Close()
+	}
+	time.Sleep(100 * time.Millisecond) // the server has accepted both
+	c3, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c3.Close()
+	_ = c3.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := bufio.NewReader(c3).ReadByte(); err == nil || strings.Contains(err.Error(), "timeout") {
+		t.Fatalf("the third connection was served or kept open: %v", err)
+	}
+	held[0].Close()
+	time.Sleep(100 * time.Millisecond)
+	c4, _ := net.Dial("tcp", ln.Addr().String())
+	defer c4.Close()
+	c4.Write([]byte("GET /state HTTP/1.0\r\n\r\n"))
+	_ = c4.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if line, _ := bufio.NewReader(c4).ReadString('\n'); !strings.HasPrefix(line, "HTTP/1.0 403") {
+		t.Errorf("a freed slot did not serve: %q", line)
+	}
+}

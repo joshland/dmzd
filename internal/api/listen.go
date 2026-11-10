@@ -63,11 +63,21 @@ func EnsureCert(certPath, keyPath string, ip net.IP) (tls.Certificate, error) {
 	return tls.LoadX509KeyPair(certPath, keyPath)
 }
 
+// Harden sets the limits of R-SEC-36 on an API server: a client that sends its headers slowly, its body slowly or nothing at all, or that keeps an idle connection,
+// is cut. There is no WriteTimeout: an apply runs inside its request and may take minutes.
+func Harden(srv *http.Server) *http.Server {
+	srv.ReadHeaderTimeout = 10 * time.Second
+	srv.ReadTimeout = 60 * time.Second
+	srv.IdleTimeout = 2 * time.Minute
+	srv.MaxHeaderBytes = 64 << 10
+	return srv
+}
+
 // NetworkServer is the TLS listener: bearer tokens, then the audit log, then the handler.
 func NetworkServer(addr string, cert tls.Certificate, tokens *Tokens, audit *Audit, h http.Handler) *http.Server {
-	return &http.Server{
+	return Harden(&http.Server{
 		Addr:      addr,
 		Handler:   audit.Middleware("", RequireToken(tokens, h)),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
-	}
+	})
 }

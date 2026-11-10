@@ -158,7 +158,7 @@ func cmdServe(args []string, stderr *os.File) int {
 	audit := &api.Audit{Path: *auditFile}
 	_ = os.MkdirAll(filepath.Dir(*auditFile), 0o750)
 	go svc.SyncKeysAtStart(context.Background()) // Q-HA-8: a backup takes the primary's tunnel keys when its API starts (silent on every other node)
-	srv := &http.Server{Handler: audit.Middleware("root(socket)", api.Handler(svc))}
+	srv := api.Harden(&http.Server{Handler: audit.Middleware("root(socket)", api.Handler(svc))})
 	go func() { <-ctx.Done(); _ = srv.Shutdown(context.Background()) }()
 	if lnIP != nil {
 		cert, err := api.EnsureCert(*certFile, *keyFile, lnIP)

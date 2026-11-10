@@ -18,13 +18,21 @@ import (
 
 // syncServer serves the sync channel (11.10.1) on one listener: HTTP/1.0, one request per connection, the checks are ha.Serve's.
 type syncServer struct {
-	ln net.Listener
-	g  *ha.Guard
-	wg sync.WaitGroup
+	ln   net.Listener
+	g    *ha.Guard
+	wg   sync.WaitGroup
+	slot chan struct{} // the connection cap (R-SEC-36)
 }
 
+// MaxSyncConns is how many connections the sync channel serves at once (R-SEC-36). The peer opens one at a time, one request per connection; the cap
+// keeps a flood on the HA link from costing a goroutine and a socket each. Over it, a connection is closed without being read.
+var MaxSyncConns = 16
+
+// maxSyncHeader is the most a request may spend on its request line and headers.
+const maxSyncHeader = 64 << 10
+
 func serveSync(ln net.Listener, g *ha.Guard) *syncServer {
-	s := &syncServer{ln: ln, g: g}
+	s := &syncServer{ln: ln, g: g, slot: make(chan struct{}, MaxSyncConns)}
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -33,8 +41,14 @@ func serveSync(ln net.Listener, g *ha.Guard) *syncServer {
 			if err != nil {
 				return
 			}
+			select {
+			case s.slot <- struct{}{}:
+			default:
+				_ = c.Close() // over the cap
+				continue
+			}
 			s.wg.Add(1)
-			go func() { defer s.wg.Done(); s.conn(c) }()
+			go func() { defer s.wg.Done(); defer func() { <-s.slot }(); s.conn(c) }()
 		}
 	}()
 	return s
@@ -48,7 +62,7 @@ func (s *syncServer) close() {
 func (s *syncServer) conn(c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	req, err := http.ReadRequest(bufio.NewReader(c))
+	req, err := http.ReadRequest(bufio.NewReader(io.LimitReader(c, maxSyncHeader+ha.MaxBody)))
 	if err != nil {
 		return
 	}
