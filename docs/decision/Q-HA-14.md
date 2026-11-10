@@ -33,8 +33,10 @@ So the decision waits for the inventory and the failure handling in [overlay-dep
 
 - [Q-HA-17](Q-HA-17.md) put the overlay in every HA pair, classic VIP pairs included, with Kea HA and conntrackd on the inner addresses. So this record's direction (inner addresses) now applies to every pair.
 - [Q-HA-18](Q-HA-18.md) made the guard the single HA authority. That fits overlay-dependencies.md's Kea option (a): the guard keeps the standby's Kea from taking over while it hears the peer on a native path.
+- Owner (2026-11-10), verbatim: "q-ha-14: confirm option a". **Kea: option (a) is decided.** The guard (Q-HA-18) gates the standby's Kea takeover: while the
+  guard hears the peer on any native path, the standby's Kea is held from partner-down (Kea `ha-maintenance` or its auto-failover settings driven by the guard).
+  The peer URL uses the inner overlay addresses in every pair. Rig: cut only the overlay port and assert that exactly one DHCP server answers.
 - Remaining for the owner:
-  - Confirm option (a) for Kea.
   - Decide whether `overlay: false` survives. Proposed: refused for HA pairs after one deprecation release, because an opted-out pair brings the unauthenticated tcp 8000 and udp 3780 back. This replaces the earlier proposal to keep it as the documented fall-back.
 
 ## Actions
