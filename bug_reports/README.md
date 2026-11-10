@@ -1,14 +1,14 @@
 # Bug reports
 
-Defects found in the formula while building dmzd (the Go rebuild, `../dmzd`). One file per defect: `report-NN.md`, numbered in the order found.
-The same files, byte for byte, live in `../dmzd/bug_reports/` so that the two repositories stay in step; change one, change the other.
+Defects found in dmzd, one file per defect: `report-NN.md`, numbered in the order found (the next free number is the one after the last row below). A defect is a
+behaviour that contradicts the spec, a crash, or a security finding; a gap in the spec is a decision record instead (`docs/decision/`).
 
-A defect is fixed **in the formula first**, with its own test and, where output changes, a golden change (dmzd Q-PAR-1, Q-SCOPE-2); dmzd then
-syncs `reference/`. Until then dmzd reproduces the pinned behaviour, or handles the input safely where the formula crashes, and says which in
-its report.
+A defect is fixed in this repository, in the commit that carries its test. The report is written first and says which requirement is broken or new (`R-<AREA>-n`), the
+tests that prove the fix, and, where output changes, the golden and the DEVIATIONS row. Reports 01 to 03 were found while the Go rebuild was compared with the formula it
+grew from; that formula is deprecated and nothing is fixed there any more, so those three keep their text as history.
 
-Each report has: Status, Found, Area, Requirements, What happens, Expected, Reproduction, Where in the code, Fix and test, dmzd meanwhile,
-Related decisions.
+Each report has: Status, Found, Area, Requirements, Severity, What happens, Expected, Reproduction, Where in the code, Fix and test, Related decisions.
+Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig block has run on the fix) or `fixed`.
 
 | Report | Title | Status |
 |---|---|---|
