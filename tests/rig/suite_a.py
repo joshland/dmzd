@@ -1614,7 +1614,7 @@ def _raw_identifiers(node):
         links = []
     for l in links:
         m = (l.get("address") or "").lower()
-        if m and m != "00:00:00:00:00:00" and not int(m[:2], 16) & 1:
+        if re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", m) and m != "00:00:00:00:00:00" and not int(m[:2], 16) & 1:   # sit0 and tunnels have an IP as "address"
             macs.add(m)
         for a in l.get("addr_info", []):
             ip = ipaddress.ip_address(a["local"])
