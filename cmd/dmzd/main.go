@@ -57,6 +57,15 @@ func run(args []string, stdout, stderr *os.File) int {
 	return 2
 }
 
+// serveOptions are the daemon's apply options: the defaults of R-APPLY-2, with the switches dmzd serve offers.
+func serveOptions(noResolvConf bool) apply.Options {
+	o := apply.DefaultOptions()
+	if noResolvConf {
+		o.ManageResolvConf = false
+	}
+	return o
+}
+
 // cmdRender writes the rendered files of a config and plan.json into DIR in the golden layout (the install path with "/" written as "__").
 func cmdRender(args []string, stderr *os.File) int {
 	fs := flag.NewFlagSet("render", flag.ContinueOnError)
@@ -114,6 +123,7 @@ func cmdServe(args []string, stderr *os.File) int {
 	tokenFile := fs.String("tokens", "/etc/dmz/api-tokens.json", "the token file (see dmzd token)")
 	certFile := fs.String("cert", "/etc/dmz/api.crt", "the TLS certificate of the network listener (a self-signed one is made when missing)")
 	keyFile := fs.String("key", "/etc/dmz/api.key", "its private key")
+	noResolv := fs.Bool("no-resolv-conf", false, "leave /etc/resolv.conf alone (a harness or an operator who keeps it by hand; dmz_manage_resolv_conf=false, R-APPLY-2)")
 	auditFile := fs.String("audit", "/var/log/dmz/api-audit.log", "the audit log of plans, applies, confirms and rollbacks")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -130,7 +140,7 @@ func cmdServe(args []string, stderr *os.File) int {
 		}
 		lnIP = ip
 	}
-	mgr := apply.NewManager(apply.DefaultOptions(), apply.OSFS{}, apply.OSRunner{}, apply.RealClock{}, version.Version, stderr)
+	mgr := apply.NewManager(serveOptions(*noResolv), apply.OSFS{}, apply.OSRunner{}, apply.RealClock{}, version.Version, stderr)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := mgr.RecoverAtBoot(ctx); err != nil {

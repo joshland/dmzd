@@ -1556,9 +1556,27 @@ def b_daemon_path(ctx):
     name = f"apdp.{i['domain']}"
     addr = "192.0.2.77"
     cfg = lambda: open(d.cfg_path).read()
-    L.sh("systemctl start dmzd")
+    # the rig nodes run no dmzd service: this block starts the daemon from the staged binaries, leaving resolv.conf alone as the rig's other applies do,
+    # and stops it at the end (a daemon left running would hold the apply lock against the in-process blocks that follow)
+    import subprocess
+    if os.path.exists("/run/dmz/dmzd.sock"):
+        L.sh("pkill -x dmzd; rm -f /run/dmz/dmzd.sock")
+    daemon = subprocess.Popen([os.path.join(L.HOME_DIR, "bin", "dmzd"), "serve", "--no-resolv-conf", "--config", d.cfg_path], cwd=L.HOME_DIR, env=L.rig_env(),
+                              stdout=subprocess.DEVNULL, stderr=open("/tmp/dmzd-ap.log", "w"))
+    try:
+        _daemon_path_checks(ctx, t, d, name, addr, cfg)
+    finally:
+        daemon.terminate()
+        try:
+            daemon.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            daemon.kill()
+        L.sh("rm -f /run/dmz/dmzd.sock")
+
+
+def _daemon_path_checks(ctx, t, d, name, addr, cfg):
     up = L.eventually(lambda: os.path.exists("/run/dmz/dmzd.sock"), within=20, every=1)
-    t.rec("AP.daemon", "PASS" if up else "FAIL", "dmzd is running and has its socket" if up else "no /run/dmz/dmzd.sock: the daemon path cannot be tested")
+    t.rec("AP.daemon", "PASS" if up else "FAIL", "dmzd serve is running and has its socket" if up else "no /run/dmz/dmzd.sock after `dmzd serve`: the daemon path cannot be tested (/tmp/dmzd-ap.log)")
     if not up:
         return
     add = ["dns", "override", "host", "add", name, addr]

@@ -19,7 +19,7 @@ link's virtual devices (with `--force-network`); its exit status is the apply's.
 The engine runs on the local host as root. Other callers: every `dmzctl` config edit runs it without
 options after writing `gateway.yml` (unless `--no-apply`); `dmzctl vpn key rotate` runs it with `--tags vpn` (13-cli).
 
-**R-APPLY-2** (built) Role switches. The defaults are the contract; the others exist for tests and operators.
+**R-APPLY-2** (built; TestServeOptions_RAPPLY2) Role switches. The defaults are the contract; the others exist for tests and operators. The daemon has one of them as a flag: `dmzd serve --no-resolv-conf` is `dmz_manage_resolv_conf=false` (the rig starts the daemon this way, so a daemon-path apply leaves the node's resolver alone).
 
 | Switch | Default | Effect when not default |
 |---|---|---|
