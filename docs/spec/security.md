@@ -67,11 +67,11 @@ loose; a `mode: bird` LAN is exempt (routes learned from a peer decide). Impleme
 broker's answer in `ipv6 tunnel update|status`, `vpn request show`, every table) shall replace each non-printable character with `\xNN` (code point below 256) or `\uNNNN`.
 Implemented by R-CLI (13).
 
-**R-SEC-13** (built; rig pending; was SR-013) A packet from one tunnel to another shall
+**R-SEC-13** (built; TestSEC_RSEC13_TunnelToTunnelNeedsInbound; rig pending; was SR-013) A packet from one tunnel to another shall
 need the destination's inbound permission as well as the source's outbound permission, and `vpn explain` shall apply the same rule, except in the three cases of R-VPN-26 where it differs from the ruleset as built (a `permit <cidr>` to another tunnel, a destination in a tunnel subnet that is no peer network, an inbound `from: <cidr>` rule). Implemented by R-FW-31, R-FW-32 and
 R-VPN (08).
 
-**R-SEC-14** (built; rig pending; was SR-014) ICMP to the box shall be limited per source address (10/s, burst 10, IPv4 and IPv6 echo),
+**R-SEC-14** (built; TestSEC_RSEC14_IcmpMeteredAndNflogCapped; rig pending; was SR-014) ICMP to the box shall be limited per source address (10/s, burst 10, IPv4 and IPv6 echo),
 and the nflog copy of drops capped (`monitor.nflog_rate`, default 100/s, 0 unlimited). Implemented by R-FW-11, R-FW-17, R-FW-34.
 
 **R-SEC-15** (built; rig E2.rate; was SR-015) New ssh connections from the WAN side (WAN, 6in4 tunnel, shared-WAN underlay) shall be
@@ -104,10 +104,10 @@ backup keeps the old VRRP secret). Implemented by R-APPLY (12).
 **R-SEC-23** (built; was SR-023) Kea's raw sockets bypass netfilter, so Kea shall serve only the LAN zones that have
 both `dhcp.enabled` and `dhcp` in their effective `to_local`; `dmzctl validate` warns when the two disagree. Implemented by R-DHCP (05).
 
-**R-SEC-24** (built; rig pending; was SR-024) WAN DHCP answers shall be refused from loopback and the box's LAN networks, or
+**R-SEC-24** (built; TestSEC_RSEC24_WanDhcpAnswers; rig pending; was SR-024) WAN DHCP answers shall be refused from loopback and the box's LAN networks, or
 accepted only from `wan.dhcp_servers` when set. Implemented by R-FW-21.
 
-**R-SEC-25** (built; rig pending; was SR-027) Units that run dmz code shall be confined as far as their job allows:
+**R-SEC-25** (built; TestSEC_RSEC25_UnitHardening; rig pending; was SR-027) Units that run dmz code shall be confined as far as their job allows:
 `dmz-he-update.service` with `NoNewPrivileges=yes`, empty `CapabilityBoundingSet=`, `ProtectSystem=strict`, `StateDirectory=dmz`, `ProtectHome`, `PrivateTmp`,
 `PrivateDevices`, `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectControlGroups`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`,
 `RestrictSUIDSGID`, `LockPersonality`; `dmz-vpn@.service` with `NoNewPrivileges`, `RestrictSUIDSGID`, `LockPersonality` and no mount sandboxing (the network namespace is

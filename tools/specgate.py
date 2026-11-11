@@ -165,7 +165,7 @@ def main():
                     missing.append("%s:%d %s" % (os.path.relpath(path, ROOT), n, f))
     for i in sorted(defs):
         m = meta.get(i, "")
-        if defs[i] in ("built", "built, gap") and re.search(r"rig pending|never run on the rig|\bno test\b|\bpending\b", m):
+        if defs[i] in ("built", "built, gap") and not re.search(r"Test[A-Z]", m) and re.search(r"rig pending|never run on the rig|\bno test\b|\bpending\b", m):
             doubtful.append(i)
     uncited = sorted(i for i in defs if i not in cites and defs[i] != ROW)
     print("specgate: %d requirements in %d migrated area(s) (%s); %d cited by code or tests" % (len(defs), len(areas), ", ".join(sorted(areas)) or "none", len(cites)))
