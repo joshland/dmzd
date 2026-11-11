@@ -2,9 +2,8 @@
 
 Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
-Status: as built 2026-10-27 (`dmz/schema.py`, `dmz/advice.py`, `dmz/ctl/core.py`, `roles/dmz/tasks/render.yml`). Evidence for every catalogue row: the error golden
-named in its Case column (`tests/golden_errors/<case>.yml` in, `tests/golden_errors/<case>.errors` out; `tests/test_golden_errors.py`, regenerate with
-`UPDATE_GOLDEN=1 python -m unittest tests.test_golden_errors`). Every row of section 3 is built and exercised by at least one case. The keys themselves (types,
+Status: as built 2026-10-27. Evidence for every catalogue row: the error golden
+named in its Case column (`reference/golden_errors/<case>.yml` in, `reference/golden_errors/<case>.errors` out; TestGoldenErrors in `internal/golden`). Every row of section 3 is built and exercised by at least one case. The keys themselves (types,
 defaults, meaning) are in [config.md](config.md); this file is only about what is refused and how it is reported.
 
 ## 1. The contract

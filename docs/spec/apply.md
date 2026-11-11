@@ -16,7 +16,7 @@ Paths are as on the host; dmzd prefixes every path it writes or stats with `dmz_
 **R-APPLY-1** (built) `dmzctl apply [--check] [--tags T] [--force-network]` shall run the apply engine
 in check mode and with diffs (with `--check`), restricted to the tags T (with `--tags`), and allowing the drop of the management
 link's virtual devices (with `--force-network`); its exit status is the apply's.
-The play runs on `localhost`, `connection: local`, `become: true`, with facts. Other callers: every `dmzctl` config edit runs it without
+The engine runs on the local host as root. Other callers: every `dmzctl` config edit runs it without
 options after writing `gateway.yml` (unless `--no-apply`); `dmzctl vpn key rotate` runs it with `--tags vpn` (13-cli).
 
 **R-APPLY-2** (built) Role switches. The defaults are the contract; the others exist for tests and operators.

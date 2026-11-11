@@ -4,7 +4,6 @@
 As built (was SPEC 4.10). dmzd keeps what an operator needs to troubleshoot **now** on the box: recent drops, rule counters, live conntrack (with byte counts and
 times in monitor mode), DHCP lease history, the DNS query history of the zones that ask for it, VPN handshakes and traffic, and the HA state. Everything goes to the systemd
 journal or to kernel interfaces; nothing is shipped off the box by dmzd.
-`dmz/render/dnsdist.py`, `dmz/ctl/conn.py`, `dmz/ctl/monitor.py`, `dmz/ctl/dns.py`, `dmz/ctl/dhcp.py`.
 
 Related: the ruleset in [firewall.md](firewall.md); the query-log lines in [dns.md](dns.md) R-DNS-17; the commands' options and output in
 [cli.md](cli.md); the shared-WAN guard's journal lines in [shared-wan.md](shared-wan.md) 11.10.7 and 11.10.8; paths in [paths.md](paths.md).
@@ -107,7 +106,7 @@ configuration. `tools/alloy-add.sh` is an operator tool for the **test rig** onl
 its own file `dmz-rig.alloy` in a configuration directory) to Grafana Alloy's configuration that ships the whole systemd journal (kernel lines, so `dmz-drop:`, included) and
 the rig's own log files to the rig's Loki (default `http://10.77.1.250:3100`) with the labels `rig="dmz"`, `host`, `role` (`dut` | `client` | `wan`), `job`, `unit`, `level`;
 plus a systemd drop-in that gives Alloy low CPU, IO and memory priority, `--disable-reporting`, and the `systemd-journal` group. It can install upstream's release binary
-(checked against SHA256SUMS; the Arch package lacks journal support), `--status` checks it, `--remove --apply` takes it out again. Tested by tests/test_alloy_add.py. dmzd does
+(checked against SHA256SUMS; the Arch package lacks journal support), `--status` checks it, `--remove --apply` takes it out again. Tested by `tools/alloy-add.sh --status` on the rig nodes. dmzd does
 not implement it.
 
 ## Deviations from earlier documents

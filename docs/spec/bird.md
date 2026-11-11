@@ -99,4 +99,4 @@ Note to R-BGP-9: in a **schema 2** document HA with `wan.mode: bird` is refused 
 - SPEC 4.1 says a bird WAN gets `[Network] IPv4Forwarding=yes`; the WAN network file has no such line (golden `gateway-bird-ha`); forwarding is the sysctl's
   ([network.md](network.md)).
 - The older claim "VRRP gates which node's bird announces" for a bird WAN holds only for `dmz_*` protocols (R-BGP-8).
-- `dmz/render/__init__.py` HANDLERS maps `reload bird` to `systemctl reload bird`; the role's handler, which is what runs, uses `reload-or-restart`.
+- The `reload bird` handler runs `systemctl reload-or-restart bird`.

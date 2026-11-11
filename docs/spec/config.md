@@ -2,7 +2,7 @@
 
 Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
 
-Status: written 2026-10-27 from `dmz/schema.py` (what is accepted), `dmz/model.py` (`resolve`: defaults and derived values), `dmz/paths.py`, and the
+Status: written 2026-10-27 (what is accepted, the defaults and derived values of `internal/model` `resolve`, the paths) and kept to the
 examples. The JSON Schema of the same input is [gateway.schema.json](../../reference/gateway.schema.json).
 Validation rules that relate keys to each other, and every error text, are in the validation area (R-VAL); what a key *does* is in
 the feature file named in each table. This file says which keys exist, their types, allowed values and defaults, and every name or value
@@ -466,9 +466,7 @@ SNAT `from` as a strict NET4.
 
 **R-CFG-46** (built) [gateway.schema.json](../../reference/gateway.schema.json) (JSON Schema 2020-12) is part of this contract for key
 sets, types, enums, simple ranges, patterns and defaults. It is stricter than the config reader in one point only: null (R-CFG-3; non-string scalars
-are refused by both since report-01, R-CFG-4). `tests/test_json_schema.py` checks that every example validates under both, that structural negatives fail under both, that an extra
-key at any mapping of any example is refused by both or by neither, and that the JSON Schema's key sets, enums and patterns equal
-`dmz/schema.py`'s constants.
+are refused by both since report-01, R-CFG-4). `TestExamplesValidate_RCFG46` and `TestSchemaRefuses_RCFG46` (`internal/config`) check that every example validates under the schema and that structural negatives fail under it; the validator's key sets (R-VAL-6) are checked against the examples by TestExamplesValid_RVAL1.
 
 ## 5. Constants
 

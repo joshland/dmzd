@@ -164,14 +164,14 @@ tunnel device is in the WAN group (`wan_to_local` services on it, `lan -> wan` f
   `network-online.target systemd-networkd.service`, confined (SR-027: no capabilities, `ProtectSystem=strict`, `StateDirectory=dmz`, address families
   `AF_INET AF_INET6 AF_UNIX AF_NETLINK`, ...). Exact bytes: golden.
 - `/etc/systemd/system/dmz-he-update.timer` (notify `daemon-reload`): `OnBootSec=1min`, `OnUnitActiveSec=5min`, `AccuracySec=10s`, `WantedBy=timers.target`;
-  `dmz-he-update.timer` enabled and started. With HA (Q-V6-2; golden gateway-ha-6in4 `plan.json`, tests/test_ha_ipv6.py `test_the_update_timer_follows_the_master`) it is
+  `dmz-he-update.timer` enabled and started. With HA (Q-V6-2; golden gateway-ha-6in4 `plan.json`, TestHE_RHE5_UpdateFilesAndUnits) it is
   not enabled and not started by the apply (plan: `enabled` false, `state` stopped): `ipv6.sh` starts it on MASTER and stops it on BACKUP, FAULT and STOP (R-V6-12), so
   only the master updates the broker.
 The three paths are always owned (removed when the tunnel or `update` goes). `update` is required when the WAN is DHCP and `local_ipv4` is `auto`.
 
 **R-HE-6** (built; rig V.T5, `V6.broker`) `dmzctl ipv6 tunnel update [--if-changed]`:
 1. No tunnel configured: error `no 6in4 tunnel configured (wan.ipv6.mode: tunnel)`; no `update` block: `wan.ipv6.tunnel.update is not configured`.
-1a. With HA (Q-V6-2; tests/test_tunnel6.py `test_ha_update_refuses_on_a_node_that_is_not_the_master`): when `/run/dmz/ha.state` (R-HA-10) is not `MASTER` (or is missing),
+1a. With HA (Q-V6-2; TestUpdateHA_RHE6): when `/run/dmz/ha.state` (R-HA-10) is not `MASTER` (or is missing),
    print `this node is not the HA master (state <STATE|unknown>); the broker is updated by the master only` on stdout, exit 0, no request, no state written.
 2. *ip* = with HA and `ha.vip.wan` the WAN VIP's address (no prefix length); else the first global-scope IPv4 address on the WAN device, else the static WAN address;
    none: exit 1, `the WAN <wan> has no IPv4 address yet`.
@@ -180,8 +180,7 @@ The three paths are always owned (removed when the tunnel or `update` goes). `up
    `ip tunnel change he-<wan> local <ip>`; failure: exit 1, `cannot re-point he-<wan> to <ip>: <stderr>`.
 5. Read the password: the first line, stripped, of `password_file`, opened without following a symlink; refused when owned by another uid than root (or the caller),
    when any group/other mode bit is set (`... mode <mmmm>; it must be 0600 (nobody else may read it)`), or when empty. The password never appears in output, state or logs.
-6. `GET <url>?hostname=<tunnel_id>` (with HA and `ha.vip.wan`: `&myip=<VIP address>`, so the broker never learns a node's own address; tests/test_tunnel6.py
-   `test_ha_update_carries_myip_with_the_wan_vip`) with HTTP basic auth, `User-Agent: dmzd`, timeout 20 s, certificate verified with the system trust store, **https only**
+6. `GET <url>?hostname=<tunnel_id>` (with HA and `ha.vip.wan`: `&myip=<VIP address>`, so the broker never learns a node's own address; TestUpdateHA_RHE6) with HTTP basic auth, `User-Agent: dmzd`, timeout 20 s, certificate verified with the system trust store, **https only**
    (`the update URL must be https://`, also refused by validation), **redirects never followed** (SR-002: the Authorization header must not travel), at most 512 bytes read.
    HTTP error: `the broker answered HTTP <code>`; network error: `cannot reach the broker: <reason>`.
 7. Success when the first word of the answer, lower-cased, is `good` or `nochg`. Write the state file `/var/lib/dmz/he-update.json`:

@@ -19,18 +19,17 @@ against `--help`. No golden covers CLI output; the formats below are the contrac
 |---|---|
 | `DMZ_CONFIG` | path of `gateway.yml` (default `/etc/dmz/gateway.yml`); `dmzctl -c/--config FILE` overrides it for one command |
 | `DMZ_ROOT` | prefix for the paths the tools read and write (`/etc/dmz/gateway.yml` becomes `$DMZ_ROOT/etc/dmz/gateway.yml`; also `/etc/dmz/wg`, `/var/lib/dmz/vpn/requests`, `/var/lib/dmz/he-update.json`, `/run/dmz/*`, the Kea socket, `/proc/sys/net/netfilter/*`, `/etc/dmz/vpn` for `dmz-vpn --state-dir`); for tests and dry runs. Not applied to: the dnsdist data/lease files and console client (`/etc/dmz/dns-*.lua`), `dmz-setup --output`, `vpn ns`/`status` commands that call `ip`/`wg` |
-| `DMZ_HOME` | directory holding `site.yml` and `inventory.ini` for `dmzctl apply` (search order: `DMZ_HOME`, the source checkout `<lib>/..`, `/usr/share/dmz`; none: `cannot find site.yml (set DMZ_HOME)`) |
 | `SHELL` | `dmzctl vpn ns shell` (default `/bin/sh`) |
 | `XDG_CONFIG_HOME` | `dmz-client` state directory for a non-root user |
 | `NOTIFY_SOCKET` | `dmz-ha-guard` readiness (`READY=1`) |
 
-**R-CLI-3** (built; bin/dmzctl:39-54) `dmzctl` exit status:
+**R-CLI-3** (built) `dmzctl` exit status:
 
 | Status | When |
 |---|---|
 | 0 | success; also a closed stdout pipe (`dmzctl ... | head`) |
 | 1 | a user error: `dmzctl: <message>` on stderr, no traceback; a rejected config edit; a command-specific failure noted below |
-| 2 | usage error (argparse, usage on stderr); `dmzctl` or a command group without a subcommand prints its help on stdout and exits 2 |
+| 2 | usage error (usage on stderr); `dmzctl` or a command group without a subcommand prints its help on stdout and exits 2 |
 | 3 | `dmzctl vpn explain` verdict DENY |
 | 130 | interrupted (Ctrl-C) |
 | other | passed through: `apply` (the apply engine's status), `vpn ping`/`trace` (the tool's status) |
@@ -146,7 +145,7 @@ warnings). Exit 0.
 network-force switch as given; the exit status is the apply's. `dmzctl confirm` confirms the apply that waits (R-APPLY-53). Tags: `network,firewall,dhcp,dns,vpn,ha,bird`. The apply engine is [apply.md](apply.md).
 
 **R-CLI-17** (built) `dmzctl setup [ARGS...]` runs `dmz-setup` (13.12) in-process with ARGS. Options for dmz-setup must follow `--`
-(`dmzctl setup -- --validate FILE`); without it argparse rejects them (exit 2).
+(`dmzctl setup -- --validate FILE`); without it they are rejected as a usage error (exit 2).
 
 ## 13.5 `dmzctl status`
 
