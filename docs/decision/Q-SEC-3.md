@@ -1,9 +1,9 @@
 ---
 id: Q-SEC-3
 title: "Where do the confined secret files live, and who moves the goldens?"
-status: open
+status: decided
 raised: 2026-11-10
-decided:
+decided: 2026-11-11
 decider: owner
 blocks: [S-2 (path confinement; docs/REMEDIATION_PLAN.md)]
 spec: [security.md, validation.md, config.md]
@@ -39,10 +39,14 @@ A. The directory is a boundary the installer can set to mode 0700, and it is wha
 
 ## Decision
 
-Not decided.
+Owner (2026-11-11), verbatim: "q-sec-3: I like options a.  If there is  migration script, it should move files during installation"
+
+Option A. The secret files move to per-kind directories (`/etc/dmz/ha/`, `/etc/dmz/peer/`, `/etc/dmz/he/`, `/etc/dmz/ospf/`, mode 0700). The package ships a migration
+that moves the existing files during installation and upgrade (and rewrites the paths in `/etc/dmz/gateway.yml`), so an existing install keeps working.
 
 ## Actions
 
-- [ ] The owner picks A, B or C.
+- [x] The owner picked A (2026-11-11).
 - [ ] (A, C) The owner edits `reference/` for the new paths (sed over `reference/examples`, `reference/golden`, `reference/golden_errors`) or lets a session do it.
 - [ ] Then S-2's confinement (R-SEC-39) is built; the rest of S-2 (the `admin` scope, the peer scope for key export) does not wait.
+- [ ] Migration at package install/upgrade (`dmzctl secrets migrate`, run from the package scriptlets): move, keep mode and owner, rewrite gateway.yml, idempotent.
