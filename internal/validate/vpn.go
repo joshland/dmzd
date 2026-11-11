@@ -201,14 +201,14 @@ func (r *run) checkVPN(raw any) {
 				}
 				r.unknown(pp, pr, peerKeys)
 				pn := get(pr, "name")
-				if !truthy(pn) || !matchStr(reHostname, pn) {
+				if !truthy(pn) || !matchHost(reHostname, pn) {
 					r.err(pp+".name", "required, lowercase letters/digits/hyphens")
 				} else {
 					pp = fmt.Sprintf("%s.peers[%s]", tp, pystr(pn))
-					if prev, dup := peerNames[pyrepr(pn)]; dup {
+					if prev, dup := peerNames[pyrepr(pystr(pn))]; dup {
 						r.err(pp+".name", "already used in tunnel "+prev)
 					}
-					peerNames[pyrepr(pn)] = tname
+					peerNames[pyrepr(pystr(pn))] = tname
 				}
 				if get(pr, "public_key") == nil {
 					r.err(pp+".public_key", "required")

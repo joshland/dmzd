@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -325,4 +326,24 @@ func windowMatch(v any) []string {
 		return nil
 	}
 	return reWindow.FindStringSubmatch(s)
+}
+
+// hostLabel is the text of a hostname-like value: a string, or a non-negative YAML integer as its decimal string (Q-CFG-8; an integer is a
+// valid hostname). It does not check the label shape.
+func hostLabel(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case int64:
+		if x >= 0 {
+			return strconv.FormatInt(x, 10), true
+		}
+	}
+	return "", false
+}
+
+// matchHost is matchStr for a hostname-like key (Q-CFG-8): an integer is its decimal string.
+func matchHost(re *regexp.Regexp, v any) bool {
+	s, ok := hostLabel(v)
+	return ok && re.MatchString(s)
 }

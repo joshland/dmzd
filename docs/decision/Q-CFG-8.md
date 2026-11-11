@@ -34,4 +34,4 @@ B, for YAML integers written in plain decimal only (no leading zero, no sign, no
 
 Owner (2026-11-10), verbatim: "I think that integers are valid hostname componentes, and even whole shortnames, therefore we have t support it."
 
-Integers are valid hostnames and hostname labels and shall be supported. The details above (plain decimal only; which keys; octal and hex) are the recommendation and still to be confirmed. Code, the JSON Schema and three golden_errors cases change once the owner extends the golden rule to those files.
+Integers are valid hostnames and hostname labels and shall be supported. Implemented as recommended with one change: the loader has already turned `007` into the integer 7 (YAML 1.1), so a leading zero cannot be told apart and the spec says to quote such a name. Owner (2026-11-10), verbatim: "Yes, for documented clear reasons driven by decisions you have permission to edit the entire reference library." (the golden-change rule in CLAUDE.md extended to all of `reference/` for decision-driven changes).
