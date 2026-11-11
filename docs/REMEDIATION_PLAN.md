@@ -248,10 +248,33 @@ Recorded so they are not raised again without new reasons:
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
 | Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
 | Q-HA-14 | Kea (a) decided 2026-11-10 | left: whether `overlay: false` survives |
-| S-2 | part done in 1.33.1 (the `admin` scope for protected keys, R-SEC-39; the `peer` scope for key export, R-SEC-40; key export audited) | done in 1.33.6: the `*_file` path confinement (R-SEC-41, Q-SEC-3 = A) and `dmzctl secret migrate` run by the package scriptlets; left: the owner runs the `reference/` edit (42 files), then S-2 is closed |
+| S-2 | part done in 1.33.1 (the `admin` scope for protected keys, R-SEC-39; the `peer` scope for key export, R-SEC-40; key export audited) | done in 1.33.6: the `*_file` path confinement (R-SEC-41, Q-SEC-3 = A) and `dmzctl secret migrate` run by the package scriptlets; the `reference/` edit was done by the owner (41 files), committed in 295414d; left: a rig block for `dmzctl secret migrate` through a package upgrade, and a note that peer-sync tokens minted at `apply` scope must be recreated as `peer` |
 | S-4 | Q-HA-20 = A | done in 1.33.5: commit-then-reveal pairing (protocol 2, `internal/ha/pairing`, `internal/ha/ll`), contract and R-SW-38 rewritten with a verified vector, unit tests; left: rig block L2 on the new build (rig proof pending) |
 | S-8 | Q-DNS-8 = A | done in 1.33.4: denylist (`wpad`, `isatap`, `localhost`) and first-holder-keeps (R-DNSN-12, unit tests); left: the admin-extendable list (a `dns` key and a schema entry, the owner) |
-| S-6 | Q-FW-11 = C | renderer, spec (R-FW-5, R-FW-6), tests, DEVIATIONS row and the 16 regenerated `etc__dmz__nftables.hold` goldens done in 1.33.3; still to do: the schema default in `reference/gateway.schema.json` (the owner), rig boot block still to run |
+| S-6 | Q-FW-11 = C | renderer, spec (R-FW-5, R-FW-6), tests, DEVIATIONS row and the 16 regenerated `etc__dmz__nftables.hold` goldens done in 1.33.3; the schema default and the goldens are changed (owner); rig boot block: run 206 (phase E, `c3: broken`) was inconclusive, because the broken scenario boots hostb with no address, so the hold never faced a client; the scenario must keep the network up and boot a broken ruleset (`C3.hold-in-force`, `C3.hold.icmp`, ssh from LAN and WAN) |
 | A-3, A-2/F-3, S-7, F-2 | Phase 2 | open |
 | F-1, F-4, F-5, F-6, F-10, F-11, F-12, F-9, F-8, F-7 | Phase 3 | open |
 | A-4c, A-4d, A-5 | Phase 4 | open |
+
+## State of play, 2026-11-11 (saved before a pivot)
+
+Done and committed (versions 1.33.1 to 1.33.6): S-2 (admin scope R-SEC-39, peer scope R-SEC-40, path confinement R-SEC-41 with `dmzctl secret migrate`), S-5 aliases (R-CFG-48),
+S-6 (hold: `hold_ssh` default `lan`, per-source meters), S-8 (R-DNSN-12), S-4 (pairing protocol 2). Decisions made this round: Q-SEC-2 A, Q-SEC-3 A, Q-FW-11 C, Q-CFG-7 A, Q-HA-20 A, Q-DNS-8 A.
+
+Rig evidence: Phase 0 proved (runs 194, 197). Run 199/200 and 205/206 read; the N3/N4 DNS checks were changed to the first-holder rule (a926a8b). Soaks of 120 minutes, all green: run 208 (rig-1, vip,
+8 failovers) and 209 (rig-sa, shared): reports in `docs/soak/`. Finding: conntrackd RSS grows 5 to 18-26 MB with the synced table and uses 4-5 % of a CPU; the soak sampler reads no dmzd process (the
+`dmzd` columns are empty), to fix.
+
+Open, in order of cheapness:
+1. S-6 rig proof (scenario change above); S-4 rig proof is in run 199 (L2 pairing passed).
+2. A-1 daemon-path apply/confirm/rollback rig block: needs the single-node lane (below) because the suites set `DMZ_APPLY_VARS` and stay in process.
+3. Single-node lane: node `clic` (10.77.5.175, runner labels `clic`, `host`; inventory run 211 succeeded). Scaffolding is committed (`rig-single-inventory.yml`, `rig-single-provision.yml`, the `single` group in
+   `ci_run.py`); still to write: a `single` profile, `rig-single-suite.yml` with its own group and coordinator on clic. Candidate first blocks: A-1 daemon path, S-2 scope, S-5 413, S-6 boot hold on hostc,
+   S-8 hostile hostname, S-10/11, S-13.
+4. Phase V (VLAN) for vip-ha, shared-ha and the single lane: VLANs only to the hidden nodes (cli1, cli2, sa-cli) and their firewalls, nothing tagged to cliw, sa-isp or clic. Needs the trunk NIC names
+   of sa-a, sa-b, sa-cli, hostc and cli2 and confirmation that the Proxmox trunk carries VLANs 10 and 20 only; then take the NIC from each profile's network.json instead of `VLAN_NIC` in `rigcfg.py`.
+5. Phase 1: S-9, S-12, S-14, A-4a, A-4b, A-7, A-8. Phase 2: A-3, A-2/F-3, S-7, F-2 (Q-HA-14 `overlay: false` and Q-HA-16 are the owner's).
+6. Stage 7 (performance) re-run after the soaks, both rig groups free.
+7. Owner items: the `golden_errors` case for YAML aliases (R-CFG-48); the `dns` config key and schema entry for an admin-extendable name denylist (S-8); Q-HA-14 and Q-HA-16.
+8. Writing: a bug report on the sa-a kernel soft lockup (`napi/s2s-rig2-0`, WireGuard mesh) and the kernel-without-modules boots (sa-a, sa-isp: `cannot create wan0`), and a correction of the stage-6
+   hypothesis in docs/STATUS-2026-11-10.md.

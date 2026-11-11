@@ -73,3 +73,16 @@ Not tested on the rig (no BIRD in this campaign): OSPF, BGP filters, `dmzctl rou
 Per run a Haiku subagent dispatches, waits and fetches with the exact commands of RIG-ACCESS.md and reports pass/fail counts and the first failing lines. Failures
 are read by the lead: a defect in dmzd gets a fix and a re-run of the stage; a defect in a test gets a fix; a baseline defect goes in `bug_reports/` (dmzd only).
 Results are recorded in the commit message or the bug report that follows the run, with the run id and the commit (CI.md and CI-RUN-132.md are an example).
+
+## Progress, 2026-11-11
+
+| Stage | State |
+|---|---|
+| 0 | inventories clean (runs 202, 204, 211 for clic); all nodes on kernel 7.2.15-arch1-1 |
+| 1-3 | A B C D V on rig-1 and N, L on both rigs passed after the N3/N4 rule change (runs 197, 199, 200) |
+| 4 | phase E: normal reboot 37 PASS (run 205); broken-ruleset reboot (run 206) passed its recovery checks but did not exercise the hold: see docs/REMEDIATION_PLAN.md S-6 |
+| 5-6 | not re-run on the current build |
+| 7 | not re-run on the current build (needs both groups free) |
+| 8 | 120 min soaks passed: runs 208 (rig-1 vip) and 209 (rig-sa shared); reports in docs/soak/ |
+
+Pending rig work: the S-6 hold scenario, the single-node lane (clic) with its own suite, phase V for the other rig profiles (docs/REMEDIATION_PLAN.md, state of play).
