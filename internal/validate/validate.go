@@ -221,7 +221,7 @@ func (r *run) validate() []string {
 	cfg = r.section("", cfg)
 	r.cfg = cfg
 
-	if h := get(cfg, "hostname"); h == nil || !matchHost(reHostname, h) {
+	if h := get(cfg, "hostname"); h == nil || !matchStr(reHostname, h) {
 		r.err("hostname", "required, lowercase letters/digits/hyphens")
 	}
 	r.wan = r.section("wan", get(cfg, "wan"))
@@ -654,7 +654,7 @@ func (r *run) checkDHCP() {
 		mac, macOK := chk(r, p+".mac", normMAC(getd(rd, "mac", "")))
 		ip, ipOK := chk(r, p+".ip", parseIP4(getd(rd, "ip", "")))
 		hn := get(rd, "hostname")
-		if hn != nil && !matchHost(reHostname, hn) {
+		if hn != nil && !matchStr(reHostname, hn) {
 			r.err(p+".hostname", "invalid hostname '"+pystr(hn)+"'")
 		}
 		if ipOK {

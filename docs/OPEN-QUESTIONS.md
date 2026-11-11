@@ -35,7 +35,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 | 2026-11-10 | [Q-HA-18](decision/Q-HA-18.md) | One HA authority: does the guard decide for every component in both HA modes? | Option A. The guard, a separate process, decides for every component in both modes. |
 | 2026-11-10 | [Q-HA-19](decision/Q-HA-19.md) | Which dmzd versions may run together in a pair? | Option A. Protocol version, N/N-1 window, drift alarm held back during skew, backup-first upgrade. |
 | 2026-11-11 | [Q-SEC-3](decision/Q-SEC-3.md) | Where do the confined secret files live, and who moves the goldens? | Option A: per-kind directories (`/etc/dmz/ha/`, `peer/`, `he/`, `ospf/`); the package migrates existing files at install. |
-| 2026-11-10 | [Q-CFG-8](decision/Q-CFG-8.md) | Integers as hostnames and hostname labels | Supported: an integer is a valid hostname (details to confirm: plain decimal only). |
+| 2026-11-10 | [Q-CFG-8](decision/Q-CFG-8.md) | Integers as hostnames and hostname labels | Numeric names are valid but must be quoted strings; a bare integer stays refused (Q-CFG-3). |
 | 2026-11-10 | [Q-CFG-7](decision/Q-CFG-7.md) | Are YAML anchors and aliases allowed in gateway.yml? | Option A. Anchors, aliases and merge keys are refused. |
 | 2026-11-10 | [Q-HA-20](decision/Q-HA-20.md) | Should the pairing code resist an attacker who can choose keys? | Option A. Commit-then-reveal pairing; the code covers both keys and both nonces. |
 | 2026-11-10 | [Q-APPLY-10](decision/Q-APPLY-10.md) | Should `dmzctl apply`, `edit`, `host`, `vpn key` go through the daemon's socket? | Option A. Plain `apply` and `edit` go through the daemon with a confirm (`--confirm-now` for scripts); the rest stays in-process, locked. |

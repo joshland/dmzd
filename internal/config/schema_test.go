@@ -114,24 +114,3 @@ func TestSchemaRefuses_RCFG46(t *testing.T) {
 		})
 	}
 }
-
-// TestSchemaHostLabel_QCFG8: the schema accepts an integer hostname and refuses a float, a negative number and a boolean.
-func TestSchemaHostLabel_QCFG8(t *testing.T) {
-	s := compileSchema(t)
-	rest := "wan: {match: {mac: \"aa:bb:cc:dd:ee:01\"}, address: 203.0.113.2/29, gateway: 203.0.113.1}\n" +
-		"lan: {match: {mac: \"aa:bb:cc:dd:ee:02\"}, address: 10.10.0.1/24}\n"
-	for name, c := range map[string]struct {
-		host string
-		ok   bool
-	}{"integer": {"123", true}, "zero": {"0", true}, "float": {"1.5", false}, "negative": {"-5", false}, "bool": {"true", false}} {
-		t.Run(name, func(t *testing.T) {
-			j, err := toJSON(mustParse(t, "hostname: "+c.host+"\n"+rest))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := s.Validate(j) == nil; got != c.ok {
-				t.Errorf("hostname %s: valid = %v, want %v", c.host, got, c.ok)
-			}
-		})
-	}
-}

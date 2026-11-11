@@ -34,4 +34,6 @@ B, for YAML integers written in plain decimal only (no leading zero, no sign, no
 
 Owner (2026-11-10), verbatim: "I think that integers are valid hostname componentes, and even whole shortnames, therefore we have t support it."
 
-Integers are valid hostnames and hostname labels and shall be supported. Implemented as recommended with one change: the loader has already turned `007` into the integer 7 (YAML 1.1), so a leading zero cannot be told apart and the spec says to quote such a name. Owner (2026-11-10), verbatim: "Yes, for documented clear reasons driven by decisions you have permission to edit the entire reference library." (the golden-change rule in CLAUDE.md extended to all of `reference/` for decision-driven changes).
+Owner (2026-11-11), verbatim: "can we enforce the usage of strings for hostnames?  can we avoid the issue entirely?  If we ahve leading zeros, they will have to be quote wrapped"
+
+Resolved as option A. A numeric name is a valid hostname and shall work, but it is written as a YAML string (`hostname: "123"`, `name: "007"`). A bare YAML integer stays refused (Q-CFG-3), so nothing is read as octal, hex or a number that loses its leading zeros. An integer-reading variant (option B) was built and reverted on 2026-11-11 before any push. Tests: TestConfig_RCFG4_Validation (cases *-QCFG8).

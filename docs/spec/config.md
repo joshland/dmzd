@@ -60,8 +60,9 @@ The JSON Schema refuses null for every key (decided: Q-CFG-2, reaffirmed Q-CFG-6
 - A boolean key accepts only a YAML boolean. Exception: `ha.enabled` is read as Python truthiness (`bool(v)`): any non-empty string or non-zero number
   turns HA on, only an absent/null `enabled` with a non-empty `ha:` block is an error.
 - An integer key accepts only a YAML integer; a boolean is not an integer (`vrid: true` is refused). Floats are refused.
-- An address, network, MAC, name or path key accepts only a string (Q-CFG-3, report-01): a YAML number or boolean is refused (`lan.domain: 123`, `wan.gateway: 5`), with `<path>: must be a string` for the parsed keys and the key's usual error for name, hostname, domain, path and
-  retention keys. Exception (Q-CFG-8): `hostname`, a reservation `hostname` and a VPN peer `name` also accept a non-negative YAML integer, read as its decimal string (an integer is a valid hostname label); YAML 1.1 reads an unquoted `007` as the integer 7, so a name with a leading zero must be quoted. `str()` remains only for parsing a string. Null keeps its own rules (R-CFG-3). The JSON Schema requires strings.
+- An address, network, MAC, name or path key accepts only a string (Q-CFG-3, report-01): a YAML number or boolean is refused (`hostname: 123`, `lan.domain: 123`, a peer
+  `name: 123`, a reservation `hostname: 7`), with `<path>: must be a string` for the parsed keys and the key's usual error for name, hostname, domain, path and
+  retention keys. A name made of digits is a valid hostname, hostname label or peer name when it is a string: it is written quoted (`hostname: "123"`, `name: "007"`), which also keeps a leading zero (Q-CFG-8). `str()` remains only for parsing a string. Null keeps its own rules (R-CFG-3). The JSON Schema requires strings.
 - A list key given a scalar or mapping is refused; the error differs per key (`must be a list`, or for some keys one parse error per character
   of a string, e.g. `wan.dns: "9.9.9.9"`); the texts are in 02.
 

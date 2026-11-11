@@ -118,7 +118,7 @@ render module does not, and an empty file there yields R-VAL-17.
 | **R-VAL-17** | (none) | `config must be a YAML mapping` | the document is not a mapping (null, a list, a scalar). The whole line is the error; it has no `path: ` prefix | entry-not-mapping |
 | **R-VAL-18** | `<section>` | `must be a mapping` | generic (key-set table in 3.1): the value of a section key is present, not null, and not a mapping. The section then counts as `{}` | entry-top, sw-wan-not-mapping |
 | **R-VAL-19** | `<section>.<k>` | `unknown key` | generic (key-set table in 3.1): a key of a section mapping is not in the section's key set; one error per key in document order. For the top level the path is just `<k>` | bird-unused, dhcp-range |
-| **R-VAL-20** | `hostname` | `required, lowercase letters/digits/hyphens` | `hostname` absent/null, or not a string or non-negative integer whose text matches HOSTNAME (an integer like `123` is its decimal string and passes, Q-CFG-8) | entry-empty, entry-top |
+| **R-VAL-20** | `hostname` | `required, lowercase letters/digits/hyphens` | `hostname` absent/null, or not a string matching HOSTNAME (a YAML integer is refused, so a numeric name such as `123` or `007` is written quoted, Q-CFG-8) | entry-empty, entry-top |
 | **R-VAL-21** | `wan` | `required` | `wan` is Python-falsy (absent, null, `{}`, `[]`, `""`, `false`, `0`). Evaluated after the `wan`, `lan`, `ha` section checks | entry-empty, entry-falsy |
 | **R-VAL-22** | `lan` | `required` | `lan` is Python-falsy (single-LAN path; `lan: []` takes the multi-LAN path, R-VAL-389) | entry-empty, entry-falsy |
 
@@ -382,7 +382,7 @@ Runs when `lan` is truthy, `lan.dhcp.enabled` is `true` (default) and `lan.addre
 | **R-VAL-210** | `lan.dhcp.reservations[<i>].<k>` | `unknown key` | a key other than `hostname mac ip` | dhcp-range |
 | **R-VAL-211** | `lan.dhcp.reservations[<i>].mac` | `<ex>` | `mac` (absent = empty string) does not parse (P-MAC): a missing MAC gives the P-MAC text | dhcp-range |
 | **R-VAL-212** | `lan.dhcp.reservations[<i>].ip` | `<ex>` | `ip` (absent = empty string) does not parse (P-IP4) | dhcp-range |
-| **R-VAL-213** | `lan.dhcp.reservations[<i>].hostname` | `invalid hostname '<v>'` | `hostname` not null and not a string or non-negative integer whose text matches HOSTNAME (Q-CFG-8) | dhcp-range |
+| **R-VAL-213** | `lan.dhcp.reservations[<i>].hostname` | `invalid hostname '<v>'` | `hostname` not null and `str()` does not match HOSTNAME | dhcp-range |
 | **R-VAL-214** | `lan.dhcp.reservations[<i>].ip` | `<ip> is outside <net>` | outside the LAN network (only the primary network; secondaries do not count) | dhcp-range-outside |
 | **R-VAL-215** | `lan.dhcp.reservations[<i>].ip` | `<ip> is the network/broadcast address` | the network or broadcast address | dhcp-range-outside |
 | **R-VAL-216** | `lan.dhcp.reservations[<i>].ip` | `<ip> collides with the gateway address` | equals the `lan.address` or `ha.vip.lan` host address | dhcp-range-outside |
@@ -470,7 +470,7 @@ the tunnel path is `vpn.<ns>.tunnels[<name>]` (written `<T>` below), otherwise `
 | **R-VAL-271** | `<T>.peers` | `must be a list` | `peers` truthy and not a list. Next tunnel | vpn-tunnels |
 | **R-VAL-272** | `<T>.peers[<j>]` | `must be a mapping` | peer not a mapping | vpn-peers |
 | **R-VAL-273** | `<T>.peers[<j>].<k>` | `unknown key` | a key not in `name ip public_key endpoint remote_prefixes policy routing bgp_asn bgp_source` (path before the name check) | vpn-peers |
-| **R-VAL-274** | `<T>.peers[<j>].name` | `required, lowercase letters/digits/hyphens` | `name` falsy, or not a string or non-negative integer whose text matches HOSTNAME (Q-CFG-8); `7` and `"7"` are one name for the duplicate check | vpn-peers |
+| **R-VAL-274** | `<T>.peers[<j>].name` | `required, lowercase letters/digits/hyphens` | `name` falsy or `str()` not HOSTNAME | vpn-peers |
 | **R-VAL-275** | `<P>.name` | `already used in tunnel <tunnel>` | an earlier peer (any tunnel) has the same name | vpn-peers |
 | **R-VAL-276** | `<P>.public_key` | `required` | `public_key` null/absent | vpn-peers |
 | **R-VAL-277** | `<P>.public_key` | `<ex>` | not a WireGuard key (P-WGKEY) | vpn-peers |

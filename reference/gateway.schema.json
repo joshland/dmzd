@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dmz-formula.invalid/spec/gateway.schema.json",
   "title": "gateway.yml schema v1",
-  "description": "Structure of /etc/dmz/gateway.yml as dmz/schema.py accepts it (docs/spec/01-config.md, R-CFG). Covers key sets, types, enums, simple ranges and patterns, and the defaults model.resolve applies. Not expressed here (docs/spec/02-validation.md, R-VAL): cross-field rules (address-in-network, overlaps, uniqueness, references between sections, conditionally required keys beyond the simple ones), address parsing, and the exact error texts. Stricter than the formula on purpose in two points (01 R-CFG-3, R-CFG-4): YAML null is not accepted for any key, and a scalar the formula str()-coerces (a domain) must be a string here; an integer hostname, reservation hostname or peer name is valid (Q-CFG-8). Unknown keys are rejected where the formula rejects them, including the conditional cases (ha.vip, ha.interface, ha.wan only with ha.enabled true; ha.takeback only with ha.wan.shared true; wan.ipv6.tunnel only with mode tunnel; reservation keys only when DHCP is not disabled).",
+  "description": "Structure of /etc/dmz/gateway.yml as dmz/schema.py accepts it (docs/spec/01-config.md, R-CFG). Covers key sets, types, enums, simple ranges and patterns, and the defaults model.resolve applies. Not expressed here (docs/spec/02-validation.md, R-VAL): cross-field rules (address-in-network, overlaps, uniqueness, references between sections, conditionally required keys beyond the simple ones), address parsing, and the exact error texts. Stricter than the formula on purpose in two points (01 R-CFG-3, R-CFG-4): YAML null is not accepted for any key, and a scalar the formula str()-coerces (an integer hostname, domain or peer name) must be a string here. Unknown keys are rejected where the formula rejects them, including the conditional cases (ha.vip, ha.interface, ha.wan only with ha.enabled true; ha.takeback only with ha.wan.shared true; wan.ipv6.tunnel only with mode tunnel; reservation keys only when DHCP is not disabled).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,11 +12,9 @@
   ],
   "properties": {
     "hostname": {
+      "type": "string",
       "description": "host name: lowercase letters, digits, hyphens, 1-63 characters",
-      "oneOf": [
-        {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"},
-        {"type": "integer", "minimum": 0}
-      ]
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
     },
     "links": {
       "type": "array",
@@ -686,11 +684,9 @@
       "description": "a fixed DHCP lease (05)",
       "properties": {
         "hostname": {
+          "type": "string",
           "description": "host name",
-          "oneOf": [
-            {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"},
-            {"type": "integer", "minimum": 0}
-          ]
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
         },
         "mac": {
           "type": "string",
@@ -1705,11 +1701,9 @@
       "description": "a WireGuard peer (08)",
       "properties": {
         "name": {
+          "type": "string",
           "description": "peer name, unique box-wide",
-          "oneOf": [
-            {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"},
-            {"type": "integer", "minimum": 0}
-          ]
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
         },
         "ip": {
           "type": "string",
