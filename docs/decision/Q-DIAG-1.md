@@ -28,3 +28,5 @@ Owner (2026-11-11), verbatim: "We should make a diagnostic tool for collecting a
 - [x] Plan and spec written (R-CLI-41 to 43, planned).
 - [ ] Build in the order of the plan: collector, anonymizer with the leak scan, sampled rates, MCP tool.
 - [x] The anonymizer: internal/anon with the leak scan (R-CLI-42, built, gap), 2026-11-11.
+- [x] The collector: `dmzctl diag` (R-CLI-41, built, gap), 2026-11-11, with sampled rates and the leak scan wired in.
+- [ ] A rig block that runs `dmzctl diag --anonymize` on a real node and checks the archive; the rig's output becomes the anonymizer's test corpus. Then the MCP tool (R-CLI-43).
