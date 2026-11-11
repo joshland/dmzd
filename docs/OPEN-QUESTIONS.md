@@ -30,6 +30,10 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-11 | [Q-LOG-1](decision/Q-LOG-1.md) | A firewall event log | Future plan (docs/design/event-log.md): in-memory ring, JSON lines, Loki through alloy as the home; not built. |
+| 2026-11-11 | [Q-HA-21](decision/Q-HA-21.md) | One failover-readiness report for both HA modes | Approved: same fields in both modes, replication lag included. |
+| 2026-11-11 | [Q-APPLY-11](decision/Q-APPLY-11.md) | Expiry on runtime switches | Optional --for on monitor and dns override; ha maintenance never auto-reverted, alert after a default time; schedulable maintenance with gates. |
+| 2026-11-11 | [Q-APPLY-12](decision/Q-APPLY-12.md) | Impact class in the plan | Do the best; classes provisional, hardened on real cases. |
 | 2026-11-11 | [Q-FW-12](decision/Q-FW-12.md) | SNAT with static port mappings | Option A: a per-entry static-port option; the source port is kept while free (collisions remap); spec R-NAT-6, not built. |
 | 2026-11-10 | [Q-HA-17](decision/Q-HA-17.md) | Authenticate Kea HA and conntrackd on the HA link (re-open SR-008)? | Option A, with the WireGuard overlay in every HA pair (classic VIP pairs too); Kea HA and conntrackd on the inner addresses, their native ports closed. |
 | 2026-11-10 | [Q-FW-11](decision/Q-FW-11.md) | What does the hold ruleset admit for ssh, and with what limits? | Option C. Default `lan`; WAN ssh in hold metered per source; per-source ICMP/ND limits. |
