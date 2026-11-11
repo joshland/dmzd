@@ -1531,6 +1531,58 @@ def c_j_clean(ctx):
 
 
 
+def _dmzctl_daemon(args, extra_env=None, timeout=120):
+    """dmzctl with the daemon path: the rig's DMZ_APPLY_VARS (which selects the in-process engine, R-APPLY-49) is removed."""
+    import shlex
+    import subprocess
+    env = {k: v for k, v in L.rig_env().items() if k != "DMZ_APPLY_VARS"}
+    env.update(extra_env or {})
+    argv = L.dmzctl_argv() + (shlex.split(args) if isinstance(args, str) else list(args))
+    try:
+        cp = subprocess.run(argv, cwd=L.HOME_DIR, env=env, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout after {timeout}s"
+    return cp.returncode, ((cp.stdout or "") + (cp.stderr or "")).strip()
+
+
+def b_daemon_path(ctx):
+    """AP: R-APPLY-49, R-APPLY-52, R-APPLY-53, Q-APPLY-10. An edit goes through the daemon: with DMZ_CONFIRM_NOW it is applied and confirmed at once and saved;
+    without it, it is applied but not saved until `dmzctl confirm`; an edit nobody confirms is rolled back at the end of the window and gateway.yml is as it was.
+    The rig's DMZ_APPLY_VARS stays out of these calls, so they take the daemon path (the other blocks stay in-process)."""
+    t, d, i = ctx.t, ctx.dut, INFO[ctx.node]
+    name = f"apdp.{i['domain']}"
+    addr = "192.0.2.77"
+    cfg = lambda: open(d.cfg_path).read()
+    L.sh("systemctl start dmzd")
+    up = L.eventually(lambda: os.path.exists("/run/dmz/dmzd.sock"), within=20, every=1)
+    t.rec("AP.daemon", "PASS" if up else "FAIL", "dmzd is running and has its socket" if up else "no /run/dmz/dmzd.sock: the daemon path cannot be tested")
+    if not up:
+        return
+    add = ["dns", "override", "host", "add", name, addr]
+    rm = ["dns", "override", "host", "rm", name]
+    rc, out = _dmzctl_daemon(add, {"DMZ_CONFIRM_NOW": "1"})
+    st, ans = dq("127.0.0.1", name)
+    t.rec("AP.confirm-now", "PASS" if rc == 0 and "confirmed" in out and name in cfg() and (st, ans) == ("NOERROR", [addr]) else "FAIL",
+          f"edit with DMZ_CONFIRM_NOW: rc={rc}, saved={name in cfg()}, answer {st} {ans}: {out[-200:]}")
+    rc, out = _dmzctl_daemon(rm)
+    pending = "rolls back at" in out
+    t.rec("AP.pending", "PASS" if rc == 0 and pending and name in cfg() else "FAIL",
+          f"edit without confirm: rc={rc}, waits for confirm={pending}, file unchanged until confirm={name in cfg()}: {out[-200:]}")
+    rc, out = _dmzctl_daemon(["confirm"])
+    st, ans = dq("127.0.0.1", name)
+    t.rec("AP.confirm", "PASS" if rc == 0 and "confirmed" in out and name not in cfg() and st == "NXDOMAIN" else "FAIL",
+          f"dmzctl confirm: rc={rc}, saved={name not in cfg()}, answer {st} {ans}: {out[-200:]}")
+    # the dead-man: an unconfirmed edit is rolled back when the window ends
+    rc, out = _dmzctl_daemon(add)
+    st, ans = dq("127.0.0.1", name)
+    applied = rc == 0 and (st, ans) == ("NOERROR", [addr]) and name not in cfg()
+    t.rec("AP.unconfirmed-applied", "PASS" if applied else "FAIL", f"unconfirmed edit applied live, not saved: rc={rc} answer {st} {ans} saved={name in cfg()}: {out[-200:]}")
+    gone = L.eventually(lambda: dq("127.0.0.1", name)[0] == "NXDOMAIN", within=420, every=10)
+    rc2, out2 = _dmzctl_daemon(["confirm"])
+    t.rec("AP.rollback", "PASS" if gone and name not in cfg() and rc2 != 0 else "FAIL",
+          f"after the window: name gone={gone}, file unchanged={name not in cfg()}, nothing left to confirm (rc={rc2}: {out2[-120:]})")
+
+
 def blocks():
     B = []
     B.append(Block("apply", {"dut": b_apply, "wan": w_prep}, timeout=1500))
@@ -1571,6 +1623,7 @@ def blocks():
     B.append(Block("nflog-probe", {"dut": x_nflog, "wan": x_nflog}, timeout=120))
     B.append(Block("nflog-restore", {"dut": d_nflog_restore}, timeout=900))
     B.append(Block("monitor-persist", {"dut": b_monitor_persist}, timeout=900))
+    B.append(Block("daemon-path", {"dut": b_daemon_path}, timeout=600))
     B.append(Block("restart", {"dut": b_restart}, timeout=300))
     B.append(Block("restart-check", {"client": c_flow_alive}))
     B += mut("fwd-add", d_forwards_add, None, w_forwards_open)

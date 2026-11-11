@@ -53,4 +53,4 @@ apply lock and refuses under a pending apply (R-APPLY-54, R-APPLY-56). An edit t
 
 - [x] The owner picks A (2026-11-10); the flag is `--confirm-now`.
 - [x] Amend R-APPLY-49 and R-CLI-16; implement (1.33.0).
-- [ ] Rig block: `dmzctl apply` through the daemon, confirm and rollback on a node (the suites stay in-process).
+- [x] Rig block written 2026-11-11: `daemon-path` in `tests/rig/suite_a.py` (ids `AP.*`: confirm-now, pending, confirm, unconfirmed-applied, rollback). Written, **not yet run**: dispatch is pending.
