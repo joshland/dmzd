@@ -3,6 +3,10 @@
 package render
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -153,5 +157,64 @@ func TestHA_RHA15_PeerRules(t *testing.T) {
 				t.Error("keepalived does not check the unicast source (R-SEC-8)")
 			}
 		})
+	}
+}
+
+// R-HA-29. TestHA_RHA29_RoleHistory runs the rendered notify.sh under sh with /run/dmz moved into a temp dir and the tools stubbed: every
+// state it is called with appends one JSON line (time, previous state, new state, inferred cause) to ha.history, the previous state is
+// read before ha.state is overwritten, maintenance is named as the cause when the flag is set, and the file keeps only the last lines.
+func TestHA_RHA29_RoleHistory(t *testing.T) {
+	script := mustFile(t, renderExample(t, "gateway-ha-vpn"), "/usr/lib/dmz/ha/notify.sh")
+	dir := t.TempDir()
+	script = strings.NewReplacer("/run/dmz", dir, "/usr/bin/conntrackd", "true", "logger ", "true ").Replace(script)
+	sh := filepath.Join(dir, "notify.sh")
+	if err := os.WriteFile(sh, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	call := func(state string) {
+		t.Helper()
+		if out, err := exec.Command("sh", sh, state).CombinedOutput(); err != nil {
+			t.Fatalf("notify.sh %s: %v\n%s", state, err, out)
+		}
+	}
+	call("BACKUP")
+	call("MASTER")
+	if err := os.WriteFile(filepath.Join(dir, "ha.maint"), []byte("1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	call("BACKUP")
+	os.Remove(filepath.Join(dir, "ha.maint"))
+	call("FAULT")
+	b, err := os.ReadFile(filepath.Join(dir, "ha.history"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type ev struct {
+		Ts       int64
+		Src, Ev  string
+		From, To string
+		Cause    string
+	}
+	want := []ev{{From: "none", To: "BACKUP", Cause: "vrrp"}, {From: "BACKUP", To: "MASTER", Cause: "vrrp"},
+		{From: "MASTER", To: "BACKUP", Cause: "maintenance"}, {From: "BACKUP", To: "FAULT", Cause: "fault"}}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("history has %d lines, want %d:\n%s", len(lines), len(want), b)
+	}
+	for i, l := range lines {
+		var got ev
+		if err := json.Unmarshal([]byte(l), &got); err != nil {
+			t.Fatalf("line %d is not JSON: %v\n%s", i, err, l)
+		}
+		if got.Ts == 0 || got.Src != "ha" || got.Ev != "role" || got.From != want[i].From || got.To != want[i].To || got.Cause != want[i].Cause {
+			t.Errorf("line %d: %+v, want %+v", i, got, want[i])
+		}
+	}
+	for i := 0; i < 120; i++ { // the file is kept short
+		call("MASTER")
+	}
+	b, _ = os.ReadFile(filepath.Join(dir, "ha.history"))
+	if n := strings.Count(string(b), "\n"); n > 100 {
+		t.Errorf("history grew to %d lines, want at most 100", n)
 	}
 }

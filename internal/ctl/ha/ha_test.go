@@ -603,3 +603,23 @@ func TestParseConntrackd_RHA27(t *testing.T) {
 		t.Errorf("empty: %+v", got)
 	}
 }
+
+// TestHistory_RHA29 prints the recorded role changes with their cause, raw with --json, and says so when there are none.
+func TestHistory_RHA29(t *testing.T) {
+	e := newEnv(t, "gateway-ha-vpn.yml")
+	if e.ctl("history"); e.out.String() != "no role change recorded since boot\n" {
+		t.Errorf("%q", e.out)
+	}
+	line1 := `{"ts":1700000000,"src":"ha","ev":"role","from":"none","to":"BACKUP","cause":"vrrp"}`
+	line2 := `{"ts":1700000100,"src":"ha","ev":"role","from":"BACKUP","to":"MASTER","cause":"maintenance"}`
+	e.write("run/dmz/ha.history", line1+"\n"+line2+"\n")
+	e.ctl("history")
+	for _, s := range []string{"none    -> BACKUP   (vrrp)\n", "BACKUP  -> MASTER   (maintenance)\n"} {
+		if !strings.Contains(e.out.String(), s) {
+			t.Errorf("missing %q in\n%s", s, e.out)
+		}
+	}
+	if e.ctl("history", "--json"); e.out.String() != line1+"\n"+line2+"\n" {
+		t.Errorf("--json: %q", e.out)
+	}
+}

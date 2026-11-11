@@ -31,6 +31,8 @@ func Spec() *cli.Spec {
 		Name: "ha", Help: "A/B pair: status, failover, maintenance",
 		Subs: []*cli.Spec{
 			{Name: "status", Help: "role, VRRP state, shared addresses, peer, conntrackd", Run: runStatus},
+			{Name: "history", Help: "the role changes of this node since boot, with the inferred cause (--json: the raw lines)",
+				Flags: []*cli.Flag{{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "print the recorded JSON lines"}}, Run: runHistory},
 			{Name: "failover", Help: "demote this node so the peer takes over",
 				Flags: []*cli.Flag{{Names: []string{"--wait"}, Dest: "wait", Kind: cli.Int, Default: "10", Help: "seconds to wait for the state change"}}, Run: runFailover},
 			{Name: "takeback", Help: "shared WAN port: make the primary the active node now (--reset: arm automatic takeback again)",

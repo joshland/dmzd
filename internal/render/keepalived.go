@@ -237,7 +237,14 @@ func kaNotifyScript(m *model.Model) string {
 STATE="${1:-}"
 CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
 mkdir -p /run/dmz
+PREV="$(cat ` + paths.HAStateFile + ` 2>/dev/null)"
 echo "$STATE" > ` + paths.HAStateFile + `.$$ && mv -f ` + paths.HAStateFile + `.$$ ` + paths.HAStateFile + `
+# Role history (R-HA-29): one JSON line per change, the cause inferred (keepalived passes only the state); the last 100 lines are kept.
+CAUSE=vrrp
+case "$STATE" in FAULT) CAUSE=fault ;; STOP) CAUSE=stop ;; esac
+[ "$(cat ` + paths.HAMaintFile + ` 2>/dev/null)" = 1 ] && CAUSE=maintenance
+printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "$(date +%s)" "${PREV:-none}" "$STATE" "$CAUSE" >> ` + paths.HAHistoryFile + `
+tail -n 100 ` + paths.HAHistoryFile + ` > ` + paths.HAHistoryFile + `.$$ && mv -f ` + paths.HAHistoryFile + `.$$ ` + paths.HAHistoryFile + `
 logger -t dmz-ha "VRRP state: $STATE"
 ` + wan + `case "$STATE" in
 MASTER)

@@ -5,7 +5,14 @@
 STATE="${1:-}"
 CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
 mkdir -p /run/dmz
+PREV="$(cat /run/dmz/ha.state 2>/dev/null)"
 echo "$STATE" > /run/dmz/ha.state.$$ && mv -f /run/dmz/ha.state.$$ /run/dmz/ha.state
+# Role history (R-HA-29): one JSON line per change, the cause inferred (keepalived passes only the state); the last 100 lines are kept.
+CAUSE=vrrp
+case "$STATE" in FAULT) CAUSE=fault ;; STOP) CAUSE=stop ;; esac
+[ "$(cat /run/dmz/ha.maint 2>/dev/null)" = 1 ] && CAUSE=maintenance
+printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "$(date +%s)" "${PREV:-none}" "$STATE" "$CAUSE" >> /run/dmz/ha.history
+tail -n 100 /run/dmz/ha.history > /run/dmz/ha.history.$$ && mv -f /run/dmz/ha.history.$$ /run/dmz/ha.history
 logger -t dmz-ha "VRRP state: $STATE"
 [ -x /usr/lib/dmz/ha/wan.sh ] && /usr/lib/dmz/ha/wan.sh "$STATE"     # the WAN pivot first: it is what the outage is measured on
 case "$STATE" in
