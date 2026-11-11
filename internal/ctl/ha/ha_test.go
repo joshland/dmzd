@@ -99,6 +99,7 @@ const conntrackdOut = "cache internal:\ncurrent active connections:\t\t      42\
 func (e *env) haRunner(ip string) {
 	e.run.On(`^ip -j addr$`, apply.Result{Stdout: ip})
 	e.run.On(`^systemctl is-active keepalived$`, apply.Result{Stdout: "active\n"})
+	e.run.On(`^systemctl is-active kea-dhcp4$`, apply.Result{Stdout: "active\n"})
 	e.run.On(`^systemctl is-active dmz-ha-guard$`, apply.Result{Stdout: "active\n"})
 	e.run.On(`^ping `, apply.Result{Stdout: "1 received"})
 	e.run.On(`^conntrackd -C /etc/conntrackd/conntrackd.conf -s$`, apply.Result{Stdout: conntrackdOut})
@@ -118,6 +119,8 @@ func TestStatus_RCLI26(t *testing.T) {
 		"  wan        203.0.113.3/29       held here on wan0\n" +
 		"  secondary  203.0.113.6/29       not on this node\n" +
 		"  secondary  10.10.1.254/24       held here on lan0\n" +
+		"failover     ready\n" +
+		"replication  internal 42, external 0, failed 0\n" +
 		"conntrackd\n" +
 		"  current active connections:\t\t      42\n" +
 		"  connections created:\t\t      99\tfailed:\t\t       0\n" +
@@ -554,5 +557,49 @@ func TestGuardTimeout_RCLI36(t *testing.T) {
 	}
 	if d := time.Since(start); d < time.Second || d > 3*time.Second {
 		t.Errorf("took %v", d)
+	}
+}
+
+// TestReadiness_RHA27 checks the failover line in both directions: ready when nothing is wrong, and every reason named when things are.
+func TestReadiness_RHA27(t *testing.T) {
+	e := newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	e.write("run/dmz/ha.state", "MASTER\n")
+	if e.ctl("status"); !strings.Contains(e.out.String(), "failover     ready\n") {
+		t.Errorf("want ready:\n%s", e.out)
+	}
+	// everything wrong at once
+	e = newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	e.run.On(`^systemctl is-active keepalived$`, apply.Result{Stdout: "inactive\n"})
+	e.run.On(`^systemctl is-active kea-dhcp4$`, apply.Result{Stdout: "failed\n"})
+	e.run.On(`^ping `, apply.Result{Code: 1})
+	e.run.On(`^conntrackd `, apply.Result{Stdout: "cache internal:\ncurrent active connections: 5\nconnections created: 9 failed: 3\n"})
+	e.write("run/dmz/ha.state", "BACKUP\n")
+	e.write("run/dmz/ha.maint", "1\n")
+	e.ctl("status")
+	for _, s := range []string{"failover     NOT ready\n", "keepalived is inactive", "the peer is not reachable on ha0", "maintenance is on for this node", "kea-dhcp4 is failed", "conntrackd reports 3 failed cache operations"} {
+		if !strings.Contains(e.out.String(), s) {
+			t.Errorf("missing %q in\n%s", s, e.out)
+		}
+	}
+	// conntrackd missing
+	e = newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	e.run.On(`^conntrackd `, apply.Result{Code: 127, Stderr: "no"})
+	e.ctl("status")
+	if !strings.Contains(e.out.String(), "conntrackd is not available: flows would not survive") {
+		t.Errorf("%s", e.out)
+	}
+}
+
+// TestParseConntrackd_RHA27 reads the two caches separately: the standby's number that matters is the external one.
+func TestParseConntrackd_RHA27(t *testing.T) {
+	out := "cache internal:\ncurrent active connections:\t 7\nconnections created: 9\tfailed: 1\n\ncache external:\ncurrent active connections:\t 40\nconnections created: 50\tfailed: 2\n"
+	if got, want := parseConntrackd(out), (ctStats{Internal: 7, External: 40, Failed: 3}); got != want {
+		t.Errorf("got %+v want %+v", got, want)
+	}
+	if got := parseConntrackd(""); got != (ctStats{}) {
+		t.Errorf("empty: %+v", got)
 	}
 }

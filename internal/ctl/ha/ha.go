@@ -212,6 +212,18 @@ func status(c *cli.Ctx, m *model.Model) error {
 		}
 		c.Printf("  %-10s %-20s %s\n", v.label, v.addr, where)
 	}
+	var ct *ctStats
+	if r := c.ExecRaw(0, apply.Cmd{Argv: []string{"conntrackd", "-C", paths.ConntrackdConf, "-s"}}); r.Err == nil {
+		st := parseConntrackd(r.Stdout)
+		ct = &st
+	}
+	kea := ""
+	if len(m.DhcpLans()) > 0 {
+		if kea, err = unitActive(c, "kea-dhcp4"); err != nil {
+			return err
+		}
+	}
+	printReadiness(c, readiness(c, m, ka, pr.Code == 0, maintenanceOn(c), ct, kea), ct)
 	if lines, ok := conntrackdLines(c); !ok {
 		c.Println("conntrackd   not available")
 	} else if len(lines) > 0 {

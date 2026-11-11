@@ -25,4 +25,5 @@ One readiness report, the same checks in both modes. The lag limit is set in the
 
 ## Actions
 
-- [ ] Spec requirements (ha.md), a test first, then the code; a rig block written, not dispatched.
+- [x] R-HA-27 built with tests (verdict and reasons, both modes; replication counts); gap noted in the spec.
+- [ ] R-HA-28: lag as a difference, needs the peer's counts; alert; rig block written, not dispatched.
