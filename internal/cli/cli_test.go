@@ -538,3 +538,44 @@ func TestEdit_RAPPLY49_AnEditGoesThroughTheDaemonAndIsSavedOnConfirm(t *testing.
 		t.Error("--no-apply did not write the file")
 	}
 }
+
+// TestEditWith_RAPPLY49_ALiveEditGoesThroughTheDaemon: an edit with its own last step (dns override) goes through the daemon when it runs, is saved by the
+// daemon on confirm and does not call its own live apply; without the daemon, or with --no-apply, the old path stands.
+func TestEditWith_RAPPLY49_ALiveEditGoesThroughTheDaemon(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "gateway.yml")
+	b, _ := os.ReadFile(example(t, "gateway-standalone.yml"))
+	if err := os.WriteFile(cfg, b, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	old := daemonConfig
+	daemonConfig = cfg
+	t.Cleanup(func() { daemonConfig = old })
+	d := startFakeDaemon(t)
+	cx, _, errb, _ := testCtx()
+	cx.Socket = d.sock
+	live := 0
+	spec := &Spec{Name: "dmzctl", Flags: []*Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: String}}, Subs: []*Spec{
+		{Name: "edit-test", Flags: EditFlags(), Run: func(c *Ctx, a *Args) int {
+			return EditWith(c, a, func(m *config.Map) (string, error) { m.Set("hostname", "live-fw"); return "set hostname", nil },
+				func(*Ctx, string, *config.Map) int { live++; return 0 })
+		}}}}
+	if code := Execute(cx, spec, []string{"-c", cfg, "edit-test"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb)
+	}
+	if len(d.applies) != 1 || d.applies[0]["save"] != true || !strings.Contains(d.applies[0]["document"].(string), "hostname: live-fw") {
+		t.Fatalf("sent %v", d.applies)
+	}
+	if live != 0 {
+		t.Error("the live apply ran beside the daemon")
+	}
+	if after, _ := os.ReadFile(cfg); string(after) != string(b) {
+		t.Error("the CLI wrote the file itself; a rolled-back edit would leave it edited")
+	}
+	if code := Execute(cx, spec, []string{"-c", cfg, "edit-test", "--no-apply"}); code != 0 || live != 0 {
+		t.Fatalf("no-apply exit %d, live %d", code, live)
+	}
+	if after, _ := os.ReadFile(cfg); !strings.Contains(string(after), "live-fw") {
+		t.Error("--no-apply did not write the file")
+	}
+}

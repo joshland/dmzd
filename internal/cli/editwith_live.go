@@ -55,6 +55,16 @@ func EditWith(c *Ctx, a *Args, mut Mutation, apply ApplyFn) int {
 		fmt.Fprint(c.Stdout, UnifiedDiff(oldText, newText, "current", "proposed", 3))
 		return 0
 	}
+	if !opts.NoApply {
+		// R-APPLY-49, Q-APPLY-10 option A: with the daemon running the change goes through it (validate, plan, apply, confirm), like Edit; the live apply
+		// of the caller is for a box without the daemon.
+		if d := viaDaemon(c, path, ApplyOpts{}); d != nil {
+			if summary != "" {
+				c.Println(summary)
+			}
+			return ApplyThroughDaemon(c, d, newText, true, ApplyOpts{ConfirmNow: c.Env("DMZ_CONFIRM_NOW") != ""})
+		}
+	}
 	if err := writeConfig(path, newText, oldFileBytes(path)); err != nil {
 		return c.Fail(err)
 	}

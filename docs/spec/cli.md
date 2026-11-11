@@ -72,7 +72,7 @@ host|zone add|rm`, `vpn init`, `vpn request approve`, `vpn client rm|rotate`, `v
    keys in insertion order (comments and formatting of a hand-edited file are lost). Write failure: `cannot write <path>: <strerror>`.
 8. Print the command's summary line (stdout).
 9. `--no-apply`: stdout `not applied (--no-apply); run `dmzctl apply` when ready`; exit 0. Else apply: the full `dmzctl apply` (13.4) and its exit
-   status; the `dns override` commands instead apply live (13.8).
+   status; the `dns override` commands instead apply live (13.8) when no daemon runs; with the daemon they go through it like every other edit (R-APPLY-49).
 
 Under HA an edit applies to the node it runs on only.
 
