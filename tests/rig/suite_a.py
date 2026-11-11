@@ -1750,6 +1750,13 @@ def _tf(args, timeout=400):
     return cp.returncode, ((cp.stdout or "") + (cp.stderr or "")).strip()
 
 
+def _ruleset_sig():
+    """The live ruleset without its packet counters, which change with every packet."""
+    import hashlib
+    txt = re.sub(r"packets \d+ bytes \d+", "packets 0 bytes 0", L.sh(["nft", "list", "ruleset"])[1])
+    return hashlib.sha256(txt.encode()).hexdigest()
+
+
 def _tf_vars(services):
     return ["-var", "wan_services=" + json.dumps(services)]
 
@@ -1793,8 +1800,7 @@ def d_tf_up(ctx):
     t.rec("TF.daemon", "PASS" if up else "FAIL", "dmzd serve answers on its socket" if up else "no socket (/tmp/dmzd-tf.log)")
     if not up:
         return
-    rc, out = _tf(["init", "-input=false"])
-    t.rec("TF.init", "PASS" if rc == 0 else "FAIL", f"tofu init (dev override): rc={rc}: {out[-200:]}")
+    # no `tofu init`: with a development override the provider is not in a registry and init says so (run 222); plan and apply work without it
     rc, out = _tf(["apply", "-auto-approve", "-input=false", *_tf_vars(["icmp"])])
     ok = rc == 0 and "Apply complete" in out
     t.rec("TF.base-apply", "PASS" if ok else "FAIL", f"tofu apply of the box's own document: rc={rc}: {out[-300:]}")
@@ -1833,11 +1839,11 @@ def d_tf_noicmp(ctx):
     if ctx.node != "hostc" or not _TF["daemon"]:
         return
     t = ctx.t
-    before = L.sh("nft list ruleset | md5sum")[1]
+    before = _ruleset_sig()
     rc, out = _tf(["plan", "-input=false", *_tf_vars(["icmp", "telnet"])])
     t.rec("TF.bad.plan", "PASS" if rc != 0 else "FAIL", f"a document with an unknown service is refused at plan time: rc={rc}: {out[-300:]}")
     rc, out = _tf(["apply", "-auto-approve", "-input=false", *_tf_vars(["icmp", "telnet"])])
-    t.rec("TF.bad.apply", "PASS" if rc != 0 and L.sh("nft list ruleset | md5sum")[1] == before else "FAIL", f"the refused apply changed nothing on the box: rc={rc}")
+    t.rec("TF.bad.apply", "PASS" if rc != 0 and _ruleset_sig() == before else "FAIL", f"the refused apply changed nothing on the box (ruleset without its counters): rc={rc}")
     _tf_change(ctx, "noicmp", ["ssh"], "wan_to_local")
 
 

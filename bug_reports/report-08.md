@@ -1,6 +1,6 @@
 # report-08: `dmzctl confirm` is shadowed by a stub that sends a local user to `--host`
 
-- **Status:** fixed in 1.34.1 (rig proof pending: block AP, which found it in run 215, runs again on the fix)
+- **Status:** fixed in 1.34.1 (rig proof: run 222, block AP passes on hosta and hostc)
 - **Found:** 2026-11-11, rig run 215, block AP (the daemon-path block), on hosta and hostc.
 - **Area:** CLI, apply
 - **Requirements:** R-APPLY-53 (`dmzctl confirm`), R-APPLY-49

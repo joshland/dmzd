@@ -1,6 +1,6 @@
 # report-09: an apply that creates the dnsdist console key fails on `reload dnsdist` when dnsdist is already running
 
-- **Status:** fixed in 1.34.2 (rig proof pending: the next run of phase A on hostc and hosta)
+- **Status:** fixed in 1.34.2 (rig proof: run 222, the apply of block `apply` passes on hostc and hosta)
 - **Found:** 2026-11-11, rig run 220, block `apply`, on hostc and hosta, after block `pending-clear` had let a daemon roll back an old pending apply.
 - **Area:** apply, dns
 - **Requirements:** R-APPLY-36 (the console key), R-APPLY-30 (the reload handler)

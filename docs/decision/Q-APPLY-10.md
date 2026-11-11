@@ -53,4 +53,4 @@ apply lock and refuses under a pending apply (R-APPLY-54, R-APPLY-56). An edit t
 
 - [x] The owner picks A (2026-11-10); the flag is `--confirm-now`.
 - [x] Amend R-APPLY-49 and R-CLI-16; implement (1.33.0).
-- [x] Rig block written 2026-11-11: `daemon-path` in `tests/rig/suite_a.py` (ids `AP.*`: confirm-now, pending, confirm, unconfirmed-applied, rollback). Written, **not yet run**: dispatch is pending.
+- [x] Rig block written 2026-11-11: `daemon-path` in `tests/rig/suite_a.py` (ids `AP.*`: confirm-now, pending, confirm, unconfirmed-applied, rollback). Run on the rig 2026-11-11: run 215 found `dmzctl confirm` shadowed by a stub (report-08); after the fix, run 222 passed all six checks on hosta and hostc, including the rollback at the end of the window.
