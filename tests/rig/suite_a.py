@@ -6,9 +6,12 @@ Covers TEST-PLAN C, D, E, F, G, H, I, M, P: lifecycle, network, firewall behavio
 pin, secondary WAN and LAN addresses, DHCP, DNS, logging, `dmzctl` smoke, performance. Ids are `A.<id>`.
 """
 import copy
+import ipaddress
+import json
 import os
 import re
 import shutil
+import tarfile
 import threading
 import time
 
@@ -1583,6 +1586,80 @@ def b_daemon_path(ctx):
           f"after the window: name gone={gone}, file unchanged={name not in cfg()}, nothing left to confirm (rc={rc2}: {out2[-120:]})")
 
 
+def _raw_identifiers(node):
+    """The MAC addresses, unicast addresses and host names this node really has: what an anonymized report must not contain."""
+    macs, ips, names = set(), set(), set()
+    rc, out = L.sh(["ip", "-j", "addr"])
+    try:
+        links = json.loads(out)
+    except ValueError:
+        links = []
+    for l in links:
+        m = (l.get("address") or "").lower()
+        if m and m != "00:00:00:00:00:00" and not int(m[:2], 16) & 1:
+            macs.add(m)
+        for a in l.get("addr_info", []):
+            ip = ipaddress.ip_address(a["local"])
+            if not (ip.is_loopback or ip.is_multicast or ip.is_unspecified or (ip.version == 4 and ip.is_link_local)):
+                ips.add(str(ip))
+    for n in (L.sh(["hostname"])[1].strip(), L.sh(["hostname", "-s"])[1].strip()):
+        if len(n) > 2:
+            names.add(n.lower())
+    return macs, ips, names
+
+
+def _read_archive(path):
+    out = {}
+    with tarfile.open(path) as tf:
+        for m in tf.getmembers():
+            f = tf.extractfile(m)
+            if f:
+                out[m.name] = f.read().decode("utf-8", "replace")
+    return out
+
+
+def b_diag(ctx):
+    """AQ: R-CLI-41, R-CLI-42, Q-DIAG-1. `dmzctl diag` on a real node: the archive has the manifest, the rates and the device detail; the anonymized
+    one holds none of the node's own MAC addresses, unicast addresses or host names (the raw one does, so the check can fail) and keeps its structure."""
+    t, d = ctx.t, ctx.dut
+    anon, raw = "/tmp/dmz-diag-anon.tar.gz", "/tmp/dmz-diag-raw.tar.gz"
+    for f in (anon, raw):
+        L.sh(["rm", "-f", f])
+    rc, out = d.dmzctl(["diag", "--anonymize", "--sample", "5", "--out", anon])
+    t.rec("AQ.run", "PASS" if rc == 0 and os.path.exists(anon) else "FAIL", f"dmzctl diag --anonymize: rc={rc}: {out.strip()[-200:]}")
+    if not os.path.exists(anon):
+        return
+    a = _read_archive(anon)
+    try:
+        man = json.loads(a.get("manifest.json", "{}"))
+        num = json.loads(a.get("report.json", "{}"))
+    except ValueError:
+        man, num = {}, {}
+    items = man.get("items", [])
+    failed = sorted(i["name"] for i in items if not i.get("ok"))
+    have = [k for k in ("cmd/ip-addr.txt", "cpu/stat.txt", "irq/interrupts.txt", "memory/meminfo.txt") if k in a]
+    t.rec("AQ.items", "PASS" if len(have) == 4 and man.get("anonymized") and len(items) - len(failed) >= 15 else "FAIL",
+          f"{len(items) - len(failed)} of {len(items)} items collected, core items {len(have)}/4; missing or failed (info): {failed[:12]}")
+    series = num.get("cpu_busy_percent_per_second", [])
+    t.rec("AQ.rates", "PASS" if len(series) == 5 and num.get("interrupts_per_second") else "FAIL",
+          f"timing history {len(series)} readings, {len(num.get('interrupts_per_second', {}))} interrupt lines with a rate, devices {sorted(num.get('devices', {}))[:6]}")
+    macs, ips, names = _raw_identifiers(ctx.node)
+    text = "\n".join(a.values()).lower()
+    hits = [k for k, vals in (("mac", macs), ("ip", ips), ("name", names)) for v in vals if re.search(r"(?<![0-9a-z:.-])" + re.escape(v) + r"(?![0-9a-z:.-])", text)]
+    t.rec("AQ.no-leak", "PASS" if not hits and (macs or ips) else "FAIL",
+          f"checked {len(macs)} MACs, {len(ips)} addresses, {len(names)} names against the anonymized archive: leaked kinds {sorted(set(hits)) or 'none'}")
+    devs = [l["ifname"] for l in json.loads(L.sh(["ip", "-j", "link"])[1] or "[]") if l.get("ifname") not in ("lo",)]
+    t.rec("AQ.structure", "PASS" if devs and all(x in a.get("cmd/ip-addr.txt", "") for x in devs) and " inet " in a.get("cmd/ip-addr.txt", "") else "FAIL",
+          f"device names and the shape of `ip addr` survive: {devs[:6]}")
+    rc, out = d.dmzctl(["diag", "--sample", "0", "--out", raw])
+    rt = "\n".join(_read_archive(raw).values()).lower() if os.path.exists(raw) else ""
+    rawhit = [v for v in list(macs) + list(ips) if v in rt]
+    t.rec("AQ.raw-has-them", "PASS" if rc == 0 and rawhit else "FAIL",
+          f"the raw report holds {len(rawhit)} of the node's identifiers (so AQ.no-leak could have failed): rc={rc}")
+    for f in (anon, raw):
+        L.sh(["rm", "-f", f])
+
+
 def blocks():
     B = []
     B.append(Block("apply", {"dut": b_apply, "wan": w_prep}, timeout=1500))
@@ -1624,6 +1701,7 @@ def blocks():
     B.append(Block("nflog-restore", {"dut": d_nflog_restore}, timeout=900))
     B.append(Block("monitor-persist", {"dut": b_monitor_persist}, timeout=900))
     B.append(Block("daemon-path", {"dut": b_daemon_path}, timeout=600))
+    B.append(Block("diag", {"dut": b_diag}, timeout=300))
     B.append(Block("restart", {"dut": b_restart}, timeout=300))
     B.append(Block("restart-check", {"client": c_flow_alive}))
     B += mut("fwd-add", d_forwards_add, None, w_forwards_open)

@@ -29,6 +29,7 @@ the guard), so every feature below lists the modes it must pass in.
 | Rollback guard of the rig itself | A8 (phase D) | x | | |
 | An edit through the daemon: confirm at once, pending until confirmed, rollback at the end of the window (R-APPLY-49, R-APPLY-52, R-APPLY-53) | AP (phase A, `daemon-path`; written 2026-11-11, not yet run) | x | | |
 | The failover verdict and the role history on both pair nodes (R-HA-27, R-HA-29) | L.ready, L.history (phase B, block `haup`; written 2026-11-11, not yet run) | | | |
+| `dmzctl diag` on a real node: items, sampled rates, and an anonymized archive that holds none of the node's MACs, addresses or names (R-CLI-41, R-CLI-42) | AQ (phase A, `diag`; written 2026-11-11, not yet run) | x | | |
 | Network: renaming by MAC, addresses, default route, sysctls, modules, NIC tuning, secondary addresses, other network manager refused | D1 to D9 | x | x | x |
 | Firewall behaviour: ssh/icmp/broadcast/invalid/spoofed/scan/flood, per-service lists | E1 to E12 | x | x (on the VIP) | x |
 | NAT, forwards (tcp/udp/remap/bound), secondary WAN address, SNAT pin, `lan_to_wan deny`, flowtable, counters | F1 to F13 | x | x (SNAT pinned to the VIP, forwards on the VIP) | x (NAT behind the fake ISP: SW2) |
