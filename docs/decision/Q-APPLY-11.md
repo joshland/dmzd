@@ -25,5 +25,6 @@ monitor and dns override take an optional --for that reverts them at the deadlin
 
 ## Actions
 
-- [ ] Spec: expiry on R-CLI-20/26, the maintenance alert, and a schedulable-maintenance section with its gates.
+- [x] Spec written as planned: R-CLI-38 (expiry), R-CLI-39 (maintenance alert, never reverted), R-CLI-40 (scheduled maintenance, with five proposed gates awaiting the owner's confirmation).
+- [ ] Owner to confirm the gates of R-CLI-40; then build, tests first.
 - [ ] Tests first; alert id in docs/ALERT-CATALOGUE.md.
