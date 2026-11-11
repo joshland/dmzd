@@ -25,6 +25,10 @@ Then (2026-11-11): "Acceptable, just be sure we ahve the decision and the spec/p
 
 A future plan, not built: docs/design/event-log.md. Until it exists, role history is a runtime file under /run/dmz and does not survive a reboot. The cap, zram as feature or host setup, and the shipping source (journal or file) are open points for when the work starts.
 
+Owner (2026-11-11), added the same day, verbatim: "One additional note - in vip-ha we should have our peers logs as well as our own."
+
+In vip-ha each node also keeps its peer's events, in a second capped ring, read-only and best effort; see docs/design/event-log.md.
+
 ## Actions
 
 - [x] Plan written: docs/design/event-log.md (543d40b).

@@ -16,9 +16,21 @@ alloy integration today; that is the owner's plan. A message queue is overkill.
 - **Shipping:** dmzd exposes the lines (a file or the journal); alloy ships them to Loki. dmzd does not talk to Loki.
 - **Reading:** `dmzctl events [--since] [--json]` and the MCP.
 
+## Peer events in vip-ha (owner, 2026-11-11)
+
+In vip-ha each node keeps its peer's events as well as its own: "in vip-ha we should have our peers logs as well as our own." After a
+failover or a node loss, the surviving node can then show what the other node saw last, which a log held only on the dead node cannot.
+
+- Each event carries the node that wrote it (`node`); the peer's events are held in a second, separately capped ring.
+- The copy travels over the HA link, authenticated like the other pair traffic (Q-HA-17), and is best effort: a gap is marked, not
+  filled in. The peer's copy is read-only; a node never writes an event in the peer's name.
+- `dmzctl events` and the MCP show both rings merged by time, with the node named.
+- Shared-WAN pairs are the same question; to be settled with the transport when the work starts.
+
 ## Open points (decision records when this starts)
 
-- The cap (events or bytes) and the default.
+- The cap (events or bytes) and the default, for each of the two rings.
+- The transport for the peer's events (the sync channel or a new one), and what happens to the copy when the pair is re-paired.
 - Whether zram is a dmzd feature or a documented host setup.
 - Journal or file as the shipping source.
 - The cause of a role change is inferred (maintenance flag, tracked interface down, else vrrp); keepalived passes only the state.
