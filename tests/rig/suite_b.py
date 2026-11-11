@@ -95,6 +95,20 @@ def d_haup(ctx):
     t.rec("L.vips", "PASS" if all(held.values()) == (want == "MASTER") and held else "FAIL",
           f"shared addresses held here: {held} on the {want}")
     t.rec("L.peer", "PASS" if "reachable on" in out and "NOT" not in out else "FAIL", "the peer answers on the HA link")
+    # R-HA-27: the verdict is the evidence; a NOT ready here is a real finding, so its reasons go in the text
+    ready = "failover     ready" in out
+    why = "; ".join(ln.strip()[2:] for ln in out.splitlines() if ln.startswith("  - ")) or "no reason printed"
+    t.rec("L.ready", "PASS" if ready else "FAIL", f"{ctx.node} failover verdict: {'ready' if ready else 'NOT ready: ' + why}")
+    # R-HA-29: notify.sh recorded the role changes; the last one is the state this node is in
+    rc, hist = d.dmzctl(["ha", "history", "--json"])
+    last = {}
+    for ln in hist.splitlines():
+        try:
+            last = json.loads(ln)
+        except ValueError:
+            pass
+    t.rec("L.history", "PASS" if last.get("to") == want and last.get("cause") else "FAIL",
+          f"{ctx.node} role history ends with {last or hist.strip()[:120]!r} (want to={want})")
     t.rec("L.keepalived", "PASS" if L.sh(["systemctl", "is-active", "keepalived"])[1] == "active" else "FAIL", "keepalived active")
     t.rec("L.conntrackd", "PASS" if L.sh(["systemctl", "is-active", "conntrackd"])[1] == "active" else "FAIL", "conntrackd active")
     rc, out = d.dmzctl(["dhcp", "status"])
