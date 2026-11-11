@@ -27,3 +27,4 @@ Owner (2026-11-11), verbatim: "We should make a diagnostic tool for collecting a
 
 - [x] Plan and spec written (R-CLI-41 to 43, planned).
 - [ ] Build in the order of the plan: collector, anonymizer with the leak scan, sampled rates, MCP tool.
+- [x] The anonymizer: internal/anon with the leak scan (R-CLI-42, built, gap), 2026-11-11.
