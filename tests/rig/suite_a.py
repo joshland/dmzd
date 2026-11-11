@@ -1534,6 +1534,33 @@ def c_j_clean(ctx):
 
 
 
+PENDING = "/var/lib/dmz/apply/pending.json"
+
+
+def _clear_pending(t, why):
+    """An apply that waits for its confirm blocks every in-process apply (R-APPLY-56) and is rolled back only when a daemon starts (Q-APPLY-3). A block that
+    leaves one behind (run 215: confirm was broken) would stop the rest of the run, so start a daemon until it has rolled the apply back, then stop it."""
+    import subprocess
+    if not os.path.exists(PENDING):
+        return
+    if os.path.exists("/run/dmz/dmzd.sock"):
+        L.sh("pkill -x dmzd; rm -f /run/dmz/dmzd.sock")
+    d = subprocess.Popen([os.path.join(L.HOME_DIR, "bin", "dmzd"), "serve", "--no-resolv-conf", "--config", "/etc/dmz/gateway.yml"], cwd=L.HOME_DIR, env=L.rig_env(),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    gone = L.eventually(lambda: not os.path.exists(PENDING), within=90, every=2)
+    d.terminate()
+    try:
+        d.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        d.kill()
+    L.sh("rm -f /run/dmz/dmzd.sock")
+    t.rec("AP.clean", "PASS" if gone else "FAIL", f"{why}: a pending apply was left on the node; a starting daemon rolled it back={gone}")
+
+
+def d_pending_clear(ctx):
+    _clear_pending(ctx.t, "before the run")
+
+
 def _dmzctl_daemon(args, extra_env=None, timeout=120):
     """dmzctl with the daemon path: the rig's DMZ_APPLY_VARS (which selects the in-process engine, R-APPLY-49) is removed."""
     import shlex
@@ -1572,6 +1599,7 @@ def b_daemon_path(ctx):
         except subprocess.TimeoutExpired:
             daemon.kill()
         L.sh("rm -f /run/dmz/dmzd.sock")
+        _clear_pending(t, "after the daemon-path block")
 
 
 def _daemon_path_checks(ctx, t, d, name, addr, cfg):
@@ -1847,6 +1875,7 @@ def d_tf_down(ctx):
 
 def blocks():
     B = []
+    B.append(Block("pending-clear", {"dut": d_pending_clear}, timeout=300))
     B.append(Block("apply", {"dut": b_apply, "wan": w_prep}, timeout=1500))
     B.append(Block("clients", {"client": b_clients}, timeout=300))
     B.append(Block("dhcp", {"client": b_dhcp}, timeout=600))

@@ -117,7 +117,7 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	}
 	if !o.Check { // R-APPLY-56: an in-process apply never runs under an apply that waits for its confirm, whose rollback would overwrite it
 		if id, ok := pendingApply(c); ok {
-			return c.Failf("an apply is waiting for its confirm (%s); confirm it, or wait for the rollback", id)
+			return c.Failf("an apply is waiting for its confirm (%s); confirm it (dmzctl confirm), or wait for the rollback; the rollback runs only while dmzd runs, so a box whose daemon stopped needs `systemctl start dmzd` to roll it back", id)
 		}
 	}
 	eng := apply.New(opt, apply.OSFS{Root: opt.Root, NoChown: !opt.SetOwner}, c.Runner, apply.Input{Plan: p, Extras: apply.ExtrasFromModel(m)}, c.Stderr)
