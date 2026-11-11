@@ -261,6 +261,16 @@ def build(ref, out, repo=REPO, go_version=None, cache=None):
     for n in names:
         print(f"dmzd_build: go build ./cmd/{n}", flush=True)
         run([go, "build", "-trimpath", "-ldflags", ldflags(version, commit[:12]), "-o", os.path.join(binout, n), f"./cmd/{n}"], cwd=src, env=env)
+    # the Terraform provider (its own module under terraform/) rides in the same tarball for the Terraform rig blocks; a build failure is a warning,
+    # it must never stop the dmzd binaries the rest of the rig needs
+    if os.path.isfile(os.path.join(src, "terraform", "go.mod")):
+        try:
+            print("dmzd_build: go build terraform-provider-dmz", flush=True)
+            run([go, "build", "-trimpath", "-o", os.path.join(binout, "terraform-provider-dmz"), "./cmd/terraform-provider-dmz"], cwd=os.path.join(src, "terraform"),
+                env=dict(env, GOFLAGS="-mod=mod"))
+            names.append("terraform-provider-dmz")
+        except Exception as e:  # noqa: BLE001
+            print(f"dmzd_build: WARNING: the provider was not built: {e}", flush=True)
     packed = make_tarball(out, binout, names, f"{version}+{commit[:12]}", commit)
     print(f"dmzd_build: {out}: {', '.join(packed)}; version {version}+{commit[:12]}, commit {commit}", flush=True)
     return 0

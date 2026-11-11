@@ -1678,6 +1678,173 @@ def b_diag(ctx):
         L.sh(["rm", "-f", f])
 
 
+
+# ---- Terraform (single node): the provider drives a base document, a rule change, a refused document and the way back (R-API-1, Q-APPLY-10).
+# Terraform runs on the DUT over the unix socket: the rendered firewall has no rule that admits the API listener, so a remote provider cannot reach it (Q-API-1).
+# Only hostc takes part (the single-node DUT); the probes come from cliw, the WAN side. The steps are blocks so the DUT and the WAN alternate.
+TF_DIR = "/var/lib/dmz-rig/tf"
+_TF = {"daemon": None}
+
+TF_MAIN = """terraform {
+  required_providers { dmz = { source = "firewallers/dmz" } }
+}
+provider "dmz" { endpoint = "unix:///run/dmz/dmzd.sock" }
+variable "wan_services" {
+  type    = list(string)
+  default = ["icmp"]
+}
+locals {
+  base = yamldecode(file("${path.module}/base.yml"))
+  doc  = merge(local.base, { firewall = merge(local.base.firewall, { wan_to_local = var.wan_services }) })
+}
+resource "dmz_config" "gw" {
+  document       = yamlencode(local.doc)
+  window_minutes = 5
+}
+output "plan_hash" { value = dmz_config.gw.plan_hash }
+data "dmz_status" "box" {}
+output "version" { value = data.dmz_status.box.version }
+"""
+TF_RC = """provider_installation {
+  dev_overrides { "registry.opentofu.org/firewallers/dmz" = "/usr/bin" }
+  direct {}
+}
+"""
+
+
+def _tf(args, timeout=400):
+    import subprocess
+    env = dict(os.environ, TF_CLI_CONFIG_FILE=f"{TF_DIR}/tofurc", TF_IN_AUTOMATION="1", TF_INPUT="0", TF_DATA_DIR=f"{TF_DIR}/.data", NO_COLOR="1")
+    try:
+        cp = subprocess.run(["tofu", *args], cwd=TF_DIR, env=env, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout after {timeout}s"
+    return cp.returncode, ((cp.stdout or "") + (cp.stderr or "")).strip()
+
+
+def _tf_vars(services):
+    return ["-var", "wan_services=" + json.dumps(services)]
+
+
+def _tf_stop():
+    d = _TF.get("daemon")
+    if d:
+        d.terminate()
+        try:
+            d.wait(timeout=10)
+        except Exception:  # noqa: BLE001
+            d.kill()
+        _TF["daemon"] = None
+    L.sh("rm -f /run/dmz/dmzd.sock")
+
+
+def d_tf_up(ctx):
+    """TF.up: tofu and the provider are there, the daemon runs, `tofu apply` of the box's own document changes nothing and a second plan is empty."""
+    if ctx.node != "hostc":
+        return
+    import subprocess
+    t, d = ctx.t, ctx.dut
+    if not shutil.which("tofu"):
+        rc, out = L.sh(["pacman", "-S", "--needed", "--noconfirm", "opentofu"], timeout=600)
+        t.rec("TF.tool", "PASS" if shutil.which("tofu") else "FAIL", f"opentofu installed with pacman: rc={rc}: {out[-160:]}")
+    else:
+        t.rec("TF.tool", "PASS", "tofu is on the node")
+    prov = os.path.exists("/usr/bin/terraform-provider-dmz")
+    t.rec("TF.provider", "PASS" if prov else "FAIL", "terraform-provider-dmz is installed from the build tarball" if prov else "no /usr/bin/terraform-provider-dmz: the build did not make it")
+    if not shutil.which("tofu") or not prov:
+        return
+    os.makedirs(TF_DIR, exist_ok=True)
+    shutil.copy(d.cfg_path, f"{TF_DIR}/base.yml")
+    for name, text in (("main.tf", TF_MAIN), ("tofurc", TF_RC)):
+        with open(f"{TF_DIR}/{name}", "w") as fh:
+            fh.write(text)
+    _tf_stop()
+    _TF["daemon"] = subprocess.Popen([os.path.join(L.HOME_DIR, "bin", "dmzd"), "serve", "--no-resolv-conf", "--config", d.cfg_path], cwd=L.HOME_DIR, env=L.rig_env(),
+                                     stdout=subprocess.DEVNULL, stderr=open("/tmp/dmzd-tf.log", "w"))
+    up = L.eventually(lambda: os.path.exists("/run/dmz/dmzd.sock"), within=20, every=1)
+    t.rec("TF.daemon", "PASS" if up else "FAIL", "dmzd serve answers on its socket" if up else "no socket (/tmp/dmzd-tf.log)")
+    if not up:
+        return
+    rc, out = _tf(["init", "-input=false"])
+    t.rec("TF.init", "PASS" if rc == 0 else "FAIL", f"tofu init (dev override): rc={rc}: {out[-200:]}")
+    rc, out = _tf(["apply", "-auto-approve", "-input=false", *_tf_vars(["icmp"])])
+    ok = rc == 0 and "Apply complete" in out
+    t.rec("TF.base-apply", "PASS" if ok else "FAIL", f"tofu apply of the box's own document: rc={rc}: {out[-300:]}")
+    rc, out = _tf(["plan", "-detailed-exitcode", "-input=false", *_tf_vars(["icmp"])])
+    t.rec("TF.idempotent", "PASS" if rc == 0 else "FAIL", f"a second plan has no changes (exit 0): rc={rc}: {out[-200:]}")
+
+
+def _tf_change(ctx, tid, services, must_show):
+    t = ctx.t
+    rc, out = _tf(["plan", "-detailed-exitcode", "-input=false", *_tf_vars(services)])
+    t.rec(f"TF.{tid}.plan", "PASS" if rc == 2 and must_show in out else "FAIL", f"plan shows the change (exit 2, mentions {must_show!r}): rc={rc}: {out[-260:]}")
+    rc, out = _tf(["apply", "-auto-approve", "-input=false", *_tf_vars(services)])
+    t.rec(f"TF.{tid}.apply", "PASS" if rc == 0 and "Apply complete" in out else "FAIL", f"tofu apply wan_to_local={services}: rc={rc}: {out[-300:]}")
+    rc, out = _tf(["plan", "-detailed-exitcode", "-input=false", *_tf_vars(services)])
+    t.rec(f"TF.{tid}.settled", "PASS" if rc == 0 else "FAIL", f"nothing left to change after the apply: rc={rc}")
+
+
+def d_tf_ssh(ctx):
+    """TF.ssh: add ssh on the WAN through Terraform; the live ruleset has it."""
+    if ctx.node != "hostc" or not _TF["daemon"]:
+        return
+    _tf_change(ctx, "ssh", ["icmp", "ssh"], "wan_to_local")
+    rc, rules = L.sh(["nft", "list", "ruleset"])
+    has = bool(re.search(r"tcp dport (22\b|\{[^}]*\b22\b)", rules))
+    ctx.t.rec("TF.ssh.ruleset", "PASS" if has else "FAIL", "the live ruleset has an ssh rule" if has else "no tcp dport 22 rule in the live ruleset")
+
+
+def w_tf_ssh(ctx):
+    w = wan("hostc")
+    ctx.t.rec("TF.ssh.reach", "PASS" if L.tcp_probe(w, 22) != "dropped" else "FAIL", f"tcp/22 on the WAN is no longer dropped: {L.tcp_probe(w, 22)}")
+    ctx.t.rec("TF.ssh.icmp", "PASS" if L.ping_stats(w, 3)[1] == 3 else "FAIL", "ping still answered")
+
+
+def d_tf_noicmp(ctx):
+    """TF.bad / TF.noicmp: a document the box refuses is refused at plan time and changes nothing; then icmp is taken away."""
+    if ctx.node != "hostc" or not _TF["daemon"]:
+        return
+    t = ctx.t
+    before = L.sh("nft list ruleset | md5sum")[1]
+    rc, out = _tf(["plan", "-input=false", *_tf_vars(["icmp", "telnet"])])
+    t.rec("TF.bad.plan", "PASS" if rc != 0 else "FAIL", f"a document with an unknown service is refused at plan time: rc={rc}: {out[-300:]}")
+    rc, out = _tf(["apply", "-auto-approve", "-input=false", *_tf_vars(["icmp", "telnet"])])
+    t.rec("TF.bad.apply", "PASS" if rc != 0 and L.sh("nft list ruleset | md5sum")[1] == before else "FAIL", f"the refused apply changed nothing on the box: rc={rc}")
+    _tf_change(ctx, "noicmp", ["ssh"], "wan_to_local")
+
+
+def w_tf_noicmp(ctx):
+    w = wan("hostc")
+    ctx.t.rec("TF.noicmp.icmp", "PASS" if L.ping_stats(w, 3)[1] == 0 else "FAIL", f"ping is no longer answered: {L.ping_stats(w, 3)}")
+    ctx.t.rec("TF.noicmp.ssh", "PASS" if L.tcp_probe(w, 22) != "dropped" else "FAIL", "tcp/22 still reachable")
+
+
+def d_tf_back(ctx):
+    """TF.back: the way back, through Terraform."""
+    if ctx.node != "hostc" or not _TF["daemon"]:
+        return
+    _tf_change(ctx, "back", ["icmp"], "wan_to_local")
+
+
+def w_tf_back(ctx):
+    w = wan("hostc")
+    ctx.t.rec("TF.back.icmp", "PASS" if L.ping_stats(w, 3)[1] == 3 else "FAIL", "ping answered again")
+    ctx.t.rec("TF.back.ssh", "PASS" if L.tcp_probe(w, 22) == "dropped" else "FAIL", "tcp/22 dropped again")
+
+
+def d_tf_down(ctx):
+    """TF.down: `tofu destroy` forgets the resource and leaves the box as configured; the daemon stops; the box is as the base block left it."""
+    if ctx.node != "hostc":
+        return
+    t = ctx.t
+    if _TF["daemon"]:
+        rc, out = _tf(["destroy", "-auto-approve", "-input=false", *_tf_vars(["icmp"])])
+        same = open(ctx.dut.cfg_path).read() != "" and "wan_to_local" in open(ctx.dut.cfg_path).read()
+        t.rec("TF.down.destroy", "PASS" if rc == 0 and same else "FAIL", f"tofu destroy forgets the resource, the box keeps its document: rc={rc}: {out[-160:]}")
+    _tf_stop()
+    shutil.rmtree(TF_DIR, ignore_errors=True)
+
+
 def blocks():
     B = []
     B.append(Block("apply", {"dut": b_apply, "wan": w_prep}, timeout=1500))
@@ -1720,6 +1887,11 @@ def blocks():
     B.append(Block("monitor-persist", {"dut": b_monitor_persist}, timeout=900))
     B.append(Block("daemon-path", {"dut": b_daemon_path}, timeout=600))
     B.append(Block("diag", {"dut": b_diag}, timeout=300))
+    B.append(Block("tf-up", {"dut": d_tf_up}, timeout=1200))
+    B += mut("tf-ssh", d_tf_ssh, None, w_tf_ssh, None, timeout=900)
+    B += mut("tf-noicmp", d_tf_noicmp, None, w_tf_noicmp, None, timeout=900)
+    B += mut("tf-back", d_tf_back, None, w_tf_back, None, timeout=900)
+    B.append(Block("tf-down", {"dut": d_tf_down}, timeout=300))
     B.append(Block("restart", {"dut": b_restart}, timeout=300))
     B.append(Block("restart-check", {"client": c_flow_alive}))
     B += mut("fwd-add", d_forwards_add, None, w_forwards_open)

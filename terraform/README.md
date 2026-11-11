@@ -26,3 +26,9 @@ resource "dmz_config" "gw" {
 
 Per-object resources (a port forward, a VPN peer, a DHCP reservation) follow the schema v2 restructure (docs/design/overlay-api-v2.md S5): the API then has per-object endpoints and
 this provider is generated from its OpenAPI document.
+
+## Reaching the box
+
+Today the provider reaches `dmzd` over its unix socket (`unix:///run/dmz/dmzd.sock`, Terraform running on the box) or over the TLS listener of `dmzd serve --listen`.
+The rendered firewall has no rule that admits that listener, so a provider on another machine cannot reach it yet: see docs/decision/Q-API-1.md.
+The single-node rig test (phase A, blocks `tf-*` in `tests/rig/suite_a.py`, OpenTofu with the provider as a development override) runs the whole cycle on the box.
