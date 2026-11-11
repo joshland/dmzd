@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -110,7 +111,14 @@ func (k *collector) cmd(name string, timeout time.Duration, argv ...string) {
 	if r.Stderr != "" && r.Err != nil {
 		text += "\n# stderr: " + strings.TrimSpace(r.Stderr) + "\n"
 	}
-	k.add(name, strings.Join(argv, " "), text, r.Err, t0, false)
+	err := r.Err
+	var ee *cli.ExitError
+	if errors.As(err, &ee) && strings.TrimSpace(r.Stdout) != "" { // `sysctl -a` exits 255 over keys it may not read; what it printed is the report
+		k.add(name, strings.Join(argv, " "), text, nil, t0, false)
+		k.rep.Manifest.Items[len(k.rep.Manifest.Items)-1].Error = fmt.Sprintf("exit status %d, output kept", ee.Code)
+		return
+	}
+	k.add(name, strings.Join(argv, " "), text, err, t0, false)
 }
 
 // glob joins the files a pattern matches into one text, "path: content" per file.

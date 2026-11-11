@@ -21,6 +21,10 @@ import (
 
 func init() {
 	cli.RemoteHook = Run
+	core := map[string]bool{} // a name the core already has is that command, not a stub: `confirm` is R-APPLY-53's
+	for _, c := range cli.CoreCommands() {
+		core[c.Name] = true
+	}
 	for _, n := range []struct{ name, help string }{
 		{"config", "print the config of the remote dmzd (needs --host)"},
 		{"plan", "show the change plan of the config against the host (needs --host)"},
@@ -28,6 +32,9 @@ func init() {
 		{"rollback", "roll back a pending apply (needs --host)"},
 	} {
 		name := n.name
+		if core[name] {
+			continue
+		}
 		cli.Register(&cli.Spec{Name: name, Help: n.help, Run: func(c *cli.Ctx, _ *cli.Args) int {
 			return c.Failf("%s works through the API of a remote dmzd: use --host [user@]host (docs/REMOTE.md); on the box, run dmzctl apply", name)
 		}})

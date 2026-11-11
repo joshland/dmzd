@@ -44,3 +44,23 @@ func TestHost_StatusThroughFakeSSH(t *testing.T) {
 		t.Fatalf("code %d out %q err %q", code, o.String(), e.String())
 	}
 }
+
+// TestConfirmIsTheLocalCommand_RAPPLY53: with remotecmd linked in (as in the real dmzctl), `confirm` is the one command of R-APPLY-53, not the stub that sends a
+// local user to --host. Rig run 215 found the stub shadowing it; the unit tests of the cli package alone could not, because they do not link remotecmd.
+func TestConfirmIsTheLocalCommand_RAPPLY53(t *testing.T) {
+	n := 0
+	for _, s := range cli.Root("dmzctl").Subs {
+		if s.Name == "confirm" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d commands named confirm, want 1", n)
+	}
+	var o, e bytes.Buffer
+	c := ctx(&o, &e)
+	c.Socket = filepath.Join(t.TempDir(), "none.sock")
+	if code := cli.Execute(c, cli.Root("dmzctl"), []string{"confirm"}); code != 1 || !strings.Contains(e.String(), "daemon is not running") || strings.Contains(e.String(), "remote dmzd") {
+		t.Errorf("code %d, stderr %q: want the local command's message", code, e.String())
+	}
+}

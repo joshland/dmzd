@@ -242,3 +242,25 @@ func TestDiag_RCLI42_LeakStopsTheReport(t *testing.T) {
 		t.Errorf("the error should name the kinds and the item, never a value: %s", msg)
 	}
 }
+
+// R-CLI-41: a tool that exits non-zero but printed its report (sysctl -a over unreadable keys) counts as collected, with the exit status noted.
+func TestDiag_RCLI41_NonZeroWithOutputIsKept(t *testing.T) {
+	e := newEnv(t)
+	e.run.On(`^sysctl -a$`, apply.Result{Code: 255, Stdout: "net.ipv4.ip_forward = 1\n", Stderr: "sysctl: permission denied on key"})
+	out := filepath.Join(e.root, "r.tar.gz")
+	if rc := e.ctl("--sample", "0", "--out", out); rc != 0 {
+		t.Fatal(e.err.String())
+	}
+	a := archive(t, out)
+	var m Manifest
+	_ = json.Unmarshal([]byte(a["manifest.json"]), &m)
+	for _, it := range m.Items {
+		if it.Name == "cmd/sysctl--a" {
+			if !it.OK || !strings.Contains(it.Error, "255") || !strings.Contains(a["cmd/sysctl--a.txt"], "ip_forward") {
+				t.Errorf("%+v", it)
+			}
+			return
+		}
+	}
+	t.Error("no sysctl item")
+}
