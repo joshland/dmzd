@@ -431,3 +431,38 @@ func TestDiagnostics_RSEC38_OnlyTheNewestAreKept(t *testing.T) {
 		}
 	}
 }
+
+// TestImpact_RAPPLY57 checks the classes themselves: the worst action decides, an unknown handler is not safe, an empty plan is none, and
+// the class is part of the plan a client reads.
+func TestImpact_RAPPLY57(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cp   ChangePlan
+		want string
+	}{
+		"empty":           {ChangePlan{}, ImpactNone},
+		"only a daemon":   {ChangePlan{Handlers: []string{"daemon-reload"}}, ImpactNone},
+		"a dhcp restart":  {ChangePlan{Handlers: []string{"restart kea"}}, ImpactControlPlane},
+		"a ruleset":       {ChangePlan{Handlers: []string{"restart kea", "reload nftables"}}, ImpactFlows},
+		"keepalived wins": {ChangePlan{Handlers: []string{"reload nftables", "reload keepalived"}}, ImpactRole},
+		"unknown handler": {ChangePlan{Handlers: []string{"reload something-new"}}, ImpactFlows},
+		"a unit stopped":  {ChangePlan{Services: []ServiceChange{{Name: "dnsdist.service", Action: "stop"}}}, ImpactFlows},
+		"a unit started":  {ChangePlan{Services: []ServiceChange{{Name: "kea-dhcp4.service", Action: "start"}}}, ImpactControlPlane},
+		"ha unit started": {ChangePlan{Services: []ServiceChange{{Name: "keepalived.service", Action: "enable"}}}, ImpactRole},
+		"a link deleted":  {ChangePlan{Drops: []LinkDrop{{Name: "br0"}}}, ImpactFlows},
+	} {
+		if got := planImpact(&tc.cp); got != tc.want {
+			t.Errorf("%s: %s, want %s", name, got, tc.want)
+		}
+	}
+	// every handler of R-APPLY-6 has a class of its own, so none is silently "unknown"
+	for h := range plan.Handlers {
+		if _, ok := handlerImpact[h]; !ok {
+			t.Errorf("handler %q has no impact class", h)
+		}
+	}
+	// the plan a client reads carries the class: a first plan starts systemd-networkd, which is control-plane
+	m, _, _, _ := newMgr(t)
+	if cp := m.Plan(context.Background(), Input{Plan: &plan.Plan{}}, "d"); cp.Impact != ImpactControlPlane {
+		t.Errorf("plan impact %q: %+v %+v", cp.Impact, cp.Handlers, cp.Services)
+	}
+}

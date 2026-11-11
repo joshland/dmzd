@@ -25,4 +25,5 @@ The answer given: it covers the operator's own change, not external vectors (flo
 
 ## Actions
 
-- [ ] Spec in apply.md, a test first, golden harness update with the golden log rows.
+- [x] R-APPLY-57 built (plan field `impact`, one class on the plan, TestImpact_RAPPLY57). No golden changes: the class is derived from the apply's actions at plan time, not from the rendered files, so `plan.json` goldens are untouched (the earlier note that every plan golden changes was wrong).
+- [ ] One class per action, print it in `dmzctl apply` and the confirm prompt, and the management-session class once a real case exists.

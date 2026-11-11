@@ -24,6 +24,7 @@ type ChangePlan struct {
 	Packages []string        `json:"packages"`
 	Removed  []string        `json:"removed"`
 	Effects  []string        `json:"effects"`
+	Impact   string          `json:"impact"` // the worst impact class of any action: none, control-plane, flows, role (R-APPLY-57)
 	// Error is a failure the apply would hit before changing anything (a missing HA secret, a blocked link deletion, a network manager
 	// that is active). The plan is still returned so that the client can show it.
 	Error string `json:"error,omitempty"`
@@ -96,6 +97,7 @@ func Preview(ctx context.Context, opt Options, fsys FS, run Runner, in Input, do
 		cp.Facts["error"] = err.Error()
 	}
 	cp.Effects = effects(cp, in.Plan)
+	cp.Impact = planImpact(cp)
 	cp.Parts = Parts{Document: docDigest, Rendered: renderedDigest(in, version), Observed: observedDigest(cp.Facts)}
 	cp.Hash = digest(cp.Parts.Document, cp.Parts.Rendered, cp.Parts.Observed)
 	return cp
