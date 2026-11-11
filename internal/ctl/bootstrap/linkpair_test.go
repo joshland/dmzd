@@ -47,7 +47,7 @@ func linkLocalPrimary(t *testing.T) (*node, *guardRun) {
 	n.put("etc/dmz/gateway.yml", "schema_version: 2\n"+cfg, 0o640)
 	line, _ := hostKey(t)
 	n.put("etc/ssh/ssh_host_ed25519_key.pub", line, 0o644)
-	n.put("etc/dmz/ha-sync.key", llSync+"\n", 0o600)
+	n.put("etc/dmz/ha/sync.key", llSync+"\n", 0o600)
 	g := &guardRun{fakeRun: n.run, active: true}
 	n.run = g.fakeRun
 	return n, g

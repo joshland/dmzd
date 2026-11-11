@@ -58,7 +58,7 @@ func newFixture(t *testing.T, cfgExtra string) fixture {
 	// a healthy node by default: guard ready, VRRP MASTER, the HA secret 0600, both tunnels with their keys 0600 and public keys
 	f.write(t, "/run/dmz/ha.guard", `{"phase":"ready","ready":true}`, 0o644)
 	f.write(t, "/run/dmz/ha.state", "MASTER\n", 0o644)
-	f.write(t, "/etc/dmz/ha.secret", "secret", 0o600)
+	f.write(t, "/etc/dmz/ha/vrrp.secret", "secret", 0o600)
 	for name, pub := range map[string]string{"s2s-a": pubA, "s2s-b": pubB} {
 		f.write(t, "/etc/dmz/wg/"+name+"/private.key", "private-"+name, 0o600)
 		f.write(t, "/etc/dmz/wg/"+name+"/public.key", pub+"\n", 0o644)
@@ -157,7 +157,7 @@ func TestDiagnoseCases(t *testing.T) {
 			check: "ha.vrrp", level: Defect, alert: "AL-HA-20", code: 2},
 		{name: "VRRP BACKUP is fine", mutate: func(t *testing.T, f fixture) { f.write(t, "/run/dmz/ha.state", "BACKUP\n", 0o644) },
 			check: "ha.vrrp", level: OK, code: 0},
-		{name: "secret readable by others", mutate: func(t *testing.T, f fixture) { f.write(t, "/etc/dmz/ha.secret", "secret", 0o644) },
+		{name: "secret readable by others", mutate: func(t *testing.T, f fixture) { f.write(t, "/etc/dmz/ha/vrrp.secret", "secret", 0o644) },
 			check: "ha.secret", level: Defect, code: 2},
 		{name: "private key missing", mutate: func(t *testing.T, f fixture) { f.remove(t, "/etc/dmz/wg/s2s-b/private.key") },
 			check: "key s2s-b", level: Defect, alert: "AL-WG-1", code: 2},
@@ -228,6 +228,28 @@ func TestDiagnoseBrokenConfig(t *testing.T) {
 	}
 	if exitCode(fs) != 2 {
 		t.Fatalf("broken config exit %d, want 2", exitCode(fs))
+	}
+}
+
+// TestDiagnose_RSEC41_FlatSecretPathIsNamed: a config from before Q-SEC-3 names /etc/dmz/ha.secret; the doctor says what to run (and the config check says it is invalid).
+func TestDiagnose_RSEC41_FlatSecretPathIsNamed(t *testing.T) {
+	f := newFixture(t, "")
+	b, _ := os.ReadFile(f.cfg)
+	if err := os.WriteFile(f.cfg, []byte(strings.Replace(string(b), "/etc/dmz/ha/vrrp.secret", "/etc/dmz/ha.secret", -1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := Diagnose(Env{ConfigPath: f.cfg})
+	var got *Finding
+	for i := range fs {
+		if fs[i].Check == "secrets.layout" {
+			got = &fs[i]
+		}
+	}
+	if got == nil || got.Level != Defect || !strings.Contains(got.Text, "dmzctl secret migrate") || !strings.Contains(got.Text, "/etc/dmz/ha/") {
+		t.Fatalf("findings %+v", fs)
+	}
+	if exitCode(fs) != 2 {
+		t.Errorf("exit %d", exitCode(fs))
 	}
 }
 

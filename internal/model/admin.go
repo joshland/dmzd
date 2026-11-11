@@ -86,7 +86,7 @@ func resolveAdmin(cfg dict, ha *Ha, lan *Lan) *Admin {
 	if p, ok := get(a, "peer").(dict); ok && len(out.Paths) > 0 {
 		port := i64(getd(p, "api_port", int64(8443)))
 		out.PeerAPI = &PeerAPI{URL: "https://[" + out.Paths[0].Peer.String() + "]:" + strconv.FormatInt(port, 10),
-			TokenFile: str(getd(p, "api_token_file", "/etc/dmz/admin/peer.token")), CertSHA256: str(getd(p, "api_cert_sha256", ""))}
+			TokenFile: str(getd(p, "api_token_file", "/etc/dmz/peer/api.token")), CertSHA256: str(getd(p, "api_cert_sha256", ""))}
 	}
 	return out
 }

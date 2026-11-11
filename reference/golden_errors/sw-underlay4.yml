@@ -15,10 +15,10 @@ ha:
     match: {mac: '52:54:00:00:00:03'}
     address: 10.254.0.1/30
   peer: 10.254.0.2
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   vip: {lan: 10.10.0.254/24}
   wan: {shared: true, underlay_address: 10.77.5.160/24, underlay_gateway: 10.77.5.160}
   peer_lan: 10.10.0.1
-  sync_key_file: /etc/dmz/ha-sync.key
+  sync_key_file: /etc/dmz/ha/sync.key
   witness: 10.10.0.254
   takeback: {mode: delay, window: '03:00-03:00'}

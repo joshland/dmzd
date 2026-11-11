@@ -42,7 +42,7 @@ ha:
     mode: delay
     delay: 300
   sync_port: 7307
-  sync_key_file: /etc/dmz/ha-sync.key
+  sync_key_file: /etc/dmz/ha/sync.key
 firewall:
   lan_to_wan: allow
   wan_to_local:

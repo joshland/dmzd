@@ -15,7 +15,7 @@ wan:
       server_ipv4: 216.66.22.2
       client_ipv6: "2001:470:1f0e:abc::2/64"
       server_ipv6: "2001:470:1f0e:abc::1"
-      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he/update.secret}
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
@@ -34,7 +34,7 @@ ha:
     lan: 10.20.0.1/24
     lan6: "2001:470:1f0f:abc::1/64"
   vrid: 10
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   preempt: true
 firewall:
   lan_to_wan: allow

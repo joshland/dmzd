@@ -33,7 +33,7 @@ ha:
     lan: 10.20.0.1/24
     secondary: 12345
   vrid: 10
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   wan:
     shared: true
     mac: 02:dd:7a:00:0a:99
@@ -43,7 +43,7 @@ ha:
     mode: delay
     delay: 300
   sync_port: 7307
-  sync_key_file: /etc/dmz/ha-sync.key
+  sync_key_file: /etc/dmz/ha/sync.key
 firewall:
   lan_to_wan: allow
   wan_to_local:

@@ -144,9 +144,10 @@ def d_apply(ctx):
     macs = {nic: L.nic_mac(nic) for nic in nics}
     if n != "hostc":
         os.makedirs("/etc/dmz", exist_ok=True)
-        with open("/etc/dmz/ha.secret", "w") as fh:
+        os.makedirs("/etc/dmz/ha", mode=0o700, exist_ok=True)  # R-SEC-41
+        with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
             fh.write(SECRET + "\n")
-        os.chmod("/etc/dmz/ha.secret", 0o600)
+        os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
     if n == "hostb":
         blob = ctx.sy.get("keys-first", timeout=900)
         ok, why = install_keys(blob) if blob else (False, "hosta sent no keys")

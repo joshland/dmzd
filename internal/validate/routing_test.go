@@ -23,7 +23,7 @@ const routingOSPF = `routing:
     areas:
       - id: 0
         interfaces:
-          - {name: lan0, type: broadcast, cost: 10, hello: 10, dead: 40, passive: false, auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf.lan0.key}}
+          - {name: lan0, type: broadcast, cost: 10, hello: 10, dead: 40, passive: false, auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf/lan0.key}}
     import: internal-in
     export: internal-out
   filters:
@@ -54,9 +54,9 @@ func TestRouting_RRTG1(t *testing.T) {
 			"routing.ospf.areas[0].interfaces[0].type: must be one of broadcast, ptp, nbma, ptmp, stub"},
 		{"cost out of range", strings.Replace(routingBase(t, routingOSPF), "cost: 10", "cost: 0", 1),
 			"routing.ospf.areas[0].interfaces[0].cost: must be an integer from 1 to 65535"},
-		{"inline key refused", strings.Replace(routingBase(t, routingOSPF), "key_file: /etc/dmz/ospf.lan0.key", "key_file: /etc/dmz/ospf.lan0.key, key: s3cret", 1),
+		{"inline key refused", strings.Replace(routingBase(t, routingOSPF), "key_file: /etc/dmz/ospf/lan0.key", "key_file: /etc/dmz/ospf/lan0.key, key: s3cret", 1),
 			"routing.ospf.areas[0].interfaces[0].auth.key: unknown key"},
-		{"key file must be absolute", strings.Replace(routingBase(t, routingOSPF), "/etc/dmz/ospf.lan0.key", "ospf.lan0.key", 1),
+		{"key file must be absolute", strings.Replace(routingBase(t, routingOSPF), "/etc/dmz/ospf/lan0.key", "ospf.lan0.key", 1),
 			"routing.ospf.areas[0].interfaces[0].auth.key_file: must be an absolute path"},
 		{"auth type md5 only", strings.Replace(routingBase(t, routingOSPF), "type: md5", "type: sha256", 1),
 			"routing.ospf.areas[0].interfaces[0].auth.type: required: md5"},

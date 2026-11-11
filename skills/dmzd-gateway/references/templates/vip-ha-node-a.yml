@@ -1,7 +1,7 @@
 # vip-ha, node A (the primary). Two firewalls share one WAN address and one LAN gateway address (the VIPs) with VRRP. Each node also has its own addresses.
 # The WAN needs a second address range entry for the VIP: here 203.0.113.0/29 holds the gateway (.1), node A (.2), the VIP (.3) and node B (.4).
 # Node B's file is node-b.yml: role secondary, its own addresses, its own NIC MACs. The VIPs, vrid, secret and firewall are the same on both.
-#   install -m 0600 /dev/null /etc/dmz/ha.secret && openssl rand -hex 16 > /etc/dmz/ha.secret     # the same file on both nodes
+#   install -m 0600 /dev/null /etc/dmz/ha/vrrp.secret && openssl rand -hex 16 > /etc/dmz/ha/vrrp.secret     # the same file on both nodes
 schema_version: 2
 hostname: fw-a
 wan:
@@ -31,7 +31,7 @@ ha:
     lan: 10.20.0.1/24                                 # the gateway of the LAN; it moves with the master
   peer_lan: 10.20.0.3                                 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
   vrid: 10
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   preempt: true                                       # the primary takes the VIPs back when it returns
 firewall:
   lan_to_wan: allow

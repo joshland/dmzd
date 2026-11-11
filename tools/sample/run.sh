@@ -39,8 +39,9 @@ vpn:
 YAML
 
 # HA: the secret (root-only on a real node), the guard's status and VRRP's state
-printf 'sample-ha-secret\n' > "$out/root/etc/dmz/ha.secret"
-chmod 600 "$out/root/etc/dmz/ha.secret"
+mkdir -p -m 700 "$out/root/etc/dmz/ha"
+printf 'sample-ha-secret\n' > "$out/root/etc/dmz/ha/vrrp.secret"
+chmod 600 "$out/root/etc/dmz/ha/vrrp.secret"
 printf '{"phase":"ready","ready":true}\n' > "$out/root/run/dmz/ha.guard"
 printf 'MASTER\n' > "$out/root/run/dmz/ha.state"
 

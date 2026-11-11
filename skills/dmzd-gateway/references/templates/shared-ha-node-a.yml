@@ -2,8 +2,8 @@
 # The WAN is a macvlan with ONE MAC that exists on the active node only; the physical NIC is renamed wan0p and carries nothing. Whichever node is active
 # holds the ISP's lease; on a failover the other node takes the same MAC and lease over. There is no WAN VIP: the DHCP address is the shared WAN address.
 # Node B's file is node-b.yml: role secondary, its own LAN and HA addresses and NIC MACs. ha.wan.mac, the keys and the VIP are the same on both.
-#   install -m 0600 /dev/null /etc/dmz/ha.secret   && openssl rand -hex 16 > /etc/dmz/ha.secret     # VRRP secret, the same on both nodes
-#   install -m 0600 /dev/null /etc/dmz/ha-sync.key && openssl rand -hex 32 > /etc/dmz/ha-sync.key   # HMAC key of the guard's sync channel (>= 32 bytes), the same on both
+#   install -m 0600 /dev/null /etc/dmz/ha/vrrp.secret   && openssl rand -hex 16 > /etc/dmz/ha/vrrp.secret     # VRRP secret, the same on both nodes
+#   install -m 0600 /dev/null /etc/dmz/ha/sync.key && openssl rand -hex 32 > /etc/dmz/ha/sync.key   # HMAC key of the guard's sync channel (>= 32 bytes), the same on both
 schema_version: 2
 hostname: fw-a
 wan:
@@ -27,7 +27,7 @@ ha:
   vip:
     lan: 10.20.0.1/24                                 # no vip.wan: the DHCP address is the shared WAN address
   vrid: 10
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   wan:
     shared: true
     mac: "02:dd:7a:00:0a:99"                          # the one MAC the ISP sees (default 02:dd:7a:00:<vrid>:01); the same on both nodes
@@ -37,7 +37,7 @@ ha:
     mode: delay                                       # delay | manual | window: when the primary takes the WAN back after it returns
     delay: 300
   sync_port: 7307
-  sync_key_file: /etc/dmz/ha-sync.key
+  sync_key_file: /etc/dmz/ha/sync.key
 firewall:
   lan_to_wan: allow
   wan_to_local: [icmp]

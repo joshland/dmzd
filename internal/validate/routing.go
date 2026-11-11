@@ -4,6 +4,7 @@ package validate
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"net/netip"
 	"regexp"
 	"strconv"
@@ -24,7 +25,7 @@ import (
 //	      - id: 0                   # 0 or a dotted id; area 0 is required
 //	        interfaces:
 //	          - {name: lan0, type: broadcast, cost: 10, hello: 10, dead: 40, passive: false,
-//	             auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf.lan0.key}}
+//	             auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf/lan0.key}}
 //	    import: internal-in         # a filter name; default: accept all
 //	    export: internal-out
 //	  filters:
@@ -419,5 +420,9 @@ func checkOSPFAuth(err rtgErr, p string, av any, version int64) {
 		err(p+".key_file", "required: an absolute path to a file that holds the key (never an inline key)")
 	case !strings.HasPrefix(kf, "/"):
 		err(p+".key_file", "must be an absolute path")
+	default:
+		if why := secretfiles.Confine(secretfiles.KeyOSPFAuth, kf); why != "" { // R-SEC-41
+			err(p+".key_file", why)
+		}
 	}
 }

@@ -154,23 +154,23 @@ func TestValidateFailure_RAPPLY25(t *testing.T) {
 func TestSecret_RAPPLY10_26(t *testing.T) {
 	p := &plan.Plan{}
 	p.AddFile("/etc/keepalived/keepalived.conf", "auth_pass @@HA_SECRET@@\n", plan.Component("ha"), plan.Mode(0o600))
-	x := Extras{HASecretFile: "/etc/dmz/ha.secret"}
+	x := Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret"}
 	e, _, _ := newEnv(t, p, x, nil)
-	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "HA secret file /etc/dmz/ha.secret is missing") {
+	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "HA secret file /etc/dmz/ha/vrrp.secret is missing") {
 		t.Fatalf("missing secret: %v", err)
 	}
 	e, fsys, _ := newEnv(t, p, x, nil)
-	fsys.Put("/etc/dmz/ha.secret", "s3cret\n", 0o644)
+	fsys.Put("/etc/dmz/ha/vrrp.secret", "s3cret\n", 0o644)
 	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "must be owned by root with mode 0600") {
 		t.Fatalf("loose mode: %v", err)
 	}
 	e, fsys, _ = newEnv(t, p, x, nil)
-	fsys.Put("/etc/dmz/ha.secret", "toolongsecret\n", 0o600)
+	fsys.Put("/etc/dmz/ha/vrrp.secret", "toolongsecret\n", 0o600)
 	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "1 to 8 characters") {
 		t.Fatalf("too long: %v", err)
 	}
 	e, fsys, _ = newEnv(t, p, x, nil)
-	fsys.Put("/etc/dmz/ha.secret", "s3cret\n", 0o600)
+	fsys.Put("/etc/dmz/ha/vrrp.secret", "s3cret\n", 0o600)
 	apply(t, e)
 	if c, _ := fsys.Content("/etc/keepalived/keepalived.conf"); c != "auth_pass s3cret\n" {
 		t.Errorf("secret not substituted: %q", c)

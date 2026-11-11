@@ -15,7 +15,7 @@ wan:
       client_ipv6: "2001:470:1f0e:abc::2/64"
       server_ipv6: "2001:470:1f0e:abc::1"
       mtu: 1480
-      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he/update.secret}
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0

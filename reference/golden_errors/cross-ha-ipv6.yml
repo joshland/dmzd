@@ -17,5 +17,5 @@ ha:
     match: {mac: '52:54:00:00:00:03'}
     address: 10.254.0.1/30
   peer: 10.254.0.2
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   vip: {lan: 10.10.0.254/24, wan: 203.0.113.10/24}

@@ -48,5 +48,5 @@ that moves the existing files during installation and upgrade (and rewrites the 
 
 - [x] The owner picked A (2026-11-11).
 - [ ] (A, C) The owner edits `reference/` for the new paths (sed over `reference/examples`, `reference/golden`, `reference/golden_errors`) or lets a session do it.
-- [ ] Then S-2's confinement (R-SEC-39) is built; the rest of S-2 (the `admin` scope, the peer scope for key export) does not wait.
-- [ ] Migration at package install/upgrade (`dmzctl secrets migrate`, run from the package scriptlets): move, keep mode and owner, rewrite gateway.yml, idempotent.
+- [x] Then S-2's confinement (R-SEC-41; the record said R-SEC-39 by mistake) is built (1.33.6; TestConfine_RSEC41, TestSecretFileConfinement_RSEC41); the rest of S-2 (the `admin` scope, the peer scope for key export) does not wait.
+- [x] Migration at package install/upgrade (`dmzctl secret migrate`, also `dmzctl secrets migrate`, run from the package scriptlets): move, keep mode and owner, rewrite gateway.yml, idempotent (1.33.6; `internal/ctl/secret/migrate.go`, TestMigrate_RSEC41_*).

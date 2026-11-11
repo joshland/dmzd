@@ -57,7 +57,7 @@ Two firewalls, three NICs each (WAN, LAN, and a cable between them for VRRP, sta
 as their gateway and DNS server. Each node has its own addresses too (`.2` and `.4`, `10.20.0.2` and `.3`). The VIPs, `vrid`, the secret file and the firewall are the same on both.
 
     # on both nodes: the VRRP secret, the same file
-    install -m 0600 /dev/null /etc/dmz/ha.secret && openssl rand -hex 16 > /etc/dmz/ha.secret      # on node A; copy the file to node B
+    install -m 0600 /dev/null /etc/dmz/ha/vrrp.secret && openssl rand -hex 16 > /etc/dmz/ha/vrrp.secret      # on node A; copy the file to node B
     # node A: /etc/dmz/gateway.yml = vip-ha/node-a.yml     node B: /etc/dmz/gateway.yml = vip-ha/node-b.yml
     dmzctl apply          # on node B first (it becomes the standby), then on node A
     dmzctl ha status      # on either node: who is MASTER, the VIPs, conntrackd sync
@@ -71,8 +71,8 @@ whichever node is active holds the ISP's lease, and a failover moves the MAC and
 optional witness on the LAN breaks ties.
 
     # on node A, then copy both files to node B (the same bytes):
-    install -m 0600 /dev/null /etc/dmz/ha.secret   && openssl rand -hex 16 > /etc/dmz/ha.secret
-    install -m 0600 /dev/null /etc/dmz/ha-sync.key && openssl rand -hex 32 > /etc/dmz/ha-sync.key
+    install -m 0600 /dev/null /etc/dmz/ha/vrrp.secret   && openssl rand -hex 16 > /etc/dmz/ha/vrrp.secret
+    install -m 0600 /dev/null /etc/dmz/ha/sync.key && openssl rand -hex 32 > /etc/dmz/ha/sync.key
     dmzctl apply          # node B first, then node A
     dmzctl ha status
 
@@ -82,7 +82,7 @@ optional witness on the LAN breaks ties.
 
 Create a tunnel at tunnelbroker.net and copy its values into `wan.ipv6.tunnel` (`server_ipv4`, `client_ipv6`, `server_ipv6`) and the routed /64 into `lan.ipv6.prefix`. The "update key" goes in a file of mode 0600:
 
-    install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret
+    install -m 0600 /dev/null /etc/dmz/he/update.secret && $EDITOR /etc/dmz/he/update.secret
 
 - **standalone:** works with a DHCP or a static WAN. With DHCP dmzd updates the tunnel's endpoint at the broker whenever the address changes.
 - **vip-ha:** the tunnel ends on the WAN VIP, so it is up on the master only and moves with it. The WAN must be static (the tunnel's local address is the VIP). The LAN has a shared IPv6 gateway

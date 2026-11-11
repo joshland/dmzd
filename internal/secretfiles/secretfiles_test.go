@@ -60,20 +60,20 @@ routing:
       - id: 0
         interfaces:
           - name: lan0
-            auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf.lan0.key}
+            auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf/lan0.key}
           - name: lan1
             auth: {type: md5, key_id: 2, key_file: ""}
           - name: lan2
-            auth: {type: md5, key_id: 3, key_file: /etc/dmz/ospf.lan2.key}
+            auth: {type: md5, key_id: 3, key_file: /etc/dmz/ospf/lan2.key}
       - id: 1
         interfaces:
           - name: wan0
-            auth: {type: md5, key_id: 4, key_file: /etc/dmz/ospf.wan0.key}
+            auth: {type: md5, key_id: 4, key_file: /etc/dmz/ospf/wan0.key}
 `
 	want := []Ref{
-		{Key: "routing.ospf.areas[0].interfaces[0].auth.key_file", Path: "/etc/dmz/ospf.lan0.key"},
-		{Key: "routing.ospf.areas[0].interfaces[2].auth.key_file", Path: "/etc/dmz/ospf.lan2.key"},
-		{Key: "routing.ospf.areas[1].interfaces[0].auth.key_file", Path: "/etc/dmz/ospf.wan0.key"},
+		{Key: "routing.ospf.areas[0].interfaces[0].auth.key_file", Path: "/etc/dmz/ospf/lan0.key"},
+		{Key: "routing.ospf.areas[0].interfaces[2].auth.key_file", Path: "/etc/dmz/ospf/lan2.key"},
+		{Key: "routing.ospf.areas[1].interfaces[0].auth.key_file", Path: "/etc/dmz/ospf/wan0.key"},
 	}
 	got := Needed(mustDoc(t, doc))
 	if len(got) != len(want) {
@@ -93,7 +93,7 @@ func TestNeeded_RAI4_NotReferences(t *testing.T) {
 		"no ha":        "lan: {}\n",
 		"null path":    "ha:\n  auth_pass_file:\n",
 		"number path":  "ha:\n  auth_pass_file: 42\n",
-		"list not map": "ha:\n  - auth_pass_file: /etc/dmz/ha.secret\n",
+		"list not map": "ha:\n  - auth_pass_file: /etc/dmz/ha/vrrp.secret\n",
 	}
 	for name, src := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -181,6 +181,68 @@ func TestTable_RAI4(t *testing.T) {
 	for _, e := range Table {
 		if e.Pattern == "" || e.Purpose == "" || !strings.HasPrefix(e.Default, "/") || !kinds[e.Kind] {
 			t.Errorf("bad entry %+v", e)
+		}
+	}
+}
+
+// R-SEC-41. TestConfine_RSEC41: the directory of each kind, and what is refused.
+func TestConfine_RSEC41(t *testing.T) {
+	tests := []struct {
+		key, path string
+		bad       string // a substring of the reason; "" is accepted
+	}{
+		{KeyHAAuth, "/etc/dmz/ha/vrrp.secret", ""},
+		{KeyHAAuth, "/etc/dmz/ha/other", ""},
+		{KeyHASync, "/etc/dmz/ha/sync.key", ""},
+		{KeyHE, "/etc/dmz/he/update.secret", ""},
+		{KeyPeer, "/etc/dmz/peer/api.token", ""},
+		{KeyOSPFAuth, "/etc/dmz/ospf/lan0.key", ""},
+		{KeyHAAuth, "/etc/dmz/ha.secret", "directly in /etc/dmz/ha/"},
+		{KeyHAAuth, "/etc/dmz/ha/sub/x", "directly in /etc/dmz/ha/"},
+		{KeyHAAuth, "/etc/dmz/ha/", "cleaned"},
+		{KeyHAAuth, "/etc/dmz/ha/../he/update.secret", "cleaned"},
+		{KeyHAAuth, "/etc/dmz//ha/x", "cleaned"},
+		{KeyHAAuth, "/etc/dmz/ha", "directly in"},
+		{KeyHAAuth, "/", "directly in"},
+		{KeyHAAuth, "ha/vrrp.secret", "directly in"},
+		{KeyHAAuth, "", "directly in"},
+		{KeyHAAuth, "/etc/dmz/ha/sync.key", "file of ha.sync_key_file"},
+		{KeyHASync, "/etc/dmz/ha/vrrp.secret", "file of ha.auth_pass_file"},
+		{KeyHE, "/etc/dmz/peer/api.token", "directly in /etc/dmz/he/"},
+		{KeyPeer, "/etc/dmz/he/update.secret", "directly in /etc/dmz/peer/"},
+		{KeyOSPFAuth, "/etc/dmz/wg/wgr0/private.key", "directly in /etc/dmz/ospf/"},
+	}
+	for _, tc := range tests {
+		got := Confine(tc.key, tc.path)
+		if tc.bad == "" && got != "" || !strings.Contains(got, tc.bad) {
+			t.Errorf("Confine(%s, %q) = %q, want %q", tc.key, tc.path, got, tc.bad)
+		}
+	}
+	for _, e := range Table { // every key of the table is confined
+		if _, ok := confined[e.Pattern]; !ok {
+			t.Errorf("%s has no directory", e.Pattern)
+		}
+		if why := Confine(e.Pattern, e.Default); why != "" {
+			t.Errorf("the default of %s is refused: %s", e.Pattern, why)
+		}
+	}
+}
+
+// R-SEC-41. TestLegacy_RSEC41: the old flat names map to the new paths, nothing else does.
+func TestLegacy_RSEC41(t *testing.T) {
+	for _, tc := range []struct{ key, path, want string }{
+		{KeyHAAuth, "/etc/dmz/ha.secret", "/etc/dmz/ha/vrrp.secret"},
+		{KeyHASync, "/etc/dmz/ha-sync.key", "/etc/dmz/ha/sync.key"},
+		{KeyHE, "/etc/dmz/he.secret", "/etc/dmz/he/update.secret"},
+		{KeyPeer, "/etc/dmz/admin/peer.token", "/etc/dmz/peer/api.token"},
+		{KeyOSPFAuth, "/etc/dmz/ospf.lan0.key", "/etc/dmz/ospf/lan0.key"},
+		{KeyOSPFAuth, "/etc/dmz/ospf.a/b.key", ""},
+		{KeyHAAuth, "/etc/dmz/ha-sync.key", ""},
+		{KeyHAAuth, "/etc/dmz/ha/vrrp.secret", ""},
+	} {
+		got, ok := Legacy(tc.key, tc.path)
+		if got != tc.want || ok != (tc.want != "") {
+			t.Errorf("Legacy(%s, %q) = %q, %v", tc.key, tc.path, got, ok)
 		}
 	}
 }

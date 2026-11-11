@@ -24,7 +24,7 @@ Each node has its **own** `gateway.yml`. The own parts differ; the shared parts 
 | `ha.vip.lan`, `ha.vip.wan`, `ha.vip.secondary` | same | same | same network and prefix as the real address, not equal to it |
 | `ha.vrid` | same | same | 1 to 255, default 10: typed on both |
 | `ha.preempt` | same | same | default `true` |
-| `ha.auth_pass_file` | `/etc/dmz/ha.secret` | same path | the content is the same, see below |
+| `ha.auth_pass_file` | `/etc/dmz/ha/vrrp.secret` | same path | the content is the same, see below |
 
 `dmzctl validate` checks each file on its own; it cannot see the other node. `dmzctl bootstrap --join` checks `vrid`, `vip.lan` and the peer address against the token (a mismatch is a refusal).
 

@@ -4,6 +4,7 @@ package validate
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"net/netip"
 	"sort"
 	"strings"
@@ -491,6 +492,8 @@ func (r *run) checkTunnel(tv any) {
 	}
 	if pf := get(u, "password_file"); !truthy(pf) || !isAbs(pf) {
 		r.err(p+".update.password_file", "required, an absolute path (mode 0600; the password never goes in gateway.yml)")
+	} else if why := secretfiles.Confine(secretfiles.KeyHE, pf.(string)); why != "" { // R-SEC-41
+		r.err(p+".update.password_file", why)
 	}
 	if has(u, "url") && !hasPrefixStr(get(u, "url"), "https://") {
 		r.err(p+".update.url", "an https:// URL (the update key is sent with it, so plain http is refused; default https://ipv4.tunnelbroker.net/nic/update)")

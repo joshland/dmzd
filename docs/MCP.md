@@ -58,7 +58,7 @@ claude mcp add dmz -- dmz-mcp
 A config never holds a secret inline: it names secret files with `*_file` keys. Make them yourself in a terminal:
 
 ```sh
-dmzctl secret generate /etc/dmz/ha.secret --kind hex --bytes 4   # random material (a VRRP password is at most 8 characters), mode 0600, prints only the path
+dmzctl secret generate /etc/dmz/ha/vrrp.secret --kind hex --bytes 4   # random material (a VRRP password is at most 8 characters), mode 0600, prints only the path
 dmzctl secret set /etc/dmz/ha.sync.key                  # a value typed with no echo
 dmzctl secret check gateway.yml                         # which files the config needs, and their state
 ```

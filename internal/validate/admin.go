@@ -3,6 +3,7 @@
 package validate
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"net/netip"
 	"regexp"
 	"strconv"
@@ -21,7 +22,7 @@ import (
 //	    public_key: <base64>
 //	    endpoints: {lan: 192.168.1.3, ha: 10.0.0.2}   # the peer's IPv4 address on each path
 //	    api_port: 8443                 # the peer's API on its overlay address (default 8443)
-//	    api_token_file: /etc/dmz/admin/peer.token      # a token (scope peer) made on the peer, for config sync
+//	    api_token_file: /etc/dmz/peer/api.token      # a token (scope peer) made on the peer, for config sync
 //	    api_cert_sha256: <hex>         # the SHA-256 of the peer API's certificate (it is self-signed)
 var adminKeys = []string{"enabled", "port", "prefix", "paths", "peer"}
 var adminPeerKeys = []string{"public_key", "endpoints", "api_port", "api_token_file", "api_cert_sha256"}
@@ -125,6 +126,8 @@ func checkAdmin(cfg dict) []string {
 		if v, ok := peer.Get("api_token_file"); ok {
 			if sv, isStr := v.(string); !isStr || !strings.HasPrefix(sv, "/") {
 				err("admin.peer.api_token_file", "must be an absolute path")
+			} else if why := secretfiles.Confine(secretfiles.KeyPeer, sv); why != "" { // R-SEC-41
+				err("admin.peer.api_token_file", why)
 			}
 		}
 		if v, ok := peer.Get("api_cert_sha256"); ok {

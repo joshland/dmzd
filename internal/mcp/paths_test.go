@@ -48,7 +48,7 @@ func TestReadConfigPath_RAI3(t *testing.T) {
 		{"secret file refused", secret, "secret file", ""},
 		{"uppercase key refused", keyFile, "secret file", ""},
 		{"token name refused", filepath.Join(home, "plan.token"), "secret file", ""},
-		{"etc dmz secret refused", "/etc/dmz/ha.secret", "secret file", ""},
+		{"etc dmz secret refused", "/etc/dmz/ha/vrrp.secret", "secret file", ""},
 		{"etc dmz other refused", "/etc/dmz/other.yml", "under /etc/dmz", ""},
 		{"etc dmz main is allowed by name", "/etc/dmz/gateway.yml", "does not exist", ""},
 		{"symlink to a secret refused", toSecret, "secret file", ""},
@@ -79,7 +79,7 @@ func TestReadConfigPath_RAI3(t *testing.T) {
 
 // R-AI-3: the name checks run before the file is looked at, so a secret name is refused even when it does not exist.
 func TestLexicalCheck_RAI3(t *testing.T) {
-	for _, p := range []string{"/etc/dmz/ha.secret", "/home/u/x.KEY", "/home/u/x.token", "/etc/dmz/gateway.yml.bak"} {
+	for _, p := range []string{"/etc/dmz/ha/vrrp.secret", "/home/u/x.KEY", "/home/u/x.token", "/etc/dmz/gateway.yml.bak"} {
 		err := lexicalCheck(p)
 		if p == "/etc/dmz/gateway.yml.bak" {
 			if err == nil {

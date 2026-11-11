@@ -21,7 +21,7 @@ ha:
   peer: 192.168.255.2
   vip:
     lan: 10.10.0.1/24
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
 bird:
   router_id: 10.10.0.2
   config_file: /etc/dmz/bird-site.conf

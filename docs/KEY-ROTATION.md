@@ -26,14 +26,14 @@ hold the VIPs until the secrets match again. That window cannot be avoided, only
 3. `dmzctl apply` on **both**, one after the other. The apply puts the new secret into `keepalived.conf` and restarts keepalived (with a shared WAN: reloads it).
 4. `dmzctl ha status` on both: one MASTER, one BACKUP.
 
-If a node stays MASTER on both sides afterwards, the secrets still differ: compare `sha256sum /etc/dmz/ha.secret` on both. Not measured on the rig: how long the two-MASTER window lasts.
+If a node stays MASTER on both sides afterwards, the secrets still differ: compare `sha256sum /etc/dmz/ha/vrrp.secret` on both. Not measured on the rig: how long the two-MASTER window lasts.
 
 ## The HA sync key (shared WAN only)
 
 At least 32 bytes, root-only 0600, the same on both nodes, never the VRRP secret's file. The guard reads it when it starts and on `systemctl reload dmz-ha-guard`. A new key in the file is **not** noticed by an
 apply (the guard's settings file holds the path, not the content), so reload it yourself.
 
-1. Make the key on one node: `umask 077; head -c 48 /dev/urandom | base64 -w0 > /etc/dmz/ha-sync.key`. Copy it to the other node (mode 0600, root) over SSH.
+1. Make the key on one node: `umask 077; head -c 48 /dev/urandom | base64 -w0 > /etc/dmz/ha/sync.key`. Copy it to the other node (mode 0600, root) over SSH.
 2. `systemctl reload dmz-ha-guard` on both. Until both hold the same key the guards' messages fail their HMAC and they cannot exchange state: do it within seconds and not during a failover. Not measured on the rig.
 3. `dmzctl ha status` on both: the guard section shows no errors.
 

@@ -66,9 +66,10 @@ def b_apply(ctx):
         return
     import os
     os.makedirs("/etc/dmz", exist_ok=True)
-    with open("/etc/dmz/ha.secret", "w") as fh:
+    os.makedirs("/etc/dmz/ha", mode=0o700, exist_ok=True)  # R-SEC-41
+    with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
         fh.write(SECRET + "\n")
-    os.chmod("/etc/dmz/ha.secret", 0o600)
+    os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
     macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", "ens20")}
     cfg = ctx.data["base"] = rigcfg.ha(ctx.node, macs)
     rc, _ = d.apply(cfg, "apply")
@@ -377,6 +378,7 @@ def d_v6_apply(ctx):
     t = ctx.t
     d = ctx.dut
     os.makedirs("/etc/dmz", exist_ok=True)
+    os.makedirs(os.path.dirname(rigcfg.T6_SECRET_FILE), mode=0o700, exist_ok=True)  # R-SEC-41
     with open(rigcfg.T6_SECRET_FILE, "w") as fh:
         fh.write(rigcfg.T6_KEY + "\n")
     os.chmod(rigcfg.T6_SECRET_FILE, 0o600)

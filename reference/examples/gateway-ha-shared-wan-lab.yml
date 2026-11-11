@@ -25,7 +25,7 @@ ha:
   vip:
     lan: 10.20.0.1/24
   vrid: 12                               # the default shared MAC is 02:dd:7a:00:0c:01
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   wan:
     shared: true
     underlay_name: uplink0               # default: wan0p
@@ -39,7 +39,7 @@ ha:
     max: 2
     period: 7200
   sync_port: 7400
-  sync_key_file: /etc/dmz/ha-sync.key
+  sync_key_file: /etc/dmz/ha/sync.key
 firewall:
   lan_to_wan: allow
   wan_to_local: [icmp]

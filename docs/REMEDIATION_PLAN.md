@@ -244,10 +244,11 @@ Recorded so they are not raised again without new reasons:
 | A-6 | Phase 0 | done (bullets 1 to 8); R-API, R-OVL, R-ALERT were written fresh from code and tests, review them |
 | S-9, S-12, S-14 | Phase 1 | open |
 | A-4a, A-4b, A-7 | Phase 1 | open |
+| A-8: a golden update path (`make golden-update`: the harness writes `reference/golden/` from the renderer) and the backfill checks of docs/GOLDEN-CHANGES.md | Phase 1, first (CLAUDE.md "Changing the goldens", 2026-11-10) | open |
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
 | Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
 | Q-HA-14 | Kea (a) decided 2026-11-10 | left: whether `overlay: false` survives |
-| S-2 | part done in 1.33.1 (the `admin` scope for protected keys, R-SEC-39; the `peer` scope for key export, R-SEC-40; key export audited) | open: the `*_file` path confinement (R-SEC-41) waits for Q-SEC-3 (directories, and the edit of 42 files under `reference/`) |
+| S-2 | part done in 1.33.1 (the `admin` scope for protected keys, R-SEC-39; the `peer` scope for key export, R-SEC-40; key export audited) | done in 1.33.6: the `*_file` path confinement (R-SEC-41, Q-SEC-3 = A) and `dmzctl secret migrate` run by the package scriptlets; left: the owner runs the `reference/` edit (42 files), then S-2 is closed |
 | S-4 | Q-HA-20 = A | done in 1.33.5: commit-then-reveal pairing (protocol 2, `internal/ha/pairing`, `internal/ha/ll`), contract and R-SW-38 rewritten with a verified vector, unit tests; left: rig block L2 on the new build (rig proof pending) |
 | S-8 | Q-DNS-8 = A | done in 1.33.4: denylist (`wpad`, `isatap`, `localhost`) and first-holder-keeps (R-DNSN-12, unit tests); left: the admin-extendable list (a `dns` key and a schema entry, the owner) |
 | S-6 | Q-FW-11 = C | renderer, spec (R-FW-5, R-FW-6), tests, DEVIATIONS row and the 16 regenerated `etc__dmz__nftables.hold` goldens done in 1.33.3; still to do: the schema default in `reference/gateway.schema.json` (the owner), rig boot block still to run |

@@ -65,7 +65,8 @@ func newEnv(t *testing.T, example string) *env {
 		os.WriteFile(filepath.Join(d, "private.key"), []byte(genkey(t)+"\n"), 0o600)
 		os.WriteFile(filepath.Join(d, "public.key"), []byte(k+"\n"), 0o644)
 	}
-	os.WriteFile(filepath.Join(root, "etc/dmz/ha.secret"), []byte("secret\n"), 0o600)
+	os.MkdirAll(filepath.Join(root, "etc/dmz/ha"), 0o700)
+	os.WriteFile(filepath.Join(root, "etc/dmz/ha/vrrp.secret"), []byte("secret\n"), 0o600)
 	oldTTY := isTerminal
 	isTerminal = func(io.Reader) bool { return e.tty }
 	t.Cleanup(func() { isTerminal = oldTTY })

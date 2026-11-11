@@ -22,7 +22,7 @@ ha:
   vip:
     lan: 10.20.0.1/24                                 # no vip.wan: the DHCP address is the shared WAN address
   vrid: 10
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   wan:
     shared: true
     mac: "02:dd:7a:00:0a:99"                          # the one MAC the ISP sees (default 02:dd:7a:00:<vrid>:01); the same on both nodes
@@ -32,7 +32,7 @@ ha:
     mode: delay                                       # delay | manual | window: when the primary takes the WAN back after it returns
     delay: 300
   sync_port: 7307
-  sync_key_file: /etc/dmz/ha-sync.key
+  sync_key_file: /etc/dmz/ha/sync.key
 firewall:
   lan_to_wan: allow
   wan_to_local: [icmp]

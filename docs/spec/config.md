@@ -178,7 +178,7 @@ With `ha`, only mode `tunnel` is accepted (07).
 | `update` | mapping | required when `wan.address` is `dhcp` and `local_ipv4` is `auto` | |
 
 `update`: `tunnel_id` (integer > 0 or a string of digits; required; the model keeps it as a string), `username` (non-empty string; required),
-`password_file` (absolute path; required), `url` (string starting `https://`; default `https://ipv4.tunnelbroker.net/nic/update`).
+`password_file` (absolute path, a file directly in `/etc/dmz/he/`: R-SEC-41; required), `url` (string starting `https://`; default `https://ipv4.tunnelbroker.net/nic/update`).
 
 ### 3.4 `lan`
 
@@ -247,14 +247,14 @@ An empty `ha: {}` or `ha.enabled` false means standalone; then only the `ha` key
 | `peer` | string | IP4 in the HA network, not this node's; required | 10 | |
 | `vip` | mapping | `lan` required | 10 | keys below |
 | `vrid` | integer | 1-255; default 10 | 10, 11 | |
-| `auth_pass_file` | string | non-empty; required | 10 | path of the VRRP password file |
+| `auth_pass_file` | string | non-empty; required; a file directly in `/etc/dmz/ha/` (R-SEC-41) | 10 | path of the VRRP password file (`/etc/dmz/ha/vrrp.secret`) |
 | `preempt` | boolean | default true | 10 | |
 | `wan` | mapping (R-CFG-19) | default: not shared | 11 | |
 | `peer_lan` | string | IP4; only and required with `ha.wan.shared` | 11 | |
 | `witness` | string | IP4; only with `ha.wan.shared`; default none | 11 | |
 | `takeback` | mapping (R-CFG-19) | only with `ha.wan.shared` | 11 | |
 | `sync_port` | integer | 1024-65535, not 22 53 67 3780 8000; default 7307; only with `ha.wan.shared` | 11 | |
-| `sync_key_file` | string | absolute path, not `auth_pass_file`; only and required with `ha.wan.shared` | 11 | |
+| `sync_key_file` | string | absolute path, not `auth_pass_file`; a file directly in `/etc/dmz/ha/` (R-SEC-41); only and required with `ha.wan.shared` | 11 | `/etc/dmz/ha/sync.key` |
 
 **R-CFG-18** (built) `ha.vip` (10): `lan` (CIDR4, same network and prefix as `lan.address`, a different address; required), `wan` (CIDR4, same network
 and prefix as `wan.address`; required for a `gateway`-mode WAN unless shared; refused with `wan.mode: bird` and with `ha.wan.shared`), `lan6` (CIDR6

@@ -68,6 +68,7 @@ def b_apply(ctx, bridge=False, sfx=None, zones=False, v6=False, t6=False, he=Fal
     macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", DUT_NIC)}
     if t6:        # the update key the config names; the formula never writes it
         os.makedirs("/etc/dmz", exist_ok=True)
+        os.makedirs(os.path.dirname(rigcfg.T6_SECRET_FILE), mode=0o700, exist_ok=True)  # R-SEC-41
         with open(rigcfg.T6_SECRET_FILE, "w") as fh:
             fh.write(rigcfg.T6_KEY + "\n")
         os.chmod(rigcfg.T6_SECRET_FILE, 0o600)

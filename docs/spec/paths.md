@@ -88,10 +88,10 @@ Validate commands: nft = `/usr/bin/nft -c -f %s`, kea = `kea-dhcp4 -t %s`, dnsdi
 |---|---|---|---|
 | `/etc/dmz/gateway.yml` | 0644 as written by `dmz-setup`/`dmzctl` | everything | 01-config |
 | `/etc/dmz/gateway.yml.bak` | 0600 | written by every `dmzctl` config edit (previous file) | 13-cli |
-| `ha.auth_pass_file` (`dmz-setup`: `/etc/dmz/ha.secret`) | no group/other bits, root; 1 to 8 characters | apply (R-APPLY-10), substituted into keepalived.conf | 10-ha |
+| `ha.auth_pass_file` (`dmz-setup`: `/etc/dmz/ha/vrrp.secret`) | no group/other bits, root; 1 to 8 characters | apply (R-APPLY-10), substituted into keepalived.conf | 10-ha |
 | `ha.sync_key_file` | exactly 0600 or 0400, root; >= 32 bytes | apply (R-APPLY-10), dmz-ha-guard | 11-shared-wan |
 | `bird.config_file` | | bird via the `/etc/bird.conf` link | 09-bird |
-| tunnel `password_file` (example `/etc/dmz/he.secret`) | no group/other bits; root or the caller | `dmzctl ipv6 tunnel update` | 07-ipv6 |
+| tunnel `password_file` (example `/etc/dmz/he/update.secret`) | no group/other bits; root or the caller | `dmzctl ipv6 tunnel update` | 07-ipv6 |
 | `/etc/dmz/wg/<t>/<peer>.psk` | 0600 | dmz-vpn (when present) | 08-vpn |
 | `/etc/dmz/dns-leases.lua` | 0644 | dnsdist `dmzReload()`; written by `dmzctl dns leases --sync` | 06-dns |
 
@@ -213,6 +213,6 @@ Other areas (the value is specified there; this is a pointer):
 
 ## Deviations from earlier documents
 
-- `/etc/dmz/ha-sync.key` is the operator's choice of `ha.sync_key_file` (no default path; `dmz-setup` writes only `/etc/dmz/ha.secret`).
+- `/etc/dmz/ha/sync.key` is the operator's choice of `ha.sync_key_file` (no default path; `dmz-setup` writes only `/etc/dmz/ha/vrrp.secret`).
 - The files written outside the plan (16.2): the resolved drop-in, `/etc/bird.conf.dmz-orig`
   and the tools under `/usr/bin` are never removed by dmzd.

@@ -142,9 +142,11 @@ def l_apply(ctx):
         W.fail_gate(ctx, f"dut.prepare failed on {ctx.node}")
         return
     os.makedirs("/etc/dmz", exist_ok=True)
-    with open("/etc/dmz/ha.secret", "w") as fh:
+    os.makedirs("/etc/dmz/ha", mode=0o700, exist_ok=True)  # R-SEC-41
+    with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
         fh.write(W.SECRET + "\n")
-    os.chmod("/etc/dmz/ha.secret", 0o600)
+    os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
+    os.makedirs(os.path.dirname(rigcfg.SYNC_KEY_FILE), mode=0o700, exist_ok=True)  # R-SEC-41
     with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
         fh.write(rigcfg.SYNC_KEY + "\n")
     os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)

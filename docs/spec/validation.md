@@ -240,7 +240,7 @@ truthy. The tunnel checks (`check_tunnel`) run for mode `tunnel`.
 | **R-VAL-107** | `wan.ipv6.tunnel.update` | `required when the WAN address is dhcp and local_ipv4 is auto (the broker has to learn the new address)` | `update` absent/null, `wan.address` is `dhcp` and `local_ipv4` is `auto`. With `update` null nothing below runs | wan6-tunnel-required |
 | **R-VAL-108** | `wan.ipv6.tunnel.update.tunnel_id` | `required, numeric` | `tunnel_id` neither an integer > 0 (bool refused) nor a string of decimal digits (`"0"` passes) | wan6-tunnel-bad, wan6-tunnel-parse |
 | **R-VAL-109** | `wan.ipv6.tunnel.update.username` | `required` | `username` falsy or not a string | wan6-tunnel-bad, wan6-tunnel-parse |
-| **R-VAL-110** | `wan.ipv6.tunnel.update.password_file` | `required, an absolute path (mode 0600; the password never goes in gateway.yml)` | `password_file` falsy or `str()` of it does not start with `/` | wan6-tunnel-bad, wan6-tunnel-parse |
+| **R-VAL-110** | `wan.ipv6.tunnel.update.password_file` | `required, an absolute path (mode 0600; the password never goes in gateway.yml)` | `password_file` falsy or `str()` of it does not start with `/` (the directory: R-VAL-433) | wan6-tunnel-bad, wan6-tunnel-parse |
 | **R-VAL-111** | `wan.ipv6.tunnel.update.url` | `an https:// URL (the update key is sent with it, so plain http is refused; default https://ipv4.tunnelbroker.net/nic/update)` | `url` present and `str(url)` does not start with `https://` | wan6-tunnel-bad |
 
 ### 3.6 LAN
@@ -676,6 +676,9 @@ host overrides. Zone names are those of the LAN zones (3.18); tunnels and the ne
 | **R-VAL-430** | `dns.overrides.hosts[<i>].address` | `<ex>` | `address` (a scalar or a list; null list entries skipped) with an entry that does not parse (P-ADDR); one error per entry | dns-hosts |
 | **R-VAL-431** | `dns.overrides.hosts[<i>].name` | `'<n>.' is listed twice (give one entry several addresses)` | the normalised name repeats an earlier host entry | dns-hosts |
 | **R-VAL-432** | `dns.overrides.hosts[<i>].name` | `'<n>.' lies under a blocked zone` | the name equals or is under a zone with action `nxdomain` or `refuse` | dns-hosts |
+| **R-VAL-433** | `ha.auth_pass_file`, `ha.sync_key_file`, `wan.ipv6.tunnel.update.password_file`, `admin.peer.api_token_file`, `routing.ospf.areas[<i>].interfaces[<j>].auth.key_file` | `must be a file directly in <dir>/ (no subdirectory, no ..)` | R-SEC-41 (Q-SEC-3), after the absolute-path check of the key: the value is not a file directly in the directory of its kind (`/etc/dmz/ha`, `/etc/dmz/he`, `/etc/dmz/peer`, `/etc/dmz/ospf`); the directory is the one the message names. Not an error case of `reference/golden_errors`: tests TestConfine_RSEC41, TestSecretFileConfinement_RSEC41 |
+| **R-VAL-434** | the same keys | `must be a cleaned path (no .., no repeated or trailing slash): <clean>` | R-SEC-41: an absolute value that differs from `path.Clean` of itself (the cleaned form is printed) | TestSecretFileConfinement_RSEC41 |
+| **R-VAL-435** | the same keys | `is the file of <key>: a secret file is used by one key only` | R-SEC-41: the value is the default file of another key (`ha/vrrp.secret`, `ha/sync.key`, `he/update.secret`, `peer/api.token`) and is in the directory of this one; for `ha.sync_key_file` equal to `ha.auth_pass_file` R-VAL-176 answers first | TestConfine_RSEC41 |
 
 ## 4. Composition: the full error list
 

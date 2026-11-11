@@ -235,9 +235,9 @@ func TestDiagram_RAI6_NoSecret(t *testing.T) {
 		secretKeys   bool     // the model must hold a secret path (sanity of the fixture)
 	}{
 		{name: "vip-ha with he and ha secret files", config: "../../examples/vip-ha/node-a-he.yml", secretKeys: true,
-			forbidden: []string{"/etc/dmz/he.secret", "/etc/dmz/ha.secret", "_file", ".secret", "password", "secret", "token", "heuser"}},
+			forbidden: []string{"/etc/dmz/he/update.secret", "/etc/dmz/ha/vrrp.secret", "_file", ".secret", "password", "secret", "token", "heuser"}},
 		{name: "fixture with a wireguard peer public key", config: "testdata/v2-routes-vpn.yml",
-			forbidden: []string{"K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA=", "public_key", "/etc/dmz/ospf.v20.key", "/etc/dmz/he.secret", "_file", "password"}},
+			forbidden: []string{"K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA=", "public_key", "/etc/dmz/ospf/v20.key", "/etc/dmz/he/update.secret", "_file", "password"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

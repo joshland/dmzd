@@ -89,10 +89,12 @@ def tunnels_of(node):
 def ha_secret_files(node):
     """The HA secret and (on the shared WAN) the sync key, root-only, written before the first apply (as xrig does)."""
     os.makedirs("/etc/dmz", exist_ok=True)
-    with open("/etc/dmz/ha.secret", "w") as fh:
+    os.makedirs("/etc/dmz/ha", mode=0o700, exist_ok=True)  # R-SEC-41
+    with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
         fh.write(X.SECRET + "\n")
-    os.chmod("/etc/dmz/ha.secret", 0o600)
+    os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
     if node.startswith("sa-"):
+        os.makedirs(os.path.dirname(rigcfg.SYNC_KEY_FILE), mode=0o700, exist_ok=True)  # R-SEC-41
         with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
             fh.write(rigcfg.SYNC_KEY + "\n")
         os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)

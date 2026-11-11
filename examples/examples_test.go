@@ -105,7 +105,7 @@ func TestSharedWANTunnelNeedsSchemaV2(t *testing.T) {
 	}
 	for name, edit := range map[string]func(string) string{
 		"no update job": func(s string) string {
-			return strings.Replace(s, "      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}   # required here: the DHCP address can change\n", "", 1)
+			return strings.Replace(s, "      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he/update.secret}   # required here: the DHCP address can change\n", "", 1)
 		},
 		"a fixed local address": func(s string) string {
 			return strings.Replace(s, "      type: he\n", "      type: he\n      local_ipv4: 198.51.100.7\n", 1)

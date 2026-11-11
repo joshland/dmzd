@@ -4,6 +4,7 @@ package validate
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"net/netip"
 	"strconv"
 )
@@ -62,6 +63,8 @@ func (r *run) checkHA() {
 		r.err("ha.auth_pass_file", "required")
 	} else if nonstr(apf) {
 		r.err("ha.auth_pass_file", mustBeString)
+	} else if why := secretfiles.Confine(secretfiles.KeyHAAuth, apf.(string)); why != "" { // R-SEC-41
+		r.err("ha.auth_pass_file", why)
 	}
 	if !isBool(getd(ha, "preempt", true)) {
 		r.err("ha.preempt", "must be true or false")
@@ -249,6 +252,8 @@ func (r *run) checkHAShared(vip dict) bool {
 		r.err("ha.sync_key_file", "must be an absolute path")
 	} else if pyEq(kf, get(ha, "auth_pass_file")) {
 		r.err("ha.sync_key_file", "must be a different file than ha.auth_pass_file (the VRRP password is at most 8 characters)")
+	} else if why := secretfiles.Confine(secretfiles.KeyHASync, s); why != "" { // R-SEC-41
+		r.err("ha.sync_key_file", why)
 	}
 	var pl netip.Addr
 	plOK := false

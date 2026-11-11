@@ -49,13 +49,13 @@ func TestSEC_RSEC16_ApplyRefusesLooseSecretFile(t *testing.T) {
 		ok   bool
 	}{{0o600, true}, {0o400, true}, {0o640, false}, {0o604, false}, {0o660, false}, {0o644, false}}
 	for _, tc := range tests {
-		e, fsys, _ := newEnv(t, p, Extras{HASecretFile: "/etc/dmz/ha.secret"}, nil)
-		fsys.Put("/etc/dmz/ha.secret", "s3cret\n", tc.mode)
+		e, fsys, _ := newEnv(t, p, Extras{HASecretFile: "/etc/dmz/ha/vrrp.secret"}, nil)
+		fsys.Put("/etc/dmz/ha/vrrp.secret", "s3cret\n", tc.mode)
 		_, err := e.Apply(context.Background())
 		if tc.ok != (err == nil) {
 			t.Errorf("mode %04o: err=%v, want ok=%v", tc.mode, err, tc.ok)
 		}
-		if err != nil && !strings.Contains(err.Error(), "/etc/dmz/ha.secret") {
+		if err != nil && !strings.Contains(err.Error(), "/etc/dmz/ha/vrrp.secret") {
 			t.Errorf("mode %04o: the error does not name the file: %v", tc.mode, err)
 		}
 	}

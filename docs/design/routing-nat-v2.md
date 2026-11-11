@@ -37,7 +37,7 @@ routing:
     areas:
       - id: 0                       # 0 or a dotted id
         interfaces:
-          - {name: lan0, type: broadcast, cost: 10, hello: 10, dead: 40, passive: false, auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf.lan0.key}}
+          - {name: lan0, type: broadcast, cost: 10, hello: 10, dead: 40, passive: false, auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf/lan0.key}}
     import: internal-in             # a filter name (below); default: accept all
     export: internal-out
   filters:                          # named, typed; compiled to BIRD `filter` blocks

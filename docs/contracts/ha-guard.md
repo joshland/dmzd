@@ -124,7 +124,7 @@ All under `/run/dmz` (tmpfs) unless noted: `ha.state` (notify.sh: `MASTER|BACKUP
 (`1\n`|`0\n`, written in place), `ha.guard` (JSON, 3.3), `ha-guard.sock` (3.2), `ha.pivot` (key=value lines, one per line, rewritten atomically), `ha.garp` (integer), `ha.ack` (epoch seconds
 with fraction of the first DHCP answer since the last pivot; removed at every pivot start and stop), `ha.burst.pid`, `wan.lock`. Persistent: `/var/lib/dmz/wan-lease.env`,
 `/var/lib/dmz/ha-takeback.json`, `/var/lib/dhcpcd/<wan.name>.lease` (mode 0640, owner of the directory, mtime = the active node's). Config: `/etc/dmz/dhcpcd-wan.conf`,
-`/etc/dmz/ha-sync.key` (operator-supplied path), `/etc/dmz/ha-guard.json`. Link-local mode: [ha-lease](ha-lease.md) 2.
+`/etc/dmz/ha/sync.key` (operator-supplied path), `/etc/dmz/ha-guard.json`. Link-local mode: [ha-lease](ha-lease.md) 2.
 
 ### 3.7 Pivot record and journal line
 

@@ -36,8 +36,8 @@ func TestRedact_RAI2(t *testing.T) {
 		{"extra verbatim", "the value tok-ABC-9 appears", []string{"tok-ABC-9"}, "the value [redacted] appears"},
 		{"extra empty ignored", "plain", []string{""}, "plain"},
 		// negatives: paths and structure are not secrets
-		{"key_file path", "sync_key_file: /etc/dmz/ha-sync.key", nil, "sync_key_file: /etc/dmz/ha-sync.key"},
-		{"auth_pass_file", "auth_pass_file: /etc/dmz/ha.secret", nil, "auth_pass_file: /etc/dmz/ha.secret"},
+		{"key_file path", "sync_key_file: /etc/dmz/ha/sync.key", nil, "sync_key_file: /etc/dmz/ha/sync.key"},
+		{"auth_pass_file", "auth_pass_file: /etc/dmz/ha/vrrp.secret", nil, "auth_pass_file: /etc/dmz/ha/vrrp.secret"},
 		{"password_file quoted", `"password_file": "~/x"`, nil, `"password_file": "~/x"`},
 		{"token_file path", "token_file: /home/u/.config/dmz/plan.token", nil, "token_file: /home/u/.config/dmz/plan.token"},
 		{"path key", "key_path: /x/y", nil, "key_path: /x/y"},
@@ -64,7 +64,7 @@ func TestScreenInput_RAI3(t *testing.T) {
 		refused bool
 	}{
 		{"clean config", "schema_version: 2\nfirewall:\n  x: 1\n", false},
-		{"file path key", "sync_key_file: /etc/dmz/ha-sync.key\nauth_pass_file: /etc/dmz/ha.secret\n", false},
+		{"file path key", "sync_key_file: /etc/dmz/ha/sync.key\nauth_pass_file: /etc/dmz/ha/vrrp.secret\n", false},
 		{"empty password", `password: ""`, false},
 		{"inline password", "auth_pass: hunter2hunter2", true},
 		{"inline secret json", `{"secret": "abc123"}`, true},

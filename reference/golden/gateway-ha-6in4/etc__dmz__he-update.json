@@ -1,7 +1,7 @@
 {
   "tunnel_id": "123456",
   "username": "heuser",
-  "password_file": "/etc/dmz/he.secret",
+  "password_file": "/etc/dmz/he/update.secret",
   "url": "https://ipv4.tunnelbroker.net/nic/update",
   "device": "he-wan0",
   "wan": "wan0",

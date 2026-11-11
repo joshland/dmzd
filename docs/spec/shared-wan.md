@@ -53,7 +53,7 @@ ha:
     max: 3                             # automatic takebacks allowed per `period`, default 3
     period: 3600                       # seconds, default 3600
   sync_port: 7307                      # optional, default 7307: the HA sync channel (11.3), on the HA link only
-  sync_key_file: /etc/dmz/ha-sync.key  # required: HMAC key of the channel
+  sync_key_file: /etc/dmz/ha/sync.key  # required: HMAC key of the channel
 ```
 
 Schema 2 adds `ha.link` (the link-local mode) and `ha.peer_key` (a pre-seeded pin): [shared-wan-lease.md](shared-wan-lease.md) R-SW-37.

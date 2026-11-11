@@ -17,9 +17,9 @@ The config holds **paths** (`*_file`), never secrets. You must not:
 
 The user makes secrets themselves, in their own terminal (in Claude Code they type `!` before the command so the output stays theirs):
 
-    ! dmzctl secret generate /etc/dmz/ha.secret            # random value, written 0600, prints only the path
+    ! dmzctl secret generate /etc/dmz/ha/vrrp.secret            # random value, written 0600, prints only the path
     ! dmzctl secret generate /etc/dmz/wg.key --kind wg     # a WireGuard private key
-    ! dmzctl secret set /etc/dmz/he.secret                 # asks for the value with no echo; refuses a pipe
+    ! dmzctl secret set /etc/dmz/he/update.secret                 # asks for the value with no echo; refuses a pipe
     dmzctl secret check                                    # safe: names, status, mode and size only, never content
 
 Tell them what each file is for (`dmzctl secret check` says), never the content. Suggest the `permissions.deny` snippet in `references/secrets.md` so a mistake cannot read them. If the MCP server `dmz-mcp` is available, its tools are the safe way to validate, plan and (only if enabled) apply: they redact every result.

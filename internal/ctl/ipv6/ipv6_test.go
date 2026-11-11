@@ -55,7 +55,8 @@ type call struct{ url, user, pass string }
 // setup makes the secret file and points the config at it.
 func setup(t *testing.T, example string) (*env, *[]call, *string) {
 	e := newEnv(t, example)
-	secret := filepath.Join(e.root, "he.secret")
+	secret := filepath.Join(e.root, "etc/dmz/he/update.secret")
+	os.MkdirAll(filepath.Dir(secret), 0o700)
 	os.WriteFile(secret, []byte("s3cr3t-key\nsecond\n"), 0o600)
 	b, _ := os.ReadFile(e.cfg)
 	text := string(b)
@@ -64,7 +65,7 @@ func setup(t *testing.T, example string) (*env, *[]call, *string) {
 		t.Fatalf("no password_file in %s", example)
 	}
 	// keep the path below DMZ_ROOT: readSecret opens DMZ_ROOT + path
-	text = re.ReplaceAllString(text, "password_file: /he.secret")
+	text = re.ReplaceAllString(text, "password_file: /etc/dmz/he/update.secret")
 	os.WriteFile(e.cfg, []byte(text), 0o644)
 	var calls []call
 	answer := "good 198.51.100.7"
@@ -210,19 +211,19 @@ func TestUpdateHA_RHE6(t *testing.T) {
 func TestUpdateErrors_RHE6(t *testing.T) {
 	e, _, _ := setup(t, "gateway-6in4.yml")
 	ipRunner(e, "198.51.100.7", "any")
-	secret := filepath.Join(e.root, "he.secret")
+	secret := filepath.Join(e.root, "etc/dmz/he/update.secret")
 	os.Chmod(secret, 0o644)
-	if rc := e.ctl("update"); rc != 1 || !strings.Contains(e.err.String(), "password_file /he.secret: mode 0644; it must be 0600 (nobody else may read it)") || strings.Contains(e.err.String(), "s3cr3t") {
+	if rc := e.ctl("update"); rc != 1 || !strings.Contains(e.err.String(), "password_file /etc/dmz/he/update.secret: mode 0644; it must be 0600 (nobody else may read it)") || strings.Contains(e.err.String(), "s3cr3t") {
 		t.Errorf("rc %d %q", rc, e.err)
 	}
 	os.Chmod(secret, 0o600)
 	os.WriteFile(secret, []byte("\n"), 0o600)
-	if rc := e.ctl("update"); rc != 1 || !strings.Contains(e.err.String(), "password_file /he.secret is empty") {
+	if rc := e.ctl("update"); rc != 1 || !strings.Contains(e.err.String(), "password_file /etc/dmz/he/update.secret is empty") {
 		t.Errorf("rc %d %q", rc, e.err)
 	}
 	os.Remove(secret)
 	os.Symlink("/etc/hostname", secret)
-	if rc := e.ctl("update"); rc != 1 || !strings.Contains(e.err.String(), "password_file /he.secret: ") {
+	if rc := e.ctl("update"); rc != 1 || !strings.Contains(e.err.String(), "password_file /etc/dmz/he/update.secret: ") {
 		t.Errorf("symlink: rc %d %q", rc, e.err)
 	}
 	// no WAN address yet

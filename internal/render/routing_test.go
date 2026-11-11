@@ -29,7 +29,7 @@ routing:
     areas:
       - id: 0
         interfaces:
-          - {name: lan0, type: broadcast, cost: 10, hello: 10, dead: 40, passive: false, auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf.lan0.key}}
+          - {name: lan0, type: broadcast, cost: 10, hello: 10, dead: 40, passive: false, auth: {type: md5, key_id: 1, key_file: /etc/dmz/ospf/lan0.key}}
     import: internal-in
     export: internal-out
   filters:
@@ -131,7 +131,7 @@ protocol ospf v2 dmz_ospf {
             hello 10;
             dead 40;
             authentication cryptographic;
-            include "/etc/dmz/ospf.lan0.key";
+            include "/etc/dmz/ospf/lan0.key";
         };
     };
 }

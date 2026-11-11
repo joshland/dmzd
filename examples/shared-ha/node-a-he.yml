@@ -4,10 +4,10 @@
 # The tunnel ends on the DHCP address the ACTIVE node holds, so it is up on the active node only and follows the WAN on a failover; the broker is told the new address when the
 # lease changes. That address must receive IP protocol 41 from the broker (216.66.22.2 for HE): the ISP device has to pass it, or be in IP passthrough. The LAN's IPv6 gateway is a
 # shared address (ha.vip.lan6) and the router advertisements come from the active node only. IPv6 has no address of its own on the WAN: the tunnel carries the routed /64.
-#   install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret          # the HE update key, the same file on both nodes
+#   install -m 0600 /dev/null /etc/dmz/he/update.secret && $EDITOR /etc/dmz/he/update.secret          # the HE update key, the same file on both nodes
 # Node B's file is node-b-he.yml: role secondary, its own LAN and HA addresses and NIC MACs. ha.wan.mac, the keys and the VIP are the same on both.
-#   install -m 0600 /dev/null /etc/dmz/ha.secret   && openssl rand -hex 16 > /etc/dmz/ha.secret     # VRRP secret, the same on both nodes
-#   install -m 0600 /dev/null /etc/dmz/ha-sync.key && openssl rand -hex 32 > /etc/dmz/ha-sync.key   # HMAC key of the guard's sync channel (>= 32 bytes), the same on both
+#   install -m 0600 /dev/null /etc/dmz/ha/vrrp.secret   && openssl rand -hex 16 > /etc/dmz/ha/vrrp.secret     # VRRP secret, the same on both nodes
+#   install -m 0600 /dev/null /etc/dmz/ha/sync.key && openssl rand -hex 32 > /etc/dmz/ha/sync.key   # HMAC key of the guard's sync channel (>= 32 bytes), the same on both
 schema_version: 2             # the HE tunnel on a shared WAN is a schema v2 feature
 hostname: fw-a
 wan:
@@ -23,7 +23,7 @@ wan:
       server_ipv4: 216.66.22.2                         # "Server IPv4 Address" on the tunnel's page
       client_ipv6: "2001:470:1f0e:abc::2/64"           # "Client IPv6 Address"
       server_ipv6: "2001:470:1f0e:abc::1"              # "Server IPv6 Address"
-      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}   # required here: the DHCP address can change
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he/update.secret}   # required here: the DHCP address can change
 lan:
   match: {mac: "aa:bb:cc:dd:ee:02"}
   name: lan0
@@ -41,7 +41,7 @@ ha:
     lan: 10.20.0.1/24                                 # no vip.wan: the DHCP address is the shared WAN address
     lan6: "2001:470:1f0f:abc::1/64"                    # the shared IPv6 gateway of the LAN
   vrid: 10
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   wan:
     shared: true
     mac: "02:dd:7a:00:0a:99"                          # the one MAC the ISP sees (default 02:dd:7a:00:<vrid>:01); the same on both nodes
@@ -51,7 +51,7 @@ ha:
     mode: delay                                       # delay | manual | window: when the primary takes the WAN back after it returns
     delay: 300
   sync_port: 7307
-  sync_key_file: /etc/dmz/ha-sync.key
+  sync_key_file: /etc/dmz/ha/sync.key
 firewall:
   lan_to_wan: allow
   wan_to_local: [icmp]

@@ -144,14 +144,14 @@ func TestMain_RCLI37_HASecondaryEntersSecret(t *testing.T) {
 	if code := r.main(Options{Output: "/out/g.yml"}); code != 0 {
 		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, r.out, r.err)
 	}
-	if r.files["/etc/dmz/ha.secret"] != "s3cret\n" || r.modes["/etc/dmz/ha.secret"] != 0o600 {
-		t.Errorf("secret file %q %v", r.files["/etc/dmz/ha.secret"], r.modes["/etc/dmz/ha.secret"])
+	if r.files["/etc/dmz/ha/vrrp.secret"] != "s3cret\n" || r.modes["/etc/dmz/ha/vrrp.secret"] != 0o600 {
+		t.Errorf("secret file %q %v", r.files["/etc/dmz/ha/vrrp.secret"], r.modes["/etc/dmz/ha/vrrp.secret"])
 	}
 	f := r.files["/out/g.yml"]
 	if !strings.Contains(f, "address: 192.168.255.2/30") || !strings.Contains(f, "role: secondary") || !strings.Contains(f, "peer: 192.168.255.1") || !strings.Contains(f, "preempt: false") {
 		t.Errorf("config:\n%s", f)
 	}
-	if !strings.HasSuffix(r.out.String(), "wrote /out/g.yml and /etc/dmz/ha.secret (0600)\n") {
+	if !strings.HasSuffix(r.out.String(), "wrote /out/g.yml and /etc/dmz/ha/vrrp.secret (0600)\n") {
 		t.Errorf("stdout tail: %q", r.out.String())
 	}
 }
@@ -164,8 +164,8 @@ func TestMain_RCLI37_HAPrimaryWritesGeneratedSecret(t *testing.T) {
 	if !strings.Contains(r.out.String(), "  >> shared secret: tok12345   (enter this on the other node)\n") {
 		t.Errorf("secret not shown once:\n%s", r.out)
 	}
-	if r.files["/etc/dmz/ha.secret"] != "tok12345\n" {
-		t.Errorf("secret file %q", r.files["/etc/dmz/ha.secret"])
+	if r.files["/etc/dmz/ha/vrrp.secret"] != "tok12345\n" {
+		t.Errorf("secret file %q", r.files["/etc/dmz/ha/vrrp.secret"])
 	}
 }
 
@@ -605,7 +605,7 @@ func bufioReader(e *Env) *bufio.Reader { return bufio.NewReader(e.In) }
 
 // Q-CLI-5: answering "no HA" under --edit turns it off and keeps the rest; --purge-ha removes the section.
 func TestEdit_QCLI5_NoHAKeepsTheSection(t *testing.T) {
-	base := editBase + "ha:\n  enabled: true\n  role: primary\n  auth_pass_file: /etc/dmz/ha.secret\n  keep_me: 1\n"
+	base := editBase + "ha:\n  enabled: true\n  role: primary\n  auth_pass_file: /etc/dmz/ha/vrrp.secret\n  keep_me: 1\n"
 	prevDoc, err := config.Parse([]byte(base))
 	if err != nil {
 		t.Fatal(err)

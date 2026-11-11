@@ -6,9 +6,9 @@ Where secrets live: files named in `gateway.yml` by `*_file` keys (examples: `ha
 
 | Need | Command |
 |---|---|
-| a random shared secret (VRRP password, sync key) | `! dmzctl secret generate /etc/dmz/ha.secret` (VRRP passwords are at most 8 characters: `--kind hex --bytes 4`) |
+| a random shared secret (VRRP password, sync key) | `! dmzctl secret generate /etc/dmz/ha/vrrp.secret` (VRRP passwords are at most 8 characters: `--kind hex --bytes 4`) |
 | a WireGuard private key | `! dmzctl secret generate /etc/dmz/wg.key --kind wg` |
-| a value only the user has (a tunnel broker password) | `! dmzctl secret set /etc/dmz/he.secret` (prompts without echo, twice; refuses a pipe, so a script cannot feed or capture it) |
+| a value only the user has (a tunnel broker password) | `! dmzctl secret set /etc/dmz/he/update.secret` (prompts without echo, twice; refuses a pipe, so a script cannot feed or capture it) |
 | see what is missing or too open | `dmzctl secret check` (names, status, mode, size only) |
 | an API token | the user runs, in their own terminal: `umask 077; ssh root@FIREWALL 'dmzd token create assistant plan' > ~/.config/dmz/plan.token` (the token goes straight into the file, shown once; never use `!` for this, and never `cat` it). See `docs/MCP.md` in the dmzd repo |
 

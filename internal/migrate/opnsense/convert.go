@@ -423,8 +423,8 @@ func (c *conv) tunnel(wan *pyyaml.Map, w *iface, lans []pyyaml.Map, lanIfs []*if
 		t := pyyaml.M("type", "he", "server_ipv4", srv, "client_ipv6", strings.ToLower(cl)+"/"+bits, "server_ipv6", strings.ToLower(sv))
 		if w.dhcp {
 			// A DHCP WAN needs the broker told the new address (R-HE-6). The export has neither the tunnel id nor the login: placeholders that fail validation.
-			t = append(t, pyyaml.KV{K: "update", V: pyyaml.M("tunnel_id", "FILL-IN-HE-TUNNEL-ID", "username", "FILL-IN-HE-USERNAME", "password_file", "/etc/dmz/he.secret")})
-			c.rep.add(Review, "wan ipv6", "the WAN is DHCP, so the broker must learn its address: fill in `update.tunnel_id` and `update.username` (tunnelbroker.net) and put the password in `/etc/dmz/he.secret` (mode 0600)")
+			t = append(t, pyyaml.KV{K: "update", V: pyyaml.M("tunnel_id", "FILL-IN-HE-TUNNEL-ID", "username", "FILL-IN-HE-USERNAME", "password_file", "/etc/dmz/he/update.secret")})
+			c.rep.add(Review, "wan ipv6", "the WAN is DHCP, so the broker must learn its address: fill in `update.tunnel_id` and `update.username` (tunnelbroker.net) and put the password in `/etc/dmz/he/update.secret` (mode 0600)")
 		}
 		*wan = append(*wan, pyyaml.KV{K: "ipv6", V: pyyaml.M("mode", "tunnel", "tunnel", t)})
 		c.rep.add(Mapped, "wan ipv6", "6in4 tunnel %q (broker %s) from the gif interface", g.Str("descr"), srv)

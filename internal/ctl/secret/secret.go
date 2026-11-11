@@ -22,7 +22,18 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
-func init() { cli.Register(Spec()) }
+func init() {
+	cli.Register(Spec())
+	cli.Register(&cli.Spec{Name: "secrets", Help: "secret files: migrate (the package runs it at install and upgrade)", Desc: migrateDesc, Subs: []*cli.Spec{migrateSpec()}})
+}
+
+const migrateDesc = "dmzctl secret migrate [-c FILE]: R-SEC-41. Moves the secret files of the old flat layout (/etc/dmz/ha.secret, ha-sync.key, he.secret, admin/peer.token, " +
+	"ospf.<name>.key) into /etc/dmz/ha, /he, /peer and /ospf (mode 0700; the file keeps its mode and owner) and rewrites the paths in the config, changing nothing else. " +
+	"Idempotent. The package scriptlets run it at install and upgrade. Exit 1 when something is left for you (a conflict, a path that is not one of the old names)."
+
+func migrateSpec() *cli.Spec {
+	return &cli.Spec{Name: "migrate", Help: "move the old flat secret files into the per-kind directories and rewrite the config paths", Desc: migrateDesc, Run: runMigrate}
+}
 
 const maxValue = 4096
 
@@ -30,10 +41,11 @@ const maxValue = 4096
 func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "secret", Help: "secret files: generate, set, check (never shows content)",
-		Desc: "dmzctl secret generate | set | check: the secret files a config names (*_file keys), made and inspected without content on screen.\n\n" +
+		Desc: "dmzctl secret generate | set | check | migrate: the secret files a config names (*_file keys), made and inspected without content on screen.\n\n" +
 			"  dmzctl secret generate PATH [--kind hex|wg|token] [--bytes N] [--force]   random material, mode 0600, prints only the path\n" +
 			"  dmzctl secret set PATH [--force]                                           a value typed on a terminal, no echo, twice; refuses an existing file without --force\n" +
-			"  dmzctl secret check [FILE] [--json]                                       which secret files the config needs, and their state\n",
+			"  dmzctl secret check [FILE] [--json]                                       which secret files the config needs, and their state\n" +
+			"  dmzctl secret migrate [-c FILE]                                            R-SEC-41: move the old flat files into the per-kind directories, rewrite the config (also: dmzctl secrets migrate)\n",
 		Subs: []*cli.Spec{
 			{Name: "generate", Help: "write random material to a new 0600 file",
 				Args: []*cli.Arg{{Name: "path", N: cli.One, Help: "the file to create"}},
@@ -51,6 +63,7 @@ func Spec() *cli.Spec {
 				Args:  []*cli.Arg{{Name: "file", N: cli.Optional, Help: "the config to read (default: the configured one)"}},
 				Flags: []*cli.Flag{{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "print a JSON array instead of lines"}},
 				Run:   runCheck},
+			migrateSpec(),
 		},
 	}
 }

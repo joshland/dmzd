@@ -5,7 +5,7 @@
                      local = the VIP, no update block).
     rig-2   single   hostc (WAN 10.77.5.162, LAN 10.200.17.0/24), cli2 behind it.
     rig-sa  shared-ha sa-a, sa-b (lease 10.77.9.170, LAN 10.100.17.0/24), sa-cli behind them. HE tunnel 2 (DMZ_RIG_HE_SA; the
-                     values here are placeholders, shared WAN: local auto, update block with the username and /etc/dmz/he.secret).
+                     values here are placeholders, shared WAN: local auto, update block with the username and /etc/dmz/he/update.secret).
 
 Site-to-site WireGuard: one tunnel per link, each side listens on the link's port; the peers (keys, endpoints, remote prefixes) are added
 after the apply by the suite (the keys are made on the node). Links:
@@ -34,7 +34,7 @@ import perftune  # noqa: E402
 
 LAN = {"rig1": "10.50.17", "rig2": "10.200.17", "sa": "10.100.17"}
 OLD_LAN = {"rig1": "192.168.17", "rig2": "192.168.88", "sa": "192.168.17"}
-HE_SA = {                                  # tunnel 2 (the owner's account; the update password is /etc/dmz/he.secret, not here)
+HE_SA = {                                  # tunnel 2 (the owner's account; the update password is /etc/dmz/he/update.secret, not here)
     "tunnel_id": 1000001,
     "username": "he-user",
     "server_ipv4": "198.51.100.82",
@@ -45,7 +45,7 @@ HE_SA = {                                  # tunnel 2 (the owner's account; the 
     "update_url": "https://ipv4.tunnelbroker.net/nic/update",
 }
 HE_SA.update(json.loads(os.environ.get("DMZ_RIG_HE_SA") or "{}"))   # the real values: Forgejo variable DMZ_RIG_HE_SA (JSON, same keys)
-PASSWORD_FILE = "/etc/dmz/he.secret"
+PASSWORD_FILE = "/etc/dmz/he/update.secret"
 ACCOUNTING = os.environ.get("MESH_ACCOUNTING", "on") != "off"      # phase P: on; phase Q: off (suite_perf.py sets it before the configs are built)
 QUEUES = max(1, min(os.cpu_count() or 2, 8))
 SA_ISP_FIXTURE = "10.77.9.164"            # ispfix --profile sa on sa-isp (the second NIC): the shared WAN lease 10.77.9.170 is offered by it

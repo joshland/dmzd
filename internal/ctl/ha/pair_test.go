@@ -38,8 +38,8 @@ func pairEnv(t *testing.T, peerKeyYAML string) (e *env, peerPub string) {
 	if err := os.WriteFile(e.cfg, []byte(s), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	e.write("etc/dmz/ha-sync.key", syncKey+"\n")
-	_ = os.Chmod(filepath.Join(e.root, "etc/dmz/ha-sync.key"), 0o600) // R-SEC-16
+	e.write("etc/dmz/ha/sync.key", syncKey+"\n")
+	_ = os.Chmod(filepath.Join(e.root, "etc/dmz/ha/sync.key"), 0o600) // R-SEC-16
 	_, peerPub, _ = pairing.NewKey(rand.New(rand.NewSource(42)))
 	return e, peerPub
 }

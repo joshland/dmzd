@@ -1,4 +1,13 @@
+# R-SEC-41 (Q-SEC-3): the secret files live in /etc/dmz/ha, /he, /peer and /ospf. An install that has a gateway.yml from an older version gets its
+# files moved and its paths rewritten before the daemon starts again; the call is idempotent and never fails the transaction.
+_dmz_secrets_migrate() {
+  if [ -x /usr/bin/dmzctl ]; then
+    /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
+  fi
+}
+
 post_install() {
+  _dmz_secrets_migrate
   cat <<'EOF'
 dmzd is installed. To let it manage this box's interfaces:
 
@@ -13,5 +22,6 @@ EOF
 }
 
 post_upgrade() {
+  _dmz_secrets_migrate
   systemctl try-restart dmzd.service >/dev/null 2>&1 || true
 }

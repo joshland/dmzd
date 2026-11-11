@@ -1,7 +1,7 @@
 # vip-ha with an HE 6in4 tunnel, node B (the secondary): node-a-he.yml with its own addresses, MACs and role. The tunnel ends on the shared WAN address (the VIP), so it is up on the master only and moves with it.
 # The LAN's IPv6 gateway is a shared address too (vip.lan6); router advertisements come from the master only.
 # With HA the WAN address must be static (the tunnel's local address is the VIP). The HE secret is the same file on both nodes.
-#   install -m 0600 /dev/null /etc/dmz/he.secret && $EDITOR /etc/dmz/he.secret
+#   install -m 0600 /dev/null /etc/dmz/he/update.secret && $EDITOR /etc/dmz/he/update.secret
 schema_version: 2
 hostname: fw-b
 wan:
@@ -18,7 +18,7 @@ wan:
       server_ipv4: 216.66.22.2
       client_ipv6: "2001:470:1f0e:abc::2/64"
       server_ipv6: "2001:470:1f0e:abc::1"
-      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he.secret}
+      update: {tunnel_id: 123456, username: heuser, password_file: /etc/dmz/he/update.secret}
 lan:
   match: {mac: "aa:bb:cc:dd:ee:12"}
   name: lan0
@@ -38,7 +38,7 @@ ha:
     lan6: "2001:470:1f0f:abc::1/64"                   # the shared IPv6 gateway of the LAN
   peer_lan: 10.20.0.2                                 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
   vrid: 10
-  auth_pass_file: /etc/dmz/ha.secret
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
   preempt: true
 firewall:
   lan_to_wan: allow

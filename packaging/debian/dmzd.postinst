@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# R-SEC-41 (Q-SEC-3): install and upgrade move the old flat secret files into the per-kind directories and rewrite gateway.yml (idempotent; dmzctl is in
+# dmzd-tools, which dmzd depends on, so it is configured first). A failure is reported, never fatal to the package.
+set -e
+case "$1" in
+  configure)
+    if [ -x /usr/bin/dmzctl ]; then
+      /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
+    fi
+    ;;
+esac
+#DEBHELPER#
+exit 0

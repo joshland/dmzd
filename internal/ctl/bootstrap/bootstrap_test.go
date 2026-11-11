@@ -250,9 +250,9 @@ func TestBootstrap_QCLI12_PrimaryRunsAndASecondRunChangesNothing(t *testing.T) {
 			t.Errorf("the first run lacks %q:\n%s", want, first)
 		}
 	}
-	secret := strings.TrimSpace(n.read("etc/dmz/ha.secret"))
-	if len(secret) != 8 || n.mode("etc/dmz/ha.secret") != 0o600 {
-		t.Errorf("secret %q mode %o", secret, n.mode("etc/dmz/ha.secret"))
+	secret := strings.TrimSpace(n.read("etc/dmz/ha/vrrp.secret"))
+	if len(secret) != 8 || n.mode("etc/dmz/ha/vrrp.secret") != 0o600 {
+		t.Errorf("secret %q mode %o", secret, n.mode("etc/dmz/ha/vrrp.secret"))
 	}
 	n.run.pending = false // the operator ran `dmzctl host confirm`
 	before := readTree(t, n.root)
@@ -287,17 +287,17 @@ func TestBootstrap_QCLI12_DryRunWritesAndRunsNothing(t *testing.T) {
 	if m := n.run.mutating(); len(m) > 0 {
 		t.Errorf("a dry run ran %v", m)
 	}
-	if n.exists("etc/dmz/ha.secret") || n.exists("var/lib/dmz/bootstrap/pairing.json") {
+	if n.exists("etc/dmz/ha/vrrp.secret") || n.exists("var/lib/dmz/bootstrap/pairing.json") {
 		t.Error("a dry run created files")
 	}
 }
 
 func TestBootstrap_QCLI12_AskBeforeApplying(t *testing.T) {
 	n := primaryNode(t)
-	if rc := n.ctl("n\n"); rc != 1 || n.exists("etc/dmz/ha.secret") {
+	if rc := n.ctl("n\n"); rc != 1 || n.exists("etc/dmz/ha/vrrp.secret") {
 		t.Errorf("answering no must change nothing: rc %d", rc)
 	}
-	if rc := n.ctl("y\n", "--no-takeover"); rc != 0 || !n.exists("etc/dmz/ha.secret") {
+	if rc := n.ctl("y\n", "--no-takeover"); rc != 0 || !n.exists("etc/dmz/ha/vrrp.secret") {
 		t.Errorf("answering yes applies: rc %d\n%s", rc, n.err.String())
 	}
 }
@@ -324,7 +324,7 @@ func TestBootstrap_QCLI12_ResumesAfterAFailedTakeover(t *testing.T) {
 	if rc := n.ctl("", "--yes"); rc != 1 || !strings.Contains(n.out.String(), "refused") || !strings.Contains(n.out.String(), "continues where it stopped") {
 		t.Fatalf("rc %d\n%s", rc, n.out.String())
 	}
-	secret := n.read("etc/dmz/ha.secret")
+	secret := n.read("etc/dmz/ha/vrrp.secret")
 	if n.exists("var/lib/dmz/bootstrap/pairing.json") {
 		t.Error("the token is issued after the takeover, not before")
 	}
@@ -332,7 +332,7 @@ func TestBootstrap_QCLI12_ResumesAfterAFailedTakeover(t *testing.T) {
 	if rc := n.ctl("", "--yes"); rc != 0 {
 		t.Fatalf("the rerun must continue: rc %d\n%s\n%s", rc, n.out.String(), n.err.String())
 	}
-	if n.read("etc/dmz/ha.secret") != secret {
+	if n.read("etc/dmz/ha/vrrp.secret") != secret {
 		t.Error("the rerun replaced the secret")
 	}
 	if !n.exists("var/lib/dmz/bootstrap/pairing.json") {
@@ -342,17 +342,17 @@ func TestBootstrap_QCLI12_ResumesAfterAFailedTakeover(t *testing.T) {
 
 func TestBootstrap_QCLI12_NeverOverwritesAndRotatesOnRequestWithABackup(t *testing.T) {
 	n := primaryNode(t)
-	n.put("etc/dmz/ha.secret", "mine\n", 0o600)
+	n.put("etc/dmz/ha/vrrp.secret", "mine\n", 0o600)
 	if rc := n.ctl("", "--yes", "--no-takeover"); rc != 0 {
 		t.Fatalf("rc %d\n%s", rc, n.err.String())
 	}
-	if n.read("etc/dmz/ha.secret") != "mine\n" {
+	if n.read("etc/dmz/ha/vrrp.secret") != "mine\n" {
 		t.Error("an existing secret was replaced")
 	}
 	if rc := n.ctl("", "--yes", "--no-takeover", "--rotate-ha-secret"); rc != 0 {
 		t.Fatalf("rotate rc %d\n%s", rc, n.err.String())
 	}
-	if now := n.read("etc/dmz/ha.secret"); now == "mine\n" || len(strings.TrimSpace(now)) != 8 {
+	if now := n.read("etc/dmz/ha/vrrp.secret"); now == "mine\n" || len(strings.TrimSpace(now)) != 8 {
 		t.Errorf("rotated secret %q", now)
 	}
 	var found bool
@@ -377,8 +377,8 @@ func TestBootstrap_QCLI12_RefusesUnsafeOrContradictoryStates(t *testing.T) {
 		args  []string
 		want  string
 	}{
-		{"secret readable by others", func(n *node) { n.put("etc/dmz/ha.secret", "abc\n", 0o644) }, nil, "must be 0600"},
-		{"secret too long", func(n *node) { n.put("etc/dmz/ha.secret", "123456789\n", 0o600) }, nil, "1 to 8 characters"},
+		{"secret readable by others", func(n *node) { n.put("etc/dmz/ha/vrrp.secret", "abc\n", 0o644) }, nil, "must be 0600"},
+		{"secret too long", func(n *node) { n.put("etc/dmz/ha/vrrp.secret", "123456789\n", 0o600) }, nil, "1 to 8 characters"},
 		{"role does not match the config", func(n *node) {}, []string{"--role", "secondary"}, "gateway.yml says this node is primary"},
 		{"--join on a primary", func(n *node) {}, []string{"--join", "x.y.z"}, "--join is for the secondary"},
 		{"rotate on a standalone box", func(n *node) { n.put("etc/dmz/gateway.yml", example(t, "gateway-standalone"), 0o640) }, []string{"--rotate-ha-secret"}, "no HA"},
@@ -428,7 +428,7 @@ func TestBootstrap_QCLI12_LockRefusesASecondRun(t *testing.T) {
 	if rc := n.ctl("", "--yes"); rc != 1 || !strings.Contains(n.err.String(), "another dmzctl bootstrap is running") {
 		t.Errorf("rc %d: %s", rc, n.err.String())
 	}
-	if n.exists("etc/dmz/ha.secret") {
+	if n.exists("etc/dmz/ha/vrrp.secret") {
 		t.Error("a locked run wrote a secret")
 	}
 }
@@ -511,12 +511,12 @@ func TestBootstrap_QCLI13_JoinPullsSecretAndKeysAndVerifiesThem(t *testing.T) {
 			t.Errorf("the join lacks %q:\n%s", want, out)
 		}
 	}
-	for _, f := range []string{"etc/dmz/ha.secret", "etc/dmz/wg/wgr0/private.key", "etc/dmz/wg/wgr0/public.key"} {
+	for _, f := range []string{"etc/dmz/ha/vrrp.secret", "etc/dmz/wg/wgr0/private.key", "etc/dmz/wg/wgr0/public.key"} {
 		if strings.TrimSpace(s.read(f)) != strings.TrimSpace(p.read(f)) {
 			t.Errorf("%s differs from the primary's", f)
 		}
 	}
-	if s.mode("etc/dmz/ha.secret") != 0o600 || s.mode("etc/dmz/wg/wgr0/private.key") != 0o600 || s.mode("etc/dmz/wg/wgr0/public.key") != 0o644 || s.mode("etc/dmz/wg") != 0o700 || s.mode("etc/dmz/wg/wgr0") != 0o700 {
+	if s.mode("etc/dmz/ha/vrrp.secret") != 0o600 || s.mode("etc/dmz/wg/wgr0/private.key") != 0o600 || s.mode("etc/dmz/wg/wgr0/public.key") != 0o644 || s.mode("etc/dmz/wg") != 0o700 || s.mode("etc/dmz/wg/wgr0") != 0o700 {
 		t.Error("modes: secret 0600, private key 0600, public key 0644, key directories 0700")
 	}
 	// the token is spent once the secondary confirmed
@@ -546,7 +546,7 @@ func TestBootstrap_QCLI13_NothingSecretIsPrinted(t *testing.T) {
 	all.WriteString(p.out.String() + p.err.String())
 	s.ctl("", "--yes", "--no-takeover", "--join", token)
 	all.WriteString(s.out.String() + s.err.String() + strings.Join(s.run.log, "\n") + strings.Join(p.run.log, "\n") + strings.Join(s.run.stdins, "\n") + token)
-	secrets := []string{strings.TrimSpace(p.read("etc/dmz/ha.secret")), strings.TrimSpace(p.read("etc/dmz/wg/wgr0/private.key"))}
+	secrets := []string{strings.TrimSpace(p.read("etc/dmz/ha/vrrp.secret")), strings.TrimSpace(p.read("etc/dmz/wg/wgr0/private.key"))}
 	for _, sec := range secrets {
 		if strings.Contains(all.String(), sec) {
 			t.Errorf("a secret appeared in the output, a command line or the token")
@@ -574,7 +574,7 @@ func TestBootstrap_QCLI13_HostKeyMismatchIsARefusalAndNothingIsSent(t *testing.T
 	if rc := s.ctl("", "--yes", "--no-takeover", "--join", token); rc != 1 || !strings.Contains(s.out.String(), "refusing") {
 		t.Fatalf("rc %d\n%s", rc, s.out.String())
 	}
-	if s.exists("etc/dmz/ha.secret") {
+	if s.exists("etc/dmz/ha/vrrp.secret") {
 		t.Error("a mismatch wrote the secret")
 	}
 	for _, l := range s.run.log {
@@ -638,7 +638,7 @@ func TestBootstrap_QCLI13_JoinRefusals(t *testing.T) {
 			s.put("etc/dmz/wg/wgr0/private.key", "ANOTHERKEY\n", 0o600)
 			s.put("etc/dmz/wg/wgr0/public.key", "ANOTHERPUB\n", 0o644)
 		}, nil, 0, "--replace-keys"},
-		{"a different secret is already here", func(p, s *node) { s.put("etc/dmz/ha.secret", "other\n", 0o600) }, nil, 0, "--rotate-ha-secret"},
+		{"a different secret is already here", func(p, s *node) { s.put("etc/dmz/ha/vrrp.secret", "other\n", 0o600) }, nil, 0, "--rotate-ha-secret"},
 		{"the primary has no keys yet", func(p, s *node) {
 			_ = os.Remove(filepath.Join(p.root, "etc/dmz/wg/wgr0/private.key"))
 		}, nil, 0, "no key yet"},
@@ -653,7 +653,7 @@ func TestBootstrap_QCLI13_JoinRefusals(t *testing.T) {
 				args = append([]string{"--yes", "--no-takeover"}, tc.args(token)...)
 			}
 			before := map[string]string{}
-			for _, f := range []string{"etc/dmz/ha.secret", "etc/dmz/wg/wgr0/private.key"} {
+			for _, f := range []string{"etc/dmz/ha/vrrp.secret", "etc/dmz/wg/wgr0/private.key"} {
 				if s.exists(f) {
 					before[f] = s.read(f)
 				}
@@ -674,7 +674,7 @@ func TestBootstrap_QCLI13_JoinReplacesOnlyWhenAllowedAndBacksUp(t *testing.T) {
 	p, s, token, _ := pair(t)
 	s.put("etc/dmz/wg/wgr0/private.key", "ANOTHERKEY\n", 0o600)
 	s.put("etc/dmz/wg/wgr0/public.key", "ANOTHERPUB\n", 0o644)
-	s.put("etc/dmz/ha.secret", "other\n", 0o600)
+	s.put("etc/dmz/ha/vrrp.secret", "other\n", 0o600)
 	if rc := s.ctl("", "--yes", "--no-takeover", "--join", token, "--replace-keys", "--rotate-ha-secret"); rc != 0 {
 		t.Fatalf("rc %d\n%s\n%s", rc, s.out.String(), s.err.String())
 	}
@@ -762,7 +762,7 @@ func TestBootstrap_QCLI12_JoinResumesAfterAFailureMidWay(t *testing.T) {
 	if rc := s.ctl("", "--yes", "--no-takeover", "--join", token); rc != 1 || !strings.Contains(s.out.String(), "written, but") {
 		t.Fatalf("rc %d\n%s", rc, s.out.String())
 	}
-	if !s.exists("etc/dmz/ha.secret") || s.exists("var/lib/dmz/bootstrap/joined.json") {
+	if !s.exists("etc/dmz/ha/vrrp.secret") || s.exists("var/lib/dmz/bootstrap/joined.json") {
 		t.Error("the files are in place but the join is not recorded as done")
 	}
 	fail = false
@@ -794,7 +794,7 @@ func TestBootstrap_QCLI13_SecondaryWithoutTokenNeedsASecretOrSaysHow(t *testing.
 	if rc := n.ctl("", "--yes", "--no-takeover"); rc != 1 || !strings.Contains(n.out.String(), "dmzctl bootstrap --join TOKEN") {
 		t.Fatalf("rc %d\n%s", rc, n.out.String())
 	}
-	n.put("etc/dmz/ha.secret", "copied\n", 0o600)
+	n.put("etc/dmz/ha/vrrp.secret", "copied\n", 0o600)
 	if rc := n.ctl("", "--yes", "--no-takeover"); rc != 0 || !strings.Contains(n.out.String(), "not compared with the primary") {
 		t.Fatalf("a secret copied by hand is accepted, with a note: rc %d\n%s", rc, n.out.String())
 	}
@@ -841,7 +841,7 @@ func TestBootstrap_QHA9_JoinRefusesSameMachineID(t *testing.T) {
 	if rc := s.ctl("", "--yes", "--no-takeover", "--join", tk.Encode()); rc != 1 || !strings.Contains(s.out.String(), "same machine-id") {
 		t.Fatalf("rc %d, want a refusal naming the machine-id:\n%s", rc, s.out.String())
 	}
-	if s.exists("etc/dmz/ha.secret") {
+	if s.exists("etc/dmz/ha/vrrp.secret") {
 		t.Error("a refused join wrote the HA secret")
 	}
 }

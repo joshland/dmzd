@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"os/user"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,11 +32,64 @@ type Entry struct {
 // Table is every config key that names a secret file. Keep it in step with the validators (internal/validate) and the
 // examples; a new `*_file` key in the schema goes here.
 var Table = []Entry{
-	{Pattern: "ha.auth_pass_file", Purpose: "VRRP password of the HA pair (at most 8 characters)", Default: "/etc/dmz/ha.secret", Kind: "hex"},
-	{Pattern: "ha.sync_key_file", Purpose: "HMAC key of the shared-WAN guard's sync channel (at least 32 bytes; not the VRRP secret)", Default: "/etc/dmz/ha-sync.key", Kind: "hex"},
-	{Pattern: "wan.ipv6.tunnel.update.password_file", Purpose: "password of the 6in4 tunnel broker's update API", Default: "/etc/dmz/he.secret", Kind: "password"},
-	{Pattern: "admin.peer.api_token_file", Purpose: "API token (scope peer) of the peer, for config sync", Default: "/etc/dmz/admin/peer.token", Kind: "token"},
-	{Pattern: "routing.ospf.areas[].interfaces[].auth.key_file", Purpose: "OSPF authentication key of an interface", Default: "/etc/dmz/ospf.key", Kind: "password"},
+	{Pattern: "ha.auth_pass_file", Purpose: "VRRP password of the HA pair (at most 8 characters)", Default: "/etc/dmz/ha/vrrp.secret", Kind: "hex"},
+	{Pattern: "ha.sync_key_file", Purpose: "HMAC key of the shared-WAN guard's sync channel (at least 32 bytes; not the VRRP secret)", Default: "/etc/dmz/ha/sync.key", Kind: "hex"},
+	{Pattern: "wan.ipv6.tunnel.update.password_file", Purpose: "password of the 6in4 tunnel broker's update API", Default: "/etc/dmz/he/update.secret", Kind: "password"},
+	{Pattern: "admin.peer.api_token_file", Purpose: "API token (scope peer) of the peer, for config sync", Default: "/etc/dmz/peer/api.token", Kind: "token"},
+	{Pattern: "routing.ospf.areas[].interfaces[].auth.key_file", Purpose: "OSPF authentication key of an interface", Default: "/etc/dmz/ospf/ospf.key", Kind: "password"},
+}
+
+// The per-kind directories of the secret files (R-SEC-41, Q-SEC-3): every `*_file` key names a file directly inside its
+// kind's directory, which the package creates with mode 0700.
+const (
+	DirHA   = "/etc/dmz/ha"
+	DirHE   = "/etc/dmz/he"
+	DirPeer = "/etc/dmz/peer"
+	DirOSPF = "/etc/dmz/ospf"
+)
+
+// Dirs is every confinement directory.
+var Dirs = []string{DirHA, DirHE, DirPeer, DirOSPF}
+
+// Kind keys of Confine: the Pattern of the Table entry the value belongs to.
+const (
+	KeyHAAuth   = "ha.auth_pass_file"
+	KeyHASync   = "ha.sync_key_file"
+	KeyHE       = "wan.ipv6.tunnel.update.password_file"
+	KeyPeer     = "admin.peer.api_token_file"
+	KeyOSPFAuth = "routing.ospf.areas[].interfaces[].auth.key_file"
+)
+
+// confined is, per Table pattern, the directory its value must lie in.
+var confined = map[string]string{KeyHAAuth: DirHA, KeyHASync: DirHA, KeyHE: DirHE, KeyPeer: DirPeer, KeyOSPFAuth: DirOSPF}
+
+// fixedNames are the known secrets with a fixed file name (the Table defaults): a key may not name the file that is
+// the default of another key, even inside its own directory (R-SEC-41).
+var fixedNames = map[string]string{
+	DirHA + "/vrrp.secret": KeyHAAuth, DirHA + "/sync.key": KeyHASync,
+	DirHE + "/update.secret": KeyHE, DirPeer + "/api.token": KeyPeer,
+}
+
+// Confine reports why path may not be the value of the key with the Table pattern key (R-SEC-41, Q-SEC-3): it must be an
+// absolute, cleaned path of a file directly in the key's directory (no subdirectory, no `..`), and not the file of another
+// known secret. The empty string is "fine". The text starts after the key name: "must be ...".
+func Confine(key, path string) string {
+	dir, ok := confined[key]
+	if !ok {
+		return ""
+	}
+	if path != "" && path[0] == '/' {
+		if clean := filepath.Clean(path); clean != path {
+			return "must be a cleaned path (no .., no repeated or trailing slash): " + clean
+		}
+	}
+	if filepath.Dir(path) != dir || filepath.Base(path) == "." || filepath.Base(path) == "/" {
+		return "must be a file directly in " + dir + "/ (no subdirectory, no ..)"
+	}
+	if owner, ok := fixedNames[path]; ok && owner != key {
+		return "is the file of " + owner + ": a secret file is used by one key only"
+	}
+	return ""
 }
 
 // Ref is one secret file a document references: Path is the value of the key, Key the dotted path of the key in the
@@ -42,6 +97,7 @@ var Table = []Entry{
 type Ref struct {
 	Path    string
 	Key     string
+	Pattern string // the Table pattern of the entry (the key without list indexes)
 	Purpose string
 	Kind    string
 }
@@ -75,7 +131,7 @@ func Needed(doc any) []Ref {
 func walk(node any, segs []string, key string, e Entry, out *[]Ref) {
 	if len(segs) == 0 {
 		if s, ok := node.(string); ok && s != "" {
-			*out = append(*out, Ref{Path: s, Key: key, Purpose: e.Purpose, Kind: e.Kind})
+			*out = append(*out, Ref{Path: s, Key: key, Pattern: e.Pattern, Purpose: e.Purpose, Kind: e.Kind})
 		}
 		return
 	}
@@ -164,4 +220,31 @@ func owner(fi fs.FileInfo) string {
 		return u.Username
 	}
 	return id
+}
+
+// legacyOSPF matches the flat OSPF key name of the layout before Q-SEC-3: /etc/dmz/ospf.<name>.key.
+var legacyOSPF = regexp.MustCompile(`^/etc/dmz/ospf\.([^/]+)\.key$`)
+
+// legacy is, per key, the flat file the examples and the first installs used (the layout before R-SEC-41) and where it goes.
+var legacy = map[string][2]string{
+	KeyHAAuth: {"/etc/dmz/ha.secret", DirHA + "/vrrp.secret"},
+	KeyHASync: {"/etc/dmz/ha-sync.key", DirHA + "/sync.key"},
+	KeyHE:     {"/etc/dmz/he.secret", DirHE + "/update.secret"},
+	KeyPeer:   {"/etc/dmz/admin/peer.token", DirPeer + "/api.token"},
+}
+
+// Legacy returns the confined path that replaces path as the value of key (Table pattern), when path is one of the flat
+// names of the layout before Q-SEC-3 (R-SEC-41): `dmzctl secret migrate` moves the file there and rewrites the config, and
+// `dmzctl doctor` names it. ok is false for any other path, including one that is confined already.
+func Legacy(key, path string) (string, bool) {
+	if key == KeyOSPFAuth {
+		if m := legacyOSPF.FindStringSubmatch(path); m != nil && Confine(key, DirOSPF+"/"+m[1]+".key") == "" {
+			return DirOSPF + "/" + m[1] + ".key", true
+		}
+		return "", false
+	}
+	if l, ok := legacy[key]; ok && l[0] == path {
+		return l[1], true
+	}
+	return "", false
 }

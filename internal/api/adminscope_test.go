@@ -15,22 +15,22 @@ import (
 
 // TestProtectedChanges_RSEC39 is the table of what counts as a protected key and as a change to one.
 func TestProtectedChanges_RSEC39(t *testing.T) {
-	base := "admin:\n  peer: {public_key: AAA, endpoints: {mgmt: 10.0.0.2}, api_token_file: /etc/dmz/admin/peer.token}\nha: {peer: 10.1.1.2, peer_key: K1, auth_pass_file: /etc/dmz/ha.secret, vrid: 10}\n" +
-		"wan:\n  ipv6:\n    tunnel:\n      update: {url: https://a.example/update, username: u, password_file: /etc/dmz/he.secret}\n"
+	base := "admin:\n  peer: {public_key: AAA, endpoints: {mgmt: 10.0.0.2}, api_token_file: /etc/dmz/peer/api.token}\nha: {peer: 10.1.1.2, peer_key: K1, auth_pass_file: /etc/dmz/ha/vrrp.secret, vrid: 10}\n" +
+		"wan:\n  ipv6:\n    tunnel:\n      update: {url: https://a.example/update, username: u, password_file: /etc/dmz/he/update.secret}\n"
 	tests := []struct {
 		name, old, new string
 		want           []string
 	}{
 		{"same", base, base, nil},
 		{"unprotected key", base, strings.Replace(base, "vrid: 10", "vrid: 11", 1), nil},
-		{"peer token file", base, strings.Replace(base, "admin/peer.token", "wg/x/private.key", 1), []string{"admin.peer.api_token_file"}},
+		{"peer token file", base, strings.Replace(base, "peer/api.token", "wg/x/private.key", 1), []string{"admin.peer.api_token_file"}},
 		{"peer endpoint", base, strings.Replace(base, "10.0.0.2", "198.51.100.9", 1), []string{"admin.peer.endpoints.mgmt"}},
 		{"peer public key", base, strings.Replace(base, "AAA", "BBB", 1), []string{"admin.peer.public_key"}},
 		{"ha peer and key", base, strings.Replace(strings.Replace(base, "10.1.1.2", "10.1.1.9", 1), "K1", "K2", 1), []string{"ha.peer", "ha.peer_key"}},
 		{"broker url", base, strings.Replace(base, "a.example", "evil.example", 1), []string{"wan.ipv6.tunnel.update.url"}},
-		{"broker password file", base, strings.Replace(base, "he.secret", "ha.secret", 1), []string{"wan.ipv6.tunnel.update.password_file"}},
-		{"auth_pass_file", base, strings.Replace(base, "ha.secret", "other", 1), []string{"ha.auth_pass_file"}},
-		{"admin.peer removed", base, "ha: {vrid: 10, peer: 10.1.1.2, peer_key: K1, auth_pass_file: /etc/dmz/ha.secret}\nwan: {ipv6: {tunnel: {update: {url: https://a.example/update, username: u, password_file: /etc/dmz/he.secret}}}}\n",
+		{"broker password file", base, strings.Replace(base, "he/update.secret", "ha/vrrp.secret", 1), []string{"wan.ipv6.tunnel.update.password_file"}},
+		{"auth_pass_file", base, strings.Replace(base, "ha/vrrp.secret", "other", 1), []string{"ha.auth_pass_file"}},
+		{"admin.peer removed", base, "ha: {vrid: 10, peer: 10.1.1.2, peer_key: K1, auth_pass_file: /etc/dmz/ha/vrrp.secret}\nwan: {ipv6: {tunnel: {update: {url: https://a.example/update, username: u, password_file: /etc/dmz/he/update.secret}}}}\n",
 			[]string{"admin.peer.api_token_file", "admin.peer.endpoints.mgmt", "admin.peer.public_key"}},
 		{"nothing before", "", "ha: {auth_pass_file: /x}\nbird: {config_file: /y}\n", []string{"bird.config_file", "ha.auth_pass_file"}},
 		{"a list item", "routing: {ospf: {areas: [{interfaces: [{auth: {key_file: /a}}]}]}}\n", "routing: {ospf: {areas: [{interfaces: [{auth: {key_file: /b}}]}]}}\n",

@@ -36,7 +36,7 @@ func TestLeak_RAI2_RAI3(t *testing.T) {
 	}{
 		{"dmz_validate", map[string]any{"config": badText}},
 		{"dmz_validate", map[string]any{"path": secret}},
-		{"dmz_validate", map[string]any{"path": "/etc/dmz/ha.secret"}},
+		{"dmz_validate", map[string]any{"path": "/etc/dmz/ha/vrrp.secret"}},
 		{"dmz_render", map[string]any{"config": badText}},
 		{"dmz_render", map[string]any{"config": goodWithSecret}},
 		{"dmz_diagram", map[string]any{"config": badText}},

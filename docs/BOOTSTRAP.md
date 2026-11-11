@@ -119,7 +119,7 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 
 | Path | Written by | Mode |
 |---|---|---|
-| `/etc/dmz/ha.secret` (`ha.auth_pass_file`) | primary: bootstrap; secondary: `--join` | 0600 |
+| `/etc/dmz/ha/vrrp.secret` (`ha.auth_pass_file`) | primary: bootstrap; secondary: `--join` | 0600 |
 | `ha.sync_key_file` (shared WAN) | the same | 0600 |
 | `/etc/dmz/wg/<tunnel>/private.key`, `public.key` | primary: the apply; secondary: `--join` | 0600, 0644 (directories 0700) |
 | `/var/lib/dmz/bootstrap/pairing.json` | primary: the token and whether it was used | 0600 (directory 0700) |

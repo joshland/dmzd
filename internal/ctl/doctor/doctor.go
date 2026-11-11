@@ -16,12 +16,14 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
@@ -70,12 +72,13 @@ func Diagnose(env Env) []Finding {
 	if env.NamesReconcile != nil { // Q-DNS-6: running the doctor is a reconcile trigger of the names daemon; its answer is not a finding (the daemon may not run here)
 		_ = env.NamesReconcile()
 	}
+	layout := checkSecretLayout(env.ConfigPath)
 	m, err := status.LoadModel(env.ConfigPath)
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
-		return []Finding{{Check: "config", Level: Defect, Text: first + " (the other checks need a valid config; run dmzctl validate)"}}
+		return append(layout, Finding{Check: "config", Level: Defect, Text: first + " (the other checks need a valid config; run dmzctl validate)"})
 	}
-	out := []Finding{{Check: "config", Level: OK, Text: "valid"}}
+	out := append(layout, Finding{Check: "config", Level: OK, Text: "valid"})
 	if m.Ha == nil {
 		out = append(out, Finding{Check: "ha", Level: OK, Text: "not enabled: the HA checks do not apply"})
 	} else {
@@ -89,6 +92,27 @@ func Diagnose(env Env) []Finding {
 	}
 	out = append(out, checkKeys(m)...)
 	out = append(out, checkSysctl(m)...)
+	return out
+}
+
+// checkSecretLayout is the R-SEC-41 row for an install from before Q-SEC-3: a config that names one of the old flat secret files (/etc/dmz/ha.secret, ...)
+// is refused by the validator, and this says why and what to run. Nothing is moved here (the doctor is read-only).
+func checkSecretLayout(cfgPath string) []Finding {
+	b, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return nil
+	}
+	doc, err := config.Parse(b)
+	if err != nil || doc == nil {
+		return nil
+	}
+	var out []Finding
+	for _, ref := range secretfiles.Needed(doc) {
+		if to, ok := secretfiles.Legacy(ref.Pattern, ref.Path); ok {
+			out = append(out, Finding{Check: "secrets.layout", Level: Defect,
+				Text: fmt.Sprintf("%s names %s, the flat layout of before 1.33.6; secret files now live directly in %s (R-SEC-41): run dmzctl secret migrate (the package does it at upgrade), then dmzctl apply", ref.Key, ref.Path, to[:strings.LastIndex(to, "/")]+"/")})
+		}
+	}
 	return out
 }
 

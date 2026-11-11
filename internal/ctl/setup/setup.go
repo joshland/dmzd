@@ -699,7 +699,7 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 		ha.set("vip", vip.m)
 		ha.set("vrid", vrid)
 		if f, ok := mget(ph, "auth_pass_file").(string); !ok || f == "" { // a path the operator chose is kept
-			ha.set("auth_pass_file", "/etc/dmz/ha.secret")
+			ha.set("auth_pass_file", "/etc/dmz/ha/vrrp.secret")
 		}
 		ha.set("preempt", s.askYN("  preempt: primary takes VIPs back after recovery", validate.Truthy(mgetd(ph, "preempt", role == "primary"))))
 		cfg.set("ha", ha.m)
@@ -884,7 +884,7 @@ func Main(e *Env, o Options) (code int) {
 	}
 	secretFile := ""
 	if secret != "" {
-		secretFile = validate.Str(mgetd(sub(cfg, "ha"), "auth_pass_file", "/etc/dmz/ha.secret"))
+		secretFile = validate.Str(mgetd(sub(cfg, "ha"), "auth_pass_file", "/etc/dmz/ha/vrrp.secret"))
 	}
 	if err := e.WriteFile(output, []byte(out), 0o644); err != nil {
 		fmt.Fprintf(e.Err, "write failed: %s\n", pyOSError(err))

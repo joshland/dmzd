@@ -58,9 +58,9 @@ func root(t *testing.T, example string, sub func(string) string) string {
 	if sub != nil {
 		text = sub(text)
 	}
-	os.MkdirAll(filepath.Join(d, "etc/dmz"), 0o755)
+	os.MkdirAll(filepath.Join(d, "etc/dmz/ha"), 0o755)
 	os.WriteFile(filepath.Join(d, "etc/dmz/gateway.yml"), []byte(text), 0o644)
-	os.WriteFile(filepath.Join(d, "etc/dmz/ha-sync.key"), []byte(keyText), 0o600)
+	os.WriteFile(filepath.Join(d, "etc/dmz/ha/sync.key"), []byte(keyText), 0o600)
 	t.Setenv("DMZ_ROOT", d)
 	t.Setenv("DMZ_CONFIG", "")
 	return d
@@ -81,7 +81,7 @@ func TestBuildConfig_RCLI36(t *testing.T) {
 		HAPeer:   "192.168.255.2", HAAddr: "192.168.255.1", PeerLAN: "10.20.0.3", Witness: "10.20.0.5", LANName: m.Lan0().Name, WANName: m.Wan.Name,
 		SyncPort: 7307, HasDHCP: cfg.HasDHCP,
 	}
-	if cfg != want || keyFile != "/etc/dmz/ha-sync.key" {
+	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
 		t.Errorf("got %+v %q", cfg, keyFile)
 	}
 }
@@ -93,10 +93,10 @@ func TestRun_RCLI36_StartupErrors(t *testing.T) {
 		want          string
 	}{
 		{"not shared", "gateway-standalone.yml", nil, "dmz-ha-guard: ha.wan.shared is not configured\n"},
-		{"no key", "gateway-ha-shared-wan.yml", func(d string) { os.Remove(filepath.Join(d, "etc/dmz/ha-sync.key")) },
-			"dmz-ha-guard: /etc/dmz/ha-sync.key is missing or shorter than 32 bytes\n"},
-		{"short key", "gateway-ha-shared-wan.yml", func(d string) { os.WriteFile(filepath.Join(d, "etc/dmz/ha-sync.key"), []byte("short\n"), 0o600) },
-			"dmz-ha-guard: /etc/dmz/ha-sync.key is missing or shorter than 32 bytes\n"},
+		{"no key", "gateway-ha-shared-wan.yml", func(d string) { os.Remove(filepath.Join(d, "etc/dmz/ha/sync.key")) },
+			"dmz-ha-guard: /etc/dmz/ha/sync.key is missing or shorter than 32 bytes\n"},
+		{"short key", "gateway-ha-shared-wan.yml", func(d string) { os.WriteFile(filepath.Join(d, "etc/dmz/ha/sync.key"), []byte("short\n"), 0o600) },
+			"dmz-ha-guard: /etc/dmz/ha/sync.key is missing or shorter than 32 bytes\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -292,10 +292,10 @@ func TestRun_RCLI36_SignalsReadyAndRebind(t *testing.T) {
 	}
 
 	// SIGHUP with a short key: refused, running settings stay
-	os.WriteFile(filepath.Join(d, "etc/dmz/ha-sync.key"), []byte("tiny"), 0o600)
+	os.WriteFile(filepath.Join(d, "etc/dmz/ha/sync.key"), []byte("tiny"), 0o600)
 	sigs <- syscall.SIGHUP
 	waitFor(t, "the refusal", func() bool {
-		return strings.Contains(errs.String(), "dmz-ha-guard: reload refused, /etc/dmz/ha-sync.key is missing or shorter than 32 bytes")
+		return strings.Contains(errs.String(), "dmz-ha-guard: reload refused, /etc/dmz/ha/sync.key is missing or shorter than 32 bytes")
 	})
 	// SIGHUP with a config that no longer has ha.wan.shared
 	os.WriteFile(cfgPath, bytes.ReplaceAll(b, []byte("shared: true"), []byte("shared: false")), 0o644)

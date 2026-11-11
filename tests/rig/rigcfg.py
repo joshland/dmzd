@@ -121,7 +121,7 @@ T6_PINHOLE = "2001:db8:6:2::50"
 T6_NOHOLE = "2001:db8:6:2::beef"
 T6_TARGET = "2001:db8:6:ffff::1"            # an "internet" address behind the broker (on cliw's lo)
 T6_ID, T6_USER, T6_KEY = "777", "rigtest", "rig-update-key"
-T6_SECRET_FILE = "/etc/dmz/he.secret"
+T6_SECRET_FILE = "/etc/dmz/he/update.secret"
 T6_URL = f"https://{L.ip_of('cliw')}:8099/nic/update"
 
 
@@ -207,7 +207,7 @@ def ha(node, macs):
         "peer": L.ip_of("hostb" if primary else "hosta", "ens20"),
         "vip": {"wan": f"{L.VIP_WAN}/24", "lan": "192.168.17.1/24"},
         "vrid": 17,
-        "auth_pass_file": "/etc/dmz/ha.secret",
+        "auth_pass_file": "/etc/dmz/ha/vrrp.secret",
         "preempt": True,
     }
     return cfg
@@ -216,7 +216,7 @@ def ha(node, macs):
 SHARED_MAC = "02:dd:7a:00:11:99"        # the MAC the ISP gateway sees (locally administered); phase W
 TAKEBACK = {"mode": "delay", "delay": 60, "max": 2, "period": 3600}
 ISP_GW = "100.64.77.1"                  # the fake ISP gateway (ispfix.py), the only DHCP server wan0 may listen to
-SYNC_KEY_FILE = "/etc/dmz/ha-sync.key"  # the guard's HMAC key (>= 32 bytes, 0600, the same on both nodes): the suite writes it before the apply
+SYNC_KEY_FILE = "/etc/dmz/ha/sync.key"  # the guard's HMAC key (>= 32 bytes, 0600, the same on both nodes): the suite writes it before the apply
 SYNC_KEY = "rig-ha-sync-key-0123456789abcdef0123456789abcdef"
 WITNESS = "192.168.17.50"               # cli1's reserved address, a LAN host that is always there in phase W
 

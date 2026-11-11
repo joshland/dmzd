@@ -5,7 +5,7 @@
   "peer": "192.168.255.1",
   "peer_lan": "10.20.0.2",
   "role": "secondary",
-  "sync_key_file": "/etc/dmz/ha-sync.key",
+  "sync_key_file": "/etc/dmz/ha/sync.key",
   "sync_port": 7307,
   "takeback": {
     "delay": 300,

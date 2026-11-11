@@ -52,6 +52,7 @@ done
 
 %install
 install -d %{buildroot}%{_bindir} %{buildroot}/etc/dmz %{buildroot}/usr/lib/dmz/ha %{buildroot}/var/lib/dmz
+install -d -m700 %{buildroot}/etc/dmz/ha %{buildroot}/etc/dmz/he %{buildroot}/etc/dmz/peer %{buildroot}/etc/dmz/ospf
 for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do
   install -m755 %{_builddir}/dmzd-bin/$b %{buildroot}%{_bindir}/
 done
@@ -71,10 +72,20 @@ cp -a skills/dmzd-gateway %{buildroot}%{_datadir}/dmzd-tools/skills/
 %{_bindir}/dmz-ha-guard
 %{_bindir}/dmzd-witness
 %dir /etc/dmz
+%dir %attr(0700,root,root) /etc/dmz/ha
+%dir %attr(0700,root,root) /etc/dmz/he
+%dir %attr(0700,root,root) /etc/dmz/peer
+%dir %attr(0700,root,root) /etc/dmz/ospf
 %dir /usr/lib/dmz
 %dir /usr/lib/dmz/ha
 %dir /var/lib/dmz
 %{_tmpfilesdir}/dmzd.conf
+
+%post
+# R-SEC-41 (Q-SEC-3): install and upgrade move the old flat secret files into the per-kind directories and rewrite gateway.yml (idempotent; dmzctl is in dmzd-tools)
+if [ -x /usr/bin/dmzctl ]; then
+  /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
+fi
 
 %files tools
 %license LICENSE
