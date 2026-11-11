@@ -30,6 +30,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-11 | [Q-LOG-2](decision/Q-LOG-2.md) | Odd-signal detection and reporting through the MCP | Future plan (docs/design/odd-signals.md): detectors over the event log, MCP tools to list, package and label signals; not built. |
 | 2026-11-11 | [Q-LOG-1](decision/Q-LOG-1.md) | A firewall event log | Future plan (docs/design/event-log.md): in-memory ring, JSON lines, Loki through alloy as the home; not built. |
 | 2026-11-11 | [Q-HA-21](decision/Q-HA-21.md) | One failover-readiness report for both HA modes | Approved: same fields in both modes, replication lag included. |
 | 2026-11-11 | [Q-APPLY-11](decision/Q-APPLY-11.md) | Expiry on runtime switches | Optional --for on monitor and dns override; ha maintenance never auto-reverted, alert after a default time; schedulable maintenance with gates. |
