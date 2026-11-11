@@ -141,7 +141,7 @@ rare and an admin step; no compatibility fallback). A pin made by version 1 stay
 for the sync and heartbeat protocols does not cover pairing: both nodes must be on a release with version 2 to pair.
 
 The frame has a version (`v`, now 1); a receiver drops any other version, so a change of the frame is a new version that both nodes must speak (upgrade both, or carry both versions for a release).
-New optional fields would be covered by the MAC and ignored by an older reader only if the version stays; the rule here is: a new field is a new version. The pin file is read leniently (unknown
+As built, optional fields (`pub`, `pv`, `nonce` and the kinds that came with the pairing) were added without changing `v`: they come after `pub` and before `sig`, are omitted when empty and so leave a hello and a heartbeat byte for byte as before, and a frame kind or field an older reader does not know is dropped by it. The rule for a change that alters what existing frames mean or how they are signed: it is a new `v`. The pin file is read leniently (unknown
 fields ignored). The lease messages will be added as new `kind` values or a new version when they are built.
 
 ## 7. Tests
