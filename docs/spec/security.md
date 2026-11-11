@@ -49,7 +49,7 @@ Implemented by R-FW-37.
 **R-SEC-7** (built; was SR-007) A valid `gateway.yml` shall not render a ruleset nft refuses because of
 data length: rule comments are clipped to 128 bytes (R-FW-13), and every `dmzctl` edit runs `nft -c` on the rendered ruleset before `gateway.yml` is written (R-FW-3).
 
-**R-SEC-8** (built; rig pending; was SR-008) The HA peer shall reach only what HA needs: VRRP, conntrackd (udp 3780), ssh and the Kea
+**R-SEC-8** (built; TestSEC_RSEC8_HAPeerReachesOnlyWhatHANeeds; rig pending; was SR-008) The HA peer shall reach only what HA needs: VRRP, conntrackd (udp 3780), ssh and the Kea
 HA API (tcp 22, 8000), the guard sync port with a shared WAN, and ping, matched on the HA interface and the peer address (R-FW-19). keepalived shall set
 `vrrp_check_unicast_src` (R-HA, 10). The HA link shall be a direct cable or a VLAN nothing else uses (documented; not enforced). Decided and not done: pinning the peer by
 MAC, Kea HA basic authentication, WireGuard over the HA link.
@@ -93,7 +93,7 @@ load), so a future value counts from now and the 7-day expiry holds. Implemented
 dnsdist, with retention `dns.log.retain` (default: the longest `query_log_retain` of a logging zone). No journal size cap (`SystemMaxUse=`) is set. Implemented by R-DNS
 (06) and R-LOG (14).
 
-**R-SEC-20** (built; no test; was SR-020) Repository hygiene: `*.out` is git-ignored and `debug-samples.sh` writes with `umask 077`. (Lab tooling; nothing for `dmzd`.)
+**R-SEC-20** (not built; dropped) Was repository hygiene of the formula (`*.out` git-ignored, `debug-samples.sh` with `umask 077`). dmzd has no such script; nothing to build.
 
 **R-SEC-21** (built; was SR-021) Installing a rendered file shall not keep a backup copy of the previous version (a keepalived.conf
 backup keeps the old VRRP secret). Implemented by R-APPLY (12).
