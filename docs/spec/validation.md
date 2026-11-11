@@ -420,7 +420,7 @@ Section checks for `monitor` and `performance` run here (always).
 | **R-VAL-231** | `monitor.nflog_group` | `must be an integer 0-65535` | `nflog_group` (default 1) not an integer (bool refused) 0..65535 | misc |
 | **R-VAL-232** | `monitor.detail` | `must be true or false` | `detail` (default false) not a boolean | misc |
 | **R-VAL-233** | `monitor.nflog_rate` | `must be a whole number of packets per second (default 100, 0 = unlimited)` | `nflog_rate` not null and not an integer >= 0 | misc |
-| **R-VAL-234** | `performance.<k>` | `must be true or false` | `flowtable`, then `rule_counters` (defaults false): not a boolean | misc |
+| **R-VAL-234** | `performance.<k>` | `must be true or false` | `flowtable`, then `rule_counters` (defaults: flowtable false, rule_counters true): not a boolean | misc |
 | **R-VAL-235** | `performance.conntrack_max` | `must be an integer 1024-16777216` | not null and not an integer 1024..16777216 | misc |
 | **R-VAL-236** | `performance.queues` | `must be an integer 1-64 (NIC queue pairs)` | not null and not an integer 1..64 | misc |
 | **R-VAL-237** | `performance.flowtable` | `cannot be combined with ha (offloaded flows are not kept in sync by conntrackd)` | `flowtable` is `true` and HA is on | misc-flowtable-ha |
