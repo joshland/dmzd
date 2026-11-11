@@ -156,12 +156,27 @@ def main():
     meta = definition_meta()
     noevidence = sorted(i for i in defs if defs[i] in ("built", "built, gap") and i not in cites
                         and not re.search(r"Test[A-Z]|\brig\b|golden", meta.get(i, "")))
+    # Evidence that names a file which is not in the repository, and `built` whose own status says it is pending or untested.
+    missing, doubtful = [], []
+    for path in spec_files():
+        for n, line in enumerate(read(path).splitlines(), 1):
+            for f in sorted(set(re.findall(r"(?<![A-Za-z0-9_/.])((?:tests|bin|dmz)/[A-Za-z0-9_./-]+\.(?:py|go|sh|yml|json)|bin/dmzctl)\b", line))):
+                if not os.path.exists(os.path.join(ROOT, f)):
+                    missing.append("%s:%d %s" % (os.path.relpath(path, ROOT), n, f))
+    for i in sorted(defs):
+        m = meta.get(i, "")
+        if defs[i] in ("built", "built, gap") and re.search(r"rig pending|never run on the rig|\bno test\b|\bpending\b", m):
+            doubtful.append(i)
     uncited = sorted(i for i in defs if i not in cites and defs[i] != ROW)
     print("specgate: %d requirements in %d migrated area(s) (%s); %d cited by code or tests" % (len(defs), len(areas), ", ".join(sorted(areas)) or "none", len(cites)))
     if uncited:
         print("not cited by any code or test (fine when a rig block or a golden is the evidence): " + ", ".join(uncited))
     if noevidence:
         print("WARNING built, with no test, rig block or golden named and no citation (an error once the backlog is clear): " + ", ".join(noevidence))
+    if missing:
+        print("WARNING evidence names a file that is not in the repository (an error once the backlog is clear): " + "; ".join(missing))
+    if doubtful:
+        print("WARNING built, but its own status says pending or no test (an error once the backlog is clear): " + ", ".join(doubtful))
     for e in errors:
         print("ERROR " + e)
     return 1 if errors else 0

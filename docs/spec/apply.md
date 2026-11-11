@@ -4,7 +4,7 @@ Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md).
 
 Part A (12.1 to 12.14) is the apply engine **as built**: `dmzctl apply` runs dmzd's apply engine, which validates `gateway.yml`, turns the
 renderers' Plan into data and installs it. The engine shall produce the files below, run the commands below in the order below and leave
-the system in the stated state. Part B (12.15) is what dmzd adds (status "not built").
+the system in the stated state. Part B (12.15) is what dmzd adds; each requirement carries its own status (R-APPLY-48 to R-APPLY-56 are built).
 
 Words: *file* = one entry of the plan's `files`; *component* = its `component` value; *handler* = a named action a changed file notifies;
 *flush* = run every handler notified so far, then forget the notifications; *manage services* = the switch that lets apply start and stop services (off in tests)
@@ -262,7 +262,7 @@ removed from it; each `<ns>` is added to a pending namespace list, and when ther
 notified. The flush in step 7 runs them; after it the pending namespace list is emptied.
 
 **R-APPLY-28** (built) A failure anywhere stops the apply; handlers that were notified but not yet flushed do not run, in this apply or (the
-files now being unchanged) in the next one. There is no rollback: components converged before the failure stay converged.
+files now being unchanged) in the next one. The engine itself does not roll back: components converged before the failure stay converged. The daemon path (R-APPLY-52, R-APPLY-53) wraps the engine and restores the snapshot on a failed or unconfirmed apply.
 
 ## 12.6 Handlers
 
@@ -411,11 +411,11 @@ is not loaded (the table exists), links are not dropped, keys and the console ke
 
 ## 12.14 Summary of what the apply never does (as built)
 
-No staging of the whole plan before the first write; no rollback; no reload for a removed file (R-APPLY-42); no restart of `systemd-modules-load`
+No staging of the whole plan before the first write; no rollback inside the engine (the daemon path rolls back, R-APPLY-52, R-APPLY-53); no reload for a removed file (R-APPLY-42); no restart of `systemd-modules-load`
 (`/etc/modules-load.d/dmz.conf` has no handler; the modules load at boot or when nft or wg needs them); no ordering between the two nodes of an
 HA pair; no removal of tools, of the resolved drop-in, of `/etc/bird.conf.dmz-orig`, or of `/etc/systemd/system/dmz-vpn@.service` (not owned).
 
-## 12.15 dmzd additions (not built)
+## 12.15 dmzd additions
 
 From ../PLATFORM-SPEC.md section 5. "A8" there names the rig harness's own dead-man timer (`rig-deadman`).
 

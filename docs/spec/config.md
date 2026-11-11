@@ -21,8 +21,9 @@ network (host bits must be zero, unless stated); *CIDR6*, *IP6*, *NET6* the same
 ## 1. The file
 
 **R-CFG-1** (built) The configuration shall be read from `/etc/dmz/gateway.yml`. The environment variable `DMZ_CONFIG`, when
-set, replaces the whole path; otherwise `DMZ_ROOT`, when set, is prefixed to it (`DMZ_ROOT=/tmp/x` gives `/tmp/x/etc/dmz/gateway.yml`). There is no
-version key: the accepted shape is "schema v1" as described here. The document shall be a YAML mapping; anything else (including an empty file,
+set, replaces the whole path; otherwise `DMZ_ROOT`, when set, is prefixed to it (`DMZ_ROOT=/tmp/x` gives `/tmp/x/etc/dmz/gateway.yml`). The optional
+top-level key `schema_version` selects the shape: absent or 1 is "schema v1" as described here; 2 (the standard, Q-CFG-5) adds the sections and keys that
+the v2 requirements name (R-RT-4, R-OVL-1, R-SW-35, R-VAL-433) and that a v1 document refuses with `needs schema_version: 2`. Both are read. The document shall be a YAML mapping; anything else (including an empty file,
 which loads as null) is the single error `config must be a YAML mapping` (02).
 
 **R-CFG-2** (built; no golden) The file shall be loaded with YAML 1.1 scalar resolution as PyYAML `safe_load` does it. A Go YAML 1.2 parser differs,
