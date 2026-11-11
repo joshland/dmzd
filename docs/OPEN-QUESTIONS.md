@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-FW-12](decision/Q-FW-12.md) | Open | SNAT with static port mappings: what does it mean, and is it a feature? | Pick A (static port per `snat` entry), B (port range per entry), C (both) or D (no feature); recommended A. |
 | [Q-HA-14](decision/Q-HA-14.md) | Needs discussion | Which addresses does the Kea HA peer URL use, and how does each overlay-dependent piece fail? | Decided 2026-11-10: inner addresses in every pair (Q-HA-17) and Kea option (a), guard-gated takeover. Left: whether `overlay: false` survives (proposed: refused after one deprecation release). |
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
