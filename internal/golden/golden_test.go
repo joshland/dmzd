@@ -220,6 +220,10 @@ func TestGoldenRender(t *testing.T) {
 			if err != nil {
 				t.Fatalf("render %s: %v", ex[name], err)
 			}
+			if os.Getenv("GOLDEN_UPDATE") == "1" && allImplemented() {
+				updateGolden(t, filepath.Join(refDir(), "golden", name), got)
+				return
+			}
 			if !allImplemented() {
 				if want, err = restrict(want); err != nil {
 					t.Fatal(err)
@@ -265,5 +269,33 @@ func TestGoldenErrors(t *testing.T) {
 				t.Errorf("errors differ, first difference at %s", firstDiff(wantB, []byte(got)))
 			}
 		})
+	}
+}
+
+// updateGolden writes what dmzd's renderer produced into a golden directory (`make golden-update`, GOLDEN_UPDATE=1): files that differ are
+// rewritten, files the renderer no longer produces are removed, and each change is logged so that the review can compare the set of changed
+// files with the set the change predicts (CLAUDE.md, "Changing the goldens"). Nothing here is hand-written; the renderer is the only source.
+func updateGolden(t *testing.T, dir string, got map[string][]byte) {
+	t.Helper()
+	want, err := readDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range sortedKeys(got) {
+		if old, ok := want[n]; ok && string(old) == string(got[n]) {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, n), got[n], 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("golden updated: %s/%s", filepath.Base(dir), n)
+	}
+	for _, n := range sortedKeys(want) {
+		if _, ok := got[n]; !ok {
+			if err := os.Remove(filepath.Join(dir, n)); err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("golden removed: %s/%s", filepath.Base(dir), n)
+		}
 	}
 }

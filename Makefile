@@ -1,4 +1,4 @@
-.PHONY: build test check check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
+.PHONY: build test check golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
@@ -22,6 +22,10 @@ vuln:
 
 golden:
 	go test -run Golden -v ./...
+
+# Rewrite reference/golden/ from dmzd's renderer; review `git status reference/golden` against the change you predicted (CLAUDE.md).
+golden-update:
+	GOLDEN_UPDATE=1 go test -run TestGoldenRender -v ./internal/golden/ | grep -E 'golden (updated|removed)' || true
 
 packages:
 	packaging/build.sh all

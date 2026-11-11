@@ -244,7 +244,7 @@ Recorded so they are not raised again without new reasons:
 | A-6 | Phase 0 | done (bullets 1 to 8); R-API, R-OVL, R-ALERT were written fresh from code and tests, review them |
 | S-9, S-12, S-14 | Phase 1 | open |
 | A-4a, A-4b, A-7 | Phase 1 | open |
-| A-8: a golden update path (`make golden-update`: the harness writes `reference/golden/` from the renderer) and the backfill checks of docs/GOLDEN-CHANGES.md | Phase 1, first (CLAUDE.md "Changing the goldens", 2026-11-10) | open |
+| A-8: a golden update path (`make golden-update`: the harness writes `reference/golden/` from the renderer) and the backfill checks of docs/GOLDEN-CHANGES.md | Phase 1, first (CLAUDE.md "Changing the goldens", 2026-11-10) | built (make golden-update; a clean tree stays clean) |
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
 | Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
 | Q-HA-14 | Kea (a) decided 2026-11-10 | left: whether `overlay: false` survives |
