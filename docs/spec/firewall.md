@@ -344,6 +344,11 @@ tunnel policy's `egress_ip` (the peer policy replaces the tunnel's). A unit with
 
 **R-NAT-5** (built) NAT and the VPN `internet` match are IPv4 only and use `<wan>` only, never `<tun>`. There is no NAT66 or NPTv6.
 
+**R-NAT-6** (not built; Q-FW-12, option A; rig block SN-2 in [../design/rig-routing-nat-tests.md](../design/rig-routing-nat-tests.md)) A `firewall.snat` entry shall be able to ask for **static ports**, so
+that the source port a client uses is the source port the far end sees (a UDP flow from port 3000 leaves as 3000). Limits, stated rather than hidden: the kernel keeps the port only while it is
+free in conntrack for that address and protocol, so two clients that use the same port at once collide and the later one is remapped; ICMP has no port. The key name, the
+validation (R-VAL) and the rendered rule (the nft form that keeps ports and never randomises them) are still to be specified and decided; this requirement is the placeholder the decision names.
+
 ## 9. Flowtable
 
 **R-FW-35** (built; rig F12; no golden) With `performance.flowtable: true` the table shall declare

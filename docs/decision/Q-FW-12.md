@@ -1,9 +1,9 @@
 ---
 id: Q-FW-12
 title: "SNAT with static port mappings"
-status: open
+status: decided
 raised: 2026-11-11
-decided:
+decided: 2026-11-11
 decider: owner
 blocks: []
 spec: [docs/spec/firewall.md R-NAT-3]
@@ -34,4 +34,6 @@ A first, then B when a user needs it. Write the rig test against the nft behavio
 
 ## Decision
 
-Not decided.
+Owner (2026-11-11), verbatim: "SNAT with static port mapping - coercing a NAT entry to use a consistent port, in and out. In some circumstances, such as with UDP we want to ensure that port 3000 from [client] will emit on port 3000 when leavingt the firewall.  we can start with option A"
+
+Option A. An `snat` entry (and the masquerade rule it replaces for that network) can ask for static ports: the source port a client uses is the source port the far end sees (UDP 3000 leaves as 3000). Two limits go in the spec: nftables keeps a port only while it is free in conntrack for that address and protocol, so two clients using 3000 at once collide and the second is remapped (a documented limit, not a defect); and the key does nothing for ICMP. The key name, validation and rendering are to be specified as R-NAT-6 (not built). The rig block is SN-2 in docs/design/rig-routing-nat-tests.md.

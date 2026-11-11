@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-FW-12](decision/Q-FW-12.md) | Open | SNAT with static port mappings: what does it mean, and is it a feature? | Pick A (static port per `snat` entry), B (port range per entry), C (both) or D (no feature); recommended A. |
 | [Q-HA-14](decision/Q-HA-14.md) | Needs discussion | Which addresses does the Kea HA peer URL use, and how does each overlay-dependent piece fail? | Decided 2026-11-10: inner addresses in every pair (Q-HA-17) and Kea option (a), guard-gated takeover. Left: whether `overlay: false` survives (proposed: refused after one deprecation release). |
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
@@ -31,6 +30,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-11 | [Q-FW-12](decision/Q-FW-12.md) | SNAT with static port mappings | Option A: a per-entry static-port option; the source port is kept while free (collisions remap); spec R-NAT-6, not built. |
 | 2026-11-10 | [Q-HA-17](decision/Q-HA-17.md) | Authenticate Kea HA and conntrackd on the HA link (re-open SR-008)? | Option A, with the WireGuard overlay in every HA pair (classic VIP pairs too); Kea HA and conntrackd on the inner addresses, their native ports closed. |
 | 2026-11-10 | [Q-FW-11](decision/Q-FW-11.md) | What does the hold ruleset admit for ssh, and with what limits? | Option C. Default `lan`; WAN ssh in hold metered per source; per-source ICMP/ND limits. |
 | 2026-11-10 | [Q-HA-18](decision/Q-HA-18.md) | One HA authority: does the guard decide for every component in both HA modes? | Option A. The guard, a separate process, decides for every component in both modes. |
