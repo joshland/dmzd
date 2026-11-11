@@ -417,6 +417,34 @@ func TestDNSReload_RAPPLY30(t *testing.T) {
 	}
 }
 
+// TestConsoleKeyRestartsDnsdist_RAPPLY36: dnsdist.conf opens the console only when the key file exists as dnsdist starts, so a key created now needs a restart: without
+// one a dnsdist that came up before the key has no console and the reload handler is refused (rig run 220, after a rollback had started dnsdist without the key).
+// A restart has read the data, so the reload that would follow it is not run (the console is not open the moment the restart returns).
+func TestConsoleKeyRestartsDnsdist_RAPPLY36(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/dmz/dns-overrides.lua", "x", plan.Component("dns"), plan.Notify("reload dnsdist"))
+	e, _, run := newEnv(t, p, Extras{DNSEnabled: true}, nil)
+	run.On(`^systemctl is-active --quiet dnsdist`, Result{})
+	run.On(`^dnsdist -C`, Result{Stdout: "", Stderr: "connecting socket to 127.0.0.1:5199: Connection refused", Code: 1})
+	if _, err := e.Apply(context.Background()); err != nil {
+		t.Fatalf("a new key with a running dnsdist failed the apply: %v", err)
+	}
+	if len(run.Ran("systemctl restart dnsdist.service")) != 1 {
+		t.Errorf("a new console key must restart dnsdist: %v", run.Ran("dnsdist"))
+	}
+	if len(run.Ran("dnsdist -C")) != 0 {
+		t.Errorf("the reload ran after the restart: %v", run.Ran("dnsdist -C"))
+	}
+	// the key already there: nothing restarts
+	fsys := NewMemFS()
+	fsys.Put("/etc/dmz/dns-console.key", "k", 0o600)
+	e, _, run = newEnvOn(t, fsys, p, Extras{DNSEnabled: true}, nil)
+	apply(t, e)
+	if len(run.Ran("systemctl restart dnsdist.service")) != 0 {
+		t.Errorf("an existing key restarted dnsdist: %v", run.Ran("restart dnsdist"))
+	}
+}
+
 // TestResolvConf_RAPPLY40 writes the file for the local resolver, and for wan_dns without one.
 func TestResolvConf_RAPPLY40(t *testing.T) {
 	x := Extras{WanDNS: []string{"9.9.9.9", "1.1.1.1"}}

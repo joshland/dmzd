@@ -451,6 +451,8 @@ func (e *Engine) consoleKey(ctx context.Context) error {
 		return fail("cannot create the dnsdist console key: %s", strings.TrimSpace(r.Stderr))
 	}
 	e.report.change("created /etc/dmz/dns-console.key")
+	// dnsdist.conf opens the console only if the key exists when dnsdist starts: one that is running now has none, and the reload that follows would be refused
+	e.notify("restart dnsdist")
 	return nil
 }
 

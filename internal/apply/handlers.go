@@ -31,6 +31,9 @@ func (e *Engine) diagnose(ctx context.Context) {
 func (e *Engine) flush(ctx context.Context) error {
 	pending := e.notified
 	e.notified = map[string]bool{}
+	if pending["restart dnsdist"] { // a restart has read the data; its console is not open the moment the restart returns
+		delete(pending, "reload dnsdist")
+	}
 	if !e.services() {
 		return nil
 	}

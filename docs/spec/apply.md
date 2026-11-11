@@ -297,7 +297,7 @@ outside a component: `reload bird` by the `/etc/bird.conf` link (runs in the `bi
 `reloaded: not running, it reads the data when it starts` and succeed; else run `dnsdist -C /etc/dmz/dns-client.lua -c -e 'dmzReload()'`
 (the console client, key from `/etc/dmz/dns-console.key`, console `127.0.0.1:5199`). The handler fails unless its stdout contains `reloaded`
 (`dmzReload()` returns `reloaded: <n> names (<n> from leases, <n> lease names ignored), <n> routes`, or `error: <text>` with the old data
-left in force). There is no restart fallback.
+left in force). There is no restart fallback. A `restart dnsdist` in the same flush replaces the reload (the restart has read the data, and the console is not open the moment it returns); R-APPLY-36's new key notifies that restart.
 
 **R-APPLY-31** (built) The action descriptions in the plan are informative; the actions of R-APPLY-29 are the
 contract. They differ for `reload nftables` (text: `systemctl reload nftables`), `reload bird` (text: `systemctl reload bird`) and
@@ -326,9 +326,9 @@ directories mode 0700 (enforced on existing ones); when `/etc/dmz/wg/T/private.k
 when `public.key` is missing: `umask 022 && wg pubkey < .../private.key > .../public.key`. Existing keys are never rewritten (rotation:
 `dmzctl vpn key rotate`). Key material is never logged. Not in check mode.
 
-**R-APPLY-36** (built; 06-dns) With `dns_enabled`, not in check mode: when `/etc/dmz/dns-console.key` is missing,
+**R-APPLY-36** (built; 06-dns; TestConsoleKeyRestartsDnsdist_RAPPLY36) With `dns_enabled`, not in check mode: when `/etc/dmz/dns-console.key` is missing,
 `mkdir -p /etc/dmz && umask 077 && openssl rand -base64 32 > /etc/dmz/dns-console.key` (created once; a later apply never replaces it). Then,
-with `dmz_set_owner` and when the group `dnsdist` exists: owner root, group dnsdist, mode 0640 (dnsdist reads it at start).
+with `dmz_set_owner` and when the group `dnsdist` exists: owner root, group dnsdist, mode 0640 (dnsdist reads it at start). A key created now notifies `restart dnsdist`: `dnsdist.conf` opens the console only when the key exists as dnsdist starts, so a dnsdist that came up without the key has no console (rig run 220: a rollback had started it that way).
 
 **R-APPLY-37** (built) In the `ha` component with files, before any file is
 installed: `/run/dmz` exists, and `/run/dmz/ha.maint` is created with content `0\n`, mode 0644, only when missing (never overwritten, never

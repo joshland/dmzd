@@ -20,3 +20,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-06](report-06.md) | The apply is not serialised and its state is not durable | fixed in steps; the socket path waits for Q-APPLY-10 (rig proof: run 194 for the timer; the daemon-path block is still to write) |
 | [report-07](report-07.md) | Matched LAN zones 2..n are not in the expected-NIC list, so they are neither renamed nor name-checked | open |
 | [report-08](report-08.md) | `dmzctl confirm` is shadowed by a stub that sends a local user to `--host` | fixed in 1.34.1 (rig proof pending: block AP) |
+| [report-09](report-09.md) | An apply that creates the dnsdist console key fails on `reload dnsdist` when dnsdist is already running | fixed in 1.34.2 (rig proof pending) |
