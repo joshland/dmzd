@@ -55,7 +55,7 @@ SR-010; changed by Q-FW-11) The hold ruleset shall be table `inet dmz` with exac
    the ssh rules of R-FW-6, if any. No global (shared) rate limit remains: one source's flood cannot use up the budget of another, so neighbour discovery on the LAN is not starved from the WAN.
 4. `chain forward`, `type filter hook forward priority filter; policy drop;`, no rules.
 
-The hold has no output chain, no NAT and nothing that depends on the config except the ssh rules.
+The hold has no output chain, no NAT and nothing that depends on the config except the ssh rules (R-FW-6) and the admin overlay port (R-OVL-4).
 
 **R-FW-6** (built; every golden is `lan` by default; tests TestHold_RFW6_SSHModes, TestHold_RFW6_AllMeterBeforeAccept, TestHold_RFW6_AllMeterCoversWANGroup; changed by Q-FW-11) `firewall.hold_ssh` (default `lan`) shall select the hold's ssh rules. `lan` renders
 `iifname != <wan group> tcp dport 22 accept` (one name as `"wan0"`, several as `{ "wan0", "he-wan0" }`, R-FW-12); with `ha.wan.shared` the group also holds the
@@ -155,7 +155,7 @@ this order (each item only under its condition):
 | 3 | `meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } add @icmp4_src { ip saddr limit rate over 10/second burst 10 packets } counter drop` | always | `ICMP flood limit per source (established ICMP flows included)` |
 | 4 | `meta l4proto ipv6-icmp icmpv6 type echo-request add @icmp6_src { ip6 saddr limit rate over 10/second burst 10 packets } counter drop` | `ipv6_on` | `echo-request flood limit per source (IPv6)` |
 | 5 | `ct state established,related accept` | always | none |
-| 6 | `meta l4proto ipv6-icmp icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept` | `ipv6_on` | `icmpv6: neighbour discovery and errors` |
+| 6 | `meta l4proto ipv6-icmp icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept` | `ipv6_on` | `icmpv6: neighbour discovery and errors`. Known difference from the hold (R-FW-5): the hold accepts the four ND types again only with `ip6 hoplimit 255`; this rule does not check the hop limit. |
 | 7 | HA peer rules (R-FW-19) | `ha.enabled` | |
 | 8 | services per LAN zone, zone order (R-FW-18), match `iifname "<if>"`, label `lan` (single zone) or `lan <zone>` (multi) | always | |
 | 9 | underlay services (R-FW-18), match `iifname "<underlay>"`, label `underlay`, outside | `ha.wan.shared` with `underlay_address` | |

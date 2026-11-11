@@ -166,7 +166,7 @@ guard leaves the hold as it was, and the unit restarts it after 2 s with a fresh
 | peer guard down, kernel up | `/state` fails, `ha_ping` answers: class `up`, never `dead` (no false takeover) |
 | HA link down, LAN up | class `link_down`: held, no contest (R-SW-9) |
 | a channel call fails (timeout, bad or missing signature, stale answer) | treated as no answer; the next tick tries again; a sync task retries `/lease` 5 times |
-| a replay collision (two identical calls in one second) | the second is refused 403; its caller counts it as failed and retries at the next tick |
+| a replayed request (the same nonce within 20 s) | refused 403 `stale or replayed`; two identical calls in one second carry two nonces and are both served (R-SW-42) |
 | the HA address does not exist yet | the listener is retried every tick; the guard is already READY and held |
 | the control socket cannot be bound | the guard logs it and exits 1; systemd restarts it after 2 s |
 | a reload with a bad config or a short key | refused with a log line, the running settings stay |
@@ -179,7 +179,7 @@ guard leaves the hold as it was, and the unit restarts it after 2 s with a fresh
 
 The formats are fixed by the goldens and the worked example: the peer of a dmzd node may be an older node during a migration. New keys are added only at the end of a JSON
 object (`ll_paths`), only in a mode an older node cannot be in (schema 2); readers ignore unknown keys (the guard echoes the peer's answer as sent and parses only the keys it knows). A new sync
-call would be a new path: an older peer answers 404 (signed), which the caller treats as a failed call. There is no version field on the channel; a change of the signing rule would need one.
+call would be a new path: an older peer answers 404 (signed), which the caller treats as a failed call. The channel carries a version, the request header `X-Dmz-Sync: 2` (3.1); there is no version 1 on the wire, and a change of the signing rule would be a new version.
 
 ## 7. Tests
 

@@ -236,8 +236,8 @@ nothing but its cache. Knot down: queries routed to `rec` get SERVFAIL within ab
 ## 6.13 HA
 
 **R-DNS-22** (built; rig B.N1 to B.N6) On an HA pair both nodes run dnsdist and Knot with the same rendered files (the VIP is the clients' DNS server through DHCP, and the
-wildcard listener answers on it on whichever node holds it). The nodes do not synchronise overrides or lease names at run time: each applies its own gateway.yml (R-DNS-19),
-and each publishes the lease names its own Kea knows (B.N3.sync: the standby has the leases through Kea HA, [dhcp.md](dhcp.md)). After a failover the new master
+wildcard listener answers on it on whichever node holds it). The nodes do not synchronise overrides at run time: each applies its own gateway.yml (R-DNS-19).
+Lease names reach the peer in two ways: Kea HA gives the standby the leases (B.N3.sync, [dhcp.md](dhcp.md)), and on a schema 2 pair the names daemon forwards lease events to the peer over the admin API (R-DNSN-9); each node publishes the names its own table holds. After a failover the new master
 answers from its own table (B.N4).
 
 ## 6.14 Lease names, stage 1 (the stand-in)

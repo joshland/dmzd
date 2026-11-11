@@ -605,8 +605,7 @@ Where the build chose (the contract above stands):
 - **The peer's `/state` answer is echoed as sent** in the status JSON's `peer.state` (keys of a newer peer included); no decision reads the extra keys.
 
 **Known limits of the build** (not defects of the contract): the sync gate completes whether or not conntrackd/lease steps worked (logged only); a guard whose HA address does not exist yet
-retries the listener every tick but is already `READY`; the apply's check of `auth_pass_file` still accepts any mode with no group/other bits (the sync key is held to 0600/0400); identical
-requests in one second collide on the replay cache.
+retries the listener every tick but is already `READY`; the apply's check of `auth_pass_file` still accepts any mode with no group/other bits (the sync key is held to 0600/0400).
 
 ## 11.13 Open items
 
@@ -615,14 +614,14 @@ not run: reboot variants of SW6 and SW7 (service restarts and kills only), a cro
 non-shared node. dmzd runs the same phase (`tests/rig/suite_w.py`, SW0 to SW13).
 
 1. **HA with a bird WAN**: never run on the rig; refused in schema 2 ([ha.md](ha.md) R-HA-22), accepted in schema 1 for parity.
-2. **A standby has no route to the internet** for its own NTP, updates or resolver: decided (Q-HA-4), not built: R-SW-35.
+2. **A standby has no route to the internet** for its own NTP, updates or resolver: decided (Q-HA-4), built for schema 2 as R-SW-35 (rig N10); what is not proven is the internet-through-the-active-node scenario ([ha.md](ha.md) R-HA-23).
 3. **DHCPv6 / prefix delegation on a shared WAN** and **IPv6 on the shared WAN in general** (static, SLAAC): refused; the DUID and IA state would need the same copy-to-standby treatment
    as the v4 lease (design open). A 6in4 tunnel on the DHCP address is built in schema 2 (R-SW-1).
 4. **Cross-host Proxmox run of phase W**: the two nodes on different hypervisors (real switch in between, MAC learning on a physical path).
 5. **Reboot variants of SW6 and SW7** (power-cut stand-ins were service restarts); they need the owner's go for each run.
 6. **Real ISP gear**: first-MAC-lock fixtures stand in for a modem/ONT; the physical rig is the proof.
 7. **Teardown** when switching a node back from shared mode: the guard is stopped and disabled (Q-APPLY-8); removing the unit file, the dhcpcd config and the macvlan is not verified here.
-8. **Guard hardening**: the sync gate could be strict (fail the sync) instead of "wait, then continue"; a channel call retry with a fresh timestamp on a replay collision; the guard listening only
+8. **Guard hardening**: the sync gate could be strict (fail the sync) instead of "wait, then continue"; the guard listening only
    when the HA address exists; `auth_pass_file` held to 0600/0400 like the sync key (breaks installs with other modes). None is needed for the contract above.
 9. **Multiple LAN zones with HA** (not specific to a shared WAN: `ha.vip.lan` is one address).
 10. **Configuration sync** between the nodes: the shared sections (`firewall`, `vpn`, `dns`, `monitor`, `performance`) are synced over the admin overlay ([ha.md](ha.md) R-HA-18); `ha.wan.mac`,

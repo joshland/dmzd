@@ -25,14 +25,14 @@ not built are marked "(not built)" in their own files and listed here only by re
 | Bond: member-failure and LACP partner checks on hardware | bare-metal only | bonds are rendered and unit-tested; no hardware test (VMs cannot test LACP) |
 | VRID allocation, one VRRP instance per VIP interface | earlier spec | as built: one instance `DMZ`, a typed `vrid` |
 | Static extra WAN addresses on a DHCP WAN (separate from HA VIPs) | owner, with Q-VAL-7 | raised as Q-FEAT-1; `wan.secondary` on a DHCP WAN is refused until then |
-| LAN IPv6 by the admin's choice: none, the HE tunnel, or the provider's IPv6 with NAT66 to the provider address | owner, with Q-VAL-4 | decided, tier Core (Q-FEAT-3: `none`, `tunnel` or `provider` per zone; `provider` is DHCPv6 prefix delegation; NAT66 only as an explicit fallback); dmzd routes IPv6 and has no NAT66 by default |
+| LAN IPv6 by the admin's choice: none, the HE tunnel, or the provider's IPv6 with NAT66 to the provider address | owner, with Q-VAL-4 | decided, tier Core (Q-FEAT-3: `none`, `tunnel` or `provider` per zone; `provider` is DHCPv6 prefix delegation; NAT66 only as an explicit fallback); dmzd routes IPv6 and has no NAT66 by default; `none` and `tunnel` and, in schema 2, `provider` as DHCPv6 prefix delegation through networkd (`ipv6_pd:`, [ipv6.md](ipv6.md)) are built |
 | DHCP for remote subnets through relay agents | owner, with Q-DHCP-1 | tier Next (Q-FEAT-2); the stable subnet ids of Q-DHCP-1 are chosen so relayed subnets fit |
 
 ## IPv6
 
 | Item | Old reference | Note |
 |---|---|---|
-| WAN modes `dhcpv6`, `dhcpv6-pd`, `tunnel` as a WAN mode | earlier spec | built: `static`, `slaac`; the 6in4 tunnel is its own block |
+| WAN modes `dhcpv6`, `dhcpv6-pd`, `tunnel` as a WAN mode | earlier spec | built: `static`, `slaac` and `tunnel` (6in4 as a WAN mode, [ipv6.md](ipv6.md)); `dhcpv6` and `dhcpv6-pd` as WAN modes are not built (prefix delegation is `ipv6_pd:`) |
 | `prefix: auto`, ULA carving, `id-assoc` per LAN | earlier spec | built: an explicit /64 per LAN |
 | Stateful DHCPv6 (Kea `dhcp6`) | earlier spec | |
 | IPv6 VPN peers | earlier spec | |
@@ -41,13 +41,13 @@ not built are marked "(not built)" in their own files and listed here only by re
 | 6in4 `routed:` prefix (/48) and per-LAN `assign` | earlier spec | |
 | IPv6 on a shared WAN (static, SLAAC, DHCPv6/PD, a tunnel on the DHCP address) | 11.13 item 3 | refused by validation |
 | HE broker update after a WAN IPv4 change via an address event | earlier spec | built: a 5-minute timer and the MASTER notify |
-| A check that `password_file` is mode 0600 | earlier spec | not enforced |
+| A check that `password_file` is mode 0600 | earlier spec | built when the update runs (R-SEC-16, [ipv6.md](ipv6.md)), not at validation |
 
 ## HA
 
 | Item | Old reference | Note |
 |---|---|---|
-| The 11.13 list: the standby's own internet route, cross-host and reboot runs, real ISP gear, teardown from shared mode, guard hardening, configuration sync | 11.13 | open items; the rig runs that did not happen are listed there |
+| The 11.13 list: cross-host and reboot runs, real ISP gear, teardown from shared mode, guard hardening, configuration sync | 11.13 | open items; the rig runs that did not happen are listed there |
 | HA with a bird WAN on the rig | (no rig run) | rendered and unit-tested, never run on the rig |
 | `warm`/`cold` standby, PPPoE, a 100 ms heartbeat, a static single-ip address | earlier drafts | dropped or not built |
 
@@ -56,7 +56,7 @@ not built are marked "(not built)" in their own files and listed here only by re
 | Item | Old reference | Note |
 |---|---|---|
 | Lease names through `dmz-leased` (the Zig daemon of the leaselinkd repository) | [dns-names.md](dns-names.md) | not used: the names daemon is in Go, built in dmzd (R-DNSN-*, Q-DNS-5, Q-DNS-6); `dmzctl dns leases --sync` is the manual route |
-| HA behaviour of lease names | DNS-DESIGN 9.3 | design open |
+| HA behaviour of lease names | DNS-DESIGN 9.3 | built for schema 2: lease events are forwarded to the peer (R-DNSN-9, R-DNS-22); the standby also has the leases through Kea HA |
 | RFC 2136 updates, an authoritative server | DNS-DESIGN 9.0 | RFC 2136 is not a target; an authoritative server is deferred |
 | DoT/DoH to clients | DNS-DESIGN | out of scope, a hook left |
 | `dns.log.max_size` | DNS-DESIGN | not in the code |

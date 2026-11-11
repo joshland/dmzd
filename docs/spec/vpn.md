@@ -153,8 +153,7 @@ one `[Peer]` block per peer, a blank line before each, and a final newline. An u
 **R-VPN-13** (built; rig C.K11) A preshared key for a peer is `/etc/dmz/wg/<tunnel>/<peer>.psk` (0600, one line), written only by
 `dmzctl vpn request approve --psk` (`wg genpsk`). `dmz-vpn` uses it when the file exists (R-VPN-11). Nothing removes it when the peer is removed.
 
-**R-VPN-14** (built) Under HA both nodes must carry the same tunnel private key. dmzd does not copy it: the operator copies `/etc/dmz/wg/<tunnel>/`
-from the primary to the secondary before the first apply there (CLI_GUIDE section 2). The tunnel endpoint given to clients is the shared WAN address
+**R-VPN-14** (built) Under HA both nodes must carry the same tunnel private key. dmzd keeps the keys equal: the backup pulls the primary's key pairs sealed over the pinned admin channel (R-HA-21, R-SEC-33, R-SEC-40) and never overwrites a different key of its own. Where a pair is not yet paired (or for the very first apply), the operator copies `/etc/dmz/wg/<tunnel>/` from the primary to the secondary by hand (CLI_GUIDE section 2). The tunnel endpoint given to clients is the shared WAN address
 (`endpoint` in the config); clients re-handshake after a failover (`PersistentKeepalive = 25`).
 
 ## 8.5 Main namespace pieces (rule text in 04)

@@ -11,7 +11,7 @@ An event describes one change of one DHCP lease. It travels from a **source** to
 | this node's Kea (`run_script` hook) | this node's daemon | process (`dmzd dns-hook`) then the unix socket, [names-socket](names-socket.md) |
 | an external DHCP server's hook | the firewall's daemon | HTTP `POST /v1/dns/events`, [dns-events-api](dns-events-api.md) |
 | the HA peer's daemon | this node's daemon | the same HTTP call, sent through the peer's own API |
-| (planned: Kea's lease file) | this node's daemon | not an event: a change of the file schedules the count check, [../spec/dns-names.md](../spec/dns-names.md) R-DNSN-4 |
+| Kea's lease file (watched, built) | this node's daemon | not an event: a change of the file schedules the count check, [../spec/dns-names.md](../spec/dns-names.md) R-DNSN-4 |
 
 ## 2. Authority
 

@@ -68,7 +68,7 @@ broker's answer in `ipv6 tunnel update|status`, `vpn request show`, every table)
 Implemented by R-CLI (13).
 
 **R-SEC-13** (built; rig pending; was SR-013) A packet from one tunnel to another shall
-need the destination's inbound permission as well as the source's outbound permission, and `vpn explain` shall apply the same rule. Implemented by R-FW-31, R-FW-32 and
+need the destination's inbound permission as well as the source's outbound permission, and `vpn explain` shall apply the same rule, except in the three cases of R-VPN-26 where it differs from the ruleset as built (a `permit <cidr>` to another tunnel, a destination in a tunnel subnet that is no peer network, an inbound `from: <cidr>` rule). Implemented by R-FW-31, R-FW-32 and
 R-VPN (08).
 
 **R-SEC-14** (built; rig pending; was SR-014) ICMP to the box shall be limited per source address (10/s, burst 10, IPv4 and IPv6 echo),
