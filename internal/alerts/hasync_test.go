@@ -4,7 +4,9 @@ package alerts
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"time"
 )
 
 // R-HA-18, Q-HA-12: a differing section is AL-HA-15 after the hold; equal sections, an unreachable peer and a switched-off sync raise nothing.
@@ -41,5 +43,24 @@ func TestSyncFailConds_QHA12(t *testing.T) {
 	}
 	if c := SyncFailConds(fails, true); len(c) != 0 {
 		t.Fatalf("sync off raised %+v", c)
+	}
+}
+
+// R-CLI-39, Q-APPLY-11: maintenance that stays on past the limit is AL-HA-17 (dmzd never reverts it); nothing before the limit, when it is off,
+// or when its age is unknown.
+func TestMaintenanceLongConds_RCLI39(t *testing.T) {
+	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
+	got := MaintenanceLongConds(true, now.Add(-5*time.Hour), now, MaintenanceLimit)
+	if len(got) != 1 || got[0].ID != "AL-HA-17" || got[0].Severity != "warning" || !strings.Contains(got[0].Reason, "5h") {
+		t.Fatalf("%+v", got)
+	}
+	for name, c := range map[string][]Cond{
+		"before the limit": MaintenanceLongConds(true, now.Add(-3*time.Hour), now, MaintenanceLimit),
+		"off":              MaintenanceLongConds(false, now.Add(-9*time.Hour), now, MaintenanceLimit),
+		"age unknown":      MaintenanceLongConds(true, time.Time{}, now, MaintenanceLimit),
+	} {
+		if len(c) != 0 {
+			t.Errorf("%s raised %+v", name, c)
+		}
 	}
 }

@@ -107,7 +107,14 @@ func (s *Service) syncRule() alerts.Rule {
 				fails = append(fails, alerts.SyncFail{Kind: k, Cause: r.Cause, Message: r.Error})
 			}
 		}
-		return append(out, alerts.SyncFailConds(fails, off.Off)...)
+		out = append(out, alerts.SyncFailConds(fails, off.Off)...)
+		// R-CLI-39: maintenance that stays on is an alert, never reverted by dmzd; the flag file's age is how long it has been on
+		if st, err := os.Stat(paths.RP(paths.HAMaintFile)); err == nil {
+			b, _ := os.ReadFile(paths.RP(paths.HAMaintFile))
+			on := strings.TrimSpace(string(b)) == "1"
+			out = append(out, alerts.MaintenanceLongConds(on, st.ModTime(), time.Now(), alerts.MaintenanceLimit)...)
+		}
+		return out
 	}
 }
 

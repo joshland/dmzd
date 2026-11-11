@@ -3,6 +3,7 @@
 package alerts
 
 import (
+	"fmt"
 	"sort"
 	"time"
 )
@@ -50,4 +51,17 @@ func SyncFailConds(fails []SyncFail, syncOff bool) []Cond {
 		out = append(out, Cond{ID: "AL-HA-16", Subject: f.Kind, Class: Problem, Severity: "warning", Req: "Q-HA-12", Reason: f.Message})
 	}
 	return out
+}
+
+// MaintenanceLimit is how long `ha maintenance on` may stay on before AL-HA-17 (R-CLI-39). dmzd never switches maintenance off by itself.
+const MaintenanceLimit = 4 * time.Hour
+
+// MaintenanceLongConds returns AL-HA-17 when maintenance has been on since `since` for longer than limit. An unknown start raises nothing.
+func MaintenanceLongConds(on bool, since, now time.Time, limit time.Duration) []Cond {
+	if !on || since.IsZero() || now.Sub(since) <= limit {
+		return nil
+	}
+	age := now.Sub(since).Round(time.Hour)
+	return []Cond{{ID: "AL-HA-17", Subject: "maintenance", Class: Problem, Severity: "warning", Req: "R-CLI-39",
+		Reason: fmt.Sprintf("maintenance has been on for %s: this node is demoted and carries no traffic; `dmzctl ha maintenance off` ends it", age)}}
 }
