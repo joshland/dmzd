@@ -79,7 +79,7 @@ Only protocols named `dmz_*` are gated: the VPN sessions of R-BGP-3. The operato
 `lan.mode: bird`) are not touched unless the operator names them `dmz_*`.
 
 **R-BGP-9** (built, gap; TestBird_RBGP9_HAWithABirdWAN; golden gateway-bird-ha; never run on the rig) HA with `wan.mode: bird`: each node keeps its own static WAN address, `ha.vip.wan` is refused,
-there is no WAN gateway ping track script (keepalived tracks the LAN and WAN interfaces and the maintenance file only), and the only HA-specific BIRD behaviour is R-BGP-8. Status
+there is no WAN gateway ping track script (keepalived tracks the LAN and WAN interfaces and the maintenance file only), and the only HA-specific BIRD behaviour is R-BGP-8. **Deferred (owner, 2026-11-11):** a bird WAN is future work; there is no plan to build it soon and no rig case for it. The internal bird (VPN and site peers, R-BGP-3, R-BGP-8, R-BGP-10) comes first, so this requirement stays open. Status
 precisely: validation and the rendered files are pinned by golden `gateway-bird-ha` and unit tests; no rig run has exercised BIRD on a WAN at all, single node or HA
 (TEST-PLAN J1, J2 not built; L-ha says bird gating is not run; [shared-wan.md](shared-wan.md) 11.13 item 1). The HA gating of
 VPN bird sessions (golden `gateway-ha-vpn`) has not run on the rig either: C.K10 is a single node.
