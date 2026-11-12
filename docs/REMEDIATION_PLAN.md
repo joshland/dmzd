@@ -256,7 +256,8 @@ Recorded so they are not raised again without new reasons:
 | S-4 | Q-HA-20 = A | done in 1.33.5: commit-then-reveal pairing (protocol 2, `internal/ha/pairing`, `internal/ha/ll`), contract and R-SW-38 rewritten with a verified vector, unit tests; left: rig block L2 on the new build (rig proof pending) |
 | S-8 | Q-DNS-8 = A | done in 1.33.4: denylist (`wpad`, `isatap`, `localhost`) and first-holder-keeps (R-DNSN-12, unit tests); left: the admin-extendable list (a `dns` key and a schema entry, the owner) |
 | S-6 | Q-FW-11 = C | renderer, spec (R-FW-5, R-FW-6), tests, DEVIATIONS row and the 16 regenerated `etc__dmz__nftables.hold` goldens done in 1.33.3; the schema default and the goldens are changed (owner); rig boot block: run 206 (phase E, `c3: broken`) was inconclusive, because the broken scenario boots hostb with no address, so the hold never faced a client; the scenario must keep the network up and boot a broken ruleset (`C3.hold-in-force`, `C3.hold.icmp`, ssh from LAN and WAN) |
-| A-3, A-2/F-3, S-7, F-2 | Phase 2 | open |
+| S-7 | Q-HA-17 = A | part done in 1.34.5: `ha.link.overlay` removed (Q-HA-14, 2026-11-12); the rest is spec R-SW-43 (planned) and waits on A-2 (the Kea gate), a pairing exchange for pairs without a link-local path, and the HA-example golden changes |
+| A-3, A-2/F-3, F-2 | Phase 2 | open |
 | F-1, F-4, F-5, F-6, F-10, F-11, F-12, F-9, F-8, F-7 | Phase 3 | open |
 | A-4c, A-4d, A-5 | Phase 4 | open |
 
