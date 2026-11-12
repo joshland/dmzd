@@ -20,7 +20,7 @@ type PairFactsJSON struct {
 }
 
 // LocalPairFacts are this node's facts for the pair check; a node without HA has none.
-func LocalPairFacts(configPath string) (pairing.PairFacts, error) {
+func LocalPairFacts(root, configPath string) (pairing.PairFacts, error) {
 	m, err := loadModel(configPath)
 	if err != nil {
 		return pairing.PairFacts{}, err
@@ -28,6 +28,6 @@ func LocalPairFacts(configPath string) (pairing.PairFacts, error) {
 	if m.Ha == nil {
 		return pairing.PairFacts{}, fmt.Errorf("this node has no HA configured")
 	}
-	raw, _ := os.ReadFile(paths.RP("/etc/machine-id"))
+	raw, _ := os.ReadFile(paths.RP(root, "/etc/machine-id"))
 	return pairing.PairFacts{MachineIDHash: pairing.MachineIDHash(string(raw), pairing.Salt(m.Ha.Vrid)), HAInterfaceName: m.Ha.Link.Name}, nil
 }

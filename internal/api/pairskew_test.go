@@ -27,7 +27,6 @@ func TestPush_RHA31_WindowN_NMinus1(t *testing.T) {
 		{"peer two ahead", 5, 7, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("DMZ_ROOT", t.TempDir())
 			a, b, bCfg := twoNodes(t)
 			a.PairProtocol, a.PeerOverride.Protocol, b.PairProtocol = c.local, c.local, c.peer
 			edit(t, a.ConfigPath, "wan_to_local: [icmp]", "wan_to_local: [icmp, ssh]")
@@ -45,7 +44,7 @@ func TestPush_RHA31_WindowN_NMinus1(t *testing.T) {
 			if after, _ := os.ReadFile(bCfg); string(after) != string(before) {
 				t.Error("the peer's document changed on a refused push")
 			}
-			r, _ := ReadSyncResults()
+			r, _ := ReadSyncResults(a.Root)
 			if got := r["push"]; got.OK || got.Cause != "version-skew" {
 				t.Errorf("the failure is not recorded as version-skew: %+v", got)
 			}
@@ -56,7 +55,6 @@ func TestPush_RHA31_WindowN_NMinus1(t *testing.T) {
 // R-HA-31: the receiving side refuses plan and apply from a sender outside its window with 409 (a sender that predates the header reads as 0), and reports its own version in
 // the shared sections.
 func TestReceiver_RHA31_RefusesASenderOutsideTheWindow(t *testing.T) {
-	t.Setenv("DMZ_ROOT", t.TempDir())
 	b, _ := newService(t)
 	b.PairProtocol = 3
 	h := Handler(b)

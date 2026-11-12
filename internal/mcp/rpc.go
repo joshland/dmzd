@@ -61,6 +61,9 @@ type Server struct {
 	cfg *Config
 	log io.Writer
 
+	// Root is DMZ_ROOT, read by the entry point (A-7); "" for none.
+	Root string
+
 	mu        sync.Mutex
 	seen      map[string]bool // every token value read in this process: the extras of Redact
 	planHash  string          // the hash of the last dmz_plan in this process (R-AI-1: apply needs it)

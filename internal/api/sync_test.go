@@ -19,6 +19,8 @@ func twoNodes(t *testing.T) (a, b *Service, bCfg string) {
 	a, _ = newService(t)
 	var bConf string
 	b, bConf = newService(t)
+	a.Root = t.TempDir() // one scratch root for both nodes, as DMZ_ROOT was
+	b.Root = a.Root
 	dir := t.TempDir()
 	tk := &Tokens{Path: filepath.Join(dir, "tokens.json")}
 	secret, _, _ := tk.Create("peer", "apply")

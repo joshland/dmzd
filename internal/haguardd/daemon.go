@@ -26,6 +26,8 @@ type Options struct {
 	Listen  func(addr string) (net.Listener, error) // the sync server's listener, default tcp
 	Notify  func(msg string)                        // sd_notify, default NOTIFY_SOCKET
 	Started func(g *ha.Guard)                       // called once the guard is built (tests)
+	Root    string                                  // DMZ_ROOT, read by Main (A-7)
+	Config  string                                  // DMZ_CONFIG, read by Main
 	LLOpen  OpenFunc                                // the link-local transport per interface (Q-HA-9), default the real sockets
 }
 
@@ -33,7 +35,7 @@ type Options struct {
 func Main() int {
 	ch := make(chan os.Signal, 8)
 	signal.Notify(ch, syscall.SIGHUP, syscall.SIGTERM)
-	return Run(Options{Signals: ch})
+	return Run(Options{Signals: ch, Root: os.Getenv("DMZ_ROOT"), Config: os.Getenv("DMZ_CONFIG")})
 }
 
 // SdNotify sends msg to $NOTIFY_SOCKET (a leading @ is an abstract socket); failures are ignored.
@@ -71,7 +73,7 @@ func Run(o Options) int {
 		fmt.Fprintf(o.Stderr, "dmz-ha-guard: "+f+"\n", a...)
 		return 1
 	}
-	m, err := LoadConfig()
+	m, err := LoadConfig(o.Root, o.Config)
 	if err != nil {
 		return die("%v", err)
 	}
@@ -79,12 +81,13 @@ func Run(o Options) int {
 	if err != nil {
 		return die("%v", err)
 	}
-	key, err := LoadKey(keyFile)
+	key, err := LoadKey(o.Root, keyFile)
 	if err != nil {
 		return die("%v", err)
 	}
 
 	sys := NewSystem(net.JoinHostPort(cfg.HAPeer, strconv.Itoa(cfg.SyncPort)), o.Stderr)
+	sys.Root = o.Root
 	if o.Exec != nil {
 		sys.Exec = o.Exec
 	}
@@ -95,7 +98,7 @@ func Run(o Options) int {
 	// Q-HA-9: paths only in linklocal mode (none in v4: the status stays byte-identical); a SIGHUP can add or remove them.
 	llCtx, llStop := context.WithCancel(context.Background())
 	defer llStop()
-	llp := StartLL(llCtx, m, key, o.Clock, o.LLOpen, sys.Log)
+	llp := StartLL(llCtx, o.Root, m, key, o.Clock, o.LLOpen, sys.Log)
 	g.LLProbe = llp.Probe
 
 	var mu sync.Mutex // the current address and the running sync server
@@ -119,7 +122,7 @@ func Run(o Options) int {
 		return nil
 	}
 	g.Ready = func() {
-		c, err := listenControl(paths.RP(paths.HAGuardSocket), g)
+		c, err := listenControl(paths.RP(o.Root, paths.HAGuardSocket), g)
 		if err != nil {
 			sys.Log("cannot bind " + paths.HAGuardSocket + ": " + err.Error())
 			mu.Lock()
@@ -150,7 +153,7 @@ func Run(o Options) int {
 				case syscall.SIGHUP:
 					// The whole reload holds mu: the listener hook cannot bind the old address between Reload and the rebind.
 					mu.Lock()
-					reload(g, sys, llp, func(newAddr string) {
+					reload(g, sys, llp, o.Root, o.Config, func(newAddr string) {
 						addr = newAddr
 						if srv != nil {
 							srv.close()
@@ -181,9 +184,9 @@ func Run(o Options) int {
 }
 
 // reload is SIGHUP (R-SW-22): the config and the key are read again; whatever is wrong refuses the reload and the running settings stay.
-func reload(g *ha.Guard, sys *System, llp *llPaths, rebind func(addr string)) {
+func reload(g *ha.Guard, sys *System, llp *llPaths, root, config string, rebind func(addr string)) {
 	refuse := func(f string, a ...any) { sys.Log("reload refused, " + fmt.Sprintf(f, a...)) }
-	m, err := LoadConfig()
+	m, err := LoadConfig(root, config)
 	if err != nil {
 		refuse("the config does not load: %v", err)
 		return
@@ -193,7 +196,7 @@ func reload(g *ha.Guard, sys *System, llp *llPaths, rebind func(addr string)) {
 		refuse("ha.wan.shared is not configured any more (the running settings stay)")
 		return
 	}
-	key, err := LoadKey(keyFile)
+	key, err := LoadKey(root, keyFile)
 	if err != nil {
 		refuse("%v", err)
 		return

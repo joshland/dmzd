@@ -54,12 +54,12 @@ const sealContext = "dmzd/keys/tunnels/v1"
 const sealMaxAge = 10 * time.Minute
 
 // pairIdentity is this node's private pair key and the public key of the peer it is paired with (the pin), when both exist. Not paired: ok is false.
-func pairIdentity(m *model.Model) (priv, pinned string, ok bool) {
-	pin := pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(paths.RP(paths.HAPeerPin)))
+func pairIdentity(root string, m *model.Model) (priv, pinned string, ok bool) {
+	pin := pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(paths.RP(root, paths.HAPeerPin)))
 	if pin == "" {
 		return "", "", false
 	}
-	priv, _, err := pairing.LoadKey(paths.RP(paths.HAPairKey))
+	priv, _, err := pairing.LoadKey(paths.RP(root, paths.HAPairKey))
 	if err != nil {
 		return "", "", false
 	}
@@ -88,14 +88,14 @@ func (s *Service) TunnelKeysOut() (*TunnelKeys, error) {
 	}
 	out := &TunnelKeys{Tunnels: []TunnelKey{}}
 	for _, t := range m.Tunnels() {
-		priv, err1 := secretfiles.Read(paths.RP(filepath.Join(t.KeyDir(), "private.key")), secretfiles.Policy{}) // R-SEC-16
-		pub, err2 := os.ReadFile(paths.RP(filepath.Join(t.KeyDir(), "public.key")))
+		priv, err1 := secretfiles.Read(paths.RP(s.Root, filepath.Join(t.KeyDir(), "private.key")), secretfiles.Policy{}) // R-SEC-16
+		pub, err2 := os.ReadFile(paths.RP(s.Root, filepath.Join(t.KeyDir(), "public.key")))
 		if err1 != nil || err2 != nil {
 			continue
 		}
 		out.Tunnels = append(out.Tunnels, TunnelKey{Name: t.Name, Namespace: t.Namespace, Private: strings.TrimSpace(string(priv)), Public: strings.TrimSpace(string(pub))})
 	}
-	if myPriv, pinned, paired := pairIdentity(m); paired { // Q-HA-13: the keys leave sealed to the paired node, whoever asks (a stolen token reads nothing)
+	if myPriv, pinned, paired := pairIdentity(s.Root, m); paired { // Q-HA-13: the keys leave sealed to the paired node, whoever asks (a stolen token reads nothing)
 		plain, _ := json.Marshal(sealedKeys{Issued: time.Now().Unix(), Tunnels: out.Tunnels})
 		blob, err := seal.Seal(myPriv, pinned, plain, []byte(sealContext))
 		if err != nil {
@@ -108,8 +108,8 @@ func (s *Service) TunnelKeysOut() (*TunnelKeys, error) {
 
 // openKeys gives the key pairs of an answer: sealed ones are opened with this node's pair key and must come from the pinned peer, no older than sealMaxAge; a paired node refuses plaintext
 // (a downgrade); an unpaired node takes plaintext as before and cannot open a sealed answer.
-func openKeys(m *model.Model, in *TunnelKeys) ([]TunnelKey, error) {
-	myPriv, pinned, paired := pairIdentity(m)
+func openKeys(root string, m *model.Model, in *TunnelKeys) ([]TunnelKey, error) {
+	myPriv, pinned, paired := pairIdentity(root, m)
 	switch {
 	case in.Sealed == "" && paired && len(in.Tunnels) > 0:
 		return nil, errors.New("the primary sent the tunnel keys unsealed although this node is paired with it: refused (the keys are sent sealed to the paired node's key)")
@@ -141,13 +141,13 @@ func (s *Service) PullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 	res, err := s.pullTunnelKeys(ctx)
 	var off *SyncOffError
 	if !errors.As(err, &off) && !(err != nil && strings.Contains(err.Error(), "does not pull")) {
-		RecordSync("keys", err)
+		RecordSync(s.Root, "keys", err)
 	}
 	return res, err
 }
 
 func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
-	if err := checkSyncOn(); err != nil {
+	if err := checkSyncOn(s.Root); err != nil {
 		return nil, err
 	}
 	m, err := loadModel(s.ConfigPath)
@@ -170,7 +170,7 @@ func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 	if err := pc.Do(cctx, "GET", "/v1/keys/tunnels", nil, &in); err != nil {
 		return nil, err
 	}
-	keys, err := openKeys(m, &in)
+	keys, err := openKeys(s.Root, m, &in)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +182,7 @@ func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 			res.Skipped = append(res.Skipped, k.Name)
 			continue
 		}
-		dir := paths.RP(t.KeyDir())
+		dir := paths.RP(s.Root, t.KeyDir())
 		have, err := os.ReadFile(filepath.Join(dir, "private.key"))
 		switch {
 		case err == nil && strings.TrimSpace(string(have)) == k.Private:

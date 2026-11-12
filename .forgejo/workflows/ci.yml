@@ -90,6 +90,22 @@ jobs:
       - name: the validators of the rendered files, over every golden example
         run: packaging/ci/regress.sh validators
 
+  fuzz:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    timeout-minutes: 30
+    # A-4b: every Go fuzz target runs for one minute (packaging/ci/regress.sh fuzz). This repository has no schedule trigger, so there is no nightly run yet; set
+    # DMZD_FUZZTIME (for example 30m) in a workflow_dispatch run for a longer search. A crasher fails the job; the summary does not wait for it.
+    env:
+      DMZD_CI_NATIVE: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Go fuzz targets, one minute each
+        run: packaging/ci/regress.sh fuzz
+
   vuln:
     runs-on: docker
     container:

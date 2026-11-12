@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+// COMPATIBILITY SHIM (A-7): the Python-semantics value handling in this package (truthiness, str(), repr()) exists only so the error lines match the
+// inherited golden_errors. New validation code must not add users of it outside this package.
+//
 // Package validate implements the validation of a loaded gateway.yml (spec file 02, R-VAL-1 to R-VAL-432). The result is an
 // ordered list of `<path>: <text>` lines that must equal the formula's, character for character, so the values of the
 // loaded document are handled with the semantics the reference has (Python truthiness, str(), repr(), equality).

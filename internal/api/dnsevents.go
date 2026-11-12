@@ -63,7 +63,7 @@ func (s *Service) namesSocket() string {
 	if s.NamesSocket != "" {
 		return s.NamesSocket
 	}
-	return paths.RP(paths.DNSNamesSocket)
+	return paths.RP(s.Root, paths.DNSNamesSocket)
 }
 
 // DNSEvents hands events that came over the API (the peer's or an external DHCP server's) to this node's names daemon. They are marked remote, so the daemon does

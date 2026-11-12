@@ -12,7 +12,6 @@ import (
 
 // R-HA-31, Q-HA-19: a peer on another dmzd build holds AL-HA-15 back (a rolling upgrade), and a peer outside the pair protocol window is AL-HA-16.
 func TestDiagnose_RHA31_DriftHeldBackWhileVersionsDiffer(t *testing.T) {
-	t.Setenv("DMZ_ROOT", t.TempDir())
 	f := newFixture(t, tunnels)
 	for _, c := range []struct {
 		name   string

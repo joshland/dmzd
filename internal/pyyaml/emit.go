@@ -11,6 +11,9 @@ import (
 	"strings"
 )
 
+// COMPATIBILITY SHIM (A-7): this reproduces PyYAML byte for byte, for the inherited goldens and the formula's documents. New code must not import it
+// for new output; a new file format gets its own typed encoder.
+//
 // A minimal emitter for what PyYAML's yaml.dump(data, Dumper=SafeDumper, sort_keys=False, default_flow_style=False) writes for
 // nested mappings, sequences, strings, booleans and integers. It ports PyYAML's scalar analysis (plain / single quoted / double
 // quoted) and its implicit resolver, so a string that would read back as another type is quoted. Not ported: line breaks inside a string (the emitter panics), line folding of long

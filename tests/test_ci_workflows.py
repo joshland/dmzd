@@ -115,7 +115,7 @@ class Workflows(unittest.TestCase):
                 self.assertNotIn("docker run", text, f"{n}/{name}")
                 self.assertNotIn("docker build", text, f"{n}/{name}")
                 self.assertNotIn("packaging/build.sh", text, f"{n}/{name}")
-        for n, jobs in (("ci", ("check", "provider", "freshness", "python", "vuln")), ("release", ("gate", "arch", "binaries", "draft", "draft-more")),
+        for n, jobs in (("ci", ("check", "provider", "freshness", "python", "vuln", "fuzz")), ("release", ("gate", "arch", "binaries", "draft", "draft-more")),
                         ("publish", ("registries",))):
             d = load(n)["jobs"]
             for name in jobs:

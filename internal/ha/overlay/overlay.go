@@ -20,7 +20,7 @@ func Attach(m *model.Model, rp func(string) string) {
 		return
 	}
 	if rp == nil {
-		rp = paths.RP
+		rp = func(p string) string { return p }
 	}
 	if _, _, err := pairing.LoadKey(rp(paths.HAPairKey)); err != nil {
 		return

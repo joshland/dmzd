@@ -59,6 +59,7 @@ type Finding struct {
 
 // Env is what the checks read. PeerKeys returns the HA peer's tunnel public-key digests; nil skips the comparison.
 type Env struct {
+	Root           string // DMZ_ROOT, from the entry point (A-7)
 	ConfigPath     string
 	PeerKeys       func() (map[string]string, error)
 	NamesReconcile func() error                      // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
@@ -82,15 +83,15 @@ func Diagnose(env Env) []Finding {
 	if m.Ha == nil {
 		out = append(out, Finding{Check: "ha", Level: OK, Text: "not enabled: the HA checks do not apply"})
 	} else {
-		out = append(out, checkGuard()...)
-		out = append(out, checkVRRP()...)
-		out = append(out, checkSecrets(m)...)
+		out = append(out, checkGuard(env.Root)...)
+		out = append(out, checkVRRP(env.Root)...)
+		out = append(out, checkSecrets(env.Root, m)...)
 		out = append(out, checkPeerKeys(env, m)...)
 		out = append(out, checkPeerZones(env)...)
 		out = append(out, checkPeerPair(env, m)...)
 		out = append(out, checkPeerDrift(env)...)
 	}
-	out = append(out, checkKeys(m)...)
+	out = append(out, checkKeys(env.Root, m)...)
 	out = append(out, checkSysctl(m)...)
 	return out
 }
@@ -126,8 +127,8 @@ func checkSysctl(m *model.Model) []Finding {
 }
 
 // checkGuard reads the HA guard's status file (the guard writes it every few seconds).
-func checkGuard() []Finding {
-	b, err := os.ReadFile(paths.RP(paths.HAGuardFile))
+func checkGuard(root string) []Finding {
+	b, err := os.ReadFile(paths.RP(root, paths.HAGuardFile))
 	if err != nil {
 		return []Finding{{Check: "ha.guard", Level: Warn, Text: "no guard status file (" + paths.HAGuardFile + "): is dmz-ha-guard running?"}}
 	}
@@ -151,8 +152,8 @@ func checkGuard() []Finding {
 }
 
 // checkVRRP reads the keepalived state the notify script writes.
-func checkVRRP() []Finding {
-	b, err := os.ReadFile(paths.RP(paths.HAStateFile))
+func checkVRRP(root string) []Finding {
+	b, err := os.ReadFile(paths.RP(root, paths.HAStateFile))
 	if err != nil {
 		return []Finding{{Check: "ha.vrrp", Level: Warn, Text: "no VRRP state file (" + paths.HAStateFile + "): keepalived has not reported yet"}}
 	}
@@ -167,7 +168,7 @@ func checkVRRP() []Finding {
 }
 
 // checkSecrets: the HA secret and the sync key are root-only files (mode 0600).
-func checkSecrets(m *model.Model) []Finding {
+func checkSecrets(root string, m *model.Model) []Finding {
 	var out []Finding
 	files := []struct{ check, path string }{{"ha.secret", m.Ha.SecretFile}}
 	if m.Ha.Shared != nil && m.Ha.Shared.SyncKeyFile != "" {
@@ -177,17 +178,17 @@ func checkSecrets(m *model.Model) []Finding {
 		if f.path == "" {
 			continue
 		}
-		out = append(out, checkMode(f.check, paths.RP(f.path), 0o600))
+		out = append(out, checkMode(f.check, paths.RP(root, f.path), 0o600))
 	}
 	return out
 }
 
 // checkKeys: every tunnel has its private key (mode 0600) and its public key. The conditions are the alert engine's (alerts.WGKeyConds): a missing
 // or unsafe key is a defect with its AL-WG id, since the tunnel cannot come up or its key can be read by others.
-func checkKeys(m *model.Model) []Finding {
+func checkKeys(root string, m *model.Model) []Finding {
 	var kts []alerts.KeyTunnel
 	for _, t := range m.Tunnels() {
-		kts = append(kts, keyTunnel(t))
+		kts = append(kts, keyTunnel(root, t))
 	}
 	if len(kts) == 0 {
 		return []Finding{{Check: "keys", Level: OK, Text: "no tunnels"}}
@@ -206,8 +207,8 @@ func checkKeys(m *model.Model) []Finding {
 	return out
 }
 
-func keyTunnel(t *model.Tunnel) alerts.KeyTunnel {
-	return alerts.KeyTunnel{Name: t.Name, Private: paths.RP(t.KeyDir() + "/private.key"), Public: paths.RP(t.KeyDir() + "/public.key")}
+func keyTunnel(root string, t *model.Tunnel) alerts.KeyTunnel {
+	return alerts.KeyTunnel{Name: t.Name, Private: paths.RP(root, t.KeyDir()+"/private.key"), Public: paths.RP(root, t.KeyDir()+"/public.key")}
 }
 
 // levelOf maps an alert's severity to the doctor's level: a warning-severity alert is a warning, everything else a defect (as the engine shows it).
@@ -238,7 +239,7 @@ func checkPeerKeys(env Env, m *model.Model) []Finding {
 	if err != nil {
 		return []Finding{{Check: "ha.keys", Level: Warn, Text: "cannot compare tunnel keys with the peer: " + err.Error()}}
 	}
-	local, err := api.PublicKeyDigests(env.ConfigPath)
+	local, err := api.PublicKeyDigests(env.Root, env.ConfigPath)
 	if err != nil {
 		return []Finding{{Check: "ha.keys", Level: Warn, Text: "cannot read the local public keys: " + err.Error()}}
 	}
@@ -306,7 +307,7 @@ func checkPeerPair(env Env, m *model.Model) []Finding {
 	if err != nil {
 		return []Finding{{Check: "ha.pair", Level: Warn, Text: "cannot compare the machine-id and the HA interface name with the peer: " + err.Error()}}
 	}
-	raw, _ := os.ReadFile(paths.RP("/etc/machine-id"))
+	raw, _ := os.ReadFile(paths.RP(env.Root, "/etc/machine-id"))
 	local := pairing.PairFacts{MachineIDHash: pairing.MachineIDHash(string(raw), pairing.Salt(m.Ha.Vrid)), HAInterfaceName: m.Ha.Link.Name}
 	fs := pairing.CheckPair(local, peer, m.Ha.LinkLocal())
 	if len(fs) == 0 {
@@ -325,9 +326,9 @@ func checkPeerPair(env Env, m *model.Model) []Finding {
 }
 
 // PeerFactsFrom asks the HA peer for its pair facts (GET /v1/ha/pair-facts, read scope).
-func PeerFactsFrom(configPath string) func() (pairing.PairFacts, error) {
+func PeerFactsFrom(root, configPath string) func() (pairing.PairFacts, error) {
 	return func() (pairing.PairFacts, error) {
-		peer, err := api.PeerFromConfig(configPath)
+		peer, err := api.PeerFromConfig(root, configPath)
 		if err != nil {
 			return pairing.PairFacts{}, err
 		}
@@ -348,7 +349,7 @@ func checkPeerDrift(env Env) []Finding {
 	if env.PeerShared == nil {
 		return nil
 	}
-	hold, _ := api.ReadSyncHold()
+	hold, _ := api.ReadSyncHold(env.Root)
 	var out []Finding
 	if hold.Off {
 		out = append(out, Finding{Check: "ha.sync", Level: OK, Text: "intended: " + hold.Message()})
@@ -391,7 +392,7 @@ func checkPeerDrift(env Env) []Finding {
 		}
 	}
 	if !hold.Off {
-		res, _ := api.ReadSyncResults()
+		res, _ := api.ReadSyncResults(env.Root)
 		for _, kind := range []string{"push", "keys"} {
 			if r, ok := res[kind]; ok && !r.OK {
 				out = append(out, Finding{Check: "ha.sync " + kind, Level: Defect, Alert: "AL-HA-16", Text: r.Error})
@@ -402,15 +403,15 @@ func checkPeerDrift(env Env) []Finding {
 }
 
 // NamesReconcileNow asks the lease-names daemon to read Kea's leases now (reason "doctor"); a daemon that is not running is fine (no names registered on this node).
-func NamesReconcileNow() error {
-	_, err := dnsnames.Call(paths.RP(paths.DNSNamesSocket), dnsnames.Request{Cmd: "reconcile", Reason: "doctor"}, 10*time.Second)
+func NamesReconcileNow(root string) error {
+	_, err := dnsnames.Call(paths.RP(root, paths.DNSNamesSocket), dnsnames.Request{Cmd: "reconcile", Reason: "doctor"}, 10*time.Second)
 	return err
 }
 
 // PeerSharedFrom asks the HA peer for its shared sections (GET /v1/sync/shared).
-func PeerSharedFrom(configPath string) func() (api.Shared, error) {
+func PeerSharedFrom(root, configPath string) func() (api.Shared, error) {
 	return func() (api.Shared, error) {
-		peer, err := api.PeerFromConfig(configPath)
+		peer, err := api.PeerFromConfig(root, configPath)
 		if err != nil {
 			return api.Shared{}, err
 		}
@@ -423,9 +424,9 @@ func PeerSharedFrom(configPath string) func() (api.Shared, error) {
 }
 
 // PeerZonesFrom asks the HA peer for its shared zone keys (GET /v1/sync/shared).
-func PeerZonesFrom(configPath string) func() (api.ZoneSet, error) {
+func PeerZonesFrom(root, configPath string) func() (api.ZoneSet, error) {
 	return func() (api.ZoneSet, error) {
-		peer, err := api.PeerFromConfig(configPath)
+		peer, err := api.PeerFromConfig(root, configPath)
 		if err != nil {
 			return nil, err
 		}
@@ -466,9 +467,9 @@ func reason(r string) string {
 }
 
 // PeerKeysFrom asks the HA peer for its tunnel public-key digests (GET /v1/keys/public, scope read).
-func PeerKeysFrom(configPath string) func() (map[string]string, error) {
+func PeerKeysFrom(root, configPath string) func() (map[string]string, error) {
 	return func() (map[string]string, error) {
-		peer, err := api.PeerFromConfig(configPath)
+		peer, err := api.PeerFromConfig(root, configPath)
 		if err != nil {
 			return nil, err
 		}
@@ -485,8 +486,8 @@ func PeerKeysFrom(configPath string) func() (map[string]string, error) {
 }
 
 func init() {
-	api.DoctorReport = func(configPath string) any {
-		fs := Diagnose(Env{ConfigPath: configPath, PeerKeys: PeerKeysFrom(configPath), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(configPath), PeerZones: PeerZonesFrom(configPath), PeerFacts: PeerFactsFrom(configPath)})
+	api.DoctorReport = func(root, configPath string) any {
+		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath)})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -494,7 +495,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{ConfigPath: path, PeerKeys: PeerKeysFrom(path), NamesReconcile: NamesReconcileNow, PeerShared: PeerSharedFrom(path), PeerZones: PeerZonesFrom(path), PeerFacts: PeerFactsFrom(path)})
+	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path)})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

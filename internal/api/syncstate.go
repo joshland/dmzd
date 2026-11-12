@@ -27,9 +27,9 @@ type SyncHold struct {
 }
 
 // ReadSyncHold reads the switch; a missing file is "sync on".
-func ReadSyncHold() (SyncHold, error) {
+func ReadSyncHold(root string) (SyncHold, error) {
 	var h SyncHold
-	b, err := os.ReadFile(paths.RP(paths.HASyncHold))
+	b, err := os.ReadFile(paths.RP(root, paths.HASyncHold))
 	if errors.Is(err, os.ErrNotExist) {
 		return h, nil
 	}
@@ -43,8 +43,8 @@ func ReadSyncHold() (SyncHold, error) {
 }
 
 // SetSyncHold switches sync off (with the reason, who and when) or back on (the file is removed).
-func SetSyncHold(off bool, reason, by string) error {
-	p := paths.RP(paths.HASyncHold)
+func SetSyncHold(root string, off bool, reason, by string) error {
+	p := paths.RP(root, paths.HASyncHold)
 	if !off {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -60,8 +60,8 @@ type SyncOffError struct{ Hold SyncHold }
 func (e *SyncOffError) Error() string { return e.Hold.Message() }
 
 // checkSyncOn is nil when sync is on, else the SyncOffError that every incoming and outgoing sync call returns first.
-func checkSyncOn() error {
-	h, err := ReadSyncHold()
+func checkSyncOn(root string) error {
+	h, err := ReadSyncHold(root)
 	if err != nil {
 		return err
 	}
@@ -100,9 +100,9 @@ type SyncResult struct {
 type SyncResults map[string]SyncResult
 
 // ReadSyncResults reads the state file; a missing file is empty.
-func ReadSyncResults() (SyncResults, error) {
+func ReadSyncResults(root string) (SyncResults, error) {
 	out := SyncResults{}
-	b, err := os.ReadFile(paths.RP(paths.HASyncLast))
+	b, err := os.ReadFile(paths.RP(root, paths.HASyncLast))
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}
@@ -117,15 +117,15 @@ func ReadSyncResults() (SyncResults, error) {
 
 // RecordSync stores the outcome of an attempt. err nil is success. A failure is turned into the clear message (ExplainSync). Best effort: a state file that cannot be
 // written must not turn a sync into a failure.
-func RecordSync(kind string, err error) {
-	all, _ := ReadSyncResults()
+func RecordSync(root, kind string, err error) {
+	all, _ := ReadSyncResults(root)
 	r := SyncResult{Kind: kind, At: time.Now().UTC(), OK: err == nil}
 	if err != nil {
 		r.Cause, r.Error = ExplainSync(kind, err)
 		r.Detail = err.Error()
 	}
 	all[kind] = r
-	_ = writeJSONAtomic(paths.RP(paths.HASyncLast), all, 0o644)
+	_ = writeJSONAtomic(paths.RP(root, paths.HASyncLast), all, 0o644)
 }
 
 // ExplainSync turns the error of a sync attempt into a cause and a message that says what this node expected, what happened and what to do (Q-HA-12: "a clear

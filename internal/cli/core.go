@@ -144,6 +144,7 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 			fmt.Fprintln(c.Stdout, l)
 		}
 	}
+	// COMPATIBILITY SHIM (A-7): the Ansible-style recap line is kept because the rig suites parse it; no new command prints it.
 	// An Ansible-style recap line: the rig suites read `changed=<n>` to check that a second apply changes nothing (R-APPLY-47).
 	fmt.Fprintf(c.Stdout, "localhost                  : ok=%d    changed=%d    unreachable=0    failed=%d    skipped=0    rescued=0    ignored=0\n",
 		len(rep.Changes)+1, len(rep.Changes), failed)

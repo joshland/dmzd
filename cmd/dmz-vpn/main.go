@@ -11,5 +11,5 @@ import (
 )
 
 func main() {
-	os.Exit(vpnrun.Main(os.Args[1:], vpnrun.OSEnv{}, paths.RP(paths.VPNStateDir), func(s string) { os.Stderr.WriteString(s) }))
+	os.Exit(vpnrun.Main(os.Args[1:], vpnrun.OSEnv{}, paths.RP(os.Getenv("DMZ_ROOT"), paths.VPNStateDir), func(s string) { os.Stderr.WriteString(s) }))
 }

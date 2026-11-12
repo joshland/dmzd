@@ -45,9 +45,9 @@ func BuildConfig(m *model.Model) (ha.Config, string, error) {
 	return cfg, sh.SyncKeyFile, nil
 }
 
-// LoadConfig reads DMZ_CONFIG/DMZ_ROOT's gateway.yml and builds the model.
-func LoadConfig() (*model.Model, error) {
-	doc, err := config.Load(paths.ConfigPath())
+// LoadConfig reads the gateway.yml at paths.ConfigPath(root, cfgFile) (the entry point read DMZ_ROOT and DMZ_CONFIG) and builds the model.
+func LoadConfig(root, cfgFile string) (*model.Model, error) {
+	doc, err := config.Load(paths.ConfigPath(root, cfgFile))
 	if err != nil {
 		return nil, err
 	}
@@ -55,8 +55,8 @@ func LoadConfig() (*model.Model, error) {
 }
 
 // LoadKey reads the sync key (stripped); a key shorter than ha.MinKey bytes is an error naming the file.
-func LoadKey(keyFile string) ([]byte, error) {
-	key, err := secretfiles.Read(paths.RP(keyFile), secretfiles.Policy{}) // R-SEC-16: no symlink, root or the running user, no group or other bits
+func LoadKey(root, keyFile string) ([]byte, error) {
+	key, err := secretfiles.Read(paths.RP(root, keyFile), secretfiles.Policy{}) // R-SEC-16: no symlink, root or the running user, no group or other bits
 	if err != nil && !errors.Is(err, os.ErrNotExist) && !strings.HasSuffix(err.Error(), " is empty") {
 		return nil, err
 	}

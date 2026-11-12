@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package paths holds the file system locations of spec 16 (dmz/paths.py). DMZ_ROOT, when set, prefixes every path for tests and dry runs.
+// Package paths holds the file system locations of spec 16 (dmz/paths.py). A root, when not empty, prefixes every path for tests and dry runs (RP takes it as a value).
 package paths
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -61,21 +60,18 @@ const (
 	ToolsBin       = "/usr/bin"
 )
 
-// Root is the DMZ_ROOT prefix, or "".
-func Root() string { return os.Getenv("DMZ_ROOT") }
-
-// RP is the real path: path below DMZ_ROOT when set.
-func RP(path string) string {
-	if r := Root(); r != "" {
-		return filepath.Join(r, strings.TrimLeft(path, "/"))
+// RP is the real path: path below root when root is not "". The caller (a main or entry point) reads DMZ_ROOT and passes it down (A-7).
+func RP(root, path string) string {
+	if root != "" {
+		return filepath.Join(root, strings.TrimLeft(path, "/"))
 	}
 	return path
 }
 
-// ConfigPath is the configuration file: DMZ_CONFIG, else Config below DMZ_ROOT.
-func ConfigPath() string {
-	if p := os.Getenv("DMZ_CONFIG"); p != "" {
-		return p
+// ConfigPath is the configuration file: config (DMZ_CONFIG, read by the caller) when set, else Config below root.
+func ConfigPath(root, config string) string {
+	if config != "" {
+		return config
 	}
-	return RP(Config)
+	return RP(root, Config)
 }
