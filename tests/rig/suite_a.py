@@ -1602,6 +1602,58 @@ def b_daemon_path(ctx):
         _clear_pending(t, "after the daemon-path block")
 
 
+def b_unit(ctx):
+    """AR: S-9, R-SEC-25. The packaged dmzd.service (from the build tarball, with a drop-in that points it at the rig's config and leaves resolv.conf alone) is started
+    by systemd, so the confinement directives are in force; an edit then goes through it and is confirmed, nothing is killed or refused by the filter, and the
+    unit's exposure score is recorded. The unit and the drop-in are removed afterwards."""
+    t, d = ctx.t, ctx.dut
+    src = "/var/lib/dmz-rig/dmzd/unit/dmzd.service"
+    if not os.path.exists(src):
+        t.rec("AR.unit.file", "FAIL", f"{src} is not in the build tarball")
+        return
+    unit, dropin = "/etc/systemd/system/dmzd.service", "/etc/systemd/system/dmzd.service.d"
+    env = L.rig_env()
+    L.sh("systemctl stop dmzd.service 2>/dev/null; pkill -x dmzd; rm -f /run/dmz/dmzd.sock")
+    try:
+        shutil.copyfile(src, unit)
+        os.makedirs(dropin, exist_ok=True)
+        with open(f"{dropin}/rig.conf", "w") as fh:
+            fh.write("[Service]\nExecStart=\nExecStart=/usr/bin/dmzd serve --no-resolv-conf --config %s\n" % d.cfg_path
+                     + "".join(f"Environment={k}={env[k]}\n" for k in ("DMZ_HOME", "DMZ_APPLY_VARS") if k in env))
+        L.sh("systemctl daemon-reload")
+        rc, out = L.sh("systemctl start dmzd.service")
+        up = L.eventually(lambda: os.path.exists("/run/dmz/dmzd.sock"), within=20, every=1)
+        t.rec("AR.unit.start", "PASS" if up else "FAIL", "dmzd.service is running under the confinement and has its socket" if up else f"dmzd.service did not come up (rc={rc}): {L.sh('journalctl -u dmzd.service -n 15 --no-pager')[1][-400:]}")
+        if not up:
+            return
+        name = f"arunit.{INFO[ctx.node]['domain']}"
+        rc, out = _dmzctl_daemon(["dns", "override", "host", "add", name, "192.0.2.78"], {"DMZ_CONFIRM_NOW": "1"})
+        st, ans = dq("127.0.0.1", name)
+        t.rec("AR.unit.apply", "PASS" if rc == 0 and (st, ans) == ("NOERROR", ["192.0.2.78"]) else "FAIL", f"an edit applied through the confined daemon: rc={rc} answer {st} {ans}: {out[-200:]}")
+        rc, out = _dmzctl_daemon(["dns", "override", "host", "rm", name], {"DMZ_CONFIRM_NOW": "1"})
+        t.rec("AR.unit.undo", "PASS" if rc == 0 and dq("127.0.0.1", name)[0] == "NXDOMAIN" else "FAIL", f"the edit removed again: rc={rc}: {out[-200:]}")
+        rc, active = L.sh("systemctl is-active dmzd.service")
+        rc2, j = L.sh("journalctl -u dmzd.service --no-pager -o cat --since -10min")
+        bad = [ln for ln in j.splitlines() if "SIGSYS" in ln or "Bad system call" in ln or "Operation not permitted" in ln]
+        t.rec("AR.unit.quiet", "PASS" if active.strip() == "active" and not bad else "FAIL", f"state {active.strip()}; refused by the filter or a capability: {bad[:3]}")
+        rc, sec = L.sh("systemd-analyze security dmzd.service --no-pager")
+        m = re.search(r"Overall exposure level for dmzd.service: ([0-9.]+) (\w+)", sec)
+        t.rec("AR.unit.score", "PASS" if m else "FAIL", f"systemd-analyze security: {m.group(1) + ' ' + m.group(2) if m else sec[-200:]}")
+    finally:
+        L.sh("systemctl stop dmzd.service; rm -f /run/dmz/dmzd.sock")
+        for f in (unit, f"{dropin}/rig.conf"):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+        try:
+            os.rmdir(dropin)
+        except OSError:
+            pass
+        L.sh("systemctl daemon-reload")
+        _clear_pending(t, "after the unit block")
+
+
 def _daemon_path_checks(ctx, t, d, name, addr, cfg):
     up = L.eventually(lambda: os.path.exists("/run/dmz/dmzd.sock"), within=20, every=1)
     t.rec("AP.daemon", "PASS" if up else "FAIL", "dmzd serve is running and has its socket" if up else "no /run/dmz/dmzd.sock after `dmzd serve`: the daemon path cannot be tested (/tmp/dmzd-ap.log)")
@@ -1921,6 +1973,7 @@ def blocks():
     B.append(Block("nflog-restore", {"dut": d_nflog_restore}, timeout=900))
     B.append(Block("monitor-persist", {"dut": b_monitor_persist}, timeout=900))
     B.append(Block("daemon-path", {"dut": b_daemon_path}, timeout=600))
+    B.append(Block("unit", {"dut": b_unit}, timeout=300))
     B.append(Block("diag", {"dut": b_diag}, timeout=300))
     B.append(Block("tf-up", {"dut": d_tf_up}, timeout=1200))
     B += mut("tf-ssh", d_tf_ssh, None, w_tf_ssh, None, timeout=900)

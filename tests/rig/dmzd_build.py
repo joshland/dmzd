@@ -181,7 +181,7 @@ def safe_extract(tf, dest):
     tf.extractall(root)
 
 
-def make_tarball(out, bindir, names, version, commit):
+def make_tarball(out, bindir, names, version, commit, units=()):
     """FILE.tgz with bin/<name> (mode 0755), VERSION and COMMIT. Only the names given and present are packed; returns them."""
     present = [n for n in names if os.path.isfile(os.path.join(bindir, n))]
     if not present:
@@ -192,6 +192,11 @@ def make_tarball(out, bindir, names, version, commit):
             ti = tf.gettarinfo(os.path.join(bindir, n), arcname=f"bin/{n}")
             ti.mode, ti.uid, ti.gid, ti.uname, ti.gname, ti.mtime = 0o755, 0, 0, "", "", 0
             with open(os.path.join(bindir, n), "rb") as fh:
+                tf.addfile(ti, fh)
+        for u in units:                                          # packaging files the rig blocks install: unit/<name> (S-9)
+            ti = tf.gettarinfo(u, arcname=f"unit/{os.path.basename(u)}")
+            ti.mode, ti.uid, ti.gid, ti.uname, ti.gname, ti.mtime = 0o644, 0, 0, "", "", 0
+            with open(u, "rb") as fh:
                 tf.addfile(ti, fh)
         for fname, text in (("VERSION", version), ("COMMIT", commit)):
             data = (text + "\n").encode()
@@ -271,7 +276,8 @@ def build(ref, out, repo=REPO, go_version=None, cache=None):
             names.append("terraform-provider-dmz")
         except Exception as e:  # noqa: BLE001
             print(f"dmzd_build: WARNING: the provider was not built: {e}", flush=True)
-    packed = make_tarball(out, binout, names, f"{version}+{commit[:12]}", commit)
+    units = [p for p in (os.path.join(src, "packaging", "arch", "dmzd.service"),) if os.path.isfile(p)]
+    packed = make_tarball(out, binout, names, f"{version}+{commit[:12]}", commit, units)
     print(f"dmzd_build: {out}: {', '.join(packed)}; version {version}+{commit[:12]}, commit {commit}", flush=True)
     return 0
 

@@ -28,6 +28,7 @@ the guard), so every feature below lists the modes it must pass in.
 | Hold ruleset first, fail-closed boot; reboot comes back by itself | C3 (phase E), hold in SW | x | | x (reboot variants, owner's go) |
 | Rollback guard of the rig itself | A8 (phase D) | x | | |
 | An edit through the daemon: confirm at once, pending until confirmed, rollback at the end of the window (R-APPLY-49, R-APPLY-52, R-APPLY-53) | AP (phase A, `daemon-path`; passed on both nodes in run 222 after report-08) | x | | |
+| The packaged `dmzd.service` runs under its confinement, applies an edit, is not refused by the syscall filter or a capability; its exposure score is recorded (S-9, R-SEC-25) | AR (phase A, `unit`; not yet run) | x | | |
 | The failover verdict and the role history on both pair nodes (R-HA-27, R-HA-29) | L.ready, L.history (phase B, block `haup`; passed on hosta and hostb in run 214) | | | |
 | `dmzctl diag` on a real node: items, sampled rates, and an anonymized archive that holds none of the node's MACs, addresses or names (R-CLI-41, R-CLI-42) | AQ (phase A, `diag`; passed on hostc in runs 215 and 222) | x | | |
 | The Terraform cycle on the single-node DUT: provider and tofu up, base apply idempotent, a rule added and removed through Terraform, a refused document changes nothing, destroy forgets (R-APPLY-49, Q-APPLY-10; Q-API-1 for why it runs on the box) | TF (phase A, blocks `tf-*`, hostc only; run 222, 2026-11-11: 33 checks on hostc and 6 probes from cliw pass, two test flaws fixed after it) | | x | |
