@@ -37,6 +37,7 @@ const (
 	fwHALeak        = "ha_leak"   // named counter: HA signalling that tried to leave on the shared WAN (R-SW-2)
 	fwWANMcast      = "wan_mcast" // named counter: multicast the box tried to send on the shared WAN
 	fwHAUDPPorts    = 3780        // conntrackd
+	fwAPIPort       = 8443        // the dmzd API listener (R-API-8); the service `api` in lan_to_local opens it
 	fwHoldUnit      = "/etc/systemd/system/nftables.service.d/dmz.conf"
 )
 
@@ -596,6 +597,10 @@ func buildFirewall(m *model.Model) string {
 					}
 				}
 				inp.add(zone+" tcp dport 22 accept", comment+" ssh")
+			case "api":
+				if !outside { // R-API-8: never from the WAN side, whatever the list says
+					inp.add(zone+" tcp dport "+strconv.Itoa(fwAPIPort)+" accept", comment+" dmzd api")
+				}
 			case "dhcp":
 				inp.add(zone+" udp dport 67 accept", comment+" dhcp server")
 			case "dns":

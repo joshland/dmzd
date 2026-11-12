@@ -1,7 +1,7 @@
 lan[3].name: invalid zone name 'Bad_'
 lan: zone names must be unique (lan0, lan0, wan0, Bad_)
 lan.mode: 'bird' is only supported with a single LAN
-lan[0].to_local: unknown service 'telnet' (allowed: dhcp, dns, icmp, ssh)
+lan[0].to_local: unknown service 'telnet' (allowed: api, dhcp, dns, icmp, ssh)
 ipv6: lan.ipv6 2001:db8:1::/64 overlaps lan zone lan0 ipv6 2001:db8:1::/64
 subnets: lan 10.10.0.0/24 overlaps lan zone wan0 10.10.0.0/24
 lan[2].foo: unknown key

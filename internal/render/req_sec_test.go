@@ -247,3 +247,26 @@ func TestSEC_RSEC19_DnsQueryLogOptIn(t *testing.T) {
 	// without dns.log.retain the longest query_log_retain of a logging zone applies
 	checkLines(t, "default retention", mustFile(t, renderExample(t, "gateway-ha-vpn"), journal), []string{"MaxRetentionSec=336h\n"}, nil)
 }
+
+// R-API-8 (Q-API-1 = A): the service `api` in lan_to_local opens the API port on the LAN input chain, only when listed, never on the WAN side.
+func TestAPI_RAPI8_ServiceOpensThePortOnTheLanOnly(t *testing.T) {
+	const anchor = "lan_to_local: [ssh, dhcp, dns, icmp]"
+	off := mustFile(t, renderMut(t, "gateway-6in4"), nftPath)
+	if strings.Contains(off, "tcp dport 8443") {
+		t.Errorf("the API port is open without the api service:\n%s", off)
+	}
+	on := mustFile(t, renderMut(t, "gateway-6in4", [2]string{anchor, "lan_to_local: [ssh, dhcp, dns, icmp, api]"}), nftPath)
+	n := 0
+	for _, l := range strings.Split(on, "\n") {
+		if !strings.Contains(l, "tcp dport 8443 accept") {
+			continue
+		}
+		n++
+		if !strings.Contains(l, `iifname "`) || strings.Contains(l, "wan") && !strings.Contains(l, "lan") {
+			t.Errorf("the API rule is not bound to a LAN interface: %s", l)
+		}
+	}
+	if n != 1 {
+		t.Errorf("want one API rule, got %d:\n%s", n, on)
+	}
+}

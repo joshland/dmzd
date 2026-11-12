@@ -333,7 +333,7 @@ func (r *run) checkFirewall() {
 		key     string
 		allowed []string
 		text    string
-	}{{"wan_to_local", []string{"icmp", "ssh"}, "icmp, ssh"}, {"lan_to_local", lanServices, "dhcp, dns, icmp, ssh"}} {
+	}{{"wan_to_local", []string{"icmp", "ssh"}, "icmp, ssh"}, {"lan_to_local", lanServices, "api, dhcp, dns, icmp, ssh"}} {
 		if !has(fw, s.key) {
 			continue
 		}

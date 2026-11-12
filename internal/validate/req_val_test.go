@@ -72,3 +72,30 @@ firewall:
 		})
 	}
 }
+
+// R-API-8: `api` is a LAN service (lan_to_local and lan.to_local), never a WAN one.
+func TestVal_RAPI8_ApiServiceIsLanOnly(t *testing.T) {
+	const base = `hostname: fw-a
+wan: {match: {mac: '52:54:00:00:00:01'}, address: 203.0.113.2/24, gateway: 203.0.113.1}
+lan: {match: {mac: '52:54:00:00:00:02'}, address: 10.10.0.1/24%s}
+firewall:
+  %s
+`
+	for _, tc := range []struct{ name, lan, fw, want string }{
+		{"lan_to_local", "", "lan_to_local: [ssh, api]", ""},
+		{"per-zone to_local", ", to_local: [ssh, api]", "allow_lockout: false", ""},
+		{"wan_to_local", "", "wan_to_local: [ssh, api]", "firewall.wan_to_local: unknown service 'api' (allowed: icmp, ssh)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			yml := strings.Replace(strings.Replace(base, "%s", tc.lan, 1), "%s", tc.fw, 1)
+			doc, err := config.Parse([]byte(yml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(Validate(doc), "; ")
+			if tc.want == "" && strings.Contains(got, "unknown service") || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

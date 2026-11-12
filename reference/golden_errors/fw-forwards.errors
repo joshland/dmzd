@@ -1,4 +1,4 @@
-firewall.lan_to_local: unknown service 'telnet' (allowed: dhcp, dns, icmp, ssh)
+firewall.lan_to_local: unknown service 'telnet' (allowed: api, dhcp, dns, icmp, ssh)
 firewall.port_forwards[0]: must be a mapping
 firewall.port_forwards[1].foo: unknown key
 firewall.port_forwards[1].proto: must be 'tcp' or 'udp'

@@ -269,7 +269,7 @@ checks (always), then the rows below when `lan` is truthy.
 | **R-VAL-129** | `lan.ipv6.dns[<i>]` | `<ex>` | a list entry that does not parse as an IPv6 address (P-IP6) | lan-ipv6-b |
 | **R-VAL-130** | `lan.to_wan` | `must be 'allow' or 'deny'` | `to_wan` present and not one of the two | lan-address-missing |
 | **R-VAL-131** | `lan.to_local` | `must be a list` | `to_local` present and not a list | lan-address-missing |
-| **R-VAL-132** | `lan.to_local` | `unknown service '<v>' (allowed: dhcp, dns, icmp, ssh)` | an entry not in `ssh dhcp dns icmp`; one error per entry | lan-fields, multi-zones |
+| **R-VAL-132** | `lan.to_local` | `unknown service '<v>' (allowed: api, dhcp, dns, icmp, ssh)` | an entry not in `ssh dhcp dns icmp api`; one error per entry | lan-fields, multi-zones |
 | **R-VAL-133** | `lan.dns.enabled is false and wan.dns is empty` | `DHCP would hand clients no DNS server` | `dhcp.enabled` is true (default), `dns.enabled` is false, `wan.dns` falsy. The whole prefix before `: ` is fixed text, not a path | lan-ipv6-c |
 
 ### 3.7 HA
@@ -576,7 +576,7 @@ The `firewall` section check runs first.
 | **R-VAL-348** | `firewall.hold_ssh` | `must be one of all, lan, none (who may reach ssh while the hold ruleset is the only one loaded)` | default `lan` | fw-basic |
 | **R-VAL-349** | `firewall.<key>` | `must be a list` | `wan_to_local`, then `lan_to_local`: present and not a list; a present null is refused like any other non-list (Q-CFG-2, report-03) | fw-inbound, fw-wan-to-local-null, fw-lan-to-local-null |
 | **R-VAL-350** | `firewall.wan_to_local` | `unknown service '<v>' (allowed: icmp, ssh)` | an entry not in `icmp ssh` | fw-basic |
-| **R-VAL-351** | `firewall.lan_to_local` | `unknown service '<v>' (allowed: dhcp, dns, icmp, ssh)` | an entry not in `ssh dhcp dns icmp` | fw-forwards |
+| **R-VAL-351** | `firewall.lan_to_local` | `unknown service '<v>' (allowed: api, dhcp, dns, icmp, ssh)` | an entry not in `ssh dhcp dns icmp api` | fw-forwards |
 | **R-VAL-352** | `firewall.zones` | `must be a list of {from, to, action}` | `zones` not null and not a list | fw-inbound |
 | **R-VAL-353** | `firewall.zones[<i>]` | `must be a mapping` | entry not a mapping | fw-basic |
 | **R-VAL-354** | `firewall.zones[<i>].<k>` | `unknown key` | a key other than `from to action` | fw-basic |

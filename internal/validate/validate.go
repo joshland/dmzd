@@ -500,7 +500,7 @@ func (r *run) checkTunnel(tv any) {
 	}
 }
 
-var lanServices = []string{"ssh", "dhcp", "dns", "icmp"}
+var lanServices = []string{"ssh", "dhcp", "dns", "icmp", "api"}
 
 func (r *run) checkLAN() {
 	cfg, lan := r.cfg, r.lan
@@ -555,7 +555,7 @@ func (r *run) checkLAN() {
 		} else {
 			for _, sv := range l {
 				if !isStr(sv, lanServices...) {
-					r.err("lan.to_local", "unknown service '"+pystr(sv)+"' (allowed: dhcp, dns, icmp, ssh)")
+					r.err("lan.to_local", "unknown service '"+pystr(sv)+"' (allowed: api, dhcp, dns, icmp, ssh)")
 				}
 			}
 		}

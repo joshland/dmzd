@@ -901,6 +901,7 @@
           "description": "per-zone override of firewall.lan_to_local",
           "items": {
             "enum": [
+              "api",
               "dhcp",
               "dns",
               "icmp",
@@ -1471,6 +1472,7 @@
           "description": "services the box offers on the LANs",
           "items": {
             "enum": [
+              "api",
               "dhcp",
               "dns",
               "icmp",
