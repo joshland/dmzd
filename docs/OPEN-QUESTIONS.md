@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-22](decision/Q-HA-22.md) | Open | How does a classic VIP pair (no link-local path) pair its nodes, and what do Kea HA and conntrackd render until it has? | 1: A (pair over `ha.peer`), B (`ha.peer_key` only) or C (both, recommended). 2: X (today's addresses until paired, shown in R-HA-27) or Y (nothing until paired); recommended X. |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
 
 ## Work lists that are not decisions
