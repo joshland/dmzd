@@ -91,7 +91,7 @@ type SyncResult struct {
 	Kind   string    `json:"kind"`
 	At     time.Time `json:"at"`
 	OK     bool      `json:"ok"`
-	Cause  string    `json:"cause,omitempty"`  // a short name of what went wrong: unreachable, pin, token, off, refused, rolled-back, unknown
+	Cause  string    `json:"cause,omitempty"`  // a short name of what went wrong: unreachable, pin, token, off, version-skew, refused, rolled-back, unknown
 	Error  string    `json:"error,omitempty"`  // the clear message (what this node expected, what happened, what to do)
 	Detail string    `json:"detail,omitempty"` // the raw error
 }
@@ -140,6 +140,8 @@ func ExplainSync(kind string, err error) (cause, msg string) {
 	switch {
 	case strings.Contains(e, "the peer answered") && strings.Contains(e, "sync is switched off"):
 		return "off", pre + "the peer has sync switched off (" + e + "). Nothing was changed. Switch it on at the peer (`dmzctl ha sync on`) when the stepped change is done."
+	case strings.Contains(e, "pair protocol skew"):
+		return "version-skew", pre + e
 	case strings.Contains(e, "sync is switched off on this node"):
 		return "off", pre + e
 	case strings.Contains(e, "is not the pinned one"):

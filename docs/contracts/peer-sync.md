@@ -14,7 +14,7 @@ The two nodes of an HA pair, through each other's API (`dmzd serve`), over the a
 | `POST /v1/sync/apply` | apply | apply them on the peer under the rollback timer and save them at the confirm |
 | `POST /v1/sync/push` | apply | on the caller: do the four steps below against its peer |
 | `GET /v1/keys/public` | read | SHA-256 of each tunnel's public key, by tunnel name |
-| `GET /v1/ha/pair-facts` | read | the salted machine-id hash and the HA interface name (R-SW-40); the doctor compares them with its own |
+| `GET /v1/ha/pair-facts` | read | the salted machine-id hash and the HA interface name (R-SW-40); the doctor compares them with its own; the pair protocol version and dmzd build (R-HA-30) |
 | `GET /v1/keys/tunnels` | peer | **the primary serves the key pairs (private and public) of its site-to-site and road-warrior tunnels**: `{"tunnels": [{name, namespace, private, public}]}`; only an HA node answers; `Cache-Control: no-store` |
 | `POST /v1/keys/sync` | peer | the receiver (the backup) pulls the primary's keys now; the primary calls this after a confirmed change |
 
@@ -48,7 +48,7 @@ is a **conflict**: nothing is written, the call answers 409 naming the tunnels, 
 **The sync switch (Q-HA-12).** A node can be switched off (`dmzctl ha sync off [--reason TEXT]`; the file `/var/lib/dmz/ha-sync-hold.json`: `off`, `reason`, `by`, `since`). A node that is off: answers `POST /v1/sync/plan` and `POST /v1/sync/apply` with **409** `{"error": "sync is switched off on this node since ... by ... (reason); ...", "sync_off": true}`;
 refuses its own push and key pull with the same message (not recorded as a failed attempt: the switch is the state); and a push to an off peer fails with the peer's 409. `POST /v1/keys/sync` is also a 409 on an off node. Serving the keys (`GET /v1/keys/tunnels`) is outgoing and stays allowed.
 
-**The sync result.** Every push and key sync stores its last result in `/var/lib/dmz/ha-sync.json`, by kind (`push`, `keys`): `at`, `ok`, and on a failure `cause` (`unreachable`, `pin`, `token`, `off`, `refused`, `rolled-back`, `unknown`), `error` (the clear message: "This node could not ..., ...; nothing was changed; what to do") and the raw `detail`. `dmzctl ha status` and the doctor show it; AL-HA-16 raises on a failure.
+**The sync result.** Every push and key sync stores its last result in `/var/lib/dmz/ha-sync.json`, by kind (`push`, `keys`): `at`, `ok`, and on a failure `cause` (`unreachable`, `pin`, `token`, `off`, `version-skew`, `refused`, `rolled-back`, `unknown`), `error` (the clear message: "This node could not ..., ...; nothing was changed; what to do") and the raw `detail`. `dmzctl ha status` and the doctor show it; AL-HA-16 raises on a failure.
 
 ## 5. Failure behaviour
 
@@ -58,6 +58,14 @@ An unreachable peer is an error naming it; nothing is applied locally by a faile
 
 `/v1/`; new shared sections would be added to the list on both nodes together (a node that does not know a section refuses it). The key-digest call returns a map and ignores tunnels it does not know.
 
+**The pair protocol version and the N/N-1 window (R-HA-30, Q-HA-19).** Each node has a pair protocol version (`pairing.ProtocolVersion`; 1 in 1.34.5). It is sent as the `X-DMZ-Pair` request header on every call a node makes to its peer and as `pair_protocol` (integer) and `dmzd_version` (the build) in the answers of `GET /v1/sync/shared` and `GET /v1/ha/pair-facts`. A node that predates this sends none of them, which reads as protocol 0 and an unknown build.
+
+- **The window:** two nodes may run pair protocol versions that are the same or one apart (the newer node is N, the older N-1). Anything further apart is outside it. A change to this contract that an older node could not follow bumps the version; one that it can follow (a new optional field) does not.
+- **Outside the window sync is refused on both sides.** The caller of `POST /v1/sync/push` reads the peer's `pair_protocol` from `GET /v1/sync/shared` and stops before any plan, with an error that begins "pair protocol skew" (recorded as the cause `version-skew`, AL-HA-16). The receiver of `POST /v1/sync/plan` and `/apply` compares the header with its own version and answers **409** `{"error": "pair protocol skew: ...", "pair_skew": true, "pair_protocol": N}`. Coordinated apply (F-10) must use the same check. Serving keys is outgoing and not gated.
+- **The drift alarm is held back while the builds differ.** AL-HA-15 is not raised, and the doctor says it is held back, while `dmzd_version` or `pair_protocol` differs between the nodes (the plan hash includes the dmzd version, so a rolling upgrade would raise it at once). It is raised again when the builds agree. AL-HA-16 with the subject `version` is raised as soon as the pair is outside the window.
+- **Upgrade order:** the backup first, in maintenance (R-HA-26); then a failover; then the old primary; never both at once. [../HA-SETUP.md](../HA-SETUP.md), Upgrading a pair.
+- The link-local hello frame (ha-guard contract) does not carry the version: it is signed over its own bytes, and a node of the previous version would reject a frame with an added field.
+
 ## 7. Tests
 
-TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedPeerScope, TestTunnelKeys_RHA21_SyncEndpointReportsAConflict, TestTunnelKeys_QHA13_ServedSealedToThePairedNode, TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary, TestTunnelKeys_QHA13_UnpairedBackupExplains, TestSeal_QHA13_RoundTrip; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).
+TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestPublicKeyDigests, TestDiagnose_QHA11_ZoneMismatch, TestTunnelKeys_RHA21_BackupAdoptsAndNeverOverwrites, TestTunnelKeys_RHA21_PrivateKeysNeedPeerScope, TestTunnelKeys_RHA21_SyncEndpointReportsAConflict, TestTunnelKeys_QHA13_ServedSealedToThePairedNode, TestTunnelKeys_QHA13_PairedBackupTakesOnlySealedKeysFromThePinnedPrimary, TestTunnelKeys_QHA13_UnpairedBackupExplains, TestSeal_QHA13_RoundTrip, TestCheckWindow_RHA30, TestPush_RHA30_WindowN_NMinus1, TestReceiver_RHA30_RefusesASenderOutsideTheWindow; rig N1 (the zone sync and AL-HA-14, skipped until the rig has the admin overlay and a peer token).

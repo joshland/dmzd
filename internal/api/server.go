@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
@@ -88,7 +89,10 @@ func build(s *Service) (http.Handler, []string) {
 		var blocked *apply.BlockedError
 		var off *SyncOffError
 		var sc *ScopeError
+		var skew *pairing.SkewError
 		switch {
+		case errors.As(err, &skew):
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error(), "pair_skew": true, "pair_protocol": s.pairProtocol()})
 		case errors.As(err, &sc):
 			reply(w, http.StatusForbidden, map[string]any{"error": err.Error(), "scope": sc.Scope, "needs": "admin", "keys": sc.Keys})
 		case errors.As(err, &ie):
@@ -203,7 +207,7 @@ func build(s *Service) (http.Handler, []string) {
 			fail(w, err)
 			return
 		}
-		reply(w, 200, PairFactsJSON{MachineIDHash: f.MachineIDHash, HAInterfaceName: f.HAInterfaceName})
+		reply(w, 200, PairFactsJSON{MachineIDHash: f.MachineIDHash, HAInterfaceName: f.HAInterfaceName, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version})
 	})
 	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
 	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {
@@ -215,6 +219,10 @@ func build(s *Service) (http.Handler, []string) {
 		reply(w, 200, map[string]any{"tunnels": d})
 	})
 	mux.HandleFunc("POST /v1/sync/plan", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.CheckPeerProtocol(r); err != nil { // R-HA-30
+			fail(w, err)
+			return
+		}
 		var req SyncRequest
 		if err := json.Unmarshal(body(r), &req); err != nil {
 			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
@@ -228,6 +236,10 @@ func build(s *Service) (http.Handler, []string) {
 		reply(w, 200, cp)
 	})
 	mux.HandleFunc("POST /v1/sync/apply", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.CheckPeerProtocol(r); err != nil { // R-HA-30
+			fail(w, err)
+			return
+		}
 		var req SyncRequest
 		if err := json.Unmarshal(body(r), &req); err != nil {
 			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})

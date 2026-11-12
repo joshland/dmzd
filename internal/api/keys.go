@@ -14,6 +14,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -61,16 +62,23 @@ type sharedCache struct {
 	mu  sync.Mutex
 	at  time.Time
 	val map[string]string
+	ver PeerVersion
 	err error
 }
 
-// peerSectionDigests is the peer's per-section digests, fetched at most once per peerKeyTTL (a failed fetch is cached too).
-func (s *Service) peerSectionDigests() (map[string]string, error) {
+// PeerVersion is what the peer says it is (R-HA-30): its pair protocol version and dmzd build. A node that predates R-HA-30 says neither.
+type PeerVersion struct {
+	Protocol int
+	Dmzd     string
+}
+
+// peerSectionDigests is the peer's per-section digests and version, fetched at most once per peerKeyTTL (a failed fetch is cached too).
+func (s *Service) peerSectionDigests() (map[string]string, PeerVersion, error) {
 	c := &s.peerShared
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.at.IsZero() && time.Since(c.at) < peerKeyTTL {
-		return c.val, c.err
+		return c.val, c.ver, c.err
 	}
 	peer, err := s.peer()
 	if err == nil {
@@ -79,9 +87,10 @@ func (s *Service) peerSectionDigests() (map[string]string, error) {
 		err = peer.Do(ctx, "GET", "/v1/sync/shared", nil, &sh)
 		cancel()
 		c.val = SectionDigests(sh.Sections)
+		c.ver = PeerVersion{Protocol: sh.PairProtocol, Dmzd: sh.DmzdVersion}
 	}
 	c.at, c.err = time.Now(), err
-	return c.val, c.err
+	return c.val, c.ver, c.err
 }
 
 // syncRule is the drift and failing-sync alarms of an HA node (Q-HA-12): AL-HA-15 for a shared section that differs from the peer's, AL-HA-16 for a sync that failed.
@@ -96,8 +105,13 @@ func (s *Service) syncRule() alerts.Rule {
 		var out []alerts.Cond
 		if m.Admin != nil && m.Admin.PeerAPI != nil {
 			if sh, err := s.SharedNow(); err == nil {
-				peer, perr := s.peerSectionDigests()
-				out = append(out, alerts.HADriftConds(SectionDigests(sh.Sections), peer, perr, off.Off)...)
+				peer, pv, perr := s.peerSectionDigests()
+				// R-HA-30: while the nodes run different builds the drift alarm is held back (the plan hash carries the version), and a pair outside the window is AL-HA-16
+				differ := perr == nil && pairing.VersionsDiffer(s.Version, s.pairProtocol(), pv.Dmzd, pv.Protocol)
+				out = append(out, alerts.HADriftConds(SectionDigests(sh.Sections), peer, perr, off.Off, differ)...)
+				if perr == nil {
+					out = append(out, alerts.PairSkewConds(s.pairProtocol(), pv.Protocol, off.Off)...)
+				}
 			}
 		}
 		res, _ := ReadSyncResults()

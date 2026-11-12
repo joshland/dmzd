@@ -17,6 +17,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
+	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
 // The fixture is the vip-ha example (HA on, a static WAN) with two site tunnels appended, so the key checks have something to read. The tests
@@ -376,7 +377,9 @@ func sharedOfFile(t *testing.T, path, section, text string) func() (api.Shared, 
 	if section != "" {
 		sec[section] = text
 	}
-	return func() (api.Shared, error) { return api.Shared{Sections: sec}, nil }
+	return func() (api.Shared, error) {
+		return api.Shared{Sections: sec, PairProtocol: pairing.ProtocolVersion, DmzdVersion: version.Version}, nil
+	}
 }
 
 // Q-HA-12: a shared section that differs from the peer's is AL-HA-15 (defect); equal is ok; an unreachable peer is a warning; while sync is switched off a difference is shown as

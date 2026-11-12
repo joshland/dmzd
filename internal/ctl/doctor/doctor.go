@@ -356,6 +356,17 @@ func checkPeerDrift(env Env) []Finding {
 	peer, err := env.PeerShared()
 	if err != nil {
 		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot compare the shared sections with the peer: " + err.Error()})
+	} else if werr := pairing.CheckWindow(pairing.ProtocolVersion, peer.PairProtocol); werr != nil && !hold.Off {
+		// R-HA-30: outside the N/N-1 window nothing is synced and nothing is compared (AL-HA-16)
+		out = append(out, Finding{Check: "ha.version", Level: Defect, Alert: "AL-HA-16", Text: werr.Error()})
+	} else if pairing.VersionsDiffer(version.Version, pairing.ProtocolVersion, peer.DmzdVersion, peer.PairProtocol) {
+		// R-HA-30, Q-HA-19: a rolling upgrade is in progress; the plan hash carries the version, so a difference is expected and AL-HA-15 is held back
+		out = append(out, Finding{Check: "ha.drift", Level: OK, Text: "held back: the nodes run different versions (this node " + version.Version + ", the peer " + func() string {
+			if peer.DmzdVersion == "" {
+				return "older than the pair protocol"
+			}
+			return peer.DmzdVersion
+		}() + "), an upgrade is in progress; the shared sections are compared again when both run the same version"})
 	} else if b, rerr := os.ReadFile(env.ConfigPath); rerr != nil {
 		out = append(out, Finding{Check: "ha.drift", Level: Warn, Text: "cannot read the local config: " + rerr.Error()})
 	} else if sec, serr := api.SharedSectionsOf(b); serr != nil {

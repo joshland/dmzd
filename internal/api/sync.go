@@ -16,11 +16,13 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
@@ -38,6 +40,7 @@ type PeerClient struct {
 	Token      string
 	CertSHA256 string
 	HTTP       *http.Client // nil: a pinning client is made
+	Protocol   int          // the pair protocol version sent in X-DMZ-Pair; 0: this build's (R-HA-30)
 }
 
 func (c *PeerClient) client() *http.Client {
@@ -71,6 +74,11 @@ func (c *PeerClient) Do(ctx context.Context, method, path string, in, out any) e
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
+	pv := c.Protocol
+	if pv == 0 {
+		pv = pairing.ProtocolVersion
+	}
+	req.Header.Set(pairing.ProtocolHeader, strconv.Itoa(pv))
 	resp, err := c.client().Do(req)
 	if err != nil {
 		return fmt.Errorf("the peer is unreachable: %w", err)
@@ -126,6 +134,9 @@ type Shared struct {
 	Sections map[string]string `json:"sections"`
 	Zones    ZoneSet           `json:"zones,omitempty"` // Q-HA-11: the shared keys of each lan[] zone
 	Digest   string            `json:"digest"`
+	// R-HA-30: what this node is, so the peer can check the window and hold the drift alarm back. A node that predates R-HA-30 sends neither (0 and "").
+	PairProtocol int    `json:"pair_protocol"`
+	DmzdVersion  string `json:"dmzd_version,omitempty"`
 }
 
 // SectionDigests is the SHA-256 (hex) of each shared section's text, by section name: what the drift alarm and the doctor compare (Q-HA-12).
@@ -192,7 +203,21 @@ func (s *Service) SharedNow() (*Shared, error) {
 		return nil, err
 	}
 	d, err := sharedDigest(sec, zs)
-	return &Shared{Sections: sec, Zones: zs, Digest: d}, err
+	return &Shared{Sections: sec, Zones: zs, Digest: d, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version}, err
+}
+
+// pairProtocol is this node's pair protocol version (R-HA-30); the field lets a test play another version.
+func (s *Service) pairProtocol() int {
+	if s.PairProtocol != 0 {
+		return s.PairProtocol
+	}
+	return pairing.ProtocolVersion
+}
+
+// CheckPeerProtocol is nil when the sender's pair protocol version (the X-DMZ-Pair header; absent means 0, a node that predates R-HA-30) is inside the window of this node's.
+func (s *Service) CheckPeerProtocol(r *http.Request) error {
+	pv, _ := strconv.Atoi(r.Header.Get(pairing.ProtocolHeader))
+	return pairing.CheckWindow(s.pairProtocol(), pv)
 }
 
 // SyncRequest is the body of the peer-facing calls: the sections to take over.
@@ -307,6 +332,9 @@ func (s *Service) push(ctx context.Context, windowMinutes int) (*PushResult, err
 	}
 	var theirs Shared
 	if err := pc.Do(ctx, "GET", "/v1/sync/shared", nil, &theirs); err != nil {
+		return nil, err
+	}
+	if err := pairing.CheckWindow(loc.PairProtocol, theirs.PairProtocol); err != nil { // R-HA-30: outside N/N-1 nothing is planned, applied or confirmed
 		return nil, err
 	}
 	if theirs.Digest == loc.Digest {
