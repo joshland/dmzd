@@ -73,6 +73,24 @@ jobs:
       - name: python tests (workflow, release and rig-tooling unit tests)
         run: packaging/ci/regress.sh python
 
+  validators:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+      options: --cap-add=NET_ADMIN
+    timeout-minutes: 20
+    # A-4a: every golden file goes through the validator its plan names (nft -c, kea-dhcp4 -t, keepalived -t, bird -p, dnsdist --check-config, kresctl validate).
+    # Not in `summary` yet: promote it once a run is green on the runner (nft -c needs CAP_NET_ADMIN and the host's netfilter modules).
+    continue-on-error: true
+    env:
+      DMZD_CI_NATIVE: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: the validators of the rendered files, over every golden example
+        run: packaging/ci/regress.sh validators
+
   vuln:
     runs-on: docker
     container:

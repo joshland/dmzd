@@ -236,7 +236,7 @@ It never fails and never reports a change.
 9. `dns` with `dns_enabled`: flush again (no effect as built: step 7 already flushed); then free port 53 (R-APPLY-39).
 10. converge C's services (R-APPLY-32).
 
-**R-APPLY-25** (built) Installing a file:
+**R-APPLY-25** (built; TestGoldenValidators_RAPPLY25 runs each of these validators over every golden file in CI, job `validators`) Installing a file:
 - the file is changed when its content, mode, owner or group differ from the plan (owner and group only with `dmz_set_owner`); an unchanged
   file is not touched and notifies nothing.
 - a changed file is written to a temporary file in the target directory and renamed over the target (atomic); no backup copy is kept (SR-021).

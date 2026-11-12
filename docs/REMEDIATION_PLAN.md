@@ -246,7 +246,7 @@ Recorded so they are not raised again without new reasons:
 | S-14 | Phase 1 | part done: every action pinned by commit SHA and the Arch image dated (`archlinux:base-20261101.0.620205`), enforced by `PinTests` in `tests/test_ci_workflows.py` (runs in `make check`); left (infrastructure, the owner): release jobs on their own ephemeral runner label, package signing (FORGEJO-SETUP §8). `pacman -Syu` stays, because Arch keeps only current packages |
 | S-9 | Phase 1 | open |
 | A-7 | Phase 1 | part done: Kea client and lease model moved to `internal/kea`, `TestLayers_RA7_NoDaemonPackageImportsACommandPackage`; left: `internal/paths` root as a value, the stub packages, the shim comments |
-| A-4a | Phase 1 | open |
+| A-4a | Phase 1 | built: `TestGoldenValidators_RAPPLY25` and the CI job `validators` (report-only until a run is green on the runner, then it joins `summary`) |
 | A-4b | Phase 1 | part done: `internal/fuzzchain` (`FuzzChain` parse→validate→resolve→render, `FuzzLeaseEnv`), seeded from the examples and golden_errors, 45 s with no crasher; left: the targets for `pyyaml.Dump`, the enrolment blob and the sync frame, and a CI step (1 min each, longer nightly) |
 | A-8: a golden update path (`make golden-update`: the harness writes `reference/golden/` from the renderer) and the backfill checks of docs/GOLDEN-CHANGES.md | Phase 1, first (CLAUDE.md "Changing the goldens", 2026-11-10) | built (make golden-update; a clean tree stays clean) |
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
