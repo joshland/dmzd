@@ -25,7 +25,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
-ReadOnlyPaths=/boot /efi
+ReadOnlyPaths=-/boot -/efi
 
 [Install]
 WantedBy=multi-user.target
