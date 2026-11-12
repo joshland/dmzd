@@ -60,12 +60,8 @@ func checkHALink(cfg dict) []string {
 		err("ha.link.vlan", "must be an integer 1-4094 (Q-HA-9)")
 	}
 	if has(l, "overlay") {
-		switch {
-		case !isBool(get(l, "overlay")):
-			err("ha.link.overlay", "must be true or false (Q-HA-9)")
-		case !linklocal:
-			err("ha.link.overlay", "only with mode 'linklocal' (Q-HA-9)")
-		}
+		// Q-HA-14 (2026-11-12): the opt-out is removed, with no deprecation; the overlay is part of every pair (R-SW-39).
+		err("ha.link.overlay", "this key is gone: the overlay is part of every HA pair and cannot be turned off (Q-HA-14, R-SW-39); remove it")
 	}
 	if has(l, "heartbeat_interfaces") {
 		hb, ok := get(l, "heartbeat_interfaces").([]any)

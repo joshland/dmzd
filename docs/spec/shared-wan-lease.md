@@ -107,7 +107,7 @@ the code, not tested); the rig phase L ran on one Proxmox host (docs/TESTING.md)
 TestHaLinkLocalNetworkd_QHA9; rig L7; Q-HA-9, Q-HA-10, Q-CFG-4) **Config** (schema 2 only): `ha.link: {mode: v4 | linklocal, kind: dedicated | vlan, vlan, heartbeat_interfaces: [...], overlay: bool}`
 and `ha.peer_key`. Errors: `ha.link: needs schema_version: 2 (Q-HA-9)`, `ha.link: must be a mapping`, `ha.link.<k>: unknown key`, `ha.link.mode: must be 'v4' or 'linklocal' (Q-HA-9)`,
 `ha.link.mode: 'linklocal' needs ha.enabled: true (Q-HA-9)`, `ha.link.kind: must be 'dedicated' or 'vlan' (Q-HA-9)`, `ha.link.vlan: required when kind is 'vlan' (Q-HA-9)`, `ha.link.vlan: only
-with kind 'vlan' (Q-HA-9)`, `ha.link.vlan: must be an integer 1-4094 (Q-HA-9)`, `ha.link.overlay: must be true or false (Q-HA-9)`, `ha.link.overlay: only with mode 'linklocal' (Q-HA-9)`,
+with kind 'vlan' (Q-HA-9)`, `ha.link.vlan: must be an integer 1-4094 (Q-HA-9)`, `ha.link.overlay: this key is gone (Q-HA-14)`,
 `ha.link.heartbeat_interfaces: must be a list of interface names`, `ha.link.heartbeat_interfaces: only with mode 'linklocal' (Q-HA-9)`, `ha.link.heartbeat_interfaces[i]: unknown interface
 '<n>' (Q-HA-9)`; `ha.peer_key: needs schema_version: 2 (Q-HA-10)`, `ha.peer_key: only with ha.link.mode 'linklocal' (Q-HA-10)`, `ha.peer_key: must be the peer's pair public key: 44 characters
 of base64 (32 bytes); ...`. `mode: v4` (the default) is today's behaviour. With `linklocal` the model adds the HA interface's IPv6 sysctls (`disable_ipv6` 0, `accept_ra` 0, `forwarding` 0,
@@ -140,8 +140,8 @@ re-pair is `dmzctl ha pair`, an admin decision)` for every refused hello. Key st
 `silent` (pinned, no key seen yet). Only `pinned` allows key-bearing state (the overlay, R-SW-39).
 **Rig proof pending** for pairing protocol 2: block L2 (`dmzctl ha pair --yes` on both nodes, the same code) has not run on the new build.
 
-**R-SW-39** (built, gap; TestLinkOverlay_QHA9_Golden, TestLinkOverlay_QHA9_InnerULAByRole, TestLinkOverlay_QHA9_NotCreatedUnpinnedOrOptedOut, TestAttach_QHA10_OnlyAPinnedPeerWithAnLLAddressActivates;
-rig L8; Q-HA-9, Q-HA-10) **The overlay over link-local.** In the link-local mode with `ha.link.overlay` not `false`, and only when this node has its pair key and a stored pin that carries the
+**R-SW-39** (built, gap; TestLinkOverlay_QHA9_Golden, TestLinkOverlay_QHA9_InnerULAByRole, TestLinkOverlay_QHA9_NotCreatedUnpinned, TestAttach_QHA10_OnlyAPinnedPeerWithAnLLAddressActivates;
+rig L8; Q-HA-9, Q-HA-10) **The overlay over link-local.** In the link-local mode, and only when this node has its pair key and a stored pin that carries the
 peer's link-local address and matches the effective pin (`ha.peer_key` when set, else the stored one), the render shall add the WireGuard interface `wgha0` (networkd
 `07-dmz-wgha.netdev`, `27-dmz-wgha.network`): this node's pair key as the WireGuard key (copied by the apply to `/etc/dmz/ha/wgha0.key`, 0640, group systemd-network), the pin as the peer,
 UDP port **51910**, keepalive 5 s, `AllowedIPs` = the peer's inner address /128. The endpoint `[<peer fe80::>%<ha link>]:51910` is not in the netdev (networkd cannot resolve a scoped

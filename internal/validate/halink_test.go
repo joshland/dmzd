@@ -65,9 +65,9 @@ func TestHAPeerKey_QHA10(t *testing.T) {
 func TestHALink_QHA9_Overlay(t *testing.T) {
 	hdr := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n  link: "
 	for _, tc := range []struct{ name, doc, want string }{
-		{"opt out", hdr + "{mode: linklocal, overlay: false}\n", ""},
-		{"not a bool", hdr + "{mode: linklocal, overlay: 3}\n", "ha.link.overlay: must be true or false"},
-		{"v4 mode", hdr + "{mode: v4, overlay: true}\n", "ha.link.overlay: only with mode 'linklocal'"},
+		{"false refused", hdr + "{mode: linklocal, overlay: false}\n", "ha.link.overlay: this key is gone"},
+		{"true refused", hdr + "{mode: linklocal, overlay: true}\n", "ha.link.overlay: this key is gone"},
+		{"v4 mode refused", hdr + "{mode: v4, overlay: true}\n", "ha.link.overlay: this key is gone"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc, err := config.Parse([]byte(tc.doc))
