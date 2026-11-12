@@ -2,7 +2,7 @@
 
 What runs, when, and where. The one-time Forgejo settings the workflows need are in [FORGEJO-SETUP.md](FORGEJO-SETUP.md); cutting a release is in [RELEASING.md](RELEASING.md).
 
-All three workflows run on the `docker` runner label (the one `build-packages.yml` already uses). Each job that builds runs **inside** an Arch container (`container: archlinux:latest`), so nothing starts a
+All three workflows run on the `docker` runner label (the one `build-packages.yml` already uses). Each job that builds runs **inside** an Arch container (`container: archlinux:base-20261101.0.620205`), so nothing starts a
 nested docker: the label's default job container has no `docker` command (CI run 45 failed on exactly that). The first step of such a job installs nodejs (the JavaScript actions run in the container), git and
 the Go toolchain with pacman, then the checkout and a script from `packaging/ci/` run. The only job that needs a real Docker daemon is the optional `other-distros` one (fedora, ubuntu, debian, centos), which is
 on the `git-ci-0` label and is best effort. What each runner label can do is found by dispatching `runner-probe` (read-only). The workflows stay thin; the logic is in the scripts, which you can run by hand. **Nothing here uses a rig runner**: the rig workflows (`rig-*.yml`) are dispatch-only, run on
@@ -19,7 +19,7 @@ their own labels, and a unit test (`tests/test_ci_workflows.py`) fails if a CI w
 
 | Script | What |
 |---|---|
-| `regress.sh STEP` | `check`, `provider`, `freshness`, `vuln`, `python` or `all`, from the repository root. In CI the job is already in the Arch container and sets `DMZD_CI_NATIVE=1` (native); run by hand on a host with docker, it re-runs itself in `docker run archlinux:latest` |
+| `regress.sh STEP` | `check`, `provider`, `freshness`, `vuln`, `python` or `all`, from the repository root. In CI the job is already in the Arch container and sets `DMZD_CI_NATIVE=1` (native); run by hand on a host with docker, it re-runs itself in `docker run archlinux:base-20261101.0.620205` |
 | `build-arch.sh OUT` | the Arch packages inside an Arch container, as a build user (`makepkg` refuses root); the Dockerfile's recipe without nested docker |
 | `gather.sh ARTIFACTS OUT` | collects the packages and tarballs from the downloaded artifacts and writes `SHA256SUMS` (sorted, checkable) |
 | `check-tag.sh TAG [--git]` | the tag must be `v` + the source version (`v1.13.0` or `v1.13.0-rc1`); `--git` adds a clean tree and tag = HEAD |
@@ -32,7 +32,7 @@ with the same name and a different size is refused unless `REPLACE_ASSETS=1` (th
 ## Run a step by hand
 
     packaging/ci/regress.sh check                    # on a host with docker: runs itself in an Arch container
-    docker run --rm -e DMZD_CI_NATIVE=1 -v "$PWD:/src" -w /src archlinux:latest sh packaging/ci/regress.sh check     # the same, spelled out
+    docker run --rm -e DMZD_CI_NATIVE=1 -v "$PWD:/src" -w /src archlinux:base-20261101.0.620205 sh packaging/ci/regress.sh check     # the same, spelled out
     packaging/ci/check-tag.sh v1.13.0
     GITHUB_REPOSITORY=Firewallers/dmzd packaging/ci/release.sh --dry-run draft v1.13.0 dist-files     # no token needed: prints what it would do
 

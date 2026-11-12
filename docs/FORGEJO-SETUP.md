@@ -17,8 +17,8 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 ## 2. Runners and labels
 
 - **What / why:** the workflows use the labels `docker` (`ci`, `release`, `publish`, same as `build-packages.yml`) and `git-ci-0` (`packages.yml`, and the one best-effort job of `release` that builds the
-  other distributions' packages). **The `docker` label's jobs need no docker CLI and no socket**: they run inside `container: archlinux:latest` (CI run 45 showed the label's default job container,
-  `node:22-bookworm`, has no `docker` command). What they do need: the runner can start a job container from `archlinux:latest` (a Docker daemon on the runner host, which it already has), the container
+  other distributions' packages). **The `docker` label's jobs need no docker CLI and no socket**: they run inside `container: archlinux:base-20261101.0.620205` (CI run 45 showed the label's default job container,
+  `node:22-bookworm`, has no `docker` command). What they do need: the runner can start a job container from `archlinux:base-20261101.0.620205` (a Docker daemon on the runner host, which it already has), the container
   reaches the Arch mirrors, and `pacman` works in it (the first step installs nodejs for the JavaScript actions, git and the Go toolchain). Only the **other distributions' packages**
   (`packaging/build.sh` builds images) need a real Docker daemon and CLI in the job: that job is on `git-ci-0` and is optional.
 - **Where:** a runner is registered with a token from Site Administration > Actions > Runners (instance), or the org's Settings > Actions > Runners, or the repo's. Labels are given at
@@ -38,7 +38,7 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
   |---|---|
   | `docker-label` | the default job container of the `docker` label. `no docker CLI` is expected and fine. `no node` would also be fine here. `ACTIONS_CACHE_URL` set means the cache server may be reachable (then `actions/cache` can be added to `ci.yml`) |
   | `docker-arch` | what `ci.yml` does first. `ok: pacman works in the container` and a `go version`, `node --version` and `git --version` line mean `ci`, `release` (gate, arch, binaries, draft) and `publish` will run. A `FAILED: pacman` block is the reason otherwise (network, sandbox). `cannot create or use a build user` would break the Arch package build. The `proxy.golang.org` and `vuln.go.dev` lines say whether Go modules and the report-only vuln job can fetch |
-  | `git-ci-0` | the label of the `other-distros` job. `docker client` and `server` lines and a successful `pull archlinux:latest` mean `packaging/build.sh` can build the other packages there. `no docker CLI` or a missing socket means that job cannot work: drop it from `release.yml` (the draft does not depend on it) or fix the runner. `no node` means `actions/upload-artifact` cannot run there, so even a good build loses its packages: say so and the job will be changed to attach them another way |
+  | `git-ci-0` | the label of the `other-distros` job. `docker client` and `server` lines and a successful `pull archlinux:base-20261101.0.620205` mean `packaging/build.sh` can build the other packages there. `no docker CLI` or a missing socket means that job cannot work: drop it from `release.yml` (the draft does not depend on it) or fix the runner. `no node` means `actions/upload-artifact` cannot run there, so even a good build loses its packages: say so and the job will be changed to attach them another way |
 
   A job that never leaves "Waiting for a runner" has no runner for its label: that is the answer for `git-ci-0` if it happens (cancel the run).
 - **The rig runners are separate.** Labels `hosta`, `hostb`, `hostc`, `cli1`, `cli2`, `cliw` and the `sa-*` ones belong to the rig; the rig workflows use the concurrency group `rig` and are dispatch-only.
@@ -155,7 +155,7 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 - the Arch registry's upload URL (`ARCH_UPLOAD_URL`), whether it needs the package signature uploaded too, and where the repository key is served;
 - the status-check names for branch protection;
 - the app.ini key names for package and attachment limits and for artifact retention;
-- that `container: image: archlinux:latest` is honoured on the `docker` label (the runner log of a job shows `Start image=archlinux:latest`; run 45 showed `Start image=node:22-bookworm` for a job without it), that `pacman -Syu` works inside it
+- that `container: image: archlinux:base-20261101.0.620205` is honoured on the `docker` label (the runner log of a job shows `Start image=archlinux:latest`; run 45 showed `Start image=node:22-bookworm` for a job without it), that `pacman -Syu` works inside it
   on this host (the probe's `docker-arch` job), and that `actions/checkout`, `upload-artifact@v3` and `download-artifact@v3` run in it once nodejs is installed;
 - that the runner's cache server is reachable (no `actions/cache` is used until the probe says so, so each job downloads the Go modules again: a minute or two per job);
 - whether `git-ci-0` is a host runner with a Docker daemon and whether it has node (the probe's `git-ci-0` job);
@@ -165,9 +165,9 @@ Names used below: org `Firewallers`, repo `Firewallers/dmzd`, token secret `DMZD
 
 | Question | Answer |
 |---|---|
-| Does `container: image: archlinux:latest` work on the `docker` label? | Yes. `ci.yml` run 47: all six jobs green (check, provider, freshness, python, vuln, summary). `pacman -Syu` works in the container; JavaScript actions run once nodejs is installed. |
+| Does `container: image: archlinux:base-20261101.0.620205` work on the `docker` label? | Yes. `ci.yml` run 47: all six jobs green (check, provider, freshness, python, vuln, summary). `pacman -Syu` works in the container; JavaScript actions run once nodejs is installed. |
 | Does a job on the `docker` label have a docker CLI or socket? | No (`node:22-bookworm`, root, no `/var/run/docker.sock`). Do not call `docker` from jobs on this label. |
 | Network from the Arch container | proxy.golang.org and vuln.go.dev answer (200). `make vuln` works. |
-| Is `git-ci-0` a host runner with Docker? | Yes: user `forgejo-runner` in the `docker` group, Docker 29.9.2 client and server, can pull `archlinux:latest` in about 11 s, 4 CPUs, 16 GB, 26 GB free. It has no node (JavaScript actions cannot run there: use plain `git fetch`, as `release.yml` does) and no Go. |
+| Is `git-ci-0` a host runner with Docker? | Yes: user `forgejo-runner` in the `docker` group, Docker 29.9.2 client and server, can pull `archlinux:base-20261101.0.620205` in about 11 s, 4 CPUs, 16 GB, 26 GB free. It has no node (JavaScript actions cannot run there: use plain `git fetch`, as `release.yml` does) and no Go. |
 | Cache server for `actions/cache` | `ACTIONS_CACHE_URL` is set on the runner (not yet used by our workflows). |
 | `release: published` event delivery, Arch registry upload path, attachment limits | Still unverified: needs the release smoke test below. |

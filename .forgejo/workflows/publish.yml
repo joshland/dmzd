@@ -1,7 +1,7 @@
 # Publish: when the owner publishes the draft release, copy its files into the Firewallers package registries (Arch and generic) and print the
 # install and download lines. Whether this Forgejo delivers the `release: published` event to Actions is UNVERIFIED (docs/FORGEJO-SETUP.md has the
 # check); if it does not, run this workflow by hand (Actions > publish > Run workflow, with the tag): the steps are the same.
-# The job runs INSIDE an Arch container (`container: archlinux:latest`): the job container of the `docker` label has no docker CLI (CI run 45).
+# The job runs INSIDE an Arch container (`container: archlinux:base-20261101.0.620205`): the job container of the `docker` label has no docker CLI (CI run 45).
 name: publish
 on:
   release:
@@ -18,7 +18,7 @@ jobs:
   registries:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     timeout-minutes: 30
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, python and curl for release.sh)
         run: pacman -Syu --noconfirm --needed nodejs git python curl
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name }}
       - name: download the release files, verify SHA256SUMS, fill both registries, print the summary

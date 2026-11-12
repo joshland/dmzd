@@ -2,7 +2,7 @@
 # outside the throw-away containers. Run it once after changing a runner and read the three jobs' logs (docs/FORGEJO-SETUP.md, "Runner probe").
 # Each job prints, whatever fails (the jobs never exit non-zero because of a missing tool; a missing tool is the answer):
 #   image/OS, user, node, docker client and daemon, /var/run/docker.sock, go, free disk and memory, and (where there is a docker daemon) whether
-#   archlinux:latest can be pulled. `docker-arch` additionally tries what ci.yml does first: pacman -Syu with nodejs, git and the Go toolchain, a build
+#   archlinux:base-20261101.0.620205 can be pulled. `docker-arch` additionally tries what ci.yml does first: pacman -Syu with nodejs, git and the Go toolchain, a build
 #   user (makepkg refuses root), and the runner's cache server variable. No rig label is used.
 name: runner-probe
 on:
@@ -24,9 +24,9 @@ jobs:
           if command -v docker >/dev/null 2>&1; then
             docker version --format 'client {{.Client.Version}}  server {{.Server.Version}}' 2>&1 | head -3
             docker info --format 'storage {{.Driver}}  root {{.DockerRootDir}}  cpus {{.NCPU}}  mem {{.MemTotal}}' 2>&1 | head -3
-            echo "== pull archlinux:latest"; docker pull -q archlinux:latest 2>&1 | tail -2
+            echo "== pull archlinux:base-20261101.0.620205"; docker pull -q archlinux:base-20261101.0.620205 2>&1 | tail -2
           else
-            echo "no docker client: jobs here cannot run docker run (ci, release and publish do not need it: they use container: archlinux:latest)"
+            echo "no docker client: jobs here cannot run docker run (ci, release and publish do not need it: they use container: archlinux:base-20261101.0.620205)"
           fi
           echo "== go"; command -v go && go version || echo "no go"
           echo "== disk"; df -h / "$PWD" 2>&1 | head -4
@@ -38,7 +38,7 @@ jobs:
   docker-arch:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     continue-on-error: true
     timeout-minutes: 20
     steps:
@@ -84,7 +84,7 @@ jobs:
           if command -v docker >/dev/null 2>&1; then
             docker version --format 'client {{.Client.Version}}  server {{.Server.Version}}' 2>&1 | head -3
             docker info --format 'storage {{.Driver}}  root {{.DockerRootDir}}  cpus {{.NCPU}}  mem {{.MemTotal}}' 2>&1 | head -3
-            echo "== pull archlinux:latest"; docker pull -q archlinux:latest 2>&1 | tail -2
+            echo "== pull archlinux:base-20261101.0.620205"; docker pull -q archlinux:base-20261101.0.620205 2>&1 | tail -2
           fi
           echo "== go"; command -v go && go version || echo "no go"
           echo "== disk"; df -h / "$PWD" 2>&1 | head -4

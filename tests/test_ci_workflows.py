@@ -15,6 +15,7 @@ CI = os.path.join(ROOT, "packaging", "ci")
 FAKE = os.path.join(ROOT, "tests", "ci_fake_curl.py")
 NEW = ("ci", "release", "publish")
 RIG_LABELS = {"hosta", "hostb", "hostc", "cli1", "cli2", "cliw", "sa-a", "sa-b", "sa-cli", "sa-isp"}
+ARCH_IMAGE = "archlinux:base-20261101.0.620205"   # a dated image, not `latest` (S-14); move it forward on purpose, in one commit
 TOKEN = "s3cr3t-token-value-0123456789"
 
 
@@ -120,7 +121,7 @@ class Workflows(unittest.TestCase):
             for name in jobs:
                 job = d[name]
                 self.assertEqual(job["runs-on"], "docker", f"{n}/{name}")
-                self.assertEqual(job["container"]["image"], "archlinux:latest", f"{n}/{name}")
+                self.assertEqual(job["container"]["image"], ARCH_IMAGE, f"{n}/{name}")
                 first = job["steps"][0]["run"]
                 self.assertIn("pacman -Syu --noconfirm --needed", first, f"{n}/{name}")
                 self.assertIn("nodejs", first, f"{n}/{name}: the JavaScript actions need node in the container")
@@ -222,7 +223,7 @@ class RunnerProbe(unittest.TestCase):
             self.assertNotIn(word, t)
         for name, job in d["jobs"].items():
             self.assertTrue(job["continue-on-error"], name)         # one failing label must not hide the other
-        self.assertEqual(d["jobs"]["docker-arch"]["container"]["image"], "archlinux:latest")
+        self.assertEqual(d["jobs"]["docker-arch"]["container"]["image"], ARCH_IMAGE)
 
     def test_every_probe_step_is_valid_shell_and_never_fails_on_a_missing_tool(self):
         for name, job in load("runner-probe")["jobs"].items():
@@ -537,6 +538,21 @@ class ReleaseScript(unittest.TestCase):
         self.assertIn("[firewallers]", r.stdout)
         self.assertIn("Server = http://fake.invalid/api/packages/Firewallers/arch/dmzd/$arch", r.stdout)
         self.assertIn("curl -LO http://fake.invalid/Firewallers/dmzd/releases/download/v1.13.0/dmzd-1.13.0-linux-amd64.tar.gz", r.stdout)
+
+
+
+class PinTests(unittest.TestCase):
+    """S-14: every action is pinned by a full commit SHA and no workflow uses a floating `latest` image."""
+
+    def test_actions_are_pinned_by_sha_and_images_are_dated(self):
+        import re
+        for f in sorted(glob.glob(os.path.join(WF, "*.yml"))):
+            text = open(f).read()
+            for m in re.finditer(r"^\s*-?\s*uses:\s*(\S+)", text, re.M):
+                ref = m.group(1)
+                self.assertRegex(ref, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", f"{os.path.basename(f)}: {ref} is not pinned by commit SHA")
+            for m in re.finditer(r"(?:image:|docker run\b.*?)\s*(\S*:latest)\b", text):
+                self.fail(f"{os.path.basename(f)}: floating image {m.group(1)}")
 
 
 if __name__ == "__main__":

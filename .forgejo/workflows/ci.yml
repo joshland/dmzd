@@ -1,6 +1,6 @@
 # Regression CI: runs on every push to master, every pull request and by hand, on the `docker` runner label (the one build-packages uses).
 # It never touches the rig: the rig workflows (rig-*.yml) are dispatch-only, run on other runners, and nothing here may use their labels.
-# Each job runs INSIDE an Arch container (`container: archlinux:latest`), so no nested docker is needed: the job container of the `docker` label has no
+# Each job runs INSIDE an Arch container (`container: archlinux:base-20261101.0.620205`), so no nested docker is needed: the job container of the `docker` label has no
 # docker CLI (run 45: `docker: command not found`). The first step installs nodejs (the JavaScript actions, checkout and artifacts, run in the container)
 # and the toolchain; the steps themselves live in packaging/ci/regress.sh and DMZD_CI_NATIVE=1 tells it it is already in the container.
 # No Go module or build cache: actions/cache needs the runner's cache server, which docs/FORGEJO-SETUP.md lists as unverified; each job downloads the
@@ -18,56 +18,56 @@ jobs:
   check:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     timeout-minutes: 30
     env:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: gofmt, vet, staticcheck, tests with -race
         run: packaging/ci/regress.sh check
 
   provider:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     timeout-minutes: 20
     env:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: the Terraform provider (vet, tests)
         run: packaging/ci/regress.sh provider
 
   freshness:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     timeout-minutes: 15
     env:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: generated files are current (docs/TEST-MAP.md, the rig workflows)
         run: packaging/ci/regress.sh freshness
 
   python:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     timeout-minutes: 15
     env:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # tests/test_rig_dmzd.py and two tests of tests/test_rig_suite.py need a built dmzctl under /var/lib/dmz-rig and the formula's `dmz` module;
       # a clean container has neither (they fail the same way on a clean checkout), so regress.sh skips exactly those, with the reason in the script.
       - name: python tests (workflow, release and rig-tooling unit tests)
@@ -76,7 +76,7 @@ jobs:
   vuln:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     timeout-minutes: 15
     # report-only: govulncheck fetches its database from vuln.go.dev, so a network failure there must not fail the build. A finding is still visible in the log.
     continue-on-error: true
@@ -85,7 +85,7 @@ jobs:
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: govulncheck (report only)
         run: packaging/ci/regress.sh vuln
 

@@ -2,7 +2,7 @@
 # Nothing is public until the owner clicks Publish (docs/RELEASING.md); publishing starts publish.yml, which fills the package registries.
 # Needs the org secret DMZD_RELEASE_TOKEN (write:repository; docs/FORGEJO-SETUP.md). Runs on the `docker` runner label (and `git-ci-0` for the other
 # distributions' packages); never on a rig runner.
-# Every job that builds runs INSIDE an Arch container (`container: archlinux:latest`): the job container of the `docker` label has no docker CLI (CI run
+# Every job that builds runs INSIDE an Arch container (`container: archlinux:base-20261101.0.620205`): the job container of the `docker` label has no docker CLI (CI run
 # 45), so nothing here starts a nested docker. The first step installs nodejs for the JavaScript actions and the toolchain. makepkg refuses root, so the
 # Arch packages are built by packaging/ci/build-arch.sh, which uses a build user.
 name: release
@@ -24,7 +24,7 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
@@ -34,7 +34,7 @@ jobs:
   gate:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     needs: verify
     timeout-minutes: 45
     env:
@@ -42,7 +42,7 @@ jobs:
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: the regression suite as the gate (check, provider, freshness, python tests)
@@ -51,18 +51,18 @@ jobs:
   arch:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     needs: verify
     timeout-minutes: 60
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the toolchain makepkg needs)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go python
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: build the Arch packages (dmzd, dmzd-features, terraform-provider-dmz) as a build user
         run: packaging/ci/build-arch.sh dist/arch
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: pkg-arch
           path: dist/arch/
@@ -70,7 +70,7 @@ jobs:
   binaries:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     needs: verify
     timeout-minutes: 30
     env:
@@ -78,14 +78,14 @@ jobs:
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: static linux amd64 and arm64 tarballs, the Terraform provider
         run: |
           git config --global --add safe.directory "$PWD"
           packaging/ci/build-binaries.sh "${TAG#v}" dist/bin
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: pkg-binaries
           path: dist/bin/
@@ -115,7 +115,7 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: build the packages
         run: cd src && OUT=$PWD/dist packaging/build.sh "$DISTRO"
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: pkg-${{ matrix.distro }}
           path: src/dist/${{ matrix.distro }}/
@@ -123,7 +123,7 @@ jobs:
   draft:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     # NOT on other-distros: the draft is made from the Arch packages and the tarballs whether the other distributions built or not.
     needs: [verify, gate, arch, binaries]
     timeout-minutes: 30
@@ -134,11 +134,11 @@ jobs:
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, python and curl for release.sh)
         run: pacman -Syu --noconfirm --needed nodejs git python curl
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
         with:
           path: artifacts
       - name: gather the files and write SHA256SUMS
@@ -155,7 +155,7 @@ jobs:
   draft-more:
     runs-on: docker
     container:
-      image: archlinux:latest
+      image: archlinux:base-20261101.0.620205
     needs: [draft, other-distros]
     if: ${{ always() && needs.draft.result == 'success' && needs.other-distros.result == 'success' }}
     timeout-minutes: 30
@@ -167,11 +167,11 @@ jobs:
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, python and curl for release.sh)
         run: pacman -Syu --noconfirm --needed nodejs git python curl
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
         with:
           path: artifacts
       - name: gather every file and rewrite SHA256SUMS

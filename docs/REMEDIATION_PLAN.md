@@ -243,7 +243,8 @@ Recorded so they are not raised again without new reasons:
 | A-1 | Phase 0 | done in 1.33.0 (lock, durable state, pending refusal, the CLI through the daemon: Q-APPLY-10 = A); rig proof: run 194 (rollback timer, in-process path, 11 PASS 0 FAIL); a rig block for the daemon-path apply, confirm and rollback is still to write |
 | A-6 | Phase 0 | done (bullets 1 to 8); R-API, R-OVL, R-ALERT were written fresh from code and tests, review them |
 | S-12 | Phase 1 | done in 1.34.3 (R-API-7: DOM calls only, `app.js` and `style.css` as files, CSP without `'unsafe-inline'`; `TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode`) |
-| S-9, S-14 | Phase 1 | open |
+| S-14 | Phase 1 | part done: every action pinned by commit SHA and the Arch image dated (`archlinux:base-20261101.0.620205`), enforced by `PinTests` in `tests/test_ci_workflows.py` (runs in `make check`); left (infrastructure, the owner): release jobs on their own ephemeral runner label, package signing (FORGEJO-SETUP §8). `pacman -Syu` stays, because Arch keeps only current packages |
+| S-9 | Phase 1 | open |
 | A-7 | Phase 1 | part done: Kea client and lease model moved to `internal/kea`, `TestLayers_RA7_NoDaemonPackageImportsACommandPackage`; left: `internal/paths` root as a value, the stub packages, the shim comments |
 | A-4a | Phase 1 | open |
 | A-4b | Phase 1 | part done: `internal/fuzzchain` (`FuzzChain` parse→validate→resolve→render, `FuzzLeaseEnv`), seeded from the examples and golden_errors, 45 s with no crasher; left: the targets for `pyyaml.Dump`, the enrolment blob and the sync frame, and a CI step (1 min each, longer nightly) |
