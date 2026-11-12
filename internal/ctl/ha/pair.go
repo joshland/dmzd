@@ -58,15 +58,15 @@ func runPair(c *cli.Ctx, a *cli.Args) int {
 	switch {
 	case m.Ha == nil || !m.Ha.LinkLocal():
 		return c.Failf("ha pair is for link-local HA: set ha.link.mode: linklocal (Q-HA-9)")
-	case m.Ha.Shared == nil:
-		return c.Failf("link-local pairing needs ha.wan.shared: its sync key signs the hello (Q-HA-9)")
+	case m.Ha.SyncKeyFile == "":
+		return c.Failf("link-local pairing needs ha.sync_key_file: its key signs the hello (Q-HA-9, Q-HA-18)")
 	}
-	syncKey, kerr := secretfiles.Read(c.RP(m.Ha.Shared.SyncKeyFile), secretfiles.Policy{}) // R-SEC-16
+	syncKey, kerr := secretfiles.Read(c.RP(m.Ha.SyncKeyFile), secretfiles.Policy{}) // R-SEC-16
 	if kerr != nil && !errors.Is(kerr, os.ErrNotExist) && !strings.HasSuffix(kerr.Error(), " is empty") {
 		return c.Failf("%v", kerr)
 	}
 	if len(syncKey) < coreha.MinKey {
-		return c.Failf("%s is missing or shorter than %d bytes: bootstrap the pair first (dmzctl bootstrap)", m.Ha.Shared.SyncKeyFile, coreha.MinKey)
+		return c.Failf("%s is missing or shorter than %d bytes: bootstrap the pair first (dmzctl bootstrap)", m.Ha.SyncKeyFile, coreha.MinKey)
 	}
 	_, pub, created, err := pairing.LoadOrCreateKey(c.RP(paths.HAPairKey), PairRand)
 	if err != nil {

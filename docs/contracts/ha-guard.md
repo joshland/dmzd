@@ -1,4 +1,4 @@
-# Contract: the HA guard of a shared-WAN pair
+# Contract: the HA guard of an HA pair
 
 **Status:** built (11.10.1 to 11.10.8, carried over; R-SW-13, R-SW-15, R-SW-18, R-SW-22; dmzd's additions are named where they occur). Component spec:
 [../spec/shared-wan.md](../spec/shared-wan.md); the link-local frames and the planned lease are [ha-lease](ha-lease.md). Code: `internal/ha` (protocol and decisions), `internal/haguardd`
@@ -200,3 +200,27 @@ TestPeerRaw_R11_10_3, TestControlSocket_11_10_2, TestGuard_ControlTakebackStatus
 TestGuard_RSW15_PrunedOnLoadAndResetRemovesTheFile, TestGuard_CorruptStateFileIsIgnored, TestGuard_SaveFailureIsLoggedAndRetried, TestGuard_RSW5_HoldFileIsWrittenInPlaceAndRepaired,
 TestRun_RCLI36_SignalsReadyAndRebind, TestRun_RCLI36_StartupErrors, TestStatus_QHA9_RSW24_LLPathsOnlyInLinkLocalMode; goldens `gateway-ha-shared-wan*`
 (`wan.sh`, `dhcpcd-hook.sh`); rig W (SW1.status-text, SW6, SW9, SW10), L1.
+
+## 8. The guard in every pair (Q-HA-18, Q-HA-22; R-HA-33): what is built and what is planned
+
+The guard is the single HA authority in both modes. Built (1.34.10 and 1.34.11): the guard's configuration comes from the model of any HA pair, not only
+a shared-WAN one (`haguardd.BuildConfig`); a VIP pair names `ha.sync_key_file` and `ha.sync_port` (schema 2) and has the same sync channel, signed with
+the same key (3.1); its machine runs in mode `manual` (no takeback: keepalived's preempt and the verdict decide), without a witness; the peer's LAN address is
+pinged only when `ha.peer_lan` is set; `dmzctl ha pair` and the pairing hello use the key of any pair; `dmzctl bootstrap`, `--join` and the export carry it for
+a VIP pair as for a shared one. The Kea takeover gate (Q-HA-14 option (a)) is a library: `ha.KeaGate` (`Hold(bool)`), the verdict `ha.KeaGateWanted`
+(the standby holds Kea while a native path, the HA ping, a link-local path or the sync channel, hears the peer; the active node never holds; a dead peer releases in
+the same tick) and `haguardd.KeaSocketGate` (two commands on `/run/kea/kea4-ctrl-socket`, `{"result": 0}` expected).
+
+**Planned, not built:**
+- **Output to keepalived in VIP mode.** The seam is the files of 3.6: the guard already writes `ha.hold` for a shared pair, and keepalived's `track_file`/priority
+  would follow it in a VIP pair. It needs the keepalived render to read the file and the guard unit to be rendered for a VIP pair; both change the goldens of the six HA
+  examples, which move to schema 2 first (owner), so neither is done. The notify script and `ha.state` stay the VIP interface until then.
+- **A socket API in place of the flag files** (`ha.state`, `ha.maint`, `ha.hold`, `ha.guard`, `ha.garp`, `ha.pivot`, `ha.ack`; dnsnames reads them through inotify): not designed here.
+- **The Kea command.** `DefaultKeaGateCommands` (`ha-maintenance-start`/`-cancel`) is the first candidate; whether it holds a hot-standby server out of partner-down
+  in the needed direction is for rig phase L8 to show. Until then no daemon sets `Guard.KeaGate`.
+- **Damping and the limiter.** The libraries of `internal/ha/damp` (R-HA-25, R-HA-30) are not called by the guard in either mode.
+
+Failure behaviour added: the Kea control socket missing or refusing leaves the verdict unapplied and the guard repeats it every tick, logging `kea gate: cannot hold|release Kea`.
+
+Tests added: TestBuildConfig_QHA18_VipPairHasAGuard, TestGuard_QHA18_VipPairRunsTheMachine, TestSyncKey_QHA18_VipPairV2, TestKeaGateWanted_RHA33,
+TestKeaGate_RHA33_HoldsWhileTheNativePathLivesAndReleasesWhenItDies, TestKeaGate_RHA33_NilGateIsInert, TestKeaSocketGate_RHA33, TestKeaSocketGate_RHA33_RefusalAndListForm.

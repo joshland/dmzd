@@ -53,8 +53,8 @@ func runExport(c *cli.Ctx, a *cli.Args, mode string) int {
 	} else {
 		return c.Failf("bootstrap: the primary has no HA secret yet")
 	}
-	if m.Ha.Shared != nil && m.Ha.Shared.SyncKeyFile != "" {
-		if s, ok := read(c.RP(m.Ha.Shared.SyncKeyFile)); ok {
+	if m.Ha.SyncKeyFile != "" {
+		if s, ok := read(c.RP(m.Ha.SyncKeyFile)); ok {
 			files["sync"] = s
 		}
 	}

@@ -193,7 +193,7 @@ func reload(g *ha.Guard, sys *System, llp *llPaths, root, config string, rebind 
 	}
 	cfg, keyFile, err := BuildConfig(m)
 	if err != nil {
-		refuse("ha.wan.shared is not configured any more (the running settings stay)")
+		refuse("%v (the running settings stay)", err)
 		return
 	}
 	key, err := LoadKey(root, keyFile)

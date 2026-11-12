@@ -15,34 +15,46 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
-// ErrNoShared is a config without ha.wan.shared.
-var ErrNoShared = errors.New("ha.wan.shared is not configured")
+// ErrNoHA is a config without HA; ErrNoSyncKey a pair without ha.sync_key_file.
+var (
+	ErrNoHA      = errors.New("ha is not configured")
+	ErrNoSyncKey = errors.New("ha.sync_key_file is not configured: bootstrap the pair (dmzctl bootstrap) and name the key")
+)
 
 // BuildConfig is what the guard reads from the model (11.3, R-SW-22): the settings, the addresses, the names, the sync port and the DHCP flag. It
-// also returns the logical path of the sync key file.
+// also returns the logical path of the sync key file. The guard runs in every HA pair (Q-HA-18, R-HA-33): a VIP pair has no takeback (keepalived's
+// preempt and the guard's verdict decide, Mode "manual"), no witness and no shared-WAN settings.
 func BuildConfig(m *model.Model) (ha.Config, string, error) {
-	if m.Ha == nil || m.Ha.Shared == nil {
-		return ha.Config{}, "", ErrNoShared
+	if m.Ha == nil {
+		return ha.Config{}, "", ErrNoHA
 	}
-	sh := m.Ha.Shared
-	set := ha.Settings{
-		Role: m.Ha.Role, Witness: sh.Witness != nil, Mode: sh.TakebackMode, Delay: int(sh.TakebackDelay),
-		Max: int(sh.TakebackMax), Period: int(sh.TakebackPeriod),
-	}
-	if sh.TakebackWindow != nil {
-		set.Window = *sh.TakebackWindow
+	if m.Ha.SyncKeyFile == "" {
+		return ha.Config{}, "", ErrNoSyncKey
 	}
 	cfg := ha.Config{
-		Settings: set, HAPeer: m.Ha.Peer.String(), PeerLAN: sh.PeerLan.String(), LANName: m.Lan0().Name, WANName: m.Wan.Name,
-		SyncPort: int(sh.SyncPort), HasDHCP: len(m.DhcpLans()) > 0,
+		Settings: ha.Settings{Role: m.Ha.Role, Mode: "manual"}, HAPeer: m.Ha.Peer.String(), LANName: m.Lan0().Name, WANName: m.Wan.Name,
+		SyncPort: int(m.Ha.SyncPort), HasDHCP: len(m.DhcpLans()) > 0,
+	}
+	if m.Ha.PeerLanAddr.IsValid() {
+		cfg.PeerLAN = m.Ha.PeerLanAddr.String()
 	}
 	if m.Ha.Link.Addr != nil {
 		cfg.HAAddr = m.Ha.Link.Addr.Addr.String()
 	}
-	if sh.Witness != nil {
-		cfg.Witness = sh.Witness.String()
+	if sh := m.Ha.Shared; sh != nil {
+		cfg.Settings = ha.Settings{
+			Role: m.Ha.Role, Witness: sh.Witness != nil, Mode: sh.TakebackMode, Delay: int(sh.TakebackDelay),
+			Max: int(sh.TakebackMax), Period: int(sh.TakebackPeriod),
+		}
+		if sh.TakebackWindow != nil {
+			cfg.Window = *sh.TakebackWindow
+		}
+		cfg.PeerLAN = sh.PeerLan.String()
+		if sh.Witness != nil {
+			cfg.Witness = sh.Witness.String()
+		}
 	}
-	return cfg, sh.SyncKeyFile, nil
+	return cfg, m.Ha.SyncKeyFile, nil
 }
 
 // LoadConfig reads the gateway.yml at paths.ConfigPath(root, cfgFile) (the entry point read DMZ_ROOT and DMZ_CONFIG) and builds the model.
