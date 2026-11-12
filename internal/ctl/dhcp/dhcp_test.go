@@ -15,6 +15,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 )
 
 var now = time.Date(2026, 10, 9, 16, 0, 0, 0, time.UTC)
@@ -93,9 +94,9 @@ func setup(t *testing.T, example string) *env {
 	}
 	e.c = &cli.Ctx{Prog: "dmzctl", Stdout: e.out, Stderr: e.err, Stdin: strings.NewReader(""), Env: func(k string) string { return e.envMap[k] },
 		Runner: e.run, Now: func() time.Time { return now }, Ctx: context.Background()}
-	old := Dial
-	Dial = e.kea.dial
-	t.Cleanup(func() { Dial = old })
+	old := kea.Dial
+	kea.Dial = e.kea.dial
+	t.Cleanup(func() { kea.Dial = old })
 	return e
 }
 
@@ -110,7 +111,7 @@ func (e *env) do(argv ...string) int {
 
 func TestKeaClient_RCLI10(t *testing.T) {
 	f := newFake()
-	k := &Client{Path: "/x", Dial: f.dial}
+	k := &kea.Client{Path: "/x", Dial: f.dial}
 	l, err := k.Leases()
 	if err != nil || len(l) != 4 {
 		t.Fatalf("leases %v %v", l, err)
@@ -137,7 +138,7 @@ func TestKeaClient_RCLI10(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeKea{responses: map[string]any{tc.cmd: tc.resp}}
-			r, err := (&Client{Path: "/x", Dial: f.dial}).Command(tc.cmd, nil)
+			r, err := (&kea.Client{Path: "/x", Dial: f.dial}).Command(tc.cmd, nil)
 			if tc.err != "" {
 				if err == nil || err.Error() != tc.err {
 					t.Fatalf("err %v, want %s", err, tc.err)
@@ -153,12 +154,12 @@ func TestKeaClient_RCLI10(t *testing.T) {
 		})
 	}
 	// connection errors
-	_, err = (&Client{Path: "/nope/sock"}).Command("status-get", nil)
+	_, err = (&kea.Client{Path: "/nope/sock"}).Command("status-get", nil)
 	if err == nil || err.Error() != "Kea control socket /nope/sock not found (is kea-dhcp4 running?)" {
 		t.Errorf("missing socket: %v", err)
 	}
 	// a server that closes without answering
-	_, err = (&Client{Path: "/x", Dial: func(string, time.Duration) (net.Conn, error) {
+	_, err = (&kea.Client{Path: "/x", Dial: func(string, time.Duration) (net.Conn, error) {
 		c, s := net.Pipe()
 		go func() { s.Close() }()
 		return c, nil
@@ -167,7 +168,7 @@ func TestKeaClient_RCLI10(t *testing.T) {
 		t.Errorf("closed: %v", err)
 	}
 	// a silent server hits the read timeout
-	_, err = (&Client{Path: "/x", Timeout: 20 * time.Millisecond, Dial: func(string, time.Duration) (net.Conn, error) {
+	_, err = (&kea.Client{Path: "/x", Timeout: 20 * time.Millisecond, Dial: func(string, time.Duration) (net.Conn, error) {
 		c, s := net.Pipe()
 		go func() { buf := make([]byte, 1024); s.Read(buf) }()
 		return c, nil
@@ -201,7 +202,7 @@ func TestKeaClient_RealSocket(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		c.Write([]byte(`uments": {"pid": 7}}`))
 	}()
-	r, err := (&Client{Path: path}).Command("status-get", nil)
+	r, err := (&kea.Client{Path: path}).Command("status-get", nil)
 	if err != nil || string(r.Args) != `{"pid": 7}` {
 		t.Fatalf("%v %v", r, err)
 	}
@@ -209,12 +210,12 @@ func TestKeaClient_RealSocket(t *testing.T) {
 
 func TestLeaseStatusAndFilter_RCLI10(t *testing.T) {
 	n := float64(now.Unix())
-	ls := []Lease{
-		{"10.10.0.101", "aa:bb:cc:00:00:02", "laptop", now.Unix() - 60, 3600, 0},
-		{"10.10.0.100", "aa:bb:cc:00:00:01", "printer", now.Unix() - 60, 3600, 0},
-		{"10.10.0.102", "aa:bb:cc:00:00:03", "old", now.Unix() - 99999, 3600, 0},
-		{"10.10.0.103", "aa:bb:cc:00:00:04", "bad", now.Unix() - 60, 3600, 1},
-		{"10.10.0.9", "aa:bb:cc:00:00:05", "", now.Unix() - 60, 3600, 2},
+	ls := []kea.Lease{
+		{IP: "10.10.0.101", MAC: "aa:bb:cc:00:00:02", Hostname: "laptop", CLTT: now.Unix() - 60, ValidLft: 3600, State: 0},
+		{IP: "10.10.0.100", MAC: "aa:bb:cc:00:00:01", Hostname: "printer", CLTT: now.Unix() - 60, ValidLft: 3600, State: 0},
+		{IP: "10.10.0.102", MAC: "aa:bb:cc:00:00:03", Hostname: "old", CLTT: now.Unix() - 99999, ValidLft: 3600, State: 0},
+		{IP: "10.10.0.103", MAC: "aa:bb:cc:00:00:04", Hostname: "bad", CLTT: now.Unix() - 60, ValidLft: 3600, State: 1},
+		{IP: "10.10.0.9", MAC: "aa:bb:cc:00:00:05", Hostname: "", CLTT: now.Unix() - 60, ValidLft: 3600, State: 2},
 	}
 	st := []string{}
 	for _, l := range ls {
@@ -223,22 +224,22 @@ func TestLeaseStatusAndFilter_RCLI10(t *testing.T) {
 	if strings.Join(st, ",") != "active,active,expired,declined,expired" {
 		t.Errorf("states %v", st)
 	}
-	ips := func(f Filter) string {
+	ips := func(f kea.Filter) string {
 		var o []string
-		for _, l := range FilterLeases(ls, f, n) {
+		for _, l := range kea.FilterLeases(ls, f, n) {
 			o = append(o, l.IP)
 		}
 		return strings.Join(o, " ")
 	}
 	tests := []struct {
-		f    Filter
+		f    kea.Filter
 		want string
 	}{
-		{Filter{Active: true}, "10.10.0.100 10.10.0.101"}, // numeric sort
-		{Filter{Expired: true}, "10.10.0.9 10.10.0.102"},
-		{Filter{MAC: "aa:bb:cc:00:00:02"}, "10.10.0.101"},
-		{Filter{Host: "PRINT"}, "10.10.0.100"},
-		{Filter{IP: "10.10.0.103"}, "10.10.0.103"},
+		{kea.Filter{Active: true}, "10.10.0.100 10.10.0.101"}, // numeric sort
+		{kea.Filter{Expired: true}, "10.10.0.9 10.10.0.102"},
+		{kea.Filter{MAC: "aa:bb:cc:00:00:02"}, "10.10.0.101"},
+		{kea.Filter{Host: "PRINT"}, "10.10.0.100"},
+		{kea.Filter{IP: "10.10.0.103"}, "10.10.0.103"},
 	}
 	for _, tc := range tests {
 		if got := ips(tc.f); got != tc.want {

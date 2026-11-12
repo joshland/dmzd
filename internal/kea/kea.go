@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package dhcp holds the `dmzctl dhcp` commands (R-CLI-23) and the Kea control-socket client (R-CLI-10).
-package dhcp
+// Package kea is the Kea control-socket client and the lease model (R-CLI-10). The daemons and the CLI both use it; it imports no command package (A-7).
+package kea
 
 import (
 	"bytes"
@@ -13,10 +13,14 @@ import (
 	"net"
 	"net/netip"
 	"sort"
+	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 )
+
+// Dial is the control-socket dialer the commands use; tests replace it.
+var Dial Dialer = UnixDialer
 
 // Dialer opens the control socket; tests replace it.
 type Dialer func(path string, timeout time.Duration) (net.Conn, error)
@@ -199,13 +203,13 @@ type Filter struct {
 func FilterLeases(leases []Lease, f Filter, now float64) []Lease {
 	var out []Lease
 	for _, l := range leases {
-		if f.MAC != "" && lower(l.MAC) != f.MAC {
+		if f.MAC != "" && strings.ToLower(l.MAC) != f.MAC {
 			continue
 		}
 		if f.IP != "" && l.IP != f.IP {
 			continue
 		}
-		if f.Host != "" && !contains(lower(l.Hostname), lower(f.Host)) {
+		if f.Host != "" && !strings.Contains(strings.ToLower(l.Hostname), strings.ToLower(f.Host)) {
 			continue
 		}
 		st := l.Status(now)
@@ -229,7 +233,8 @@ func FilterLeases(leases []Lease, f Filter, now float64) []Lease {
 }
 
 // pyStr formats a decoded JSON value as Python's str() would (numbers as written, booleans True/False, null None).
-func pyStr(v any) string {
+// PyStr formats a value as Python str() would, for the lease table.
+func PyStr(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "None"

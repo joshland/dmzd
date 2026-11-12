@@ -13,13 +13,11 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
-
-// Dial is the control-socket dialer the commands use; tests replace it.
-var Dial Dialer = UnixDialer
 
 func init() { cli.Register(Spec()) }
 
@@ -49,7 +47,7 @@ func Spec() *cli.Spec {
 	}}
 }
 
-func client(c *cli.Ctx) *Client { return &Client{Path: c.RP(paths.KeaSocket), Dial: Dial} }
+func client(c *cli.Ctx) *kea.Client { return &kea.Client{Path: c.RP(paths.KeaSocket), Dial: kea.Dial} }
 
 // ---- status ----
 
@@ -130,7 +128,7 @@ func orQ(v any) string {
 	if v == nil {
 		return "?"
 	}
-	return pyStr(v)
+	return kea.PyStr(v)
 }
 
 func age(v any) string {
@@ -181,7 +179,7 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 	}
 	if tf, _ := num(tot); tot != nil && tf != 0 {
 		af, _ := num(asg)
-		line := fmt.Sprintf("pool        %s/%s addresses assigned (%.0f%%)", pyStr(asg), pyStr(tot), 100*af/tf)
+		line := fmt.Sprintf("pool        %s/%s addresses assigned (%.0f%%)", kea.PyStr(asg), kea.PyStr(tot), 100*af/tf)
 		if rng != nil {
 			line += fmt.Sprintf("  range %s - %s", rng.Lo, rng.Hi)
 		}
@@ -190,7 +188,7 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 	for _, p := range [][2]string{{"discover", "pkt4-discover-received"}, {"request", "pkt4-request-received"}, {"ack sent", "pkt4-ack-sent"},
 		{"nak sent", "pkt4-nak-sent"}, {"offer sent", "pkt4-offer-sent"}, {"declines", "pkt4-decline-received"}} {
 		if v, ok := stat(stats, p[1]); ok && v != nil {
-			c.Printf("%-11s %s\n", p[0], pyStr(v))
+			c.Printf("%-11s %s\n", p[0], kea.PyStr(v))
 		}
 	}
 	nak, _ := stat(stats, "pkt4-nak-sent")
@@ -228,13 +226,13 @@ func runLeases(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	now := float64(c.Now().UnixNano()) / 1e9
-	f := Filter{IP: a.Str("ip"), Host: a.Str("host"), Active: a.Bool("active"), Expired: a.Bool("expired")}
+	f := kea.Filter{IP: a.Str("ip"), Host: a.Str("host"), Active: a.Bool("active"), Expired: a.Bool("expired")}
 	if m := a.Str("mac"); m != "" {
 		if f.MAC, err = validate.NormMAC(m); err != nil {
 			return c.Fail(cli.Errorf("%v", err))
 		}
 	}
-	sel := FilterLeases(leases, f, now)
+	sel := kea.FilterLeases(leases, f, now)
 	rows := [][]string{{"IP", "MAC", "HOSTNAME", "STATE", "EXPIRES"}}
 	for _, l := range sel {
 		host := l.Hostname

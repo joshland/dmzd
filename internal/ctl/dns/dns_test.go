@@ -16,8 +16,8 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
-	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
+	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
@@ -529,8 +529,8 @@ func exampleModel(t *testing.T) *model.Model {
 	return m
 }
 
-func ls(ip, host string, cltt int64, state int) dhcp.Lease {
-	return dhcp.Lease{IP: ip, Hostname: host, CLTT: cltt, ValidLft: 3600, State: state}
+func ls(ip, host string, cltt int64, state int) kea.Lease {
+	return kea.Lease{IP: ip, Hostname: host, CLTT: cltt, ValidLft: 3600, State: state}
 }
 
 // R-DNS-23: the lease-name rules (zone, label, configured names, last committed lease wins).
@@ -543,21 +543,21 @@ func TestLeaseNames_RDNS(t *testing.T) {
 	}
 	tests := []struct {
 		name   string
-		leases []dhcp.Lease
+		leases []kea.Lease
 		want   want
 	}{
-		{"zone name", []dhcp.Lease{ls("10.20.0.101", "PC1", n-10, 0)}, want{[]LeaseName{{"pc1.office.example.net.", "10.20.0.101", "office"}}, nil}},
-		{"fqdn under the zone domain", []dhcp.Lease{ls("10.20.0.102", "laptop.office.example.net.", n-10, 0)},
+		{"zone name", []kea.Lease{ls("10.20.0.101", "PC1", n-10, 0)}, want{[]LeaseName{{"pc1.office.example.net.", "10.20.0.101", "office"}}, nil}},
+		{"fqdn under the zone domain", []kea.Lease{ls("10.20.0.102", "laptop.office.example.net.", n-10, 0)},
 			want{[]LeaseName{{"laptop.office.example.net.", "10.20.0.102", "office"}}, nil}},
-		{"skips", []dhcp.Lease{ls("10.30.0.101", "guestpc", n-10, 0), ls("10.20.0.103", "a.b.example.org", n-10, 0), ls("10.20.0.104", "nas", n-10, 0),
+		{"skips", []kea.Lease{ls("10.30.0.101", "guestpc", n-10, 0), ls("10.20.0.103", "a.b.example.org", n-10, 0), ls("10.20.0.104", "nas", n-10, 0),
 			ls("10.20.0.105", "-bad-", n-10, 0), ls("10.20.0.106", "old", n-7200, 0), ls("10.20.0.107", "declined", n-10, 1), ls("10.20.0.108", "", n-10, 0),
 			ls("10.99.9.9", "stray", n-10, 0)},
 			want{nil, []Skip{{"10.30.0.101", "guestpc", "its zone does not register lease names"}, {"10.20.0.103", "a.b.example.org", "not a single DNS label"},
 				{"10.20.0.104", "nas", "that name is configured (reservation, override or the box)"}, {"10.20.0.105", "-bad-", "not a single DNS label"},
 				{"10.99.9.9", "stray", "its zone does not register lease names"}}}},
-		{"printer is a reservation", []dhcp.Lease{ls("10.20.0.150", "printer", n-10, 0), ls("10.20.0.151", "fw-a", n-10, 0)},
+		{"printer is a reservation", []kea.Lease{ls("10.20.0.150", "printer", n-10, 0), ls("10.20.0.151", "fw-a", n-10, 0)},
 			want{nil, []Skip{{"10.20.0.150", "printer", "that name is configured (reservation, override or the box)"}, {"10.20.0.151", "fw-a", "that name is configured (reservation, override or the box)"}}}},
-		{"last committed wins", []dhcp.Lease{ls("10.20.0.111", "twin", n-5, 0), ls("10.20.0.110", "twin", n-100, 0)},
+		{"last committed wins", []kea.Lease{ls("10.20.0.111", "twin", n-5, 0), ls("10.20.0.110", "twin", n-100, 0)},
 			want{[]LeaseName{{"twin.office.example.net.", "10.20.0.111", "office"}}, []Skip{{"10.20.0.110", "twin", "replaced by the later lease 10.20.0.111"}}}},
 	}
 	for _, tc := range tests {
@@ -581,7 +581,7 @@ func TestLeaseNames_RDNS(t *testing.T) {
 }
 
 // kea serves one fixed lease list on a pipe.
-func keaDial(leases []dhcp.Lease) dhcp.Dialer {
+func keaDial(leases []kea.Lease) kea.Dialer {
 	return func(string, time.Duration) (net.Conn, error) {
 		c, s := net.Pipe()
 		go func() {
@@ -600,10 +600,10 @@ func keaDial(leases []dhcp.Lease) dhcp.Dialer {
 // R-DNS-23: --sync writes dns-leases.lua and runs dmzReload().
 func TestLeasesCommand_RCLI22(t *testing.T) {
 	e := setup(t, "gateway-dns.yml")
-	old := dhcp.Dial
-	t.Cleanup(func() { dhcp.Dial = old })
+	old := kea.Dial
+	t.Cleanup(func() { kea.Dial = old })
 	n := now.Unix()
-	dhcp.Dial = keaDial([]dhcp.Lease{ls("10.20.0.101", "PC1", n-10, 0), ls("10.30.0.101", "guest\x1bpc", n-10, 0), ls("10.20.0.104", "nas", n-10, 0)})
+	kea.Dial = keaDial([]kea.Lease{ls("10.20.0.101", "PC1", n-10, 0), ls("10.30.0.101", "guest\x1bpc", n-10, 0), ls("10.20.0.104", "nas", n-10, 0)})
 	e.run.On("dnsdist", apply.Result{Stdout: reloadOK})
 	if rc := e.do("dns", "leases", "--sync"); rc != 0 {
 		t.Fatalf("rc %d %s", rc, e.err)
@@ -618,7 +618,7 @@ func TestLeasesCommand_RCLI22(t *testing.T) {
 	if got := string(mustRead(t, LeasesFile)); !strings.Contains(got, `["pc1.office.example.net."] = {`) || !strings.Contains(got, `"10.20.0.101"`) {
 		t.Errorf("lease file:\n%s", got)
 	}
-	dhcp.Dial = keaDial(nil)
+	kea.Dial = keaDial(nil)
 	e.do("dns", "leases")
 	if e.out.String() != "no lease names (a zone needs dns.register_leases: true and a domain, and a client must send a hostname)\n" {
 		t.Errorf("%q", e.out)

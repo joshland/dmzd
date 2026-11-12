@@ -12,17 +12,17 @@ import (
 	"strings"
 	"time"
 
-	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
+	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // KeaSocket reads the local Kea over its control socket (R-CLI-10 client of internal/ctl/dhcp).
-type KeaSocket struct{ C *dhcp.Client }
+type KeaSocket struct{ C *kea.Client }
 
 // NewKeaSocket is the reader of the standard socket.
 func NewKeaSocket() *KeaSocket {
-	return &KeaSocket{C: &dhcp.Client{Path: paths.RP(paths.KeaSocket), Dial: dhcp.UnixDialer}}
+	return &KeaSocket{C: &kea.Client{Path: paths.RP(paths.KeaSocket), Dial: kea.UnixDialer}}
 }
 
 // Leases is lease4-get-all.

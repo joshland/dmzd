@@ -5,7 +5,7 @@ package dns
 import (
 	"strings"
 
-	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
+	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
@@ -19,7 +19,7 @@ type Skip struct{ IP, Host, Why string }
 // LeaseNames is which active Kea lease becomes which name in which zone (spec 06, R-DNS lease names; dmz/lease_names.py; R-DNSN-2 rule 4): only an
 // active lease with a hostname of one DNS label, in the LAN whose network holds the address and that has dns.register_leases and a domain; the lease
 // committed last wins; a name that is a reservation, a host override or the box's own is skipped. The names are sorted. The rules live in leasezones.
-func LeaseNames(m *model.Model, leases []dhcp.Lease, now float64) ([]LeaseName, []Skip) {
+func LeaseNames(m *model.Model, leases []kea.Lease, now float64) ([]LeaseName, []Skip) {
 	in := make([]leasezones.Lease, len(leases))
 	for i, l := range leases {
 		in[i] = leasezones.Lease{IP: l.IP, MAC: l.MAC, Hostname: l.Hostname, CLTT: l.CLTT, ValidLft: l.ValidLft, State: l.State}

@@ -94,7 +94,7 @@ dropped). After the prefix: `KEY=VALUE` tokens (`IN OUT SRC DST PROTO SPT DPT LE
 [dns.md](dns.md)) contains `client=<ip> qname=<name> qtype=<TYPE> rcode=<RCODE>` (whitespace-separated, rcode `[A-Z0-9]+`), anywhere in the line;
 timestamp as in R-CLI-8. A name filter matches the name itself or any name below it (case-insensitive, trailing dot ignored).
 
-**R-CLI-10** (built; tests DhcpTests.test_client_*) Kea control socket (`/run/kea/kea4-ctrl-socket`, unix stream): send
+**R-CLI-10** (built; tests DhcpTests.test_client_*; the client is `internal/kea`) Kea control socket (`/run/kea/kea4-ctrl-socket`, unix stream): send
 `{"command": "<cmd>", "service": ["dhcp4"][, "arguments": {...}]}` (JSON, no newline), read until the bytes received parse as JSON (5 s timeout per read),
 close. A list reply (kea-ctrl-agent style) uses its first element. `result` 0: the `arguments` object; 3 ("not found"): empty; other: `Kea <cmd>: <text>`.
 Errors: `Kea control socket <path> not found (is kea-dhcp4 running?)`, `no permission on <path> (run as root)`, `Kea control socket <path>: <error>`,

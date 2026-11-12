@@ -13,8 +13,8 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
-	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
+	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
@@ -350,7 +350,7 @@ func runLeases(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	leases, err := (&dhcp.Client{Path: c.RP(paths.KeaSocket), Dial: dhcp.Dial}).Leases()
+	leases, err := (&kea.Client{Path: c.RP(paths.KeaSocket), Dial: kea.Dial}).Leases()
 	if err != nil {
 		return c.Fail(err)
 	}
