@@ -39,6 +39,13 @@ So the decision waits for the inventory and the failure handling in [overlay-dep
 - Remaining for the owner:
   - Decide whether `overlay: false` survives. Proposed: refused for HA pairs after one deprecation release, because an opted-out pair brings the unauthenticated tcp 8000 and udp 3780 back. This replaces the earlier proposal to keep it as the documented fall-back.
 
+### Note of 2026-11-12 (owner confirms option (a), names a fall-back)
+
+- Owner (2026-11-12), verbatim: "I mean to say I think for q-ha-14, for the question in overlay-dependencies, I think that option (a) is best, I don't know if there are other serious concerns.  If this isn't suitable, then the next phase is a path for the sysadmin to remove kea from the firewall and stream dns updates via the dmzd api using a local script and kea-hook or something"
+- Kea option (a) stands (it was decided on 2026-11-10; this confirms it). Nothing changes in the spec.
+- The fall-back is a direction only, not planned work: if the guard-gated takeover proves unsuitable on the rig (phase L8: cut only UDP 51910, exactly one DHCP server answers), the next step is a supported way to run DHCP off the firewall, with DNS names for leases streamed to dmzd's API by a local script driven by a Kea hook. It would need its own record (API write scope for lease names, R-DNSN interaction) and depends on Q-API-1.
+- Still for the owner: whether `overlay: false` survives (the owner's note did not address it).
+
 ## Actions
 
 - [ ] The owner reads docs/design/overlay-dependencies.md and answers its two questions.
