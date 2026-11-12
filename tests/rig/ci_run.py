@@ -61,6 +61,8 @@ def rig_groups(workflow):
     w = workflow or ""
     if w.startswith("rig-sa-"):
         return {"sa"}
+    if w == "rig-single-suite.yml":
+        return {"single", "rig"}  # the lane's DUT (hostc) and client (cli2's network) are rig-2's: never beside a run that uses them
     if w.startswith("rig-single-"):
         return {"single"}
     if w in ("rig-failover-suite.yml", "rig-perf-suite.yml", "rig-xrig-suite.yml", "rig-mesh-suite.yml"):

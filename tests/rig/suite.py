@@ -21,6 +21,8 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     N  New features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md): zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools
        (rig-suite.yml: vip-ha pair + single; rig-sa-suite.yml: shared-ha pair; ids N.<n>.*)
     X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
+    T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, clic (coordinator and LAN client) reaches its API from the LAN: daemon-path apply,
+       S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
 """
 import argparse
 import os
@@ -60,7 +62,9 @@ MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa
                     "G": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
                     "P": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
                     "Q": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]}
-ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES}
+# Phase T: the single-node lane (rig-single-suite.yml, profile single, tests/rig/suite_t.py): hostc is the DUT, clic the coordinator and the LAN-side client
+SINGLE_PHASE_NODES = {"T": ["hostc", "clic"]}
+ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES, **SINGLE_PHASE_NODES}
 
 
 def phase_nodes(phase):
@@ -289,6 +293,8 @@ def load_phase(phase):
         import suite_x as m
     elif phase == "M":
         import suite_m as m
+    elif phase == "T":
+        import suite_t as m
     elif phase in ("F", "G"):
         import suite_f as m_f
         import suite_g as m_g
@@ -325,6 +331,9 @@ def cmd_story(a):
     if a.phase in XRIG_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "xrig":
         print(f"phase {a.phase} runs on the cross-rig profile only (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml)")
         return 2
+    if a.phase in SINGLE_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "single":
+        print(f"phase {a.phase} runs on the single-node lane only (DMZ_RIG_PROFILE=single, workflow rig-single-suite.yml)")
+        return 2
     if a.phase in MESH_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "mesh":
         print(f"phase {a.phase} runs on the mesh profile only (DMZ_RIG_PROFILE=mesh, workflow rig-mesh-suite.yml)")
         return 2
@@ -345,6 +354,9 @@ def cmd_cleanup(a):
     if a.phase == "M":
         import suite_m
         return suite_m.cleanup(a.node, t)
+    if a.phase == "T":
+        import suite_t
+        return suite_t.cleanup(a.node, t)
     if a.phase in ("F", "G"):
         import suite_f
         return suite_f.cleanup(a.node, t)

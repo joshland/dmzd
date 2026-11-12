@@ -1,6 +1,6 @@
 # Reaching the rig CI (ci-audit and ci-dispatch)
 
-The rig (hosta, hostb, hostc, cli1, cli2, cliw, and rig-sa's sa-a, sa-b, sa-cli, sa-isp) is reachable only through Forgejo Actions on
+The rig (hosta, hostb, hostc, cli1, cli2, cliw, rig-sa's sa-a, sa-b, sa-cli, sa-isp, and the single-node lane's clic) is reachable only through Forgejo Actions on
 `https://git.ashbyte.com`, repo `Firewallers/dmzd` (set `DMZ_CI_REPO=Firewallers/dmzd`). There is no SSH access; do not try.
 The tooling is in this repository (`tests/rig/`, stdlib-only Python) and the workflows the runners execute are `.forgejo/workflows/`. Run every
 command below from the repository root. `credentials/` holds the owner's tokens (git-ignored, INI files, mode 0600).
@@ -70,6 +70,23 @@ Needed before the first dispatch (owner): `dmz-ci-audit` read access and `firewa
 get HTTP 403 there today), the org secret `DMZD_CLONE_TOKEN` (and variables `DMZD_REPO`, `DMZD_GO_VERSION`) visible to this repository, and the
 runners enabled for it. The concurrency group `rig` is per repository, and `ci_run.py` checks busy runs only in the repository it dispatches to, so a
 run here and a run in the formula repository can collide on the nodes: the owner serialises them.
+
+## The single-node lane (phase T, `rig-single-suite.yml`)
+
+Node `clic` (control `10.77.5.175`, `ens19` on isonet2 as `192.168.88.22/24`) is the lane's controller, coordinator and LAN-side client; the DUT is `hostc`.
+Profile: `tests/rig/single/network.json` (`DMZ_RIG_PROFILE=single`, set by the workflow). Own concurrency group `rig-single`. Design and ids `T.*`: the header of
+`tests/rig/suite_t.py`. It runs, from the LAN, what no rig-1/rig-2 block can: the daemon-path apply, confirm and rollback (A-1, ids `T.AP.*`), the API
+listener reached from clic (R-API-8) with S-2 scope refusals, S-5 413, S-10 header limits, S-8 hostile host names, S-11 audit lines, and the Terraform
+provider run FROM clic against `https://192.168.88.1:8443` (`T.TF.*`). Once per clic: `rig-single-provision.yml` (tools plus OpenTofu).
+
+    export DMZ_CI_REPO=Firewallers/dmzd
+    python3 -u tests/rig/ci_run.py dispatch rig-single-suite.yml --dry-run         # default input is "phases: T"
+    python3 -u tests/rig/ci_run.py dispatch rig-single-suite.yml --suite "phases: T"
+    python3 -u tests/rig/ci_run.py wait RUN --jobs 6 --timeout 540                 # 6 jobs: coord, t-hostc, t-clic, two cleanups, stop (the build runs on clic)
+
+hostc and cli2 belong to rig-2 too, and Forgejo serialises only inside a group: `ci_run.py` does not see a `rig` run as busy for this workflow. Check that no
+`rig-suite.yml` (or mesh, perf, failover, xrig) run is active before dispatching, and do not start one while the lane runs. About 15 minutes.
+`python3 tests/rig/genwf.py --profile single` writes the workflow (`--check` for the test).
 
 ## The cross-rig run (phase X, `rig-xrig-suite.yml`)
 

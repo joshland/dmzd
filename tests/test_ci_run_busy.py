@@ -36,10 +36,15 @@ class Busy(unittest.TestCase):
         self.assertEqual(len(ci_run.busy(Client([task("rig-sa-suite.yml")]), "r", "rig-perf-suite.yml")), 1)
         self.assertEqual(len(ci_run.busy(Client([task("rig-perf-suite.yml")]), "r", "rig-sa-suite.yml")), 1)
 
-    def test_the_single_lane_is_its_own_group(self):
+    def test_the_single_lane_shares_hostc_with_rig_2(self):
+        # the lane's suite uses hostc and cli2's network, which are rig-2's: it never runs beside a rig-1/2 run, in either order
         self.assertEqual(len(ci_run.busy(Client([task("rig-single-suite.yml")]), "r", "rig-single-suite.yml")), 1)
+        self.assertEqual(len(ci_run.busy(Client([task("rig-single-suite.yml")]), "r", "rig-suite.yml")), 1)
+        self.assertEqual(len(ci_run.busy(Client([task("rig-suite.yml")]), "r", "rig-single-suite.yml")), 1)
+        # rig-sa is independent, and the lane's inventory and provisioning touch clic only
+        self.assertEqual(ci_run.busy(Client([task("rig-single-suite.yml")]), "r", "rig-sa-suite.yml"), [])
+        self.assertEqual(ci_run.busy(Client([task("rig-sa-suite.yml")]), "r", "rig-single-suite.yml"), [])
         for other in ("rig-suite.yml", "rig-sa-suite.yml"):
-            self.assertEqual(ci_run.busy(Client([task("rig-single-suite.yml")]), "r", other), [])
             self.assertEqual(ci_run.busy(Client([task(other)]), "r", "rig-single-inventory.yml"), [])
 
     def test_finished_runs_do_not_count(self):

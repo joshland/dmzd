@@ -35,8 +35,12 @@ fallback). The DHCP range is `10.77.5.50-150`; every rig node is static outside 
 | cli1 | `10.77.5.163/24` | isonet1 `192.168.17.21/24` | none |
 | cli2 | `10.77.5.164/24` | isonet2 `192.168.88.21/24` | none |
 | cliw | `10.77.5.165/24` | none | none |
-| clic | `10.77.5.175/24` (control) | isonet2 (owner, 2026-11-12: `ens19` is the testing network; `192.168.88.22/24` confirmed by the owner, 2026-11-12; VLAN-capable) | none |
+| clic | `10.77.5.175/24` (control) | isonet2 `192.168.88.22/24` (owner, 2026-11-12: `ens19` is the testing network, address confirmed, VLAN-capable; the single-node lane assigns the address at run time and removes it at the end) | none |
 
+- The single-node lane (phase T, `rig-single-suite.yml`, profile `tests/rig/single/network.json`): `clic` is the lane's controller, runs the coordinator (the role
+  `cliw`) and is the LAN-side client on isonet2 (`ens19`, `192.168.88.22/24`; cli2 keeps `.21` and stays idle); the DUT is `hostc`, whose LAN address
+  `192.168.88.1` carries the management API on tcp/8443 (`api` in `lan_to_local`, R-API-8). Nothing is tagged to clic. hostc and cli2 are shared with rig-2: the lane's
+  concurrency group is `rig-single`, which Forgejo does not serialise against `rig`, so never dispatch it while a rig-2 phase runs.
 - HA VIP (WAN): `10.77.5.170/24`, reserved. Spares `10.77.5.166-169` (WAN aliases for DUT tests).
 - `.1` on each isonet is left for the DUT (`192.168.17.1/24`, `192.168.88.1/24`); DUT pool
   `.100-.199`, reservation `.50`.
