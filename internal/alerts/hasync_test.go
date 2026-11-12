@@ -13,20 +13,20 @@ import (
 func TestHADriftConds_QHA12(t *testing.T) {
 	local := map[string]string{"firewall": "a", "dns": "b", "vpn": "c"}
 	peer := map[string]string{"firewall": "a", "dns": "X", "vpn": "c"}
-	got := HADriftConds(local, peer, nil, false)
+	got := HADriftConds(local, peer, nil, false, false)
 	if len(got) != 1 || got[0].ID != "AL-HA-15" || got[0].Subject != "dns" || got[0].For != DriftHold {
 		t.Fatalf("%+v", got)
 	}
-	if c := HADriftConds(local, local, nil, false); len(c) != 0 {
+	if c := HADriftConds(local, local, nil, false, false); len(c) != 0 {
 		t.Fatalf("equal sections raised %+v", c)
 	}
-	if c := HADriftConds(local, peer, errors.New("down"), false); len(c) != 0 {
+	if c := HADriftConds(local, peer, errors.New("down"), false, false); len(c) != 0 {
 		t.Fatalf("an unreachable peer raised %+v", c)
 	}
-	if c := HADriftConds(local, peer, nil, true); len(c) != 0 {
+	if c := HADriftConds(local, peer, nil, true, false); len(c) != 0 {
 		t.Fatalf("an intended difference (sync off) raised %+v", c)
 	}
-	if c := HADriftConds(local, map[string]string{}, nil, false); len(c) != 3 {
+	if c := HADriftConds(local, map[string]string{}, nil, false, false); len(c) != 3 {
 		t.Fatalf("a peer without the sections: %+v", c)
 	}
 }

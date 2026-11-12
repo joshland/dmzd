@@ -50,6 +50,6 @@ A pair protocol version with an N/N-1 window. Each node sends its protocol versi
 ## Actions
 
 - [x] The owner picks (option A, 2026-11-10).
-- [ ] peer-sync and ha-guard contracts: the protocol version and the window.
-- [ ] ha.md requirement; HA-SETUP.md upgrade procedure.
+- [x] (1.34.5) peer-sync contract: the protocol version and the window (R-HA-31). The ha-guard hello is unchanged on purpose (see R-HA-31, gap).
+- [x] (1.34.5) ha.md R-HA-31; HA-SETUP.md, Upgrading a pair.
 - [ ] Rig phase with mixed versions.

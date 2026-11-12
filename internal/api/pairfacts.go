@@ -15,6 +15,8 @@ import (
 type PairFactsJSON struct {
 	MachineIDHash   string `json:"machine_id_hash,omitempty"`
 	HAInterfaceName string `json:"ha_interface,omitempty"`
+	PairProtocol    int    `json:"pair_protocol"`          // R-HA-31; absent (0) from a node that predates it
+	DmzdVersion     string `json:"dmzd_version,omitempty"` // R-HA-31
 }
 
 // LocalPairFacts are this node's facts for the pair check; a node without HA has none.

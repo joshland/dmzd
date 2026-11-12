@@ -69,6 +69,17 @@ One MAC and one DHCP address for the pair (`formula:docs/spec/11-shared-wan.md`)
 the guard's channel needs a key file (`ha.sync_key_file`, root-only 0600, **the same content on both nodes, at least 32 bytes, a different file than the secret**). `bootstrap` creates it on the primary and `--join`
 copies it. `dmzctl ha status` also shows the guard. A 6in4 tunnel on a shared WAN is schema v2 only.
 
+## Upgrading a pair
+
+R-HA-31, Q-HA-19. The two nodes may run different dmzd versions while you upgrade, as long as their **pair protocol versions** are the same or one apart (`dmzctl ha status` and `GET /v1/ha/pair-facts` show `pair_protocol` and `dmzd_version`). Outside that window sync is refused with "pair protocol skew" (AL-HA-16, doctor `ha.version`); upgrade the older node first. While the builds differ the drift alarm (AL-HA-15) is held back, and the doctor says so. Order:
+
+1. Check `dmzctl doctor` and `dmzctl ha status` say `failover ready` on both nodes.
+2. Put the **backup** in maintenance (`dmzctl ha maintenance on`), upgrade it, check that it comes back and `dmzctl doctor` on it shows no defect other than "held back", then `dmzctl ha maintenance off`.
+3. Fail over to the upgraded node (`dmzctl ha maintenance on` on the old primary), upgrade the old primary, then lift maintenance.
+4. When both run the same build, push the sync if the doctor shows a drift; AL-HA-15 is raised again from this point.
+
+Never upgrade both nodes together: that is an outage. A pair that is more than one pair protocol version apart must be brought level by upgrading the older node in steps through the intermediate release. Not verified on a rig yet (a phase with the pair at N and N-1 is open).
+
 ## Config sync
 
 R-HA-18: the formula has none; every value that must agree is kept equal by hand (`vrid`, the secret, `preempt`, the VIPs). dmzd's API (1.6.0) can sync the shared sections (firewall, vpn, dns, monitor, performance)

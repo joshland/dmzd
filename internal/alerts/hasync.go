@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
 // DriftHold is how long a difference between the nodes' shared sections must last before it is an alarm: a push in progress makes the nodes differ for a moment (AL-HA-15).
@@ -20,9 +22,10 @@ type SyncFail struct {
 
 // HADriftConds returns AL-HA-15 for each shared section whose digest differs between this node and the HA peer (Q-HA-12: the configuration drift alarm; the zone keys have their own
 // AL-HA-14 in `dmzctl doctor`). local and peer map section names to a digest. A peer that cannot be asked gives no condition (the doctor warns). With sync switched off on this
-// node the difference is intended and raises nothing.
-func HADriftConds(local, peer map[string]string, peerErr error, syncOff bool) []Cond {
-	if peerErr != nil || syncOff {
+// node the difference is intended and raises nothing. While the two nodes run different dmzd builds (versionsDiffer, R-HA-31, Q-HA-19) a rolling upgrade is in progress and the
+// difference is expected: nothing is raised until the builds agree again.
+func HADriftConds(local, peer map[string]string, peerErr error, syncOff, versionsDiffer bool) []Cond {
+	if peerErr != nil || syncOff || versionsDiffer {
 		return nil
 	}
 	names := make([]string, 0, len(local))
@@ -51,6 +54,19 @@ func SyncFailConds(fails []SyncFail, syncOff bool) []Cond {
 		out = append(out, Cond{ID: "AL-HA-16", Subject: f.Kind, Class: Problem, Severity: "warning", Req: "Q-HA-12", Reason: f.Message})
 	}
 	return out
+}
+
+// PairSkewConds returns AL-HA-16 (subject "version") when the peer's pair protocol version is outside this node's window (R-HA-31, Q-HA-19): sync and coordinated apply are refused
+// until the older node is upgraded. Raised at once; with sync switched off nothing is raised.
+func PairSkewConds(local, peer int, syncOff bool) []Cond {
+	if syncOff {
+		return nil
+	}
+	err := pairing.CheckWindow(local, peer)
+	if err == nil {
+		return nil
+	}
+	return []Cond{{ID: "AL-HA-16", Subject: "version", Class: Problem, Severity: "warning", Req: "R-HA-31", Reason: err.Error()}}
 }
 
 // MaintenanceLimit is how long `ha maintenance on` may stay on before AL-HA-17 (R-CLI-39). dmzd never switches maintenance off by itself.

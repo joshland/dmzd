@@ -36,6 +36,9 @@ type Service struct {
 	// PeerOverride replaces the peer client built from admin.peer (tests).
 	PeerOverride *PeerClient
 
+	// PairProtocol overrides the pair protocol version this node speaks (tests, R-HA-31); 0: pairing.ProtocolVersion.
+	PairProtocol int
+
 	// NamesSocket is the lease-names daemon's socket; empty: the packaged path.
 	NamesSocket string
 
