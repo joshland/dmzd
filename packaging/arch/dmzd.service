@@ -13,6 +13,19 @@ RestartSec=2
 PrivateTmp=yes
 ProtectHome=yes
 NoNewPrivileges=yes
+# S-9 / R-SEC-25: confinement as far as the job allows. dmzd installs packages (pacman writes /usr, setuid files, chroots), loads nftables, moves
+# addresses and links, restarts units and owns files, so it keeps the capability set and a writable /usr; what it never needs is shut off.
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+ReadOnlyPaths=/boot /efi
 
 [Install]
 WantedBy=multi-user.target
