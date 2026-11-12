@@ -20,6 +20,20 @@ func TestRender_WritesGoldenLayout(t *testing.T) {
 	}
 }
 
+// R-HA-31: DMZ_PAIR_PROTOCOL is the test hook that lets one binary play another pair protocol version.
+func TestPairProtocolFromEnv_RHA31(t *testing.T) {
+	devnull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	for _, c := range []struct {
+		val  string
+		want int
+	}{{"", 0}, {"2", 2}, {"3", 3}, {"x", 0}, {"-1", 0}} {
+		got := pairProtocolFromEnv(func(string) string { return c.val }, devnull)
+		if got != c.want {
+			t.Errorf("DMZ_PAIR_PROTOCOL=%q: %d, want %d", c.val, got, c.want)
+		}
+	}
+}
+
 func TestRender_RefusesInvalid(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "bad.yml")
 	if err := os.WriteFile(bad, []byte("hostname: x\n"), 0o644); err != nil {

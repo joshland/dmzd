@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -161,7 +162,7 @@ func cmdServe(args []string, stderr *os.File) int {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
 		return 1
 	}
-	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, Root: os.Getenv("DMZ_ROOT"), Version: version.Version}
+	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, Root: os.Getenv("DMZ_ROOT"), Version: version.Version, PairProtocol: pairProtocolFromEnv(os.Getenv, stderr)}
 	host, _ := os.Hostname()
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)
@@ -191,6 +192,22 @@ func cmdServe(args []string, stderr *os.File) int {
 		return 1
 	}
 	return 0
+}
+
+// pairProtocolFromEnv is the test hook of R-HA-31: DMZ_PAIR_PROTOCOL=N makes this daemon speak pair protocol N instead of its build's, so a rig can
+// run a pair at N and N-1 or two versions apart with one binary. Not documented for operators; an empty or invalid value is ignored (0: the build's version).
+func pairProtocolFromEnv(getenv func(string) string, stderr *os.File) int {
+	v := getenv("DMZ_PAIR_PROTOCOL")
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		fmt.Fprintf(stderr, "dmzd: DMZ_PAIR_PROTOCOL=%q ignored (want a whole number)\n", v)
+		return 0
+	}
+	fmt.Fprintf(stderr, "dmzd: pair protocol %d (DMZ_PAIR_PROTOCOL, a test override)\n", n)
+	return n
 }
 
 // cmdToken manages the API tokens (root, on the token file): create NAME SCOPE (the secret is printed once), list, revoke ID.

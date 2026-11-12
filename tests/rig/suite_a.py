@@ -1684,6 +1684,156 @@ def _daemon_path_checks(ctx, t, d, name, addr, cfg):
           f"after the window: name gone={gone}, file unchanged={name not in cfg()}, nothing left to confirm (rc={rc2}: {out2[-120:]})")
 
 
+# ------------------------------------------------------------ AP.api: the LAN listener (R-API-8, R-API-3)
+API_DIR = f"{L.STATE}/api-lan"
+API_PORT = 8443
+
+
+def _api_serve(ctx, listen_ip):
+    """Start `dmzd serve --listen IP:8443` from the staged binaries with its own token, certificate and audit files (nothing under /etc/dmz is touched).
+    True when the listener answers. The token is a secret and is never printed. The daemon is kept in ctx.data and stopped by _api_stop."""
+    import subprocess
+    os.makedirs(API_DIR, mode=0o700, exist_ok=True)
+    dmzd = os.path.join(L.HOME_DIR, "bin", "dmzd")
+    env = L.rig_env()
+    tok = f"{API_DIR}/tokens.json"
+    if not os.path.exists(tok):
+        cp = subprocess.run([dmzd, "token", "--tokens", tok, "create", "rig-api-lan", "read"], capture_output=True, text=True, env=env)
+        if cp.returncode:
+            return False
+        ctx.data["api_token"] = cp.stdout.strip()
+    if os.path.exists("/run/dmz/dmzd.sock"):
+        L.sh("pkill -x dmzd; rm -f /run/dmz/dmzd.sock")
+    ctx.data["api_daemon"] = subprocess.Popen(
+        [dmzd, "serve", "--no-resolv-conf", "--config", ctx.dut.cfg_path, "--listen", f"{listen_ip}:{API_PORT}", "--tokens", tok,
+         "--cert", f"{API_DIR}/api.crt", "--key", f"{API_DIR}/api.key", "--audit", f"{API_DIR}/audit.log"],
+        cwd=L.HOME_DIR, env=env, stdout=subprocess.DEVNULL, stderr=open("/tmp/dmzd-api-lan.log", "w"))
+    return bool(L.eventually(lambda: os.path.exists("/run/dmz/dmzd.sock") and L.tcp_probe(listen_ip, API_PORT) == "open", within=20, every=1))
+
+
+def _api_stop(ctx):
+    p = ctx.data.pop("api_daemon", None)
+    if p:
+        p.terminate()
+        try:
+            p.wait(timeout=10)
+        except Exception:                                              # noqa: BLE001
+            p.kill()
+    L.sh("rm -f /run/dmz/dmzd.sock")
+
+
+def _api_publish(ctx):
+    """The token goes to the client through the coordinator, never into a log."""
+    if ctx.data.get("api_token") and ctx.sy:
+        ctx.sy.put(f"a.api.token.{dut_of(ctx)}", ctx.data["api_token"])
+
+
+def d_api_start(ctx):
+    """AP.api.start: the listener runs on the LAN address while `api` is NOT in lan_to_local."""
+    t, i = ctx.t, INFO[ctx.node]
+    if "api" in ctx.dut.load()["firewall"].get("lan_to_local", []):
+        t.rec("AP.api.start", "ERROR", "the base config already lists api in lan_to_local")
+        return
+    up = _api_serve(ctx, i["lan"])
+    t.rec("AP.api.start", "PASS" if up else "FAIL",
+          f"dmzd serve --listen {i['lan']}:{API_PORT} is up (api not in lan_to_local)" if up else "the listener did not come up (/tmp/dmzd-api-lan.log)")
+    if up:
+        _api_publish(ctx)
+    else:
+        _api_stop(ctx)
+
+
+def _api_closed(ctx, who, state):
+    """From `who` (client: the LAN address; wan: the WAN address) tcp/8443 is not open: dropped by the input chain, or refused."""
+    t, dn = ctx.t, dut_of(ctx)
+    name, ip = ("wan", wan(dn)) if who == "wan" else ("lan", INFO[dn]["lan"])
+    got = L.tcp_probe(ip, API_PORT, ns=NS if who == "client" else None)
+    t.rec(f"AP.api.{state}.{name}.closed.{dn}", "PASS" if got in ("dropped", "refused") else "FAIL",
+          f"R-API-8: tcp/{API_PORT} on {ip} from the {who} side ({state}): {got}")
+
+
+def c_api_closed(ctx):
+    _api_closed(ctx, "client", "off")
+
+
+def w_api_closed(ctx):
+    _api_closed(ctx, "wan", "off")
+
+
+def d_api_open(ctx):
+    """AP.api.open: `api` joins lan_to_local; the daemon is stopped around the apply (no apply lock held) and started again with the same token."""
+    t, i = ctx.t, INFO[ctx.node]
+    _api_stop(ctx)
+    old = ctx.dut.mutate("AP.api.open", lambda c: c["firewall"].update(lan_to_local=list(c["firewall"].get("lan_to_local", [])) + ["api"]), tags="firewall")
+    rules = L.sh("nft list table inet dmz")[1]
+    t.rec("AP.api.open.rule", "PASS" if old is not None and f"tcp dport {API_PORT} accept" in rules else "FAIL",
+          "`api` in lan_to_local renders the tcp/8443 accept on the input chain")
+    up = _api_serve(ctx, i["lan"])
+    t.rec("AP.api.restart", "PASS" if up else "FAIL", "the listener is back on the LAN address" if up else "the listener did not come up (/tmp/dmzd-api-lan.log)")
+    if up:
+        _api_publish(ctx)
+
+
+def _https_get(ip, path, token=None, ns=None):
+    """(status, body) of a TLS GET with the certificate not verified (it is the daemon's own self-signed one); (None, error) when nothing answers."""
+    import ssl
+    import urllib.error
+    import urllib.request
+    sctx = ssl.create_default_context()
+    sctx.check_hostname, sctx.verify_mode = False, ssl.CERT_NONE
+    req = urllib.request.Request(f"https://{ip}:{API_PORT}{path}", headers={"Authorization": f"Bearer {token}"} if token else {})
+    with L.in_ns(ns):
+        try:
+            with urllib.request.urlopen(req, timeout=8, context=sctx) as r:
+                return r.status, r.read().decode(errors="replace")
+        except urllib.error.HTTPError as ex:
+            return ex.code, ""
+        except OSError as ex:
+            return None, f"{type(ex).__name__}: {ex}"
+
+
+def c_api_open(ctx):
+    """R-API-8 from a LAN client: TLS and a bearer token reach the API; no token or a wrong one is refused (R-API-3)."""
+    t, dn = ctx.t, dut_of(ctx)
+    ip = INFO[dn]["lan"]
+    token = ctx.sy.get(f"a.api.token.{dn}", timeout=60) if ctx.sy else None
+    if not token:
+        t.rec(f"AP.api.lan.token.{dn}", "ERROR", "no token from the DUT")
+        return
+    t.rec(f"AP.api.lan.port.{dn}", "PASS" if L.tcp_probe(ip, API_PORT, ns=NS) == "open" else "FAIL", f"tcp/{API_PORT} on {ip} is open from the LAN client")
+    st, body = _https_get(ip, "/v1/version", token, ns=NS)
+    t.rec(f"AP.api.lan.token.{dn}", "PASS" if st == 200 and "version" in body else "FAIL",
+          f"GET /v1/version over TLS with a read token from the LAN client: {st}{'' if st == 200 else ' ' + body[:80]}")
+    st, _ = _https_get(ip, "/v1/version", None, ns=NS)
+    t.rec(f"AP.api.lan.notoken.{dn}", "PASS" if st == 401 else "FAIL", f"the same request without a token: {st} (want 401)")
+    st, _ = _https_get(ip, "/v1/version", "not-a-token", ns=NS)
+    t.rec(f"AP.api.lan.badtoken.{dn}", "PASS" if st == 401 else "FAIL", f"with a wrong token: {st} (want 401)")
+
+
+def w_api_open(ctx):
+    """The WAN side must not reach the listener even with `api` set (R-API-8: the LAN interfaces only)."""
+    _api_closed(ctx, "wan", "on")
+
+
+def d_api_end(ctx):
+    """The audit line of the LAN request, then back to the base config and no listener."""
+    t = ctx.t
+    try:
+        audit = open(f"{API_DIR}/audit.log").read()
+    except OSError:
+        audit = ""
+    t.rec("AP.api.audit", "PASS" if "/v1/version" in audit else "FAIL",
+          "R-API-3: the audit log has the request from the LAN client" if "/v1/version" in audit else "no audit line for /v1/version")
+    _api_stop(ctx)
+    shutil.rmtree(API_DIR, ignore_errors=True)
+    ctx.dut.apply(ctx.data["base"], "AP.api.restore")
+    rc, out, dt = ctx.dut.ansible()
+    m = re.search(r"changed=(\d+)", out)
+    t.rec("AP.api.restored", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL",
+          f"the base config is back and a further apply changes nothing (changed={m.group(1) if m else '?'})")
+    _clear_pending(t, "after the api-lan block")
+
+
 def _raw_identifiers(node):
     """The MAC addresses, unicast addresses and host names this node really has: what an anonymized report must not contain."""
     macs, ips, names = set(), set(), set()
@@ -1974,6 +2124,11 @@ def blocks():
     B.append(Block("monitor-persist", {"dut": b_monitor_persist}, timeout=900))
     B.append(Block("daemon-path", {"dut": b_daemon_path}, timeout=600))
     B.append(Block("unit", {"dut": b_unit}, timeout=300))
+    B.append(Block("api-lan-start", {"dut": d_api_start}, timeout=120))
+    B.append(Block("api-lan-closed", {"client": c_api_closed, "wan": w_api_closed}, timeout=120))
+    B.append(Block("api-lan-open", {"dut": d_api_open}, timeout=900))
+    B.append(Block("api-lan-probe", {"client": c_api_open, "wan": w_api_open}, timeout=120))
+    B.append(Block("api-lan-end", {"dut": d_api_end}, timeout=900))
     B.append(Block("diag", {"dut": b_diag}, timeout=300))
     B.append(Block("tf-up", {"dut": d_tf_up}, timeout=1200))
     B += mut("tf-ssh", d_tf_ssh, None, w_tf_ssh, None, timeout=900)
