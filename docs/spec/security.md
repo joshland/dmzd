@@ -107,7 +107,7 @@ both `dhcp.enabled` and `dhcp` in their effective `to_local`; `dmzctl validate` 
 **R-SEC-24** (built; TestSEC_RSEC24_WanDhcpAnswers; rig pending; was SR-024) WAN DHCP answers shall be refused from loopback and the box's LAN networks, or
 accepted only from `wan.dhcp_servers` when set. Implemented by R-FW-21.
 
-**R-SEC-25** (built; TestSEC_RSEC25_UnitHardening; rig pending; was SR-027) Units that run dmz code shall be confined as far as their job allows:
+**R-SEC-25** (built; TestSEC_RSEC25_UnitHardening; rig: blocks AR.unit.* and phases W, L of the shared-WAN suite; was SR-027) Units that run dmz code shall be confined as far as their job allows:
 `dmz-he-update.service` with `NoNewPrivileges=yes`, empty `CapabilityBoundingSet=`, `ProtectSystem=strict`, `StateDirectory=dmz`, `ProtectHome`, `PrivateTmp`,
 `PrivateDevices`, `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectControlGroups`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`,
 `RestrictSUIDSGID`, `LockPersonality`; `dmz-vpn@.service` with `NoNewPrivileges`, `RestrictSUIDSGID`, `LockPersonality` and no mount sandboxing (the network namespace is
