@@ -37,6 +37,7 @@ func Spec() *cli.Spec {
 				Flags: []*cli.Flag{{Names: []string{"--wait"}, Dest: "wait", Kind: cli.Int, Default: "10", Help: "seconds to wait for the state change"}}, Run: runFailover},
 			{Name: "takeback", Help: "shared WAN port: make the primary the active node now (--reset: arm automatic takeback again)",
 				Flags: []*cli.Flag{{Names: []string{"--reset"}, Dest: "reset", Kind: cli.Bool, Help: "clear the takeback counter instead (after the flap limit stopped it)"}}, Run: runTakeback},
+			{Name: "rate-reset", Help: "shared WAN port: clear the role-change limiter (R-HA-30) after it stopped automatic takeback", Run: runRateReset},
 			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
 				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
 			pairSpec(),
@@ -271,11 +272,75 @@ type Guard struct {
 		Reason    string   `json:"reason"`
 		Pin       string   `json:"pin"` // Q-HA-10: unpinned | pinned | mismatch | silent
 	} `json:"ll_paths"`
-	Lease *struct {
+	Damping *Damping `json:"damping"` // R-HA-25 rule 6, R-HA-30: absent from a guard that has not ticked yet
+	Lease   *struct {
 		Address string  `json:"address"`
 		Gateway string  `json:"gateway"`
 		Expires float64 `json:"expires"`
 	} `json:"lease"`
+}
+
+// Damping is the "damping" object of the guard's status file: raw and damped state per path, the role-change limiter and the alarms.
+type Damping struct {
+	Paths []struct {
+		Path        string  `json:"path"`
+		Class       string  `json:"class"`
+		Raw         bool    `json:"raw"`
+		Damped      bool    `json:"damped"`
+		Flapping    bool    `json:"flapping"`
+		Penalty     float64 `json:"penalty"`
+		Flaps       int     `json:"flaps"`
+		TimeToReuse float64 `json:"time_to_reuse"`
+		HoldUpLeft  float64 `json:"hold_up_left"`
+	} `json:"paths"`
+	FailSafe bool `json:"fail_safe"`
+	Rolerate struct {
+		Changes int      `json:"changes"`
+		N       int      `json:"n"`
+		Window  float64  `json:"window"`
+		Tripped bool     `json:"tripped"`
+		Until   *float64 `json:"until"`
+	} `json:"rolerate"`
+	Alarms []struct {
+		ID      string `json:"id"`
+		Subject string `json:"subject"`
+	} `json:"alarms"`
+}
+
+func upDown(b bool) string {
+	if b {
+		return "up"
+	}
+	return "DOWN"
+}
+
+// printDamping prints the damping block of `dmzctl ha status`: raw and damped side by side, penalty, flaps, time to reuse, the limiter, the alarms.
+func printDamping(c *cli.Ctx, d *Damping, ck *clock) {
+	for _, p := range d.Paths {
+		line := fmt.Sprintf("  path       %-12s raw %-4s damped %-4s penalty %.0f, %d drops", p.Path, upDown(p.Raw), upDown(p.Damped), p.Penalty, p.Flaps)
+		switch {
+		case p.Flapping:
+			line += fmt.Sprintf(", FLAPPING: held not-up, %d s to reuse", int64(p.TimeToReuse+0.5))
+		case p.Raw && !p.Damped:
+			line += fmt.Sprintf(", in hold-up, %d s to go", int64(p.HoldUpLeft+0.5))
+		}
+		c.Println(line)
+	}
+	if d.FailSafe {
+		c.Println("  fail-safe  no path is trusted (suppressed or in hold-up): this node does not promote and keeps its role")
+	}
+	rl := fmt.Sprintf("%d of %d in the last %d s", d.Rolerate.Changes, d.Rolerate.N, int64(d.Rolerate.Window))
+	if d.Rolerate.Tripped {
+		rl = "TRIPPED, this node does not initiate takeback"
+		if d.Rolerate.Until != nil {
+			rl += " until " + ck.when(*d.Rolerate.Until)
+		}
+		rl += " (`dmzctl ha rate-reset` clears it)"
+	}
+	c.Printf("  role rate  %s\n", rl)
+	for _, a := range d.Alarms {
+		c.Printf("  ALARM      %s: %s\n", a.ID, a.Subject)
+	}
 }
 
 // ReadGuard reads the status file; nil when it is missing or not JSON.
@@ -391,6 +456,9 @@ func sharedStatus(c *cli.Ctx, m *model.Model) error {
 			c.Println("  ready      no")
 		}
 		c.Printf("  wan holder %s\n", g.Holder)
+		if g.Damping != nil {
+			printDamping(c, g.Damping, ck)
+		}
 		for _, p := range g.LLPaths { // Q-HA-9, R-SW-36: every link-local path on its own line
 			st, peer := "DOWN", "-"
 			if p.Up {
@@ -556,6 +624,26 @@ func runTakeback(c *cli.Ctx, a *cli.Args) int {
 		return c.Failf("takeback needs ha.wan.shared (an HA pair with one shared WAN port)")
 	}
 	ans, err := GuardCall(c, map[string]any{"cmd": "takeback", "reset": a.Bool("reset")})
+	if err != nil {
+		return c.Fail(err)
+	}
+	c.Println(ans.Message)
+	if ans.OK {
+		return 0
+	}
+	return 1
+}
+
+// runRateReset is the operator's reset of the role-change limiter (R-HA-30): one guard request.
+func runRateReset(c *cli.Ctx, a *cli.Args) int {
+	m, err := ctlnet.LoadModel(c, a)
+	if err != nil {
+		return c.Fail(err)
+	}
+	if m.Ha == nil || m.Ha.Shared == nil {
+		return c.Failf("rate-reset needs ha.wan.shared (the guard holds the role-change limiter)")
+	}
+	ans, err := GuardCall(c, map[string]any{"cmd": "ratelimit", "reset": true})
 	if err != nil {
 		return c.Fail(err)
 	}

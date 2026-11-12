@@ -49,6 +49,7 @@ const (
 	HAPivotFile    = "/run/dmz/ha.pivot"
 	HAAckFile      = "/run/dmz/ha.ack"
 	HATakebackFile = "/var/lib/dmz/ha-takeback.json"
+	HARoleRateFile = "/var/lib/dmz/ha-rolerate.json" // the role-change limiter's counter (R-HA-30); survives a restart
 	HALeaseEnv     = "/var/lib/dmz/wan-lease.env"
 	// The HA pair key and pin (Q-HA-10)
 	HAPairKey      = "/var/lib/dmz/ha/pair.key"  // this node's X25519 private key for the pair, 0600

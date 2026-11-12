@@ -284,6 +284,9 @@ apply --tags dns` (the two nodes do not sync overrides at run time)`. Summaries:
   and the peer (it may be down or at lower priority)` (exit 1); always `maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again`.
 - `ha takeback [--reset]`: needs `ha.wan.shared` (`takeback needs ha.wan.shared (an HA pair with one shared WAN port)`); one guard request (R-CLI-36);
   prints the answer's `message`; exit 0 when `ok`, else 1.
+- `ha rate-reset`: needs `ha.wan.shared`; one guard request `{"cmd": "ratelimit", "reset": true}` that clears the role-change limiter (R-HA-30); prints the
+  answer's `message`; exit 0 when `ok`, else 1. `ha status` (shared block) prints, from the guard's `damping` object, one `path` line per observed path with
+  raw and damped state, penalty, drops, `FLAPPING ... s to reuse` or `in hold-up`, a `fail-safe` line, the `role rate` line and one `ALARM` line per alarm (R-HA-25).
 - Without HA, `maintenance` and `failover` are `HA is not configured on this node`.
 
 **R-CLI-27** (built) `ipv6 tunnel status|update [--if-changed]`: behaviour and output in
@@ -425,7 +428,7 @@ Missing `wg`/`wg-quick`: `<cmd>: command not found (install wireguard-tools)`.
   configured`, exit 1; a sync key shorter than the minimum: `dmz-ha-guard: <file> is missing or shorter than <n> bytes`, exit 1. SIGHUP reloads, SIGTERM stops.
 - Guard control socket `/run/dmz/ha-guard.sock` (unix stream, mode 0600, root only): the client sends one JSON object and `\n`, reads one line of JSON
   (5 s timeout). Requests `{"cmd": "takeback", "reset": false|true}` -> `{"ok": bool, "message": str}`; `{"cmd": "status"}` -> `{"ok": true, "status":
-  {...}}`; anything else `{"ok": false, "message": "unknown command"}`; a malformed request `{"ok": false, "message": "<error>"}`. Client errors:
+  {...}}`; `{"cmd": "ratelimit", "reset": true}` -> `{"ok": true, "message": str}` (R-HA-30); anything else `{"ok": false, "message": "unknown command"}`; a malformed request `{"ok": false, "message": "<error>"}`. Client errors:
   `cannot reach the HA guard (<path>): <error>; is dmz-ha-guard.service running?`, `the HA guard sent an answer that is not understood`. The status file
   `/run/dmz/ha.guard` and the rest: [shared-wan.md](shared-wan.md) 11.10.
 

@@ -10,7 +10,7 @@ file says what the code does.
 | Interface | From | To |
 |---|---|---|
 | 3.1 sync channel (HTTP + HMAC, version 2) | the guard of one node (client) | the guard of the peer (server, on its HA-link address) |
-| 3.2 control socket `/run/dmz/ha-guard.sock` | `dmzctl ha takeback`, `dmzctl ha takeback --reset`, any local root client | this node's guard |
+| 3.2 control socket `/run/dmz/ha-guard.sock` | `dmzctl ha takeback`, `dmzctl ha takeback --reset`, `dmzctl ha rate-reset`, any local root client | this node's guard |
 | 3.3 status JSON `/run/dmz/ha.guard` | the guard, every tick | `dmzctl ha status`, `dmzctl doctor` (AL-HA-2 on phase `link_down`), the rig (phase W, L) |
 | 3.4 takeback state file `/var/lib/dmz/ha-takeback.json` | the guard | the guard after a restart or a reboot |
 | 3.5 lease env file `/var/lib/dmz/wan-lease.env` | `dhcpcd-hook.sh` on the active node; the standby's guard (copy from `/lease`) | `wan.sh` (reads it key by key, never sources it), the guard (`/state`, the status), `wan-check.sh`, the rig |
@@ -78,7 +78,7 @@ POST /release, time 1761400001, from secondary, to primary, nonce ffeeddccbbaa99
 ### 3.2 Control socket (`/run/dmz/ha-guard.sock`)
 
 Unix stream socket, mode 0600 (root), created when the guard is ready (an old one is unlinked first). One request per connection: one JSON object on one line, one JSON
-object plus `\n` as the answer. Requests: `{"cmd": "takeback"}`, `{"cmd": "takeback", "reset": true}`, `{"cmd": "status"}`. Answers: `{"ok": bool, "message":
+object plus `\n` as the answer. Requests: `{"cmd": "takeback"}`, `{"cmd": "takeback", "reset": true}`, `{"cmd": "status"}`, `{"cmd": "ratelimit", "reset": true}` (clears the role-change limiter, R-HA-30; answer `{"ok": true, "message": str}`; without `reset` it is refused). Answers: `{"ok": bool, "message":
 str}` for takeback (texts in spec 11.5); `{"ok": true, "status": {<the status object of 3.3 without the daemon fields>}}` for status; an unknown command
 `{"ok": false, "message": "unknown command"}`; a malformed line `{"ok": false, "message": "<parse error>"}`. `reset` counts when it is truthy (a non-empty string or a non-zero number also counts).
 Timeouts in dmzd: the client (`dmzctl`) waits 2 s for the answer, the guard gives a connection 5 s and reads at most 131072 bytes (earlier: server 2 s, client 5 s; Q-CLI-9).
@@ -102,7 +102,18 @@ witness; `ready_since` float or null; `lease` null without an env file. The key 
 `{"interface": "ens20", "up": true, "last_seen": 1761400000.1 | null, "peer_ll": "fe80::..." | null, "drops": 0, "reason": "", "pin": "pinned"}` (`pin` is one of `unpinned`, `pinned`, `mismatch`,
 `silent`, [ha-lease](ha-lease.md); `reason` says why a path is down, empty when up). In the v4 mode the key is absent, so the status is unchanged byte for byte.
 
-### 3.4 Takeback state file (`/var/lib/dmz/ha-takeback.json`)
+**dmzd addition** (both modes; R-HA-25, R-HA-30, Q-HA-16): once the guard has ticked, a last key `damping`: `{"paths": [{"path": "ha_link" | "peer_lan" | "ll:<iface>", "class":
+"ha_link" | "heartbeat", "raw": bool, "damped": bool, "flapping": bool, "penalty": float, "flaps": int, "time_to_reuse": float (s), "hold_up_left": float (s)}], "fail_safe": bool,
+"rolerate": {"changes": int, "n": int, "window": float (s), "tripped": bool, "until": float (epoch, only while tripped)}, "alarms": [{"id": "AL-HA-25" | "AL-HA-30", "subject": str}]}`.
+`raw` is the truth, `damped` is what the state machine read this tick. `ha_link` is the HA link (the peer's `/state` answers or its ping), `peer_lan` the peer's LAN address, `ll:<iface>` a link-local
+heartbeat path. The machine sees only the damped values; `ll_paths` and `peer.ha_ping`/`lan_ping` stay raw. Before the first tick the key is absent.
+
+### 3.4 Takeback state file (`/var/lib/dmz/ha-takeback.json`) and the role-change counter (`/var/lib/dmz/ha-rolerate.json`)
+
+The role-change limiter's counter (R-HA-30) is `{"changes": ["<RFC 3339 time>", ...], "tripped_at": "<RFC 3339 time>" (absent when not tripped)}` (the encoding of `damp.LimiterState`), root 0600,
+written atomically only when it changed and removed when there is nothing to remember (`dmzctl ha rate-reset` does that). An unreadable file is a fresh counter, with the line
+`ignoring the unreadable role-change counter <file>: <why>`. A role change is this node's keepalived state (`/run/dmz/ha.state`) entering or leaving MASTER while the guard runs; a guard
+start is not one. The damper's penalties are not saved (R-HA-25 rule 9).
 
 JSON object, root 0600, written atomically (temp file + rename) only when the state changed, directory created on demand:
 `{"tb_times": [1761399000.1, ...], "tb_failed": 0, "tb_blocked": null, "window_done": 739911}` (`tb_times`: epoch seconds of automatic takebacks; `tb_failed`: int;

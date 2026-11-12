@@ -132,13 +132,41 @@ func checkGuard() []Finding {
 		return []Finding{{Check: "ha.guard", Level: Warn, Text: "no guard status file (" + paths.HAGuardFile + "): is dmz-ha-guard running?"}}
 	}
 	var j struct {
-		Phase  string `json:"phase"`
-		Ready  bool   `json:"ready"`
-		Reason string `json:"reason"`
+		Phase   string `json:"phase"`
+		Ready   bool   `json:"ready"`
+		Reason  string `json:"reason"`
+		Damping struct {
+			Alarms []struct {
+				ID      string `json:"id"`
+				Subject string `json:"subject"`
+			} `json:"alarms"`
+		} `json:"damping"`
 	}
 	if err := json.Unmarshal(b, &j); err != nil {
 		return []Finding{{Check: "ha.guard", Level: Warn, Text: "the guard status file is not JSON: " + err.Error()}}
 	}
+	// R-HA-25, R-HA-30: the guard's alarms are findings of their own, beside the phase finding
+	var alarms []Finding
+	for _, a := range j.Damping.Alarms {
+		switch a.ID {
+		case "AL-HA-25":
+			alarms = append(alarms, Finding{Check: "ha.flap", Level: Warn, Alert: a.ID,
+				Text: "flapping: " + a.Subject + " goes down and up repeatedly and is held not-up for decisions (`dmzctl ha status` shows the penalty and the time to reuse)"})
+		case "AL-HA-30":
+			alarms = append(alarms, Finding{Check: "ha.rolerate", Level: Defect, Alert: a.ID,
+				Text: "the role-change rate limit tripped: this node no longer initiates automatic takeback until the cool-down ends or `dmzctl ha rate-reset` (find the cause with `dmzctl ha history`)"})
+		}
+	}
+	return append(guardPhase(j.Phase, j.Ready, j.Reason), alarms...)
+}
+
+func guardPhase(phase string, ready bool, why string) []Finding {
+	var j struct {
+		Phase  string
+		Ready  bool
+		Reason string
+	}
+	j.Phase, j.Ready, j.Reason = phase, ready, why
 	switch {
 	case j.Phase == "link_down":
 		return []Finding{{Check: "ha.guard", Level: Defect, Alert: "AL-HA-2",

@@ -207,6 +207,12 @@ type Machine struct {
 	HasWindowDone bool
 	ManualReq     bool
 	Stopping      bool // the guard is being stopped: nothing that happens now is a failed takeback (R-SW-21)
+	// FailSafe is set by the guard when no path is trusted and at least one is suppressed or still in its hold-up (R-HA-25 rule 7): the
+	// machine keeps its phase and role for the tick and decides nothing, in particular it does not promote.
+	FailSafe bool
+	// NoInitiate is set by the guard while the role-change limiter is tripped (R-HA-30): no automatic takeback starts. The operator's
+	// takeback and the release of a node whose peer is dead (R-SW-8: nobody stays dark) are not initiations and still happen.
+	NoInitiate bool
 }
 
 // NewMachine starts held (R-SW-5), listening for the peer; with resume it starts as the holder (guard restart on the active node, R-SW-14).
@@ -277,6 +283,9 @@ func (m *Machine) decide(now float64, o Obs, cls string) {
 func (m *Machine) Step(now float64, o Obs) {
 	m.Obs = o
 	m.Want = nil
+	if m.FailSafe {
+		return
+	}
 	switch m.Phase {
 	case PhaseListen:
 		if rank[o.Class()] > rank[m.Best] {
@@ -399,7 +408,7 @@ func (m *Machine) runtime(now float64, o Obs) {
 		m.takeback(now, false)
 		return
 	}
-	if m.TBBlocked != "" || m.Mode == "manual" {
+	if m.TBBlocked != "" || m.Mode == "manual" || m.NoInitiate {
 		return
 	}
 	switch m.Mode {
