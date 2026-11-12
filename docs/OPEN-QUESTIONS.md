@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-23](decision/Q-HA-23.md) | Open (2026-11-12) | Link-local for every HA pair (Q-HA-22): what signs a classic pair's hello (today the shared-WAN sync key), who runs its guard (A-2), and what do schema 1 HA documents do (the HA examples are schema 1 and the owner's)? | The owner picks 1 (A: sync key for every pair, B: pair keys sign the hello) and 2 (X: schema 1 changes too, Y: schema 1 HA refused, Z: schema 1 stays classic). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
 
 ## Work lists that are not decisions
