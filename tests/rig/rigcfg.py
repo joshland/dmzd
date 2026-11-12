@@ -308,6 +308,15 @@ def n_single(node, macs):
     return n_features(base(node, macs), node, "single")
 
 
+def single(node, macs):
+    """The single-node lane (DMZ_RIG_PROFILE=single, phase T): hostc with the management API open on the LAN (R-API-8: `api` in lan_to_local, the listener is
+    `dmzd serve --listen 192.168.88.1:8443`) and lease names registered in DNS (S-8, R-DNSN-12)."""
+    cfg = base(node, macs)
+    cfg["firewall"]["lan_to_local"] = list(cfg["firewall"]["lan_to_local"]) + ["api"]
+    cfg["lan"]["dns"]["register_leases"] = True
+    return cfg
+
+
 def vpn(cfg, node, rw_pubkeys=(), s2s=None, endpoint=None):
     """Add the road-warrior tunnel `wgr0` (peers get enrolled at run time) and optionally a site tunnel.
     endpoint: the host clients dial (default the node's own WAN address; an HA pair gives the WAN VIP, R-VPN-14)."""
@@ -358,6 +367,7 @@ def all_configs():
         out.append((f"n-vip-{n}", n, n_pair(n, macs)))
         out.append((f"n-shared-{n}", n, n_pair(n, macs, shared=True)))
     out.append(("n-single-hostc", "hostc", n_single("hostc", macs)))
+    out.append(("single-hostc", "hostc", single("hostc", macs)))
     out.append(("vlan-hosta", "hosta", vlan("hosta", macs)))
     out.append(("vlan-bridge-hosta", "hosta", vlan("hosta", macs, bridge=True)))
     out.append(("zones-hosta", "hosta", zones("hosta", macs)))

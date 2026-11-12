@@ -39,3 +39,10 @@ jobs:
         run: |
           cd src
           if [ "$SYNC" = "yes" ]; then sh tools/rig/provision.sh --sync; else sh tools/rig/provision.sh; fi
+      # The single-node lane's Terraform block (phase T, tf) runs the provider FROM clic against the DUT's API: it needs OpenTofu here. The provider
+      # itself (terraform-provider-dmz) is built from the pushed commit in the suite's coord job and installed to /usr/bin by every job's fetch step.
+      - name: Install OpenTofu (the Terraform block)
+        run: |
+          set -eu
+          pacman -S --needed --noconfirm opentofu
+          tofu version | head -1

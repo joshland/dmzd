@@ -1,0 +1,39 @@
+{
+  "client_net": {
+    "cidr": "10.77.5.0/24",
+    "gateway": "10.77.5.1",
+    "dns": [
+      "172.16.77.11",
+      "172.16.77.21",
+      "172.16.77.22"
+    ],
+    "ha_vip": "10.77.5.170/24",
+    "spares": [
+      "10.77.5.166",
+      "10.77.5.167",
+      "10.77.5.168",
+      "10.77.5.169"
+    ]
+  },
+  "note": "The single-node lane (owner, 2026-11-12): clic is the lane's controller, coordinator and LAN-side client; hostc is the DUT. clic's ens18 is the control network (10.77.5.175, outside the DHCP range); its ens19 is on isonet2, the testing network shared with hostc and cli2 (VLAN-capable), where the lane assigns 192.168.88.22/24 (cli2 keeps .21, the DUT's LAN is 192.168.88.1). cli2 stays idle in this lane. The roles map the suites' logical names: cliw (the coordinator and the test services) runs on clic.",
+  "nodes": {
+    "dmz-hostc": {
+      "ens18": "10.77.5.162/24",
+      "ens19": "192.168.88.11/24"
+    },
+    "dmz-clic": {
+      "ens18": "10.77.5.175/24",
+      "ens19": "192.168.88.22/24"
+    }
+  },
+  "roles": {
+    "hostc": "dmz-hostc",
+    "clic": "dmz-clic",
+    "cliw": "dmz-clic"
+  },
+  "labels": {
+    "hostc": "hostc",
+    "clic": "clic",
+    "cliw": "clic"
+  }
+}

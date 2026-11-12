@@ -14,7 +14,7 @@ WF = os.path.join(ROOT, ".forgejo", "workflows")
 CI = os.path.join(ROOT, "packaging", "ci")
 FAKE = os.path.join(ROOT, "tests", "ci_fake_curl.py")
 NEW = ("ci", "release", "publish")
-RIG_LABELS = {"hosta", "hostb", "hostc", "cli1", "cli2", "cliw", "sa-a", "sa-b", "sa-cli", "sa-isp"}
+RIG_LABELS = {"hosta", "hostb", "hostc", "cli1", "cli2", "cliw", "sa-a", "sa-b", "sa-cli", "sa-isp", "clic"}
 ARCH_IMAGE = "archlinux:base-20261101.0.620205"   # a dated image, not `latest` (S-14); move it forward on purpose, in one commit
 TOKEN = "s3cr3t-token-value-0123456789"
 
