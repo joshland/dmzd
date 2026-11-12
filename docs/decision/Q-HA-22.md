@@ -1,9 +1,9 @@
 ---
 id: Q-HA-22
 title: "How does a classic VIP pair pair its nodes, and what is rendered before it has?"
-status: open
+status: decided
 raised: 2026-11-12
-decided:
+decided: 2026-11-12
 decider: owner
 blocks: [S-7, R-SW-43]
 spec: [shared-wan-lease.md, ha.md]
@@ -39,9 +39,19 @@ For 2:
 
 ## Decision
 
-Not decided.
+Owner (2026-11-12), verbatim: "i think that the easy gap is to simply use ipv6ll for vip-ha and shared-ha and remove any division/bifurcation here."
+
+Reading, to be confirmed by the owner when the spec change lands: every HA pair, VIP-HA and shared-HA alike, uses the IPv6 link-local transport (today's `ha.link.mode: linklocal`) and the one pairing (R-SW-38) and overlay (R-SW-39) path. The `v4` mode and the classic/link-local division go away, so there is no pairing exchange over `ha.peer`, no `ha.peer_key` split by mode, and no "render before paired" fork beyond what a link-local pair does before it is paired. This answers question 1 (neither A, B nor C: the problem disappears) and removes the need for X or Y in question 2.
+
+What follows (the spec change that makes this decided):
+
+- `ha.link.mode` loses `v4`; the default becomes link-local (schema 2). Whether `ha.link.mode` survives as a key at all is the owner's call (proposed: it goes, as `overlay` did).
+- The HA examples carry no `ha.link` and rely on the old default, so their goldens change (VRRP, Kea HA, conntrackd, nft HA rules, sysctl); `reference/examples` stays the owner's and the golden rules apply.
+- A pair needs a dedicated or VLAN HA link that carries IPv6 link-local; the rig's rig-1 (isomesh) and rig-sa links must be checked for it. `dmzctl bootstrap` already pairs through `ha pair` (step `linkpair`).
+- Existing classic pairs need the upgrade step (Q-HA-19 mixed-version rule) that pairs them.
+- S-7 and R-SW-43 are rewritten on this basis, and S-7's Kea/conntrackd-on-inner-addresses golden work follows.
 
 ## Actions
 
-- [ ] The owner answers 1 and 2.
-- [ ] Then: spec R-SW-43 (planned, in the S-7 work), the pairing exchange over `ha.peer` and its contract, the render change with golden updates, the upgrade step for existing classic pairs (Q-HA-19), a rig block (phase L8 on a VIP pair, block L2 for the exchange).
+- [x] The owner answered (2026-11-12): link-local for every pair.
+- [ ] Then: remove `v4` from ha.link.mode, rewrite R-SW-43/S-7, the render change with golden updates, the upgrade step for existing classic pairs (Q-HA-19), a rig block (phase L8 on a VIP pair, block L2).
