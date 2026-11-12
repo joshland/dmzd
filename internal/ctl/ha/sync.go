@@ -44,7 +44,7 @@ func runSyncOff(c *cli.Ctx, a *cli.Args) int {
 	if by == "" {
 		by = "root"
 	}
-	if err := api.SetSyncHold(true, a.Str("reason"), by); err != nil {
+	if err := api.SetSyncHold(c.Root(), true, a.Str("reason"), by); err != nil {
 		return c.Fail(err)
 	}
 	c.Println("sync is now OFF on this node: nothing is pushed to it, it pushes nothing, it pulls no keys. The nodes will differ; `dmzctl ha status` and the doctor say so as intended, with your reason.")
@@ -56,7 +56,7 @@ func runSyncOn(c *cli.Ctx, a *cli.Args) int {
 	if _, err := haOn(c, a); err != nil {
 		return c.Fail(err)
 	}
-	if err := api.SetSyncHold(false, "", ""); err != nil {
+	if err := api.SetSyncHold(c.Root(), false, "", ""); err != nil {
 		return c.Fail(err)
 	}
 	c.Println("sync is ON again on this node. If the nodes differ now, `dmzctl doctor` shows how; push the shared sections from the node that is right.")
@@ -65,7 +65,7 @@ func runSyncOn(c *cli.Ctx, a *cli.Args) int {
 
 // printSync is the sync part of `ha status` and of `ha sync status`.
 func printSync(c *cli.Ctx) {
-	h, err := api.ReadSyncHold()
+	h, err := api.ReadSyncHold(c.Root())
 	if err != nil {
 		c.Printf("  sync             unknown (%v)\n", err)
 		return
@@ -75,7 +75,7 @@ func printSync(c *cli.Ctx) {
 	} else {
 		c.Println("  sync             on")
 	}
-	res, err := api.ReadSyncResults()
+	res, err := api.ReadSyncResults(c.Root())
 	if err != nil {
 		c.Printf("  last sync        unknown (%v)\n", err)
 		return

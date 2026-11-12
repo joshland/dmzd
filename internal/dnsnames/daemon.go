@@ -31,12 +31,13 @@ type RunOptions struct {
 	KeaLeases string // Kea's lease file (memfile): watched for changes the hook does not report (Q-DNS-6); empty: not watched
 	HAFile    string // the keepalived notify script's state file, watched for a VRRP transition
 	Logf      func(format string, args ...any)
+	Root      string // DMZ_ROOT, read by the entry point (A-7)
 }
 
-// DefaultRunOptions are the paths of the packaged system.
-func DefaultRunOptions() RunOptions {
-	return RunOptions{Table: paths.RP(paths.LeasedJSON), Ledger: paths.RP(paths.DNSNamesLedger), Lua: paths.RP(paths.DNSLeasesFile),
-		Socket: paths.RP(paths.DNSNamesSocket), Client: paths.RP(paths.DNSClientFile), APISocket: paths.RP("/run/dmz/dmzd.sock"), KeaLeases: paths.RP(paths.KeaLeasesCSV), HAFile: paths.RP(paths.HAStateFile)}
+// DefaultRunOptions are the paths of the packaged system below root ("" for the real root).
+func DefaultRunOptions(root string) RunOptions {
+	return RunOptions{Root: root, Table: paths.RP(root, paths.LeasedJSON), Ledger: paths.RP(root, paths.DNSNamesLedger), Lua: paths.RP(root, paths.DNSLeasesFile),
+		Socket: paths.RP(root, paths.DNSNamesSocket), Client: paths.RP(root, paths.DNSClientFile), APISocket: paths.RP(root, "/run/dmz/dmzd.sock"), KeaLeases: paths.RP(root, paths.KeaLeasesCSV), HAFile: paths.RP(root, paths.HAStateFile)}
 }
 
 // reloadTable re-reads leased.json when its bytes differ from the last read and gives the engine the new table; a bad file keeps the old one.
@@ -93,8 +94,8 @@ func Run(ctx context.Context, o RunOptions) error {
 	}
 	e := New(Config{Node: node, LuaFile: o.Lua, Live: true, Logf: logf,
 		Jitter: func(max time.Duration) time.Duration { return time.Duration(rand.Int63n(int64(max) + 1)) }},
-		realClock{}, NewKeaSocket(), &DnsdistReloader{Client: o.Client}, led, zt)
-	if err := os.MkdirAll(paths.RP(paths.RunDir), 0o755); err != nil {
+		realClock{}, NewKeaSocket(o.Root), &DnsdistReloader{Client: o.Client}, led, zt)
+	if err := os.MkdirAll(paths.RP(o.Root, paths.RunDir), 0o755); err != nil {
 		return err
 	}
 	gid := -1

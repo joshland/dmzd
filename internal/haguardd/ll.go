@@ -36,6 +36,7 @@ type llPaths struct {
 	open  OpenFunc
 	log   func(string)
 	boot  uint64
+	root  string // DMZ_ROOT, from the entry point
 
 	mu       sync.Mutex
 	key      []byte
@@ -71,13 +72,13 @@ func LLInterfaces(m *model.Model) []string {
 
 // StartLL starts the paths and returns them; they stop with ctx. The pair id is the vrid, the node id the hostname (the frames carry both).
 // With no LL interface (mode v4) it holds no paths until a Reload brings some.
-func StartLL(ctx context.Context, m *model.Model, key []byte, clock ha.Clock, open OpenFunc, log func(string)) *llPaths {
+func StartLL(ctx context.Context, root string, m *model.Model, key []byte, clock ha.Clock, open OpenFunc, log func(string)) *llPaths {
 	if open == nil {
 		open = openSock
 	}
 	var b [8]byte
 	_, _ = rand.Read(b[:])
-	s := &llPaths{ctx: ctx, clock: clock, open: open, log: log, boot: binary.BigEndian.Uint64(b[:])}
+	s := &llPaths{ctx: ctx, clock: clock, open: open, log: log, boot: binary.BigEndian.Uint64(b[:]), root: root}
 	s.Reload(m, key)
 	return s
 }
@@ -95,11 +96,11 @@ func (s *llPaths) mismatch(iface string) func(pinned, seen string) {
 }
 
 // pairIdentity is this node's pair public key ("" until `dmzctl ha pair` made one) and the effective pin of the peer (ha.peer_key, else the stored pin).
-func pairIdentity(m *model.Model) (pub, pin string) {
-	if _, p, err := pairing.LoadKey(paths.RP(paths.HAPairKey)); err == nil {
+func pairIdentity(root string, m *model.Model) (pub, pin string) {
+	if _, p, err := pairing.LoadKey(paths.RP(root, paths.HAPairKey)); err == nil {
 		pub = p
 	}
-	return pub, pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(paths.RP(paths.HAPeerPin)))
+	return pub, pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(paths.RP(root, paths.HAPeerPin)))
 }
 
 // Reload makes the running paths match the model (R-SW-22): a path whose interface is gone stops, a new one starts, the others keep running. A
@@ -107,7 +108,7 @@ func pairIdentity(m *model.Model) (pub, pin string) {
 func (s *llPaths) Reload(m *model.Model, key []byte) (added, removed []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pub, pin := pairIdentity(m)
+	pub, pin := pairIdentity(s.root, m)
 	rekey := !bytes.Equal(key, s.key) || pub != s.pub || pin != s.pin // the key, the advertised key and the pin are fixed per ll.Path
 	s.key, s.pub, s.pin = append([]byte(nil), key...), pub, pin
 	want := LLInterfaces(m)

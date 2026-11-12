@@ -21,8 +21,8 @@ import (
 type KeaSocket struct{ C *kea.Client }
 
 // NewKeaSocket is the reader of the standard socket.
-func NewKeaSocket() *KeaSocket {
-	return &KeaSocket{C: &kea.Client{Path: paths.RP(paths.KeaSocket), Dial: kea.UnixDialer}}
+func NewKeaSocket(root string) *KeaSocket {
+	return &KeaSocket{C: &kea.Client{Path: paths.RP(root, paths.KeaSocket), Dial: kea.UnixDialer}}
 }
 
 // Leases is lease4-get-all.

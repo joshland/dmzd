@@ -226,7 +226,7 @@ func (s *Service) merged(sec map[string]string, zones ZoneSet) ([]byte, error) {
 
 // SyncPlan is the plan of the local document with the peer's shared sections.
 func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePlan, error) {
-	if err := checkSyncOn(); err != nil { // Q-HA-12: a node with sync off takes nothing from its peer
+	if err := checkSyncOn(s.Root); err != nil { // Q-HA-12: a node with sync off takes nothing from its peer
 		return nil, err
 	}
 	doc, err := s.merged(r.Sections, r.Zones)
@@ -238,7 +238,7 @@ func (s *Service) SyncPlan(ctx context.Context, r SyncRequest) (*apply.ChangePla
 
 // SyncApply applies the local document with the peer's shared sections and saves it at the confirm.
 func (s *Service) SyncApply(ctx context.Context, r SyncRequest) (*apply.Pending, *apply.Report, error) {
-	if err := checkSyncOn(); err != nil {
+	if err := checkSyncOn(s.Root); err != nil {
 		return nil, nil, err
 	}
 	doc, err := s.merged(r.Sections, r.Zones)
@@ -288,13 +288,13 @@ func (s *Service) Push(ctx context.Context, windowMinutes int) (*PushResult, err
 	res, err := s.push(ctx, windowMinutes)
 	var off *SyncOffError
 	if !errors.As(err, &off) { // a refusal by our own switch is not a failed attempt: the switch is the state
-		RecordSync("push", err)
+		RecordSync(s.Root, "push", err)
 	}
 	return res, err
 }
 
 func (s *Service) push(ctx context.Context, windowMinutes int) (*PushResult, error) {
-	if err := checkSyncOn(); err != nil {
+	if err := checkSyncOn(s.Root); err != nil {
 		return nil, err
 	}
 	loc, err := s.SharedNow()

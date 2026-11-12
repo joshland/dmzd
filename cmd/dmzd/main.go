@@ -161,7 +161,7 @@ func cmdServe(args []string, stderr *os.File) int {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
 		return 1
 	}
-	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, Version: version.Version}
+	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, Root: os.Getenv("DMZ_ROOT"), Version: version.Version}
 	host, _ := os.Hostname()
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)
@@ -268,7 +268,7 @@ func cmdProxy(args []string, stderr *os.File) int {
 func cmdDNSNames(stderr *os.File) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	o := dnsnames.DefaultRunOptions()
+	o := dnsnames.DefaultRunOptions(os.Getenv("DMZ_ROOT"))
 	o.Logf = func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) }
 	if err := dnsnames.Run(ctx, o); err != nil {
 		fmt.Fprintf(stderr, "dmzd dns-names: %v\n", err)
@@ -280,7 +280,7 @@ func cmdDNSNames(stderr *os.File) int {
 // cmdDNSKick is what dnsdist's ExecStartPost runs (Q-DNS-6): dnsdist has just started or been restarted after a crash and holds no lease names, so the names
 // daemon is asked to push its table. It returns at once and never holds up dnsdist's start: with no daemon running yet (boot) it only says so.
 func cmdDNSKick(stderr *os.File) int {
-	if _, err := dnsnames.Call(dnsnames.DefaultRunOptions().Socket, dnsnames.Request{Cmd: "kick"}, 2*time.Second); err != nil {
+	if _, err := dnsnames.Call(dnsnames.DefaultRunOptions(os.Getenv("DMZ_ROOT")).Socket, dnsnames.Request{Cmd: "kick"}, 2*time.Second); err != nil {
 		fmt.Fprintf(stderr, "dmzd dns-kick: %v\n", err)
 		return 1
 	}
@@ -296,7 +296,7 @@ func cmdDNSHook(args []string, stderr *os.File) int {
 	}
 	evs, err := dnsnames.HookEvents(args[0], os.Getenv)
 	if err == nil {
-		err = dnsnames.SendHook(dnsnames.DefaultRunOptions().Socket, evs)
+		err = dnsnames.SendHook(dnsnames.DefaultRunOptions(os.Getenv("DMZ_ROOT")).Socket, evs)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "dmzd dns-hook: %v\n", err)

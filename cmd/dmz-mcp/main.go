@@ -21,7 +21,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "dmz-mcp:", err)
 		os.Exit(1)
 	}
-	if err := mcp.New(cfg, os.Stderr).Serve(os.Stdin, os.Stdout); err != nil {
+	srv := mcp.New(cfg, os.Stderr)
+	srv.Root = os.Getenv("DMZ_ROOT")
+	if err := srv.Serve(os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "dmz-mcp:", err)
 		os.Exit(1)
 	}

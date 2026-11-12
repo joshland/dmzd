@@ -14,14 +14,14 @@ import (
 
 // R-HA-18, Q-HA-12: the switch is a file; a missing file is "on"; the message names who, when and why.
 func TestSyncHold_QHA12_SwitchRoundTrip(t *testing.T) {
-	t.Setenv("DMZ_ROOT", t.TempDir())
-	if h, err := ReadSyncHold(); err != nil || h.Off {
+	root := t.TempDir()
+	if h, err := ReadSyncHold(root); err != nil || h.Off {
 		t.Fatalf("a fresh node: %+v %v", h, err)
 	}
-	if err := SetSyncHold(true, "A/B test of the new pools", "joshua"); err != nil {
+	if err := SetSyncHold(root, true, "A/B test of the new pools", "joshua"); err != nil {
 		t.Fatal(err)
 	}
-	h, err := ReadSyncHold()
+	h, err := ReadSyncHold(root)
 	if err != nil || !h.Off || h.Reason != "A/B test of the new pools" || h.By != "joshua" || h.Since.IsZero() {
 		t.Fatalf("%+v %v", h, err)
 	}
@@ -30,13 +30,13 @@ func TestSyncHold_QHA12_SwitchRoundTrip(t *testing.T) {
 			t.Errorf("the message lacks %q: %s", want, h.Message())
 		}
 	}
-	if err := SetSyncHold(false, "", ""); err != nil {
+	if err := SetSyncHold(root, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if h, _ := ReadSyncHold(); h.Off {
+	if h, _ := ReadSyncHold(root); h.Off {
 		t.Fatal("still off after on")
 	}
-	if err := SetSyncHold(false, "", ""); err != nil { // on again is not an error
+	if err := SetSyncHold(root, false, "", ""); err != nil { // on again is not an error
 		t.Fatal(err)
 	}
 }
@@ -62,16 +62,16 @@ func TestExplainSync_QHA12_Causes(t *testing.T) {
 
 // Q-HA-12: a node with sync off pushes nothing (no attempt is recorded: the switch is the state, not a failure) and refuses what the peer sends.
 func TestSyncSwitch_QHA12_RefusesBothWays(t *testing.T) {
-	t.Setenv("DMZ_ROOT", t.TempDir())
 	a, b, _ := twoNodes(t)
-	if err := SetSyncHold(true, "stepped migration", "joshua"); err != nil {
+	root := a.Root
+	if err := SetSyncHold(root, true, "stepped migration", "joshua"); err != nil {
 		t.Fatal(err)
 	}
 	var off *SyncOffError
 	if _, err := a.Push(t.Context(), 0); !errors.As(err, &off) {
 		t.Fatalf("a push from a switched-off node: %v", err)
 	}
-	if r, _ := ReadSyncResults(); len(r) != 0 {
+	if r, _ := ReadSyncResults(root); len(r) != 0 {
 		t.Fatalf("a refusal by the switch was recorded as an attempt: %+v", r)
 	}
 	if _, err := b.SyncPlan(t.Context(), SyncRequest{}); !errors.As(err, &off) {
@@ -91,12 +91,12 @@ func TestSyncSwitch_QHA12_RefusesBothWays(t *testing.T) {
 
 // Q-HA-12: a push that works is recorded as ok; one that cannot reach the peer is recorded with its cause and a clear message.
 func TestSyncResult_QHA12_RecordedWithItsCause(t *testing.T) {
-	t.Setenv("DMZ_ROOT", t.TempDir())
 	a, _, _ := twoNodes(t)
+	root := a.Root
 	if _, err := a.Push(t.Context(), 0); err != nil { // both nodes hold the same document: nothing to send, which is a success
 		t.Fatal(err)
 	}
-	if r, _ := ReadSyncResults(); !r["push"].OK || r["push"].At.IsZero() {
+	if r, _ := ReadSyncResults(root); !r["push"].OK || r["push"].At.IsZero() {
 		t.Fatalf("a good push: %+v", r["push"])
 	}
 	dead := httptest.NewTLSServer(http.NotFoundHandler())
@@ -106,7 +106,7 @@ func TestSyncResult_QHA12_RecordedWithItsCause(t *testing.T) {
 	if _, err := a.Push(t.Context(), 0); err == nil {
 		t.Fatal("a push to a dead peer worked")
 	}
-	r, _ := ReadSyncResults()
+	r, _ := ReadSyncResults(root)
 	if r["push"].OK || r["push"].Cause != "unreachable" || !strings.Contains(r["push"].Error, "Nothing was sent") || r["push"].Detail == "" {
 		t.Fatalf("a failed push: %+v", r["push"])
 	}

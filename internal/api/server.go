@@ -194,11 +194,11 @@ func build(s *Service) (http.Handler, []string) {
 			reply(w, http.StatusNotImplemented, map[string]any{"error": "doctor is not linked into this build"})
 			return
 		}
-		reply(w, 200, DoctorReport(s.ConfigPath))
+		reply(w, 200, DoctorReport(s.Root, s.ConfigPath))
 	})
 	// the pair facts (salted machine-id hash, HA interface name) for the peer's doctor (R-SW-40, Q-HA-9)
 	mux.HandleFunc("GET /v1/ha/pair-facts", func(w http.ResponseWriter, r *http.Request) {
-		f, err := LocalPairFacts(s.ConfigPath)
+		f, err := LocalPairFacts(s.Root, s.ConfigPath)
 		if err != nil {
 			fail(w, err)
 			return
@@ -207,7 +207,7 @@ func build(s *Service) (http.Handler, []string) {
 	})
 	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
 	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {
-		d, err := PublicKeyDigests(s.ConfigPath)
+		d, err := PublicKeyDigests(s.Root, s.ConfigPath)
 		if err != nil {
 			fail(w, err)
 			return

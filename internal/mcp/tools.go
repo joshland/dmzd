@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"net/http"
 	"sort"
 	"strings"
@@ -213,7 +214,7 @@ func runRender(s *Server, _ context.Context, raw json.RawMessage) (string, error
 	if err != nil {
 		return "", err
 	}
-	hooverlay.Attach(m, nil)
+	hooverlay.Attach(m, func(p string) string { return paths.RP(s.Root, p) })
 	p := render.Render(m)
 	refs := secretfiles.Needed(doc)
 	files := make([]*renderedFile, 0, len(p.Files))

@@ -14,7 +14,6 @@ import (
 // appears in the answer.
 func TestPublicKeyDigests(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("DMZ_ROOT", root)
 	cfg := filepath.Join(root, "gateway.yml")
 	example, err := os.ReadFile(filepath.Join("..", "..", "examples", "vip-ha", "node-a.yml"))
 	if err != nil {
@@ -34,7 +33,7 @@ func TestPublicKeyDigests(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "private.key"), []byte("PRIV-A\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := PublicKeyDigests(cfg)
+	got, err := PublicKeyDigests(root, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

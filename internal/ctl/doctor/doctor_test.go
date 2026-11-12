@@ -45,7 +45,6 @@ type fixture struct {
 func newFixture(t *testing.T, cfgExtra string) fixture {
 	t.Helper()
 	root := t.TempDir()
-	t.Setenv("DMZ_ROOT", root)
 	example, err := os.ReadFile(filepath.Join(exampleDir(t), "vip-ha", "node-a.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +118,7 @@ func peerSame() func() (map[string]string, error) {
 
 func TestDiagnoseHealthy(t *testing.T) {
 	f := newFixture(t, tunnels)
-	fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg)})
+	fs := Diagnose(Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg)})
 	if code := exitCode(fs); code != 0 {
 		t.Fatalf("healthy node: exit %d, findings %+v", code, fs)
 	}
@@ -181,7 +180,7 @@ func TestDiagnoseCases(t *testing.T) {
 			if peer == nil {
 				peer = peerSame()
 			}
-			env := Env{ConfigPath: f.cfg, PeerKeys: peer, PeerZones: zonesOfFile(t, f.cfg)}
+			env := Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peer, PeerZones: zonesOfFile(t, f.cfg)}
 			if c.noPeer {
 				env.PeerKeys = nil
 			}
@@ -203,7 +202,7 @@ func TestDiagnoseKeyMismatchNeverRepairs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	Diagnose(Env{ConfigPath: f.cfg, PeerKeys: func() (map[string]string, error) {
+	Diagnose(Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: func() (map[string]string, error) {
 		return map[string]string{"s2s-a": digest(pubA), "s2s-b": digest("CCCC-other")}, nil
 	}})
 	after, err := os.ReadFile(filepath.Join(f.root, "etc/dmz/wg/s2s-b/private.key"))
@@ -217,12 +216,11 @@ func TestDiagnoseKeyMismatchNeverRepairs(t *testing.T) {
 
 func TestDiagnoseBrokenConfig(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("DMZ_ROOT", root)
 	cfg := filepath.Join(root, "gateway.yml")
 	if err := os.WriteFile(cfg, []byte("schema_version: 1\nhostname: [\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fs := Diagnose(Env{ConfigPath: cfg})
+	fs := Diagnose(Env{Root: root, ConfigPath: cfg})
 	if len(fs) != 1 || fs[0].Check != "config" || fs[0].Level != Defect {
 		t.Fatalf("broken config: %+v", fs)
 	}
@@ -238,7 +236,7 @@ func TestDiagnose_RSEC41_FlatSecretPathIsNamed(t *testing.T) {
 	if err := os.WriteFile(f.cfg, []byte(strings.Replace(string(b), "/etc/dmz/ha/vrrp.secret", "/etc/dmz/ha.secret", -1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fs := Diagnose(Env{ConfigPath: f.cfg})
+	fs := Diagnose(Env{Root: f.root, ConfigPath: f.cfg})
 	var got *Finding
 	for i := range fs {
 		if fs[i].Check == "secrets.layout" {
@@ -255,7 +253,6 @@ func TestDiagnose_RSEC41_FlatSecretPathIsNamed(t *testing.T) {
 
 func TestStandaloneSkipsHA(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("DMZ_ROOT", root)
 	example, err := os.ReadFile(filepath.Join(exampleDir(t), "standalone", "gateway.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -264,7 +261,7 @@ func TestStandaloneSkipsHA(t *testing.T) {
 	if err := os.WriteFile(cfg, example, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fs := Diagnose(Env{ConfigPath: cfg})
+	fs := Diagnose(Env{Root: root, ConfigPath: cfg})
 	for _, f := range fs {
 		if strings.HasPrefix(f.Check, "ha.") {
 			t.Fatalf("standalone node ran an HA check: %+v", f)
@@ -348,7 +345,7 @@ func TestDiagnose_QHA11_ZoneMismatch(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: c.peer})
+			fs := Diagnose(Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: c.peer})
 			var got *Finding
 			for i := range fs {
 				if strings.HasPrefix(fs[i].Check, "ha.zones") {
@@ -382,7 +379,6 @@ func sharedOfFile(t *testing.T, path, section, text string) func() (api.Shared, 
 // Q-HA-12: a shared section that differs from the peer's is AL-HA-15 (defect); equal is ok; an unreachable peer is a warning; while sync is switched off a difference is shown as
 // intended, never raised; a failed sync is AL-HA-16 with the recorded message, and none while sync is off.
 func TestDiagnose_QHA12_Drift(t *testing.T) {
-	t.Setenv("DMZ_ROOT", t.TempDir())
 	f := newFixture(t, tunnels)
 	find := func(fs []Finding, prefix string) []Finding {
 		var out []Finding
@@ -394,7 +390,7 @@ func TestDiagnose_QHA12_Drift(t *testing.T) {
 		return out
 	}
 	env := func(peer func() (api.Shared, error)) Env {
-		return Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerShared: peer}
+		return Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame(), PeerShared: peer}
 	}
 	if d := find(Diagnose(env(sharedOfFile(t, f.cfg, "", ""))), "ha.drift"); len(d) != 1 || d[0].Level != OK {
 		t.Fatalf("equal sections: %+v", d)
@@ -407,7 +403,7 @@ func TestDiagnose_QHA12_Drift(t *testing.T) {
 		t.Fatalf("an unreachable peer: %+v", d)
 	}
 	// sync switched off on purpose: the difference is intended
-	if err := api.SetSyncHold(true, "A/B test", "joshua"); err != nil {
+	if err := api.SetSyncHold(f.root, true, "A/B test", "joshua"); err != nil {
 		t.Fatal(err)
 	}
 	fs := Diagnose(env(sharedOfFile(t, f.cfg, "dns", "different: true\n")))
@@ -417,11 +413,11 @@ func TestDiagnose_QHA12_Drift(t *testing.T) {
 	if s := find(fs, "ha.sync"); len(s) != 1 || s[0].Level != OK || !strings.Contains(s[0].Text, "A/B test") {
 		t.Fatalf("the switch is not shown: %+v", s)
 	}
-	api.RecordSync("push", os.ErrNotExist)
+	api.RecordSync(f.root, "push", os.ErrNotExist)
 	if s := find(Diagnose(env(sharedOfFile(t, f.cfg, "", ""))), "ha.sync push"); len(s) != 0 {
 		t.Fatalf("a failed sync raised while sync is off: %+v", s)
 	}
-	if err := api.SetSyncHold(false, "", ""); err != nil {
+	if err := api.SetSyncHold(f.root, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	s := find(Diagnose(env(sharedOfFile(t, f.cfg, "", ""))), "ha.sync push")
@@ -434,8 +430,8 @@ func TestDiagnose_QHA12_Drift(t *testing.T) {
 func TestDiagnose_QDNS6_DoctorIsAReconcileTrigger(t *testing.T) {
 	f := newFixture(t, tunnels)
 	n := 0
-	before := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame()})
-	after := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), NamesReconcile: func() error { n++; return os.ErrNotExist }})
+	before := Diagnose(Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame()})
+	after := Diagnose(Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame(), NamesReconcile: func() error { n++; return os.ErrNotExist }})
 	if n != 1 {
 		t.Fatalf("the reconcile was asked %d times", n)
 	}
@@ -447,14 +443,13 @@ func TestDiagnose_QDNS6_DoctorIsAReconcileTrigger(t *testing.T) {
 // R-SW-4 (shared-wan.md, guard classes): link_down means the HA link is broken while the peer is alive on another path; the finding must not say the peer is unreachable.
 func TestCheckGuard_RSW4_LinkDownWordingSaysThePeerIsAlive(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("DMZ_ROOT", root)
 	if err := os.MkdirAll(filepath.Join(root, "run/dmz"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "run/dmz/ha.guard"), []byte(`{"phase":"link_down","ready":false,"reason":"ha link down, peer alive on lan"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f := checkGuard()
+	f := checkGuard(root)
 	if len(f) != 1 || f[0].Level != Defect || f[0].Alert != "AL-HA-2" {
 		t.Fatalf("%+v", f)
 	}
@@ -479,7 +474,7 @@ func TestDiagnose_RSW40_PairFacts(t *testing.T) {
 	mine := pairing.MachineIDHash("0123456789abcdef0123456789abcdef", pairing.Salt(m.Ha.Vrid))
 	other := pairing.MachineIDHash("ffffffffffffffffffffffffffffffff", pairing.Salt(m.Ha.Vrid))
 	run := func(peer pairing.PairFacts, err error) Finding {
-		fs := Diagnose(Env{ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg), PeerFacts: func() (pairing.PairFacts, error) { return peer, err }})
+		fs := Diagnose(Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg), PeerFacts: func() (pairing.PairFacts, error) { return peer, err }})
 		for _, x := range fs {
 			if strings.HasPrefix(x.Check, "ha.pair") {
 				return x
@@ -498,7 +493,7 @@ func TestDiagnose_RSW40_PairFacts(t *testing.T) {
 		t.Errorf("an unreachable peer is a warning: %+v", g)
 	}
 	// the raw machine-id never leaves the node: the facts the API serves hold only the salted hash
-	got, err := api.LocalPairFacts(f.cfg)
+	got, err := api.LocalPairFacts(f.root, f.cfg)
 	if err != nil || got.MachineIDHash != mine || strings.Contains(got.MachineIDHash, "0123456789abcdef") {
 		t.Errorf("local facts %+v %v", got, err)
 	}

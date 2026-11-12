@@ -31,11 +31,12 @@ import (
 // ExecFunc runs a program with its output discarded; it returns the exit status, an error when it cannot run or times out.
 type ExecFunc func(argv []string, timeout time.Duration) (int, error)
 
-// System is the real ha.System. Logical paths get DMZ_ROOT (paths.RP), except /sys, which the formula never prefixes.
+// System is the real ha.System. Logical paths get Root (paths.RP), except /sys, which the formula never prefixes.
 type System struct {
 	Exec   ExecFunc
 	Stderr io.Writer
 	Dial   func(network, addr string, timeout time.Duration) (net.Conn, error)
+	Root   string // DMZ_ROOT, set by the entry point
 
 	peer atomic.Value // "host:port" of the peer's sync server
 }
@@ -68,11 +69,11 @@ func osExec(argv []string, timeout time.Duration) (int, error) {
 	return 0, err
 }
 
-func rpath(p string) string {
+func (s *System) rpath(p string) string {
 	if strings.HasPrefix(p, "/sys/") {
 		return p
 	}
-	return paths.RP(p)
+	return paths.RP(s.Root, p)
 }
 
 // Ping is `ping -c 1 -W 1 [-I dev] addr` with a 3 s timeout.
@@ -85,10 +86,10 @@ func (s *System) Ping(addr, dev string) bool {
 	return err == nil && rc == 0
 }
 
-func (s *System) ReadFile(p string) ([]byte, error) { return os.ReadFile(rpath(p)) }
+func (s *System) ReadFile(p string) ([]byte, error) { return os.ReadFile(s.rpath(p)) }
 
 func (s *System) WriteAtomic(p string, data []byte, mode os.FileMode, ownerOf string) error {
-	rp := rpath(p)
+	rp := s.rpath(p)
 	tmp := rp + "." + strconv.Itoa(os.Getpid())
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
@@ -98,7 +99,7 @@ func (s *System) WriteAtomic(p string, data []byte, mode os.FileMode, ownerOf st
 		return err
 	}
 	if ownerOf != "" {
-		if fi, err := os.Stat(rpath(ownerOf)); err == nil {
+		if fi, err := os.Stat(s.rpath(ownerOf)); err == nil {
 			if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 				_ = os.Chown(tmp, int(st.Uid), int(st.Gid)) // best effort, as the formula
 			}
@@ -113,7 +114,7 @@ func (s *System) WriteAtomic(p string, data []byte, mode os.FileMode, ownerOf st
 
 // WriteInPlace writes without truncating: keepalived's inotify never sees an empty file.
 func (s *System) WriteInPlace(p string, data []byte) error {
-	f, err := os.OpenFile(rpath(p), os.O_WRONLY|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(s.rpath(p), os.O_WRONLY|os.O_CREATE, 0o644)
 	if err != nil {
 		return err
 	}
@@ -125,18 +126,18 @@ func (s *System) WriteInPlace(p string, data []byte) error {
 }
 
 func (s *System) Remove(p string) error {
-	if err := os.Remove(rpath(p)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(s.rpath(p)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
 }
 
-func (s *System) MkdirAll(p string) error { return os.MkdirAll(rpath(p), 0o755) }
+func (s *System) MkdirAll(p string) error { return os.MkdirAll(s.rpath(p), 0o755) }
 
-func (s *System) Exists(p string) bool { _, err := os.Stat(rpath(p)); return err == nil }
+func (s *System) Exists(p string) bool { _, err := os.Stat(s.rpath(p)); return err == nil }
 
 func (s *System) ModTime(p string) (float64, error) {
-	fi, err := os.Stat(rpath(p))
+	fi, err := os.Stat(s.rpath(p))
 	if err != nil {
 		return 0, err
 	}
@@ -145,7 +146,7 @@ func (s *System) ModTime(p string) (float64, error) {
 
 func (s *System) SetModTime(p string, t float64) error {
 	tm := time.Unix(0, int64(t*1e9))
-	return os.Chtimes(rpath(p), tm, tm)
+	return os.Chtimes(s.rpath(p), tm, tm)
 }
 
 // Which is true when an executable of that name is in PATH.
@@ -171,7 +172,7 @@ func (s *System) Run(argv []string, timeout time.Duration) (int, error) { return
 
 // KeaState reads status-get from Kea's control socket (1 s timeout); ok is false when the state cannot be read.
 func (s *System) KeaState() (string, bool) {
-	c, err := net.DialTimeout("unix", rpath(paths.KeaSocket), time.Second)
+	c, err := net.DialTimeout("unix", s.rpath(paths.KeaSocket), time.Second)
 	if err != nil {
 		return "", false
 	}

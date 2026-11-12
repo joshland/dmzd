@@ -31,7 +31,6 @@ const (
 func haNode(t *testing.T, example string) (*Service, string) {
 	t.Helper()
 	root := t.TempDir()
-	t.Setenv("DMZ_ROOT", root)
 	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "vip-ha", example))
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +40,7 @@ func haNode(t *testing.T, example string) (*Service, string) {
 	if err := os.WriteFile(cfg, append(b, tun...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return &Service{ConfigPath: cfg}, root
+	return &Service{ConfigPath: cfg, Root: root}, root
 }
 
 func putKeys(t *testing.T, root, tunnel, priv, pub string) {

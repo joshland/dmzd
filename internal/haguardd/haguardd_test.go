@@ -61,14 +61,12 @@ func root(t *testing.T, example string, sub func(string) string) string {
 	os.MkdirAll(filepath.Join(d, "etc/dmz/ha"), 0o755)
 	os.WriteFile(filepath.Join(d, "etc/dmz/gateway.yml"), []byte(text), 0o644)
 	os.WriteFile(filepath.Join(d, "etc/dmz/ha/sync.key"), []byte(keyText), 0o600)
-	t.Setenv("DMZ_ROOT", d)
-	t.Setenv("DMZ_CONFIG", "")
 	return d
 }
 
 func TestBuildConfig_RCLI36(t *testing.T) {
-	root(t, "gateway-ha-shared-wan.yml", nil)
-	m, err := LoadConfig()
+	d := root(t, "gateway-ha-shared-wan.yml", nil)
+	m, err := LoadConfig(d, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +103,7 @@ func TestRun_RCLI36_StartupErrors(t *testing.T) {
 				c.prep(d)
 			}
 			var errs safeBuf
-			if rc := Run(Options{Stderr: &errs, Clock: &fakeClock{}}); rc != 1 || errs.String() != c.want {
+			if rc := Run(Options{Root: d, Stderr: &errs, Clock: &fakeClock{}}); rc != 1 || errs.String() != c.want {
 				t.Errorf("rc %d %q", rc, errs.String())
 			}
 		})
@@ -114,10 +112,11 @@ func TestRun_RCLI36_StartupErrors(t *testing.T) {
 
 func guardOnLoopback(t *testing.T) (*ha.Guard, *System, net.Listener) {
 	t.Helper()
-	root(t, "gateway-ha-shared-wan.yml", nil)
-	m, _ := LoadConfig()
+	d := root(t, "gateway-ha-shared-wan.yml", nil)
+	m, _ := LoadConfig(d, "")
 	cfg, _, _ := BuildConfig(m)
 	sys := NewSystem("127.0.0.1:1", &safeBuf{})
+	sys.Root = d
 	sys.Exec = func([]string, time.Duration) (int, error) { return 1, nil }
 	g := ha.NewGuard(cfg, []byte(strings.TrimSpace(keyText)), &fakeClock{t: float64(time.Now().Unix())}, sys)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -183,8 +182,8 @@ func control(t *testing.T, path, req string) string {
 }
 
 func TestControlSocket_11_10_2(t *testing.T) {
-	g, _, _ := guardOnLoopback(t)
-	p := filepath.Join(os.Getenv("DMZ_ROOT"), "c.sock")
+	g, sys, _ := guardOnLoopback(t)
+	p := filepath.Join(sys.Root, "c.sock")
 	cs, err := listenControl(p, g)
 	if err != nil {
 		t.Fatal(err)
@@ -226,6 +225,7 @@ func TestRun_RCLI36_SignalsReadyAndRebind(t *testing.T) {
 	failBind := true
 	var pings []string
 	opts := Options{
+		Root:  d,
 		Clock: &fakeClock{t: float64(time.Now().Unix())}, Signals: sigs, Stderr: &errs,
 		Exec: func(argv []string, _ time.Duration) (int, error) {
 			mu.Lock()
@@ -334,6 +334,7 @@ func waitFor(t *testing.T, what string, f func() bool) {
 func TestSystem_Files(t *testing.T) {
 	d := root(t, "gateway-ha-shared-wan.yml", nil)
 	s := NewSystem("x:1", &safeBuf{})
+	s.Root = d
 	os.MkdirAll(filepath.Join(d, "run/dmz"), 0o755)
 	if err := s.WriteInPlace("/run/dmz/ha.hold", []byte("1\n")); err != nil {
 		t.Fatal(err)
@@ -389,7 +390,7 @@ func TestSystem_KeaState(t *testing.T) {
 		c.Write([]byte(`{"result":0,"arguments":{"high-availability":[{"ha-servers":{"local":{"state":"hot-standby","role":"primary"}}}]}}`))
 		c.Close()
 	}()
-	if st, ok := NewSystem("x:1", &safeBuf{}).KeaState(); !ok || st != "hot-standby" {
+	if st, ok := sysAt(d).KeaState(); !ok || st != "hot-standby" {
 		t.Errorf("%q %v", st, ok)
 	}
 }
@@ -428,4 +429,10 @@ func TestSyncChannel_RSEC36_ConnectionCap(t *testing.T) {
 	if line, _ := bufio.NewReader(c4).ReadString('\n'); !strings.HasPrefix(line, "HTTP/1.0 403") {
 		t.Errorf("a freed slot did not serve: %q", line)
 	}
+}
+
+func sysAt(root string) *System {
+	s := NewSystem("x:1", &safeBuf{})
+	s.Root = root
+	return s
 }

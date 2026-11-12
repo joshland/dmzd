@@ -21,7 +21,7 @@ import (
 )
 
 // DoctorReport builds the `dmzctl doctor` report for a config path (set by internal/ctl/doctor; nil when that package is not linked).
-var DoctorReport func(configPath string) any
+var DoctorReport func(root, configPath string) any
 
 // peerKeyTTL is how long the HA peer's digests are reused: the alert engine asks on every collection.
 const peerKeyTTL = 60 * time.Second
@@ -92,7 +92,7 @@ func (s *Service) syncRule() alerts.Rule {
 		if err != nil || m.Ha == nil {
 			return nil
 		}
-		off, _ := ReadSyncHold()
+		off, _ := ReadSyncHold(s.Root)
 		var out []alerts.Cond
 		if m.Admin != nil && m.Admin.PeerAPI != nil {
 			if sh, err := s.SharedNow(); err == nil {
@@ -100,7 +100,7 @@ func (s *Service) syncRule() alerts.Rule {
 				out = append(out, alerts.HADriftConds(SectionDigests(sh.Sections), peer, perr, off.Off)...)
 			}
 		}
-		res, _ := ReadSyncResults()
+		res, _ := ReadSyncResults(s.Root)
 		var fails []alerts.SyncFail
 		for _, k := range []string{"push", "keys"} {
 			if r, ok := res[k]; ok && !r.OK {
@@ -109,8 +109,8 @@ func (s *Service) syncRule() alerts.Rule {
 		}
 		out = append(out, alerts.SyncFailConds(fails, off.Off)...)
 		// R-CLI-39: maintenance that stays on is an alert, never reverted by dmzd; the flag file's age is how long it has been on
-		if st, err := os.Stat(paths.RP(paths.HAMaintFile)); err == nil {
-			b, _ := os.ReadFile(paths.RP(paths.HAMaintFile))
+		if st, err := os.Stat(paths.RP(s.Root, paths.HAMaintFile)); err == nil {
+			b, _ := os.ReadFile(paths.RP(s.Root, paths.HAMaintFile))
 			on := strings.TrimSpace(string(b)) == "1"
 			out = append(out, alerts.MaintenanceLongConds(on, st.ModTime(), time.Now(), alerts.MaintenanceLimit)...)
 		}
@@ -128,13 +128,13 @@ func (s *Service) keyRule() alerts.Rule {
 		var kts []alerts.KeyTunnel
 		var names []string
 		for _, t := range m.Tunnels() {
-			kts = append(kts, alerts.KeyTunnel{Name: t.Name, Private: paths.RP(t.KeyDir() + "/private.key"), Public: paths.RP(t.KeyDir() + "/public.key")})
+			kts = append(kts, alerts.KeyTunnel{Name: t.Name, Private: paths.RP(s.Root, t.KeyDir()+"/private.key"), Public: paths.RP(s.Root, t.KeyDir()+"/public.key")})
 			names = append(names, t.Name)
 		}
 		out := alerts.WGKeyConds(kts)
 		out = append(out, alerts.SysctlConds(sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts))...)
 		if m.Ha != nil && m.Admin != nil && m.Admin.PeerAPI != nil {
-			local, lerr := PublicKeyDigests(s.ConfigPath)
+			local, lerr := PublicKeyDigests(s.Root, s.ConfigPath)
 			if lerr == nil {
 				peer, perr := s.peerDigests()
 				out = append(out, alerts.HAKeyConds(names, local, peer, perr)...)
@@ -147,14 +147,14 @@ func (s *Service) keyRule() alerts.Rule {
 // PublicKeyDigests is the SHA-256 (hex) of each tunnel's public key on this node, by tunnel name. Only public keys are served: the digests
 // let an HA peer tell whether it holds the same key for a tunnel (Q-HA-8, Q-CLI-14) without the private key leaving the node.
 // A tunnel whose public key is missing has no entry.
-func PublicKeyDigests(configPath string) (map[string]string, error) {
+func PublicKeyDigests(root, configPath string) (map[string]string, error) {
 	m, err := loadModel(configPath)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
 	for _, t := range m.Tunnels() {
-		b, err := os.ReadFile(paths.RP(filepath.Join(t.KeyDir(), "public.key")))
+		b, err := os.ReadFile(paths.RP(root, filepath.Join(t.KeyDir(), "public.key")))
 		if err != nil {
 			continue
 		}
@@ -165,8 +165,8 @@ func PublicKeyDigests(configPath string) (map[string]string, error) {
 }
 
 // PeerFromConfig is the client for the HA peer's API as configured (admin.peer_api), for callers outside the server.
-func PeerFromConfig(configPath string) (*PeerClient, error) {
-	return (&Service{ConfigPath: configPath}).peer()
+func PeerFromConfig(root, configPath string) (*PeerClient, error) {
+	return (&Service{Root: root, ConfigPath: configPath}).peer()
 }
 
 func loadModel(configPath string) (*model.Model, error) {

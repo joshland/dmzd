@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"os"
 	"sort"
 	"strconv"
@@ -31,6 +32,7 @@ import (
 type Service struct {
 	Mgr        *apply.Manager
 	ConfigPath string
+	Root       string // DMZ_ROOT, read by the entry point (A-7)
 	Version    string
 
 	// PeerOverride replaces the peer client built from admin.peer (tests).
@@ -79,7 +81,7 @@ func (s *Service) prepare(doc []byte) (apply.Input, string, []byte, error) {
 		}
 		return apply.Input{}, "", nil, err
 	}
-	hooverlay.Attach(m, nil)
+	hooverlay.Attach(m, func(p string) string { return paths.RP(s.Root, p) })
 	in := apply.Input{Plan: render.Render(m), Extras: apply.ExtrasFromModel(m)}
 	sum := sha256.Sum256([]byte(canonical(v)))
 	return in, hex.EncodeToString(sum[:]), doc, nil

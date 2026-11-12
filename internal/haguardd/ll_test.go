@@ -94,7 +94,7 @@ func TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s := StartLL(ctx, m, llKey, clock, open, func(string) {})
+	s := StartLL(ctx, "", m, llKey, clock, open, func(string) {})
 	var st []ha.LLState
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -138,7 +138,7 @@ func TestLLPaths_QHA9_ReloadAddsAndRemovesPaths(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s := StartLL(ctx, llModel("v4", "lan0"), llKey, clock, open, func(string) {})
+	s := StartLL(ctx, "", llModel("v4", "lan0"), llKey, clock, open, func(string) {})
 	names := func() []string {
 		var out []string
 		for _, p := range s.Probe() {

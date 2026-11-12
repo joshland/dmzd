@@ -12,7 +12,6 @@ import (
 // R-HA-18, Q-HA-12: `dmzctl ha sync off` switches sync off with the reason and who; status and `ha status` say so; `on` switches it back; the last results are shown with their message.
 func TestSyncCommands_QHA12(t *testing.T) {
 	e := sharedEnv(t)
-	t.Setenv("DMZ_ROOT", e.root)
 	if rc := e.ctl("sync", "status"); rc != 0 || !strings.Contains(e.out.String(), "sync             on") {
 		t.Fatalf("a fresh node: rc %d %s %s", rc, e.out, e.err)
 	}
@@ -32,10 +31,10 @@ func TestSyncCommands_QHA12(t *testing.T) {
 	if rc := e.ctl("sync", "on"); rc != 0 || !strings.Contains(e.out.String(), "sync is ON again") {
 		t.Fatalf("on: rc %d %s", rc, e.out)
 	}
-	if h, _ := api.ReadSyncHold(); h.Off {
+	if h, _ := api.ReadSyncHold(e.root); h.Off {
 		t.Fatal("still off")
 	}
-	api.RecordSync("push", errString("the peer is unreachable: connection refused"))
+	api.RecordSync(e.root, "push", errString("the peer is unreachable: connection refused"))
 	if rc := e.ctl("sync", "status"); rc != 0 || !strings.Contains(e.out.String(), "FAILED") || !strings.Contains(e.out.String(), "Nothing was sent") {
 		t.Fatalf("status after a failed push: rc %d %s", rc, e.out)
 	}

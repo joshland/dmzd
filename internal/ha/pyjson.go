@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+// COMPATIBILITY SHIM (A-7): Python json.dumps byte compatibility for the guard's files and answers. New code must not use it; a new message uses encoding/json.
+//
 // The guard's files and answers were written by Python's json.dumps (default separators ", " and ": ", ensure_ascii, insertion order, float repr).
 // 11.10.1 says only the signature over the bytes as sent matters, but 11.10.3 and 11.10.4 are compared with the formula's output, so the encoder
 // reproduces it.

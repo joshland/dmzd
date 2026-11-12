@@ -67,10 +67,10 @@ func readiness(c *cli.Ctx, m *model.Model, keepalived string, peerUp, maint bool
 	if maint {
 		why = append(why, "maintenance is on for this node")
 	}
-	if h, err := api.ReadSyncHold(); err == nil && h.Off {
+	if h, err := api.ReadSyncHold(c.Root()); err == nil && h.Off {
 		why = append(why, "sync is switched off on this node")
 	}
-	if res, err := api.ReadSyncResults(); err == nil {
+	if res, err := api.ReadSyncResults(c.Root()); err == nil {
 		kinds := make([]string, 0, len(res))
 		for k, r := range res {
 			if !r.OK {
