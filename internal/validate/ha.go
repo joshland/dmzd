@@ -155,9 +155,18 @@ func (r *run) checkHAShared(vip dict) bool {
 			if k == "peer_lan" && r.v2() { // R-DNSN-6: the peer's real LAN address, for dns.advertise_peer; checked in checkAdvertisePeer
 				continue
 			}
+			if r.v2() && (k == "sync_port" || k == "sync_key_file") { // Q-HA-18: the guard runs in every pair, so a VIP pair has a sync key too (schema 2)
+				continue
+			}
 			if has(ha, k) {
 				r.err("ha."+k, "only with ha.wan.shared: true")
 			}
+		}
+		if r.v2() && has(ha, "sync_key_file") {
+			r.checkSyncKey()
+		}
+		if r.v2() && has(ha, "sync_port") {
+			r.checkSyncPort()
 		}
 		return false
 	}
@@ -245,16 +254,7 @@ func (r *run) checkHAShared(vip dict) bool {
 			}
 		}
 	}
-	kf := get(ha, "sync_key_file")
-	if s, isS := kf.(string); !truthy(kf) {
-		r.err("ha.sync_key_file", "required with ha.wan.shared (HMAC key of the guard's sync channel, at least 32 bytes, mode 0600; not the VRRP secret)")
-	} else if !isS || len(s) == 0 || s[0] != '/' {
-		r.err("ha.sync_key_file", "must be an absolute path")
-	} else if pyEq(kf, get(ha, "auth_pass_file")) {
-		r.err("ha.sync_key_file", "must be a different file than ha.auth_pass_file (the VRRP password is at most 8 characters)")
-	} else if why := secretfiles.Confine(secretfiles.KeyHASync, s); why != "" { // R-SEC-41
-		r.err("ha.sync_key_file", why)
-	}
+	r.checkSyncKey()
 	var pl netip.Addr
 	plOK := false
 	if !truthy(get(ha, "peer_lan")) {
@@ -309,12 +309,7 @@ func (r *run) checkHAShared(vip dict) bool {
 			r.err("ha.takeback.window", "only with mode 'window'")
 		}
 	}
-	port := getd(ha, "sync_port", int64(7307))
-	if !intIn(port, 1024, 65535) {
-		r.err("ha.sync_port", "integer 1024-65535")
-	} else if n, _ := asBig(port); n.Int64() == 3780 || n.Int64() == 8000 || n.Int64() == 22 || n.Int64() == 53 || n.Int64() == 67 {
-		r.err("ha.sync_port", n.String()+" is used by another service")
-	}
+	r.checkSyncPort()
 
 	wm, _ := get(r.wan, "match").(dict)
 	if wm == nil {
@@ -357,3 +352,29 @@ func (r *run) checkHAShared(vip dict) bool {
 }
 
 func isStrKey(k any) bool { _, ok := k.(string); return ok }
+
+// checkSyncKey is ha.sync_key_file: the HMAC key of the guard's sync channel (R-SEC-41), in every HA pair (Q-HA-18, A-2).
+func (r *run) checkSyncKey() {
+	ha := r.ha
+	kf := get(ha, "sync_key_file")
+	if s, isS := kf.(string); !truthy(kf) {
+		r.err("ha.sync_key_file", "required with ha.wan.shared (HMAC key of the guard's sync channel, at least 32 bytes, mode 0600; not the VRRP secret)")
+	} else if !isS || len(s) == 0 || s[0] != '/' {
+		r.err("ha.sync_key_file", "must be an absolute path")
+	} else if pyEq(kf, get(ha, "auth_pass_file")) {
+		r.err("ha.sync_key_file", "must be a different file than ha.auth_pass_file (the VRRP password is at most 8 characters)")
+	} else if why := secretfiles.Confine(secretfiles.KeyHASync, s); why != "" { // R-SEC-41
+		r.err("ha.sync_key_file", why)
+	}
+}
+
+// checkSyncPort is ha.sync_port (the guard's sync channel).
+func (r *run) checkSyncPort() {
+	ha := r.ha
+	port := getd(ha, "sync_port", int64(7307))
+	if !intIn(port, 1024, 65535) {
+		r.err("ha.sync_port", "integer 1024-65535")
+	} else if n, _ := asBig(port); n.Int64() == 3780 || n.Int64() == 8000 || n.Int64() == 22 || n.Int64() == 53 || n.Int64() == 67 {
+		r.err("ha.sync_port", n.String()+" is used by another service")
+	}
+}

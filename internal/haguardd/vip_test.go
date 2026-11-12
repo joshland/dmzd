@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package haguardd
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
+)
+
+// vipV2 turns the VIP example in d into a schema 2 document, with ha.sync_key_file when withKey (Q-HA-18: the guard runs in every pair).
+func vipV2(d string, withKey bool) {
+	p := filepath.Join(d, "etc/dmz/gateway.yml")
+	b, _ := os.ReadFile(p)
+	text := "schema_version: 2\n" + string(b)
+	if withKey {
+		text = strings.Replace(text, "  vrid: 10\n", "  vrid: 10\n  sync_key_file: /etc/dmz/ha/sync.key\n", 1)
+	}
+	_ = os.WriteFile(p, []byte(text), 0o644)
+}
+
+func TestBuildConfig_QHA18_VipPairHasAGuard(t *testing.T) {
+	d := root(t, "gateway-ha-vpn.yml", nil)
+	vipV2(d, true)
+	m, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Ha.Shared != nil {
+		t.Fatal("not a VIP pair")
+	}
+	cfg, keyFile, err := BuildConfig(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ha.Config{
+		Settings: ha.Settings{Role: "primary", Mode: "manual"}, HAPeer: "192.168.255.2", HAAddr: "192.168.255.1", LANName: m.Lan0().Name,
+		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP,
+	}
+	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
+		t.Errorf("got %+v %q", cfg, keyFile)
+	}
+}
+
+// A VIP pair's guard steps the same machine; with no peer LAN address it pings no LAN path (Q-HA-18).
+func TestGuard_QHA18_VipPairRunsTheMachine(t *testing.T) {
+	d := root(t, "gateway-ha-vpn.yml", nil)
+	vipV2(d, true)
+	m, _ := LoadConfig()
+	cfg, _, _ := BuildConfig(m)
+	sys := NewSystem("127.0.0.1:1", &safeBuf{})
+	var pinged []string
+	var mu sync.Mutex
+	sys.Exec = func(argv []string, _ time.Duration) (int, error) {
+		mu.Lock()
+		pinged = append(pinged, strings.Join(argv, " "))
+		mu.Unlock()
+		return 1, nil
+	}
+	clk := &fakeClock{t: 1000}
+	g := ha.NewGuard(cfg, []byte(strings.TrimSpace(keyText)), clk, sys)
+	for i := 0; i < 5; i++ {
+		g.Tick()
+		clk.Sleep(time.Second)
+	}
+	mach := g.Machine()
+	if mach.Phase != ha.PhaseReady || mach.Hold {
+		t.Errorf("a silent peer must release the node: phase %s hold %v (%s)", mach.Phase, mach.Hold, mach.Reason)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range pinged {
+		if strings.Contains(p, "-I") {
+			t.Errorf("a LAN ping without ha.peer_lan: %s", p)
+		}
+	}
+}

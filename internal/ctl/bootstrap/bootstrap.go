@@ -325,8 +325,8 @@ func syncValid(s string) error {
 
 func (b *boot) primarySecrets(do bool) result {
 	items := []item{{"HA secret", b.c.RP(b.m.Ha.SecretFile), func() (string, error) { return newSecret(8) }, vrrpValid, b.a.Bool("rotate")}}
-	if b.m.Ha.Shared != nil && b.m.Ha.Shared.SyncKeyFile != "" {
-		items = append(items, item{"HA sync key", b.c.RP(b.m.Ha.Shared.SyncKeyFile), newSyncKey, syncValid, false})
+	if b.m.Ha.Shared != nil && b.m.Ha.SyncKeyFile != "" {
+		items = append(items, item{"HA sync key", b.c.RP(b.m.Ha.SyncKeyFile), newSyncKey, syncValid, false})
 	}
 	state, parts := stOK, []string{}
 	for _, it := range items {

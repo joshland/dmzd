@@ -125,8 +125,8 @@ func (b *boot) joinedIntact(j joined) bool {
 func (b *boot) targetPaths() []target {
 	m, c := b.m, b.c
 	out := []target{{key: "secret", path: c.RP(m.Ha.SecretFile)}}
-	if m.Ha.Shared != nil && m.Ha.Shared.SyncKeyFile != "" {
-		out = append(out, target{key: "sync", path: c.RP(m.Ha.Shared.SyncKeyFile)})
+	if m.Ha.SyncKeyFile != "" {
+		out = append(out, target{key: "sync", path: c.RP(m.Ha.SyncKeyFile)})
 	}
 	for _, t := range m.Tunnels() {
 		kd := c.RP(t.KeyDir())
@@ -229,12 +229,12 @@ func (b *boot) pull(t Token) result {
 		return refuse("the primary's HA secret is not 1 to 8 characters")
 	}
 	ts = append(ts, target{key: "secret", label: "HA secret", path: c.RP(m.Ha.SecretFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sec)) + "\n"), flag: "rotate"})
-	if m.Ha.Shared != nil && m.Ha.Shared.SyncKeyFile != "" {
+	if m.Ha.SyncKeyFile != "" {
 		sk, err := base64.StdEncoding.DecodeString(bd.Sync)
 		if err != nil || syncValid(strings.TrimSpace(string(sk))) != nil {
-			return refuse("the primary sent no usable HA sync key (this node's config has a shared WAN)")
+			return refuse("the primary sent no usable HA sync key (this node's config names a sync key)")
 		}
-		ts = append(ts, target{key: "sync", label: "HA sync key", path: c.RP(m.Ha.Shared.SyncKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sk)) + "\n"), flag: "rotate"})
+		ts = append(ts, target{key: "sync", label: "HA sync key", path: c.RP(m.Ha.SyncKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sk)) + "\n"), flag: "rotate"})
 	}
 	names := map[string]bool{}
 	for _, tn := range m.Tunnels() {

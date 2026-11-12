@@ -92,7 +92,9 @@ func TestRun_RCLI36_StartupErrors(t *testing.T) {
 		prep          func(d string)
 		want          string
 	}{
-		{"not shared", "gateway-standalone.yml", nil, "dmz-ha-guard: ha.wan.shared is not configured\n"},
+		{"not shared", "gateway-standalone.yml", nil, "dmz-ha-guard: ha is not configured\n"},
+		{"vip pair without a key", "gateway-ha-vpn.yml", func(d string) { vipV2(d, false) },
+			"dmz-ha-guard: ha.sync_key_file is not configured: bootstrap the pair (dmzctl bootstrap) and name the key\n"},
 		{"no key", "gateway-ha-shared-wan.yml", func(d string) { os.Remove(filepath.Join(d, "etc/dmz/ha/sync.key")) },
 			"dmz-ha-guard: /etc/dmz/ha/sync.key is missing or shorter than 32 bytes\n"},
 		{"short key", "gateway-ha-shared-wan.yml", func(d string) { os.WriteFile(filepath.Join(d, "etc/dmz/ha/sync.key"), []byte("short\n"), 0o600) },

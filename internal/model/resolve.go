@@ -404,6 +404,12 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 			s.UnderlayRoutes = append(s.UnderlayRoutes, net4(r, true))
 		}
 		ha.Shared = s
+		ha.SyncPort, ha.SyncKeyFile = s.SyncPort, s.SyncKeyFile
+	} else {
+		ha.SyncPort = i64(getd(h, "sync_port", int64(7307))) // Q-HA-18: a VIP pair has the sync key too (schema 2)
+		if truthy(get(h, "sync_key_file")) {
+			ha.SyncKeyFile = str(get(h, "sync_key_file"))
+		}
 	}
 	lan.Vip = &ha.VipLan
 	if wan.IPv6 != nil && wan.IPv6.Mode == "tunnel" && wan.IPv6.Tunnel.Local == nil && ha.VipWan != nil {

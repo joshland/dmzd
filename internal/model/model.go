@@ -256,6 +256,10 @@ type Ha struct {
 	SecretFile   string     `json:"secret_file"`
 	Preempt      bool       `json:"preempt"`
 	Shared       *SharedWan `json:"shared"`
+	// SyncPort and SyncKeyFile are ha.sync_port and ha.sync_key_file of every pair (Q-HA-18): the guard's channel runs in a VIP pair too.
+	// SyncKeyFile is "" in a VIP pair that has none yet (schema 1, or a schema 2 document before bootstrap names one).
+	SyncPort    int64  `json:"-"`
+	SyncKeyFile string `json:"-"`
 	// PeerLanAddr is ha.peer_lan as a v2 document may give it without the shared WAN (R-DNSN-6); invalid when absent.
 	PeerLanAddr netip.Addr `json:"-"`
 	// LinkMode is ha.link (Q-HA-9, schema v2): how the pair's link is addressed. Link above is the physical HA interface, hence the name.

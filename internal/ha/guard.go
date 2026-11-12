@@ -301,7 +301,9 @@ func (g *Guard) observe() Obs {
 	}
 	run(func() { peer = g.peerState() })
 	run(func() { ha = g.Sys.Ping(cfg.HAPeer, "") })
-	run(func() { lan = g.Sys.Ping(cfg.PeerLAN, cfg.LANName) })
+	if cfg.PeerLAN != "" { // a VIP pair may not name the peer's LAN address (R-DNSN-6): no LAN path then
+		run(func() { lan = g.Sys.Ping(cfg.PeerLAN, cfg.LANName) })
+	}
 	if cfg.Witness != "" {
 		run(func() { wit = g.Sys.Ping(cfg.Witness, cfg.LANName) })
 	}
