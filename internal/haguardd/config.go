@@ -22,7 +22,7 @@ var (
 )
 
 // BuildConfig is what the guard reads from the model (11.3, R-SW-22): the settings, the addresses, the names, the sync port and the DHCP flag. It
-// also returns the logical path of the sync key file. The guard runs in every HA pair (Q-HA-18, R-HA-32): a VIP pair has no takeback (keepalived's
+// also returns the logical path of the sync key file. The guard runs in every HA pair (Q-HA-18, R-HA-33): a VIP pair has no takeback (keepalived's
 // preempt and the guard's verdict decide, Mode "manual"), no witness and no shared-WAN settings.
 func BuildConfig(m *model.Model) (ha.Config, string, error) {
 	if m.Ha == nil {

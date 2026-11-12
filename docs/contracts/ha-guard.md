@@ -190,7 +190,7 @@ TestGuard_RSW15_PrunedOnLoadAndResetRemovesTheFile, TestGuard_CorruptStateFileIs
 TestRun_RCLI36_SignalsReadyAndRebind, TestRun_RCLI36_StartupErrors, TestStatus_QHA9_RSW24_LLPathsOnlyInLinkLocalMode; goldens `gateway-ha-shared-wan*`
 (`wan.sh`, `dhcpcd-hook.sh`); rig W (SW1.status-text, SW6, SW9, SW10), L1.
 
-## 8. The guard in every pair (Q-HA-18, Q-HA-22; R-HA-32): what is built and what is planned
+## 8. The guard in every pair (Q-HA-18, Q-HA-22; R-HA-33): what is built and what is planned
 
 The guard is the single HA authority in both modes. Built (1.34.10 and 1.34.11): the guard's configuration comes from the model of any HA pair, not only
 a shared-WAN one (`haguardd.BuildConfig`); a VIP pair names `ha.sync_key_file` and `ha.sync_port` (schema 2) and has the same sync channel, signed with
@@ -211,5 +211,5 @@ the same tick) and `haguardd.KeaSocketGate` (two commands on `/run/kea/kea4-ctrl
 
 Failure behaviour added: the Kea control socket missing or refusing leaves the verdict unapplied and the guard repeats it every tick, logging `kea gate: cannot hold|release Kea`.
 
-Tests added: TestBuildConfig_QHA18_VipPairHasAGuard, TestGuard_QHA18_VipPairRunsTheMachine, TestSyncKey_QHA18_VipPairV2, TestKeaGateWanted_RHA32,
-TestKeaGate_RHA32_HoldsWhileTheNativePathLivesAndReleasesWhenItDies, TestKeaGate_RHA32_NilGateIsInert, TestKeaSocketGate_RHA32, TestKeaSocketGate_RHA32_RefusalAndListForm.
+Tests added: TestBuildConfig_QHA18_VipPairHasAGuard, TestGuard_QHA18_VipPairRunsTheMachine, TestSyncKey_QHA18_VipPairV2, TestKeaGateWanted_RHA33,
+TestKeaGate_RHA33_HoldsWhileTheNativePathLivesAndReleasesWhenItDies, TestKeaGate_RHA33_NilGateIsInert, TestKeaSocketGate_RHA33, TestKeaSocketGate_RHA33_RefusalAndListForm.

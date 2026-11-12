@@ -20,7 +20,7 @@ func (f *fakeGate) Hold(h bool) error {
 	return nil
 }
 
-func TestKeaGateWanted_RHA32(t *testing.T) {
+func TestKeaGateWanted_RHA33(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		dhcp bool
@@ -41,9 +41,9 @@ func TestKeaGateWanted_RHA32(t *testing.T) {
 	}
 }
 
-// TestKeaGate_RHA32_HoldsWhileTheNativePathLivesAndReleasesWhenItDies: the fake clock steps the guard; the overlay being down is invisible to the gate,
+// TestKeaGate_RHA33_HoldsWhileTheNativePathLivesAndReleasesWhenItDies: the fake clock steps the guard; the overlay being down is invisible to the gate,
 // so the hold stays; a dead peer releases it in the same tick; the call is made once per change, and repeated while it fails.
-func TestKeaGate_RHA32_HoldsWhileTheNativePathLivesAndReleasesWhenItDies(t *testing.T) {
+func TestKeaGate_RHA33_HoldsWhileTheNativePathLivesAndReleasesWhenItDies(t *testing.T) {
 	tg := newTestGuard(t, "secondary", func(c *Config) { c.HasDHCP = true })
 	gate := &fakeGate{}
 	tg.guard.KeaGate = gate
@@ -81,7 +81,7 @@ func TestKeaGate_RHA32_HoldsWhileTheNativePathLivesAndReleasesWhenItDies(t *test
 }
 
 // Without a configured gate nothing happens (the default of every daemon until the rig has shown the mechanism).
-func TestKeaGate_RHA32_NilGateIsInert(t *testing.T) {
+func TestKeaGate_RHA33_NilGateIsInert(t *testing.T) {
 	tg := newTestGuard(t, "secondary", func(c *Config) { c.HasDHCP = true })
 	tg.sys.pings["10.254.0.2 "] = true
 	tg.guard.Tick()

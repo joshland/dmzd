@@ -41,8 +41,8 @@ func fakeKea(t *testing.T, d string, result string) (cmds func() []string) {
 	return func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), got...) }
 }
 
-// TestKeaSocketGate_RHA32: the gate sends the hold and the release command on the control socket and fails on a refusal or a missing socket.
-func TestKeaSocketGate_RHA32(t *testing.T) {
+// TestKeaSocketGate_RHA33: the gate sends the hold and the release command on the control socket and fails on a refusal or a missing socket.
+func TestKeaSocketGate_RHA33(t *testing.T) {
 	d := root(t, "gateway-ha-shared-wan.yml", nil)
 	if err := (KeaSocketGate{}).Hold(true); err == nil {
 		t.Error("no socket must be an error")
@@ -68,7 +68,7 @@ func TestKeaSocketGate_RHA32(t *testing.T) {
 	}
 }
 
-func TestKeaSocketGate_RHA32_RefusalAndListForm(t *testing.T) {
+func TestKeaSocketGate_RHA33_RefusalAndListForm(t *testing.T) {
 	d := root(t, "gateway-ha-shared-wan.yml", nil)
 	fakeKea(t, d, `{"result":1,"text":"not in hot-standby"}`)
 	if err := (KeaSocketGate{}).Hold(true); err == nil || !strings.Contains(err.Error(), "not in hot-standby") {

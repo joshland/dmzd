@@ -2,7 +2,7 @@
 
 package ha
 
-// The Kea takeover gate (Q-HA-14 option (a), Q-HA-18; R-HA-32): Kea's hot standby decides "partner down" from its own heartbeat over the
+// The Kea takeover gate (Q-HA-14 option (a), Q-HA-18; R-HA-33): Kea's hot standby decides "partner down" from its own heartbeat over the
 // peer URL, which rides the overlay. If only the overlay breaks, the standby would start answering beside a live active node. The guard, the
 // single HA authority, holds the standby's Kea out of partner-down while it hears the peer on any native path, and lets it go the moment
 // it does not.
@@ -15,7 +15,7 @@ type KeaGate interface {
 
 // KeaGateWanted is the verdict for one round of observations: hold the local Kea out of partner-down when this node is not the active one,
 // there is DHCP, and the peer is heard on a native path (the HA ping or a link-local path), because then a silent overlay means "unreachable",
-// never "dead" (R-HA-32). The active node never holds its own Kea, and a dead peer (no native path answers) releases the gate at once:
+// never "dead" (R-HA-33). The active node never holds its own Kea, and a dead peer (no native path answers) releases the gate at once:
 // going down is never delayed (R-HA-25, the same rule as the damper's), nobody may stay dark.
 func KeaGateWanted(hasDHCP bool, o Obs) bool {
 	if !hasDHCP || o.VRRP == "MASTER" {

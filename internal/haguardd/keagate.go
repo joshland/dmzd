@@ -11,7 +11,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
-// KeaGateCommands are the two Kea control commands the gate sends on the local control socket (Q-HA-14 option (a), R-HA-32). They are one table
+// KeaGateCommands are the two Kea control commands the gate sends on the local control socket (Q-HA-14 option (a), R-HA-33). They are one table
 // because which command holds a hot-standby server out of partner-down is a fact the rig has to establish (phase L8: cut only UDP 51910, assert
 // that exactly one DHCP server answers): Kea's ha-maintenance-start is documented as sent to the server that is to take over, so on the standby
 // it may have the wrong direction. Until the rig has shown it, no daemon wires the gate (Guard.KeaGate stays nil).
