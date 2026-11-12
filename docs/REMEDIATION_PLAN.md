@@ -245,7 +245,8 @@ Recorded so they are not raised again without new reasons:
 | S-12 | Phase 1 | done in 1.34.3 (R-API-7: DOM calls only, `app.js` and `style.css` as files, CSP without `'unsafe-inline'`; `TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode`) |
 | S-9, S-14 | Phase 1 | open |
 | A-7 | Phase 1 | part done: Kea client and lease model moved to `internal/kea`, `TestLayers_RA7_NoDaemonPackageImportsACommandPackage`; left: `internal/paths` root as a value, the stub packages, the shim comments |
-| A-4a, A-4b | Phase 1 | open |
+| A-4a | Phase 1 | open |
+| A-4b | Phase 1 | part done: `internal/fuzzchain` (`FuzzChain` parse→validate→resolve→render, `FuzzLeaseEnv`), seeded from the examples and golden_errors, 45 s with no crasher; left: the targets for `pyyaml.Dump`, the enrolment blob and the sync frame, and a CI step (1 min each, longer nightly) |
 | A-8: a golden update path (`make golden-update`: the harness writes `reference/golden/` from the renderer) and the backfill checks of docs/GOLDEN-CHANGES.md | Phase 1, first (CLAUDE.md "Changing the goldens", 2026-11-10) | built (make golden-update; a clean tree stays clean) |
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
 | Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
