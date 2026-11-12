@@ -88,6 +88,8 @@ type Guard struct {
 	Ready    func()
 	// LLProbe, when set (ha.link.mode linklocal only), returns the state of the link-local heartbeat paths (Q-HA-9, R-SW-36).
 	LLProbe func() []LLState
+	// KeaGate, when set, holds the standby's Kea out of partner-down while the peer is heard on a native path (Q-HA-14 option (a), keagate.go).
+	KeaGate KeaGate
 
 	mu          sync.Mutex
 	cfg         Config
@@ -103,7 +105,9 @@ type Guard struct {
 	stopping    atomic.Bool
 	rebind      bool
 	listenerOK  bool
-	listenerGen int // bumped by every rebind request: a listener call that started before it must not mark the new address bound
+	gateHeld    bool // the last gate verdict that KeaGate accepted
+	gateKnown   bool // gateHeld is valid (a failed call makes it unknown, so the verdict is repeated)
+	listenerGen int  // bumped by every rebind request: a listener call that started before it must not mark the new address bound
 }
 
 // NewGuard builds the guard. It resumes as the holder when /run/dmz/ha.state says MASTER and the shared device exists (11.4, R-SW-14), then loads
@@ -511,6 +515,7 @@ func (g *Guard) Start() {
 func (g *Guard) Tick() {
 	o := g.observe()
 	now := g.Clock.Now()
+	g.gateKea(o)
 	g.mu.Lock()
 	m := g.machine
 	m.Step(now, o)
