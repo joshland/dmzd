@@ -1,5 +1,6 @@
 {
   "group": "s2s",
+  "ha_state_file": "/run/dmz/ha.state",
   "host_config": "networkd",
   "host_ip": "10.98.255.1",
   "host_routes": [
@@ -24,6 +25,7 @@
             "192.168.50.0/24"
           ],
           "endpoint": "branch.example.net:51821",
+          "ha_gated": true,
           "keepalive": 25,
           "name": "branch1",
           "public_key": "+QaGoZrRW1Vvfp45Aejx6bVGxr040UOwzrwnGCTgcAE="

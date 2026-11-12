@@ -29,5 +29,6 @@ FAULT)
     $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"
     ;;
 esac
+systemctl --no-block reload dmz-vpn@s2s.service 2>/dev/null || logger -t dmz-ha "cannot reload dmz-vpn@s2s"
 [ -x /usr/lib/dmz/ha/bird-gate.sh ] && /usr/lib/dmz/ha/bird-gate.sh
 exit 0

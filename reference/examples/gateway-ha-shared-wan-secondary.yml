@@ -1,5 +1,6 @@
 # The SECONDARY node of the pair in gateway-ha-shared-wan.yml (SPEC 9.9): same shared MAC, VRID, takeback policy mode `manual` (symmetric hardware:
 # stay where you are), its own NIC MACs, LAN address, HA address, peer and peer_lan, and a witness. The secondary never takes the WAN back.
+schema_version: 2
 hostname: fw-b
 wan:
   match: {mac: "aa:bb:cc:dd:ee:11"}

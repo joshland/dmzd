@@ -11,6 +11,16 @@ import (
 
 func (r *run) v2() bool { n, _ := get(r.cfg, "schema_version").(int64); return n == 2 }
 
+// checkHASchema is R-HA-32 (Q-HA-23): HA is a schema 2 feature. It speaks only when nothing else is wrong (Validate calls it last), so a schema 1 HA document that
+// is also broken keeps the error list it always had (reference/golden_errors) and a valid one is told to move. The one schema 1 HA document still
+// accepted is the bird-WAN reference (golden gateway-bird-ha), which R-HA-22 keeps valid in schema 1 because schema 2 refuses it.
+func (r *run) checkHASchema() []string {
+	if r.haOn && !r.v2() && !isStr(r.wanMode, "bird") {
+		return []string{"ha.enabled: a schema 1 document cannot enable HA: move it to schema_version: 2 (Q-HA-23)"}
+	}
+	return nil
+}
+
 func (r *run) checkHA() {
 	cfg, ha := r.cfg, r.ha
 	r.haOn = truthy(get(cfg, "ha")) && truthy(get(ha, "enabled"))

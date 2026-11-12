@@ -197,6 +197,7 @@ def ha(node, macs):
     """hosta = primary, hostb = secondary; the clients use the LAN VIP as their gateway."""
     primary = node == "hosta"
     cfg = base(node, macs)
+    cfg["schema_version"] = 2  # Q-HA-23, R-HA-32: HA is refused in schema 1
     cfg["lan"]["address"] = f"192.168.17.{2 if primary else 3}/24"
     cfg["wan"]["gateway"] = L.GATEWAY
     cfg["ha"] = {

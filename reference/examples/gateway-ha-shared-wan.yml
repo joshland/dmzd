@@ -1,6 +1,7 @@
 # An HA pair (this is the primary) behind a residential ISP gateway that lets exactly one MAC and one DHCP address through (SPEC 9.9).
 # wan0 is a macvlan with one MAC that exists on the active node only; the physical NIC is renamed wan0p and carries nothing. The peer's file
 # is the same with role: secondary, its own lan.address / ha.interface.address / ha.peer / ha.peer_lan and the same ha.wan.mac.
+schema_version: 2
 hostname: fw-a
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}

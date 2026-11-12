@@ -121,18 +121,14 @@ func TestHA_RHA1_RHA2_Refused(t *testing.T) {
 	}
 }
 
-// haSiteDoc is gateway-ha-vpn (HA, a site peer with an endpoint) with schema_version 2.
-func haSiteModel(t *testing.T, v2 bool) *model.Model {
+// haSiteModel is gateway-ha-vpn (HA, a site peer with an endpoint) (a schema 2 document, Q-HA-23).
+func haSiteModel(t *testing.T) *model.Model {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", "reference", "examples", "gateway-ha-vpn.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(b)
-	if v2 {
-		text = "schema_version: 2\n" + text
-	}
-	doc, err := config.Parse([]byte(text))
+	doc, err := config.Parse(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,10 +140,11 @@ func haSiteModel(t *testing.T, v2 bool) *model.Model {
 }
 
 // R-HA-9, Q-HA-6. TestHA_RHA9_QHA6_SiteGate: a v2 HA document with an endpoint site peer marks it ha_gated, names the state file and has the
-// notify script reload the namespace; v1 (the formula's references) renders neither.
+// notify script reload the namespace. (A v1 document with HA is refused since Q-HA-23, R-HA-32, so there is no v1 side to compare.)
 func TestHA_RHA9_QHA6_SiteGate(t *testing.T) {
-	for _, v2 := range []bool{false, true} {
-		m := haSiteModel(t, v2)
+	{
+		const v2 = true
+		m := haSiteModel(t)
 		if len(m.Namespaces) == 0 {
 			t.Fatal("no namespaces")
 		}
