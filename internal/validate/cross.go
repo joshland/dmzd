@@ -423,6 +423,12 @@ func (r *run) checkFirewall() {
 						}
 					}
 				}
+				// R-VAL-367, Q-VAL-3/Q-VAL-10: the other zones' prefixes count too (zone 0's run holds them as extraLanV6).
+				for _, c := range r.extraLanV6 {
+					if inNet(c.net, to) {
+						found = true
+					}
+				}
 				if !found {
 					r.err(ip+".to", to.String()+" is not inside any LAN's ipv6.prefix")
 				}

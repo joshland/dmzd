@@ -2,7 +2,12 @@
 
 package validate
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+)
 
 // TestConfig_RVAL10_MultiLan: the multi-LAN validation (R-VAL-10): zone errors are rewritten to lan[i], zone 0 sees the other zones' networks, zones 1..n only
 // keep errors starting with lan, duplicates are dropped. The expected lists are the formula's schema.validate.
@@ -23,4 +28,47 @@ func TestConfig_RVAL10_MultiLan(t *testing.T) {
 		{"zone-name-from-link", "gateway-multi-lan.yml", []set{{"lan.0.name", del}, {"lan.1.name", del}, {"lan.1.dhcp.lease_time", int64(10)}}, []string{"firewall.zones[0].from: 'office' is not a LAN zone (zones: v20, v30)", "firewall.zones[0].to: 'guest' is not a LAN zone (zones: v20, v30)", "firewall.zones[1].from: 'guest' is not a LAN zone (zones: v20, v30)", "firewall.zones[1].to: 'office' is not a LAN zone (zones: v20, v30)", "lan[1].dhcp.lease_time: integer seconds, at least 60"}},
 		{"zone-name-bad", "gateway-multi-lan.yml", []set{{"lan.1.name", "Guest Net"}}, []string{"lan[1].name: invalid zone name 'Guest Net'", "firewall.zones[0].to: 'guest' is not a LAN zone (zones: office, Guest Net)", "firewall.zones[1].from: 'guest' is not a LAN zone (zones: office, Guest Net)"}},
 	})
+}
+
+// R-VAL-367 (Q-VAL-3, Q-VAL-10): a pinhole may target any LAN zone's ipv6.prefix, not only zone 0's.
+func TestVal_RVAL367_PinholeIntoAnyZone(t *testing.T) {
+	const base = `hostname: fw-a
+wan: {match: {mac: '52:54:00:00:00:01'}, address: 203.0.113.2/24, gateway: 203.0.113.1}
+lan:
+- match: {mac: '52:54:00:00:00:02'}
+  address: 10.10.0.1/24
+  ipv6: {prefix: '2001:db8:1::/64'}
+- link: e5
+  name: guest
+  address: 10.11.0.1/24
+  ipv6: {prefix: '2001:db8:2::/64'}
+links:
+- name: e5
+  match: {mac: '52:54:00:00:00:05'}
+firewall:
+  inbound:
+  - to: %s
+    proto: tcp
+    ports: [443]
+`
+	const refused = "is not inside any LAN's ipv6.prefix"
+	for _, tc := range []struct {
+		name, to string
+		refused  bool
+	}{
+		{"zone 0", "2001:db8:1::5", false},
+		{"zone 1", "2001:db8:2::5", false},
+		{"no zone", "2001:db8:9::5", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(strings.Replace(base, "%s", tc.to, 1)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(Validate(doc), "; ")
+			if strings.Contains(got, refused) != tc.refused {
+				t.Errorf("to %s: refused=%v, want %v (errors: %q)", tc.to, strings.Contains(got, refused), tc.refused, got)
+			}
+		})
+	}
 }

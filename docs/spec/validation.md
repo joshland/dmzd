@@ -592,7 +592,7 @@ The `firewall` section check runs first.
 | **R-VAL-364** | `firewall.inbound[<i>].ports` | `<ex>` | proto tcp/udp and `ports` (absent = null) not a valid port list (P-PORTS) | fw-inbound |
 | **R-VAL-365** | `firewall.inbound[<i>].ports` | `only with tcp or udp` | proto not tcp/udp and `ports` present | fw-inbound |
 | **R-VAL-366** | `firewall.inbound[<i>].from` | `must be 'wan' or 'any' (a LAN or VPN source needs no pinhole)` | `from` (default `wan`) not one of the two | fw-inbound |
-| **R-VAL-367** | `firewall.inbound[<i>].to` | `<ip> is not inside any LAN's ipv6.prefix` | `to` parsed and not inside the `ipv6.prefix` of the LAN being validated (multi-LAN: only zone 0, see 4.3) | fw-inbound, multi-link-zones |
+| **R-VAL-367** | `firewall.inbound[<i>].to` | `<ip> is not inside any LAN's ipv6.prefix` | `to` parsed and not inside the `ipv6.prefix` of any LAN zone (Q-VAL-3, Q-VAL-10; `TestVal_RVAL367_PinholeIntoAnyZone`) | fw-inbound |
 | **R-VAL-368** | `firewall.lan_to_local` | `no 'ssh'; this could lock you out (set firewall.allow_lockout: true to accept)` | `lan_to_local` truthy without `ssh` and `allow_lockout` falsy (an empty list counts as the default `[ssh]`) | fw-basic, fw-inbound |
 | **R-VAL-369** | `firewall.port_forwards[<i>]` | `must be a mapping` | entry (iterated if truthy) not a mapping | fw-forwards |
 | **R-VAL-370** | `firewall.port_forwards[<i>].<k>` | `unknown key` | a key other than `proto port to to_port wan_ip` | fw-forwards |
@@ -712,8 +712,7 @@ line can appear twice, e.g. a repeated unknown service: case lan-fields).
    results of steps 1 and 2 and the 3.19 errors are not de-duplicated.
 
 Consequences as built (they are part of the goldens): errors that do not start with `lan` from zones 1..n (`bird.router_id: ...` for a bird zone, `subnets:`,
-`interfaces:`) are dropped, which is why overlaps between zones are reported from zone 0's run as `lan zone <name>` claims; a pinhole check (R-VAL-367) only
-sees zone 0's `ipv6.prefix` (case multi-link-zones; 6.1).
+`interfaces:`) are dropped, which is why overlaps between zones are reported from zone 0's run as `lan zone <name>` claims. The pinhole check (R-VAL-367) runs in zone 0's pass and sees every zone's `ipv6.prefix` (Q-VAL-10).
 
 ### 4.4 Who calls validation and what they print
 
@@ -771,7 +770,7 @@ bytes`): see [shared-wan.md](shared-wan.md).
 
 ### 6.1 Quirks that are in the goldens
 
-- A multi-LAN pinhole (`firewall.inbound[].to`) into any zone but zone 0 is refused (R-VAL-367; case multi-link-zones). Kept as built; Q-VAL-3 decided to check every zone and Q-VAL-10 asks to carry that out.
+- A multi-LAN pinhole (`firewall.inbound[].to`) is checked against every zone's prefix (R-VAL-367, Q-VAL-3, carried out by Q-VAL-10).
 - `ha.wan` that is not a mapping suppresses R-VAL-152 (case sw-wan-not-mapping).
 - `ha.enabled` is tested for truthiness, not for a boolean: `enabled: "no"` turns HA on; only absent/null gives R-VAL-202.
 - `firewall.lan_to_local: []` counts as `[ssh]` for the lock-out check (R-VAL-368) and for R-VAL-397.
