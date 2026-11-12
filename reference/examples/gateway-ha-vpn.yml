@@ -1,6 +1,7 @@
 # HA primary + secondary addresses + WireGuard (remote access + two partners)
 # + bird. Run dmz-setup/dmzctl on the secondary with role: secondary and its own
 # addresses; the shared (vip) addresses and VPN block are identical on both nodes.
+schema_version: 2
 hostname: fw-a
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}

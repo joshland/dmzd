@@ -76,7 +76,11 @@ func Validate(doc any) (errs []string) {
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
-	return append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
+	errs = append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
+	if len(errs) == 0 {
+		errs = append(errs, r.checkHASchema()...)
+	}
+	return errs
 }
 
 // run is one execution of the single-LAN validation (_validate).

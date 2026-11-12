@@ -2,6 +2,7 @@
 # production shape). Here the physical NIC also carries a management address (breaks the one-MAC rule on a real ISP: dmzctl validate warns), management
 # networks stay on it whoever holds the WAN, the ISP's DHCP server is pinned, the shared MAC is the default (02:dd:7a:00:<vrid>:01), the takeback
 # happens in a nightly window, and the guard's channel uses another port.
+schema_version: 2
 hostname: fw-a
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}

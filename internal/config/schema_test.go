@@ -86,6 +86,11 @@ func TestExamplesValidate_RCFG46(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// reference/gateway.schema.json is the owner's and has no schema_version key; the HA examples are schema 2 (Q-HA-23, R-HA-32), so the
+			// key is dropped before the check (internal/config/schema_v2.json and the validator own the schema 2 keys).
+			if m, ok := j.(map[string]any); ok {
+				delete(m, "schema_version")
+			}
 			if err := s.Validate(j); err != nil {
 				t.Errorf("does not validate: %v", err)
 			}
