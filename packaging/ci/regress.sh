@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# The regression steps of CI, from the repository root:  packaging/ci/regress.sh check|provider|freshness|validators|vuln|python|all
+# The regression steps of CI, from the repository root:  packaging/ci/regress.sh check|provider|freshness|validators|vuln|python|fuzz|all
 # Two ways to run it:
 #   native  (DMZD_CI_NATIVE=1): already inside an Arch container. The workflows' jobs run in `container: archlinux:base-20261101.0.620205` and set the variable,
 #           so no nested docker is needed (the `docker` runner label has no docker CLI in its job container, CI run 45).
@@ -28,11 +28,27 @@ validators() {
   pacman -S --noconfirm --needed nftables kea keepalived bird dnsdist knot-resolver
   DMZD_REQUIRE_VALIDATORS=1 go test ./internal/golden -run 'GoldenValidators_RAPPLY25' -v
 }
+# A-4b: every Go fuzz target (a `func FuzzX(f *testing.F)` in a _test.go file) runs for $DMZD_FUZZTIME (default 1m). A crasher fails the step and is written under the
+# package's testdata/fuzz/ (commit it as the regression seed). The seeds already run in `make check`; this is the search.
+fuzz() {
+  fuzztime=${DMZD_FUZZTIME:-1m}
+  list=$(mktemp)
+  grep -rn --include='*_test.go' '^func Fuzz[A-Za-z0-9_]*(f \*testing.F)' internal cmd | while IFS= read -r hit; do
+    file=${hit%%:*}
+    name=$(printf '%s' "$hit" | sed 's/^[^:]*:[0-9]*:func \(Fuzz[A-Za-z0-9_]*\)(.*/\1/')
+    echo "$(dirname "$file") $name"
+  done > "$list"
+  [ -s "$list" ] || { echo "no fuzz targets found" >&2; exit 1; }
+  while read -r pkg name; do
+    echo "== fuzz $name in ./$pkg for $fuzztime"
+    go test -run '^$' -fuzz "^$name\$" -fuzztime "$fuzztime" "./$pkg"
+  done < "$list"
+}
 python_tests() {
   python3 -m pytest tests -q
 }
 case "$step" in
-  check) check ;; provider) provider ;; freshness) freshness ;; validators) validators ;; vuln) vuln ;; python) python_tests ;;
+  check) check ;; provider) provider ;; freshness) freshness ;; validators) validators ;; vuln) vuln ;; python) python_tests ;; fuzz) fuzz ;;
   all) check; provider; freshness; python_tests ;;
-  *) echo "usage: $0 check|provider|freshness|validators|vuln|python|all" >&2; exit 2 ;;
+  *) echo "usage: $0 check|provider|freshness|validators|vuln|python|fuzz|all" >&2; exit 2 ;;
 esac
