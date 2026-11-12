@@ -46,7 +46,21 @@ The owner gave this after reading a long-form analysis, which they pasted with t
 - **Design rules.** The library is a pure function of (state, event, now) with an injected clock, unit-tested deterministically; the rig proves the wiring. When every heartbeat path is suppressed the node fails safe: it does not promote. Whether the penalty survives a dmzd restart is decided when the library is written and then documented (proposed: a restart clears it, and the rate limit's counter is persisted).
 - **Rig phase.** Inject a flapping link (`ip link set down/up` at 2 s) on each interface class and assert: no more than one role change, the alarm, the recovery once the link is stable, and that a real down is seen at once.
 
+### Note of 2026-11-12 (the owner's refinements)
+
+The owner pasted a second, ordered list of refinements to the decision above (no words of their own with it). It is adopted as the shape of R-HA-25 and R-HA-30 in docs/spec/ha.md (planned). Beyond the points already above, it adds:
+
+- Suppression only ever delays up, never down: a hard rule, written into R-HA-25.
+- One penalty per physical down transition, not per event, notification or re-evaluation.
+- Max-suppress defaults to four half-lives.
+- All paths suppressed: fail safe (no promotion on stale or suppressed data, keep the current role, alarm); a cap on simultaneously suppressed paths is optional.
+- Each per-class default is documented with the flap rate it is meant to catch (steady state 1000·f/(1−f), f = 2^(−period/half-life)).
+- The WAN pivot has a minimum interval between runs.
+- The penalty does not survive a dmzd restart (documented). The rate limit's counter persists (the earlier proposal stands).
+- The sliding-window variant and an OSPF-style throttle are left out.
+- The rig phase gains two cases: a real down during suppression is acted on at once, and a persistent flap trips the role-change limit.
+
 ## Actions
 
 - [x] The owner picked A with B's hold-up as entry (2026-11-12).
-- [ ] Spec requirements (planned): R-HA-25 for the damping, a second id for the role-change rate limit; their defaults and the alarm ids (docs/ALERT-CATALOGUE.md); then the library, the wiring, the rig phase. Phase 2, after A-3.
+- [ ] Spec requirements (planned): R-HA-25 for the damping, a R-HA-30 for the role-change rate limit; their defaults and the alarm ids (docs/ALERT-CATALOGUE.md); then the library, the wiring, the rig phase. Phase 2, after A-3.
