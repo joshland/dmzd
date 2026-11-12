@@ -80,8 +80,7 @@ jobs:
       options: --cap-add=NET_ADMIN
     timeout-minutes: 20
     # A-4a: every golden file goes through the validator its plan names (nft -c, kea-dhcp4 -t, keepalived -t, bird -p, dnsdist --check-config, kresctl validate).
-    # Not in `summary` yet: promote it once a run is green on the runner (nft -c needs CAP_NET_ADMIN and the host's netfilter modules).
-    continue-on-error: true
+    # nft -c needs a privilege the runner's container does not grant, so its files are skipped here (the rig's apply runs it); the other five validators run.
     env:
       DMZD_CI_NATIVE: "1"
     steps:
@@ -109,11 +108,11 @@ jobs:
 
   summary:
     runs-on: docker
-    needs: [check, provider, freshness, python]
+    needs: [check, provider, freshness, python, validators]
     if: ${{ always() }}
     steps:
       - name: result
         run: |
-          echo "check: ${{ needs.check.result }}  provider: ${{ needs.provider.result }}  freshness: ${{ needs.freshness.result }}  python: ${{ needs.python.result }}"
+          echo "check: ${{ needs.check.result }}  provider: ${{ needs.provider.result }}  freshness: ${{ needs.freshness.result }}  python: ${{ needs.python.result }}  validators: ${{ needs.validators.result }}"
           [ "${{ needs.check.result }}" = success ] && [ "${{ needs.provider.result }}" = success ] \
-            && [ "${{ needs.freshness.result }}" = success ] && [ "${{ needs.python.result }}" = success ]
+            && [ "${{ needs.freshness.result }}" = success ] && [ "${{ needs.python.result }}" = success ] && [ "${{ needs.validators.result }}" = success ]
