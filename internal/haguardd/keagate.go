@@ -24,6 +24,7 @@ var DefaultKeaGateCommands = KeaGateCommands{Hold: "ha-maintenance-start", Relea
 type KeaSocketGate struct {
 	Cmds KeaGateCommands
 	Sock string // logical socket path, default paths.KeaSocket
+	Root string // the root the logical path lives under (paths.RP); empty is the real root
 }
 
 // Hold sends the hold or the release command; Kea's answer must be {"result": 0}.
@@ -40,7 +41,7 @@ func (k KeaSocketGate) Hold(hold bool) error {
 	if sock == "" {
 		sock = paths.KeaSocket
 	}
-	return keaCommand(rpath(sock), cmd)
+	return keaCommand(paths.RP(k.Root, sock), cmd)
 }
 
 // keaCommand sends one command without arguments and checks the result code of the answer.

@@ -28,7 +28,7 @@ CITE = re.compile(r"\bR-([A-Z][A-Z0-9]*)-(\d+)\b|(?<![A-Za-z0-9])R([A-Z]{2,6})(\
 DECISION = re.compile(r"\bQ-[A-Z][A-Z0-9]*-\d+\b")
 TESTNAME = re.compile(r"\bTest[A-Z][A-Za-z0-9_]*\b")
 LINK = re.compile(r"\]\((?!https?:|#|mailto:)([^)#\s]+)")
-SKIP_DIRS = ("/.git", "/reference", "/node_modules", "/__pycache__", "/docs/")
+SKIP_DIRS = ("/.claude/worktrees", "/.git", "/reference", "/node_modules", "/__pycache__", "/docs/")
 
 
 def read(path):

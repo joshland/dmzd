@@ -27,7 +27,7 @@ func vipV2(d string, withKey bool) {
 func TestBuildConfig_QHA18_VipPairHasAGuard(t *testing.T) {
 	d := root(t, "gateway-ha-vpn.yml", nil)
 	vipV2(d, true)
-	m, err := LoadConfig()
+	m, err := LoadConfig(d, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestBuildConfig_QHA18_VipPairHasAGuard(t *testing.T) {
 func TestGuard_QHA18_VipPairRunsTheMachine(t *testing.T) {
 	d := root(t, "gateway-ha-vpn.yml", nil)
 	vipV2(d, true)
-	m, _ := LoadConfig()
+	m, _ := LoadConfig(d, "")
 	cfg, _, _ := BuildConfig(m)
 	sys := NewSystem("127.0.0.1:1", &safeBuf{})
 	var pinged []string

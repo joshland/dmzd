@@ -232,7 +232,7 @@ func TestConfig_RCFG15_Validation(t *testing.T) {
 // R-CFG-19
 func TestConfig_RCFG19_Validation(t *testing.T) {
 	runCfgCases(t, []cfgCase{
-		{"shared-false-with-key", "gateway-ha-shared-wan.yml", []set{{"ha.wan.shared", false}}, []string{"ha.wan.mac: only with ha.wan.shared: true", "ha.witness: only with ha.wan.shared: true", "ha.takeback: only with ha.wan.shared: true", "ha.sync_port: only with ha.wan.shared: true", "ha.sync_key_file: only with ha.wan.shared: true", "wan.address: HA needs a static WAN address (or wan.mode 'bird'; or ha.wan.shared: true for one shared DHCP address, SPEC 9.9)", "ha.vip.wan: required for HA with a gateway-mode WAN"}},
+		{"shared-false-with-key", "gateway-ha-shared-wan.yml" /* schema 2: a VIP pair may carry the sync key and port (Q-HA-23 = A, R-HA-33) */, []set{{"ha.wan.shared", false}}, []string{"ha.wan.mac: only with ha.wan.shared: true", "ha.witness: only with ha.wan.shared: true", "ha.takeback: only with ha.wan.shared: true", "wan.address: HA needs a static WAN address (or wan.mode 'bird'; or ha.wan.shared: true for one shared DHCP address, SPEC 9.9)", "ha.vip.wan: required for HA with a gateway-mode WAN"}},
 		{"mac-multicast", "gateway-ha-shared-wan.yml", []set{{"ha.wan.mac", "01:00:5e:00:00:01"}}, []string{"ha.wan.mac: 01:00:5e:00:00:01 is a multicast address; it must be a unicast MAC"}},
 		{"mac-zero", "gateway-ha-shared-wan.yml", []set{{"ha.wan.mac", "00:00:00:00:00:00"}}, []string{"ha.wan.mac: all zeros"}},
 		{"mac-is-nic", "gateway-ha-shared-wan.yml", []set{{"ha.wan.mac", "aa:bb:cc:dd:ee:01"}}, []string{"ha.wan.mac: aa:bb:cc:dd:ee:01 is the MAC of one of this node's NICs; the shared MAC must be its own"}},
