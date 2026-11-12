@@ -76,9 +76,9 @@ class Workflows(unittest.TestCase):
         d = load("ci")
         self.assertLessEqual({"check", "provider", "freshness", "python", "vuln", "summary"}, set(d["jobs"]))
         self.assertTrue(d["jobs"]["vuln"]["continue-on-error"])
-        for j in ("check", "provider", "freshness", "python"):
+        for j in ("check", "provider", "freshness", "python", "validators"):
             self.assertNotIn("continue-on-error", d["jobs"][j], j)
-        self.assertEqual(set(d["jobs"]["summary"]["needs"]), {"check", "provider", "freshness", "python"})
+        self.assertEqual(set(d["jobs"]["summary"]["needs"]), {"check", "provider", "freshness", "python", "validators"})
 
     def test_ci_runs_the_steps_through_regress_sh(self):
         t = raw("ci")
