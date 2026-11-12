@@ -1,9 +1,9 @@
 ---
 id: Q-VAL-10
 title: "Make the validator check pinholes against every zone, as Q-VAL-3 decided?"
-status: open
+status: decided
 raised: 2026-11-09
-decided: 
+decided: 2026-11-12
 decider: owner
 blocks: []
 spec: [validation.md]
@@ -27,8 +27,10 @@ Carry out Q-VAL-3: check all zones, change the golden, add a Deviations row.
 
 ## Decision
 
-Not decided. The owner asked for clarity (2026-11-09): "r-val-367: I need some clarity". After the explanation: "we wil circleback to r-val-367". Parked by the owner; it stays open.
+Decided 2026-11-12: carry out Q-VAL-3 (option A). Owner, verbatim: "let's make the golden edit". The owner explained Q-VAL-3 first (the check ran only against zone 0's prefix) and then asked for the edit of `reference/golden_errors/multi-link-zones.errors`; it was made as that one-line removal. Built in 1.34.5; test `TestVal_RVAL367_PinholeIntoAnyZone`; row in docs/DEVIATIONS.md.
+
+Earlier: the owner asked for clarity (2026-11-09): "r-val-367: I need some clarity". After the explanation: "we wil circleback to r-val-367". Parked by the owner; it stays open.
 
 ## Actions
 
-- [ ] The owner confirms; the golden file needs the owner's edit (the agent may not edit `reference/`).
+- [x] The owner confirmed and asked for the golden edit (2026-11-12); done in the same commit as the validator change.
