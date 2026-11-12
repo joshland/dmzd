@@ -32,11 +32,6 @@
                 "linklocal"
               ]
             },
-            "overlay": {
-              "default": true,
-              "description": "WireGuard overlay over the link-local link (Q-HA-9 layers 2 and 3); made only once the peer is pinned. false opts out. Mode linklocal only.",
-              "type": "boolean"
-            },
             "vlan": {
               "description": "Required with kind vlan, forbidden with dedicated.",
               "maximum": 4094,

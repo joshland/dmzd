@@ -4,7 +4,7 @@ Requested by the owner (2026-11-09, Q-HA-14): "we need clear understanding of th
 
 ## What the overlay is
 
-`wgha0`, a WireGuard interface between the two pinned nodes, carried over IPv6 link-local on the HA link (UDP 51910). Inner addresses are fixed by role (a /48 ULA derived from the vrid; the primary is `::1`, the secondary `::2`). It exists only in `ha.link.mode: linklocal` with `ha.link.overlay` not false, a pair key and a matching pin (R-SW-39). Its endpoint is set by `wg set` at apply and by `dmz-ha-overlay-endpoint.service` at boot, because networkd cannot resolve a scoped link-local endpoint.
+`wgha0`, a WireGuard interface between the two pinned nodes, carried over IPv6 link-local on the HA link (UDP 51910). Inner addresses are fixed by role (a /48 ULA derived from the vrid; the primary is `::1`, the secondary `::2`). It exists only in `ha.link.mode: linklocal` a pair key and a matching pin (R-SW-39). Its endpoint is set by `wg set` at apply and by `dmz-ha-overlay-endpoint.service` at boot, because networkd cannot resolve a scoped link-local endpoint.
 
 ## What does NOT depend on it (by design)
 
@@ -35,4 +35,4 @@ The rule behind this column: **the decision who is active never waits for the ov
 ## Questions for the owner (in Q-HA-14)
 
 - Kea: option (a), (b) or (c) above?
-- Is a pair allowed to run with `overlay: false` and the zoned URL (today's behaviour, same interface name on both nodes)? Proposed: yes, as the documented fall-back.
+- Is a pair allowed to run with `overlay: false` and the zoned URL (today's behaviour, same interface name on both nodes)? Decided 2026-11-12 (Q-HA-14): no; `overlay: false` is removed and a config that sets `ha.link.overlay` is refused.

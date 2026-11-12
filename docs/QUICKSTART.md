@@ -110,7 +110,7 @@ Then, in order:
 
 If a peer's key changes after pinning, the path goes down, the guard logs `SECURITY:` and nothing key-bearing is allowed until you re-pair (`dmzctl ha pair` again; every pairing is logged to `/var/lib/dmz/ha/pair.log`).
 
-Once the pair is pinned, an apply also builds the overlay `wgha0` over link-local (a WireGuard tunnel on the HA link with a fixed inner ULA, for daemons that cannot use link-local; `ha.link.overlay: false` turns it off; design: [design/ha-linklocal.md](design/ha-linklocal.md)). It is proved on the rig (phase L, check L8: handshake and ping across the inner ULA).
+Once the pair is pinned, an apply also builds the overlay `wgha0` over link-local (a WireGuard tunnel on the HA link with a fixed inner ULA, for daemons that cannot use link-local; design: [design/ha-linklocal.md](design/ha-linklocal.md)). It is proved on the rig (phase L, check L8: handshake and ping across the inner ULA).
 
 ## When something is wrong
 

@@ -86,15 +86,11 @@ func TestLinkOverlay_QHA9_InnerULAByRole(t *testing.T) {
 	}
 }
 
-func TestLinkOverlay_QHA9_NotCreatedUnpinnedOrOptedOut(t *testing.T) {
+func TestLinkOverlay_QHA9_NotCreatedUnpinned(t *testing.T) {
 	m := llModel(t, "primary", "")
 	p := Render(m) // no pin facts
 	if p.File("/etc/systemd/network/07-dmz-wgha.netdev") != nil || strings.Contains(p.File("/etc/dmz/nftables.nft").Content, "51910") {
 		t.Error("an unpinned overlay must render nothing")
-	}
-	m = llModel(t, "primary", "overlay: false")
-	if m.Ha.Overlay != nil {
-		t.Error("overlay: false must opt out")
 	}
 	// only the HA link is open to the overlay port, and only the pinned peer's inner address comes in on the interface
 	m = llModel(t, "primary", "")
