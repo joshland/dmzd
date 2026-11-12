@@ -83,3 +83,26 @@ func TestAdminOverlay_NoPeerStillRendersTheInterface(t *testing.T) {
 		t.Fatalf("want an interface without a peer: %v", nd)
 	}
 }
+
+// R-OVL-6: the overlay carries the API, so the main ruleset accepts tcp 8443 arriving on each overlay interface (found by the A-3 rig block N11,
+// which had to insert the rule by hand); the rule is bound to the overlay interface, never to the underlay or a LAN.
+func TestAdminOverlay_ROVL6_APIPortIsAcceptedOnTheOverlay(t *testing.T) {
+	m := adminModel(t, "primary", "")
+	p := Render(m)
+	f := p.File("/etc/dmz/nftables.nft")
+	if f == nil || len(m.Admin.Paths) == 0 {
+		t.Fatal("no main ruleset or no overlay path")
+	}
+	for _, ap := range m.Admin.Paths {
+		want := `iifname "` + ap.Iface + `" tcp dport 8443 accept`
+		ifc := ap.Iface
+		if !strings.Contains(f.Content, want) {
+			t.Errorf("the main ruleset does not accept the API on %s (want %q)", ifc, want)
+		}
+	}
+	for _, l := range strings.Split(f.Content, "\n") {
+		if strings.Contains(l, "tcp dport 8443 accept") && !strings.Contains(l, "wgadm-") {
+			t.Errorf("an API accept that is not bound to an overlay interface: %s", l)
+		}
+	}
+}

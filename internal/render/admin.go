@@ -118,6 +118,8 @@ func adminInputRules(m *model.Model) []string {
 	var out []string
 	for _, ap := range m.Admin.Paths {
 		out = append(out, `iifname "`+ap.Underlay+`" udp dport `+strconv.FormatInt(ap.Port, 10)+` accept`)
+		// R-OVL-6: the overlay carries the API (sync, doctor, key pull), so tcp 8443 is accepted on the overlay interface itself
+		out = append(out, `iifname "`+ap.Iface+`" tcp dport `+strconv.Itoa(fwAPIPort)+` accept`)
 	}
 	return out
 }
