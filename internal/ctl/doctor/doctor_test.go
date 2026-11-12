@@ -153,6 +153,12 @@ func TestDiagnoseCases(t *testing.T) {
 		{name: "link down", mutate: func(t *testing.T, f fixture) {
 			f.write(t, "/run/dmz/ha.guard", `{"phase":"link_down","ready":false}`, 0o644)
 		}, check: "ha.guard", level: Defect, alert: "AL-HA-2", code: 2},
+		{name: "flapping path alarm AL-HA-25", mutate: func(t *testing.T, f fixture) {
+			f.write(t, "/run/dmz/ha.guard", `{"phase":"ready","ready":true,"damping":{"alarms":[{"id":"AL-HA-25","subject":"ha_link"}]}}`, 0o644)
+		}, check: "ha.flap", level: Warn, alert: "AL-HA-25", code: 1},
+		{name: "role rate alarm AL-HA-30", mutate: func(t *testing.T, f fixture) {
+			f.write(t, "/run/dmz/ha.guard", `{"phase":"ready","ready":true,"damping":{"alarms":[{"id":"AL-HA-30","subject":"role changes"}]}}`, 0o644)
+		}, check: "ha.rolerate", level: Defect, alert: "AL-HA-30", code: 2},
 		{name: "VRRP FAULT", mutate: func(t *testing.T, f fixture) { f.write(t, "/run/dmz/ha.state", "FAULT\n", 0o644) },
 			check: "ha.vrrp", level: Defect, alert: "AL-HA-20", code: 2},
 		{name: "VRRP BACKUP is fine", mutate: func(t *testing.T, f fixture) { f.write(t, "/run/dmz/ha.state", "BACKUP\n", 0o644) },

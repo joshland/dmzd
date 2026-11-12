@@ -71,6 +71,8 @@ type Config struct {
 	WANName  string
 	SyncPort int
 	HasDHCP  bool // the config has a DHCP LAN: the sync gate waits for Kea
+	// Damping is the flap damper's parameters per class and the role-change limiter's (R-HA-25, R-HA-30); nil means the defaults (a pointer so that Config stays comparable).
+	Damping *DampConfig
 }
 
 // PeerURL is http://<ha.peer>:<sync_port>, for the Transport.
@@ -100,6 +102,9 @@ type Guard struct {
 	lastPeerV   string
 	lastPull    float64
 	tbSaved     *Flaps
+	damp        *Damping
+	limSaved    []byte
+	prevVRRP    string
 	stopping    atomic.Bool
 	rebind      bool
 	listenerOK  bool
@@ -114,6 +119,7 @@ func NewGuard(cfg Config, secret []byte, clock Clock, sys System) *Guard {
 	resume := g.vrrp() == "MASTER" && g.wanPresent() // /run is tmpfs: a boot never resumes
 	g.machine = NewMachine(clock.Now(), cfg.Settings, nil, resume)
 	g.loadFlaps()
+	g.initDamping()
 	return g
 }
 
@@ -511,8 +517,10 @@ func (g *Guard) Tick() {
 	now := g.Clock.Now()
 	g.mu.Lock()
 	m := g.machine
-	m.Step(now, o)
-	want, events, hold := append([]string(nil), m.Want...), append([]string(nil), m.Events...), m.Hold
+	do, dampEvents := g.dampObs(o, now)
+	m.Step(now, do)
+	want, hold := append([]string(nil), m.Want...), m.Hold
+	events := append(dampEvents, m.Events...)
 	m.Events = nil
 	g.mu.Unlock()
 	for _, w := range want {
@@ -544,6 +552,7 @@ func (g *Guard) Tick() {
 		g.writeHold(hold) // also repairs a keepalived restart that reset the file
 	}
 	g.SaveFlaps()
+	g.saveLimiter()
 	g.writeStatus(o, now)
 }
 
@@ -568,6 +577,12 @@ func (g *Guard) StatusJSON(o Obs, now float64) string {
 			l[i] = p.enc()
 		}
 		pairs = append(pairs, kv{"ll_paths", l})
+	}
+	g.mu.Lock()
+	rep := g.damp.Report(now)
+	g.mu.Unlock()
+	if rep != nil { // flap damping and the role-change limiter (R-HA-25 rule 6, R-HA-30); absent until the first tick
+		pairs = append(pairs, kv{"damping", rep})
 	}
 	return pyEncode(pairs)
 }
@@ -626,6 +641,18 @@ func (g *Guard) Control(line []byte) []byte {
 		ok, msg := g.machine.TakebackCmd(now)
 		g.mu.Unlock()
 		return answer(obj{{"ok", ok}, {"message", msg}})
+	case "ratelimit": // R-HA-30: the operator's reset of the role-change limiter
+		if !truthy(req["reset"]) {
+			return fail("ratelimit: say what to do (\"reset\": true)")
+		}
+		g.mu.Lock()
+		evs := g.damp.ResetLimiter()
+		g.mu.Unlock()
+		for _, e := range evs {
+			g.Sys.Log(e)
+		}
+		g.saveLimiter()
+		return answer(obj{{"ok", true}, {"message", "role-change counter reset: this node may initiate takeback again"}})
 	case "status":
 		g.mu.Lock()
 		st := g.machine.Status(now)
@@ -649,6 +676,11 @@ func (g *Guard) Reload(cfg Config, key []byte) (changed []string, err error) {
 	oldBind := [3]string{g.cfg.HAAddr, strconv.Itoa(g.cfg.SyncPort), string(g.secret)}
 	g.cfg, g.secret = cfg, key
 	changed = g.machine.Reconfigure(cfg.Settings)
+	if dc, err := cfg.Damping.effective(); err != nil {
+		g.Sys.Log("reload: the damping settings are refused, the running ones stay: " + err.Error())
+	} else {
+		g.damp.SetConfig(dc)
+	}
 	if [3]string{cfg.HAAddr, strconv.Itoa(cfg.SyncPort), string(key)} != oldBind {
 		changed = append(changed, "sync listener rebound")
 		g.rebind, g.listenerOK = true, false
