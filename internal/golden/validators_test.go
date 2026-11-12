@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -25,6 +26,45 @@ func runValidator(cmdline, file string) (string, error) {
 		}
 	}
 	return string(out), err
+}
+
+// environmentOnly says that a validator's refusal is only about the box it ran on, not about the file: keepalived names interfaces and a track file that a
+// CI container does not have, and bird refuses an include fragment (`dmz-vpn.conf`) that defines no protocol of its own.
+func environmentOnly(bin, out string) bool {
+	var ok *regexp.Regexp
+	switch bin {
+	case "keepalived":
+		ok = regexp.MustCompile(`realpath\(\) error 2|doesn't exist|track file .* not found|Non-existent interface|^\s*$`)
+	case "bird":
+		ok = regexp.MustCompile(`No protocol is specified|^\s*$`)
+	default:
+		return false
+	}
+	for _, l := range strings.Split(out, "\n") {
+		// the lines of a run are timestamped by CI, not here; a line that is none of the above is a real finding
+		if !ok.MatchString(l) {
+			return false
+		}
+	}
+	return true
+}
+
+// keaForThisBox names every interface "*": `kea-dhcp4 -t` opens the interfaces the file names, and a CI container has no lan0.
+func keaForThisBox(content []byte) []byte {
+	var doc map[string]any
+	if json.Unmarshal(content, &doc) != nil {
+		return content
+	}
+	if d, ok := doc["Dhcp4"].(map[string]any); ok {
+		if ic, ok := d["interfaces-config"].(map[string]any); ok {
+			ic["interfaces"] = []any{"*"}
+		}
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return content
+	}
+	return out
 }
 
 // nftWorks reports whether `nft -c` can check a ruleset that uses what the rendered ones use (counter, ct state, limit) here: a box without the
@@ -48,8 +88,8 @@ func TestGoldenValidators_RAPPLY25(t *testing.T) {
 	sort.Strings(dirs)
 	ran := map[string]int{}
 	nftOK := nftWorks(t)
-	if !nftOK && !require {
-		t.Log("nft -c cannot check a ruleset here (no privilege or no netfilter modules): its files are skipped")
+	if !nftOK {
+		t.Log("nft -c cannot check a ruleset here (no privilege or no netfilter modules): its files are skipped (the rig checks them)")
 	}
 	for _, dir := range dirs {
 		b, err := os.ReadFile(filepath.Join(dir, "plan.json"))
@@ -69,8 +109,8 @@ func TestGoldenValidators_RAPPLY25(t *testing.T) {
 				continue
 			}
 			bin := strings.Fields(*f.Validate)[0]
-			if bin == "/usr/bin/nft" && !nftOK && !require {
-				continue
+			if bin == "/usr/bin/nft" && !nftOK {
+				continue // a CI container may lack the privilege; the rig's apply runs `nft -c` on every ruleset (R-APPLY-25)
 			}
 			if _, err := exec.LookPath(bin); err != nil {
 				if require {
@@ -87,18 +127,25 @@ func TestGoldenValidators_RAPPLY25(t *testing.T) {
 				continue
 			}
 			content = []byte(strings.ReplaceAll(string(content), "@@HA_SECRET@@", "secret12")) // R-APPLY-26: the apply substitutes the secret before it validates
+			if bin == "kea-dhcp4" {
+				content = keaForThisBox(content)
+			}
 			if err := os.WriteFile(tmp, content, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if out, err := runValidator(*f.Validate, tmp); err != nil {
+			if out, err := runValidator(*f.Validate, tmp); err != nil && !environmentOnly(bin, out) {
 				t.Errorf("%s %s: %s: %v\n%s", filepath.Base(dir), path, *f.Validate, err, strings.TrimSpace(out))
 			}
 			ran[bin]++
 		}
 	}
 	t.Logf("validated: %v", ran)
-	if require && ran["/usr/bin/nft"] == 0 {
-		t.Error("no nft file was validated")
+	if require {
+		for _, b := range []string{"kea-dhcp4", "keepalived", "bird", "dnsdist", "kresctl"} {
+			if ran[b] == 0 {
+				t.Errorf("no %s file was validated", b)
+			}
+		}
 	}
 }
 
@@ -113,5 +160,18 @@ func TestGoldenValidators_RAPPLY25_ABrokenFileFails(t *testing.T) {
 	}
 	if out, err := runValidator("/usr/bin/nft -c -f %s", f); err == nil {
 		t.Errorf("a broken ruleset was accepted: %s", out)
+	}
+}
+
+func TestGoldenValidators_RAPPLY25_EnvironmentOnlyIsNarrow(t *testing.T) {
+	envOut := "(f: Line 13) realpath() error 2 (No such file or directory) for dmz_maint\n(f: Line 17) WARNING - interface ha0 for vrrp_instance DMZ doesn't exist\nNon-existent interface specified in configuration\n"
+	if !environmentOnly("keepalived", envOut) {
+		t.Error("the interface and track-file complaints are environment-only")
+	}
+	if environmentOnly("keepalived", envOut+"(f: Line 9) unknown keyword 'prio'\n") {
+		t.Error("a syntax finding must not pass")
+	}
+	if environmentOnly("kea-dhcp4", "") || environmentOnly("bird", "bird: <FATAL> f:3:1 syntax error\n") {
+		t.Error("only the named complaints pass")
 	}
 }
