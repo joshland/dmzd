@@ -1,9 +1,9 @@
 ---
 id: Q-API-1
 title: "How does a remote client (the Terraform provider, the MCP, a person with a token) reach the API?"
-status: open
+status: decided
 raised: 2026-11-11
-decided:
+decided: 2026-11-12
 decider: owner
 blocks: []
 spec: [docs/spec/api.md R-API-3]
@@ -30,8 +30,11 @@ C, built in two steps: A first (a small renderer change with its own golden-free
 
 ## Decision
 
-Not decided.
+Owner (2026-11-12), verbatim: "q-api-1: let's use option a for now"
+
+Option A: a new service `api` in `lan_to_local` (never in `wan_to_local`), rendered only when listed, for the LAN interfaces, for the port of `dmzd serve --listen`; off by default, so no existing golden changes. B (an SSH transport) is not decided against; "for now" leaves it for later, as the recommendation's second step.
 
 ## Actions
 
-- [ ] The owner chooses.
+- [x] The owner chose A (2026-11-12).
+- [ ] Build A: the `api` service name accepted for `lan_to_local` and refused for `wan_to_local`, the rule rendered, R-API-3's address check against the WAN, a named test, the spec text (R-API-3 and a new id for the rule), a rig block that reaches the listener from a LAN client.
