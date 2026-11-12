@@ -16,9 +16,11 @@ Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
     N8  remote CLI (Q-REMOTE-1): `dmzctl --host` through forced-command keys of scope read and plan, the refusal text, the audit log (SKIP without sshd and dmzd serve)
     N9  `dmzd-tools` (Q-PKG-4): the packaging says dmzd depends on dmzd-tools and the tools package on openssh only; with staged packages it installs alone on cliw
     N10 the standby's default route (R-SW-35, Q-HA-4; rig-sa only): the BACKUP has `default via <VIP> metric 2000`, the MASTER has none
+    N11 the pair at pair-protocol N and N-1, and two versions apart (R-HA-31, A-3; rig-1 only, `DMZ_PAIR_PROTOCOL` on hostb): a push inside the window goes through and
+        `ha.drift` is held back; two apart it is refused with `pair protocol skew`, AL-HA-16 `version` is raised and the peer's document is unchanged
 
 Block ids: gate0 sw0 fixture apply sw1 haup clients dnsup settle n1 n2-pre n2-lease n2-mid n2-renew n2-hash n3-static n3-dup n3-check n4-pre n4-probe n4-fail n4-after n4-back
-n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 final.
+n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 n10 n11-iface n11-up n11-link n11-baseline n11-win-set n11-win-push n11-skew-set n11-skew-push n11-end final.
 `only N: n2-pre n2-lease` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig: tests/test_rig_suite.py (PhaseN).
 """
 import json
@@ -964,6 +966,245 @@ def n10(ctx):
         t.rec("N10.state", "FAIL", f"{ctx.node} is {st}, want {want}")
 
 
+# ------------------------------------------------------------------ N11: the pair at N and N-1, and two versions apart (R-HA-31, A-3, Q-HA-19)
+# The rig has no admin overlay, peer token or pinned certificate (docs/TEST-STREAMLINING-NOTES.md item 8), so this block makes the smallest one:
+# an `admin:` overlay on the LAN path (prefix below), `dmzd serve --listen [overlay address]:8443` on both nodes with its own token, certificate and
+# audit files, a peer-scope token each way and the pin of the peer's certificate. `DMZ_PAIR_PROTOCOL` (cmd/dmzd, a test hook, R-HA-31) makes hostb
+# speak pair protocol 2 (inside the window of hosta's 1) and then 3 (two apart). Nothing is done to the real files under /etc/dmz except
+# admin.peer's token and the overlay keys, which n11-end removes.
+N11_DIR = f"{L.STATE}/n11"
+N11_PREFIX = "fd77:5a:11:1::/64"
+N11_PORT = 8443
+N11_PEER_DIR = "/etc/dmz/peer"
+N11_TOKEN_FILE = f"{N11_PEER_DIR}/api.token"
+N11_RATES = {"win": 150, "skew": 175}                 # monitor.nflog_rate, a shared key that renders and applies harmlessly (default 100)
+
+
+def rig1(fn):
+    """N11 runs on the vip pair (rig-1) only: the shared-ha pair of rig-sa has other addresses and its own phases."""
+    def run(ctx):
+        if SA:
+            ctx.t.skip("N11.skipped", "rig-sa: the pair-protocol skew block runs on the vip pair")
+            return
+        fn(ctx)
+    return run
+
+
+def n11_overlay(node):
+    """(this node's overlay address, the peer's): the primary is ::1 and the secondary ::2 of the first /112 (R-OVL-2)."""
+    import ipaddress
+    net = ipaddress.ip_network(N11_PREFIX)
+    idx = {"hosta": 1, "hostb": 2}
+    return str(net.network_address + idx[node]), str(net.network_address + idx[W.other(node)])
+
+
+def n11_cfg(base, peer=None):
+    """The pair's config with the admin overlay on the LAN path; `peer` (public_key, endpoint, pin) adds admin.peer."""
+    import copy
+    cfg = copy.deepcopy(base)
+    cfg["admin"] = {"enabled": True, "prefix": N11_PREFIX, "paths": ["lan"], "port": 51900}
+    if peer:
+        cfg["admin"]["peer"] = {"public_key": peer["key"], "endpoints": {"lan": peer["endpoint"]}, "api_port": N11_PORT,
+                                "api_token_file": N11_TOKEN_FILE, "api_cert_sha256": peer["pin"]}
+    return cfg
+
+
+def n11_open_api():
+    """The main ruleset accepts the overlay's UDP port only (R-OVL-4) and opens tcp/8443 for the LAN zone (R-API-8), not for the overlay interface the peer API
+    arrives on. Until the product opens it, the rig inserts the one rule it needs, after every apply (an apply replaces the table)."""
+    return L.sh(f'nft insert rule inet dmz input iifname "wgadm-lan" tcp dport {N11_PORT} accept')
+
+
+def n11_stop(ctx):
+    p = ctx.data.pop("n11_daemon", None)
+    if p:
+        p.terminate()
+        try:
+            p.wait(timeout=10)
+        except Exception:                                              # noqa: BLE001
+            p.kill()
+    L.sh("rm -f /run/dmz/dmzd.sock")
+
+
+def n11_serve(ctx, proto=None):
+    """(Re)start `dmzd serve` on this node's overlay address; with `proto`, as pair protocol `proto`. True when the unix socket answers."""
+    import subprocess
+    n11_stop(ctx)
+    me = ctx.node
+    selfip, _ = n11_overlay(me)
+    os.makedirs(N11_DIR, mode=0o700, exist_ok=True)
+    dmzd = os.path.join(L.HOME_DIR, "bin", "dmzd")
+    env = dict(L.rig_env())
+    env.pop("DMZ_PAIR_PROTOCOL", None)
+    if proto:
+        env["DMZ_PAIR_PROTOCOL"] = str(proto)
+    L.sh("pkill -x dmzd; rm -f /run/dmz/dmzd.sock")
+    ctx.data["n11_daemon"] = subprocess.Popen(
+        [dmzd, "serve", "--no-resolv-conf", "--config", ctx.dut.cfg_path, "--listen", f"[{selfip}]:{N11_PORT}", "--tokens", f"{N11_DIR}/tokens.json",
+         "--cert", f"{N11_DIR}/api.crt", "--key", f"{N11_DIR}/api.key", "--audit", f"{N11_DIR}/audit.log"],
+        cwd=L.HOME_DIR, env=env, stdout=subprocess.DEVNULL, stderr=open(f"/tmp/dmzd-n11-{me}.log", "w"))
+    return bool(L.eventually(lambda: os.path.exists(SOCK) and api("GET", "/v1/version", timeout=10)[0] == 200, within=30, every=1))
+
+
+def n11_digest():
+    st, j = api("GET", "/v1/sync/shared", timeout=30)
+    return j.get("digest") if st == 200 and isinstance(j, dict) else None
+
+
+def n11_iface(ctx):
+    """The overlay interface on both nodes (no peer yet, R-OVL-3); each publishes its public key."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    rc, out = d.apply(n11_cfg(ctx.data["base"]), "N11.iface")
+    pub = L.sh("wg show wgadm-lan public-key")[1].strip() if rc == 0 else ""
+    ok = rc == 0 and len(pub) == 44
+    t.rec("N11.iface", "PASS" if ok else "FAIL", f"R-OVL-2/3 {me}: apply with admin: and no peer rc={rc}, wgadm-lan public key {'present' if ok else 'missing'}: {out[-160:] if rc else ''}")
+    W.kv_put(ctx, f"n11.pub.{me}", pub if ok else "")
+
+
+def n11_up(ctx):
+    """Each node: a token for the peer (scope peer), the daemon on the overlay address, and the certificate pin, published for the peer."""
+    import hashlib
+    import ssl
+    import subprocess
+    t, me = ctx.t, ctx.node
+    other = W.other(me)
+    selfip, _ = n11_overlay(me)
+    if not W.kv_get(ctx, f"n11.pub.{other}", 60) or not L.eventually(lambda: selfip in L.sh("ip -6 -o addr show dev wgadm-lan")[1], within=30, every=1):
+        t.rec("N11.up", "FAIL", f"{me}: no peer public key, or the overlay address {selfip} is not on wgadm-lan")
+        W.kv_put(ctx, f"n11.cert.{me}", "")
+        return
+    os.makedirs(N11_DIR, mode=0o700, exist_ok=True)
+    for f in ("tokens.json", "api.crt", "api.key"):
+        with __import__("contextlib").suppress(OSError):
+            os.remove(f"{N11_DIR}/{f}")
+    cp = subprocess.run([os.path.join(L.HOME_DIR, "bin", "dmzd"), "token", "--tokens", f"{N11_DIR}/tokens.json", "create", f"peer-{other}", "peer"],
+                        capture_output=True, text=True, env=L.rig_env())
+    up = cp.returncode == 0 and n11_serve(ctx)
+    pin = ""
+    if up:
+        with open(f"{N11_DIR}/api.crt") as fh:
+            pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(fh.read())).hexdigest()
+    t.rec("N11.up", "PASS" if up and len(pin) == 64 else "FAIL", f"{me}: dmzd serve --listen [{selfip}]:{N11_PORT} is up, certificate pin {pin[:12]}... (/tmp/dmzd-n11-{me}.log)")
+    W.kv_put(ctx, f"n11.cert.{me}", pin)
+    W.kv_put(ctx, f"n11.tok.{me}", cp.stdout.strip() if up else "")           # a secret: it goes through the coordinator, never into a log
+
+
+def n11_link(ctx):
+    """admin.peer on both nodes (key, endpoint, pin, the peer's token file), the daemon restarted around the apply, the overlay up end to end."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    other = W.other(me)
+    selfip, peerip = n11_overlay(me)
+    key, pin, tok = W.kv_get(ctx, f"n11.pub.{other}", 60), W.kv_get(ctx, f"n11.cert.{other}", 60), W.kv_get(ctx, f"n11.tok.{other}", 60)
+    if not (key and pin and tok):
+        t.rec("N11.link", "FAIL", f"{me}: the peer did not publish its key, pin and token")
+        return
+    os.makedirs(N11_PEER_DIR, mode=0o700, exist_ok=True)
+    fd = os.open(N11_TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(tok + "\n")
+    n11_stop(ctx)
+    rc, out = d.apply(n11_cfg(ctx.data["base"], {"key": key, "endpoint": REAL[other], "pin": pin}), "N11.link")
+    n11_open_api()
+    up = rc == 0 and n11_serve(ctx)
+    ping = L.eventually(lambda: L.sh(f"ping -6 -c 2 -W 2 {peerip}", timeout=20)[0] == 0, within=60, every=3)
+    t.rec("N11.link", "PASS" if up and ping else "FAIL", f"{me}: admin.peer applied rc={rc}, daemon up={up}, the peer's overlay address {peerip} answers ping={bool(ping)}: {out[-160:] if rc else ''}")
+
+
+def n11_baseline(ctx):
+    """Both nodes at the same build and protocol: the doctor compares the shared sections (no `held back`, no AL-HA-16), and the peer's pair facts say protocol 1."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    if me != "hosta":
+        return
+    rc, out = d.dmzctl(["doctor", "--json"])
+    _, fs = doctor_findings(out)
+    drift = [f for f in fs if f.get("check") == "ha.drift"]
+    ver = [f for f in fs if f.get("check") == "ha.version"]
+    held = any("held back" in f.get("text", "") for f in drift)
+    cmp_ok = bool(drift) and not held and not ver and all(f.get("level") == "ok" and "cannot" not in f.get("text", "") for f in drift)
+    t.rec("N11.baseline", "PASS" if cmp_ok else "FAIL",
+          f"R-HA-31 at the same version: doctor compares the shared sections: drift {[(f.get('level'), f.get('text', '')[:90]) for f in drift]}, version {[f.get('text', '')[:60] for f in ver]}")
+    st, j = api("GET", "/v1/sync/shared", timeout=30)
+    t.rec("N11.baseline-shared", "PASS" if st == 200 and j.get("pair_protocol") == 1 else "FAIL", f"hosta's own pair protocol {j.get('pair_protocol') if isinstance(j, dict) else j} (want 1)")
+
+
+def n11_change(ctx, which, proto):
+    """hostb restarts as pair protocol `proto` and records its digest; hosta makes a local change to a shared key (daemon stopped around the apply)."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    if me == "hostb":
+        up = n11_serve(ctx, proto)
+        dg = n11_digest()
+        t.rec(f"N11.{which}.peer", "PASS" if up and dg else "FAIL", f"hostb speaks pair protocol {proto} (DMZ_PAIR_PROTOCOL), shared digest {str(dg)[:12]}")
+        W.kv_put(ctx, f"n11.{which}.before", dg or "")
+        return
+    n11_stop(ctx)
+    rate = N11_RATES[which]
+    old = d.mutate(f"N11.{which}", lambda c: c.setdefault("monitor", {}).update(nflog_rate=rate), tags="firewall")
+    n11_open_api()
+    up = n11_serve(ctx)
+    dg = n11_digest()
+    t.rec(f"N11.{which}.local", "PASS" if old is not None and up and dg else "FAIL", f"hosta changed monitor.nflog_rate to {rate}, shared digest {str(dg)[:12]}, daemon up={up}")
+    W.kv_put(ctx, f"n11.{which}.local", dg or "")
+
+
+def n11_window(ctx):
+    n11_change(ctx, "win", 2)
+
+
+def n11_skewed(ctx):
+    n11_change(ctx, "skew", 3)
+
+
+def n11_win_push(ctx):
+    """Inside the window (hosta 1, hostb 2): the push goes through and hostb takes the document; the drift alarm is held back, not raised (AL-HA-15)."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    local = W.kv_get(ctx, "n11.win.local", 60)
+    if me == "hosta":
+        st, j = api("POST", "/v1/sync/push", {"window_minutes": 3}, timeout=400)
+        t.rec("N11.win.push", "PASS" if st == 200 else "FAIL", f"R-HA-31: push with the peer one version ahead (N and N-1): {st} {str(j)[:160]}")
+        rc, out = d.dmzctl(["doctor", "--json"])
+        _, fs = doctor_findings(out)
+        drift = [f for f in fs if f.get("check") == "ha.drift"]
+        held = [f for f in drift if "held back" in f.get("text", "")]
+        raised = [f for f in fs if f.get("alert") in ("AL-HA-15", "AL-HA-16") and f.get("level") == "defect"]
+        t.rec("N11.win.held-back", "PASS" if held and not raised else "FAIL",
+              f"R-HA-31, Q-HA-19: doctor says ha.drift is held back while the builds differ, and raises neither AL-HA-15 nor AL-HA-16: {[f.get('text', '')[:80] for f in drift]}, raised {[f.get('alert') for f in raised]}")
+    else:
+        L.eventually(lambda: n11_digest() == local, within=60, every=3)
+        dg = n11_digest()
+        t.rec("N11.win.taken", "PASS" if local and dg == local else "FAIL", f"hostb's shared digest {str(dg)[:12]} is hosta's {str(local)[:12]}: the push changed the peer's document")
+
+
+def n11_skew_push(ctx):
+    """Two versions apart (hosta 1, hostb 3): the push is refused with `pair protocol skew`, AL-HA-16 `version` is raised, hostb's document is unchanged."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    before = W.kv_get(ctx, "n11.skew.before", 60)
+    if me == "hosta":
+        st, j = api("POST", "/v1/sync/push", {"window_minutes": 3}, timeout=120)
+        text = json.dumps(j) if not isinstance(j, str) else j
+        t.rec("N11.skew.refused", "PASS" if st != 200 and "pair protocol skew" in text else "FAIL", f"R-HA-31: push with the peer two versions ahead: {st} {text[:200]}")
+        st, ss = api("GET", "/v1/sync/status", timeout=30)
+        t.rec("N11.skew.cause", "PASS" if "version-skew" in json.dumps(ss) else "FAIL", f"the recorded cause of the failed push is version-skew: {json.dumps(ss)[:200]}")
+        rc, out = d.dmzctl(["doctor", "--json"])
+        _, fs = doctor_findings(out)
+        ver = [f for f in fs if f.get("check") == "ha.version" and f.get("alert") == "AL-HA-16" and f.get("level") == "defect"]
+        t.rec("N11.skew.alert", "PASS" if ver and "pair protocol skew" in ver[0].get("text", "") else "FAIL",
+              f"R-HA-31: doctor reports ha.version as a defect, AL-HA-16 (subject version): {[f.get('text', '')[:90] for f in ver]}")
+    else:
+        dg = n11_digest()
+        t.rec("N11.skew.unchanged", "PASS" if before and dg == before else "FAIL", f"hostb's shared digest {str(dg)[:12]} is what it was before the push {str(before)[:12]}: the peer's document is unchanged")
+
+
+def n11_end(ctx):
+    """Both nodes: no daemon, no overlay, the pair's base config again, no token or key left."""
+    t, d = ctx.t, ctx.dut
+    n11_stop(ctx)
+    L.sh(f"pkill -x dmzd; rm -rf {N11_DIR} {N11_PEER_DIR} /etc/dmz/admin /var/lib/dmz/ha-sync.json")
+    d.apply(ctx.data["base"], "N11.restore")
+    rc, out, dt = d.ansible()
+    m = re.search(r"changed=(\d+)", out)
+    t.rec("N11.restored", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"{ctx.node}: the pair's base config is back and a further apply changes nothing (changed={m.group(1) if m else '?'})")
+
+
 # ------------------------------------------------------------------ the end
 def c_end(ctx):
     """The LAN client: the leases of the phase are released."""
@@ -1042,6 +1283,15 @@ def blocks(sa=None):
         G("n8-clean", {"hosta": n8_clean, "cliw": n8_clean}, 60),
         G("n9", {"cliw": n9}, 420),
         G("n10", pair(n10), 180),
+        G("n11-iface", pair(rig1(n11_iface)), 900),
+        G("n11-up", pair(rig1(n11_up)), 180),
+        G("n11-link", pair(rig1(n11_link)), 900),
+        G("n11-baseline", pair(rig1(n11_baseline)), 180),
+        G("n11-win-set", pair(rig1(n11_window)), 900),
+        G("n11-win-push", pair(rig1(n11_win_push)), 600),
+        G("n11-skew-set", pair(rig1(n11_skewed)), 900),
+        G("n11-skew-push", pair(rig1(n11_skew_push)), 300),
+        G("n11-end", pair(rig1(n11_end)), 900),
         G("final", {"hosta": d_end, "hostb": d_end, "cli1": c_end}, 120),
     ]
     if sa:                                                              # the sa rig has no hostc and cli2

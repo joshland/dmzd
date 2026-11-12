@@ -126,7 +126,7 @@ func (s *Service) peer() (*PeerClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the peer token: %w", err)
 	}
-	return &PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256}, nil
+	return &PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256, Protocol: s.PairProtocol}, nil
 }
 
 // Shared is the shared sections of the document on disk, as YAML text, and their digest.
