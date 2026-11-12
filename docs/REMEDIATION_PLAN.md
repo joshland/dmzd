@@ -24,7 +24,7 @@ The decision ids below are raised (records in docs/decision/, rows in OPEN-QUEST
 | **Phase 0: fix now** (no decision, no golden change) | S-1, S-3, S-5 (size cap and 413 only), S-10, S-11, S-13, A-1, A-6 |
 | **Phase 1: harden and test** (no decision) | S-9, S-12, S-14, A-4a, A-4b, A-7 |
 | **Decided** (2026-11-10) | Q-SEC-2 = A → S-2; Q-FW-11 = C → S-6; Q-HA-18 = A → A-2, F-3; Q-HA-19 = A → A-3; Q-CFG-7 = A → S-5 (aliases); Q-HA-20 = A → S-4; Q-DNS-8 = A → S-8; Q-HA-17 = A, the overlay in every HA pair → S-7 |
-| **Decide first** (owner) | Q-HA-14, one part left: whether `overlay: false` survives (Kea option (a) decided 2026-11-10); Q-HA-16 (flap damping) |
+| **Decide first** (owner) | Q-HA-16 (flap damping); Q-HA-14 is decided (Kea (a); `overlay: false` removed, 2026-11-12) |
 | **Phase 2: HA correctness** (decided; Q-HA-14 still open) | A-3, A-2 with F-3 and Q-HA-14, S-7, then F-2 |
 | **Phase 3: features** | F-1, F-4, F-5, F-6, then P2 (F-7 to F-12) |
 | **Phase 4: structure** | A-4c, A-4d, A-5 |
@@ -251,7 +251,7 @@ Recorded so they are not raised again without new reasons:
 | A-8: a golden update path (`make golden-update`: the harness writes `reference/golden/` from the renderer) and the backfill checks of docs/GOLDEN-CHANGES.md | Phase 1, first (CLAUDE.md "Changing the goldens", 2026-11-10) | built (make golden-update; a clean tree stays clean) |
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
 | Q-HA-17 (A, the overlay in every pair) | decided 2026-11-10 | S-7 open |
-| Q-HA-14 | Kea (a) decided 2026-11-10 | left: whether `overlay: false` survives |
+| Q-HA-14 | decided 2026-11-10 (Kea (a)) and 2026-11-12 (`overlay: false` removed, no deprecation) | the removal is part of S-7 and A-2 |
 | S-2 | part done in 1.33.1 (the `admin` scope for protected keys, R-SEC-39; the `peer` scope for key export, R-SEC-40; key export audited) | done in 1.33.6: the `*_file` path confinement (R-SEC-41, Q-SEC-3 = A) and `dmzctl secret migrate` run by the package scriptlets; the `reference/` edit was done by the owner (41 files), committed in 295414d; left: a rig block for `dmzctl secret migrate` through a package upgrade, and a note that peer-sync tokens minted at `apply` scope must be recreated as `peer` |
 | S-4 | Q-HA-20 = A | done in 1.33.5: commit-then-reveal pairing (protocol 2, `internal/ha/pairing`, `internal/ha/ll`), contract and R-SW-38 rewritten with a verified vector, unit tests; left: rig block L2 on the new build (rig proof pending) |
 | S-8 | Q-DNS-8 = A | done in 1.33.4: denylist (`wpad`, `isatap`, `localhost`) and first-holder-keeps (R-DNSN-12, unit tests); left: the admin-extendable list (a `dns` key and a schema entry, the owner) |
@@ -277,7 +277,7 @@ Open, in order of cheapness:
    S-8 hostile hostname, S-10/11, S-13.
 4. Phase V (VLAN) for vip-ha, shared-ha and the single lane: VLANs only to the hidden nodes (cli1, cli2, sa-cli) and their firewalls, nothing tagged to cliw, sa-isp or clic. Needs the trunk NIC names
    of sa-a, sa-b, sa-cli, hostc and cli2 and confirmation that the Proxmox trunk carries VLANs 10 and 20 only; then take the NIC from each profile's network.json instead of `VLAN_NIC` in `rigcfg.py`.
-5. Phase 1: S-9, S-12, S-14, A-4a, A-4b, A-7, A-8. Phase 2: A-3, A-2/F-3, S-7, F-2 (Q-HA-14 `overlay: false` and Q-HA-16 are the owner's).
+5. Phase 1: S-9, S-12, S-14, A-4a, A-4b, A-7, A-8. Phase 2: A-3, A-2/F-3, S-7, F-2 (Q-HA-16 is the owner's; Q-HA-14 is decided).
 6. Stage 7 (performance) re-run after the soaks, both rig groups free.
 7. Owner items: the `golden_errors` case for YAML aliases (R-CFG-48); the `dns` config key and schema entry for an admin-extendable name denylist (S-8); Q-HA-14 and Q-HA-16.
 8. Not a product bug (owner, 2026-11-11): the sa-a and sa-isp boots with no kernel modules (`cannot create wan0`, no conntrack table) were a system-update problem (a kernel package
