@@ -14,6 +14,8 @@ the audit log, body limit and timeouts are R-SEC-35 to 37 in [security.md](secur
 
 **R-API-4** (built; TestUIIsServedWithoutATokenButTheAPIIsNot) The embedded web UI (`/ui/`, one page, no build step) shall be served without a token; every `/v1` route behind it needs one.
 
+**R-API-7** (built; TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode) The web UI shall build its page from data with DOM calls and `textContent`, never with `innerHTML` or another markup parser, and shall carry no inline script, inline style or event-handler attribute: the script and the style are files of their own (`app.js`, `style.css`), and `/ui/` is served with a CSP of `script-src 'self'; style-src 'self'` (no `'unsafe-inline'`). A hostile value on the box (a hostname, an alert subject, a diff line) is then text, never code (S-12).
+
 **R-API-5** (built; TestPushSharedSections, TestPushRefusedWithoutThePinnedCertificate, TestSyncRefusesAnUnsharedSection, TestTunnelKeys_RHA21_PrivateKeysNeedPeerScope) The HA peer shall be reached only with its pinned certificate and a token of scope `apply`; `POST /v1/sync/push` carries only the shared sections and refuses an unshared one. The messages are in the peer-sync contract.
 
 **R-API-6** (not built) The API shall offer `PUT /v1/config` (write the configuration through the plan, apply and confirm sequence) and a node path that proxies a request to the HA peer over the overlay (design S2). Today a configuration is written with `dmzctl edit`/`apply`, and a peer is reached with `dmzctl --host` (SSH proxy) or the sync endpoints.

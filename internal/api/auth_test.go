@@ -3,7 +3,9 @@
 package api
 
 import (
+	"bytes"
 	"crypto/tls"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -219,5 +221,48 @@ func TestAudit_RSEC37_EveryRouteIsAudited(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/v1/keys/tunnels", nil))
 	if b, _ := os.ReadFile(a.Path); !strings.Contains(string(b), `"level":"alert"`) {
 		t.Errorf("key export: %s", b)
+	}
+}
+
+// TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode: the UI files hold no innerHTML, no inline script, style or handler, the page links its script and style as files,
+// and the CSP names 'self' only (S-12).
+func TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode(t *testing.T) {
+	files := map[string][]byte{}
+	for _, n := range []string{"index.html", "app.js", "style.css"} {
+		b, err := fs.ReadFile(UI(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[n] = b
+	}
+	for n, b := range files {
+		for _, bad := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"} {
+			if bytes.Contains(b, []byte(bad)) {
+				t.Errorf("%s uses %s", n, bad)
+			}
+		}
+	}
+	page := string(files["index.html"])
+	for _, bad := range []string{"<style", " style=", "onclick=", "onchange=", "onload="} {
+		if strings.Contains(page, bad) {
+			t.Errorf("index.html has inline code: %s", bad)
+		}
+	}
+	if strings.Count(page, "<script") != 1 || !strings.Contains(page, `<script src="app.js">`) || !strings.Contains(page, `href="style.css"`) {
+		t.Errorf("the page must link app.js and style.css and carry no other script")
+	}
+	h, _, _ := authChain(t)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/ui/", nil))
+	csp := rec.Header().Get("Content-Security-Policy")
+	if strings.Contains(csp, "unsafe-inline") || !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "style-src 'self'") {
+		t.Errorf("CSP: %q", csp)
+	}
+	for _, p := range []string{"/ui/app.js", "/ui/style.css"} {
+		r := httptest.NewRecorder()
+		h.ServeHTTP(r, httptest.NewRequest("GET", p, nil))
+		if r.Code != 200 {
+			t.Errorf("%s: %d", p, r.Code)
+		}
 	}
 }

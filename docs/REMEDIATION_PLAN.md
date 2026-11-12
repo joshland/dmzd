@@ -242,7 +242,8 @@ Recorded so they are not raised again without new reasons:
 | S-13 | Phase 0 | done in 1.32.9 (vpnrun, `dmzctl secret` and the host probes are not moved; named in R-SEC-38) |
 | A-1 | Phase 0 | done in 1.33.0 (lock, durable state, pending refusal, the CLI through the daemon: Q-APPLY-10 = A); rig proof: run 194 (rollback timer, in-process path, 11 PASS 0 FAIL); a rig block for the daemon-path apply, confirm and rollback is still to write |
 | A-6 | Phase 0 | done (bullets 1 to 8); R-API, R-OVL, R-ALERT were written fresh from code and tests, review them |
-| S-9, S-12, S-14 | Phase 1 | open |
+| S-12 | Phase 1 | done in 1.34.3 (R-API-7: DOM calls only, `app.js` and `style.css` as files, CSP without `'unsafe-inline'`; `TestUI_RAPI7_NoMarkupFromDataAndNoInlineCode`) |
+| S-9, S-14 | Phase 1 | open |
 | A-4a, A-4b, A-7 | Phase 1 | open |
 | A-8: a golden update path (`make golden-update`: the harness writes `reference/golden/` from the renderer) and the backfill checks of docs/GOLDEN-CHANGES.md | Phase 1, first (CLAUDE.md "Changing the goldens", 2026-11-10) | built (make golden-update; a clean tree stays clean) |
 | Q-SEC-2 (A), Q-FW-11 (C), Q-HA-18 (A), Q-HA-19 (A), Q-CFG-7 (A), Q-HA-20 (A), Q-DNS-8 (A) | decided 2026-11-10 | spec changes open (each with its work item) |
