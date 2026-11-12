@@ -378,6 +378,15 @@ def client_brokenrules(t, a):
         t.run("C3.hold.icmp", lambda: (L.ping_stats(LAN_GW, 3, ns=L.NETNS)[1] >= 1, f"ping the box {LAN_GW}: the hold answers echo requests"))
         t.run("C3.hold.ssh", lambda: (L.sh(f"python3 -c \"import socket; socket.create_connection(('{LAN_GW}', 22), 4).close()\"", ns=L.NETNS, timeout=20)[0] == 0,
                                       f"tcp/22 on {LAN_GW} is open (hold_ssh default lan: ssh from the LAN side is admitted, Q-FW-11)"))
+        # R-FW-6 / Q-FW-11 = C: the rig config leaves hold_ssh at its default (lan), so ssh from the WAN side (cli1's own NIC, which
+        # shares the WAN network with the box) must NOT be admitted while only the hold is in force. With `all` it would be open (metered).
+        wan_ip = L.ip_of("hostb")
+        mode = rigcfg.base("hostb", {"ens18": "00:00:00:00:00:00", "ens19": "00:00:00:00:00:00"}).get("firewall", {}).get("hold_ssh", "lan")
+        want = "open" if mode == "all" else None
+        got = L.tcp_probe(wan_ip, 22, timeout=4)
+        t.rec("C3.hold.ssh-wan", "PASS" if (got == "open") == (want == "open") else "FAIL",
+              f"tcp/22 on the WAN address {wan_ip} from the WAN side: {got} (hold_ssh {mode}: "
+              f"{'metered ssh is admitted' if want else 'no ssh from the WAN side'}, R-FW-6)")
         t.run("C3.hold.no-forward", lambda: (L.ping_stats(WEB, 3, ns=L.NETNS)[1] == 0, f"ping cliw {WEB} THROUGH the box gets no answer: nothing is forwarded"))
         st, fl, ans, rc, raw = L.dig(LAN_GW, "git.ashbyte.com", ns=L.NETNS)
         t.rec("C3.hold.no-dns", "PASS" if not (st == "NOERROR" and ans) else "FAIL", f"DNS to the box is not served by the hold: {st}")

@@ -931,3 +931,20 @@ class PhaseN(unittest.TestCase):
         self.assertEqual(res["N9.install"], "SKIP")
         self.assertEqual(res["N9.dmzd-depends"], "PASS")
         self.assertEqual(res["N9.tools-alone"], "PASS")
+
+
+class ApiLanBlocks(unittest.TestCase):
+    """R-API-8 (phase A, AP.api.*): the blocks are there, in an order that starts the listener before it probes and restores last."""
+
+    def test_order_and_roles(self):
+        bs = {b.name: b for b in suite_a.blocks()}
+        names = [b.name for b in suite_a.blocks() if b.name.startswith("api-lan-")]
+        self.assertEqual(names, ["api-lan-start", "api-lan-closed", "api-lan-open", "api-lan-probe", "api-lan-end"])
+        self.assertEqual(set(bs["api-lan-closed"].funcs), {"client", "wan"})
+        self.assertEqual(set(bs["api-lan-probe"].funcs), {"client", "wan"})
+        for n in ("api-lan-start", "api-lan-open", "api-lan-end"):
+            self.assertEqual(set(bs[n].funcs), {"dut"})
+
+    def test_https_get_reports_a_closed_port(self):
+        st, _ = suite_a._https_get("127.0.0.1", "/v1/version")
+        self.assertIsNone(st)           # nothing listens on 8443 here
