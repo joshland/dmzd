@@ -1,9 +1,9 @@
 ---
 id: Q-HA-16
 title: "Flap handling on every interface"
-status: needs-discussion
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-12
 decider: owner
 blocks: []
 spec: [ha.md, shared-wan.md, shared-wan-lease.md]
@@ -33,9 +33,20 @@ A for the decisions that move a role or the VIP (heartbeat paths, the WAN link, 
 
 ## Decision
 
-Not decided. The need is the owner's; the shape (A, B or C) is open.
+Owner (2026-11-12), verbatim: "A with B's hold-up as entry, the max-suppress cap, per-class defaults, and a role-change rate limit as a second requirement. The rig phase you describe covers all of it."
+
+The owner gave this after reading a long-form analysis, which they pasted with their answer ("Your instinct is right. A, with B as the entry condition, is the standard answer ..."). Its refinements are the shape of the work and are adopted as the design points below; the owner's words above are the decision.
+
+- **A, damping, with B's hold-up as the entry condition.** One small library, used by the guard, the heartbeat paths, the overlay and the link watcher (the WAN link, the HA link). Exponential decay with a half-life; a suppress threshold and a reuse threshold.
+- **Damp decisions, not observations.** The raw link state is always reported truthfully. Only the consumers that move a role or the VIP (guard, VRRP, WAN pivot) read the damped state. `dmzctl ha status` shows both: raw up, damped `flapping`, the count and the time to reuse.
+- **Asymmetric.** A down transition is never delayed; damping only delays the return to up, so a suppressed state ("do not trust this path yet") cannot mask a real failure. The heartbeat paths are checked for this in particular.
+- **Max-suppress cap.** The penalty is clamped so suppression is bounded (about four half-lives). Starting point, from interface dampening: penalty 1000 per down, suppress 2000, reuse 1000, half-life 5 s, max-suppress 20 s.
+- **Per-class defaults.** Each class (heartbeat path, HA link, overlay, WAN link) has its own half-life, thresholds and cap, as config keys with documented defaults. The half-life is chosen for the flap rate to catch: with a 5 s half-life a 1 s drop every 10 s settles near 330 and is never damped; catching it needs about 30 s. WAN links tolerate long suppression, heartbeat paths do not.
+- **Second requirement: a role-change rate limit.** After N role changes in M minutes the node stops initiating failover, raises an alarm, and waits for the operator or a long cool-down. It covers churn that link damping cannot (a flapping health check, a crash loop) and serves the rig assertion of no more than one role change.
+- **Design rules.** The library is a pure function of (state, event, now) with an injected clock, unit-tested deterministically; the rig proves the wiring. When every heartbeat path is suppressed the node fails safe: it does not promote. Whether the penalty survives a dmzd restart is decided when the library is written and then documented (proposed: a restart clears it, and the rate limit's counter is persisted).
+- **Rig phase.** Inject a flapping link (`ip link set down/up` at 2 s) on each interface class and assert: no more than one role change, the alarm, the recovery once the link is stable, and that a real down is seen at once.
 
 ## Actions
 
-- [ ] The owner picks A, B or C and the defaults.
-- [ ] Spec requirement (planned): R-HA-25.
+- [x] The owner picked A with B's hold-up as entry (2026-11-12).
+- [ ] Spec requirements (planned): R-HA-25 for the damping, a second id for the role-change rate limit; their defaults and the alarm ids (docs/ALERT-CATALOGUE.md); then the library, the wiring, the rig phase. Phase 2, after A-3.
