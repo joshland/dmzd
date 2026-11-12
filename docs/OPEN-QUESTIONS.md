@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-API-1](decision/Q-API-1.md) | Open | How does a remote client (the Terraform provider, the MCP, a token holder) reach the API when no firewall rule admits the listener? | Pick A (an `api` service in `lan_to_local`), B (an SSH transport for the provider and the MCP), C (both, recommended) or D (neither). |
-| [Q-HA-14](decision/Q-HA-14.md) | Needs discussion | Which addresses does the Kea HA peer URL use, and how does each overlay-dependent piece fail? | Decided 2026-11-10: inner addresses in every pair (Q-HA-17) and Kea option (a), guard-gated takeover. Left: whether `overlay: false` survives (proposed: refused after one deprecation release). |
 | [Q-HA-16](decision/Q-HA-16.md) | Needs discussion | Flap handling on every interface | Pick A (damping), B (hold-up) or C (alarm only), and the defaults; recommended A. |
 | [Q-VAL-10](decision/Q-VAL-10.md) | Open | Carry out Q-VAL-3 (pinholes against every zone)? | A yes, and your edit of `reference/golden_errors/multi-link-zones.errors` (I may not edit reference/). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
@@ -31,6 +30,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-12 | [Q-HA-14](decision/Q-HA-14.md) | Which addresses does the Kea HA peer URL use, and how does each overlay-dependent piece fail? | Inner addresses in every pair (Q-HA-17); Kea option (a), guard-gated takeover (2026-11-10); `overlay: false` is removed, no deprecation (2026-11-12). Work in S-7 and A-2. |
 | 2026-11-11 | [Q-DIAG-1](decision/Q-DIAG-1.md) | A diagnostic report tool with an anonymize mode | `dmzctl diag [--anonymize]`: hardware, counters, CPU history, interrupts, sysctls; leak scan fails closed (R-CLI-41 to 43, planned; docs/design/diag-report.md). |
 | 2026-11-11 | [Q-LOG-2](decision/Q-LOG-2.md) | Odd-signal detection and reporting through the MCP | Future plan (docs/design/odd-signals.md): detectors over the event log, MCP tools to list, package and label signals; not built. |
 | 2026-11-11 | [Q-LOG-1](decision/Q-LOG-1.md) | A firewall event log | Future plan (docs/design/event-log.md): in-memory ring, JSON lines, Loki through alloy as the home; not built. |

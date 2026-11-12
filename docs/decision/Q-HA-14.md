@@ -1,9 +1,9 @@
 ---
 id: Q-HA-14
 title: "Which addresses does the Kea HA peer URL use?"
-status: needs-discussion
+status: decided
 raised: 2026-11-09
-decided:
+decided: 2026-11-12
 decider: owner
 blocks: []
 spec: [shared-wan-lease.md]
@@ -44,7 +44,12 @@ So the decision waits for the inventory and the failure handling in [overlay-dep
 - Owner (2026-11-12), verbatim: "I mean to say I think for q-ha-14, for the question in overlay-dependencies, I think that option (a) is best, I don't know if there are other serious concerns.  If this isn't suitable, then the next phase is a path for the sysadmin to remove kea from the firewall and stream dns updates via the dmzd api using a local script and kea-hook or something"
 - Kea option (a) stands (it was decided on 2026-11-10; this confirms it). Nothing changes in the spec.
 - The fall-back is a direction only, not planned work: if the guard-gated takeover proves unsuitable on the rig (phase L8: cut only UDP 51910, exactly one DHCP server answers), the next step is a supported way to run DHCP off the firewall, with DNS names for leases streamed to dmzd's API by a local script driven by a Kea hook. It would need its own record (API write scope for lease names, R-DNSN interaction) and depends on Q-API-1.
-- Still for the owner: whether `overlay: false` survives (the owner's note did not address it).
+
+### Decision of 2026-11-12: `overlay: false` goes
+
+- Owner (2026-11-12), verbatim: "I think that overlay: false needs to go.  It's added complexity and there is no fleet to worry about."
+- The option is removed outright, with no deprecation release (there is no fleet, so nothing to migrate). Every HA pair in `ha.link.mode: linklocal` has the overlay once its peer is pinned; Kea HA and conntrackd use the inner addresses, so the unauthenticated tcp 8000 and udp 3780 never ride the HA link. A config that sets `ha.link.overlay` is refused with an error that says the key is gone.
+- The work is part of S-7 and A-2 (spec R-SW-39, `internal/model/linkoverlay.go`, `internal/validate/halink.go`, `internal/config/schema_v2.json`, `internal/sysctl/schema.go`, QUICKSTART, BOOTSTRAP, design/ha-linklocal.md). It touches no golden unless an example sets the key (to check at that step); `reference/gateway.schema.json` stays the owner's, so the owner is asked to drop the key there.
 
 ## Actions
 
