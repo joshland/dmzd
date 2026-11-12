@@ -272,7 +272,7 @@ Rig evidence: Phase 0 proved (runs 194, 197). Run 199/200 and 205/206 read; the 
 Open, in order of cheapness:
 1. S-6 rig proof (scenario change above); S-4 rig proof is in run 199 (L2 pairing passed).
 2. A-1 daemon-path apply/confirm/rollback rig block: needs the single-node lane (below) because the suites set `DMZ_APPLY_VARS` and stay in process.
-3. Single-node lane: node `clic` (10.77.5.175, runner labels `clic`, `host`; inventory run 211 succeeded). Scaffolding is committed (`rig-single-inventory.yml`, `rig-single-provision.yml`, the `single` group in
+3. Single-node lane: node `clic` (10.77.5.175 on the control network `ens18`; `ens19` is on isonet2, the testing network shared with hostc and cli2, VLAN-capable, owner 2026-11-12; runner labels `clic`, `host`; inventory run 211 succeeded). `clic` therefore sits on hostc's LAN side and can reach the `api` service (R-API-8) without a transport change. Scaffolding is committed (`rig-single-inventory.yml`, `rig-single-provision.yml`, the `single` group in
    `ci_run.py`); still to write: a `single` profile, `rig-single-suite.yml` with its own group and coordinator on clic. Candidate first blocks: A-1 daemon path, S-2 scope, S-5 413, S-6 boot hold on hostc,
    S-8 hostile hostname, S-10/11, S-13.
 4. Phase V (VLAN) for vip-ha, shared-ha and the single lane: VLANs only to the hidden nodes (cli1, cli2, sa-cli) and their firewalls, nothing tagged to cliw, sa-isp or clic. Needs the trunk NIC names

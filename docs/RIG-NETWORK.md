@@ -35,7 +35,7 @@ fallback). The DHCP range is `10.77.5.50-150`; every rig node is static outside 
 | cli1 | `10.77.5.163/24` | isonet1 `192.168.17.21/24` | none |
 | cli2 | `10.77.5.164/24` | isonet2 `192.168.88.21/24` | none |
 | cliw | `10.77.5.165/24` | none | none |
-| clic | `10.77.5.175/24` | none (single-node lane controller, runner `clic`) | none |
+| clic | `10.77.5.175/24` (control) | isonet2 (owner, 2026-11-12: `ens19` is the testing network; address to assign, proposed `192.168.88.22/24`; VLAN-capable) | none |
 
 - HA VIP (WAN): `10.77.5.170/24`, reserved. Spares `10.77.5.166-169` (WAN aliases for DUT tests).
 - `.1` on each isonet is left for the DUT (`192.168.17.1/24`, `192.168.88.1/24`); DUT pool
