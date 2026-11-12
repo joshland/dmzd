@@ -279,7 +279,7 @@ Open, in order of cheapness:
    of sa-a, sa-b, sa-cli, hostc and cli2 and confirmation that the Proxmox trunk carries VLANs 10 and 20 only; then take the NIC from each profile's network.json instead of `VLAN_NIC` in `rigcfg.py`.
 5. Phase 1: S-9, S-12, S-14, A-4a, A-4b, A-7, A-8. Phase 2: A-3, A-2/F-3, S-7, F-2 (Q-HA-14 and Q-HA-16 are decided, 2026-11-12).
 6. Stage 7 (performance) re-run after the soaks, both rig groups free.
-7. Owner items: the `golden_errors` case for YAML aliases (R-CFG-48); the `dns` config key and schema entry for an admin-extendable name denylist (S-8); Q-HA-14 and Q-HA-16.
+7. Owner items: the `golden_errors` case for YAML aliases (R-CFG-48); the `dns` config key and schema entry for an admin-extendable name denylist (S-8); drop `overlay` from `reference/gateway.schema.json` (Q-HA-14).
 8. Not a product bug (owner, 2026-11-11): the sa-a and sa-isp boots with no kernel modules (`cannot create wan0`, no conntrack table) were a system-update problem (a kernel package
    upgraded under a running or half-updated node), so no bug report. The one soft lockup on sa-a (`napi/s2s-rig2-0`, WireGuard mesh, probably the perf run 191) is unexplained and not pursued. The
    stage-6 correction in docs/STATUS-2026-11-10.md is left as it is: nobody has evidence either way.
