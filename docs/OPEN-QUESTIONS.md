@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-23](decision/Q-HA-23.md) | Open (2026-11-12) | Link-local for every HA pair (Q-HA-22): what signs a classic pair's hello (today the shared-WAN sync key), who runs its guard (A-2), and what do schema 1 HA documents do (the HA examples are schema 1 and the owner's)? | The owner picks 1 (A: sync key for every pair, B: pair keys sign the hello) and 2 (X: schema 1 changes too, Y: schema 1 HA refused, Z: schema 1 stays classic). |
 | [Q-RIG-3](decision/Q-RIG-3.md) | Open (2026-10-28) | Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path (V, fails with the formula too), and what clears hostb's conntrack entries (W, intermittent)? | The owner checks the Proxmox VLAN path for the cli1 and hosta `ens19` NICs and chooses the parity gate for V and W; the W deleter is traced next. |
 
 ## Work lists that are not decisions
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-12 | [Q-HA-23](decision/Q-HA-23.md) | Link-local for every HA pair: what signs a classic pair's hello, who runs its guard, what do schema 1 documents do? | A (a VIP pair gets the sync key; the guard runs in every pair) and Y (schema 1 HA is refused; the six HA examples move to schema 2). Work: A-2 first, then S-7 step 2 and the golden update. |
 | 2026-11-12 | [Q-HA-22](decision/Q-HA-22.md) | How does a classic VIP pair pair its nodes, and what is rendered before it has? | Use IPv6 link-local for VIP-HA and shared-HA both and remove the division: no `v4` mode, one pairing and overlay path. Spec change and golden updates follow (S-7, R-SW-43). |
 | 2026-11-12 | [Q-API-1](decision/Q-API-1.md) | How does a remote client reach the API when no firewall rule admits the listener? | A, for now: an `api` service in `lan_to_local` only, rendered when listed, off by default (no golden changes). B (SSH transport) later. |
 | 2026-11-12 | [Q-VAL-10](decision/Q-VAL-10.md) | Carry out Q-VAL-3 (pinholes against every zone)? | Yes (A): `firewall.inbound[].to` is checked against every zone's prefix; the golden error case lost its first line; 1.34.5 (R-VAL-367). |
