@@ -42,7 +42,9 @@ The local probes always. For the internet, **A with C as the fallback**: probe t
 
 Owner (2026-11-13), verbatim: "q-net-4: we should suggest 8.8.8.8 and 1.1.1.1"
 
-Read as option A with the owner's two suggestions: nothing third-party is pinged by default. `dmzctl doctor` suggests `8.8.8.8` and `1.1.1.1` as the internet MTU targets when `doctor.mtu_target` is not set (in its output and in the docs), and probes one only when the owner names it. Without a target the WAN side is checked to the first hop, then through destinations the box already uses (option C: DNS upstreams, tunnel endpoints, the kernel's path-MTU cache). The local probes (links, tunnels, HA link, overlay, DF ping sweeps to our own endpoints) always run. Rig: the target is `clic`. If the owner meant a built-in default (option B), this is the line to change.
+Owner clarification (2026-11-13), verbatim: "e.g. option b"
+
+So option B: the built-in default internet targets are `8.8.8.8` and `1.1.1.1`. `dmzctl doctor` probes them by default (a small DF ping sweep from the box's WAN address, only when `dmzctl doctor` runs, never from the daemon on a timer); `doctor.mtu_target` replaces them with the owner's own target list, and an empty list switches the internet probe off. The local probes (links, tunnels, HA link, overlay, DF ping sweeps to our own endpoints, the WAN gateway as first hop) always run. Rig: the target is `clic`, so rig runs never touch the internet. Not verified: that both resolvers keep answering ICMP echo; a probe that gets no answer is reported as "no answer from the target", not as an MTU fault.
 
 ## Actions
 
