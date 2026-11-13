@@ -1011,10 +1011,23 @@ def n11_cfg(base, peer=None):
     return cfg
 
 
-def n11_open_api():
-    """The main ruleset accepts the overlay's UDP port only (R-OVL-4) and opens tcp/8443 for the LAN zone (R-API-8), not for the overlay interface the peer API
-    arrives on. Until the product opens it, the rig inserts the one rule it needs, after every apply (an apply replaces the table)."""
-    return L.sh(f'nft insert rule inet dmz input iifname "wgadm-lan" tcp dport {N11_PORT} accept')
+def n11_tcp_ok(addr, port, timeout=3):
+    """True when a TCP connect to [addr]:port succeeds. The overlay admits only WireGuard (udp) and the API (tcp 8443, R-OVL-6), so ICMP ping is dropped by design."""
+    import socket as so
+    try:
+        with so.create_connection((addr, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def n11_push_cause(text):
+    """The recorded cause of the last push, from the state file /var/lib/dmz/ha-sync.json (api.ReadSyncResults, AL-HA-16); '' when absent or unreadable."""
+    try:
+        r = json.loads(text).get("push") or {}
+    except (ValueError, AttributeError):
+        return ""
+    return "" if r.get("ok") else str(r.get("cause", ""))
 
 
 def n11_stop(ctx):
@@ -1106,10 +1119,9 @@ def n11_link(ctx):
         fh.write(tok + "\n")
     n11_stop(ctx)
     rc, out = d.apply(n11_cfg(ctx.data["base"], {"key": key, "endpoint": REAL[other], "pin": pin}), "N11.link")
-    n11_open_api()
     up = rc == 0 and n11_serve(ctx)
-    ping = L.eventually(lambda: L.sh(f"ping -6 -c 2 -W 2 {peerip}", timeout=20)[0] == 0, within=60, every=3)
-    t.rec("N11.link", "PASS" if up and ping else "FAIL", f"{me}: admin.peer applied rc={rc}, daemon up={up}, the peer's overlay address {peerip} answers ping={bool(ping)}: {out[-160:] if rc else ''}")
+    conn = L.eventually(lambda: n11_tcp_ok(peerip, N11_PORT), within=60, every=3)
+    t.rec("N11.link", "PASS" if rc == 0 and up and conn else "FAIL", f"R-OVL-6 {me}: admin.peer applied rc={rc}, daemon up={up}, tcp [{peerip}]:{N11_PORT} over the overlay connects={bool(conn)}: {out[-160:] if rc else ''}")
 
 
 def n11_baseline(ctx):
@@ -1141,7 +1153,6 @@ def n11_change(ctx, which, proto):
     n11_stop(ctx)
     rate = N11_RATES[which]
     old = d.mutate(f"N11.{which}", lambda c: c.setdefault("monitor", {}).update(nflog_rate=rate), tags="firewall")
-    n11_open_api()
     up = n11_serve(ctx)
     dg = n11_digest()
     t.rec(f"N11.{which}.local", "PASS" if old is not None and up and dg else "FAIL", f"hosta changed monitor.nflog_rate to {rate}, shared digest {str(dg)[:12]}, daemon up={up}")
@@ -1184,8 +1195,9 @@ def n11_skew_push(ctx):
         st, j = api("POST", "/v1/sync/push", {"window_minutes": 3}, timeout=120)
         text = json.dumps(j) if not isinstance(j, str) else j
         t.rec("N11.skew.refused", "PASS" if st != 200 and "pair protocol skew" in text else "FAIL", f"R-HA-31: push with the peer two versions ahead: {st} {text[:200]}")
-        st, ss = api("GET", "/v1/sync/status", timeout=30)
-        t.rec("N11.skew.cause", "PASS" if "version-skew" in json.dumps(ss) else "FAIL", f"the recorded cause of the failed push is version-skew: {json.dumps(ss)[:200]}")
+        raw = L.sh("cat /var/lib/dmz/ha-sync.json")[1]
+        cause = n11_push_cause(raw)
+        t.rec("N11.skew.cause", "PASS" if cause == "version-skew" else "FAIL", f"AL-HA-16: the recorded cause of the failed push is version-skew: {cause!r} ({raw[:200]})")
         rc, out = d.dmzctl(["doctor", "--json"])
         _, fs = doctor_findings(out)
         ver = [f for f in fs if f.get("check") == "ha.version" and f.get("alert") == "AL-HA-16" and f.get("level") == "defect"]

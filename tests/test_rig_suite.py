@@ -960,6 +960,35 @@ class PairSkewBlocks(unittest.TestCase):
         self.assertNotIn("peer", suite_n.n11_cfg({"hostname": "x"})["admin"])
 
 
+class PairSkewHelpers(unittest.TestCase):
+    """R-OVL-6, AL-HA-16: the N11 link check is a TCP connect (no ping), and the skew cause is read from the sync state file."""
+
+    def test_push_cause(self):
+        import suite_n
+        f = suite_n.n11_push_cause
+        self.assertEqual(f('{"push": {"kind": "push", "ok": false, "cause": "version-skew"}}'), "version-skew")
+        self.assertEqual(f('{"push": {"ok": true}}'), "")
+        self.assertEqual(f('{"local": "x", "in_sync": false}'), "")
+        self.assertEqual(f("not json"), "")
+
+    def test_tcp_ok(self):
+        import socket
+        import suite_n
+        s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        s.bind(("::1", 0))
+        s.listen(1)
+        port = s.getsockname()[1]
+        self.assertTrue(suite_n.n11_tcp_ok("::1", port))
+        s.close()
+        self.assertFalse(suite_n.n11_tcp_ok("::1", port, timeout=1))
+
+    def test_no_ping_or_hand_rule(self):
+        import inspect
+        import suite_n
+        self.assertFalse(hasattr(suite_n, "n11_open_api"))
+        self.assertNotIn("ping", inspect.getsource(suite_n.n11_link))
+
+
 class ApiLanBlocks(unittest.TestCase):
     """R-API-8 (phase A, AP.api.*): the blocks are there, in an order that starts the listener before it probes and restores last."""
 
