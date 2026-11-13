@@ -1,9 +1,9 @@
 ---
 id: Q-NET-4
 title: "dmzctl doctor MTU checks: what it probes, and which internet target is safe"
-status: open
+status: decided
 raised: 2026-11-13
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: [F-13]
 spec: [docs/spec/ha.md, docs/spec/alerts.md]
@@ -40,7 +40,9 @@ The local probes always. For the internet, **A with C as the fallback**: probe t
 
 ## Decision
 
-Not decided.
+Owner (2026-11-13), verbatim: "q-net-4: we should suggest 8.8.8.8 and 1.1.1.1"
+
+Read as option A with the owner's two suggestions: nothing third-party is pinged by default. `dmzctl doctor` suggests `8.8.8.8` and `1.1.1.1` as the internet MTU targets when `doctor.mtu_target` is not set (in its output and in the docs), and probes one only when the owner names it. Without a target the WAN side is checked to the first hop, then through destinations the box already uses (option C: DNS upstreams, tunnel endpoints, the kernel's path-MTU cache). The local probes (links, tunnels, HA link, overlay, DF ping sweeps to our own endpoints) always run. Rig: the target is `clic`. If the owner meant a built-in default (option B), this is the line to change.
 
 ## Actions
 
