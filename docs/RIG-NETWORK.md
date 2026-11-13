@@ -35,12 +35,19 @@ fallback). The DHCP range is `10.77.5.50-150`; every rig node is static outside 
 | cli1 | `10.77.5.163/24` | isonet1 `192.168.17.21/24` | none |
 | cli2 | `10.77.5.164/24` | isonet2 `192.168.88.21/24` | none |
 | cliw | `10.77.5.165/24` | none | none |
-| clic | `10.77.5.175/24` (control) | isonet2 `192.168.88.22/24` (owner, 2026-11-12: `ens19` is the testing network, address confirmed, VLAN-capable; the single-node lane assigns the address at run time and removes it at the end) | none |
+| clic | `10.77.5.175/24` (control; the coordinator and the WAN-side simulator for hostc, same L2 as hostc's `ens18`) | isonet2 `192.168.88.22/24` (owner, 2026-11-12: `ens19` is the testing network, address confirmed, VLAN-capable; no test uses it) | none |
 
-- The single-node lane (phase T, `rig-single-suite.yml`, profile `tests/rig/single/network.json`): `clic` is the lane's controller, runs the coordinator (the role
-  `cliw`) and is the LAN-side client on isonet2 (`ens19`, `192.168.88.22/24`; cli2 keeps `.21` and stays idle); the DUT is `hostc`, whose LAN address
-  `192.168.88.1` carries the management API on tcp/8443 (`api` in `lan_to_local`, R-API-8). Nothing is tagged to clic. hostc and cli2 are shared with rig-2: the lane's
-  concurrency group is `rig-single`, which Forgejo does not serialise against `rig`, so never dispatch it while a rig-2 phase runs.
+- Roles of rig-2 (owner, 2026-11-13): "hostc: single node; cli2: single node client / tf lan client; clic: external coordinator/wan-side similator"; "clic is the coordinator for hostc";
+  "hostc/cli2 - ens19 should be able to carry tagged traffic"; "yes" to a VLAN test on hostc/cli2; "isonet2 has no objective use at this point that is designed into tests. If you want to use it, you can."
+  | Node | Role in the single-node lane |
+  |---|---|
+  | hostc | the DUT (single node); its LAN is isonet2 `192.168.88.1/24`, or VLAN 20 on `ens19` in phase U |
+  | cli2 | the LAN client (`ens19` `192.168.88.21/24`; tagged on VLAN 20 in phase U) and the Terraform/API LAN client of phase T |
+  | clic | runs the coordinator (the suites' logical role `cliw`) and is the WAN-side simulator on the control network, the same L2 as hostc's `ens18`: it probes the WAN address (the API port is closed, a Terraform-changed WAN service) and is the "internet" of phase U. Its `ens19` has no test use. |
+  The lane is `rig-single-suite.yml` (profile `tests/rig/single/network.json`, `DMZ_RIG_PROFILE=single`; phases T and U). Phase T: the API listener on `192.168.88.1:8443` (`api` in `lan_to_local`, R-API-8)
+  reached from cli2, with clic probing the WAN side. Phase U (`tests/rig/suite_u.py`): the VLAN scenario of phase V on `ens19` of hostc and cli2. Both phases are dispatchable only through this workflow
+  (`suite.py` refuses them on any other profile). Its concurrency group is `rig` (hostc and cli2 are rig-2's), so Forgejo queues it behind every rig-1/rig-2 run, and `ci_run.py` counts it busy for both
+  groups. rig-1 phases that need hosta too (A, C, N in `rig-suite.yml`) keep cliw as their coordinator: one run has one coordinator, and cliw is rig-1's.
 - HA VIP (WAN): `10.77.5.170/24`, reserved. Spares `10.77.5.166-169` (WAN aliases for DUT tests).
 - `.1` on each isonet is left for the DUT (`192.168.17.1/24`, `192.168.88.1/24`); DUT pool
   `.100-.199`, reservation `.50`.

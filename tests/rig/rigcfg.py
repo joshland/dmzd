@@ -32,7 +32,7 @@ S2S_PORT = 51821
 CLIENT_NAME = "client1"
 RESERVED_MAC = "02:00:00:cc:00:01"
 # Phase V: the VLAN-aware NICs (a trunk for VLANs 10 and 20 only, rig.json network "vlantrunk"). isonet1 (ens19) stays untagged.
-VLAN_NIC = {"hosta": "ens21", "hostb": "ens21", "cli1": "ens20"}
+VLAN_NIC = {"hosta": "ens21", "hostb": "ens21", "cli1": "ens20", "hostc": "ens19", "cli2": "ens19"}      # rig-2 (phase U): ens19 itself is the trunk
 
 
 def _load(example):
@@ -370,6 +370,7 @@ def all_configs():
     out.append(("n-single-hostc", "hostc", n_single("hostc", macs)))
     out.append(("single-hostc", "hostc", single("hostc", macs)))
     out.append(("vlan-hosta", "hosta", vlan("hosta", macs)))
+    out.append(("vlan-hostc", "hostc", vlan("hostc", macs)))
     out.append(("vlan-bridge-hosta", "hosta", vlan("hosta", macs, bridge=True)))
     out.append(("zones-hosta", "hosta", zones("hosta", macs)))
     out.append(("ipv6-hosta", "hosta", ipv6("hosta", macs)))

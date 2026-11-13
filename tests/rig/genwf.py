@@ -25,7 +25,7 @@ import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml: phases W, S, L, N); "single" = the single-node lane (rig-single-suite.yml: phase T)
 SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L"), PHASES)) + [("N", ["hosta", "hostb", "cli1", "cliw"], 150)]    # W, S, L, N (no hostc, cli2 on the sa rig)
-SINGLE_PHASES = [("T", ["hostc", "clic"], 90)]      # the single-node lane (rig-single-suite.yml, profile single): hostc is the DUT, clic coordinates and is the LAN client
+SINGLE_PHASES = [("T", ["hostc", "cli2", "clic"], 90), ("U", ["hostc", "cli2", "clic"], 60)]      # the single-node lane (rig-single-suite.yml, profile single): hostc the DUT, cli2 the LAN client, clic the coordinator and WAN side
 XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
 XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")
 MESH_PHASES = [("M", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 420)]   # the integration mesh (profile mesh)
@@ -153,11 +153,14 @@ def build():
     phases = PHASES
     if PROFILE:
         phases = SINGLE_PHASES if PROFILE == "single" else SA_PHASES
-        out = out.replace("name: rig-suite", f"name: rig-{PROFILE}-suite").replace("group: rig\n", f"group: rig-{PROFILE}\n")
+        out = out.replace("name: rig-suite", f"name: rig-{PROFILE}-suite")
+        if PROFILE != "single":
+            out = out.replace("group: rig\n", f"group: rig-{PROFILE}\n")      # the single lane keeps group `rig`: hostc and cli2 are rig-2's, so Forgejo itself queues it behind any rig-1/rig-2 run
         if PROFILE == "single":
             out = out.replace('        default: ""\n      impl:', '        default: "phases: T"\n      impl:', 1)
-            out = out.replace("# The rig suite (", "# THE SINGLE-NODE LANE (phase T, docs/RIG-NETWORK.md): hostc as the DUT, clic (the coordinator and the LAN-side client on isonet2) reaching hostc's API from the\n"
-                              "# LAN; concurrency group rig-single, which is not the group of rig-1/rig-2 (`rig`) or rig-sa: never dispatch it beside a run that uses hostc or cli2. The rig suite (", 1)
+            out = out.replace("# The rig suite (", "# THE SINGLE-NODE LANE (phases T and U, docs/RIG-NETWORK.md; owner 2026-11-13): rig-2 (hostc the DUT, cli2 the LAN client) coordinated by clic (the coordinator and the\n"
+                              "# WAN-side simulator, the role cliw). T: the management API and Terraform from the LAN; U: VLAN 20 on ens19. Concurrency group `rig` (hostc and cli2 are rig-2's, so it is\n"
+                              "# queued behind every rig-1/rig-2 run, and the other way round). Phases A..N of rig-suite.yml use cliw as coordinator because they need hosta too. The rig suite (", 1)
         else:
             out = out.replace('        default: ""\n      impl:', '        default: "phases: W; he: off"\n      impl:', 1)
             out = out.replace("# The rig suite (", f"# THE {PROFILE.upper()} RIG (shared-ha, phases W, S, L and N; the roles hosta, hostb, cli1, cliw run on sa-a, sa-b, sa-cli, sa-isp). The rig suite (", 1)

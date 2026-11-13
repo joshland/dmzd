@@ -73,16 +73,16 @@ run here and a run in the formula repository can collide on the nodes: the owner
 
 ## The single-node lane (phase T, `rig-single-suite.yml`)
 
-Node `clic` (control `10.77.5.175`, `ens19` on isonet2 as `192.168.88.22/24`) is the lane's controller, coordinator and LAN-side client; the DUT is `hostc`.
-Profile: `tests/rig/single/network.json` (`DMZ_RIG_PROFILE=single`, set by the workflow). Own concurrency group `rig-single`. Design and ids `T.*`: the header of
+Node `clic` (control `10.77.5.175`) is the lane's coordinator and WAN-side simulator, `cli2` its LAN client (and Terraform LAN client), the DUT is `hostc` (owner, 2026-11-13; docs/RIG-NETWORK.md). Phases T and U (VLAN, `suite_u.py`).
+Profile: `tests/rig/single/network.json` (`DMZ_RIG_PROFILE=single`, set by the workflow). Concurrency group `rig` (hostc and cli2 are rig-2's). Design and ids `T.*`: the header of
 `tests/rig/suite_t.py`. It runs, from the LAN, what no rig-1/rig-2 block can: the daemon-path apply, confirm and rollback (A-1, ids `T.AP.*`), the API
-listener reached from clic (R-API-8) with S-2 scope refusals, S-5 413, S-10 header limits, S-8 hostile host names, S-11 audit lines, and the Terraform
-provider run FROM clic against `https://192.168.88.1:8443` (`T.TF.*`). Once per clic: `rig-single-provision.yml` (tools plus OpenTofu).
+listener reached from cli2 (R-API-8, the WAN closed port probed from clic) with S-2 scope refusals, S-5 413, S-10 header limits, S-8 hostile host names, S-11 audit lines, and the Terraform
+provider run FROM cli2 against `https://192.168.88.1:8443` (`T.TF.*`). Once per clic: `rig-single-provision.yml` (tools plus OpenTofu).
 
     export DMZ_CI_REPO=Firewallers/dmzd
     python3 -u tests/rig/ci_run.py dispatch rig-single-suite.yml --dry-run         # default input is "phases: T"
-    python3 -u tests/rig/ci_run.py dispatch rig-single-suite.yml --suite "phases: T"
-    python3 -u tests/rig/ci_run.py wait RUN --jobs 6 --timeout 540                 # 6 jobs: coord, t-hostc, t-clic, two cleanups, stop (the build runs on clic)
+    python3 -u tests/rig/ci_run.py dispatch rig-single-suite.yml --suite "phases: T"       # or "phases: U" for the VLAN phase
+    python3 -u tests/rig/ci_run.py wait RUN --jobs 8 --timeout 540                 # 8 jobs for phases T: coord, t-hostc, t-cli2, t-clic, three cleanups, stop (the build runs on clic)
 
 hostc and cli2 belong to rig-2 too, and Forgejo serialises only inside a group: `ci_run.py` does not see a `rig` run as busy for this workflow. Check that no
 `rig-suite.yml` (or mesh, perf, failover, xrig) run is active before dispatching, and do not start one while the lane runs. About 15 minutes.
