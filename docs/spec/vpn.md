@@ -197,7 +197,7 @@ The `internet` target matches a packet leaving through the WAN interface whose d
 rule, and the `default: allow` step for each other non-isolated tunnel, hand the packet to the inbound chain of the destination unit (peer units of
 that tunnel first, matched by the peer's networks, then the tunnel unit by `@src_<t>`), with the outbound rule's proto/port match carried over. An
 inbound rule `from: <tunnel>` matches sources in that tunnel's set; `from: <cidr>` matches the source address; `from: lan` matches `@lan_nets`.
-A `permit <cidr>` outbound rule accepts directly, without the inbound check (see R-VPN-26).
+A `permit <cidr>` outbound rule hands a packet bound for a peer network of another tunnel to that unit's inbound chain (R-VPN-26 case 1, Q-FW-7); the rest of the cidr is accepted directly.
 
 **R-VPN-21** (built; golden; rig C.K6) Internet egress NAT: for each unit whose policy has a `permit internet` rule (with or without ports), the
 unit's sources (a peer unit: the peer's networks; the tunnel unit: the networks of the tunnel's peers without their own policy) are grouped by NAT
@@ -267,9 +267,8 @@ map` (per peer, effective policy; output format in 13):
 **R-VPN-25** (built) `[INTERNET]` marks a peer whose effective policy has a `permit internet` rule, in `dmzctl status`, `vpn status`, `vpn client list`
 (column ACCESS) and `vpn map`.
 
-**R-VPN-26** (built; differences between `explain` and the nft rules as built, recorded so a reimplementation can decide them knowingly)
-1. A `permit <cidr>` rule whose destination lies in another tunnel: nft accepts in the `pol_` chain (no inbound check, R-VPN-20); `explain` applies the
-   destination tunnel's inbound policy (step 3) and can say DENY.
+**R-VPN-26** (built; tests TestVPNPermitCidr_RVPN26_Case1 (renderer, case 1), TestQFW4_CidrIntoTunnelUsesInbound, TestQFW4_TunnelSubnetNotPeer, TestQFW4_FromAddress (explain); no golden example has the case; never run on the rig) `explain` and the nft rules agree in dmzd (Q-FW-4, Q-FW-7). The three cases below are where the formula's explain and rules differed; dmzd decides them as stated in each.
+1. A `permit <cidr>` rule whose destination lies in a peer network of another tunnel: the formula's nft accepted in the `pol_` chain (no inbound check); dmzd renders, before the direct accept, one `ip daddr <unit networks> ip daddr <cidr> [proto/ports] jump inb_<unit>` rule per unit of another tunnel whose networks overlap the cidr, and `explain` applies the same inbound policy (Q-FW-7).
 2. A destination in another tunnel's *subnet* that is not a peer network (e.g. that tunnel's own gateway address): `classify` gives `tunnel:X`, so the
    `default allow` step matches in `explain`; in nft the `default allow` rules match only `@lan_nets` and the destination units' peer networks, so the
    packet falls to `default deny`.

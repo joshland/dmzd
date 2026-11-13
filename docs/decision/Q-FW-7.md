@@ -32,5 +32,5 @@ Confirmed by the owner (2026-10-27), verbatim: "NAT: recommendations accepted. E
 ## Actions
 
 - [x] docs/DEVIATIONS.md: the NAT line (with Q-FW-4)
-- [ ] **After dmzd is approved (parity proven on the rig, T13):** change the renderer so that a `permit <cidr>` into another tunnel's subnet goes through the inbound check; update the firewall goldens and the vpn goldens; add the deviation row for Q-FW-7 (R-VPN-26 case 1) in docs/DEVIATIONS.md. Tracked in docs/PLAN.md "After parity".
+- [x] (done 2026-11-13, owner "yes"; TestVPNPermitCidr_RVPN26_Case1; no golden changed, no example has the case) **After dmzd is approved (parity proven on the rig, T13):** change the renderer so that a `permit <cidr>` into another tunnel's subnet goes through the inbound check; update the firewall goldens and the vpn goldens; add the deviation row for Q-FW-7 (R-VPN-26 case 1) in docs/DEVIATIONS.md. Tracked in docs/PLAN.md "After parity".
 - [x] Owner confirmed the recommendations on 2026-10-27 ("NAT: recommendations accepted. Ensure that we log this for the future change once we approve dmzd")

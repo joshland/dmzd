@@ -92,7 +92,7 @@ on vip-ha (run 32) and shared-ha in part (run 31: the holders check failed, the 
 
 ## After parity (Core tier)
 
-**First, once dmzd is approved (T13 green):** the renderer change of Q-FW-7: R-VPN-26 case 1 (a `permit <cidr>` into another tunnel's subnet goes through the inbound check) in `internal/render` and the vpn/firewall goldens, with its deviation row. `explain` already follows the rules.
+**Done 2026-11-13 (owner: "yes"):** the renderer change of Q-FW-7: R-VPN-26 case 1 (a `permit <cidr>` into another tunnel's subnet goes through the inbound check) in `internal/render` and the vpn/firewall goldens, with its deviation row. `explain` already follows the rules.
 
 Multi-zone HA (several LAN zones with HA; refused today by R-VAL-393, and keepalived/conntrackd read only the first zone) is wanted, not yet scheduled (owner, 2026-10-27): it needs its own requirement and decision first.
 

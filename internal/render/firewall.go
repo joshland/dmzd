@@ -289,6 +289,20 @@ func intoTunnel(units []fwUnit, dest *model.Tunnel, match string) []string {
 	return out
 }
 
+// unitOverlaps reports whether the destination match of u can hold an address of pf (a tunnel unit holds the peer networks of its tunnel).
+func unitOverlaps(u fwUnit, pf netip.Prefix) bool {
+	nets := u.t.Networks()
+	if u.peer != nil {
+		nets = u.peer.Networks()
+	}
+	for _, n := range nets {
+		if n.Overlaps(pf) {
+			return true
+		}
+	}
+	return false
+}
+
 func verdict(action string) string {
 	if action == "permit" {
 		return "counter accept"
@@ -329,6 +343,16 @@ func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Poli
 		parts = append(parts, fwProto(r)...)
 		if r.Kind == "tunnel" && r.Action == "permit" {
 			rules = intoTunnel(units, m.Tunnel(fmt.Sprint(r.Value)), strings.Join(fwProto(r), " "))
+		} else if r.Kind == "net" && r.Action == "permit" {
+			// R-VPN-26 case 1 (Q-FW-7): a destination that is a peer network of another tunnel goes through that tunnel's inbound
+			// chain; the rest of the cidr is accepted directly.
+			pf, _ := r.Value.(netip.Prefix)
+			for _, u := range units {
+				if u.t.Name != t.Name && unitOverlaps(u, pf) {
+					rules = append(rules, "ip daddr "+u.dest()+" "+strings.Join(parts, " ")+" jump "+u.in)
+				}
+			}
+			rules = append(rules, strings.Join(append(parts, verdict(r.Action)), " "))
 		} else {
 			rules = []string{strings.Join(append(parts, verdict(r.Action)), " ")}
 		}

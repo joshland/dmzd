@@ -375,3 +375,21 @@ func TestComment_RFW13_QuotedAndClipped(t *testing.T) {
 		t.Error("a rule without comment got one")
 	}
 }
+
+// TestVPNPermitCidr_RVPN26_Case1: a `permit <cidr>` whose destination is a peer network of another tunnel goes through that tunnel's inbound
+// chain (Q-FW-7, R-VPN-26 case 1); a destination outside every peer network is still accepted directly.
+func TestVPNPermitCidr_RVPN26_Case1(t *testing.T) {
+	p := rqPlanEdit(t, "gateway-vpn-policy", func(s string) string {
+		return strings.Replace(s, "to: 10.20.0.0/24, proto: icmp}", "to: 192.168.60.0/24, proto: icmp}", 1)
+	})
+	nft := rqFile(t, p, "/etc/dmz/nftables.nft")
+	ch := nft[strings.Index(nft, "chain pol_roam {"):]
+	ch = ch[:strings.Index(ch, "\n    }")]
+	want := "ip daddr { 172.31.2.2/32, 192.168.60.0/24 } ip daddr 192.168.60.0/24 meta l4proto icmp jump inb_sites__site1"
+	if !strings.Contains(ch, want) {
+		t.Errorf("no inbound hand-off for the permit cidr in pol_roam:\n%s", ch)
+	}
+	if !strings.Contains(ch, "ip daddr 192.168.60.0/24 meta l4proto icmp accept") {
+		t.Errorf("no direct accept for the rest of the cidr:\n%s", ch)
+	}
+}
