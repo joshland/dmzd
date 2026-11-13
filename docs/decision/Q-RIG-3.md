@@ -1,9 +1,9 @@
 ---
 id: Q-RIG-3
 title: "Rig phases V and W fail with dmzd: what is wrong with the rig's VLAN path, and what clears hostb's conntrack entries?"
-status: open
+status: decided
 raised: 2026-10-28
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: [T13 (dmzd docs/PLAN.md): milestone 1, parity]
 spec: [formula:docs/TEST-PLAN.md, formula:docs/spec/10-ha.md, formula:docs/spec/11-shared-wan.md]
@@ -178,3 +178,5 @@ Not decided.
 ## Owner note, 2026-11-13
 
 On the conntrack half (W): "log the conntrack problem in an intermittent log - we treat it as 'fixed' until we see it again." It is entry I-1 in [docs/INTERMITTENT.md](../INTERMITTENT.md). On the VLAN half (V): phase V passed in run 247 (147 PASS, 0 FAIL); the record stays open until the owner closes that half.
+
+Closed 2026-11-13. Owner: "1. yes, close q-rig-3". V: run 247 passed. W: logged as I-1, treated as fixed until seen again.
