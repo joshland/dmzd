@@ -13,6 +13,20 @@ import (
 type HaDamping struct {
 	Classes map[damp.Class]damp.Params
 	Limiter damp.LimiterParams
+	// PivotMinInterval is ha.damping.pivot_min_interval in seconds (R-HA-25 rule 8); nil when not set (DefaultPivotMinInterval).
+	PivotMinInterval *int64
+}
+
+// DefaultPivotMinInterval is the minimum number of seconds between two runs of the WAN pivot (R-HA-25 rule 8): long enough to fold the flip and flip back of one
+// flap into one pivot, short enough that the WAN of a real failover is never kept waiting for it (the loss limit of the rig is 30 s).
+const DefaultPivotMinInterval = 5
+
+// PivotMin is the minimum interval between WAN pivots in seconds; 0 switches the limit off.
+func (h *Ha) PivotMin() int64 {
+	if h != nil && h.Damping != nil && h.Damping.PivotMinInterval != nil {
+		return *h.Damping.PivotMinInterval
+	}
+	return DefaultPivotMinInterval
 }
 
 // DampingClasses are the class names of ha.damping, in the order the documentation lists them.
@@ -56,6 +70,10 @@ func resolveHaDamping(h dict) *HaDamping {
 			n = &v
 		}
 		out.Limiter = out.Limiter.With(damp.LimiterOverride{N: n, Window: secs(ld, "window"), Cooldown: secs(ld, "cooldown")})
+	}
+	if has(d, "pivot_min_interval") {
+		v := i64(get(d, "pivot_min_interval"))
+		out.PivotMinInterval = &v
 	}
 	return out
 }

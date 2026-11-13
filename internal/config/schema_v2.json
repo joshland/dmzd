@@ -129,6 +129,13 @@
               },
               "type": "object"
             },
+            "pivot_min_interval": {
+              "default": 5,
+              "description": "Whole seconds a WAN pivot waits after the previous one before it runs, and then acts on the keepalived state of that moment (R-HA-25 rule 8); 0 switches the limit off. Shared WAN only.",
+              "maximum": 300,
+              "minimum": 0,
+              "type": "integer"
+            },
             "role_limit": {
               "additionalProperties": false,
               "description": "After this many role changes within the window the node raises AL-HA-30 and stops initiating takeback for the cool-down or until `dmzctl ha rate-reset`.",

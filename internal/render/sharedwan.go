@@ -45,7 +45,7 @@ func sharedwanCommon(m *model.Model) []string {
 		"@@WAN_METRIC@@", strconv.Itoa(sharedwanWanMetric),
 		"@@paths_HA_LEASE_ENV@@", paths.HALeaseEnv, "@@paths_STATE_DIR@@", paths.StateDir,
 		"@@paths_HA_ACK_FILE@@", paths.HAAckFile, "@@paths_HA_GARP_FILE@@", paths.HAGarpFile,
-		"@@paths_HA_PIVOT_FILE@@", paths.HAPivotFile, "@@paths_DHCPCD_BIN@@", paths.DhcpcdBin,
+		"@@paths_HA_PIVOT_FILE@@", paths.HAPivotFile, "@@paths_HA_STATE_FILE@@", paths.HAStateFile, "@@pivot_min@@", strconv.FormatInt(m.Ha.PivotMin(), 10), "@@paths_DHCPCD_BIN@@", paths.DhcpcdBin,
 		"@@paths_DHCPCD_CONF@@", paths.DhcpcdConf, "@@paths_DHCPCD_LEASE_DIR@@", paths.DhcpcdLeaseDir,
 		"@@w@@", m.Wan.Name, "@@m_wan_name@@", m.Wan.Name,
 	}

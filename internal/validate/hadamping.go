@@ -14,6 +14,7 @@ import (
 //
 //	ha.damping.<class>.penalty | suppress | reuse   numbers above 0: the penalty per physical down, the suppress and the reuse threshold
 //	ha.damping.<class>.half_life | hold_up | max_suppress   whole seconds (half_life at least 1; max_suppress 0 means four half-lives)
+//	ha.damping.pivot_min_interval   whole seconds between two WAN pivots (default 5; 0 off)
 //	ha.damping.role_limit.changes | window | cooldown   N changes within window seconds trip the limit for cooldown seconds
 //
 // <class> is heartbeat, ha_link, overlay or wan. A key that is not set keeps the class default (damp.Defaults), and the resulting set has to be able to work
@@ -53,7 +54,7 @@ func checkHADamping(cfg, h dict) []string {
 	if !truthy(get(h, "enabled")) {
 		err("", "needs ha.enabled: true (Q-HA-16)")
 	}
-	known := map[string]bool{"role_limit": true}
+	known := map[string]bool{"role_limit": true, "pivot_min_interval": true}
 	for _, c := range []damp.Class{damp.ClassHeartbeat, damp.ClassHALink, damp.ClassOverlay, damp.ClassWAN} {
 		known[string(c)] = true
 	}
@@ -112,6 +113,9 @@ func checkHADamping(cfg, h dict) []string {
 				err("."+string(c), e.Error()+" (R-HA-25)")
 			}
 		}
+	}
+	if has(d, "pivot_min_interval") && !intIn(get(d, "pivot_min_interval"), 0, 300) {
+		err(".pivot_min_interval", "must be a whole number of seconds, 0 to 300 (0 switches the limit off; R-HA-25 rule 8)")
 	}
 	if has(d, "role_limit") {
 		ld, ok := get(d, "role_limit").(dict)

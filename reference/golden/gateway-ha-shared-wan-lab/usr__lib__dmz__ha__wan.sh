@@ -12,6 +12,8 @@ LEASE=/var/lib/dhcpcd/wan0.lease
 GARP=/run/dmz/ha.garp
 ACK=/run/dmz/ha.ack
 PIVOT=/run/dmz/ha.pivot
+MIN=5
+LAST=$RUN/wan.pivot.at
 BURSTPID=$RUN/ha.burst.pid
 DHCPCD="/usr/bin/dhcpcd -f /etc/dmz/dhcpcd-wan.conf"
 STATE="${1:-}"
@@ -29,6 +31,22 @@ quiet_arp() {
         [ -e /sys/class/net/$d ] || continue
         sysctl -qw net.ipv4.conf.$d.arp_ignore=1 net.ipv4.conf.$d.arp_announce=2 net.ipv4.conf.$d.arp_filter=1 2>/dev/null
     done
+}
+
+# R-HA-25 rule 8: a minimum interval between two pivots (MIN seconds, 0 = none). A pivot that comes sooner after the end of the last one waits out the rest and then
+# acts on the keepalived state of that moment (notify.sh has written it), so a flap costs one pivot to the state it settled in. STOP is never replaced.
+pace() {
+    [ "$MIN" -gt 0 ] 2>/dev/null || return 0
+    [ -r $LAST ] || return 0
+    wait=$(awk -v l="$(cat $LAST)" -v m="$MIN" -v n="$(now)" 'BEGIN { d = l + m - n; if (d < 0) d = 0; if (d > m) d = m; printf "%.2f", d }')
+    [ "$wait" != 0.00 ] || return 0
+    log "pivot rate limit: the last pivot ended less than ${MIN}s ago, waiting ${wait}s and acting on the state then"
+    sleep "$wait"
+    case "$STATE" in
+    MASTER|BACKUP|FAULT)
+        cur=$(cat /run/dmz/ha.state 2>/dev/null)
+        case "$cur" in MASTER|BACKUP|FAULT) STATE=$cur ;; esac ;;
+    esac
 }
 
 # announce the underlay's own address from the underlay (its own MAC); not counted in $GARP, that is the WAN address's R-SW-11 count
@@ -142,9 +160,11 @@ quiet_arp $UNDER                             # every state: the standby's underl
 if [ "$STATE" = _burst ]; then burst "$2" "$3"; exit 0; fi
 exec 9>$RUN/wan.lock
 flock 9
+pace
 case "$STATE" in
 MASTER) up ;;
 BACKUP|FAULT|STOP) down ;;
 *) echo "usage: wan.sh MASTER|BACKUP|FAULT|STOP" >&2; exit 2 ;;
 esac
+now > $LAST.$$ && mv -f $LAST.$$ $LAST
 exit 0

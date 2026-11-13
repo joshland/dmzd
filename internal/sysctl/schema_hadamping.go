@@ -27,6 +27,8 @@ func HADampingSchemaFragment() map[string]any {
 			"ha_link":   class("the HA link"),
 			"overlay":   class("the HA overlay"),
 			"wan":       class("a WAN link"),
+			"pivot_min_interval": map[string]any{"type": "integer", "minimum": 0, "maximum": 300, "default": 5,
+				"description": "Whole seconds a WAN pivot waits after the previous one before it runs, and then acts on the keepalived state of that moment (R-HA-25 rule 8); 0 switches the limit off. Shared WAN only."},
 			"role_limit": map[string]any{
 				"type": "object", "additionalProperties": false,
 				"description": "After this many role changes within the window the node raises AL-HA-30 and stops initiating takeback for the cool-down or until `dmzctl ha rate-reset`.",

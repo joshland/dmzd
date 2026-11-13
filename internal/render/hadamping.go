@@ -24,6 +24,10 @@ func haDampingSettings(d *model.HaDamping) map[string]any {
 			"half_life": int64(p.HalfLife.Seconds()), "hold_up": int64(p.HoldUp.Seconds()), "max_suppress": int64(p.MaxSuppress.Seconds()),
 		}
 	}
+	out["pivot_min_interval"] = (*model.Ha)(nil).PivotMin()
+	if d.PivotMinInterval != nil {
+		out["pivot_min_interval"] = *d.PivotMinInterval
+	}
 	out["role_limit"] = map[string]any{"changes": d.Limiter.N, "window": int64(d.Limiter.Window.Seconds()), "cooldown": int64(d.Limiter.Cooldown.Seconds())}
 	return out
 }
