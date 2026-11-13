@@ -39,6 +39,8 @@ table inet dmz {
         iifname "ha0" ip saddr 192.168.255.1 tcp dport { 22, 8000 } accept comment "HA peer: ssh, kea ha api"
         iifname "ha0" ip saddr 192.168.255.1 tcp dport 7307 accept comment "HA peer: guard sync channel"
         iifname "ha0" ip saddr 192.168.255.1 meta l4proto icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept comment "HA peer: ping"
+        iifname "ha0" meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept comment "HA link-local (Q-HA-9) ha0: neighbour discovery"
+        iifname "ha0" ip6 saddr fe80::/10 ip6 daddr { fe80::/10, ff02::1 } udp dport 7946 accept comment "HA link-local (Q-HA-9) ha0: heartbeat"
         iifname "lan0" tcp dport 22 accept comment "lan ssh"
         iifname "lan0" udp dport 67 accept comment "lan dhcp server"
         iifname "lan0" meta l4proto { tcp, udp } th dport 53 accept comment "lan dns"

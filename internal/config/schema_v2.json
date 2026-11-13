@@ -7,10 +7,10 @@
       "properties": {
         "link": {
           "additionalProperties": false,
-          "description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. mode v4 is today's behaviour.",
+          "description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. Every pair uses the IPv6 link-local transport (Q-HA-22); the key may be left out.",
           "properties": {
             "heartbeat_interfaces": {
-              "description": "Extra declared interfaces that carry the heartbeat; mode linklocal only.",
+              "description": "Extra declared interfaces that carry the heartbeat.",
               "items": {
                 "type": "string"
               },
@@ -25,10 +25,9 @@
               ]
             },
             "mode": {
-              "default": "v4",
-              "description": "v4 (default) or IPv6 link-local.",
+              "default": "linklocal",
+              "description": "IPv6 link-local, the only mode (Q-HA-22: v4 is gone).",
               "enum": [
-                "v4",
                 "linklocal"
               ]
             },
@@ -42,7 +41,7 @@
           "type": "object"
         },
         "peer_key": {
-          "description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin for link-local HA, schema_version 2 and ha.link.mode linklocal only. It wins over the pin `dmzctl ha pair` stores.",
+          "description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin, schema_version 2 only. It wins over the pin `dmzctl ha pair` stores.",
           "pattern": "^[A-Za-z0-9+/]{43}=$",
           "type": "string"
         }

@@ -98,9 +98,9 @@ mode, window and `delay_base` with gateway.yml and prints a `STALE` line when th
 (vrrp MASTER) / `peer` (peer reports MASTER) / `none`; `peer.state` is the last `/state` answer or null, echoed as the peer sent it (keys of a newer peer included); `witness_ping` null when no
 witness; `ready_since` float or null; `lease` null without an env file. The key order is the one above ..
 
-**dmzd addition** (link-local mode only, schema 2; Q-HA-9): a last key `ll_paths`, a list with one object per heartbeat path, in this order:
+**dmzd addition** (schema 2, every pair is link-local; Q-HA-9, Q-HA-22): a last key `ll_paths`, a list with one object per heartbeat path, in this order:
 `{"interface": "ens20", "up": true, "last_seen": 1761400000.1 | null, "peer_ll": "fe80::..." | null, "drops": 0, "reason": "", "pin": "pinned"}` (`pin` is one of `unpinned`, `pinned`, `mismatch`,
-`silent`, [ha-lease](ha-lease.md); `reason` says why a path is down, empty when up). In the v4 mode the key is absent, so the status is unchanged byte for byte.
+`silent`, [ha-lease](ha-lease.md); `reason` says why a path is down, empty when up). The key is absent while no path is open (a pair that has no guard channel yet).
 
 **dmzd addition** (both modes; R-HA-25, R-HA-30, Q-HA-16): once the guard has ticked, a last key `damping`: `{"paths": [{"path": "ha_link" | "peer_lan" | "ll:<iface>", "class":
 "ha_link" | "heartbeat", "raw": bool, "damped": bool, "flapping": bool, "penalty": float, "flaps": int, "time_to_reuse": float (s), "hold_up_left": float (s)}], "fail_safe": bool,

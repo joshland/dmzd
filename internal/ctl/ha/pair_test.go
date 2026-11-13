@@ -188,9 +188,9 @@ func TestPair_QHA10_ShowKeyAndRefusals(t *testing.T) {
 	if rc := e.pair(t, "", "", "--timeout", "1"); rc != 1 || !strings.Contains(e.err.String(), "no peer answered") {
 		t.Errorf("silent link: rc %d %q", rc, e.err)
 	}
-	v4 := newEnv(t, "gateway-ha-shared-wan.yml")
-	if rc := v4.pair(t, "", ""); rc != 1 || !strings.Contains(v4.err.String(), "link-local HA") {
-		t.Errorf("v4 mode: rc %d %q", rc, v4.err)
+	nokey := newEnv(t, "gateway-ha-vpn.yml") // a VIP pair that names no ha.sync_key_file cannot sign the hello
+	if rc := nokey.pair(t, "", ""); rc != 1 || !strings.Contains(nokey.err.String(), "ha.sync_key_file") {
+		t.Errorf("no sync key: rc %d %q", rc, nokey.err)
 	}
 }
 

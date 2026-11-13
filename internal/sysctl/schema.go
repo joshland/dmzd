@@ -134,12 +134,12 @@ func KeysDoc() string {
 func HALinkSchemaFragment() map[string]any {
 	return map[string]any{
 		"type": "object", "additionalProperties": false,
-		"description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. mode v4 is today's behaviour.",
+		"description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. Every pair uses the IPv6 link-local transport (Q-HA-22); the key may be left out.",
 		"properties": map[string]any{
-			"mode":                 map[string]any{"enum": []any{"v4", "linklocal"}, "default": "v4", "description": "v4 (default) or IPv6 link-local."},
+			"mode":                 map[string]any{"enum": []any{"linklocal"}, "default": "linklocal", "description": "IPv6 link-local, the only mode (Q-HA-22: v4 is gone)."},
 			"kind":                 map[string]any{"enum": []any{"dedicated", "vlan"}, "description": "A dedicated link or a VLAN on a shared one."},
 			"vlan":                 map[string]any{"type": "integer", "minimum": 1, "maximum": 4094, "description": "Required with kind vlan, forbidden with dedicated."},
-			"heartbeat_interfaces": map[string]any{"type": "array", "uniqueItems": true, "items": map[string]any{"type": "string"}, "description": "Extra declared interfaces that carry the heartbeat; mode linklocal only."},
+			"heartbeat_interfaces": map[string]any{"type": "array", "uniqueItems": true, "items": map[string]any{"type": "string"}, "description": "Extra declared interfaces that carry the heartbeat."},
 		},
 	}
 }
@@ -148,6 +148,6 @@ func HALinkSchemaFragment() map[string]any {
 func HAPeerKeySchemaFragment() map[string]any {
 	return map[string]any{
 		"type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$",
-		"description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin for link-local HA, schema_version 2 and ha.link.mode linklocal only. It wins over the pin `dmzctl ha pair` stores.",
+		"description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin, schema_version 2 only. It wins over the pin `dmzctl ha pair` stores.",
 	}
 }

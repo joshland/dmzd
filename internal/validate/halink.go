@@ -8,7 +8,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
-// The `ha.link` section (schema v2; Q-HA-9, docs/design/ha-linklocal.md step 4): mode v4 (default, today's behaviour) or linklocal; kind dedicated or vlan;
+// The `ha.link` section (schema v2; Q-HA-9, docs/design/ha-linklocal.md step 4): mode linklocal (the only one, Q-HA-22); kind dedicated or vlan;
 // the VLAN id; the extra heartbeat interfaces. ha.interface.address and ha.peer stay required in both modes: keepalived needs a v4 transport
 // (docs/design/ha-linklocal-spike.md); a later step derives an IPv4 link-local 169.254 pair from the link mode.
 
@@ -36,13 +36,16 @@ func checkHALink(cfg dict) []string {
 			err("ha.link."+pystr(k), "unknown key")
 		}
 	}
-	mode := getd(l, "mode", "v4")
-	if !isStr(mode, "v4", "linklocal") {
-		err("ha.link.mode", "must be 'v4' or 'linklocal' (Q-HA-9)")
-	}
-	linklocal := isStr(mode, "linklocal")
-	if linklocal && !truthy(get(h, "enabled")) {
-		err("ha.link.mode", "'linklocal' needs ha.enabled: true (Q-HA-9)")
+	// Q-HA-22 (2026-11-12): every pair uses the IPv6 link-local transport; the v4 mode is gone and the key, when given, can only say 'linklocal'.
+	if has(l, "mode") {
+		switch mode := get(l, "mode"); {
+		case isStr(mode, "v4"):
+			err("ha.link.mode", "'v4' is gone: every HA pair uses the IPv6 link-local transport (Q-HA-22, R-SW-44); remove the key or write 'linklocal'")
+		case !isStr(mode, "linklocal"):
+			err("ha.link.mode", "must be 'linklocal' (the only mode, Q-HA-22)")
+		case !truthy(get(h, "enabled")):
+			err("ha.link.mode", "'linklocal' needs ha.enabled: true (Q-HA-9)")
+		}
 	}
 	kind := get(l, "kind")
 	if has(l, "kind") && !isStr(kind, "dedicated", "vlan") {
@@ -68,8 +71,6 @@ func checkHALink(cfg dict) []string {
 		switch {
 		case !ok:
 			err("ha.link.heartbeat_interfaces", "must be a list of interface names")
-		case !linklocal:
-			err("ha.link.heartbeat_interfaces", "only with mode 'linklocal' (Q-HA-9)")
 		default:
 			names := interfaceNames(cfg)
 			for i, x := range hb {
@@ -89,10 +90,6 @@ func checkPeerKey(cfg, h dict) []string {
 	err := func(text string) { errs = append(errs, "ha.peer_key: "+text) }
 	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
 		err("needs schema_version: 2 (Q-HA-10)")
-	}
-	l, _ := get(h, "link").(dict)
-	if l == nil || !isStr(getd(l, "mode", "v4"), "linklocal") {
-		err("only with ha.link.mode 'linklocal' (Q-HA-10)")
 	}
 	if s, ok := get(h, "peer_key").(string); !ok || !pairing.ValidPublicKey(s) {
 		err("must be the peer's pair public key: 44 characters of base64 (32 bytes); `dmzctl ha pair --show-key` prints it on the peer (Q-HA-10)")
