@@ -72,3 +72,15 @@ func TestAttach_QHA10_OnlyAPinnedPeerWithAnLLAddressActivates(t *testing.T) {
 		})
 	}
 }
+
+// R-SW-43, Q-HA-28: Attach marks the model as host-resolved, so "not active" means "not paired"; a model nobody attached to (the golden harness) is not.
+func TestAttach_QHA28_MarksTheModelAsConsulted(t *testing.T) {
+	m := mdl(t, "")
+	if m.Ha.Overlay.Consulted {
+		t.Fatal("a resolved model is not host-resolved")
+	}
+	Attach(m, func(p string) string { return filepath.Join(t.TempDir(), p) })
+	if !m.Ha.Overlay.Consulted || m.Ha.Overlay.Active() {
+		t.Errorf("consulted %v active %v: an attached, unpinned model is not paired", m.Ha.Overlay.Consulted, m.Ha.Overlay.Active())
+	}
+}

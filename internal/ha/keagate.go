@@ -27,7 +27,7 @@ func KeaGateWanted(hasDHCP bool, o Obs) bool {
 // gateKea drives the gate for this tick: the verdict is applied on a change and repeated while the last call failed.
 func (g *Guard) gateKea(o Obs) {
 	g.mu.Lock()
-	gate, has := g.KeaGate, g.cfg.HasDHCP
+	gate, has := g.KeaGate, g.cfg.HasDHCP && !g.cfg.KeaNative
 	want, applied, known := KeaGateWanted(has, o), g.gateHeld, g.gateKnown
 	g.mu.Unlock()
 	if gate == nil || (known && applied == want) {

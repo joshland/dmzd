@@ -86,3 +86,23 @@ func TestKeaGate_RHA33_NilGateIsInert(t *testing.T) {
 	tg.sys.pings["10.254.0.2 "] = true
 	tg.guard.Tick()
 }
+
+// TestKeaGate_RSW43_NativeKeaIsNeverGated: while Kea HA is not on the overlay (KeaNative: not paired) an overlay outage cannot cut it, so the gate
+// holds nothing; with the overlay carrying it the same observations hold (Q-HA-28 option Z).
+func TestKeaGate_RSW43_NativeKeaIsNeverGated(t *testing.T) {
+	for _, native := range []bool{true, false} {
+		tg := newTestGuard(t, "secondary", func(c *Config) { c.HasDHCP = true; c.KeaNative = native })
+		gate := &fakeGate{}
+		tg.guard.KeaGate = gate
+		tg.sys.setFile("/run/dmz/ha.state", "BACKUP\n")
+		tg.sys.pings["10.254.0.2 "] = true
+		for i := 0; i < 3; i++ {
+			tg.guard.Tick()
+			tg.clock.Sleep(1e9)
+		}
+		held := len(gate.calls) > 0 && gate.calls[len(gate.calls)-1]
+		if held == native {
+			t.Errorf("native %v: calls %v", native, gate.calls)
+		}
+	}
+}

@@ -43,4 +43,5 @@ Option Z: as X (render the HA address until the overlay is active, the inner add
 ## Actions
 
 - [x] The owner answers (Z).
-- [ ] Then: the Kea and conntrackd render on the inner addresses when the overlay is active, the removal of the native rules, the R-HA-27 verdict line, goldens only where the examples are pinned (none), and the rig blocks (cut only UDP 51910).
+- [x] Built (1.35.3, R-SW-43): the Kea and conntrackd render on the inner addresses when the overlay is active, the native rules removed, the standby's Kea held until paired, the Kea gate wired (`DMZ_KEA_GATE`, default on), the R-HA-27 pairing line; no example is pinned, so no golden changed.
+- [ ] The rig: N13 on a paired pair (cut only UDP 51910), the Kea command, conntrackd on the inner IPv6 addresses and the start order.

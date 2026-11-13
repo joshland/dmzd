@@ -11,6 +11,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 func llModel(t *testing.T, role, linkExtra string) *model.Model {
@@ -54,6 +55,8 @@ func TestLinkOverlay_QHA9_Golden(t *testing.T) {
 			"27-dmz-wgha.network":             p.File("/etc/systemd/network/27-dmz-wgha.network").Content,
 			"dmz-ha-overlay-endpoint.service": p.File("/etc/systemd/system/dmz-ha-overlay-endpoint.service").Content,
 			"nftables.nft":                    p.File("/etc/dmz/nftables.nft").Content,
+			"kea-dhcp4.conf":                  p.File("/etc/kea/kea-dhcp4.conf").Content, // R-SW-43: the inner addresses
+			"conntrackd.conf":                 p.File(paths.ConntrackdConf).Content,      // R-SW-43: the inner addresses
 		}
 		if strings.Contains(files["07-dmz-wgha.netdev"], "Endpoint=") {
 			t.Errorf("%s: networkd cannot resolve a scoped link-local Endpoint= (run 110)", role)

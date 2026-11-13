@@ -22,6 +22,7 @@ func Attach(m *model.Model, rp func(string) string) {
 	if rp == nil {
 		rp = func(p string) string { return p }
 	}
+	m.Ha.Overlay.Consulted = true // Q-HA-28: from here "not active" means "not paired"
 	if _, _, err := pairing.LoadKey(rp(paths.HAPairKey)); err != nil {
 		return
 	}

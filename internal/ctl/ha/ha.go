@@ -16,6 +16,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
@@ -164,6 +165,7 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 func Status(c *cli.Ctx, m *model.Model) error { return status(c, m) }
 
 func status(c *cli.Ctx, m *model.Model) error {
+	hooverlay.Attach(m, c.RP) // the pin decides "paired" (R-SW-43)
 	addrs, err := localAddresses(c)
 	if err != nil {
 		return err
@@ -207,6 +209,9 @@ func status(c *cli.Ctx, m *model.Model) error {
 		reach = "NOT reachable"
 	}
 	c.Printf("peer         %s %s on %s\n", m.Ha.Peer, reach, m.Ha.Link.Name)
+	if o := m.Ha.Overlay; o != nil && !o.Active() { // R-HA-27, R-SW-43, Q-HA-28: until the pin the native ports and the HA address carry them
+		c.Println("pairing      not paired: Kea HA and state sync are on the HA address")
+	}
 	if g := ReadGuard(c); g != nil && g.Clock != nil { // R-HA-34
 		printClock(c, g.Clock)
 	}

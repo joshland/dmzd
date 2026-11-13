@@ -111,6 +111,7 @@ func TestStatus_RCLI26(t *testing.T) {
 		"maintenance  off\n" +
 		"keepalived   active\n" +
 		"peer         192.168.255.2 reachable on ha0\n" +
+		"pairing      not paired: Kea HA and state sync are on the HA address\n" +
 		"shared addresses\n" +
 		"  lan        10.10.0.254/24       held here on lan0\n" +
 		"  wan        203.0.113.3/29       held here on wan0\n" +
@@ -618,5 +619,15 @@ func TestHistory_RHA29(t *testing.T) {
 	}
 	if e.ctl("history", "--json"); e.out.String() != line1+"\n"+line2+"\n" {
 		t.Errorf("--json: %q", e.out)
+	}
+}
+
+// TestStatus_RHA27_NotPaired: while the pair is not paired Kea HA and state sync are on the HA address, and the status says so (R-SW-43, Q-HA-28).
+func TestStatus_RHA27_NotPaired(t *testing.T) {
+	e := newEnv(t, "gateway-ha-vpn.yml")
+	e.haRunner(ipJ)
+	e.write("run/dmz/ha.state", "MASTER\n")
+	if e.ctl("status"); !strings.Contains(e.out.String(), "pairing      not paired: Kea HA and state sync are on the HA address\n") {
+		t.Errorf("no not-paired line:\n%s", e.out)
 	}
 }

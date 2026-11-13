@@ -71,6 +71,9 @@ type Config struct {
 	WANName  string
 	SyncPort int
 	HasDHCP  bool // the config has a DHCP LAN: the sync gate waits for Kea
+	// KeaNative is true while Kea's HA channel is not on the overlay (the pair is not paired, R-SW-43, Q-HA-28): an overlay outage cannot cut it, so the
+	// Kea takeover gate has nothing to hold and stays released. The zero value (the overlay carries it) gates.
+	KeaNative bool
 	// OverlayPeer and OverlayIface are the peer's inner overlay address and the overlay interface (Q-HA-9): observed, as the damping class overlay, once
 	// the interface exists. "" when the pair has no overlay.
 	OverlayPeer  string

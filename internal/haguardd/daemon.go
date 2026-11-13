@@ -99,7 +99,7 @@ func Run(o Options) int {
 		sys.Exec = o.Exec
 	}
 	g := ha.NewGuard(cfg, key, o.Clock, sys)
-	if cfg.HasDHCP && o.KeaGate != nil { // Q-HA-14 (a): the guard holds the standby's Kea out of partner-down while it hears the peer natively
+	if o.KeaGate != nil { // Q-HA-14 (a), R-SW-43: the guard holds the standby's Kea out of partner-down while it hears the peer natively (cfg decides when: HasDHCP, KeaNative)
 		g.KeaGate = o.KeaGate
 	}
 	if o.Started != nil {

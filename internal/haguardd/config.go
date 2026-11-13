@@ -10,6 +10,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
+	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
@@ -54,7 +55,8 @@ func BuildConfig(m *model.Model) (ha.Config, string, error) {
 			cfg.Witness = sh.Witness.String()
 		}
 	}
-	if m.Ha.Overlay != nil { // Q-HA-9: the overlay's inner peer address, observed once wgha0 exists (R-HA-25 class overlay)
+	cfg.KeaNative = !m.Ha.Overlay.Active() // R-SW-43: Kea HA is on the overlay only once it is active; before, the native path cannot be cut by an overlay outage
+	if m.Ha.Overlay != nil {               // Q-HA-9: the overlay's inner peer address, observed once wgha0 exists (R-HA-25 class overlay)
 		cfg.OverlayPeer, cfg.OverlayIface = m.Ha.Overlay.Peer.String(), m.Ha.Overlay.Iface
 	}
 	if m.Ha.Shared == nil && m.Wan.Mode == "gateway" && m.Wan.Gateway != nil { // keepalived's own gateway ping moves into the guard (R-HA-25 class wan)
@@ -72,7 +74,12 @@ func LoadConfig(root, cfgFile string) (*model.Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	return model.Resolve(doc)
+	m, err := model.Resolve(doc)
+	if err != nil {
+		return nil, err
+	}
+	hooverlay.Attach(m, func(p string) string { return paths.RP(root, p) }) // the pin decides whether Kea HA is on the overlay (R-SW-43)
+	return m, nil
 }
 
 // LoadKey reads the sync key (stripped); a key shorter than ha.MinKey bytes is an error naming the file.
