@@ -1024,14 +1024,14 @@ def d_restore(ctx):
 
 # ------------------------------------------------------------ refusals (C6, D9) and NIC renames (D1)
 NFT_HASH = "nft -t list table inet dmz | grep -v 'packets' | md5sum"
-PENDING = {"proto": "tcp", "port": 8099}
+PENDING_FWD = {"proto": "tcp", "port": 8099}
 
 
 def pending_change(ctx):
     """The running config plus one port forward: a change whose apply must be refused or must fail."""
     new = copy.deepcopy(ctx.data["base"])
     new["firewall"]["port_forwards"] = list(new["firewall"]["port_forwards"]) + [
-        dict(PENDING, to=INFO[ctx.node]["res"], to_port=80)]
+        dict(PENDING_FWD, to=INFO[ctx.node]["res"], to_port=80)]
     tmp = ctx.dut.write(new)
     rc, out = ctx.dut.validate(tmp)
     if rc:
@@ -1952,11 +1952,17 @@ def _tf(args, timeout=400):
     return cp.returncode, ((cp.stdout or "") + (cp.stderr or "")).strip()
 
 
+def ruleset_norm(txt):
+    """A ruleset listing without what traffic changes: packet counters, and the dynamic meter sets (elements with an expiry, which
+    tick every second and gain members with every new source)."""
+    txt = re.sub(r"packets \d+ bytes \d+", "packets 0 bytes 0", txt)
+    return re.sub(r"elements = \{[^}]*\bexpires\b[^}]*\}", "elements = { <dynamic> }", txt)
+
+
 def _ruleset_sig():
-    """The live ruleset without its packet counters, which change with every packet."""
+    """The live ruleset without its packet counters and dynamic meter members."""
     import hashlib
-    txt = re.sub(r"packets \d+ bytes \d+", "packets 0 bytes 0", L.sh(["nft", "list", "ruleset"])[1])
-    return hashlib.sha256(txt.encode()).hexdigest()
+    return hashlib.sha256(ruleset_norm(L.sh(["nft", "list", "ruleset"])[1]).encode()).hexdigest()
 
 
 def _tf_vars(services):
