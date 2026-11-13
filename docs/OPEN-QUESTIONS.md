@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-25](decision/Q-HA-25.md) | open | What does a tripped role-change limiter do in a VIP pair? | A (alarm only, recommended), B (hold the standby while tripped) or C (priority gap). The limiter counts in a VIP pair already; the question is what it may stop. |
 
 ## Work lists that are not decisions
 
