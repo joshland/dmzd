@@ -89,5 +89,8 @@ func timeFindings(tracking, sources string) []Finding {
 	case math.Abs(off) > timeOffsetWarn:
 		return []Finding{{Check: "time.sync", Level: Warn, Text: fmt.Sprintf("synchronised (stratum %d) but the system clock is %.3f s off chrony's estimate%s", stratum, off, sources)}}
 	}
+	if strings.HasPrefix(sources, " (0 of ") { // chrony keeps its last synchronisation for a long while after its sources go: say so, it is no AL-TIME-1 yet
+		return []Finding{{Check: "time.sync", Level: Warn, Text: fmt.Sprintf("synchronised (stratum %d) but no source answers%s: the clock is free-running until one is back (check time.servers and the route to them)", stratum, sources)}}
+	}
 	return []Finding{{Check: "time.sync", Level: OK, Text: fmt.Sprintf("synchronised to %s, stratum %d, offset %.6f s%s", f[1], stratum, off, sources)}}
 }

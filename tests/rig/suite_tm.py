@@ -167,7 +167,7 @@ def w_outage(ctx):
 
 
 def d_outage(ctx):
-    """AL-TIME-1 is raised within the outage on a node that has its own sources; a shared-WAN standby follows the active node, which is orphaned, so it is not asked."""
+    """Within the outage a node that has its own sources is told by doctor that no source answers (a warning: chrony holds its last synchronisation for minutes, AL-TIME-1 is for Not synchronised and the orphan fallback); a shared-WAN standby follows the active node, which is orphaned, so it is not asked."""
     t, me = ctx.t, ctx.node
     if get(ctx, "tm1.stopped", 60) != "1":
         t.rec("TM1.outage", "FAIL", f"{me}: the coordinator did not stop its chronyd")
@@ -179,11 +179,11 @@ def d_outage(ctx):
     def raised():
         _, fin, alerts = doctor_of(ctx)
         ctx.data["tm.finding"] = fin
-        return bool(alerts) and (fin or {}).get("level") == "defect"
+        return (fin or {}).get("level") in ("warn", "defect") and "0 of" in (fin or {}).get("text", "") or bool(alerts)
     ok, secs = nudge_until(raised, OUTAGE_S - 20, every=8)
     fin = ctx.data.get("tm.finding") or {}
     t.rec("TM1.outage", "PASS" if ok else "FAIL",
-          f"R-TIME-13, AL-TIME-1 {me}: raised {secs:.0f}s into the outage as a defect: {fin.get('level')} {fin.get('text', '')[:140]}")
+          f"R-TIME-13 {me}: doctor said so {secs:.0f}s into the outage (a warning, or AL-TIME-1 if chrony lost its sync): {fin.get('level')} {fin.get('text', '')[:140]}")
 
 
 def d_recover(ctx):
@@ -326,7 +326,8 @@ def d_tm3_before(ctx):
     addrs = RT.source_addrs(sources_now())
     t.rec("TM3.backup.sources", "PASS" if addrs == [LAN_VIP] else "FAIL", f"R-TIME-11 {me} (BACKUP): its only source is the LAN VIP: {addrs}")
     fo = L.sh("cat /run/dmz/chrony-sources.d/dmz.sources", timeout=10)[1]
-    t.rec("TM3.backup.file", "PASS" if fo.split() and fo.split()[0] == "server" and LAN_VIP in fo else "FAIL", f"R-TIME-11 {me}: /run/dmz/chrony-sources.d/dmz.sources is the follower file: {fo.strip()[:80]}")
+    body = [ln for ln in fo.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]   # the file starts with the "dmzd from ... do not edit" comment
+    t.rec("TM3.backup.file", "PASS" if body and body[0].split()[0] == "server" and LAN_VIP in body[0] else "FAIL", f"R-TIME-11 {me}: /run/dmz/chrony-sources.d/dmz.sources is the follower file: {' / '.join(body)[:80]}")
     want = int(mstr) + 1 if mstr and mstr.isdigit() else None
     t.rec("TM3.backup.sync", "PASS" if ok and tr and tr["refid"] == RT.refid_of(LAN_VIP) and (want is None or tr["stratum"] == want) else "FAIL",
           f"R-TIME-11 {me}: synchronised ({ok}) to the active node through the VIP, reference {tr and tr['refid']} (want {RT.refid_of(LAN_VIP)}), stratum {tr and tr['stratum']} (the MASTER {master}'s plus one: {want})")

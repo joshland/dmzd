@@ -81,10 +81,10 @@ the zone is served the zone rule already covers the peer and neither is added.
 
 ## 4. Doctor, apply, the rig
 
-**R-TIME-13** (built; TestDiagnose_RTIME13_ClockSynchronised; AL-TIME-1) `dmzctl doctor` shall check the host's clock in a schema 2 document with `chronyc -c tracking` and `chronyc -c sources`:
+**R-TIME-13** (built; TestDiagnose_RTIME13_ClockSynchronised, TestTimeFindings_RTIME13_NoSourceAnswers; AL-TIME-1) `dmzctl doctor` shall check the host's clock in a schema 2 document with `chronyc -c tracking` and `chronyc -c sources`:
 check `time.sync` is ok when chrony is synchronised to a real source (the text gives the source, the stratum, the offset and how many sources answered); a **defect** with `AL-TIME-1` when
 chrony says `Not synchronised` (stratum 0) or serves only its own clock (reference id `7F7F0101`, the orphan fallback: the LAN is consistent but the time may be wrong); a warning when the
-offset is above 0.5 s; a warning (check `time.chrony`, no alert) when `chronyc` cannot reach chronyd. A schema 1 document is not checked. The alert engine does not raise AL-TIME-1 yet
+offset is above 0.5 s; a warning (check `time.sync`, no alert) when chrony is still synchronised but none of its sources answers (it holds its last synchronisation for minutes after they go: TestTimeFindings_RTIME13_NoSourceAnswers); a warning (check `time.chrony`, no alert) when `chronyc` cannot reach chronyd. A schema 1 document is not checked. The alert engine does not raise AL-TIME-1 yet
 (it needs a collector; doctor only).
 
 **R-TIME-14** (built; TestTime_RTIME14_ChronyHandler; apply.md R-APPLY-5, R-APPLY-29) The plan component `time` and the handler `restart chrony` (`systemctl restart chronyd.service`, impact: control plane)

@@ -63,3 +63,15 @@ func TestDiagnose_RTIME13_ClockSynchronised(t *testing.T) {
 		}
 	}
 }
+
+// R-TIME-13: chrony stays synchronised for a long while after its sources stop answering; the doctor warns (no alert) as soon as none of them does.
+func TestTimeFindings_RTIME13_NoSourceAnswers(t *testing.T) {
+	none := "0 of 2 sources answered"
+	got := timeFindings(trackSynced, none)
+	if len(got) != 1 || got[0].Level != Warn || got[0].Alert != "" || !strings.Contains(got[0].Text, "no source answers") {
+		t.Errorf("%+v", got)
+	}
+	if got := timeFindings(trackSynced, "1 of 2 sources answered"); got[0].Level != OK {
+		t.Errorf("one source answering is fine: %+v", got)
+	}
+}
