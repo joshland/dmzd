@@ -79,6 +79,10 @@ def b_apply(ctx):
     if rc:
         ctx.broken = True
         return
+    if not L.pair_now(ctx, d):                          # Q-HA-28: a new pair is paired before the checks that need the standby's Kea
+        ctx.t.rec("B.pair", "FAIL", f"{ctx.node}: the pair did not pin or the apply after it failed (see the log above)")
+        ctx.broken = True
+        return
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("C2", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")

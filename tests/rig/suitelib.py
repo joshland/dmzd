@@ -1066,3 +1066,35 @@ class Prober(threading.Thread):
 
     def values(self):
         return [v for _, v in self.records if v is not None]
+
+
+def pair_now(ctx, d, tag="pair"):
+    """Q-HA-28 (option Z): a new pair is not paired, so the standby's Kea is held and the overlay is off. A rig pair is paired the way an operator does it:
+    both nodes run `dmzctl ha pair --yes` at about the same time (the guard stopped meanwhile, as L2), then one more apply renders the paired state
+    (inner addresses, overlay, the standby's Kea running). Returns True when the pair is pinned and the apply after it succeeded. The nodes meet at a
+    barrier on the coordinator's kv so that neither waits the pairing timeout for a peer that is still applying."""
+    me = ctx.node
+    peer = {"hosta": "hostb", "hostb": "hosta", "sa-a": "sa-b", "sa-b": "sa-a"}.get(me, "hostb" if me == "hosta" else "hosta")
+    if ctx.sy:
+        for _ in range(8):
+            try:
+                ctx.sy.put(f"{tag}.ready.{me}", "1")
+                break
+            except OSError:
+                time.sleep(3)
+        end = time.time() + 420
+        while time.time() < end:
+            try:
+                if ctx.sy.get(f"{tag}.ready.{peer}", timeout=10) is not None:
+                    break
+            except OSError:
+                time.sleep(2)
+    sh("systemctl stop dmz-ha-guard.service")                 # the pair socket is the heartbeat's
+    rc, out = d.dmzctl(["ha", "pair", "--yes", "--timeout", "120"], timeout=200)
+    print(f"--- {tag}: dmzctl ha pair on {me}: rc={rc}\n{out[-400:]}", flush=True)
+    sh("systemctl start dmz-ha-guard.service")
+    if rc:
+        return False
+    rc2, out2, _ = d.ansible()
+    print(f"--- {tag}: apply after pairing on {me}: rc={rc2}", flush=True)
+    return rc2 == 0

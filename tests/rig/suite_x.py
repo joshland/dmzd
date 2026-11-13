@@ -160,6 +160,9 @@ def d_apply(ctx):
     if rc:
         ctx.broken = True
         return
+    if n != "hostc" and not L.pair_now(ctx, d):       # Q-HA-28
+        ctx.broken = True
+        return
     if n == "hosta":
         have = os.path.exists(f"/etc/dmz/{KEYS}/wgr0/private.key")
         t.rec("HA.keys-made", "PASS" if have else "FAIL", "the apply created the road-warrior tunnel's key")

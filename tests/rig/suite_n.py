@@ -305,6 +305,9 @@ def n_apply(ctx):
     if rc:
         W.fail_gate(ctx, f"the apply failed on {ctx.node}")
         return
+    if not L.pair_now(ctx, d):                          # Q-HA-28: paired before the blocks that need the standby's Kea and the overlay
+        W.fail_gate(ctx, f"the pair did not pin on {ctx.node}")
+        return
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("N.apply.second", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
