@@ -16,7 +16,8 @@ func init() {
 	ErrorsFunc = func(path string) ([]string, error) {
 		doc, err := config.Load(path)
 		if err != nil {
-			return nil, err
+			// A document the loader refuses (R-CFG-48 aliases, R-CFG-47 budget) has one error: the loader's own line.
+			return []string{err.Error()}, nil
 		}
 		return validate.Validate(doc), nil
 	}

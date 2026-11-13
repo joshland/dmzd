@@ -1,0 +1,1 @@
+line 4, column 10: YAML anchors, aliases and merge keys are not allowed; write the value where it applies (anchor &m)
