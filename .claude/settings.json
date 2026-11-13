@@ -5,6 +5,7 @@
       "Bash(go mod tidy:*)", "Bash(go list:*)", "Bash(go env:*)", "Bash(go version:*)", "Bash(gofmt:*)",
       "Bash(make check:*)", "Bash(make test:*)", "Bash(make build:*)", "Bash(make golden:*)",
       "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"
-    ]
+    ],
+    "deny": ["Edit(reference/**)", "Write(reference/**)"]
   }
 }
