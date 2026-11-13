@@ -9,7 +9,7 @@ import (
 	"strconv"
 )
 
-func (r *run) v2() bool { n, _ := get(r.cfg, "schema_version").(int64); return n == 2 }
+func (r *run) v2() bool { return isV2(r.cfg) }
 
 // checkHASchema is R-HA-32 (Q-HA-23): HA is a schema 2 feature. It speaks only when nothing else is wrong (Validate calls it last), so a schema 1 HA document that
 // is also broken keeps the error list it always had (reference/golden_errors) and a valid one is told to move. No exception: a bird WAN is accepted

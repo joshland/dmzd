@@ -114,7 +114,7 @@ func checkRoutes(cfg dict) []string {
 	}
 	var errs []string
 	err := func(path, text string) { errs = append(errs, path+": "+text) }
-	if sv, _ := cfg.Get("schema_version"); sv != int64(2) {
+	if !isV2(cfg) {
 		err("routes", "needs schema_version: 2")
 	}
 	list, isList := rv.([]any)

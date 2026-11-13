@@ -56,7 +56,7 @@ func checkPD(cfg dict) []string {
 	if !has {
 		return nil
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		err("ipv6_pd", "needs schema_version: 2")
 	}
 	p, ok := pv.(dict)
