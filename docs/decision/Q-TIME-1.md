@@ -44,10 +44,21 @@ So:
 - **Warning:** when time is disabled on the firewall, validation and doctor raise a warning.
 - **Disabled and no external provider:** option 42 is not pushed to clients. With the admin's own external provider given (the override), that is pushed even when dmzd's server is off.
 
+### Amendment (owner, 2026-11-13)
+
+Owner, verbatim: "time service on the firewlal is required for a good life, I don't think we should be able to disable it, but the admin must be able to override the servers list.  The dhcp option should follow as specified.  Drift between HA pairs should cause errors.  A time-based token in ha-check packets might be an efficient way to measure."
+
+This **supersedes** the "disabled" parts of the decision above:
+- **Time service cannot be disabled.** chrony always runs and the host's clock is always managed; there is no `time.enabled: false`. The admin overrides only the **servers list** (`time.servers`); the default list applies when it is empty or absent.
+- So the "time disabled" warning and the "disabled and no external provider: nothing pushed" rule do not arise. Validation refuses a `time` section that tries to turn the service off.
+- **DHCP option 42 follows as specified:** on by default, the zone's service address (the VIP under HA), with the per-zone override.
+- **Drift between the nodes of an HA pair is an error** (a finding and an alert, not a warning). The measure proposed: a time-based token in the HA check packets. The frames of the HA link already carry a timestamp that is dropped beyond 10 s (docs/contracts/ha-lease.md, ha-guard.md); the implementation records the offset (peer timestamp minus receipt time, corrected for the one-way delay) from every accepted frame, keeps a smoothed value, and raises the error above a threshold well below the 10 s drop, so drift is reported before frames start being refused. The threshold and the alert id are for the implementing requirement (R-TIME-n, `docs/ALERT-CATALOGUE.md`); chrony's own offset (`chronyc tracking`) is a second, independent reading in `dmzctl doctor`.
+
 ## Actions
 
 - [ ] Spec: R-TIME requirements (new `docs/spec/time.md` or a section of network.md), R-DHCP-5 amended (option 42), firewall input rule for UDP 123, contract if an interface changes.
 - [ ] Goldens change (option 42, chrony config, firewall rule): `make golden-update` with a named test per CLAUDE.md, rows in GOLDEN-CHANGES.md and DEVIATIONS.md.
-- [ ] Alert/finding ids in `docs/ALERT-CATALOGUE.md` (time disabled; clock unsynchronised).
+- [ ] Alert/finding ids in `docs/ALERT-CATALOGUE.md` (clock unsynchronised; HA peer clock drift, error level).
+- [ ] HA: the offset measure from the existing frame timestamps, the threshold, a rig block that skews one node's clock.
 - [ ] Rig: chrony on every node; sources clic, cliw, sa-isp; a LAN client reads the time over DHCP option 42.
 - [ ] Open point for the implementation: the pool and Cloudflare defaults need a WAN route; a standby follows the active node (R-SW-35), with an `orphan`/`local stratum` fallback so the LAN stays consistent.
