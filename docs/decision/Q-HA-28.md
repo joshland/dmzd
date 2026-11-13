@@ -1,9 +1,9 @@
 ---
 id: Q-HA-28
 title: "What do Kea HA and conntrackd render while the overlay is not up, and when does the move to the inner addresses happen?"
-status: open
+status: decided
 raised: 2026-11-13
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: [R-SW-43, S-7]
 spec: [shared-wan-lease.md, ha.md, dhcp.md]
@@ -36,9 +36,11 @@ X, built after the Kea gate is wired and the rig has chosen its command. X is th
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-13: "q-ha-28: option Z".
+
+Option Z: as X (render the HA address until the overlay is active, the inner addresses from the first apply after pairing, the native ports removed when the overlay is active), and the standby's Kea is held out of service (no listener) until the pair is paired, so a new pair serves DHCP from the primary only. The owner did not answer the order question (build the move before or after the Kea gate is wired and proven in rig L8); the recommendation stands (after) until the owner says otherwise.
 
 ## Actions
 
-- [ ] The owner answers.
+- [x] The owner answers (Z).
 - [ ] Then: the Kea and conntrackd render on the inner addresses when the overlay is active, the removal of the native rules, the R-HA-27 verdict line, goldens only where the examples are pinned (none), and the rig blocks (cut only UDP 51910).
