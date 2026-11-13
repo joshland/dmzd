@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
@@ -84,6 +85,14 @@ type Path struct {
 	haveBoot    bool
 	peerPub     string
 	keyMismatch bool // the last hello carried a key other than the pin
+
+	// the peer's clock against ours (R-HA-34): the smoothed offset of every frame that passed the MAC and the replay rules, including one refused only
+	// as stale, so a peer beyond the replay window is still measured. driftBoot, driftSeq and driftTS are the replay memory of that reading.
+	drift     drift.State
+	driftBoot uint64
+	driftSeq  uint64
+	driftTS   int64
+	driftSeen bool
 
 	// the pairing exchange (Q-HA-20): the peer's commitment (the first one wins), its verified reveal, and the first thing that went wrong
 	peerCommit string
@@ -225,6 +234,7 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 	}
 	now := p.cfg.Now()
 	if math.Abs(float64(now.Unix()-f.TS)) > ha.ReplayWindow {
+		p.noteDrift(f, now) // R-HA-34: a peer beyond the window is exactly the one to measure
 		p.drop("stale timestamp")
 		return false, false
 	}
@@ -240,6 +250,7 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 			return false, false
 		}
 	}
+	p.noteDrift(f, now)
 	if f.Kind == KindPairCommit || f.Kind == KindPairReveal {
 		if !p.handlePair(f) {
 			return false, false
@@ -256,6 +267,33 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 		p.lastSeen, p.everSeen = now, true
 	}
 	return true, f.Kind == KindHello
+}
+
+// noteDrift records the offset of one authenticated frame (R-HA-34); p.mu is held. A frame counts only if its sequence is newer than the last one read
+// (same boot) or its timestamp is not older than the last (a new boot), so a captured old frame, replayed, is no reading. The one-way delay of a
+// dedicated link is far below the one-second resolution of the timestamp, and a heartbeat has no answer to pair it with, so none is subtracted.
+func (p *Path) noteDrift(f Frame, now time.Time) {
+	if p.driftSeen {
+		if f.Boot == p.driftBoot && f.Seq <= p.driftSeq {
+			return
+		}
+		if f.Boot != p.driftBoot && f.TS < p.driftTS {
+			return
+		}
+	}
+	p.driftSeen, p.driftBoot, p.driftSeq, p.driftTS = true, f.Boot, f.Seq, f.TS
+	nowf := float64(now.UnixNano()) / 1e9
+	p.drift, _ = drift.Sample(p.drift, drift.FromSeconds(f.TS, nowf), nowf)
+}
+
+// Drift is the peer's clock offset read from this path's frames (R-HA-34), at the injected clock's now. Fresh is false until a frame was read.
+func (p *Path) Drift() drift.View {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	nowf := float64(p.cfg.Now().UnixNano()) / 1e9
+	var v drift.View
+	p.drift, v = drift.Tick(p.drift, nowf)
+	return v
 }
 
 // PeerKey is the public key the peer advertised in its last accepted hello ("" = none seen).

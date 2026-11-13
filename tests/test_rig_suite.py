@@ -939,7 +939,7 @@ class PairSkewBlocks(unittest.TestCase):
     def test_blocks(self):
         import suite_n
         names = [b.name for b in suite_n.blocks(sa=False)]
-        want = ["n11-iface", "n11-up", "n11-link", "n11-baseline", "n11-win-set", "n11-win-push", "n11-skew-set", "n11-skew-push", "n11-end"]
+        want = ["n11-iface", "n11-up", "n11-link", "n11-baseline", "n11-win-set", "n11-win-push", "n11-skew-set", "n11-skew-push", "n11-clock-set", "n11-clock-check", "n11-clock-restore", "n11-end"]
         i = names.index("n11-iface")
         self.assertEqual(names[i:i + len(want)], want)
         for b in suite_n.blocks(sa=False):

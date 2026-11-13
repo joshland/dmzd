@@ -207,6 +207,9 @@ func status(c *cli.Ctx, m *model.Model) error {
 		reach = "NOT reachable"
 	}
 	c.Printf("peer         %s %s on %s\n", m.Ha.Peer, reach, m.Ha.Link.Name)
+	if g := ReadGuard(c); g != nil && g.Clock != nil { // R-HA-34
+		printClock(c, g.Clock)
+	}
 	c.Println("shared addresses")
 	for _, v := range rows {
 		where := "not on this node"
@@ -273,6 +276,7 @@ type Guard struct {
 		Pin       string   `json:"pin"` // Q-HA-10: unpinned | pinned | mismatch | silent
 	} `json:"ll_paths"`
 	Damping *Damping `json:"damping"` // R-HA-25 rule 6, R-HA-30: absent from a guard that has not ticked yet
+	Clock   *Clock   `json:"clock"`   // R-HA-34: the peer's clock against this node's; absent until a reading exists
 	Lease   *struct {
 		Address string  `json:"address"`
 		Gateway string  `json:"gateway"`
@@ -305,6 +309,57 @@ type Damping struct {
 		ID      string `json:"id"`
 		Subject string `json:"subject"`
 	} `json:"alarms"`
+}
+
+// Clock is the "clock" object of the guard's status file (R-HA-34): the smoothed offset of the peer's clock (peer minus this node, seconds) per source.
+type Clock struct {
+	Offset     float64 `json:"offset"`
+	RaiseAt    float64 `json:"raise_at"`
+	ClearBelow float64 `json:"clear_below"`
+	Sources    []struct {
+		Source  string  `json:"source"`
+		Offset  float64 `json:"offset"`
+		Samples int     `json:"samples"`
+		Age     float64 `json:"age"`
+		Fresh   bool    `json:"fresh"`
+		Raised  bool    `json:"raised"`
+		RTT     float64 `json:"rtt"`
+	} `json:"sources"`
+	Alarms []struct {
+		ID      string `json:"id"`
+		Subject string `json:"subject"`
+	} `json:"alarms"`
+}
+
+// printClock prints the peer-clock block of `dmzctl ha status` (R-HA-34): the worst smoothed offset, one line per source, the alarms.
+func printClock(c *cli.Ctx, k *Clock) {
+	dir := "in step with"
+	switch {
+	case k.Offset >= 0.05:
+		dir = "ahead of"
+	case k.Offset <= -0.05:
+		dir = "behind"
+	}
+	abs := k.Offset
+	if abs < 0 {
+		abs = -abs
+	}
+	c.Printf("clock        peer %.1f s %s this node (an error from %.0f s, cleared below %.0f s)\n", abs, dir, k.RaiseAt, k.ClearBelow)
+	for _, s := range k.Sources {
+		line := fmt.Sprintf("  clock src  %-12s %+.3f s, %d readings", s.Source, s.Offset, s.Samples)
+		if !s.Fresh {
+			line = fmt.Sprintf("  clock src  %-12s no reading for %d s", s.Source, int64(s.Age+0.5))
+		} else if s.Source == "channel" {
+			line += fmt.Sprintf(", round trip %.0f ms", s.RTT*1000)
+		}
+		if s.Raised {
+			line += ", DRIFT"
+		}
+		c.Println(line)
+	}
+	for _, a := range k.Alarms {
+		c.Printf("  ALARM      %s: peer clock drift, %s\n", a.ID, a.Subject)
+	}
 }
 
 func upDown(b bool) string {

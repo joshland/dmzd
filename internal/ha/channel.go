@@ -169,9 +169,25 @@ func Serve(secret []byte, self string, handlers map[[2]string]Handler, replay *R
 	return reply(status, body, req.Sig)
 }
 
+// Timing is what a signed answer tells about the peer's clock (R-HA-34): the peer stamped the answer with the whole second Stamp, between T1 (the
+// request left) and T2 (the answer arrived), both on this node's Clock. The answer is bound to the request's nonce and signature, so it cannot be a
+// replay: even an answer outside the replay window is a true reading of the peer's clock.
+type Timing struct {
+	Stamp  int64
+	T1, T2 float64
+}
+
 // PeerCall is a signed call to the peer. It fails when the peer does not answer or answers unsigned, badly signed or too late (11.10.1).
 func PeerCall(secret []byte, self string, tr Transport, method, path string, body []byte, timeout time.Duration, clock func() float64) (int, []byte, error) {
-	ts := int64(clock())
+	st, b, _, err := PeerCallTimed(secret, self, tr, method, path, body, timeout, clock)
+	return st, b, err
+}
+
+// PeerCallTimed is PeerCall that also returns the Timing of an answer whose signature verified, including one refused as too old (the error is then
+// "answer too old" and the Timing is not nil): a drifting peer is measured by the call the drift makes fail.
+func PeerCallTimed(secret []byte, self string, tr Transport, method, path string, body []byte, timeout time.Duration, clock func() float64) (int, []byte, *Timing, error) {
+	t1 := clock()
+	ts := int64(t1)
 	peer, nonce := otherRole(self), NewNonce()
 	sig := SignRequest(secret, method, path, body, ts, nonce, self, peer)
 	req := Request{Method: method, Path: path, Time: strconv.FormatInt(ts, 10), Sig: sig, Nonce: nonce, From: self, To: peer, Version: SyncVersion}
@@ -180,17 +196,19 @@ func PeerCall(secret []byte, self string, tr Transport, method, path string, bod
 	}
 	rep, err := tr.RoundTrip(req, timeout)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
+	t2 := clock()
 	rts, err := strconv.ParseInt(rep.Time, 10, 64)
 	if err != nil {
-		return 0, nil, errors.New("answer without a timestamp")
+		return 0, nil, nil, errors.New("answer without a timestamp")
 	}
 	if rep.From != peer || !hmac.Equal([]byte(rep.Sig), []byte(SignResponse(secret, rep.Status, rep.Body, rts, sig, nonce, peer))) {
-		return 0, nil, errors.New("answer with a bad signature")
+		return 0, nil, nil, errors.New("answer with a bad signature")
 	}
-	if math.Abs(clock()-float64(rts)) > ReplayWindow {
-		return 0, nil, errors.New("answer too old")
+	tm := &Timing{Stamp: rts, T1: t1, T2: t2}
+	if math.Abs(t2-float64(rts)) > ReplayWindow {
+		return 0, nil, tm, errors.New("answer too old")
 	}
-	return rep.Status, rep.Body, nil
+	return rep.Status, rep.Body, tm, nil
 }

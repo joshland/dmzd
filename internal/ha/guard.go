@@ -105,6 +105,7 @@ type Guard struct {
 	lastPull    float64
 	tbSaved     *Flaps
 	damp        *Damping
+	drift       driftObs // R-HA-34
 	limSaved    []byte
 	prevVRRP    string
 	stopping    atomic.Bool
@@ -254,14 +255,22 @@ func (g *Guard) role() string {
 }
 
 func (g *Guard) peerCall(method, p string, body []byte, timeout time.Duration) (int, []byte, error) {
+	st, b, _, err := g.peerCallTimed(method, p, body, timeout)
+	return st, b, err
+}
+
+// peerCallTimed is peerCall that records the peer's clock reading of a verified answer (R-HA-34), also when the call fails as "answer too old".
+func (g *Guard) peerCallTimed(method, p string, body []byte, timeout time.Duration) (int, []byte, *Timing, error) {
 	g.mu.Lock()
 	secret := g.secret
 	g.mu.Unlock()
-	return PeerCall(secret, g.role(), g.Sys, method, p, body, timeout, g.Clock.Now)
+	st, b, tm, err := PeerCallTimed(secret, g.role(), g.Sys, method, p, body, timeout, g.Clock.Now)
+	g.noteChannel(tm)
+	return st, b, tm, err
 }
 
 func (g *Guard) peerState() *PeerState {
-	st, body, err := g.peerCall("GET", "/state", nil, 1500*time.Millisecond)
+	st, body, _, err := g.peerCallTimed("GET", "/state", nil, 1500*time.Millisecond)
 	if err != nil || st != 200 {
 		return nil
 	}
@@ -530,6 +539,7 @@ func (g *Guard) Tick() {
 	events := append(dampEvents, m.Events...)
 	m.Events = nil
 	g.mu.Unlock()
+	events = append(events, g.driftStep(now, o.LL)...) // R-HA-34: the peer's clock; an alarm only, nothing in the machine reads it
 	for _, w := range want {
 		switch w {
 		case "sync_start":
@@ -590,6 +600,9 @@ func (g *Guard) StatusJSON(o Obs, now float64) string {
 	g.mu.Unlock()
 	if rep != nil { // flap damping and the role-change limiter (R-HA-25 rule 6, R-HA-30); absent until the first tick
 		pairs = append(pairs, kv{"damping", rep})
+	}
+	if clk := g.driftReport(); clk != nil { // R-HA-34: the peer's clock offset; absent until a reading exists
+		pairs = append(pairs, kv{"clock", clk})
 	}
 	return pyEncode(pairs)
 }

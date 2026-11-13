@@ -18,9 +18,11 @@ Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
     N10 the standby's default route (R-SW-35, Q-HA-4; rig-sa only): the BACKUP has `default via <VIP> metric 2000`, the MASTER has none
     N11 the pair at pair-protocol N and N-1, and two versions apart (R-HA-31, A-3; rig-1 only, `DMZ_PAIR_PROTOCOL` on hostb): a push inside the window goes through and
         `ha.drift` is held back; two apart it is refused with `pair protocol skew`, AL-HA-16 `version` is raised and the peer's document is unchanged
+    N11.clock the pair's clocks (R-HA-34, AL-HA-31; WRITTEN, NOT RUN): hostb's time services stop and its clock goes 5 s ahead (`date -s`), both doctors raise
+        `ha.clock.peer` as a defect (hosta: ahead, hostb: behind), then hostb sets it back and the finding clears
 
 Block ids: gate0 sw0 fixture apply sw1 haup clients dnsup settle n1 n2-pre n2-lease n2-mid n2-renew n2-hash n3-static n3-dup n3-check n4-pre n4-probe n4-fail n4-after n4-back
-n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 n10 n11-iface n11-up n11-link n11-baseline n11-win-set n11-win-push n11-skew-set n11-skew-push n11-end final.
+n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 n10 n11-iface n11-up n11-link n11-baseline n11-win-set n11-win-push n11-skew-set n11-skew-push n11-clock-set n11-clock-check n11-clock-restore n11-end final.
 `only N: n2-pre n2-lease` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig: tests/test_rig_suite.py (PhaseN).
 """
 import json
@@ -1208,6 +1210,68 @@ def n11_skew_push(ctx):
         t.rec("N11.skew.unchanged", "PASS" if before and dg == before else "FAIL", f"hostb's shared digest {str(dg)[:12]} is what it was before the push {str(before)[:12]}: the peer's document is unchanged")
 
 
+N11_SKEW = 5                                           # seconds hostb's clock is set ahead: inside the 10 s replay window (the signed calls keep working), over the 2 s alarm threshold (R-HA-34)
+
+
+def n11_clock_findings(ctx):
+    """This node's doctor findings for the pair clock: the doctor's own reading of the peer (`ha.clock.peer`, over the admin overlay's pair-facts) and the guard's (`ha.clock`)."""
+    rc, out = ctx.dut.dmzctl(["doctor", "--json"])
+    _, fs = doctor_findings(out)
+    return [f for f in fs if str(f.get("check", "")).startswith("ha.clock")]
+
+
+def n11_clock_set(ctx):
+    """R-HA-34: hostb's clock is set N11_SKEW s ahead with `date -s`, with every time service stopped so nothing steps it back (WRITTEN, NOT RUN). hosta idles."""
+    t, me = ctx.t, ctx.node
+    if me != "hostb":
+        return
+    L.sh("systemctl stop chronyd chrony systemd-timesyncd 2>/dev/null; timedatectl set-ntp false 2>/dev/null; true")
+    rc, out = L.sh(f'date -s "{N11_SKEW} seconds"')
+    W.kv_put(ctx, "n11.clock.skewed", "1" if rc == 0 else "0")
+    t.rec("N11.clock.set", "PASS" if rc == 0 else "FAIL", f"R-HA-34 hostb: time services stopped, clock set {N11_SKEW} s ahead rc={rc}: {out[-120:]}")
+
+
+def n11_clock_check(ctx):
+    """Both nodes' doctors report the drift as an error with AL-HA-31: hosta sees the peer ahead, hostb behind; the frames and calls still work (inside the window)."""
+    t, me = ctx.t, ctx.node
+    if W.kv_get(ctx, "n11.clock.skewed", 60) != "1":
+        t.rec("N11.clock.error", "FAIL", f"{me}: hostb did not skew its clock")
+        return
+    want = -1 if me == "hostb" else 1
+
+    def raised():
+        fs = n11_clock_findings(ctx)
+        hit = [f for f in fs if f.get("alert") == "AL-HA-31" and f.get("level") == "defect"]
+        return bool(hit), hit
+    ok, hit = L.eventually(raised, within=30, every=3)
+    t.rec("N11.clock.error", "PASS" if ok else "FAIL",
+          f"R-HA-34, AL-HA-31 {me}: doctor raises the peer clock drift as a defect within 30 s of a {N11_SKEW} s skew: {[(f.get('check'), f.get('text', '')[:100]) for f in (hit or [])]}")
+    text = " ".join(f.get("text", "") for f in hit or [])
+    sign_ok = ("ahead of" in text) if want > 0 else ("behind" in text)
+    t.rec("N11.clock.sign", "PASS" if ok and sign_ok else "FAIL", f"R-HA-34 {me}: the finding says the peer is {'ahead' if want > 0 else 'behind'}: {text[:140]}")
+    rc, st = L.sh("dmzctl ha status")
+    t.rec("N11.clock.status", "PASS" if rc == 0 else "FAIL", f"R-HA-34 {me}: `dmzctl ha status` still runs under the skew (a guard, where one runs, shows `clock` and the offset): {st[-200:]}")
+
+
+def n11_clock_restore(ctx):
+    """hostb gives the seconds back and starts its time services; the finding clears on hosta's next doctor (no hysteresis for the doctor's single reading)."""
+    t, me = ctx.t, ctx.node
+    if me == "hostb":
+        rc, out = L.sh(f'date -s "{N11_SKEW} seconds ago"; timedatectl set-ntp true 2>/dev/null; systemctl start chronyd 2>/dev/null || systemctl start chrony 2>/dev/null || systemctl start systemd-timesyncd 2>/dev/null; true')
+        W.kv_put(ctx, "n11.clock.restored", "1")
+        t.rec("N11.clock.restore", "PASS", f"R-HA-34 hostb: the {N11_SKEW} s taken back, time services started: {out[-120:]}")
+        return
+    if W.kv_get(ctx, "n11.clock.restored", 90) != "1":
+        t.rec("N11.clock.cleared", "FAIL", "hosta: hostb did not report its clock restored")
+        return
+
+    def clear():
+        fs = n11_clock_findings(ctx)
+        return bool(fs) and not any(f.get("alert") == "AL-HA-31" for f in fs), fs
+    ok, fs = L.eventually(clear, within=60, every=5)
+    t.rec("N11.clock.cleared", "PASS" if ok else "FAIL", f"R-HA-34 hosta: the drift finding is gone once the clocks agree: {[(f.get('check'), f.get('level'), f.get('text', '')[:80]) for f in (fs or [])]}")
+
+
 def n11_end(ctx):
     """Both nodes: no daemon, no overlay, the pair's base config again, no token or key left."""
     t, d = ctx.t, ctx.dut
@@ -1305,6 +1369,9 @@ def blocks(sa=None):
         G("n11-win-push", pair(rig1(n11_win_push)), 600),
         G("n11-skew-set", pair(rig1(n11_skewed)), 900),
         G("n11-skew-push", pair(rig1(n11_skew_push)), 300),
+        G("n11-clock-set", pair(rig1(n11_clock_set)), 120),
+        G("n11-clock-check", pair(rig1(n11_clock_check)), 240),
+        G("n11-clock-restore", pair(rig1(n11_clock_restore)), 240),
         G("n11-end", pair(rig1(n11_end)), 900),
         G("final", {"hosta": d_end, "hostb": d_end, "cli1": c_end}, 120),
     ]

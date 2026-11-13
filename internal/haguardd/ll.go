@@ -182,7 +182,7 @@ func (s *llPaths) Probe() []ha.LLState {
 	out := make([]ha.LLState, 0, len(paths))
 	for _, l := range paths {
 		v := l.p.Verdict()
-		st := ha.LLState{Iface: l.iface, Up: v.Up, PeerLL: v.PeerLL, Drops: v.Drops, Reason: v.Reason, Pin: string(l.p.PinState())}
+		st := ha.LLState{Iface: l.iface, Up: v.Up, PeerLL: v.PeerLL, Drops: v.Drops, Reason: v.Reason, Pin: string(l.p.PinState()), Drift: l.p.Drift()}
 		if !v.LastSeen.IsZero() {
 			st.LastSeen = float64(v.LastSeen.UnixNano()) / 1e9
 		}
