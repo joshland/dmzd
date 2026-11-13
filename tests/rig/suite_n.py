@@ -294,11 +294,10 @@ def n_apply(ctx):
     with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
         fh.write(B.SECRET + "\n")
     os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
-    if SA:
-        os.makedirs(os.path.dirname(rigcfg.SYNC_KEY_FILE), mode=0o700, exist_ok=True)  # R-SEC-41
-        with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
-            fh.write(rigcfg.SYNC_KEY + "\n")
-        os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
+    os.makedirs(os.path.dirname(rigcfg.SYNC_KEY_FILE), mode=0o700, exist_ok=True)  # R-SEC-41
+    with open(rigcfg.SYNC_KEY_FILE, "w") as fh:            # Q-HA-27: every schema 2 pair has the key (R-VAL-441)
+        fh.write(rigcfg.SYNC_KEY + "\n")
+    os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
     macs = ctx.data["macs"] = {n: L.nic_mac(n) for n in ("ens18", "ens19", "ens20")}
     ctx.data["base"] = rigcfg.n_pair(ctx.node, macs, shared=SA)
     rc, out = d.apply(ctx.data["base"], "apply")

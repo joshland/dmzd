@@ -192,7 +192,12 @@ def d_recover(ctx):
     ok, secs = nudge_until(lambda: (lambda tr: tr and tr["synced"] and not tr["local"])(tracking_now()), 150)
     t.rec("TM1.recover", "PASS" if ok else "FAIL", f"{me}: synchronised again {secs:.0f}s after the coordinator is back")
     ctx.dut.time_settled = True
-    _, fin, alerts = doctor_of(ctx)
+    def cleared():
+        _, f, a = doctor_of(ctx)
+        ctx.data["tm.cleared"] = (f, a)
+        return bool(f and f.get("level") == "ok" and not a)
+    nudge_until(cleared, 90, every=8)             # the finding clears once chrony's reach register shows an answer
+    fin, alerts = ctx.data.get("tm.cleared") or (None, [])
     t.rec("TM1.cleared", "PASS" if fin and fin.get("level") == "ok" and not alerts else "FAIL", f"R-TIME-13 {me}: AL-TIME-1 is gone: {fin and fin.get('level')} {len(alerts)}")
 
 
