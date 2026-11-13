@@ -18,7 +18,7 @@ that locks to the first CPE MAC, an ONT with a MAC binding, a provider router in
 MAC, one address and no HA signalling.
 
 **Non-goals.** No effect on single nodes or on HA with a static WAN VIP (R-SW-12). No IPv6 on the shared WAN in schema 1 (DHCPv6/PD is open, see [ipv6.md](ipv6.md)); a 6in4
-tunnel on top of the DHCP address is built in schema 2 (11.13 item 3). HA with a `bird` WAN is a separate item (11.13; refused in schema 2, [ha.md](ha.md) R-HA-22).
+tunnel on top of the DHCP address is built in schema 2 (11.13 item 3). HA with a `bird` WAN is a separate item (11.13; accepted in schema 2 but never rig-tested, [ha.md](ha.md) R-HA-22).
 
 ## 11.1 Config
 
@@ -613,7 +613,7 @@ What ran on the rig (phase W, SW0 to SW12, runs 113 and 114, 2026-10-26): both n
 not run: reboot variants of SW6 and SW7 (service restarts and kills only), a cross-host run, IPv6, real ISP gear, the standby's own route to the internet, and the teardown back to a
 non-shared node. dmzd runs the same phase (`tests/rig/suite_w.py`, SW0 to SW13).
 
-1. **HA with a bird WAN**: never run on the rig; refused in schema 2 ([ha.md](ha.md) R-HA-22), accepted in schema 1 for parity.
+1. **HA with a bird WAN**: never run on the rig and unvetted; accepted in schema 2 ([ha.md](ha.md) R-HA-22, Q-HA-24), refused in schema 1 like all HA.
 2. **A standby has no route to the internet** for its own NTP, updates or resolver: decided (Q-HA-4), built for schema 2 as R-SW-35 (rig N10); what is not proven is the internet-through-the-active-node scenario ([ha.md](ha.md) R-HA-23).
 3. **DHCPv6 / prefix delegation on a shared WAN** and **IPv6 on the shared WAN in general** (static, SLAAC): refused; the DUID and IA state would need the same copy-to-standby treatment
    as the v4 lease (design open). A 6in4 tunnel on the DHCP address is built in schema 2 (R-SW-1).

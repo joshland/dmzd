@@ -82,8 +82,9 @@ func TestHALink_QHA9_Overlay(t *testing.T) {
 	}
 }
 
-// R-HA-22, Q-HA-2: HA with a bird WAN is refused in a schema 2 document; the formula's schema 1 reference (golden gateway-bird-ha) stays valid.
-func TestHA_RHA22_QHA2_BirdWanRefusedInV2(t *testing.T) {
+// R-HA-22, Q-HA-24: HA with a bird WAN is accepted in a schema 2 document (the reference gateway-bird-ha is schema 2); the same document without
+// schema_version is refused as any schema 1 HA document (R-HA-32). Bird is unvetted and the pair has no rig proof.
+func TestHA_RHA22_QHA24_BirdWanAcceptedInV2(t *testing.T) {
 	b, err := os.ReadFile("../../reference/examples/gateway-bird-ha.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -92,15 +93,17 @@ func TestHA_RHA22_QHA2_BirdWanRefusedInV2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if errs := Validate(doc); len(errs) != 0 {
-		t.Fatalf("the schema 1 reference is refused: %v", errs)
+	if !strings.Contains(string(b), "\nschema_version: 2\n") {
+		t.Fatal("the bird HA reference is not a schema 2 document")
 	}
-	doc2, err := config.Parse(append(append([]byte{}, b...), []byte("\nschema_version: 2\n")...))
+	if errs := Validate(doc); len(errs) != 0 {
+		t.Fatalf("the schema 2 bird-WAN HA reference is refused: %v", errs)
+	}
+	v1, err := config.Parse([]byte(strings.Replace(string(b), "\nschema_version: 2\n", "\n", 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := strings.Join(Validate(doc2), "; ")
-	if !strings.Contains(got, "wan.mode: HA with a bird WAN is not supported yet") {
-		t.Fatalf("a schema 2 HA bird WAN is accepted: %q", got)
+	if got := Validate(v1); len(got) != 1 || got[0] != haSchemaMsg {
+		t.Fatalf("the schema 1 form is not refused with the Q-HA-23 message: %v", got)
 	}
 }

@@ -84,7 +84,7 @@ precisely: validation and the rendered files are pinned by golden `gateway-bird-
 (TEST-PLAN J1, J2 not built; L-ha says bird gating is not run; [shared-wan.md](shared-wan.md) 11.13 item 1). The HA gating of
 VPN bird sessions (golden `gateway-ha-vpn`) has not run on the rig either: C.K10 is a single node.
 
-Note to R-BGP-9: in a **schema 2** document HA with `wan.mode: bird` is refused (R-HA-22, ha.md; DEVIATIONS Q-HA-2) until a rig run passes; schema 1 still accepts it, so golden `gateway-bird-ha` stands.
+Note to R-BGP-9: HA with `wan.mode: bird` is accepted in schema 2 (R-HA-22, Q-HA-24) and refused in schema 1 like all HA (R-HA-32); golden `gateway-bird-ha` is a schema 2 document. Bird stays untested and unvetted (owner, 2026-11-13); it will be implemented later.
 
 **R-BGP-10** (not built; docs/design/bird-routing.md for the routing work of Q-FEAT-5, no BIRD/OSPF in the November 2026 rig campaign) BGP and OSPFv3 over IPv6 for `mode: bird` zones and site peers, with per-family prefix filters (was R-3.8). The include has an `ipv4` channel only.
 

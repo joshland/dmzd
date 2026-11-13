@@ -27,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-13 | [Q-HA-24](decision/Q-HA-24.md) | HA with a bird WAN: lift the schema 2 refusal and move the reference to schema 2 | "bird remains untested ad unvetted, it must be moved to schema-2, and we will eventually implement it". The refusal is lifted, schema 1 HA has no exception, `gateway-bird-ha` is schema 2 (1.34.15). |
 | 2026-11-12 | [Q-HA-23](decision/Q-HA-23.md) | Link-local for every HA pair: what signs a classic pair's hello, who runs its guard, what do schema 1 documents do? | A (a VIP pair gets the sync key; the guard runs in every pair) and Y (schema 1 HA is refused; the six HA examples move to schema 2). Work: A-2 first, then S-7 step 2 and the golden update. |
 | 2026-11-12 | [Q-HA-22](decision/Q-HA-22.md) | How does a classic VIP pair pair its nodes, and what is rendered before it has? | Use IPv6 link-local for VIP-HA and shared-HA both and remove the division: no `v4` mode, one pairing and overlay path. Spec change and golden updates follow (S-7, R-SW-43). |
 | 2026-11-12 | [Q-API-1](decision/Q-API-1.md) | How does a remote client reach the API when no firewall rule admits the listener? | A, for now: an `api` service in `lan_to_local` only, rendered when listed, off by default (no golden changes). B (SSH transport) later. |

@@ -12,7 +12,7 @@ import (
 // files in the owned set (R-DNS-24, R-OVL-2), the held site-to-site peer (R-HA-20) and the standby default route of a shared-WAN node (R-SW-35).
 // A schema 1 render of the same documents has none of them; the golden harness pins the bytes, this test names the properties.
 func TestHA_RHA32_QHA23_ExamplesRenderSchema2(t *testing.T) {
-	for _, ex := range []string{"gateway-ha-6in4", "gateway-ha-vpn", "gateway-ha-shared-wan", "gateway-ha-shared-wan-lab", "gateway-ha-shared-wan-secondary"} {
+	for _, ex := range []string{"gateway-ha-6in4", "gateway-ha-vpn", "gateway-ha-shared-wan", "gateway-ha-shared-wan-lab", "gateway-ha-shared-wan-secondary", "gateway-bird-ha"} {
 		t.Run(ex, func(t *testing.T) {
 			p := renderExample(t, ex)
 			for _, want := range []string{"/etc/dmz/leased.json", "/etc/systemd/network/*-dmz-wgha.netdev", "/etc/systemd/network/*-dmz-wgadm-*.netdev"} {

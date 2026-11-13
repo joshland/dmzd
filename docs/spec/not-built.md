@@ -48,7 +48,7 @@ not built are marked "(not built)" in their own files and listed here only by re
 | Item | Old reference | Note |
 |---|---|---|
 | The 11.13 list: cross-host and reboot runs, real ISP gear, teardown from shared mode, guard hardening, configuration sync | 11.13 | open items; the rig runs that did not happen are listed there |
-| HA with a bird WAN on the rig | (no rig run) | rendered and unit-tested, never run on the rig |
+| HA with a bird WAN on the rig | (no rig run) | rendered and unit-tested, never run on the rig; accepted in schema 2 (R-HA-22, Q-HA-24); bird stays untested and unvetted, to be implemented later (owner, 2026-11-13) |
 | `warm`/`cold` standby, PPPoE, a 100 ms heartbeat, a static single-ip address | earlier drafts | dropped or not built |
 
 ## DNS

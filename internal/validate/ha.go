@@ -12,10 +12,10 @@ import (
 func (r *run) v2() bool { n, _ := get(r.cfg, "schema_version").(int64); return n == 2 }
 
 // checkHASchema is R-HA-32 (Q-HA-23): HA is a schema 2 feature. It speaks only when nothing else is wrong (Validate calls it last), so a schema 1 HA document that
-// is also broken keeps the error list it always had (reference/golden_errors) and a valid one is told to move. The one schema 1 HA document still
-// accepted is the bird-WAN reference (golden gateway-bird-ha), which R-HA-22 keeps valid in schema 1 because schema 2 refuses it.
+// is also broken keeps the error list it always had (reference/golden_errors) and a valid one is told to move. No exception: a bird WAN is accepted
+// in schema 2 since Q-HA-24 (R-HA-22), so the bird reference moved too.
 func (r *run) checkHASchema() []string {
-	if r.haOn && !r.v2() && !isStr(r.wanMode, "bird") {
+	if r.haOn && !r.v2() {
 		return []string{"ha.enabled: a schema 1 document cannot enable HA: move it to schema_version: 2 (Q-HA-23)"}
 	}
 	return nil
@@ -98,11 +98,7 @@ func (r *run) checkHA() {
 		if truthy(get(vip, "wan")) {
 			r.err("ha.vip.wan", "not used when wan.mode is 'bird'")
 		}
-		// R-HA-22, Q-HA-2, Q-SCOPE-1: HA with a bird WAN has never run on the rig (the gate only holds the dmz_* sessions, the operator's own WAN sessions announce from both
-		// nodes), so a schema 2 document is refused; schema 1 is the formula's reference (golden gateway-bird-ha) and stays accepted until a rig run passes.
-		if r.v2() {
-			r.err("wan.mode", "HA with a bird WAN is not supported yet: it has never been rig-tested (Q-HA-2), use a static WAN or ha.wan.shared")
-		}
+		// R-HA-22, Q-HA-24: HA with a bird WAN is accepted in schema 2; it is rendered and unit-tested only, never rig-tested, and bird stays unvetted.
 	case r.haShared:
 	default:
 		if r.wanDHCP {

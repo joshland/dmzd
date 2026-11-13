@@ -255,11 +255,13 @@
   },
   "owned_globs": [
     "/etc/bird/dmz-example.conf",
+    "/etc/bird/dmz-routing.conf",
     "/etc/bird/dmz-vpn.conf",
     "/etc/conntrackd/conntrackd.conf",
     "/etc/dmz/dns-client.lua",
     "/etc/dmz/dns-overrides.lua",
     "/etc/dmz/he-update.json",
+    "/etc/dmz/leased.json",
     "/etc/dmz/nftables.hold",
     "/etc/dmz/nftables.nft",
     "/etc/dmz/vpn/*.json",
@@ -274,16 +276,23 @@
     "/etc/systemd/journald@dmz-dns.conf",
     "/etc/systemd/network/*-dmz-*",
     "/etc/systemd/network/*-dmz-vh-*.network",
+    "/etc/systemd/network/*-dmz-wgadm-*.netdev",
+    "/etc/systemd/network/*-dmz-wgadm-*.network",
+    "/etc/systemd/network/*-dmz-wgha.netdev",
+    "/etc/systemd/network/*-dmz-wgha.network",
     "/etc/systemd/system/bird.service.d/dmz-ha.conf",
     "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf",
+    "/etc/systemd/system/dmz-dnsnames.service",
     "/etc/systemd/system/dmz-he-update.service",
     "/etc/systemd/system/dmz-he-update.timer",
     "/etc/systemd/system/dmz-nic-tune.service",
     "/etc/systemd/system/dnsdist.service.d/dmz-logns.conf",
+    "/etc/systemd/system/dnsdist.service.d/dmz-names.conf",
     "/etc/systemd/system/keepalived.service.d/dmz-*.conf",
     "/etc/systemd/system/knot-resolver.service.d/dmz-*.conf",
     "/etc/systemd/system/nftables.service.d/dmz.conf",
-    "/usr/lib/dmz/ha/*"
+    "/usr/lib/dmz/ha/*",
+    "/usr/share/kea/scripts/kea-leaselink"
   ],
   "packages": [
     "bird",
@@ -337,6 +346,12 @@
       "enabled": true,
       "name": "knot-resolver.service",
       "state": "started"
+    },
+    {
+      "component": "dns",
+      "enabled": false,
+      "name": "dmz-dnsnames.service",
+      "state": "stopped"
     },
     {
       "component": "ha",

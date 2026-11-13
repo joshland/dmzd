@@ -703,9 +703,7 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 		}
 		ha.set("preempt", s.askYN("  preempt: primary takes VIPs back after recovery", validate.Truthy(mgetd(ph, "preempt", role == "primary"))))
 		cfg.set("ha", ha.m)
-		if mode != "bird" { // R-HA-32, Q-HA-23: HA is a schema 2 feature (a bird WAN, refused in schema 2, is the one exception)
-			cfg.set("schema_version", int64(2))
-		}
+		cfg.set("schema_version", int64(2)) // R-HA-32, Q-HA-23: HA is a schema 2 feature, with a bird WAN too (R-HA-22, Q-HA-24)
 	} else if s.purgeHA || len(ph.Keys()) == 0 {
 		cfg.drop("ha")
 	} else {

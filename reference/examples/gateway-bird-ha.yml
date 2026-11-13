@@ -1,5 +1,6 @@
 # HA pair (this is the primary) with a bird WAN and a bird LAN: no WAN VIP, each node keeps its own WAN address, bird announces on the
 # active node only (VRRP gates it: /usr/lib/dmz/ha/bird-gate.sh). Untested on the rig (docs/TODO.md: HA with a bird WAN); the golden pins what is rendered.
+schema_version: 2
 hostname: fw-a
 wan:
   match: {mac: "aa:bb:cc:dd:ee:01"}
