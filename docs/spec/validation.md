@@ -80,7 +80,7 @@ or host mask after `/` (`10.0.0.1/255.255.0.0` is `/16`; `/08` is `/8`).
 | (top level) | `hostname links wan lan ha bird firewall monitor performance vpn dns schema_version admin ipv6_pd sysctl routes routing` | 3.1, first | entry-top |
 | `wan` | `match link name mode address gateway dns secondary ipv6 dhcp_servers` | 3.1 | entry-top |
 | `lan` | `match link name mode address domain dhcp dns secondary to_wan to_local ipv6` | 3.1 (per zone on the multi-LAN path) | entry-top |
-| `ha` | `enabled role interface peer vip vrid auth_pass_file preempt wan peer_lan witness takeback sync_port sync_key_file link peer_key` | 3.1 | entry-top |
+| `ha` | `enabled role interface peer vip vrid auth_pass_file preempt wan peer_lan witness takeback sync_port sync_key_file link peer_key damping` | 3.1 | entry-top |
 | `wan.ipv6` | `mode address gateway tunnel` | 3.5 | wan6-static-bad |
 | `wan.ipv6.tunnel` | `type server_ipv4 client_ipv6 server_ipv6 local_ipv4 mtu ttl update` | 3.5 (mode tunnel; not-a-mapping is R-VAL-92) | wan6-tunnel-bad |
 | `wan.ipv6.tunnel.update` | `tunnel_id username password_file url` | 3.5 | wan6-tunnel-bad, wan6-tunnel-parse |

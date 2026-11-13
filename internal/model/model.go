@@ -296,6 +296,8 @@ type Ha struct {
 	LinkMode *HaLink `json:"link_mode,omitempty"` // nil when ha.link is absent (mode v4)
 	// PeerKey is ha.peer_key (Q-HA-10): the peer's pair public key, a pre-seeded pin. "" when absent.
 	PeerKey string `json:"peer_key,omitempty"`
+	// Damping is ha.damping (R-HA-25, R-HA-30; schema v2): the guard's flap-damping and role-limit parameters; nil when absent (the defaults).
+	Damping *HaDamping `json:"-"`
 	// Overlay is the WireGuard overlay over the link-local link (Q-HA-9 layers 2 and 3); nil unless mode linklocal.
 	Overlay *LinkOverlay `json:"overlay,omitempty"`
 }

@@ -74,6 +74,8 @@ LEASE=@@paths_DHCPCD_LEASE_DIR@@/@@w@@.lease
 GARP=@@paths_HA_GARP_FILE@@
 ACK=@@paths_HA_ACK_FILE@@
 PIVOT=@@paths_HA_PIVOT_FILE@@
+MIN=@@pivot_min@@
+LAST=$RUN/wan.pivot.at
 BURSTPID=$RUN/ha.burst.pid
 DHCPCD="@@paths_DHCPCD_BIN@@ -f @@paths_DHCPCD_CONF@@"
 STATE="${1:-}"
@@ -91,6 +93,22 @@ quiet_arp() {
         [ -e /sys/class/net/$d ] || continue
         sysctl -qw net.ipv4.conf.$d.arp_ignore=1 net.ipv4.conf.$d.arp_announce=2 net.ipv4.conf.$d.arp_filter=1 2>/dev/null
     done
+}
+
+# R-HA-25 rule 8: a minimum interval between two pivots (MIN seconds, 0 = none). A pivot that comes sooner after the end of the last one waits out the rest and then
+# acts on the keepalived state of that moment (notify.sh has written it), so a flap costs one pivot to the state it settled in. STOP is never replaced.
+pace() {
+    [ "$MIN" -gt 0 ] 2>/dev/null || return 0
+    [ -r $LAST ] || return 0
+    wait=$(awk -v l="$(cat $LAST)" -v m="$MIN" -v n="$(now)" 'BEGIN { d = l + m - n; if (d < 0) d = 0; if (d > m) d = m; printf "%.2f", d }')
+    [ "$wait" != 0.00 ] || return 0
+    log "pivot rate limit: the last pivot ended less than ${MIN}s ago, waiting ${wait}s and acting on the state then"
+    sleep "$wait"
+    case "$STATE" in
+    MASTER|BACKUP|FAULT)
+        cur=$(cat @@paths_HA_STATE_FILE@@ 2>/dev/null)
+        case "$cur" in MASTER|BACKUP|FAULT) STATE=$cur ;; esac ;;
+    esac
 }
 
 @@announce@@# the pivot record: key=value lines for dmzctl ha status; the journal line has the same fields (SPEC 9.9.7)
@@ -195,11 +213,13 @@ quiet_arp $UNDER                             # every state: the standby's underl
 if [ "$STATE" = _burst ]; then burst "$2" "$3"; exit 0; fi
 exec 9>$RUN/wan.lock
 flock 9
+pace
 case "$STATE" in
 MASTER) up ;;
 BACKUP|FAULT|STOP) down ;;
 *) echo "usage: wan.sh MASTER|BACKUP|FAULT|STOP" >&2; exit 2 ;;
 esac
+now > $LAST.$$ && mv -f $LAST.$$ $LAST
 exit 0
 `
 
@@ -207,6 +227,37 @@ const sharedwan_guard_unit = `# dmzd (SPEC 9.9.3): the HA guard of a shared WAN 
 # reads it, R-SW-5) and keepalived is started after it.
 [Unit]
 Description=dmz HA guard (hold file, sync channel, takeback) for the shared WAN port
+Before=keepalived.service
+After=network.target systemd-networkd.service
+
+[Service]
+Type=notify
+ExecStartPre=/usr/bin/mkdir -p /run/dmz
+ExecStart=@@GUARD_BIN@@
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+ProtectHome=yes
+LockPersonality=yes
+NoNewPrivileges=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
+`
+
+const vip_guard_unit = `# dmzd (Q-HA-18, R-HA-33): the HA guard of a VIP pair. It starts first (the hold file says 1 before keepalived
+# reads it) and keepalived is started after it.
+[Unit]
+Description=dmz HA guard (hold file, sync channel, takeback) for a VIP pair
 Before=keepalived.service
 After=network.target systemd-networkd.service
 

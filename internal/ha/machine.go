@@ -113,6 +113,10 @@ type Obs struct {
 	LeaseDone   bool
 	Kea         string
 	LL          []LLState // link-local paths (Q-HA-9, R-SW-36); nil unless ha.link.mode is linklocal
+	// Overlay and WAN are the overlay's inner peer address and the WAN gateway answering (R-HA-25 classes overlay and wan); nil when not observed. They are
+	// evidence about those paths only: no decision about the peer's life reads them (an overlay that is silent means unreachable, never dead, R-HA-33).
+	Overlay *bool
+	WAN     *bool
 }
 
 // haUp is the v4 HA link: keepalived's VRRP adverts travel on it, so a node may be released (go active when the peer is gone) only while it works.

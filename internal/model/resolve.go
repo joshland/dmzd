@@ -420,6 +420,7 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 			ha.SyncKeyFile = str(get(h, "sync_key_file"))
 		}
 	}
+	ha.Damping = resolveHaDamping(h)
 	lan.Vip = &ha.VipLan
 	if wan.IPv6 != nil && wan.IPv6.Mode == "tunnel" && wan.IPv6.Tunnel.Local == nil && ha.VipWan != nil {
 		a := ha.VipWan.Addr

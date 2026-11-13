@@ -42,6 +42,7 @@ const (
 	HAMaintFile   = "/run/dmz/ha.maint"              // keepalived track_file; 0 = normal, 1 = demote this node
 	// HA with a shared WAN port
 	HAHoldFile     = "/run/dmz/ha.hold"       // track_file owned by dmz-ha-guard: 1 = this node stays in FAULT
+	HAWanFile      = "/run/dmz/ha.wan"        // track_file owned by dmz-ha-guard in a VIP pair: 1 = the WAN gateway is not trusted up (damped), 0 = trusted (R-HA-25)
 	HAGuardFile    = "/run/dmz/ha.guard"      // the guard's status, JSON
 	HAGuardSocket  = "/run/dmz/ha-guard.sock" // local control socket of the guard
 	HAGarpFile     = "/run/dmz/ha.garp"

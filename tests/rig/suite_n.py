@@ -21,8 +21,13 @@ Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
     N11.clock the pair's clocks (R-HA-34, AL-HA-31; WRITTEN, NOT RUN): hostb's time services stop and its clock goes 5 s ahead (`date -s`), both doctors raise
         `ha.clock.peer` as a defect (hosta: ahead, hostb: behind), then hostb sets it back and the finding clears
 
+    N12 the guard in a VIP pair (R-HA-33, R-HA-25, R-HA-30; rig-1 only; written, not yet run): with `ha.sync_key_file` the guard runs and keepalived tracks its hold file;
+        the standby's HA link flaps 2 s down, 2 s up six times: at most one role change on both nodes together, the damper holds the link (AL-HA-25), a real down is at once
+    N13 the Kea takeover gate (Q-HA-14 option (a), R-HA-33; rig-1 only; written, not yet run; the phase the spec calls L8): the guard runs with DMZ_KEA_GATE=default, only UDP 51910
+        is cut, cli1 discovers eight times and exactly one DHCP server answers. The result decides the gate commands (`haguardd.DefaultKeaGateCommands`)
+
 Block ids: gate0 sw0 fixture apply sw1 haup clients dnsup settle n1 n2-pre n2-lease n2-mid n2-renew n2-hash n3-static n3-dup n3-check n4-pre n4-probe n4-fail n4-after n4-back
-n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 n10 n11-iface n11-up n11-link n11-baseline n11-win-set n11-win-push n11-skew-set n11-skew-push n11-clock-set n11-clock-check n11-clock-restore n11-end final.
+n4-stop n4-hash n5-kea n5-dmzd n5-kill n6-lease n6-stop n6-resolve n6-start n7-prep n7-wan n7-snat n7-dut n7-clean n8-key n8-auth n8-run n8-clean n9 n10 n11-iface n11-up n11-link n11-baseline n11-win-set n11-win-push n11-skew-set n11-skew-push n11-clock-set n11-clock-check n11-clock-restore n11-end n12-guard n12-flap n12-check n12-end n13-on n13-probe n13-end final.
 `only N: n2-pre n2-lease` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig: tests/test_rig_suite.py (PhaseN).
 """
 import json
@@ -1283,6 +1288,139 @@ def n11_end(ctx):
     t.rec("N11.restored", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"{ctx.node}: the pair's base config is back and a further apply changes nothing (changed={m.group(1) if m else '?'})")
 
 
+# ------------------------------------------------------------------ N12, N13: the guard in a VIP pair (R-HA-33, R-HA-25, R-HA-30, Q-HA-14; written, not yet run)
+N12_FLAPS = 6                                          # down 2 s, up 2 s, this many times (R-HA-25 rig: `ip link set down/up` at 2 s)
+HA_IF_N = "ens20"                                         # ha.interface of the vip pair (rigcfg.ha)
+N13_PORT = 51910                                       # the overlay's WireGuard port (R-OVL-2): cutting only it leaves every native path up
+N13_DROPIN = "/etc/systemd/system/dmz-ha-guard.service.d/n13.conf"
+N13_NFT = "table inet n13 { chain c { type filter hook input priority -10; policy accept; udp dport %d drop; udp sport %d drop; } }"
+
+
+def role_changes(history_text):
+    """The number of role changes in /run/dmz/ha.history (R-HA-29 lines): this node entering or leaving MASTER. Unreadable lines are not counted."""
+    n = 0
+    for ln in (history_text or "").splitlines():
+        try:
+            j = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(j, dict) and j.get("ev") == "role" and (j.get("from") == "MASTER") != (j.get("to") == "MASTER"):
+            n += 1
+    return n
+
+
+def damp_path(doc, name):
+    """The `damping.paths` entry called `name` of the guard status JSON; None when absent (R-HA-25 rule 6)."""
+    d = (doc or {}).get("damping") or {}
+    for p in d.get("paths") or []:
+        if isinstance(p, dict) and p.get("path") == name:
+            return p
+    return None
+
+
+def kea_offers(servers):
+    """(ok, detail) for N13: exactly one distinct DHCP server answered the discovers (Q-HA-14 option (a): never two, never none)."""
+    got = sorted({x for x in servers if x})
+    return len(got) == 1, f"servers that offered: {got or 'none'}"
+
+
+def n12_cfg(base):
+    """The pair's config with ha.sync_key_file: the key is what makes dmzd render and start the guard of a VIP pair (R-HA-33)."""
+    import copy
+    cfg = copy.deepcopy(base)
+    cfg["ha"]["sync_key_file"] = rigcfg.SYNC_KEY_FILE
+    return cfg
+
+
+def n12_guard(ctx):
+    """Both nodes: the sync key, the apply with ha.sync_key_file, then the guard runs, releases the node (hold file 0) and keepalived tracks the hold file."""
+    t, d, me = ctx.t, ctx.dut, ctx.node
+    os.makedirs(os.path.dirname(rigcfg.SYNC_KEY_FILE), mode=0o700, exist_ok=True)       # R-SEC-41
+    with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
+        fh.write(rigcfg.SYNC_KEY + "\n")
+    os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
+    rc, out = d.apply(n12_cfg(ctx.data["base"]), "N12.guard")
+    up = rc == 0 and L.eventually(lambda: W.svc(W.GUARD) and L.sh("cat /run/dmz/ha.hold")[1].strip() == "0", within=90, every=3)
+    track = "track_file dmz_hold" in L.sh("cat /etc/keepalived/keepalived.conf")[1]
+    t.rec("N12.guard", "PASS" if rc == 0 and up and track else "FAIL",
+          f"R-HA-33 {me}: apply rc={rc}, {W.GUARD} active and the hold file released={bool(up)}, keepalived tracks dmz_hold={track}: {out[-160:] if rc else ''}")
+
+
+def n12_flap(ctx):
+    """The standby's HA link goes down 2 s and up 2 s, N12_FLAPS times: at most one role change on either node (R-HA-30's rig assertion), the guard's damper
+    holds the link (AL-HA-25) while it is raw up, and a real down during the suppression is still acted on at once (R-HA-25 rule 1)."""
+    t, me = ctx.t, ctx.node
+    before = role_changes(L.sh("cat /run/dmz/ha.history 2>/dev/null")[1])
+    W.kv_put(ctx, f"n12.before.{me}", str(before))
+    if me == "hostb":
+        for _ in range(N12_FLAPS):
+            L.sh(f"ip link set {HA_IF_N} down; sleep 2; ip link set {HA_IF_N} up; sleep 2")
+        doc = W.guard_doc()
+        p = damp_path(doc, "ha_link")
+        alarms = json.dumps((doc.get("damping") or {}).get("alarms") or [])
+        t.rec("N12.damped", "PASS" if p and p.get("flapping") and "AL-HA-25" in alarms else "FAIL",
+              f"R-HA-25 rule 4, 6: the HA link is held (flapping) with its alarm after {N12_FLAPS} drops: {p}, alarms {alarms[:120]}")
+        L.sh(f"ip link set {HA_IF_N} down")                                            # a real down during the suppression: acted on at once
+        time.sleep(3)
+        raw, damped = (damp_path(W.guard_doc(), "ha_link") or {}).get("raw"), (damp_path(W.guard_doc(), "ha_link") or {}).get("damped")
+        t.rec("N12.down-at-once", "PASS" if raw is False and damped is False else "FAIL", f"R-HA-25 rule 1: raw {raw}, damped {damped} three seconds after a real down")
+        L.sh(f"ip link set {HA_IF_N} up")
+    else:
+        time.sleep(N12_FLAPS * 4 + 8)
+
+
+def n12_check(ctx):
+    """After the flap: role changes since the start of N12, both nodes together, are at most one; exactly one node is MASTER."""
+    t, me = ctx.t, ctx.node
+    mine = role_changes(L.sh("cat /run/dmz/ha.history 2>/dev/null")[1]) - int(W.kv_get(ctx, f"n12.before.{me}", 30) or 0)
+    W.kv_put(ctx, f"n12.changes.{me}", str(mine))
+    other = int(W.kv_get(ctx, f"n12.changes.{W.other(me)}", 90) or 0)
+    state = L.sh("cat /run/dmz/ha.state 2>/dev/null")[1].strip()
+    W.kv_put(ctx, f"n12.state.{me}", state)
+    ost = W.kv_get(ctx, f"n12.state.{W.other(me)}", 60)
+    t.rec("N12.role-changes", "PASS" if mine + other <= 1 else "FAIL", f"R-HA-30 rig: role changes during a flapping link: {me} {mine}, {W.other(me)} {other} (at most 1 together)")
+    t.rec("N12.one-master", "PASS" if sorted([state, ost or ""]).count("MASTER") == 1 else "FAIL", f"exactly one MASTER after the flap: {me} {state}, {W.other(me)} {ost}")
+
+
+def n12_end(ctx):
+    """Both nodes: the HA link is up, the limiter's counter is reset (`dmzctl ha rate-reset`), the pair's base config is back."""
+    t, d = ctx.t, ctx.dut
+    L.sh(f"ip link set {HA_IF_N} up")
+    d.dmzctl(["ha", "rate-reset"])
+    t.rec("N12.restored", "PASS" if L.eventually(lambda: W.svc("keepalived"), within=60, every=3) else "FAIL", f"{ctx.node}: link up, keepalived active, counter reset")
+
+
+def n13_on(ctx):
+    """Both nodes: the guard runs with the Kea takeover gate switched on (DMZ_KEA_GATE=default), then only UDP 51910 is cut in both directions on the HA link."""
+    t, me = ctx.t, ctx.node
+    L.sh(f"mkdir -p {os.path.dirname(N13_DROPIN)}; printf '[Service]\\nEnvironment=DMZ_KEA_GATE=default\\n' > {N13_DROPIN}; systemctl daemon-reload; systemctl restart {W.GUARD}")
+    ok = L.eventually(lambda: W.svc(W.GUARD), within=60, every=3)
+    L.sh("nft -f -", input=N13_NFT % (N13_PORT, N13_PORT) + "\n")
+    t.rec("N13.cut", "PASS" if ok else "FAIL", f"Q-HA-14 {me}: guard restarted with the gate on, udp {N13_PORT} cut (only that port; the heartbeat paths stay up)={bool(ok)}")
+    time.sleep(40)                                                                     # Kea's heartbeat gives up on the partner well within this
+
+
+def n13_probe(ctx):
+    """cli1: DISCOVER eight times; exactly one server must have offered (the active node's Kea; the standby is held out of partner-down)."""
+    t = ctx.t
+    servers = []
+    for i in range(8):
+        try:
+            o = dhcpc.discover("ens19", dhcpc.random_mac(i + 200), hostname=f"n13h{i}", timeout=5)
+            servers.append(".".join(str(b) for b in o["options"].get(54, b"")))
+        except Exception:                                                              # noqa: BLE001  silence is a legal answer of the held node
+            pass
+    ok, detail = kea_offers(servers)
+    t.rec("N13.one-server", "PASS" if ok else "FAIL", f"Q-HA-14 (a), R-HA-33: with only the overlay port cut, exactly one DHCP server answers: {detail}")
+
+
+def n13_end(ctx):
+    """Both nodes: the cut and the switch are removed, the guard restarted without the gate."""
+    t = ctx.t
+    L.sh(f"nft delete table inet n13 2>/dev/null; rm -f {N13_DROPIN}; systemctl daemon-reload; systemctl restart {W.GUARD}")
+    t.rec("N13.restored", "PASS" if L.eventually(lambda: W.svc(W.GUARD), within=60, every=3) else "FAIL", f"{ctx.node}: the cut and the gate switch are gone")
+
+
 # ------------------------------------------------------------------ the end
 def c_end(ctx):
     """The LAN client: the leases of the phase are released."""
@@ -1373,6 +1511,13 @@ def blocks(sa=None):
         G("n11-clock-check", pair(rig1(n11_clock_check)), 240),
         G("n11-clock-restore", pair(rig1(n11_clock_restore)), 240),
         G("n11-end", pair(rig1(n11_end)), 900),
+        G("n12-guard", pair(rig1(n12_guard)), 900),
+        G("n12-flap", pair(rig1(n12_flap)), 180),
+        G("n12-check", pair(rig1(n12_check)), 180),
+        G("n12-end", pair(rig1(n12_end)), 120),
+        G("n13-on", pair(rig1(n13_on)), 240),
+        G("n13-probe", {"cli1": rig1(n13_probe)}, 180),
+        G("n13-end", pair(rig1(n13_end)), 120),
         G("final", {"hosta": d_end, "hostb": d_end, "cli1": c_end}, 120),
     ]
     if sa:                                                              # the sa rig has no hostc and cli2
