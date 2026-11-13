@@ -137,6 +137,7 @@ var Handlers = map[string]string{
 	"reload networkd":          "networkctl reload",
 	"reload nftables":          "systemctl reload nftables",
 	"restart dmz-nic-tune":     "systemctl restart dmz-nic-tune",
+	"apply shaping":            "/usr/lib/dmz/shaping.sh reapply   (the WAN's CAKE qdiscs and IFB device; under HA only the active node shapes)",
 	"restart kea":              "systemctl restart kea-dhcp4",
 	"restart knot-resolver":    "systemctl restart knot-resolver",
 	"restart dnsdist":          "systemctl restart dnsdist",

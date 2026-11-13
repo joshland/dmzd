@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
@@ -365,6 +366,8 @@ func (e *Engine) computeStale() []string {
 	globs := append([]string{}, e.in.Plan.OwnedGlobs...)
 	// Q-APPLY-8 (4): the VPN unit template is owned, so it goes when the last namespace does.
 	globs = append(globs, "/etc/systemd/system/dmz-vpn@.service")
+	// F-1 (R-NET-12): the shaping files are known to the engine, so that removing `wan.shaping` from the document removes the shaper too.
+	globs = append(globs, "/etc/systemd/system/dmz-shaping.service", "/etc/systemd/system/dmz-shaping-sample.*", paths.ShapingScript)
 	found := map[string]bool{}
 	for _, g := range globs {
 		m, _ := e.FS.Glob(g)
@@ -409,6 +412,9 @@ func (e *Engine) removeStale(ctx context.Context) error {
 	for _, p := range e.stale {
 		e.report.Removed = append(e.report.Removed, p)
 		e.fact("stale:"+p, "present")
+		if p == paths.ShapingScript && e.live() && !e.Opt.Check { // R-NET-12: take the qdiscs and the IFB device off before the script goes
+			e.run(ctx, p, "down")
+		}
 		// units: stop and disable before the file goes
 		if strings.HasPrefix(p, "/etc/systemd/system/") && (strings.HasSuffix(p, ".timer") || strings.HasSuffix(p, ".service")) && !strings.Contains(path.Base(p), "@.") {
 			if e.live() {

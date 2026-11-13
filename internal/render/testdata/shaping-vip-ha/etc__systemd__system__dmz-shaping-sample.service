@@ -1,0 +1,7 @@
+# dmzd.
+[Unit]
+Description=dmz WAN shaping: sample the interface counters (the passive peak)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dmzctl shaping sample

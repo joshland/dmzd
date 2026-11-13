@@ -281,6 +281,72 @@
         }
       },
       "type": "object"
+    },
+    "wan": {
+      "description": "Keys added to the v1 wan section.",
+      "properties": {
+        "shaping": {
+          "additionalProperties": false,
+          "description": "CAKE traffic shaping on the WAN (F-1, Q-NET-5); schema_version 2 only; absent means no shaping. down and up are both required.",
+          "properties": {
+            "ack_filter": {
+              "default": false,
+              "description": "Filter redundant TCP ACKs on the upstream only.",
+              "type": "boolean"
+            },
+            "down": {
+              "description": "Download rate with a unit (bit, kbit, mbit, gbit), a little under the real line rate; applied on the IFB device ifb-\u003cwan\u003e.",
+              "pattern": "^([1-9][0-9]*|0\\.[0-9]+|[1-9][0-9]*\\.[0-9]+)(bit|kbit|mbit|gbit)$",
+              "type": "string"
+            },
+            "nat": {
+              "default": true,
+              "description": "Per-host fairness behind NAT.",
+              "type": "boolean"
+            },
+            "overhead": {
+              "default": "ethernet",
+              "description": "Link-layer overhead: a CAKE keyword (default ethernet) or a number of bytes.",
+              "oneOf": [
+                {
+                  "enum": [
+                    "ethernet",
+                    "ether-vlan",
+                    "docsis",
+                    "pppoe-ptm",
+                    "bridged-ptm",
+                    "pppoa-vcmux",
+                    "pppoa-llc",
+                    "pppoe-vcmux",
+                    "pppoe-llcsnap",
+                    "bridged-vcmux",
+                    "bridged-llcsnap",
+                    "ipoa-vcmux",
+                    "ipoa-llcsnap",
+                    "conservative"
+                  ]
+                },
+                {
+                  "maximum": 256,
+                  "minimum": -64,
+                  "type": "integer"
+                }
+              ]
+            },
+            "up": {
+              "description": "Upload rate with a unit, a little under the real line rate; applied on the WAN interface.",
+              "pattern": "^([1-9][0-9]*|0\\.[0-9]+|[1-9][0-9]*\\.[0-9]+)(bit|kbit|mbit|gbit)$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "down",
+            "up"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "object"
     }
   },
   "title": "dmzd gateway.yml, schema_version 2: sections added over v1",

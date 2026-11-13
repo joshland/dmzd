@@ -1,0 +1,14 @@
+# dmzd.
+[Unit]
+Description=dmz WAN shaping (CAKE)
+After=systemd-networkd.service sys-subsystem-net-devices-wan0.device
+Wants=sys-subsystem-net-devices-wan0.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/dmz/shaping.sh up
+ExecStop=/usr/lib/dmz/shaping.sh down
+
+[Install]
+WantedBy=multi-user.target

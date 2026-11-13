@@ -22,6 +22,7 @@ var handlerImpact = map[string]string{
 	"reload nftables":          ImpactFlows,
 	"restart dmz-nic-tune":     ImpactFlows,
 	"restart conntrackd":       ImpactFlows,
+	"apply shaping":            ImpactFlows,
 	"reload bird":              ImpactFlows,
 	"reload vpn namespaces":    ImpactFlows,
 	"restart kea":              ImpactControlPlane,

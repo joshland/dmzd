@@ -5,11 +5,13 @@ package apply
 import (
 	"context"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // handlerOrder is the table of R-APPLY-29: a flush runs each notified handler once, in this order, not in notification order.
 var handlerOrder = []string{
-	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "restart kea", "restart knot-resolver",
+	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard",
 	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces",
 }
@@ -61,6 +63,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"reload networkd":          {"networkctl", "reload"},
 		"reload nftables":          {"nft", "-f", "/etc/nftables.conf"},
 		"restart dmz-nic-tune":     {"systemctl", "restart", "dmz-nic-tune.service"},
+		"apply shaping":            {paths.ShapingScript, "reapply"},
 		"restart kea":              {"systemctl", "restart", "kea-dhcp4.service"},
 		"restart dmz-dnsnames":     {"systemctl", "restart", "dmz-dnsnames.service"},
 		"restart knot-resolver":    {"systemctl", "restart", "knot-resolver.service"},

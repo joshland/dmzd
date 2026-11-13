@@ -29,6 +29,7 @@ var order = []struct {
 	{"sysctl", []string{"network"}},
 	{"network", []string{"network"}},
 	{"tunnel6", []string{"network"}},
+	{"shaping", []string{"network"}},
 	{"admin", []string{"network"}},
 	{"firewall", []string{"hold", "firewall"}},
 	{"kea", []string{"dhcp"}},
