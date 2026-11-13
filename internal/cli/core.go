@@ -199,6 +199,7 @@ func osFamily(c *Ctx) string {
 func CoreCommands() []*Spec {
 	return []*Spec{
 		{Name: "confirm", Help: "confirm the apply that waits for it (cancels the rollback timer)", Run: runConfirm},
+		{Name: "converged", Help: "has the node settled: nothing waits, the plan is empty, HA is up (exit 0 yes, 1 no with reasons; never waits)", Run: runConverged},
 		{Name: "validate", Help: "validate gateway.yml", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
 			Flags: []*Flag{{Names: []string{"--peer"}, Dest: "peer", Kind: String, Help: "the HA peer's config: refuse when the shared zone keys differ (Q-HA-11)"}},
 			Run:   runValidate},

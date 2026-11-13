@@ -307,6 +307,23 @@ def eventually(fn, within=30, every=2):
         time.sleep(every)
 
 
+def wait_converged(dut, within=120, every=5, sleep=time.sleep, now=time.time):
+    """A-4d / R-API-9: poll `dmzctl converged` (the daemon's one readiness answer: no apply waits, the plan against the host is empty, HA is MASTER or BACKUP)
+    until it says yes or `within` seconds pass. Returns (True, text) when converged, (False, the last reasons) when not, and (None, text) when the daemon or the
+    command is not there (an older build, no daemon): the caller falls back to its own polling. This is the pattern for moving a suite off per-check polling,
+    one suite at a time; m_ha in suite_m.py is the first user."""
+    end = now() + within
+    while True:
+        rc, out = dut.dmzctl(["converged"], timeout=30)
+        if rc == 0:
+            return True, out
+        if rc != 1 or out.startswith("dmzctl:"):    # rc 1 with reasons starts "not converged:"; a failure (no daemon, unknown command, timeout rc 124) does not
+            return None, out
+        if now() >= end:
+            return False, out
+        sleep(every)
+
+
 def http_json(ip, port, timeout=5.0, ns=None, src=None, path="/"):
     """GET and parse the coordinator-style JSON answer; None when it did not work."""
     with in_ns(ns):
