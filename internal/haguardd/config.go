@@ -54,6 +54,9 @@ func BuildConfig(m *model.Model) (ha.Config, string, error) {
 			cfg.Witness = sh.Witness.String()
 		}
 	}
+	if d := m.Ha.Damping; d != nil { // R-HA-25 rule 5, R-HA-30: ha.damping, validated against damp.Params.Validate
+		cfg.Damping = &ha.DampConfig{Classes: d.Classes, Limiter: d.Limiter}
+	}
 	return cfg, m.Ha.SyncKeyFile, nil
 }
 

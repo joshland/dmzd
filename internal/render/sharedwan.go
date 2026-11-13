@@ -107,6 +107,9 @@ func sharedwanGuardSettings(m *model.Model) string {
 			"period": sh.TakebackPeriod},
 		"wan": m.Wan.Name, "lan": m.Lan0().Name, "dhcp": len(m.DhcpLans()) > 0,
 	}
+	if dm := haDampingSettings(m.Ha.Damping); dm != nil {
+		d["damping"] = dm
+	}
 	return pyJSONDumps(d) + "\n"
 }
 
@@ -152,6 +155,9 @@ func vipGuardSettings(m *model.Model) string {
 	d := map[string]any{
 		"role": m.Ha.Role, "peer": m.Ha.Peer.String(), "ha_address": m.Ha.Link.Addr.Addr.String(), "peer_lan": peerLan,
 		"sync_port": m.Ha.SyncPort, "sync_key_file": m.Ha.SyncKeyFile, "wan": m.Wan.Name, "lan": m.Lan0().Name, "dhcp": len(m.DhcpLans()) > 0,
+	}
+	if dm := haDampingSettings(m.Ha.Damping); dm != nil {
+		d["damping"] = dm
 	}
 	return pyJSONDumps(d) + "\n"
 }

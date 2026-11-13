@@ -20,6 +20,9 @@ func checkHALink(cfg dict) []string {
 	if h != nil && has(h, "peer_key") { // Q-HA-10: the pre-seeded pin; the same rules in one place
 		errs = append(errs, checkPeerKey(cfg, h)...)
 	}
+	if h != nil && has(h, "damping") { // Q-HA-16: the guard's flap damping and role limit
+		errs = append(errs, checkHADamping(cfg, h)...)
+	}
 	if h == nil || !has(h, "link") {
 		return errs
 	}

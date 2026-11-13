@@ -27,7 +27,7 @@ func schemaV2() []byte {
 		"properties": map[string]any{
 			"sysctl": SchemaFragment(),
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",
-				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment()}},
+				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment(), "damping": HADampingSchemaFragment()}},
 		},
 	}
 	b, _ := json.MarshalIndent(doc, "", "  ")
