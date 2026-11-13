@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-NET-4](decision/Q-NET-4.md) | Open (2026-11-13) | `dmzctl doctor` MTU checks: what it probes (links, tunnels, HA link, overlay, DF ping sweeps) and which internet target is safe | The owner picks the internet-target policy (A: none by default, owner names one; B: built-in public resolver; C: kernel path-MTU cache). Recommended A with C. |
 
 ## Work lists that are not decisions
 
