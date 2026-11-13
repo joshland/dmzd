@@ -106,6 +106,27 @@ jobs:
       - name: Go fuzz targets, one minute each
         run: packaging/ci/regress.sh fuzz
 
+  netns:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+      # network namespaces need mount and netlink rights beyond --cap-add=NET_ADMIN (ip netns add bind-mounts under /run/netns), so the container is privileged
+      options: --privileged
+    timeout-minutes: 20
+    # A-4c / R-FW-39: the netns tier loads the rendered ruleset of two examples into a router namespace wired to a WAN host and LAN segments with veth and probes it
+    # (allowed, refused, NAT). ALLOWED TO FAIL until it has run green on this runner: continue-on-error here, and `summary` does not wait for it. The runner may not grant
+    # a privileged container or the host kernel may lack the nf_tables modules; DMZD_REQUIRE_NETNS=1 makes a skip a failure, so a red job says "could not run" or "wrong",
+    # never a silent pass. Move it into `needs` of the summary after the first green run.
+    continue-on-error: true
+    env:
+      DMZD_CI_NATIVE: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: the netns tier (rendered ruleset probed in namespaces)
+        run: packaging/ci/regress.sh netns
+
   vuln:
     runs-on: docker
     container:
