@@ -45,4 +45,4 @@ jobs:
         run: |
           set -eu
           pacman -S --needed --noconfirm opentofu
-          tofu version | head -1
+          tofu version > "$RUNNER_TEMP/tofu.version" && head -n 1 "$RUNNER_TEMP/tofu.version"        # not a pipe into head: the runner uses pipefail and tofu dies of SIGPIPE (exit 141)
