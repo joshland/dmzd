@@ -2,21 +2,24 @@
 """Phase T: the single-node lane (DMZ_RIG_PROFILE=single, workflow rig-single-suite.yml), ids `T.<id>`.
 
     hostc   the DUT, standalone (rig-2's firewall), configured by rigcfg.single(): `api` in lan_to_local (R-API-8), lease names registered in DNS
-    clic    the lane's controller: runs the coordinator (as the role cliw) and is the LAN-side client; its ens19 is on isonet2 with 192.168.88.22/24
-            (cli2 keeps .21 and stays idle), so it reaches the DUT's LAN address 192.168.88.1 and the management API on tcp/8443 without any transport change
+    cli2    the LAN-side client (owner, 2026-11-13: "cli2: single node client / tf lan client"): ens19 on isonet2 with its own 192.168.88.21/24, so it reaches the
+            DUT's LAN address 192.168.88.1 and the management API on tcp/8443 without any transport change; the API calls and the Terraform run are cli2's
+    clic    the coordinator and the WAN-side simulator ("clic is the coordinator for hostc"; it runs the coordinator as the role cliw): on hostc's WAN side (ens18,
+            the control network) it probes what the WAN must not or must see (the API port closed, the Terraform-changed WAN service); it has no LAN address
 
 Why a lane of its own: the suites of rig-1/rig-2 set DMZ_APPLY_VARS and stay in process, and no LAN client could reach the API listener. The blocks:
 
     pending-clear   hostc: a pending apply left by an earlier run is rolled back (a starting daemon does it)
-    apply, lan      hostc applies rigcfg.single; clic puts 192.168.88.22/24 on ens19 and reaches the DUT's LAN address
+    apply, lan      hostc applies rigcfg.single; cli2 has 192.168.88.21/24 on ens19 and reaches the DUT's LAN address; clic reaches the DUT's WAN address
     daemon-path     A-1, R-APPLY-49..53: apply, confirm, rollback through the daemon (suite_a.b_daemon_path, reused as it is; ids AP.*)
     s8-names        S-8, R-DNSN-12: a LAN client leased with the host names wpad, isatap and localhost gets a lease but no DNS name; a control name resolves
-    serve           hostc: `dmzd serve --listen 192.168.88.1:8443` with read, plan and apply tokens; the certificate pin and tokens go to clic (a lab transfer)
-    api             clic, from the LAN: T.API.* the listener answers (R-API-8) and is not on the WAN; S-2 (R-SEC-39, R-SEC-40) refusals by scope;
+    serve           hostc: `dmzd serve --listen 192.168.88.1:8443` with read, plan and apply tokens; the certificate pin and tokens go to cli2 (a lab transfer)
+    api             cli2, from the LAN (clic, from the WAN side, checks the port is closed): T.API.* the listener answers (R-API-8) and is not on the WAN; S-2 (R-SEC-39, R-SEC-40) refusals by scope;
                     S-5 (R-SEC-35) 413 on a body over 4 MiB; S-10 (R-SEC-36) a slow header is cut, an oversized header refused
-    tf              clic, Terraform FROM the LAN against https://192.168.88.1:8443 (provider endpoint, token, cert_sha256): base apply, an empty second plan,
-                    a WAN service taken away and given back (probed from clic), a refused document changes nothing, destroy forgets (ids T.TF.*)
-    audit           S-11 (R-SEC-37, R-SEC-30): the audit log names what clic did (the 413, the 401, the 403, the key-export refusal at level alert), leaves out
+    tf              cli2, Terraform FROM the LAN against https://192.168.88.1:8443 (provider endpoint, token, cert_sha256): base apply, an empty second plan,
+                    a WAN service taken away and given back (cli2 publishes each apply; clic probes the WAN address and records the effect), a refused
+                    document changes nothing, destroy forgets (ids T.TF.*)
+    audit           S-11 (R-SEC-37, R-SEC-30): the audit log names what cli2 did (the 413, the 401, the 403, the key-export refusal at level alert), leaves out
                     a successful GET /v1/version, and holds no token secret
 
 Not here: S-13 (secret files, R-SEC-38) needs an HA or peer configuration to have a secret file to read, and S-6's boot hold has its own scenario; both stay
@@ -37,9 +40,9 @@ import suite_a as A
 import suitelib as L
 from suitelib import Block
 
-PARTNERS = {"hostc": "clic", "clic": "hostc"}
+PARTNERS = {"hostc": "cli2", "cli2": "hostc", "clic": "hostc"}
 LAN_IF = "ens19"
-CLIC_LAN = "192.168.88.22/24"
+CLI2_LAN = "192.168.88.21/24"        # cli2's own address on isonet2 (rig network.json), outside the DUT's DHCP pool
 DUT_LAN = "192.168.88.1"
 DUT_WAN = L.ip_of("hostc")
 API_PORT = 8443
@@ -63,7 +66,7 @@ def kv_put(ctx, key, value, tries=8):
     return False
 
 
-# ------------------------------------------------------------------ the HTTPS client (clic)
+# ------------------------------------------------------------------ the HTTPS client (cli2)
 def _tls(pin, timeout):
     c = ssl.create_default_context()
     c.check_hostname = False
@@ -188,11 +191,11 @@ def d_serve(ctx):
     m = re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", pem, re.S)
     pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(m.group(0))).hexdigest() if m else ""
     ok = bool(pin) and all(kv_put(ctx, f"lane.tok.{s}", secrets[s]) for s in SCOPES) and kv_put(ctx, "lane.pin", pin)
-    t.rec("API.publish", "PASS" if ok else "FAIL", "the certificate pin and the tokens went to clic through the coordinator (a lab transfer; the tokens die with this run)" if ok else "could not publish the pin")
+    t.rec("API.publish", "PASS" if ok else "FAIL", "the certificate pin and the tokens went to cli2 through the coordinator (a lab transfer; the tokens die with this run)" if ok else "could not publish the pin")
 
 
 def d_audit(ctx):
-    """S-11, R-SEC-37 and R-SEC-30: what clic did is in the audit log, with the levels and the omissions the requirement names, and no secret."""
+    """S-11, R-SEC-37 and R-SEC-30: what cli2 did is in the audit log, with the levels and the omissions the requirement names, and no secret."""
     t = ctx.t
     try:
         text = open(AUDIT).read()
@@ -205,16 +208,16 @@ def d_audit(ctx):
             rows.append(json.loads(ln))
         except ValueError:
             t.rec("S11.json", "FAIL", f"a line that is not JSON: {ln[:80]!r}")
-    clic = CLIC_LAN.split("/")[0]
+    client = CLI2_LAN.split("/")[0]
 
     def has(**kw):
         return [r for r in rows if all(str(r.get(k)).startswith(str(v)) for k, v in kw.items())]
 
     big = has(path="/v1/validate", status=413)
-    t.rec("S11.413", "PASS" if big and big[0].get("source", "").startswith(clic) else "FAIL",
+    t.rec("S11.413", "PASS" if big and big[0].get("source", "").startswith(client) else "FAIL",
           f"the refused 4 MiB body is audited with its source: {big[:1]}")
     r401 = has(status=401)
-    t.rec("S11.401", "PASS" if r401 and r401[0].get("level") == "warn" and r401[0].get("source", "").startswith(clic) else "FAIL", f"a request with no token is audited at level warn with its source: {r401[:1]}")
+    t.rec("S11.401", "PASS" if r401 and r401[0].get("level") == "warn" and r401[0].get("source", "").startswith(client) else "FAIL", f"a request with no token is audited at level warn with its source: {r401[:1]}")
     r403 = has(path="/v1/apply", status=403)
     t.rec("S11.403", "PASS" if r403 and r403[0].get("level") == "warn" else "FAIL", f"the refused apply (R-SEC-39) is audited at level warn, by token name: {r403[:1]}")
     ke = has(path="/v1/keys/tunnels", status=403)
@@ -226,13 +229,24 @@ def d_audit(ctx):
     shutil.rmtree(API_DIR, ignore_errors=True)
 
 
-# ------------------------------------------------------------------ clic
+# ------------------------------------------------------------------ cli2 (the LAN client) and clic (the WAN side)
 def c_lan(ctx):
     t = ctx.t
-    L.sh(f"ip link set {LAN_IF} up; ip addr replace {CLIC_LAN} dev {LAN_IF}")
+    L.sh(f"ip link set {LAN_IF} up; ip addr replace {CLI2_LAN} dev {LAN_IF}")
     ok = L.eventually(lambda: L.ping_stats(DUT_LAN, 3)[1] == 3, within=60, every=3)
-    t.rec("LAN.gw", "PASS" if ok else "FAIL", f"clic ({CLIC_LAN} on {LAN_IF}) pings the DUT's LAN address {DUT_LAN}")
-    t.rec("LAN.wan-side", "PASS" if L.ping_stats(DUT_WAN, 3)[1] == 3 else "FAIL", f"clic pings the DUT's WAN address {DUT_WAN} on the control network")
+    t.rec("LAN.gw", "PASS" if ok else "FAIL", f"cli2 ({CLI2_LAN} on {LAN_IF}) pings the DUT's LAN address {DUT_LAN}")
+
+
+def w_lan(ctx):
+    """clic, on hostc's WAN side (the control network): the DUT's WAN address answers."""
+    ctx.t.rec("LAN.wan-side", "PASS" if L.eventually(lambda: L.ping_stats(DUT_WAN, 3)[1] == 3, within=60, every=3) else "FAIL",
+              f"clic pings the DUT's WAN address {DUT_WAN} on the control network")
+
+
+def w_api(ctx):
+    """R-API-8, from clic on the WAN side: the listener is bound to the LAN address, so the WAN address does not answer on it."""
+    ctx.t.rec("API.wan-closed", "PASS" if L.tcp_probe(DUT_WAN, API_PORT) != "open" else "FAIL",
+              f"R-API-8: tcp/{API_PORT} on the WAN address {DUT_WAN} is not open from clic: {L.tcp_probe(DUT_WAN, API_PORT)}")
 
 
 def c_names(ctx):
@@ -274,9 +288,7 @@ def c_api(ctx):
     # R-API-8: the LAN reaches the listener; the WAN address does not
     st, body = call(pin, "GET", "/v1/version", tok["read"])
     v = jload(body) or {}
-    t.rec("API.reach", "PASS" if st == 200 and v.get("version") else "FAIL", f"R-API-8: GET /v1/version from clic over TLS (pinned certificate) with a read token: {st} {v.get('version')}")
-    t.rec("API.wan-closed", "PASS" if L.tcp_probe(DUT_WAN, API_PORT) != "open" else "FAIL",
-          f"R-API-8: tcp/{API_PORT} on the WAN address {DUT_WAN} is not open from clic: {L.tcp_probe(DUT_WAN, API_PORT)}")
+    t.rec("API.reach", "PASS" if st == 200 and v.get("version") else "FAIL", f"R-API-8: GET /v1/version from cli2 over TLS (pinned certificate) with a read token: {st} {v.get('version')}")
     st, body = call(pin, "GET", "/v1/status")
     t.rec("API.no-token", "PASS" if st == 401 else "FAIL", f"R-API-2: a request without a token is refused: {st}")
     try:
@@ -326,6 +338,17 @@ def c_api(ctx):
     t.rec("S10.big-header", "PASS" if st != 200 else "FAIL", f"R-SEC-36: a request with 70000 bytes in one header is not served (431 expected, or cut): {st}")
 
 
+def w_tf(ctx):
+    """clic, on the WAN side: after each apply cli2 publishes, tcp/22 on the WAN address is dropped (the service taken away) or not (given back)."""
+    for tid, probe_dropped in (("drop", True), ("back", False)):
+        got = ctx.sy.get(f"lane.tf.{tid}", timeout=700)
+        if got != "applied":
+            ctx.t.rec(f"TF.{tid}.effect", "FAIL", f"cli2 did not report an applied change ({got!r}): nothing to probe")
+            continue
+        ok = L.eventually(lambda: (L.tcp_probe(DUT_WAN, 22) == "dropped") == probe_dropped, within=30, every=2)
+        ctx.t.rec(f"TF.{tid}.effect", "PASS" if ok else "FAIL", f"tcp/22 on the WAN address, probed from clic, is {'dropped' if probe_dropped else 'no longer dropped'}: {L.tcp_probe(DUT_WAN, 22)}")
+
+
 # --- Terraform from the LAN
 TF_MAIN = """terraform {
   required_providers { dmz = { source = "firewallers/dmz" } }
@@ -373,9 +396,9 @@ def c_tf(ctx):
     pin, tok = c
     if not shutil.which("tofu"):
         rc, out = L.sh(["pacman", "-S", "--needed", "--noconfirm", "opentofu"], timeout=600)
-    t.rec("TF.tool", "PASS" if shutil.which("tofu") else "FAIL", "tofu is on clic" if shutil.which("tofu") else "no tofu on clic: run rig-single-provision")
+    t.rec("TF.tool", "PASS" if shutil.which("tofu") else "FAIL", "tofu is on cli2" if shutil.which("tofu") else "no tofu on cli2: pacman could not install opentofu")
     prov = os.path.exists("/usr/bin/terraform-provider-dmz")
-    t.rec("TF.provider", "PASS" if prov else "FAIL", "terraform-provider-dmz is installed on clic from the build tarball" if prov else "no /usr/bin/terraform-provider-dmz: the build did not make it")
+    t.rec("TF.provider", "PASS" if prov else "FAIL", "terraform-provider-dmz is installed on cli2 from the build tarball" if prov else "no /usr/bin/terraform-provider-dmz: the build did not make it")
     if not shutil.which("tofu") or not prov:
         return
     st, base = call(pin, "GET", "/v1/config", tok["read"])
@@ -404,8 +427,7 @@ def c_tf(ctx):
             t.rec(f"TF.{tid}.plan", "PASS" if rc == 2 and "wan_to_local" in out else "FAIL", f"plan shows the change (exit 2, mentions wan_to_local): rc={rc}: {out[-240:]}")
             rc, out = _tf(["apply", "-auto-approve", "-input=false", *var(services)], env)
             t.rec(f"TF.{tid}.apply", "PASS" if rc == 0 and "Apply complete" in out else "FAIL", f"tofu apply wan_to_local={services}: rc={rc}: {out[-300:]}")
-            ok = L.eventually(lambda: (L.tcp_probe(DUT_WAN, 22) == "dropped") == probe_dropped, within=30, every=2)
-            t.rec(f"TF.{tid}.effect", "PASS" if ok else "FAIL", f"tcp/22 on the WAN address, probed from clic, is {'dropped' if probe_dropped else 'no longer dropped'}: {L.tcp_probe(DUT_WAN, 22)}")
+            kv_put(ctx, f"lane.tf.{tid}", "applied" if rc == 0 else "failed")        # clic probes the WAN side now (w_tf)
             rc, out = _tf(["plan", "-detailed-exitcode", "-input=false", *var(services)], env)
             t.rec(f"TF.{tid}.settled", "PASS" if rc == 0 else "FAIL", f"nothing left to change after the apply: rc={rc}")
         # a document the box refuses is refused at plan time and changes nothing
@@ -428,18 +450,18 @@ def blocks():
     B = []
     B.append(Block("pending-clear", {"hostc": A.d_pending_clear}, timeout=300))
     B.append(Block("apply", {"hostc": d_apply}, timeout=1500))
-    B.append(Block("lan", {"clic": c_lan}, timeout=300))
-    B.append(Block("s8-names", {"clic": c_names}, timeout=400))
+    B.append(Block("lan", {"cli2": c_lan, "clic": w_lan}, timeout=300))
+    B.append(Block("s8-names", {"cli2": c_names}, timeout=400))
     B.append(Block("daemon-path", {"hostc": A.b_daemon_path}, timeout=600))
     B.append(Block("serve", {"hostc": d_serve}, timeout=300))
-    B.append(Block("api", {"clic": c_api}, timeout=400))
-    B.append(Block("tf", {"clic": c_tf}, timeout=1500))
+    B.append(Block("api", {"cli2": c_api, "clic": w_api}, timeout=400))
+    B.append(Block("tf", {"cli2": c_tf, "clic": w_tf}, timeout=1500))
     B.append(Block("audit", {"hostc": d_audit}, timeout=120))
     return B
 
 
 def cleanup(node, t):
-    """Put the node back: hostc stops the daemon and rolls the firewall back; clic drops the LAN address and the Terraform directory."""
+    """Put the node back: hostc stops the daemon and rolls the firewall back; cli2 drops the Terraform directory and keeps its own isonet2 address; clic has nothing to undo."""
     if node == "hostc":
         _stop_daemon()
         shutil.rmtree(API_DIR, ignore_errors=True)
@@ -447,8 +469,10 @@ def cleanup(node, t):
             L.DUT(node, t).rollback()
         else:
             t.skip("cleanup", "no rollback script: nothing was applied")
-    else:
+    elif node == "cli2":
         shutil.rmtree(TF_DIR, ignore_errors=True)
-        L.sh(f"ip addr del {CLIC_LAN} dev {LAN_IF} 2>/dev/null")
-        t.rec("cleanup.restored", "PASS" if CLIC_LAN.split("/")[0] not in L.sh(f"ip -4 addr show dev {LAN_IF}")[1] else "FAIL", f"{CLIC_LAN} is off {LAN_IF}")
+        L.sh(f"ip addr replace {CLI2_LAN} dev {LAN_IF}")        # cli2's own address, as network.json lists it
+        t.rec("cleanup.restored", "PASS" if CLI2_LAN.split("/")[0] in L.sh(f"ip -4 addr show dev {LAN_IF}")[1] else "FAIL", f"{CLI2_LAN} is on {LAN_IF}")
+    else:
+        t.skip("cleanup", "clic changed nothing")
     return t.done()

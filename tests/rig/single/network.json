@@ -15,11 +15,15 @@
       "10.77.5.169"
     ]
   },
-  "note": "The single-node lane (owner, 2026-11-12): clic is the lane's controller, coordinator and LAN-side client; hostc is the DUT. clic's ens18 is the control network (10.77.5.175, outside the DHCP range); its ens19 is on isonet2, the testing network shared with hostc and cli2 (VLAN-capable), where the lane assigns 192.168.88.22/24 (cli2 keeps .21, the DUT's LAN is 192.168.88.1). cli2 stays idle in this lane. The roles map the suites' logical names: cliw (the coordinator and the test services) runs on clic.",
+  "note": "The single-node lane (rig-2: hostc and cli2, coordinated by clic). Owner, 2026-11-13: \"hostc: single node; cli2: single node client / tf lan client; clic: external coordinator/wan-side similator\"; \"clic is the coordinator for hostc\"; \"hostc/cli2 - ens19 should be able to carry tagged traffic\"; \"isonet2 has no objective use at this point that is designed into tests. If you want to use it, you can.\" hostc is the DUT; cli2 is the LAN-side client (and the Terraform LAN client) on isonet2 (ens19, VLAN-capable: phase U tags VLAN 20 on it). clic is the coordinator (the suites' logical role cliw) and the WAN-side simulator: its ens18 is the control network, on the same L2 as hostc's WAN side (10.77.5.175, outside the DHCP range). Its ens19 is on isonet2 (192.168.88.22/24) but no test uses it.",
   "nodes": {
     "dmz-hostc": {
       "ens18": "10.77.5.162/24",
       "ens19": "192.168.88.11/24"
+    },
+    "dmz-cli2": {
+      "ens18": "10.77.5.164/24",
+      "ens19": "192.168.88.21/24"
     },
     "dmz-clic": {
       "ens18": "10.77.5.175/24",
@@ -28,11 +32,13 @@
   },
   "roles": {
     "hostc": "dmz-hostc",
+    "cli2": "dmz-cli2",
     "clic": "dmz-clic",
     "cliw": "dmz-clic"
   },
   "labels": {
     "hostc": "hostc",
+    "cli2": "cli2",
     "clic": "clic",
     "cliw": "clic"
   }

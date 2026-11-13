@@ -1,9 +1,13 @@
 """The single-node lane (phase T, profile single, workflow rig-single-suite.yml): the profile, the wiring, the generated workflow, the DUT config and the pure helpers."""
+import argparse
+import contextlib
+import io
 import json
 import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -17,6 +21,7 @@ import rigcfg  # noqa: E402
 import rigprofile  # noqa: E402
 import suite  # noqa: E402
 import suite_t  # noqa: E402
+import suite_u  # noqa: E402
 
 MACS = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19"}
 
@@ -25,26 +30,30 @@ class Profile(unittest.TestCase):
     def test_roles_and_labels(self):
         net = rigprofile.load_net("single")
         self.assertEqual(net["nodes"]["clic"]["ens18"], "10.77.5.175/24")
-        self.assertEqual(net["nodes"]["clic"]["ens19"], "192.168.88.22/24")        # owner 2026-11-12: cli2 is .21, the DUT's LAN is .1
-        self.assertEqual(net["nodes"]["cliw"], net["nodes"]["clic"])               # the coordinator runs on clic
+        self.assertEqual(net["nodes"]["clic"]["ens19"], "192.168.88.22/24")        # on isonet2, unused by the tests (owner 2026-11-13)
+        self.assertEqual(net["nodes"]["cliw"], net["nodes"]["clic"])               # "clic is the coordinator for hostc"
         self.assertEqual(net["nodes"]["hostc"]["ens18"], "10.77.5.162/24")
-        self.assertEqual([rigprofile.label(n, "single") for n in ("hostc", "clic", "cliw")], ["hostc", "clic", "clic"])
+        self.assertEqual(net["nodes"]["cli2"], rigprofile.load_net("")["nodes"]["cli2"])      # cli2 is rig-2's client, as in the main profile
+        self.assertEqual([rigprofile.label(n, "single") for n in ("hostc", "cli2", "clic", "cliw")], ["hostc", "cli2", "clic", "clic"])
 
     def test_hostc_is_the_main_rigs(self):
         main = rigprofile.load_net("")
         self.assertEqual(rigprofile.load_net("single")["nodes"]["hostc"], main["nodes"]["hostc"])
         self.assertEqual(rigprofile.load_net("single")["client_net"], main["client_net"])
 
-    def test_the_lan_address_of_clic_is_in_the_duts_lan(self):
+    def test_the_lan_address_of_cli2_is_in_the_duts_lan(self):
         cfg = rigcfg.single("hostc", MACS)
-        self.assertTrue(suite_t.CLIC_LAN.startswith(cfg["lan"]["address"].rsplit(".", 1)[0] + "."))
+        self.assertTrue(suite_t.CLI2_LAN.startswith(cfg["lan"]["address"].rsplit(".", 1)[0] + "."))
+        self.assertEqual(suite_t.CLI2_LAN, rigprofile.load_net("single")["nodes"]["cli2"]["ens19"])
         self.assertEqual(suite_t.DUT_LAN, cfg["lan"]["address"].split("/")[0])
 
 
 class Wiring(unittest.TestCase):
     def test_phase_nodes_are_not_in_the_main_rig_workflow(self):
-        self.assertEqual(suite.SINGLE_PHASE_NODES["T"], ["hostc", "clic"])
+        self.assertEqual(suite.SINGLE_PHASE_NODES["T"], ["hostc", "cli2", "clic"])
+        self.assertEqual(suite.SINGLE_PHASE_NODES["U"], ["hostc", "cli2", "clic"])
         self.assertNotIn("T", suite.PHASE_NODES)
+        self.assertNotIn("U", suite.PHASE_NODES)
         self.assertEqual({p: n for p, n, _ in genwf.SINGLE_PHASES}, suite.SINGLE_PHASE_NODES)
 
     def test_blocks_name_known_nodes_and_are_unique(self):
@@ -62,8 +71,19 @@ class Wiring(unittest.TestCase):
         names = [b.name for b in suite_t.blocks()]
         for want in ("apply", "daemon-path", "serve", "api", "tf", "audit", "s8-names"):
             self.assertIn(want, names)
-        self.assertLess(names.index("serve"), names.index("api"))        # the listener is up before clic calls it
+        self.assertLess(names.index("serve"), names.index("api"))        # the listener is up before cli2 calls it
         self.assertLess(names.index("api"), names.index("audit"))        # the audit log is read after the calls
+
+    def test_the_lan_calls_are_cli2s_and_the_wan_probes_clics(self):
+        by = {b.name: b for b in suite_t.blocks()}
+        self.assertEqual(sorted(by["api"].funcs), ["cli2", "clic"])
+        self.assertIs(by["api"].funcs["cli2"], suite_t.c_api)
+        self.assertIs(by["api"].funcs["clic"], suite_t.w_api)         # API.wan-closed is probed from the WAN side
+        self.assertIs(by["tf"].funcs["cli2"], suite_t.c_tf)
+        self.assertIs(by["tf"].funcs["clic"], suite_t.w_tf)           # T.TF.*.effect is probed from the WAN side
+        self.assertEqual(sorted(by["s8-names"].funcs), ["cli2"])
+        self.assertEqual(suite.role_of("clic"), "wan")
+        self.assertEqual(suite.role_of("cli2"), "client")
 
 
 class Workflow(unittest.TestCase):
@@ -86,7 +106,7 @@ class Workflow(unittest.TestCase):
 
     def test_own_group_and_input_default(self):
         self.assertEqual(self.wf["name"], "rig-single-suite")
-        self.assertEqual(self.wf["concurrency"]["group"], "rig-single")
+        self.assertEqual(self.wf["concurrency"]["group"], "rig")           # hostc and cli2 are rig-2's: Forgejo queues it behind every rig-1/rig-2 run
         self.assertFalse(self.wf["concurrency"]["cancel-in-progress"])
         self.assertEqual(self.wf[True]["workflow_dispatch"]["inputs"]["suite"]["default"], "phases: T")
         self.assertEqual(ci_run.rig_groups("rig-single-suite.yml"), {"single", "rig"})  # hostc and cli2 are rig-2's
@@ -95,14 +115,82 @@ class Workflow(unittest.TestCase):
         jobs = self.wf["jobs"]
         self.assertEqual(jobs["coord"]["runs-on"], "clic")
         self.assertEqual(jobs["stop"]["runs-on"], "clic")
-        self.assertEqual(jobs["t-hostc"]["runs-on"], "hostc")
-        self.assertEqual(jobs["t-clic"]["runs-on"], "clic")
+        for ph in "tu":
+            self.assertEqual([jobs[f"{ph}-{n}"]["runs-on"] for n in ("hostc", "cli2", "clic")], ["hostc", "cli2", "clic"])
         for name, job in jobs.items():
             self.assertEqual(job["steps"][-1]["env"]["DMZ_RIG_PROFILE"], "single", name)
             if name != "coord":
                 self.assertIn("http://10.77.5.175:8081/dmzd.tgz", job["steps"][1]["run"], name)
-        self.assertEqual(sorted(jobs["stop"]["needs"]), ["t-clean-clic", "t-clean-hostc"])
+        self.assertEqual(sorted(jobs["stop"]["needs"]), ["u-clean-cli2", "u-clean-clic", "u-clean-hostc"])
+        self.assertEqual(sorted(jobs["u-hostc"]["needs"]), ["t-clean-cli2", "t-clean-clic", "t-clean-hostc"])
         self.assertNotIn("cliw", {j["runs-on"] for j in jobs.values()})
+
+
+class PhaseU(unittest.TestCase):
+    """Phase U (VLAN on hostc/cli2 over ens19) is wired only into the clic-coordinated single lane."""
+
+    def test_only_the_single_lane_dispatches_it(self):
+        self.assertNotIn("U", [p for p, _, _ in genwf.PHASES])                  # not in rig-suite.yml (cliw)
+        self.assertNotIn("U", [p for p, _, _ in genwf.SA_PHASES])
+        self.assertIn("U", [p for p, _, _ in genwf.SINGLE_PHASES])
+        self.assertIn("U", suite.SINGLE_PHASE_NODES)
+        self.assertIs(suite.load_phase("U"), suite_u)
+        wf = os.path.join(ROOT, ".forgejo", "workflows")
+        self.assertNotIn("--phase U", open(os.path.join(wf, "rig-suite.yml")).read())
+        self.assertIn("--phase U --node cli2", open(os.path.join(wf, "rig-single-suite.yml")).read())
+
+    def test_refused_off_the_single_profile(self):
+        with mock.patch.dict(os.environ, {"DMZ_RIG_PROFILE": ""}), mock.patch.object(suite, "selected_phases", return_value=["U"]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = suite.cmd_story(argparse.Namespace(phase="U", node="hostc"))
+        self.assertEqual(rc, 2)
+        self.assertIn("single-node lane only", out.getvalue())
+
+    def test_the_blocks(self):
+        self.assertEqual([b.name for b in suite_u.blocks()], ["apply", "state", "clients", "counters"])
+        by = {b.name: b for b in suite_u.blocks()}
+        self.assertEqual(sorted(by["apply"].funcs), ["clic", "hostc"])         # clic checks its services answer; hostc applies
+        self.assertEqual(sorted(by["clients"].funcs), ["cli2"])                # the tagged client is cli2
+        for b in suite_u.blocks():
+            for k in b.funcs:
+                self.assertIn(k, suite.SINGLE_PHASE_NODES["U"])
+        self.assertEqual(sorted(suite_u.PARTNERS), sorted(suite.SINGLE_PHASE_NODES["U"]))
+
+    def test_the_trunk_is_ens19_on_both_and_rig_1_is_unchanged(self):
+        self.assertEqual((rigcfg.VLAN_NIC["hostc"], rigcfg.VLAN_NIC["cli2"], suite_u.NIC), ("ens19",) * 3)
+        self.assertEqual((rigcfg.VLAN_NIC["hosta"], rigcfg.VLAN_NIC["cli1"]), ("ens21", "ens20"))
+
+    def test_hostc_lan_is_vlan_20_on_ens19(self):
+        cfg = rigcfg.vlan("hostc", MACS, suite_u.VID)
+        self.assertEqual(cfg["links"][0], {"name": "ens19", "kind": "ethernet", "match": {"mac": MACS["ens19"]}})
+        self.assertIn({"name": "v20", "kind": "vlan", "parent": "ens19", "id": 20}, cfg["links"])
+        self.assertEqual(cfg["lan"]["link"], "v20")
+        self.assertEqual(cfg["lan"]["address"], suite_u.LAN + "/24")
+        self.assertTrue(cfg["lan"]["dhcp"]["enabled"])
+        self.assertEqual(cfg["lan"]["dhcp"]["reservations"][0]["ip"], suite_u.RES)
+        self.assertEqual(cfg["wan"]["address"], "10.77.5.162/24")                # the WAN (clic's side) is untouched
+        self.assertIn("vlan-hostc", [lb for lb, _, _ in rigcfg.all_configs()])    # validated by the real dmzctl like the others
+
+    def test_hostc_config_of_the_other_phases_is_unchanged(self):
+        self.assertNotIn("links", rigcfg.base("hostc", MACS))
+        self.assertEqual(rigcfg.base("hostc", MACS)["lan"]["address"], "192.168.88.1/24")
+        self.assertEqual(rigcfg.single("hostc", MACS)["lan"]["address"], "192.168.88.1/24")
+
+    def test_untagged_and_wrong_vid_probes_are_answered_by_nobody(self):
+        self.assertNotEqual(suite_u.WRONG_VID, suite_u.VID)
+        calls = []
+        t = mock.Mock()
+        t.rec = lambda tid, st, msg: calls.append((tid, st))
+        with mock.patch.object(suite_u.dhcpc, "discover_request", side_effect=suite_u.dhcpc.NoReply("none")), \
+                mock.patch.object(suite_u.L, "in_ns", return_value=contextlib.nullcontext()):
+            suite_u.probe_unanswered(t, "ens19", "untagged", "U12.untagged")
+            suite_u.probe_unanswered(t, "vl10", "VLAN 10", "U12.wrong-vid")
+        self.assertEqual(calls, [("U12.untagged", "PASS"), ("U12.wrong-vid", "PASS")])
+        calls.clear()
+        lease = mock.Mock(ip="10.20.0.100")
+        with mock.patch.object(suite_u.dhcpc, "discover_request", return_value=lease), mock.patch.object(suite_u.L, "in_ns", return_value=contextlib.nullcontext()):
+            suite_u.probe_unanswered(t, "vl10", "VLAN 10", "U12.wrong-vid")
+        self.assertEqual(calls, [("U12.wrong-vid", "FAIL")])                    # a lease on the wrong VLAN is a leak
 
 
 class Config(unittest.TestCase):

@@ -21,8 +21,9 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     N  New features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md): zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools
        (rig-suite.yml: vip-ha pair + single; rig-sa-suite.yml: shared-ha pair; ids N.<n>.*)
     X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
-    T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, clic (coordinator and LAN client) reaches its API from the LAN: daemon-path apply,
-       S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
+    T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, cli2 (the LAN client) reaches its API from the LAN, clic (the coordinator and the
+       WAN-side simulator) probes the WAN side: daemon-path apply, S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
+    U  VLAN on the single lane (same workflow and profile): hostc's LAN is VLAN 20 on ens19 (`links:`), cli2 tagged on it, clic as the "internet" (ids U.<n>)
 """
 import argparse
 import os
@@ -62,8 +63,9 @@ MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa
                     "G": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
                     "P": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"],
                     "Q": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]}
-# Phase T: the single-node lane (rig-single-suite.yml, profile single, tests/rig/suite_t.py): hostc is the DUT, clic the coordinator and the LAN-side client
-SINGLE_PHASE_NODES = {"T": ["hostc", "clic"]}
+# Phases T and U: the single-node lane (rig-single-suite.yml, profile single; owner 2026-11-13): hostc is the DUT, cli2 the LAN-side client, clic the coordinator
+# and WAN-side simulator. Never part of rig-suite.yml (cliw coordinates there): the guard in cmd_story refuses them on any other profile.
+SINGLE_PHASE_NODES = {"T": ["hostc", "cli2", "clic"], "U": ["hostc", "cli2", "clic"]}
 ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES, **SINGLE_PHASE_NODES}
 
 
@@ -102,7 +104,7 @@ def role_of(node):
         return "dut"
     if node == "sa-isp":
         return "wan"
-    return "dut" if node.startswith("host") else ("wan" if node == "cliw" else "client")
+    return "dut" if node.startswith("host") else ("wan" if node in ("cliw", "clic") else "client")
 
 
 def run_phase(phase, node, blocks, partners):
@@ -295,6 +297,8 @@ def load_phase(phase):
         import suite_m as m
     elif phase == "T":
         import suite_t as m
+    elif phase == "U":
+        import suite_u as m
     elif phase in ("F", "G"):
         import suite_f as m_f
         import suite_g as m_g
@@ -357,6 +361,9 @@ def cmd_cleanup(a):
     if a.phase == "T":
         import suite_t
         return suite_t.cleanup(a.node, t)
+    if a.phase == "U":
+        import suite_u
+        return suite_u.cleanup(a.node, t)
     if a.phase in ("F", "G"):
         import suite_f
         return suite_f.cleanup(a.node, t)
