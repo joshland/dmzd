@@ -1,0 +1,1 @@
+ha.sync_key_file: required in every schema 2 HA pair (Q-HA-27; HMAC key of the guard's sync channel and of the pairing hello, an absolute path such as /etc/dmz/ha/sync.key, at least 32 bytes, mode 0600, the same on both nodes; not the VRRP secret)

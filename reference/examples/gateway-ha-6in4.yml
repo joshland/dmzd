@@ -36,6 +36,7 @@ ha:
     lan6: "2001:470:1f0f:abc::1/64"
   vrid: 10
   auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
   preempt: true
 firewall:
   lan_to_wan: allow

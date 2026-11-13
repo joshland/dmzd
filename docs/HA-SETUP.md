@@ -25,6 +25,7 @@ Each node has its **own** `gateway.yml`. The own parts differ; the shared parts 
 | `ha.vrid` | same | same | 1 to 255, default 10: typed on both |
 | `ha.preempt` | same | same | default `true` |
 | `ha.auth_pass_file` | `/etc/dmz/ha/vrrp.secret` | same path | the content is the same, see below |
+| `ha.sync_key_file` | `/etc/dmz/ha/sync.key` | same path | required in every schema 2 pair (Q-HA-27); at least 32 bytes, mode 0600, the same content on both nodes |
 
 `dmzctl validate` checks each file on its own; it cannot see the other node. `dmzctl bootstrap --join` checks `vrid`, `vip.lan` and the peer address against the token (a mismatch is a refusal).
 

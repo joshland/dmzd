@@ -33,7 +33,7 @@ func TestHA_RHA32_QHA23_Schema1Refused(t *testing.T) {
 			if errs := Validate(doc); len(errs) != 0 {
 				t.Fatalf("the schema 2 example is refused: %v", errs)
 			}
-			v1, err := config.Parse([]byte(strings.Replace(src, "\nschema_version: 2\n", "\n", 1)))
+			v1, err := config.Parse([]byte(v1Form(src)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,4 +54,13 @@ func TestHA_RHA32_QHA23_Schema1Refused(t *testing.T) {
 			}
 		}
 	})
+}
+
+// v1Form is a schema 2 example as a schema 1 document. A VIP pair's ha.sync_key_file (Q-HA-27) is a schema 2 key and goes too; a shared-WAN pair keeps it (schema 1 allows it there).
+func v1Form(src string) string {
+	src = strings.Replace(src, "\nschema_version: 2\n", "\n", 1)
+	if !strings.Contains(src, "shared: true") {
+		src = strings.Replace(src, "  sync_key_file: /etc/dmz/ha/sync.key\n", "", 1)
+	}
+	return src
 }

@@ -230,6 +230,7 @@ func hostKey(t *testing.T) (line, fp string) {
 func primaryNode(t *testing.T) *node {
 	n := newNode(t)
 	n.put("etc/dmz/gateway.yml", example(t, "gateway-ha-vpn"), 0o640)
+	autoPair(t, n)
 	line, _ := hostKey(t)
 	n.put("etc/ssh/ssh_host_ed25519_key.pub", line, 0o644)
 	n.put("etc/dmz/wg/wgr0/private.key", "PRIVATEKEYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n", 0o600)
@@ -241,7 +242,7 @@ func primaryNode(t *testing.T) *node {
 
 func TestBootstrap_QCLI12_PrimaryRunsAndASecondRunChangesNothing(t *testing.T) {
 	n := primaryNode(t)
-	if rc := n.ctl("", "--yes"); rc != 0 {
+	if rc := n.ctl("y\n", "--yes"); rc != 0 { // "y": the operator confirms the pairing code (the simulated peer shows one)
 		t.Fatalf("first run rc %d\n%s\n%s", rc, n.out.String(), n.err.String())
 	}
 	first := n.out.String()
@@ -329,7 +330,7 @@ func TestBootstrap_QCLI12_ResumesAfterAFailedTakeover(t *testing.T) {
 		t.Error("the token is issued after the takeover, not before")
 	}
 	n.run.failTakeover = false
-	if rc := n.ctl("", "--yes"); rc != 0 {
+	if rc := n.ctl("y\n", "--yes"); rc != 0 {
 		t.Fatalf("the rerun must continue: rc %d\n%s\n%s", rc, n.out.String(), n.err.String())
 	}
 	if n.read("etc/dmz/ha/vrrp.secret") != secret {
@@ -483,6 +484,7 @@ func pair(t *testing.T) (p, s *node, token string, hostFP string) {
 	token = token[:strings.Index(token, `"`)]
 	s = newNode(t)
 	s.put("etc/dmz/gateway.yml", secondaryYAML(example(t, "gateway-ha-vpn")), 0o640)
+	autoPair(t, s)
 	scanLine := strings.TrimPrefix(line, "")
 	s.run.sshFn = func(c apply.Cmd) apply.Result {
 		if c.Argv[0] == "ssh-keyscan" {

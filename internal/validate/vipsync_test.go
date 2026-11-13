@@ -17,7 +17,7 @@ func TestSyncKey_QHA18_VipPairV2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := string(b)
+	base := strings.Replace(string(b), "  sync_key_file: /etc/dmz/ha/sync.key\n", "", 1) // the example names the key (Q-HA-27); the cases add their own
 	with := func(extra string) string { return strings.Replace(base, "  vrid: 10\n", "  vrid: 10\n"+extra, 1) }
 	cases := []struct{ name, doc, want string }{
 		{"key ok", with("  sync_key_file: /etc/dmz/ha/sync.key\n"), ""},
@@ -36,6 +36,33 @@ func TestSyncKey_QHA18_VipPairV2(t *testing.T) {
 			errs := strings.Join(Validate(doc), "\n")
 			if c.want == "" && strings.Contains(errs, "sync_") || c.want != "" && !strings.Contains(errs, c.want) {
 				t.Errorf("errors:\n%s\nwant %q", errs, c.want)
+			}
+		})
+	}
+}
+
+// R-VAL-441 (Q-HA-27, option B): every schema 2 HA pair names ha.sync_key_file; a VIP pair without it is refused, there is no default path.
+func TestSyncKey_RVAL441_RequiredInEverySchema2Pair(t *testing.T) {
+	b, err := os.ReadFile("../../examples/vip-ha/node-a.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	without := strings.Replace(string(b), "  sync_key_file: /etc/dmz/ha/sync.key\n", "", 1)
+	if without == string(b) {
+		t.Fatal("the example does not name the key")
+	}
+	for name, c := range map[string]struct{ doc, want string }{
+		"vip pair with the key":    {string(b), ""},
+		"vip pair without the key": {without, "ha.sync_key_file: required in every schema 2 HA pair"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(c.doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			errs := strings.Join(Validate(doc), "\n")
+			if (c.want == "") != (errs == "") || !strings.Contains(errs, c.want) {
+				t.Errorf("errors %q, want %q", errs, c.want)
 			}
 		})
 	}

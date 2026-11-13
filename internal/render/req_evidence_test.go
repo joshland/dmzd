@@ -75,7 +75,7 @@ func TestBird_RBGP9_HAWithABirdWAN(t *testing.T) {
 	if strings.Contains(k, "track_script") || strings.Contains(k, "vrrp_script") {
 		t.Error("a bird WAN has no gateway ping track script")
 	}
-	rqOrder(t, "keepalived", k, "virtual_ipaddress {\n        10.10.0.1/24 dev lan0\n    }", "track_interface {\n        lan0\n        wan0\n    }", "track_file {\n        dmz_maint\n    }")
+	rqOrder(t, "keepalived", k, "virtual_ipaddress {\n        10.10.0.1/24 dev lan0\n    }", "track_interface {\n        lan0\n        wan0\n    }", "track_file {\n        dmz_maint\n        dmz_hold\n    }") // the guard runs in a VIP pair that names the key (R-HA-33)
 	if strings.Contains(k, "dev wan0") {
 		t.Error("a bird WAN carries no WAN VIP")
 	}

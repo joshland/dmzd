@@ -237,6 +237,7 @@ def ha(node, macs):
         "vip": {"wan": f"{L.VIP_WAN}/24", "lan": "192.168.17.1/24"},
         "vrid": 17,
         "auth_pass_file": "/etc/dmz/ha/vrrp.secret",
+        "sync_key_file": "/etc/dmz/ha/sync.key",   # Q-HA-27: every schema 2 pair names the key; the suites write the file before the apply
         "preempt": True,
     }
     return cfg

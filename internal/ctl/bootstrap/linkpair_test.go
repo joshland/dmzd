@@ -117,3 +117,21 @@ func TestBootstrap_QHA10_DeclinedCodeRefusesAndStillRestartsTheGuard(t *testing.
 func runWith(c *cli.Ctx, args ...string) int {
 	return cli.Execute(c, root(), append([]string{"bootstrap"}, args...))
 }
+
+// autoPair lets a node's bootstrap run its linkpair step against a simulated peer (every schema 2 pair names a sync key, Q-HA-27, so the step runs for
+// the VIP examples too). The simulated peer signs with whatever key the node has at that moment (bootstrap makes it in the secrets step).
+func autoPair(t *testing.T, n *node) {
+	t.Helper()
+	_, peerPub, _ := pairing.NewKey(rand.New(rand.NewSource(42)))
+	peerNonce, _ := pairing.NewNonce(rand.New(rand.NewSource(43)))
+	oldOpen, oldRand := hactl.OpenLL, hactl.PairRand
+	t.Cleanup(func() { hactl.OpenLL, hactl.PairRand = oldOpen, oldRand })
+	hactl.OpenLL = func(string) (ll.Transport, error) {
+		key, err := os.ReadFile(n.root + "/etc/dmz/ha/sync.key")
+		if err != nil {
+			key = []byte(llSync)
+		}
+		return llsim.New(ll.Config{Key: []byte(strings.TrimSpace(string(key))), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Nonce: peerNonce}), nil
+	}
+	hactl.PairRand = rand.New(rand.NewSource(7))
+}

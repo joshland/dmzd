@@ -701,6 +701,9 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 		if f, ok := mget(ph, "auth_pass_file").(string); !ok || f == "" { // a path the operator chose is kept
 			ha.set("auth_pass_file", "/etc/dmz/ha/vrrp.secret")
 		}
+		if f, ok := mget(ph, "sync_key_file").(string); !ok || f == "" { // Q-HA-27: every schema 2 pair names the key; a path the operator chose is kept
+			ha.set("sync_key_file", "/etc/dmz/ha/sync.key")
+		}
 		ha.set("preempt", s.askYN("  preempt: primary takes VIPs back after recovery", validate.Truthy(mgetd(ph, "preempt", role == "primary"))))
 		cfg.set("ha", ha.m)
 		cfg.set("schema_version", int64(2)) // R-HA-32, Q-HA-23: HA is a schema 2 feature, with a bird WAN too (R-HA-22, Q-HA-24)

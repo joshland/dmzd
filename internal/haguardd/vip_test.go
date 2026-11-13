@@ -13,13 +13,14 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
 )
 
-// vipV2 turns the VIP example in d into a schema 2 document, with ha.sync_key_file when withKey (Q-HA-18: the guard runs in every pair).
+// vipV2 is the VIP example in d (schema 2, with ha.sync_key_file since Q-HA-27) with the key kept or, when withKey is false, taken out
+// (a validated document needs it, so the no-key case is the daemon's own startup refusal, not a config the validator accepts).
 func vipV2(d string, withKey bool) {
 	p := filepath.Join(d, "etc/dmz/gateway.yml")
 	b, _ := os.ReadFile(p)
-	text := "schema_version: 2\n" + string(b)
-	if withKey {
-		text = strings.Replace(text, "  vrid: 10\n", "  vrid: 10\n  sync_key_file: /etc/dmz/ha/sync.key\n", 1)
+	text := string(b)
+	if !withKey {
+		text = strings.Replace(text, "  sync_key_file: /etc/dmz/ha/sync.key", "", 1)
 	}
 	_ = os.WriteFile(p, []byte(text), 0o644)
 }
@@ -40,7 +41,7 @@ func TestBuildConfig_QHA18_VipPairHasAGuard(t *testing.T) {
 	}
 	want := ha.Config{
 		Settings: ha.Settings{Role: "primary", Mode: "manual"}, HAPeer: "192.168.255.2", HAAddr: "192.168.255.1", LANName: m.Lan0().Name,
-		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP, NoLease: true, WANGateway: "203.0.113.1",
+		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP, NoLease: true, WANGateway: "203.0.113.1", OverlayPeer: cfg.OverlayPeer, OverlayIface: "wgha0", // R-SW-44
 	}
 	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
 		t.Errorf("got %+v %q", cfg, keyFile)

@@ -56,8 +56,8 @@ func TestHA_RHA7_Dropin(t *testing.T) {
 		absent  []string
 	}{
 		{"gateway-ha-vpn",
-			[]string{"Wants=conntrackd.service\n", "After=conntrackd.service network-online.target\n", "ExecStartPre=/usr/bin/mkdir -p /run/dmz"},
-			[]string{"dmz-ha-guard.service", "wan.sh STOP"}},
+			[]string{"Wants=conntrackd.service dmz-ha-guard.service\n", "After=conntrackd.service dmz-ha-guard.service network-online.target\n", "ExecStartPre=/usr/bin/mkdir -p /run/dmz"},
+			[]string{"wan.sh STOP"}}, // Q-HA-27: a VIP pair names the key, so its guard runs (R-HA-33)
 		{"gateway-ha-shared-wan",
 			[]string{"Wants=conntrackd.service dmz-ha-guard.service", "ExecStopPost=-/usr/lib/dmz/ha/wan.sh STOP"},
 			nil},

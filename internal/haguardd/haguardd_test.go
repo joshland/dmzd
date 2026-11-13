@@ -77,7 +77,7 @@ func TestBuildConfig_RCLI36(t *testing.T) {
 	want := ha.Config{
 		Settings: ha.Settings{Role: "primary", Witness: true, Mode: "delay", Delay: 300, Max: 3, Period: 3600},
 		HAPeer:   "192.168.255.2", HAAddr: "192.168.255.1", PeerLAN: "10.20.0.3", Witness: "10.20.0.5", LANName: m.Lan0().Name, WANName: m.Wan.Name,
-		SyncPort: 7307, HasDHCP: cfg.HasDHCP,
+		SyncPort: 7307, HasDHCP: cfg.HasDHCP, OverlayPeer: cfg.OverlayPeer, OverlayIface: "wgha0", // every pair is link-local (R-SW-44)
 	}
 	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
 		t.Errorf("got %+v %q", cfg, keyFile)
@@ -92,7 +92,7 @@ func TestRun_RCLI36_StartupErrors(t *testing.T) {
 	}{
 		{"not shared", "gateway-standalone.yml", nil, "dmz-ha-guard: ha is not configured\n"},
 		{"vip pair without a key", "gateway-ha-vpn.yml", func(d string) { vipV2(d, false) },
-			"dmz-ha-guard: ha.sync_key_file is not configured: bootstrap the pair (dmzctl bootstrap) and name the key\n"},
+			"dmz-ha-guard: ha.sync_key_file: required in every schema 2 HA pair (Q-HA-27; HMAC key of the guard's sync channel and of the pairing hello, an absolute path such as /etc/dmz/ha/sync.key, at least 32 bytes, mode 0600, the same on both nodes; not the VRRP secret)\n"},
 		{"no key", "gateway-ha-shared-wan.yml", func(d string) { os.Remove(filepath.Join(d, "etc/dmz/ha/sync.key")) },
 			"dmz-ha-guard: /etc/dmz/ha/sync.key is missing or shorter than 32 bytes\n"},
 		{"short key", "gateway-ha-shared-wan.yml", func(d string) { os.WriteFile(filepath.Join(d, "etc/dmz/ha/sync.key"), []byte("short\n"), 0o600) },

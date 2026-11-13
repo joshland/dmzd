@@ -105,7 +105,7 @@ func (c *conv) ha(wan *iface, lans []*iface) pyyaml.Map {
 	if vrid >= 1 && vrid <= 255 {
 		h = append(h, pyyaml.KV{K: "vrid", V: vrid})
 	}
-	h = append(h, pyyaml.KV{K: "auth_pass_file", V: "/etc/dmz/ha/vrrp.secret"}, pyyaml.KV{K: "preempt", V: !c.root.On("hasync/disablepreempt")})
+	h = append(h, pyyaml.KV{K: "auth_pass_file", V: "/etc/dmz/ha/vrrp.secret"}, pyyaml.KV{K: "sync_key_file", V: "/etc/dmz/ha/sync.key"}, pyyaml.KV{K: "preempt", V: !c.root.On("hasync/disablepreempt")})
 	c.rep.add(Mapped, "ha", "%d CARP address(es) as the shared addresses of a static-VIP pair, role %s, VRID %d", len(wanV)+len(lanV), role, vrid)
 	c.rep.add(Review, "ha", "the HA link is a placeholder: dmzd's pair needs a dedicated cable (`ha.interface`, default 192.168.255.0/30); OPNsense's pfsync rides the %q interface", c.root.Str("hasync/pfsyncinterface"))
 	c.rep.add(Review, "ha", "the VRRP password is not copied (R-MIG-2): put one at `/etc/dmz/ha/vrrp.secret` (at most 8 characters, the same on both nodes)")

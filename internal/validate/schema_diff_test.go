@@ -100,6 +100,7 @@ var schemaAllow = map[string]string{
 	"fw-forwards-ha":        reasonCross,
 	"ha-bird":               reasonCond,
 	"ha-parse":              reasonParse,
+	"ha-v2-no-sync-key":     reasonCond, // Q-HA-27: required in every schema 2 HA pair; the reference schema does not encode the schema-version condition
 	"ha-same":               reasonCross,
 	"ha-schema1":            reasonSchema,
 	"lan-address-parse":     reasonParse,

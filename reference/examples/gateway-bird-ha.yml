@@ -23,6 +23,7 @@ ha:
   vip:
     lan: 10.10.0.1/24
   auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
 bird:
   router_id: 10.10.0.2
   config_file: /etc/dmz/bird-site.conf

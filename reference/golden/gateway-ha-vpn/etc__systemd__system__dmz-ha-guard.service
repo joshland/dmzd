@@ -1,0 +1,29 @@
+# dmzd (Q-HA-18, R-HA-33): the HA guard of a VIP pair. It starts first (the hold file says 1 before keepalived
+# reads it) and keepalived is started after it.
+[Unit]
+Description=dmz HA guard (hold file, sync channel, takeback) for a VIP pair
+Before=keepalived.service
+After=network.target systemd-networkd.service
+
+[Service]
+Type=notify
+ExecStartPre=/usr/bin/mkdir -p /run/dmz
+ExecStart=/usr/bin/dmz-ha-guard
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+ProtectHome=yes
+LockPersonality=yes
+NoNewPrivileges=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

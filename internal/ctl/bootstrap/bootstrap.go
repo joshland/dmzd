@@ -325,7 +325,7 @@ func syncValid(s string) error {
 
 func (b *boot) primarySecrets(do bool) result {
 	items := []item{{"HA secret", b.c.RP(b.m.Ha.SecretFile), func() (string, error) { return newSecret(8) }, vrrpValid, b.a.Bool("rotate")}}
-	if b.m.Ha.Shared != nil && b.m.Ha.SyncKeyFile != "" {
+	if b.m.Ha.SyncKeyFile != "" { // every schema 2 pair names the key (Q-HA-27), VIP or shared WAN
 		items = append(items, item{"HA sync key", b.c.RP(b.m.Ha.SyncKeyFile), newSyncKey, syncValid, false})
 	}
 	state, parts := stOK, []string{}

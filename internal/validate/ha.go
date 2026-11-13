@@ -168,7 +168,7 @@ func (r *run) checkHAShared(vip dict) bool {
 				r.err("ha."+k, "only with ha.wan.shared: true")
 			}
 		}
-		if r.v2() && has(ha, "sync_key_file") {
+		if r.v2() { // Q-HA-27 (option B): every schema 2 HA pair names the key; no default path, no silent unpaired pair (R-VAL-441)
 			r.checkSyncKey()
 		}
 		if r.v2() && has(ha, "sync_port") {
@@ -363,8 +363,10 @@ func isStrKey(k any) bool { _, ok := k.(string); return ok }
 func (r *run) checkSyncKey() {
 	ha := r.ha
 	kf := get(ha, "sync_key_file")
-	if s, isS := kf.(string); !truthy(kf) {
+	if s, isS := kf.(string); !truthy(kf) && haIsShared(ha) {
 		r.err("ha.sync_key_file", "required with ha.wan.shared (HMAC key of the guard's sync channel, at least 32 bytes, mode 0600; not the VRRP secret)")
+	} else if !truthy(kf) {
+		r.err("ha.sync_key_file", "required in every schema 2 HA pair (Q-HA-27; HMAC key of the guard's sync channel and of the pairing hello, an absolute path such as /etc/dmz/ha/sync.key, at least 32 bytes, mode 0600, the same on both nodes; not the VRRP secret)")
 	} else if !isS || len(s) == 0 || s[0] != '/' {
 		r.err("ha.sync_key_file", "must be an absolute path")
 	} else if pyEq(kf, get(ha, "auth_pass_file")) {
@@ -383,4 +385,10 @@ func (r *run) checkSyncPort() {
 	} else if n, _ := asBig(port); n.Int64() == 3780 || n.Int64() == 8000 || n.Int64() == 22 || n.Int64() == 53 || n.Int64() == 67 {
 		r.err("ha.sync_port", n.String()+" is used by another service")
 	}
+}
+
+// haIsShared is ha.wan.shared: true, the case whose missing-key message is the older one (reference/golden_errors/sw-underlay3).
+func haIsShared(ha dict) bool {
+	hw, _ := get(ha, "wan").(dict)
+	return hw != nil && get(hw, "shared") == true
 }

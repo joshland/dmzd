@@ -120,7 +120,7 @@ func TestHA_RHA22_QHA24_BirdWanAcceptedInV2(t *testing.T) {
 	if errs := Validate(doc); len(errs) != 0 {
 		t.Fatalf("the schema 2 bird-WAN HA reference is refused: %v", errs)
 	}
-	v1, err := config.Parse([]byte(strings.Replace(string(b), "\nschema_version: 2\n", "\n", 1)))
+	v1, err := config.Parse([]byte(v1Form(string(b))))
 	if err != nil {
 		t.Fatal(err)
 	}

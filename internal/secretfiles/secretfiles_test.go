@@ -29,7 +29,7 @@ func TestNeeded_RAI4_Examples(t *testing.T) {
 		want []string // keys
 	}{
 		{"../../examples/shared-ha/node-a-he.yml", []string{"ha.auth_pass_file", "ha.sync_key_file", "wan.ipv6.tunnel.update.password_file"}},
-		{"../../examples/vip-ha/node-a.yml", []string{"ha.auth_pass_file"}},
+		{"../../examples/vip-ha/node-a.yml", []string{"ha.auth_pass_file", "ha.sync_key_file"}},
 		{"../../examples/standalone/gateway.yml", nil},
 	}
 	for _, tc := range cases {

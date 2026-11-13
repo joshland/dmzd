@@ -40,6 +40,7 @@ ha:
     secondary: [203.0.113.6/29, 10.10.1.254/24]   # shared extra WAN IP (egress) + shared gateway of the extra LAN
   vrid: 10
   auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
   preempt: true
 bird:
   router_id: 10.10.0.1

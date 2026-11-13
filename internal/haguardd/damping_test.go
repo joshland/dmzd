@@ -83,7 +83,7 @@ func TestBuildConfig_RHA25_OverlayAndWanInputs(t *testing.T) {
 	}
 	d = root(t, "gateway-ha-shared-wan.yml", nil)
 	m, _ = LoadConfig(d, "")
-	if cfg, _, _ = BuildConfig(m); cfg.WANGateway != "" || cfg.OverlayPeer != "" {
-		t.Errorf("a shared-WAN pair with the v4 link observes neither: %q %q", cfg.WANGateway, cfg.OverlayPeer)
+	if cfg, _, _ = BuildConfig(m); cfg.WANGateway != "" || cfg.OverlayPeer == "" { // every pair is link-local (R-SW-44): the overlay peer is always there; a shared-WAN pair has no keepalived gateway ping to move
+		t.Errorf("a shared-WAN pair observes the overlay but no WAN gateway: %q %q", cfg.WANGateway, cfg.OverlayPeer)
 	}
 }

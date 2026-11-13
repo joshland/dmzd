@@ -1,9 +1,9 @@
 ---
 id: Q-HA-27
 title: "A schema 2 HA pair without ha.sync_key_file cannot pair: require it or default it?"
-status: open
+status: decided
 raised: 2026-11-13
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: [R-SW-43]
 spec: [ha.md, shared-wan-lease.md]
@@ -29,9 +29,11 @@ A. It keeps the examples and gives every pair the one path to pairing that Q-HA-
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-13: "Wouldn't B actually be the correct solutioN?", then "Option B, please, I will authorize the golden edits", then "updated the examples, you have my permissions to add yml and errors files".
+
+Option B: `ha.sync_key_file` is required in every schema 2 HA pair (R-VAL-441). The owner added the key to the three VIP reference examples; the golden error case `ha-v2-no-sync-key` was added.
 
 ## Actions
 
-- [ ] The owner answers.
-- [ ] If A: the default in `internal/model/resolve.go`, bootstrap's primary secrets step for a VIP pair (`internal/ctl/bootstrap/bootstrap.go`, which still requires `Shared != nil`), the render of the guard unit for a VIP pair (A-2) and its golden change.
+- [x] The owner answers (B).
+- [x] Done as B instead (validation, bootstrap's secrets step for a VIP pair, dmz-setup, migrate opnsense, the rig VIP configs); was, for A: the default in `internal/model/resolve.go`, bootstrap's primary secrets step for a VIP pair (`internal/ctl/bootstrap/bootstrap.go`, which still requires `Shared != nil`), the render of the guard unit for a VIP pair (A-2) and its golden change.

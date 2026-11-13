@@ -188,8 +188,8 @@ func TestPair_QHA10_ShowKeyAndRefusals(t *testing.T) {
 	if rc := e.pair(t, "", "", "--timeout", "1"); rc != 1 || !strings.Contains(e.err.String(), "no peer answered") {
 		t.Errorf("silent link: rc %d %q", rc, e.err)
 	}
-	nokey := newEnv(t, "gateway-ha-vpn.yml") // a VIP pair that names no ha.sync_key_file cannot sign the hello
-	if rc := nokey.pair(t, "", ""); rc != 1 || !strings.Contains(nokey.err.String(), "ha.sync_key_file") {
+	nokey := newEnv(t, "gateway-ha-vpn.yml") // the example names ha.sync_key_file (Q-HA-27) but the key file is not there yet: the hello cannot be signed
+	if rc := nokey.pair(t, "", ""); rc != 1 || !strings.Contains(nokey.err.String(), "sync.key is missing") {
 		t.Errorf("no sync key: rc %d %q", rc, nokey.err)
 	}
 }

@@ -34,6 +34,7 @@ ha:
   interface: {name: ha0, match: {mac: "aa:bb:cc:dd:ee:03"}, address: 169.254.77.1/30}
   peer: 169.254.77.2
   auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
   vrid: 10
   vip: {wan: 203.0.113.3/29, lan: 10.20.0.254/24}
   link: {mode: linklocal, kind: dedicated}

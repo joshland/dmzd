@@ -34,6 +34,7 @@ ha:
   peer_lan: 10.20.0.3                                 # the peer's own LAN address (the backup resolver of dns.advertise_peer)
   vrid: 10
   auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
   preempt: true                                       # the primary takes the VIPs back when it returns
 firewall:
   lan_to_wan: allow

@@ -70,6 +70,9 @@ def b_apply(ctx):
     with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
         fh.write(SECRET + "\n")
     os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
+    with open(rigcfg.SYNC_KEY_FILE, "w") as fh:         # Q-HA-27: the VIP pair's guard key, the same on both nodes
+        fh.write(rigcfg.SYNC_KEY + "\n")
+    os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
     macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", "ens20")}
     cfg = ctx.data["base"] = rigcfg.ha(ctx.node, macs)
     rc, _ = d.apply(cfg, "apply")

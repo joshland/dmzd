@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-27](decision/Q-HA-27.md) | open | A schema 2 HA pair without `ha.sync_key_file` cannot pair: require it or default it? | Owner: default `/etc/dmz/ha/sync.key` (A, recommended), require (B) or leave optional (C). Blocks R-SW-43 for the VIP examples. |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-13 | [Q-HA-27](decision/Q-HA-27.md) | A schema 2 HA pair without ha.sync_key_file: require it or default it? | Option B: required in every schema 2 pair (R-VAL-441); no default path. The three VIP reference examples now name it. |
 | 2026-11-13 | [Q-HA-26](decision/Q-HA-26.md) | Does the key ha.link.mode survive now that v4 is gone? | Option B: the key is removed and refused ("this key is gone"), in a release of its own after the rig configs and docs stop writing it. |
 | 2026-11-13 | [Q-HA-28](decision/Q-HA-28.md) | What do Kea HA and conntrackd render while the overlay is not up? | Option Z: as X (HA address until the overlay is active), and the standby's Kea is held out of service until paired. Order against the Kea gate (rig L8) not answered; recommendation stands (after). |
 | 2026-11-13 | [Q-HA-25](decision/Q-HA-25.md) | What does a tripped role-change limiter do in a VIP pair? | Option A: alarm only (AL-HA-30, counter persists, `dmzctl ha rate-reset` clears it); nothing is held. No code change. |

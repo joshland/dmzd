@@ -1,0 +1,101 @@
+# schema 2 VIP HA pair without ha.sync_key_file (Q-HA-27, R-VAL-441)
+# HA primary + secondary addresses + WireGuard (remote access + two partners)
+# + bird. Run dmz-setup/dmzctl on the secondary with role: secondary and its own
+# addresses; the shared (vip) addresses and VPN block are identical on both nodes.
+schema_version: 2
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9]
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  mode: flat
+  address: 10.10.0.1/24
+  secondary: [10.10.1.1/24]
+  domain: lan.example.net
+  dhcp:
+    enabled: true
+    range: 10.10.0.100 - 10.10.0.253
+    reservations:
+      - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.10.0.20}
+  dns:
+    enabled: true
+    query_log: true
+    query_log_retain: 14d
+ha:
+  enabled: true
+  role: primary
+  interface:
+    match: {mac: "aa:bb:cc:dd:ee:03"}
+    name: ha0
+    address: 192.168.255.1/30
+  peer: 192.168.255.2
+  vip:
+    wan: 203.0.113.3/29
+    lan: 10.10.0.254/24
+    secondary: [203.0.113.6/29, 10.10.1.254/24]   # shared extra WAN IP (egress) + shared gateway of the extra LAN
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  preempt: true
+bird:
+  router_id: 10.10.0.1
+  config_file: /etc/dmz/bird.conf
+  local_asn: 65001
+monitor:
+  nflog_group: 1
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+vpn:
+  remote:
+    transit: 10.99.255.0/30
+    tunnels:
+      - name: wgr0
+        listen_port: 51820
+        address: 10.99.0.1/24
+        endpoint: vpn.example.net:51820
+        dns: [10.10.0.254]
+        client_isolation: true
+        policy:
+          default: deny
+          rules:
+            - {action: deny, to: 10.10.0.5}
+            - {action: permit, to: lan, proto: tcp, ports: [22, 443]}
+          egress_ip: 203.0.113.6
+        peers:
+          - {name: josh-laptop, ip: 10.99.0.2, public_key: "iDKv07H1+QnigsJ6qbNXlWzd1nz19/ciDHZsjbgYiUk="}
+          - name: bob-phone
+            ip: 10.99.0.3
+            public_key: "NCb7xAYQ1JFrsiYD91TkIfcgLkYesYYrBIoMBg8h+Bs="
+            policy:
+              default: deny
+              rules:
+                - {action: permit, to: internet}
+  s2s:
+    transit: 10.98.255.0/30
+    tunnels:
+      - name: branch1
+        listen_port: 51821
+        address: 172.31.1.1/30
+        policy:
+          default: deny
+          rules:
+            - {action: permit, to: lan, proto: tcp, ports: [443]}
+          inbound:
+            default: deny
+            rules:
+              - {action: permit, from: lan, proto: tcp, ports: [3389]}
+        peers:
+          - name: branch1
+            ip: 172.31.1.2
+            public_key: "+QaGoZrRW1Vvfp45Aejx6bVGxr040UOwzrwnGCTgcAE="
+            endpoint: branch.example.net:51821
+            remote_prefixes: [192.168.50.0/24]
+            routing: bird
+            bgp_asn: 65010

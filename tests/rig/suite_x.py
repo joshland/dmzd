@@ -148,6 +148,9 @@ def d_apply(ctx):
         with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
             fh.write(SECRET + "\n")
         os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
+        with open(rigcfg.SYNC_KEY_FILE, "w") as fh:     # Q-HA-27
+            fh.write(rigcfg.SYNC_KEY + "\n")
+        os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
     if n == "hostb":
         blob = ctx.sy.get("keys-first", timeout=900)
         ok, why = install_keys(blob) if blob else (False, "hosta sent no keys")
