@@ -1785,7 +1785,7 @@ def _https_get(ip, path, token=None, ns=None):
     sctx = ssl.create_default_context()
     sctx.check_hostname, sctx.verify_mode = False, ssl.CERT_NONE
     # One classic group keeps the ClientHello near 500 bytes. The default offers a post-quantum key share (1507 bytes, 1559 on the wire), and the
-    # isonet NICs are MTU 9100 while the bridge between cli2 and hostc passes 1500: hostc's SYN-ACK says MSS 9060, so the hello goes as one packet that
+    # isonet NICs were MTU 9100 (runs 243 and 248) while the bridge between cli2 and hostc passes 1500: hostc's SYN-ACK says MSS 9060, so the hello goes as one packet that
     # the bridge drops silently (runs 243 and 248: the handshake timed out, nothing in the nft drop log). The MTU is its own check (AP.api.lan.mtu).
     sctx.set_ecdh_curve("prime256v1")
     req = urllib.request.Request(f"https://{ip}:{API_PORT}{path}", headers={"Authorization": f"Bearer {token}"} if token else {})
@@ -1808,12 +1808,11 @@ def c_api_open(ctx):
         t.rec(f"AP.api.lan.token.{dn}", "ERROR", "no token from the DUT")
         return
     t.rec(f"AP.api.lan.port.{dn}", "PASS" if L.tcp_probe(ip, API_PORT, ns=NS) == "open" else "FAIL", f"tcp/{API_PORT} on {ip} is open from the LAN client")
-    rc, out = L.sh(f"ping -n -q -M do -c 2 -i 0.3 -W 2 -s 2000 {ip}", ns=NS, timeout=15)       # DF set: it is not fragmented to fit a 1500 link
+    rc, out = L.sh(f"ping -n -q -M do -c 2 -i 0.3 -W 2 -s 1472 {ip}", ns=NS, timeout=15)       # DF set, 1472 + 28 = 1500: the largest packet the rig carries (owner 2026-11-13: MTU 1500 max on every node)
     m = re.search(r"(\d+) packets transmitted, (\d+) (?:packets )?received", out)
     sent, rcvd = (int(m.group(1)), int(m.group(2))) if m else (2, 0)
     t.rec(f"AP.api.lan.mtu.{dn}", "PASS" if rcvd == 2 else "FAIL",
-          f"a 2028-byte packet to {ip} (the LAN NICs are MTU 9100, TCP to the firewall itself uses MSS 9060; a link that passes only 1500 drops a "
-          f"post-quantum TLS ClientHello silently): {rcvd}/{sent} answered")
+          f"a 1500-byte packet (DF) to {ip}; a link that carries less drops a post-quantum TLS ClientHello silently: {rcvd}/{sent} answered")
     st, body = _https_get(ip, "/v1/version", token, ns=NS)
     t.rec(f"AP.api.lan.token.{dn}", "PASS" if st == 200 and "version" in body else "FAIL",
           f"GET /v1/version over TLS with a read token from the LAN client: {st}{'' if st == 200 else ' ' + body[:80]}")
