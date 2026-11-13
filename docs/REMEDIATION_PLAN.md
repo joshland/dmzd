@@ -197,7 +197,7 @@ Each needs a requirement and, where the spec is silent, a decision record before
 |---|---|---|
 | 1 | F-1 CAKE on the WAN (decided: Q-NET-5; `shaping measure`/`setup` = F-15 and autorate = F-14 are future improvements) | Was: Raise Q-NET-4: keys (`wan.shaping.down/up/overhead`), ingress via IFB, behaviour with a shared WAN pivot. |
 | 2 | F-4 config history, backup/restore | Raise Q-APPLY-10: retention, what a backup contains (secrets sealed or excluded), restore always through plan/apply. Builds on A-1. |
-| 3 | F-5 `dmzctl test` | Requirement in cli.md: the checks, their output, exit codes; the MCP `test` tool shares them (Q-AI-1). Can gate an automatic confirm later. |
+| 3 | F-5 `dmzctl test` | Requirement in cli.md: the checks, their output, exit codes; the MCP `test` tool shares them (Q-AI-1). Can gate an automatic confirm later. **Built** (R-CLI-44 to R-CLI-46, `internal/ctl/selftest`); the MCP tool is R-CLI-47, planned. |
 | 4 | F-6 Kea DHCPv6 and the RA M/O flags | Raise Q-V6-4: stateful vs stateless per zone, stable v6 subnet ids (Q-DHCP-1 pattern), HA hot standby for dhcp6. |
 | 5 | F-10 coordinated HA apply | After A-1 and A-3: backup first, confirm, then the master; Q-APPLY-4 revisited. |
 | 6 | F-11 upgrade flow | After A-3: `dmzctl upgrade` under a rollback timer, one node at a time. |
