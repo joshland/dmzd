@@ -8,7 +8,9 @@ package doctor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -63,11 +66,12 @@ type Env struct {
 	Root           string // DMZ_ROOT, from the entry point (A-7)
 	ConfigPath     string
 	PeerKeys       func() (map[string]string, error)
-	NamesReconcile func() error                      // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
-	PeerShared     func() (api.Shared, error)        // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
-	PeerZones      func() (api.ZoneSet, error)       // the peer's shared zone keys (Q-HA-11); nil skips the comparison
-	PeerFacts      func() (pairing.PairFacts, error) // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
-	MTU            *MTUEnv                           // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
+	NamesReconcile func() error                            // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
+	PeerShared     func() (api.Shared, error)              // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
+	PeerZones      func() (api.ZoneSet, error)             // the peer's shared zone keys (Q-HA-11); nil skips the comparison
+	PeerFacts      func() (pairing.PairFacts, error)       // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
+	MTU            *MTUEnv                                 // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
+	PeerClock      func() (offset, rtt float64, err error) // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -91,6 +95,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerKeys(env, m)...)
 		out = append(out, checkPeerZones(env)...)
 		out = append(out, checkPeerPair(env, m)...)
+		out = append(out, checkPeerClock(env)...)
 		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(env.Root, m)...)
@@ -147,6 +152,12 @@ func checkGuard(root string) []Finding {
 				Subject string `json:"subject"`
 			} `json:"alarms"`
 		} `json:"damping"`
+		Clock struct {
+			Alarms []struct {
+				ID      string `json:"id"`
+				Subject string `json:"subject"`
+			} `json:"alarms"`
+		} `json:"clock"`
 	}
 	if err := json.Unmarshal(b, &j); err != nil {
 		return []Finding{{Check: "ha.guard", Level: Warn, Text: "the guard status file is not JSON: " + err.Error()}}
@@ -161,6 +172,12 @@ func checkGuard(root string) []Finding {
 		case "AL-HA-30":
 			alarms = append(alarms, Finding{Check: "ha.rolerate", Level: Defect, Alert: a.ID,
 				Text: "the role-change rate limit tripped: this node no longer initiates automatic takeback until the cool-down ends or `dmzctl ha rate-reset` (find the cause with `dmzctl ha history`)"})
+		}
+	}
+	for _, a := range j.Clock.Alarms { // R-HA-34
+		if a.ID == "AL-HA-31" {
+			alarms = append(alarms, Finding{Check: "ha.clock", Level: Defect, Alert: a.ID,
+				Text: fmt.Sprintf("the HA peer's clock differs from this node's by more than %.0f s (%s): the pair's clocks must agree (frames are refused beyond 10 s); `dmzctl ha status` shows the offset; check chrony on both nodes (`chronyc tracking`)", drift.RaiseAt, a.Subject)})
 		}
 	}
 	return append(guardPhase(j.Phase, j.Ready, j.Reason), alarms...)
@@ -358,6 +375,51 @@ func checkPeerPair(env Env, m *model.Model) []Finding {
 	return out
 }
 
+// checkPeerClock is the doctor's own reading of the HA peer's clock (R-HA-34), independent of the guard's smoothed one: one request, the peer's answer
+// stamped with its clock to the microsecond, the offset taken against the midpoint of the request. It serves a VIP pair, where no guard runs yet
+// (R-HA-33), and confirms the guard's alarm in a shared-WAN pair. One reading has no smoothing: it errors at drift.RaiseAt like the guard does.
+func checkPeerClock(env Env) []Finding {
+	if env.PeerClock == nil {
+		return nil
+	}
+	off, rtt, err := env.PeerClock()
+	if err != nil {
+		return []Finding{{Check: "ha.clock.peer", Level: Warn, Text: "cannot read the peer's clock: " + err.Error()}}
+	}
+	dir := "ahead of"
+	if off < 0 {
+		dir = "behind"
+	}
+	abs := math.Abs(off)
+	if abs >= drift.RaiseAt {
+		return []Finding{{Check: "ha.clock.peer", Level: Defect, Alert: "AL-HA-31",
+			Text: fmt.Sprintf("the HA peer's clock is %.1f s %s this node's (round trip %.0f ms); an error from %.0f s: the pair's clocks must agree and frames are refused beyond 10 s. Check chrony on both nodes (`chronyc tracking`)", abs, dir, rtt*1000, drift.RaiseAt)}}
+	}
+	return []Finding{{Check: "ha.clock.peer", Level: OK, Text: fmt.Sprintf("the HA peer's clock is within %.3f s of this node's (round trip %.0f ms)", abs, rtt*1000)}}
+}
+
+// PeerClockFrom reads the peer's clock over GET /v1/ha/pair-facts: the offset is the peer's stamp minus the midpoint of the request.
+func PeerClockFrom(root, configPath string) func() (float64, float64, error) {
+	return func() (float64, float64, error) {
+		peer, err := api.PeerFromConfig(root, configPath)
+		if err != nil {
+			return 0, 0, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		var f api.PairFactsJSON
+		t1 := float64(time.Now().UnixNano()) / 1e9
+		if err := peer.Do(ctx, "GET", "/v1/ha/pair-facts", nil, &f); err != nil {
+			return 0, 0, err
+		}
+		t2 := float64(time.Now().UnixNano()) / 1e9
+		if f.Time == 0 {
+			return 0, 0, errors.New("the peer does not report its time: it runs a release from before R-HA-34")
+		}
+		return f.Time - (t1+t2)/2, t2 - t1, nil
+	}
+}
+
 // PeerFactsFrom asks the HA peer for its pair facts (GET /v1/ha/pair-facts, read scope).
 func PeerFactsFrom(root, configPath string) func() (pairing.PairFacts, error) {
 	return func() (pairing.PairFacts, error) {
@@ -520,7 +582,7 @@ func PeerKeysFrom(root, configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(root, configPath string) any {
-		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath)})
+		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath)})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -528,7 +590,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path),
+	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path),
 		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}})
 	code := exitCode(findings)
 	if a.Bool("json") {

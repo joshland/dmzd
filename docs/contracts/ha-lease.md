@@ -101,7 +101,7 @@ exist yet; this file gets them with the code.
 path's: dropped (`pair or interface mismatch`, a miswired path); `node` equal to this node: ignored, not counted (the own hello looped back); a hello on a pinned path whose `pub` differs
 from the pin (or is missing): dropped, the path is marked `mismatch` and the `SECURITY:` line is logged ([ha-guard](ha-guard.md) 3.8); `|now - ts| > 10 s`: dropped (`stale timestamp`); from the
 known peer node with the same `boot` and `seq` not greater than the last: dropped (`replayed sequence`); with a new `boot` but a `ts` older than the last accepted: dropped (`replayed boot`).
-Otherwise accepted: the sender's address becomes the peer's address, a hello records the advertised key (and clears `mismatch`), a heartbeat records the time it was heard, and a hello is
+**Clock reading** (R-HA-34): after the MAC, pair/interface, own-node and pin checks, every frame also yields an offset sample `ts + 0.5 - now` (the peer's clock minus this node's, seconds; the half second is the truncation bias of a whole-second `ts`) if its `seq` is newer than the last sample of that `boot` (or it has a new `boot` and a `ts` not older than the last sample's): this holds also for a frame dropped as `stale timestamp`, so a peer beyond the window is measured. The reading has its own replay memory and never changes `peerSeq`, `peerTS`, `lastSeen` or the verdict; it is smoothed per path and judged by `internal/ha/drift` (2 s raises AL-HA-31, below 1 s clears; the guard keeps the alarm, [ha-guard](ha-guard.md) 3.3). Otherwise accepted: the sender's address becomes the peer's address, a hello records the advertised key (and clears `mismatch`), a heartbeat records the time it was heard, and a hello is
 answered at once with a heartbeat.
 
 **Verdict of a path:** `up` while the last accepted heartbeat is at most 3 intervals (3 s) old and the path is not `mismatch`; otherwise down with a reason (`no heartbeat yet (last drop: ...)`,
@@ -142,7 +142,7 @@ for the sync and heartbeat protocols does not cover pairing: both nodes must be 
 
 The frame has a version (`v`, now 1); a receiver drops any other version, so a change of the frame is a new version that both nodes must speak (upgrade both, or carry both versions for a release).
 As built, optional fields (`pub`, `pv`, `nonce` and the kinds that came with the pairing) were added without changing `v`: they come after `pub` and before `sig`, are omitted when empty and so leave a hello and a heartbeat byte for byte as before, and a frame kind or field an older reader does not know is dropped by it. The rule for a change that alters what existing frames mean or how they are signed: it is a new `v`. The pin file is read leniently (unknown
-fields ignored). The lease messages will be added as new `kind` values or a new version when they are built.
+fields ignored). **Clock drift (R-HA-34) changes no frame:** the offset is read from the `ts` every frame already carries. A new optional field would sit inside the signed JSON, which an N-1 node re-marshals without it, so every new heartbeat would fail its MAC there; the pair of N and N-1 therefore measures the same way from both sides with `v` 1 and the pairing protocol unchanged. The lease messages will be added as new `kind` values or a new version when they are built.
 
 ## 7. Tests
 
@@ -151,5 +151,5 @@ TestLinkLocalFrom_QHA9_Tentative, TestHello_QHA10_AdvertisesPairKeyUnderTheMAC, 
 TestDiscover_RSW38_CommitThenRevealFindsThePeerKey, TestDiscover_RSW38_RefusalsAndTheCommitmentBinds, TestHandle_RSW38_RevealBeforeCommitIsRefused, TestDecode_RSW38_PairingVersion,
 TestHandle_RSW38_ReplayedPairingFramesAreDropped, TestCommit_RSW38_ContractVectors, TestCode_RSW38_BothSidesDeriveTheSameCode, TestCode_RSW38_LabelsAreDomainSeparated,
 TestVerifyReveal_RSW38_TheCommitmentBinds, TestCode_RSW38_GrindingCannotChooseTheCode, TestPair_RSW38_AttackerAndOldPeerAreRefused, TestKeys_QHA10_PublicDerivationAndFingerprint, TestCheck_QHA10_PinStates, TestStore_QHA10_KeyAndPinFiles0600,
-TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive, TestLLPaths_QHA9_ReloadAddsAndRemovesPaths, TestLLHeartbeatPort_QHA9_EqualsLibraryDefault; rig L1 to L6. The lease and the witness have no
+TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive, TestPath_RHA34_FramesMeasureThePeersClock, TestPath_RHA34_PeerBeyondTheReplayWindowIsStillMeasured, TestPath_RHA34_ReplayedFramesAreNoReading, TestLLPaths_QHA9_ReloadAddsAndRemovesPaths, TestLLHeartbeatPort_QHA9_EqualsLibraryDefault; rig L1 to L6. The lease and the witness have no
 tests (R-SW-32).

@@ -17,6 +17,10 @@ type PairFactsJSON struct {
 	HAInterfaceName string `json:"ha_interface,omitempty"`
 	PairProtocol    int    `json:"pair_protocol"`          // R-HA-31; absent (0) from a node that predates it
 	DmzdVersion     string `json:"dmzd_version,omitempty"` // R-HA-31
+	// Time is the answering node's clock when it answered, epoch seconds with the fraction (R-HA-34): the doctor of the asking node subtracts the midpoint of
+	// its own request to read the offset of the two clocks. Added without a version bump: a node of the previous release ignores it, and a reader of an
+	// answer without it (0) reports that the peer cannot be measured. The channel is the pinned-certificate, token-authenticated API.
+	Time float64 `json:"time,omitempty"`
 }
 
 // LocalPairFacts are this node's facts for the pair check; a node without HA has none.

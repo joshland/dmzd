@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 )
 
 // The constants of 11.9.
@@ -135,7 +137,8 @@ type LLState struct {
 	PeerLL   string
 	Drops    int
 	Reason   string
-	Pin      string // Q-HA-10: the peer's key against the pin (pairing.PinState); "" when the path does not say
+	Pin      string     // Q-HA-10: the peer's key against the pin (pairing.PinState); "" when the path does not say
+	Drift    drift.View // R-HA-34: the peer clock's offset read from this path's frames; Fresh false when none was read
 }
 
 func (l LLState) enc() obj {
@@ -146,6 +149,9 @@ func (l LLState) enc() obj {
 	o := obj{{"interface", l.Iface}, {"up", l.Up}, {"last_seen", seen}, {"peer_ll", nullable(l.PeerLL)}, {"drops", l.Drops}, {"reason", l.Reason}}
 	if l.Pin != "" {
 		o = append(o, kv{"pin", l.Pin})
+	}
+	if l.Drift.Fresh { // R-HA-34: after pin; absent until a frame was read, so a status without it stays byte for byte
+		o = append(o, kv{"clock_offset", round3(l.Drift.Offset)}, kv{"clock_raised", l.Drift.Raised})
 	}
 	return o
 }
