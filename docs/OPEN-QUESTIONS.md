@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-NET-5](decision/Q-NET-5.md) | open | F-1: CAKE shaping on the WAN (optional, easy setup) and how dmzd helps find the real line speed | Owner: the config shape, ingress via IFB, HA on the active node, which line-speed helpers (measure, overhead hint, doctor grade, autorate later) and the default measure target. |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-13 | [Q-NET-5](decision/Q-NET-5.md) | F-1: CAKE shaping on the WAN and line-speed help | Owner: "I think that your defaults are reasonable"; shaping optional, `wan.shaping {down, up}`, IFB ingress, HA active node shapes; `shaping measure` and `setup` deferred to F-15, autorate F-14. |
 | 2026-11-13 | [Q-TIME-1](decision/Q-TIME-1.md) | Time management on the host: NTP service and defaults | Owner: chrony; defaults pool plus time.cloudflare.com, `time` schema key, DHCP option 42 by default with override; amended: time service cannot be disabled, only `time.servers` overridden; per-zone client time service may be off (no option 42 rendered, no validation against admin DNAT or a manual option 42); HA peer clock drift is an error, measured from a time token in the HA frames; rig sources clic, cliw, sa-isp. |
 | 2026-11-13 | [Q-HA-24](decision/Q-HA-24.md) | HA with a bird WAN: lift the schema 2 refusal and move the reference to schema 2 | "bird remains untested ad unvetted, it must be moved to schema-2, and we will eventually implement it". The refusal is lifted, schema 1 HA has no exception, `gateway-bird-ha` is schema 2 (1.34.15). |
 | 2026-11-13 | [Q-NET-4](decision/Q-NET-4.md) | dmzctl doctor MTU checks and the internet target | "q-net-4: we should suggest 8.8.8.8 and 1.1.1.1", then "e.g. option b": option B, the built-in default targets are 8.8.8.8 and 1.1.1.1 (probed only when doctor runs); `doctor.mtu_target` overrides, empty switches it off; local probes always. |

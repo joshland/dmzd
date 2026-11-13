@@ -1,9 +1,9 @@
 ---
 id: Q-NET-5
 title: "F-1: CAKE traffic shaping on the WAN, and how to find the real line speed"
-status: open
+status: decided
 raised: 2026-11-13
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: [F-1]
 spec: [docs/spec/network.md, docs/spec/firewall.md, docs/spec/ha.md, docs/spec/cli.md]
@@ -53,7 +53,9 @@ CAKE (a Linux qdisc) shapes the WAN to just under the real line rate so the rout
 
 ## Decision
 
-(Open: waiting for the owner.)
+Owner (2026-11-13), verbatim: "I think that your defaults are reasonable, let's add shaping measure to a future improvements, and work as hard as we can to complete the remediation and push all of this out, including the time sync."
+
+So the recommendation stands: shaping optional and off by default, `wan.shaping: {down, up}` with the overhead keyword defaulting to Ethernet, ingress via IFB, HA shapes on the active node, no built-in measure target. **`dmzctl shaping measure` (and `shaping setup`, which is built on it) move to the future improvements** as F-15; continuous autorate is F-14. F-1 is therefore: the keys, the renderer (egress qdisc, IFB ingress), the HA active-node rule, the overhead hint from the MTU sweep (3), the doctor bufferbloat finding (4) and the passive peak as a `dmzctl shaping status` line (2).
 
 ## Actions
 
