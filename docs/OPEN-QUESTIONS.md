@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-NET-5](decision/Q-NET-5.md) | open | F-1: CAKE shaping on the WAN (optional, easy setup) and how dmzd helps find the real line speed | Owner: the config shape, ingress via IFB, HA on the active node, which line-speed helpers (measure, overhead hint, doctor grade, autorate later) and the default measure target. |
 
 ## Work lists that are not decisions
 
