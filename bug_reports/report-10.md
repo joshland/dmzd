@@ -1,6 +1,6 @@
 # report-10: the main ruleset does not accept the API's tcp port on the admin overlay interface
 
-- **Status:** fixed in 1.34.13 (rig proof pending: block N11 inserts the rule by hand today; delete that workaround, `n11_open_api`, and run it again)
+- **Status:** fixed in 1.34.13; rig proof pending the next N11 run (the hand-inserted nft rule, `n11_open_api`, is removed from the block, so N11.link and the pushes now depend on the product's rule)
 - **Found:** 2026-11-12, while writing the rig block N11 (A-3, R-HA-31): a peer push and `dmzctl doctor` over the admin overlay between hosta and hostb could not work, found by rendering a config with `admin:` and a peer.
 - **Area:** firewall, overlay
 - **Requirements:** R-OVL-6 (the admin overlay carries the API, configuration sync, key sync and the peer's alerts)
