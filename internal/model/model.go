@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"strconv"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/shaping"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
@@ -183,6 +184,8 @@ type Wan struct {
 	Gateway     *netip.Addr  `json:"gateway"`
 	Dns         []netip.Addr `json:"dns"`
 	DHCPServers []netip.Addr `json:"dhcp_servers"`
+	// Shaping is the v2 `wan.shaping` section (F-1, Q-NET-5); nil when absent.
+	Shaping *shaping.Config `json:"shaping,omitempty"`
 }
 
 // TunnelName is the 6in4 device of a WAN: he-<wan> (R-CFG-29).
@@ -685,4 +688,13 @@ func (m *Model) HeartbeatLL(name string) bool {
 		}
 	}
 	return false
+}
+
+// ShapedInterface is the device the WAN shaper sits on (R-NET-12): the WAN interface, or with a shared WAN the physical underlay (the macvlan of the
+// active node is created and removed by the HA scripts).
+func (m *Model) ShapedInterface() string {
+	if m.Ha != nil && m.Ha.Shared != nil {
+		return m.Ha.Shared.Underlay
+	}
+	return m.Wan.Name
 }

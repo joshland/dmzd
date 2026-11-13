@@ -1,0 +1,8 @@
+# dmzd.
+[Unit]
+Description=dmz WAN shaping: sample every minute while the node shapes
+
+[Timer]
+OnActiveSec=60
+OnUnitActiveSec=60
+AccuracySec=5

@@ -230,6 +230,9 @@ func kaNotifyScript(m *model.Model) string {
 	if m.Ha.Shared != nil {
 		wan = fmt.Sprintf("[ -x %s ] && %s \"$STATE\"     # the WAN pivot first: it is what the outage is measured on\n", kaWanSh, kaWanSh)
 	}
+	if m.Wan.Shaping != nil { // R-HA-40: only the active node shapes the WAN; the standby's qdiscs and IFB device go
+		wan += fmt.Sprintf("if [ -x %s ]; then %s role \"$STATE\" || logger -t dmz-ha \"WAN shaping: role change failed\"; fi\n", paths.ShapingScript, paths.ShapingScript)
+	}
 	return `#!/bin/sh
 # dmzd. keepalived notify hook: notify.sh MASTER|BACKUP|FAULT|STOP
 # Records the VRRP state for ` + "`dmzctl ha status`" + `, drives conntrackd (as in the

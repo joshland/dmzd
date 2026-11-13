@@ -59,6 +59,10 @@ const (
 	DhcpcdLeaseDir = "/var/lib/dhcpcd"
 	BirdVPNInclude = "/etc/bird/dmz-vpn.conf"
 	ToolsBin       = "/usr/bin"
+
+	// WAN shaping (F-1, Q-NET-5; R-NET-12)
+	ShapingScript = "/usr/lib/dmz/shaping.sh"        // up | down | role STATE | reapply, rendered with wan.shaping
+	ShapingSeen   = "/var/lib/dmz/shaping-seen.json" // the passive peak of the WAN counters (R-CLI-50)
 )
 
 // RP is the real path: path below root when root is not "". The caller (a main or entry point) reads DMZ_ROOT and passes it down (A-7).

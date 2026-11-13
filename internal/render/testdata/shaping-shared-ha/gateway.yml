@@ -1,0 +1,46 @@
+# R-HA-40 test data: a shared-WAN pair node; the shaper sits on the underlay.
+# shared-ha, node A (the primary). An HA pair behind an ISP device that lets exactly one MAC and one DHCP address through.
+# The WAN is a macvlan with ONE MAC that exists on the active node only; the physical NIC is renamed wan0p and carries nothing. Whichever node is active
+# holds the ISP's lease; on a failover the other node takes the same MAC and lease over. There is no WAN VIP: the DHCP address is the shared WAN address.
+# Node B's file is node-b.yml: role secondary, its own LAN and HA addresses and NIC MACs. ha.wan.mac, the keys and the VIP are the same on both.
+#   install -m 0600 /dev/null /etc/dmz/ha/vrrp.secret   && openssl rand -hex 16 > /etc/dmz/ha/vrrp.secret     # VRRP secret, the same on both nodes
+#   install -m 0600 /dev/null /etc/dmz/ha/sync.key && openssl rand -hex 32 > /etc/dmz/ha/sync.key   # HMAC key of the guard's sync channel (>= 32 bytes), the same on both
+schema_version: 2
+hostname: fw-a
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [9.9.9.9, 149.112.112.112]
+  shaping: {down: 900mbit, up: 100mbit, overhead: 38, nat: false}
+lan:
+  match: {mac: "aa:bb:cc:dd:ee:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.199}
+  dns: {enabled: true, advertise_peer: true}      # R-DNSN-6: clients also get both real LAN addresses (ha.peer_lan below)
+ha:
+  enabled: true
+  role: primary
+  interface: {match: {mac: "aa:bb:cc:dd:ee:03"}, name: ha0, address: 192.168.255.1/30}
+  peer: 192.168.255.2
+  vip:
+    lan: 10.20.0.1/24                                 # no vip.wan: the DHCP address is the shared WAN address
+  vrid: 10
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  wan:
+    shared: true
+    mac: "02:dd:7a:00:0a:99"                          # the one MAC the ISP sees (default 02:dd:7a:00:<vrid>:01); the same on both nodes
+  peer_lan: 10.20.0.3                                 # the peer's own LAN address: the second heartbeat path
+  witness: 10.20.0.5                                  # optional tie-breaker host on the LAN (it only has to answer ping)
+  takeback:
+    mode: delay                                       # delay | manual | window: when the primary takes the WAN back after it returns
+    delay: 300
+  sync_port: 7307
+  sync_key_file: /etc/dmz/ha/sync.key
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]

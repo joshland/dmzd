@@ -23,6 +23,9 @@ namespace, `<t>` WireGuard tunnel, `<l>` a `links:` entry, `<z>` LAN zone suffix
 | `/etc/sysctl.d/90-dmz.conf` | 0644 | root:root | network | reload sysctl | | always | 03-network |
 | `/etc/modules-load.d/dmz.conf` | 0644 | root:root | network | | | always | 03-network |
 | `/etc/systemd/system/dmz-nic-tune.service` | 0644 | root:root | network | daemon-reload, restart dmz-nic-tune | | always | 03-network |
+| `/usr/lib/dmz/shaping.sh` | 0755 | root:root | network | apply shaping | | `wan.shaping` (schema 2) | 03-network |
+| `/etc/systemd/system/dmz-shaping.service` | 0644 | root:root | network | daemon-reload | | `wan.shaping` without HA | 03-network |
+| `/etc/systemd/system/dmz-shaping-sample.service`, `.timer` | 0644 | root:root | network | daemon-reload | | `wan.shaping` | 03-network |
 | `/etc/systemd/network/10-dmz-wan.link` | 0644 | root:root | network | reload networkd | | WAN matched (not `link:`) | 03-network |
 | `/etc/systemd/network/10-dmz-wan.network` | 0644 | root:root | network | reload networkd | | always | 03-network |
 | `/etc/systemd/network/10-dmz-wan-shared.network` | 0644 | root:root | network | reload networkd | | `ha.wan.shared` | 11-shared-wan |
@@ -134,6 +137,8 @@ Validate commands: nft = `/usr/bin/nft -c -f %s`, kea = `kea-dhcp4 -t %s`, dnsdi
 |---|---|---|---|---|
 | `systemd-networkd.service` | systemd | true, started | network | 03-network |
 | `dmz-nic-tune.service` | rendered | true, started | network | 03-network |
+| `dmz-shaping.service` | rendered | `wan.shaping` without HA: true, started | network | 03-network |
+| `dmz-shaping-sample.timer` (+ `.service`) | rendered | not in the plan: the script starts and stops it | network | 03-network |
 | `dmz-he-update.timer` (+ `.service`, oneshot) | rendered | true, started (timer) | network | 07-ipv6 |
 | `nftables.service` | package + drop-in | true, null (listed for `hold` and `firewall`) | hold, firewall | R-APPLY-33 |
 | `kea-dhcp4.service` | package | true, started / false, stopped | dhcp | 05-dhcp |
@@ -161,6 +166,7 @@ Always: `/etc/bird/dmz-example.conf`, `/etc/bird/dmz-vpn.conf`, `/etc/conntrackd
 `/etc/systemd/system/keepalived.service.d/dmz-*.conf`, `/etc/systemd/system/knot-resolver.service.d/dmz-*.conf` (an earlier release's drop-in),
 `/etc/systemd/system/nftables.service.d/dmz.conf`, `/usr/lib/dmz/ha/*` (30 patterns).
 Only with `ha.wan.shared`: `/etc/dmz/dhcpcd-wan.conf`, `/etc/systemd/system/dmz-ha-guard.service`, `/etc/dmz/ha-guard.json`.
+Only with `wan.shaping`: `/usr/lib/dmz/shaping.sh`, `/etc/systemd/system/dmz-shaping.service`, `/etc/systemd/system/dmz-shaping-sample.service`, `/etc/systemd/system/dmz-shaping-sample.timer`; the engine removes these four when `wan.shaping` goes, owned or not (R-APPLY-60).
 Not owned (never removed): `/etc/systemd/system/dmz-vpn@.service`, everything in 16.2 to 16.4.
 
 ## 16.8 Programs the units and scripts call

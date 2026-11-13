@@ -8,6 +8,8 @@ import (
 	"flag"
 	"os"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/shaping"
 )
 
 var update = flag.Bool("update", false, "rewrite internal/config/schema_v2.json and docs/SYSCTL-KEYS.md from the catalogue")
@@ -26,6 +28,8 @@ func schemaV2() []byte {
 		"type":        "object",
 		"properties": map[string]any{
 			"sysctl": SchemaFragment(),
+			"wan": map[string]any{"type": "object", "description": "Keys added to the v1 wan section.",
+				"properties": map[string]any{"shaping": shaping.SchemaFragment()}},
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",
 				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment()}},
 		},

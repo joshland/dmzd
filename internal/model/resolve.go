@@ -220,6 +220,7 @@ func resolve(cfg dict) *Model {
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)
 	m.SysctlWarnings, m.SysctlAlerts = sres.Warnings, sres.Alerts
 	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
+	m.Wan.Shaping, _ = validate.Shaping(cfg)
 	linkLocalSysctl(m)
 	return m
 }
