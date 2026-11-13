@@ -20,6 +20,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/monitor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/routing"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/setup"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/vpn"

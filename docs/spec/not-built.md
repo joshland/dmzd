@@ -66,6 +66,6 @@ not built are marked "(not built)" in their own files and listed here only by re
 | Item | Old reference | Note |
 |---|---|---|
 | The lab framework: `bin/dmz-test`, `tests/lab/`, a runner image, quarantine, the mutation check | earlier spec | not built; the CI is the Forgejo rig workflows (`.forgejo/workflows/rig-*.yml`, docs/RIG-ACCESS.md, docs/TEST-PLAN.md) |
-| On-unit self-test `dmzctl test` | earlier spec | proposed as an MCP `test` tool |
+| MCP tool `dmz_test` (the self-test over the API) | earlier spec | `dmzctl test` is built (R-CLI-44 to R-CLI-46); the MCP tool is R-CLI-47, planned |
 | A management zone | SPEC Q9-5 | partly covered by `hold_ssh` and the SSH meters ([firewall.md](firewall.md), [security.md](security.md)) |
 | An enrolment transport (other than copy and paste) | SPEC 7 Q1 | dmzd's API may carry it |
