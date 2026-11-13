@@ -975,3 +975,48 @@ class ApiLanBlocks(unittest.TestCase):
     def test_https_get_reports_a_closed_port(self):
         st, _ = suite_a._https_get("127.0.0.1", "/v1/version")
         self.assertIsNone(st)           # nothing listens on 8443 here
+
+    def test_wan_probe_on_the_coordinator_has_no_partner(self):
+        """Runs 248: the coordinator (cliw/clic) has no partner, so the WAN probe crashed with KeyError: None. It probes every DUT's WAN address."""
+        recs = []
+
+        class T:
+            def rec(self, tid, res, detail=""):
+                recs.append((tid, res))
+
+        ctx = L.Ctx("A", "cliw", T(), None, suite_a.PARTNERS)
+        probed = []
+        orig = (suite_a.L.tcp_probe, suite_a.L.ip_of)
+        suite_a.L.tcp_probe = lambda ip, port, timeout=3.0, ns=None, src=None: probed.append(ip) or "dropped"
+        suite_a.L.ip_of = lambda node, nic="ens18": {"hosta": "10.0.0.1", "hostc": "10.0.0.3"}[node]
+        try:
+            suite_a.w_api_closed(ctx)
+        finally:
+            suite_a.L.tcp_probe, suite_a.L.ip_of = orig
+        self.assertEqual(probed, ["10.0.0.1", "10.0.0.3"])
+        self.assertEqual(recs, [("AP.api.off.wan.closed.hosta", "PASS"), ("AP.api.off.wan.closed.hostc", "PASS")])
+
+    def test_https_get_offers_one_group(self):
+        """The ClientHello stays small (a post-quantum share is 1507 bytes and a 1500 link between client and firewall drops it)."""
+        import socket
+        import threading
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        got = []
+
+        def accept():
+            c, _ = srv.accept()
+            got.append(len(c.recv(65536)))
+            c.close()
+
+        th = threading.Thread(target=accept, daemon=True)
+        th.start()
+        old = suite_a.API_PORT
+        suite_a.API_PORT = srv.getsockname()[1]
+        try:
+            suite_a._https_get("127.0.0.1", "/v1/version")
+        finally:
+            suite_a.API_PORT = old
+        th.join(5)
+        self.assertTrue(got and got[0] < 1000, got)
