@@ -32,6 +32,7 @@ import time
 import urllib.request
 
 import rigcfg
+import rigtime
 import suite_b as B
 import suite_x as X
 import suitelib as L
@@ -120,6 +121,8 @@ def m_isp(ctx):
     t = ctx.t
     rc, out = L.sh(f"{sys.executable} {L.STATE}/bin/ispfix.py setup --profile sa --mac {rigcfg.SHARED_MAC} --nic ens19 --mode fixed", timeout=180)
     t.rec("M.isp.up", "PASS" if rc == 0 else "FAIL", f"the fake ISP on sa-isp serves 10.77.9.170 (profile sa): {out[-200:]}")
+    ok, detail = rigtime.setup()      # R-TIME-15: sa-isp is the time source of rig-sa (its DUTs' `time.servers`); the mesh coordinator is cliw, not sa-isp
+    t.rec("M.isp.time", "PASS" if ok else "FAIL", f"sa-isp serves time to rig-sa: {detail}")
 
 
 def m_apply(ctx):
@@ -391,4 +394,6 @@ def cleanup(node, t):
     if node == "sa-isp":
         L.sh(f"{sys.executable} {L.STATE}/bin/ispfix.py teardown", timeout=120)
         t.rec("M.isp.down", "PASS", "the fake ISP is removed")
+        ok, detail = rigtime.teardown()
+        t.rec("M.isp.time-down", "PASS" if ok else "FAIL", detail)
     return t.done()

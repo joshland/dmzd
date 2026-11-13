@@ -35,6 +35,7 @@ GUEST_NS = "guest"       # phase V, zones: the guest VLAN device (its parent sta
 
 sys.path.insert(0, HERE)
 import rigprofile  # noqa: E402
+import rigtime  # noqa: E402
 
 NET = rigprofile.load_net()      # the main rig, or the profile DMZ_RIG_PROFILE names (the sa rig)
 
@@ -619,6 +620,10 @@ for i in $(ip -o link show type vlan 2>/dev/null | awk -F': ' '{{print $2}}' | c
 for i in $(ip -o link show type bond 2>/dev/null | awk -F': ' '{{print $2}}' | cut -d@ -f1) $(ip -o link show type bridge 2>/dev/null | awk -F': ' '{{print $2}}' | cut -d@ -f1); do ip link del "$i" 2>/dev/null; done
 for i in $(ip -o link show type sit 2>/dev/null | awk -F': ' '{{print $2}}' | cut -d@ -f1 | grep '^he-'); do ip link del "$i" 2>/dev/null; done
 rm -f /etc/systemd/system/dmz-*.service /etc/systemd/system/dmz-*.timer /etc/sysctl.d/*dmz*.conf
+# the time service (R-TIME-3): dmzd's chronyd (with the shared-WAN role drop-in and the role script) goes; the package stays; the host's own sync comes back
+systemctl stop chronyd.service 2>/dev/null; systemctl disable chronyd.service 2>/dev/null
+rm -rf /etc/systemd/system/chronyd.service.d/dmz-time.conf /usr/lib/dmz/time /run/dmz/chrony-sources.d
+systemctl is-enabled --quiet systemd-timesyncd.service 2>/dev/null && systemctl start systemd-timesyncd.service 2>/dev/null
 rm -rf /etc/dmz
 [ -L /etc/bird.conf ] && rm -f /etc/bird.conf
 rm -f /etc/bird/dmz-*.conf
@@ -703,6 +708,7 @@ class DUT:
         self.node, self.t = node, tests
         self.cfg_path = "/etc/dmz/gateway.yml"
         self.applied = False
+        self.time_settled = False       # the first doctor after an apply waits (bounded) for chronyd to synchronise, see dmzctl()
 
     # -- safety
     def install_netheal(self):
@@ -840,6 +846,7 @@ class DUT:
 
     def apply(self, cfg, tid="apply", tags=None):
         """Write cfg (a dict) to /etc/dmz/gateway.yml and run the role; returns (rc, out)."""
+        self.time_settled = False
         tmp = self.write(cfg)
         rc, out = self.validate(tmp)
         if rc:
@@ -881,11 +888,23 @@ class DUT:
     def dmzctl(self, args, timeout=600):
         """Run dmzctl from the staged home (an editing command applies itself, with the rig's switches)."""
         argv = dmzctl_argv() + (shlex.split(args) if isinstance(args, str) else list(args))
+        if "doctor" in argv[len(dmzctl_argv()):][:1] and not self.time_settled:
+            self.wait_time_sync()
         try:
             cp = subprocess.run(argv, cwd=HOME_DIR, env=rig_env(), capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             return 124, f"timeout after {timeout}s"
         return cp.returncode, ((cp.stdout or "") + (cp.stderr or "")).strip()
+
+    def wait_time_sync(self, timeout=45):
+        """R-TIME-13: doctor raises AL-TIME-1 (a defect, a non-zero exit) while chronyd is not synchronised, which is true for the first seconds after an apply
+        installs and starts it (the sources are the coordinators, rigcfg.time_servers). The first doctor after an apply therefore waits, bounded, for chronyd to
+        sync; it is a no-op when chronyd does not run (a node that is not configured, or one a block stopped on purpose) and once per apply."""
+        self.time_settled = True
+        ok, secs, tr = rigtime.wait_sync(sh, timeout)
+        if secs:
+            print(f"time: chronyd on {self.node} {'synchronised' if ok else 'NOT synchronised'} after {secs:.0f}s, before doctor ({tr})", flush=True)
+        return ok
 
     def edit(self, args, tid):
         """A dmzctl editing command that applies itself; then check the node still reaches CI."""
@@ -976,7 +995,7 @@ if __name__ == "__main__":
     print(__doc__)
 
 
-def lease_retry(ifname, mac, hostname=None, ns=None, total=120, per_try=4):
+def lease_retry(ifname, mac, hostname=None, ns=None, total=120, per_try=4, params=None):
     """DISCOVER/REQUEST until a lease arrives (Kea HA needs a while after start). Returns (lease, seconds)."""
     import dhcpc
     t0 = time.time()
@@ -984,7 +1003,7 @@ def lease_retry(ifname, mac, hostname=None, ns=None, total=120, per_try=4):
     while time.time() - t0 < total:
         try:
             with in_ns(ns):
-                return dhcpc.discover_request(ifname, mac, hostname=hostname, timeout=per_try), time.time() - t0
+                return dhcpc.discover_request(ifname, mac, hostname=hostname, timeout=per_try, **({"params": params} if params else {})), time.time() - t0
         except dhcpc.DhcpError as ex:
             last = ex
             time.sleep(2)

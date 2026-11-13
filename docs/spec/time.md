@@ -90,7 +90,7 @@ offset is above 0.5 s; a warning (check `time.chrony`, no alert) when `chronyc` 
 **R-TIME-14** (built; TestTime_RTIME14_ChronyHandler; apply.md R-APPLY-5, R-APPLY-29) The plan component `time` and the handler `restart chrony` (`systemctl restart chronyd.service`, impact: control plane)
 shall exist: the component converges after `dns` and before `bird` ([apply.md](apply.md)).
 
-**R-TIME-15** (planned; rig blocks TM1 to TM4 in `tests/rig/TIME`, written, not run) The rig's time sources are the coordinators, so rig runs never use the internet: `time.servers` of every rig
+**R-TIME-15** (planned; rig blocks TM1 to TM4 in `tests/rig/TIME`, written as `tests/rig/suite_tm.py` blocks of phase N, not run) The rig's time sources are the coordinators, so rig runs never use the internet: `time.servers` of every rig
 node lists `clic`, `cliw` and `sa-isp` (their chrony serves the rig's networks; they sync from nothing and use `local stratum`). Blocks: **TM1** chrony runs on each node and is synchronised
 to a coordinator (`chronyc tracking` not `Not synchronised`); **TM2** a LAN client that takes DHCP reads its time server from option 42 (the zone's service address, the VIP under HA) and
 `chronyc -h <vip> tracking`-style query answers; with `lan[].ntp.enabled: false` the lease has no option 42 and UDP 123 to the box times out; **TM3** shared-WAN: the standby's `chronyc sources`

@@ -35,6 +35,34 @@ RESERVED_MAC = "02:00:00:cc:00:01"
 VLAN_NIC = {"hosta": "ens21", "hostb": "ens21", "cli1": "ens20", "hostc": "ens19", "cli2": "ens19"}      # rig-2 (phase U): ens19 itself is the trunk
 
 
+def coordinator(profile, role="cliw"):
+    """The ens18 address of a profile's coordinator (the profile data's own: network.json roles), or None when the profile has no such node."""
+    import rigprofile
+    try:
+        return rigprofile.load_net(profile)["nodes"][role]["ens18"].split("/")[0]
+    except KeyError:
+        return None
+
+
+def time_servers(node=None):
+    """R-TIME-15 (Q-TIME-1): the rig's time sources are its coordinators, never the internet. Read from the profiles' network.json, nothing hard-coded:
+    rig-1 (hosta, hostb, cli1; the main profile's cliw) lists cliw, then clic (rig-2's coordinator, on the same client net); rig-2 (hostc, cli2) lists clic,
+    then cliw; rig-sa (profile sa) lists sa-isp only (its client net has no other coordinator). tests/rig/TIME says which."""
+    import rigprofile
+    if rigprofile.PROFILE == "sa":
+        return [coordinator("sa")]
+    cliw, clic = coordinator(""), coordinator("single", "clic")
+    out = [clic, cliw] if node in ("hostc", "cli2") else [cliw, clic]
+    return [a for a in out if a]
+
+
+def with_time(cfg, node=None):
+    """A schema 2 document gets `time.servers` (the rig never uses the pool and Cloudflare defaults); a schema 1 one renders no time service (R-TIME-1) and is left alone."""
+    if cfg.get("schema_version") == 2:
+        cfg["time"] = {"servers": time_servers(node)}
+    return cfg
+
+
 def _load(example):
     with open(os.path.join(ROOT, "examples", "rig", f"gateway-{example}.yml")) as fh:
         return yaml.safe_load(fh)
@@ -50,7 +78,7 @@ def base(node, macs):
     cfg["wan"]["name"], cfg["lan"]["name"] = "ens18", "ens19"
     cfg["wan"]["address"] = L.NET["nodes"][node]["ens18"]
     cfg["lan"]["dns"] = {"enabled": True, "query_log": True, "query_log_retain": "1d"}     # I5 reads the history
-    return cfg
+    return with_time(cfg, node)       # every other document of this module starts from base(): one place sets the time sources
 
 
 def vlan(node, macs, vid=20, bridge=False):

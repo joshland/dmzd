@@ -46,11 +46,11 @@ TOOLS = ["ip", "nft", "ethtool", "wg", "conntrack", "tcpdump", "nmap", "ncat", "
          "kea-dhcp4", "kresd", "keepalived", "conntrackd", "ansible", "ansible-playbook", "git",
          "python3", "systemctl", "networkctl", "resolvectl", "timedatectl", "journalctl",
          "pacman", "hping3", "nping", "unshare", "qemu-ga", "forgejo-runner", "act_runner",
-         "tshark", "tcpreplay", "socat", "mtr", "traceroute", "jq", "strace", "lsof"]
+         "tshark", "tcpreplay", "chronyc", "socat", "mtr", "traceroute", "jq", "strace", "lsof"]
 PACKAGES = ["nftables", "iproute2", "systemd", "ethtool", "wireguard-tools", "conntrack-tools",
             "kea", "knot-resolver", "keepalived", "bird", "python", "python-yaml", "python-scapy",
             "ansible-core", "ansible", "tcpdump", "nmap", "bind", "curl", "iperf3", "dhcpcd",
-            "git", "linux", "linux-lts", "networkmanager", "netctl", "openssh"]
+            "git", "chrony", "linux", "linux-lts", "networkmanager", "netctl", "openssh"]
 MODULES = ["wireguard", "nf_conntrack", "nf_nat", "nft_log", "nfnetlink_log", "nft_masq", "veth",
            "bonding", "8021q", "bridge", "br_netfilter", "sit", "tun", "macvlan", "dummy",
            "vrf", "nft_flow_offload", "nf_flow_table"]
@@ -144,7 +144,11 @@ def sec_hardware(ctx):
 
 def sec_time(ctx):
     rc, out = run("timedatectl show -p Timezone -p NTPSynchronized -p TimeUSec")
-    return {"timedatectl": out, "epoch": time.time()}
+    d = {"timedatectl": out, "epoch": time.time()}
+    if shutil.which("chronyc"):                    # the time service (R-TIME-13, tests/rig/TIME): what chronyd is synchronised to, read only
+        d["chronyc_tracking"] = run("chronyc -c tracking", timeout=10)[1]
+        d["chronyc_sources"] = run("chronyc -n -c sources", timeout=10)[1]
+    return d
 
 
 def sec_runner(ctx):
