@@ -896,6 +896,9 @@ def settle(label, want="hosta", manual=True, timeout=300):
     def fn(ctx):
         t, d, me = ctx.t, ctx.dut, ctx.node
         heal()
+        # R-HA-30: the role-change limiter is per node and persistent; the scenarios flip roles faster than its default (4 in 600 s), and a tripped one stops the automatic takeback
+        rc, out = d.dmzctl(["ha", "rate-reset"])
+        print(f"{label}: dmzctl ha rate-reset: rc={rc} {out[-120:]}", flush=True)
         if me == "hosta":
             rc, out = d.dmzctl(["ha", "takeback", "--reset"])      # the flap state carries over between scenarios (it is persistent): counters only
             print(f"{label}: dmzctl ha takeback --reset: rc={rc} {out[-160:]}", flush=True)
@@ -1163,6 +1166,7 @@ def sw8_hostb(ctx):
 
 # ------------------------------------------------------------------ SW9 (R4): the flap limit
 def sw9_reset(ctx):
+    ctx.dut.dmzctl(["ha", "rate-reset"])                  # R-HA-30: both nodes' limiters, so the 2 automatic takebacks are what stops it
     if ctx.node == "hosta":
         rc, out = ctx.dut.dmzctl(["ha", "takeback", "--reset"])
         ctx.t.rec("SW9.reset-first", "PASS" if rc == 0 else "FAIL", f"dmzctl ha takeback --reset before the test: rc={rc} {out[-200:]}")
