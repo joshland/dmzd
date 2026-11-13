@@ -139,6 +139,16 @@ func cmdServe(args []string, stderr *os.File) int {
 			fmt.Fprintf(stderr, "dmzd: %v\n", err)
 			return 2
 		}
+		// R-API-8: refuse a WAN-side address; the port is free. A document that cannot be read gives no WAN addresses to compare, so only the
+		// wildcard check applies then.
+		if doc, lerr := config.Load(*cfgPath); lerr == nil {
+			if m, merr := model.Resolve(doc); merr == nil {
+				if err := api.CheckListenNotWAN(ip, api.WanSideAddrs(m)); err != nil {
+					fmt.Fprintf(stderr, "dmzd: %v\n", err)
+					return 2
+				}
+			}
+		}
 		lnIP = ip
 	}
 	mgr := apply.NewManager(serveOptions(*noResolv), apply.OSFS{}, apply.OSRunner{}, apply.RealClock{}, version.Version, stderr)

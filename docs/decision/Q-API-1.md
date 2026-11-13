@@ -38,4 +38,5 @@ Option A: a new service `api` in `lan_to_local` (never in `wan_to_local`), rende
 
 - [x] The owner chose A (2026-11-12).
 - [x] Built in 1.34.6 (R-API-8): the `api` service for `lan_to_local` and `to_local`, refused for `wan_to_local`; the rule on tcp 8443 (the owner accepted the port, 2026-11-12); schema and golden-error edits made at the owner's request; tests `TestAPI_RAPI8_ServiceOpensThePortOnTheLanOnly`, `TestVal_RAPI8_ApiServiceIsLanOnly`.
-- [ ] Left: `--listen` refusing a port other than 8443 and a WAN address (R-API-3's gap); a rig block that reaches the listener from a LAN client; moving the Terraform blocks off the box (the `tf-*` blocks to `clic`).
+- [x] Built in 1.34.19: owner, 2026-11-13, verbatim: "8. refuse wan address, allow other ports". `--listen` refuses a WAN-side address; ports other than 8443 are allowed (tests `TestListen_RAPI8_...`).
+- [ ] Left: a rig block that reaches the listener from a LAN client; moving the Terraform blocks off the box (the `tf-*` blocks to `clic`).

@@ -14,8 +14,11 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
 // CheckListenAddr refuses an address the API must not bind (R-API-3: the network listener is off by default, binds the management or overlay address
@@ -33,6 +36,41 @@ func CheckListenAddr(addr string) (net.IP, error) {
 		return nil, fmt.Errorf("listen address %q: a wildcard address would answer on the WAN; give one interface address", addr)
 	}
 	return ip, nil
+}
+
+// WanSideAddrs are the addresses of the model that sit on the WAN side: the WAN's own (primary, secondaries, the IPv6 address), the HA WAN VIP and the
+// shared WAN's underlay address. A WAN that takes its address by DHCP has none here (R-API-8).
+func WanSideAddrs(m *model.Model) []netip.Addr {
+	var out []netip.Addr
+	out = append(out, m.WanAddresses()...)
+	if m.Wan != nil && m.Wan.IPv6 != nil && m.Wan.IPv6.Addr != nil {
+		out = append(out, m.Wan.IPv6.Addr.Addr)
+	}
+	if m.Ha != nil {
+		if m.Ha.VipWan != nil {
+			out = append(out, m.Ha.VipWan.Addr)
+		}
+		if m.Ha.Shared != nil && m.Ha.Shared.UnderlayAddr != nil {
+			out = append(out, m.Ha.Shared.UnderlayAddr.Addr)
+		}
+	}
+	return out
+}
+
+// CheckListenNotWAN refuses a listen address that is a WAN-side address of the configuration (R-API-8, Q-API-1: "refuse wan address, allow other ports"). The
+// port is not checked: any port may be given, though the `api` service of the firewall opens tcp 8443 only.
+func CheckListenNotWAN(ip net.IP, wan []netip.Addr) error {
+	a, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return nil
+	}
+	a = a.Unmap()
+	for _, w := range wan {
+		if w.Unmap() == a {
+			return fmt.Errorf("listen address %s is a WAN address; the API listens on a LAN, management or overlay address only (R-API-8)", a)
+		}
+	}
+	return nil
 }
 
 // EnsureCert returns a TLS certificate for ip: the one at certPath/keyPath, or a new self-signed ECDSA P-256 certificate written there (mode 0600 for the key).
