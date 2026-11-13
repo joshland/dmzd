@@ -14,7 +14,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | [Q-HA-26](decision/Q-HA-26.md) | open | Does the key `ha.link.mode` survive now that `v4` is gone? | Owner: keep (A) or refuse it like `overlay` (B, recommended). |
 | [Q-HA-27](decision/Q-HA-27.md) | open | A schema 2 HA pair without `ha.sync_key_file` cannot pair: require it or default it? | Owner: default `/etc/dmz/ha/sync.key` (A, recommended), require (B) or leave optional (C). Blocks R-SW-43 for the VIP examples. |
 | [Q-HA-28](decision/Q-HA-28.md) | open | What do Kea HA and conntrackd render while the overlay is not up, and when does the move to the inner addresses happen? | Owner: X (HA address until the overlay is active, recommended), Y or Z; Q-HA-17 and Q-HA-22 disagree. Blocks the Kea/conntrackd part of R-SW-43. |
-| [Q-HA-25](decision/Q-HA-25.md) | open | What does a tripped role-change limiter do in a VIP pair? | A (alarm only, recommended), B (hold the standby while tripped) or C (priority gap). The limiter counts in a VIP pair already; the question is what it may stop. |
 
 ## Work lists that are not decisions
 
@@ -30,6 +29,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-13 | [Q-HA-25](decision/Q-HA-25.md) | What does a tripped role-change limiter do in a VIP pair? | Option A: alarm only (AL-HA-30, counter persists, `dmzctl ha rate-reset` clears it); nothing is held. No code change. |
 | 2026-11-13 | [Q-NET-5](decision/Q-NET-5.md) | F-1: CAKE shaping on the WAN and line-speed help | Owner: "I think that your defaults are reasonable"; shaping optional, `wan.shaping {down, up}`, IFB ingress, HA active node shapes; `shaping measure` and `setup` deferred to F-15, autorate F-14. |
 | 2026-11-13 | [Q-TIME-1](decision/Q-TIME-1.md) | Time management on the host: NTP service and defaults | Owner: chrony; defaults pool plus time.cloudflare.com, `time` schema key, DHCP option 42 by default with override; amended: time service cannot be disabled, only `time.servers` overridden; per-zone client time service may be off (no option 42 rendered, no validation against admin DNAT or a manual option 42); HA peer clock drift is an error, measured from a time token in the HA frames; rig sources clic, cliw, sa-isp. |
 | 2026-11-13 | [Q-HA-24](decision/Q-HA-24.md) | HA with a bird WAN: lift the schema 2 refusal and move the reference to schema 2 | "bird remains untested ad unvetted, it must be moved to schema-2, and we will eventually implement it". The refusal is lifted, schema 1 HA has no exception, `gateway-bird-ha` is schema 2 (1.34.15). |

@@ -1,9 +1,9 @@
 ---
 id: Q-HA-25
 title: "What does a tripped role-change limiter do in a VIP pair?"
-status: open
+status: decided
 raised: 2026-11-13
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: [R-HA-30 (VIP-HA part)]
 spec: [ha.md]
@@ -44,9 +44,11 @@ phase N12); B trades a loud alarm for a pair that cannot fail over, which is a l
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-13: "q-ha-25: option a".
+
+Option A: alarm only. In a VIP pair a tripped limiter raises AL-HA-30, the counter persists, `dmzctl ha rate-reset` clears it, and nothing is held. This is what the code already does; no behaviour changes.
 
 ## Actions
 
-- [ ] The owner picks.
-- [ ] R-HA-30's VIP-HA statement in docs/spec/ha.md says what the answer is.
+- [x] The owner picks (A).
+- [x] R-HA-30's VIP-HA statement in docs/spec/ha.md says what the answer is.
