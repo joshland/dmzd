@@ -112,6 +112,10 @@ func sharedwanGuardSettings(m *model.Model) string {
 
 // renderSharedwan: R-SW-12 (nothing without ha.wan.shared), R-SW-5, R-SW-6, R-SW-11.
 func renderSharedwan(m *model.Model, p *plan.Plan) {
+	if vipGuarded(m) {
+		renderVipGuard(m, p)
+		return
+	}
 	if m.Ha == nil || m.Ha.Shared == nil {
 		return
 	}
@@ -136,4 +140,28 @@ func sharedwanTunnelUpdate(m *model.Model) string {
 	return `    # the 6in4 tunnel ends on this address: tell the broker where it is now (only when it changed)
     [ "$old" != "$new_ip_address" ] && ( /usr/bin/dmzctl ipv6 tunnel update --if-changed >/dev/null 2>&1 & )
 `
+}
+
+// vipGuardSettings is the guard's view of gateway.yml for a VIP pair (R-HA-33): its only job is to change when a guard-relevant setting changes, so the apply
+// reloads the guard (R-SW-22). A VIP pair has no witness, no takeback and no shared-WAN keys; peer_lan is the peer's LAN address when the document names one.
+func vipGuardSettings(m *model.Model) string {
+	var peerLan any
+	if m.Ha.PeerLanAddr.IsValid() {
+		peerLan = m.Ha.PeerLanAddr.String()
+	}
+	d := map[string]any{
+		"role": m.Ha.Role, "peer": m.Ha.Peer.String(), "ha_address": m.Ha.Link.Addr.Addr.String(), "peer_lan": peerLan,
+		"sync_port": m.Ha.SyncPort, "sync_key_file": m.Ha.SyncKeyFile, "wan": m.Wan.Name, "lan": m.Lan0().Name, "dhcp": len(m.DhcpLans()) > 0,
+	}
+	return pyJSONDumps(d) + "\n"
+}
+
+// renderVipGuard is the guard unit of a VIP pair (Q-HA-18 = A, R-HA-33): the same small process as the shared-WAN guard, started before keepalived, whose
+// hold file keepalived tracks (kaGuarded). Rendered only when the pair names ha.sync_key_file (vipGuarded).
+func renderVipGuard(m *model.Model, p *plan.Plan) {
+	p.Own(sharedwanGuardUnit, sharedwanGuardSetting)
+	p.AddFile(sharedwanGuardUnit, sharedwanFill(vip_guard_unit, "@@GUARD_BIN@@", sharedwanGuardBin), plan.Component("ha"),
+		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
+	p.AddFile(sharedwanGuardSetting, vipGuardSettings(m), plan.Component("ha"), plan.Notify("reload dmz-ha-guard"))
+	p.AddService("dmz-ha-guard.service", "ha", true, "started")
 }

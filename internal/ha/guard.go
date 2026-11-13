@@ -71,6 +71,8 @@ type Config struct {
 	WANName  string
 	SyncPort int
 	HasDHCP  bool // the config has a DHCP LAN: the sync gate waits for Kea
+	// NoLease is a VIP pair (R-HA-33): there is no shared WAN address and no dhcpcd lease to follow, so the guard pulls none.
+	NoLease bool
 	// Damping is the flap damper's parameters per class and the role-change limiter's (R-HA-25, R-HA-30); nil means the defaults (a pointer so that Config stays comparable).
 	Damping *DampConfig
 }
@@ -162,6 +164,13 @@ func (g *Guard) vrrp() string {
 
 func (g *Guard) wanPresent() bool {
 	return g.Sys.Exists("/sys/class/net/" + g.cfg.WANName)
+}
+
+// noLease is true in a VIP pair: nothing to copy (R-HA-33).
+func (g *Guard) noLease() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.cfg.NoLease
 }
 
 func (g *Guard) leaseFile() string {
@@ -453,8 +462,8 @@ func (g *Guard) syncStart() {
 			rc, err := g.Sys.Run([]string{"conntrackd", "-C", paths.ConntrackdConf, "-n"}, 10*time.Second)
 			ok = err == nil && rc == 0
 		}
-		got := false
-		for i := 0; i < 5; i++ {
+		got := g.noLease()
+		for i := 0; i < 5 && !got; i++ {
 			got = g.PullLease()
 			if got || g.stopping.Load() {
 				break
@@ -546,7 +555,7 @@ func (g *Guard) Tick() {
 	if o.Peer != nil {
 		pv = o.Peer.VRRP
 	}
-	if o.peerActive() && o.VRRP != "MASTER" && (now-g.lastPull >= LeasePull || pv != g.lastPeerV) {
+	if !g.noLease() && o.peerActive() && o.VRRP != "MASTER" && (now-g.lastPull >= LeasePull || pv != g.lastPeerV) {
 		g.lastPull = now
 		g.Spawn(func() { g.PullLease() })
 	}

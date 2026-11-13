@@ -32,7 +32,7 @@ func BuildConfig(m *model.Model) (ha.Config, string, error) {
 		return ha.Config{}, "", ErrNoSyncKey
 	}
 	cfg := ha.Config{
-		Settings: ha.Settings{Role: m.Ha.Role, Mode: "manual"}, HAPeer: m.Ha.Peer.String(), LANName: m.Lan0().Name, WANName: m.Wan.Name,
+		Settings: ha.Settings{Role: m.Ha.Role, Mode: "manual"}, HAPeer: m.Ha.Peer.String(), LANName: m.Lan0().Name, WANName: m.Wan.Name, NoLease: m.Ha.Shared == nil,
 		SyncPort: int(m.Ha.SyncPort), HasDHCP: len(m.DhcpLans()) > 0,
 	}
 	if m.Ha.PeerLanAddr.IsValid() {

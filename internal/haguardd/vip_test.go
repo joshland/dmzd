@@ -40,7 +40,7 @@ func TestBuildConfig_QHA18_VipPairHasAGuard(t *testing.T) {
 	}
 	want := ha.Config{
 		Settings: ha.Settings{Role: "primary", Mode: "manual"}, HAPeer: "192.168.255.2", HAAddr: "192.168.255.1", LANName: m.Lan0().Name,
-		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP,
+		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP, NoLease: true,
 	}
 	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
 		t.Errorf("got %+v %q", cfg, keyFile)

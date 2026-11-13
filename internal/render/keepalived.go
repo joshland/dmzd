@@ -32,6 +32,15 @@ const (
 	kaHoldWeight = 0               // R-SW: shared WAN, a non-zero hold file puts the instance in FAULT
 )
 
+// vipGuarded is a VIP pair (no shared WAN) whose guard runs: it names ha.sync_key_file (Q-HA-18, R-HA-33). The key is the switch: a pair that has none
+// keeps the notify-script path alone, and a guard that cannot start must never hold a node in FAULT.
+func vipGuarded(m *model.Model) bool {
+	return m.Ha != nil && m.Ha.Shared == nil && m.Ha.SyncKeyFile != ""
+}
+
+// kaGuarded is every pair whose keepalived follows the guard's hold file: a shared-WAN pair and a guarded VIP pair.
+func kaGuarded(m *model.Model) bool { return m.Ha != nil && (m.Ha.Shared != nil || vipGuarded(m)) }
+
 func kaPrio(role string) int {
 	if role == "primary" {
 		return 150
@@ -101,7 +110,7 @@ func kaConfText(m *model.Model) string {
 		"    init_file 0",
 		"}",
 		"")
-	if shared {
+	if kaGuarded(m) {
 		add("track_file dmz_hold {",
 			fmt.Sprintf("    file %q", paths.HAHoldFile),
 			fmt.Sprintf("    weight %d", kaHoldWeight),
@@ -163,7 +172,7 @@ func kaConfText(m *model.Model) string {
 		add("    track_script {", "        dmz_wan_check", "    }")
 	}
 	add("    track_file {", "        dmz_maint")
-	if shared {
+	if kaGuarded(m) {
 		add("        dmz_hold")
 	}
 	add("    }",
@@ -288,6 +297,14 @@ exit 0
 }
 
 func kaDropinText(m *model.Model) string {
+	if vipGuarded(m) { // Q-HA-18, R-HA-33: the guard is the authority of a VIP pair too, so it is up first (hold file)
+		return "[Unit]\n" +
+			"Wants=conntrackd.service dmz-ha-guard.service\n" +
+			"After=conntrackd.service dmz-ha-guard.service network-online.target\n" +
+			"\n" +
+			"[Service]\n" +
+			"ExecStartPre=/usr/bin/mkdir -p /run/dmz\n"
+	}
 	if m.Ha.Shared != nil { // the guard is up first (hold file)
 		return "[Unit]\n" +
 			"Wants=conntrackd.service dmz-ha-guard.service\n" +
