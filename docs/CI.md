@@ -19,7 +19,7 @@ their own labels, and a unit test (`tests/test_ci_workflows.py`) fails if a CI w
 
 | Script | What |
 |---|---|
-| `regress.sh STEP` | `check`, `provider`, `freshness`, `vuln`, `python` or `all`, from the repository root. In CI the job is already in the Arch container and sets `DMZD_CI_NATIVE=1` (native); run by hand on a host with docker, it re-runs itself in `docker run archlinux:base-20261101.0.620205` |
+| `regress.sh STEP` | `check`, `provider`, `freshness`, `validators`, `vuln`, `python`, `fuzz`, `netns` (A-4c, the privileged netns job, allowed to fail) or `all`, from the repository root. In CI the job is already in the Arch container and sets `DMZD_CI_NATIVE=1` (native); run by hand on a host with docker, it re-runs itself in `docker run archlinux:base-20261101.0.620205` |
 | `build-arch.sh OUT` | the Arch packages inside an Arch container, as a build user (`makepkg` refuses root); the Dockerfile's recipe without nested docker |
 | `gather.sh ARTIFACTS OUT` | collects the packages and tarballs from the downloaded artifacts and writes `SHA256SUMS` (sorted, checkable) |
 | `check-tag.sh TAG [--git]` | the tag must be `v` + the source version (`v1.13.0` or `v1.13.0-rc1`); `--git` adds a clean tree and tag = HEAD |

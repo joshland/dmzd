@@ -139,6 +139,17 @@
         "x-scope": "read"
       }
     },
+    "/v1/status/converged": {
+      "get": {
+        "summary": "has this node settled on its document (R-API-9): no apply waits, the plan against the host is empty, HA is MASTER or BACKUP; one bounded answer, never waits",
+        "responses": {
+          "200": {
+            "description": "{converged, reasons: [text], ha?, checked}; reasons is empty exactly when converged"
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/v1/openapi.json": {
       "get": {
         "summary": "this document",

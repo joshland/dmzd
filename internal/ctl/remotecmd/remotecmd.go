@@ -94,6 +94,15 @@ func Run(c *cli.Ctx, host string, spec *cli.Spec, a *cli.Args) int {
 		return c.Failf("%s works on this machine's files or system and has no remote form; run it on the box (ssh it, or drop --host)", cmd)
 	case cmd == "status":
 		return show(call("GET", "/v1/status", "", nil))
+	case cmd == "converged": // R-API-9: the exit status says it, as locally
+		code, b, err := call("GET", "/v1/status/converged", "", nil)
+		if err != nil {
+			return c.Fail(err)
+		}
+		if code != http.StatusOK {
+			return c.Failf("the remote dmzd answered %d", code)
+		}
+		return cli.PrintConverged(c, b)
 	case cmd == "doctor":
 		return show(call("GET", "/v1/doctor", "", nil))
 	case cmd == "confirm":

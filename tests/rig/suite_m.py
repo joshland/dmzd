@@ -159,8 +159,12 @@ def m_ha(ctx):
     if n not in ("hosta", "hostb", "sa-a", "sa-b"):
         return
     want = {"hosta": "MASTER", "hostb": "BACKUP", "sa-a": "MASTER", "sa-b": "BACKUP"}[n]
-    st = B.wait_state(ctx.dut, want, 120)
-    t.rec("M.ha.state", "PASS" if st == want else "FAIL", f"{n} is {st} (want {want})")
+    # A-4d: wait on the daemon's readiness answer (applied, units up, HA settled), then read the role once; the old 120 s poll of the role is the fallback
+    # when this build has no `dmzctl converged`
+    ok, why = L.wait_converged(ctx.dut, 120)
+    st = B.wait_state(ctx.dut, want, 120 if ok is None else 15)
+    note = {True: " (converged)", False: " (not converged: " + " | ".join(why.splitlines()[1:])[:200] + ")", None: ""}[ok]
+    t.rec("M.ha.state", "PASS" if st == want else "FAIL", f"{n} is {st} (want {want}){note}")
     if n == "sa-a":
         rc, out = L.sh("ip -4 -br addr show wan0")
         t.rec("M.sa.lease", "PASS" if "10.77.9.170" in out else "FAIL", f"sa-a holds the lease 10.77.9.170 on wan0: {out.strip()[:120]}")

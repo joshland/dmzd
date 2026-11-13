@@ -80,6 +80,15 @@ class Workflows(unittest.TestCase):
             self.assertNotIn("continue-on-error", d["jobs"][j], j)
         self.assertEqual(set(d["jobs"]["summary"]["needs"]), {"check", "provider", "freshness", "python", "validators"})
 
+    def test_netns_tier_is_allowed_to_fail_and_not_in_the_summary(self):
+        # A-4c: the netns job is privileged, runs through regress.sh netns, and does not gate `summary` until it has run green on the runner
+        d = load("ci")
+        job = d["jobs"]["netns"]
+        self.assertTrue(job["continue-on-error"])
+        self.assertEqual(job["container"]["options"], "--privileged")
+        self.assertNotIn("netns", d["jobs"]["summary"]["needs"])
+        self.assertIn("packaging/ci/regress.sh netns", raw("ci"))
+
     def test_ci_runs_the_steps_through_regress_sh(self):
         t = raw("ci")
         for step in ("check", "provider", "freshness", "python", "vuln"):
@@ -115,7 +124,7 @@ class Workflows(unittest.TestCase):
                 self.assertNotIn("docker run", text, f"{n}/{name}")
                 self.assertNotIn("docker build", text, f"{n}/{name}")
                 self.assertNotIn("packaging/build.sh", text, f"{n}/{name}")
-        for n, jobs in (("ci", ("check", "provider", "freshness", "python", "vuln", "fuzz")), ("release", ("gate", "arch", "binaries", "draft", "draft-more")),
+        for n, jobs in (("ci", ("check", "provider", "freshness", "python", "vuln", "fuzz", "netns")), ("release", ("gate", "arch", "binaries", "draft", "draft-more")),
                         ("publish", ("registries",))):
             d = load(n)["jobs"]
             for name in jobs:

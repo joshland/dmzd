@@ -177,6 +177,10 @@ func build(s *Service) (http.Handler, []string) {
 		}
 		reply(w, 200, st)
 	})
+	// R-API-9: the readiness check; one bounded answer with its reasons, the caller polls
+	mux.HandleFunc("GET /v1/status/converged", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 200, s.Converged(r.Context()))
+	})
 	mux.HandleFunc("GET /v1/sync/shared", func(w http.ResponseWriter, r *http.Request) {
 		sh, err := s.SharedNow()
 		if err != nil {

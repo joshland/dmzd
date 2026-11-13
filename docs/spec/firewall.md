@@ -408,11 +408,13 @@ services; VPN `to: <tunnel>`, `from: <cidr>`, `from: <tunnel>`, `default: allow`
 hand-over), `inbound.default: allow`, `proto: icmp` and proto without ports in policy rules; `client_isolation: false` in `dmz_ns`; a tunnel without peers (set without
 `elements`); a LAN with `mode: bird` and `ipv6`. Golden examples for several of these are being added separately.
 
+**R-FW-40** (built, gap; TestNetns_RFW40_StandaloneRuleset, TestNetns_RFW40_ZonesRuleset; remediation A-4c) **The rendered ruleset behaves, without the rig.** The netns tier (`internal/netns`) shall render the standalone and the multi-lan examples, load `/etc/dmz/nftables.nft` into a router network namespace wired by veth pairs to an ISP host (WAN) and to LAN segments (office and guest for multi-lan), and probe it from the other side with TCP, UDP and ICMP: what the input chain allows is answered and what it does not is silent (R-FW-17), forwarding follows the zones (R-FW-23, R-FW-24), the LAN reaches the internet only as the WAN address (R-NAT-3, the server sees `203.0.113.2`), a port forward reaches its target through the WAN address and the target is not reachable directly from the WAN (R-FW-26, R-NAT-1, R-FW-28). Each refusal is paired with a control on the same path. The tests need namespaces: they run as root with `ip netns`, or an unprivileged user through `unshare -Urnm` (the test binary re-runs itself inside it; nothing outside the sandbox is touched), and skip with the reason when neither is possible or the kernel cannot load the nf_tables ct, limit, log and nat expressions; `DMZD_REQUIRE_NETNS=1` turns that skip into a failure (the CI job). Gap: the assertions have not yet run to a verdict anywhere: where they were written, the kernel's module directory was gone, so they skipped (the lab wiring, the probes and a refusal were checked there with a stand-in ruleset). The evidence to come is the CI job `netns` (privileged Arch container, allowed to fail and not part of `summary` until it has run green once); until then this is `built, gap` and the rig blocks F1-F8, E1-E10 and Z3-Z5 remain the evidence of the behaviour.
+
 ## Old-ID map
 
 | Old | New |
 |---|---|
-| SPEC 4.6 (firewall) | R-FW-1 to R-FW-39, R-NAT-1 to R-NAT-5 |
+| SPEC 4.6 (firewall) | R-FW-1 to R-FW-40, R-NAT-1 to R-NAT-5 |
 | SPEC 4.10 drop logging | R-FW-34 (logging side: 14) |
 | SPEC 3 `firewall:` keys, `snat`, port forwards | R-FW-26, R-NAT-1 to R-NAT-3; validation 02 |
 | SPEC 3.1 rule 9 (lock-out guard) | R-FW-38 |

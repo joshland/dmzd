@@ -44,11 +44,16 @@ fuzz() {
     go test -run '^$' -fuzz "^$name\$" -fuzztime "$fuzztime" "./$pkg"
   done < "$list"
 }
+# A-4c: the netns tier (internal/netns, R-FW-39). Needs a privileged container; DMZD_REQUIRE_NETNS=1 turns the tests' clean skip into a failure.
+netns() {
+  pacman -S --noconfirm --needed nftables iproute2
+  DMZD_REQUIRE_NETNS=1 go test -count=1 -v ./internal/netns
+}
 python_tests() {
   python3 -m pytest tests -q
 }
 case "$step" in
-  check) check ;; provider) provider ;; freshness) freshness ;; validators) validators ;; vuln) vuln ;; python) python_tests ;; fuzz) fuzz ;;
+  check) check ;; provider) provider ;; freshness) freshness ;; validators) validators ;; vuln) vuln ;; python) python_tests ;; fuzz) fuzz ;; netns) netns ;;
   all) check; provider; freshness; python_tests ;;
-  *) echo "usage: $0 check|provider|freshness|validators|vuln|python|fuzz|all" >&2; exit 2 ;;
+  *) echo "usage: $0 check|provider|freshness|validators|vuln|python|fuzz|netns|all" >&2; exit 2 ;;
 esac

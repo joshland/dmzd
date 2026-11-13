@@ -146,6 +146,45 @@ func confirmID(c *Ctx, d *daemon, id string) int {
 	return 0
 }
 
+// runConverged is `dmzctl converged` (R-API-9): one readiness check of the daemon, no waiting. Exit 0 when converged, 1 when not (the reasons are printed), so that
+// a script can poll it: `until dmzctl converged; do sleep 2; done`.
+func runConverged(c *Ctx, a *Args) int {
+	d := dialDaemon(c)
+	if d == nil {
+		return c.Failf("the daemon is not running: it alone can say whether the node has converged")
+	}
+	st, body, err := d.get(c.Ctx, "/v1/status/converged")
+	if err != nil || st != http.StatusOK {
+		return c.Failf("cannot read the daemon's readiness")
+	}
+	return PrintConverged(c, body)
+}
+
+// PrintConverged prints a /v1/status/converged answer and returns the exit status: 0 converged, 1 not converged or a body that does not parse.
+func PrintConverged(c *Ctx, body []byte) int {
+	var r struct {
+		Converged bool     `json:"converged"`
+		Reasons   []string `json:"reasons"`
+		HA        string   `json:"ha"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return c.Failf("the readiness answer does not parse: %v", err)
+	}
+	if r.Converged {
+		if r.HA != "" {
+			c.Printf("converged (HA %s)\n", r.HA)
+		} else {
+			c.Println("converged")
+		}
+		return 0
+	}
+	c.Println("not converged:")
+	for _, why := range r.Reasons {
+		c.Println("  " + why)
+	}
+	return 1
+}
+
 // runConfirm is `dmzctl confirm`: it confirms the apply that waits (R-APPLY-53).
 func runConfirm(c *Ctx, a *Args) int {
 	d := dialDaemon(c)
