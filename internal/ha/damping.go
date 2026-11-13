@@ -264,7 +264,10 @@ func (g *Guard) initDamping() {
 // dampObs turns one round of raw observations into the damped round the machine reads (R-HA-25) and counts role changes (R-HA-30). The guard
 // holds g.mu. The raw o stays the truth for the status file.
 func (g *Guard) dampObs(o Obs, now float64) (Obs, []string) {
-	in := []PathIn{{"ha_link", damp.ClassHALink, o.haUp()}, {"peer_lan", damp.ClassHeartbeat, o.LANPing}}
+	in := []PathIn{{"ha_link", damp.ClassHALink, o.haUp()}}
+	if g.cfg.PeerLAN != "" { // a VIP pair may not name the peer's LAN address (R-DNSN-6): no LAN path, so nothing to damp or report
+		in = append(in, PathIn{"peer_lan", damp.ClassHeartbeat, o.LANPing})
+	}
 	names := make([]string, len(o.LL))
 	used := map[string]int{}
 	for i, p := range o.LL {
@@ -280,7 +283,9 @@ func (g *Guard) dampObs(o Obs, now float64) (Obs, []string) {
 	if !views["ha_link"].DampedUp {
 		do.Peer, do.HAPing = nil, false
 	}
-	do.LANPing = views["peer_lan"].DampedUp
+	if v, ok := views["peer_lan"]; ok {
+		do.LANPing = v.DampedUp
+	}
 	if len(o.LL) > 0 {
 		do.LL = append([]LLState(nil), o.LL...)
 		for i := range do.LL {

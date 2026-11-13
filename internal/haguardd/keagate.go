@@ -6,15 +6,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // KeaGateCommands are the two Kea control commands the gate sends on the local control socket (Q-HA-14 option (a), R-HA-33). They are one table
 // because which command holds a hot-standby server out of partner-down is a fact the rig has to establish (phase L8: cut only UDP 51910, assert
 // that exactly one DHCP server answers): Kea's ha-maintenance-start is documented as sent to the server that is to take over, so on the standby
-// it may have the wrong direction. Until the rig has shown it, no daemon wires the gate (Guard.KeaGate stays nil).
+// it may have the wrong direction. Until the rig has shown it, the daemon wires the gate only when KeaGateEnv asks for it.
 type KeaGateCommands struct{ Hold, Release string }
 
 // DefaultKeaGateCommands is the first candidate of Q-HA-14 (Kea ha-maintenance).
@@ -85,4 +87,26 @@ func keaCommand(sock, cmd string) error {
 		return fmt.Errorf("kea %s: result %d: %s", cmd, a.Result, a.Text)
 	}
 	return nil
+}
+
+// KeaGateEnv is the switch of the Kea takeover gate (Q-HA-14 option (a), R-HA-33): unset or empty, the gate is off; "default" uses
+// DefaultKeaGateCommands; "<hold>,<release>" names the two Kea commands. It stays an opt-in until the rig phase has shown which command holds a
+// hot-standby server out of partner-down: a command with the wrong direction would put the active node's Kea in maintenance.
+const KeaGateEnv = "DMZ_KEA_GATE"
+
+// GateFromEnv builds the gate the switch asks for; nil when it is off or its value is not understood (said in err, the guard then runs without).
+func GateFromEnv(value, root string) (ha.KeaGate, error) {
+	v := strings.TrimSpace(value)
+	switch v {
+	case "":
+		return nil, nil
+	case "default":
+		return KeaSocketGate{Root: root}, nil
+	}
+	hold, release, ok := strings.Cut(v, ",")
+	hold, release = strings.TrimSpace(hold), strings.TrimSpace(release)
+	if !ok || hold == "" || release == "" || strings.ContainsAny(hold+release, "\"\\ \n") {
+		return nil, fmt.Errorf("%s=%q: want \"default\" or \"<hold-command>,<release-command>\"", KeaGateEnv, value)
+	}
+	return KeaSocketGate{Cmds: KeaGateCommands{Hold: hold, Release: release}, Root: root}, nil
 }

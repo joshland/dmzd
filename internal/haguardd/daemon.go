@@ -28,6 +28,7 @@ type Options struct {
 	Started func(g *ha.Guard)                       // called once the guard is built (tests)
 	Root    string                                  // DMZ_ROOT, read by Main (A-7)
 	Config  string                                  // DMZ_CONFIG, read by Main
+	KeaGate ha.KeaGate                              // the Kea takeover gate (R-HA-33), nil: off; Main builds it from KeaGateEnv
 	LLOpen  OpenFunc                                // the link-local transport per interface (Q-HA-9), default the real sockets
 }
 
@@ -35,7 +36,13 @@ type Options struct {
 func Main() int {
 	ch := make(chan os.Signal, 8)
 	signal.Notify(ch, syscall.SIGHUP, syscall.SIGTERM)
-	return Run(Options{Signals: ch, Root: os.Getenv("DMZ_ROOT"), Config: os.Getenv("DMZ_CONFIG")})
+	o := Options{Signals: ch, Root: os.Getenv("DMZ_ROOT"), Config: os.Getenv("DMZ_CONFIG")}
+	gate, err := GateFromEnv(os.Getenv(KeaGateEnv), o.Root)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "dmz-ha-guard: the Kea gate stays off: %v\n", err)
+	}
+	o.KeaGate = gate
+	return Run(o)
 }
 
 // SdNotify sends msg to $NOTIFY_SOCKET (a leading @ is an abstract socket); failures are ignored.
@@ -92,6 +99,9 @@ func Run(o Options) int {
 		sys.Exec = o.Exec
 	}
 	g := ha.NewGuard(cfg, key, o.Clock, sys)
+	if cfg.HasDHCP && o.KeaGate != nil { // Q-HA-14 (a): the guard holds the standby's Kea out of partner-down while it hears the peer natively
+		g.KeaGate = o.KeaGate
+	}
 	if o.Started != nil {
 		o.Started(g)
 	}
