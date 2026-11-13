@@ -92,3 +92,21 @@ nodes before the suite for it is written.
 hosta and hostb `ens21`, cli1 `ens20` (rig.json network `vlantrunk`) are for tagged VLANs 10 and 20 only. The Proxmox port is broader than that (its untagged
 side reaches the other rig networks, seen in inventory run 145), which was needed for the first VLAN tests; the tests must never use that untagged path.
 Phase V's V12 checks that untagged DHCP and another VLAN id get no answer from the firewall; the VLAN gate creates only tagged devices.
+
+## MTU: 1500 max on every node (owner, 2026-11-13)
+
+Owner decision, 2026-11-13: "Let's fix all MTU's for all nodes to 1500 max."
+
+The hypervisor hands every VM NIC an MTU of 9100. A large TLS ClientHello (about 1559 bytes) between hostc and cli2 over isonet2 was blackholed, so no rig NIC
+(`ens18`, `ens19`, `ens20`, `ens21`, as present) may be above 1500. `tests/rig/netconf.py` (every profile's `network.json`: rig-1, sa, single, mesh, xrig) now writes:
+
+- `MTUBytes=1500` in `[Link]` of every `10-rig-<nic>.network` it renders;
+- `/etc/systemd/network/20-ethernet.network.d/10-rig-mtu.conf` (the same cap for NICs the plan does not list: a DHCP control NIC, the VLAN trunks);
+- `/etc/systemd/network/10-rig-mtu.link` (`OriginalName=en*`, applied by udev at boot);
+- `ip link set mtu 1500` on any `en*` NIC still above it, so a node needs no reboot.
+
+It is idempotent (an unchanged node reports `N9 SKIP`; `--check` adds `K.mtu` and `K.mtufile.*`) and runs inside the existing guard (saved directory, 5 min rollback
+timer, CI reachability check). Rendered DUT configs: rigcfg's `links:` ethernet entry (phase V/U trunk NIC) carries `mtu: 1500`; dmzd writes `MTUBytes` into
+`10-dmz-link-*.link` and `.netdev` only from a link's `mtu:` key (`internal/render/network.go`), and nothing in dmzd raises it above the config value.
+rig-inventory prints `WARN mtu` (finding A9, `tests/rig/mtucheck.py`) for any non-lo link above 1500; it never fails the run. Tunnel devices stay below 1500 (1480, 1420).
+Path-MTU checks use a 1472-byte DF ping payload (a 1500-byte packet) that must pass.

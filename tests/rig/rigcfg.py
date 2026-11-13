@@ -59,7 +59,7 @@ def vlan(node, macs, vid=20, bridge=False):
     cfg = base(node, macs)
     net = f"10.{vid}.0"
     nic = VLAN_NIC[node]
-    cfg["links"] = [{"name": nic, "kind": "ethernet", "match": {"mac": macs[nic]}}]
+    cfg["links"] = [{"name": nic, "kind": "ethernet", "match": {"mac": macs[nic]}, "mtu": 1500}]     # owner 2026-11-13: MTU 1500 max
     if bridge:
         cfg["links"] += [{"name": "br0", "kind": "bridge", "stp": False, "vlan_filtering": True,
                           "members": [{"link": nic, "vlans": [vid]}]},
