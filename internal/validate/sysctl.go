@@ -64,7 +64,7 @@ func Sysctl(cfg dict) (sec *sysctl.Section, res sysctl.Result, errs []string) {
 	if !has {
 		return nil, res, nil
 	}
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		return nil, res, []string{"sysctl: needs schema_version: 2"}
 	}
 	s, derrs := sysctl.Decode(v)

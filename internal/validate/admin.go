@@ -38,17 +38,14 @@ var AdminPaths = []string{"lan", "ha"}
 func checkAdmin(cfg dict) []string {
 	var errs []string
 	err := func(path, text string) { errs = append(errs, path+": "+text) }
-	sv, hasSV := cfg.Get("schema_version")
-	if hasSV {
-		if n, ok := sv.(int64); !ok || (n != 1 && n != 2) {
-			err("schema_version", "must be 1 or 2")
-		}
+	if !schemaVersionOK(cfg) {
+		err("schema_version", "must be 1 or 2")
 	}
 	av, has := cfg.Get("admin")
 	if !has {
 		return errs
 	}
-	if n, _ := sv.(int64); n != 2 {
+	if !isV2(cfg) {
 		err("admin", "needs schema_version: 2")
 	}
 	a, ok := av.(dict)

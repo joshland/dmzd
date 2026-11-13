@@ -138,7 +138,7 @@ func checkRouting(cfg dict) []string {
 	}
 	var errs []string
 	err := func(p, text string) { errs = append(errs, p+": "+text) }
-	if sv, _ := cfg.Get("schema_version"); sv != int64(2) {
+	if !isV2(cfg) {
 		err("routing", "needs schema_version: 2")
 	}
 	d, ok := rv.(dict)

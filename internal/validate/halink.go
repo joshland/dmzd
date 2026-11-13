@@ -27,7 +27,7 @@ func checkHALink(cfg dict) []string {
 		return errs
 	}
 	lv := get(h, "link")
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		err("ha.link", "needs schema_version: 2 (Q-HA-9)")
 	}
 	l, ok := lv.(dict)
@@ -90,7 +90,7 @@ func checkHALink(cfg dict) []string {
 func checkPeerKey(cfg, h dict) []string {
 	var errs []string
 	err := func(text string) { errs = append(errs, "ha.peer_key: "+text) }
-	if n, _ := get(cfg, "schema_version").(int64); n != 2 {
+	if !isV2(cfg) {
 		err("needs schema_version: 2 (Q-HA-10)")
 	}
 	l, _ := get(h, "link").(dict)
