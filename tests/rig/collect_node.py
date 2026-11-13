@@ -35,6 +35,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rigjson  # noqa: E402
+import mtucheck  # noqa: E402
 
 ETH_P_BEACON = 0x88B5          # IEEE local experimental ethertype
 log = logging.getLogger("rig")
@@ -394,6 +395,8 @@ def findings(ctx):
             add("fail", f"{n} ({net}) has no carrier", "A1")
         if i["kind"] != "ethernet" and n != "docker0":
             add("warn", f"{n} is {i['kind']}, not a plain NIC", "A1")
+    for n, m in mtucheck.over_limit(nics):          # a WARN, never a failure (owner 2026-11-13: 1500 max; fix: rig-network)
+        add("warn", f"WARN mtu: {n} has MTU {m}, above {mtucheck.LIMIT}", "A9")
     for n in nics:
         if n not in expected and n != "docker0":      # docker0 has its own finding (A7)
             add("warn", f"unexpected NIC {n} ({nics[n]['mac']})", "A1")

@@ -34,6 +34,9 @@ STATE = "/var/lib/dmz-rig"
 BACKUP = f"{STATE}/net-backup"
 TIMER = "rig-netguard"
 RUNNER_UNIT = "forgejo-runner.service"  # the runner service name on every rig node (inventory, run 10)
+MTU = 1500          # owner, 2026-11-13: "Let's fix all MTU's for all nodes to 1500 max." (docs/RIG-NETWORK.md, MTU)
+CATCHALL_DROPIN = f"{NETDIR}/20-ethernet.network.d/10-rig-mtu.conf"   # NICs the plan does not list (DHCP/control, trunks) keep their installer file
+MTU_LINK = f"{NETDIR}/10-rig-mtu.link"                                # udev-time default for every en* NIC (a dmzd-rendered .link that sets no MTU wins first)
 results = []
 
 
@@ -54,13 +57,52 @@ def sh(cmd, timeout=60):
 def render(nic, addr, net):
     """The .network file text for one NIC; ens18 also gets the gateway and DNS."""
     lines = ["# Written by tests/rig/netconf.py (docs/TEST-PLAN.md). Static on purpose.",
-             "[Match]", f"Name={nic}", "", "[Network]", "DHCP=no", "IPv6AcceptRA=no", f"Address={addr}"]
+             "[Match]", f"Name={nic}", "", "[Link]", f"MTUBytes={MTU}", "",
+             "[Network]", "DHCP=no", "IPv6AcceptRA=no", f"Address={addr}"]
     if nic == "ens18":
         lines.append(f"Gateway={net['gateway']}")
         lines += [f"DNS={d}" for d in net["dns"]]
     else:
         lines.append("ConfigureWithoutCarrier=yes")
     return "\n".join(lines) + "\n"
+
+
+def render_mtu_dropin():
+    """Drop-in for the installer's catch-all 20-ethernet.network: an NIC without a planned address (DHCP control NIC, VLAN trunk) is capped too."""
+    return f"# Written by tests/rig/netconf.py (owner decision 2026-11-13: MTU 1500 max).\n[Link]\nMTUBytes={MTU}\n"
+
+
+def render_mtu_link():
+    """.link file: every en* NIC gets MTU 1500 when udev configures it (boot, hot-plug)."""
+    return f"# Written by tests/rig/netconf.py (owner decision 2026-11-13: MTU 1500 max).\n[Match]\nOriginalName=en*\n\n[Link]\nMTUBytes={MTU}\n"
+
+
+def mtu_files():
+    return {CATCHALL_DROPIN: render_mtu_dropin(), MTU_LINK: render_mtu_link()}
+
+
+def nic_mtu(nic):
+    try:
+        return int(open(f"/sys/class/net/{nic}/mtu").read())
+    except (OSError, ValueError):
+        return None
+
+
+def en_nics():
+    try:
+        return sorted(n for n in os.listdir("/sys/class/net") if n.startswith("en"))
+    except OSError:
+        return []
+
+
+def fix_live_mtu():
+    """Idempotent: `ip link set mtu 1500` on every en* NIC above it. -> the NICs changed."""
+    done = []
+    for nic in en_nics():
+        m = nic_mtu(nic)
+        if m is not None and m > MTU and sh(["ip", "link", "set", "dev", nic, "mtu", str(MTU)])[0] == 0:
+            done.append(nic)
+    return done
 
 
 RESOLVED_DROPIN = "/etc/systemd/resolved.conf.d/10-rig-dns.conf"
@@ -134,6 +176,11 @@ def main():
             addr_ok = addr in current_addrs(nic)
             rec(f"K.{nic}", "PASS" if file_ok and addr_ok else "FAIL",
                 f"{nic}: file {'ok' if file_ok else 'missing/different'}, address {addr} {'present' if addr_ok else 'absent'}")
+        for path, text in mtu_files().items():
+            ok = os.path.exists(path) and open(path).read() == text
+            rec(f"K.mtufile.{os.path.basename(path)}", "PASS" if ok else "FAIL", f"{path} {'as planned' if ok else 'missing/different'}")
+        high = {n: nic_mtu(n) for n in en_nics() if (nic_mtu(n) or 0) > MTU}
+        rec("K.mtu", "PASS" if not high else "FAIL", f"every en* NIC at {MTU} or less" if not high else f"above {MTU}: {high}")
         dns_ok = os.path.exists(RESOLVED_DROPIN) and open(RESOLVED_DROPIN).read() == render_resolved(net)
         rec("K.dns", "PASS" if dns_ok else "FAIL", f"resolved drop-in {RESOLVED_DROPIN} {'as planned' if dns_ok else 'missing/different'}")
         if sh("systemctl is-enabled systemd-networkd")[1] != "enabled":
@@ -164,7 +211,11 @@ def main():
         return 1
     if apply_resolved(net):
         rec("N7", "PASS", f"resolved: DNS={' '.join(net['dns'])}, FallbackDNS= (none); resolved restarted")
-    if not todo:
+    extras = {path: text for path, text in mtu_files().items()
+              if not (os.path.exists(path) and open(path).read() == text)}
+    live = [n for n in en_nics() if (nic_mtu(n) or 0) > MTU]
+    if not todo and not extras and not live:
+        rec("N9", "SKIP", f"MTU already {MTU} max on every en* NIC")
         return 0
     # 2. save and arm the timer
     shutil.rmtree(BACKUP, ignore_errors=True)
@@ -184,9 +235,18 @@ def main():
     for nic, (addr, path, text) in todo.items():
         with open(path, "w") as fh:
             fh.write(text)
+    for path, text in extras.items():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(text)
     sh("networkctl reload")
     for nic in todo:
         sh(["networkctl", "reconfigure", nic])
+    fixed = fix_live_mtu()
+    still = {n: nic_mtu(n) for n in en_nics() if (nic_mtu(n) or 0) > MTU}
+    rec("N9", "PASS" if not still else "FAIL",
+        f"MTU {MTU} max: files {sorted(os.path.basename(p) for p in extras) or 'unchanged'}, set live on {fixed or 'none'}"
+        + (f"; still above: {still}" if still else ""))
     ok = False
     for _ in range(20):
         time.sleep(2)
@@ -196,7 +256,8 @@ def main():
     for nic, (addr, _, _) in todo.items():
         rec(f"N3.{nic}", "PASS" if addr in current_addrs(nic) else "FAIL", f"{nic} has {current_addrs(nic)} (want {addr})")
     healthy = True
-    if "ens18" in todo:
+    touch18 = "ens18" in todo or "ens18" in live
+    if touch18:
         for _ in range(5):
             healthy, out = reach_ci()
             if healthy:
@@ -212,7 +273,7 @@ def main():
         return 1
     sh(f"systemctl stop {TIMER}.timer")
     rec("N6", "PASS", "rollback timer cancelled")
-    if "ens18" in todo:
+    if touch18:
         # A new ens18 address drops the runner's connection to the CI server (run 9 never reported back). Restart it
         # from a transient timer, after this job has had time to finish: a direct restart would kill this very job.
         rc, out = sh(["systemd-run", "--unit=rig-runner-restart", "--on-active=20s", "systemctl", "restart", RUNNER_UNIT])

@@ -162,7 +162,7 @@ class PhaseU(unittest.TestCase):
 
     def test_hostc_lan_is_vlan_20_on_ens19(self):
         cfg = rigcfg.vlan("hostc", MACS, suite_u.VID)
-        self.assertEqual(cfg["links"][0], {"name": "ens19", "kind": "ethernet", "match": {"mac": MACS["ens19"]}})
+        self.assertEqual(cfg["links"][0], {"name": "ens19", "kind": "ethernet", "match": {"mac": MACS["ens19"]}, "mtu": 1500})
         self.assertIn({"name": "v20", "kind": "vlan", "parent": "ens19", "id": 20}, cfg["links"])
         self.assertEqual(cfg["lan"]["link"], "v20")
         self.assertEqual(cfg["lan"]["address"], suite_u.LAN + "/24")
