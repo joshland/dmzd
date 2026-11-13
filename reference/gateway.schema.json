@@ -11,6 +11,15 @@
     "lan"
   ],
   "properties": {
+    "schema_version": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ],
+      "description": "document schema: 1 (default when the key is absent) or 2 (Q-HA-23: HA, link-local pair link, NAT, routing and the other schema 2 features; the schema 2 key set and cross rules are in internal/config/schema_v2.json and docs/spec)",
+      "default": 1
+    },
     "hostname": {
       "type": "string",
       "description": "host name: lowercase letters, digits, hyphens, 1-63 characters",

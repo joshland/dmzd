@@ -22,3 +22,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-08](report-08.md) | `dmzctl confirm` is shadowed by a stub that sends a local user to `--host` | fixed in 1.34.1 (rig proof: run 222) |
 | [report-09](report-09.md) | An apply that creates the dnsdist console key fails on `reload dnsdist` when dnsdist is already running | fixed in 1.34.2 (rig proof: run 222) |
 | [report-10](report-10.md) | The main ruleset does not accept the API's tcp port on the admin overlay interface | fixed in 1.34.13 (rig proof pending) |
+| [report-11](report-11.md) | dmzctl has no `dhcp` command (import dropped by the A-7 move) | fixed in 1.34.14 (rig proof pending) |
