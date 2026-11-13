@@ -16,6 +16,8 @@ Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
     N8  remote CLI (Q-REMOTE-1): `dmzctl --host` through forced-command keys of scope read and plan, the refusal text, the audit log (SKIP without sshd and dmzd serve)
     N9  `dmzd-tools` (Q-PKG-4): the packaging says dmzd depends on dmzd-tools and the tools package on openssh only; with staged packages it installs alone on cliw
     N10 the standby's default route (R-SW-35, Q-HA-4; rig-sa only): the BACKUP has `default via <VIP> metric 2000`, the MASTER has none
+    TM1..TM4 the time service (R-TIME-5..15, Q-TIME-1; suite_tm.py, after N10, ids `N.TM<n>.*`, WRITTEN, NOT RUN): chronyd synchronised to the coordinator, AL-TIME-1 while it is
+        down, DHCP option 42 and an SNTP answer on the LAN, the serving-off variants, the shared-WAN standby following the active node (rig-sa), the WAN never answering NTP
     N11 the pair at pair-protocol N and N-1, and two versions apart (R-HA-31, A-3; rig-1 only, `DMZ_PAIR_PROTOCOL` on hostb): a push inside the window goes through and
         `ha.drift` is held back; two apart it is refused with `pair protocol skew`, AL-HA-16 `version` is raised and the peer's document is unchanged
     N11.clock the pair's clocks (R-HA-34, AL-HA-31; WRITTEN, NOT RUN): hostb's time services stop and its clock goes 5 s ahead (`date -s`), both doctors raise
@@ -39,6 +41,7 @@ import dhcpc
 import rigcfg
 import rigprofile
 import suite_b as B
+import suite_tm as TM
 import suite_w as W
 import suitelib as L
 from suitelib import Block
@@ -1499,6 +1502,7 @@ def blocks(sa=None):
         G("n8-clean", {"hosta": n8_clean, "cliw": n8_clean}, 60),
         G("n9", {"cliw": n9}, 420),
         G("n10", pair(n10), 180),
+        *TM.blocks(G, pair, settle, sa),                                # N.TM1..TM4 (docs/spec/time.md R-TIME-15; tests/rig/TIME), before N11 stops the time services
         G("n11-iface", pair(rig1(n11_iface)), 900),
         G("n11-up", pair(rig1(n11_up)), 180),
         G("n11-link", pair(rig1(n11_link)), 900),

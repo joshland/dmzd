@@ -91,6 +91,7 @@ class Lease:
         self.t2 = struct.unpack("!I", o[59])[0] if 59 in o else None
         self.got = time.time()
         self.options = o
+        self.ntp = _ips(o.get(42, b""))       # option 42, ntp-servers (R-TIME-7); [] when the lease has none
 
     def __repr__(self):
         return (f"Lease({self.mac} {self.ip}/{self.prefix} router={self.router} dns={self.dns} "
@@ -179,21 +180,21 @@ def _wait(s, xid, mac, want, timeout):
             return p
 
 
-def discover(ifname, mac, hostname=None, timeout=4, server_ip=None, requested=None, secs=0):
+def discover(ifname, mac, hostname=None, timeout=4, server_ip=None, requested=None, secs=0, params=None):
     """DISCOVER; returns the OFFER packet. With server_ip the DISCOVER is unicast to that server.
     `secs` is the DHCP "seconds since the client began" field: a Kea HA standby counts a client as unanswered
     once it exceeds max-ack-delay."""
     xid = random.getrandbits(32)
     s = Chan(None if server_ip else ifname)
     try:
-        s.sendto(build(DISCOVER, xid, mac, hostname, requested=requested, secs=secs),
+        s.sendto(build(DISCOVER, xid, mac, hostname, requested=requested, secs=secs, **({"params": tuple(params)} if params else {})),
                  (server_ip or "255.255.255.255", 67))
         return _wait(s, xid, mac, (OFFER,), timeout)
     finally:
         s.close()
 
 
-def request(ifname, mac, offer=None, ip=None, server=None, hostname=None, timeout=4, ciaddr="0.0.0.0"):
+def request(ifname, mac, offer=None, ip=None, server=None, hostname=None, timeout=4, ciaddr="0.0.0.0", params=None):
     """REQUEST (from an offer, or a renew/rebind with ciaddr); returns a Lease or raises on NAK."""
     xid = random.getrandbits(32)
     if offer is not None:
@@ -203,7 +204,7 @@ def request(ifname, mac, offer=None, ip=None, server=None, hostname=None, timeou
     try:
         renew = ciaddr != "0.0.0.0"
         s.sendto(build(REQUEST, xid, mac, hostname, requested=None if renew else ip,
-                       server=None if renew else server, ciaddr=ciaddr),
+                       server=None if renew else server, ciaddr=ciaddr, **({"params": tuple(params)} if params else {})),
                  ("255.255.255.255", 67))
         p = _wait(s, xid, mac, (ACK, NAK), timeout)
     finally:
@@ -213,9 +214,10 @@ def request(ifname, mac, offer=None, ip=None, server=None, hostname=None, timeou
     return Lease(p, mac, ifname)
 
 
-def discover_request(ifname, mac, hostname=None, timeout=4, requested=None):
-    return request(ifname, mac, offer=discover(ifname, mac, hostname, timeout, requested=requested),
-                   hostname=hostname, timeout=timeout)
+def discover_request(ifname, mac, hostname=None, timeout=4, requested=None, params=None):
+    """params: the parameter request list (option codes); the default is build()'s. Kea sends an option only when it is asked for (option 42, R-DHCP-5: add 42)."""
+    return request(ifname, mac, offer=discover(ifname, mac, hostname, timeout, requested=requested, params=params),
+                   hostname=hostname, timeout=timeout, params=params)
 
 
 def renew(lease, timeout=4, hostname=None):

@@ -110,3 +110,11 @@ timer, CI reachability check). Rendered DUT configs: rigcfg's `links:` ethernet 
 `10-dmz-link-*.link` and `.netdev` only from a link's `mtu:` key (`internal/render/network.go`), and nothing in dmzd raises it above the config value.
 rig-inventory prints `WARN mtu` (finding A9, `tests/rig/mtucheck.py`) for any non-lo link above 1500; it never fails the run. Tunnel devices stay below 1500 (1480, 1420).
 Path-MTU checks use a 1472-byte DF ping payload (a 1500-byte packet) that must pass.
+
+## Time (Q-TIME-1, R-TIME-15)
+
+The rig nodes have no guaranteed internet, so no rig node syncs from the pool: every schema 2 document the suites build sets `time.servers` to the coordinators
+(`rigcfg.time_servers`, from the profiles' own coordinator entries: rig-1 lists cliw then clic, rig-2 clic then cliw, rig-sa sa-isp). The coordinators serve time from
+`suite.py coord-start` (`tests/rig/rigtime.py`: chrony with the host's own upstream lines kept, `local stratum 8`, `allow` for the rig networks; `coord-stop` puts the
+host's own file and unit state back; sa-isp does the same in phase M). A coordinator's clock itself comes from the host's own sync; `local stratum 8` is only the fallback.
+The blocks are N.TM1..TM4 (`tests/rig/suite_tm.py`, plan in `tests/rig/TIME`).

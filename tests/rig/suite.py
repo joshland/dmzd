@@ -35,6 +35,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import rigtime  # noqa: E402
 import suitelib as L  # noqa: E402
 
 Block, Ctx = L.Block, L.Ctx
@@ -184,6 +185,13 @@ def barrier_forensics():
 
 
 # ---------------------------------------------------------------- commands
+def coord_time():
+    """R-TIME-15: the coordinator is the rig's time source (rigtime.setup: chrony with `local stratum 8` and `allow` for the rig networks; idempotent). -> True when it serves."""
+    ok, detail = rigtime.setup()
+    print(f"TEST coord.time {'PASS' if ok else 'FAIL'} the time source of the rig on {L.COORD_HOST}: {detail}", flush=True)
+    return ok
+
+
 def cmd_coord_start(a):
     import coord
     dst = L.stage_scripts()
@@ -200,7 +208,7 @@ def cmd_coord_start(a):
                 for p in ALL_PHASE_NODES:
                     coord.call(L.COORD_HOST, {"op": "reset", "phase": p}, timeout=5)
                 print(f"TEST coord.up PASS coordinator and services on {L.COORD_HOST} (iperf3 {'up' if ok2 else 'DOWN'})")
-                return 0
+                return 0 if coord_time() else 1
         except OSError:
             pass
         time.sleep(1)
@@ -213,7 +221,9 @@ def cmd_coord_stop(a):
     L.stop_unit("rig-iperf")
     L.stop_unit("rig-iperf2")
     print("TEST coord.down PASS coordinator stopped")
-    return 0
+    ok, detail = rigtime.teardown()
+    print(f"TEST coord.time-down {'PASS' if ok else 'FAIL'} {detail}", flush=True)
+    return 0 if ok else 1
 
 
 A8 = f"{L.STATE}/a8.json"

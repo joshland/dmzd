@@ -1,5 +1,8 @@
-Rig blocks of the time service (docs/spec/time.md R-TIME-15, Q-TIME-1). WRITTEN, NOT RUN: no suite file, no workflow and no rigcfg change exists yet. This file says
-what the blocks do so that the suite author (a phase letter is still free: suite_t is taken, so the ids are TM<n>) can write them without reading the decision again.
+Rig blocks of the time service (docs/spec/time.md R-TIME-15, Q-TIME-1). WRITTEN, NOT RUN. They are blocks of phase N (tests/rig/suite_tm.py, after N10, ids `N.TM<n>.*`;
+the workflows did not change: phase N already runs on rig-1, rig-2 and rig-sa). The sources are set in rigcfg.py (`time_servers`, applied in `base()`, read from the profiles'
+network.json); the coordinators serve time from `suite.py coord-start` (tests/rig/rigtime.py; torn down by coord-stop; sa-isp also in phase M). The first doctor after an apply
+waits (bounded, 45 s) for chronyd to synchronise (suitelib.DUT.wait_time_sync). Differences from the plan below: TM2's DNAT variant (R-TIME-10) is not built (the schema has
+no LAN-side DNAT key); TM1's outage forces the sources unreachable with `chronyc burst` (chrony's own back-off is minutes); the wan.sh pivot timing of TM3 is not measured here.
 
 Sources. The rig never uses the internet for time. Every rig node gets `time: {servers: [...]}` in its rendered config (rigcfg.py, schema 2 documents only: the rig's
 schema 1 documents render no time configuration, R-TIME-1):
