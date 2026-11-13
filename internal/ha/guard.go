@@ -71,6 +71,13 @@ type Config struct {
 	WANName  string
 	SyncPort int
 	HasDHCP  bool // the config has a DHCP LAN: the sync gate waits for Kea
+	// OverlayPeer and OverlayIface are the peer's inner overlay address and the overlay interface (Q-HA-9): observed, as the damping class overlay, once
+	// the interface exists. "" when the pair has no overlay.
+	OverlayPeer  string
+	OverlayIface string
+	// WANGateway is the WAN gateway of a VIP pair with wan.mode gateway: the guard observes it as the damping class wan and writes the verdict keepalived tracks
+	// (paths.HAWanFile, R-HA-25, R-HA-33). "" when not observed.
+	WANGateway string
 	// NoLease is a VIP pair (R-HA-33): there is no shared WAN address and no dhcpcd lease to follow, so the guard pulls none.
 	NoLease bool
 	// Damping is the flap damper's parameters per class and the role-change limiter's (R-HA-25, R-HA-30); nil means the defaults (a pointer so that Config stays comparable).
@@ -326,6 +333,14 @@ func (g *Guard) observe() Obs {
 	if cfg.Witness != "" {
 		run(func() { wit = g.Sys.Ping(cfg.Witness, cfg.LANName) })
 	}
+	var ovl, wan bool
+	watchOverlay := cfg.OverlayPeer != "" && g.Sys.Exists("/sys/class/net/"+cfg.OverlayIface) // before the pin there is no interface and no path
+	if watchOverlay {
+		run(func() { ovl = g.Sys.Ping(cfg.OverlayPeer, cfg.OverlayIface) })
+	}
+	if cfg.WANGateway != "" {
+		run(func() { wan = g.Sys.Ping(cfg.WANGateway, cfg.WANName) })
+	}
 	wg.Wait()
 	o := Obs{Peer: peer, HAPing: ha, LANPing: lan, VRRP: g.vrrp()}
 	if g.LLProbe != nil {
@@ -333,6 +348,12 @@ func (g *Guard) observe() Obs {
 	}
 	if cfg.Witness != "" {
 		o.WitnessPing = &wit
+	}
+	if watchOverlay {
+		o.Overlay = &ovl
+	}
+	if cfg.WANGateway != "" {
+		o.WAN = &wan
 	}
 	if cfg.HasDHCP && phase == PhaseSync {
 		if st, ok := g.Sys.KeaState(); ok {
@@ -534,6 +555,7 @@ func (g *Guard) Tick() {
 	g.mu.Lock()
 	m := g.machine
 	do, dampEvents := g.dampObs(o, now)
+	wanDown := do.WAN != nil && !*do.WAN
 	m.Step(now, do)
 	want, hold := append([]string(nil), m.Want...), m.Hold
 	events := append(dampEvents, m.Events...)
@@ -566,6 +588,17 @@ func (g *Guard) Tick() {
 	}
 	if cur, _ := g.readStripped(paths.HAHoldFile); cur != w {
 		g.writeHold(hold) // also repairs a keepalived restart that reset the file
+	}
+	if o.WAN != nil { // the damped WAN verdict, which keepalived tracks instead of its own gateway ping (a down is never delayed, rule 1)
+		wv := "0"
+		if wanDown {
+			wv = "1"
+		}
+		if cur, _ := g.readStripped(paths.HAWanFile); cur != wv {
+			if err := g.Sys.WriteInPlace(paths.HAWanFile, []byte(wv+"\n")); err != nil {
+				g.Sys.Log("cannot write " + paths.HAWanFile + ": " + err.Error())
+			}
+		}
 	}
 	g.SaveFlaps()
 	g.saveLimiter()

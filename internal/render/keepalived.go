@@ -120,10 +120,19 @@ func kaConfText(m *model.Model) string {
 	}
 	script := ""
 	trackScript := false
+	wanFile := vipGuarded(m) && m.Wan.Mode == "gateway" && m.Wan.Gateway != nil
+	if wanFile { // R-HA-25 class wan: the guard pings the gateway, damps it and writes the verdict; keepalived tracks the file at the weight the script had
+		add("track_file dmz_wan {",
+			fmt.Sprintf("    file %q", paths.HAWanFile),
+			fmt.Sprintf("    weight %d", kaWanCheckW),
+			"    init_file 0             # no file yet = the uplink is trusted: dmz-ha-guard writes 1 when the damped gateway is down",
+			"}",
+			"")
+	}
 	if shared {
 		script = kaWanCheck
 		trackScript = true
-	} else if m.Wan.Mode == "gateway" && m.Wan.Gateway != nil {
+	} else if !wanFile && m.Wan.Mode == "gateway" && m.Wan.Gateway != nil {
 		script = fmt.Sprintf("/usr/bin/ping -c 1 -W 1 -I %s %s", m.Wan.Name, m.Wan.Gateway)
 		trackScript = true
 	}
@@ -174,6 +183,9 @@ func kaConfText(m *model.Model) string {
 	add("    track_file {", "        dmz_maint")
 	if kaGuarded(m) {
 		add("        dmz_hold")
+	}
+	if wanFile {
+		add("        dmz_wan")
 	}
 	add("    }",
 		fmt.Sprintf("    notify_master \"%s MASTER\"", kaNotify),

@@ -54,6 +54,12 @@ func BuildConfig(m *model.Model) (ha.Config, string, error) {
 			cfg.Witness = sh.Witness.String()
 		}
 	}
+	if m.Ha.Overlay != nil { // Q-HA-9: the overlay's inner peer address, observed once wgha0 exists (R-HA-25 class overlay)
+		cfg.OverlayPeer, cfg.OverlayIface = m.Ha.Overlay.Peer.String(), m.Ha.Overlay.Iface
+	}
+	if m.Ha.Shared == nil && m.Wan.Mode == "gateway" && m.Wan.Gateway != nil { // keepalived's own gateway ping moves into the guard (R-HA-25 class wan)
+		cfg.WANGateway = m.Wan.Gateway.String()
+	}
 	if d := m.Ha.Damping; d != nil { // R-HA-25 rule 5, R-HA-30: ha.damping, validated against damp.Params.Validate
 		cfg.Damping = &ha.DampConfig{Classes: d.Classes, Limiter: d.Limiter}
 	}

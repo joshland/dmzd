@@ -100,7 +100,7 @@ Validate commands: nft = `/usr/bin/nft -c -f %s`, kea = `kea-dhcp4 -t %s`, dnsdi
 | Path | Mode | Writer | Persistence | Area |
 |---|---|---|---|---|
 | `/run/dmz/ha.state` | | `notify.sh` | tmpfs | 10-ha |
-| `/run/dmz/ha.hold`, `ha.guard`, `ha.pivot`, `ha.garp`, `ha.ack`, `ha.burst.pid`, `wan.lock` | see 11-shared-wan 11.10.6 | guard, `wan.sh`, hook | tmpfs | 11-shared-wan |
+| `/run/dmz/ha.hold`, `ha.wan` (guarded VIP pair, R-HA-25), `ha.guard`, `ha.pivot`, `ha.garp`, `ha.ack`, `ha.burst.pid`, `wan.lock` | see 11-shared-wan 11.10.6 | guard, `wan.sh`, hook | tmpfs | 11-shared-wan |
 | `/var/lib/dmz/` | dir | `StateDirectory=dmz`, scripts | persistent | |
 | `/var/lib/dmz/he-update.json` | umask | `dmzctl ipv6 tunnel update` | persistent | 07-ipv6 |
 | `/var/lib/dmz/ha-takeback.json`, `/var/lib/dmz/wan-lease.env` | see 11.10.4, 11.10.5 | guard, hook | persistent | 11-shared-wan |

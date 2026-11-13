@@ -122,7 +122,9 @@ func (d *Damping) Observe(now float64, in []PathIn) (map[string]damp.View, damp.
 			delete(d.flapping, p.Name)
 			events = append(events, fmt.Sprintf("alarm %s cleared: %s is stable again", damp.AlarmFlapping, p.Name))
 		}
-		views = append(views, v)
+		if p.Class != damp.ClassOverlay && p.Class != damp.ClassWAN { // those are not heartbeat paths: the all-paths rule (rule 7) is about the peer
+			views = append(views, v)
+		}
 		out[p.Name] = v
 	}
 	for name := range d.paths {
@@ -268,6 +270,12 @@ func (g *Guard) dampObs(o Obs, now float64) (Obs, []string) {
 	if g.cfg.PeerLAN != "" { // a VIP pair may not name the peer's LAN address (R-DNSN-6): no LAN path, so nothing to damp or report
 		in = append(in, PathIn{"peer_lan", damp.ClassHeartbeat, o.LANPing})
 	}
+	if o.Overlay != nil {
+		in = append(in, PathIn{"overlay", damp.ClassOverlay, *o.Overlay})
+	}
+	if o.WAN != nil {
+		in = append(in, PathIn{"wan", damp.ClassWAN, *o.WAN})
+	}
 	names := make([]string, len(o.LL))
 	used := map[string]int{}
 	for i, p := range o.LL {
@@ -294,6 +302,14 @@ func (g *Guard) dampObs(o Obs, now float64) (Obs, []string) {
 				do.LL[i].Reason = "held: flapping or in hold-up"
 			}
 		}
+	}
+	if v, ok := views["overlay"]; ok {
+		up := v.DampedUp
+		do.Overlay = &up
+	}
+	if v, ok := views["wan"]; ok {
+		up := v.DampedUp
+		do.WAN = &up
 	}
 	// a role change is this node gaining or losing the active role as keepalived reports it
 	if cur := o.VRRP; cur != "" {

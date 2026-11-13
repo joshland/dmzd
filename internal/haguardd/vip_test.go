@@ -40,7 +40,7 @@ func TestBuildConfig_QHA18_VipPairHasAGuard(t *testing.T) {
 	}
 	want := ha.Config{
 		Settings: ha.Settings{Role: "primary", Mode: "manual"}, HAPeer: "192.168.255.2", HAAddr: "192.168.255.1", LANName: m.Lan0().Name,
-		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP, NoLease: true,
+		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP, NoLease: true, WANGateway: "203.0.113.1",
 	}
 	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
 		t.Errorf("got %+v %q", cfg, keyFile)
@@ -75,7 +75,7 @@ func TestGuard_QHA18_VipPairRunsTheMachine(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	for _, p := range pinged {
-		if strings.Contains(p, "-I") {
+		if strings.Contains(p, "-I "+cfg.LANName) {
 			t.Errorf("a LAN ping without ha.peer_lan: %s", p)
 		}
 	}

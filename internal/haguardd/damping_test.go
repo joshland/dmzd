@@ -61,3 +61,29 @@ func TestBuildConfig_RHA25_DampingKeys(t *testing.T) {
 		t.Errorf("the set the document gives cannot work: %v", err)
 	}
 }
+
+// R-HA-25 classes overlay and wan: a link-local pair's overlay peer is an input of the guard; a VIP pair with a gateway WAN hands the gateway to the guard,
+// and a shared-WAN pair does not (its WAN is the lease's, behind the pivot).
+func TestBuildConfig_RHA25_OverlayAndWanInputs(t *testing.T) {
+	d := root(t, "gateway-ha-vpn.yml", nil)
+	vipV2(d, true)
+	p := filepath.Join(d, "etc/dmz/gateway.yml")
+	b, _ := os.ReadFile(p)
+	_ = os.WriteFile(p, []byte(strings.Replace(string(b), "  vrid: 10\n", "  vrid: 10\n  link: {mode: linklocal}\n", 1)), 0o644)
+	m, err := LoadConfig(d, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := BuildConfig(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OverlayIface != "wgha0" || !strings.HasPrefix(cfg.OverlayPeer, "fd") || cfg.WANGateway != "203.0.113.1" {
+		t.Errorf("overlay %q %q, gateway %q", cfg.OverlayIface, cfg.OverlayPeer, cfg.WANGateway)
+	}
+	d = root(t, "gateway-ha-shared-wan.yml", nil)
+	m, _ = LoadConfig(d, "")
+	if cfg, _, _ = BuildConfig(m); cfg.WANGateway != "" || cfg.OverlayPeer != "" {
+		t.Errorf("a shared-WAN pair with the v4 link observes neither: %q %q", cfg.WANGateway, cfg.OverlayPeer)
+	}
+}
