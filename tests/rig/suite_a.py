@@ -207,8 +207,8 @@ def b_dns(ctx):
     t.run("I1.ptr", i1b)
 
     def i2():
-        st, fl, ans, rc, raw = L.dig(lan, "example.com", ns=NS)
-        return st == "NOERROR" and len(ans) > 0, f"example.com -> {st} {[a[-1] for a in ans][:3]}"
+        st, fl, ans, rc, raw, took = L.dig_until(lan, "example.com", ns=NS)    # the first recursive query after a resolver start is cold
+        return st == "NOERROR" and len(ans) > 0, f"example.com -> {st} {[a[-1] for a in ans][:3]} (after {took}s)"
 
     t.run("I2", i2)
 
@@ -1146,7 +1146,8 @@ def c_d1_probe(ctx):
             dhcpc.release(ls)
         except dhcpc.DhcpError as ex:
             t.rec("D1.lease", "FAIL", str(ex))
-    t.rec("D1.dns", "PASS" if L.dig(i["lan"], "example.com", ns=NS)[0] == "NOERROR" else "FAIL", "DNS through lan0")
+    r = L.dig_until(i["lan"], "example.com", ns=NS)    # cold resolver cache after the apply
+    t.rec("D1.dns", "PASS" if r[0] == "NOERROR" else "FAIL", f"DNS through lan0 (after {r[5]}s)")
     t.rec("D1.nat", "PASS" if L.ping_stats(WEB, 3, ns=NS)[1] == 3 else "FAIL", "the client still reaches cliw through the firewall")
 
 
@@ -1183,8 +1184,8 @@ def d_soak(ctx):
     t = ctx.t
     secs = soak_secs()
     time.sleep(1)
-    cmd = "nft -t list table inet dmz | grep -v 'packets'"
-    base = L.sh(cmd)[1]
+    cmd = "nft -t list table inet dmz"
+    base = ruleset_norm(L.sh(cmd)[1])
     shown = False
     mem0 = mem_used_mb()
     samples, drift = [(0, mem0)], []
@@ -1192,7 +1193,7 @@ def d_soak(ctx):
     while time.time() - t0 < secs:
         time.sleep(min(60, max(1, secs - (time.time() - t0))))
         L.rearm_deadman()
-        now = L.sh(cmd)[1]
+        now = ruleset_norm(L.sh(cmd)[1])
         if now != base:
             drift.append(int(time.time() - t0))
             if not shown:       # what changed, once: run 7 saw drift from 840 s on and could not say what
@@ -1968,6 +1969,7 @@ def ruleset_norm(txt):
     """A ruleset listing without what traffic changes: packet counters, and the dynamic meter sets (elements with an expiry, which
     tick every second and gain members with every new source)."""
     txt = re.sub(r"packets \d+ bytes \d+", "packets 0 bytes 0", txt)
+    txt = re.sub(r"\s+# count \d+", "", txt)    # nft's member count on a dynamic set (run 260 P5 drifted on "# count 1")
     return re.sub(r"elements = \{[^}]*\bexpires\b[^}]*\}", "elements = { <dynamic> }", txt)
 
 

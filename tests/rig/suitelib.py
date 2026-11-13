@@ -360,6 +360,21 @@ def dig(server, name, qtype="A", opts="", ns=None, timeout=12):
     return (m.group(1) if m else "TIMEOUT", fl.group(1).split() if fl else [], ans, rc, out)
 
 
+def dig_until(server, name, qtype="A", opts="", ns=None, timeout=12, wait=40, ok=("NOERROR",), _dig=None, _sleep=None):
+    """dig until the status is one of `ok`, for at most `wait` seconds: the first recursive query after the resolver was
+    (re)started waits on a cold cache and can take longer than one dig (run 260: I2 and D1.dns timed out on the first query
+    after a Knot Resolver start, the same names passed seconds later). Returns dig's tuple of the last try plus the seconds
+    it took as a sixth item."""
+    _dig = _dig or dig
+    _sleep = _sleep or time.sleep
+    t0 = time.time()
+    while True:
+        r = _dig(server, name, qtype, opts=opts, ns=ns, timeout=timeout)
+        if r[0] in ok or time.time() - t0 >= wait:
+            return (*r, round(time.time() - t0, 1))
+        _sleep(2)
+
+
 # ---------------------------------------------------------------- utilities
 def default_route():
     rc, out = sh("ip -j -4 route show default")
