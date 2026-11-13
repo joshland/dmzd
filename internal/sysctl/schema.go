@@ -151,3 +151,19 @@ func HAPeerKeySchemaFragment() map[string]any {
 		"description": "The peer's pair public key (WireGuard form, base64 of 32 bytes): a pre-seeded pin for link-local HA, schema_version 2 and ha.link.mode linklocal only. It wins over the pin `dmzctl ha pair` stores.",
 	}
 }
+
+// DoctorSchemaFragment is the JSON Schema of the `doctor` section (Q-NET-4, R-DOC-3): `mtu_target`, the addresses `dmzctl doctor` sends its internet MTU probes
+// to; an empty list switches the internet probes off.
+func DoctorSchemaFragment() map[string]any {
+	return map[string]any{
+		"type": "object", "additionalProperties": false,
+		"description": "Settings of `dmzctl doctor` (Q-NET-4); schema_version 2 only.",
+		"properties": map[string]any{
+			"mtu_target": map[string]any{
+				"type": "array", "uniqueItems": true,
+				"description": "Addresses (IPv4 or IPv6) the doctor's internet MTU probe pings with the DF bit set. Absent: the built-in defaults 8.8.8.8, 1.1.1.1, 2001:4860:4860::8888 and 2606:4700:4700::1111. Empty list: no internet probe. 9.9.9.9 (Quad9) is a documented suggestion, not a default.",
+				"items":       map[string]any{"type": "string", "description": "an IPv4 or IPv6 unicast address"},
+			},
+		},
+	}
+}

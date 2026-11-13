@@ -216,6 +216,7 @@ func resolve(cfg dict) *Model {
 	}
 	m.Routing = resolveRouting(cfg, lans)
 	m.PD = resolvePD(cfg)
+	m.Doctor = resolveDoctor(cfg)
 	var sres sysctl.Result
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)
 	m.SysctlWarnings, m.SysctlAlerts = sres.Warnings, sres.Alerts

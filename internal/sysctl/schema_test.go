@@ -26,6 +26,7 @@ func schemaV2() []byte {
 		"type":        "object",
 		"properties": map[string]any{
 			"sysctl": SchemaFragment(),
+			"doctor": DoctorSchemaFragment(),
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",
 				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment()}},
 		},
