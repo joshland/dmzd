@@ -702,6 +702,9 @@ func resolveDNS(v any, lans []*Lan) DnsConf {
 			}
 		}
 	}
+	for _, v := range items(d, "deny_names") {
+		conf.DenyNames = append(conf.DenyNames, strings.ToLower(str(v)))
+	}
 	for _, hv := range items(ov, "hosts") {
 		h := hv.(dict)
 		var a []any

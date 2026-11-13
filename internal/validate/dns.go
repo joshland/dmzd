@@ -46,7 +46,7 @@ func checkDNS(cfg dict) []string {
 		}
 	}
 
-	keys("dns", d, []string{"upstream", "overrides", "log"})
+	keys("dns", d, []string{"upstream", "overrides", "log", "deny_names"})
 	up := keys("dns.upstream", orEmpty(get(d, "upstream")), []string{"mode", "servers", "dnssec"})
 	umode := getd(up, "mode", "recurse")
 	if !isStr(umode, "recurse", "forward") {
@@ -75,6 +75,19 @@ func checkDNS(cfg dict) []string {
 	lg := keys("dns.log", orEmpty(get(d, "log")), []string{"retain"})
 	if has(lg, "retain") && !matchStr(reRetain, get(lg, "retain")) {
 		err("dns.log.retain", "use a number of days or hours, e.g. 14d or 48h")
+	}
+
+	// R-DNSN-12 (3): dns.deny_names are extra labels no LAN client may claim through DHCP.
+	if dn := get(d, "deny_names"); dn != nil {
+		l, ok := dn.([]any)
+		if !ok {
+			err("dns.deny_names", "must be a list of DNS labels")
+		}
+		for i, v := range l {
+			if !matchStr(reHostname, v) {
+				err(fmt.Sprintf("dns.deny_names[%d]", i), "must be one lower-case DNS label, e.g. printer")
+			}
+		}
 	}
 
 	zoneSet := map[string]bool{}

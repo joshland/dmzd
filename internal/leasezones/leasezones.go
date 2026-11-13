@@ -34,6 +34,7 @@ type Table struct {
 	Node    string   `json:"node,omitempty"` // fw-a (the HA primary) or fw-b: the source of the records this node's Kea grants (R-DNSN-1)
 	Zones   []Zone   `json:"zones"`
 	Fixed   []string `json:"fixed"`
+	Deny    []string `json:"deny,omitempty"` // dns.deny_names: labels refused besides Denied (R-DNSN-12 (3))
 }
 
 // Registers is true when some zone turns leases into names; the daemon, the Kea hook and the unit exist only then (R-DNSN-7).
@@ -79,6 +80,8 @@ func FromModel(m *model.Model) *Table {
 		t.Fixed = append(t.Fixed, n)
 	}
 	sort.Strings(t.Fixed)
+	t.Deny = append(t.Deny, m.DnsConf.DenyNames...)
+	sort.Strings(t.Deny)
 	return t
 }
 
@@ -166,7 +169,7 @@ func (t *Table) Classify(hostname, ip string) (fqdn, zone, why string, ok bool) 
 	if !labelRE.MatchString(label) {
 		return "", "", "not a single DNS label", false
 	}
-	for _, d := range Denied {
+	for _, d := range append(append([]string(nil), Denied...), t.Deny...) {
 		if label == d {
 			return "", "", "that name may not be claimed through DHCP", false // R-DNSN-12
 		}

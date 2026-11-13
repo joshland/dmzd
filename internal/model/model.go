@@ -129,6 +129,8 @@ type DnsConf struct {
 	Retain  *string        `json:"retain"` // dns.log.retain; nil = the longest lan.dns.query_log_retain
 	Hosts   []HostOverride `json:"hosts"`
 	Zones   []ZoneOverride `json:"zones"`
+	// DenyNames is dns.deny_names (R-DNSN-12 (3)): labels a LAN client may not claim through DHCP, besides leasezones.Denied.
+	DenyNames []string `json:"deny_names,omitempty"`
 }
 
 type BrokerUpdate struct {

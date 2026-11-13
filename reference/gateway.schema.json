@@ -1122,14 +1122,14 @@
         },
         "sync_port": {
           "type": "integer",
-          "description": "shared WAN: TCP port of the sync channel; not 22, 53, 67, 3780, 8000",
+          "description": "TCP port of the HA guard sync channel (every HA pair, schema 2; a schema 1 document only with the shared WAN); not 22, 53, 67, 3780, 8000",
           "default": 7307,
           "minimum": 1024,
           "maximum": 65535
         },
         "sync_key_file": {
           "type": "string",
-          "description": "shared WAN: absolute path of the HMAC key (>= 32 bytes, mode 0600/0400)",
+          "description": "absolute path of the HMAC key (>= 32 bytes, mode 0600/0400) that signs the HA guard channel and the pairing; every HA pair in schema 2, the shared WAN only in schema 1 (dmzctl bootstrap writes it)",
           "pattern": "^/"
         }
       },
@@ -2022,6 +2022,14 @@
         },
         "log": {
           "$ref": "#/$defs/dnsLog"
+        },
+        "deny_names": {
+          "type": "array",
+          "description": "extra DNS labels no LAN client may claim through its DHCP hostname, added to wpad, isatap and localhost (R-DNSN-12)",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+          }
         }
       },
       "additionalProperties": false
