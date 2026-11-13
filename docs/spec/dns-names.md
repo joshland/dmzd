@@ -92,11 +92,11 @@ and SIGUSR2 reconciles. If the watch cannot start, the daemon says so and turns 
 
 ## Names a client may not claim
 
-**R-DNSN-12** (built; TestClassify_RDNSN2_RDNSN12, TestResolve_RDNSN12_DeniedNames, TestResolve_RDNSN12_FirstHolderKeeps, TestEngine_RDNSN12_BindingAndExpiry; Q-DNS-8) A LAN client shall not choose any DNS name it likes through its DHCP hostname:
+**R-DNSN-12** (built; TestClassify_RDNSN2_RDNSN12, TestResolve_RDNSN12_DeniedNames, TestResolve_RDNSN12_FirstHolderKeeps, TestEngine_RDNSN12_BindingAndExpiry, TestClassify_RDNSN12_AdminDenyNames, TestDNS_RDNSN12_DenyNamesValidation; Q-DNS-8) A LAN client shall not choose any DNS name it likes through its DHCP hostname:
 (1) the labels `wpad`, `isatap` and `localhost` (`leasezones.Denied`) are refused after the normalising of R-DNSN-2 rule 4 (lower case, trimmed, trailing dot removed, the zone domain suffix removed), so `WPAD`, `wpad.` and
 `wpad.<zone domain>` are all refused with `that name may not be claimed through DHCP`; a name in `dns.overrides` or a reservation is already refused as a fixed name (R-DNSN-2 rule 1, 4).
 (2) A dynamic name stays bound to the MAC that first held it until that MAC's lease for it expires or is released: among records for one name, the MAC with the earliest `since` (the record's `since`, the time the MAC
 began to hold the name, carried across renewals and across addresses by the engine from the ledger; `seen` when absent) wins, and a record of another MAC is a loser, logged once as a conflict. Within one MAC the
 later `seen` wins (R-DNSN-2 rule 3); two MACs bound in the same second fall back to the lower MAC, then the lower address. An expired record binds nothing, so the next MAC may take the name.
 The stage 1 stand-in (R-DNS-23) applies only part (1); it has no ledger to bind with.
-Not built: an admin-extendable denylist (it needs a new `dns` key and schema entry; Q-DNS-8 names it, the work item does not yet).
+(3) `dns.deny_names` (a list of single lower-case DNS labels, validated, in `reference/gateway.schema.json`; owner, 2026-11-13: "6. ok") extends the denylist: the labels are appended to `leasezones.Denied`, carried to the daemon as the `deny` member of `leased.json` (absent when the key is absent, so no golden changes), and refused with the same reason. Minimal semantics: names only, no patterns, no per-zone lists.

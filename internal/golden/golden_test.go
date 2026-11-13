@@ -253,10 +253,7 @@ func TestGoldenErrors(t *testing.T) {
 			if ErrorsFunc == nil {
 				t.Skip("validator not implemented")
 			}
-			wantB, err := os.ReadFile(strings.TrimSuffix(c, ".yml") + ".errors")
-			if err != nil {
-				t.Fatal(err)
-			}
+			errPath := strings.TrimSuffix(c, ".yml") + ".errors"
 			errs, err := ErrorsFunc(c)
 			if err != nil {
 				t.Fatalf("validate %s: %v", c, err)
@@ -264,6 +261,17 @@ func TestGoldenErrors(t *testing.T) {
 			got := ""
 			for _, e := range errs {
 				got += e + "\n"
+			}
+			// GOLDEN_UPDATE_ERRORS=1 writes the .errors of a case that has none, from the validator (never by hand); an existing file is compared.
+			if _, serr := os.Stat(errPath); serr != nil && os.Getenv("GOLDEN_UPDATE_ERRORS") == "1" {
+				if err := os.WriteFile(errPath, []byte(got), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("golden error written: %s", errPath)
+			}
+			wantB, err := os.ReadFile(errPath)
+			if err != nil {
+				t.Fatal(err)
 			}
 			if got != string(wantB) {
 				t.Errorf("errors differ, first difference at %s", firstDiff(wantB, []byte(got)))

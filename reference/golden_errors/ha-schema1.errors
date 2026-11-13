@@ -1,0 +1,1 @@
+ha.enabled: a schema 1 document cannot enable HA: move it to schema_version: 2 (Q-HA-23)

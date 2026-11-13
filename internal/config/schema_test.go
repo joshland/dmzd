@@ -102,6 +102,9 @@ func TestSchemaRefuses_RCFG46(t *testing.T) {
 		"unknown key":   base + "bogus: 1\n",
 		"base-60 mac":   "hostname: fw-a\nwan: {match: {mac: 10:20:30:40:50:59}, address: 203.0.113.2/29, gateway: 203.0.113.1}\nlan: {match: {mac: \"aa:bb:cc:dd:ee:02\"}, address: 10.10.0.1/24}\n",
 		"yes as a mode": base + "firewall: {lan_to_wan: yes}\n",
+		// R-DNSN-12 (3): dns.deny_names is a list of lower-case single labels.
+		"deny_names dotted": base + "dns: {deny_names: [a.b]}\n",
+		"deny_names string": base + "dns: {deny_names: printer}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, err := toJSON(mustParse(t, doc))
