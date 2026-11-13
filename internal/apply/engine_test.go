@@ -96,6 +96,36 @@ func TestConvergesAndIsIdempotent_RAPPLY47(t *testing.T) {
 	}
 }
 
+// TestTime_RTIME14_ChronyHandler: the component `time` is a known component (not `other`), its file may notify `restart chrony`, and the handler runs
+// `systemctl restart chronyd.service` after the daemon-reload of the same flush, and after the dhcp component's flush (the component order of R-APPLY-11).
+func TestTime_RTIME14_ChronyHandler(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/chrony.conf", "pool x iburst\n", plan.Component("time"), plan.Notify("restart chrony"))
+	p.AddFile("/etc/systemd/system/chronyd.service.d/dmz-time.conf", "[Service]\n", plan.Component("time"), plan.Notify("daemon-reload", "restart chrony"))
+	p.AddFile("/etc/kea/kea-dhcp4.conf", "{}", plan.Component("dhcp"), plan.Notify("restart kea"))
+	p.AddService("chronyd.service", "time", true, "started")
+	if !knownComponents["time"] {
+		t.Fatal("time is not a known component")
+	}
+	e, _, run := newEnv(t, p, Extras{}, nil)
+	apply(t, e)
+	var got []string
+	for _, l := range run.Log {
+		for _, k := range []string{"daemon-reload", "restart kea", "restart chronyd.service"} {
+			if strings.Contains(l, k) {
+				got = append(got, k)
+			}
+		}
+	}
+	want := []string{"restart kea", "daemon-reload", "restart chronyd.service"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("handler order %v, want %v", got, want)
+	}
+	if HandlerImpact("restart chrony") != ImpactControlPlane {
+		t.Errorf("impact of restart chrony is %s", HandlerImpact("restart chrony"))
+	}
+}
+
 // TestHandlerOrder_RAPPLY29: handlers run once each, in the order of the table, whatever the order of notification.
 func TestHandlerOrder_RAPPLY29(t *testing.T) {
 	p := &plan.Plan{}

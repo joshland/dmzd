@@ -1,0 +1,36 @@
+Rig blocks of the time service (docs/spec/time.md R-TIME-15, Q-TIME-1). WRITTEN, NOT RUN: no suite file, no workflow and no rigcfg change exists yet. This file says
+what the blocks do so that the suite author (a phase letter is still free: suite_t is taken, so the ids are TM<n>) can write them without reading the decision again.
+
+Sources. The rig never uses the internet for time. Every rig node gets `time: {servers: [...]}` in its rendered config (rigcfg.py, schema 2 documents only: the rig's
+schema 1 documents render no time configuration, R-TIME-1):
+    rig-1 (vip-ha: hosta, hostb, cli1)   servers: cliw, clic
+    rig-2 (single: hostc, cli2)          servers: clic, cliw
+    rig-sa (shared-ha: sa-a, sa-b, sa-cli) servers: sa-isp
+The coordinators clic and cliw and the rig-sa upstream sa-isp run chrony as plain sources of the rig: `local stratum 8` (no upstream), `allow` for the rig networks,
+`makestep 1 3`; the harness installs and starts it in the node-prepare step (the rig hosts are dedicated to dmzd, CLAUDE.md). The first dmzctl apply of a node
+installs the chrony package (R-TIME-3) and `chronyc -n sources` must show the coordinator within 60 s.
+
+TM1  chrony runs and is synchronised
+     On every DUT: `systemctl is-active chronyd` is active; `chronyc -c tracking` has stratum 1 to 9 and not `Not synchronised`; `dmzctl doctor --json` has the check `time.sync`
+     at level ok and no `AL-TIME-1` finding (R-TIME-13). Then stop the coordinators' chrony for 120 s: `time.sync` becomes a defect with AL-TIME-1 or, while the orphan
+     fallback holds, the `orphan fallback` text; start it again and the finding clears.
+
+TM2  a LAN client reads the time over DHCP option 42 (R-TIME-5 to R-TIME-9)
+     The LAN client (cli1, cli2, sa-cli) takes a lease with the harness's DHCP client (dhcpc.py) and asks for option 42: the lease carries the zone's service address (the
+     VIP under HA, R-TIME-7). `chronyc -h <that address> tracking` style query, or `ntpdate -q <address>` where the client has it, answers; the offset is below 1 s.
+     Variant: apply with `lan.ntp.enabled: false`: the next lease has no option 42, UDP 123 to the box gets no answer (no rule), and a lease with `lan.dhcp.ntp_servers: [<coordinator>]`
+     carries exactly that (R-TIME-8, R-TIME-9). A DNAT of port 123 on the zone to the coordinator, with the hand-set option, makes the client's query answer with the
+     coordinator's stratum: nothing refuses it (R-TIME-10).
+
+TM3  shared WAN: the standby follows the active node (R-TIME-11, R-TIME-12), rig-sa only
+     Before the failover: on the MASTER `chronyc -n sources` lists sa-isp (the configured list) and not the VIP; on the BACKUP it lists only the LAN VIP (10.x.0.1),
+     `/run/dmz/chrony-sources.d/dmz.sources` is the follower file, and its `chronyc tracking` is synchronised with the MASTER as reference (stratum one above the MASTER's).
+     Force a failover (`dmzctl ha maintenance` on the MASTER): within 60 s plus the burst the new MASTER's sources are sa-isp and the former MASTER's are the VIP; neither node reports
+     `Not synchronised` for more than the switch. Variant with `lan.ntp.enabled: false`: the BACKUP still follows (the `HA peer: ntp follower` rule and `allow <peer_lan>/32`).
+     Also check that `wan.sh` timing is unchanged: the pivot record of N10/W-scenarios (`ms=`) does not grow by more than a few ms (the role script runs in the background).
+
+TM4  the WAN side never answers NTP (R-TIME-6)
+     From the ISP side host (sa-isp, or clic through the NAT) send an NTP client packet to the DUT's WAN address: no answer; `nft list ruleset` has no `udp dport 123` under
+     an `iifname "<wan>"` or underlay match; the counter of the `drop_log` chain rises for the probe.
+
+Evidence for the log: `python3 tools/loki.py '{rig="dmz",host="hosta"} |~ "chrony"' --since 30m`.

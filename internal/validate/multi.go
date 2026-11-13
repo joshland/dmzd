@@ -94,7 +94,7 @@ func validateMulti(cfg dict, lans []any) []string {
 	}
 	for i := 1; i < len(lans); i++ {
 		sub := config.NewMap()
-		for _, k := range []string{"hostname", "links", "wan"} {
+		for _, k := range []string{"hostname", "links", "wan", "schema_version"} {
 			if has(cfg, k) {
 				sub.Set(k, get(cfg, k))
 			}

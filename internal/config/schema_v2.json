@@ -49,6 +49,38 @@
       },
       "type": "object"
     },
+    "lan": {
+      "description": "Keys added to every lan zone (the zone is one mapping, or an entry of the lan list).",
+      "properties": {
+        "dhcp": {
+          "description": "Keys added to the v1 lan.dhcp.",
+          "properties": {
+            "ntp_servers": {
+              "description": "DHCP option 42 written by hand for the zone: always handed out as given, whether or not the host serves NTP there.",
+              "items": {
+                "format": "ipv4",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "ntp": {
+          "additionalProperties": false,
+          "description": "Whether the host serves NTP to this zone's clients (default true). Off: no UDP 123 rule and no generated DHCP option 42 for the zone.",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "sysctl": {
       "additionalProperties": false,
       "description": "Kernel sysctl settings (Q-CFG-4). tuning and interfaces are a vetted allowlist; dangerous accepts any key; schema_version 2 only.",
@@ -262,6 +294,48 @@
             }
           },
           "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "time": {
+      "additionalProperties": false,
+      "description": "The host's time service (chrony runs always; schema_version 2 only). Only the upstream list is the admin's.",
+      "properties": {
+        "servers": {
+          "description": "Upstream time sources; empty or absent means the default list (a pool and time.cloudflare.com with NTS).",
+          "items": {
+            "oneOf": [
+              {
+                "description": "A DNS name or an IP address.",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "host": {
+                    "description": "A DNS name or an IP address.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "nts": {
+                    "description": "Authenticate with NTS.",
+                    "type": "boolean"
+                  },
+                  "pool": {
+                    "description": "A pool name (several servers behind one name).",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
         }
       },
       "type": "object"

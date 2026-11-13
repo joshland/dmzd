@@ -50,6 +50,7 @@ table inet dmz {
         iifname "lan0" udp dport 67 accept comment "lan dhcp server"
         iifname "lan0" meta l4proto { tcp, udp } th dport 53 accept comment "lan dns"
         iifname "lan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "lan icmp"
+        iifname "lan0" udp dport 123 accept comment "lan ntp server"
         iifname "wan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "wan icmp"
         iifname "wan0" udp dport { 51820, 51821 } accept comment "wireguard"
         iifname "vh-remote" ip saddr @src_wgr0 meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "vpn wgr0 icmp"

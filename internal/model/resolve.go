@@ -220,6 +220,9 @@ func resolve(cfg dict) *Model {
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)
 	m.SysctlWarnings, m.SysctlAlerts = sres.Warnings, sres.Alerts
 	m.V2 = pyEqInt(get(cfg, "schema_version"), 2)
+	if m.V2 {
+		m.Time = resolveTime(cfg)
+	}
 	linkLocalSysctl(m)
 	return m
 }
@@ -261,6 +264,9 @@ func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 		r := rv.(dict)
 		dhcp.Reservations = append(dhcp.Reservations, Reservation{Hostname: optStr(get(r, "hostname")), Mac: mac(get(r, "mac")), IP: ip4(get(r, "ip"))})
 	}
+	if ns, ok := get(d, "ntp_servers").([]any); ok {
+		dhcp.NtpServers = addrs4(ns)
+	}
 	n := sub(l, "dns")
 	dns := Dns{
 		Enabled: truthy(getd(n, "enabled", true)), Forwarders: addrs4(items(n, "forwarders")),
@@ -291,6 +297,7 @@ func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 	if has(l, "to_local") {
 		lan.ToLocal = strList(get(l, "to_local"))
 	}
+	lan.NtpOff = !truthy(getd(sub(l, "ntp"), "enabled", true))
 	return lan
 }
 
@@ -836,4 +843,23 @@ func natPrefixes(v any) []netip.Prefix {
 		out = append(out, ps...)
 	}
 	return out
+}
+
+// resolveTime reads the schema v2 `time` section (R-TIME-2); the document is validated first. An empty or absent list is the default list.
+func resolveTime(cfg dict) *TimeConf {
+	t := &TimeConf{}
+	for _, x := range items(sub(cfg, "time"), "servers") {
+		switch v := x.(type) {
+		case string:
+			t.Servers = append(t.Servers, TimeSource{Host: v})
+		case dict:
+			t.Servers = append(t.Servers, TimeSource{Host: str(get(v, "host")), Pool: truthy(get(v, "pool")), NTS: truthy(get(v, "nts"))})
+		}
+	}
+	if len(t.Servers) == 0 {
+		t.Servers = DefaultTimeServers()
+	} else {
+		t.Custom = true
+	}
+	return t
 }

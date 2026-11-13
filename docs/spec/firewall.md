@@ -382,6 +382,11 @@ LAN zone allows `ssh` to the box, and a `tcp/22` port forward without `wan_ip` w
 The hold keeps ssh per `hold_ssh` (R-FW-6); `dmz_vlinks` refuses to delete the device the management session uses (03); a failed load never removes the previous table
 (R-FW-2 to R-FW-4).
 
+**R-FW-39** (built; TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule, TestTime_RTIME12_PeerMayFollowWhenZoneNotServed; goldens of the schema 2 examples; Q-TIME-1) In a schema 2 document the input chain shall
+accept NTP from served zones only: for each LAN zone that is served NTP ([time.md](time.md) R-TIME-5), right after the zone's service rules, `iifname "<zone if>" udp dport 123 accept` (comment `lan ntp server`, or
+`lan <zone> ntp server` with several zones). There is no such rule for the WAN, the underlay or a tunnel (`wan_to_local` has no NTP), and none for a zone with `ntp.enabled: false`. In a shared-WAN pair, when the first
+LAN zone is not served, `iifname "<lan>" ip saddr <ha.peer_lan> udp dport 123 accept` (`HA peer: ntp follower`) takes its place (R-TIME-12). A schema 1 document renders none of these.
+
 ## 12. Related kernel settings (stated in 03)
 
 The ruleset relies on: `net.ipv4.conf.all.rp_filter` 1 (2 with bird); `nf_conntrack_tcp_loose = 0` without HA (a stray ACK is INVALID and dropped by `ct state invalid
@@ -407,7 +412,7 @@ hand-over), `inbound.default: allow`, `proto: icmp` and proto without ports in p
 
 | Old | New |
 |---|---|
-| SPEC 4.6 (firewall) | R-FW-1 to R-FW-38, R-NAT-1 to R-NAT-5 |
+| SPEC 4.6 (firewall) | R-FW-1 to R-FW-39, R-NAT-1 to R-NAT-5 |
 | SPEC 4.10 drop logging | R-FW-34 (logging side: 14) |
 | SPEC 3 `firewall:` keys, `snat`, port forwards | R-FW-26, R-NAT-1 to R-NAT-3; validation 02 |
 | SPEC 3.1 rule 9 (lock-out guard) | R-FW-38 |

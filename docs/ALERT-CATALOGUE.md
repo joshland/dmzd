@@ -30,6 +30,7 @@ the journal show it); "doctor" means `dmzctl doctor` raises it (a defect finding
 | AL-WG-1 | problem | critical | a tunnel's private key is missing (`/etc/dmz/wg/<tunnel>/private.key`): the tunnel cannot come up | 0 | | engine (`alerts.WGKeyConds`), doctor defect | restore the key from the HA peer (`dmzctl bootstrap --join`) or make a new one with `dmzctl vpn key` on the node that owns the tunnel |
 | AL-WG-2 | problem | critical | a tunnel's private key is not mode 0600 | 0 | | engine, doctor defect | `chmod 0600` and `chown root:root`; a key that was readable may be compromised |
 | AL-WG-3 | problem | warning | a tunnel's public key is missing (`public.key`) | 0 | | engine, doctor warning | recreate it from the private key (`wg pubkey`) and check it against the peer |
+| AL-TIME-1 | defect | (doctor, exit 2) | the host's clock is not synchronised to a real source: `chronyc tracking` says `Not synchronised`, or chrony serves only its own clock (the orphan fallback, reference id `7F7F0101`); schema 2 only | 0 | R-TIME-13 | doctor (`time.sync`) | check `time.servers` and the route to them; on a shared-WAN standby the active node (R-TIME-11); `chronyc sources`, `journalctl -u chronyd` |
 | AL-SYS-1 | problem | critical | a `sysctl.dangerous` key that overrides a core feature is in effect; the subject is the key | 0 | Q-CFG-4 | engine, `alerts.SysctlConds` | remove the key from `sysctl.dangerous`, or accept the risk knowingly |
 
 ## Settled

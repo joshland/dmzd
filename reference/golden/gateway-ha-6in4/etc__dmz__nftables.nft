@@ -50,6 +50,7 @@ table inet dmz {
         iifname "lan0" meta l4proto { tcp, udp } th dport 53 accept comment "lan dns"
         iifname "lan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "lan icmp"
         iifname "lan0" meta l4proto ipv6-icmp icmpv6 type echo-request accept comment "lan icmpv6 echo"
+        iifname "lan0" udp dport 123 accept comment "lan ntp server"
         iifname "wan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "wan icmp"
         iifname "wan0" meta l4proto ipv6-icmp icmpv6 type echo-request accept comment "wan icmpv6 echo"
         iifname "wan0" ip saddr 216.66.22.2 meta l4proto 41 accept comment "6in4 from the broker 216.66.22.2"

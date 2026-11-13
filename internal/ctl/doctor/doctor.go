@@ -66,6 +66,7 @@ type Env struct {
 	PeerShared     func() (api.Shared, error)        // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
 	PeerZones      func() (api.ZoneSet, error)       // the peer's shared zone keys (Q-HA-11); nil skips the comparison
 	PeerFacts      func() (pairing.PairFacts, error) // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
+	Chronyc        Chronyc                           // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -92,6 +93,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(env.Root, m)...)
+	out = append(out, checkTime(env, m)...)
 	out = append(out, checkSysctl(m)...)
 	return out
 }
@@ -523,7 +525,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path)})
+	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), Chronyc: ExecChronyc})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

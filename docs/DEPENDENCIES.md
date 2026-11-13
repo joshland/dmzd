@@ -21,6 +21,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 | ethtool (NIC tuning unit) | `ethtool` | `ethtool` | `ethtool` | `ethtool` | `ethtool` | the plan installs it whatever the config |
 | sysctl | `procps-ng` | `procps` | `procps` | `procps-ng` | `procps-ng` |  |
 | runuser, nsenter | `util-linux` | `util-linux` | `util-linux` | `util-linux` | `util-linux` |  |
+| chronyd, chronyc (the time service, R-TIME-3; the plan installs it for a schema 2 document) | `chrony` | `chrony` | `chrony` | `chrony` | `chrony` | the unit is chronyd.service on Arch and Fedora (an alias on Debian); the config is rendered at /etc/chrony.conf |
 
 ## DHCP (`lan.dhcp.enabled`)
 

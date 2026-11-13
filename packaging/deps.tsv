@@ -11,6 +11,7 @@ core	conntrack (conn list/top/kill, monitor)	conntrack-tools	conntrack	conntrack
 core	ethtool (NIC tuning unit)	ethtool	ethtool	ethtool	ethtool	ethtool	the plan installs it whatever the config
 core	sysctl	procps-ng	procps	procps	procps-ng	procps-ng	
 core	runuser, nsenter	util-linux	util-linux	util-linux	util-linux	util-linux	
+core	chronyd, chronyc (the time service, R-TIME-3; the plan installs it for a schema 2 document)	chrony	chrony	chrony	chrony	chrony	the unit is chronyd.service on Arch and Fedora (an alias on Debian); the config is rendered at /etc/chrony.conf
 dns	openssl (the dnsdist console key)	openssl	openssl	openssl	openssl	openssl	
 dhcp	Kea DHCPv4	kea	kea-dhcp4-server	kea-dhcp4-server	kea	kea?	unit name differs on Debian and Ubuntu (isc-kea-dhcp4-server.service)
 dns	dnsdist (the DNS front)	dnsdist	dnsdist	dnsdist	dnsdist	dnsdist?	EPEL on CentOS

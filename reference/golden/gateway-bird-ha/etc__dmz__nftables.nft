@@ -33,6 +33,7 @@ table inet dmz {
         iifname "lan0" tcp dport 22 accept comment "lan ssh"
         iifname "lan0" meta l4proto { tcp, udp } th dport 53 accept comment "lan dns"
         iifname "lan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "lan icmp"
+        iifname "lan0" udp dport 123 accept comment "lan ntp server"
         iifname "wan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "wan icmp"
         meta pkttype { broadcast, multicast } drop
         jump drop_log

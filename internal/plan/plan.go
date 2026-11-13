@@ -18,7 +18,7 @@ type File struct {
 	Mode      uint32 // permission bits
 	Owner     string
 	Group     string
-	Component string   // hold, system, network, firewall, dhcp, dns, bird, vpn, ha; anything else is "other" (R-APPLY-5)
+	Component string   // hold, system, network, firewall, dhcp, dns, time, bird, vpn, ha; anything else is "other" (R-APPLY-5)
 	Notify    []string // handler names (Handlers) or `vpn:<namespace>`
 	Validate  string   // a command with %s for the new content; empty = none
 }
@@ -148,6 +148,7 @@ var Handlers = map[string]string{
 	"restart conntrackd":       "systemctl restart conntrackd",
 	"reload bird":              "systemctl reload bird",
 	"restart journald@dmz-dns": "systemctl restart systemd-journald@dmz-dns.service",
+	"restart chrony":           "systemctl restart chronyd.service",
 }
 
 // FileName is the golden file name of an install path: the path without its leading "/", with "/" written as "__".

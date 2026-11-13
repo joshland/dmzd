@@ -1,0 +1,108 @@
+# Time: chrony on the host, NTP for the LAN zones
+
+Area: **R-TIME**. Decision: [Q-TIME-1](../decision/Q-TIME-1.md) (owner, 2026-11-13, with its two amendments and the owner's note on the shared-WAN standby). The box manages its own
+clock with chrony and serves NTP to its LAN zones. Rendered output: `/etc/chrony.conf` and, in a shared-WAN pair, the role files below (goldens of the schema 2 examples);
+the DHCP option is in [dhcp.md](dhcp.md) (R-DHCP-5), the input rule in [firewall.md](firewall.md) (R-FW-39), the finding in
+[../ALERT-CATALOGUE.md](../ALERT-CATALOGUE.md) (AL-TIME-1). Peer clock drift of an HA pair (an error, measured from a time token in the HA frames) is a separate work item and
+is specified with the HA frames ([ha.md](ha.md), [../contracts/ha-guard.md](../contracts/ha-guard.md)), not here.
+
+## 1. The service and its keys
+
+**R-TIME-1** (built, gap; TestTime_RTIME1_SchemaOneRendersNothing, TestTime_RTIME1_Keys; Q-TIME-1) The time service shall be a **schema 2** feature. A schema 2 document renders chrony
+whatever it says: chrony always runs, the host's clock is always managed, and there is no switch to turn it off. A `time` section that tries (`time.enabled`) is refused:
+`time.enabled: the time service cannot be disabled (Q-TIME-1); override the upstream list with time.servers`. The keys are `time.servers`, `lan[].ntp.enabled` and
+`lan[].dhcp.ntp_servers` (JSON Schema fragment `internal/config/schema_v2.json`; `reference/gateway.schema.json` is the owner's and does not carry them, and no reference example sets
+them: the examples get the defaults). All three are refused in a schema 1 document (`needs schema_version: 2`). **Gap:** a schema 1 document renders no time configuration at all (no
+chrony file, no UDP 123 rule, no option 42): its goldens did not have any, and the formula's schema is closed. The owner's decision is silent on schema 1; it is a deviation row
+([../DEVIATIONS.md](../DEVIATIONS.md)) and a reason to move to schema 2.
+
+**R-TIME-2** (built; TestTime_RTIME2_RTIME3_ServersAndFile, TestTime_RTIME1_Keys; Q-TIME-1) `time.servers` shall be the host's upstream list, the only thing the admin can override of the
+host's own time management. An entry is a host name or IP address (a plain string: a `server` source), or a mapping `{host, pool: bool, nts: bool}` (`pool` makes a `pool` source,
+`nts` adds NTS). Absent or empty, the default list applies: the pool `2.pool.ntp.org` and `time.cloudflare.com` with NTS. Every source is written with `iburst`. Host names are lower
+case DNS names; a malformed entry is a validation error (`time.servers[<i>]: ...`).
+
+**R-TIME-3** (built; TestTime_RTIME2_RTIME3_ServersAndFile; goldens of the schema 2 examples) With a schema 2 document the plan shall install `/etc/chrony.conf` (root:root 0644, component
+`time`, notify `restart chrony`), add the package `chrony`, and converge `chronyd.service` enabled and started (component `time`). The file is written from the model, in this order:
+the source lines (or, in a shared-WAN pair, `sourcedir /run/dmz/chrony-sources.d`, R-TIME-11), `driftfile /var/lib/chrony/drift`, `ntsdumpdir /var/lib/chrony` (only when a source uses
+NTS), `makestep 1.0 3`, `rtcsync`, `local stratum 10 orphan` (R-TIME-4), then `allow <network>` per served zone network (R-TIME-5) or `port 0`. The plan owns
+`/etc/dmz/time/*`, `/usr/lib/dmz/time/*` and the chronyd drop-in so that a node that leaves a shared WAN loses them. There is no validate command: a chrony config check was not available
+where this was written (`chronyd -p` is the candidate; see section 5). The unit is `chronyd.service` (Arch, Fedora; an alias on Debian) and the file is `/etc/chrony.conf` (Arch, Fedora;
+Debian reads `/etc/chrony/chrony.conf`): the platform check ([apply.md](apply.md) R-APPLY-3) names the supported systems.
+
+**R-TIME-4** (built; TestTime_RTIME2_RTIME3_ServersAndFile) The node shall keep the LAN consistent when it has no source: `local stratum 10 orphan`. A node that cannot reach any upstream serves its
+own clock at stratum 10, the clients keep one time among them, and the standby of a pair that cannot reach the active node does the same; chrony prefers any real source as soon as one is
+reachable. `dmzctl doctor` says when this is the state (R-TIME-13).
+
+## 2. Serving the LAN
+
+**R-TIME-5** (built; TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule, TestTime_RTIME1_Keys) The host shall serve NTP to a LAN zone's clients by default. `lan[].ntp.enabled: false` (schema 2)
+switches it off for one zone. A zone is **served** when it is not switched off. chrony gets one `allow <network>` for every network of every served zone (the primary and the secondary
+addresses' networks); with no served zone it gets `port 0` and the NTP server port is closed (chrony still syncs the host as a client). The key is independent of the zone's `to_local`
+service list (`ntp` is not a service name: the list governs what the zone may reach on the box by the generic rules, and R-TIME-6 is the one rule that follows `ntp.enabled`).
+
+**R-TIME-6** (built; TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule; golden etc__dmz__nftables.nft of the schema 2 examples) UDP 123 shall be accepted on input from served zones only, never from the
+WAN, the underlay or a tunnel: [firewall.md](firewall.md) R-FW-39.
+
+**R-TIME-7** (built; TestTime_RTIME7_RTIME8_RTIME9_Option42; golden etc__kea__kea-dhcp4.conf) DHCP option 42 (`ntp-servers`) shall be rendered for every served zone with the zone's service address (the
+VIP under HA, `Lan.ServiceIP`), unless R-TIME-8 gives the zone's own list: [dhcp.md](dhcp.md) R-DHCP-5 item 4.
+
+**R-TIME-8** (built; TestTime_RTIME7_RTIME8_RTIME9_Option42, TestTime_RTIME1_Keys) `lan[].dhcp.ntp_servers` (schema 2, a non-empty list of IPv4 addresses: option 42 carries addresses) shall be the
+admin's own option 42 for the zone: it replaces the generated one and is **always honoured**, whatever `ntp.enabled` says. The decision names the override as "the admin's own server list".
+
+**R-TIME-9** (built; TestTime_RTIME7_RTIME8_RTIME9_Option42; Q-TIME-1 amendment 2) dmzd shall never cause a misconfiguration by default: for a zone with `ntp.enabled: false` and no
+`dhcp.ntp_servers` no option 42 is rendered, so no client is pointed at a server the firewall does not run.
+
+**R-TIME-10** (built; TestTime_RTIME1_Keys; Q-TIME-1 amendment 2) dmzd shall not police the admin's own arrangements: serving switched off for a zone, a DNAT of port 123 on that zone to another
+server, and a hand-set option 42 are all accepted, with no refusal and no warning. Validation checks the shape of each key and nothing about how they relate to a port forward or to each other.
+
+## 3. High availability
+
+**R-TIME-11** (built; TestTime_RTIME11_SharedWanBothRoles, TestTime_RTIME11_RoleScriptSwitchesSources; rig TM3, planned; the owner's note of 2026-11-13) In a **shared-WAN** pair (`ha.wan.shared`) the
+passive node has no WAN of its own, so it shall take the active node as its time source, and the active node shall use the configured list; the roles swap with a failover. The render
+is the same on both nodes (the role is runtime state, [../contracts/ha-state.md](../contracts/ha-state.md)):
+- `/etc/chrony.conf` has no source lines but `sourcedir /run/dmz/chrony-sources.d`; chrony reads `*.sources` files from it.
+- `/etc/dmz/time/active.sources` holds the configured list; `/etc/dmz/time/follower.sources` holds one line, `server <ha.vip.lan> iburst prefer`: the LAN VIP is always the active node, from
+  either side, and reaches it as a host of the LAN (the same road as R-SW-35's standby default route).
+- `/usr/lib/dmz/time/role.sh [MASTER|BACKUP|FAULT|STOP] [pivot]` copies the file of the node's role to `dmz.sources` in that directory (atomically, a temporary name chrony ignores, then
+  rename) and runs `chronyc reload sources`. `MASTER` is the active role; `BACKUP`, `FAULT`, `STOP` and an unknown or absent state are the follower. Without an argument it reads
+  `/run/dmz/ha.state`.
+- **How the switch happens.** One source set is in force at a time and the switch is a `chronyc reload sources`, not a chronyd restart and not two sets with `offline`/`online`:
+  `wan.sh` (the pivot, R-SW-5; schema 2 only) calls `role.sh MASTER pivot` on the way up and `role.sh $STATE pivot` on the way down, in the background, so the pivot's timing is unchanged.
+  On `MASTER pivot` the script then waits 20 s for the WAN address and asks chrony for a burst (`chronyc burst 4/4`) so the node does not wait out chrony's back-off. At boot and at every chronyd
+  start the drop-in `chronyd.service.d/dmz-time.conf` runs `role.sh` (`ExecStartPre`), so the directory is never empty and chronyd never starts without a role.
+- The former active node becomes the follower by the same path (its `BACKUP` pivot), and the new active node, which was following it, switches to the configured list. Between the two
+  switches each node may briefly follow a node that has no source; `local stratum 10 orphan` keeps the LAN on one clock meanwhile (R-TIME-4), and chrony's loop check refuses a source that
+  is synchronised to this node.
+- A **static-VIP pair** has a WAN on both nodes: the list applies on both, nothing follows, no role script exists. The standby's own default route is R-SW-35 (schema 2 shared WAN only).
+
+**R-TIME-12** (built; TestTime_RTIME12_PeerMayFollowWhenZoneNotServed) The standby must be able to follow even when the admin switched serving off for the LAN zone: in a shared-WAN pair, when the
+first LAN zone is not served, the input chain accepts `iifname "<lan>" ip saddr <ha.peer_lan> udp dport 123` (comment `HA peer: ntp follower`) and chrony gets `allow <ha.peer_lan>/32`. When
+the zone is served the zone rule already covers the peer and neither is added.
+
+## 4. Doctor, apply, the rig
+
+**R-TIME-13** (built; TestDiagnose_RTIME13_ClockSynchronised; AL-TIME-1) `dmzctl doctor` shall check the host's clock in a schema 2 document with `chronyc -c tracking` and `chronyc -c sources`:
+check `time.sync` is ok when chrony is synchronised to a real source (the text gives the source, the stratum, the offset and how many sources answered); a **defect** with `AL-TIME-1` when
+chrony says `Not synchronised` (stratum 0) or serves only its own clock (reference id `7F7F0101`, the orphan fallback: the LAN is consistent but the time may be wrong); a warning when the
+offset is above 0.5 s; a warning (check `time.chrony`, no alert) when `chronyc` cannot reach chronyd. A schema 1 document is not checked. The alert engine does not raise AL-TIME-1 yet
+(it needs a collector; doctor only).
+
+**R-TIME-14** (built; TestTime_RTIME14_ChronyHandler; apply.md R-APPLY-5, R-APPLY-29) The plan component `time` and the handler `restart chrony` (`systemctl restart chronyd.service`, impact: control plane)
+shall exist: the component converges after `dns` and before `bird` ([apply.md](apply.md)).
+
+**R-TIME-15** (planned; rig blocks TM1 to TM4 in `tests/rig/TIME`, written, not run) The rig's time sources are the coordinators, so rig runs never use the internet: `time.servers` of every rig
+node lists `clic`, `cliw` and `sa-isp` (their chrony serves the rig's networks; they sync from nothing and use `local stratum`). Blocks: **TM1** chrony runs on each node and is synchronised
+to a coordinator (`chronyc tracking` not `Not synchronised`); **TM2** a LAN client that takes DHCP reads its time server from option 42 (the zone's service address, the VIP under HA) and
+`chronyc -h <vip> tracking`-style query answers; with `lan[].ntp.enabled: false` the lease has no option 42 and UDP 123 to the box times out; **TM3** shared-WAN: the standby's `chronyc sources`
+shows the LAN VIP as its only source and the active node's shows the configured servers, and after a forced failover the roles are swapped within the burst time; **TM4** WAN side UDP 123 is
+dropped (a probe from the WAN host sees no answer).
+
+## 5. Gaps and open points
+
+1. **Validator.** No chrony config check is wired (`chronyd -p -f` is the likely command, unverified: the tool was not available when this was written). When one is confirmed, add it as the
+   file's `validate` and the golden validators test picks it up.
+2. **Debian paths.** `/etc/chrony/chrony.conf` and `/var/lib/chrony/chrony.drift` differ on Debian and Ubuntu; the platform check names the supported systems.
+3. **Alert engine.** AL-TIME-1 is a doctor finding only.
+4. **Schema 1** renders no time configuration (R-TIME-1).
+5. **Peer clock drift** of an HA pair: not here (another work item).
+6. **The follower's chrony** must reach the VIP: if the active node's LAN input rule were blocked by the admin's own `firewall` section it would not follow; the generated rule is the only one dmzd adds.

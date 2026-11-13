@@ -126,6 +126,9 @@ func ConfiguredUnits(m *model.Model) []Unit {
 			break
 		}
 	}
+	if m.Time != nil { // R-TIME-3: schema 2 documents run chrony
+		units = append(units, Unit{"time", "chronyd.service"})
+	}
 	if m.Ha != nil {
 		units = append(units, Unit{"ha", "keepalived.service"}, Unit{"ha", "conntrackd.service"})
 	}

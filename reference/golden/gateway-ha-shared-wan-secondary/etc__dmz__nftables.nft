@@ -43,6 +43,7 @@ table inet dmz {
         iifname "lan0" udp dport 67 accept comment "lan dhcp server"
         iifname "lan0" meta l4proto { tcp, udp } th dport 53 accept comment "lan dns"
         iifname "lan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "lan icmp"
+        iifname "lan0" udp dport 123 accept comment "lan ntp server"
         iifname "wan0p" jump drop_log comment "the shared WAN's underlay is not a zone"
         iifname "wan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "wan icmp"
         iifname "wan0" ip saddr != 127.0.0.0/8 ip saddr != @lan_nets udp sport 67 udp dport 68 accept comment "wan dhcp client"

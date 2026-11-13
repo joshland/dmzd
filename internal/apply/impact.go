@@ -25,6 +25,7 @@ var handlerImpact = map[string]string{
 	"reload bird":              ImpactFlows,
 	"reload vpn namespaces":    ImpactFlows,
 	"restart kea":              ImpactControlPlane,
+	"restart chrony":           ImpactControlPlane,
 	"restart knot-resolver":    ImpactControlPlane,
 	"restart dnsdist":          ImpactControlPlane,
 	"reload dnsdist":           ImpactControlPlane,

@@ -79,6 +79,7 @@ up() {
     t0=$(now)
     stop_burst
     ip route del default via 10.20.0.1 dev lan0 metric 2000 2>/dev/null    # leaving standby (R-SW-35)
+    ( /usr/lib/dmz/time/role.sh MASTER pivot >/dev/null 2>&1 & )    # time sources by role (R-TIME-11)
     echo 0 > $GARP
     rm -f $ACK
     if ! ip link show $WAN >/dev/null 2>&1; then
@@ -128,6 +129,7 @@ down() {
     ip link del $WAN 2>/dev/null
     rm -f $ACK
     case "$STATE" in BACKUP|FAULT) ip route replace default via 10.20.0.1 dev lan0 metric 2000 ;; esac    # standby: out through the active node (R-SW-35)
+    ( /usr/lib/dmz/time/role.sh $STATE pivot >/dev/null 2>&1 & )    # time sources by role (R-TIME-11)
     announce_underlay
     if [ $had = 1 ]; then
         t1=$(now)

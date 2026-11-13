@@ -106,6 +106,7 @@ for the key sets.
 | `performance` | mapping (3.8) | defaults per key | 03, 04 | |
 | `vpn` | mapping namespace name -> namespace (3.9) | default `{}` | 08 | |
 | `dns` | mapping (3.10) | defaults per key | 06 | |
+| `time` | mapping | schema 2 only; `servers`: list of host names, addresses or `{host, pool, nts}` (default: a pool and `time.cloudflare.com` with NTS); no `enabled` | time.md | the time service cannot be disabled (R-TIME-1, R-TIME-2) |
 
 ### 3.2 `links[]`
 
@@ -205,6 +206,7 @@ list of one entry with the same content: it validates and renders the same (gold
 | `to_wan` | enum | `allow` `deny`; default: `firewall.lan_to_wan` | 04 | per-zone override |
 | `to_local` | list of enum | `ssh` `dhcp` `dns` `icmp`; default: `firewall.lan_to_local` | 04, 05 | per-zone override; `[]` is a valid override |
 | `ipv6` | mapping (R-CFG-16) | default: no IPv6 in the zone | 07 | |
+| `ntp` | mapping | schema 2 only; `enabled` boolean, default true: the host serves NTP to the zone | time.md | R-TIME-5; off: no UDP 123 rule, no generated option 42 |
 
 **R-CFG-14** (built) `lan.dhcp` (05):
 
@@ -214,6 +216,7 @@ list of one entry with the same content: it validates and renders the same (gold
 | `range` | string | `"<IP4> - <IP4>"` (R-CFG-31), inside the LAN network; required when enabled | ignored by the model when `enabled` is false |
 | `lease_time` | integer | seconds, at least 60; default 3600 | |
 | `reservations` | list of mappings | default `[]` | keys `hostname` (HOSTNAME, optional), `mac` (required), `ip` (IP4, required) |
+| `ntp_servers` | list of IP4 | schema 2 only; non-empty when given; default: none | the zone's own DHCP option 42, always handed out (R-TIME-8) |
 
 **R-CFG-15** (built; goldens gateway-dns, gateway-dns-site) `lan.dns` (06):
 

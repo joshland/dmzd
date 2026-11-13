@@ -11,7 +11,7 @@ import (
 var handlerOrder = []string{
 	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard",
-	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces",
+	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart chrony",
 }
 
 // dnsdistDiagnostics is what is printed when dnsdist does not start (R-APPLY-29 row 8, R-APPLY-32).
@@ -69,6 +69,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"restart conntrackd":       {"systemctl", "restart", "conntrackd.service"},
 		"restart journald@dmz-dns": {"systemctl", "restart", "systemd-journald@dmz-dns.service"},
 		"reload bird":              {"systemctl", "reload-or-restart", "bird.service"},
+		"restart chrony":           {"systemctl", "restart", "chronyd.service"},
 	}
 	if argv, ok := simple[name]; ok {
 		if r := e.run(ctx, argv...); !r.OK() {

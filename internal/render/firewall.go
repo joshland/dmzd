@@ -662,6 +662,11 @@ func buildFirewall(m *model.Model) string {
 			c = "lan " + l.Zone
 		}
 		svc(fmt.Sprintf(`iifname "%s"`, l.Name), services, c, false)
+		if m.ServesTime(l) { // R-TIME-6: NTP is accepted from a served zone only, never from the WAN side
+			inp.add(fmt.Sprintf(`iifname "%s" udp dport 123 accept`, l.Name), c+" ntp server")
+		} else if shared != nil && m.Time != nil && l == m.Lan0() && shared.PeerLan.IsValid() { // R-TIME-12: the standby follows the active node over the LAN
+			inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s udp dport 123 accept`, l.Name, shared.PeerLan), "HA peer: ntp follower")
+		}
 	}
 	if shared != nil { // the underlay is not a zone: nothing from it, except what wan_to_local allows on the lab address
 		if shared.UnderlayAddr != nil {

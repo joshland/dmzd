@@ -79,6 +79,8 @@ func sharedwanWanScript(m *model.Model) string {
 		routeUp = "    ip route del " + via + " 2>/dev/null    # leaving standby (R-SW-35)\n"
 		routeDown = "    case \"$STATE\" in BACKUP|FAULT) ip route replace " + via + " ;; esac    # standby: out through the active node (R-SW-35)\n"
 	}
+	routeUp += timeRoleCall(m, "MASTER") // R-TIME-11: the active node takes the configured time servers, the standby follows the active node
+	routeDown += timeRoleCall(m, "$STATE")
 	var at []string
 	for _, t := range sharedwanGarpAt {
 		at = append(at, strconv.Itoa(t))

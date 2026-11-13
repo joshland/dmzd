@@ -131,7 +131,7 @@ func (e *Engine) services() bool { return e.Opt.ManageServices }
 func (e *Engine) live() bool     { return e.Opt.ManageServices && !e.Opt.Check }
 
 // knownComponents are the components of R-APPLY-5; any other is "other".
-var knownComponents = map[string]bool{"hold": true, "system": true, "network": true, "firewall": true, "dhcp": true, "dns": true, "bird": true, "vpn": true, "ha": true}
+var knownComponents = map[string]bool{"hold": true, "system": true, "network": true, "firewall": true, "dhcp": true, "dns": true, "time": true, "bird": true, "vpn": true, "ha": true}
 
 // runtimeDirs are created before any component (R-APPLY-12).
 var runtimeDirs = []string{"/etc/bird", "/etc/keepalived", "/etc/conntrackd", "/usr/lib/dmz/ha", "/etc/dmz/vpn"}
@@ -240,13 +240,13 @@ func (e *Engine) apply(ctx context.Context) error {
 		e.overlayEndpointStep(ctx)
 	}
 	// 15 link-name preflight
-	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {
+	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "time", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {
 		if err := e.linkPreflight(ctx); err != nil {
 			return err
 		}
 	}
 	// 16 to 21
-	for _, c := range []string{"firewall", "dhcp", "dns", "bird", "vpn", "ha"} {
+	for _, c := range []string{"firewall", "dhcp", "dns", "time", "bird", "vpn", "ha"} {
 		if e.selected(c) {
 			if err := e.converge(ctx, c); err != nil {
 				return err

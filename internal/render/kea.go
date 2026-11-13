@@ -80,6 +80,18 @@ func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 	if l.Domain != nil && *l.Domain != "" {
 		options = append(options, jobj{{"name", "domain-name"}, {"data", *l.Domain}})
 	}
+	// R-DHCP-5 (4), R-TIME-7, R-TIME-8: option 42 is the admin's own list when given (always honoured), else the service address while this zone is served
+	// NTP; never the firewall's address for a zone the firewall does not serve.
+	var ntp []string
+	for _, a := range d.NtpServers {
+		ntp = append(ntp, a.String())
+	}
+	if len(ntp) == 0 && m.ServesTime(l) {
+		ntp = []string{l.ServiceIP().String()}
+	}
+	if len(ntp) > 0 {
+		options = append(options, jobj{{"name", "ntp-servers"}, {"data", strings.Join(ntp, ", ")}})
+	}
 	reservations := []any{}
 	for _, r := range d.Reservations {
 		e := jobj{{"hw-address", r.Mac}, {"ip-address", r.IP.String()}}
