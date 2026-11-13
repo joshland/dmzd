@@ -14,14 +14,15 @@ import (
 
 // Key sets of the section checks (R-VAL-6).
 var keySets = map[string][]string{
-	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor"},
+	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time"},
 	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping"},
-	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6"},
+	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp"},
 	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
 	"wan.ipv6.tunnel":        {"type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update"},
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
 	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
-	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations"},
+	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations", "ntp_servers"},
+	"lan.ntp":                {"enabled"},
 	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases", "advertise_peer"},
 	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key"},
 	"ha.link":                {"mode", "kind", "vlan", "heartbeat_interfaces", "overlay"},
@@ -72,12 +73,14 @@ func Validate(doc any) (errs []string) {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
 			errs = append(errs, checkDoctor(cfg)...)
+			errs = append(errs, checkTime(cfg)...)
 			return append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
 	errs = append(errs, checkDoctor(cfg)...)
+	errs = append(errs, checkTime(cfg)...)
 	errs = append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 	if len(errs) == 0 {
 		errs = append(errs, r.checkHASchema()...)
@@ -245,6 +248,7 @@ func (r *run) validate() []string {
 	r.checkLAN()
 	r.checkHA()
 	r.checkAdvertisePeer()
+	r.checkNtp()
 	r.checkDHCP()
 	r.checkSecondaries()
 	r.checkMonitorPerf()

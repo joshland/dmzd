@@ -58,7 +58,7 @@ step shall read and validate the config and render the plan; it changes nothing 
 | `content` | exact bytes; always ends with `\n` (one is appended when missing) | |
 | `mode` | octal permission bits | `0644` |
 | `owner`, `group` | names | `root`, `root` |
-| `component` | `hold`, `system`, `network`, `firewall`, `dhcp`, `dns`, `bird`, `vpn`, `ha`; anything else, or empty, is `other` | `other` |
+| `component` | `hold`, `system`, `network`, `firewall`, `dhcp`, `dns`, `time`, `bird`, `vpn`, `ha`; anything else, or empty, is `other` | `other` |
 | `notify` | handler names (12.5) or `vpn:<namespace>` | `[]` |
 | `validate` | a command with `%s`, run on the new content before it replaces the file; empty = none | none |
 | `has_secret` | the content contains `@@HA_SECRET@@` (computed) | |
@@ -130,10 +130,11 @@ The owner checks are skipped when `dmz_root` is set. The stripped HA secret is k
 | 12 | wait for the planned virtual links | network | svc, !check, step 9 changed | R-APPLY-18 |
 | 13 | try-restart socket holders | network | svc, !check, step 9 changed | R-APPLY-19 |
 | 14 | enable and start systemd-networkd | network | svc | R-APPLY-20 |
-| 15 | link-name preflight | network, firewall, dhcp, dns, vpn, ha | svc | R-APPLY-21 |
+| 15 | link-name preflight | network, firewall, dhcp, dns, time, vpn, ha | svc | R-APPLY-21 |
 | 16 | component `firewall` | firewall | | |
 | 17 | component `dhcp` | dhcp | | |
 | 18 | component `dns` | dns | | |
+| 18b | component `time` (R-TIME-14; the step keeps number 18 so the later numbers stay) | time | | |
 | 19 | component `bird` | bird | | |
 | 20 | component `vpn` | vpn | | |
 | 21 | component `ha` | ha | | |
@@ -221,7 +222,7 @@ It never fails and never reports a change.
 ## 12.5 Converging one component
 
 **R-APPLY-23** (built) A component's files and services are those whose `component` equals its name; for
-`other`, those whose component is none of `hold, system, network, firewall, dhcp, dns, bird, vpn, ha`
+`other`, those whose component is none of `hold, system, network, firewall, dhcp, dns, time, bird, vpn, ha`
 (tested: test_converges_and_is_idempotent installs a file of component `something-new`).
 
 **R-APPLY-24** (built) Converging component C shall run, in order:
@@ -290,6 +291,7 @@ handlers are skipped and the unit handlers report a change without acting.
 | 15 | `restart journald@dmz-dns` | `systemctl restart systemd-journald@dmz-dns.service` |
 | 16 | `reload bird` | `systemctl reload-or-restart bird.service` |
 | 17 | `reload vpn namespaces` | for each pending namespace (R-APPLY-27), in order: `systemctl reload-or-restart dmz-vpn@<ns>.service` |
+| 18 | `restart chrony` | `systemctl restart chronyd.service` (R-TIME-14; runs last: the handler table is a total order and this row was appended) |
 
 Flush points: the end of each component (R-APPLY-24 step 7, and step 9 for `dns`), step 11 and step 26 of R-APPLY-11. Handlers notified
 outside a component: `reload bird` by the `/etc/bird.conf` link (runs in the `bird` flush) and `daemon-reload` by stale removal (runs in the final flush).
@@ -318,7 +320,7 @@ is never stopped. `radvd` under HA is `enabled: false, state: null` (the notify 
 then the real ruleset at boot). The running ruleset is loaded by R-APPLY-13 and the `reload nftables` handler.
 
 **R-APPLY-34** (built) Units are started component by component, in the order of R-APPLY-11, each after its component's flush: network (dmz-nic-tune, systemd-networkd, dmz-he-update.timer), firewall (nftables enable), dhcp (kea),
-dns (dnsdist, knot-resolver), bird (bird), vpn (dmz-vpn@<ns>), ha (keepalived, conntrackd, radvd, dmz-ha-guard).
+dns (dnsdist, knot-resolver), time (chronyd), bird (bird), vpn (dmz-vpn@<ns>), ha (keepalived, conntrackd, radvd, dmz-ha-guard).
 
 ## 12.8 Secrets and keys outside the plan
 

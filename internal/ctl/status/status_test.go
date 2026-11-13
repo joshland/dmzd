@@ -130,7 +130,7 @@ func TestFullStatus_RCLI18_HaVpn(t *testing.T) {
 	write(t, filepath.Join(e.root, "proc/sys/net/netfilter/nf_conntrack_max"), "1000\n")
 	kea(t, e.root, fmt.Sprintf(`{"result":0,"arguments":{"leases":[{"ip-address":"10.10.0.100","hw-address":"aa:bb:cc:00:00:01","cltt":%d,"valid-lft":3600,"state":0},{"ip-address":"10.10.0.101","cltt":1,"valid-lft":3600,"state":0},{"ip-address":"10.10.0.102","cltt":%d,"valid-lft":3600,"state":1}]}}`, n-10, n-10))
 	e.run.On(`^ip -j addr`, apply.Result{Stdout: ipJ})
-	e.run.On(`^systemctl is-active`, apply.Result{Code: 3, Stdout: "active\nactive\nactive\nactive\nfailed\nactive\nactive\nactive\nactive\ninactive\n"})
+	e.run.On(`^systemctl is-active`, apply.Result{Code: 3, Stdout: "active\nactive\nactive\nactive\nfailed\nactive\nactive\nactive\nactive\nactive\ninactive\n"})
 	e.run.On(`^ip netns exec remote`, apply.Result{Stdout: dump})
 	e.run.On(`^ip netns exec s2s`, apply.Result{Code: 1, Stderr: "Cannot open network namespace"})
 	if code := e.status(); code != 0 {
@@ -152,6 +152,7 @@ Services
   kea-dhcp4.service                active
   dnsdist.service                  active
   knot-resolver.service            failed   <--
+  chronyd.service                  active
   keepalived.service               active
   conntrackd.service               active
   bird.service                     active

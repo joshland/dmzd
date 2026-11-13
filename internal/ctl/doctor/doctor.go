@@ -72,6 +72,7 @@ type Env struct {
 	PeerFacts      func() (pairing.PairFacts, error)       // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
 	MTU            *MTUEnv                                 // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
 	PeerClock      func() (offset, rtt float64, err error) // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
+	Chronyc        Chronyc                                 // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -99,6 +100,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(env.Root, m)...)
+	out = append(out, checkTime(env, m)...)
 	out = append(out, checkSysctl(m)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -591,7 +593,7 @@ func init() {
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
 	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path),
-		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}})
+		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

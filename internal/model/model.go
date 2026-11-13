@@ -82,6 +82,8 @@ type Dhcp struct {
 	Range        *IPRange      `json:"range"`
 	LeaseTime    int64         `json:"lease_time"`
 	Reservations []Reservation `json:"reservations"`
+	// NtpServers is lan.dhcp.ntp_servers (schema v2, R-TIME-8): DHCP option 42 written by hand. Empty: the generated value, if any.
+	NtpServers []netip.Addr `json:"ntp_servers,omitempty"`
 }
 
 type Dns struct {
@@ -202,6 +204,29 @@ type Lan struct {
 	IPv6    *LanV6   `json:"ipv6"`
 	ToWan   *bool    `json:"to_wan"`   // per-zone override of firewall.lan_to_wan
 	ToLocal []string `json:"to_local"` // per-zone override of firewall.lan_to_local; nil = the global value
+	// NtpOff is lan.ntp.enabled: false (schema v2, R-TIME-5): chrony does not serve this zone's clients. The default is serving.
+	NtpOff bool `json:"ntp_off,omitempty"`
+}
+
+// ServesTime reports whether the host serves NTP to this zone's clients (R-TIME-5): a schema 2 document (m.Time set) and not switched off for the zone.
+func (m *Model) ServesTime(l *Lan) bool { return m.Time != nil && !l.NtpOff }
+
+// TimeSource is one entry of time.servers (R-TIME-2): a plain string is a server, a mapping may say pool and nts.
+type TimeSource struct {
+	Host string `json:"host"`
+	Pool bool   `json:"pool,omitempty"`
+	NTS  bool   `json:"nts,omitempty"`
+}
+
+// TimeConf is the host's time service (Q-TIME-1, R-TIME-1): chrony always runs; only the upstream list is the admin's. Nil in a schema 1 document.
+type TimeConf struct {
+	Servers []TimeSource `json:"servers"`
+	Custom  bool         `json:"custom,omitempty"` // time.servers was given (the defaults are not used)
+}
+
+// DefaultTimeServers is the list used when time.servers is absent or empty (R-TIME-2): a pool and time.cloudflare.com with NTS.
+func DefaultTimeServers() []TimeSource {
+	return []TimeSource{{Host: "2.pool.ntp.org", Pool: true}, {Host: "time.cloudflare.com", NTS: true}}
 }
 
 // ServiceIP is the address clients use as router and DNS server (the VIP under HA).
@@ -510,6 +535,7 @@ type Model struct {
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
 	PD            *PD          `json:"pd,omitempty"`      // schema v2: LAN IPv6 by prefix delegation
+	Time          *TimeConf    `json:"time,omitempty"`    // schema v2: the time service (R-TIME-1); nil in schema 1
 	V2            bool         `json:"v2,omitempty"`      // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
 	Admin         *Admin       `json:"admin,omitempty"`   // schema v2: the admin overlay
 	Routes        []Route      `json:"routes,omitempty"`  // schema v2: static routes (R-RT-1)

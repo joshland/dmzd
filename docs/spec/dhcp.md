@@ -55,13 +55,16 @@ One object `Dhcp4`:
 No `interface` key per subnet: Kea refuses a subnet naming an interface that does not exist yet (before a rename), and `interfaces-config` already binds only the
 served zones.
 
-**R-DHCP-5** (built; rig H2, V10, V.Z2) Options, in this order:
+**R-DHCP-5** (built; TestTime_RTIME7_RTIME8_RTIME9_Option42; rig H2, V10, V.Z2) Options, in this order:
 1. `routers`: the zone's service address (the LAN VIP `ha.vip.lan` under HA, else `lan.address`'s IP).
 2. `domain-name-servers`: when the zone has `dns.enabled` (default true), the service address; otherwise `wan.dns` joined with `", "`; the option is omitted when
    that list is empty (a DHCP WAN without `wan.dns`). The address is handed out even when `dns` is missing from the zone's service list (`validate` warns:
    `zone '<zone>': dns is enabled but 'dns' is not in its to_local services, so its clients cannot reach the resolver (they would be handed its address by DHCP)`).
 3. `domain-name`: `lan.domain`, only when set.
-No other option (NTP, MTU, static routes, search list) is rendered.
+4. `ntp-servers` (option 42; schema 2 only, [time.md](time.md) R-TIME-7 to R-TIME-9): the zone's own list `lan[].dhcp.ntp_servers` joined with `", "` when it is given, **always**
+   (also with the time service off for the zone); otherwise the zone's service address (the VIP under HA) while the zone is served NTP (`lan[].ntp.enabled`, default true);
+   otherwise the option is not rendered, so no client is pointed at a server the firewall does not run. A schema 1 document never renders it.
+No other option (MTU, static routes, search list) is rendered. (Was: "no other option (NTP, ...)", amended by Q-TIME-1.)
 
 ## 3. Firewall interplay
 

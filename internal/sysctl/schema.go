@@ -167,3 +167,37 @@ func DoctorSchemaFragment() map[string]any {
 		},
 	}
 }
+
+// TimeSchemaFragment is the JSON Schema of the top-level `time` section (Q-TIME-1, R-TIME-2), schema version 2 only. There is no `enabled`: the time
+// service cannot be switched off.
+func TimeSchemaFragment() map[string]any {
+	host := map[string]any{"type": "string", "minLength": 1, "description": "A DNS name or an IP address."}
+	return map[string]any{
+		"type": "object", "additionalProperties": false,
+		"description": "The host's time service (chrony runs always; schema_version 2 only). Only the upstream list is the admin's.",
+		"properties": map[string]any{
+			"servers": map[string]any{"type": "array", "description": "Upstream time sources; empty or absent means the default list (a pool and time.cloudflare.com with NTS).",
+				"items": map[string]any{"oneOf": []any{host, map[string]any{
+					"type": "object", "additionalProperties": false, "required": []any{"host"},
+					"properties": map[string]any{"host": host, "pool": map[string]any{"type": "boolean", "description": "A pool name (several servers behind one name)."},
+						"nts": map[string]any{"type": "boolean", "description": "Authenticate with NTS."}},
+				}}}},
+		},
+	}
+}
+
+// LanTimeSchemaFragment is what schema version 2 adds to every `lan` zone (Q-TIME-1, R-TIME-5, R-TIME-8): ntp.enabled and dhcp.ntp_servers.
+func LanTimeSchemaFragment() map[string]any {
+	return map[string]any{
+		"type":        "object",
+		"description": "Keys added to every lan zone (the zone is one mapping, or an entry of the lan list).",
+		"properties": map[string]any{
+			"ntp": map[string]any{"type": "object", "additionalProperties": false,
+				"description": "Whether the host serves NTP to this zone's clients (default true). Off: no UDP 123 rule and no generated DHCP option 42 for the zone.",
+				"properties":  map[string]any{"enabled": map[string]any{"type": "boolean", "default": true}}},
+			"dhcp": map[string]any{"type": "object", "description": "Keys added to the v1 lan.dhcp.",
+				"properties": map[string]any{"ntp_servers": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string", "format": "ipv4"},
+					"description": "DHCP option 42 written by hand for the zone: always handed out as given, whether or not the host serves NTP there."}}},
+		},
+	}
+}

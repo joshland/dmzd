@@ -1,5 +1,15 @@
 {
   "files": {
+    "/etc/chrony.conf": {
+      "component": "time",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "restart chrony"
+      ],
+      "owner": "root",
+      "validate": null
+    },
     "/etc/conntrackd/conntrackd.conf": {
       "component": "ha",
       "group": "root",
@@ -301,6 +311,7 @@
     "/etc/dmz/leased.json",
     "/etc/dmz/nftables.hold",
     "/etc/dmz/nftables.nft",
+    "/etc/dmz/time/*",
     "/etc/dmz/vpn/*.json",
     "/etc/dmz/vpn/*.nft",
     "/etc/dnsdist.conf",
@@ -318,6 +329,7 @@
     "/etc/systemd/network/*-dmz-wgha.netdev",
     "/etc/systemd/network/*-dmz-wgha.network",
     "/etc/systemd/system/bird.service.d/dmz-ha.conf",
+    "/etc/systemd/system/chronyd.service.d/dmz-time.conf",
     "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf",
     "/etc/systemd/system/dmz-dnsnames.service",
     "/etc/systemd/system/dmz-he-update.service",
@@ -329,9 +341,11 @@
     "/etc/systemd/system/knot-resolver.service.d/dmz-*.conf",
     "/etc/systemd/system/nftables.service.d/dmz.conf",
     "/usr/lib/dmz/ha/*",
+    "/usr/lib/dmz/time/*",
     "/usr/share/kea/scripts/kea-leaselink"
   ],
   "packages": [
+    "chrony",
     "conntrack-tools",
     "dnsdist",
     "ethtool",
@@ -396,6 +410,12 @@
       "enabled": false,
       "name": "dmz-dnsnames.service",
       "state": "stopped"
+    },
+    {
+      "component": "time",
+      "enabled": true,
+      "name": "chronyd.service",
+      "state": "started"
     },
     {
       "component": "ha",

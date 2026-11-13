@@ -31,6 +31,8 @@ func schemaV2() []byte {
 			"doctor": DoctorSchemaFragment(),
 			"wan": map[string]any{"type": "object", "description": "Keys added to the v1 wan section.",
 				"properties": map[string]any{"shaping": shaping.SchemaFragment()}},
+			"time": TimeSchemaFragment(),
+			"lan":  LanTimeSchemaFragment(),
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",
 				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment()}},
 		},

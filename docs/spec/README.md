@@ -32,6 +32,7 @@ What dmzd does **now**, one file per component. Every area of the behaviour is h
 | CFG (the gateway.yml configuration) | [config.md](config.md) | |
 | VAL (validation: the error list, warnings, post-render checks) | [validation.md](validation.md) | |
 | NET, LINK (networkd files, links, addresses, routes) | [network.md](network.md) | |
+| TIME (chrony on the host, NTP for the LAN zones, DHCP option 42) | [time.md](time.md) | [ha-state](../contracts/ha-state.md) (the role that picks the sources) |
 | FW, NAT (the nftables ruleset) | [firewall.md](firewall.md) | |
 | VPN (WireGuard namespaces, policy, enrolment, sites) | [vpn.md](vpn.md) | |
 | APPLY (plan, apply, rollback timer, confirm) | [apply.md](apply.md) | |

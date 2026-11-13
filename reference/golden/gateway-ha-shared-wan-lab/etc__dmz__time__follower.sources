@@ -1,0 +1,3 @@
+# dmzd from /etc/dmz/gateway.yml - do not edit.
+# the standby: the active node, through the LAN VIP
+server 10.20.0.1 iburst prefer

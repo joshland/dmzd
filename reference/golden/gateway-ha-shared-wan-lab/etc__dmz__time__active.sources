@@ -1,0 +1,4 @@
+# dmzd from /etc/dmz/gateway.yml - do not edit.
+# the active node: the configured list
+pool 2.pool.ntp.org iburst
+server time.cloudflare.com iburst nts

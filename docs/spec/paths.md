@@ -40,6 +40,10 @@ namespace, `<t>` WireGuard tunnel, `<l>` a `links:` entry, `<z>` LAN zone suffix
 | `/etc/dmz/he-update.json` | 0644 | root:root | network | | | tunnel with `update` | 07-ipv6 |
 | `/etc/systemd/system/dmz-he-update.service`, `.timer` | 0644 | root:root | network | daemon-reload | | tunnel with `update` | 07-ipv6 |
 | `/etc/kea/kea-dhcp4.conf` | 0640 | root:kea | dhcp | restart kea | kea | any LAN with DHCP | 05-dhcp |
+| `/etc/chrony.conf` | 0644 | root:root | time | restart chrony | chrony | schema 2 | time.md R-TIME-3 |
+| `/etc/dmz/time/active.sources`, `follower.sources` | 0644 | root:root | time | restart chrony | | schema 2 and `ha.wan.shared` | time.md R-TIME-11 |
+| `/usr/lib/dmz/time/role.sh` | 0755 | root:root | time | | | schema 2 and `ha.wan.shared` | time.md R-TIME-11 |
+| `/etc/systemd/system/chronyd.service.d/dmz-time.conf` | 0644 | root:root | time | daemon-reload, restart chrony | | schema 2 and `ha.wan.shared` | time.md R-TIME-11 |
 | `/etc/dnsdist.conf` | 0644 | root:root | dns | restart dnsdist | dnsdist | any LAN with DNS | 06-dns |
 | `/etc/dmz/dns-overrides.lua` | 0644 | root:root | dns | reload dnsdist | | any LAN with DNS | 06-dns |
 | `/etc/dmz/dns-client.lua` | 0600 | root:root | dns | | | any LAN with DNS | 06-dns |
@@ -142,6 +146,7 @@ Validate commands: nft = `/usr/bin/nft -c -f %s`, kea = `kea-dhcp4 -t %s`, dnsdi
 | `dmz-he-update.timer` (+ `.service`, oneshot) | rendered | true, started (timer) | network | 07-ipv6 |
 | `nftables.service` | package + drop-in | true, null (listed for `hold` and `firewall`) | hold, firewall | R-APPLY-33 |
 | `kea-dhcp4.service` | package | true, started / false, stopped | dhcp | 05-dhcp |
+| `chronyd.service` | package | true, started (schema 2) | time | time.md R-TIME-3 |
 | `dnsdist.service` (+ drop-in) | package | true, started / false, stopped | dns | 06-dns |
 | `knot-resolver.service` | package | true, started / false, stopped | dns | 06-dns |
 | `systemd-journald@dmz-dns.service` | systemd | not in the plan (handler only) | | 14-logging |
@@ -193,7 +198,7 @@ Apply engine (12-apply):
 | console key | `openssl rand -base64 32`, root:dnsdist 0640 | R-APPLY-36 |
 | `ha.maint` seed | `0\n`, 0644 | R-APPLY-37 |
 | base packages | nftables, iproute2, python-yaml | R-APPLY-43 |
-| known components | hold, system, network, firewall, dhcp, dns, bird, vpn, ha | R-APPLY-23 |
+| known components | hold, system, network, firewall, dhcp, dns, time, bird, vpn, ha | R-APPLY-23 |
 | runtime directories | /etc/bird, /etc/keepalived, /etc/conntrackd, /usr/lib/dmz/ha, /etc/dmz/vpn | R-APPLY-12 |
 | `reload dnsdist` success | stdout contains `reloaded` | R-APPLY-30 |
 | stub detection | `ss -H -lun` matches `127\.0\.0\.5(3|4)(%lo)?:53` | R-APPLY-39 |
