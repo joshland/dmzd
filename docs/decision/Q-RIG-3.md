@@ -174,3 +174,7 @@ Not decided.
 - [ ] Compare the Go and Python guards' timing at the sync gate; decide on W3.
 - [ ] Owner: choose the gate for parity (W5, V2 or V3).
 - [ ] Record the decision here and in dmzd `docs/PLAN.md` T13.
+
+## Owner note, 2026-11-13
+
+On the conntrack half (W): "log the conntrack problem in an intermittent log - we treat it as 'fixed' until we see it again." It is entry I-1 in [docs/INTERMITTENT.md](../INTERMITTENT.md). On the VLAN half (V): phase V passed in run 247 (147 PASS, 0 FAIL); the record stays open until the owner closes that half.
