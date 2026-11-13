@@ -3,16 +3,20 @@
 package haguardd
 
 import (
+	"math/rand"
 	"net"
 	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
-// TestGateFromEnv_RHA33: the gate is off unless DMZ_KEA_GATE asks for it, and a value that cannot be a command pair is refused (the guard runs without).
+// TestGateFromEnv_RHA33: the gate is wired unless DMZ_KEA_GATE says "off" (R-SW-43), and a value that cannot be a command pair is refused (the guard runs without).
 func TestGateFromEnv_RHA33(t *testing.T) {
 	for _, c := range []struct {
 		in      string
@@ -20,9 +24,10 @@ func TestGateFromEnv_RHA33(t *testing.T) {
 		want    KeaGateCommands
 		wantErr bool
 	}{
-		{in: "", off: true},
-		{in: "  ", off: true},
+		{in: ""},
+		{in: "  "},
 		{in: "default"},
+		{in: "off", off: true},
 		{in: "ha-maintenance-cancel, ha-maintenance-start", want: KeaGateCommands{Hold: "ha-maintenance-cancel", Release: "ha-maintenance-start"}},
 		{in: "only-one", off: true, wantErr: true},
 		{in: "a,", off: true, wantErr: true},
@@ -63,5 +68,31 @@ func TestRun_RHA33_WiresTheKeaGate(t *testing.T) {
 		if withGate && got != ha.KeaGate(gate) || !withGate && got != nil {
 			t.Errorf("withGate %v: guard has %v", withGate, got)
 		}
+	}
+}
+
+// TestBuildConfig_RSW43_KeaNativeUntilPaired: Kea HA is on the overlay only once the pair is paired; before, the guard has nothing to gate (KeaNative),
+// after the pin it gates (Q-HA-28 option Z).
+func TestBuildConfig_RSW43_KeaNativeUntilPaired(t *testing.T) {
+	d := root(t, "gateway-ha-vpn.yml", nil)
+	m, err := LoadConfig(d, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _, err := BuildConfig(m); err != nil || !cfg.KeaNative {
+		t.Fatalf("unpaired: KeaNative %v err %v", cfg.KeaNative, err)
+	}
+	if _, _, _, err := pairing.LoadOrCreateKey(filepath.Join(d, paths.HAPairKey), rand.New(rand.NewSource(3))); err != nil {
+		t.Fatal(err)
+	}
+	_, peerPub, _ := pairing.NewKey(rand.New(rand.NewSource(1)))
+	if err := pairing.SavePin(filepath.Join(d, paths.HAPeerPin), pairing.Pin{Peer: peerPub, LL: "fe80::2%ha0"}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err = LoadConfig(d, ""); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _, err := BuildConfig(m); err != nil || cfg.KeaNative {
+		t.Errorf("paired: KeaNative %v err %v", cfg.KeaNative, err)
 	}
 }

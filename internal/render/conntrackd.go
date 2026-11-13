@@ -68,6 +68,9 @@ func ctConfText(m *model.Model) string {
 	if m.Wan.IPv6 != nil && m.Wan.IPv6.Mode == "tunnel" {
 		ign6[m.Wan.IPv6.Tunnel.Client.Addr.String()] = true
 	}
+	if o := ha.Overlay; o.Active() { // the sync's own addresses are never replicated
+		ign6[o.Self.String()], ign6[o.Peer.String()] = true, true
+	}
 	if len(ign6) > 0 {
 		var l6 []string
 		for _, a := range keys(ign6) {
@@ -79,15 +82,19 @@ func ctConfText(m *model.Model) string {
 	if m.IPv6On() {
 		protos += "\n            IPv6-ICMP"
 	}
+	// R-SW-43, Q-HA-28 (Z): the inner addresses of the overlay once it is active (conntrackd's own IPv6 syntax), the HA address until then.
+	bind, iface := fmt.Sprintf("IPv4_address %s\n        IPv4_Destination_Address %s", ha.Link.Addr.Addr, ha.Peer), ha.Link.Name
+	if o := ha.Overlay; o.Active() {
+		bind, iface = fmt.Sprintf("IPv6_address %s\n        IPv6_Destination_Address %s", o.Self, o.Peer), o.Iface
+	}
 	return fmt.Sprintf(`# dmzd from /etc/dmz/gateway.yml - do not edit.
 Sync {
     Mode FTFW {
     }
     UDP {
-        IPv4_address %[1]s
-        IPv4_Destination_Address %[2]s
-        Port %[3]d
-        Interface %[4]s
+        %[1]s
+        Port %[2]d
+        Interface %[3]s
         SndSocketBuffer 1249280
         RcvSocketBuffer 1249280
         Checksum on
@@ -109,14 +116,14 @@ General {
     NetlinkBufferSizeMaxGrowth 8388608
     Filter From Userspace {
         Protocol Accept {
-            %[5]s
+            %[4]s
         }
         Address Ignore {
-%[6]s
+%[5]s
         }
     }
 }
-`, ha.Link.Addr.Addr, ha.Peer, ctPort, ha.Link.Name, protos, addrs)
+`, bind, ctPort, iface, protos, addrs)
 }
 
 // renderConntrackd is R-HA conntrackd state sync: FTFW over the HA link.

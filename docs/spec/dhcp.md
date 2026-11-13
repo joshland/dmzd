@@ -85,7 +85,7 @@ forward path and no reply-symmetry (policy routing) involvement: DHCP is local t
   multi-threading: {enable-multi-threading: true, http-dedicated-listener: true, http-listener-threads: 2, http-client-threads: 2}}]}}
 ```
 `<me>` is `dmz-primary` for `ha.role: primary`, `dmz-secondary` for `secondary`. Each peer entry is `{name, url, role}`; the list is always primary first. This node's
-entry has `url` `http://<ha.interface.address IP>:8000/`, the other's `http://<ha.peer>:8000/`. Roles: `dmz-primary` `primary`, `dmz-secondary` `standby`. The HA
+entry has `url` `http://<ha.interface.address IP>:8000/`, the other's `http://<ha.peer>:8000/` while the pair is not paired; once the overlay is active (the first apply after pairing) the URLs are the inner addresses of R-SW-39, `http://[<inner>]:8000/`, and the native tcp 8000 rule is gone (R-SW-43, Q-HA-28; TestOverlay_RSW43_InnerAddressesOnceActive). Until the pair is paired the standby's Kea is configured but stopped (TestHold_RSW43_UnpairedStandbyKeaIsStopped), so a new pair serves DHCP from the primary only. Roles: `dmz-primary` `primary`, `dmz-secondary` `standby`. The HA
 traffic runs on Kea's own HTTP listener (no `kea-ctrl-agent`); the listener binds the address of this node's entry. Plain HTTP on the HA link; the link is trusted
 ([ha.md](ha.md), SR-008). The same config applies with a shared WAN port: R-SW changes nothing in Kea. Was SPEC 4.3 "HA".
 

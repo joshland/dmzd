@@ -32,6 +32,9 @@ type LinkOverlay struct {
 	Peer     netip.Addr   `json:"peer"`
 	PeerKey  string       `json:"peer_key,omitempty"`
 	PeerLL   netip.Addr   `json:"peer_ll,omitempty"`
+	// Consulted is set by the host-state fill (overlay.Attach): the model was resolved on a host, so "not active" means "not paired" (Q-HA-28). A
+	// model nobody filled (the golden harness, a validation) never holds anything back for lack of a pin.
+	Consulted bool `json:"-"`
 }
 
 // InnerULA derives the pair's inner addresses from the vrid: fd + the first 5 bytes of SHA-256("dmz-ha-overlay/<vrid>") is the /48, the /126 is its

@@ -31,8 +31,13 @@ func keaHAHook(m *model.Model) jobj {
 	if !ha.IsPrimary() {
 		myRole, theirRole = "standby", "primary"
 	}
-	mine := jobj{{"name", me}, {"url", fmt.Sprintf("http://%s:%d/", ha.Link.Addr.Addr, keaHAPort)}, {"role", myRole}}
-	theirs := jobj{{"name", other}, {"url", fmt.Sprintf("http://%s:%d/", ha.Peer, keaHAPort)}, {"role", theirRole}}
+	// R-SW-43, Q-HA-28 (Z): the inner addresses of the overlay once it is active (the first apply after pairing), the HA address until then.
+	myAddr, peerAddr := ha.Link.Addr.Addr.String(), ha.Peer.String()
+	if ha.Overlay.Active() {
+		myAddr, peerAddr = "["+ha.Overlay.Self.String()+"]", "["+ha.Overlay.Peer.String()+"]"
+	}
+	mine := jobj{{"name", me}, {"url", fmt.Sprintf("http://%s:%d/", myAddr, keaHAPort)}, {"role", myRole}}
+	theirs := jobj{{"name", other}, {"url", fmt.Sprintf("http://%s:%d/", peerAddr, keaHAPort)}, {"role", theirRole}}
 	peers := []any{mine, theirs}
 	if !ha.IsPrimary() {
 		peers = []any{theirs, mine}
@@ -166,7 +171,25 @@ func renderKea(m *model.Model, p *plan.Plan) {
 	p.AddPackage("kea")
 	p.Own(keaConf)
 	// root:kea 0640 is what the package's tmpfiles rule sets on every boot (a root:root file would be rewritten after each boot)
-	p.AddFile(keaConf, jsonIndent(keaBuild(m))+"\n", plan.Component("dhcp"), plan.Owner("root", "kea"), plan.Mode(0o640),
-		plan.Notify("restart kea"), plan.Validate("kea-dhcp4 -t %s"))
+	held := keaHeldUnpaired(m)
+	opts := []plan.FileOption{plan.Component("dhcp"), plan.Owner("root", "kea"), plan.Mode(0o640), plan.Validate("kea-dhcp4 -t %s")}
+	if !held { // a restart would start the held server for a moment
+		opts = append(opts, plan.Notify("restart kea"))
+	}
+	p.AddFile(keaConf, jsonIndent(keaBuild(m))+"\n", opts...)
+	if held { // R-SW-43, Q-HA-28 (Z): no listener on the standby until the pair is paired; the primary serves alone
+		p.AddService("kea-dhcp4.service", "dhcp", true, "stopped")
+		return
+	}
 	p.AddService("kea-dhcp4.service", "dhcp", true, "started")
+}
+
+// keaHeldUnpaired is true for the standby of a pair that is not paired yet, on a host (Overlay.Consulted): its Kea is configured but not running, so a new
+// pair answers DHCP from the primary only (Q-HA-28 option Z). The apply after pairing starts it.
+func keaHeldUnpaired(m *model.Model) bool {
+	if m.Ha == nil || m.Ha.IsPrimary() {
+		return false
+	}
+	o := m.Ha.Overlay
+	return o != nil && o.Consulted && !o.Active()
 }

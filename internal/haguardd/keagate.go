@@ -16,7 +16,7 @@ import (
 // KeaGateCommands are the two Kea control commands the gate sends on the local control socket (Q-HA-14 option (a), R-HA-33). They are one table
 // because which command holds a hot-standby server out of partner-down is a fact the rig has to establish (phase L8: cut only UDP 51910, assert
 // that exactly one DHCP server answers): Kea's ha-maintenance-start is documented as sent to the server that is to take over, so on the standby
-// it may have the wrong direction. Until the rig has shown it, the daemon wires the gate only when KeaGateEnv asks for it.
+// it may have the wrong direction. The daemon wires the gate from KeaGateEnv (on by default, "off" removes it).
 type KeaGateCommands struct{ Hold, Release string }
 
 // DefaultKeaGateCommands is the first candidate of Q-HA-14 (Kea ha-maintenance).
@@ -89,18 +89,19 @@ func keaCommand(sock, cmd string) error {
 	return nil
 }
 
-// KeaGateEnv is the switch of the Kea takeover gate (Q-HA-14 option (a), R-HA-33): unset or empty, the gate is off; "default" uses
-// DefaultKeaGateCommands; "<hold>,<release>" names the two Kea commands. It stays an opt-in until the rig phase has shown which command holds a
-// hot-standby server out of partner-down: a command with the wrong direction would put the active node's Kea in maintenance.
+// KeaGateEnv is the switch of the Kea takeover gate (Q-HA-14 option (a), R-HA-33, R-SW-43): unset, empty or "default" the gate is wired with
+// DefaultKeaGateCommands; "<hold>,<release>" names the two Kea commands; "off" removes it. The guard acts on it only in a paired pair with DHCP (Config.KeaNative).
+// Which command holds a hot-standby server out of partner-down is for the rig (N13) to prove: a command with the wrong direction would put the active
+// node's Kea in maintenance, and "off" is the way back.
 const KeaGateEnv = "DMZ_KEA_GATE"
 
-// GateFromEnv builds the gate the switch asks for; nil when it is off or its value is not understood (said in err, the guard then runs without).
+// GateFromEnv builds the gate the switch asks for; nil when it is "off" or its value is not understood (said in err, the guard then runs without).
 func GateFromEnv(value, root string) (ha.KeaGate, error) {
 	v := strings.TrimSpace(value)
 	switch v {
-	case "":
+	case "off":
 		return nil, nil
-	case "default":
+	case "", "default":
 		return KeaSocketGate{Root: root}, nil
 	}
 	hold, release, ok := strings.Cut(v, ",")

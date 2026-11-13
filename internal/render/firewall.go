@@ -642,8 +642,12 @@ func buildFirewall(m *model.Model) string {
 	if m.Ha != nil { // R-SEC-8: the peer gets what HA needs and nothing else
 		hl := fmt.Sprintf(`iifname "%s" ip saddr %s`, m.Ha.Link.Name, m.Ha.Peer)
 		inp.add(hl+" ip protocol vrrp accept", "HA peer: vrrp")
-		inp.add(fmt.Sprintf("%s udp dport %d accept", hl, fwHAUDPPorts), "HA peer: conntrackd state sync")
-		inp.add(hl+" tcp dport { 22, 8000 } accept", "HA peer: ssh, kea ha api")
+		if m.Ha.Overlay.Active() { // R-SW-43: Kea HA and state sync ride the overlay; the unauthenticated native ports are gone
+			inp.add(hl+" tcp dport 22 accept", "HA peer: ssh")
+		} else { // not paired yet (Q-HA-28 option Z): the native ports stay until the overlay is active
+			inp.add(fmt.Sprintf("%s udp dport %d accept", hl, fwHAUDPPorts), "HA peer: conntrackd state sync")
+			inp.add(hl+" tcp dport { 22, 8000 } accept", "HA peer: ssh, kea ha api")
+		}
 		if shared != nil {
 			inp.add(fmt.Sprintf("%s tcp dport %d accept", hl, shared.SyncPort), "HA peer: guard sync channel")
 		}
