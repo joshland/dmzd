@@ -35,6 +35,7 @@ func init() {
 			"AL-HA-11 and is fixed by hand.",
 		Flags: []*cli.Flag{
 			{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "print the findings as JSON"},
+			{Names: []string{"--no-probe"}, Dest: "no_probe", Kind: cli.Bool, Help: "send no packets: read the MTUs of the links only (no DF ping sweeps, no internet probe)"},
 		},
 		Run: Run,
 	})
@@ -66,6 +67,7 @@ type Env struct {
 	PeerShared     func() (api.Shared, error)        // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
 	PeerZones      func() (api.ZoneSet, error)       // the peer's shared zone keys (Q-HA-11); nil skips the comparison
 	PeerFacts      func() (pairing.PairFacts, error) // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
+	MTU            *MTUEnv                           // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -93,6 +95,9 @@ func Diagnose(env Env) []Finding {
 	}
 	out = append(out, checkKeys(env.Root, m)...)
 	out = append(out, checkSysctl(m)...)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
 	return out
 }
 
@@ -523,7 +528,8 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path)})
+	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path),
+		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")
