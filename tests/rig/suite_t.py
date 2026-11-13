@@ -306,7 +306,9 @@ def c_api(ctx):
     for scope in ("read", "apply"):
         st, body = call(pin, "POST", "/v1/apply", tok[scope], req, {"Content-Type": "application/json"})
         j = jload(body) or {}
-        t.rec(f"S2.apply.{scope}", "PASS" if st == 403 and "wan.ipv6.tunnel.update.password_file" in body and j.get("needs") == "admin" else "FAIL",
+        # a read token never reaches the document check: the scope gate refuses it first (403, no key list); an apply token reaches it and is told which key needs admin
+        named = scope == "read" or ("wan.ipv6.tunnel.update.password_file" in body and j.get("needs") == "admin")
+        t.rec(f"S2.apply.{scope}", "PASS" if st == 403 and named else "FAIL",
               f"R-SEC-39: a {scope} token applying a document that changes a *_file key: {st}, needs {j.get('needs')}, keys {j.get('keys')}")
     st, body = call(pin, "GET", "/v1/status", tok["read"])
     t.rec("S2.nothing-pending", "PASS" if st == 200 and (jload(body) or {}).get("pending") is None else "FAIL", "the refused applies left nothing pending on the DUT")
