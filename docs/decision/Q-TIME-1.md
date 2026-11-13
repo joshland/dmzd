@@ -54,6 +54,15 @@ This **supersedes** the "disabled" parts of the decision above:
 - **DHCP option 42 follows as specified:** on by default, the zone's service address (the VIP under HA), with the per-zone override.
 - **Drift between the nodes of an HA pair is an error** (a finding and an alert, not a warning). The measure proposed: a time-based token in the HA check packets. The frames of the HA link already carry a timestamp that is dropped beyond 10 s (docs/contracts/ha-lease.md, ha-guard.md); the implementation records the offset (peer timestamp minus receipt time, corrected for the one-way delay) from every accepted frame, keeps a smoothed value, and raises the error above a threshold well below the 10 s drop, so drift is reported before frames start being refused. The threshold and the alert id are for the implementing requirement (R-TIME-n, `docs/ALERT-CATALOGUE.md`); chrony's own offset (`chronyc tracking`) is a second, independent reading in `dmzctl doctor`.
 
+### Amendment 2 (owner, 2026-11-13)
+
+Owner, verbatim: "DHCP option 42 should not render as pointing to the firewall if client time services are disabled.  We'll allow the admin to do whatever fruity thing they want - for instance, they might disable time service for the lan and then setup a DNAT on the LAN to foreward port 123 somewhere else.  We should totally allow this.  If they do that, they must manually configure DHCP option 42.   I don't want to stop stupidity, I just don't want o cause it."
+
+This separates two things the first amendment ran together:
+- **The host's own time management** (chrony syncing the host) cannot be disabled, as above; only `time.servers` is overridden.
+- **Serving time to a LAN zone's clients** is a per-zone setting, on by default, and the admin may switch it off for a zone. Off means: no UDP 123 input rule for that zone, and **no option 42 rendered** for it (dmzd never points a client at a server it does not run). The admin may then do what they like: a DNAT of port 123 on that zone to another server, with `dhcp` option 42 set by hand (the override of the first decision, which is always honoured, set or not, whatever the serving setting is).
+- **No validation against it.** Disabling client time service for a zone, the DNAT, and a hand-set option 42 are all accepted; no refusal, no warning. dmzd's default behaviour must not cause a misconfiguration (it never renders option 42 for a server it is not running); it does not police the admin's own.
+
 ## Actions
 
 - [ ] Spec: R-TIME requirements (new `docs/spec/time.md` or a section of network.md), R-DHCP-5 amended (option 42), firewall input rule for UDP 123, contract if an interface changes.
