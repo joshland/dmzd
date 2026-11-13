@@ -84,7 +84,7 @@ existing report reader works. Needs the owner's go per run (shared rig, RIG-ACCE
 
 ## Phase L: link-local HA (Q-HA-9, Q-HA-10)
 
-`tests/rig/suite_l.py`, on phase W's shared-ha fixture (SW0 to SW1 pair plus the client) with `rigcfg.ha_ll` (schema v2, `ha.link.mode: linklocal`, the
+`tests/rig/suite_l.py`, on phase W's shared-ha fixture (SW0 to SW1 pair plus the client) with `rigcfg.ha_ll` (schema v2, `ha.link` with the kind and the heartbeat interfaces, the
 LAN ens19 as a second heartbeat interface). Ids `L.<n>.*`; it runs on the sa rig (`rig-sa-suite.yml`, which now carries W, S and L; `rig-suite.yml` carries
 all three too). Dispatch (after asking the owner, docs/RIG-ACCESS.md): `python3 -u tests/rig/ci_run.py dispatch rig-sa-suite.yml --suite "phases: L; he: off"`.
 

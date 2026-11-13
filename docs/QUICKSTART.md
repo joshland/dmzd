@@ -96,7 +96,6 @@ Add to **both** configs:
     schema_version: 2
     ha:
       link:
-        mode: linklocal
         kind: dedicated                 # dedicated NIC, or vlan
         heartbeat_interfaces: [lan0]    # optional: more interfaces that carry heartbeats
 

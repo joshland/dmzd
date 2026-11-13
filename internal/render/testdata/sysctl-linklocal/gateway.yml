@@ -37,7 +37,7 @@ ha:
   sync_key_file: /etc/dmz/ha/sync.key
   vrid: 10
   vip: {wan: 203.0.113.3/29, lan: 10.20.0.254/24}
-  link: {mode: linklocal, kind: dedicated}
+  link: {kind: dedicated}
 sysctl:
   interfaces:
     ha0:

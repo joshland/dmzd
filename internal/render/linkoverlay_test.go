@@ -21,7 +21,7 @@ func llModel(t *testing.T, role, linkExtra string) *model.Model {
 	}
 	text := strings.Replace(string(b), "role: primary", "role: "+role, 1)
 	if linkExtra != "" {
-		text = strings.Replace(text, "link: {mode: linklocal", "link: {mode: linklocal, "+linkExtra, 1)
+		text = strings.Replace(text, "link: {kind: dedicated", "link: {kind: dedicated, "+linkExtra, 1)
 	}
 	doc, err := config.Parse([]byte(text))
 	if err != nil {

@@ -69,7 +69,7 @@ func TestBuildConfig_RHA25_OverlayAndWanInputs(t *testing.T) {
 	vipV2(d, true)
 	p := filepath.Join(d, "etc/dmz/gateway.yml")
 	b, _ := os.ReadFile(p)
-	_ = os.WriteFile(p, []byte(strings.Replace(string(b), "  vrid: 10\n", "  vrid: 10\n  link: {mode: linklocal}\n", 1)), 0o644)
+	_ = os.WriteFile(p, []byte(strings.Replace(string(b), "  vrid: 10\n", "  vrid: 10\n", 1)), 0o644)
 	m, err := LoadConfig(d, "")
 	if err != nil {
 		t.Fatal(err)

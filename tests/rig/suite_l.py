@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Phase L: link-local HA (Q-HA-9, Q-HA-10, R-SW-24; docs/design/ha-linklocal.md step 7) on phase W's shared-ha fixture (SW0 to SW1 pair + client).
-Ids are `L.<n>.*` (and `L.SW1.*` for the reused fixture checks). The pair runs `ha.link.mode: linklocal` (rigcfg.ha_ll, schema v2): the signed hello and
+Ids are `L.<n>.*` (and `L.SW1.*` for the reused fixture checks). The pair is link-local like every pair (rigcfg.ha_ll, schema v2): the signed hello and
 heartbeat on the HA link ens20 and the LAN ens19, next to keepalived's v4 transport on ens20.
 
     L1  each node shows an ll path up per interface with a peer address fe80:: (guard status JSON and `dmzctl ha status`)

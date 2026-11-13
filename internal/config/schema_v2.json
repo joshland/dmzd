@@ -222,7 +222,7 @@
         },
         "link": {
           "additionalProperties": false,
-          "description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. Every pair uses the IPv6 link-local transport (Q-HA-22); the key may be left out.",
+          "description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. Every pair uses the IPv6 link-local transport (Q-HA-22); there is no mode key (Q-HA-26).",
           "properties": {
             "heartbeat_interfaces": {
               "description": "Extra declared interfaces that carry the heartbeat.",
@@ -237,13 +237,6 @@
               "enum": [
                 "dedicated",
                 "vlan"
-              ]
-            },
-            "mode": {
-              "default": "linklocal",
-              "description": "IPv6 link-local, the only mode (Q-HA-22: v4 is gone).",
-              "enum": [
-                "linklocal"
               ]
             },
             "vlan": {

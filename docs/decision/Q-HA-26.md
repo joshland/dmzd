@@ -32,9 +32,9 @@ B, in a release of its own, after the rig configs and the documentation stop wri
 
 Owner, 2026-11-13: "q-ha-26: option b".
 
-Option B: `ha.link.mode` is removed like `overlay`; a config that sets it is refused with "this key is gone". The owner did not say when; the record's recommendation stands (a release of its own, after the rig configs and the documentation stop writing the key), so nothing breaks before then.
+Option B: `ha.link.mode` is removed like `overlay`; a config that sets it is refused with "this key is gone". The owner then said "Just fix q-ha-26 now, we have no actual deployments in the field", so it was done at once, with the rig configs and the documentation, in 1.35.2.
 
 ## Actions
 
 - [x] The owner answers (B).
-- [ ] If B: refuse the key in `internal/validate/halink.go`, drop it from `HALinkSchemaFragment`, change `rigcfg.ha_ll`, QUICKSTART.md, BOOTSTRAP.md.
+- [x] Done (1.35.2, owner: "Just fix q-ha-26 now, we have no actual deployments in the field"). Was, if B: refuse the key in `internal/validate/halink.go`, drop it from `HALinkSchemaFragment`, change `rigcfg.ha_ll`, QUICKSTART.md, BOOTSTRAP.md.

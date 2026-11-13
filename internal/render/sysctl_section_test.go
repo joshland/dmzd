@@ -175,7 +175,7 @@ func TestSysctlSection_QHA9_HeartbeatInterfaceOnlyEnablesIPv6(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := strings.Replace(string(b), "link: {mode: linklocal, kind: dedicated}", "link: {mode: linklocal, kind: dedicated, heartbeat_interfaces: [lan0, wan0]}", 1)
+	base := strings.Replace(string(b), "link: {kind: dedicated}", "link: {kind: dedicated, heartbeat_interfaces: [lan0, wan0]}", 1)
 	base = strings.Replace(base, "sysctl:\n  interfaces:\n", "sysctl:\n  interfaces:\n    wan0:\n      ipv6: {disable: true}\n", 1)
 	got := renderSysctlYAML(t, base)
 	if !strings.Contains(got, "net.ipv6.conf.lan0.disable_ipv6 = 0") {

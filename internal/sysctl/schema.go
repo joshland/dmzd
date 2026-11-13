@@ -134,9 +134,8 @@ func KeysDoc() string {
 func HALinkSchemaFragment() map[string]any {
 	return map[string]any{
 		"type": "object", "additionalProperties": false,
-		"description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. Every pair uses the IPv6 link-local transport (Q-HA-22); the key may be left out.",
+		"description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. Every pair uses the IPv6 link-local transport (Q-HA-22); there is no mode key (Q-HA-26).",
 		"properties": map[string]any{
-			"mode":                 map[string]any{"enum": []any{"linklocal"}, "default": "linklocal", "description": "IPv6 link-local, the only mode (Q-HA-22: v4 is gone)."},
 			"kind":                 map[string]any{"enum": []any{"dedicated", "vlan"}, "description": "A dedicated link or a VLAN on a shared one."},
 			"vlan":                 map[string]any{"type": "integer", "minimum": 1, "maximum": 4094, "description": "Required with kind vlan, forbidden with dedicated."},
 			"heartbeat_interfaces": map[string]any{"type": "array", "uniqueItems": true, "items": map[string]any{"type": "string"}, "description": "Extra declared interfaces that carry the heartbeat."},

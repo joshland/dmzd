@@ -676,7 +676,7 @@ class PhaseL(unittest.TestCase):
     def test_config_is_linklocal_schema_v2(self):
         c = rigcfg.ha_ll("hosta", self.MACS)
         self.assertEqual(c["schema_version"], 2)
-        self.assertEqual(c["ha"]["link"]["mode"], "linklocal")
+        self.assertNotIn("mode", c["ha"]["link"])  # Q-HA-26: the key is gone
         self.assertTrue(c["ha"]["wan"]["shared"])
         self.assertNotIn("peer_key", c["ha"])
 

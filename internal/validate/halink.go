@@ -8,7 +8,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
-// The `ha.link` section (schema v2; Q-HA-9, docs/design/ha-linklocal.md step 4): mode linklocal (the only one, Q-HA-22); kind dedicated or vlan;
+// The `ha.link` section (schema v2; Q-HA-9, docs/design/ha-linklocal.md step 4): every pair is link-local (Q-HA-22) and ha.link.mode is gone (Q-HA-26); kind dedicated or vlan;
 // the VLAN id; the extra heartbeat interfaces. ha.interface.address and ha.peer stay required in both modes: keepalived needs a v4 transport
 // (docs/design/ha-linklocal-spike.md); a later step derives an IPv4 link-local 169.254 pair from the link mode.
 
@@ -39,16 +39,9 @@ func checkHALink(cfg dict) []string {
 			err("ha.link."+pystr(k), "unknown key")
 		}
 	}
-	// Q-HA-22 (2026-11-12): every pair uses the IPv6 link-local transport; the v4 mode is gone and the key, when given, can only say 'linklocal'.
+	// Q-HA-26 (owner, 2026-11-13): the key is gone like `overlay`: every pair uses the IPv6 link-local transport (Q-HA-22, R-SW-44), so there is no mode to choose.
 	if has(l, "mode") {
-		switch mode := get(l, "mode"); {
-		case isStr(mode, "v4"):
-			err("ha.link.mode", "'v4' is gone: every HA pair uses the IPv6 link-local transport (Q-HA-22, R-SW-44); remove the key or write 'linklocal'")
-		case !isStr(mode, "linklocal"):
-			err("ha.link.mode", "must be 'linklocal' (the only mode, Q-HA-22)")
-		case !truthy(get(h, "enabled")):
-			err("ha.link.mode", "'linklocal' needs ha.enabled: true (Q-HA-9)")
-		}
+		err("ha.link.mode", "this key is gone: every HA pair uses the IPv6 link-local transport (Q-HA-22, Q-HA-26, R-SW-44); remove it")
 	}
 	kind := get(l, "kind")
 	if has(l, "kind") && !isStr(kind, "dedicated", "vlan") {

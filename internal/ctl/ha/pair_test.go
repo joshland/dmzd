@@ -34,7 +34,7 @@ func pairEnv(t *testing.T, peerKeyYAML string) (e *env, peerPub string) {
 	t.Helper()
 	e = newEnv(t, "gateway-ha-shared-wan.yml")
 	b, _ := os.ReadFile(e.cfg)
-	s := "schema_version: 2\n" + strings.Replace(string(b), "  vrid: 10\n", "  vrid: 10\n  link: {mode: linklocal}\n"+peerKeyYAML, 1)
+	s := "schema_version: 2\n" + strings.Replace(string(b), "  vrid: 10\n", "  vrid: 10\n"+peerKeyYAML, 1)
 	if err := os.WriteFile(e.cfg, []byte(s), 0o644); err != nil {
 		t.Fatal(err)
 	}

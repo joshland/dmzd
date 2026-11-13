@@ -13,18 +13,17 @@ import (
 func TestHALink_QHA9(t *testing.T) {
 	hdr := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n  link: "
 	for _, tc := range []struct{ name, yml, want string }{
-		{"valid linklocal vlan", hdr + "{mode: linklocal, kind: vlan, vlan: 20, heartbeat_interfaces: [lan0]}\n", ""},
+		{"valid vlan", hdr + "{kind: vlan, vlan: 20, heartbeat_interfaces: [lan0]}\n", ""},
 		{"valid without a mode", hdr + "{kind: dedicated}\n", ""},
-		{"v4 is gone (Q-HA-22)", hdr + "{mode: v4}\n", "ha.link.mode: 'v4' is gone: every HA pair uses the IPv6 link-local transport"},
-		{"v1 refuses", "lan: {name: lan0}\nha: {enabled: true, link: {mode: linklocal}}\n", "ha.link: needs schema_version: 2"},
-		{"unknown mode", hdr + "{mode: ipx}\n", "ha.link.mode: must be 'linklocal'"},
+		{"mode is gone (Q-HA-26): v4", hdr + "{mode: v4}\n", "ha.link.mode: this key is gone"},
+		{"mode is gone (Q-HA-26): linklocal", hdr + "{mode: linklocal}\n", "ha.link.mode: this key is gone"},
+		{"v1 refuses", "lan: {name: lan0}\nha: {enabled: true, link: {kind: dedicated}}\n", "ha.link: needs schema_version: 2"},
 		{"unknown kind", hdr + "{kind: wire}\n", "ha.link.kind: must be 'dedicated' or 'vlan'"},
 		{"vlan needs id", hdr + "{kind: vlan}\n", "ha.link.vlan: required when kind is 'vlan'"},
 		{"dedicated forbids vlan", hdr + "{kind: dedicated, vlan: 5}\n", "ha.link.vlan: only with kind 'vlan'"},
 		{"vlan range", hdr + "{kind: vlan, vlan: 4095}\n", "ha.link.vlan: must be an integer 1-4094"},
 		{"heartbeat without a mode", hdr + "{heartbeat_interfaces: [lan0]}\n", ""},
-		{"heartbeat unknown name", hdr + "{mode: linklocal, heartbeat_interfaces: [nope9]}\n", "unknown interface nope9"},
-		{"linklocal needs ha enabled", "schema_version: 2\nlan: {name: lan0}\nha: {link: {mode: linklocal}}\n", "'linklocal' needs ha.enabled: true"},
+		{"heartbeat unknown name", hdr + "{heartbeat_interfaces: [nope9]}\n", "unknown interface nope9"},
 		{"unknown key", hdr + "{colour: red}\n", "ha.link.colour: unknown key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,7 +41,7 @@ func TestHALink_QHA9(t *testing.T) {
 
 func TestHAPeerKey_QHA10(t *testing.T) {
 	const key = "q3wjnBrzVwCNvnE3Cs2g4nBZ0n1m1sxk6Vf7oQeYb2k="
-	hdr := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n  link: {mode: linklocal}\n  peer_key: "
+	hdr := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n  peer_key: "
 	for _, tc := range []struct{ name, yml, want string }{
 		{"valid", hdr + key + "\n", ""},
 		{"not base64 of 32 bytes", hdr + "abc\n", "ha.peer_key: must be the peer's pair public key"},
@@ -66,8 +65,8 @@ func TestHAPeerKey_QHA10(t *testing.T) {
 func TestHALink_QHA9_Overlay(t *testing.T) {
 	hdr := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n  link: "
 	for _, tc := range []struct{ name, doc, want string }{
-		{"false refused", hdr + "{mode: linklocal, overlay: false}\n", "ha.link.overlay: this key is gone"},
-		{"true refused", hdr + "{mode: linklocal, overlay: true}\n", "ha.link.overlay: this key is gone"},
+		{"false refused", hdr + "{overlay: false}\n", "ha.link.overlay: this key is gone"},
+		{"true refused", hdr + "{overlay: true}\n", "ha.link.overlay: this key is gone"},
 		{"v4 mode refused", hdr + "{mode: v4, overlay: true}\n", "ha.link.overlay: this key is gone"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -87,7 +86,7 @@ func TestHALink_QHA9_Overlay(t *testing.T) {
 func TestHALink_RSW44_V4IsGone(t *testing.T) {
 	base := "schema_version: 2\nlan: {name: lan0}\nha:\n  enabled: true\n"
 	for _, tc := range []struct{ name, yml, want string }{
-		{"v4 refused", base + "  link: {mode: v4}\n", "ha.link.mode: 'v4' is gone"},
+		{"v4 refused", base + "  link: {mode: v4}\n", "ha.link.mode: this key is gone"},
 		{"no link is the link-local default", base, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

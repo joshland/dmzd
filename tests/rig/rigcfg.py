@@ -283,10 +283,10 @@ def ha_shared(node, macs, takeback=None, witness=False):
 
 
 def ha_ll(node, macs, takeback=None):
-    """Phase L (Q-HA-9): phase W's shared-ha pair in link-local mode (schema v2, ha.link.mode: linklocal). The HA link ens20 and the LAN ens19 carry
+    """Phase L (Q-HA-9): phase W's shared-ha pair in link-local mode (schema v2, every pair is link-local, Q-HA-26). The HA link ens20 and the LAN ens19 carry
     the signed link-local heartbeat; ha.interface.address and ha.peer stay (keepalived's v4 transport). No ha.peer_key: the pin is made by `dmzctl ha pair`."""
     cfg = {"schema_version": 2, **ha_shared(node, macs, takeback=takeback)}
-    cfg["ha"]["link"] = {"mode": "linklocal", "kind": "dedicated", "heartbeat_interfaces": ["ens19"]}
+    cfg["ha"]["link"] = {"kind": "dedicated", "heartbeat_interfaces": ["ens19"]}
     return cfg
 
 # ------------------------------------------------------------------ phase N (docs/RIG-CAMPAIGN-2026-11.md): schema v2 features on the pair and on the single

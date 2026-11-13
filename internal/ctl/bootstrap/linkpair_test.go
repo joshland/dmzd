@@ -43,7 +43,7 @@ func (g *guardRun) Run(ctx context.Context, c apply.Cmd) apply.Result {
 
 func linkLocalPrimary(t *testing.T) (*node, *guardRun) {
 	n := newNode(t)
-	cfg := strings.Replace(example(t, "gateway-ha-shared-wan"), "  vrid: 10\n", "  vrid: 10\n  link: {mode: linklocal}\n", 1)
+	cfg := strings.Replace(example(t, "gateway-ha-shared-wan"), "  vrid: 10\n", "  vrid: 10\n", 1)
 	n.put("etc/dmz/gateway.yml", "schema_version: 2\n"+cfg, 0o640)
 	line, _ := hostKey(t)
 	n.put("etc/ssh/ssh_host_ed25519_key.pub", line, 0o644)
