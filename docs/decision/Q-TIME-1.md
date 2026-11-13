@@ -63,6 +63,12 @@ This separates two things the first amendment ran together:
 - **Serving time to a LAN zone's clients** is a per-zone setting, on by default, and the admin may switch it off for a zone. Off means: no UDP 123 input rule for that zone, and **no option 42 rendered** for it (dmzd never points a client at a server it does not run). The admin may then do what they like: a DNAT of port 123 on that zone to another server, with `dhcp` option 42 set by hand (the override of the first decision, which is always honoured, set or not, whatever the serving setting is).
 - **No validation against it.** Disabling client time service for a zone, the DNAT, and a hand-set option 42 are all accepted; no refusal, no warning. dmzd's default behaviour must not cause a misconfiguration (it never renders option 42 for a server it is not running); it does not police the admin's own.
 
+### Amendment 3 (owner, 2026-11-13)
+
+Owner, verbatim: "note: time service: shared-ha passive will have to use the peer as a time source."
+
+In a shared-WAN (shared-ha) pair the passive node has no route to the internet of its own (Q-HA-4, R-SW-35), so its chrony takes the peer (the active node) as its time source; the active node uses the configured servers (`time.servers` or the defaults). The roles swap on a failover.
+
 ## Actions
 
 - [ ] Spec: R-TIME requirements (new `docs/spec/time.md` or a section of network.md), R-DHCP-5 amended (option 42), firewall input rule for UDP 123, contract if an interface changes.
