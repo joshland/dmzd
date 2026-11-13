@@ -11,6 +11,9 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-HA-25](decision/Q-HA-25.md) | open | Does the key `ha.link.mode` survive now that `v4` is gone? | Owner: keep (A) or refuse it like `overlay` (B, recommended). |
+| [Q-HA-26](decision/Q-HA-26.md) | open | A schema 2 HA pair without `ha.sync_key_file` cannot pair: require it or default it? | Owner: default `/etc/dmz/ha/sync.key` (A, recommended), require (B) or leave optional (C). Blocks R-SW-43 for the VIP examples. |
+| [Q-HA-27](decision/Q-HA-27.md) | open | What do Kea HA and conntrackd render while the overlay is not up, and when does the move to the inner addresses happen? | Owner: X (HA address until the overlay is active, recommended), Y or Z; Q-HA-17 and Q-HA-22 disagree. Blocks the Kea/conntrackd part of R-SW-43. |
 
 ## Work lists that are not decisions
 
