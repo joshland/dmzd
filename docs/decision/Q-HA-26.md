@@ -1,9 +1,9 @@
 ---
 id: Q-HA-26
 title: "Does the key ha.link.mode survive now that v4 is gone?"
-status: open
+status: decided
 raised: 2026-11-13
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: []
 spec: [shared-wan-lease.md]
@@ -30,9 +30,11 @@ B, in a release of its own, after the rig configs and the documentation stop wri
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-13: "q-ha-26: option b".
+
+Option B: `ha.link.mode` is removed like `overlay`; a config that sets it is refused with "this key is gone". The owner did not say when; the record's recommendation stands (a release of its own, after the rig configs and the documentation stop writing the key), so nothing breaks before then.
 
 ## Actions
 
-- [ ] The owner answers.
+- [x] The owner answers (B).
 - [ ] If B: refuse the key in `internal/validate/halink.go`, drop it from `HALinkSchemaFragment`, change `rigcfg.ha_ll`, QUICKSTART.md, BOOTSTRAP.md.
