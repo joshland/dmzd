@@ -760,14 +760,14 @@ func getOrNil(d dict, k string) any {
 
 func pyEqInt(v any, n int64) bool { x, ok := v.(int64); return ok && x == n }
 
-// resolveHaLink reads ha.link (Q-HA-9); nil when absent (mode v4).
+// resolveHaLink reads ha.link (Q-HA-9). Every HA pair uses the IPv6 link-local transport (Q-HA-22, R-SW-44), so the result is never nil and its
+// mode is "linklocal": the `v4` mode is gone, and an absent ha.link is the link-local default.
 func resolveHaLink(h dict) *HaLink {
+	l := &HaLink{Mode: "linklocal"}
 	d, ok := get(h, "link").(dict)
 	if !ok {
-		return nil
+		return l
 	}
-	l := &HaLink{Mode: "v4"}
-	l.Mode = str(getd(d, "mode", "v4"))
 	if has(d, "kind") {
 		l.Kind = str(get(d, "kind"))
 	}

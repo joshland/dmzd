@@ -56,10 +56,10 @@ func runPair(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	switch {
-	case m.Ha == nil || !m.Ha.LinkLocal():
-		return c.Failf("ha pair is for link-local HA: set ha.link.mode: linklocal (Q-HA-9)")
+	case m.Ha == nil:
+		return c.Failf("ha pair is for an HA pair: this config has no ha section (Q-HA-22: every pair uses the link-local transport)")
 	case m.Ha.SyncKeyFile == "":
-		return c.Failf("link-local pairing needs ha.sync_key_file: its key signs the hello (Q-HA-9, Q-HA-18)")
+		return c.Failf("pairing needs ha.sync_key_file: its key signs the hello (Q-HA-9, Q-HA-18)")
 	}
 	syncKey, kerr := secretfiles.Read(c.RP(m.Ha.SyncKeyFile), secretfiles.Policy{}) // R-SEC-16
 	if kerr != nil && !errors.Is(kerr, os.ErrNotExist) && !strings.HasSuffix(kerr.Error(), " is empty") {

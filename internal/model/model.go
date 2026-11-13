@@ -293,7 +293,7 @@ type Ha struct {
 	// PeerLanAddr is ha.peer_lan as a v2 document may give it without the shared WAN (R-DNSN-6); invalid when absent.
 	PeerLanAddr netip.Addr `json:"-"`
 	// LinkMode is ha.link (Q-HA-9, schema v2): how the pair's link is addressed. Link above is the physical HA interface, hence the name.
-	LinkMode *HaLink `json:"link_mode,omitempty"` // nil when ha.link is absent (mode v4)
+	LinkMode *HaLink `json:"link_mode,omitempty"` // always set: the link-local transport of every pair (Q-HA-22)
 	// PeerKey is ha.peer_key (Q-HA-10): the peer's pair public key, a pre-seeded pin. "" when absent.
 	PeerKey string `json:"peer_key,omitempty"`
 	// Damping is ha.damping (R-HA-25, R-HA-30; schema v2): the guard's flap-damping and role-limit parameters; nil when absent (the defaults).
@@ -302,7 +302,7 @@ type Ha struct {
 	Overlay *LinkOverlay `json:"overlay,omitempty"`
 }
 
-// HaLink is ha.link (Q-HA-9): Mode is "v4" (the default, today's behaviour) or "linklocal"; Kind "dedicated" or "vlan" (Vlan then set).
+// HaLink is ha.link (Q-HA-9): Mode is always "linklocal" (Q-HA-22: the v4 mode is gone); Kind "dedicated" or "vlan" (Vlan then set).
 type HaLink struct {
 	Mode                string   `json:"mode"`
 	Kind                string   `json:"kind,omitempty"`

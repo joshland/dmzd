@@ -503,8 +503,11 @@ const guardUnit = "dmz-ha-guard.service"
 // again afterwards (the guard's control-socket hand-over stays open, docs/design/ha-linklocal.md). The code compare stays with the operator.
 func (b *boot) linkpair(do bool) result {
 	m := b.m
-	if m == nil || m.Ha == nil || !m.Ha.LinkLocal() || b.role == "standalone" {
-		return result{state: stOK, detail: "no link-local HA: nothing to pair"}
+	if m == nil || m.Ha == nil || b.role == "standalone" {
+		return result{state: stOK, detail: "no HA: nothing to pair"}
+	}
+	if m.Ha.SyncKeyFile == "" { // the hello is signed with the sync key (Q-HA-9); a pair that names none cannot pair yet (decision Q-HA-26)
+		return result{state: stOK, detail: "skipped: gateway.yml names no ha.sync_key_file, which signs the pairing hello (Q-HA-26); add it, bootstrap again, then run dmzctl ha pair"}
 	}
 	if pairing.EffectivePin(m.Ha.PeerKey, pairing.LoadPin(b.c.RP(paths.HAPeerPin))) != "" {
 		return result{state: stOK, detail: "the peer's key is pinned"}

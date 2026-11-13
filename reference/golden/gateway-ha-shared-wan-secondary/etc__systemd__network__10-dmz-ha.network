@@ -5,7 +5,7 @@ Name=ha0
 [Network]
 Address=192.168.255.2/30
 ConfigureWithoutCarrier=yes
-LinkLocalAddressing=no
+LinkLocalAddressing=ipv6
 IPv6AcceptRA=no
 
 [Link]

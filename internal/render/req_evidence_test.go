@@ -29,7 +29,7 @@ func TestSEC_RSEC8_HAPeerReachesOnlyWhatHANeeds(t *testing.T) {
 			if i := strings.Index(l, " comment "); i >= 0 {
 				l = l[:i]
 			}
-			if l = strings.TrimSpace(l); strings.HasPrefix(l, `iifname "ha0"`) && strings.HasSuffix(l, "accept") {
+			if l = strings.TrimSpace(l); strings.HasPrefix(l, `iifname "ha0" ip saddr `) && strings.HasSuffix(l, "accept") { // the link-local rules (Q-HA-22) are ip6 saddr and tested apart
 				got = append(got, l)
 			}
 		}
