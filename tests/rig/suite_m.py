@@ -333,11 +333,15 @@ def m_doctor(ctx):
     if n not in DUTS:
         return
     rc, out = ctx.dut.dmzctl(["doctor", "--json"])
+    why = ""
     try:
-        code = json.loads(out).get("exit")
+        doc = json.loads(out)
+        code = doc.get("exit")
+        bad = [f"{f.get('check')}: {str(f.get('text'))[:90]}" for f in (doc.get("findings") or doc.get("checks") or []) if isinstance(f, dict) and f.get("level") in ("defect", "error")]
+        why = "; " + " | ".join(bad[:4]) if bad else ""
     except ValueError:
         code = None
-    t.rec(f"M.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on {n}: exit {code} (0 and 1 are fine, 2 is a defect)")
+    t.rec(f"M.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on {n}: exit {code} (0 and 1 are fine, 2 is a defect){why}")
 
 
 def m_harness(ctx):
