@@ -1396,9 +1396,9 @@ def n12_end(ctx):
 
 
 def n13_on(ctx):
-    """Both nodes: the guard runs with the Kea takeover gate switched on (DMZ_KEA_GATE=default), then only UDP 51910 is cut in both directions on the HA link."""
+    """Both nodes: the guard runs with the Kea gate at its shipped default (off; no correct hold/release pair is proven, 1.35.4), then only UDP 51910 is cut in both directions on the HA link."""
     t, me = ctx.t, ctx.node
-    L.sh(f"mkdir -p {os.path.dirname(N13_DROPIN)}; printf '[Service]\\nEnvironment=DMZ_KEA_GATE=default\\n' > {N13_DROPIN}; systemctl daemon-reload; systemctl restart {W.GUARD}")
+    L.sh(f"mkdir -p {os.path.dirname(N13_DROPIN)}; printf '[Service]\\nEnvironment=DMZ_KEA_GATE=off\\n' > {N13_DROPIN}; systemctl daemon-reload; systemctl restart {W.GUARD}")
     ok = L.eventually(lambda: W.svc(W.GUARD), within=60, every=3)
     L.sh("nft -f -", input=N13_NFT % (N13_PORT, N13_PORT) + "\n")
     t.rec("N13.cut", "PASS" if ok else "FAIL", f"Q-HA-14 {me}: guard restarted with the gate on, udp {N13_PORT} cut (only that port; the heartbeat paths stay up)={bool(ok)}")
