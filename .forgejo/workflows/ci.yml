@@ -24,7 +24,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: gofmt, vet, staticcheck, tests with -race
         run: packaging/ci/regress.sh check
@@ -38,7 +38,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: the Terraform provider (vet, tests)
         run: packaging/ci/regress.sh provider
@@ -52,7 +52,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: generated files are current (docs/TEST-MAP.md, the rig workflows)
         run: packaging/ci/regress.sh freshness
@@ -66,7 +66,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # tests/test_rig_dmzd.py and two tests of tests/test_rig_suite.py need a built dmzctl under /var/lib/dmz-rig and the formula's `dmz` module;
       # a clean container has neither (they fail the same way on a clean checkout), so regress.sh skips exactly those, with the reason in the script.
@@ -85,7 +85,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: the validators of the rendered files, over every golden example
         run: packaging/ci/regress.sh validators
@@ -101,7 +101,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Go fuzz targets, one minute each
         run: packaging/ci/regress.sh fuzz
@@ -122,7 +122,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: the netns tier (rendered ruleset probed in namespaces)
         run: packaging/ci/regress.sh netns
@@ -138,7 +138,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: govulncheck (report only)
         run: packaging/ci/regress.sh vuln

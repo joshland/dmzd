@@ -208,6 +208,38 @@ class Build(unittest.TestCase):
             self.assertEqual(B.main(["fetch", "--url", f"file://{out}", "--out", f"{tmp}/o2", "--bin-dir", f"{tmp}/usr"]), 0)
             self.assertTrue(os.path.exists(f"{tmp}/o2/COMMIT"))
 
+    def test_hook_goes_to_usr_lib_dmz_beside_bin(self):
+        # R-DNSN-13: Kea's run_script starts /usr/lib/dmz/kea-leaselink directly, so the rig installs the Zig hook there, not in /usr/bin
+        with tempfile.TemporaryDirectory() as tmp:
+            self.make_bins(f"{tmp}/b", ["dmzd", "kea-leaselink"])
+            out = f"{tmp}/dmzd.tgz"
+            B.make_tarball(out, f"{tmp}/b", list(B.CMDS) + [B.HOOK], "1.37.0+abc", "abc" * 13 + "a")
+            with open(out, "rb") as fh:
+                data = fh.read()
+            os.makedirs(f"{tmp}/usr/bin")
+            B.unpack_and_install(data, f"{tmp}/o", f"{tmp}/usr/bin")
+            self.assertEqual(os.stat(f"{tmp}/usr/lib/dmz/kea-leaselink").st_mode & 0o777, 0o755)
+            self.assertFalse(os.path.exists(f"{tmp}/usr/bin/kea-leaselink"))
+            self.assertTrue(os.path.exists(f"{tmp}/usr/bin/dmzd"))
+
+    def test_hook_build_failure_fails_the_build_without_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/src/hook/kea-leaselink")
+            os.makedirs(f"{tmp}/bin")
+            real_zig, real_run = B.ensure_zig, B.run
+            B.ensure_zig = lambda: "/usr/bin/zig"
+
+            def failing(cmd, **kw):
+                raise B.BuildError("zig build failed (rc 1): boom")
+            B.run = failing
+            try:
+                with self.assertRaises(B.BuildError) as cm:
+                    B.build_hook(f"{tmp}/src", f"{tmp}/bin", {}, tmp)
+            finally:
+                B.ensure_zig, B.run = real_zig, real_run
+            self.assertIn("no fallback", str(cm.exception))
+            self.assertFalse(os.path.exists(f"{tmp}/bin/kea-leaselink"))
+
     def test_clone_token_in_header_not_argv_and_redacted(self):
         env = B.git_env("s3cret")
         self.assertEqual((env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]), ("http.extraHeader", "Authorization: token s3cret"))

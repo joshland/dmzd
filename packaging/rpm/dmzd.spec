@@ -4,6 +4,7 @@
 # The Requires lines come from packaging/deps.tsv through gen-metadata.py. No BuildRequires on golang: go.mod needs a newer Go than the
 # distributions ship; the build container installs the official toolchain.
 # dmzctl and dmz-mcp are in the dmzd-tools subpackage (Q-PKG-4, option A); dmzd requires it.
+%bcond_without hook
 %global debug_package %{nil}
 %global _missing_build_ids_terminate_build 0
 %{!?dmz_version:%global dmz_version %(grep '^var Version' internal/version/version.go | cut -d'"' -f2)}
@@ -50,12 +51,22 @@ for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-
   go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=%{version}" -o %{_builddir}/dmzd-bin/$p ./cmd/$p
 done
 
+# The Kea hook (Zig, R-DNSN-13): Kea's run_script starts /usr/lib/dmz/kea-leaselink directly, so the package ships it and a build without zig fails.
+# `rpmbuild --without hook` builds the exception package for a platform without Zig (docs/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
+%if %{with hook}
+command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be built (rpmbuild --without hook, docs/DEPS.md)" >&2; exit 1; }
+(cd hook/kea-leaselink && zig build -Doptimize=ReleaseSafe --prefix %{_builddir}/dmzd-hookout)
+%endif
+
 %install
 install -d %{buildroot}%{_bindir} %{buildroot}/etc/dmz %{buildroot}/usr/lib/dmz/ha %{buildroot}/var/lib/dmz
 install -d -m700 %{buildroot}/etc/dmz/ha %{buildroot}/etc/dmz/he %{buildroot}/etc/dmz/peer %{buildroot}/etc/dmz/ospf
 for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do
   install -m755 %{_builddir}/dmzd-bin/$b %{buildroot}%{_bindir}/
 done
+%if %{with hook}
+install -Dm755 %{_builddir}/dmzd-hookout/bin/kea-leaselink %{buildroot}/usr/lib/dmz/kea-leaselink
+%endif
 install -Dm644 packaging/arch/dmzd.tmpfiles %{buildroot}%{_tmpfilesdir}/dmzd.conf
 # dmzd-tools: no service, no root-only files
 install -d %{buildroot}%{_datadir}/dmzd-tools/skills
@@ -71,6 +82,9 @@ cp -a skills/dmzd-gateway %{buildroot}%{_datadir}/dmzd-tools/skills/
 %{_bindir}/dmz-vpn
 %{_bindir}/dmz-ha-guard
 %{_bindir}/dmzd-witness
+%if %{with hook}
+%attr(0755,root,root) /usr/lib/dmz/kea-leaselink
+%endif
 %dir /etc/dmz
 %dir %attr(0700,root,root) /etc/dmz/ha
 %dir %attr(0700,root,root) /etc/dmz/he

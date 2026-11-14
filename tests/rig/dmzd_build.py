@@ -28,6 +28,8 @@ REPO = "https://git.ashbyte.com/Firewallers/dmzd.git"
 MODULE = "git.ashbyte.com/Firewallers/dmzd"
 GO_JSON = "https://go.dev/dl/?mode=json&include=all"
 GO_TGZ = "https://go.dev/dl/{name}"
+HOOK = "kea-leaselink"      # the Zig Kea hook (hook/kea-leaselink): installed to /usr/lib/dmz, not /usr/bin
+HOOK_DIR_REL = os.path.join("lib", "dmz")
 CMDS = ("dmzd", "dmzctl", "dmz-client", "dmz-setup", "dmz-vpn", "dmz-ha-guard", "dmzd-witness")
 REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 VER_RE = re.compile(r"^[0-9]+(\.[0-9]+){1,2}$")
@@ -240,6 +242,37 @@ def clone(repo, ref, src, token=None):
     raise BuildError(f"ref {ref} not found in {repo}")
 
 
+def ensure_zig():
+    """The path of `zig`: on PATH, else installed with pacman (the rig's Arch hosts; sudo when not root). BuildError when there is none."""
+    zig = shutil.which("zig")
+    if zig:
+        return zig
+    print("dmzd_build: zig is missing: pacman -S --needed zig", flush=True)
+    pre = [] if os.geteuid() == 0 else ["sudo", "-n"]
+    run(pre + ["pacman", "-S", "--noconfirm", "--needed", "zig"], timeout=900)
+    zig = shutil.which("zig")
+    if not zig:
+        raise BuildError("zig is not installed and pacman did not provide it: the Kea hook cannot be built")
+    return zig
+
+
+def build_hook(src, binout, env, cache):
+    """zig build -Doptimize=ReleaseSafe in hook/kea-leaselink; the binary is copied to binout/kea-leaselink. Any failure is a BuildError."""
+    zig = ensure_zig()
+    prefix = os.path.join(cache, "hook-out")
+    shutil.rmtree(prefix, ignore_errors=True)
+    zenv = dict(env, ZIG_GLOBAL_CACHE_DIR=os.path.join(cache, "zig-global"), ZIG_LOCAL_CACHE_DIR=os.path.join(cache, "zig-local"))
+    print("dmzd_build: zig build hook/kea-leaselink", flush=True)
+    try:
+        run([zig, "build", "-Doptimize=ReleaseSafe", "--prefix", prefix], cwd=os.path.join(src, "hook", "kea-leaselink"), env=zenv, timeout=1800)
+    except BuildError as e:
+        raise BuildError(f"the Kea hook did not build (there is no fallback): {e}") from e
+    built = os.path.join(prefix, "bin", HOOK)
+    if not os.path.isfile(built):
+        raise BuildError(f"zig build left no {built}")
+    shutil.copyfile(built, os.path.join(binout, HOOK))
+
+
 def build(ref, out, repo=REPO, go_version=None, cache=None):
     check_ref(ref)
     check_repo(repo)
@@ -276,6 +309,11 @@ def build(ref, out, repo=REPO, go_version=None, cache=None):
             names.append("terraform-provider-dmz")
         except Exception as e:  # noqa: BLE001
             print(f"dmzd_build: WARNING: the provider was not built: {e}", flush=True)
+    # the Kea hook (Zig, R-DNSN-13): Kea's run_script entry starts /usr/lib/dmz/kea-leaselink directly and nothing falls back, so a hook that does not build
+    # FAILS the build (Q-DNS-10, owner 2026-11-14); a ref from before the hook existed has no hook/ directory and builds as before
+    if os.path.isdir(os.path.join(src, "hook", "kea-leaselink")):
+        build_hook(src, binout, env, cache)
+        names.append(HOOK)
     units = [p for p in (os.path.join(src, "packaging", "arch", "dmzd.service"),) if os.path.isfile(p)]
     packed = make_tarball(out, binout, names, f"{version}+{commit[:12]}", commit, units)
     print(f"dmzd_build: {out}: {', '.join(packed)}; version {version}+{commit[:12]}, commit {commit}", flush=True)
@@ -295,8 +333,10 @@ def download(url, tries=5, timeout=60, pause=5):
     raise BuildError(f"cannot download {url}: {last}")
 
 
-def unpack_and_install(data, out, bin_dir="/usr/bin"):
-    """Unpack the tarball into out (out/bin/..., out/VERSION, out/COMMIT) and copy the binaries to bin_dir with mode 0755."""
+def unpack_and_install(data, out, bin_dir="/usr/bin", hook_dir=None):
+    """Unpack the tarball into out (out/bin/..., out/VERSION, out/COMMIT) and copy the binaries to bin_dir with mode 0755; the Kea hook goes to hook_dir
+    (default: lib/dmz beside bin_dir, /usr/lib/dmz for /usr/bin)."""
+    hook_dir = hook_dir or os.path.join(os.path.dirname(bin_dir.rstrip("/")), HOOK_DIR_REL)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
@@ -307,10 +347,12 @@ def unpack_and_install(data, out, bin_dir="/usr/bin"):
     for n in names:
         src = os.path.join(out, "bin", n)
         os.chmod(src, 0o755)
-        tmp = os.path.join(bin_dir, f".{n}.new")
+        dest = hook_dir if n == HOOK else bin_dir
+        os.makedirs(dest, exist_ok=True)
+        tmp = os.path.join(dest, f".{n}.new")
         shutil.copyfile(src, tmp)
         os.chmod(tmp, 0o755)
-        os.replace(tmp, os.path.join(bin_dir, n))           # replaces a running binary safely
+        os.replace(tmp, os.path.join(dest, n))           # replaces a running binary safely
     meta = []
     for f in ("VERSION", "COMMIT"):
         with open(os.path.join(out, f)) as fh:
@@ -318,10 +360,10 @@ def unpack_and_install(data, out, bin_dir="/usr/bin"):
     return names, meta[0], meta[1]
 
 
-def fetch(url, out, bin_dir="/usr/bin"):
+def fetch(url, out, bin_dir="/usr/bin", hook_dir=None):
     if not re.match(r"^(https?|file)://[A-Za-z0-9._:/-]+$", url):
         raise BuildError(f"url {url!r}: odd characters")
-    names, version, commit = unpack_and_install(download(url), out, bin_dir)
+    names, version, commit = unpack_and_install(download(url), out, bin_dir, hook_dir)
     print(f"dmzd_build: installed {', '.join(names)} to {bin_dir}; version {version}, commit {commit}", flush=True)
     return 0
 
@@ -339,11 +381,12 @@ def main(argv=None):
     f.add_argument("--url", required=True)
     f.add_argument("--out", required=True)
     f.add_argument("--bin-dir", default="/usr/bin")
+    f.add_argument("--hook-dir", default=None, help="where kea-leaselink goes (default /usr/lib/dmz beside --bin-dir)")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
             return build(a.ref, a.out, a.repo, a.go_version, a.cache)
-        return fetch(a.url, a.out, a.bin_dir)
+        return fetch(a.url, a.out, a.bin_dir, a.hook_dir)
     except (BuildError, OSError, tarfile.TarError, subprocess.TimeoutExpired) as ex:
         print(f"dmzd_build: FAILED: {ex}", file=sys.stderr, flush=True)
         return 1

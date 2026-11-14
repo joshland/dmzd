@@ -12,7 +12,7 @@ jobs:
       - name: make check, in the Arch image the package is built in
         run: |
           docker run --rm -v "$PWD:/src" -w /src archlinux:base-20261101.0.620205 sh -c '
-            pacman -Syu --noconfirm --needed base-devel go git >/dev/null &&
+            pacman -Syu --noconfirm --needed base-devel go zig git >/dev/null &&
             git config --global --add safe.directory /src &&
             make check && make check-provider'
 

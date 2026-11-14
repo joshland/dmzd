@@ -3,7 +3,7 @@
 #   docker build -f packaging/docker/Dockerfile.arch -t dmzd-pkg-arch .
 #   docker run --rm -v "$PWD/dist/arch:/out" dmzd-pkg-arch
 FROM archlinux:latest
-RUN pacman -Syu --noconfirm --needed base-devel go git python && useradd -m builder
+RUN pacman -Syu --noconfirm --needed base-devel go zig git python && useradd -m builder
 COPY . /src
 RUN chown -R builder /src
 USER builder

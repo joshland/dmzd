@@ -21,3 +21,4 @@ __pycache__/
 /zig-ref/
 .zig-cache/
 zig-out/
+.zig-out-hook/
