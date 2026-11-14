@@ -1,9 +1,9 @@
 ---
 id: Q-DNS-10
 title: "Lease throughput and lease-name lag under a DHCP storm: how Kea tells the names daemon"
-status: open
+status: decided
 raised: 2026-11-14
-decided:
+decided: 2026-11-14
 decider: owner
 blocks: []
 spec: [docs/spec/dns-names.md R-DNSN-4, R-DNSN-7, R-DNSN-11; docs/contracts/lease-event.md]
@@ -90,10 +90,15 @@ limit from the debounce rule (about duration / MaxWait plus the number of stalls
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-14: "original leaselinkd code included a zig-based hook exactly because of this. if we're going to depend upon the hook, we need to integrate the zig hook into this. We could use C as well, but the zig hook is already written, and it just needs an update for API rather than novel development. Leaselinkd was originally designed for rapid acceptance of kea leases via the hook bin, and the leaselinkd itself was a highspeed service designed to accept any rate of input."
+
+So the fork-per-event Go child (`sh` then `dmzd dns-hook`) is replaced by the Zig `kea-leaselink` hook binary of the leaselinkd repository (branch `dmz-leased`, `src/kea_hook/main.zig`), updated to dmzd's event API. The hook stays the fast path; the names daemon must accept events at any rate (its intake, ledger and debounce are measured against that, K2).
 
 ## Actions
 
-- [ ] Owner chooses A, B, C or D (or "measure first" as recommended).
+- [x] Owner chose the Zig hook (a variant of A that changes the child, not the transport).
+- [ ] Get the source: the leaselinkd repository is not on this machine and not on the forge under Firewallers (404 for the auditor token); the owner names where it is (branch `dmz-leased`, `src/kea_hook/main.zig`, `src/core/`, `build.zig`, Zig 0.17.0).
+- [ ] Update the hook to the current event API (docs/contracts/lease-event.md, `internal/dnsnames/hook.go` `HookEvents`/`SendHook`: the same JSON over the unix socket), vendor it under `hook/` or build it as a package (docs/DEPS.md row: Zig as a build dependency; PKGBUILD `makedepends`), install it at the path `leased.go` renders (`/usr/share/kea/scripts/kea-leaselink`), keep `dmzd dns-hook` as the fallback until the rig proves the Zig hook (K2 rate and lag).
+- [ ] Measure with phase K: K2 with the Zig hook against the Go child (the numbers go in docs/TESTING.md known limits); the daemon-side intake rate is also measured.
 - [ ] If measure first: add K2.nohook, K2.nohook-ha, the fork census, K3 push timing and the rate sweep to tests/rig/suite_k.py and docs/TESTING.md, and run them on the rig.
 - [ ] If B: amend R-DNSN-4, R-DNSN-7, R-DNSN-11 and docs/contracts/lease-event.md, retire the hook script and the `run_script` entry (goldens change: Q-DNS-10 DEVIATIONS and GOLDEN-CHANGES rows).

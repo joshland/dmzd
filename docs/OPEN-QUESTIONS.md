@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-DNS-10](decision/Q-DNS-10.md) | Open | Lease throughput and lease-name lag under a DHCP storm: how does Kea tell the names daemon (fork per event, follow the lease file, or document the limit)? | Owner: choose A to D; recommendation is to measure first (phase K additions), then B or D. |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-14 | [Q-DNS-10](decision/Q-DNS-10.md) | Lease throughput and lease-name lag under a DHCP storm: how does Kea tell the names daemon? | The Zig `kea-leaselink` hook of leaselinkd (branch `dmz-leased`) replaces the Go child, updated to dmzd's event API (owner: "if we're going to depend upon the hook, we need to integrate the zig hook into this"). Needs the source location. |
 | 2026-11-13 | [Q-DHCP-2](decision/Q-DHCP-2.md) | Remote (relayed) subnets: how does a DUT get a Kea subnet for a relay it has no interface on? | Option A: a schema 2 `lan[].dhcp.relay_subnets` key (owner: "q-dhcp-2: option a"). Built (1.36.0): R-DHCP-10 to R-DHCP-12, R-CFG-52, R-VAL-442; phase K runs the relayed storm (K9, not yet run on the rig). |
 | 2026-11-13 | [Q-HA-27](decision/Q-HA-27.md) | A schema 2 HA pair without ha.sync_key_file: require it or default it? | Option B: required in every schema 2 pair (R-VAL-441); no default path. The three VIP reference examples now name it. |
 | 2026-11-13 | [Q-HA-26](decision/Q-HA-26.md) | Does the key ha.link.mode survive now that v4 is gone? | Option B: the key is removed and refused ("this key is gone"), in a release of its own after the rig configs and docs stop writing it. |
