@@ -116,3 +116,7 @@ before dispatching, and do not start one until it has finished. A run takes abou
 
 The real Hurricane Electric tunnels (the `.he` scenario, phase M) are not in the repository: `tests/rig/he.json` and `HE_SA` in `tests/rig/mesh.py`
 hold documentation addresses. Set the Forgejo variables `DMZ_RIG_HE` and `DMZ_RIG_HE_SA` (JSON objects with the same keys) for real runs.
+
+## Phases that use both rigs (learned 2026-11-14)
+
+The concurrency groups (`rig`, `rig-sa`) do not know which nodes a phase touches. The mesh (`rig-mesh-suite.yml`, phase M), cross-rig (`rig-xrig-suite.yml`), failover (`rig-failover-suite.yml`), performance and a soak that names both pairs use **sa-a, sa-b, sa-cli and sa-isp** under group `rig`. Never run any of them beside a `rig-sa-suite.yml` run: run 296 (mesh) and run 297 (rig-sa W L) overlapped and both failed for it (`barrier timed out, missing ['sa-b']`, W.SW0 macvlan). `ci_run.py dispatch` refuses the second direction only (rig dispatch while rig-sa is busy), not rig-sa dispatch while a mesh run is active. Check `ci_run.py state` of the other group first.
