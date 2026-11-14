@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-DHCP-2](decision/Q-DHCP-2.md) | open | Remote (relayed) subnets: how does a DUT get a Kea subnet for a relay it has no interface on? | Owner picks A (schema 2 `lan[].dhcp.relay_subnets`, recommended), B (harness-only Kea patch) or C (broadcast storms only); raised for the DHCP/DNS storm simulator (phase K). |
 
 ## Work lists that are not decisions
 
