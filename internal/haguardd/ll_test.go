@@ -98,7 +98,7 @@ func TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive(t *testing.T) {
 	var st []ha.LLState
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if st = s.Probe(); len(st) == 2 && st[0].Up {
+		if st = s.Probe(); len(st) == 2 && st[0].Up && st[1].Reason != "socket not open yet" { // lan0's own reason arrives on its own goroutine (CI run 320 read it too early)
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
