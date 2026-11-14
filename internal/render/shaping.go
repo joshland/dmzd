@@ -101,7 +101,7 @@ esac
 }
 
 func shapingUnitText(m *model.Model) string {
-	dev := "sys-subsystem-net-devices-" + m.ShapedInterface() + ".device"
+	dev := "sys-subsystem-net-devices-" + unitEsc(m.ShapedInterface()) + ".device"
 	return strings.Join([]string{"# dmzd.", "[Unit]",
 		"Description=dmz WAN shaping (CAKE)",
 		"After=systemd-networkd.service " + dev,

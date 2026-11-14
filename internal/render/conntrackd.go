@@ -136,7 +136,7 @@ func renderConntrackd(m *model.Model, p *plan.Plan) {
 	p.AddPackage("conntrack-tools")
 	p.Own(ctConf, ctDropin)
 	p.AddFile(ctConf, ctConfText(m), plan.Component("ha"), plan.Notify("restart conntrackd"))
-	p.AddFile(ctDropin, "[Service]\nExecStart=\nExecStart=/usr/bin/conntrackd -C "+ctConf+"\n",
+	p.AddFile(ctDropin, conntrackdDropinText(m),
 		plan.Component("ha"), plan.Notify("daemon-reload", "restart conntrackd"))
 	p.AddService("conntrackd.service", "ha", true, "started")
 }

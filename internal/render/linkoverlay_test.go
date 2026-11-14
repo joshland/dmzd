@@ -103,3 +103,72 @@ func TestLinkOverlay_QHA9_NotCreatedUnpinned(t *testing.T) {
 		t.Errorf("rules:\n%s", nft)
 	}
 }
+
+// noBareSpecifier fails when a unit text has a `%` that is not part of `%%` (systemd would read it as a specifier: report-13).
+func noBareSpecifier(t *testing.T, name, text string) {
+	t.Helper()
+	for _, l := range strings.Split(text, "\n") {
+		if strings.HasPrefix(l, "#") {
+			continue
+		}
+		if strings.Contains(strings.ReplaceAll(l, "%%", ""), "%") {
+			t.Errorf("%s: a bare %% in a unit line (systemd specifier): %s", name, l)
+		}
+	}
+}
+
+// TestUnitEsc_RSW43_Report13 is the central escape: the link-local zone id of the endpoint unit (`%ens20`, run 317: "Failed to resolve unit specifiers").
+func TestUnitEsc_RSW43_Report13(t *testing.T) {
+	for in, want := range map[string]string{"plain": "plain", "fe80::1%ens20": "fe80::1%%ens20", "%%": "%%%%"} {
+		if got := unitEsc(in); got != want {
+			t.Errorf("unitEsc(%q) = %q, want %q", in, got, want)
+		}
+	}
+	m := llModel(t, "primary", "")
+	activate(m)
+	text := Render(m).File(linkOverlayUnit).Content
+	if !strings.Contains(text, "endpoint [fe80::2%%ha0]:51910") {
+		t.Errorf("the zone id must be written %%%% in the unit:\n%s", text)
+	}
+	noBareSpecifier(t, "endpoint unit", text)
+}
+
+// TestOverlayUnits_RSW43_Report13: Kea and conntrackd, which bind the inner address of wgha0, are ordered after the overlay, wait (bounded) for the address and
+// restart on failure; an unpaired pair renders neither drop-in change.
+func TestOverlayUnits_RSW43_Report13(t *testing.T) {
+	for _, role := range []string{"primary", "secondary"} {
+		m := llModel(t, role, "")
+		activate(m)
+		p := Render(m)
+		self := m.Ha.Overlay.Self.String()
+		kea := p.File(keaOverlayDropin)
+		if kea == nil {
+			t.Fatalf("%s: no Kea drop-in", role)
+		}
+		ct := p.File(ctDropin)
+		for name, text := range map[string]string{"kea": kea.Content, "conntrackd": ct.Content} {
+			for _, want := range []string{"After=systemd-networkd.service dmz-ha-overlay-endpoint.service", "Wants=dmz-ha-overlay-endpoint.service",
+				"ExecStartPre=/bin/sh -c 'for i in $(seq 120); do ip -6 -o addr show dev wgha0 to " + self + "/128", "Restart=on-failure", "RestartSec=5", "StartLimitIntervalSec=0"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("%s/%s drop-in lacks %q:\n%s", role, name, want, text)
+				}
+			}
+			noBareSpecifier(t, name, text)
+		}
+		if !strings.Contains(ct.Content, "ExecStart=\nExecStart=/usr/bin/conntrackd") || !strings.Contains(strings.Join(kea.Notify, ","), "daemon-reload") {
+			t.Errorf("%s: conntrackd drop-in lost its ExecStart or kea drop-in does not notify daemon-reload:\n%s", role, ct.Content)
+		}
+		found := false
+		for _, g := range p.OwnedGlobs {
+			found = found || g == keaOverlayDropin
+		}
+		if !found {
+			t.Errorf("%s: the Kea drop-in is not owned", role)
+		}
+	}
+	m := llModel(t, "primary", "") // unpaired: nothing new
+	p := Render(m)
+	if p.File(keaOverlayDropin) != nil || strings.Contains(p.File(ctDropin).Content, "After=") {
+		t.Error("an unpaired pair must render no overlay ordering")
+	}
+}

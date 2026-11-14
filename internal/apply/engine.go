@@ -24,13 +24,14 @@ type Engine struct {
 	// LockHeld says the caller (the Manager) already holds the apply lock (R-APPLY-54); the engine then does not take it.
 	LockHeld bool
 
-	in       Input
-	report   Report
-	notified map[string]bool
-	vpnPend  []string
-	secret   string
-	stale    []string
-	dropped  bool // R-APPLY-15 dropped at least one device
+	in             Input
+	report         Report
+	notified       map[string]bool
+	vpnPend        []string
+	secret         string
+	stale          []string
+	dropped        bool // R-APPLY-15 dropped at least one device
+	overlayDropped bool // report-13: the link-local overlay device was deleted (networkd recreates it)
 
 	sysctlRestore, sysctlLater []string // Q-CFG-4 step 6
 }

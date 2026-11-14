@@ -7,7 +7,7 @@ Wants=systemd-networkd.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'for i in $(seq 60); do ip link show dev wgha0 >/dev/null 2>&1 && break; sleep 0.5; done; exec wg set wgha0 peer AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE= endpoint [fe80::2%ha0]:51910'
+ExecStart=/bin/sh -c 'for i in $(seq 60); do ip link show dev wgha0 >/dev/null 2>&1 && break; sleep 0.5; done; exec wg set wgha0 peer AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE= endpoint [fe80::2%%ha0]:51910'
 
 [Install]
 WantedBy=multi-user.target
