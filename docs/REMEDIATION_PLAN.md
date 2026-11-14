@@ -292,3 +292,9 @@ Open, in order of cheapness:
 8. Not a product bug (owner, 2026-11-11): the sa-a and sa-isp boots with no kernel modules (`cannot create wan0`, no conntrack table) were a system-update problem (a kernel package
    upgraded under a running or half-updated node), so no bug report. The one soft lockup on sa-a (`napi/s2s-rig2-0`, WireGuard mesh, probably the perf run 191) is unexplained and not pursued. The
    stage-6 correction in docs/STATUS-2026-11-10.md is left as it is: nobody has evidence either way.
+
+## Status block, 2026-11-13 evening (build 89bb12a, 1.35.4; details in [summaries/2026-11-13-1940.md](summaries/2026-11-13-1940.md))
+
+Proved on the rig: S-1, S-3, S-4 (L2 pairing, run 199), S-6, S-9, A-1, the Phase 0 items and S-2 (phase T, run 281: 90 pass), plus the VIP guard on a rig pair (N12 passed in run 289, N 227 pass).
+Built, unit-tested only: A-4a, A-4b, A-7, S-12, A-3 (N11 not run), A-4c (CI job red, allowed to fail), A-4d (one suite), A-5 (pre-pass open), F-1 shaping (SHP blocks never run), doctor MTU (R-DOC-6 no block), Q-HA-28 inner addresses (R-SW-43 "built, gap").
+Not proved: the shared-WAN pivot fix (faeb2da, local), Kea gate hold/release (N13 fails; gate is opt-in, 1.35.4), cross-rig X (run 293 shows `X.HA.soft.rw.outage` 151 s). Not started: F-2, F-4, F-6..F-13.

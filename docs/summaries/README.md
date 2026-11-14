@@ -1,0 +1,19 @@
+# Development summaries
+
+A short report on where development stands, written about every **four hours of active work** (owner request, 2026-11-13) and at the end of a work session.
+One file per report: `YYYY-MM-DD-HHMM.md` (local time of the machine the work runs on). Newest last in the table below.
+
+Each report has the same sections, so two reports can be compared:
+
+1. **Built** since the last report (commits, version, requirement ids).
+2. **Proved on the rig** (run numbers, pass and fail counts, build commit) and **unit-tested only**. The two are never merged: a requirement is not "verified" until a named test, rig block or golden covers it.
+3. **Failing or unexplained** (what fails, what is known, what is not).
+4. **Decisions** made or waiting for the owner.
+5. **Pushes** used (budget), CI state.
+6. **Next** (in order).
+
+The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps the per-item status table; a summary says what changed in it.
+
+| Report | Version | Build on the rig |
+|---|---|---|
+| [2026-11-13-1940](2026-11-13-1940.md) | 1.35.5 (local), 1.35.4 pushed | 89bb12a |
