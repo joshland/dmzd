@@ -206,6 +206,7 @@ func keaBuild(m *model.Model) jobj {
 
 // renderKea implements R-DHCP-2 (nothing served: remove the config, stop the service) and R-DHCP-3.
 func renderKea(m *model.Model, p *plan.Plan) {
+	keaOverlayDropinFile(m, p) // R-SW-43, report-13
 	if len(m.DhcpLans()) == 0 {
 		p.Own(keaConf)
 		p.AddService("kea-dhcp4.service", "dhcp", false, "stopped")

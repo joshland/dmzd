@@ -232,12 +232,12 @@ func sysctlNicTune(m *model.Model, p *plan.Plan) {
 	u := []string{"# dmzd.", "[Unit]",
 		"Description=dmz NIC tuning (queues, UDP GRO forwarding)",
 		"Before=network.target",
-		"After=" + strings.Join(units, " "),
-		"Wants=" + strings.Join(units, " "),
+		"After=" + unitEsc(strings.Join(units, " ")),
+		"Wants=" + unitEsc(strings.Join(units, " ")),
 		"", "[Service]", "Type=oneshot", "RemainAfterExit=yes",
 		"NoNewPrivileges=yes", "ProtectHome=yes", "RestrictSUIDSGID=yes", "LockPersonality=yes"}
 	for _, c := range cmds {
-		u = append(u, "ExecStart="+c)
+		u = append(u, "ExecStart="+unitEsc(c))
 	}
 	u = append(u, "", "[Install]", "WantedBy=multi-user.target")
 	p.AddFile("/etc/systemd/system/dmz-nic-tune.service", strings.Join(u, "\n"), plan.Component("network"),

@@ -6,6 +6,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
 // overlaySleep and overlayWait are the poll of the overlay link; tests replace the sleep.
@@ -30,6 +32,7 @@ func (e *Engine) overlayEndpointStep(ctx context.Context) {
 		}
 		overlaySleep(time.Second)
 	}
+	e.overlayAddressStep(ctx, o)
 	want := o.Endpoint()
 	r := e.run(ctx, "wg", "show", o.Iface, "endpoints")
 	for _, l := range strings.Split(r.Stdout, "\n") {
@@ -56,4 +59,30 @@ func sameEndpoint(a, b string) bool {
 		return s
 	}
 	return strip(a) == strip(b)
+}
+
+// overlayAddressStep (R-SW-43, report-13): Kea's HA listener and conntrackd bind the inner address of the overlay, so the services that follow in this apply
+// (dhcp, ha) must not start before networkd has put it on the device. It waits for the address, bounded like the link; and a device that this apply deleted
+// and networkd recreated drops the sockets bound to it, so Kea and conntrackd are restarted once it is back (the early try-restart of step 13 ran before it).
+func (e *Engine) overlayAddressStep(ctx context.Context, o *model.LinkOverlay) {
+	if !o.Self.IsValid() {
+		return
+	}
+	up := false
+	for waited := time.Duration(0); ; waited += time.Second {
+		r := e.run(ctx, "ip", "-6", "-o", "addr", "show", "dev", o.Iface, "to", o.Self.String()+"/128")
+		if r.OK() && strings.Contains(r.Stdout, o.Self.String()+"/") {
+			up = true
+			break
+		}
+		if waited >= overlayWait {
+			e.say("overlay %s has no address %s within %s: the units that bind it retry (Restart=on-failure)", o.Iface, o.Self, overlayWait)
+			break
+		}
+		overlaySleep(time.Second)
+	}
+	if up && e.overlayDropped {
+		e.run(ctx, "systemctl", "try-restart", "kea-dhcp4.service", "conntrackd.service")
+		e.report.change("try-restart of kea-dhcp4 and conntrackd after the recreated link %s", o.Iface)
+	}
 }

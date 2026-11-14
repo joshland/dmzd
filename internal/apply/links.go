@@ -226,6 +226,9 @@ func (e *Engine) virtualLinks(ctx context.Context) error {
 		e.dropped = true
 	}
 	for _, d := range drops {
+		if o := e.in.Extras.LinkOverlay; o.Active() && d.Name == o.Iface {
+			e.overlayDropped = true
+		}
 		if e.Opt.Check {
 			e.report.change("would delete %s (%s)", d.Name, d.Why)
 			continue
