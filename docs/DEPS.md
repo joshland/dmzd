@@ -11,3 +11,10 @@ The standard library first. A new module needs a row here: what, why, what the a
 | github.com/hashicorp/terraform-plugin-framework (module `terraform/`, not in the main go.mod) | the Terraform provider's protocol and schema types | the older SDKv2 (maintenance mode) or writing the plugin protocol by hand |
 
 The two tools are `tool` directives in go.mod and run as `go tool staticcheck` / `go tool govulncheck`; they are not linked into any binary.
+
+## Build and development tools outside Go
+
+| Tool | Why | Alternative considered |
+|---|---|---|
+| Zig 0.17 (`zig`; build dependency of `hook/kea-leaselink`, `makedepends` of the Arch package) | builds the Kea hook `kea-leaselink` (Q-DNS-10, R-DNSN-12): a small native binary that starts in about a millisecond, so Kea's fork per lease event stays cheap. Nothing at run time depends on Zig. `make check` does not require it and runs `zig build test` only when `zig` is installed. | C (needs a toolchain and libc headers; the owner's hook already exists in Zig); the Go child `dmzd dns-hook` (a Go runtime start per event, the cost Q-DNS-10 removes), kept as the fallback |
+| `zig-ref/` (git-ignored) | a local copy of the Zig **source** tree for reading the standard library while working on the hook. `tools/zig-ref.sh` downloads the latest release source tarball (sha256 checked against `https://ziglang.org/download/index.json`) and unpacks it, never running it. A development convenience only: not needed to build, test or package anything. | reading ziglang.org/documentation or the installed `/usr/lib/zig` |
