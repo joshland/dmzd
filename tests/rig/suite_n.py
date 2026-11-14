@@ -1411,7 +1411,8 @@ def n13_probe(ctx):
     servers, errs = [], []
     for i in range(8):
         try:
-            o = dhcpc.discover("ens19", dhcpc.random_mac(i + 200), hostname=f"n13h{i}", timeout=5)
+            with L.in_ns(NS):                                                          # cli1's LAN NIC lives in the client namespace (run 298: No such device)
+                o = dhcpc.discover("ens19", dhcpc.random_mac(i + 200), hostname=f"n13h{i}", timeout=5)
             servers.append(".".join(str(b) for b in o["options"].get(54, b"")))
         except Exception as ex:                                                        # noqa: BLE001  silence is a legal answer of the held node
             errs.append(f"{type(ex).__name__}: {ex}"[:80])
