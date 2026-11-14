@@ -1,0 +1,52 @@
+# R-DHCP-10 to R-DHCP-12 test data (Q-DHCP-2): two LAN zones, the first with three relay subnets (one with its own options), the second with one and a
+# shorter lease time. No reference example has relay_subnets (the reference/ tree is the owner's), so the output lives here.
+schema_version: 2
+hostname: fw-relay
+links:
+  - {name: trunk0, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:02"}}
+  - {name: v20, kind: vlan, parent: trunk0, id: 20}
+  - {name: v30, kind: vlan, parent: trunk0, id: 30}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.2/29
+  gateway: 203.0.113.1
+  dns: [9.9.9.9, 149.112.112.112]
+lan:
+  - name: office
+    link: v20
+    address: 10.20.0.1/24
+    domain: office.example.net
+    dhcp:
+      enabled: true
+      range: 10.20.0.100 - 10.20.0.199
+      relay_subnets:
+        - {subnet: 10.200.1.0/24, range: 10.200.1.10 - 10.200.1.250, via: 10.20.0.9}
+        - {subnet: 10.200.2.0/24, range: 10.200.2.100 - 10.200.2.200, via: 10.20.0.9, gateway: 10.200.2.254}
+        - subnet: 10.201.0.0/22
+          range: 10.201.0.10 - 10.201.3.200
+          via: 10.20.0.10
+          options:
+            dns_servers: [10.20.0.1, 10.20.0.53]
+            ntp_servers: [10.20.0.123]
+            domain: branch.example.net
+    dns: {enabled: true, register_leases: true}
+  - name: guest
+    link: v30
+    address: 10.30.0.1/24
+    to_local: [dhcp, icmp]
+    dhcp:
+      enabled: true
+      range: 10.30.0.100 - 10.30.0.199
+      lease_time: 1800
+      relay_subnets:
+        - {subnet: 10.210.5.0/24, range: 10.210.5.20 - 10.210.5.200, via: 10.30.0.7}
+    dns: {enabled: false}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+  zones:
+    - {from: office, to: guest, action: allow}
+    - {from: guest, to: office, action: deny}

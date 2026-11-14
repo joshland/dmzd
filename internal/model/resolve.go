@@ -214,6 +214,7 @@ func resolve(cfg dict) *Model {
 	if len(items(cfg, "routes")) > 0 {
 		m.Routes = resolveRoutes(cfg, lans)
 	}
+	m.Routes = append(m.Routes, relayRoutes(lans)...) // R-DHCP-11
 	m.Routing = resolveRouting(cfg, lans)
 	m.PD = resolvePD(cfg)
 	m.Doctor = resolveDoctor(cfg)
@@ -268,6 +269,9 @@ func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 	}
 	if ns, ok := get(d, "ntp_servers").([]any); ok {
 		dhcp.NtpServers = addrs4(ns)
+	}
+	for _, rv := range items(d, "relay_subnets") {
+		dhcp.RelaySubnets = append(dhcp.RelaySubnets, resolveRelay(rv.(dict)))
 	}
 	n := sub(l, "dns")
 	dns := Dns{

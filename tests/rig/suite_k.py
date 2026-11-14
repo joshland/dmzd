@@ -17,7 +17,7 @@ Fixture (as phase N; blocks are barriers, every node walks the whole list):
     K6  both nodes: RSS before and after (dmzd, kea, dnsdist, knot, the names unit's peak against R-DNSN-10), the pair converged, Kea HA still hot-standby
     K7  cli1 releases 60 % of the leases (DHCPRELEASE): those names go away within K_RELEASE_LIMIT s, a released first holder hands its name to the collision loser (R-DNSN-12)
     K8  the rest expire (lease time 180 s): the names are gone K_EXPIRE_SLACK s after the last expiry (R-DNSN-2 rule 2), on the VIP and in both tables
-    K9  the relayed storm (dhcp-helper or the giaddr emulation): SKIP until the DUT can serve relayed subnets (Q-DHCP-2, RELAY_SUPPORTED)
+    K9  the relayed storm (dhcp-helper on cli1, giaddr 10.200.N.1): the DUT serves rigcfg.k_pair's relay subnets and routes back via cli1 (Q-DHCP-2, R-DHCP-10, R-DHCP-11)
 
 Block ids: gate0 sw0 fixture apply sw1 haup clients settle dnsup k1-base k1-probe k2-storm k3-pair k4-dnsdist k5-verify k6-pair k7-release k7-pair k8-expire k8-pair k9-relay final.
 `only K: k1-base k2-storm k3-pair` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig: tests/test_rig_suite_k.py and tests/test_rig_dhcpstorm.py.
@@ -50,7 +50,7 @@ SA = rigprofile.PROFILE == "sa"
 NAMES_UNIT = N.NAMES_UNIT
 UPSTREAM = "example.com"                              # the same upstream name phase A resolves (A.N1): Knot has it after the first query
 ZONE_NAME = f"client1.{DOM}"                          # the reservation's name: dnsdist's own data (R-DNS-6), the same Lua path the lease names take
-RELAY_SUPPORTED = False                               # Q-DHCP-2: flip when the DUT can render a relayed subnet (decision A) so that the K9 block runs
+RELAY_SUPPORTED = True                                # Q-DHCP-2 decided A (R-DHCP-10): the DUT renders the relay subnets of rigcfg.k_pair, so K9 runs
 
 # ---- sizes (SUITE options `k.count: 3000` etc. override them, as the soak options of phase S)
 K_COUNT = L.suite_opt("k.count", 2000)                # clients; the pool has 3579 addresses and K_DUP more leases follow
@@ -59,7 +59,7 @@ K_CONCURRENCY = 400                                   # in flight at once: about
 K_DUP = 20                                            # clients that ask for the names of storm00001..storm00020, a few seconds after the first holders
 K_DUP_GAP = 3.0                                       # seconds between the storm and the collision cohort: `since` has one-second resolution (R-DNSN-12 part 2)
 K_RELEASE_MOD = (0, 1, 2)                             # idx % 5 in this set is released in K7: 60 %
-K_RELAYS = 100                                        # fictional remote subnets of the relayed storm (K9)
+K_RELAYS = rigcfg.K_RELAYS                            # fictional remote subnets of the relayed storm (K9)
 
 # ---- thresholds (initial values; the first run tunes them, and says which it needed)
 K_RATE_FLOOR = 60.0                                   # leases/s over the whole run: the owner wants hundreds in a few seconds; Kea with the HA hook and a script hook per lease is the unknown
@@ -616,11 +616,12 @@ def k8_pair(ctx):
 
 # ------------------------------------------------------------------ K9: relayed
 def k9_relay(ctx):
-    """The relayed storm. Kea answers a giaddr only inside a configured subnet; dmzd cannot render one (Q-DHCP-2): SKIP, with the reason, until it can."""
+    """The relayed storm (Q-DHCP-2, R-DHCP-10, R-DHCP-11). Kea answers a giaddr only inside a configured subnet: rigcfg.k_pair gives the DUT the subnets
+    10.200.N.0/24 (N = 1..K_RELAYS) with the route back through cli1's LAN address, where dhcp-helper runs with one veth pair per fictional subnet; every
+    acked client must hold an address of its own relay's subnet."""
     t = ctx.t
     if not RELAY_SUPPORTED:
-        t.skip("K9.relay", "Q-DHCP-2 is open: the DUT cannot render a relayed subnet (R-DHCP-4 serves LAN zones only), so Kea would not answer giaddr 10.200.N.1. "
-               "tests/rig/dhcpstorm.py --mode relay-emu|relay-real is ready; set RELAY_SUPPORTED in suite_k.py when the decision is made")
+        t.skip("K9.relay", "RELAY_SUPPORTED is off in suite_k.py: the relayed storm is not run")
         return
     import shutil
     if not shutil.which("dhcp-helper"):
@@ -647,6 +648,8 @@ def k9_relay(ctx):
         for c in S.relay_net_down_commands(K_RELAYS):
             L.sh(c, ns=NS)
     t.rec("K9.storm", "PASS" if res["acked"] >= K_COUNT * K_ACKED_MIN_PCT / 100 else "FAIL", f"relayed storm through dhcp-helper over {res['relays']} fictional subnets: {S.report(res)}")
+    wrong = [(c.relay, c.ip) for c in clients if c.ip and not c.ip.startswith(f"10.200.{c.relay}.")]
+    t.rec("K9.subnets", "PASS" if not wrong else "FAIL", f"R-DHCP-10: every acked client holds an address of its relay's subnet 10.200.N.0/24: {len(wrong)} do not {wrong[:3]}")
 
 
 def k_end(ctx):

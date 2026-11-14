@@ -337,11 +337,19 @@ def n_pair(node, macs, shared=False):
 K_LEASE_TIME = 180                                  # seconds: short enough that the leases a storm leaves behind expire inside the run (R-VAL-208: at least 60)
 K_RANGE = "192.168.18.1 - 192.168.31.250"           # 3579 addresses of 192.168.16.0/20; the nodes (.17.2, .17.3), the VIP (.17.1) and the reservation (.17.50) are outside it
 K_PREFIX = 20
+K_RELAYS = 100                                      # fictional remote subnets 10.200.1.0/24 .. 10.200.100.0/24 of the relayed storm (K9, Q-DHCP-2); dhcpstorm.py's relay n is 10.200.n.1
+K_RELAY_VIA = "192.168.17.50"                       # cli1's reserved LAN address: the relays (dhcp-helper, or the emulation) run on cli1, so the box reaches every giaddr through it (R-DHCP-11)
+
+
+def k_relay_subnets(count=K_RELAYS, via=K_RELAY_VIA):
+    """lan.dhcp.relay_subnets (R-DHCP-10) for relays 1..count: the subnet 10.200.n.0/24, giaddr 10.200.n.1 = the default gateway, a pool of .10 to .250 (241 leases
+    per relay, 20 clients per relay in K9), and the route back to the subnet through `via`, the host the relays run on."""
+    return [{"subnet": f"10.200.{n}.0/24", "range": f"10.200.{n}.10 - 10.200.{n}.250", "via": via} for n in range(1, count + 1)]
 
 
 def k_pair(node, macs, shared=False, lease_time=K_LEASE_TIME):
     """Phase K's pair (vip-ha, or shared-ha with manual takeback as phase N): the same addresses as phase N but the LAN is 192.168.16.0/20 with a 3579-address
-    pool and a short lease time, lease names registered in DNS (R-DNSN-1, schema 2). Nothing else of phase N (no forwards, no routes, no static name)."""
+    pool and a short lease time, lease names registered in DNS (R-DNSN-1, schema 2), and the fictional relay subnets of K9 (R-DHCP-10). Nothing else of phase N (no forwards, no routes of its own, no static name)."""
     cfg = ha_shared(node, macs, takeback={"mode": "manual"}) if shared else ha(node, macs)
     cfg["schema_version"] = 2
     lan = cfg["lan"]
@@ -349,6 +357,7 @@ def k_pair(node, macs, shared=False, lease_time=K_LEASE_TIME):
     cfg["ha"]["vip"]["lan"] = f"192.168.17.1/{K_PREFIX}"
     lan["dhcp"] = dict(lan["dhcp"], range=K_RANGE, lease_time=lease_time)
     lan["dns"] = dict(lan.get("dns") or {}, enabled=True, register_leases=True)
+    lan["dhcp"]["relay_subnets"] = k_relay_subnets()                       # K9: the relayed storm (Q-DHCP-2, R-DHCP-10)
     return cfg
 
 

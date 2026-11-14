@@ -38,7 +38,7 @@ One object `Dhcp4`:
 | `authoritative` | true |
 | `multi-threading` | `enable-multi-threading` true, `thread-pool-size` 4, `packet-queue-size` 64 |
 | `hooks-libraries` | `[{library: libdhcp_lease_cmds.so}]`, plus the HA hook (R-DHCP-7) with HA, plus (schema 2, when lease names are on, R-DHCP-9) `libdhcp_run_script.so` with `name` `/usr/share/kea/scripts/kea-leaselink` and `sync` false (R-DNSN-7) |
-| `subnet4` | one entry per served zone (R-DHCP-4) |
+| `subnet4` | one entry per served zone (R-DHCP-4), then one per relay subnet of the served zones (R-DHCP-10) |
 | `loggers` | `[{name: kea-dhcp4, severity: INFO, debuglevel: 0, output_options: [{output: stdout}]}]` (journald via the unit) |
 
 **R-DHCP-4** (built; goldens gateway-standalone, gateway-multi-lan) Subnet entry of the served zone with 1-based position *k* among the served zones, keys in order:
@@ -101,6 +101,32 @@ maps active leases with a hostname to `<label>.<zone domain>` for zones with `dn
 owns the table ([dns-names.md](dns-names.md), R-DNSN-1 to R-DNSN-11): Kea's `libdhcp_run_script.so` hook (R-DNSN-7) hands each lease event to it, it pushes names to dnsdist over the console, and
 `dmzctl dns leases --sync` goes through the daemon. Reservation hostnames are names the box itself answers (dns.md) and win over a lease of the same name. **Gap:** the stage 2 daemon
 `dmz-leased` (Zig) is not built here; the Go names daemon replaces it (Q-CORE-4).
+
+## 6. Relay subnets: remote subnets behind a DHCP relay
+
+A relay (a router running a DHCP relay agent, `dhcp-helper`, an ISC relay) forwards a remote client's broadcast to the server as a unicast with `giaddr` set to the relay's own address on the client's network. Kea answers it
+only when `giaddr` is inside a configured `subnet4`; the box has no interface on that subnet, so it needs the subnet written down (Q-DHCP-2, owner 2026-11-13, option A) and a route back to it.
+
+**R-DHCP-10** (built; TestRelay_RDHCP10_KeaSubnets, TestRelay_RDHCP10_Golden, TestRelay_RDHCP10_HAPairRendersTheSame, TestRelay_RDHCP10_NoRelayNoChange; golden testdata relay-subnets; Q-DHCP-2, Q-DHCP-1) For every entry of a served zone's
+`lan[].dhcp.relay_subnets` ([config.md](config.md) R-CFG-52, [validation.md](validation.md) R-VAL-442) the Kea file shall carry one more `subnet4`, after all the zones' own, zone by zone in file order. Its keys, in order: `id`, `subnet`,
+`pools` (one pool, the entry's `range`), `option-data` (R-DHCP-12), `reservations` (always `[]`) and, when the zone's lease time differs from the global `valid-lifetime`, `valid-lifetime` (the zone's value). The **id** is the
+network address as a 32-bit number (`10.200.1.0/24` is 180879616): it depends only on the subnet, so it does not move when another subnet is added, removed or reordered (Q-DHCP-1), and, as validation keeps relay subnets out of
+0.0.0.0/8, it can never meet a zone's position id of R-DHCP-4 (1, 2, ...). No `relay` key and no `interface` key is rendered: Kea picks the subnet from `giaddr`, and `interfaces-config` is unchanged (the zone's interface, raw sockets,
+which also receive the unicast the relay sends to the server address: a relayed packet arrives on the zone's interface). A zone that is not served (R-DHCP-1) serves no relay subnets. In an HA pair both nodes render the same
+subnets, so the hot-standby hook ([ha.md](ha.md), R-DHCP-7) replicates their leases like the zone's own. **Not proven on a real Kea until rig block K9 has run** (Kea's selection by giaddr, the reply by unicast to `giaddr` through the route of R-DHCP-11).
+
+**R-DHCP-11** (built; TestRelay_RDHCP11_RouteBack; Q-DHCP-2, R-RT-1) The reply to a relayed request goes by unicast to `giaddr`, so the box shall have a route to every relay subnet. Each relay subnet is a **static route of its zone**:
+`to` the subnet, `via` the entry's `via` (the relay's address on the zone's network: the relay is the next hop towards its own subnet), as if the document had a `routes:` entry (R-RT-2, R-RT-3) for it, appended after the
+document's own. So the zone's networkd file carries `[Route] Destination=<subnet> Gateway=<via>` (both nodes of a pair), and the anti-spoof rule accepts the subnet as a source on that zone's interface (Q-RT-1), which a relayed
+client's later unicast renewal needs. The `routes:` section stays for networks that are not DHCP clients (validation refuses an overlap, R-VAL-442). The input rule `iifname "<zone>" udp dport 67 accept` of R-DHCP-6 (present
+when `dhcp` is in the zone's services) admits the relay's unicast; no new rule is needed. Relayed clients are **not** given forwarding or NAT by this key: the firewall treats their traffic as it treats any routed network
+behind a zone (R-RT-3), and `snat` and the zone sets are unchanged.
+
+**R-DHCP-12** (built; TestRelay_RDHCP12_Options, TestRelay_RDHCP12_ClassifyRelayLease, TestRelay_RDHCP12_LeaseNamesAndResolver; Q-DHCP-2, R-DNSN-2) A relay subnet's `option-data`, in this order, is R-DHCP-5's with these differences:
+`routers` is the entry's `gateway` (the subnet's first address when none is given), not the box; options 6, 42 and 15 are the zone's own unless the entry's `options.dns_servers`, `options.ntp_servers` or `options.domain`
+replaces them. Leases from relay subnets are the zone's leases for every other service: the zone's lease-name table (`/etc/dmz/leased.json`, R-DNSN-7) lists the relay subnets among the zone's networks, so the names rules
+(R-DNSN-2 rule 4) name `laptop` under `<zone domain>` when the lease is in a relay subnet (before, such a lease was skipped as "its zone does not register lease names"), and the hook, the ledger and the peer sync need no change;
+dnsdist's zone `nets` (R-DNS-7) and chrony's `allow` lines (R-TIME-5) include the relay subnets of the zone, so the clients can use the resolver and the time service they are handed.
 
 ## Deviations from earlier documents
 

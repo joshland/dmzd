@@ -53,4 +53,5 @@ A schema 2 key `lan[].dhcp.relay_subnets` is built; the relayed storm in phase K
 
 ## Actions
 
-- [ ] If A: spec rows in dhcp.md, config.md, validation.md; schema 2 key; renderer; goldens (own commit, GOLDEN-CHANGES row); HA sync; flip `RELAY_SUPPORTED` in tests/rig/suite_k.py.
+- [x] If A: spec rows in dhcp.md (R-DHCP-10 to R-DHCP-12), config.md (R-CFG-52), validation.md (R-VAL-442); schema 2 key; renderer; fixture testdata/relay-subnets (no reference golden changes, so no GOLDEN-CHANGES row); HA (both nodes render the same subnets); `RELAY_SUPPORTED` flipped in tests/rig/suite_k.py (1.36.0).
+- Choices made while building (the spec was silent): `via` is a required key per entry (the route back is the relay's address on the zone's network); `gateway` is the router handed to clients (default the subnet's first address); the subnet id is the network address as a number; the route is a synthesized `routes:` entry of the zone.

@@ -62,7 +62,7 @@ func FromModel(m *model.Model) *Table {
 			continue
 		}
 		z := Zone{Zone: l.Zone, Domain: *l.Domain, Register: l.Dns.RegisterLeases, Networks: []string{}}
-		for _, n := range l.Networks() {
+		for _, n := range append(l.Networks(), l.RelayNets()...) { // R-DHCP-12: a lease of a relay subnet is a lease of the zone
 			z.Networks = append(z.Networks, n.String())
 		}
 		t.Zones = append(t.Zones, z)

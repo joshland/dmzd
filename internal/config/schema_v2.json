@@ -270,6 +270,68 @@
               },
               "minItems": 1,
               "type": "array"
+            },
+            "relay_subnets": {
+              "description": "Remote subnets whose clients reach Kea through a DHCP relay on this zone's network (giaddr inside the subnet). Each gets a Kea subnet and a static route back via the relay.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "gateway": {
+                    "description": "The router handed to the clients (option 3); default the subnet's first address.",
+                    "format": "ipv4",
+                    "type": "string"
+                  },
+                  "options": {
+                    "additionalProperties": false,
+                    "description": "Replace the zone's options 6, 42 and 15 for this subnet.",
+                    "properties": {
+                      "dns_servers": {
+                        "items": {
+                          "format": "ipv4",
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "domain": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "ntp_servers": {
+                        "items": {
+                          "format": "ipv4",
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "range": {
+                    "description": "\"\u003cfirst\u003e - \u003clast\u003e\", inside the subnet.",
+                    "type": "string"
+                  },
+                  "subnet": {
+                    "description": "A canonical IPv4 network, /8 to /30, not overlapping any zone, the WAN, the HA addresses, a route or another relay subnet.",
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "The relay's address on the zone's network: the next hop of the route back to the subnet.",
+                    "format": "ipv4",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "subnet",
+                  "range",
+                  "via"
+                ],
+                "type": "object"
+              },
+              "maxItems": 4096,
+              "minItems": 1,
+              "type": "array"
             }
           },
           "type": "object"

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "ha": false,
+  "zones": [
+    {
+      "zone": "office",
+      "domain": "office.example.net",
+      "register": true,
+      "networks": [
+        "10.20.0.0/24",
+        "10.200.1.0/24",
+        "10.200.2.0/24",
+        "10.201.0.0/22"
+      ]
+    }
+  ],
+  "fixed": [
+    "fw-relay.office.example.net."
+  ]
+}

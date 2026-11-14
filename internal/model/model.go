@@ -84,6 +84,37 @@ type Dhcp struct {
 	Reservations []Reservation `json:"reservations"`
 	// NtpServers is lan.dhcp.ntp_servers (schema v2, R-TIME-8): DHCP option 42 written by hand. Empty: the generated value, if any.
 	NtpServers []netip.Addr `json:"ntp_servers,omitempty"`
+	// RelaySubnets is lan.dhcp.relay_subnets (schema v2, R-DHCP-10): remote subnets served through a DHCP relay on this zone's network.
+	RelaySubnets []RelaySubnet `json:"relay_subnets,omitempty"`
+}
+
+// RelaySubnet is one entry of lan.dhcp.relay_subnets (R-DHCP-10 to R-DHCP-12): a subnet the box has no interface on, whose clients reach Kea through a
+// relay (giaddr inside Net). Via is the relay's address on the zone's network, the next hop of the route back to Net (R-DHCP-11).
+type RelaySubnet struct {
+	Net        netip.Prefix `json:"subnet"`
+	Range      IPRange      `json:"range"`
+	Via        netip.Addr   `json:"via"`
+	Gateway    netip.Addr   `json:"gateway"`               // the router handed to the clients (option 3); the subnet's first address when the document names none
+	DnsServers []netip.Addr `json:"dns_servers,omitempty"` // options.dns_servers: replaces the zone's option 6
+	NtpServers []netip.Addr `json:"ntp_servers,omitempty"` // options.ntp_servers: replaces the zone's option 42
+	Domain     *string      `json:"domain,omitempty"`      // options.domain: replaces the zone's option 15
+}
+
+// KeaID is the Kea subnet id of a relay subnet (R-DHCP-10, Q-DHCP-1): the network address as a number. Distinct subnets that do not overlap have distinct
+// network addresses, validation keeps the subnet out of 0.0.0.0/8 so the id never meets a zone's small position id, and the id does not move when another
+// subnet is added or removed.
+func (r RelaySubnet) KeaID() uint32 {
+	b := r.Net.Addr().As4()
+	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+}
+
+// RelayNets are the zone's relay subnets as prefixes (R-DHCP-12).
+func (l *Lan) RelayNets() []netip.Prefix {
+	var out []netip.Prefix
+	for _, r := range l.Dhcp.RelaySubnets {
+		out = append(out, r.Net)
+	}
+	return out
 }
 
 type Dns struct {

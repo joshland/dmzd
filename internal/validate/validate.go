@@ -21,7 +21,7 @@ var keySets = map[string][]string{
 	"wan.ipv6.tunnel":        {"type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update"},
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
 	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
-	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations", "ntp_servers"},
+	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations", "ntp_servers", "relay_subnets"},
 	"lan.ntp":                {"enabled"},
 	"lan.dns":                {"enabled", "forwarders", "query_log", "query_log_retain", "policy", "register_leases", "advertise_peer"},
 	"ha":                     {"enabled", "role", "interface", "peer", "vip", "vrid", "auth_pass_file", "preempt", "wan", "peer_lan", "witness", "takeback", "sync_port", "sync_key_file", "link", "peer_key", "damping"},
@@ -73,14 +73,14 @@ func Validate(doc any) (errs []string) {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
 			errs = append(errs, checkDoctor(cfg)...)
-			errs = append(errs, checkTime(cfg)...)
+			errs = append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...)
 			return append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
 	errs = append(errs, checkDoctor(cfg)...)
-	errs = append(errs, checkTime(cfg)...)
+	errs = append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...)
 	errs = append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 	if len(errs) == 0 {
 		errs = append(errs, r.checkHASchema()...)

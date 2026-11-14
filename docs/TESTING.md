@@ -153,13 +153,14 @@ refuses the interface of the default route (the rig's management path) unless `-
 | Mode | What | Needs |
 |---|---|---|
 | `broadcast` | broadcast DISCOVER/REQUEST on the LAN NIC, replies read raw (the NIC needs no address) | any DUT; the default and what phase K runs |
-| `relay-emu` | pure-Python relay: unicast to `--server` from `10.200.N.1` (IP_PKTINFO source, giaddr, option 82 circuit-id `rNNN`) for `--relays` fictional remote subnets | a Kea subnet per relay, a DUT route `10.200.0.0/16` back to this host |
+| `relay-emu` | pure-Python relay: unicast to `--server` from `10.200.N.1` (IP_PKTINFO source, giaddr, option 82 circuit-id `rNNN`) for `--relays` fictional remote subnets | a Kea subnet per relay and a DUT route back to this host: both come from `lan.dhcp.relay_subnets` (R-DHCP-10, R-DHCP-11; `rigcfg.k_relay_subnets`, `via` cli1's LAN address) |
 | `relay-net` / `relay-real` / `relay-net-down` | the real **dhcp-helper** (Arch `extra/dhcp-helper` 1.2): one veth pair per fictional subnet in the namespace (`rlNNN` with `10.200.N.1/24` is the relay side, `rcNNN` the client side), `dhcp-helper -n -s SERVER -i rl001 -i rl002 ...`; the storm broadcasts on the client sides | the same, plus the package (`pacman -S dhcp-helper`) |
 
 dhcp-helper was checked in pacman (`extra/dhcp-helper 1.2-3`), so the real relay is feasible and is what K9 drives; the emulation stays because it needs nothing installed and one socket sends thousands of
-relayed requests a second, while the real one costs a veth pair per subnet (at most 250) and proves what a real relay puts on the wire. **Kea answers a relayed giaddr only inside a configured subnet, and dmzd cannot
-render one** (R-DHCP-4: one subnet per served LAN zone), so the relayed modes cannot get an answer from a dmzd DUT: decision record [Q-DHCP-2](decision/Q-DHCP-2.md) (A: a schema 2 `lan[].dhcp.relay_subnets` key,
-recommended; B: harness-only Kea patch; C: broadcast only). Until the owner decides, K9 is a SKIP with that reason (`RELAY_SUPPORTED` in `suite_k.py`).
+relayed requests a second, while the real one costs a veth pair per subnet (at most 250) and proves what a real relay puts on the wire. **Kea answers a relayed giaddr only inside a configured subnet**: [Q-DHCP-2](decision/Q-DHCP-2.md)
+(decided A) gave the DUT the schema 2 key `lan[].dhcp.relay_subnets` (R-DHCP-10 to R-DHCP-12, R-VAL-442). `rigcfg.k_pair` sets one entry per fictional subnet `10.200.N.0/24` (N = 1..100, pool `.10` to `.250`, gateway the
+default `10.200.N.1` = giaddr) with `via` 192.168.17.50, cli1's reserved LAN address where the relays run, so the DUT's replies to giaddr find their way back (R-DHCP-11). `RELAY_SUPPORTED` in `suite_k.py` is on; K9 has not run on
+the rig yet.
 
 **Phase K** (`phases: K`, `rig-suite.yml` the vip-ha pair, `rig-sa-suite.yml` the shared-ha pair; ids `K.<n>.*`). The config is `rigcfg.k_pair`: schema 2, `register_leases`, LAN `192.168.16.0/20`, pool
 `192.168.18.1 - 192.168.31.250` (3579 addresses), lease time 180 s. Options in tests/rig/SUITE: `k.count: 3000`, `k.rate: 600`.
@@ -174,7 +175,7 @@ recommended; B: harness-only Kea patch; C: broadcast only). Until the owner deci
 | K6 | footprint | RSS before and after for dnsdist, Kea, dmzd, Knot; the names unit's peak under its 48 MiB MemoryMax (R-DNSN-10); `dmzctl converged`, Kea HA in touch, doctor with no defect |
 | K7 | release | DHCPRELEASE for 60 %: those names are NXDOMAIN within 30 s, on the VIP and in both tables; a released first holder hands its name to the collision loser (R-DNSN-12) |
 | K8 | expiry | the rest expire 180 s after the last ACK: all names NXDOMAIN within 20 s (R-DNSN-2 rule 2), tables back to the baseline, no active storm lease in Kea |
-| K9 | relayed storm | SKIP (Q-DHCP-2); when enabled: dhcp-helper over 100 fictional subnets |
+| K9 | relayed storm | dhcp-helper over 100 fictional subnets served from `relay_subnets` (Q-DHCP-2, R-DHCP-10); every acked client holds an address of its relay's subnet; not run on the rig yet |
 
 Dispatch (owner's rule: ask first, never beside an active run in the same concurrency group): `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: K; he: off"`.
 Limits: the storm tool sends from cli1's LAN NIC only; the pair, not the single node, is covered (the single's Kea has no replication to compare); the client side times DNS lag by polling every 0.25 s.

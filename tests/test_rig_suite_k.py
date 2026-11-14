@@ -144,8 +144,28 @@ class Wiring(unittest.TestCase):
         self.assertGreaterEqual(K.K_COUNT + K.K_DUP, 1)
         self.assertLessEqual(K.K_COUNT + K.K_DUP, K.K_POOL_MIN)
 
-    def test_relay_gate_names_the_decision(self):
-        self.assertFalse(K.RELAY_SUPPORTED)                                     # flips with Q-DHCP-2 decision A
+    def test_relay_subnets_are_in_the_config_and_match_the_storm(self):
+        """Q-DHCP-2 decision A is built: K9 runs, and k_pair carries one relay subnet per storm relay (giaddr 10.200.N.1, a pool that holds the clients of the relay,
+        the route back through cli1's reserved address)."""
+        import dhcpstorm
+        self.assertTrue(K.RELAY_SUPPORTED)
+        self.assertEqual(K.K_RELAYS, rigcfg.K_RELAYS)
+        self.assertLessEqual(rigcfg.K_RELAYS, dhcpstorm.MAX_RELAYS)
+        macs = {"ens18": "02:aa:00:00:00:18", "ens19": "02:aa:00:00:00:19", "ens20": "02:aa:00:00:00:20"}
+        for shared in (False, True):
+            for node in ("hosta", "hostb"):
+                cfg = rigcfg.k_pair(node, macs, shared=shared)
+                subs = cfg["lan"]["dhcp"]["relay_subnets"]
+                self.assertEqual(len(subs), rigcfg.K_RELAYS)
+                for n, e in enumerate(subs, 1):
+                    self.assertEqual(e["subnet"], dhcpstorm.relay_subnet(n))
+                    lo, hi = (int(x.strip().split(".")[3]) for x in e["range"].split(" - "))
+                    self.assertGreater(lo, 1)                                      # giaddr 10.200.N.1 (the default gateway) is outside the pool
+                    self.assertGreaterEqual(hi - lo + 1, -(-K.K_COUNT // rigcfg.K_RELAYS))
+                    self.assertEqual(e["via"], "192.168.17.50")
+        for e in rigcfg.k_pair("hosta", macs)["lan"]["dhcp"]["reservations"]:
+            if e["mac"] == rigcfg.RESERVED_MAC:
+                self.assertEqual(e["ip"], rigcfg.K_RELAY_VIA)                     # the relays run on the host that holds this reservation
 
     def test_the_default_suite_file_does_not_select_k(self):
         self.assertNotIn("K", suite.selected_phases())

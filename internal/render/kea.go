@@ -4,6 +4,7 @@ package render
 
 import (
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -59,10 +60,11 @@ func keaHAHook(m *model.Model) jobj {
 	}}}}}}
 }
 
-// keaSubnet is the subnet of one served zone (R-DHCP-4, R-DHCP-5). There is no "interface" key: interfaces-config binds the LANs.
-func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
+// keaOptionData is the option-data of a zone's subnet (R-DHCP-5) or of one of its relay subnets (R-DHCP-12): router is option 3; relay, when set, replaces
+// options 6, 42 and 15 with its own lists where it has them. There is no "interface" key: interfaces-config binds the LANs.
+func keaOptionData(m *model.Model, l *model.Lan, router netip.Addr, relay *model.RelaySubnet) []any {
 	d := l.Dhcp
-	options := []any{jobj{{"name", "routers"}, {"data", l.ServiceIP().String()}}}
+	options := []any{jobj{{"name", "routers"}, {"data", router.String()}}}
 	var dns []string
 	if l.Dns.Enabled {
 		dns = []string{l.ServiceIP().String()}
@@ -79,16 +81,30 @@ func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 			dns = append(dns, a.String())
 		}
 	}
+	if relay != nil && len(relay.DnsServers) > 0 {
+		dns = nil
+		for _, a := range relay.DnsServers {
+			dns = append(dns, a.String())
+		}
+	}
 	if len(dns) > 0 {
 		options = append(options, jobj{{"name", "domain-name-servers"}, {"data", strings.Join(dns, ", ")}})
 	}
-	if l.Domain != nil && *l.Domain != "" {
-		options = append(options, jobj{{"name", "domain-name"}, {"data", *l.Domain}})
+	domain := l.Domain
+	if relay != nil && relay.Domain != nil {
+		domain = relay.Domain
+	}
+	if domain != nil && *domain != "" {
+		options = append(options, jobj{{"name", "domain-name"}, {"data", *domain}})
 	}
 	// R-DHCP-5 (4), R-TIME-7, R-TIME-8: option 42 is the admin's own list when given (always honoured), else the service address while this zone is served
 	// NTP; never the firewall's address for a zone the firewall does not serve.
 	var ntp []string
-	for _, a := range d.NtpServers {
+	list := d.NtpServers
+	if relay != nil && len(relay.NtpServers) > 0 {
+		list = relay.NtpServers
+	}
+	for _, a := range list {
 		ntp = append(ntp, a.String())
 	}
 	if len(ntp) == 0 && m.ServesTime(l) {
@@ -97,6 +113,25 @@ func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 	if len(ntp) > 0 {
 		options = append(options, jobj{{"name", "ntp-servers"}, {"data", strings.Join(ntp, ", ")}})
 	}
+	return options
+}
+
+// keaRelaySubnet is the subnet of one relay subnet of a served zone (R-DHCP-10): its id is the network address as a number (never a zone's position id),
+// the pool is its range, the router its gateway; there are no reservations. Kea selects it by the packet's giaddr.
+func keaRelaySubnet(m *model.Model, l *model.Lan, r *model.RelaySubnet) jobj {
+	return jobj{
+		{"id", int64(r.KeaID())},
+		{"subnet", r.Net.String()},
+		{"pools", []any{jobj{{"pool", fmt.Sprintf("%s - %s", r.Range.Lo, r.Range.Hi)}}}},
+		{"option-data", keaOptionData(m, l, r.Gateway, r)},
+		{"reservations", []any{}},
+	}
+}
+
+// keaSubnet is the subnet of one served zone (R-DHCP-4, R-DHCP-5).
+func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
+	d := l.Dhcp
+	options := keaOptionData(m, l, l.ServiceIP(), nil)
 	reservations := []any{}
 	for _, r := range d.Reservations {
 		e := jobj{{"hw-address", r.Mac}, {"ip-address", r.IP.String()}}
@@ -117,14 +152,22 @@ func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 // keaBuild is the Kea config: one subnet per zone that has DHCP on (R-DHCP-3).
 func keaBuild(m *model.Model) jobj {
 	served := m.DhcpLans()
-	subnets := make([]jobj, len(served))
-	for i, l := range served {
-		subnets[i] = keaSubnet(m, l, i+1)
-	}
+	var subnets []jobj
 	leaseTime := served[0].Dhcp.LeaseTime // the server-wide valid-lifetime is the first served zone's ...
 	for i, l := range served {
+		sn := keaSubnet(m, l, i+1)
 		if l.Dhcp.LeaseTime != leaseTime { // ... and a zone with another lease time says so on its own subnet
-			subnets[i] = append(subnets[i], jkv{"valid-lifetime", l.Dhcp.LeaseTime})
+			sn = append(sn, jkv{"valid-lifetime", l.Dhcp.LeaseTime})
+		}
+		subnets = append(subnets, sn)
+	}
+	for _, l := range served { // R-DHCP-10: the relay subnets follow the zones' own, zone by zone, in file order; they share their zone's lease time
+		for i := range l.Dhcp.RelaySubnets {
+			sn := keaRelaySubnet(m, l, &l.Dhcp.RelaySubnets[i])
+			if l.Dhcp.LeaseTime != leaseTime {
+				sn = append(sn, jkv{"valid-lifetime", l.Dhcp.LeaseTime})
+			}
+			subnets = append(subnets, sn)
 		}
 	}
 	subs := make([]any, len(subnets))

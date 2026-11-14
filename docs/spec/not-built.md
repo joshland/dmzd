@@ -26,7 +26,7 @@ not built are marked "(not built)" in their own files and listed here only by re
 | VRID allocation, one VRRP instance per VIP interface | earlier spec | as built: one instance `DMZ`, a typed `vrid` |
 | Static extra WAN addresses on a DHCP WAN (separate from HA VIPs) | owner, with Q-VAL-7 | raised as Q-FEAT-1; `wan.secondary` on a DHCP WAN is refused until then |
 | LAN IPv6 by the admin's choice: none, the HE tunnel, or the provider's IPv6 with NAT66 to the provider address | owner, with Q-VAL-4 | decided, tier Core (Q-FEAT-3: `none`, `tunnel` or `provider` per zone; `provider` is DHCPv6 prefix delegation; NAT66 only as an explicit fallback); dmzd routes IPv6 and has no NAT66 by default; `none` and `tunnel` and, in schema 2, `provider` as DHCPv6 prefix delegation through networkd (`ipv6_pd:`, [ipv6.md](ipv6.md)) are built |
-| DHCP for remote subnets through relay agents | owner, with Q-DHCP-1 | tier Next (Q-FEAT-2); the stable subnet ids of Q-DHCP-1 are chosen so relayed subnets fit |
+| DHCP for remote subnets through relay agents | owner, with Q-DHCP-1 | built as `lan[].dhcp.relay_subnets` (R-DHCP-10 to R-DHCP-12, Q-DHCP-2); not built: forwarding or NAT for the relayed clients beyond a routed network (R-DHCP-11), reservations in a relay subnet, a per-subnet lease time |
 
 ## IPv6
 
