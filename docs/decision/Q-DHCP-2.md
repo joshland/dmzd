@@ -1,9 +1,9 @@
 ---
 id: Q-DHCP-2
 title: "Remote (relayed) subnets: how does a DUT get a Kea subnet for a DHCP relay it has no interface on?"
-status: open
+status: decided
 raised: 2026-11-13
-decided:
+decided: 2026-11-13
 decider: owner
 blocks: [phase K relayed storm]
 spec: [dhcp.md, config.md, validation.md, firewall.md]
@@ -47,7 +47,9 @@ decides, **C** is what runs (the broadcast storm); B is not built, because a han
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-13: "q-dhcp-2: option a"
+
+A schema 2 key `lan[].dhcp.relay_subnets` is built; the relayed storm in phase K runs once it lands.
 
 ## Actions
 
