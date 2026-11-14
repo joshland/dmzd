@@ -4,7 +4,7 @@
 
 ## 1. Parties and direction
 
-Clients (the Kea hook script, `dmzctl dns ...`, the API service, `dmzd dns-kick`) send one request each to the **names daemon**.
+Clients (the Kea hook binary `/usr/lib/dmz/kea-leaselink`, `dmzctl dns ...`, the API service, `dmzd dns-kick`) send one request each to the **names daemon**.
 
 ## 2. Transport and authority
 
@@ -41,4 +41,4 @@ New commands and new response fields are additions; a client ignores fields it d
 
 ## 7. Tests
 
-TestSocket_RDNSN7_EventStatusLeases, TestEngine_QDNS6_KickPushesAgain, TestHandle_QDNS6_RemoteEventsAreNotForwarded, TestDNSEvents_QDNS6_AcceptedAndMarkedRemote (the API side of the same protocol).
+TestSocket_RDNSN7_EventStatusLeases, TestHookZig_RDNSN13_MatchesGoChild, TestHookZig_RDNSN13_FailureBehaviour, TestIntake_RDNSN4_AcceptsAnyRate, TestEngine_QDNS6_KickPushesAgain, TestHandle_QDNS6_RemoteEventsAreNotForwarded, TestDNSEvents_QDNS6_AcceptedAndMarkedRemote (the API side of the same protocol).

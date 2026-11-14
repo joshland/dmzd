@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// The differential test of the Zig hook binary kea-leaselink (hook/kea-leaselink, R-DNSN-12) against the Go child's HookEvents/SendHook: the same environment
+// The differential test of the Zig hook binary kea-leaselink (hook/kea-leaselink, R-DNSN-13) against the Go child's HookEvents/SendHook: the same environment
 // table goes to both, and the events the binary puts on the names socket must equal what the Go child would send. It needs the built binary
 // (`make hook`, or KEA_LEASELINK=/path); without it the tests skip, with the reason.
 
@@ -91,6 +91,12 @@ func newFakeNames(t *testing.T) *fakeNames {
 	return f
 }
 
+func (f *fakeNames) set(reply string, hang bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reply, f.hang = reply, hang
+}
+
 func (f *fakeNames) requests() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -142,7 +148,7 @@ func batchEnv(n int, size string) map[string]string {
 	return m
 }
 
-func TestHookZig_RDNSN12_MatchesGoChild(t *testing.T) {
+func TestHookZig_RDNSN13_MatchesGoChild(t *testing.T) {
 	bin := zigHookBinary(t)
 	single := func(extra map[string]string) map[string]string {
 		m := map[string]string{"KEA_LEASE4_ADDRESS": "192.168.17.5"}
@@ -228,12 +234,12 @@ func TestHookZig_RDNSN12_MatchesGoChild(t *testing.T) {
 	}
 }
 
-func TestHookZig_RDNSN12_FailureBehaviour(t *testing.T) {
+func TestHookZig_RDNSN13_FailureBehaviour(t *testing.T) {
 	bin := zigHookBinary(t)
 	env := map[string]string{"KEA_LEASE4_ADDRESS": "192.168.17.5", "KEA_LEASE4_HOSTNAME": "pc"}
 	t.Run("daemon refuses the event", func(t *testing.T) {
 		f := newFakeNames(t)
-		f.reply = `{"ok":false,"error":"event lease4_committed without an address"}`
+		f.set(`{"ok":false,"error":"event lease4_committed without an address"}`, false)
 		if code, _ := runZig(t, bin, f, "lease4_committed", env); code != 1 {
 			t.Fatalf("exit %d", code)
 		}
@@ -248,7 +254,7 @@ func TestHookZig_RDNSN12_FailureBehaviour(t *testing.T) {
 	})
 	t.Run("daemon that never answers is cut off at 2 s", func(t *testing.T) {
 		f := newFakeNames(t)
-		f.hang = true
+		f.set("", true)
 		start := time.Now()
 		code, _ := runZig(t, bin, f, "lease4_committed", env)
 		if d := time.Since(start); code != 1 || d < 1800*time.Millisecond || d > 3*time.Second {

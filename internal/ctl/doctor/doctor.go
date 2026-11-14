@@ -24,6 +24,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
+	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
@@ -100,6 +101,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(env.Root, m)...)
+	out = append(out, checkHook(env.Root, m)...)
 	out = append(out, checkTime(env, m)...)
 	out = append(out, checkSysctl(m)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -127,6 +129,23 @@ func checkSecretLayout(cfgPath string) []Finding {
 		}
 	}
 	return out
+}
+
+// checkHook is the R-DNSN-13 row: with lease names on, Kea's run_script entry names /usr/lib/dmz/kea-leaselink and nothing falls back to anything else, so a
+// missing or non-executable binary means Kea starts no hook and no lease name is ever heard (AL-DNSN-1). The package installs the binary.
+func checkHook(root string, m *model.Model) []Finding {
+	if !m.V2 || len(m.DhcpLans()) == 0 || !leasezones.FromModel(m).Registers() {
+		return nil
+	}
+	p := paths.RP(root, paths.KeaHookBinary)
+	st, err := os.Stat(p)
+	switch {
+	case err != nil:
+		return []Finding{{Check: "dns.hook", Level: Defect, Alert: "AL-DNSN-1", Text: fmt.Sprintf("lease names are on but the Kea hook %s is missing (%v); Kea's run_script cannot start it, so no lease name reaches the names daemon until the package that installs it (dmzd) is installed", paths.KeaHookBinary, err)}}
+	case !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0:
+		return []Finding{{Check: "dns.hook", Level: Defect, Alert: "AL-DNSN-1", Text: fmt.Sprintf("lease names are on but %s is not an executable file (mode %v): chmod 0755 it or reinstall the dmzd package", paths.KeaHookBinary, st.Mode())}}
+	}
+	return []Finding{{Check: "dns.hook", Level: OK, Text: paths.KeaHookBinary + " is installed and executable"}}
 }
 
 // checkSysctl is the Q-CFG-4 row: dangerous sysctl keys in effect (the same rows as `dmzctl host check`; always a warning, never a defect).

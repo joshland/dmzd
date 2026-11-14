@@ -179,7 +179,7 @@ func keaBuild(m *model.Model) jobj {
 		hooks = append(hooks, keaHAHook(m))
 	}
 	if leasedActive(m) { // R-DNSN-7: Kea tells the lease-names daemon about every lease event
-		hooks = append(hooks, jobj{{"library", "libdhcp_run_script.so"}, {"parameters", jobj{{"name", paths.KeaHookScript}, {"sync", false}}}})
+		hooks = append(hooks, jobj{{"library", "libdhcp_run_script.so"}, {"parameters", jobj{{"name", paths.KeaHookBinary}, {"sync", false}}}})
 	}
 	ifaces := make([]any, len(served))
 	for i, l := range served {

@@ -23,12 +23,12 @@ const (
 	DNSLogNamespace = "dmz-dns"
 
 	// The lease-names daemon (R-DNSN-7)
-	LeasedJSON     = "/etc/dmz/leased.json"                 // the zone table, rendered
-	DNSLeasesFile  = "/etc/dmz/dns-leases.lua"              // the names dnsdist merges
-	DNSNamesSocket = "/run/dmz/dnsnames.sock"               // intake of the Kea hook and the control commands of dmzctl dns
-	DNSNamesLedger = "/var/lib/dmz/dns-names.jsonl"         // the durable ledger
-	DNSClientFile  = "/etc/dmz/dns-client.lua"              // dnsdist console settings, used for the reload
-	KeaHookScript  = "/usr/share/kea/scripts/kea-leaselink" // what Kea's run_script hook starts
+	LeasedJSON     = "/etc/dmz/leased.json"         // the zone table, rendered
+	DNSLeasesFile  = "/etc/dmz/dns-leases.lua"      // the names dnsdist merges
+	DNSNamesSocket = "/run/dmz/dnsnames.sock"       // intake of the Kea hook and the control commands of dmzctl dns
+	DNSNamesLedger = "/var/lib/dmz/dns-names.jsonl" // the durable ledger
+	DNSClientFile  = "/etc/dmz/dns-client.lua"      // dnsdist console settings, used for the reload
+	KeaHookBinary  = "/usr/lib/dmz/kea-leaselink"   // the Zig hook Kea's run_script starts directly (R-DNSN-13): installed by the package, never rendered
 
 	RunDir         = "/run/dmz"                        // tmpfs directory of the HA flags
 	ConntrackdConf = "/etc/conntrackd/conntrackd.conf" // rendered by the conntrackd renderer, read by the guard and the notify script

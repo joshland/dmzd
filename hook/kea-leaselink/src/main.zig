@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Origin: leaselinkd src/kea_hook/main.zig (branch dmz-leased, 37cd339), updated to dmzd's names-socket API (R-DNSN-12); see ../README.md.
+// Origin: leaselinkd src/kea_hook/main.zig (branch dmz-leased, 37cd339), updated to dmzd's names-socket API (R-DNSN-13); see ../README.md.
 //
 // kea-leaselink <hook point>: the target of Kea's libdhcp_run_script.so. It turns the hook point and Kea's KEA_LEASE4_* / KEA_LEASES4_AT<i>_*
 // environment into lease events (docs/contracts/lease-event.md section 3) and sends them in ONE request line to the names daemon's unix socket
@@ -292,7 +292,7 @@ fn sendAll(fd: c_int, bytes: []const u8, deadline: Deadline) !void {
     }
 }
 
-// ---- tests (R-DNSN-12): the hook's event building and wire format; the differential test against the Go child is internal/dnsnames/hookzig_test.go ----
+// ---- tests (R-DNSN-13): the hook's event building and wire format; the differential test against the Go child is internal/dnsnames/hookzig_test.go ----
 
 fn testEnv(allocator: std.mem.Allocator, pairs: []const [2][]const u8) !std.process.Environ.Map {
     var m = std.process.Environ.Map.init(allocator);
