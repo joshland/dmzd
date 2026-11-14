@@ -298,3 +298,9 @@ Open, in order of cheapness:
 Proved on the rig: S-1, S-3, S-4 (L2 pairing, run 199), S-6, S-9, A-1, the Phase 0 items and S-2 (phase T, run 281: 90 pass), plus the VIP guard on a rig pair (N12 passed in run 289, N 227 pass).
 Built, unit-tested only: A-4a, A-4b, A-7, S-12, A-3 (N11 not run), A-4c (CI job red, allowed to fail), A-4d (one suite), A-5 (pre-pass open), F-1 shaping (SHP blocks never run), doctor MTU (R-DOC-6 no block), Q-HA-28 inner addresses (R-SW-43 "built, gap").
 Not proved: the shared-WAN pivot fix (faeb2da, local), Kea gate hold/release (N13 fails; gate is opt-in, 1.35.4), cross-rig X (run 293 shows `X.HA.soft.rw.outage` 151 s). Not started: F-2, F-4, F-6..F-13.
+
+## Open item: package build and test on other Linux distributions (owner, 2026-11-14)
+
+Owner: "We will have to make package build and testing for other linuxes using docker. There is a docker ci host for forgejo. We won't run the full regression today. Maybe later. Not today."
+
+Scope for later: build the packages (Debian, Ubuntu, Fedora, CentOS; the Arch one is built in CI already) in containers on the Forgejo docker CI host, and test them there; the images need `zig` (or the packaging opt-out for the Zig hook: Debian `DMZD_NO_HOOK=1`, RPM `--without hook`, see docs/DEPS.md and Q-DNS-10); release tarballs (`packaging/ci/build-binaries.sh`) lack the hook. Not today: no distribution regression is run until the owner schedules it.
