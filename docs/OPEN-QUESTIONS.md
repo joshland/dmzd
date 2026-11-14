@@ -26,7 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
-| [Q-DHCP-2](decision/Q-DHCP-2.md) | decided A (2026-11-13) | Remote (relayed) subnets: a schema 2 `lan[].dhcp.relay_subnets` key | Owner: "q-dhcp-2: option a". Built next (spec, schema, validation, Kea, goldens, HA, phase K). |
+| 2026-11-13 | [Q-DHCP-2](decision/Q-DHCP-2.md) | Remote (relayed) subnets: how does a DUT get a Kea subnet for a relay it has no interface on? | Option A: a schema 2 `lan[].dhcp.relay_subnets` key (owner: "q-dhcp-2: option a"). Built next: spec, schema, validation, Kea, goldens, HA, phase K. |
 | 2026-11-13 | [Q-HA-27](decision/Q-HA-27.md) | A schema 2 HA pair without ha.sync_key_file: require it or default it? | Option B: required in every schema 2 pair (R-VAL-441); no default path. The three VIP reference examples now name it. |
 | 2026-11-13 | [Q-HA-26](decision/Q-HA-26.md) | Does the key ha.link.mode survive now that v4 is gone? | Option B: the key is removed and refused ("this key is gone"), in a release of its own after the rig configs and docs stop writing it. |
 | 2026-11-13 | [Q-HA-28](decision/Q-HA-28.md) | What do Kea HA and conntrackd render while the overlay is not up? | Option Z: as X (HA address until the overlay is active), and the standby's Kea is held out of service until paired. Order against the Kea gate (rig L8) not answered; recommendation stands (after). |
