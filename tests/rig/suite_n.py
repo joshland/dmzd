@@ -1408,14 +1408,17 @@ def n13_on(ctx):
 def n13_probe(ctx):
     """cli1: DISCOVER eight times; exactly one server must have offered (the active node's Kea; the standby is held out of partner-down)."""
     t = ctx.t
-    servers = []
+    servers, errs = [], []
     for i in range(8):
         try:
             o = dhcpc.discover("ens19", dhcpc.random_mac(i + 200), hostname=f"n13h{i}", timeout=5)
             servers.append(".".join(str(b) for b in o["options"].get(54, b"")))
-        except Exception:                                                              # noqa: BLE001  silence is a legal answer of the held node
-            pass
+        except Exception as ex:                                                        # noqa: BLE001  silence is a legal answer of the held node
+            errs.append(f"{type(ex).__name__}: {ex}"[:80])
     ok, detail = kea_offers(servers)
+    detail += f"; {len(servers)} offers"
+    if errs:
+        detail += f"; {len(errs)} of 8 discovers got no offer, first: {errs[0]}"
     t.rec("N13.one-server", "PASS" if ok else "FAIL", f"Q-HA-14 (a), R-HA-33: with only the overlay port cut, exactly one DHCP server answers: {detail}")
 
 
