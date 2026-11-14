@@ -34,7 +34,7 @@ The source is not part of it, so both nodes publish the same value for the same 
 
 **R-DNSN-4** (built; TestEngine_RDNSN4_BurstIsOneReload, TestEngine_RDNSN4_RenewalChangesNoReload, TestEngine_RDNSN4_EmptyKeaNeverWipes, TestEngine_RDNSN4_UnreachableKeaKeepsNames,
 TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch, TestEngine_RDNSN4_HAStateChangeReconciles, TestEngine_RDNSN4_SafetyNetWithJitter, TestEngine_RDNSN4_ReconcileAddsAndRemoves,
-TestEngine_RDNSN4_ReloadBackoff, TestKea_RDNSN4_AssignedParsesTheRealAnswer, TestGuard_RDNSN4, TestEngine_QDNS6_NoPeriodicWork, TestDiagnose_QDNS6_DoctorIsAReconcileTrigger; rig N2 (N2.watch), N3, N4, N5; Q-DNS-5, Q-DNS-6)
+TestEngine_RDNSN4_ReloadBackoff, TestKea_RDNSN4_AssignedParsesTheRealAnswer, TestGuard_RDNSN4, TestEngine_QDNS6_NoPeriodicWork, TestDiagnose_QDNS6_DoctorIsAReconcileTrigger, TestIntake_RDNSN4_AcceptsAnyRate; rig N2 (N2.watch), N3, N4, N5; Q-DNS-5, Q-DNS-6)
 The daemon shall rebuild on events, and shall do **nothing on a clock** while nothing happens (Q-DNS-6).
 - An event ([lease-event](../contracts/lease-event.md)) updates the ledger and schedules a rebuild after the **debounce**: a *trailing* window, 1.5 s after the **last** change of a burst, but never later than **10 s (`MaxWait`) after the first**, so a steady stream cannot starve the rebuild
   (TestEngine_RDNSN4_TrailingDebounceHasAMaximumWait). A burst is one rebuild. A renewal that changes no name changes nothing in dnsdist.
@@ -47,6 +47,9 @@ The daemon shall rebuild on events, and shall do **nothing on a clock** while no
   when the lease-file watch cannot start (it says so in the journal). A lost event on a node whose watch runs stays undetected until one of the triggers above (the accepted cost, Q-DNS-6).
 - **Empty-Kea guard:** an empty reply, or an unreachable Kea, shall never wipe existing dynamic names; an empty reply is held until a second one, 60 s later, confirms it.
 - A failed push to dnsdist keeps the table in dnsdist and is retried with a capped exponential backoff (1 s up to 60 s).
+- **Intake accepts events at any rate** (Q-DNS-10): the socket server answers every connection in its own goroutine and an event costs O(1): one ledger append (the name-and-MAC index serves the
+  binding lookup) and the debounce timer, with small per-connection buffers. `TestIntake_RDNSN4_AcceptsAnyRate` sends 20000 events from 32 parallel clients through the real socket server and fails if one is
+  refused or lost, or if the rate is under 2000 events/s.
 
 ## High availability
 
@@ -62,8 +65,7 @@ still resolves through the peer address.
 ## Interfaces
 
 **R-DNSN-7** (built; TestLeased_RDNSN7, TestSocket_RDNSN7_EventStatusLeases, TestHookEvents; rig N.dnsup, N2; Q-DNS-5) The plan shall own, and render only when a served zone registers lease names (and remove
-them otherwise): `/etc/dmz/leased.json` (the zone table: version 1, `ha`, `peer`, `node`, zones, fixed names), the Kea `libdhcp_run_script.so` entry (`sync: false`) and its script
-`/usr/share/kea/scripts/kea-leaselink` (it execs `dmzd dns-hook <hook point>`), `dmz-dnsnames.service`, and dnsdist's drop-in `dmz-names.conf` (R-DNSN-8). The daemon runs as root (it reads Kea's socket and
+them otherwise): `/etc/dmz/leased.json` (the zone table: version 1, `ha`, `peer`, `node`, zones, fixed names), the Kea `libdhcp_run_script.so` entry (`sync: false`, `name` `/usr/lib/dmz/kea-leaselink`: the binary the package installs, started by Kea directly, R-DNSN-13), `dmz-dnsnames.service`, and dnsdist's drop-in `dmz-names.conf` (R-DNSN-8). The daemon runs as root (it reads Kea's socket and
 `dns-client.lua`); the control socket `/run/dmz/dnsnames.sock` is `root:kea 0660` ([names-socket](../contracts/names-socket.md)). `dmzctl dns leases`, `status`, `reconcile`, `reload` use the socket; `dmzctl dns leases --sync`
 asks the daemon to reconcile and push.
 
@@ -100,3 +102,14 @@ began to hold the name, carried across renewals and across addresses by the engi
 later `seen` wins (R-DNSN-2 rule 3); two MACs bound in the same second fall back to the lower MAC, then the lower address. An expired record binds nothing, so the next MAC may take the name.
 The stage 1 stand-in (R-DNS-23) applies only part (1); it has no ledger to bind with.
 (3) `dns.deny_names` (a list of single lower-case DNS labels, validated, in `reference/gateway.schema.json`; owner, 2026-11-13: "6. ok") extends the denylist: the labels are appended to `leasezones.Denied`, carried to the daemon as the `deny` member of `leased.json` (absent when the key is absent, so no golden changes), and refused with the same reason. Minimal semantics: names only, no patterns, no per-zone lists.
+
+## The Kea hook binary
+
+**R-DNSN-13** (built; TestHook_RDNSN13_KeaRunsTheBinaryDirectly, TestHookZig_RDNSN13_MatchesGoChild, TestHookZig_RDNSN13_FailureBehaviour, TestDoctor_RDNSN13_HookBinary, `zig build test` in hook/kea-leaselink; Q-DNS-10) When lease names are on,
+Kea's `run_script` entry shall name `/usr/lib/dmz/kea-leaselink` directly: no shell script, no fallback chain (the start-up time is the point: about 1.4 ms against 5 ms for the Go child on the test VM). The binary is the Zig program of
+`hook/kea-leaselink/`, installed by the `dmzd` package (a build without Zig fails; `makedepends` zig); the plan neither renders nor owns it. It turns the hook point and Kea's `KEA_LEASE4_*` /
+`KEA_LEASES4_AT<i>_*` environment (older `LEASE4_*` as fallback, up to 4096 batch entries) into the events of [lease-event](../contracts/lease-event.md) section 3 and sends them in one request line to
+`/run/dmz/dnsnames.sock` ([names-socket](../contracts/names-socket.md)) under a single 2 s deadline, forwarding the hostname raw and removals without one; it behaves exactly as `dmzd dns-hook`
+(`HookEvents`, `SendHook`), which stays in the tree as the oracle of the differential test and a diagnostic command, and as the basis of a future exception package for an operating system without Zig (its `script`
+path would be chosen at packaging time, never a runtime chain; its limit is the K2 numbers of runs 319 and 321). `dmzctl doctor` reports a missing or non-executable binary as AL-DNSN-1 when lease names are on.
+Unproven on the rig: Kea really starting the binary per lease, and phase K2's rate and lag with it.

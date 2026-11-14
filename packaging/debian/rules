@@ -24,12 +24,19 @@ override_dh_auto_build:
 	  [ -d cmd/$$p ] || continue; \
 	  go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$(VERSION)" -o debian/bin/$$p ./cmd/$$p || exit 1; \
 	done
+	# The Kea hook (Zig, R-DNSN-13): Kea's run_script starts /usr/lib/dmz/kea-leaselink directly, so the package must ship it and a build without zig FAILS.
+	# DMZD_NO_HOOK=1 builds the exception package for a platform without Zig (docs/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
+	if [ -z "$$DMZD_NO_HOOK" ]; then \
+	  command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be built (DMZD_NO_HOOK=1 for the exception package, docs/DEPS.md)" >&2; exit 1; }; \
+	  (cd hook/kea-leaselink && zig build -Doptimize=ReleaseSafe --prefix $(CURDIR)/debian/hookout) || exit 1; \
+	fi
 
 # dmzctl and dmz-mcp go to dmzd-tools (Q-PKG-4); the daemon's programs to dmzd. The two packages must not own the same file.
 override_dh_auto_install:
 	install -d $(D)/usr/bin $(D)/etc/dmz $(D)/usr/lib/dmz/ha $(D)/var/lib/dmz
 	install -d -m700 $(D)/etc/dmz/ha $(D)/etc/dmz/he $(D)/etc/dmz/peer $(D)/etc/dmz/ospf
 	for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do install -m755 debian/bin/$$b $(D)/usr/bin/; done
+	if [ -z "$$DMZD_NO_HOOK" ]; then install -Dm755 debian/hookout/bin/kea-leaselink $(D)/usr/lib/dmz/kea-leaselink; fi
 	install -Dm644 packaging/arch/dmzd.tmpfiles $(D)/usr/lib/tmpfiles.d/dmzd.conf
 	install -Dm644 README.md $(D)/usr/share/doc/dmzd/README.md
 	install -Dm644 LICENSE $(D)/usr/share/doc/dmzd/LICENSE

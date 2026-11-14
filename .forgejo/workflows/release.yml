@@ -41,7 +41,7 @@ jobs:
       DMZD_CI_NATIVE: "1"
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: prepare the Arch container (nodejs for the actions, git, the toolchain makepkg needs)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go python
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}

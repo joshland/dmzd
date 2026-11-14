@@ -75,15 +75,41 @@ func TestLeased_RDNSN7(t *testing.T) {
 		t.Fatal(d)
 	}
 	kea := p.File("/etc/kea/kea-dhcp4.conf")
-	if kea == nil || !strings.Contains(kea.Content, `"libdhcp_run_script.so"`) || !strings.Contains(kea.Content, paths.KeaHookScript) ||
+	if kea == nil || !strings.Contains(kea.Content, `"libdhcp_run_script.so"`) || !strings.Contains(kea.Content, paths.KeaHookBinary) ||
 		!strings.Contains(kea.Content, `"sync": false`) {
 		t.Fatalf("no run_script hook in the Kea config:\n%v", kea)
 	}
-	if h := p.File(paths.KeaHookScript); h == nil || h.Mode != 0o755 || !strings.Contains(h.Content, "dns-hook") {
-		t.Fatalf("hook script: %+v", h)
-	}
 	if u := p.File(leasedUnit); u == nil || !strings.Contains(u.Content, "ExecStart=/usr/bin/dmzd dns-names") {
 		t.Fatalf("unit: %+v", u)
+	}
+}
+
+// TestHook_RDNSN13_KeaRunsTheBinaryDirectly: the run_script entry names the installed Zig binary and nothing is rendered between Kea and it: no shell wrapper, no
+// file at the old script path, no fallback to the Go child. The binary belongs to the package, so the plan neither renders nor owns it (Q-DNS-10, owner 2026-11-14:
+// "we should directly invoke the zig binary, and should have no multi-part fallback").
+func TestHook_RDNSN13_KeaRunsTheBinaryDirectly(t *testing.T) {
+	if paths.KeaHookBinary != "/usr/lib/dmz/kea-leaselink" {
+		t.Fatalf("hook binary path %q", paths.KeaHookBinary)
+	}
+	p := Render(leasedModel(t, true, nil))
+	kea := p.File("/etc/kea/kea-dhcp4.conf")
+	if kea == nil || !strings.Contains(kea.Content, `"name": "/usr/lib/dmz/kea-leaselink"`) || !strings.Contains(kea.Content, `"sync": false`) {
+		t.Fatalf("run_script does not name the binary:\n%v", kea)
+	}
+	for _, path := range []string{"/usr/share/kea/scripts/kea-leaselink", paths.KeaHookBinary} {
+		if p.File(path) != nil {
+			t.Errorf("%s is rendered: nothing may stand between Kea and the binary", path)
+		}
+	}
+	for _, f := range p.Files {
+		if strings.Contains(f.Content, "dns-hook") {
+			t.Errorf("%s mentions the Go child: no runtime fallback", f.Path)
+		}
+	}
+	for _, o := range p.OwnedGlobs {
+		if strings.Contains(o, "kea-leaselink") {
+			t.Errorf("the plan owns %s", o)
+		}
 	}
 }
 
@@ -99,7 +125,7 @@ func TestLeased_GatedByV2AndRegister(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p := Render(leasedModel(t, c.v2, c.edit))
-			for _, path := range []string{paths.LeasedJSON, paths.KeaHookScript, leasedUnit} {
+			for _, path := range []string{paths.LeasedJSON, paths.KeaHookBinary, leasedUnit} {
 				if p.File(path) != nil {
 					t.Errorf("%s is rendered", path)
 				}

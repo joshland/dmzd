@@ -100,7 +100,7 @@ func Serve(ctx context.Context, ln net.Listener, e *Engine) {
 			defer c.Close()
 			_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 			var rq Request
-			line, err := bufio.NewReaderSize(c, 1<<20).ReadBytes('\n')
+			line, err := bufio.NewReaderSize(c, 4096).ReadBytes('\n')
 			if err == nil || len(line) > 0 {
 				err = json.Unmarshal(line, &rq)
 			}
@@ -128,7 +128,7 @@ func Call(path string, rq Request, timeout time.Duration) (*Response, error) {
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return nil, err
 	}
-	line, err := bufio.NewReaderSize(c, 4<<20).ReadBytes('\n')
+	line, err := bufio.NewReaderSize(c, 64<<10).ReadBytes('\n')
 	if err != nil && len(line) == 0 {
 		return nil, fmt.Errorf("no answer from the lease-names daemon: %v", err)
 	}

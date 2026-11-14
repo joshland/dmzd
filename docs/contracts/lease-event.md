@@ -8,7 +8,7 @@ An event describes one change of one DHCP lease. It travels from a **source** to
 
 | From | To | Transport |
 |---|---|---|
-| this node's Kea (`run_script` hook) | this node's daemon | process (`dmzd dns-hook`) then the unix socket, [names-socket](names-socket.md) |
+| this node's Kea (`run_script` hook) | this node's daemon | process (the Zig binary `/usr/lib/dmz/kea-leaselink`, started by Kea directly; R-DNSN-13) then the unix socket, [names-socket](names-socket.md) |
 | an external DHCP server's hook | the firewall's daemon | HTTP `POST /v1/dns/events`, [dns-events-api](dns-events-api.md) |
 | the HA peer's daemon | this node's daemon | the same HTTP call, sent through the peer's own API |
 | Kea's lease file (watched, built) | this node's daemon | not an event: a change of the file schedules the count check, [../spec/dns-names.md](../spec/dns-names.md) R-DNSN-4 |
@@ -34,7 +34,7 @@ The socket is `root:kea 0660`; the HTTP endpoint needs a token of scope `events`
 | `valid_lft` | integer, optional | lease lifetime in seconds; `0` means the daemon's default (1 hour) |
 | `state` | integer, optional | Kea's lease state; carried, not interpreted |
 
-The Kea hook delivers the single-lease points with `KEA_LEASE4_*` (older Kea `LEASE4_*`) and `leases4_committed` as a batch `KEA_LEASES4_AT<i>_*` with `KEA_LEASES4_SIZE` (at most 4096).
+The Kea hook binary delivers the single-lease points with `KEA_LEASE4_*` (older Kea `LEASE4_*`) and `leases4_committed` as a batch `KEA_LEASES4_AT<i>_*` with `KEA_LEASES4_SIZE` (at most 4096).
 The API takes a list of events, `{"events": [...]}`, at most 2048 per request.
 
 ## 4. Semantics
@@ -60,4 +60,4 @@ New fields are optional and ignored by an older reader (JSON, unknown fields ign
 
 ## 7. Tests
 
-TestHookEvents, TestEngine_RDNSN2_RemovalByAddressOnly, TestHandle_QDNS6_RemoteEventsAreNotForwarded, TestDNSEvents_QDNS6_BadEventsRefused, TestForwarder_QDNS6_BatchesEvents; rig N2 (hook to table), N8.
+TestHookEvents, TestHookZig_RDNSN13_MatchesGoChild, TestIntake_RDNSN4_AcceptsAnyRate, TestEngine_RDNSN2_RemovalByAddressOnly, TestHandle_QDNS6_RemoteEventsAreNotForwarded, TestDNSEvents_QDNS6_BadEventsRefused, TestForwarder_QDNS6_BatchesEvents; rig N2 (hook to table), N8.

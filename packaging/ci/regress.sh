@@ -13,7 +13,7 @@ if [ "${DMZD_CI_NATIVE:-}" != 1 ] && [ ! -f /.dockerenv ] && command -v docker >
   exec docker run --rm -e DMZD_CI_NATIVE=1 -v "$PWD:/src" -w /src archlinux:base-20261101.0.620205 sh packaging/ci/regress.sh "$@"
 fi
 # the workflow's prepare step installs the toolchain; install it here only when something is missing (a hand run, a bare container)
-if ! { command -v go && command -v git && command -v python3 && command -v make && python3 -c 'import yaml, pytest'; } >/dev/null 2>&1; then
+if ! { command -v go && command -v zig && command -v git && command -v python3 && command -v make && python3 -c 'import yaml, pytest'; } >/dev/null 2>&1; then
   pacman -Syu --noconfirm --needed base-devel go git python python-yaml python-pytest >/dev/null
 fi
 git config --global --add safe.directory "$(pwd)"

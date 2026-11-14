@@ -16,3 +16,9 @@ __pycache__/
 /release-files/
 # real device configs (OPNsense backups etc.) never go in the repository
 /samples/
+
+# Zig: local reference tree (tools/zig-ref.sh) and build caches; never committed
+/zig-ref/
+.zig-cache/
+zig-out/
+.zig-out-hook/

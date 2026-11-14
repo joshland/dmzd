@@ -37,7 +37,7 @@ One object `Dhcp4`:
 | `valid-lifetime` | the **first served** zone's `dhcp.lease_time` (default 3600) |
 | `authoritative` | true |
 | `multi-threading` | `enable-multi-threading` true, `thread-pool-size` 4, `packet-queue-size` 64 |
-| `hooks-libraries` | `[{library: libdhcp_lease_cmds.so}]`, plus the HA hook (R-DHCP-7) with HA, plus (schema 2, when lease names are on, R-DHCP-9) `libdhcp_run_script.so` with `name` `/usr/share/kea/scripts/kea-leaselink` and `sync` false (R-DNSN-7) |
+| `hooks-libraries` | `[{library: libdhcp_lease_cmds.so}]`, plus the HA hook (R-DHCP-7) with HA, plus (schema 2, when lease names are on, R-DHCP-9) `libdhcp_run_script.so` with `name` `/usr/lib/dmz/kea-leaselink` (the Zig hook binary, R-DNSN-13) and `sync` false (R-DNSN-7) |
 | `subnet4` | one entry per served zone (R-DHCP-4), then one per relay subnet of the served zones (R-DHCP-10) |
 | `loggers` | `[{name: kea-dhcp4, severity: INFO, debuglevel: 0, output_options: [{output: stdout}]}]` (journald via the unit) |
 

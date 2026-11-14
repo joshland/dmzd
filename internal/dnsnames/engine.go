@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -381,8 +380,8 @@ func (e *Engine) sinceOf(r Record, now time.Time) int64 {
 	if r.Name == "" || r.MAC == "" {
 		return since
 	}
-	for _, o := range e.ledger.Records() {
-		if o.Source != SourceStatic && o.Name == r.Name && strings.EqualFold(o.MAC, r.MAC) && o.Active(now) && o.since() < since {
+	for _, o := range e.ledger.Bound(r.Name, r.MAC) {
+		if o.Source != SourceStatic && o.Active(now) && o.since() < since {
 			since = o.since()
 		}
 	}

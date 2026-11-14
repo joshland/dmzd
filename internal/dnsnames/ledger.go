@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // Ledger is the durable state of R-DNSN-1: a JSON-lines file, one operation per line, replayed on open. A put replaces the record of its address, a
@@ -18,7 +19,8 @@ import (
 // lines than records.
 type Ledger struct {
 	path      string
-	recs      map[string]Record // by address
+	recs      map[string]Record              // by address
+	bind      map[string]map[string]struct{} // addresses by name and MAC (lower case): the index sinceOf reads, so an event costs O(1), not a scan of the ledger (R-DNSN-4)
 	lines     int
 	Recovered int // lines skipped on the last open
 
@@ -60,7 +62,7 @@ type ledgerLine struct {
 
 // OpenLedger opens (creating) and replays the ledger at path; path "" is an in-memory ledger.
 func OpenLedger(path string) (*Ledger, error) {
-	l := &Ledger{path: path, recs: map[string]Record{}}
+	l := &Ledger{path: path, recs: map[string]Record{}, bind: map[string]map[string]struct{}{}}
 	if path == "" {
 		return l, nil
 	}
@@ -96,9 +98,9 @@ func OpenLedger(path string) (*Ledger, error) {
 func (l *Ledger) apply(ln ledgerLine) bool {
 	switch {
 	case ln.Op == "put" && ln.Rec != nil && ln.Rec.Address != "":
-		l.recs[ln.Rec.Address] = *ln.Rec
+		l.store(*ln.Rec)
 	case ln.Op == "del" && ln.Address != "":
-		delete(l.recs, ln.Address)
+		l.remove(ln.Address)
 	default:
 		return false
 	}
@@ -115,6 +117,46 @@ func (l *Ledger) Records() []Record {
 	return out
 }
 
+func bindKey(name, mac string) string { return name + "\x00" + strings.ToLower(mac) }
+
+// store puts a record and keeps the name-and-MAC index in step.
+func (l *Ledger) store(r Record) {
+	l.remove(r.Address)
+	l.recs[r.Address] = r
+	if r.Name != "" && r.MAC != "" {
+		k := bindKey(r.Name, r.MAC)
+		if l.bind[k] == nil {
+			l.bind[k] = map[string]struct{}{}
+		}
+		l.bind[k][r.Address] = struct{}{}
+	}
+}
+
+// remove deletes the record of an address and its index entry.
+func (l *Ledger) remove(addr string) {
+	old, ok := l.recs[addr]
+	if !ok {
+		return
+	}
+	delete(l.recs, addr)
+	if old.Name != "" && old.MAC != "" {
+		k := bindKey(old.Name, old.MAC)
+		delete(l.bind[k], addr)
+		if len(l.bind[k]) == 0 {
+			delete(l.bind, k)
+		}
+	}
+}
+
+// Bound are the records that hold this name for this MAC (any order).
+func (l *Ledger) Bound(name, mac string) []Record {
+	var out []Record
+	for a := range l.bind[bindKey(name, mac)] {
+		out = append(out, l.recs[a])
+	}
+	return out
+}
+
 // Get is the record of an address.
 func (l *Ledger) Get(addr string) (Record, bool) { r, ok := l.recs[addr]; return r, ok }
 
@@ -126,7 +168,7 @@ func (l *Ledger) Put(r Record) (bool, error) {
 	if old, ok := l.recs[r.Address]; ok && old == r {
 		return false, nil
 	}
-	l.recs[r.Address] = r
+	l.store(r)
 	return true, l.append(ledgerLine{Op: "put", Rec: &r})
 }
 
@@ -135,7 +177,7 @@ func (l *Ledger) Del(addr string) (bool, error) {
 	if _, ok := l.recs[addr]; !ok {
 		return false, nil
 	}
-	delete(l.recs, addr)
+	l.remove(addr)
 	return true, l.append(ledgerLine{Op: "del", Address: addr})
 }
 
