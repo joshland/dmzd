@@ -332,6 +332,7 @@ def m_doctor(ctx):
     t, n = ctx.t, ctx.node
     if n not in DUTS:
         return
+    ctx.dut.dmzctl(["ha", "rate-reset"])                  # the violent and manual failovers trip R-HA-30 by design (AL-HA-30); the doctor is judged on a settled pair
     rc, out = ctx.dut.dmzctl(["doctor", "--json"])
     why = ""
     try:

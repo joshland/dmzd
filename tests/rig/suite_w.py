@@ -578,7 +578,7 @@ def d_apply(ctx):
         return
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
-    t.rec("SW1.C2", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
+    t.rec("SW1.C2", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'} {re.findall(r'^(?:installed|removed) (\S+)', out, re.M)[:6]}")
 
 
 def w_prep(ctx):
