@@ -36,7 +36,14 @@ Each stage gates the next: a failing stage is read, fixed and re-run before goin
 | 5 | **Full VPN**: C again with the v2 examples; mesh M (three sites, WireGuard mesh, HE off); cross-rig X (site-to-site to a shared-ha pair, road warrior, failover under probes) | `rig-suite.yml` "phases: C"; `rig-mesh-suite.yml` "phases: M; he: off"; `rig-xrig-suite.yml` | all | 30 + 40 + 40 min |
 | 6 | Failover under traffic: F (manual) and G (violent) with six iperf3 flows through both pairs and the tunnels | `rig-failover-suite.yml` | all | 40 min |
 | 7 | Performance: P and Q (accounting on and off) | `rig-perf-suite.yml` | all | 50 min |
+| 7b | **Torture** before the soak (tier 5 items 2 to 5, phase S extras, below): 50 000 held connections, ten applies under load, SYN and fragment floods, a flap storm, failovers on | `rig-suite.yml` "phases: S; stress: vip; torture: on; abuse: on; applies: on; flapstorm: on; minutes: 60; failovers: on; holders: 50000"; `rig-sa-suite.yml` "phases: S; stress: shared; torture: on; abuse: on; applies: on; flapstorm: on; minutes: 60; failovers: on; holders: 50000" | rig-1; rig-sa (separate concurrency groups, one dispatch each) | about 1 h 45 min each (20 min setup, the 60 min window, 10 min of settle and verdicts) |
 | 8 | Soak and torture S, optional, owner's call on length | `rig-suite.yml` "phases: S; stress: vip; minutes: 120; failovers: on" | rig-1 | hours |
+
+Stage 7b is written, not run (nothing ran on a rig). The extras are SUITE options of phase S, all off by default (docs in `tests/rig/suite_s.py` and `tests/rig/torture.py`):
+`abuse`, `applies`, `holders: N`, `flapstorm`, `flapminutes: N`. They run one after the other with the failovers on the DUTs' timeline; a task that does not fit `minutes` is
+SKIPped with the reason (60 minutes fits all of them with 10 flap minutes). Read the result in the `S.abuse.*`, `S.applies.*` and `S.flapstorm.*` lines. Needs hping3 on cliw
+(`tools/rig/provision.sh` installs the `hping` package); without it `S.abuse` is a SKIP, not a failure. No SYN-specific or fragment-specific limiter exists in the ruleset: the
+counters that must move are drop_log's `counter drop` and the per-source ICMP meters (`icmp4_src`, `icmp6_src`), and the SYN flood at a closed port is judged on drop_log.
 
 Stages 5 to 7 are the VPN test: road warriors and site-to-site (C), the mesh (M), the cross-rig tunnel through a failover (X, F, G), and the load (P, Q).
 

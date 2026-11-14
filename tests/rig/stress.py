@@ -196,11 +196,14 @@ class Holders:
         self.host, self.port, self.count, self.stop, self.period = host, port, count, stop, period
         self.opened = self.lost = self.open_failed = 0
         self.errors = []
+        self.lost_at = []                            # wall time of each loss (first 2000), so a suite can ask whether an apply or a flood caused it
         self.lock = threading.Lock()
 
     def _lose(self, why):
         with self.lock:
             self.lost += 1
+            if len(self.lost_at) < 2000:
+                self.lost_at.append(time.time())
             if len(self.errors) < 5:
                 self.errors.append(why)
 
@@ -291,7 +294,7 @@ class Holders:
 
     def summary(self):
         with self.lock:
-            return {"wanted": self.count, "opened": self.opened, "open_failed": self.open_failed, "lost": self.lost, "errors": list(self.errors)}
+            return {"wanted": self.count, "opened": self.opened, "open_failed": self.open_failed, "lost": self.lost, "errors": list(self.errors), "lost_at": list(self.lost_at)}
 
 
 class Prober:

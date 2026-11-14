@@ -73,6 +73,18 @@ cliw (the internet) and cli1 (the LAN, over the trunk NIC) are the endpoints; ho
 4. **Failure under load** (HA pair): kill the active node during test 2. Pass: failover within the spec's time, established connections survive (conntrackd).
 5. **Abuse**: SYN flood and a fragment flood from cliw at the WAN. Pass: the DUT stays reachable on the LAN, the management path (ens18) is unaffected, and the rate-limit rules count.
 
+Status of the five items on the rig (phase S, `tests/rig/suite_s.py`; the extras are `tests/rig/torture.py` and are written, not run on a rig yet):
+
+| Item | Built as | SUITE option | Not built / differs |
+|---|---|---|---|
+| 1 Throughput | iperf3 windows every 30 min, 1 and 4 streams, both directions, 20 s each (`torture: on`) | `torture` | 16 streams, 10 min windows, UDP at line rate and the firewall-off baseline are not built |
+| 2 Connection stability | held connections plus a short-connection churn (`torture: on`: 15000 and 150 a second); `holders: N` lifts it to 50 000 (port range, backlog, conntrack max and fd limits raised by the harness) | `holders`, `torture` | the 1 000 a second churn and the 30 min fixed hold are not built (the window is `minutes`) |
+| 3 Apply under load | ten `dmzctl` applies (forward add/remove, DHCP reservation, VLAN link add/remove), judged on rc, held connections lost inside an apply window and probe outage near one (< 5 s) | `applies` | not during the iperf windows but during the load window; the VLAN apply is skipped on a node without ens21 |
+| 4 Failure under load | soft and hard failovers every 15 min (existing) and a flap/reboot storm on the standby: link flaps, keepalived and guard restarts, a bounce (vip pair), judged on R-HA-30 (role changes at most the limit), R-HA-25 (damper), exactly one MASTER, `dmzctl ha rate-reset` | `failovers`, `flapstorm`, `flapminutes` | the storm touches the standby only; a storm on the active node is not built |
+| 5 Abuse | SYN flood, then UDP and ICMP fragment floods from cliw with hping3: counters moved, LAN and management path reachable, no role change, CPU recorded, conntrack back to baseline | `abuse` | the ruleset has no SYN or fragment limiter, so the counters are drop_log and the ICMP meters; no spoofed-source flood |
+
+Dispatch (stage 7b of docs/RIG-CAMPAIGN-2026-11.md): `rig-suite.yml "phases: S; stress: vip; torture: on; abuse: on; applies: on; flapstorm: on; minutes: 60; failovers: on; holders: 50000"`.
+
 Tooling: `iperf3`, `hping3` and a small connection holder in `tools/`; results as `TEST soak.* / torture.*` lines in the rig log format so the
 existing report reader works. Needs the owner's go per run (shared rig, RIG-ACCESS.md).
 
