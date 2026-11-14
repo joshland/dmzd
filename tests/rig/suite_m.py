@@ -94,7 +94,7 @@ def ha_secret_files(node):
     with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
         fh.write(X.SECRET + "\n")
     os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
-    if node.startswith("sa-"):
+    if node.startswith(("sa-", "host")):                 # Q-HA-27: every HA pair has the key (R-VAL-441); hostc is single but harmless
         os.makedirs(os.path.dirname(rigcfg.SYNC_KEY_FILE), mode=0o700, exist_ok=True)  # R-SEC-41
         with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
             fh.write(rigcfg.SYNC_KEY + "\n")
