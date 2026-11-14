@@ -25,3 +25,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-11](report-11.md) | dmzctl has no `dhcp` command (import dropped by the A-7 move) | fixed in 1.34.14 (rig proof pending) |
 | [report-12](report-12.md) | A confirm during the dead-man rollback is accepted and saves a configuration that is no longer live | fixed in 1.36.1 (rig proof pending) |
 | [report-13](report-13.md) | The HA overlay endpoint unit has an unescaped `%`, and Kea and conntrackd start before wgha0's inner address exists | fixed in 1.36.2 (rig proof pending) |
+| [report-13](report-13.md) | The HA overlay endpoint unit has an unescaped `%`, and Kea and conntrackd start before wgha0's inner address exists | fixed in 1.36.2 (rig proof pending) |
