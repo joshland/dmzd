@@ -242,10 +242,18 @@ def clone(repo, ref, src, token=None):
     raise BuildError(f"ref {ref} not found in {repo}")
 
 
+def zig_version_ok(ver):
+    """The hook is written for Zig 0.17.x and nothing else (hook/kea-leaselink/build.zig checks the same at compile time)."""
+    return ver.startswith("0.17.")
+
+
 def ensure_zig():
     """The path of `zig`: on PATH, else installed with pacman (the rig's Arch hosts; sudo when not root). BuildError when there is none."""
     zig = shutil.which("zig")
     if zig:
+        ver = subprocess.run([zig, "version"], capture_output=True, text=True).stdout.strip()
+        if not zig_version_ok(ver):
+            raise BuildError(f"zig {ver or '?'} is installed but the Kea hook needs Zig 0.17.x (owner, 2026-11-14)")
         return zig
     print("dmzd_build: zig is missing: pacman -S --needed zig", flush=True)
     pre = [] if os.geteuid() == 0 else ["sudo", "-n"]

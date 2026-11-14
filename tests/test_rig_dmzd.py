@@ -369,3 +369,11 @@ class CiRunInputs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZigVersion(unittest.TestCase):
+    """The Kea hook needs Zig 0.17.x and nothing else (owner, 2026-11-14)."""
+
+    def test_only_017_is_accepted(self):
+        for ver, ok in (("0.17.0", True), ("0.17.1", True), ("0.16.0", False), ("0.18.0", False), ("1.17.0", False), ("", False), ("0.170.0", False)):
+            self.assertEqual(B.zig_version_ok(ver), ok, ver)
