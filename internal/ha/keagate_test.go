@@ -66,15 +66,23 @@ func TestKeaGate_RHA33_HoldsWhileTheNativePathLivesAndReleasesWhenItDies(t *test
 		t.Fatalf("no repeated call without a change: %v", gate.calls)
 	}
 
-	gate.fail = true // Kea unreachable: the verdict is repeated every tick until it takes
+	gate.fail = true // Kea unreachable: the verdict is repeated only after the back-off, never every tick
 	tg.sys.pings["10.254.0.2 "] = true
 	step()
 	step()
+	if len(gate.calls) != 3 {
+		t.Fatalf("a failed call must not be repeated inside the back-off: %v", gate.calls)
+	}
+	for i := 0; i < GateRetry; i++ {
+		step()
+	}
 	if len(gate.calls) != 4 {
-		t.Fatalf("a failed call must be repeated: %v", gate.calls)
+		t.Fatalf("a failed call must be repeated after the back-off: %v", gate.calls)
 	}
 	gate.fail = false
-	step()
+	for i := 0; i < GateRetry; i++ {
+		step()
+	}
 	if len(gate.calls) != 5 || !gate.calls[4] {
 		t.Fatalf("hold again expected: %v", gate.calls)
 	}

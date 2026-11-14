@@ -219,7 +219,7 @@ the same tick) and `haguardd.KeaSocketGate` (two commands on `/run/kea/kea4-ctrl
   examples, which move to schema 2 first (owner), so neither is done. The notify script and `ha.state` stay the VIP interface until then.
 - **A socket API in place of the flag files** (`ha.state`, `ha.maint`, `ha.hold`, `ha.guard`, `ha.garp`, `ha.pivot`, `ha.ack`; dnsnames reads them through inotify): not designed here.
 - **The Kea command.** `DefaultKeaGateCommands` (`ha-maintenance-start`/`-cancel`) is the first candidate; whether it holds a hot-standby server out of partner-down
-  in the needed direction is for rig phase L8 to show. The daemon sets `Guard.KeaGate` from `DMZ_KEA_GATE` (default on, `off` removes it); the guard acts on it only when `Config.KeaNative` is false, i.e. when the overlay is active and Kea HA rides it (R-SW-43, Q-HA-28).
+  in the needed direction is for rig phase L8 to show. The daemon sets `Guard.KeaGate` from `DMZ_KEA_GATE` (opt-in: `default` or a command pair; unset or `off` removes it); the guard acts on it only when `Config.KeaNative` is false, i.e. when the overlay is active and Kea HA rides it (R-SW-43, Q-HA-28).
 - **Damping and the limiter.** The libraries of `internal/ha/damp` (R-HA-25, R-HA-30) are not called by the guard in either mode.
 
 Failure behaviour added: the Kea control socket missing or refusing leaves the verdict unapplied and the guard repeats it every tick, logging `kea gate: cannot hold|release Kea`.

@@ -16,7 +16,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
-// TestGateFromEnv_RHA33: the gate is wired unless DMZ_KEA_GATE says "off" (R-SW-43), and a value that cannot be a command pair is refused (the guard runs without).
+// TestGateFromEnv_RHA33: the gate is wired only when DMZ_KEA_GATE asks for it (opt-in, "default" or a command pair) (R-SW-43), and a value that cannot be a command pair is refused (the guard runs without).
 func TestGateFromEnv_RHA33(t *testing.T) {
 	for _, c := range []struct {
 		in      string
@@ -24,8 +24,8 @@ func TestGateFromEnv_RHA33(t *testing.T) {
 		want    KeaGateCommands
 		wantErr bool
 	}{
-		{in: ""},
-		{in: "  "},
+		{in: "", off: true},
+		{in: "  ", off: true},
 		{in: "default"},
 		{in: "off", off: true},
 		{in: "ha-maintenance-cancel, ha-maintenance-start", want: KeaGateCommands{Hold: "ha-maintenance-cancel", Release: "ha-maintenance-start"}},

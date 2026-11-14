@@ -89,8 +89,8 @@ func keaCommand(sock, cmd string) error {
 	return nil
 }
 
-// KeaGateEnv is the switch of the Kea takeover gate (Q-HA-14 option (a), R-HA-33, R-SW-43): unset, empty or "default" the gate is wired with
-// DefaultKeaGateCommands; "<hold>,<release>" names the two Kea commands; "off" removes it. The guard acts on it only in a paired pair with DHCP (Config.KeaNative).
+// KeaGateEnv is the switch of the Kea takeover gate (Q-HA-14 option (a), R-HA-33, R-SW-43): "default" the gate is wired with
+// DefaultKeaGateCommands; unset, empty or "off" removes it (opt-in); "<hold>,<release>" names the two Kea commands. The guard acts on it only in a paired pair with DHCP (Config.KeaNative).
 // Which command holds a hot-standby server out of partner-down is for the rig (N13) to prove: a command with the wrong direction would put the active
 // node's Kea in maintenance, and "off" is the way back.
 const KeaGateEnv = "DMZ_KEA_GATE"
@@ -99,9 +99,9 @@ const KeaGateEnv = "DMZ_KEA_GATE"
 func GateFromEnv(value, root string) (ha.KeaGate, error) {
 	v := strings.TrimSpace(value)
 	switch v {
-	case "off":
-		return nil, nil
-	case "", "default":
+	case "", "off":
+		return nil, nil // opt-in (R-HA-33): the rig has not shown a Kea command pair that holds a standby out of partner-down
+	case "default":
 		return KeaSocketGate{Root: root}, nil
 	}
 	hold, release, ok := strings.Cut(v, ",")

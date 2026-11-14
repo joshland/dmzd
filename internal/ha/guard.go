@@ -105,27 +105,32 @@ type Guard struct {
 	// KeaGate, when set, holds the standby's Kea out of partner-down while the peer is heard on a native path (Q-HA-14 option (a), keagate.go).
 	KeaGate KeaGate
 
-	mu          sync.Mutex
-	cfg         Config
-	secret      []byte
-	machine     *Machine
-	replay      *Replay
-	flagsCT     bool
-	flagsLease  bool
-	syncGen     int
-	lastPeerV   string
-	lastPull    float64
-	tbSaved     *Flaps
-	damp        *Damping
-	drift       driftObs // R-HA-34
-	limSaved    []byte
-	prevVRRP    string
-	stopping    atomic.Bool
-	rebind      bool
-	listenerOK  bool
-	gateHeld    bool // the last gate verdict that KeaGate accepted
-	gateKnown   bool // gateHeld is valid (a failed call makes it unknown, so the verdict is repeated)
-	listenerGen int  // bumped by every rebind request: a listener call that started before it must not mark the new address bound
+	mu           sync.Mutex
+	cfg          Config
+	secret       []byte
+	machine      *Machine
+	replay       *Replay
+	flagsCT      bool
+	flagsLease   bool
+	syncGen      int
+	lastPeerV    string
+	lastPull     float64
+	tbSaved      *Flaps
+	damp         *Damping
+	drift        driftObs // R-HA-34
+	limSaved     []byte
+	prevVRRP     string
+	stopping     atomic.Bool
+	rebind       bool
+	listenerOK   bool
+	gateHeld     bool // the last gate verdict that KeaGate accepted
+	gateKnown    bool // gateHeld is valid (a failed call makes it unknown, so the verdict is repeated, after a back-off)
+	gateBusy     bool // a gate call is in flight: the gate never runs in the tick (a slow Kea must not slow the machine)
+	gateFailed   bool // the last call failed, for the verdict gateFailWant
+	gateFailWant bool
+	gateRetryAt  float64
+	gateFailMsg  string
+	listenerGen  int // bumped by every rebind request: a listener call that started before it must not mark the new address bound
 }
 
 // NewGuard builds the guard. It resumes as the holder when /run/dmz/ha.state says MASTER and the shared device exists (11.4, R-SW-14), then loads
