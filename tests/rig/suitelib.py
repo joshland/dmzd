@@ -142,6 +142,7 @@ class Sync:
         'missing' answer is final."""
         total = float(timeout or self.timeout)
         started = time.time()
+        self.barrier_began = started                     # when this node began to wait: a lost release makes it pass later than its partners (run 288, SW8)
         deadline = started + total
         r, last = None, None
         while True:

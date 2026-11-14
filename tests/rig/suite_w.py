@@ -756,6 +756,9 @@ def move(ctx, label, new, acts, limit, act_at=8, chk_at=58, dur=62, pivots=1):
         pr, st0 = L.Prober(isp_ping, 0.25), fx_status()
     else:
         before = snap()
+        # a lost release of the block's barrier (a conntrack flush on the standby: run 288, SW8.die on hostb) lets this node pass up to ~35 s after
+        # its partners, whose trigger has then already fired: its pivots are counted from when it began to wait
+        before["t"] = min(before["t"], getattr(ctx.sy, "barrier_began", before["t"]))
     if pr:
         pr.start()
     todo = sorted(acts.get(me, []), key=lambda a: a[0])
@@ -1190,6 +1193,9 @@ def sw9_hosta(ctx):
                 return
             kv_put(ctx, f"w.sw9.step.{k}", True)      # hostb joins the rendezvous only now: it holds the WAN until takeback k has happened
             quiesce(ctx, step_tag("sw9", k))          # the takeback is complete (hostb released, hosta holds), THEN the primary fails again
+            # R-HA-30: each cycle is two role changes of hosta, so the role-change limiter (4 in 10 min) trips after the second takeback and blocks the automatic
+            # takeback before the takeback limit (2 per hour) ever refuses one: the status would say "tripped", never "blocked" (run 288). Reset it between the cycles.
+            d.dmzctl(["ha", "rate-reset"])
     obs = 60 + DELAY * 2 ** maxn + 60
     kv_put(ctx, "w.sw9.obs", True)
     ok, secs = wait_for(wan_exists, obs, 2)

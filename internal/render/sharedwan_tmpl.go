@@ -76,6 +76,7 @@ ACK=@@paths_HA_ACK_FILE@@
 PIVOT=@@paths_HA_PIVOT_FILE@@
 MIN=@@pivot_min@@
 LAST=$RUN/wan.pivot.at
+LATEST=$RUN/wan.latest
 BURSTPID=$RUN/ha.burst.pid
 DHCPCD="@@paths_DHCPCD_BIN@@ -f @@paths_DHCPCD_CONF@@"
 STATE="${1:-}"
@@ -97,6 +98,16 @@ quiet_arp() {
 
 # R-HA-25 rule 8: a minimum interval between two pivots (MIN seconds, 0 = none). A pivot that comes sooner after the end of the last one waits out the rest and then
 # acts on the keepalived state of that moment (notify.sh has written it), so a flap costs one pivot to the state it settled in. STOP is never replaced.
+# R-HA-25 rule 8: calls queue on the lock, and each of them used to act on the state it found when its turn came, so a flap that produced N calls produced N pivots
+# (N bursts, a reset counter, no journal line: rig run 288, W.SW7/SW8). Every call now takes a ticket before it queues; a call that is no longer the newest MASTER, BACKUP or
+# FAULT when its turn comes (or when its wait is over) leaves the pivot to the newer one. STOP is never skipped.
+superseded() {
+    case "$STATE" in
+    MASTER|BACKUP|FAULT) [ "$(cat $LATEST 2>/dev/null)" != "$$" ] ;;
+    *) return 1 ;;
+    esac
+}
+
 pace() {
     [ "$MIN" -gt 0 ] 2>/dev/null || return 0
     [ -r $LAST ] || return 0
@@ -104,6 +115,7 @@ pace() {
     [ "$wait" != 0.00 ] || return 0
     log "pivot rate limit: the last pivot ended less than ${MIN}s ago, waiting ${wait}s and acting on the state then"
     sleep "$wait"
+    if superseded; then log "pivot $STATE superseded by a newer call during the rate-limit wait"; exit 0; fi
     case "$STATE" in
     MASTER|BACKUP|FAULT)
         cur=$(cat @@paths_HA_STATE_FILE@@ 2>/dev/null)
@@ -211,8 +223,10 @@ down() {
 mkdir -p $RUN @@paths_STATE_DIR@@
 quiet_arp $UNDER                             # every state: the standby's underlay must not answer for any address either
 if [ "$STATE" = _burst ]; then burst "$2" "$3"; exit 0; fi
+echo $$ > $LATEST
 exec 9>$RUN/wan.lock
 flock 9
+if superseded; then log "pivot $STATE superseded by a newer call"; exit 0; fi
 pace
 case "$STATE" in
 MASTER) up ;;

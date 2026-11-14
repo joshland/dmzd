@@ -18,7 +18,9 @@ import (
 // paceHarness runs the pace() function of a rendered wan.sh in sh with a fake clock, a fake sleep and a fake logger, and returns what it said and the STATE
 // it ends with. last is the content of the pivot-time file ("" for none), now the clock, state the argument wan.sh was called with, cur the content of
 // ha.state ("" for none).
-func paceHarness(t *testing.T, script, last, now, state, cur string) (out string) {
+//
+// ticket is who holds the newest ticket (R-HA-25 rule 8, the superseded() check): "" or "self" for this call, "other" for a newer call.
+func paceHarness(t *testing.T, script, last, now, state, cur string, ticket ...string) (out string) {
 	t.Helper()
 	pick := func(re string) string {
 		m := regexp.MustCompile(re).FindString(script)
@@ -29,7 +31,12 @@ func paceHarness(t *testing.T, script, last, now, state, cur string) (out string
 	}
 	min := pick(`(?m)^MIN=.*$`)
 	lastDef := pick(`(?m)^LAST=.*$`)
-	fn := pick(`(?s)\npace\(\) \{.*?\n\}\n`)
+	fn := pick(`(?s)\nsuperseded\(\) \{.*?\n\}\n`) + pick(`(?s)\npace\(\) \{.*?\n\}\n`)
+	latestDef := pick(`(?m)^LATEST=.*$`)
+	setTicket := "echo $$ > $LATEST\n"
+	if len(ticket) > 0 && ticket[0] == "other" {
+		setTicket = "echo 1 > $LATEST\n"
+	}
 	dir := t.TempDir()
 	if last != "" {
 		_ = os.WriteFile(filepath.Join(dir, "wan.pivot.at"), []byte(last+"\n"), 0o644)
@@ -38,7 +45,7 @@ func paceHarness(t *testing.T, script, last, now, state, cur string) (out string
 		_ = os.WriteFile(filepath.Join(dir, "ha.state"), []byte(cur+"\n"), 0o644)
 	}
 	// the script names /run/dmz and the state file by their real paths: the harness points both into dir
-	body := strings.NewReplacer("/run/dmz", dir).Replace("RUN=/run/dmz\n" + min + "\n" + lastDef + "\nSTATE=" + state + "\n" +
+	body := strings.NewReplacer("/run/dmz", dir).Replace("RUN=/run/dmz\n" + min + "\n" + lastDef + "\n" + latestDef + "\nSTATE=" + state + "\n" + setTicket +
 		"now() { echo " + now + "; }\nlog() { echo \"LOG $*\"; }\nsleep() { echo \"SLEEP $1\"; }\n" + fn + "\npace\necho \"STATE=$STATE\"\n")
 	cmd := exec.Command("sh", "-c", body)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
@@ -116,4 +123,43 @@ func renderExampleModel(t *testing.T, name string) *model.Model {
 		t.Fatal(err)
 	}
 	return m
+}
+
+// R-HA-25 rule 8: calls queue on the lock and a flap makes several of them (FAULT, BACKUP, MASTER within seconds). Each used to act, after its own wait, on
+// the state then in force, so one flap made one pivot per call: a second `up` reset the gratuitous-ARP counter and restarted the burst (the ISP saw 6, the
+// counter said 3, the `pivot dir=active` line came 30 s late or never: rig run 288, W.SW7.garp, W.SW7.garp-isp, W.SW8.die.pivot, W.SW4.soft.garp-isp). A call
+// that is not the newest MASTER, BACKUP or FAULT leaves the pivot to the newer call; STOP is never skipped.
+func TestPivot_RHA25_Rule8_OnlyTheNewestCallActs(t *testing.T) {
+	p := renderExample(t, "gateway-ha-shared-wan")
+	script, ok := fileText(p, "/usr/lib/dmz/ha/wan.sh")
+	if !ok {
+		t.Fatal("no wan.sh")
+	}
+	ticket := strings.Index(script, "echo $$ > $LATEST\n")
+	lock, check, pace := strings.Index(script, "flock 9\n"), strings.Index(script, "flock 9\nif superseded; then"), strings.Index(script, "\npace\n")
+	if ticket < 0 || !(ticket < lock && lock <= check && check < pace) {
+		t.Errorf("wan.sh takes its ticket before it queues on the lock and checks it after the lock and before pace (%d %d %d %d):\n%s", ticket, lock, check, pace, script)
+	}
+	for _, c := range []struct {
+		name, state, ticket string
+		acts                bool
+	}{
+		{"the newest call acts", "MASTER", "self", true},
+		{"an older MASTER leaves the pivot", "MASTER", "other", false},
+		{"an older BACKUP leaves the pivot", "BACKUP", "other", false},
+		{"an older FAULT leaves the pivot", "FAULT", "other", false},
+		{"STOP is never skipped", "STOP", "other", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// inside the interval, so the call waits and is asked again after the wait
+			out := paceHarness(t, script, "998", "1000", c.state, c.state, c.ticket)
+			acts := strings.Contains(out, "STATE="+c.state)
+			if acts != c.acts {
+				t.Errorf("acts=%v, want %v:\n%s", acts, c.acts, out)
+			}
+			if !c.acts && !strings.Contains(out, "superseded") {
+				t.Errorf("a call that leaves the pivot says so in the journal:\n%s", out)
+			}
+		})
+	}
 }
