@@ -74,7 +74,7 @@ LEASED-SPEC section 9 and 10. Then the daemon, with the Zig cases as the oracle.
 - `internal/leasezones`: the zone table (`/etc/dmz/leased.json`, version 1, plus `ha` and `node`) and the name rules of R-DNSN-2 rule 4. `dmzctl dns leases --sync` (stage 1) uses the
   same code, so its output is unchanged.
 - `internal/render/leased.go` (schema v2 only, so every v1 golden stays byte for byte): `leased.json`, the Kea `libdhcp_run_script.so` entry
-  (`sync: false`; since Q-DNS-10 it names the Zig binary `/usr/lib/dmz/kea-leaselink` directly, R-DNSN-13, and no script is rendered) and `dmz-dnsnames.service`, only when a served zone has
+  (`sync: false`; since Q-DNS-10 it names the Zig binary `/usr/share/kea/scripts/kea-leaselink` directly, R-DNSN-13, and no script is rendered) and `dmz-dnsnames.service`, only when a served zone has
   `dns.register_leases`. The files are owned by the plan, so removing the setting removes them and stops the unit. The daemon is a mode of dmzd and runs as root: it reads
   Kea's socket and `dns-client.lua` itself, so `dns-client.lua` keeps root 0600 (the Zig design's group access is not needed). The hook runs as the `kea` user and needs only
   the daemon socket `/run/dmz/dnsnames.sock` (root:kea 0660).

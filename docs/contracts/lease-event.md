@@ -8,7 +8,7 @@ An event describes one change of one DHCP lease. It travels from a **source** to
 
 | From | To | Transport |
 |---|---|---|
-| this node's Kea (`run_script` hook) | this node's daemon | process (the Zig binary `/usr/lib/dmz/kea-leaselink`, started by Kea directly; R-DNSN-13) then the unix socket, [names-socket](names-socket.md) |
+| this node's Kea (`run_script` hook) | this node's daemon | process (the Zig binary `/usr/share/kea/scripts/kea-leaselink`, started by Kea directly; R-DNSN-13) then the unix socket, [names-socket](names-socket.md) |
 | an external DHCP server's hook | the firewall's daemon | HTTP `POST /v1/dns/events`, [dns-events-api](dns-events-api.md) |
 | the HA peer's daemon | this node's daemon | the same HTTP call, sent through the peer's own API |
 | Kea's lease file (watched, built) | this node's daemon | not an event: a change of the file schedules the count check, [../spec/dns-names.md](../spec/dns-names.md) R-DNSN-4 |

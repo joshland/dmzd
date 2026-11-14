@@ -11,7 +11,7 @@
 
 pkgbase=dmzd
 pkgname=(dmzd-tools dmzd dmzd-features terraform-provider-dmz)
-pkgver=1.37.1
+pkgver=1.37.2
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
 arch=(x86_64 aarch64)
@@ -53,7 +53,7 @@ build() {
     [ -d "cmd/$p" ] || continue
     go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$v" -o "$srcdir/bin/$p" "./cmd/$p"
   done
-  # the Kea hook (Zig): Kea's run_script entry starts /usr/lib/dmz/kea-leaselink directly, so the package must ship it (R-DNSN-13, Q-DNS-10)
+  # the Kea hook (Zig): Kea's run_script entry starts /usr/share/kea/scripts/kea-leaselink directly, so the package must ship it (R-DNSN-13, Q-DNS-10)
   (cd hook/kea-leaselink && zig build -Doptimize=ReleaseSafe --prefix "$srcdir/hookout")
   # the Terraform provider is its own module (terraform/go.mod): built here, packaged separately for the administrator's workstation
   mkdir -p "$srcdir/tfbin"
@@ -96,7 +96,7 @@ package_dmzd() {
     install -Dm755 "$b" "$pkgdir/usr/bin/$b"
   done
   # Kea's run_script entry starts this directly (R-DNSN-13); mode 0755 so the kea user can run it
-  install -Dm755 "$srcdir/hookout/bin/kea-leaselink" "$pkgdir/usr/lib/dmz/kea-leaselink"
+  install -Dm755 "$srcdir/hookout/bin/kea-leaselink" "$pkgdir/usr/share/kea/scripts/kea-leaselink"
   cd "$(_root)"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"

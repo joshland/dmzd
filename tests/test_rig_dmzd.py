@@ -209,7 +209,7 @@ class Build(unittest.TestCase):
             self.assertTrue(os.path.exists(f"{tmp}/o2/COMMIT"))
 
     def test_hook_goes_to_usr_lib_dmz_beside_bin(self):
-        # R-DNSN-13: Kea's run_script starts /usr/lib/dmz/kea-leaselink directly, so the rig installs the Zig hook there, not in /usr/bin
+        # R-DNSN-13: Kea's run_script starts /usr/share/kea/scripts/kea-leaselink directly, so the rig installs the Zig hook there, not in /usr/bin
         with tempfile.TemporaryDirectory() as tmp:
             self.make_bins(f"{tmp}/b", ["dmzd", "kea-leaselink"])
             out = f"{tmp}/dmzd.tgz"
@@ -218,7 +218,7 @@ class Build(unittest.TestCase):
                 data = fh.read()
             os.makedirs(f"{tmp}/usr/bin")
             B.unpack_and_install(data, f"{tmp}/o", f"{tmp}/usr/bin")
-            self.assertEqual(os.stat(f"{tmp}/usr/lib/dmz/kea-leaselink").st_mode & 0o777, 0o755)
+            self.assertEqual(os.stat(f"{tmp}/usr/share/kea/scripts/kea-leaselink").st_mode & 0o777, 0o755)
             self.assertFalse(os.path.exists(f"{tmp}/usr/bin/kea-leaselink"))
             self.assertTrue(os.path.exists(f"{tmp}/usr/bin/dmzd"))
 

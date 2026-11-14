@@ -51,7 +51,7 @@ for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-
   go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=%{version}" -o %{_builddir}/dmzd-bin/$p ./cmd/$p
 done
 
-# The Kea hook (Zig, R-DNSN-13): Kea's run_script starts /usr/lib/dmz/kea-leaselink directly, so the package ships it and a build without zig fails.
+# The Kea hook (Zig, R-DNSN-13): Kea's run_script starts /usr/share/kea/scripts/kea-leaselink directly, so the package ships it and a build without zig fails.
 # `rpmbuild --without hook` builds the exception package for a platform without Zig (docs/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
 %if %{with hook}
 command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be built (rpmbuild --without hook, docs/DEPS.md)" >&2; exit 1; }
@@ -65,7 +65,7 @@ for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do
   install -m755 %{_builddir}/dmzd-bin/$b %{buildroot}%{_bindir}/
 done
 %if %{with hook}
-install -Dm755 %{_builddir}/dmzd-hookout/bin/kea-leaselink %{buildroot}/usr/lib/dmz/kea-leaselink
+install -Dm755 %{_builddir}/dmzd-hookout/bin/kea-leaselink %{buildroot}/usr/share/kea/scripts/kea-leaselink
 %endif
 install -Dm644 packaging/arch/dmzd.tmpfiles %{buildroot}%{_tmpfilesdir}/dmzd.conf
 # dmzd-tools: no service, no root-only files
@@ -83,7 +83,7 @@ cp -a skills/dmzd-gateway %{buildroot}%{_datadir}/dmzd-tools/skills/
 %{_bindir}/dmz-ha-guard
 %{_bindir}/dmzd-witness
 %if %{with hook}
-%attr(0755,root,root) /usr/lib/dmz/kea-leaselink
+%attr(0755,root,root) /usr/share/kea/scripts/kea-leaselink
 %endif
 %dir /etc/dmz
 %dir %attr(0700,root,root) /etc/dmz/ha

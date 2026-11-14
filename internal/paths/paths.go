@@ -28,7 +28,7 @@ const (
 	DNSNamesSocket = "/run/dmz/dnsnames.sock"       // intake of the Kea hook and the control commands of dmzctl dns
 	DNSNamesLedger = "/var/lib/dmz/dns-names.jsonl" // the durable ledger
 	DNSClientFile  = "/etc/dmz/dns-client.lua"      // dnsdist console settings, used for the reload
-	KeaHookBinary  = "/usr/lib/dmz/kea-leaselink"   // the Zig hook Kea's run_script starts directly (R-DNSN-13): installed by the package, never rendered
+	KeaHookBinary  = "/usr/share/kea/scripts/kea-leaselink"   // the Zig hook Kea's run_script starts directly (R-DNSN-13): installed by the package, never rendered
 
 	RunDir         = "/run/dmz"                        // tmpfs directory of the HA flags
 	ConntrackdConf = "/etc/conntrackd/conntrackd.conf" // rendered by the conntrackd renderer, read by the guard and the notify script

@@ -131,7 +131,7 @@ func checkSecretLayout(cfgPath string) []Finding {
 	return out
 }
 
-// checkHook is the R-DNSN-13 row: with lease names on, Kea's run_script entry names /usr/lib/dmz/kea-leaselink and nothing falls back to anything else, so a
+// checkHook is the R-DNSN-13 row: with lease names on, Kea's run_script entry names /usr/share/kea/scripts/kea-leaselink and nothing falls back to anything else, so a
 // missing or non-executable binary means Kea starts no hook and no lease name is ever heard (AL-DNSN-1). The package installs the binary.
 func checkHook(root string, m *model.Model) []Finding {
 	if !m.V2 || len(m.DhcpLans()) == 0 || !leasezones.FromModel(m).Registers() {

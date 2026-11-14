@@ -88,12 +88,12 @@ func TestLeased_RDNSN7(t *testing.T) {
 // file at the old script path, no fallback to the Go child. The binary belongs to the package, so the plan neither renders nor owns it (Q-DNS-10, owner 2026-11-14:
 // "we should directly invoke the zig binary, and should have no multi-part fallback").
 func TestHook_RDNSN13_KeaRunsTheBinaryDirectly(t *testing.T) {
-	if paths.KeaHookBinary != "/usr/lib/dmz/kea-leaselink" {
+	if paths.KeaHookBinary != "/usr/share/kea/scripts/kea-leaselink" {
 		t.Fatalf("hook binary path %q", paths.KeaHookBinary)
 	}
 	p := Render(leasedModel(t, true, nil))
 	kea := p.File("/etc/kea/kea-dhcp4.conf")
-	if kea == nil || !strings.Contains(kea.Content, `"name": "/usr/lib/dmz/kea-leaselink"`) || !strings.Contains(kea.Content, `"sync": false`) {
+	if kea == nil || !strings.Contains(kea.Content, `"name": "/usr/share/kea/scripts/kea-leaselink"`) || !strings.Contains(kea.Content, `"sync": false`) {
 		t.Fatalf("run_script does not name the binary:\n%v", kea)
 	}
 	for _, path := range []string{"/usr/share/kea/scripts/kea-leaselink", paths.KeaHookBinary} {

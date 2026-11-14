@@ -314,7 +314,7 @@ func cmdDNSKick(stderr *os.File) int {
 	return 0
 }
 
-// cmdDNSHook is what Kea's run_script hook starts (a developer and diagnostic command and the oracle of the Zig hook's differential test: Kea starts /usr/lib/dmz/kea-leaselink, R-DNSN-13, and nothing falls back to this): it hands the lease event
+// cmdDNSHook is what Kea's run_script hook starts (a developer and diagnostic command and the oracle of the Zig hook's differential test: Kea starts /usr/share/kea/scripts/kea-leaselink, R-DNSN-13, and nothing falls back to this): it hands the lease event
 // to the daemon within 2 s and never fails loudly into Kea (R-DNSN-4: a missed event is repaired by the reconcile).
 func cmdDNSHook(args []string, stderr *os.File) int {
 	if len(args) != 1 {

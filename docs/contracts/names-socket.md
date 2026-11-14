@@ -4,7 +4,7 @@
 
 ## 1. Parties and direction
 
-Clients (the Kea hook binary `/usr/lib/dmz/kea-leaselink`, `dmzctl dns ...`, the API service, `dmzd dns-kick`) send one request each to the **names daemon**.
+Clients (the Kea hook binary `/usr/share/kea/scripts/kea-leaselink`, `dmzctl dns ...`, the API service, `dmzd dns-kick`) send one request each to the **names daemon**.
 
 ## 2. Transport and authority
 

@@ -28,8 +28,8 @@ REPO = "https://git.ashbyte.com/Firewallers/dmzd.git"
 MODULE = "git.ashbyte.com/Firewallers/dmzd"
 GO_JSON = "https://go.dev/dl/?mode=json&include=all"
 GO_TGZ = "https://go.dev/dl/{name}"
-HOOK = "kea-leaselink"      # the Zig Kea hook (hook/kea-leaselink): installed to /usr/lib/dmz, not /usr/bin
-HOOK_DIR_REL = os.path.join("lib", "dmz")
+HOOK = "kea-leaselink"      # the Zig Kea hook (hook/kea-leaselink): installed to /usr/share/kea/scripts, not /usr/bin
+HOOK_DIR_REL = os.path.join("share", "kea", "scripts")   # Kea's run_script hook only runs scripts below /usr/share/kea/scripts (rig run 330: "invalid path specified")
 CMDS = ("dmzd", "dmzctl", "dmz-client", "dmz-setup", "dmz-vpn", "dmz-ha-guard", "dmzd-witness")
 REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 VER_RE = re.compile(r"^[0-9]+(\.[0-9]+){1,2}$")
@@ -309,7 +309,7 @@ def build(ref, out, repo=REPO, go_version=None, cache=None):
             names.append("terraform-provider-dmz")
         except Exception as e:  # noqa: BLE001
             print(f"dmzd_build: WARNING: the provider was not built: {e}", flush=True)
-    # the Kea hook (Zig, R-DNSN-13): Kea's run_script entry starts /usr/lib/dmz/kea-leaselink directly and nothing falls back, so a hook that does not build
+    # the Kea hook (Zig, R-DNSN-13): Kea's run_script entry starts /usr/share/kea/scripts/kea-leaselink directly and nothing falls back, so a hook that does not build
     # FAILS the build (Q-DNS-10, owner 2026-11-14); a ref from before the hook existed has no hook/ directory and builds as before
     if os.path.isdir(os.path.join(src, "hook", "kea-leaselink")):
         build_hook(src, binout, env, cache)
@@ -335,7 +335,7 @@ def download(url, tries=5, timeout=60, pause=5):
 
 def unpack_and_install(data, out, bin_dir="/usr/bin", hook_dir=None):
     """Unpack the tarball into out (out/bin/..., out/VERSION, out/COMMIT) and copy the binaries to bin_dir with mode 0755; the Kea hook goes to hook_dir
-    (default: lib/dmz beside bin_dir, /usr/lib/dmz for /usr/bin)."""
+    (default: share/kea/scripts beside bin_dir, /usr/share/kea/scripts for /usr/bin)."""
     hook_dir = hook_dir or os.path.join(os.path.dirname(bin_dir.rstrip("/")), HOOK_DIR_REL)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -381,7 +381,7 @@ def main(argv=None):
     f.add_argument("--url", required=True)
     f.add_argument("--out", required=True)
     f.add_argument("--bin-dir", default="/usr/bin")
-    f.add_argument("--hook-dir", default=None, help="where kea-leaselink goes (default /usr/lib/dmz beside --bin-dir)")
+    f.add_argument("--hook-dir", default=None, help="where kea-leaselink goes (default /usr/share/kea/scripts beside --bin-dir)")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":

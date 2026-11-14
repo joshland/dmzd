@@ -4,7 +4,7 @@ The Kea `run_script` hook of dmzd (Q-DNS-10, R-DNSN-13). Kea starts it once per 
 `KEA_LEASES4_AT<i>_*`); it sends the events as one request line to the names daemon's unix socket (`$DMZ_ROOT/run/dmz/dnsnames.sock`, contracts
 [names-socket](../../docs/contracts/names-socket.md) and [lease-event](../../docs/contracts/lease-event.md)) and exits. 2 s deadline for the whole call; exit 0 sent, 1 failure, 2 usage.
 It starts in about a millisecond, which is the point: the Go child it replaces paid a Go runtime start per lease. Kea's rendered hook entry points straight at the installed binary
-(`/usr/lib/dmz/kea-leaselink`), with no shell in between.
+(`/usr/share/kea/scripts/kea-leaselink`), with no shell in between.
 
     make hook            # zig build -Doptimize=ReleaseSafe -> bin/kea-leaselink
     cd hook/kea-leaselink && zig build test

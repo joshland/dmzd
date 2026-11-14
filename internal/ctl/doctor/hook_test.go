@@ -11,7 +11,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
-// TestDoctor_RDNSN13_HookBinary: with lease names on, a missing or non-executable /usr/lib/dmz/kea-leaselink is a defect (AL-DNSN-1); without lease names
+// TestDoctor_RDNSN13_HookBinary: with lease names on, a missing or non-executable /usr/share/kea/scripts/kea-leaselink is a defect (AL-DNSN-1); without lease names
 // the check says nothing.
 func TestDoctor_RDNSN13_HookBinary(t *testing.T) {
 	ex, err := os.ReadFile(filepath.Join(exampleDir(t), "..", "reference", "examples", "gateway-dns.yml"))

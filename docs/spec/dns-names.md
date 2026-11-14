@@ -65,7 +65,7 @@ still resolves through the peer address.
 ## Interfaces
 
 **R-DNSN-7** (built; TestLeased_RDNSN7, TestSocket_RDNSN7_EventStatusLeases, TestHookEvents; rig N.dnsup, N2; Q-DNS-5) The plan shall own, and render only when a served zone registers lease names (and remove
-them otherwise): `/etc/dmz/leased.json` (the zone table: version 1, `ha`, `peer`, `node`, zones, fixed names), the Kea `libdhcp_run_script.so` entry (`sync: false`, `name` `/usr/lib/dmz/kea-leaselink`: the binary the package installs, started by Kea directly, R-DNSN-13), `dmz-dnsnames.service`, and dnsdist's drop-in `dmz-names.conf` (R-DNSN-8). The daemon runs as root (it reads Kea's socket and
+them otherwise): `/etc/dmz/leased.json` (the zone table: version 1, `ha`, `peer`, `node`, zones, fixed names), the Kea `libdhcp_run_script.so` entry (`sync: false`, `name` `/usr/share/kea/scripts/kea-leaselink`: the binary the package installs, started by Kea directly, R-DNSN-13), `dmz-dnsnames.service`, and dnsdist's drop-in `dmz-names.conf` (R-DNSN-8). The daemon runs as root (it reads Kea's socket and
 `dns-client.lua`); the control socket `/run/dmz/dnsnames.sock` is `root:kea 0660` ([names-socket](../contracts/names-socket.md)). `dmzctl dns leases`, `status`, `reconcile`, `reload` use the socket; `dmzctl dns leases --sync`
 asks the daemon to reconcile and push.
 
@@ -106,7 +106,7 @@ The stage 1 stand-in (R-DNS-23) applies only part (1); it has no ledger to bind 
 ## The Kea hook binary
 
 **R-DNSN-13** (built; TestHook_RDNSN13_KeaRunsTheBinaryDirectly, TestHookZig_RDNSN13_MatchesGoChild, TestHookZig_RDNSN13_FailureBehaviour, TestDoctor_RDNSN13_HookBinary, `zig build test` in hook/kea-leaselink; Q-DNS-10) When lease names are on,
-Kea's `run_script` entry shall name `/usr/lib/dmz/kea-leaselink` directly: no shell script, no fallback chain (the start-up time is the point: about 1.4 ms against 5 ms for the Go child on the test VM). The binary is the Zig program of
+Kea's `run_script` entry shall name `/usr/share/kea/scripts/kea-leaselink` directly: no shell script, no fallback chain (the start-up time is the point: about 1.4 ms against 5 ms for the Go child on the test VM). The binary is the Zig program of
 `hook/kea-leaselink/`, installed by the `dmzd` package (a build without Zig fails; `makedepends` zig); the plan neither renders nor owns it. It turns the hook point and Kea's `KEA_LEASE4_*` /
 `KEA_LEASES4_AT<i>_*` environment (older `LEASE4_*` as fallback, up to 4096 batch entries) into the events of [lease-event](../contracts/lease-event.md) section 3 and sends them in one request line to
 `/run/dmz/dnsnames.sock` ([names-socket](../contracts/names-socket.md)) under a single 2 s deadline, forwarding the hostname raw and removals without one; it behaves exactly as `dmzd dns-hook`

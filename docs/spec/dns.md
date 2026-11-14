@@ -274,7 +274,7 @@ In dmzd the names daemon is written in Go: event driven through a Kea `run_scrip
 Its requirements are **R-DNSN-1 to R-DNSN-11** in [dns-names.md](dns-names.md) and its interfaces are the contracts listed there; R-DNS-23 above keeps the naming rules (the daemon applies the same naming rules, dns-names.md). The seven interface items of the names daemon contract are:
 
 **R-DNS-24** (built; TestEngine_RDNSN4_BurstIsOneReload, TestHookEvents, TestLeased_RDNSN7; rig N2 to N6; R-DNSN-7, Q-DNS-5, Q-DNS-6) For schema 2 documents whose LAN zones register lease names: `/etc/dmz/leased.json`
-is rendered (the zones, the fixed names of R-DNS-8, the `ha` flag); Kea's `hooks-libraries` has `libdhcp_run_script.so` with `name` `/usr/lib/dmz/kea-leaselink` (the Zig hook binary the package installs, R-DNSN-13) and `sync` false; the unit
+is rendered (the zones, the fixed names of R-DNS-8, the `ha` flag); Kea's `hooks-libraries` has `libdhcp_run_script.so` with `name` `/usr/share/kea/scripts/kea-leaselink` (the Zig hook binary the package installs, R-DNSN-13) and `sync` false; the unit
 `dmz-dnsnames.service` is enabled only when a zone registers; the daemon reaches dnsdist's console (root, so no group change to the client file and key); `dmzctl dns leases` asks the daemon, `--sync`
 stays the fallback. Schema 1 keeps the stage 1 behaviour (R-DNS-23, no hook). Whether the standby's hook fires for replicated leases is answered in dns-names.md (it does not; the lease-file watch and the
 count check cover it, rig runs 148 and 150).
