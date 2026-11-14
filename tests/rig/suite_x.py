@@ -160,13 +160,13 @@ def d_apply(ctx):
     if rc:
         ctx.broken = True
         return
-    if n != "hostc" and not L.pair_now(ctx, d):       # Q-HA-28
-        ctx.broken = True
-        return
     if n == "hosta":
         have = os.path.exists(f"/etc/dmz/{KEYS}/wgr0/private.key")
         t.rec("HA.keys-made", "PASS" if have else "FAIL", "the apply created the road-warrior tunnel's key")
         ctx.sy.put("keys-first", pack_keys())
+    if n != "hostc" and not L.pair_now(ctx, d):       # Q-HA-28: after the keys are handed over (hostb waits for them before its first apply, so pairing first would deadlock)
+        ctx.broken = True
+        return
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("C2", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
