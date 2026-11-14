@@ -15,6 +15,7 @@
 #   W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address; docs/spec/shared-wan.md)
 #   L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, ha pair, a wrong key, one path cut, all cut (dmzd only)
 #   N  New features of dmzd 1.24: zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools, the time service TM1..TM4 (dmzd only; docs/RIG-CAMPAIGN-2026-11.md)
+#   K  DHCP/DNS storm: thousands of leases in seconds, then the lease names, dnsdist and the standby (dmzd only; docs/TESTING.md "DHCP/DNS storm")
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)
 name: rig-sa-suite
@@ -896,10 +897,282 @@ jobs:
           DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
           DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
           DMZ_RIG_PROFILE: sa
+  k-hosta:
+    runs-on: sa-a
+    timeout-minutes: 60
+    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - hosta
+        run: cd src && python3 tests/rig/suite.py story --phase K --node hosta
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
+  k-hostb:
+    runs-on: sa-b
+    timeout-minutes: 60
+    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - hostb
+        run: cd src && python3 tests/rig/suite.py story --phase K --node hostb
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
+  k-cli1:
+    runs-on: sa-cli
+    timeout-minutes: 60
+    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - cli1
+        run: cd src && python3 tests/rig/suite.py story --phase K --node cli1
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
+  k-cliw:
+    runs-on: sa-isp
+    timeout-minutes: 60
+    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - cliw
+        run: cd src && python3 tests/rig/suite.py story --phase K --node cliw
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
+  k-clean-hosta:
+    runs-on: sa-a
+    timeout-minutes: 20
+    needs: [k-hosta, k-hostb, k-cli1, k-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - clean up hosta
+        run: cd src && python3 tests/rig/suite.py cleanup --phase K --node hosta
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
+  k-clean-hostb:
+    runs-on: sa-b
+    timeout-minutes: 20
+    needs: [k-hosta, k-hostb, k-cli1, k-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - clean up hostb
+        run: cd src && python3 tests/rig/suite.py cleanup --phase K --node hostb
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
+  k-clean-cli1:
+    runs-on: sa-cli
+    timeout-minutes: 20
+    needs: [k-hosta, k-hostb, k-cli1, k-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - clean up cli1
+        run: cd src && python3 tests/rig/suite.py cleanup --phase K --node cli1
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
+  k-clean-cliw:
+    runs-on: sa-isp
+    timeout-minutes: 20
+    needs: [k-hosta, k-hostb, k-cli1, k-cliw]
+    if: ${{ always() }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          if [ -n "${SUITE_INPUT:-}" ]; then
+              rest=$(printf '%s#' "$SUITE_INPUT" | tr -d 'A-Za-z0-9 :;,._=-')
+              [ "$rest" = "#" ] || { echo "the suite input has characters that are not allowed (letters, digits, space and : ; , . _ = - only)"; exit 1; }
+              printf '%s\n' "$SUITE_INPUT" | tr ';' '\n' | sed 's/^ *//' > tests/rig/SUITE
+              echo "tests/rig/SUITE replaced by the dispatch input:"; cat tests/rig/SUITE
+          fi
+        env:
+          SUITE_INPUT: ${{ inputs.suite }}
+      - name: Fetch dmzd from the coordinator (impl dmzd)
+        if: ${{ inputs.impl == 'dmzd' }}
+        run: |
+          set -eu
+          mkdir -p /var/lib/dmz-rig
+          cd src && python3 tests/rig/dmzd_build.py fetch --url http://10.77.9.163:8081/dmzd.tgz --out /var/lib/dmz-rig/dmzd
+      - name: Phase K - clean up cliw
+        run: cd src && python3 tests/rig/suite.py cleanup --phase K --node cliw
+        env:
+          DMZ_IMPL: ${{ inputs.impl }}
+          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_PROFILE: sa
   n-hosta:
     runs-on: sa-a
     timeout-minutes: 150
-    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    needs: [k-clean-hosta, k-clean-hostb, k-clean-cli1, k-clean-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -933,7 +1206,7 @@ jobs:
   n-hostb:
     runs-on: sa-b
     timeout-minutes: 150
-    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    needs: [k-clean-hosta, k-clean-hostb, k-clean-cli1, k-clean-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -967,7 +1240,7 @@ jobs:
   n-cli1:
     runs-on: sa-cli
     timeout-minutes: 150
-    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    needs: [k-clean-hosta, k-clean-hostb, k-clean-cli1, k-clean-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit
@@ -1001,7 +1274,7 @@ jobs:
   n-cliw:
     runs-on: sa-isp
     timeout-minutes: 150
-    needs: [l-clean-hosta, l-clean-hostb, l-clean-cli1, l-clean-cliw]
+    needs: [k-clean-hosta, k-clean-hostb, k-clean-cli1, k-clean-cliw]
     if: ${{ always() }}
     steps:
       - name: Fetch the commit

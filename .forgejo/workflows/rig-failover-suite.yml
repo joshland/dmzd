@@ -16,6 +16,7 @@
 #   W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address; docs/spec/shared-wan.md)
 #   L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, ha pair, a wrong key, one path cut, all cut (dmzd only)
 #   N  New features of dmzd 1.24: zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools, the time service TM1..TM4 (dmzd only; docs/RIG-CAMPAIGN-2026-11.md)
+#   K  DHCP/DNS storm: thousands of leases in seconds, then the lease names, dnsdist and the standby (dmzd only; docs/TESTING.md "DHCP/DNS storm")
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)
 name: rig-failover-suite

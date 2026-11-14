@@ -333,6 +333,25 @@ def n_pair(node, macs, shared=False):
     return n_features(cfg, node, "shared" if shared else "vip")
 
 
+# ------------------------------------------------------------------ phase K (docs/TESTING.md "DHCP/DNS storm"): a LAN big enough for thousands of leases
+K_LEASE_TIME = 180                                  # seconds: short enough that the leases a storm leaves behind expire inside the run (R-VAL-208: at least 60)
+K_RANGE = "192.168.18.1 - 192.168.31.250"           # 3579 addresses of 192.168.16.0/20; the nodes (.17.2, .17.3), the VIP (.17.1) and the reservation (.17.50) are outside it
+K_PREFIX = 20
+
+
+def k_pair(node, macs, shared=False, lease_time=K_LEASE_TIME):
+    """Phase K's pair (vip-ha, or shared-ha with manual takeback as phase N): the same addresses as phase N but the LAN is 192.168.16.0/20 with a 3579-address
+    pool and a short lease time, lease names registered in DNS (R-DNSN-1, schema 2). Nothing else of phase N (no forwards, no routes, no static name)."""
+    cfg = ha_shared(node, macs, takeback={"mode": "manual"}) if shared else ha(node, macs)
+    cfg["schema_version"] = 2
+    lan = cfg["lan"]
+    lan["address"] = f"192.168.17.{2 if node == 'hosta' else 3}/{K_PREFIX}"
+    cfg["ha"]["vip"]["lan"] = f"192.168.17.1/{K_PREFIX}"
+    lan["dhcp"] = dict(lan["dhcp"], range=K_RANGE, lease_time=lease_time)
+    lan["dns"] = dict(lan.get("dns") or {}, enabled=True, register_leases=True)
+    return cfg
+
+
 def n_single(node, macs):
     """Phase N on the single (hostc, rig-2)."""
     return n_features(base(node, macs), node, "single")
@@ -396,6 +415,9 @@ def all_configs():
     for n in ("hosta", "hostb"):
         out.append((f"n-vip-{n}", n, n_pair(n, macs)))
         out.append((f"n-shared-{n}", n, n_pair(n, macs, shared=True)))
+    for n in ("hosta", "hostb"):
+        out.append((f"k-vip-{n}", n, k_pair(n, macs)))
+        out.append((f"k-shared-{n}", n, k_pair(n, macs, shared=True)))
     out.append(("n-single-hostc", "hostc", n_single("hostc", macs)))
     out.append(("single-hostc", "hostc", single("hostc", macs)))
     out.append(("vlan-hosta", "hosta", vlan("hosta", macs)))

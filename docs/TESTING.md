@@ -123,3 +123,48 @@ No rig is needed for the wiring, the config and the judges: `python3 -m unittest
 | N9 | `dmzd-tools` (Q-PKG-4) | `packaging/arch/PKGBUILD`: `package_dmzd` depends on `dmzd-tools`, `dmzd-tools` depends on `openssh` only; with a staged package in `/var/lib/dmz-rig/pkg`: `pacman -U` alone on cliw, `dmzctl --version`, the skill directory, no `dmzd` package; removed afterwards | static half always; install half **SKIP** until CI stages built packages (the open action of Q-PKG-4) |
 
 No rig is needed for the wiring, the configs and the judges: `python3 -m unittest tests.test_rig_suite.PhaseN`.
+
+## DHCP/DNS storm (phase K, `tests/rig/dhcpstorm.py`)
+
+Owner request, 2026-11-13: "we also need a dhcp/dns torture load simulator. We need scripts that can run 100s of dhcp leases in just a few seconds, I would prefer a dhcp storm. Ideally,
+we would use dhcp-helper to make this happen, and create fictional remote subnets with serialized names. Spawn hundreds/thousands of DHCP leases, then check the dns timing and dnsdist behavior."
+Written, **not run** on a rig. Files: `tests/rig/dhcpstorm.py` (the generator, usable alone), `tests/rig/dnsprobe.py` (DNS latency probe, tracker helpers), `tests/rig/suite_k.py` (phase K),
+`rigcfg.k_pair` (the config), unit tests `tests/test_rig_dhcpstorm.py` and `tests/test_rig_suite_k.py` (the pure parts, the event loop against an in-memory Kea, the lag tracker; run in `make check`'s Python tier).
+
+**The generator.** One process, one event loop, no thread or socket per client: thousands of distinct MACs (`02:00:5a:HH:MM:LL`) and serialized host names (`storm00001`) do a full DISCOVER/OFFER/REQUEST/ACK at
+`--rate` clients a second with `--concurrency` in flight; a lost DISCOVER or REQUEST is retransmitted (`--timeout`, `--retries`), a NAK restarts the DORA. The report: leases a second, offers lost, requests lost, NAKs,
+time to the last ACK, DORA and offer latency percentiles, duplicate addresses, stray replies. `--release` sends DHCPRELEASE for every lease; `--json` writes the lease table. It refuses to run without `--iface` and
+refuses the interface of the default route (the rig's management path) unless `--allow-default-route-iface`.
+
+    python3 tests/rig/dhcpstorm.py --iface ens19 --count 2000 --rate 500 --netns lan                  (as root on cli1; the LAN NIC is in netns lan)
+
+| Mode | What | Needs |
+|---|---|---|
+| `broadcast` | broadcast DISCOVER/REQUEST on the LAN NIC, replies read raw (the NIC needs no address) | any DUT; the default and what phase K runs |
+| `relay-emu` | pure-Python relay: unicast to `--server` from `10.200.N.1` (IP_PKTINFO source, giaddr, option 82 circuit-id `rNNN`) for `--relays` fictional remote subnets | a Kea subnet per relay, a DUT route `10.200.0.0/16` back to this host |
+| `relay-net` / `relay-real` / `relay-net-down` | the real **dhcp-helper** (Arch `extra/dhcp-helper` 1.2): one veth pair per fictional subnet in the namespace (`rlNNN` with `10.200.N.1/24` is the relay side, `rcNNN` the client side), `dhcp-helper -n -s SERVER -i rl001 -i rl002 ...`; the storm broadcasts on the client sides | the same, plus the package (`pacman -S dhcp-helper`) |
+
+dhcp-helper was checked in pacman (`extra/dhcp-helper 1.2-3`), so the real relay is feasible and is what K9 drives; the emulation stays because it needs nothing installed and one socket sends thousands of
+relayed requests a second, while the real one costs a veth pair per subnet (at most 250) and proves what a real relay puts on the wire. **Kea answers a relayed giaddr only inside a configured subnet, and dmzd cannot
+render one** (R-DHCP-4: one subnet per served LAN zone), so the relayed modes cannot get an answer from a dmzd DUT: decision record [Q-DHCP-2](decision/Q-DHCP-2.md) (A: a schema 2 `lan[].dhcp.relay_subnets` key,
+recommended; B: harness-only Kea patch; C: broadcast only). Until the owner decides, K9 is a SKIP with that reason (`RELAY_SUPPORTED` in `suite_k.py`).
+
+**Phase K** (`phases: K`, `rig-suite.yml` the vip-ha pair, `rig-sa-suite.yml` the shared-ha pair; ids `K.<n>.*`). The config is `rigcfg.k_pair`: schema 2, `register_leases`, LAN `192.168.16.0/20`, pool
+`192.168.18.1 - 192.168.31.250` (3579 addresses), lease time 180 s. Options in tests/rig/SUITE: `k.count: 3000`, `k.rate: 600`.
+
+| Id | What | Judged by (named constants in suite_k.py; every one is a first guess, tuned after the first run) |
+|---|---|---|
+| K1 | baseline | pool at least 3500, dnsdist backend up, RSS, counters, names; idle DNS latency of the zone name and an upstream name |
+| K2 | the storm | leases/s over `K_RATE_FLOOR` (60), 99.5 % acked, no duplicate address, DORA p99 under 5 s; **DNS timing**: every 20th client is polled from its ACK until its name answers its address (R-DNSN-4: p95 5 s, max 15 s); a probe asks the zone name and an upstream name throughout (no SERVFAIL, timeouts under 1 %, p99 under 250 ms and 1.5 s); then 20 more MACs ask for names that are taken (R-DNSN-12) |
+| K3 | the nodes | Kea holds every lease on both nodes (the standby by HA replication, within 60 s), the table has every distinct name, superseded is at least 20, every table row is an address Kea leased to that host name, both hashes equal (R-DNSN-3), dnsdist reloads at most one per 10 s of storm plus 4 and none failed (R-DNSN-4), no unit failed |
+| K4 | dnsdist | over the storm, from the console (`dumpStats()`, `showServers()`, `showRules()`; the key is read by dnsdist's own client file, never printed): no SERVFAIL, no downstream timeout, no ACL drop, no refusal, the backend up with no drops, the `dmz` rule matched; latency buckets recorded. The rendered dnsdist has no rate limit and no packet cache (R-DNS-12), so "rate limiting" has nothing to report |
+| K5 | every name | all serialized names resolve to their lease at the VIP and at the standby's own address (R-DNSN-5); the contested names resolve to the first holder; latency after the storm (300 queries/s, 15 s, p99 under 100 ms) |
+| K6 | footprint | RSS before and after for dnsdist, Kea, dmzd, Knot; the names unit's peak under its 48 MiB MemoryMax (R-DNSN-10); `dmzctl converged`, Kea HA in touch, doctor with no defect |
+| K7 | release | DHCPRELEASE for 60 %: those names are NXDOMAIN within 30 s, on the VIP and in both tables; a released first holder hands its name to the collision loser (R-DNSN-12) |
+| K8 | expiry | the rest expire 180 s after the last ACK: all names NXDOMAIN within 20 s (R-DNSN-2 rule 2), tables back to the baseline, no active storm lease in Kea |
+| K9 | relayed storm | SKIP (Q-DHCP-2); when enabled: dhcp-helper over 100 fictional subnets |
+
+Dispatch (owner's rule: ask first, never beside an active run in the same concurrency group): `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: K; he: off"`.
+Limits: the storm tool sends from cli1's LAN NIC only; the pair, not the single node, is covered (the single's Kea has no replication to compare); the client side times DNS lag by polling every 0.25 s.
+Not measured: Kea's own per-packet statistics beyond the lease table; a storm that fails over mid-way (phases F and G are the place); IPv6.
+

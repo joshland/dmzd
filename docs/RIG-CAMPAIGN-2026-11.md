@@ -37,6 +37,7 @@ Each stage gates the next: a failing stage is read, fixed and re-run before goin
 | 6 | Failover under traffic: F (manual) and G (violent) with six iperf3 flows through both pairs and the tunnels | `rig-failover-suite.yml` | all | 40 min |
 | 7 | Performance: P and Q (accounting on and off) | `rig-perf-suite.yml` | all | 50 min |
 | 8 | Soak and torture S, optional, owner's call on length | `rig-suite.yml` "phases: S; stress: vip; minutes: 120; failovers: on" | rig-1 | hours |
+| 9 | **DHCP/DNS storm, phase K** (docs/TESTING.md "DHCP/DNS storm"): 2000 serialized leases in about 5 s on the pair, then the lease names, dnsdist counters, DNS latency, the standby, release and expiry. Written, not run; the relayed storm (K9) is a SKIP until Q-DHCP-2 is decided | `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: K; he: off"`; `rig-sa-suite.yml` "phases: K; he: off" | rig-1; rig-sa | about 25 min (10 setup and pairing, 2 storm, 8 checks, 3 to 4 waiting for the leases to expire); target under 20 once tuned |
 
 Stages 5 to 7 are the VPN test: road warriors and site-to-site (C), the mesh (M), the cross-rig tunnel through a failover (X, F, G), and the load (P, Q).
 

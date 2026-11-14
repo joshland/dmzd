@@ -2,8 +2,8 @@
 """The rig suite: multi-node test stories that run as parallel CI jobs and meet at barriers.
 
     suite.py coord-start | coord-stop             on cliw: the coordinator and test services
-    suite.py story   --phase A|B|C|V|W|S|L|N --node NODE  run this node's part of a phase
-    suite.py cleanup --phase A|B|C|V|W|S|L|N --node NODE   roll the node back (DUT) or restore it (client)
+    suite.py story   --phase A|B|C|V|W|S|L|N|K --node NODE  run this node's part of a phase
+    suite.py cleanup --phase A|B|C|V|W|S|L|N|K --node NODE   roll the node back (DUT) or restore it (client)
 
 A phase is a list of blocks (suitelib/blocks below). Every node walks the whole list in order; a block
 holds one function per node or role, and all nodes meet at a barrier on the coordinator after each
@@ -20,6 +20,8 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, `dmzctl ha pair`, wrong key, one path cut, all cut (rig-sa-suite.yml, ids L.<n>)
     N  New features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md): zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools
        (rig-suite.yml: vip-ha pair + single; rig-sa-suite.yml: shared-ha pair; ids N.<n>.*)
+    K  DHCP/DNS storm (docs/TESTING.md "DHCP/DNS storm"; tests/rig/dhcpstorm.py): thousands of serialized leases in seconds on the vip-ha or shared-ha pair, then the lease names,
+       dnsdist's counters, DNS latency, the standby, release and expiry (rig-suite.yml and rig-sa-suite.yml; ids K.<n>.*)
     X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
     T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, cli2 (the LAN client) reaches its API from the LAN, clic (the coordinator and the
        WAN-side simulator) probes the WAN side: daemon-path apply, S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
@@ -50,6 +52,7 @@ PHASE_NODES = {
     "S": ["hosta", "hostb", "cli1", "cliw"],
     "L": ["hosta", "hostb", "cli1", "cliw"],
     "N": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],
+    "K": ["hosta", "hostb", "cli1", "cliw"],
 }
 # Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
 SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"]}
@@ -301,6 +304,8 @@ def load_phase(phase):
         import suite_l as m
     elif phase == "N":
         import suite_n as m
+    elif phase == "K":
+        import suite_k as m
     elif phase == "X":
         import suite_x as m
     elif phase == "M":
