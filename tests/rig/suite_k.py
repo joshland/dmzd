@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Phase K: the DHCP/DNS storm (docs/TESTING.md "DHCP/DNS storm"; docs/RIG-CAMPAIGN-2026-11.md stage 9). Ids are `K.<n>.*`; every check cites its requirement id.
-WRITTEN, NOT RUN: the thresholds below are first guesses, to be tuned from the first run (each says why it is what it is).
+First run: rig-sa, run 319 (docs/TESTING.md "Known limits"). The thresholds below say why each is what it is.
 
 Fixture (as phase N; blocks are barriers, every node walks the whole list):
   rig-suite.yml (main rig):  hosta + hostb = the vip-ha pair, cli1 the storm client, cliw the coordinator
@@ -29,6 +29,7 @@ import random
 import json
 import re
 import socket
+import subprocess
 import threading
 import time
 
@@ -55,11 +56,12 @@ RELAY_SUPPORTED = True                                # Q-DHCP-2 decided A (R-DH
 
 # ---- sizes (SUITE options `k.count: 3000` etc. override them, as the soak options of phase S)
 K_COUNT = L.suite_opt("k.count", 2000)                # clients; the pool has 3579 addresses and K_DUP more leases follow
-K_RATE = L.suite_opt("k.rate", 400)                   # clients started per second: 2000 leases in about 5 s, "hundreds of leases in a few seconds"
+K_RATE = L.suite_opt("k.rate", 200)                   # clients started per second: 2000 leases in about 10 s, "hundreds of leases in a few seconds". Run 319 at 400/s lost 3.15 % (offer latency p95 4.1 s: Kea with the HA hook and a hook fork per lease saturates); `k.rate: 400` reproduces it (docs/TESTING.md, known limits)
 K_CONCURRENCY = 400                                   # in flight at once: about one second of the rate, so a slow Kea shows as latency, not as a pile-up
 K_DUP = 20                                            # clients that ask for the names of storm00001..storm00020, a few seconds after the first holders
 K_DUP_GAP = 3.0                                       # seconds between the storm and the collision cohort: `since` has one-second resolution (R-DNSN-12 part 2)
 K_RELEASE_MOD = (0, 1, 2)                             # idx % 5 in this set is released in K7: 60 %
+K9_PROBE = 100                                       # clients of the first relayed probe: none acked = stop with diagnostics (run 319: 2000 'no offer')
 K_RELAYS = rigcfg.K_RELAYS                            # fictional remote subnets of the relayed storm (K9)
 
 # ---- thresholds (initial values; the first run tunes them, and says which it needed)
@@ -67,7 +69,7 @@ K_RATE_FLOOR = 60.0                                   # leases/s over the whole 
 K_ACKED_MIN_PCT = 99.5                                # share of clients that must end with a lease: a storm must not lose clients, retries (3) cover a lost packet
 K_DORA_P99_S = 5.0                                    # the 99th percentile of a DORA: two retransmit rounds (timeout 2 s) at most
 K_LAG_EVERY = 20                                      # every 20th client is tracked from its ACK to the first answer of its name
-K_LAG_P95_S = N.RESOLVE_LIMIT                         # R-DNSN-4 / N2.resolve: 5 s; a burst shares one rebuild so most names wait for the debounce, not the push
+K_LAG_P95_S = 12.0                                    # R-DNSN-4: a burst longer than MaxWait (10 s) rebuilds about every 10 s, so the lag of an ACK is uniform over 0..10 s (p50 5, p95 9.5) plus the push; run 319: p50 4.5 s p95 10.4 s max 11 s. N2.resolve's 5 s is for ONE lease, not a burst
 K_LAG_MAX_S = 15.0                                    # R-DNSN-4 MaxWait is 10 s after the first change of a burst, plus the push, plus the 0.25 s polling step and slack
 K_LAG_DRAIN = 30.0                                    # seconds after the storm the tracker keeps waiting for its last names
 K_ZONE_P99_MS = 250.0                                 # zone name during the storm: dnsdist answers it itself; Kea, the hook forks and the probe share two or three cores
@@ -238,6 +240,7 @@ class LagTracker(threading.Thread):
         self.lags, self.pending, self.seen = [], {}, 0
         self.stopping = threading.Event()
         self.deadline = None
+        self.never_acked = 0
 
     def run(self):
         with self.ns_ctx():
@@ -257,7 +260,8 @@ class LagTracker(threading.Thread):
                     if rcode == "NOERROR" and [a for t, a in ans if t == "A"] == [c.ip]:
                         self.lags.append(time.monotonic() - c.t_ack)
                         del self.pending[idx]
-                if self.stopping.is_set() and (not self.pending or time.monotonic() > self.deadline):
+                waiting = [c for c in self.pending.values() if c.t_ack is not None]
+                if self.stopping.is_set() and (not waiting or time.monotonic() > self.deadline):
                     return
                 time.sleep(self.step)
         finally:
@@ -267,7 +271,9 @@ class LagTracker(threading.Thread):
         self.deadline = time.monotonic() + drain
         self.stopping.set()
         self.join(drain + 5)
-        return list(self.lags), len(self.pending)
+        # a tracked client that never got a lease has no name to wait for (run 319: 2 of 100 were clients that failed 'no ack'): only acked ones count
+        self.never_acked = sum(1 for c in self.pending.values() if c.t_ack is None)
+        return list(self.lags), sum(1 for c in self.pending.values() if c.t_ack is not None)
 
 
 # ------------------------------------------------------------------ node helpers
@@ -384,10 +390,10 @@ def make_dup_clients(count, start=1_000_001):
     return cs
 
 
-def run_cohort(clients, rate=K_RATE, concurrency=K_CONCURRENCY, timeout=2.0, retries=3, build_kw=None):
+def run_cohort(clients, rate=K_RATE, concurrency=K_CONCURRENCY, timeout=2.0, retries=3, build_kw=None, relayed=False):
     """One storm on cli1's LAN NIC (the transport is made inside netns lan). -> (result, Storm)."""
     with L.in_ns(NS):
-        tr = S.BroadcastTransport("ens19")
+        tr = S.BroadcastTransport("ens19", per_client_iface=relayed)
     try:
         st = S.Storm(tr, clients, rate, concurrency, timeout, retries, max_seconds=240.0, build_kw=build_kw or {})
         with L.in_ns(NS):                                    # the transport opens its send socket lazily: it must happen in cli1's client namespace (run 306: No such device)
@@ -424,7 +430,7 @@ def k2_storm(ctx):
     t.rec("K2.dora", "PASS" if dora["p99_ms"] is not None and dora["p99_ms"] <= K_DORA_P99_S * 1000 else "FAIL",
           f"DORA latency ms {dora} (p99 limit {K_DORA_P99_S * 1000:.0f}); offer latency {res['offer_latency']}")
     ok, detail = judge_lag(lags, unresolved)
-    t.rec("K2.lag", "PASS" if ok else "FAIL", f"R-DNSN-4: {detail}")
+    t.rec("K2.lag", "PASS" if ok else "FAIL", f"R-DNSN-4: {detail}; {tracker.never_acked} tracked clients never got a lease and are not counted")
     for tag, lim in (("zone", K_ZONE_P99_MS), ("upstream", K_UPSTREAM_P99_MS)):
         ok, detail = judge_latency(P.summarize(during, tag), lim)
         t.rec(f"K2.dns-{tag}", "PASS" if ok else "FAIL", f"R-DNS-12 during the storm, {tag} name: {detail}")
@@ -440,7 +446,7 @@ def k2_storm(ctx):
     ctx.data["k_last_ack_wall"] = max(ack_wall, time.time() - 1)
     W.kv_put(ctx, "k.acked", res["acked"])
     W.kv_put(ctx, "k.hosts", len({r["hostname"] for r in rows}))
-    W.kv_put(ctx, "k.storm_s", round(t_end - t_start, 1))
+    W.kv_put(ctx, "k.storm_s", round(time.time() - t_start, 1))      # the whole burst period: storm, the gap and the collision cohort (each is a burst of its own for the rebuild)
     W.kv_put(ctx, "k.dups", dres["acked"])
     W.kv_put(ctx, "k.t_end", t_end)
 
@@ -475,6 +481,7 @@ def k3_pair(ctx):
     lim = reload_limit(storm_s)
     t.rec("K3.reloads", "PASS" if reloads <= lim and not st.get("reload_failures") else "FAIL",
           f"R-DNSN-4: the burst of {storm_s:.0f} s cost {me} {reloads} dnsdist reloads (limit {lim}), failed {st.get('reload_failures')}")
+    L.diag_private(t, f"k3.reloads.{me}", [f"journalctl -u {NAMES_UNIT} --since @{int(float(W.kv_get(ctx, 'k.t_end', 5) or time.time())) - int(storm_s) - 5} --no-pager | grep -i -E 'reload|rebuild|push|debounce|reconcile|count check' | tail -60"])
     rc, out = L.sh(f"journalctl -u kea-dhcp4 --since @{int(float(W.kv_get(ctx, 'k.t_end', 5) or time.time())) - int(storm_s) - 5} --no-pager | grep -c -E 'PACKET_DROP|ERROR|failed' || true", timeout=60)
     t.rec("K3.kea-log", "PASS", f"info: {out.strip()} Kea log lines with PACKET_DROP, ERROR or failed since the storm began on {me}")
     rc, out = L.sh("systemctl is-failed kea-dhcp4 dnsdist knot-resolver dmz-dnsnames; true")
@@ -575,7 +582,8 @@ def k7_release(ctx):
         tr = S.BroadcastTransport("ens19")
     try:
         st.tr = tr
-        n = st.release_all(mine)
+        with L.in_ns(NS):                                    # release() opens its send socket lazily: it too must happen in cli1's client namespace (run 319: K7 No such device)
+            n = st.release_all(mine)
     finally:
         tr.close()
     released = {c.mac for c in st.clients if c.state == S.RELEASED}
@@ -660,15 +668,29 @@ def k9_relay(ctx):
     ok, out = L.systemd_run("rig-dhcp-helper", " ".join(helper), ns=NS, restart=True)
     t.rec("K9.helper", "PASS" if ok else "FAIL", f"dhcp-helper -s {LAN} on {K_RELAYS} relay interfaces: {out[-100:]}")
     time.sleep(2)
-    clients = S.make_clients(K_COUNT, start=2_000_001, prefix="relay", mac_prefix="02:00:5c", relays=K_RELAYS, iface_fmt="rc{n:03d}")
-    with L.in_ns(NS):
-        tr = S.BroadcastTransport("ens19", per_client_iface=True)
+    # a first probe of K9_PROBE clients: if none is acked, say why (diagnostics to Loki) and stop, instead of 2000 timeouts
+    probe = S.make_clients(K9_PROBE, start=2_000_001, prefix="relay", mac_prefix="02:00:5c", relays=K_RELAYS, iface_fmt="rc{n:03d}")
+    cap = f"{L.STATE}/k9-tcpdump.txt"
+    dump = subprocess.Popen(["ip", "netns", "exec", NS, "timeout", "12", "tcpdump", "-nn", "-e", "-c", "40", "-i", "any", "udp port 67 or udp port 68"],
+                            stdout=open(cap, "w"), stderr=subprocess.STDOUT)
+    time.sleep(1)
+    pres, _ = run_cohort(probe, rate=50, timeout=2.0, retries=1, relayed=True)
+    dump.wait(timeout=20)
+    if not pres["acked"]:
+        L.diag_private(t, "k9.relay", [
+            "systemctl status rig-dhcp-helper --no-pager -l | tail -20", "journalctl -u rig-dhcp-helper --no-pager | tail -40",
+            "ip -br addr | head -30", "ip route | head -20", "ip neigh | head -20", "ip -s link show rl001; ip -s link show rc001", "sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.ens19.rp_filter net.ipv4.ip_forward",
+            f"ping -c 2 -W 1 {LAN}", f"cat {cap}"], ns=NS)
+        t.rec("K9.probe", "FAIL", f"0 of {K9_PROBE} relayed probe clients got a lease ({S.report(pres)[:200]}): the storm is not run; the evidence is in Loki ([k9.relay])")
+        L.stop_unit("rig-dhcp-helper")
+        for c in S.relay_net_down_commands(K_RELAYS):
+            L.sh(c, ns=NS)
+        return
+    t.rec("K9.probe", "PASS", f"{pres['acked']} of {K9_PROBE} relayed probe clients got a lease")
+    clients = S.make_clients(K_COUNT, start=2_100_001, prefix="relay", mac_prefix="02:00:5c", relays=K_RELAYS, iface_fmt="rc{n:03d}")
     try:
-        st = S.Storm(tr, clients, K_RATE, K_CONCURRENCY, 2.0, 3, max_seconds=240.0)
-        with L.in_ns(NS):
-            res = st.run()
+        res, _ = run_cohort(clients, relayed=True)
     finally:
-        tr.close()
         L.stop_unit("rig-dhcp-helper")
         for c in S.relay_net_down_commands(K_RELAYS):
             L.sh(c, ns=NS)

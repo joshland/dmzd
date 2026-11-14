@@ -140,7 +140,7 @@ No rig is needed for the wiring, the configs and the judges: `python3 -m unittes
 
 Owner request, 2026-11-13: "we also need a dhcp/dns torture load simulator. We need scripts that can run 100s of dhcp leases in just a few seconds, I would prefer a dhcp storm. Ideally,
 we would use dhcp-helper to make this happen, and create fictional remote subnets with serialized names. Spawn hundreds/thousands of DHCP leases, then check the dns timing and dnsdist behavior."
-Written, **not run** on a rig. Files: `tests/rig/dhcpstorm.py` (the generator, usable alone), `tests/rig/dnsprobe.py` (DNS latency probe, tracker helpers), `tests/rig/suite_k.py` (phase K),
+Written; first run on rig-sa 2026-11-14 (run 319), see "Known limits" below. Files: `tests/rig/dhcpstorm.py` (the generator, usable alone), `tests/rig/dnsprobe.py` (DNS latency probe, tracker helpers), `tests/rig/suite_k.py` (phase K),
 `rigcfg.k_pair` (the config), unit tests `tests/test_rig_dhcpstorm.py` and `tests/test_rig_suite_k.py` (the pure parts, the event loop against an in-memory Kea, the lag tracker; run in `make check`'s Python tier).
 
 **The generator.** One process, one event loop, no thread or socket per client: thousands of distinct MACs (`02:00:5a:HH:MM:LL`) and serialized host names (`storm00001`) do a full DISCOVER/OFFER/REQUEST/ACK at
@@ -163,21 +163,31 @@ default `10.200.N.1` = giaddr) with `via` 192.168.17.50, cli1's reserved LAN add
 the rig yet.
 
 **Phase K** (`phases: K`, `rig-suite.yml` the vip-ha pair, `rig-sa-suite.yml` the shared-ha pair; ids `K.<n>.*`). The config is `rigcfg.k_pair`: schema 2, `register_leases`, LAN `192.168.16.0/20`, pool
-`192.168.18.1 - 192.168.31.250` (3579 addresses), lease time 180 s. Options in tests/rig/SUITE: `k.count: 3000`, `k.rate: 600`.
+`192.168.18.1 - 192.168.31.250` (3579 addresses), lease time 180 s. Options in tests/rig/SUITE: `k.count: 3000`, `k.rate: 600` (default rate 200 clients/s).
 
 | Id | What | Judged by (named constants in suite_k.py; every one is a first guess, tuned after the first run) |
 |---|---|---|
 | K1 | baseline | pool at least 3500, dnsdist backend up, RSS, counters, names; idle DNS latency of the zone name and an upstream name |
-| K2 | the storm | leases/s over `K_RATE_FLOOR` (60), 99.5 % acked, no duplicate address, DORA p99 under 5 s; **DNS timing**: every 20th client is polled from its ACK until its name answers its address (R-DNSN-4: p95 5 s, max 15 s); a probe asks the zone name and an upstream name throughout (no SERVFAIL, timeouts under 1 %, p99 under 250 ms and 1.5 s); then 20 more MACs ask for names that are taken (R-DNSN-12) |
+| K2 | the storm | leases/s over `K_RATE_FLOOR` (60), 99.5 % acked, no duplicate address, DORA p99 under 5 s; **DNS timing**: every 20th client is polled from its ACK until its name answers its address (R-DNSN-4: p95 12 s, max 15 s: a burst longer than the 10 s MaxWait rebuilds about every 10 s); a probe asks the zone name and an upstream name throughout (no SERVFAIL, timeouts under 1 %, p99 under 250 ms and 1.5 s); then 20 more MACs ask for names that are taken (R-DNSN-12) |
 | K3 | the nodes | Kea holds every lease on both nodes (the standby by HA replication, within 60 s), the table has every distinct name, superseded is at least 20, every table row is an address Kea leased to that host name, both hashes equal (R-DNSN-3), dnsdist reloads at most one per 10 s of storm plus 4 and none failed (R-DNSN-4), no unit failed |
 | K4 | dnsdist | over the storm, from the console (`dumpStats()`, `showServers()`, `showRules()`; the key is read by dnsdist's own client file, never printed): no SERVFAIL, no downstream timeout, no ACL drop, no refusal, the backend up with no drops, the `dmz` rule matched; latency buckets recorded. The rendered dnsdist has no rate limit and no packet cache (R-DNS-12), so "rate limiting" has nothing to report |
 | K5 | every name | all serialized names resolve to their lease at the VIP and at the standby's own address (R-DNSN-5); the contested names resolve to the first holder; latency after the storm (300 queries/s, 15 s, p99 under 100 ms) |
 | K6 | footprint | RSS before and after for dnsdist, Kea, dmzd, Knot; the names unit's peak under its 48 MiB MemoryMax (R-DNSN-10); `dmzctl converged`, Kea HA in touch, doctor with no defect |
 | K7 | release | DHCPRELEASE for 60 %: those names are NXDOMAIN within 30 s, on the VIP and in both tables; a released first holder hands its name to the collision loser (R-DNSN-12) |
 | K8 | expiry | the rest expire 180 s after the last ACK: all names NXDOMAIN within 20 s (R-DNSN-2 rule 2), tables back to the baseline, no active storm lease in Kea |
-| K9 | relayed storm | dhcp-helper over 100 fictional subnets served from `relay_subnets` (Q-DHCP-2, R-DHCP-10); every acked client holds an address of its relay's subnet; not run on the rig yet |
+| K9 | relayed storm | dhcp-helper over 100 fictional subnets served from `relay_subnets` (Q-DHCP-2, R-DHCP-10); a 100-client probe first (none acked: stop, with helper journal, addresses, routes, a tcpdump of udp 67/68 in Loki `[k9.relay]`); then every acked client holds an address of its relay's subnet |
 
 Dispatch (owner's rule: ask first, never beside an active run in the same concurrency group): `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: K; he: off"`.
 Limits: the storm tool sends from cli1's LAN NIC only; the pair, not the single node, is covered (the single's Kea has no replication to compare); the client side times DNS lag by polling every 0.25 s.
 Not measured: Kea's own per-packet statistics beyond the lease table; a storm that fails over mid-way (phases F and G are the place); IPv6.
 
+**Known limits (run 319, rig-sa shared-ha, build b8b21d8).**
+- Rate: at 400 clients/s 2000 clients ended 96.85 % acked (45 'no ack', 18 'no offer'), DORA p50 2.2 s p95 6.4 s p99 8.4 s, offer latency p95 4.1 s. The offer latency is in whole retransmit
+  steps (timeout 2 s), so Kea (HA hook plus the lease hook forking dmzd per event) saturated and clients retried; the product is not proven wrong, but 400/s is beyond what that pair serves.
+  The default rate is now 200/s (2000 leases in about 10 s); the floors (99.5 % acked, DORA p99 5 s) are unchanged. `k.rate: 400` reproduces the saturation; where the limit sits between 200 and 400 is unmeasured.
+- Lag (ACK to first DNS answer): p50 4.5 s, p95 10.4 s, max 11 s. That is what R-DNSN-4 gives a burst longer than MaxWait (a rebuild about every 10 s, so the lag is spread over 0..10 s), so the 5 s p95 was a
+  bad guess for a burst; the limit is 12 s (max 15 s). Tracked clients that never got a lease are no longer counted as unresolved (2 of the 100 were failed clients).
+- Reloads: 8 dnsdist reloads against a limit of 6 on the master. Not explained yet: the count now spans the storm, the gap and the collision cohort (each is a burst of its own), the limit is unchanged and
+  K3 sends the names unit's rebuild lines to Loki (`[k3.reloads.<node>]`). If it stays above the limit with the saturation gone, the debounce (1.5 s trailing, R-DNSN-4) is rebuilding between Kea stalls: a product question.
+- K7.release: the release step crashed (the transport ran outside netns lan), so nothing was released and K7.table compared against a default; it is untested, not failed.
+- K9: 0 of 2000 relayed clients got an offer; the cause is not found from code. The probe now stops after 100 clients and logs the evidence.

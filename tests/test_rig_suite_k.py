@@ -77,7 +77,8 @@ class Judges(unittest.TestCase):
     def test_lag_judge(self):
         self.assertTrue(K.judge_lag([1.0, 2.0, 3.0, 4.0], 0)[0])
         self.assertFalse(K.judge_lag([1.0, 2.0], 1)[0])                         # one never resolved
-        self.assertFalse(K.judge_lag([1.0] * 18 + [6.0, 6.0], 0)[0])            # p95 over 5 s
+        self.assertFalse(K.judge_lag([1.0] * 18 + [13.0, 13.0], 0)[0])          # p95 over 12 s
+        self.assertTrue(K.judge_lag([1.0] * 10 + [5.0] * 8 + [10.4, 11.0], 0)[0])   # run 319's burst: p95 10.4 s, max 11 s
         self.assertFalse(K.judge_lag([1.0, 20.0], 0)[0])                        # max over 15 s
         self.assertFalse(K.judge_lag([], 0)[0])
 
@@ -169,6 +170,46 @@ class Wiring(unittest.TestCase):
 
     def test_the_default_suite_file_does_not_select_k(self):
         self.assertNotIn("K", suite.selected_phases())
+
+
+class Namespace(unittest.TestCase):
+    def test_storm_and_transport_calls_are_inside_in_ns(self):
+        """Run 319 (K7: OSError No such device): ens19 lives in netns lan, and a transport opens its sockets lazily, so every BroadcastTransport(), release_all()
+        and Storm.run() call in suite_k.py must sit inside a `with L.in_ns(...)` block."""
+        import ast
+        src = open(K.__file__).read()
+        tree = ast.parse(src)
+        parents = {}
+        for node in ast.walk(tree):
+            for ch in ast.iter_child_nodes(node):
+                parents[ch] = node
+
+        def inside_ns(node):
+            while node in parents:
+                node = parents[node]
+                if isinstance(node, ast.With) and any(isinstance(i.context_expr, ast.Call) and getattr(i.context_expr.func, "attr", "") == "in_ns" for i in node.items):
+                    return True
+            return False
+        seen = 0
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            f = node.func
+            hit = f.attr in ("BroadcastTransport", "RelayEmuTransport", "release_all") or (f.attr == "run" and isinstance(f.value, ast.Name) and f.value.id == "st")
+            if hit:
+                seen += 1
+                self.assertTrue(inside_ns(node), f"suite_k.py line {node.lineno}: {f.attr}() outside `with L.in_ns(...)`")
+        self.assertGreaterEqual(seen, 4)
+
+    def test_lag_unresolved_counts_only_acked_clients(self):
+        clients = S.make_clients(20)
+        tr = K.LagTracker("127.0.0.1", clients, every=10, step=0.01, domain="t")
+        tr.pending = {c.idx: c for c in clients if c.idx % 10 == 0}
+        tr.every = 10 ** 9
+        clients[9].t_ack = time.monotonic()                      # idx 10 acked, idx 20 never
+        tr.start()
+        self.assertEqual(tr.finish(drain=0.3)[1], 1)
+        self.assertEqual(tr.never_acked, 1)
 
 
 class Tracker(unittest.TestCase):
