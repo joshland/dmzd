@@ -191,3 +191,99 @@ Not measured: Kea's own per-packet statistics beyond the lease table; a storm th
   K3 sends the names unit's rebuild lines to Loki (`[k3.reloads.<node>]`). If it stays above the limit with the saturation gone, the debounce (1.5 s trailing, R-DNSN-4) is rebuilding between Kea stalls: a product question.
 - K7.release: the release step crashed (the transport ran outside netns lan), so nothing was released and K7.table compared against a default; it is untested, not failed.
 - K9: 0 of 2000 relayed clients got an offer; the cause is not found from code. The probe now stops after 100 clients and logs the evidence.
+
+## Boot and fallback timing (phases R and Z, `tests/rig/suite_r.py`)
+
+Owner, 2026-11-14: "We should pay special attention to bootstrap timing and failover/fallback behavior. Those are worth careful testing." Written, **not run** (nothing here ran on a rig).
+Two phases, on the vip-ha pair (`rig-suite.yml`: hosta, hostb, cli1, cliw) and the shared-ha pair (`rig-sa-suite.yml`: sa-a, sa-b, sa-cli, sa-isp as the same roles). Both set the pair up as phase K does
+(`rigcfg.k_pair`, lease names on, a 1 h lease, then `dmzctl ha pair`, Q-HA-28) so the overlay, Kea HA and the names table are the paired ones.
+
+- **Phase R: fallback, no reboot.** Service-level and link-level events. Safe: the transient dead-man timer of every DUT block applies, and every case ends with `N.settle` (hosta MASTER, hostb a ready standby).
+- **Phase Z: cold boot, REBOOTS.** Isolated, announced first (`docs/RIG-CAMPAIGN-2026-11.md` stage 4b). hostb reboots (B1), then hosta reboots with its peer dark (B2).
+
+### How every timing is recorded (and where it goes)
+
+`tests/rig/timingfmt.py` writes each measurement twice:
+
+| Where | Form | Read by |
+|---|---|---|
+| job log | `TEST Z.B1.ready-after-guard PASS [hostb] ... [12.3 s]` (the check's detail always ends in `[NN.N s]`, or `[not reached]`) and the line `TIMING Z.B1.ready-after-guard hostb 12.3` | `python3 tools/timing_report.py DIR/run-N ...` on a fetched run (`tests/rig/ci_logs.py fetch <run> --out DIR`) |
+| the measuring node's journal | `logger -t rig-timing`: `phase=Z id=B1.ready-after-guard node=hostb run=321 sha=1a2b3c4d seconds=12.35 milestone=ready_after_guard boot_id=<systemd boot id>` (run = `GITHUB_RUN_NUMBER` or `unknown`, sha = the first 8 of `GITHUB_SHA` or `unknown`) | Loki (every rig node ships its journal, `tools/alloy-add.sh`); `tools/timing_report.py --loki` |
+| the rebooted node's own journal, from boot | the same line format, written by `tests/rig/bootprobe.py` run by the persistent unit `rig-boot-probe.service` from early boot (`sysinit.target`): one line per milestone **as soon as it is reached**, with the time since boot (`/proc/uptime`; a systemd unit's milestone is its exact `ActiveEnterTimestampMonotonic`). A job log that the reboot lost costs nothing | Loki, and `/var/lib/dmz-rig/boot-timing.jsonl` for the verify job |
+
+`tools/loki.py` labels every line with `rig="dmz"`, `host`, `role`, `topology`, `unit`, `level`, `syslog_identifier` (the journal's identifier, which is how `rig-diag` evidence is found). The selector is therefore
+`{rig="dmz", syslog_identifier="rig-timing"}`; the `{rig="dmz"} | syslog_identifier="rig-timing"` form works too. Queries (`python3 tools/loki.py '<query>' --since 6h`; the token is read from `credentials/` and never printed):
+
+| What | LogQL |
+|---|---|
+| every timing of a run | `{rig="dmz", syslog_identifier="rig-timing"} \|= "run=321 "` |
+| B1, the standby's boot milestones | `{rig="dmz", host="hostb", syslog_identifier="rig-timing"} \|= "id=B1."` |
+| B2, the primary alone | `{rig="dmz", host="hosta", syslog_identifier="rig-timing"} \|= "id=B2."` |
+| the shared-ha pair only | `{rig="dmz", topology="shared-ha", syslog_identifier="rig-timing"}` |
+| both-restart cases (R3) | `{rig="dmz", syslog_identifier="rig-timing"} \|= "id=R3."` |
+| the HA link case (R4) | `{rig="dmz", syslog_identifier="rig-timing"} \|= "id=R4."` |
+| overlay cut (R5), daemon kills (R6), guard kill (R7) | the same selector with `\|= "id=R5."`, `"id=R6."`, `"id=R7."` |
+| one boot only | `... \|= "boot_id=<id from the B1.rebooted line>"` |
+| a graph of one milestone | `max_over_time({rig="dmz", syslog_identifier="rig-timing"} \|= "milestone=ready" \| logfmt \| unwrap seconds [6h])` (the lines are logfmt) |
+
+`python3 tools/timing_report.py --loki --run 321` tabulates one run from Loki; `--since 1d` (no `--run`) groups by run, and the table has n, min, median and max when there are two or more runs.
+The job's own copy of a boot milestone and the probe's line are the same measurement: the report counts it once.
+
+### Phase Z: the cold boot, case by case
+
+The reboot follows phase E's guard exactly (saved directory, **persistent** dead-man timer, CI reachability check, the reboot as a plain job step so that the runner reports its job failed at once and the next job starts when it is back):
+1. `arm` (in the last barrier block, or the job `z2-arm`): refuses unless the node was configured by the rig (rollback script present) and, for B1, unless both nodes passed the `pre.*` checks; writes the probe config and unit, writes and **enables** (never starts) the persistent timer `rig-boot-deadman.timer` (`OnBootSec=20 min`, 15 min for B2: it runs the rollback script), writes the go file; the job's last step (`genwf.py` `BOOT_REBOOT_STEP`) reboots in 5 s.
+2. `boot-verify`: starts when the runner is back; asserts rebooted (boot id changed), timer armed and not fired, CI reachable; waits for the probe (it ends when every milestone is reached or at 600 s of uptime); records every milestone; then **hands the dead-man back** (disables the persistent timer, re-arms the transient one) so a later case cannot be rolled back by it.
+3. the cleanup of phase Z (`z-clean-*`, after the whole chain) removes the persistent units, heals a dark node and rolls the node back.
+
+| Case | What happens | Milestones (seconds since boot) | Judged by |
+|---|---|---|---|
+| **B1** the standby alone reboots (vip: hostb; shared: sa-b) while the pair is paired and idle | `z-arm` on hostb after `pre.*` (names tables equal R-DNSN-3, converged, Kea hot-standby, paired, hosta MASTER and hostb BACKUP) | probe, keepalived, guard (unit active), nft_hold (table `inet dmz` exists: the hold ruleset first), nft_full (`set lan_nets`: the real ruleset), kea, dnsdist, dnsdist_answers (the LAN address answers a query), names, ready (guard flag), converged (`dmzctl converged`), paired (`wgha0` and no `not paired` line), overlay (a WireGuard handshake), kea_hot_standby (Kea control socket), names_table (hash equal to the peer's, taken before the reboot), vrrp_backup | guard before keepalived (R-HA-33, R-SW-5): asserted; hold before the full ruleset (R-FW-6): asserted; every milestone reached within 600 s: asserted; ready after guard start <= 3 s + 60 s + 10 s slack on shared-ha (R-SW-6, derived), `info` on vip-ha; the rest `info` |
+| **B2** the primary reboots while its peer is dark (the "bootstrap with no peer" fallback) | `z2-quiesce` on hostb (`die()`: keepalived and guard stopped, ens19 and ens20 silent, as a power cut), then `z2-arm` on hosta reboots it; `z2-client` on cli1 sends a DHCP DISCOVER and a DNS query every second from the moment hosta's reboot is announced (clocks of the two nodes within about a second) | keepalived, guard, nft_hold, nft_full, kea, dnsdist, dnsdist_answers, names, ready, converged, paired, names_table (own hash from before), vrrp_master, serves_wan (the VIP on ens18, or the shared lease on wan0), lan_vip, dhcp_listening (udp 67), kea_ha_readable; client side: client_dhcp, client_dns | MASTER within 3 s listen + 3.6 s master-down + 10 s slack of the guard's start (R-SW-7, derived): asserted; the client gets an offer and an answer (a lone survivor never stays dark, R-SW-7, R-SW-8): asserted; times `info` |
+| **B2 return** | `z2-revive` on hostb: the dark peer comes back | peer_return: ready standby, converged, Kea hot-standby | within 150 s (the W.SW7 limit); hostb never MASTER beside hosta (R-SW-9) |
+
+Not run (needs an owner decision, below): both nodes cold at once by reboot. R3 restarts the three services instead.
+
+### Phase R: the fallback cases
+
+Every case starts at a common `t0` (hosta publishes it on the coordinator, both wait), samples the VRRP state of each node every 0.5 s, and at the end the two nodes exchange their samples: `no-split-brain` (the longest time both were MASTER; tolerance 1.5 s for the sampling and the clocks) and `one-master` are asserted in every case.
+
+| Case | Action | Timings (ids `R*.<name>`) | Spec or SLO checked |
+|---|---|---|---|
+| **R3** all at once, then staggered | both nodes `systemctl restart dmz-ha-guard keepalived kea-dhcp4` at `t0` (SW7 plus Kea); then the primary first and the secondary 20 s later; then the reverse | time to a converged pair per node (ready flag, `dmzctl converged`, Kea hot-standby), first MASTER after the restart; shared-ha: gratuitous ARPs of hosta (info) | later node within 150 s (W.SW7.primary-active); exactly one MASTER, no split brain (R-HA-9, R-SW-9) |
+| **R4** the HA link down | hostb: `ip link set ens20 down` for 40 s, LAN up, then up | raw-down, damped-down (guard `damping.paths ha_link`), FAULT, damped-up, BACKUP again | hostb never MASTER, hosta stays MASTER (R-SW-9, R-HA-5); damped-up within the 5 s hold-up + 15 s (R-HA-25, derived); the rest `info` |
+| **R5** the overlay cut | both nodes drop udp 51910 (table `inet rboot`), LAN and heartbeat paths up; cli1 sends 8 DISCOVERs | time for Kea HA to leave hot-standby, time back to hot-standby after the restore, overlay handshake again | at least one DHCP server answers (never none, Q-HA-14, R-HA-33); the number of servers is `info` ("never two" needs the Kea gate, opt-in) |
+| **R6** daemons killed on the active node | hosta: `systemctl kill -s KILL` of kea-dhcp4, dnsdist, dmz-dnsnames, one at a time, 60 s each | unit active again, service answers again (per daemon) | hosta stays MASTER (nothing tracks the daemons); the return time is `info`: dns.md says the `Restart=on-failure` drop-ins are **not rendered** |
+| **R7** the guard killed on the active node | hosta: `kill -9` of `dmz-ha-guard`; cli1 pings the LAN VIP every 0.25 s | guard active again, guard ready again, the longest gap in the VIP pings | guard back within RestartSec 2 s + 10 s (derived, the golden unit); shared-ha: hosta stays the holder (R-SW-5, R-SW-14: a restart on the active node resumes); vip-ha: `info` |
+
+### Dispatch (owner's rule: ask first, never beside an active run in the same concurrency group)
+
+| What | Command | Expected | Reboots |
+|---|---|---|---|
+| R on rig-1 (vip-ha) | `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: R; he: off"` | about 45 min, up to 55 if a daemon never returns | no |
+| R on rig-sa (shared-ha) | `python3 -u tests/rig/ci_run.py dispatch rig-sa-suite.yml --suite "phases: R; he: off"` | about 50 min | no |
+| **Z on rig-1** (announce first) | `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: Z; he: off"` | about 45 min; two reboots: hostb, then hosta | **yes** |
+| **Z on rig-sa** (announce first) | `python3 -u tests/rig/ci_run.py dispatch rig-sa-suite.yml --suite "phases: Z; he: off"` | about 50 min; two reboots: sa-b, then sa-a | **yes** |
+
+`phases: R Z` in one dispatch is allowed but R then Z run in one chain (about 95 min): dispatch Z alone when the reboot is announced separately. The jobs that reboot: `z-hostb` (its last step) and `z2-arm`; every other job only reads or restarts services.
+After a run: `python3 tests/rig/ci_logs.py fetch <run> --out DIR && python3 tools/timing_report.py DIR/run-<run> --out DIR/timing.md`, or `python3 tools/timing_report.py --loki --run <run>`. Several runs: pass several directories.
+
+### Boot and fallback timing: missing SLOs
+
+The spec states a number for these (asserted above): the guard's listen 3 s and sync bound 60 s (R-SW-6), a lone survivor active after the listen (R-SW-7), the 150 s of W.SW7, the 20 s soft and 30 s hard failover of W.SW4/SW5, the 26 s VIP window of R-HA-5, the ha_link hold-up 5 s (R-HA-25), the guard unit's RestartSec 2 s. Limits marked "derived" add a stated 10 s slack to those numbers; none was invented.
+No requirement gives a time for the following (recorded as `info`; a spec or owner decision is needed before they can be asserted):
+
+| Id | The missing SLO |
+|---|---|
+| B1.* milestones | how long a standby may take from power-on to `converged`, paired, Kea hot-standby, names table equal, in a VIP pair (R-SW-6's bound is stated for the shared-WAN guard; R-HA-33 says the VIP guard runs the same machine but gives no number) |
+| B1.hold_window | how long the hold ruleset alone may be in force at boot (R-FW-6 says it comes first, not for how long) |
+| B2.master-after-guard on vip-ha | R-SW-7 is a shared-WAN requirement; the VIP guard's lone-start time is the same machine but unstated |
+| B2.client-dhcp, B2.client-dns | time from power-on until a lone primary serves DHCP and DNS |
+| B2.peer-return | how long a returning peer may take to be a ready standby (150 s is borrowed from W.SW7) |
+| R3.master-after | first MASTER after a simultaneous restart |
+| R4.raw-down, R4.damped-down, R4.fault, R4.backup-again | detection of a dead HA link and the standby's recovery (R-HA-25 rule 1 says "at once", one guard tick, with no number) |
+| R5.kea-left-hot-standby, R5.kea-back | Kea HA's time to partner-down and back after only the overlay is cut (Q-HA-14) |
+| R6.*.unit-active, R6.*.answers | whether Kea, dnsdist and the names daemon must come back by themselves after a kill, and how fast (dns.md: no `Restart=` is rendered for dnsdist; nothing is said for Kea) |
+| R7.guard-ready, R7.vip-outage, R7.vip-state (vip-ha) | the interruption allowed when the guard dies on the active node of a VIP pair (R-HA-33: a start is held in FAULT until the guard releases; the restart case is unstated) |
+
+Unproven: all of it (nothing ran); that the probe unit runs early enough to see the hold ruleset (it starts at `sysinit.target`; `nft_hold` is polled every 0.5 s); the cross-node client clock (about 1 s); `names_table` assumes the table does not change across the reboot (no new lease); the `kea-state` helper's JSON path is the one the guard reads (`status-get`, `arguments.high-availability[0].ha-servers.local.state`); whether `dmzctl converged` is true on a primary whose peer is dark; whether the shared-ha `sw0` MAC-filter gate and the fake ISP behave after the primary reboots (B2 on rig-sa).

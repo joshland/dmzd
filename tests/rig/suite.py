@@ -53,6 +53,8 @@ PHASE_NODES = {
     "L": ["hosta", "hostb", "cli1", "cliw"],
     "N": ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"],
     "K": ["hosta", "hostb", "cli1", "cliw"],
+    "R": ["hosta", "hostb", "cli1", "cliw"],
+    "Z": ["hosta", "hostb", "cli1", "cliw"],
 }
 # Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
 SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"]}
@@ -289,6 +291,15 @@ def cmd_c3(a):
             "c3-finish": suite_e.cmd_finish}[a.cmd](a, SUITE_FILE)
 
 
+def cmd_boot(a):
+    """Phase Z, after the reboots (genwf.py boot chain): boot-verify, boot-arm, boot-quiesce, boot-client, boot-revive. Reboots a node (boot-arm): announce first."""
+    if "Z" not in selected_phases():
+        print("phase Z (boot timing, reboots) not selected")
+        return 0
+    import suite_r
+    return suite_r.cmd_boot(a)
+
+
 def load_phase(phase):
     if phase == "A":
         import suite_a as m
@@ -306,6 +317,10 @@ def load_phase(phase):
         import suite_n as m
     elif phase == "K":
         import suite_k as m
+    elif phase == "R":
+        import suite_r as m
+    elif phase == "Z":
+        import suite_z as m
     elif phase == "X":
         import suite_x as m
     elif phase == "M":
@@ -385,6 +400,9 @@ def cmd_cleanup(a):
     if a.phase in ("P", "Q"):
         import suite_perf
         return suite_perf.cleanup(a.node, t)
+    if a.phase == "Z" and role == "dut":
+        import suite_r
+        suite_r.pre_cleanup(a.node, t)             # the persistent dead-man timer, the boot probe unit and a dark node go before the rollback
     if role == "dut":
         if os.path.exists(L.ROLLBACK):
             L.DUT(a.node, t).rollback()
@@ -415,9 +433,11 @@ def cmd_cleanup(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["coord-start", "coord-stop", "story", "cleanup", "a8-break", "a8-verify",
-                                       "c3-peek", "c3-reboot", "c3-verify", "c3-client", "c3-finish"])
+                                       "c3-peek", "c3-reboot", "c3-verify", "c3-client", "c3-finish",
+                                       "boot-arm", "boot-verify", "boot-quiesce", "boot-client", "boot-revive"])
     ap.add_argument("--phase", choices=sorted(ALL_PHASE_NODES))
     ap.add_argument("--node")
+    ap.add_argument("--case", default="")
     a = ap.parse_args()
     if os.geteuid() != 0:
         print("suite: must run as root", file=sys.stderr)
@@ -426,7 +446,8 @@ def main():
     return {"coord-start": cmd_coord_start, "coord-stop": cmd_coord_stop,
             "story": cmd_story, "cleanup": cmd_cleanup, "a8-break": cmd_a8_break,
             "a8-verify": cmd_a8_verify, "c3-peek": cmd_c3, "c3-reboot": cmd_c3, "c3-verify": cmd_c3, "c3-client": cmd_c3,
-            "c3-finish": cmd_c3}[a.cmd](a)
+            "c3-finish": cmd_c3, "boot-arm": cmd_boot, "boot-verify": cmd_boot, "boot-quiesce": cmd_boot, "boot-client": cmd_boot,
+            "boot-revive": cmd_boot}[a.cmd](a)
 
 
 if __name__ == "__main__":

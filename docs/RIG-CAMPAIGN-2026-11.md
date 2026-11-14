@@ -33,6 +33,7 @@ Each stage gates the next: a failing stage is read, fixed and re-run before goin
 | 2 | HA and clients: B (vip-ha failover, Kea hot standby, session survival), then W and L on rig-sa (shared-ha, link-local) | `rig-suite.yml` "phases: B"; `rig-sa-suite.yml` "phases: W L; he: off" | rig-1; rig-sa | 1 h + 1 h |
 | 3 | **New features, phase N** (below), on vip-ha, shared-ha and single | `rig-suite.yml` "phases: N"; `rig-sa-suite.yml` "phases: N" | all, one at a time | 1 h + 1 h |
 | 4 | Reboot recovery: phase E (hostb reboots with a persistent dead-man timer) | `rig-suite.yml` "phases: E" | rig-1 | 15 min, owner's go for the reboot |
+| 4b | **Boot timing, reboots: announce first.** Phase Z: hostb reboots (B1), then hosta with its peer dark (B2), milestones from the node's own journal (docs/TESTING.md "Boot and fallback timing"); phase R (no reboot) is the fallback half and needs no announcement | `rig-suite.yml` "phases: Z; he: off" (rig-1); `rig-sa-suite.yml` "phases: Z; he: off" (rig-sa); R: the same with "phases: R; he: off" | rig-1; rig-sa, one at a time | 45 + 50 min (Z), 45 + 50 min (R) |
 | 5 | **Full VPN**: C again with the v2 examples; mesh M (three sites, WireGuard mesh, HE off); cross-rig X (site-to-site to a shared-ha pair, road warrior, failover under probes) | `rig-suite.yml` "phases: C"; `rig-mesh-suite.yml` "phases: M; he: off"; `rig-xrig-suite.yml` | all | 30 + 40 + 40 min |
 | 6 | Failover under traffic: F (manual) and G (violent) with six iperf3 flows through both pairs and the tunnels | `rig-failover-suite.yml` | all | 40 min |
 | 7 | Performance: P and Q (accounting on and off) | `rig-perf-suite.yml` | all | 50 min |
@@ -74,7 +75,7 @@ Not tested on the rig (no BIRD in this campaign): OSPF, BGP filters, `dmzctl rou
 1. CI is green on the pushed commit (a Haiku watcher reports it).
 2. Access: `dmz-ci-audit` read and `firewall-ci-dispatch` Actions write on `Firewallers/dmzd`, the org secret and variables, runners enabled (RIG-ACCESS.md; a 403 means the owner has to grant it).
 3. Phase N written (done) and its judge test passing (`make check`), the workflows regenerated (`python3 tests/rig/genwf.py --check`), pushed.
-4. The owner's go for each stage; stage 4 and 8 need an explicit go (reboot, hours). The formula's own runs on these nodes must not be active.
+4. The owner's go for each stage; stages 4, 4b and 8 need an explicit go (reboot, hours); tell the owner before dispatching 4b (stage, command, about 45 minutes per rig, two reboots each). The formula's own runs on these nodes must not be active.
 
 ## Reading the results
 
@@ -94,3 +95,13 @@ Results are recorded in the commit message or the bug report that follows the ru
 | 8 | 120 min soaks passed: runs 208 (rig-1 vip) and 209 (rig-sa shared); reports in docs/soak/ |
 
 Pending rig work: the S-6 hold scenario, the single-node lane (clic) with its own suite, phase V for the other rig profiles (docs/REMEDIATION_PLAN.md, state of play).
+
+## Stage 4b: boot timing, reboots: announce first (written 2026-11-14, not run)
+
+Owner, 2026-11-14: "We should pay special attention to bootstrap timing and failover/fallback behavior. Those are worth careful testing." Phase Z (cold boot, reboots) and phase R (fallback, no reboot);
+cases, milestones, LogQL, SLOs found and missing: docs/TESTING.md "Boot and fallback timing".
+
+- **Announce before dispatching Z**, each time, on each rig: stage 4b, the command (`python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: Z; he: off"`, or `rig-sa-suite.yml`), expected duration about 45 minutes on rig-1 and 50 on rig-sa, two reboots each (hostb then hosta; sa-b then sa-a).
+- Dead-man rules are phase E's: the saved directory (`/var/lib/dmz-rig`, the rollback script), a **persistent** timer (`rig-boot-deadman.timer`, 20 min after boot for the standby, 15 for the primary) that rolls the node back if the runner does not return, the CI reachability check in the verify job, and the reboot as a plain job step. The verify job hands the dead-man back to the transient timer; the cleanup jobs remove the persistent units.
+- Never beside a run in the same concurrency group (`rig` for rig-1, `rig-sa` for rig-sa). Z B2 also leaves the standby dark for about 15 minutes (ens19 and ens20 silent; ens18 and the runner path stay up); the cleanup heals it.
+- Read the result: `python3 tests/rig/ci_logs.py fetch <run> --out DIR && python3 tools/timing_report.py DIR/run-<run>`, or from the nodes' journals: `python3 tools/timing_report.py --loki --run <run>` (syslog identifier `rig-timing`).

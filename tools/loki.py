@@ -7,7 +7,8 @@
     python3 tools/loki.py --labels            # the label names; --values host  for the values of one
 
 Labels shipped by tools/alloy-add.sh on every rig node: rig="dmz", host (hosta hostb hostc cli1 cli2 cliw sa-a sa-b sa-cli sa-isp), role (dut client wan),
-topology (main, shared-ha), unit, level, syslog_identifier, transport. The rig's failed-check evidence uses syslog_identifier="rig-diag" (tests/rig/suitelib.py diag_private).
+topology (main, shared-ha), unit, level, syslog_identifier, transport. The rig's failed-check evidence uses syslog_identifier="rig-diag" (tests/rig/suitelib.py diag_private);
+the boot and fallback timings use syslog_identifier="rig-timing" (tests/rig/timingfmt.py; tools/timing_report.py --loki tabulates them).
 The public Forgejo job logs hold only pass/fail lines; the daemons' own journals (names daemon hook events, Kea, keepalived, nft drops) are here.
 """
 import argparse

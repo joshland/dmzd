@@ -19,13 +19,15 @@ PHASES = [("A", ["hosta", "hostc", "cli1", "cli2", "cliw"], 210),
           ("S", ["hosta", "hostb", "cli1", "cliw"], 420),
           ("L", ["hosta", "hostb", "cli1", "cliw"], 120),
           ("N", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 150),
-          ("K", ["hosta", "hostb", "cli1", "cliw"], 60)]
+          ("K", ["hosta", "hostb", "cli1", "cliw"], 60),
+          ("R", ["hosta", "hostb", "cli1", "cliw"], 150),      # boot and fallback timing, NO reboot (suite_r.py; docs/TESTING.md "Boot and fallback timing")
+          ("Z", ["hosta", "hostb", "cli1", "cliw"], 90)]       # cold boots: REBOOTS hostb (B1), then hosta (B2); the boot chain below; announce first (stage 4b)
 
 sys.path.insert(0, HERE)
 import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml: phases W, S, L, N); "single" = the single-node lane (rig-single-suite.yml: phase T)
-SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L", "K"), PHASES)) + [("N", ["hosta", "hostb", "cli1", "cliw"], 150)]    # W, S, L, K, N (no hostc, cli2 on the sa rig)
+SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L", "K"), PHASES)) + [("N", ["hosta", "hostb", "cli1", "cliw"], 150)] + list(filter(lambda ph: ph[0] in ("R", "Z"), PHASES))    # W, S, L, K, N (no hostc, cli2 on the sa rig)
 SINGLE_PHASES = [("T", ["hostc", "cli2", "clic"], 90), ("U", ["hostc", "cli2", "clic"], 60)]      # the single-node lane (rig-single-suite.yml, profile single): hostc the DUT, cli2 the LAN client, clic the coordinator and WAN side
 XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
 XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")
@@ -37,6 +39,7 @@ FAILOVER_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-fail
 PERF_PHASES = [("P", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 60),
                ("Q", ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"], 60)]   # accounting on, then off
 PERF_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-perf-suite.yml")
+BOOT_REBOOTS = {("Z", "hostb")}          # phase Z: this node's story job ends with a reboot (the E pattern: the step after it reboots; the boot chain's jobs start when the runner is back)
 REBOOTING = {"G": {"hosta", "sa-a"}}     # the violent phase reboots these masters: the stop job does not wait for their cleanups
 COORD_ADDR = MAIN_COORD_ADDR = rigprofile.load_net("")["nodes"]["cliw"]["ens18"].split("/")[0]
 DMZD_STATE = "/var/lib/dmz-rig"
@@ -114,6 +117,23 @@ REBOOT_STEP = """      - name: Reboot, if the step before asked for it
 """
 
 
+BOOT_REBOOT_STEP = REBOOT_STEP.replace("c3-go", "boot-go").replace("rig-c3-reboot", "rig-boot-reboot")     # phase Z: its own go file and unit name, so phase E's are never touched
+
+
+def boot_chain(stories):
+    """Phase Z after its barrier part (which armed hostb: probe, persistent dead-man timer, go file; the story job's last step reboots it). One job at a time per node,
+    each `needs` the one before with always(): z1-verify (hostb, back from B1), then B2: z2-quiesce (hostb dark), z2-client (cli1 times the service) beside z2-arm (hosta arms and
+    reboots), z2-verify (hosta), z2-revive (hostb returns). Returns (job text, the jobs the cleanups wait for). Every job is a no-op unless phase Z is selected."""
+    z = "z"
+    jobs = [("z1-verify", "hostb", 45, [f"{z}-hostb"], "python3 tests/rig/suite.py boot-verify --case b1 --node hostb", "Z B1 - the standby's boot milestones", ""),
+            ("z2-quiesce", "hostb", 15, ["z1-verify"], "python3 tests/rig/suite.py boot-quiesce --node hostb", "Z B2 - the peer goes dark", ""),
+            ("z2-client", "cli1", 25, ["z2-quiesce"], "python3 tests/rig/suite.py boot-client --node cli1", "Z B2 - a LAN client times the service", ""),
+            ("z2-arm", "hosta", 30, ["z2-quiesce"], "python3 tests/rig/suite.py boot-arm --case b2 --node hosta", "Z B2 - arm and reboot the primary", BOOT_REBOOT_STEP),
+            ("z2-verify", "hosta", 45, ["z2-arm"], "python3 tests/rig/suite.py boot-verify --case b2 --node hosta", "Z B2 - the primary's boot milestones", ""),
+            ("z2-revive", "hostb", 20, ["z2-verify", "z2-client"], "python3 tests/rig/suite.py boot-revive --node hostb", "Z B2 - the peer returns", "")]
+    return "".join(job(n, node, m, needs, cmd, title, post=post) for n, node, m, needs, cmd, title, post in jobs), ["z2-revive"]
+
+
 BUILD_STEP = f"""      - name: Build dmzd (impl dmzd)
         if: {DMZD_IF}
         run: |
@@ -172,12 +192,17 @@ def build():
         stories = []
         for n in nodes:
             name = f"{ph.lower()}-{n}"
-            out += job(name, n, minutes, prev, f"python3 tests/rig/suite.py story --phase {ph} --node {n}", f"Phase {ph} - {n}")
+            out += job(name, n, minutes, prev, f"python3 tests/rig/suite.py story --phase {ph} --node {n}", f"Phase {ph} - {n}",
+                       post=BOOT_REBOOT_STEP if (ph, n) in BOOT_REBOOTS else "")
             stories.append(name)
+        waits = stories
+        if ph == "Z":
+            text, waits = boot_chain(stories)
+            out += text
         cleans = []
         for n in nodes:
             name = f"{ph.lower()}-clean-{n}"
-            out += job(name, n, 20, stories, f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
+            out += job(name, n, 20, waits, f"python3 tests/rig/suite.py cleanup --phase {ph} --node {n}", f"Phase {ph} - clean up {n}")
             cleans.append(name)
         prev = cleans
     if PROFILE:
