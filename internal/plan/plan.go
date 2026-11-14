@@ -37,6 +37,7 @@ type Plan struct {
 	Services      []Service
 	Packages      []string
 	OwnedGlobs    []string // files the apply may delete when they are absent from Files (R-APPLY-41)
+	quietOwned    []string // owned like OwnedGlobs but not written to plan.json (report-14: a path only some documents render, which must still be cleaned up)
 	VPNNamespaces []string
 }
 
@@ -89,6 +90,21 @@ func (p *Plan) Own(globs ...string) {
 	}
 }
 
+// OwnQuiet owns globs like Own, but they are not part of plan.json (the goldens): for a file that only some documents render and that must go when
+// the document stops rendering it (report-14).
+func (p *Plan) OwnQuiet(globs ...string) {
+	for _, g := range globs {
+		if !contains(p.quietOwned, g) {
+			p.quietOwned = append(p.quietOwned, g)
+		}
+	}
+}
+
+// AllOwned is every glob the apply may clean up: OwnedGlobs and the quiet ones.
+func (p *Plan) AllOwned() []string {
+	return append(append([]string{}, p.OwnedGlobs...), p.quietOwned...)
+}
+
 // File finds a planned file by path.
 func (p *Plan) File(path string) *File {
 	for _, f := range p.Files {
@@ -110,7 +126,7 @@ func (p *Plan) Stale(existing []string) []string {
 		if keep[e] {
 			continue
 		}
-		for _, g := range p.OwnedGlobs {
+		for _, g := range p.AllOwned() {
 			if fnmatch(g, e) {
 				out = append(out, e)
 				break

@@ -26,3 +26,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-12](report-12.md) | A confirm during the dead-man rollback is accepted and saves a configuration that is no longer live | fixed in 1.36.1 (rig proof pending) |
 | [report-13](report-13.md) | The HA overlay endpoint unit has an unescaped `%`, and Kea and conntrackd start before wgha0's inner address exists | fixed in 1.36.2 (rig proof pending) |
 | [report-13](report-13.md) | The HA overlay endpoint unit has an unescaped `%`, and Kea and conntrackd start before wgha0's inner address exists | fixed in 1.36.2 (rig proof pending) |
+| [report-14](report-14.md) | A leftover Kea overlay drop-in makes Kea's start wait 60 s and fail on a pair that is no longer paired | fixed in 1.37.1 (rig proof pending) |

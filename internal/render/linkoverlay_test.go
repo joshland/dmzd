@@ -158,17 +158,34 @@ func TestOverlayUnits_RSW43_Report13(t *testing.T) {
 		if !strings.Contains(ct.Content, "ExecStart=\nExecStart=/usr/bin/conntrackd") || !strings.Contains(strings.Join(kea.Notify, ","), "daemon-reload") {
 			t.Errorf("%s: conntrackd drop-in lost its ExecStart or kea drop-in does not notify daemon-reload:\n%s", role, ct.Content)
 		}
-		found := false
-		for _, g := range p.OwnedGlobs {
-			found = found || g == keaOverlayDropin
-		}
-		if !found {
-			t.Errorf("%s: the Kea drop-in is not owned", role)
-		}
 	}
 	m := llModel(t, "primary", "") // unpaired: nothing new
 	p := Render(m)
 	if p.File(keaOverlayDropin) != nil || strings.Contains(p.File(ctDropin).Content, "After=") {
 		t.Error("an unpaired pair must render no overlay ordering")
+	}
+}
+
+// TestOverlayUnits_RSW43_Report14_LeftoverDropinIsRemoved: a pair that is no longer paired (or a rig that reset its pairing) must not keep the Kea drop-in
+// that waits 60 s for an inner address wgha0 no longer has (rig run 325: L.apply.health failed after 62 s on sa-a). The path is owned in every document
+// without appearing in plan.json (the goldens).
+func TestOverlayUnits_RSW43_Report14_LeftoverDropinIsRemoved(t *testing.T) {
+	m := llModel(t, "primary", "") // unpaired
+	p := Render(m)
+	if p.File(keaOverlayDropin) != nil {
+		t.Fatal("an unpaired pair renders the drop-in")
+	}
+	if got := p.Stale([]string{keaOverlayDropin}); len(got) != 1 || got[0] != keaOverlayDropin {
+		t.Errorf("a leftover Kea overlay drop-in is not stale: %v", got)
+	}
+	for _, g := range p.OwnedGlobs {
+		if g == keaOverlayDropin {
+			t.Error("the quiet owner must not appear in plan.json (the goldens)")
+		}
+	}
+	activate(m)
+	p = Render(m)
+	if p.File(keaOverlayDropin) == nil || len(p.Stale([]string{keaOverlayDropin})) != 0 {
+		t.Error("an active pair must keep its drop-in")
 	}
 }

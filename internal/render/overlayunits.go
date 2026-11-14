@@ -42,11 +42,12 @@ func conntrackdDropinText(m *model.Model) string {
 	return "[Service]\n" + exec
 }
 
-// keaOverlayDropinFile adds the drop-in when the overlay is active. It is owned only then: an owned glob is part of plan.json, which the goldens (never
-// paired) must not gain. A pair does not unpair, and a leftover drop-in only waits for an address that wgha0 no longer has on a removed overlay.
+// keaOverlayDropinFile adds the drop-in when the overlay is active. The path is owned quietly in every document (plan.OwnQuiet: plan.json, which the
+// goldens carry, does not list it), so an apply that no longer renders it removes a leftover: a leftover drop-in waits 60 s for an address that wgha0 no
+// longer has and fails Kea's start (report-14, rig run 325).
 func keaOverlayDropinFile(m *model.Model, p *plan.Plan) {
+	p.OwnQuiet(keaOverlayDropin)
 	if m.Ha != nil && m.Ha.Overlay.Active() {
-		p.Own(keaOverlayDropin)
 		p.AddFile(keaOverlayDropin, keaOverlayDropinText(m.Ha.Overlay), plan.Component("dhcp"), plan.Notify("daemon-reload"))
 	}
 }

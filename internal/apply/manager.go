@@ -339,7 +339,7 @@ func (m *Manager) snapshotPaths(in Input) []string {
 	for _, f := range in.Plan.Files {
 		add(f.Path)
 	}
-	globs := append(append([]string{}, in.Plan.OwnedGlobs...), "/etc/systemd/system/dmz-vpn@.service")
+	globs := append(in.Plan.AllOwned(), "/etc/systemd/system/dmz-vpn@.service")
 	for _, g := range globs {
 		ms, _ := m.FS.Glob(g)
 		for _, p := range ms {

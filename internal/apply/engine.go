@@ -364,7 +364,7 @@ func (e *Engine) computeStale() []string {
 	for _, f := range e.in.Plan.Files {
 		keep[f.Path] = true
 	}
-	globs := append([]string{}, e.in.Plan.OwnedGlobs...)
+	globs := e.in.Plan.AllOwned()
 	// Q-APPLY-8 (4): the VPN unit template is owned, so it goes when the last namespace does.
 	globs = append(globs, "/etc/systemd/system/dmz-vpn@.service")
 	// F-1 (R-NET-12): the shaping files are known to the engine, so that removing `wan.shaping` from the document removes the shaper too.
