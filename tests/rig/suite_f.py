@@ -161,11 +161,15 @@ def f_doctor(ctx):
     if n not in MASTERS.values():
         return
     rc, out = ctx.dut.dmzctl(["doctor", "--json"])
+    why = ""
     try:
-        code = json.loads(out).get("exit")
+        doc = json.loads(out)
+        code = doc.get("exit")
+        bad = [f"{f.get('check')}: {str(f.get('text'))[:90]}" for f in doc.get("findings") or [] if f.get("level") == "defect"]
+        why = "; " + " | ".join(bad[:4]) if bad else ""
     except ValueError:
         code = None
-    t.rec(f"{ctx.phase}.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on the new master {n}: exit {code}")
+    t.rec(f"{ctx.phase}.doctor.{n}", "PASS" if code in (0, 1) else "FAIL", f"dmzctl doctor on the new master {n}: exit {code}{why}")
 
 
 def rule_bytes():

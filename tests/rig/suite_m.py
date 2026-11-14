@@ -337,7 +337,7 @@ def m_doctor(ctx):
     try:
         doc = json.loads(out)
         code = doc.get("exit")
-        bad = [f"{f.get('check')}: {str(f.get('text'))[:90]}" for f in (doc.get("findings") or doc.get("checks") or []) if isinstance(f, dict) and f.get("level") in ("defect", "error")]
+        bad = [f"{f.get('check')}: {str(f.get('text'))[:90]}" for f in (doc.get("findings") or []) if isinstance(f, dict) and f.get("level") == "defect"]
         why = "; " + " | ".join(bad[:4]) if bad else ""
     except ValueError:
         code = None
