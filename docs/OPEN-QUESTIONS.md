@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-DNS-10](decision/Q-DNS-10.md) | Open | Lease throughput and lease-name lag under a DHCP storm: how does Kea tell the names daemon (fork per event, follow the lease file, or document the limit)? | Owner: choose A to D; recommendation is to measure first (phase K additions), then B or D. |
 
 ## Work lists that are not decisions
 
