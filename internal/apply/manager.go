@@ -81,6 +81,7 @@ type Manager struct {
 	timer   Stopper
 	pending *Pending
 	blocked string // why the apply routes are refused (R-APPLY-55); empty when they are not
+	rolling bool   // a rollback is running: Confirm is refused (report-12)
 	input   *Input // the plan being applied, for the rollback's handlers
 }
 
@@ -235,6 +236,9 @@ func (m *Manager) Confirm(_ context.Context, id string) error {
 	defer m.mu.Unlock()
 	if m.pending == nil {
 		return fmt.Errorf("no apply is waiting for a confirm")
+	}
+	if m.rolling { // the window ended: the live state is being put back, so a confirm would save a configuration that is no longer running (report-12)
+		return fmt.Errorf("the confirm window ended and the apply is rolling back")
 	}
 	if m.pending.ID != id {
 		return fmt.Errorf("apply %s is not the pending one (%s)", id, m.pending.ID)
@@ -440,6 +444,14 @@ func (m *Manager) Rollback(ctx context.Context, reason string) error {
 }
 
 func (m *Manager) rollback(ctx context.Context, reason string) error {
+	m.mu.Lock()
+	m.rolling = true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.rolling = false
+		m.mu.Unlock()
+	}()
 	b, err := m.FS.ReadFile(m.snapshotPath())
 	if err != nil {
 		return &SnapshotError{fmt.Errorf("no snapshot to roll back to: %w", err)}

@@ -769,6 +769,8 @@ class DUT:
         if not self.t.rec("dut.preflight", "PASS" if ok else "ERROR", f"CI server reachable (http {out})"):
             return False
         self.repair_base()
+        # a node rebooted by phase G comes back at the hypervisor's 9100 on the NICs dmzd's own .link files name (run 301: doctor mtu.link defect on hosta and sa-a): 1500 max (owner, 2026-11-13)
+        sh("for n in /sys/class/net/en*; do n=${n##*/}; m=$(cat /sys/class/net/$n/mtu); [ \"$m\" -gt 1500 ] && ip link set dev $n mtu 1500; done; true")
         shutil.rmtree(f"{BACKUP}/network", ignore_errors=True)
         shutil.copytree("/etc/systemd/network", f"{BACKUP}/network", symlinks=True)
         sh(f"cp -a --remove-destination -L /etc/resolv.conf {BACKUP}/resolv.conf")

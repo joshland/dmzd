@@ -26,6 +26,7 @@ import contextlib
 import math
 import os
 import random
+import json
 import re
 import socket
 import threading
@@ -126,6 +127,25 @@ def parse_pool(text):
     """`dmzctl dhcp status` -> (assigned, total) from `pool  <assigned>/<total> addresses assigned`, or None."""
     m = re.search(r"^pool\s+(\d+)/(\d+) addresses assigned", text or "", re.M)
     return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def zone_pool_total(conf_text):
+    """The number of addresses in the pools of the zone's own subnet (the Kea subnet with id 1, R-DHCP-4), from kea-dhcp4.conf, or 0 when unreadable."""
+    import ipaddress
+    try:
+        subs = json.loads(conf_text)["Dhcp4"]["subnet4"]
+    except (ValueError, KeyError, TypeError):
+        return 0
+    zone = [x for x in subs if x.get("id") == 1] or subs[:1]
+    n = 0
+    for sub in zone:
+        for pl in sub.get("pools", []):
+            a, _, b = pl.get("pool", "").partition("-")
+            try:
+                n += int(ipaddress.ip_address(b.strip())) - int(ipaddress.ip_address(a.strip())) + 1
+            except ValueError:
+                pass
+    return n
 
 
 def parse_ha(text):
@@ -331,6 +351,9 @@ def k1_base(ctx):
     ctx.data["k_st0"] = st
     rc, out = d.dmzctl(["dhcp", "status"])
     pool = parse_pool(out)
+    zone_total = zone_pool_total(L.sh("cat /etc/kea/kea-dhcp4.conf")[1])     # `dhcp status` reports the first subnet's statistic, which is a relay subnet once k_pair has them (run 306: 241)
+    if zone_total:
+        pool = (pool[0] if pool else 0, zone_total)
     t.rec("K1.pool", "PASS" if pool and pool[1] >= K_POOL_MIN else "FAIL", f"R-DHCP-4: {ctx.node} Kea pool {pool} addresses (assigned/total; the storm and the collision cohort need {K_POOL_MIN})")
     srv = ctx.data["k_dd0"]["servers"]
     t.rec("K1.backend", "PASS" if srv and all(s["state"] == "up" for s in srv) else "FAIL", f"R-DNS-3 item 5: dnsdist backends {[(s['name'], s['state']) for s in srv] or 'unparsed'}")
@@ -367,7 +390,8 @@ def run_cohort(clients, rate=K_RATE, concurrency=K_CONCURRENCY, timeout=2.0, ret
         tr = S.BroadcastTransport("ens19")
     try:
         st = S.Storm(tr, clients, rate, concurrency, timeout, retries, max_seconds=240.0, build_kw=build_kw or {})
-        return st.run(), st
+        with L.in_ns(NS):                                    # the transport opens its send socket lazily: it must happen in cli1's client namespace (run 306: No such device)
+            return st.run(), st
     finally:
         tr.close()
 
@@ -641,7 +665,8 @@ def k9_relay(ctx):
         tr = S.BroadcastTransport("ens19", per_client_iface=True)
     try:
         st = S.Storm(tr, clients, K_RATE, K_CONCURRENCY, 2.0, 3, max_seconds=240.0)
-        res = st.run()
+        with L.in_ns(NS):
+            res = st.run()
     finally:
         tr.close()
         L.stop_unit("rig-dhcp-helper")

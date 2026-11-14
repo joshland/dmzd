@@ -23,3 +23,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-09](report-09.md) | An apply that creates the dnsdist console key fails on `reload dnsdist` when dnsdist is already running | fixed in 1.34.2 (rig proof: run 222) |
 | [report-10](report-10.md) | The main ruleset does not accept the API's tcp port on the admin overlay interface | fixed in 1.34.13 (rig proof pending) |
 | [report-11](report-11.md) | dmzctl has no `dhcp` command (import dropped by the A-7 move) | fixed in 1.34.14 (rig proof pending) |
+| [report-12](report-12.md) | A confirm during the dead-man rollback is accepted and saves a configuration that is no longer live | fixed in 1.36.1 (rig proof pending) |

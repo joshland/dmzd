@@ -466,3 +466,47 @@ func TestImpact_RAPPLY57(t *testing.T) {
 		t.Errorf("plan impact %q: %+v %+v", cp.Impact, cp.Handlers, cp.Services)
 	}
 }
+
+// hookRunner calls on before a command runs, so a test can act in the middle of a rollback.
+type hookRunner struct {
+	Runner
+	on func(argv string)
+}
+
+func (h hookRunner) Run(ctx context.Context, c Cmd) Result {
+	h.on(strings.Join(c.Argv, " "))
+	return h.Runner.Run(ctx, c)
+}
+
+// TestConfirmDuringRollback_RAPPLY53_Report12: a confirm that arrives after the window has ended, while the rollback is putting the live state back, is refused:
+// it would save a configuration that is no longer running (rig run 312: AP.rollback, the name was gone from DNS and the file had it).
+func TestConfirmDuringRollback_RAPPLY53_Report12(t *testing.T) {
+	m, fsys, _, clk := newMgr(t)
+	fsys.Put("/etc/systemd/network/10-dmz-lan.network", "old", 0o644)
+	in := Input{Plan: mgrPlan("new")}
+	p, _, err := m.Apply(context.Background(), in, "d", nil, 2*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var confirmErr error
+	asked := false
+	m.Run = hookRunner{Runner: m.Run, on: func(argv string) {
+		if !asked && strings.HasPrefix(argv, "networkctl reload") {
+			asked = true
+			confirmErr = m.Confirm(context.Background(), p.ID)
+		}
+	}}
+	clk.Advance(3 * time.Minute)
+	if !asked {
+		t.Fatal("the rollback never reached the reload: the test did not exercise the window")
+	}
+	if confirmErr == nil {
+		t.Error("a confirm during the rollback was accepted")
+	}
+	if m.Status() != nil {
+		t.Error("still pending after the rollback")
+	}
+	if m.Confirm(context.Background(), p.ID) == nil {
+		t.Error("a confirm after the rollback was accepted")
+	}
+}
