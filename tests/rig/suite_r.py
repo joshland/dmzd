@@ -223,17 +223,29 @@ def rec_limit(t, tid, node, seconds, limit, what, source, milestone="", phase=No
 
 
 # ================================================================== samplers and the shared window
+_LAST_SAMPLER = None      # the newest sampler, for the evidence line of a failed verdict
+
+
 class Sampler(threading.Thread):
     """The VRRP state of this node every 0.5 s (/run/dmz/ha.state, written by notify.sh)."""
 
     def __init__(self, interval=0.5):
         super().__init__(daemon=True)
         self.interval, self.go, self.samples = interval, True, []
+        global _LAST_SAMPLER
+        _LAST_SAMPLER = self
+        self.vip, self.err, self.last = [], None, None      # does this node hold the LAN VIP (an independent signal), why the thread ended, when it last sampled
 
     def run(self):
-        while self.go:
-            self.samples.append((time.time(), L.sh("cat /run/dmz/ha.state 2>/dev/null", timeout=5)[1].strip() or "NONE"))
-            time.sleep(self.interval)
+        try:
+            while self.go:
+                t = time.time()
+                self.samples.append((t, L.sh("cat /run/dmz/ha.state 2>/dev/null", timeout=5)[1].strip() or "NONE"))
+                self.vip.append((t, "VIP" if "192.168.17.1/" in L.sh("ip -4 -br addr show", timeout=5)[1] else "-"))
+                self.last = time.time()
+                time.sleep(self.interval)
+        except BaseException as ex:      # a dead sampler would freeze the last state for the rest of the window: say so
+            self.err = f"{type(ex).__name__}: {ex}"
 
     def stop(self):
         self.go = False
@@ -362,6 +374,9 @@ def verdict_pair(ctx, label, comp, other, end, extra=""):
             return " ".join(f"{x - end:+.1f}:{y}" for x, y in c[-14:])
         print(f"[verdict_pair] {label} {ctx.node} (me) timeline: {tl(comp)}", flush=True)
         print(f"[verdict_pair] {label} {W.other(ctx.node)} (peer) timeline: {tl(other)}", flush=True)
+        sm = _LAST_SAMPLER
+        print(f"[verdict_pair] {label} {ctx.node} sampler: {len(sm.samples)} samples, last at {(sm.last or 0) - end:+.1f}, error {sm.err}; "
+              f"vip timeline: {tl(compress(sm.vip))}", flush=True)
 
 
 def r3_run(ctx, label, first, stagger):
