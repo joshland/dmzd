@@ -1,9 +1,9 @@
 ---
 id: Q-DHCP-3
 title: "Kea and the VIP: should Kea bind the VIP(s), on several interfaces, and should ip_nonlocal_bind be on by default?"
-status: needs-discussion
+status: decided
 raised: 2026-11-15
-decided:
+decided: 2026-11-15
 decider: owner
 blocks: [R-DHCP-10 relay target, HA relays]
 spec: [dhcp.md, ha.md, network.md, config.md]
@@ -93,12 +93,29 @@ So the owner's reason for option A ("otherwise HA events involve restarting serv
 
 The sysctl decision itself (A) stands for the other services; whether it is still wanted given K2 or K3 is the owner's call.
 
+## Decision on Kea (2026-11-15, after the rig result)
+
+Owner (2026-11-15), verbatim: "q-dhcp-3: if you haven't implemented K2 - that is what we want to try ,but it needs to be scheduled for next release cycle.   If you have implemented it, then let's ensure we test it"
+
+**Decided: K2**, scheduled for the **next release cycle** (not 1.37.x). K2 was not implemented as of this answer (only the K1-style rig experiment `k.vipexp` ran, which is how the Kea refusal was found), so there is nothing to test yet.
+What K2 means: Kea stays on the node's own address; an input-path firewall rule redirects udp dport 67 sent to the VIP onto the node's own address, so Kea sees a packet addressed to itself. No Kea change, no restart on a role change, no sysctl for Kea.
+The sysctl decision (option A, `ip_nonlocal_bind = 1` with HA) is **not changed by this answer**; K2 removes Kea as the reason for it, so whether it is still wanted for other services is to be confirmed when K2 is built.
+
+What the build and its tests must show (next cycle):
+- the rule is rendered from the typed model for a pair that serves DHCP, on the zone's VIP, in the input path (before the `dhcp` accept), and not rendered without HA or without DHCP; a golden for each HA example with DHCP; a named test that fails without it;
+- the reply: Kea answers from the node's own address, not the VIP; check that a relay (dhcp-helper in K9, and a real one if one is available) accepts a reply from a different address than the one it sent to;
+- rig K9 pointed at the VIP (the relay target of R-DHCP-10 returns to "the VIP"), on both rigs, 2000 of 2000;
+- a role change in the middle of a relayed storm: no restart, and the standby (no VIP) does not take the redirect;
+- conntrack: the redirected flow does not break the existing input rules (counters, `dmz-drop` log).
+Open for the build: that a standby with no VIP simply never sees traffic for it; and whether the R-DHCP-10 text goes back to "point the relay at the VIP".
+
 ## Actions
 
 - [x] Owner confirmed the per-service listen table (2026-11-15).
 - [x] Owner chose A (2026-11-15).
 - [x] Rig experiment (runs 390, 391): Kea does not start on a node without the VIP; see the result above.
-- [ ] Owner picks K1, K2 or K3 for Kea, and confirms the sysctl for the other services.
+- [x] Owner picked K2 (2026-11-15), for the next release cycle.
+- [ ] Build K2 with the tests above (next cycle); confirm then whether `ip_nonlocal_bind = 1` is still wanted.
 - [ ] A rule for new services in the spec (README or a new requirement): state the listen addresses and the no-VIP behaviour.
 - [ ] Check chrony's binding against the table.
 - [ ] Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md R-SEC-17 if A.
