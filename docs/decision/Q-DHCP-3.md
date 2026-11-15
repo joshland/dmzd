@@ -26,12 +26,15 @@ Should Kea bind the VIP(s) itself, and how?
   `service-sockets-max-retries` / `service-sockets-retry-wait-time` (rendered today: 20 x 5000 ms) make Kea start without it and retry. As far as known, the retries run at start and reconfigure only, not when an address
   appears or goes later (a role change). Not tested on the rig.
 - `net.ipv4.ip_nonlocal_bind = 1` lets any process bind an address that is not on the box yet. It is stack-wide.
-- **Existing rules this touches:** R-HA-14 renders `net.ipv4.ip_nonlocal_bind = 0` and `net.ipv6.ip_nonlocal_bind = 0` explicitly (SR-017: nothing binds a VIP globally), and dnsdist was built to answer from the address the
+- **Existing rules this touches:** R-HA-14 renders `net.ipv4.ip_nonlocal_bind = 0` and `net.ipv6.ip_nonlocal_bind = 0` explicitly (R-SEC-17, was SR-017: nothing binds a VIP globally), and dnsdist was built to answer from the address the
   query came to precisely so that no `ip_nonlocal_bind` is needed (dns.md, verified on the rig as B.N1.no-nonlocal and B.N2.vip). A default of 1 reverses both.
+
+**Provenance of the `= 0` rule (checked 2026-11-15):** no decision record exists for it. R-SEC-17 (security.md:85) is the formula's old SR-017, migrated; the sysctl renderer carried it from the first dmzd commits (2026-10-27).
+It is an inherited default, not an owner decision, and the DNS design (wildcard bind) was made to fit it. Reversing it is an ordinary spec change.
 
 ## Options
 
-- **A. Owner's preference.** Kea binds the VIP of each served zone by default (an address key per interface, several interfaces), and `ip_nonlocal_bind = 1` is the default with HA. Cost: reverses R-HA-14 and SR-017 for every service on the box;
+- **A. Owner's preference.** Kea binds the VIP of each served zone by default (an address key per interface, several interfaces), and `ip_nonlocal_bind = 1` is the default with HA. Cost: reverses R-HA-14 and R-SEC-17 for every service on the box;
   changes the goldens of every HA example (sysctl file, Kea config); B.N1.no-nonlocal and B.V6.nonlocal become tests of the old rule and have to change.
 - **B. A, with the sysctl opt-in.** Kea binds the VIP(s) by default with retry (`require-all: false`), `ip_nonlocal_bind` stays 0 unless the document sets it, and the role-change hook asks Kea to reopen its sockets so the VIP is picked up
   and dropped. Cost: a Kea reconfigure on every role change (a short DHCP gap), and not tested.
@@ -41,18 +44,30 @@ Should Kea bind the VIP(s) itself, and how?
 ## Recommendation
 
 B, or A if the owner accepts changing SR-017: either way the address is a per-interface key (a list, so a zone can listen on its own address and the VIP) and the VIP is on by default. I would not turn `ip_nonlocal_bind`
-on silently: it is a security-relevant default, so if it is on it should be stated once in the spec (R-HA-14 changed, SR-017 amended) and shown in the document. B needs a rig proof of the reopen on a role change before it is trusted.
+on silently: it is a security-relevant default, so if it is on it should be stated once in the spec (R-HA-14 changed, R-SEC-17 amended) and shown in the document. B needs a rig proof of the reopen on a role change before it is trusted.
 
 ## Decision
 
 Owner (2026-11-15), verbatim: "vip: we can have multiple VIPs, and so we'll have to be able to specify an address for KEA, I think that we should be able to put it on multiple interfaces,my preference would be to default to non_local_bind and VIP by default"
 
-This is a preference, not yet a decision: it conflicts with R-HA-14 and SR-017 as written (see Context), so the record stays **needs-discussion** until the owner confirms that option A (the sysctl default reversed) is meant.
-Settled by the words: Kea gets an address key per interface and can listen on several interfaces; the VIP is the default address. Open: the sysctl default.
+Owner (2026-11-15), verbatim, on the principle: "We should make sane defaults.  core firewlal services will likely need to be on the primary Zone VIP, and some services should be present on node-local addresses as well to allow discreet access and control of the invididual firewalls."
+
+Proposed default listen policy for the owner to confirm (from the spec as of 2026-11-15; each row is what is built today and what the principle would make it):
+
+| Service | Today | Proposed default |
+|---|---|---|
+| Kea (DHCP) | the zone's own address only (primary), raw sockets | the zone's VIP **and** the node's own address, an address list per interface, several interfaces |
+| dnsdist (DNS) | wildcard `0.0.0.0:53` (R-DNS-3): both already | unchanged |
+| management API | off; unix socket; `--listen IP:PORT` on a named address, never a wildcard (R-API-3, R-API-8) | unchanged: node-local, per node (discreet control of one firewall) |
+| time service (chrony) | not checked | to check: VIP and node address |
+| keepalived, conntrackd, the guard | node addresses and the HA link | unchanged (node-local by nature) |
+
+This is a preference and a principle, not yet a decision: it conflicts with R-HA-14 and R-SEC-17 as written (see Context), so the record stays **needs-discussion** until the owner confirms the table and whether the sysctl default is reversed (option A) or the VIP is bound with retry and the sysctl stays opt-in (option B).
+Settled by the words: Kea gets an address key per interface and can listen on several interfaces; the VIP is the default address; core services sit on the primary zone VIP and the management ones on node-local addresses. Open: the table above, and the sysctl default.
 
 ## Actions
 
-- [ ] Owner confirms A (reverse R-HA-14 / SR-017) or B (VIP by default, sysctl opt-in).
-- [ ] Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md SR-017 if A.
+- [ ] Owner confirms A (reverse R-HA-14 / R-SEC-17) or B (VIP by default, sysctl opt-in).
+- [ ] Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md R-SEC-17 if A.
 - [ ] Code and goldens by the golden-change rules (test first, `make golden-update`, GOLDEN-CHANGES.md, DEVIATIONS.md).
 - [ ] Rig: K9 pointed at the VIP; a role change with Kea bound to the VIP.

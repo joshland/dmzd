@@ -11,7 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-DHCP-3](decision/Q-DHCP-3.md) | needs-discussion | Kea and the VIP: bind the VIP(s) on several interfaces, and `ip_nonlocal_bind` on by default? | Owner (2026-11-15): "my preference would be to default to non_local_bind and VIP by default". Conflicts with R-HA-14 / SR-017 (`ip_nonlocal_bind = 0`, nothing binds a VIP globally): confirm option A (reverse it) or B (VIP by default, sysctl opt-in). |
+| [Q-DHCP-3](decision/Q-DHCP-3.md) | needs-discussion | Kea and the VIP: bind the VIP(s) on several interfaces, and `ip_nonlocal_bind` on by default? | Owner (2026-11-15): "my preference would be to default to non_local_bind and VIP by default". The `ip_nonlocal_bind = 0` rule (R-HA-14, R-SEC-17) is inherited, with no decision record. Owner also: "We should make sane defaults" (core services on the primary zone VIP, some on node-local addresses). Confirm the listen table and option A (sysctl on) or B (VIP by default, sysctl opt-in). |
 
 ## Work lists that are not decisions
 
