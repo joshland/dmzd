@@ -59,7 +59,7 @@ def diag_private(t, label, cmds, ns=None):
     for c in cmds:
         rc, out = sh(c, ns=ns, timeout=30) if ns else sh(c, timeout=30)
         text = f"$ {c} (rc={rc})\n{(out or '').strip()[-6000:]}"
-        sh("logger -t rig-diag -f -", input="".join(f"[{label}] {ln}\n" for ln in text.splitlines()))
+        sh("logger -t rig-diag", input="".join(f"[{label}] {ln}\n" for ln in text.splitlines()))
     t.rec(f"diag.{label}", "PASS", f'diagnostics, not a check: kept private, in Loki: {{rig="dmz", syslog_identifier="rig-diag"}} |= "[{label}]"')
 
 
