@@ -1,6 +1,6 @@
 # report-14: a leftover Kea overlay drop-in makes Kea's start wait 60 s and fail on a pair that is no longer paired
 
-- **Status:** fixed in 1.37.3 (rig proof pending: runs 323 to 345 failed; the 1.37.1 fix was not enough)
+- **Status:** fixed in 1.37.4 (rig proof pending: runs 323 to 349 failed; three attempts)
 - **Found:** 2026-11-14, rig runs 323 (L.apply.health) and 325 (N.apply.health), sa-a, after phase K had paired the pair
 - **Area:** render, apply
 - **Requirements:** R-SW-43 (Q-HA-28), R-APPLY-41
@@ -21,3 +21,7 @@ A drop-in that only a paired document renders is removed by the apply that does 
 ## Second part (rig runs 336 to 345, build 1aedc90)
 
 The first fix (own the path so the stale pass removes it) was too late: stale files are removed at step 24 of the apply, but Kea restarts at step 16, still under the old drop-in (the unit text stays loaded until `daemon-reload`), so Kea's start waited 60 s and failed the apply on every pair that had been paired before (62 to 67 s `apply.health` failures in W, L, K, N, M, X, C on sa-a and hosta). `removeStaleKeaOverlayDropin` now removes the leftover and reloads systemd right after the network step, before step 16. `TestStaleKeaOverlayDropin_RAPPLY41_Report14` fails on the old order (daemon-reload at 16, Kea's start at 13).
+
+## Third part (rig run 349, build cb62e62)
+
+Removing it after the network step was still too late: on a node whose links were dropped, step 13 try-restarts Kea before that point (hosta, rig-1 phase K: `restart kea` failed after 142 s). The removal and the daemon-reload now happen first, right after the stale list is computed (before packages, links and every restart).

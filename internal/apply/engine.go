@@ -161,6 +161,7 @@ func (e *Engine) apply(ctx context.Context) error {
 		return err
 	}
 	e.stale = e.computeStale()
+	e.removeStaleKeaOverlayDropin(ctx) // report-14: before anything can restart Kea (the try-restart of step 13 and the start at step 16), not at step 24
 	// 3 packages (with a --tags selection only when named)
 	if e.Opt.ManagePackages && (len(e.Opt.Tags) == 0 || e.tagNamed("packages")) {
 		if err := e.packages(ctx); err != nil {
@@ -241,7 +242,6 @@ func (e *Engine) apply(ctx context.Context) error {
 		e.sysctlLaterStep(ctx) // Q-CFG-4: per-interface keys of links that appeared after the first sysctl --system
 		e.overlayEndpointStep(ctx)
 	}
-	e.removeStaleKeaOverlayDropin(ctx) // report-14: before Kea restarts at step 16, not at step 24
 	// 15 link-name preflight
 	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "time", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {
 		if err := e.linkPreflight(ctx); err != nil {
