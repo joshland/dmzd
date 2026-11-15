@@ -687,7 +687,12 @@ def diagnose(why):
     host = os.environ.get("RIG_CI_HOST", "git.ashbyte.com")
     print(f"::group::DIAGNOSTICS ({why})", flush=True)
     for title, cmd in (
-        ("ip addr", "ip -br addr; ip -4 route; ip -4 rule"),
+        ("ip addr", "ip -br addr; ip -4 route | head -n 15; ip -4 rule"),
+        # report-14 (runs 349, 390, 396): an apply whose Kea restart fails after 60 s or more. What was in force at that moment: the drop-in, the overlay, the pin, the unit
+        ("kea overlay", "ls -la /etc/systemd/system/kea-dhcp4.service.d/ 2>&1; head -n 20 /etc/systemd/system/kea-dhcp4.service.d/*.conf 2>&1; "
+                        "ip -6 -br addr show dev wgha0 2>&1; wg show wgha0 2>&1 | head -n 8; ls -la /var/lib/dmz /etc/dmz/ha 2>&1 | head -n 30; "
+                        "systemctl is-active dmz-ha-overlay-endpoint dmz-ha-guard; systemctl status kea-dhcp4 --no-pager -l 2>&1 | tail -n 14; "
+                        "journalctl -u kea-dhcp4 -u dmz-ha-overlay-endpoint --no-pager -n 25 2>&1 | cut -c1-220"),
         ("nft ruleset", "nft list ruleset | head -300"),
         ("resolvectl", "resolvectl status | head -40; cat /etc/resolv.conf"),
         ("dns", f"getent ahostsv4 {host}"),
