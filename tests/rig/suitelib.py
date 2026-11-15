@@ -916,6 +916,17 @@ class DUT:
             return 124, f"timeout after {timeout}s"
         return cp.returncode, ((cp.stdout or "") + (cp.stderr or "")).strip()
 
+    def doctor_settled(self, within=30):
+        """`dmzctl ha rate-reset`, then `dmzctl doctor --json` once the guard's status file no longer carries AL-HA-30. The doctor reads that file, which the guard
+        rewrites on its next tick, so a doctor run straight after the reset still sees the old alarm (runs 386 and 388: ha.rolerate on a reset node). -> (rc, out)."""
+        self.dmzctl(["ha", "rate-reset"])
+        end = time.time() + within
+        while True:
+            rc, out = self.dmzctl(["doctor", "--json"])
+            if "ha.rolerate" not in out or time.time() >= end:
+                return rc, out
+            time.sleep(3)
+
     def wait_time_sync(self, timeout=45):
         """R-TIME-13: doctor raises AL-TIME-1 (a defect, a non-zero exit) while chronyd is not synchronised, which is true for the first seconds after an apply
         installs and starts it (the sources are the coordinators, rigcfg.time_servers). The first doctor after an apply therefore waits, bounded, for chronyd to

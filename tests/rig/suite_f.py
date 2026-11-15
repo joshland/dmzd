@@ -99,7 +99,14 @@ def f_failover(ctx):
         st = B.wait_state(ctx.dut, want, 90)
         t.rec(f"{ctx.phase}.takeover.{n}", "PASS" if st == want else "FAIL", f"{n} is {st} within 90 s of the failover (want {want})")
         dev, addr = VIP_CHECK[n]
-        rc, out = L.sh(f"ip -4 -br addr show {dev}")
+        # the shared-WAN VIP appears when the WAN pivot has made wan0 and taken the lease, a few seconds after MASTER (run 388: wan0 was added 4 s after MASTER and the
+        # check ran in between): poll for it
+        end = time.time() + 45
+        while True:
+            rc, out = L.sh(f"ip -4 -br addr show {dev}")
+            if addr in out or time.time() >= end:
+                break
+            time.sleep(2)
         t.rec(f"{ctx.phase}.vip.{n}", "PASS" if addr in out else "FAIL", f"{n} holds {addr} on {dev}: {out.strip()[:100]}")
 
 
@@ -160,8 +167,7 @@ def f_doctor(ctx):
     t, n = ctx.t, ctx.node
     if n not in MASTERS.values():
         return
-    ctx.dut.dmzctl(["ha", "rate-reset"])                  # the violent and manual failovers trip R-HA-30 by design (AL-HA-30); the doctor is judged on a settled pair
-    rc, out = ctx.dut.dmzctl(["doctor", "--json"])
+    rc, out = ctx.dut.doctor_settled()                    # the violent and manual failovers trip R-HA-30 by design (AL-HA-30); the doctor is judged on a settled pair
     why = ""
     try:
         doc = json.loads(out)
