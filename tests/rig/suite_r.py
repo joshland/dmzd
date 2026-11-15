@@ -262,6 +262,17 @@ def start_at(ctx, label, lead=10):
     return at
 
 
+def stop_together(ctx, label, smp):
+    """Both nodes keep sampling until both are done. A node that finished its own part earlier (the one that restarted first in R3 primary-first and secondary-first)
+    would otherwise stop sampling early, and the verdict would stretch its last state (MASTER, before its journal's BACKUP) to the later node's end: a split
+    brain the pair never had (run 380: hostb's sampler stopped 9.6 s before the shared end)."""
+    me, peer = ctx.node, W.other(ctx.node)
+    W.kv_put(ctx, f"r.{label}.done.{me}", 1)
+    W.kv_get(ctx, f"r.{label}.done.{peer}", 90)
+    time.sleep(1.0)       # both samplers see the other's last change
+    return smp.stop()
+
+
 def exchange(ctx, label, comp):
     """Both nodes publish their compressed samples; each returns (mine, peer's, end)."""
     me, peer = ctx.node, W.other(ctx.node)
@@ -398,7 +409,7 @@ def r3_run(ctx, label, first, stagger):
         secs_from_t0 = secs
     comp_before_stop = compress(smp.samples)
     time.sleep(8)
-    comp, other, end = exchange(ctx, label, smp.stop())
+    comp, other, end = exchange(ctx, label, stop_together(ctx, label, smp))
     W.kv_put(ctx, f"r.{label}.t.{me}", secs_from_t0)
     peer_t = W.kv_get(ctx, f"r.{label}.t.{W.other(me)}", 90)
     both = None if secs_from_t0 is None or peer_t is None else max(secs_from_t0, peer_t)
@@ -457,7 +468,7 @@ def r4_halink(ctx):
     else:
         time.sleep(40 + 20)
     time.sleep(20 if me == "hostb" else 50)
-    comp, other, end = exchange(ctx, label, smp.stop())
+    comp, other, end = exchange(ctx, label, stop_together(ctx, label, smp))
     if me == "hostb":
         fault = first_after(comp, t_down, "FAULT")
         back = first_after(comp, t_up, "BACKUP")
@@ -566,7 +577,7 @@ def r6_kill(ctx):
                 time.sleep(5)
     else:
         time.sleep(3 * 60 + 15)
-    comp, other, end = exchange(ctx, label, smp.stop())
+    comp, other, end = exchange(ctx, label, stop_together(ctx, label, smp))
     if me == "hosta":
         t.rec("R6.not-demoted", "PASS" if all(s == "MASTER" for _, s in comp) else "FAIL",
               f"killing Kea, dnsdist or the names daemon does not move the VIPs (nothing tracks them): hosta states {[s for _, s in comp]}")
@@ -603,7 +614,7 @@ def r7_guard_kill(ctx):
         time.sleep(15)
     else:
         time.sleep(90 + 15)
-    comp, other, end = exchange(ctx, label, smp.stop())
+    comp, other, end = exchange(ctx, label, stop_together(ctx, label, smp))
     if me == "hosta":
         rec_limit(t, "R7.guard-restarted", me, back, 2.0 + SLACK, "the guard is active again after kill -9", "derived: the unit's RestartSec=2 plus 10 s slack (golden dmz-ha-guard.service)", "guard_back")
         rec_limit(t, "R7.guard-ready", me, ready, None, "the guard reports ready again", "R-SW-5/R-SW-14: a resume has no listen phase; no number (Missing SLOs)", "guard_ready")
