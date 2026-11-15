@@ -141,3 +141,32 @@ func TestKea_RDHCP5_Options(t *testing.T) {
 		t.Errorf("ha options %v", ha)
 	}
 }
+
+// R-DHCP-3. TestKea_RDHCP3_PacketQueueHoldsAStormBurst: Kea's packet queue must hold a burst of a storm. Rig phase K (runs 399 to 405) on both rigs: with
+// `packet-queue-size` 64 hosta's Kea counted `pkt4-queue-full 1307` of 11051 received packets, so offers and ACKs were lost (K2.acked, K3, K9.storm).
+func TestKea_RDHCP3_PacketQueueHoldsAStormBurst(t *testing.T) {
+	p := rqPlan(t, "gateway-multi-lan", "")
+	f := p.File("/etc/kea/kea-dhcp4.conf")
+	if f == nil {
+		t.Fatal("no kea file")
+	}
+	var d struct {
+		Dhcp4 struct {
+			MT struct {
+				Enable bool `json:"enable-multi-threading"`
+				Pool   int  `json:"thread-pool-size"`
+				Queue  int  `json:"packet-queue-size"`
+			} `json:"multi-threading"`
+		} `json:"Dhcp4"`
+	}
+	if err := json.Unmarshal([]byte(f.Content), &d); err != nil {
+		t.Fatal(err)
+	}
+	mt := d.Dhcp4.MT
+	if !mt.Enable || mt.Pool != 4 {
+		t.Errorf("multi-threading = %+v, want enabled with 4 threads", mt)
+	}
+	if mt.Queue < 1024 {
+		t.Errorf("packet-queue-size = %d, want at least 1024 (a burst of a few hundred clients a second must not overflow the queue)", mt.Queue)
+	}
+}

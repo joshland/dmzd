@@ -196,7 +196,7 @@ func keaBuild(m *model.Model) jobj {
 		{"lease-database", jobj{{"type", "memfile"}, {"persist", true}, {"name", keaLeases}, {"lfc-interval", 3600}}},
 		{"valid-lifetime", leaseTime},
 		{"authoritative", true},
-		{"multi-threading", jobj{{"enable-multi-threading", true}, {"thread-pool-size", 4}, {"packet-queue-size", 64}}},
+		{"multi-threading", jobj{{"enable-multi-threading", true}, {"thread-pool-size", 4}, {"packet-queue-size", 1024}}},
 		{"hooks-libraries", hooks},
 		{"subnet4", subs},
 		{"loggers", []any{jobj{{"name", "kea-dhcp4"}, {"severity", "INFO"}, {"debuglevel", 0},
