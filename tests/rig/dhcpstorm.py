@@ -333,7 +333,7 @@ class Storm:
         done = [c for c in self.clients if c.t_ack is not None]
         ips = collections.Counter(c.ip for c in done)
         dup = sum(v - 1 for v in ips.values() if v > 1)
-        dup_who = {ip: sorted(f"{c.hostname}/{c.mac}" for c in done if c.ip == ip) for ip, v in ips.items() if v > 1}
+        dup_who = {ip: sorted(f"{c.hostname}/{c.mac}@{c.server}" for c in done if c.ip == ip) for ip, v in ips.items() if v > 1}   # @server: who ACKed it (one server = Kea's allocator, two = both nodes answered)
         span = (self.t_last_ack - self.t0) if self.t_last_ack else None
         sent_span = (self.t_last_ack - self.t_first_ack) if self.t_last_ack and self.t_first_ack and self.t_last_ack > self.t_first_ack else None
         fails = collections.Counter(c.reason for c in self.clients if c.state == FAILED)
