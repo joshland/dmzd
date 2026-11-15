@@ -65,6 +65,7 @@ K9_PROBE = 100                                       # clients of the first rela
 K_RELAYS = rigcfg.K_RELAYS                            # fictional remote subnets of the relayed storm (K9)
 
 # ---- thresholds (initial values; the first run tunes them, and says which it needed)
+K_VIPEXP = bool(L.suite_opt("k.vipexp", 0))              # the Q-DHCP-3 experiment (ip_nonlocal_bind=1, Kea on the VIP): off unless the suite says `k.vipexp: 1`
 K_RELEASE_RATE = L.suite_opt("k.release_rate", 200)      # DHCPRELEASE per second: the unpaced burst of 1188 overran Kea's receive buffer, 77 processed (run 354)
 K_RATE_FLOOR = 60.0                                   # leases/s over the whole run: the owner wants hundreds in a few seconds; Kea with the HA hook and a script hook per lease is the unknown
 K_ACKED_MIN_PCT = 99.5                                # share of clients that must end with a lease: a storm must not lose clients, retries (3) cover a lost packet
@@ -638,6 +639,13 @@ def k8_pair(ctx):
     ok, secs = N.wait_for(lambda: ((N.status_of(d) or {}).get("names") or 0) <= names0, K_EXPIRE_SLACK + 20, 2)
     st = N.status_of(d) or {}
     t.rec("K8.table", "PASS" if ok else "FAIL", f"R-DNSN-2 rule 2: {me}'s table is back to {st.get('names')} names (baseline {names0}) after {secs:.0f} s")
+    if not ok:
+        # which names are left, which leases Kea still has for them, and the node's clock (to Loki, [k8.left.<node>]): the K8 tail (run 399: 109 names on hosta)
+        rows = N.leases_of(d) or []
+        left = [r for r in rows if r["name"].startswith("storm")]
+        L.sh("logger -t rig-diag", input="".join(f"[k8.left.{me}] {r['name']} {r['address']} {r['zone']} {r['source']}\n" for r in left[:40]) or f"[k8.left.{me}] none\n")
+        L.diag_private(t, f"k8.kea.{me}", ["date +%s", "kea-admin lease4-dump -h 2>&1 | head -n 2", "tail -n 3 /var/lib/kea/kea-leases4.csv", "wc -l /var/lib/kea/kea-leases4.csv",
+                                            "dmzctl dns status 2>&1 | head -n 20"])
     ok, mine, theirs = N.hash_converge(ctx, "k8", 90)
     t.rec("K8.hash", "PASS" if ok else "FAIL", f"R-DNSN-3: both tables equal after the expiry: {str(mine)[:12]} / {str(theirs)[:12]}")
     rows = storm_rows(kea_leases(d, "--active"))
@@ -690,7 +698,7 @@ def k9_relay(ctx):
             return
     # the real relay first: veth pairs rlNNN/rcNNN in netns lan, dhcp-helper -s <VIP> -i rl001 ...
     servers = K9_SERVERS
-    if str(W.kv_get(ctx, "k9.vip.hosta", 3)) == "1":      # the Q-DHCP-3 experiment ran: relay to the VIP, as the decision wants
+    if K_VIPEXP and str(W.kv_get(ctx, "k9.vip.hosta", 3)) == "1":      # the Q-DHCP-3 experiment ran: relay to the VIP, as the decision wants
         servers = [LAN]
     cmds, helper = S.relay_net_up_commands(K_RELAYS, servers)
     for c in cmds:
@@ -808,7 +816,7 @@ def blocks(sa=None):
         G("k7-pair", pair(k7_pair), 300),
         G("k8-expire", {"cli1": k8_expire}, 600),
         G("k8-pair", pair(k8_pair), 600),
-        G("k9-vipsetup", pair(k9_vipsetup), 200),
+        *([G("k9-vipsetup", pair(k9_vipsetup), 200)] if K_VIPEXP else []),
         G("k9-relay", {"cli1": k9_relay, "hosta": k9_cap, "hostb": k9_cap}, 600),
         G("k9-dut", pair(k9_dut), 120),
         G("final", {"hosta": k_end, "hostb": k_end, "cli1": c_end}, 120),
