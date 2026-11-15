@@ -1,9 +1,9 @@
 ---
 id: Q-DHCP-3
 title: "Kea and the VIP: should Kea bind the VIP(s), on several interfaces, and should ip_nonlocal_bind be on by default?"
-status: decided
+status: needs-discussion
 raised: 2026-11-15
-decided: 2026-11-15
+decided:
 decider: owner
 blocks: [R-DHCP-10 relay target, HA relays]
 spec: [dhcp.md, ha.md, network.md, config.md]
@@ -77,11 +77,28 @@ without the VIP. Experiment first (a K9 variant that sets the sysctl and the Kea
 Earlier text, kept for the record: this was a preference and a principle, not yet a full decision: it conflicts with R-HA-14 and R-SEC-17 as written (see Context), so the record stays **needs-discussion** until the owner confirms whether the sysctl default is reversed (option A) or the VIP is bound with retry and the sysctl stays opt-in (option B).
 Settled by the words: Kea gets an address key per interface and can listen on several interfaces; the VIP is the default address; core services sit on the primary zone VIP and the management ones on node-local addresses. The listen table is confirmed. Open: the sysctl default (A or B).
 
+## Rig result (2026-11-15, runs 390 and 391, harness variant `k9-vipsetup`)
+
+`ip_nonlocal_bind = 1` and Kea `interfaces: ["ens19/<VIP>", "ens19/<own address>"]` on both nodes of rig-1:
+
+- **Active node (holds the VIP):** Kea started; the relayed storm pointed at the VIP passed, 2000 of 2000 leases, each in its own relay's subnet (K9, run 391).
+- **Standby (no VIP):** Kea **refused to start**: `DHCP4_PARSER_FAIL ... interfaces-config: Failed to select interface: interface 'ens19' doesn't have address 192.168.17.1`
+  (`DHCP4_INIT_FAIL`, exit 1, restart loop). Kea checks the configured address against the interface's present addresses when it reads the configuration, so the sysctl never gets a chance.
+
+So the owner's reason for option A ("otherwise HA events involve restarting services") holds for services that bind a socket themselves (nothing else here was tested), but **not for Kea with an `interface/address` entry**. Options for Kea:
+
+- **K1. Kea on the VIP with `re-detect` and a reconfigure.** `interfaces-config` `"re-detect": true` rescans interfaces on a reconfigure; the role-change hook sends Kea a `config-reload`. No process restart, but its sockets are reopened on each role change (a short gap), and the hook must run on every change. Not tested.
+- **K2. The VIP stays out of Kea; the firewall maps it.** An input-path rule redirects udp dport 67 to the VIP onto the node's own address, so Kea sees a packet for its own address. No Kea change, no restart, no sysctl. The reply leaves from the node address, not the VIP (some relays check that). Not tested.
+- **K3. Node addresses only, as built.** Relays point at both nodes (K9, run 377); broadcast clients need nothing. The VIP is not a DHCP address.
+
+The sysctl decision itself (A) stands for the other services; whether it is still wanted given K2 or K3 is the owner's call.
+
 ## Actions
 
 - [x] Owner confirmed the per-service listen table (2026-11-15).
 - [x] Owner chose A (2026-11-15).
-- [ ] Rig experiment: Kea with the VIP in `interfaces` and `ip_nonlocal_bind = 1`, on the active node and on a standby without the VIP.
+- [x] Rig experiment (runs 390, 391): Kea does not start on a node without the VIP; see the result above.
+- [ ] Owner picks K1, K2 or K3 for Kea, and confirms the sysctl for the other services.
 - [ ] A rule for new services in the spec (README or a new requirement): state the listen addresses and the no-VIP behaviour.
 - [ ] Check chrony's binding against the table.
 - [ ] Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md R-SEC-17 if A.
