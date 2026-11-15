@@ -356,6 +356,12 @@ def verdict_pair(ctx, label, comp, other, end, extra=""):
     t.rec(f"{label}.no-split-brain", "PASS" if ov <= OVERLAP_TOL else "FAIL",
           f"R-HA-9 / R-SW-9: the longest time both nodes were MASTER at once is {ov:.1f} s (tolerance {OVERLAP_TOL} s: the sampling and the clocks) {extra}")
     t.rec(f"{label}.one-master", "PASS" if final.count("MASTER") == 1 else "FAIL", f"exactly one MASTER at the end: {ctx.node} {last_state(comp)}, {W.other(ctx.node)} {last_state(other)}")
+    if ov > OVERLAP_TOL or final.count("MASTER") != 1:
+        # the evidence: each node's recorded /run/dmz/ha.state changes (seconds before the end of the window), to compare with the keepalived journal in Loki
+        def tl(c):
+            return " ".join(f"{x - end:+.1f}:{y}" for x, y in c[-14:])
+        print(f"[verdict_pair] {label} {ctx.node} (me) timeline: {tl(comp)}", flush=True)
+        print(f"[verdict_pair] {label} {W.other(ctx.node)} (peer) timeline: {tl(other)}", flush=True)
 
 
 def r3_run(ctx, label, first, stagger):
