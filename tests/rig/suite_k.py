@@ -647,6 +647,11 @@ def k8_pair(ctx):
 
 
 # ------------------------------------------------------------------ K9: relayed
+# Where the relay sends: the nodes' own addresses, not the VIP. Kea binds its udp socket to the interface's primary address only and the VIP is added later by
+# keepalived (run 375: the relayed unicast to the VIP reached ens19 and Kea never saw it). A relay of an HA pair points at both nodes.
+K9_SERVERS = [LAN] if SA else ["192.168.17.2", "192.168.17.3"]
+
+
 def k9_relay(ctx):
     """The relayed storm (Q-DHCP-2, R-DHCP-10, R-DHCP-11). Kea answers a giaddr only inside a configured subnet: rigcfg.k_pair gives the DUT the subnets
     10.200.N.0/24 (N = 1..K_RELAYS) with the route back through cli1's LAN address, where dhcp-helper runs with one veth pair per fictional subnet; every
@@ -662,11 +667,11 @@ def k9_relay(ctx):
             t.skip("K9.relay", f"dhcp-helper is not installed and pacman failed: {out[-160:]}")
             return
     # the real relay first: veth pairs rlNNN/rcNNN in netns lan, dhcp-helper -s <VIP> -i rl001 ...
-    cmds, helper = S.relay_net_up_commands(K_RELAYS, LAN)
+    cmds, helper = S.relay_net_up_commands(K_RELAYS, K9_SERVERS)
     for c in cmds:
         L.sh(c, ns=NS)
     ok, out = L.systemd_run("rig-dhcp-helper", " ".join(helper), ns=NS, restart=True)
-    t.rec("K9.helper", "PASS" if ok else "FAIL", f"dhcp-helper -s {LAN} on {K_RELAYS} relay interfaces: {out[-100:]}")
+    t.rec("K9.helper", "PASS" if ok else "FAIL", f"dhcp-helper -s {','.join(K9_SERVERS)} on {K_RELAYS} relay interfaces: {out[-100:]}")
     time.sleep(2)
     # a first probe of K9_PROBE clients: if none is acked, say why (diagnostics to Loki) and stop, instead of 2000 timeouts
     probe = S.make_clients(K9_PROBE, start=2_000_001, prefix="relay", mac_prefix="02:00:5c", relays=K_RELAYS, iface_fmt="rc{n:03d}")
@@ -690,7 +695,7 @@ def k9_relay(ctx):
             "dmesg | tail -n 8", "which strace dhcp-helper; dhcp-helper --version 2>&1 | head -n 2; pacman -Q dhcp-helper"], ns=NS)
         # one relay on its own: is it the 100-interface list, or the packets?
         L.stop_unit("rig-dhcp-helper")
-        L.systemd_run("rig-dhcp-helper", " ".join(["dhcp-helper", "-n", "-s", LAN, "-i", "rl001"]), ns=NS, restart=True)
+        L.systemd_run("rig-dhcp-helper", " ".join(["dhcp-helper", "-n"] + [x for sv in K9_SERVERS for x in ("-s", sv)] + ["-i", "rl001"]), ns=NS, restart=True)
         time.sleep(2)
         one = S.make_clients(5, start=2_200_001, prefix="relay", mac_prefix="02:00:5c", relays=1, iface_fmt="rc{n:03d}")
         ores, _ = run_cohort(one, rate=5, timeout=2.0, retries=1, relayed=True)
