@@ -65,6 +65,7 @@ K9_PROBE = 100                                       # clients of the first rela
 K_RELAYS = rigcfg.K_RELAYS                            # fictional remote subnets of the relayed storm (K9)
 
 # ---- thresholds (initial values; the first run tunes them, and says which it needed)
+K_ST = bool(L.suite_opt("k.st", 0))                         # experiment: Kea without multi-threading (duplicate addresses in a storm, runs 399 to 408)
 K_VIPEXP = bool(L.suite_opt("k.vipexp", 0))              # the Q-DHCP-3 experiment (ip_nonlocal_bind=1, Kea on the VIP): off unless the suite says `k.vipexp: 1`
 K_RELEASE_RATE = L.suite_opt("k.release_rate", 200)      # DHCPRELEASE per second: the unpaced burst of 1188 overran Kea's receive buffer, 77 processed (run 354)
 K_RATE_FLOOR = 60.0                                   # leases/s over the whole run: the owner wants hundreds in a few seconds; Kea with the HA hook and a script hook per lease is the unknown
@@ -347,6 +348,12 @@ def k_apply(ctx):
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("K.apply.second", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'} {re.findall(r'^(?:installed|removed) (\S+)', out, re.M)[:6]}")
+    if K_ST:      # experiment (suite option `k.st: 1`): Kea single-threaded, to see whether the duplicate addresses of K2 go away (runs 399 to 408: adjacent clients acked with one address)
+        py = ("import json;p='/etc/kea/kea-dhcp4.conf';c=json.load(open(p));"
+              "c['Dhcp4']['multi-threading']={'enable-multi-threading':False};open(p,'w').write(json.dumps(c,indent=2))")
+        rc1, o1 = L.sh(f"python3 -c \"{py}\"")
+        rc2, o2 = L.sh("systemctl restart kea-dhcp4; sleep 5; systemctl is-active kea-dhcp4", timeout=90)
+        t.rec(f"K.st.{ctx.node}", "PASS" if rc1 == 0 and o2.strip().endswith("active") else "FAIL", f"info: Kea single-threaded for this run: edit rc={rc1}, kea-dhcp4 {o2.strip()[-40:]}")
 
 
 # ------------------------------------------------------------------ K1: baseline
