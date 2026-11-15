@@ -86,6 +86,24 @@ func TestSysctlApply_QCFG4(t *testing.T) {
 	}
 }
 
+// TestSysctlLater_QCFG4_UnchangedKeysAreNotRewritten: a link the guard creates between the apply's two looks (wan0 on the active node of a shared-WAN pair) already
+// carries the values; the second apply must write nothing and report no change (F.M.C2, run 393: "wrote the per-interface keys of the new links: ...wan0...").
+func TestSysctlLater_QCFG4_UnchangedKeysAreNotRewritten(t *testing.T) {
+	content := sysSect + "-net.ipv6.conf.wan0.accept_ra = 0\n"
+	e, _, run := newEnv(t, sysPlan(content), Extras{}, nil)
+	run.On(`^ip link show dev wan0`, Result{Code: 1}, Result{}) // missing at the first look, there when the later step looks
+	run.On(`^sysctl -n net.ipv6.conf.wan0.accept_ra`, Result{Stdout: "0\n"})
+	r := apply(t, e)
+	if got := run.Ran("sysctl -e -w"); len(got) != 0 {
+		t.Errorf("a key already at its value was written again: %v", got)
+	}
+	for _, c := range r.Changes {
+		if strings.Contains(c, "per-interface keys of the new links") {
+			t.Errorf("reported a change for keys already in place: %q", c)
+		}
+	}
+}
+
 // TestSysctlLater_QCFG4: per-interface keys of interfaces missing at the first run are written once after the links are up.
 func TestSysctlLater_QCFG4(t *testing.T) {
 	content := sysSect + "-net.ipv6.conf.ha0.accept_ra = 0\n-net.ipv6.conf.wan0.accept_ra = 0\n"

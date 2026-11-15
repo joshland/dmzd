@@ -226,6 +226,14 @@ func (e *Engine) sysctlLaterStep(ctx context.Context) {
 			ok = !e.live() || e.run(ctx, "ip", "link", "show", "dev", ifn).OK()
 			exists[ifn] = ok
 		}
+		if ok && e.live() {
+			// A link that came up between the two looks (wan0 on the active node of a shared-WAN pair, made by the guard) may already carry the values: writing them
+			// again is no change, and the unchanged second apply must say so (F.M.C2, run 393).
+			name, val, _ := strings.Cut(k, "=")
+			if r := e.run(ctx, "sysctl", "-n", name); r.OK() && strings.TrimSpace(r.Stdout) == val {
+				continue
+			}
+		}
 		if ok {
 			kv = append(kv, k)
 		}
