@@ -333,13 +333,14 @@ class Storm:
         done = [c for c in self.clients if c.t_ack is not None]
         ips = collections.Counter(c.ip for c in done)
         dup = sum(v - 1 for v in ips.values() if v > 1)
+        dup_who = {ip: sorted(f"{c.hostname}/{c.mac}" for c in done if c.ip == ip) for ip, v in ips.items() if v > 1}
         span = (self.t_last_ack - self.t0) if self.t_last_ack else None
         sent_span = (self.t_last_ack - self.t_first_ack) if self.t_last_ack and self.t_first_ack and self.t_last_ack > self.t_first_ack else None
         fails = collections.Counter(c.reason for c in self.clients if c.state == FAILED)
         return {
             "clients": len(self.clients), "acked": len(done), "failed": sum(fails.values()), "fail_reasons": dict(fails),
             "discover_sent": self.discover_sent, "request_sent": self.request_sent, "offers": self.offers, "offers_lost": self.offers_lost,
-            "requests_lost": self.requests_lost, "naks": self.naks, "stray_replies": self.stray, "duplicate_addresses": dup,
+            "requests_lost": self.requests_lost, "naks": self.naks, "stray_replies": self.stray, "duplicate_addresses": dup, "duplicate_who": dict(list(dup_who.items())[:6]),
             "seconds_to_last_ack": None if span is None else round(span, 3),
             "leases_per_sec": None if not span else round(len(done) / span, 1),
             "leases_per_sec_ack_window": None if not sent_span else round(len(done) / sent_span, 1),

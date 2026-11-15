@@ -426,7 +426,7 @@ def k2_storm(ctx):
           f"R-DHCP-3: {res['acked']} leases of {n} in {res['seconds_to_last_ack']} s to the last ACK = {res['leases_per_sec']} leases/s (floor {K_RATE_FLOOR}); "
           f"{res['leases_per_sec_ack_window']}/s from the first to the last ACK")
     t.rec("K2.acked", "PASS" if pct >= K_ACKED_MIN_PCT and not res["duplicate_addresses"] else "FAIL",
-          f"{pct:.2f}% of the clients have a lease (floor {K_ACKED_MIN_PCT}%), failed {res['failed']} {res['fail_reasons']}, duplicate addresses {res['duplicate_addresses']}")
+          f"{pct:.2f}% of the clients have a lease (floor {K_ACKED_MIN_PCT}%), failed {res['failed']} {res['fail_reasons']}, duplicate addresses {res['duplicate_addresses']} {res.get('duplicate_who') or ''}")
     t.rec("K2.loss", "PASS", f"info: discovers sent {res['discover_sent']}, offers lost {res['offers_lost']}, requests lost {res['requests_lost']}, NAKs {res['naks']}, stray replies {res['stray_replies']}")
     dora = res["dora_latency"]
     t.rec("K2.dora", "PASS" if dora["p99_ms"] is not None and dora["p99_ms"] <= K_DORA_P99_S * 1000 else "FAIL",
@@ -658,7 +658,7 @@ def k8_pair(ctx):
 # ------------------------------------------------------------------ K9: relayed
 # Where the relay sends: the nodes' own addresses, not the VIP. Kea binds its udp socket to the interface's primary address only and the VIP is added later by
 # keepalived (run 375: the relayed unicast to the VIP reached ens19 and Kea never saw it). A relay of an HA pair points at both nodes.
-K9_SERVERS = [LAN] if SA else ["192.168.17.2", "192.168.17.3"]
+K9_SERVERS = ["192.168.17.2", "192.168.17.3"]      # both profiles: the node addresses are 192.168.17.2 and .3 (rigcfg.k_pair)
 
 
 def k9_vipsetup(ctx):
