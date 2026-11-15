@@ -1,0 +1,30 @@
+# report-17: Kea hands one address to two clients in a busy storm (multi-threaded allocation on one node)
+
+- **Status:** open (upstream behaviour of the packaged Kea 3.2.1-git, not a dmzd defect so far; mitigation is an owner decision)
+- **Found:** 2026-11-15, rig phase K, K2 (runs 398 to 414, both rigs): `K.K2.acked FAIL: duplicate addresses 1 to 3`
+- **Area:** dhcp (Kea configuration, R-DHCP-3)
+- **Requirements:** R-DHCP-3 (`multi-threading` 4 threads), R-DHCP-7 (hot-standby)
+- **Severity:** medium: in a storm of 200 clients a second one to three of 2000 clients get an address that another client was ACKed too.
+
+## What happens
+
+K2's result names the clients that share an address and the server that ACKed each (run 414, rig-1): `storm00238/02:00:5a:00:00:ee@192.168.17.2` and `storm00246/02:00:5a:00:00:f6@192.168.17.2` hold `192.168.18.238`. **Both came from the same server, hosta (192.168.17.2)**, so it is not the pair answering twice. The pairs are close in time (adjacent or nearby clients):
+289/290, 304/306, 318/320, 73/76, 238/246. Kea's own lease count is then lower than the number of clients (2015 leases for 2017 clients): it holds one lease for the address while two clients were ACKed. In the same runs Kea's receive queue also overflowed before the queue was raised (R-DHCP-3, `packet-queue-size` 1024, 1.37.6).
+
+## Evidence that it is not the HA pair, and not fixed by one thread
+
+Run 411 and 410 (`k.st: 1`, Kea single-threaded): 449 and 481 duplicates, and `K6.kea-ha`: both nodes `partner-down`, peer `unavailable`. Without multi-threading the HA hook cannot talk to its partner, both nodes answer, and every address is handed out twice. So single-threaded Kea is not an option while the HA hook is loaded.
+
+## Expected
+
+An address is leased to one client at a time (a REQUEST for an address another client holds is NAKed).
+
+## Options (owner)
+
+- Accept it: rare, only in a storm far above a normal site's rate; the client that loses simply has an address clash that the client's ARP probe (RFC 2131 4.4.1) detects and declines.
+- A smaller thread pool (2) to narrow the race window; not proven.
+- Report it upstream (Kea 3.2.1-git, `thread-pool-size 4`, memfile, HA hook, 200 clients/s); the packaged version is a git snapshot.
+
+## Related decisions
+
+None yet. Reproduction: `phases: K` on either rig; the evidence is in K2.acked's text.

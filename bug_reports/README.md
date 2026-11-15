@@ -28,3 +28,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-13](report-13.md) | The HA overlay endpoint unit has an unescaped `%`, and Kea and conntrackd start before wgha0's inner address exists | fixed in 1.36.2 (rig proof pending) |
 | [report-14](report-14.md) | A leftover Kea overlay drop-in makes Kea's start wait 60 s and fail on a pair that is no longer paired | open again: runs 390 and 396 (1.37.4, 1.37.5) failed the same way |
 | [report-15](report-15.md) | Kea refuses to load the lease hook from /usr/lib/dmz (run_script only allows /usr/share/kea/scripts) | fixed in 1.37.2 (rig proof pending) |
+| [report-16](report-16.md) | Lease names stay in the table minutes after their lease expired (the first ~230 names of a storm) | open |
+| [report-17](report-17.md) | Kea hands one address to two clients in a busy storm (multi-threaded allocation on one node) | open |
