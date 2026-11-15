@@ -713,6 +713,19 @@ def k9_relay(ctx):
     t.rec("K9.subnets", "PASS" if not wrong else "FAIL", f"R-DHCP-10: every acked client holds an address of its relay's subnet 10.200.N.0/24: {len(wrong)} do not {wrong[:3]}")
 
 
+def k9_cap(ctx):
+    """K9, on both DUTs while cli1 probes: what arrives on ens19 from cli1's relay (udp 67 from 192.168.17.50), and the kernel's counters (to Loki, [k9.cap.<node>])."""
+    t = ctx.t
+    L.sh("sysctl -qw net.ipv4.conf.all.log_martians=1 net.ipv4.conf.ens19.log_martians=1")
+    L.sh("nstat -n >/dev/null 2>&1")
+    rc, out = L.sh("timeout 40 tcpdump -nn -e -c 30 -i ens19 'udp port 67 and host 192.168.17.50' 2>&1", timeout=60)
+    L.diag_private(t, f"k9.cap.{ctx.node}", [
+        "nstat -az 2>/dev/null | grep -i -E 'IpInAddrErrors|IpInDelivers|ReversePath|UdpNoPorts|UdpInErrors|RcvbufErrors|InNoRoutes' ",
+        "sysctl net.ipv4.conf.ens19.rp_filter net.ipv4.conf.all.rp_filter", "dmesg | tail -n 6", "ip -s link show ens19 | head -n 8",
+        "ip -br addr show ens19", "ss -uanp | grep -E ':67 ' | head -n 8"])
+    L.sh("logger -t rig-diag", input="".join(f"[k9.cap.{ctx.node}] {ln}\n" for ln in ("$ tcpdump (rc=%s)" % rc, *out.splitlines()[-40:])))
+
+
 def k9_dut(ctx):
     """K9 diagnosis on the DUT (to Loki, [k9.dut.<node>]): did Kea see the relayed packets, are the 10.200.N subnets rendered, does the way back exist, is udp 67 open."""
     t = ctx.t
@@ -764,7 +777,7 @@ def blocks(sa=None):
         G("k7-pair", pair(k7_pair), 300),
         G("k8-expire", {"cli1": k8_expire}, 600),
         G("k8-pair", pair(k8_pair), 600),
-        G("k9-relay", {"cli1": k9_relay}, 600),
+        G("k9-relay", {"cli1": k9_relay, "hosta": k9_cap, "hostb": k9_cap}, 600),
         G("k9-dut", pair(k9_dut), 120),
         G("final", {"hosta": k_end, "hostb": k_end, "cli1": c_end}, 120),
     ]
