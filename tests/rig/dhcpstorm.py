@@ -500,11 +500,14 @@ def relay_net_up_commands(relays, server, helper="dhcp-helper"):
     receiving interface); the client side `rcNNN` has no address (the storm broadcasts on it)."""
     if not 1 <= relays <= MAX_RELAYS:
         raise ValueError(f"relays must be 1..{MAX_RELAYS}")
-    cmds = ["ip route replace local 10.200.0.0/16 dev lo", "sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0"]
+    cmds = ["ip route replace local 10.200.0.0/16 dev lo", "sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0",
+            # the clients and the relay share one namespace, so a client's DISCOVER leaves with a local source address (the kernel picks cli1's LAN address for
+            # a NIC with none) and arrives on the relay side: without accept_local the kernel drops it as a martian before dhcp-helper sees it (K9, run 365/367)
+            "sysctl -qw net.ipv4.conf.all.accept_local=1 net.ipv4.conf.default.accept_local=1"]
     argv = [helper, "-n", "-s", server]
     for n in range(1, relays + 1):
         rl, rc = f"rl{n:03d}", f"rc{n:03d}"
-        cmds += [f"ip link add {rl} type veth peer name {rc}", f"ip addr add {relay_giaddr(n)}/24 dev {rl}", f"ip link set {rl} up", f"ip link set {rc} up"]
+        cmds += [f"ip link add {rl} type veth peer name {rc}", f"ip addr add {relay_giaddr(n)}/24 dev {rl}", f"sysctl -qw net.ipv4.conf.{rl}.accept_local=1 net.ipv4.conf.{rl}.rp_filter=0", f"ip link set {rl} up", f"ip link set {rc} up"]
         argv += ["-i", rl]
     return cmds, argv
 

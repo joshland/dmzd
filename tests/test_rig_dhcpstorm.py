@@ -143,6 +143,9 @@ class Packets(unittest.TestCase):
         self.assertEqual(argv, ["dhcp-helper", "-n", "-s", "192.168.17.1", "-i", "rl001", "-i", "rl002", "-i", "rl003"])
         self.assertIn("ip addr add 10.200.2.1/24 dev rl002", cmds)
         self.assertIn("ip link add rl003 type veth peer name rc003", cmds)
+        # K9: the client's DISCOVER has a local source address in the shared namespace; the relay side must accept it (accept_local) or the kernel drops it
+        self.assertIn("sysctl -qw net.ipv4.conf.rl002.accept_local=1 net.ipv4.conf.rl002.rp_filter=0", cmds)
+        self.assertTrue(any("conf.default.accept_local=1" in c for c in cmds))
         with self.assertRaises(ValueError):
             S.relay_net_up_commands(0, "x")
         self.assertEqual(len(S.relay_net_down_commands(3)), 5)
