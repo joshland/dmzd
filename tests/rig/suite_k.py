@@ -19,7 +19,7 @@ Fixture (as phase N; blocks are barriers, every node walks the whole list):
     K8  the rest expire (lease time 180 s): the names are gone K_EXPIRE_SLACK s after the last expiry (R-DNSN-2 rule 2), on the VIP and in both tables
     K9  the relayed storm (dhcp-helper on cli1, giaddr 10.200.N.1): the DUT serves rigcfg.k_pair's relay subnets and routes back via cli1 (Q-DHCP-2, R-DHCP-10, R-DHCP-11)
 
-Block ids: gate0 sw0 fixture apply sw1 haup clients settle dnsup k1-base k1-probe k2-storm k3-pair k4-dnsdist k5-verify k6-pair k7-release k7-pair k8-expire k8-pair k9-relay final.
+Block ids: gate0 sw0 fixture apply sw1 haup clients settle dnsup k1-base k1-probe k2-storm k3-pair k4-dnsdist k5-verify k6-pair k7-release k7-pair k8-expire k8-pair k9-relay k9-dut final.
 `only K: k1-base k2-storm k3-pair` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig: tests/test_rig_suite_k.py and tests/test_rig_dhcpstorm.py.
 """
 import contextlib
@@ -673,14 +673,18 @@ def k9_relay(ctx):
     cap = f"{L.STATE}/k9-tcpdump.txt"
     dump = subprocess.Popen(["ip", "netns", "exec", NS, "timeout", "12", "tcpdump", "-nn", "-e", "-c", "40", "-i", "any", "udp port 67 or udp port 68"],
                             stdout=open(cap, "w"), stderr=subprocess.STDOUT)
+    cap2 = f"{L.STATE}/k9-tcpdump-ens19.txt"
+    dump2 = subprocess.Popen(["ip", "netns", "exec", NS, "timeout", "12", "tcpdump", "-nn", "-e", "-c", "60", "-i", "ens19", "udp port 67"],
+                             stdout=open(cap2, "w"), stderr=subprocess.STDOUT)
     time.sleep(1)
     pres, _ = run_cohort(probe, rate=50, timeout=2.0, retries=1, relayed=True)
     dump.wait(timeout=20)
+    dump2.wait(timeout=20)
     if not pres["acked"]:
         L.diag_private(t, "k9.relay", [
             "systemctl status rig-dhcp-helper --no-pager -l | tail -20", "journalctl -u rig-dhcp-helper --no-pager | tail -40",
             "ip -br addr | head -30", "ip route | head -20", "ip neigh | head -20", "ip -s link show rl001; ip -s link show rc001", "sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.ens19.rp_filter net.ipv4.ip_forward",
-            f"ping -c 2 -W 1 {LAN}", f"cat {cap}"], ns=NS)
+            f"ping -c 2 -W 1 {LAN}", f"head -n 12 {cap}", f"cat {cap2}"], ns=NS)
         t.rec("K9.probe", "FAIL", f"0 of {K9_PROBE} relayed probe clients got a lease ({S.report(pres)[:200]}): the storm is not run; the evidence is in Loki ([k9.relay])")
         L.stop_unit("rig-dhcp-helper")
         for c in S.relay_net_down_commands(K_RELAYS):
@@ -697,6 +701,19 @@ def k9_relay(ctx):
     t.rec("K9.storm", "PASS" if res["acked"] >= K_COUNT * K_ACKED_MIN_PCT / 100 else "FAIL", f"relayed storm through dhcp-helper over {res['relays']} fictional subnets: {S.report(res)}")
     wrong = [(c.relay, c.ip) for c in clients if c.ip and not c.ip.startswith(f"10.200.{c.relay}.")]
     t.rec("K9.subnets", "PASS" if not wrong else "FAIL", f"R-DHCP-10: every acked client holds an address of its relay's subnet 10.200.N.0/24: {len(wrong)} do not {wrong[:3]}")
+
+
+def k9_dut(ctx):
+    """K9 diagnosis on the DUT (to Loki, [k9.dut.<node>]): did Kea see the relayed packets, are the 10.200.N subnets rendered, does the way back exist, is udp 67 open."""
+    t = ctx.t
+    stats = ("python3 - <<'PY'\nimport json,socket\ns=socket.socket(socket.AF_UNIX);s.settimeout(3);s.connect('/run/kea/kea4-ctrl-socket')\n"
+             "s.sendall(b'{\"command\":\"statistic-get-all\"}');d=b''\n"
+             "while True:\n  c=s.recv(1<<20)\n  if not c: break\n  d+=c\n  try: json.loads(d);break\n  except ValueError: pass\n"
+             "a=json.loads(d)['arguments']\nfor k in sorted(a):\n  if k.startswith('pkt4') or 'selection' in k or k.startswith('subnet[1]') or k.startswith('subnet[2]') :\n    print(k,a[k][0][0])\nPY")
+    L.diag_private(t, f"k9.dut.{ctx.node}", [
+        stats, "grep -c '10\\.200\\.' /etc/kea/kea-dhcp4.conf", "grep -n '\"subnet\": *\"10\\.200\\.[12]\\.' /etc/kea/kea-dhcp4.conf | head -4",
+        "ip route get 10.200.1.1", "ip route | grep -c 10.200", "nft list ruleset | grep -n -i -E 'dport (67|\\{.*67)|bootps' | head",
+        "journalctl -u kea-dhcp4 --since '10 min ago' --no-pager | grep -i -E 'subnet|relay|giaddr|10\\.200|drop' | tail -n 20"])
 
 
 def k_end(ctx):
@@ -738,6 +755,7 @@ def blocks(sa=None):
         G("k8-expire", {"cli1": k8_expire}, 600),
         G("k8-pair", pair(k8_pair), 600),
         G("k9-relay", {"cli1": k9_relay}, 600),
+        G("k9-dut", pair(k9_dut), 120),
         G("final", {"hosta": k_end, "hostb": k_end, "cli1": c_end}, 120),
     ]
     return B_
