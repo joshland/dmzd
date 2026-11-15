@@ -4,10 +4,12 @@ package apply
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
@@ -92,5 +94,41 @@ func TestOverlayAddress_RSW43_Report13(t *testing.T) {
 	apply(t, e)
 	if got := run.Ran("systemctl try-restart kea-dhcp4.service conntrackd.service"); len(got) != 0 {
 		t.Errorf("restart without a recreated link: %v", got)
+	}
+}
+
+// TestStaleKeaOverlayDropin_RAPPLY41_Report14: a leftover Kea overlay drop-in is removed and systemd reloaded BEFORE Kea is started or restarted (step 16),
+// not with the other stale files at step 24: a drop-in that waits 60 s for an address wgha0 no longer has failed that start (rig runs 323 to 345).
+func TestStaleKeaOverlayDropin_RAPPLY41_Report14(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddService("kea-dhcp4.service", "dhcp", true, "started")
+	p.OwnQuiet(paths.KeaOverlayDropin)
+	fsys := NewMemFS()
+	fsys.Put(paths.KeaOverlayDropin, "[Service]\nExecStartPre=/bin/false\n", 0o644)
+	e, fsys, run := newEnvOn(t, fsys, p, Extras{}, nil)
+	apply(t, e)
+	if _, ok := fsys.Content(paths.KeaOverlayDropin); ok {
+		t.Fatal("the leftover drop-in is still there")
+	}
+	reload, start := -1, -1
+	for i, c := range run.Log {
+		if reload < 0 && strings.Contains(c, "systemctl daemon-reload") {
+			reload = i
+		}
+		if start < 0 && strings.HasPrefix(c, "systemctl") && strings.Contains(c, "kea-dhcp4") && (strings.Contains(c, " start ") || strings.Contains(c, " restart ")) {
+			start = i
+		}
+	}
+	if reload < 0 || start < 0 || reload > start {
+		t.Errorf("daemon-reload at %d must come before Kea's start at %d: %v", reload, start, run.Log)
+	}
+	// a document that renders the drop-in keeps it
+	p2 := &plan.Plan{}
+	p2.OwnQuiet(paths.KeaOverlayDropin)
+	p2.AddFile(paths.KeaOverlayDropin, "[Service]\nRestart=on-failure\n")
+	e, fsys, _ = newEnv(t, p2, Extras{}, nil)
+	apply(t, e)
+	if _, ok := fsys.Content(paths.KeaOverlayDropin); !ok {
+		t.Error("a rendered drop-in was removed")
 	}
 }

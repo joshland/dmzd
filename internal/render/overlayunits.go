@@ -6,13 +6,14 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
 // R-SW-43, Q-HA-28 (Z), report-13: once the pair is paired, Kea's HA listener and conntrackd bind the inner address of wgha0. Neither may start before the
 // device and that address exist, and a bind failure must heal itself, so both units get these drop-in lines.
 
-const keaOverlayDropin = "/etc/systemd/system/kea-dhcp4.service.d/dmz-overlay.conf"
+const keaOverlayDropin = paths.KeaOverlayDropin
 
 // overlayAddrWait is an ExecStartPre command line that waits (60 s at most, then fails the start) for the inner address on wgha0.
 func overlayAddrWait(o *model.LinkOverlay) string {

@@ -62,8 +62,9 @@ const (
 	ToolsBin       = "/usr/bin"
 
 	// WAN shaping (F-1, Q-NET-5; R-NET-12)
-	ShapingScript = "/usr/lib/dmz/shaping.sh"        // up | down | role STATE | reapply, rendered with wan.shaping
-	ShapingSeen   = "/var/lib/dmz/shaping-seen.json" // the passive peak of the WAN counters (R-CLI-50)
+	ShapingScript    = "/usr/lib/dmz/shaping.sh"                                  // up | down | role STATE | reapply, rendered with wan.shaping
+	KeaOverlayDropin = "/etc/systemd/system/kea-dhcp4.service.d/dmz-overlay.conf" // Kea waits for the inner address of wgha0 (R-SW-43, report-13); removed before Kea restarts when the document no longer renders it (report-14)
+	ShapingSeen      = "/var/lib/dmz/shaping-seen.json"                           // the passive peak of the WAN counters (R-CLI-50)
 )
 
 // RP is the real path: path below root when root is not "". The caller (a main or entry point) reads DMZ_ROOT and passes it down (A-7).

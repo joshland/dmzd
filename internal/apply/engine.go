@@ -241,6 +241,7 @@ func (e *Engine) apply(ctx context.Context) error {
 		e.sysctlLaterStep(ctx) // Q-CFG-4: per-interface keys of links that appeared after the first sysctl --system
 		e.overlayEndpointStep(ctx)
 	}
+	e.removeStaleKeaOverlayDropin(ctx) // report-14: before Kea restarts at step 16, not at step 24
 	// 15 link-name preflight
 	if e.services() && e.selected("network", "firewall", "dhcp", "dns", "time", "vpn", "ha") && !(len(e.Opt.Tags) > 0 && onlyTag(e.Opt.Tags, "bird")) {
 		if err := e.linkPreflight(ctx); err != nil {
@@ -392,6 +393,38 @@ func (e *Engine) computeStale() []string {
 }
 
 var vpnJSON = regexp.MustCompile(`^/etc/dmz/vpn/[^/]+[.]json$`)
+
+// removeStaleKeaOverlayDropin removes a leftover Kea overlay drop-in now (and reloads systemd), not with the other stale files at step 24: Kea restarts at step 16,
+// and a drop-in that waits 60 s for an inner address wgha0 no longer has would fail that restart (report-14, rig runs 323 to 345). Only when the document did not render it.
+func (e *Engine) removeStaleKeaOverlayDropin(ctx context.Context) {
+	keep := e.in.Plan.File(paths.KeaOverlayDropin) != nil
+	var rest []string
+	found := false
+	for _, p := range e.stale {
+		if p == paths.KeaOverlayDropin && !keep {
+			found = true
+			continue
+		}
+		rest = append(rest, p)
+	}
+	if !found {
+		return
+	}
+	e.stale = rest
+	e.report.Removed = append(e.report.Removed, paths.KeaOverlayDropin)
+	if e.Opt.Check {
+		e.report.change("would remove %s", paths.KeaOverlayDropin)
+		return
+	}
+	if err := e.FS.Remove(paths.KeaOverlayDropin); err != nil && !notExist(err) {
+		e.report.change("cannot remove %s: %v", paths.KeaOverlayDropin, err)
+		return
+	}
+	e.report.change("removed %s", paths.KeaOverlayDropin)
+	if e.live() {
+		e.run(ctx, "systemctl", "daemon-reload")
+	}
+}
 
 // removeStale is R-APPLY-42, with the fixes of Q-APPLY-8 (2): a removed network, sysctl or unit file is acted on, not only daemon-reload.
 func (e *Engine) removeStale(ctx context.Context) error {

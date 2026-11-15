@@ -1,6 +1,6 @@
 # report-14: a leftover Kea overlay drop-in makes Kea's start wait 60 s and fail on a pair that is no longer paired
 
-- **Status:** fixed in 1.37.1 (rig proof pending: rig-sa phase L and N after phase K, runs 323 and 325 failed on build 3175b51)
+- **Status:** fixed in 1.37.3 (rig proof pending: runs 323 to 345 failed; the 1.37.1 fix was not enough)
 - **Found:** 2026-11-14, rig runs 323 (L.apply.health) and 325 (N.apply.health), sa-a, after phase K had paired the pair
 - **Area:** render, apply
 - **Requirements:** R-SW-43 (Q-HA-28), R-APPLY-41
@@ -17,3 +17,7 @@ A drop-in that only a paired document renders is removed by the apply that does 
 ## Fix and test
 
 `plan.OwnQuiet` owns a glob without writing it to plan.json (so no golden changes); `AllOwned` is used by the stale check, the engine and the snapshot. `keaOverlayDropinFile` owns the path in every document. `TestOverlayUnits_RSW43_Report14_LeftoverDropinIsRemoved` fails on the old code (the leftover is not stale).
+
+## Second part (rig runs 336 to 345, build 1aedc90)
+
+The first fix (own the path so the stale pass removes it) was too late: stale files are removed at step 24 of the apply, but Kea restarts at step 16, still under the old drop-in (the unit text stays loaded until `daemon-reload`), so Kea's start waited 60 s and failed the apply on every pair that had been paired before (62 to 67 s `apply.health` failures in W, L, K, N, M, X, C on sa-a and hosta). `removeStaleKeaOverlayDropin` now removes the leftover and reloads systemd right after the network step, before step 16. `TestStaleKeaOverlayDropin_RAPPLY41_Report14` fails on the old order (daemon-reload at 16, Kea's start at 13).
