@@ -138,6 +138,19 @@ class Packets(unittest.TestCase):
         self.assertEqual(S.percentile(v, 1.0), 100)
         self.assertIsNone(S.percentile([], 0.5))
 
+    def test_client_frame_has_source_zero_and_a_valid_header(self):
+        """K9: a relayed client's DISCOVER leaves from 0.0.0.0 (a kernel socket would use a local address, which dhcp-helper on the same host never relays)."""
+        import struct
+        f = S.client_frame("02:00:5c:00:00:01", b"X" * 10)
+        self.assertEqual(f[:6], b"\xff" * 6)
+        self.assertEqual(f[6:12], bytes.fromhex("02005c000001"))
+        ip = f[14:34]
+        self.assertEqual(ip[12:16], b"\0\0\0\0")
+        self.assertEqual(ip[16:20], b"\xff" * 4)
+        self.assertEqual(S.ip_checksum(ip), 0)           # a header with a correct checksum sums to zero
+        self.assertEqual(struct.unpack("!HHH", f[34:40]), (68, 67, 18))
+        self.assertEqual(f[42:], b"X" * 10)
+
     def test_relay_net_commands(self):
         cmds, argv = S.relay_net_up_commands(3, "192.168.17.1")
         self.assertEqual(argv, ["dhcp-helper", "-n", "-s", "192.168.17.1", "-i", "rl001", "-i", "rl002", "-i", "rl003"])

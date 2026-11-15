@@ -413,12 +413,30 @@ class RawRx:
         self.s.close()
 
 
+def ip_checksum(hdr):
+    """The RFC 1071 checksum of an IPv4 header (checksum field zero)."""
+    tot = sum(struct.unpack("!%dH" % (len(hdr) // 2), hdr))
+    while tot >> 16:
+        tot = (tot & 0xFFFF) + (tot >> 16)
+    return ~tot & 0xFFFF
+
+
+def client_frame(mac, payload):
+    """An Ethernet frame carrying a client's DHCP broadcast the way a real client sends it: IP source 0.0.0.0, destination 255.255.255.255, udp 68 -> 67 (the udp
+    checksum 0 is allowed). A kernel udp socket would pick a local address as source, which a relay on the same host ignores or the kernel drops (K9)."""
+    udp = struct.pack("!HHHH", 68, 67, 8 + len(payload), 0) + payload
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0x10, 20 + len(udp), 0, 0, 64, 17, 0, b"\0\0\0\0", b"\xff\xff\xff\xff")
+    ip = ip[:10] + struct.pack("!H", ip_checksum(ip)) + ip[12:]
+    return b"\xff\xff\xff\xff\xff\xff" + bytes.fromhex(mac.replace(":", "")) + b"\x08\x00" + ip + udp
+
+
 class BroadcastTransport:
     """Mode broadcast, and relay-real (iface_per_client: each client broadcasts on its own relay's client-side interface)."""
 
     def __init__(self, ifname, per_client_iface=False):
         self.ifname, self.per = ifname, per_client_iface
         self.tx = {}
+        self.raws = {}
         self.rx = RawRx(None if per_client_iface else ifname)
 
     def _sock(self, c):
@@ -435,6 +453,14 @@ class BroadcastTransport:
                 select.select([], [s], [], 0.05)
 
     def send(self, c, pkt):
+        if self.per and c.iface:
+            # relay-real: a raw frame from 0.0.0.0 on the client's own relay interface, as a real client sends it
+            raw = self.raws.get(c.iface)
+            if raw is None:
+                raw = self.raws[c.iface] = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+                raw.bind((c.iface, 0))
+            raw.send(client_frame(c.mac, pkt))
+            return
         self._send(self._sock(c), pkt, ("255.255.255.255", 67))
 
     def release(self, c, pkt):
@@ -449,7 +475,7 @@ class BroadcastTransport:
         return self.rx.read(wait)
 
     def close(self):
-        for s in list(self.tx.values()) + ([self.rel] if getattr(self, "rel", None) else []):
+        for s in list(self.tx.values()) + list(self.raws.values()) + ([self.rel] if getattr(self, "rel", None) else []):
             s.close()
         self.rx.close()
 
