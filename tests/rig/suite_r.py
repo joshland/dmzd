@@ -268,13 +268,24 @@ def pair_state(ctx):
 def wait_pair(ctx, t0, want_hot=True, within=SW7_LIMIT + 60):
     """Seconds from t0 until this node is MASTER or BACKUP, guard-ready, `dmzctl converged` says yes and Kea is hot-standby; None on timeout."""
     end = time.time() + within
+    last_log = 0.0
     while time.time() < end:
         st, ready = pair_state(ctx)
         if st in ("MASTER", "BACKUP") and ready:
-            conv = ctx.dut.dmzctl(["converged"], timeout=30)[0] == 0
-            kea = bootprobe.kea_state() == "hot-standby" if want_hot else True
+            cres = ctx.dut.dmzctl(["converged"], timeout=30)
+            conv = cres[0] == 0
+            ks = bootprobe.kea_state()
+            kea = ks == "hot-standby" if want_hot else True
             if conv and kea:
                 return time.time() - t0
+            # Why not yet (R3 diagnosis): the reasons of `dmzctl converged` and the Kea HA state, every 15 s and into the log.
+            if time.time() - last_log >= 15:
+                last_log = time.time()
+                print(f"[wait_pair] {ctx.node} t+{time.time() - t0:.0f}s state={st} ready={ready} converged rc={cres[0]} kea={ks!r}: "
+                      f"{' | '.join(str(x) for x in cres[1:3])[:600]}", flush=True)
+        elif time.time() - last_log >= 15:
+            last_log = time.time()
+            print(f"[wait_pair] {ctx.node} t+{time.time() - t0:.0f}s state={st!r} ready={ready!r}", flush=True)
         time.sleep(1)
     return None
 
