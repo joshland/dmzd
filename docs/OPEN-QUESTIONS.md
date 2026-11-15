@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-DHCP-3](decision/Q-DHCP-3.md) | needs-discussion | Kea and the VIP: bind the VIP(s) on several interfaces, and `ip_nonlocal_bind` on by default? | Owner (2026-11-15): "my preference would be to default to non_local_bind and VIP by default". Conflicts with R-HA-14 / SR-017 (`ip_nonlocal_bind = 0`, nothing binds a VIP globally): confirm option A (reverse it) or B (VIP by default, sysctl opt-in). |
 
 ## Work lists that are not decisions
 
