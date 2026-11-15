@@ -65,6 +65,7 @@ K9_PROBE = 100                                       # clients of the first rela
 K_RELAYS = rigcfg.K_RELAYS                            # fictional remote subnets of the relayed storm (K9)
 
 # ---- thresholds (initial values; the first run tunes them, and says which it needed)
+K_RELEASE_RATE = L.suite_opt("k.release_rate", 200)      # DHCPRELEASE per second: the unpaced burst of 1188 overran Kea's receive buffer, 77 processed (run 354)
 K_RATE_FLOOR = 60.0                                   # leases/s over the whole run: the owner wants hundreds in a few seconds; Kea with the HA hook and a script hook per lease is the unknown
 K_ACKED_MIN_PCT = 99.5                                # share of clients that must end with a lease: a storm must not lose clients, retries (3) cover a lost packet
 K_DORA_P99_S = 5.0                                    # the 99th percentile of a DORA: two retransmit rounds (timeout 2 s) at most
@@ -583,7 +584,7 @@ def k7_release(ctx):
     try:
         st.tr = tr
         with L.in_ns(NS):                                    # release() opens its send socket lazily: it too must happen in cli1's client namespace (run 319: K7 No such device)
-            n = st.release_all(mine)
+            n = st.release_all(mine, rate=K_RELEASE_RATE)
     finally:
         tr.close()
     released = {c.mac for c in st.clients if c.state == S.RELEASED}

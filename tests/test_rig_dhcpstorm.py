@@ -215,6 +215,18 @@ class Loop(unittest.TestCase):
         self.assertEqual(sum(1 for c in st.clients if c.state == S.RELEASED), 10)
         self.assertEqual(st.release_all(), 10)          # the rest
 
+    def test_release_is_paced(self):
+        """K7 (run 354): 1188 DHCPRELEASE sent in one burst overran Kea's receive buffer and 77 were processed; with a rate every release is followed by a sleep of 1/rate."""
+        kea = FakeKea()
+        res, st = self.run_storm(kea, 20)
+        naps = []
+        self.assertEqual(st.release_all(rate=200, sleep=naps.append), 20)
+        self.assertEqual(naps, [1 / 200] * 20)
+        res, st = self.run_storm(FakeKea(), 20)
+        naps = []
+        self.assertEqual(st.release_all(sleep=naps.append), 20)
+        self.assertEqual(naps, [])                      # no rate, no pacing (the old behaviour)
+
     def test_time_limit_fails_the_unfinished(self):
         res, _ = self.run_storm(Deaf(), 10, max_seconds=0.2, timeout=5)
         self.assertEqual((res["acked"], res["failed"]), (0, 10))

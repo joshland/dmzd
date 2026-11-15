@@ -308,8 +308,9 @@ class Storm:
                 break
         return self.result()
 
-    def release_all(self, which=None):
-        """DHCPRELEASE for every bound client (unicast to its server), or only those for which which(client) is true; returns how many were sent."""
+    def release_all(self, which=None, rate=None, sleep=time.sleep):
+        """DHCPRELEASE for every bound client (unicast to its server), or only those for which which(client) is true; returns how many were sent.
+        `rate` (messages per second) paces them: an unpaced burst of 1188 overran Kea's receive buffer and only 77 were processed (K7, run 354)."""
         n = 0
         for c in self.clients:
             if c.state != BOUND or (which and not which(c)):
@@ -323,6 +324,8 @@ class Storm:
             self.tr.release(c, build(RELEASE, (self.salt + self.n) & 0xFFFFFFFF, c.mac, **kw))
             c.state = RELEASED
             n += 1
+            if rate:
+                sleep(1.0 / rate)
         return n
 
     # -- results
