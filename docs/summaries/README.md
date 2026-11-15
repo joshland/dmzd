@@ -17,3 +17,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | Report | Version | Build on the rig |
 |---|---|---|
 | [2026-11-13-1940](2026-11-13-1940.md) | 1.35.5 (local), 1.35.4 pushed | 89bb12a |
+| [2026-11-14-1925](2026-11-14-1925.md) | 1.37.4 | 0398b16 (chain 13 running) |
