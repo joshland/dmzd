@@ -162,6 +162,7 @@ type Engine struct {
 	zt          *leasezones.Table
 
 	rebuildDue time.Time // zero: nothing pending
+	expiryDue  time.Time // the earliest expiry of a ledger record (R-DNSN-2 rule 2): when it passes the table is rebuilt, with or without a Kea event; zero: no record
 	winStart   time.Time // the first change of the open debounce window (zero: none); only an event-armed window slides, a retry or an immediate rebuild does not
 	lastHash   string    // hash of the table the file on disk was written from
 	fileHash   string    // hash of the file's bytes (to skip a write that changes nothing)
@@ -227,6 +228,7 @@ func (e *Engine) NextDue() time.Time {
 		}
 	}
 	min(e.rebuildDue)
+	min(e.expiryDue)
 	if e.needReload {
 		min(e.retryAt)
 	}
@@ -337,24 +339,51 @@ func (e *Engine) Event(ev Event) error {
 		return err
 	}
 	if changed {
-		switch {
-		case e.rebuildDue.IsZero():
-			e.winStart = now
-			e.rebuildDue = now.Add(e.cfg.Debounce)
-			e.poke()
-		case !e.winStart.IsZero() && e.rebuildDue.After(now):
-			// trailing debounce: a later change pushes the rebuild out to Debounce after itself, capped at MaxWait after the window's first change
-			due := now.Add(e.cfg.Debounce)
-			if limit := e.winStart.Add(e.cfg.MaxWait); due.After(limit) {
-				due = limit
-			}
-			if due.After(e.rebuildDue) {
-				e.rebuildDue = due
-				e.poke()
-			}
-		}
+		e.scheduleRebuild(now)
+	}
+	if !ev.Removal() {
+		e.noteExpiry(e.recordOf(ev, now).Expires)
 	}
 	return nil
+}
+
+// scheduleRebuild arms the debounced rebuild for a change at `now` (R-DNSN-4: coalesced). The caller holds e.mu.
+func (e *Engine) scheduleRebuild(now time.Time) {
+	switch {
+	case e.rebuildDue.IsZero():
+		e.winStart = now
+		e.rebuildDue = now.Add(e.cfg.Debounce)
+		e.poke()
+	case !e.winStart.IsZero() && e.rebuildDue.After(now):
+		// trailing debounce: a later change pushes the rebuild out to Debounce after itself, capped at MaxWait after the window's first change
+		due := now.Add(e.cfg.Debounce)
+		if limit := e.winStart.Add(e.cfg.MaxWait); due.After(limit) {
+			due = limit
+		}
+		if due.After(e.rebuildDue) {
+			e.rebuildDue = due
+			e.poke()
+		}
+	}
+}
+
+// noteExpiry keeps expiryDue at the earliest expiry (a unix time) of a ledger record. The caller holds e.mu.
+func (e *Engine) noteExpiry(exp int64) {
+	t := time.Unix(exp, 0)
+	if e.expiryDue.IsZero() || t.Before(e.expiryDue) {
+		e.expiryDue = t
+		e.poke()
+	}
+}
+
+// armExpiry recomputes expiryDue from the ledger after a rebuild: the earliest expiry of a record that has not expired. The caller holds e.mu.
+func (e *Engine) armExpiry(now time.Time) {
+	e.expiryDue = time.Time{}
+	for _, r := range e.ledger.Records() {
+		if r.Source != SourceStatic && r.Active(now) {
+			e.noteExpiry(r.Expires)
+		}
+	}
 }
 
 // recordOf is the ledger record of a commit or renewal: seen is the lease's cltt (a time in the future counts as now), expires is cltt + lifetime
@@ -471,6 +500,10 @@ func (e *Engine) Tick(ctx context.Context) error {
 			first = err
 		}
 	}
+	if !e.expiryDue.IsZero() && !now.Before(e.expiryDue) {
+		e.expiryDue = time.Time{}
+		e.scheduleRebuild(now) // R-DNSN-2 rule 2: a record has expired on this node's clock; the debounced rebuild takes it out, with no Kea event needed
+	}
 	if !e.rebuildDue.IsZero() && !now.Before(e.rebuildDue) {
 		keep(e.build(ctx, now))
 	}
@@ -547,6 +580,7 @@ func (e *Engine) build(ctx context.Context, now time.Time) error {
 		}
 	}
 	e.refresh(now)
+	e.armExpiry(now)
 	logged := map[string]int64{}
 	for _, l := range e.table.Losers { // a loser is logged once while it stays a loser (R-DNSN-2 rule 3)
 		key := l.Rec.Address + ">" + l.Winner

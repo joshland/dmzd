@@ -20,9 +20,9 @@ rewritten on open; it shall be compacted when it grows.
 
 ## Precedence and names
 
-**R-DNSN-2** (built; TestResolve_RDNSN2_Precedence, TestResolve_RDNSN2_LoserIsReported, TestEngine_RDNSN2_ExpiryOnItsOwnClock, TestEngine_RDNSN2_RemovalByAddressOnly; Q-DNS-5) The table shall be built by these rules:
+**R-DNSN-2** (built; TestResolve_RDNSN2_Precedence, TestResolve_RDNSN2_LoserIsReported, TestEngine_RDNSN2_ExpiryOnItsOwnClock, TestEngine_RDNSN2_ExpiryTimerRemovesWithoutAnEvent, TestEngine_RDNSN2_RemovalByAddressOnly; Q-DNS-5) The table shall be built by these rules:
 (1) a static name (the shared `dns` overrides and the DHCP reservations of the zone config) is answered by dnsdist's own data and is never in the daemon's table; a dynamic record cannot take a static name
-or a static address. (2) A dynamic record lives until its expiry has passed, on this node's clock; a node that is down does not freeze its records. (3) On a name collision between dynamic records the later `seen`
+or a static address. (2) A dynamic record lives until its expiry has passed, on this node's clock, **with no Kea event needed**: the engine arms a one-shot timer for the earliest expiry in the ledger and the debounced rebuild takes the name out (it is not periodic work and reads nothing from Kea, Q-DNS-6); a node that is down does not freeze its records. (3) On a name collision between dynamic records the later `seen`
 wins, a tie breaks on the lower MAC, then the lower address, so both nodes choose the same winner; the loser is logged once, kept as superseded, and stays a candidate until its lease expires, is released, or Kea no
 longer has it (it is not purged by age: Kea still holds the lease as active). (4) The name rules are `leasezones.Classify`: a single DNS label under a zone that registers, sanitised, never over a fixed name.
 A removal event deletes by address only, so a stale release is harmless.

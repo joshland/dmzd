@@ -425,6 +425,39 @@ func TestEngine_RDNSN2_ExpiryOnItsOwnClock(t *testing.T) {
 	}
 }
 
+// R-DNSN-2 rule 2. A record leaves the table when its expiry has passed, on this node's clock, with no other event to prompt a rebuild: the engine arms a timer for
+// the earliest expiry (rig K8, runs 399 to 422: the 20 collision names stayed minutes after Kea's leases had expired because no Kea lease4_expire event came for them).
+func TestEngine_RDNSN2_ExpiryTimerRemovesWithoutAnEvent(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.e.Event(Event{Event: "lease4_committed", Hostname: "pc1", Address: "192.168.17.5", CLTT: t0.Unix(), ValidLft: 100})
+	r.clk.Advance(30 * time.Second)
+	r.e.Event(Event{Event: "lease4_committed", Hostname: "pc2", Address: "192.168.17.6", CLTT: r.clk.Now().Unix(), ValidLft: 100})
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if f := r.file(t); !strings.Contains(f, "pc1") || !strings.Contains(f, "pc2") {
+		t.Fatalf("names missing:\n%s", f)
+	}
+	if d := r.e.NextDue(); d.IsZero() || d.Unix() > t0.Unix()+101 {
+		t.Fatalf("no timer for the earliest expiry: NextDue = %v", d)
+	}
+	// time passes, nothing else happens: only the timer can notice pc1 (expiry t0+100), and later pc2 (t0+130)
+	r.clk.Advance(70 * time.Second)
+	r.e.Tick(ctx) // arms the rebuild for the expiry
+	r.clk.Advance(5 * time.Second)
+	r.e.Tick(ctx)
+	if f := r.file(t); strings.Contains(f, "pc1") || !strings.Contains(f, "pc2") {
+		t.Fatalf("pc1 kept past its expiry, or pc2 lost early:\n%s", f)
+	}
+	r.clk.Advance(40 * time.Second)
+	r.e.Tick(ctx)
+	r.clk.Advance(5 * time.Second)
+	r.e.Tick(ctx)
+	if f := r.file(t); strings.Contains(f, "pc2") {
+		t.Fatalf("pc2 kept past its expiry:\n%s", f)
+	}
+}
+
 func TestEngine_RDNSN2_RemovalByAddressOnly(t *testing.T) {
 	r := newRig(t, nil)
 	ctx := context.Background()

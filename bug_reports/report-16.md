@@ -1,6 +1,6 @@
 # report-16: lease names stay in the table minutes after their lease expired (the first ~230 names of a storm)
 
-- **Status:** open
+- **Status:** fixed in 1.37.7 (rig proof pending: K8)
 - **Found:** 2026-11-15, rig phase K, K8 (runs 399, 402, 413: rig-sa hosta and hostb 231 names, rig-1 hosta 109 names)
 - **Area:** dnsnames (daemon), K8
 - **Requirements:** R-DNSN-2 (rule 2: a dynamic record lives until its expiry has passed, on this node's clock), R-DNSN-4
@@ -20,13 +20,19 @@ R-DNSN-2 rule 2: a record is gone once its expiry has passed on the node's clock
 
 `phases: K` on either rig (or `only K: ... k8-expire k8-pair`), with the storm of K2 first. The names are the first ones the daemon saw.
 
+## Narrowed (runs 421, 422, after the Kea queue fix)
+
+With the lost packets gone, what is left in K8 is exactly **the 20 contested names** (`storm00001` to `storm00020`, the collision losers' addresses), still in the table 40 s after expiry; Kea's lease file shows their leases expired 68 s before.
+Cause: the engine had **no timer for expiry**. `NextDue` listed the debounce, the retry, the confirm and the polling fallback, and nothing for a record's expiry, so a name left the table only when some other event caused a rebuild (a Kea `lease4_expire`
+event normally does; none came for these). The existing test said so in a comment ("the expiry is noticed by the next rebuild"), against R-DNSN-2 rule 2.
+
 ## Where in the code
 
 Not found yet. Candidates: `internal/dnsnames/engine.go` `recordOf` (`Expires` = cltt + lifetime + grace) when the first events of a burst are ingested while the table is not yet running its expiry clock, and the expiry sweep at engine.go:541 (`expired records leave the ledger on their own clock`) not covering records whose expiry is re-armed by a later event for the same address.
 
 ## Fix and test
 
-Not written. A unit test would feed the engine 300 commit events, advance the fake clock past the expiry and assert the table is empty.
+`Engine.expiryDue` (the earliest expiry in the ledger, kept by `noteExpiry` on every event and recomputed by `armExpiry` after each rebuild) is in `NextDue`; `Tick` turns it into the normal debounced rebuild. `TestEngine_RDNSN2_ExpiryTimerRemovesWithoutAnEvent` fails on the old code (no timer) and passes. `TestEngine_QDNS6_NoPeriodicWork` keeps its intent (no Kea reads, nothing due once the expiry is handled).
 
 ## Related decisions
 

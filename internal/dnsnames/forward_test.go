@@ -423,6 +423,11 @@ func TestEngine_QDNS6_NoPeriodicWork(t *testing.T) {
 	r.e.Tick(ctx)
 	reads, counts := r.kea.reads, r.kea.counts
 	r.clk.Advance(24 * time.Hour)
+	// the one thing that is due is the lease's own expiry (R-DNSN-2 rule 2: a one-shot timer, not periodic work, and it reads nothing from Kea); once the rebuild for it
+	// has run, with the ledger empty, nothing is due
+	r.e.Tick(ctx)
+	r.clk.Advance(10 * time.Second)
+	r.e.Tick(ctx)
 	if d := r.e.NextDue(); !d.IsZero() {
 		t.Fatalf("something is due with no event: %v", d)
 	}
