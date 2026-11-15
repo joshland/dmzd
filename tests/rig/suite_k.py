@@ -684,7 +684,17 @@ def k9_relay(ctx):
         L.diag_private(t, "k9.relay", [
             "systemctl status rig-dhcp-helper --no-pager -l | tail -20", "journalctl -u rig-dhcp-helper --no-pager | tail -40",
             "ip -br addr | head -30", "ip route | head -20", "ip neigh | head -20", "ip -s link show rl001; ip -s link show rc001", "sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.ens19.rp_filter net.ipv4.ip_forward",
-            f"ping -c 2 -W 1 {LAN}", f"head -n 12 {cap}", f"cat {cap2}"], ns=NS)
+            f"ping -c 2 -W 1 {LAN}", f"head -n 12 {cap}", f"cat {cap2}",
+            "ss -ulnp | head -n 20", "nstat -az 2>/dev/null | grep -i -E 'InNoRoutes|InAddrErrors|InCsumErrors|InNoPorts|RcvbufErrors|InDelivers|InReceives|ReversePath' ",
+            "sysctl net.ipv4.conf.rl001.accept_local net.ipv4.conf.rl001.rp_filter net.ipv4.conf.rl001.log_martians net.ipv4.conf.all.accept_local",
+            "dmesg | tail -n 8", "which strace dhcp-helper; dhcp-helper --version 2>&1 | head -n 2; pacman -Q dhcp-helper"], ns=NS)
+        # one relay on its own: is it the 100-interface list, or the packets?
+        L.stop_unit("rig-dhcp-helper")
+        L.systemd_run("rig-dhcp-helper", " ".join(["dhcp-helper", "-n", "-s", LAN, "-i", "rl001"]), ns=NS, restart=True)
+        time.sleep(2)
+        one = S.make_clients(5, start=2_200_001, prefix="relay", mac_prefix="02:00:5c", relays=1, iface_fmt="rc{n:03d}")
+        ores, _ = run_cohort(one, rate=5, timeout=2.0, retries=1, relayed=True)
+        t.rec("K9.single", "PASS", f"info: one relay (rl001 only), 5 clients: {S.report(ores)[:160]}")
         t.rec("K9.probe", "FAIL", f"0 of {K9_PROBE} relayed probe clients got a lease ({S.report(pres)[:200]}): the storm is not run; the evidence is in Loki ([k9.relay])")
         L.stop_unit("rig-dhcp-helper")
         for c in S.relay_net_down_commands(K_RELAYS):

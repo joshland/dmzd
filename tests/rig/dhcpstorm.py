@@ -503,7 +503,7 @@ def relay_net_up_commands(relays, server, helper="dhcp-helper"):
     cmds = ["ip route replace local 10.200.0.0/16 dev lo", "sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0",
             # the clients and the relay share one namespace, so a client's DISCOVER leaves with a local source address (the kernel picks cli1's LAN address for
             # a NIC with none) and arrives on the relay side: without accept_local the kernel drops it as a martian before dhcp-helper sees it (K9, run 365/367)
-            "sysctl -qw net.ipv4.conf.all.accept_local=1 net.ipv4.conf.default.accept_local=1"]
+            "sysctl -qw net.ipv4.conf.all.accept_local=1 net.ipv4.conf.default.accept_local=1 net.ipv4.conf.all.log_martians=1 net.ipv4.conf.default.log_martians=1"]
     argv = [helper, "-n", "-s", server]
     for n in range(1, relays + 1):
         rl, rc = f"rl{n:03d}", f"rc{n:03d}"
