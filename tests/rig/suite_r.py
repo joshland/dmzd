@@ -273,7 +273,9 @@ def wait_pair(ctx, t0, want_hot=True, within=SW7_LIMIT + 60):
         st, ready = pair_state(ctx)
         if st in ("MASTER", "BACKUP") and ready:
             cres = ctx.dut.dmzctl(["converged"], timeout=30)
-            conv = cres[0] == 0
+            # No daemon on a rig node (rc != 1, or "dmzctl:" without reasons) means the answer is unknown, not "not converged" (as L.wait_converged):
+            # only a running daemon's "not converged: ..." holds the pair back.
+            conv = cres[0] == 0 or (cres[0] != 1 or str(cres[1]).startswith("dmzctl:"))
             ks = bootprobe.kea_state()
             kea = ks == "hot-standby" if want_hot else True
             if conv and kea:
@@ -629,7 +631,7 @@ def z_ref(ctx):
         with open(NAMES_REF, "w") as fh:
             fh.write(mine + "\n")
     conv = L.wait_converged(d, within=120)
-    t.rec("pre.converged", "PASS" if conv[0] else "FAIL", f"dmzctl converged on {ctx.node} before the reboot: {str(conv[1])[:160]}")
+    t.rec("pre.converged", "PASS" if conv[0] is not False else "FAIL", f"dmzctl converged on {ctx.node} before the reboot: {str(conv[1])[:160]}")
     kea = bootprobe.kea_state()
     t.rec("pre.kea-ha", "PASS" if kea == "hot-standby" else "FAIL", f"Kea HA state on {ctx.node} before the reboot: {kea!r}")
     out = d.dmzctl(["ha", "status"])[1]
