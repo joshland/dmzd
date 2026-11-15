@@ -1,9 +1,9 @@
 ---
 id: Q-DHCP-3
 title: "Kea and the VIP: should Kea bind the VIP(s), on several interfaces, and should ip_nonlocal_bind be on by default?"
-status: needs-discussion
+status: decided
 raised: 2026-11-15
-decided:
+decided: 2026-11-15
 decider: owner
 blocks: [R-DHCP-10 relay target, HA relays]
 spec: [dhcp.md, ha.md, network.md, config.md]
@@ -66,13 +66,22 @@ Owner (2026-11-15), verbatim, on the table: "Agreed - future services will need 
 
 So the table above is **confirmed**, and it is a standing rule for new services: each one states which addresses it listens on (the primary zone VIP for core firewall services, node-local addresses for per-node access and control) and how it behaves when the VIP is not on the node.
 
-Still open: the sysctl default (option A or B). This is a preference and a principle, not yet a full decision: it conflicts with R-HA-14 and R-SEC-17 as written (see Context), so the record stays **needs-discussion** until the owner confirms whether the sysctl default is reversed (option A) or the VIP is bound with retry and the sysctl stays opt-in (option B).
+Owner (2026-11-15), verbatim, on the sysctl: "I want to use nonlocal_bind because otherwise HA events involve restarting services."
+
+**Decided: option A.** With HA, `net.ipv4.ip_nonlocal_bind = 1` (and the IPv6 one) is the default, so a service can hold a socket on a VIP that is not on the node and a role change restarts nothing. R-HA-14, R-NET-7 and R-SEC-17 change from
+"explicit zeros" to "explicit ones"; Kea binds the VIP(s) and the node's own address (the table above). Reason on record: HA events must not restart services.
+
+**Risk to prove on the rig before the spec is rewritten:** Kea may check the configured `interface/address` against the addresses present at configuration time, in which case `ip_nonlocal_bind` alone does not let it start on a standby
+without the VIP. Experiment first (a K9 variant that sets the sysctl and the Kea interfaces by hand); the result goes into this record. If Kea refuses, the fallback is decided with the owner, not assumed.
+
+Earlier text, kept for the record: this was a preference and a principle, not yet a full decision: it conflicts with R-HA-14 and R-SEC-17 as written (see Context), so the record stays **needs-discussion** until the owner confirms whether the sysctl default is reversed (option A) or the VIP is bound with retry and the sysctl stays opt-in (option B).
 Settled by the words: Kea gets an address key per interface and can listen on several interfaces; the VIP is the default address; core services sit on the primary zone VIP and the management ones on node-local addresses. The listen table is confirmed. Open: the sysctl default (A or B).
 
 ## Actions
 
 - [x] Owner confirmed the per-service listen table (2026-11-15).
-- [ ] Owner confirms A (reverse R-HA-14 / R-SEC-17) or B (VIP by default, sysctl opt-in).
+- [x] Owner chose A (2026-11-15).
+- [ ] Rig experiment: Kea with the VIP in `interfaces` and `ip_nonlocal_bind = 1`, on the active node and on a standby without the VIP.
 - [ ] A rule for new services in the spec (README or a new requirement): state the listen addresses and the no-VIP behaviour.
 - [ ] Check chrony's binding against the table.
 - [ ] Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md R-SEC-17 if A.

@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-DHCP-3](decision/Q-DHCP-3.md) | needs-discussion | Kea and the VIP: bind the VIP(s) on several interfaces, and `ip_nonlocal_bind` on by default? | Owner (2026-11-15): "my preference would be to default to non_local_bind and VIP by default". The `ip_nonlocal_bind = 0` rule (R-HA-14, R-SEC-17) is inherited, with no decision record. Owner also: "We should make sane defaults" (core services on the primary zone VIP, some on node-local addresses). Listen table confirmed (owner: "your list is good"). Still to confirm: option A (sysctl on) or B (VIP by default, sysctl opt-in). |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-15 | [Q-DHCP-3](decision/Q-DHCP-3.md) | Kea and the VIP; `ip_nonlocal_bind` default | Option A (owner: "I want to use nonlocal_bind because otherwise HA events involve restarting services"): `ip_nonlocal_bind = 1` with HA, Kea binds the VIP(s) and the node's own address, the listen table confirmed. Rig proof of Kea with an absent VIP first. |
 | 2026-11-14 | [Q-DNS-10](decision/Q-DNS-10.md) | Lease throughput and lease-name lag under a DHCP storm: how does Kea tell the names daemon? | The Zig `kea-leaselink` hook of leaselinkd (branch `dmz-leased`) replaces the Go child, updated to dmzd's event API (owner: "if we're going to depend upon the hook, we need to integrate the zig hook into this"). Needs the source location. |
 | 2026-11-13 | [Q-DHCP-2](decision/Q-DHCP-2.md) | Remote (relayed) subnets: how does a DUT get a Kea subnet for a relay it has no interface on? | Option A: a schema 2 `lan[].dhcp.relay_subnets` key (owner: "q-dhcp-2: option a"). Built (1.36.0): R-DHCP-10 to R-DHCP-12, R-CFG-52, R-VAL-442; phase K runs the relayed storm (K9, not yet run on the rig). |
 | 2026-11-13 | [Q-HA-27](decision/Q-HA-27.md) | A schema 2 HA pair without ha.sync_key_file: require it or default it? | Option B: required in every schema 2 pair (R-VAL-441); no default path. The three VIP reference examples now name it. |
