@@ -15,7 +15,7 @@ import (
 const birdRouting = "/etc/bird/dmz-routing.conf"
 
 // birdSource maps a rule's source to the BIRD route source (R-RTG-2).
-var birdSource = map[string]string{"ospf": "RTS_OSPF", "static": "RTS_STATIC", "device": "RTS_DEVICE"}
+var birdSource = map[string]string{"ospf": "RTS_OSPF", "static": "RTS_STATIC", "device": "RTS_DEVICE", "bgp": "RTS_BGP"}
 
 // birdFilterSym is the BIRD filter of a routing filter name: dmz_rtg_ and the name with '_' for any other character.
 func birdFilterSym(name string) string { return "dmz_rtg_" + birdIdent(name) }
@@ -28,15 +28,32 @@ func birdChannelFilter(dir, name string) string {
 	return dir + " filter " + birdFilterSym(name) + ";"
 }
 
-// birdRule compiles one filter rule: the conditions of its match, source and the body of its sets and verdict (R-RTG-2).
-func birdRule(r model.FilterRule) []string {
+// birdPrefixTerm is the prefix of a rule as BIRD writes it (R-RTG-2, R-RTG-6): P+ for or_longer, P{ge,le} for a range (ge defaults to the
+// prefix length and le to 32, the validator keeps them in order), else P.
+func birdPrefixTerm(r model.FilterRule) string {
+	p := r.Match.String()
+	switch {
+	case r.GE != nil || r.LE != nil:
+		ge, le := int64(r.Match.Bits()), int64(32)
+		if r.GE != nil {
+			ge = *r.GE
+		}
+		if r.LE != nil {
+			le = *r.LE
+		}
+		return fmt.Sprintf("%s{%d,%d}", p, ge, le)
+	case r.OrLonger:
+		return p + "+"
+	}
+	return p
+}
+
+// birdRule compiles one filter rule: the conditions of its match, source and the body of its sets and verdict (R-RTG-2, R-RTG-6). vip is the
+// zone's service address for `next_hop: vip` ("" without HA: the line is left out and says so).
+func birdRule(r model.FilterRule, vip string) []string {
 	var conds []string
 	if r.Match != nil {
-		p := r.Match.String()
-		if r.OrLonger {
-			p += "+"
-		}
-		conds = append(conds, "net ~ [ "+p+" ]")
+		conds = append(conds, "net ~ [ "+birdPrefixTerm(r)+" ]")
 	}
 	if r.Source != "" {
 		conds = append(conds, "source = "+birdSource[r.Source])
@@ -47,6 +64,20 @@ func birdRule(r model.FilterRule) []string {
 	}
 	if r.OSPFMetric != nil {
 		body = append(body, fmt.Sprintf("ospf_metric1 = %d;", *r.OSPFMetric))
+	}
+	if r.LocalPref != nil {
+		body = append(body, fmt.Sprintf("bgp_local_pref = %d;", *r.LocalPref))
+	}
+	if r.MED != nil {
+		body = append(body, fmt.Sprintf("bgp_med = %d;", *r.MED))
+	}
+	switch {
+	case r.NextHop == "vip" && vip != "":
+		body = append(body, "bgp_next_hop = "+vip+";")
+	case r.NextHop == "vip":
+		body = append(body, "# next_hop: vip needs HA: not set")
+	case r.NextHop != "":
+		body = append(body, "bgp_next_hop = "+r.NextHop+";")
 	}
 	body = append(body, r.Action+";")
 	if len(conds) == 0 {
@@ -97,7 +128,7 @@ func birdRoutingConf(m *model.Model) string {
 	for _, f := range r.Filters {
 		out = append(out, "", "filter "+birdFilterSym(f.Name)+" {")
 		for _, rule := range f.Rules {
-			out = append(out, birdRule(rule)...)
+			out = append(out, birdRule(rule, routingVIP(m))...)
 		}
 		verdict := f.Default
 		if verdict == "" {
@@ -124,6 +155,7 @@ func birdRoutingConf(m *model.Model) string {
 		}
 		out = append(out, "}")
 	}
+	out = append(out, birdBGPConf(m)...)
 	if o := r.OSPF; o != nil {
 		ver, chanName := "v2", "ipv4"
 		if o.Version == 3 {
@@ -141,4 +173,12 @@ func birdRoutingConf(m *model.Model) string {
 		out = append(out, "}")
 	}
 	return strings.Join(out, "\n") + "\n"
+}
+
+// routingVIP is the first zone's service address under HA, "" without it (the target of `next_hop: vip`).
+func routingVIP(m *model.Model) string {
+	if m.Ha != nil && len(m.Lans) > 0 && m.Lans[0].Vip != nil {
+		return m.Lans[0].Vip.Addr.String()
+	}
+	return ""
 }

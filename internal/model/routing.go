@@ -13,6 +13,7 @@ type Routing struct {
 	RouterID     netip.Addr `json:"router_id"`
 	ExportRoutes bool       `json:"export_routes"`  // R-RTG-2: the S1 routes go to BIRD's static protocol
 	OSPF         *OSPF      `json:"ospf,omitempty"` // nil unless routing.ospf.enabled
+	BGP          *BGP       `json:"bgp,omitempty"`  // nil unless routing.bgp.enabled (R-RTG-5)
 	Filters      []Filter   `json:"filters"`        // in file order
 }
 
@@ -22,6 +23,27 @@ type OSPF struct {
 	Areas   []OSPFArea `json:"areas"`
 	Import  string     `json:"import"`
 	Export  string     `json:"export"`
+}
+
+// BGP is the enabled BGP section (R-RTG-5): the local AS and the neighbors, in file order.
+type BGP struct {
+	ASN       int64         `json:"asn"`
+	Neighbors []BGPNeighbor `json:"neighbors"`
+}
+
+// BGPNeighbor is one neighbor. Source is "" (BIRD picks), an IPv4 address or a zone name as written; Import and Export name a filter ("" imports
+// everything; an empty Export with no Redistribute exports nothing, design B11); Redistribute lists connected and static.
+type BGPNeighbor struct {
+	Name          string     `json:"name"`
+	Address       netip.Addr `json:"address"`
+	ASN           int64      `json:"asn"`
+	Source        string     `json:"source,omitempty"`
+	Multihop      int64      `json:"multihop,omitempty"`
+	NextHopSelf   bool       `json:"next_hop_self,omitempty"`
+	DefaultOrigin bool       `json:"default_originate,omitempty"`
+	Import        string     `json:"import,omitempty"`
+	Export        string     `json:"export,omitempty"`
+	Redistribute  []string   `json:"redistribute,omitempty"`
 }
 
 // OSPFArea is one area; ID is the id as written: "0" or a dotted id.
@@ -55,9 +77,14 @@ type Filter struct {
 type FilterRule struct {
 	Match      *netip.Prefix `json:"match"`
 	OrLonger   bool          `json:"or_longer"`
+	GE         *int64        `json:"ge,omitempty"` // R-RTG-6: a prefix length range of Match (BIRD net ~ [P{ge,le}]); nil when not set
+	LE         *int64        `json:"le,omitempty"`
 	Source     string        `json:"source"`
 	Preference *int64        `json:"preference"`
 	OSPFMetric *int64        `json:"ospf_metric"`
+	LocalPref  *int64        `json:"local_pref,omitempty"` // R-RTG-6, BGP
+	MED        *int64        `json:"med,omitempty"`
+	NextHop    string        `json:"next_hop,omitempty"` // R-RTG-6: an IPv4 address or "vip"
 	Action     string        `json:"action"`
 }
 
@@ -85,6 +112,23 @@ func resolveRouting(cfg dict, lans []*Lan) *Routing {
 			ospf.Areas = append(ospf.Areas, area)
 		}
 		rt.OSPF = ospf
+	}
+	if b := sub(r, "bgp"); truthy(getd(b, "enabled", false)) {
+		bgp := &BGP{ASN: i64(get(b, "asn"))}
+		for _, x := range items(b, "neighbors") {
+			nd := x.(dict)
+			n := BGPNeighbor{Name: str(get(nd, "name")), Address: ip4(get(nd, "address")), ASN: i64(get(nd, "asn")), Source: str(getd(nd, "source", "")),
+				NextHopSelf: truthy(getd(nd, "next_hop_self", false)), DefaultOrigin: truthy(getd(nd, "default_originate", false)),
+				Import: str(getd(nd, "import", "")), Export: str(getd(nd, "export", ""))}
+			if v := optI64(get(nd, "multihop")); v != nil {
+				n.Multihop = *v
+			}
+			for _, rd := range items(nd, "redistribute") {
+				n.Redistribute = append(n.Redistribute, str(rd))
+			}
+			bgp.Neighbors = append(bgp.Neighbors, n)
+		}
+		rt.BGP = bgp
 	}
 	for _, f := range items(r, "filters") {
 		rt.Filters = append(rt.Filters, resolveFilter(f.(dict)))
@@ -117,6 +161,7 @@ func resolveFilter(d dict) Filter {
 	for _, x := range items(d, "rules") {
 		rd := x.(dict)
 		rule := FilterRule{OrLonger: truthy(getd(rd, "or_longer", false)), Source: str(getd(rd, "source", "")), Action: str(get(rd, "action"))}
+		rule.GE, rule.LE = optI64(get(rd, "ge")), optI64(get(rd, "le"))
 		if has(rd, "match") {
 			p := must(netip.ParsePrefix(str(get(rd, "match"))))
 			rule.Match = &p
@@ -125,6 +170,9 @@ func resolveFilter(d dict) Filter {
 			s := sub(rd, "set")
 			rule.Preference = optI64(get(s, "preference"))
 			rule.OSPFMetric = optI64(get(s, "ospf_metric"))
+			rule.LocalPref = optI64(get(s, "local_pref"))
+			rule.MED = optI64(get(s, "med"))
+			rule.NextHop = str(getd(s, "next_hop", ""))
 		}
 		f.Rules = append(f.Rules, rule)
 	}

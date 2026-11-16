@@ -36,17 +36,17 @@ import (
 //	        - {source: ospf, action: accept}
 //	        - {set: {preference: 150, ospf_metric: 20}, action: accept}
 var (
-	routingKeys       = []string{"router_id", "static", "ospf", "filters"}
+	routingKeys       = []string{"router_id", "static", "ospf", "bgp", "filters"}
 	routingStaticKeys = []string{"export_routes"}
 	ospfKeys          = []string{"enabled", "version", "areas", "import", "export"}
 	ospfAreaKeys      = []string{"id", "interfaces"}
 	ospfIfaceKeys     = []string{"name", "type", "cost", "hello", "dead", "passive", "auth"}
 	ospfAuthKeys      = []string{"type", "key_id", "key_file"}
 	routingFilterKeys = []string{"name", "default", "rules"}
-	filterRuleKeys    = []string{"match", "or_longer", "source", "set", "action"}
-	filterSetKeys     = []string{"preference", "ospf_metric"}
+	filterRuleKeys    = []string{"match", "or_longer", "ge", "le", "source", "set", "action"}
+	filterSetKeys     = []string{"preference", "ospf_metric", "local_pref", "med", "next_hop"}
 	ospfTypes         = []string{"broadcast", "ptp", "nbma", "ptmp", "stub"}
-	filterSources     = []string{"ospf", "static", "device"}
+	filterSources     = []string{"ospf", "static", "device", "bgp"}
 	filterVerdicts    = []string{"accept", "reject"}
 	routingNameRe     = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 )
@@ -167,6 +167,7 @@ func checkRouting(cfg dict) []string {
 
 	filters := checkRoutingFilters(d, err)
 	checkOSPF(cfg, d, err, filters)
+	checkBGP(cfg, d, err, filters)
 	return errs
 }
 
@@ -243,8 +244,9 @@ func checkFilterRule(err rtgErr, p string, re any) {
 			err(p+".or_longer", "needs match")
 		}
 	}
+	checkFilterRange(err, p, rd, hasMatch)
 	if v, ok := rd.Get("source"); ok && !inStrings(filterSources, v) {
-		err(p+".source", "must be one of ospf, static, device")
+		err(p+".source", "must be one of ospf, static, device, bgp")
 	}
 	if v, ok := rd.Get("set"); ok {
 		if sd, isD := v.(dict); !isD {
@@ -253,6 +255,13 @@ func checkFilterRule(err rtgErr, p string, re any) {
 			rtgUnknown(err, p+".set", sd, filterSetKeys)
 			rtgInt(err, p+".set", sd, "preference", 0, 255)
 			rtgInt(err, p+".set", sd, "ospf_metric", 0, 16777215)
+			rtgInt(err, p+".set", sd, "local_pref", 0, 4294967295)
+			rtgInt(err, p+".set", sd, "med", 0, 4294967295)
+			if v, ok := sd.Get("next_hop"); ok {
+				if s, isS := v.(string); !isS || (s != "vip" && !isIP4Text(s)) { // R-RTG-6
+					err(p+".set.next_hop", "must be an IPv4 address or vip")
+				}
+			}
 		}
 	}
 	if !inStrings(filterVerdicts, get(rd, "action")) {

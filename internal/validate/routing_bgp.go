@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package validate
+
+import (
+	"fmt"
+	"net/netip"
+)
+
+// Internal BGP (R-RTG-5, R-RTG-6, Q-RTG-1):
+//
+//	routing:
+//	  bgp:
+//	    enabled: true
+//	    asn: 64512
+//	    neighbors:
+//	      - name: core0
+//	        address: 192.0.2.2
+//	        asn: 64513
+//	        source: lan0              # an IPv4 address of this node or a LAN zone name (BIRD "local")
+//	        multihop: 2               # optional, 1 to 255
+//	        next_hop_self: true
+//	        default_originate: true
+//	        import: bgp-in            # a routing.filters name; default: import everything
+//	        export: bgp-out           # a filter name, or:
+//	        redistribute: [connected] # connected and static; not together with export
+//
+// A neighbor with neither export nor redistribute exports nothing (design B11, default deny). No key carries a secret; neighbor
+// authentication is not built.
+var (
+	bgpKeys         = []string{"enabled", "asn", "neighbors"}
+	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "next_hop_self", "default_originate", "import", "export", "redistribute"}
+	bgpRedistribute = []string{"connected", "static"}
+)
+
+// isIP4Text reports whether s is the text of an IPv4 address.
+func isIP4Text(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Is4() && a.String() == s
+}
+
+// checkFilterRange validates ge and le of a filter rule (R-RTG-6): integers of a prefix length, ge not above le, both needing match, and the
+// prefix's own length not above ge (BIRD's net ~ [P{ge,le}] needs len <= ge <= le <= 32).
+func checkFilterRange(err rtgErr, p string, rd dict, hasMatch bool) {
+	var ge, le int64 = -1, -1
+	for _, k := range []string{"ge", "le"} {
+		v, ok := rd.Get(k)
+		if !ok {
+			continue
+		}
+		n, isInt := v.(int64)
+		switch {
+		case !isInt || n < 0 || n > 32:
+			err(p+"."+k, "must be a prefix length from 0 to 32")
+			continue
+		case !hasMatch:
+			err(p+"."+k, "needs match")
+			continue
+		}
+		if k == "ge" {
+			ge = n
+		} else {
+			le = n
+		}
+	}
+	if ge >= 0 && le >= 0 && ge > le {
+		err(p+".ge", "must not be above le")
+	}
+	if _, has := rd.Get("or_longer"); has && (ge >= 0 || le >= 0) && truthy(get(rd, "or_longer")) {
+		err(p+".or_longer", "is not used together with ge or le: give the range")
+	}
+	if hasStr(get(rd, "match")) {
+		if net, msg := parseNetAny(pystrip(pystr(get(rd, "match"))), true); msg == "" {
+			bits := int64(net.Bits())
+			if ge >= 0 && ge < bits {
+				err(p+".ge", fmt.Sprintf("must not be below the prefix length %d of match", bits))
+			}
+			if le >= 0 && le < bits {
+				err(p+".le", fmt.Sprintf("must not be below the prefix length %d of match", bits))
+			}
+		}
+	}
+}
+
+// checkBGP validates routing.bgp (R-RTG-5).
+func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
+	v, ok := d.Get("bgp")
+	if !ok {
+		return
+	}
+	b, isD := v.(dict)
+	if !isD {
+		err("routing.bgp", "must be a mapping")
+		return
+	}
+	rtgUnknown(err, "routing.bgp", b, bgpKeys)
+	if e, ok := b.Get("enabled"); ok && !isBool(e) {
+		err("routing.bgp.enabled", "must be true or false")
+	}
+	if !truthy(get(b, "enabled")) {
+		return
+	}
+	ha := false
+	if h, ok := get(cfg, "ha").(dict); ok && truthy(get(h, "enabled")) {
+		ha = true
+		err("routing.bgp", "is refused with ha.enabled until the standby preference of the BGP pair is built and rig-tested (Q-RTG-1, H2)")
+	}
+	if _, has := b.Get("asn"); !has {
+		err("routing.bgp.asn", "required: the local AS number, 1 to 4294967295")
+	}
+	rtgInt(err, "routing.bgp", b, "asn", 1, 4294967295)
+	list, isList := getd(b, "neighbors", []any{}).([]any)
+	if !isList {
+		err("routing.bgp.neighbors", "must be a list")
+		return
+	}
+	if len(list) == 0 {
+		err("routing.bgp.neighbors", "required when bgp is enabled: at least one neighbor")
+	}
+	zones := map[string]bool{}
+	for _, l := range lanDicts(cfg) {
+		zones[zoneOfDict(l).name] = true
+	}
+	names, idents, addrs := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for i, e := range list {
+		p := fmt.Sprintf("routing.bgp.neighbors[%d]", i)
+		nd, isD := e.(dict)
+		if !isD {
+			err(p, "must be a mapping")
+			continue
+		}
+		rtgUnknown(err, p, nd, bgpNeighborKeys)
+		name, isStr := get(nd, "name").(string)
+		switch {
+		case !isStr || !routingNameRe.MatchString(name):
+			err(p+".name", "required: letters, digits, '_' and '-'")
+		case names[name]:
+			err(p+".name", "duplicate neighbor name "+name)
+		case idents[birdIdentOf(name)]:
+			err(p+".name", "clashes with another neighbor once '-' is read as '_' (the BIRD symbol)")
+		default:
+			names[name] = true
+			idents[birdIdentOf(name)] = true
+		}
+		if res := parseAddr(get(nd, "address")); !has(nd, "address") || res.err != "" || !res.v.Is4() {
+			err(p+".address", "required: the neighbor's IPv4 address")
+		} else if addrs[res.v.String()] {
+			err(p+".address", "another neighbor has this address")
+		} else {
+			addrs[res.v.String()] = true
+		}
+		if _, has := nd.Get("asn"); !has {
+			err(p+".asn", "required: the neighbor's AS number, 1 to 4294967295")
+		}
+		rtgInt(err, p, nd, "asn", 1, 4294967295)
+		rtgInt(err, p, nd, "multihop", 1, 255)
+		if sv, ok := nd.Get("source"); ok {
+			s, isS := sv.(string)
+			if !isS || (!isIP4Text(s) && !zonesHas(zones, s)) {
+				err(p+".source", "must be an IPv4 address of this node or the name of a LAN zone")
+			}
+		}
+		for _, k := range []string{"next_hop_self", "default_originate"} {
+			if bv, ok := nd.Get(k); ok && !isBool(bv) {
+				err(p+"."+k, "must be true or false")
+			}
+		}
+		for _, k := range []string{"import", "export"} {
+			fv, ok := nd.Get(k)
+			if !ok {
+				continue
+			}
+			fname, isS := fv.(string)
+			fd, known := filters[fname]
+			if !isS || !known {
+				err(p+"."+k, "no filter named "+pystr(fv))
+				continue
+			}
+			checkBGPFilter(err, p+"."+k, fd, ha)
+		}
+		if rv, ok := nd.Get("redistribute"); ok {
+			rl, isL := rv.([]any)
+			if !isL {
+				err(p+".redistribute", "must be a list of connected and static")
+			}
+			for j, x := range rl {
+				if !inStrings(bgpRedistribute, x) {
+					err(fmt.Sprintf("%s.redistribute[%d]", p, j), "must be connected or static")
+				}
+			}
+			if _, has := nd.Get("export"); has {
+				err(p+".redistribute", "is not given together with export: the export filter says what is announced")
+			}
+		}
+	}
+}
+
+func zonesHas(zones map[string]bool, name string) bool { _, ok := zones[name]; return ok }
+
+// checkBGPFilter refuses what a BGP neighbor's filter cannot say: an IPv6 prefix (the session is IPv4) and next_hop vip without HA.
+func checkBGPFilter(err rtgErr, p string, fd dict, ha bool) {
+	rules, _ := getd(fd, "rules", []any{}).([]any)
+	for j, re := range rules {
+		rd, _ := re.(dict)
+		rp := fmt.Sprintf("%s.rules[%d]", p, j)
+		if hasStr(get(rd, "match")) {
+			if net, msg := parseNetAny(pystrip(pystr(get(rd, "match"))), true); msg == "" && !net.Addr().Is4() {
+				err(rp+".match", "is not an IPv4 prefix: BGP neighbors are IPv4")
+			}
+		}
+		if sd, ok := get(rd, "set").(dict); ok && get(sd, "next_hop") == "vip" && !ha {
+			err(rp+".set.next_hop", "vip needs ha.enabled")
+		}
+	}
+}
