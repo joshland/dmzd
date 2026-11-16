@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+//go:build js && wasm
+
+// Command dmzd-migrate-wasm is the OPNsense migrator (internal/migrate/opnsense) compiled for the browser (Q-MIG-3, R-WEB): the admin's page
+// calls dmzMigrate(xmlText, macs, node) on a file that never leaves the machine and gets back the gateway.yml text and the migration report.
+// The same Convert that `dmzctl migrate opnsense` runs; it opens no file and reads no secret.
+package main
+
+import (
+	"syscall/js"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
+)
+
+// dmzMigrate(xml string, macs object, node string) -> {yaml, report, errors, mapped, review, unmapped} or {error}.
+func dmzMigrate(_ js.Value, args []js.Value) any {
+	if len(args) < 1 {
+		return map[string]any{"error": "dmzMigrate wants the config.xml text"}
+	}
+	opt := opnsense.Options{MACs: map[string]string{}, Source: "config.xml"}
+	if len(args) > 1 && args[1].Type() == js.TypeObject {
+		keys := js.Global().Get("Object").Call("keys", args[1])
+		for i := 0; i < keys.Length(); i++ {
+			k := keys.Index(i).String()
+			opt.MACs[k] = args[1].Get(k).String()
+		}
+	}
+	if len(args) > 2 && args[2].Type() == js.TypeString {
+		opt.Node = args[2].String()
+	}
+	res, err := opnsense.Convert([]byte(args[0].String()), opt)
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	errs := make([]any, len(res.Report.Errors))
+	for i, e := range res.Report.Errors {
+		errs[i] = e
+	}
+	r := &res.Report
+	return map[string]any{
+		"yaml": res.YAML, "report": r.Markdown(), "errors": errs,
+		"mapped": r.Count(opnsense.Mapped), "review": r.Count(opnsense.Review), "unmapped": r.Count(opnsense.Unmapped),
+	}
+}
+
+func main() {
+	js.Global().Set("dmzMigrate", js.FuncOf(dmzMigrate))
+	select {} // stay alive for the calls
+}
