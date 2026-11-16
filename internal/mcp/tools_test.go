@@ -177,6 +177,19 @@ func TestLocalTools_RAI3(t *testing.T) {
 	}
 }
 
+// R-AI-7: dmz_features lists the states and the suggestions, advice only; a broken document is a tool failure.
+func TestMCP_RAI7_Tool(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := New(nil, nil)
+	text, bad := call(t, s, "dmz_features", map[string]any{"config": fixture(t)})
+	if bad || !strings.Contains(text, `"features"`) || !strings.Contains(text, `"suggestions"`) || !strings.Contains(text, `"configured"`) {
+		t.Fatalf("features: %v %q", bad, text)
+	}
+	if _, bad := call(t, s, "dmz_features", map[string]any{"config": "{"}); !bad {
+		t.Fatal("a broken document must fail")
+	}
+}
+
 // R-AI-4: secrets_check reports the state and the commands, never a value; it does not read the file.
 func TestSecretsCheck_RAI4(t *testing.T) {
 	home := t.TempDir()

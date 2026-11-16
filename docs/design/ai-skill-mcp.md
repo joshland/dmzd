@@ -39,6 +39,7 @@ Tools (read-only unless noted; every result passes `Redact`):
 - `dmz_validate {config|path}`: local validator; returns the error list.
 - `dmz_render {config|path}`: local render; returns the file list with sizes and the plan hash, not file contents of secret-bearing files.
 - `dmz_diagram {config|path}`: Archify JSON text.
+- `dmz_features {config|path}` (R-AI-7): the features the config uses and does not use (`configured`, `not_configured`, `declined`) with a suggestion for each unused high or medium weight feature; advice only, no secret, path or address. Table: `internal/features`. CLI: `dmzctl features [FILE] [--json]`.
 - `dmz_secrets_check {config|path}`: what `dmzctl secret check` says, local files only; plus the exact commands for the user to run.
 - `dmz_status`, `dmz_get_config`, `dmz_plan {config}`: dmzd API (`GET /v1/status`, `GET /v1/config`, `POST /v1/plan`); scope `plan`.
 - `dmz_apply {plan_hash}`, `dmz_confirm`, `dmz_rollback`: only when `allow_apply` is true and an apply token is configured; `apply` refuses a hash that is not the one of the last `dmz_plan` in this session.

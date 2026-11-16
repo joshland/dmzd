@@ -12,6 +12,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/diagram"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/dns"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/featurescmd"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/fw"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"

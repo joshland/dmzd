@@ -18,6 +18,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/diagram"
+	"git.ashbyte.com/Firewallers/dmzd/internal/features"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
@@ -65,6 +66,12 @@ var allTools = []*tool{
 		Description: "The architecture of a config as Archify JSON (render it with the Archify skill). Local only. Never includes a secret or a secret file path, never changes anything.",
 		Schema:      sourceSchema,
 		run:         runDiagram,
+	},
+	{
+		Name:        "dmz_features",
+		Description: "Which features of the gateway a config uses and which it does not (configured, not_configured, declined), with a short suggestion for each unused high or medium weight feature, time and shaping first. Advice only. Local only. Never includes a secret, a secret file path or an address, never changes anything.",
+		Schema:      sourceSchema,
+		run:         runFeatures,
 	},
 	{
 		Name: "dmz_secrets_check",
@@ -245,6 +252,18 @@ type renderedFile struct {
 	Size        int      `json:"size"`
 	Mode        string   `json:"mode"`
 	SecretPaths []string `json:"secret_paths"`
+}
+
+func runFeatures(s *Server, _ context.Context, raw json.RawMessage) (string, error) {
+	text, _, err := s.source(raw)
+	if err != nil {
+		return "", err
+	}
+	_, m, err := loadModel(text)
+	if err != nil {
+		return "", err
+	}
+	return jsonText(features.Analyse(m)) // R-AI-7
 }
 
 func runDiagram(s *Server, _ context.Context, raw json.RawMessage) (string, error) {

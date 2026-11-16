@@ -91,3 +91,13 @@ func TestSkill_RAI5_NoSecretInTheSkill(t *testing.T) {
 		return nil
 	})
 }
+
+// R-AI-7: the skill has a features step that names the command and the tool, puts time and CAKE first and never pushes core plumbing.
+func TestSkill_RAI7_Step(t *testing.T) {
+	s := read(t, filepath.Join(skillDir, "SKILL.md"))
+	for _, must := range []string{"dmzctl features", "dmz_features", "time service and CAKE", "never pushed"} {
+		if !strings.Contains(s, must) {
+			t.Errorf("SKILL.md lacks %q", must)
+		}
+	}
+}

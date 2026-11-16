@@ -25,7 +25,7 @@ refuses to start otherwise and names the file.
 - `token_file` holds a plan-scope token. It is read at each call, trimmed, and kept in memory only. It must be mode 0600.
 - `apply_token_file` and `allow_apply: true` together enable `dmz_apply`, `dmz_confirm` and `dmz_rollback`. Without both, those
   three tools do not appear at all.
-- Without a config, the local tools (`dmz_validate`, `dmz_render`, `dmz_diagram`, `dmz_secrets_check`) still work.
+- Without a config, the local tools (`dmz_validate`, `dmz_render`, `dmz_diagram`, `dmz_features`, `dmz_secrets_check`) still work.
 
 Instead of `url`/`socket`, `"host": "plan@fw.example[:port]"` (and an optional `"identity"` key file) reaches dmzd over SSH with a scoped
 key and no token: see [REMOTE.md](REMOTE.md). With `host`, `allow_apply: true` alone enables the apply tools (the firewall enforces the key's scope).
