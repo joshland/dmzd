@@ -207,3 +207,47 @@ func TestSave_KeepsThePreviousFile_RWEB7(t *testing.T) {
 		t.Fatalf("previous copy: %q, %v", prev, err)
 	}
 }
+
+// TestPage_InterfaceChoices_RWEB12: the form lists the NICs by name, MAC and link, and the choice boxes carry them.
+func TestPage_InterfaceChoices_RWEB12(t *testing.T) {
+	sys := t.TempDir()
+	fakeNIC(t, sys, "wan0", "aa:bb:cc:dd:ee:01", "1", "up", true)
+	fakeNIC(t, sys, "lan0", "aa:bb:cc:dd:ee:02", "0", "down", true)
+	s, err := New(Options{Listen: "127.0.0.1:8444", OutDir: t.TempDir(), StateDir: t.TempDir(), Code: "testcode", SysRoot: sys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &flow{t: t, s: s, h: s.routes(), out: t.TempDir()}
+	f.login("testcode")
+	body := f.do(http.MethodGet, "/", nil, nil).Body.String()
+	for _, want := range []string{"<td>wan0</td>", "link up", "no link", `value="aa:bb:cc:dd:ee:01"`, `name="ha_mac"`, `name="zone1_nic"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the form lacks %q", want)
+		}
+	}
+}
+
+// TestFlow_ExtraZone_RWEB13: an extra zone posted from the form drafts, is saved, and the saved file validates with the zone in it.
+func TestFlow_ExtraZone_RWEB13(t *testing.T) {
+	f := newFlow(t, 5)
+	f.login("testcode")
+	v := formValues(standalone())
+	v.Set("zone1_name", "guest")
+	v.Set("zone1_nic", "aa:bb:cc:dd:ee:04")
+	v.Set("zone1_address", "10.30.0.1/24")
+	v.Set("zone1_dhcp", "on")
+	v.Set("zone1_dhcp_from", "10.30.0.100")
+	v.Set("zone1_dhcp_to", "10.30.0.199")
+	v.Set("zone1_dns", "on")
+	rec := f.do(http.MethodPost, "/save", v, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save: %d", rec.Code)
+	}
+	b, err := os.ReadFile(filepath.Join(f.out, "gateway.yml"))
+	if err != nil {
+		t.Fatalf("no file: %v\n%s", err, rec.Body.String())
+	}
+	if msgs := Validate(b); len(msgs) != 0 || !strings.Contains(string(b), "name: guest") {
+		t.Fatalf("saved zone: %v\n%s", msgs, b)
+	}
+}

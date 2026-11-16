@@ -139,3 +139,51 @@ func TestDraft_YAMLNamesTheSharedKeysOfThePair_RWEB5(t *testing.T) {
 		t.Errorf("draft carries a secret-looking key:\n%s", s)
 	}
 }
+
+// zoneOn is an extra zone on a NIC, with the given address.
+func zoneOn(name, mac, addr string) Zone {
+	return Zone{Name: name, MAC: mac, Address: addr, DHCP: true, DHCPFrom: "10.30.0.100", DHCPTo: "10.30.0.199", DNS: true}
+}
+
+// TestDraft_ExtraZones_RWEB13: more LAN zones on their own NICs draft to the list form of lan and validate; each zone is isolated by
+// default (no internet) and the form refuses a NIC used twice, a name used twice and overlapping networks.
+func TestDraft_ExtraZones_RWEB13(t *testing.T) {
+	withZone := func(z Zone) func() Form {
+		return func() Form {
+			f := standalone()
+			f.Zones = []Zone{z}
+			return f
+		}
+	}
+	base := withZone(zoneOn("guest", "aa:bb:cc:dd:ee:04", "10.30.0.1/24"))
+	check(t, base, []tcase{
+		{"valid guest zone", func(f *Form) {}, ""},
+		{"zone on the WAN NIC", func(f *Form) { f.Zones[0].MAC = f.WANMAC }, "same NIC"},
+		{"zone on the LAN NIC", func(f *Form) { f.Zones[0].MAC = f.LANMAC }, "same NIC"},
+		{"zone with no NIC", func(f *Form) { f.Zones[0].MAC = "" }, "NIC is not chosen"},
+		{"zone name is the LAN name", func(f *Form) { f.Zones[0].Name = f.LANName }, "used already"},
+		{"zone overlaps the LAN", func(f *Form) {
+			f.Zones[0].Address = "10.10.0.5/24"
+			f.Zones[0].DHCPFrom, f.Zones[0].DHCPTo = "10.10.0.100", "10.10.0.199"
+		}, "overlaps"},
+		{"zone DHCP outside its network", func(f *Form) { f.Zones[0].DHCPTo = "10.99.0.9" }, "DHCP range"},
+	})
+	b, msgs, err := Draft(base())
+	if err != nil || len(msgs) != 0 {
+		t.Fatalf("%v %v", err, msgs)
+	}
+	if !strings.Contains(string(b), "to_wan: deny") {
+		t.Errorf("an extra zone is not isolated from the internet by default:\n%s", b)
+	}
+	if !strings.Contains(string(b), "name: guest") {
+		t.Errorf("the extra zone is not in the lan list:\n%s", b)
+	}
+}
+
+// TestDraft_HALinkOnItsOwnNIC_RWEB13: the HA link's NIC is chosen like the others, and it may not be a zone's NIC.
+func TestDraft_HALinkOnItsOwnNIC_RWEB13(t *testing.T) {
+	check(t, vipHA, []tcase{
+		{"HA link on its own NIC", func(f *Form) {}, ""},
+		{"HA link on the LAN NIC", func(f *Form) { f.HAMAC = f.LANMAC }, "same NIC"},
+	})
+}

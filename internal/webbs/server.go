@@ -30,7 +30,9 @@ import (
 
 // Options of the server.
 type Options struct {
-	Listen   string                   // host:port, loopback only (Q-API-2: 127.0.0.1:8444)
+	Listen   string                   // host:port: loopback by default (Q-API-2: 127.0.0.1:8444); another address only with Network
+	Network  bool                     // the admin chose a network address (an interface, or all of them): R-WEB-14
+	SysRoot  string                   // where the interfaces are listed (default /sys/class/net)
 	OutDir   string                   // the local folder the draft is written to
 	StateDir string                   // the certificate and key (mode 0600 for the key), created 0700
 	Idle     time.Duration            // the server stops after this long without a request (default 30 minutes)
@@ -58,7 +60,7 @@ type Server struct {
 	fp      string
 }
 
-const codeAlphabet = "abcdefghijkmnopqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
+const codeAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
 
 // NewCode is a one-time code of eight characters.
 func NewCode() (string, error) {
@@ -81,8 +83,14 @@ func New(opt Options) (*Server, error) {
 		return nil, fmt.Errorf("listen address %q: %w", opt.Listen, err)
 	}
 	ip, err := netip.ParseAddr(host)
-	if err != nil || !ip.IsLoopback() {
-		return nil, fmt.Errorf("listen address %q: only a loopback address (127.0.0.1 or ::1) is allowed; reach the server with an SSH port forward", opt.Listen)
+	if err != nil {
+		return nil, fmt.Errorf("listen address %q: a host name is refused; give an IP address", opt.Listen)
+	}
+	if !ip.IsLoopback() && !opt.Network {
+		return nil, fmt.Errorf("listen address %q: only loopback (127.0.0.1 or ::1) unless the admin chose a network address (--network, or the console choice); the default reaches the server with an SSH port forward", opt.Listen)
+	}
+	if opt.SysRoot == "" {
+		opt.SysRoot = "/sys/class/net"
 	}
 	if opt.Idle == 0 {
 		opt.Idle = 30 * time.Minute
@@ -232,7 +240,15 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-var pages = template.Must(template.New("").Parse(pageHTML))
+// nicArgs is the argument of the NIC option list: the interfaces and the MAC the form has now.
+type nicArgs0 struct {
+	NICs []NIC
+	Cur  string
+}
+
+var pages = template.Must(template.New("").Funcs(template.FuncMap{
+	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
+}).Parse(pageHTML))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -289,6 +305,34 @@ var fieldNames = []string{"topology", "hostname", "wan_name", "wan_mac", "wan_ad
 	"lan_name", "lan_mac", "lan_address", "dhcp", "dhcp_from", "dhcp_to", "lan_dns",
 	"role", "ha_mac", "ha_name", "ha_address", "ha_peer", "vip_wan", "vip_lan", "vrid", "peer_lan", "witness"}
 
+// zoneRows is how many extra LAN zones the form offers.
+const zoneRows = 2
+
+func init() {
+	for i := 0; i < zoneRows; i++ {
+		for _, f := range []string{"name", "nic", "address", "dhcp", "dhcp_from", "dhcp_to", "dns", "towan"} {
+			fieldNames = append(fieldNames, fmt.Sprintf("zone%d_%s", i+1, f))
+		}
+	}
+}
+
+// zonesFrom reads the extra zone rows; an empty row (no name, no NIC) is left out.
+func zonesFrom(get func(string) string, on func(string) bool) []Zone {
+	var out []Zone
+	for i := 1; i <= zoneRows; i++ {
+		k := func(f string) string { return fmt.Sprintf("zone%d_%s", i, f) }
+		if get(k("name")) == "" && get(k("nic")) == "" {
+			continue
+		}
+		out = append(out, Zone{
+			Name: get(k("name")), MAC: strings.ToLower(get(k("nic"))), Address: get(k("address")),
+			DHCP: on(k("dhcp")), DHCPFrom: get(k("dhcp_from")), DHCPTo: get(k("dhcp_to")),
+			DNS: on(k("dns")), ToWAN: on(k("towan")),
+		})
+	}
+	return out
+}
+
 // formFrom reads the admin's fields. Missing fields are empty strings: the form checks decide.
 func formFrom(r *http.Request) (Form, url.Values, error) {
 	if err := r.ParseForm(); err != nil {
@@ -307,6 +351,7 @@ func formFrom(r *http.Request) (Form, url.Values, error) {
 		VIPWAN: get("vip_wan"), VIPLAN: get("vip_lan"), VRID: vrid, PeerLAN: get("peer_lan"), Witness: get("witness"),
 	}
 	f.WANDNS = strings.FieldsFunc(p.Get("wan_dns"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })
+	f.Zones = zonesFrom(get, func(k string) bool { return p.Get(k) == "on" })
 	if f.HAName == "" {
 		f.HAName = "ha0"
 	}
@@ -323,6 +368,32 @@ type view struct {
 	Valid    bool
 	Saved    string
 	Hidden   []kv
+	NICs     []NIC
+	Zones    []zoneRow // always zoneRows rows
+}
+
+// zoneRow is one extra zone row of the form: its number on the page and its values.
+type zoneRow struct {
+	N int
+	Z Zone
+}
+
+// nicsNow reads the interfaces for the page; a failure leaves the list empty (the page then takes a typed MAC).
+func (s *Server) nicsNow() []NIC {
+	n, _ := ListNICs(s.opt.SysRoot)
+	return n
+}
+
+// zoneRowsOf pads the zones to the form's rows.
+func zoneRowsOf(z []Zone) []zoneRow {
+	out := make([]zoneRow, zoneRows)
+	for i := range out {
+		out[i].N = i + 1
+		if i < len(z) {
+			out[i].Z = z[i]
+		}
+	}
+	return out
 }
 
 // hiddenFrom carries the admin's values into the save form.
@@ -337,7 +408,7 @@ func hiddenFrom(p url.Values) []kv {
 }
 
 func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "form", view{F: defaultForm()})
+	s.render(w, "form", view{F: defaultForm(), NICs: s.nicsNow(), Zones: zoneRowsOf(nil)})
 }
 
 func defaultForm() Form {
@@ -356,7 +427,7 @@ func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil, Hidden: hiddenFrom(p)})
+	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
 }
 
 func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
@@ -371,12 +442,12 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(msgs) > 0 || b == nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Hidden: hiddenFrom(p)})
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
 		return
 	}
 	path := filepath.Join(s.opt.OutDir, "gateway.yml")
 	if err := writeNew(path, b); err != nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}, Hidden: hiddenFrom(p)})
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
 		return
 	}
 	s.mu.Lock()

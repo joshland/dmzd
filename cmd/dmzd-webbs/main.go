@@ -37,7 +37,8 @@ func main() {
 
 func serve(args []string) int {
 	fs := flag.NewFlagSet("dmzd-webbs", flag.ExitOnError)
-	listen := fs.String("listen", "127.0.0.1:8444", "address to listen on (loopback only)")
+	listen := fs.String("listen", "", "address to listen on; without it the console asks (loopback is the first choice)")
+	network := fs.Bool("network", false, "allow a network address in --listen (an interface, or 0.0.0.0 for all of them)")
 	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
 	_ = fs.Parse(args)
 	if os.Geteuid() == 0 {
@@ -48,14 +49,29 @@ func serve(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	addr := *listen
+	netOK := *network
+	if addr == "" {
+		choice, err := webbs.Choose(bufio.NewReader(os.Stdin), os.Stdout, consoleChoices())
+		if err != nil {
+			return fail(err)
+		}
+		addr, netOK = choice.Addr, choice.Network
+		if choice.Network {
+			fmt.Printf("listening on a network address: anyone who can reach %s can try the one-time code\n", addr)
+		}
+	}
 	var srv *webbs.Server
 	srv, err = webbs.New(webbs.Options{
-		Listen:   *listen,
+		Listen:   addr,
+		Network:  netOK,
 		OutDir:   *out,
 		StateDir: state,
 		Ready: func(fp string) {
-			fmt.Printf("dmzd-webbs is listening on https://%s/\n", *listen)
-			fmt.Printf("  reach it from your workstation:  ssh -L 8444:%s %s\n", *listen, "<this box>")
+			fmt.Printf("dmzd-webbs is listening on https://%s/\n", addr)
+			if !netOK {
+				fmt.Printf("  reach it from your workstation:  ssh -L 8444:%s <this box>\n", addr)
+			}
 			fmt.Printf("  certificate SHA-256:             %s\n", fp)
 			fmt.Printf("  one-time code:                   %s\n", srv.Code())
 			fmt.Println("  the browser will warn about the certificate: compare its fingerprint with the one above.")
@@ -81,6 +97,12 @@ func stateDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(base, "dmz-webbs"), nil
+}
+
+// consoleChoices is the listen menu of this box: the interfaces and their IPv4 addresses, read from the kernel.
+func consoleChoices() []webbs.Choice {
+	nics, _ := webbs.ListNICs("/sys/class/net")
+	return webbs.ListChoices("8444", nics, webbs.IPv4Addrs)
 }
 
 func offerInstall(path string) int {

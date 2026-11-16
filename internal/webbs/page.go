@@ -35,6 +35,18 @@ const pageHTML = `
 
 {{define "form"}}{{template "head"}}
 <section>
+<h2>Interfaces</h2>
+{{if .NICs}}
+<table class="nics"><thead><tr><th>Name</th><th>MAC</th><th>Link</th></tr></thead><tbody>
+{{range .NICs}}<tr><td>{{.Name}}</td><td><code>{{.MAC}}</code></td><td>{{if .Carrier}}<span class="ok">link up</span>{{else}}<span class="mut">no link</span>{{end}}</td></tr>
+{{end}}</tbody></table>
+<p class="mut">Choose each NIC below by its MAC. A NIC with no link has its cable out or its port down; the draft is still valid.</p>
+{{else}}
+<p class="bad">No physical interface is listed. Type each MAC address in the fields below.</p>
+{{end}}
+</section>
+
+<section>
 <h2>Shape</h2>
 <form method="post" action="/draft">
 <fieldset><legend>This node</legend>
@@ -47,24 +59,35 @@ const pageHTML = `
 </fieldset>
 <fieldset><legend>WAN</legend>
 <label>Interface name <input name="wan_name" value="{{.F.WANName}}" required></label>
-<label>MAC address <input name="wan_mac" value="{{.F.WANMAC}}" placeholder="aa:bb:cc:dd:ee:01" required size="18"></label>
+<label>NIC {{if .NICs}}<select name="wan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.WANMAC)}}</select>{{else}}<input name="wan_mac" value="{{.F.WANMAC}}" placeholder="aa:bb:cc:dd:ee:01" required size="18">{{end}}</label>
 <label>Address <input name="wan_address" value="{{.F.WANAddress}}" placeholder="dhcp or 203.0.113.2/29" required></label>
 <label>Gateway <input name="wan_gateway" value="{{.F.WANGateway}}" placeholder="203.0.113.1 (not needed for dhcp)"></label>
 <label>DNS servers <input name="wan_dns" value="{{range $i, $d := .F.WANDNS}}{{if $i}}, {{end}}{{$d}}{{end}}" placeholder="9.9.9.9, 149.112.112.112"></label>
 </fieldset>
 <fieldset><legend>LAN</legend>
 <label>Interface name <input name="lan_name" value="{{.F.LANName}}" required></label>
-<label>MAC address <input name="lan_mac" value="{{.F.LANMAC}}" placeholder="aa:bb:cc:dd:ee:02" required size="18"></label>
+<label>NIC {{if .NICs}}<select name="lan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.LANMAC)}}</select>{{else}}<input name="lan_mac" value="{{.F.LANMAC}}" placeholder="aa:bb:cc:dd:ee:02" required size="18">{{end}}</label>
 <label>This node's address <input name="lan_address" value="{{.F.LANAddress}}" placeholder="10.10.0.1/24" required></label>
 <label><input type="checkbox" name="dhcp" {{if .F.DHCP}}checked{{end}}> DHCP server</label>
 <label>DHCP from <input name="dhcp_from" value="{{.F.DHCPFrom}}" size="14"></label>
 <label>DHCP to <input name="dhcp_to" value="{{.F.DHCPTo}}" size="14"></label>
 <label><input type="checkbox" name="lan_dns" {{if .F.LANDNS}}checked{{end}}> DNS resolver</label>
 </fieldset>
+{{range .Zones}}<fieldset><legend>Extra zone {{.N}} (optional, isolated by default)</legend>
+<label>Name <input name="zone{{.N}}_name" value="{{.Z.Name}}"></label>
+<label>NIC {{if $.NICs}}<select name="zone{{.N}}_nic"><option value="">none</option>{{template "nicopts" (nicArgs $.NICs .Z.MAC)}}</select>{{else}}<input name="zone{{.N}}_nic" value="{{.Z.MAC}}" size="18">{{end}}</label>
+<label>Address <input name="zone{{.N}}_address" value="{{.Z.Address}}" placeholder="10.30.0.1/24"></label>
+<label><input type="checkbox" name="zone{{.N}}_dhcp" {{if .Z.DHCP}}checked{{end}}> DHCP server</label>
+<label>DHCP from <input name="zone{{.N}}_dhcp_from" value="{{.Z.DHCPFrom}}" size="14"></label>
+<label>DHCP to <input name="zone{{.N}}_dhcp_to" value="{{.Z.DHCPTo}}" size="14"></label>
+<label><input type="checkbox" name="zone{{.N}}_dns" {{if .Z.DNS}}checked{{end}}> DNS resolver</label>
+<label><input type="checkbox" name="zone{{.N}}_towan" {{if .Z.ToWAN}}checked{{end}}> May reach the internet</label>
+</fieldset>
+{{end}}
 <fieldset><legend>High availability (a pair only)</legend>
 <p class="mut">The VRRP password and the sync key are made by <code>dmzctl bootstrap</code>, not here. The shared addresses are the same on both nodes; your own addresses are not.</p>
 <label>This node's role <select name="role"><option value="primary" {{if eq .F.Role "primary"}}selected{{end}}>primary</option><option value="secondary" {{if eq .F.Role "secondary"}}selected{{end}}>secondary</option></select></label>
-<label>HA link MAC <input name="ha_mac" value="{{.F.HAMAC}}" placeholder="aa:bb:cc:dd:ee:03" size="18"></label>
+<label>HA link NIC {{if .NICs}}<select name="ha_mac">{{template "nicopts" (nicArgs $.NICs .F.HAMAC)}}</select>{{else}}<input name="ha_mac" value="{{.F.HAMAC}}" placeholder="aa:bb:cc:dd:ee:03" size="18">{{end}}</label>
 <label>HA link name <input name="ha_name" value="{{.F.HAName}}"></label>
 <label>This node's HA address <input name="ha_address" value="{{.F.HAAddr}}" placeholder="192.168.255.1/30"></label>
 <label>The other node's HA address <input name="ha_peer" value="{{.F.HAPeer}}" placeholder="192.168.255.2"></label>
@@ -93,6 +116,8 @@ const pageHTML = `
 </section>
 {{end}}
 {{template "foot"}}{{end}}
+
+{{define "nicopts"}}{{range .NICs}}<option value="{{.MAC}}" {{if eq .MAC $.Cur}}selected{{end}}>{{.Name}} · {{.MAC}} · {{if .Carrier}}link up{{else}}no link{{end}}</option>{{end}}{{end}}
 
 {{define "saved"}}{{template "head"}}
 <section>

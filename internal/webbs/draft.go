@@ -59,6 +59,21 @@ type Form struct {
 	VRID    int    // 1 to 255, default 10
 	PeerLAN string // shared-ha: the other node's own LAN address
 	Witness string // shared-ha, optional: a third LAN host that breaks ties
+	// Zones are more LAN zones, each on its own NIC (the list form of lan, docs/spec/config.md). The first LAN stays first.
+	Zones []Zone
+}
+
+// Zone is one more LAN zone. It sits on a physical NIC, found by its MAC, and is isolated by default: no internet, no
+// access to the other zones, and only the services it is given on the box.
+type Zone struct {
+	Name     string
+	MAC      string
+	Address  string // CIDR of this zone
+	DHCP     bool
+	DHCPFrom string
+	DHCPTo   string
+	DNS      bool
+	ToWAN    bool // the zone may reach the internet (default: no)
 }
 
 // Check reports what the form can see is wrong, before the core validator. The core validator still decides the rest.
@@ -131,7 +146,79 @@ func (f Form) Check() []string {
 	if f.Topology != Standalone {
 		f.checkHA(add, wan, lan, err == nil)
 	}
+	f.checkZones(add, wan, lan, err == nil)
+	f.checkNICs(add)
 	return bad
+}
+
+// checkZones: each extra zone has a name, a NIC of its own and a network that overlaps no other zone or the WAN.
+func (f Form) checkZones(add func(string), wan, lan netip.Prefix, lanOK bool) {
+	nets := []netip.Prefix{}
+	if lanOK {
+		nets = append(nets, lan)
+	}
+	if wan.IsValid() {
+		nets = append(nets, wan)
+	}
+	names := map[string]bool{f.WANName: true, f.LANName: true}
+	for i, z := range f.Zones {
+		n := i + 2
+		switch {
+		case z.Name == "":
+			add(fmt.Sprintf("zone %d: the name is empty", n))
+			continue
+		case names[z.Name]:
+			add(fmt.Sprintf("zone %d: the name %q is used already", n, z.Name))
+		}
+		names[z.Name] = true
+		if !validMAC(z.MAC) {
+			add(fmt.Sprintf("zone %d (%s): its NIC is not chosen", n, z.Name))
+		}
+		p, err := netip.ParsePrefix(z.Address)
+		if err != nil {
+			add(fmt.Sprintf("zone %d (%s): address is not a CIDR", n, z.Name))
+			continue
+		}
+		for _, o := range nets {
+			if o.Overlaps(p) {
+				add(fmt.Sprintf("zone %d (%s): its network overlaps another zone or the WAN", n, z.Name))
+				break
+			}
+		}
+		nets = append(nets, p)
+		if z.DHCP {
+			a, errA := netip.ParseAddr(z.DHCPFrom)
+			b, errB := netip.ParseAddr(z.DHCPTo)
+			switch {
+			case errA != nil || errB != nil || !p.Contains(a) || !p.Contains(b) || a.Compare(b) > 0:
+				add(fmt.Sprintf("zone %d (%s): DHCP range must be two addresses inside its network, in order", n, z.Name))
+			}
+		}
+	}
+}
+
+// checkNICs: every interface the draft uses is a different NIC.
+func (f Form) checkNICs(add func(string)) {
+	seen := map[string]string{}
+	use := func(role, mac string) {
+		if mac == "" {
+			return
+		}
+		mac = strings.ToLower(mac)
+		if other, ok := seen[mac]; ok {
+			add(fmt.Sprintf("%s and %s use the same NIC", other, role))
+			return
+		}
+		seen[mac] = role
+	}
+	use("WAN", f.WANMAC)
+	use("LAN", f.LANMAC)
+	if f.Topology != Standalone {
+		use("the HA link", f.HAMAC)
+	}
+	for i, z := range f.Zones {
+		use(fmt.Sprintf("zone %d", i+2), z.MAC)
+	}
 }
 
 func (f Form) checkHA(add func(string), wan, lan netip.Prefix, lanOK bool) {
@@ -220,11 +307,19 @@ func (f Form) YAML() ([]byte, error) {
 		lan["dhcp"] = map[string]any{"enabled": false}
 	}
 	lan["dns"] = map[string]any{"enabled": f.LANDNS}
+	var lanKey any = lan
+	if len(f.Zones) > 0 {
+		list := []any{lan}
+		for _, z := range f.Zones {
+			list = append(list, z.yaml())
+		}
+		lanKey = list
+	}
 	doc := map[string]any{
 		"schema_version": 2,
 		"hostname":       f.Hostname,
 		"wan":            wan,
-		"lan":            lan,
+		"lan":            lanKey,
 		"firewall": map[string]any{
 			"lan_to_wan":   "allow",
 			"wan_to_local": []string{"icmp"},
@@ -235,6 +330,34 @@ func (f Form) YAML() ([]byte, error) {
 		doc["ha"] = f.haBlock()
 	}
 	return yaml.Marshal(doc)
+}
+
+// yaml is one extra zone: a flat zone on its NIC, its own DHCP and DNS if asked, and the internet only if asked.
+func (z Zone) yaml() map[string]any {
+	toWAN := "deny"
+	if z.ToWAN {
+		toWAN = "allow"
+	}
+	toLocal := []string{"icmp"}
+	zone := map[string]any{
+		"name":    z.Name,
+		"match":   map[string]any{"mac": z.MAC},
+		"mode":    "flat",
+		"address": z.Address,
+		"to_wan":  toWAN,
+	}
+	if z.DHCP {
+		zone["dhcp"] = map[string]any{"enabled": true, "range": z.DHCPFrom + " - " + z.DHCPTo}
+		toLocal = append(toLocal, "dhcp")
+	} else {
+		zone["dhcp"] = map[string]any{"enabled": false}
+	}
+	zone["dns"] = map[string]any{"enabled": z.DNS}
+	if z.DNS {
+		toLocal = append(toLocal, "dns")
+	}
+	zone["to_local"] = toLocal
+	return zone
 }
 
 func (f Form) haBlock() map[string]any {

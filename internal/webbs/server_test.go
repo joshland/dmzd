@@ -9,23 +9,27 @@ import (
 	"testing"
 )
 
-// TestNew_LoopbackOnly_RWEB1: the server starts only on a loopback address (Q-API-2: reached through an SSH port forward).
-func TestNew_LoopbackOnly_RWEB1(t *testing.T) {
+// TestNew_ListenChoice_RWEB14: the server listens on loopback by default; any other address (an interface, or all of them) needs the
+// admin's network choice, and a host name is refused always.
+func TestNew_ListenChoice_RWEB14(t *testing.T) {
 	for _, tc := range []struct {
-		addr string
-		ok   bool
+		addr    string
+		network bool
+		ok      bool
 	}{
-		{"127.0.0.1:8444", true},
-		{"[::1]:8444", true},
-		{"0.0.0.0:8444", false},
-		{"192.168.1.1:8444", false},
-		{"[::]:8444", false},
-		{"fw.example.net:8444", false},
-		{"8444", false},
+		{"127.0.0.1:8444", false, true},
+		{"[::1]:8444", false, true},
+		{"0.0.0.0:8444", false, false},
+		{"0.0.0.0:8444", true, true},
+		{"[::]:8444", true, true},
+		{"192.168.1.1:8444", false, false},
+		{"192.168.1.1:8444", true, true},
+		{"fw.example.net:8444", true, false},
+		{"8444", true, false},
 	} {
-		_, err := New(Options{Listen: tc.addr, OutDir: t.TempDir(), StateDir: t.TempDir()})
+		_, err := New(Options{Listen: tc.addr, Network: tc.network, OutDir: t.TempDir(), StateDir: t.TempDir()})
 		if (err == nil) != tc.ok {
-			t.Errorf("%s: err=%v, want ok=%v", tc.addr, err, tc.ok)
+			t.Errorf("%s network=%v: err=%v, want ok=%v", tc.addr, tc.network, err, tc.ok)
 		}
 	}
 }
