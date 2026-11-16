@@ -39,9 +39,16 @@ The owner asked (2026-11-16) what is needed "to sign releases so I can install t
 
 Not decided.
 
+## Scope (owner, 2026-11-16)
+
+The owner needs this for every format, not only Arch: "I will eventually need to figure out how to setup these keys for arch, deb and rpm. It might be a waste of time, but I need to figure this out." Today no deb or rpm package is published (the other-distro jobs fail, docs/RELEASING.md), so the deb and rpm parts are for later: an apt repository needs a signed `Release` file (`signed-by=` in the source line), an rpm repository needs `gpgcheck=1` with a signed package or repodata, and each needs its own key or the same key in its own format.
+
+Interim (owner, 2026-11-16: "Checksum only for right now."): installs from a release file check `SHA256SUMS` first (docs/INSTALL.md, "Until the packages are signed").
+
 ## Actions
 
-- [ ] Owner: choose A, B or C (or A now and B later).
+- [ ] Owner: choose A, B or C (or A now and B later), and say whether the same key signs deb and rpm.
+- [ ] deb and rpm: when a package for either is published, add its signing (apt `Release.gpg`, rpm `--addsign`) to this record.
 - [ ] After 1.37.8 is published: install it on a clean Arch box with the steps of FORGEJO-SETUP.md section 8; record the result. Check that a `.sig` is served next to each package.
 - [ ] Print the registry fingerprint in the release notes (`packaging/ci/release.sh`): a change that needs a push.
 - [ ] If B: the owner's signing key, its fingerprint in the release notes, and a `SHA256SUMS.asc` attached by hand.

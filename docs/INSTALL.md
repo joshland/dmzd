@@ -10,6 +10,17 @@ Released builds are downloadable from the Firewallers organization (release atta
 
     git clone https://git.ashbyte.com/Firewallers/dmzd && cd dmzd/packaging/arch && makepkg -s      # or: packaging/build.sh arch (in a container)
 
+### Until the packages are signed: check the checksums first
+
+A release attaches the packages and `SHA256SUMS`, but not signatures yet (Q-PKG-6). `pacman -U <URL>` fetches a `.sig` file next to each package and fails when it is missing, so install from a downloaded file instead, after checking it:
+
+    curl -LO https://git.ashbyte.com/Firewallers/dmzd/releases/download/<tag>/SHA256SUMS
+    curl -LO https://git.ashbyte.com/Firewallers/dmzd/releases/download/<tag>/dmzd-tools-<version>-x86_64.pkg.tar.zst
+    sha256sum -c --ignore-missing SHA256SUMS      # every file you downloaded must say OK
+    sudo pacman -U ./dmzd-tools-<version>-x86_64.pkg.tar.zst
+
+The check only shows that the file matches the list on the same server; it is not a signature. Use it for testing until Q-PKG-6 is decided.
+
 ## 2. Install
 
     pacman -U dmzd-*.pkg.tar.zst dmzd-features-*.pkg.tar.zst
