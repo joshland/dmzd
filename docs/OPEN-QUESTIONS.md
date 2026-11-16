@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-16 | [Q-API-2](decision/Q-API-2.md) | A web configurator for bootstrap and first configuration: scope, and how it is reached before any config exists | Not decided: options A (extend the UI), B (one-shot LAN setup mode over the bootstrap steps, recommended), C, D |
 
 ## Work lists that are not decisions
 
@@ -27,6 +26,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-16 | [Q-API-2](decision/Q-API-2.md) | A web configurator for bootstrap and first configuration: scope, and how it is reached | Owner (pasted notes): `dmzd bootstrap web` on port 8444, regular user, first configuration only, one-time code typed by hand, writes gateway.yml to the local folder, runs validation. Open: where the server runs (box or workstation). |
 | 2026-11-15 | [Q-DHCP-3](decision/Q-DHCP-3.md) | Kea and the VIP | K2 (owner: "that is what we want to try"): a firewall rule maps udp 67 to the VIP onto the node's own address; Kea is unchanged. Scheduled for the **next release cycle**, not built. The `ip_nonlocal_bind` default (option A) is not changed by this answer and is to be confirmed when K2 is built. |
 | 2026-11-14 | [Q-DNS-10](decision/Q-DNS-10.md) | Lease throughput and lease-name lag under a DHCP storm: how does Kea tell the names daemon? | The Zig `kea-leaselink` hook of leaselinkd (branch `dmz-leased`) replaces the Go child, updated to dmzd's event API (owner: "if we're going to depend upon the hook, we need to integrate the zig hook into this"). Needs the source location. |
 | 2026-11-13 | [Q-DHCP-2](decision/Q-DHCP-2.md) | Remote (relayed) subnets: how does a DUT get a Kea subnet for a relay it has no interface on? | Option A: a schema 2 `lan[].dhcp.relay_subnets` key (owner: "q-dhcp-2: option a"). Built (1.36.0): R-DHCP-10 to R-DHCP-12, R-CFG-52, R-VAL-442; phase K runs the relayed storm (K9, not yet run on the rig). |

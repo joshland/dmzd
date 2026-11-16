@@ -1,9 +1,9 @@
 ---
 id: Q-API-2
 title: "A web configurator for bootstrap and first configuration: what does it cover, and how is it reached before any config exists?"
-status: open
+status: decided
 raised: 2026-11-16
-decided:
+decided: 2026-11-16
 decider: owner
 blocks: []
 spec: [docs/spec/api.md R-API-3, R-API-4, R-API-8, docs/spec/cli.md, docs/BOOTSTRAP.md]
@@ -39,10 +39,31 @@ The owner asked for "a web configurator for bootstrapping and initial configurat
 
 ## Decision
 
-Not decided.
+Owner (2026-11-16), verbatim (pasted notes, "Key stupid plans" as the owner wrote it):
+
+> - dmzd bootstrap web
+>   - starts a web-server on port 8444
+>   - provides basic outline of details
+>   - end-user may have the dmzd skill on their workstation (we'll plan on that being the case)
+>   - the web-bootstrap should kick out auth on the CLI, but it should be simple enough for an admin to type it in by hand
+>   - we need to provide the end user enough details to create a basic gateway.yml
+>   - the web-bootstrap should be run as a regular user, and it should write the proposed gateway.yml out to the local folder
+>   - the web-bootstrap should be able to run config validation
+
+What it means:
+
+- **Command and scope.** `dmzd bootstrap web` is a new subcommand. Its job is the first configuration: it outlines the details, helps the operator fill in enough of `gateway.yml` for a basic gateway, and writes the proposed file to the local folder. The host steps (`host check`, `adopt`, `takeover`, the secrets) stay with `dmzctl bootstrap` on the console. The web tool does not apply anything.
+- **Port.** 8444 (not the API's 8443 of R-API-8: a different service, so it needs its own rule if it is ever reachable from the LAN).
+- **Privilege.** Runs as a regular user, not root.
+- **Output.** Writes the proposed `gateway.yml` to the local folder.
+- **Validation.** The tool runs config validation on the draft.
+- **Auth.** A code printed on the CLI that the admin types into the page by hand. Simple, no account, no token store.
+- **Workstation.** The end user may have the dmzd skill on a workstation; we plan on that.
+
+Not decided (raised in the Actions below): where the web server runs. The notes say "run as a regular user" and "write the file to the local folder", which fits a box or a workstation equally well. The reach rule of option B (LAN only, closed on completion) is therefore not carried over until the owner says where the server listens.
 
 ## Actions
 
-- [ ] Owner chooses the option and the scope (the whole bootstrap or the configuration only).
-- [ ] Owner confirms the reach rule: LAN only, a one-time code on the console, closed on completion or timeout.
-- [ ] When decided: a spec requirement in `docs/spec/api.md` (or a new `setup` area) with the named tests, the alert or doctor rows if any, and the `docs/PLAN.md` entry.
+- [x] Scope and auth decided (2026-11-16): the configuration only, port 8444, regular user, a code typed by hand, writes the draft and validates it.
+- [ ] Owner: where the web server runs: on the box (as a regular user, LAN-reachable or localhost only) or on the operator's workstation (then it talks to the box over the existing `dmzctl --host` SSH path and writes the draft locally). Does the one-time code get printed on the box console in both cases?
+- [ ] When that is decided: a spec requirement in `docs/spec/cli.md` (or a `setup` area) with named tests, the port in the firewall rules if it is reachable, and the `docs/PLAN.md` entry.
