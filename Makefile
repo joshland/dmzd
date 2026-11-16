@@ -1,10 +1,16 @@
-.PHONY: build test check hook golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
+.PHONY: build test check hook webbs-wasm golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
 
 test:
 	go test -race ./...
+
+# The browser migrator of dmzd-webbs (R-WEB-16): the OPNsense migrator compiled to WebAssembly, and the Go runtime shim, embedded by internal/webbs.
+# Not in git; run before building dmzd-webbs for a release. Without them the import page says "not in this build".
+webbs-wasm:
+	GOOS=js GOARCH=wasm go build -ldflags='-s -w' -o internal/webbs/assets/migrate.wasm ./cmd/dmzd-migrate-wasm
+	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" internal/webbs/assets/wasm_exec.js
 
 check-provider:
 	cd terraform && go vet ./... && go test ./...

@@ -206,14 +206,15 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
 	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
 	mux.HandleFunc("POST /save", s.guard(s.postSave))
+	s.importRoutes(mux) // R-WEB-16
 	return s.headers(mux)
 }
 
-// headers: no framing, no script, no outside form targets; a page is never cached.
+// headers: no framing, scripts and the module only from this origin (R-WEB-16), no outside form targets; a page is never cached.
 func (s *Server) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin") // no-referrer makes a browser send Origin: null on a form post
 		h.Set("Cache-Control", "no-store")

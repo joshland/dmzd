@@ -2,7 +2,7 @@
 
 package webbs
 
-// The pages are plain HTML with no script (CSP default-src 'none'). Every value is escaped by html/template.
+// The pages are plain HTML; the only script is the import page's (R-WEB-16, CSP script-src 'self'). Every value is escaped by html/template.
 
 const pageHTML = `
 {{define "head"}}<!doctype html>
@@ -21,6 +21,24 @@ const pageHTML = `
 </body>
 </html>{{end}}
 
+{{define "import"}}{{template "head"}}
+<section>
+<h2>Import an OPNsense config</h2>
+{{if .HasModule}}
+<p>The export is converted <strong>in this browser</strong>. It is not uploaded: this server has no upload and never sees the file or the passwords in it.</p>
+<p><input type="file" id="export" accept=".xml,text/xml" aria-label="OPNsense config.xml"></p>
+<p id="status" class="mut"></p>
+<div id="macs"></div>
+<div id="result"></div>
+<script src="/assets/wasm_exec.js"></script>
+<script src="/assets/migrate.js"></script>
+{{else}}
+<p class="bad">This build of dmzd-webbs has no browser migrator. Use <code>dmzctl migrate opnsense --in config.xml --out DIR</code> on the admin machine.</p>
+{{end}}
+<p><a href="/">Back to the form</a></p>
+</section>
+{{template "foot"}}{{end}}
+
 {{define "login"}}{{template "head"}}
 <section>
 <h2>Enter the code</h2>
@@ -35,6 +53,7 @@ const pageHTML = `
 
 {{define "form"}}{{template "head"}}
 <section>
+<p class="mut">Coming from OPNsense? <a href="/import">Import its config</a> (converted in your browser, never uploaded).</p>
 <h2>Interfaces</h2>
 {{if .NICs}}
 <table class="nics"><thead><tr><th>Name</th><th>MAC</th><th>Link</th></tr></thead><tbody>

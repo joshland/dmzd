@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Drives headless Chromium over the DevTools protocol for the import page test (R-WEB-16):
+//   node import.mjs CHROMIUM URL COOKIE_NAME COOKIE_VALUE EXPORT_FILE
+// Opens URL/import, picks EXPORT_FILE, waits for the result and prints JSON: the status line, the gateway.yml text, every network request the
+// page made (method, url, whether it had a body) and the console errors. Needs node 22+ (global WebSocket and fetch).
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const [, , chromium, base, cookieName, cookieValue, exportFile] = process.argv;
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'webbs-e2e-'));
+const proc = spawn(chromium, ['--headless=new', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
+  { stdio: ['ignore', 'ignore', 'pipe'] });
+
+const wsURL = await new Promise((resolve, reject) => {
+  let buf = '';
+  proc.stderr.on('data', d => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) resolve(m[1]); });
+  proc.on('exit', () => reject(new Error('chromium exited: ' + buf.slice(-300))));
+  setTimeout(() => reject(new Error('chromium did not start')), 20000);
+});
+
+const ws = new WebSocket(wsURL);
+await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+let id = 0; const pending = new Map(); const events = [];
+ws.onmessage = ev => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) { const [res, rej] = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
+  else if (m.method) { events.push(m); }
+};
+const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
+  const i = ++id; pending.set(i, [res, rej]);
+  ws.send(JSON.stringify({ id: i, method, params, sessionId }));
+});
+
+const out = { status: '', yaml: '', requests: [], errors: [] };
+try {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  const S = (m, p) => send(m, p, sessionId);
+  await S('Network.enable'); await S('Page.enable'); await S('Runtime.enable'); await S('DOM.enable'); await S('Log.enable');
+  const u = new URL(base);
+  await S('Network.setCookie', { name: cookieName, value: cookieValue, domain: u.hostname, path: '/', httpOnly: true });
+  await S('Page.navigate', { url: base + '/import' });
+  const until = async (fn, what, ms = 30000) => {
+    const t0 = Date.now();
+    for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout: ' + what); await new Promise(r => setTimeout(r, 100)); }
+  };
+  const evalJS = async e => (await S('Runtime.evaluate', { expression: e, returnByValue: true })).result.value;
+  await until(() => evalJS("!!document.getElementById('export')"), 'the file input');
+  await until(() => evalJS("document.getElementById('status').textContent.indexOf('Choose') === 0"), 'the page script to start');
+  const el = await S('Runtime.evaluate', { expression: "document.getElementById('export')" });
+  await S('DOM.setFileInputFiles', { files: [path.resolve(exportFile)], objectId: el.result.objectId });
+  await until(() => evalJS("/mapped|\\.|error/i.test(document.getElementById('status').textContent) && document.getElementById('status').textContent.indexOf('Converting') < 0 && document.getElementById('status').textContent.indexOf('Choose') < 0"), 'the result');
+  out.status = await evalJS("document.getElementById('status').textContent");
+  out.yaml = (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) || '';
+  for (const e of events) {
+    if (e.method === 'Network.requestWillBeSent') out.requests.push({ method: e.params.request.method, url: e.params.request.url, body: !!e.params.request.hasPostData });
+    if (e.method === 'Runtime.exceptionThrown') out.errors.push(JSON.stringify(e.params.exceptionDetails.exception || e.params.exceptionDetails.text).slice(0, 300));
+    if (e.method === 'Log.entryAdded' && e.params.entry.level === 'error') out.errors.push(e.params.entry.text + ' ' + (e.params.entry.url || ''));
+  }
+} catch (err) {
+  out.fatal = String(err);
+  out.events = events.filter(e => /exception|Log\.entry|consoleAPI|loadingFailed|securityState/i.test(e.method)).slice(0, 12).map(e => JSON.stringify(e.params).slice(0, 400));
+}
+process.stdout.write(JSON.stringify(out));
+proc.kill('SIGKILL'); fs.rmSync(profile, { recursive: true, force: true });
+process.exit(0);

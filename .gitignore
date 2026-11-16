@@ -22,3 +22,7 @@ __pycache__/
 .zig-cache/
 zig-out/
 .zig-out-hook/
+
+# the browser migrator of dmzd-webbs, built by `make webbs-wasm` (R-WEB-16)
+/internal/webbs/assets/migrate.wasm
+/internal/webbs/assets/wasm_exec.js
