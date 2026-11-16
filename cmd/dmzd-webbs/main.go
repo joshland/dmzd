@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Command dmzd-webbs is the web bootstrap (Q-API-2): a browser form on the firewall box for the first gateway.yml. It is a separate
+// program, side-loaded next to dmzd; it changes no part of the core.
+//
+//	dmzd-webbs [--listen 127.0.0.1:8444] [--out DIR]   run as a regular user; prints a one-time code
+//	sudo dmzd-webbs install FILE [--replace]           install a validated draft as /etc/dmz/gateway.yml
+package main
+
+import (
+	"bufio"
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/version"
+	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
+)
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		fmt.Printf("dmzd-webbs %s\n", version.Version)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "install" {
+		os.Exit(install(os.Args[2:]))
+	}
+	os.Exit(serve(os.Args[1:]))
+}
+
+func serve(args []string) int {
+	fs := flag.NewFlagSet("dmzd-webbs", flag.ExitOnError)
+	listen := fs.String("listen", "127.0.0.1:8444", "address to listen on (loopback only)")
+	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
+	_ = fs.Parse(args)
+	if os.Geteuid() == 0 {
+		fmt.Fprintln(os.Stderr, "dmzd-webbs: run it as a regular user; the install step asks for sudo itself")
+		return 1
+	}
+	state, err := stateDir()
+	if err != nil {
+		return fail(err)
+	}
+	var srv *webbs.Server
+	srv, err = webbs.New(webbs.Options{
+		Listen:   *listen,
+		OutDir:   *out,
+		StateDir: state,
+		Ready: func(fp string) {
+			fmt.Printf("dmzd-webbs is listening on https://%s/\n", *listen)
+			fmt.Printf("  reach it from your workstation:  ssh -L 8444:%s %s\n", *listen, "<this box>")
+			fmt.Printf("  certificate SHA-256:             %s\n", fp)
+			fmt.Printf("  one-time code:                   %s\n", srv.Code())
+			fmt.Println("  the browser will warn about the certificate: compare its fingerprint with the one above.")
+		},
+	})
+	if err != nil {
+		return fail(err)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	saved, err := srv.Run(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Printf("\nSaved the draft: %s\n", saved.Path)
+	return offerInstall(saved.Path)
+}
+
+// stateDir is the regular user's config folder (the certificate and key), mode 0700.
+func stateDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "dmz-webbs"), nil
+}
+
+func offerInstall(path string) int {
+	in := bufio.NewReader(os.Stdin)
+	fmt.Printf("Install it as %s now? [y/N] ", webbs.Target)
+	if !yes(in) {
+		fmt.Printf("Not installed. Later: sudo dmzd-webbs install %s\n", path)
+		return 0
+	}
+	replace := false
+	if _, err := os.Stat(webbs.Target); err == nil {
+		fmt.Printf("%s exists. Replace it (the old file is kept in %s)? [y/N] ", webbs.Target, webbs.BackupDir)
+		replace = yes(in)
+		if !replace {
+			fmt.Println("Not installed.")
+			return 0
+		}
+	}
+	args := []string{"install", path}
+	if replace {
+		args = append(args, "--replace")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return fail(err)
+	}
+	cmd := exec.Command("sudo", append([]string{"--", self}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fail(fmt.Errorf("sudo install: %w", err))
+	}
+	fmt.Println("Installed. Next: dmzctl validate, then dmzctl bootstrap (docs/QUICKSTART.md).")
+	return 0
+}
+
+func yes(in *bufio.Reader) bool {
+	line, _ := in.ReadString('\n')
+	return strings.EqualFold(strings.TrimSpace(line), "y") || strings.EqualFold(strings.TrimSpace(line), "yes")
+}
+
+// install runs as root: it copies a validated draft to /etc/dmz/gateway.yml.
+func install(args []string) int {
+	fs := flag.NewFlagSet("dmzd-webbs install", flag.ExitOnError)
+	replace := fs.Bool("replace", false, "replace an existing gateway.yml (the old file is kept)")
+	_ = fs.Parse(args)
+	if fs.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: dmzd-webbs install FILE [--replace]")
+		return 2
+	}
+	if os.Geteuid() != 0 {
+		fmt.Fprintln(os.Stderr, "dmzd-webbs install: needs root; run: sudo dmzd-webbs install "+fs.Arg(0))
+		return 1
+	}
+	if err := webbs.Install(fs.Arg(0), webbs.Target, webbs.BackupDir, *replace, time.Now()); err != nil {
+		return fail(err)
+	}
+	fmt.Printf("installed %s\n", webbs.Target)
+	return 0
+}
+
+func fail(err error) int {
+	fmt.Fprintf(os.Stderr, "dmzd-webbs: %v\n", err)
+	return 1
+}

@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package webbs
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
+)
+
+// Options of the server.
+type Options struct {
+	Listen   string                   // host:port, loopback only (Q-API-2: 127.0.0.1:8444)
+	OutDir   string                   // the local folder the draft is written to
+	StateDir string                   // the certificate and key (mode 0600 for the key), created 0700
+	Idle     time.Duration            // the server stops after this long without a request (default 30 minutes)
+	Attempts int                      // wrong codes before the server stops (default 5)
+	Code     string                   // the one-time code; empty means a new random one
+	Ready    func(fingerprint string) // called once the listener is open, with the certificate's SHA-256
+}
+
+// Saved is what the server reports when the admin saves a valid draft.
+type Saved struct {
+	Path        string
+	Fingerprint string // SHA-256 of the certificate, for the admin to compare with the browser's warning
+}
+
+// Server is one web bootstrap run: one code, one session, one saved draft.
+type Server struct {
+	opt     Options
+	code    string
+	mu      sync.Mutex
+	failed  int
+	session string
+	saved   chan Saved
+	stop    chan error
+	last    time.Time
+	fp      string
+}
+
+const codeAlphabet = "abcdefghijkmnopqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
+
+// NewCode is a one-time code of eight characters.
+func NewCode() (string, error) {
+	out := make([]byte, 8)
+	max := big.NewInt(int64(len(codeAlphabet)))
+	for i := range out {
+		k, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		out[i] = codeAlphabet[k.Int64()]
+	}
+	return string(out), nil
+}
+
+// New checks the options and makes the server. The listener is not started until Run.
+func New(opt Options) (*Server, error) {
+	host, _, err := net.SplitHostPort(opt.Listen)
+	if err != nil {
+		return nil, fmt.Errorf("listen address %q: %w", opt.Listen, err)
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !ip.IsLoopback() {
+		return nil, fmt.Errorf("listen address %q: only a loopback address (127.0.0.1 or ::1) is allowed; reach the server with an SSH port forward", opt.Listen)
+	}
+	if opt.Idle == 0 {
+		opt.Idle = 30 * time.Minute
+	}
+	if opt.Attempts == 0 {
+		opt.Attempts = 5
+	}
+	s := &Server{opt: opt, code: opt.Code, saved: make(chan Saved, 1), stop: make(chan error, 1), last: time.Now()}
+	if s.code == "" {
+		if s.code, err = NewCode(); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// Code is the one-time code the admin types in the browser. The CLI prints it once.
+func (s *Server) Code() string { return s.code }
+
+// Fingerprint is the SHA-256 of the server's certificate, known after Run has started the listener.
+func (s *Server) Fingerprint() string { s.mu.Lock(); defer s.mu.Unlock(); return s.fp }
+
+// Run serves until the admin saves a valid draft (it returns Saved), the context ends, the idle time runs out, or too many codes
+// are wrong (an error).
+func (s *Server) Run(ctx context.Context) (Saved, error) {
+	if err := os.MkdirAll(s.opt.StateDir, 0o700); err != nil {
+		return Saved{}, err
+	}
+	cert, err := api.EnsureCert(filepath.Join(s.opt.StateDir, "cert.pem"), filepath.Join(s.opt.StateDir, "key.pem"), net.ParseIP("127.0.0.1"))
+	if err != nil {
+		return Saved{}, fmt.Errorf("certificate: %w", err)
+	}
+	if len(cert.Certificate) > 0 {
+		sum := sha256.Sum256(cert.Certificate[0])
+		s.mu.Lock()
+		s.fp = hex.EncodeToString(sum[:])
+		s.mu.Unlock()
+	}
+	ln, err := net.Listen("tcp", s.opt.Listen)
+	if err != nil {
+		return Saved{}, err
+	}
+	if s.opt.Ready != nil {
+		s.opt.Ready(s.Fingerprint())
+	}
+	srv := &http.Server{
+		Handler:           s.routes(),
+		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				s.halt(ctx.Err())
+				return
+			case <-t.C:
+				s.mu.Lock()
+				idle := time.Since(s.last) > s.opt.Idle
+				s.mu.Unlock()
+				if idle {
+					s.halt(errors.New("no request for " + s.opt.Idle.String() + ": stopped"))
+					return
+				}
+			}
+		}
+	}()
+	go func() { _ = srv.Serve(tls.NewListener(ln, srv.TLSConfig)) }()
+	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdown)
+	}()
+	select {
+	case sv := <-s.saved:
+		return sv, nil
+	case err := <-s.stop:
+		return Saved{}, err
+	}
+}
+
+// halt ends Run with an error; a second call is a no-op.
+func (s *Server) halt(err error) {
+	select {
+	case s.stop <- err:
+	default:
+	}
+}
+
+func (s *Server) touch() { s.mu.Lock(); s.last = time.Now(); s.mu.Unlock() }
+
+// authed reports whether the request carries the session cookie of a correct code.
+func (s *Server) authed(r *http.Request) bool {
+	c, err := r.Cookie("webbs")
+	if err != nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.session != "" && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.session)) == 1
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /login", s.getLogin)
+	mux.HandleFunc("POST /login", s.postLogin)
+	mux.HandleFunc("GET /style.css", s.style)
+	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
+	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
+	mux.HandleFunc("POST /save", s.guard(s.postSave))
+	return s.headers(mux)
+}
+
+// headers: no framing, no script, no outside form targets; a page is never cached.
+func (s *Server) headers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+		s.touch()
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.authed(r) {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if r.Method == http.MethodPost {
+			// a page from another site cannot post here: the cookie is SameSite=Strict, and a stated origin must be this server
+			if o := r.Header.Get("Origin"); o != "" && !strings.HasPrefix(o, "https://127.0.0.1:") && !strings.HasPrefix(o, "https://localhost:") {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
+var pages = template.Must(template.New("").Parse(pageHTML))
+
+func (s *Server) render(w http.ResponseWriter, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := pages.ExecuteTemplate(w, name, data); err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) style(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	_, _ = io.WriteString(w, styleCSS)
+}
+
+func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {
+	s.render(w, "login", map[string]any{"Failed": false})
+}
+
+func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	got := strings.ToLower(strings.TrimSpace(r.PostForm.Get("code")))
+	s.mu.Lock()
+	if s.session != "" {
+		// the code works once: a second login is refused until the server stops
+		s.mu.Unlock()
+		http.Error(w, "the code was already used; restart dmzd-webbs for a new one", http.StatusForbidden)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(got), []byte(s.code)) != 1 {
+		s.failed++
+		left := s.opt.Attempts - s.failed
+		if left <= 0 {
+			s.mu.Unlock()
+			s.halt(errors.New("too many wrong codes: stopped"))
+			http.Error(w, "stopped", http.StatusForbidden)
+			return
+		}
+		s.mu.Unlock()
+		s.render(w, "login", map[string]any{"Failed": true, "Left": left})
+		return
+	}
+	tok := make([]byte, 32)
+	_, _ = rand.Read(tok)
+	s.session = hex.EncodeToString(tok)
+	s.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: "webbs", Value: s.session, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// formFrom reads the admin's fields. Missing fields are empty strings: the form checks decide.
+func formFrom(r *http.Request) (Form, error) {
+	if err := r.ParseForm(); err != nil {
+		return Form{}, err
+	}
+	p := r.PostForm
+	f := Form{
+		Hostname: strings.TrimSpace(p.Get("hostname")), WANName: strings.TrimSpace(p.Get("wan_name")), WANMAC: strings.ToLower(strings.TrimSpace(p.Get("wan_mac"))),
+		WANAddress: strings.TrimSpace(p.Get("wan_address")), WANGateway: strings.TrimSpace(p.Get("wan_gateway")),
+		LANName: strings.TrimSpace(p.Get("lan_name")), LANMAC: strings.ToLower(strings.TrimSpace(p.Get("lan_mac"))),
+		LANAddress: strings.TrimSpace(p.Get("lan_address")), DHCP: p.Get("dhcp") == "on", DHCPFrom: strings.TrimSpace(p.Get("dhcp_from")),
+		DHCPTo: strings.TrimSpace(p.Get("dhcp_to")), LANDNS: p.Get("lan_dns") == "on",
+	}
+	f.WANDNS = append(f.WANDNS, strings.FieldsFunc(p.Get("wan_dns"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })...)
+	return f, nil
+}
+
+type view struct {
+	F        Form
+	YAML     string
+	Messages []string
+	Valid    bool
+	Saved    string
+}
+
+func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
+	s.render(w, "form", view{F: defaultForm()})
+}
+
+func defaultForm() Form {
+	return Form{WANName: "wan0", WANAddress: "dhcp", LANName: "lan0", LANAddress: "10.10.0.1/24", DHCPFrom: "10.10.0.100", DHCPTo: "10.10.0.253", LANDNS: true, DHCP: true}
+}
+
+func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
+	f, err := formFrom(r)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	b, msgs, err := Draft(f)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil})
+}
+
+func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
+	f, err := formFrom(r)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	b, msgs, err := Draft(f)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if len(msgs) > 0 || b == nil {
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs})
+		return
+	}
+	path := filepath.Join(s.opt.OutDir, "gateway.yml")
+	if err := writeNew(path, b); err != nil {
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}})
+		return
+	}
+	s.mu.Lock()
+	fp := s.fp
+	s.mu.Unlock()
+	select {
+	case s.saved <- Saved{Path: path, Fingerprint: fp}:
+	default:
+	}
+	s.render(w, "saved", view{Saved: path})
+}
+
+// writeNew writes the draft to the local folder. An existing file is replaced only after it is copied aside.
+func writeNew(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if old, err := os.ReadFile(path); err == nil {
+		if err := os.WriteFile(path+".previous", old, 0o600); err != nil {
+			return err
+		}
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".gateway.yml.tmp-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o640); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
