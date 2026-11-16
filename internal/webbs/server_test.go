@@ -63,6 +63,7 @@ func TestHeaders_RWEB3(t *testing.T) {
 		"Content-Security-Policy": "default-src 'none'",
 		"Cache-Control":           "no-store",
 		"X-Content-Type-Options":  "nosniff",
+		"Referrer-Policy":         "same-origin",
 	} {
 		if !strings.Contains(rec.Header().Get(k), want) {
 			t.Errorf("%s = %q, want %q", k, rec.Header().Get(k), want)

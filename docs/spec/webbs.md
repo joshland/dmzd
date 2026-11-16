@@ -15,7 +15,7 @@ refused, and a wrong code is counted; after the allowed number of wrong codes (5
 `HttpOnly` and `SameSite=Strict`; a page without it is redirected to the login.
 
 **R-WEB-3** (built; TestPost_RefusesOtherSites_RWEB3, TestHeaders_RWEB3) Every answer shall carry `Content-Security-Policy: default-src 'none'`
-(the pages have no script and no framing), `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. A post
+(the pages have no script and no framing), `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` (not `no-referrer`, which makes a browser send `Origin: null` on a form post). A post
 whose origin is not the host the request was sent to is refused (403); an https origin equal to the request's host is accepted whatever the address (loopback, a forwarded name, or a network address chosen under R-WEB-14).
 
 **R-WEB-4** (built; TestDraft_Standalone_RWEB4) The standalone form shall draft a `gateway.yml` (schema 2) that the core validator accepts. The form

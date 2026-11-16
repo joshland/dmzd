@@ -130,6 +130,9 @@ func TestPost_RefusesOtherSites_RWEB3(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Host = host
 		req.Header.Set("Origin", origin)
+		if origin == "null" {
+			req.Header.Set("Sec-Fetch-Site", "same-origin")
+		}
 		req.AddCookie(f.ck)
 		rec := httptest.NewRecorder()
 		f.h.ServeHTTP(rec, req)
@@ -145,6 +148,7 @@ func TestPost_RefusesOtherSites_RWEB3(t *testing.T) {
 		{"same host, forwarded name", "localhost:8444", "https://localhost:8444", http.StatusOK},
 		{"other address than the host", "10.77.5.75:8444", "https://127.0.0.1:8444", http.StatusForbidden},
 		{"plain http origin", "127.0.0.1:8444", "http://127.0.0.1:8444", http.StatusForbidden},
+		{"null origin from a same-origin form", "localhost:8444", "null", http.StatusOK},
 	} {
 		if got := post(tc.host, tc.origin); got != tc.want {
 			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)

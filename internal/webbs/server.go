@@ -215,7 +215,7 @@ func (s *Server) headers(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Referrer-Policy", "same-origin") // no-referrer makes a browser send Origin: null on a form post
 		h.Set("Cache-Control", "no-store")
 		s.touch()
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -232,7 +232,9 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 		if r.Method == http.MethodPost {
 			// a page from another site cannot post here: the cookie is SameSite=Strict, and a stated origin must be the host this request
 			// was sent to (whatever address the admin reached the server at: loopback, the forwarded name or a network address, R-WEB-3)
-			if o := r.Header.Get("Origin"); o != "" && !sameOrigin(o, r.Host) {
+			o := r.Header.Get("Origin")
+			nullOK := o == "null" && r.Header.Get("Sec-Fetch-Site") == "same-origin"
+			if o != "" && o != "null" && !sameOrigin(o, r.Host) || o == "null" && !nullOK {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
