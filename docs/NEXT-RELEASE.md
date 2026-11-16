@@ -23,18 +23,24 @@ The candidate `v1.37.7-rc1` becomes `v1.37.7` (no core change). Work outside the
 
 The `webbs` work is admin experience: it changes no rendered output and no core behaviour, and its requirements go in `docs/spec/cli.md`. The rest of this document is the core.
 
+## 1b. Branch feature/next-release (1.40.x), status 2026-11-16
+
+Owner: this branch has its own 20 pushes (0 used) and gets no CI before it is merged into master; version 1.40.x. Details: [summaries/2026-11-16-1550.md](summaries/2026-11-16-1550.md).
+Built and tested locally (not on a rig): report-18, report-07, features (R-AI-7), the webbs import in the browser (R-WEB-16), internal BGP (R-RTG-5 to R-RTG-7) and its OPNsense migration (R-RTG-9),
+chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/design/bird-routing.md) and R-RTG-8 (H2, the standby preference). K2 is **not built**: see Q-DHCP-4.
+
 ## 2. Decided, to build
 
 | Item | What | Proof |
 |---|---|---|
-| **K2** (Q-DHCP-3, owner 2026-11-15: "that is what we want to try ... scheduled for next release cycle") | An input-path firewall rule redirects udp dport 67 sent to the HA VIP onto the node's own address, so Kea stays on its own address and a role change restarts nothing. Spec (dhcp.md, firewall.md), a named test, goldens by the golden-change rules, R-DHCP-10 relay text. | Tests listed in docs/decision/Q-DHCP-3.md: render, the reply source (a relay must accept a reply from another address; dhcp-helper and, if possible, a real relay), K9 pointed at the VIP on both rigs, a role change in a relayed storm, no break of the input rules or the drop log. |
+| **K2, not buildable as decided: Q-DHCP-4 (2026-11-16)**. Original: (Q-DHCP-3, owner 2026-11-15: "that is what we want to try ... scheduled for next release cycle") | An input-path firewall rule redirects udp dport 67 sent to the HA VIP onto the node's own address, so Kea stays on its own address and a role change restarts nothing. Spec (dhcp.md, firewall.md), a named test, goldens by the golden-change rules, R-DHCP-10 relay text. | Tests listed in docs/decision/Q-DHCP-3.md: render, the reply source (a relay must accept a reply from another address; dhcp-helper and, if possible, a real relay), K9 pointed at the VIP on both rigs, a role change in a relayed storm, no break of the input rules or the drop log. |
 
 ## 3. Waiting for the owner (decide)
 
 1. ~~**Licence of the vendored Zig hook**~~ **Decided (Q-PKG-5, owner 2026-11-16): MIT.** The gate on the final public release is closed by that decision.
-2. **`ip_nonlocal_bind` default** (Q-DHCP-3 option A, owner chose it for HA): K2 removes Kea as the reason; confirm it is still wanted for other services. If yes it reverses R-HA-14, R-NET-7, R-SEC-17 (no decision record existed for the `= 0` rule: it was inherited) and changes every HA golden, the sysctl docs and the rig checks `B.N1.no-nonlocal` and `V6.nonlocal`.
+2. ~~**`ip_nonlocal_bind` default**~~ **Decided (owner, 2026-11-16): keep it** ("we will eventually use that"); the rest of this item is history. (Q-DHCP-3 option A, owner chose it for HA): K2 removes Kea as the reason; confirm it is still wanted for other services. If yes it reverses R-HA-14, R-NET-7, R-SEC-17 (no decision record existed for the `= 0` rule: it was inherited) and changes every HA golden, the sysctl docs and the rig checks `B.N1.no-nonlocal` and `V6.nonlocal`.
 3. **Kea lease sanity check as a product default.** Every restart after a subnet change warns once per leftover lease (16039 suppressed journald lines after a K storm, run 426; the rig now deletes the lease file per phase). Setting Kea's `sanity-checks.lease-checks` to delete leases outside every configured subnet would stop it in production too. Not changed.
-4. **Report-17 (Kea gives one address to two clients in a storm):** accept it as a rare storm-only effect, try `thread-pool-size` 2, or report it upstream (Kea 3.2.1-git). Single-threaded Kea is not an option (the HA hook then loses its partner: 449 duplicates, both nodes partner-down).
+4. **Report-17 (Kea gives one address to two clients in a storm):** owner 2026-11-16: a real Kea problem, seen elsewhere, worse with relays; accepted, and an upstream report is the next step (not reproduced off the rig: see the report). Earlier text: accept it as a rare storm-only effect, try `thread-pool-size` 2, or report it upstream (Kea 3.2.1-git). Single-threaded Kea is not an option (the HA hook then loses its partner: 449 duplicates, both nodes partner-down).
 5. **Other-distro packages:** put Zig into the build containers (the images then need it, docs/DEPS.md) or ship the hook-less exception packages (`DMZD_NO_HOOK=1`, `rpmbuild --without hook`; doctor then raises AL-DNSN-1 on a node with lease names). The owner's earlier note: "Maybe later. Not today."
 6. **Test thresholds measured near saturation:** K3 reload count (7 to 8 against 6 to 7), K2 DORA p99 (6 to 9 s against 5 s), K8 slack (20.2 to 20.5 s against 20). Tune on evidence or change the product; not changed.
 7. **pfSense support (owner, 2026-11-16: "pfsense - that is part of the next development cycle which wll affect dmzd, we have a file with plans for that").** Part of the next cycle and it changes dmzd itself, not only the admin experience. The owner's plans file is not in the repository yet; its content is to be added here. Until then: the migrator refuses a `<pfsense>` root (Q-MIG-3), and the owner's "option A" wording is still to be confirmed. Owner to supply the plans file path (or paste it) and a pfSense `config.xml` with secrets removed or faked, for the fixture.
@@ -45,8 +51,8 @@ The `webbs` work is admin experience: it changes no rendered output and no core 
 |---|---|---|
 | report-14 | **open again** (1.37.4, 1.37.5: rig-1 phase K apply after the mesh, cross-rig and failover runs fails with Kea's 60 s overlay wait, `restart kea` failed after 142 s; intermittent). Not seen on 1.37.7 runs 431 and 434, which proves nothing. | The apply failure diagnostics now print the drop-in, `wgha0`, `wg show` and the pin; the next failure shows what was in force. Likely a stale pin or a document-rendered drop-in while the overlay is not up. |
 | report-17 | open (decision 3.4) | See above; a bug report with evidence exists. |
-| report-18 | open: the second apply recreates `he-wan0` on a shared-WAN node that holds the lease (`internal/apply/links.go:134`, live local = the lease, plan `any`). | Test first (a live sit link with local = the WAN lease against a plan with local `any` is not drift), then fix; prove with phase P. |
-| report-07 | open (old): matched LAN zones 2..n are not in the expected-NIC list. | As in docs/REMEDIATION_PLAN.md. |
+| report-18 | **fixed on feature/next-release** (test first), rig proof pending (phase P). Was:  the second apply recreates `he-wan0` on a shared-WAN node that holds the lease (`internal/apply/links.go:134`, live local = the lease, plan `any`). | Test first (a live sit link with local = the WAN lease against a plan with local `any` is not drift), then fix; prove with phase P. |
+| report-07 | **fixed on feature/next-release** (R-LINK-4). | Rig phase D1. |
 | report-10, 11, 12, 13, 15 | fixed, **rig proof pending** | Run the blocks that show them (report-15 is exercised by every K run: the Zig hook runs). |
 | report-16 | fixed in 1.37.7; proof: K8 passes in runs 432 and 434. | None. |
 
