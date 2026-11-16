@@ -1,0 +1,3 @@
+{"Dhcp4": {"interfaces-config": {"interfaces": ["va"], "dhcp-socket-type": "udp"}, "lease-database": {"type": "memfile", "persist": false},
+ "subnet4": [{"id": 1, "subnet": "10.200.1.0/24", "pools": [{"pool": "10.200.1.100 - 10.200.1.200"}]}],
+ "loggers": [{"name": "kea-dhcp4", "output_options": [{"output": "stderr"}], "severity": "INFO"}]}}
