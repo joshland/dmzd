@@ -25,6 +25,17 @@ An address is leased to one client at a time (a REQUEST for an address another c
 - A smaller thread pool (2) to narrow the race window; not proven.
 - Report it upstream (Kea 3.2.1-git, `thread-pool-size 4`, memfile, HA hook, 200 clients/s); the packaged version is a git snapshot.
 
+## Owner's view (2026-11-16) and a local experiment
+
+Owner (2026-11-16), verbatim: "Kea failures on lease distribution seemsto be a real problem with kea particulary with the the dhcp helpers.  I have seen it elsewhere."
+So this is treated as an upstream Kea defect: accept it in dmzd, say so in the documentation, and report it upstream with a reproduction.
+
+**A local reproduction was tried and did not show it.** `tests/experiments/kea-dupes/run.sh THREADS COUNT RATE` (no root, no rig: unprivileged namespaces, real Kea 3.2.1, a dhcp-helper relay, a full
+DISCOVER/OFFER/REQUEST/ACK storm client) leased 13,500 addresses across three runs (1500 at 150/s with 4 and with 1 thread, 6000 at 1500/s with 4 threads, 6000 at 3000/s with 8 threads) with **zero
+duplicates** and no queue overflow. So plain multi-threaded Kea with a memfile and a relay is not enough; what the rig has and this does not is the **HA hook** (hot-standby, both nodes up, lease updates
+to the partner) and dmzd's own hook (`kea-leaselink`). Next step for an upstream report: the same storm against two Keas with the HA hook in two namespaces; if it shows the duplicates there, the report
+goes to Kea with that reproduction (an ISC-reportable case needs no dmzd code). Until then: accepted as a rare storm-only effect.
+
 ## Related decisions
 
 None yet. Reproduction: `phases: K` on either rig; the evidence is in K2.acked's text.
