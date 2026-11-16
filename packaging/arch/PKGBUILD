@@ -10,7 +10,7 @@
 # The version is taken from internal/version/version.go (CLAUDE.md, Versioning).
 
 pkgbase=dmzd
-pkgname=(dmzd-tools dmzd dmzd-features terraform-provider-dmz)
+pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs terraform-provider-dmz)
 pkgver=1.37.7
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
@@ -49,7 +49,7 @@ build() {
   export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
   local v; v=$(pkgver)
   mkdir -p "$srcdir/bin"
-  for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp; do
+  for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp dmzd-webbs; do
     [ -d "cmd/$p" ] || continue
     go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$v" -o "$srcdir/bin/$p" "./cmd/$p"
   done
@@ -122,6 +122,17 @@ package_dmzd-features() {
 }
 
 # The Terraform provider (terraform/): for the machine Terraform runs on, not for the firewall. Terraform finds it in its implied local mirror.
+# dmzd-webbs (Q-API-2, side-loaded into 1.37.7): the web bootstrap, a separate program. It imports the core as a library and changes
+# none of it. It is optional: a box without it has no web bootstrap and no listener for one.
+package_dmzd-webbs() {
+  pkgdesc='dmzd web bootstrap (dmzd-webbs): a browser form on the box for the first gateway.yml, optional'
+  optdepends=('sudo: the install step of dmzd-webbs runs as root through sudo')
+  cd "$srcdir/bin"
+  install -Dm755 dmzd-webbs "$pkgdir/usr/bin/dmzd-webbs"
+  cd "$(_root)"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
 package_terraform-provider-dmz() {
   pkgdesc='Terraform provider for dmzd: manages the gateway document through the management API'
   depends=()
