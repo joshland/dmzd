@@ -74,7 +74,12 @@ Still not decided: the address the server listens on. The box has no firewall ru
 
 - [x] Scope and auth decided (2026-11-16): the configuration only, port 8444, regular user, a code typed by hand, writes the draft and validates it.
 - [x] Where: on the proposed firewall box, as a regular user (owner, 2026-11-16).
-- [ ] Owner: the listen address. Recommended: `127.0.0.1:8444` with an SSH port forward (no firewall rule); the alternative is a LAN listener, which needs a rule and a reach decision like Q-API-1.
+- [x] Built as `dmzd-webbs` (2026-11-16, side-loaded beside 1.37.7, not in core): `internal/webbs`, `cmd/dmzd-webbs`. Listens on `127.0.0.1:8444` only (the recommendation below, as built; the owner has not confirmed it).
+- [ ] Owner: confirm the listen address. Recommended: `127.0.0.1:8444` with an SSH port forward (no firewall rule); the alternative is a LAN listener, which needs a rule and a reach decision like Q-API-1.
 - [ ] Certificate (owner, 2026-11-16: "Webbs will probably need to create a self-signed certificate for use on the web server"). Recommended: `webbs` reuses the generator of R-API-3 (`internal/api/listen.go`, `EnsureCert`: a self-signed ECDSA P-256 certificate, the key at mode 0600, written beside its path). Its path is in the user's own config directory, since `webbs` runs as a regular user. The CLI prints its SHA-256 fingerprint, and the admin compares it with the browser's warning before typing the code. Owner: confirm, or name another rule.
+- [x] Built: the self-signed certificate reuses `api.EnsureCert` (the same code as R-API-3, no change to it).
+- [x] Built: the sudo install (`dmzd-webbs install`, root only, validates first, keeps the replaced file in /var/lib/dmz/backup).
+- [ ] Not built: shared-ha and vip-ha shapes (the form is standalone only).
+- [ ] Not built: the spec requirement and its named tests in `docs/spec/`; the tests carry the placeholder id `RWEBBS1` until then.
 - [ ] Owner: the sudo install on the CLI, the topologies and the HA handover to `dmzctl bootstrap` follow the Decision above; confirm the listen address before the spec is written.
 - [ ] When that is decided: a spec requirement in `docs/spec/cli.md` (or a `setup` area) with named tests, the port in the firewall rules if it is reachable, and the `docs/PLAN.md` entry.

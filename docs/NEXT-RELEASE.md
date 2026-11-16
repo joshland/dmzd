@@ -15,7 +15,7 @@ Status words: **build** (decided, to be built), **decide** (waits for the owner)
 
 The candidate `v1.37.7-rc1` becomes `v1.37.7` (no core change). Work outside the core goes on a separate track, so it does not sit behind the release gates above:
 
-- **`webbs`** (`dmzd bootstrap web`, [Q-API-2](decision/Q-API-2.md)): the first configuration, a browser on the box at port 8444, a regular user, a self-signed certificate, the install offer with sudo on the CLI. Its listen address is still open.
+- **`dmzd-webbs`** ([Q-API-2](decision/Q-API-2.md)): built as a separate program and side-loaded into 1.37.7 (owner, 2026-11-16), not part of the core package. Standalone only so far; shared-ha and vip-ha, and the spec requirement, are still to come. Its listen address is still to be confirmed by the owner.
 - **Migration into `webbs`** ([Q-MIG-3](decision/Q-MIG-3.md)): the posted OPNsense backup. pfSense is no longer in this track (see section 3, item 7).
 
 The `webbs` work is admin experience: it changes no rendered output and no core behaviour, and its requirements go in `docs/spec/cli.md`. The rest of this document is the core.
