@@ -56,9 +56,16 @@ zone, take a NIC from this list by its MAC; the interface names in the draft are
 **R-WEB-13** (built; TestDraft_ExtraZones_RWEB13, TestDraft_HALinkOnItsOwnNIC_RWEB13, TestFlow_ExtraZone_RWEB13) The form shall take up to two extra LAN zones, each on a
 NIC of its own. The first LAN stays first in the `lan:` list (HA, VPN and bird refer to it). An extra zone is isolated by default: `to_wan: deny`, no
 DHCP, DNS or other service unless the admin asks, and its `to_local` lists only the services it has. The draft refuses a NIC used twice (WAN, LAN, HA link or a zone), a
-name used twice, a zone whose network overlaps another zone or the WAN, and a DHCP range outside its network. Gap: VLAN zones on a trunk, and declared bond and bridge
-links, are not in the form; they are added by hand to the draft.
+name used twice, a zone whose network overlaps another zone or the WAN, and a DHCP range outside its network. VLAN zones and bonds are R-WEB-15.
 
 **R-WEB-14** (built; TestNew_ListenChoice_RWEB14, TestChoose_ListenMenu_RWEB14) On the console the admin shall choose where the server listens, when no `--listen`
 is given: loopback first and the default, then all interfaces (0.0.0.0, with a warning that the WAN is reached too if it has an address), then each IPv4 address
 of each NIC, labelled with its name, MAC and link presence. A choice other than loopback is a network choice (`Network`). The one-time code and the session rules of R-WEB-2 apply on every choice.
+
+**R-WEB-15** (built, gap; TestDraft_WANBond_RWEB15, TestDraft_LANBondAndVLANs_RWEB15, TestDraft_VLANsOnTheLANNIC_RWEB15, TestFlow_BondAndVLAN_RWEB15) For host-level
+redundancy and VLANs the form shall offer: a second NIC on the WAN or on the LAN, which makes that side an `active-backup` bond of the two NICs (miimon 100, the first
+NIC primary); a VLAN id on the LAN, which puts the primary LAN on a VLAN link of one trunk (the LAN NIC, or the LAN bond); and an extra zone on a VLAN of that trunk
+instead of a NIC of its own (a VLAN zone needs the LAN's VLAN id too). A plain draft declares no link. The draft refuses a VLAN id used twice, a VLAN outside 1 to 4094, a
+zone with both a NIC and a VLAN, and a NIC used twice. The bond mode is `active-backup` only: LACP and balance modes need switch configuration and are not offered.
+Gap: no bridge is offered, and nothing has been run on hardware: the tests check the draft against the core validator and the rendered `.netdev` and `.network` text. The
+owner has no VLAN or bond test hardware yet (2026-11-16); a rig block is the proof when there is one.
