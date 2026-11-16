@@ -16,9 +16,9 @@ Status words: **build** (decided, to be built), **decide** (waits for the owner)
 The candidate `v1.37.7-rc1` becomes `v1.37.7` (no core change). Work outside the core goes on a separate track, so it does not sit behind the release gates above:
 
 - **`webbs`** (`dmzd bootstrap web`, [Q-API-2](decision/Q-API-2.md)): the first configuration, a browser on the box at port 8444, a regular user, a self-signed certificate, the install offer with sudo on the CLI. Its listen address is still open.
-- **Migration into `webbs`** ([Q-MIG-3](decision/Q-MIG-3.md)): a posted OPNsense or pfSense backup, and pfSense in the migrator. The owner wants pfSense in the next release; which option (A, B or C of Q-MIG-3) is still open.
+- **Migration into `webbs`** ([Q-MIG-3](decision/Q-MIG-3.md)): the posted OPNsense backup. pfSense is no longer in this track (see section 3, item 7).
 
-Both are admin experience: they change no rendered output and no core behaviour, and their requirements go in `docs/spec/cli.md` and `docs/spec/migrate.md`. The rest of this document is the core.
+The `webbs` work is admin experience: it changes no rendered output and no core behaviour, and its requirements go in `docs/spec/cli.md`. The rest of this document is the core.
 
 ## 2. Decided, to build
 
@@ -34,6 +34,7 @@ Both are admin experience: they change no rendered output and no core behaviour,
 4. **Report-17 (Kea gives one address to two clients in a storm):** accept it as a rare storm-only effect, try `thread-pool-size` 2, or report it upstream (Kea 3.2.1-git). Single-threaded Kea is not an option (the HA hook then loses its partner: 449 duplicates, both nodes partner-down).
 5. **Other-distro packages:** put Zig into the build containers (the images then need it, docs/DEPS.md) or ship the hook-less exception packages (`DMZD_NO_HOOK=1`, `rpmbuild --without hook`; doctor then raises AL-DNSN-1 on a node with lease names). The owner's earlier note: "Maybe later. Not today."
 6. **Test thresholds measured near saturation:** K3 reload count (7 to 8 against 6 to 7), K2 DORA p99 (6 to 9 s against 5 s), K8 slack (20.2 to 20.5 s against 20). Tune on evidence or change the product; not changed.
+7. **pfSense support (owner, 2026-11-16: "pfsense - that is part of the next development cycle which wll affect dmzd, we have a file with plans for that").** Part of the next cycle and it changes dmzd itself, not only the admin experience. The owner's plans file is not in the repository yet; its content is to be added here. Until then: the migrator refuses a `<pfsense>` root (Q-MIG-3), and the owner's "option A" wording is still to be confirmed. Owner to supply the plans file path (or paste it) and a pfSense `config.xml` with secrets removed or faked, for the fixture.
 
 ## 4. Defects (fix and prove)
 
