@@ -169,7 +169,12 @@ def m_ha(ctx):
     note = {True: " (converged)", False: " (not converged: " + " | ".join(why.splitlines()[1:])[:200] + ")", None: ""}[ok]
     t.rec("M.ha.state", "PASS" if st == want else "FAIL", f"{n} is {st} (want {want}){note}")
     if n == "sa-a":
-        rc, out = L.sh("ip -4 -br addr show wan0")
+        end = time.time() + 45       # the shared-WAN pivot makes wan0 and takes the lease a few seconds after MASTER (as F/G's vip check, run 388; P run 420)
+        while True:
+            rc, out = L.sh("ip -4 -br addr show wan0")
+            if "10.77.9.170" in out or time.time() >= end:
+                break
+            time.sleep(2)
         t.rec("M.sa.lease", "PASS" if "10.77.9.170" in out else "FAIL", f"sa-a holds the lease 10.77.9.170 on wan0: {out.strip()[:120]}")
 
 

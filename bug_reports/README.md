@@ -30,3 +30,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-15](report-15.md) | Kea refuses to load the lease hook from /usr/lib/dmz (run_script only allows /usr/share/kea/scripts) | fixed in 1.37.2 (rig proof pending) |
 | [report-16](report-16.md) | Lease names stay in the table minutes after their lease expired (the first ~230 names of a storm) | fixed in 1.37.7 (rig proof pending: K8) |
 | [report-17](report-17.md) | Kea hands one address to two clients in a busy storm (multi-threaded allocation on one node) | open |
+| [report-18](report-18.md) | The second apply recreates the HE tunnel on a shared-WAN node that holds the lease | open |
