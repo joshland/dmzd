@@ -235,6 +235,8 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 			o := r.Header.Get("Origin")
 			nullOK := o == "null" && r.Header.Get("Sec-Fetch-Site") == "same-origin"
 			if o != "" && o != "null" && !sameOrigin(o, r.Host) || o == "null" && !nullOK {
+				// the console says what the browser sent, so a refusal can be read without the browser's developer tools (no secret is logged)
+				fmt.Fprintf(os.Stderr, "dmzd-webbs: refused %s %s: origin=%q host=%q sec-fetch-site=%q\n", r.Method, r.URL.Path, o, r.Host, r.Header.Get("Sec-Fetch-Site"))
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
