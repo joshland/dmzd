@@ -1,0 +1,54 @@
+---
+id: Q-DHCP-4
+title: "K2 (DNAT of the VIP) does not work with Kea's raw sockets: what now?"
+status: open
+raised: 2026-11-16
+decided:
+decider: owner
+blocks: []
+spec: [docs/spec/dhcp.md R-DHCP-10, docs/spec/firewall.md]
+related: [Q-DHCP-3, Q-HA-14]
+superseded_by:
+---
+
+# Q-DHCP-4: K2 (DNAT of the VIP) does not work with Kea's raw sockets: what now?
+
+## Question
+
+Q-DHCP-3 (owner, 2026-11-15) chose K2 for the next cycle: "an input-path firewall rule redirects udp dport 67 sent to the HA VIP onto the node's own address ... No Kea change". Before building it, the idea was tried on the dev box with real programs. **The idea as written does not work with the Kea configuration dmzd renders, and the variant that does work has costs.** Which way should it go?
+
+## Evidence (reproducible: `tests/experiments/k2/run.sh SOCKET SERVER [K2]`, about 15 s a run, no root, no rig)
+
+Real `kea-dhcp4` 3.2.1 on the node, real `dhcp-helper` as the relay, a client behind the relay, an iptables DNAT standing in for the nft rule (`nft_nat` cannot be loaded in an unprivileged namespace here; `xt_nat` can; the mechanism is the same). The VIP is added **after** Kea started, as keepalived does.
+
+| Kea socket | relay points at | DNAT | Result |
+|---|---|---|---|
+| raw (what dmzd renders) | the node's address | no | OFFER (the K9 baseline) |
+| raw | the VIP | no | **nothing**: reproduces rig run 375 |
+| raw | the VIP | **yes** | **nothing**: the DNAT fires (counter 1) but Kea never answers |
+| udp | the VIP | yes | OFFER, but the reply to the relay comes **from the node's address**, not the VIP |
+
+Why: Kea's raw socket is an `AF_PACKET` socket, which sees the frame before netfilter rewrites it (the destination is still the VIP, which Kea does not own). A `udp` socket sits behind netfilter and sees the rewritten packet. And Kea answers to `giaddr`, not to the address the packet came from, so the conntrack entry of the DNAT does not match the reply and the source is not turned back into the VIP (`dhcp-helper` accepted that reply; a stricter relay may not).
+
+A second finding, **not conclusive** (one toy client in a namespace): with `dhcp-socket-type: udp` Kea did not answer a *direct* broadcast DISCOVER at all in the same environment. Raw sockets exist so that clients without an address are served; changing the socket type for every zone could break them. Only a rig run with real clients can tell.
+
+## Options
+
+- **A: K3 as built, and no K2.** Relays point at both nodes' own addresses (what K9 proves); `ip_nonlocal_bind` stays for the other services (decided 2026-11-16). Nothing changes in the product; R-DHCP-10 keeps its sentence about the VIP. The cost: a relay that can name one server only must be given one node's address.
+- **B: K2 with `dhcp-socket-type: udp` on HA pairs only.** Builds the DNAT rule and the Kea setting. Needs a rig proof that direct clients (DHCP broadcast, renewals, a client with no address) are still served, and the reply-source caveat accepted. The cost: a change to the Kea golden of every HA example and a risk to direct clients.
+- **C: Kea keeps raw sockets and listens on the VIP when it is present (K1: `re-detect` and a reconfigure on a role change).** No process restart, but the sockets reopen on every change and the hook must run each time. Not tested.
+- **D: both, per zone: a key such as `lan[].dhcp.relay_via_vip: true` that turns B on for that zone only.** Direct clients keep raw sockets everywhere else.
+
+## Recommendation
+
+**A now**, and keep B as an opt-in (D) only if the owner has a relay that can name one server. The local result shows K2 is not a free change, and the rig is the only place that can say whether direct clients survive `udp` sockets.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] Owner picks A, B, C or D.
+- [ ] If A: update Q-DHCP-3 (K2 not built, with this record as the reason) and NEXT-RELEASE section 2.
+- [ ] If B, C or D: spec R-DHCP-10 and R-FW, a named test, the goldens by the golden-change rules, and rig blocks for direct clients and a role change in a relayed storm.
