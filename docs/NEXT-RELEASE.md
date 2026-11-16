@@ -18,6 +18,8 @@ The candidate `v1.37.7-rc1` becomes `v1.37.7` (no core change). Work outside the
 - **`dmzd-webbs`** ([Q-API-2](decision/Q-API-2.md)): built as a separate program and side-loaded into 1.37.7 (owner, 2026-11-16), not part of the core package. Standalone only so far; shared-ha and vip-ha, and the spec requirement, are still to come. Its listen address is still to be confirmed by the owner.
 - **Migration into `webbs`** ([Q-MIG-3](decision/Q-MIG-3.md)): the posted OPNsense backup. pfSense is no longer in this track (see section 3, item 7).
 
+- **Credentials stay in the browser** (owner, 2026-11-16, for the migration upload of [Q-MIG-3](decision/Q-MIG-3.md)): the `webbs` page strips every credential and certificate from an OPNsense or pfSense export before anything is sent to the server. That covers the user password hashes, the CARP, sync and broker passwords, the VPN keys and pre-shared keys, the certificates and their private keys, the SNMP and API secrets, and the `*_file` references. Only the stripped document leaves the browser. The server keeps its own strip (R-MIG-2) as a second guard, so the rule holds even when the browser step is skipped. Open: the page has no script today (CSP `default-src 'none'`), so this needs a script file and a `script-src 'self'` line in the policy; the stripping and the policy change need a named test each.
+
 The `webbs` work is admin experience: it changes no rendered output and no core behaviour, and its requirements go in `docs/spec/cli.md`. The rest of this document is the core.
 
 ## 2. Decided, to build
