@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-16 | [Q-API-2](decision/Q-API-2.md) | A web configurator for bootstrap and first configuration: scope, and how it is reached before any config exists | Not decided: options A (extend the UI), B (one-shot LAN setup mode over the bootstrap steps, recommended), C, D |
 
 ## Work lists that are not decisions
 
