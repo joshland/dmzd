@@ -230,8 +230,9 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if r.Method == http.MethodPost {
-			// a page from another site cannot post here: the cookie is SameSite=Strict, and a stated origin must be this server
-			if o := r.Header.Get("Origin"); o != "" && !strings.HasPrefix(o, "https://127.0.0.1:") && !strings.HasPrefix(o, "https://localhost:") {
+			// a page from another site cannot post here: the cookie is SameSite=Strict, and a stated origin must be the host this request
+			// was sent to (whatever address the admin reached the server at: loopback, the forwarded name or a network address, R-WEB-3)
+			if o := r.Header.Get("Origin"); o != "" && !sameOrigin(o, r.Host) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
@@ -244,6 +245,15 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 type nicArgs0 struct {
 	NICs []NIC
 	Cur  string
+}
+
+// sameOrigin: the origin's scheme is https and its host:port is the host the request was sent to.
+func sameOrigin(origin, host string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, host)
 }
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{

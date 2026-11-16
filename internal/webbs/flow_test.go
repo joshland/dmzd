@@ -120,16 +120,35 @@ func TestLogin_StopsAfterWrongCodes_RWEB2(t *testing.T) {
 	}
 }
 
-// TestPost_RefusesOtherSites_RWEB3: a post stating another origin is refused, even with a session.
+// TestPost_RefusesOtherSites_RWEB3: a post whose origin is not the host it was sent to is refused (403), even with a session; an
+// origin equal to the request's host is accepted whatever the address (loopback, a forwarded name, a network address).
 func TestPost_RefusesOtherSites_RWEB3(t *testing.T) {
 	f := newFlow(t, 5)
 	f.login("testcode")
-	rec := f.do(http.MethodPost, "/draft", formValues(standalone()), map[string]string{"Origin": "https://evil.example"})
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("foreign origin: %d", rec.Code)
+	post := func(host, origin string) int {
+		req := httptest.NewRequest(http.MethodPost, "/draft", strings.NewReader(formValues(standalone()).Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Host = host
+		req.Header.Set("Origin", origin)
+		req.AddCookie(f.ck)
+		rec := httptest.NewRecorder()
+		f.h.ServeHTTP(rec, req)
+		return rec.Code
 	}
-	if rec := f.do(http.MethodPost, "/draft", formValues(standalone()), map[string]string{"Origin": "https://127.0.0.1:8444"}); rec.Code != http.StatusOK {
-		t.Fatalf("own origin: %d", rec.Code)
+	for _, tc := range []struct {
+		name, host, origin string
+		want               int
+	}{
+		{"another site", "127.0.0.1:8444", "https://evil.example", http.StatusForbidden},
+		{"same host, loopback", "127.0.0.1:8444", "https://127.0.0.1:8444", http.StatusOK},
+		{"same host, LAN address", "10.77.5.75:8444", "https://10.77.5.75:8444", http.StatusOK},
+		{"same host, forwarded name", "localhost:8444", "https://localhost:8444", http.StatusOK},
+		{"other address than the host", "10.77.5.75:8444", "https://127.0.0.1:8444", http.StatusForbidden},
+		{"plain http origin", "127.0.0.1:8444", "http://127.0.0.1:8444", http.StatusForbidden},
+	} {
+		if got := post(tc.host, tc.origin); got != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
+		}
 	}
 }
 
