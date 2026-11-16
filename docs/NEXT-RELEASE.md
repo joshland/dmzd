@@ -1,0 +1,76 @@
+# Next release cycle
+
+Written 2026-11-16, after the release candidate `v1.37.7-rc1` (commit `0f5527b`, a draft on Forgejo). Everything that was open when the candidate was cut is listed here so the next cycle starts from one place. Work is started by the owner ("once I am ready, we will begin there"); nothing below is started.
+Status words: **build** (decided, to be built), **decide** (waits for the owner), **fix** (a defect, report in `bug_reports/`), **prove** (built, needs a rig run), **run** (a test not yet run), **housekeeping**.
+
+## 1. Where the candidate stands
+
+- Tag `v1.37.7-rc1`; the `release` workflow built a draft with the Arch packages (`dmzd`, `dmzd-tools`, `dmzd-features`, `terraform-provider-dmz`), the static tarballs (amd64, arm64) and `SHA256SUMS`. Not published until the owner presses Publish.
+- The four other-distro package jobs (Debian, Ubuntu, Fedora, CentOS) failed: the build containers have no `zig` and the packaging refuses a build without the Kea hook (section 5).
+- Rig proof on this build: R both rigs (109/0, 137/0), W/L 461/0, B C D V 526/0, N 179/0 and 228/0, K both rigs clean (K8 fixed by 1.37.7), F/G 244/0, mesh M 137/0, cross-rig X 142/0, single-node lane 90/0 (the last four on 1.37.6). CI on `0f5527b`: green except `netns`, which is allowed to fail.
+- To promote: tag `v1.37.7` on the same commit once the items marked **gate** below are done (docs/RELEASING.md).
+- **Push budget: 35 of 40 used.** Five pushes are left for the whole next cycle: batch work into whole milestones, no diagnostic pushes (this cycle spent about a third of its pushes on harness probes that a local run could not have shown).
+
+## 2. Decided, to build
+
+| Item | What | Proof |
+|---|---|---|
+| **K2** (Q-DHCP-3, owner 2026-11-15: "that is what we want to try ... scheduled for next release cycle") | An input-path firewall rule redirects udp dport 67 sent to the HA VIP onto the node's own address, so Kea stays on its own address and a role change restarts nothing. Spec (dhcp.md, firewall.md), a named test, goldens by the golden-change rules, R-DHCP-10 relay text. | Tests listed in docs/decision/Q-DHCP-3.md: render, the reply source (a relay must accept a reply from another address; dhcp-helper and, if possible, a real relay), K9 pointed at the VIP on both rigs, a role change in a relayed storm, no break of the input rules or the drop log. |
+
+## 3. Waiting for the owner (decide)
+
+1. **Licence of the vendored Zig hook** (`hook/kea-leaselink/`): leaselinkd declares MIT in its PKGBUILD and has no LICENSE or SPDX headers; the vendored files carry GPL-2.0-only. Needs the owner's confirmation. **Gate for a public final release.**
+2. **`ip_nonlocal_bind` default** (Q-DHCP-3 option A, owner chose it for HA): K2 removes Kea as the reason; confirm it is still wanted for other services. If yes it reverses R-HA-14, R-NET-7, R-SEC-17 (no decision record existed for the `= 0` rule: it was inherited) and changes every HA golden, the sysctl docs and the rig checks `B.N1.no-nonlocal` and `V6.nonlocal`.
+3. **Kea lease sanity check as a product default.** Every restart after a subnet change warns once per leftover lease (16039 suppressed journald lines after a K storm, run 426; the rig now deletes the lease file per phase). Setting Kea's `sanity-checks.lease-checks` to delete leases outside every configured subnet would stop it in production too. Not changed.
+4. **Report-17 (Kea gives one address to two clients in a storm):** accept it as a rare storm-only effect, try `thread-pool-size` 2, or report it upstream (Kea 3.2.1-git). Single-threaded Kea is not an option (the HA hook then loses its partner: 449 duplicates, both nodes partner-down).
+5. **Other-distro packages:** put Zig into the build containers (the images then need it, docs/DEPS.md) or ship the hook-less exception packages (`DMZD_NO_HOOK=1`, `rpmbuild --without hook`; doctor then raises AL-DNSN-1 on a node with lease names). The owner's earlier note: "Maybe later. Not today."
+6. **Test thresholds measured near saturation:** K3 reload count (7 to 8 against 6 to 7), K2 DORA p99 (6 to 9 s against 5 s), K8 slack (20.2 to 20.5 s against 20). Tune on evidence or change the product; not changed.
+
+## 4. Defects (fix and prove)
+
+| Report | State | Next step |
+|---|---|---|
+| report-14 | **open again** (1.37.4, 1.37.5: rig-1 phase K apply after the mesh, cross-rig and failover runs fails with Kea's 60 s overlay wait, `restart kea` failed after 142 s; intermittent). Not seen on 1.37.7 runs 431 and 434, which proves nothing. | The apply failure diagnostics now print the drop-in, `wgha0`, `wg show` and the pin; the next failure shows what was in force. Likely a stale pin or a document-rendered drop-in while the overlay is not up. |
+| report-17 | open (decision 3.4) | See above; a bug report with evidence exists. |
+| report-18 | open: the second apply recreates `he-wan0` on a shared-WAN node that holds the lease (`internal/apply/links.go:134`, live local = the lease, plan `any`). | Test first (a live sit link with local = the WAN lease against a plan with local `any` is not drift), then fix; prove with phase P. |
+| report-07 | open (old): matched LAN zones 2..n are not in the expected-NIC list. | As in docs/REMEDIATION_PLAN.md. |
+| report-10, 11, 12, 13, 15 | fixed, **rig proof pending** | Run the blocks that show them (report-15 is exercised by every K run: the Zig hook runs). |
+| report-16 | fixed in 1.37.7; proof: K8 passes in runs 432 and 434. | None. |
+
+Also open, not yet reports: the **N7 snat flake** on cli2/hostc (unexplained), the **W SW1.C2** flake, and `K3.kea-log`'s "info" lines print the words ERROR and failed, so a naive grep counts them as failures (change the wording).
+
+## 5. Packaging and release process
+
+- Other-distro package build and test in containers on the Forgejo docker CI host (Debian, Ubuntu, Fedora, CentOS), with the Zig decision in 3.5. The release workflow already builds them; they fail on `zig not found`.
+- The release tarballs (`packaging/ci/build-binaries.sh`) lack the hook (docs/DEPS.md).
+- Registry fill after Publish (`publish`) has not run; read its job summary after the first publish.
+
+## 6. Tests not yet run (run)
+
+Each needs the owner's announcement first (CLAUDE.md), and the soak is last.
+
+1. **Phase Z** (cold boots and reboots), `phases: Z; he: off` on both rigs, about 45 to 50 min each, then **stage 4** (phase E, the hostb reboot).
+2. **Torture options** (phase S) and the **soak** (120 min), recorded in `docs/soak/` and a summary (`tools/soak_report.py`, `tools/timing_report.py --loki`). **Gate for the final release.**
+3. **Perf P/Q** once report-18 is fixed (`P.M.C2` fails today; `M.sa.lease` was a harness race, fixed).
+4. N13 (the Kea gate R-HA-33, opt-in) is still unproven; the doctor MTU rig block (R-DOC-6) and the shaping rig blocks (F-1) were never written.
+5. A full green pass on one build across vip-ha, shared-ha and single (the last four stages above ran on 1.37.6).
+
+## 7. Remaining remediation (unchanged, docs/REMEDIATION_PLAN.md)
+
+F-2, A-5 (v1 to v2 pre-pass), the guard socket API, F-4, F-6 to F-13, shaping rig blocks, doctor MTU rig block R-DOC-6.
+
+## 8. Housekeeping
+
+- Remove the stale agent worktrees under `.claude/worktrees/` (about 40 directories) once nothing depends on them.
+- The rig experiments `k.vipexp` (Kea on the VIP) and `k.st` (Kea single-threaded) stay in `tests/rig/suite_k.py`, off by default; delete them when K2 is built and report-17 is decided.
+- The rig run scripts (`rigrun.sh`, the chain scripts) live in a session scratchpad; the useful one (a `rigrun.sh` whose wait loop survives Forgejo API timeouts and a counter that does not match `ERROR` inside passing lines) belongs in `tools/`.
+- CI `netns` job: red, allowed to fail (the runner refuses `unshare -Urnm`).
+- Dev summary due about every 4 h of active work (last: `docs/summaries/2026-11-15-0645.md`).
+
+## 9. Suggested order
+
+1. Owner answers: hook licence (3.1), then 3.2 to 3.6. Nothing else blocks on the rest.
+2. Build K2 with its tests and goldens; fix report-18; diagnose report-14 on the next failure.
+3. One full pass on the new build (R, B C D V, W L, N, M, X, F/G, single lane, K, P/Q): batch pushes.
+4. Announce and run Z, stage 4, the torture options, then the soak.
+5. Tag `v1.37.8-rc1` (or `v1.38.0-rc1` for K2), then the final tag.

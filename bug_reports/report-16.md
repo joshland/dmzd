@@ -1,6 +1,6 @@
 # report-16: lease names stay in the table minutes after their lease expired (the first ~230 names of a storm)
 
-- **Status:** fixed in 1.37.7 (rig proof pending: K8)
+- **Status:** fixed in 1.37.7 (rig proof: K8 passes in runs 432 and 434)
 - **Found:** 2026-11-15, rig phase K, K8 (runs 399, 402, 413: rig-sa hosta and hostb 231 names, rig-1 hosta 109 names)
 - **Area:** dnsnames (daemon), K8
 - **Requirements:** R-DNSN-2 (rule 2: a dynamic record lives until its expiry has passed, on this node's clock), R-DNSN-4

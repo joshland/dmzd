@@ -304,3 +304,7 @@ Not proved: the shared-WAN pivot fix (faeb2da, local), Kea gate hold/release (N1
 Owner: "We will have to make package build and testing for other linuxes using docker. There is a docker ci host for forgejo. We won't run the full regression today. Maybe later. Not today."
 
 Scope for later: build the packages (Debian, Ubuntu, Fedora, CentOS; the Arch one is built in CI already) in containers on the Forgejo docker CI host, and test them there; the images need `zig` (or the packaging opt-out for the Zig hook: Debian `DMZD_NO_HOOK=1`, RPM `--without hook`, see docs/DEPS.md and Q-DNS-10); release tarballs (`packaging/ci/build-binaries.sh`) lack the hook. Not today: no distribution regression is run until the owner schedules it.
+
+## Open items, 2026-11-16
+
+The open items after the release candidate `v1.37.7-rc1` are in [NEXT-RELEASE.md](NEXT-RELEASE.md).
