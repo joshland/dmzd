@@ -37,11 +37,10 @@ that is a declared link is matched by `Name=<link name>`. A member NIC matched i
 **R-LINK-3** (built; golden gateway-bond-bridge) A declared `ethernet` link with `mtu` shall carry `MTUBytes=<mtu>` as the last line of its `.link` `[Link]`
 section. Bond, bridge and VLAN put `MTUBytes=` in their `.netdev` (R-LINK-6). Matched interface entries (`wan.match`, `lan.match`, `ha.interface.match`) have no MTU key.
 
-**R-LINK-4** (built, gap; TestLink_RLINK4_ExpectedNICList; report-07) The **expected-NIC list** (plan key `links`,
+**R-LINK-4** (built; TestLink_RLINK4_ExpectedNICList, TestLink_RLINK4_AllMatchedLanZones; report-07) The **expected-NIC list** (plan key `links`,
 used by the rename step and the name check) shall be, in this order, `{name, mac, match_name}` (missing MAC as `""`, missing match name as `""`) for:
-the WAN (with `ha.wan.shared`: the underlay name with the WAN's match), the **first** LAN zone, the HA interface when HA is on, each only if it is a matched entry;
-then every declared `ethernet` link in `links:` order. Bonds, bridges and VLANs are not listed (networkd creates them). Further LAN zones are not listed
-(**gap**: matched LAN zones 2..n are neither renamed nor name-checked; a fix would add them to the list).
+the WAN (with `ha.wan.shared`: the underlay name with the WAN's match), **every** LAN zone in file order, the HA interface when HA is on, each only if it is a matched entry (a zone on a declared link is not);
+then every declared `ethernet` link in `links:` order. Bonds, bridges and VLANs are not listed (networkd creates them). Matched LAN zones 2..n are listed like the first (fixed on feature/next-release, report-07).
 
 **R-LINK-5** (built; rig D1, D9) Renaming during an apply (option `dmz_rename_links`, default false; dmzd: an apply option of the same meaning, apply.md).
 After the networkd files are installed and handlers ran:

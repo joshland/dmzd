@@ -3,12 +3,15 @@
 package apply
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 func extrasOf(t *testing.T, example string) Extras {
@@ -66,6 +69,51 @@ func TestLink_RLINK10_VirtualLinks(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("virtual links\n got %+v\nwant %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// R-LINK-4, report-07. TestLink_RLINK4_AllMatchedLanZones: a LAN zone 2..n that is matched by MAC or by kernel name is in the expected-NIC list, after the
+// first LAN zone and before the HA interface and the declared links, so the rename step and the name check cover it; a zone that rides a declared link
+// is not listed.
+func TestLink_RLINK4_AllMatchedLanZones(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "reference", "examples", "gateway-multi-lan.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, from, to string
+		want           []Link
+	}{
+		{"second zone matched by MAC", "    link: v30\n", "    match: {mac: \"aa:bb:cc:dd:ee:04\"}\n",
+			[]Link{{"wan0", "aa:bb:cc:dd:ee:01", ""}, {"guest", "aa:bb:cc:dd:ee:04", ""}, {"trunk0", "aa:bb:cc:dd:ee:02", ""}}},
+		{"second zone matched by kernel name", "    link: v30\n", "    match: {name: ens20}\n",
+			[]Link{{"wan0", "aa:bb:cc:dd:ee:01", ""}, {"guest", "", "ens20"}, {"trunk0", "aa:bb:cc:dd:ee:02", ""}}},
+		{"both zones on declared links: unchanged", "", "",
+			[]Link{{"wan0", "aa:bb:cc:dd:ee:01", ""}, {"trunk0", "aa:bb:cc:dd:ee:02", ""}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			text := string(b)
+			if tc.from != "" {
+				if !strings.Contains(text, tc.from) {
+					t.Fatal("the example changed: the test needs its second zone's link line")
+				}
+				text = strings.Replace(text, tc.from, tc.to, 1)
+			}
+			doc, err := config.Parse([]byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if errs := validate.Validate(doc); len(errs) > 0 {
+				t.Fatalf("invalid: %v", errs)
+			}
+			m, err := model.Resolve(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ExtrasFromModel(m).Links; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("links\n got %+v\nwant %+v", got, tc.want)
 			}
 		})
 	}

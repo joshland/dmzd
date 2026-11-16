@@ -1,6 +1,6 @@
 # report-07: matched LAN zones 2..n are not in the expected-NIC list, so they are neither renamed nor name-checked
 
-- **Status:** open
+- **Status:** fixed on feature/next-release (ExtrasFromModel lists every LAN zone; TestLink_RLINK4_AllMatchedLanZones); no rig proof needed beyond phase D1
 - **Found:** 2026-11-11, spec review (docs/fable-spec difference report, 6.3) of R-LINK-4's own text
 - **Area:** apply, links (R-LINK-4, R-LINK-5, R-LINK-6)
 - **Requirements:** R-LINK-4 (now `built, gap`), R-LINK-5 (rename step), the name check of the network step
