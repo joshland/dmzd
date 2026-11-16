@@ -47,3 +47,28 @@ func TestMigrateOPNsense_BadArguments(t *testing.T) {
 		}
 	}
 }
+
+// R-RTG-9: the console names every BGP item that was not migrated, and never prints the neighbor's password.
+func TestMigrateOPNsense_RRTG9_ConsoleWarnings(t *testing.T) {
+	dir := t.TempDir()
+	in := "../../migrate/opnsense/testdata/bgp.xml"
+	code, out, errb := run(t, "migrate", "opnsense", "--in", in, "--out", dir, "--mac", "ix0=02:00:00:00:00:01", "--mac", "ix1=02:00:00:00:00:02")
+	if code != 0 {
+		t.Fatalf("code %d, out %q, err %q", code, out, errb)
+	}
+	for _, want := range []string{
+		"warning: BGP, not migrated: neighbor `core0`: session authentication: not migrated, set it up by hand",
+		"warning: BGP, not migrated: neighbor `core1`: route reflector client: not migrated",
+		"warning: BGP, not migrated: graceful restart is on",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the console lacks %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out+errb, "SECRET-BGP-PASSWORD") {
+		t.Error("the console shows a BGP password")
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "gateway.yml")); err != nil || strings.Contains(string(b), "SECRET-BGP-PASSWORD") {
+		t.Errorf("gateway.yml: %v", err)
+	}
+}

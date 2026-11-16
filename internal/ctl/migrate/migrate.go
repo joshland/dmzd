@@ -71,6 +71,12 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 	r := &res.Report
 	fmt.Fprintf(c.Stdout, "wrote %s and %s: %d mapped, %d to review, %d not migrated\n",
 		filepath.Join(out, "gateway.yml"), filepath.Join(out, "migration-report.md"), r.Count(opnsense.Mapped), r.Count(opnsense.Review), r.Count(opnsense.Unmapped))
+	// R-RTG-9: what BGP the migrator did not take over is said here too, not only in the report file
+	for _, it := range r.Items {
+		if it.Level == opnsense.Unmapped && strings.HasPrefix(it.Area, "bgp") {
+			fmt.Fprintf(c.Stdout, "warning: BGP, not migrated: %s\n", it.Text)
+		}
+	}
 	if len(r.Errors) > 0 {
 		fmt.Fprintf(c.Stdout, "gateway.yml does not validate yet (%d errors); first: %s\n", len(r.Errors), r.Errors[0])
 		return 1

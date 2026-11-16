@@ -161,6 +161,9 @@ func (c *conv) build() pyyaml.Map {
 	if rts := c.routes(wanIf); len(rts) > 0 {
 		out = append(out, pyyaml.KV{K: "routes", V: rts})
 	}
+	if rt := c.bgp(); rt != nil { // R-RTG-9
+		out = append(out, pyyaml.KV{K: "routing", V: rt})
+	}
 	out = append(out, pyyaml.KV{K: "firewall", V: c.firewall(wanIf, lanIfs, lans)})
 	if d := c.dns(); d != nil {
 		out = append(out, pyyaml.KV{K: "dns", V: d})
@@ -452,7 +455,7 @@ func (c *conv) unmappedSections() {
 		c.rep.add(Unmapped, "section "+n, "%d element(s): no dmzd equivalent", seen[n])
 	}
 	var plug []string
-	handled := map[string]bool{"Firewall": true, "Gateways": true, "Kea": true, "unboundplus": true, "Interfaces": true, "trust": true}
+	handled := map[string]bool{"Firewall": true, "Gateways": true, "Kea": true, "unboundplus": true, "Interfaces": true, "trust": true, "quagga": true} // quagga: bgp.go reports every item of it
 	for _, k := range c.root.At("OPNsense").Kids {
 		if !handled[k.Name] {
 			plug = append(plug, k.Name)
@@ -460,7 +463,7 @@ func (c *conv) unmappedSections() {
 	}
 	if len(plug) > 0 {
 		sort.Strings(plug)
-		c.rep.add(Unmapped, "plugins and services", "present in the export and not migrated: %s (WireGuard, OpenVPN, IPsec and BGP/OSPF have dmzd features, but no automatic mapping yet)", strings.Join(plug, ", "))
+		c.rep.add(Unmapped, "plugins and services", "present in the export and not migrated: %s (WireGuard, OpenVPN and IPsec have dmzd features, but no automatic mapping yet)", strings.Join(plug, ", "))
 	}
 	for _, t := range []string{"laggs/lagg", "bridges/bridged", "gres/gre"} {
 		n := 0

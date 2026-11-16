@@ -1,0 +1,61 @@
+<?xml version="1.0"?>
+<opnsense>
+  <system><hostname>fw-bgp</hostname><domain>lab.example</domain><dnsserver>9.9.9.9</dnsserver></system>
+  <interfaces>
+    <wan><if>ix0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>ix1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.1</ipaddr><subnet>24</subnet></lan>
+    <lo0><if>lo0</if><ipaddr>127.0.0.1</ipaddr><subnet>8</subnet><virtual>1</virtual></lo0>
+  </interfaces>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+    <quagga>
+      <general><enabled>1</enabled></general>
+      <ospf><enabled>1</enabled><routerid>10.20.0.1</routerid></ospf>
+      <bgp>
+        <enabled>1</enabled>
+        <asnumber>64512</asnumber>
+        <graceful>1</graceful>
+        <networkimportcheck>1</networkimportcheck>
+        <neighbors>
+          <neighbor uuid="n-core0">
+            <enabled>1</enabled><description>core0</description><address>10.20.0.10</address><family>ipv4</family><remoteas>64513</remoteas>
+            <password>SECRET-BGP-PASSWORD</password><updatesource>lan</updatesource><nexthopself>1</nexthopself><multihop>0</multihop>
+            <soft_reconfiguration_inbound>1</soft_reconfiguration_inbound><defaultoriginate>1</defaultoriginate>
+            <linkedRoutemapIn>rm-in</linkedRoutemapIn><linkedRoutemapOut>rm-out</linkedRoutemapOut>
+          </neighbor>
+          <neighbor uuid="n-core1">
+            <enabled>1</enabled><description>core1</description><address>10.20.0.11</address><remoteas>64514</remoteas><updatesource>lan</updatesource>
+            <rrclient>1</rrclient><bfd>1</bfd><peergroup>pg-core</peergroup>
+          </neighbor>
+          <neighbor uuid="n-core2">
+            <enabled>1</enabled><description>edge</description><address>10.20.0.13</address><remoteas>64516</remoteas><linkedRoutemapIn>rm-comm</linkedRoutemapIn><linkedRoutemapOut>rm-v6</linkedRoutemapOut>
+          </neighbor>
+          <neighbor uuid="n-off">
+            <enabled>0</enabled><description>retired</description><address>10.20.0.12</address><remoteas>64515</remoteas>
+          </neighbor>
+        </neighbors>
+        <peergroups>
+          <peergroup uuid="pg-core"><enabled>1</enabled><name>CORE</name><nexthopself>1</nexthopself><linkedRoutemapOut>rm-out</linkedRoutemapOut></peergroup>
+        </peergroups>
+        <prefixlists>
+          <prefixlist uuid="pl-in-1"><enabled>1</enabled><name>CORE_IN</name><version>IPv4</version><seqnumber>10</seqnumber><action>permit</action><network>10.200.0.0/16 le 24</network></prefixlist>
+          <prefixlist uuid="pl-in-2"><enabled>1</enabled><name>CORE_IN</name><version>IPv4</version><seqnumber>20</seqnumber><action>permit</action><network>10.201.0.0/24</network></prefixlist>
+          <prefixlist uuid="pl-out-1"><enabled>1</enabled><name>OUT_LIST</name><version>IPv4</version><seqnumber>10</seqnumber><action>permit</action><network>10.20.0.0/24</network></prefixlist>
+          <prefixlist uuid="pl-v6"><enabled>1</enabled><name>V6_LIST</name><version>IPv6</version><seqnumber>10</seqnumber><action>permit</action><network>2001:db8::/32</network></prefixlist>
+        </prefixlists>
+        <routemaps>
+          <routemap uuid="rm-in"><enabled>1</enabled><name>RM_IN</name><action>permit</action><id>10</id><match/><match2>pl-in-1,pl-in-2</match2><match3/><set>local-preference 200</set></routemap>
+          <routemap uuid="rm-out"><enabled>1</enabled><name>RM_OUT</name><action>permit</action><id>10</id><match/><match2>pl-out-1</match2><match3/><set>metric 50</set></routemap>
+          <routemap uuid="rm-comm"><enabled>1</enabled><name>RM_COMM</name><action>permit</action><id>10</id><match>cl-1</match><match2/><match3/><set>community 64512:1</set></routemap>
+          <routemap uuid="rm-v6"><enabled>1</enabled><name>RM_V6</name><action>permit</action><id>10</id><match/><match2>pl-v6</match2><match3/><set/></routemap>
+          <routemap uuid="rm-off"><enabled>0</enabled><name>RM_OFF</name><action>permit</action><id>10</id><match/><match2/><match3/><set>next-hop-self</set></routemap>
+        </routemaps>
+        <redistributions>
+          <redistribution uuid="rd-1"><enabled>1</enabled><description>connected</description><redistribute>connected</redistribute></redistribution>
+          <redistribution uuid="rd-2"><enabled>1</enabled><description>kernel</description><redistribute>kernel</redistribute></redistribution>
+          <redistribution uuid="rd-3"><enabled>0</enabled><description>static (off)</description><redistribute>static</redistribute></redistribution>
+        </redistributions>
+      </bgp>
+    </quagga>
+  </OPNsense>
+</opnsense>

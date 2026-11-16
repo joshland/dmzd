@@ -53,7 +53,7 @@ func TestMigrate_RWEB16_WasmMatchesNative(t *testing.T) {
 	execJS := filepath.Join(strings.TrimSpace(string(goroot)), "lib", "wasm", "wasm_exec.js")
 	macs := map[string]string{"ix0": "02:00:00:00:00:01", "ix1": "02:00:00:00:00:02"}
 	macJSON, _ := json.Marshal(macs)
-	for _, file := range []string{"testdata/pair.xml", "testdata/nat-routes.xml"} {
+	for _, file := range []string{"testdata/pair.xml", "testdata/nat-routes.xml", "testdata/bgp.xml"} {
 		t.Run(file, func(t *testing.T) {
 			data, err := os.ReadFile(file)
 			if err != nil {
