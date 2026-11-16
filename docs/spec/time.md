@@ -97,6 +97,8 @@ to a coordinator (`chronyc tracking` not `Not synchronised`); **TM2** a LAN clie
 shows the LAN VIP as its only source and the active node's shows the configured servers, and after a forced failover the roles are swapped within the burst time; **TM4** WAN side UDP 123 is
 dropped (a probe from the WAN host sees no answer).
 
+**R-TIME-16** (built; TestTime_RTIME16_ChronyAnswersOnTheVIP; owner, 2026-11-16: "see if chrony will work with nonlocal addresses, so that we can advertise time services on the VIP as well") The time service shall be reachable on the HA VIP of a served zone, from the VIP, on the node that holds it, including after a role change that adds the VIP while chrony runs. It is, with no extra setting: the rendered `/etc/chrony.conf` has no `bindaddress` or `bindacqaddress`, so chrony binds the wildcard and answers from the address the query was sent to. The test runs real chronyd in an unprivileged network namespace on the rendered `allow` lines and queries a VIP that arrives after chrony started. Also found by experiment (not rendered, not tested): `bindaddress <VIP>` works too, with `net.ipv4.ip_nonlocal_bind = 1` or without. DHCP option 42 already carries the zone's service address, which is the VIP under HA (R-TIME-7), and the standby does not answer the VIP because it does not hold it (R-TIME-11, R-TIME-12).
+
 ## 5. Gaps and open points
 
 1. **Validator.** No chrony config check is wired (`chronyd -p -f` is the likely command, unverified: the tool was not available when this was written). When one is confirmed, add it as the
