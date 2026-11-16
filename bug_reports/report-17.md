@@ -32,9 +32,11 @@ So this is treated as an upstream Kea defect: accept it in dmzd, say so in the d
 
 **A local reproduction was tried and did not show it.** `tests/experiments/kea-dupes/run.sh THREADS COUNT RATE` (no root, no rig: unprivileged namespaces, real Kea 3.2.1, a dhcp-helper relay, a full
 DISCOVER/OFFER/REQUEST/ACK storm client) leased 13,500 addresses across three runs (1500 at 150/s with 4 and with 1 thread, 6000 at 1500/s with 4 threads, 6000 at 3000/s with 8 threads) with **zero
-duplicates** and no queue overflow. So plain multi-threaded Kea with a memfile and a relay is not enough; what the rig has and this does not is the **HA hook** (hot-standby, both nodes up, lease updates
-to the partner) and dmzd's own hook (`kea-leaselink`). Next step for an upstream report: the same storm against two Keas with the HA hook in two namespaces; if it shows the duplicates there, the report
-goes to Kea with that reproduction (an ISC-reportable case needs no dmzd code). Until then: accepted as a rare storm-only effect.
+duplicates** and no queue overflow. So plain multi-threaded Kea with a memfile and a relay is not enough. **The HA hook was then added** (`tests/experiments/kea-dupes/ha.sh COUNT RATE`: two Keas with `libdhcp_ha.so` in
+hot-standby, `libdhcp_lease_cmds.so`, one L2, a dhcp-helper relay that names both): 3000 clients at 300/s all leased and **0 duplicates**; 9000 at 900/s: 7674 completed, the rest lost to overload
+(no NAK), **0 duplicates**. What the rig has and these runs do not: real NICs and VMs with real timing, a persistent lease file with LFC, dmzd's `kea-leaselink` hook, reservations and the hook's
+`max-unacked-clients`, and the full rendered configuration. Next step for an upstream report: the same harness with the rendered config and the leaselink hook; if the duplicates still do not
+appear off the rig, the report to Kea says so honestly (a timing-dependent allocation race seen on virtual NICs) and attaches the rig evidence. Until then: accepted as a rare storm-only effect.
 
 ## Related decisions
 
