@@ -30,6 +30,4 @@ Changed or dropped:
 - The leaselinkd integration tests (`tests/dmz_integration.sh`, the mock Kea and dnsdist scripts) exercise the `dmz-leased` daemon, which dmzd does not use, and were not ported; the hook
   tests of `main.zig` were replaced by the unit tests here.
 
-Licence: the leaselinkd checkout has no LICENSE file and no SPDX headers; its `PKGBUILD` declares `license=('MIT')`. The code is the owner's own. The files here carry
-`SPDX-License-Identifier: GPL-2.0-only` like the rest of this repository; MIT-licensed code is compatible with that, but the owner should confirm that the relicensing of this
-subset is intended (it does not change leaselinkd).
+Licence: MIT (owner, 2026-11-16, [Q-PKG-5](../../docs/decision/Q-PKG-5.md): "Leaselink is all MIT license. Let's set it to that."). The files carry `SPDX-License-Identifier: MIT`, and `LICENSE` in this directory holds the text. The rest of the repository stays GPL-2.0-only; the Arch package is GPL-2.0-only as a whole, with this MIT hook inside it.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: MIT
 // Origin: leaselinkd src/kea_hook/main.zig (branch dmz-leased, 37cd339), updated to dmzd's names-socket API (R-DNSN-13); see ../README.md.
 //
 // kea-leaselink <hook point>: the target of Kea's libdhcp_run_script.so. It turns the hook point and Kea's KEA_LEASE4_* / KEA_LEASES4_AT<i>_*

@@ -28,7 +28,7 @@ Both are admin experience: they change no rendered output and no core behaviour,
 
 ## 3. Waiting for the owner (decide)
 
-1. **Licence of the vendored Zig hook** (`hook/kea-leaselink/`): leaselinkd declares MIT in its PKGBUILD and has no LICENSE or SPDX headers; the vendored files carry GPL-2.0-only. Needs the owner's confirmation. **Gate for a public final release.**
+1. ~~**Licence of the vendored Zig hook**~~ **Decided (Q-PKG-5, owner 2026-11-16): MIT.** The gate on the final public release is closed by that decision.
 2. **`ip_nonlocal_bind` default** (Q-DHCP-3 option A, owner chose it for HA): K2 removes Kea as the reason; confirm it is still wanted for other services. If yes it reverses R-HA-14, R-NET-7, R-SEC-17 (no decision record existed for the `= 0` rule: it was inherited) and changes every HA golden, the sysctl docs and the rig checks `B.N1.no-nonlocal` and `V6.nonlocal`.
 3. **Kea lease sanity check as a product default.** Every restart after a subnet change warns once per leftover lease (16039 suppressed journald lines after a K storm, run 426; the rig now deletes the lease file per phase). Setting Kea's `sanity-checks.lease-checks` to delete leases outside every configured subnet would stop it in production too. Not changed.
 4. **Report-17 (Kea gives one address to two clients in a storm):** accept it as a rare storm-only effect, try `thread-pool-size` 2, or report it upstream (Kea 3.2.1-git). Single-threaded Kea is not an option (the HA hook then loses its partner: 449 duplicates, both nodes partner-down).

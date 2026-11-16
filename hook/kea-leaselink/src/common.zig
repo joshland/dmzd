@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: MIT
 // Origin: leaselinkd src/common.zig (branch dmz-leased, 37cd339), trimmed to what the hook uses; see ../README.md.
 
 const std = @import("std");

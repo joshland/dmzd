@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: MIT
 // Origin: leaselinkd build.zig (branch dmz-leased, 37cd339), reduced to the kea-leaselink hook of the dmz product; see README.md.
 // zig build -Doptimize=ReleaseSafe     -> zig-out/bin/kea-leaselink
 // zig build test                       -> the hook's unit tests (no network, no Kea)
