@@ -60,6 +60,7 @@ const pageHTML = `
 <fieldset><legend>WAN</legend>
 <label>Interface name <input name="wan_name" value="{{.F.WANName}}" required></label>
 <label>NIC {{if .NICs}}<select name="wan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.WANMAC)}}</select>{{else}}<input name="wan_mac" value="{{.F.WANMAC}}" placeholder="aa:bb:cc:dd:ee:01" required size="18">{{end}}</label>
+<label>Second NIC, for a redundant bond (active-backup, optional) {{if .NICs}}<select name="wan_mac2"><option value="">none (one NIC)</option>{{template "nicopts" (nicArgs $.NICs .F.WANMAC2)}}</select>{{else}}<input name="wan_mac2" value="{{.F.WANMAC2}}" size="18">{{end}}</label>
 <label>Address <input name="wan_address" value="{{.F.WANAddress}}" placeholder="dhcp or 203.0.113.2/29" required></label>
 <label>Gateway <input name="wan_gateway" value="{{.F.WANGateway}}" placeholder="203.0.113.1 (not needed for dhcp)"></label>
 <label>DNS servers <input name="wan_dns" value="{{range $i, $d := .F.WANDNS}}{{if $i}}, {{end}}{{$d}}{{end}}" placeholder="9.9.9.9, 149.112.112.112"></label>
@@ -67,6 +68,8 @@ const pageHTML = `
 <fieldset><legend>LAN</legend>
 <label>Interface name <input name="lan_name" value="{{.F.LANName}}" required></label>
 <label>NIC {{if .NICs}}<select name="lan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.LANMAC)}}</select>{{else}}<input name="lan_mac" value="{{.F.LANMAC}}" placeholder="aa:bb:cc:dd:ee:02" required size="18">{{end}}</label>
+<label>Second NIC, for a redundant bond (active-backup, optional) {{if .NICs}}<select name="lan_mac2"><option value="">none (one NIC)</option>{{template "nicopts" (nicArgs $.NICs .F.LANMAC2)}}</select>{{else}}<input name="lan_mac2" value="{{.F.LANMAC2}}" size="18">{{end}}</label>
+<label>VLAN id on the LAN trunk (0 = untagged) <input name="lan_vlan" value="{{.F.LANVLAN}}" size="4"></label>
 <label>This node's address <input name="lan_address" value="{{.F.LANAddress}}" placeholder="10.10.0.1/24" required></label>
 <label><input type="checkbox" name="dhcp" {{if .F.DHCP}}checked{{end}}> DHCP server</label>
 <label>DHCP from <input name="dhcp_from" value="{{.F.DHCPFrom}}" size="14"></label>
@@ -76,6 +79,7 @@ const pageHTML = `
 {{range .Zones}}<fieldset><legend>Extra zone {{.N}} (optional, isolated by default)</legend>
 <label>Name <input name="zone{{.N}}_name" value="{{.Z.Name}}"></label>
 <label>NIC {{if $.NICs}}<select name="zone{{.N}}_nic"><option value="">none</option>{{template "nicopts" (nicArgs $.NICs .Z.MAC)}}</select>{{else}}<input name="zone{{.N}}_nic" value="{{.Z.MAC}}" size="18">{{end}}</label>
+<label>VLAN id on the LAN trunk (instead of a NIC; 0 = none) <input name="zone{{.N}}_vlan" value="{{if .Z.VLAN}}{{.Z.VLAN}}{{end}}" size="4"></label>
 <label>Address <input name="zone{{.N}}_address" value="{{.Z.Address}}" placeholder="10.30.0.1/24"></label>
 <label><input type="checkbox" name="zone{{.N}}_dhcp" {{if .Z.DHCP}}checked{{end}}> DHCP server</label>
 <label>DHCP from <input name="zone{{.N}}_dhcp_from" value="{{.Z.DHCPFrom}}" size="14"></label>

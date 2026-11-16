@@ -303,14 +303,15 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 // fieldNames are the form's inputs, in the order the page shows them. The save step reposts every one of them.
 var fieldNames = []string{"topology", "hostname", "wan_name", "wan_mac", "wan_address", "wan_gateway", "wan_dns",
 	"lan_name", "lan_mac", "lan_address", "dhcp", "dhcp_from", "dhcp_to", "lan_dns",
-	"role", "ha_mac", "ha_name", "ha_address", "ha_peer", "vip_wan", "vip_lan", "vrid", "peer_lan", "witness"}
+	"role", "ha_mac", "ha_name", "ha_address", "ha_peer", "vip_wan", "vip_lan", "vrid", "peer_lan", "witness",
+	"wan_mac2", "lan_mac2", "lan_vlan"}
 
 // zoneRows is how many extra LAN zones the form offers.
 const zoneRows = 2
 
 func init() {
 	for i := 0; i < zoneRows; i++ {
-		for _, f := range []string{"name", "nic", "address", "dhcp", "dhcp_from", "dhcp_to", "dns", "towan"} {
+		for _, f := range []string{"name", "nic", "vlan", "address", "dhcp", "dhcp_from", "dhcp_to", "dns", "towan"} {
 			fieldNames = append(fieldNames, fmt.Sprintf("zone%d_%s", i+1, f))
 		}
 	}
@@ -321,11 +322,12 @@ func zonesFrom(get func(string) string, on func(string) bool) []Zone {
 	var out []Zone
 	for i := 1; i <= zoneRows; i++ {
 		k := func(f string) string { return fmt.Sprintf("zone%d_%s", i, f) }
-		if get(k("name")) == "" && get(k("nic")) == "" {
+		if get(k("name")) == "" && get(k("nic")) == "" && get(k("vlan")) == "" {
 			continue
 		}
+		vlan, _ := strconv.Atoi(get(k("vlan")))
 		out = append(out, Zone{
-			Name: get(k("name")), MAC: strings.ToLower(get(k("nic"))), Address: get(k("address")),
+			Name: get(k("name")), MAC: strings.ToLower(get(k("nic"))), VLAN: vlan, Address: get(k("address")),
 			DHCP: on(k("dhcp")), DHCPFrom: get(k("dhcp_from")), DHCPTo: get(k("dhcp_to")),
 			DNS: on(k("dns")), ToWAN: on(k("towan")),
 		})
@@ -342,6 +344,7 @@ func formFrom(r *http.Request) (Form, url.Values, error) {
 	get := func(k string) string { return strings.TrimSpace(p.Get(k)) }
 	mac := func(k string) string { return strings.ToLower(get(k)) }
 	vrid, _ := strconv.Atoi(get("vrid"))
+	lanVLAN, _ := strconv.Atoi(get("lan_vlan"))
 	f := Form{
 		Topology: get("topology"), Hostname: get("hostname"),
 		WANName: get("wan_name"), WANMAC: mac("wan_mac"), WANAddress: get("wan_address"), WANGateway: get("wan_gateway"),
@@ -349,6 +352,7 @@ func formFrom(r *http.Request) (Form, url.Values, error) {
 		DHCP: p.Get("dhcp") == "on", DHCPFrom: get("dhcp_from"), DHCPTo: get("dhcp_to"), LANDNS: p.Get("lan_dns") == "on",
 		Role: get("role"), HAMAC: mac("ha_mac"), HAName: get("ha_name"), HAAddr: get("ha_address"), HAPeer: get("ha_peer"),
 		VIPWAN: get("vip_wan"), VIPLAN: get("vip_lan"), VRID: vrid, PeerLAN: get("peer_lan"), Witness: get("witness"),
+		WANMAC2: mac("wan_mac2"), LANMAC2: mac("lan_mac2"), LANVLAN: lanVLAN,
 	}
 	f.WANDNS = strings.FieldsFunc(p.Get("wan_dns"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })
 	f.Zones = zonesFrom(get, func(k string) bool { return p.Get(k) == "on" })

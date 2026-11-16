@@ -59,8 +59,13 @@ type Form struct {
 	VRID    int    // 1 to 255, default 10
 	PeerLAN string // shared-ha: the other node's own LAN address
 	Witness string // shared-ha, optional: a third LAN host that breaks ties
-	// Zones are more LAN zones, each on its own NIC (the list form of lan, docs/spec/config.md). The first LAN stays first.
+	// Zones are more LAN zones (the list form of lan, docs/spec/config.md). The first LAN stays first.
 	Zones []Zone
+	// Redundancy at the host level (R-WEB-15): a second NIC makes the WAN or the LAN an active-backup bond of two NICs; the LAN may
+	// carry VLANs on one trunk (its own NIC, or the bond).
+	WANMAC2 string // second NIC of the WAN bond; empty: no bond
+	LANMAC2 string // second NIC of the LAN bond; empty: no bond
+	LANVLAN int    // the primary LAN's VLAN id on the LAN trunk; 0: untagged
 }
 
 // Zone is one more LAN zone. It sits on a physical NIC, found by its MAC, and is isolated by default: no internet, no
@@ -74,6 +79,7 @@ type Zone struct {
 	DHCPTo   string
 	DNS      bool
 	ToWAN    bool // the zone may reach the internet (default: no)
+	VLAN     int  // a VLAN id on the LAN trunk instead of a NIC of its own (0: none)
 }
 
 // Check reports what the form can see is wrong, before the core validator. The core validator still decides the rest.
@@ -171,7 +177,14 @@ func (f Form) checkZones(add func(string), wan, lan netip.Prefix, lanOK bool) {
 			add(fmt.Sprintf("zone %d: the name %q is used already", n, z.Name))
 		}
 		names[z.Name] = true
-		if !validMAC(z.MAC) {
+		switch {
+		case z.VLAN != 0 && z.MAC != "":
+			add(fmt.Sprintf("zone %d (%s): choose a NIC or a VLAN, not both", n, z.Name))
+		case z.VLAN != 0 && (z.VLAN < 1 || z.VLAN > 4094):
+			add(fmt.Sprintf("zone %d (%s): VLAN id must be 1 to 4094", n, z.Name))
+		case z.VLAN != 0 && f.LANVLAN == 0:
+			add(fmt.Sprintf("zone %d (%s): a VLAN zone needs the LAN to carry VLANs too (give the LAN a VLAN id)", n, z.Name))
+		case z.VLAN == 0 && !validMAC(z.MAC):
 			add(fmt.Sprintf("zone %d (%s): its NIC is not chosen", n, z.Name))
 		}
 		p, err := netip.ParsePrefix(z.Address)
@@ -212,12 +225,35 @@ func (f Form) checkNICs(add func(string)) {
 		seen[mac] = role
 	}
 	use("WAN", f.WANMAC)
+	use("WAN bond", f.WANMAC2)
 	use("LAN", f.LANMAC)
+	use("LAN bond", f.LANMAC2)
 	if f.Topology != Standalone {
 		use("the HA link", f.HAMAC)
 	}
 	for i, z := range f.Zones {
 		use(fmt.Sprintf("zone %d", i+2), z.MAC)
+	}
+	for _, m := range []string{f.WANMAC2, f.LANMAC2} {
+		if m != "" && !validMAC(m) {
+			add("a bond's second NIC is not a MAC address (aa:bb:cc:dd:ee:ff)")
+		}
+	}
+	if f.LANVLAN < 0 || f.LANVLAN > 4094 {
+		add("the LAN's VLAN id must be 0 (untagged) or 1 to 4094")
+	}
+	ids := map[int]bool{}
+	if f.LANVLAN > 0 {
+		ids[f.LANVLAN] = true
+	}
+	for i, z := range f.Zones {
+		if z.VLAN == 0 {
+			continue
+		}
+		if ids[z.VLAN] {
+			add(fmt.Sprintf("zone %d: VLAN %d is used already", i+2, z.VLAN))
+		}
+		ids[z.VLAN] = true
 	}
 }
 
@@ -288,6 +324,9 @@ func (f Form) YAML() ([]byte, error) {
 		"mode":    "gateway",
 		"address": f.WANAddress,
 	}
+	if f.WANMAC2 != "" {
+		wan = map[string]any{"link": f.WANName, "mode": "gateway", "address": f.WANAddress}
+	}
 	if f.WANAddress != "dhcp" {
 		wan["gateway"] = f.WANGateway
 	}
@@ -299,6 +338,10 @@ func (f Form) YAML() ([]byte, error) {
 		"name":    f.LANName,
 		"mode":    "flat",
 		"address": f.LANAddress,
+	}
+	if link := f.lanLink(); link != "" {
+		delete(lan, "match")
+		lan["link"] = link
 	}
 	// the DHCP block is written either way: the validator enables DHCP when it is absent
 	if f.DHCP {
@@ -326,13 +369,88 @@ func (f Form) YAML() ([]byte, error) {
 			"lan_to_local": []string{"ssh", "dhcp", "dns", "icmp"},
 		},
 	}
+	if links := f.links(); len(links) > 0 {
+		doc["links"] = links
+	}
 	if f.Topology != Standalone {
 		doc["ha"] = f.haBlock()
 	}
 	return yaml.Marshal(doc)
 }
 
-// yaml is one extra zone: a flat zone on its NIC, its own DHCP and DNS if asked, and the internet only if asked.
+// Names of the links the redundancy and the VLANs add. They are fixed, so a draft reads the same every time.
+const (
+	lanBondName  = "lanbond"
+	lanTrunkName = "lantrunk"
+)
+
+// lanLink is the link the primary LAN sits on, or "" when it is a plain NIC.
+func (f Form) lanLink() string {
+	switch {
+	case f.LANVLAN > 0:
+		return vlanName(f.LANVLAN)
+	case f.LANMAC2 != "":
+		return lanBondName
+	}
+	return ""
+}
+
+// vlanName is the link name of a VLAN id.
+func vlanName(id int) string { return fmt.Sprintf("v%d", id) }
+
+// trunkName is the link the VLANs hang off: the LAN bond, or the LAN NIC itself.
+func (f Form) trunkName() string {
+	if f.LANMAC2 != "" {
+		return lanBondName
+	}
+	return lanTrunkName
+}
+
+// links are the links the draft declares beyond the NICs: the bonds (active-backup, the primary is the first member) and the
+// LAN trunk with its VLANs. A plain draft declares none.
+func (f Form) links() []any {
+	var out []any
+	bond := func(name, mac1, mac2 string) {
+		a, b := name+"-a", name+"-b"
+		out = append(out,
+			map[string]any{"name": name, "kind": "bond", "mode": "active-backup", "miimon": 100, "primary": a, "members": []string{a, b}},
+			map[string]any{"name": a, "kind": "ethernet", "match": map[string]any{"mac": mac1}},
+			map[string]any{"name": b, "kind": "ethernet", "match": map[string]any{"mac": mac2}},
+		)
+	}
+	if f.WANMAC2 != "" {
+		bond(f.WANName, f.WANMAC, f.WANMAC2)
+	}
+	if f.LANMAC2 != "" {
+		bond(lanBondName, f.LANMAC, f.LANMAC2)
+	}
+	trunk := f.LANVLAN > 0
+	for _, z := range f.Zones {
+		if z.VLAN > 0 {
+			trunk = true
+		}
+	}
+	if !trunk {
+		return out
+	}
+	if f.LANMAC2 == "" {
+		out = append(out, map[string]any{"name": lanTrunkName, "kind": "ethernet", "match": map[string]any{"mac": f.LANMAC}})
+	}
+	seen := map[int]bool{}
+	addVLAN := func(id int) {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, map[string]any{"name": vlanName(id), "kind": "vlan", "parent": f.trunkName(), "id": id})
+		}
+	}
+	addVLAN(f.LANVLAN)
+	for _, z := range f.Zones {
+		addVLAN(z.VLAN)
+	}
+	return out
+}
+
+// yaml is one extra zone: a flat zone on its NIC (or on a VLAN of the LAN trunk), its own DHCP and DNS if asked, and the internet only if asked.
 func (z Zone) yaml() map[string]any {
 	toWAN := "deny"
 	if z.ToWAN {
@@ -345,6 +463,10 @@ func (z Zone) yaml() map[string]any {
 		"mode":    "flat",
 		"address": z.Address,
 		"to_wan":  toWAN,
+	}
+	if z.VLAN > 0 {
+		delete(zone, "match")
+		zone["link"] = vlanName(z.VLAN)
 	}
 	if z.DHCP {
 		zone["dhcp"] = map[string]any{"enabled": true, "range": z.DHCPFrom + " - " + z.DHCPTo}
