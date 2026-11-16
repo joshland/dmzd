@@ -131,7 +131,9 @@ func planDrops(live map[string]liveLink, old []string, planned []VLink, mgmt []s
 			why[name] = fmt.Sprintf("is a %s, the plan wants a %s", cur.Kind, p.Kind)
 		case p.Kind == "vlan" && (cur.Parent != p.Parent || numStr(cur.ID) != fmt.Sprint(p.ID)):
 			why[name] = fmt.Sprintf("VLAN %s on %s, the plan wants VLAN %d on %s", numStr(cur.ID), cur.Parent, p.ID, p.Parent)
-		case p.Kind == "sit" && (cur.Local != orAny(p.Local) || cur.Remote != p.Remote || numStr(cur.TTL) != fmt.Sprint(p.TTL)):
+		// report-18: a plan with no local leaves it to the WAN (networkd, or the shared-WAN pivot
+		// fills in the lease); a live local is then not drift. A pinned local still is.
+		case p.Kind == "sit" && ((p.Local != "" && cur.Local != p.Local) || cur.Remote != p.Remote || numStr(cur.TTL) != fmt.Sprint(p.TTL)):
 			why[name] = fmt.Sprintf("tunnel %s -> %s ttl %s, the plan wants %s -> %s ttl %d", cur.Local, cur.Remote, numStr(cur.TTL), orAny(p.Local), p.Remote, p.TTL)
 		default:
 			continue

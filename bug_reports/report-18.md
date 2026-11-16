@@ -1,6 +1,6 @@
 # report-18: the second apply recreates the HE tunnel on a shared-WAN node that holds the lease
 
-- **Status:** open (found by the performance run, not fixed)
+- **Status:** fixed on feature/next-release (planDrops: an unset local accepts the live local); rig proof pending (phase P)
 - **Found:** 2026-11-15, rig phase P (run 420, rig-sa): `P.M.C2 FAIL second apply on sa-a changes nothing`
 - **Area:** apply (links), shared WAN
 - **Requirements:** R-APPLY idempotence (a second apply of an unchanged document changes nothing), R-SW-35 (the shared-WAN tunnel), R-LINK
@@ -21,4 +21,4 @@ An unchanged document changes nothing. A tunnel whose plan says `local any` on a
 
 ## Fix and test
 
-Not written. Test: a live `sit` link with local = the WAN lease and a plan with local `any` must not be listed for recreation; a different remote or ttl still is.
+Written (req_apply_test.go, the report-18 rows). Test: a live `sit` link with local = the WAN lease and a plan with local `any` must not be listed for recreation; a different remote or ttl still is.
