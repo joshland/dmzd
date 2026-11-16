@@ -1,0 +1,47 @@
+---
+id: Q-PKG-6
+title: "Signing releases: which key signs the Arch repository and the release files, and who holds it"
+status: open
+raised: 2026-11-16
+decided:
+decider: owner
+blocks: [installing 1.37.8 from pacman on the test nodes, the final public release]
+spec: [dmzd:docs/FORGEJO-SETUP.md section 8, dmzd:docs/RELEASING.md]
+related: [Q-PKG-4, Q-PKG-5]
+superseded_by:
+---
+
+# Q-PKG-6: Signing releases
+
+## Question
+
+The owner asked (2026-11-16) what is needed "to sign releases so I can install them directly from pacman". Which key signs the Arch repository, which signs the release files, and who holds each key?
+
+## Context
+
+- **The Arch registry already has a signing key.** `https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key` serves an OpenPGP key whose user id is "Firewallers (Arch Package signature only)". Primary fingerprint `22D333108EE6BE1EA7A4A4214480564A7CB251A9`, signing subkey `2D571B24BA982FBA4C6313261D621D5681891FC8`. Its creation time is 2026-11-16 20:44:40 UTC, the moment of the first request this session (a probe for the key). The key is created on first use, so the server, not dmzd, made it.
+- Forgejo's Arch registry documents that an upload creates the package, a signature file and the database entry, and that the repository database is signed with that key. The server, not dmzd, signs the packages and the database.
+- **Users trust the key once:** `pacman-key --add repository.key`, then `pacman-key --lsign-key <fingerprint>`, then `SigLevel = Required DatabaseOptional` in `/etc/pacman.conf` (FORGEJO-SETUP.md section 8). The fingerprint must reach users over a second channel (the release notes). The release script does not print it yet (`packaging/ci/release.sh` prints the `pacman.conf` lines only).
+- **Not tested:** nothing is in the registry yet (`dmzd/x86_64/dmzd.db` returns 404), so the chain has not run end to end. It is proved by installing a published version on a clean Arch box.
+- **Release files** (the tarballs and `SHA256SUMS`) are not signed. `SHA256SUMS` only proves that a file matches the checksum list, and the list comes from the same place as the file.
+
+## Options
+
+- **A. Use the registry's key as it is** (no new work on the server). Users trust it once; the release notes print the fingerprint; `release.sh` prints it too (a small change). Trust rests on the server, which holds the key.
+- **B. Sign the release files as well** with an owner-held key: a detached signature `SHA256SUMS.asc` made on the owner's machine, attached by hand after each release. The private key never enters CI. The static tarballs can then be checked without pacman.
+- **C. Own repository key:** the release workflow signs `repo-add` output with a key the owner holds (kept in a Forgejo secret, so CI can sign), and the packages are served from our own host, not the Forgejo registry. More control, more work, and a second place to run the repository.
+
+## Recommendation
+
+**A now, then B.** A is what the registry already does and what FORGEJO-SETUP.md describes; it needs one fingerprint in the release notes and one test install after publishing. B adds a signature the owner holds, for the files that pacman does not install. C only if the registry key must not sit with the server.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] Owner: choose A, B or C (or A now and B later).
+- [ ] After 1.37.8 is published: install it on a clean Arch box with the steps of FORGEJO-SETUP.md section 8; record the result. Check that a `.sig` is served next to each package.
+- [ ] Print the registry fingerprint in the release notes (`packaging/ci/release.sh`): a change that needs a push.
+- [ ] If B: the owner's signing key, its fingerprint in the release notes, and a `SHA256SUMS.asc` attached by hand.
