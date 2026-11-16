@@ -774,6 +774,10 @@ class DUT:
         if not self.t.rec("dut.preflight", "PASS" if ok else "ERROR", f"CI server reachable (http {out})"):
             return False
         self.repair_base()
+        # The previous phase's leases (a K storm leaves thousands in the memfile) are warned about on every load of a configuration with other subnets:
+        # run 426 (B C D V after K) had 16039 Kea log lines suppressed by journald in a minute, the control socket timed out and the VLAN clients got no reply.
+        # A fresh lease file for every phase, with Kea stopped.
+        sh("systemctl stop kea-dhcp4.service 2>/dev/null; rm -f /var/lib/kea/kea-leases4.csv /var/lib/kea/kea-leases4.csv.1 /var/lib/kea/kea-leases4.csv.2 /var/lib/kea/kea-leases4.csv.completed; true")
         # a node rebooted by phase G comes back at the hypervisor's 9100 on the NICs dmzd's own .link files name (run 301: doctor mtu.link defect on hosta and sa-a): 1500 max (owner, 2026-11-13)
         sh("for n in /sys/class/net/en*; do n=${n##*/}; m=$(cat /sys/class/net/$n/mtu); [ \"$m\" -gt 1500 ] && ip link set dev $n mtu 1500; done; true")
         shutil.rmtree(f"{BACKUP}/network", ignore_errors=True)
