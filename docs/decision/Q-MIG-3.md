@@ -51,7 +51,9 @@ Owner (2026-11-16), verbatim: "pfsense must bein the next release. but option A"
 
 What it means, and why it is not yet a decision: "pfsense must be in the next release" is clear. "but option A" is not, because option A in part 1 is "OPNsense only; pfSense stays out of the migrator until a fixture is supplied", which is the opposite of shipping pfSense. The owner is asked which reading is meant. Until then the migrator refuses a `<pfsense>` root, as the Recommendation says.
 
-Not decided.
+Not decided (pfSense, above).
+
+**Posting into webbs, decided.** Owner (2026-11-16), verbatim: "the migrator on the cli can work as before without concern.  This should remain.  Webbs should never transfer the files to server.  WASM solution is acceptable". The migrator runs in the browser as WebAssembly (R-WEB-16); the `dmzctl migrate` path is unchanged; the export is never uploaded. The earlier "strip in the browser, send the stripped file" plan (R-WEB-10) is superseded.
 
 ## Actions
 

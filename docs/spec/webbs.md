@@ -42,8 +42,7 @@ mode 0640 through a temporary file and a rename. It never writes an invalid draf
 **R-WEB-9** (built, gap) After a save, the console shall offer the install and ask for the sudo password itself; the web page never elevates. Gap: the
 prompt and the `sudo` call are not driven by a test (they need a terminal).
 
-**R-WEB-10** (not built) The browser shall strip every credential and certificate from an OPNsense or pfSense export before it is sent, and the server
-shall keep its own strip (R-MIG-2). Planned with the migration upload ([Q-MIG-3](../decision/Q-MIG-3.md), [NEXT-RELEASE.md](../NEXT-RELEASE.md) section 1a).
+**R-WEB-10** (superseded by R-WEB-16; owner, 2026-11-16) A browser-side strip of the export before it is sent is no longer the plan: the file is not sent at all (R-WEB-16). The server keeps its own strip (R-MIG-2) for the CLI.
 
 **R-WEB-11** (built, gap) The certificate shall be the self-signed ECDSA P-256 certificate of `api.EnsureCert` (R-API-3), kept in the user's
 configuration folder (key mode 0600, folder 0700), and the console shall print its SHA-256 fingerprint for the admin to compare with the browser's
@@ -69,3 +68,5 @@ instead of a NIC of its own (a VLAN zone needs the LAN's VLAN id too). A plain d
 zone with both a NIC and a VLAN, and a NIC used twice. The bond mode is `active-backup` only: LACP and balance modes need switch configuration and are not offered.
 Gap: no bridge is offered, and nothing has been run on hardware: the tests check the draft against the core validator and the rendered `.netdev` and `.network` text. The
 owner has no VLAN or bond test hardware yet (2026-11-16); a rig block is the proof when there is one.
+
+**R-WEB-16** (planned; TestMigrate_RWEB16_BuildsForTheBrowser; owner, 2026-11-16: "Webbs should never transfer the files to server. WASM solution is acceptable") An OPNsense export that the admin imports in `webbs` shall be read and converted **in the admin's browser**: the migrator (`internal/migrate/opnsense`, the same `Convert` as `dmzctl migrate opnsense`, which stays as it is) is compiled to WebAssembly (`cmd/dmzd-migrate-wasm`, `GOOS=js GOARCH=wasm`), served by `webbs` from its own origin, and run by a page script on the file the admin picks. The file, and any credential in it, never leaves the admin's machine: the server receives no upload of the export. Only the resulting `gateway.yml` text (no credential: the migrator copies none) may be handed to the draft, and the report is shown in the browser. The CSP is `script-src 'self' 'wasm-unsafe-eval'` and nothing wider. Not built: the page script, the embedding of the module, the CSP line and the tests that need a JavaScript engine (none on the dev box). Built so far: the module compiles (the named test), and `internal/secretfiles` has a browser stub that cannot read a file.
