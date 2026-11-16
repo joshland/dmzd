@@ -5,9 +5,9 @@ separate program (`cmd/dmzd-webbs`, `internal/webbs`), imports the core as a lib
 next to dmzd and installs its own package `dmzd-webbs`. Its decisions: [Q-API-2](../decision/Q-API-2.md). Its shapes are the HA
 examples of [HA-SETUP.md](../HA-SETUP.md); the steps that make the secrets and pair the nodes are [BOOTSTRAP.md](../BOOTSTRAP.md).
 
-**R-WEB-1** (built; TestNew_LoopbackOnly_RWEB1) The server shall listen only on a loopback address (127.0.0.1 or ::1, port 8444 by default). A wildcard, a
-LAN or WAN address and a host name are refused at start. The admin reaches it with an SSH port forward (`ssh -L 8444:127.0.0.1:8444 <box>`), which adds no
-firewall rule.
+**R-WEB-1** (built; TestNew_ListenChoice_RWEB14) The server shall listen on 127.0.0.1 (or ::1) on port 8444 by default. A host name is refused. Any other
+address, the wildcard included, needs the admin's network choice (R-WEB-14). The default reaches the server with an SSH port forward (`ssh -L 8444:127.0.0.1:8444 <box>`),
+which adds no firewall rule.
 
 **R-WEB-2** (built; TestLogin_OneTimeCode_RWEB2, TestLogin_StopsAfterWrongCodes_RWEB2, TestCode_Shape_RWEB2) The server shall print one code of eight
 characters (no look-alike characters) on the console. The code is typed by hand and works once: a right code opens one session, a second login is
@@ -48,3 +48,17 @@ shall keep its own strip (R-MIG-2). Planned with the migration upload ([Q-MIG-3]
 **R-WEB-11** (built, gap) The certificate shall be the self-signed ECDSA P-256 certificate of `api.EnsureCert` (R-API-3), kept in the user's
 configuration folder (key mode 0600, folder 0700), and the console shall print its SHA-256 fingerprint for the admin to compare with the browser's
 warning. Gap: this program's start-up is not driven by a test (the same code is tested in `internal/api`).
+
+**R-WEB-12** (built; TestListNICs_NameMACAndLink_RWEB12, TestPage_InterfaceChoices_RWEB12) The form shall list the physical NICs of the box by name, permanent MAC
+and link presence (carrier), read from the kernel. A virtual interface, loopback and a port with no MAC are not listed. The WAN, LAN and HA-link choices, and each extra
+zone, take a NIC from this list by its MAC; the interface names in the draft are typed by the admin.
+
+**R-WEB-13** (built; TestDraft_ExtraZones_RWEB13, TestDraft_HALinkOnItsOwnNIC_RWEB13, TestFlow_ExtraZone_RWEB13) The form shall take up to two extra LAN zones, each on a
+NIC of its own. The first LAN stays first in the `lan:` list (HA, VPN and bird refer to it). An extra zone is isolated by default: `to_wan: deny`, no
+DHCP, DNS or other service unless the admin asks, and its `to_local` lists only the services it has. The draft refuses a NIC used twice (WAN, LAN, HA link or a zone), a
+name used twice, a zone whose network overlaps another zone or the WAN, and a DHCP range outside its network. Gap: VLAN zones on a trunk, and declared bond and bridge
+links, are not in the form; they are added by hand to the draft.
+
+**R-WEB-14** (built; TestNew_ListenChoice_RWEB14, TestChoose_ListenMenu_RWEB14) On the console the admin shall choose where the server listens, when no `--listen`
+is given: loopback first and the default, then all interfaces (0.0.0.0, with a warning that the WAN is reached too if it has an address), then each IPv4 address
+of each NIC, labelled with its name, MAC and link presence. A choice other than loopback is a network choice (`Network`). The one-time code and the session rules of R-WEB-2 apply on every choice.
