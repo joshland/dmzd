@@ -11,6 +11,15 @@ Status words: **build** (decided, to be built), **decide** (waits for the owner)
 - To promote: tag `v1.37.7` on the same commit once the items marked **gate** below are done (docs/RELEASING.md).
 - **Push budget: 35 of 40 used.** Five pushes are left for the whole next cycle: batch work into whole milestones, no diagnostic pushes (this cycle spent about a third of its pushes on harness probes that a local run could not have shown).
 
+## 1a. Admin-experience track (owner, 2026-11-16)
+
+The candidate `v1.37.7-rc1` becomes `v1.37.7` (no core change). Work outside the core goes on a separate track, so it does not sit behind the release gates above:
+
+- **`webbs`** (`dmzd bootstrap web`, [Q-API-2](decision/Q-API-2.md)): the first configuration, a browser on the box at port 8444, a regular user, a self-signed certificate, the install offer with sudo on the CLI. Its listen address is still open.
+- **Migration into `webbs`** ([Q-MIG-3](decision/Q-MIG-3.md)): a posted OPNsense or pfSense backup, and pfSense in the migrator. The owner wants pfSense in the next release; which option (A, B or C of Q-MIG-3) is still open.
+
+Both are admin experience: they change no rendered output and no core behaviour, and their requirements go in `docs/spec/cli.md` and `docs/spec/migrate.md`. The rest of this document is the core.
+
 ## 2. Decided, to build
 
 | Item | What | Proof |
