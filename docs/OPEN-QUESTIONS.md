@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-16 | [Q-MIG-3](decision/Q-MIG-3.md) | Migrating a pfSense config, and posting an OPNsense or pfSense config into webbs | Not decided: pfSense (A: out for now, B: same migrator, C: both with a fixture); upload (i: in the page, memory only; ii: CLI only; iii: both, recommended); needs a pfSense export from the owner |
 
 ## Work lists that are not decisions
 
