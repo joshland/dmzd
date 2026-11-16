@@ -1,91 +1,91 @@
-#!/bin/sh
+#!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Install what local development of dmzd needs, on Arch Linux (the platform dmzd and CI target). From the repository root:
 #
-#   tools/dev-setup.sh            install what is missing (pacman through sudo), fetch the Go modules and tools, report
-#   tools/dev-setup.sh --check    report only: change nothing, exit 1 when something is missing
-#   tools/dev-setup.sh --upgrade  install with `pacman -Syu` (a full system upgrade) instead of `pacman -S --needed`
+# Install what dmzd needs to build, to run `make check` and to run the local functional tests on Arch Linux.
 #
-# The package list is the one CI installs (.forgejo/workflows/ci.yml, packaging/ci/regress.sh), less nodejs, which only the
-# runner's JavaScript actions use. staticcheck and govulncheck are not installed system-wide: go.mod declares them as tools, and
-# `go tool` builds them; this script warms that cache. Nothing here touches the rig, the credentials.
+#   tools/dev-setup.sh [--list] [--dry-run] [--core | --all]
+#
+#     --list      print the packages by group and stop (no sudo, changes nothing)
+#     --dry-run   check that every package exists in the repositories and show what pacman would install; installs nothing
+#     --core      only what `make check` and `make build` need
+#     --all       everything below (the default)
+#
+# The groups:
+#   core         go, make, git, python with pytest and PyYAML, gzip and xz (the release tarball), zig (the Kea hook)
+#   functional   the real daemons and tools the local functional tests drive in unprivileged namespaces: BIRD (R-RTG-5..7, R-BGP), chrony (R-TIME-16),
+#                Kea, dhcp-helper, keepalived, nftables, iptables (its nft variant), WireGuard, dnsdist, knot-resolver, conntrack-tools, tcpdump, iproute2
+#   browser      node.js and Chromium: the browser migrator and the webbs import test (R-WEB-16)
+#
+# Notes
+#   * Run it as your normal user; it uses sudo only for the pacman install.
+#   * Zig: the Kea hook needs exactly Zig 0.17.x (docs/DEPS.md). The Arch `zig` package moves on; if it is no longer 0.17, `make hook` and `make check` say so
+#     and skip the hook tests. The script prints the version it finds.
+#   * After a kernel update, reboot: the netfilter modules (nft_nat, nft_ct, nft_limit, nft_log) of the running kernel are gone until you do, and the
+#     tests that need them (internal/netns, R-FW-40) skip. The script warns when the running kernel has no module directory.
+#   * staticcheck and govulncheck are `tool` directives of go.mod; `go mod download` fetches them (done at the end).
 set -eu
-cd "$(dirname "$0")/.."
 
-mode=install
-case "${1:-}" in
-  "") ;;
-  --check) mode=check ;;
-  --upgrade) mode=upgrade ;;
-  -h|--help) sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  *) echo "usage: $0 [--check|--upgrade]" >&2; exit 2 ;;
-esac
+core=(go make git python python-pytest python-yaml gzip xz zig)
+functional=(bird chrony kea dhcp-helper keepalived nftables iptables wireguard-tools dnsdist knot-resolver conntrack-tools tcpdump iproute2 util-linux procps-ng)
+browser=(nodejs chromium)
 
-# go: compiler and `go tool`; git; base-devel: make; python, python-yaml: tools/*.py; python-pytest: tests/*.py (regress.sh python)
-pkgs="go git base-devel python python-yaml python-pytest"
+mode=install group=all
+for a in "$@"; do
+  case "$a" in
+    --list) mode=list;;
+    --dry-run) mode=dry;;
+    --core) group=core;;
+    --all) group=all;;
+    -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0;;
+    *) echo "unknown option: $a (try --help)" >&2; exit 2;;
+  esac
+done
 
-if ! command -v pacman >/dev/null 2>&1; then
-  echo "dev-setup: no pacman; this script supports Arch Linux only." >&2
-  echo "dev-setup: elsewhere install Go (the version in go.mod or newer), git, make, python3 with PyYAML and pytest by hand," >&2
-  echo "dev-setup: or run the CI steps in a container: packaging/ci/regress.sh all (needs docker)." >&2
+pkgs=("${core[@]}")
+[ "$group" = all ] && pkgs+=("${functional[@]}" "${browser[@]}")
+
+if [ "$mode" = list ]; then
+  echo "core:       ${core[*]}"
+  if [ "$group" = all ]; then echo "functional: ${functional[*]}"; echo "browser:    ${browser[*]}"; fi
+  exit 0
+fi
+
+command -v pacman >/dev/null 2>&1 || { echo "this script is for Arch Linux (pacman not found)" >&2; exit 1; }
+[ "$(id -u)" -ne 0 ] || { echo "run it as your normal user, not root (it calls sudo for pacman)" >&2; exit 1; }
+
+echo "== checking that every package exists"
+missing=()
+for p in "${pkgs[@]}"; do pacman -Si "$p" >/dev/null 2>&1 || missing+=("$p"); done
+if [ "${#missing[@]}" -gt 0 ]; then
+  echo "not found in the repositories: ${missing[*]}" >&2
+  echo "run 'sudo pacman -Sy' (or update the system) and try again; if a name changed on Arch, fix this script." >&2
   exit 1
 fi
 
-missing=""
-for p in $pkgs; do
-  pacman -Q "$p" >/dev/null 2>&1 || missing="$missing $p"
-done
-
-if [ -n "$missing" ]; then
-  echo "dev-setup: missing packages:$missing"
-  case "$mode" in
-    check) ;;
-    upgrade) sudo pacman -Syu --needed --noconfirm $missing ;;
-    install)
-      # -S without -y: no partial upgrade against a fresh database. A 404 from the mirror means the local database is old: rerun with --upgrade.
-      sudo pacman -S --needed --noconfirm $missing || {
-        echo "dev-setup: pacman failed; if a mirror returned 404 the package database is stale: rerun with --upgrade" >&2
-        exit 1
-      }
-      ;;
-  esac
-else
-  echo "dev-setup: packages present: $pkgs"
+if [ "$mode" = dry ]; then
+  echo "== dry run: pacman would install (already installed ones are skipped)"
+  pacman -S --needed --print-format '%n %v' "${pkgs[@]}" 2>/dev/null || true
+  exit 0
 fi
 
-fail=0
-if [ "$mode" = check ] && [ -n "$missing" ]; then
-  fail=1
+echo "== installing: ${pkgs[*]}"
+sudo pacman -S --needed "${pkgs[@]}"
+
+echo "== Go tools of go.mod (staticcheck, govulncheck)"
+( cd "$(dirname "$0")/.." && go mod download && go tool staticcheck -version )
+
+echo "== versions"
+command -v go >/dev/null && go version
+command -v zig >/dev/null && echo "zig $(zig version) (the hook needs 0.17.x)"
+command -v bird >/dev/null && bird --version 2>&1 | head -1
+command -v kea-dhcp4 >/dev/null && echo "kea $(kea-dhcp4 -V 2>&1 | head -1)"
+command -v node >/dev/null && echo "node $(node --version)"
+
+if [ ! -d "/lib/modules/$(uname -r)" ]; then
+  echo
+  echo "WARNING: /lib/modules/$(uname -r) does not exist: the running kernel's modules were replaced by an update."
+  echo "Reboot into the new kernel; until then nft NAT/ct/limit/log tests (internal/netns, R-FW-40) skip."
 fi
 
-# Go version against go.mod (Go may also fetch a newer toolchain itself when GOTOOLCHAIN allows it; say so rather than guess).
-want=$(sed -n 's/^go \([0-9.]*\).*/\1/p' go.mod)
-if command -v go >/dev/null 2>&1; then
-  have=$(go env GOVERSION | sed 's/^go//; s/[^0-9.].*//')  # Arch reports e.g. go1.27.3-X:nodwarf5
-  echo "dev-setup: go $have (go.mod wants $want)"
-  if [ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | head -n1)" != "$want" ]; then
-    echo "dev-setup: go $have is older than $want; Go will try to download go$want (GOTOOLCHAIN=$(go env GOTOOLCHAIN))" >&2
-  fi
-  if [ "$mode" != check ]; then
-    echo "dev-setup: fetching Go modules and building the go.mod tools (staticcheck, govulncheck)"
-    go mod download
-    (cd terraform && go mod download)
-    go tool staticcheck -version >/dev/null
-    go tool govulncheck -version >/dev/null
-  fi
-else
-  echo "dev-setup: go not on PATH" >&2
-  fail=1
-fi
-
-if [ "$mode" != check ]; then
-  python3 -c 'import yaml, pytest' 2>/dev/null || { echo "dev-setup: python3 cannot import yaml and pytest" >&2; fail=1; }
-  command -v make >/dev/null 2>&1 || { echo "dev-setup: make not on PATH" >&2; fail=1; }
-fi
-
-if [ "$fail" = 0 ]; then
-  echo "dev-setup: ready. Next: make check"
-else
-  echo "dev-setup: not ready (see above)" >&2
-fi
-exit "$fail"
+echo
+echo "Done. Try:  make check"

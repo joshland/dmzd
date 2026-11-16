@@ -12,6 +12,10 @@ The standard library first. A new module needs a row here: what, why, what the a
 
 The two tools are `tool` directives in go.mod and run as `go tool staticcheck` / `go tool govulncheck`; they are not linked into any binary.
 
+## Setting up an Arch Linux machine
+
+`tools/dev-setup.sh` installs everything below in one go: `--list` prints the packages, `--dry-run` checks the names against the repositories without installing, `--core` installs only what `make check` and `make build` need. Groups: **core** (go, make, git, python with pytest and PyYAML, gzip, xz, zig), **functional** (bird, chrony, kea, dhcp-helper, keepalived, nftables, iptables, wireguard-tools, dnsdist, knot-resolver, conntrack-tools, tcpdump, iproute2: the real daemons that the local functional tests run in unprivileged namespaces: R-RTG-5..7, R-TIME-16, `tests/experiments/`) and **browser** (nodejs, chromium: R-WEB-16). After a kernel update, reboot before running the netfilter tests.
+
 ## Build and development tools outside Go
 
 | Tool | Why | Alternative considered |
