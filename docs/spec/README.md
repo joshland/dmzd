@@ -45,4 +45,5 @@ What dmzd does **now**, one file per component. Every area of the behaviour is h
 | RT, RTG (static routes, internal routing with BIRD/OSPF) | [routing.md](routing.md) | |
 | AI (the skill, `dmz-mcp`, `dmzctl secret`, `dmzctl diagram`) | [ai.md](ai.md) | |
 | MIG (the OPNsense migrator) | [migrate.md](migrate.md) | |
+| WEB (the web bootstrap, `dmzd-webbs`: the browser form, its shapes, the install) | [webbs.md](webbs.md) | |
 | NB (keys and features that are not built) | [not-built.md](not-built.md) | |
