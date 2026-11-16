@@ -42,7 +42,7 @@ mode 0640 through a temporary file and a rename. It never writes an invalid draf
 **R-WEB-9** (built, gap) After a save, the console shall offer the install and ask for the sudo password itself; the web page never elevates. Gap: the
 prompt and the `sudo` call are not driven by a test (they need a terminal).
 
-**R-WEB-10** (superseded by R-WEB-16; owner, 2026-11-16) A browser-side strip of the export before it is sent is no longer the plan: the file is not sent at all (R-WEB-16). The server keeps its own strip (R-MIG-2) for the CLI.
+**R-WEB-10** (not built; superseded by R-WEB-16, owner 2026-11-16) A browser-side strip of the export before it is sent is no longer the plan: the file is not sent at all (R-WEB-16). The server keeps its own strip (R-MIG-2) for the CLI.
 
 **R-WEB-11** (built, gap) The certificate shall be the self-signed ECDSA P-256 certificate of `api.EnsureCert` (R-API-3), kept in the user's
 configuration folder (key mode 0600, folder 0700), and the console shall print its SHA-256 fingerprint for the admin to compare with the browser's
