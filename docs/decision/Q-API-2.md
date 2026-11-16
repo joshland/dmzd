@@ -79,7 +79,9 @@ Still not decided: the address the server listens on. The box has no firewall ru
 - [ ] Certificate (owner, 2026-11-16: "Webbs will probably need to create a self-signed certificate for use on the web server"). Recommended: `webbs` reuses the generator of R-API-3 (`internal/api/listen.go`, `EnsureCert`: a self-signed ECDSA P-256 certificate, the key at mode 0600, written beside its path). Its path is in the user's own config directory, since `webbs` runs as a regular user. The CLI prints its SHA-256 fingerprint, and the admin compares it with the browser's warning before typing the code. Owner: confirm, or name another rule.
 - [x] Built: the self-signed certificate reuses `api.EnsureCert` (the same code as R-API-3, no change to it).
 - [x] Built: the sudo install (`dmzd-webbs install`, root only, validates first, keeps the replaced file in /var/lib/dmz/backup).
-- [ ] Not built: shared-ha and vip-ha shapes (the form is standalone only).
-- [ ] Not built: the spec requirement and its named tests in `docs/spec/`; the tests carry the placeholder id `RWEBBS1` until then.
+- [x] Built (2026-11-16): the standalone, vip-ha and shared-ha shapes, on the schema as it stands (the peer is still an IPv4 address; Q-HA-22 will change that, see WEB R-WEB-5 and R-WEB-6).
+- [x] Spec requirements R-WEB-1 to R-WEB-11 in `docs/spec/webbs.md`, with their named tests (the gate passes).
+- [x] Basic tests: the handler end to end (code, session, cross-site refusal, draft and save for each shape, refused invalid save, previous-file copy).
+- [ ] Not built: the browser-side strip of credentials (R-WEB-10); the sudo prompt is not driven by a test (R-WEB-9).
 - [ ] Owner: the sudo install on the CLI, the topologies and the HA handover to `dmzctl bootstrap` follow the Decision above; confirm the listen address before the spec is written.
 - [ ] When that is decided: a spec requirement in `docs/spec/cli.md` (or a `setup` area) with named tests, the port in the firewall rules if it is reachable, and the `docs/PLAN.md` entry.
