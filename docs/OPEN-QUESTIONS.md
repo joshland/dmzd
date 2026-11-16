@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-16 | [Q-RTG-1](decision/Q-RTG-1.md) | Internal BGP in `routing:` (neighbors, filters, redistribution) and the OPNsense FRR migration | Not decided. Shape A (`routing.bgp`), HA H1 (gated like the VPN peers, next hop the VIP), migrator M1. Recommended: A, H1, M1. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 | 2026-11-16 | [Q-MIG-3](decision/Q-MIG-3.md) | Migrating a pfSense config, and posting an OPNsense or pfSense config into webbs | Not decided: pfSense (A: out for now, B: same migrator, C: both with a fixture); upload (i: in the page, memory only; ii: CLI only; iii: both, recommended); needs a pfSense export from the owner |
 
@@ -29,6 +28,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-16 | [Q-RTG-1](decision/Q-RTG-1.md) | Internal BGP in `routing:` and the OPNsense FRR migration | Shape A (`routing.bgp`); HA H2 (both nodes speak BGP, the standby is less preferred), marked for intense rig work on cli1, cli2 and sa-cli with remote netns; migrator only for what a fixture tests, clear warnings for the rest, no auth tokens ever. |
 | 2026-11-16 | [Q-API-2](decision/Q-API-2.md) | A web configurator for bootstrap and first configuration: scope, and how it is reached | Owner: `webbs` on the proposed box, regular user, port 8444, standalone and both HA shapes, first configuration only, one-time code typed by hand, validation, offers the install (sudo on the CLI). Open: the listen address (recommended: 127.0.0.1 with an SSH forward). |
 | 2026-11-15 | [Q-DHCP-3](decision/Q-DHCP-3.md) | Kea and the VIP | K2 (owner: "that is what we want to try"): a firewall rule maps udp 67 to the VIP onto the node's own address; Kea is unchanged. Scheduled for the **next release cycle**, not built. The `ip_nonlocal_bind` default (option A) is not changed by this answer and is to be confirmed when K2 is built. |
 | 2026-11-14 | [Q-DNS-10](decision/Q-DNS-10.md) | Lease throughput and lease-name lag under a DHCP storm: how does Kea tell the names daemon? | The Zig `kea-leaselink` hook of leaselinkd (branch `dmz-leased`) replaces the Go child, updated to dmzd's event API (owner: "if we're going to depend upon the hook, we need to integrate the zig hook into this"). Needs the source location. |

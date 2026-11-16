@@ -1,9 +1,9 @@
 ---
 id: Q-RTG-1
 title: "Internal BGP in `routing:` (neighbors, filters, redistribution), and migrating the OPNsense FRR BGP into it"
-status: open
+status: decided
 raised: 2026-11-16
-decided:
+decided: 2026-11-16
 decider: owner
 blocks: [R-BGP-10]
 spec: [docs/spec/routing.md R-RTG, docs/spec/bird.md R-BGP-10, docs/spec/migrate.md]
@@ -53,7 +53,12 @@ A, H1 (with the rig proof listed as a gap, like R-BGP-9) and M1, in this order: 
 
 ## Decision
 
-Not decided.
+Owner (2026-11-16), verbatim: "q-rtg-1: shape: a; ha: H2 seems best - mark it up for intense rig work.  Can we arrange the test to use the cli1, cli2, and sa-cli nodes with remote netns to test the effectiveness of the bgp routing?; migrator: we should give clear warnings on what we don't implement, and we should only implement what we can test. Yes, reject all auth tokens, etc."
+
+- **Shape A:** `routing.bgp` beside `routing.ospf`, one file (`dmz-routing.conf`), the typed filters of `routing.filters` extended (prefix length ranges, source `bgp`, `set: {next_hop, local_pref, med}`).
+- **HA H2:** under HA **both nodes speak BGP all the time**; the standby's announcements carry a worse preference (AS-path prepend or MED, from a role value the HA role script changes and `birdc configure` applies). The next hop is the VIP by default (the VIP is on the MASTER only, so a standby path still delivers to the right node); a neighbor that sets another next hop shows the role penalty at the core. Nothing is gated off, so a failover needs no session restart. **Marked for intense rig work:** this stays "built, gap" with no claim until the blocks in docs/design/bird-routing.md ("The BGP rig plan") pass on the rigs; R-RTG-3 still refuses HA with OSPF.
+- **Migrator M1, narrowed:** it maps only what a test with a fixture covers, and every item it does not map is a clear warning in the report and on the console (the item, why, and what to do by hand). **No authentication token, password or key is ever migrated** (neighbor passwords, MD5 or TCP-AO keys, `*_file` references), the same rule as R-MIG-2; a neighbor that had one is reported as "session authentication not migrated, set it up by hand".
+- **Test plan:** the clients run remote network namespaces that play the BGP side: cli1 (rig-1, the pair), cli2 (rig-2, single), sa-cli (rig-sa, the shared-WAN pair).
 
 ## Actions
 
