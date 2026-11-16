@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-func goodForm() Form {
+func standalone() Form {
 	return Form{
+		Topology: Standalone,
 		Hostname: "fw-a", WANName: "wan0", WANMAC: "aa:bb:cc:dd:ee:01", WANAddress: "203.0.113.2/29", WANGateway: "203.0.113.1",
 		WANDNS:  []string{"9.9.9.9", "149.112.112.112"},
 		LANName: "lan0", LANMAC: "aa:bb:cc:dd:ee:02", LANAddress: "10.10.0.1/24",
@@ -16,28 +17,39 @@ func goodForm() Form {
 	}
 }
 
-// TestDraft_Standalone_RWEBBS1 checks that the form makes a gateway.yml the core validator accepts (R-CLI-19 is not yet written: the
-// test names the web bootstrap's own rule, Q-API-2).
-func TestDraft_Standalone_RWEBBS1(t *testing.T) {
-	tests := []struct {
-		name   string
-		change func(*Form)
-		want   string // "" = valid, else a substring of the message
-	}{
-		{"valid", func(f *Form) {}, ""},
-		{"dhcp WAN", func(f *Form) { f.WANAddress = "dhcp"; f.WANGateway = ""; f.WANDNS = nil }, ""},
-		{"no DHCP, no DNS", func(f *Form) { f.DHCP = false; f.LANDNS = false }, ""},
-		{"empty hostname", func(f *Form) { f.Hostname = "" }, "hostname is empty"},
-		{"bad WAN MAC", func(f *Form) { f.WANMAC = "aa:bb" }, "WAN MAC"},
-		{"same MAC", func(f *Form) { f.LANMAC = f.WANMAC }, "same MAC"},
-		{"bad LAN address", func(f *Form) { f.LANAddress = "10.10.0.1" }, "LAN address"},
-		{"range outside LAN", func(f *Form) { f.DHCPTo = "10.10.1.5" }, "outside the LAN"},
-		{"range reversed", func(f *Form) { f.DHCPFrom, f.DHCPTo = "10.10.0.200", "10.10.0.100" }, "starts above"},
-		{"bad WAN gateway", func(f *Form) { f.WANGateway = "nope" }, "WAN gateway"},
-	}
-	for _, tc := range tests {
+// vipHA is the primary of a static-VIP pair (the shape of reference/examples/gateway-ha-vpn.yml, without the VPN).
+func vipHA() Form {
+	f := standalone()
+	f.Topology = VIPHA
+	f.Role = "primary"
+	f.HAMAC, f.HAName, f.HAAddr, f.HAPeer = "aa:bb:cc:dd:ee:03", "ha0", "192.168.255.1/30", "192.168.255.2"
+	f.VIPWAN, f.VIPLAN, f.VRID = "203.0.113.3/29", "10.10.0.254/24", 10
+	return f
+}
+
+// sharedHA is the primary of a shared-WAN pair (the shape of reference/examples/gateway-ha-shared-wan.yml).
+func sharedHA() Form {
+	f := standalone()
+	f.Topology = SharedHA
+	f.WANAddress, f.WANGateway, f.WANDNS = "dhcp", "", nil
+	f.LANAddress, f.DHCPFrom, f.DHCPTo = "10.20.0.2/24", "10.20.0.100", "10.20.0.199"
+	f.Role = "primary"
+	f.HAMAC, f.HAName, f.HAAddr, f.HAPeer = "aa:bb:cc:dd:ee:03", "ha0", "192.168.255.1/30", "192.168.255.2"
+	f.VIPLAN, f.VRID = "10.20.0.1/24", 10
+	f.PeerLAN = "10.20.0.3"
+	return f
+}
+
+// check runs a table of changes on a base form: the change's want is "" for a valid draft, else a substring of a message.
+func check(t *testing.T, base func() Form, cases []struct {
+	name   string
+	change func(*Form)
+	want   string
+}) {
+	t.Helper()
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := goodForm()
+			f := base()
 			tc.change(&f)
 			b, msgs, err := Draft(f)
 			if err != nil {
@@ -56,21 +68,74 @@ func TestDraft_Standalone_RWEBBS1(t *testing.T) {
 	}
 }
 
-// TestDraft_ValidatorRefusesWhatTheFormDoesNotCheck_RWEBBS1: a field the form does not check (an address that is not a host address of
-// its prefix) still goes to the core validator, which refuses it.
-func TestDraft_ValidatorRefusesWhatTheFormDoesNotCheck_RWEBBS1(t *testing.T) {
-	f := goodForm()
-	f.LANAddress = "10.10.0.1/24"
-	f.DHCPTo = "10.10.0.100" // one address range: still inside the LAN, so the form accepts it
-	f.DHCPFrom = "10.10.0.100"
-	b, msgs, err := Draft(f)
-	if err != nil {
-		t.Fatal(err)
+type tcase = struct {
+	name   string
+	change func(*Form)
+	want   string
+}
+
+// TestDraft_Standalone_RWEB4: the standalone form makes a gateway.yml the core validator accepts, and refuses what the form can see.
+func TestDraft_Standalone_RWEB4(t *testing.T) {
+	check(t, standalone, []tcase{
+		{"valid", func(f *Form) {}, ""},
+		{"dhcp WAN", func(f *Form) { f.WANAddress = "dhcp"; f.WANGateway = ""; f.WANDNS = nil }, ""},
+		{"no DHCP, no DNS", func(f *Form) { f.DHCP = false; f.LANDNS = false }, ""},
+		{"empty hostname", func(f *Form) { f.Hostname = "" }, "hostname is empty"},
+		{"bad WAN MAC", func(f *Form) { f.WANMAC = "aa:bb" }, "WAN MAC"},
+		{"same MAC", func(f *Form) { f.LANMAC = f.WANMAC }, "same MAC"},
+		{"bad LAN address", func(f *Form) { f.LANAddress = "10.10.0.1" }, "LAN address"},
+		{"range outside LAN", func(f *Form) { f.DHCPTo = "10.10.1.5" }, "outside the LAN"},
+		{"range reversed", func(f *Form) { f.DHCPFrom, f.DHCPTo = "10.10.0.200", "10.10.0.100" }, "starts above"},
+		{"bad WAN gateway", func(f *Form) { f.WANGateway = "nope" }, "WAN gateway"},
+		{"unknown topology", func(f *Form) { f.Topology = "ring" }, "topology"},
+	})
+}
+
+// TestDraft_VIPHA_RWEB5: a static-VIP pair draft validates, and the form refuses the addresses that cannot pair.
+func TestDraft_VIPHA_RWEB5(t *testing.T) {
+	check(t, vipHA, []tcase{
+		{"valid primary", func(f *Form) {}, ""},
+		{"valid secondary", func(f *Form) {
+			f.Role = "secondary"
+			f.HAAddr = "192.168.255.2/30"
+			f.HAPeer = "192.168.255.1"
+			f.LANAddress = "10.10.0.2/24"
+		}, ""},
+		{"DHCP WAN refused", func(f *Form) { f.WANAddress = "dhcp"; f.WANGateway = "" }, "static WAN"},
+		{"peer off the HA network", func(f *Form) { f.HAPeer = "192.168.9.2" }, "HA link's network"},
+		{"peer is own address", func(f *Form) { f.HAPeer = "192.168.255.1" }, "HA link's network"},
+		{"no role", func(f *Form) { f.Role = "" }, "role"},
+		{"vrid 0", func(f *Form) { f.VRID = 0 }, "vrid"},
+		{"shared WAN outside the WAN", func(f *Form) { f.VIPWAN = "198.51.100.3/29" }, "outside the WAN"},
+		{"shared LAN outside the LAN", func(f *Form) { f.VIPLAN = "10.99.0.254/24" }, "outside the LAN"},
+		{"HA link MAC equals WAN", func(f *Form) { f.HAMAC = f.WANMAC }, "HA link has the MAC"},
+	})
+}
+
+// TestDraft_SharedHA_RWEB6: a shared-WAN pair draft needs DHCP on the WAN and the other node's LAN address.
+func TestDraft_SharedHA_RWEB6(t *testing.T) {
+	check(t, sharedHA, []tcase{
+		{"valid primary", func(f *Form) {}, ""},
+		{"with a witness", func(f *Form) { f.Witness = "10.20.0.5" }, ""},
+		{"static WAN refused", func(f *Form) { f.WANAddress = "203.0.113.2/29"; f.WANGateway = "203.0.113.1" }, "dhcp"},
+		{"peer LAN outside the LAN", func(f *Form) { f.PeerLAN = "10.30.0.3" }, "other node's LAN address is outside"},
+		{"witness not an address", func(f *Form) { f.Witness = "witness" }, "witness"},
+	})
+}
+
+// TestDraft_YAMLNamesTheSharedKeysOfThePair_RWEB5 checks that a pair's draft names the files `dmzctl bootstrap` makes, not secrets.
+func TestDraft_YAMLNamesTheSharedKeysOfThePair_RWEB5(t *testing.T) {
+	b, msgs, err := Draft(vipHA())
+	if err != nil || len(msgs) != 0 {
+		t.Fatalf("%v %v", err, msgs)
 	}
-	if len(msgs) != 0 {
-		t.Logf("validator said: %v", msgs)
+	s := string(b)
+	for _, want := range []string{AuthPassFile, SyncKeyFile, "vip:"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("draft lacks %q:\n%s", want, s)
+		}
 	}
-	if len(b) == 0 {
-		t.Fatal("no YAML produced")
+	if strings.Contains(s, "password") || strings.Contains(s, "PASS") {
+		t.Errorf("draft carries a secret-looking key:\n%s", s)
 	}
 }

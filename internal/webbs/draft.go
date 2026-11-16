@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package webbs is the web bootstrap of `dmzd-webbs` (Q-API-2): a browser form on the firewall box that drafts the first gateway.yml
-// for a standalone node, validates it with the core validator and installs it. It is a separate program: it imports the core packages
-// as a library and changes none of them.
+// for a standalone node, a VIP pair or a shared-WAN pair, validates it with the core validator and installs it. It is a separate
+// program: it imports the core packages as a library and changes none of them.
 package webbs
 
 import (
@@ -18,27 +18,59 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
-// Form is what the admin enters for a standalone gateway: one WAN, one flat LAN with optional DHCP and DNS.
+// The three shapes the form draws (the owner's list, 2026-11-16).
+const (
+	Standalone = "standalone"
+	VIPHA      = "vip-ha"
+	SharedHA   = "shared-ha"
+)
+
+// Paths the draft names. The files behind them are made by `dmzctl bootstrap` (the VRRP secret, the sync key), not by webbs.
+const (
+	AuthPassFile = "/etc/dmz/ha/vrrp.secret"
+	SyncKeyFile  = "/etc/dmz/ha/sync.key"
+)
+
+// Form is what the admin enters for this node. For a pair the node's own addresses differ from the other node's; the shared
+// addresses (vip.wan, vip.lan) are the same on both.
 type Form struct {
+	Topology   string // standalone, vip-ha or shared-ha
 	Hostname   string
 	WANName    string
 	WANMAC     string
-	WANAddress string // CIDR, or "dhcp"
+	WANAddress string // CIDR, or "dhcp" (shared-ha requires dhcp; vip-ha and standalone a CIDR)
 	WANGateway string
 	WANDNS     []string
 	LANName    string
 	LANMAC     string
-	LANAddress string // CIDR
+	LANAddress string // this node's own CIDR
 	DHCP       bool
 	DHCPFrom   string
 	DHCPTo     string
 	LANDNS     bool
+	// high availability (vip-ha and shared-ha)
+	Role    string // primary or secondary
+	HAMAC   string
+	HAName  string
+	HAAddr  string // this node's CIDR on the HA link
+	HAPeer  string // the other node's address on the HA link (IPv4)
+	VIPWAN  string // vip-ha: the shared WAN CIDR
+	VIPLAN  string // the shared LAN gateway CIDR
+	VRID    int    // 1 to 255, default 10
+	PeerLAN string // shared-ha: the other node's own LAN address
+	Witness string // shared-ha, optional: a third LAN host that breaks ties
 }
 
-// Check reports the first field that cannot be right before the validator sees it. The core validator still decides the rest.
+// Check reports what the form can see is wrong, before the core validator. The core validator still decides the rest.
 func (f Form) Check() []string {
 	var bad []string
 	add := func(s string) { bad = append(bad, s) }
+	switch f.Topology {
+	case Standalone, VIPHA, SharedHA:
+	default:
+		add("topology is not standalone, vip-ha or shared-ha")
+		return bad
+	}
 	if f.Hostname == "" {
 		add("hostname is empty")
 	}
@@ -57,33 +89,102 @@ func (f Form) Check() []string {
 	if f.WANMAC != "" && strings.EqualFold(f.WANMAC, f.LANMAC) {
 		add("WAN and LAN have the same MAC")
 	}
-	if f.WANAddress != "dhcp" {
-		if _, err := netip.ParsePrefix(f.WANAddress); err != nil {
-			add("WAN address is neither dhcp nor a CIDR (203.0.113.2/29)")
+	var wan netip.Prefix
+	if f.Topology == SharedHA {
+		if f.WANAddress != "dhcp" {
+			add("a shared-WAN pair takes its WAN address from the ISP: set the WAN address to dhcp")
 		}
-		if ip := net.ParseIP(f.WANGateway); ip == nil {
-			add("WAN gateway is not an IP address")
+	} else {
+		switch {
+		case f.WANAddress == "dhcp" && f.Topology == VIPHA:
+			add("a VIP pair needs a static WAN address (its shared WAN address is a static one)")
+		case f.WANAddress == "dhcp":
+			// standalone on a DHCP WAN: the address and gateway come from the ISP
+		default:
+			p, err := netip.ParsePrefix(f.WANAddress)
+			if err != nil {
+				add("WAN address is neither dhcp nor a CIDR (203.0.113.2/29)")
+			} else {
+				wan = p
+			}
+			if ip := net.ParseIP(f.WANGateway); ip == nil {
+				add("WAN gateway is not an IP address")
+			}
 		}
 	}
 	lan, err := netip.ParsePrefix(f.LANAddress)
 	if err != nil {
 		add("LAN address is not a CIDR (10.10.0.1/24)")
 	}
-	if f.DHCP {
-		if err == nil {
-			a, errA := netip.ParseAddr(f.DHCPFrom)
-			b, errB := netip.ParseAddr(f.DHCPTo)
-			switch {
-			case errA != nil || errB != nil:
-				add("DHCP range needs two IP addresses")
-			case !lan.Contains(a) || !lan.Contains(b):
-				add("DHCP range is outside the LAN network")
-			case a.Compare(b) > 0:
-				add("DHCP range starts above its end")
+	if f.DHCP && err == nil {
+		a, errA := netip.ParseAddr(f.DHCPFrom)
+		b, errB := netip.ParseAddr(f.DHCPTo)
+		switch {
+		case errA != nil || errB != nil:
+			add("DHCP range needs two IP addresses")
+		case !lan.Contains(a) || !lan.Contains(b):
+			add("DHCP range is outside the LAN network")
+		case a.Compare(b) > 0:
+			add("DHCP range starts above its end")
+		}
+	}
+	if f.Topology != Standalone {
+		f.checkHA(add, wan, lan, err == nil)
+	}
+	return bad
+}
+
+func (f Form) checkHA(add func(string), wan, lan netip.Prefix, lanOK bool) {
+	if f.Role != "primary" && f.Role != "secondary" {
+		add("role is not primary or secondary")
+	}
+	if !validMAC(f.HAMAC) {
+		add("HA link MAC is not a MAC address (aa:bb:cc:dd:ee:ff)")
+	}
+	if strings.EqualFold(f.HAMAC, f.WANMAC) || strings.EqualFold(f.HAMAC, f.LANMAC) {
+		add("the HA link has the MAC of the WAN or the LAN")
+	}
+	own, errOwn := netip.ParsePrefix(f.HAAddr)
+	peer, errPeer := netip.ParseAddr(f.HAPeer)
+	switch {
+	case errOwn != nil:
+		add("HA link address is not a CIDR (192.168.255.1/30)")
+	case errPeer != nil || !peer.Is4():
+		add("peer is not this HA link's IPv4 address of the other node")
+	case !own.Contains(peer) || peer == own.Addr():
+		add("the peer is not another address of the HA link's network")
+	}
+	if f.VRID < 1 || f.VRID > 255 {
+		add("VRRP id (vrid) must be 1 to 255")
+	}
+	if vipLAN, err := netip.ParsePrefix(f.VIPLAN); err != nil {
+		add("shared LAN address (vip.lan) is not a CIDR (10.10.0.254/24)")
+	} else if lanOK && !lan.Contains(vipLAN.Addr()) {
+		add("shared LAN address is outside the LAN network")
+	}
+	switch f.Topology {
+	case VIPHA:
+		vw, err := netip.ParsePrefix(f.VIPWAN)
+		switch {
+		case err != nil:
+			add("shared WAN address (vip.wan) is not a CIDR (203.0.113.3/29)")
+		case wan.IsValid() && !wan.Contains(vw.Addr()):
+			add("shared WAN address is outside the WAN network")
+		}
+	case SharedHA:
+		if pl, err := netip.ParseAddr(f.PeerLAN); err != nil {
+			add("the other node's LAN address (peer_lan) is not an IP address")
+		} else if lanOK && !lan.Contains(pl) {
+			add("the other node's LAN address is outside the LAN network")
+		}
+		if f.Witness != "" {
+			if w, err := netip.ParseAddr(f.Witness); err != nil {
+				add("witness is not an IP address")
+			} else if lanOK && !lan.Contains(w) {
+				add("witness is outside the LAN network")
 			}
 		}
 	}
-	return bad
 }
 
 func validMAC(s string) bool {
@@ -91,15 +192,15 @@ func validMAC(s string) bool {
 	return err == nil && len(s) == 17
 }
 
-// YAML is the gateway.yml of the form (schema v2, the shape of docs/QUICKSTART.md section 1). It does not validate the form: Validate does.
+// YAML is the gateway.yml of the form (schema 2, the shape of docs/QUICKSTART.md and reference/examples). It does not validate the
+// form: Validate does.
 func (f Form) YAML() ([]byte, error) {
 	wan := map[string]any{
-		"match": map[string]any{"mac": f.WANMAC},
-		"name":  f.WANName,
-		"mode":  "gateway",
+		"match":   map[string]any{"mac": f.WANMAC},
+		"name":    f.WANName,
+		"mode":    "gateway",
+		"address": f.WANAddress,
 	}
-	// the schema takes address: dhcp (no gateway) or a CIDR with a gateway
-	wan["address"] = f.WANAddress
 	if f.WANAddress != "dhcp" {
 		wan["gateway"] = f.WANGateway
 	}
@@ -120,16 +221,53 @@ func (f Form) YAML() ([]byte, error) {
 	}
 	lan["dns"] = map[string]any{"enabled": f.LANDNS}
 	doc := map[string]any{
-		"hostname": f.Hostname,
-		"wan":      wan,
-		"lan":      lan,
+		"schema_version": 2,
+		"hostname":       f.Hostname,
+		"wan":            wan,
+		"lan":            lan,
 		"firewall": map[string]any{
 			"lan_to_wan":   "allow",
 			"wan_to_local": []string{"icmp"},
 			"lan_to_local": []string{"ssh", "dhcp", "dns", "icmp"},
 		},
 	}
+	if f.Topology != Standalone {
+		doc["ha"] = f.haBlock()
+	}
 	return yaml.Marshal(doc)
+}
+
+func (f Form) haBlock() map[string]any {
+	vrid := f.VRID
+	if vrid == 0 {
+		vrid = 10
+	}
+	ha := map[string]any{
+		"enabled":        true,
+		"role":           f.Role,
+		"interface":      map[string]any{"match": map[string]any{"mac": f.HAMAC}, "name": f.HAName, "address": f.HAAddr},
+		"peer":           f.HAPeer,
+		"vrid":           vrid,
+		"auth_pass_file": AuthPassFile,
+		"sync_key_file":  SyncKeyFile,
+	}
+	if ha["interface"].(map[string]any)["name"] == "" {
+		ha["interface"].(map[string]any)["name"] = "ha0"
+	}
+	switch f.Topology {
+	case VIPHA:
+		ha["vip"] = map[string]any{"wan": f.VIPWAN, "lan": f.VIPLAN}
+		ha["preempt"] = true
+	case SharedHA:
+		ha["vip"] = map[string]any{"lan": f.VIPLAN}
+		ha["wan"] = map[string]any{"shared": true}
+		ha["peer_lan"] = f.PeerLAN
+		ha["takeback"] = map[string]any{"mode": "delay", "delay": 300}
+		if f.Witness != "" {
+			ha["witness"] = f.Witness
+		}
+	}
+	return ha
 }
 
 // Validate runs the core validator on a gateway.yml. It returns the validator's messages (empty when the document is valid).
@@ -148,7 +286,7 @@ func Validate(b []byte) []string {
 	return nil
 }
 
-// Draft is the form's YAML after the form's own checks and the validator. Errors come back as text for the page.
+// Draft is the form's YAML after the form's own checks and the validator. Messages come back as text for the page.
 func Draft(f Form) ([]byte, []string, error) {
 	if bad := f.Check(); len(bad) > 0 {
 		return nil, bad, nil

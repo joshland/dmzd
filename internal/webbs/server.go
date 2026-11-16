@@ -17,8 +17,10 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -282,22 +284,37 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// fieldNames are the form's inputs, in the order the page shows them. The save step reposts every one of them.
+var fieldNames = []string{"topology", "hostname", "wan_name", "wan_mac", "wan_address", "wan_gateway", "wan_dns",
+	"lan_name", "lan_mac", "lan_address", "dhcp", "dhcp_from", "dhcp_to", "lan_dns",
+	"role", "ha_mac", "ha_name", "ha_address", "ha_peer", "vip_wan", "vip_lan", "vrid", "peer_lan", "witness"}
+
 // formFrom reads the admin's fields. Missing fields are empty strings: the form checks decide.
-func formFrom(r *http.Request) (Form, error) {
+func formFrom(r *http.Request) (Form, url.Values, error) {
 	if err := r.ParseForm(); err != nil {
-		return Form{}, err
+		return Form{}, nil, err
 	}
 	p := r.PostForm
+	get := func(k string) string { return strings.TrimSpace(p.Get(k)) }
+	mac := func(k string) string { return strings.ToLower(get(k)) }
+	vrid, _ := strconv.Atoi(get("vrid"))
 	f := Form{
-		Hostname: strings.TrimSpace(p.Get("hostname")), WANName: strings.TrimSpace(p.Get("wan_name")), WANMAC: strings.ToLower(strings.TrimSpace(p.Get("wan_mac"))),
-		WANAddress: strings.TrimSpace(p.Get("wan_address")), WANGateway: strings.TrimSpace(p.Get("wan_gateway")),
-		LANName: strings.TrimSpace(p.Get("lan_name")), LANMAC: strings.ToLower(strings.TrimSpace(p.Get("lan_mac"))),
-		LANAddress: strings.TrimSpace(p.Get("lan_address")), DHCP: p.Get("dhcp") == "on", DHCPFrom: strings.TrimSpace(p.Get("dhcp_from")),
-		DHCPTo: strings.TrimSpace(p.Get("dhcp_to")), LANDNS: p.Get("lan_dns") == "on",
+		Topology: get("topology"), Hostname: get("hostname"),
+		WANName: get("wan_name"), WANMAC: mac("wan_mac"), WANAddress: get("wan_address"), WANGateway: get("wan_gateway"),
+		LANName: get("lan_name"), LANMAC: mac("lan_mac"), LANAddress: get("lan_address"),
+		DHCP: p.Get("dhcp") == "on", DHCPFrom: get("dhcp_from"), DHCPTo: get("dhcp_to"), LANDNS: p.Get("lan_dns") == "on",
+		Role: get("role"), HAMAC: mac("ha_mac"), HAName: get("ha_name"), HAAddr: get("ha_address"), HAPeer: get("ha_peer"),
+		VIPWAN: get("vip_wan"), VIPLAN: get("vip_lan"), VRID: vrid, PeerLAN: get("peer_lan"), Witness: get("witness"),
 	}
-	f.WANDNS = append(f.WANDNS, strings.FieldsFunc(p.Get("wan_dns"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })...)
-	return f, nil
+	f.WANDNS = strings.FieldsFunc(p.Get("wan_dns"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })
+	if f.HAName == "" {
+		f.HAName = "ha0"
+	}
+	return f, p, nil
 }
+
+// kv is one hidden input of the save form.
+type kv struct{ K, V string }
 
 type view struct {
 	F        Form
@@ -305,6 +322,18 @@ type view struct {
 	Messages []string
 	Valid    bool
 	Saved    string
+	Hidden   []kv
+}
+
+// hiddenFrom carries the admin's values into the save form.
+func hiddenFrom(p url.Values) []kv {
+	var out []kv
+	for _, k := range fieldNames {
+		if v := p[k]; len(v) > 0 {
+			out = append(out, kv{k, strings.Join(v, ", ")})
+		}
+	}
+	return out
 }
 
 func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
@@ -312,11 +341,12 @@ func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func defaultForm() Form {
-	return Form{WANName: "wan0", WANAddress: "dhcp", LANName: "lan0", LANAddress: "10.10.0.1/24", DHCPFrom: "10.10.0.100", DHCPTo: "10.10.0.253", LANDNS: true, DHCP: true}
+	return Form{Topology: Standalone, WANName: "wan0", WANAddress: "dhcp", LANName: "lan0", LANAddress: "10.10.0.1/24",
+		DHCPFrom: "10.10.0.100", DHCPTo: "10.10.0.253", LANDNS: true, DHCP: true, Role: "primary", HAName: "ha0", VRID: 10}
 }
 
 func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
-	f, err := formFrom(r)
+	f, p, err := formFrom(r)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -326,11 +356,11 @@ func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil})
+	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil, Hidden: hiddenFrom(p)})
 }
 
 func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
-	f, err := formFrom(r)
+	f, p, err := formFrom(r)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -341,12 +371,12 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(msgs) > 0 || b == nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs})
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Hidden: hiddenFrom(p)})
 		return
 	}
 	path := filepath.Join(s.opt.OutDir, "gateway.yml")
 	if err := writeNew(path, b); err != nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}})
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}, Hidden: hiddenFrom(p)})
 		return
 	}
 	s.mu.Lock()
@@ -356,7 +386,7 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 	case s.saved <- Saved{Path: path, Fingerprint: fp}:
 	default:
 	}
-	s.render(w, "saved", view{Saved: path})
+	s.render(w, "saved", view{Saved: path, F: f})
 }
 
 // writeNew writes the draft to the local folder. An existing file is replaced only after it is copied aside.

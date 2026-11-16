@@ -35,9 +35,13 @@ const pageHTML = `
 
 {{define "form"}}{{template "head"}}
 <section>
-<h2>Gateway</h2>
-<p class="mut">Standalone node. The shared-HA and VIP-HA shapes are not in this build: the HA secrets and the pairing stay with <code>dmzctl bootstrap</code>.</p>
+<h2>Shape</h2>
 <form method="post" action="/draft">
+<fieldset><legend>This node</legend>
+<label><input type="radio" name="topology" value="standalone" {{if eq .F.Topology "standalone"}}checked{{end}}> Standalone (one firewall)</label>
+<label><input type="radio" name="topology" value="vip-ha" {{if eq .F.Topology "vip-ha"}}checked{{end}}> High availability, static VIP (two firewalls, static WAN)</label>
+<label><input type="radio" name="topology" value="shared-ha" {{if eq .F.Topology "shared-ha"}}checked{{end}}> High availability, shared WAN (two firewalls, one DHCP WAN address)</label>
+</fieldset>
 <fieldset><legend>Name</legend>
 <label>Hostname <input name="hostname" value="{{.F.Hostname}}" required maxlength="63"></label>
 </fieldset>
@@ -51,11 +55,24 @@ const pageHTML = `
 <fieldset><legend>LAN</legend>
 <label>Interface name <input name="lan_name" value="{{.F.LANName}}" required></label>
 <label>MAC address <input name="lan_mac" value="{{.F.LANMAC}}" placeholder="aa:bb:cc:dd:ee:02" required size="18"></label>
-<label>Address <input name="lan_address" value="{{.F.LANAddress}}" placeholder="10.10.0.1/24" required></label>
+<label>This node's address <input name="lan_address" value="{{.F.LANAddress}}" placeholder="10.10.0.1/24" required></label>
 <label><input type="checkbox" name="dhcp" {{if .F.DHCP}}checked{{end}}> DHCP server</label>
 <label>DHCP from <input name="dhcp_from" value="{{.F.DHCPFrom}}" size="14"></label>
 <label>DHCP to <input name="dhcp_to" value="{{.F.DHCPTo}}" size="14"></label>
 <label><input type="checkbox" name="lan_dns" {{if .F.LANDNS}}checked{{end}}> DNS resolver</label>
+</fieldset>
+<fieldset><legend>High availability (a pair only)</legend>
+<p class="mut">The VRRP password and the sync key are made by <code>dmzctl bootstrap</code>, not here. The shared addresses are the same on both nodes; your own addresses are not.</p>
+<label>This node's role <select name="role"><option value="primary" {{if eq .F.Role "primary"}}selected{{end}}>primary</option><option value="secondary" {{if eq .F.Role "secondary"}}selected{{end}}>secondary</option></select></label>
+<label>HA link MAC <input name="ha_mac" value="{{.F.HAMAC}}" placeholder="aa:bb:cc:dd:ee:03" size="18"></label>
+<label>HA link name <input name="ha_name" value="{{.F.HAName}}"></label>
+<label>This node's HA address <input name="ha_address" value="{{.F.HAAddr}}" placeholder="192.168.255.1/30"></label>
+<label>The other node's HA address <input name="ha_peer" value="{{.F.HAPeer}}" placeholder="192.168.255.2"></label>
+<label>Shared WAN address (static VIP only) <input name="vip_wan" value="{{.F.VIPWAN}}" placeholder="203.0.113.3/29"></label>
+<label>Shared LAN gateway <input name="vip_lan" value="{{.F.VIPLAN}}" placeholder="10.10.0.254/24"></label>
+<label>VRRP id <input name="vrid" value="{{.F.VRID}}" size="4"></label>
+<label>The other node's own LAN address (shared WAN only) <input name="peer_lan" value="{{.F.PeerLAN}}" placeholder="10.10.0.3"></label>
+<label>Witness on the LAN, optional (shared WAN only) <input name="witness" value="{{.F.Witness}}" placeholder="10.10.0.5"></label>
 </fieldset>
 <div class="row"><button type="submit">Check the draft</button></div>
 </form>
@@ -70,20 +87,8 @@ const pageHTML = `
 <h2>Draft</h2>
 <pre>{{.YAML}}</pre>
 <form method="post" action="/save">
-<input type="hidden" name="hostname" value="{{.F.Hostname}}">
-<input type="hidden" name="wan_name" value="{{.F.WANName}}">
-<input type="hidden" name="wan_mac" value="{{.F.WANMAC}}">
-<input type="hidden" name="wan_address" value="{{.F.WANAddress}}">
-<input type="hidden" name="wan_gateway" value="{{.F.WANGateway}}">
-<input type="hidden" name="wan_dns" value="{{range $i, $d := .F.WANDNS}}{{if $i}}, {{end}}{{$d}}{{end}}">
-<input type="hidden" name="lan_name" value="{{.F.LANName}}">
-<input type="hidden" name="lan_mac" value="{{.F.LANMAC}}">
-<input type="hidden" name="lan_address" value="{{.F.LANAddress}}">
-{{if .F.DHCP}}<input type="hidden" name="dhcp" value="on">{{end}}
-<input type="hidden" name="dhcp_from" value="{{.F.DHCPFrom}}">
-<input type="hidden" name="dhcp_to" value="{{.F.DHCPTo}}">
-{{if .F.LANDNS}}<input type="hidden" name="lan_dns" value="on">{{end}}
-<button type="submit" class="p">Save gateway.yml</button>
+{{range .Hidden}}<input type="hidden" name="{{.K}}" value="{{.V}}">
+{{end}}<button type="submit" class="p">Save gateway.yml</button>
 </form>
 </section>
 {{end}}
@@ -94,6 +99,7 @@ const pageHTML = `
 <h2>Saved</h2>
 <p>The draft is at <code>{{.Saved}}</code>.</p>
 <p>Back on the console, confirm whether to install it. Then close this page.</p>
+{{if ne .F.Topology "standalone"}}<p>This is one node of a pair. Write the same shared addresses on the other node (run this on it, with its own addresses), then pair the two with <code>dmzctl bootstrap</code> (docs/HA-SETUP.md).</p>{{end}}
 </section>
 {{template "foot"}}{{end}}
 `

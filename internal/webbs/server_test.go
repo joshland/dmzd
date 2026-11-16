@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestNew_LoopbackOnly_RWEBBS1: the server starts only on a loopback address (Q-API-2: reached through an SSH port forward).
-func TestNew_LoopbackOnly_RWEBBS1(t *testing.T) {
+// TestNew_LoopbackOnly_RWEB1: the server starts only on a loopback address (Q-API-2: reached through an SSH port forward).
+func TestNew_LoopbackOnly_RWEB1(t *testing.T) {
 	for _, tc := range []struct {
 		addr string
 		ok   bool
@@ -30,8 +30,8 @@ func TestNew_LoopbackOnly_RWEBBS1(t *testing.T) {
 	}
 }
 
-// TestCode_Shape_RWEBBS1: the code is eight characters from the alphabet that has no look-alikes.
-func TestCode_Shape_RWEBBS1(t *testing.T) {
+// TestCode_Shape_RWEB2: the code is eight characters from the alphabet that has no look-alikes.
+func TestCode_Shape_RWEB2(t *testing.T) {
 	c, err := NewCode()
 	if err != nil || len(c) != 8 {
 		t.Fatalf("code %q err %v", c, err)
@@ -43,8 +43,8 @@ func TestCode_Shape_RWEBBS1(t *testing.T) {
 	}
 }
 
-// TestHeaders_RWEBBS1: every answer carries the policy (no script, no framing, no cache) and the form needs a session.
-func TestHeaders_RWEBBS1(t *testing.T) {
+// TestHeaders_RWEB3: every answer carries the policy (no script, no framing, no cache) and the form needs a session.
+func TestHeaders_RWEB3(t *testing.T) {
 	s, err := New(Options{Listen: "127.0.0.1:8444", OutDir: t.TempDir(), StateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)

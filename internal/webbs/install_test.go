@@ -10,12 +10,12 @@ import (
 	"time"
 )
 
-// TestInstall_ReplaceKeepsACopy_RWEBBS2 checks that an install writes the validated draft, refuses to replace without --replace, and
+// TestInstall_ReplaceKeepsACopy_RWEB8 checks that an install writes the validated draft, refuses to replace without --replace, and
 // keeps the replaced file in the backup directory.
-func TestInstall_ReplaceKeepsACopy_RWEBBS2(t *testing.T) {
+func TestInstall_ReplaceKeepsACopy_RWEB8(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "gateway.yml")
-	b, _, err := Draft(goodForm())
+	b, _, err := Draft(standalone())
 	if err != nil || b == nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestInstall_ReplaceKeepsACopy_RWEBBS2(t *testing.T) {
 		t.Fatalf("mode %v, want 0640", fi.Mode().Perm())
 	}
 
-	other := goodForm()
+	other := standalone()
 	other.Hostname = "fw-b"
 	b2, _, _ := Draft(other)
 	if err := os.WriteFile(src, b2, 0o600); err != nil {
@@ -60,8 +60,8 @@ func TestInstall_ReplaceKeepsACopy_RWEBBS2(t *testing.T) {
 	}
 }
 
-// TestInstall_RefusesAnInvalidDraft_RWEBBS2: a draft the validator rejects never reaches the target.
-func TestInstall_RefusesAnInvalidDraft_RWEBBS2(t *testing.T) {
+// TestInstall_RefusesAnInvalidDraft_RWEB8: a draft the validator rejects never reaches the target.
+func TestInstall_RefusesAnInvalidDraft_RWEB8(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "gateway.yml")
 	if err := os.WriteFile(src, []byte("hostname: fw\n"), 0o600); err != nil {
