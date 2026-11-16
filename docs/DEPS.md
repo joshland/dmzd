@@ -17,6 +17,15 @@ The two tools are `tool` directives in go.mod and run as `go tool staticcheck` /
 | Tool | Why | Alternative considered |
 |---|---|---|
 | Zig 0.17 (`zig`; build dependency of `hook/kea-leaselink`, `makedepends` of the Arch package) | builds the Kea hook `kea-leaselink` (Q-DNS-10, R-DNSN-13): a small native binary that starts in about a millisecond, so Kea's fork per lease event stays cheap. Nothing at run time depends on Zig. `make check` does not require it and runs `zig build test` only when `zig` is installed. | C (needs a toolchain and libc headers; the owner's hook already exists in Zig); the Go child `dmzd dns-hook` (a Go runtime start per event, the cost Q-DNS-10 removes). It stays in the tree as the oracle of the differential test (`internal/dnsnames/hookzig_test.go`) and a diagnostic command, never as a runtime fallback. |
+
+**Zig in the package images (checked 2026-11-16).** The hook needs exactly Zig 0.17.x (`hook/kea-leaselink/build.zig`). Where it comes from, per image:
+- **Arch** (`Dockerfile.arch`): the `zig` package of pacman. Not pinned: a newer Zig in the Arch repository breaks the hook build until the hook is moved. Watch for it.
+- **Debian** (trixie and sid): no `zig` package in the archive (packages.debian.org answers "Error" for both).
+- **Ubuntu** (noble 24.04): no `zig` package; resolute ships one, a version this check did not read. The image is noble.
+- **Fedora** 43, 44, 45: `zig` 0.16.0 (packages.fedoraproject.org). **EPEL 9**: 0.16.0 (and 0.15.2 for older EPEL). Neither is 0.17.
+- **CentOS Stream 9**: EPEL 9, so 0.16.0.
+
+So the Debian, Ubuntu, Fedora and CentOS images fetch the official 0.17.1 tarball from ziglang.org and check its sha256 (the value in index.json, taken on 2026-11-16) before unpacking. The images are not built here (no working docker): the parts that can be checked here are the shell syntax of the new `RUN` lines and the checksums.
 | `zig-ref/` (git-ignored) | a local copy of the Zig **source** tree for reading the standard library while working on the hook. `tools/zig-ref.sh` downloads the latest release source tarball (sha256 checked against `https://ziglang.org/download/index.json`) and unpacks it, never running it. A development convenience only: not needed to build, test or package anything. | reading ziglang.org/documentation or the installed `/usr/lib/zig` |
 
 **Exception packaging (owner, 2026-11-14; written down, not built).** Zig is a hard build dependency of the `dmzd` package, and Kea starts `/usr/share/kea/scripts/kea-leaselink` directly. For an operating system with no Zig
