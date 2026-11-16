@@ -60,10 +60,20 @@ What it means:
 - **Auth.** A code printed on the CLI that the admin types into the page by hand. Simple, no account, no token store.
 - **Workstation.** The end user may have the dmzd skill on a workstation; we plan on that.
 
-Not decided (raised in the Actions below): where the web server runs. The notes say "run as a regular user" and "write the file to the local folder", which fits a box or a workstation equally well. The reach rule of option B (LAN only, closed on completion) is therefore not carried over until the owner says where the server listens.
+Owner (2026-11-16), verbatim: "We'll plan on this web-bootstrap (webbs) run on the propsed firewall box.  It will be used for standalone, shared-ha, and vip-ha.  Once saved, it should offer to install the gateway.yml, which may require sudo-elevation on the cli"
+
+What the second message means:
+
+- **Where.** `webbs` runs on the proposed firewall box itself, as a regular user. The workstation is not the host of the tool.
+- **Topologies.** It covers `standalone`, `shared-ha` and `vip-ha`. The draft asks for the role and the HA parameters of the chosen topology. The HA secrets and the pairing (Q-CLI-13) stay with `dmzctl bootstrap`; `webbs` does not create them.
+- **Install.** After the draft is saved and validated, `webbs` offers to install it as `/etc/dmz/gateway.yml`. The install may need sudo. The offer and the password prompt happen on the CLI that started `webbs`; the web page never elevates. An existing `gateway.yml` is never overwritten without an explicit choice, and the replaced file is backed up first (the rule of `dmzctl bootstrap`).
+
+Still not decided: the address the server listens on. The box has no firewall rule for port 8444 before it is configured, so a LAN listener needs a rule that does not exist yet. The recommendation is that `webbs` listens on `127.0.0.1` only, and the admin reaches it with an SSH port forward over the existing `ssh` service. That adds no rule and no network exposure.
 
 ## Actions
 
 - [x] Scope and auth decided (2026-11-16): the configuration only, port 8444, regular user, a code typed by hand, writes the draft and validates it.
-- [ ] Owner: where the web server runs: on the box (as a regular user, LAN-reachable or localhost only) or on the operator's workstation (then it talks to the box over the existing `dmzctl --host` SSH path and writes the draft locally). Does the one-time code get printed on the box console in both cases?
+- [x] Where: on the proposed firewall box, as a regular user (owner, 2026-11-16).
+- [ ] Owner: the listen address. Recommended: `127.0.0.1:8444` with an SSH port forward (no firewall rule); the alternative is a LAN listener, which needs a rule and a reach decision like Q-API-1.
+- [ ] Owner: the sudo install on the CLI, the topologies and the HA handover to `dmzctl bootstrap` follow the Decision above; confirm the listen address before the spec is written.
 - [ ] When that is decided: a spec requirement in `docs/spec/cli.md` (or a `setup` area) with named tests, the port in the firewall rules if it is reachable, and the `docs/PLAN.md` entry.
