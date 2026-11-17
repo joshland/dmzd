@@ -92,6 +92,15 @@ def wait_until(fn, limit, step=1.0):
         time.sleep(step)
 
 
+
+def install_bird_main(t):
+    """dmzd never writes BIRD's main config (the operator owns it, R-RTG-1): the rig plays the operator and copies the example dmzd renders (it includes dmz-routing.conf and
+    dmz-vpn.conf), then restarts BIRD, so the session can come up."""
+    rc, out = L.sh("cp /etc/bird/dmz-example.conf /etc/bird/bird.conf && cp /etc/bird/dmz-example.conf /etc/bird.conf && systemctl enable bird.service && systemctl restart bird.service && sleep 2 && systemctl is-active bird.service")
+    t.rec("bird.main", "PASS" if rc == 0 and out.strip().endswith("active") else "FAIL", f"the operator's main config (the rendered example) installed and BIRD restarted: {out.strip()[-200:]}")
+    return rc == 0
+
+
 # ------------------------------------------------------------------ DUT side
 def birdc(cmd, timeout=20):
     return L.sh(f"birdc {cmd}", timeout=timeout)[1]
@@ -119,6 +128,7 @@ def d_apply(ctx):
     if rc:
         ctx.broken = True
         return
+    install_bird_main(t)
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("B8.idempotent", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply rc={rc} changed={m.group(1) if m else '?'} in {dt:.0f}s")
