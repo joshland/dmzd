@@ -19,7 +19,7 @@ Fixture (as phase N; blocks are barriers, every node walks the whole list):
     K8  the rest expire (lease time 180 s): the names are gone K_EXPIRE_SLACK s after the last expiry (R-DNSN-2 rule 2), on the VIP and in both tables
     K9  the relayed storm (dhcp-helper on cli1, giaddr 10.200.N.1): the DUT serves rigcfg.k_pair's relay subnets and routes back via cli1 (Q-DHCP-2, R-DHCP-10, R-DHCP-11)
 
-Block ids: gate0 sw0 fixture apply sw1 haup clients settle dnsup k1-base k1-probe k2-storm k3-pair k4-dnsdist k5-verify k6-pair k7-release k7-pair k8-expire k8-pair k9-vipsetup k9-relay k9-dut final.
+Block ids: gate0 sw0 fixture apply sw1 haup clients settle dnsup k1-base k1-probe k2-storm k3-pair k4-dnsdist k5-verify k6-pair k7-release k7-pair k8-expire k8-pair k9-relay k9-dut final.
 `only K: k1-base k2-storm k3-pair` (tests/rig/SUITE) restricts a run, after the setup blocks. Local rehearsal without a rig: tests/test_rig_suite_k.py and tests/test_rig_dhcpstorm.py.
 """
 import contextlib
@@ -65,8 +65,6 @@ K9_PROBE = 100                                       # clients of the first rela
 K_RELAYS = rigcfg.K_RELAYS                            # fictional remote subnets of the relayed storm (K9)
 
 # ---- thresholds (initial values; the first run tunes them, and says which it needed)
-K_ST = bool(L.suite_opt("k.st", 0))                         # experiment: Kea without multi-threading (duplicate addresses in a storm, runs 399 to 408)
-K_VIPEXP = bool(L.suite_opt("k.vipexp", 0))              # the Q-DHCP-3 experiment (ip_nonlocal_bind=1, Kea on the VIP): off unless the suite says `k.vipexp: 1`
 K_RELEASE_RATE = L.suite_opt("k.release_rate", 200)      # DHCPRELEASE per second: the unpaced burst of 1188 overran Kea's receive buffer, 77 processed (run 354)
 K_RATE_FLOOR = 60.0                                   # leases/s over the whole run: the owner wants hundreds in a few seconds; Kea with the HA hook and a script hook per lease is the unknown
 K_ACKED_MIN_PCT = 99.5                                # share of clients that must end with a lease: a storm must not lose clients, retries (3) cover a lost packet
@@ -348,12 +346,6 @@ def k_apply(ctx):
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("K.apply.second", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'} {re.findall(r'^(?:installed|removed) (\S+)', out, re.M)[:6]}")
-    if K_ST:      # experiment (suite option `k.st: 1`): Kea single-threaded, to see whether the duplicate addresses of K2 go away (runs 399 to 408: adjacent clients acked with one address)
-        py = ("import json;p='/etc/kea/kea-dhcp4.conf';c=json.load(open(p));"
-              "c['Dhcp4']['multi-threading']={'enable-multi-threading':False};open(p,'w').write(json.dumps(c,indent=2))")
-        rc1, o1 = L.sh(f"python3 -c \"{py}\"")
-        rc2, o2 = L.sh("systemctl restart kea-dhcp4; sleep 5; systemctl is-active kea-dhcp4", timeout=90)
-        t.rec(f"K.st.{ctx.node}", "PASS" if rc1 == 0 and o2.strip().endswith("active") else "FAIL", f"info: Kea single-threaded for this run: edit rc={rc1}, kea-dhcp4 {o2.strip()[-40:]}")
 
 
 # ------------------------------------------------------------------ K1: baseline
@@ -668,27 +660,6 @@ def k8_pair(ctx):
 K9_SERVERS = ["192.168.17.2", "192.168.17.3"]      # both profiles: the node addresses are 192.168.17.2 and .3 (rigcfg.k_pair)
 
 
-def k9_vipsetup(ctx):
-    """Q-DHCP-3 experiment (rig only, undone in `final`): ip_nonlocal_bind = 1 and Kea listening on the VIP and the node's own address. Does Kea start on a node
-    that does not hold the VIP, and is a relayed unicast to the VIP then served? The evidence goes to Loki as [k9.vip.<node>]; the pair publishes the result."""
-    t, me = ctx.t, ctx.node
-    own = "192.168.17.2" if me == "hosta" else "192.168.17.3"
-    L.sh("sysctl -qw net.ipv4.ip_nonlocal_bind=1")
-    py = ("import json;p='/etc/kea/kea-dhcp4.conf';c=json.load(open(p));"
-          f"c['Dhcp4']['interfaces-config']['interfaces']=['ens19/{LAN}','ens19/{own}'];"
-          "open(p,'w').write(json.dumps(c,indent=2))")
-    L.sh("cp -n /etc/kea/kea-dhcp4.conf /etc/kea/kea-dhcp4.conf.k9bak")
-    rc, out = L.sh(f"python3 -c \"{py}\"")
-    rc2, out2 = L.sh("systemctl restart kea-dhcp4; sleep 4; systemctl is-active kea-dhcp4", timeout=60)
-    active = out2.strip().splitlines()[-1:] == ["active"]
-    L.diag_private(t, f"k9.vip.{me}", [
-        "sysctl net.ipv4.ip_nonlocal_bind", "grep -n -A3 interfaces-config /etc/kea/kea-dhcp4.conf | head -n 10", "ip -br addr show ens19",
-        "ss -uanp | grep -E ':67 ' | head -n 8", "journalctl -u kea-dhcp4 --since '1 min ago' --no-pager | grep -i -E 'socket|interface|address|error|fail|open' | tail -n 15"])
-    t.rec(f"K9.vipsetup.{me}", "PASS" if rc == 0 and active else "FAIL",
-          f"info: ip_nonlocal_bind=1, Kea interfaces ens19/{LAN} + ens19/{own}: edit rc={rc} {out[-80:]}; kea-dhcp4 active after restart: {active} ({out2.strip()[-120:]})")
-    W.kv_put(ctx, f"k9.vip.{me}", "1" if active else "0")
-
-
 def k9_relay(ctx):
     """The relayed storm (Q-DHCP-2, R-DHCP-10, R-DHCP-11). Kea answers a giaddr only inside a configured subnet: rigcfg.k_pair gives the DUT the subnets
     10.200.N.0/24 (N = 1..K_RELAYS) with the route back through cli1's LAN address, where dhcp-helper runs with one veth pair per fictional subnet; every
@@ -705,8 +676,6 @@ def k9_relay(ctx):
             return
     # the real relay first: veth pairs rlNNN/rcNNN in netns lan, dhcp-helper -s <VIP> -i rl001 ...
     servers = K9_SERVERS
-    if K_VIPEXP and str(W.kv_get(ctx, "k9.vip.hosta", 3)) == "1":      # the Q-DHCP-3 experiment ran: relay to the VIP, as the decision wants
-        servers = [LAN]
     cmds, helper = S.relay_net_up_commands(K_RELAYS, servers)
     for c in cmds:
         L.sh(c, ns=NS)
@@ -785,7 +754,6 @@ def k9_dut(ctx):
 
 
 def k_end(ctx):
-    L.sh("[ -f /etc/kea/kea-dhcp4.conf.k9bak ] && mv -f /etc/kea/kea-dhcp4.conf.k9bak /etc/kea/kea-dhcp4.conf; sysctl -qw net.ipv4.ip_nonlocal_bind=0")
     L.sh("systemctl start kea-dhcp4 dnsdist 2>/dev/null")
     ctx.t.rec("final.services", "PASS" if W.svc("dnsdist") and W.svc(NAMES_UNIT) else "FAIL", f"{ctx.node}: dnsdist and {NAMES_UNIT} active")
 
@@ -823,7 +791,6 @@ def blocks(sa=None):
         G("k7-pair", pair(k7_pair), 300),
         G("k8-expire", {"cli1": k8_expire}, 600),
         G("k8-pair", pair(k8_pair), 600),
-        *([G("k9-vipsetup", pair(k9_vipsetup), 200)] if K_VIPEXP else []),
         G("k9-relay", {"cli1": k9_relay, "hosta": k9_cap, "hostb": k9_cap}, 600),
         G("k9-dut", pair(k9_dut), 120),
         G("final", {"hosta": k_end, "hostb": k_end, "cli1": c_end}, 120),
