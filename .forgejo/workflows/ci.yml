@@ -127,6 +127,23 @@ jobs:
       - name: the netns tier (rendered ruleset probed in namespaces)
         run: packaging/ci/regress.sh netns
 
+  webbs:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    timeout-minutes: 20
+    # the webbs pages in a real browser: the OPNsense import in WebAssembly (R-WEB-16), the form script and the paired page (R-WEB-17, R-WEB-24). ALLOWED TO FAIL until it has run
+    # green on this runner (Chromium in the runner's container is unproven); DMZD_REQUIRE_BROWSER=1 makes a missing browser a failure, so a red job says "could not run" or "wrong".
+    continue-on-error: true
+    env:
+      DMZD_CI_NATIVE: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: the webbs browser tests
+        run: packaging/ci/regress.sh webbs
+
   vuln:
     runs-on: docker
     container:

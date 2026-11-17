@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -37,11 +38,11 @@ func browseForm(t *testing.T, f *flow) formResult {
 	}
 	chromium, err := exec.LookPath("chromium")
 	if err != nil {
-		t.Skip("chromium is not installed")
+		skipOrFail(t, "chromium is not installed")
 	}
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is not installed")
+		skipOrFail(t, "node is not installed")
 	}
 	srv := httptest.NewTLSServer(http.HandlerFunc(f.h.ServeHTTP)) // the real server is HTTPS, and its origin check is against https
 	defer srv.Close()
@@ -108,4 +109,13 @@ func TestForm_RWEB17_BrowserScript(t *testing.T) {
 func TestForm_RWEB24_BrowserScriptPaired(t *testing.T) {
 	a, _, _ := pairUp(t)
 	checkFormScript(t, browseForm(t, a), true)
+}
+
+// skipOrFail is the clean skip of a browser test without its tools; DMZD_REQUIRE_BROWSER=1 (the CI job that installs them) makes it a failure, so a red job says it could not run.
+func skipOrFail(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("DMZD_REQUIRE_BROWSER") == "1" {
+		t.Fatal(why)
+	}
+	t.Skip(why)
 }

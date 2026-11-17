@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const [, , chromium, base, cookieName, cookieValue] = process.argv;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'webbs-form-'));
-const proc = spawn(chromium, ['--headless=new', '--disable-gpu', '--ignore-certificate-errors', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const proc = spawn(chromium, [...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), '--headless=new', '--disable-gpu', '--ignore-certificate-errors', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsURL = await new Promise((resolve, reject) => {
   let buf = '';
   proc.stderr.on('data', d => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) resolve(m[1]); });

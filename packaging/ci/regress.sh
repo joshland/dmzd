@@ -49,11 +49,17 @@ netns() {
   pacman -S --noconfirm --needed nftables iproute2
   DMZD_REQUIRE_NETNS=1 go test -count=1 -v ./internal/netns
 }
+# the webbs browser tests (R-WEB-16 import in WebAssembly, R-WEB-17 and R-WEB-24 the form script, paired): headless Chromium over the DevTools protocol. As root in a container
+# Chromium needs --no-sandbox (the scripts add it for uid 0 only). DMZD_REQUIRE_BROWSER=1 makes a missing browser a failure instead of a skip.
+webbs() {
+  pacman -S --noconfirm --needed chromium nodejs
+  DMZD_REQUIRE_BROWSER=1 go test -count=1 -v -run 'Browser' ./internal/webbs
+}
 python_tests() {
   python3 -m pytest tests -q
 }
 case "$step" in
-  check) check ;; provider) provider ;; freshness) freshness ;; validators) validators ;; vuln) vuln ;; python) python_tests ;; fuzz) fuzz ;; netns) netns ;;
+  check) check ;; provider) provider ;; freshness) freshness ;; validators) validators ;; vuln) vuln ;; python) python_tests ;; fuzz) fuzz ;; netns) netns ;; webbs) webbs ;;
   all) check; provider; freshness; python_tests ;;
-  *) echo "usage: $0 check|provider|freshness|validators|vuln|python|fuzz|netns|all" >&2; exit 2 ;;
+  *) echo "usage: $0 check|provider|freshness|validators|vuln|python|fuzz|netns|webbs|all" >&2; exit 2 ;;
 esac

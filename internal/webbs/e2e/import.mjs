@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const [, , chromium, base, cookieName, cookieValue, exportFile] = process.argv;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'webbs-e2e-'));
-const proc = spawn(chromium, ['--headless=new', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
+const proc = spawn(chromium, [...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), '--headless=new', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe'] });
 
 const wsURL = await new Promise((resolve, reject) => {

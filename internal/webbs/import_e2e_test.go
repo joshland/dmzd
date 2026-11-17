@@ -24,11 +24,11 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	}
 	chromium, err := exec.LookPath("chromium")
 	if err != nil {
-		t.Skip("chromium is not installed")
+		skipOrFail(t, "chromium is not installed")
 	}
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is not installed")
+		skipOrFail(t, "node is not installed")
 	}
 	// the assets directory: the committed script and a module built now
 	dir := t.TempDir()
