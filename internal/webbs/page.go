@@ -82,24 +82,31 @@ const pageHTML = `
 <details class="plan" open>
 <summary>Network plan <span class="mut">the same on both nodes of a pair: write each network once</span></summary>
 <div class="planbody">
-<table class="plant"><thead><tr><th>Network</th><th>Interface name</th><th>IPv4 network</th><th>Addressing</th><th>Services</th></tr></thead><tbody>
+<table class="plant"><thead><tr><th>Network</th><th>Interface name</th><th>IPv4 network</th><th>Addressing</th><th>Services</th><th class="v6row">IPv6</th></tr></thead><tbody>
 <tr><td class="k">WAN</td>
 <td><input name="wan_name" value="{{.F.WANName}}" required></td>
 <td><input class="staticonly" name="wan_base" value="{{.P.wan_base}}" placeholder="203.0.113.0/29"></td>
 <td><div class="svc"><label><input type="radio" name="wan_mode" id="wm-static" value="static" {{if ne .P.wan_mode "dhcp"}}checked{{end}}>static</label> <label><input type="radio" name="wan_mode" id="wm-dhcp" value="dhcp" {{if eq .P.wan_mode "dhcp"}}checked{{end}}>dhcp</label>
 <input class="staticonly" name="wan_gateway" value="{{.F.WANGateway}}" placeholder="gateway 203.0.113.1" size="16"></div></td>
-<td class="mut">—</td></tr>
+<td class="mut">—</td>
+<td class="v6row"><div class="svc v6wan"><label class="v6pick"><input type="checkbox" name="v6_wan" {{if eq .P.v6_wan "on"}}checked{{end}}>on</label>
+<select name="wan_v6_mode"><option value="slaac" {{if ne .P.wan_v6_mode "static"}}selected{{end}}>slaac</option><option value="static" {{if eq .P.wan_v6_mode "static"}}selected{{end}}>static</option></select>
+<input class="v6static" name="wan_v6_address" value="{{.P.wan_v6_address}}" placeholder="2001:db8:0:1::2/64" size="18">
+<input class="v6static" name="wan_v6_gateway" value="{{.P.wan_v6_gateway}}" placeholder="gateway" size="12"></div>
+<span class="mut v6pairnote">not with a pair (a 6in4 tunnel only)</span></td></tr>
 <tr><td class="k">LAN</td>
 <td><input name="lan_name" value="{{.F.LANName}}" required></td>
 <td><input name="lan_base" value="{{.P.lan_base}}" placeholder="10.10.0.0/24" required></td>
 <td class="mut">static</td>
 <td><div class="svc rg-lan"><label><input type="checkbox" name="dhcp" {{if .F.DHCP}}checked{{end}}>DHCP</label>
 <span class="rg">{{template "hf" (hf .P "dhcp_from" "lan_base" false)}}–{{template "hf" (hf .P "dhcp_to" "lan_base" false)}}</span>
-<label><input type="checkbox" name="lan_dns" {{if .F.LANDNS}}checked{{end}}>DNS</label></div></td></tr>
+<label><input type="checkbox" name="lan_dns" {{if .F.LANDNS}}checked{{end}}>DNS</label></div></td>
+<td class="v6row"><div class="svc"><label class="v6pick"><input type="checkbox" name="v6_lan" {{if eq .P.v6_lan "on"}}checked{{end}}>on</label>
+<input name="lan_v6_prefix" value="{{.P.lan_v6_prefix}}" placeholder="2001:db8:1::/64" size="20"></div></td></tr>
 <tr class="haonly"><td class="k">HA link</td>
 <td><input name="ha_name" value="{{.F.HAName}}"></td>
 <td><input name="ha_base" value="{{.P.ha_base}}" placeholder="192.168.255.0/30"></td>
-<td class="mut">static</td><td class="mut">—</td></tr>
+<td class="mut">static</td><td class="mut">—</td><td class="v6row mut">link-local only</td></tr>
 {{range .Zones}}{{$n := .N}}<tr class="zone{{if and (not .Z.Name) (not .Z.MAC) (not .Z.VLAN)}} off{{end}}" data-zone="{{.N}}"><td class="k">Zone {{.N}}</td>
 <td><input name="zone{{.N}}_name" value="{{.Z.Name}}"></td>
 <td><input name="zone{{.N}}_base" value="{{index $.P (printf "zone%d_base" .N)}}" placeholder="10.30.0.0/24"></td>
@@ -107,10 +114,12 @@ const pageHTML = `
 <td><div class="svc"><label><input type="checkbox" name="zone{{.N}}_dhcp" {{if .Z.DHCP}}checked{{end}}>DHCP</label>
 <span class="rg">{{template "hf" (hf $.P (printf "zone%d_dhcp_from" .N) (printf "zone%d_base" .N) false)}}–{{template "hf" (hf $.P (printf "zone%d_dhcp_to" .N) (printf "zone%d_base" .N) false)}}</span>
 <label><input type="checkbox" name="zone{{.N}}_dns" {{if .Z.DNS}}checked{{end}}>DNS</label>
-<button type="button" class="x" data-rmzone="{{.N}}" title="Remove this zone">✕</button></div></td></tr>
+<button type="button" class="x" data-rmzone="{{.N}}" title="Remove this zone">✕</button></div></td>
+<td class="v6row"><div class="svc"><label class="v6pick"><input type="checkbox" name="v6_zone{{.N}}" {{if eq (index $.P (printf "v6_zone%d" .N)) "on"}}checked{{end}}>on</label>
+<input name="zone{{.N}}_v6_prefix" value="{{index $.P (printf "zone%d_v6_prefix" .N)}}" placeholder="2001:db8:30::/64" size="20"></div></td></tr>
 {{end}}
 </tbody></table>
-<p class="planbar"><span class="mut">Below, each node needs only its own variable octets.</span> <button type="button" id="addzone" class="jsonly">+ Add zone</button></p>
+<p class="planbar"><label class="inl">IPv6 <select name="v6_mode" id="v6mode"><option value="off" {{if or (eq .P.v6_mode "off") (eq .P.v6_mode "")}}selected{{end}}>off</option><option value="all" {{if eq .P.v6_mode "all"}}selected{{end}}>on all interfaces</option><option value="choose" {{if eq .P.v6_mode "choose"}}selected{{end}}>choose per interface</option></select></label><span class="mut">Below, each node needs only its own variable octets.</span> <button type="button" id="addzone" class="jsonly">+ Add zone</button></p>
 </div></details>
 
 <div class="grid">
@@ -139,6 +148,7 @@ const pageHTML = `
 <section class="card"><h2>LAN</h2>
 <label>NIC {{if .NICs}}<select name="lan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.LANMAC)}}</select>{{else}}<input name="lan_mac" value="{{.F.LANMAC}}" placeholder="aa:bb:cc:dd:ee:02" required size="18">{{end}}</label>
 <label>This node's address {{template "hf" (hf .P "lan_address" "lan_base" true)}}</label>
+<label class="v6row v6lan">This node's IPv6 address {{template "hf" (hf .P "lan_v6_address" "lan_v6_prefix" true)}}</label>
 <details><summary>Redundant bond and VLAN</summary>
 <label>Second NIC (active-backup, optional) {{if .NICs}}<select name="lan_mac2"><option value="">none (one NIC)</option>{{template "nicopts" (nicArgs $.NICs .F.LANMAC2)}}</select>{{else}}<input name="lan_mac2" value="{{.F.LANMAC2}}" size="18">{{end}}</label>
 <label>VLAN id on the LAN trunk (0 = untagged) <input name="lan_vlan" value="{{.F.LANVLAN}}" size="4"></label></details>
@@ -154,6 +164,7 @@ const pageHTML = `
 <label>NIC {{if $.NICs}}<select name="zone{{.N}}_nic"><option value="">none</option>{{template "nicopts" (nicArgs $.NICs .Z.MAC)}}</select>{{else}}<input name="zone{{.N}}_nic" value="{{.Z.MAC}}" size="18">{{end}}</label>
 <label>VLAN id on the LAN trunk, instead of a NIC (0 = none) <input name="zone{{.N}}_vlan" value="{{if .Z.VLAN}}{{.Z.VLAN}}{{end}}" size="4"></label>
 <label>This node's address {{template "hf" (hf $.P (printf "zone%d_address" .N) (printf "zone%d_base" .N) true)}}</label>
+<label class="v6row">This node's IPv6 address {{template "hf" (hf $.P (printf "zone%d_v6_address" .N) (printf "zone%d_v6_prefix" .N) true)}}</label>
 </section>
 {{end}}
 </div>
@@ -164,6 +175,7 @@ const pageHTML = `
 <label>VRRP id <input name="vrid" value="{{.F.VRID}}" size="4"></label>
 <label class="viponly">Shared WAN address {{template "hf" (hf .P "vip_wan" "wan_base" true)}}</label>
 <label>Shared LAN gateway {{template "hf" (hf .P "vip_lan" "lan_base" true)}}</label>
+<label class="v6row haonly">Shared LAN IPv6 gateway {{template "hf" (hf .P "vip_lan6" "lan_v6_prefix" true)}}</label>
 <label class="sharedonly">The other node's own LAN address {{template "hf" (hf .P "peer_lan" "lan_base" false)}}</label>
 <label class="sharedonly">Witness on the LAN, optional {{template "hf" (hf .P "witness" "lan_base" false)}}</label>
 </div></section>
@@ -269,6 +281,14 @@ details.plan > summary .mut { font-weight: 400; font-size: 12px; margin-left: 8p
 .jsonly { display: none; }
 .js .jsonly { display: inline-block; }
 .js .zone.off { display: none; }
+.plant select { max-width: 8em; }
+label.inl { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+/* IPv6 (R-WEB-18): hidden when off; the per-row ticks only when choosing; the WAN's controls only for a standalone box */
+form:has(#v6mode option[value=off]:checked) .v6row { display: none; }
+form:not(:has(#v6mode option[value=choose]:checked)) .v6pick { display: none; }
+form:not(:has(#t-standalone:checked)) .v6wan { display: none; }
+form:has(#t-standalone:checked) .v6pairnote { display: none; }
+form:not(:has(select[name=wan_v6_mode] option[value=static]:checked)) .v6static { display: none; }
 /* what each shape shows: no script needed (the form is posted again on every check) */
 form:has(#t-standalone:checked) .haonly { display: none; }
 form:not(:has(#t-vip:checked)) .viponly { display: none; }

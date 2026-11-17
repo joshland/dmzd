@@ -17,7 +17,11 @@ Pair mode: the page finds the other node's `webbs` over IPv6 link-local on the i
 
 To write before it is built: the requirements R-WEB-18.., a contract `docs/contracts/webbs-pairing.md`, and the console text after a pair save (where each node's file is, what to run on each box).
 
+## IPv6 (R-WEB-18)
+
+One choice in the plan: off, on all interfaces, or choose per interface. Each LAN and zone has its `/64` once; a node types the host part (the low 64 bits). A pair also types the shared gateway (`ha.vip.lan6`). The WAN has slaac or static on a standalone box only: with `ha` the schema takes just a 6in4 tunnel, so a pair's WAN never has IPv6 and "all interfaces" skips it.
+
 ## Not in the form yet
 
-- **IPv6.** The mockup shows an IPv6 selector (off, all interfaces, per interface). The schema has `wan.ipv6` (slaac) and `lan.ipv6`; the form has neither. How a pair shares IPv6 addresses (fw1 `::1`, fw2 `::2` is an assumption) needs a decision with Q-HA-22.
-- **Zone DHCP range and DNS** are real in the form; the mockup's zone rules are the same.
+- The 6in4 tunnel on the WAN (a pair that wants WAN IPv6 needs it).
+- `lan.ipv6.ra` and `lan.ipv6.dns` (schema defaults are used).

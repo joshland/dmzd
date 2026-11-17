@@ -325,6 +325,9 @@ var fieldNames = []string{"topology", "hostname", "wan_name", "wan_mac", "wan_ad
 func init() {
 	for _, f := range planFields {
 		fieldNames = append(fieldNames, f.Field+"_host")
+		if f.V6 {
+			fieldNames = append(fieldNames, f.Field) // a post with the full IPv6 field and no host part survives the save step
+		}
 	}
 	fieldNames = append(fieldNames, planExtra...)
 }
@@ -341,7 +344,7 @@ func init() {
 }
 
 // zonesFrom reads the extra zone rows; an empty row (no name, no NIC) is left out.
-func zonesFrom(get func(string) string, on func(string) bool) []Zone {
+func zonesFrom(get func(string) string, on func(string) bool, v6 func(int) bool) []Zone {
 	var out []Zone
 	for i := 1; i <= zoneRows; i++ {
 		k := func(f string) string { return fmt.Sprintf("zone%d_%s", i, f) }
@@ -353,6 +356,7 @@ func zonesFrom(get func(string) string, on func(string) bool) []Zone {
 			Name: get(k("name")), MAC: strings.ToLower(get(k("nic"))), VLAN: vlan, Address: get(k("address")),
 			DHCP: on(k("dhcp")), DHCPFrom: get(k("dhcp_from")), DHCPTo: get(k("dhcp_to")),
 			DNS: on(k("dns")), ToWAN: on(k("towan")),
+			V6: v6(i), V6Prefix: get(k("v6_prefix")), V6Addr: get(k("v6_address")),
 		})
 	}
 	return out
@@ -379,7 +383,17 @@ func formFrom(r *http.Request) (Form, url.Values, error) {
 		WANMAC2: mac("wan_mac2"), LANMAC2: mac("lan_mac2"), LANVLAN: lanVLAN,
 	}
 	f.WANDNS = strings.FieldsFunc(p.Get("wan_dns"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })
-	f.Zones = zonesFrom(get, func(k string) bool { return p.Get(k) == "on" })
+	v6on := func(row string) bool { return v6Enabled(p, row) }
+	f.Zones = zonesFrom(get, func(k string) bool { return p.Get(k) == "on" }, func(i int) bool { return v6on(fmt.Sprintf("zone%d", i)) })
+	if v6on("wan") {
+		f.WANv6, f.WANv6Address, f.WANv6Gateway = get("wan_v6_mode"), get("wan_v6_address"), get("wan_v6_gateway")
+		if f.WANv6 == "" {
+			f.WANv6 = "slaac"
+		}
+	}
+	if v6on("lan") {
+		f.LANv6, f.LANv6Prefix, f.LANv6Address, f.VIPLAN6 = true, get("lan_v6_prefix"), get("lan_v6_address"), get("vip_lan6")
+	}
 	if f.HAName == "" {
 		f.HAName = "ha0"
 	}

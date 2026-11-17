@@ -20,12 +20,18 @@
     var o = [ip >>> 24, (ip >>> 16) & 255, (ip >>> 8) & 255, ip & 255];
     return { pre: o.slice(0, n).join('.') + '.', len: '/' + bits };
   }
+  // an IPv6 /64 whose low 64 bits are clear: the text before the host part is the address up to its "::" (plan.go Prefix6)
+  function split6(base) {
+    var m = /^([0-9a-f:]+::)\/64$/i.exec((base || '').trim());
+    return m ? { pre: m[1].toLowerCase(), len: '/64' } : null;
+  }
   function labels() {
     var spans = form.querySelectorAll('[data-pre-of], [data-len-of]');
     for (var i = 0; i < spans.length; i++) {
       var s = spans[i], isLen = s.hasAttribute('data-len-of');
       var f = form.elements[s.getAttribute(isLen ? 'data-len-of' : 'data-pre-of')];
-      var sp = f ? split(f.value) : null;
+      var name = s.getAttribute(isLen ? 'data-len-of' : 'data-pre-of');
+      var sp = f ? (/_v6_prefix$/.test(name) ? split6(f.value) : split(f.value)) : null;
       if (isLen) {
         // only a CIDR field shows the length: the server drew a bare-address field with an empty length, and it stays so
         if (s.getAttribute('data-cidr') === '1') { s.textContent = sp ? sp.len : ''; }
