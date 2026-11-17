@@ -283,6 +283,8 @@ def c_traffic(ctx):
     t = ctx.t
     for name, (ns, net, host, gw) in F.FAR.items():
         t.run(f"H2.ping.{name}", lambda h=host: (ping_ok(h), f"ping {h} from the LAN client through the VIP, the MASTER and the core"))
+        if not ping_ok(host, 2):   # run 495: ping failed while the TCP echo to the same host passed; the evidence says where the echo reply goes
+            show(f"h.diag.ping.{name}", [f"ping -n -c 3 -W 1 {host}", f"ip route get {host}", "ip neigh", "ip -s link show"], ns=NS, lines=25)
         t.run(f"H2.echo.{name}", lambda h=host: (echo_ok(h), f"TCP echo to {h}:{ECHO_PORT}"))
     j = core_birdc(f"show route {LAN_NET} all")
     t.rec("H2.next-hop", "PASS" if f"via {VIP}" in j and not any(f"via {a}" in j for a in PEERS.values()) else "FAIL",
@@ -338,6 +340,9 @@ def d_failover(ctx):
         W.kv_put(ctx, "h.master.b", "1")
         ok, secs = wait_until(lambda: role_standby(open(ROLE_FILE).read()) is False, 30)
         t.rec("H5.role-follows", "PASS" if ok else "FAIL", f"hostb's role file says DMZ_STANDBY=false {secs:.0f} s after it became MASTER")
+        # run 495: the file followed at once but the core's path stayed prepended; this shows what BIRD did with it (and what the gate says when run by hand)
+        time.sleep(5)
+        show("h.diag.h5.bird", ["birdc show status", f"cat {ROLE_FILE}", f"birdc show protocols all {PROTO}", "sh -x /usr/lib/dmz/ha/bird-gate.sh 2>&1 | tail -20", "birdc show status"], lines=30)
         time.sleep(15)
     t.rec("H5.no-reset", "PASS" if since() == ctx.data.get("since0") and my_state() == "Established" else "FAIL",
           f"{ctx.node}'s session was not reset by the role change: Since {ctx.data.get('since0')} -> {since()}, state {my_state()}")
