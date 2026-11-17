@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
@@ -125,8 +128,43 @@ func removeEntry(cfg *config.Map, listKey, nameKey, name, what string) error {
 	return nil
 }
 
+// expiryFor reads --for (R-CLI-38) before anything changes; 0 means none. A dry run changes nothing, so it takes no expiry.
+func expiryFor(a *cli.Args) (time.Duration, error) {
+	if a.Str("for") == "" {
+		return 0, nil
+	}
+	if a.Bool("dry-run") {
+		return 0, cli.Errorf("--for and --dry-run do not go together: a dry run changes nothing")
+	}
+	return expiry.ParseFor(a.Str("for"))
+}
+
+// recordExpiry sets the deadline of an override that was just saved (rc 0), or ends an earlier one when this change has none (R-CLI-38).
+func recordExpiry(c *cli.Ctx, rc int, kind, target string, d time.Duration) int {
+	if rc != 0 {
+		return rc
+	}
+	st := expiry.Store{Path: c.RP(paths.ExpiryFile)}
+	if d > 0 {
+		e, err := st.Set(kind, target, c.Now(), d)
+		if err != nil {
+			return c.Failf("the override is saved, but its expiry could not be recorded: %v", err)
+		}
+		c.Println("the override is removed again: " + expiry.Left(e, c.Now()))
+		return 0
+	}
+	if _, err := st.Cancel(kind, target); err != nil {
+		c.Println("warning: could not clear the earlier expiry: " + err.Error())
+	}
+	return 0
+}
+
 func runHostAdd(c *cli.Ctx, a *cli.Args) int {
 	name := fq(a.Str("name"))
+	forD, ferr := expiryFor(a)
+	if ferr != nil {
+		return c.Fail(ferr)
+	}
 	var addrs []string
 	for _, v := range a.List("address") {
 		s, err := parseAddr(v)
@@ -135,7 +173,7 @@ func runHostAdd(c *cli.Ctx, a *cli.Args) int {
 		}
 		addrs = append(addrs, s)
 	}
-	return cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
+	rc := cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
 		_, ov, err := overrides(cfg)
 		if err != nil {
 			return "", err
@@ -153,16 +191,18 @@ func runHostAdd(c *cli.Ctx, a *cli.Args) int {
 		upsert(ov, "hosts", "name", name, e)
 		return fmt.Sprintf("host override %s -> %s", name, strings.Join(addrs, ", ")), nil
 	}, liveApply)
+	return recordExpiry(c, rc, expiry.DNSHost, name, forD)
 }
 
 func runHostRm(c *cli.Ctx, a *cli.Args) int {
 	name := fq(a.Str("name"))
-	return cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
+	rc := cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
 		if err := removeEntry(cfg, "hosts", "name", name, "host"); err != nil {
 			return "", err
 		}
 		return "removed host override " + name, nil
 	}, liveApply)
+	return recordExpiry(c, rc, expiry.DNSHost, name, 0)
 }
 
 func runZoneAdd(c *cli.Ctx, a *cli.Args) int {
@@ -177,6 +217,10 @@ func runZoneAdd(c *cli.Ctx, a *cli.Args) int {
 		return 2
 	}
 	zone := fq(a.Str("zone"))
+	forD, ferr := expiryFor(a)
+	if ferr != nil {
+		return c.Fail(ferr)
+	}
 	e := config.NewMap()
 	e.Set("zone", zone)
 	switch {
@@ -211,7 +255,7 @@ func runZoneAdd(c *cli.Ctx, a *cli.Args) int {
 	if only := a.List("only"); len(only) > 0 {
 		e.Set("only", strs(only))
 	}
-	return cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
+	rc := cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
 		_, ov, err := overrides(cfg)
 		if err != nil {
 			return "", err
@@ -219,16 +263,18 @@ func runZoneAdd(c *cli.Ctx, a *cli.Args) int {
 		upsert(ov, "zones", "zone", zone, e)
 		return "zone override " + zone, nil
 	}, liveApply)
+	return recordExpiry(c, rc, expiry.DNSZone, zone, forD)
 }
 
 func runZoneRm(c *cli.Ctx, a *cli.Args) int {
 	zone := fq(a.Str("zone"))
-	return cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
+	rc := cli.EditWith(c, a, func(cfg *config.Map) (string, error) {
 		if err := removeEntry(cfg, "zones", "zone", zone, "zone"); err != nil {
 			return "", err
 		}
 		return "removed zone override " + zone, nil
 	}, liveApply)
+	return recordExpiry(c, rc, expiry.DNSZone, zone, 0)
 }
 
 // ---- list ----
@@ -273,10 +319,27 @@ func runOverrideList(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	ov := get(get(cfg, "dns"), "overrides")
+	st := expiry.Store{Path: c.RP(paths.ExpiryFile)}
+	pending, _ := st.List()
+	exp := func(kind, name string) string {
+		for _, e := range pending {
+			if e.Kind == kind && e.Target == name {
+				return strings.SplitN(expiry.Left(e, c.Now()), " (", 2)[0]
+			}
+		}
+		return ""
+	}
 	rows := [][]string{{"KIND", "NAME", "ANSWER", "SEEN BY"}}
+	if len(pending) > 0 { // R-CLI-38: the column only exists while something is pending, so the list is unchanged otherwise
+		rows[0] = append(rows[0], "EXPIRES")
+	}
 	hosts, _ := get(ov, "hosts").([]any)
 	for _, h := range hosts {
-		rows = append(rows, []string{"host", text(get(h, "name")), joinList(get(h, "address"), ", "), seenBy(h)})
+		row := []string{"host", text(get(h, "name")), joinList(get(h, "address"), ", "), seenBy(h)}
+		if len(pending) > 0 {
+			row = append(row, exp(expiry.DNSHost, fq(text(get(h, "name")))))
+		}
+		rows = append(rows, row)
 	}
 	zones, _ := get(ov, "zones").([]any)
 	for _, z := range zones {
@@ -292,7 +355,11 @@ func runOverrideList(c *cli.Ctx, a *cli.Args) int {
 				what += " " + text(v)
 			}
 		}
-		rows = append(rows, []string{"zone", text(get(z, "zone")), what, seenBy(z)})
+		row := []string{"zone", text(get(z, "zone")), what, seenBy(z)}
+		if len(pending) > 0 {
+			row = append(row, exp(expiry.DNSZone, fq(text(get(z, "zone")))))
+		}
+		rows = append(rows, row)
 	}
 	if len(rows) == 1 {
 		c.Println("no overrides (dns.overrides in gateway.yml)")

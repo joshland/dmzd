@@ -10,11 +10,14 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/conn"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
+	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 const (
@@ -29,8 +32,12 @@ func init() {
 // Spec is the `monitor` group; without a subcommand it shows the status.
 func Spec() *cli.Spec {
 	sw := func(name string, on bool, help string) *cli.Spec {
+		fl := []*cli.Flag{{Names: []string{"--persist"}, Dest: "persist", Kind: cli.Bool, Help: "also write monitor.detail to gateway.yml and apply"}}
+		if on {
+			fl = append(fl, &cli.Flag{Names: []string{"--for"}, Dest: "for", Kind: cli.String, Metavar: "DURATION", Help: "switch it off again after this long (30m, 2h, 1d); not with --persist"})
+		}
 		return &cli.Spec{Name: name, Help: help,
-			Flags: append([]*cli.Flag{{Names: []string{"--persist"}, Dest: "persist", Kind: cli.Bool, Help: "also write monitor.detail to gateway.yml and apply"}}, cli.EditFlags()...),
+			Flags: append(fl, cli.EditFlags()...),
 			Run:   func(c *cli.Ctx, a *cli.Args) int { return Switch(c, a, on) }}
 	}
 	return &cli.Spec{Name: "monitor", Help: "monitor mode: conntrack accounting + timestamps on/off", Run: Status, Subs: []*cli.Spec{
@@ -149,6 +156,9 @@ func Status(c *cli.Ctx, a *cli.Args) int {
 		m = nil
 	}
 	c.Println("monitor mode   " + flag(runtime))
+	if e, ok := (&expiry.Store{Path: c.RP(paths.ExpiryFile)}).Find(expiry.Monitor, "monitor"); ok {
+		c.Println("  " + expiry.Left(e, c.Now()) + ": then it reverts to the configured value")
+	}
 	c.Println("  conntrack accounting   " + flag(st.Accounting))
 	c.Println("  conntrack timestamps   " + flag(st.Timestamps))
 	if m != nil {
@@ -181,8 +191,29 @@ func Status(c *cli.Ctx, a *cli.Args) int {
 // Switch is `dmzctl monitor on|off` (R-CLI-20).
 func Switch(c *cli.Ctx, a *cli.Args, on bool) int {
 	persist := a.Bool("persist")
+	var forD time.Duration
+	if on && a.Str("for") != "" { // R-CLI-38: parse before changing anything
+		if persist {
+			return c.Failf("--for and --persist do not go together: a persisted switch has no expiry")
+		}
+		d, err := expiry.ParseFor(a.Str("for"))
+		if err != nil {
+			return c.Fail(err)
+		}
+		forD = d
+	}
 	if err := SetState(c, on); err != nil {
 		return c.Fail(err)
+	}
+	st := expiry.Store{Path: c.RP(paths.ExpiryFile)}
+	if forD > 0 {
+		e, err := st.Set(expiry.Monitor, "monitor", c.Now(), forD)
+		if err != nil {
+			return c.Failf("monitor mode is on, but its expiry could not be recorded: %v", err)
+		}
+		c.Println("monitor mode reverts to the configured value: " + expiry.Left(e, c.Now()))
+	} else if _, err := st.Cancel(expiry.Monitor, "monitor"); err != nil { // any other change of the switch ends an earlier expiry
+		c.Println("warning: could not clear the earlier expiry: " + err.Error())
 	}
 	word, verb := "off", "disabled"
 	if on {

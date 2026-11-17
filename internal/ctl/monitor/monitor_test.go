@@ -14,6 +14,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
 )
 
 type env struct {
@@ -189,5 +190,49 @@ func TestStatus_NoModule_NoConfig(t *testing.T) {
 	os.Remove(e.cfg)
 	if code := e.do(); code != 0 || e.out.String() != "monitor mode   n/a\n  conntrack accounting   n/a\n  conntrack timestamps   n/a\n  rule counters          n/a (need root?)\n" {
 		t.Errorf("%d %q", code, e.out)
+	}
+}
+
+// R-CLI-38: `monitor on --for 2h` records a deadline, the status shows it, `monitor off` (or another `on` without --for) ends it; --for with --persist and a
+// bad value are refused before anything changes.
+func TestSwitchFor_RCLI38(t *testing.T) {
+	e := setup(t)
+	if code := e.do("on", "--for", "2h"); code != 0 || !strings.Contains(e.out.String(), "reverts to the configured value: expires in 2h") {
+		t.Fatalf("on --for: %d %q %q", code, e.out, e.errb)
+	}
+	st := expiry.Store{Path: filepath.Join(e.root, "var/lib/dmz/expiry.json")}
+	if en, ok := st.Find(expiry.Monitor, "monitor"); !ok || en.Deadline.Sub(en.Set) != 2*time.Hour {
+		t.Fatalf("record: %v %v", en, ok)
+	}
+	e.out.Reset()
+	if e.do("status"); !strings.Contains(e.out.String(), "expires in 1h 59m") && !strings.Contains(e.out.String(), "expires in 2h 0m") {
+		t.Errorf("status must show the pending expiry: %q", e.out)
+	}
+	e.out.Reset()
+	if code := e.do("off"); code != 0 {
+		t.Fatal(code)
+	}
+	if _, ok := st.Find(expiry.Monitor, "monitor"); ok {
+		t.Error("off must end the expiry")
+	}
+	// on again, then on without --for: permanent until changed
+	e.do("on", "--for", "30m")
+	e.do("on")
+	if _, ok := st.Find(expiry.Monitor, "monitor"); ok {
+		t.Error("an on without --for must end an earlier expiry")
+	}
+	// refusals change nothing
+	e.do("off")
+	for _, bad := range [][]string{{"on", "--for", "90s"}, {"on", "--for", "2h", "--persist"}} {
+		e.errb.Reset()
+		if code := e.do(bad...); code == 0 {
+			t.Errorf("%v must be refused", bad)
+		}
+		if e.sysctl(t, "nf_conntrack_acct") != "0" {
+			t.Errorf("%v changed the switch before refusing", bad)
+		}
+		if _, ok := st.Find(expiry.Monitor, "monitor"); ok {
+			t.Errorf("%v left a record", bad)
+		}
 	}
 }

@@ -40,6 +40,7 @@ func commonFlags() []*cli.Flag {
 
 // Spec is the `dmzctl dns` command group (R-CLI-22).
 func Spec() *cli.Spec {
+	forFlag := &cli.Flag{Names: []string{"--for"}, Dest: "for", Kind: cli.String, Metavar: "DURATION", Help: "remove the override again after this long (30m, 2h, 1d)"}
 	only := &cli.Flag{Names: []string{"--only"}, Dest: "only", Kind: cli.Append, Metavar: "ZONE", Help: "only these LAN zones see it (default: all); repeat the option for several"}
 	return &cli.Spec{Name: "dns", Help: "local resolver: overrides, history, top, stats, flush", Subs: []*cli.Spec{
 		{Name: "reload", Help: "have dnsdist re-read /etc/dmz/dns-overrides.lua (and the lease names) now", Run: runReload},
@@ -50,7 +51,7 @@ func Spec() *cli.Spec {
 		{Name: "override", Help: "host and zone overrides, applied live (no restart)", Subs: []*cli.Spec{
 			{Name: "list", Help: "every override", Run: runOverrideList},
 			{Name: "host", Help: "answer a name with fixed addresses (and the PTR that goes with it)", Subs: []*cli.Spec{
-				{Name: "add", Help: "add or change a host override", Flags: append([]*cli.Flag{only}, cli.EditFlags()...),
+				{Name: "add", Help: "add or change a host override", Flags: append([]*cli.Flag{only, forFlag}, cli.EditFlags()...),
 					Args: []*cli.Arg{{Name: "name", N: cli.One}, {Name: "address", N: cli.Plus, Help: "IPv4 and/or IPv6 addresses"}}, Run: runHostAdd},
 				{Name: "rm", Help: "remove a host override", Flags: cli.EditFlags(), Args: []*cli.Arg{{Name: "name", N: cli.One}}, Run: runHostRm},
 			}},
@@ -61,7 +62,7 @@ func Spec() *cli.Spec {
 					{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "IP", Help: "answer every name in the zone with this address"},
 					{Names: []string{"--via"}, Dest: "via", Kind: cli.String, Metavar: "TUNNEL", Help: "with --forward: the servers are across this WireGuard tunnel"},
 					{Names: []string{"--on-failure"}, Dest: "on-failure", Kind: cli.String, Choices: []string{"servfail", "recurse"}, Help: "with --forward: when no server answers (default servfail)"},
-					only}, cli.EditFlags()...),
+					only, forFlag}, cli.EditFlags()...),
 					Args: []*cli.Arg{{Name: "zone", N: cli.One}}, Run: runZoneAdd},
 				{Name: "rm", Help: "remove a zone override", Flags: cli.EditFlags(), Args: []*cli.Arg{{Name: "zone", N: cli.One}}, Run: runZoneRm},
 			}},

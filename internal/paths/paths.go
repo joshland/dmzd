@@ -15,10 +15,11 @@ const (
 	VPNStateDir     = "/etc/dmz/vpn" // rendered per-namespace state: <ns>.json, <ns>.nft
 	StateDir        = "/var/lib/dmz" // run-time state the formula keeps
 	RequestsDir     = "/var/lib/dmz/vpn/requests"
-	LibDir          = "/usr/lib/dmz"           // installed package root
-	NftFile         = "/etc/dmz/nftables.nft"  // rendered main-namespace ruleset
-	NftHold         = "/etc/dmz/nftables.hold" // the fail-closed ruleset that is loaded first
-	NftConf         = "/etc/nftables.conf"     // loaded by nftables.service; includes NftFile
+	LibDir          = "/usr/lib/dmz"             // installed package root
+	NftFile         = "/etc/dmz/nftables.nft"    // rendered main-namespace ruleset
+	NftHold         = "/etc/dmz/nftables.hold"   // the fail-closed ruleset that is loaded first
+	NftConf         = "/etc/nftables.conf"       // loaded by nftables.service; includes NftFile
+	ExpiryFile      = "/var/lib/dmz/expiry.json" // the pending expiries of runtime switches (R-CLI-38)
 	KeaSocket       = "/run/kea/kea4-ctrl-socket"
 	DNSLogNamespace = "dmz-dns"
 
