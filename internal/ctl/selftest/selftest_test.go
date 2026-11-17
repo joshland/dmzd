@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
@@ -431,5 +432,24 @@ func TestIDsUnique_RCLI44(t *testing.T) {
 			t.Errorf("duplicate id %s", id)
 		}
 		seen[id] = true
+	}
+}
+
+// R-CLI-47: the daemon's hook runs the same function as dmzctl test, with the daemon's own version, and refuses an unknown id.
+func TestDaemonHook_RCLI47(t *testing.T) {
+	if api.SelfTestReport == nil {
+		t.Fatal("the selftest package must set api.SelfTestReport")
+	}
+	if _, err := api.SelfTestReport("", filepath.Join(t.TempDir(), "none.yml"), []string{"nope"}); err == nil || !strings.Contains(err.Error(), "unknown check") {
+		t.Errorf("unknown id: %v", err)
+	}
+	out, err := api.SelfTestReport("", filepath.Join(t.TempDir(), "none.yml"), []string{"config"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)
+	rs := m["results"].([]Result)
+	if len(rs) != 1 || rs[0].ID != "config" || rs[0].Outcome != Fail || m["exit"] != 1 {
+		t.Errorf("a missing config fails the config check: %v", m)
 	}
 }

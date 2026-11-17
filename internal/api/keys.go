@@ -24,6 +24,9 @@ import (
 // DoctorReport builds the `dmzctl doctor` report for a config path (set by internal/ctl/doctor; nil when that package is not linked).
 var DoctorReport func(root, configPath string) any
 
+// SelfTestReport runs the `dmzctl test` checks (R-CLI-44) in the daemon and returns the report; an unknown id is an error (set by internal/ctl/selftest; nil when that package is not linked).
+var SelfTestReport func(root, configPath string, ids []string) (any, error)
+
 // peerKeyTTL is how long the HA peer's digests are reused: the alert engine asks on every collection.
 const peerKeyTTL = 60 * time.Second
 

@@ -205,6 +205,19 @@ func build(s *Service) (http.Handler, []string) {
 		}
 		reply(w, 200, DoctorReport(s.Root, s.ConfigPath))
 	})
+	// `dmzctl test` over the API (read scope, R-CLI-47): the checks only read state and send nothing to a third party (R-CLI-44); ?check=<id> (repeatable) selects some
+	mux.HandleFunc("GET /v1/test", func(w http.ResponseWriter, r *http.Request) {
+		if SelfTestReport == nil {
+			reply(w, http.StatusNotImplemented, map[string]any{"error": "the self-test is not linked into this build"})
+			return
+		}
+		out, err := SelfTestReport(s.Root, s.ConfigPath, r.URL.Query()["check"])
+		if err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		reply(w, 200, out)
+	})
 	// the pair facts (salted machine-id hash, HA interface name) for the peer's doctor (R-SW-40, Q-HA-9)
 	mux.HandleFunc("GET /v1/ha/pair-facts", func(w http.ResponseWriter, r *http.Request) {
 		f, err := LocalPairFacts(s.Root, s.ConfigPath)

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
@@ -30,6 +31,14 @@ import (
 )
 
 func init() {
+	// R-CLI-47: the daemon runs the same checks for GET /v1/test.
+	api.SelfTestReport = func(root, configPath string, ids []string) (any, error) {
+		rs, err := Execute(NewDaemonEnv(root, configPath), ids)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"version": version.Version, "exit": ExitCode(rs), "results": rs}, nil
+	}
 	cli.Register(&cli.Spec{
 		Name: "test",
 		Help: "check that the running box does what the config says (read-only, no third-party traffic)",
@@ -161,19 +170,35 @@ func ExitCode(rs []Result) int {
 
 // NewEnv is the environment of the real process.
 func NewEnv(c *cli.Ctx, configPath string) *Env {
-	e := &Env{Root: c.Root(), ConfigPath: configPath, KeaDial: kea.Dial}
-	e.Run = func(argv ...string) cli.Result { return c.ExecRaw(10*time.Second, apply.Cmd{Argv: argv}) }
-	e.Dial = func(network, addr string, d time.Duration) (net.Conn, error) {
-		return net.DialTimeout(network, addr, d)
-	}
+	e := newEnv(c.Root(), configPath, c.ExecRaw)
 	if c.Socket != "" && c.Root() == "" {
 		sock := c.Socket
 		e.Daemon = func() (string, error) { return daemonVersion(sock) }
 	}
+	return e
+}
+
+// NewDaemonEnv is the environment inside the daemon (R-CLI-47): the same checks, run by dmzd itself for `GET /v1/test`. It asks no socket for the version:
+// the daemon is the one answering.
+func NewDaemonEnv(root, configPath string) *Env {
+	e := newEnv(root, configPath, func(timeout time.Duration, cmd apply.Cmd) cli.Result {
+		c := cli.NewCtx("dmzd")
+		return c.ExecRaw(timeout, cmd)
+	})
+	e.Daemon = func() (string, error) { return version.Version, nil }
+	return e
+}
+
+func newEnv(root, configPath string, exec func(time.Duration, apply.Cmd) cli.Result) *Env {
+	e := &Env{Root: root, ConfigPath: configPath, KeaDial: kea.Dial}
+	e.Run = func(argv ...string) cli.Result { return exec(10*time.Second, apply.Cmd{Argv: argv}) }
+	e.Dial = func(network, addr string, d time.Duration) (net.Conn, error) {
+		return net.DialTimeout(network, addr, d)
+	}
 	// The doctor section: Diagnose only, with the lease-names reconcile trigger left out (that is a repair trigger, and this command changes nothing).
 	e.Doctor = func() []doctor.Finding {
-		return doctor.Diagnose(doctor.Env{Root: c.Root(), ConfigPath: configPath, PeerKeys: doctor.PeerKeysFrom(c.Root(), configPath),
-			PeerShared: doctor.PeerSharedFrom(c.Root(), configPath), PeerZones: doctor.PeerZonesFrom(c.Root(), configPath), PeerFacts: doctor.PeerFactsFrom(c.Root(), configPath)})
+		return doctor.Diagnose(doctor.Env{Root: root, ConfigPath: configPath, PeerKeys: doctor.PeerKeysFrom(root, configPath),
+			PeerShared: doctor.PeerSharedFrom(root, configPath), PeerZones: doctor.PeerZonesFrom(root, configPath), PeerFacts: doctor.PeerFactsFrom(root, configPath)})
 	}
 	return e
 }

@@ -68,6 +68,7 @@ func TestProxy_ScopeTable(t *testing.T) {
 	}{
 		{"read", "GET", "/v1/status", 200},
 		{"read", "GET", "/v1/doctor", 200},
+		{"read", "GET", "/v1/test", 200}, // R-CLI-47
 		{"read", "POST", "/v1/plan", 403},
 		{"plan", "POST", "/v1/plan", 200},
 		{"plan", "POST", "/v1/validate", 200},

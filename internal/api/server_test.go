@@ -5,6 +5,7 @@ package api
 import (
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -217,5 +218,32 @@ func TestHarden_RSEC36(t *testing.T) {
 		if srv.WriteTimeout != 0 {
 			t.Errorf("%s: a WriteTimeout would cut a long apply", name)
 		}
+	}
+}
+
+// R-CLI-47: GET /v1/test runs the self-test in the daemon through the hook the selftest package sets; ?check selects, an unknown id is a 400, and a build
+// without the hook says 501.
+func TestSelfTest_RCLI47_Endpoint(t *testing.T) {
+	s, _ := newService(t)
+	h := Handler(s)
+	old := SelfTestReport
+	defer func() { SelfTestReport = old }()
+	SelfTestReport = nil
+	if code, _ := call(t, h, "GET", "/v1/test", ""); code != http.StatusNotImplemented {
+		t.Errorf("no hook: %d", code)
+	}
+	var got []string
+	SelfTestReport = func(root, configPath string, ids []string) (any, error) {
+		got = ids
+		if len(ids) == 1 && ids[0] == "nope" {
+			return nil, fmt.Errorf("unknown check %q", ids[0])
+		}
+		return map[string]any{"exit": 0, "results": []any{}}, nil
+	}
+	if code, out := call(t, h, "GET", "/v1/test?check=config&check=nft", ""); code != 200 || out["exit"] != float64(0) || strings.Join(got, ",") != "config,nft" {
+		t.Errorf("selected checks: %d %v %v", code, out, got)
+	}
+	if code, out := call(t, h, "GET", "/v1/test?check=nope", ""); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "unknown check") {
+		t.Errorf("unknown id: %d %v", code, out)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -85,6 +86,13 @@ var allTools = []*tool{
 		Description: "The dmzd version and the apply that waits for its confirm, over the API (plan token). Never changes anything.",
 		Schema:      map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 		run:         runStatus,
+	},
+	{
+		Name: "dmz_test",
+		Description: "The self-test of the running box (R-CLI-44, the same checks as dmzctl test), run by dmzd over the API (plan token): does the box do what its configuration says. " +
+			"Read only, sends nothing to a third party. Optional check ids run only those; the result lists pass, fail or skip per check.",
+		Schema: map[string]any{"type": "object", "properties": map[string]any{"checks": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "check ids to run (default: all)"}}, "additionalProperties": false},
+		run:    runTest,
 	},
 	{
 		Name:        "dmz_get_config",
@@ -364,6 +372,30 @@ func (s *Server) api(ctx context.Context, method, path, ctype string, body []byt
 
 func runStatus(s *Server, ctx context.Context, _ json.RawMessage) (string, error) {
 	b, err := s.api(ctx, http.MethodGet, "/v1/status", "", nil, false)
+	if err != nil {
+		return "", err
+	}
+	return pretty(b), nil
+}
+
+func runTest(s *Server, ctx context.Context, raw json.RawMessage) (string, error) {
+	var a struct {
+		Checks []string `json:"checks"`
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return "", fmt.Errorf("arguments: %w", err)
+		}
+	}
+	q := url.Values{}
+	for _, c := range a.Checks {
+		q.Add("check", c)
+	}
+	path := "/v1/test"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	b, err := s.api(ctx, http.MethodGet, path, "", nil, false)
 	if err != nil {
 		return "", err
 	}

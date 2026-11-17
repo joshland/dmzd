@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
 	"net"
 	"net/http"
 	"os"

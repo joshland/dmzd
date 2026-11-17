@@ -46,6 +46,7 @@ func TestLeak_RAI2_RAI3(t *testing.T) {
 		{"dmz_secrets_check", map[string]any{"config": badText}},
 		{"dmz_status", map[string]any{}},
 		{"dmz_get_config", map[string]any{}},
+		{"dmz_test", map[string]any{}},
 		{"dmz_plan", map[string]any{"config": badText}},
 		{"dmz_plan", map[string]any{"config": "# invalid_marker\n"}},
 		{"dmz_plan", map[string]any{"config": fixture(t)}},

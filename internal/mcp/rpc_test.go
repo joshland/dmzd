@@ -134,7 +134,7 @@ func TestToolsList_RAI1(t *testing.T) {
 					t.Fatalf("%s listed=%v, want %v", n, names[n], tc.wantApply)
 				}
 			}
-			for _, n := range []string{"dmz_validate", "dmz_render", "dmz_diagram", "dmz_features", "dmz_secrets_check", "dmz_status", "dmz_get_config", "dmz_plan"} {
+			for _, n := range []string{"dmz_validate", "dmz_render", "dmz_diagram", "dmz_features", "dmz_secrets_check", "dmz_status", "dmz_test", "dmz_get_config", "dmz_plan"} {
 				if !names[n] {
 					t.Fatalf("%s is not listed", n)
 				}

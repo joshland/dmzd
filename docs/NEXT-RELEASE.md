@@ -81,7 +81,7 @@ F-2, A-5 (v1 to v2 pre-pass), the guard socket API, F-4, F-6 to F-13, shaping ri
 ## 8. Housekeeping
 
 - Remove the stale agent worktrees under `.claude/worktrees/` (about 40 directories) once nothing depends on them.
-- The rig experiments `k.vipexp` (Kea on the VIP) and `k.st` (Kea single-threaded) stay in `tests/rig/suite_k.py`, off by default; delete them when K2 is built and report-17 is decided.
+- ~~The rig experiments `k.vipexp` and `k.st`~~ removed from `tests/rig/suite_k.py` (2026-11-16: K2 dropped by Q-DHCP-4; the single-thread experiment's result is in report-17).
 - The rig run scripts (`rigrun.sh`, the chain scripts) live in a session scratchpad; the useful one (a `rigrun.sh` whose wait loop survives Forgejo API timeouts and a counter that does not match `ERROR` inside passing lines) belongs in `tools/`.
 - CI `netns` job: red, allowed to fail (the runner refuses `unshare -Urnm`).
 - Dev summary due about every 4 h of active work (last: `docs/summaries/2026-11-15-0645.md`).

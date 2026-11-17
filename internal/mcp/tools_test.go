@@ -53,6 +53,12 @@ func TestTools_RAI1_Transports(t *testing.T) {
 			if text, bad := call(t, s, "dmz_status", map[string]any{}); bad || !strings.Contains(text, "9.9.9") {
 				t.Fatalf("status: %v %q", bad, text)
 			}
+			if text, bad := call(t, s, "dmz_test", map[string]any{}); bad || !strings.Contains(text, `"result": "pass"`) { // R-CLI-47
+				t.Fatalf("test: %v %q", bad, text)
+			}
+			if text, bad := call(t, s, "dmz_test", map[string]any{"checks": []string{"nope"}}); !bad || !strings.Contains(text, "unknown check") {
+				t.Fatalf("test with an unknown check: %v %q", bad, text)
+			}
 			if text, bad := call(t, s, "dmz_get_config", map[string]any{}); bad || !strings.Contains(text, "schema_version") {
 				t.Fatalf("get_config: %v %q", bad, text)
 			}

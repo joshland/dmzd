@@ -61,6 +61,12 @@ func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/v1/status":
 		_, _ = io.WriteString(w, `{"version":"9.9.9","pending":null}`)
+	case "/v1/test":
+		if r.URL.Query().Get("check") == "nope" {
+			fail(http.StatusBadRequest, `unknown check "nope"`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"version":"9.9.9","exit":0,"results":[{"id":"config","result":"pass","text":"valid"}]}`)
 	case "/v1/config":
 		_, _ = io.WriteString(w, "schema_version: 2\n")
 	case "/v1/plan":
