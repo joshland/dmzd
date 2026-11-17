@@ -1,6 +1,7 @@
-# Rig phases in plain words
+# Testing phases
 
-A rig run is dispatched with `phases: <letters>`. The letters are history; this page says what each one is. Times are measured on 1.40.x (2026-11-17), one run each, without queueing.
+The rig test phases in plain words.
+A rig run is dispatched with `phases: <letters>`, for example `phases: H K; he: off`. The letters are history (they appear in test ids, specs and run logs); this page says what each one is. Times are measured on 1.40.x (2026-11-17), one run each, without queueing.
 **Rig 1** = the HA pair hosta + hostb with client cli1. **Rig 2** = the single firewall hostc with client cli2. **Rig SA** = the HA pair that shares one WAN port. cliw is the "internet" (and the test coordinator).
 
 | Letter | In plain words | Where | What it proves | Time |
