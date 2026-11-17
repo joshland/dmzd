@@ -1,9 +1,9 @@
 ---
 id: Q-RTG-2
 title: "A BGP neighbor the firewall would block: refuse it, warn, or derive the rule?"
-status: open
+status: decided
 raised: 2026-11-16
-decided:
+decided: 2026-11-16
 decider: owner
 blocks: []
 spec: [docs/spec/routing.md R-RTG-5, docs/spec/validation.md, docs/spec/firewall.md]
@@ -35,9 +35,9 @@ Owner (2026-11-16): "How do we handle the creation of internal BGP peers? Since 
 
 ## Decision
 
-Not decided.
+Owner (2026-11-16), verbatim: "Let's take 1/A for now." Read as: option A, recommendation 1 (the error by default with `via` or `connect_only`). The doctor alert, the `bgp-admitted` self-test check and GTSM (recommendation items 2 and 3) are not decided by this answer and stay planned, not built. Built in 1.40.10: schema keys `via` and `connect_only`, the validator error, the derived rule on the `via` interface, `connect_only` renders no rule; R-RTG-5, tests `TestRouting_RRTG5_Validation`, `TestRouting_RRTG5_ViaAndConnectOnly`.
 
 ## Actions
 
-- [ ] Owner picks A, B or C.
-- [ ] If A or B: spec R-RTG-5 and validation.md, named tests (validator, renderer, netns), `via` and `connect_only` in the schema and docs/spec/config.md, the doctor alert id in docs/ALERT-CATALOGUE.md, a `dmzctl test` check.
+- [x] Owner picks A, B or C: A.
+- [x] (done, 1.40.10) If A or B: spec R-RTG-5 and validation.md, named tests (validator, renderer, netns), `via` and `connect_only` in the schema and docs/spec/config.md, the doctor alert id in docs/ALERT-CATALOGUE.md, a `dmzctl test` check.

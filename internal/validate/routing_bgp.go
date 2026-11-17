@@ -20,6 +20,8 @@ import (
 //	        asn: 64513
 //	        source: lan0              # an IPv4 address of this node or a LAN zone name (BIRD "local")
 //	        multihop: 2               # optional, 1 to 255
+//	        via: lan0                 # where the session's packets arrive (a LAN zone or wan): required when the address is on no attached network, else derived
+//	        connect_only: true        # this node always opens the session; nothing is admitted inbound (alternative to via)
 //	        next_hop_self: true
 //	        default_originate: true
 //	        import: bgp-in            # a routing.filters name; default: import everything
@@ -30,7 +32,7 @@ import (
 // authentication is not built.
 var (
 	bgpKeys         = []string{"enabled", "asn", "standby_prepend", "neighbors"}
-	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "next_hop_self", "default_originate", "import", "export", "redistribute"}
+	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "via", "connect_only", "next_hop_self", "default_originate", "import", "export", "redistribute"}
 	bgpRedistribute = []string{"connected", "static"}
 )
 
@@ -125,6 +127,7 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 	for _, l := range lanDicts(cfg) {
 		zones[zoneOfDict(l).name] = true
 	}
+	attached := bgpAttached(cfg)
 	names, idents, addrs := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, e := range list {
 		p := fmt.Sprintf("routing.bgp.neighbors[%d]", i)
@@ -158,6 +161,7 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 		}
 		rtgInt(err, p, nd, "asn", 1, 4294967295)
 		rtgInt(err, p, nd, "multihop", 1, 255)
+		checkBGPAdmission(err, p, nd, attached, zones)
 		if sv, ok := nd.Get("source"); ok {
 			s, isS := sv.(string)
 			if !isS || (!isIP4Text(s) && !zonesHas(zones, s)) {
@@ -215,5 +219,71 @@ func checkBGPFilter(err rtgErr, p string, fd dict, ha bool) {
 		if sd, ok := get(rd, "set").(dict); ok && get(sd, "next_hop") == "vip" && !ha {
 			err(rp+".set.next_hop", "vip needs ha.enabled")
 		}
+	}
+}
+
+// bgpAttach is where an address lives: the zone (or "wan") whose network holds it, "" when none does.
+type bgpAttach func(netip.Addr) string
+
+// bgpAttached lists the directly attached networks the firewall can derive a BGP admit rule from: every LAN zone's networks and the WAN's address network (Q-RTG-2).
+func bgpAttached(cfg dict) bgpAttach {
+	type nz struct {
+		name string
+		net  netip.Prefix
+	}
+	var all []nz
+	for _, l := range lanDicts(cfg) {
+		z := zoneOfDict(l)
+		for _, n := range z.nets {
+			all = append(all, nz{z.name, n})
+		}
+	}
+	if w, ok := get(cfg, "wan").(dict); ok {
+		if res := parseIface4(get(w, "address")); res.err == "" {
+			all = append(all, nz{"wan", res.v.net})
+		}
+	}
+	return func(a netip.Addr) string {
+		for _, e := range all {
+			if e.net.Contains(a) {
+				return e.name
+			}
+		}
+		return ""
+	}
+}
+
+// checkBGPAdmission is Q-RTG-2 option A: the firewall must be able to admit the neighbor's session, so a neighbor on no attached network says where its packets arrive
+// (`via`) or that this node always opens the session (`connect_only`); a neighbor on an attached network has the rule derived from its address and needs neither.
+func checkBGPAdmission(err rtgErr, p string, nd dict, attached bgpAttach, zones map[string]bool) {
+	via, hasVia := nd.Get("via")
+	co, hasCO := nd.Get("connect_only")
+	if hasCO && !isBool(co) {
+		err(p+".connect_only", "must be true or false")
+		hasCO = false
+	}
+	connectOnly := hasCO && co == true
+	if hasVia {
+		vs, isS := via.(string)
+		if !isS || (vs != "wan" && !zonesHas(zones, vs)) {
+			err(p+".via", "must be the name of a LAN zone or wan: the interface the neighbor's packets arrive on")
+			hasVia = false
+		}
+	}
+	if hasVia && connectOnly {
+		err(p+".via", "is not given together with connect_only: via says where the session is admitted, connect_only that nothing is")
+		return
+	}
+	res := parseAddr(get(nd, "address"))
+	if res.err != "" || !res.v.Is4() {
+		return // the address error is reported on its own
+	}
+	where := attached(res.v)
+	switch {
+	case where != "" && hasVia:
+		err(p+".via", "is not needed: the neighbor is on "+where+" and the firewall rule is derived from its address")
+	case where == "" && !hasVia && !connectOnly:
+		err(p, "the firewall cannot admit this neighbor: its address is on no attached network (a LAN zone or the WAN), so nothing says where its packets arrive. "+
+			"Give `via: <zone|wan>` (the interface its session arrives on), or `connect_only: true` if this node always opens the session and nothing is admitted inbound")
 	}
 }

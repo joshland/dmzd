@@ -40,6 +40,8 @@ type BGPNeighbor struct {
 	ASN           int64      `json:"asn"`
 	Source        string     `json:"source,omitempty"`
 	Multihop      int64      `json:"multihop,omitempty"`
+	Via           string     `json:"via,omitempty"`          // Q-RTG-2: the zone or wan the neighbor's session arrives on, when its address is on no attached network
+	ConnectOnly   bool       `json:"connect_only,omitempty"` // Q-RTG-2: this node always opens the session; nothing is admitted inbound
 	NextHopSelf   bool       `json:"next_hop_self,omitempty"`
 	DefaultOrigin bool       `json:"default_originate,omitempty"`
 	Import        string     `json:"import,omitempty"`
@@ -120,7 +122,7 @@ func resolveRouting(cfg dict, lans []*Lan) *Routing {
 			nd := x.(dict)
 			n := BGPNeighbor{Name: str(get(nd, "name")), Address: ip4(get(nd, "address")), ASN: i64(get(nd, "asn")), Source: str(getd(nd, "source", "")),
 				NextHopSelf: truthy(getd(nd, "next_hop_self", false)), DefaultOrigin: truthy(getd(nd, "default_originate", false)),
-				Import: str(getd(nd, "import", "")), Export: str(getd(nd, "export", ""))}
+				Import: str(getd(nd, "import", "")), Export: str(getd(nd, "export", "")), Via: str(getd(nd, "via", "")), ConnectOnly: truthy(getd(nd, "connect_only", false))}
 			if v := optI64(get(nd, "multihop")); v != nil {
 				n.Multihop = *v
 			}

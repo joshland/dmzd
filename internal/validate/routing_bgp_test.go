@@ -71,6 +71,16 @@ func TestRouting_RRTG5_Validation(t *testing.T) {
 		{"local_pref range", routingBase(t, strings.Replace(routingBGP, "local_pref: 200", "local_pref: -1", 1)), "set.local_pref: must be an integer from 0 to 4294967295"},
 		{"next_hop must be an address or vip", routingBase(t, strings.Replace(routingBGP, "med: 50", "next_hop: lan", 1)), "set.next_hop: must be an IPv4 address or vip"},
 		{"next_hop vip needs HA", routingBase(t, strings.Replace(routingBGP, "med: 50", "next_hop: vip", 1)), "set.next_hop: vip needs ha.enabled"},
+		// Q-RTG-2, option A: the firewall must be able to admit the neighbor
+		{"far neighbor needs via or connect_only", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 192.0.2.9\n        multihop: 3", 1)), "the firewall cannot admit this neighbor"},
+		{"via admits a far neighbor", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 192.0.2.9\n        multihop: 3\n        via: lan0", 1)), ""},
+		{"via wan", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 192.0.2.9\n        multihop: 3\n        via: wan", 1)), ""},
+		{"connect_only admits nothing", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 192.0.2.9\n        multihop: 3\n        connect_only: true", 1)), ""},
+		{"connect_only on an attached neighbor is allowed", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 10.10.0.2\n        connect_only: true", 1)), ""},
+		{"via and connect_only exclude each other", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 192.0.2.9\n        via: lan0\n        connect_only: true", 1)), "via: is not given together with connect_only"},
+		{"via must name a zone or wan", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 192.0.2.9\n        via: lan9", 1)), "via: must be the name of a LAN zone or wan"},
+		{"via on an attached neighbor is not needed", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 10.10.0.2\n        via: lan0", 1)), "via: is not needed"},
+		{"connect_only is a bool", routingBase(t, strings.Replace(routingBGP, "address: 10.10.0.2", "address: 192.0.2.9\n        connect_only: soon", 1)), "connect_only: must be true or false"},
 		{"v1 refused", routesBase(t) + routingBGP, "routing: needs schema_version: 2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

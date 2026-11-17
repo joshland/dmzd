@@ -333,6 +333,7 @@ def c_b7(ctx):
     L.sh(f"ip -n {F.CORE_NS} link set bgpcore0 down")
     time.sleep(10)
     L.sh(f"ip -n {F.CORE_NS} link set bgpcore0 up")
+    L.sh(F.client_route_command(ctx.data["lease"].ip, LAN))     # the routes of a downed interface are gone with it: the way back to the LAN client is made again
     ok, secs = wait_until(lambda: core_state() == "Established", 90)
     t.rec("B7.linkcut", "PASS" if ok else "FAIL", f"after a 10 s link cut the session was Established again {secs:.1f} s after the link came back")
     ok2, secs2 = wait_until(lambda: ping_ok(F.FAR["far1"][2], 1), 30)

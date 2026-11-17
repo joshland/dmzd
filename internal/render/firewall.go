@@ -564,7 +564,7 @@ func buildFirewall(m *model.Model) string {
 		if l.Mode == "bird" { // a routing daemon may learn prefixes behind this LAN: the routes decide
 			continue
 		}
-		if m.Routing != nil && m.Routing.BGP != nil && bgpNeighborOn(m.Routing.BGP, l.Addr) { // R-RTG-5: so does a BGP neighbor on it; the kernel's rp_filter (strict) still checks the source against the routes the neighbor installed
+		if m.Routing != nil && m.Routing.BGP != nil && bgpNeighborOn(m, m.Routing.BGP, l) { // R-RTG-5: so does a BGP neighbor on it; the kernel's rp_filter (strict) still checks the source against the routes the neighbor installed
 			continue
 		}
 		nets := append([]netip.Prefix{}, l.Networks()...)
@@ -675,21 +675,12 @@ func buildFirewall(m *model.Model) string {
 			inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s udp dport 123 accept`, l.Name, shared.PeerLan), "HA peer: ntp follower")
 		}
 	}
-	if m.Routing != nil && m.Routing.BGP != nil { // R-RTG-5: a neighbor on a directly attached network may open its session; nobody else reaches tcp 179
+	if m.Routing != nil && m.Routing.BGP != nil { // R-RTG-5, Q-RTG-2: a neighbor may open its session from its own address on the interface it lives on; nobody else reaches tcp 179
 		for _, n := range m.Routing.BGP.Neighbors {
-			if n.Multihop > 0 {
-				continue // reached through a route: not admitted by address alone
+			if n.ConnectOnly {
+				continue // this node always opens the session: nothing is admitted inbound
 			}
-			dev := ""
-			for _, l := range m.Lans {
-				if l.Addr != nil && l.Addr.Net.Contains(n.Address) {
-					dev = l.Name
-				}
-			}
-			if dev == "" && m.Wan.Addr != nil && m.Wan.Addr.Net.Contains(n.Address) {
-				dev = wan
-			}
-			if dev != "" {
+			if dev := bgpNeighborDev(m, n, wan); dev != "" {
 				inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s tcp dport 179 accept`, dev, n.Address), "bgp "+n.Name)
 			}
 		}
@@ -827,7 +818,7 @@ func buildFirewall(m *model.Model) string {
 		}
 	} else if len(m.Lan0().Networks()) > 1 {
 		fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, lanNames[0], lanNames[0]), "between lan networks")
-	} else if m.Routing != nil && m.Routing.BGP != nil && bgpNeighborOn(m.Routing.BGP, m.Lan0().Addr) { // R-RTG-5: what the neighbor announces is behind the same interface
+	} else if m.Routing != nil && m.Routing.BGP != nil && bgpNeighborOn(m, m.Routing.BGP, m.Lan0()) { // R-RTG-5: what the neighbor announces is behind the same interface
 		fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, lanNames[0], lanNames[0]), "bgp neighbor zone: forward within the zone")
 	}
 	var toWan []string
@@ -1109,13 +1100,37 @@ func renderFirewall(m *model.Model, p *plan.Plan) {
 	p.Own(paths.NftFile)
 }
 
-// bgpNeighborOn is whether a directly attached BGP neighbor (no multihop) sits on the network (R-RTG-5).
-func bgpNeighborOn(b *model.BGP, a *model.Iface) bool {
-	if a == nil {
-		return false
+// bgpNeighborDev is the interface a BGP neighbor's session arrives on (Q-RTG-2): the `via` it names (a zone or wan), else the one whose network holds its address;
+// "" when none does (the validator refuses such a neighbor unless it is connect_only).
+func bgpNeighborDev(m *model.Model, n model.BGPNeighbor, wan string) string {
+	if n.Via == "wan" {
+		return wan
 	}
+	if n.Via != "" {
+		for _, l := range m.Lans {
+			if l.Zone == n.Via || l.Name == n.Via {
+				return l.Name
+			}
+		}
+		return ""
+	}
+	for _, l := range m.Lans {
+		for _, net := range l.Networks() {
+			if net.Contains(n.Address) {
+				return l.Name
+			}
+		}
+	}
+	if m.Wan.Addr != nil && m.Wan.Addr.Net.Contains(n.Address) {
+		return wan
+	}
+	return ""
+}
+
+// bgpNeighborOn is whether a BGP neighbor (connect_only or not) sits on this LAN zone: the networks it announces are reached through that interface (R-RTG-5).
+func bgpNeighborOn(m *model.Model, b *model.BGP, l *model.Lan) bool {
 	for _, n := range b.Neighbors {
-		if n.Multihop == 0 && a.Net.Contains(n.Address) {
+		if bgpNeighborDev(m, n, "") == l.Name {
 			return true
 		}
 	}

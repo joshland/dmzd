@@ -156,11 +156,11 @@ func TestRouting_RRTG5_FirewallAdmitsTheNeighborSession(t *testing.T) {
 			t.Errorf("nftables.nft lacks %q", want)
 		}
 	}
-	if strings.Contains(got, "ip saddr 10.10.0.3 tcp dport 179") {
-		t.Error("a multihop neighbor is not admitted by address alone")
+	if !strings.Contains(got, `iifname "lan0" ip saddr 10.10.0.3 tcp dport 179 accept comment "bgp core1"`) { // multihop, but its address is inside the zone: derived all the same
+		t.Error("a neighbor whose address is on an attached network is admitted, multihop or not")
 	}
-	if strings.Count(got, "tcp dport 179") != 2 {
-		t.Errorf("exactly the two direct neighbors: %d rules", strings.Count(got, "tcp dport 179"))
+	if strings.Count(got, "tcp dport 179") != 3 {
+		t.Errorf("exactly the three neighbors on the zone: %d rules", strings.Count(got, "tcp dport 179"))
 	}
 	if strings.Contains(nft(""), "dport 179") {
 		t.Error("without BGP the input chain is unchanged")
@@ -193,5 +193,22 @@ func TestRouting_RRTG5_NoAntispoofOnTheNeighborZone(t *testing.T) {
 	}
 	if got := nft(""); !strings.Contains(got, `spoofed IPv4 source on lan0`) {
 		t.Error("without BGP the antispoof rule stays")
+	}
+}
+
+// Q-RTG-2 (option A): a neighbor on no attached network says where its session arrives: `via` renders the rule on that interface (a zone, or wan), `connect_only` renders none.
+func TestRouting_RRTG5_ViaAndConnectOnly(t *testing.T) {
+	nft := func(neigh string) string {
+		doc := "\nschema_version: 2\nrouting:\n  router_id: 10.10.0.1\n  bgp:\n    enabled: true\n    asn: 64512\n    neighbors:\n      - {name: far, address: 192.0.2.9, asn: 64520, multihop: 3" + neigh + "}\n"
+		return Render(routingModel(t, doc)).File(paths.NftFile).Content
+	}
+	if got := nft(", via: lan0"); !strings.Contains(got, `iifname "lan0" ip saddr 192.0.2.9 tcp dport 179 accept comment "bgp far"`) {
+		t.Error("via: lan0 admits the neighbor on that zone's interface")
+	}
+	if got := nft(", via: wan"); !strings.Contains(got, `ip saddr 192.0.2.9 tcp dport 179 accept comment "bgp far"`) || strings.Contains(got, `iifname "lan0" ip saddr 192.0.2.9 tcp dport 179`) {
+		t.Errorf("via: wan admits it on the WAN interface only")
+	}
+	if got := nft(", connect_only: true"); strings.Contains(got, "tcp dport 179") {
+		t.Error("connect_only admits nothing inbound")
 	}
 }
