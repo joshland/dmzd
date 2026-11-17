@@ -115,7 +115,7 @@ before dispatching, and do not start one until it has finished. A run takes abou
 `python3 tests/rig/genwf.py --xrig` writes the workflow (`--xrig --check` for the test); `rig-suite.yml` and `rig-sa-suite.yml` are not touched by it.
 
 The real Hurricane Electric tunnels (the `.he` scenario, phase M) are not in the repository: `tests/rig/he.json` and `HE_SA` in `tests/rig/mesh.py`
-hold documentation addresses. For real runs set four Forgejo **secrets** (a variable of the same name also works: the workflows read `secrets.NAME || vars.NAME`):
+hold documentation addresses. For real runs set four Forgejo **secrets** (the two JSON values may be Forgejo **variables**, which is how they are stored today: the workflows read `vars.NAME || secrets.NAME`, so a variable wins over a stale secret of the same name, e.g. one at the organization or user level that this repository's secrets page does not list; the two update keys are secrets only):
 
 | Name | Content |
 |---|---|

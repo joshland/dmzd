@@ -80,7 +80,7 @@ class HESecrets(unittest.TestCase):
     def test_the_check_workflow_passes_all_four_secrets_and_runs_nothing_else(self):
         text = open(os.path.join(ROOT, ".forgejo", "workflows", "he-secrets-check.yml")).read()
         for name in ("DMZ_RIG_HE", "DMZ_RIG_HE_SA"):
-            self.assertIn(f"{name}: ${{{{ secrets.{name} || vars.{name} }}}}", text)
+            self.assertIn(f"{name}: ${{{{ vars.{name} || secrets.{name} }}}}", text)
         for name in ("DMZ_RIG_HE_UPDATE_KEY", "DMZ_RIG_HE_SA_UPDATE_KEY"):
             self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", text)
         self.assertIn("python3 tests/rig/hesecrets.py check", text)
@@ -177,7 +177,7 @@ class HESecrets(unittest.TestCase):
         for wf in ("rig-suite.yml", "rig-sa-suite.yml", "rig-mesh-suite.yml", "rig-xrig-suite.yml", "rig-failover-suite.yml", "rig-perf-suite.yml"):
             text = open(os.path.join(ROOT, ".forgejo", "workflows", wf)).read()
             for name in ("DMZ_RIG_HE", "DMZ_RIG_HE_SA"):
-                self.assertIn(f"{name}: ${{{{ secrets.{name} || vars.{name} }}}}", text, wf)
+                self.assertIn(f"{name}: ${{{{ vars.{name} || secrets.{name} }}}}", text, wf)
             for name in ("DMZ_RIG_HE_UPDATE_KEY", "DMZ_RIG_HE_SA_UPDATE_KEY"):
                 self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", text, wf)
 
