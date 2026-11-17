@@ -62,7 +62,7 @@ class PrepareCINode(unittest.TestCase):
 
     def test_a_rig_node_is_refused_every_step_that_changes_it(self):
         # rig nodes run host-mode jobs: no docker, no CI image, no job-container caches (owner, 2026-11-17)
-        for host in ("hosta", "hostb-2", "cli1", "cliw", "clic", "sa-a", "sa-cli", "dmz-testhosta-2.ashbyte.com"):
+        for host in ("hosta", "hostb-2", "cli1", "cliw", "clic", "sa-a", "sa-cli", "dmz-testhosta-2.ashbyte.com", "rig1-hosta", "rig2-host", "rig1-cli", "rig2-isp", "rig-sa-a", "rig-sa-isp", "rig1b-hostb"):
             for step in ("host", "cache", "image", "all", "prune"):
                 r = run(step, cache=self.cache, host=host)
                 self.assertNotEqual(r.returncode, 0, f"{host} {step}")

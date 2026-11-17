@@ -2,6 +2,8 @@
 # Ship a dmz rig node's logs to Loki with Grafana Alloy: add a managed block to the node's Alloy configuration, and a
 # systemd drop-in that lets Alloy read the journal without getting in the way of the tests. Run it ON the node.
 #
+# Host names (owner, 2026-11-17): the machines are now called rig1-hosta, rig1-hostb, rig2-host, rig1-cli, rig2-cli, rig1-isp, rig2-isp, rig-sa-a, rig-sa-b, rig-sa-cli,
+# rig-sa-isp, rig1b-hosta, rig1b-hostb; rig_label() below maps them (and the old dmz-test... names) to the short names used as the labels, so queries keep working.
 # The rig (docs/TEST-PLAN.md): hosta, hostb, hostc are the firewalls under test, cli1 and cli2 are LAN clients, cliw is the
 # "internet". clic is the controller and fake ISP of the single-node lane (hostc and cli2; docs/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
 # Rig 1b, the second HA pair (docs/RIG-NETWORK.md; 2026-11-17): hosta-2 (dmz-testhosta-2, 10.77.5.180), hostb-2 (10.77.5.181), and the reserved cli1-2 and cliw-2 have slots here, label topology=rig-1b
@@ -92,15 +94,35 @@ set -euo pipefail
 RIG_NODES="hosta hostb hostc cli1 cli2 cliw clic sa-a sa-b sa-cli sa-isp hosta-2 hostb-2 cli1-2 cliw-2"   # the last four are rig 1b (docs/RIG-NETWORK.md): the pair, its client and its coordinator
 DEFAULT_LOKI="http://10.77.1.250:3100/loki/api/v1/push"
 
+rig_label() {   # a rig host name, new or old, to the short label the rig uses everywhere else (Loki's host label, the runner label); the names of 2026-11-17: rigN-<role>
+  case "$1" in
+    rig1-hosta) echo hosta ;;
+    rig1-hostb) echo hostb ;;
+    rig2-host) echo hostc ;;
+    rig1-cli) echo cli1 ;;
+    rig2-cli) echo cli2 ;;
+    rig1-isp) echo cliw ;;
+    rig2-isp) echo clic ;;
+    rig-sa-a) echo sa-a ;;
+    rig-sa-b) echo sa-b ;;
+    rig-sa-cli) echo sa-cli ;;
+    rig-sa-isp) echo sa-isp ;;
+    rig1b-hosta) echo hosta-2 ;;
+    rig1b-hostb) echo hostb-2 ;;
+    rig1b-cli) echo cli1-2 ;;
+    rig1b-isp) echo cliw-2 ;;
+    *) echo "$1" ;;
+  esac
+}
 default_host() {   # minimal images (Arch base, containers) may have no `hostname` command
-  local h=""
-  if command -v hostname >/dev/null 2>&1; then h="$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)"; fi
+  local h="${DMZD_CI_HOSTNAME:-}"   # DMZD_CI_HOSTNAME replaces the machine's own name (the tests; the same variable as tools/ci-setup.sh)
+  if [ -z "$h" ] && command -v hostname >/dev/null 2>&1; then h="$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)"; fi
   [ -n "$h" ] || h="$(cat /proc/sys/kernel/hostname 2>/dev/null || true)"
   [ -n "$h" ] || h="$(uname -n 2>/dev/null || true)"
   h="${h%%.*}"
   # the rig's machines are called dmz-testhosta, dmz-testhostb, dmz-cli1, dmz-cliw ...; the labels use the short names of tests/rig/network.json
   case "$h" in dmz-test-*) h="${h#dmz-test-}" ;; dmz-test*) h="${h#dmz-test}" ;; dmz-*) h="${h#dmz-}" ;; esac
-  echo "${h:-localhost}"
+  rig_label "${h:-localhost}"
 }
 
 apply=0 restart=0 remove=0 status=0 print_only=0 any_host=0 no_dropin=0 no_systemd=0 no_files=0
@@ -148,6 +170,7 @@ done
 
 # ---- validate every value that ends up inside the configuration (quotes and newlines would break it, or inject) ----
 [[ "$host" =~ ^[A-Za-z0-9_.-]+$ ]] || die "--host may only contain letters, digits, dots, dashes and underscores" 2
+host="$(rig_label "$host")"   # --host rig1-hosta is the node hosta: the labels keep the short names
 known=0
 for n in $RIG_NODES; do [ "$n" != "$host" ] || known=1; done
 if [ "$any_host" = 0 ] && [ "$known" = 0 ]; then

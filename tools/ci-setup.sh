@@ -5,7 +5,8 @@
 #
 #   tools/ci-setup.sh [--role ROLE | --host NAME] [--docker] [--list] [--dry-run]
 #
-#   With no option the role is inferred from this machine's host name (the short name, a leading dmz-test or dmz- removed, as tools/alloy-add.sh does it):
+#   With no option the role is inferred from this machine's host name: the new names (rig1-hosta, rig2-host, rig1-cli, rig1-isp, rig-sa-a, rig1b-hosta ...) and the old
+#   ones (a leading dmz-test or dmz- removed, as tools/alloy-add.sh does it), both mapped to the short name:
 #   hosta, hostb, hostc, sa-a, sa-b, hosta-2, hostb-2 are rig-dut; cli1, cli2, cliw, clic, sa-cli, sa-isp, cli1-2, cliw-2 are rig-client; git-ci-* are ci-runner.
 #   What you supply wins, in this order: --role, the environment variable DMZD_CI_ROLE, --host NAME (the name to infer from instead of this machine's), then the
 #   machine's own name. A name that maps to no role is refused: say --role.
@@ -52,7 +53,28 @@ machine_name() {
   case "$h" in dmz-test-*) h="${h#dmz-test-}" ;; dmz-test*) h="${h#dmz-test}" ;; dmz-*) h="${h#dmz-}" ;; esac
   echo "$h"
 }
+rig_label() {   # a rig host name, new or old, to the short label the rig uses everywhere else (Loki's host label, the runner label); the names of 2026-11-17: rigN-<role>
+  case "$1" in
+    rig1-hosta) echo hosta ;;
+    rig1-hostb) echo hostb ;;
+    rig2-host) echo hostc ;;
+    rig1-cli) echo cli1 ;;
+    rig2-cli) echo cli2 ;;
+    rig1-isp) echo cliw ;;
+    rig2-isp) echo clic ;;
+    rig-sa-a) echo sa-a ;;
+    rig-sa-b) echo sa-b ;;
+    rig-sa-cli) echo sa-cli ;;
+    rig-sa-isp) echo sa-isp ;;
+    rig1b-hosta) echo hosta-2 ;;
+    rig1b-hostb) echo hostb-2 ;;
+    rig1b-cli) echo cli1-2 ;;
+    rig1b-isp) echo cliw-2 ;;
+    *) echo "$1" ;;
+  esac
+}
 role_of() {
+  set -- "$(rig_label "$1")"
   case "$1" in
     host*|sa-a|sa-b) echo rig-dut ;;
     cli*|sa-cli|sa-isp|cliw|cliw-2|clic) echo rig-client ;;

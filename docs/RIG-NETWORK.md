@@ -21,6 +21,27 @@ Forgejo Actions on `https://git.ashbyte.com`, repo `Firewallers/linux-dmzctl`. N
 Hostnames: `dmz-test<node>.ashbyte.com` for hosta, hostb, hostc; `dmz-<node>.ashbyte.com` for
 cli1, cli2, cliw. Inventory run 121 (2026-10-27) found all six reachable, no failed units.
 
+## Host names (renamed 2026-11-17)
+
+Owner, 2026-11-17: the CI hosts were renamed because of the growing quantity. The addresses and MACs did not change (checked from the network and the logs, not by contacting the runners). The names are `rig<N>-<role>`: `hosta`/`hostb`/`host` firewalls, `cli` the LAN client, `isp` the coordinator and fake-internet side. The **short label** in the right column is what the rest of the rig still uses (Loki's `host` label, the suites' logical node names, the runner labels as far as they are known): `tools/alloy-add.sh` and `tools/ci-setup.sh` map every new name to it (`rig_label()`), and also accept the old `dmz-test...` and `dmz-...` names.
+
+| New host name | Short label | Old host name | Address (`ens18`) | Rig |
+|---|---|---|---|---|
+| rig1-hosta | hosta | dmz-testhosta | 10.77.5.160 | rig 1 (HA pair) |
+| rig1-hostb | hostb | dmz-testhostb | 10.77.5.161 | rig 1 |
+| rig2-host | hostc | dmz-testhostc | 10.77.5.162 | rig 2 (single node) |
+| rig1-cli | cli1 | dmz-cli1 | 10.77.5.163 | rig 1 client |
+| rig2-cli | cli2 | dmz-cli2 | 10.77.5.164 | rig 2 client |
+| rig1-isp | cliw | dmz-cliw | 10.77.5.165 | rig 1 coordinator ("internet") |
+| **rig2-isp** | clic | dmz-clic | 10.77.5.175 | rig 2 coordinator and WAN-side simulator for hostc (proposed; the machine logged `rig2-cli`, the same name as cli2, on 2026-11-17: it needs this rename) |
+| rig-sa-a / rig-sa-b | sa-a / sa-b | dmz-sa-a / dmz-sa-b | 10.77.9.160 / .161 | rig SA (shared-WAN pair) |
+| rig-sa-cli | sa-cli | dmz-sa-cli | 10.77.9.162 | rig SA client |
+| rig-sa-isp | sa-isp | dmz-sa-isp | 10.77.9.163 | rig SA fake ISP and coordinator |
+| rig1b-hosta / rig1b-hostb | hosta-2 / hostb-2 | dmz-testhosta-2 / dmz-testhostb-2 | 10.77.5.180 / .181 | rig 1b (second HA pair) |
+| rig1b-cli, rig1b-isp | cli1-2, cliw-2 | (not created) | 10.77.5.183, .185 reserved | rig 1b client and coordinator |
+
+Open: whether the **Forgejo runner labels** were renamed too. The workflows' `runs-on` and the rig profiles use the short labels, so if the labels changed, every rig workflow queues until the labels or the files are changed.
+
 ## Addresses
 
 Client net `10.77.5.0/24` (shared L2, runner and management path; gateway `10.77.5.1`).

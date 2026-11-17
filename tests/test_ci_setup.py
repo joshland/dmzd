@@ -52,6 +52,12 @@ class CISetup(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0, role)
             self.assertIn("docker", r.stderr)
 
+    def test_docker_is_refused_on_a_rig_node_by_its_new_name(self):
+        for host in ("rig1-hosta", "rig2-host", "rig1-isp", "rig-sa-cli", "rig1b-hostb"):
+            r = run("--role", "ci-runner", "--docker", "--list", host=host)
+            self.assertNotEqual(r.returncode, 0, host)
+            self.assertIn("rig node", r.stderr)
+
     def test_docker_is_refused_on_a_rig_node_even_with_the_runner_role(self):
         r = run("--role", "ci-runner", "--docker", "--list", host="hosta-2")
         self.assertNotEqual(r.returncode, 0)

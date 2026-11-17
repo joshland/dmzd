@@ -16,7 +16,7 @@
 #          node (every rig node) never has it. The image and check steps need it and say so when it is missing.
 # The script never edits the runner's config file and never starts or stops the runner. Run it as root on each CI node; every step can be run again.
 # It refuses the steps that change the node (host, cache, image, prune, all) on a rig node (hosta, hostb, hostc, cli*, clic, cliw, sa-*, with or without the
-# dmz-test prefix): they have no docker, no CI image and no job-container caches. DMZD_CI_FORCE=1 overrides the refusal.
+# dmz-test prefix, and the names of 2026-11-17: rig1-*, rig2-*, rig1b-*, rig-sa-*): they have no docker, no CI image and no job-container caches. DMZD_CI_FORCE=1 overrides the refusal.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -41,7 +41,7 @@ machine_name() {   # the short host name without dmz-test / dmz- (DMZD_CI_HOSTNA
 refuse_rig_node() {
     [ "${DMZD_CI_FORCE:-0}" = 1 ] && return 0
     local n; n="$(machine_name)"
-    case "$n" in host*|cli*|sa-*) die "'$n' is a rig node: rig nodes run host-mode jobs and have no docker, no CI image and no job-container caches (DMZD_CI_FORCE=1 overrides)" ;; esac
+    case "$n" in host*|cli*|sa-*|rig1-*|rig2-*|rig1b-*|rig-sa-*) die "'$n' is a rig node: rig nodes run host-mode jobs and have no docker, no CI image and no job-container caches (DMZD_CI_FORCE=1 overrides)" ;; esac
 }
 need_docker() {
     command -v docker >/dev/null 2>&1 || die "$1: docker is not installed. Container jobs (the docker runner label) need it; a host-mode node does not. On the docker CI node: $0 host --docker"
