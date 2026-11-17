@@ -65,6 +65,50 @@ class HESecrets(unittest.TestCase):
             H.load_values("DMZ_RIG_HE_SA", "he-sa.json", environ={}, root=self.dir)
         self.assertIn("he-sa.json", str(cm.exception))
 
+    def test_check_reports_the_state_of_the_four_secrets_and_never_a_value(self):
+        good1 = {"server_ipv4": "216.66.80.26", "client_ipv4_public": "93.184.216.34", "server_ipv6": "2001:470:a:659::1", "client_ipv6": "2001:470:a:659::2/64",
+                 "routed_64": "2001:470:b:659::/64"}
+        good2 = dict(good1, tunnel_id=12345, username="someone", update_url="https://ipv4.tunnelbroker.net/nic/update")
+        env = {"DMZ_RIG_HE": json.dumps(good1), "DMZ_RIG_HE_SA": json.dumps(good2), "DMZ_RIG_HE_UPDATE_KEY": "kEy-one-secret", "DMZ_RIG_HE_SA_UPDATE_KEY": "kEy-two-secret"}
+        lines, bad = H.check(env, root=self.dir)
+        self.assertEqual(bad, 0, lines)
+        text = "\n".join(lines)
+        for secret in ("kEy-one-secret", "kEy-two-secret", "216.66.80.26", "someone", "12345"):
+            self.assertNotIn(secret, text)          # no value ever appears
+        self.assertIn("DMZ_RIG_HE_SA", text)
+
+    def test_the_check_workflow_passes_all_four_secrets_and_runs_nothing_else(self):
+        text = open(os.path.join(ROOT, ".forgejo", "workflows", "he-secrets-check.yml")).read()
+        for name in ("DMZ_RIG_HE", "DMZ_RIG_HE_SA"):
+            self.assertIn(f"{name}: ${{{{ secrets.{name} || vars.{name} }}}}", text)
+        for name in ("DMZ_RIG_HE_UPDATE_KEY", "DMZ_RIG_HE_SA_UPDATE_KEY"):
+            self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", text)
+        self.assertIn("python3 tests/rig/hesecrets.py check", text)
+        self.assertNotIn("suite.py", text)
+
+    def test_check_names_each_problem(self):
+        env = {"DMZ_RIG_HE": "1000001 not-json", "DMZ_RIG_HE_SA": json.dumps({"tunnel_id": 1, "server_ipv4": "198.51.100.82"}),
+               "DMZ_RIG_HE_UPDATE_KEY": "", "DMZ_RIG_HE_SA_UPDATE_KEY": "two words"}
+        lines, bad = H.check(env, root=self.dir)
+        text = "\n".join(lines)
+        self.assertGreaterEqual(bad, 4)
+        self.assertIn("DMZ_RIG_HE is not valid JSON", text)
+        self.assertIn("DMZ_RIG_HE_SA", text)
+        self.assertIn("missing keys", text)                       # routed_64, username ...
+        self.assertIn("documentation placeholder", text)
+        self.assertIn("DMZ_RIG_HE_UPDATE_KEY is not set", text)
+        self.assertIn("DMZ_RIG_HE_SA_UPDATE_KEY", text)
+        self.assertNotIn("not-json", text)
+        self.assertNotIn("two words", text)
+
+    def test_the_parse_error_says_how_the_text_starts_without_showing_it(self):
+        with self.assertRaises(H.SecretError) as cm:
+            H.load_values("DMZ_RIG_HE_SA", "he-sa.json", environ={"DMZ_RIG_HE_SA": "5 hunter2"}, root=self.dir)
+        msg = str(cm.exception)
+        self.assertIn("9 characters", msg)
+        self.assertIn("does not start with '{'", msg)
+        self.assertNotIn("hunter2", msg)
+
     def test_a_values_file_others_can_read_is_refused(self):
         self.put("he.json", "{}", mode=0o644)
         with self.assertRaises(H.SecretError):

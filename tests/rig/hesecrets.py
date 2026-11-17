@@ -59,7 +59,8 @@ def _object(text, source):
     try:
         val = json.loads(text)
     except ValueError as ex:
-        raise SecretError(f"{source} is not valid JSON ({ex}): it must be one JSON object such as {{\"tunnel_id\": 1, ...}}") from None
+        starts = "starts" if text.lstrip().startswith("{") else "does not start"
+        raise SecretError(f"{source} is not valid JSON ({ex}; {len(text)} characters, {starts} with '{{'): it must be one JSON object such as {{\"tunnel_id\": 1, ...}}") from None
     if not isinstance(val, dict):
         raise SecretError(f"{source} is not a JSON object (it is a {type(val).__name__})")
     return val
@@ -110,6 +111,52 @@ def install_update_secret(tunnel, dest=UPDATE_SECRET_DEST, root=SECRETS_DIR, env
     return True, f"the update password from {where} is installed at {dest} (mode 0600)"
 
 
+# the keys a tunnel's JSON object must carry
+NEED_HE = ("server_ipv4", "client_ipv4_public", "server_ipv6", "client_ipv6", "routed_64")
+NEED_HE_SA = NEED_HE + ("tunnel_id", "username", "update_url")
+
+
+def check(environ=None, root=SECRETS_DIR):
+    """The state of the four Hurricane Electric secrets, for a person to read before a run: (lines, number of problems). Values never appear; only whether each secret is
+    set, a valid JSON object, complete and not the documentation placeholders, and whether each update key is set and one line without spaces."""
+    environ = os.environ if environ is None else environ
+    lines, bad = [], 0
+    for name, fname, need in (("DMZ_RIG_HE", "he.json", NEED_HE), ("DMZ_RIG_HE_SA", "he-sa.json", NEED_HE_SA)):
+        try:
+            vals = load_values(name, fname, environ=environ, root=root)
+        except SecretError as ex:
+            lines.append(f"FAIL {ex}".replace("the Forgejo secret or variable ", ""))
+            bad += 1
+            continue
+        if not vals:
+            lines.append(f"FAIL {name} is not set (neither the Forgejo secret or variable nor {os.path.join(root, fname)})")
+            bad += 1
+            continue
+        missing = [k for k in need if not vals.get(k)]
+        if missing:
+            lines.append(f"FAIL {name} is missing keys: {', '.join(missing)}")
+            bad += 1
+        if is_placeholder(vals):
+            lines.append(f"FAIL {name} still holds a documentation placeholder value (198.51.100.x, 203.0.113.x, 2001:db8)")
+            bad += 1
+        if not missing and not is_placeholder(vals):
+            lines.append(f"PASS {name} is a JSON object with all {len(need)} keys and no placeholder values")
+    for tun, (env_name, fname) in TUNNELS.items():
+        raw = (environ.get(env_name) or "").strip()
+        if not raw and os.path.exists(os.path.join(root, fname)):
+            lines.append(f"PASS {env_name} comes from the file {os.path.join(root, fname)}")
+            continue
+        if not raw:
+            lines.append(f"FAIL {env_name} is not set")
+            bad += 1
+        elif len(raw.splitlines()) != 1 or any(c.isspace() for c in raw):
+            lines.append(f"FAIL {env_name} must be one line without spaces ({len(raw)} characters, {len(raw.splitlines())} line(s))")
+            bad += 1
+        else:
+            lines.append(f"PASS {env_name} is set (one line, {len(raw)} characters)")
+    return lines, bad
+
+
 def judge(values, he_on):
     """(word, detail): FAIL when `he: on` and the values are still the placeholders, INFO when he is off and they are, PASS when they are the owner's."""
     if is_placeholder(values):
@@ -118,3 +165,14 @@ def judge(values, he_on):
                             f"or put the JSON in {SECRETS_DIR}/he.json or he-sa.json (root, mode 0600)")
         return "INFO", "the tunnel values are the documentation placeholders: the real Hurricane Electric tunnel is not exercised"
     return "PASS", "the tunnel values are not the documentation placeholders"
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["check"]:
+        out, nbad = check()
+        print("\n".join(out))
+        print(f"SUMMARY he-secrets problems={nbad}")
+        sys.exit(1 if nbad else 0)
+    print("usage: hesecrets.py check", file=sys.stderr)
+    sys.exit(2)
