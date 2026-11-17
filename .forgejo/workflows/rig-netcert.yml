@@ -1,0 +1,72 @@
+# Network certification of the rig (tests/rig/netcert.py, segments in tests/rig/netcert.json): can the nodes talk on their private NICs, and do VLANs work on
+# those links? Three sequential jobs on every node: setup (the test NICs go into a netns with test addresses and VLAN interfaces), test (pings: plain, a
+# 1500-byte frame, VLANs 10 and 20, the tag isolation), cleanup (always: the NICs go back to the host). The management NIC ens18 is never touched.
+#
+# RUN IT ONLY WHEN THE RIGS ARE QUIET: it takes the test NICs of the nodes away from the host for a few minutes, so a rig run beside it would break. It has its
+# own concurrency group because it spans every rig; nothing stops a rig run from starting beside it, so check first (tests/rig/ci_run.py state). About 5 minutes.
+# Runners: host mode, root, label = node name (as rig-inventory.yml). No actions/checkout: plain git and shell.
+name: rig-netcert
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: rig-netcert
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, cli1, hostc, cli2, sa-a, sa-b, sa-cli, hosta-2, hostb-2]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Set up the test NICs
+        run: cd src && python3 tests/rig/netcert.py setup --node "${{ matrix.node }}"
+
+  test:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, cli1, hostc, cli2, sa-a, sa-b, sa-cli, hosta-2, hostb-2]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Ping and VLAN checks
+        run: cd src && python3 tests/rig/netcert.py test --node "${{ matrix.node }}"
+
+  cleanup:
+    needs: [setup, test]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [hosta, hostb, cli1, hostc, cli2, sa-a, sa-b, sa-cli, hosta-2, hostb-2]
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Give the NICs back
+        run: cd src && python3 tests/rig/netcert.py cleanup --node "${{ matrix.node }}"
