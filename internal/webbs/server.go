@@ -263,6 +263,7 @@ func sameOrigin(origin, host string) bool {
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
+	"hf":      hostField,
 }).Parse(pageHTML))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
@@ -321,6 +322,13 @@ var fieldNames = []string{"topology", "hostname", "wan_name", "wan_mac", "wan_ad
 	"role", "ha_mac", "ha_name", "ha_address", "ha_peer", "vip_wan", "vip_lan", "vrid", "peer_lan", "witness",
 	"wan_mac2", "lan_mac2", "lan_vlan"}
 
+func init() {
+	for _, f := range planFields {
+		fieldNames = append(fieldNames, f.Field+"_host")
+	}
+	fieldNames = append(fieldNames, planExtra...)
+}
+
 // zoneRows is how many extra LAN zones the form offers.
 const zoneRows = 2
 
@@ -355,7 +363,8 @@ func formFrom(r *http.Request) (Form, url.Values, error) {
 	if err := r.ParseForm(); err != nil {
 		return Form{}, nil, err
 	}
-	p := r.PostForm
+	posted := r.PostForm
+	p := expandPlan(posted)
 	get := func(k string) string { return strings.TrimSpace(p.Get(k)) }
 	mac := func(k string) string { return strings.ToLower(get(k)) }
 	vrid, _ := strconv.Atoi(get("vrid"))
@@ -374,7 +383,7 @@ func formFrom(r *http.Request) (Form, url.Values, error) {
 	if f.HAName == "" {
 		f.HAName = "ha0"
 	}
-	return f, p, nil
+	return f, posted, nil
 }
 
 // kv is one hidden input of the save form.
@@ -389,6 +398,7 @@ type view struct {
 	Hidden   []kv
 	NICs     []NIC
 	Zones    []zoneRow // always zoneRows rows
+	P        Plan      // the network plan as posted (R-WEB-17)
 }
 
 // zoneRow is one extra zone row of the form: its number on the page and its values.
@@ -427,7 +437,7 @@ func hiddenFrom(p url.Values) []kv {
 }
 
 func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "form", view{F: defaultForm(), NICs: s.nicsNow(), Zones: zoneRowsOf(nil)})
+	s.render(w, "form", view{F: defaultForm(), NICs: s.nicsNow(), Zones: zoneRowsOf(nil), P: defaultPlan()})
 }
 
 func defaultForm() Form {
@@ -446,7 +456,7 @@ func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
+	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones), P: planOf(p)})
 }
 
 func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
@@ -461,12 +471,12 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(msgs) > 0 || b == nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones), P: planOf(p)})
 		return
 	}
 	path := filepath.Join(s.opt.OutDir, "gateway.yml")
 	if err := writeNew(path, b); err != nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
+		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones), P: planOf(p)})
 		return
 	}
 	s.mu.Lock()

@@ -24,6 +24,7 @@ var assetFS fs.FS = embeddedAssets
 // assetTypes is the media type of each asset; a WebAssembly module must be application/wasm for streaming instantiation.
 var assetTypes = map[string]string{
 	"migrate.js":   "text/javascript; charset=utf-8",
+	"form.js":      "text/javascript; charset=utf-8",
 	"wasm_exec.js": "text/javascript; charset=utf-8",
 	"migrate.wasm": "application/wasm",
 }
