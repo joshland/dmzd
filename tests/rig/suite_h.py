@@ -78,7 +78,7 @@ def path_lengths(text):
         m = re.search(r"\[(\w+) [\d:.]+(?: from [\d.]+)?\]", ln)
         if m:
             cur = m.group(1)
-        m = re.search(r"BGP\.as_path:\s*([\d ]*)", ln)
+        m = re.search(r"(?:bgp_path|BGP\.as_path):\s*([\d ]*)", ln)    # BIRD 3 prints bgp_path
         if m and cur:
             out[cur] = len(m.group(1).split())
     return out
@@ -271,6 +271,8 @@ def c_paths(ctx):
     lens, best = path_lengths(routes), best_path_peer(routes)
     t.rec("H1.best", "PASS" if best == "hosta" else "FAIL", f"the core's best path to {LAN_NET} is {best} (the MASTER, hosta)")
     t.rec("H1.prepend", "PASS" if lens.get("hostb", 0) > lens.get("hosta", 99) else "FAIL", f"AS-path lengths {lens}: the standby's is longer (R-RTG-8)")
+    if not lens.get("hostb", 0) > lens.get("hosta", 99):
+        show("h.diag.h1.core", [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route {LAN_NET} all"])
     if not (best == "hosta" and ok):
         cmds = [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show protocols all", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route all"]
         L.diag_private(t, "h.diag.core", cmds)
@@ -312,8 +314,11 @@ def c_failover(ctx):
     W.kv_get(ctx, "h.master.b", 120)
     time.sleep(12)                      # the role file, the route preference and the traffic settle
     probe_stop(ctx, "H3.gap")
+    wait_until(lambda: best_path_peer(core_birdc(f"show route {LAN_NET} all")) == "hostb", 30)
     routes = core_birdc(f"show route {LAN_NET} all")
     best = best_path_peer(routes)
+    if best != "hostb":
+        show("h.diag.h3.core", [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route {LAN_NET} all"])
     t.rec("H3.core-prefers-b", "PASS" if best == "hostb" else "FAIL", f"after the failover the core's best path is {best} (hostb is the MASTER now): {path_lengths(routes)}")
     t.run("H3.reach", lambda: (echo_ok(F.FAR["far2"][2]), "far2 reachable through the new MASTER"))
 
@@ -346,8 +351,11 @@ def c_failback(ctx):
     W.kv_get(ctx, "h.master.a", 150)
     time.sleep(12)
     probe_stop(ctx, "H4.gap")
+    wait_until(lambda: best_path_peer(core_birdc(f"show route {LAN_NET} all")) == "hosta", 30)
     routes = core_birdc(f"show route {LAN_NET} all")
     best = best_path_peer(routes)
+    if best != "hosta":
+        show("h.diag.h4.core", [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route {LAN_NET} all"])
     t.rec("H4.core-prefers-a", "PASS" if best == "hosta" else "FAIL", f"after the failback the core's best path is {best}: {path_lengths(routes)}")
     sess = F.parse_protocols(core_birdc("show protocols"))
     t.rec("H4.core-sessions", "PASS" if sess.get("hosta") == "Established" and sess.get("hostb") == "Established" else "FAIL", f"the core's sessions after the failback: {sess}")
