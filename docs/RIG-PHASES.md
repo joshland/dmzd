@@ -1,0 +1,33 @@
+# Rig phases in plain words
+
+A rig run is dispatched with `phases: <letters>`. The letters are history; this page says what each one is. Times are measured on 1.40.x (2026-11-17), one run each, without queueing.
+**Rig 1** = the HA pair hosta + hostb with client cli1. **Rig 2** = the single firewall hostc with client cli2. **Rig SA** = the HA pair that shares one WAN port. cliw is the "internet" (and the test coordinator).
+
+| Letter | In plain words | Where | What it proves | Time |
+|---|---|---|---|---|
+| **A** | **Standalone firewall, everything** | rig 1 and 2 (one firewall each) | lifecycle, firewall rules, NAT, port forwards, DHCP, DNS, logging, `dmzctl`, performance | ~55 min |
+| **B** | **HA pair failover** | rig 1 | VIP ownership, failover time, sessions survive, Kea hot standby | with C D V ~22 min |
+| **C** | **VPN** | rig 1 and 2 | road warriors, site-to-site tunnel, BGP against a fixture | (in the 22 min) |
+| **D** | **Network loss, dead-man timer** | rig 1 | a config that cuts the network rolls itself back | (in the 22 min) |
+| **E** | **Reboot comes back configured** | rig 1 (hostb) | a firewall comes back from a reboot with its config (reboots a node) | ~15 min |
+| **F** | **Planned failover under load** | all rigs (the mesh) | both HA pairs fail over by command while six iperf3 flows run | ~25 min (with G) |
+| **G** | **Violent failover under load** | all rigs | the same, but `kill -9` of dmzd, then a forced reboot of the master | (with F) |
+| **H** | **BGP on the HA pair** | rig 1 | both nodes speak BGP, the standby's path is longer, the role swap moves traffic, no session reset | ~13 min |
+| **J** | **webbs setup console** | rig 1 | two machines pair over IPv6, wrong codes, lock-out, the saved config validates | ~5 min |
+| **K** | **DHCP and DNS storm** | rig 1 and SA | thousands of leases and queries at once: loss, latency, memory, reloads | ~40 min |
+| **L** | **Link-local HA** | rig SA | the pair's signed heartbeat over IPv6 link-local | with W ~50 min |
+| **M** | **Three-site mesh** | all rigs | WireGuard mesh and two Hurricane Electric tunnels | ~5 min |
+| **N** | **New features of 1.24+** | rig 1, 2, SA | DNS names for leases, NAT `from`/`to`/static ports, routes, time service, remote CLI | ~18 min |
+| **P** | **Speed, tunnel accounting on** | all rigs | the standard three-client performance test | ~19 min (with Q) |
+| **Q** | **Speed, tunnel accounting off** | all rigs | the same without accounting | (with P) |
+| **R** | **Recovery without reboot** | rig 1 and SA | service and link events: how fast the pair recovers | ~20 min |
+| **S** | **Torture and soak** | rig 1 or SA | hours of load, 50 000 held connections, floods, flap storm, failovers | 1 h 45 min torture, 2 h soak |
+| **T** | **Single-node lane** | rig 2 | API, Terraform, metrics, expiry (`--for`), BGP admission | ~12 min (with Y) |
+| **U** | **VLAN on the single node** | rig 2 | tagged traffic on hostc | ~5 min |
+| **V** | **VLAN on the HA node** | rig 1 | VLAN 20 on the trunk NIC | (in the 22 min) |
+| **W** | **HA with one shared WAN port** | rig SA | the pair behind a fake ISP, one MAC and one lease | ~50 min (with L) |
+| **X** | **Cross-rig VPN through a failover** | rig SA + rig 2 | site-to-site tunnel between two rigs, road warrior, failover under probes | ~8 min |
+| **Y** | **BGP on the single node** | rig 2 | BGP to a core router and far networks, prefix limits, password refused | (with T) |
+| **Z** | **Cold boots** | rig 1 | the standby and the primary reboot with the peer dark (reboots nodes, owner's go needed) | ~30 min |
+
+Groups that run together: `A` alone; `B C D V`; `W L`; `N K`; `T Y`; `H J`; `F G`; `P Q`. The mesh-class runs (M, X, F, G, P, Q) use every rig, so nothing else runs beside them.
