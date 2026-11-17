@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# The CI image: the Arch base the workflows pin plus the toolchain every job installs with `pacman -Syu` (about 47 s per job, nine jobs per push).
+# Built on each CI node by prepare-ci-node.sh image; rebuild weekly. The Go module and build caches are NOT in the image: they are bind-mounted from the node
+# (prepare-ci-node.sh runner), so they survive a rebuild.
+ARG BASE=archlinux:base-20261101.0.620205
+FROM ${BASE}
+RUN pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest curl gnupg \
+ && pacman -Scc --noconfirm
+# the paths the bind mounts land on; -modcacherw keeps the module cache removable
+ENV GOMODCACHE=/root/go/pkg/mod GOCACHE=/root/.cache/go-build GOFLAGS=-modcacherw

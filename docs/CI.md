@@ -42,8 +42,7 @@ with the same name and a different size is refused unless `REPLACE_ASSETS=1` (th
 tests fail the same way on a clean checkout, so `regress.sh python` skips exactly those three places (the reason is in the script). The rig itself is never run from CI.
 
 **Release jobs.** `draft` needs `verify`, `gate`, `arch` and `binaries` only: it makes the DRAFT release from the Arch packages and the tarballs even when the other distributions fail or have no runner. If
-`other-distros` did build, `draft-more` rewrites `SHA256SUMS` for the whole set and refreshes the same draft (`REPLACE_ASSETS=1`, only ever on a draft); if not, it is skipped. No Go module cache is used (the
-runner's cache server is unverified, see FORGEJO-SETUP.md): each job downloads the modules again.
+`other-distros` did build, `draft-more` rewrites `SHA256SUMS` for the whole set and refreshes the same draft (`REPLACE_ASSETS=1`, only ever on a draft); if not, it is skipped. The Go module and build caches live **on the CI node**, not in Forgejo's cache server (unverified, see FORGEJO-SETUP.md): `packaging/ci/prepare-ci-node.sh` (run as root on each CI node) creates `/srv/ci-cache/gomod` and `/srv/ci-cache/gobuild`, prints the `config.yaml` lines that bind-mount them into every job container (`container.options` and `valid_volumes`), builds the CI image from `packaging/ci/Dockerfile.ci` (the toolchain every job otherwise installs with `pacman -Syu`) and checks all of it. Without the runner change a job downloads the modules again; with it, jobs share the caches (Go locks them, so `runner.capacity` above 1 is safe).
 
 `vuln` is report-only because govulncheck reads its database from `vuln.go.dev`: a network failure there must not fail a build. Read its log; a finding is real.
 
