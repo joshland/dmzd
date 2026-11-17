@@ -1,0 +1,34 @@
+# Maintainer: Joshua Schmidlkofer <joshua@ashbyte.com>
+#
+# dmzd-keyring: the public keys that sign dmzd packages, in the form pacman-key takes (the same layout as archlinux-keyring). Installing it runs
+# `pacman-key --populate dmzd`, which imports the keys and sets the OWNER's MASTER key to trusted; the CI testing key (certified by the master) is valid
+# through it. When a signing key is replaced, only this package changes: bump pkgver, rebuild, publish, and `pacman -Syu` re-trusts everything.
+#
+# The key files are NOT made here: tools/dmzd-keygen.sh writes them, and they are committed in packaging/keys/ (public keys only):
+#   dmzd-keyring.asc -> /usr/share/pacman/keyrings/dmzd.gpg       all public keys (master, release subkey, ci)
+#   dmzd-trusted     -> /usr/share/pacman/keyrings/dmzd-trusted   FINGERPRINT:4:  (the master key only: full trust)
+#   dmzd-revoked     -> /usr/share/pacman/keyrings/dmzd-revoked   fingerprints of revoked keys, one per line (may be empty or absent)
+# pkgver is the date the key set changed (YYYYMMDD); bump it by hand whenever packaging/keys/ changes. Built by packaging/ci/build-arch.sh when the
+# key files exist, and signed like every other release file (docs/signing/README.md).
+#
+# Bootstrap (a machine with no dmzd key yet): see docs/signing/README.md, "Installing the keyring the first time".
+
+pkgname=dmzd-keyring
+pkgver=20260101
+pkgrel=1
+pkgdesc='dmzd package signing keys (pacman-key keyring)'
+arch=(any)
+url='https://git.ashbyte.com/Firewallers/dmzd'
+license=(GPL-2.0-only)
+depends=(pacman)
+install=dmzd-keyring.install
+source=()
+sha256sums=()
+
+package() {
+  local keys="$startdir/../keys" dest="$pkgdir/usr/share/pacman/keyrings"
+  [ -f "$keys/dmzd-keyring.asc" ] && [ -f "$keys/dmzd-trusted" ] || { echo "packaging/keys/dmzd-keyring.asc and dmzd-trusted are missing (tools/dmzd-keygen.sh)" >&2; return 1; }
+  install -Dm644 "$keys/dmzd-keyring.asc" "$dest/dmzd.gpg"
+  install -Dm644 "$keys/dmzd-trusted" "$dest/dmzd-trusted"
+  if [ -f "$keys/dmzd-revoked" ]; then install -Dm644 "$keys/dmzd-revoked" "$dest/dmzd-revoked"; else install -Dm644 /dev/null "$dest/dmzd-revoked"; fi
+}
