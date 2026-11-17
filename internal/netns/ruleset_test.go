@@ -4,7 +4,15 @@ package netns
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 )
 
 // expect checks one probe: allowed must answer (and the answer must say what the server saw when want is not empty), refused must not.
@@ -123,7 +131,7 @@ routing:
 
 // bgpLab builds the lab of R-RTG5's firewall tests: the box (the standalone example plus extra) with a LAN client and, on the same L2, a second host that plays the
 // BGP neighbor and holds a far network (an address on its lo) behind it. It returns the lab, the client's namespace and the neighbor's.
-func bgpLab(t *testing.T, extra string) (*lab, string, string) {
+func bgpLab(t *testing.T, extra string, staticRoute bool, serve179 bool) (*lab, string, string) {
 	l := newLab(t)
 	l.wire(isp())
 	client := l.wire(seg{name: "lan", rif: "lan0", raddr: "10.10.0.1/24", addrs: []string{"10.10.0.50/24"}, via: "10.10.0.1"})
@@ -136,8 +144,10 @@ func bgpLab(t *testing.T, extra string) (*lab, string, string) {
 	l.run("ip", "-n", core, "link", "set", "mv0", "up")
 	l.run("ip", "-n", core, "addr", "add", "10.200.1.10/32", "dev", "lo")
 	l.run("ip", "-n", core, "route", "add", "10.10.0.50/32", "via", "10.10.0.1", "dev", "mv0") // the way back goes through the router, as on the rig
-	l.run("ip", "-n", l.router, "route", "add", "10.200.1.0/24", "via", "10.10.0.2")           // what BGP would install
-	for _, k := range []string{"all", "default", "lan0"} {                                     // R-NET-7: dmzd never sends redirects, so the client keeps going through the box
+	if staticRoute {
+		l.run("ip", "-n", l.router, "route", "add", "10.200.1.0/24", "via", "10.10.0.2") // what BGP would install
+	}
+	for _, k := range []string{"all", "default", "lan0"} { // R-NET-7: dmzd never sends redirects, so the client keeps going through the box
 		l.in(l.router, "sysctl", "-qw", "net.ipv4.conf."+k+".send_redirects=0")
 	}
 	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
@@ -145,7 +155,9 @@ func bgpLab(t *testing.T, extra string) (*lab, string, string) {
 		t.Fatal(err)
 	}
 	l.loadDoc(string(b)+extra, "standalone")
-	l.serve(l.router, "tcp", "0.0.0.0:179")
+	if serve179 { // a stand-in for BIRD's listener; the end-to-end test runs the real one
+		l.serve(l.router, "tcp", "0.0.0.0:179")
+	}
 	l.serve(core, "tcp", "10.200.1.10:7000")
 	return l, client, core
 }
@@ -154,7 +166,7 @@ func bgpLab(t *testing.T, extra string) (*lab, string, string) {
 // tcp 179, nobody else on the LAN does, and a LAN client reaches a network that only the neighbor knows (a host behind it) through the router. The route to the far
 // network is installed by hand: BIRD is not part of this test, the firewall is.
 func TestNetns_RRTG5_BGPThroughTheFirewall(t *testing.T) {
-	l, client, core := bgpLab(t, bgpLabDoc)
+	l, client, core := bgpLab(t, bgpLabDoc, true, true)
 	saw, err := l.probe(core, "tcp", "10.10.0.2", "10.10.0.1:179")
 	expect(t, "neighbor -> box tcp/179", saw, err, true, "remote=10.10.0.2")
 	_, err = l.probe(client, "tcp", "10.10.0.50", "10.10.0.1:179")
@@ -165,9 +177,93 @@ func TestNetns_RRTG5_BGPThroughTheFirewall(t *testing.T) {
 
 // TestNetns_RRTG5_NoBGPNoRule is the control of the test above: the same lab without `routing.bgp` admits neither the session nor the within-zone forward.
 func TestNetns_RRTG5_NoBGPNoRule(t *testing.T) {
-	l, client, core := bgpLab(t, "")
+	l, client, core := bgpLab(t, "", true, true)
 	_, err := l.probe(core, "tcp", "10.10.0.2", "10.10.0.1:179")
 	expect(t, "no BGP: the same host -> box tcp/179", "", err, false, "")
 	_, err = l.probe(client, "tcp", "10.10.0.50", "10.200.1.10:7000")
 	expect(t, "no BGP: client -> the far network (no within-zone forward)", "", err, false, "")
+}
+
+// TestNetns_RRTG5_BGPEndToEnd runs the real thing in the lab: BIRD on the box with the rendered `routing.bgp` file behind the rendered firewall, BIRD on the
+// neighbor announcing a far network, the session comes up through the ruleset, the kernel route appears, and a LAN client reaches the far host through the box.
+// (This is the single-node column of the rig phase Y, B1 B2 B4, without the rig.)
+func TestNetns_RRTG5_BGPEndToEnd(t *testing.T) {
+	if _, err := exec.LookPath("bird"); err != nil {
+		t.Skip("bird is not installed")
+	}
+	if _, err := exec.LookPath("birdc"); err != nil {
+		t.Skip("birdc is not installed")
+	}
+	l, client, core := bgpLab(t, bgpLabDoc, false, false)
+	dir := t.TempDir()
+	routing := renderedFile(t, bgpLabDoc, "/etc/bird/dmz-routing.conf")
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write("dmz-routing.conf", routing)
+	dut := write("dut.conf", "router id 10.10.0.1;\nlog stderr all;\nprotocol device {}\nprotocol direct lan_direct { ipv4; interface \"lan0\"; }\n"+
+		"protocol kernel { ipv4 { import none; export where source = RTS_BGP; }; }\ninclude \""+filepath.Join(dir, "dmz-routing.conf")+"\";\n")
+	far := write("core.conf", "router id 10.10.0.2;\nlog stderr all;\nprotocol device {}\nprotocol static { ipv4; route 10.200.1.0/24 blackhole; route 10.200.9.0/24 blackhole; }\n"+
+		"protocol bgp t1 { local 10.10.0.2 as 64513; neighbor 10.10.0.1 as 64512; ipv4 { import none; export where source = RTS_STATIC; }; }\n")
+	start := func(ns, conf, sock string) {
+		cmd := exec.Command("ip", "netns", "exec", ns, "bird", "-f", "-c", conf, "-s", filepath.Join(dir, sock))
+		cmd.Stderr = os.Stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		l.procs = append(l.procs, cmd)
+	}
+	start(l.router, dut, "dut.ctl")
+	start(core, far, "core.ctl")
+	established := func() bool {
+		out, _ := exec.Command("birdc", "-s", filepath.Join(dir, "dut.ctl"), "show", "protocols", "dmzbgp_core0").CombinedOutput()
+		return strings.Contains(string(out), "Established")
+	}
+	ok := false
+	for i := 0; i < 60 && !ok; i++ {
+		ok = established()
+		if !ok {
+			time.Sleep(500 * time.Millisecond)
+		}
+	}
+	if !ok {
+		out, _ := exec.Command("birdc", "-s", filepath.Join(dir, "dut.ctl"), "show", "protocols", "all").CombinedOutput()
+		t.Fatalf("the BGP session did not come up through the firewall:\n%s\n%s", out, l.in(l.router, "nft", "list", "chain", "inet", "dmz", "input"))
+	}
+	time.Sleep(time.Second)
+	routes := l.in(l.router, "ip", "route", "show", "10.200.1.0/24")
+	if !strings.Contains(routes, "via 10.10.0.2") {
+		t.Errorf("the accepted prefix is not in the kernel table: %q", routes)
+	}
+	if r := l.in(l.router, "ip", "route", "show", "10.200.9.0/24"); strings.TrimSpace(r) != "" {
+		t.Errorf("the refused prefix is in the kernel table: %q", r)
+	}
+	saw, err := l.probe(client, "tcp", "10.10.0.50", "10.200.1.10:7000")
+	expect(t, "client -> the far host through the box, routed by what BGP installed", saw, err, true, "remote=10.10.0.50")
+}
+
+// renderedFile renders the standalone example plus extra and returns one of its files.
+func renderedFile(t *testing.T, extra, path string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := config.Parse(append(b, []byte(extra)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.Resolve(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := render.Render(m).File(path)
+	if f == nil {
+		t.Fatalf("no %s rendered", path)
+	}
+	return f.Content
 }
