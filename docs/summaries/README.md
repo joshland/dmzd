@@ -21,3 +21,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-11-15-0645](2026-11-15-0645.md) | 1.37.6 | 44fc724 (K runs 413, 414) |
 | [2026-11-16-1550](2026-11-16-1550.md) | 1.40.0 (feature/next-release, local) | none (no rig run) |
 | [2026-11-16-1952](2026-11-16-1952.md) | 1.40.9 (master, pushed) | ee4fc89 (rig runs 450, 453, 458) |
+| [2026-11-17-0430](2026-11-17-0430.md) | 1.40.24 (master, pushed) | 6dc4c0a, fd6d493 (runs 485 to 513) |
