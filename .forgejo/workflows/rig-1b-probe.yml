@@ -1,0 +1,62 @@
+# Read-only check of the two new rig 1b nodes (dmz-testhosta-2, dmz-testhostb-2; docs/RIG-NETWORK.md "Rig 1b"). Manual dispatch only. Each node's runner carries
+# the label hosta-2 or hostb-2, runs in HOST mode as root, and has no JavaScript runtime requirement: plain shell, no actions/checkout, nothing is changed.
+# It prints what the node is (hostname, kernel, packages, NICs, addresses) and judges two things: the management address is the assigned one, and the
+# runner reaches CI. Its own concurrency group: it never queues behind a rig-1 or rig-sa run.
+name: rig-1b-probe
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: rig-1b
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node: hosta-2
+            want_ip: 10.77.5.180
+          - node: hostb-2
+            want_ip: 10.77.5.181
+    runs-on: ${{ matrix.node }}
+    timeout-minutes: 10
+    env:
+      NODE: ${{ matrix.node }}
+      WANT_IP: ${{ matrix.want_ip }}
+    steps:
+      - name: What the node is
+        run: |
+          echo "== $NODE as $(id -un) on $(hostname) ($(hostname -f 2>/dev/null))"
+          echo "== kernel $(uname -r), $(. /etc/os-release; echo "$PRETTY_NAME")"
+          echo "== system state: $(systemctl is-system-running 2>&1)"
+          echo "== failed units:"; systemctl --failed --no-legend 2>&1 | head -10
+          echo "== time: $(date -u +%FT%TZ), chrony/ntp: $(timedatectl show -p NTPSynchronized --value 2>&1)"
+          echo "== python $(python3 --version 2>&1), git $(git --version 2>&1), curl $(curl --version 2>/dev/null | head -1)"
+      - name: Interfaces and addresses
+        run: |
+          ip -br link
+          ip -br addr
+          ip route
+          echo "== resolv.conf"; cat /etc/resolv.conf
+      - name: Packages the rig phases need
+        run: |
+          for p in nftables keepalived conntrack-tools kea bird dnsdist knot-resolver wireguard-tools python python-yaml iperf3 hping tcpdump chrony iproute2 radvd dhcpcd; do
+            v=$(pacman -Q "$p" 2>/dev/null) && echo "ok      $v" || echo "MISSING $p"
+          done
+      - name: Judge
+        run: |
+          fail=0
+          ip -4 -o addr show dev ens18 | grep -q "inet $WANT_IP/24" && echo "PASS  ens18 has $WANT_IP/24" || { echo "FAIL  ens18 does not have $WANT_IP/24"; fail=1; }
+          for nic in ens19 ens20; do
+            ip link show "$nic" >/dev/null 2>&1 && echo "PASS  $nic exists" || { echo "FAIL  $nic is missing (the HA pair needs the LAN NIC and the HA link)"; fail=1; }
+          done
+          gw=$(ip -4 route show default | awk '{print $3; exit}')
+          [ "$gw" = 10.77.5.1 ] && echo "PASS  default gateway $gw" || { echo "FAIL  default gateway is '$gw' (want 10.77.5.1)"; fail=1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 https://git.ashbyte.com/ 2>/dev/null || true)
+          [ "$code" = 200 ] && echo "PASS  CI server answers ($code)" || { echo "FAIL  CI server answers '$code'"; fail=1; }
+          for ip in 10.77.5.160 10.77.5.165; do
+            ping -c2 -W2 "$ip" >/dev/null 2>&1 && echo "PASS  $ip answers (rig 1)" || echo "INFO  $ip does not answer"
+          done
+          exit $fail
