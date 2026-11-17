@@ -50,6 +50,21 @@ class HESecrets(unittest.TestCase):
     def test_nothing_at_all_is_an_empty_dict(self):
         self.assertEqual(H.load_values("DMZ_RIG_HE", "he.json", environ={}, root=self.dir), {})
 
+    def test_a_value_that_is_not_json_says_which_source_and_never_shows_the_text(self):
+        # run 544: DMZ_RIG_HE_SA arrived but was not a JSON object; the old message named the file and the parser's position only
+        with self.assertRaises(H.SecretError) as cm:
+            H.load_values("DMZ_RIG_HE_SA", "he-sa.json", environ={"DMZ_RIG_HE_SA": "1000001 hunter2-not-json"}, root=self.dir)
+        self.assertIn("DMZ_RIG_HE_SA", str(cm.exception))
+        self.assertIn("JSON object", str(cm.exception))
+        self.assertNotIn("hunter2", str(cm.exception))
+        with self.assertRaises(H.SecretError) as cm:
+            H.load_values("DMZ_RIG_HE_SA", "he-sa.json", environ={"DMZ_RIG_HE_SA": "[1, 2]"}, root=self.dir)
+        self.assertIn("JSON object", str(cm.exception))
+        self.put("he-sa.json", "oops")
+        with self.assertRaises(H.SecretError) as cm:
+            H.load_values("DMZ_RIG_HE_SA", "he-sa.json", environ={}, root=self.dir)
+        self.assertIn("he-sa.json", str(cm.exception))
+
     def test_a_values_file_others_can_read_is_refused(self):
         self.put("he.json", "{}", mode=0o644)
         with self.assertRaises(H.SecretError):

@@ -45,13 +45,24 @@ def load_values(env_name, filename, environ=None, root=SECRETS_DIR):
     environ = os.environ if environ is None else environ
     text = environ.get(env_name) or ""
     if text.strip():
-        return json.loads(text)
+        return _object(text, f"the Forgejo secret or variable {env_name}")
     path = os.path.join(root, filename)
     if os.path.exists(path):
         _check_mode(path, "the HE values file")
         with open(path) as fh:
-            return json.load(fh)
+            return _object(fh.read(), f"the file {path}")
     return {}
+
+
+def _object(text, source):
+    """A JSON object from text; the error names the source and the parser's position, never the text (it may hold a secret)."""
+    try:
+        val = json.loads(text)
+    except ValueError as ex:
+        raise SecretError(f"{source} is not valid JSON ({ex}): it must be one JSON object such as {{\"tunnel_id\": 1, ...}}") from None
+    if not isinstance(val, dict):
+        raise SecretError(f"{source} is not a JSON object (it is a {type(val).__name__})")
+    return val
 
 
 def load_values_soft(env_name, filename, environ=None, root=SECRETS_DIR):
@@ -60,7 +71,7 @@ def load_values_soft(env_name, filename, environ=None, root=SECRETS_DIR):
     try:
         return load_values(env_name, filename, environ=environ, root=root)
     except (SecretError, ValueError, OSError) as ex:
-        print(f"hesecrets: {filename} ignored: {ex}", file=sys.stderr)
+        print(f"hesecrets: {env_name}/{filename} ignored: {ex}", file=sys.stderr)
         return {}
 
 
