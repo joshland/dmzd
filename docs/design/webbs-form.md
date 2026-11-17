@@ -29,3 +29,7 @@ One choice in the plan: off, on all interfaces, or choose per interface. Each LA
 
 - The 6in4 tunnel on the WAN (a pair that wants WAN IPv6 needs it).
 - `lan.ipv6.ra` and `lan.ipv6.dns` (schema defaults are used).
+
+## Tests still to run or write
+
+Listed in [NEXT-RELEASE.md](../NEXT-RELEASE.md) section 6, item 6: two machines over link-local, wrong codes on a real link, the console glue, a browser test of `form.js` and the paired view, an IPv6 pair against a rig, static WAN IPv6, and the install on the second node.

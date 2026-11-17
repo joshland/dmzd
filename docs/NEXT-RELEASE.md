@@ -75,6 +75,15 @@ Each needs the owner's announcement first (CLAUDE.md), and the soak is last.
 3. **Perf P/Q** once report-18 is fixed (`P.M.C2` fails today; `M.sa.lease` was a harness race, fixed).
 4. N13 (the Kea gate R-HA-33, opt-in) is still unproven; the doctor MTU rig block (R-DOC-6) and the shaping rig blocks (F-1) were never written.
 5. A full green pass on one build across vip-ha, shared-ha and single (the last four stages above ran on 1.37.6).
+6. **`dmzd-webbs` form, IPv6 and pair mode** (R-WEB-17 to R-WEB-24, [webbs-form.md](design/webbs-form.md), [webbs-pairing](contracts/webbs-pairing.md)): built and tested on one host only. Still to run or write:
+   - **Two machines.** Pair two real boxes over IPv6 link-local (search, code, paired form, save both, each console's install), on the interface chosen at the menu. A rig block for it; today only a loopback test and one test on a real interface of the test host (`TestDiscover_RWEB19_FindsAPeerOnTheLink`, skips without a link-local interface) exist.
+   - **Wrong codes on a real link:** three wrong codes lock, a right code is then refused, twelve switch pairing off, and the program keeps running (R-WEB-20).
+   - **The console glue** in `cmd/dmzd-webbs` (the stdin reader shared by the pairing dialog and the install question, the `pair` command, the pairing lines printed at start) has no test; only `ConsolePair` is driven.
+   - **A browser test of the page script** (`assets/form.js`: fixed text in step with the network field, add and remove zones, the draft beside the form) and of the paired view. Today the script is checked for syntax and by the page test; the pages were looked at in headless Chromium by hand.
+   - **IPv6 pairs:** a pair with LAN IPv6 and an IPv6 zone (`ha.vip.lan6` is the first LAN's) against a rig; the validator accepts the drafts, nothing ran.
+   - **Static WAN IPv6** (`wan.ipv6` static) has no test of its own; bonds and VLANs in the paired view were not exercised (R-WEB-15 is also without hardware).
+   - **Install on the second node** from its own console after a paired save, with sudo.
+   - **Not built:** the VRRP secret and sync key over the pairing channel (Q-WEB-1 item 7), the 6in4 tunnel on a pair's WAN, `lan.ipv6.ra` and `dns`.
 
 ## 7. Remaining remediation (unchanged, docs/REMEDIATION_PLAN.md)
 
