@@ -71,7 +71,6 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		"restart dmz-ha-guard":     {"systemctl", "restart", "dmz-ha-guard.service"},
 		"restart conntrackd":       {"systemctl", "restart", "conntrackd.service"},
 		"restart journald@dmz-dns": {"systemctl", "restart", "systemd-journald@dmz-dns.service"},
-		"reload bird":              {"systemctl", "reload-or-restart", "bird.service"},
 		"restart chrony":           {"systemctl", "restart", "chronyd.service"},
 	}
 	if argv, ok := simple[name]; ok {
@@ -85,6 +84,18 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		if r := e.run(ctx, "systemctl", "restart", "dnsdist.service"); !r.OK() {
 			e.diagnose(ctx)
 			return fail("handler %q failed: systemctl restart dnsdist.service: %s", name, strings.TrimSpace(r.Stderr))
+		}
+	case "reload bird":
+		// BIRD's main configuration is the operator's (R-RTG-1): dmzd installs the files it includes, and a first apply on a node whose BIRD has no main config yet must not fail
+		// because BIRD cannot start (rig run 469, phase H on a node where nothing had written /etc/bird.conf).
+		if r := e.run(ctx, "systemctl", "is-active", "--quiet", "bird.service"); !r.OK() {
+			if _, err := e.FS.Stat("/etc/bird.conf"); err != nil {
+				e.say("bird: no main configuration (/etc/bird.conf) yet, so BIRD is neither started nor reloaded: copy /etc/bird/dmz-example.conf to /etc/bird/bird.conf (it includes the dmzd files), put it at /etc/bird.conf and start bird.service")
+				return nil
+			}
+		}
+		if r := e.run(ctx, "systemctl", "reload-or-restart", "bird.service"); !r.OK() {
+			return fail("handler %q failed: systemctl reload-or-restart bird.service: %s", name, strings.TrimSpace(r.Stderr+r.Stdout))
 		}
 	case "reload dnsdist":
 		// R-APPLY-30: no restart fallback

@@ -616,3 +616,35 @@ func TestLinkOverlayKey_QHA9(t *testing.T) {
 		t.Errorf("not refreshed: %q", got)
 	}
 }
+
+// R-RTG-1: BIRD's main configuration is the operator's. A first apply on a node that has none must not fail on the reload handler (BIRD cannot start without it): it says
+// what to do and goes on; with a main config, or a BIRD that runs, the reload runs as before (rig run 469).
+func TestBirdReload_RRTG1_NoMainConfig(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/bird/dmz-routing.conf", "x", plan.Component("bird"), plan.Notify("reload bird"))
+	e, _, run := newEnv(t, p, Extras{}, nil)
+	var out strings.Builder
+	e.Out = &out
+	run.On(`^systemctl is-active --quiet bird\.service`, Result{Code: 3})
+	apply(t, e)
+	if len(run.Ran("systemctl reload-or-restart bird.service")) != 0 {
+		t.Errorf("BIRD must not be started without a main config: %v", run.Ran("bird"))
+	}
+	if !strings.Contains(out.String(), "no main configuration (/etc/bird.conf)") {
+		t.Errorf("the apply must say what to do: %q", out.String())
+	}
+	fsys := NewMemFS()
+	fsys.Put("/etc/bird.conf", "router id 1.1.1.1;\n", 0o644)
+	e, _, run = newEnvOn(t, fsys, p, Extras{}, nil)
+	run.On(`^systemctl is-active --quiet bird\.service`, Result{Code: 3})
+	apply(t, e)
+	if len(run.Ran("systemctl reload-or-restart bird.service")) != 1 {
+		t.Errorf("with a main config BIRD is reloaded or started: %v", run.Ran("bird"))
+	}
+	e, _, run = newEnv(t, p, Extras{}, nil)
+	run.On(`^systemctl is-active --quiet bird\.service`, Result{})
+	apply(t, e)
+	if len(run.Ran("systemctl reload-or-restart bird.service")) != 1 {
+		t.Errorf("a running BIRD is reloaded: %v", run.Ran("bird"))
+	}
+}
