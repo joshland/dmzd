@@ -90,21 +90,54 @@ func TestBirdInclude_RBGP3_ValidatedOnlyWithAProtocol(t *testing.T) {
 	}
 }
 
-// R-RTG-1: with `routing:` alone BIRD's main configuration is the operator's, so the unit is enabled and its run state left alone (a service that cannot start yet must not
-// fail the apply, rig run 472); with a bird VPN peer, or wan.mode or lan.mode bird, it is started as before.
-func TestBirdService_RRTG1_RoutingAloneIsNotStarted(t *testing.T) {
-	svc := func(m *model.Model) *plan.Service {
-		for _, s := range Render(m).Services {
-			if s.Name == "bird.service" {
-				return &s
-			}
+// R-RTG-11 (owner, 2026-11-16: "bird should be native but not required for operation"): with `routing:` and no `bird:` block dmzd owns BIRD's main configuration: it renders
+// /etc/bird/dmz-bird.conf (validated, with the router id, the kernel protocol that installs BGP and OSPF routes and both included files), starts the unit, and renders no
+// example to copy; with a `bird:` block the operator's file is left alone and the example is still there. A real `bird -p` parses the native file together with its includes.
+func TestBirdNative_RRTG11_MainConfig(t *testing.T) {
+	m := routingModel(t, bgpSample)
+	pl := Render(m)
+	f := pl.File(birdNative)
+	if f == nil {
+		t.Fatal("no native main configuration")
+	}
+	for _, want := range []string{"router id 10.10.0.1;", "protocol kernel dmz_kernel {", "export where source ~ [ RTS_BGP, RTS_OSPF", `include "/etc/bird/dmz-routing.conf";`, `include "/etc/bird/dmz-vpn.conf";`, `interface "lan0";`} {
+		if !strings.Contains(f.Content, want) {
+			t.Errorf("the native main configuration lacks %q\n%s", want, f.Content)
 		}
-		return nil
 	}
-	only := svc(routingModel(t, bgpSample))
-	if only == nil || !only.Enabled || only.State != nil {
-		t.Errorf("routing alone: enabled, run state left alone: %+v", only)
+	if f.Validate != "bird -p -c %s" {
+		t.Errorf("validated: %q", f.Validate)
 	}
+	if pl.File(birdExample) != nil {
+		t.Error("native: no example to copy")
+	}
+	var svc *plan.Service
+	for i := range pl.Services {
+		if pl.Services[i].Name == "bird.service" {
+			svc = &pl.Services[i]
+		}
+	}
+	if svc == nil || svc.State == nil || *svc.State != "started" {
+		t.Errorf("native: bird.service is started: %+v", svc)
+	}
+	if bin, err := exec.LookPath("bird"); err == nil {
+		dir := t.TempDir()
+		// the includes by absolute path: parse a copy that names the temp files
+		write := func(name, body string) string {
+			p := filepath.Join(dir, name)
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return p
+		}
+		rt := write("routing.conf", pl.File(birdRouting).Content)
+		vp := write("vpn.conf", pl.File(birdInclude).Content)
+		main := strings.NewReplacer(birdRouting, rt, birdInclude, vp).Replace(f.Content)
+		if out, err := exec.Command(bin, "-p", "-c", write("main.conf", main)).CombinedOutput(); err != nil {
+			t.Errorf("bird -p refuses the native main configuration: %v\n%s\n%s", err, out, main)
+		}
+	}
+	// a bird: block means the operator's file: no native file, the example stays
 	raw, err := os.ReadFile("../../reference/examples/gateway-ha-vpn.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +150,8 @@ func TestBirdService_RRTG1_RoutingAloneIsNotStarted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := svc(mv); v == nil || v.State == nil || *v.State != "started" {
-		t.Errorf("a bird VPN peer: started: %+v", v)
+	pv := Render(mv)
+	if pv.File(birdNative) != nil || pv.File(birdExample) == nil {
+		t.Error("with a bird: block dmzd renders no main configuration and keeps the example")
 	}
 }

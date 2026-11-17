@@ -648,3 +648,24 @@ func TestBirdReload_RRTG1_NoMainConfig(t *testing.T) {
 		t.Errorf("a running BIRD is reloaded: %v", run.Ran("bird"))
 	}
 }
+
+// R-RTG-11: when dmzd owns BIRD's main configuration (routing: without a bird: block) the apply links /etc/bird.conf to it, keeps an operator's own /etc/bird.conf as
+// /etc/bird.conf.dmz-orig the first time, and reloads BIRD.
+func TestBirdNativeLink_RRTG11(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/bird/dmz-bird.conf", "router id 1.1.1.1;\n", plan.Component("bird"), plan.Notify("reload bird"))
+	fsys := NewMemFS()
+	fsys.Put("/etc/bird.conf", "# the operator's own\n", 0o644)
+	e, _, run := newEnvOn(t, fsys, p, Extras{BirdConfigFile: "/etc/bird/dmz-bird.conf"}, nil)
+	run.On(`^systemctl is-active --quiet bird\.service`, Result{Code: 3})
+	apply(t, e)
+	if tgt, err := fsys.Readlink("/etc/bird.conf"); err != nil || tgt != "/etc/bird/dmz-bird.conf" {
+		t.Errorf("/etc/bird.conf must link to the native file: %q %v", tgt, err)
+	}
+	if got, ok := fsys.Content("/etc/bird.conf.dmz-orig"); !ok || !strings.Contains(got, "the operator's own") {
+		t.Errorf("the operator's file is kept: %q %v", got, ok)
+	}
+	if len(run.Ran("systemctl reload-or-restart bird.service")) != 1 {
+		t.Errorf("BIRD is started or reloaded: %v", run.Ran("bird"))
+	}
+}

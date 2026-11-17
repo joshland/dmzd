@@ -159,6 +159,8 @@ func ExtrasFromModel(m *model.Model) Extras {
 	}
 	if m.Bird != nil {
 		x.BirdConfigFile = m.Bird.ConfigFile
+	} else if m.Routing != nil {
+		x.BirdConfigFile = "/etc/bird/dmz-bird.conf" // R-RTG-11: dmzd owns BIRD's main configuration while routing: is used without a bird: block
 	}
 	return x
 }

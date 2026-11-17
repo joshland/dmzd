@@ -111,12 +111,13 @@ def wait_until(fn, limit, step=1.0):
 
 
 
-def install_bird_main(t):
-    """dmzd never writes BIRD's main config (the operator owns it, R-RTG-1): the rig plays the operator and copies the example dmzd renders (it includes dmz-routing.conf and
-    dmz-vpn.conf), then restarts BIRD, so the session can come up."""
-    rc, out = L.sh("cp /etc/bird/dmz-example.conf /etc/bird/bird.conf && cp /etc/bird/dmz-example.conf /etc/bird.conf && systemctl enable bird.service && systemctl restart bird.service && sleep 2 && systemctl is-active bird.service")
-    t.rec("bird.main", "PASS" if rc == 0 and out.strip().endswith("active") else "FAIL", f"the operator's main config (the rendered example) installed and BIRD restarted: {out.strip()[-200:]}")
-    return rc == 0
+def check_bird_native(t):
+    """R-RTG-11: BIRD is native: dmzd renders its main configuration and links /etc/bird.conf to it, and the unit is running after the apply; nothing is copied by hand."""
+    rc, out = L.sh("readlink /etc/bird.conf; systemctl is-active bird.service")
+    lines = out.split()
+    ok = lines[:1] == ["/etc/bird/dmz-bird.conf"] and lines[-1:] == ["active"]
+    t.rec("bird.native", "PASS" if ok else "FAIL", f"/etc/bird.conf -> {lines[:1]}, bird.service {lines[-1:]} (dmzd owns BIRD's main configuration while routing: has no bird: block)")
+    return ok
 
 
 # ------------------------------------------------------------------ DUT side
@@ -147,7 +148,7 @@ def d_apply(ctx):
     if rc:
         ctx.broken = True
         return
-    install_bird_main(t)
+    check_bird_native(t)
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("B8.idempotent", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply rc={rc} changed={m.group(1) if m else '?'} in {dt:.0f}s")
