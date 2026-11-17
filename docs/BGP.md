@@ -1,0 +1,54 @@
+# Internal BGP with dmzd
+
+For the box that peers with its own routers (a core switch, another firewall, a lab) over BGP. dmzd renders BIRD's BGP protocols from `routing.bgp` in `gateway.yml` (schema 2), opens the firewall for the sessions, and exports what it learns to Prometheus. The WAN-side BGP of an ISP is not this (R-BGP-9, open). The requirements are R-RTG-5 to R-RTG-10 in [spec/routing.md](spec/routing.md); the decisions are Q-RTG-1 and Q-RTG-2.
+
+## A neighbor on the LAN
+
+```yaml
+schema_version: 2
+routing:
+  router_id: 10.20.0.2
+  bgp:
+    enabled: true
+    asn: 65001
+    neighbors:
+      - name: core
+        address: 10.20.0.31       # on a LAN zone's network: the firewall rule is derived from this
+        asn: 65100
+        source: lan0              # BIRD's `local`: a zone name, or an address of this node
+        import: bgp-in            # a routing.filters name; without one everything is imported
+        redistribute: [connected] # what is announced; a neighbor with neither redistribute nor export announces nothing
+  filters:
+    - name: bgp-in
+      rules:
+        - {match: 10.200.0.0/16, ge: 24, le: 24, action: accept}   # a filter ends in reject
+```
+
+No key carries a secret: a neighbor `password` is an unknown key and is refused. dmzd does not build BGP authentication.
+
+## What dmzd does for you, and what it does not
+
+- **The firewall.** The input chain admits `tcp 179` from each neighbor's address on the interface its network lives on, and nowhere else. A zone that holds a neighbor has no static antispoof rule (the networks behind a neighbor are legal sources there; the kernel's reverse-path filter still checks them) and forwards within the zone (the networks the neighbor announces are behind the same interface).
+- **A neighbor on no attached network** (reached through a route, `multihop`) must say how its session arrives, or the config is refused (Q-RTG-2): `via: lan0` (or `via: wan`) admits it on that interface from its address; `connect_only: true` means this node always opens the session and nothing is admitted inbound. A refused config names the neighbor and both ways out. Nothing is silently blocked.
+- **BIRD's main configuration is yours.** dmzd renders `/etc/bird/dmz-routing.conf` (and `dmz-vpn.conf`, `dmz-example.conf`) and reloads BIRD when it runs, but it never writes the main config. Start from the example: copy `/etc/bird/dmz-example.conf` to `/etc/bird/bird.conf` (and `/etc/bird.conf` where your unit reads it), then `systemctl enable --now bird`. With `routing:` alone the apply enables the unit and does not start it; a first apply on a node without a main config says what to copy and succeeds.
+
+## Under HA
+
+Both nodes speak BGP all the time (Q-RTG-1, H2). The standby's routes carry an AS-path prepend (`standby_prepend`, default 2), written by the HA gate into `/etc/bird/dmz-role.conf` and applied with `birdc configure`, which keeps every session. The next hop is the LAN VIP, so a role change moves the traffic with the VIP and no session resets. The neighbor must peer with both nodes' addresses.
+
+## Seeing it
+
+- `dmzctl routing status`: the sessions, the routes.
+- `dmzctl doctor`: `routing.bgp-admit <neighbor>` reads the loaded firewall and raises AL-RTG-2 for a neighbor with no admit rule (the file was edited by hand since the last apply, or the ruleset was changed); `dmzctl test bgp.admitted` asks the same.
+- Prometheus: `dmz_bgp_session_up`, routes imported, exported and filtered per neighbor; alert AL-RTG-1 when a session is not Established for 30 s. The Grafana dashboard is `contrib/observability/grafana/dmzd-routing.json` ([OBSERVABILITY.md](OBSERVABILITY.md)).
+
+## From OPNsense or pfSense
+
+`dmzctl migrate opnsense` maps what it can test (neighbors, update source, multihop, next-hop-self, default-originate, prefix lists and route maps that only match them as filters, redistribution) and warns about every other item; no password or key is ever copied. A neighbor that was not on an attached network comes out refused by the validator until you give it `via` or `connect_only`.
+
+## When a session does not come up
+
+1. `dmzctl routing status`, and on the neighbor `birdc show protocols all`.
+2. `dmzctl doctor`: AL-RTG-2 says the firewall does not admit it (run `dmzctl apply`).
+3. The neighbor's AS and address, the `source`, and that the neighbor's own firewall admits tcp 179 from this node.
+4. `journalctl -u bird`; a protocol in state `Idle` after a wrong AS is expected.
