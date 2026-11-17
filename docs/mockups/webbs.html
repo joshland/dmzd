@@ -255,6 +255,13 @@ function render(){
   if(!val(n,"host"))m.push([nm,"hostname is empty"]);
   if(!wd)chkIn(nm,"WAN address","wan",val(n,"wanh"));chkIn(nm,"LAN address","lan",val(n,"lanh"));if(ha)chkIn(nm,"HA address","ha",val(n,"hah"));
   [1,2].filter(i=>zon[i]).forEach(i=>chkIn(nm,"zone "+i+" address","z"+i,val(n,"z"+i+"h")));
+  if(val(n,"dhcp")&&baseOk(bases.lan())){const f=full("lan",val(n,"dfrom")),t2=full("lan",val(n,"dto")),B=bases.lan(),mk=(0xFFFFFFFF<<(32-len(B)))>>>0,nt=(toInt(B.split("/")[0])&mk)>>>0,bc=(nt|(~mk>>>0))>>>0;
+   if(!v4(f)||!v4(t2))m.push([nm,"DHCP range needs two IP addresses"]);
+   else if(!inNet(f,B)||!inNet(t2,B))m.push([nm,`DHCP range ${f} - ${t2} is outside ${B}`]);
+   else{if(toInt(f)>toInt(t2))m.push([nm,"DHCP range start is after range end"]);
+    if(toInt(f)==nt||toInt(t2)==bc)m.push([nm,"DHCP range includes the network/broadcast address"]);
+    const own=[["LAN address",full("lan",val(n,"lanh"))]];if(paired)own.push(["peer LAN address",full("lan",val(1-n,"lanh"))]);if(t=="vip-ha"&&v4(full("lan",pv("viplanh"))))own.push(["shared LAN gateway",full("lan",pv("viplanh"))]);
+    own.forEach(([w,ip])=>{if(v4(ip)&&toInt(ip)>=toInt(f)&&toInt(ip)<=toInt(t2))m.push([nm,`DHCP range contains the ${w} (${ip})`])})}}
   ["WAN","LAN"].concat(ha?["HA link"]:[],[1,2].filter(i=>zon[i]).map(i=>"Zone "+i)).forEach(r=>{if(roles.filter(x=>x==r).length!=1)m.push([nm,`choose exactly one ${r} NIC`])})});
  const xc=[];
  if(paired){xc.push([val(0,"host")!=val(1,"host"),"hostnames are distinct"]);
