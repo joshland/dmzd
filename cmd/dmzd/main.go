@@ -180,7 +180,7 @@ func cmdServe(args []string, stderr *os.File) int {
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)
 	// R-CLI-38: runtime switches with --for are reverted by `dmzctl expire run`, which this loop starts when a deadline has passed (also the first thing after a restart)
-	go expiry.Loop(ctx, &expiry.Store{Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.ExpiryFile)}, "/usr/bin/dmzctl", 30*time.Second, time.Now, nil,
+	go expiry.Loop(ctx, &expiry.Store{Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.ExpiryFile)}, dmzctlPath(), 30*time.Second, time.Now, nil,
 		func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) })
 	audit := &api.Audit{Path: *auditFile}
 	_ = os.MkdirAll(filepath.Dir(*auditFile), 0o750)
@@ -336,4 +336,12 @@ func cmdDNSHook(args []string, stderr *os.File) int {
 		return 1
 	}
 	return 0
+}
+
+// dmzctlPath is the dmzctl the expiry loop runs (R-CLI-38): /usr/bin/dmzctl, or DMZ_CTL (the rig runs a staged build).
+func dmzctlPath() string {
+	if p := os.Getenv("DMZ_CTL"); p != "" {
+		return p
+	}
+	return "/usr/bin/dmzctl"
 }

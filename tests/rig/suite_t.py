@@ -180,8 +180,10 @@ def d_serve(ctx):
             return
     ctx.data["lane.secrets"] = list(secrets.values())          # the audit block checks that none of them is in the log
     t.rec("API.tokens", "PASS", f"tokens of the scopes {', '.join(SCOPES)} created (the secrets are never printed)")
+    env = L.rig_env()
+    env["DMZ_CTL"] = os.path.join(L.HOME_DIR, "bin", "dmzctl")      # R-CLI-38: the daemon's expiry loop runs the staged dmzctl
     _DAEMON["proc"] = subprocess.Popen([dmzd, "serve", "--no-resolv-conf", "--config", d.cfg_path, "--listen", f"{DUT_LAN}:{API_PORT}", "--tokens", TOKENS,
-                                        "--cert", CERT, "--key", KEY, "--audit", AUDIT], cwd=L.HOME_DIR, env=L.rig_env(),
+                                        "--cert", CERT, "--key", KEY, "--audit", AUDIT], cwd=L.HOME_DIR, env=env,
                                        stdout=subprocess.DEVNULL, stderr=open("/tmp/dmzd-lane.log", "w"))
     up = L.eventually(lambda: os.path.exists("/run/dmz/dmzd.sock") and L.tcp_probe(DUT_LAN, API_PORT) == "open", within=30, every=1)
     t.rec("API.serve", "PASS" if up else "FAIL", f"dmzd serve --listen {DUT_LAN}:{API_PORT} is up" if up else "the listener did not come up (/tmp/dmzd-lane.log)")
@@ -192,6 +194,30 @@ def d_serve(ctx):
     pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(m.group(0))).hexdigest() if m else ""
     ok = bool(pin) and all(kv_put(ctx, f"lane.tok.{s}", secrets[s]) for s in SCOPES) and kv_put(ctx, "lane.pin", pin)
     t.rec("API.publish", "PASS" if ok else "FAIL", "the certificate pin and the tokens went to cli2 through the coordinator (a lab transfer; the tokens die with this run)" if ok else "could not publish the pin")
+
+
+def d_expiry(ctx):
+    """R-CLI-38: `monitor on --for 1m` is reverted by the daemon's expiry loop (it looks every 30 s and runs `dmzctl expire run`), no admin action."""
+    t, d = ctx.t, ctx.dut
+    if not os.path.exists("/run/dmz/dmzd.sock"):
+        t.skip("EXP.skipped", "the daemon is not running (the serve block did not come up)")
+        return
+    rc, out = d.dmzctl(["monitor", "on", "--for", "1m"])
+    t.rec("EXP.on", "PASS" if rc == 0 and "reverts to the configured value" in out else "FAIL", f"monitor on --for 1m: rc={rc} {out[-160:]}")
+    rc, st = d.dmzctl(["monitor", "status"])
+    t.rec("EXP.pending", "PASS" if "expires in" in st else "FAIL", f"monitor status shows the pending expiry: {st.splitlines()[:3]}")
+    rc, lst = d.dmzctl(["expire", "list"])
+    t.rec("EXP.list", "PASS" if "monitor" in lst else "FAIL", f"expire list: {lst[-120:]}")
+    t0 = time.time()
+    ok = L.eventually(lambda: "monitor mode   off" in d.dmzctl(["monitor", "status"])[1], within=180, every=5)
+    t.rec("EXP.reverted", "PASS" if ok else "FAIL", f"the daemon reverted monitor mode {time.time() - t0:.0f} s after the deadline window began (1 m + up to 30 s)")
+    rc, lst = d.dmzctl(["expire", "list"])
+    t.rec("EXP.cleared", "PASS" if "no expiry pending" in lst else "FAIL", f"the record is gone: {lst[-80:]}")
+    try:
+        log = open("/tmp/dmzd-lane.log").read()
+    except OSError:
+        log = ""
+    t.rec("EXP.logged", "PASS" if "expiry of monitor monitor" in log and "reverted" in log else "FAIL", "the daemon's log says what it reverted")
 
 
 def d_audit(ctx):
@@ -456,6 +482,7 @@ def blocks():
     B.append(Block("s8-names", {"cli2": c_names}, timeout=400))
     B.append(Block("daemon-path", {"hostc": A.b_daemon_path}, timeout=600))
     B.append(Block("serve", {"hostc": d_serve}, timeout=300))
+    B.append(Block("expiry", {"hostc": d_expiry}, timeout=400))
     B.append(Block("api", {"cli2": c_api, "clic": w_api}, timeout=400))
     B.append(Block("tf", {"cli2": c_tf, "clic": w_tf}, timeout=1500))
     B.append(Block("audit", {"hostc": d_audit}, timeout=120))
