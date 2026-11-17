@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-17 | [Q-HA-29](decision/Q-HA-29.md) | Does `dmzctl ha rate-reset` work on a VIP pair? The doctor tells the operator to run it; it refuses without `ha.wan.shared` | Not decided. A (works on every HA node), B (keep the refusal, fix the doctor text), C (A, and an apply's keepalived restart does not count). Recommended: A. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
 ## Work lists that are not decisions
