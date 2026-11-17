@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-16 | [Q-RTG-2](decision/Q-RTG-2.md) | A BGP neighbor the firewall would block (multihop or unattached): error, warning or derived rule? | Not decided. A (derive where attached, error otherwise with `via` or `connect_only`; recommended), B (warning only), C (explicit firewall service). |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
 ## Work lists that are not decisions
