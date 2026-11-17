@@ -4,7 +4,9 @@
 #
 # The rig (docs/TEST-PLAN.md): hosta, hostb, hostc are the firewalls under test, cli1 and cli2 are LAN clients, cliw is the
 # "internet". clic is the controller and fake ISP of the single-node lane (hostc and cli2; docs/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
-# Imported from the dmz-formula (tools/alloy-add.sh, 2026-11-08); changed here only for the sa-* nodes. Every node ships its whole systemd journal (kernel lines included, so the firewall's `dmz-drop:` log arrives
+# Rig 1b, the second HA pair (docs/RIG-NETWORK.md; 2026-11-17): hosta-2 (dmz-testhosta-2, 10.77.5.180), hostb-2 (10.77.5.181), and the reserved cli1-2 and cliw-2 have slots here, label topology=rig-1b
+# ({rig="dmz", topology="rig-1b"} finds the pair) and ship to the main rig's Loki address.
+# Imported from the dmz-formula (tools/alloy-add.sh, 2026-11-08); changed here for the sa-* nodes and rig 1b. Every node ships its whole systemd journal (kernel lines included, so the firewall's `dmz-drop:` log arrives
 # too) and the rig's own log files, labelled so that {rig="dmz", host="hosta"} finds one node and {rig="dmz", role="dut"}
 # all three firewalls. The labels (job, host, unit, level) follow the other hosts already in Loki.
 #
@@ -57,9 +59,9 @@
 #   --print             only print the block, without reviewing any file
 #   --host NAME         the host label (default: this machine's short hostname with a leading dmz-test or dmz- removed, so
 #                       dmz-testhosta is hosta, dmz-cli1 is cli1 and dmz-sa-a is sa-a; must be a rig node unless --any-host)
-#   --role ROLE         dut | client | wan (default: from the node name: host* and sa-a, sa-b dut; cliw, sa-isp and clic wan; cli* and sa-cli client)
+#   --role ROLE         dut | client | wan (default: from the node name: host* and sa-a, sa-b dut; cliw, cliw-2, sa-isp and clic wan; cli* and sa-cli client)
 #   --topology NAME     which rig the node belongs to: the label `topology` on every line it ships (default from the node name: sa-* shared-ha,
-#                       the other rig nodes main (rig-1, rig-2 and their cliw), anything else other). {rig="dmz", topology="shared-ha"} then
+#                       hosta-2, hostb-2, cli1-2 and cliw-2 rig-1b (the second HA pair), the other rig nodes main (rig-1, rig-2 and their cliw), anything else other). {rig="dmz", topology="shared-ha"} then
 #                       finds the sa rig and {topology="main"} the main rig
 #   --any-host          allow a hostname that is not one of the rig nodes
 #   --loki-url URL      the Loki push URL (default $DMZ_LOKI_URL, else http://10.77.1.250:3100/loki/api/v1/push). REQUIRED on the sa-* nodes:
@@ -87,7 +89,7 @@
 # Exit codes: 0 done / nothing to do / proposal printed, 1 could not change it safely (or --status found a problem), 2 usage error.
 set -euo pipefail
 
-RIG_NODES="hosta hostb hostc cli1 cli2 cliw clic sa-a sa-b sa-cli sa-isp"
+RIG_NODES="hosta hostb hostc cli1 cli2 cliw clic sa-a sa-b sa-cli sa-isp hosta-2 hostb-2 cli1-2 cliw-2"   # the last four are rig 1b (docs/RIG-NETWORK.md): the pair, its client and its coordinator
 DEFAULT_LOKI="http://10.77.1.250:3100/loki/api/v1/push"
 
 default_host() {   # minimal images (Arch base, containers) may have no `hostname` command
@@ -152,11 +154,11 @@ if [ "$any_host" = 0 ] && [ "$known" = 0 ]; then
   die "'$host' is not a rig node (${RIG_NODES}); this script is for them. Use --host NAME for the node you mean, or --any-host" 2
 fi
 if [ -z "$role" ]; then
-  case "$host" in host*|sa-a|sa-b) role=dut ;; cliw|sa-isp|clic) role=wan ;; cli*|sa-cli) role=client ;; *) role=other ;; esac
+  case "$host" in host*|sa-a|sa-b) role=dut ;; cliw|cliw-2|sa-isp|clic) role=wan ;; cli*|sa-cli) role=client ;; *) role=other ;; esac
 fi
 [[ "$role" =~ ^(dut|client|wan|other)$ ]] || die "--role must be dut, client or wan" 2
 if [ -z "$topology" ]; then
-  case "$host" in sa-*) topology=shared-ha ;; *) if [ "$known" = 1 ]; then topology=main; else topology=other; fi ;; esac
+  case "$host" in sa-*) topology=shared-ha ;; hosta-2|hostb-2|cli1-2|cliw-2) topology=rig-1b ;; *) if [ "$known" = 1 ]; then topology=main; else topology=other; fi ;; esac
 fi
 [[ "$topology" =~ ^[a-z0-9_-]+$ ]] || die "--topology may only contain lower-case letters, digits, dashes and underscores" 2
 case "$host" in

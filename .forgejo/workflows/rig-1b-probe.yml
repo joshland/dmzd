@@ -40,9 +40,9 @@ jobs:
           ip -br addr
           ip route
           echo "== resolv.conf"; cat /etc/resolv.conf
-      - name: Packages the rig phases need
+      - name: Packages of a rig firewall (tools/ci-setup.sh --role rig-dut)
         run: |
-          for p in nftables keepalived conntrack-tools kea bird dnsdist knot-resolver wireguard-tools python python-yaml iperf3 hping tcpdump chrony iproute2 radvd dhcpcd; do
+          for p in git curl python python-yaml iproute2 nftables tcpdump chrony conntrack-tools bird dhcpcd dnsdist ethtool kea keepalived knot-resolver radvd wireguard-tools iperf3 bind; do
             v=$(pacman -Q "$p" 2>/dev/null) && echo "ok      $v" || echo "MISSING $p"
           done
       - name: Judge
