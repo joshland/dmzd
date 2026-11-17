@@ -33,7 +33,7 @@ func (c *conv) gatewayAddr(s string) (netip.Addr, bool) {
 	if a, err := netip.ParseAddr(s); err == nil {
 		return a, true
 	}
-	for _, g := range c.root.At("OPNsense/Gateways").Children("gateway_item") {
+	for _, g := range c.gatewayItems() {
 		if s != "" && g.Str("name") == s {
 			a, err := netip.ParseAddr(g.Str("gateway"))
 			return a, err == nil
@@ -51,7 +51,7 @@ func (c *conv) routes(wan *iface) []any {
 	disabled := 0
 	for _, g := range c.root.Children("staticroutes") {
 		for _, n := range g.Children("route") {
-			if n.Str("disabled") == "1" {
+			if n.Flag("disabled") {
 				disabled++
 				continue
 			}

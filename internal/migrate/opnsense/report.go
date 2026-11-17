@@ -26,7 +26,9 @@ type Item struct {
 // Report is what the migration did, in order.
 type Report struct {
 	Source string
-	Items  []Item
+	// Product is the product the export came from: "OPNsense" or "pfSense" (the root element).
+	Product string
+	Items   []Item
 	// Errors are the validator's errors for the written gateway.yml (empty: it validates).
 	Errors []string
 }
@@ -49,7 +51,7 @@ func (r *Report) Count(l Level) int {
 // Markdown renders the report: what needs a decision first, then what was not migrated, then what was mapped.
 func (r *Report) Markdown() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# OPNsense migration report\n\nSource: `%s`. Secrets (passwords, keys, certificates) are never copied (R-MIG-2).\n\n", r.Source)
+	fmt.Fprintf(&b, "# %s migration report\n\nSource: `%s`. Secrets (passwords, keys, certificates) are never copied (R-MIG-2).\n\n", r.product(), r.Source)
 	fmt.Fprintf(&b, "%d to review, %d not migrated, %d mapped.\n\n", r.Count(Review), r.Count(Unmapped), r.Count(Mapped))
 	if len(r.Errors) == 0 {
 		b.WriteString("The written `gateway.yml` passes `dmzctl validate`.\n\n")
@@ -84,4 +86,11 @@ func (r *Report) Markdown() string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+func (r *Report) product() string {
+	if r.Product == "" {
+		return "OPNsense"
+	}
+	return r.Product
 }

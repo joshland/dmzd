@@ -22,11 +22,11 @@ func Spec() *cli.Spec {
 		Name: "migrate", Help: "convert another firewall's configuration",
 		Desc: "dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b]\n" +
 			"dmzctl migrate upgrade FILE [--out FILE]\n\n" +
-			"Reads an OPNsense backup (System > Configuration > Backups) and writes gateway.yml and migration-report.md into DIR (default: the current directory).\n" +
+			"Reads an OPNsense or pfSense backup (System > Configuration > Backups, Diagnostics > Backup & Restore on pfSense) and writes gateway.yml and migration-report.md into DIR (default: the current directory).\n" +
 			"It never touches this host and never copies a secret. A MAC address is not in the backup: give each NIC with --mac ix0=aa:bb:cc:dd:ee:ff (and ha0=... for an HA pair);\n" +
 			"a missing one is written as a placeholder that fails validation, so the file cannot be applied by accident. Exit 0 when the file validates, 1 when it needs your edits.\n" +
 			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-UPG-1).",
-		Subs: []*cli.Spec{{Name: "opnsense", Help: "OPNsense config.xml to gateway.yml and a report",
+		Subs: []*cli.Spec{{Name: "opnsense", Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
 			Flags: []*cli.Flag{
 				{Names: []string{"--in"}, Dest: "in", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the config.xml backup"},
 				{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Default: ".", Metavar: "DIR", Help: "where gateway.yml and migration-report.md go"},

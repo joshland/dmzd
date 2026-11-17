@@ -56,6 +56,8 @@ chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/design/
 | report-10, 11, 12, 13, 15 | fixed, **rig proof pending** | Run the blocks that show them (report-15 is exercised by every K run: the Zig hook runs). |
 | report-16 | fixed in 1.37.7; proof: K8 passes in runs 432 and 434. | None. |
 
+**Found 2026-11-16 after the reboot into kernel 7.3.4 (netfilter modules back):** `tests/test_rig_ispfix.py::Lab::test_the_fixture_in_a_namespace_lab` fails in `make check` on a clean checkout of 970d298 too (so it is not from 1.40.x): in mode `first` the lab ping from the second MAC gets no reply and nothing is locked (`first-locks-foreign-when-first`, `first-late-shared-dropped`, then `ip-forward-restored` as a consequence). It was hidden while the modules were missing. The fixture runs on the rigs (phase W) and its last rig runs were green, so the cause is probably the lab's timing or this kernel, not the fixture; not yet debugged.
+
 Also open, not yet reports: the **N7 snat flake** on cli2/hostc (unexplained), the **W SW1.C2** flake, and `K3.kea-log`'s "info" lines print the words ERROR and failed, so a naive grep counts them as failures (change the wording).
 
 ## 5. Packaging and release process

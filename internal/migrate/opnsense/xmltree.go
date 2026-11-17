@@ -119,6 +119,20 @@ func (n *Node) On(path string) bool {
 	return false
 }
 
+// Flag is true when the element at path is present and not "0": pfSense writes a switch as an empty element (`<enable></enable>`, `<disabled></disabled>`),
+// OPNsense as 1 (R-MIG-11).
+func (n *Node) Flag(path string) bool {
+	c := n.At(path)
+	if c == nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Text)) {
+	case "0", "no", "false", "off":
+		return false
+	}
+	return true
+}
+
 // Count is the number of descendants, for the report's "not migrated" sizes.
 func (n *Node) Count() int {
 	c := 0

@@ -16,11 +16,20 @@ import (
 
 func (c *conv) readAliases() {
 	c.aliases = map[string]*Node{}
-	for _, a := range c.root.At("OPNsense/Firewall/Alias/aliases").Children("alias") {
+	all := append(c.root.At("OPNsense/Firewall/Alias/aliases").Children("alias"), c.root.At("aliases").Children("alias")...) // pfSense: root <aliases>
+	for _, a := range all {
 		if a.On("enabled") || a.Child("enabled") == nil {
 			c.aliases[a.Str("name")] = a
 		}
 	}
+}
+
+// aliasContent is an alias's entries, space separated: OPNsense writes them in <content> (one per line), pfSense in <address> (R-MIG-11).
+func aliasContent(a *Node) string {
+	if s := a.Str("content"); s != "" {
+		return s
+	}
+	return a.Str("address")
 }
 
 // hosts resolves a name or address to IPv4 addresses (nested aliases up to four deep). ok is false for anything else (networks, urltables, geoip, interface names).
@@ -33,7 +42,7 @@ func (c *conv) hosts(s string, depth int) (out []string, ok bool) {
 	if al == nil || depth > 4 || al.Str("type") != "host" {
 		return nil, false
 	}
-	for _, e := range strings.Fields(al.Str("content")) {
+	for _, e := range strings.Fields(aliasContent(al)) {
 		h, ok := c.hosts(e, depth+1)
 		if !ok {
 			return nil, false
@@ -84,7 +93,7 @@ func (c *conv) ports(s string, depth int) (out []portSpec, ok bool) {
 	if al == nil || depth > 4 || al.Str("type") != "port" {
 		return nil, false
 	}
-	for _, e := range strings.Fields(al.Str("content")) {
+	for _, e := range strings.Fields(aliasContent(al)) {
 		p, ok := c.ports(e, depth+1)
 		if !ok {
 			return nil, false
@@ -111,7 +120,7 @@ func (c *conv) cidrs(s string, depth int) (out []netip.Prefix, ok bool) {
 	if al == nil || depth > 4 || (al.Str("type") != "host" && al.Str("type") != "network") {
 		return nil, false
 	}
-	for _, e := range strings.Fields(al.Str("content")) {
+	for _, e := range strings.Fields(aliasContent(al)) {
 		p, ok := c.cidrs(e, depth+1)
 		if !ok {
 			return nil, false
@@ -158,7 +167,7 @@ func (c *conv) firewall(wan *iface, lans []*iface, zones []pyyaml.Map) pyyaml.Ma
 // lanAllowAll finds the default "LAN to any" pass rule (R-MIG-6): enabled, pass, on a LAN interface, any protocol, source any or the LAN net, destination any, no gateway.
 func (c *conv) lanAllowAll(lans []*iface) bool {
 	for _, r := range c.root.At("OPNsense/Firewall/Filter/rules").Children("rule") {
-		if r.Str("enabled") == "0" || r.Str("action") != "pass" || r.Str("gateway") != "" || r.Str("destination_not") == "1" || r.Str("source_not") == "1" {
+		if r.Str("enabled") == "0" || r.Flag("disabled") || r.Str("action") != "pass" || r.Str("gateway") != "" || r.Str("destination_not") == "1" || r.Str("source_not") == "1" {
 			continue
 		}
 		if p := strings.ToLower(r.Str("protocol")); p != "" && p != "any" {
@@ -191,7 +200,7 @@ func (c *conv) lanAllowAll(lans []*iface) bool {
 // baseLocal is what the box offers its LANs: ping, ssh (the lock-out guard, Q-FW-1) and DNS when Unbound ran.
 func (c *conv) baseLocal() []any {
 	l := []any{"icmp", "ssh"}
-	if c.root.On("OPNsense/unboundplus/general/enabled") {
+	if c.dnsEnabled() {
 		l = append(l, "dns")
 	}
 	return l
@@ -207,7 +216,7 @@ func (c *conv) portForwards(wan *iface) []any {
 	skipped := 0
 	for _, n := range c.root.At("nat").Children("rule") {
 		descr := n.Str("descr")
-		if n.Str("disabled") == "1" {
+		if n.Flag("disabled") {
 			skipped++
 			continue
 		}
@@ -352,7 +361,7 @@ func (c *conv) snat(wan *iface) []any {
 		return nil
 	}
 	for _, n := range c.root.At("nat/outbound").Children("rule") {
-		if n.Str("disabled") == "1" {
+		if n.Flag("disabled") {
 			continue
 		}
 		t := n.Str("target")
@@ -462,7 +471,7 @@ func (c *conv) otherRules() {
 	per := map[string]int{}
 	var detail []string
 	for _, r := range c.root.At("OPNsense/Firewall/Filter/rules").Children("rule") {
-		if r.Str("enabled") == "0" || c.consumed[r] {
+		if r.Str("enabled") == "0" || r.Flag("disabled") || c.consumed[r] {
 			continue
 		}
 		for _, i := range strings.Split(r.Str("interface"), ",") {
@@ -485,27 +494,58 @@ func (c *conv) otherRules() {
 	c.rep.add(Unmapped, "filter rules", "%d enabled rule(s) (%s) are not migrated; dmzd's v1 firewall is a zone matrix with services, port forwards and pinholes. Review each and add `firewall.zones`, `inbound` or a VPN policy by hand:\n%s", len(detail), strings.Join(counts, ", "), strings.Join(detail, "\n"))
 }
 
+// dnsEnabled is whether the resolver (Unbound) ran: OPNsense `<unboundplus><general><enabled>`, pfSense an `<unbound><enable>` element (R-MIG-11).
+func (c *conv) dnsEnabled() bool {
+	return c.root.On("OPNsense/unboundplus/general/enabled") || c.root.At("unbound/enable") != nil
+}
+
+// hostOverride is one Unbound host override as either product writes it.
+type hostOverride struct{ rr, name, domain, srv string }
+
+// hostOverrides lists the enabled host overrides: OPNsense `<hosts><host>` (hostname, domain, rr, server), pfSense root `<unbound><hosts>` (host, domain, ip).
+func (c *conv) hostOverrides() []hostOverride {
+	var out []hostOverride
+	if u := c.root.At("OPNsense/unboundplus"); u != nil {
+		for _, h := range u.At("hosts").Children("host") {
+			if h.Str("enabled") != "0" {
+				rr := h.Str("rr")
+				if h.Str("hostname") == "" {
+					rr = "" // as before: an OPNsense override with no host name is counted as skipped
+				}
+				out = append(out, hostOverride{rr, h.Str("hostname"), h.Str("domain"), h.Str("server")})
+			}
+		}
+	}
+	for _, h := range c.root.At("unbound").Children("hosts") {
+		rr := "A"
+		if a, err := netip.ParseAddr(h.Str("ip")); err != nil || a.Is6() {
+			rr = "AAAA"
+			if err != nil {
+				rr = "?"
+			}
+		}
+		out = append(out, hostOverride{rr, h.Str("host"), h.Str("domain"), h.Str("ip")})
+	}
+	return out
+}
+
 func (c *conv) dns() pyyaml.Map {
 	var hosts []any
-	u := c.root.At("OPNsense/unboundplus")
-	if u == nil || !u.On("general/enabled") {
+	if !c.dnsEnabled() {
 		return nil
 	}
 	skipped := 0
 	idx := map[string]int{} // one entry per name, several addresses (the validator refuses a name listed twice)
-	for _, h := range u.At("hosts").Children("host") {
-		if h.Str("enabled") == "0" {
-			continue
-		}
-		rr, name, srv := h.Str("rr"), h.Str("hostname"), h.Str("server")
-		if rr != "A" && rr != "AAAA" || name == "" || srv == "" {
+	for _, h := range c.hostOverrides() {
+		rr, name, srv := h.rr, h.name, h.srv
+		if rr != "A" && rr != "AAAA" || srv == "" {
 			skipped++
 			continue
 		}
 		if name == "*" || name == "@" {
 			name = ""
 		}
-		fq := strings.ToLower(strings.TrimPrefix(strings.TrimSuffix(name+"."+h.Str("domain"), "."), "."))
+		fq := strings.ToLower(strings.TrimPrefix(strings.TrimSuffix(name+"."+h.domain, "."), "."))
 		if !dnsNameRE.MatchString(fq) {
 			c.rep.add(Unmapped, "dns", "host override %q is not a valid DNS name (underscores or empty labels): not migrated", fq)
 			continue
