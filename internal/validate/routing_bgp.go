@@ -13,6 +13,7 @@ import (
 //	  bgp:
 //	    enabled: true
 //	    asn: 64512
+//	    standby_prepend: 2        # HA only: AS-path prepends on the standby (default 2)
 //	    neighbors:
 //	      - name: core0
 //	        address: 192.0.2.2
@@ -28,7 +29,7 @@ import (
 // A neighbor with neither export nor redistribute exports nothing (design B11, default deny). No key carries a secret; neighbor
 // authentication is not built.
 var (
-	bgpKeys         = []string{"enabled", "asn", "neighbors"}
+	bgpKeys         = []string{"enabled", "asn", "standby_prepend", "neighbors"}
 	bgpNeighborKeys = []string{"name", "address", "asn", "source", "multihop", "next_hop_self", "default_originate", "import", "export", "redistribute"}
 	bgpRedistribute = []string{"connected", "static"}
 )
@@ -102,8 +103,11 @@ func checkBGP(cfg, d dict, err rtgErr, filters map[string]dict) {
 	}
 	ha := false
 	if h, ok := get(cfg, "ha").(dict); ok && truthy(get(h, "enabled")) {
-		ha = true
-		err("routing.bgp", "is refused with ha.enabled until the standby preference of the BGP pair is built and rig-tested (Q-RTG-1, H2)")
+		ha = true // R-RTG-8: both nodes speak BGP, the standby is made less preferred
+	}
+	rtgInt(err, "routing.bgp", b, "standby_prepend", 0, 10)
+	if _, has := b.Get("standby_prepend"); has && !ha {
+		err("routing.bgp.standby_prepend", "needs ha.enabled: it is the preference of the standby node")
 	}
 	if _, has := b.Get("asn"); !has {
 		err("routing.bgp.asn", "required: the local AS number, 1 to 4294967295")

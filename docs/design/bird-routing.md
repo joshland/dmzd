@@ -40,6 +40,8 @@ rig run (needs the owner's go-ahead), then B9 and B7.
 
 ## The BGP rig plan (Q-RTG-1, owner 2026-11-16: "mark it up for intense rig work")
 
+Local status: the mechanism of H1 to H5 below is built (R-RTG-8) and proven on real BIRD in unprivileged namespaces (`TestRouting_RRTG8_StandbyPreferenceInNetns`: the preference, the role swap, no session reset); everything else in this plan, the real keepalived state changes, the VIP moving, failover under traffic, the power-off runs and the shared-WAN pair, is rig work and has not run.
+
 The clients play the BGP side with **remote network namespaces**, the pattern of `tests/rig/ispfix.py` and `birdfix.py`. Nothing below has run: the blocks are
 written first, as `tests/rig/suite_r2.py` (phase `BGP`), and the owner announces each run (CLAUDE.md).
 

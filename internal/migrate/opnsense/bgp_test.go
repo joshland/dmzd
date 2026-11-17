@@ -103,7 +103,7 @@ func TestMigrate_RRTG9_WrittenFileValidatesAndParses(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := render.Render(m).File("/etc/bird/dmz-routing.conf")
-	if f == nil || !strings.Contains(f.Content, "protocol bgp dmz_bgp_core0") {
+	if f == nil || !strings.Contains(f.Content, "protocol bgp dmzbgp_core0") {
 		t.Fatal("the migrated document renders no BGP")
 	}
 	bin, err := exec.LookPath("bird")
@@ -124,7 +124,7 @@ func TestMigrate_RRTG9_WrittenFileValidatesAndParses(t *testing.T) {
 	}
 }
 
-// R-RTG-9: an HA pair's export is migrated and the report says that dmzd refuses BGP under HA for now (the validator's error stays in the report).
+// R-RTG-9, R-RTG-8: an HA pair's export is migrated; the report says what HA means for BGP in dmzd, and the validator raises no BGP error.
 func TestMigrate_RRTG9_HAPairIsFlagged(t *testing.T) {
 	pair, err := os.ReadFile("testdata/pair.xml")
 	if err != nil {
@@ -141,17 +141,13 @@ func TestMigrate_RRTG9_HAPairIsFlagged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(reportText(res), "this export is an HA pair: dmzd refuses routing.bgp with ha.enabled") {
-		t.Error("the report does not flag the HA pair")
+	if !strings.Contains(reportText(res), "this export is an HA pair: in dmzd both nodes speak BGP, the standby is made less preferred") {
+		t.Error("the report does not explain BGP under HA")
 	}
-	found := false
 	for _, e := range res.Report.Errors {
-		if strings.Contains(e, "routing.bgp") && strings.Contains(e, "ha.enabled") {
-			found = true
+		if strings.Contains(e, "routing.bgp") {
+			t.Errorf("the validator refuses the migrated BGP: %s", e)
 		}
-	}
-	if !found {
-		t.Errorf("the validator's refusal is not in the report errors: %v", res.Report.Errors)
 	}
 }
 

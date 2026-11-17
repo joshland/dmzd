@@ -25,7 +25,7 @@ ip -n b addr add 10.10.0.2/24 dev vb; ip -n b link set vb up; ip -n b link set l
 ip netns exec a bird -f -c dut.conf  -s a.ctl >a.log 2>&1 &
 ip netns exec b bird -f -c core.conf -s b.ctl >b.log 2>&1 &
 for i in $(seq 1 40); do
-  if birdc -s a.ctl show protocols dmz_bgp_core0 2>/dev/null | grep -q Established && birdc -s b.ctl show protocols t1 2>/dev/null | grep -q Established; then break; fi
+  if birdc -s a.ctl show protocols dmzbgp_core0 2>/dev/null | grep -q Established && birdc -s b.ctl show protocols t1 2>/dev/null | grep -q Established; then break; fi
   sleep 0.5
 done
 sleep 2
@@ -114,7 +114,7 @@ func TestRouting_RRTG5_BGPSessionInNetns(t *testing.T) {
 			"--- core routes\n" + read("b.routes") + "--- dut log\n" + read("a.log")
 	}
 	protocols, master, kernel, core := read("a.protocols"), read("a.master"), read("a.kernel"), read("b.routes")
-	if !strings.Contains(protocols, "dmz_bgp_core0") || !strings.Contains(protocols, "Established") {
+	if !strings.Contains(protocols, "dmzbgp_core0") || !strings.Contains(protocols, "Established") {
 		t.Fatalf("the session is not Established\n%s", dump())
 	}
 	// import filter (R-RTG-5): the one prefix the filter accepts reaches the kernel; the other two are refused

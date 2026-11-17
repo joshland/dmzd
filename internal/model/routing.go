@@ -27,8 +27,9 @@ type OSPF struct {
 
 // BGP is the enabled BGP section (R-RTG-5): the local AS and the neighbors, in file order.
 type BGP struct {
-	ASN       int64         `json:"asn"`
-	Neighbors []BGPNeighbor `json:"neighbors"`
+	ASN            int64         `json:"asn"`
+	StandbyPrepend int64         `json:"standby_prepend"` // R-RTG-8: AS-path prepends while this node is the HA standby (default 2)
+	Neighbors      []BGPNeighbor `json:"neighbors"`
 }
 
 // BGPNeighbor is one neighbor. Source is "" (BIRD picks), an IPv4 address or a zone name as written; Import and Export name a filter ("" imports
@@ -114,7 +115,7 @@ func resolveRouting(cfg dict, lans []*Lan) *Routing {
 		rt.OSPF = ospf
 	}
 	if b := sub(r, "bgp"); truthy(getd(b, "enabled", false)) {
-		bgp := &BGP{ASN: i64(get(b, "asn"))}
+		bgp := &BGP{ASN: i64(get(b, "asn")), StandbyPrepend: i64(getd(b, "standby_prepend", int64(2)))}
 		for _, x := range items(b, "neighbors") {
 			nd := x.(dict)
 			n := BGPNeighbor{Name: str(get(nd, "name")), Address: ip4(get(nd, "address")), ASN: i64(get(nd, "asn")), Source: str(getd(nd, "source", "")),

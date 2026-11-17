@@ -347,7 +347,7 @@ func (c *conv) bgp() pyyaml.Map {
 		return nil
 	}
 	if c.haOn {
-		c.rep.add(Review, "bgp", "this export is an HA pair: dmzd refuses routing.bgp with ha.enabled until the standby preference is built and rig-tested (Q-RTG-1); the written file will not validate until then")
+		c.rep.add(Review, "bgp", "this export is an HA pair: in dmzd both nodes speak BGP, the standby is made less preferred by an AS-path prepend (`standby_prepend`, default 2) and the next hop is the VIP (R-RTG-8, built but not yet proved on a rig); set `next_hop: vip` where the export set the VRRP address")
 	}
 	bgp := pyyaml.M("enabled", true, "asn", int64(asn), "neighbors", neighbors)
 	rt := pyyaml.M("bgp", bgp)

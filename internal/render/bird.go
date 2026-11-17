@@ -143,6 +143,13 @@ protocol kernel {
 `
 }
 
+// birdGateRole is added to the gate when BGP runs under HA (R-RTG-8): the role file BIRD includes follows the VRRP state, then BIRD reloads its
+// configuration (a reload keeps every session). The write is atomic.
+const birdGateRole = `STANDBY=true; [ "$STATE" = MASTER ] && STANDBY=false
+printf 'define DMZ_STANDBY = %s;\n' "$STANDBY" > ` + birdRole + `.new && mv ` + birdRole + `.new ` + birdRole + `
+birdc configure >/dev/null 2>&1 || true
+`
+
 const birdGate = `#!/bin/sh
 # dmzd. Enable the dmz_* BIRD protocols on the VRRP MASTER,
 # disable them elsewhere (state file written by notify.sh).
@@ -171,11 +178,23 @@ func renderBird(m *model.Model, p *plan.Plan) {
 	p.Own(birdInclude, birdExample, birdDropin)
 	p.AddFile(birdInclude, birdIncludeConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
 	p.AddFile(birdExample, birdExampleConf(m), plan.Component("bird"))
+	if m.Ha != nil && m.Routing != nil && m.Routing.BGP != nil { // R-RTG-8: before the routing file, which includes it (validation reads it)
+		role := "false"
+		if m.Ha.Role != "primary" {
+			role = "true"
+		}
+		p.Own(birdRole)
+		p.AddFile(birdRole, "define DMZ_STANDBY = "+role+";\n", plan.Component("bird"), plan.Notify("reload bird"))
+	}
 	if m.Routing != nil {
 		p.AddFile(birdRouting, birdRoutingConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
 	}
 	if m.Ha != nil {
-		p.AddFile(BirdGateScript, birdGate, plan.Mode(0o755), plan.Component("bird"))
+		gate := birdGate
+		if m.Routing != nil && m.Routing.BGP != nil { // R-RTG-8: the node's role file, before the routing file that includes it
+			gate = strings.Replace(birdGate, "exit 0\n", birdGateRole+"exit 0\n", 1)
+		}
+		p.AddFile(BirdGateScript, gate, plan.Mode(0o755), plan.Component("bird"))
 		p.AddFile(birdDropin, birdGateDropin, plan.Component("bird"), plan.Notify("daemon-reload", "reload bird"))
 	}
 	p.AddService("bird.service", "bird", true, "started")

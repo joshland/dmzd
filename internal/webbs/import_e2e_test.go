@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -64,9 +65,12 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 
 	f := newFlow(t, 3)
 	f.login("testcode")
-	var seen []string // what the server was asked, method and path
+	var mu sync.Mutex
+	var log []string // what the server was asked, method and path (written by the server's goroutines, read by the test)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = append(seen, r.Method+" "+r.URL.Path)
+		mu.Lock()
+		log = append(log, r.Method+" "+r.URL.Path)
+		mu.Unlock()
 		f.h.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
@@ -104,6 +108,10 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	if len(res.Errors) > 0 {
 		t.Errorf("console errors (a CSP refusal shows here): %v", res.Errors)
 	}
+	srv.Close() // no request is in flight any more: the log can be read
+	mu.Lock()
+	seen := append([]string(nil), log...)
+	mu.Unlock()
 	base, _ := url.Parse(srv.URL)
 	for _, r := range res.Requests {
 		u, _ := url.Parse(r.URL)

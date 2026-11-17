@@ -42,22 +42,22 @@ func bgpFile(t *testing.T, doc string) string {
 	return f.Content
 }
 
-// R-RTG-5, R-RTG-7: every neighbor is a protocol dmz_bgp_<name> with its AS, source, multihop, filters and next hop self; the file is deterministic.
+// R-RTG-5, R-RTG-7: every neighbor is a protocol dmzbgp_<name> with its AS, source, multihop, filters and next hop self; the file is deterministic.
 func TestRouting_RRTG5_RendersNeighbors(t *testing.T) {
 	got := bgpFile(t, bgpSample)
 	for _, want := range []string{
-		"protocol bgp dmz_bgp_core0 {",
+		"protocol bgp dmzbgp_core0 {",
 		`    description "dmz bgp core0";`,
 		"    local 10.10.0.1 as 64512;", // the zone's address for source: lan0
 		"    neighbor 10.10.0.2 as 64513;",
 		"        import filter dmz_rtg_bgp_in;",
 		"        next hop self;",
-		"protocol bgp dmz_bgp_core1 {",
+		"protocol bgp dmzbgp_core1 {",
 		"    local as 64512;",
 		"    multihop 2;",
 		"        import all;",
 		"    if source ~ [ RTS_DEVICE, RTS_STATIC ] then accept;", // redistribute
-		"protocol bgp dmz_bgp_edge_1 {",                           // '-' becomes '_' (the BIRD symbol)
+		"protocol bgp dmzbgp_edge_1 {",                            // '-' becomes '_' (the BIRD symbol)
 		"    local 10.10.0.1 as 64512;",
 	} {
 		if !strings.Contains(got, want) {
@@ -92,7 +92,7 @@ func TestRouting_RRTG6_FilterRules(t *testing.T) {
 func TestRouting_RRTG5_DefaultDeny(t *testing.T) {
 	doc := "\nschema_version: 2\nrouting:\n  bgp:\n    enabled: true\n    asn: 64512\n    neighbors:\n      - {name: quiet, address: 10.10.0.2, asn: 64513}\n"
 	got := bgpFile(t, doc)
-	i := strings.Index(got, "protocol bgp dmz_bgp_quiet")
+	i := strings.Index(got, "protocol bgp dmzbgp_quiet")
 	if i < 0 || !strings.Contains(got[i:], "export filter {\n            reject;\n        };") {
 		t.Errorf("a neighbor without export must reject everything:\n%s", got)
 	}
@@ -102,11 +102,11 @@ func TestRouting_RRTG5_DefaultDeny(t *testing.T) {
 func TestRouting_RRTG7_DefaultOriginateIsolated(t *testing.T) {
 	got := bgpFile(t, bgpSample)
 	for _, want := range []string{
-		"ipv4 table dmz_bgp_t_edge_1;",
-		"protocol static dmz_bgp_def_edge_1 {",
+		"ipv4 table dmzbgp_t_edge_1;",
+		"protocol static dmzbgp_def_edge_1 {",
 		"    route 0.0.0.0/0 blackhole;",
-		"protocol pipe dmz_bgp_pipe_edge_1 {",
-		"        table dmz_bgp_t_edge_1;",
+		"protocol pipe dmzbgp_pipe_edge_1 {",
+		"        table dmzbgp_t_edge_1;",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the routing file lacks %q", want)
@@ -116,8 +116,8 @@ func TestRouting_RRTG7_DefaultOriginateIsolated(t *testing.T) {
 		t.Errorf("%d default routes: only the originating neighbor gets one", n)
 	}
 	// the default route is never in the master table: its static protocol names the neighbor's table
-	i := strings.Index(got, "protocol static dmz_bgp_def_edge_1")
-	if j := strings.Index(got[i:], "}"); !strings.Contains(got[i:i+j], "table dmz_bgp_t_edge_1") {
+	i := strings.Index(got, "protocol static dmzbgp_def_edge_1")
+	if j := strings.Index(got[i:], "}"); !strings.Contains(got[i:i+j], "table dmzbgp_t_edge_1") {
 		t.Error("the default route's protocol is not on the neighbor's own table")
 	}
 }

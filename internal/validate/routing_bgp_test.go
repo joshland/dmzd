@@ -3,6 +3,7 @@
 package validate
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestRouting_RRTG5_Validation(t *testing.T) {
 		{"duplicate neighbor name", routingBase(t, strings.Replace(routingBGP, "    neighbors:\n", "    neighbors:\n      - {name: core0, address: 10.10.0.3, asn: 64514}\n", 1)), "duplicate neighbor name core0"},
 		{"duplicate neighbor address", routingBase(t, strings.Replace(routingBGP, "    neighbors:\n", "    neighbors:\n      - {name: other, address: 10.10.0.2, asn: 64514}\n", 1)), "another neighbor has this address"},
 		{"an IPv6 prefix in a BGP filter", routingBase(t, strings.Replace(routingBGP, "match: 10.200.0.0/16, ge: 24, le: 24", "match: 2001:db8::/32", 1)), "is not an IPv4 prefix: BGP neighbors are IPv4"},
-		{"BGP with HA is refused until the pair preference is built", strings.Replace(routingBase(t, routingBGP), "schema_version: 2", "schema_version: 2\nha: {enabled: true}", 1), "routing.bgp: is refused with ha.enabled"},
+		{"standby_prepend needs HA", routingBase(t, strings.Replace(routingBGP, "    asn: 64512", "    asn: 64512\n    standby_prepend: 3", 1)), "routing.bgp.standby_prepend: needs ha.enabled"},
 		{"ge needs match", routingBase(t, strings.Replace(routingBGP, "{source: device, action: accept}", "{ge: 24, action: accept}", 1)), "rules[0].ge: needs match"},
 		{"ge above le", routingBase(t, strings.Replace(routingBGP, "ge: 24, le: 24", "ge: 28, le: 24", 1)), "rules[0].ge: must not be above le"},
 		{"ge below the prefix length", routingBase(t, strings.Replace(routingBGP, "match: 10.200.0.0/16, ge: 24", "match: 10.200.0.0/16, ge: 8", 1)), "rules[0].ge: must not be below the prefix length 16"},
@@ -71,6 +72,51 @@ func TestRouting_RRTG5_Validation(t *testing.T) {
 		{"next_hop must be an address or vip", routingBase(t, strings.Replace(routingBGP, "med: 50", "next_hop: lan", 1)), "set.next_hop: must be an IPv4 address or vip"},
 		{"next_hop vip needs HA", routingBase(t, strings.Replace(routingBGP, "med: 50", "next_hop: vip", 1)), "set.next_hop: vip needs ha.enabled"},
 		{"v1 refused", routesBase(t) + routingBGP, "routing: needs schema_version: 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(Validate(doc), "; ")
+			if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+// haBGP is the HA example (gateway-ha-vpn, schema 2) with a BGP section appended; replacements adjust it.
+func haBGP(t *testing.T, bgp string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../reference/examples/gateway-ha-vpn.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b) + "\nschema_version: 2\nrouting:\n" + bgp
+}
+
+const haBGPSection = `  bgp:
+    enabled: true
+    asn: 64512
+    standby_prepend: 3
+    neighbors:
+      - {name: core0, address: 10.10.0.2, asn: 64513, source: lan0, import: bgp-in, redistribute: [connected]}
+  filters:
+    - name: bgp-in
+      rules:
+        - {match: 10.200.1.0/24, set: {next_hop: vip}, action: accept}
+`
+
+// R-RTG-8, R-RTG-5: BGP under HA is valid (both nodes speak it); standby_prepend is 0 to 10; next_hop vip needs HA, which this document has.
+func TestRouting_RRTG8_ValidationUnderHA(t *testing.T) {
+	for _, tc := range []struct {
+		name, doc, want string
+	}{
+		{"valid under HA with vip and standby_prepend", haBGP(t, haBGPSection), ""},
+		{"default standby_prepend", haBGP(t, strings.Replace(haBGPSection, "    standby_prepend: 3\n", "", 1)), ""},
+		{"zero turns the prepend off", haBGP(t, strings.Replace(haBGPSection, "standby_prepend: 3", "standby_prepend: 0", 1)), ""},
+		{"standby_prepend range", haBGP(t, strings.Replace(haBGPSection, "standby_prepend: 3", "standby_prepend: 11", 1)), "routing.bgp.standby_prepend: must be an integer from 0 to 10"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc, err := config.Parse([]byte(tc.doc))

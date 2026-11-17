@@ -73,11 +73,11 @@ func TestRouting_RRTG4(t *testing.T) {
 		{
 			name: "BGP on: the sessions and the route count (R-RTG-5)", routing: "routing:\n  bgp: {enabled: true, asn: 64512, neighbors: [{name: core0, address: 10.10.0.2, asn: 64513}]}\n",
 			answers: map[string]apply.Result{
-				`^birdc show protocols dmz_bgp_\*$`: {Stdout: "dmz_bgp_core0 BGP up Established\n"},
-				`^birdc show route count$`:          {Stdout: "5 of 5 routes\n"},
+				`^birdc show protocols dmzbgp_\*$`: {Stdout: "dmzbgp_core0 BGP up Established\n"},
+				`^birdc show route count$`:         {Stdout: "5 of 5 routes\n"},
 			},
-			wantCmds: []string{"birdc show protocols dmz_bgp_*", "birdc show route count"},
-			wantOut:  "== BGP sessions\ndmz_bgp_core0 BGP up Established\n== route count\n5 of 5 routes\n",
+			wantCmds: []string{"birdc show protocols dmzbgp_*", "birdc show route count"},
+			wantOut:  "== BGP sessions\ndmzbgp_core0 BGP up Established\n== route count\n5 of 5 routes\n",
 		},
 		{
 			name: "OSPF off: only the route count", routing: "routing:\n  router_id: 10.10.0.1\n",

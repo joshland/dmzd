@@ -29,7 +29,7 @@ var birdCommands = []struct {
 	bgp   bool // only when routing.bgp is enabled (R-RTG-5)
 }{
 	{"OSPF neighbors", []string{"birdc", "show", "ospf", "neighbors"}, true, false},
-	{"BGP sessions", []string{"birdc", "show", "protocols", "dmz_bgp_*"}, false, true},
+	{"BGP sessions", []string{"birdc", "show", "protocols", "dmzbgp_*"}, false, true},
 	{"route count", []string{"birdc", "show", "route", "count"}, false, false},
 }
 
