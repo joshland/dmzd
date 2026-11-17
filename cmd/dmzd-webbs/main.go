@@ -40,6 +40,7 @@ func serve(args []string) int {
 	listen := fs.String("listen", "", "address to listen on; without it the console asks (loopback is the first choice)")
 	network := fs.Bool("network", false, "allow a network address in --listen (an interface, or 0.0.0.0 for all of them)")
 	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
+	pairOn := fs.String("pair", "", "interfaces to look for the other node of a pair on, comma separated (the interface chosen at the menu is used without it)")
 	_ = fs.Parse(args)
 	if os.Geteuid() == 0 {
 		fmt.Fprintln(os.Stderr, "dmzd-webbs: run it as a regular user; the install step asks for sudo itself")
@@ -51,22 +52,31 @@ func serve(args []string) int {
 	}
 	addr := *listen
 	netOK := *network
+	var pairIfaces []string
+	for _, n := range strings.Split(*pairOn, ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			pairIfaces = append(pairIfaces, n)
+		}
+	}
+	in := bufio.NewReader(os.Stdin)
 	if addr == "" {
-		choice, err := webbs.Choose(bufio.NewReader(os.Stdin), os.Stdout, consoleChoices())
+		choice, err := webbs.Choose(in, os.Stdout, consoleChoices())
 		if err != nil {
 			return fail(err)
 		}
 		addr, netOK = choice.Addr, choice.Network
+		pairIfaces = append(pairIfaces, choice.Ifaces...)
 		if choice.Network {
 			fmt.Printf("listening on a network address: anyone who can reach %s can try the one-time code\n", addr)
 		}
 	}
 	var srv *webbs.Server
 	srv, err = webbs.New(webbs.Options{
-		Listen:   addr,
-		Network:  netOK,
-		OutDir:   *out,
-		StateDir: state,
+		Listen:     addr,
+		Network:    netOK,
+		OutDir:     *out,
+		StateDir:   state,
+		PairIfaces: pairIfaces,
 		Ready: func(fp string) {
 			fmt.Printf("dmzd-webbs is listening on https://%s/\n", addr)
 			if !netOK {
@@ -75,6 +85,16 @@ func serve(args []string) int {
 			fmt.Printf("  certificate SHA-256:             %s\n", fp)
 			fmt.Printf("  one-time code:                   %s\n", srv.Code())
 			fmt.Println("  the browser will warn about the certificate: compare its fingerprint with the one above.")
+			if p := srv.Pairing(); p != nil {
+				if err := srv.PairError(); err != nil {
+					fmt.Printf("  pairing:                         not offered (%v)\n", err)
+				} else {
+					fmt.Printf("  pairing code (for the other node): %s\n", p.Code())
+					fmt.Println("  to set up a pair from this console, type: pair   (or use Find peer in the browser)")
+				}
+			} else {
+				fmt.Println("  pairing: off (choose a network interface at the menu, or give --pair IFACE, to look for the other node)")
+			}
 		},
 	})
 	if err != nil {
@@ -82,12 +102,53 @@ func serve(args []string) int {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	// one reader of the console for the whole run: the pairing dialog and the install question both take their answers from it
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		for {
+			l, err := in.ReadString('\n')
+			if l == "" && err != nil {
+				return
+			}
+			lines <- strings.TrimRight(l, "\r\n")
+		}
+	}()
+	ask := func(prompt string) (string, bool) {
+		fmt.Print(prompt)
+		l, ok := <-lines
+		return l, ok
+	}
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		for {
+			select {
+			case <-watchCtx.Done():
+				return
+			case l, ok := <-lines:
+				if !ok {
+					return
+				}
+				if p := srv.Pairing(); p != nil && strings.EqualFold(strings.TrimSpace(l), "pair") && srv.PairError() == nil {
+					p.ConsolePair(watchCtx, ask, os.Stdout)
+				}
+			}
+		}
+	}()
 	saved, err := srv.Run(ctx)
+	stopWatch()
+	<-watched
 	if err != nil {
 		return fail(err)
 	}
-	fmt.Printf("\nSaved the draft: %s\n", saved.Path)
-	return offerInstall(saved.Path)
+	if saved.By != "" {
+		fmt.Printf("\nSaved the draft sent by %s (paired): %s\n", saved.By, saved.Path)
+	} else {
+		fmt.Printf("\nSaved the draft: %s\n", saved.Path)
+	}
+	return offerInstall(saved.Path, ask)
 }
 
 // stateDir is the regular user's config folder (the certificate and key), mode 0700.
@@ -105,17 +166,14 @@ func consoleChoices() []webbs.Choice {
 	return webbs.ListChoices("8444", nics, webbs.IPv4Addrs)
 }
 
-func offerInstall(path string) int {
-	in := bufio.NewReader(os.Stdin)
-	fmt.Printf("Install it as %s now? [y/N] ", webbs.Target)
-	if !yes(in) {
+func offerInstall(path string, ask func(string) (string, bool)) int {
+	if !yes(ask, fmt.Sprintf("Install it as %s now? [y/N] ", webbs.Target)) {
 		fmt.Printf("Not installed. Later: sudo dmzd-webbs install %s\n", path)
 		return 0
 	}
 	replace := false
 	if _, err := os.Stat(webbs.Target); err == nil {
-		fmt.Printf("%s exists. Replace it (the old file is kept in %s)? [y/N] ", webbs.Target, webbs.BackupDir)
-		replace = yes(in)
+		replace = yes(ask, fmt.Sprintf("%s exists. Replace it (the old file is kept in %s)? [y/N] ", webbs.Target, webbs.BackupDir))
 		if !replace {
 			fmt.Println("Not installed.")
 			return 0
@@ -138,8 +196,8 @@ func offerInstall(path string) int {
 	return 0
 }
 
-func yes(in *bufio.Reader) bool {
-	line, _ := in.ReadString('\n')
+func yes(ask func(string) (string, bool), prompt string) bool {
+	line, _ := ask(prompt)
 	return strings.EqualFold(strings.TrimSpace(line), "y") || strings.EqualFold(strings.TrimSpace(line), "yes")
 }
 

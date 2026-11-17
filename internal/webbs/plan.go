@@ -146,6 +146,9 @@ func planOf(p url.Values) Plan {
 	for _, k := range planExtra {
 		out[k] = strings.TrimSpace(p.Get(k))
 	}
+	for _, k := range peerKeys { // the peer's own fields of a pair (R-WEB-22)
+		out["p_"+k] = strings.TrimSpace(p.Get("p_" + k))
+	}
 	return out
 }
 

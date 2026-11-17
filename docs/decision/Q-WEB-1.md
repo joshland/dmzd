@@ -54,6 +54,6 @@ What it means:
 
 ## Actions
 
-- [ ] Spec: new requirements R-WEB-17.. (discovery, pairing code, certificate-bound proof, paired draft) and a contract `docs/contracts/webbs-pairing.md`.
-- [ ] Build the pairing, then the page of `docs/mockups/webbs.html` (script moves to `/assets/`: CSP `script-src 'self'`).
+- [x] Spec: R-WEB-19 to R-WEB-24 and the contract `docs/contracts/webbs-pairing.md`.
+- [x] Built: the pairing channel, the console dialog, the page (1.41.0). Not yet run between two machines.
 - [ ] Later: the secrets over the pairing channel.

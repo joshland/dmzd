@@ -11,11 +11,15 @@ The requirements are in [../spec/webbs.md](../spec/webbs.md) (R-WEB-17 built; th
 - **A shared-WAN pair** always drafts a DHCP WAN (R-WEB-6) and takes the shared LAN gateway (`ha.vip.lan`) like a VIP pair.
 - **DHCP ranges** are checked by the form (inside the network, in order) and by the core validator (R-VAL-205 to 207: not the network or broadcast address, not over a node or VIP address). The mockup runs the second set in the browser; the real page shows them from the validator after a check.
 
-## What is decided and not built (Q-WEB-1)
+## Pair mode (Q-WEB-1, R-WEB-19 to R-WEB-24)
 
-Pair mode: the page finds the other node's `webbs` over IPv6 link-local on the interface chosen at startup, pairs with a separate one-time pairing code (typed in the page or on the console; three tries, never a crash), and then shows both nodes at once, colour-coded (fw1 blue, fw2 amber, shared values purple), with the peer's addresses derived and cross-checks (distinct hostnames and addresses, opposite roles, equal shared values). The pairing proof is a keyed hash of the code and the peer's certificate fingerprint, so a machine on the link cannot answer for the peer. Holding both codes is the consent: no confirmation on the peer's console. The secrets (VRRP password, sync key) stay with `dmzctl bootstrap` for now.
+The contract is [../contracts/webbs-pairing.md](../contracts/webbs-pairing.md). In short: started on a network interface, `dmzd-webbs` answers a search on IPv6 link-local and opens a second listener (TLS, port 8445). The admin of the first node searches (console `pair`, or **Find peer** in the page), picks the peer and types the peer's pairing code. The code is never sent: a keyed hash of it, bound to the certificate of the connection and both nonces, is, so a relay in the middle fails even with the right code. Three wrong codes lock that address for five minutes; none of it can stop the program.
 
-To write before it is built: the requirements R-WEB-18.., a contract `docs/contracts/webbs-pairing.md`, and the console text after a pair save (where each node's file is, what to run on each box).
+Paired, the form shows both nodes (this node blue, the peer amber, shared values purple), every interface of both editable, the roles opposite, and each node's peer addresses derived. One save sends the peer its own `gateway.yml` (validated again there) and then writes this node's. The peer's console reports it and offers its own install.
+
+Files: `internal/webbs/pair.go` (channel, search, link), `pairpage.go` (the pair view, cross-checks, the `/pair` pages), `pairconsole.go` (the console dialog), `cmd/dmzd-webbs/main.go` (the console reader and the `pair` command).
+
+Not done: the secrets (VRRP password, sync key) over the channel (decided later, Q-WEB-1 item 7); a run between two machines on a rig.
 
 ## IPv6 (R-WEB-18)
 

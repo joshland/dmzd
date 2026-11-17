@@ -69,10 +69,10 @@ const pageHTML = `
 
 {{define "form"}}{{template "headw"}}
 <div class="layout">
-<form id="f" method="post" action="/draft" class="formcol">
+<form id="f" method="post" action="/draft" class="formcol{{if .Paired}} paired{{end}}">
 <div class="topbar">
 <div class="seg">
-<label><input type="radio" name="topology" id="t-standalone" value="standalone" {{if eq .F.Topology "standalone"}}checked{{end}}>Standalone</label>
+<label class="stdalone"><input type="radio" name="topology" id="t-standalone" value="standalone" {{if eq .F.Topology "standalone"}}checked{{end}}>Standalone</label>
 <label><input type="radio" name="topology" id="t-vip" value="vip-ha" {{if eq .F.Topology "vip-ha"}}checked{{end}}>HA · static VIP</label>
 <label><input type="radio" name="topology" id="t-shared" value="shared-ha" {{if eq .F.Topology "shared-ha"}}checked{{end}}>HA · shared WAN</label>
 </div>
@@ -122,10 +122,47 @@ const pageHTML = `
 <p class="planbar"><label class="inl">IPv6 <select name="v6_mode" id="v6mode"><option value="off" {{if or (eq .P.v6_mode "off") (eq .P.v6_mode "")}}selected{{end}}>off</option><option value="all" {{if eq .P.v6_mode "all"}}selected{{end}}>on all interfaces</option><option value="choose" {{if eq .P.v6_mode "choose"}}selected{{end}}>choose per interface</option></select></label><span class="mut">Below, each node needs only its own variable octets.</span> <button type="button" id="addzone" class="jsonly">+ Add zone</button></p>
 </div></details>
 
+{{if .Paired}}<div class="pairbar"><span>Paired with <b>{{.PeerName}}</b> ({{.PeerWhere}}). Both nodes are set here; the peer's file is sent to it when you save.</span> <a href="/pair">Find another peer</a></div>
+{{else if .PairOn}}<div class="pairbar mut"><span>Setting up a pair? Look for the other node on the link and set both here.</span> <a href="/pair" class="btnlink">Find peer…</a></div>{{end}}
+{{if .PairedBy}}<div class="pairbar"><span>{{.PairedBy}} paired with this node and is setting it up: its draft will arrive here.</span></div>{{end}}
+<div class="nodes{{if .Paired}} two{{end}}">
+{{template "node" .Node0}}{{if .Paired}}{{template "node" .Node1}}{{end}}
+</div>
+
+<section class="card shared haonly"><h2>VRRP and shared addresses <span class="mut">the same on both nodes</span></h2>
+<p class="mut">The VRRP password and the sync key are made by <code>dmzctl bootstrap</code>, not here.</p>
+<div class="row3">
+<label>VRRP id <input name="vrid" value="{{.F.VRID}}" size="4"></label>
+<label class="viponly">Shared WAN address {{template "hf" (hf .P "vip_wan" "wan_base" true)}}</label>
+<label>Shared LAN gateway {{template "hf" (hf .P "vip_lan" "lan_base" true)}}</label>
+<label class="v6row haonly">Shared LAN IPv6 gateway {{template "hf" (hf .P "vip_lan6" "lan_v6_prefix" true)}}</label>
+{{if not .Paired}}<label class="sharedonly">The other node's own LAN address {{template "hf" (hf .P "peer_lan" "lan_base" false)}}</label>{{end}}
+<label class="sharedonly">Witness on the LAN, optional {{template "hf" (hf .P "witness" "lan_base" false)}}</label>
+</div></section>
+<div class="row"><button type="submit" class="p">Check the draft</button></div>
+</form>
+
+<aside id="draft" class="pv">
+{{if .Messages}}<section class="card bad"><h2>Not valid yet</h2><ul>{{range .Messages}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
+{{if .Valid}}<section class="card"><h2>Draft</h2>
+{{if .Paired}}<div class="ycap a">this node</div><pre class="ya">{{.YAML}}</pre>
+<div class="ycap b">{{.PeerName}} · the peer</div><pre class="yb">{{.PeerYAML}}</pre>{{else}}<pre>{{.YAML}}</pre>{{end}}
+<form method="post" action="/save">
+{{range .Hidden}}<input type="hidden" name="{{.K}}" value="{{.V}}">
+{{end}}<button type="submit" class="p">{{if .Paired}}Save both{{else}}Save gateway.yml{{end}}</button>
+</form></section>
+{{else if not .Messages}}<section class="card"><h2>Draft</h2><p class="mut">The draft appears here when you check it.</p></section>{{end}}
+</aside>
+</div>
+<script src="/assets/form.js"></script>
+{{template "footw"}}{{end}}
+
+{{define "node"}}<section class="col{{if .Peer}} b{{end}}">
+{{if .Paired}}<div class="nodehead"><span>{{.Title}}</span><span class="mut">{{.Where}}</span></div>{{end}}
 <div class="grid">
-<section class="card"><h2>This node</h2>
-<label>Hostname <input name="hostname" value="{{.F.Hostname}}" required maxlength="63"></label>
-<label class="haonly">Role <select name="role"><option value="primary" {{if eq .F.Role "primary"}}selected{{end}}>primary</option><option value="secondary" {{if eq .F.Role "secondary"}}selected{{end}}>secondary</option></select></label>
+<section class="card"><h2>{{if .Peer}}The peer{{else}}This node{{end}}</h2>
+<label>Hostname <input name="{{$.Pfx}}hostname" value="{{.F.Hostname}}" required maxlength="63"></label>
+<label class="haonly">Role <select name="{{$.Pfx}}role"{{if $.Peer}} disabled{{end}}><option value="primary" {{if eq .F.Role "primary"}}selected{{end}}>primary</option><option value="secondary" {{if eq .F.Role "secondary"}}selected{{end}}>secondary</option></select></label>
 </section>
 
 <section class="card"><h2>Interfaces found</h2>
@@ -139,62 +176,36 @@ const pageHTML = `
 {{end}}</section>
 
 <section class="card"><h2>WAN</h2>
-<label>NIC {{if .NICs}}<select name="wan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.WANMAC)}}</select>{{else}}<input name="wan_mac" value="{{.F.WANMAC}}" placeholder="aa:bb:cc:dd:ee:01" required size="18">{{end}}</label>
-<label class="staticonly">This node's address {{template "hf" (hf .P "wan_address" "wan_base" true)}}</label>
-<label>DNS servers <input name="wan_dns" value="{{range $i, $d := .F.WANDNS}}{{if $i}}, {{end}}{{$d}}{{end}}" placeholder="9.9.9.9, 149.112.112.112"></label>
-<details><summary>Redundant bond</summary><label>Second NIC (active-backup, optional) {{if .NICs}}<select name="wan_mac2"><option value="">none (one NIC)</option>{{template "nicopts" (nicArgs $.NICs .F.WANMAC2)}}</select>{{else}}<input name="wan_mac2" value="{{.F.WANMAC2}}" size="18">{{end}}</label></details>
+<label>NIC {{if .NICs}}<select name="{{$.Pfx}}wan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.WANMAC)}}</select>{{else}}<input name="{{$.Pfx}}wan_mac" value="{{.F.WANMAC}}" placeholder="aa:bb:cc:dd:ee:01" required size="18">{{end}}</label>
+<label class="staticonly">This node's address {{template "hf" (hfn $ "wan_address" "wan_base" true)}}</label>
+<label>DNS servers <input name="{{$.Pfx}}wan_dns" value="{{range $i, $d := .F.WANDNS}}{{if $i}}, {{end}}{{$d}}{{end}}" placeholder="9.9.9.9, 149.112.112.112"></label>
+<details><summary>Redundant bond</summary><label>Second NIC (active-backup, optional) {{if .NICs}}<select name="{{$.Pfx}}wan_mac2"><option value="">none (one NIC)</option>{{template "nicopts" (nicArgs $.NICs .F.WANMAC2)}}</select>{{else}}<input name="{{$.Pfx}}wan_mac2" value="{{.F.WANMAC2}}" size="18">{{end}}</label></details>
 </section>
 
 <section class="card"><h2>LAN</h2>
-<label>NIC {{if .NICs}}<select name="lan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.LANMAC)}}</select>{{else}}<input name="lan_mac" value="{{.F.LANMAC}}" placeholder="aa:bb:cc:dd:ee:02" required size="18">{{end}}</label>
-<label>This node's address {{template "hf" (hf .P "lan_address" "lan_base" true)}}</label>
-<label class="v6row v6lan">This node's IPv6 address {{template "hf" (hf .P "lan_v6_address" "lan_v6_prefix" true)}}</label>
+<label>NIC {{if .NICs}}<select name="{{$.Pfx}}lan_mac" required>{{template "nicopts" (nicArgs $.NICs .F.LANMAC)}}</select>{{else}}<input name="{{$.Pfx}}lan_mac" value="{{.F.LANMAC}}" placeholder="aa:bb:cc:dd:ee:02" required size="18">{{end}}</label>
+<label>This node's address {{template "hf" (hfn $ "lan_address" "lan_base" true)}}</label>
+<label class="v6row v6lan">This node's IPv6 address {{template "hf" (hfn $ "lan_v6_address" "lan_v6_prefix" true)}}</label>
 <details><summary>Redundant bond and VLAN</summary>
-<label>Second NIC (active-backup, optional) {{if .NICs}}<select name="lan_mac2"><option value="">none (one NIC)</option>{{template "nicopts" (nicArgs $.NICs .F.LANMAC2)}}</select>{{else}}<input name="lan_mac2" value="{{.F.LANMAC2}}" size="18">{{end}}</label>
-<label>VLAN id on the LAN trunk (0 = untagged) <input name="lan_vlan" value="{{.F.LANVLAN}}" size="4"></label></details>
+<label>Second NIC (active-backup, optional) {{if .NICs}}<select name="{{$.Pfx}}lan_mac2"><option value="">none (one NIC)</option>{{template "nicopts" (nicArgs $.NICs .F.LANMAC2)}}</select>{{else}}<input name="{{$.Pfx}}lan_mac2" value="{{.F.LANMAC2}}" size="18">{{end}}</label>
+<label>VLAN id on the LAN trunk (0 = untagged) <input name="{{$.Pfx}}lan_vlan" value="{{.F.LANVLAN}}" size="4"></label></details>
 </section>
 
 <section class="card haonly"><h2>HA link</h2>
-<label>NIC {{if .NICs}}<select name="ha_mac">{{template "nicopts" (nicArgs $.NICs .F.HAMAC)}}</select>{{else}}<input name="ha_mac" value="{{.F.HAMAC}}" placeholder="aa:bb:cc:dd:ee:03" size="18">{{end}}</label>
-<label>This node's address {{template "hf" (hf .P "ha_address" "ha_base" true)}}</label>
-<label>The other node's address {{template "hf" (hf .P "ha_peer" "ha_base" false)}}</label>
+<label>NIC {{if .NICs}}<select name="{{$.Pfx}}ha_mac">{{template "nicopts" (nicArgs $.NICs .F.HAMAC)}}</select>{{else}}<input name="{{$.Pfx}}ha_mac" value="{{.F.HAMAC}}" placeholder="aa:bb:cc:dd:ee:03" size="18">{{end}}</label>
+<label>This node's address {{template "hf" (hfn $ "ha_address" "ha_base" true)}}</label>
+{{if not $.Paired}}<label>The other node's address {{template "hf" (hfn $ "ha_peer" "ha_base" false)}}</label>{{end}}
 </section>
 
 {{range .Zones}}<section class="card zone{{if and (not .Z.Name) (not .Z.MAC) (not .Z.VLAN)}} off{{end}}" data-zone="{{.N}}"><h2>Zone {{.N}} <span class="mut">isolated by default</span></h2>
-<label>NIC {{if $.NICs}}<select name="zone{{.N}}_nic"><option value="">none</option>{{template "nicopts" (nicArgs $.NICs .Z.MAC)}}</select>{{else}}<input name="zone{{.N}}_nic" value="{{.Z.MAC}}" size="18">{{end}}</label>
-<label>VLAN id on the LAN trunk, instead of a NIC (0 = none) <input name="zone{{.N}}_vlan" value="{{if .Z.VLAN}}{{.Z.VLAN}}{{end}}" size="4"></label>
-<label>This node's address {{template "hf" (hf $.P (printf "zone%d_address" .N) (printf "zone%d_base" .N) true)}}</label>
-<label class="v6row">This node's IPv6 address {{template "hf" (hf $.P (printf "zone%d_v6_address" .N) (printf "zone%d_v6_prefix" .N) true)}}</label>
+<label>NIC {{if $.NICs}}<select name="{{$.Pfx}}zone{{.N}}_nic"><option value="">none</option>{{template "nicopts" (nicArgs $.NICs .Z.MAC)}}</select>{{else}}<input name="{{$.Pfx}}zone{{.N}}_nic" value="{{.Z.MAC}}" size="18">{{end}}</label>
+<label>VLAN id on the LAN trunk, instead of a NIC (0 = none) <input name="{{$.Pfx}}zone{{.N}}_vlan" value="{{if .Z.VLAN}}{{.Z.VLAN}}{{end}}" size="4"></label>
+<label>This node's address {{template "hf" (hfn $ (printf "zone%d_address" .N) (printf "zone%d_base" .N) true)}}</label>
+<label class="v6row">This node's IPv6 address {{template "hf" (hfn $ (printf "zone%d_v6_address" .N) (printf "zone%d_v6_prefix" .N) true)}}</label>
 </section>
 {{end}}
-</div>
 
-<section class="card shared haonly"><h2>VRRP and shared addresses <span class="mut">the same on both nodes</span></h2>
-<p class="mut">The VRRP password and the sync key are made by <code>dmzctl bootstrap</code>, not here.</p>
-<div class="row3">
-<label>VRRP id <input name="vrid" value="{{.F.VRID}}" size="4"></label>
-<label class="viponly">Shared WAN address {{template "hf" (hf .P "vip_wan" "wan_base" true)}}</label>
-<label>Shared LAN gateway {{template "hf" (hf .P "vip_lan" "lan_base" true)}}</label>
-<label class="v6row haonly">Shared LAN IPv6 gateway {{template "hf" (hf .P "vip_lan6" "lan_v6_prefix" true)}}</label>
-<label class="sharedonly">The other node's own LAN address {{template "hf" (hf .P "peer_lan" "lan_base" false)}}</label>
-<label class="sharedonly">Witness on the LAN, optional {{template "hf" (hf .P "witness" "lan_base" false)}}</label>
-</div></section>
-<div class="row"><button type="submit" class="p">Check the draft</button></div>
-</form>
-
-<aside id="draft" class="pv">
-{{if .Messages}}<section class="card bad"><h2>Not valid yet</h2><ul>{{range .Messages}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
-{{if .Valid}}<section class="card"><h2>Draft</h2>
-<pre>{{.YAML}}</pre>
-<form method="post" action="/save">
-{{range .Hidden}}<input type="hidden" name="{{.K}}" value="{{.V}}">
-{{end}}<button type="submit" class="p">Save gateway.yml</button>
-</form></section>
-{{else if not .Messages}}<section class="card"><h2>Draft</h2><p class="mut">The draft appears here when you check it.</p></section>{{end}}
-</aside>
-</div>
-<script src="/assets/form.js"></script>
-{{template "footw"}}{{end}}
+</div></section>{{end}}
 
 {{define "hf"}}<span class="hf"><span class="pre" data-pre-of="{{.Base}}">{{.Pre}}</span><input name="{{.Name}}_host" value="{{.Val}}" size="4" data-field="{{.Name}}"><span class="suf" data-len-of="{{.Base}}"{{if .CIDR}} data-cidr="1"{{end}}>{{if .CIDR}}{{.Len}}{{end}}</span></span>{{end}}
 
@@ -204,8 +215,35 @@ const pageHTML = `
 <section>
 <h2>Saved</h2>
 <p>The draft is at <code>{{.Saved}}</code>.</p>
+{{if .PeerSaved}}<p><b>{{.PeerName}}</b> took its own draft and saved it at <code>{{.PeerSaved}}</code> on that node. Its console offers the install; or run <code>sudo dmzd-webbs install {{.PeerSaved}}</code> there.</p>{{end}}
 <p>Back on the console, confirm whether to install it. Then close this page.</p>
-{{if ne .F.Topology "standalone"}}<p>This is one node of a pair. Write the same shared addresses on the other node (run this on it, with its own addresses), then pair the two with <code>dmzctl bootstrap</code> (docs/HA-SETUP.md).</p>{{end}}
+{{if and (ne .F.Topology "standalone") (not .PeerSaved)}}<p>This is one node of a pair. Write the same shared addresses on the other node (run this on it, with its own addresses), then pair the two with <code>dmzctl bootstrap</code> (docs/HA-SETUP.md).</p>{{end}}
+{{if .PeerSaved}}<p>Both files are written. Install each on its own node, then pair the two with <code>dmzctl bootstrap</code> (docs/HA-SETUP.md).</p>{{end}}
+</section>
+{{template "foot"}}{{end}}
+
+{{define "pair"}}{{template "head"}}
+<section>
+<h2>Find the other node</h2>
+{{if .Linked}}<p class="ok">Paired with <b>{{.Linked}}</b>. <a href="/">Go to the form.</a></p>{{end}}
+{{if .PairErr}}<p class="bad">Pairing is not available: {{.PairErr}}</p>
+{{else if .Off}}<p class="bad">Too many wrong codes were sent to this node: pairing is switched off until dmzd-webbs is started again. The form still works.</p>
+{{else}}
+<p>This node's pairing code, for the other node's admin to type: <code class="code">{{.Code}}</code> <span class="mut">(it works once; it is not the login code)</span></p>
+<p class="mut">Listening for the other node on {{range $i, $a := .Addrs}}{{if $i}}, {{end}}<code>{{$a}}</code>{{end}}. Nothing secret is announced on the link.</p>
+<form method="post" action="/pair/search"><button type="submit" class="p">Search for the other node</button></form>
+{{if .Msg}}<p class="bad">{{.Msg}}</p>{{end}}
+{{if .Found}}
+<form method="post" action="/pair/connect">
+{{range $i, $p := .Found}}<label class="peer"><input type="radio" name="peer" value="{{$i}}" {{if eq $i 0}}checked{{end}}> <b>{{$p.Name}}</b> <code>{{$p.Addr}}</code> <span class="mut">certificate {{$p.FP}}</span></label>
+{{end}}
+<label>The pairing code shown on that node's console <input name="code" autocomplete="off" autofocus required maxlength="16" size="12"></label>
+<p class="mut">Up to three wrong codes are allowed; then that node refuses this one for a while. Nothing here stops the server.</p>
+<button type="submit" class="p">Pair</button>
+</form>
+{{end}}
+{{end}}
+<p><a href="/">Back to the form</a></p>
 </section>
 {{template "foot"}}{{end}}
 `
@@ -283,6 +321,25 @@ details.plan > summary .mut { font-weight: 400; font-size: 12px; margin-left: 8p
 .js .zone.off { display: none; }
 .plant select { max-width: 8em; }
 label.inl { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+/* pair mode (R-WEB-22): this node blue, the peer amber, the shared values purple */
+:root { --a: #2557c7; --b: #c26a00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --a: #7fa6ff; --b: #ffb454; } }
+.nodes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+.nodes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.col { --c: var(--a); display: flex; flex-direction: column; gap: 12px; }
+.col.b { --c: var(--b); }
+.col .grid { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.nodes:not(.two) .col .grid { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.nodes.two .card { border-left: 4px solid var(--c); }
+.nodehead { padding: 6px 12px; border-radius: 8px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); display: flex; justify-content: space-between; gap: 8px; }
+.nodehead .mut { font-weight: 400; font-size: 12px; }
+.pairbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--both); border-radius: 10px; padding: 8px 14px; margin-bottom: 12px; font-size: 13px; }
+.paired .stdalone { display: none; }
+.ycap { font-size: 11px; font-weight: 700; margin: 0 0 2px; }
+.ycap.a { color: var(--a); } .ycap.b { color: var(--b); }
+pre.ya { border-left: 4px solid var(--a); } pre.yb { border-left: 4px solid var(--b); }
+label.peer { display: block; padding: 8px; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; color: var(--fg); font-size: 14px; }
+.code { font-size: 1.1rem; letter-spacing: .1em; }
 /* IPv6 (R-WEB-18): hidden when off; the per-row ticks only when choosing; the WAN's controls only for a standalone box */
 form:has(#v6mode option[value=off]:checked) .v6row { display: none; }
 form:not(:has(#v6mode option[value=choose]:checked)) .v6pick { display: none; }
