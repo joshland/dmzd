@@ -68,6 +68,8 @@ written first, as `tests/rig/suite_r2.py` (phase `BGP`), and the owner announces
 - B10 refusals and warnings: an inline password is an unknown key; HA together with `routing.ospf` is still refused.
 
 **Blocks, vip-ha pair (hosta + hostb + cli1): H2, "both nodes speak BGP always".**
+
+Written as phase `H` (`tests/rig/suite_h.py`, rig-suite.yml, `phases: H`; blocks H1 to H5; H6 and H7 and the shared-WAN pair are not written yet; first run pending).
 - H1 both nodes `Established` with `core`; the standby's routes carry the role penalty (AS-path prepend or MED, as chosen in the spec) and `core` prefers the MASTER's.
 - H2 next hop: with `next_hop: vip` both nodes announce the VIP and `lan` reaches `far1` whichever node `core` picked; with the node's own address as the next hop the penalty decides.
 - H3 **failover under traffic**: stop keepalived on the MASTER (and, in a second run, power the node off); a TCP stream `lan` -> `far1` and a ping run throughout; time to recovery is recorded, the standby's session is not reset (its uptime in `birdc` keeps counting), the role penalty moves to the other node within 5 s.

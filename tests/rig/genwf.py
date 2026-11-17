@@ -20,6 +20,7 @@ PHASES = [("A", ["hosta", "hostc", "cli1", "cli2", "cliw"], 210),
           ("L", ["hosta", "hostb", "cli1", "cliw"], 120),
           ("N", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 150),
           ("K", ["hosta", "hostb", "cli1", "cliw"], 60),
+          ("H", ["hosta", "hostb", "cli1", "cliw"], 200),      # internal BGP on the vip-ha pair (suite_h.py, Q-RTG-1 H2); before R and Z, which end with reboots
           ("R", ["hosta", "hostb", "cli1", "cliw"], 150),      # boot and fallback timing, NO reboot (suite_r.py; docs/TESTING.md "Boot and fallback timing")
           ("Z", ["hosta", "hostb", "cli1", "cliw"], 90)]       # cold boots: REBOOTS hostb (B1), then hosta (B2); the boot chain below; announce first (stage 4b)
 

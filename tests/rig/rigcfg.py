@@ -387,6 +387,20 @@ def bgp(node, macs, permitted=BGP_PERMITTED, default_originate=False, neighbor_a
     return cfg
 
 
+def bgp_ha(node, macs, permitted=BGP_PERMITTED, default_originate=False):
+    """The vip-ha pair of the BGP phase (H): rigcfg.ha with `routing.bgp` towards the fixture's core router on the LAN (.31 of 192.168.17.0/24). Both nodes speak BGP
+    (R-RTG-8: the standby is less preferred, its role file says so); each node's session uses its own LAN address as the source."""
+    cfg = ha(node, macs)
+    lan = cfg["lan"]["address"].split("/")[0]
+    core = ".".join(lan.split(".")[:3]) + ".31"
+    cfg["routing"] = {"router_id": lan,
+                      "bgp": {"enabled": True, "asn": BGP_ASN,
+                              "neighbors": [{"name": "core", "address": core, "asn": 65100, "source": cfg["lan"]["name"], "import": "bgp-in",
+                                             "redistribute": ["connected"], **({"default_originate": True} if default_originate else {})}]},
+                      "filters": [{"name": "bgp-in", "rules": [{"match": p, "action": "accept"} for p in permitted]}]}
+    return cfg
+
+
 def single(node, macs):
     """The single-node lane (DMZ_RIG_PROFILE=single, phase T): hostc with the management API open on the LAN (R-API-8: `api` in lan_to_local, the listener is
     `dmzd serve --listen 192.168.88.1:8443`) and lease names registered in DNS (S-8, R-DNSN-12)."""

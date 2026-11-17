@@ -102,3 +102,58 @@ class Documents(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import suite_h as H  # noqa: E402
+
+
+class PairJudges(unittest.TestCase):
+    ROUTES = """BIRD 3.4.0 ready.
+Table master4:
+10.200.1.0/24        unicast [hostb 12:00:05.000] (100) [AS65001i]
+	via 192.168.17.1 on bgpcore0
+	BGP.origin: IGP
+	BGP.as_path: 65001 65001 65001
+                     unicast [hosta 12:00:01.000] * (100) [AS65001i]
+	via 192.168.17.1 on bgpcore0
+	BGP.origin: IGP
+	BGP.as_path: 65001
+"""
+
+    def test_best_and_lengths(self):
+        self.assertEqual(H.best_path_peer(self.ROUTES), "hosta")
+        self.assertEqual(H.path_lengths(self.ROUTES), {"hostb": 3, "hosta": 1})
+        self.assertIsNone(H.best_path_peer(""))
+
+    def test_since_and_state(self):
+        txt = "Name       Proto      Table      State  Since         Info\ndmzbgp_core BGP        ---        up     12:00:01.000  Established\n"
+        self.assertEqual(H.protocol_since(txt), "12:00:01.000")
+        self.assertEqual(H.protocol_state_of(txt), "Established")
+
+    def test_longest_gap(self):
+        recs = [(0.0, True), (0.25, True), (0.5, None), (0.75, None), (4.0, True), (4.25, True)]
+        self.assertAlmostEqual(H.longest_gap(recs), 3.75)
+        self.assertEqual(H.longest_gap([(0.0, True), (0.25, True)]), 0.25)
+        self.assertEqual(H.longest_gap([]), 0.0)
+
+    def test_role_standby(self):
+        self.assertTrue(H.role_standby("define DMZ_STANDBY = true;\n"))
+        self.assertFalse(H.role_standby("define DMZ_STANDBY = false;"))
+        self.assertIsNone(H.role_standby(""))
+
+    def test_wiring(self):
+        self.assertEqual([b.name for b in H.blocks()], ["apply", "sessions", "traffic", "failover", "failback", "final"])
+        self.assertIn("H", suite.PHASE_NODES)
+        self.assertIn("H", [p for p, _, _ in genwf.PHASES])
+        self.assertIs(suite.load_phase("H"), H)
+        for b in H.blocks():
+            for node in b.funcs:
+                self.assertIn(node, suite.PHASE_NODES["H"], b.name)
+
+    def test_pair_documents(self):
+        for node, addr in (("hosta", "192.168.17.2/24"), ("hostb", "192.168.17.3/24")):
+            cfg = rigcfg.bgp_ha(node, {"ens18": "02:00:00:00:00:01", "ens19": "02:00:00:00:00:02", "ens20": "02:00:00:00:00:03"})
+            self.assertEqual(cfg["lan"]["address"], addr)
+            self.assertTrue(cfg["ha"]["enabled"])
+            self.assertEqual(cfg["routing"]["bgp"]["neighbors"][0]["address"], H.CORE_IP)
+            self.assertEqual(cfg["routing"]["router_id"], addr.split("/")[0])

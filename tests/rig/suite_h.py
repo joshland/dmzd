@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Phase H: internal BGP on the vip-ha pair (rig-suite.yml, `phases: H`), ids `H.<id>`. WRITTEN, FIRST RUN PENDING.
+
+Q-RTG-1 H2 (owner, 2026-11-16: "H2 seems best - mark it up for intense rig work"; "use the cli1, cli2 and sa-cli nodes with remote netns"): both nodes speak BGP all
+the time, the standby's routes carry the role penalty (AS-path prepend, R-RTG-8) and the next hop is the LAN VIP, so a role change moves the traffic with the VIP and
+no session is reset. docs/design/bird-routing.md "The BGP rig plan", blocks H1 to H5 (H6 split brain and H7 config sync need more of the rig and come after).
+
+    hosta, hostb   the pair (rigcfg.bgp_ha): `routing.bgp` with one neighbor, `core`, on the LAN
+    cli1           the LAN client in netns `lan` (phase B's fixture) and, by tests/rig/bgpfix.py, the remote networks: netns `bgpcore` (a macvlan of the LAN NIC, BIRD, AS 65100,
+                   192.168.17.31, a session with each node) with `bgpfar1`, `bgpfar2` behind it (10.200.1.10, 10.200.2.10, a TCP echo on 7007)
+    cliw           the coordinator (changes nothing)
+
+    H1  both nodes Established with the core; the core's best path to a far network is the MASTER's, the standby's path is longer by the prepend (BIRD on the core)
+    H2  the next hop is the VIP: the far networks are reached from the LAN client through the VIP whichever node the core picked (ping and TCP echo)
+    H3  FAILOVER UNDER TRAFFIC: a TCP echo to far1 runs every 250 ms from the LAN client; keepalived stops on the MASTER; the longest gap is recorded and bounded
+        (VRRP's own time plus slack, R-HA-4), hostb becomes MASTER, the core prefers hostb's path, and NO session of either node was reset (BIRD's `Since` is unchanged)
+    H4  failback: keepalived starts again on hosta, it preempts, the traffic gap is bounded again, the paths swap back, still no session reset
+    H5  `birdc configure` on a role change does not drop a session (a role file, not a restart): the same `Since` and the role file's `DMZ_STANDBY` follows the role
+
+The failover blocks hand over through the coordinator's key-value store (W.kv_put and kv_get): cli1 starts the probe, hosta acts, hostb confirms it is MASTER.
+"""
+import json
+import os
+import re
+import time
+
+import bgpfix as F
+import dhcpc
+import rigcfg
+import suite_b as B
+import suite_w as W
+import suitelib as L
+from suitelib import Block
+
+PARTNERS = {"hosta": "cli1", "hostb": "cli1", "cli1": "hosta"}
+NS = L.NETNS
+NIC = "ens19"
+LAN_NET = "192.168.17.0/24"
+VIP = "192.168.17.1"
+CORE_IP = F.core_address(LAN_NET)
+CORE_CTL = "/run/bgpcore.ctl"
+PROTO = "dmzbgp_core"
+ECHO_PORT = 7007
+ESTABLISH_S = 45
+GAP_LIMIT_S = 15.0            # R-HA-4: VRRP detects a stopped master in about 3.6 s; the probe interval, ARP and the TCP connect add the rest (derived, generous)
+ROLE_FILE = "/etc/bird/dmz-role.conf"
+PEERS = {"hosta": "192.168.17.2", "hostb": "192.168.17.3"}
+PROBE_S = 0.25
+
+
+# ------------------------------------------------------------------ pure judges (tests/test_rig_bgp_suite.py)
+def protocol_since(text, name=PROTO):
+    """`birdc show protocols` -> the Since column of protocol `name`, None when it is not listed."""
+    for ln in (text or "").splitlines():
+        p = ln.split()
+        if len(p) >= 6 and p[0] == name and p[1] == "BGP":
+            return p[4]
+    return None
+
+
+def best_path_peer(text):
+    """`birdc show route ... all` on the core -> the name of the protocol that carries the best route (the line starting with `*` or the `[proto ...` of the first
+    entry): BIRD prints `10.200.1.0/24 unicast [hosta 12:00:01] * (100) [AS65001i]`; the entry with the `*` is the best."""
+    best = None
+    for ln in (text or "").splitlines():
+        m = re.search(r"\[(\w+) [\d:.]+\] \*", ln)
+        if m:
+            best = m.group(1)
+            break
+    return best
+
+
+def path_lengths(text):
+    """`birdc show route ... all` on the core -> {protocol: number of ASes in its BGP.as_path} for each path shown."""
+    out, cur = {}, None
+    for ln in (text or "").splitlines():
+        m = re.search(r"\[(\w+) [\d:.]+\]", ln)
+        if m:
+            cur = m.group(1)
+        m = re.search(r"BGP\.as_path:\s*([\d ]*)", ln)
+        if m and cur:
+            out[cur] = len(m.group(1).split())
+    return out
+
+
+def longest_gap(records):
+    """[(monotonic time, value or None)] -> the longest stretch (s) between two successful samples (a failed sample is a gap), 0.0 when nothing failed."""
+    worst, last_ok = 0.0, None
+    for t0, v in records:
+        if v is None:
+            continue
+        if last_ok is not None:
+            worst = max(worst, t0 - last_ok)
+        last_ok = t0
+    return worst
+
+
+def role_standby(text):
+    """The role file's `define DMZ_STANDBY = true|false;` -> True, False or None."""
+    m = re.search(r"define\s+DMZ_STANDBY\s*=\s*(true|false)\s*;", text or "")
+    return None if not m else m.group(1) == "true"
+
+
+def wait_until(fn, limit, step=1.0):
+    t0 = time.time()
+    while True:
+        v = fn()
+        if v:
+            return v, time.time() - t0
+        if time.time() - t0 >= limit:
+            return False, time.time() - t0
+        time.sleep(step)
+
+
+# ------------------------------------------------------------------ pair side
+def birdc(cmd):
+    return L.sh(f"birdc {cmd}", timeout=20)[1]
+
+
+def my_state():
+    return protocol_state_of(birdc("show protocols"))
+
+
+def protocol_state_of(text):
+    for ln in (text or "").splitlines():
+        p = ln.split()
+        if len(p) >= 6 and p[0] == PROTO and p[1] == "BGP":
+            return p[5]
+    return None
+
+
+def since():
+    return protocol_since(birdc("show protocols"))
+
+
+def diag(ctx, label):
+    L.diag_private(ctx.t, f"h.diag.{label}.{ctx.node}", ["birdc show protocols all", "birdc show route all", "cat /etc/bird/dmz-role.conf", "ip route show",
+                                                          "nft list chain inet dmz input | head -n 60", "journalctl -u bird --no-pager -n 60"])
+
+
+def h_apply(ctx):
+    t = ctx.t
+    d = ctx.dut = L.DUT(ctx.node, t)
+    if not d.prepare():
+        ctx.broken = True
+        return
+    os.makedirs("/etc/dmz/ha", mode=0o700, exist_ok=True)
+    with open("/etc/dmz/ha/vrrp.secret", "w") as fh:
+        fh.write(B.SECRET + "\n")
+    os.chmod("/etc/dmz/ha/vrrp.secret", 0o600)
+    with open(rigcfg.SYNC_KEY_FILE, "w") as fh:
+        fh.write(rigcfg.SYNC_KEY + "\n")
+    os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
+    macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", "ens20")}
+    ctx.data["macs"] = macs
+    rc, _ = d.apply(rigcfg.bgp_ha(ctx.node, macs), "apply")
+    if rc:
+        ctx.broken = True
+        return
+    if not L.pair_now(ctx, d):
+        t.rec("H.pair", "FAIL", f"{ctx.node}: the pair did not pin or the apply after it failed")
+        ctx.broken = True
+        return
+    rc, out, dt = d.ansible()
+    m = re.search(r"changed=(\d+)", out)
+    t.rec("H.idempotent", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
+
+
+def w_prep(ctx):
+    ctx.t.run("svc.cliw", lambda: (L.http_json(L.COORD_HOST, 8081) is not None, "cliw services answer"))
+
+
+# ------------------------------------------------------------------ client side
+def core_birdc(cmd):
+    return L.sh(f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} {cmd}")[1]
+
+
+def c_fixture(ctx):
+    t = ctx.t
+    c = ctx.cli = L.Client(ctx.node, t)
+    t.run("client.ns", c.setup_ns)
+    lease, secs = L.lease_retry(NIC, rigcfg.RESERVED_MAC, hostname=rigcfg.CLIENT_NAME, ns=NS)
+    c.lease = lease
+    c.configure(lease)
+    ctx.data["lease"] = lease
+    t.rec("H.lease", "PASS" if lease.router == [VIP] else "FAIL", f"the LAN client got {lease.ip}, router {lease.router} (the VIP {VIP}) after {secs:.0f} s")
+    if not L.sh("command -v bird")[1].strip():
+        rc, out = L.sh("pacman -S --needed --noconfirm bird", timeout=300)
+        if rc:
+            t.rec("fixture.bird", "ERROR", f"bird is not installed on cli1 and pacman failed: {out[-160:]}")
+            ctx.broken = True
+            return
+    for cmd in F.setup_commands(NIC, LAN_NET, 24, VIP, parent_ns=NS):
+        rc, out = L.sh(cmd)
+        if rc:
+            t.rec("fixture.build", "ERROR", f"{cmd}: {out[-160:]}")
+            ctx.broken = True
+            return
+    L.sh(F.client_route_command(lease.ip, VIP))
+    conf = F.core_conf(CORE_IP, [("hosta", PEERS["hosta"], rigcfg.BGP_ASN), ("hostb", PEERS["hostb"], rigcfg.BGP_ASN)], log="stderr all")
+    with open("/etc/bgpcore.conf", "w") as fh:
+        fh.write(conf)
+    L.sh(f"rm -f {CORE_CTL}")
+    ok, out = L.systemd_run("rig-bgp-core", f"bird -f -c /etc/bgpcore.conf -s {CORE_CTL}", ns=F.CORE_NS, restart=True)
+    t.rec("fixture.core", "PASS" if ok else "ERROR", f"BIRD in {F.CORE_NS}: {out[-120:]}")
+    for name, (ns, net, host, gw) in F.FAR.items():
+        with open(f"/etc/bgp-echo-{name}.py", "w") as fh:
+            fh.write("import socketserver as s\nclass H(s.BaseRequestHandler):\n    def handle(self):\n        self.request.sendall(self.request.recv(4096))\n"
+                     f"s.ThreadingTCPServer.allow_reuse_address = True\ns.ThreadingTCPServer(('0.0.0.0', {ECHO_PORT}), H).serve_forever()\n")
+        ok, out = L.systemd_run(f"rig-bgp-echo-{name}", f"python3 /etc/bgp-echo-{name}.py", ns=ns, restart=True)
+        t.rec(f"fixture.echo.{name}", "PASS" if ok else "FAIL", f"TCP echo on {host}:{ECHO_PORT} in {ns}")
+
+
+def echo_ok(dst):
+    py = ("import socket;s=socket.create_connection((%r,%d),timeout=1.5);s.sendall(b'bgp-rig');d=s.recv(64);print('OK' if d==b'bgp-rig' else 'BAD')" % (dst, ECHO_PORT))
+    return "OK" in L.sh(f"python3 -c \"{py}\"", ns=NS, timeout=10)[1]
+
+
+def ping_ok(dst, n=3):
+    return L.ping_stats(dst, n, ns=NS)[1] == n
+
+
+# ------------------------------------------------------------------ H1, H2
+def d_sessions(ctx):
+    t = ctx.t
+    ok, secs = wait_until(lambda: my_state() == "Established", ESTABLISH_S)
+    t.rec("H1.session", "PASS" if ok else "FAIL", f"{ctx.node}'s session {PROTO} is Established {secs:.0f} s after the apply: {my_state()}")
+    if not ok:
+        diag(ctx, "h1")
+        ctx.broken = True
+        return
+    ctx.data["since0"] = since()
+    rf = open(ROLE_FILE).read() if os.path.exists(ROLE_FILE) else ""
+    want = ctx.node == "hostb"
+    t.rec("H1.role-file", "PASS" if role_standby(rf) == want else "FAIL", f"{ROLE_FILE} says DMZ_STANDBY={role_standby(rf)} on {ctx.node} (want {want})")
+    W.kv_put(ctx, f"h.since0.{ctx.node}", ctx.data["since0"])
+
+
+def c_paths(ctx):
+    t = ctx.t
+    ok, secs = wait_until(lambda: all(F.parse_protocols(core_birdc("show protocols")).get(n) == "Established" for n in ("hosta", "hostb")), ESTABLISH_S)
+    t.rec("H1.core", "PASS" if ok else "FAIL", f"the core has both sessions Established ({secs:.0f} s): {F.parse_protocols(core_birdc('show protocols'))}")
+    ok, _ = wait_until(lambda: len(path_lengths(core_birdc(f"show route {F.PERMITTED[0]} all"))) >= 2, 30)
+    routes = core_birdc(f"show route {F.PERMITTED[0]} all")
+    lens, best = path_lengths(routes), best_path_peer(routes)
+    t.rec("H1.best", "PASS" if best == "hosta" else "FAIL", f"the core's best path to {F.PERMITTED[0]} is {best} (the MASTER, hosta)")
+    t.rec("H1.prepend", "PASS" if lens.get("hostb", 0) > lens.get("hosta", 99) else "FAIL", f"AS-path lengths {lens}: the standby's is longer (R-RTG-8)")
+    if not (best == "hosta" and ok):
+        L.diag_private(t, "h.diag.core", [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show protocols all", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route all"])
+
+
+def c_traffic(ctx):
+    t = ctx.t
+    for name, (ns, net, host, gw) in F.FAR.items():
+        t.run(f"H2.ping.{name}", lambda h=host: (ping_ok(h), f"ping {h} from the LAN client through the VIP, the MASTER and the core"))
+        t.run(f"H2.echo.{name}", lambda h=host: (echo_ok(h), f"TCP echo to {h}:{ECHO_PORT}"))
+    j = L.sh(f"ip route show {F.PERMITTED[0]}", ns=F.CORE_NS)[1]
+    t.rec("H2.next-hop", "PASS" if f"via {VIP}" in j else "FAIL", f"the core's kernel route to {F.PERMITTED[0]} has the VIP as its next hop (not a node address): {j.strip()}")
+
+
+# ------------------------------------------------------------------ H3 and H4: the role swap under traffic
+def probe_start(ctx):
+    pr = L.Prober(lambda: True if echo_ok(F.FAR["far1"][2]) else None, interval=PROBE_S)
+    pr.start()
+    ctx.data["prober"] = pr
+
+
+def probe_stop(ctx, tid, limit=GAP_LIMIT_S):
+    pr = ctx.data.pop("prober")
+    pr.stop()
+    time.sleep(1)
+    gap = longest_gap(pr.records)
+    n_ok = len(pr.values())
+    ctx.t.rec(tid, "PASS" if n_ok > 20 and gap <= limit else "FAIL", f"TCP echo to far1 every {PROBE_S} s: longest gap {gap:.1f} s (limit {limit}), {n_ok} answers in {len(pr.records)} samples")
+
+
+def c_failover(ctx):
+    t = ctx.t
+    probe_start(ctx)
+    time.sleep(5)
+    W.kv_put(ctx, "h.probe.on", "1")
+    W.kv_get(ctx, "h.stopped", 120)
+    W.kv_get(ctx, "h.master.b", 120)
+    time.sleep(12)                      # the role file, the route preference and the traffic settle
+    probe_stop(ctx, "H3.gap")
+    routes = core_birdc(f"show route {F.PERMITTED[0]} all")
+    best = best_path_peer(routes)
+    t.rec("H3.core-prefers-b", "PASS" if best == "hostb" else "FAIL", f"after the failover the core's best path is {best} (hostb is the MASTER now): {path_lengths(routes)}")
+    t.run("H3.reach", lambda: (echo_ok(F.FAR["far2"][2]), "far2 reachable through the new MASTER"))
+
+
+def d_failover(ctx):
+    t = ctx.t
+    if ctx.node == "hosta":
+        W.kv_get(ctx, "h.probe.on", 120)
+        L.sh("systemctl stop keepalived")
+        t.rec("H3.stopped", "PASS", "keepalived stopped on the MASTER (hosta)")
+        W.kv_put(ctx, "h.stopped", "1")
+        time.sleep(25)
+    else:
+        W.kv_get(ctx, "h.stopped", 120)
+        st = B.wait_state(ctx.dut, "MASTER", 45)
+        t.rec("H3.master", "PASS" if st == "MASTER" else "FAIL", f"hostb became {st} after keepalived stopped on hosta")
+        W.kv_put(ctx, "h.master.b", "1")
+        ok, secs = wait_until(lambda: role_standby(open(ROLE_FILE).read()) is False, 30)
+        t.rec("H5.role-follows", "PASS" if ok else "FAIL", f"hostb's role file says DMZ_STANDBY=false {secs:.0f} s after it became MASTER")
+        time.sleep(15)
+    t.rec("H5.no-reset", "PASS" if since() == ctx.data.get("since0") and my_state() == "Established" else "FAIL",
+          f"{ctx.node}'s session was not reset by the role change: Since {ctx.data.get('since0')} -> {since()}, state {my_state()}")
+
+
+def c_failback(ctx):
+    t = ctx.t
+    probe_start(ctx)
+    time.sleep(5)
+    W.kv_put(ctx, "h.fb.on", "1")
+    W.kv_get(ctx, "h.master.a", 150)
+    time.sleep(12)
+    probe_stop(ctx, "H4.gap")
+    routes = core_birdc(f"show route {F.PERMITTED[0]} all")
+    best = best_path_peer(routes)
+    t.rec("H4.core-prefers-a", "PASS" if best == "hosta" else "FAIL", f"after the failback the core's best path is {best}: {path_lengths(routes)}")
+    sess = F.parse_protocols(core_birdc("show protocols"))
+    t.rec("H4.core-sessions", "PASS" if sess.get("hosta") == "Established" and sess.get("hostb") == "Established" else "FAIL", f"the core's sessions after the failback: {sess}")
+
+
+def d_failback(ctx):
+    t = ctx.t
+    if ctx.node == "hosta":
+        W.kv_get(ctx, "h.fb.on", 120)
+        L.sh("systemctl start keepalived")
+        st = B.wait_state(ctx.dut, "MASTER", 90)
+        t.rec("H4.master", "PASS" if st == "MASTER" else "FAIL", f"hosta is {st} again (preempt)")
+        W.kv_put(ctx, "h.master.a", "1")
+        ok, secs = wait_until(lambda: role_standby(open(ROLE_FILE).read()) is False, 30)
+        t.rec("H4.role-file", "PASS" if ok else "FAIL", f"hosta's role file says DMZ_STANDBY=false {secs:.0f} s after it preempted")
+        time.sleep(15)
+    else:
+        W.kv_get(ctx, "h.master.a", 150)
+        ok, secs = wait_until(lambda: role_standby(open(ROLE_FILE).read()) is True, 30)
+        t.rec("H4.role-file", "PASS" if ok else "FAIL", f"hostb's role file says DMZ_STANDBY=true again {secs:.0f} s after hosta preempted")
+        time.sleep(15)
+    t.rec("H4.no-reset", "PASS" if since() == ctx.data.get("since0") and my_state() == "Established" else "FAIL",
+          f"{ctx.node}'s session survived the failback: Since {ctx.data.get('since0')} -> {since()}, state {my_state()}")
+
+
+def h_end(ctx):
+    L.sh("systemctl start keepalived")
+
+
+def blocks():
+    return [Block("apply", {"hosta": h_apply, "hostb": h_apply, "cli1": c_fixture, "cliw": w_prep}, timeout=2400),
+            Block("sessions", {"hosta": d_sessions, "hostb": d_sessions, "cli1": c_paths}, timeout=400),
+            Block("traffic", {"cli1": c_traffic}, timeout=300),
+            Block("failover", {"hosta": d_failover, "hostb": d_failover, "cli1": c_failover}, timeout=600),
+            Block("failback", {"hosta": d_failback, "hostb": d_failback, "cli1": c_failback}, timeout=600),
+            Block("final", {"hosta": h_end, "hostb": h_end}, timeout=120)]
+
+
+def cleanup(node, t):
+    """The DUTs roll back; cli1 removes the fixture and gives ens19 back; cliw changed nothing."""
+    if node in ("hosta", "hostb"):
+        L.sh("systemctl start keepalived 2>/dev/null")
+        if os.path.exists(L.ROLLBACK):
+            L.DUT(node, t).rollback()
+        else:
+            t.skip("cleanup", "no rollback script: nothing was applied")
+    elif node == "cli1":
+        for u in ("rig-bgp-core", "rig-bgp-echo-far1", "rig-bgp-echo-far2"):
+            L.sh(f"systemctl stop {u}.service 2>/dev/null")
+        for cmd in F.teardown_commands():
+            L.sh(cmd)
+        c = L.Client(node, t)
+        c.teardown_ns()
+        t.run("cleanup.restored", c.restored)
+    else:
+        t.skip("cleanup", "cliw changed nothing")
+    return t.done()
