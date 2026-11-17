@@ -99,6 +99,7 @@ between the nodes over the admin overlay; addresses, MACs and roles stay local, 
 | `vip` equal to the node's own address, or on another network | validation: "same network and prefix as …, not equal to it" |
 | the secondary applied before it had the secret | the apply refuses: "HA secret file … is missing" |
 | HA with a DHCP WAN and no `ha.wan.shared` | validation: "HA needs a static WAN address (or wan.mode 'bird'; or ha.wan.shared: true …)" |
+| a DHCP relay (`dhcp-helper`, a router's helper address) pointed at the VIP | no lease is ever offered, and Kea logs nothing: its raw sockets see the packet before the firewall and only answer a packet sent to a node's own address. `dmzctl validate` warns when a zone with `relay_subnets` is on an HA pair; see "DHCP relays" below |
 
 ## Checking the pair: dmzctl doctor
 
@@ -137,3 +138,7 @@ reservations), `domain`, `dns` (including `register_leases` and `advertise_peer`
 
 Schema v2, per zone, off by default: `dns: {enabled: true, advertise_peer: true}` with `ha.peer_lan` set to the other node's own LAN address (on a pair without the shared WAN
 too). Kea's DHCP option 6 is then the VIP, followed by both real LAN addresses in address order, the same list on both nodes. See docs/design/dns-names.md.
+
+## DHCP relays (`relay_subnets`) on a pair (R-DHCP-10, Q-DHCP-4)
+
+Point every relay at **both nodes' own LAN addresses**, never at the VIP. For `dhcp-helper` that is two `-s` options (`-s 10.20.0.2 -s 10.20.0.3`); for a router's helper address, add both addresses. Kea keeps raw sockets (it must, to answer clients that have no address yet), and a raw socket sees a packet before the firewall, so a relayed packet sent to the VIP is never answered and nothing redirects it. Both nodes answer a relayed request; the hot-standby hook decides which one hands out the lease, so the client gets one offer. A relay that can name only one server is given one node's address and loses DHCP for its subnets while that node is down: use a relay that can name two. The config cannot see the relay's setting, so `dmzctl validate` only reminds you (a warning, never an error).

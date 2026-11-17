@@ -360,5 +360,10 @@ func Warnings(m *model.Model) []string {
 			out = append(out, fmt.Sprintf("ha.wan.underlay_address %s puts an address on the physical WAN NIC %s: that is a second identity (MAC and IP) towards the ISP, which breaks the one-MAC rule of a shared WAN port; use it in a lab or for management only", m.Ha.Shared.UnderlayAddr, m.Ha.Shared.Underlay))
 		}
 	}
+	for _, l := range m.Lans { // R-DHCP-10, Q-DHCP-4: the relay's target is outside the document, so the config can only say it once
+		if m.Ha != nil && l.Dhcp.Enabled && has(svc(l), "dhcp") && len(l.Dhcp.RelaySubnets) > 0 {
+			out = append(out, fmt.Sprintf("zone '%s': dhcp relay_subnets on an HA pair: point each relay at both nodes' own addresses, never at the VIP (Kea's raw sockets never see a packet sent to the VIP, R-DHCP-10)", l.Zone))
+		}
+	}
 	return out
 }

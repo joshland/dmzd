@@ -132,6 +132,34 @@ func TestWarnings_RVAL13(t *testing.T) {
 	if got := Warnings(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("ha: %q", got)
 	}
+	// relay subnets on an HA pair (Q-DHCP-4): the relay must name the nodes, not the VIP; no such warning without HA or without relay subnets
+	rel := valDoc(t, "gateway-ha-shared-wan.yml")
+	valSub(rel, "lan", "dhcp").Set("relay_subnets", []any{func() *config.Map {
+		e := config.NewMap()
+		e.Set("subnet", "10.200.1.0/24")
+		e.Set("range", "10.200.1.10 - 10.200.1.250")
+		e.Set("via", "10.20.0.9")
+		return e
+	}()})
+	m, err = model.Resolve(rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wRelay := "zone 'lan0': dhcp relay_subnets on an HA pair: point each relay at both nodes' own addresses, never at the VIP (Kea's raw sockets never see a packet sent to the VIP, R-DHCP-10)"
+	if got := Warnings(m); len(got) != 2 || got[0] != wHA || got[1] != wRelay {
+		t.Errorf("ha with relay_subnets: %q", got)
+	}
+	soloDoc, err := config.Load(filepath.Join("..", "render", "testdata", "relay-subnets", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	solo := soloDoc.(*config.Map)
+	if m, err = model.Resolve(solo); err != nil {
+		t.Fatal(err)
+	}
+	if got := Warnings(m); len(got) != 0 {
+		t.Errorf("a standalone box with relay_subnets has no relay warning: %q", got)
+	}
 }
 
 // TestValidateCommand_RVAL11: `dmzctl validate FILE` output and exit codes: unreadable and invalid YAML on stderr (exit 1), the problem list

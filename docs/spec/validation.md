@@ -739,6 +739,7 @@ pair's rule (the last rule for a pair wins) or `between_zones`.
 | `ssh` in `firewall.wan_to_local` | `firewall.wan_to_local has ssh: reachable from the internet; new connections are rate limited per source, but nothing here hardens sshd (key-only login is yours to set)` |
 | HA on | `ha: the HA link <ha device> must be a direct cable or a VLAN used by nothing else; the peer is trusted for vrrp, conntrackd, the Kea HA API and ssh only` |
 | HA with `ha.wan.shared` and `underlay_address` | `ha.wan.underlay_address <a/len> puts an address on the physical WAN NIC <underlay>: that is a second identity (MAC and IP) towards the ISP, which breaks the one-MAC rule of a shared WAN port; use it in a lab or for management only` |
+| per zone (in order, after the HA rows): HA on, Kea serves the zone and it has `dhcp.relay_subnets` | `zone '<z>': dhcp relay_subnets on an HA pair: point each relay at both nodes' own addresses, never at the VIP (Kea's raw sockets never see a packet sent to the VIP, R-DHCP-10)` (Q-DHCP-4; test `TestWarnings_RVAL13`) |
 
 **R-VAL-14** (built) Other callers print the same list: commands that need a valid config (status, explain, ...) fail with `dmzctl: <path> is invalid:` and one
 `  - <error>` line per error (exit 1); commands that edit `gateway.yml` validate the result first and refuse with stderr `change rejected, config would be
