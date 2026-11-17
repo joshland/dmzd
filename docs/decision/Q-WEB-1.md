@@ -55,5 +55,5 @@ What it means:
 ## Actions
 
 - [x] Spec: R-WEB-19 to R-WEB-24 and the contract `docs/contracts/webbs-pairing.md`.
-- [x] Built: the pairing channel, the console dialog, the page (1.41.0). Not yet run between two machines.
+- [x] Built: the pairing channel, the console dialog, the page (merged in 1.40.19). Not yet run between two machines.
 - [ ] Later: the secrets over the pairing channel.
