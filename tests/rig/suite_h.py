@@ -64,7 +64,7 @@ def best_path_peer(text):
     entry): BIRD prints `10.200.1.0/24 unicast [hosta 12:00:01] * (100) [AS65001i]`; the entry with the `*` is the best."""
     best = None
     for ln in (text or "").splitlines():
-        m = re.search(r"\[(\w+) [\d:.]+\] \*", ln)
+        m = re.search(r"\[(\w+) [\d:.]+(?: from [\d.]+)?\] \*", ln)
         if m:
             best = m.group(1)
             break
@@ -75,7 +75,7 @@ def path_lengths(text):
     """`birdc show route ... all` on the core -> {protocol: number of ASes in its BGP.as_path} for each path shown."""
     out, cur = {}, None
     for ln in (text or "").splitlines():
-        m = re.search(r"\[(\w+) [\d:.]+\]", ln)
+        m = re.search(r"\[(\w+) [\d:.]+(?: from [\d.]+)?\]", ln)
         if m:
             cur = m.group(1)
         m = re.search(r"BGP\.as_path:\s*([\d ]*)", ln)

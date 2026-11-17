@@ -115,11 +115,11 @@ import suite_h as H  # noqa: E402
 class PairJudges(unittest.TestCase):
     ROUTES = """BIRD 3.4.0 ready.
 Table master4:
-10.200.1.0/24        unicast [hostb 12:00:05.000] (100) [AS65001i]
+10.200.1.0/24        unicast [hostb 12:00:05.000 from 192.168.17.3] (100) [AS65001i]
 	via 192.168.17.1 on bgpcore0
 	BGP.origin: IGP
 	BGP.as_path: 65001 65001 65001
-                     unicast [hosta 12:00:01.000] * (100) [AS65001i]
+                     unicast [hosta 12:00:01.000 from 192.168.17.2] * (100) [AS65001i]
 	via 192.168.17.1 on bgpcore0
 	BGP.origin: IGP
 	BGP.as_path: 65001
