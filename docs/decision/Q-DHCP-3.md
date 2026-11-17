@@ -121,3 +121,9 @@ Open for the build: that a standby with no VIP simply never sees traffic for it;
 - [ ] Spec: dhcp.md (`interfaces-config`, R-DHCP-10 relay target), ha.md R-HA-14, network.md sysctl table, config.md (the address key), security.md R-SEC-17 if A.
 - [ ] Code and goldens by the golden-change rules (test first, `make golden-update`, GOLDEN-CHANGES.md, DEVIATIONS.md).
 - [ ] Rig: K9 pointed at the VIP; a role change with Kea bound to the VIP.
+
+## Update 2026-11-16 (owner)
+
+- **K2 is superseded and will not be built:** [Q-DHCP-4](Q-DHCP-4.md) (owner: "Use 3 - we must answer consistently.  We'll just let peopel know that's required"): Kea keeps raw sockets, relays point at each node's own address.
+- **`ip_nonlocal_bind` stays** (owner: "Keep ip_nonlocal_binds, we will eventually use that"), so the sysctl decision of option A stands.
+- **Kea lease duplicates (report-17):** owner's view is that this is a real Kea issue, seen elsewhere, with dhcp helpers; see bug_reports/report-17.md.

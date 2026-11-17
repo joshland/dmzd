@@ -12,7 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
-| 2026-11-16 | [Q-MIG-3](decision/Q-MIG-3.md) | Migrating a pfSense config, and posting an OPNsense or pfSense config into webbs | Not decided: pfSense (A: out for now, B: same migrator, C: both with a fixture); upload (i: in the page, memory only; ii: CLI only; iii: both, recommended); needs a pfSense export from the owner |
+| 2026-11-16 | [Q-MIG-3](decision/Q-MIG-3.md) | Migrating a pfSense config, and posting an OPNsense or pfSense config into webbs | Not decided: pfSense (A: out for now, B: same migrator, C: both with a fixture); upload **decided** (owner 2026-11-16: the CLI migrator stays as is, webbs never sends the file to the server, WebAssembly in the browser, R-WEB-16); open: pfSense scope (A: out for now, B: same migrator, C: both with a fixture), needs a pfSense export from the owner |
 
 ## Work lists that are not decisions
 
