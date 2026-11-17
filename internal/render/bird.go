@@ -185,7 +185,8 @@ func birdNativeConf(m *model.Model) string {
 // configuration (a reload keeps every session). The write is atomic.
 const birdGateRole = `STANDBY=true; [ "$STATE" = MASTER ] && STANDBY=false
 printf 'define DMZ_STANDBY = %s;\n' "$STANDBY" > ` + birdRole + `.new && mv ` + birdRole + `.new ` + birdRole + `
-birdc configure >/dev/null 2>&1 || true
+logger -t dmz-bird-gate "role file: DMZ_STANDBY=$STANDBY (VRRP state $STATE)"
+birdc configure 2>&1 | logger -t dmz-bird-gate
 `
 
 const birdGate = `#!/bin/sh
