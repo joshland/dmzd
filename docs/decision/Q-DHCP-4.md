@@ -32,6 +32,18 @@ Why: Kea's raw socket is an `AF_PACKET` socket, which sees the frame before netf
 
 A second finding, **not conclusive** (one toy client in a namespace): with `dhcp-socket-type: udp` Kea did not answer a *direct* broadcast DISCOVER at all in the same environment. Raw sockets exist so that clients without an address are served; changing the socket type for every zone could break them. Only a rig run with real clients can tell.
 
+## Raw against udp: measured (owner asked 2026-11-16: "if the performance is identical, we should always use UDP")
+
+`tests/experiments/k2-perf/run.sh SOCKET MODE RATE COUNT` (Kea 3.2.1, 4 threads, memfile, no root, no rig; perfdhcp for relayed, `kea-dupes/storm.py` for direct):
+
+| Clients | raw | udp |
+|---|---|---|
+| relayed (dhcp-helper), 500/s | 499.8 DORA/s, avg 0.25 ms, max 0.9 ms | 499.8 DORA/s, avg 0.24 ms, max 1.3 ms |
+| relayed, 2000/s (16000 clients) | 1999.4 DORA/s, avg 0.24 ms, 1 drop | 1999.5 DORA/s, avg 0.23 ms, 1 drop |
+| direct (no address, broadcast), 300/s | 1500 of 1500 acked | **0 of 1500**: Kea never answered |
+
+So performance is the same for relayed clients, and udp cannot serve directly connected clients at all: a DISCOVER broadcast from 0.0.0.0 is not delivered to Kea's udp socket (bound to the interface address) and a reply could not reach a client that has no address yet without L2 delivery. That is why Kea defaults to raw sockets: a raw (AF_PACKET) socket receives the broadcast and answers by hardware address. The cost is that it sees packets before netfilter (the DNAT of K2 never applies, the input rules cannot drop them). Not measured: a CPU difference (identical within noise at 2000/s). "Always udp" is therefore right only when every client is relayed; the rendered config does not know that, so udp would need an explicit per-LAN choice (relay only) and keeps the reply-source problem of option A.
+
 ## Options
 
 - **A: K3 as built, and no K2.** Relays point at both nodes' own addresses (what K9 proves); `ip_nonlocal_bind` stays for the other services (decided 2026-11-16). Nothing changes in the product; R-DHCP-10 keeps its sentence about the VIP. The cost: a relay that can name one server only must be given one node's address.
