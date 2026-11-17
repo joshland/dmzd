@@ -89,6 +89,10 @@ Reserved in the same block, not assigned to a machine yet: `.183` cli1-2 (a LAN 
 
 `rig-netcert.yml` (tests/rig/netcert.py, segments in tests/rig/netcert.json; about 5 minutes; run it only when the rigs are quiet) proves that nodes talk on their private NICs and that VLANs work on those links. Run 537, 10 nodes, 8 segments (rig 1: isonet1, vlantrunk, isomesh; rig 2: isonet2; rig SA: lan, HA link; rig 1b: isonet3, isomesh2): **196 checks passed, 0 failed.** Every segment passed plain connectivity in both directions, a 1500-byte frame, VLANs 10 and 20, a full inner-1496 VLAN frame and the tag isolation (VLAN 40 to a peer on VLAN 50 in the same subnet: 0 answers). Information only: **VLAN 30 also passes everywhere** (the bridges are not limited to VLANs 10 and 20) and **an inner 1500-byte VLAN frame passes** (the NICs carry 1504). The management NIC `ens18` is never touched. Not covered: hostc and cli2 show no dedicated trunk NIC yet (only `ens18`, `ens19`), so the single node is certified on `ens19` only.
 
+## Hurricane Electric on the rigs (2026-11-17)
+
+Tunnel 1 (`DMZ_RIG_HE`) is on rig 1 (hosta, hostb, the VIP); tunnel 2 (`DMZ_RIG_HE_SA`) is on rig SA (sa-a, sa-b). Both are exercised by phase M with `he: on` (run 570: 101 checks, 0 failed: sa-cli and cli1 got addresses from the real routed /64s, and the ICMP harness reached the sa pinhole `2001:470:1f19:32d::50` 5 of 5), and tunnel 1 by phase B with `he: on` (run 542). **Rig 1b has no HE tunnel and cannot run HE phases: it has no IPv6 uplink** (owner, 2026-11-17); the `he` option is not meant for it. The values live in the Forgejo variables `DMZ_RIG_HE` and `DMZ_RIG_HE_SA` and the secrets `DMZ_RIG_HE_UPDATE_KEY` and `DMZ_RIG_HE_SA_UPDATE_KEY` (docs/RIG-ACCESS.md); the workflow `he-secrets-check` validates all four in about a minute without printing a value.
+
 ## Network layout
 
 - `ens18` = WAN of every firewall and the runner/SSH path. Proxmox: `vmbr1` tag 775 (VLAN-aware
