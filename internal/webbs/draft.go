@@ -61,6 +61,15 @@ type Form struct {
 	Witness string // shared-ha, optional: a third LAN host that breaks ties
 	// Zones are more LAN zones (the list form of lan, docs/spec/config.md). The first LAN stays first.
 	Zones []Zone
+	// IPv6 (R-WEB-18). WANv6 is "", "slaac" or "static" (a pair takes none: the schema accepts only a 6in4 tunnel with ha). A LAN or zone
+	// with IPv6 has a /64 prefix and this node's own address in it; a pair's shared gateway is VIPLAN6.
+	WANv6        string
+	WANv6Address string
+	WANv6Gateway string
+	LANv6        bool
+	LANv6Prefix  string
+	LANv6Address string
+	VIPLAN6      string
 	// Redundancy at the host level (R-WEB-15): a second NIC makes the WAN or the LAN an active-backup bond of two NICs; the LAN may
 	// carry VLANs on one trunk (its own NIC, or the bond).
 	WANMAC2 string // second NIC of the WAN bond; empty: no bond
@@ -80,6 +89,9 @@ type Zone struct {
 	DNS      bool
 	ToWAN    bool // the zone may reach the internet (default: no)
 	VLAN     int  // a VLAN id on the LAN trunk instead of a NIC of its own (0: none)
+	V6       bool // IPv6 in the zone
+	V6Prefix string
+	V6Addr   string
 }
 
 // Check reports what the form can see is wrong, before the core validator. The core validator still decides the rest.
@@ -149,6 +161,7 @@ func (f Form) Check() []string {
 			add("DHCP range starts above its end")
 		}
 	}
+	f.checkV6(add)
 	if f.Topology != Standalone {
 		f.checkHA(add, wan, lan, err == nil)
 	}
@@ -333,6 +346,12 @@ func (f Form) YAML() ([]byte, error) {
 	if len(f.WANDNS) > 0 {
 		wan["dns"] = f.WANDNS
 	}
+	switch f.WANv6 {
+	case "slaac":
+		wan["ipv6"] = map[string]any{"mode": "slaac"}
+	case "static":
+		wan["ipv6"] = map[string]any{"mode": "static", "address": f.WANv6Address, "gateway": f.WANv6Gateway}
+	}
 	lan := map[string]any{
 		"match":   map[string]any{"mac": f.LANMAC},
 		"name":    f.LANName,
@@ -350,6 +369,9 @@ func (f Form) YAML() ([]byte, error) {
 		lan["dhcp"] = map[string]any{"enabled": false}
 	}
 	lan["dns"] = map[string]any{"enabled": f.LANDNS}
+	if f.LANv6 {
+		lan["ipv6"] = v6Block(f.LANv6Prefix, f.LANv6Address)
+	}
 	var lanKey any = lan
 	if len(f.Zones) > 0 {
 		list := []any{lan}
@@ -475,6 +497,9 @@ func (z Zone) yaml() map[string]any {
 		zone["dhcp"] = map[string]any{"enabled": false}
 	}
 	zone["dns"] = map[string]any{"enabled": z.DNS}
+	if z.V6 {
+		zone["ipv6"] = v6Block(z.V6Prefix, z.V6Addr)
+	}
 	if z.DNS {
 		toLocal = append(toLocal, "dns")
 	}
@@ -501,10 +526,18 @@ func (f Form) haBlock() map[string]any {
 	}
 	switch f.Topology {
 	case VIPHA:
-		ha["vip"] = map[string]any{"wan": f.VIPWAN, "lan": f.VIPLAN}
+		vip := map[string]any{"wan": f.VIPWAN, "lan": f.VIPLAN}
+		if f.LANv6 {
+			vip["lan6"] = f.VIPLAN6
+		}
+		ha["vip"] = vip
 		ha["preempt"] = true
 	case SharedHA:
-		ha["vip"] = map[string]any{"lan": f.VIPLAN}
+		vip := map[string]any{"lan": f.VIPLAN}
+		if f.LANv6 {
+			vip["lan6"] = f.VIPLAN6
+		}
+		ha["vip"] = vip
 		ha["wan"] = map[string]any{"shared": true}
 		ha["peer_lan"] = f.PeerLAN
 		ha["takeback"] = map[string]any{"mode": "delay", "delay": 300}
@@ -544,4 +577,66 @@ func Draft(f Form) ([]byte, []string, error) {
 		return b, bad, nil
 	}
 	return b, nil, nil
+}
+
+// checkV6 reports what the form can see wrong with the IPv6 choices (R-WEB-18); the core validator decides the rest (R-VAL-82 to 91,
+// R-VAL-121 to 129, R-VAL-331 to 335).
+func (f Form) checkV6(add func(string)) {
+	switch f.WANv6 {
+	case "":
+	case "slaac":
+	case "static":
+		if _, err := netip.ParsePrefix(f.WANv6Address); err != nil {
+			add("WAN IPv6 address is not a CIDR (2001:db8:0:1::2/64)")
+		}
+		if _, err := netip.ParseAddr(f.WANv6Gateway); err != nil {
+			add("WAN IPv6 gateway is not an IPv6 address")
+		}
+	default:
+		add("WAN IPv6 mode is not slaac or static")
+	}
+	if f.WANv6 != "" && f.Topology != Standalone {
+		add("IPv6 on the WAN is not offered with a pair: the schema takes only a 6in4 tunnel there")
+	}
+	v6 := func(what, prefix, addr string) {
+		p, err := netip.ParsePrefix(prefix)
+		switch {
+		case prefix == "":
+			add(what + ": the IPv6 prefix is empty (a /64, e.g. 2001:db8:1::/64)")
+			return
+		case err != nil || !p.Addr().Is6():
+			add(what + ": the IPv6 prefix is not a prefix (2001:db8:1::/64)")
+			return
+		}
+		if a, err := netip.ParsePrefix(addr); addr != "" && (err != nil || !p.Contains(a.Addr())) {
+			add(what + ": the IPv6 address is not inside the prefix")
+		}
+		if f.Topology != Standalone && addr == "" {
+			add(what + ": a pair needs this node's own IPv6 address")
+		}
+	}
+	if f.LANv6 {
+		v6("LAN", f.LANv6Prefix, f.LANv6Address)
+		if f.Topology != Standalone {
+			if p, err := netip.ParsePrefix(f.LANv6Prefix); err == nil {
+				if a, err := netip.ParsePrefix(f.VIPLAN6); err != nil || !p.Contains(a.Addr()) {
+					add("the shared LAN IPv6 gateway (vip.lan6) is not an address inside the LAN's IPv6 prefix")
+				}
+			}
+		}
+	}
+	for i, z := range f.Zones {
+		if z.V6 {
+			v6(fmt.Sprintf("zone %d (%s)", i+2, z.Name), z.V6Prefix, z.V6Addr)
+		}
+	}
+}
+
+// v6Block is a lan.ipv6 mapping: the /64 prefix and, when the admin gave one, this node's own address (the default is the prefix's ::1).
+func v6Block(prefix, addr string) map[string]any {
+	b := map[string]any{"prefix": prefix}
+	if addr != "" {
+		b["address"] = addr
+	}
+	return b
 }

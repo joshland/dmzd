@@ -39,12 +39,20 @@ type Options struct {
 	Attempts int                      // wrong codes before the server stops (default 5)
 	Code     string                   // the one-time code; empty means a new random one
 	Ready    func(fingerprint string) // called once the listener is open, with the certificate's SHA-256
+	// Pair mode (Q-WEB-1): the interfaces to search and pair on (the one the admin chose to listen on); none, no pairing. PairListen is an
+	// explicit address for the pairing channel instead of the link-local ones (tests), PairCode a fixed pairing code, PairName the host name
+	// announced (default: the machine's).
+	PairIfaces []string
+	PairListen string
+	PairCode   string
+	PairName   string
 }
 
 // Saved is what the server reports when the admin saves a valid draft.
 type Saved struct {
 	Path        string
 	Fingerprint string // SHA-256 of the certificate, for the admin to compare with the browser's warning
+	By          string // the paired node that sent this draft, when it was not saved from this node's own page
 }
 
 // Server is one web bootstrap run: one code, one session, one saved draft.
@@ -58,6 +66,8 @@ type Server struct {
 	stop    chan error
 	last    time.Time
 	fp      string
+	pair    *Pairing
+	pairErr error
 }
 
 const codeAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
@@ -104,7 +114,39 @@ func New(opt Options) (*Server, error) {
 			return nil, err
 		}
 	}
+	if len(opt.PairIfaces) > 0 || opt.PairListen != "" {
+		name := opt.PairName
+		if name == "" {
+			name, _ = os.Hostname()
+		}
+		if s.pair, err = newPairing(s, cleanName(name), opt.PairIfaces, opt.PairListen, opt.PairCode); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
+}
+
+// PairError is why pairing is not offered, when pair mode was asked for and could not start (known once Run has started).
+func (s *Server) PairError() error { s.mu.Lock(); defer s.mu.Unlock(); return s.pairErr }
+
+// Pairing is the pairing channel of this run, or nil when pair mode is off.
+func (s *Server) Pairing() *Pairing { return s.pair }
+
+// certAndFP loads or makes the certificate of the state folder and returns it with its SHA-256.
+func (s *Server) certAndFP() (tls.Certificate, string, error) {
+	if err := os.MkdirAll(s.opt.StateDir, 0o700); err != nil {
+		return tls.Certificate{}, "", err
+	}
+	cert, err := api.EnsureCert(filepath.Join(s.opt.StateDir, "cert.pem"), filepath.Join(s.opt.StateDir, "key.pem"), net.ParseIP("127.0.0.1"))
+	if err != nil {
+		return tls.Certificate{}, "", fmt.Errorf("certificate: %w", err)
+	}
+	fp := ""
+	if len(cert.Certificate) > 0 {
+		sum := sha256.Sum256(cert.Certificate[0])
+		fp = hex.EncodeToString(sum[:])
+	}
+	return cert, fp, nil
 }
 
 // Code is the one-time code the admin types in the browser. The CLI prints it once.
@@ -116,22 +158,24 @@ func (s *Server) Fingerprint() string { s.mu.Lock(); defer s.mu.Unlock(); return
 // Run serves until the admin saves a valid draft (it returns Saved), the context ends, the idle time runs out, or too many codes
 // are wrong (an error).
 func (s *Server) Run(ctx context.Context) (Saved, error) {
-	if err := os.MkdirAll(s.opt.StateDir, 0o700); err != nil {
+	cert, fp, err := s.certAndFP()
+	if err != nil {
 		return Saved{}, err
 	}
-	cert, err := api.EnsureCert(filepath.Join(s.opt.StateDir, "cert.pem"), filepath.Join(s.opt.StateDir, "key.pem"), net.ParseIP("127.0.0.1"))
-	if err != nil {
-		return Saved{}, fmt.Errorf("certificate: %w", err)
-	}
-	if len(cert.Certificate) > 0 {
-		sum := sha256.Sum256(cert.Certificate[0])
-		s.mu.Lock()
-		s.fp = hex.EncodeToString(sum[:])
-		s.mu.Unlock()
-	}
+	s.mu.Lock()
+	s.fp = fp
+	s.mu.Unlock()
 	ln, err := net.Listen("tcp", s.opt.Listen)
 	if err != nil {
 		return Saved{}, err
+	}
+	if s.pair != nil {
+		// pairing is an extra: a failure to open it leaves the page as it was, and the console says so through PairError
+		if _, err := s.pair.Start(ctx); err != nil {
+			s.mu.Lock()
+			s.pairErr = err
+			s.mu.Unlock()
+		}
 	}
 	if s.opt.Ready != nil {
 		s.opt.Ready(s.Fingerprint())
@@ -206,6 +250,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
 	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
 	mux.HandleFunc("POST /save", s.guard(s.postSave))
+	mux.HandleFunc("GET /pair", s.guard(s.getPair))
+	mux.HandleFunc("POST /pair/search", s.guard(s.postPairSearch))
+	mux.HandleFunc("POST /pair/connect", s.guard(s.postPairConnect))
 	s.importRoutes(mux) // R-WEB-16
 	return s.headers(mux)
 }
@@ -263,6 +310,8 @@ func sameOrigin(origin, host string) bool {
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
+	"hf":      hostField,
+	"hfn":     hostFieldNode,
 }).Parse(pageHTML))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
@@ -321,6 +370,16 @@ var fieldNames = []string{"topology", "hostname", "wan_name", "wan_mac", "wan_ad
 	"role", "ha_mac", "ha_name", "ha_address", "ha_peer", "vip_wan", "vip_lan", "vrid", "peer_lan", "witness",
 	"wan_mac2", "lan_mac2", "lan_vlan"}
 
+func init() {
+	for _, f := range planFields {
+		fieldNames = append(fieldNames, f.Field+"_host")
+		if f.V6 {
+			fieldNames = append(fieldNames, f.Field) // a post with the full IPv6 field and no host part survives the save step
+		}
+	}
+	fieldNames = append(fieldNames, planExtra...)
+}
+
 // zoneRows is how many extra LAN zones the form offers.
 const zoneRows = 2
 
@@ -333,7 +392,7 @@ func init() {
 }
 
 // zonesFrom reads the extra zone rows; an empty row (no name, no NIC) is left out.
-func zonesFrom(get func(string) string, on func(string) bool) []Zone {
+func zonesFrom(get func(string) string, on func(string) bool, v6 func(int) bool) []Zone {
 	var out []Zone
 	for i := 1; i <= zoneRows; i++ {
 		k := func(f string) string { return fmt.Sprintf("zone%d_%s", i, f) }
@@ -345,17 +404,15 @@ func zonesFrom(get func(string) string, on func(string) bool) []Zone {
 			Name: get(k("name")), MAC: strings.ToLower(get(k("nic"))), VLAN: vlan, Address: get(k("address")),
 			DHCP: on(k("dhcp")), DHCPFrom: get(k("dhcp_from")), DHCPTo: get(k("dhcp_to")),
 			DNS: on(k("dns")), ToWAN: on(k("towan")),
+			V6: v6(i), V6Prefix: get(k("v6_prefix")), V6Addr: get(k("v6_address")),
 		})
 	}
 	return out
 }
 
-// formFrom reads the admin's fields. Missing fields are empty strings: the form checks decide.
-func formFrom(r *http.Request) (Form, url.Values, error) {
-	if err := r.ParseForm(); err != nil {
-		return Form{}, nil, err
-	}
-	p := r.PostForm
+// formFromValues reads the admin's fields. Missing fields are empty strings: the form checks decide.
+func formFromValues(posted url.Values) Form {
+	p := expandPlan(posted)
 	get := func(k string) string { return strings.TrimSpace(p.Get(k)) }
 	mac := func(k string) string { return strings.ToLower(get(k)) }
 	vrid, _ := strconv.Atoi(get("vrid"))
@@ -370,11 +427,21 @@ func formFrom(r *http.Request) (Form, url.Values, error) {
 		WANMAC2: mac("wan_mac2"), LANMAC2: mac("lan_mac2"), LANVLAN: lanVLAN,
 	}
 	f.WANDNS = strings.FieldsFunc(p.Get("wan_dns"), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })
-	f.Zones = zonesFrom(get, func(k string) bool { return p.Get(k) == "on" })
+	v6on := func(row string) bool { return v6Enabled(p, row) }
+	f.Zones = zonesFrom(get, func(k string) bool { return p.Get(k) == "on" }, func(i int) bool { return v6on(fmt.Sprintf("zone%d", i)) })
+	if v6on("wan") {
+		f.WANv6, f.WANv6Address, f.WANv6Gateway = get("wan_v6_mode"), get("wan_v6_address"), get("wan_v6_gateway")
+		if f.WANv6 == "" {
+			f.WANv6 = "slaac"
+		}
+	}
+	if v6on("lan") {
+		f.LANv6, f.LANv6Prefix, f.LANv6Address, f.VIPLAN6 = true, get("lan_v6_prefix"), get("lan_v6_address"), get("vip_lan6")
+	}
 	if f.HAName == "" {
 		f.HAName = "ha0"
 	}
-	return f, p, nil
+	return f
 }
 
 // kv is one hidden input of the save form.
@@ -389,6 +456,18 @@ type view struct {
 	Hidden   []kv
 	NICs     []NIC
 	Zones    []zoneRow // always zoneRows rows
+	P        Plan      // the network plan as posted (R-WEB-17)
+	// pair mode (R-WEB-22)
+	Paired    bool
+	PairOn    bool // pairing is offered: the page links to the search
+	PeerName  string
+	PeerWhere string
+	PairedBy  string // a peer that paired with this node and is setting it up
+	PeerForm  Form
+	PeerYAML  string
+	PeerSaved string
+	Node0     nodeView
+	Node1     nodeView
 }
 
 // zoneRow is one extra zone row of the form: its number on the page and its values.
@@ -427,7 +506,7 @@ func hiddenFrom(p url.Values) []kv {
 }
 
 func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "form", view{F: defaultForm(), NICs: s.nicsNow(), Zones: zoneRowsOf(nil)})
+	s.render(w, "form", s.formView(nil))
 }
 
 func defaultForm() Form {
@@ -436,47 +515,76 @@ func defaultForm() Form {
 }
 
 func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
-	f, p, err := formFrom(r)
-	if err != nil {
+	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	b, msgs, err := Draft(f)
-	if err != nil {
+	v := s.formView(r.PostForm)
+	if _, _, err := s.check(&v); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Valid: len(msgs) == 0 && b != nil, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
+	s.render(w, "form", v)
 }
 
 func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
-	f, p, err := formFrom(r)
-	if err != nil {
+	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	b, msgs, err := Draft(f)
+	v := s.formView(r.PostForm)
+	b0, b1, err := s.check(&v)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if len(msgs) > 0 || b == nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: msgs, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
+	if !v.Valid {
+		v.Valid = false
+		s.render(w, "form", v)
 		return
 	}
+	if v.Paired {
+		// the peer first: its draft is validated again there, and a refusal leaves both nodes as they were
+		resp, err := s.pair.Link().Send(b1)
+		if err != nil {
+			v.Valid = false
+			v.Messages = append(v.Messages, v.PeerName+" did not take its draft: "+err.Error())
+			for _, m := range resp.Messages {
+				v.Messages = append(v.Messages, v.PeerName+": "+m)
+			}
+			s.render(w, "form", v)
+			return
+		}
+		v.PeerSaved = resp.Path
+	}
+	path, err := s.writeDraft(b0)
+	if err != nil {
+		v.Valid = false
+		v.Messages = []string{"could not save: " + err.Error()}
+		s.render(w, "form", v)
+		return
+	}
+	v.Saved = path
+	s.render(w, "saved", v)
+}
+
+// writeDraft writes gateway.yml to the local folder (R-WEB-7) and reports the save to Run.
+func (s *Server) writeDraft(b []byte) (string, error) { return s.writeDraftBy(b, "") }
+
+// writeDraftBy is writeDraft for a draft a paired node sent.
+func (s *Server) writeDraftBy(b []byte, by string) (string, error) {
 	path := filepath.Join(s.opt.OutDir, "gateway.yml")
 	if err := writeNew(path, b); err != nil {
-		s.render(w, "form", view{F: f, YAML: string(b), Messages: []string{"could not save: " + err.Error()}, Hidden: hiddenFrom(p), NICs: s.nicsNow(), Zones: zoneRowsOf(f.Zones)})
-		return
+		return "", err
 	}
 	s.mu.Lock()
 	fp := s.fp
 	s.mu.Unlock()
 	select {
-	case s.saved <- Saved{Path: path, Fingerprint: fp}:
+	case s.saved <- Saved{Path: path, Fingerprint: fp, By: by}:
 	default:
 	}
-	s.render(w, "saved", view{Saved: path, F: f})
+	return path, nil
 }
 
 // writeNew writes the draft to the local folder. An existing file is replaced only after it is copied aside.

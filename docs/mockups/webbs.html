@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- Mockup only: not served by dmzd-webbs. The real page has CSP script-src 'self' (R-WEB-3/16), so the script here would move to /assets/*.js. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dmzd webbs mockup</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#6b7385;--line:#dfe3ea;--p:#2557c7;--pbg:#e8eefc;--ok:#1a7f4b;--bad:#b3261e;--code:#f0f2f6;--a:#2557c7;--b:#c26a00;--both:#7a3fc4}
+@media(prefers-color-scheme:dark){:root{--bg:#101318;--card:#181c24;--fg:#e6e9f0;--mut:#8b93a5;--line:#2a303c;--p:#7fa6ff;--pbg:#1f2a47;--ok:#4ccf8b;--bad:#ff7b72;--code:#12151b;--a:#7fa6ff;--b:#ffb454;--both:#c39bff}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;gap:16px;align-items:center;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{padding:5px 12px;cursor:pointer;border-right:1px solid var(--line);color:var(--mut)}
+.seg label:last-child{border:0}
+.seg input{display:none}
+.seg label:has(input:checked){background:var(--pbg);color:var(--p);font-weight:600}
+header .sp{flex:1}
+.pill{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.layout{display:grid;grid-template-columns:150px minmax(0,1fr) 400px;gap:16px;padding:16px;max-width:1700px;margin:auto}
+nav{position:sticky;top:58px;align-self:start;display:flex;flex-direction:column;gap:2px}
+nav a{padding:6px 10px;border-radius:6px;color:var(--mut);text-decoration:none}
+nav a:hover{background:var(--pbg);color:var(--p)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card.wide{grid-column:1/-1}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.f{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.f>label{grid-column:span 3;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mut)}
+.f>label.s2{grid-column:span 2}.f>label.s4{grid-column:span 4}.f>label.s6{grid-column:span 6}
+.f>label.chk{flex-direction:row;align-items:center;gap:6px;color:var(--fg);font-size:13px;grid-column:span 3}
+input[type=text],select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
+input:focus,select:focus{outline:2px solid var(--p);outline-offset:-1px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-size:11px;color:var(--mut);text-transform:uppercase}
+td select{padding:2px 4px;width:auto}
+code,pre{font:12px/1.5 ui-monospace,monospace}
+.up{color:var(--ok)}.dn{color:var(--mut)}
+button{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button.p{background:var(--p);color:#fff;border-color:var(--p)}
+button.x{border:0;color:var(--mut);padding:0 4px}
+details summary{cursor:pointer;color:var(--p);margin-top:8px;font-size:12px}
+.pv{position:sticky;top:58px;align-self:start;max-height:calc(100vh - 74px);display:flex;flex-direction:column}
+.pv pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;flex:1}
+.pv .msgs{margin:0 0 8px;padding:0;list-style:none;color:var(--bad);font-size:12px}
+.pv .bar{display:flex;gap:8px;margin-top:8px}
+.hide{display:none!important}
+@media(max-width:1250px){.layout{grid-template-columns:minmax(0,1fr)}nav{display:none}.pv{position:static;max-height:none}}
+.tabs{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.tabs button{padding:6px 14px}.tabs button.on{background:var(--pbg);color:var(--p);border-color:var(--p);font-weight:600}
+.tabs .chk2{margin-left:auto;font-size:12px;color:var(--mut)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);width:min(520px,92vw);padding:16px}
+dialog::backdrop{background:#0008}
+.peer{display:flex;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer}
+.peer.on{border-color:var(--p);background:var(--pbg)}
+.xc{list-style:none;margin:0;padding:0;font-size:12px}.xc .g{color:var(--ok)}.xc .b{color:var(--bad)}
+
+#mains{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#mains.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.col{--c:var(--a);display:flex;flex-direction:column;gap:12px}.col.b{--c:var(--b)}
+.col .grid{grid-template-columns:minmax(0,1fr)}
+.col .card{border-left:4px solid var(--c)}
+#mains:not(.two) .grid{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.nodehead{padding:6px 12px;border-radius:8px;font-weight:700;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);display:flex;justify-content:space-between}
+.nodehead.solo{display:none}
+.card.shared{border-left:4px solid var(--both);margin-top:12px}.card.shared h2{color:var(--both)}
+.card h2 .tag{font-size:11px;text-transform:none;letter-spacing:0;color:var(--c)}
+.col input:focus,.col select:focus{outline-color:var(--c)}
+.f>label.pp.dv input{opacity:.6}
+.pv pre{margin-bottom:8px;border-left:4px solid var(--c,var(--a))}
+.pv pre.b{border-left-color:var(--b)}.pv pre.a{border-left-color:var(--a)}
+.ycap{font-size:11px;font-weight:700;margin:0 0 2px}.ycap.a{color:var(--a)}.ycap.b{color:var(--b)}
+.pvs{overflow:auto;flex:1}
+
+details.plan{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--both);border-radius:10px;margin:0 0 12px;padding:0}
+details.plan>summary{cursor:pointer;padding:10px 14px;font-weight:700;color:var(--both);list-style:none;display:flex;gap:10px;align-items:center;margin:0}
+details.plan>summary::before{content:"▸";transition:transform .15s}details.plan[open]>summary::before{transform:rotate(90deg)}
+details.plan>summary .sum{font-weight:400;color:var(--mut);font-size:12px;margin-left:auto;font-family:ui-monospace,monospace}
+.planbody{padding:0 14px 12px}
+.planbar{display:flex;gap:12px;align-items:center;margin:0 0 8px;font-size:12px;color:var(--mut)}
+.planbar select{width:auto}
+.plan table input,.plan table select{width:100%}
+.plan td{vertical-align:middle}.plan td.k{font-weight:600;white-space:nowrap}
+.hf{display:flex;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.hf:focus-within{outline:2px solid var(--c,var(--p))}
+.hf .pre,.hf .suf{padding:0 0 0 7px;color:var(--mut);font:12px ui-monospace,monospace;white-space:nowrap}.hf .suf{padding:0 7px 0 0}
+.hf input{border:0!important;outline:0!important;min-width:2ch;background:transparent;flex:1;padding:5px 2px}
+.v6{color:var(--both);font-size:11px;font-weight:700}
+.zc,.zp{display:none}.zc.on,.zp.on{display:block}.zp.on{display:table-row}
+.plan td label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin-right:8px}.plan td input[type=checkbox]{width:auto}
+.svc{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.rg{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.svc .hf{width:8.5em;flex:none}.svc .hf input{width:3em}.hr.off{opacity:.35}
+.bad-in{outline:2px solid var(--bad)}
+</style></head><body>
+<header>
+ <h1>dmzd bootstrap</h1>
+ <div class="seg" id="topo">
+  <label><input type="radio" name="topo" value="standalone" checked>Standalone</label>
+  <label><input type="radio" name="topo" value="vip-ha">HA · static VIP</label>
+  <label><input type="radio" name="topo" value="shared-ha">HA · shared WAN</label>
+ </div>
+ <span class="sp"></span>
+ <span id="pairedchip" class="pill ok hide">paired with fw2</span>
+ <button id="find">Find peer…</button>
+ <a href="#" style="color:var(--p)">Import OPNsense…</a>
+ <span class="pill ok" id="state">valid</span>
+</header>
+<div class="layout">
+<nav><a href="#plan">Network plan</a><a href="#col0">Nodes</a><a href="#ha" class="haonly">VRRP</a></nav>
+<main>
+<details class="plan" id="plan" open><summary>Network plan <span style="font-weight:400;color:var(--mut)">same on both nodes</span><span class="sum" id="plansum"></span></summary>
+<div class="planbody">
+ <div class="planbar"><label>IPv6 <select id="v6mode"><option value="off">off</option><option value="all">on all interfaces</option><option value="choose">choose per interface</option></select></label><span>Fill in each network once. Below, each node gets only its own host part.</span><button id="addz" style="margin-left:auto">+ Add zone</button></div>
+ <table><thead><tr><th>Network</th><th>Interface name</th><th>IPv4 network</th><th>Addressing</th><th>Services</th><th>IPv6</th><th></th></tr></thead><tbody>
+  <tr><td class="k">WAN</td><td><input type="text" id="wanname" value="wan0"></td><td><input type="text" id="wanbase" value="203.0.113.0/29"></td>
+      <td><div style="display:flex;gap:6px"><select id="wanmode"><option value="static">static</option><option value="dhcp">dhcp</option></select><input type="text" id="wangw" value="203.0.113.1" placeholder="gateway"></div></td>
+      <td class="dn">—</td>
+      <td><label><input type="checkbox" class="v6c" data-row="wan"> <span class="v6">slaac</span></label> <span class="dn wannote" style="font-size:11px"></span></td><td></td></tr>
+  <tr><td class="k">LAN</td><td><input type="text" id="lanname" value="lan0"></td><td><input type="text" id="lanbase" value="10.10.0.0/24"></td>
+      <td class="dn" style="font-size:12px">static</td>
+      <td><div class="svc"><label><input type="checkbox" id="landhcp" checked> DHCP</label><span class="rg"><span class="hf hr" data-r="lan"><span class="pre" data-pre="lan"></span><input type="text" id="lanfrom" value="100"></span>–<span class="hf hr" data-r="lan"><span class="pre" data-pre="lan"></span><input type="text" id="lanto" value="199"></span></span><label><input type="checkbox" id="landns" checked> DNS</label></div></td>
+      <td><div style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="v6c" data-row="lan"><input type="text" id="lanv6" value="2001:db8:1::/64"></div></td><td></td></tr>
+  <tr class="haonly"><td class="k">HA link</td><td><input type="text" id="haname" value="ha0"></td><td><input type="text" id="habase" value="192.168.255.0/30"></td>
+      <td class="dn" style="font-size:12px">static</td><td class="dn">—</td><td class="dn" style="font-size:11px">link-local only</td><td></td></tr>
+  <tr class="zp" id="zp1"><td class="k">Zone 1</td><td><input type="text" id="z1name" value="dmz1"></td><td><input type="text" id="z1base" value="10.20.0.0/24"></td>
+      <td><label><input type="checkbox" id="z1wan"> internet</label></td>
+      <td><div class="svc"><label><input type="checkbox" id="z1dhcp"> DHCP</label><span class="rg"><span class="hf hr" data-r="z1"><span class="pre" data-pre="z1"></span><input type="text" id="z1from" value="100"></span>–<span class="hf hr" data-r="z1"><span class="pre" data-pre="z1"></span><input type="text" id="z1to" value="199"></span></span><label><input type="checkbox" id="z1dns"> DNS</label></div></td>
+      <td><div style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="v6c" data-row="z1"><input type="text" id="z1v6" value="2001:db8:20::/64"></div></td><td><button class="x" data-rmz="1">✕</button></td></tr>
+  <tr class="zp" id="zp2"><td class="k">Zone 2</td><td><input type="text" id="z2name" value="dmz2"></td><td><input type="text" id="z2base" value="10.30.0.0/24"></td>
+      <td><label><input type="checkbox" id="z2wan"> internet</label></td>
+      <td><div class="svc"><label><input type="checkbox" id="z2dhcp"> DHCP</label><span class="rg"><span class="hf hr" data-r="z2"><span class="pre" data-pre="z2"></span><input type="text" id="z2from" value="100"></span>–<span class="hf hr" data-r="z2"><span class="pre" data-pre="z2"></span><input type="text" id="z2to" value="199"></span></span><label><input type="checkbox" id="z2dns"> DNS</label></div></td>
+      <td><div style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="v6c" data-row="z2"><input type="text" id="z2v6" value="2001:db8:30::/64"></div></td><td><button class="x" data-rmz="2">✕</button></td></tr>
+ </tbody></table></div></details>
+ <div id="mains"></div>
+ <section class="card shared haonly" id="ha"><h2>VRRP &amp; shared addresses <span class="tag" style="color:var(--both)">both nodes</span></h2>
+  <div class="f" style="grid-template-columns:repeat(12,1fr)">
+   <label style="grid-column:span 2">VRRP id<input type="text" id="vrid" value="10"></label>
+   <label class="vip" style="grid-column:span 5">Shared WAN address<span class="hf"><span class="pre" data-pre="wan"></span><input type="text" id="vipwanh" value="3"><span class="suf" data-suf="wan"></span></span></label>
+   <label style="grid-column:span 5">Shared LAN gateway<span class="hf"><span class="pre" data-pre="lan"></span><input type="text" id="viplanh" value="254"><span class="suf" data-suf="lan"></span></span></label>
+   <label class="sh" style="grid-column:span 5">Witness (optional)<span class="hf"><span class="pre" data-pre="lan"></span><input type="text" id="witnessh" value=""></span></label>
+  </div>
+  <div class="dn" style="margin-top:6px;font-size:12px">VRRP password and sync key come from <code>dmzctl bootstrap</code>.</div></section>
+</main>
+<aside class="pv"><ul class="msgs" id="msgs"></ul><div class="pvs" id="pvs"></div>
+ <div class="bar"><button class="p" id="save">Save gateway.yml</button><button id="copy">Copy</button></div></aside>
+</div>
+<dialog id="dlg"><h3 style="margin:0 0 4px">Find the peer firewall</h3>
+<p class="dn" style="margin:0 0 8px;font-size:12px">Looking for dmzd-webbs on IPv6 link-local, on the interface chosen at startup: <b>enp2s0 (LAN)</b>. Nothing secret is announced.</p>
+<div id="found"></div>
+<div id="codebox" class="hide"><p style="font-size:12px">Type the <b>pairing code</b> shown on the peer's console. It is checked against the peer's certificate, so no one in between can answer for it.<br><span class="dn">Peer certificate <code>SHA256 4F:A1:9C:07:…:E2:5B</code></span></p>
+<input type="text" id="code" maxlength="8" placeholder="8-character code" autocomplete="off"><p id="cerr" style="color:var(--bad);font-size:12px;min-height:1em"></p></div>
+<div style="display:flex;gap:8px;justify-content:space-between;align-items:center"><a href="#" id="viacli" style="font-size:12px;color:var(--p)">Already paired from the console? Use it</a><span style="display:flex;gap:8px"><button id="cancel">Cancel</button><button class="p" id="go" disabled>Pair</button></span></div></dialog>
+<script>
+const $=i=>document.getElementById(i),q=(s,r=document)=>[...r.querySelectorAll(s)];
+const NICS=[[["enp1s0","aa:bb:cc:00:00:01",1],["enp2s0","aa:bb:cc:00:00:02",1],["enp3s0","aa:bb:cc:00:00:03",1],["enp4s0","aa:bb:cc:00:00:04",0]],
+            [["eno1","aa:bb:cc:00:01:01",1],["eno2","aa:bb:cc:00:01:02",1],["eno3","aa:bb:cc:00:01:03",1],["eno4","aa:bb:cc:00:01:04",1]]];
+const ROLES=["WAN","LAN","HA link","Zone 1","Zone 2","unused"],INIT=["WAN","LAN","HA link","unused"];
+// per-node variable parts; everything else is in the plan
+const DEF=[{host:"fw1",wanh:"2",lanh:"1",hah:"1",lanv6h:"1",z1h:"1",z2h:"1",dfrom:"100",dto:"199",role:"primary"},
+           {host:"fw2",wanh:"4",lanh:"2",hah:"2",lanv6h:"2",z1h:"2",z2h:"2",dfrom:"100",dto:"199",role:"secondary"}];
+let paired=false;const zon={1:false,2:false};
+const col=n=>$("col"+n),get=(n,k)=>col(n).querySelector(`[data-k="${k}"]`),val=(n,k)=>{const e=get(n,k);return e.type=="checkbox"?e.checked:e.value};
+const pv=id=>$(id).type=="checkbox"?$(id).checked:$(id).value;
+// ---- address helpers: the fixed octets come from the network, the admin types the rest
+const len=b=>+(b.split("/")[1]||24),fixed=b=>Math.min(3,Math.max(1,Math.floor(len(b)/8)));
+const pre=b=>b.split("/")[0].split(".").slice(0,fixed(b)).join(".")+".";
+const v4=s=>/^(\d{1,3}\.){3}\d{1,3}$/.test(s)&&s.split(".").every(x=>+x<256),toInt=s=>s.split(".").reduce((a,x)=>a*256+ +x,0);
+const baseOk=b=>/^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/.test(b)&&v4(b.split("/")[0])&&len(b)<=30;
+const inNet=(a,b)=>{if(!baseOk(b)||!v4(a))return false;const m=len(b)?(0xFFFFFFFF<<(32-len(b)))>>>0:0;return ((toInt(a)&m)>>>0)==((toInt(b.split("/")[0])&m)>>>0)};
+const bases={wan:()=>pv("wanbase"),lan:()=>pv("lanbase"),ha:()=>pv("habase"),z1:()=>pv("z1base"),z2:()=>pv("z2base")};
+const full=(row,h)=>pre(bases[row]())+h, cidr=(row,h)=>full(row,h)+"/"+len(bases[row]());
+const hf=(k,row,extra="")=>`<span class="hf"><span class="pre" data-pre="${row}"></span><input type="text" data-k="${k}" value="${extra}"><span class="suf" data-suf="${row}"></span></span>`;
+function build(n){const d=DEF[n],k=x=>`data-k="${x}"`,v=(x,r)=>hf(x,r,d[x]);
+ const zc=i=>`<section class="card zc" id="zc${n}_${i}"><h2><span class="znm" data-zname="${i}">Zone ${i}</span><span class="tag">no internet unless allowed</span></h2><div class="f"><label class="s4">NIC<input type="text" class="nicshow" data-role="Zone ${i}" readonly></label><label class="s2">Address${v("z"+i+"h","z"+i)}</label><label class="s6 z6" data-z6="${i}">IPv6 host${hf("z"+i+"v6h","z"+i+"v6",d.lanv6h)}</label></div></section>`;
+ return `<section class="col ${n?'b':''}" id="col${n}" data-node="${n}">
+ <div class="nodehead" id="head${n}"><span>${n?"fw2 · peer":"fw1 · this node"}</span><span style="font-weight:400;font-size:12px" class="paironly">${n?'fe80::5054:ff:fe12:3456%enp2s0':'this machine'}</span></div>
+ <div class="grid">
+ <section class="card"><h2>System</h2><div class="f">
+  <label class="s4">Hostname<input type="text" ${k("host")} value="${d.host}"></label>
+  <label class="s2 haonly">Role<select ${k("role")} ${n?'disabled':''}><option>primary</option><option ${d.role=="secondary"?'selected':''}>secondary</option></select></label></div></section>
+ <section class="card"><h2>Interfaces <span class="tag">${NICS[n].length} found</span></h2>
+  <table><thead><tr><th>NIC</th><th>MAC</th><th>Link</th><th>Use as</th></tr></thead><tbody>${NICS[n].map((x,i)=>`<tr><td>${x[0]}</td><td><code>${x[1]}</code></td><td class="${x[2]?'up':'dn'}">${x[2]?'● up':'○ no link'}</td><td><select data-nic="${i}">${ROLES.map(r=>`<option${r==INIT[i]?' selected':''}>${r}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table>
+  <details><summary>Bonds &amp; VLANs</summary><div class="f" style="margin-top:8px"><label>WAN bond 2nd NIC<select><option>none</option>${NICS[n].map(x=>`<option>${x[0]}</option>`)}</select></label><label>LAN bond 2nd NIC<select><option>none</option>${NICS[n].map(x=>`<option>${x[0]}</option>`)}</select></label><label>LAN VLAN id<input type="text" value="0"></label></div></details></section>
+ <section class="card"><h2>WAN <span class="tag wanmodeshow"></span></h2><div class="f">
+  <label class="s6">NIC<input type="text" class="nicshow" data-role="WAN" readonly></label>
+  <label class="s6 wst">Address${v("wanh","wan")}</label></div></section>
+ <section class="card"><h2>LAN</h2><div class="f">
+  <label class="s6">NIC<input type="text" class="nicshow" data-role="LAN" readonly></label>
+  <label class="s3">Address${v("lanh","lan")}</label><label class="s3 l6">IPv6 host${hf("lanv6h","lanv6",d.lanv6h)}</label>
+  </div></section>
+ <section class="card haonly"><h2>HA link</h2><div class="f">
+  <label class="s6">NIC<input type="text" class="nicshow" data-role="HA link" readonly></label>
+  <label class="s3">This node's address${v("hah","ha")}</label>
+  <label class="s3 pp">Peer's address${hf("hapeerh","ha",DEF[1-n].hah)}</label></div></section>
+ <section class="card sh"><h2>Shared-WAN peer</h2><div class="f"><label class="s6 pp">Peer's own LAN address${hf("peerlanh","lan",DEF[1-n].lanh)}</label></div></section>
+ ${zc(1)}${zc(2)}
+ </div></section>`}
+$("mains").innerHTML=build(0)+build(1);
+// ---- plan events
+$("addz").onclick=()=>{const i=zon[1]?2:1;zon[i]=true;render()};
+document.addEventListener("click",e=>{const i=e.target.dataset.rmz;if(i){zon[i]=false;render()}});
+document.addEventListener("input",()=>render());document.addEventListener("change",()=>render());
+// ---- v6
+const v6state=row=>{const m=$("v6mode").value;if(row=="wan"&&document.querySelector("[name=topo]:checked").value=="shared-ha")return false;
+ if(m=="all")return true;if(m=="choose")return q(`.v6c[data-row="${row}"]`)[0].checked;return false};
+const v6pre=p=>p.split("/")[0],v6len=p=>p.split("/")[1]||"64";
+// ---- yaml
+function gen(n){const t=document.querySelector("[name=topo]:checked").value,ha=t!="standalone",o=1-n,V=k=>val(n,k);
+ const wdhcp=t=="shared-ha"||pv("wanmode")=="dhcp";
+ let y=`schema: 2\nhostname: ${V("host")}\nwan:\n  name: ${pv("wanname")}\n  address: ${wdhcp?"dhcp":cidr("wan",V("wanh"))}\n`;
+ if(!wdhcp)y+=`  gateway: ${pv("wangw")}\n`;
+ if(v6state("wan"))y+=`  ipv6: {mode: slaac}\n`;
+ const lan=(name,c,h,v6row,v6h,dh,from,to,wan,dns)=>{let s=`  - name: ${name}\n    address: ${c}\n`;
+  if(dh)s+=`    dhcp: {from: ${from}, to: ${to}}\n`;
+  s+=`    dns: {enabled: ${dns}}\n`;
+  if(wan!==undefined)s+=`    to_wan: ${wan?"allow":"deny"}\n`;
+  if(v6state(v6row))s+=`    ipv6: {prefix: ${pv(v6row+"v6")}, address: ${v6pre(pv(v6row+"v6"))}${v6h}/${v6len(pv(v6row+"v6"))}}\n`;return s};
+ y+="lan:\n"+lan(pv("lanname"),cidr("lan",V("lanh")),0,"lan",V("lanv6h"),pv("landhcp"),full("lan",pv("lanfrom")),full("lan",pv("lanto")),undefined,pv("landns"));
+ [1,2].filter(i=>zon[i]).forEach(i=>{y+=lan(pv("z"+i+"name"),cidr("z"+i,V("z"+i+"h")),0,"z"+i,V("z"+i+"v6h"),pv("z"+i+"dhcp"),full("z"+i,pv("z"+i+"from")),full("z"+i,pv("z"+i+"to")),pv("z"+i+"wan"),pv("z"+i+"dns"))});
+ if(ha){const role=n?(val(0,"role")=="primary"?"secondary":"primary"):V("role");
+  const peer=paired?full("ha",val(o,"hah")):full("ha",V("hapeerh")),pl=paired?full("lan",val(o,"lanh")):full("lan",V("peerlanh"));
+  y+=`ha:\n  role: ${role}\n  interface: ${pv("haname")}\n  peer: ${peer}\n  vrid: ${pv("vrid")}\n`;
+  y+=`  link: {address: ${cidr("ha",V("hah"))}}\n`;
+  y+=t=="vip-ha"?`  vip: {wan: ${cidr("wan",pv("vipwanh"))}, lan: ${cidr("lan",pv("viplanh"))}}\n`:`  vip: {lan: ${cidr("lan",pv("viplanh"))}}\n  wan: {shared: true}\n  peer_lan: ${pl}\n`+(pv("witnessh")?`  witness: ${full("lan",pv("witnessh"))}\n`:"");
+  y+=`  auth_pass_file: /etc/dmz/ha/vrrp.secret\n  sync_key_file: /etc/dmz/ha/sync.key\n`}
+ return y}
+function render(){
+ const t=document.querySelector("[name=topo]:checked").value,ha=t!="standalone",N=paired?[0,1]:[0],m=[];
+ // plan visibility
+ q(".haonly").forEach(e=>e.classList.toggle("hide",!ha));
+ q(".vip").forEach(e=>e.classList.toggle("hide",t!="vip-ha"));
+ q(".sh").forEach(e=>e.classList.toggle("hide",t!="shared-ha"||paired));
+ q(".pp").forEach(e=>e.classList.toggle("hide",paired));
+ [1,2].forEach(i=>{$("zp"+i).classList.toggle("on",zon[i]);q(`[id^=zc][id$="_${i}"]`).forEach(e=>e.classList.toggle("on",zon[i]));
+  q(`[data-zname="${i}"]`).forEach(e=>e.textContent=pv("z"+i+"name")+" (zone "+i+")")});
+ $("addz").disabled=zon[1]&&zon[2];
+ const sw=t=="shared-ha";if(sw)$("wanmode").value="dhcp";$("wanmode").disabled=sw;
+ const wd=pv("wanmode")=="dhcp";$("wangw").disabled=wd;q(".wst").forEach(e=>e.classList.toggle("hide",wd));
+ q(".wanmodeshow").forEach(e=>e.textContent=wd?"address from the ISP (dhcp)":"static");
+ q(".hr").forEach(e=>e.classList.toggle("off",!pv(e.dataset.r+"dhcp")));
+ // v6 controls
+ const mode=$("v6mode").value;
+ q(".v6c").forEach(c=>{const r=c.dataset.row;c.disabled=mode!="choose"||(r=="wan"&&sw);if(mode=="all")c.checked=!(r=="wan"&&sw);if(mode=="off")c.checked=false});
+ q(".wannote")[0].textContent=sw?"not with a shared WAN":"";
+ q(".l6").forEach(e=>e.classList.toggle("hide",!v6state("lan")));
+ [1,2].forEach(i=>q(`[data-z6="${i}"]`).forEach(e=>e.classList.toggle("hide",!v6state("z"+i))));
+ // symmetric prefixes and suffixes
+ q("[data-pre]").forEach(e=>{const r=e.dataset.pre;e.textContent=r.endsWith("v6")?v6pre(pv(r)):(baseOk(bases[r]())?pre(bases[r]()):"?.")});
+ q("[data-suf]").forEach(e=>{const r=e.dataset.suf;e.textContent=r.endsWith("v6")?"/"+v6len(pv(r)):(baseOk(bases[r]())?"/"+len(bases[r]()):"")});
+ // checks
+ const chkIn=(nm,label,row,h)=>{if(!baseOk(bases[row]()))return;if(!inNet(full(row,h),bases[row]()))m.push([nm,`${label} ${full(row,h)} is not inside ${bases[row]()}`])};
+ ["wan","lan","ha","z1","z2"].forEach(r=>{if((r[0]!="z"||zon[r[1]])&&!baseOk(bases[r]())&&!(r=="ha"&&!ha)&&!(r=="wan"&&wd))m.push(["plan",`${r.toUpperCase()} network is not a CIDR (10.10.0.0/24)`])});
+ [["wanname","lanname","haname","z1name","z2name"].filter((x,i)=>i<3||zon[i-2])].forEach(a=>{const names=a.map(pv);if(new Set(names).size!=names.length)m.push(["plan","interface names must be distinct"])});
+ if(baseOk(bases.wan())&&baseOk(bases.lan())&&inNet(bases.lan().split("/")[0],bases.wan()))m.push(["plan","LAN overlaps the WAN network"]);
+ N.forEach(n=>{const c=col(n),nm=val(n,"host")||"node"+(n+1);
+  if(n==1&&paired)get(1,"role").value=val(0,"role")=="primary"?"secondary":"primary";
+  const roles=q("[data-nic]",c).map(s=>s.value);
+  q(".nicshow",c).forEach(e=>{const i=roles.indexOf(e.dataset.role);e.value=i<0?"— pick in Interfaces":NICS[n][i][0]+" · "+NICS[n][i][1]});
+  if(!val(n,"host"))m.push([nm,"hostname is empty"]);
+  if(!wd)chkIn(nm,"WAN address","wan",val(n,"wanh"));chkIn(nm,"LAN address","lan",val(n,"lanh"));if(ha)chkIn(nm,"HA address","ha",val(n,"hah"));
+  [1,2].filter(i=>zon[i]).forEach(i=>chkIn(nm,"zone "+i+" address","z"+i,val(n,"z"+i+"h")));
+  ["WAN","LAN"].concat(ha?["HA link"]:[],[1,2].filter(i=>zon[i]).map(i=>"Zone "+i)).forEach(r=>{if(roles.filter(x=>x==r).length!=1)m.push([nm,`choose exactly one ${r} NIC`])})});
+ // DHCP ranges: the plan holds them once; they are checked against every node's own addresses (R-VAL-205 to 207)
+ [["lan","LAN"],["z1","zone 1"],["z2","zone 2"]].forEach(([r,lab])=>{const on=r=="lan"||zon[r[1]];if(!on||!pv(r+"dhcp")||!baseOk(bases[r]()))return;
+  const B=bases[r](),f=full(r,pv(r+"from")),t2=full(r,pv(r+"to")),mk=(0xFFFFFFFF<<(32-len(B)))>>>0,nt=(toInt(B.split("/")[0])&mk)>>>0,bc=(nt|(~mk>>>0))>>>0,nm="plan · "+lab+" DHCP";
+  if(!v4(f)||!v4(t2))m.push([nm,"range needs two IP addresses"]);
+  else if(!inNet(f,B)||!inNet(t2,B))m.push([nm,`range ${f} - ${t2} is outside ${B}`]);
+  else{if(toInt(f)>toInt(t2))m.push([nm,"range start is after range end"]);
+   if(toInt(f)==nt||toInt(t2)==bc)m.push([nm,"range includes the network/broadcast address"]);
+   const own=N.map(n=>[(paired?val(n,"host")+" ":"")+"address",full(r,val(n,r=="lan"?"lanh":r+"h"))]);if(r=="lan"&&ha&&v4(full("lan",pv("viplanh"))))own.push(["shared LAN gateway",full("lan",pv("viplanh"))]);
+   own.forEach(([w,ip])=>{if(v4(ip)&&toInt(ip)>=toInt(f)&&toInt(ip)<=toInt(t2))m.push([nm,`range contains the ${w} (${ip})`])})}
+  });
+ const xc=[];
+ if(paired){xc.push([val(0,"host")!=val(1,"host"),"hostnames are distinct"]);
+  xc.push([val(0,"lanh")!=val(1,"lanh")&&(wd||val(0,"wanh")!=val(1,"wanh")),"node addresses are distinct"]);
+  xc.push([true,"roles differ; networks and shared values are the same on both"])}
+ $("msgs").innerHTML=m.map(x=>`<li>✕ <b>${x[0]}</b>: ${x[1]}</li>`).join("")+(xc.length?`<li style="color:var(--fg)"><ul class="xc">${xc.map(x=>`<li class="${x[0]?'g':'b'}">${x[0]?'✓':'✕'} ${x[1]}</li>`).join("")}</ul></li>`:"");
+ const bad=m.length+xc.filter(x=>!x[0]).length;
+ $("state").className="pill "+(bad?"bad":"ok");$("state").textContent=bad?bad+" problem(s)":"valid";$("save").disabled=!!bad;
+ $("save").textContent=paired?"Save both":"Save gateway.yml";$("pairedchip").classList.toggle("hide",!paired);
+ $("mains").classList.toggle("two",paired);$("col1").classList.toggle("hide",!paired);$("head0").classList.toggle("solo",!paired);
+ q(".paironly").forEach(e=>e.classList.toggle("hide",!paired));
+ $("plansum").textContent=`WAN ${wd?"dhcp":pv("wanbase")} · LAN ${pv("lanbase")}${ha?" · HA "+pv("habase"):""}${mode!="off"?" · IPv6 "+mode:""}`;
+ $("pvs").innerHTML=N.map(n=>`<div class="ycap ${n?'b':'a'}">${val(n,"host")}.yml${paired?(n?' → peer':' → this node'):''}</div><pre class="${n?'b':'a'}">${gen(n).replace(/</g,"&lt;")}</pre>`).join("")}
+$("copy").onclick=()=>navigator.clipboard.writeText(q("#pvs pre").map(p=>p.textContent).join("\n---\n"));
+$("find").onclick=()=>{$("dlg").showModal();$("found").innerHTML='<div class="dn">Searching… </div>';setTimeout(()=>{$("found").innerHTML=`<div class="peer" data-p><span><b>fw2</b><br><code>fe80::5054:ff:fe12:3456%enp2s0</code></span><span class="up">● link up</span></div>`},600)};
+let tries=0;
+document.addEventListener("click",e=>{const p=e.target.closest("[data-p]");if(p){p.classList.add("on");$("codebox").classList.remove("hide");$("go").disabled=false;$("code").focus()}});
+$("cancel").onclick=()=>$("dlg").close();
+$("viacli").onclick=e=>{e.preventDefault();$("dlg").close();paired=true;render()};
+$("go").onclick=()=>{if($("code").value.toUpperCase()=="K7M3Q9XA"){$("dlg").close();paired=true;render()}else{tries++;const left=3-tries;
+ $("cerr").textContent=left>0?`Wrong code. ${left} attempt(s) left for this peer.`:"Too many wrong codes. This peer is locked for 5 minutes; nothing else is affected.";$("code").value="";if(left<=0){$("go").disabled=true;$("code").disabled=true}}};
+render();
+</script></body></html>

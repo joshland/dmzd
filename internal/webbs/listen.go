@@ -18,6 +18,9 @@ type Choice struct {
 	Addr  string // host:port
 	// Network is true for any choice but loopback: the admin chose a network address (R-WEB-14).
 	Network bool
+	// Ifaces are the interfaces pairing searches and listens on for this choice (R-WEB-21): the NIC of an interface choice, every NIC of
+	// "all interfaces", none for loopback (a pair needs a network to find each other on).
+	Ifaces []string
 }
 
 // ListChoices builds the menu: loopback first (the default), then all interfaces, then each IPv4 address of each NIC. ipv4 gives the
@@ -28,12 +31,15 @@ func ListChoices(port string, nics []NIC, ipv4 func(name string) []string) []Cho
 		{Label: "all interfaces (0.0.0.0): every address of this box, the WAN too if it has one", Addr: "0.0.0.0:" + port, Network: true},
 	}
 	for _, n := range nics {
+		out[1].Ifaces = append(out[1].Ifaces, n.Name)
+	}
+	for _, n := range nics {
 		link := "no link"
 		if n.Carrier {
 			link = "link up"
 		}
 		for _, a := range ipv4(n.Name) {
-			out = append(out, Choice{Label: fmt.Sprintf("%s (%s, %s): %s", n.Name, n.MAC, link, a), Addr: net.JoinHostPort(a, port), Network: true})
+			out = append(out, Choice{Label: fmt.Sprintf("%s (%s, %s): %s", n.Name, n.MAC, link, a), Addr: net.JoinHostPort(a, port), Network: true, Ifaces: []string{n.Name}})
 		}
 	}
 	return out
