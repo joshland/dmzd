@@ -71,7 +71,7 @@ MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa
                     "Q": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa-b", "sa-cli", "sa-isp", "cliw"]}
 # Phases T and U: the single-node lane (rig-single-suite.yml, profile single; owner 2026-11-13): hostc is the DUT, cli2 the LAN-side client, clic the coordinator
 # and WAN-side simulator. Never part of rig-suite.yml (cliw coordinates there): the guard in cmd_story refuses them on any other profile.
-SINGLE_PHASE_NODES = {"T": ["hostc", "cli2", "clic"], "U": ["hostc", "cli2", "clic"]}
+SINGLE_PHASE_NODES = {"T": ["hostc", "cli2", "clic"], "U": ["hostc", "cli2", "clic"], "Y": ["hostc", "cli2", "clic"]}
 ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES, **SINGLE_PHASE_NODES}
 
 
@@ -329,6 +329,8 @@ def load_phase(phase):
         import suite_t as m
     elif phase == "U":
         import suite_u as m
+    elif phase == "Y":
+        import suite_y as m
     elif phase in ("F", "G"):
         import suite_f as m_f
         import suite_g as m_g
@@ -394,6 +396,9 @@ def cmd_cleanup(a):
     if a.phase == "U":
         import suite_u
         return suite_u.cleanup(a.node, t)
+    if a.phase == "Y":
+        import suite_y
+        return suite_y.cleanup(a.node, t)
     if a.phase in ("F", "G"):
         import suite_f
         return suite_f.cleanup(a.node, t)

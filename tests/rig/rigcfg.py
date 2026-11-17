@@ -366,6 +366,27 @@ def n_single(node, macs):
     return n_features(base(node, macs), node, "single")
 
 
+BGP_ASN = 65001            # the DUT's AS in the BGP phase (the core is 65100, tests/rig/bgpfix.py)
+BGP_PERMITTED = ("10.200.1.0/24", "10.200.2.0/24")
+
+
+def bgp(node, macs, permitted=BGP_PERMITTED, default_originate=False, neighbor_asn=65100, scale=False):
+    """The single-node BGP phase (Y): hostc with `routing.bgp` towards the fixture's core router on its LAN (core_address .31 of the LAN prefix). The import filter
+    accepts only `permitted` (a filter whose default is reject, R-RTG-5), so 10.200.9.0/24 is refused; `scale` accepts the whole 10.224.0.0/12 for B9."""
+    cfg = base(node, macs)
+    rules = [{"match": p, "action": "accept"} for p in permitted]
+    if scale:
+        rules.append({"match": "10.224.0.0/12", "or_longer": True, "action": "accept"})
+    lan = cfg["lan"]["address"].split("/")[0]
+    core = ".".join(lan.split(".")[:3]) + ".31"
+    cfg["routing"] = {"router_id": lan,
+                      "bgp": {"enabled": True, "asn": BGP_ASN,
+                              "neighbors": [{"name": "core", "address": core, "asn": neighbor_asn, "source": cfg["lan"]["name"], "import": "bgp-in",
+                                             "redistribute": ["connected"], **({"default_originate": True} if default_originate else {})}]},
+                      "filters": [{"name": "bgp-in", "rules": rules}]}
+    return cfg
+
+
 def single(node, macs):
     """The single-node lane (DMZ_RIG_PROFILE=single, phase T): hostc with the management API open on the LAN (R-API-8: `api` in lan_to_local, the listener is
     `dmzd serve --listen 192.168.88.1:8443`) and lease names registered in DNS (S-8, R-DNSN-12)."""

@@ -68,13 +68,14 @@ protocol static announce {{
 """
 
 
-def setup_commands(lan_nic, lan_net, lan_prefixlen, lan_gateway):
+def setup_commands(lan_nic, lan_net, lan_prefixlen, lan_gateway, parent_ns=None):
     """The `ip` commands that build the fixture on a client, in order. lan_gateway is the DUT's address the far hosts' return traffic must reach the LAN through:
     core has a route to the LAN clients through it (the DUT's LAN address), and the far hosts reach the LAN through core."""
     core = core_address(lan_net)
+    pn = f"-n {parent_ns} " if parent_ns else ""       # the client's LAN NIC may already sit in a namespace (the rig's `lan`)
     cmds = [f"ip netns add {CORE_NS}",
-            f"ip link add bgpcore0 link {lan_nic} type macvlan mode bridge",
-            f"ip link set bgpcore0 netns {CORE_NS}",
+            f"ip {pn}link add bgpcore0 link {lan_nic} type macvlan mode bridge",
+            f"ip {pn}link set bgpcore0 netns {CORE_NS}",
             f"ip -n {CORE_NS} addr add {core}/{lan_prefixlen} dev bgpcore0",
             f"ip -n {CORE_NS} link set bgpcore0 up",
             f"ip -n {CORE_NS} link set lo up",
@@ -95,6 +96,12 @@ def setup_commands(lan_nic, lan_net, lan_prefixlen, lan_gateway):
     return cmds
 
 
+def client_route_command(client_ip, lan_gateway):
+    """Make the return path of the far hosts symmetric: the core sends the LAN client's address to the DUT instead of straight across the shared L2 (otherwise the
+    DUT sees only one direction of every flow and conntrack drops the TCP ACKs)."""
+    return f"ip -n {CORE_NS} route replace {client_ip}/32 via {lan_gateway} dev bgpcore0"
+
+
 def teardown_commands():
     """Remove exactly what setup_commands made (the veth ends go with their namespaces; the macvlan goes with the core's)."""
     return [f"ip netns del {ns}" for ns in [FAR[k][0] for k in FAR] + [CORE_NS]]
@@ -105,8 +112,8 @@ def echo_server_command(ns, port=7007):
     return f"ip netns exec {ns} python3 -c \"import socketserver as s;exec('class H(s.BaseRequestHandler):\\n def handle(self):\\n  d=self.request.recv(4096)\\n  self.request.sendall(d)');s.ThreadingTCPServer.allow_reuse_address=True;s.ThreadingTCPServer(('0.0.0.0',{port}),H).serve_forever()\""
 
 
-def scale_announce(count, base="10.220.0.0"):
-    """B9: `count` /24 prefixes starting at `base` (10.220.0.0/24, 10.220.1.0/24, ...), as announce routes."""
+def scale_announce(count, base="10.224.0.0"):
+    """B9: `count` /24 prefixes starting at `base` (10.224.0.0/24, 10.224.1.0/24, ...), as announce routes."""
     b = int(ipaddress.ip_address(base))
     return tuple(str(ipaddress.ip_address(b + i * 256)) + "/24" for i in range(count))
 

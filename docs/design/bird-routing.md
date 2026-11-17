@@ -53,6 +53,8 @@ written first, as `tests/rig/suite_r2.py` (phase `BGP`), and the owner announces
 - `far1`, `far2`: hosts behind `core` (veth, `10.200.1.10`, `10.200.2.10`) with a TCP echo and ICMP, default route via `core`: the remote networks that only BGP makes reachable.
 - `lan` (exists): the LAN client that must reach `far1` and `far2` through the DUT.
 
+**Blocks, single node (hostc + cli2): written as phase `Y` (`tests/rig/suite_y.py`, rig-single-suite.yml, `phases: Y`; the fixture is `tests/rig/bgpfix.py`; first run pending).** Writing it found two bugs before any run: the firewall had no rule for a neighbor's tcp 179 and no within-zone forward rule for the networks a LAN neighbor announces (fixed in 1.40.5, R-RTG-5).
+
 **Blocks, single node (hostc + cli2):**
 - B1 session `Established` within 30 s of apply (`birdc show protocols`, and `dmzctl routing status`).
 - B2 import filter: the DUT's kernel table holds `10.200.1.0/24` and `.2.0/24` and **not** `10.200.9.0/24`; the rejected route is in `birdc show route filtered`.

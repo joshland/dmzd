@@ -115,13 +115,14 @@ class Workflow(unittest.TestCase):
         jobs = self.wf["jobs"]
         self.assertEqual(jobs["coord"]["runs-on"], "clic")
         self.assertEqual(jobs["stop"]["runs-on"], "clic")
-        for ph in "tu":
+        for ph in "tuy":
             self.assertEqual([jobs[f"{ph}-{n}"]["runs-on"] for n in ("hostc", "cli2", "clic")], ["hostc", "cli2", "clic"])
         for name, job in jobs.items():
             self.assertEqual(job["steps"][-1]["env"]["DMZ_RIG_PROFILE"], "single", name)
             if name != "coord":
                 self.assertIn("http://10.77.5.175:8081/dmzd.tgz", job["steps"][1]["run"], name)
-        self.assertEqual(sorted(jobs["stop"]["needs"]), ["u-clean-cli2", "u-clean-clic", "u-clean-hostc"])
+        self.assertEqual(sorted(jobs["stop"]["needs"]), ["y-clean-cli2", "y-clean-clic", "y-clean-hostc"])
+        self.assertEqual(sorted(jobs["y-hostc"]["needs"]), ["u-clean-cli2", "u-clean-clic", "u-clean-hostc"])
         self.assertEqual(sorted(jobs["u-hostc"]["needs"]), ["t-clean-cli2", "t-clean-clic", "t-clean-hostc"])
         self.assertNotIn("cliw", {j["runs-on"] for j in jobs.values()})
 

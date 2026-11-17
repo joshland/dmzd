@@ -41,11 +41,17 @@ class Pure(unittest.TestCase):
         self.assertTrue(all(c.startswith("ip ") for c in cmds))
         self.assertEqual(F.teardown_commands(), ["ip netns del bgpfar1", "ip netns del bgpfar2", "ip netns del bgpcore"])
 
+    def test_parent_namespace_and_symmetric_return(self):
+        cmds = F.setup_commands("ens19", "192.168.88.0/24", 24, "192.168.88.1", parent_ns="lan")
+        self.assertIn("ip -n lan link add bgpcore0 link ens19 type macvlan mode bridge", cmds)
+        self.assertIn("ip -n lan link set bgpcore0 netns bgpcore", cmds)
+        self.assertEqual(F.client_route_command("192.168.88.50", "192.168.88.1"), "ip -n bgpcore route replace 192.168.88.50/32 via 192.168.88.1 dev bgpcore0")
+
     def test_scale(self):
         s = F.scale_announce(2000)
         self.assertEqual(len(set(s)), 2000)
-        self.assertEqual(s[0], "10.220.0.0/24")
-        self.assertEqual(s[256], "10.221.0.0/24")
+        self.assertEqual(s[0], "10.224.0.0/24")
+        self.assertEqual(s[256], "10.225.0.0/24")
 
     def test_parse(self):
         txt = "Name       Proto      Table      State  Since         Info\ndmzbgp_core0 BGP        ---        up     12:00:01.000  Established\ndevice1    Device     ---        up     12:00:00.000  \nx          BGP        ---        start  12:00:00.000  Active"
