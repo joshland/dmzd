@@ -26,6 +26,7 @@ import threading
 import time
 
 import dhcpc
+import hesecrets as HS
 import rigcfg
 import suitelib as L
 from suite_a import LongFlow, jfield, INFO as A_INFO
@@ -609,6 +610,11 @@ def d_he_apply(ctx):
         ctx.t.skip("he", "`he: on` is not set in tests/rig/SUITE: the real Hurricane Electric tunnel is not tested under VRRP")
         return
     d = ctx.dut
+    word, why = HS.judge(rigcfg.HE, True)
+    if word != "PASS":
+        ctx.t.rec("H.values", word, f"{ctx.node}: {why}")      # `he: on` with the placeholders: say so before the apply, not after a silent run
+        ctx.broken = True
+        return
     macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", "ens20")}
     cfg = ctx.data["base"] = rigcfg.ha_he(ctx.node, macs)
     rc, _ = d.apply(cfg, "he.apply")

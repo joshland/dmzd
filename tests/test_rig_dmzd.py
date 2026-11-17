@@ -331,7 +331,10 @@ class Workflow(unittest.TestCase):
             self.assertEqual(dm[0]["if"], "${{ inputs.impl == 'dmzd' }}", name)
             self.assertEqual(steps[0]["name"], "Fetch the commit", name)
             self.assertIs(steps[1], dm[0], name)
-            self.assertEqual(steps[-1 if name not in ("e-reboot", "z-hostb", "z2-arm") else -2]["env"], {"DMZ_IMPL": "${{ inputs.impl }}", "DMZ_RIG_HE": "${{ vars.DMZ_RIG_HE }}", "DMZ_RIG_HE_SA": "${{ vars.DMZ_RIG_HE_SA }}"}, name)
+            self.assertEqual(steps[-1 if name not in ("e-reboot", "z-hostb", "z2-arm") else -2]["env"], {"DMZ_IMPL": "${{ inputs.impl }}", "DMZ_RIG_HE": "${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}",
+                                                                                                    "DMZ_RIG_HE_SA": "${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}",
+                                                                                                    "DMZ_RIG_HE_UPDATE_KEY": "${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}",
+                                                                                                    "DMZ_RIG_HE_SA_UPDATE_KEY": "${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}"}, name)
             for s in steps:
                 self.assertNotIn("inputs.", s.get("run", ""), name)
 

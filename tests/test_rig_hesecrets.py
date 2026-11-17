@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""tests/rig/hesecrets.py: the Hurricane Electric values and the update password live under /var/lib/dmz-rig/secrets, outside /etc/dmz, because the rig's rollback
+script removes /etc/dmz (rig run 530-era finding, 2026-11-17: the password files placed at /etc/dmz/he/update.secret were gone after the first clean-up)."""
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tests", "rig"))
+import hesecrets as H  # noqa: E402
+import suitelib as L  # noqa: E402
+
+
+class HESecrets(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "secrets")
+        os.makedirs(self.dir, mode=0o700)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def put(self, name, text, mode=0o600):
+        p = os.path.join(self.dir, name)
+        with open(p, "w") as fh:
+            fh.write(text)
+        os.chmod(p, mode)
+        return p
+
+    def test_the_store_is_not_under_etc_dmz_and_not_wiped_by_the_rollback(self):
+        self.assertFalse(H.SECRETS_DIR.startswith("/etc/dmz"))
+        self.assertTrue(H.SECRETS_DIR.startswith(L.STATE), "next to the rig's own state, which the rollback keeps")
+        # the rollback script removes /etc/dmz as a whole: that is why the password cannot stay there
+        self.assertIn("rm -rf /etc/dmz\n", L.ROLLBACK_SH)
+        self.assertNotIn(H.SECRETS_DIR, L.ROLLBACK_SH)
+
+    def test_the_environment_wins_over_the_file(self):
+        self.put("he.json", json.dumps({"server_ipv4": "192.0.2.9"}))
+        got = H.load_values("DMZ_RIG_HE", "he.json", environ={"DMZ_RIG_HE": '{"server_ipv4": "203.0.113.7x"}'}, root=self.dir)
+        self.assertEqual(got, {"server_ipv4": "203.0.113.7x"})
+
+    def test_the_file_is_used_when_the_environment_is_empty(self):
+        self.put("he.json", json.dumps({"tunnel_id": 42}))
+        self.assertEqual(H.load_values("DMZ_RIG_HE", "he.json", environ={"DMZ_RIG_HE": ""}, root=self.dir), {"tunnel_id": 42})
+        self.assertEqual(H.load_values("DMZ_RIG_HE", "he.json", environ={}, root=self.dir), {"tunnel_id": 42})
+
+    def test_nothing_at_all_is_an_empty_dict(self):
+        self.assertEqual(H.load_values("DMZ_RIG_HE", "he.json", environ={}, root=self.dir), {})
+
+    def test_a_values_file_others_can_read_is_refused(self):
+        self.put("he.json", "{}", mode=0o644)
+        with self.assertRaises(H.SecretError):
+            H.load_values("DMZ_RIG_HE", "he.json", environ={}, root=self.dir)
+
+    def test_placeholders_are_recognised(self):
+        self.assertTrue(H.is_placeholder({"server_ipv4": "198.51.100.238", "client_ipv6": "2001:db8:a::2/64"}))
+        self.assertTrue(H.is_placeholder({"server_ipv6": "2001:db8:1f18:32d::1"}))
+        self.assertFalse(H.is_placeholder({"server_ipv4": "216.66.80.26", "server_ipv6": "2001:470:1f18:32d::1", "client_ipv6": "2001:470:1f18:32d::2/64"}))
+
+    def test_the_update_password_is_installed_with_mode_0600_and_the_dir_0700(self):
+        self.put("he-update.secret", "s3cret\n")
+        dest = os.path.join(self.tmp.name, "etc-dmz", "he", "update.secret")
+        ok, why = H.install_update_secret(tunnel="he", dest=dest, root=self.dir)
+        self.assertTrue(ok, why)
+        self.assertEqual(open(dest).read(), "s3cret\n")
+        self.assertEqual(stat.S_IMODE(os.stat(dest).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(dest)).st_mode), 0o700)
+        self.assertNotIn("s3cret", why)               # the password is never in a message
+
+    def test_each_tunnel_has_its_own_secret_and_its_own_file(self):
+        self.assertEqual(H.TUNNELS["he"], ("DMZ_RIG_HE_UPDATE_KEY", "he-update.secret"))
+        self.assertEqual(H.TUNNELS["he_sa"], ("DMZ_RIG_HE_SA_UPDATE_KEY", "he-sa-update.secret"))
+        self.put("he-update.secret", "key-one\n")
+        self.put("he-sa-update.secret", "key-two\n")
+        d1, d2 = os.path.join(self.tmp.name, "a", "u"), os.path.join(self.tmp.name, "b", "u")
+        self.assertTrue(H.install_update_secret(tunnel="he", dest=d1, root=self.dir, environ={})[0])
+        self.assertTrue(H.install_update_secret(tunnel="he_sa", dest=d2, root=self.dir, environ={})[0])
+        self.assertEqual((open(d1).read(), open(d2).read()), ("key-one\n", "key-two\n"))
+
+    def test_a_secret_of_one_tunnel_is_never_used_for_the_other(self):
+        dest = os.path.join(self.tmp.name, "e", "u")
+        ok, why = H.install_update_secret(tunnel="he_sa", dest=dest, root=self.dir, environ={"DMZ_RIG_HE_UPDATE_KEY": "tunnel-one-key"})
+        self.assertFalse(ok)
+        self.assertIn("DMZ_RIG_HE_SA_UPDATE_KEY", why)
+        self.assertFalse(os.path.exists(dest))
+        with self.assertRaises(KeyError):
+            H.install_update_secret(tunnel="nope", dest=dest, root=self.dir, environ={})
+
+    def test_the_password_can_come_from_a_forgejo_secret_instead_of_a_file(self):
+        dest = os.path.join(self.tmp.name, "e", "he", "update.secret")
+        ok, why = H.install_update_secret(tunnel="he_sa", dest=dest, root=self.dir, environ={"DMZ_RIG_HE_SA_UPDATE_KEY": "from-secret\nignored\n"})
+        self.assertTrue(ok, why)
+        self.assertEqual(open(dest).read(), "from-secret\n")
+        self.assertNotIn("from-secret", why)
+        self.assertEqual(stat.S_IMODE(os.stat(dest).st_mode), 0o600)
+
+    def test_the_secret_wins_over_the_file_and_an_empty_secret_falls_back_to_the_file(self):
+        self.put("he-sa-update.secret", "from-file\n")
+        dest = os.path.join(self.tmp.name, "e", "update.secret")
+        H.install_update_secret(tunnel="he_sa", dest=dest, root=self.dir, environ={"DMZ_RIG_HE_SA_UPDATE_KEY": "from-secret"})
+        self.assertEqual(open(dest).read(), "from-secret\n")
+        H.install_update_secret(tunnel="he_sa", dest=dest, root=self.dir, environ={"DMZ_RIG_HE_SA_UPDATE_KEY": "  "})
+        self.assertEqual(open(dest).read(), "from-file\n")
+
+    def test_the_workflows_pass_the_secrets_and_the_variables(self):
+        for wf in ("rig-suite.yml", "rig-sa-suite.yml", "rig-mesh-suite.yml", "rig-xrig-suite.yml", "rig-failover-suite.yml", "rig-perf-suite.yml"):
+            text = open(os.path.join(ROOT, ".forgejo", "workflows", wf)).read()
+            for name in ("DMZ_RIG_HE", "DMZ_RIG_HE_SA"):
+                self.assertIn(f"{name}: ${{{{ secrets.{name} || vars.{name} }}}}", text, wf)
+            for name in ("DMZ_RIG_HE_UPDATE_KEY", "DMZ_RIG_HE_SA_UPDATE_KEY"):
+                self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", text, wf)
+
+    def test_a_missing_or_loose_or_empty_password_is_a_failure_that_names_the_fix(self):
+        dest = os.path.join(self.tmp.name, "d", "update.secret")
+        ok, why = H.install_update_secret(tunnel="he", dest=dest, root=self.dir)
+        self.assertFalse(ok)
+        self.assertIn(os.path.join(self.dir, "he-update.secret"), why)
+        self.put("he-update.secret", "x\n", mode=0o644)
+        ok, why = H.install_update_secret(tunnel="he", dest=dest, root=self.dir)
+        self.assertFalse(ok)
+        self.assertIn("0600", why)
+        self.put("he-update.secret", "\n", mode=0o600)
+        ok, why = H.install_update_secret(tunnel="he", dest=dest, root=self.dir)
+        self.assertFalse(ok)
+        self.assertIn("empty", why)
+        self.assertFalse(os.path.exists(dest))
+
+    def test_he_on_with_placeholders_is_a_failure_and_he_off_is_information(self):
+        ph = {"server_ipv4": "198.51.100.1"}
+        self.assertEqual(H.judge(ph, he_on=True)[0], "FAIL")
+        self.assertEqual(H.judge(ph, he_on=False)[0], "INFO")
+        self.assertEqual(H.judge({"server_ipv4": "216.66.80.26"}, he_on=True)[0], "PASS")
+
+
+if __name__ == "__main__":
+    unittest.main()

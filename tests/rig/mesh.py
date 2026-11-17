@@ -34,7 +34,7 @@ import perftune  # noqa: E402
 
 LAN = {"rig1": "10.50.17", "rig2": "10.200.17", "sa": "10.100.17"}
 OLD_LAN = {"rig1": "192.168.17", "rig2": "192.168.88", "sa": "192.168.17"}
-HE_SA = {                                  # tunnel 2 (the owner's account; the update password is /etc/dmz/he/update.secret, not here)
+HE_SA = {                                  # tunnel 2 (the owner's account; the update password is /var/lib/dmz-rig/secrets/he-update.secret, copied to /etc/dmz/he/update.secret before the first apply: hesecrets.py)
     "tunnel_id": 1000001,
     "username": "he-user",
     "server_ipv4": "198.51.100.82",
@@ -44,7 +44,8 @@ HE_SA = {                                  # tunnel 2 (the owner's account; the 
     "client_ipv4_public": "203.0.113.220",
     "update_url": "https://ipv4.tunnelbroker.net/nic/update",
 }
-HE_SA.update(json.loads(os.environ.get("DMZ_RIG_HE_SA") or "{}"))   # the real values: Forgejo variable DMZ_RIG_HE_SA (JSON, same keys)
+import hesecrets as _hes
+HE_SA.update(_hes.load_values_soft("DMZ_RIG_HE_SA", "he-sa.json"))   # the real values: Forgejo variable DMZ_RIG_HE_SA (JSON, same keys), else /var/lib/dmz-rig/secrets/he-sa.json
 PASSWORD_FILE = "/etc/dmz/he/update.secret"
 ACCOUNTING = os.environ.get("MESH_ACCOUNTING", "on") != "off"      # phase P: on; phase Q: off (suite_perf.py sets it before the configs are built)
 QUEUES = max(1, min(os.cpu_count() or 2, 8))

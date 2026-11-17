@@ -115,7 +115,16 @@ before dispatching, and do not start one until it has finished. A run takes abou
 `python3 tests/rig/genwf.py --xrig` writes the workflow (`--xrig --check` for the test); `rig-suite.yml` and `rig-sa-suite.yml` are not touched by it.
 
 The real Hurricane Electric tunnels (the `.he` scenario, phase M) are not in the repository: `tests/rig/he.json` and `HE_SA` in `tests/rig/mesh.py`
-hold documentation addresses. Set the Forgejo variables `DMZ_RIG_HE` and `DMZ_RIG_HE_SA` (JSON objects with the same keys) for real runs.
+hold documentation addresses. For real runs set four Forgejo **secrets** (a variable of the same name also works: the workflows read `secrets.NAME || vars.NAME`):
+
+| Name | Content |
+|---|---|
+| `DMZ_RIG_HE` | JSON for tunnel 1 (rig 1): the keys of `tests/rig/he.json` (`server_ipv4`, `client_ipv4_public`, `server_ipv6`, `client_ipv6`, `routed_64`, `anycast_resolver_v6`, `anycast_resolver_v4`, `endpoint_ipv4_private`) |
+| `DMZ_RIG_HE_SA` | JSON for tunnel 2 (rig SA): `tunnel_id`, `username`, `server_ipv4`, `client_ipv6`, `server_ipv6`, `routed_64`, `client_ipv4_public`, `update_url` |
+| `DMZ_RIG_HE_UPDATE_KEY` | tunnel 1's update password (one line; the tunnel's "Update Key" on tunnelbroker.net). No rig phase configures a real broker update on tunnel 1 yet (rig 1 updates a stub), so nothing consumes it today; it is stored and ready. |
+| `DMZ_RIG_HE_SA_UPDATE_KEY` | tunnel 2's update password. Phase M installs it on sa-a and sa-b before the first apply. A tunnel's key is never used for the other. |
+
+`tests/rig/hesecrets.py` reads them (the environment first, then the files `/var/lib/dmz-rig/secrets/he.json`, `he-sa.json`, `he-update.secret` and `he-sa-update.secret` on a node, root, mode 0600) and, before the first apply of phase M on sa-a and sa-b, writes tunnel 2's password to `/etc/dmz/he/update.secret`, where dmzd reads it. **Never keep a secret under `/etc/dmz` on a rig node**: the rollback script (`suitelib.ROLLBACK_SH`) runs `rm -rf /etc/dmz` at the end of every phase and from the dead-man timer (this is where the files placed there on 2026-11-17 went). With `he: on` and the documentation placeholders still in place, phases B and M fail at once and say so (`H.values`, `M.he.values`); with `he: off` the same finding is information only.
 
 ## Phases that use both rigs (learned 2026-11-14)
 

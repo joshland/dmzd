@@ -31,6 +31,7 @@ import sys
 import time
 import urllib.request
 
+import hesecrets as HS
 import rigcfg
 import rigtime
 import suite_b as B
@@ -133,6 +134,14 @@ def m_apply(ctx):
         return
     if n in ("hosta", "hostb", "sa-a", "sa-b"):
         ha_secret_files(n)
+    if n in ("sa-a", "sa-b"):            # tunnel 2 is on the shared-WAN pair: its update password goes to /etc/dmz/he/update.secret (the rollback wipes /etc/dmz, hesecrets.py)
+        he_on = L.suite_opt("he", "off").lower() == "on"
+        word, why = HS.judge(M.HE_SA, he_on)
+        if word != "PASS" or he_on:
+            t.rec("M.he.values", word, f"{n}: {why}")
+        if he_on and word == "PASS":
+            ok, why = HS.install_update_secret("he_sa")
+            t.rec("M.he.secret", "PASS" if ok else "FAIL", f"{n}: {why}")
     if n == "hostb" or n == "sa-b":
         key = "keys-rig1" if n == "hostb" else "keys-sa"
         blob = ctx.sy.get(key, timeout=1200)

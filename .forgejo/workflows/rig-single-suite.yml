@@ -80,8 +80,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py coord-start
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   t-hostc:
     runs-on: hostc
@@ -114,8 +116,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase T --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   t-cli2:
     runs-on: cli2
@@ -148,8 +152,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase T --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   t-clic:
     runs-on: clic
@@ -182,8 +188,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase T --node clic
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   t-clean-hostc:
     runs-on: hostc
@@ -216,8 +224,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase T --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   t-clean-cli2:
     runs-on: cli2
@@ -250,8 +260,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase T --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   t-clean-clic:
     runs-on: clic
@@ -284,8 +296,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase T --node clic
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   u-hostc:
     runs-on: hostc
@@ -318,8 +332,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase U --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   u-cli2:
     runs-on: cli2
@@ -352,8 +368,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase U --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   u-clic:
     runs-on: clic
@@ -386,8 +404,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase U --node clic
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   u-clean-hostc:
     runs-on: hostc
@@ -420,8 +440,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase U --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   u-clean-cli2:
     runs-on: cli2
@@ -454,8 +476,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase U --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   u-clean-clic:
     runs-on: clic
@@ -488,8 +512,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase U --node clic
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   y-hostc:
     runs-on: hostc
@@ -522,8 +548,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Y --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   y-cli2:
     runs-on: cli2
@@ -556,8 +584,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Y --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   y-clic:
     runs-on: clic
@@ -590,8 +620,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py story --phase Y --node clic
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   y-clean-hostc:
     runs-on: hostc
@@ -624,8 +656,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Y --node hostc
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   y-clean-cli2:
     runs-on: cli2
@@ -658,8 +692,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Y --node cli2
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   y-clean-clic:
     runs-on: clic
@@ -692,8 +728,10 @@ jobs:
         run: cd src && python3 tests/rig/suite.py cleanup --phase Y --node clic
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
   stop:
     runs-on: clic
@@ -726,6 +764,8 @@ jobs:
         run: cd src && python3 tests/rig/suite.py coord-stop
         env:
           DMZ_IMPL: ${{ inputs.impl }}
-          DMZ_RIG_HE: ${{ vars.DMZ_RIG_HE }}
-          DMZ_RIG_HE_SA: ${{ vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE: ${{ secrets.DMZ_RIG_HE || vars.DMZ_RIG_HE }}
+          DMZ_RIG_HE_SA: ${{ secrets.DMZ_RIG_HE_SA || vars.DMZ_RIG_HE_SA }}
+          DMZ_RIG_HE_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}
+          DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: single
