@@ -370,6 +370,22 @@ def nping(args, ns=None, timeout=40):
     return (int(m.group(1)), int(m.group(2)), out) if m else (0, 0, out)
 
 
+def without_limiter(text):
+    """`dmzctl doctor --json` text without the `ha.rolerate` findings (AL-HA-30), the exit code recomputed from what is left: 2 for a defect, 1 for a warning, else 0.
+    Text that is not the report comes back as it was. Used where `dmzctl ha rate-reset` is refused (a VIP pair, Q-HA-29) and the limiter tripped on the apply's own keepalived restart."""
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError):
+        return text
+    if not isinstance(doc, dict):
+        return text
+    kept = [f for f in doc.get("findings") or [] if not (isinstance(f, dict) and f.get("check") == "ha.rolerate")]
+    levels = {f.get("level") for f in kept if isinstance(f, dict)}
+    doc["findings"] = kept
+    doc["exit"] = 2 if "defect" in levels else 1 if "warning" in levels else 0
+    return json.dumps(doc)
+
+
 def dig(server, name, qtype="A", opts="", ns=None, timeout=12):
     """(status, flags, answers, rc, raw). status is the rcode name, or 'TIMEOUT'."""
     rc, out = sh(f"dig +time=3 +tries=2 {opts} @{server} {name} {qtype}", timeout=timeout, ns=ns)
@@ -928,11 +944,13 @@ class DUT:
     def doctor_settled(self, within=30):
         """`dmzctl ha rate-reset`, then `dmzctl doctor --json` once the guard's status file no longer carries AL-HA-30. The doctor reads that file, which the guard
         rewrites on its next tick, so a doctor run straight after the reset still sees the old alarm (runs 386 and 388: ha.rolerate on a reset node). -> (rc, out)."""
-        self.dmzctl(["ha", "rate-reset"])
+        reset_rc, _ = self.dmzctl(["ha", "rate-reset"])
         end = time.time() + within
         while True:
             rc, out = self.dmzctl(["doctor", "--json"])
             if "ha.rolerate" not in out or time.time() >= end:
+                if reset_rc != 0 and "ha.rolerate" in out:    # a VIP pair refuses rate-reset (Q-HA-29): its own apply's keepalived restart tripped the limiter (runs 497, 510)
+                    out = without_limiter(out)
                 return rc, out
             time.sleep(3)
 
