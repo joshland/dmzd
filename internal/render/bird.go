@@ -176,7 +176,12 @@ func renderBird(m *model.Model, p *plan.Plan) {
 	}
 	p.AddPackage("bird")
 	p.Own(birdInclude, birdExample, birdDropin)
-	p.AddFile(birdInclude, birdIncludeConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
+	inc := birdIncludeConf(m)
+	incOpts := []plan.FileOption{plan.Component("bird"), plan.Notify("reload bird")}
+	if strings.Contains(inc, "\nprotocol ") { // R-BGP-3: BIRD refuses a file without a protocol, so an include that holds none is not validated on its own
+		incOpts = append(incOpts, plan.Validate("bird -p -c %s"))
+	}
+	p.AddFile(birdInclude, inc, incOpts...)
 	p.AddFile(birdExample, birdExampleConf(m), plan.Component("bird"))
 	if m.Ha != nil && m.Routing != nil && m.Routing.BGP != nil { // R-RTG-8: before the routing file, which includes it (validation reads it)
 		role := "false"

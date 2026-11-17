@@ -25,7 +25,7 @@ example, the gate drop-in) are removed, and `bird.service` is left alone: it is 
 
 ## 9.2 Rendered files
 
-**R-BGP-3** (built; goldens `*/etc__bird__dmz-vpn.conf`; rig C.K10.config, C.K10.session, C.K10.import, C.K10.export, C.K10.flip)
+**R-BGP-3** (built; goldens `*/etc__bird__dmz-vpn.conf`; TestBirdInclude_RBGP3_ValidatedOnlyWithAProtocol; rig C.K10.config, C.K10.session, C.K10.import, C.K10.export, C.K10.flip) The include is validated with `bird -p -c` only when it holds a protocol (BIRD refuses a file without one: a config with `routing:` or `wan.mode: bird` and no bird VPN peer renders an include with no protocols, and validating it made every apply fail; rig run 453).
 `/etc/bird/dmz-vpn.conf` (0644, notify `reload bird`, validate `bird -p -c %s`, i.e. a parse of the include on its own) shall contain three comment lines (the goldens) and:
 - no peer with `routing: bird`: the comment `# (no VPN peers use routing: bird)` and nothing else (golden `gateway-bird-ha`);
 - otherwise `filter dmz_out_lan { if net ~ [ <every LAN network of every zone, primary and secondary, without duplicates>, ... ] then accept; reject; }`, then per bird peer, in

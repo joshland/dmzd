@@ -16,7 +16,7 @@
         "reload bird"
       ],
       "owner": "root",
-      "validate": "bird -p -c %s"
+      "validate": null
     },
     "/etc/chrony.conf": {
       "component": "time",

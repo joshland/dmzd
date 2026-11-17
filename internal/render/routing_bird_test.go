@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
 // birdParse runs `bird -p` on a main config that includes the rendered file; it skips when BIRD is not installed.
@@ -46,4 +49,42 @@ func TestRouting_RRTG2_BirdParses(t *testing.T) {
 		t.Fatal("no routing file")
 	}
 	birdParse(t, "dmz-routing.conf", f.Content)
+}
+
+// R-BGP-3: the include `dmz-vpn.conf` is validated with `bird -p -c` only when it holds a protocol. BIRD refuses a file without one ("No protocol is specified in
+// the config file"), so a config with `routing:` or `wan.mode: bird` and no VPN peer that uses bird made every apply fail at the install of that file (the first rig run of the
+// BGP phase, run 453). Checked against the real parser: a protocol-less file fails `bird -p`, which is why the plan carries no validation for it.
+func TestBirdInclude_RBGP3_ValidatedOnlyWithAProtocol(t *testing.T) {
+	routingOnly := Render(routingModel(t, bgpSample)).File(birdInclude)
+	if routingOnly == nil {
+		t.Fatal("no dmz-vpn.conf")
+	}
+	if strings.Contains(routingOnly.Content, "\nprotocol ") || routingOnly.Validate != "" {
+		t.Errorf("a routing-only config has an include without protocols and no validation, got validate %q", routingOnly.Validate)
+	}
+	if _, err := exec.LookPath("bird"); err == nil {
+		f := filepath.Join(t.TempDir(), "empty.conf")
+		if err := os.WriteFile(f, []byte(routingOnly.Content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("bird", "-p", "-c", f).CombinedOutput(); err == nil || !strings.Contains(string(out), "No protocol is specified") {
+			t.Errorf("the premise changed: bird accepts a protocol-less file (%v, %s)", err, out)
+		}
+	}
+	raw, err := os.ReadFile("../../reference/examples/gateway-ha-vpn.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mv, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ha := Render(mv).File(birdInclude)
+	if ha == nil || !strings.Contains(ha.Content, "\nprotocol ") || ha.Validate != "bird -p -c %s" {
+		t.Errorf("an include with a bird VPN peer is validated: %+v", ha)
+	}
 }
