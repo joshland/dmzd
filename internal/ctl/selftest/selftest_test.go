@@ -164,7 +164,7 @@ func TestHealthy_RCLI44_AllPass(t *testing.T) {
 	for _, r := range rs {
 		want := Pass
 		switch r.ID {
-		case "ha.state", "api.lan":
+		case "ha.state", "api.lan", "bgp.admitted":
 			want = Skip
 		}
 		if r.Outcome != want {
@@ -451,5 +451,29 @@ func TestDaemonHook_RCLI47(t *testing.T) {
 	rs := m["results"].([]Result)
 	if len(rs) != 1 || rs[0].ID != "config" || rs[0].Outcome != Fail || m["exit"] != 1 {
 		t.Errorf("a missing config fails the config check: %v", m)
+	}
+}
+
+// Q-RTG-2: `dmzctl test bgp.admitted` passes when the loaded input chain holds the rule of every neighbor, fails naming the neighbor that has none, skips without routing.bgp.
+func TestBGPAdmitted_RRTG5(t *testing.T) {
+	base, err := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", "gateway-standalone.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(base) + "\nschema_version: 2\nrouting:\n  router_id: 10.10.0.1\n  bgp:\n    enabled: true\n    asn: 64512\n    neighbors:\n      - {name: core0, address: 10.10.0.2, asn: 64513}\n"
+	cfg := filepath.Join(t.TempDir(), "gateway.yml")
+	write(t, cfg, doc)
+	x := newBox(t, cfg)
+	x.run.On(`^nft list chain inet dmz input$`, apply.Result{Stdout: `chain input { iifname "lan0" ip saddr 10.10.0.2 tcp dport 179 accept comment "bgp core0" }`})
+	if r := one(t, x, "bgp.admitted"); r.Outcome != Pass || !strings.Contains(r.Text, "1 BGP neighbor(s)") {
+		t.Errorf("rule loaded: %+v", r)
+	}
+	x.run.On(`^nft list chain inet dmz input$`, apply.Result{Stdout: `chain input { iifname "lan0" tcp dport 22 accept }`})
+	if r := one(t, x, "bgp.admitted"); r.Outcome != Fail || !strings.Contains(r.Text, "core0 (10.10.0.2)") {
+		t.Errorf("rule missing: %+v", r)
+	}
+	plain := newBox(t, standalone())
+	if r := one(t, plain, "bgp.admitted"); r.Outcome != Skip {
+		t.Errorf("no BGP: %+v", r)
 	}
 }

@@ -105,6 +105,7 @@ var table = []check{
 	{"dhcp.socket", "a DHCP server socket (udp 67) is listening", checkDhcpSocket},
 	{"daemon.api", "dmzd answers on its management socket", checkDaemon},
 	{"api.lan", "the API port answers on the LAN address (when the api service is allowed)", checkAPILan},
+	{"bgp.admitted", "every BGP neighbor has its admit rule (tcp 179) in the loaded input chain", checkBGPAdmitted},
 	{"ha.state", "the HA role is known and the LAN VIP is where the role says", checkHA},
 	{"time.sync", "the clock is synchronised (chronyc)", checkTime},
 	{"doctor", "the dmzctl doctor findings: no defect", checkDoctor},
@@ -755,4 +756,38 @@ func checkDoctor(e *Env, _ *model.Model, _ *shared) Result {
 		return fail("%d defect(s): %s (run dmzctl doctor)", len(defects), strings.Join(defects, ", "))
 	}
 	return pass("%d findings, no defect, %d warning(s)", len(fs), nWarn)
+}
+
+// R-CLI-45 bgp.admitted (Q-RTG-2): the loaded input chain holds the rule render.BGPAdmitRule derives for each neighbor that is not connect_only; without it the neighbor can
+// only be reached from this side (a one-legged session).
+func checkBGPAdmitted(e *Env, m *model.Model, _ *shared) Result {
+	if m.Routing == nil || m.Routing.BGP == nil {
+		return skip("routing.bgp is not configured")
+	}
+	r := e.Run("nft", "list", "chain", "inet", "dmz", "input")
+	if missingTool(r) {
+		return skip("%s", firstLine(r.Err.Error()))
+	}
+	if r.Err != nil {
+		return fail("the input chain of table inet dmz cannot be read: %s", firstLine(r.Err.Error()))
+	}
+	var missing []string
+	n := 0
+	for _, nb := range m.Routing.BGP.Neighbors {
+		if nb.ConnectOnly {
+			continue
+		}
+		n++
+		dev := m.NeighborDev(nb)
+		if dev == "" || !strings.Contains(r.Stdout, render.BGPAdmitRule(dev, nb.Address)) {
+			missing = append(missing, fmt.Sprintf("%s (%s)", nb.Name, nb.Address))
+		}
+	}
+	if len(missing) > 0 {
+		return fail("no rule admits tcp 179 from %s: the session can only be opened from this side (run dmzctl apply)", strings.Join(missing, ", "))
+	}
+	if n == 0 {
+		return skip("every neighbor is connect_only: nothing is admitted inbound")
+	}
+	return pass("%d BGP neighbor(s) admitted on tcp 179", n)
 }

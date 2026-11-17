@@ -35,7 +35,7 @@ Owner (2026-11-16): "How do we handle the creation of internal BGP peers? Since 
 
 ## Decision
 
-Owner (2026-11-16), verbatim: "Let's take 1/A for now." Read as: option A, recommendation 1 (the error by default with `via` or `connect_only`). The doctor alert, the `bgp-admitted` self-test check and GTSM (recommendation items 2 and 3) are not decided by this answer and stay planned, not built. Built in 1.40.10: schema keys `via` and `connect_only`, the validator error, the derived rule on the `via` interface, `connect_only` renders no rule; R-RTG-5, tests `TestRouting_RRTG5_Validation`, `TestRouting_RRTG5_ViaAndConnectOnly`.
+Owner (2026-11-16), verbatim: "Let's take 1/A for now." Read as: option A, recommendation 1 (the error by default with `via` or `connect_only`). Owner, later the same day, verbatim: "doctor validation should be added since directly editing the gateway.yml is possible/permitted." So recommendation item 2 is built too (1.40.13): the doctor check `routing.bgp-admit`, AL-RTG-2 and `dmzctl test bgp.admitted`. GTSM (item 3) is not decided and stays planned. Built in 1.40.10: schema keys `via` and `connect_only`, the validator error, the derived rule on the `via` interface, `connect_only` renders no rule; R-RTG-5, tests `TestRouting_RRTG5_Validation`, `TestRouting_RRTG5_ViaAndConnectOnly`.
 
 ## Actions
 

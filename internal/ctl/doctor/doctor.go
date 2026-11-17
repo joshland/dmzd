@@ -74,6 +74,7 @@ type Env struct {
 	MTU            *MTUEnv                                 // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
 	PeerClock      func() (offset, rtt float64, err error) // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
 	Chronyc        Chronyc                                 // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
+	InputChain     func() (string, error)                  // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -85,7 +86,13 @@ func Diagnose(env Env) []Finding {
 	m, err := status.LoadModel(env.ConfigPath)
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
-		return append(layout, Finding{Check: "config", Level: Defect, Text: first + " (the other checks need a valid config; run dmzctl validate)"})
+		out := append(layout, Finding{Check: "config", Level: Defect, Text: first + " (the other checks need a valid config; run dmzctl validate)"})
+		for _, ln := range strings.Split(err.Error(), "\n") { // Q-RTG-2: gateway.yml may be edited by hand: a BGP neighbor the firewall cannot admit is named on its own, not only as the first error
+			if strings.Contains(ln, "the firewall cannot admit this neighbor") {
+				out = append(out, Finding{Check: "routing.bgp-admit", Level: Defect, Alert: "AL-RTG-2", Text: strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(ln), "-"))})
+			}
+		}
+		return out
 	}
 	out := append(layout, Finding{Check: "config", Level: OK, Text: "valid"})
 	if m.Ha == nil {
@@ -103,6 +110,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkKeys(env.Root, m)...)
 	out = append(out, checkHook(env.Root, m)...)
 	out = append(out, checkTime(env, m)...)
+	out = append(out, checkBGPAdmit(env, m)...)
 	out = append(out, checkSysctl(m)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -603,7 +611,7 @@ func PeerKeysFrom(root, configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(root, configPath string) any {
-		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath)})
+		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath), InputChain: ExecInputChain})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -612,7 +620,7 @@ func init() {
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
 	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path),
-		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc})
+		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

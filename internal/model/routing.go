@@ -181,3 +181,30 @@ func resolveFilter(d dict) Filter {
 	}
 	return f
 }
+
+// NeighborDev is the interface a BGP neighbor's session arrives on (Q-RTG-2): the zone or wan its `via` names, else the one whose network holds its address; "" when none
+// does (the validator refuses such a neighbor unless it is connect_only). The firewall, the doctor and the self-test all ask this one question.
+func (m *Model) NeighborDev(n BGPNeighbor) string {
+	if n.Via == "wan" {
+		return m.Wan.Name
+	}
+	if n.Via != "" {
+		for _, l := range m.Lans {
+			if l.Zone == n.Via || l.Name == n.Via {
+				return l.Name
+			}
+		}
+		return ""
+	}
+	for _, l := range m.Lans {
+		for _, net := range l.Networks() {
+			if net.Contains(n.Address) {
+				return l.Name
+			}
+		}
+	}
+	if m.Wan.Addr != nil && m.Wan.Addr.Net.Contains(n.Address) {
+		return m.Wan.Name
+	}
+	return ""
+}

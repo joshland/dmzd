@@ -680,8 +680,8 @@ func buildFirewall(m *model.Model) string {
 			if n.ConnectOnly {
 				continue // this node always opens the session: nothing is admitted inbound
 			}
-			if dev := bgpNeighborDev(m, n, wan); dev != "" {
-				inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s tcp dport 179 accept`, dev, n.Address), "bgp "+n.Name)
+			if dev := m.NeighborDev(n); dev != "" {
+				inp.add(BGPAdmitRule(dev, n.Address), "bgp "+n.Name)
 			}
 		}
 	}
@@ -1100,37 +1100,15 @@ func renderFirewall(m *model.Model, p *plan.Plan) {
 	p.Own(paths.NftFile)
 }
 
-// bgpNeighborDev is the interface a BGP neighbor's session arrives on (Q-RTG-2): the `via` it names (a zone or wan), else the one whose network holds its address;
-// "" when none does (the validator refuses such a neighbor unless it is connect_only).
-func bgpNeighborDev(m *model.Model, n model.BGPNeighbor, wan string) string {
-	if n.Via == "wan" {
-		return wan
-	}
-	if n.Via != "" {
-		for _, l := range m.Lans {
-			if l.Zone == n.Via || l.Name == n.Via {
-				return l.Name
-			}
-		}
-		return ""
-	}
-	for _, l := range m.Lans {
-		for _, net := range l.Networks() {
-			if net.Contains(n.Address) {
-				return l.Name
-			}
-		}
-	}
-	if m.Wan.Addr != nil && m.Wan.Addr.Net.Contains(n.Address) {
-		return wan
-	}
-	return ""
+// BGPAdmitRule is the input-chain rule that admits one BGP neighbor's session (Q-RTG-2): the doctor and the self-test look for exactly this text in the loaded ruleset.
+func BGPAdmitRule(dev string, addr netip.Addr) string {
+	return fmt.Sprintf(`iifname "%s" ip saddr %s tcp dport 179 accept`, dev, addr)
 }
 
 // bgpNeighborOn is whether a BGP neighbor (connect_only or not) sits on this LAN zone: the networks it announces are reached through that interface (R-RTG-5).
 func bgpNeighborOn(m *model.Model, b *model.BGP, l *model.Lan) bool {
 	for _, n := range b.Neighbors {
-		if bgpNeighborDev(m, n, "") == l.Name {
+		if m.NeighborDev(n) == l.Name {
 			return true
 		}
 	}
