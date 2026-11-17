@@ -40,8 +40,22 @@ class CISetup(unittest.TestCase):
         got = set(listing("rig-client"))
         self.assertTrue({"iperf3", "hping", "nmap", "bind", "tcpdump", "python", "bird", "dhcp-helper"} <= got)
 
-    def test_the_runner_role_is_docker_and_git(self):
-        self.assertEqual(sorted(listing("ci-runner")), ["docker", "git"])
+    def test_the_runner_role_has_no_docker_unless_asked(self):
+        self.assertEqual(listing("ci-runner"), ["git"])
+        r = subprocess.run(["bash", SCRIPT, "--role", "ci-runner", "--docker", "--list"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(sorted(r.stdout.split()), ["docker", "git"])
+
+    def test_no_rig_role_ever_has_docker(self):
+        for role in ("rig-dut", "rig-client"):
+            self.assertNotIn("docker", listing(role))
+            r = subprocess.run(["bash", SCRIPT, "--role", role, "--docker", "--list"], capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(r.returncode, 0, role)
+            self.assertIn("docker", r.stderr)
+
+    def test_docker_is_refused_on_a_rig_node_even_with_the_runner_role(self):
+        r = run("--role", "ci-runner", "--docker", "--list", host="hosta-2")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("rig node", r.stderr)
 
     def test_no_name_twice(self):
         for role in ("rig-dut", "rig-client", "ci-runner"):

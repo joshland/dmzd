@@ -3,7 +3,7 @@
 #
 # The package requirements of the CI and rig machines, in one place (dev-setup.sh is for a developer's machine). Run it ON the machine, as root.
 #
-#   tools/ci-setup.sh [--role ROLE | --host NAME] [--list] [--dry-run]
+#   tools/ci-setup.sh [--role ROLE | --host NAME] [--docker] [--list] [--dry-run]
 #
 #   With no option the role is inferred from this machine's host name (the short name, a leading dmz-test or dmz- removed, as tools/alloy-add.sh does it):
 #   hosta, hostb, hostc, sa-a, sa-b, hosta-2, hostb-2 are rig-dut; cli1, cli2, cliw, clic, sa-cli, sa-isp, cli1-2, cliw-2 are rig-client; git-ci-* are ci-runner.
@@ -15,7 +15,9 @@
 #                       wait for pacman, plus python for the suites and tcpdump, iperf3 and the DNS tools the checks call
 #   --role rig-client   a rig client or the "internet" (cli1, cli2, cliw, clic, sa-cli, sa-isp, cli1-2, cliw-2): the load and probe tools (iperf3, hping for the
 #                       SYN and fragment floods, nmap's nping, dig, tcpdump), the fixtures (bird for the BGP core, dhcp-helper for the relay test)
-#   --role ci-runner    a Forgejo runner host with the `docker` label: docker and git (the job containers bring the toolchain: packaging/ci/prepare-ci-node.sh)
+#   --role ci-runner    a Forgejo runner host: git. Docker only with --docker, and only on the docker CI node (the job containers bring the toolchain:
+#                       packaging/ci/prepare-ci-node.sh). Docker is never part of a rig role, and --docker is refused on a rig node (owner, 2026-11-17: no
+#                       docker unless it is really needed)
 #   --list              print the packages of the role and stop (changes nothing, needs no root)
 #   --dry-run           check that every package exists in the repositories and show what pacman would install
 #
@@ -25,13 +27,15 @@ set -eu
 common=(git curl python python-yaml iproute2 nftables tcpdump chrony conntrack-tools)
 rig_dut=(bird dhcpcd dnsdist ethtool kea keepalived knot-resolver radvd wireguard-tools iperf3 bind)
 rig_client=(iperf3 hping nmap bind bird dhcp-helper wireguard-tools)
-ci_runner=(docker git)
+ci_runner=(git)
+docker_pkgs=(docker)   # only with --docker, only on the docker CI node: rig nodes run host-mode jobs and never get it
 
-role="" mode=install host=""
+role="" mode=install host="" with_docker=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) role="${2:?--role needs rig-dut, rig-client or ci-runner}"; shift 2;;
     --host) host="${2:?--host needs a node name}"; shift 2;;
+    --docker) with_docker=1; shift;;
     --list) mode=list; shift;;
     --dry-run) mode=dry; shift;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0;;
@@ -68,10 +72,17 @@ else
   echo "ci-setup: role $role (from the host name $name)" >&2
 fi
 
+if [ "$with_docker" = 1 ]; then
+  [ "$role" = ci-runner ] || { echo "ci-setup: --docker is only for the docker CI node (--role ci-runner); the $role role never gets docker" >&2; exit 2; }
+  case "$(role_of "${host:-$(machine_name)}")" in
+    rig-dut|rig-client) echo "ci-setup: '${host:-$(machine_name)}' is a rig node: rig nodes run host-mode jobs and never get docker" >&2; exit 2;;
+  esac
+fi
+
 case "$role" in
   rig-dut) pkgs=("${common[@]}" "${rig_dut[@]}");;
   rig-client) pkgs=("${common[@]}" "${rig_client[@]}");;
-  ci-runner) pkgs=("${ci_runner[@]}");;
+  ci-runner) pkgs=("${ci_runner[@]}"); [ "$with_docker" = 0 ] || pkgs+=("${docker_pkgs[@]}");;
   *) echo "usage: $0 [--role rig-dut|rig-client|ci-runner | --host NAME] [--list|--dry-run]" >&2; exit 2;;
 esac
 # one name once
@@ -94,5 +105,5 @@ fi
 [ "$(id -u)" -eq 0 ] || { echo "run it as root on the machine (pacman -S)" >&2; exit 1; }
 echo "== installing for $role: ${pkgs[*]}"
 pacman -S --needed --noconfirm "${pkgs[@]}"
-[ "$role" != ci-runner ] || systemctl enable --now docker
+[ "$with_docker" = 0 ] || systemctl enable --now docker
 echo "== done"

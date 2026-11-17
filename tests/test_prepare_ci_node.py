@@ -11,8 +11,8 @@ SCRIPT = os.path.join(ROOT, "packaging", "ci", "prepare-ci-node.sh")
 DOCKERFILE = os.path.join(ROOT, "packaging", "ci", "Dockerfile.ci")
 
 
-def run(*args, cache, env=None):
-    e = dict(os.environ, DMZD_CI_CACHE=cache, DMZD_CI_PREP_ROOT_CHECK="0")
+def run(*args, cache, env=None, host="git-ci-0"):
+    e = dict(os.environ, DMZD_CI_CACHE=cache, DMZD_CI_PREP_ROOT_CHECK="0", DMZD_CI_HOSTNAME=host)
     e.update(env or {})
     return subprocess.run(["sh", SCRIPT, *args], capture_output=True, text=True, env=e, timeout=60)
 
@@ -59,6 +59,26 @@ class PrepareCINode(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
             self.assertIn("root", r.stderr)
             self.assertFalse(os.path.exists(self.cache))
+
+    def test_a_rig_node_is_refused_every_step_that_changes_it(self):
+        # rig nodes run host-mode jobs: no docker, no CI image, no job-container caches (owner, 2026-11-17)
+        for host in ("hosta", "hostb-2", "cli1", "cliw", "clic", "sa-a", "sa-cli", "dmz-testhosta-2.ashbyte.com"):
+            for step in ("host", "cache", "image", "all", "prune"):
+                r = run(step, cache=self.cache, host=host)
+                self.assertNotEqual(r.returncode, 0, f"{host} {step}")
+                self.assertIn("rig node", r.stderr)
+        self.assertFalse(os.path.exists(self.cache))
+
+    def test_plan_says_docker_is_only_installed_when_asked(self):
+        out = run("plan", cache=self.cache).stdout
+        self.assertIn("git", out)
+        self.assertIn("--docker", out)
+        self.assertNotIn("pacman -S --needed docker git", out)
+
+    def test_docker_is_only_in_the_host_step_with_the_flag(self):
+        text = open(SCRIPT).read()
+        self.assertEqual(text.count("pacman -S --noconfirm --needed docker"), 1)
+        self.assertIn("--docker", text)
 
     def test_unknown_step_is_refused(self):
         r = run("frobnicate", cache=self.cache)
