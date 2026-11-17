@@ -2,8 +2,9 @@
 # Ship a dmz rig node's logs to Loki with Grafana Alloy: add a managed block to the node's Alloy configuration, and a
 # systemd drop-in that lets Alloy read the journal without getting in the way of the tests. Run it ON the node.
 #
-# Host names (owner, 2026-11-17): the machines are now called rig1-hosta, rig1-hostb, rig2-host, rig1-cli, rig2-cli, rig1-isp, rig2-isp, rig-sa-a, rig-sa-b, rig-sa-cli,
-# rig-sa-isp, rig1b-hosta, rig1b-hostb; rig_label() below maps them (and the old dmz-test... names) to the short names used as the labels, so queries keep working.
+# Host names (owner, 2026-11-17): the machines are called rig1-hosta, rig1-hostb, rig2-host, rig1-cli, rig2-cli, rig1-isp, rig2-isp, rig-sa-a, rig-sa-b, rig-sa-cli,
+# rig-sa-isp, rig1b-hosta, rig1b-hostb, and their runner labels are the same. The `host` label is that name; the new label `node` carries the logical name the suites use
+# (hosta, cli1, cliw, clic, sa-a ...), so an old query {host="hosta"} becomes {node="hosta"} or {host="rig1-hosta"}. rig_name() accepts the old names and short labels.
 # The rig (docs/TEST-PLAN.md): hosta, hostb, hostc are the firewalls under test, cli1 and cli2 are LAN clients, cliw is the
 # "internet". clic is the controller and fake ISP of the single-node lane (hostc and cli2; docs/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
 # Rig 1b, the second HA pair (docs/RIG-NETWORK.md; 2026-11-17): hosta-2 (dmz-testhosta-2, 10.77.5.180), hostb-2 (10.77.5.181), and the reserved cli1-2 and cliw-2 have slots here, label topology=rig-1b
@@ -61,7 +62,7 @@
 #   --print             only print the block, without reviewing any file
 #   --host NAME         the host label (default: this machine's short hostname with a leading dmz-test or dmz- removed, so
 #                       dmz-testhosta is hosta, dmz-cli1 is cli1 and dmz-sa-a is sa-a; must be a rig node unless --any-host)
-#   --role ROLE         dut | client | wan (default: from the node name: host* and sa-a, sa-b dut; cliw, cliw-2, sa-isp and clic wan; cli* and sa-cli client)
+#   --role ROLE         dut | client | wan (default: from the node name: *-hosta, *-hostb, rig2-host dut; *-isp wan; *-cli client)
 #   --topology NAME     which rig the node belongs to: the label `topology` on every line it ships (default from the node name: sa-* shared-ha,
 #                       hosta-2, hostb-2, cli1-2 and cliw-2 rig-1b (the second HA pair), the other rig nodes main (rig-1, rig-2 and their cliw), anything else other). {rig="dmz", topology="shared-ha"} then
 #                       finds the sa rig and {topology="main"} the main rig
@@ -91,10 +92,30 @@
 # Exit codes: 0 done / nothing to do / proposal printed, 1 could not change it safely (or --status found a problem), 2 usage error.
 set -euo pipefail
 
-RIG_NODES="hosta hostb hostc cli1 cli2 cliw clic sa-a sa-b sa-cli sa-isp hosta-2 hostb-2 cli1-2 cliw-2"   # the last four are rig 1b (docs/RIG-NETWORK.md): the pair, its client and its coordinator
+RIG_NODES="rig1-hosta rig1-hostb rig2-host rig1-cli rig2-cli rig1-isp rig2-isp rig-sa-a rig-sa-b rig-sa-cli rig-sa-isp rig1b-hosta rig1b-hostb rig1b-cli rig1b-isp"   # the host names of 2026-11-17; the last four are rig 1b (docs/RIG-NETWORK.md)
 DEFAULT_LOKI="http://10.77.1.250:3100/loki/api/v1/push"
 
-rig_label() {   # a rig host name, new or old, to the short label the rig uses everywhere else (Loki's host label, the runner label); the names of 2026-11-17: rigN-<role>
+rig_name() {   # any name of a rig host (the new rigN-<role> name, the short label, or the old dmz-test.../dmz-... name) to the new host name = the runner label = Loki's host label
+  case "$1" in
+    hosta|dmz-testhosta) echo rig1-hosta ;;
+    hostb|dmz-testhostb) echo rig1-hostb ;;
+    hostc|dmz-testhostc) echo rig2-host ;;
+    cli1|dmz-cli1) echo rig1-cli ;;
+    cli2|dmz-cli2) echo rig2-cli ;;
+    cliw|dmz-cliw) echo rig1-isp ;;
+    clic|dmz-clic) echo rig2-isp ;;
+    sa-a|dmz-sa-a) echo rig-sa-a ;;
+    sa-b|dmz-sa-b) echo rig-sa-b ;;
+    sa-cli|dmz-sa-cli) echo rig-sa-cli ;;
+    sa-isp|dmz-sa-isp) echo rig-sa-isp ;;
+    hosta-2|dmz-testhosta-2) echo rig1b-hosta ;;
+    hostb-2|dmz-testhostb-2) echo rig1b-hostb ;;
+    cli1-2|dmz-cli1-2) echo rig1b-cli ;;
+    cliw-2|dmz-cliw-2) echo rig1b-isp ;;
+    *) echo "$1" ;;
+  esac
+}
+rig_node() {   # the logical name the suites use for a new host name (Loki's `node` label)
   case "$1" in
     rig1-hosta) echo hosta ;;
     rig1-hostb) echo hostb ;;
@@ -122,7 +143,7 @@ default_host() {   # minimal images (Arch base, containers) may have no `hostnam
   h="${h%%.*}"
   # the rig's machines are called dmz-testhosta, dmz-testhostb, dmz-cli1, dmz-cliw ...; the labels use the short names of tests/rig/network.json
   case "$h" in dmz-test-*) h="${h#dmz-test-}" ;; dmz-test*) h="${h#dmz-test}" ;; dmz-*) h="${h#dmz-}" ;; esac
-  rig_label "${h:-localhost}"
+  rig_name "${h:-localhost}"
 }
 
 apply=0 restart=0 remove=0 status=0 print_only=0 any_host=0 no_dropin=0 no_systemd=0 no_files=0
@@ -170,22 +191,22 @@ done
 
 # ---- validate every value that ends up inside the configuration (quotes and newlines would break it, or inject) ----
 [[ "$host" =~ ^[A-Za-z0-9_.-]+$ ]] || die "--host may only contain letters, digits, dots, dashes and underscores" 2
-host="$(rig_label "$host")"   # --host rig1-hosta is the node hosta: the labels keep the short names
+host="$(rig_name "$host")"   # --host accepts the new name, the short label (hosta) or the old name (dmz-testhosta): the host label is the new name
 known=0
 for n in $RIG_NODES; do [ "$n" != "$host" ] || known=1; done
 if [ "$any_host" = 0 ] && [ "$known" = 0 ]; then
   die "'$host' is not a rig node (${RIG_NODES}); this script is for them. Use --host NAME for the node you mean, or --any-host" 2
 fi
 if [ -z "$role" ]; then
-  case "$host" in host*|sa-a|sa-b) role=dut ;; cliw|cliw-2|sa-isp|clic) role=wan ;; cli*|sa-cli) role=client ;; *) role=other ;; esac
+  case "$host" in *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b) role=dut ;; *-isp) role=wan ;; *-cli) role=client ;; *) role=other ;; esac
 fi
 [[ "$role" =~ ^(dut|client|wan|other)$ ]] || die "--role must be dut, client or wan" 2
 if [ -z "$topology" ]; then
-  case "$host" in sa-*) topology=shared-ha ;; hosta-2|hostb-2|cli1-2|cliw-2) topology=rig-1b ;; *) if [ "$known" = 1 ]; then topology=main; else topology=other; fi ;; esac
+  case "$host" in rig-sa-*) topology=shared-ha ;; rig1b-*) topology=rig-1b ;; *) if [ "$known" = 1 ]; then topology=main; else topology=other; fi ;; esac
 fi
 [[ "$topology" =~ ^[a-z0-9_-]+$ ]] || die "--topology may only contain lower-case letters, digits, dashes and underscores" 2
 case "$host" in
-  sa-*) if [ "$loki_given" = 0 ] && [ "$remove" = 0 ]; then
+  rig-sa-*) if [ "$loki_given" = 0 ] && [ "$remove" = 0 ]; then
           die "'$host' is on the shared-ha rig's own segment: give the Loki push URL that is reachable from there with --loki-url (or DMZ_LOKI_URL); the main rig's default ($DEFAULT_LOKI) is not assumed to be" 2
         fi ;;
 esac
@@ -247,6 +268,7 @@ loki.source.journal "dmz_rig" {
   labels        = {
     job  = "systemd-journal",
     host = "${host}",
+    node = "$(rig_node "$host")",
   }
   relabel_rules = loki.relabel.dmz_rig_journal.rules
   forward_to    = [loki.write.dmz_rig.receiver]
@@ -261,6 +283,7 @@ local.file_match "dmz_rig_files" {
       __path__ = "${logfile}",
       job      = "dmz-rig",
       host     = "${host}",
+      node     = "$(rig_node "$host")",
     },
   ]
 }

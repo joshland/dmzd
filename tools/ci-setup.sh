@@ -5,9 +5,9 @@
 #
 #   tools/ci-setup.sh [--role ROLE | --host NAME] [--docker] [--list] [--dry-run]
 #
-#   With no option the role is inferred from this machine's host name: the new names (rig1-hosta, rig2-host, rig1-cli, rig1-isp, rig-sa-a, rig1b-hosta ...) and the old
-#   ones (a leading dmz-test or dmz- removed, as tools/alloy-add.sh does it), both mapped to the short name:
-#   hosta, hostb, hostc, sa-a, sa-b, hosta-2, hostb-2 are rig-dut; cli1, cli2, cliw, clic, sa-cli, sa-isp, cli1-2, cliw-2 are rig-client; git-ci-* are ci-runner.
+#   With no option the role is inferred from this machine's host name (owner, 2026-11-17: the machines are rig<N>-<role>, and so are their runner labels): rig1-hosta, rig1-hostb,
+#   rig2-host, rig-sa-a, rig-sa-b, rig1b-hosta, rig1b-hostb are rig-dut; rig1-cli, rig2-cli, rig1-isp, rig2-isp, rig-sa-cli, rig-sa-isp, rig1b-cli, rig1b-isp are rig-client;
+#   git-ci-* are ci-runner. The old names (hosta, dmz-testhosta ...) are accepted and mapped to the new ones.
 #   What you supply wins, in this order: --role, the environment variable DMZD_CI_ROLE, --host NAME (the name to infer from instead of this machine's), then the
 #   machine's own name. A name that maps to no role is refused: say --role.
 #
@@ -53,31 +53,31 @@ machine_name() {
   case "$h" in dmz-test-*) h="${h#dmz-test-}" ;; dmz-test*) h="${h#dmz-test}" ;; dmz-*) h="${h#dmz-}" ;; esac
   echo "$h"
 }
-rig_label() {   # a rig host name, new or old, to the short label the rig uses everywhere else (Loki's host label, the runner label); the names of 2026-11-17: rigN-<role>
+rig_name() {   # any name of a rig host (the new rigN-<role> name, the short label, or the old dmz-test.../dmz-... name) to the new host name = the runner label = Loki's host label
   case "$1" in
-    rig1-hosta) echo hosta ;;
-    rig1-hostb) echo hostb ;;
-    rig2-host) echo hostc ;;
-    rig1-cli) echo cli1 ;;
-    rig2-cli) echo cli2 ;;
-    rig1-isp) echo cliw ;;
-    rig2-isp) echo clic ;;
-    rig-sa-a) echo sa-a ;;
-    rig-sa-b) echo sa-b ;;
-    rig-sa-cli) echo sa-cli ;;
-    rig-sa-isp) echo sa-isp ;;
-    rig1b-hosta) echo hosta-2 ;;
-    rig1b-hostb) echo hostb-2 ;;
-    rig1b-cli) echo cli1-2 ;;
-    rig1b-isp) echo cliw-2 ;;
+    hosta|dmz-testhosta) echo rig1-hosta ;;
+    hostb|dmz-testhostb) echo rig1-hostb ;;
+    hostc|dmz-testhostc) echo rig2-host ;;
+    cli1|dmz-cli1) echo rig1-cli ;;
+    cli2|dmz-cli2) echo rig2-cli ;;
+    cliw|dmz-cliw) echo rig1-isp ;;
+    clic|dmz-clic) echo rig2-isp ;;
+    sa-a|dmz-sa-a) echo rig-sa-a ;;
+    sa-b|dmz-sa-b) echo rig-sa-b ;;
+    sa-cli|dmz-sa-cli) echo rig-sa-cli ;;
+    sa-isp|dmz-sa-isp) echo rig-sa-isp ;;
+    hosta-2|dmz-testhosta-2) echo rig1b-hosta ;;
+    hostb-2|dmz-testhostb-2) echo rig1b-hostb ;;
+    cli1-2|dmz-cli1-2) echo rig1b-cli ;;
+    cliw-2|dmz-cliw-2) echo rig1b-isp ;;
     *) echo "$1" ;;
   esac
 }
 role_of() {
-  set -- "$(rig_label "$1")"
+  set -- "$(rig_name "$1")"
   case "$1" in
-    host*|sa-a|sa-b) echo rig-dut ;;
-    cli*|sa-cli|sa-isp|cliw|cliw-2|clic) echo rig-client ;;
+    *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b) echo rig-dut ;;
+    *-cli|*-isp) echo rig-client ;;
     git-ci-*|forgejo-runner*) echo ci-runner ;;
     *) echo "" ;;
   esac
