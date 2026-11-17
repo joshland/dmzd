@@ -183,7 +183,8 @@ func birdNativeConf(m *model.Model) string {
 
 // birdGateRole is added to the gate when BGP runs under HA (R-RTG-8): the role file BIRD includes follows the VRRP state, then BIRD reloads its
 // configuration (a reload keeps every session). The write is atomic.
-const birdGateRole = `STANDBY=true; [ "$STATE" = MASTER ] && STANDBY=false
+const birdGateRole = `umask 022   # keepalived's umask would leave the file unreadable by BIRD's own user (rig run 503)
+STANDBY=true; [ "$STATE" = MASTER ] && STANDBY=false
 printf 'define DMZ_STANDBY = %s;\n' "$STANDBY" > ` + birdRole + `.new && mv ` + birdRole + `.new ` + birdRole + `
 logger -t dmz-bird-gate "role file: DMZ_STANDBY=$STANDBY (VRRP state $STATE)"
 birdc configure 2>&1 | logger -t dmz-bird-gate

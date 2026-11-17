@@ -102,6 +102,11 @@ func TestRouting_RRTG8_RendersTheStandbyPreference(t *testing.T) {
 			if gate == nil || !strings.Contains(gate.Content, "DMZ_STANDBY") || !strings.Contains(gate.Content, "birdc configure") || !strings.Contains(gate.Content, "mv /etc/bird/dmz-role.conf.new /etc/bird/dmz-role.conf") {
 				t.Errorf("the gate script does not rewrite the role file and reload:\n%v", gate)
 			}
+			// rig run 503: keepalived runs the notify script with a restrictive umask, the role file came out unreadable by BIRD's own user ("Unable to open included
+			// file /etc/bird/dmz-role.conf: Permission denied") and the reload kept the old prepend; the gate sets the umask before it writes the file
+			if u, w := strings.Index(gate.Content, "umask 022"), strings.Index(gate.Content, "printf 'define DMZ_STANDBY"); u < 0 || w < 0 || u > w {
+				t.Errorf("the gate script does not set umask 022 before it writes the role file:\n%v", gate)
+			}
 			// rig run 500: the role file followed the VRRP state but the core's path did not change, and the gate said nothing about its reload; the result goes to the journal
 			if !strings.Contains(gate.Content, "birdc configure 2>&1 | logger -t dmz-bird-gate") || !strings.Contains(gate.Content, `logger -t dmz-bird-gate "role file: DMZ_STANDBY=$STANDBY (VRRP state $STATE)"`) {
 				t.Errorf("the gate script does not log the role it wrote and what BIRD answered to the reload:\n%v", gate)
