@@ -3,7 +3,12 @@
 #
 # The package requirements of the CI and rig machines, in one place (dev-setup.sh is for a developer's machine). Run it ON the machine, as root.
 #
-#   tools/ci-setup.sh --role ROLE [--list] [--dry-run]
+#   tools/ci-setup.sh [--role ROLE | --host NAME] [--list] [--dry-run]
+#
+#   With no option the role is inferred from this machine's host name (the short name, a leading dmz-test or dmz- removed, as tools/alloy-add.sh does it):
+#   hosta, hostb, hostc, sa-a, sa-b, hosta-2, hostb-2 are rig-dut; cli1, cli2, cliw, clic, sa-cli, sa-isp, cli1-2, cliw-2 are rig-client; git-ci-* are ci-runner.
+#   What you supply wins, in this order: --role, the environment variable DMZD_CI_ROLE, --host NAME (the name to infer from instead of this machine's), then the
+#   machine's own name. A name that maps to no role is refused: say --role.
 #
 #   --role rig-dut      a rig firewall (hosta, hostb, hostc, sa-a, sa-b, hosta-2, hostb-2): what dmzd's apply installs on demand (bird chrony conntrack-tools
 #                       dhcpcd dnsdist ethtool iproute2 kea keepalived knot-resolver nftables radvd wireguard-tools) installed beforehand, so an apply does not
@@ -22,10 +27,11 @@ rig_dut=(bird dhcpcd dnsdist ethtool kea keepalived knot-resolver radvd wireguar
 rig_client=(iperf3 hping nmap bind bird dhcp-helper wireguard-tools)
 ci_runner=(docker git)
 
-role="" mode=install
+role="" mode=install host=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --role) role="${2:?--role needs rig-dut, rig-client or ci-runner}"; shift 2;;
+    --host) host="${2:?--host needs a node name}"; shift 2;;
     --list) mode=list; shift;;
     --dry-run) mode=dry; shift;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0;;
@@ -33,11 +39,40 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# the machine's short name without the dmz-test / dmz- prefix (DMZD_CI_HOSTNAME replaces the machine's name, for the tests)
+machine_name() {
+  local h="${DMZD_CI_HOSTNAME:-}"
+  if [ -z "$h" ] && command -v hostname >/dev/null 2>&1; then h="$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)"; fi
+  [ -n "$h" ] || h="$(cat /proc/sys/kernel/hostname 2>/dev/null || true)"
+  h="${h%%.*}"
+  case "$h" in dmz-test-*) h="${h#dmz-test-}" ;; dmz-test*) h="${h#dmz-test}" ;; dmz-*) h="${h#dmz-}" ;; esac
+  echo "$h"
+}
+role_of() {
+  case "$1" in
+    host*|sa-a|sa-b) echo rig-dut ;;
+    cli*|sa-cli|sa-isp|cliw|cliw-2|clic) echo rig-client ;;
+    git-ci-*|forgejo-runner*) echo ci-runner ;;
+    *) echo "" ;;
+  esac
+}
+if [ -n "$role" ]; then
+  echo "ci-setup: role $role (from --role)" >&2
+elif [ -n "${DMZD_CI_ROLE:-}" ]; then
+  role="$DMZD_CI_ROLE"
+  echo "ci-setup: role $role (from DMZD_CI_ROLE)" >&2
+else
+  name="${host:-$(machine_name)}"
+  role="$(role_of "$name")"
+  [ -n "$role" ] || { echo "ci-setup: cannot infer a role from the host name '$name': say --role rig-dut|rig-client|ci-runner" >&2; exit 2; }
+  echo "ci-setup: role $role (from the host name $name)" >&2
+fi
+
 case "$role" in
   rig-dut) pkgs=("${common[@]}" "${rig_dut[@]}");;
   rig-client) pkgs=("${common[@]}" "${rig_client[@]}");;
   ci-runner) pkgs=("${ci_runner[@]}");;
-  *) echo "usage: $0 --role rig-dut|rig-client|ci-runner [--list|--dry-run]" >&2; exit 2;;
+  *) echo "usage: $0 [--role rig-dut|rig-client|ci-runner | --host NAME] [--list|--dry-run]" >&2; exit 2;;
 esac
 # one name once
 mapfile -t pkgs < <(printf '%s\n' "${pkgs[@]}" | awk '!seen[$0]++')

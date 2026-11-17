@@ -9,6 +9,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "tools", "ci-setup.sh")
 
 
+def rig_role(r):
+    return r
+
+
+def run(*args, host=None, detected=None, env=None):
+    """host: --host NAME. detected: the machine's own name (DMZD_CI_HOSTNAME replaces `hostname` in the script, for the tests)."""
+    e = {k: v for k, v in os.environ.items() if k not in ("DMZD_CI_ROLE", "DMZD_CI_HOSTNAME")}
+    e.update(env or {})
+    if detected:
+        e["DMZD_CI_HOSTNAME"] = detected
+    a = list(args) + (["--host", host] if host else [])
+    return subprocess.run(["bash", SCRIPT, *a], capture_output=True, text=True, timeout=60, env=e)
+
+
 def listing(role):
     r = subprocess.run(["bash", SCRIPT, "--role", role, "--list"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
@@ -34,8 +48,40 @@ class CISetup(unittest.TestCase):
             names = listing(role)
             self.assertEqual(len(names), len(set(names)), role)
 
-    def test_a_role_is_required(self):
-        r = subprocess.run(["bash", SCRIPT, "--list"], capture_output=True, text=True, timeout=60)
+    def test_an_unknown_machine_with_no_role_is_refused(self):
+        r = run("--list", host="laptop")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("cannot infer a role", r.stderr)
+
+    def test_the_role_is_inferred_from_the_host_name(self):
+        for host, role in (("hosta", "rig-dut"), ("hostb-2", "rig-dut"), ("hostc", "rig-dut"), ("sa-a", "rig-dut"), ("sa-b", "rig-dut"),
+                           ("cli1", "rig-client"), ("cli2", "rig-client"), ("cliw", "rig-client"), ("clic", "rig-client"), ("sa-cli", "rig-client"),
+                           ("sa-isp", "rig-client"), ("cli1-2", "rig-client"), ("cliw-2", "rig-client"), ("git-ci-0", "ci-runner")):
+            r = run("--list", host=host)
+            self.assertEqual(r.returncode, 0, f"{host}: {r.stderr}")
+            self.assertEqual(r.stdout.split(), listing(role), host)
+
+    def test_the_real_host_name_is_cleaned_like_alloy_add_does(self):
+        # dmz-testhosta-2.ashbyte.com is hosta-2, dmz-cli1.ashbyte.com is cli1
+        for name, role in (("dmz-testhosta-2.ashbyte.com", "rig-dut"), ("dmz-testhostb.ashbyte.com", "rig-dut"), ("dmz-cli1.ashbyte.com", "rig-client"), ("dmz-sa-a", "rig-dut")):
+            r = run("--list", detected=name)
+            self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
+            self.assertEqual(r.stdout.split(), listing(rig_role(role)), name)
+
+    def test_the_overrides_win_in_order(self):
+        # --role beats the environment, the environment beats --host, --host beats the machine's own name
+        self.assertEqual(run("--list", "--role", "rig-client", host="hosta", env={"DMZD_CI_ROLE": "ci-runner"}).stdout.split(), listing("rig-client"))
+        self.assertEqual(run("--list", host="hosta", env={"DMZD_CI_ROLE": "ci-runner"}).stdout.split(), listing("ci-runner"))
+        self.assertEqual(run("--list", host="cli1", detected="dmz-testhosta").stdout.split(), listing("rig-client"))
+        self.assertEqual(run("--list", detected="dmz-testhosta").stdout.split(), listing("rig-dut"))
+
+    def test_it_says_where_the_role_came_from(self):
+        self.assertIn("from the host name hosta-2", run("--dry-run", "--list", host="hosta-2").stderr)
+        self.assertIn("from --role", run("--list", "--role", "rig-dut").stderr)
+        self.assertIn("from DMZD_CI_ROLE", run("--list", env={"DMZD_CI_ROLE": "rig-dut"}, host="x").stderr)
+
+    def test_a_bad_role_is_refused(self):
+        r = run("--list", "--role", "toaster")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("usage", r.stderr)
 
