@@ -59,4 +59,30 @@ func TestContribObservability(t *testing.T) {
 		ids[p.ID] = true
 	}
 	check("grafana/dmzd-overview.json")
+	// the routing dashboard (BGP): same checks
+	rb, err := os.ReadFile(filepath.Join(dir, "grafana/dmzd-routing.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rd struct {
+		UID    string `json:"uid"`
+		Panels []struct {
+			ID      int                     `json:"id"`
+			Targets []struct{ Expr string } `json:"targets"`
+		} `json:"panels"`
+	}
+	if err := json.Unmarshal(rb, &rd); err != nil {
+		t.Fatal(err)
+	}
+	if rd.UID != "dmzd-routing" || len(rd.Panels) < 6 {
+		t.Errorf("the routing dashboard: uid %q, %d panels", rd.UID, len(rd.Panels))
+	}
+	rids := map[int]bool{}
+	for _, p := range rd.Panels {
+		if rids[p.ID] || len(p.Targets) == 0 {
+			t.Errorf("routing panel %d: duplicate id or no query", p.ID)
+		}
+		rids[p.ID] = true
+	}
+	check("grafana/dmzd-routing.json")
 }

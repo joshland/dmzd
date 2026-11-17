@@ -139,3 +139,22 @@ func TestWANLinkRule(t *testing.T) {
 		t.Errorf("carrier: %v", c)
 	}
 }
+
+// R-RTG-5, AL-RTG-1: a BGP neighbor that is not Established is a critical problem with a hold time; BIRD not answering is one with the subject bird; an Established one is quiet.
+func TestBGPSessionDown_ALRTG1(t *testing.T) {
+	sn := &metrics.Snapshot{Samples: []metrics.Sample{
+		{Name: "dmz_bgp_session_up", Labels: []metrics.Label{{K: "neighbor", V: "core"}}, Value: 1},
+		{Name: "dmz_bgp_session_up", Labels: []metrics.Label{{K: "neighbor", V: "edge-1"}}, Value: 0},
+	}}
+	got := BGPSessionDown(sn, nil)
+	if len(got) != 1 || got[0].ID != "AL-RTG-1" || got[0].Subject != "edge-1" || got[0].Severity != "critical" || got[0].For != 30*time.Second || got[0].Class != Problem {
+		t.Errorf("one critical problem for edge-1 with a 30 s hold, got %+v", got)
+	}
+	down := &metrics.Snapshot{Samples: []metrics.Sample{{Name: "dmz_bgp_birdc_ok", Value: 0}}}
+	if got := BGPSessionDown(down, nil); len(got) != 1 || got[0].Subject != "bird" {
+		t.Errorf("BIRD not answering: %+v", got)
+	}
+	if got := BGPSessionDown(&metrics.Snapshot{}, nil); len(got) != 0 {
+		t.Errorf("a box without BGP raises nothing: %+v", got)
+	}
+}

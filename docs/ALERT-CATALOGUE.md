@@ -29,6 +29,7 @@ the journal show it); "doctor" means `dmzctl doctor` raises it (a defect finding
 | AL-DNSN-1 | defect | (doctor, exit 2) | lease names are on (schema 2, a served zone with `register_leases`) but `/usr/share/kea/scripts/kea-leaselink`, the binary Kea's `run_script` entry starts, is missing or not executable | 0 | R-DNSN-13 | doctor (`dns.hook`) | install the `dmzd` package (it ships the binary); `chmod 0755` if the mode was changed |
 | AL-APPLY-1 | problem | warning | an applied configuration is unconfirmed and rolls back in under 60 s | 0 | R-APPLY-52 | engine, `alerts.ApplyExpiring` | `dmzctl confirm`, or let it roll back |
 | AL-APPLY-2 | problem | critical | the state of an earlier apply is unreadable, so applies are refused | 0 | R-APPLY-55 | engine, `alerts.ApplyStateCorrupt` | see the journal for the file; remove `pending.json` and `snapshot.json` in `/var/lib/dmz/apply`, restart dmzd |
+| AL-RTG-1 | problem | critical | a configured BGP neighbor is not Established (subject: the neighbor), or BIRD does not answer (subject `bird`) | 30 s | R-RTG-5 | engine, `alerts.BGPSessionDown` (metrics `dmz_bgp_session_up`, `dmz_bgp_birdc_ok`) | `dmzctl routing status`; check the neighbor's address and AS, that bird.service runs with a main config that includes `dmz-routing.conf`, and that the firewall admits tcp 179 from the neighbor (`via` or `connect_only` for one on no attached network, Q-RTG-2) |
 | AL-WG-1 | problem | critical | a tunnel's private key is missing (`/etc/dmz/wg/<tunnel>/private.key`): the tunnel cannot come up | 0 | | engine (`alerts.WGKeyConds`), doctor defect | restore the key from the HA peer (`dmzctl bootstrap --join`) or make a new one with `dmzctl vpn key` on the node that owns the tunnel |
 | AL-WG-2 | problem | critical | a tunnel's private key is not mode 0600 | 0 | | engine, doctor defect | `chmod 0600` and `chown root:root`; a key that was readable may be compromised |
 | AL-WG-3 | problem | warning | a tunnel's public key is missing (`public.key`) | 0 | | engine, doctor warning | recreate it from the private key (`wg pubkey`) and check it against the peer |
@@ -51,4 +52,4 @@ the journal show it); "doctor" means `dmzctl doctor` raises it (a defect finding
 ## Still to settle
 
 - `ha.secret` and `ha.sync-key` are checked by the doctor for mode and presence, but have no alert id yet (a suggestion: the same shape as AL-WG-1 and AL-WG-2).
-- Not built: alerts for the witness and the lease, flapping detection, a lost routing neighbour (design/bird-routing.md B10), push channels (see OBSERVABILITY.md).
+- Not built: alerts for the witness and the lease, flapping detection, push channels (see OBSERVABILITY.md).

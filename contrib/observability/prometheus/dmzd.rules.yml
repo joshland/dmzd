@@ -56,3 +56,14 @@ groups:
         labels: { severity: info }
         annotations:
           summary: "{{ $labels.instance }} {{ $labels.iface }} peer {{ $labels.peer }}: no handshake for over 10 minutes"
+      - alert: DmzBgpFlapping
+        expr: changes(dmz_bgp_session_up[15m]) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }}: the BGP session with {{ $labels.neighbor }} changed state {{ $value }} times in 15 minutes"
+      - alert: DmzBgpNoRoutes
+        expr: dmz_bgp_session_up == 1 and dmz_bgp_routes_imported == 0
+        for: 10m
+        labels: { severity: info }
+        annotations:
+          summary: "{{ $labels.instance }}: the session with {{ $labels.neighbor }} is Established and imports no route (the import filter refuses everything, or the neighbor announces nothing)"

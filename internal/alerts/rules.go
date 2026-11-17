@@ -89,9 +89,26 @@ func ApplyStateCorrupt(cur, _ *metrics.Snapshot) []Cond {
 	return nil
 }
 
+// BGPSessionDown: a configured BGP neighbor is not Established (AL-RTG-1). BIRD itself failing to answer is the same problem seen from outside (subject "bird").
+func BGPSessionDown(cur, _ *metrics.Snapshot) []Cond {
+	var out []Cond
+	if v, ok := cur.Get("dmz_bgp_birdc_ok"); ok && v == 0 {
+		out = append(out, Cond{ID: "AL-RTG-1", Subject: "bird", Class: Problem, Severity: "critical", For: 30 * time.Second, Req: "R-RTG-5",
+			Reason: "BIRD does not answer, so the BGP sessions are unknown (is bird.service running with the main config that includes dmz-routing.conf?)"})
+	}
+	for _, s := range cur.Samples {
+		if s.Name == "dmz_bgp_session_up" && s.Value == 0 {
+			n := label(s, "neighbor")
+			out = append(out, Cond{ID: "AL-RTG-1", Subject: n, Class: Problem, Severity: "critical", For: 30 * time.Second, Req: "R-RTG-5",
+				Reason: fmt.Sprintf("the BGP session with %s is not Established: routes through it are gone (dmzctl routing status; the neighbor's address, AS and the firewall rule for tcp 179 are the usual causes)", n)})
+		}
+	}
+	return out
+}
+
 // Standard is the rule set for a box whose WAN interface is wan.
 func Standard(wan string) []Rule {
-	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt}
+	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown}
 }
 
 func label(s metrics.Sample, k string) string {

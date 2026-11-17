@@ -27,7 +27,7 @@ digests), AL-HA-12 (forced takeover, until acknowledged), AL-HA-13 (a witness wi
 - the admin overlay: per path handshake age, bytes, and whether the peer API answers (config sync health: `/v1/sync/status`, `dmz_sync_in_sync`)
 - DHCP (Kea): pool size and leases in use per zone, hot-standby state, lease-file errors; DNS (dnsdist and Knot Resolver): queries, answers by rcode, cache hit ratio, upstream failures, DNSSEC bogus
 - the firewall: per-zone and per-rule counters (the `rule_counters` option), drops by reason (the NFLOG groups), flowtable entries, meters hitting their limit
-- BIRD: protocol and neighbour state, routes imported and exported; IPv6: delegated prefix and its lifetime (prefix delegation), RA sent
+- BIRD: (internal BGP sessions, routes imported, exported and filtered, and AL-RTG-1 are built, R-RTG-10;) OSPF neighbour state, the session uptime and last error; IPv6: delegated prefix and its lifetime (prefix delegation), RA sent
 - the WAN: address present, gateway reachable (ARP/ping), link speed and duplex, DHCP lease time left; ACME certificate expiry once ACME exists
 - the API itself: requests by path and status, token use, audit-log write errors, applies by outcome and duration, rollbacks, plan hash refusals
 - node health: the engine's drift check against the rendered state (desired against observed), time since the last apply and the last confirm

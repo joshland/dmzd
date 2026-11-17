@@ -19,6 +19,11 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_wg_peer_*` | `iface`, `peer` | latest handshake (unix time), bytes in and out; `peer` is the first 8 characters of the public key |
 | `dmz_apply_pending`, `dmz_apply_pending_seconds_left` | | an apply waits for its confirm |
 | `dmz_alert_firing` | `id`, `severity`, `subject` | dmzd's own alerts, 1 while firing, 0 once resolved |
+| `dmz_bgp_session_up` | `neighbor` | the BGP session is Established (only with `routing.bgp`, R-RTG-10) |
+| `dmz_bgp_neighbor_info` | `neighbor`, `address`, `asn` | the neighbor's address and AS (always 1) |
+| `dmz_bgp_routes_imported`, `dmz_bgp_routes_exported`, `dmz_bgp_routes_preferred` | `neighbor` | routes imported (after the filter), exported, and best |
+| `dmz_bgp_import_filtered_total` | `neighbor` | routes the import filter refused |
+| `dmz_bgp_birdc_ok` | | BIRD answered (0: the BGP metrics are missing because birdc failed) |
 
 Not yet exported: WireGuard tunnels inside VPN namespaces (they need `ip netns exec`), DHCP lease counts, dnsdist and Knot Resolver statistics, the HA guard's status JSON, per-zone flow counters.
 
@@ -33,6 +38,7 @@ The engine evaluates every 10 s and on every scrape. A problem fires after its c
 | AL-CT-1 | problem | warning | the connection table is over 80 % full | 60 s |
 | AL-HA-6 | defect | critical | the `ha_leak` counter rose (HA signalling tried to leave on the WAN, R-SW-2) | 0 |
 | AL-HA-20 | problem | critical | this node is in VRRP state FAULT | 5 s |
+| AL-RTG-1 | problem | critical | a BGP neighbor is not Established, or BIRD does not answer | 30 s |
 | AL-APPLY-1 | problem | warning | an unconfirmed apply rolls back within a minute | 0 |
 
 The ids are in [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md). Not built yet: the witness and lease alerts (the lease is not built), flapping detection (A-5), push channels
@@ -44,6 +50,7 @@ The ids are in [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md). Not built yet: the witn
 - `contrib/observability/prometheus/dmzd.rules.yml`: forwards `dmz_alert_firing` (so new dmzd alerts need no rule change) and adds what dmzd cannot see about itself: the API is down, no master, two masters, HA flapping, connection table, interface errors, stale WireGuard peers.
 - `contrib/observability/alertmanager/alertmanager.yml`: critical alerts go to mail and a webhook (ntfy, Gotify, Matrix), warnings to mail, info nowhere; a down node silences its own warnings.
 - `contrib/observability/grafana/dmzd-overview.json` and `provisioning.yml`: one dashboard with alerts, HA state, throughput, errors, connection table, carrier, services, WireGuard.
+- `contrib/observability/grafana/dmzd-routing.json`: the routing dashboard (internal BGP, R-RTG-10): sessions up and down, whether BIRD answers, the HA state that decides the preferred path, a state timeline, the neighbors, routes imported, best, exported and filtered, flaps, alerts. The rules `DmzBgpFlapping` and `DmzBgpNoRoutes` are in `dmzd.rules.yml`.
 
 A test (`internal/metrics/contrib_test.go`) parses every file and checks that each `dmz_` metric they name is one the exporter writes. The packaging step installs these files (docs/PLAN.md, distribution).
 

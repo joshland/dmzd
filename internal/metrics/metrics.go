@@ -65,6 +65,7 @@ type Source struct {
 	Links   func() []string       // interface names worth reporting (the configured ones)
 	Units   func() []string       // systemd units that should be active
 	Pending func() *apply.Pending // the apply that waits for its confirm
+	BGP     func() bool           // the configuration has internal BGP: ask BIRD for the sessions (R-RTG-5)
 	Blocked func() string         // why applies are refused after a corrupt apply state, "" when they are not (R-APPLY-55)
 	Now     func() time.Time
 }
@@ -149,6 +150,9 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		s.nftCounters(ctx, add)
 		s.nftRuleCounters(ctx, add)
 		s.wireguard(ctx, add)
+		if s.BGP != nil && s.BGP() {
+			s.bgp(ctx, add)
+		}
 	}
 	if s.Pending != nil {
 		if p := s.Pending(); p != nil {
@@ -271,4 +275,11 @@ var help = map[string]string{
 	"dmz_apply_pending_seconds_left":       "seconds until the pending apply rolls back",
 	"dmz_apply_state_corrupt":              "1 when the state of an earlier apply is unreadable and applies are refused",
 	"dmz_alert_firing":                     "an alert is firing (1) or resolved (0)",
+	"dmz_bgp_birdc_ok":                     "BIRD answered the question about the BGP sessions (0: birdc failed, no session metric follows)",
+	"dmz_bgp_session_up":                   "the BGP session with the neighbor is Established",
+	"dmz_bgp_neighbor_info":                "the neighbor's address and AS, as labels (always 1)",
+	"dmz_bgp_routes_imported":              "routes imported from the neighbor (after the import filter)",
+	"dmz_bgp_routes_exported":              "routes exported to the neighbor",
+	"dmz_bgp_routes_preferred":             "imported routes that are the best path",
+	"dmz_bgp_import_filtered_total":        "routes from the neighbor that the import filter refused",
 }
