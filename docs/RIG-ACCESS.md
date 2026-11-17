@@ -120,7 +120,7 @@ hold documentation addresses. For real runs set four Forgejo **secrets** (a vari
 | Name | Content |
 |---|---|
 | `DMZ_RIG_HE` | JSON for tunnel 1 (rig 1): the keys of `tests/rig/he.json` (`server_ipv4`, `client_ipv4_public`, `server_ipv6`, `client_ipv6`, `routed_64`, `anycast_resolver_v6`, `anycast_resolver_v4`, `endpoint_ipv4_private`) |
-| `DMZ_RIG_HE_SA` | JSON for tunnel 2 (rig SA): `tunnel_id`, `username`, `server_ipv4`, `client_ipv6`, `server_ipv6`, `routed_64`, `client_ipv4_public`, `update_url` |
+| `DMZ_RIG_HE_SA` | JSON for tunnel 2 (rig SA): `tunnel_id`, `username`, `server_ipv4`, `client_ipv6`, `server_ipv6`, `routed_64`, `client_ipv4_public` (and `update_url`, optional) |
 | `DMZ_RIG_HE_UPDATE_KEY` | tunnel 1's update password (one line; the tunnel's "Update Key" on tunnelbroker.net). No rig phase configures a real broker update on tunnel 1 yet (rig 1 updates a stub), so nothing consumes it today; it is stored and ready. |
 | `DMZ_RIG_HE_SA_UPDATE_KEY` | tunnel 2's update password. Phase M installs it on sa-a and sa-b before the first apply. A tunnel's key is never used for the other. |
 

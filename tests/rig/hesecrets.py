@@ -113,7 +113,7 @@ def install_update_secret(tunnel, dest=UPDATE_SECRET_DEST, root=SECRETS_DIR, env
 
 # the keys a tunnel's JSON object must carry
 NEED_HE = ("server_ipv4", "client_ipv4_public", "server_ipv6", "client_ipv6", "routed_64")
-NEED_HE_SA = NEED_HE + ("tunnel_id", "username", "update_url")
+NEED_HE_SA = NEED_HE + ("tunnel_id", "username")      # update_url is optional: mesh.HE_SA carries the default broker URL
 
 
 def check(environ=None, root=SECRETS_DIR):

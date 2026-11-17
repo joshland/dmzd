@@ -86,6 +86,15 @@ class HESecrets(unittest.TestCase):
         self.assertIn("python3 tests/rig/hesecrets.py check", text)
         self.assertNotIn("suite.py", text)
 
+    def test_tunnel_2_needs_no_update_url_because_the_mesh_has_a_default(self):
+        # run 563: a complete tunnel 2 object without update_url was reported missing; mesh.HE_SA already carries https://ipv4.tunnelbroker.net/nic/update
+        obj = {"tunnel_id": 1, "username": "u", "server_ipv4": "216.66.80.26", "client_ipv6": "2001:470:1f18:1::2/64", "server_ipv6": "2001:470:1f18:1::1",
+               "routed_64": "2001:470:1f19:1::/64", "client_ipv4_public": "93.184.216.34"}
+        env = {"DMZ_RIG_HE": json.dumps({k: obj[k] for k in H.NEED_HE}), "DMZ_RIG_HE_SA": json.dumps(obj), "DMZ_RIG_HE_UPDATE_KEY": "a" * 16, "DMZ_RIG_HE_SA_UPDATE_KEY": "b" * 16}
+        lines, bad = H.check(env, root=self.dir)
+        self.assertEqual(bad, 0, lines)
+        self.assertNotIn("update_url", H.NEED_HE_SA)
+
     def test_check_names_each_problem(self):
         env = {"DMZ_RIG_HE": "1000001 not-json", "DMZ_RIG_HE_SA": json.dumps({"tunnel_id": 1, "server_ipv4": "198.51.100.82"}),
                "DMZ_RIG_HE_UPDATE_KEY": "", "DMZ_RIG_HE_SA_UPDATE_KEY": "two words"}
