@@ -96,6 +96,7 @@ def total(st, cat, mac):
 def main():
     build()
     spawn("net", os.path.join(HERE, "coord.py"), "--no-ctl", "--bind", "10.200.0.2", "--name", "inet", "--http", "8083")
+    fwd0 = sh("sysctl -n net.ipv4.ip_forward")      # a new network namespace inherits the host's value on kernel 7.x (it was always 0 before): compare with what it was
     rc, out = ispfix("setup", "--mode", "fixed", "--mac", SHARED, "--nic", "ens18")
     check("setup", rc == 0, out)
     check("namespace", "ispm" in sh("ip -n isp -br addr") and "100.64.77.1/24" in sh("ip -n isp -br addr"))
@@ -265,6 +266,9 @@ def main():
     check("first-shared-leases", ls.ip == F.LEASE_IP)
     sh("ip -n n1 link del wan0")
     rc, out = ispfix("setup", "--mode", "first", "--nic", "ens18")
+    # a second setup rebuilds the fixture's side of the wire: the foreign host's macvlan is made again on the new lower device (a macvlan whose lower device was
+    # torn down and recreated carries no traffic on the 7.3 kernel; the older ones let a stale one through)
+    sh(f"ip -n n2 link del fm0; ip -n n2 link add fm0 link ens18 address {FOREIGN} type macvlan mode private; ip -n n2 link set fm0 up; ip -n n2 addr add 100.64.77.77/24 dev fm0", check=False)
     out = sh(f"ip netns exec n2 ping -n -c1 -W1 -I fm0 {F.GW}", check=False)
     time.sleep(0.4)
     st = status()
@@ -279,7 +283,7 @@ def main():
 
     rc, out = ispfix("teardown")
     check("teardown", rc == 0 and "isp" not in sh("ip netns list") and not os.path.exists(f"{STATE}/ctl.sock"), out)
-    check("ip-forward-restored", sh("sysctl -n net.ipv4.ip_forward") == "0", sh("sysctl -n net.ipv4.ip_forward"))
+    check("ip-forward-restored", sh("sysctl -n net.ipv4.ip_forward") == fwd0, f"{sh('sysctl -n net.ipv4.ip_forward')} (was {fwd0})")
     for p in PROCS:
         p.kill()
     return 1 if bad else 0
