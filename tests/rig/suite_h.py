@@ -265,10 +265,11 @@ def c_paths(ctx):
     t = ctx.t
     ok, secs = wait_until(lambda: all(F.parse_protocols(core_birdc("show protocols")).get(n) == "Established" for n in ("hosta", "hostb")), ESTABLISH_S)
     t.rec("H1.core", "PASS" if ok else "FAIL", f"the core has both sessions Established ({secs:.0f} s): {F.parse_protocols(core_birdc('show protocols'))}")
-    ok, _ = wait_until(lambda: len(path_lengths(core_birdc(f"show route {F.PERMITTED[0]} all"))) >= 2, 30)
-    routes = core_birdc(f"show route {F.PERMITTED[0]} all")
+    # the prefix both nodes announce is the LAN (redistribute: connected); the far networks are the core's own
+    ok, _ = wait_until(lambda: len(path_lengths(core_birdc(f"show route {LAN_NET} all"))) >= 2, 30)
+    routes = core_birdc(f"show route {LAN_NET} all")
     lens, best = path_lengths(routes), best_path_peer(routes)
-    t.rec("H1.best", "PASS" if best == "hosta" else "FAIL", f"the core's best path to {F.PERMITTED[0]} is {best} (the MASTER, hosta)")
+    t.rec("H1.best", "PASS" if best == "hosta" else "FAIL", f"the core's best path to {LAN_NET} is {best} (the MASTER, hosta)")
     t.rec("H1.prepend", "PASS" if lens.get("hostb", 0) > lens.get("hosta", 99) else "FAIL", f"AS-path lengths {lens}: the standby's is longer (R-RTG-8)")
     if not (best == "hosta" and ok):
         cmds = [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show protocols all", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route all"]
@@ -281,8 +282,9 @@ def c_traffic(ctx):
     for name, (ns, net, host, gw) in F.FAR.items():
         t.run(f"H2.ping.{name}", lambda h=host: (ping_ok(h), f"ping {h} from the LAN client through the VIP, the MASTER and the core"))
         t.run(f"H2.echo.{name}", lambda h=host: (echo_ok(h), f"TCP echo to {h}:{ECHO_PORT}"))
-    j = L.sh(f"ip route show {F.PERMITTED[0]}", ns=F.CORE_NS)[1]
-    t.rec("H2.next-hop", "PASS" if f"via {VIP}" in j else "FAIL", f"the core's kernel route to {F.PERMITTED[0]} has the VIP as its next hop (not a node address): {j.strip()}")
+    j = core_birdc(f"show route {LAN_NET} all")
+    t.rec("H2.next-hop", "PASS" if f"via {VIP}" in j and not any(f"via {a}" in j for a in PEERS.values()) else "FAIL",
+          f"the core's path to {LAN_NET} has the VIP as its next hop, not a node address: {[ln.strip() for ln in j.splitlines() if 'via ' in ln][:2]}")
 
 
 # ------------------------------------------------------------------ H3 and H4: the role swap under traffic
@@ -310,7 +312,7 @@ def c_failover(ctx):
     W.kv_get(ctx, "h.master.b", 120)
     time.sleep(12)                      # the role file, the route preference and the traffic settle
     probe_stop(ctx, "H3.gap")
-    routes = core_birdc(f"show route {F.PERMITTED[0]} all")
+    routes = core_birdc(f"show route {LAN_NET} all")
     best = best_path_peer(routes)
     t.rec("H3.core-prefers-b", "PASS" if best == "hostb" else "FAIL", f"after the failover the core's best path is {best} (hostb is the MASTER now): {path_lengths(routes)}")
     t.run("H3.reach", lambda: (echo_ok(F.FAR["far2"][2]), "far2 reachable through the new MASTER"))
@@ -344,7 +346,7 @@ def c_failback(ctx):
     W.kv_get(ctx, "h.master.a", 150)
     time.sleep(12)
     probe_stop(ctx, "H4.gap")
-    routes = core_birdc(f"show route {F.PERMITTED[0]} all")
+    routes = core_birdc(f"show route {LAN_NET} all")
     best = best_path_peer(routes)
     t.rec("H4.core-prefers-a", "PASS" if best == "hosta" else "FAIL", f"after the failback the core's best path is {best}: {path_lengths(routes)}")
     sess = F.parse_protocols(core_birdc("show protocols"))

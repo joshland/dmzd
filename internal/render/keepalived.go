@@ -238,7 +238,7 @@ func kaV6Actions(m *model.Model) (up, down []string) {
 func kaNotifyScript(m *model.Model) string {
 	up, down := kaV6Actions(m)
 	gate, v6, wan := "", "", ""
-	if m.UsesBird() {
+	if m.UsesBird() || (m.Routing != nil && m.Routing.BGP != nil) { // R-RTG-8: the role file follows the VRRP state (rig run 475: without the call a promoted standby kept its prepend)
 		gate = fmt.Sprintf("[ -x %s ] && %s\n", kaBirdGate, kaBirdGate)
 	}
 	if len(up) > 0 || len(down) > 0 {

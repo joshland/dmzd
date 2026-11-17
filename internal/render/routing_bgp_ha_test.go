@@ -142,3 +142,17 @@ func TestRouting_RRTG8_BirdParses(t *testing.T) {
 		t.Fatalf("bird -p: %v\n%s\n%s", err, out, p.File(birdRouting).Content)
 	}
 }
+
+// R-RTG-8: BGP under HA with no bird: block still runs the gate on every VRRP state change, because the gate rewrites the role file (rig run 475: a promoted standby kept its
+// AS-path prepend because notify.sh never called the gate). Without BGP and without bird the notify script does not mention it.
+func TestRouting_RRTG8_NotifyCallsTheGate(t *testing.T) {
+	p := haBGPPlan(t, "secondary")
+	n := p.File("/usr/lib/dmz/ha/notify.sh")
+	if n == nil || !strings.Contains(n.Content, "[ -x /usr/lib/dmz/ha/bird-gate.sh ] && /usr/lib/dmz/ha/bird-gate.sh") {
+		t.Fatalf("the notify script must call the gate:\n%v", n)
+	}
+	m := routingModel(t, "")
+	if f := Render(m).File("/usr/lib/dmz/ha/notify.sh"); f != nil && strings.Contains(f.Content, "bird-gate") {
+		t.Error("no BGP and no bird: no gate call")
+	}
+}
