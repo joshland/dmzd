@@ -242,6 +242,11 @@ def echo_ok(dst):
 
 
 def ping_ok(dst, n=3):
+    # one retry: the client's first ARP for the VIP can still be INCOMPLETE right after the apply (run 506: "Destination Host Unreachable" for the first
+    # host, the echo and the next ping passed seconds later)
+    if L.ping_stats(dst, n, ns=NS)[1] == n:
+        return True
+    time.sleep(3)
     return L.ping_stats(dst, n, ns=NS)[1] == n
 
 
