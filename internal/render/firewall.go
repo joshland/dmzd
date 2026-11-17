@@ -672,6 +672,25 @@ func buildFirewall(m *model.Model) string {
 			inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s udp dport 123 accept`, l.Name, shared.PeerLan), "HA peer: ntp follower")
 		}
 	}
+	if m.Routing != nil && m.Routing.BGP != nil { // R-RTG-5: a neighbor on a directly attached network may open its session; nobody else reaches tcp 179
+		for _, n := range m.Routing.BGP.Neighbors {
+			if n.Multihop > 0 {
+				continue // reached through a route: not admitted by address alone
+			}
+			dev := ""
+			for _, l := range m.Lans {
+				if l.Addr != nil && l.Addr.Net.Contains(n.Address) {
+					dev = l.Name
+				}
+			}
+			if dev == "" && m.Wan.Addr != nil && m.Wan.Addr.Net.Contains(n.Address) {
+				dev = wan
+			}
+			if dev != "" {
+				inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s tcp dport 179 accept`, dev, n.Address), "bgp "+n.Name)
+			}
+		}
+	}
 	if shared != nil { // the underlay is not a zone: nothing from it, except what wan_to_local allows on the lab address
 		if shared.UnderlayAddr != nil {
 			svc(fmt.Sprintf(`iifname "%s"`, shared.Underlay), m.Firewall.WanToLocal, "underlay", true)
@@ -805,6 +824,8 @@ func buildFirewall(m *model.Model) string {
 		}
 	} else if len(m.Lan0().Networks()) > 1 {
 		fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, lanNames[0], lanNames[0]), "between lan networks")
+	} else if m.Routing != nil && m.Routing.BGP != nil && bgpNeighborOn(m.Routing.BGP, m.Lan0().Addr) { // R-RTG-5: what the neighbor announces is behind the same interface
+		fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, lanNames[0], lanNames[0]), "bgp neighbor zone: forward within the zone")
 	}
 	var toWan []string
 	for _, l := range m.Lans {
@@ -1083,4 +1104,17 @@ func renderFirewall(m *model.Model, p *plan.Plan) {
 	// a oneshot loader: enable it for boot, never ask for "started", or every apply reports a change
 	p.AddService("nftables.service", "firewall", true, "")
 	p.Own(paths.NftFile)
+}
+
+// bgpNeighborOn is whether a directly attached BGP neighbor (no multihop) sits on the network (R-RTG-5).
+func bgpNeighborOn(b *model.BGP, a *model.Iface) bool {
+	if a == nil {
+		return false
+	}
+	for _, n := range b.Neighbors {
+		if n.Multihop == 0 && a.Net.Contains(n.Address) {
+			return true
+		}
+	}
+	return false
 }

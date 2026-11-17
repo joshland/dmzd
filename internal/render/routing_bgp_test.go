@@ -5,6 +5,8 @@ package render
 import (
 	"strings"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // bgpSample adds BGP to the standalone example: one plain neighbor with named filters, one that redistributes, one that originates the default.
@@ -132,4 +134,51 @@ func TestRouting_RRTG5_NoBGPNoChange(t *testing.T) {
 // R-RTG-2, R-RTG-5, design B1: the BGP file is a parseable BIRD config (a real bird, when installed), in every shape above.
 func TestRouting_RRTG5_BirdParses(t *testing.T) {
 	birdParse(t, "dmz-routing.conf", bgpFile(t, bgpSample))
+}
+
+// R-RTG-5: a neighbor reached directly on a LAN zone or on the WAN may open its session to this node: the input chain accepts tcp 179 from the neighbor's address
+// on that interface and nowhere else. (The first rig run of the BGP phase found no such rule: the session never came up through the firewall.) A neighbor
+// that is not on a directly attached network, or that is reached with multihop, gets none, and neither does a config without BGP.
+func TestRouting_RRTG5_FirewallAdmitsTheNeighborSession(t *testing.T) {
+	nft := func(doc string) string {
+		f := Render(routingModel(t, doc)).File(paths.NftFile)
+		if f == nil {
+			t.Fatal("no nftables file")
+		}
+		return f.Content
+	}
+	got := nft(bgpSample)
+	for _, want := range []string{
+		`iifname "lan0" ip saddr 10.10.0.2 tcp dport 179 accept comment "bgp core0"`, // direct, on the LAN
+		`iifname "lan0" ip saddr 10.10.0.4 tcp dport 179 accept comment "bgp edge-1"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("nftables.nft lacks %q", want)
+		}
+	}
+	if strings.Contains(got, "ip saddr 10.10.0.3 tcp dport 179") {
+		t.Error("a multihop neighbor is not admitted by address alone")
+	}
+	if strings.Count(got, "tcp dport 179") != 2 {
+		t.Errorf("exactly the two direct neighbors: %d rules", strings.Count(got, "tcp dport 179"))
+	}
+	if strings.Contains(nft(""), "dport 179") {
+		t.Error("without BGP the input chain is unchanged")
+	}
+}
+
+// R-RTG-5: the networks a LAN neighbor announces are reached through that same interface, so the forward chain accepts traffic within a zone that holds a BGP
+// neighbor (a single-zone box has no such rule otherwise: "between lan networks" needs a second network of the zone, and a BGP-learned one is not in the
+// config). Without a neighbor on the zone the chain is as before.
+func TestRouting_RRTG5_FirewallForwardsWithinTheNeighborZone(t *testing.T) {
+	nft := func(doc string) string {
+		return Render(routingModel(t, doc)).File(paths.NftFile).Content
+	}
+	want := `iifname "lan0" oifname "lan0" accept comment "bgp neighbor zone: forward within the zone"`
+	if got := nft(bgpSample); !strings.Contains(got, want) {
+		t.Errorf("nftables.nft lacks %q", want)
+	}
+	if got := nft(""); strings.Contains(got, `iifname "lan0" oifname "lan0" accept`) {
+		t.Error("without BGP a single-zone box forwards nothing within its zone")
+	}
 }
