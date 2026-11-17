@@ -104,7 +104,7 @@ def dispatch(cred_dir, workflow, suite=None, inputs=None, ref="master", confirme
     repo = rprof.get("repo")
     if not repo:
         raise ValueError("the [ci-auditor] profile has no repo = owner/name")
-    wait_for = busy(rcl, repo, workflow)
+    wait_for = [] if force else busy(rcl, repo, workflow)       # --force does not ask: the tasks list takes minutes while the server is loaded, and the caller has looked
     if wait_for and not force:
         raise Refused("the rig is busy, not dispatching: " + "; ".join(wait_for[:4]))
     body = {"ref": ref, "return_run_info": True}
