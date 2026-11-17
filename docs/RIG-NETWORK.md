@@ -64,6 +64,10 @@ Owner, 2026-11-17: "the new nodes for rig1 will be dmz-testhosta-2 and dmz-testh
 
 Reserved in the same block, not assigned to a machine yet: `.183` cli1-2 (a LAN client on `isonet3`, `192.168.18.21/24`), `.185` cliw-2 (a coordinator, if the second pair gets its own), `.186-.189` spares (WAN aliases), **`.190` the pair's WAN VIP**. Gateway `10.77.5.1`, DNS as above. `ens18` is on `vmbr1` tag 775 like every node; `isonet3` and `isomesh2` are **new plain bridges**, separate from isonet1 and isomesh, so the second pair's LAN VIP `192.168.18.1` and its HA link cannot collide with the first pair's. Nothing in the repository uses `192.168.18.0/24` or `10.254.0.4/30`. The DNS names for the two hostnames are not created by this document.
 
+## Network certification (2026-11-17, run 537)
+
+`rig-netcert.yml` (tests/rig/netcert.py, segments in tests/rig/netcert.json; about 5 minutes; run it only when the rigs are quiet) proves that nodes talk on their private NICs and that VLANs work on those links. Run 537, 10 nodes, 8 segments (rig 1: isonet1, vlantrunk, isomesh; rig 2: isonet2; rig SA: lan, HA link; rig 1b: isonet3, isomesh2): **196 checks passed, 0 failed.** Every segment passed plain connectivity in both directions, a 1500-byte frame, VLANs 10 and 20, a full inner-1496 VLAN frame and the tag isolation (VLAN 40 to a peer on VLAN 50 in the same subnet: 0 answers). Information only: **VLAN 30 also passes everywhere** (the bridges are not limited to VLANs 10 and 20) and **an inner 1500-byte VLAN frame passes** (the NICs carry 1504). The management NIC `ens18` is never touched. Not covered: hostc and cli2 show no dedicated trunk NIC yet (only `ens18`, `ens19`), so the single node is certified on `ens19` only.
+
 ## Network layout
 
 - `ens18` = WAN of every firewall and the runner/SSH path. Proxmox: `vmbr1` tag 775 (VLAN-aware
