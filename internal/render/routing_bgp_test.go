@@ -182,3 +182,16 @@ func TestRouting_RRTG5_FirewallForwardsWithinTheNeighborZone(t *testing.T) {
 		t.Error("without BGP a single-zone box forwards nothing within its zone")
 	}
 }
+
+// R-RTG-5: a zone that holds a BGP neighbor has no static antispoof rule, as with `lan.mode: bird`: the networks the neighbor announces are legal sources on it,
+// and only the routes can say which (the first netns run of the firewall found the replies of a far host dropped as "spoofed IPv4 source on lan0"). Another zone and a
+// box without BGP keep the rule.
+func TestRouting_RRTG5_NoAntispoofOnTheNeighborZone(t *testing.T) {
+	nft := func(doc string) string { return Render(routingModel(t, doc)).File(paths.NftFile).Content }
+	if got := nft(bgpSample); strings.Contains(got, "spoofed IPv4 source on lan0") {
+		t.Error("the zone with a BGP neighbor must have no static antispoof rule")
+	}
+	if got := nft(""); !strings.Contains(got, `spoofed IPv4 source on lan0`) {
+		t.Error("without BGP the antispoof rule stays")
+	}
+}

@@ -2,7 +2,10 @@
 
 package netns
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 // expect checks one probe: allowed must answer (and the answer must say what the server saw when want is not empty), refused must not.
 func expect(t *testing.T, name string, saw string, err error, allowed bool, want string) {
@@ -99,4 +102,72 @@ func TestNetns_RFW40_ZonesRuleset(t *testing.T) {
 			expect(t, name+" -> internet, masqueraded", saw, err, true, "remote=203.0.113.2")
 		}
 	})
+}
+
+// bgpLabDoc is the standalone example with one BGP neighbor on its LAN (10.10.0.2, AS 64513): the firewall has to admit the session and to forward within the
+// zone, because the networks the neighbor announces are behind the same interface (R-RTG-5).
+const bgpLabDoc = `
+schema_version: 2
+routing:
+  router_id: 10.10.0.1
+  bgp:
+    enabled: true
+    asn: 64512
+    neighbors:
+      - {name: core0, address: 10.10.0.2, asn: 64513, source: lan0, import: bgp-in}
+  filters:
+    - name: bgp-in
+      rules:
+        - {match: 10.200.1.0/24, action: accept}
+`
+
+// bgpLab builds the lab of R-RTG5's firewall tests: the box (the standalone example plus extra) with a LAN client and, on the same L2, a second host that plays the
+// BGP neighbor and holds a far network (an address on its lo) behind it. It returns the lab, the client's namespace and the neighbor's.
+func bgpLab(t *testing.T, extra string) (*lab, string, string) {
+	l := newLab(t)
+	l.wire(isp())
+	client := l.wire(seg{name: "lan", rif: "lan0", raddr: "10.10.0.1/24", addrs: []string{"10.10.0.50/24"}, via: "10.10.0.1"})
+	l.run("ip", "-n", l.router, "route", "add", "default", "via", "203.0.113.1")
+	core := l.ns("core")
+	l.mk(core)
+	l.run("ip", "-n", client, "link", "add", "mv0", "link", "eth0", "type", "macvlan", "mode", "bridge")
+	l.run("ip", "-n", client, "link", "set", "mv0", "netns", core)
+	l.run("ip", "-n", core, "addr", "add", "10.10.0.2/24", "dev", "mv0")
+	l.run("ip", "-n", core, "link", "set", "mv0", "up")
+	l.run("ip", "-n", core, "addr", "add", "10.200.1.10/32", "dev", "lo")
+	l.run("ip", "-n", core, "route", "add", "10.10.0.50/32", "via", "10.10.0.1", "dev", "mv0") // the way back goes through the router, as on the rig
+	l.run("ip", "-n", l.router, "route", "add", "10.200.1.0/24", "via", "10.10.0.2")           // what BGP would install
+	for _, k := range []string{"all", "default", "lan0"} {                                     // R-NET-7: dmzd never sends redirects, so the client keeps going through the box
+		l.in(l.router, "sysctl", "-qw", "net.ipv4.conf."+k+".send_redirects=0")
+	}
+	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.loadDoc(string(b)+extra, "standalone")
+	l.serve(l.router, "tcp", "0.0.0.0:179")
+	l.serve(core, "tcp", "10.200.1.10:7000")
+	return l, client, core
+}
+
+// TestNetns_RRTG5_BGPThroughTheFirewall loads the rendered ruleset of the standalone example plus `routing.bgp` into the router and probes it: the neighbor reaches
+// tcp 179, nobody else on the LAN does, and a LAN client reaches a network that only the neighbor knows (a host behind it) through the router. The route to the far
+// network is installed by hand: BIRD is not part of this test, the firewall is.
+func TestNetns_RRTG5_BGPThroughTheFirewall(t *testing.T) {
+	l, client, core := bgpLab(t, bgpLabDoc)
+	saw, err := l.probe(core, "tcp", "10.10.0.2", "10.10.0.1:179")
+	expect(t, "neighbor -> box tcp/179", saw, err, true, "remote=10.10.0.2")
+	_, err = l.probe(client, "tcp", "10.10.0.50", "10.10.0.1:179")
+	expect(t, "another LAN host -> box tcp/179 (not a neighbor)", "", err, false, "")
+	saw, err = l.probe(client, "tcp", "10.10.0.50", "10.200.1.10:7000")
+	expect(t, "client -> a network behind the neighbor, through the box", saw, err, true, "remote=10.10.0.50")
+}
+
+// TestNetns_RRTG5_NoBGPNoRule is the control of the test above: the same lab without `routing.bgp` admits neither the session nor the within-zone forward.
+func TestNetns_RRTG5_NoBGPNoRule(t *testing.T) {
+	l, client, core := bgpLab(t, "")
+	_, err := l.probe(core, "tcp", "10.10.0.2", "10.10.0.1:179")
+	expect(t, "no BGP: the same host -> box tcp/179", "", err, false, "")
+	_, err = l.probe(client, "tcp", "10.10.0.50", "10.200.1.10:7000")
+	expect(t, "no BGP: client -> the far network (no within-zone forward)", "", err, false, "")
 }

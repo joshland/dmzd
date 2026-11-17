@@ -225,7 +225,14 @@ func (l *lab) loadExample(path string) {
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	v, err := config.Parse(b)
+	l.loadDoc(string(b), path)
+}
+
+// loadDoc is loadExample for a document given as text (what names it in an error).
+func (l *lab) loadDoc(doc, what string) {
+	l.t.Helper()
+	path := what
+	v, err := config.Parse([]byte(doc))
 	if err != nil {
 		l.t.Fatal(err)
 	}

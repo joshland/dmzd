@@ -564,6 +564,9 @@ func buildFirewall(m *model.Model) string {
 		if l.Mode == "bird" { // a routing daemon may learn prefixes behind this LAN: the routes decide
 			continue
 		}
+		if m.Routing != nil && m.Routing.BGP != nil && bgpNeighborOn(m.Routing.BGP, l.Addr) { // R-RTG-5: so does a BGP neighbor on it; the kernel's rp_filter (strict) still checks the source against the routes the neighbor installed
+			continue
+		}
 		nets := append([]netip.Prefix{}, l.Networks()...)
 		for _, r := range m.Routes { // R-RT-1, Q-RT-1: a network behind a router on this LAN is a legal source on it (else its replies are dropped as spoofed)
 			if r.Zone == l.Zone && r.To.Addr().Is4() {
