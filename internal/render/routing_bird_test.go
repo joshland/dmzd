@@ -11,6 +11,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
 // birdParse runs `bird -p` on a main config that includes the rendered file; it skips when BIRD is not installed.
@@ -86,5 +87,37 @@ func TestBirdInclude_RBGP3_ValidatedOnlyWithAProtocol(t *testing.T) {
 	ha := Render(mv).File(birdInclude)
 	if ha == nil || !strings.Contains(ha.Content, "\nprotocol ") || ha.Validate != "bird -p -c %s" {
 		t.Errorf("an include with a bird VPN peer is validated: %+v", ha)
+	}
+}
+
+// R-RTG-1: with `routing:` alone BIRD's main configuration is the operator's, so the unit is enabled and its run state left alone (a service that cannot start yet must not
+// fail the apply, rig run 472); with a bird VPN peer, or wan.mode or lan.mode bird, it is started as before.
+func TestBirdService_RRTG1_RoutingAloneIsNotStarted(t *testing.T) {
+	svc := func(m *model.Model) *plan.Service {
+		for _, s := range Render(m).Services {
+			if s.Name == "bird.service" {
+				return &s
+			}
+		}
+		return nil
+	}
+	only := svc(routingModel(t, bgpSample))
+	if only == nil || !only.Enabled || only.State != nil {
+		t.Errorf("routing alone: enabled, run state left alone: %+v", only)
+	}
+	raw, err := os.ReadFile("../../reference/examples/gateway-ha-vpn.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mv, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := svc(mv); v == nil || v.State == nil || *v.State != "started" {
+		t.Errorf("a bird VPN peer: started: %+v", v)
 	}
 }

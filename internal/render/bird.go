@@ -202,5 +202,9 @@ func renderBird(m *model.Model, p *plan.Plan) {
 		p.AddFile(BirdGateScript, gate, plan.Mode(0o755), plan.Component("bird"))
 		p.AddFile(birdDropin, birdGateDropin, plan.Component("bird"), plan.Notify("daemon-reload", "reload bird"))
 	}
-	p.AddService("bird.service", "bird", true, "started")
+	state := "started"
+	if !m.UsesBird() { // routing: alone (R-RTG-1): BIRD's main configuration is the operator's, so dmzd enables the unit and leaves the run state alone, it does not fail the apply on a BIRD that cannot start yet (rig run 472)
+		state = ""
+	}
+	p.AddService("bird.service", "bird", true, state)
 }
