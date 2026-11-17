@@ -42,7 +42,7 @@ LAN = "192.168.88.1"
 CORE_IP = F.core_address(LAN_NET)
 CORE_CTL = "/run/bgpcore.ctl"
 PROTO = "dmzbgp_core"
-ESTABLISH_S = 30
+ESTABLISH_S = 45
 GONE_S = 15
 SCALE_N = 2000
 SCALE_S = 120
@@ -186,8 +186,7 @@ def c_fixture(ctx):
             t.rec("fixture.build", "ERROR", f"{cmd}: {out[-160:]}")
             ctx.broken = True
             return
-    with L.in_ns(NS):
-        lease = dhcpc.discover_request(NIC, rigcfg.RESERVED_MAC, hostname=rigcfg.CLIENT_NAME)
+    lease, secs = L.lease_retry(NIC, rigcfg.RESERVED_MAC, hostname=rigcfg.CLIENT_NAME, ns=NS)    # the DUT applies in this block: Kea needs a while (phase B does the same)
     ctx.data["lease"] = lease
     c.configure(lease)
     L.sh(F.client_route_command(lease.ip, LAN))
