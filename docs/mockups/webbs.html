@@ -90,6 +90,7 @@ details.plan>summary .sum{font-weight:400;color:var(--mut);font-size:12px;margin
 .v6{color:var(--both);font-size:11px;font-weight:700}
 .zc,.zp{display:none}.zc.on,.zp.on{display:block}.zp.on{display:table-row}
 .plan td label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin-right:8px}.plan td input[type=checkbox]{width:auto}
+.svc{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.rg{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.svc .hf{width:8.5em;flex:none}.svc .hf input{width:3em}.hr.off{opacity:.35}
 .bad-in{outline:2px solid var(--bad)}
 </style></head><body>
 <header>
@@ -111,20 +112,24 @@ details.plan>summary .sum{font-weight:400;color:var(--mut);font-size:12px;margin
 <details class="plan" id="plan" open><summary>Network plan <span style="font-weight:400;color:var(--mut)">same on both nodes</span><span class="sum" id="plansum"></span></summary>
 <div class="planbody">
  <div class="planbar"><label>IPv6 <select id="v6mode"><option value="off">off</option><option value="all">on all interfaces</option><option value="choose">choose per interface</option></select></label><span>Fill in each network once. Below, each node gets only its own host part.</span><button id="addz" style="margin-left:auto">+ Add zone</button></div>
- <table><thead><tr><th>Network</th><th>Interface name</th><th>IPv4 network</th><th>Addressing</th><th>IPv6</th><th></th></tr></thead><tbody>
+ <table><thead><tr><th>Network</th><th>Interface name</th><th>IPv4 network</th><th>Addressing</th><th>Services</th><th>IPv6</th><th></th></tr></thead><tbody>
   <tr><td class="k">WAN</td><td><input type="text" id="wanname" value="wan0"></td><td><input type="text" id="wanbase" value="203.0.113.0/29"></td>
       <td><div style="display:flex;gap:6px"><select id="wanmode"><option value="static">static</option><option value="dhcp">dhcp</option></select><input type="text" id="wangw" value="203.0.113.1" placeholder="gateway"></div></td>
+      <td class="dn">—</td>
       <td><label><input type="checkbox" class="v6c" data-row="wan"> <span class="v6">slaac</span></label> <span class="dn wannote" style="font-size:11px"></span></td><td></td></tr>
   <tr><td class="k">LAN</td><td><input type="text" id="lanname" value="lan0"></td><td><input type="text" id="lanbase" value="10.10.0.0/24"></td>
       <td class="dn" style="font-size:12px">static</td>
+      <td><div class="svc"><label><input type="checkbox" id="landhcp" checked> DHCP</label><span class="rg"><span class="hf hr" data-r="lan"><span class="pre" data-pre="lan"></span><input type="text" id="lanfrom" value="100"></span>–<span class="hf hr" data-r="lan"><span class="pre" data-pre="lan"></span><input type="text" id="lanto" value="199"></span></span><label><input type="checkbox" id="landns" checked> DNS</label></div></td>
       <td><div style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="v6c" data-row="lan"><input type="text" id="lanv6" value="2001:db8:1::/64"></div></td><td></td></tr>
   <tr class="haonly"><td class="k">HA link</td><td><input type="text" id="haname" value="ha0"></td><td><input type="text" id="habase" value="192.168.255.0/30"></td>
-      <td class="dn" style="font-size:12px">static</td><td class="dn" style="font-size:11px">link-local only</td><td></td></tr>
+      <td class="dn" style="font-size:12px">static</td><td class="dn">—</td><td class="dn" style="font-size:11px">link-local only</td><td></td></tr>
   <tr class="zp" id="zp1"><td class="k">Zone 1</td><td><input type="text" id="z1name" value="dmz1"></td><td><input type="text" id="z1base" value="10.20.0.0/24"></td>
-      <td><label><input type="checkbox" id="z1wan"> internet</label> <label><input type="checkbox" id="z1dhcp"> DHCP</label></td>
+      <td><label><input type="checkbox" id="z1wan"> internet</label></td>
+      <td><div class="svc"><label><input type="checkbox" id="z1dhcp"> DHCP</label><span class="rg"><span class="hf hr" data-r="z1"><span class="pre" data-pre="z1"></span><input type="text" id="z1from" value="100"></span>–<span class="hf hr" data-r="z1"><span class="pre" data-pre="z1"></span><input type="text" id="z1to" value="199"></span></span><label><input type="checkbox" id="z1dns"> DNS</label></div></td>
       <td><div style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="v6c" data-row="z1"><input type="text" id="z1v6" value="2001:db8:20::/64"></div></td><td><button class="x" data-rmz="1">✕</button></td></tr>
   <tr class="zp" id="zp2"><td class="k">Zone 2</td><td><input type="text" id="z2name" value="dmz2"></td><td><input type="text" id="z2base" value="10.30.0.0/24"></td>
-      <td><label><input type="checkbox" id="z2wan"> internet</label> <label><input type="checkbox" id="z2dhcp"> DHCP</label></td>
+      <td><label><input type="checkbox" id="z2wan"> internet</label></td>
+      <td><div class="svc"><label><input type="checkbox" id="z2dhcp"> DHCP</label><span class="rg"><span class="hf hr" data-r="z2"><span class="pre" data-pre="z2"></span><input type="text" id="z2from" value="100"></span>–<span class="hf hr" data-r="z2"><span class="pre" data-pre="z2"></span><input type="text" id="z2to" value="199"></span></span><label><input type="checkbox" id="z2dns"> DNS</label></div></td>
       <td><div style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="v6c" data-row="z2"><input type="text" id="z2v6" value="2001:db8:30::/64"></div></td><td><button class="x" data-rmz="2">✕</button></td></tr>
  </tbody></table></div></details>
  <div id="mains"></div>
@@ -167,7 +172,7 @@ const bases={wan:()=>pv("wanbase"),lan:()=>pv("lanbase"),ha:()=>pv("habase"),z1:
 const full=(row,h)=>pre(bases[row]())+h, cidr=(row,h)=>full(row,h)+"/"+len(bases[row]());
 const hf=(k,row,extra="")=>`<span class="hf"><span class="pre" data-pre="${row}"></span><input type="text" data-k="${k}" value="${extra}"><span class="suf" data-suf="${row}"></span></span>`;
 function build(n){const d=DEF[n],k=x=>`data-k="${x}"`,v=(x,r)=>hf(x,r,d[x]);
- const zc=i=>`<section class="card zc" id="zc${n}_${i}"><h2><span class="znm" data-zname="${i}">Zone ${i}</span><span class="tag">no internet unless allowed</span></h2><div class="f"><label class="s4">NIC<input type="text" class="nicshow" data-role="Zone ${i}" readonly></label><label class="s2">Address${v("z"+i+"h","z"+i)}</label><label class="s6 z6" data-z6="${i}">IPv6 host${hf("z"+i+"v6h","z"+i+"v6",d.lanv6h)}</label><label class="chk zd" data-zd="${i}"><input type="checkbox" ${k("z"+i+"dfrom_on")}>DHCP range</label></div></section>`;
+ const zc=i=>`<section class="card zc" id="zc${n}_${i}"><h2><span class="znm" data-zname="${i}">Zone ${i}</span><span class="tag">no internet unless allowed</span></h2><div class="f"><label class="s4">NIC<input type="text" class="nicshow" data-role="Zone ${i}" readonly></label><label class="s2">Address${v("z"+i+"h","z"+i)}</label><label class="s6 z6" data-z6="${i}">IPv6 host${hf("z"+i+"v6h","z"+i+"v6",d.lanv6h)}</label></div></section>`;
  return `<section class="col ${n?'b':''}" id="col${n}" data-node="${n}">
  <div class="nodehead" id="head${n}"><span>${n?"fw2 · peer":"fw1 · this node"}</span><span style="font-weight:400;font-size:12px" class="paironly">${n?'fe80::5054:ff:fe12:3456%enp2s0':'this machine'}</span></div>
  <div class="grid">
@@ -183,8 +188,7 @@ function build(n){const d=DEF[n],k=x=>`data-k="${x}"`,v=(x,r)=>hf(x,r,d[x]);
  <section class="card"><h2>LAN</h2><div class="f">
   <label class="s6">NIC<input type="text" class="nicshow" data-role="LAN" readonly></label>
   <label class="s3">Address${v("lanh","lan")}</label><label class="s3 l6">IPv6 host${hf("lanv6h","lanv6",d.lanv6h)}</label>
-  <label class="chk"><input type="checkbox" ${k("dhcp")} checked>DHCP server</label><label class="chk"><input type="checkbox" checked>DNS resolver</label>
-  <label class="dh s3">DHCP from${v("dfrom","lan")}</label><label class="dh s3">DHCP to${v("dto","lan")}</label></div></section>
+  </div></section>
  <section class="card haonly"><h2>HA link</h2><div class="f">
   <label class="s6">NIC<input type="text" class="nicshow" data-role="HA link" readonly></label>
   <label class="s3">This node's address${v("hah","ha")}</label>
@@ -207,12 +211,13 @@ function gen(n){const t=document.querySelector("[name=topo]:checked").value,ha=t
  let y=`schema: 2\nhostname: ${V("host")}\nwan:\n  name: ${pv("wanname")}\n  address: ${wdhcp?"dhcp":cidr("wan",V("wanh"))}\n`;
  if(!wdhcp)y+=`  gateway: ${pv("wangw")}\n`;
  if(v6state("wan"))y+=`  ipv6: {mode: slaac}\n`;
- const lan=(name,c,h,v6row,v6h,dh,from,to,wan)=>{let s=`  - name: ${name}\n    address: ${c}\n`;
+ const lan=(name,c,h,v6row,v6h,dh,from,to,wan,dns)=>{let s=`  - name: ${name}\n    address: ${c}\n`;
   if(dh)s+=`    dhcp: {from: ${from}, to: ${to}}\n`;
+  s+=`    dns: {enabled: ${dns}}\n`;
   if(wan!==undefined)s+=`    to_wan: ${wan?"allow":"deny"}\n`;
   if(v6state(v6row))s+=`    ipv6: {prefix: ${pv(v6row+"v6")}, address: ${v6pre(pv(v6row+"v6"))}${v6h}/${v6len(pv(v6row+"v6"))}}\n`;return s};
- y+="lan:\n"+lan(pv("lanname"),cidr("lan",V("lanh")),0,"lan",V("lanv6h"),V("dhcp"),full("lan",V("dfrom")),full("lan",V("dto")));
- [1,2].filter(i=>zon[i]).forEach(i=>{y+=lan(pv("z"+i+"name"),cidr("z"+i,V("z"+i+"h")),0,"z"+i,V("z"+i+"v6h"),0,"","",pv("z"+i+"wan"))});
+ y+="lan:\n"+lan(pv("lanname"),cidr("lan",V("lanh")),0,"lan",V("lanv6h"),pv("landhcp"),full("lan",pv("lanfrom")),full("lan",pv("lanto")),undefined,pv("landns"));
+ [1,2].filter(i=>zon[i]).forEach(i=>{y+=lan(pv("z"+i+"name"),cidr("z"+i,V("z"+i+"h")),0,"z"+i,V("z"+i+"v6h"),pv("z"+i+"dhcp"),full("z"+i,pv("z"+i+"from")),full("z"+i,pv("z"+i+"to")),pv("z"+i+"wan"),pv("z"+i+"dns"))});
  if(ha){const role=n?(val(0,"role")=="primary"?"secondary":"primary"):V("role");
   const peer=paired?full("ha",val(o,"hah")):full("ha",V("hapeerh")),pl=paired?full("lan",val(o,"lanh")):full("lan",V("peerlanh"));
   y+=`ha:\n  role: ${role}\n  interface: ${pv("haname")}\n  peer: ${peer}\n  vrid: ${pv("vrid")}\n`;
@@ -233,6 +238,7 @@ function render(){
  const sw=t=="shared-ha";if(sw)$("wanmode").value="dhcp";$("wanmode").disabled=sw;
  const wd=pv("wanmode")=="dhcp";$("wangw").disabled=wd;q(".wst").forEach(e=>e.classList.toggle("hide",wd));
  q(".wanmodeshow").forEach(e=>e.textContent=wd?"address from the ISP (dhcp)":"static");
+ q(".hr").forEach(e=>e.classList.toggle("off",!pv(e.dataset.r+"dhcp")));
  // v6 controls
  const mode=$("v6mode").value;
  q(".v6c").forEach(c=>{const r=c.dataset.row;c.disabled=mode!="choose"||(r=="wan"&&sw);if(mode=="all")c.checked=!(r=="wan"&&sw);if(mode=="off")c.checked=false});
@@ -249,20 +255,22 @@ function render(){
  if(baseOk(bases.wan())&&baseOk(bases.lan())&&inNet(bases.lan().split("/")[0],bases.wan()))m.push(["plan","LAN overlaps the WAN network"]);
  N.forEach(n=>{const c=col(n),nm=val(n,"host")||"node"+(n+1);
   if(n==1&&paired)get(1,"role").value=val(0,"role")=="primary"?"secondary":"primary";
-  q(".dh",c).forEach(e=>e.classList.toggle("hide",!val(n,"dhcp")));
   const roles=q("[data-nic]",c).map(s=>s.value);
   q(".nicshow",c).forEach(e=>{const i=roles.indexOf(e.dataset.role);e.value=i<0?"— pick in Interfaces":NICS[n][i][0]+" · "+NICS[n][i][1]});
   if(!val(n,"host"))m.push([nm,"hostname is empty"]);
   if(!wd)chkIn(nm,"WAN address","wan",val(n,"wanh"));chkIn(nm,"LAN address","lan",val(n,"lanh"));if(ha)chkIn(nm,"HA address","ha",val(n,"hah"));
   [1,2].filter(i=>zon[i]).forEach(i=>chkIn(nm,"zone "+i+" address","z"+i,val(n,"z"+i+"h")));
-  if(val(n,"dhcp")&&baseOk(bases.lan())){const f=full("lan",val(n,"dfrom")),t2=full("lan",val(n,"dto")),B=bases.lan(),mk=(0xFFFFFFFF<<(32-len(B)))>>>0,nt=(toInt(B.split("/")[0])&mk)>>>0,bc=(nt|(~mk>>>0))>>>0;
-   if(!v4(f)||!v4(t2))m.push([nm,"DHCP range needs two IP addresses"]);
-   else if(!inNet(f,B)||!inNet(t2,B))m.push([nm,`DHCP range ${f} - ${t2} is outside ${B}`]);
-   else{if(toInt(f)>toInt(t2))m.push([nm,"DHCP range start is after range end"]);
-    if(toInt(f)==nt||toInt(t2)==bc)m.push([nm,"DHCP range includes the network/broadcast address"]);
-    const own=[["LAN address",full("lan",val(n,"lanh"))]];if(paired)own.push(["peer LAN address",full("lan",val(1-n,"lanh"))]);if(t=="vip-ha"&&v4(full("lan",pv("viplanh"))))own.push(["shared LAN gateway",full("lan",pv("viplanh"))]);
-    own.forEach(([w,ip])=>{if(v4(ip)&&toInt(ip)>=toInt(f)&&toInt(ip)<=toInt(t2))m.push([nm,`DHCP range contains the ${w} (${ip})`])})}}
   ["WAN","LAN"].concat(ha?["HA link"]:[],[1,2].filter(i=>zon[i]).map(i=>"Zone "+i)).forEach(r=>{if(roles.filter(x=>x==r).length!=1)m.push([nm,`choose exactly one ${r} NIC`])})});
+ // DHCP ranges: the plan holds them once; they are checked against every node's own addresses (R-VAL-205 to 207)
+ [["lan","LAN"],["z1","zone 1"],["z2","zone 2"]].forEach(([r,lab])=>{const on=r=="lan"||zon[r[1]];if(!on||!pv(r+"dhcp")||!baseOk(bases[r]()))return;
+  const B=bases[r](),f=full(r,pv(r+"from")),t2=full(r,pv(r+"to")),mk=(0xFFFFFFFF<<(32-len(B)))>>>0,nt=(toInt(B.split("/")[0])&mk)>>>0,bc=(nt|(~mk>>>0))>>>0,nm="plan · "+lab+" DHCP";
+  if(!v4(f)||!v4(t2))m.push([nm,"range needs two IP addresses"]);
+  else if(!inNet(f,B)||!inNet(t2,B))m.push([nm,`range ${f} - ${t2} is outside ${B}`]);
+  else{if(toInt(f)>toInt(t2))m.push([nm,"range start is after range end"]);
+   if(toInt(f)==nt||toInt(t2)==bc)m.push([nm,"range includes the network/broadcast address"]);
+   const own=N.map(n=>[(paired?val(n,"host")+" ":"")+"address",full(r,val(n,r=="lan"?"lanh":r+"h"))]);if(r=="lan"&&t=="vip-ha"&&v4(full("lan",pv("viplanh"))))own.push(["shared LAN gateway",full("lan",pv("viplanh"))]);
+   own.forEach(([w,ip])=>{if(v4(ip)&&toInt(ip)>=toInt(f)&&toInt(ip)<=toInt(t2))m.push([nm,`range contains the ${w} (${ip})`])})}
+  });
  const xc=[];
  if(paired){xc.push([val(0,"host")!=val(1,"host"),"hostnames are distinct"]);
   xc.push([val(0,"lanh")!=val(1,"lanh")&&(wd||val(0,"wanh")!=val(1,"wanh")),"node addresses are distinct"]);
