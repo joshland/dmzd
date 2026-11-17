@@ -213,8 +213,9 @@ def b_dns(ctx):
     t.run("I2", i2)
 
     def i3a():
-        st, fl, ans, rc, raw = L.dig(lan, "dnssec-failed.org", opts="+dnssec", ns=NS)
-        return st == "SERVFAIL", f"dnssec-failed.org -> {st} (want SERVFAIL)"
+        # a cold validation of an internet zone can time out on the first query (run 490: TIMEOUT on cli2, SERVFAIL on cli1)
+        st, fl, ans, rc, raw, took = L.dig_until(lan, "dnssec-failed.org", opts="+dnssec", ns=NS, ok=("SERVFAIL",))
+        return st == "SERVFAIL", f"dnssec-failed.org -> {st} (want SERVFAIL, after {took}s)"
 
     t.run("I3.bad", i3a)
 
