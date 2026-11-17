@@ -87,6 +87,17 @@ def bird_memory_kb(text):
     return v / 1024 if m.group(2) == "B" else v * 1024 if m.group(2) == "MB" else v
 
 
+
+def show(label, cmds, ns=None, lines=40):
+    """The evidence also goes to the job log in a group (the lab's BIRD state is no secret; Loki gets the same through L.diag_private): a failed BGP check is
+    unreadable without the protocol and route tables of both ends."""
+    print(f"::group::{label}", flush=True)
+    for c in cmds:
+        rc, out = L.sh(c, ns=ns, timeout=30) if ns else L.sh(c, timeout=30)
+        print(f"$ {c}\n" + "\n".join(out.splitlines()[:lines]), flush=True)
+    print("::endgroup::", flush=True)
+
+
 def wait_until(fn, limit, step=1.0):
     """(ok, seconds): fn() is truthy within `limit` s."""
     t0 = time.time()
@@ -118,8 +129,9 @@ def dut_state():
 
 
 def diag_dut(ctx, label):
-    L.diag_private(ctx.t, f"y.diag.{label}.hostc", ["birdc show protocols all", "birdc show route all", "ip route show", "nft list chain inet dmz input | head -n 60",
-                                                      "journalctl -u bird --no-pager -n 60"])
+    cmds = ["birdc show protocols all", "birdc show route all", "ip route show", "nft list chain inet dmz input | head -n 60", "journalctl -u bird --no-pager -n 40"]
+    L.diag_private(ctx.t, f"y.diag.{label}.hostc", cmds)
+    show(f"y.diag.{label}.hostc", cmds)
 
 
 def d_apply(ctx):
@@ -235,7 +247,9 @@ def c_b3(ctx):
     learned = core_birdc("show route protocol dut")
     got = F.routes_of(learned)
     if LAN_NET not in got:
-        L.diag_private(t, "y.diag.b3.cli2", [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show protocols all", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route all", "journalctl -u rig-bgp-core --no-pager -n 40"])
+        cmds = [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show protocols all", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route all", "journalctl -u rig-bgp-core --no-pager -n 40"]
+        L.diag_private(t, "y.diag.b3.cli2", cmds)
+        show("y.diag.b3.cli2", cmds)
     t.rec("B3.lan", "PASS" if LAN_NET in got else "FAIL", f"the core learned {LAN_NET} from the DUT: {sorted(got)}")
     allowed = {LAN_NET}
     extra = {p for p in got if p not in allowed and not p.startswith(("10.77.", "172."))}
@@ -248,6 +262,8 @@ def c_b4(ctx):
         t.run(f"B4.ping.{name}", lambda h=host: (ping_ok(h), f"ping {h} from the LAN client through the DUT and the core"))
         t.run(f"B4.echo.{name}", lambda h=host: (echo_ok(h), f"TCP echo to {h}:{ECHO_PORT} from the LAN client"))
     ctx.data["b4_done"] = True
+    show("y.b4.client", ["ip route", "ping -c1 -W1 " + F.FAR["far1"][2], "ip neigh"], ns=NS)
+    show("y.b4.core", ["ip route", "ip neigh", "ip -s link show bgpcore0"], ns=F.CORE_NS)
 
 
 def d_b4(ctx):
