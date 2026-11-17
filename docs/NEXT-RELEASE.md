@@ -27,13 +27,13 @@ The `webbs` work is admin experience: it changes no rendered output and no core 
 
 Owner: this branch has its own 20 pushes (0 used) and gets no CI before it is merged into master; version 1.40.x. Details: [summaries/2026-11-16-1550.md](summaries/2026-11-16-1550.md).
 Built and tested locally (not on a rig): report-18, report-07, features (R-AI-7), the webbs import in the browser (R-WEB-16), internal BGP (R-RTG-5 to R-RTG-7) and its OPNsense migration (R-RTG-9),
-chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/design/bird-routing.md) and R-RTG-8 (H2, the standby preference). K2 is **not built**: see Q-DHCP-4.
+chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/design/bird-routing.md) and R-RTG-8 (H2, the standby preference). K2 is **dropped** (Q-DHCP-4, owner 2026-11-16: relays point at each node's own address, raw sockets stay).
 
 ## 2. Decided, to build
 
 | Item | What | Proof |
 |---|---|---|
-| **K2, not buildable as decided: Q-DHCP-4 (2026-11-16)**. Original: (Q-DHCP-3, owner 2026-11-15: "that is what we want to try ... scheduled for next release cycle") | An input-path firewall rule redirects udp dport 67 sent to the HA VIP onto the node's own address, so Kea stays on its own address and a role change restarts nothing. Spec (dhcp.md, firewall.md), a named test, goldens by the golden-change rules, R-DHCP-10 relay text. | Tests listed in docs/decision/Q-DHCP-3.md: render, the reply source (a relay must accept a reply from another address; dhcp-helper and, if possible, a real relay), K9 pointed at the VIP on both rigs, a role change in a relayed storm, no break of the input rules or the drop log. |
+| ~~**K2**~~ **dropped: Q-DHCP-4 decided A (2026-11-16)**; nothing to build. Original: (Q-DHCP-3, owner 2026-11-15: "that is what we want to try ... scheduled for next release cycle") | An input-path firewall rule redirects udp dport 67 sent to the HA VIP onto the node's own address, so Kea stays on its own address and a role change restarts nothing. Spec (dhcp.md, firewall.md), a named test, goldens by the golden-change rules, R-DHCP-10 relay text. | Tests listed in docs/decision/Q-DHCP-3.md: render, the reply source (a relay must accept a reply from another address; dhcp-helper and, if possible, a real relay), K9 pointed at the VIP on both rigs, a role change in a relayed storm, no break of the input rules or the drop log. |
 
 ## 3. Waiting for the owner (decide)
 

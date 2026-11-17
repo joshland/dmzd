@@ -1,9 +1,9 @@
 ---
 id: Q-DHCP-4
 title: "K2 (DNAT of the VIP) does not work with Kea's raw sockets: what now?"
-status: open
+status: decided
 raised: 2026-11-16
-decided:
+decided: 2026-11-16
 decider: owner
 blocks: []
 spec: [docs/spec/dhcp.md R-DHCP-10, docs/spec/firewall.md]
@@ -57,10 +57,11 @@ So performance is the same for relayed clients, and udp cannot serve directly co
 
 ## Decision
 
-Not decided.
+Option A, built as in the recommendation. Owner, 2026-11-16, asked "Can we use the raw socket for local clients and the UDP for relay at the same time?" (no: `dhcp-socket-type` is one global setting, and a second Kea would need its own lease store) and then answered: "Use 3 - we must answer consistently.  We'll just let peopel know that's required." (3 = keep raw sockets and the relay pointed at the node address, no K2).
+K2 is not built; Q-DHCP-3's K2 decision is superseded.
 
 ## Actions
 
-- [ ] Owner picks A, B, C or D.
-- [ ] If A: update Q-DHCP-3 (K2 not built, with this record as the reason) and NEXT-RELEASE section 2.
-- [ ] If B, C or D: spec R-DHCP-10 and R-FW, a named test, the goldens by the golden-change rules, and rig blocks for direct clients and a role change in a relayed storm.
+- [x] Owner picks A, B, C or D: A.
+- [x] Update Q-DHCP-3 (K2 not built, with this record as the reason) and NEXT-RELEASE section 2.
+- [ ] Not applicable (B, C, D not chosen): spec R-DHCP-10 and R-FW, a named test, the goldens by the golden-change rules, and rig blocks for direct clients and a role change in a relayed storm.
