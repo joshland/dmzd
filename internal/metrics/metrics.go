@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 // Label is one label of a sample.
@@ -162,6 +164,12 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 			add("dmz_apply_pending", 0)
 		}
 	}
+	if l, err := (&expiry.Store{Path: s.path(paths.ExpiryFile)}).List(); err == nil { // R-CLI-38: runtime switches that revert by themselves; negative = overdue
+		for _, e := range l {
+			add("dmz_expiry_seconds_left", e.Deadline.Sub(sn.Time).Seconds(), "switch", e.Kind, "name", e.Target)
+		}
+		add("dmz_expiry_pending", float64(len(l)))
+	}
 	if s.Blocked != nil {
 		v := 0.0
 		if s.Blocked() != "" {
@@ -275,6 +283,8 @@ var help = map[string]string{
 	"dmz_apply_pending_seconds_left":       "seconds until the pending apply rolls back",
 	"dmz_apply_state_corrupt":              "1 when the state of an earlier apply is unreadable and applies are refused",
 	"dmz_alert_firing":                     "an alert is firing (1) or resolved (0)",
+	"dmz_expiry_pending":                   "runtime switches with a pending expiry (monitor on --for, dns override --for, R-CLI-38)",
+	"dmz_expiry_seconds_left":              "seconds until the switch is reverted (negative: overdue, the daemon has not reverted it)",
 	"dmz_bgp_birdc_ok":                     "BIRD answered the question about the BGP sessions (0: birdc failed, no session metric follows)",
 	"dmz_bgp_session_up":                   "the BGP session with the neighbor is Established",
 	"dmz_bgp_neighbor_info":                "the neighbor's address and AS, as labels (always 1)",

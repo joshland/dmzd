@@ -24,6 +24,7 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_bgp_routes_imported`, `dmz_bgp_routes_exported`, `dmz_bgp_routes_preferred` | `neighbor` | routes imported (after the filter), exported, and best |
 | `dmz_bgp_import_filtered_total` | `neighbor` | routes the import filter refused |
 | `dmz_bgp_birdc_ok` | | BIRD answered (0: the BGP metrics are missing because birdc failed) |
+| `dmz_expiry_pending`, `dmz_expiry_seconds_left` | `switch`, `name` | runtime switches with a pending expiry (R-CLI-38) and the seconds until they revert (negative: overdue) |
 
 Not yet exported: WireGuard tunnels inside VPN namespaces (they need `ip netns exec`), DHCP lease counts, dnsdist and Knot Resolver statistics, the HA guard's status JSON, per-zone flow counters.
 
@@ -39,6 +40,7 @@ The engine evaluates every 10 s and on every scrape. A problem fires after its c
 | AL-HA-6 | defect | critical | the `ha_leak` counter rose (HA signalling tried to leave on the WAN, R-SW-2) | 0 |
 | AL-HA-20 | problem | critical | this node is in VRRP state FAULT | 5 s |
 | AL-RTG-1 | problem | critical | a BGP neighbor is not Established, or BIRD does not answer | 30 s |
+| AL-EXP-1 | problem | warning | a runtime switch is over 2 minutes past its `--for` deadline and still on | 0 |
 | AL-APPLY-1 | problem | warning | an unconfirmed apply rolls back within a minute | 0 |
 
 The ids are in [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md). Not built yet: the witness and lease alerts (the lease is not built), flapping detection (A-5), push channels

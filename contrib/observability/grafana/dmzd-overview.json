@@ -1,415 +1,443 @@
 {
- "title": "dmzd",
- "uid": "dmzd-overview",
- "schemaVersion": 39,
- "version": 1,
- "refresh": "30s",
- "time": {
-  "from": "now-6h",
-  "to": "now"
- },
- "tags": [
-  "dmzd",
-  "firewall"
- ],
- "templating": {
-  "list": [
-   {
-    "name": "DS_PROMETHEUS",
-    "type": "datasource",
-    "query": "prometheus",
-    "label": "Prometheus"
-   }
+  "title": "dmzd",
+  "uid": "dmzd-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "tags": [
+    "dmzd",
+    "firewall"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Prometheus"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Alerts firing",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(dmz_alert_firing == 1) or vector(0)",
+          "legendFormat": "firing"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Critical",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(dmz_alert_firing{severity=\"critical\"} == 1) or vector(0)",
+          "legendFormat": "critical"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "HA state",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_ha_state == 1",
+          "legendFormat": "{{instance}} {{state}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Pending apply",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_apply_pending",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "dmzd version",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_build_info",
+          "legendFormat": "{{instance}} {{version}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "Throughput in",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(dmz_link_rx_bytes_total[2m]) * 8",
+          "legendFormat": "{{instance}} {{iface}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "Throughput out",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(dmz_link_tx_bytes_total[2m]) * 8",
+          "legendFormat": "{{instance}} {{iface}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "title": "Errors and drops",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(dmz_link_rx_errors_total[5m]) + rate(dmz_link_tx_errors_total[5m])",
+          "legendFormat": "{{instance}} {{iface}} errors"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(dmz_link_rx_dropped_total[5m]) + rate(dmz_link_tx_dropped_total[5m])",
+          "legendFormat": "{{instance}} {{iface}} drops"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "title": "Connection table",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_conntrack_entries / dmz_conntrack_max",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "title": "Link carrier",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 10,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_link_carrier",
+          "legendFormat": "{{instance}} {{iface}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "title": "Managed services (0 = not running)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 10,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_service_active == 0",
+          "legendFormat": "{{instance}} {{unit}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "title": "WireGuard handshake age",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (dmz_wg_peer_latest_handshake_seconds > 0)",
+          "legendFormat": "{{instance}} {{iface}} {{peer}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "title": "WireGuard traffic",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 16,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(dmz_wg_peer_receive_bytes_total[2m]) * 8",
+          "legendFormat": "{{instance}} {{peer}} in"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(dmz_wg_peer_transmit_bytes_total[2m]) * 8",
+          "legendFormat": "{{instance}} {{peer}} out"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "title": "nftables named counters",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 16,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(dmz_nft_counter_packets_total[5m])",
+          "legendFormat": "{{instance}} {{name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "title": "Runtime switches that revert by themselves",
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "monitor on --for and dns override --for (R-CLI-38): seconds until the daemon reverts them; negative means overdue (AL-EXP-1 fires after two minutes).",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_expiry_seconds_left",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    }
   ]
- },
- "panels": [
-  {
-   "id": 1,
-   "title": "Alerts firing",
-   "type": "stat",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 0,
-    "w": 4,
-    "h": 4
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(dmz_alert_firing == 1) or vector(0)",
-     "legendFormat": "firing"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 2,
-   "title": "Critical",
-   "type": "stat",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 4,
-    "y": 0,
-    "w": 4,
-    "h": 4
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "sum(dmz_alert_firing{severity=\"critical\"} == 1) or vector(0)",
-     "legendFormat": "critical"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 3,
-   "title": "HA state",
-   "type": "stat",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 8,
-    "y": 0,
-    "w": 8,
-    "h": 4
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "dmz_ha_state == 1",
-     "legendFormat": "{{instance}} {{state}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 4,
-   "title": "Pending apply",
-   "type": "stat",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 16,
-    "y": 0,
-    "w": 4,
-    "h": 4
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "dmz_apply_pending",
-     "legendFormat": "{{instance}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 5,
-   "title": "dmzd version",
-   "type": "stat",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 20,
-    "y": 0,
-    "w": 4,
-    "h": 4
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "dmz_build_info",
-     "legendFormat": "{{instance}} {{version}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 6,
-   "title": "Throughput in",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 4,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "rate(dmz_link_rx_bytes_total[2m]) * 8",
-     "legendFormat": "{{instance}} {{iface}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bps"
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 7,
-   "title": "Throughput out",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 8,
-    "y": 4,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "rate(dmz_link_tx_bytes_total[2m]) * 8",
-     "legendFormat": "{{instance}} {{iface}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bps"
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 8,
-   "title": "Errors and drops",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 16,
-    "y": 4,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "rate(dmz_link_rx_errors_total[5m]) + rate(dmz_link_tx_errors_total[5m])",
-     "legendFormat": "{{instance}} {{iface}} errors"
-    },
-    {
-     "refId": "B",
-     "expr": "rate(dmz_link_rx_dropped_total[5m]) + rate(dmz_link_tx_dropped_total[5m])",
-     "legendFormat": "{{instance}} {{iface}} drops"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "pps"
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 9,
-   "title": "Connection table",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 10,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "dmz_conntrack_entries / dmz_conntrack_max",
-     "legendFormat": "{{instance}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percentunit"
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 10,
-   "title": "Link carrier",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 8,
-    "y": 10,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "dmz_link_carrier",
-     "legendFormat": "{{instance}} {{iface}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 11,
-   "title": "Managed services (0 = not running)",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 16,
-    "y": 10,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "dmz_service_active == 0",
-     "legendFormat": "{{instance}} {{unit}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {},
-    "overrides": []
-   }
-  },
-  {
-   "id": 12,
-   "title": "WireGuard handshake age",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 16,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "time() - (dmz_wg_peer_latest_handshake_seconds > 0)",
-     "legendFormat": "{{instance}} {{iface}} {{peer}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "s"
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 13,
-   "title": "WireGuard traffic",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 8,
-    "y": 16,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "rate(dmz_wg_peer_receive_bytes_total[2m]) * 8",
-     "legendFormat": "{{instance}} {{peer}} in"
-    },
-    {
-     "refId": "B",
-     "expr": "rate(dmz_wg_peer_transmit_bytes_total[2m]) * 8",
-     "legendFormat": "{{instance}} {{peer}} out"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bps"
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 14,
-   "title": "nftables named counters",
-   "type": "timeseries",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "${DS_PROMETHEUS}"
-   },
-   "gridPos": {
-    "x": 16,
-    "y": 16,
-    "w": 8,
-    "h": 6
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "rate(dmz_nft_counter_packets_total[5m])",
-     "legendFormat": "{{instance}} {{name}}"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "pps"
-    },
-    "overrides": []
-   }
-  }
- ]
 }

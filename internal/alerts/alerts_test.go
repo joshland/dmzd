@@ -158,3 +158,18 @@ func TestBGPSessionDown_ALRTG1(t *testing.T) {
 		t.Errorf("a box without BGP raises nothing: %+v", got)
 	}
 }
+
+// R-CLI-38, AL-EXP-1: a switch more than two minutes past its deadline raises a warning; one still pending, or just due, does not.
+func TestExpiryOverdue_ALEXP1(t *testing.T) {
+	mk := func(left float64) *metrics.Snapshot {
+		return &metrics.Snapshot{Samples: []metrics.Sample{{Name: "dmz_expiry_seconds_left", Labels: []metrics.Label{{K: "switch", V: "monitor"}, {K: "name", V: "monitor"}}, Value: left}}}
+	}
+	if got := ExpiryOverdue(mk(-300), nil); len(got) != 1 || got[0].ID != "AL-EXP-1" || got[0].Severity != "warning" || got[0].Subject != "monitor monitor" {
+		t.Errorf("overdue: %+v", got)
+	}
+	for _, left := range []float64{600, 0, -60} {
+		if got := ExpiryOverdue(mk(left), nil); len(got) != 0 {
+			t.Errorf("%v s left raises nothing: %+v", left, got)
+		}
+	}
+}

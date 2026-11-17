@@ -106,9 +106,22 @@ func BGPSessionDown(cur, _ *metrics.Snapshot) []Cond {
 	return out
 }
 
+// ExpiryOverdue: a runtime switch is past its deadline and has not been reverted (AL-EXP-1, R-CLI-38): the daemon's expiry loop is not working.
+func ExpiryOverdue(cur, _ *metrics.Snapshot) []Cond {
+	var out []Cond
+	for _, s := range cur.Samples {
+		if s.Name == "dmz_expiry_seconds_left" && s.Value < -120 {
+			n := label(s, "switch") + " " + label(s, "name")
+			out = append(out, Cond{ID: "AL-EXP-1", Subject: n, Class: Problem, Severity: "warning", Req: "R-CLI-38",
+				Reason: fmt.Sprintf("the switch %s was due %.0f s ago and is still on: the daemon's expiry loop did not revert it (dmzctl expire run does it by hand)", n, -s.Value)})
+		}
+	}
+	return out
+}
+
 // Standard is the rule set for a box whose WAN interface is wan.
 func Standard(wan string) []Rule {
-	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown}
+	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue}
 }
 
 func label(s metrics.Sample, k string) string {

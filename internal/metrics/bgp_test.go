@@ -4,10 +4,13 @@ package metrics
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
 )
 
 // birdBGP is the shape of `birdc show protocols all "dmzbgp_*"` of BIRD 3.4 (captured from the netns firewall tests): an Established session with routes, a session that is
@@ -103,5 +106,22 @@ func TestBGP_RRTG5_OnlyWhenConfigured(t *testing.T) {
 	}
 	if _, ok := sn.Get("dmz_bgp_session_up", "neighbor", "core"); ok {
 		t.Error("no session metric without an answer")
+	}
+}
+
+// R-CLI-38: the pending expiries are metrics (seconds left, negative when overdue), so a switch that did not revert is visible.
+func TestExpiry_RCLI38_Metrics(t *testing.T) {
+	root := t.TempDir()
+	st := &expiry.Store{Path: filepath.Join(root, "var/lib/dmz/expiry.json")}
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	if _, err := st.Set(expiry.Monitor, "monitor", now.Add(-10*time.Minute), 5*time.Minute); err != nil { // due 5 minutes ago
+		t.Fatal(err)
+	}
+	sn := (&Source{Root: root, Now: func() time.Time { return now }}).Collect(context.Background())
+	if v, ok := sn.Get("dmz_expiry_seconds_left", "switch", "monitor", "name", "monitor"); !ok || v != -300 {
+		t.Errorf("seconds left = %v %v, want -300", v, ok)
+	}
+	if v, ok := sn.Get("dmz_expiry_pending"); !ok || v != 1 {
+		t.Errorf("pending = %v %v", v, ok)
 	}
 }
