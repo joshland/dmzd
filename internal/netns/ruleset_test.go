@@ -234,6 +234,13 @@ func TestNetns_RRTG5_BGPEndToEnd(t *testing.T) {
 		out, _ := exec.Command("birdc", "-s", filepath.Join(dir, "dut.ctl"), "show", "protocols", "all").CombinedOutput()
 		t.Fatalf("the BGP session did not come up through the firewall:\n%s\n%s", out, l.in(l.router, "nft", "list", "chain", "inet", "dmz", "input"))
 	}
+	// what `dmzctl routing status` asks (R-RTG-4): the pattern must be quoted, an unquoted dmzbgp_* is a BIRD syntax error (rig run 458)
+	if out, err := exec.Command("birdc", "-s", filepath.Join(dir, "dut.ctl"), "show", "protocols", `"dmzbgp_*"`).CombinedOutput(); err != nil || !strings.Contains(string(out), "dmzbgp_core0") || strings.Contains(string(out), "syntax error") {
+		t.Errorf("birdc show protocols \"dmzbgp_*\": %v\n%s", err, out)
+	}
+	if out, _ := exec.Command("birdc", "-s", filepath.Join(dir, "dut.ctl"), "show", "protocols", "dmzbgp_*").CombinedOutput(); !strings.Contains(string(out), "syntax error") {
+		t.Logf("premise: an unquoted pattern is no longer a syntax error: %s", out)
+	}
 	time.Sleep(time.Second)
 	routes := l.in(l.router, "ip", "route", "show", "10.200.1.0/24")
 	if !strings.Contains(routes, "via 10.10.0.2") {

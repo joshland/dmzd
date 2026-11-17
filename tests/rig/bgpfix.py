@@ -33,7 +33,9 @@ def core_address(lan_net):
 def core_conf(router_id, peers, announce=PERMITTED + (REFUSED,), default_route=False, log="syslog all"):
     """BIRD config of the core router. `peers` is a list of (name, address, asn); the core announces `announce` (static blackhole routes that its kernel table
     also carries as real routes towards far1 and far2 through the connected veths) and, with `default_route`, 0.0.0.0/0. It imports everything the DUT sends
-    into its own table and keeps it out of the kernel table (the core must keep forwarding to the far hosts itself)."""
+    into its own table and keeps it out of the kernel table (the core must keep forwarding to the far hosts itself). There is no `protocol direct`: the announced
+    networks 10.200.1.0/24 and 10.200.2.0/24 are also connected on the core (the far veths), and a direct route beats a static one in BIRD (preference 240 against
+    200), so the static announcement would never be the best route and `export where source = RTS_STATIC` would announce nothing for them (rig run 458)."""
     routes = [f"    route {p} blackhole;" for p in announce]
     if default_route:
         routes.append("    route 0.0.0.0/0 blackhole;")
@@ -50,9 +52,6 @@ def core_conf(router_id, peers, announce=PERMITTED + (REFUSED,), default_route=F
     return f"""log {log};
 router id {router_id};
 protocol device {{
-}}
-protocol direct {{
-    ipv4;
 }}
 protocol kernel {{
     ipv4 {{

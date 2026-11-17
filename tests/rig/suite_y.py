@@ -71,6 +71,13 @@ def kernel_routes_via(text, nexthop):
     return out
 
 
+def import_filtered(text):
+    """`birdc show protocols all <name>` -> the number of routes the import filter rejected: the `filtered` column (third) of the `Import updates:` line (BIRD does not
+    keep filtered routes unless `import keep filtered` is set, so `show route filtered` is empty and the counters are the evidence). None when the line is not there."""
+    m = re.search(r"Import updates:\s+(\d+)\s+(\d+)\s+(\d+)", text or "")
+    return int(m.group(3)) if m else None
+
+
 def bird_memory_kb(text):
     """`birdc show memory` -> the Total line in kB, None when not found (BIRD prints `Total   1234 kB` style lines)."""
     m = re.search(r"Total\s+(\d+(?:\.\d+)?)\s*(B|kB|MB)", text or "")
@@ -208,19 +215,27 @@ def d_b1_b3(ctx):
         return
     rc, out = L.sh("dmzctl routing status 2>&1 | head -n 12")
     t.rec("B1.status", "PASS" if "Established" in out or PROTO in out or "core" in out else "FAIL", f"dmzctl routing status: {out.replace(chr(10), ' | ')[:200]}")
-    ok, secs = wait_until(lambda: all(has_route(L.sh("ip route show")[1], p) for p in F.PERMITTED), 20)
+    ok, secs = wait_until(lambda: all(has_route(L.sh("ip route show")[1], p) for p in F.PERMITTED), 45)
     kern = L.sh("ip route show")[1]
+    t.rec("B2.arrived", "PASS" if ok else "FAIL", f"the permitted routes reached the kernel table {secs:.0f} s after the session came up")
     t.rec("B2.kernel", "PASS" if ok else "FAIL", f"the kernel table has {F.PERMITTED} via {CORE_IP}: {sorted(kernel_routes_via(kern, CORE_IP))}")
     t.rec("B2.refused", "PASS" if F.REFUSED not in kernel_routes_via(kern, CORE_IP) else "FAIL", f"{F.REFUSED} is not in the kernel table (the import filter's default is reject)")
-    filt = birdc(f"show route filtered protocol {PROTO}")
-    t.rec("B2.filtered", "PASS" if has_route(filt, F.REFUSED) else "FAIL", f"BIRD lists {F.REFUSED} as filtered: {filt.strip()[-120:]}")
+    allp = birdc(f'show protocols all "{PROTO}"')
+    nf = import_filtered(allp)
+    t.rec("B2.filtered", "PASS" if nf and nf >= 1 else "FAIL", f"the import filter rejected {nf} route(s) ({F.REFUSED} is the one it must reject); BIRD keeps no filtered routes, the counter is the evidence")
     ctx.data["kernel_routes"] = sorted(kernel_routes_via(kern, CORE_IP))
+    if not ok:
+        diag_dut(ctx, "b2")
 
 
 def c_b3(ctx):
     t = ctx.t
+    # the DUT waits for its session in the same block: wait for the core's side and for the DUT's connected network to arrive
+    wait_until(lambda: LAN_NET in F.routes_of(core_birdc("show route protocol dut")), 45)
     learned = core_birdc("show route protocol dut")
     got = F.routes_of(learned)
+    if LAN_NET not in got:
+        L.diag_private(t, "y.diag.b3.cli2", [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show protocols all", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route all", "journalctl -u rig-bgp-core --no-pager -n 40"])
     t.rec("B3.lan", "PASS" if LAN_NET in got else "FAIL", f"the core learned {LAN_NET} from the DUT: {sorted(got)}")
     allowed = {LAN_NET}
     extra = {p for p in got if p not in allowed and not p.startswith(("10.77.", "172."))}

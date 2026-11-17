@@ -25,6 +25,7 @@ class Pure(unittest.TestCase):
         self.assertIn("local as 65100;", c)
         # the core keeps the DUT's routes out of its kernel table (it must keep forwarding to the far hosts itself)
         self.assertIn("import none;", c)
+        self.assertNotIn("protocol direct", c)   # a connected network would outrank its static announcement and never be exported
 
     def test_core_conf_pair_and_default(self):
         c = F.core_conf("192.168.17.31", [("hosta", "192.168.17.2", 65001), ("hostb", "192.168.17.3", 65001)], default_route=True)

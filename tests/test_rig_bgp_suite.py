@@ -28,6 +28,11 @@ class Judges(unittest.TestCase):
         self.assertTrue(Y.has_route(ip, "10.200.1.0/24"))
         self.assertFalse(Y.has_route(ip, "10.200.9.0/24"))
 
+    def test_import_filtered(self):
+        txt = "  Channel ipv4\n    Route change stats:     received   rejected   filtered    ignored   RX limit      limit   accepted\n      Import updates:              3          0          1          0          0          0          2\n"
+        self.assertEqual(Y.import_filtered(txt), 1)
+        self.assertIsNone(Y.import_filtered("nothing"))
+
     def test_bird_memory(self):
         self.assertEqual(Y.bird_memory_kb("Total                   2048 kB"), 2048.0)
         self.assertEqual(Y.bird_memory_kb("Total   2 MB"), 2048.0)

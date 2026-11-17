@@ -22,7 +22,7 @@ Q-FW-9, Q-FW-10) is R-NAT in [firewall.md](firewall.md). The reasoning, the YAML
 
 **R-RTG-3** (built, gap; TestRouting_RRTG1) HA together with `routing.ospf` shall be refused (Q-SCOPE-1) until a rig run passes. Who speaks OSPF on a pair is open (design/bird-routing.md B4).
 
-**R-RTG-4** (built; TestRouting_RRTG4) `dmzctl routing status` shall show `birdc show ospf neighbors` and the route table, read-only like the other status commands.
+**R-RTG-4** (built; TestRouting_RRTG4, TestNetns_RRTG5_BGPEndToEnd) `dmzctl routing status` shall show `birdc show ospf neighbors` and the route table, read-only like the other status commands. With `routing.bgp` it also shows the sessions: `birdc show protocols "dmzbgp_*"` (the pattern is quoted; unquoted it is a BIRD syntax error, found by rig run 458, and the netns test runs the real birdc with it).
 
 ## Internal BGP (R-RTG-5 to R-RTG-9; Q-RTG-1)
 
