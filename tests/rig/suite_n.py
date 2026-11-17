@@ -780,6 +780,13 @@ def n7_snat(ctx):
         t.skip("N7.snat-to", "rig-sa: one DHCP WAN address, no wan_ip to pin to (rigcfg.n_features adds no snat for shared-ha)")
         return
     res, want = (RES, VIP) if me == "cli1" else ("192.168.88.50", L.SPARES[0])
+    if me == "cliw":   # runs 492 and 497: the single lane's SNAT'd flow from SPARES[0] reached cliw's port and got no answer; what cliw sees on its side
+        L.sh(f"timeout 14 tcpdump -l -U -nn -e -i any 'host {L.SPARES[0]} or arp' > /tmp/n7cliw.txt 2>&1", timeout=30)
+        show_n7 = ["head -30 /tmp/n7cliw.txt", "ip -br addr", f"ip route get {L.SPARES[0]}", "ip neigh"]
+        L.diag_private(ctx.t, "N7.snat.cliw", show_n7)
+        for c in show_n7:
+            print(f"$ {c}\n" + L.sh(c, timeout=20)[1][:3000], flush=True)
+        return
     L.sh(f"rm -f /tmp/n7snat.txt; (timeout 12 tcpdump -l -U -nn -e -i any 'host {WEB} and (port 8081 or port 9001)' > /tmp/n7snat.txt 2>&1 &); sleep 1", ns=NS, timeout=20)
     j = L.http_json(WEB, 8081, ns=NS, src=res)
     if (j or {}).get("client") != want:
@@ -1498,7 +1505,7 @@ def blocks(sa=None):
         G("n6-start", pair(n6_start), 90),
         G("n7-prep", {"cli1": n7_prep, "cli2": n7_prep}, 60),
         G("n7-wan", {"cliw": n7_wan}, 180),
-        G("n7-snat", {"cli1": n7_snat, "cli2": n7_snat}, 120),
+        G("n7-snat", {"cli1": n7_snat, "cli2": n7_snat, "cliw": n7_snat}, 120),
         G("n7-dut", {"hosta": n7_dut, "hostb": n7_dut, "hostc": n7_dut}, 180),
         G("n7-clean", {"cli1": n7_clean, "cli2": n7_clean}, 60),
         G("n8-key", {"cliw": n8_key}, 90),

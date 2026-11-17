@@ -563,10 +563,15 @@ def k6_pair(ctx):
     ha = parse_ha(out)
     t.rec("K6.kea-ha", "PASS" if ha and ha["state"] in ("hot-standby", "load-balancing", "waiting") and ha["peer_state"] in ("hot-standby", "waiting") and ha["in_touch"] else "FAIL",
           f"R-DHCP-7: Kea HA on {ctx.node} after the storm: {ha} (in touch, hot-standby)")
-    rc, doc = d.doctor_settled()    # the storm flaps keepalived on purpose (run 492: hosta raised AL-HA-30 at 08:25:38), so the limiter is reset first
+    rc, doc = d.doctor_settled()    # the limiter is reset first where `ha rate-reset` works (shared-WAN pairs)
     ex, findings = N.doctor_findings(doc)
     defects = [f for f in findings if f.get("level") == "defect"]
-    t.rec("K6.doctor", "PASS" if not defects else "FAIL", f"{ctx.node}: doctor exit {ex}, defects {[(f.get('check'), f.get('alert')) for f in defects]}")
+    # block K's own apply restarts keepalived (5 role changes in a few seconds); on a VIP pair `ha rate-reset` is refused (Q-HA-29), so AL-HA-30 stays until
+    # the cool-down. It is the limiter doing what R-HA-30 says, not a fault of the node under the storm (run 497).
+    limiter = [f for f in defects if f.get("check") == "ha.rolerate"] if not SA else []
+    defects = [f for f in defects if f not in limiter]
+    t.rec("K6.doctor", "PASS" if not defects else "FAIL", f"{ctx.node}: doctor exit {ex}, defects {[(f.get('check'), f.get('alert')) for f in defects]}"
+          + (" (ha.rolerate left out: the apply's own keepalived restart, Q-HA-29)" if limiter else ""))
 
 
 # ------------------------------------------------------------------ K7: release
