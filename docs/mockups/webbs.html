@@ -137,8 +137,8 @@ details.plan>summary .sum{font-weight:400;color:var(--mut);font-size:12px;margin
   <div class="f" style="grid-template-columns:repeat(12,1fr)">
    <label style="grid-column:span 2">VRRP id<input type="text" id="vrid" value="10"></label>
    <label class="vip" style="grid-column:span 5">Shared WAN address<span class="hf"><span class="pre" data-pre="wan"></span><input type="text" id="vipwanh" value="3"><span class="suf" data-suf="wan"></span></span></label>
-   <label class="vip" style="grid-column:span 5">Shared LAN gateway<span class="hf"><span class="pre" data-pre="lan"></span><input type="text" id="viplanh" value="254"><span class="suf" data-suf="lan"></span></span></label>
-   <label class="sh" style="grid-column:span 6">Witness (optional)<span class="hf"><span class="pre" data-pre="lan"></span><input type="text" id="witnessh" value=""></span></label>
+   <label style="grid-column:span 5">Shared LAN gateway<span class="hf"><span class="pre" data-pre="lan"></span><input type="text" id="viplanh" value="254"><span class="suf" data-suf="lan"></span></span></label>
+   <label class="sh" style="grid-column:span 5">Witness (optional)<span class="hf"><span class="pre" data-pre="lan"></span><input type="text" id="witnessh" value=""></span></label>
   </div>
   <div class="dn" style="margin-top:6px;font-size:12px">VRRP password and sync key come from <code>dmzctl bootstrap</code>.</div></section>
 </main>
@@ -222,7 +222,7 @@ function gen(n){const t=document.querySelector("[name=topo]:checked").value,ha=t
   const peer=paired?full("ha",val(o,"hah")):full("ha",V("hapeerh")),pl=paired?full("lan",val(o,"lanh")):full("lan",V("peerlanh"));
   y+=`ha:\n  role: ${role}\n  interface: ${pv("haname")}\n  peer: ${peer}\n  vrid: ${pv("vrid")}\n`;
   y+=`  link: {address: ${cidr("ha",V("hah"))}}\n`;
-  y+=t=="vip-ha"?`  vip: {wan: ${cidr("wan",pv("vipwanh"))}, lan: ${cidr("lan",pv("viplanh"))}}\n`:`  wan: {shared: true}\n  peer_lan: ${pl}\n`+(pv("witnessh")?`  witness: ${full("lan",pv("witnessh"))}\n`:"");
+  y+=t=="vip-ha"?`  vip: {wan: ${cidr("wan",pv("vipwanh"))}, lan: ${cidr("lan",pv("viplanh"))}}\n`:`  vip: {lan: ${cidr("lan",pv("viplanh"))}}\n  wan: {shared: true}\n  peer_lan: ${pl}\n`+(pv("witnessh")?`  witness: ${full("lan",pv("witnessh"))}\n`:"");
   y+=`  auth_pass_file: /etc/dmz/ha/vrrp.secret\n  sync_key_file: /etc/dmz/ha/sync.key\n`}
  return y}
 function render(){
@@ -268,7 +268,7 @@ function render(){
   else if(!inNet(f,B)||!inNet(t2,B))m.push([nm,`range ${f} - ${t2} is outside ${B}`]);
   else{if(toInt(f)>toInt(t2))m.push([nm,"range start is after range end"]);
    if(toInt(f)==nt||toInt(t2)==bc)m.push([nm,"range includes the network/broadcast address"]);
-   const own=N.map(n=>[(paired?val(n,"host")+" ":"")+"address",full(r,val(n,r=="lan"?"lanh":r+"h"))]);if(r=="lan"&&t=="vip-ha"&&v4(full("lan",pv("viplanh"))))own.push(["shared LAN gateway",full("lan",pv("viplanh"))]);
+   const own=N.map(n=>[(paired?val(n,"host")+" ":"")+"address",full(r,val(n,r=="lan"?"lanh":r+"h"))]);if(r=="lan"&&ha&&v4(full("lan",pv("viplanh"))))own.push(["shared LAN gateway",full("lan",pv("viplanh"))]);
    own.forEach(([w,ip])=>{if(v4(ip)&&toInt(ip)>=toInt(f)&&toInt(ip)<=toInt(t2))m.push([nm,`range contains the ${w} (${ip})`])})}
   });
  const xc=[];
