@@ -56,6 +56,7 @@ PHASE_NODES = {
     "R": ["hosta", "hostb", "cli1", "cliw"],
     "Z": ["hosta", "hostb", "cli1", "cliw"],
     "H": ["hosta", "hostb", "cli1", "cliw"],
+    "J": ["hosta", "hostb", "cliw"],
 }
 # Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
 SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"]}
@@ -324,6 +325,8 @@ def load_phase(phase):
         import suite_z as m
     elif phase == "H":
         import suite_h as m
+    elif phase == "J":
+        import suite_j as m
     elif phase == "X":
         import suite_x as m
     elif phase == "M":
@@ -405,6 +408,9 @@ def cmd_cleanup(a):
     if a.phase == "H":
         import suite_h
         return suite_h.cleanup(a.node, t)
+    if a.phase == "J":
+        import suite_j
+        return suite_j.cleanup(a.node, t)
     if a.phase in ("F", "G"):
         import suite_f
         return suite_f.cleanup(a.node, t)

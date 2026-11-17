@@ -30,7 +30,7 @@ GO_JSON = "https://go.dev/dl/?mode=json&include=all"
 GO_TGZ = "https://go.dev/dl/{name}"
 HOOK = "kea-leaselink"      # the Zig Kea hook (hook/kea-leaselink): installed to /usr/share/kea/scripts, not /usr/bin
 HOOK_DIR_REL = os.path.join("share", "kea", "scripts")   # Kea's run_script hook only runs scripts below /usr/share/kea/scripts (rig run 330: "invalid path specified")
-CMDS = ("dmzd", "dmzctl", "dmz-client", "dmz-setup", "dmz-vpn", "dmz-ha-guard", "dmzd-witness")
+CMDS = ("dmzd", "dmzctl", "dmz-client", "dmz-setup", "dmz-vpn", "dmz-ha-guard", "dmzd-witness", "dmzd-webbs")
 REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 VER_RE = re.compile(r"^[0-9]+(\.[0-9]+){1,2}$")
 
