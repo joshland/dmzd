@@ -14,7 +14,8 @@ A release is a tag. Nothing becomes public until you publish the draft. One-time
 3. Watch Actions > `release`. When it is green, **Releases** has a **Draft** for the tag: notes from the commit log since the previous tag, and every file attached (Arch, Fedora, Ubuntu, Debian and CentOS
    packages if they built, the static tarballs, the Terraform provider, `SHA256SUMS`).
 4. Review the draft: the file list, the notes (edit them in the UI; a re-run keeps your edits only until it refreshes the notes, so edit last), `SHA256SUMS` against a download you trust.
-5. **Publish** the release in the UI. That starts `publish`, which fills the generic and Arch registries. Read its job summary: it has the `pacman.conf` and `curl` lines to give to users.
+5. **Sign** the draft on your own machine (docs/signing/PLAN.md): `packaging/ci/sign-release.sh vX.Y.Z`. It signs the packages and `SHA256SUMS` with your hardware-held release key and attaches the signatures to the draft. `publish` refuses an unsigned release.
+6. **Publish** the release in the UI. That starts `publish`, which verifies your signature, then fills the generic and Arch registries. Read its job summary: it has the `pacman.conf` and `curl` lines to give to users.
 
 ## Re-run
 
@@ -34,4 +35,4 @@ Everything is deleted by hand, on purpose; the scripts never delete a release.
 
 ## Checks that guard a release
 
-`verify` (tag = source version, clean checkout), the `gate` (the full regression suite), SHA256SUMS verified before the upload and again before the registries, a draft that only the owner can publish.
+`verify` (tag = source version, clean checkout), the `gate` (the full regression suite), SHA256SUMS verified before the upload and again before the registries, a draft that only the owner can publish, and your signature on every package and on `SHA256SUMS`, checked against the pinned key before any registry is touched.

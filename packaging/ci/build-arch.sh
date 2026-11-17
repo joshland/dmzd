@@ -16,6 +16,12 @@ id "$user" >/dev/null 2>&1 || useradd -m "$user"
 chown -R "$user" "$root"
 su "$user" -c "git config --global --add safe.directory '*'"
 su "$user" -c "cd '$root/packaging/arch' && makepkg -f --nocheck --noconfirm -d"
+# dmzd-keyring (the public signing keys) joins the set once packaging/keys/ holds them (tools/dmzd-keygen.sh); it is signed like every other file
+if [ -f packaging/keys/dmzd-keyring.asc ] && [ -f packaging/keys/dmzd-trusted ]; then
+  su "$user" -c "cd '$root/packaging/arch-keyring' && makepkg -f --nocheck --noconfirm -d"
+  keyring_built=1
+fi
 mkdir -p "$out"
 cp "$root"/packaging/arch/*.pkg.tar.* "$out/"
+[ -z "${keyring_built:-}" ] || cp "$root"/packaging/arch-keyring/*.pkg.tar.* "$out/"
 ls -l "$out"

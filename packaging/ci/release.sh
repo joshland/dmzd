@@ -5,12 +5,15 @@
 #   release.sh [--dry-run] notes   TAG                 release notes from the commit log since the previous tag (stdout)
 #   release.sh [--dry-run] draft   TAG DIR             create or refresh the DRAFT release for TAG and attach every file of DIR (DIR holds SHA256SUMS)
 #   release.sh [--dry-run] fetch   TAG DIR             download a PUBLISHED release's assets into DIR and verify them against SHA256SUMS
+#                                                      (ALLOW_DRAFT=1: a DRAFT's assets, for packaging/ci/sign-release.sh)
+#   release.sh [--dry-run] attach  TAG DIR             attach DIR's files to the existing DRAFT (notes untouched; no checkout needed), as the signer does
 #   release.sh [--dry-run] registry TAG DIR            upload DIR's files to the generic registry and the Arch packages to the Arch registry
 #   release.sh             summary TAG DIR             the pacman.conf and curl lines (to $GITHUB_STEP_SUMMARY too)
 #
 # Environment:  DMZD_RELEASE_TOKEN (never in argv or logs: curl reads it from a mode 0600 config file), FORGEJO_URL (https://git.ashbyte.com),
 #   GITHUB_REPOSITORY or REPO (Firewallers/dmzd), CURL (the curl to run: tests inject a fake), ARCH_REPO (registry repository name, dmzd),
-#   REPLACE_ASSETS=1 / REPLACE_PACKAGES=1 (replace a same-named file that differs; default: refuse), GIT_CHECKS=1 (draft: clean tree, tag = HEAD).
+#   REPLACE_ASSETS=1 / REPLACE_PACKAGES=1 (replace a same-named file that differs; default: refuse; REPLACE_ASSETS=all also replaces a same-size one), GIT_CHECKS=1 (draft: clean tree, tag = HEAD),
+#   ARCH_ONLY=1 (registry: skip the generic registry; the testing channel uses it with ARCH_REPO=dmzd-testing).
 # --dry-run prints every write it would make with the token masked; with no token it makes no network call at all, with one it only reads.
 # The script never deletes a release; it deletes a file only with a REPLACE_* flag, and only one with the name it is about to upload.
 set -eu
@@ -87,6 +90,30 @@ PY
 
 sums_ok() { (cd "$1" && sha256sum -c SHA256SUMS >/dev/null) || die "$1: SHA256SUMS does not match the files"; }
 
+attach_dir() {  # attaches every file of $dir to release $REL_ID (sizes decide 'same'; a changed file needs REPLACE_ASSETS=1)
+  if [ "$DRY" = 1 ] && [ "$REL_ID" = 0 ]; then : > "$TMP/assets"; else
+    call GET "$API/releases/$REL_ID/assets"; [ "$CODE" = 200 ] || die "listing assets: HTTP $CODE"
+    python3 - "$BODY" > "$TMP/assets" <<'PY'
+import json, sys
+for a in json.load(open(sys.argv[1])): print(a["id"], a["size"], a["name"])
+PY
+  fi
+  for f in $(ls "$dir"); do
+    [ -f "$dir/$f" ] || continue
+    size=$(wc -c < "$dir/$f" | tr -d ' ')
+    have=$(awk -v n="$f" '$3 == n { print $1 " " $2 }' "$TMP/assets")
+    if [ -n "$have" ]; then
+      if [ "${have#* }" = "$size" ] && [ "${REPLACE_ASSETS:-}" != all ]; then log "ok: $f is attached already"; continue; fi
+      [ -n "${REPLACE_ASSETS:-}" ] || die "$f is attached with another size (${have#* } bytes, now $size): refusing; REPLACE_ASSETS=1 replaces it"
+      call DELETE "$API/releases/$REL_ID/assets/${have% *}"; [ "$CODE" = 204 ] || [ "$DRY" = 1 ] || die "deleting $f: HTTP $CODE"
+    fi
+    log "attaching $f ($size bytes)"
+    call POST "$API/releases/$REL_ID/assets?name=$f" -F "attachment=@$dir/$f"
+    [ "$CODE" = 201 ] || die "attaching $f: HTTP $CODE: $(head -c 300 "$BODY")"
+  done
+}
+
+
 case "$cmd" in
 notes)
   tag_args "$@"
@@ -125,27 +152,19 @@ PY
   else
     die "a PUBLISHED release for $TAG exists: refusing to touch it"
   fi
-  if [ "$DRY" = 1 ] && [ "$REL_ID" = 0 ]; then : > "$TMP/assets"; else
-    call GET "$API/releases/$REL_ID/assets"; [ "$CODE" = 200 ] || die "listing assets: HTTP $CODE"
-    python3 - "$BODY" > "$TMP/assets" <<'PY'
-import json, sys
-for a in json.load(open(sys.argv[1])): print(a["id"], a["size"], a["name"])
-PY
-  fi
-  for f in $(ls "$dir"); do
-    [ -f "$dir/$f" ] || continue
-    size=$(wc -c < "$dir/$f" | tr -d ' ')
-    have=$(awk -v n="$f" '$3 == n { print $1 " " $2 }' "$TMP/assets")
-    if [ -n "$have" ]; then
-      if [ "${have#* }" = "$size" ]; then log "ok: $f is attached already"; continue; fi
-      [ -n "${REPLACE_ASSETS:-}" ] || die "$f is attached with another size (${have#* } bytes, now $size): refusing; REPLACE_ASSETS=1 replaces it"
-      call DELETE "$API/releases/$REL_ID/assets/${have% *}"; [ "$CODE" = 204 ] || [ "$DRY" = 1 ] || die "deleting $f: HTTP $CODE"
-    fi
-    log "attaching $f ($size bytes)"
-    call POST "$API/releases/$REL_ID/assets?name=$f" -F "attachment=@$dir/$f"
-    [ "$CODE" = 201 ] || die "attaching $f: HTTP $CODE: $(head -c 300 "$BODY")"
-  done
+  attach_dir
   log "draft release $TAG is ready for review (nothing is public until it is published)"
+  ;;
+
+attach)
+  tag_args "$@"; dir=${2:-}; [ -d "$dir" ] || die "usage: release.sh attach TAG DIR"
+  [ -f "$dir/SHA256SUMS" ] || die "$dir/SHA256SUMS is missing"
+  sums_ok "$dir"
+  find_release
+  [ -n "$REL_ID" ] || die "no release for $TAG"
+  [ "$REL_DRAFT" = draft ] || die "the release for $TAG is PUBLISHED: refusing to touch it"
+  attach_dir
+  log "the draft $TAG now holds the files of $dir (notes untouched)"
   ;;
 
 fetch)
@@ -153,10 +172,10 @@ fetch)
   mkdir -p "$dir"
   call GET "$API/releases/tags/$TAG"
   [ "$CODE" = 200 ] || die "no release for $TAG (HTTP $CODE)"
-  python3 - "$BODY" > "$TMP/list" <<'PY'
+  python3 - "$BODY" "${ALLOW_DRAFT:-}" > "$TMP/list" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
-if r["draft"]: print("DRAFT"); sys.exit()
+if r["draft"] and not sys.argv[2]: print("DRAFT"); sys.exit()
 for a in r["assets"]: print(a["name"], a["browser_download_url"])
 PY
   [ "$(head -1 "$TMP/list")" != DRAFT ] || die "$TAG is still a draft: publish it first"
@@ -177,20 +196,22 @@ registry)
   sums_ok "$dir"
   for f in $(ls "$dir"); do
     [ -f "$dir/$f" ] || continue
-    u="$PKG/generic/$GENERIC_PACKAGE/$VERSION/$f"
-    call PUT "$u" --upload-file "$dir/$f"
-    case "$CODE" in
-      200|201) log "generic: uploaded $f" ;;
-      409)
-        got="$TMP/there"
-        call GET "$u" -L; [ "$DRY" = 1 ] && { log "generic: $f exists (dry run)"; continue; }
-        cp "$BODY" "$got"
-        if cmp -s "$got" "$dir/$f"; then log "generic: $f is there already, identical"
-        elif [ -n "${REPLACE_PACKAGES:-}" ]; then
-          call DELETE "$u"; call PUT "$u" --upload-file "$dir/$f"; log "generic: replaced $f"
-        else die "generic: $f exists with different content: refusing; REPLACE_PACKAGES=1 replaces it"; fi ;;
-      *) die "generic: uploading $f: HTTP $CODE: $(head -c 300 "$BODY")" ;;
-    esac
+    if [ -z "${ARCH_ONLY:-}" ]; then
+      u="$PKG/generic/$GENERIC_PACKAGE/$VERSION/$f"
+      call PUT "$u" --upload-file "$dir/$f"
+      case "$CODE" in
+        200|201) log "generic: uploaded $f" ;;
+        409)
+          got="$TMP/there"
+          call GET "$u" -L; [ "$DRY" = 1 ] && { log "generic: $f exists (dry run)"; continue; }
+          cp "$BODY" "$got"
+          if cmp -s "$got" "$dir/$f"; then log "generic: $f is there already, identical"
+          elif [ -n "${REPLACE_PACKAGES:-}" ]; then
+            call DELETE "$u"; call PUT "$u" --upload-file "$dir/$f"; log "generic: replaced $f"
+          else die "generic: $f exists with different content: refusing; REPLACE_PACKAGES=1 replaces it"; fi ;;
+        *) die "generic: uploading $f: HTTP $CODE: $(head -c 300 "$BODY")" ;;
+      esac
+    fi
     case "$f" in
       *.pkg.tar.zst|*.pkg.tar.zst.sig)
         call PUT "$ARCH_UPLOAD_URL" --upload-file "$dir/$f"

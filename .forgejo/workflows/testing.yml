@@ -1,0 +1,73 @@
+# Testing channel: every push to master (or a manual run) builds the Arch packages and publishes them, signed by the CI testing key, into the SEPARATE
+# registry repository `dmzd-testing`. Unattended on purpose. It is not the stable channel: stable is only what the owner signs (docs/signing/README.md) and
+# publish.yml verifies. Clients opt in to testing by adding its own pacman.conf section (printed in the job summary).
+#
+# Trust: the CI testing key (org secret DMZD_CI_GPG_KEY, a base64 secret key without passphrase, made by tools/dmzd-keygen.sh and replaced every 90 days by
+# tools/dmzd-ci-rotate.sh, docs/signing/PLAN.md; it lives 120 days) is certified by the owner's
+# master key, so it is valid on machines that installed the dmzd-keyring package, and it is worthless for stable: verify-signed.sh pins the owner's
+# release key, so a package signed by this key never passes the stable check. If the key leaks, revoke it and certify a new one; the stable channel
+# is unaffected.
+# Each build gets its own pkgrel (0.<run number>), below any real release (pkgrel 1), so `pacman -Syu` prefers a stable release over a testing build
+# of the same version. The Arch registry never replaces a version, so a pkgrel is used once.
+# Runs on the `docker` runner label like release.yml, never on a rig runner. Needs the org secrets DMZD_RELEASE_TOKEN and DMZD_CI_GPG_KEY.
+name: testing
+on:
+  push:
+    branches: [master]
+  workflow_dispatch: {}
+concurrency:
+  group: testing
+  cancel-in-progress: false
+jobs:
+  arch-testing:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    timeout-minutes: 60
+    env:
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+      DMZD_CI_GPG_KEY: ${{ secrets.DMZD_CI_GPG_KEY }}
+      ARCH_REPO: dmzd-testing
+      ARCH_ONLY: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the toolchain makepkg needs, curl and gnupg)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python curl gnupg
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: a unique pkgrel for this build (the checkout is thrown away with the container)
+        run: sed -i "s/^pkgrel=.*/pkgrel=0.${{ github.run_number }}/" packaging/arch/PKGBUILD
+      - name: build the Arch packages as a build user
+        run: packaging/ci/build-arch.sh dist/arch
+      - name: sign the packages with the CI testing key
+        run: |
+          set -eu
+          [ -n "${DMZD_CI_GPG_KEY:-}" ] || { echo "the org secret DMZD_CI_GPG_KEY is not set: nothing to sign with" >&2; exit 1; }
+          export GNUPGHOME=$(mktemp -d); chmod 700 "$GNUPGHOME"
+          printf '%s' "$DMZD_CI_GPG_KEY" | base64 -d | gpg --batch --quiet --import
+          fpr=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          echo "signing with the CI testing key $fpr"
+          exp=$(gpg --batch --with-colons --list-secret-keys "$fpr" | awk -F: '$1 == "sec" { print $7; exit }')
+          if [ -n "$exp" ]; then
+            days=$(( (exp - $(date +%s)) / 86400 ))
+            echo "the CI key expires in $days days"
+            [ "$days" -ge 14 ] || echo "::warning::the CI testing key expires in $days days: rotate it (docs/signing/PLAN.md, section 3)"
+          fi
+          for f in dist/arch/*.pkg.tar.*; do
+            case "$f" in *.sig) continue ;; esac
+            gpg --batch --yes --detach-sign -u "$fpr!" -o "$f.sig" "$f"
+          done
+          gpgconf --kill all; rm -rf "$GNUPGHOME"
+      - name: upload to the dmzd-testing registry
+        run: |
+          set -eu
+          git config --global --add safe.directory "$PWD"
+          ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
+          packaging/ci/gather.sh dist release-files
+          packaging/ci/release.sh registry "v$ver" release-files
+          {
+            echo "## dmzd testing build $ver-0.${{ github.run_number }}"; echo
+            echo '```'
+            echo "[firewallers-testing]"
+            echo "SigLevel = Required DatabaseOptional"
+            echo "Server = ${{ github.server_url }}/api/packages/${{ github.repository_owner }}/arch/dmzd-testing/\$arch"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
