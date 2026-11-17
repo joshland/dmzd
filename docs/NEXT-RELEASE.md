@@ -5,6 +5,8 @@ Status words: **build** (decided, to be built), **decide** (waits for the owner)
 
 ## 1. Where the candidate stands
 
+**Update 2026-11-17: master is 1.40.24 and the core rig campaign is done** (everything but torture and soak): runs 485, 486, 489, 491, 496, 507, 511, 513, 514 are green, F G (512, 517) have one failing check each that is not the product (doctor limiter, fixed; an HE pinhole ping, external). See [summaries/2026-11-17-0430.md](summaries/2026-11-17-0430.md). **Push budget: 21 of the fresh 40 used** (count in the memory note). Open: Q-HA-29, Q-PKG-6, the bird unit's sandbox and the gate (summary section 1), the webbs CI job not yet seen on the runner. The paragraphs below are the state at the 1.37.7 candidate.
+
 - Tag `v1.37.7-rc1`; the `release` workflow built a draft with the Arch packages (`dmzd`, `dmzd-tools`, `dmzd-features`, `terraform-provider-dmz`), the static tarballs (amd64, arm64) and `SHA256SUMS`. Not published until the owner presses Publish.
 - The four other-distro package jobs (Debian, Ubuntu, Fedora, CentOS) failed: the build containers have no `zig` and the packaging refuses a build without the Kea hook (section 5).
 - Rig proof on this build: R both rigs (109/0, 137/0), W/L 461/0, B C D V 526/0, N 179/0 and 228/0, K both rigs clean (K8 fixed by 1.37.7), F/G 244/0, mesh M 137/0, cross-rig X 142/0, single-node lane 90/0 (the last four on 1.37.6). CI on `0f5527b`: green except `netns`, which is allowed to fail.
