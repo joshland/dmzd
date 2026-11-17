@@ -19,8 +19,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, hostc, cli1, cli2, cliw]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: hostc, label: rig2-host}
+          - {node: cli1, label: rig1-cli}
+          - {node: cli2, label: rig2-cli}
+          - {node: cliw, label: rig1-isp}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     steps:
       - name: Fetch the commit
@@ -39,8 +45,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, hostc, cli1, cli2, cliw]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: hostc, label: rig2-host}
+          - {node: cli1, label: rig1-cli}
+          - {node: cli2, label: rig2-cli}
+          - {node: cliw, label: rig1-isp}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 15
     env:
       NODE: ${{ matrix.node }}

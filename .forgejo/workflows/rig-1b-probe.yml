@@ -1,5 +1,5 @@
 # Read-only check of the two new rig 1b nodes (dmz-testhosta-2, dmz-testhostb-2; docs/RIG-NETWORK.md "Rig 1b"). Manual dispatch only. Each node's runner carries
-# the label hosta-2 or hostb-2, runs in HOST mode as root, and has no JavaScript runtime requirement: plain shell, no actions/checkout, nothing is changed.
+# the label rig1b-hosta or rig1b-hostb, runs in HOST mode as root, and has no JavaScript runtime requirement: plain shell, no actions/checkout, nothing is changed.
 # It prints what the node is (hostname, kernel, packages, NICs, addresses) and judges two things: the management address is the assigned one, and the
 # runner reaches CI. Its own concurrency group: it never queues behind a rig-1 or rig-sa run.
 name: rig-1b-probe
@@ -17,10 +17,12 @@ jobs:
       matrix:
         include:
           - node: hosta-2
+            label: rig1b-hosta
             want_ip: 10.77.5.180
           - node: hostb-2
+            label: rig1b-hostb
             want_ip: 10.77.5.181
-    runs-on: ${{ matrix.node }}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     env:
       NODE: ${{ matrix.node }}

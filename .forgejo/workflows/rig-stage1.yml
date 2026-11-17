@@ -18,7 +18,7 @@ env:
 
 jobs:
   apply:
-    runs-on: hostc
+    runs-on: rig2-host
     timeout-minutes: 30
     steps:
       - name: Fetch the commit
@@ -33,7 +33,7 @@ jobs:
 
   peer:
     needs: apply
-    runs-on: hosta
+    runs-on: rig1-hosta
     timeout-minutes: 15
     steps:
       - name: Fetch the commit
@@ -49,7 +49,7 @@ jobs:
   local:
     needs: [apply, peer]
     if: ${{ always() && needs.apply.result == 'success' }}
-    runs-on: hostc
+    runs-on: rig2-host
     timeout-minutes: 20
     steps:
       - name: Fetch the commit
@@ -65,7 +65,7 @@ jobs:
   teardown:
     needs: [apply, peer, local]
     if: ${{ always() }}
-    runs-on: hostc
+    runs-on: rig2-host
     timeout-minutes: 10
     steps:
       - name: Fetch the commit

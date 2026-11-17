@@ -14,8 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [sa-a, sa-b, sa-cli]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: sa-a, label: rig-sa-a}
+          - {node: sa-b, label: rig-sa-b}
+          - {node: sa-cli, label: rig-sa-cli}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     env:
       NODE: ${{ matrix.node }}
@@ -37,8 +40,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [sa-a, sa-b, sa-cli]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: sa-a, label: rig-sa-a}
+          - {node: sa-b, label: rig-sa-b}
+          - {node: sa-cli, label: rig-sa-cli}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     env:
       NODE: ${{ matrix.node }}
@@ -60,8 +66,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [sa-a, sa-b, sa-cli]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: sa-a, label: rig-sa-a}
+          - {node: sa-b, label: rig-sa-b}
+          - {node: sa-cli, label: rig-sa-cli}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     env:
       NODE: ${{ matrix.node }}

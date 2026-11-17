@@ -34,7 +34,7 @@ class Profile(unittest.TestCase):
         self.assertEqual(net["nodes"]["cliw"], net["nodes"]["clic"])               # "clic is the coordinator for hostc"
         self.assertEqual(net["nodes"]["hostc"]["ens18"], "10.77.5.162/24")
         self.assertEqual(net["nodes"]["cli2"], rigprofile.load_net("")["nodes"]["cli2"])      # cli2 is rig-2's client, as in the main profile
-        self.assertEqual([rigprofile.label(n, "single") for n in ("hostc", "cli2", "clic", "cliw")], ["hostc", "cli2", "clic", "clic"])
+        self.assertEqual([rigprofile.label(n, "single") for n in ("hostc", "cli2", "clic", "cliw")], ["rig2-host", "rig2-cli", "rig2-isp", "rig2-isp"])    # the runner labels are the host names since 2026-11-17
 
     def test_hostc_is_the_main_rigs(self):
         main = rigprofile.load_net("")
@@ -113,10 +113,10 @@ class Workflow(unittest.TestCase):
 
     def test_the_coordinator_is_on_clic_and_every_job_runs_the_profile(self):
         jobs = self.wf["jobs"]
-        self.assertEqual(jobs["coord"]["runs-on"], "clic")
-        self.assertEqual(jobs["stop"]["runs-on"], "clic")
+        self.assertEqual(jobs["coord"]["runs-on"], "rig2-isp")
+        self.assertEqual(jobs["stop"]["runs-on"], "rig2-isp")
         for ph in "tuy":
-            self.assertEqual([jobs[f"{ph}-{n}"]["runs-on"] for n in ("hostc", "cli2", "clic")], ["hostc", "cli2", "clic"])
+            self.assertEqual([jobs[f"{ph}-{n}"]["runs-on"] for n in ("hostc", "cli2", "clic")], ["rig2-host", "rig2-cli", "rig2-isp"])
         for name, job in jobs.items():
             self.assertEqual(job["steps"][-1]["env"]["DMZ_RIG_PROFILE"], "single", name)
             if name != "coord":

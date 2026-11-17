@@ -14,8 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, cli1]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: cli1, label: rig1-cli}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     env:
       NODE: ${{ matrix.node }}
@@ -36,8 +39,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, cli1]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: cli1, label: rig1-cli}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     env:
       NODE: ${{ matrix.node }}
@@ -58,8 +64,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, cli1]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: cli1, label: rig1-cli}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     env:
       NODE: ${{ matrix.node }}

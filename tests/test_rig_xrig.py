@@ -39,7 +39,7 @@ class Profile(unittest.TestCase):
             self.assertEqual(x["nodes"][n], main["nodes"][n], n)
         self.assertEqual(x["client_net"], sa["client_net"])
         self.assertEqual(x["client_nets"], {"main": main["client_net"], "sa": sa["client_net"]})
-        self.assertEqual([x["labels"][n] for n in NODES], ["sa-a", "sa-b", "sa-cli", "hostc", "cli2", "cliw"])
+        self.assertEqual([x["labels"][n] for n in NODES], ["sa-a", "sa-b", "sa-cli", "hostc", "cli2", "cliw"])      # the profile file keeps the logical names; rigprofile.label() turns them into the runner labels
         for n in ("hosta", "hostb", "cli1"):
             self.assertEqual(x["labels"][n], sa["labels"][n])
 
@@ -54,11 +54,11 @@ class Profile(unittest.TestCase):
         net = rigprofile.load_net("xrig")
         self.assertEqual(net["nodes"]["cliw"]["ens18"], "10.77.5.165/24")        # the coordinator is the main rig's
         self.assertEqual(net["nodes"]["hosta"]["ens18"], "10.77.9.160/24")
-        self.assertEqual([rigprofile.label(n, "xrig") for n in NODES], ["sa-a", "sa-b", "sa-cli", "hostc", "cli2", "cliw"])
+        self.assertEqual([rigprofile.label(n, "xrig") for n in NODES], ["rig-sa-a", "rig-sa-b", "rig-sa-cli", "rig2-host", "rig2-cli", "rig1-isp"])
 
     def test_the_main_and_sa_profiles_are_unchanged(self):
-        self.assertEqual(rigprofile.label("hosta", ""), "hosta")
-        self.assertEqual(rigprofile.label("hosta", "sa"), "sa-a")
+        self.assertEqual(rigprofile.label("hosta", ""), "rig1-hosta")        # since 2026-11-17 the label is the host name
+        self.assertEqual(rigprofile.label("hosta", "sa"), "rig-sa-a")
 
 
 class Wiring(unittest.TestCase):
@@ -140,15 +140,15 @@ class Workflow(unittest.TestCase):
 
     def test_jobs_run_on_the_runner_labels_and_in_a_chain(self):
         jobs = self.wf["jobs"]
-        want = {"x-hosta": "sa-a", "x-hostb": "sa-b", "x-cli1": "sa-cli", "x-hostc": "hostc", "x-cli2": "cli2", "x-cliw": "cliw"}
+        want = {"x-hosta": "rig-sa-a", "x-hostb": "rig-sa-b", "x-cli1": "rig-sa-cli", "x-hostc": "rig2-host", "x-cli2": "rig2-cli", "x-cliw": "rig1-isp"}
         for j, label in want.items():
             self.assertEqual(jobs[j]["runs-on"], label, j)
             self.assertEqual(jobs[j]["needs"], ["coord"], j)
             clean = jobs[j.replace("x-", "x-clean-")]
             self.assertEqual(clean["runs-on"], label)
             self.assertEqual(sorted(clean["needs"]), sorted(want))
-        self.assertEqual(jobs["coord"]["runs-on"], "cliw")
-        self.assertEqual(jobs["stop"]["runs-on"], "cliw")
+        self.assertEqual(jobs["coord"]["runs-on"], "rig1-isp")
+        self.assertEqual(jobs["stop"]["runs-on"], "rig1-isp")
         self.assertEqual(sorted(jobs["stop"]["needs"]), sorted(f"x-clean-{n}" for n in NODES))
 
     def test_every_job_runs_the_cross_rig_profile_and_the_main_coordinator(self):

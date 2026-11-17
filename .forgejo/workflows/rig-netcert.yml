@@ -18,8 +18,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, cli1, hostc, cli2, sa-a, sa-b, sa-cli, hosta-2, hostb-2]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: cli1, label: rig1-cli}
+          - {node: hostc, label: rig2-host}
+          - {node: cli2, label: rig2-cli}
+          - {node: sa-a, label: rig-sa-a}
+          - {node: sa-b, label: rig-sa-b}
+          - {node: sa-cli, label: rig-sa-cli}
+          - {node: hosta-2, label: rig1b-hosta}
+          - {node: hostb-2, label: rig1b-hostb}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     steps:
       - name: Fetch the commit
@@ -37,8 +47,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, cli1, hostc, cli2, sa-a, sa-b, sa-cli, hosta-2, hostb-2]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: cli1, label: rig1-cli}
+          - {node: hostc, label: rig2-host}
+          - {node: cli2, label: rig2-cli}
+          - {node: sa-a, label: rig-sa-a}
+          - {node: sa-b, label: rig-sa-b}
+          - {node: sa-cli, label: rig-sa-cli}
+          - {node: hosta-2, label: rig1b-hosta}
+          - {node: hostb-2, label: rig1b-hostb}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 20
     steps:
       - name: Fetch the commit
@@ -57,8 +77,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [hosta, hostb, cli1, hostc, cli2, sa-a, sa-b, sa-cli, hosta-2, hostb-2]
-    runs-on: ${{ matrix.node }}
+        include:
+          - {node: hosta, label: rig1-hosta}
+          - {node: hostb, label: rig1-hostb}
+          - {node: cli1, label: rig1-cli}
+          - {node: hostc, label: rig2-host}
+          - {node: cli2, label: rig2-cli}
+          - {node: sa-a, label: rig-sa-a}
+          - {node: sa-b, label: rig-sa-b}
+          - {node: sa-cli, label: rig-sa-cli}
+          - {node: hosta-2, label: rig1b-hosta}
+          - {node: hostb-2, label: rig1b-hostb}
+    runs-on: ${{ matrix.label }}
     timeout-minutes: 10
     steps:
       - name: Fetch the commit

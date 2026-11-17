@@ -41,7 +41,7 @@ concurrency:
 
 jobs:
   coord:
-    runs-on: cliw
+    runs-on: rig1-isp
     timeout-minutes: 10
     steps:
       - name: Fetch the commit
@@ -85,7 +85,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-hosta:
-    runs-on: hosta
+    runs-on: rig1-hosta
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -121,7 +121,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-hostb:
-    runs-on: hostb
+    runs-on: rig1-hostb
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -157,7 +157,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-cli1:
-    runs-on: cli1
+    runs-on: rig1-cli
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -193,7 +193,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-hostc:
-    runs-on: hostc
+    runs-on: rig2-host
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -229,7 +229,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-cli2:
-    runs-on: cli2
+    runs-on: rig2-cli
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -265,7 +265,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-sa-a:
-    runs-on: sa-a
+    runs-on: rig-sa-a
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -301,7 +301,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-sa-b:
-    runs-on: sa-b
+    runs-on: rig-sa-b
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -337,7 +337,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-sa-cli:
-    runs-on: sa-cli
+    runs-on: rig-sa-cli
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -373,7 +373,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-sa-isp:
-    runs-on: sa-isp
+    runs-on: rig-sa-isp
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -409,7 +409,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-cliw:
-    runs-on: cliw
+    runs-on: rig1-isp
     timeout-minutes: 480
     needs: [coord]
     if: ${{ always() }}
@@ -445,7 +445,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-hosta:
-    runs-on: hosta
+    runs-on: rig1-hosta
     timeout-minutes: 20
     needs: [f-hosta]
     if: ${{ always() }}
@@ -481,7 +481,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-hostb:
-    runs-on: hostb
+    runs-on: rig1-hostb
     timeout-minutes: 20
     needs: [f-hostb]
     if: ${{ always() }}
@@ -517,7 +517,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-cli1:
-    runs-on: cli1
+    runs-on: rig1-cli
     timeout-minutes: 20
     needs: [f-cli1]
     if: ${{ always() }}
@@ -553,7 +553,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-hostc:
-    runs-on: hostc
+    runs-on: rig2-host
     timeout-minutes: 20
     needs: [f-hostc]
     if: ${{ always() }}
@@ -589,7 +589,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-cli2:
-    runs-on: cli2
+    runs-on: rig2-cli
     timeout-minutes: 20
     needs: [f-cli2]
     if: ${{ always() }}
@@ -625,7 +625,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-sa-a:
-    runs-on: sa-a
+    runs-on: rig-sa-a
     timeout-minutes: 20
     needs: [f-sa-a]
     if: ${{ always() }}
@@ -661,7 +661,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-sa-b:
-    runs-on: sa-b
+    runs-on: rig-sa-b
     timeout-minutes: 20
     needs: [f-sa-b]
     if: ${{ always() }}
@@ -697,7 +697,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-sa-cli:
-    runs-on: sa-cli
+    runs-on: rig-sa-cli
     timeout-minutes: 20
     needs: [f-sa-cli]
     if: ${{ always() }}
@@ -733,7 +733,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-sa-isp:
-    runs-on: sa-isp
+    runs-on: rig-sa-isp
     timeout-minutes: 20
     needs: [f-sa-isp]
     if: ${{ always() }}
@@ -769,7 +769,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   f-clean-cliw:
-    runs-on: cliw
+    runs-on: rig1-isp
     timeout-minutes: 20
     needs: [f-cliw]
     if: ${{ always() }}
@@ -805,7 +805,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-hosta:
-    runs-on: hosta
+    runs-on: rig1-hosta
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -841,7 +841,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-hostb:
-    runs-on: hostb
+    runs-on: rig1-hostb
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -877,7 +877,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-cli1:
-    runs-on: cli1
+    runs-on: rig1-cli
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -913,7 +913,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-hostc:
-    runs-on: hostc
+    runs-on: rig2-host
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -949,7 +949,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-cli2:
-    runs-on: cli2
+    runs-on: rig2-cli
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -985,7 +985,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-sa-a:
-    runs-on: sa-a
+    runs-on: rig-sa-a
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -1021,7 +1021,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-sa-b:
-    runs-on: sa-b
+    runs-on: rig-sa-b
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -1057,7 +1057,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-sa-cli:
-    runs-on: sa-cli
+    runs-on: rig-sa-cli
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -1093,7 +1093,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-sa-isp:
-    runs-on: sa-isp
+    runs-on: rig-sa-isp
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -1129,7 +1129,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-cliw:
-    runs-on: cliw
+    runs-on: rig1-isp
     timeout-minutes: 480
     needs: [f-clean-hosta, f-clean-hostb, f-clean-cli1, f-clean-hostc, f-clean-cli2, f-clean-sa-a, f-clean-sa-b, f-clean-sa-cli, f-clean-sa-isp, f-clean-cliw]
     if: ${{ always() }}
@@ -1165,7 +1165,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-hostb:
-    runs-on: hostb
+    runs-on: rig1-hostb
     timeout-minutes: 20
     needs: [g-hostb]
     if: ${{ always() }}
@@ -1201,7 +1201,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-cli1:
-    runs-on: cli1
+    runs-on: rig1-cli
     timeout-minutes: 20
     needs: [g-cli1]
     if: ${{ always() }}
@@ -1237,7 +1237,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-hostc:
-    runs-on: hostc
+    runs-on: rig2-host
     timeout-minutes: 20
     needs: [g-hostc]
     if: ${{ always() }}
@@ -1273,7 +1273,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-cli2:
-    runs-on: cli2
+    runs-on: rig2-cli
     timeout-minutes: 20
     needs: [g-cli2]
     if: ${{ always() }}
@@ -1309,7 +1309,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-sa-b:
-    runs-on: sa-b
+    runs-on: rig-sa-b
     timeout-minutes: 20
     needs: [g-sa-b]
     if: ${{ always() }}
@@ -1345,7 +1345,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-sa-cli:
-    runs-on: sa-cli
+    runs-on: rig-sa-cli
     timeout-minutes: 20
     needs: [g-sa-cli]
     if: ${{ always() }}
@@ -1381,7 +1381,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-sa-isp:
-    runs-on: sa-isp
+    runs-on: rig-sa-isp
     timeout-minutes: 20
     needs: [g-sa-isp]
     if: ${{ always() }}
@@ -1417,7 +1417,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   g-clean-cliw:
-    runs-on: cliw
+    runs-on: rig1-isp
     timeout-minutes: 20
     needs: [g-cliw]
     if: ${{ always() }}
@@ -1453,7 +1453,7 @@ jobs:
           DMZ_RIG_HE_SA_UPDATE_KEY: ${{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}
           DMZ_RIG_PROFILE: mesh
   stop:
-    runs-on: cliw
+    runs-on: rig1-isp
     timeout-minutes: 10
     needs: [g-clean-hostb, g-clean-cli1, g-clean-hostc, g-clean-cli2, g-clean-sa-b, g-clean-sa-cli, g-clean-sa-isp, g-clean-cliw]
     if: ${{ always() }}

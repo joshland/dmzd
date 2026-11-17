@@ -9,6 +9,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tests", "rig"))
 import netcert  # noqa: E402
+import rignames  # noqa: E402
 
 
 class Plan(unittest.TestCase):
@@ -57,10 +58,12 @@ class Plan(unittest.TestCase):
     def test_the_workflow_runs_on_exactly_the_nodes_of_the_plan(self):
         text = open(os.path.join(ROOT, ".forgejo", "workflows", "rig-netcert.yml")).read()
         nodes = {n for d in self.pl.values() for n in d["members"]}
-        lists = re.findall(r"node: \[([^\]]+)\]", text)
+        lists = re.findall(r"include:\n((?:\s+- \{node: [^\n]+\n)+)", text)
         self.assertEqual(len(lists), 3, "setup, test and cleanup")
         for lst in lists:
-            self.assertEqual({x.strip() for x in lst.split(",")}, nodes)
+            got = dict(re.findall(r"node: ([a-z0-9-]+), label: ([a-z0-9-]+)", lst))
+            self.assertEqual(set(got), nodes)
+            self.assertEqual(got, {n: rignames.runner_label(n) for n in nodes})        # runs-on is the new host name
         self.assertIn("if: always()", text)                       # the cleanup runs after a failed test
         self.assertIn("needs: [setup, test]", text)
 

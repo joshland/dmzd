@@ -241,7 +241,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("needs: [z2-revive]", wf)                      # the cleanups come last: they roll the pair back after both boots
         self.assertEqual(wf.count("--unit=rig-boot-reboot"), 2)      # hostb's story job and z2-arm; phase E's own unit is untouched
         self.assertEqual(wf.count("--unit=rig-c3-reboot"), 1)
-        self.assertNotIn("z-clean-hostb:\n    runs-on: hostb\n    timeout-minutes: 20\n    needs: [z-hostb", wf)
+        self.assertNotIn("z-clean-hostb:\n    runs-on: rig1-hostb\n    timeout-minutes: 20\n    needs: [z-hostb", wf)
 
     def test_sa_workflow_has_the_chain_too(self):
         genwf.PROFILE, genwf.rigprofile.PROFILE = "sa", "sa"
@@ -254,7 +254,7 @@ class Wiring(unittest.TestCase):
             genwf.PROFILE, genwf.rigprofile.PROFILE = "", ""
         for job in ("z1-verify", "z2-revive", "r-hosta"):
             self.assertIn(f"\n  {job}:\n", wf)
-        self.assertIn("runs-on: sa-b", wf)
+        self.assertIn("runs-on: rig-sa-b", wf)
 
 
 if __name__ == "__main__":

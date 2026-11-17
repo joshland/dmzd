@@ -33,14 +33,14 @@ Owner, 2026-11-17: the CI hosts were renamed because of the growing quantity. Th
 | rig1-cli | cli1 | dmz-cli1 | 10.77.5.163 | rig 1 client |
 | rig2-cli | cli2 | dmz-cli2 | 10.77.5.164 | rig 2 client |
 | rig1-isp | cliw | dmz-cliw | 10.77.5.165 | rig 1 coordinator ("internet") |
-| **rig2-isp** | clic | dmz-clic | 10.77.5.175 | rig 2 coordinator and WAN-side simulator for hostc (proposed; the machine logged `rig2-cli`, the same name as cli2, on 2026-11-17: it needs this rename) |
+| rig2-isp | clic | dmz-clic | 10.77.5.175 | rig 2 coordinator and WAN-side simulator for hostc (renamed from `rig2-cli`, which it logged by mistake, on 2026-11-17) |
 | rig-sa-a / rig-sa-b | sa-a / sa-b | dmz-sa-a / dmz-sa-b | 10.77.9.160 / .161 | rig SA (shared-WAN pair) |
 | rig-sa-cli | sa-cli | dmz-sa-cli | 10.77.9.162 | rig SA client |
 | rig-sa-isp | sa-isp | dmz-sa-isp | 10.77.9.163 | rig SA fake ISP and coordinator |
 | rig1b-hosta / rig1b-hostb | hosta-2 / hostb-2 | dmz-testhosta-2 / dmz-testhostb-2 | 10.77.5.180 / .181 | rig 1b (second HA pair) |
 | rig1b-cli, rig1b-isp | cli1-2, cliw-2 | (not created) | 10.77.5.183, .185 reserved | rig 1b client and coordinator |
 
-Open: whether the **Forgejo runner labels** were renamed too. The workflows' `runs-on` and the rig profiles use the short labels, so if the labels changed, every rig workflow queues until the labels or the files are changed.
+**Runner labels (owner, 2026-11-17): every label now equals the host name** (`rig1-hosta`, `rig2-isp`, `rig-sa-a` ...). The suites keep the logical names (hosta, cli1, cliw, clic ...) in their stories, profiles, `rig.json` and test ids; `tests/rig/rignames.py` converts, `rigprofile.label()` gives the `runs-on` of the generated workflows, and the hand-written workflows list `{node: <logical>, label: <runner label>}` pairs. Loki: `host` is the new name, the new label `node` is the logical name (an old query `{host="hosta"}` is now `{node="hosta"}`).
 
 ## Addresses
 

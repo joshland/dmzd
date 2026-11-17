@@ -8,6 +8,8 @@ profile's node names, and its "labels" map the logical names to the runner label
 import json
 import os
 
+import rignames
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILE = os.environ.get("DMZ_RIG_PROFILE", "")
 
@@ -24,8 +26,7 @@ def load_net(profile=None):
 
 
 def label(node, profile=None):
-    """The runner label of a logical node name."""
+    """The runner label of a logical node name (hosta -> rig1-hosta; in a profile, through its `labels` first)."""
     profile = PROFILE if profile is None else profile
-    if not profile:
-        return node
-    return load_net(profile).get("labels", {}).get(node, node)
+    logical = node if not profile else load_net(profile).get("labels", {}).get(node, node)
+    return rignames.runner_label(logical)       # since 2026-11-17 the runner label is the new host name (rig1-hosta, rig2-isp, rig-sa-a ...)
