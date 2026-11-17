@@ -220,6 +220,44 @@ def d_expiry(ctx):
     t.rec("EXP.logged", "PASS" if "expiry of monitor monitor" in log and "reverted" in log else "FAIL", "the daemon's log says what it reverted")
 
 
+def unix_get(path, sock="/run/dmz/dmzd.sock", timeout=10):
+    """GET over the daemon's unix socket -> (status, body)."""
+    import http.client
+
+    class C(http.client.HTTPConnection):
+        def connect(self):
+            self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.sock.settimeout(timeout)
+            self.sock.connect(sock)
+
+    c = C("dmzd", timeout=timeout)
+    c.request("GET", path)
+    r = c.getresponse()
+    return r.status, r.read().decode("utf-8", "replace")
+
+
+def d_metrics(ctx):
+    """R-ALERT-8, R-TIME-13: the daemon's /metrics on the box: it runs, chrony is read (the lane's config has a time section), the managed services are listed, and no BGP, OSPF
+    or guard metric appears on a box that has none of them."""
+    t = ctx.t
+    if not os.path.exists("/run/dmz/dmzd.sock"):
+        t.skip("MET.skipped", "the daemon is not running")
+        return
+    try:
+        st, body = unix_get("/metrics")
+    except OSError as ex:
+        t.rec("MET.get", "FAIL", f"GET /metrics: {ex}")
+        return
+    t.rec("MET.get", "PASS" if st == 200 else "FAIL", f"GET /metrics -> {st}, {len(body)} bytes")
+    lines = {ln.split(" ")[0]: ln for ln in body.splitlines() if ln and not ln.startswith("#")}
+    t.rec("MET.up", "PASS" if lines.get("dmz_up") == "dmz_up 1" else "FAIL", "dmz_up 1")
+    t.rec("MET.chrony", "PASS" if lines.get("dmz_chrony_up") == "dmz_chrony_up 1" and "dmz_chrony_synchronised" in lines else "FAIL",
+          f"chrony is read: {lines.get('dmz_chrony_up')} {lines.get('dmz_chrony_synchronised')} {lines.get('dmz_chrony_stratum')}")
+    t.rec("MET.services", "PASS" if any(k.startswith("dmz_service_active{") for k in lines) else "FAIL", "the managed services are listed")
+    stray = [k for k in lines if k.startswith(("dmz_bgp_", "dmz_ospf_", "dmz_ha_guard_"))]
+    t.rec("MET.no-stray", "PASS" if not stray else "FAIL", f"a standalone box without BGP or OSPF exports none of their metrics: {stray[:3]}")
+
+
 def d_audit(ctx):
     """S-11, R-SEC-37 and R-SEC-30: what cli2 did is in the audit log, with the levels and the omissions the requirement names, and no secret."""
     t = ctx.t
@@ -483,6 +521,7 @@ def blocks():
     B.append(Block("daemon-path", {"hostc": A.b_daemon_path}, timeout=600))
     B.append(Block("serve", {"hostc": d_serve}, timeout=300))
     B.append(Block("expiry", {"hostc": d_expiry}, timeout=400))
+    B.append(Block("metrics", {"hostc": d_metrics}, timeout=120))
     B.append(Block("api", {"cli2": c_api, "clic": w_api}, timeout=400))
     B.append(Block("tf", {"cli2": c_tf, "clic": w_tf}, timeout=1500))
     B.append(Block("audit", {"hostc": d_audit}, timeout=120))
