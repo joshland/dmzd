@@ -108,6 +108,16 @@ func TestBirdNative_RRTG11_MainConfig(t *testing.T) {
 	if f.Validate != "bird -p -c %s" {
 		t.Errorf("validated: %q", f.Validate)
 	}
+	// the files are installed in plan order and the main file is validated when it is installed: the files it includes must come first (rig run 476)
+	idx := map[string]int{}
+	for i, x := range pl.Files {
+		idx[x.Path] = i
+	}
+	for _, inc := range []string{birdRouting, birdInclude} {
+		if idx[inc] > idx[birdNative] {
+			t.Errorf("%s is installed after the main file that includes and validates it", inc)
+		}
+	}
 	if pl.File(birdExample) != nil {
 		t.Error("native: no example to copy")
 	}

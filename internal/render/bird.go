@@ -220,9 +220,9 @@ func renderBird(m *model.Model, p *plan.Plan) {
 		incOpts = append(incOpts, plan.Validate("bird -p -c %s"))
 	}
 	p.AddFile(birdInclude, inc, incOpts...)
-	if native := m.Routing != nil && m.Bird == nil; native {
+	native := m.Routing != nil && m.Bird == nil
+	if native {
 		p.Own(birdNative)
-		p.AddFile(birdNative, birdNativeConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
 	} else {
 		p.AddFile(birdExample, birdExampleConf(m), plan.Component("bird"))
 	}
@@ -236,6 +236,9 @@ func renderBird(m *model.Model, p *plan.Plan) {
 	}
 	if m.Routing != nil {
 		p.AddFile(birdRouting, birdRoutingConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
+	}
+	if native { // after the files it includes (the validation of the main file reads them): rig run 476
+		p.AddFile(birdNative, birdNativeConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
 	}
 	if m.Ha != nil {
 		gate := birdGate
