@@ -53,6 +53,17 @@ fallback). The DHCP range is `10.77.5.50-150`; every rig node is static outside 
   `.100-.199`, reservation `.50`.
 - Phase W fake ISP (on cliw, netns `isp`): `100.64.77.1/24`, one-address DHCP `100.64.77.10`.
 
+## Rig 1b: a second HA pair (assigned 2026-11-17)
+
+Owner, 2026-11-17: "the new nodes for rig1 will be dmz-testhosta-2 and dmz-testhostb-2 - it should follow the other conventions we have used." A copy of rig 1's pair, at **+20** on the last octet of the client net, so the block `.180-.190` mirrors `.160-.170`. Checked free on 2026-11-17 (no answer from this machine, which is on the same L2). The management address is `ens18`.
+
+| Node | Hostname | Runner label | `ens18` (management, WAN of the DUT) | `ens19` (LAN, `isonet3`) | `ens20` (HA link, `isomesh2`) |
+|---|---|---|---|---|---|
+| hosta-2 | `dmz-testhosta-2.ashbyte.com` | `hosta-2` | **`10.77.5.180/24`** | `192.168.18.11/24` | `10.254.0.5/30` |
+| hostb-2 | `dmz-testhostb-2.ashbyte.com` | `hostb-2` | **`10.77.5.181/24`** | `192.168.18.12/24` | `10.254.0.6/30` |
+
+Reserved in the same block, not assigned to a machine yet: `.183` cli1-2 (a LAN client on `isonet3`, `192.168.18.21/24`), `.185` cliw-2 (a coordinator, if the second pair gets its own), `.186-.189` spares (WAN aliases), **`.190` the pair's WAN VIP**. Gateway `10.77.5.1`, DNS as above. `ens18` is on `vmbr1` tag 775 like every node; `isonet3` and `isomesh2` are **new plain bridges**, separate from isonet1 and isomesh, so the second pair's LAN VIP `192.168.18.1` and its HA link cannot collide with the first pair's. Nothing in the repository uses `192.168.18.0/24` or `10.254.0.4/30`. The DNS names for the two hostnames are not created by this document.
+
 ## Network layout
 
 - `ens18` = WAN of every firewall and the runner/SSH path. Proxmox: `vmbr1` tag 775 (VLAN-aware
