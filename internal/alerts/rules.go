@@ -119,9 +119,82 @@ func ExpiryOverdue(cur, _ *metrics.Snapshot) []Cond {
 	return out
 }
 
+// HAGuard: the HA guard stopped (AL-HA-21), a heartbeat path is down (AL-HA-22), a takeback failed (AL-HA-23), and the alarms the guard itself raises are passed on (AL-HA-25, -30, -31:
+// the doctor reads them from the guard's status file, this makes them an alert Prometheus and Alertmanager see). Owner, 2026-10-30: the HA guard is super important.
+func HAGuard(cur, prev *metrics.Snapshot) []Cond {
+	var out []Cond
+	if v, ok := cur.Get("dmz_ha_guard_up"); ok && v == 0 {
+		out = append(out, Cond{ID: "AL-HA-21", Subject: "guard", Class: Problem, Severity: "critical", For: 30 * time.Second, Req: "R-SW-7",
+			Reason: "the HA guard has stopped writing its status: this node's failover decisions are not being made (systemctl status dmz-ha-guard)"})
+	}
+	for _, s := range cur.Samples {
+		switch s.Name {
+		case "dmz_ha_guard_path_up":
+			if s.Value == 0 {
+				p := label(s, "interface")
+				out = append(out, Cond{ID: "AL-HA-22", Subject: p, Class: Problem, Severity: "warning", For: 60 * time.Second, Req: "R-HA-25",
+					Reason: "the peer is not seen on the heartbeat path " + p + " (the other paths and the HA link still decide)"})
+			}
+		case "dmz_ha_guard_alarm":
+			id, subj := label(s, "id"), label(s, "subject")
+			sev := map[string]string{"AL-HA-25": "warning", "AL-HA-30": "critical", "AL-HA-31": "critical"}[id]
+			if sev == "" {
+				sev = "warning"
+			}
+			out = append(out, Cond{ID: id, Subject: subj, Class: Problem, Severity: sev, Reason: "the HA guard raised " + id + " for " + subj + " (dmzctl ha status, dmzctl doctor)"})
+		}
+	}
+	if prev != nil {
+		a, ok1 := cur.Get("dmz_ha_guard_takeback_failed")
+		b, ok2 := prev.Get("dmz_ha_guard_takeback_failed")
+		if ok1 && ok2 && a > b {
+			out = append(out, Cond{ID: "AL-HA-23", Subject: "takeback", Class: Problem, Severity: "warning", Req: "R-ALERT-8",
+				Reason: fmt.Sprintf("a takeback of the shared WAN failed (%.0f in all); the guard backs off and retries", a)})
+		}
+	}
+	return out
+}
+
+// ClockUnsynchronised: chronyd does not answer or the clock is not synchronised to a real source for five minutes (AL-TIME-2), or its offset is half a second or more (AL-TIME-3).
+func ClockUnsynchronised(cur, _ *metrics.Snapshot) []Cond {
+	var out []Cond
+	if v, ok := cur.Get("dmz_chrony_up"); ok && v == 0 {
+		out = append(out, Cond{ID: "AL-TIME-2", Subject: "chronyd", Class: Problem, Severity: "warning", For: 5 * time.Minute, Req: "R-TIME-13", Reason: "chronyd does not answer (is chronyd.service running?)"})
+	} else if v, ok := cur.Get("dmz_chrony_synchronised"); ok && v == 0 {
+		out = append(out, Cond{ID: "AL-TIME-2", Subject: "chronyd", Class: Problem, Severity: "warning", For: 5 * time.Minute, Req: "R-TIME-13",
+			Reason: "the clock is not synchronised to a real source (dmzctl doctor shows the sources; AL-TIME-1 is the defect form)"})
+	}
+	if off, ok := cur.Get("dmz_chrony_offset_seconds"); ok && off >= 0.5 {
+		out = append(out, Cond{ID: "AL-TIME-3", Subject: "chronyd", Class: Problem, Severity: "warning", For: 5 * time.Minute, Req: "R-TIME-13",
+			Reason: fmt.Sprintf("the clock is %.2f s off NTP time", off)})
+	}
+	return out
+}
+
+// OSPFNeighbors: OSPF is configured on interfaces and no neighbor is Full (AL-RTG-3), or a neighbor is stuck short of Full (AL-RTG-4).
+func OSPFNeighbors(cur, _ *metrics.Snapshot) []Cond {
+	var out []Cond
+	if n, ok := cur.Get("dmz_ospf_interfaces"); ok && n > 0 {
+		if v, ok := cur.Get("dmz_ospf_birdc_ok"); ok && v == 0 {
+			out = append(out, Cond{ID: "AL-RTG-3", Subject: "bird", Class: Problem, Severity: "warning", For: 60 * time.Second, Req: "R-RTG-1", Reason: "BIRD does not answer, so the OSPF neighbors are unknown"})
+		} else if full, ok := cur.Get("dmz_ospf_neighbors_full"); ok && full == 0 {
+			out = append(out, Cond{ID: "AL-RTG-3", Subject: "ospf", Class: Problem, Severity: "warning", For: 60 * time.Second, Req: "R-RTG-1",
+				Reason: "OSPF runs on " + fmt.Sprintf("%.0f", n) + " interface(s) and no neighbor is in state Full: no routes are learned (dmzctl routing status)"})
+		}
+	}
+	for _, s := range cur.Samples {
+		if s.Name == "dmz_ospf_neighbor_full" && s.Value == 0 {
+			nb := label(s, "router_id") + " on " + label(s, "interface")
+			out = append(out, Cond{ID: "AL-RTG-4", Subject: nb, Class: Problem, Severity: "warning", For: 60 * time.Second, Req: "R-RTG-1",
+				Reason: "the OSPF neighbor " + nb + " is not Full (stuck in Init, 2-Way or ExStart: check MTU, area and timers)"})
+		}
+	}
+	return out
+}
+
 // Standard is the rule set for a box whose WAN interface is wan.
 func Standard(wan string) []Rule {
-	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue}
+	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue, HAGuard, ClockUnsynchronised, OSPFNeighbors}
 }
 
 func label(s metrics.Sample, k string) string {

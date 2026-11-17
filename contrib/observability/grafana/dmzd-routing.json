@@ -423,6 +423,81 @@
         "defaults": {},
         "overrides": []
       }
+    },
+    {
+      "id": 13,
+      "title": "OSPF neighbors Full / seen",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_ospf_neighbors_full",
+          "legendFormat": "{{instance}} full"
+        },
+        {
+          "refId": "B",
+          "expr": "dmz_ospf_neighbors",
+          "legendFormat": "{{instance}} seen"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "description": "OSPF runs on dmz_ospf_interfaces interfaces; AL-RTG-3 fires when none is Full."
+    },
+    {
+      "id": 14,
+      "title": "OSPF adjacencies",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "dmz_ospf_neighbor_full",
+          "legendFormat": "{{instance}} {{router_id}} {{interface}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "not Full",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Full",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "description": "A neighbor stuck short of Full raises AL-RTG-4."
     }
   ]
 }

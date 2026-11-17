@@ -68,6 +68,8 @@ type Source struct {
 	Units   func() []string       // systemd units that should be active
 	Pending func() *apply.Pending // the apply that waits for its confirm
 	BGP     func() bool           // the configuration has internal BGP: ask BIRD for the sessions (R-RTG-5)
+	OSPF    func() int            // the number of interfaces the configuration runs OSPF on, 0 for none (R-RTG-1)
+	Chrony  func() bool           // the configuration has a time section: ask chronyd (R-TIME-13)
 	Blocked func() string         // why applies are refused after a corrupt apply state, "" when they are not (R-APPLY-55)
 	Now     func() time.Time
 }
@@ -118,6 +120,7 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 			}
 		}
 	}
+	s.haGuard(sn.Time, add)
 	if v, ok := s.readInt("/proc/sys/net/netfilter/nf_conntrack_count"); ok {
 		add("dmz_conntrack_entries", v)
 	}
@@ -154,6 +157,14 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		s.wireguard(ctx, add)
 		if s.BGP != nil && s.BGP() {
 			s.bgp(ctx, add)
+		}
+		if s.OSPF != nil {
+			if n := s.OSPF(); n > 0 {
+				s.ospf(ctx, n, add)
+			}
+		}
+		if s.Chrony != nil && s.Chrony() {
+			s.chrony(ctx, add)
 		}
 	}
 	if s.Pending != nil {
@@ -283,6 +294,40 @@ var help = map[string]string{
 	"dmz_apply_pending_seconds_left":       "seconds until the pending apply rolls back",
 	"dmz_apply_state_corrupt":              "1 when the state of an earlier apply is unreadable and applies are refused",
 	"dmz_alert_firing":                     "an alert is firing (1) or resolved (0)",
+	"dmz_chrony_up":                        "chronyd answers chronyc",
+	"dmz_chrony_synchronised":              "the clock is synchronised to a real source (not unsynchronised, not the orphan fallback)",
+	"dmz_chrony_stratum":                   "this node's NTP stratum",
+	"dmz_chrony_offset_seconds":            "the absolute system clock offset from NTP time",
+	"dmz_chrony_root_delay_seconds":        "the root delay to the reference",
+	"dmz_chrony_sources":                   "NTP sources chrony knows",
+	"dmz_chrony_sources_reachable":         "NTP sources that answered in the last 8 polls",
+	"dmz_ospf_interfaces":                  "interfaces the configuration runs OSPF on",
+	"dmz_ospf_birdc_ok":                    "BIRD answered the question about the OSPF neighbors",
+	"dmz_ospf_neighbor_full":               "the OSPF adjacency with the neighbor is Full",
+	"dmz_ospf_neighbors":                   "OSPF neighbors seen",
+	"dmz_ospf_neighbors_full":              "OSPF neighbors in state Full",
+	"dmz_ha_guard_up":                      "the HA guard's status file is fresh (the guard runs)",
+	"dmz_ha_guard_status_age_seconds":      "seconds since the guard wrote its status file",
+	"dmz_ha_guard_phase":                   "the guard's phase (1 for the current one)",
+	"dmz_ha_guard_ready":                   "the guard says this node is ready to take over",
+	"dmz_ha_guard_hold":                    "the guard holds this node in FAULT (the VRRP hold track file)",
+	"dmz_ha_guard_takeback_blocked":        "the guard refuses a takeback (blocked)",
+	"dmz_ha_guard_takebacks":               "takebacks counted in the current window",
+	"dmz_ha_guard_takeback_failed":         "failed takebacks (tb_failed)",
+	"dmz_ha_guard_delay_seconds":           "the current takeback delay (backoff)",
+	"dmz_ha_wan_present":                   "the shared WAN's address is present on this node",
+	"dmz_ha_wan_holder":                    "who holds the shared WAN (label holder)",
+	"dmz_ha_guard_path_up":                 "a link-local heartbeat path of the HA pair is up",
+	"dmz_ha_guard_path_drops":              "frames dropped on the heartbeat path",
+	"dmz_ha_guard_path_last_seen_seconds":  "seconds since the peer was last seen on the path",
+	"dmz_ha_path_flapping":                 "the path is flapping (R-HA-25)",
+	"dmz_ha_path_damped":                   "the path is held not-up while its penalty is above the reuse threshold",
+	"dmz_ha_path_penalty":                  "the path's damping penalty",
+	"dmz_ha_rolerate_changes":              "role changes in the limiter's window (R-HA-30)",
+	"dmz_ha_rolerate_tripped":              "the role-change limiter has tripped",
+	"dmz_ha_guard_alarm":                   "an alarm the guard raised (label id: AL-HA-25, -30, -31)",
+	"dmz_ha_peer_clock_offset_seconds":     "the peer's clock minus this node's, smoothed (R-HA-34)",
+	"dmz_ha_lease_seconds_left":            "seconds until the shared WAN lease expires",
 	"dmz_expiry_pending":                   "runtime switches with a pending expiry (monitor on --for, dns override --for, R-CLI-38)",
 	"dmz_expiry_seconds_left":              "seconds until the switch is reverted (negative: overdue, the daemon has not reverted it)",
 	"dmz_bgp_birdc_ok":                     "BIRD answered the question about the BGP sessions (0: birdc failed, no session metric follows)",

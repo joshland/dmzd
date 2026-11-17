@@ -67,3 +67,16 @@ groups:
         labels: { severity: info }
         annotations:
           summary: "{{ $labels.instance }}: the session with {{ $labels.neighbor }} is Established and imports no route (the import filter refuses everything, or the neighbor announces nothing)"
+      - alert: DmzOspfNeighborLost
+        expr: dmz_ospf_neighbors_full < (dmz_ospf_neighbors_full offset 10m)
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }}: fewer OSPF neighbors are Full than ten minutes ago"
+      - alert: DmzHaGuardPathFlapping
+        expr: dmz_ha_path_flapping == 1
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }}: the HA path {{ $labels.path }} is flapping (dmz_ha_path_penalty has the damping penalty)"
+

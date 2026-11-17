@@ -22,6 +22,21 @@ func (s *Service) Observe(run apply.Runner, root, node string) {
 	s.Metrics = &metrics.Source{Run: run, Root: root, Version: s.Version,
 		Pending: s.Mgr.Status,
 		Blocked: s.Mgr.Blocked,
+		OSPF: func() int {
+			m, err := s.currentModel()
+			if err != nil || m.Routing == nil || m.Routing.OSPF == nil {
+				return 0
+			}
+			n := 0
+			for _, a := range m.Routing.OSPF.Areas {
+				n += len(a.Interfaces)
+			}
+			return n
+		},
+		Chrony: func() bool {
+			m, err := s.currentModel()
+			return err == nil && m.Time != nil
+		},
 		BGP: func() bool {
 			m, err := s.currentModel()
 			return err == nil && m.Routing != nil && m.Routing.BGP != nil

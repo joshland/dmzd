@@ -24,6 +24,14 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_bgp_routes_imported`, `dmz_bgp_routes_exported`, `dmz_bgp_routes_preferred` | `neighbor` | routes imported (after the filter), exported, and best |
 | `dmz_bgp_import_filtered_total` | `neighbor` | routes the import filter refused |
 | `dmz_bgp_birdc_ok` | | BIRD answered (0: the BGP metrics are missing because birdc failed) |
+| `dmz_ha_guard_up`, `dmz_ha_guard_status_age_seconds`, `dmz_ha_guard_phase{phase}`, `dmz_ha_guard_ready`, `dmz_ha_guard_hold` | | the HA guard runs (its status file is fresh), which phase it is in, ready to take over, held in FAULT (R-ALERT-8; only on an HA node) |
+| `dmz_ha_guard_takebacks`, `_takeback_failed`, `_takeback_blocked`, `_delay_seconds` | | the takeback counters and the backoff |
+| `dmz_ha_wan_present`, `dmz_ha_wan_holder`, `dmz_ha_lease_seconds_left` | `holder` | the shared WAN: present here, who holds it, the lease |
+| `dmz_ha_guard_path_up`, `_path_drops`, `_path_last_seen_seconds` | `interface` | the link-local heartbeat paths |
+| `dmz_ha_path_flapping`, `_damped`, `_penalty` | `path`, `class` | the flap damping (R-HA-25) |
+| `dmz_ha_rolerate_changes`, `dmz_ha_rolerate_tripped`, `dmz_ha_guard_alarm{id,subject}`, `dmz_ha_peer_clock_offset_seconds` | | the role-change limiter, the guard's alarms, the peer's clock |
+| `dmz_chrony_up`, `_synchronised`, `_stratum`, `_offset_seconds`, `_root_delay_seconds`, `_sources`, `_sources_reachable` | | chronyd (only with a time section) |
+| `dmz_ospf_interfaces`, `_birdc_ok`, `_neighbors`, `_neighbors_full`, `dmz_ospf_neighbor_full` | `router_id`, `interface` | OSPF (only with `routing.ospf`) |
 | `dmz_expiry_pending`, `dmz_expiry_seconds_left` | `switch`, `name` | runtime switches with a pending expiry (R-CLI-38) and the seconds until they revert (negative: overdue) |
 
 Not yet exported: WireGuard tunnels inside VPN namespaces (they need `ip netns exec`), DHCP lease counts, dnsdist and Knot Resolver statistics, the HA guard's status JSON, per-zone flow counters.
@@ -40,6 +48,12 @@ The engine evaluates every 10 s and on every scrape. A problem fires after its c
 | AL-HA-6 | defect | critical | the `ha_leak` counter rose (HA signalling tried to leave on the WAN, R-SW-2) | 0 |
 | AL-HA-20 | problem | critical | this node is in VRRP state FAULT | 5 s |
 | AL-RTG-1 | problem | critical | a BGP neighbor is not Established, or BIRD does not answer | 30 s |
+| AL-HA-21 | problem | critical | the HA guard stopped (its status file is over 30 s old) | 30 s |
+| AL-HA-22 | problem | warning | the peer is not seen on a heartbeat path | 60 s |
+| AL-HA-23 | problem | warning | a takeback of the shared WAN failed | 0 |
+| AL-HA-25, -30, -31 | problem | warning, critical, critical | the guard's own alarms (flapping path, role-change limiter, peer clock) passed on | 0 |
+| AL-TIME-2, -3 | problem | warning | chronyd silent or unsynchronised, or half a second off, for five minutes | 300 s |
+| AL-RTG-3, -4 | problem | warning | OSPF has no Full neighbor, or a neighbor is stuck short of Full | 60 s |
 | AL-EXP-1 | problem | warning | a runtime switch is over 2 minutes past its `--for` deadline and still on | 0 |
 | AL-APPLY-1 | problem | warning | an unconfirmed apply rolls back within a minute | 0 |
 
@@ -52,7 +66,8 @@ The ids are in [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md). Not built yet: the witn
 - `contrib/observability/prometheus/dmzd.rules.yml`: forwards `dmz_alert_firing` (so new dmzd alerts need no rule change) and adds what dmzd cannot see about itself: the API is down, no master, two masters, HA flapping, connection table, interface errors, stale WireGuard peers.
 - `contrib/observability/alertmanager/alertmanager.yml`: critical alerts go to mail and a webhook (ntfy, Gotify, Matrix), warnings to mail, info nowhere; a down node silences its own warnings.
 - `contrib/observability/grafana/dmzd-overview.json` and `provisioning.yml`: one dashboard with alerts, HA state, throughput, errors, connection table, carrier, services, WireGuard.
-- `contrib/observability/grafana/dmzd-routing.json`: the routing dashboard (internal BGP, R-RTG-10): sessions up and down, whether BIRD answers, the HA state that decides the preferred path, a state timeline, the neighbors, routes imported, best, exported and filtered, flaps, alerts. The rules `DmzBgpFlapping` and `DmzBgpNoRoutes` are in `dmzd.rules.yml`.
+- `contrib/observability/grafana/dmzd-ha-time.json`: the HA guard (running, ready, phase timeline, VRRP state, heartbeat paths, last seen, damping, role-change limiter, WAN holder and lease, the guard's alarms, peer clock) and chrony (synchronised, offset, sources, stratum).
+- `contrib/observability/grafana/dmzd-routing.json`: the routing dashboard (internal BGP, R-RTG-10, and OSPF): sessions up and down, whether BIRD answers, the HA state that decides the preferred path, a state timeline, the neighbors, routes imported, best, exported and filtered, flaps, alerts. The rules `DmzBgpFlapping` and `DmzBgpNoRoutes` are in `dmzd.rules.yml`.
 
 A test (`internal/metrics/contrib_test.go`) parses every file and checks that each `dmz_` metric they name is one the exporter writes. The packaging step installs these files (docs/PLAN.md, distribution).
 

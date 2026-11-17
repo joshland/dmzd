@@ -85,4 +85,30 @@ func TestContribObservability(t *testing.T) {
 		rids[p.ID] = true
 	}
 	check("grafana/dmzd-routing.json")
+	// the HA guard and time dashboard
+	hb, err := os.ReadFile(filepath.Join(dir, "grafana/dmzd-ha-time.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hd struct {
+		UID    string `json:"uid"`
+		Panels []struct {
+			ID      int                     `json:"id"`
+			Targets []struct{ Expr string } `json:"targets"`
+		} `json:"panels"`
+	}
+	if err := json.Unmarshal(hb, &hd); err != nil {
+		t.Fatal(err)
+	}
+	if hd.UID != "dmzd-ha-time" || len(hd.Panels) < 10 {
+		t.Errorf("the HA and time dashboard: uid %q, %d panels", hd.UID, len(hd.Panels))
+	}
+	hids := map[int]bool{}
+	for _, p := range hd.Panels {
+		if hids[p.ID] || len(p.Targets) == 0 {
+			t.Errorf("HA/time panel %d: duplicate id or no query", p.ID)
+		}
+		hids[p.ID] = true
+	}
+	check("grafana/dmzd-ha-time.json")
 }

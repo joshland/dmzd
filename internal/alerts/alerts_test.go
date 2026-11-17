@@ -173,3 +173,68 @@ func TestExpiryOverdue_ALEXP1(t *testing.T) {
 		}
 	}
 }
+
+func msnap(ss ...metrics.Sample) *metrics.Snapshot { return &metrics.Snapshot{Samples: ss} }
+func smp(name string, v float64, kv ...string) metrics.Sample {
+	s := metrics.Sample{Name: name, Value: v}
+	for i := 0; i+1 < len(kv); i += 2 {
+		s.Labels = append(s.Labels, metrics.Label{K: kv[i], V: kv[i+1]})
+	}
+	return s
+}
+
+// The HA guard (owner: super important): a stopped guard, a silent heartbeat path, a failed takeback and the guard's own alarms are alerts.
+func TestHAGuard_ALHA21_22_23(t *testing.T) {
+	cur := msnap(smp("dmz_ha_guard_up", 0), smp("dmz_ha_guard_path_up", 1, "interface", "ens20"), smp("dmz_ha_guard_path_up", 0, "interface", "ens21"),
+		smp("dmz_ha_guard_takeback_failed", 3), smp("dmz_ha_guard_alarm", 1, "id", "AL-HA-30", "subject", "rolerate"), smp("dmz_ha_guard_alarm", 1, "id", "AL-HA-25", "subject", "ll:ens21"))
+	prev := msnap(smp("dmz_ha_guard_takeback_failed", 2))
+	got := map[string]Cond{}
+	for _, c := range HAGuard(cur, prev) {
+		got[c.ID+" "+c.Subject] = c
+	}
+	for _, want := range []struct{ key, sev string }{{"AL-HA-21 guard", "critical"}, {"AL-HA-22 ens21", "warning"}, {"AL-HA-23 takeback", "warning"}, {"AL-HA-30 rolerate", "critical"}, {"AL-HA-25 ll:ens21", "warning"}} {
+		if c, ok := got[want.key]; !ok || c.Severity != want.sev || c.Class != Problem {
+			t.Errorf("%s: %+v", want.key, c)
+		}
+	}
+	if len(got) != 5 {
+		t.Errorf("exactly five conditions (the up path raises none): %v", got)
+	}
+	if got := HAGuard(msnap(smp("dmz_ha_guard_up", 1), smp("dmz_ha_guard_takeback_failed", 2)), msnap(smp("dmz_ha_guard_takeback_failed", 2))); len(got) != 0 {
+		t.Errorf("a healthy guard raises nothing: %+v", got)
+	}
+}
+
+// AL-TIME-2 and -3: chronyd silent or unsynchronised, and an offset of half a second or more, each with a five minute hold.
+func TestClockUnsynchronised_ALTIME2_3(t *testing.T) {
+	got := ClockUnsynchronised(msnap(smp("dmz_chrony_up", 1), smp("dmz_chrony_synchronised", 0), smp("dmz_chrony_offset_seconds", 0.9)), nil)
+	if len(got) != 2 || got[0].ID != "AL-TIME-2" || got[1].ID != "AL-TIME-3" || got[0].For != 5*time.Minute {
+		t.Errorf("%+v", got)
+	}
+	if got := ClockUnsynchronised(msnap(smp("dmz_chrony_up", 0)), nil); len(got) != 1 || got[0].ID != "AL-TIME-2" {
+		t.Errorf("chronyd down: %+v", got)
+	}
+	if got := ClockUnsynchronised(msnap(smp("dmz_chrony_up", 1), smp("dmz_chrony_synchronised", 1), smp("dmz_chrony_offset_seconds", 0.01)), nil); len(got) != 0 {
+		t.Errorf("a good clock raises nothing: %+v", got)
+	}
+	if got := ClockUnsynchronised(msnap(), nil); len(got) != 0 {
+		t.Errorf("no time section, nothing: %+v", got)
+	}
+}
+
+// AL-RTG-3 and -4: OSPF configured and nobody Full (or BIRD silent), and a neighbor stuck short of Full.
+func TestOSPFNeighbors_ALRTG3_4(t *testing.T) {
+	got := OSPFNeighbors(msnap(smp("dmz_ospf_interfaces", 2), smp("dmz_ospf_birdc_ok", 1), smp("dmz_ospf_neighbors_full", 0), smp("dmz_ospf_neighbor_full", 0, "router_id", "10.0.0.3", "interface", "ens20")), nil)
+	if len(got) != 2 || got[0].ID != "AL-RTG-3" || got[0].Subject != "ospf" || got[1].ID != "AL-RTG-4" || got[1].Subject != "10.0.0.3 on ens20" {
+		t.Errorf("%+v", got)
+	}
+	if got := OSPFNeighbors(msnap(smp("dmz_ospf_interfaces", 1), smp("dmz_ospf_birdc_ok", 0)), nil); len(got) != 1 || got[0].Subject != "bird" {
+		t.Errorf("BIRD silent: %+v", got)
+	}
+	if got := OSPFNeighbors(msnap(smp("dmz_ospf_interfaces", 1), smp("dmz_ospf_birdc_ok", 1), smp("dmz_ospf_neighbors_full", 1), smp("dmz_ospf_neighbor_full", 1, "router_id", "10.0.0.2", "interface", "ens19")), nil); len(got) != 0 {
+		t.Errorf("a Full neighbor raises nothing: %+v", got)
+	}
+	if got := OSPFNeighbors(msnap(), nil); len(got) != 0 {
+		t.Errorf("no OSPF, nothing: %+v", got)
+	}
+}

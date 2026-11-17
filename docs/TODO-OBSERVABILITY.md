@@ -2,7 +2,7 @@
 
 Owner, 2026-10-30: the HA guard is **super important**; the alert work is finished next week. What is built is in [OBSERVABILITY.md](OBSERVABILITY.md) (1.10.0). This is the rest, in priority order.
 
-## 1. HA guard metrics and alerts (first)
+## 1. HA guard metrics and alerts (first; the core is built, R-ALERT-8, 1.40.14: the status file's metrics, AL-HA-21, -22, -23 and the guard's alarms; what is left is below)
 
 The guard (`dmz-ha-guard`, `internal/haguardd`, spec 11.4 to 11.10) writes its status as JSON (`/run/dmz/ha.guard`, `GuardCall` on `/run/dmz/ha-guard.sock`, spec 11.10.3). None of it is exported yet.
 
@@ -27,7 +27,7 @@ digests), AL-HA-12 (forced takeover, until acknowledged), AL-HA-13 (a witness wi
 - the admin overlay: per path handshake age, bytes, and whether the peer API answers (config sync health: `/v1/sync/status`, `dmz_sync_in_sync`)
 - DHCP (Kea): pool size and leases in use per zone, hot-standby state, lease-file errors; DNS (dnsdist and Knot Resolver): queries, answers by rcode, cache hit ratio, upstream failures, DNSSEC bogus
 - the firewall: per-zone and per-rule counters (the `rule_counters` option), drops by reason (the NFLOG groups), flowtable entries, meters hitting their limit
-- BIRD: (internal BGP sessions, routes imported, exported and filtered, and AL-RTG-1 are built, R-RTG-10;) OSPF neighbour state, the session uptime and last error; IPv6: delegated prefix and its lifetime (prefix delegation), RA sent
+- BIRD: (internal BGP sessions, routes imported, exported and filtered, and AL-RTG-1 are built, R-RTG-10;) (OSPF neighbours and chrony are built too, R-ALERT-8;) the BGP session uptime and last error; IPv6: delegated prefix and its lifetime (prefix delegation), RA sent
 - the WAN: address present, gateway reachable (ARP/ping), link speed and duplex, DHCP lease time left; ACME certificate expiry once ACME exists
 - the API itself: requests by path and status, token use, audit-log write errors, applies by outcome and duration, rollbacks, plan hash refusals
 - node health: the engine's drift check against the rendered state (desired against observed), time since the last apply and the last confirm
