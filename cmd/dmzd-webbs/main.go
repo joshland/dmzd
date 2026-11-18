@@ -12,6 +12,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,6 +26,7 @@ import (
 )
 
 func main() {
+	banner.Main("dmzd-webbs")
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("dmzd-webbs %s\n", version.Version)
 		return

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"os"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
@@ -11,5 +12,6 @@ import (
 )
 
 func main() {
+	banner.Main("dmz-vpn")
 	os.Exit(vpnrun.Main(os.Args[1:], vpnrun.OSEnv{}, paths.RP(os.Getenv("DMZ_ROOT"), paths.VPNStateDir), func(s string) { os.Stderr.WriteString(s) }))
 }

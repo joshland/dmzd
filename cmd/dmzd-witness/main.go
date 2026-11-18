@@ -5,12 +5,14 @@ package main
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"os"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
 func main() {
+	banner.Main("dmzd-witness")
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("dmzd-witness %s\n", version.Version)
 		return

@@ -6,6 +6,7 @@ package main
 
 import (
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"os"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/haguardd"
@@ -13,6 +14,7 @@ import (
 )
 
 func main() {
+	banner.Main("dmz-ha-guard")
 	if len(os.Args) > 1 {
 		if os.Args[1] == "--version" {
 			fmt.Printf("dmz-ha-guard %s\n", version.Version)

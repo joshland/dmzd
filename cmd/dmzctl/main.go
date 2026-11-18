@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"os"
 	"os/signal"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 )
 
 func main() {
+	banner.Main("dmzctl")
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("dmzctl %s\n", version.Version)
 		return

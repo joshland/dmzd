@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
@@ -31,7 +32,10 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	banner.Main("dmzd")
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
 
 func run(args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
