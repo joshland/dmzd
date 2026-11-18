@@ -121,3 +121,97 @@ func nodeListenAddr(listen string) string {
 	}
 	return net.JoinHostPort(h, strconv.Itoa(PairPort))
 }
+
+// IfaceAddrs is one interface and the prefixes configured on it, the input of MatchNodeIfaces.
+type IfaceAddrs struct {
+	Name     string
+	Up       bool
+	Prefixes []netip.Prefix
+}
+
+// NodeMatch says which interface a `--node` address belongs to (R-WEB-34): the address is this machine's own on Iface (Own), or lies in a network
+// that Iface is connected to.
+type NodeMatch struct {
+	Entry string
+	Addr  netip.Addr
+	Iface string
+	Own   bool
+}
+
+// MatchNodeIfaces looks every `--node` address (a host name or a port is not matched; an address with a port is) up against the interfaces of this
+// machine, up ones first. A link-local address with a zone matches the interface of the zone.
+func MatchNodeIfaces(nodes []string, ifs []IfaceAddrs) []NodeMatch {
+	var out []NodeMatch
+	for _, raw := range nodes {
+		e := strings.TrimSpace(raw)
+		var a netip.Addr
+		if ap, err := netip.ParseAddrPort(e); err == nil {
+			a = ap.Addr()
+		} else if x, err := netip.ParseAddr(strings.Trim(e, "[]")); err == nil {
+			a = x
+		} else {
+			continue
+		}
+		zone := a.Zone()
+		a = a.WithZone("").Unmap()
+		var best *NodeMatch
+		for pass := 0; pass < 2 && best == nil; pass++ {
+			for _, f := range ifs {
+				if (pass == 0) != f.Up || (zone != "" && zone != f.Name) {
+					continue
+				}
+				for _, p := range f.Prefixes {
+					if p.Addr().Unmap() == a {
+						best = &NodeMatch{Entry: e, Addr: a, Iface: f.Name, Own: true}
+						break
+					}
+					if best == nil && (!a.IsLinkLocalUnicast() || zone != "") && p.Masked().Contains(a) && p.Bits() < p.Addr().BitLen() {
+						best = &NodeMatch{Entry: e, Addr: a, Iface: f.Name}
+					}
+				}
+				if best != nil && best.Own {
+					break
+				}
+			}
+		}
+		if best != nil {
+			out = append(out, *best)
+		}
+	}
+	return out
+}
+
+// SystemIfaceAddrs reads this machine's interfaces for MatchNodeIfaces.
+func SystemIfaceAddrs() []IfaceAddrs {
+	all, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var out []IfaceAddrs
+	for _, i := range all {
+		if i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		f := IfaceAddrs{Name: i.Name, Up: i.Flags&net.FlagUp != 0}
+		if as, err := i.Addrs(); err == nil {
+			for _, a := range as {
+				if n, ok := a.(*net.IPNet); ok {
+					if ip, ok := netip.AddrFromSlice(n.IP); ok {
+						ones, _ := n.Mask.Size()
+						f.Prefixes = append(f.Prefixes, netip.PrefixFrom(ip, ones))
+					}
+				}
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// DescribeMatch is the console line for a match.
+func DescribeMatch(m NodeMatch) string {
+	if m.Own {
+		return fmt.Sprintf("interface match found: %s is this machine's own address on %s; %s selected for pairing", m.Addr, m.Iface, m.Iface)
+	}
+	return fmt.Sprintf("interface match found: %s is on the network of %s; %s selected for pairing", m.Addr, m.Iface, m.Iface)
+}

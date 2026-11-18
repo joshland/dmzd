@@ -132,3 +132,27 @@ func TestDiscover_RWEB19_TheAnnouncedListenAddressWins(t *testing.T) {
 		t.Error("this node's own answer is a peer")
 	}
 }
+
+// R-WEB-34: --node addresses are matched to interfaces: an own address, an address on a connected network, a zoned link-local one; others are not.
+func TestNodes_RWEB34_AddressesMatchInterfaces(t *testing.T) {
+	ifs := []IfaceAddrs{
+		{Name: "ens18", Up: true, Prefixes: []netip.Prefix{netip.MustParsePrefix("10.0.0.2/24")}},
+		{Name: "ens19", Up: true, Prefixes: []netip.Prefix{netip.MustParsePrefix("192.168.5.9/24"), netip.MustParsePrefix("fe80::9/64")}},
+	}
+	got := MatchNodeIfaces([]string{"10.0.0.2", "10.0.0.3:8445", "fe80::1%ens19", "172.16.0.1", "peer.example"}, ifs)
+	want := []struct {
+		iface string
+		own   bool
+	}{{"ens18", true}, {"ens18", false}, {"ens19", false}}
+	if len(got) != len(want) {
+		t.Fatalf("matches = %+v", got)
+	}
+	for i, w := range want {
+		if got[i].Iface != w.iface || got[i].Own != w.own {
+			t.Errorf("match %d = %+v, want %+v", i, got[i], w)
+		}
+	}
+	if d := DescribeMatch(got[0]); !strings.Contains(d, "interface match found") || !strings.Contains(d, "ens18") {
+		t.Errorf("description %q", d)
+	}
+}

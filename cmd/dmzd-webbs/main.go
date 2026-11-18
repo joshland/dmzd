@@ -67,6 +67,19 @@ func serve(args []string) int {
 			pairIfaces = append(pairIfaces, n)
 		}
 	}
+	if len(nodes) > 0 { // R-WEB-34: the --node addresses are looked up against this machine's interfaces first
+		seenIf := map[string]bool{}
+		for _, n := range pairIfaces {
+			seenIf[n] = true
+		}
+		for _, m := range webbs.MatchNodeIfaces(nodes, webbs.SystemIfaceAddrs()) {
+			fmt.Println(webbs.DescribeMatch(m))
+			if !seenIf[m.Iface] {
+				seenIf[m.Iface] = true
+				pairIfaces = append(pairIfaces, m.Iface)
+			}
+		}
+	}
 	in := bufio.NewReader(os.Stdin)
 	if addr == "" {
 		choice, err := webbs.Choose(in, os.Stdout, consoleChoices())
