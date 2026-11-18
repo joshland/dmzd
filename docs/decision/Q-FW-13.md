@@ -1,13 +1,13 @@
 ---
 id: Q-FW-13
 title: "NAT policy: an explicit choice per zone and network (masquerade, snat, none = pure routing), and public addresses in every zone"
-status: open
+status: decided
 raised: 2026-11-17
-decided:
+decided: 2026-11-17
 decider: owner
 blocks: [R-NAT-3]
 spec: [firewall.md, ha.md, routing.md]
-related: [Q-HA-30, Q-RTG-1, Q-RT-1]
+related: [Q-HA-30, Q-RTG-1, Q-RT-1, Q-FW-14]
 superseded_by:
 ---
 
@@ -37,8 +37,16 @@ A first, designed so B is its generalization: a per-zone `nat` with a per-networ
 
 ## Decision
 
-Not decided.
+Owner (2026-11-17), verbatim: "q-fw-13: nat policy per zone, which may actaully cause us to nat between any zone and any other zone.  Unsure about nat refelction.  We should be able ot set default VIPs for NATs by zone, as well as SNATs for specific addresses or subnets."
+
+Taken as **option A, widened toward B**:
+- **A NAT policy per zone**, and it applies **between any zone and any other zone**, not only toward the WAN: the policy is chosen for a pair of zones (source zone to destination zone), with a per-zone default. The modes are `masquerade`, `snat` and `none` (pure routing); `masquerade` stays the default for a zone that goes to the WAN, so no existing document changes.
+- **Default VIPs for NAT by zone.** A zone can name the VIP (or the address pool) that translated traffic uses as its source, a default per zone; under HA that VIP is one of the zone's VIPs (Q-HA-30).
+- **SNAT for specific addresses or subnets**, as `firewall.snat` already does for one host toward the WAN, now for any address or subnet and any zone pair.
+- **NAT reflection (hairpin) is not decided.** The owner is unsure; it is **Q-FW-14**. Until then no reflection rule is rendered.
+- The existing goldens must not change; new behavior arrives with new examples, goldens and the rig phase O.
 
 ## Actions
 
-- [ ] Whichever option is chosen: spec firewall.md (R-NAT-3 and a new requirement for the policy), validation texts, render (`postrouting`, `prerouting`), new examples and goldens, tests naming the ids, rig proof in phase O.
+- [ ] spec firewall.md (R-NAT-3 and a new requirement: the policy per zone pair, the per-zone default VIP or pool, the SNAT entries for addresses and subnets), the config schema (`nat` per zone and per pair; `snat` generalized), validation texts, render (`postrouting`, `prerouting`), new examples and goldens, tests naming the ids, rig proof in phase O.
+- [ ] Q-FW-14 (NAT reflection) decided before any hairpin rule is rendered.

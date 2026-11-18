@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-17 | [Q-FW-13](decision/Q-FW-13.md) | NAT policy: an explicit choice per zone and network (masquerade, snat, none = pure routing), and public addresses in every zone | Not decided. A (per zone, overridable per network; default masquerade so nothing existing changes), B (a policy table), C (one global switch). Recommended: A, designed so B is its generalization. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
 ## Work lists that are not decisions
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-17 | [Q-FW-13](decision/Q-FW-13.md) | NAT policy: an explicit choice per zone and network, and public addresses in every zone | A NAT policy per zone, applying between any zone and any other zone (masquerade, snat, none = pure routing; default masquerade); a default VIP for NAT per zone; SNAT for specific addresses or subnets. Owner: "q-fw-13: nat policy per zone, which may actaully cause us to nat between any zone and any other zone ...". Reflection is Q-FW-14. Not built yet. |
 | 2026-11-17 | [Q-HA-30](decision/Q-HA-30.md) | HA with several LAN zones (needed for the OpnSense pivot: a routing DMZ with 4 BGP peers) | Allowed, with **several VIPs in every zone** (option A, wider). Owner: "q-ha-30: multiple VIPs in every zone should be allowed ...". Deep networks and routing policies behind the firewall; pure routing without NAT and public addresses in every zone are in scope and go to Q-FW-13. Not built yet. |
 | 2026-11-17 | [Q-HA-29](decision/Q-HA-29.md) | Does `dmzctl ha rate-reset` work on a VIP pair? | Yes (option A): it works on every HA node. Owner: "q-ha-29: yes". Built in 1.40.28 (`TestRateReset_QHA29_WorksOnAVIPPair`); an apply's own keepalived restart not counting (option C) stays open. |
 | 2026-11-16 | [Q-WEB-1](decision/Q-WEB-1.md) | Pair mode for webbs: configure both nodes of a new cluster in one session | Option A (owner): link-local discovery on the chosen listen interface, a separate pairing code per node (UI or console), 3 tries, no crash; both codes are the consent; proof bound to the peer's certificate; secrets later. |
