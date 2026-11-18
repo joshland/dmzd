@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
-| 2026-11-18 | [Q-WEB-2](decision/Q-WEB-2.md) | Hand an imported OPNsense config to the webbs provisioning form for review | Not decided. A (recommended: the form opens filled in from the backup, the part it cannot show is carried and merged on save), B (keep import and form apart, download only), C (the form edits the whole file). Owner: "I imagined that we would go to an import screen, and that would return us to the webbs provisioning page for final adjustments / review." |
 
 ## Work lists that are not decisions
 
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-18 | [Q-WEB-2](decision/Q-WEB-2.md) | Hand an imported OPNsense config to the webbs provisioning form for review | Option C: webbs edits the whole converted file; webbs places `gateway.yml` and the install offers the initial takeover. Owner: "Idealling pfsense/OpnSense import will be option c (q-web-2)  We are aggressively targetting admins of the *sense for this platform." |
 | 2026-11-17 | [Q-FW-14](decision/Q-FW-14.md) | NAT reflection (hairpin) | A now: no reflection rule; split DNS is the answer. Owner: "q-fw-14: A now, add a note for future devleopment that wes hould revisit this." Revisit with the zone-pair NAT policy (Q-FW-13). |
 | 2026-11-17 | [Q-FW-13](decision/Q-FW-13.md) | NAT policy: an explicit choice per zone and network, and public addresses in every zone | A NAT policy per zone, applying between any zone and any other zone (masquerade, snat, none = pure routing; default masquerade); a default VIP for NAT per zone; SNAT for specific addresses or subnets. Owner: "q-fw-13: nat policy per zone, which may actaully cause us to nat between any zone and any other zone ...". Reflection is Q-FW-14. Not built yet. |
 | 2026-11-17 | [Q-HA-30](decision/Q-HA-30.md) | HA with several LAN zones (needed for the OpnSense pivot: a routing DMZ with 4 BGP peers) | Allowed, with **several VIPs in every zone** (option A, wider). Owner: "q-ha-30: multiple VIPs in every zone should be allowed ...". Deep networks and routing policies behind the firewall; pure routing without NAT and public addresses in every zone are in scope and go to Q-FW-13. Not built yet. |
