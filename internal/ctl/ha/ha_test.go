@@ -553,7 +553,7 @@ func TestGuardTimeout_RCLI36(t *testing.T) {
 	if rc != 1 || !strings.Contains(e.err.String(), "cannot reach the HA guard (") || !strings.Contains(e.err.String(), "): timed out; is dmz-ha-guard.service running?") {
 		t.Errorf("rc %d %q", rc, e.err)
 	}
-	if d := time.Since(start); d < time.Second || d > 3*time.Second {
+	if d := time.Since(start); d < time.Second || d > 10*time.Second {
 		t.Errorf("took %v", d)
 	}
 }

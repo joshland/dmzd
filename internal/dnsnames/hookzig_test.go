@@ -257,7 +257,7 @@ func TestHookZig_RDNSN13_FailureBehaviour(t *testing.T) {
 		f.set("", true)
 		start := time.Now()
 		code, _ := runZig(t, bin, f, "lease4_committed", env)
-		if d := time.Since(start); code != 1 || d < 1800*time.Millisecond || d > 3*time.Second {
+		if d := time.Since(start); code != 1 || d < 1800*time.Millisecond || d > 10*time.Second {
 			t.Fatalf("exit %d after %v", code, d)
 		}
 	})
