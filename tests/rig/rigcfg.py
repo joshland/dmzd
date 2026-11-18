@@ -402,6 +402,23 @@ def bgp_ha(node, macs, permitted=BGP_PERMITTED, default_originate=False):
     return cfg
 
 
+def bgp_ha_multi(node, macs, n=4):
+    """The vip-ha pair with `routing.bgp` towards n peers on the LAN (tests/rig/bgpmulti.py, the routing-DMZ phase O): one neighbor and one import filter per peer, each filter
+    accepting only that peer's own far network, so a peer that announces another peer's network (its `leak`) is refused. Both nodes peer with all n; each node's sessions use
+    its own LAN address as the source (R-RTG-8 gives the standby the longer path on every session)."""
+    import bgpmulti
+    cfg = ha(node, macs)
+    lan = cfg["lan"]["address"].split("/")[0]
+    net = ".".join(lan.split(".")[:3]) + ".0/24"
+    ps = bgpmulti.peers(net, n)
+    cfg["routing"] = {"router_id": lan,
+                      "bgp": {"enabled": True, "asn": BGP_ASN,
+                              "neighbors": [{"name": p["name"], "address": p["addr"], "asn": p["asn"], "source": cfg["lan"]["name"], "import": f"bgp-in-{p['name']}",
+                                             "redistribute": ["connected"]} for p in ps]},
+                      "filters": [{"name": f"bgp-in-{p['name']}", "rules": [{"match": p["far_net"], "action": "accept"}]} for p in ps]}
+    return cfg
+
+
 def single(node, macs):
     """The single-node lane (DMZ_RIG_PROFILE=single, phase T): hostc with the management API open on the LAN (R-API-8: `api` in lan_to_local, the listener is
     `dmzd serve --listen 192.168.88.1:8443`) and lease names registered in DNS (S-8, R-DNSN-12)."""
