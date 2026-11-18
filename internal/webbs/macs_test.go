@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package webbs
+
+import (
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// R-WEB-30: the page's MAC helpers, run under node: the description of an interface, the one-MAC-one-device rule, the suggestion by order (a starting point, never
+// more devices than interfaces), and the checks on what the admin typed.
+func TestMacs_RWEB30_Helpers(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		skipOrFail(t, "node is not installed")
+	}
+	script := `
+const M = require('./assets/macs.js');
+const out = [];
+const nics = [{name:'ens20',mac:'bc:24:11:00:00:20',carrier:false},{name:'ens18',mac:'bc:24:11:00:00:18',carrier:true,ipv4:['10.0.0.2','10.0.0.3']},{name:'ens19',mac:'bc:24:11:00:00:19',carrier:true}];
+out.push(M.describe(nics[1]));
+out.push(M.describe(nics[0]));
+out.push(JSON.stringify(M.suggest(['vtnet0','vtnet1','vtnet2','vtnet3'], nics)));
+out.push(JSON.stringify(M.suggest([], nics)));
+out.push(JSON.stringify(M.duplicates({a:'AA:bb:cc:dd:ee:01', b:'aa:bb:cc:dd:ee:01', c:'aa:bb:cc:dd:ee:02', d:''})));
+out.push(JSON.stringify(M.problems({a:'aa:bb:cc:dd:ee:01', b:'nope', c:''})));
+out.push(JSON.stringify(M.problems({a:'aa-bb-cc-dd-ee-01', b:'AA:BB:CC:DD:EE:01'})));
+out.push(String(M.validMAC(' AA:BB:CC:DD:EE:FF ')) + String(M.validMAC('aa:bb:cc:dd:ee')) + String(M.validMAC('aa:bb:cc:dd:ee:gg')));
+console.log(out.join('\n'));
+`
+	cmd := exec.Command(node, "-e", script)
+	cmd.Dir = "."
+	b, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, b)
+	}
+	got := strings.Split(strings.TrimSpace(string(b)), "\n")
+	want := []string{
+		"ens18  bc:24:11:00:00:18  link up  10.0.0.2, 10.0.0.3",
+		"ens20  bc:24:11:00:00:20  no link",
+		`{"vtnet0":"bc:24:11:00:00:18","vtnet1":"bc:24:11:00:00:19","vtnet2":"bc:24:11:00:00:20"}`,
+		`{}`,
+		`["aa:bb:cc:dd:ee:01"]`,
+		`["The MAC for b (nope) is not six hex pairs like aa:bb:cc:dd:ee:ff."]`,
+		`["The MAC aa:bb:cc:dd:ee:01 is given to more than one device."]`,
+		"truefalsefalse",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d lines: %q", len(got), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("line %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}

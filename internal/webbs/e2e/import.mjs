@@ -54,6 +54,16 @@ try {
   await until(() => evalJS("/mapped|\\.|error/i.test(document.getElementById('status').textContent) && document.getElementById('status').textContent.indexOf('Converting') < 0 && document.getElementById('status').textContent.indexOf('Choose') < 0"), 'the result');
   out.status = await evalJS("document.getElementById('status').textContent");
   out.yaml = (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) || '';
+  // R-WEB-30: the page offers this machine's interfaces for the MAC placeholders; choose one for every device and convert again
+  out.selects = await evalJS("document.querySelectorAll('#macs select[data-dev]').length");
+  out.options = await evalJS("Array.from((document.querySelector('#macs select[data-dev]')||{options:[]}).options).map(function(o){return o.textContent;})");
+  if (out.selects > 0) {
+    await evalJS("document.querySelectorAll('#macs select[data-dev][data-node=\"a\"]').forEach(function(s,i){ s.selectedIndex = Math.min(i+1, s.options.length-1); s.dispatchEvent(new Event('change',{bubbles:true})); })");
+    out.go = await evalJS("document.getElementById('macgo') ? !document.getElementById('macgo').disabled : null");
+    await evalJS("document.getElementById('macgo').click()");
+    await until(async () => (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) !== out.yaml, 'the second conversion');
+    out.yaml2 = (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) || '';
+  }
   for (const e of events) {
     if (e.method === 'Network.requestWillBeSent') out.requests.push({ method: e.params.request.method, url: e.params.request.url, body: !!e.params.request.hasPostData });
     if (e.method === 'Runtime.exceptionThrown') out.errors.push(JSON.stringify(e.params.exceptionDetails.exception || e.params.exceptionDetails.text).slice(0, 300));

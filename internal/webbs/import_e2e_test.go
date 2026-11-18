@@ -43,6 +43,16 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(assets, "migrate.js"), js, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	macsJS, err := os.ReadFile("assets/macs.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(assets, "macs.js"), macsJS, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldNIC := importNICRoot
+	importNICRoot = fakeNICRoot(t, map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}, "ens20": {"bc:24:11:00:00:20", "0"}})
+	defer func() { importNICRoot = oldNIC }()
 	build := exec.Command("go", "build", "-ldflags=-s -w", "-o", filepath.Join(assets, "migrate.wasm"), "../../cmd/dmzd-migrate-wasm")
 	build.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	if b, err := build.CombinedOutput(); err != nil {
@@ -84,8 +94,11 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 		t.Fatalf("browser script: %v", err)
 	}
 	var res struct {
-		Status, YAML string
-		Requests     []struct {
+		Status, YAML, YAML2 string
+		Selects             int
+		Options             []string
+		Go                  bool
+		Requests            []struct {
 			Method, URL string
 			Body        bool
 		}
@@ -104,6 +117,16 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(res.YAML, "schema_version: 2") {
 		t.Errorf("no gateway.yml in the page: %.200s", res.YAML)
+	}
+	// R-WEB-30: this machine's interfaces are offered for the MAC placeholders (ix0, ix1, ha0 in this export), and choosing them fills the MACs in
+	if res.Selects < 3 || len(res.Options) != 4 || !strings.Contains(res.Options[1], "ens18") || !strings.Contains(res.Options[1], "bc:24:11:00:00:18") || !strings.Contains(res.Options[3], "no link") {
+		t.Errorf("selects = %d, options = %q", res.Selects, res.Options)
+	}
+	if !res.Go {
+		t.Error("Convert again is disabled with nothing wrong chosen")
+	}
+	if strings.Contains(res.YAML2, "FILL-IN-MAC-OF-ix0") || !strings.Contains(res.YAML2, "bc:24:11:00:00:18") || !strings.Contains(res.YAML2, "bc:24:11:00:00:19") {
+		t.Errorf("the chosen MACs are not in the second conversion:\n%.600s", res.YAML2)
 	}
 	if len(res.Errors) > 0 {
 		t.Errorf("console errors (a CSP refusal shows here): %v", res.Errors)
@@ -128,7 +151,7 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 		}
 	}
 	got := strings.Join(seen, "\n")
-	for _, want := range []string{"GET /import", "GET /assets/migrate.wasm", "GET /assets/migrate.js", "GET /assets/wasm_exec.js"} {
+	for _, want := range []string{"GET /import", "GET /import/nics", "GET /assets/migrate.wasm", "GET /assets/migrate.js", "GET /assets/macs.js", "GET /assets/wasm_exec.js"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the server never saw %s: %v", want, seen)
 		}

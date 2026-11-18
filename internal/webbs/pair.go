@@ -625,6 +625,31 @@ type Link struct {
 	token string
 }
 
+// ErrNotThePeersCode is a code that is obviously not the peer's: this node's own pairing code, this node's login code, or something that is not shaped like a
+// code (R-WEB-29). It is a misunderstanding, not a failed attempt: it is refused on this node, nothing is sent to the peer and no try is used.
+type ErrNotThePeersCode struct{ Why string }
+
+func (e *ErrNotThePeersCode) Error() string { return e.Why }
+
+// checkTypedCode refuses, before anything is sent, the codes that cannot be the peer's.
+func (p *Pairing) checkTypedCode(typed string) error {
+	c := strings.NewReplacer(" ", "", "-", "").Replace(normCode(typed))
+	p.mu.Lock()
+	own := p.code
+	p.mu.Unlock()
+	switch {
+	case c != "" && c == own:
+		return &ErrNotThePeersCode{"That is this node's own pairing code. Type the pairing code shown on the other node, the one you are pairing with. Nothing was sent and no attempt was used."}
+	case c != "" && c == normCode(p.srv.code):
+		return &ErrNotThePeersCode{"That is this node's login code, which is for the browser. Type the pairing code shown on the other node's console. Nothing was sent and no attempt was used."}
+	case len(c) != 8 || strings.Trim(c, codeAlphabet) != "":
+		return &ErrNotThePeersCode{"A pairing code is 8 letters and digits, like " + exampleCode + ". Check what the other node's console shows (it never has the characters 0, 1, l or o). Nothing was sent and no attempt was used."}
+	}
+	return nil
+}
+
+const exampleCode = "k7m2x9qa"
+
 // ErrWrongCode is a code the peer refused; Left is how many tries the peer still allows from this address (0: locked).
 type ErrWrongCode struct{ Left int }
 
@@ -691,6 +716,9 @@ func call(c *http.Client, method, url, token string, in, out any) (int, error) {
 // *ErrWrongCode and changes nothing here; the peer counts it and locks this node out after PairTries. The fingerprint the proof is
 // bound to is the one this very connection presented, and the peer's own proof is checked before anything is trusted.
 func (p *Pairing) Connect(ctx context.Context, addr, code string) (*Link, error) {
+	if err := p.checkTypedCode(code); err != nil { // R-WEB-29: a misunderstanding is not an attempt
+		return nil, err
+	}
 	p.mu.Lock()
 	clientFP := p.fp
 	p.mu.Unlock()

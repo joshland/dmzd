@@ -59,8 +59,13 @@ func TestImport_RWEB16_NoUpload(t *testing.T) {
 		}
 	}
 	calls := regexp.MustCompile(`fetch\(([^)]*)\)`).FindAllStringSubmatch(src, -1)
-	if len(calls) != 1 || calls[0][1] != "'/assets/migrate.wasm'" {
-		t.Errorf("migrate.js fetches %v, want one GET of '/assets/migrate.wasm'", calls)
+	// R-WEB-30: the module, and the interfaces of this machine and its pair (a GET that carries nothing from the export)
+	var got []string
+	for _, c := range calls {
+		got = append(got, c[1])
+	}
+	if len(calls) != 2 || got[0] != "'/assets/migrate.wasm'" || got[1] != "'/import/nics', { credentials: 'same-origin' }" {
+		t.Errorf("migrate.js fetches %q, want the GET of '/assets/migrate.wasm' and of '/import/nics' only", got)
 	}
 }
 

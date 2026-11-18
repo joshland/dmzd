@@ -24,6 +24,7 @@ var assetFS fs.FS = embeddedAssets
 // assetTypes is the media type of each asset; a WebAssembly module must be application/wasm for streaming instantiation.
 var assetTypes = map[string]string{
 	"migrate.js":   "text/javascript; charset=utf-8",
+	"macs.js":      "text/javascript; charset=utf-8",
 	"form.js":      "text/javascript; charset=utf-8",
 	"wasm_exec.js": "text/javascript; charset=utf-8",
 	"migrate.wasm": "application/wasm",
@@ -31,6 +32,7 @@ var assetTypes = map[string]string{
 
 func (s *Server) importRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /import", s.guard(s.getImport))
+	mux.HandleFunc("GET /import/nics", s.guard(s.getImportNICs))
 	mux.HandleFunc("GET /assets/{name}", s.guard(s.getAsset))
 }
 

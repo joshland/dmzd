@@ -89,7 +89,7 @@ func TestPair_RWEB20_WrongCodesAreCountedAndNeverStopTheServer(t *testing.T) {
 	a := startPairNode(t, "fw1", "aaaa2222")
 	b := startPairNode(t, "fw2", "bbbb3333")
 	for _, left := range []int{2, 1, 0} {
-		_, err := a.s.Pairing().Connect(context.Background(), b.addr, "wrongone")
+		_, err := a.s.Pairing().Connect(context.Background(), b.addr, "xxxxyyyy")
 		var wc *ErrWrongCode
 		if !errors.As(err, &wc) || wc.Left != left {
 			t.Fatalf("a wrong code: %v, want %d left", err, left)
@@ -117,7 +117,7 @@ func TestPair_RWEB20_BudgetSwitchesPairingOffNotTheServer(t *testing.T) {
 	b.s.Pairing().mu.Lock()
 	b.s.Pairing().wrong = PairBudget - 1
 	b.s.Pairing().mu.Unlock()
-	_, _ = a.s.Pairing().Connect(context.Background(), b.addr, "wrongone")
+	_, _ = a.s.Pairing().Connect(context.Background(), b.addr, "xxxxyyyy")
 	if !b.s.Pairing().Off() {
 		t.Fatal("the budget did not switch pairing off")
 	}
@@ -391,7 +391,7 @@ func TestFlow_Pair_RWEB21_PageAndConsoleShareThePairing(t *testing.T) {
 	a.s.Pairing().mu.Lock()
 	a.s.Pairing().found = []Peer{{Name: "fw2", Addr: bAddr, FP: b.s.Pairing().fp}}
 	a.s.Pairing().mu.Unlock()
-	rec := a.do(http.MethodPost, "/pair/connect", url.Values{"peer": {"0"}, "code": {"wrong111"}}, nil)
+	rec := a.do(http.MethodPost, "/pair/connect", url.Values{"peer": {"0"}, "code": {"xxxxyyy2"}}, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "2 attempt(s) left") {
 		t.Fatalf("a wrong code: %d\n%s", rec.Code, rec.Body.String())
 	}
@@ -448,7 +448,7 @@ func TestConsolePair_RWEB21(t *testing.T) {
 	a, _ := pairFlow(t, "fw1", "aaaa2222")
 	b, bAddr := pairFlow(t, "fw2", "bbbb3333")
 	found := []Peer{{Name: "fw2", Addr: bAddr, FP: b.s.Pairing().fp}}
-	got := run(a.s.Pairing(), found, consoleScript("wrong111", "bbbb3333"))
+	got := run(a.s.Pairing(), found, consoleScript("xxxxyyy2", "bbbb3333"))
 	if !strings.Contains(got, "2 attempt(s) left") || !strings.Contains(got, "Paired with fw2") || a.s.Pairing().Link() == nil {
 		t.Fatalf("a wrong code, then the right one: %q", got)
 	}
@@ -456,7 +456,7 @@ func TestConsolePair_RWEB21(t *testing.T) {
 	c, _ := pairFlow(t, "fw3", "cccc5555")
 	d, dAddr := pairFlow(t, "fw4", "dddd6666")
 	found = []Peer{{Name: "fw4", Addr: dAddr, FP: d.s.Pairing().fp}}
-	got = run(c.s.Pairing(), found, consoleScript("w1", "w2", "w3", "dddd6666"))
+	got = run(c.s.Pairing(), found, consoleScript("xxxxxxx2", "xxxxxxx3", "xxxxxxx4", "dddd6666"))
 	if !strings.Contains(got, "now refuses") || strings.Contains(got, "Paired") || c.s.Pairing().Link() != nil {
 		t.Fatalf("three wrong codes: %q", got)
 	}
@@ -537,5 +537,77 @@ func TestFlow_Pair_RWEB24_APeerThatCannotBeReachedLeavesBothUnsaved(t *testing.T
 	case <-a.s.saved:
 		t.Fatal("the server reported a save")
 	default:
+	}
+}
+
+// R-WEB-29: a code that is obviously not the peer's (this node's own pairing code, this node's login code, one that is not shaped like a code) is a misunderstanding,
+// not a failed attempt: it is refused politely on this node, nothing is sent to the peer, and the peer's tries are untouched.
+func TestPair_RWEB29_OwnOrMalformedCodesAreNotAttempts(t *testing.T) {
+	a := startPairNode(t, "fw1", "aaaa2222")
+	b := startPairNode(t, "fw2", "bbbb3333")
+	a.s.code = "loginabc" // a login code of the shape of a code
+	for _, tc := range []struct{ name, code, want string }{
+		{"own pairing code", "aaaa2222", "this node's own pairing code"},
+		{"own pairing code, typed loosely", " AAAA 2222 ", "this node's own pairing code"},
+		{"the login code", "loginabc", "login code"},
+		{"too short", "abc", "8 letters and digits"},
+		{"too long", "bbbb33334", "8 letters and digits"},
+		{"a character no code has", "bbbb333o", "8 letters and digits"},
+		{"a zero", "00000000", "8 letters and digits"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := a.s.Pairing().Connect(context.Background(), b.addr, tc.code)
+			var nc *ErrNotThePeersCode
+			if !errors.As(err, &nc) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want a refusal that says %q", err, tc.want)
+			}
+			var wc *ErrWrongCode
+			if errors.As(err, &wc) {
+				t.Error("a misunderstanding must not be a wrong code")
+			}
+		})
+	}
+	bp := b.s.Pairing()
+	bp.mu.Lock()
+	tries, wrong := len(bp.tries), bp.wrong
+	bp.mu.Unlock()
+	if tries != 0 || wrong != 0 {
+		t.Errorf("the peer counted %d tries and %d wrong codes: nothing should have reached it", tries, wrong)
+	}
+	if l, err := a.s.Pairing().Connect(context.Background(), b.addr, "bbbb3333"); err != nil || l == nil {
+		t.Fatalf("the right code after all of that: %v", err)
+	}
+}
+
+// R-WEB-29: the console says it politely and asks again; it does not give up and does not count a try.
+func TestConsolePair_RWEB29_AMisunderstandingAsksAgain(t *testing.T) {
+	a, _ := pairFlow(t, "fw1", "aaaa2222")
+	b, bAddr := pairFlow(t, "fw2", "bbbb3333")
+	found := []Peer{{Name: "fw2", Addr: bAddr, FP: b.s.Pairing().fp}}
+	var out strings.Builder
+	a.s.Pairing().consoleWith(context.Background(), found, consoleScript("aaaa2222", "bbbb3333"), &out)
+	got := out.String()
+	if !strings.Contains(got, "this node's own pairing code") || !strings.Contains(got, "fw2") || !strings.Contains(got, "Paired with fw2") || strings.Contains(got, "attempt(s) left") {
+		t.Fatalf("own code, then the right one: %q", got)
+	}
+}
+
+// R-WEB-29: the page shows the same polite message and no tries-left line.
+func TestFlow_Pair_RWEB29_PageRefusesOwnCodePolitely(t *testing.T) {
+	a, _ := pairFlow(t, "fw1", "aaaa2222")
+	b, bAddr := pairFlow(t, "fw2", "bbbb3333")
+	a.s.Pairing().mu.Lock()
+	a.s.Pairing().found = []Peer{{Name: "fw2", Addr: bAddr, FP: b.s.Pairing().fp}}
+	a.s.Pairing().mu.Unlock()
+	rec := a.do(http.MethodPost, "/pair/connect", url.Values{"peer": {"0"}, "code": {"aaaa2222"}}, nil)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "own pairing code") || strings.Contains(body, "attempt(s) left") {
+		t.Fatalf("own code on the page: %d\n%s", rec.Code, body)
+	}
+	bp := b.s.Pairing()
+	bp.mu.Lock()
+	defer bp.mu.Unlock()
+	if len(bp.tries) != 0 || bp.wrong != 0 {
+		t.Errorf("the peer counted tries: %v %d", bp.tries, bp.wrong)
 	}
 }

@@ -65,6 +65,10 @@ func (p *Pairing) consoleWith(ctx context.Context, found []Peer, ask func(prompt
 			return
 		}
 		fmt.Fprintf(out, "%v\n", err)
+		var nc *ErrNotThePeersCode
+		if errors.As(err, &nc) {
+			continue // R-WEB-29: a misunderstanding: ask again
+		}
 		var wc *ErrWrongCode
 		if !errors.As(err, &wc) || wc.Left <= 0 {
 			return

@@ -47,6 +47,7 @@ const pageHTML = `
 <div id="macs"></div>
 <div id="result"></div>
 <script src="/assets/wasm_exec.js"></script>
+<script src="/assets/macs.js"></script>
 <script src="/assets/migrate.js"></script>
 {{else}}
 <p class="bad">This build of dmzd-webbs has no browser migrator. Use <code>dmzctl migrate opnsense --in config.xml --out DIR</code> on the admin machine.</p>
