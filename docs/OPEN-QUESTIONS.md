@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-17 | [Q-FW-14](decision/Q-FW-14.md) | NAT reflection (hairpin): should a LAN client reach a port-forwarded service through the WAN address, and how | Not decided. A (none: split DNS), B (`reflect` per forward), C (a zone-pair NAT policy line). Recommended: A now, C when the zone-pair policy exists. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
 ## Work lists that are not decisions
