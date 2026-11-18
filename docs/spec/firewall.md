@@ -326,6 +326,8 @@ forwards), per port forward in order: `iifname "<wan>" <daddr>` `<proto> dport <
 `ip daddr <wan_ip> ` (bare address); otherwise, when the WAN address set (R-NAT-2) is non-empty, `ip daddr { <set> } `; otherwise nothing (a DHCP WAN: every address on
 the device).
 
+**Note (Q-FW-14, option A):** no NAT reflection (hairpin) rule is rendered: a LAN client reaches a port-forwarded service through split DNS (the DNS overrides), not through the WAN address. To be revisited with the NAT policy per zone pair (Q-FW-13); see docs/NEXT-RELEASE.md.
+
 **R-NAT-2** (built; golden gateway-standalone) The WAN address set shall be: the WAN's own address, then `wan.secondary` addresses; with HA, then `ha.vip.wan` and each
 `ha.vip.secondary` address that lies in the WAN's primary network; duplicates removed, order kept.
 

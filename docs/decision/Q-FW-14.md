@@ -1,9 +1,9 @@
 ---
 id: Q-FW-14
 title: "NAT reflection (hairpin): should a LAN client reach a port-forwarded service through the WAN address, and how"
-status: open
+status: decided
 raised: 2026-11-17
-decided:
+decided: 2026-11-17
 decider: owner
 blocks: []
 spec: [firewall.md]
@@ -31,8 +31,11 @@ A now (nothing is rendered; the doctor or the validator could warn when a forwar
 
 ## Decision
 
-Not decided.
+Owner (2026-11-17), verbatim: "q-fw-14: A now, add a note for future devleopment that wes hould revisit this."
+
+Option **A**: no reflection rule is rendered; internal clients reach a port-forwarded service through split DNS (dmzd's DNS overrides). **To revisit:** when the NAT policy per zone pair of Q-FW-13 is built, reflection should be reconsidered as one policy line (option C), and an application that hard-codes the WAN address from the LAN is the case to test. The note is also in docs/NEXT-RELEASE.md (future development).
 
 ## Actions
 
-- [ ] Whichever option is chosen: spec firewall.md, validation, render, a golden or a rig check (a LAN client reaching the forward through the WAN address and the reply path through the firewall).
+- [x] Option A needs no code. Spec firewall.md says that no reflection is rendered and that split DNS is the answer.
+- [ ] **Revisit** with the zone-pair NAT policy (Q-FW-13): option C; a rig check of a LAN client reaching the forward through the WAN address and the reply path through the firewall.

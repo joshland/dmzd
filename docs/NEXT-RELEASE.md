@@ -107,3 +107,7 @@ F-2, A-5 (v1 to v2 pre-pass), the guard socket API, F-4, F-6 to F-13, shaping ri
 3. One full pass on the new build (R, B C D V, W L, N, M, X, F/G, single lane, K, P/Q): batch pushes.
 4. Announce and run Z, stage 4, the torture options, then the soak.
 5. This branch is **1.40.x** (owner, 2026-11-16: 1.40, dot releases as needed): tag `v1.40.0-rc1` when the branch is merged and proved, then the final tag.
+
+## Future development (notes)
+
+- **Revisit NAT reflection (Q-FW-14, owner 2026-11-17).** No hairpin rule is rendered today; internal clients use split DNS. When the NAT policy per zone pair (Q-FW-13) is built, reconsider reflection as one policy line ("zone Z reaches the forward's WAN address", option C) and test a LAN client that has the WAN address hard-coded.
