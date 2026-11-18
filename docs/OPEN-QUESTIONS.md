@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-17 | [Q-FW-13](decision/Q-FW-13.md) | NAT policy: an explicit choice per zone and network (masquerade, snat, none = pure routing), and public addresses in every zone | Not decided. A (per zone, overridable per network; default masquerade so nothing existing changes), B (a policy table), C (one global switch). Recommended: A, designed so B is its generalization. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
 ## Work lists that are not decisions
