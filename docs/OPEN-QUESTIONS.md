@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-17 | [Q-HA-30](decision/Q-HA-30.md) | HA with several LAN zones: one VIP per zone, so a routing DMZ and the LAN can both sit behind a VIP pair? (needed for the OpnSense pivot: 4 BGP peers in a routing DMZ) | Not decided. A (a VIP per zone, one sync group), B (keep the refusal, put the peers in the LAN zone), C (a routing-only second zone). Recommended: A in two steps, starting with C's subset. |
 | 2026-11-17 | [Q-HA-29](decision/Q-HA-29.md) | Does `dmzctl ha rate-reset` work on a VIP pair? The doctor tells the operator to run it; it refuses without `ha.wan.shared` | Not decided. A (works on every HA node), B (keep the refusal, fix the doctor text), C (A, and an apply's keepalived restart does not count). Recommended: A. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
