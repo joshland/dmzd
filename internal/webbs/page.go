@@ -73,7 +73,7 @@ const pageHTML = `
 <form id="f" method="post" action="/draft" class="formcol{{if .Paired}} paired{{end}}">
 <div class="topbar">
 <div class="seg">
-<label class="stdalone"><input type="radio" name="topology" id="t-standalone" value="standalone" {{if eq .F.Topology "standalone"}}checked{{end}}>Standalone</label>
+<label class="stdalone{{if .Paired}} off{{end}}"{{if .Paired}} title="Standalone is disabled: this node is paired with {{.PeerName}}, so it is set up as one of an HA pair."{{end}}><input type="radio" name="topology" id="t-standalone" value="standalone" {{if eq .F.Topology "standalone"}}checked{{end}}{{if .Paired}} disabled{{end}}>Standalone</label>
 <label><input type="radio" name="topology" id="t-vip" value="vip-ha" {{if eq .F.Topology "vip-ha"}}checked{{end}}>HA · static VIP</label>
 <label><input type="radio" name="topology" id="t-shared" value="shared-ha" {{if eq .F.Topology "shared-ha"}}checked{{end}}>HA · shared WAN</label>
 </div>
@@ -337,7 +337,7 @@ label.inl { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 .nodehead { padding: 6px 12px; border-radius: 8px; font-weight: 700; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); display: flex; justify-content: space-between; gap: 8px; }
 .nodehead .mut { font-weight: 400; font-size: 12px; }
 .pairbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--both); border-radius: 10px; padding: 8px 14px; margin-bottom: 12px; font-size: 13px; }
-.paired .stdalone { display: none; }
+.stdalone.off { opacity: .45; cursor: not-allowed; } .stdalone.off input { cursor: not-allowed; }   /* R-WEB-31: greyed out, not hidden */
 .ycap { font-size: 11px; font-weight: 700; margin: 0 0 2px; }
 .ycap.a { color: var(--a); } .ycap.b { color: var(--b); }
 pre.ya { border-left: 4px solid var(--a); } pre.yb { border-left: 4px solid var(--b); }

@@ -611,3 +611,44 @@ func TestFlow_Pair_RWEB29_PageRefusesOwnCodePolitely(t *testing.T) {
 		t.Errorf("the peer counted tries: %v %d", bp.tries, bp.wrong)
 	}
 }
+
+// R-WEB-31: with a peer paired the form is a pair's, and Standalone is not hidden but greyed out (a disabled choice) with a tooltip that says why, while the form
+// starts on the static-VIP shape; a node that is not paired offers Standalone as before, enabled and without a tooltip.
+func TestForm_RWEB31_StandaloneIsGreyedOutWhenPaired(t *testing.T) {
+	a, _, _ := pairUp(t)
+	body := a.do(http.MethodGet, "/", nil, nil).Body.String()
+	i := strings.Index(body, `id="t-standalone"`)
+	if i < 0 {
+		t.Fatalf("a paired form has no Standalone choice at all (it must be shown, greyed out)")
+	}
+	label := body[strings.LastIndex(body[:i], "<label"):]
+	label = label[:strings.Index(label, "</label>")]
+	for _, want := range []string{"disabled", `title="Standalone is disabled`, "paired with fw2", "stdalone off"} {
+		if !strings.Contains(label, want) {
+			t.Errorf("the Standalone choice lacks %q: %s", want, label)
+		}
+	}
+	if strings.Contains(label, "checked") {
+		t.Errorf("a paired form must not start on Standalone: %s", label)
+	}
+	if !strings.Contains(body, `id="t-vip" value="vip-ha" checked`) {
+		t.Errorf("a paired form starts on HA static VIP:\n%.400s", body[strings.Index(body, `name="topology"`):])
+	}
+	css := a.do(http.MethodGet, "/style.css", nil, nil).Body.String()
+	if strings.Contains(css, ".paired .stdalone { display: none; }") {
+		t.Error("Standalone is hidden by the stylesheet again")
+	}
+	if !strings.Contains(css, ".stdalone.off") {
+		t.Error("the greyed-out style is missing")
+	}
+	// not paired: enabled, no tooltip
+	f := newFlow(t, 3)
+	f.login("testcode")
+	page := f.do(http.MethodGet, "/", nil, nil).Body.String()
+	j := strings.Index(page, `id="t-standalone"`)
+	lab := page[strings.LastIndex(page[:j], "<label"):]
+	lab = lab[:strings.Index(lab, "</label>")]
+	if strings.Contains(lab, "disabled") || strings.Contains(lab, "title=") {
+		t.Errorf("an unpaired node's Standalone choice is plain: %s", lab)
+	}
+}
