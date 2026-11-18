@@ -7,6 +7,8 @@
 %bcond_without hook
 %global debug_package %{nil}
 %global _missing_build_ids_terminate_build 0
+# CentOS: the macro lives in systemd-rpm-macros, which the build image lacks
+%{!?_tmpfilesdir:%global _tmpfilesdir %{_prefix}/lib/tmpfiles.d}
 %{!?dmz_version:%global dmz_version %(grep '^var Version' internal/version/version.go | cut -d'"' -f2)}
 %{!?dmz_inc:%global dmz_inc %{_builddir}/dmzd-inc}
 
