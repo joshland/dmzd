@@ -65,7 +65,11 @@ func TestIntake_RDNSN4_AcceptsAnyRate(t *testing.T) {
 	}
 	rate := intakeRun(t, 20000, 32)
 	t.Logf("intake: 20000 events from 32 clients, %.0f events/s", rate)
-	if rate < 2000 { // generous floor: the Go child of the hook cannot start faster than this, so the daemon is never the limit
-		t.Fatalf("intake rate %.0f events/s is below the floor of 2000", rate)
+	floor := 2000.0 // generous floor: the Go child of the hook cannot start faster than this, so the daemon is never the limit
+	if raceOn {
+		floor = 500 // the race detector slows the intake several times, and CI runs four jobs on four CPUs (run 567: 1377 events/s); a regression is far below this
+	}
+	if rate < floor {
+		t.Fatalf("intake rate %.0f events/s is below the floor of %.0f", rate, floor)
 	}
 }
