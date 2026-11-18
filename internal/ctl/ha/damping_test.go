@@ -62,8 +62,23 @@ func TestRateReset_RHA30_AsksTheGuard(t *testing.T) {
 	if len(g.seen) != 1 || g.seen[0] != "{\"cmd\":\"ratelimit\",\"reset\":true}\n" {
 		t.Fatalf("requests %q", g.seen)
 	}
-	plain := newEnv(t, "gateway-ha-vpn.yml")
-	if rc := plain.ctl("rate-reset"); rc != 1 || !strings.Contains(plain.err.String(), "needs ha.wan.shared") {
-		t.Fatalf("rc %d %q", rc, plain.err)
+}
+
+// Q-HA-29 (owner, 2026-11-17: "q-ha-29: yes", option A): `dmzctl ha rate-reset` works on every HA node, a VIP pair included. The guard of a VIP pair counts the role changes and raises
+// AL-HA-30 as the shared-WAN guard does (R-HA-30, R-HA-33), the doctor tells the operator to run the command, and rig runs 497, 510 and 528 showed it refused with "needs
+// ha.wan.shared", so the alarm could only end with its 30 minute cool-down. A node with no HA is still refused, and a node whose guard is not running says so.
+func TestRateReset_QHA29_WorksOnAVIPPair(t *testing.T) {
+	vip := newEnv(t, "gateway-ha-vpn.yml")
+	g := &fakeGuard{answers: []string{"{\"ok\": true, \"message\": \"role-change counter reset\"}\n"}}
+	g.install(t)
+	if rc := vip.ctl("rate-reset"); rc != 0 || vip.out.String() != "role-change counter reset\n" {
+		t.Fatalf("a VIP pair must reset the limiter: rc %d %q %q", rc, vip.out, vip.err)
+	}
+	if len(g.seen) != 1 || g.seen[0] != "{\"cmd\":\"ratelimit\",\"reset\":true}\n" {
+		t.Fatalf("requests %q", g.seen)
+	}
+	none := newEnv(t, "gateway-standalone.yml")
+	if rc := none.ctl("rate-reset"); rc != 1 || !strings.Contains(none.err.String(), "needs HA") {
+		t.Fatalf("a node without HA is refused with a reason: rc %d %q", rc, none.err)
 	}
 }

@@ -38,7 +38,7 @@ func Spec() *cli.Spec {
 				Flags: []*cli.Flag{{Names: []string{"--wait"}, Dest: "wait", Kind: cli.Int, Default: "10", Help: "seconds to wait for the state change"}}, Run: runFailover},
 			{Name: "takeback", Help: "shared WAN port: make the primary the active node now (--reset: arm automatic takeback again)",
 				Flags: []*cli.Flag{{Names: []string{"--reset"}, Dest: "reset", Kind: cli.Bool, Help: "clear the takeback counter instead (after the flap limit stopped it)"}}, Run: runTakeback},
-			{Name: "rate-reset", Help: "shared WAN port: clear the role-change limiter (R-HA-30) after it stopped automatic takeback", Run: runRateReset},
+			{Name: "rate-reset", Help: "clear the role-change limiter (R-HA-30, every HA node) after it stopped automatic takeback", Run: runRateReset},
 			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
 				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
 			pairSpec(),
@@ -700,8 +700,8 @@ func runRateReset(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
-	if m.Ha == nil || m.Ha.Shared == nil {
-		return c.Failf("rate-reset needs ha.wan.shared (the guard holds the role-change limiter)")
+	if m.Ha == nil { // Q-HA-29: every HA node, a VIP pair included: its guard holds the limiter too (R-HA-30, R-HA-33)
+		return c.Failf("rate-reset needs HA: this node has no ha: section (the guard holds the role-change limiter)")
 	}
 	ans, err := GuardCall(c, map[string]any{"cmd": "ratelimit", "reset": true})
 	if err != nil {

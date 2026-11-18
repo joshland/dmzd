@@ -1,9 +1,9 @@
 ---
 id: Q-HA-29
 title: "Does `dmzctl ha rate-reset` work on a VIP pair (no ha.wan.shared)?"
-status: open
+status: decided
 raised: 2026-11-17
-decided:
+decided: 2026-11-17
 decider: owner
 blocks: [R-HA-30]
 spec: [cli.md, ha.md]
@@ -31,8 +31,11 @@ A: the limiter and its alarm are the same on both pair shapes, so the operator's
 
 ## Decision
 
-Not decided.
+Owner (2026-11-17), verbatim: "q-ha-29: yes"
+
+Taken as the recommended option **A**: `dmzctl ha rate-reset` works on every HA node whose guard runs, a VIP pair included; the doctor's advice is true again. Option C (an apply's own keepalived restart not counting as role changes) is not decided here and stays a separate question.
 
 ## Actions
 
-- [ ] Whichever option is chosen: cli.md, the doctor text or the command, and a test naming R-HA-30.
+- [x] cli.md, the command (the refusal now needs only `ha:`), and `TestRateReset_QHA29_WorksOnAVIPPair` (1.40.28).
+- [ ] Rig proof: phase S `S.flapstorm.rate-reset` on a VIP pair (it returned rc=1 in run 528).

@@ -284,7 +284,7 @@ apply --tags dns` (the two nodes do not sync overrides at run time)`. Summaries:
   and the peer (it may be down or at lower priority)` (exit 1); always `maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again`.
 - `ha takeback [--reset]`: needs `ha.wan.shared` (`takeback needs ha.wan.shared (an HA pair with one shared WAN port)`); one guard request (R-CLI-36);
   prints the answer's `message`; exit 0 when `ok`, else 1.
-- `ha rate-reset`: needs `ha.wan.shared`; one guard request `{"cmd": "ratelimit", "reset": true}` that clears the role-change limiter (R-HA-30); prints the
+- `ha rate-reset`: works on **every HA node**, a VIP pair included (Q-HA-29, option A; before 1.40.28 it needed `ha.wan.shared` and a VIP pair could only wait out the 30 minute cool-down); without HA it fails with `rate-reset needs HA: this node has no ha: section`, with a guard that is not running it says so; one guard request `{"cmd": "ratelimit", "reset": true}` that clears the role-change limiter (R-HA-30); prints the
   answer's `message`; exit 0 when `ok`, else 1. `ha status` (shared block) prints, from the guard's `damping` object, one `path` line per observed path with
   raw and damped state, penalty, drops, `FLAPPING ... s to reuse` or `in hold-up`, a `fail-safe` line, the `role rate` line and one `ALARM` line per alarm (R-HA-25).
 - Without HA, `maintenance` and `failover` are `HA is not configured on this node`.
