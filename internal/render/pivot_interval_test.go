@@ -21,6 +21,11 @@ import (
 //
 // ticket is who holds the newest ticket (R-HA-25 rule 8, the superseded() check): "" or "self" for this call, "other" for a newer call.
 func paceHarness(t *testing.T, script, last, now, state, cur string, ticket ...string) (out string) {
+	return paceHarnessDir(t, script, last, now, state, cur, "", ticket...)
+}
+
+// paceHarnessDir is paceHarness with the direction ("active" or "standby") of the previous pivot, as its record (the `dir=` line of the PIVOT file) says it.
+func paceHarnessDir(t *testing.T, script, last, now, state, cur, lastDir string, ticket ...string) (out string) {
 	t.Helper()
 	pick := func(re string) string {
 		m := regexp.MustCompile(re).FindString(script)
@@ -33,6 +38,7 @@ func paceHarness(t *testing.T, script, last, now, state, cur string, ticket ...s
 	lastDef := pick(`(?m)^LAST=.*$`)
 	fn := pick(`(?s)\nsuperseded\(\) \{.*?\n\}\n`) + pick(`(?s)\npace\(\) \{.*?\n\}\n`)
 	latestDef := pick(`(?m)^LATEST=.*$`)
+	pivotDef := pick(`(?m)^PIVOT=.*$`)
 	setTicket := "echo $$ > $LATEST\n"
 	if len(ticket) > 0 && ticket[0] == "other" {
 		setTicket = "echo 1 > $LATEST\n"
@@ -44,8 +50,11 @@ func paceHarness(t *testing.T, script, last, now, state, cur string, ticket ...s
 	if cur != "" {
 		_ = os.WriteFile(filepath.Join(dir, "ha.state"), []byte(cur+"\n"), 0o644)
 	}
+	if lastDir != "" {
+		_ = os.WriteFile(filepath.Join(dir, "ha.pivot"), []byte("dir="+lastDir+"\nnotify=1\nack=-\n"), 0o644)
+	}
 	// the script names /run/dmz and the state file by their real paths: the harness points both into dir
-	body := strings.NewReplacer("/run/dmz", dir).Replace("RUN=/run/dmz\n" + min + "\n" + lastDef + "\n" + latestDef + "\nSTATE=" + state + "\n" + setTicket +
+	body := strings.NewReplacer("/run/dmz", dir).Replace("RUN=/run/dmz\n" + min + "\n" + lastDef + "\n" + latestDef + "\n" + pivotDef + "\nSTATE=" + state + "\n" + setTicket +
 		"now() { echo " + now + "; }\nlog() { echo \"LOG $*\"; }\nsleep() { echo \"SLEEP $1\"; }\n" + fn + "\npace\necho \"STATE=$STATE\"\n")
 	cmd := exec.Command("sh", "-c", body)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
@@ -159,6 +168,36 @@ func TestPivot_RHA25_Rule8_OnlyTheNewestCallActs(t *testing.T) {
 			}
 			if !c.acts && !strings.Contains(out, "superseded") {
 				t.Errorf("a call that leaves the pivot says so in the journal:\n%s", out)
+			}
+		})
+	}
+}
+
+// R-HA-25 rule 8, rig run 574 (S, the hard failover of the shared-WAN pair, 12.5 s): the standby that takes over from a dead peer first runs a standby pivot (FAULT,
+// BACKUP: no WAN to change, the interface is already gone) and then the MASTER pivot, which waited 3.5 s for the interval to pass. A pivot to MASTER after a standby pivot
+// has nothing to protect: the WAN was not up, so the ISP cannot see a flap. It waits for nothing; every other pair of pivots still waits.
+func TestPivot_RHA25_Rule8_ActiveAfterAStandbyPivotDoesNotWait(t *testing.T) {
+	p := renderExample(t, "gateway-ha-shared-wan")
+	script, ok := fileText(p, "/usr/lib/dmz/ha/wan.sh")
+	if !ok {
+		t.Fatal("no wan.sh")
+	}
+	for _, c := range []struct {
+		name, lastDir, state, cur, want, not, ticket string
+	}{
+		{name: "MASTER after a standby pivot waits for nothing", lastDir: "standby", state: "MASTER", cur: "MASTER", want: "STATE=MASTER", not: "SLEEP"},
+		{name: "and says why", lastDir: "standby", state: "MASTER", cur: "MASTER", want: "LOG pivot rate limit skipped"},
+		{name: "MASTER after an active pivot still waits (a flap on the WAN)", lastDir: "active", state: "MASTER", cur: "MASTER", want: "SLEEP 3.00"},
+		{name: "BACKUP after a standby pivot still waits", lastDir: "standby", state: "BACKUP", cur: "BACKUP", want: "SLEEP 3.00"},
+		{name: "BACKUP after an active pivot still waits", lastDir: "active", state: "BACKUP", cur: "BACKUP", want: "SLEEP 3.00"},
+		{name: "no record of the last pivot keeps the old behaviour", lastDir: "", state: "MASTER", cur: "MASTER", want: "SLEEP 3.00"},
+		{name: "a MASTER call that finds BACKUP in the state file does not wait and acts on BACKUP", lastDir: "standby", state: "MASTER", cur: "BACKUP", want: "STATE=BACKUP", not: "SLEEP"},
+		{name: "a MASTER call that is no longer the newest call leaves the pivot to the newer one", lastDir: "standby", state: "MASTER", cur: "MASTER", want: "superseded", ticket: "other"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := paceHarnessDir(t, script, "998", "1000", c.state, c.cur, c.lastDir, c.ticket)
+			if !strings.Contains(out, c.want) || (c.not != "" && strings.Contains(out, c.not)) {
+				t.Errorf("want %q (not %q), got:\n%s", c.want, c.not, out)
 			}
 		})
 	}

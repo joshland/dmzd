@@ -49,10 +49,16 @@ superseded() {
 pace() {
     [ "$MIN" -gt 0 ] 2>/dev/null || return 0
     [ -r $LAST ] || return 0
-    wait=$(awk -v l="$(cat $LAST)" -v m="$MIN" -v n="$(now)" 'BEGIN { d = l + m - n; if (d < 0) d = 0; if (d > m) d = m; printf "%.2f", d }')
-    [ "$wait" != 0.00 ] || return 0
-    log "pivot rate limit: the last pivot ended less than ${MIN}s ago, waiting ${wait}s and acting on the state then"
-    sleep "$wait"
+    # a pivot to MASTER after a standby pivot has no WAN flap to protect (the interface was already gone: the ISP saw nothing): no wait (rig run 574, 3.5 s of a 12.5 s failover);
+    # it still acts on the keepalived state of this moment, as after a wait
+    if [ "$STATE" = MASTER ] && [ "$(sed -n 's/^dir=//p' $PIVOT 2>/dev/null | head -n 1)" = standby ]; then
+        log "pivot rate limit skipped: the last pivot was a standby pivot, the WAN was not up"
+    else
+        wait=$(awk -v l="$(cat $LAST)" -v m="$MIN" -v n="$(now)" 'BEGIN { d = l + m - n; if (d < 0) d = 0; if (d > m) d = m; printf "%.2f", d }')
+        [ "$wait" != 0.00 ] || return 0
+        log "pivot rate limit: the last pivot ended less than ${MIN}s ago, waiting ${wait}s and acting on the state then"
+        sleep "$wait"
+    fi
     if superseded; then log "pivot $STATE superseded by a newer call during the rate-limit wait"; exit 0; fi
     case "$STATE" in
     MASTER|BACKUP|FAULT)
