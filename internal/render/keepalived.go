@@ -249,7 +249,11 @@ func kaNotifyScript(m *model.Model) string {
 		vpn += fmt.Sprintf("systemctl --no-block reload dmz-vpn@%s.service 2>/dev/null || logger -t dmz-ha \"cannot reload dmz-vpn@%s\"\n", ns, ns)
 	}
 	if m.Ha.Shared != nil {
-		wan = fmt.Sprintf("[ -x %s ] && %s \"$STATE\"     # the WAN pivot first: it is what the outage is measured on\n", kaWanSh, kaWanSh)
+		if gate != "" { // R-RTG-8: off MASTER the pivot can wait out its rate limit and systemd kills this script once keepalived has stopped (rig SA run 585): the gate goes first there
+			wan = fmt.Sprintf("if [ \"$STATE\" != MASTER ]; then %s; fi     # the role file must follow a STOP before the slow pivot (it may be killed)\n", strings.TrimSuffix(gate, "\n"))
+			gate = "if [ \"$STATE\" = MASTER ]; then " + strings.TrimSuffix(gate, "\n") + "; fi\n"
+		}
+		wan += fmt.Sprintf("[ -x %s ] && %s \"$STATE\"     # the WAN pivot first: it is what the outage is measured on\n", kaWanSh, kaWanSh)
 	}
 	if m.Wan.Shaping != nil { // R-HA-40: only the active node shapes the WAN; the standby's qdiscs and IFB device go
 		wan += fmt.Sprintf("if [ -x %s ]; then %s role \"$STATE\" || logger -t dmz-ha \"WAN shaping: role change failed\"; fi\n", paths.ShapingScript, paths.ShapingScript)

@@ -379,8 +379,13 @@ def d_failback(ctx):
     if ctx.node == "hosta":
         W.kv_get(ctx, "h.fb.on", 120)
         L.sh("systemctl start keepalived")
+        if rigprofile.PROFILE == "sa":        # shared-ha does not preempt (R-HA-25): hosta comes back as BACKUP and the owner's takeback command moves the WAN
+            B.wait_state(ctx.dut, "BACKUP", 60)
+            time.sleep(5)
+            rc, out = ctx.dut.dmzctl(["ha", "takeback"])
+            print(f"dmzctl ha takeback: rc={rc} {out[-200:]}", flush=True)
         st = B.wait_state(ctx.dut, "MASTER", 90)
-        t.rec("H4.master", "PASS" if st == "MASTER" else "FAIL", f"hosta is {st} again (preempt)")
+        t.rec("H4.master", "PASS" if st == "MASTER" else "FAIL", f"hosta is {st} again ({'takeback' if rigprofile.PROFILE == 'sa' else 'preempt'})")
         W.kv_put(ctx, "h.master.a", "1")
         ok, secs = wait_until(lambda: role_standby(open(ROLE_FILE).read()) is False, 30)
         t.rec("H4.role-file", "PASS" if ok else "FAIL", f"hosta's role file says DMZ_STANDBY=false {secs:.0f} s after it preempted")
