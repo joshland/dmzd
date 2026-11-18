@@ -13,7 +13,8 @@ A rig run is dispatched with `phases: <letters>`, for example `phases: H K; he: 
 | **E** | **Reboot comes back configured** | rig 1 (hostb) | a firewall comes back from a reboot with its config (reboots a node) | ~15 min |
 | **F** | **Planned failover under load** | all rigs (the mesh) | both HA pairs fail over by command while six iperf3 flows run | ~25 min (with G) |
 | **G** | **Violent failover under load** | all rigs | the same, but `kill -9` of dmzd, then a forced reboot of the master | (with F) |
-| **H** | **BGP on the HA pair** | rig 1 | both nodes speak BGP, the standby's path is longer, the role swap moves traffic, no session reset | ~13 min |
+| **H** | **BGP on the HA pair** | rig 1 and SA (the shared-WAN pair, 1.40.30) | both nodes speak BGP, the standby's path is longer, the role swap moves traffic, no session reset | ~13 min |
+| **O** | **Four BGP peers in a routing zone** | rig 1 | the owner's OPNsense shape: four peers, a per-peer import filter (a leaked network is refused), the standby's path longer on every peer, a role change resets no session. Written 1.40.30, first run pending | ~15 min |
 | **J** | **webbs setup console** | rig 1 | two machines pair over IPv6, wrong codes, lock-out, the saved config validates | ~5 min |
 | **K** | **DHCP and DNS storm** | rig 1 and SA | thousands of leases and queries at once: loss, latency, memory, reloads | ~40 min |
 | **L** | **Link-local HA** | rig SA | the pair's signed heartbeat over IPv6 link-local | with W ~50 min |

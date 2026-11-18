@@ -21,6 +21,7 @@ PHASES = [("A", ["hosta", "hostc", "cli1", "cli2", "cliw"], 210),
           ("N", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 150),
           ("K", ["hosta", "hostb", "cli1", "cliw"], 60),
           ("H", ["hosta", "hostb", "cli1", "cliw"], 200),      # internal BGP on the vip-ha pair (suite_h.py, Q-RTG-1 H2); before R and Z, which end with reboots
+          ("O", ["hosta", "hostb", "cli1", "cliw"], 200),      # four BGP peers in a routing zone on the vip-ha pair (suite_o.py; the owner's OPNsense pivot)
           ("J", ["hosta", "hostb", "cliw"], 90),               # dmzd-webbs on two machines: pairing, the paired save (suite_j.py)
           ("R", ["hosta", "hostb", "cli1", "cliw"], 150),      # boot and fallback timing, NO reboot (suite_r.py; docs/TESTING.md "Boot and fallback timing")
           ("Z", ["hosta", "hostb", "cli1", "cliw"], 90)]       # cold boots: REBOOTS hostb (B1), then hosta (B2); the boot chain below; announce first (stage 4b)
