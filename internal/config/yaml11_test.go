@@ -200,7 +200,9 @@ func TestParse_RCFG47_AliasBombIsRefusedUnderTheBudget(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "document too large after expanding aliases") {
 		t.Fatalf("the bomb was not refused: %v", err)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	// the bomb is 10^10 nodes unbudgeted (hours); the refusal must stop at the budget. The wall bound is generous because CI runs four jobs on four CPUs under -race (run 576: 5.4 s
+	// against the old 5 s); it is still orders of magnitude below the unbudgeted expansion.
+	if d := time.Since(start); d > 30*time.Second {
 		t.Errorf("the refusal took %v", d)
 	}
 	// the memory bound is the budget itself: the constructor stops at MaxNodes visits, one small value each
