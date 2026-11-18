@@ -187,6 +187,11 @@ func resolve(cfg dict) *Model {
 	var ha *Ha
 	if h, ok := get(cfg, "ha").(dict); ok && truthy(get(h, "enabled")) {
 		ha = resolveHA(h, wan, lan)
+		for _, z := range lans[1:] { // R-HA-19: the clients of a zone after the first use its first VIP as router and DNS server
+			if v := ha.VipZones[z.Name]; len(v) > 0 {
+				z.Vip = &v[0]
+			}
+		}
 	}
 
 	var bird *Bird
@@ -376,6 +381,13 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 		Role: str(get(h, "role")), Link: l, Peer: ip4(get(h, "peer")),
 		VipLan: iface4(get(vip, "lan")), VipSecondary: ifaces4(items(vip, "secondary")),
 		Vrid: i64(getd(h, "vrid", int64(10))), SecretFile: str(get(h, "auth_pass_file")), Preempt: truthy(getd(h, "preempt", true)),
+	}
+	ha.VipZones = map[string][]Iface{}
+	if zm, ok := get(vip, "zones").(dict); ok { // R-CFG-54
+		for _, k := range zm.Keys() {
+			name, _ := k.(string)
+			ha.VipZones[name] = ifaces4(items(zm, name))
+		}
 	}
 	if has(h, "peer_lan") {
 		ha.PeerLanAddr = ip4(get(h, "peer_lan"))

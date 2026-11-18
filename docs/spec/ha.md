@@ -21,7 +21,7 @@ the user, the same on both nodes), `auth_pass_file` (required, R-HA-8), `preempt
 11.1 (R-SW-1).
 
 **R-HA-2** (built; TestHA_RHA1_RHA2_Refused) The following are refused with HA (texts in [validation.md](validation.md)):
-- **several LAN zones**: `ha: several LAN zones with HA are not supported yet (ha.vip.lan is one address)`;
+- **several LAN zones without a VIP for each zone after the first** (`ha.vip.zones`, R-HA-19): `ha: several LAN zones with HA are not supported yet (ha.vip.lan is one address)`;
 - a DHCP WAN without a shared WAN: `wan.address: HA needs a static WAN address (or wan.mode 'bird'; or ha.wan.shared: true for one shared DHCP address, SPEC 9.9)`;
 - `performance.flowtable: true` (offloaded flows are not kept in sync by conntrackd);
 - `ha.vip.wan` with `wan.mode: bird` (each node keeps its own WAN address; [bird.md](bird.md) R-BGP-9).
@@ -178,7 +178,7 @@ do: peer unreachable, certificate not the pinned one, token refused, the peer ha
 **switch sync off** on a node (`dmzctl ha sync off --reason ...`, state in `/var/lib/dmz/ha-sync-hold.json`, `on` to resume): while it is off nothing is pushed to the node (the peer's plan and apply are refused with HTTP 409 and a message naming the switch), the node pushes nothing and pulls no keys, and a
 difference is shown as intended, with who, when and why, never raised.
 
-**R-HA-19** (not built) HA with several LAN zones is refused (`ha: several LAN zones with HA are not supported yet (ha.vip.lan is one address)`, R-HA-2).
+**R-HA-19** (built, gap; TestHAZones_RHA19_KeepalivedCarriesEveryZonesVIPs, TestHAZones_RHA19_ClientsOfAZoneGetItsVIP, TestHAZones_RHA19_BGPNextHopIsTheNeighborsZoneVIP, TestHAZones_RHA19_ConntrackdIgnoresEveryZonesLocalAddresses, TestHAZones_RVAL393_TheGoldenRefusalStays; Q-HA-30, owner 2026-11-17: "multiple VIPs in every zone should be allowed") HA with several LAN zones: every zone after the first names the VIPs it has in **`ha.vip.zones`** (zone name to a list of CIDR4, R-CFG-54, R-VAL-444); `ha.vip.lan` and `ha.vip.secondary` stay the first zone's. All the VIPs of all the zones are in the one VRRP instance, so they move together (one sync group is the one instance), each on its zone's own interface; keepalived tracks every zone's interface, so a zone whose NIC fails demotes the node. The address a zone hands its clients as router and DNS server (`service_ip`, R-CFG-36) is its first VIP, a BGP neighbor under HA is given the VIP of its own zone as next hop (R-RTG-8), and conntrackd ignores every zone's own and shared addresses. HA with several zones and no `ha.vip.zones` entry for some zone after the first is still refused with the text of R-VAL-393. **Gap (step one of Q-HA-30):** DHCP, DNS and the time service in a zone after the first under HA (Kea HA per zone), NAT per zone pair (Q-FW-13) and the rig proof (a second zone with four BGP peers on a VIP pair) are not built.
 
 ## 10.9 What dmzd adds
 

@@ -70,6 +70,26 @@ One MAC and one DHCP address for the pair (`formula:docs/spec/11-shared-wan.md`)
 the guard's channel needs a key file (`ha.sync_key_file`, root-only 0600, **the same content on both nodes, at least 32 bytes, a different file than the secret**). `bootstrap` creates it on the primary and `--join`
 copies it. `dmzctl ha status` also shows the guard. A 6in4 tunnel on a shared WAN is schema v2 only.
 
+## Several zones on a static-VIP pair (`ha.vip.zones`, R-HA-19)
+
+A pair may have more than one LAN zone (a routing DMZ next to the LAN, say). The first zone keeps `ha.vip.lan` (and `ha.vip.secondary`); every zone after the first lists its VIPs in `ha.vip.zones`, by zone name (schema 2):
+
+    schema_version: 2
+    lan:
+      - {match: {mac: "52:54:00:00:00:02"}, address: 10.10.0.2/24}          # the first zone, lan0
+      - {match: {mac: "52:54:00:00:00:05"}, name: dmz, address: 10.11.0.2/24}
+    ha:
+      vip:
+        lan: 10.10.0.254/24
+        wan: 203.0.113.10/24
+        zones:
+          dmz: [10.11.0.254/24, 10.11.0.253/24]                              # several VIPs are allowed
+
+- Every VIP of every zone is in the **one** VRRP instance, each on its own zone's interface, so they all move together; keepalived also tracks every zone's interface, so a zone whose NIC fails demotes the node.
+- The clients of a zone are given its first VIP as router and DNS server. A BGP neighbor in a zone is given that zone's VIP as the next hop.
+- A zone after the first with no entry in `ha.vip.zones` is refused with the old message (`several LAN zones with HA are not supported yet`).
+- **Not built yet** (Q-HA-30, step one): DHCP failover and DNS for the zones after the first, NAT per zone pair (Q-FW-13) and the rig proof (a second zone with four BGP peers on a VIP pair).
+
 ## Upgrading a pair
 
 R-HA-31, Q-HA-19. The two nodes may run different dmzd versions while you upgrade, as long as their **pair protocol versions** are the same or one apart (`dmzctl ha status` and `GET /v1/ha/pair-facts` show `pair_protocol` and `dmzd_version`). Outside that window sync is refused with "pair protocol skew" (AL-HA-16, doctor `ha.version`); upgrade the older node first. While the builds differ the drift alarm (AL-HA-15) is held back, and the doctor says so. Order:

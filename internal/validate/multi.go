@@ -36,7 +36,7 @@ func validateMulti(cfg dict, lans []any) []string {
 		add("lan: zone names must be unique (" + strings.Join(zones, ", ") + ")")
 	}
 	ha, _ := get(cfg, "ha").(dict)
-	if ha != nil && truthy(get(ha, "enabled")) && len(lans) > 1 {
+	if ha != nil && truthy(get(ha, "enabled")) && len(lans) > 1 && !haZonesCover(cfg, zones) { // R-VAL-393: each zone after the first needs its VIPs in ha.vip.zones (R-HA-19)
 		add("ha: several LAN zones with HA are not supported yet (ha.vip.lan is one address)")
 	}
 	bird := false

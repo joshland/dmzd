@@ -29,7 +29,7 @@ var keySets = map[string][]string{
 	"ha.wan":                 {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
 	"ha.takeback":            {"mode", "delay", "window", "max", "period"},
 	"ha.interface":           {"match", "link", "name", "address"},
-	"ha.vip":                 {"wan", "lan", "lan6", "secondary"},
+	"ha.vip":                 {"wan", "lan", "lan6", "secondary", "zones"},
 	"monitor":                {"nflog_group", "detail", "nflog_rate"},
 	"performance":            {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
 	"bird":                   {"router_id", "config_file", "local_asn"},
@@ -73,14 +73,14 @@ func Validate(doc any) (errs []string) {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
 			errs = append(errs, checkDoctor(cfg)...)
-			errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), checkRemoteNetworks(cfg)...)
+			errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), append(checkRemoteNetworks(cfg), checkHAZones(cfg)...)...)
 			return append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
 	errs = append(errs, checkDoctor(cfg)...)
-	errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), checkRemoteNetworks(cfg)...)
+	errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), append(checkRemoteNetworks(cfg), checkHAZones(cfg)...)...)
 	errs = append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 	if len(errs) == 0 {
 		errs = append(errs, r.checkHASchema()...)

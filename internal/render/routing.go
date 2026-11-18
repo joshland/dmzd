@@ -4,6 +4,7 @@ package render
 
 import (
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -176,6 +177,24 @@ func birdRoutingConf(m *model.Model) string {
 		out = append(out, "}")
 	}
 	return strings.Join(out, "\n") + "\n"
+}
+
+// routingVIPFor is the service address (the VIP) of the zone that holds addr under HA, else the first zone's (R-HA-19: a neighbor in another zone is given the
+// VIP of its own zone as next hop).
+func routingVIPFor(m *model.Model, addr netip.Addr) string {
+	if m.Ha != nil && addr.IsValid() {
+		for _, z := range m.Lans {
+			if z.Vip == nil {
+				continue
+			}
+			for _, n := range z.Networks() {
+				if n.Contains(addr) {
+					return z.Vip.Addr.String()
+				}
+			}
+		}
+	}
+	return routingVIP(m)
 }
 
 // routingVIP is the first zone's service address under HA, "" without it (the target of `next_hop: vip`).

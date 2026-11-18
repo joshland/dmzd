@@ -73,14 +73,26 @@ func kaVips(m *model.Model) []kaVip {
 			}
 			return false
 		}
-		var lanNets []string
-		for _, n := range m.Lan0().Networks() {
-			lanNets = append(lanNets, n.String())
+		placed := false
+		for _, z := range m.Lans { // R-HA-19: a secondary VIP may be in any zone's network
+			var zoneNets []string
+			for _, n := range z.Networks() {
+				zoneNets = append(zoneNets, n.String())
+			}
+			if in(zoneNets) {
+				out = append(out, kaVip{v.String(), z.Name})
+				placed = true
+				break
+			}
 		}
-		if in(lanNets) {
-			out = append(out, kaVip{v.String(), m.Lan0().Name})
-		} else if in(wanNets) {
+		if !placed && in(wanNets) {
 			out = append(out, kaVip{v.String(), m.Wan.Name})
+		}
+	}
+	// R-HA-19 (Q-HA-30): the VIPs of the zones after the first, in the order of the zones and as written; they are in the same instance, so they move together
+	for _, z := range m.Lans[1:] {
+		for _, v := range ha.VipZones[z.Name] {
+			out = append(out, kaVip{v.String(), z.Name})
 		}
 	}
 	return out
@@ -175,8 +187,11 @@ func kaConfText(m *model.Model) string {
 	add("    }",
 		"    track_interface {",
 		"        "+m.Lan0().Name,
-		"        "+second,
-		"    }")
+		"        "+second)
+	for _, z := range m.Lans[1:] { // R-HA-19: a zone whose NIC fails demotes the node
+		add("        " + z.Name)
+	}
+	add("    }")
 	if trackScript {
 		add("    track_script {", "        dmz_wan_check", "    }")
 	}

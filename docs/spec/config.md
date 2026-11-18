@@ -251,7 +251,7 @@ An empty `ha: {}` or `ha.enabled` false means standalone; then only the `ha` key
 | `role` | enum | `primary` `secondary`; required | 10 | |
 | `interface` | mapping | required | 10 | keys `match`, `link`, `name` (IFNAME, default `ha0`, not with `link`), `address` (CIDR4, prefix /30 or larger, required) |
 | `peer` | string | IP4 in the HA network, not this node's; required | 10 | |
-| `vip` | mapping | `lan` required | 10 | keys below |
+| `vip` | mapping | `lan` required | 10 | keys below; `zones` (R-CFG-54): the VIPs of the zones after the first |
 | `vrid` | integer | 1-255; default 10 | 10, 11 | |
 | `auth_pass_file` | string | non-empty; required; a file directly in `/etc/dmz/ha/` (R-SEC-41) | 10 | path of the VRRP password file (`/etc/dmz/ha/vrrp.secret`) |
 | `preempt` | boolean | default true | 10 | |
@@ -533,3 +533,6 @@ The schema 2 keys (sections `admin`, `ipv6_pd`, `sysctl`, `routes`, `routing`, `
 **R-CFG-52** (built; TestRelay_RVAL442_Section, TestRelay_RDHCP10_KeaSubnets, TestRelay_RDHCP10_Golden; Q-DHCP-2) `lan[].dhcp.relay_subnets` (schema 2 only) is a non-empty list of mappings, one per remote subnet whose clients reach Kea through a DHCP relay on the zone's network. Keys: `subnet` (required: a canonical IPv4 network, /8 to /30), `range` (required: `"<IP4> - <IP4>"` inside the subnet, R-CFG-31), `via` (required: the relay's address on the zone's network, the next hop of the route back, R-DHCP-11), `gateway` (IP4 inside the subnet and outside the range; the router handed to the clients, option 3; default: the subnet's first address, so a relay at `x.x.x.1` is the default), `options` (mapping: `dns_servers` and `ntp_servers`, non-empty lists of IP4, and `domain`, a name; each replaces the zone's own value of option 6, 42 and 15 for this subnet). There is no `lease_time`, no `reservations` and no per-subnet `enabled`: a relay subnet has its zone's lease time and is served exactly when its zone is (R-DHCP-1). The whole key is documented in `internal/config/schema_v2.json` (generated, R-CFG-49).
 
 **R-CFG-53** (built; TestRemoteNetworks_RVAL443_Section, TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed; Q-FW-13) `lan[].remote_networks` (schema 2 only) is a non-empty list of canonical IPv4 networks (R-VAL-443): the networks behind a router on the zone, declared and never learned. They are client networks of the zone (R-NAT-7): translated to the WAN, served by the resolver and the time service, legal sources on the zone, and named by a port forward or a SNAT.
+
+**R-CFG-54** (built; TestHAZones_RCFG54_ParsedIntoTheModel; Q-HA-30) `ha.vip.zones` (schema 2): a mapping from the name of a LAN zone after the first to a non-empty list of CIDR4, each the VIP of that zone's network (R-VAL-444). Model: `ha.vip_zones`, zone name to the list of interfaces (address and network), in the order written. Absent: `{}`.
+

@@ -50,7 +50,7 @@ const birdRole = "/etc/bird/dmz-role.conf"
 
 // birdBGPHAPrelude is what every BGP export does first under HA (R-RTG-8): prepend the local AS while this node is the standby, so the core prefers the
 // MASTER's path, and announce the VIP as the next hop. Empty without HA.
-func birdBGPHAPrelude(m *model.Model) []string {
+func birdBGPHAPrelude(m *model.Model, n model.BGPNeighbor) []string {
 	if m.Ha == nil || m.Routing == nil || m.Routing.BGP == nil {
 		return nil
 	}
@@ -62,7 +62,7 @@ func birdBGPHAPrelude(m *model.Model) []string {
 		}
 		out = append(out, "    }")
 	}
-	if vip := routingVIP(m); vip != "" {
+	if vip := routingVIPFor(m, n.Address); vip != "" { // R-HA-19: the VIP of the neighbor's own zone
 		out = append(out, "    bgp_next_hop = "+vip+";")
 	}
 	return out
@@ -76,7 +76,7 @@ func birdBGPExport(m *model.Model, n model.BGPNeighbor) []string {
 			if f.Name == n.Export {
 				var out []string
 				for _, rule := range f.Rules {
-					out = append(out, birdRule(rule, routingVIP(m))...)
+					out = append(out, birdRule(rule, routingVIPFor(m, n.Address))...)
 				}
 				v := f.Default
 				if v == "" {
@@ -113,7 +113,7 @@ func birdBGPConf(m *model.Model) []string {
 		if !n.DefaultOrigin {
 			// direct: the channel is on the master table; the export filter is inline (the HA prelude, then the policy)
 			proto = append(proto, "    ipv4 {", "        "+in, "        export filter {")
-			proto = append(proto, indentLines(append(birdBGPHAPrelude(m), birdBGPExport(m, n)...), "        ")...)
+			proto = append(proto, indentLines(append(birdBGPHAPrelude(m, n), birdBGPExport(m, n)...), "        ")...)
 			proto = append(proto, "        };")
 			if n.NextHopSelf && m.Ha == nil { // under HA the next hop is the VIP (R-RTG-8)
 				proto = append(proto, "        next hop self;")
@@ -126,7 +126,7 @@ func birdBGPConf(m *model.Model) []string {
 		// default_originate: a table of its own, the default route in it, and two pipes to the master table (R-RTG-7)
 		tab := "dmzbgp_t_" + id
 		proto = append(proto, "    ipv4 {", "        table "+tab+";", "        "+in)
-		if pre := birdBGPHAPrelude(m); len(pre) > 0 { // under HA: the role prepend and the VIP, then everything in the neighbor's table
+		if pre := birdBGPHAPrelude(m, n); len(pre) > 0 { // under HA: the role prepend and the VIP, then everything in the neighbor's table
 			proto = append(proto, "        export filter {")
 			proto = append(proto, indentLines(pre, "        ")...)
 			proto = append(proto, "            accept;", "        };")

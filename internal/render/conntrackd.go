@@ -36,6 +36,15 @@ func ctConfText(m *model.Model) string {
 	for _, s := range m.Lan0().Secondary {
 		set[s.Addr.String()] = true
 	}
+	for _, z := range m.Lans[1:] { // R-HA-19: the node's own and the shared addresses of every zone after the first
+		set[z.Addr.Addr.String()] = true
+		for _, s := range z.Secondary {
+			set[s.Addr.String()] = true
+		}
+		for _, v := range ha.VipZones[z.Name] {
+			set[v.Addr.String()] = true
+		}
+	}
 	for _, s := range m.Wan.Secondary {
 		set[s.Addr.String()] = true
 	}

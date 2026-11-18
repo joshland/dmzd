@@ -20,7 +20,7 @@ not built are marked "(not built)" in their own files and listed here only by re
 | Several WANs: `wan:` as a list, `wan_policy` (failover, balance, policy), health probes, per-WAN NAT and reply routing | earlier spec | `wan:` is one mapping. Later tier. |
 | Zone selectors on port forwards and VPN egress | earlier spec | a forward goes to the zone that owns its address |
 | `mode: bird` on a second LAN | earlier spec | |
-| HA with several LAN zones | earlier spec | refused by validation (`ha.vip.lan` is one address) |
+| HA with several LAN zones: DHCP/DNS/time in a zone after the first, NAT per zone pair, the rig proof | R-HA-19 (Q-HA-30) | step one built: `ha.vip.zones` and the VIPs in keepalived; the rest not built |
 | Bridge filtering (`bridge.filter`, `br_netfilter`) | earlier spec | the key does not exist; bridged traffic between members of one bridge is not filtered |
 | Bond: member-failure and LACP partner checks on hardware | bare-metal only | bonds are rendered and unit-tested; no hardware test (VMs cannot test LACP) |
 | VRID allocation, one VRRP instance per VIP interface | earlier spec | as built: one instance `DMZ`, a typed `vrid` |

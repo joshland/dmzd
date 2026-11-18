@@ -348,10 +348,12 @@ type Ha struct {
 	VipWan       *Iface     `json:"vip_wan"`
 	VipLan       Iface      `json:"vip_lan"`
 	VipSecondary []Iface    `json:"vip_secondary"`
-	Vrid         int64      `json:"vrid"`
-	SecretFile   string     `json:"secret_file"`
-	Preempt      bool       `json:"preempt"`
-	Shared       *SharedWan `json:"shared"`
+	// VipZones is ha.vip.zones (R-CFG-54, Q-HA-30): the VIPs of the zones after the first, by zone name, in the order written. Empty when absent.
+	VipZones   map[string][]Iface `json:"vip_zones"`
+	Vrid       int64              `json:"vrid"`
+	SecretFile string             `json:"secret_file"`
+	Preempt    bool               `json:"preempt"`
+	Shared     *SharedWan         `json:"shared"`
 	// SyncPort and SyncKeyFile are ha.sync_port and ha.sync_key_file of every pair (Q-HA-18): the guard's channel runs in a VIP pair too.
 	// SyncKeyFile is "" in a VIP pair that has none yet (schema 1, or a schema 2 document before bootstrap names one).
 	SyncPort    int64  `json:"-"`
