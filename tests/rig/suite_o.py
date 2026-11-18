@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Phase O: four BGP peers in a routing zone on the vip-ha pair (rig-suite.yml, `phases: O`), ids `O.<id>`. WRITTEN, FIRST RUN PENDING.
+"""Phase O: four BGP peers in a routing zone on the vip-ha pair (rig-suite.yml, `phases: O`), ids `O.<id>`. PASSED on its first run (run 586, 2026-11-17: 69 pass, 0 fail).
 
 The owner's OPNsense has four BGP peers in a routing DMZ and many remote networks behind them (2026-11-17); no phase had run BGP with more than one neighbor. The pair is
 rigcfg.bgp_ha_multi (one neighbor and one import filter per peer, each accepting only that peer's own far network). cli1 builds four peers (tests/rig/bgpmulti.py: BIRD in
