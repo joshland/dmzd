@@ -504,7 +504,7 @@ func buildFirewall(m *model.Model) string {
 	}
 
 	// sets
-	lines = append(lines, fwSet("lan_nets", m.LanNetworks())...)
+	lines = append(lines, fwSet("lan_nets", m.AllClientNets())...) // R-NAT-7: the zones, their routes and relay subnets, their remote networks
 	lines = append(lines, fwSet("bogons", policy.PrivateNets())...)
 	units := fwUnits(m)
 	for _, t := range m.Tunnels() {
@@ -573,6 +573,7 @@ func buildFirewall(m *model.Model) string {
 				nets = append(nets, r.To)
 			}
 		}
+		nets = append(nets, l.Remote...) // R-NAT-7: so is a remote network of the zone
 		nets = append(nets, netip.MustParsePrefix("0.0.0.0/32"))
 		asp.add(fmt.Sprintf(`iifname "%s" ip saddr != %s counter drop`, l.Name, fwNets(nets)), "spoofed IPv4 source on "+l.Name)
 	}

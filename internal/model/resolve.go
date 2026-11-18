@@ -304,6 +304,9 @@ func resolveLan(l dict, secs func(dict) []Iface) *Lan {
 		lan.ToLocal = strList(get(l, "to_local"))
 	}
 	lan.NtpOff = !truthy(getd(sub(l, "ntp"), "enabled", true))
+	for _, rv := range items(l, "remote_networks") { // R-NAT-7: validated, canonical IPv4 networks
+		lan.Remote = append(lan.Remote, must(netip.ParsePrefix(str(rv))).Masked())
+	}
 	return lan
 }
 

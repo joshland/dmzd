@@ -63,7 +63,7 @@ func timeAllows(m *model.Model) []string {
 			continue
 		}
 		served = true
-		for _, n := range append(l.Networks(), l.RelayNets()...) { // R-DHCP-12
+		for _, n := range m.ClientNets(l) { // R-DHCP-12, R-NAT-7
 			out = append(out, n.String())
 		}
 	}

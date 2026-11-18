@@ -237,6 +237,41 @@ type Lan struct {
 	ToLocal []string `json:"to_local"` // per-zone override of firewall.lan_to_local; nil = the global value
 	// NtpOff is lan.ntp.enabled: false (schema v2, R-TIME-5): chrony does not serve this zone's clients. The default is serving.
 	NtpOff bool `json:"ntp_off,omitempty"`
+	// Remote is lan.remote_networks (schema v2, R-NAT-7, Q-FW-13): networks behind a router on this zone. Declared, never learned.
+	Remote []netip.Prefix `json:"remote_networks,omitempty"`
+}
+
+// ClientNets are the networks whose clients this zone serves (R-NAT-7, R-DHCP-12): its own, the static routes and relay subnets of the zone (m.Routes holds both) and its remote networks.
+// They are the masquerade source set, the resolver's and the time service's clients, and the legal sources on the zone.
+func (m *Model) ClientNets(l *Lan) []netip.Prefix {
+	out := append([]netip.Prefix{}, l.Networks()...)
+	add := func(p netip.Prefix) {
+		if p.Addr().Is4() && !containsPrefix(out, p) {
+			out = append(out, p)
+		}
+	}
+	for _, r := range m.Routes {
+		if r.Zone == l.Zone {
+			add(r.To)
+		}
+	}
+	for _, p := range l.Remote {
+		add(p)
+	}
+	return out
+}
+
+// AllClientNets are the ClientNets of every zone (the `lan_nets` set).
+func (m *Model) AllClientNets() []netip.Prefix {
+	var out []netip.Prefix
+	for _, l := range m.Lans {
+		for _, n := range m.ClientNets(l) {
+			if !containsPrefix(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 // ServesTime reports whether the host serves NTP to this zone's clients (R-TIME-5): a schema 2 document (m.Time set) and not switched off for the zone.

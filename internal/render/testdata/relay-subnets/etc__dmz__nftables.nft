@@ -6,7 +6,7 @@ table inet dmz {
         type ipv4_addr
         flags interval
         auto-merge
-        elements = { 10.20.0.0/24, 10.30.0.0/24 }
+        elements = { 10.20.0.0/24, 10.200.1.0/24, 10.200.2.0/24, 10.201.0.0/22, 10.30.0.0/24, 10.210.5.0/24 }
     }
     set bogons {
         type ipv4_addr

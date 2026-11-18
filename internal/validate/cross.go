@@ -479,7 +479,7 @@ func (r *run) checkFirewall() {
 		to, toOK := chk(r, p+".to", parseIP4(getd(f, "to", "")))
 		if toOK && r.lanAddr != nil {
 			in := false
-			for _, n := range append(append([]netip.Prefix{}, r.lanNets...), routeNets(r.cfg)...) { // R-RT-3: a route's destination too
+			for _, n := range append(append([]netip.Prefix{}, r.lanNets...), behindNets(r.cfg)...) { // R-RT-3, R-NAT-7: a route's destination, a remote network or a relay subnet too
 				if inNet(n, to) {
 					in = true
 				}
@@ -553,7 +553,7 @@ func (r *run) checkFirewall() {
 		for _, src := range srcs {
 			if r.lanAddr != nil {
 				in := false
-				for _, n := range r.lanNets {
+				for _, n := range append(append([]netip.Prefix{}, r.lanNets...), behindNets(r.cfg)...) { // R-NAT-7: SNAT for any address or subnet behind the zone's routers too (Q-FW-13)
 					if subnetOf(src, n) {
 						in = true
 					}

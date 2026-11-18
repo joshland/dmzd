@@ -52,3 +52,32 @@ Both nodes speak BGP all the time (Q-RTG-1, H2). The standby's routes carry an A
 2. `dmzctl doctor`: AL-RTG-2 says the firewall does not admit it (run `dmzctl apply`).
 3. The neighbor's AS and address, the `source`, and that the neighbor's own firewall admits tcp 179 from this node.
 4. `journalctl -u bird`; a protocol in state `Idle` after a wrong AS is expected.
+
+## Networks behind the router: `remote_networks` (R-NAT-7)
+
+A common site is `[public]-[private1 + bgp]-[bgp-router]-[private2]`: the firewall (or HA pair) has the WAN and one LAN zone (private1, where the BGP router sits), and most clients live on
+networks behind that router (private2, a branch reached over a WireGuard site-to-site link, whose routes the router learns). The firewall learns those networks over BGP, but NAT, the resolver
+and the time service are decided when the configuration is rendered, so the networks are declared on the zone:
+
+```yaml
+schema_version: 2
+lan:
+  address: 10.10.0.1/24            # private1: the DMZ with the router at 10.10.0.9
+  remote_networks: [10.40.0.0/16, 10.50.1.0/24]    # private2 and the branch, behind the router
+  dhcp:
+    enabled: true
+    range: 10.10.0.100 - 10.10.0.199
+    relay_subnets:                  # clients whose DHCP the router relays
+      - {subnet: 10.60.1.0/24, range: 10.60.1.10 - 10.60.1.250, via: 10.10.0.9}
+routing:
+  bgp: {enabled: true, asn: 65001, neighbors: [{name: edge, address: 10.10.0.9, asn: 65100, source: lan0, import: bgp-in}]}
+  filters: [{name: bgp-in, rules: [{match: 10.40.0.0/16, action: accept}, {match: 10.50.1.0/24, action: accept}]}]
+firewall:
+  port_forwards:
+    - {proto: tcp, port: 8443, to: 10.40.0.10, to_port: 443}    # a DNAT from the public address to a host on private2
+```
+
+The zone's own networks, the static routes of the zone, the relay subnets and the remote networks are the zone's **client networks**: all of them are translated to the WAN, served by the resolver
+and the time service, and legal sources on the zone; a port forward or a SNAT may name a host or subnet inside them. The list is the policy: a prefix the router announces that is not on it is
+not translated. The filter (`import`) decides what the firewall learns; `remote_networks` decides whom it serves. Keep the two in step.
+

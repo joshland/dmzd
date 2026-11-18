@@ -92,7 +92,7 @@ with these literal rules (the goldens show the layout):
 
 Identical input gives an identical file (no spurious reload).
 
-**R-DNS-7** (built; goldens `gateway-dns`, `gateway-dns-site`) `zones`: one map per client zone, in this order:
+**R-DNS-7** (built; goldens `gateway-dns`, `gateway-dns-site`; TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed for the networks behind a router, R-NAT-7) `zones`: one map per client zone, in this order:
 every LAN zone with `dns.enabled` in file order (`name` = the zone name, `nets` = its IPv4 networks (primary and secondaries, R-NET) as CIDR strings plus its IPv6 prefix when
 `lan[].ipv6` is set, `policy` = `lan[].dns.policy` (`full` default | `local`), `log` = `lan[].dns.query_log` (default false)); then every VPN tunnel that has `dns:` set, in model
 order (`name` = the tunnel name, `nets` = `[<the tunnel's address network>]`, `policy` = `full`, `log` = false). Only the tunnel's own subnet is a client network, not the peers'

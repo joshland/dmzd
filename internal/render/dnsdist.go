@@ -150,7 +150,7 @@ func dnsdistZones(m *model.Model) []luaMap {
 	out := []luaMap{}
 	for _, l := range dnsLans(m) {
 		nets := []string{}
-		for _, n := range append(l.Networks(), l.RelayNets()...) { // R-DHCP-12: relay subnet clients are handed this resolver
+		for _, n := range m.ClientNets(l) { // R-DHCP-12, R-NAT-7: relay subnet clients and the zone's remote networks are handed this resolver
 			nets = append(nets, n.String())
 		}
 		if l.IPv6 != nil {

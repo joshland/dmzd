@@ -23,3 +23,14 @@ func RelaySubnetsSchemaFragment() map[string]any {
 		},
 	}
 }
+
+// RemoteNetworksSchemaFragment is lan[].remote_networks (Q-FW-13, R-NAT-7): networks behind a router on the zone, declared (schema version 2 only).
+func RemoteNetworksSchemaFragment() map[string]any {
+	return map[string]any{
+		"type": "array", "minItems": 1, "maxItems": 256,
+		"description": "Networks behind a router on this zone, learned over BGP or OSPF or held by a router the zone's clients reach (schema 2, R-NAT-7, Q-FW-13). Their clients are served like the zone's own: " +
+			"translated to the WAN (the masquerade source set), allowed to ask the resolver and the time service, legal sources on the zone, and a port forward or a SNAT may name a host or subnet on them. " +
+			"Declared, never learned: the list is the firewall's policy, and a prefix a router announces that is not on it is not translated. Static routes and relay subnets of the zone count the same without being listed here.",
+		"items": map[string]any{"type": "string", "description": "A canonical IPv4 network, /8 to /32, not overlapping any zone, the WAN, the HA addresses, a route, a relay subnet or another remote network."},
+	}
+}

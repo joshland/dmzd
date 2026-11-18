@@ -16,7 +16,7 @@ import (
 var keySets = map[string][]string{
 	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time"},
 	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping"},
-	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp"},
+	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks"},
 	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
 	"wan.ipv6.tunnel":        {"type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update"},
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
@@ -73,14 +73,14 @@ func Validate(doc any) (errs []string) {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
 			errs = append(errs, checkDoctor(cfg)...)
-			errs = append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...)
+			errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), checkRemoteNetworks(cfg)...)
 			return append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
 	errs = append(errs, checkDoctor(cfg)...)
-	errs = append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...)
+	errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), checkRemoteNetworks(cfg)...)
 	errs = append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 	if len(errs) == 0 {
 		errs = append(errs, r.checkHASchema()...)
