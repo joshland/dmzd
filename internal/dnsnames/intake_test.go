@@ -41,7 +41,7 @@ func intakeRun(t *testing.T, n, clients int) float64 {
 					return
 				}
 				ev := Event{Event: "lease4_committed", Hostname: fmt.Sprintf("h%d", i), Address: fmt.Sprintf("10.%d.%d.%d", 1+i/65536, i/256%256, i%256), MAC: "02:00:00:00:00:01", CLTT: r.clk.Now().Unix(), ValidLft: 3600}
-				if err := SendHook(sock, []Event{ev}); err != nil {
+				if _, err := Call(sock, Request{Cmd: "event", Events: []Event{ev}}, 20*time.Second); err != nil { // not SendHook's 2 s: CI runs four jobs on four CPUs and a starved goroutine is not a refusal (run 590: 32 of 20000 timed out)
 					failed.Add(1)
 					first.CompareAndSwap(nil, err.Error())
 				}
