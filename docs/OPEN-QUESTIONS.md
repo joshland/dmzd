@@ -12,6 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
+| 2026-11-18 | [Q-WEB-2](decision/Q-WEB-2.md) | Hand an imported OPNsense config to the webbs provisioning form for review | Not decided. A (recommended: the form opens filled in from the backup, the part it cannot show is carried and merged on save), B (keep import and form apart, download only), C (the form edits the whole file). Owner: "I imagined that we would go to an import screen, and that would return us to the webbs provisioning page for final adjustments / review." |
 
 ## Work lists that are not decisions
 
