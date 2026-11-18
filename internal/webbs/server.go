@@ -136,6 +136,14 @@ func New(opt Options) (*Server, error) {
 // PairError is why pairing is not offered, when pair mode was asked for and could not start (known once Run has started).
 func (s *Server) PairError() error { s.mu.Lock(); defer s.mu.Unlock(); return s.pairErr }
 
+// Recheck asks for an immediate new try of the pairing channel (R-WEB-25), for the console after a fix has been run.
+func (s *Server) Recheck() {
+	select {
+	case s.recheck <- struct{}{}:
+	default:
+	}
+}
+
 // pairRetryEvery is how often a pairing channel that could not start is tried again (R-WEB-25).
 const pairRetryEvery = 3 * time.Second
 

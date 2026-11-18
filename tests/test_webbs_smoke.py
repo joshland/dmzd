@@ -57,7 +57,7 @@ class Smoke(unittest.TestCase):
         buf = []
         threading.Thread(target=lambda: [buf.append(ln) for ln in p.stdout], daemon=True).start()
         t0 = time.time()
-        while time.time() - t0 < 20 and "one-time code" not in "".join(buf):
+        while time.time() - t0 < 20 and "Login code" not in "".join(buf):
             time.sleep(0.2)
         self.addCleanup(p.terminate)
         text = "".join(buf)

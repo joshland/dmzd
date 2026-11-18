@@ -356,6 +356,7 @@ func (p *Pairing) Start(ctx context.Context) ([]string, error) {
 	p.mu.Unlock()
 	var lns []net.Listener
 	var errs []string
+	var diags []*LinkDiag
 	if p.listen != "" {
 		ln, err := net.Listen("tcp", p.listen)
 		if err != nil {
@@ -367,6 +368,10 @@ func (p *Pairing) Start(ctx context.Context) ([]string, error) {
 			a, err := linkLocal(name)
 			if err != nil {
 				errs = append(errs, err.Error())
+				var d *LinkDiag
+				if errors.As(err, &d) {
+					diags = append(diags, d)
+				}
 				continue
 			}
 			ln, err := net.Listen("tcp6", net.JoinHostPort(a+"%"+name, fmt.Sprint(PairPort)))
@@ -386,7 +391,7 @@ func (p *Pairing) Start(ctx context.Context) ([]string, error) {
 		}
 	}
 	if len(lns) == 0 && len(p.nodes) == 0 { // with named peers this node can still pair OUT to them (R-WEB-26) without a listener of its own
-		return nil, errors.New("pairing is not offered: " + strings.Join(errs, "; "))
+		return nil, &PairNotOffered{Msgs: errs, Diags: diags}
 	}
 	srv := &http.Server{Handler: p.handler(), TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
@@ -402,11 +407,41 @@ func (p *Pairing) Start(ctx context.Context) ([]string, error) {
 	return addrs, nil
 }
 
+// PairNotOffered is why the pairing channel could not start (R-WEB-25): the reasons, and the structured diagnoses among them, so that the console can offer
+// the fix (R-WEB-28).
+type PairNotOffered struct {
+	Msgs  []string
+	Diags []*LinkDiag
+}
+
+func (e *PairNotOffered) Error() string {
+	return "pairing is not offered: " + strings.Join(e.Msgs, "; ")
+}
+
+// FixCommands is every fix command the diagnoses inside err offer, once each, in order (empty when err holds none).
+func FixCommands(err error) []string {
+	var np *PairNotOffered
+	if !errors.As(err, &np) {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, d := range np.Diags {
+		for _, c := range d.Fix {
+			if !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 // linkLocal is the IPv6 link-local address of an interface.
 func linkLocal(name string) (string, error) {
 	ifi, err := net.InterfaceByName(name)
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", name, err)
+		return "", diagnoseLink(sysNetDir, procIPv6Dir, name)
 	}
 	addrs, err := ifi.Addrs()
 	if err != nil {
@@ -429,6 +464,7 @@ type announce struct {
 	Name string `json:"name"`
 	Port int    `json:"port"`
 	FP   string `json:"fp"`
+	LL   string `json:"ll,omitempty"` // the link-local address the pairing channel listens on (a NIC with a second address on the link may answer from another one)
 }
 
 // respond answers a search on one interface with this node's name, pairing port and certificate fingerprint: nothing secret.
@@ -466,7 +502,8 @@ func (p *Pairing) respond(ctx context.Context, name string) {
 		if off {
 			continue
 		}
-		b, _ := json.Marshal(announce{V: pairVersion, Name: p.name, Port: PairPort, FP: fp})
+		ll, _ := linkLocal(name)
+		b, _ := json.Marshal(announce{V: pairVersion, Name: p.name, Port: PairPort, FP: fp, LL: ll})
 		_, _ = conn.WriteToUDP(b, from)
 	}
 }
@@ -536,18 +573,32 @@ func (p *Pairing) discoverLink(ctx context.Context, wait time.Duration) ([]Peer,
 			break
 		}
 		var a announce
-		if json.Unmarshal(buf[:n], &a) != nil || a.V != pairVersion || a.FP == "" || a.FP == own || a.Port < 1 || a.Port > 65535 {
+		ua, ok := from.(*net.UDPAddr)
+		if json.Unmarshal(buf[:n], &a) != nil || !ok || seen[a.FP] {
 			continue
 		}
-		ua, ok := from.(*net.UDPAddr)
-		if !ok || !ua.IP.IsLinkLocalUnicast() || seen[a.FP] {
+		pe, ok := peerFromAnswer(a, ua, own)
+		if !ok {
 			continue // only a link-local answer is a peer on this link
 		}
 		seen[a.FP] = true
-		out = append(out, Peer{Name: cleanName(a.Name), FP: a.FP, Iface: ua.Zone,
-			Addr: net.JoinHostPort(ua.IP.String()+"%"+ua.Zone, fmt.Sprint(a.Port))})
+		out = append(out, pe)
 	}
 	return out, nil
+}
+
+// peerFromAnswer turns an answer to a search into a peer, or says it is none: wrong version, no certificate, this node's own, a bad port, or a source that is
+// not link-local. The peer is reached at the link-local address it names for its pairing channel (a node with several NICs on one link may answer from an
+// address the channel does not listen on); that name is followed only when it is a link-local unicast address, and on the zone the answer came in on.
+func peerFromAnswer(a announce, from *net.UDPAddr, ownFP string) (Peer, bool) {
+	if a.V != pairVersion || a.FP == "" || a.FP == ownFP || a.Port < 1 || a.Port > 65535 || from == nil || !from.IP.IsLinkLocalUnicast() {
+		return Peer{}, false
+	}
+	ip := from.IP.String()
+	if ap, err := netip.ParseAddr(a.LL); err == nil && ap.Is6() && ap.IsLinkLocalUnicast() {
+		ip = ap.WithZone("").String()
+	}
+	return Peer{Name: cleanName(a.Name), FP: a.FP, Iface: from.Zone, Addr: net.JoinHostPort(ip+"%"+from.Zone, fmt.Sprint(a.Port))}, true
 }
 
 // cleanName keeps an announced host name to what a host name may hold, so the page and the console show nothing else.

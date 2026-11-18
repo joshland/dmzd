@@ -124,7 +124,7 @@ def form_values(page):
 def console_codes(text):
     """The codes dmzd-webbs prints at start: {"login": ..., "pair": ..., "fingerprint": ...} (absent ones are left out)."""
     out = {}
-    for key, pat in (("login", r"one-time code:\s+(\S+)"), ("pair", r"pairing code \(for the other node\):\s+(\S+)"), ("fingerprint", r"certificate SHA-256:\s+([0-9a-f]{64})")):
+    for key, pat in (("login", r"Login code\s+(\S+)"), ("pair", r"pairing code:\s+(\S+)"), ("fingerprint", r"Certificate\s+SHA-256\s+([0-9a-f]{64})")):
         m = re.search(pat, text)
         if m:
             out[key] = m.group(1)
@@ -132,6 +132,6 @@ def console_codes(text):
 
 
 def listening(text):
-    """The address from `dmzd-webbs is listening on https://ADDR/`, '' when not printed yet."""
-    m = re.search(r"listening on https://(\S+?)/", text)
+    """The address from the `Web page  https://ADDR/` line of the start-up display (R-WEB-28), '' when not printed yet."""
+    m = re.search(r"Web page\s+https://(\S+?)/", text)
     return m.group(1) if m else ""

@@ -5,6 +5,7 @@ package webbs
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"strings"
 	"testing"
@@ -95,5 +96,39 @@ func TestNodes_RWEB26_ListenerFollowsTheNodes(t *testing.T) {
 		if got := nodeListenAddr(tc.listen); got != tc.want {
 			t.Errorf("nodeListenAddr(%q) = %q, want %q", tc.listen, got, tc.want)
 		}
+	}
+}
+
+// R-WEB-19: a node with several NICs on one link can answer from a link-local address that is not the one its pairing channel listens on (rig feedback,
+// 2026-11-18: "connection refused" on the address the answer came from). The answer therefore names the address the channel listens on, and the peer is
+// reached there; a name that is not a link-local address is not followed, and without one the source address is used as before.
+func TestDiscover_RWEB19_TheAnnouncedListenAddressWins(t *testing.T) {
+	from := func(ip string) *net.UDPAddr { return &net.UDPAddr{IP: net.ParseIP(ip), Zone: "ens19"} }
+	for _, tc := range []struct {
+		name string
+		a    announce
+		src  *net.UDPAddr
+		want string
+		ok   bool
+	}{
+		{"announced address", announce{V: pairVersion, Name: "dmzd-0", Port: 8445, FP: "aa", LL: "fe80::be24:11ff:fe00:39a8"}, from("fe80::be24:11ff:fe75:4a44"), "[fe80::be24:11ff:fe00:39a8%ens19]:8445", true},
+		{"no announced address (an older peer)", announce{V: pairVersion, Name: "dmzd-0", Port: 8445, FP: "aa"}, from("fe80::1"), "[fe80::1%ens19]:8445", true},
+		{"a global address is not followed", announce{V: pairVersion, Name: "x", Port: 8445, FP: "aa", LL: "2001:db8::1"}, from("fe80::1"), "[fe80::1%ens19]:8445", true},
+		{"garbage is not followed", announce{V: pairVersion, Name: "x", Port: 8445, FP: "aa", LL: "not-an-address"}, from("fe80::1"), "[fe80::1%ens19]:8445", true},
+		{"a source that is not link-local", announce{V: pairVersion, Name: "x", Port: 8445, FP: "aa"}, from("2001:db8::9"), "", false},
+		{"no certificate", announce{V: pairVersion, Name: "x", Port: 8445}, from("fe80::1"), "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, ok := peerFromAnswer(tc.a, tc.src, "ownfp")
+			if ok != tc.ok || (ok && p.Addr != tc.want) {
+				t.Errorf("got %+v, %v; want %q, %v", p, ok, tc.want, tc.ok)
+			}
+			if ok && p.Iface != "ens19" {
+				t.Errorf("iface = %q", p.Iface)
+			}
+		})
+	}
+	if _, ok := peerFromAnswer(announce{V: pairVersion, Port: 8445, FP: "ownfp"}, from("fe80::1"), "ownfp"); ok {
+		t.Error("this node's own answer is a peer")
 	}
 }

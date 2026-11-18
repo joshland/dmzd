@@ -12,15 +12,16 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
 )
@@ -43,6 +44,7 @@ func serve(args []string) int {
 	network := fs.Bool("network", false, "allow a network address in --listen (an interface, or 0.0.0.0 for all of them)")
 	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
 	pairOn := fs.String("pair", "", "interfaces to look for the other node of a pair on, comma separated (the interface chosen at the menu is used without it)")
+	fix := fs.Bool("fix", false, "when pairing cannot start because of the machine's network setup, show the commands that fix it and offer to run them with sudo (it asks first)")
 	var nodes []string
 	fs.Func("node", "a peer to pair with, as an address, host name or ADDR:PORT (repeat it for several; this machine's own address is ignored, so every node can be given the same list)", func(v string) error {
 		nodes = append(nodes, v)
@@ -78,6 +80,7 @@ func serve(args []string) int {
 		}
 	}
 	var srv *webbs.Server
+	ready, readyOnce := make(chan struct{}), sync.Once{}
 	srv, err = webbs.New(webbs.Options{
 		Listen:     addr,
 		Network:    netOK,
@@ -89,30 +92,19 @@ func serve(args []string) int {
 			fmt.Printf("pairing is now offered. Pairing code (for the other node): %s\n  to set up a pair from this console, type: pair   (or use Find peer in the browser)\n", code)
 		},
 		Ready: func(fp string) {
-			fmt.Printf("dmzd-webbs is listening on https://%s/\n", addr)
-			if !netOK {
-				fmt.Printf("  reach it from your workstation:  ssh -L 8444:%s <this box>\n", addr)
-			}
-			fmt.Printf("  certificate SHA-256:             %s\n", fp)
-			fmt.Printf("  one-time code:                   %s\n", srv.Code())
-			fmt.Println("  the browser will warn about the certificate: compare its fingerprint with the one above.")
-			if p := srv.Pairing(); p != nil {
-				for _, n := range p.Nodes() {
-					fmt.Printf("  named peer (--node):             %s\n", n.Addr)
-				}
-				for _, bad := range p.NodeProblems() {
-					fmt.Printf("  --node:                          %s\n", bad)
-				}
-				if err := srv.PairError(); err != nil {
-					fmt.Printf("  pairing:                         not offered (%v)\n", err)
-					fmt.Println("  dmzd-webbs tries again every few seconds: fix it in another terminal (not Ctrl-Z) and this console says when pairing starts")
-				} else {
-					fmt.Printf("  pairing code (for the other node): %s\n", p.Code())
-					fmt.Println("  to set up a pair from this console, type: pair   (or use Find peer in the browser)")
-				}
+			info := webbs.ReadyInfo{Version: version.Version, Addr: addr, Network: netOK, Fingerprint: fp, LoginCode: srv.Code(), FixFlag: *fix}
+			if p := srv.Pairing(); p == nil {
+				info.NoPairing = true
 			} else {
-				fmt.Println("  pairing: off (choose a network interface at the menu, or give --pair IFACE, to look for the other node)")
+				info.Nodes, info.NodeProblems = p.Nodes(), p.NodeProblems()
+				if err := srv.PairError(); err != nil {
+					info.PairErr = err
+				} else {
+					info.PairOn, info.PairCode = true, p.Code()
+				}
 			}
+			fmt.Print(webbs.RenderReady(info))
+			readyOnce.Do(func() { close(ready) })
 		},
 	})
 	if err != nil {
@@ -139,8 +131,33 @@ func serve(args []string) int {
 	}
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	watched := make(chan struct{})
+	offerFix := func() {
+		cmds := webbs.FixCommands(srv.PairError())
+		if len(cmds) == 0 {
+			fmt.Println("Nothing to fix: pairing is not blocked by a setting of this machine that dmzd-webbs can change.")
+			return
+		}
+		did, err := webbs.RunFix(cmds, ask, runSudo, os.Stdout)
+		if err != nil {
+			fmt.Println("The fix did not complete:", err)
+		}
+		if did {
+			fmt.Println("Checking again ...")
+			srv.Recheck()
+		}
+	}
 	go func() {
 		defer close(watched)
+		if *fix { // --fix: once the display is out, offer the fix at once (it asks first)
+			select {
+			case <-ready:
+				if srv.PairError() != nil {
+					offerFix()
+				}
+			case <-watchCtx.Done():
+				return
+			}
+		}
 		for {
 			select {
 			case <-watchCtx.Done():
@@ -148,6 +165,10 @@ func serve(args []string) int {
 			case l, ok := <-lines:
 				if !ok {
 					return
+				}
+				if strings.EqualFold(strings.TrimSpace(l), "fix") {
+					offerFix()
+					continue
 				}
 				if p := srv.Pairing(); p != nil && strings.EqualFold(strings.TrimSpace(l), "pair") && srv.PairError() == nil {
 					p.ConsolePair(watchCtx, ask, os.Stdout)
@@ -167,6 +188,13 @@ func serve(args []string) int {
 		fmt.Printf("\nSaved the draft: %s\n", saved.Path)
 	}
 	return offerInstall(saved.Path, ask)
+}
+
+// runSudo runs one allowed fix command attached to the terminal, so that sudo can ask for the password itself.
+func runSudo(argv []string) error {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
 }
 
 // stateDir is the regular user's config folder (the certificate and key), mode 0700.

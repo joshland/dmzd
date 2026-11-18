@@ -18,10 +18,13 @@ PAGE = """<form method="post" action="/draft">
 world</textarea><input type="submit" name="go" value="Save">
 </form>"""
 
-CONSOLE = """dmzd-webbs is listening on https://10.77.5.160:8444/
-  certificate SHA-256:             %s
-  one-time code:                   a1b2c3d4
-  pairing code (for the other node): 9f8e7d6c
+CONSOLE = """dmzd-webbs 1.40.32 is ready.
+
+  Web page      https://10.77.5.160:8444/
+  Login code    a1b2c3d4
+  Certificate   SHA-256 %s
+
+  Pairing       ON   this node's pairing code: 9f8e7d6c
 """ % ("ab" * 32)
 
 
