@@ -749,9 +749,10 @@ def move(ctx, label, new, acts, limit, act_at=8, chk_at=58, dur=62, pivots=1):
     the formula's measurements; cli1: its egress address and outage; cliw: the ISP's view (outage, gratuitous ARPs, DHCP, frames)."""
     t, me = ctx.t, ctx.node
     t0 = time.time()
-    pr, st0, before = None, None, None
+    pr, st0, before, fine = None, None, None, None
     if me == "cli1":
         pr = L.Prober(egress, 0.2, ns=NS)
+        fine = L.FineProbe(TARGET, 9001, 0.02, ns=NS)     # the outage to 20 ms: the HTTP probe's timeout is 1 s (1.0 s means "at most about a second")
     elif me == "cliw":
         pr, st0 = L.Prober(isp_ping, 0.25), fx_status()
     else:
@@ -761,6 +762,8 @@ def move(ctx, label, new, acts, limit, act_at=8, chk_at=58, dur=62, pivots=1):
         before["t"] = min(before["t"], getattr(ctx.sy, "barrier_began", before["t"]))
     if pr:
         pr.start()
+    if fine:
+        fine.start()
     todo = sorted(acts.get(me, []), key=lambda a: a[0])
     seen = None
     while time.time() - t0 < chk_at:
@@ -779,6 +782,10 @@ def move(ctx, label, new, acts, limit, act_at=8, chk_at=58, dur=62, pivots=1):
         t.rec(f"{label}.outage", "PASS" if worst < limit and len(pr.records) > 100 else "FAIL",
               f"{'cli1 through the pair' if me == 'cli1' else 'the ISP gateway pinging ' + IP}: {len(pr.records)} probes, longest outage {worst:.1f}s "
               f"(want < {limit:.0f} s), gaps {[(round(s), round(ln, 1)) for s, ln in outs]}")
+    if fine:
+        fine.stop()
+        fine.join(timeout=5)
+        t.rec(f"{label}.outage-fine", "PASS", f"cli1 to the ISP's test services, fine probe: {L.fine_summary(fine.replies, fine.sent, fine.interval)} (information, never a verdict)")
     if me == "cli1":
         seen_ips = sorted(set(pr.values()))
         t.rec(f"{label}.source", "PASS" if seen_ips == [IP] else "FAIL", f"cliw's service saw cli1 as {seen_ips} throughout (want [{IP}])")

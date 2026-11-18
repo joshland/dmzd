@@ -1069,6 +1069,57 @@ def lease_retry(ifname, mac, hostname=None, ns=None, total=120, per_try=4, param
 
 
 # ================================================================== probers
+def fine_gaps(replies, threshold=0.1):
+    """[(time of the last reply before the gap, gap length)] for the gaps between consecutive reply times above `threshold` seconds."""
+    return [(a, b - a) for a, b in zip(replies, replies[1:]) if b - a > threshold]
+
+
+def fine_summary(replies, sent, interval):
+    """One line: the replies against the probes sent, and the longest gap (never below the probe interval)."""
+    gaps = fine_gaps(replies, threshold=max(0.1, 3 * interval))
+    worst = max((g for _, g in gaps), default=0.0)
+    return f"{len(replies)} of {sent} replies at {int(interval * 1000)} ms, longest gap {worst:.2f} s" + (f", gaps {[(round(a - replies[0], 1), round(g, 2)) for a, g in gaps]}" if gaps else "")
+
+
+class FineProbe(threading.Thread):
+    """A UDP echo every `interval` seconds (20 ms) with a receiver on the same socket: `replies` are the monotonic times of the replies, so the gaps between them are
+    the outage of a path to a resolution of about the interval (an HTTP probe with a 1 s timeout cannot say anything under a second)."""
+
+    def __init__(self, ip, port, interval=0.02, ns=None):
+        super().__init__(daemon=True)
+        self.ip, self.port, self.interval, self.ns, self.go = ip, port, interval, ns, True
+        self.replies, self.sent = [], 0
+
+    def run(self):
+        with in_ns(self.ns):
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.settimeout(self.interval)
+            try:
+                nxt = time.monotonic()
+                while self.go:
+                    try:
+                        s.sendto(b"fp", (self.ip, self.port))
+                        self.sent += 1
+                    except OSError:
+                        pass
+                    nxt += self.interval
+                    while True:
+                        left = nxt - time.monotonic()
+                        if left <= 0:
+                            break
+                        s.settimeout(left)
+                        try:
+                            s.recv(64)
+                            self.replies.append(time.monotonic())
+                        except OSError:
+                            break
+            finally:
+                s.close()
+
+    def stop(self):
+        self.go = False
+
+
 class Prober(threading.Thread):
     """Call fn() every `interval` seconds on a thread; fn returns a value, or None for 'down'."""
 
