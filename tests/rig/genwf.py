@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml: phases W, S, L, N); "single" = the single-node lane (rig-single-suite.yml: phase T)
-SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L", "K"), PHASES)) + [("N", ["hosta", "hostb", "cli1", "cliw"], 150)] + list(filter(lambda ph: ph[0] in ("R", "Z"), PHASES))    # W, S, L, K, N (no hostc, cli2 on the sa rig)
+SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L", "K"), PHASES)) + [("H", ["hosta", "hostb", "cli1", "cliw"], 200), ("N", ["hosta", "hostb", "cli1", "cliw"], 150)] + list(filter(lambda ph: ph[0] in ("R", "Z"), PHASES))    # W, S, L, K, N (no hostc, cli2 on the sa rig)
 SINGLE_PHASES = [("T", ["hostc", "cli2", "clic"], 90), ("U", ["hostc", "cli2", "clic"], 60), ("Y", ["hostc", "cli2", "clic"], 150)]      # the single-node lane (rig-single-suite.yml, profile single): hostc the DUT, cli2 the LAN client, clic the coordinator and WAN side
 XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
 XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")

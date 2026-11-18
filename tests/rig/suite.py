@@ -59,7 +59,7 @@ PHASE_NODES = {
     "J": ["hosta", "hostb", "cliw"],
 }
 # Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
-SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"]}
+SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"], "H": ["hosta", "hostb", "cli1", "cliw"]}
 # Phases that run on the cross-rig profile (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml); not part of rig-suite.yml, so PHASE_NODES keeps
 # agreeing with genwf.PHASES.
 XRIG_PHASE_NODES = {

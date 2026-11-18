@@ -23,11 +23,13 @@ The failover blocks hand over through the coordinator's key-value store (W.kv_pu
 import json
 import os
 import re
+import sys
 import time
 
 import bgpfix as F
 import dhcpc
 import rigcfg
+import rigprofile
 import suite_b as B
 import suite_w as W
 import suitelib as L
@@ -177,7 +179,8 @@ def h_apply(ctx):
     os.chmod(rigcfg.SYNC_KEY_FILE, 0o600)
     macs = {n: L.nic_mac(n) for n in ("ens18", "ens19", "ens20")}
     ctx.data["macs"] = macs
-    rc, _ = d.apply(rigcfg.bgp_ha(ctx.node, macs), "apply")
+    cfg = rigcfg.bgp_ha_shared(ctx.node, macs) if rigprofile.PROFILE == "sa" else rigcfg.bgp_ha(ctx.node, macs)
+    rc, _ = d.apply(cfg, "apply")
     if rc:
         ctx.broken = True
         return
@@ -395,8 +398,12 @@ def h_end(ctx):
     L.sh("systemctl start keepalived")
 
 
-def blocks():
-    return [Block("apply", {"hosta": h_apply, "hostb": h_apply, "cli1": c_fixture, "cliw": w_prep}, timeout=2400),
+def blocks(sa=None):
+    sa = rigprofile.PROFILE == "sa" if sa is None else sa
+    pre = [Block("sw0", {"hostb": W.sw0, "cliw": W.sw0}, timeout=300),
+           Block("fixture", {"cliw": W.w_fixture}, timeout=300)] if sa else []
+    post = [Block("sw1", {"hosta": W.d_sw1, "hostb": W.d_sw1, "cliw": W.w_sw1}, timeout=600)] if sa else []
+    return pre + [Block("apply", {"hosta": h_apply, "hostb": h_apply, "cli1": c_fixture, "cliw": w_prep}, timeout=2400)] + post + [
             Block("sessions", {"hosta": d_sessions, "hostb": d_sessions, "cli1": c_paths}, timeout=400),
             Block("traffic", {"cli1": c_traffic}, timeout=300),
             Block("failover", {"hosta": d_failover, "hostb": d_failover, "cli1": c_failover}, timeout=600),
@@ -421,5 +428,7 @@ def cleanup(node, t):
         c.teardown_ns()
         t.run("cleanup.restored", c.restored)
     else:
-        t.skip("cleanup", "cliw changed nothing")
+        if rigprofile.PROFILE == "sa":                      # the shared-WAN port (phase W's fake ISP fixture), as suite.py cleanup does for the other phases
+            L.sh(f"{sys.executable} {os.path.dirname(os.path.abspath(__file__))}/ispfix.py teardown; ip link del swm0 2>/dev/null; ip netns del ispt 2>/dev/null")
+        t.skip("cleanup", "cliw keeps the coordinator until the last phase")
     return t.done()

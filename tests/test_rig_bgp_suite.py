@@ -162,3 +162,32 @@ Table master4:
             self.assertTrue(cfg["ha"]["enabled"])
             self.assertEqual(cfg["routing"]["bgp"]["neighbors"][0]["address"], H.CORE_IP)
             self.assertEqual(cfg["routing"]["router_id"], addr.split("/")[0])
+
+
+class SharedWanPortTest(unittest.TestCase):
+    """Phase H on rig SA (the shared-WAN pair): the first field site is shared-ha with internal BGP, and no rig had run BGP on one (docs/testing-phases.md)."""
+
+    MACS = {"ens18": "02:00:00:00:00:01", "ens19": "02:00:00:00:00:02", "ens20": "02:00:00:00:00:03"}
+
+    def test_bgp_ha_shared_document(self):
+        for node, addr in (("hosta", "192.168.17.2/24"), ("hostb", "192.168.17.3/24")):
+            cfg = rigcfg.bgp_ha_shared(node, self.MACS)
+            self.assertTrue(cfg["ha"]["wan"]["shared"], node)
+            self.assertEqual(cfg["ha"]["takeback"], {"mode": "manual"})
+            self.assertEqual(cfg["lan"]["address"], addr)
+            nb = cfg["routing"]["bgp"]["neighbors"][0]
+            self.assertEqual(nb["address"], H.CORE_IP)
+            self.assertEqual(nb["source"], cfg["lan"]["name"])
+            self.assertEqual(cfg["routing"]["router_id"], addr.split("/")[0])
+            self.assertEqual(cfg["routing"]["filters"], rigcfg.bgp_ha(node, self.MACS)["routing"]["filters"])
+
+    def test_sa_blocks_and_nodes(self):
+        sa = H.blocks(sa=True)
+        names = [b.name for b in sa]
+        self.assertEqual(names[:4], ["sw0", "fixture", "apply", "sw1"])
+        self.assertEqual(names[-5:], ["sessions", "traffic", "failover", "failback", "final"])
+        for b in sa:
+            for node in b.funcs:
+                self.assertIn(node, suite.SA_PHASE_NODES["H"], b.name)
+        self.assertEqual([b.name for b in H.blocks(sa=False)], ["apply", "sessions", "traffic", "failover", "failback", "final"])
+        self.assertIn("H", [p for p, _, _ in genwf.SA_PHASES])

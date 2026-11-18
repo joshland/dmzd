@@ -402,6 +402,14 @@ def bgp_ha(node, macs, permitted=BGP_PERMITTED, default_originate=False):
     return cfg
 
 
+def bgp_ha_shared(node, macs, permitted=BGP_PERMITTED):
+    """Phase H on rig SA: the shared-WAN pair (rigcfg.ha_shared, manual takeback as phase L) with the same `routing.bgp` as bgp_ha. The first field site is a shared-ha
+    pair with internal BGP; the BGP session runs over the LAN, so the shared WAN is only the other half of the failover."""
+    cfg = ha_shared(node, macs, takeback={"mode": "manual"})
+    cfg["routing"] = bgp_ha(node, macs, permitted)["routing"]
+    return cfg
+
+
 def bgp_ha_multi(node, macs, n=4):
     """The vip-ha pair with `routing.bgp` towards n peers on the LAN (tests/rig/bgpmulti.py, the routing-DMZ phase O): one neighbor and one import filter per peer, each filter
     accepting only that peer's own far network, so a peer that announces another peer's network (its `leak`) is refused. Both nodes peer with all n; each node's sessions use
