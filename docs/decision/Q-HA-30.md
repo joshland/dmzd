@@ -1,13 +1,13 @@
 ---
 id: Q-HA-30
 title: "HA with several LAN zones: one VIP per zone, so a routing DMZ and the LAN can both sit behind a VIP pair?"
-status: open
+status: decided
 raised: 2026-11-17
-decided:
+decided: 2026-11-17
 decider: owner
 blocks: [R-HA-19]
 spec: [ha.md, firewall.md, routing.md, not-built.md]
-related: [Q-HA-18, Q-RTG-1, Q-DHCP-2, Q-CLI-6]
+related: [Q-HA-18, Q-RTG-1, Q-DHCP-2, Q-CLI-6, Q-FW-13]
 superseded_by:
 ---
 
@@ -41,8 +41,15 @@ A, built in two steps: first C's subset (a second zone with a VIP and BGP neighb
 
 ## Decision
 
-Not decided.
+Owner (2026-11-17), verbatim: "q-ha-30: multiple VIPs in every zone should be allowed. We shall have many networks with complex depth and routing policies behind the firewall supported. We also may need to support pure routing without DNAT or SNAT. We need to explicitly consider NAT policies, just as we have options with IP6. There will doubtless be circumstances where dmzd is deployed and a firewlal which has public addresses in all zones."
+
+What it means, in plain words:
+- **Option A, and wider.** HA with several LAN zones is to be supported, with **several VIPs in every zone**, not one per zone: `ha.vip.lan` as one address is the limit to lift. All VIPs move together (one sync group), whatever the number of zones and networks.
+- **Depth.** Many networks with complex depth and routing policies behind the firewall are to be supported: networks behind routers, several levels, per-network policy (the routes of R-RT-1 and BGP, the relays of Q-DHCP-2).
+- **Pure routing, and the NAT policy.** A zone, or a network, may be routed without DNAT or SNAT, and NAT is to be chosen explicitly, as the IPv6 side already offers choices; a firewall with public addresses in every zone is a supported deployment. That is a question of its own: **Q-FW-13** (raised with this decision).
+- Step one stays what the recommendation said: the owner's colo routing simulation needs a second zone with VIPs and BGP neighbors first.
 
 ## Actions
 
-- [ ] Whichever option is chosen: spec ha.md (R-HA-2, R-HA-19) and not-built.md, validation, render (keepalived, firewall, conntrackd, Kea), tests naming the ids, and the rig phase for four peers.
+- [ ] spec ha.md (R-HA-2, R-HA-19) and not-built.md; validation (`ha.vip` per zone, several VIPs per zone); render (keepalived sync group with an instance per VIP, firewall, conntrackd, Kea per zone); tests naming the ids; the rig phase for four peers in a routing zone (phase O, fixture in tests/rig/bgpmulti.py).
+- [ ] Q-FW-13 (the NAT policy) is decided before the render work on zones that are routed without NAT.

@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-17 | [Q-HA-30](decision/Q-HA-30.md) | HA with several LAN zones: one VIP per zone, so a routing DMZ and the LAN can both sit behind a VIP pair? (needed for the OpnSense pivot: 4 BGP peers in a routing DMZ) | Not decided. A (a VIP per zone, one sync group), B (keep the refusal, put the peers in the LAN zone), C (a routing-only second zone). Recommended: A in two steps, starting with C's subset. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
 ## Work lists that are not decisions
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-17 | [Q-HA-30](decision/Q-HA-30.md) | HA with several LAN zones (needed for the OpnSense pivot: a routing DMZ with 4 BGP peers) | Allowed, with **several VIPs in every zone** (option A, wider). Owner: "q-ha-30: multiple VIPs in every zone should be allowed ...". Deep networks and routing policies behind the firewall; pure routing without NAT and public addresses in every zone are in scope and go to Q-FW-13. Not built yet. |
 | 2026-11-17 | [Q-HA-29](decision/Q-HA-29.md) | Does `dmzctl ha rate-reset` work on a VIP pair? | Yes (option A): it works on every HA node. Owner: "q-ha-29: yes". Built in 1.40.28 (`TestRateReset_QHA29_WorksOnAVIPPair`); an apply's own keepalived restart not counting (option C) stays open. |
 | 2026-11-16 | [Q-WEB-1](decision/Q-WEB-1.md) | Pair mode for webbs: configure both nodes of a new cluster in one session | Option A (owner): link-local discovery on the chosen listen interface, a separate pairing code per node (UI or console), 3 tries, no crash; both codes are the consent; proof bound to the peer's certificate; secrets later. |
 | 2026-11-16 | [Q-RTG-1](decision/Q-RTG-1.md) | Internal BGP in `routing:` and the OPNsense FRR migration | Shape A (`routing.bgp`); HA H2 (both nodes speak BGP, the standby is less preferred), marked for intense rig work on cli1, cli2 and sa-cli with remote netns; migrator only for what a fixture tests, clear warnings for the rest, no auth tokens ever. |
