@@ -126,7 +126,7 @@ def cliw_abuse(ctx, o):
     stop = threading.Event()
 
     def probe():
-        while not stop.wait(2):
+        while not stop.wait(T.ABUSE_MGMT_PROBE_S):
             for ip in mgmt_ips():
                 during.append(L.tcp_probe(ip, 22, timeout=2))
 
@@ -154,7 +154,7 @@ def cli_abuse(ctx, o):
     sent = lost = 0
     end = time.time() + T.ABUSE_TOTAL_S
     while time.time() < end:
-        rc, _ = L.sh(["ping", "-c", "1", "-W", "1", L.GATEWAY], ns=L.NETNS, timeout=5)
+        rc, _ = L.sh(["ping", "-c", "1", "-W", "1", T.ABUSE_LAN_TARGET], ns=L.NETNS, timeout=5)
         sent += 1
         lost += 1 if rc else 0
         time.sleep(1)

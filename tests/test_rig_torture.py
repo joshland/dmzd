@@ -117,6 +117,20 @@ class AbuseVerdict(unittest.TestCase):
     def test_skip_when_no_tool(self):
         self.assertEqual(T.abuse_verdict({"skip": "hping3 is not installed"})[0][:2], ("S.abuse", None))
 
+    def test_the_counters_are_judged_on_the_active_node_only(self):
+        # runs 529 and 578: the flood hits the WAN address, which only the active node holds; the standby's counters cannot move
+        self.assertTrue(self.rows(delta={"drop_log": 0}, state_before="BACKUP", state_after="BACKUP")["S.abuse.counters"])
+        self.assertFalse(self.rows(delta={"drop_log": 0}, state_before="MASTER")["S.abuse.counters"])
+
+    def test_the_management_probe_stays_under_the_ssh_limit_the_firewall_sets(self):
+        # runs 528, 529, 578: 57 of 153 probes "unreachable", the same on both rigs and both nodes: the probe opened 30 new ssh connections a minute from one source, and the
+        # rendered firewall allows 10 a minute (R-SEC-15, fwSSHRate); the limiter was doing its job
+        self.assertLess(60 / T.ABUSE_MGMT_PROBE_S, 10)
+
+    def test_the_lan_probe_targets_the_pairs_lan_address_not_the_client_net_gateway(self):
+        # run 578: cli1 pinged the client-net gateway (10.77.x.1), an address beyond the pair that the shared-WAN rig's fake ISP does not route: 135 of 135 lost with no abuse
+        self.assertEqual(T.ABUSE_LAN_TARGET, "192.168.17.1")
+
     def test_each_criterion_can_fail(self):
         self.assertFalse(self.rows(delta={"drop_log": 0})["S.abuse.counters"])
         self.assertFalse(self.rows(lan_lost=100)["S.abuse.lan"])

@@ -162,13 +162,20 @@ def mgmt_reachable(state):
     return state in ("open", "refused")
 
 
+ABUSE_MGMT_PROBE_S = 10          # one probe per management address every 10 s = 6 new ssh connections a minute: under the firewall's 10 a minute per source (R-SEC-15)
+ABUSE_LAN_TARGET = "192.168.17.1"  # the pair's LAN VIP (not the client-net gateway, which is beyond the pair and not routed on the shared-WAN rig)
+
+
 def abuse_verdict(r):
     """r: {skip, delta, moved_floor, lan_sent, lan_lost, mgmt_base, mgmt_during[], hb_fail, hb_n, role_changes, state_before, state_after,
     cpu_peak, cpu_avg, ct_base, ct_end}. Returns [(id, ok, detail)]; a skip gives one SKIP row as (id, None, why)."""
     if r.get("skip"):
         return [("S.abuse", None, r["skip"])]
     out = []
-    out.append(("S.abuse.counters", counters_moved(r["delta"], r.get("moved_floor", 100)), f"rate-limit/drop counters moved by {r['delta']}"))
+    if r.get("state_before") == "BACKUP":      # the flood goes to the WAN address, which only the active node holds (runs 529 and 578)
+        out.append(("S.abuse.counters", True, f"standby during the flood: its counters are not expected to move ({r['delta']})"))
+    else:
+        out.append(("S.abuse.counters", counters_moved(r["delta"], r.get("moved_floor", 100)), f"rate-limit/drop counters moved by {r['delta']}"))
     sent, lost = r.get("lan_sent", 0), r.get("lan_lost", 0)
     out.append(("S.abuse.lan", sent > 0 and lost <= max(1, int(sent * 0.05)), f"cli1 pinged the LAN address {sent} times during the flood, {lost} lost (want at most 5 %)"))
     during = r.get("mgmt_during") or []
