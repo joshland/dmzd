@@ -47,7 +47,25 @@
     return out;
   }
 
-  var api = { validMAC: validMAC, norm: norm, describe: describe, duplicates: duplicates, suggest: suggest, problems: problems };
+  function ip4(s) {
+    var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)/.exec(String(s || ''));
+    if (!m) { return null; }
+    return ((+m[1]) * 16777216) + ((+m[2]) << 16) + ((+m[3]) << 8) + (+m[4]);
+  }
+
+  // sameNet is the interfaces that have an IPv4 address inside the network of cidr ("10.20.0.2/24", an address of the export): a hint, the admin decides.
+  function sameNet(cidr, nics) {
+    var m = /^([\d.]+)\/(\d+)$/.exec(String(cidr || ''));
+    if (!m) { return []; }
+    var bits = +m[2], a = ip4(m[1]);
+    if (a === null || bits < 1 || bits > 32) { return []; }
+    var mask = bits === 32 ? 0xffffffff : (0xffffffff << (32 - bits)) >>> 0;
+    return (nics || []).filter(function (n) {
+      return (n.ipv4 || []).some(function (x) { var v = ip4(x); return v !== null && ((v & mask) >>> 0) === ((a & mask) >>> 0); });
+    });
+  }
+
+  var api = { sameNet: sameNet, validMAC: validMAC, norm: norm, describe: describe, duplicates: duplicates, suggest: suggest, problems: problems };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
   root.DmzMacs = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

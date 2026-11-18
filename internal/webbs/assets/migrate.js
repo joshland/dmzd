@@ -9,10 +9,15 @@
   var status = document.getElementById('status');
   var picker = document.getElementById('export');
   var macBox = document.getElementById('macs');
+  var stepsNav = document.getElementById('steps');
+  var loaded = false;     // a file has been converted: the steps after the first can be reached
+  var cur = 1;
+  var ov = null;          // the overview of the export, from the migrator (R-WEB-35)
   var text = null;        // the export, held in memory only
   var ready = null;       // a promise for the loaded module
   var nics = null;        // the answer of /import/nics: {self: {name, nics}, peer: null | {name, nics}}, or null when it could not be had
   var nicsReq = null;
+  var nicsWhy = '';       // why the interfaces could not be had, shown instead of silently asking for typed MACs
 
   function say(msg, bad) { status.textContent = msg; status.className = bad ? 'bad' : 'mut'; }
 
@@ -29,8 +34,8 @@
   // the interfaces of this machine and of the paired one: what the export does not have (R-WEB-30); without them the page still works with typed MACs
   function loadNICs() {
     if (!nicsReq) {
-      nicsReq = fetch('/import/nics', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; })
-        .catch(function () { return null; }).then(function (j) { nics = j; return j; });
+      nicsReq = fetch('/import/nics', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) { nicsWhy = 'the server answered ' + r.status; return null; } return r.json(); })
+        .catch(function (e) { nicsWhy = String(e); return null; }).then(function (j) { nics = j; return j; });
     }
     return nicsReq;
   }
@@ -99,28 +104,121 @@
     if (btn) { btn.disabled = msgs.length > 0; }
   }
 
-  // one row per MAC placeholder, with the interfaces of this machine (and the peer's) to choose from, so that the admin does not have to read MACs off a label
-  function buildMACs(devs) {
+  function td(row, content) {
+    var c = el('td');
+    if (content instanceof Node) { c.appendChild(content); } else { c.textContent = content == null ? '' : content; }
+    row.appendChild(c);
+    return c;
+  }
+
+  function table(cols, cls) {
+    var t = el('table', '', cls || 'brief');
+    var h = el('tr');
+    cols.forEach(function (c) { h.appendChild(el('th', c)); });
+    t.appendChild(h);
+    return t;
+  }
+
+  function tag(text, cls) { return el('span', text, 'tag ' + (cls || '')); }
+
+  // ---- steps (R-WEB-35): tabs across the top, Back/Next under each pane; a step that still needs the admin is marked
+  function go(n) {
+    if (n > 1 && !loaded) { return; }
+    cur = n;
+    document.querySelectorAll('.step').forEach(function (p) { p.hidden = String(p.getAttribute('data-pane')) !== String(n); });
+    stepsNav.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-step') === String(n)); });
+  }
+
+  function mark(n, state) {
+    var b = stepsNav.querySelector('button[data-step="' + n + '"]');
+    if (b) { b.classList.remove('todo', 'done'); if (state) { b.classList.add(state); } }
+  }
+
+  stepsNav.addEventListener('click', function (e) { var b = e.target.closest('button[data-step]'); if (b && !b.disabled) { go(+b.getAttribute('data-step')); } });
+  document.querySelectorAll('button[data-go]').forEach(function (b) { b.addEventListener('click', function () { go(+b.getAttribute('data-go')); }); });
+
+  function unlock() {
+    loaded = true;
+    stepsNav.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+  }
+
+  // ---- step 2: the interface brief, and the choice of this machine's interface for every device that needs a MAC
+  function ifaceUse(dev) {
+    return ov.Interfaces.filter(function (i) { return i.Dev === dev || (i.VLAN && i.VLAN.slice(-(dev.length + 4)) === 'on ' + dev && i.VLAN.indexOf(' on ' + dev) >= 0 && i.VLAN.endsWith(' on ' + dev)); });
+  }
+
+  function briefTable() {
+    var t = table(['Name', 'Description', 'Device', 'Role', 'IPv4', 'IPv6', 'VLAN', 'Gateway']);
+    ov.Interfaces.forEach(function (i) {
+      var r = el('tr', '', i.Role === 'other' ? 'other' : '');
+      td(r, i.Key); td(r, i.Descr || '—'); td(r, el('code', i.Dev));
+      td(r, tag(i.Role === 'wan' ? 'WAN' : i.Role === 'lan' ? 'LAN zone' : 'not a zone', i.Role));
+      td(r, i.V4 === 'dhcp' ? tag('DHCP', '') : (i.V4 ? el('code', i.V4) : '—'));
+      td(r, i.V6 ? el('code', i.V6) : '—'); td(r, i.VLAN || '—'); td(r, i.Gateway || '—');
+      t.appendChild(r);
+    });
+    return t;
+  }
+
+  function buildBrief(devs) {
+    var box = document.getElementById('ifbrief');
+    box.textContent = '';
     var pair = hasPeer();
-    macBox.appendChild(el('h3', 'Which interface is which?'));
-    macBox.appendChild(el('p', 'An OPNsense backup has no MAC addresses. Choose, for each of its devices, the interface of this firewall' + (pair ? ' and of its pair' : '') + ' that takes its place; the MAC is filled in for you.', 'mut'));
+    var hint = el('div', '', 'hint');
+    hint.appendChild(el('p', 'What the export has: ' + ov.Interfaces.length + ' interface(s). Static addresses are shown as written; they become the addresses of the zones in the new file. ' +
+      'An export holds no MAC addresses, so below each device is matched to a network interface of this firewall' + (pair ? ' and of its pair' : '') + '.'));
+    box.appendChild(hint);
+    box.appendChild(briefTable());
+    box.appendChild(el('h3', devs.length ? 'Which interface of this firewall takes its place?' : 'Interfaces matched'));
+  }
+
+  function mapRows(devs) {
+    var pair = hasPeer();
     if (nics) {
       macBox.appendChild(nicTable('Interfaces of this firewall (' + nics.self.name + '):', nics.self));
       if (pair) { macBox.appendChild(nicTable('Interfaces of its pair (' + nics.peer.name + '):', nics.peer)); }
+    } else {
+      macBox.appendChild(el('p', 'This page could not read the interfaces of this machine (' + (nicsWhy || 'no answer') + '), so the MACs have to be typed (ip -br link shows them). Reload the page; if it persists, the login may have expired.', 'bad'));
     }
     devs.forEach(function (d) {
-      var row = el('p');
-      row.appendChild(el('span', d + '  '));
-      if (nics) { row.appendChild(choice(d, 'a', nics.self)); }
-      row.appendChild(typed(d, 'a'));
+      var uses = ifaceUse(d);
+      var label = el('div');
+      label.appendChild(el('b', d));
+      var what = uses.map(function (i) { return i.Key + (i.V4 && i.V4 !== 'dhcp' ? ' ' + i.V4 : ''); }).join(', ');
+      if (what) { label.appendChild(el('div', 'carries ' + what, 'mut')); }
+      if (/^ha\d*$/.test(d)) { label.appendChild(el('div', 'the cable between the two firewalls; leave it empty if this machine has no spare interface for it yet', 'mut')); }
+      var row = el('div', '', 'map');
+      row.appendChild(label);
+      var pick = el('div');
+      var note = '';
+      if (nics) { var s = choice(d, 'a', nics.self); pick.appendChild(s); note = prefill(s, uses, nics.self); }
+      pick.appendChild(typed(d, 'a'));
       if (pair) {
-        row.appendChild(el('span', '  pair: '));
-        row.appendChild(choice(d, 'b', nics.peer));
-        row.appendChild(typed(d, 'b'));
+        pick.appendChild(el('span', '  pair: '));
+        var sb = choice(d, 'b', nics.peer); pick.appendChild(sb); prefill(sb, uses, nics.peer);
+        pick.appendChild(typed(d, 'b'));
       }
+      row.appendChild(pick);
+      if (note) { var n = el('div', note, 'mapnote ok'); row.appendChild(n); }
       macBox.appendChild(row);
     });
+  }
+
+  // an interface of this machine that has an address in the network of the export's static address is the likely one: it is chosen and said so
+  function prefill(sel, uses, host) {
+    var cands = [];
+    uses.forEach(function (i) { if (i.V4 && i.V4 !== 'dhcp') { M.sameNet(i.V4, host.nics).forEach(function (n) { if (cands.indexOf(n) < 0) { cands.push(n); } }); } });
+    if (cands.length !== 1) { return ''; }
+    sel.value = cands[0].mac;
+    return 'match found: ' + cands[0].name + ' is in the same network as the old address, so it is selected. Check it.';
+  }
+
+  function buildMACs(devs) {
+    var pair = hasPeer();
+    macBox.appendChild(el('p', 'Choose, for each device, the interface that is cabled to the same network. The MAC is filled in for you.', 'mut'));
+    mapRows(devs);
     var warn = el('p', '', 'bad'); warn.id = 'macwarn'; macBox.appendChild(warn);
+    var bar = el('p');
     if (nics) {
       var sug = el('button', 'Suggest by order'); sug.type = 'button';
       sug.title = 'a starting point: the devices in the order of the export get the interfaces in the order of their names. Check it.';
@@ -132,11 +230,86 @@
         });
         checkMACs();
       });
-      macBox.appendChild(sug);
+      bar.appendChild(sug); bar.appendChild(document.createTextNode(' '));
     }
-    var go = el('button', 'Convert again'); go.type = 'button'; go.id = 'macgo';
-    go.addEventListener('click', convert); macBox.appendChild(go);
+    var goBtn = el('button', 'Convert again'); goBtn.type = 'button'; goBtn.id = 'macgo'; goBtn.className = 'p';
+    goBtn.title = 'writes the chosen MACs into the file' + (pair ? 's' : '');
+    goBtn.addEventListener('click', convert); bar.appendChild(goBtn);
+    macBox.appendChild(bar);
     macBox.addEventListener('input', checkMACs); macBox.addEventListener('change', checkMACs);
+  }
+
+  // ---- step 3: virtual addresses and gateways
+  function buildAddrs() {
+    var box = document.getElementById('addrs');
+    box.textContent = '';
+    var hint = el('div', '', 'hint');
+    hint.appendChild(el('p', 'CARP addresses are the shared (VIP) addresses of an HA pair: they become ha.vip. An IP alias is an extra address on an interface: it becomes a secondary address, by hand. Gateways are used for the WAN and for static routes.'));
+    box.appendChild(hint);
+    box.appendChild(el('h3', 'Virtual addresses'));
+    if (!ov.VIPs.length) { box.appendChild(el('p', 'None. This export is a single firewall; choose “Standalone” in the form.', 'mut')); }
+    else {
+      var t = table(['Interface', 'Type', 'Address', 'VHID', 'Skew', 'Becomes']);
+      ov.VIPs.forEach(function (v) {
+        var r = el('tr');
+        td(r, v.Iface); td(r, tag(v.Mode, v.Mode === 'carp' ? 'lan' : '')); td(r, el('code', v.Addr)); td(r, v.VHID || '—'); td(r, v.Mode === 'carp' ? v.AdvSkew : '—');
+        td(r, v.Mode === 'carp' ? 'shared HA address (ha.vip)' : v.Mode === 'ipalias' ? 'secondary address: add by hand' : 'not migrated');
+        t.appendChild(r);
+      });
+      box.appendChild(t);
+      if (ov.HA) { box.appendChild(el('p', 'This is an HA pair (CARP). With two firewalls, run this page connected to its pair so both files are made.', 'mut')); }
+    }
+    box.appendChild(el('h3', 'Gateways'));
+    if (!ov.Gateways.length) { box.appendChild(el('p', 'None found.', 'mut')); }
+    else {
+      var g = table(['Name', 'Address', 'Interface']);
+      ov.Gateways.forEach(function (x) { var r = el('tr'); td(r, x.Name); td(r, el('code', x.Addr)); td(r, x.Iface); g.appendChild(r); });
+      box.appendChild(g);
+    }
+    var extra = [];
+    if (ov.Routes) { extra.push(ov.Routes + ' static route(s)'); }
+    if (ov.BGP) { extra.push('BGP is enabled'); }
+    if (extra.length) { box.appendChild(el('p', 'Also in the export: ' + extra.join(', ') + '. The review step says what became of them.', 'mut')); }
+  }
+
+  // ---- step 4: DHCP and DNS
+  function buildSvcs() {
+    var box = document.getElementById('svcs');
+    box.textContent = '';
+    var hint = el('div', '', 'hint');
+    hint.appendChild(el('p', 'Each DHCP pool and its fixed addresses (reservations) come across when the pool fits a single range inside the zone. DNS host overrides become dmzd DNS records.'));
+    box.appendChild(hint);
+    box.appendChild(el('h3', 'DHCP'));
+    var served = ov.Interfaces.filter(function (i) { return i.DHCP; });
+    if (!served.length) { box.appendChild(el('p', 'No DHCP server is enabled in the export.', 'mut')); }
+    else {
+      var t = table(['Interface', 'Network', 'Pool', 'Reservations']);
+      served.forEach(function (i) { var r = el('tr'); td(r, i.Key + (i.Descr ? ' (' + i.Descr + ')' : '')); td(r, el('code', i.V4 || '—')); td(r, el('code', i.DHCP)); td(r, i.Reservations); t.appendChild(r); });
+      box.appendChild(t);
+    }
+    box.appendChild(el('h3', 'DNS'));
+    box.appendChild(el('p', ov.DNS.Enabled ? 'The resolver is enabled with ' + ov.DNS.Hosts + ' host override(s).' : 'The resolver is not enabled in the export.', 'mut'));
+  }
+
+  // ---- step 5: the report, the file, the hand-off
+  function byLevel(items) {
+    var box = el('div');
+    var counts = el('div', '', 'cnt');
+    [['review', 'to review', 'bad'], ['unmapped', 'not migrated', ''], ['mapped', 'mapped', 'ok']].forEach(function (L) {
+      var n = items.filter(function (i) { return i.Level === L[0]; }).length;
+      counts.appendChild(tag(n + ' ' + L[1], L[2]));
+    });
+    box.appendChild(counts);
+    [['review', 'To review or fill in', true], ['unmapped', 'Not migrated', false], ['mapped', 'Mapped', false]].forEach(function (L) {
+      var list = items.filter(function (i) { return i.Level === L[0]; });
+      if (!list.length) { return; }
+      var d = el('details', '', 'items'); d.open = L[2];
+      d.appendChild(el('summary', L[1] + ' (' + list.length + ')'));
+      var ul = el('ul');
+      list.forEach(function (i) { var li = el('li'); li.appendChild(el('b', i.Area + ': ')); li.appendChild(document.createTextNode(i.Text.split('\n')[0])); ul.appendChild(li); });
+      d.appendChild(ul); box.appendChild(d);
+    });
+    return box;
   }
 
   function result(heading, file, r) {
@@ -155,7 +328,7 @@
   // R-WEB-32: on the admin's click, the converted gateway.yml (it holds no passwords: the migrator copies none) goes to this dmzd-webbs, to be reviewed and edited
   // as a whole and saved there; the backup itself stays in this browser. The one post this page makes, and only on this click.
   function handoff(results) {
-    var b = el('button', 'Review and edit in webbs'); b.type = 'button'; b.id = 'edit-go';
+    var b = el('button', 'Review and edit in webbs'); b.type = 'button'; b.id = 'edit-go'; b.className = 'p';
     b.title = 'Sends the converted gateway.yml to this dmzd-webbs, where the whole file can be reviewed, edited and saved. The backup stays in this browser.';
     b.addEventListener('click', function () {
       var f = document.createElement('form'); f.method = 'post'; f.action = '/edit/load';
@@ -172,19 +345,27 @@
     out.textContent = '';
     var first = results[0].r;
     if (first.error) { say(first.error, true); return; }
+    ov = JSON.parse(first.overview);
+    ['Interfaces', 'VIPs', 'Gateways'].forEach(function (k) { ov[k] = ov[k] || []; });
+    ov.DNS = ov.DNS || {};
+    var items = JSON.parse(first.items) || [];
     say(first.mapped + ' mapped, ' + first.review + ' to review, ' + first.unmapped + ' not migrated. Nothing left this computer.', false);
-    results.forEach(function (x) { if (x.r.error) { out.appendChild(el('p', x.heading + ': ' + x.r.error, 'bad')); } else { out.appendChild(result(x.heading, x.file, x.r)); } });
-    if (!first.errors.length || results[0].r.yaml) { out.appendChild(handoff(results)); }
-    var rep = el('pre', first.report);
-    out.appendChild(rep);
-    // one choice per MAC placeholder, so the admin can fill them in and convert again
+    // the devices that still have a MAC placeholder
     var seen = {}, order = [], re = /FILL-IN-MAC-OF-([A-Za-z0-9_.-]+)/g, mm;
     results.forEach(function (x) {
       if (!x.r.yaml) { return; }
       re.lastIndex = 0;
       while ((mm = re.exec(x.r.yaml)) !== null) { if (!seen[mm[1]]) { seen[mm[1]] = true; order.push(mm[1]); } }
     });
+    buildBrief(order);
     if (order.length && !macBox.querySelector('select, input')) { buildMACs(order); checkMACs(); }
+    buildAddrs(); buildSvcs();
+    out.appendChild(byLevel(items));
+    results.forEach(function (x) { if (x.r.error) { out.appendChild(el('p', x.heading + ': ' + x.r.error, 'bad')); } else { out.appendChild(result(x.heading, x.file, x.r)); } });
+    if (first.yaml) { out.appendChild(handoff(results)); }
+    unlock();
+    mark(2, order.length ? 'todo' : 'done'); mark(3, 'done'); mark(4, 'done'); mark(5, first.errors.length ? 'todo' : 'done');
+    if (cur === 1) { go(2); }
   }
 
   async function convert() {
@@ -210,5 +391,5 @@
     if (f.size > 64 * 1024 * 1024) { say('That file is too large for an OPNsense export.', true); return; }
     f.text().then(function (t) { text = t; macBox.textContent = ''; convert(); });
   });
-  say('Choose the config.xml you exported from OPNsense. It is read here and never uploaded.', false);
+  say('Choose the config.xml you exported from OPNsense or pfSense. It is read here and never uploaded.', false);
 }());

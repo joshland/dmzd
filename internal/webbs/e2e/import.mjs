@@ -33,6 +33,7 @@ const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
   ws.send(JSON.stringify({ id: i, method, params, sessionId }));
 });
 
+let evalJSsafe = async () => '';
 const out = { status: '', yaml: '', requests: [], errors: [] };
 try {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
@@ -46,6 +47,7 @@ try {
     const t0 = Date.now();
     for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout: ' + what); await new Promise(r => setTimeout(r, 100)); }
   };
+  evalJSsafe = async () => JSON.stringify({ status: await evalJS("document.getElementById('status').textContent"), warn: await evalJS("(document.getElementById('macwarn')||{}).textContent||''"), n: await evalJS("document.querySelectorAll('#macs select').length") });
   const evalJS = async e => (await S('Runtime.evaluate', { expression: e, returnByValue: true })).result.value;
   await until(() => evalJS("!!document.getElementById('export')"), 'the file input');
   await until(() => evalJS("document.getElementById('status').textContent.indexOf('Choose') === 0"), 'the page script to start');
@@ -58,12 +60,23 @@ try {
   out.selects = await evalJS("document.querySelectorAll('#macs select[data-dev]').length");
   out.options = await evalJS("Array.from((document.querySelector('#macs select[data-dev]')||{options:[]}).options).map(function(o){return o.textContent;})");
   if (out.selects > 0) {
-    await evalJS("document.querySelectorAll('#macs select[data-dev][data-node=\"a\"]').forEach(function(s,i){ s.selectedIndex = Math.min(i+1, s.options.length-1); s.dispatchEvent(new Event('change',{bubbles:true})); })");
+    await evalJS("document.querySelectorAll('#macs select[data-dev][data-node=\"a\"]').forEach(function(s,i){ s.selectedIndex = (i+1 < s.options.length) ? i+1 : 0; s.dispatchEvent(new Event('change',{bubbles:true})); })");
+    await evalJS("document.querySelectorAll('#macs select[data-dev][data-node=\"b\"]').forEach(function(s,i){ s.selectedIndex = (i+1 < s.options.length) ? i+1 : 0; s.dispatchEvent(new Event('change',{bubbles:true})); })");
+    out.peerSelects = await evalJS("document.querySelectorAll('#macs select[data-dev][data-node=\"b\"]').length");
+    out.warn = await evalJS("(document.getElementById('macwarn')||{}).textContent||''");
+    out.goDisabled = await evalJS("document.getElementById('macgo') ? document.getElementById('macgo').disabled : null");
     out.go = await evalJS("document.getElementById('macgo') ? !document.getElementById('macgo').disabled : null");
-    await evalJS("document.getElementById('macgo').click()");
-    await until(async () => (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) !== out.yaml, 'the second conversion');
+    if (!out.goDisabled) {
+      await evalJS("document.getElementById('macgo').click()");
+      await until(async () => (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) !== out.yaml, 'the second conversion');
+    }
     out.yaml2 = (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) || '';
+    out.all = await evalJS("Array.from(document.querySelectorAll('#result textarea')).map(function(t){return t.value;}).join('\\n=====\\n')");
+    out.remaining = Array.from(new Set((out.all.match(/FILL-IN-MAC-OF-[A-Za-z0-9_.-]+/g) || [])));
+    out.errs = await evalJS("Array.from(document.querySelectorAll('#result p.bad')).map(function(p){return p.textContent;})");
+    out.steps = await evalJS("Array.from(document.querySelectorAll('#steps button')).map(function(b){return b.textContent.trim()+(b.disabled?' (locked)':'')+(b.className?' ['+b.className+']':'');})");
   }
+  out.panes = await evalJS("({brief: document.getElementById('ifbrief').innerText, addrs: document.getElementById('addrs').innerText, svcs: document.getElementById('svcs').innerText, steps: Array.from(document.querySelectorAll('#steps button')).map(function(b){return b.disabled;}), visible: Array.from(document.querySelectorAll('.step')).filter(function(p){return !p.hidden;}).map(function(p){return p.getAttribute('data-pane');})})");
   // R-WEB-32: the click on "Review and edit in webbs" posts the converted file to /edit/load and lands on the editor with it
   const before = events.length;
   if (await evalJS("!!document.getElementById('edit-go')")) {
@@ -79,6 +92,7 @@ try {
   }
 } catch (err) {
   out.fatal = String(err);
+  try { out.fatalState = await evalJSsafe(); } catch (e) {}
   out.events = events.filter(e => /exception|Log\.entry|consoleAPI|loadingFailed|securityState/i.test(e.method)).slice(0, 12).map(e => JSON.stringify(e.params).slice(0, 400));
 }
 process.stdout.write(JSON.stringify(out));

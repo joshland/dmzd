@@ -37,24 +37,65 @@ const pageHTML = `
 </body>
 </html>{{end}}
 
-{{define "import"}}{{template "head"}}
-<section>
-<h2>Import an OPNsense config</h2>
+{{define "import"}}{{template "headw"}}
+<div class="imp">
+<div class="topbar"><h2 class="imptitle">Import an OPNsense or pfSense config</h2><a href="/" class="mut">Back to the form</a></div>
 {{if .HasModule}}
-<p>The export is converted <strong>in this browser</strong>. It is not uploaded: this server has no upload and never sees the file or the passwords in it.</p>
-<p><input type="file" id="export" accept=".xml,text/xml" aria-label="OPNsense config.xml"></p>
+<nav class="steps" id="steps" aria-label="Import steps">
+<button type="button" data-step="1" class="on"><b>1</b> Export</button>
+<button type="button" data-step="2" disabled><b>2</b> Interfaces</button>
+<button type="button" data-step="3" disabled><b>3</b> Addresses</button>
+<button type="button" data-step="4" disabled><b>4</b> DHCP &amp; DNS</button>
+<button type="button" data-step="5" disabled><b>5</b> Review</button>
+</nav>
 <p id="status" class="mut"></p>
+
+<section class="step card" data-pane="1">
+<h2>1 · Choose the exported file</h2>
+<div class="cols2">
+<div>
+<p><input type="file" id="export" accept=".xml,text/xml" aria-label="OPNsense or pfSense config.xml"></p>
+<p class="mut">The file is converted <strong>in this browser</strong>. It is not uploaded: this server has no upload and never sees the file or the passwords in it.</p>
+</div>
+<div class="hint"><b>Where is the file?</b>
+<ul><li><b>OPNsense:</b> System &rarr; Configuration &rarr; Backups &rarr; Download configuration.</li>
+<li><b>pfSense:</b> Diagnostics &rarr; Backup &amp; Restore &rarr; Download configuration as XML.</li></ul>
+<p class="mut">Then the steps run left to right: match the interfaces to this machine's, look at the addresses, DHCP and DNS that come across, review what did not, and open the result in the editor.</p></div>
+</div>
+</section>
+
+<section class="step card" data-pane="2" hidden>
+<h2>2 · Interfaces</h2>
+<div id="ifbrief"></div>
 <div id="macs"></div>
+<p class="nav"><button type="button" data-go="1">Back</button> <button type="button" class="p" data-go="3">Next: addresses</button></p>
+</section>
+
+<section class="step card" data-pane="3" hidden>
+<h2>3 · Addresses and gateways</h2>
+<div id="addrs"></div>
+<p class="nav"><button type="button" data-go="2">Back</button> <button type="button" class="p" data-go="4">Next: DHCP &amp; DNS</button></p>
+</section>
+
+<section class="step card" data-pane="4" hidden>
+<h2>4 · DHCP and DNS</h2>
+<div id="svcs"></div>
+<p class="nav"><button type="button" data-go="3">Back</button> <button type="button" class="p" data-go="5">Next: review</button></p>
+</section>
+
+<section class="step card" data-pane="5" hidden>
+<h2>5 · Review and finish</h2>
 <div id="result"></div>
+<p class="nav"><button type="button" data-go="4">Back</button></p>
+</section>
 <script src="/assets/wasm_exec.js"></script>
 <script src="/assets/macs.js"></script>
 <script src="/assets/migrate.js"></script>
 {{else}}
 <p class="bad">This build of dmzd-webbs has no browser migrator. Use <code>dmzctl migrate opnsense --in config.xml --out DIR</code> on the admin machine.</p>
 {{end}}
-<p><a href="/">Back to the form</a></p>
-</section>
-{{template "foot"}}{{end}}
+</div>
+{{template "footw"}}{{end}}
 
 {{define "login"}}{{template "head"}}
 <section>
@@ -355,5 +396,43 @@ form:not(:has(#t-vip:checked)) .viponly { display: none; }
 form:not(:has(#t-shared:checked)) .sharedonly { display: none; }
 form:has(#t-shared:checked) .staticonly, form:has(#wm-dhcp:checked) .staticonly { display: none; }
 form:not(:has(input[name=dhcp]:checked)) .rg-lan .rg { opacity: .35; }
+/* the import page (R-WEB-35): steps across the top, a wide pane under them */
+.imp { max-width: 1500px; }
+.imptitle { margin: 0; }
+.steps { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); margin-bottom: 12px; }
+.steps button { flex: 1; border: 0; border-right: 1px solid var(--line); border-radius: 0; padding: 9px 12px; color: var(--mut); text-align: left; }
+.steps button:last-child { border-right: 0; }
+.steps button b { display: inline-block; width: 1.6em; height: 1.6em; line-height: 1.6em; text-align: center; border-radius: 50%; background: var(--code); margin-right: 6px; }
+.steps button.on { background: var(--pbg); color: var(--p); font-weight: 600; }
+.steps button.on b { background: var(--p); color: #fff; }
+.steps button.todo b { background: var(--bad); color: #fff; }
+.steps button.done b { background: var(--ok); color: #fff; }
+.steps button:disabled { opacity: .45; cursor: not-allowed; }
+.step { margin-bottom: 12px; }
+.step[hidden] { display: none; }
+.step h2 { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--fg); }
+.cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.hint { background: var(--pbg); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.hint ul { margin: 4px 0; padding-left: 18px; }
+.brief { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
+.brief th { font-size: 11px; text-transform: uppercase; color: var(--mut); text-align: left; padding: 4px 8px; }
+.brief td { padding: 5px 8px; border-top: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+.brief code { font-size: 12px; }
+.brief tr.other td { opacity: .6; }
+.tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: var(--code); color: var(--mut); }
+.tag.wan { background: color-mix(in srgb, var(--b) 18%, transparent); color: var(--b); }
+.tag.lan { background: var(--pbg); color: var(--p); }
+.tag.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.map { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 4px 12px; align-items: center; margin: 4px 0; }
+.map .mapnote { grid-column: 2; font-size: 12px; }
+.nav { margin: 14px 0 0; display: flex; gap: 8px; }
+.cnt { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.cnt .tag { font-size: 12px; padding: 2px 10px; }
+.tag.bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+details.items { margin: 6px 0; }
+details.items summary { cursor: pointer; font-weight: 600; }
+details.items ul { margin: 4px 0 4px; padding-left: 18px; font-size: 13px; }
+.imp textarea { width: 100%; font: 12px ui-monospace, monospace; box-sizing: border-box; background: var(--code); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+@media (max-width: 900px) { .cols2 { grid-template-columns: minmax(0, 1fr); } .steps { flex-wrap: wrap; } }
 @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .pv { position: static; max-height: none; } }
 `

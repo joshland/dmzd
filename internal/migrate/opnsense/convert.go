@@ -31,8 +31,9 @@ type Options struct {
 
 // Result is the migration.
 type Result struct {
-	YAML   string
-	Report Report
+	YAML     string
+	Report   Report
+	Overview Overview
 }
 
 // MACPlaceholder is written where a MAC is missing (R-MIG-3): it fails validation, so the file cannot be applied by accident.
@@ -92,7 +93,7 @@ func Convert(data []byte, opt Options) (*Result, error) {
 	} else {
 		c.rep.Errors = validate.Validate(parsed)
 	}
-	return &Result{YAML: text, Report: c.rep}, nil
+	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c)}, nil
 }
 
 func (c *conv) macFor(dev string) string {

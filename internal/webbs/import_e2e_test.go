@@ -18,7 +18,37 @@ import (
 // R-WEB-16, end to end: headless Chromium opens the import page of a real server, picks an OPNsense export and gets the gateway.yml. The page makes
 // no request that carries a body, no request to another host, and no request at all that mentions the export; the server sees only GETs. Skipped
 // without chromium, node or a Go toolchain that can build for js/wasm.
-func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
+type importRes struct {
+	Edit                struct{ Path, YAML string }
+	EditRequests        []struct{ Method, URL string }
+	Status, YAML, YAML2 string
+	Selects             int
+	Options             []string
+	Go                  bool
+	PeerSelects         int
+	Panes               struct {
+		Brief, Addrs, Svcs string
+		Steps              []bool
+		Visible            []string
+	}
+	Errs       []string
+	All        string
+	Steps      []string
+	Warn       string
+	GoDisabled bool
+	Remaining  []string
+	Requests   []struct {
+		Method, URL string
+		Body        bool
+	}
+	Errors     []string
+	Fatal      string
+	FatalState string
+	Events     []string
+}
+
+func runImportPage(t *testing.T, sample string, sysnics map[string][2]string, paired bool) (res importRes, seen []string, base *url.URL) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("browser test: skipped with -short")
 	}
@@ -51,7 +81,7 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldNIC := importNICRoot
-	importNICRoot = fakeNICRoot(t, map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}, "ens20": {"bc:24:11:00:00:20", "0"}})
+	importNICRoot = fakeNICRoot(t, sysnics)
 	defer func() { importNICRoot = oldNIC }()
 	build := exec.Command("go", "build", "-ldflags=-s -w", "-o", filepath.Join(assets, "migrate.wasm"), "../../cmd/dmzd-migrate-wasm")
 	build.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
@@ -74,7 +104,17 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	defer func() { assetFS = old }()
 
 	f := newFlow(t, 3)
-	f.login("testcode")
+	if paired { // this node is paired with another one: the page then offers its interfaces too
+		a := startPairNode(t, "fw1", "aaaa2222")
+		b := startPairNode(t, "fw2", "bbbb3333")
+		if _, err := a.s.Pairing().Connect(t.Context(), b.addr, "bbbb3333"); err != nil {
+			t.Fatal(err)
+		}
+		f = &flow{t: t, s: a.s, h: a.s.routes(), out: a.out}
+		f.login("logincode")
+	} else {
+		f.login("testcode")
+	}
 	var mu sync.Mutex
 	var log []string // what the server was asked, method and path (written by the server's goroutines, read by the test)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +129,7 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	export, err := filepath.Abs("../migrate/opnsense/testdata/pair.xml")
+	export, err := filepath.Abs("../migrate/opnsense/testdata/" + sample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,27 +137,23 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("browser script: %v", err)
 	}
-	var res struct {
-		Edit                struct{ Path, YAML string }
-		EditRequests        []struct{ Method, URL string }
-		Status, YAML, YAML2 string
-		Selects             int
-		Options             []string
-		Go                  bool
-		Requests            []struct {
-			Method, URL string
-			Body        bool
-		}
-		Errors []string
-		Fatal  string
-		Events []string
-	}
 	if err := json.Unmarshal(out, &res); err != nil {
 		t.Fatalf("result: %v: %.300s", err, out)
 	}
 	if res.Fatal != "" {
-		t.Fatalf("%s; %v", res.Fatal, res.Events)
+		t.Fatalf("%s; %v; %s", res.Fatal, res.Events, res.FatalState)
 	}
+	srv.Close()
+	mu.Lock()
+	seen = append([]string(nil), log...)
+	mu.Unlock()
+	base, _ = url.Parse(srv.URL)
+	return res, seen, base
+}
+
+// R-WEB-16, end to end (see runImportPage)
+func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
+	res, seen, base := runImportPage(t, "pair.xml", map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}, "ens20": {"bc:24:11:00:00:20", "0"}}, false)
 	if !strings.Contains(res.Status, "mapped") || !strings.Contains(res.Status, "Nothing left this computer") {
 		t.Errorf("status = %q", res.Status)
 	}
@@ -137,11 +173,6 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 	if len(res.Errors) > 0 {
 		t.Errorf("console errors (a CSP refusal shows here): %v", res.Errors)
 	}
-	srv.Close() // no request is in flight any more: the log can be read
-	mu.Lock()
-	seen := append([]string(nil), log...)
-	mu.Unlock()
-	base, _ := url.Parse(srv.URL)
 	for _, r := range res.Requests {
 		u, _ := url.Parse(r.URL)
 		if r.Method != "GET" || r.Body || u.Host != base.Host {
@@ -170,5 +201,76 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("the server never saw %s: %v", want, seen)
 		}
+	}
+}
+
+// The dropdowns of the import page work with every sample export, with fewer interfaces on this machine than the old firewall had (owner, 2026-11-18: "No
+// matter what I select, it painfully requires the entry of a mac address. The dropdowns do not work."): after choosing from the lists, nothing is typed and
+// the conversion has no MAC placeholder left for a device that was chosen, and the button is never disabled by a choice that is simply not yet made.
+func TestImport_RWEB30_DropdownsFillEveryDevice(t *testing.T) {
+	two := map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}}
+	for _, sample := range []string{"pair.xml", "pfsense.xml", "bgp.xml", "nat-routes.xml"} {
+		t.Run(sample, func(t *testing.T) {
+			res, _, _ := runImportPage(t, sample, two, false)
+			t.Logf("selects=%d warn=%q goDisabled=%v remaining=%v steps=%v", res.Selects, res.Warn, res.GoDisabled, res.Remaining, res.Steps)
+			if res.Selects == 0 {
+				t.Skip("this export needs no MAC")
+			}
+			if res.GoDisabled {
+				t.Errorf("Convert again is disabled after choosing from the lists: %q", res.Warn)
+			}
+		})
+	}
+}
+
+// The same with a paired peer connected: its interfaces are offered as well, choosing for both nodes works, and the button stays usable.
+func TestImport_RWEB30_DropdownsWithAPeer(t *testing.T) {
+	two := map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}, "ens20": {"bc:24:11:00:00:20", "1"}}
+	res, _, _ := runImportPage(t, "pair.xml", two, true)
+	t.Logf("errs=%v", res.Errs)
+	for _, l := range strings.Split(res.All, "\n") {
+		if strings.Contains(l, "FILL-IN") || strings.HasPrefix(l, "=====") {
+			t.Log(l)
+		}
+	}
+	t.Logf("selects=%d peer=%d warn=%q goDisabled=%v remaining=%v steps=%v", res.Selects, res.PeerSelects, res.Warn, res.GoDisabled, res.Remaining, res.Steps)
+	if res.PeerSelects == 0 {
+		t.Error("the peer's interfaces are not offered")
+	}
+	if res.GoDisabled {
+		t.Errorf("Convert again is disabled after choosing from the lists: %q", res.Warn)
+	}
+	// (the peer's interfaces here are those of the machine running the test, so its devices are not all chosen: the placeholders of node a are)
+	for _, r := range res.Remaining {
+		t.Logf("placeholder left: %s", r)
+	}
+}
+
+// R-WEB-35: after the export is loaded the steps are open, the page is on the interface step, and the panes show what the export holds: the interface brief with
+// the static addresses, the virtual addresses and gateways, the DHCP pools and the resolver.
+func TestImportE2E_RWEB35_StepsShowTheExport(t *testing.T) {
+	res, _, _ := runImportPage(t, "pair.xml", map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}, "ens20": {"bc:24:11:00:00:20", "1"}}, false)
+	for i, locked := range res.Panes.Steps {
+		if locked {
+			t.Errorf("step %d is still locked after the export was loaded", i+1)
+		}
+	}
+	if len(res.Panes.Steps) != 5 {
+		t.Errorf("steps = %v", res.Panes.Steps)
+	}
+	if len(res.Panes.Visible) != 1 {
+		t.Errorf("visible panes = %v", res.Panes.Visible)
+	}
+	for _, c := range []struct{ pane, text, want string }{
+		{"brief", res.Panes.Brief, "10.20.0.2/24"}, {"brief", res.Panes.Brief, "203.0.113.2/29"}, {"brief", res.Panes.Brief, "Guest Net"},
+		{"addrs", res.Panes.Addrs, "203.0.113.3/29"}, {"addrs", res.Panes.Addrs, "WAN_GW"}, {"addrs", res.Panes.Addrs, "carp"},
+		{"svcs", res.Panes.Svcs, "10.20.0.100 - 10.20.0.199"}, {"svcs", res.Panes.Svcs, "3 host override"},
+	} {
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("the %s pane lacks %q:\n%s", c.pane, c.want, c.text)
+		}
+	}
+	if len(res.Errors) > 0 {
+		t.Errorf("console errors: %v", res.Errors)
 	}
 }

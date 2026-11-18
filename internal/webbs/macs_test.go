@@ -55,3 +55,24 @@ console.log(out.join('\n'));
 		}
 	}
 }
+
+// R-WEB-35: an interface with an address in the network of the export's static address is suggested for it.
+func TestMacs_RWEB35_SameNet(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		skipOrFail(t, "node is not installed")
+	}
+	script := `
+const M = require('./assets/macs.js');
+const nics = [{name:'ens18',ipv4:['10.20.0.9']},{name:'ens19',ipv4:['192.168.1.5']},{name:'ens20'}];
+console.log(M.sameNet('10.20.0.2/24', nics).map(n=>n.name).join(',') + '|' + M.sameNet('10.30.0.2/24', nics).length + '|' + M.sameNet('dhcp', nics).length + '|' + M.sameNet('10.20.0.2/32', nics).length);
+`
+	cmd := exec.Command(node, "-e", script)
+	b, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, b)
+	}
+	if got := strings.TrimSpace(string(b)); got != "ens18|0|0|0" {
+		t.Errorf("sameNet = %q", got)
+	}
+}

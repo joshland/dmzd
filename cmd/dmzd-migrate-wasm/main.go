@@ -8,6 +8,7 @@
 package main
 
 import (
+	"encoding/json"
 	"syscall/js"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
@@ -38,7 +39,10 @@ func dmzMigrate(_ js.Value, args []js.Value) any {
 		errs[i] = e
 	}
 	r := &res.Report
+	ov, _ := json.Marshal(res.Overview)
+	items, _ := json.Marshal(r.Items)
 	return map[string]any{
+		"overview": string(ov), "items": string(items),
 		"yaml": res.YAML, "report": r.Markdown(), "errors": errs,
 		"mapped": r.Count(opnsense.Mapped), "review": r.Count(opnsense.Review), "unmapped": r.Count(opnsense.Unmapped),
 	}
