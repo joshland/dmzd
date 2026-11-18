@@ -227,6 +227,8 @@ const pageHTML = `
 <h2>Find the other node</h2>
 {{if .Linked}}<p class="ok">Paired with <b>{{.Linked}}</b>. <a href="/">Go to the form.</a></p>{{end}}
 {{if .PairErr}}<p class="bad">Pairing is not available: {{.PairErr}}</p>
+<p class="mut">dmzd-webbs tries again by itself every few seconds; no restart is needed once this is fixed.</p>
+<form method="post" action="/pair/recheck"><button type="submit" class="p">Check again</button></form>
 {{else if .Off}}<p class="bad">Too many wrong codes were sent to this node: pairing is switched off until dmzd-webbs is started again. The form still works.</p>
 {{else}}
 <p>This node's pairing code, for the other node's admin to type: <code class="code">{{.Code}}</code> <span class="mut">(it works once; it is not the login code)</span></p>

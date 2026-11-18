@@ -241,6 +241,16 @@ func (s *Server) pairData() pairPage {
 	return d
 }
 
+// postPairRecheck is Check again (R-WEB-25): a new try of the pairing channel now, then back to the page.
+func (s *Server) postPairRecheck(w http.ResponseWriter, r *http.Request) {
+	select {
+	case s.recheck <- struct{}{}:
+	default:
+	}
+	time.Sleep(300 * time.Millisecond) // the try is quick; the page then shows its result
+	http.Redirect(w, r, "/pair", http.StatusSeeOther)
+}
+
 func (s *Server) getPair(w http.ResponseWriter, r *http.Request) {
 	if s.pair == nil {
 		http.Redirect(w, r, "/", http.StatusSeeOther)

@@ -11,7 +11,7 @@
 
 pkgbase=dmzd
 pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs terraform-provider-dmz)
-pkgver=1.40.30
+pkgver=1.40.31
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
 arch=(x86_64 aarch64)
@@ -34,6 +34,7 @@ optdepends=(
   'bird: BGP/OSPF (wan.mode bird, vpn peers with routing bird)'
   'traceroute: dmzctl vpn trace'
 )
+if [ -n "${DMZD_ONLY_PKG:-}" ]; then pkgname=("$DMZD_ONLY_PKG"); fi   # an out-of-cycle single-package release (R-WEB-27): only that package_*() runs
 source=()   # built from the checkout this PKGBUILD sits in: ../.. is the repository root
 sha256sums=()
 options=(!lto !debug)
@@ -55,6 +56,7 @@ build() {
     [ -d "cmd/$p" ] || continue
     go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$v" -o "$srcdir/bin/$p" "./cmd/$p"
   done
+  [ -z "${DMZD_ONLY_PKG:-}" ] || return 0   # an out-of-cycle single-package release (R-WEB-27, packaging/ci/build-arch.sh ONLY_PKG): no hook, no provider
   # the Kea hook (Zig): Kea's run_script entry starts /usr/share/kea/scripts/kea-leaselink directly, so the package must ship it (R-DNSN-13, Q-DNS-10)
   (cd hook/kea-leaselink && zig build -Doptimize=ReleaseSafe --prefix "$srcdir/hookout")
   # the Terraform provider is its own module (terraform/go.mod): built here, packaged separately for the administrator's workstation

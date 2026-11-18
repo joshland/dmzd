@@ -46,6 +46,8 @@ type Options struct {
 	PairListen string
 	PairCode   string
 	PairName   string
+	PairNodes  []string          // the peers named with --node (R-WEB-26): addresses or host names, this machine's own ones are ignored
+	PairUp     func(code string) // called once when a pairing channel that could not start has started (R-WEB-25), with the pairing code
 }
 
 // Saved is what the server reports when the admin saves a valid draft.
@@ -68,6 +70,7 @@ type Server struct {
 	fp      string
 	pair    *Pairing
 	pairErr error
+	recheck chan struct{} // Check again (R-WEB-25): an immediate new try of the pairing channel
 }
 
 const codeAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
@@ -108,13 +111,13 @@ func New(opt Options) (*Server, error) {
 	if opt.Attempts == 0 {
 		opt.Attempts = 5
 	}
-	s := &Server{opt: opt, code: opt.Code, saved: make(chan Saved, 1), stop: make(chan error, 1), last: time.Now()}
+	s := &Server{opt: opt, code: opt.Code, saved: make(chan Saved, 1), recheck: make(chan struct{}, 1), stop: make(chan error, 1), last: time.Now()}
 	if s.code == "" {
 		if s.code, err = NewCode(); err != nil {
 			return nil, err
 		}
 	}
-	if len(opt.PairIfaces) > 0 || opt.PairListen != "" {
+	if len(opt.PairIfaces) > 0 || opt.PairListen != "" || len(opt.PairNodes) > 0 {
 		name := opt.PairName
 		if name == "" {
 			name, _ = os.Hostname()
@@ -122,12 +125,37 @@ func New(opt Options) (*Server, error) {
 		if s.pair, err = newPairing(s, cleanName(name), opt.PairIfaces, opt.PairListen, opt.PairCode); err != nil {
 			return nil, err
 		}
+		s.pair.nodes, s.pair.nodeProblems = explicitPeers(opt.PairNodes, ownAddrs(opt.Listen), lookupAddrs)
+		if len(opt.PairNodes) > 0 && opt.PairListen == "" && nodeListenAddr(opt.Listen) == "" {
+			s.pair.nodeProblems = append(s.pair.nodeProblems, "this node listens on loopback, so a named peer cannot reach it: this node can pair out to them, not be paired with from them (listen on a network address for that)")
+		}
 	}
 	return s, nil
 }
 
 // PairError is why pairing is not offered, when pair mode was asked for and could not start (known once Run has started).
 func (s *Server) PairError() error { s.mu.Lock(); defer s.mu.Unlock(); return s.pairErr }
+
+// pairRetryEvery is how often a pairing channel that could not start is tried again (R-WEB-25).
+const pairRetryEvery = 3 * time.Second
+
+// retryPairing calls start every `every` and whenever `recheck` is signalled, until it succeeds (then onUp is called once) or ctx ends.
+func retryPairing(ctx context.Context, start func() error, every time.Duration, recheck <-chan struct{}, onUp func()) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-recheck:
+		}
+		if ctx.Err() == nil && start() == nil {
+			onUp()
+			return
+		}
+	}
+}
 
 // Pairing is the pairing channel of this run, or nil when pair mode is off.
 func (s *Server) Pairing() *Pairing { return s.pair }
@@ -171,10 +199,20 @@ func (s *Server) Run(ctx context.Context) (Saved, error) {
 	}
 	if s.pair != nil {
 		// pairing is an extra: a failure to open it leaves the page as it was, and the console says so through PairError
-		if _, err := s.pair.Start(ctx); err != nil {
+		start := func() error {
+			_, err := s.pair.Start(ctx)
 			s.mu.Lock()
 			s.pairErr = err
 			s.mu.Unlock()
+			return err
+		}
+		if start() != nil {
+			// R-WEB-25: no restart needed once the admin has fixed the interface: try again every few seconds and on Check again
+			go retryPairing(ctx, start, pairRetryEvery, s.recheck, func() {
+				if s.opt.PairUp != nil {
+					s.opt.PairUp(s.pair.Code())
+				}
+			})
 		}
 	}
 	if s.opt.Ready != nil {
@@ -251,6 +289,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
 	mux.HandleFunc("POST /save", s.guard(s.postSave))
 	mux.HandleFunc("GET /pair", s.guard(s.getPair))
+	mux.HandleFunc("POST /pair/recheck", s.guard(s.postPairRecheck))
 	mux.HandleFunc("POST /pair/search", s.guard(s.postPairSearch))
 	mux.HandleFunc("POST /pair/connect", s.guard(s.postPairConnect))
 	s.importRoutes(mux) // R-WEB-16

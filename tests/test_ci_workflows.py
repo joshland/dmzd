@@ -13,7 +13,7 @@ ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
 WF = os.path.join(ROOT, ".forgejo", "workflows")
 CI = os.path.join(ROOT, "packaging", "ci")
 FAKE = os.path.join(ROOT, "tests", "ci_fake_curl.py")
-NEW = ("ci", "release", "publish")
+NEW = ("ci", "release", "publish", "release-webbs")
 RIG_LABELS = {"hosta", "hostb", "hostc", "cli1", "cli2", "cliw", "sa-a", "sa-b", "sa-cli", "sa-isp", "clic"}
 ARCH_IMAGE = "archlinux:base-20261101.0.620205"   # a dated image, not `latest` (S-14); move it forward on purpose, in one commit
 TOKEN = "s3cr3t-token-value-0123456789"
@@ -173,6 +173,36 @@ class Workflows(unittest.TestCase):
         self.assertNotIn("release.sh publish", t)
         self.assertNotIn('"draft": false', t.lower())
 
+    def test_release_webbs_is_a_small_separate_release(self):
+        """R-WEB-27: a webbs-v* tag builds dmzd-webbs alone (a smoke test of its packages, one Arch package) and drafts it; the full release is not started by it."""
+        d = load("release-webbs")
+        self.assertEqual(d["on"]["push"]["tags"], ["webbs-v*"])
+        self.assertTrue(d["on"]["workflow_dispatch"]["inputs"]["tag"]["required"])
+        self.assertEqual(sorted(d["jobs"]), ["arch", "draft", "smoke", "verify"])
+        t = raw("release-webbs")
+        self.assertIn("TAG_PREFIX: webbs-", t)
+        self.assertIn("go test", t)
+        self.assertIn("./internal/webbs", t)
+        self.assertIn("ONLY_PKG=dmzd-webbs", t)
+        self.assertIn("release.sh draft", t)
+        self.assertNotIn("release.sh publish", t)
+        self.assertNotIn("regress.sh all", t)
+        self.assertNotIn("rig", t.replace("trigger", ""))
+        for tag in d["on"]["push"]["tags"]:
+            self.assertFalse(tag.startswith("v"), "release.yml's v* filter must not see it")
+        self.assertEqual(load("release")["on"]["push"]["tags"], ["v*"])
+        self.assertLessEqual(labels(d), {"docker"})
+
+    def test_publish_leaves_a_webbs_release_alone(self):
+        self.assertIn("startsWith(github.event.release.tag_name || inputs.tag, 'webbs-')", raw("publish"))
+
+    def test_build_arch_can_build_one_package(self):
+        t = open(os.path.join(CI, "build-arch.sh")).read()
+        self.assertIn("ONLY_PKG", t)
+        pk = open(os.path.join(ROOT, "packaging", "arch", "PKGBUILD")).read()
+        self.assertIn("DMZD_ONLY_PKG", pk)       # the build then skips the Kea hook and the Terraform provider
+        self.assertIn('pkgname=("$DMZD_ONLY_PKG")', pk)
+
     def test_publish_triggers(self):
         d = load("publish")
         self.assertEqual(d["on"]["release"]["types"], ["published"])
@@ -325,6 +355,19 @@ class CheckTag(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0, tag)
             self.assertIn("check-tag:", r.stderr)
 
+    def test_a_webbs_tag_needs_its_prefix_and_the_same_version(self):
+        """R-WEB-27: an out-of-cycle dmzd-webbs release is tagged webbs-vX.Y.Z; TAG_PREFIX says so, and the version must still be the source's."""
+        env = {**os.environ, "VERSION_FILE": self.vf, "TAG_PREFIX": "webbs-"}
+        run = lambda tag, e=env: subprocess.run([os.path.join(CI, "check-tag.sh"), tag], env=e, capture_output=True, text=True)
+        self.assertEqual(run("webbs-v1.13.0").returncode, 0)
+        self.assertEqual(run("webbs-v1.13.0-rc1").returncode, 0)
+        for bad in ("v1.13.0", "webbs-v1.13.1", "webbs-1.13.0"):
+            r = run(bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertIn("check-tag:", r.stderr)
+        plain = {**os.environ, "VERSION_FILE": self.vf}
+        self.assertNotEqual(run("webbs-v1.13.0", plain).returncode, 0, "without TAG_PREFIX a webbs tag is not a release tag")
+
     def test_the_real_version_file_parses(self):
         v = subprocess.run([os.path.join(CI, "check-tag.sh"), "v0.0.0"], cwd=ROOT, capture_output=True, text=True)
         self.assertIn("does not match the source version", v.stderr)        # parsed it, found it different
@@ -409,6 +452,17 @@ class ReleaseScript(unittest.TestCase):
         rel = self.st()["releases"][0]
         self.assertTrue(rel["prerelease"])
         self.assertTrue(rel["draft"])
+
+    def test_a_webbs_tag_makes_a_webbs_draft(self):
+        """R-WEB-27: TAG_PREFIX=webbs- drafts webbs-vX.Y.Z as a normal (not pre-) release named for dmzd-webbs."""
+        env = {**self.env, "TAG_PREFIX": "webbs-"}
+        r = self.rel("draft", "webbs-v1.13.0", self.files, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rel = self.st()["releases"][0]
+        self.assertEqual(rel["tag_name"], "webbs-v1.13.0")
+        self.assertTrue(rel["draft"])
+        self.assertFalse(rel["prerelease"], "the dash of the prefix is not a pre-release suffix")
+        self.assertIn("dmzd-webbs 1.13.0", rel["body"])
 
     def test_version_mismatch_is_refused_and_nothing_is_called(self):
         r = self.rel("draft", "v1.14.0", self.files)

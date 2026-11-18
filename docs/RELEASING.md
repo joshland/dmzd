@@ -17,6 +17,15 @@ A release is a tag. Nothing becomes public until you publish the draft. One-time
 5. **Sign** the draft on your own machine (docs/signing/PLAN.md): `packaging/ci/sign-release.sh vX.Y.Z`. It signs the packages and `SHA256SUMS` with your hardware-held release key and attaches the signatures to the draft. `publish` refuses an unsigned release.
 6. **Publish** the release in the UI. That starts `publish`, which verifies your signature, then fills the generic and Arch registries. Read its job summary: it has the `pacman.conf` and `curl` lines to give to users.
 
+## A dmzd-webbs release on its own (R-WEB-27)
+
+When only the web bootstrap changed and the full release is not due, tag `webbs-v` + the version in `internal/version/version.go` and push the tag:
+
+    git tag -a webbs-v1.40.31 -m "dmzd-webbs 1.40.31"
+    git push origin webbs-v1.40.31
+
+`release-webbs` vets, builds and tests `internal/webbs` and `cmd/dmzd-webbs`, builds the one Arch package (`dmzd-webbs-<version>-1-x86_64.pkg.tar.zst`) and leaves a **draft** with it and `SHA256SUMS`. Review the draft as above, check `SHA256SUMS` against the download, `pacman -U` the package. It does not start the full `release` and, once published, not `publish` (no registry upload: the file comes from the release page). The next full release carries the same code under its own version.
+
 ## Re-run
 
 - `release` can be run again for the same tag (Actions > release > Run workflow, tag `v1.13.0`) while the release is still a draft: it refreshes the notes and attaches only what is missing. A file that

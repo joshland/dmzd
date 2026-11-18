@@ -1,0 +1,98 @@
+# Out-of-cycle release of dmzd-webbs alone (R-WEB-27): a push of a tag webbs-vX.Y.Z (X.Y.Z is the version in internal/version/version.go, as for a full release)
+# smoke-tests the web bootstrap, builds the one Arch package and leaves a DRAFT release with it and SHA256SUMS. Nothing is public until the owner publishes
+# (docs/RELEASING.md "A dmzd-webbs release"). The full release (release.yml, tags v*) is not started by this tag. Needs the org secret DMZD_RELEASE_TOKEN.
+# Runs on the `docker` runner label only.
+name: release-webbs
+on:
+  push:
+    tags: ['webbs-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "an existing tag to (re)build, for example webbs-v1.40.31"
+        required: true
+concurrency:
+  group: release-webbs-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: docker
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG_PREFIX: webbs-
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+      - name: the tag must be webbs-v + internal/version/version.go, on a clean checkout of that tag
+        run: packaging/ci/check-tag.sh "$TAG" --git
+
+  smoke:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    needs: verify
+    timeout-minutes: 30
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: the browser migrator, then vet, build and test the web bootstrap and its program (the pairing tests use loopback)
+        run: |
+          git config --global --add safe.directory "$PWD"
+          make webbs-wasm
+          go vet ./internal/webbs ./cmd/dmzd-webbs
+          go build -o /tmp/dmzd-webbs ./cmd/dmzd-webbs
+          /tmp/dmzd-webbs --version
+          go test -count=1 ./internal/webbs ./cmd/dmzd-webbs
+
+  arch:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    needs: verify
+    timeout-minutes: 30
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the toolchain makepkg needs)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: build the dmzd-webbs Arch package as a build user (no hook, no provider)
+        run: ONLY_PKG=dmzd-webbs packaging/ci/build-arch.sh dist/arch
+      - uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
+        with:
+          name: pkg-arch
+          path: dist/arch/
+
+  draft:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    needs: [verify, smoke, arch]
+    timeout-minutes: 20
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG_PREFIX: webbs-
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+      GIT_CHECKS: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, python and curl for release.sh)
+        run: pacman -Syu --noconfirm --needed nodejs git python curl
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
+        with:
+          path: artifacts
+      - name: gather the package and write SHA256SUMS
+        run: packaging/ci/gather.sh artifacts release-files
+      - name: create or refresh the DRAFT release and attach the files
+        run: |
+          git config --global --add safe.directory "$PWD"
+          GITHUB_SHA=$(git rev-parse HEAD) packaging/ci/release.sh draft "$TAG" release-files

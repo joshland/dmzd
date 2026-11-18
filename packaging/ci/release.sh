@@ -61,8 +61,8 @@ json() { python3 -c "$1" "${2:-$BODY}"; }   # json 'python expression over d' [f
 
 tag_args() {
   TAG=${1:-}; [ -n "$TAG" ] || die "usage: release.sh $cmd TAG ..."
-  case "$TAG" in v[0-9]*) ;; *) die "tag '$TAG' is not vX.Y.Z" ;; esac
-  VERSION=${TAG#v}
+  case "$TAG" in "${TAG_PREFIX:-}"v[0-9]*) ;; *) die "tag '$TAG' is not ${TAG_PREFIX:-}vX.Y.Z" ;; esac
+  VERSION=${TAG#"${TAG_PREFIX:-}"v}
 }
 
 find_release() {  # sets REL_ID, REL_DRAFT ('' when none) by walking the release pages
@@ -117,12 +117,16 @@ PY
 case "$cmd" in
 notes)
   tag_args "$@"
-  prev=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
-  echo "dmzd $VERSION"; echo
+  # TAG_PREFIX=webbs- (R-WEB-27): the notes of an out-of-cycle dmzd-webbs release run from the previous webbs tag, else from the previous full release
+  prev=$(git describe --tags --abbrev=0 --match "${TAG_PREFIX:-}v*" "$TAG^" 2>/dev/null || true)
+  [ -n "$prev" ] || prev=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+  if [ -n "${TAG_PREFIX:-}" ]; then echo "dmzd-webbs $VERSION"; else echo "dmzd $VERSION"; fi; echo
   if [ -n "$prev" ]; then echo "Changes since $prev:"; range="$prev..$TAG"; else echo "Changes:"; range="$TAG"; fi
   echo
   git log --no-merges --pretty='- %s (%h)' "$range" | head -200
-  echo; echo "Files: SHA256SUMS lists every file below; the Arch packages are also in the registry after this release is published."
+  echo
+  if [ -n "${TAG_PREFIX:-}" ]; then echo "An out-of-cycle release of dmzd-webbs only (the Arch package and SHA256SUMS): nothing else changed in it. Check SHA256SUMS, then pacman -U the package."
+  else echo "Files: SHA256SUMS lists every file below; the Arch packages are also in the registry after this release is published."; fi
   ;;
 
 draft)
@@ -131,7 +135,7 @@ draft)
   if [ -n "${GIT_CHECKS:-}" ]; then "$HERE/check-tag.sh" "$TAG" --git; else "$HERE/check-tag.sh" "$TAG"; fi
   sums_ok "$dir"
   find_release
-  pre=false; case "$TAG" in *-*) pre=true ;; esac
+  pre=false; case "${TAG#"${TAG_PREFIX:-}"}" in *-*) pre=true ;; esac
   "$0" notes "$TAG" > "$TMP/notes.md" 2>/dev/null || printf 'dmzd %s\n' "$VERSION" > "$TMP/notes.md"
   python3 - "$TMP/notes.md" "$TAG" "$pre" "${GITHUB_SHA:-}" > "$TMP/release.json" <<'PY'
 import json, sys

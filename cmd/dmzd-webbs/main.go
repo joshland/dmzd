@@ -41,6 +41,11 @@ func serve(args []string) int {
 	network := fs.Bool("network", false, "allow a network address in --listen (an interface, or 0.0.0.0 for all of them)")
 	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
 	pairOn := fs.String("pair", "", "interfaces to look for the other node of a pair on, comma separated (the interface chosen at the menu is used without it)")
+	var nodes []string
+	fs.Func("node", "a peer to pair with, as an address, host name or ADDR:PORT (repeat it for several; this machine's own address is ignored, so every node can be given the same list)", func(v string) error {
+		nodes = append(nodes, v)
+		return nil
+	})
 	_ = fs.Parse(args)
 	if os.Geteuid() == 0 {
 		fmt.Fprintln(os.Stderr, "dmzd-webbs: run it as a regular user; the install step asks for sudo itself")
@@ -77,6 +82,10 @@ func serve(args []string) int {
 		OutDir:     *out,
 		StateDir:   state,
 		PairIfaces: pairIfaces,
+		PairNodes:  nodes,
+		PairUp: func(code string) { // R-WEB-25: the interface was fixed while the program ran
+			fmt.Printf("pairing is now offered. Pairing code (for the other node): %s\n  to set up a pair from this console, type: pair   (or use Find peer in the browser)\n", code)
+		},
 		Ready: func(fp string) {
 			fmt.Printf("dmzd-webbs is listening on https://%s/\n", addr)
 			if !netOK {
@@ -86,8 +95,15 @@ func serve(args []string) int {
 			fmt.Printf("  one-time code:                   %s\n", srv.Code())
 			fmt.Println("  the browser will warn about the certificate: compare its fingerprint with the one above.")
 			if p := srv.Pairing(); p != nil {
+				for _, n := range p.Nodes() {
+					fmt.Printf("  named peer (--node):             %s\n", n.Addr)
+				}
+				for _, bad := range p.NodeProblems() {
+					fmt.Printf("  --node:                          %s\n", bad)
+				}
 				if err := srv.PairError(); err != nil {
 					fmt.Printf("  pairing:                         not offered (%v)\n", err)
+					fmt.Println("  dmzd-webbs tries again every few seconds: fix it in another terminal (not Ctrl-Z) and this console says when pairing starts")
 				} else {
 					fmt.Printf("  pairing code (for the other node): %s\n", p.Code())
 					fmt.Println("  to set up a pair from this console, type: pair   (or use Find peer in the browser)")

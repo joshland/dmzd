@@ -15,9 +15,14 @@ root=$(pwd)
 id "$user" >/dev/null 2>&1 || useradd -m "$user"
 chown -R "$user" "$root"
 su "$user" -c "git config --global --add safe.directory '*'"
-su "$user" -c "cd '$root/packaging/arch' && makepkg -f --nocheck --noconfirm -d"
+# ONLY_PKG=dmzd-webbs (R-WEB-27, the out-of-cycle dmzd-webbs release) builds that one package (the PKGBUILD narrows pkgname to it); the PKGBUILD then skips the Kea hook and the Terraform provider
+if [ -n "${ONLY_PKG:-}" ]; then
+  su "$user" -c "cd '$root/packaging/arch' && DMZD_ONLY_PKG='$ONLY_PKG' makepkg -f --nocheck --noconfirm -d"
+else
+  su "$user" -c "cd '$root/packaging/arch' && makepkg -f --nocheck --noconfirm -d"
+fi
 # dmzd-keyring (the public signing keys) joins the set once packaging/keys/ holds them (tools/dmzd-keygen.sh); it is signed like every other file
-if [ -f packaging/keys/dmzd-keyring.asc ] && [ -f packaging/keys/dmzd-trusted ]; then
+if [ -z "${ONLY_PKG:-}" ] && [ -f packaging/keys/dmzd-keyring.asc ] && [ -f packaging/keys/dmzd-trusted ]; then
   su "$user" -c "cd '$root/packaging/arch-keyring' && makepkg -f --nocheck --noconfirm -d"
   keyring_built=1
 fi

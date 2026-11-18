@@ -81,19 +81,21 @@ type Pairing struct {
 	ifaces []string // interfaces to search and listen on (R-WEB-14: the one the admin chose)
 	listen string   // an explicit listen address instead of the link-local ones (tests)
 
-	mu     sync.Mutex
-	code   string
-	wrong  int
-	off    bool
-	tries  map[string]int
-	locked map[string]time.Time
-	nonces map[string]time.Time
-	addrs  []string // where the channel listens
-	fp     string
-	link   *Link     // we paired with a peer and drive it
-	paired *PeerInfo // a peer paired with us and drives us
-	tokens map[string]bool
-	found  []Peer // the last search
+	mu           sync.Mutex
+	code         string
+	wrong        int
+	off          bool
+	tries        map[string]int
+	locked       map[string]time.Time
+	nonces       map[string]time.Time
+	addrs        []string // where the channel listens
+	fp           string
+	link         *Link     // we paired with a peer and drive it
+	paired       *PeerInfo // a peer paired with us and drives us
+	tokens       map[string]bool
+	found        []Peer   // the last search
+	nodes        []Peer   // the peers named with --node (R-WEB-26)
+	nodeProblems []string // --node entries that could not be used, and why
 }
 
 func newPairing(s *Server, name string, ifaces []string, listen, code string) (*Pairing, error) {
@@ -111,6 +113,12 @@ func normCode(c string) string { return strings.ToLower(strings.TrimSpace(c)) }
 
 // Code is this node's pairing code: the other node's admin types it. It is not the login code.
 func (p *Pairing) Code() string { p.mu.Lock(); defer p.mu.Unlock(); return p.code }
+
+// NodeProblems is what is wrong with the `--node` entries (R-WEB-26), for the console and the page.
+func (p *Pairing) NodeProblems() []string { return append([]string(nil), p.nodeProblems...) }
+
+// Nodes is the peers named with `--node` that are in use.
+func (p *Pairing) Nodes() []Peer { return append([]Peer(nil), p.nodes...) }
 
 // Addrs are the addresses the pairing channel listens on.
 func (p *Pairing) Addrs() []string {
@@ -370,7 +378,14 @@ func (p *Pairing) Start(ctx context.Context) ([]string, error) {
 			go p.respond(ctx, name)
 		}
 	}
-	if len(lns) == 0 {
+	if a := nodeListenAddr(p.srv.opt.Listen); len(p.nodes) > 0 && p.listen == "" && a != "" { // R-WEB-26: a named peer reaches this node on the page's address
+		if ln, err := net.Listen("tcp", a); err != nil {
+			errs = append(errs, err.Error())
+		} else {
+			lns = append(lns, ln)
+		}
+	}
+	if len(lns) == 0 && len(p.nodes) == 0 { // with named peers this node can still pair OUT to them (R-WEB-26) without a listener of its own
 		return nil, errors.New("pairing is not offered: " + strings.Join(errs, "; "))
 	}
 	srv := &http.Server{Handler: p.handler(), TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
@@ -404,7 +419,7 @@ func linkLocal(name string) (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("%s: no IPv6 link-local address (is the link up?)", name)
+	return "", diagnoseLink(sysNetDir, procIPv6Dir, name) // R-WEB-25: the cause and the commands, not a guess
 }
 
 // ---- the search
@@ -459,6 +474,25 @@ func (p *Pairing) respond(ctx context.Context, name string) {
 // Discover searches the link for other webbs: it sends one probe on each chosen interface and collects the answers for the wait. It
 // leaves out this node itself.
 func (p *Pairing) Discover(ctx context.Context, wait time.Duration) ([]Peer, error) {
+	found, err := p.discoverLink(ctx, wait)
+	if len(p.nodes) == 0 { // R-WEB-26: the peers named with --node are in the result without a search (and a search that fails does not hide them)
+		return found, err
+	}
+	seen := map[string]bool{}
+	var out []Peer
+	for _, pe := range append(append([]Peer(nil), found...), p.nodes...) {
+		if !seen[pe.Addr] {
+			seen[pe.Addr] = true
+			out = append(out, pe)
+		}
+	}
+	return out, nil
+}
+
+func (p *Pairing) discoverLink(ctx context.Context, wait time.Duration) ([]Peer, error) {
+	if len(p.ifaces) == 0 {
+		return nil, errors.New("no interface to search on")
+	}
 	conn, err := net.ListenPacket("udp6", "[::]:0")
 	if err != nil {
 		return nil, err

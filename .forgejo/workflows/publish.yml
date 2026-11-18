@@ -19,6 +19,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   registries:
+    # an out-of-cycle dmzd-webbs release (tag webbs-v*, release-webbs.yml) is not a registry release: it is downloaded from the release page (R-WEB-27)
+    if: ${{ !startsWith(github.event.release.tag_name || inputs.tag, 'webbs-') }}
     runs-on: docker
     container:
       image: archlinux:base-20261101.0.620205
