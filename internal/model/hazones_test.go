@@ -22,7 +22,7 @@ func TestHAZones_RCFG54_ParsedIntoTheModel(t *testing.T) {
 		text string
 		want []string
 	}{
-		"two VIPs":   {with, []string{"10.11.0.254/24", "10.11.0.253/24"}},
+		"two VIPs":                     {with, []string{"10.11.0.254/24", "10.11.0.253/24"}},
 		"none given (a one-zone pair)": {"@../../reference/examples/gateway-ha-vpn.yml", nil},
 	} {
 		t.Run(name, func(t *testing.T) {

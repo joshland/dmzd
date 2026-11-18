@@ -64,7 +64,15 @@ try {
     await until(async () => (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) !== out.yaml, 'the second conversion');
     out.yaml2 = (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) || '';
   }
-  for (const e of events) {
+  // R-WEB-32: the click on "Review and edit in webbs" posts the converted file to /edit/load and lands on the editor with it
+  const before = events.length;
+  if (await evalJS("!!document.getElementById('edit-go')")) {
+    await evalJS("document.getElementById('edit-go').click()");
+    await until(async () => (await evalJS("location.pathname")) === '/edit' && (await evalJS("!!document.querySelector('textarea[name=yaml]')")), 'the editor page');
+    out.edit = { path: await evalJS("location.pathname"), yaml: (await evalJS("document.querySelector('textarea[name=yaml]').value")) || '' };
+    out.editRequests = events.slice(before).filter(e => e.method === 'Network.requestWillBeSent').map(e => ({ method: e.params.request.method, url: e.params.request.url }));
+  }
+  for (const e of events.slice(0, before)) {
     if (e.method === 'Network.requestWillBeSent') out.requests.push({ method: e.params.request.method, url: e.params.request.url, body: !!e.params.request.hasPostData });
     if (e.method === 'Runtime.exceptionThrown') out.errors.push(JSON.stringify(e.params.exceptionDetails.exception || e.params.exceptionDetails.text).slice(0, 300));
     if (e.method === 'Log.entryAdded' && e.params.entry.level === 'error') out.errors.push(e.params.entry.text + ' ' + (e.params.entry.url || ''));

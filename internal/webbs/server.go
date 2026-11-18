@@ -70,6 +70,7 @@ type Server struct {
 	fp      string
 	pair    *Pairing
 	pairErr error
+	edit    editState     // the whole-file editor's document (R-WEB-32)
 	recheck chan struct{} // Check again (R-WEB-25): an immediate new try of the pairing channel
 }
 
@@ -296,6 +297,10 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
 	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
 	mux.HandleFunc("POST /save", s.guard(s.postSave))
+	mux.HandleFunc("GET /edit", s.guard(s.getEdit))
+	mux.HandleFunc("POST /edit/load", s.guard(s.postEditLoad))
+	mux.HandleFunc("POST /edit/check", s.guard(s.postEditCheck))
+	mux.HandleFunc("POST /edit/save", s.guard(s.postEditSave))
 	mux.HandleFunc("GET /pair", s.guard(s.getPair))
 	mux.HandleFunc("POST /pair/recheck", s.guard(s.postPairRecheck))
 	mux.HandleFunc("POST /pair/search", s.guard(s.postPairSearch))
@@ -359,7 +364,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
 	"hf":      hostField,
 	"hfn":     hostFieldNode,
-}).Parse(pageHTML))
+}).Parse(pageHTML + editTmpl))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -370,7 +375,7 @@ func (s *Server) render(w http.ResponseWriter, name string, data any) {
 
 func (s *Server) style(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = io.WriteString(w, styleCSS)
+	_, _ = io.WriteString(w, styleCSS+editCSS)
 }
 
 func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {

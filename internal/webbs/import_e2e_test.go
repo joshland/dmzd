@@ -81,6 +81,10 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 		mu.Lock()
 		log = append(log, r.Method+" "+r.URL.Path)
 		mu.Unlock()
+		// this test server speaks plain http; the real one is https, and the page's origin check wants the https origin of the host (R-WEB-3)
+		if o := r.Header.Get("Origin"); strings.HasPrefix(o, "http://") {
+			r.Header.Set("Origin", "https://"+strings.TrimPrefix(o, "http://"))
+		}
 		f.h.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
@@ -94,6 +98,8 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 		t.Fatalf("browser script: %v", err)
 	}
 	var res struct {
+		Edit                struct{ Path, YAML string }
+		EditRequests        []struct{ Method, URL string }
 		Status, YAML, YAML2 string
 		Selects             int
 		Options             []string
@@ -142,13 +148,22 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 			t.Errorf("the page made %s %s (body %v)", r.Method, r.URL, r.Body)
 		}
 	}
+	// R-WEB-32: the one post is the admin's click on "Review and edit in webbs", to /edit/load, and it brings the converted file to the editor
+	posts := 0
 	for _, s := range seen {
+		if s == "POST /edit/load" {
+			posts++
+			continue
+		}
 		if !strings.HasPrefix(s, "GET ") {
 			t.Errorf("the server was sent %s", s)
 		}
 		if strings.Contains(s, "pair") || strings.Contains(s, "xml") {
 			t.Errorf("the server was asked for something named after the export: %s", s)
 		}
+	}
+	if posts != 1 || res.Edit.Path != "/edit" || !strings.Contains(res.Edit.YAML, "schema_version: 2") {
+		t.Errorf("the hand-off to the editor: %d posts, landed on %q with %.80q", posts, res.Edit.Path, res.Edit.YAML)
 	}
 	got := strings.Join(seen, "\n")
 	for _, want := range []string{"GET /import", "GET /import/nics", "GET /assets/migrate.wasm", "GET /assets/migrate.js", "GET /assets/macs.js", "GET /assets/wasm_exec.js"} {

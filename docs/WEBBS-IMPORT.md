@@ -1,6 +1,6 @@
 # Importing an OPNsense or pfSense config with dmzd-webbs
 
-What the import does today (1.40.33), what the owner described, and the gap between them. The decision on closing the gap is [Q-WEB-2](decision/Q-WEB-2.md).
+What the import does today (1.40.33), what the owner described, and the gap between them. The decision on closing the gap is [Q-WEB-2](decision/Q-WEB-2.md): **option C**, webbs edits the whole converted file (owner, 2026-11-18); slice 1 is built (R-WEB-32), the rest is the plan below.
 
 ## The workflow today
 
@@ -12,7 +12,9 @@ What the import does today (1.40.33), what the owner described, and the gap betw
 6. **Download** `gateway.yml` (and `gateway-<peer>.yml`).
 7. **Outside webbs**: put the file at `/etc/dmz/gateway.yml`, `dmzctl validate`, then `dmzctl host takeover` (or `dmzctl bootstrap` for a pair).
 
-What does **not** happen: the converted config does not go into the provisioning form. The import page and the form are two separate tools; the form cannot review or adjust what the import made, and the file goes out of webbs for the rest.
+Since 1.40.35 step 6 has an alternative: **Review and edit in webbs** (R-WEB-32) opens the whole converted file in an editor in webbs, with the migration report, Check and Save, and the install then offers the takeover (R-WEB-33). The text below is the position before that, kept for the reasoning.
+
+What did **not** happen before: the converted config did not go into the provisioning form. The import page and the form are two separate tools; the form cannot review or adjust what the import made, and the file goes out of webbs for the rest.
 
 ## The workflow the owner described (2026-11-18)
 
@@ -40,3 +42,11 @@ So a hand-off has two halves:
 - A paired node starts on **HA · static VIP**, with Standalone greyed out (R-WEB-31); a CARP export maps to exactly that shape.
 
 Open points for the decision: where the carried part is held between pages, what the form may change that the carried part also names (for example a LAN address used in a firewall rule), and whether a field the form cannot show may still be edited.
+
+## The decision and what is built (2026-11-18)
+
+Q-WEB-2 is decided: **option C**. The \*sense administrators are the audience of this platform, so the import is the front door. In order:
+
+1. **Built (1.40.35):** the whole-file editor (R-WEB-32 slice 1) and the takeover offer after the install (R-WEB-33). import, review and edit, save, install and take over, all from webbs.
+2. **Next:** structured editors per section, generated from the schema so that they cannot drift from the validator; the interface choices of R-WEB-30 inside the editor; a diff of the edited file against the converted one; the round trip to the network-plan form for a file that fits it.
+3. **Later:** guidance where the \*sense setup differs from dmzd (what the report calls *to review*), so that the admin decides in the editor instead of in a report.

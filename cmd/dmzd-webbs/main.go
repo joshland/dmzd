@@ -238,7 +238,10 @@ func offerInstall(path string, ask func(string) (string, bool)) int {
 	if err := cmd.Run(); err != nil {
 		return fail(fmt.Errorf("sudo install: %w", err))
 	}
-	fmt.Println("Installed. Next: dmzctl validate, then dmzctl bootstrap (docs/QUICKSTART.md).")
+	fmt.Println("Installed. The file is in place; the next step takes the machine over.")
+	if err := webbs.OfferTakeover(ask, runSudo, os.Stdout); err != nil { // R-WEB-33
+		return fail(err)
+	}
 	return 0
 }
 

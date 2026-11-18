@@ -152,12 +152,29 @@
     return box;
   }
 
+  // R-WEB-32: on the admin's click, the converted gateway.yml (it holds no passwords: the migrator copies none) goes to this dmzd-webbs, to be reviewed and edited
+  // as a whole and saved there; the backup itself stays in this browser. The one post this page makes, and only on this click.
+  function handoff(results) {
+    var b = el('button', 'Review and edit in webbs'); b.type = 'button'; b.id = 'edit-go';
+    b.title = 'Sends the converted gateway.yml to this dmzd-webbs, where the whole file can be reviewed, edited and saved. The backup stays in this browser.';
+    b.addEventListener('click', function () {
+      var f = document.createElement('form'); f.method = 'post'; f.action = '/edit/load';
+      function field(name, value) { var t = document.createElement('textarea'); t.name = name; t.value = value; t.hidden = true; f.appendChild(t); }
+      field('yaml', results[0].r.yaml);
+      if (results[1] && results[1].r.yaml) { field('yaml_peer', results[1].r.yaml); }
+      field('report', results[0].r.report || '');
+      document.body.appendChild(f); f.submit();
+    });
+    return b;
+  }
+
   function show(results) {
     out.textContent = '';
     var first = results[0].r;
     if (first.error) { say(first.error, true); return; }
     say(first.mapped + ' mapped, ' + first.review + ' to review, ' + first.unmapped + ' not migrated. Nothing left this computer.', false);
     results.forEach(function (x) { if (x.r.error) { out.appendChild(el('p', x.heading + ': ' + x.r.error, 'bad')); } else { out.appendChild(result(x.heading, x.file, x.r)); } });
+    if (!first.errors.length || results[0].r.yaml) { out.appendChild(handoff(results)); }
     var rep = el('pre', first.report);
     out.appendChild(rep);
     // one choice per MAC placeholder, so the admin can fill them in and convert again
