@@ -15,7 +15,7 @@ Written 2026-11-17 for the owner's first field test. It is a runbook, not a spec
 | `remote_networks`, NAT of clients behind a router, DNAT to private2 | render and validate tests (R-NAT-7); no rig run yet |
 | DHCP relay | rig 1 phase N and the relay tests; a relay on an HA pair points at both nodes, never the VIP (R-DHCP-10) |
 | Hurricane Electric on shared-ha | rig SA phase M with real keys; needs the update key in place |
-| Several BGP neighbors | tests only (tests/rig/bgpmulti.py); phase O not written |
+| Several BGP neighbors | tests only (tests/rig/bgpmulti.py); phase O written and run green (run 586), O6 firewall and O7 peer down/up blocks added, not yet run |
 
 Treat the pair as a first field test: keep the old firewall racked and cabled for a day.
 
