@@ -42,5 +42,5 @@ Owner (2026-11-19): "We clearly need a way to pass passwords/tokens to the unit.
 
 ## Actions
 
-- [ ] Spec: R-MIG-2 gains the `--import-secrets` exception (migrate.md), R-WEB-37 follows items 1 and 2 (webbs.md); tests: a value is in no output with and without the flag, the file is 0600 in its directory, `install` refuses to arm the timer without it.
-- [ ] (superseded wording) Spec change in webbs.md (new R-WEB id), a named test that the value is in no output, then the build.
+- [x] Spec: R-MIG-2 gains the `--import-secrets` exception (migrate.md), R-WEB-37 follows items 1 and 2 (webbs.md); tests: a value is in no output with and without the flag, the file is 0600 in its directory, `install` refuses to arm the timer without it.
+- [x] (superseded wording) Spec change in webbs.md (new R-WEB id), a named test that the value is in no output, then the build.
