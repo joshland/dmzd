@@ -1,0 +1,220 @@
+# Registry probe for the Debian and RPM registries (limited, dispatch-only): how does git.ashbyte.com take a .deb / .rpm, and what does it sign?
+# Model: registry-sig-probe.yml (the Arch registry signs everything itself with its own key and refuses a bare .sig). One fast run, `VARIANT <name> <code> <body>`
+# lines and a `SUMMARY` table (docs/CI.md, "Debian and RPM registry probe").
+# Writes only: the Debian distribution `<suffix>-deb` / component `<suffix>` and the RPM group `<suffix>/el9`, with the packages dmzd-sigprobe(-signed).
+# Real distribution and group names (trixie, noble, bookworm, el9, fc43, ...) are refused as the suffix. Everything is deleted afterwards (best effort).
+# Signing: a throwaway key made in the job signs one RPM; no repository secret signs anything. Needs the org secret DMZD_RELEASE_TOKEN only.
+# Runs on the `docker` runner label, never a rig runner.
+name: registry-deb-rpm-probe
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: "comma list of variants, or all (deb, rpm, keys)"
+        default: all
+      suffix:
+        description: "scratch name: distribution <suffix>-deb, component <suffix>, rpm group <suffix>/el9 (lowercase letters, digits, hyphen)"
+        default: sigprobe
+concurrency:
+  group: registry-deb-rpm-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    timeout-minutes: 10
+    env:
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+      IN_VARIANTS: ${{ inputs.variants }}
+      IN_SUFFIX: ${{ inputs.suffix }}
+      FORGEJO_URL: https://git.ashbyte.com
+    steps:
+      - name: prepare (refuse real names, tools, throwaway key, helpers)
+        run: |
+          set -eu
+          sfx=${IN_SUFFIX:-}
+          case "$sfx" in
+            ""|trixie|bookworm|bullseye|noble|jammy|el8|el9|el10|fc42|fc43|fc44|dmzd|dmzd-testing|arch|debian|rpm)
+              echo "refusing suffix '$sfx': use a scratch name such as sigprobe" >&2; exit 1 ;;
+          esac
+          case "$sfx" in *[!a-z0-9-]*|-*) echo "refusing suffix '$sfx': lowercase letters, digits and hyphen only" >&2; exit 1 ;; esac
+          [ -n "${DMZD_RELEASE_TOKEN:-}" ] || { echo "DMZD_RELEASE_TOKEN is not set" >&2; exit 1; }
+          pacman -Syu --noconfirm --needed curl gnupg tar gzip binutils >/dev/null
+          # rpm-tools gives rpmbuild and rpmsign; if it cannot be installed the rpm variant says SKIPPED
+          pacman -S --noconfirm --needed rpm-tools >/dev/null 2>&1 || echo "rpm-tools not installable: the rpm variant will be SKIPPED"
+          P=/tmp/probe; mkdir -p "$P"; chmod 700 "$P"; cd "$P"
+          printf 'header = "Authorization: token %s"\n' "$DMZD_RELEASE_TOKEN" > cfg; chmod 600 cfg
+          # a throwaway key in a temp GNUPGHOME: no passphrase, no repository secret (signs the one signed RPM)
+          export GNUPGHOME=$P/gnupg; mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key 'dmzd-sigprobe <sigprobe@invalid>' rsa2048 sign never
+          cat > lib.sh <<'LIB'
+          P=/tmp/probe; cd "$P"
+          export GNUPGHOME=$P/gnupg
+          SFX=$IN_SUFFIX
+          DIST=$SFX-deb; COMP=$SFX; GROUP=$SFX/el9
+          IN_VARIANTS=${IN_VARIANTS:-all}
+          OWNER=${GITHUB_REPOSITORY%%/*}
+          PKG=$FORGEJO_URL/api/packages/$OWNER
+          TS=$(cat "$P/ts")
+          RES=$P/results; STATE=$P/state
+          # clean [N]: stdin to N chars (default 120), control characters, the token and any user:password@ removed
+          clean() { tr '\r\n\t' '   ' | tr -c '[:print:]' '?' | sed -e "s/$DMZD_RELEASE_TOKEN/****/g" -e 's#//[^/@ ]*@#//****@#g' | cut -c1-"${1:-120}"; }
+          # rec NAME CODE BODYFILE
+          rec() { b=$(head -c 600 "$3" 2>/dev/null | clean 120); echo "VARIANT $1 $2 $b" | tee -a "$RES"; }
+          # req NAME METHOD URL [curl args]: one curl, 20 s at most, never stops the script
+          req() {
+            n=$1; m=$2; u=$3; shift 3
+            c=$(curl -sS -m 20 -K "$P/cfg" -o "$P/body" -w '%{http_code}' -X "$m" "$@" "$u" 2>"$P/err") || { echo "curl failed" > "$P/body"; cat "$P/err" >> "$P/body"; c=000; }
+            rec "$n" "$c" "$P/body"; CODE=$c
+          }
+          # get NAME URL OUTFILE: GET, report code and size; content to OUTFILE
+          get() {
+            c=$(curl -sS -m 20 -L -K "$P/cfg" -o "$3" -w '%{http_code}' "$2" 2>/dev/null) || c=000
+            echo "VARIANT $1 $c size=$(wc -c < "$3" 2>/dev/null || echo 0)" | tee -a "$RES"; CODE=$c
+          }
+          want() { case ",$IN_VARIANTS," in *,all,*|*,"$1",*) return 0 ;; esac; return 1; }
+          # keyinfo NAME KEYFILE: fingerprint(s) and user id of a downloaded key; the first fingerprint goes to $P/fp.NAME
+          keyinfo() {
+            gpg --show-keys --with-colons "$2" > "$P/keyinfo" 2>/dev/null
+            fp=$(awk -F: '$1=="fpr"{print $10}' "$P/keyinfo" | tr '\n' ' ')
+            uid=$(awk -F: '$1=="uid"{print $10}' "$P/keyinfo" | clean 80)
+            echo "VARIANT $1/key-fingerprint ${fp:-none} uid=${uid:-none}" | tee -a "$RES"
+            echo "${fp%% *}" > "$P/fp.$1"
+          }
+          LIB
+          date +%s > ts
+          : > results; : > state
+          echo "probe ready: dist=$sfx-deb comp=$sfx group=$sfx/el9 variants=${IN_VARIANTS:-all} owner=${GITHUB_REPOSITORY%%/*}"
+      - name: variants (each independent; a failure never stops the others)
+        run: |
+          set +e
+          . /tmp/probe/lib.sh
+          if want deb; then
+            VER=$TS
+            d=$P/deb; rm -rf "$d"; mkdir -p "$d/ctl" "$d/data/usr/share/dmzd-sigprobe"; echo hello > "$d/data/usr/share/dmzd-sigprobe/hello"
+            {
+              echo "Package: dmzd-sigprobe"; echo "Version: $VER"; echo "Architecture: amd64"; echo "Maintainer: sigprobe <sigprobe@invalid>"
+              echo "Installed-Size: 1"; echo "Section: misc"; echo "Priority: optional"; echo "Description: registry probe (throwaway)"
+            } > "$d/ctl/control"
+            DEB=$P/dmzd-sigprobe_${VER}_amd64.deb
+            (cd "$d" && echo "2.0" > debian-binary && tar -czf control.tar.gz --owner=0 --group=0 -C ctl . && tar -czf data.tar.gz --owner=0 --group=0 -C data . \
+              && ar rc "$DEB" debian-binary control.tar.gz data.tar.gz)
+            echo "VARIANT deb/build ar-members: $(ar t "$DEB" | tr '\n' ' ')"
+            # bare detached signatures, made with the throwaway key (expected to be refused)
+            gpg --batch --yes --armor --detach-sign -o "$DEB.asc" "$DEB"
+            gpg --batch --yes --detach-sign -o "$DEB.sig" "$DEB"
+            U=$PKG/debian/pool/$DIST/$COMP/upload
+            req deb/PUT PUT "$U" --upload-file "$DEB"
+            [ "$CODE" = 201 ] && echo "deb $VER" >> "$STATE"
+            req deb/PUT-same-again PUT "$U" --upload-file "$DEB"
+            req deb/PUT-asc PUT "$U" --upload-file "$DEB.asc"
+            req deb/PUT-sig PUT "$U" --upload-file "$DEB.sig"
+            get deb/GET-repository.key "$PKG/debian/repository.key" "$P/deb.key"
+            keyinfo deb "$P/deb.key"
+            D=$PKG/debian/dists/$DIST
+            for f in Release InRelease Release.gpg; do get "deb/GET-$f" "$D/$f" "$P/deb.$f"; done
+            get deb/GET-Packages "$D/$COMP/binary-amd64/Packages" "$P/deb.Packages"
+            echo "VARIANT deb/Release-first-2-lines $(head -n 2 "$P/deb.Release" | clean 200)" | tee -a "$RES"
+            echo "VARIANT deb/Packages-first-2-lines $(head -n 2 "$P/deb.Packages" | clean 200)" | tee -a "$RES"
+            # verify with the downloaded key, in a separate GNUPGHOME
+            export GNUPGHOME=$P/gnupg-deb; mkdir -m 700 "$GNUPGHOME"
+            gpg --batch --quiet --import "$P/deb.key" 2>/dev/null
+            if gpg --batch --verify "$P/deb.InRelease" 2>"$P/v1"; then echo "VARIANT deb/verify-InRelease Good" | tee -a "$RES"
+            else echo "VARIANT deb/verify-InRelease BAD $(clean 100 < "$P/v1")" | tee -a "$RES"; fi
+            if gpg --batch --verify "$P/deb.Release.gpg" "$P/deb.Release" 2>"$P/v2"; then echo "VARIANT deb/verify-Release.gpg Good" | tee -a "$RES"
+            else echo "VARIANT deb/verify-Release.gpg BAD $(clean 100 < "$P/v2")" | tee -a "$RES"; fi
+            export GNUPGHOME=$P/gnupg
+          fi
+          if want rpm; then
+            if ! command -v rpmbuild >/dev/null 2>&1 || ! command -v rpmsign >/dev/null 2>&1; then
+              echo "VARIANT rpm SKIPPED rpmbuild/rpmsign not available (rpm-tools not installable)" | tee -a "$RES"
+            else
+              RV=$TS
+              mkrpm() {  # mkrpm NAME: builds $P/rpmtop/RPMS/noarch/NAME-$RV-1.noarch.rpm
+                printf '%s\n' "Name: $1" "Version: $RV" "Release: 1" "Summary: registry probe (throwaway)" "License: GPL-2.0-only" "BuildArch: noarch" \
+                  "%description" "registry probe, throwaway" "%install" 'mkdir -p %{buildroot}/usr/share/dmzd-sigprobe' \
+                  "echo hello > %{buildroot}/usr/share/dmzd-sigprobe/$1" "%files" "/usr/share/dmzd-sigprobe/$1" > "$P/$1.spec"
+                rpmbuild --quiet --define "_topdir $P/rpmtop" -bb "$P/$1.spec" >"$P/rpmbuild.log" 2>&1 || { echo "VARIANT rpm/build-$1 FAILED $(clean 100 < "$P/rpmbuild.log")" | tee -a "$RES"; return 1; }
+              }
+              U=$PKG/rpm/$GROUP/upload
+              if mkrpm dmzd-sigprobe; then
+                R1=$P/rpmtop/RPMS/noarch/dmzd-sigprobe-$RV-1.noarch.rpm
+                req rpm/PUT-unsigned PUT "$U" --upload-file "$R1"
+                [ "$CODE" = 201 ] && echo "rpm dmzd-sigprobe $RV noarch" >> "$STATE"
+                echo "VARIANT rpm/unsigned-local $(rpm -K "$R1" 2>&1 | clean 120)" | tee -a "$RES"
+                req rpm/PUT-unsigned-same-again PUT "$U" --upload-file "$R1"
+                gpg --batch --yes --detach-sign -o "$R1.sig" "$R1"
+                req rpm/PUT-bare-sig PUT "$U" --upload-file "$R1.sig"
+              fi
+              if mkrpm dmzd-sigprobe-signed; then
+                R2=$P/rpmtop/RPMS/noarch/dmzd-sigprobe-signed-$RV-1.noarch.rpm
+                # UNVERIFIED invocation: rpmsign with the temp GNUPGHOME and %_gpg_name; the key has no passphrase
+                rpmsign --define "_gpg_name dmzd-sigprobe" --define "_gpg_path $GNUPGHOME" --addsign "$R2" >"$P/rpmsign.log" 2>&1
+                echo "VARIANT rpm/UNVERIFIED-rpmsign exit=$? $(clean 100 < "$P/rpmsign.log")" | tee -a "$RES"
+                gpg --batch --yes --armor --export dmzd-sigprobe > "$P/throwaway.asc"
+                mkdir -p "$P/rpmdb"; rpm --dbpath "$P/rpmdb" --import "$P/throwaway.asc" 2>/dev/null
+                echo "VARIANT rpm/signed-local $(rpm --dbpath "$P/rpmdb" -K "$R2" 2>&1 | clean 160)" | tee -a "$RES"
+                req rpm/PUT-signed PUT "$U" --upload-file "$R2"
+                [ "$CODE" = 201 ] && echo "rpm dmzd-sigprobe-signed $RV noarch" >> "$STATE"
+                # UNVERIFIED download path: Forgejo's package download URL for rpm
+                get rpm/UNVERIFIED-GET-signed-back "$PKG/rpm/$GROUP/package/dmzd-sigprobe-signed/$RV/noarch" "$P/back.rpm"
+                if [ "$CODE" = 200 ]; then
+                  echo "VARIANT rpm/signed-back $(rpm --dbpath "$P/rpmdb" -K "$P/back.rpm" 2>&1 | clean 160)" | tee -a "$RES"
+                  a=$(sha256sum < "$R2" | cut -d' ' -f1); b=$(sha256sum < "$P/back.rpm" | cut -d' ' -f1)
+                  if [ "$a" = "$b" ]; then echo "VARIANT rpm/signed-back same-sha256-as-uploaded" | tee -a "$RES"; else echo "VARIANT rpm/signed-back DIFFERENT-sha256-from-uploaded" | tee -a "$RES"; fi
+                fi
+              fi
+              C=$PKG/rpm/$GROUP
+              get rpm/GET-repomd.xml "$C/repodata/repomd.xml" "$P/repomd.xml"
+              get rpm/GET-repomd.xml.asc "$C/repodata/repomd.xml.asc" "$P/repomd.xml.asc"
+              get rpm/GET-group.repo "$PKG/rpm/$GROUP.repo" "$P/group.repo"
+              echo "VARIANT rpm/repo-file-text $(clean 400 < "$P/group.repo")" | tee -a "$RES"
+              get rpm/GET-repository.key "$PKG/rpm/repository.key" "$P/rpm.key"
+              keyinfo rpm "$P/rpm.key"
+              export GNUPGHOME=$P/gnupg-rpm; mkdir -m 700 "$GNUPGHOME"
+              gpg --batch --quiet --import "$P/rpm.key" 2>/dev/null
+              if gpg --batch --verify "$P/repomd.xml.asc" "$P/repomd.xml" 2>"$P/v3"; then echo "VARIANT rpm/verify-repomd.xml.asc Good" | tee -a "$RES"
+              else echo "VARIANT rpm/verify-repomd.xml.asc BAD $(clean 100 < "$P/v3")" | tee -a "$RES"; fi
+              export GNUPGHOME=$P/gnupg
+            fi
+          fi
+          if want keys; then
+            get keys/GET-arch-repository.key "$PKG/arch/repository.key" "$P/arch.key"
+            keyinfo arch "$P/arch.key"
+          fi
+          true
+      - name: cleanup (best effort, each deletion on its own line)
+        if: always()
+        run: |
+          [ -f /tmp/probe/lib.sh ] || { echo "CLEANUP nothing: the job never got that far"; exit 0; }
+          set +e
+          . /tmp/probe/lib.sh
+          : > "$P/left"
+          dele() {  # dele WHAT URL [unverified]
+            c=$(curl -sS -m 20 -K "$P/cfg" -o "$P/body" -w '%{http_code}' -X DELETE "$2" 2>/dev/null) || c=000
+            echo "CLEANUP $1 $c${3:+ UNVERIFIED $(clean 80 < "$P/body")}"
+            case "$c" in 2*) ;; *) echo "$1" >> "$P/left" ;; esac
+          }
+          while read -r kind a b arch; do
+            case "$kind" in
+              deb) dele "deb dmzd-sigprobe $a ($DIST/$COMP)" "$PKG/debian/pool/$DIST/$COMP/dmzd-sigprobe/$a/amd64" ;;
+              rpm) dele "rpm $a $b ($GROUP)" "$PKG/rpm/$GROUP/package/$a/$b/$arch" unverified ;;
+            esac
+          done < "$STATE"
+          if [ -s "$P/left" ]; then echo "CLEANUP LEFT-FOR-THE-FORGEJO-UI:"; sed 's/^/CLEANUP   /' "$P/left"; else echo "CLEANUP nothing left behind"; fi
+          true
+      - name: summary
+        if: always()
+        run: |
+          [ -f /tmp/probe/results ] || exit 0
+          echo "SUMMARY variant -> code"
+          awk '$1 == "VARIANT" { print "SUMMARY " $2 " -> " $3 }' /tmp/probe/results
+          ARCH=22D333108EE6BE1EA7A4A4214480564A7CB251A9
+          for t in deb rpm arch; do
+            f=$(cat /tmp/probe/fp.$t 2>/dev/null)
+            if [ -z "$f" ]; then echo "SUMMARY key-$t -> none"
+            elif [ "$f" = "$ARCH" ]; then echo "SUMMARY key-$t -> $f SAME-AS-ARCH-KEY"
+            else echo "SUMMARY key-$t -> $f DIFFERENT-FROM-ARCH-KEY($ARCH)"; fi
+          done
+          if [ -n "$(cat /tmp/probe/fp.deb 2>/dev/null)" ] && [ "$(cat /tmp/probe/fp.deb 2>/dev/null)" = "$(cat /tmp/probe/fp.rpm 2>/dev/null)" ]; then echo "SUMMARY key-deb-vs-rpm -> SAME"; else echo "SUMMARY key-deb-vs-rpm -> different or missing"; fi

@@ -57,6 +57,19 @@ tests fail the same way on a clean checkout, so `regress.sh python` skips exactl
 It writes only to the scratch Arch group `dmzd-sigprobe`, the generic package `dmzd-sigprobe` and a draft release with the tag `sigprobe-<run id>`, and deletes all of them afterwards (`CLEANUP <what> <code>`
 lines, best effort). It never touches `dmzd` or `dmzd-testing`. Dispatch: `python3 -u tests/rig/ci_run.py dispatch registry-sig-probe.yml` (on request only).
 
+## Debian and RPM registry probe
+
+`.forgejo/workflows/registry-deb-rpm-probe.yml` is the same kind of probe for the Debian and RPM registries (dispatch-only, `docker` runner, 10 minutes, its own concurrency group), to learn how they take
+packages and what they sign before `release.sh` uploads deb/rpm and the clients' trust is designed. Variants (input `variants`, default `all`): `deb` (hand-built `.deb`, PUT, the same file again, a bare `.asc`/`.sig`,
+`repository.key` fingerprint and user id, `dists/<dist>/Release`, `InRelease`, `Release.gpg`, `Packages`, `gpg --verify` of both with the downloaded key), `rpm` (rpmbuild, one unsigned and one `rpmsign`-signed package with a
+throwaway key made in the job, PUT of each and of a bare `.rpm.sig`, `repomd.xml`, `repomd.xml.asc`, the `.repo` text, `repository.key`, verification, and whether the signed RPM keeps its signature when downloaded back) and
+`keys` (the Arch `repository.key`). The `SUMMARY` says whether the Debian and RPM keys equal the Arch key `22D333108EE6BE1EA7A4A4214480564A7CB251A9`. Unverified endpoints are marked `UNVERIFIED` in the variant
+name: the rpmsign invocation, the rpm package download path and the rpm package delete path.
+
+It writes only the Debian distribution `<suffix>-deb` with component `<suffix>` and the RPM group `<suffix>/el9` (input `suffix`, default `sigprobe`; real names such as trixie, noble, bookworm, el9, fc43,
+`dmzd` and an empty or odd value are refused), packages `dmzd-sigprobe` and `dmzd-sigprobe-signed`. It deletes them afterwards (`CLEANUP <what> <code>`) and lists what it could not delete, to remove by hand in the
+Forgejo UI. Dispatch: `python3 -u tests/rig/ci_run.py dispatch registry-deb-rpm-probe.yml` (on request only).
+
 ## Not verified without a real Forgejo
 
 See the list at the end of [FORGEJO-SETUP.md](FORGEJO-SETUP.md): the `release` event delivery, the Arch registry's upload path and signing, the status-check names for branch protection, and the
