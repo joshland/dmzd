@@ -108,6 +108,16 @@ F-2, A-5 (v1 to v2 pre-pass), the guard socket API, F-4, F-6 to F-13, shaping ri
 4. Announce and run Z, stage 4, the torture options, then the soak.
 5. This branch is **1.40.x** (owner, 2026-11-16: 1.40, dot releases as needed): tag `v1.40.0-rc1` when the branch is merged and proved, then the final tag.
 
+## 10. Routing and WireGuard protocols mode (owner, 2026-11-19; Q-VPN-1, Q-V6-4, Q-V6-5)
+
+Held for after the field units are out; it needs a full test cycle (rig phases M, X, O, H and new IPv6 blocks), and the WireGuard changes were called feature creep for the current release.
+
+1. IPv6 and dual-stack BGP over the existing numbered scheme (R-BGP-10), IPv6 `remote_prefixes` and AllowedIPs, an `ipv6_addr` set and IPv6 forward rules per tunnel (R-VPN).
+2. `mode: protocols` per endpoint: one WireGuard interface per endpoint with 0/0, fixed link-local addresses, unnumbered BGP (extended next hop, RFC 8950), firewall policy per interface (`iifname`). The numbered `routing: bird` stays for hand-configured peers. A rig spike first: bird over fixed link-local on a wg interface, `external` peers, from BIRD as packaged on Arch.
+3. The per-site ASN plan: private 32-bit ASNs, one per site, the HA pair shares one, distinct ASNs validated within a config.
+4. **Loop protection (owner requirement):** import only prefixes inside the allowed set, no re-export from one endpoint to another unless declared, max-prefix limits, no 0/0 from a peer unless declared; tests that a two-site and a three-site mesh does not loop.
+5. The IPv6 carving of `routed:` / `prefix: auto` / `assign` is Q-V6-4 (option C, decided) and Q-V6-5 (the carving rule, open). Part of it may land in the current release: see Q-V6-5.
+
 ## Future development (notes)
 
 - **Revisit NAT reflection (Q-FW-14, owner 2026-11-17).** No hairpin rule is rendered today; internal clients use split DNS. When the NAT policy per zone pair (Q-FW-13) is built, reconsider reflection as one policy line ("zone Z reaches the forward's WAN address", option C) and test a LAN client that has the WAN address hard-coded.

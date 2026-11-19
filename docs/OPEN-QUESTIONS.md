@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | 2026-11-19 | [Q-V6-5](decision/Q-V6-5.md) | The /64 carving rule for `routed:` and `prefix: auto` (stable slots, HA, renumbering) | Not decided. A (slot index from the zone, stateless), B (stored first-free), C (file order, unsafe). Recommended: A. |
-| 2026-11-19 | [Q-VPN-1](decision/Q-VPN-1.md) | A protocols mode for WireGuard (0/0, learned routes, BGP unnumbered, ASN plan) | Not decided. A (not now), B (in steps: IPv6 BGP, then `mode: protocols`, then ASN plan), C (0/0 and static first). Recommended: B. |
 | 2026-11-19 | [Q-FW-15](decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
 | 2026-11-18 | [Q-WEB-3](decision/Q-WEB-3.md) | The takeover renumbers the machine: how to handle the certain loss of a network connection | Not decided. A detached run with a status file read after reconnecting on the new address; B refuse over a remote session when the address changes (console commands printed); C staged renumber (new address added first, old removed after verification). Recommendation: A, guarded by B; C later. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
@@ -32,6 +31,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-19 | [Q-VPN-1](decision/Q-VPN-1.md) | A protocols mode for WireGuard | Owner: A now, B in NEXT-RELEASE after the field units are out; per-interface policy, bird stays for hand-configs, loop filtering required. |
 | 2026-11-19 | [Q-V6-4](decision/Q-V6-4.md) | Build `wan.ipv6.tunnel.routed`, and with what meaning | Owner: option C (`routed` plus `prefix: auto` plus `assign`), auto by default, explicit LAN prefixes always allowed and winning. The carving rule: Q-V6-5. |
 | 2026-11-19 | [Q-WEB-4](decision/Q-WEB-4.md) | How a secret reaches the unit | Owner: the dmzctl CLI by default, never a web form; `--import-secrets` as an opt-in on the OPNsense/pfSense import ("that is a compromise"). |
 | 2026-11-18 | [Q-PKG-7](decision/Q-PKG-7.md) | Trust model for the Arch registry packages | Forgejo's repository key, certified by the master and shipped in dmzd-keyring, signs registry packages; the hardware release signature stays the stable guarantee; no `.sig` is uploaded to the Arch registry; `dmzd-trusted` is `:5:` (full). Owner: "Approved". |
