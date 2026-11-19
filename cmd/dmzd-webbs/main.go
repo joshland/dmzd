@@ -313,6 +313,9 @@ func offerInstall(path string, ask func(string) (string, bool), runSudo func([]s
 	}
 	act.Step(webbs.StepInstalled, webbs.Target)
 	fmt.Println("Installed. The file is in place; the next step takes the machine over.")
+	if !reportSecrets() { // R-WEB-37: no takeover (it arms the HE update timer) while the update password file is missing
+		return 0
+	}
 	takeAsk := func(q string) (string, bool) {
 		act.Event("takeover-asked")
 		a, ok := ask(q)
@@ -354,6 +357,7 @@ func install(args []string) int {
 		return fail(err)
 	}
 	fmt.Printf("installed %s\n", webbs.Target)
+	reportSecrets()
 	return 0
 }
 
@@ -380,4 +384,22 @@ func fail(err error) int {
 	act.Err("webbs", err)
 	fmt.Fprintf(os.Stderr, "dmzd-webbs: %v\n", err)
 	return 1
+}
+
+// reportSecrets names the `dmzctl secret set` command for every secret file the installed configuration needs and lacks (R-WEB-37, Q-WEB-4); it reports
+// false while the HE update password is missing, so that the takeover that arms the update timer is not offered.
+func reportSecrets() bool {
+	b, err := os.ReadFile(webbs.Target)
+	if err != nil {
+		return true
+	}
+	miss, err := webbs.MissingSecrets(b, "")
+	if err != nil {
+		return true
+	}
+	ok := webbs.ReportMissingSecrets(os.Stdout, miss)
+	if !ok {
+		act.Event("takeover-held", "reason", "he-update-secret-missing")
+	}
+	return ok
 }
