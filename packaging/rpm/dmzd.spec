@@ -9,6 +9,8 @@
 %global _missing_build_ids_terminate_build 0
 # CentOS: the macro lives in systemd-rpm-macros, which the build image lacks
 %{!?_tmpfilesdir:%global _tmpfilesdir %{_prefix}/lib/tmpfiles.d}
+# same for the unit directory (the Arch package installs under /usr/lib/systemd/system)
+%{!?_unitdir:%global _unitdir %{_prefix}/lib/systemd/system}
 %{!?dmz_version:%global dmz_version %(grep '^var Version' internal/version/version.go | cut -d'"' -f2)}
 %{!?dmz_inc:%global dmz_inc %{_builddir}/dmzd-inc}
 
@@ -33,6 +35,14 @@ Requires:       openssh-clients
 dmzctl (the CLI, also used on the box) and dmz-mcp (the MCP server), the dmzd-gateway skill under /usr/share/dmzd-tools/skills and the
 docs. No service and no root-only files: for the operator's workstation.
 
+%package webbs
+Summary:        dmzd web bootstrap: a browser form on the box for the first gateway.yml (optional)
+Suggests:       sudo
+
+%description webbs
+dmzd-webbs, a separate program (Q-API-2): a browser form on the box for the first gateway.yml. Optional: a box without it has no web bootstrap
+and no listener for one. The install step of dmzd-webbs runs as root through sudo.
+
 %package features
 Summary:        dmzd with every feature dependency
 BuildArch:      noarch
@@ -48,7 +58,9 @@ Meta package: DHCP, DNS, high availability, single-IP HA, routing and VPN tools 
 %build
 export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
 mkdir -p %{_builddir}/dmzd-bin
-for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp; do
+# the browser migrator of dmzd-webbs (R-WEB-16) is embedded by internal/webbs and not in git: built before dmzd-webbs; a failure fails the build (as on Arch)
+make webbs-wasm
+for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp dmzd-webbs; do
   [ -d cmd/$p ] || continue
   go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=%{version}" -o %{_builddir}/dmzd-bin/$p ./cmd/$p
 done
@@ -70,14 +82,23 @@ done
 install -Dm755 %{_builddir}/dmzd-hookout/bin/kea-leaselink %{buildroot}/usr/share/kea/scripts/kea-leaselink
 %endif
 install -Dm644 packaging/arch/dmzd.tmpfiles %{buildroot}%{_tmpfilesdir}/dmzd.conf
+# the same unit files as the Arch package; installed, not enabled (docs/INSTALL.md: systemctl enable --now dmzd; dmz-client-watch@<tunnel> on a road-warrior machine, Q-HA-7)
+install -Dm644 packaging/arch/dmzd.service %{buildroot}%{_unitdir}/dmzd.service
+install -Dm644 packaging/arch/dmz-client-watch@.service %{buildroot}%{_unitdir}/dmz-client-watch@.service
+# Prometheus rules, Alertmanager config and the Grafana dashboard (docs/OBSERVABILITY.md): examples to copy, not enabled by anything
+install -d %{buildroot}%{_datadir}/dmzd
+cp -r contrib/observability %{buildroot}%{_datadir}/dmzd/
+find %{buildroot}%{_datadir}/dmzd -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
 # dmzd-tools: no service, no root-only files
 install -d %{buildroot}%{_datadir}/dmzd-tools/skills
 install -m755 %{_builddir}/dmzd-bin/dmzctl %{_builddir}/dmzd-bin/dmz-mcp %{buildroot}%{_bindir}/
 cp -a skills/dmzd-gateway %{buildroot}%{_datadir}/dmzd-tools/skills/
+# dmzd-webbs: its own package (R-WEB-27)
+install -m755 %{_builddir}/dmzd-bin/dmzd-webbs %{buildroot}%{_bindir}/
 
 %files
 %license LICENSE
-%doc README.md
+%doc README.md docs/INSTALL.md docs/OBSERVABILITY.md
 %{_bindir}/dmzd
 %{_bindir}/dmz-client
 %{_bindir}/dmz-setup
@@ -96,12 +117,21 @@ cp -a skills/dmzd-gateway %{buildroot}%{_datadir}/dmzd-tools/skills/
 %dir /usr/lib/dmz/ha
 %dir /var/lib/dmz
 %{_tmpfilesdir}/dmzd.conf
+%{_unitdir}/dmzd.service
+%{_unitdir}/dmz-client-watch@.service
+%dir %{_datadir}/dmzd
+%{_datadir}/dmzd/observability
 
 %post
+# the new units become known to systemd; nothing is enabled or started (a build image or chroot has no running systemd)
+if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || :; fi
 # R-SEC-41 (Q-SEC-3): install and upgrade move the old flat secret files into the per-kind directories and rewrite gateway.yml (idempotent; dmzctl is in dmzd-tools)
 if [ -x /usr/bin/dmzctl ]; then
   /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
 fi
+
+%postun
+if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || :; fi
 
 %files tools
 %license LICENSE
@@ -118,6 +148,10 @@ dmzd-tools is installed: dmzctl and dmz-mcp for this box or the operator's works
   ln -s /usr/share/dmzd-tools/skills/dmzd-gateway ~/.claude/skills/
                                        the Claude Code skill, for your user (run it yourself; nothing touches your home directory)
 MSG
+
+%files webbs
+%license LICENSE
+%{_bindir}/dmzd-webbs
 
 %files features
 

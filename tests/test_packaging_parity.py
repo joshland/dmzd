@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""report-23: the RPM spec and the Debian files hold the same packages, units and docs as the Arch PKGBUILD (the reference).
+
+Parses packaging/arch/PKGBUILD, packaging/rpm/dmzd.spec, packaging/debian/{control.in,rules}; no distribution tool is needed.
+"""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PKG = ROOT / "packaging"
+PKGBUILD = (PKG / "arch/PKGBUILD").read_text()
+SPEC = (PKG / "rpm/dmzd.spec").read_text()
+RULES = (PKG / "debian/rules").read_text()
+CONTROL = (PKG / "debian/control.in").read_text()
+
+# the Terraform provider is for the administrator's workstation, packaged on Arch only
+PACKAGES = {"dmzd", "dmzd-tools", "dmzd-features", "dmzd-webbs"}
+UNITS = {"dmzd.service", "dmz-client-watch@.service"}
+DOCS = {"README.md", "INSTALL.md", "OBSERVABILITY.md"}
+
+
+def code(text):
+    """The text without comment lines (a comment may name `systemctl enable`)."""
+    return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+
+
+def arch_func(name):
+    m = re.search(r"^package_%s\(\) \{\n(.*?)^\}" % re.escape(name), PKGBUILD, re.S | re.M)
+    assert m, "package_%s not in the PKGBUILD" % name
+    return m.group(1)
+
+
+def arch_packages():
+    m = re.search(r"^pkgname=\((.*?)\)", PKGBUILD, re.M)
+    return set(m.group(1).split()) - {"terraform-provider-dmz"}
+
+
+def spec_section(name):
+    """The text of %files <name> (name '' is the main package)."""
+    hdr = r"^%files" + (r" " + re.escape(name) if name else "") + r"\n"
+    m = re.search(hdr + r"(.*?)(?=^%(?:files|post|postun|package|changelog|description|install)\b|\Z)", SPEC, re.S | re.M)
+    assert m, "%%files %s not in the spec" % name
+    return m.group(1)
+
+
+def spec_packages():
+    return {"dmzd"} | {"dmzd-" + n for n in re.findall(r"^%package (\S+)", SPEC, re.M)}
+
+
+def deb_packages():
+    return set(re.findall(r"^Package: (\S+)", CONTROL, re.M))
+
+
+def test_package_sets_match_arch():
+    assert arch_packages() == PACKAGES
+    assert spec_packages() == PACKAGES
+    assert deb_packages() == PACKAGES
+
+
+def test_arch_installs_the_two_units_from_packaging_arch():
+    body = arch_func("dmzd")
+    got = set(re.findall(r"packaging/arch/(\S+\.service) ", body))
+    assert got == UNITS
+
+
+def test_rpm_installs_the_same_units_not_enabled():
+    for u in UNITS:
+        assert re.search(r"install -Dm644 packaging/arch/%s %%\{buildroot\}%%\{_unitdir\}/%s" % (re.escape(u), re.escape(u)), SPEC), u
+        assert "%{_unitdir}/" + u in spec_section(""), u
+    assert re.search(r"^%\{!\?_unitdir:%global _unitdir ", SPEC, re.M), "CentOS image: no systemd-rpm-macros, needs the fallback"
+    # installed, not enabled (as Arch): no enable, no systemd_post preset macros
+    assert not re.search(r"systemctl\s+(enable|start|--now)|%systemd_post|%systemd_preun|%post.*preset", code(SPEC))
+    assert re.search(r"daemon-reload", SPEC)
+
+
+def test_deb_installs_the_same_units_not_enabled():
+    for u in UNITS:
+        assert re.search(r"install -Dm644 packaging/arch/%s \$\(D\)/usr/lib/systemd/system/%s" % (re.escape(u), re.escape(u)), RULES), u
+    # debhelper must not generate enable/start snippets for them
+    assert re.search(r"^override_dh_installsystemd:\s*$", RULES, re.M)
+    assert not re.search(r"systemctl\s+(enable|start)|dh_installsystemd\b.*--enable", code(RULES))
+    post = (PKG / "debian/dmzd.postinst").read_text()
+    assert "daemon-reload" in post
+    assert not re.search(r"systemctl\s+(enable|start)|deb-systemd-helper", post)
+
+
+def test_docs_match_arch():
+    arch = set(re.findall(r"usr/share/doc/\$pkgname/(\S+?)\"", arch_func("dmzd")))
+    assert arch == DOCS
+    doc = re.search(r"^%doc (.*)$", spec_section(""), re.M).group(1).split()
+    assert {Path(d).name for d in doc} == DOCS, doc
+    for d in DOCS:
+        assert re.search(r"install -Dm644 \S*%s \$\(D\)/usr/share/doc/dmzd/%s" % (re.escape(d), re.escape(d)), RULES), d
+
+
+def test_observability_examples_shipped_everywhere():
+    assert 'cp -r contrib/observability "$pkgdir/usr/share/$pkgname/"' in arch_func("dmzd")
+    assert "contrib/observability" in SPEC and "%{_datadir}/dmzd/observability" in spec_section("")
+    assert re.search(r"cp -r contrib/observability \$\(D\)/usr/share/dmzd/", RULES)
+
+
+def test_webbs_package_everywhere():
+    assert "usr/bin/dmzd-webbs" in arch_func("dmzd-webbs")
+    assert "%{_bindir}/dmzd-webbs" in spec_section("webbs")
+    assert re.search(r"debian/dmzd-webbs/usr/bin|\$\(W\)/usr/bin", RULES)
+    # sudo is an optional dependency, as the PKGBUILD's optdepends
+    assert "sudo" in arch_func("dmzd-webbs")
+    sub = re.search(r"^%package webbs\n(.*?)(?=^%description)", SPEC, re.S | re.M).group(1)
+    assert re.search(r"^(Suggests|Recommends):\s+sudo", sub, re.M)
+    blk = re.search(r"^Package: dmzd-webbs\n(.*?)(?=^Package: |\Z)", CONTROL, re.S | re.M).group(1)
+    assert re.search(r"^(Suggests|Recommends): sudo", blk, re.M)
+    # dmzd must not own the binary too (two packages cannot own one file): not in the dmzd %files nor its install loop
+    assert "dmzd-webbs" not in re.search(r"^for b in (.*?);", SPEC.split("%install")[1], re.M).group(1)
+    assert "dmzd-webbs" not in re.search(r"for b in (.*?);", RULES).group(1)
+    # the licence file, as on Arch
+    assert "LICENSE" in arch_func("dmzd-webbs")
+    assert "%license LICENSE" in spec_section("webbs")
+
+
+def test_webbs_is_built_after_the_wasm_and_a_failure_fails_the_build():
+    build_arch = PKGBUILD.index("make webbs-wasm")
+    assert build_arch < PKGBUILD.index("dmzd-webbs; do")
+    assert "dmzd-webbs" in re.search(r"for p in (.*?); do", SPEC, re.S).group(1)
+    assert SPEC.index("make webbs-wasm") < SPEC.index("for p in dmzd ")
+    assert "dmzd-webbs" in re.search(r"^CMDS := (.*)$", RULES, re.M).group(1)
+    assert RULES.index("$(MAKE) webbs-wasm") < RULES.index("for p in $(CMDS)")
+    # no `|| true` / `|| :` swallowing the failure
+    assert not re.search(r"webbs-wasm[^\n]*\|\|\s*(true|:)", SPEC + RULES)

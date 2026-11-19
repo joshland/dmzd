@@ -25,6 +25,15 @@ Description: firewall and router configuration daemon
  dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard and dmzd-witness. dmzctl and
  dmz-mcp are in dmzd-tools, which this package depends on.
 
+Package: dmzd-webbs
+Architecture: any
+Depends: ${misc:Depends}
+Suggests: sudo
+Description: dmzd web bootstrap: a browser form on the box for the first gateway.yml
+ dmzd-webbs, a separate program: a browser form on the box for the first
+ gateway.yml. Optional: a box without it has no web bootstrap and no listener
+ for one. The install step of dmzd-webbs runs as root through sudo.
+
 Package: dmzd-features
 Architecture: all
 Depends: ${misc:Depends}, dmzd (= ${source:Version}), @FEATURES@

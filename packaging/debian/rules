@@ -5,9 +5,10 @@ export CGO_ENABLED = 0
 export GOFLAGS = -trimpath -mod=readonly
 export GOCACHE = $(CURDIR)/debian/.gocache
 VERSION := $(shell sed -n 's/^var Version = "\(.*\)"/\1/p' internal/version/version.go)
-CMDS := dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp
+CMDS := dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-mcp dmzd-webbs
 D := $(CURDIR)/debian/dmzd
 T := $(CURDIR)/debian/dmzd-tools
+W := $(CURDIR)/debian/dmzd-webbs
 
 %:
 	dh $@
@@ -17,9 +18,13 @@ override_dh_auto_configure:
 override_dh_auto_test:
 override_dh_strip:
 override_dh_dwz:
+# the units are installed, not enabled (as the Arch package): debhelper must not add enable/start snippets; dmzd.postinst reloads systemd
+override_dh_installsystemd:
 
 override_dh_auto_build:
 	mkdir -p debian/bin
+	# the browser migrator of dmzd-webbs (R-WEB-16) is embedded by internal/webbs and not in git: built before dmzd-webbs; a failure fails the build (as on Arch)
+	$(MAKE) webbs-wasm
 	for p in $(CMDS); do \
 	  [ -d cmd/$$p ] || continue; \
 	  go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$(VERSION)" -o debian/bin/$$p ./cmd/$$p || exit 1; \
@@ -38,7 +43,14 @@ override_dh_auto_install:
 	for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do install -m755 debian/bin/$$b $(D)/usr/bin/; done
 	if [ -z "$$DMZD_NO_HOOK" ]; then install -Dm755 debian/hookout/bin/kea-leaselink $(D)/usr/share/kea/scripts/kea-leaselink; fi
 	install -Dm644 packaging/arch/dmzd.tmpfiles $(D)/usr/lib/tmpfiles.d/dmzd.conf
+	install -Dm644 packaging/arch/dmzd.service $(D)/usr/lib/systemd/system/dmzd.service
+	install -Dm644 packaging/arch/dmz-client-watch@.service $(D)/usr/lib/systemd/system/dmz-client-watch@.service
 	install -Dm644 README.md $(D)/usr/share/doc/dmzd/README.md
+	install -Dm644 docs/INSTALL.md $(D)/usr/share/doc/dmzd/INSTALL.md
+	install -Dm644 docs/OBSERVABILITY.md $(D)/usr/share/doc/dmzd/OBSERVABILITY.md
+	install -d $(D)/usr/share/dmzd
+	cp -r contrib/observability $(D)/usr/share/dmzd/
+	find $(D)/usr/share/dmzd -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
 	install -Dm644 LICENSE $(D)/usr/share/doc/dmzd/LICENSE
 	install -d $(T)/usr/bin $(T)/usr/share/dmzd-tools/skills $(T)/usr/share/doc/dmzd-tools
 	install -m755 debian/bin/dmzctl debian/bin/dmz-mcp $(T)/usr/bin/
@@ -48,3 +60,5 @@ override_dh_auto_install:
 	install -Dm644 README.md $(T)/usr/share/doc/dmzd-tools/README.md
 	install -Dm644 docs/MCP.md $(T)/usr/share/doc/dmzd-tools/MCP.md
 	install -Dm644 LICENSE $(T)/usr/share/doc/dmzd-tools/LICENSE
+	install -Dm755 debian/bin/dmzd-webbs $(W)/usr/bin/dmzd-webbs
+	install -Dm644 LICENSE $(W)/usr/share/doc/dmzd-webbs/LICENSE

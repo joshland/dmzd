@@ -35,4 +35,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-20](report-20.md) | The HE tunnel is mapped with placeholders; the tunnel id and login are not read from the export, and the page cannot take the password | partly fixed in 1.40.39 (rig proof n/a); password entry and `routed:` open |
 | [report-21](report-21.md) | dmzd-webbs freezes at the takeover plan prompt (the console keeps reading stdin while `sudo dmzctl bootstrap` runs) | fixed in 1.40.40 (field proof pending) |
 | [report-22](report-22.md) | A pairing dialog left open on one console blocks the "draft saved" step and the install offer on that node | fixed in 1.40.41 (field proof pending) |
-| [report-23](report-23.md) | The RPM and Debian packages install no systemd unit, no dmzd-webbs and fewer docs than the Arch package | open |
+| [report-23](report-23.md) | The RPM and Debian packages install no systemd unit, no dmzd-webbs and fewer docs than the Arch package | fixed in 1.40.43 (build proof pending: packages.yml) |

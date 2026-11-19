@@ -1,6 +1,6 @@
 # report-23: the RPM and Debian packages install no systemd unit, no dmzd-webbs and fewer docs than the Arch package
 
-- **Status:** open
+- **Status:** fixed in 1.40.43 (build proof pending: packages.yml)
 - **Found:** 2026-11-18, owner, listing of `dmzd-1.40.30-1.el9.x86_64.rpm` (bsdtar), checked against `packaging/rpm/dmzd.spec`, `packaging/debian/{rules,control.in}` and `packaging/arch/PKGBUILD`.
 - **Area:** packaging (rpm, deb)
 - **Requirements:** docs/INSTALL.md (the install steps that enable the daemon), Q-PKG-4 (dmzd-tools split), R-WEB-27 (dmzd-webbs release). No R-id covers deb/rpm contents yet.
@@ -24,7 +24,7 @@ Each of the four targets (Debian trixie, Ubuntu noble, Fedora 43, CentOS/EL9) ge
 
 ## Fix and test
 
-Not started. Test first: a Python or Go test that compares the unit and package lists of the three packagings. Real builds are by the package workflows on the docker runner.
+Fixed in 1.40.43. Test first: `tests/test_packaging_parity.py` compares the packages, units, docs, observability examples and the webbs build order of the PKGBUILD, the spec and the Debian files (it failed on the old tree). The spec and `debian/rules` install the same `packaging/arch/*.service` files (installed, not enabled; scriptlets only run `systemctl daemon-reload` when systemd runs), ship `INSTALL.md`, `OBSERVABILITY.md` and `contrib/observability`, and build `dmzd-webbs` after `make webbs-wasm` into a `dmzd-webbs` package (`Suggests: sudo`). Not run locally: `rpmbuild`, `dpkg-buildpackage`, `lintian`; the real builds are by `packages.yml` and `release.yml` on the docker runner.
 
 ## Related decisions
 

@@ -24,6 +24,10 @@ dmzd is packaged for Arch, Debian, Ubuntu, Fedora and CentOS Stream 9. Each buil
   tmpfiles.d snippet, README and LICENSE, and the directories `/etc/dmz`, `/usr/lib/dmz/ha`, `/var/lib/dmz`. Depends on `dmzd-tools` and on the always-needed
   tier of `deps.tsv`; recommends the DHCP and DNS packages, suggests the HA, routing and VPN ones (Arch: optdepends). It does not ship `dmzctl` or `dmz-mcp`:
   two packages cannot own the same file.
+  The units `dmzd.service` and `dmz-client-watch@.service` (the same files as Arch, from `arch/`) are installed in the system unit directory, not enabled; the
+  scriptlets only run `systemctl daemon-reload` where systemd runs. `INSTALL.md`, `OBSERVABILITY.md` and the examples of `contrib/observability` (`/usr/share/dmzd/observability`) ship too.
+- `dmzd-webbs` (R-WEB-27): the optional web bootstrap, `/usr/bin/dmzd-webbs` and the licence; suggests `sudo` (Arch: optdepends). Built after `make webbs-wasm`; a failure fails the build.
+  `tests/test_packaging_parity.py` keeps the PKGBUILD, the spec and the Debian files in step (report-23).
 - `dmzd-features`: a meta package that depends on `dmzd` and on every feature tier, for a box that may run any mode.
 
 The `dmzd-tools` list (openssh) is written by hand in `arch/PKGBUILD` and `debian/control.in`, and in `rpm/dmzd.spec`; it is not in `deps.tsv`, which

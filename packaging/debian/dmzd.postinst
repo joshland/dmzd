@@ -5,6 +5,8 @@
 set -e
 case "$1" in
   configure)
+    # the new units become known to systemd; nothing is enabled or started (a chroot or build image has no running systemd)
+    if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
     if [ -x /usr/bin/dmzctl ]; then
       /usr/bin/dmzctl secret migrate || echo "dmzd: dmzctl secret migrate left something for you (see above); dmzctl doctor lists it" >&2
     fi
