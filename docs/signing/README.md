@@ -13,7 +13,7 @@ every 90 days. Both are certified by one **master key**, so a client trusts a si
 | **master** | encrypted master store, off the daily keyring; backup offline | other keys only (certifies them) | no expiry |
 | **release** (subkey of master) | your laptop's keyring, passphrase-locked | stable packages, rpms, tarballs, `SHA256SUMS` | 2 years |
 | **ci** (own key, certified by master) | org secret `DMZD_CI_GPG_KEY` | `dmzd-testing` packages | 120 days, rotated every 90 |
-| **registry** | Forgejo, per owner | repository metadata (pacman db, apt `Release`, rpm `repomd.xml`) | managed by Forgejo |
+| **registry** | Forgejo, per owner | every Arch package and the pacman db (Forgejo signs what it is sent), apt `Release`, rpm `repomd.xml` | managed by Forgejo; certified by the master (below, Q-PKG-7) |
 
 Two channels follow from that:
 
@@ -22,8 +22,38 @@ Two channels follow from that:
 - **testing**: every push to `master` is built, signed by the CI key and uploaded to the registry repository `dmzd-testing`, with no human step. Its key is
   certified by the master (so clients with the keyring trust it) but fails the stable check by design.
 
-A client sees two native signatures on stable: your release signature on each package (pacman `.sig`, rpm `gpgcheck`) and the registry's signature on the
+A client of the Arch registry (stable and testing) checks Forgejo's signature on each package and on the database; that key is certified by the master (next section). Your release signature on each package (the `.sig`) lives in the generic registry and on the release assets, not in the Arch registry. A client sees on stable: your release signature (rpm `gpgcheck`, the generic `.sig`) and the registry's signature on the
 repository (`DatabaseRequired`, `repo_gpgcheck`, apt `Signed-By`). apt signs repository metadata, not each `.deb`; the debs are covered by the signed `SHA256SUMS`.
+
+## The Forgejo registry key
+
+Forgejo's Arch registry signs every package and its database with its own repository key (fingerprint `22D333108EE6BE1EA7A4A4214480564A7CB251A9`, public key at
+`<forgejo>/api/packages/Firewallers/arch/repository.key`). It rejects a bare `.sig` upload (HTTP 400), so `release.sh` sends only the package there. The master
+certifies the registry key, so the keyring carries a certified copy and a client needs no manual `lsign` for it (decision: [Q-PKG-7](../decision/Q-PKG-7.md)).
+
+Certify it (once, and again if Forgejo ever makes a new key), with the master store unlocked:
+
+1. Fetch `repository.key`, then check its fingerprint independently first (the Forgejo web page of the package registry, or a second download over another path).
+2. `gpg --homedir <master home> --import repository.key`
+3. `gpg --homedir <master home> -u <master fingerprint> --quick-sign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9`
+4. `gpg --homedir <master home> --armor --export 22D333108EE6BE1EA7A4A4214480564A7CB251A9 > packaging/keys/forgejo-repo-certified.asc` (public only)
+5. Merge: the block of `forgejo-repo-certified.asc` follows the master, release and CI blocks in `packaging/keys/dmzd-keyring.asc` (keep it importable with `gpg --import`).
+   Do NOT add the registry key to `dmzd-trusted`: it is valid only through the master's certificate. `dmzd-trusted` is `MASTER:5:` (ownertrust 5 = full; 4 is marginal and pacman refuses it).
+6. Bump `pkgver` in `packaging/arch-keyring/PKGBUILD` to the date, commit, release as in PLAN.md section 2.
+
+Check what the registry serves (any machine, no key needed; the key must be imported to verify):
+
+    curl -fsSLO <forgejo>/api/packages/Firewallers/arch/dmzd/x86_64/dmzd-VERSION-1-x86_64.pkg.tar.zst
+    curl -fsSLO <forgejo>/api/packages/Firewallers/arch/dmzd/x86_64/dmzd-VERSION-1-x86_64.pkg.tar.zst.sig
+    curl -fsSLO <forgejo>/api/packages/Firewallers/arch/dmzd/x86_64/dmzd.db.sig ; curl -fsSLO <forgejo>/api/packages/Firewallers/arch/dmzd/x86_64/dmzd.db
+    gpg --verify dmzd-VERSION-1-x86_64.pkg.tar.zst.sig dmzd-VERSION-1-x86_64.pkg.tar.zst
+    gpg --verify dmzd.db.sig dmzd.db
+
+The consequence of this model: a client trusts what a compromised registry signs with that key. The independent guarantee is the stable release signature on the
+draft's assets, which `publish.yml` checks.
+
+Clients: after `pacman-key --populate dmzd` (the `dmzd-keyring` install script runs it) the repository needs no manual `lsign`. The first install, before the keyring is
+present, still needs the manual steps of PLAN.md section 4.
 
 ## Requirements
 
@@ -70,8 +100,7 @@ Clients: pacman with `pacman-key` (the `dmzd-keyring` package), apt or dnf later
 Checked with throwaway keys: key generation, CI rotation, signing, and the verifier, including a tampered package, a missing signature, a missing
 `SHA256SUMS.asc`, a wrong pin and a package signed only by the CI key; `release.sh attach` and the draft download against a fake server.
 
-Needs your systems: signing with your real keyring, `rpmsign`, a token downloading a draft's attachments, how the Arch registry handles uploaded `.sig` files
-and whether it signs the database, `makepkg` on `dmzd-keyring`, the first `testing` run.
+Needs your systems: signing with your real keyring, `rpmsign`, a token downloading a draft's attachments, whether the registry signs the database as expected (`curl` and `gpg --verify`, above), `makepkg` on `dmzd-keyring`, the first `testing` run.
 
 Open points: debs and rpms are signed and covered by `SHA256SUMS.asc` but `release.sh` does not yet upload them to Forgejo's Debian and RPM registries (what
 apt and dnf would use); a deb and an rpm `dmzd-keyring` follow the Arch pattern. This is infrastructure, not behaviour, so it has no `R-` requirement ids.

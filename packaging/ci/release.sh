@@ -216,11 +216,13 @@ registry)
         *) die "generic: uploading $f: HTTP $CODE: $(head -c 300 "$BODY")" ;;
       esac
     fi
+    # Only the package goes to the Arch registry (Q-PKG-7). Forgejo unpacks every upload there as a package (a bare .sig is HTTP 400
+    # "not supported compression") and signs the package and the database with its own repository key. The .sig stays in generic and the release assets.
     case "$f" in
-      *.pkg.tar.zst|*.pkg.tar.zst.sig)
+      *.pkg.tar.zst)
         call PUT "$ARCH_UPLOAD_URL" --upload-file "$dir/$f"
         case "$CODE" in
-          200|201) log "arch: uploaded $f" ;;
+          200|201) log "arch: uploaded $f (Forgejo signs it with its repository key)" ;;
           409) log "arch: $f exists already: skipped (the registry does not replace a version; delete it by hand to upload again)" ;;
           *) die "arch: uploading $f: HTTP $CODE: $(head -c 300 "$BODY") (the upload path is unverified: set ARCH_UPLOAD_URL)" ;;
         esac ;;

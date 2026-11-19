@@ -581,6 +581,24 @@ class ReleaseScript(unittest.TestCase):
         self.assertIn("skipped", r2.stdout)
         self.assertEqual(len(self.st()["arch"]), 1)
 
+    def test_registry_never_sends_a_sig_to_the_arch_registry_but_keeps_it_in_generic(self):
+        # Q-PKG-7: Forgejo's Arch endpoint unpacks every upload as a package (a bare .sig is HTTP 400) and signs the package itself
+        d = os.path.join(self.d, "withsig")
+        os.mkdir(d)
+        for name, body in (("dmzd-1.13.0-1-x86_64.pkg.tar.zst", b"pkg-one"), ("dmzd-1.13.0-1-x86_64.pkg.tar.zst.sig", b"sig-one")):
+            with open(os.path.join(d, name), "wb") as fh:
+                fh.write(body)
+        self.sums(d)
+        r = self.rel("registry", "v1.13.0", d)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        s = self.st()
+        self.assertEqual([a["name"] for a in s["arch"]], ["dmzd-1.13.0-1-x86_64.pkg.tar.zst"])
+        self.assertIn("dmzd/1.13.0/dmzd-1.13.0-1-x86_64.pkg.tar.zst.sig", s["generic"])
+        arch_puts = [c for c in self.calls() if "/arch/" in json.dumps(c)]
+        self.assertTrue(arch_puts)
+        self.assertFalse([c for c in arch_puts if ".sig" in json.dumps(c)], arch_puts)
+        self.assertNotIn("arch: uploaded dmzd-1.13.0-1-x86_64.pkg.tar.zst.sig", r.stdout)
+
     def test_registry_refuses_a_generic_file_that_differs_unless_replace_is_set(self):
         self.assertEqual(self.rel("draft", "v1.13.0", self.files).returncode, 0)
         self.publish()

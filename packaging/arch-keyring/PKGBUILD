@@ -6,7 +6,7 @@
 #
 # The key files are NOT made here: tools/dmzd-keygen.sh writes them, and they are committed in packaging/keys/ (public keys only):
 #   dmzd-keyring.asc -> /usr/share/pacman/keyrings/dmzd.gpg       all public keys (master, release subkey, ci)
-#   dmzd-trusted     -> /usr/share/pacman/keyrings/dmzd-trusted   FINGERPRINT:4:  (the master key only: full trust)
+#   dmzd-trusted     -> /usr/share/pacman/keyrings/dmzd-trusted   FINGERPRINT:5:  (the master key only: FULL trust; 4 is only marginal)
 #   dmzd-revoked     -> /usr/share/pacman/keyrings/dmzd-revoked   fingerprints of revoked keys, one per line (may be empty or absent)
 # pkgver is the date the key set changed (YYYYMMDD); bump it by hand whenever packaging/keys/ changes. Built by packaging/ci/build-arch.sh when the
 # key files exist, and signed like every other release file (docs/signing/README.md).
@@ -14,7 +14,7 @@
 # Bootstrap (a machine with no dmzd key yet): see docs/signing/README.md, "Installing the keyring the first time".
 
 pkgname=dmzd-keyring
-pkgver=20260101
+pkgver=20261119
 pkgrel=1
 pkgdesc='dmzd package signing keys (pacman-key keyring)'
 arch=(any)

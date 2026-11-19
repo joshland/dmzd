@@ -63,8 +63,9 @@ g -u "$MASTER" --quick-sign-key "$CI"
 
 echo "== exports"
 "$GPG" --batch --armor --export "$MASTER" "$CI" > "$OUT/public/dmzd-keyring.asc"
-# pacman-key ownertrust: FPR:4: is "full" trust. Keys the master certifies (the ci key, later ones) are valid through it.
-printf '%s:4:\n' "$MASTER" > "$OUT/public/dmzd-trusted"
+# gpg ownertrust levels: 4 = MARGINAL, 5 = FULL, 6 = ultimate. pacman-key --populate needs FULL (:5:): with :4: the keys the master
+# certifies (the ci key, the Forgejo registry key) are only marginal and pacman's default SigLevel refuses them (Q-PKG-7).
+printf '%s:5:\n' "$MASTER" > "$OUT/public/dmzd-trusted"
 g --armor --export-secret-keys "$MASTER" > "$OUT/secret/master.asc"
 g --armor --export-secret-subkeys "$MASTER" > "$OUT/secret/release-subkeys.asc"
 g --export-secret-keys "$CI" | base64 -w0 > "$OUT/secret/ci.key.b64"

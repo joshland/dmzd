@@ -65,10 +65,17 @@ is never affected.
 After that the keyring is a normal package and a rotation arrives as an update. For an install image, put `dmzd.gpg`, `dmzd-trusted` and `dmzd-revoked` into
 `/usr/share/pacman/keyrings/` and run `pacman-key --populate dmzd` when the image is built; installed firewalls then need no manual step. The testing channel
 is a second section (`[firewallers-testing]`, printed in the `testing` job summary). Keep `SigLevel = Required DatabaseOptional` until you have checked that
-your Forgejo signs the database.
+your Forgejo signs the database (README.md shows how).
 
 **Debian, Ubuntu, Fedora, CentOS.** Until `release.sh` uploads to the Debian and RPM registries, verify a download with `gpg --verify SHA256SUMS.asc SHA256SUMS`
 and `sha256sum -c SHA256SUMS`.
+
+## 4a. The Forgejo registry key
+
+The Arch registry signs packages and its database with Forgejo's own key, which you certify with the master (steps and verification commands: README.md, "The
+Forgejo registry key"). Short form: check the fingerprint independently, import `repository.key` into the master store, `--quick-sign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9`
+with the master, export it to `packaging/keys/forgejo-repo-certified.asc`, merge it into `packaging/keys/dmzd-keyring.asc`, bump the keyring `pkgver`, release (section 2).
+Clients then run `pacman-key --populate dmzd` (done by the keyring package) and need no manual `lsign` of the registry key; `dmzd-trusted` stays `MASTER:5:`.
 
 ## 5. Trouble
 

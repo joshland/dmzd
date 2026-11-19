@@ -37,7 +37,7 @@ The owner asked (2026-11-16) what is needed "to sign releases so I can install t
 
 ## Decision
 
-Not decided.
+Not decided. The registry-key trust model (option A, with the owner's certification of that key) is recorded in [Q-PKG-7](Q-PKG-7.md); B and C are still open.
 
 ## Scope (owner, 2026-11-16)
 
