@@ -18,7 +18,7 @@ var keySets = map[string][]string{
 	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping"},
 	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks"},
 	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
-	"wan.ipv6.tunnel":        {"type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update"},
+	"wan.ipv6.tunnel":        {"type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update", "routed"},
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
 	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
 	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations", "ntp_servers", "relay_subnets"},
@@ -65,10 +65,17 @@ func Validate(doc any) (errs []string) {
 			errs = append(errs, fmt.Sprintf("config: unsupported value (%v)", p))
 		}
 	}()
-	cfg, ok := doc.(dict)
-	if !ok {
+	if _, isMap := doc.(dict); !isMap {
 		return []string{"config must be a YAML mapping"}
 	}
+	var routedErrs []string
+	doc, routedErrs = ExpandRouted(doc) // R-VAL-445 to R-VAL-448: assign becomes the explicit prefix it names
+	defer func() {
+		if len(routedErrs) > 0 {
+			errs = append(append([]string{}, routedErrs...), errs...)
+		}
+	}()
+	cfg := doc.(dict)
 	if _, multi := cfg.Get("lan"); multi {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
