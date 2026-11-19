@@ -48,7 +48,7 @@ Open points for the decision: where the carried part is held between pages, what
 Q-WEB-2 is decided: **option C**. The \*sense administrators are the audience of this platform, so the import is the front door. In order:
 
 1. **Built (1.40.35):** the whole-file editor (R-WEB-32 slice 1) and the takeover offer after the install (R-WEB-33). import, review and edit, save, install and take over, all from webbs.
-2. **Next:** structured editors per section, generated from the schema so that they cannot drift from the validator; the interface choices of R-WEB-30 inside the editor; a diff of the edited file against the converted one; the round trip to the network-plan form for a file that fits it.
+2. **Next:** structured editors per section, generated from the schema so that they cannot drift from the validator; the interface choices of R-WEB-30 inside the editor; the round trip to the network-plan form for a file that fits it.
 3. **Later:** guidance where the \*sense setup differs from dmzd (what the report calls *to review*), so that the admin decides in the editor instead of in a report.
 
 ## The import page as steps (R-WEB-35, 1.40.37)
@@ -57,7 +57,7 @@ The page is wide, with five steps in tabs across the top and Back/Next under eac
 
 ## Section editors in the review page (R-WEB-36, 1.40.38)
 
-`/edit` shows one block per top-level section of the converted file (scalars as inputs, lists as one box per line, lists of flat mappings as tables with remove and add-row, nested mappings as fieldsets). Each block also has the section as text for what the fields do not reach, and the whole file as text still wins when it is changed. Validator messages appear under the section their key path names. Diff against the converted file and the round trip to the network-plan form are later slices.
+`/edit` shows one block per top-level section of the converted file (scalars as inputs, lists as one box per line, lists of flat mappings as tables with remove and add-row, nested mappings as fieldsets). Each block also has the section as text for what the fields do not reach, and the whole file as text still wins when it is changed. Validator messages appear under the section their key path names. A diff of the edited file against the converted one is shown under the sections (R-WEB-44, a line diff). The round trip to the network-plan form is a later slice.
 
 ## Routes, gateways, the HE tunnel and BGP on step 3; choices applied on leaving step 2 (R-WEB-37, R-WEB-38, 1.40.39)
 
