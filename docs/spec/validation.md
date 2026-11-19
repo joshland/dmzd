@@ -479,7 +479,7 @@ the tunnel path is `vpn.<ns>.tunnels[<name>]` (written `<T>` below), otherwise `
 | **R-VAL-281** | `<P>.remote_prefixes` | `must be a non-empty list of CIDRs` | `remote_prefixes` not null and not a non-empty list | vpn-peers |
 | **R-VAL-282** | `<P>.remote_prefixes[<k>]` | `<ex>` | does not parse as an IPv4 or IPv6 network, host bits clear (R-VPN-32) | vpn-peers |
 | **R-VAL-283** | `<P>.remote_prefixes[<k>]` | `0.0.0.0/0 is not allowed (internet access is a policy rule)` (`::/0` for IPv6) | prefix length 0. Others are claims `vpn peer <name> prefix` (`<name>` printed with Python str, `None` without a name) | vpn-peers |
-| **R-VAL-445** | `<P>.remote_prefixes[<k>]` | `IPv6 prefix <net> is not supported with routing 'bird' (BGP over IPv6 is not built; use routing: static, R-VPN-32)` | an IPv6 prefix on a peer with routing `bird` | TestVPN_RVPN32_Validation |
+| **R-VAL-449** | `<P>.remote_prefixes[<k>]` | `IPv6 prefix <net> is not supported with routing 'bird' (BGP over IPv6 is not built; use routing: static, R-VPN-32)` | an IPv6 prefix on a peer with routing `bird` | TestVPN_RVPN32_Validation |
 | **R-VAL-284** | `<P>.ip` | `<ex>` | `ip` not null and does not parse (P-IP4) | vpn-peers |
 | **R-VAL-285** | `<P>.ip` | `<ip> is outside the tunnel subnet <net>` | ip and tunnel address parsed; not inside | vpn-peers |
 | **R-VAL-286** | `<P>.ip` | `same as the gateway end of the tunnel` | equals the tunnel's host address | vpn-peers |

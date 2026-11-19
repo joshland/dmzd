@@ -462,7 +462,7 @@ IPv4 networks) and, only when the tunnel has an IPv6 network, `src6_<t>` (ipv6_a
 accepts icmpv6 (and DNS when R-VPN-15 does) from `@src6_<t>`. A policy target is a CIDR of either family (a range is IPv4); `::/0` is refused like `0.0.0.0/0`. A tunnel with
 IPv4 networks only renders byte for byte as before (no IPv6 set, rule or route). IPv6 internet egress is not built: `internet` and the egress NAT stay IPv4. The namespace routes
 IPv6 replies by `default via inet <host_ip>` (an IPv4 next hop for an IPv6 route) and forwards IPv6. `routing: bird` peers stay IPv4 only (BIRD over IPv6 is deferred, NEXT-RELEASE section 10):
-an IPv6 `remote_prefixes` entry on a bird peer is a validation error (R-VAL-445). `vpn explain` takes an IPv6 `--to` and `--from` and walks the same steps.
+an IPv6 `remote_prefixes` entry on a bird peer is a validation error (R-VAL-449). `vpn explain` takes an IPv6 `--to` and `--from` and walks the same steps.
 
 ## Deviations from earlier documents
 
