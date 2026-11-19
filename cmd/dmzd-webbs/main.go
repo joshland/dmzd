@@ -136,20 +136,27 @@ func serve(args []string) int {
 		defer con.Resume()
 		return runAttached(argv)
 	}
-	ask := func(prompt string) (string, bool) {
+	// R-WEB-40: every wait for an answer also ends with its context, so a dialog can never hold up the shutdown or the steps after the save.
+	askCtx := func(c context.Context, prompt string) (string, bool) {
 		fmt.Print(prompt)
-		l, ok := <-lines
-		return l, ok
+		select {
+		case <-c.Done():
+			return "", false
+		case l, ok := <-lines:
+			return l, ok
+		}
 	}
+	ask := func(prompt string) (string, bool) { return askCtx(ctx, prompt) }
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	watched := make(chan struct{})
+	askWatch := func(prompt string) (string, bool) { return askCtx(watchCtx, prompt) }
 	offerFix := func() {
 		cmds := webbs.FixCommands(srv.PairError())
 		if len(cmds) == 0 {
 			fmt.Println("Nothing to fix: pairing is not blocked by a setting of this machine that dmzd-webbs can change.")
 			return
 		}
-		did, err := webbs.RunFix(cmds, ask, runSudo, os.Stdout)
+		did, err := webbs.RunFix(cmds, askWatch, runSudo, os.Stdout)
 		if err != nil {
 			fmt.Println("The fix did not complete:", err)
 		}
@@ -183,7 +190,7 @@ func serve(args []string) int {
 					continue
 				}
 				if p := srv.Pairing(); p != nil && strings.EqualFold(strings.TrimSpace(l), "pair") && srv.PairError() == nil {
-					p.ConsolePair(watchCtx, ask, os.Stdout)
+					p.ConsolePair(watchCtx, askCtx, os.Stdout)
 				}
 			}
 		}

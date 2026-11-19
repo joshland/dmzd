@@ -1,6 +1,6 @@
 # report-22: a pairing dialog left open on one console blocks the "draft saved" step and the install offer on that node
 
-- **Status:** open
+- **Status:** fixed in 1.40.41 (field proof pending)
 - **Found:** 2026-11-18, owner, field test, two nodes: `pair` typed in both consoles and dmzd-1's code typed into both; afterwards "only one has a gateway.yml written out".
 - **Area:** `cmd/dmzd-webbs/main.go` (console watcher, shutdown), `internal/webbs/pairconsole.go`
 - **Requirements:** R-WEB-21 (the console dialog), R-WEB-23 (a save writes both), R-WEB-29 (own code asked again), R-WEB-33 (install and takeover after the save). A new requirement for the dialog's end.
@@ -31,4 +31,4 @@ Two `dmzd-webbs` consoles on one link: `pair` on both; on the second, type its o
 
 ## Fix and test
 
-Not started. Test first: a console dialog blocked in `ask` ends within a bounded time when its context is cancelled; a draft saved by the peer ends the dialog and the install step is offered; the own-code loop ends. Related: report-21 (the console is now one `Console` with pause, R-WEB-39).
+Fixed in 1.40.41 as R-WEB-40: `ask` selects on the context, the dialog ends by itself when paired from the other side or after a saved draft, the own code twice ends it, the shutdown never waits on a terminal read. Tests: `TestConsolePair_RWEB40_*` (they fail on 1.40.40: the dialog stays blocked after cancel, the own-code loop does not end). The first plan was: test first: a console dialog blocked in `ask` ends within a bounded time when its context is cancelled; a draft saved by the peer ends the dialog and the install step is offered; the own-code loop ends. Related: report-21 (the console is now one `Console` with pause, R-WEB-39).

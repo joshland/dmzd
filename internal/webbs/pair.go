@@ -627,7 +627,10 @@ type Link struct {
 
 // ErrNotThePeersCode is a code that is obviously not the peer's: this node's own pairing code, this node's login code, or something that is not shaped like a
 // code (R-WEB-29). It is a misunderstanding, not a failed attempt: it is refused on this node, nothing is sent to the peer and no try is used.
-type ErrNotThePeersCode struct{ Why string }
+type ErrNotThePeersCode struct {
+	Why string
+	Own bool // this node's own pairing code (R-WEB-40: said again when it is typed twice)
+}
 
 func (e *ErrNotThePeersCode) Error() string { return e.Why }
 
@@ -639,11 +642,11 @@ func (p *Pairing) checkTypedCode(typed string) error {
 	p.mu.Unlock()
 	switch {
 	case c != "" && c == own:
-		return &ErrNotThePeersCode{"That is this node's own pairing code. Type the pairing code shown on the other node, the one you are pairing with. Nothing was sent and no attempt was used."}
+		return &ErrNotThePeersCode{Why: "That is this node's own pairing code. Type the pairing code shown on the other node, the one you are pairing with. Nothing was sent and no attempt was used.", Own: true}
 	case c != "" && c == normCode(p.srv.code):
-		return &ErrNotThePeersCode{"That is this node's login code, which is for the browser. Type the pairing code shown on the other node's console. Nothing was sent and no attempt was used."}
+		return &ErrNotThePeersCode{Why: "That is this node's login code, which is for the browser. Type the pairing code shown on the other node's console. Nothing was sent and no attempt was used."}
 	case len(c) != 8 || strings.Trim(c, codeAlphabet) != "":
-		return &ErrNotThePeersCode{"A pairing code is 8 letters and digits, like " + exampleCode + ". Check what the other node's console shows (it never has the characters 0, 1, l or o). Nothing was sent and no attempt was used."}
+		return &ErrNotThePeersCode{Why: "A pairing code is 8 letters and digits, like " + exampleCode + ". Check what the other node's console shows (it never has the characters 0, 1, l or o). Nothing was sent and no attempt was used."}
 	}
 	return nil
 }

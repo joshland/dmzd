@@ -426,8 +426,8 @@ func TestPair_RWEB21_AnnouncedCertificateMustMatch(t *testing.T) {
 }
 
 // consoleScript answers the console's prompts from a list; false when the list is used up.
-func consoleScript(lines ...string) func(string) (string, bool) {
-	return func(string) (string, bool) {
+func consoleScript(lines ...string) AskFunc {
+	return func(_ context.Context, _ string) (string, bool) {
 		if len(lines) == 0 {
 			return "", false
 		}
@@ -440,7 +440,7 @@ func consoleScript(lines ...string) func(string) (string, bool) {
 // TestConsolePair_RWEB21: the console dialog asks the code again after a wrong one and pairs on the right one; after the peer's limit it
 // stops without failing; a search that finds nobody says so.
 func TestConsolePair_RWEB21(t *testing.T) {
-	run := func(pa *Pairing, found []Peer, ask func(string) (string, bool)) string {
+	run := func(pa *Pairing, found []Peer, ask AskFunc) string {
 		var out strings.Builder
 		pa.consoleWith(context.Background(), found, ask, &out)
 		return out.String()

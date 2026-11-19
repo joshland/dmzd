@@ -68,6 +68,8 @@ type Server struct {
 	stop    chan error
 	last    time.Time
 	fp      string
+	savedOK bool   // a draft was written (R-WEB-40)
+	savedBy string // the peer that sent it, if any
 	pair    *Pairing
 	pairErr error
 	edit    editState     // the whole-file editor's document (R-WEB-32)
@@ -620,6 +622,13 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "saved", v)
 }
 
+// DraftSaved reports that a draft was written on this node, and by which peer when a peer sent it (R-WEB-40).
+func (s *Server) DraftSaved() (by string, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.savedBy, s.savedOK
+}
+
 // writeDraft writes gateway.yml to the local folder (R-WEB-7) and reports the save to Run.
 func (s *Server) writeDraft(b []byte) (string, error) { return s.writeDraftBy(b, "") }
 
@@ -631,6 +640,7 @@ func (s *Server) writeDraftBy(b []byte, by string) (string, error) {
 	}
 	s.mu.Lock()
 	fp := s.fp
+	s.savedOK, s.savedBy = true, by
 	s.mu.Unlock()
 	select {
 	case s.saved <- Saved{Path: path, Fingerprint: fp, By: by}:
