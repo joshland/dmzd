@@ -29,6 +29,25 @@ type pendingPolicy struct {
 	tunnelLevel bool
 }
 
+// parseNetFam reads a network of either family, strict (the endpoint networks, R-VPN-32).
+func parseNetFam(v any) result[netip.Prefix] {
+	if nonstr(v) {
+		return result[netip.Prefix]{err: mustBeString}
+	}
+	p, e := parseNetAny(pystrip(pystr(v)), true)
+	if e != "" {
+		return result[netip.Prefix]{err: e}
+	}
+	return result[netip.Prefix]{v: p}
+}
+
+func unspecNet(n netip.Prefix) string {
+	if n.Addr().Is6() {
+		return "::/0"
+	}
+	return "0.0.0.0/0"
+}
+
 func (r *run) checkVPN(raw any) {
 	if raw == nil {
 		return
@@ -239,9 +258,11 @@ func (r *run) checkVPN(raw any) {
 					} else {
 						for i, v := range l {
 							rpath := fmt.Sprintf("%s.remote_prefixes[%d]", pp, i)
-							if n, ok := chk(r, rpath, parseNet4(v)); ok {
+							if n, ok := chk(r, rpath, parseNetFam(v)); ok {
 								if n.Bits() == 0 {
-									r.err(rpath, "0.0.0.0/0 is not allowed (internet access is a policy rule)")
+									r.err(rpath, unspecNet(n)+" is not allowed (internet access is a policy rule)")
+								} else if n.Addr().Is6() && isStr(routing, "bird") {
+									r.err(rpath, "IPv6 prefix "+n.String()+" is not supported with routing 'bird' (BGP over IPv6 is not built; use routing: static, R-VPN-32)")
 								} else {
 									r.claims = append(r.claims, claim{"vpn peer " + pystr(pn) + " prefix", n})
 								}
@@ -432,7 +453,7 @@ func (r *run) checkPolicy(path string, polV any, owner string, tunnels map[strin
 					r.err(rp+"."+field, "'"+t+"' cannot be used: isolated tunnels never exchange traffic with other tunnels")
 				}
 			default:
-				nets, nerr := ParseNet4Range(t, false)
+				nets, nerr := ParseNetRange(t, false)
 				if nerr != "" {
 					msg := "unknown '" + t + "' (CIDR, 'lan'"
 					if field == "to" {
@@ -443,7 +464,7 @@ func (r *run) checkPolicy(path string, polV any, owner string, tunnels map[strin
 				}
 				for _, n := range nets {
 					if n.Bits() == 0 {
-						r.err(rp+"."+field, "0.0.0.0/0 is ambiguous; use 'internet'")
+						r.err(rp+"."+field, unspecNet(n)+" is ambiguous; use 'internet'")
 						break
 					}
 				}

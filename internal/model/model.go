@@ -529,13 +529,27 @@ type Peer struct {
 // Site reports a site-to-site peer (it has remote prefixes).
 func (p *Peer) Site() bool { return len(p.Prefixes) > 0 }
 
-// Networks are the source networks the peer may use through the tunnel: <ip>/32, then the remote prefixes.
+// Networks are the endpoint networks of the peer: <ip>/32, then the remote prefixes (either family, R-VPN-32).
 func (p *Peer) Networks() []netip.Prefix {
 	var out []netip.Prefix
 	if p.IP != nil {
 		out = append(out, netip.PrefixFrom(*p.IP, 32))
 	}
 	return append(out, p.Prefixes...)
+}
+
+// Nets4 and Nets6 split a prefix list by address family (R-VPN-32: the networks behind an endpoint are given in both families).
+func Nets4(l []netip.Prefix) []netip.Prefix { return famNets(l, true) }
+func Nets6(l []netip.Prefix) []netip.Prefix { return famNets(l, false) }
+
+func famNets(l []netip.Prefix, v4 bool) []netip.Prefix {
+	var out []netip.Prefix
+	for _, p := range l {
+		if p.Addr().Is4() == v4 {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 type Tunnel struct {
@@ -563,7 +577,7 @@ func (t *Tunnel) EffectivePolicy(p *Peer) *Policy {
 	return &t.Policy
 }
 
-// Networks is every prefix reachable behind the tunnel.
+// Networks is every prefix reachable behind the tunnel (the endpoint networks, both families, R-VPN-32).
 func (t *Tunnel) Networks() []netip.Prefix {
 	var out []netip.Prefix
 	for _, p := range t.Peers {

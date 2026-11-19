@@ -29,14 +29,14 @@ func runExplain(c *cli.Ctx, a *cli.Args) int {
 			return c.Fail(err)
 		}
 		to, err := netip.ParseAddr(strings.TrimSpace(a.Str("to")))
-		if err != nil || !to.Is4() {
-			return c.Failf("--to: '%s' is not an IPv4 address", a.Str("to"))
+		if err != nil || to.Is4In6() {
+			return c.Failf("--to: '%s' is not an IP address", a.Str("to"))
 		}
 		q := vpnexplain.Query{To: to, Proto: a.Str("proto"), Port: int64(a.Int("port"))}
 		if a.Str("from") != "" {
 			f, err := netip.ParseAddr(strings.TrimSpace(a.Str("from")))
-			if err != nil || !f.Is4() {
-				return c.Failf("--from: '%s' is not an IPv4 address", a.Str("from"))
+			if err != nil || f.Is4In6() {
+				return c.Failf("--from: '%s' is not an IP address", a.Str("from"))
 			}
 			q.From = f
 		}

@@ -180,8 +180,10 @@ func (c *fwChain) render() []string {
 	return append(out, "    }")
 }
 
-func fwSet(name string, nets []netip.Prefix) []string {
-	out := []string{"    set " + name + " {", "        type ipv4_addr", "        flags interval", "        auto-merge"}
+func fwSet(name string, nets []netip.Prefix) []string { return fwSetT(name, "ipv4_addr", nets) }
+
+func fwSetT(name, typ string, nets []netip.Prefix) []string {
+	out := []string{"    set " + name + " {", "        type " + typ, "        flags interval", "        auto-merge"}
 	if len(nets) > 0 {
 		out = append(out, "        elements = { "+joinStr(nets)+" }")
 	}
@@ -244,11 +246,45 @@ type fwUnit struct {
 	in     string // inb_ chain
 }
 
+// nets is the endpoint networks the unit covers, both families (R-VPN-32); nets6 is the IPv6 part.
+func (u fwUnit) nets() []netip.Prefix {
+	if u.peer != nil {
+		return u.peer.Networks()
+	}
+	return u.t.Networks()
+}
+
+func (u fwUnit) nets6() []netip.Prefix { return model.Nets6(u.nets()) }
+
+// v4 reports that the unit has IPv4 networks to match (a tunnel unit always has its src_ set, possibly empty).
+func (u fwUnit) v4() bool { return u.peer == nil || len(model.Nets4(u.peer.Networks())) > 0 }
+
 func (u fwUnit) dest() string {
 	if u.peer != nil {
-		return fwNets(u.peer.Networks())
+		return fwNets(model.Nets4(u.peer.Networks()))
 	}
 	return "@src_" + fwIdent(u.t.Name)
+}
+
+// dest6 is the IPv6 destination/source match of the unit (R-VPN-32); only used when nets6 is not empty.
+func (u fwUnit) dest6() string {
+	if u.peer != nil {
+		return fwNets(u.nets6())
+	}
+	return "@" + fwSrc6(u.t.Name)
+}
+
+func fwSrc6(tunnel string) string { return "src6_" + fwIdent(tunnel) }
+
+// lan6Nets are the IPv6 prefixes of the LAN zones (the `lan` policy target for IPv6 sources).
+func lan6Nets(m *model.Model) []netip.Prefix {
+	var out []netip.Prefix
+	for _, l := range m.Lans {
+		if l.IPv6 != nil {
+			out = append(out, l.IPv6.Prefix)
+		}
+	}
+	return out
 }
 
 func (u fwUnit) label() string {
@@ -278,8 +314,23 @@ type labelled struct{ rule, label string }
 func intoTunnel(units []fwUnit, dest *model.Tunnel, match string) []string {
 	var out []string
 	for _, u := range units {
-		if u.t == dest {
+		if u.t == dest && u.v4() {
 			s := "ip daddr " + u.dest() + " "
+			if match != "" {
+				s += match + " "
+			}
+			out = append(out, s+"counter jump "+u.in)
+		}
+	}
+	return out
+}
+
+// intoTunnel6 is intoTunnel for IPv6 destinations (R-VPN-32): only the units that hold IPv6 networks.
+func intoTunnel6(units []fwUnit, dest *model.Tunnel, match string) []string {
+	var out []string
+	for _, u := range units {
+		if u.t == dest && len(u.nets6()) > 0 {
+			s := "ip6 daddr " + u.dest6() + " "
 			if match != "" {
 				s += match + " "
 			}
@@ -331,6 +382,9 @@ func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Poli
 		case "lan":
 			parts = append(parts, "ip daddr @lan_nets")
 		case "net":
+			if pf, _ := r.Value.(netip.Prefix); pf.Addr().Is6() {
+				return nil // an IPv6 target is matched by outStepRules6 (R-VPN-32)
+			}
 			parts = append(parts, fmt.Sprintf("ip daddr %v", r.Value))
 		case "tunnel":
 			parts = append(parts, "ip daddr @src_"+fwIdent(fmt.Sprint(r.Value)))
@@ -348,7 +402,7 @@ func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Poli
 			// chain; the rest of the cidr is accepted directly.
 			pf, _ := r.Value.(netip.Prefix)
 			for _, u := range units {
-				if u.t.Name != t.Name && unitOverlaps(u, pf) {
+				if u.t.Name != t.Name && u.v4() && unitOverlaps(u, pf) {
 					rules = append(rules, "ip daddr "+u.dest()+" "+strings.Join(parts, " ")+" jump "+u.in)
 				}
 			}
@@ -364,9 +418,107 @@ func outStepRules(m *model.Model, units []fwUnit, t *model.Tunnel, p *model.Poli
 	return out
 }
 
-func inStepRules(st policy.Step) labelled {
+// outStepRules6 is the IPv6 half of an outbound step, for a unit that holds IPv6 networks (R-VPN-32): the same shape as the IPv4 rules
+// with `ip6 daddr`. IPv6 internet egress is not built, so `internet` adds nothing here.
+func outStepRules6(m *model.Model, units []fwUnit, u fwUnit, st policy.Step) []labelled {
+	t := u.t
+	var rules []string
+	lan6 := lan6Nets(m)
 	if st.Default {
-		return labelled{verdict(st.Action), st.Label}
+		if !st.InternalOnly {
+			return nil // the family-neutral `jump drop_log` is already there
+		}
+		if len(lan6) > 0 {
+			rules = append(rules, "ip6 daddr "+fwNets(lan6)+" counter accept")
+		}
+		if !t.Isolated {
+			for _, o := range m.Tunnels() {
+				if o.Name != t.Name && !o.Isolated {
+					rules = append(rules, intoTunnel6(units, o, "")...)
+				}
+			}
+		}
+	} else {
+		r := st.Rule
+		var parts []string
+		switch r.Kind {
+		case "lan":
+			if len(lan6) == 0 {
+				return nil
+			}
+			parts = append(parts, "ip6 daddr "+fwNets(lan6))
+		case "net":
+			pf, _ := r.Value.(netip.Prefix)
+			if !pf.Addr().Is6() {
+				return nil
+			}
+			parts = append(parts, fmt.Sprintf("ip6 daddr %v", pf))
+		case "tunnel":
+			if len(model.Nets6(m.Tunnel(fmt.Sprint(r.Value)).Networks())) == 0 {
+				return nil
+			}
+			parts = append(parts, "ip6 daddr @"+fwSrc6(fmt.Sprint(r.Value)))
+		default:
+			return nil
+		}
+		parts = append(parts, fwProto(r)...)
+		switch {
+		case r.Kind == "tunnel" && r.Action == "permit":
+			rules = intoTunnel6(units, m.Tunnel(fmt.Sprint(r.Value)), strings.Join(fwProto(r), " "))
+		case r.Kind == "net" && r.Action == "permit":
+			pf, _ := r.Value.(netip.Prefix)
+			for _, o := range units {
+				if o.t.Name != t.Name && len(o.nets6()) > 0 && unitOverlaps(o, pf) {
+					rules = append(rules, "ip6 daddr "+o.dest6()+" "+strings.Join(parts, " ")+" jump "+o.in)
+				}
+			}
+			rules = append(rules, strings.Join(append(parts, verdict(r.Action)), " "))
+		default:
+			rules = []string{strings.Join(append(parts, verdict(r.Action)), " ")}
+		}
+	}
+	out := make([]labelled, len(rules))
+	for i, r := range rules {
+		out[i] = labelled{r, st.Label}
+	}
+	return out
+}
+
+// inStepRules6 is the IPv6 half of an inbound step (R-VPN-32); none for a default step (the verdict is family-neutral).
+func inStepRules6(m *model.Model, st policy.Step) []labelled {
+	if st.Default {
+		return nil
+	}
+	r := st.Rule
+	var parts []string
+	switch r.Kind {
+	case "lan":
+		lan6 := lan6Nets(m)
+		if len(lan6) == 0 {
+			return nil
+		}
+		parts = append(parts, "ip6 saddr "+fwNets(lan6))
+	case "net":
+		pf, _ := r.Value.(netip.Prefix)
+		if !pf.Addr().Is6() {
+			return nil
+		}
+		parts = append(parts, fmt.Sprintf("ip6 saddr %v", pf))
+	case "tunnel":
+		if len(model.Nets6(m.Tunnel(fmt.Sprint(r.Value)).Networks())) == 0 {
+			return nil
+		}
+		parts = append(parts, "ip6 saddr @"+fwSrc6(fmt.Sprint(r.Value)))
+	default:
+		return nil
+	}
+	parts = append(parts, fwProto(r)...)
+	return []labelled{{strings.Join(append(parts, verdict(r.Action)), " "), st.Label}}
+}
+
+func inStepRules(st policy.Step) []labelled {
+	if st.Default {
+		return []labelled{{verdict(st.Action), st.Label}}
 	}
 	r := st.Rule
 	var parts []string
@@ -374,12 +526,15 @@ func inStepRules(st policy.Step) labelled {
 	case "lan":
 		parts = append(parts, "ip saddr @lan_nets")
 	case "net":
+		if pf, _ := r.Value.(netip.Prefix); pf.Addr().Is6() {
+			return nil // matched by inStepRules6
+		}
 		parts = append(parts, fmt.Sprintf("ip saddr %v", r.Value))
 	case "tunnel":
 		parts = append(parts, "ip saddr @src_"+fwIdent(fmt.Sprint(r.Value)))
 	}
 	parts = append(parts, fwProto(r)...)
-	return labelled{strings.Join(append(parts, verdict(r.Action)), " "), st.Label}
+	return []labelled{{strings.Join(append(parts, verdict(r.Action)), " "), st.Label}}
 }
 
 // lanOf is the LAN interface names whose networks contain ip (all LANs when none does).
@@ -515,7 +670,10 @@ func buildFirewall(m *model.Model) string {
 	lines = append(lines, fwSet("bogons", policy.PrivateNets())...)
 	units := fwUnits(m)
 	for _, t := range m.Tunnels() {
-		lines = append(lines, fwSet("src_"+fwIdent(t.Name), t.Networks())...)
+		lines = append(lines, fwSet("src_"+fwIdent(t.Name), model.Nets4(t.Networks()))...)
+		if n6 := model.Nets6(t.Networks()); len(n6) > 0 { // R-VPN-32
+			lines = append(lines, fwSetT(fwSrc6(t.Name), "ipv6_addr", n6)...)
+		}
 	}
 	lines = append(lines, fwMeter(fwICMP4, "ipv4_addr", "1m")...)
 	if ipv6 {
@@ -752,6 +910,13 @@ func buildFirewall(m *model.Model) string {
 			if len(t.Dns) > 0 && anyDNS {
 				inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto { tcp, udp } th dport 53 accept`, v, sset), "vpn "+t.Name+" dns")
 			}
+			if len(model.Nets6(t.Networks())) > 0 { // R-VPN-32: the IPv6 networks behind the tunnel reach the gateway as the IPv4 ones do
+				s6 := "@" + fwSrc6(t.Name)
+				inp.add(fmt.Sprintf(`iifname "%s" ip6 saddr %s meta l4proto ipv6-icmp icmpv6 type { echo-request, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept`, v, s6), "vpn "+t.Name+" icmpv6")
+				if len(t.Dns) > 0 && anyDNS {
+					inp.add(fmt.Sprintf(`iifname "%s" ip6 saddr %s meta l4proto { tcp, udp } th dport 53 accept`, v, s6), "vpn "+t.Name+" dns6")
+				}
+			}
 			for _, p := range t.Peers {
 				if p.Routing == "bird" && p.IP != nil {
 					inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s ip daddr %s tcp dport 179 accept`, v, p.IP, p.BgpSource), "bgp "+p.Name)
@@ -792,25 +957,46 @@ func buildFirewall(m *model.Model) string {
 	for _, u := range units {
 		v := m.NsOf(u.t).VethHost()
 		if u.peer != nil {
-			fwd.add(fmt.Sprintf(`iifname "%s" ip saddr %s jump %s`, v, fwNets(u.peer.Networks()), u.out), fmt.Sprintf("vpn %s policy", u.label()))
+			if u.v4() {
+				fwd.add(fmt.Sprintf(`iifname "%s" ip saddr %s jump %s`, v, u.dest(), u.out), fmt.Sprintf("vpn %s policy", u.label()))
+			}
 		} else {
 			fwd.add(fmt.Sprintf(`iifname "%s" ip saddr @src_%s jump %s`, v, fwIdent(u.t.Name), u.out), fmt.Sprintf("vpn %s policy", u.label()))
+		}
+		if len(u.nets6()) > 0 { // R-VPN-32
+			fwd.add(fmt.Sprintf(`iifname "%s" ip6 saddr %s jump %s`, v, u.dest6(), u.out), fmt.Sprintf("vpn %s policy (ipv6)", u.label()))
 		}
 		c := newChain(u.out, "", cnt)
 		for _, st := range policy.OutboundSteps(u.policy) {
 			for _, r := range outStepRules(m, units, u.t, u.policy, st) {
 				c.add(r.rule, u.label()+": "+r.label)
 			}
+			if len(u.nets6()) > 0 {
+				for _, r := range outStepRules6(m, units, u, st) {
+					c.add(r.rule, u.label()+": "+r.label)
+				}
+			}
 		}
 		polChains = append(polChains, c)
 	}
 	for _, u := range units {
 		v := m.NsOf(u.t).VethHost()
-		fwd.add(fmt.Sprintf(`iifname %s oifname "%s" ip daddr %s jump %s`, fwIfs(lanNames), v, u.dest(), u.in), "lan -> vpn "+u.label())
+		if u.v4() {
+			fwd.add(fmt.Sprintf(`iifname %s oifname "%s" ip daddr %s jump %s`, fwIfs(lanNames), v, u.dest(), u.in), "lan -> vpn "+u.label())
+		}
+		if len(u.nets6()) > 0 { // R-VPN-32
+			fwd.add(fmt.Sprintf(`iifname %s oifname "%s" ip6 daddr %s jump %s`, fwIfs(lanNames), v, u.dest6(), u.in), "lan -> vpn "+u.label()+" (ipv6)")
+		}
 		c := newChain(u.in, "", cnt)
 		for _, st := range policy.InboundSteps(u.policy) {
-			r := inStepRules(st)
-			c.add(r.rule, "inbound "+u.label()+": "+r.label)
+			for _, r := range inStepRules(st) {
+				c.add(r.rule, "inbound "+u.label()+": "+r.label)
+			}
+			if len(u.nets6()) > 0 {
+				for _, r := range inStepRules6(m, st) {
+					c.add(r.rule, "inbound "+u.label()+": "+r.label)
+				}
+			}
 		}
 		polChains = append(polChains, c)
 	}
@@ -938,7 +1124,7 @@ func buildFirewall(m *model.Model) string {
 		if _, ok := egress[key]; !ok {
 			keys = append(keys, key)
 		}
-		egress[key] = append(egress[key], targets...)
+		egress[key] = append(egress[key], model.Nets4(targets)...) // IPv6 internet egress is not built (R-VPN-32)
 	}
 	for _, key := range keys {
 		nets := egress[key]
