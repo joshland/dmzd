@@ -29,9 +29,9 @@ UDP datagrams using the HMAC key and the replay rules of the sync channel ([ha-g
 grant on any path renews. HTTP (the sync channel, or its dmzd API replacement) stays for the lease copy and takeback. **What exists:** the signed per-path heartbeat these datagrams are to travel
 with (R-SW-36: the same HMAC construction, its own replay rule, one verdict per path, at one frame a second); renewals and grants do not exist, and a LAN path without a heartbeat interface is still the ICMP `peer_lan` ping of 11.4.
 
-**R-SW-25** (planned; Q-LEASE-3) No clock comparison. The holder's lease ends at `t_send + L`, measured on its own monotonic clock from the moment it *sent* the request that was granted. The
+**R-SW-25** (built, gap; TestLease_RSW25_HolderEndsAtSendPlusL, TestLease_RSW25_GrantorPromiseEndsAtGrantPlusLPlusG, TestLease_RSW25_HolderStopsBeforeGrantor; Q-LEASE-3) No clock comparison. The holder's lease ends at `t_send + L`, measured on its own monotonic clock from the moment it *sent* the request that was granted. The
 grantor's promise ends at `t_grant + L + G`, measured on its monotonic clock from the moment it granted (`G` = guard interval, starting value 0.5 s, which covers clock-rate drift and
-scheduling). Because `t_send` is before `t_grant`, the holder always stops first. (Today's guard and heartbeat use wall-clock epoch seconds: [ha-guard](../contracts/ha-guard.md).)
+scheduling). Because `t_send` is before `t_grant`, the holder always stops first. (Today's guard and heartbeat use wall-clock epoch seconds: [ha-guard](../contracts/ha-guard.md).) **Gap:** only the arithmetic is built (`internal/lease`: `Holder`, `Grantor`, injected monotonic offsets, unit-tested); nothing sends a request, applies a grant or reads it in the daemon.
 
 **R-SW-26** (planned) A standby shall not become active (MASTER pivot) while a promise it gave is running. This adds to the 11.4 conditions; R-SW-7 (a lone survivor becomes active) still
 holds once the promise has ended.
