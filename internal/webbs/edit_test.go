@@ -148,3 +148,36 @@ func TestEdit_RWEB32_APairHasTwoFiles(t *testing.T) {
 		t.Errorf("the peer's file was not written as edited: %v", err)
 	}
 }
+
+// R-WEB-44: the editor shows the admin's changes against the converted file, line by line; no change says so; a file that was not converted has no diff.
+func TestEdit_RWEB44_DiffAgainstTheConvertedFile(t *testing.T) {
+	tab := []struct{ name, a, b, want string }{
+		{"same", "a\nb\n", "a\nb\n", ""},
+		{"changed line", "a\nb\nc\n", "a\nB\nc\n", "@@ line 1 @@\n  a\n- b\n+ B\n  c\n"},
+		{"added", "a\n", "a\nz\n", "@@ line 1 @@\n  a\n+ z\n"},
+		{"removed", "a\nz\n", "a\n", "@@ line 1 @@\n  a\n- z\n"},
+	}
+	for _, c := range tab {
+		if got := lineDiff(c.a, c.b, 2); got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
+	}
+	f := newFlow(t, 3)
+	f.login("testcode")
+	good := editYAML(t, standalone())
+	f.do(http.MethodPost, "/edit/load", url.Values{"yaml": {good}}, nil)
+	body := f.do(http.MethodGet, "/edit", nil, nil).Body.String()
+	if !strings.Contains(body, "No changes: the file is as converted.") {
+		t.Errorf("an untouched file does not say so:\n%s", body)
+	}
+	edited := strings.Replace(good, "\n", "\n# note by the admin\n", 1)
+	b := html.UnescapeString(f.do(http.MethodPost, "/edit/check", url.Values{"yaml": {edited}}, nil).Body.String())
+	if !strings.Contains(b, "+ # note by the admin") || strings.Contains(b, "No changes: the file is as converted.") {
+		t.Errorf("the change is not shown as an added line:\n%s", b)
+	}
+	g := newFlow(t, 3)
+	g.login("testcode")
+	if b := g.do(http.MethodPost, "/edit/check", url.Values{"yaml": {good}}, nil).Body.String(); strings.Contains(b, "Changes against the converted file") {
+		t.Errorf("a pasted file has a diff view")
+	}
+}

@@ -15,10 +15,12 @@ import (
 // editState is the document the editor holds.
 type editState struct {
 	YAML, Peer, Report string
+	YAMLConv, PeerConv string // the files as converted, kept to show the admin's changes against (R-WEB-44)
 }
 
 type editData struct {
 	YAML, PeerYAML, Report string
+	YAMLConv, PeerConv     string // the converted files (R-WEB-44)
 	Paired                 bool
 	PeerName               string
 	Messages               []string
@@ -37,7 +39,7 @@ func (d editData) PeerSections() template.HTML {
 }
 
 func (s *Server) editData(st editState) editData {
-	d := editData{YAML: st.YAML, Report: st.Report, YAMLOrig: st.YAML, PeerOrig: st.Peer}
+	d := editData{YAML: st.YAML, Report: st.Report, YAMLConv: st.YAMLConv, PeerConv: st.PeerConv, YAMLOrig: st.YAML, PeerOrig: st.Peer}
 	if s.pair != nil {
 		if l := s.pair.Link(); l != nil {
 			d.Paired, d.PeerName, d.PeerYAML = true, l.Info.Name, st.Peer
@@ -60,6 +62,7 @@ func (s *Server) postEditLoad(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := editState{YAML: r.PostForm.Get("yaml"), Peer: r.PostForm.Get("yaml_peer"), Report: r.PostForm.Get("report")}
+	st.YAMLConv, st.PeerConv = st.YAML, st.Peer
 	s.mu.Lock()
 	s.edit = st
 	s.mu.Unlock()
@@ -208,6 +211,10 @@ const editTmpl = `{{define "edit"}}{{template "head"}}
 <div class="secs" id="sections-p">{{.PeerSections}}</div>
 <details class="rawall"><summary>The whole file for {{.PeerName}} as text</summary>
 <textarea name="yaml_peer" rows="28" class="yamlbox" spellcheck="false" aria-label="gateway.yml for {{.PeerName}}">{{.PeerYAML}}</textarea></details>{{end}}
+{{if .HasConv}}<details class="diffv" id="diff-m"{{if .Diff}} open{{end}}><summary>Changes against the converted file{{if .Paired}} for this firewall{{end}}</summary>
+{{if .Diff}}<pre class="diff">{{.Diff}}</pre>{{else}}<p class="mut">No changes: the file is as converted.</p>{{end}}</details>{{end}}
+{{if and .Paired .PeerConv}}<details class="diffv" id="diff-p"{{if .PeerDiff}} open{{end}}><summary>Changes against the converted file for {{.PeerName}}</summary>
+{{if .PeerDiff}}<pre class="diff">{{.PeerDiff}}</pre>{{else}}<p class="mut">No changes: the file is as converted.</p>{{end}}</details>{{end}}
 {{if .Checked}}{{if .Valid}}<p class="ok">Valid: the validator finds nothing wrong.</p>{{else}}<p class="bad">Not valid yet:</p><ul>{{range .Messages}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
 <p><button type="submit" id="edit-check">Check</button> <button type="submit" formaction="/edit/save" class="p" id="edit-save">Save</button> <a href="/import" class="mut">Back to the import</a> <a href="/" class="mut">Provisioning form</a></p>
 </form>
@@ -229,5 +236,6 @@ fieldset.sub { margin: 6px 0; border: 1px solid #8883; }
 .tbl table { border-collapse: collapse; width: 100%; }
 .tbl th, .tbl td { padding: 2px 4px; text-align: left; font-size: 13px; }
 .tbl td input[type=text] { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
+pre.diff { overflow-x: auto; font-size: 13px; }
 details.rawsec, details.rawall { margin-top: 8px; }
 `
