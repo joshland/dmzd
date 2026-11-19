@@ -1,9 +1,9 @@
 ---
 id: Q-SEC-4
 title: "Setting a secret from the API and from Terraform"
-status: open
+status: decided
 raised: 2026-11-19
-decided:
+decided: 2026-11-19
 decider: owner
 blocks: [Terraform management of HE, HA, peer and OSPF secrets]
 spec: [spec/api.md, spec/security.md, spec/ai.md]
@@ -35,8 +35,16 @@ B, with the endpoint gated to the `admin` scope and refused on a non-TLS listene
 
 ## Decision
 
-Not decided.
+Owner (2026-11-19): "We should have write-only endpoints for updating secrets - either from api or tf.  We will eventually have a proper API wrapper. I don't want the secrets going down the write from the firewlal, but setting secrets is somethign we should be able to do.  We also need to ahve a way to determine if a secret has been supplied for any particular endpoints."
+
+**Option B**, plus a presence check:
+
+1. `PUT /v1/secrets/<key>` is write-only: admin scope, TLS only, body size limited, 0600 file in the kind's directory, atomic, value in no log, audit line, response or error. The value never leaves the firewall: no endpoint, export, diff, render or backup returns it.
+2. Terraform: a `dmz_secret` resource with a write-only `value` (never in state or plan; Terraform 1.11 or newer). A future API wrapper uses the same endpoint.
+3. Presence: `GET /v1/secrets` (and `GET /v1/secrets/<key>`) reports, per secret key the configuration references, whether a value has been supplied (`set: true|false`, size class and mtime only, never content or hash). `dmzctl secret check` (R-AI-4) reads the same answer; the Terraform provider exposes it as a read-only attribute, and validation or `dmzd apply` can warn that a referenced secret is unset.
+4. Replacing an existing secret needs `force` (the earlier recommendation stands); a contract in docs/contracts/ is written before the build.
 
 ## Actions
 
-- [ ] Owner decides A, B or C.
+- [x] Owner decided B with a presence check.
+- [ ] Contract docs/contracts/ (secret write and presence), spec in api.md, security.md and ai.md, named tests (value in no output, audit line or state), then the build; Terraform resource after the provider's 1.11 check.

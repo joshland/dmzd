@@ -14,7 +14,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | 2026-11-19 | [Q-FW-15](decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
 | 2026-11-18 | [Q-WEB-3](decision/Q-WEB-3.md) | The takeover renumbers the machine: how to handle the certain loss of a network connection | Not decided. A detached run with a status file read after reconnecting on the new address; B refuse over a remote session when the address changes (console commands printed); C staged renumber (new address added first, old removed after verification). Recommendation: A, guarded by B; C later. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
-| 2026-11-19 | [Q-SEC-4](decision/Q-SEC-4.md) | Setting a secret from the API and Terraform | Not decided. A (no), B (write-only endpoint and write-only `dmz_secret`), C (endpoint only). Recommended: B. |
 
 ## Work lists that are not decisions
 
@@ -30,6 +29,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-19 | [Q-SEC-4](decision/Q-SEC-4.md) | Setting a secret from the API and Terraform | Owner: option B, write-only `PUT /v1/secrets/<key>` and write-only `dmz_secret`, secrets never sent down from the firewall, plus a way to see whether each secret has been supplied (`GET /v1/secrets`, `dmzctl secret check`). Build pending: contract first. |
 | 2026-11-19 | [Q-V6-5](decision/Q-V6-5.md) | The /64 carving rule for `routed:` | Owner: option A with `assign` instead of `auto` ("check out a /64 and keep it"); static IPv4 and IPv6 behind WireGuard are in this release; IPv6 BGP deferred. |
 | 2026-11-19 | [Q-VPN-1](decision/Q-VPN-1.md) | A protocols mode for WireGuard | Owner: A now, B in NEXT-RELEASE after the field units are out; per-interface policy, bird stays for hand-configs, loop filtering required. |
 | 2026-11-19 | [Q-V6-4](decision/Q-V6-4.md) | Build `wan.ipv6.tunnel.routed`, and with what meaning | Owner: option C (`routed` plus `prefix: auto` plus `assign`), auto by default, explicit LAN prefixes always allowed and winning. The carving rule: Q-V6-5. |
