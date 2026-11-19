@@ -38,7 +38,6 @@ not built are marked "(not built)" in their own files and listed here only by re
 | IPv6 VPN peers | earlier spec | |
 | BIRD over IPv6 | earlier spec | |
 | IPv6 views in `dmzctl` | earlier spec | `dmzctl ipv6 tunnel` exists |
-| 6in4 `routed:` prefix (/48) and per-LAN `assign` | earlier spec | |
 | IPv6 on a shared WAN (static, SLAAC, DHCPv6/PD, a tunnel on the DHCP address) | 11.13 item 3 | refused by validation |
 | HE broker update after a WAN IPv4 change via an address event | earlier spec | built: a 5-minute timer and the MASTER notify |
 | A check that `password_file` is mode 0600 | earlier spec | built when the update runs (R-SEC-16, [ipv6.md](ipv6.md)), not at validation |

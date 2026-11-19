@@ -32,6 +32,7 @@ func Resolve(doc any) (m *Model, err error) {
 			m, err = nil, fmt.Errorf("model: %v", p)
 		}
 	}()
+	doc, _ = validate.ExpandRouted(doc) // lan ipv6.assign becomes the explicit prefix it names (R-V6-13)
 	return resolve(doc.(dict)), nil
 }
 

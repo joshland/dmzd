@@ -14,8 +14,7 @@ pinholes); DNS on v6; HA with a 6in4 tunnel on the WAN VIP, a shared LAN gateway
 
 **R-V6-1** (built, gap; TestPD_Render, TestPD_NoPDLeavesTheNetworkUntouched, TestPD_DhcpWanAsksForBoth, TestSharedWANTunnel; Q-FEAT-3, [not-built.md](not-built.md)) The following are not implemented and are refused or absent: WAN `dhcpv6` and `dhcpv6-pd` (refused:
 `wan.ipv6.mode: must be one of slaac, static, tunnel (dhcpv6 and dhcpv6-pd are not supported yet)`); prefix delegation; stateful DHCPv6 (Kea6) and DHCPv6 on the
-LANs (RA flags `Managed`/`OtherInformation` are always off); LAN `prefix: auto` (the prefix is required and must be a /64); the tunnel's `routed:` list and a
-/48 with `assign` (the LAN prefix is the explicit `lan.ipv6.prefix`; unknown keys under `wan.ipv6.tunnel` are refused); several tunnels or several WANs
+LANs (RA flags `Managed`/`OtherInformation` are always off); LAN `prefix: auto` (refused; Q-V6-5 replaced it by `assign`, R-V6-13); several tunnels or several WANs
 (R-4.5); a per-node static or SLAAC v6 WAN with HA; IPv6 on a shared WAN port (`wan.ipv6: not allowed with ha.wan.shared yet ...`); VPN tunnels and peers
 over v6 (R-3.6); BIRD over v6 (R-3.8); v6 in `dmzctl conn/fw/addr/dhcp/vpn explain` (R-3.9); NPTv6/NAT66; the validator warning for a private `local_ipv4`
 behind NAT (R-4.3); `dmz-setup` import of the tunnel page (R-4.9); the tunnel route metric "from the v6 default-route order" (R-4.1).
@@ -68,6 +67,8 @@ OnLink=yes
 AddressAutonomousConfiguration=yes
 ```
 With `ra: false` the address is configured and nothing is advertised (no golden). No DNSSL, no route information, no explicit prefix lifetimes (networkd defaults).
+
+**R-V6-13** (built; TestRouted_RVAL445to448, TestRoutedMulti_RVAL448, TestSlotPrefix_RV613, TestAssign_RV615_RendersAsTheExplicitPrefix, TestConvert_RMIG12_RoutedPrefixIsToVerify; Q-V6-4, Q-V6-5) `wan.ipv6.tunnel.routed` and `lan[].ipv6.assign`. `routed` lists the prefixes the broker routes to the tunnel (a /48 and/or /64s, at least /16, no overlap with each other or the tunnel's own `client_ipv6` /64). A LAN's /64 is either explicit (`ipv6.prefix`) or `ipv6.assign: <n>`, the n-th /64 of the routed space (the entries in order, each in address order, from 0) checked out in the file and kept; exactly one of the two. There is no `prefix: auto`: a derived prefix would move, a slot does not. The slot is a number in the file, so it is stateless, identical on an HA pair, and adding or removing a zone never moves another. An explicit prefix always wins and is never changed; with `routed` set it must lie inside one entry (without `routed` there is no check). An assigned slot that equals another LAN's prefix (assigned or explicit) or overlaps a route destination (`routes[].to`) is a validation error, not a silent skip (R-VAL-445 to R-VAL-448). The assigned /64 is resolved before anything else reads the document, so RA, RDNSS, the firewall, DNS and HA treat it exactly as the same explicit prefix: the render is byte-identical (TestAssign_RV615_RendersAsTheExplicitPrefix). If the broker changes the routed /48 only the `routed:` line changes. `dmzctl plan` has no configuration diff; it shows the rendered-file diff, where the prefix change appears in the RA and network files. The OPNsense/pfSense migrator keeps writing explicit prefixes, never `assign` or `auto` (R-MIG-12). Not here: IPv6 BGP and OSPFv3 (Q-VPN-1), reserving a sub-prefix for BGP-learned networks.
 
 **R-V6-7** (built; [firewall.md](firewall.md)) No NAT66: LAN prefixes are routed. Unsolicited inbound v6 is dropped except `firewall.inbound` pinholes (`{to, proto, ports, from:
 wan|any}`, `to` inside some LAN prefix), which become forward-chain accepts towards the LAN whose prefix holds `to` (all LANs when none), from the WAN group (the WAN and
@@ -200,7 +201,7 @@ last update ([cli.md](cli.md)). Was R-4.4, R-4.8.
 - R-3.7 "VRRPv3 carries v6 VIPs ... the VIP's link-local is shared": keepalived carries no v6 VIP; `ipv6.sh` adds `ha.vip.lan6` with `nodad`; there is no shared
   link-local address (radvd uses each node's own; clients follow the zero-lifetime RA of the stopping master and the new master's RA).
 - R-3.2 "router advertisements ... from systemd-networkd": only without HA; with HA radvd on the master.
-- R-4.1 "metric from the v6 default-route order": the `::/0` route has no metric. "A /64 or /48 routed prefix is routed to the LAN zone(s)": not built; the LAN prefix is explicit.
+- R-4.1 "metric from the v6 default-route order": the `::/0` route has no metric. "A /64 or /48 routed prefix is routed to the LAN zone(s)": built as `routed` and `assign` (R-V6-13).
 - R-4.3 "the validator warns that the upstream NAT must forward protocol 41": no warning exists.
 - R-4.4 "re-points the sit `Remote`/`Local` ... run by a networkd-dispatcher/systemd hook and on a timer; result visible in `dmzctl status`": only `Local` is re-pointed,
   only from the 5-minute timer (plus the HA MASTER notify); there is no dispatcher hook; the result is in `dmzctl ipv6 tunnel status`.

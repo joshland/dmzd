@@ -10,7 +10,7 @@ the feature file named in each table. This file says which keys exist, their typ
 
 Column **Spec** names the file that specifies the key's behaviour. Column **St** is the status: every key below is **built** (accepted by
 `schema.py` and used by the renderers) unless marked otherwise. Keys that earlier documents describe and dmzd does not accept (for example a
-`wan:` list, `weight`, `wan_policy`, `lan.ipv6.prefix: auto`, `routed:`) are in the list of keys that are not built (R-NB); dmzd rejects them as unknown keys.
+`wan:` list, `weight`, `wan_policy`, `lan.ipv6.prefix: auto`) are in the list of keys that are not built (R-NB); dmzd rejects them as unknown keys.
 
 Notation: *CIDR4* is an IPv4 address with a prefix length (`10.0.0.1/24`, host bits allowed, IPv4 only); *IP4* an IPv4 address; *NET4* an IPv4
 network (host bits must be zero, unless stated); *CIDR6*, *IP6*, *NET6* the same for IPv6; *IP* either family. *IFNAME* matches
@@ -166,7 +166,7 @@ kernel name). Used by `wan`, `lan`, `ha.interface`, ethernet links and members. 
 
 With `ha`, only mode `tunnel` is accepted (07).
 
-**R-CFG-11** (built; goldens gateway-6in4, gateway-ha-6in4) `wan.ipv6.tunnel` (07 R-HE):
+**R-CFG-11** (built; goldens gateway-6in4, gateway-ha-6in4; TestRouted_RVAL445to448, TestAssign_RV615_RendersAsTheExplicitPrefix) `wan.ipv6.tunnel` (07 R-HE):
 
 | Key | Type | Allowed / default | Notes |
 |---|---|---|---|
@@ -178,6 +178,7 @@ With `ha`, only mode `tunnel` is accepted (07).
 | `mtu` | integer | 1280-1480; default 1480 | |
 | `ttl` | integer | 1-255; default 255 | |
 | `update` | mapping | required when `wan.address` is `dhcp` and `local_ipv4` is `auto` | |
+| `routed` | list of NET6 | optional, non-empty; each a /64 or shorter (at least /16), global or ULA, not overlapping each other or `client_ipv6` | the site's IPv6 space the broker routes to the tunnel (a /48 and/or /64s). A LAN's `ipv6.assign` is the n-th /64 of it; with `routed` set an explicit `lan.ipv6.prefix` must lie inside one entry (R-V6-13, R-VAL-445 to R-VAL-448; Q-V6-4, Q-V6-5) |
 
 `update`: `tunnel_id` (integer > 0 or a string of digits; required; the model keeps it as a string), `username` (non-empty string; required),
 `password_file` (absolute path, a file directly in `/etc/dmz/he/`: R-SEC-41; required), `url` (string starting `https://`; default `https://ipv4.tunnelbroker.net/nic/update`).
@@ -235,7 +236,8 @@ list of one entry with the same content: it validates and renders the same (gold
 
 | Key | Type | Allowed / default | Notes |
 |---|---|---|---|
-| `prefix` | string | NET6, exactly /64, global or ULA; required | |
+| `prefix` | string | NET6, exactly /64, global or ULA; exactly one of `prefix` or `assign` | no `prefix: auto` |
+| `assign` | integer | 0-65535; needs `wan.ipv6.tunnel.routed` | instead of `prefix`: the n-th /64 of the routed space, counting from 0 over the entries in order (R-V6-13, R-VAL-446) |
 | `address` | string | CIDR6, a host address inside `prefix` (prefix length must be 64); default `<prefix>::1/64` (R-CFG-36) | required with HA |
 | `ra` | boolean | default true | router advertisements |
 | `dns` | `auto`, `false`, or a non-empty list of IP6 | default `auto` | RDNSS; R-CFG-36 |
@@ -502,8 +504,8 @@ are refused by both since report-01, R-CFG-4). `TestExamplesValidate_RCFG46` and
 - SPEC.md section 9.2 (lines 786-797, `wan_policy` line 792): `wan:` accepts a list, entries have `weight`/`priority`, `wan_policy`. Not accepted (17); `wan` is one mapping.
   The default zone names "`wan0`, `lan0`, ..." apply per entry: two `match` LAN entries without `name` both default to `lan0` and collide.
 - SPEC.md section 9.3 (line 843) shows `lan.ipv6: { prefix: auto, ra: true, dhcpv6: false, dns: auto }`; `prefix: auto` and `dhcpv6` are not
-  accepted; `prefix` is an explicit /64.
-- SPEC.md section 9.4 (lines 926-929): `routed:` under `wan.ipv6.tunnel` is not accepted. R-4.7 "`password_file` exists with mode 0600" is not a
+  accepted; `prefix` is an explicit /64, or `assign` names a slot of `routed` (Q-V6-5: `assign` replaces `auto`).
+- SPEC.md section 9.4 (lines 926-929): `routed:` under `wan.ipv6.tunnel` is built (Q-V6-4, R-V6-13). R-4.7 "`password_file` exists with mode 0600" is not a
   schema check (the role checks files, 12).
 - SPEC.md section 9.9.1: matches the code, except that the `ha.wan` and `ha.takeback` key sets are checked only with `ha.enabled` (and, for
   `takeback`, `ha.wan.shared`) true.
