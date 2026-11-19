@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-4
-title: "The HE update password: entered on the webbs page, or left to an explicit takeover step"
-status: open
+title: "How a secret reaches the unit: the dmzctl CLI by default, never a web form; --import-secrets as an opt-in"
+status: decided
 raised: 2026-11-19
-decided:
+decided: 2026-11-19
 decider: owner
 blocks: [R-WEB-37]
 spec: [spec/webbs.md, spec/ipv6.md, spec/security.md]
@@ -33,8 +33,14 @@ C, falling back to B: the secret never crosses HTTP, and a terminal prompt is al
 
 ## Decision
 
-Not decided.
+Owner (2026-11-19): "We clearly need a way to pass passwords/tokens to the unit.  This will apply equally from all sources and origins. I don't want to take crednetials from opnsense or pfsense, but perhaps in this case we should.  By default, these things should be managed from the dmzctl cli - but, perhaps I am being too rigid." and, after the three-part reading below was put to them: "yes, add the --import-secrets flag, that is a compromise."
+
+1. One rule for every secret, from every source: the default way in is the `dmzctl` CLI (`dmzctl secret set` and `generate`, R-AI-4, which already exist). A secret never passes through the `dmzd-webbs` server or an HTTP form: option A is not taken.
+2. The takeover (`dmzd-webbs install`) names the exact `dmzctl secret set` command for every secret file the converted config needs, and refuses to arm the HE update timer until the file exists (option B, pointing at the existing command). A console prompt (C) may call the same command later.
+3. `dmzctl` import of an OPNsense or pfSense export gains an opt-in flag `--import-secrets`. Without it R-MIG-2 holds unchanged (no secret is copied). With it the values go straight to the 0600 files in their directories (R-SEC-41) and never into the YAML, the report, the activity log or the terminal.
+4. Setting a secret from the API and Terraform is a separate question: Q-SEC-4.
 
 ## Actions
 
-- [ ] Spec change in webbs.md (new R-WEB id), a named test that the value is in no output, then the build.
+- [ ] Spec: R-MIG-2 gains the `--import-secrets` exception (migrate.md), R-WEB-37 follows items 1 and 2 (webbs.md); tests: a value is in no output with and without the flag, the file is 0600 in its directory, `install` refuses to arm the timer without it.
+- [ ] (superseded wording) Spec change in webbs.md (new R-WEB id), a named test that the value is in no output, then the build.
