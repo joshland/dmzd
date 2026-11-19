@@ -125,18 +125,17 @@ func serve(args []string) int {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	// one reader of the console for the whole run: the pairing dialog and the install question both take their answers from it
-	lines := make(chan string)
-	go func() {
-		defer close(lines)
-		for {
-			l, err := in.ReadString('\n')
-			if l == "" && err != nil {
-				return
-			}
-			lines <- strings.TrimRight(l, "\r\n")
-		}
-	}()
+	// one reader of the console for the whole run: the pairing dialog and the install question both take their answers from it.
+	// R-WEB-39: it is paused while a child that needs the terminal runs (runSudo), so the child gets the keystrokes.
+	pre, _ := in.Peek(in.Buffered())
+	con := webbs.NewConsole(os.Stdin, pre)
+	defer con.Close()
+	lines := con.Lines()
+	runSudo := func(argv []string) error {
+		con.Pause()
+		defer con.Resume()
+		return runAttached(argv)
+	}
 	ask := func(prompt string) (string, bool) {
 		fmt.Print(prompt)
 		l, ok := <-lines
@@ -200,11 +199,12 @@ func serve(args []string) int {
 	} else {
 		fmt.Printf("\nSaved the draft: %s\n", saved.Path)
 	}
-	return offerInstall(saved.Path, ask)
+	return offerInstall(saved.Path, ask, runSudo)
 }
 
-// runSudo runs one allowed fix command attached to the terminal, so that sudo can ask for the password itself.
-func runSudo(argv []string) error {
+// runAttached runs one command attached to the terminal, so that sudo can ask for the password itself and the command can ask its own questions. The caller
+// pauses the console reader meanwhile (R-WEB-39).
+func runAttached(argv []string) error {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
@@ -225,7 +225,7 @@ func consoleChoices() []webbs.Choice {
 	return webbs.ListChoices("8444", nics, webbs.IPv4Addrs)
 }
 
-func offerInstall(path string, ask func(string) (string, bool)) int {
+func offerInstall(path string, ask func(string) (string, bool), runSudo func([]string) error) int {
 	if !yes(ask, fmt.Sprintf("Install it as %s now? [y/N] ", webbs.Target)) {
 		fmt.Printf("Not installed. Later: sudo dmzd-webbs install %s\n", path)
 		return 0
@@ -246,9 +246,7 @@ func offerInstall(path string, ask func(string) (string, bool)) int {
 	if err != nil {
 		return fail(err)
 	}
-	cmd := exec.Command("sudo", append([]string{"--", self}, args...)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
+	if err := runSudo(append([]string{"sudo", "--", self}, args...)); err != nil {
 		return fail(fmt.Errorf("sudo install: %w", err))
 	}
 	fmt.Println("Installed. The file is in place; the next step takes the machine over.")

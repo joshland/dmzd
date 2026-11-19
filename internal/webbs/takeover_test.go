@@ -51,3 +51,22 @@ func TestTakeover_RWEB33_OffersBootstrapAfterTheInstall(t *testing.T) {
 		})
 	}
 }
+
+// R-WEB-33: before the question the offer says, in two short lines, that the takeover changes the network, that an ssh or remote session may stop answering, and the
+// way back from the console (sudo dmzctl host confirm, or the automatic rollback when the window ends).
+func TestTakeover_RWEB33_WarnsBeforeTheQuestion(t *testing.T) {
+	var out strings.Builder
+	var seen string
+	ask := func(string) (string, bool) { seen = out.String(); return "n", true }
+	if err := OfferTakeover(ask, func([]string) error { return nil }, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"changes this machine's network", "ssh", "stop answering", "sudo dmzctl host confirm", "console", "rolls back"} {
+		if !strings.Contains(seen, w) {
+			t.Errorf("the text before the question lacks %q:\n%s", w, seen)
+		}
+	}
+	if n := strings.Count(strings.TrimRight(seen, "\n"), "\n") + 1; n != 2 {
+		t.Errorf("%d lines before the question, want 2:\n%s", n, seen)
+	}
+}

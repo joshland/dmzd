@@ -1,6 +1,6 @@
 # report-21: dmzd-webbs freezes at the takeover plan prompt (the console keeps reading stdin while `sudo dmzctl bootstrap` runs)
 
-- **Status:** open
+- **Status:** fixed in 1.40.40 (field proof pending)
 - **Found:** 2026-11-18, owner, field test, `dmzd-webbs 1.40.39`: install answered `y`, takeover offered, answered `y`, `dmzctl bootstrap` printed its plan and "Apply this plan? [y/N]", then nothing: "it froze at that point".
 - **Area:** `cmd/dmzd-webbs/main.go` (console, `offerInstall`, `runSudo`), `internal/webbs/takeover.go`
 - **Requirements:** R-WEB-33 (the takeover after the install). A new requirement for the terminal hand-off.
@@ -25,8 +25,8 @@ Run `dmzd-webbs` in a pty, reach the install and takeover questions, answer `y`,
 
 ## Fix and test
 
-Not started. Test first, with a pty: a fake child that reads a line must receive the typed line while the console goroutine is alive. Fix by pausing the reader (a gate the goroutine checks before it reads, or reading only on demand in `ask`) for the time of the child.
+Fixed in 1.40.40 as R-WEB-39: `webbs.Console` is the one reader; it waits with select (no blocking read), reads only when not paused, and `runSudo` (and the install exec) pause it around the child. Tests: `TestConsole_RWEB39_PausedConsoleLeavesInputToTheChild` (a pipe stands for the terminal; the child reads the line while the console is alive and idle), `TestConsole_RWEB39_BufferedInputPartialLinesAndEOF`; the takeover offer now warns about the lost connection and names `sudo dmzctl host confirm` (`TestTakeover_RWEB33_WarnsBeforeTheQuestion`). No pty test: stdlib has none; the mechanism is tested on a pipe. Field proof on a real terminal is pending.
 
 ## Related decisions
 
-R-WEB-33; see the decision record on a renumbering takeover (raised with this report).
+R-WEB-33; [Q-WEB-3](../decision/Q-WEB-3.md) (the takeover renumbers the machine; how to handle the lost connection).

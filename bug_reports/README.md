@@ -33,4 +33,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-18](report-18.md) | The second apply recreates the HE tunnel on a shared-WAN node that holds the lease | open |
 | [report-19](report-19.md) | The import page shows only a count of static routes, and the interface selection is not applied until "Convert again" | fixed in 1.40.39 (rig proof n/a) |
 | [report-20](report-20.md) | The HE tunnel is mapped with placeholders; the tunnel id and login are not read from the export, and the page cannot take the password | partly fixed in 1.40.39 (rig proof n/a); password entry and `routed:` open |
-| [report-21](report-21.md) | dmzd-webbs freezes at the takeover plan prompt (the console keeps reading stdin while `sudo dmzctl bootstrap` runs) | open |
+| [report-21](report-21.md) | dmzd-webbs freezes at the takeover plan prompt (the console keeps reading stdin while `sudo dmzctl bootstrap` runs) | fixed in 1.40.40 (field proof pending) |
