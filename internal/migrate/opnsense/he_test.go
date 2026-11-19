@@ -156,6 +156,12 @@ func TestConvert_RMIG12_RoutedPrefixIsToVerify(t *testing.T) {
 	if strings.Contains(out.YAML, "routed") {
 		t.Error("`routed:` written")
 	}
+	// Q-V6-4, Q-V6-5: the migrator keeps writing the explicit prefix, never `assign` or `auto`.
+	for _, y := range []string{res.YAML, out.YAML} {
+		if strings.Contains(y, "assign") || strings.Contains(y, "auto") && strings.Contains(y, "prefix: auto") {
+			t.Errorf("`assign` or `prefix: auto` written:\n%s", y)
+		}
+	}
 }
 
 // R-MIG-12, R-MIG-4: router advertisements are mapped only where exact: unmanaged is `ra: true`, disabled or absent is `ra: false`, and a mode that sets flags
