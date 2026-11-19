@@ -179,7 +179,22 @@ func (r *Runtime) ensureNS() error {
 
 func (r *Runtime) enableForwarding() error {
 	_, err := r.run(true, "ip", "netns", "exec", r.ns, "sysctl", "-qw", "net.ipv4.ip_forward=1")
+	if err == nil && r.hasV6() {
+		_, err = r.run(true, "ip", "netns", "exec", r.ns, "sysctl", "-qw", "net.ipv6.conf.all.forwarding=1")
+	}
 	return err
+}
+
+// hasV6 reports that some endpoint network behind a tunnel is IPv6 (R-VPN-32).
+func (r *Runtime) hasV6() bool {
+	for _, t := range r.S.Tunnels {
+		for _, dst := range t.Routes {
+			if strings.Contains(dst, ":") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (r *Runtime) ensureVeth() error {
@@ -372,6 +387,11 @@ func (r *Runtime) ensureRoutes() error {
 	}
 	for _, dst := range order {
 		if _, err := r.nsr(true, append([]string{"route", "replace", dst}, want[dst]...)...); err != nil {
+			return err
+		}
+	}
+	if r.hasV6() { // R-VPN-32: IPv6 replies leave through the host end of the veth, whose address is IPv4 (RTA_VIA)
+		if _, err := r.nsr(true, "-6", "route", "replace", "default", "via", "inet", s.HostIP, "dev", s.VethNS); err != nil {
 			return err
 		}
 	}

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package render
+
+import (
+	"net/netip"
+	"os"
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
+)
+
+func v6netsModel(t *testing.T, oldRP, newRP string) *model.Model {
+	t.Helper()
+	b, err := os.ReadFile("../../reference/examples/gateway-vpn-policy.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, oldRP) {
+		t.Fatalf("example lacks %q", oldRP)
+	}
+	doc, err := config.Parse([]byte(strings.Replace(s, oldRP, newRP, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := validate.Validate(doc); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// R-VPN-32: the networks behind a site peer are given in both families. A tunnel with IPv4 prefixes only renders no IPv6 set, rule or route
+// (the goldens prove it byte for byte); with an IPv6 prefix it gets src6_<t>, ip6 forward rules per unit, AllowedIPs and routes.
+func TestVPN_RVPN32_EndpointNetworksBothFamilies(t *testing.T) {
+	const old = "remote_prefixes: [192.168.60.0/24]"
+	for _, tc := range []struct {
+		name string
+		rp   string
+		nft  []string // in the main ruleset
+		not  []string
+		json []string // in the namespace state
+	}{
+		{"ipv4 only", old, nil, []string{"src6_", "ip6 saddr @src6", "ip6 daddr @src6"}, nil},
+		{"both", "remote_prefixes: [192.168.60.0/24, 2001:db8:60::/48]",
+			[]string{"type ipv6_addr", "2001:db8:60::/48", "ip6 saddr { 2001:db8:60::/48 } jump pol_sites__site1", "ip6 daddr { 2001:db8:60::/48 } jump inb_sites__site1", "ip6 saddr @src6_sites jump pol_sites"},
+			nil, []string{`"2001:db8:60::/48"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := v6netsModel(t, old, tc.rp)
+			out := buildFirewall(m)
+			var js strings.Builder
+			for _, ns := range m.Namespaces {
+				js.WriteString(pyJSONDumps(vpnState(m, ns)))
+				js.WriteString(strings.Join(vpnHostRoutes(ns), "\n"))
+			}
+			for _, w := range tc.nft {
+				if !strings.Contains(out, w) {
+					t.Errorf("ruleset lacks %q", w)
+				}
+			}
+			for _, w := range tc.not {
+				if strings.Contains(out, w) {
+					t.Errorf("ruleset has %q", w)
+				}
+			}
+			for _, w := range tc.json {
+				if strings.Count(js.String(), w) < 3 { // allowed_ips, routes and the host route
+					t.Errorf("state lacks %q three times: %s", w, js.String())
+				}
+			}
+		})
+	}
+}
+
+// R-VPN-32, R-VPN-16: a policy target may be an IPv6 CIDR; it is matched with ip6 daddr and never by the IPv4 rule.
+func TestVPN_RVPN32_PolicyTargetIPv6(t *testing.T) {
+	m := v6netsModel(t, "remote_prefixes: [192.168.60.0/24]", "remote_prefixes: [192.168.60.0/24, 2001:db8:60::/48]")
+	for _, n := range m.Namespaces {
+		for _, tn := range n.Tunnels {
+			for _, p := range tn.Peers {
+				if p.Policy != nil && len(model.Nets6(p.Prefixes)) > 0 {
+					p.Policy.Rules = append(p.Policy.Rules, model.Rule{Action: "permit", Kind: "net", Value: netip.MustParsePrefix("2001:db8:99::/48")})
+				}
+			}
+		}
+	}
+	out := buildFirewall(m)
+	if !strings.Contains(out, "ip6 daddr 2001:db8:99::/48 accept") {
+		t.Errorf("no ip6 daddr rule for the IPv6 target:\n%s", out)
+	}
+	if strings.Contains(out, "ip daddr 2001:db8:99::/48") {
+		t.Error("an IPv6 target was matched with ip daddr")
+	}
+}
