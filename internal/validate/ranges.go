@@ -50,6 +50,21 @@ func u4ip(u uint32) netip.Addr {
 	return netip.AddrFrom4([4]byte{byte(u >> 24), byte(u >> 16), byte(u >> 8), byte(u)})
 }
 
+// ParseNetRange is ParseNet4Range for a target that may be an IPv6 CIDR too (R-VPN-32, R-VPN-16): a range stays IPv4.
+func ParseNetRange(v any, strict bool) ([]netip.Prefix, string) {
+	if IsRange(v) {
+		return ParseNet4Range(v, strict)
+	}
+	if nonstr(v) {
+		return nil, mustBeString
+	}
+	p, e := parseNetAny(pystrip(pystr(v)), strict)
+	if e != "" {
+		return nil, e
+	}
+	return []netip.Prefix{p}, ""
+}
+
 // ParseNet4Range reads a CIDR (as ParseNet4 with the given strictness) or a range into the list of CIDRs it stands for. The error is the text of the validation error.
 func ParseNet4Range(v any, strict bool) ([]netip.Prefix, string) {
 	if !IsRange(v) {

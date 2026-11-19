@@ -323,7 +323,7 @@ evaluation order). "Shared" means `ha.wan` is a mapping with `shared: true` (the
 | **R-VAL-166** | `ha.wan.underlay_gateway` | `same as ha.wan.underlay_address` | shared; equal to the underlay host address | sw-underlay4 |
 | **R-VAL-167** | `ha.wan.underlay_routes` | `needs ha.wan.underlay_gateway` | shared; `underlay_routes` not null, `underlay_gateway` null | sw-underlay3 |
 | **R-VAL-168** | `ha.wan.underlay_routes` | `must be a non-empty list of CIDRs` | shared; not a non-empty list | sw-underlay |
-| **R-VAL-169** | `ha.wan.underlay_routes[<i>]` | `<ex>` | shared; an entry that does not parse as an IPv4 network, host bits clear (P-NET4) | sw-underlay2 |
+| **R-VAL-169** | `ha.wan.underlay_routes[<i>]` | `<ex>` | shared; an entry that does not parse as an IPv4 or IPv6 network, host bits clear (R-VPN-32) | sw-underlay2 |
 | **R-VAL-170** | `ha.wan.underlay_routes[<i>]` | `not the default route (the shared WAN carries it)` | shared; an entry with prefix length 0 | sw-underlay2 |
 | **R-VAL-171** | `ha.wan.mac` | `<ex>` | shared; `mac` not null and does not parse (P-MAC) | sw-underlay5 |
 | **R-VAL-172** | `ha.wan.mac` | `<mac> is a multicast address; it must be a unicast MAC` | shared; the low bit of the first octet is set (normalised MAC printed) | sw-underlay |
@@ -477,8 +477,9 @@ the tunnel path is `vpn.<ns>.tunnels[<name>]` (written `<T>` below), otherwise `
 | **R-VAL-279** | `<P>.endpoint` | `<ex>` | `endpoint` not null and does not parse (P-ENDPOINT) | vpn-peers |
 | **R-VAL-280** | `<P>.routing` | `must be 'static' or 'bird'` | `routing` (default `static`) not one of the two | vpn-peers |
 | **R-VAL-281** | `<P>.remote_prefixes` | `must be a non-empty list of CIDRs` | `remote_prefixes` not null and not a non-empty list | vpn-peers |
-| **R-VAL-282** | `<P>.remote_prefixes[<k>]` | `<ex>` | does not parse as an IPv4 network, host bits clear (P-NET4) | vpn-peers |
-| **R-VAL-283** | `<P>.remote_prefixes[<k>]` | `0.0.0.0/0 is not allowed (internet access is a policy rule)` | prefix length 0. Others are claims `vpn peer <name> prefix` (`<name>` printed with Python str, `None` without a name) | vpn-peers |
+| **R-VAL-282** | `<P>.remote_prefixes[<k>]` | `<ex>` | does not parse as an IPv4 or IPv6 network, host bits clear (R-VPN-32) | vpn-peers |
+| **R-VAL-283** | `<P>.remote_prefixes[<k>]` | `0.0.0.0/0 is not allowed (internet access is a policy rule)` (`::/0` for IPv6) | prefix length 0. Others are claims `vpn peer <name> prefix` (`<name>` printed with Python str, `None` without a name) | vpn-peers |
+| **R-VAL-445** | `<P>.remote_prefixes[<k>]` | `IPv6 prefix <net> is not supported with routing 'bird' (BGP over IPv6 is not built; use routing: static, R-VPN-32)` | an IPv6 prefix on a peer with routing `bird` | TestVPN_RVPN32_Validation |
 | **R-VAL-284** | `<P>.ip` | `<ex>` | `ip` not null and does not parse (P-IP4) | vpn-peers |
 | **R-VAL-285** | `<P>.ip` | `<ip> is outside the tunnel subnet <net>` | ip and tunnel address parsed; not inside | vpn-peers |
 | **R-VAL-286** | `<P>.ip` | `same as the gateway end of the tunnel` | equals the tunnel's host address | vpn-peers |

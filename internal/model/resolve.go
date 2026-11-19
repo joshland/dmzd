@@ -125,6 +125,13 @@ func iface6(v any) Iface {
 	return Iface{a, n}
 }
 
+func netAnyFam(v any, strict bool) netip.Prefix {
+	ps, e := validate.ParseNetRange(v, strict)
+	if e != "" || len(ps) != 1 {
+		panic("bad network: " + e)
+	}
+	return ps[0]
+}
 func net4(v any, strict bool) netip.Prefix { return must(validate.ParseNet4(v, strict)) }
 func mac(v any) string                     { return must(validate.NormMAC(v)) }
 
@@ -610,7 +617,7 @@ func resolveRules(l []any, field string, tunnelNames map[string]bool) []Rule {
 		case tunnelNames[t]:
 			rule.Kind, rule.Value = "tunnel", t
 		default:
-			nets, perr := validate.ParseNet4Range(t, false) // a range is one rule per CIDR, in place (first match keeps its position)
+			nets, perr := validate.ParseNetRange(t, false) // a range is one rule per CIDR, in place (first match keeps its position)
 			if perr != "" {
 				panic(perr)
 			}
@@ -692,7 +699,7 @@ func resolveVPN(cfg dict) []*Namespace {
 					Policy: resolvePolicy(get(p, "policy"), tunnelNames), Tunnel: tun.Name,
 				}
 				for _, x := range items(p, "remote_prefixes") {
-					peer.Prefixes = append(peer.Prefixes, net4(x, true))
+					peer.Prefixes = append(peer.Prefixes, netAnyFam(x, true))
 				}
 				if truthy(get(p, "bgp_source")) {
 					peer.BgpSource = ip4(get(p, "bgp_source"))
