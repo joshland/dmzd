@@ -62,3 +62,14 @@ The page is wide, with five steps in tabs across the top and Back/Next under eac
 ## Routes, gateways, the HE tunnel and BGP on step 3; choices applied on leaving step 2 (R-WEB-37, R-WEB-38, 1.40.39)
 
 Step 3 lists every static route with its fate and reason, the gateways (a dynamic one says so and what dmzd does with it), the HE tunnel with its endpoints and the broker account read from the export (tunnel id and login; the password is never read), and the BGP neighbors read-only. Step 2 shows the gif as the HE tunnel. The interface choices of step 2 are applied when the step is left, so the review has no `FILL-IN-MAC` for a chosen device. The update password is still entered by hand in `/etc/dmz/he/update.secret` (a password field is an open owner decision); `tunnel.routed` is not built, so the review asks the admin to verify each LAN /64 at tunnelbroker.net (R-MIG-12).
+
+## The activity log and step recovery (R-WEB-41, R-WEB-42, R-WEB-43, 1.40.42)
+
+`dmzd-webbs` keeps a record of what the operator did in `~/.dmzd/` of the operating user (mode 0700; for root under sudo, of `SUDO_USER`; never `/root`). The certificate and key stay in `~/.config/dmz-webbs/`.
+
+| File | What |
+|---|---|
+| `~/.dmzd/webbs.log` | append-only, one line per event: time, run id, event, `key=value` fields; rotated to `webbs.log.1` above 1 MiB. Paths, step names, counts, exit codes and 12-digit fingerprints only: never a password, code, key or file content. |
+| `~/.dmzd/webbs.state` | the last completed step (`started`, `imported`, `converted`, `draft-saved`, `peer-saved`, `installed`, `takeover-run`) with its path and time. |
+
+Read the log without root: `dmzd-webbs log -n 100`. After an interrupted run the next start prints one `last time:` line that says what to do: install the saved draft (`sudo dmzd-webbs install FILE`), take the machine over (`sudo dmzctl bootstrap`), or, after a started takeover, `sudo dmzctl host confirm` if the machine is reachable, else wait for the rollback. The confirmation itself happens outside webbs and is not recorded as a step. The export's file name is never seen by the server (the import stays in the browser, R-WEB-16), so the log holds only the number of files and the report counts.

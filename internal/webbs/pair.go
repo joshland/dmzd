@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -324,6 +325,7 @@ func (p *Pairing) draft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if msgs := Validate([]byte(in.YAML)); len(msgs) > 0 {
+		p.srv.opt.Activity.Event("peer-draft-received", "result", "failed", "error", "the draft does not validate on this node", "messages", strconv.Itoa(len(msgs)))
 		writeJSON(w, http.StatusUnprocessableEntity, DraftResp{Error: "the draft does not validate on this node", Messages: msgs})
 		return
 	}
@@ -333,9 +335,11 @@ func (p *Pairing) draft(w http.ResponseWriter, r *http.Request) {
 	}
 	path, err := p.srv.writeDraftBy([]byte(in.YAML), by)
 	if err != nil {
+		p.srv.opt.Activity.Event("peer-draft-received", "peer", by, "result", "failed", "error", "could not save: "+err.Error())
 		writeJSON(w, http.StatusInternalServerError, DraftResp{Error: "could not save: " + err.Error()})
 		return
 	}
+	p.srv.opt.Activity.Event("peer-draft-received", "peer", by, "path", path, "result", "ok")
 	writeJSON(w, http.StatusOK, DraftResp{Path: path})
 }
 

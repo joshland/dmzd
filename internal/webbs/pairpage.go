@@ -327,18 +327,23 @@ func (p *Pairing) Found() []Peer {
 
 // ConnectPeer pairs with a peer the search found. The certificate the pairing is made on must be the one the peer announced.
 func (p *Pairing) ConnectPeer(ctx context.Context, peer Peer, code string) (*Link, error) {
+	a := p.srv.opt.Activity // the code typed is never logged (R-WEB-41)
+	a.Event("pair-started", "peer", peer.Name, "fp", ShortFP(peer.FP))
 	l, err := p.Connect(ctx, peer.Addr, code)
 	if err != nil {
+		a.Event("pair-ended", "peer", peer.Name, "outcome", "failed", "error", err.Error())
 		return nil, err
 	}
 	if peer.FP != "" && peer.FP != l.PinFP {
 		p.mu.Lock()
 		p.link = nil
 		p.mu.Unlock()
+		a.Event("pair-ended", "peer", peer.Name, "outcome", "failed", "error", "certificate is not the one announced")
 		return nil, fmt.Errorf("the certificate of %s is not the one it announced: not paired", peer.Name)
 	}
 	if l.Info.Name == "" {
 		l.Info.Name = peer.Name
 	}
+	a.Event("pair-ended", "peer", l.Info.Name, "outcome", "paired", "fp", ShortFP(l.PinFP))
 	return l, nil
 }

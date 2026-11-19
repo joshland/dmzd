@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package webbs
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/user"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The activity log and the step state of dmzd-webbs (R-WEB-41, R-WEB-42): what the operator did, in ~/.dmzd of the operating user, so that a crash or a
+// lost session can be picked up at the step it stopped at. Only paths, step names, counts, exit codes and short fingerprints are written, never a secret,
+// a code or a file's content.
+
+const (
+	activityMax = 1 << 20 // the log is rotated to webbs.log.1 above this size
+	valueMax    = 300
+)
+
+// Activity is the log and the state of one run. A nil *Activity logs nothing, so callers need no checks.
+type Activity struct {
+	mu      sync.Mutex
+	dir     string
+	run     string
+	secrets []string
+	now     func() time.Time
+	// Prev is the state the previous run left, read when the log was opened.
+	Prev *StepState
+}
+
+// StepState is the last completed step, written atomically to ~/.dmzd/webbs.state (R-WEB-42).
+type StepState struct {
+	Step  string `json:"step"`
+	Path  string `json:"path,omitempty"`
+	Time  string `json:"time"`
+	Run   string `json:"run"`
+	Ended bool   `json:"ended"` // the run reached its end (a clean return), whatever step it was at
+}
+
+// The steps, in the order a run goes through them. The confirmation of a takeover happens outside webbs (sudo dmzctl host confirm): there is no step for it.
+const (
+	StepStarted      = "started"
+	StepImported     = "imported"
+	StepConverted    = "converted"
+	StepDraftSaved   = "draft-saved"
+	StepPeerSaved    = "peer-saved"
+	StepInstalled    = "installed"
+	StepTakeoverRun  = "takeover-run"
+	activityLogName  = "webbs.log"
+	activityDirName  = ".dmzd"
+	activityStateRel = "webbs.state"
+)
+
+// ResolveHome is the home folder of the operating user: the process's own, or, for root under sudo, SUDO_USER's, so that nothing is written into /root.
+func ResolveHome(euid int, getenv func(string) string, lookup func(string) (*user.User, error), userHome func() (string, error)) (string, error) {
+	if euid == 0 {
+		su := getenv("SUDO_USER")
+		if su == "" || su == "root" {
+			return "", errors.New("running as root without SUDO_USER: no operating user whose home to use")
+		}
+		u, err := lookup(su)
+		if err != nil {
+			return "", fmt.Errorf("SUDO_USER %q: %w", su, err)
+		}
+		if u.HomeDir == "" {
+			return "", fmt.Errorf("SUDO_USER %q has no home folder", su)
+		}
+		return u.HomeDir, nil
+	}
+	h, err := userHome()
+	if err != nil {
+		return "", err
+	}
+	if h == "" {
+		return "", errors.New("no home folder")
+	}
+	return h, nil
+}
+
+// SystemHome is ResolveHome for this process.
+func SystemHome() (string, error) {
+	return ResolveHome(os.Geteuid(), os.Getenv, user.Lookup, os.UserHomeDir)
+}
+
+// ActivityDir is the folder of the log and the state under a home folder.
+func ActivityDir(home string) string { return filepath.Join(home, activityDirName) }
+
+// OpenActivity makes ~/.dmzd (mode 0700) and reads the previous state. It writes nothing yet.
+func OpenActivity(home string) (*Activity, error) {
+	dir := ActivityDir(home)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	_ = os.Chmod(dir, 0o700)
+	a := &Activity{dir: dir, run: randHex(3), now: time.Now}
+	if b, err := os.ReadFile(filepath.Join(dir, activityStateRel)); err == nil {
+		var st StepState
+		if json.Unmarshal(b, &st) == nil && st.Step != "" {
+			a.Prev = &st
+		}
+	}
+	return a, nil
+}
+
+// Run is the short id of this start, the second field of every log line.
+func (a *Activity) Run() string {
+	if a == nil {
+		return ""
+	}
+	return a.run
+}
+
+// Redact registers values (the login code, the pairing code) that are replaced by [redacted] in anything logged, as a second line of defence: no field is
+// meant to carry them.
+func (a *Activity) Redact(secrets ...string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, s := range secrets {
+		if len(s) >= 4 {
+			a.secrets = append(a.secrets, s)
+		}
+	}
+}
+
+// ShortFP is a fingerprint cut to 12 hex digits, the longest form that is logged.
+func ShortFP(fp string) string {
+	fp = strings.NewReplacer(":", "", " ", "").Replace(strings.ToLower(fp))
+	if len(fp) > 12 {
+		fp = fp[:12]
+	}
+	return fp
+}
+
+func (a *Activity) clean(v string) string {
+	for _, s := range a.secrets {
+		v = strings.ReplaceAll(v, s, "[redacted]")
+	}
+	if len(v) > valueMax {
+		v = v[:valueMax] + "..."
+	}
+	if v == "" || strings.ContainsAny(v, " \t\r\n\"=") {
+		return strconv.Quote(v)
+	}
+	return v
+}
+
+// Event appends one line: time, run id, event, key=value fields (kv is key, value, key, value ...). Failures to write are ignored: the log never stops the run.
+func (a *Activity) Event(event string, kv ...string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var b strings.Builder
+	b.WriteString(a.now().Format(time.RFC3339))
+	b.WriteString(" " + a.run + " " + event)
+	for i := 0; i+1 < len(kv); i += 2 {
+		b.WriteString(" " + kv[i] + "=" + a.clean(kv[i+1]))
+	}
+	b.WriteString("\n")
+	path := filepath.Join(a.dir, activityLogName)
+	if st, err := os.Stat(path); err == nil && st.Size() > activityMax {
+		_ = os.Rename(path, path+".1")
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.WriteString(b.String())
+	_ = f.Close()
+}
+
+// Err logs an error with where it happened; the text of err is cut and has the registered secrets removed.
+func (a *Activity) Err(where string, err error) {
+	if a == nil || err == nil {
+		return
+	}
+	a.Event("error", "where", where, "error", err.Error())
+}
+
+// Step records the last completed step (path may be empty) in the state file, written atomically, and logs it.
+func (a *Activity) Step(step, path string) {
+	if a == nil {
+		return
+	}
+	a.writeState(StepState{Step: step, Path: path, Time: a.now().Format(time.RFC3339), Run: a.run})
+	a.Event("step", "step", step, "path", path)
+}
+
+// End marks the run as having reached its end (a clean return, with the exit code), keeping its last step.
+func (a *Activity) End(code int) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	st := StepState{Step: StepStarted, Time: a.now().Format(time.RFC3339), Run: a.run}
+	if b, err := os.ReadFile(filepath.Join(a.dir, activityStateRel)); err == nil {
+		var cur StepState
+		if json.Unmarshal(b, &cur) == nil && cur.Run == a.run {
+			st = cur
+		}
+	}
+	a.mu.Unlock()
+	st.Ended = true
+	a.writeState(st)
+	a.Event("end", "code", strconv.Itoa(code))
+}
+
+func (a *Activity) writeState(st StepState) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	b, err := json.Marshal(st)
+	if err != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(a.dir, ".webbs.state.tmp-*")
+	if err != nil {
+		return
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_ = tmp.Chmod(0o600)
+	if _, err := tmp.Write(append(b, '\n')); err != nil {
+		_ = tmp.Close()
+		return
+	}
+	if tmp.Close() != nil {
+		return
+	}
+	_ = os.Rename(tmp.Name(), filepath.Join(a.dir, activityStateRel))
+}
+
+// LastTime is the one line printed at start when the previous run did not reach its end, or left a takeover that nobody confirmed from webbs; empty when there
+// is nothing to say. It says what to do for the step the run stopped at (R-WEB-42).
+func (a *Activity) LastTime() string {
+	if a == nil || a.Prev == nil {
+		return ""
+	}
+	st := a.Prev
+	p := st.Path
+	switch st.Step {
+	case StepTakeoverRun:
+		return fmt.Sprintf("last time: installed %s, the takeover was started but not confirmed: sudo dmzctl host confirm (if the machine is reachable), else wait for the rollback", p)
+	}
+	if st.Ended {
+		return ""
+	}
+	switch st.Step {
+	case StepStarted:
+		return "last time: the run ended before anything was done: start with the form or the import again"
+	case StepImported, StepConverted:
+		return "last time: an import was converted and opened in the editor but not saved: import it again"
+	case StepDraftSaved:
+		return fmt.Sprintf("last time: the draft was saved at %s but not installed: sudo dmzd-webbs install %s (add --replace when /etc/dmz/gateway.yml exists)", p, p)
+	case StepPeerSaved:
+		return fmt.Sprintf("last time: the paired node saved its file (%s) but this node's draft was not saved: pair again and save again (the saves are repeatable)", p)
+	case StepInstalled:
+		return fmt.Sprintf("last time: installed %s, the takeover was not started: sudo dmzctl bootstrap", p)
+	}
+	return fmt.Sprintf("last time: the run stopped after step %s: see dmzd-webbs log", st.Step)
+}
+
+// TailLog returns the last n lines of the log under home (fewer when it is shorter); a missing log is an error that says so.
+func TailLog(home string, n int) ([]string, error) {
+	f, err := os.Open(filepath.Join(ActivityDir(home), activityLogName))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	if n < 1 {
+		n = 50
+	}
+	var ring []string
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		ring = append(ring, sc.Text())
+		if len(ring) > n {
+			ring = ring[1:]
+		}
+	}
+	return ring, sc.Err()
+}
+
+var reportCounts = regexp.MustCompile(`(\d+) to review, (\d+) not migrated, (\d+) mapped`)
+
+// ReportCounts reads the counts from the header of a migration report (`N to review, N not migrated, N mapped.`); ok is false when there is none.
+func ReportCounts(report string) (mapped, review, unmapped string, ok bool) {
+	m := reportCounts.FindStringSubmatch(report)
+	if m == nil {
+		return "", "", "", false
+	}
+	return m[3], m[1], m[2], true
+}

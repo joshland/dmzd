@@ -57,6 +57,20 @@ func (p *Pairing) consoleWith(ctx context.Context, found []Peer, ask AskFunc, ou
 	}
 	dctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	a := p.srv.opt.Activity
+	a.Event("pair-dialog-started", "found", strconv.Itoa(len(found)))
+	defer func() {
+		why := "finished"
+		switch {
+		case ctx.Err() != nil:
+			why = "stopped"
+		case dctx.Err() != nil:
+			why = "other-side"
+		case p.Link() != nil:
+			why = "paired"
+		}
+		a.Event("pair-dialog-ended", "outcome", why)
+	}()
 	go func() {
 		t := time.NewTicker(50 * time.Millisecond)
 		defer t.Stop()

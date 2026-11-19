@@ -47,6 +47,7 @@ type Options struct {
 	PairCode   string
 	PairName   string
 	PairNodes  []string          // the peers named with --node (R-WEB-26): addresses or host names, this machine's own ones are ignored
+	Activity   *Activity         // the operator's log and step state (R-WEB-41); nil logs nothing
 	PairUp     func(code string) // called once when a pairing channel that could not start has started (R-WEB-25), with the pairing code
 }
 
@@ -599,7 +600,7 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Paired {
 		// the peer first: its draft is validated again there, and a refusal leaves both nodes as they were
-		resp, err := s.pair.Link().Send(b1)
+		resp, err := s.sendPeer(b1)
 		if err != nil {
 			v.Valid = false
 			v.Messages = append(v.Messages, v.PeerName+" did not take its draft: "+err.Error())
@@ -622,6 +623,20 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "saved", v)
 }
 
+// sendPeer hands the paired peer its draft and records the outcome: ok or failed with the peer's short error text (never the draft, never the messages that
+// quote it), and the step peer-saved on success (R-WEB-41, R-WEB-42).
+func (s *Server) sendPeer(yaml []byte) (DraftResp, error) {
+	l := s.pair.Link()
+	resp, err := l.Send(yaml)
+	if err != nil {
+		s.opt.Activity.Event("peer-draft-sent", "peer", l.Info.Name, "result", "failed", "error", err.Error(), "messages", strconv.Itoa(len(resp.Messages)))
+		return resp, err
+	}
+	s.opt.Activity.Event("peer-draft-sent", "peer", l.Info.Name, "path", resp.Path, "result", "ok")
+	s.opt.Activity.Step(StepPeerSaved, resp.Path)
+	return resp, nil
+}
+
 // DraftSaved reports that a draft was written on this node, and by which peer when a peer sent it (R-WEB-40).
 func (s *Server) DraftSaved() (by string, ok bool) {
 	s.mu.Lock()
@@ -642,6 +657,12 @@ func (s *Server) writeDraftBy(b []byte, by string) (string, error) {
 	fp := s.fp
 	s.savedOK, s.savedBy = true, by
 	s.mu.Unlock()
+	who := "self"
+	if by != "" {
+		who = by
+	}
+	s.opt.Activity.Event("draft-saved", "path", path, "by", who)
+	s.opt.Activity.Step(StepDraftSaved, path)
 	select {
 	case s.saved <- Saved{Path: path, Fingerprint: fp, By: by}:
 	default:

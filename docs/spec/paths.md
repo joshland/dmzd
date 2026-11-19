@@ -117,6 +117,7 @@ Validate commands: nft = `/usr/bin/nft -c -f %s`, kea = `kea-dhcp4 -t %s`, dnsdi
 | `/var/lib/kea/kea-leases4.csv` | Kea's | Kea (memfile) | persistent | 05-dhcp |
 | journal namespace `dmz-dns` | journald | dnsdist query log | persistent (`Storage=persistent`) | 14-logging |
 | `~/.config/dmz-client/` (root: `/etc/dmz-client/`) | 0600 files | `dmz-client` | client host | 13-cli |
+| `~/.dmzd/` (0700): `webbs.log`, `webbs.log.1`, `webbs.state` | 0600 files | `dmzd-webbs`, of the operating user (R-WEB-41, R-WEB-42); the certificate and key stay in `~/.config/dmz-webbs/` | the box being set up | webbs |
 | netns `<ns>`, veth `vh-<ns>` / `host0` | | `dmz-vpn up` | until `down` | 08-vpn |
 
 ## 16.5 Sockets and listening ports

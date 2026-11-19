@@ -63,6 +63,19 @@ func (s *Server) postEditLoad(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.edit = st
 	s.mu.Unlock()
+	files := "1"
+	if st.Peer != "" {
+		files = "2"
+	}
+	a := s.opt.Activity // the export's file name stays in the browser (R-WEB-16): the server sees only the converted result
+	a.Event("import-loaded", "files", files)
+	a.Step(StepImported, "")
+	if m, rv, un, ok := ReportCounts(st.Report); ok {
+		a.Event("conversion-done", "mapped", m, "review", rv, "not_migrated", un)
+	} else {
+		a.Event("conversion-done", "report", "none")
+	}
+	a.Step(StepConverted, "")
 	http.Redirect(w, r, "/edit", http.StatusSeeOther)
 }
 
@@ -152,7 +165,7 @@ func (s *Server) postEditSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.Paired && strings.TrimSpace(d.PeerYAML) != "" {
-		resp, err := s.pair.Link().Send([]byte(d.PeerYAML))
+		resp, err := s.sendPeer([]byte(d.PeerYAML))
 		if err != nil {
 			d.Valid = false
 			d.Messages = append(d.Messages, d.PeerName+" did not take its file: "+err.Error())

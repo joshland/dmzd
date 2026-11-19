@@ -5,17 +5,20 @@
 //
 //	dmzd-webbs [--listen 127.0.0.1:8444] [--out DIR]   run as a regular user; prints a one-time code
 //	sudo dmzd-webbs install FILE [--replace]           install a validated draft as /etc/dmz/gateway.yml
+//	dmzd-webbs log [-n N]                              the last N lines of the activity log in ~/.dmzd (R-WEB-41)
 package main
 
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -35,10 +38,35 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "install" {
 		os.Exit(install(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "log" {
+		os.Exit(showLog(os.Args[2:]))
+	}
 	os.Exit(serve(os.Args[1:]))
 }
 
-func serve(args []string) int {
+// act is the operator's activity log (R-WEB-41); nil logs nothing. fail records every error it reports.
+var act *webbs.Activity
+
+// showLog prints the last N lines of the log. It needs no privilege.
+func showLog(args []string) int {
+	fs := flag.NewFlagSet("dmzd-webbs log", flag.ExitOnError)
+	n := fs.Int("n", 50, "how many of the last lines to show")
+	_ = fs.Parse(args)
+	home, err := webbs.SystemHome()
+	if err != nil {
+		return fail(err)
+	}
+	lines, err := webbs.TailLog(home, *n)
+	if err != nil {
+		return fail(fmt.Errorf("no activity log yet (%w)", err))
+	}
+	for _, l := range lines {
+		fmt.Println(l)
+	}
+	return 0
+}
+
+func serve(args []string) (code int) {
 	fs := flag.NewFlagSet("dmzd-webbs", flag.ExitOnError)
 	listen := fs.String("listen", "", "address to listen on; without it the console asks (loopback is the first choice)")
 	network := fs.Bool("network", false, "allow a network address in --listen (an interface, or 0.0.0.0 for all of them)")
@@ -59,6 +87,17 @@ func serve(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	if home, err := webbs.SystemHome(); err != nil { // R-WEB-41: the log lives in the operating user's ~/.dmzd
+		fmt.Printf("no activity log: %v\n", err)
+	} else if act, err = webbs.OpenActivity(home); err != nil {
+		fmt.Printf("no activity log: %v\n", err)
+		act = nil
+	}
+	if l := act.LastTime(); l != "" { // R-WEB-42: never blocks the start
+		fmt.Println(l)
+	}
+	act.Step(webbs.StepStarted, "")
+	defer func() { act.End(code) }()
 	addr := *listen
 	netOK := *network
 	var pairIfaces []string
@@ -92,6 +131,7 @@ func serve(args []string) int {
 			fmt.Printf("listening on a network address: anyone who can reach %s can try the one-time code\n", addr)
 		}
 	}
+	act.Event("start", "version", version.Version, "listen", addr, "network", fmt.Sprint(netOK), "pair", strings.Join(pairIfaces, ","), "nodes", fmt.Sprint(len(nodes)))
 	var srv *webbs.Server
 	ready, readyOnce := make(chan struct{}), sync.Once{}
 	srv, err = webbs.New(webbs.Options{
@@ -99,6 +139,7 @@ func serve(args []string) int {
 		Network:    netOK,
 		OutDir:     *out,
 		StateDir:   state,
+		Activity:   act,
 		PairIfaces: pairIfaces,
 		PairNodes:  nodes,
 		PairUp: func(code string) { // R-WEB-25: the interface was fixed while the program ran
@@ -122,6 +163,10 @@ func serve(args []string) int {
 	})
 	if err != nil {
 		return fail(err)
+	}
+	act.Redact(srv.Code())
+	if p := srv.Pairing(); p != nil {
+		act.Redact(p.Code())
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -201,6 +246,9 @@ func serve(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	if p := srv.Pairing(); p != nil {
+		act.Redact(p.Code())
+	}
 	if saved.By != "" {
 		fmt.Printf("\nSaved the draft sent by %s (paired): %s\n", saved.By, saved.Path)
 	} else {
@@ -233,17 +281,22 @@ func consoleChoices() []webbs.Choice {
 }
 
 func offerInstall(path string, ask func(string) (string, bool), runSudo func([]string) error) int {
+	act.Event("install-asked", "path", path)
 	if !yes(ask, fmt.Sprintf("Install it as %s now? [y/N] ", webbs.Target)) {
+		act.Event("install-answered", "answer", "no")
 		fmt.Printf("Not installed. Later: sudo dmzd-webbs install %s\n", path)
 		return 0
 	}
 	replace := false
 	if _, err := os.Stat(webbs.Target); err == nil {
 		replace = yes(ask, fmt.Sprintf("%s exists. Replace it (the old file is kept in %s)? [y/N] ", webbs.Target, webbs.BackupDir))
+		act.Event("install-answered", "answer", "yes", "replace", yn(replace))
 		if !replace {
 			fmt.Println("Not installed.")
 			return 0
 		}
+	} else {
+		act.Event("install-answered", "answer", "yes", "replace", "no")
 	}
 	args := []string{"install", path}
 	if replace {
@@ -253,11 +306,27 @@ func offerInstall(path string, ask func(string) (string, bool), runSudo func([]s
 	if err != nil {
 		return fail(err)
 	}
-	if err := runSudo(append([]string{"sudo", "--", self}, args...)); err != nil {
+	err = runSudo(append([]string{"sudo", "--", self}, args...))
+	act.Event("install-run", "path", path, "replace", yn(replace), "exit", strconv.Itoa(exitCode(err))) // the child runs as root and logs nothing: its exit code is recorded here
+	if err != nil {
 		return fail(fmt.Errorf("sudo install: %w", err))
 	}
+	act.Step(webbs.StepInstalled, webbs.Target)
 	fmt.Println("Installed. The file is in place; the next step takes the machine over.")
-	if err := webbs.OfferTakeover(ask, runSudo, os.Stdout); err != nil { // R-WEB-33
+	takeAsk := func(q string) (string, bool) {
+		act.Event("takeover-asked")
+		a, ok := ask(q)
+		v := strings.ToLower(strings.TrimSpace(a))
+		act.Event("takeover-answered", "answer", yn(ok && (v == "y" || v == "yes")))
+		return a, ok
+	}
+	takeRun := func(argv []string) error {
+		act.Step(webbs.StepTakeoverRun, webbs.Target) // before the run: a lost session must still find the step
+		err := runSudo(argv)
+		act.Event("takeover-run", "exit", strconv.Itoa(exitCode(err)))
+		return err
+	}
+	if err := webbs.OfferTakeover(takeAsk, takeRun, os.Stdout); err != nil { // R-WEB-33
 		return fail(err)
 	}
 	return 0
@@ -288,7 +357,27 @@ func install(args []string) int {
 	return 0
 }
 
+func yn(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+// exitCode is the exit status of a finished child: 0 for no error, the child's own code, -1 when it could not be run at all.
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	return -1
+}
+
 func fail(err error) int {
+	act.Err("webbs", err)
 	fmt.Fprintf(os.Stderr, "dmzd-webbs: %v\n", err)
 	return 1
 }
