@@ -13,6 +13,8 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 |---|---|---|---|
 | 2026-11-18 | [Q-WEB-3](decision/Q-WEB-3.md) | The takeover renumbers the machine: how to handle the certain loss of a network connection | Not decided. A detached run with a status file read after reconnecting on the new address; B refuse over a remote session when the address changes (console commands printed); C staged renumber (new address added first, old removed after verification). Recommendation: A, guarded by B; C later. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
+| 2026-11-19 | [Q-WEB-4](decision/Q-WEB-4.md) | The HE update password: entered on the webbs page, or an explicit takeover step | Not decided. A (page field), B (explicit step), C (console prompt). Recommended: C, falling back to B. |
+| 2026-11-19 | [Q-V6-4](decision/Q-V6-4.md) | Build `wan.ipv6.tunnel.routed`, and with what meaning | Not decided. A (no), B (declaration validated against LAN prefixes), C (with `assign` carving). Recommended: B. |
 
 ## Work lists that are not decisions
 
