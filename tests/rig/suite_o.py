@@ -10,6 +10,9 @@ a namespace on a macvlan of the LAN NIC, AS 65101..65104, <lan>.31..34, a far ne
     O2  each peer's own far network is learned from that peer only; the network a peer LEAKS (the next peer's far network) is refused: the node's route to it comes from its owner only
     O3  the far hosts are reached from the LAN client through the VIP (ping and TCP echo), all four
     O4  the standby's paths are the longer ones on every peer (R-RTG-8): each peer prefers the MASTER's path
+    O6  the firewall admits tcp 179 from each peer's address and from nowhere else (the input chain, docs/BGP.md), and a LAN host that is no peer is refused
+    O7  one peer goes down (its BIRD stopped): its session leaves Established and its far network is withdrawn on both nodes, while the other three sessions and routes stay
+        (no session reset); when it returns, all sessions are Established again and each far network comes from its owner only
     O5  a role change (keepalived stopped on the MASTER) resets no session of either node (BIRD's `Since` is unchanged) and every far host stays reachable; failback likewise
 """
 import os
@@ -85,6 +88,37 @@ def judge_leaks(sources_of, ps=PS):
         if got != [proto_name(p)]:
             bad[p["far_net"]] = got
     return (not bad), (f"each far network comes from its owner only" if not bad else f"wrong sources (net: protocols): {bad}")
+
+
+def judge_179(chain, peer_addrs):
+    """(ok, detail): `nft list chain inet dmz input` accepts tcp dport 179 from each address in peer_addrs and from no other source; a 179 rule with no `ip saddr`
+    would admit the whole network (docs/BGP.md: from each neighbor's address and nowhere else)."""
+    srcs, open_rules = [], 0
+    for ln in (chain or "").splitlines():
+        if not re.search(r"tcp dport (179|\{[^}]*\b179\b[^}]*\})\b.*\baccept\b", ln):
+            continue
+        m = re.search(r"ip saddr (\{[^}]*\}|[\d./]+)", ln)
+        if not m:
+            open_rules += 1
+            continue
+        srcs += re.findall(r"\d+\.\d+\.\d+\.\d+(?:/\d+)?", m.group(1))
+    bad = sorted(set(srcs) ^ set(peer_addrs))
+    ok = not bad and not open_rules
+    return ok, (f"tcp 179 accepted from exactly {sorted(set(srcs))}" if ok else f"tcp 179 sources {sorted(set(srcs))}, wanted {sorted(peer_addrs)} (differ: {bad}); rules without a source: {open_rules}")
+
+
+def judge_withdrawn(sources_of, st, down, ps=PS):
+    """(ok, detail) on a node while peer `down` is stopped: that peer's session is not Established and its far network has no source; every other peer is Established and
+    still the sole source of its own far network."""
+    bad = {}
+    for p in ps:
+        n = proto_name(p)
+        if p is down:
+            if st.get(n) == "Established" or sources_of.get(p["far_net"]):
+                bad[p["name"]] = (st.get(n), sources_of.get(p["far_net"]))
+        elif st.get(n) != "Established" or sources_of.get(p["far_net"], []) != [n]:
+            bad[p["name"]] = (st.get(n), sources_of.get(p["far_net"]))
+    return (not bad), (f"{down['name']} withdrawn, the other {len(ps) - 1} untouched" if not bad else f"wrong (peer: (state, sources)): {bad}")
 
 
 # ------------------------------------------------------------------ the pair
@@ -197,6 +231,67 @@ def c_traffic(ctx):
         t.run(f"O3.echo.{p['name']}", lambda h=p["far_host"]: (H.echo_ok(h), f"TCP echo to {h}:{ECHO_PORT}"))
 
 
+# ------------------------------------------------------------------ O6: the firewall
+def d_fw(ctx):
+    t = ctx.t
+    chain = L.sh("nft list chain inet dmz input")[1]
+    ok, detail = judge_179(chain, [p["addr"] for p in PS])
+    t.rec("O6.input-179", "PASS" if ok else "FAIL", f"{ctx.node}: {detail}")
+    if not ok:
+        H.show("o.diag.o6", ["nft list chain inet dmz input"], lines=60)
+
+
+def c_fw(ctx):
+    """The LAN client (its lease address is no peer) must not reach tcp 179 of either node."""
+    t = ctx.t
+    for node, addr in PEERS.items():
+        py = "import socket;s=socket.socket();s.settimeout(3)\ntry:\n s.connect((%r,179));print('open')\nexcept Exception:\n print('closed')" % addr
+        out = L.sh(f"python3 -c \"{py}\"", ns=NS, timeout=15)[1]
+        t.rec(f"O6.client.{node}", "PASS" if "closed" in out else "FAIL", f"a LAN host that is no peer: tcp 179 to {node} ({addr}) -> {out.strip()[-20:]}")
+
+
+# ------------------------------------------------------------------ O7: one peer leaves and returns
+DOWN = PS[1]
+
+
+def sources_now():
+    return {p["far_net"]: route_sources(H.birdc(f"show route {p['far_net']} all")) for p in PS}
+
+
+def d_down(ctx):
+    t = ctx.t
+    ok, secs = H.wait_until(lambda: judge_withdrawn(sources_now(), states(H.birdc("show protocols")), DOWN)[0], 90)
+    good, detail = judge_withdrawn(sources_now(), states(H.birdc("show protocols")), DOWN)
+    t.rec("O7.withdrawn", "PASS" if good else "FAIL", f"{ctx.node}: {detail} after {secs:.0f} s")
+    if not good:
+        H.show("o.diag.o7", ["birdc show protocols", "birdc show route"], lines=40)
+    before = ctx.data.get("since0") or {}
+    now = sinces(H.birdc("show protocols"))
+    changed = {k: (before.get(k), now.get(k)) for k in before if k != proto_name(DOWN) and before.get(k) != now.get(k)}
+    t.rec("O7.others-kept", "PASS" if before and not changed else "FAIL", f"{ctx.node}: the other peers' sessions did not reset, changed: {changed or 'none'}")
+
+
+def c_down(ctx):
+    L.sh(f"systemctl stop rig-bgp-{DOWN['name']}.service")
+    ctx.t.rec("O7.stop", "PASS", f"BIRD of {DOWN['name']} ({DOWN['addr']}) stopped")
+    time.sleep(5)
+
+
+def d_up(ctx):
+    t = ctx.t
+    ok, secs = H.wait_until(lambda: judge_sessions(states(H.birdc("show protocols")))[0] and judge_leaks(sources_now())[0], ESTABLISH_S + 30)
+    t.rec("O7.back", "PASS" if ok else "FAIL", f"{ctx.node}: all {len(PS)} sessions Established and each far network from its owner only after {secs:.0f} s")
+    if not ok:
+        H.show("o.diag.o7b", ["birdc show protocols", "birdc show route"], lines=40)
+    ctx.data["since0"] = sinces(H.birdc("show protocols"))
+
+
+def c_up(ctx):
+    ok, out = L.systemd_run(f"rig-bgp-{DOWN['name']}", f"bird -f -c /etc/bgppeer-{DOWN['name']}.conf -s /run/bgppeer-{DOWN['name']}.ctl", ns=DOWN["ns"], restart=True)
+    ctx.t.rec("O7.start", "PASS" if ok else "FAIL", f"BIRD of {DOWN['name']} started again: {out[-100:]}")
+    time.sleep(5)
+
+
 # ------------------------------------------------------------------ O5: a role change keeps every session
 def o_failover(ctx):
     """hosta (MASTER) stops keepalived; hostb must become MASTER; no session of either node resets. The client and hostb confirm in c_after."""
@@ -242,6 +337,9 @@ def blocks():
     return [Block("apply", {"hosta": o_apply, "hostb": o_apply, "cli1": c_fixture, "cliw": lambda ctx: None}, timeout=2400),
             Block("sessions", {"hosta": d_sessions, "hostb": d_sessions, "cli1": c_paths}, timeout=400),
             Block("traffic", {"cli1": c_traffic}, timeout=300),
+            Block("firewall", {"hosta": d_fw, "hostb": d_fw, "cli1": c_fw}, timeout=200),
+            Block("peerdown", {"hosta": d_down, "hostb": d_down, "cli1": c_down}, timeout=300),
+            Block("peerup", {"hosta": d_up, "hostb": d_up, "cli1": c_up}, timeout=300),
             Block("failover", {"hosta": o_failover, "hostb": o_failover, "cli1": c_after}, timeout=300),
             Block("failback", {"hosta": o_failback, "hostb": o_failback, "cli1": c_after}, timeout=300),
             Block("final", {"hosta": o_end, "hostb": o_end}, timeout=120)]

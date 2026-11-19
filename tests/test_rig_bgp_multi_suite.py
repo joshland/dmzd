@@ -49,9 +49,69 @@ class JudgeTest(unittest.TestCase):
         self.assertFalse(O.judge_leaks({})[0])
 
 
+CHAIN = '''chain input {
+        type filter hook input priority filter; policy drop;
+        iifname "ens19" ip saddr 192.168.17.31 ip daddr 192.168.17.2 tcp dport 179 accept comment "bgp peer1"
+        iifname "ens19" ip saddr 192.168.17.32 ip daddr 192.168.17.2 tcp dport 179 accept comment "bgp peer2"
+        iifname "ens19" ip saddr 192.168.17.33 tcp dport 179 accept comment "bgp peer3"
+        iifname "ens19" ip saddr 192.168.17.34 tcp dport 179 accept comment "bgp peer4"
+        tcp dport 22 accept
+    }'''
+
+
+class Fw179Test(unittest.TestCase):
+    ADDRS = [p["addr"] for p in O.PS]
+
+    def test_exact_peers_pass(self):
+        self.assertTrue(O.judge_179(CHAIN, self.ADDRS)[0])
+
+    def test_missing_peer_fails(self):
+        ok, detail = O.judge_179(CHAIN.replace("192.168.17.34", "192.168.17.99"), self.ADDRS)
+        self.assertFalse(ok)
+        self.assertIn("192.168.17.99", detail)
+
+    def test_rule_without_source_fails(self):
+        self.assertFalse(O.judge_179(CHAIN + '\n tcp dport 179 accept', self.ADDRS)[0])
+
+    def test_no_rule_fails(self):
+        self.assertFalse(O.judge_179("chain input {\n tcp dport 22 accept\n}", self.ADDRS)[0])
+
+
+class WithdrawTest(unittest.TestCase):
+    DOWN = O.PS[1]
+
+    def _good(self):
+        st = {O.proto_name(p): "Established" for p in O.PS}
+        src = {p["far_net"]: [O.proto_name(p)] for p in O.PS}
+        st[O.proto_name(self.DOWN)] = "Active"
+        src[self.DOWN["far_net"]] = []
+        return src, st
+
+    def test_withdrawn_and_others_kept(self):
+        src, st = self._good()
+        self.assertTrue(O.judge_withdrawn(src, st, self.DOWN)[0])
+
+    def test_route_still_there(self):
+        src, st = self._good()
+        src[self.DOWN["far_net"]] = [O.proto_name(self.DOWN)]
+        self.assertFalse(O.judge_withdrawn(src, st, self.DOWN)[0])
+
+    def test_session_still_up(self):
+        src, st = self._good()
+        st[O.proto_name(self.DOWN)] = "Established"
+        self.assertFalse(O.judge_withdrawn(src, st, self.DOWN)[0])
+
+    def test_other_peer_lost_collateral(self):
+        src, st = self._good()
+        st[O.proto_name(O.PS[2])] = "Active"
+        ok, detail = O.judge_withdrawn(src, st, self.DOWN)
+        self.assertFalse(ok)
+        self.assertIn("peer3", detail)
+
+
 class WiringTest(unittest.TestCase):
     def test_blocks_and_nodes(self):
-        self.assertEqual([b.name for b in O.blocks()], ["apply", "sessions", "traffic", "failover", "failback", "final"])
+        self.assertEqual([b.name for b in O.blocks()], ["apply", "sessions", "traffic", "firewall", "peerdown", "peerup", "failover", "failback", "final"])
         self.assertIn("O", suite.PHASE_NODES)
         self.assertIn("O", [p for p, _, _ in genwf.PHASES])
         self.assertIs(suite.load_phase("O"), O)
