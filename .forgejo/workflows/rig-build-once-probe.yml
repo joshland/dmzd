@@ -1,0 +1,131 @@
+# PROBE: "build dmzd once on a common node, deliver it from there". Manual dispatch only; harmless and idempotent.
+#   build        on cliw (label rig1-isp): builds the dmzd binaries with tests/rig/dmzd_build.py (the rig suites' own build: same flags, same version stamp),
+#                writes SHA256SUMS, records the wall time and whether the Go cache was warm, and offers the tarball over HTTP on cliw:8089 for 15 minutes.
+#   deploy-hosta / deploy-hostb  on rig1b-hosta / rig1b-hostb: download it, verify the sums, unpack ONLY into /tmp/dmzd-probe-<run id>, run `--version`,
+#                compare, print `PROBE <node> OK|FAIL ...`, delete the scratch directory. Never /usr, /etc or /usr/local, no systemctl, no service, no /etc/dmz.
+#   cleanup      on cliw: stops the HTTP offer and removes the offered files.
+# Artifact mechanism: NOT actions/upload-artifact. The rig runners run in host mode and the rig workflows deliberately use no JavaScript action (rig-inventory.yml:
+# "no actions/checkout and no artifact actions"); upload/download-artifact is used only in the docker-runner release workflows. So this probe uses what the rig suites
+# use: build on cliw, nodes fetch over HTTP from cliw (rig-suite: dmzd.tgz on the coordinator, 10.77.5.165). Rig 1b is on the same 10.77.5.0/24 as cliw.
+# Concurrency: cliw is shared by rig 1 and rig 2 (group `rig`), so the build and cleanup jobs take group `rig` (job level: they queue behind a rig-1/rig-2 run and
+# block one; the build uses its OWN cache dir so it never touches the suites' /var/lib/dmz-rig/dmzd-cache). The rig1b deploy jobs take group `rig-1b-<node>`
+# (own groups, never `rig`; the workflow rig-1b-probe uses `rig-1b`). Rule: do not dispatch beside an active run of either group.
+name: rig-build-once-probe
+on:
+  workflow_dispatch:
+
+env:
+  PORT: "8089"
+  OFFER: /var/lib/dmz-rig/probe-offer
+
+jobs:
+  build:
+    runs-on: rig1-isp
+    timeout-minutes: 15
+    concurrency:
+      group: rig
+      cancel-in-progress: false
+    outputs:
+      version: ${{ steps.b.outputs.version }}
+      tgz_sha: ${{ steps.b.outputs.tgz_sha }}
+      build_seconds: ${{ steps.b.outputs.build_seconds }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: Build once
+        id: b
+        run: |
+          set -eu
+          cache=/var/lib/dmz-rig/probe-cache
+          if [ -d "$cache/gocache" ] && [ -n "$(ls -A "$cache/gocache" 2>/dev/null)" ]; then warm=warm; else warm=cold; fi
+          mkdir -p "$OFFER" "$cache"
+          rm -rf "$OFFER"/*
+          t0=$(date +%s)
+          (cd src && python3 tests/rig/dmzd_build.py build --ref "${{ github.sha }}" --out "$OFFER/dmzd.tgz" --cache "$cache")
+          secs=$(( $(date +%s) - t0 ))
+          mkdir -p "$OFFER/x"
+          tar -xzf "$OFFER/dmzd.tgz" -C "$OFFER/x"
+          (cd "$OFFER/x/bin" && sha256sum * > "$OFFER/SHA256SUMS")
+          rm -rf "$OFFER/x"
+          tgz_sha=$(sha256sum "$OFFER/dmzd.tgz" | cut -d' ' -f1)
+          version=$(tar -xzOf "$OFFER/dmzd.tgz" VERSION)
+          echo "== SHA256SUMS"; cat "$OFFER/SHA256SUMS"
+          echo "BUILD cliw: ${secs}s, go build cache $warm, version $version, tarball sha256 $tgz_sha"
+          { echo "version=$version"; echo "tgz_sha=$tgz_sha"; echo "build_seconds=$secs"; } >> "$GITHUB_OUTPUT"
+      - name: Offer the files on cliw for 15 minutes
+        run: |
+          set -eu
+          setsid nohup timeout 900 python3 -m http.server "$PORT" --bind 10.77.5.165 --directory "$OFFER" >/dev/null 2>&1 < /dev/null &
+          sleep 2
+          curl -fsS -o /dev/null "http://10.77.5.165:$PORT/SHA256SUMS" && echo "offering http://10.77.5.165:$PORT/"
+
+  deploy:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {node: hosta, label: rig1b-hosta}
+          - {node: hostb, label: rig1b-hostb}
+    name: deploy-${{ matrix.node }}
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 15
+    concurrency:
+      group: rig-1b-${{ matrix.node }}
+      cancel-in-progress: false
+    env:
+      NODE: ${{ matrix.node }}
+      WANT_VERSION: ${{ needs.build.outputs.version }}
+      WANT_TGZ_SHA: ${{ needs.build.outputs.tgz_sha }}
+      SCRATCH: /tmp/dmzd-probe-${{ github.run_id }}
+    steps:
+      - name: Fetch, verify, run from the scratch directory
+        run: |
+          t0=$(date +%s)
+          fail=""
+          set +e
+          mkdir -p "$SCRATCH/unpack" || fail="$fail mkdir"
+          curl -fsS --retry 5 --retry-delay 5 --max-time 120 -o "$SCRATCH/dmzd.tgz" "http://10.77.5.165:$PORT/dmzd.tgz" || fail="$fail download"
+          curl -fsS --retry 5 --retry-delay 5 --max-time 60 -o "$SCRATCH/SHA256SUMS" "http://10.77.5.165:$PORT/SHA256SUMS" || fail="$fail sums-download"
+          got=$(sha256sum "$SCRATCH/dmzd.tgz" 2>/dev/null | cut -d' ' -f1)
+          [ "$got" = "$WANT_TGZ_SHA" ] || fail="$fail tgz-sha($got!=$WANT_TGZ_SHA)"
+          tar -xzf "$SCRATCH/dmzd.tgz" -C "$SCRATCH/unpack" || fail="$fail untar"
+          (cd "$SCRATCH/unpack/bin" && sha256sum -c "$SCRATCH/SHA256SUMS" >/dev/null) || fail="$fail binary-sums"
+          ver=""
+          for b in dmzctl dmzd; do
+            out=$("$SCRATCH/unpack/bin/$b" --version 2>&1 | head -1)
+            echo "$b --version: $out"
+            case "$out" in *"$WANT_VERSION"*) ;; *) fail="$fail $b-version('$out'!='$WANT_VERSION')";; esac
+            ver="$ver $b=$out"
+          done
+          secs=$(( $(date +%s) - t0 ))
+          if [ -z "$fail" ]; then echo "PROBE $NODE OK ${secs}s version $WANT_VERSION tgz $WANT_TGZ_SHA;$ver"; exit 0; fi
+          echo "PROBE $NODE FAIL ${secs}s:$fail"; exit 1
+      - name: Remove the scratch directory
+        if: always()
+        run: |
+          case "$SCRATCH" in /tmp/dmzd-probe-[0-9]*) rm -rf "$SCRATCH";; esac
+          echo "scratch removed: $([ -e "$SCRATCH" ] && echo NO || echo yes)"
+
+  cleanup:
+    needs: [build, deploy]
+    if: always()
+    runs-on: rig1-isp
+    timeout-minutes: 15
+    concurrency:
+      group: rig
+      cancel-in-progress: false
+    steps:
+      - name: Stop the offer and remove the files
+        run: |
+          pkill -f "http.server $PORT --bind 10.77.5.165" || true
+          case "$OFFER" in /var/lib/dmz-rig/probe-offer) rm -rf "$OFFER";; esac
+          echo "offer stopped and removed"
