@@ -83,6 +83,29 @@ try {
     await evalJS("document.getElementById('edit-go').click()");
     await until(async () => (await evalJS("location.pathname")) === '/edit' && (await evalJS("!!document.querySelector('textarea[name=yaml]')")), 'the editor page');
     out.edit = { path: await evalJS("location.pathname"), yaml: (await evalJS("document.querySelector('textarea[name=yaml]').value")) || '' };
+    // R-WEB-36: the editor has a block per section; change the host name in its field and Check, then break the WAN address and Check again
+    const nav = async (clickExpr, what) => {
+      await evalJS("window.__gone = 1");
+      await evalJS(clickExpr);
+      await until(async () => (await evalJS("window.__gone")) === undefined && (await evalJS("document.readyState")) === 'complete', what);
+    };
+    out.editor = { sections: await evalJS("Array.from(document.querySelectorAll('#sections-m details.sec')).map(function(d){return d.getAttribute('data-sec');})"),
+      fields: await evalJS("document.querySelectorAll('#sections-m input[type=text], #sections-m textarea[name^=\"f.\"]').length"),
+      tables: await evalJS("document.querySelectorAll('#sections-m .tbl').length"),
+      raws: await evalJS("document.querySelectorAll('#sections-m textarea[name^=\"raw.\"]').length") };
+    if (await evalJS("!!document.querySelector('input[name=\"f.m.hostname\"]')")) {
+      await evalJS("document.querySelector('input[name=\"f.m.hostname\"]').value = 'edited-in-field'");
+      await nav("document.getElementById('edit-check').click()", 'the check');
+      out.editor.hostnameAfter = await evalJS("(document.querySelector('textarea[name=yaml]')||{}).value.split('\\n').filter(function(l){return l.indexOf('hostname:')===0;})[0]||''");
+      out.editor.hostnameField = await evalJS("(document.querySelector('input[name=\"f.m.hostname\"]')||{}).value");
+    }
+    if (await evalJS("!!document.querySelector('input[name=\"f.m.wan/address\"]')")) {
+      await evalJS("document.querySelector('input[name=\"f.m.wan/address\"]').value = 'not-an-address'");
+      await nav("document.getElementById('edit-check').click()", 'the second check');
+      out.editor.wanMsgs = await evalJS("Array.from(document.querySelectorAll('#sections-m details[data-sec=wan] ul.secmsg li')).map(function(l){return l.textContent;})");
+      out.editor.wanBad = await evalJS("document.querySelector('#sections-m details[data-sec=wan]').className");
+      out.editor.wanKept = await evalJS("document.querySelector('input[name=\"f.m.wan/address\"]').value");
+    }
     out.editRequests = events.slice(before).filter(e => e.method === 'Network.requestWillBeSent').map(e => ({ method: e.params.request.method, url: e.params.request.url }));
   }
   for (const e of events.slice(0, before)) {

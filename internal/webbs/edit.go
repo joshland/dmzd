@@ -3,6 +3,7 @@
 package webbs
 
 import (
+	"html/template"
 	"net/http"
 	"strings"
 )
@@ -23,10 +24,20 @@ type editData struct {
 	Messages               []string
 	Checked, Valid         bool
 	Saved, PeerSaved       string
+	YAMLOrig, PeerOrig     string   // the text as it was shown: a whole-file text that differs from it wins over the section fields (R-WEB-36)
+	Notes                  []string // problems in what was posted for a section's text
+	mineMsgs, peerMsgs     []string // the validator's messages by file, for the section editors
+}
+
+// Sections is the structured editors of this node's file, PeerSections of the peer's (R-WEB-36), with the validator's messages under the section they name.
+func (d editData) Sections() template.HTML { return sectionsHTML(d.YAML, fileMine, d.mineMsgs) }
+
+func (d editData) PeerSections() template.HTML {
+	return sectionsHTML(d.PeerYAML, filePeer, d.peerMsgs)
 }
 
 func (s *Server) editData(st editState) editData {
-	d := editData{YAML: st.YAML, Report: st.Report}
+	d := editData{YAML: st.YAML, Report: st.Report, YAMLOrig: st.YAML, PeerOrig: st.Peer}
 	if s.pair != nil {
 		if l := s.pair.Link(); l != nil {
 			d.Paired, d.PeerName, d.PeerYAML = true, l.Info.Name, st.Peer
@@ -59,18 +70,29 @@ func (s *Server) postEditLoad(w http.ResponseWriter, r *http.Request) {
 func (s *Server) editCheck(d *editData) {
 	d.Checked = true
 	d.Valid = true
+	for _, m := range d.Notes {
+		d.Messages = append(d.Messages, m)
+		if strings.HasPrefix(m, "peer: ") {
+			d.peerMsgs = append(d.peerMsgs, strings.TrimPrefix(m, "peer: "))
+		} else {
+			d.mineMsgs = append(d.mineMsgs, m)
+		}
+		d.Valid = false
+	}
 	if strings.TrimSpace(d.YAML) == "" {
 		d.Messages = append(d.Messages, "gateway.yml is empty")
 		d.Valid = false
 	} else {
 		for _, m := range Validate([]byte(d.YAML)) {
 			d.Messages = append(d.Messages, m)
+			d.mineMsgs = append(d.mineMsgs, m)
 			d.Valid = false
 		}
 	}
 	if d.Paired && strings.TrimSpace(d.PeerYAML) != "" {
 		for _, m := range Validate([]byte(d.PeerYAML)) {
 			d.Messages = append(d.Messages, d.PeerName+": "+m)
+			d.peerMsgs = append(d.peerMsgs, m)
 			d.Valid = false
 		}
 	}
@@ -84,10 +106,26 @@ func (s *Server) editPosted(r *http.Request) (editData, bool) {
 	st := s.edit
 	s.mu.Unlock()
 	st.YAML, st.Peer = r.PostForm.Get("yaml"), r.PostForm.Get("yaml_peer")
+	// R-WEB-36: the whole-file text wins when it was changed; otherwise the section fields and section texts are applied to it
+	var notes []string
+	if r.PostForm.Get("yaml_orig") == st.YAML && st.YAML != "" {
+		var n []string
+		st.YAML, n = applySections(st.YAML, r.PostForm, fileMine)
+		notes = append(notes, n...)
+	}
+	if r.PostForm.Get("yaml_peer_orig") == st.Peer && st.Peer != "" {
+		var n []string
+		st.Peer, n = applySections(st.Peer, r.PostForm, filePeer)
+		for _, m := range n {
+			notes = append(notes, "peer: "+m)
+		}
+	}
 	s.mu.Lock()
 	s.edit.YAML, s.edit.Peer = st.YAML, st.Peer // what the admin typed stays in the editor
 	s.mu.Unlock()
-	return s.editData(st), true
+	d := s.editData(st)
+	d.Notes = notes
+	return d, true
 }
 
 func (s *Server) postEditCheck(w http.ResponseWriter, r *http.Request) {
@@ -149,11 +187,16 @@ const editTmpl = `{{define "edit"}}{{template "head"}}
 {{if .Report}}<details><summary>Migration report: what was mapped, what needs a decision, what was not migrated</summary><pre>{{.Report}}</pre></details>{{end}}
 <form method="post" action="/edit/check" id="ef">
 <h3>gateway.yml{{if .Paired}} for this firewall{{end}}</h3>
-<textarea name="yaml" rows="28" class="yamlbox" spellcheck="false" aria-label="gateway.yml">{{.YAML}}</textarea>
+<input type="hidden" name="yaml_orig" value="{{.YAMLOrig}}"><input type="hidden" name="yaml_peer_orig" value="{{.PeerOrig}}">
+<div class="secs" id="sections-m">{{.Sections}}</div>
+<details class="rawall"><summary>The whole file as text (changing it here replaces the sections above)</summary>
+<textarea name="yaml" rows="28" class="yamlbox" spellcheck="false" aria-label="gateway.yml">{{.YAML}}</textarea></details>
 {{if .Paired}}<h3>gateway.yml for {{.PeerName}}</h3>
-<textarea name="yaml_peer" rows="28" class="yamlbox" spellcheck="false" aria-label="gateway.yml for {{.PeerName}}">{{.PeerYAML}}</textarea>{{end}}
+<div class="secs" id="sections-p">{{.PeerSections}}</div>
+<details class="rawall"><summary>The whole file for {{.PeerName}} as text</summary>
+<textarea name="yaml_peer" rows="28" class="yamlbox" spellcheck="false" aria-label="gateway.yml for {{.PeerName}}">{{.PeerYAML}}</textarea></details>{{end}}
 {{if .Checked}}{{if .Valid}}<p class="ok">Valid: the validator finds nothing wrong.</p>{{else}}<p class="bad">Not valid yet:</p><ul>{{range .Messages}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
-<p><button type="submit">Check</button> <button type="submit" formaction="/edit/save" class="p">Save</button> <a href="/import" class="mut">Back to the import</a> <a href="/" class="mut">Provisioning form</a></p>
+<p><button type="submit" id="edit-check">Check</button> <button type="submit" formaction="/edit/save" class="p" id="edit-save">Save</button> <a href="/import" class="mut">Back to the import</a> <a href="/" class="mut">Provisioning form</a></p>
 </form>
 {{end}}
 </section>
@@ -162,4 +205,16 @@ const editTmpl = `{{define "edit"}}{{template "head"}}
 const editCSS = `
 /* the whole-file editor (R-WEB-32) */
 .yamlbox { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 13px; }
+/* the section editors (R-WEB-36) */
+details.sec { border: 1px solid #8884; border-radius: 6px; margin: 8px 0; padding: 6px 10px; }
+details.secbad { border-color: #c33; }
+details.sec > summary { cursor: pointer; }
+.fld { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
+.fld > span { min-width: 11em; color: #888; }
+.fld input, .fld textarea { flex: 1; font-family: ui-monospace, monospace; font-size: 13px; }
+fieldset.sub { margin: 6px 0; border: 1px solid #8883; }
+.tbl table { border-collapse: collapse; width: 100%; }
+.tbl th, .tbl td { padding: 2px 4px; text-align: left; font-size: 13px; }
+.tbl td input[type=text] { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
+details.rawsec, details.rawall { margin-top: 8px; }
 `

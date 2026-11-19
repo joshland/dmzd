@@ -54,3 +54,7 @@ Q-WEB-2 is decided: **option C**. The \*sense administrators are the audience of
 ## The import page as steps (R-WEB-35, 1.40.37)
 
 The page is wide, with five steps in tabs across the top and Back/Next under each: **1 Export** (where to get the file, what stays in the browser), **2 Interfaces** (the brief of the export, with the static addresses, then this machine's interfaces (and the pair's) to choose from; one in the network of the old address is selected and said to be a match), **3 Addresses** (CARP and alias addresses and what each becomes, gateways), **4 DHCP and DNS** (pools, reservations, resolver), **5 Review** (the report by level, the file, and the hand-off to the editor). A step that still needs the admin is marked red, a done one green. The test `TestImport_RWEB30_DropdownsFillEveryDevice` drives the page in headless Chromium over every sample export, `TestImport_RWEB30_DropdownsWithAPeer` with a paired peer.
+
+## Section editors in the review page (R-WEB-36, 1.40.38)
+
+`/edit` shows one block per top-level section of the converted file (scalars as inputs, lists as one box per line, lists of flat mappings as tables with remove and add-row, nested mappings as fieldsets). Each block also has the section as text for what the fields do not reach, and the whole file as text still wins when it is changed. Validator messages appear under the section their key path names. Diff against the converted file and the round trip to the network-plan form are later slices.

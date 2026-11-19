@@ -19,7 +19,13 @@ import (
 // no request that carries a body, no request to another host, and no request at all that mentions the export; the server sees only GETs. Skipped
 // without chromium, node or a Go toolchain that can build for js/wasm.
 type importRes struct {
-	Edit                struct{ Path, YAML string }
+	Edit   struct{ Path, YAML string }
+	Editor struct {
+		Sections                                      []string
+		Fields, Tables, Raws                          int
+		HostnameAfter, HostnameField, WanBad, WanKept string
+		WanMsgs                                       []string
+	}
 	EditRequests        []struct{ Method, URL string }
 	Status, YAML, YAML2 string
 	Selects             int
@@ -186,6 +192,9 @@ func TestImport_RWEB16_BrowserEndToEnd(t *testing.T) {
 			posts++
 			continue
 		}
+		if s == "POST /edit/check" { // the harness's two checks in the editor (R-WEB-36)
+			continue
+		}
 		if !strings.HasPrefix(s, "GET ") {
 			t.Errorf("the server was sent %s", s)
 		}
@@ -272,5 +281,41 @@ func TestImportE2E_RWEB35_StepsShowTheExport(t *testing.T) {
 	}
 	if len(res.Errors) > 0 {
 		t.Errorf("console errors: %v", res.Errors)
+	}
+}
+
+// R-WEB-36: in the browser, over every sample export, the editor page has a block for every top-level section of the converted file (with fields, tables and the
+// text of the section), an edit in a field reaches the document on Check, and a wrong WAN address is reported under the wan section and marks it, with the admin's
+// text kept. No credential is posted: the only posts are the load, the two checks of this test.
+func TestImportE2E_RWEB36_SectionEditorsOverEverySample(t *testing.T) {
+	macs := map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}, "ens20": {"bc:24:11:00:00:20", "1"}}
+	for _, sample := range []string{"pair.xml", "pfsense.xml", "bgp.xml", "nat-routes.xml"} {
+		t.Run(sample, func(t *testing.T) {
+			res, seen, _ := runImportPage(t, sample, macs, false)
+			if res.Edit.Path != "/edit" {
+				t.Fatalf("not on the editor: %q", res.Edit.Path)
+			}
+			want := topKeys(t, res.Edit.YAML)
+			if strings.Join(res.Editor.Sections, ",") != strings.Join(want, ",") {
+				t.Errorf("sections = %v, want %v", res.Editor.Sections, want)
+			}
+			if res.Editor.Fields < 5 || res.Editor.Raws != len(want) {
+				t.Errorf("fields %d, section texts %d (want %d)", res.Editor.Fields, res.Editor.Raws, len(want))
+			}
+			if res.Editor.HostnameAfter != "hostname: edited-in-field" || res.Editor.HostnameField != "edited-in-field" {
+				t.Errorf("the host name edit: %q, field %q", res.Editor.HostnameAfter, res.Editor.HostnameField)
+			}
+			if len(res.Editor.WanMsgs) == 0 || !strings.Contains(res.Editor.WanMsgs[0], "wan") || !strings.Contains(res.Editor.WanBad, "secbad") || res.Editor.WanKept != "not-an-address" {
+				t.Errorf("the wan problem: msgs %v, class %q, kept %q", res.Editor.WanMsgs, res.Editor.WanBad, res.Editor.WanKept)
+			}
+			for _, s := range seen {
+				if !strings.HasPrefix(s, "GET ") && s != "POST /edit/load" && s != "POST /edit/check" {
+					t.Errorf("the server was sent %s", s)
+				}
+			}
+			if len(res.Errors) > 0 {
+				t.Errorf("console errors: %v", res.Errors)
+			}
+		})
 	}
 }
