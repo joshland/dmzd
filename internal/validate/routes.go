@@ -90,6 +90,17 @@ func routeWANNets(cfg dict) []netip.Prefix {
 			out = append(out, res.v.net)
 		}
 	}
+	// R-RT-6: the IPv6 side of the WAN: a static address's network and the 6in4 tunnel's /64.
+	if w6, ok := get(w, "ipv6").(dict); ok {
+		if res := parseIface6(get(w6, "address")); res.err == "" {
+			out = append(out, res.v.net)
+		}
+		if t, ok := get(w6, "tunnel").(dict); ok {
+			if res := parseIface6(get(t, "client_ipv6")); res.err == "" {
+				out = append(out, res.v.net)
+			}
+		}
+	}
 	return out
 }
 

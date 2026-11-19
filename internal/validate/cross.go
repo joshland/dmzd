@@ -429,6 +429,11 @@ func (r *run) checkFirewall() {
 						found = true
 					}
 				}
+				for _, n := range routeNets(r.cfg) { // R-RT-3: a network routed behind a LAN
+					if n.Addr().Is6() && n.Contains(to) {
+						found = true
+					}
+				}
 				if !found {
 					r.err(ip+".to", to.String()+" is not inside any LAN's ipv6.prefix")
 				}

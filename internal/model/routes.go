@@ -22,7 +22,7 @@ func resolveRoutes(cfg dict, lans []*Lan) []Route {
 		rt.Name = str(getd(r, "name", rt.To.String()))
 		rt.Zone = str(getd(r, "zone", ""))
 		for _, l := range lans {
-			if rt.Zone == "" && containsNet(l.Networks(), rt.Via) {
+			if rt.Zone == "" && (containsNet(l.Networks(), rt.Via) || l.IPv6 != nil && l.IPv6.Prefix.Contains(rt.Via)) { // R-RT-5: an IPv6 next hop is inside the zone's /64
 				rt.Zone = l.Zone
 			}
 		}
