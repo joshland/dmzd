@@ -1,0 +1,186 @@
+# Registry signature probe (limited, dispatch-only): how does the Forgejo registry at git.ashbyte.com accept a .pkg.tar.zst AND its .sig?
+# release.sh PUTs the .sig to the Arch URL like a package and gets "HTTP 400: not supported compression". This probe tries every plausible way in one
+# fast run and prints `VARIANT <name> <code> <body>` lines plus a `SUMMARY` table (docs/CI.md, "Registry signature probe").
+# Writes only: the scratch Arch group (input `repo`, default dmzd-sigprobe; dmzd, dmzd-testing and empty are refused), the generic package dmzd-sigprobe,
+# and a draft release/tag sigprobe-<run id>. All are deleted afterwards (best effort). Nothing is signed with a repository secret: the key is made in the job.
+# Needs the org secret DMZD_RELEASE_TOKEN. Runs on the `docker` runner label, never a rig runner.
+name: registry-sig-probe
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: "comma list of variants, or all (arch-pkg-only, arch-sig-after, arch-sig-named-path, arch-sig-octet, arch-multipart, generic, release-asset)"
+        default: all
+      repo:
+        description: "scratch Arch registry group (never dmzd or dmzd-testing)"
+        default: dmzd-sigprobe
+concurrency:
+  group: registry-sig-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    timeout-minutes: 10
+    env:
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+      IN_VARIANTS: ${{ inputs.variants }}
+      IN_REPO: ${{ inputs.repo }}
+      FORGEJO_URL: https://git.ashbyte.com
+    steps:
+      - name: prepare (refuse protected groups, tools, throwaway key, helpers)
+        run: |
+          set -eu
+          repo=${IN_REPO:-}
+          case "$repo" in
+            ""|dmzd|dmzd-testing) echo "refusing repo '$repo': use a scratch group such as dmzd-sigprobe" >&2; exit 1 ;;
+          esac
+          case "$repo" in *[!A-Za-z0-9._-]*) echo "refusing repo '$repo': odd characters" >&2; exit 1 ;; esac
+          [ -n "${DMZD_RELEASE_TOKEN:-}" ] || { echo "DMZD_RELEASE_TOKEN is not set" >&2; exit 1; }
+          pacman -Syu --noconfirm --needed curl gnupg zstd tar python >/dev/null
+          P=/tmp/probe; mkdir -p "$P/pkg"; chmod 700 "$P"; cd "$P"
+          printf 'header = "Authorization: token %s"\n' "$DMZD_RELEASE_TOKEN" > cfg; chmod 600 cfg
+          # a throwaway key in a temp GNUPGHOME: no passphrase, no repository secret
+          export GNUPGHOME=$P/gnupg; mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key 'dmzd-sigprobe <sigprobe@invalid>' rsa2048 sign never
+          cat > lib.sh <<'LIB'
+          P=/tmp/probe; cd "$P"
+          export GNUPGHOME=$P/gnupg
+          REPO=$IN_REPO
+          IN_VARIANTS=${IN_VARIANTS:-all}
+          OWNER=${GITHUB_REPOSITORY%%/*}
+          PKG=$FORGEJO_URL/api/packages/$OWNER
+          API=$FORGEJO_URL/api/v1/repos/$GITHUB_REPOSITORY
+          TS=$(cat "$P/ts")
+          RES=$P/results; STATE=$P/state
+          # rec NAME CODE BODYFILE: the one result line (body: first 120 chars, control characters and the token removed)
+          rec() {
+            b=$(head -c 400 "$3" 2>/dev/null | tr '\r\n\t' '   ' | tr -c '[:print:]' '?' | sed "s/$DMZD_RELEASE_TOKEN/****/g" | cut -c1-120)
+            echo "VARIANT $1 $2 $b" | tee -a "$RES"
+          }
+          # req NAME METHOD URL [curl args]: one curl, 20 s at most, never stops the script
+          req() {
+            n=$1; m=$2; u=$3; shift 3
+            c=$(curl -sS -m 20 -K "$P/cfg" -o "$P/body" -w '%{http_code}' -X "$m" "$@" "$u" 2>"$P/err") || { echo "curl failed" > "$P/body"; cat "$P/err" >> "$P/body"; c=000; }
+            rec "$n" "$c" "$P/body"; CODE=$c
+          }
+          # get NAME URL: GET and report code and size (the content goes to $P/got)
+          get() {
+            c=$(curl -sS -m 20 -L -K "$P/cfg" -o "$P/got" -w '%{http_code}' "$2" 2>/dev/null) || c=000
+            echo "VARIANT $1 $c size=$(wc -c < "$P/got" 2>/dev/null || echo 0)" | tee -a "$RES"; CODE=$c
+          }
+          # same NAME FILE: compares $P/got with FILE
+          same() {
+            a=$(sha256sum < "$2" | cut -d' ' -f1); b=$(sha256sum < "$P/got" | cut -d' ' -f1)
+            if [ "$a" = "$b" ]; then echo "VARIANT $1 same-sha256" | tee -a "$RES"; else echo "VARIANT $1 DIFFERENT-sha256" | tee -a "$RES"; fi
+          }
+          want() { case ",$IN_VARIANTS," in *,all,*|*,"$1",*) return 0 ;; esac; return 1; }
+          # mkpkg IDX: builds $P/pkg/<file> and <file>.sig; sets VER (pkgver-pkgrel), PVER (pkgver), FILE
+          mkpkg() {
+            PVER=$TS.$1; VER=$PVER-1; FILE=dmzd-sigprobe-$VER-x86_64.pkg.tar.zst
+            d=$P/build$1; rm -rf "$d"; mkdir -p "$d/usr/share/dmzd-sigprobe"; echo hello > "$d/usr/share/dmzd-sigprobe/hello"
+            {
+              echo "pkgname = dmzd-sigprobe"; echo "pkgbase = dmzd-sigprobe"; echo "pkgver = $VER"
+              echo "pkgdesc = registry signature probe (throwaway)"; echo "url = https://git.ashbyte.com/$GITHUB_REPOSITORY"
+              echo "builddate = $(date +%s)"; echo "packager = sigprobe <sigprobe@invalid>"; echo "size = 6"
+              echo "arch = x86_64"; echo "license = GPL-2.0-only"
+            } > "$d/.PKGINFO"
+            (cd "$d" && tar --zstd -cf "$P/pkg/$FILE" .PKGINFO usr)
+            gpg --batch --yes --detach-sign -o "$P/pkg/$FILE.sig" "$P/pkg/$FILE"
+            echo "arch $PVER" >> "$STATE"
+          }
+          LIB
+          date +%s > ts
+          : > results; : > state
+          echo "probe ready: repo=$repo variants=${IN_VARIANTS:-all} owner=${GITHUB_REPOSITORY%%/*}"
+      - name: variants (each independent; a failure never stops the others)
+        run: |
+          set +e
+          . /tmp/probe/lib.sh
+          URL=$PKG/arch/$REPO
+          GURL=$PKG/arch/$REPO/x86_64
+          if want arch-pkg-only; then
+            mkpkg 1
+            req arch-pkg-only PUT "$URL" --upload-file "$P/pkg/$FILE"
+            get arch-pkg-only/GET-sig "$GURL/$FILE.sig"
+            get arch-pkg-only/GET-db "$GURL/$REPO.db"
+            get arch-pkg-only/GET-db.tar.gz "$GURL/$REPO.db.tar.gz"
+            get arch-pkg-only/GET-pkg "$GURL/$FILE"
+          fi
+          if want arch-sig-after; then
+            mkpkg 2
+            req arch-sig-after/pkg PUT "$URL" --upload-file "$P/pkg/$FILE"
+            req arch-sig-after/sig PUT "$URL" --upload-file "$P/pkg/$FILE.sig"
+          fi
+          if want arch-sig-named-path; then
+            mkpkg 3
+            req arch-sig-named-path/pkg PUT "$URL" --upload-file "$P/pkg/$FILE"
+            req arch-sig-named-path/repo-path PUT "$URL/$FILE.sig" --upload-file "$P/pkg/$FILE.sig"
+            req arch-sig-named-path/arch-path PUT "$GURL/$FILE.sig" --upload-file "$P/pkg/$FILE.sig"
+          fi
+          if want arch-sig-octet; then
+            mkpkg 4
+            req arch-sig-octet/pkg PUT "$URL" --upload-file "$P/pkg/$FILE"
+            req arch-sig-octet/header PUT "$URL" -H 'Content-Type: application/octet-stream' --upload-file "$P/pkg/$FILE.sig"
+            req arch-sig-octet/data-binary PUT "$URL" -H 'Content-Type: application/octet-stream' --data-binary "@$P/pkg/$FILE.sig"
+            req arch-sig-octet/named-path-data-binary PUT "$URL/$FILE.sig" -H 'Content-Type: application/octet-stream' --data-binary "@$P/pkg/$FILE.sig"
+          fi
+          if want arch-multipart; then
+            # UNVERIFIED: the Forgejo docs show only a raw PUT of the package; nothing suggests a multipart endpoint. Tried anyway, one request each.
+            mkpkg 5
+            req "arch-multipart/UNVERIFIED-POST" POST "$URL" -F "file=@$P/pkg/$FILE" -F "signature=@$P/pkg/$FILE.sig"
+            req "arch-multipart/UNVERIFIED-PUT" PUT "$URL" -F "file=@$P/pkg/$FILE" -F "signature=@$P/pkg/$FILE.sig"
+          fi
+          if want generic; then
+            mkpkg 6
+            GV=$TS.g; echo "generic $GV" >> "$STATE"
+            for f in "$FILE" "$FILE.sig"; do
+              req "generic/PUT-$f" PUT "$PKG/generic/dmzd-sigprobe/$GV/$f" --upload-file "$P/pkg/$f"
+              get "generic/GET-$f" "$PKG/generic/dmzd-sigprobe/$GV/$f"
+              same "generic/SHA-$f" "$P/pkg/$f"
+            done
+          fi
+          if want release-asset; then
+            mkpkg 7
+            TAG=sigprobe-$GITHUB_RUN_ID
+            python3 -c 'import json,sys; print(json.dumps({"tag_name":sys.argv[1],"name":sys.argv[1],"body":"registry signature probe (draft, deleted by the job)","draft":True,"prerelease":True,"target_commitish":sys.argv[2]}))' "$TAG" "$GITHUB_SHA" > "$P/rel.json"
+            req release-asset/create-draft POST "$API/releases" -H 'Content-Type: application/json' --data-binary "@$P/rel.json"
+            RID=$(python3 -c 'import json; print(json.load(open("/tmp/probe/body"))["id"])' 2>/dev/null || true)
+            if [ -n "$RID" ] && [ "$CODE" = 201 ]; then
+              echo "release $RID $TAG" >> "$STATE"
+              for f in "$FILE" "$FILE.sig"; do
+                req "release-asset/POST-$f" POST "$API/releases/$RID/assets?name=$f" -F "attachment=@$P/pkg/$f"
+                aurl=$(python3 -c 'import json; print(json.load(open("/tmp/probe/body"))["browser_download_url"])' 2>/dev/null || true)
+                if [ -n "$aurl" ]; then
+                  get "release-asset/GET-$f" "$aurl"
+                  same "release-asset/SHA-$f" "$P/pkg/$f"
+                else echo "VARIANT release-asset/GET-$f skipped: no download url" | tee -a "$RES"; fi
+              done
+            else echo "VARIANT release-asset skipped: no draft was created" | tee -a "$RES"; fi
+          fi
+          true
+      - name: cleanup (best effort, each deletion on its own line)
+        if: always()
+        run: |
+          [ -f /tmp/probe/lib.sh ] || { echo "CLEANUP nothing: the job never got that far"; exit 0; }
+          set +e
+          . /tmp/probe/lib.sh
+          dele() {  # dele WHAT URL
+            c=$(curl -sS -m 20 -K "$P/cfg" -o "$P/body" -w '%{http_code}' -X DELETE "$2" 2>/dev/null) || c=000
+            echo "CLEANUP $1 $c"
+          }
+          while read -r kind a b; do
+            case "$kind" in
+              arch) dele "arch-package dmzd-sigprobe $a" "$PKG/arch/$REPO/dmzd-sigprobe/$a-1/x86_64" ;;
+              generic) dele "generic-package dmzd-sigprobe $a" "$PKG/generic/dmzd-sigprobe/$a" ;;
+              release) dele "draft-release $a" "$API/releases/$a"; dele "tag $b" "$API/tags/$b" ;;
+            esac
+          done < "$STATE"
+          true
+      - name: summary
+        if: always()
+        run: |
+          [ -f /tmp/probe/results ] || exit 0
+          echo "SUMMARY variant -> code"
+          awk '$1 == "VARIANT" { print "SUMMARY " $2 " -> " $3 }' /tmp/probe/results

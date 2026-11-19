@@ -46,6 +46,17 @@ tests fail the same way on a clean checkout, so `regress.sh python` skips exactl
 
 `vuln` is report-only because govulncheck reads its database from `vuln.go.dev`: a network failure there must not fail a build. Read its log; a finding is real.
 
+## Registry signature probe
+
+`.forgejo/workflows/registry-sig-probe.yml` is a dispatch-only, one-job probe (`docker` runner, 10 minutes, its own concurrency group) that learns how the Forgejo registry accepts a
+`.pkg.tar.zst` and its `.sig` (`release.sh` gets `HTTP 400: not supported compression` for the `.sig`). It builds a tiny valid package `dmzd-sigprobe` and signs it with a throwaway key made in the job
+(no repository secret signs anything), then tries the variants `arch-pkg-only` (does the server serve a `.sig` and `.db` itself), `arch-sig-after`, `arch-sig-named-path`, `arch-sig-octet`,
+`arch-multipart` (`UNVERIFIED`: no documented endpoint), `generic` and `release-asset`, and prints `VARIANT <name> <HTTP code> <body>` lines and a `SUMMARY variant -> code` table. Input `variants`
+(default `all`, a comma list) picks some; input `repo` (default `dmzd-sigprobe`) is the scratch Arch group and the job refuses `dmzd`, `dmzd-testing` and empty.
+
+It writes only to the scratch Arch group `dmzd-sigprobe`, the generic package `dmzd-sigprobe` and a draft release with the tag `sigprobe-<run id>`, and deletes all of them afterwards (`CLEANUP <what> <code>`
+lines, best effort). It never touches `dmzd` or `dmzd-testing`. Dispatch: `python3 -u tests/rig/ci_run.py dispatch registry-sig-probe.yml` (on request only).
+
 ## Not verified without a real Forgejo
 
 See the list at the end of [FORGEJO-SETUP.md](FORGEJO-SETUP.md): the `release` event delivery, the Arch registry's upload path and signing, the status-check names for branch protection, and the
