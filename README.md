@@ -8,6 +8,7 @@ One daemon. One file. One firewall, or two that take turns.</p>
 
 <p align="center">
   <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/QUICKSTART.md">Quickstart</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/INSTALL-ARCH.md">Installing on Arch</a> ·
   <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/INSTALL.md">Install</a> ·
   <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/HA-SETUP.md">HA setup</a> ·
   <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/examples/README.md">Examples</a> ·
@@ -107,7 +108,7 @@ If you are the one who gets the call when the network goes quiet, this was built
 
 dmzd is a firewall/router configuration daemon. Rules and conventions are in [CLAUDE.md](CLAUDE.md), the task order in [docs/PLAN.md](docs/PLAN.md), decisions in
 [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md). Builds, CI and releases: [docs/CI.md](docs/CI.md), [docs/RELEASING.md](docs/RELEASING.md), [docs/FORGEJO-SETUP.md](docs/FORGEJO-SETUP.md).
-Setting up a box and a pair: [docs/INSTALL.md](docs/INSTALL.md), [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md), [docs/HA-SETUP.md](docs/HA-SETUP.md), [docs/KEY-ROTATION.md](docs/KEY-ROTATION.md).
+Installing on Arch with signature checking: [docs/INSTALL-ARCH.md](docs/INSTALL-ARCH.md). Setting up a box and a pair: [docs/INSTALL.md](docs/INSTALL.md), [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md), [docs/HA-SETUP.md](docs/HA-SETUP.md), [docs/KEY-ROTATION.md](docs/KEY-ROTATION.md).
 
 ## Commands
 

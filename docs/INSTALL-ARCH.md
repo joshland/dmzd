@@ -1,0 +1,80 @@
+# Installing dmzd on Arch, with signature checking
+
+pacman checks a signature on every package and on the repository database. This page sets an Arch box up to accept dmzd packages with `SigLevel = Required`,
+which is the default. Background and the key model: [signing/README.md](signing/README.md). Setting up the firewall afterwards: [INSTALL.md](INSTALL.md).
+
+Verified 2026-11-19 against the live testing channel (a download with the shipped keys, `SigLevel = Required DatabaseRequired`: database and package accepted).
+
+## What signs what
+
+| File | Signed by | Where the signature comes from |
+|---|---|---|
+| packages and `*.db` in the **Arch registry** | Forgejo's repository key `22D333108EE6BE1EA7A4A4214480564A7CB251A9` | Forgejo creates it; the `.sig` is served next to the file. You cannot upload your own `.sig` there (HTTP 400) |
+| files on a **release page** (`/releases/download/...`) | nobody, until the owner signs the draft | `SHA256SUMS.asc`, made on the owner's laptop with the release key ([the flow below](#signing-a-release-owner)) |
+
+`pacman -U <url>` fetches `<url>.sig` too. A release-page URL has no `.sig`, so it returns 404. Install from the registry (below), or download from the release
+page and verify `SHA256SUMS.asc` first.
+
+## 1. Trust Forgejo's key (once per machine)
+
+The first install cannot use `dmzd-keyring`: that package is signed by this same key. Add the key by hand, once:
+
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
+    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
+    sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
+
+Do not answer `y` to "Import PGP key ...?" instead: pacman looks the key up on keyservers, which do not have it (`could not be looked up remotely`).
+
+## 2. Add the repository
+
+Append to `/etc/pacman.conf` (testing channel today; the stable group is empty until a stable release is uploaded):
+
+    [dmzd-testing]
+    Server = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64
+
+Keep the default `SigLevel` (do not add `Optional` or `TrustAll`). Then:
+
+    sudo pacman -Sy dmzd dmzd-keyring          # add dmzd-webbs, dmzd-tools, dmzd-features as needed
+
+`dmzd-keyring` carries our master key and the certified registry and CI keys. Its install script runs `pacman-key --populate dmzd`, after which the manual
+`--lsign-key` of step 1 is no longer how trust works: the master's certificate is.
+
+## 3. Install one package by URL
+
+    sudo pacman -U https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64/dmzd-webbs-1.40.43-0.633-x86_64.pkg.tar.zst
+
+Works once step 1 is done (pacman downloads the package and its `.sig`).
+
+## Check a signature by hand
+
+    B=https://git.ashbyte.com/api/packages/Firewallers/arch
+    export GNUPGHOME=$(mktemp -d)
+    curl -fsSO $B/repository.key && gpg --import repository.key
+    curl -fsSO $B/dmzd-testing/x86_64/dmzd-keyring-20261119-1-any.pkg.tar.zst{,.sig}
+    gpg --verify dmzd-keyring-20261119-1-any.pkg.tar.zst.sig dmzd-keyring-20261119-1-any.pkg.tar.zst
+    gpg --list-packets dmzd-keyring-20261119-1-any.pkg.tar.zst.sig
+
+"Good signature" with the warning "not certified" is expected in a bare keyring.
+
+## Signing a release (owner)
+
+Stable trust does not rest on Forgejo. The owner signs the draft's `SHA256SUMS` with the release key, and `publish.yml` refuses a release without it.
+
+1. A tag builds a draft release with the packages and `SHA256SUMS`. Wait until the run is green.
+2. On the laptop that holds the release subkey:
+
+       export DMZD_RELEASE_FPR=<master fingerprint>       # E9FF47BC0B1C2A699DC179B866880E418BC31AE3
+       export DMZD_SIGN_KEY=<release subkey fingerprint>  # in fingerprints.txt from the key ceremony
+       export DMZD_RELEASE_TOKEN=<Forgejo token, write:repository>
+       packaging/ci/sign-release.sh vX.Y.Z
+
+   It downloads the draft, checks every file against `SHA256SUMS`, lists what it will sign and asks. Then it writes a `.sig` per package, rewrites
+   `SHA256SUMS` over everything, signs it (`SHA256SUMS.asc`), runs the same check as CI and attaches the results to the draft.
+3. Review the draft, press Publish.
+
+A user verifies a downloaded release:
+
+    gpg --import packaging/keys/dmzd-keyring.asc          # compare the master fingerprint with the one you published
+    gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c SHA256SUMS
+
+Gap: `sign-release.sh` accepts tags `vX.Y.Z` only, so a `webbs-vX.Y.Z` draft cannot be signed with it yet.
