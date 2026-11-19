@@ -139,3 +139,39 @@ func TestHAZones_RHA19_ConntrackdIgnoresEveryZonesLocalAddresses(t *testing.T) {
 		}
 	}
 }
+
+// R-HA-19 (Q-HA-30, step two): DHCP, DNS and the time service serve a zone after the first under HA. Kea's HA is per server, not per zone, so one
+// hot-standby relationship covers every served subnet; dnsdist and chrony bind a wildcard and admit by network, so the VIPs need no listener of their own.
+func TestHAZones_RHA19_DHCPDNSAndTimeServeEveryZone(t *testing.T) {
+	p := hazPlan(t, "      lan5: [10.11.0.254/24, 10.11.0.253/24]\n", "")
+	get := func(path string) string {
+		f := p.File(path)
+		if f == nil {
+			t.Fatalf("no %s", path)
+		}
+		return f.Content
+	}
+	kea, nft, dns, chrony := get("/etc/kea/kea-dhcp4.conf"), get("/etc/dmz/nftables.nft"), get("/etc/dnsdist.conf"), get("/etc/chrony.conf")
+	zones := get("/etc/dmz/dns-overrides.lua")
+	tests := []struct {
+		name, got, want string
+		count           int
+	}{
+		{"kea binds the second zone's interface", kea, `"lan5"`, 1},
+		{"kea has the second zone's subnet", kea, `"subnet": "10.11.0.0/24"`, 1},
+		{"kea has one HA relationship for all subnets", kea, `"this-server-name"`, 1},
+		{"time is offered at the zone's VIP", kea, `"ntp-servers",` + "\n            \"data\": \"10.11.0.254\"", 1},
+		{"dhcp is admitted on the second zone", nft, `iifname "lan5" udp dport 67 accept`, 1},
+		{"dns is admitted on the second zone", nft, `iifname "lan5" meta l4proto { tcp, udp } th dport 53 accept`, 1},
+		{"ntp is admitted on the second zone", nft, `iifname "lan5" udp dport 123 accept`, 1},
+		{"dnsdist answers the second zone's network", zones, `10.11.0.0/24`, -1},
+		{"chrony serves the second zone's network", chrony, "allow 10.11.0.0/24\n", 1},
+		{"dnsdist listens on the wildcard, so a VIP needs no listener", dns, `addLocal("0.0.0.0:53")`, 1},
+	}
+	for _, tc := range tests {
+		n := strings.Count(tc.got, tc.want)
+		if (tc.count < 0 && n == 0) || (tc.count >= 0 && n != tc.count) {
+			t.Errorf("%s: %q found %d times, want %d:\n%s", tc.name, tc.want, n, tc.count, tc.got)
+		}
+	}
+}
