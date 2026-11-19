@@ -452,6 +452,13 @@ func lanOf(m *model.Model, ip netip.Addr, six bool) []string {
 		if six {
 			if l.IPv6 != nil && l.IPv6.Prefix.Contains(ip) {
 				hit = append(hit, l.Name)
+				continue
+			}
+			for _, r := range m.Routes { // R-RT-3: a host in a network routed behind the zone belongs to the zone
+				if r.Zone == l.Zone && r.To.Addr().Is6() && r.To.Contains(ip) {
+					hit = append(hit, l.Name)
+					break
+				}
 			}
 			continue
 		}
@@ -580,7 +587,13 @@ func buildFirewall(m *model.Model) string {
 	if ipv6 {
 		for _, l := range m.Lans {
 			if l.IPv6 != nil {
-				asp.add(fmt.Sprintf(`iifname "%s" ip6 saddr != { %s, fe80::/10, ::/128 } counter drop`, l.Name, l.IPv6.Prefix), "spoofed IPv6 source on "+l.Name)
+				srcs := l.IPv6.Prefix.String()
+				for _, r := range m.Routes { // R-RT-7: an IPv6 network routed behind this LAN is a legal source on it
+					if r.Zone == l.Zone && r.To.Addr().Is6() {
+						srcs += ", " + r.To.String()
+					}
+				}
+				asp.add(fmt.Sprintf(`iifname "%s" ip6 saddr != { %s, fe80::/10, ::/128 } counter drop`, l.Name, srcs), "spoofed IPv6 source on "+l.Name)
 			}
 		}
 		asp.add("ip6 saddr { fe80::/10, ::/128 } accept", "link-local and DAD sources")
