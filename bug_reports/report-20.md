@@ -22,6 +22,11 @@ Recognise the tunnel and migrate it as far as the export allows; strip the passw
 3. Take the password outside the converted file: a password field on the page whose value is not placed in `gateway.yml` or the report, and is written only to `/etc/dmz/he/update.secret` (mode 0600, R-SEC-41) as part of the takeover (R-WEB-33), or else an explicit step in the takeover that tells the admin to do it. Which of the two is a decision (Q-WEB-n) for the owner: the password is a secret that would pass through the webbs server.
 4. A fixture with a gif (synthetic, documentation addresses) and tests for R-MIG-7: mapped on a static WAN (no `update`), mapped on a DHCP WAN with the id and login read, unmapped when not on the WAN or lacking an address.
 
+## Routed prefixes (owner, 2026-11-18)
+
+A /48 tunnel allows /64 routing, and the /64 may already be on the LAN. What the code does today (checked 2026-11-18): the LAN /64 of the export (`2001:db8:e85f:100::1/64`) is written as `lan.ipv6.prefix` and `address` (`convert.go:367`, global /64 only; another length is "not migrated"), and dmzd routes LAN prefixes without NAT66 (R-V6-7), so it routes if the broker routes the prefix to the tunnel. The `tunnel.routed:` list is *not built* (spec ipv6.md, validation.md:815), so it cannot be declared. The export holds no record of the routed prefixes (only the broker does).
+Expected: Review states which LAN /64 depends on a routed prefix at the broker, flags a LAN /64 outside the tunnel's /48 or /64 neighbourhood that cannot be told apart (say "verify at tunnelbroker.net"), never writes a `routed:` key, and maps router advertisements from the export where the mapping is exact (R-MIG-4), else lists them as not migrated (`ipv6.ra` stays off with the reason, not silently). Whether `routed:` should be built is a decision, not part of this fix.
+
 ## Reproduction
 
 Import an OPNsense export that has a HE gif tunnel and a DHCP WAN; read steps 2, 3 and Review.
