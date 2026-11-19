@@ -109,6 +109,9 @@ func (c *conv) ha(wan *iface, lans []*iface) pyyaml.Map {
 	c.rep.add(Mapped, "ha", "%d CARP address(es) as the shared addresses of a static-VIP pair, role %s, VRID %d", len(wanV)+len(lanV), role, vrid)
 	c.rep.add(Review, "ha", "the HA link is a placeholder: dmzd's pair needs a dedicated cable (`ha.interface`, default 192.168.255.0/30); OPNsense's pfsync rides the %q interface", c.root.Str("hasync/pfsyncinterface"))
 	c.rep.add(Review, "ha", "the VRRP password is not copied (R-MIG-2): put one at `/etc/dmz/ha/vrrp.secret` (at most 8 characters, the same on both nodes)")
+	if c.opt.ImportSecrets {
+		c.rep.add(Review, "ha secret", "`--import-secrets` does not import the CARP password or the HA sync password: dmzd's VRRP password is at most 8 characters and its sync key an HMAC key, neither has the meaning of the export's value (R-MIG-4); set them with `dmzctl secret set /etc/dmz/ha/vrrp.secret` and `dmzctl secret generate`")
+	}
 	if len(wanV) > 0 && wan.addr.IsValid() {
 		c.rep.add(Review, "ha", "this node's own WAN address is %s; the peer's own addresses are not in this export: write its file (`node-b.yml`) from its own export or by hand", wan.addr)
 	}
