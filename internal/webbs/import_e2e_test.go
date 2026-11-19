@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -26,7 +27,13 @@ type importRes struct {
 		HostnameAfter, HostnameField, WanBad, WanKept string
 		WanMsgs                                       []string
 	}
-	EditRequests        []struct{ Method, URL string }
+	EditRequests []struct{ Method, URL string }
+	Leave        struct {
+		Selects        int
+		Pre, YAML      string
+		Review         string
+		Unset, Visible []string
+	}
 	Status, YAML, YAML2 string
 	Selects             int
 	Options             []string
@@ -52,6 +59,9 @@ type importRes struct {
 	FatalState string
 	Events     []string
 }
+
+// importMode is passed to the browser script: "leave" chooses the interfaces and leaves step 2 (R-WEB-38).
+var importMode string
 
 func runImportPage(t *testing.T, sample string, sysnics map[string][2]string, paired bool) (res importRes, seen []string, base *url.URL) {
 	t.Helper()
@@ -139,7 +149,11 @@ func runImportPage(t *testing.T, sample string, sysnics map[string][2]string, pa
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(node, "e2e/import.mjs", chromium, srv.URL, f.ck.Name, f.ck.Value, export).Output()
+	args := []string{"e2e/import.mjs", chromium, srv.URL, f.ck.Name, f.ck.Value, export}
+	if importMode != "" {
+		args = append(args, importMode)
+	}
+	out, err := exec.Command(node, args...).Output()
 	if err != nil {
 		t.Fatalf("browser script: %v", err)
 	}
@@ -312,6 +326,72 @@ func TestImportE2E_RWEB36_SectionEditorsOverEverySample(t *testing.T) {
 				if !strings.HasPrefix(s, "GET ") && s != "POST /edit/load" && s != "POST /edit/check" {
 					t.Errorf("the server was sent %s", s)
 				}
+			}
+			if len(res.Errors) > 0 {
+				t.Errorf("console errors: %v", res.Errors)
+			}
+		})
+	}
+}
+
+// R-WEB-37: step 2 shows the HE tunnel as the tunnel it is, and step 3 lists the tunnel with its endpoints and broker account, the gateways (a dynamic one says
+// so), every static route with its fate, and the BGP neighbors, all from the migrator's own rows.
+func TestImportE2E_RWEB37_StepsListRoutesGatewaysTunnelAndBGP(t *testing.T) {
+	two := map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}}
+	res, _, _ := runImportPage(t, "he-tunnel.xml", two, false)
+	for _, c := range []struct{ pane, text, want string }{
+		{"brief", res.Panes.Brief, "HE tunnel: becomes wan.ipv6"}, {"brief", res.Panes.Brief, "2001:db8:1234:567::2/64"}, {"brief", res.Panes.Brief, "192.0.2.10"},
+		{"addrs", res.Panes.Addrs, "2001:db8:1234:567::1"}, {"addrs", res.Panes.Addrs, "tunnel 123456, login he-user-example"}, {"addrs", res.Panes.Addrs, "HE_TUNNELV6"},
+		{"addrs", res.Panes.Addrs, "dynamic (DHCP / tunnel)"}, {"addrs", res.Panes.Addrs, "10.88.0.0/16"}, {"addrs", res.Panes.Addrs, "CORE_GW"},
+		{"addrs", res.Panes.Addrs, "routes:"}, {"addrs", res.Panes.Addrs, "over the tunnel"}, {"addrs", res.Panes.Addrs, "left out"}, {"addrs", res.Panes.Addrs, "not migrated"},
+		{"addrs", res.Panes.Addrs, "update.secret"},
+	} {
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("the %s pane lacks %q:\n%s", c.pane, c.want, c.text)
+		}
+	}
+	if strings.Contains(res.Panes.Brief, "not-a-real-secret") || strings.Contains(res.Panes.Addrs, "not-a-real-secret") {
+		t.Error("the password is on the page")
+	}
+	bgp, _, _ := runImportPage(t, "bgp.xml", two, false)
+	if !strings.Contains(bgp.Panes.Addrs, "BGP") || !strings.Contains(bgp.Panes.Addrs, "neighbor") {
+		t.Errorf("the BGP neighbors are not on step 3:\n%s", bgp.Panes.Addrs)
+	}
+	if len(res.Errors) > 0 || len(bgp.Errors) > 0 {
+		t.Errorf("console errors: %v %v", res.Errors, bgp.Errors)
+	}
+}
+
+// R-WEB-38: over every sample, the interfaces chosen in step 2 are applied to the converted file when the admin leaves the step: no placeholder is left for a
+// device that was chosen, and the review step has no CLI hint (`--mac`) where the page has the list.
+func TestImportE2E_RWEB38_ChoicesAreAppliedOnLeavingStep2(t *testing.T) {
+	importMode = "leave"
+	defer func() { importMode = "" }()
+	two := map[string][2]string{"ens18": {"bc:24:11:00:00:18", "1"}, "ens19": {"bc:24:11:00:00:19", "1"}, "ens20": {"bc:24:11:00:00:20", "1"}}
+	for _, sample := range []string{"pair.xml", "pfsense.xml", "bgp.xml", "nat-routes.xml", "he-tunnel.xml"} {
+		t.Run(sample, func(t *testing.T) {
+			res, _, _ := runImportPage(t, sample, two, false)
+			l := res.Leave
+			if l.Selects == 0 {
+				t.Fatal("no interface choices: this export needs a MAC")
+			}
+			if len(l.Visible) != 1 || l.Visible[0] != "3" {
+				t.Errorf("visible panes after Next = %v", l.Visible)
+			}
+			if l.YAML == l.Pre {
+				t.Error("the file did not change when the step was left")
+			}
+			unset := map[string]bool{}
+			for _, u := range l.Unset {
+				unset[u] = true
+			}
+			for _, m := range regexp.MustCompile(`FILL-IN-MAC-OF-([A-Za-z0-9_.-]+)`).FindAllStringSubmatch(l.YAML, -1) {
+				if !unset[m[1]] {
+					t.Errorf("FILL-IN-MAC-OF-%s is left although it was chosen", m[1])
+				}
+			}
+			if strings.Contains(l.Review, "--mac") {
+				t.Errorf("the review step has the CLI hint:\n%s", l.Review)
 			}
 			if len(res.Errors) > 0 {
 				t.Errorf("console errors: %v", res.Errors)

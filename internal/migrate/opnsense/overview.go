@@ -22,7 +22,33 @@ type Overview struct {
 	Rules      int
 	BGP        bool
 	HA         bool
+	// StaticRoutes are the static routes of the export with what became of each (R-WEB-37), in the migrator's own terms: the rows of the report.
+	StaticRoutes []OvRoute
+	// Tunnels are the gif (6in4) tunnels and what became of them; BGPNeighbors the neighbors of the export with their report lines.
+	Tunnels      []OvTunnel
+	BGPNeighbors []OvRow
 }
+
+// OvRoute is one static route. Fate is "mapped", "not migrated" or "disabled"; Why is the report's reason. Gateway is the name as written, Via its address
+// (empty for a dynamic gateway), Iface the interface the gateway sits on.
+type OvRoute struct {
+	Network, Gateway, Via, Iface, Descr string
+	Enabled                             bool
+	Fate, Why                           string
+}
+
+// OvTunnel is one gif tunnel: Key and Dev the interface that carries it, the endpoints, the gateway that belongs to it, and whether it became `wan.ipv6.tunnel`
+// (Mapped) or why not (Why). TunnelID and Username are the broker account read from the export's dynamic DNS list (never the password), zero when not read.
+type OvTunnel struct {
+	Key, Dev, Descr, ServerV4, ClientV6, ServerV6, Gateway string
+	Mapped                                                 bool
+	Why                                                    string
+	TunnelID                                               int
+	Username                                               string
+}
+
+// OvRow is a report line, for a part of the overview that has no table of its own.
+type OvRow struct{ Level, Text string }
 
 // OvInterface is one interface of the export. Role is "wan", "lan" (written as a zone), or "other" (a tunnel, an interface without a static IPv4 address).
 type OvInterface struct {
@@ -42,7 +68,12 @@ type OvVIP struct {
 }
 
 // OvGateway is one gateway of the export.
-type OvGateway struct{ Name, Addr, Iface string }
+// Dynamic is a gateway without an address (DHCP or a tunnel: the address is learned); Uses says what dmzd does with it.
+type OvGateway struct {
+	Name, Addr, Iface string
+	Dynamic           bool
+	Uses              string
+}
 
 // OvDNS is the resolver.
 type OvDNS struct {
@@ -59,6 +90,8 @@ func overviewOf(c *conv) Overview {
 		switch {
 		case i.key == "wan":
 			oi.Role = "wan"
+		case c.isGifDev(i.dev):
+			oi.Role = "tunnel"
 		case i.addr.IsValid() && !tunnelDev(i.dev):
 			oi.Role = "lan"
 		default:
@@ -99,7 +132,46 @@ func overviewOf(c *conv) Overview {
 		if name == "" {
 			name = g.Str("gateway")
 		}
-		o.Gateways = append(o.Gateways, OvGateway{Name: name, Addr: g.Str("gateway"), Iface: g.Str("interface")})
+		og := OvGateway{Name: name, Addr: g.Str("gateway"), Iface: g.Str("interface")}
+		if _, err := netip.ParseAddr(og.Addr); err != nil {
+			og.Addr, og.Dynamic = "", true
+		}
+		var uses []string
+		if !og.Dynamic && og.Addr == c.wanGW {
+			uses = append(uses, "the WAN's default gateway (wan.gateway)")
+		}
+		for _, t := range c.tunnels {
+			if t.Key != "" && og.Iface == t.Key {
+				uses = append(uses, "belongs to the HE tunnel: dmzd routes the tunnel itself, this gateway is not written")
+			}
+		}
+		n := 0
+		for _, rr := range c.routeRows {
+			if rr.Gateway == name && name != "" {
+				n++
+			}
+		}
+		if n > 0 {
+			uses = append(uses, fmt.Sprintf("named by %d static route(s)", n))
+		}
+		og.Uses = strings.Join(uses, "; ")
+		o.Gateways = append(o.Gateways, og)
+	}
+	o.StaticRoutes = append(o.StaticRoutes, c.routeRows...)
+	o.Tunnels = c.tunnels
+	// routes of the OPNsense Routes plugin are counted and listed, and not read by the migrator
+	for _, n := range r.At("OPNsense/Routes").Children("route") {
+		row := c.routeRow(n)
+		row.Fate, row.Why = "not migrated", "the OPNsense Routes plugin section is not read: add the route to `routes:` by hand"
+		if !row.Enabled {
+			row.Fate = "disabled"
+		}
+		o.StaticRoutes = append(o.StaticRoutes, row)
+	}
+	for _, it := range c.rep.Items {
+		if it.Area == "bgp neighbor" {
+			o.BGPNeighbors = append(o.BGPNeighbors, OvRow{Level: string(it.Level), Text: it.Text})
+		}
 	}
 	o.Routes = len(r.At("staticroutes").Children("route")) + len(r.At("OPNsense/Routes").Children("route"))
 	for _, p := range []string{"filter", "OPNsense/Firewall/Filter/rules"} {
@@ -107,6 +179,16 @@ func overviewOf(c *conv) Overview {
 	}
 	o.BGP = r.At("OPNsense/quagga") != nil && strings.Contains(strings.ToLower(r.Str("OPNsense/quagga/bgp/enabled")), "1")
 	return o
+}
+
+// isGifDev is whether the device is the interface of a configured gif tunnel.
+func (c *conv) isGifDev(dev string) bool {
+	for _, t := range c.tunnels {
+		if dev != "" && t.Dev == dev {
+			return true
+		}
+	}
+	return false
 }
 
 func atoiOr(s string, d int) int {

@@ -1,6 +1,6 @@
 # report-20: the HE tunnel is mapped with placeholders; the tunnel id and login are not read from the export, and the page cannot take the password
 
-- **Status:** open
+- **Status:** partly fixed in 1.40.39 (rig proof n/a); the password entry and `routed:` remain open
 - **Found:** 2026-11-18, owner, webbs importer, same export as report-19 (a `gif0` interface `opt1` "HE", gateway `HE_TUNNELV6`, an HE update password configured)
 - **Area:** migrator (`internal/migrate/opnsense/convert.go` `tunnel`), webbs import page
 - **Requirements:** R-MIG-7 (gif to HE tunnel; marked "built, gap; no test"), R-MIG-2 (no secret copied), R-HE-6 (a DHCP WAN needs the broker told), R-SEC-41 (`update.secret` in `/etc/dmz/he/`), R-VAL-108/109. A new R-WEB id for the page part.
@@ -37,7 +37,7 @@ Import an OPNsense export that has a HE gif tunnel and a DHCP WAN; read steps 2,
 
 ## Fix and test
 
-Not started. Waits for the structured-editor slice (same files) and, for point 3, an owner decision. The location of the id and login in the owner's export has to be read from the file itself (it is not in `samples/`); a redacted copy of that section (no password) would settle it.
+Fixed in 1.40.39 for points 1, 2 and 4 and the routed-prefix part (R-MIG-7, R-MIG-12, R-WEB-37): the tunnel id and login are read from the dynamic DNS accounts (OPNsense plugin list, service he-net-tunnel, tunnel id in hostnames; legacy list dyndnses, type he-net-tunnelbroker, id in host; confirmed on the owner's export), written to `update:`, never the password; the tunnel is shown in steps 2 and 3; the Review has a verify-at-tunnelbroker.net line per LAN /64 and a second one outside the tunnel's /48; router advertisements map only for ramode unmanaged (ra true) and disabled or absent (ra false), other modes are listed as not migrated. Tests: TestConvert_RMIG7_* (fixture testdata/he-tunnel.xml), TestConvert_RMIG2_TunnelPasswordIsInNoOutput, TestConvert_RMIG12_*. **Remains open:** point 3, the password entry (owner decision pending; Review points at /etc/dmz/he/update.secret), and the `tunnel.routed:` key (not built, never written). The location of the id and login in the owner's export has to be read from the file itself (it is not in `samples/`); a redacted copy of that section (no password) would settle it.
 
 ## Related decisions
 

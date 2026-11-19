@@ -19,7 +19,7 @@ func dmzMigrate(_ js.Value, args []js.Value) any {
 	if len(args) < 1 {
 		return map[string]any{"error": "dmzMigrate wants the config.xml text"}
 	}
-	opt := opnsense.Options{MACs: map[string]string{}, Source: "config.xml"}
+	opt := opnsense.Options{MACs: map[string]string{}, Source: "config.xml", Page: true}
 	if len(args) > 1 && args[1].Type() == js.TypeObject {
 		keys := js.Global().Get("Object").Call("keys", args[1])
 		for i := 0; i < keys.Length(); i++ {

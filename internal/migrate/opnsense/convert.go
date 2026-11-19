@@ -27,6 +27,8 @@ type Options struct {
 	Node string
 	// Source names the input in the report.
 	Source string
+	// Page is set by the import page (R-WEB-38): the report then points at the page's interface step, not at the CLI's --mac.
+	Page bool
 }
 
 // Result is the migration.
@@ -65,6 +67,10 @@ type conv struct {
 	zones    []zoneNet      // the LAN zones written, for the route checks (routes.go)
 	// routeNets are the destinations of the routes written (R-MIG-10): a port forward may target one (R-MIG-6).
 	routeNets []netip.Prefix
+	// what the overview shows beside the file (R-WEB-37): the static routes with their fate, the HE tunnels, and the WAN's IPv4 gateway
+	routeRows []OvRoute
+	tunnels   []OvTunnel
+	wanGW     string
 }
 
 type vlan struct {
@@ -101,7 +107,11 @@ func (c *conv) macFor(dev string) string {
 	if m := c.opt.MACs[dev]; m != "" {
 		return strings.ToLower(m)
 	}
-	c.rep.add(Review, "mac", "no MAC for %s: written as `%s`; give `--mac %s=aa:bb:cc:dd:ee:ff` or edit the file (R-MIG-3)", dev, MACPlaceholder(dev), dev)
+	if c.opt.Page {
+		c.rep.add(Review, "mac", "no MAC for %s: written as `%s`; choose its interface in step 2 (Interfaces) of this page, or edit the file (R-MIG-3)", dev, MACPlaceholder(dev))
+	} else {
+		c.rep.add(Review, "mac", "no MAC for %s: written as `%s`; give `--mac %s=aa:bb:cc:dd:ee:ff` or edit the file (R-MIG-3)", dev, MACPlaceholder(dev), dev)
+	}
 	return MACPlaceholder(dev)
 }
 
@@ -295,6 +305,7 @@ func (c *conv) wan() (pyyaml.Map, *iface) {
 		m = append(m, pyyaml.KV{K: "address", V: w.addr.String()})
 		if gw := c.gatewayOf(w); gw != "" {
 			m = append(m, pyyaml.KV{K: "gateway", V: gw})
+			c.wanGW = gw
 			c.rep.add(Mapped, "wan", "`%s` static %s via %s", w.dev, w.addr, gw)
 		} else {
 			c.rep.add(Review, "wan", "static WAN address %s but no IPv4 gateway found in the export: set `wan.gateway`", w.addr)
@@ -365,12 +376,31 @@ func (c *conv) lan(i *iface, first bool) pyyaml.Map {
 	}
 	m = append(m, pyyaml.KV{K: "dns", V: pyyaml.M("enabled", c.dnsEnabled())})
 	if pfx := ipv6Prefix(i); pfx.IsValid() {
-		m = append(m, pyyaml.KV{K: "ipv6", V: pyyaml.M("prefix", strings.ToLower(pfx.String()), "address", strings.ToLower(i.v6.String()))})
-		c.rep.add(Review, "lan "+i.key, "static IPv6 %s: written as the zone's prefix; router advertisements are not enabled (set `ipv6.ra`) and IPv6 pinholes are not migrated", i.v6)
+		ra := c.routerAdvert(i)
+		m = append(m, pyyaml.KV{K: "ipv6", V: pyyaml.M("prefix", strings.ToLower(pfx.String()), "address", strings.ToLower(i.v6.String()), "ra", ra)})
+		c.rep.add(Review, "lan "+i.key, "static IPv6 %s: written as the zone's prefix; IPv6 pinholes (firewall rules for IPv6) are not migrated", i.v6)
 	} else if i.v6.IsValid() {
 		c.rep.add(Unmapped, "lan "+i.key, "IPv6 address %s is not a /64 global prefix: not migrated", i.v6)
 	}
 	return m
+}
+
+// routerAdvert is `ipv6.ra` for a LAN zone with a /64 (R-MIG-12, R-MIG-4): OPNsense and pfSense keep the router-advertisement mode of an interface in
+// dhcpdv6/<key>/ramode. Off ("disabled", or no entry) and "unmanaged" (SLAAC, no flags) have an exact meaning in dmzd; "managed", "assist" and
+// "stateless_dhcp" set the managed/other flags or serve DHCPv6, which dmzd has not (R-V6-1): not migrated, `ra` stays off, and the report says so.
+func (c *conv) routerAdvert(i *iface) bool {
+	area := "lan " + i.key + " ra"
+	switch mode := c.root.Str("dhcpdv6/" + i.key + "/ramode"); mode {
+	case "", "disabled":
+		c.rep.add(Mapped, area, "no router advertisements in the export: `ipv6.ra: false`")
+		return false
+	case "unmanaged":
+		c.rep.add(Mapped, area, "router advertisements in mode unmanaged (SLAAC, no flags): `ipv6.ra: true`; dmzd also advertises this node as resolver (`ipv6.dns: auto`), set `ipv6.dns: false` for none")
+		return true
+	default:
+		c.rep.add(Unmapped, area, "router advertisement mode `%s` sets the managed or other-configuration flags or serves DHCPv6, which dmzd does not (R-V6-1): not migrated, `ipv6.ra` is written false; set it if SLAAC clients should get a prefix", mode)
+		return false
+	}
 }
 
 // ipv6Prefix is the /64 global prefix a LAN zone is written with, invalid when the interface has none that dmzd maps.
@@ -489,33 +519,140 @@ func reservation(host, mac, ip string) pyyaml.Map {
 	return append(m, pyyaml.KV{K: "mac", V: strings.ToLower(mac)}, pyyaml.KV{K: "ip", V: ip})
 }
 
-// tunnel maps a gif interface (the Hurricane Electric 6in4 tunnel) onto wan.ipv6 (R-MIG-7). The broker password is not in the export's gif and is never copied.
+// tunnel maps a gif interface (the Hurricane Electric 6in4 tunnel) onto wan.ipv6 (R-MIG-7). The broker's tunnel id and login are read from the dynamic DNS
+// account of the export (R-MIG-12); the password is never read, never copied (R-MIG-2). Every gif is recorded for the overview with what became of it.
 func (c *conv) tunnel(wan *pyyaml.Map, w *iface, lans []pyyaml.Map, lanIfs []*iface) {
+	done := false
 	for _, g := range c.root.At("gifs").Children("gif") {
 		if len(g.Kids) == 0 {
 			continue // the export keeps an empty element where none is configured
 		}
-		if g.Str("if") != "wan" && g.Str("if") != w.key {
-			c.rep.add(Unmapped, "gif "+g.Str("gifif"), "tunnel is not on the WAN: not migrated")
+		cl, sv, bits, srv := g.Str("tunnel-local-addr"), g.Str("tunnel-remote-addr"), g.Str("tunnel-remote-net"), g.Str("remote-addr")
+		ot := OvTunnel{Dev: g.Str("gifif"), Descr: g.Str("descr"), ServerV4: srv, ClientV6: strings.ToLower(cl), ServerV6: strings.ToLower(sv)}
+		if bits != "" && cl != "" {
+			ot.ClientV6 += "/" + bits
+		}
+		for _, i := range c.ifaces {
+			if i.dev == ot.Dev && ot.Dev != "" {
+				ot.Key = i.key
+			}
+		}
+		for _, gw := range c.gatewayItems() {
+			if ot.Key != "" && gw.Str("interface") == ot.Key {
+				ot.Gateway = gw.Str("name")
+			}
+		}
+		area := "gif " + ot.Dev
+		switch {
+		case g.Str("if") != "wan" && g.Str("if") != w.key:
+			ot.Why = "the tunnel is not on the WAN: not migrated"
+			c.rep.add(Unmapped, area, "tunnel is not on the WAN: not migrated")
+		case cl == "" || sv == "" || srv == "" || bits == "":
+			ot.Why = "the tunnel lacks an address: not migrated"
+			c.rep.add(Unmapped, area, "the tunnel lacks an address: not migrated")
+		case done:
+			ot.Why = "dmzd has one tunnel: only the first is migrated"
+			c.rep.add(Unmapped, area, "dmzd has one 6in4 tunnel; only the first gif is migrated")
+		}
+		if ot.Why != "" {
+			c.tunnels = append(c.tunnels, ot)
 			continue
 		}
-		cl, sv := g.Str("tunnel-local-addr"), g.Str("tunnel-remote-addr")
-		bits := g.Str("tunnel-remote-net")
-		srv := g.Str("remote-addr")
-		if cl == "" || sv == "" || srv == "" || bits == "" {
-			c.rep.add(Unmapped, "gif "+g.Str("gifif"), "the tunnel lacks an address: not migrated")
-			continue
-		}
+		done = true
+		ot.Mapped = true
 		t := pyyaml.M("type", "he", "server_ipv4", srv, "client_ipv6", strings.ToLower(cl)+"/"+bits, "server_ipv6", strings.ToLower(sv))
 		if w.dhcp {
-			// A DHCP WAN needs the broker told the new address (R-HE-6). The export has neither the tunnel id nor the login: placeholders that fail validation.
-			t = append(t, pyyaml.KV{K: "update", V: pyyaml.M("tunnel_id", "FILL-IN-HE-TUNNEL-ID", "username", "FILL-IN-HE-USERNAME", "password_file", "/etc/dmz/he/update.secret")})
-			c.rep.add(Review, "wan ipv6", "the WAN is DHCP, so the broker must learn its address: fill in `update.tunnel_id` and `update.username` (tunnelbroker.net) and put the password in `/etc/dmz/he/update.secret` (mode 0600)")
+			// A DHCP WAN needs the broker told the new address (R-HE-6): `update` with the tunnel id and the login of the broker account, and the password file.
+			id, user, why := c.heAccount()
+			var tid any = "FILL-IN-HE-TUNNEL-ID"
+			if id > 0 {
+				tid = id
+				ot.TunnelID, ot.Username = id, user
+				c.rep.add(Mapped, "wan ipv6 update", "tunnel id %d and login `%s` read from the HE.net Tunnelbroker dynamic DNS account of the export; its password is not copied (R-MIG-2)", id, user)
+			} else {
+				user = "FILL-IN-HE-USERNAME"
+				c.rep.add(Review, "wan ipv6", "the WAN is DHCP, so the broker must learn its address: fill in `update.tunnel_id` and `update.username` (tunnelbroker.net); %s", why)
+			}
+			t = append(t, pyyaml.KV{K: "update", V: pyyaml.M("tunnel_id", tid, "username", user, "password_file", "/etc/dmz/he/update.secret")})
+			c.rep.add(Review, "wan ipv6 secret", "the broker's update password is never copied: put it in `/etc/dmz/he/update.secret` (mode 0600, R-SEC-41) before the first update")
+		} else {
+			c.rep.add(Mapped, "wan ipv6", "the WAN address is static: no `update` block is needed, the broker keeps the client IPv4 address you registered (check it at tunnelbroker.net)")
 		}
 		*wan = append(*wan, pyyaml.KV{K: "ipv6", V: pyyaml.M("mode", "tunnel", "tunnel", t)})
-		c.rep.add(Mapped, "wan ipv6", "6in4 tunnel %q (broker %s) from the gif interface", g.Str("descr"), srv)
+		c.rep.add(Mapped, "wan ipv6", "6in4 tunnel %q (broker %s, server %s, client %s) from the gif interface", g.Str("descr"), srv, strings.ToLower(sv), ot.ClientV6)
+		c.tunnels = append(c.tunnels, ot)
+		c.routedPrefixes(ot, lanIfs)
+	}
+}
+
+// routedPrefixes is what the export cannot say about the LAN /64s behind a 6in4 tunnel (R-MIG-12): the broker routes a /64 or /48 to the tunnel, the export
+// holds no record of it, and dmzd cannot declare it (`tunnel.routed` is not built), so each LAN /64 is a thing to verify, never a `routed:` key.
+func (c *conv) routedPrefixes(t OvTunnel, lanIfs []*iface) {
+	client, err := netip.ParsePrefix(t.ClientV6)
+	if err != nil {
 		return
 	}
+	for _, i := range lanIfs {
+		pfx := ipv6Prefix(i)
+		if !pfx.IsValid() {
+			continue
+		}
+		area := "lan " + i.key + " ipv6"
+		c.rep.add(Review, area, "the LAN prefix %s is reachable from the Internet only if the broker routes it to the tunnel: verify it under Routed Prefixes at tunnelbroker.net (the export has no record of it, and dmzd cannot declare routed prefixes: `tunnel.routed` is not built)", pfx)
+		if !samePrefix(pfx.Addr(), client.Addr(), 48) {
+			c.rep.add(Review, area, "%s is not inside the /48 of the tunnel's client address %s: the export cannot tell whether it is a prefix routed to this tunnel; verify at tunnelbroker.net", pfx, client)
+		}
+	}
+}
+
+func samePrefix(a, b netip.Addr, bits int) bool {
+	pa, e1 := a.Prefix(bits)
+	pb, e2 := b.Prefix(bits)
+	return e1 == nil && e2 == nil && pa == pb
+}
+
+// heAccount is the tunnel id and login of the Hurricane Electric broker as the export keeps them with the dynamic DNS accounts: the plugin account
+// (OPNsense/DynDNS/accounts/account, service he-net-tunnel: `hostnames` is the tunnel id) and the legacy list (root dyndnses/dyndns, type he-net-tunnelbroker:
+// `host` is the tunnel id). Only the id and `username` are read, never the password. The two lists may hold the same account; two different accounts are
+// not guessed between: id is 0 and why says what to do.
+func (c *conv) heAccount() (id int, user, why string) {
+	type acct struct {
+		id   int
+		user string
+	}
+	var found []acct
+	add := func(idText, u string) {
+		n, err := strconv.Atoi(strings.TrimSpace(idText))
+		if err != nil || n <= 0 || strings.TrimSpace(u) == "" {
+			return
+		}
+		a := acct{n, strings.TrimSpace(u)}
+		for _, f := range found {
+			if f == a {
+				return
+			}
+		}
+		found = append(found, a)
+	}
+	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
+		if strings.HasPrefix(a.Str("service"), "he-net") && a.On("enabled") {
+			if h := strings.Fields(strings.ReplaceAll(a.Str("hostnames"), ",", " ")); len(h) > 0 {
+				add(h[0], a.Str("username"))
+			}
+		}
+	}
+	for _, d := range c.root.At("dyndnses").Children("dyndns") {
+		if strings.HasPrefix(d.Str("type"), "he-net-tunnel") && d.Flag("enable") {
+			add(d.Str("host"), d.Str("username"))
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0].id, found[0].user, ""
+	case 0:
+		return 0, "", "the export holds no enabled HE.net Tunnelbroker account with a tunnel id and login (dynamic DNS), so they are not known here"
+	}
+	return 0, "", "the export holds several HE.net Tunnelbroker accounts: not guessed between"
 }
 
 func (c *conv) unmappedSections() {

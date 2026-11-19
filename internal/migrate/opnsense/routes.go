@@ -51,15 +51,22 @@ func (c *conv) routes(wan *iface) []any {
 	disabled := 0
 	for _, g := range c.root.Children("staticroutes") {
 		for _, n := range g.Children("route") {
+			row := c.routeRow(n)
 			if n.Flag("disabled") {
 				disabled++
+				row.Fate, row.Why = "disabled", "disabled in the export: left out"
+				c.routeRows = append(c.routeRows, row)
 				continue
 			}
 			to, via, why := c.routeOf(n, wan, done)
 			if why != "" {
 				c.rep.add(Unmapped, "static route", "%q: %s", n.Str("descr"), why)
+				row.Fate, row.Why = "not migrated", why
+				c.routeRows = append(c.routeRows, row)
 				continue
 			}
+			row.Fate, row.Why = "mapped", "written to `routes:` via "+via.String()
+			c.routeRows = append(c.routeRows, row)
 			done = append(done, to)
 			m := pyyaml.M("to", to.String(), "via", via.String())
 			if d := n.Str("descr"); d != "" {
@@ -76,6 +83,26 @@ func (c *conv) routes(wan *iface) []any {
 		c.rep.add(Mapped, "static routes", "%d disabled route(s) left out", disabled)
 	}
 	return out
+}
+
+// routeRow is a route as the overview lists it (R-WEB-37): destination, the gateway as named and its address and interface, the description.
+func (c *conv) routeRow(n *Node) OvRoute {
+	r := OvRoute{Network: strings.TrimSpace(n.Str("network")), Descr: n.Str("descr"), Enabled: !n.Flag("disabled")}
+	gw := n.Str("gateway")
+	if _, err := netip.ParseAddr(gw); err == nil {
+		r.Via = gw
+	} else {
+		r.Gateway = gw
+		for _, g := range c.gatewayItems() {
+			if gw != "" && g.Str("name") == gw {
+				r.Iface = g.Str("interface")
+				if a, err := netip.ParseAddr(g.Str("gateway")); err == nil {
+					r.Via = a.String()
+				}
+			}
+		}
+	}
+	return r
 }
 
 // routeOf reads one route and checks it the way the validator does (R-RT-1). why is the reason it is not mapped.

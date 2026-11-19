@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!-- A synthetic OPNsense export with a Hurricane Electric 6in4 tunnel (R-MIG-7, R-MIG-12): documentation addresses only (192.0.2.0/24, 198.51.100.0/24,
+     2001:db8::/32) and a fake broker password. The WAN is DHCP; the tunnel id (123456) is kept in the dynamic DNS accounts as in a real export, both in the
+     plugin list and in the legacy list. -->
+<opnsense>
+  <system><hostname>fw-he</hostname><domain>lab.example</domain><dnsserver>9.9.9.9</dnsserver></system>
+  <interfaces>
+    <wan><if>vtnet0</if><enable>1</enable><ipaddr>dhcp</ipaddr><gateway>WAN_DHCP</gateway></wan>
+    <lan><if>vtnet1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.1</ipaddr><subnet>24</subnet><ipaddrv6>2001:db8:1234:100::1</ipaddrv6><subnetv6>64</subnetv6></lan>
+    <opt1><if>gif0</if><descr>HE</descr><enable>1</enable></opt1>
+  </interfaces>
+  <gifs>
+    <gif><if>wan</if><remote-addr>192.0.2.10</remote-addr><tunnel-local-addr>2001:db8:1234:567::2</tunnel-local-addr><tunnel-remote-addr>2001:db8:1234:567::1</tunnel-remote-addr><tunnel-remote-net>64</tunnel-remote-net><gifif>gif0</gifif><descr>Hurricane Electric</descr></gif>
+  </gifs>
+  <dhcpdv6><lan><ramode>unmanaged</ramode></lan></dhcpdv6>
+  <staticroutes>
+    <route><network>10.88.0.0/16</network><gateway>CORE_GW</gateway><descr>core</descr></route>
+    <route><network>2001:db8:ffff::/48</network><gateway>HE_TUNNELV6</gateway><descr>over the tunnel</descr></route>
+    <route><network>10.80.0.0/16</network><gateway>CORE_GW</gateway><descr>off</descr><disabled>1</disabled></route>
+  </staticroutes>
+  <dyndnses>
+    <dyndns><type>he-net-tunnelbroker</type><username>he-user-example</username><password>bm90LWEtcmVhbC1zZWNyZXQ=</password><host>123456</host><enable>1</enable><interface>wan</interface><descr>ipv4.tunnelbroker.net</descr></dyndns>
+    <dyndns><type>route53</type><username>other-user</username><password>not-a-real-secret</password><host>host.example.invalid</host><enable>1</enable></dyndns>
+  </dyndnses>
+  <OPNsense>
+    <Gateways>
+      <gateway_item><name>WAN_DHCP</name><interface>wan</interface><gateway>dynamic</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item>
+      <gateway_item><name>HE_TUNNELV6</name><interface>opt1</interface><gateway></gateway><ipprotocol>inet6</ipprotocol></gateway_item>
+      <gateway_item><name>CORE_GW</name><interface>lan</interface><gateway>10.20.0.9</gateway><ipprotocol>inet</ipprotocol></gateway_item>
+    </Gateways>
+    <DynDNS version="1.5.1">
+      <accounts>
+        <account uuid="00000000-0000-4000-8000-000000000001">
+          <enabled>1</enabled><service>he-net-tunnel</service><username>he-user-example</username><password>not-a-real-secret</password>
+          <hostnames>123456</hostnames><interface>wan</interface><description>tunnelbroker</description>
+        </account>
+        <account uuid="00000000-0000-4000-8000-000000000002">
+          <enabled>1</enabled><service>aws</service><username></username><password>not-a-real-secret</password>
+          <hostnames>host.example.invalid</hostnames><interface>wan</interface><description>AWS</description>
+        </account>
+      </accounts>
+    </DynDNS>
+  </OPNsense>
+</opnsense>

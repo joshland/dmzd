@@ -1,6 +1,6 @@
 # report-19: the import page shows only a count of static routes, and the interface selection is not applied until "Convert again"
 
-- **Status:** open
+- **Status:** fixed in 1.40.39 (rig proof n/a)
 - **Found:** 2026-11-18, owner, webbs importer on a real OPNsense export (`config-fw0...xml`, standalone, no VIPs); screenshots in `bug_screen/` (16-56-40 to 16-57-07)
 - **Area:** webbs import page (`internal/webbs/assets/migrate.js`), migration overview (`internal/migrate/opnsense/overview.go`)
 - **Requirements:** R-WEB-35 (the five steps), R-WEB-34 (--node addresses matched to interfaces), R-MIG-10 (static routes). A new R-WEB id is needed for the route and gateway detail.
@@ -30,7 +30,7 @@ Import an OPNsense export with static routes and a DHCP WAN into webbs (`dmzd-we
 
 ## Fix and test
 
-Not started. Waits for the structured-editor slice (R-WEB-32, agent running), which edits the same files. Tests to write first: an overview test with a fixture holding mapped, unmapped and disabled routes (per-route rows with fate); a browser-harness case that the Review of a sample with preselected interfaces has no `FILL-IN-MAC` and validates.
+Fixed in 1.40.39 (R-WEB-37, R-WEB-38): step 3 lists routes with fate, dynamic gateways, the tunnel and the BGP neighbors (read-only); the step-2 choices are applied on leaving the step; the page report has no `--mac` hint. Tests: TestOverview_RWEB37_RoutesWithTheirFate, TestOverview_RWEB37_BGPNeighbors, TestImportE2E_RWEB37_StepsListRoutesGatewaysTunnelAndBGP, TestImportE2E_RWEB38_ChoicesAreAppliedOnLeavingStep2. The plan was: an overview test with a fixture holding mapped, unmapped and disabled routes (per-route rows with fate); a browser-harness case that the Review of a sample with preselected interfaces has no `FILL-IN-MAC` and validates.
 
 ## Related decisions
 

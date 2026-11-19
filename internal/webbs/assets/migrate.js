@@ -17,6 +17,7 @@
   var ready = null;       // a promise for the loaded module
   var nics = null;        // the answer of /import/nics: {self: {name, nics}, peer: null | {name, nics}}, or null when it could not be had
   var nicsReq = null;
+  var lastSig = null;     // the interface choices the shown conversion was made with (R-WEB-38)
   var nicsWhy = '';       // why the interfaces could not be had, shown instead of silently asking for typed MACs
 
   function say(msg, bad) { status.textContent = msg; status.className = bad ? 'bad' : 'mut'; }
@@ -124,9 +125,20 @@
   // ---- steps (R-WEB-35): tabs across the top, Back/Next under each pane; a step that still needs the admin is marked
   function go(n) {
     if (n > 1 && !loaded) { return; }
+    // R-WEB-38: the interface choices of step 2 are applied to the conversion when the admin leaves the step, as "Convert again" does
+    if (cur === 2 && n !== 2 && loaded && lastSig !== null && sig() !== lastSig) { applyChoices(); }
     cur = n;
     document.querySelectorAll('.step').forEach(function (p) { p.hidden = String(p.getAttribute('data-pane')) !== String(n); });
     stepsNav.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-step') === String(n)); });
+  }
+
+  // the choices of step 2 as one string: what the shown conversion was made with, and what it would be made with now
+  function sig() { return JSON.stringify([collect('a'), hasPeer() ? collect('b') : {}]); }
+
+  function applyChoices() {
+    var warn = document.getElementById('macwarn');
+    if (warn && warn.textContent) { say('The interface choices have a problem (' + warn.textContent.trim() + '): they were not applied. Fix them in step 2.', true); return; }
+    convert();
   }
 
   function mark(n, state) {
@@ -147,12 +159,37 @@
     return ov.Interfaces.filter(function (i) { return i.Dev === dev || (i.VLAN && i.VLAN.slice(-(dev.length + 4)) === 'on ' + dev && i.VLAN.indexOf(' on ' + dev) >= 0 && i.VLAN.endsWith(' on ' + dev)); });
   }
 
+  function tunnelFor(dev) { return (ov.Tunnels || []).filter(function (t) { return t.Dev === dev; })[0]; }
+
+  function tunnelRole(dev) {
+    var t = tunnelFor(dev);
+    return t && t.Mapped ? 'HE tunnel: becomes wan.ipv6' : 'tunnel: not migrated';
+  }
+
+  // R-WEB-37: the gif tunnels of the export, their endpoints and gateway, what is mapped and what is left to the admin
+  function tunnelTable() {
+    var box = el('div');
+    box.appendChild(el('h3', 'IPv6 tunnel'));
+    var t = table(['Interface', 'Server IPv4', 'Client IPv6', 'Server IPv6', 'Gateway', 'Broker account', 'Becomes']);
+    ov.Tunnels.forEach(function (x) {
+      var r = el('tr');
+      td(r, (x.Key || '—') + ' (' + x.Dev + ')' + (x.Descr ? ' ' + x.Descr : ''));
+      td(r, x.ServerV4 ? el('code', x.ServerV4) : '—'); td(r, x.ClientV6 ? el('code', x.ClientV6) : '—'); td(r, x.ServerV6 ? el('code', x.ServerV6) : '—');
+      td(r, x.Gateway || '—');
+      td(r, x.TunnelID ? 'tunnel ' + x.TunnelID + ', login ' + x.Username + '; the password is not read' : '—');
+      td(r, x.Mapped ? 'wan.ipv6 (6in4 tunnel). Left to you: the update password in /etc/dmz/he/update.secret (not copied), and the routed prefix at tunnelbroker.net' : x.Why);
+      t.appendChild(r);
+    });
+    box.appendChild(t);
+    return box;
+  }
+
   function briefTable() {
     var t = table(['Name', 'Description', 'Device', 'Role', 'IPv4', 'IPv6', 'VLAN', 'Gateway']);
     ov.Interfaces.forEach(function (i) {
       var r = el('tr', '', i.Role === 'other' ? 'other' : '');
       td(r, i.Key); td(r, i.Descr || '—'); td(r, el('code', i.Dev));
-      td(r, tag(i.Role === 'wan' ? 'WAN' : i.Role === 'lan' ? 'LAN zone' : 'not a zone', i.Role));
+      td(r, tag(i.Role === 'wan' ? 'WAN' : i.Role === 'lan' ? 'LAN zone' : i.Role === 'tunnel' ? tunnelRole(i.Dev) : 'not a zone', i.Role));
       td(r, i.V4 === 'dhcp' ? tag('DHCP', '') : (i.V4 ? el('code', i.V4) : '—'));
       td(r, i.V6 ? el('code', i.V6) : '—'); td(r, i.VLAN || '—'); td(r, i.Gateway || '—');
       t.appendChild(r);
@@ -169,6 +206,7 @@
       'An export holds no MAC addresses, so below each device is matched to a network interface of this firewall' + (pair ? ' and of its pair' : '') + '.'));
     box.appendChild(hint);
     box.appendChild(briefTable());
+    if (ov.Tunnels.length) { box.appendChild(tunnelTable()); }
     box.appendChild(el('h3', devs.length ? 'Which interface of this firewall takes its place?' : 'Interfaces matched'));
   }
 
@@ -215,7 +253,7 @@
 
   function buildMACs(devs) {
     var pair = hasPeer();
-    macBox.appendChild(el('p', 'Choose, for each device, the interface that is cabled to the same network. The MAC is filled in for you.', 'mut'));
+    macBox.appendChild(el('p', 'Choose, for each device, the interface that is cabled to the same network. The MAC is filled in for you, and your choices are applied to the file when you leave this step.', 'mut'));
     mapRows(devs);
     var warn = el('p', '', 'bad'); warn.id = 'macwarn'; macBox.appendChild(warn);
     var bar = el('p');
@@ -259,17 +297,43 @@
       box.appendChild(t);
       if (ov.HA) { box.appendChild(el('p', 'This is an HA pair (CARP). With two firewalls, run this page connected to its pair so both files are made.', 'mut')); }
     }
+    if (ov.Tunnels.length) { box.appendChild(tunnelTable()); }
     box.appendChild(el('h3', 'Gateways'));
     if (!ov.Gateways.length) { box.appendChild(el('p', 'None found.', 'mut')); }
     else {
-      var g = table(['Name', 'Address', 'Interface']);
-      ov.Gateways.forEach(function (x) { var r = el('tr'); td(r, x.Name); td(r, el('code', x.Addr)); td(r, x.Iface); g.appendChild(r); });
+      var g = table(['Name', 'Address', 'Interface', 'What dmzd does with it']);
+      ov.Gateways.forEach(function (x) {
+        var r = el('tr'); td(r, x.Name);
+        td(r, x.Dynamic ? tag('dynamic (DHCP / tunnel)', '') : el('code', x.Addr));
+        td(r, x.Iface); td(r, x.Uses || (x.Dynamic ? 'learned at run time: nothing to write' : '—')); g.appendChild(r);
+      });
       box.appendChild(g);
     }
-    var extra = [];
-    if (ov.Routes) { extra.push(ov.Routes + ' static route(s)'); }
-    if (ov.BGP) { extra.push('BGP is enabled'); }
-    if (extra.length) { box.appendChild(el('p', 'Also in the export: ' + extra.join(', ') + '. The review step says what became of them.', 'mut')); }
+    box.appendChild(el('h3', 'Static routes'));
+    if (!ov.StaticRoutes.length) { box.appendChild(el('p', 'None in the export.', 'mut')); }
+    else {
+      var rt = table(['Destination', 'Gateway', 'Next hop', 'Interface', 'Description', 'State', 'Becomes']);
+      ov.StaticRoutes.forEach(function (x) {
+        var r = el('tr', '', x.Fate === 'mapped' ? '' : 'other');
+        td(r, el('code', x.Network)); td(r, x.Gateway || '—');
+        td(r, x.Via ? el('code', x.Via) : (x.Gateway ? tag('dynamic (DHCP / tunnel)', '') : '—'));
+        td(r, x.Iface || '—'); td(r, x.Descr || '—'); td(r, x.Enabled ? 'enabled' : 'disabled');
+        td(r, tag(x.Fate === 'mapped' ? 'routes:' : x.Fate === 'disabled' ? 'left out' : 'not migrated', x.Fate === 'mapped' ? 'ok' : 'bad'));
+        td(r, x.Why);
+        rt.appendChild(r);
+      });
+      box.appendChild(rt);
+    }
+    if (ov.BGP) {
+      box.appendChild(el('h3', 'BGP'));
+      box.appendChild(el('p', 'BGP is enabled in the export. Read-only here: the neighbors and what became of each (routing.bgp); the review step has the route maps and prefix lists.', 'mut'));
+      if (!ov.BGPNeighbors.length) { box.appendChild(el('p', 'No neighbor lines.', 'mut')); }
+      else {
+        var bl = el('ul');
+        ov.BGPNeighbors.forEach(function (x) { var li = el('li'); li.appendChild(tag(x.Level === 'mapped' ? 'mapped' : x.Level === 'review' ? 'review' : 'not migrated', x.Level === 'mapped' ? 'ok' : 'bad')); li.appendChild(document.createTextNode(' ' + x.Text)); bl.appendChild(li); });
+        box.appendChild(bl);
+      }
+    }
   }
 
   // ---- step 4: DHCP and DNS
@@ -346,7 +410,7 @@
     var first = results[0].r;
     if (first.error) { say(first.error, true); return; }
     ov = JSON.parse(first.overview);
-    ['Interfaces', 'VIPs', 'Gateways'].forEach(function (k) { ov[k] = ov[k] || []; });
+    ['Interfaces', 'VIPs', 'Gateways', 'StaticRoutes', 'Tunnels', 'BGPNeighbors'].forEach(function (k) { ov[k] = ov[k] || []; });
     ov.DNS = ov.DNS || {};
     var items = JSON.parse(first.items) || [];
     say(first.mapped + ' mapped, ' + first.review + ' to review, ' + first.unmapped + ' not migrated. Nothing left this computer.', false);
@@ -375,6 +439,7 @@
       await load();
       await loadNICs();
       var pair = hasPeer();
+      var made = sig();
       var results = [{ heading: pair ? 'gateway.yml for this firewall (' + nics.self.name + ')' : 'gateway.yml', file: 'gateway.yml',
                        r: globalThis.dmzMigrate(text, collect('a'), pair ? 'a' : '') }];
       if (pair && Object.keys(collect('b')).length) {
@@ -382,6 +447,7 @@
                        r: globalThis.dmzMigrate(text, collect('b'), 'b') });
       }
       show(results);
+      lastSig = made;
     } catch (err) { say('The converter did not start: ' + err, true); }
   }
 

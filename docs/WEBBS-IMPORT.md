@@ -58,3 +58,7 @@ The page is wide, with five steps in tabs across the top and Back/Next under eac
 ## Section editors in the review page (R-WEB-36, 1.40.38)
 
 `/edit` shows one block per top-level section of the converted file (scalars as inputs, lists as one box per line, lists of flat mappings as tables with remove and add-row, nested mappings as fieldsets). Each block also has the section as text for what the fields do not reach, and the whole file as text still wins when it is changed. Validator messages appear under the section their key path names. Diff against the converted file and the round trip to the network-plan form are later slices.
+
+## Routes, gateways, the HE tunnel and BGP on step 3; choices applied on leaving step 2 (R-WEB-37, R-WEB-38, 1.40.39)
+
+Step 3 lists every static route with its fate and reason, the gateways (a dynamic one says so and what dmzd does with it), the HE tunnel with its endpoints and the broker account read from the export (tunnel id and login; the password is never read), and the BGP neighbors read-only. Step 2 shows the gif as the HE tunnel. The interface choices of step 2 are applied when the step is left, so the review has no `FILL-IN-MAC` for a chosen device. The update password is still entered by hand in `/etc/dmz/he/update.secret` (a password field is an open owner decision); `tunnel.routed` is not built, so the review asks the admin to verify each LAN /64 at tunnelbroker.net (R-MIG-12).

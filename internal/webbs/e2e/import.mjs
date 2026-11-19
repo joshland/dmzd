@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Drives headless Chromium over the DevTools protocol for the import page test (R-WEB-16):
-//   node import.mjs CHROMIUM URL COOKIE_NAME COOKIE_VALUE EXPORT_FILE
+//   node import.mjs CHROMIUM URL COOKIE_NAME COOKIE_VALUE EXPORT_FILE [leave]
 // Opens URL/import, picks EXPORT_FILE, waits for the result and prints JSON: the status line, the gateway.yml text, every network request the
 // page made (method, url, whether it had a body) and the console errors. Needs node 22+ (global WebSocket and fetch).
 import { spawn } from 'node:child_process';
@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const [, , chromium, base, cookieName, cookieValue, exportFile] = process.argv;
+const [, , chromium, base, cookieName, cookieValue, exportFile, mode] = process.argv;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'webbs-e2e-'));
 const proc = spawn(chromium, [...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), '--headless=new', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -56,6 +56,25 @@ try {
   await until(() => evalJS("/mapped|\\.|error/i.test(document.getElementById('status').textContent) && document.getElementById('status').textContent.indexOf('Converting') < 0 && document.getElementById('status').textContent.indexOf('Choose') < 0"), 'the result');
   out.status = await evalJS("document.getElementById('status').textContent");
   out.yaml = (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) || '';
+  const textOf = id => evalJS("document.getElementById('" + id + "').innerText");
+  if (mode === 'leave') {
+    // R-WEB-38: choose an interface for every device the way the page's own match does (the select's value is set, no button is pressed), then leave step 2
+    // with Next: the conversion must have been redone with the choices
+    out.leave = { selects: await evalJS("document.querySelectorAll('#macs select[data-dev][data-node=\"a\"]').length"), pre: out.yaml };
+    await evalJS("document.querySelectorAll('#macs select[data-dev]').forEach(function(s,i){ s.selectedIndex = (i % Math.max(1, s.options.length-1)) + 1 < s.options.length ? (i % Math.max(1, s.options.length-1)) + 1 : 0; s.dispatchEvent(new Event('change',{bubbles:true})); })");
+    out.leave.unset = await evalJS("Array.from(document.querySelectorAll('#macs select[data-dev][data-node=\"a\"]')).filter(function(s){return !s.value;}).map(function(s){return s.getAttribute('data-dev');})");
+    await evalJS("document.querySelector('#pane2 button[data-go=\"3\"], .step[data-pane=\"2\"] button[data-go=\"3\"]').click()");
+    if (out.leave.selects > 0 && out.leave.unset.length < out.leave.selects) {
+      await until(async () => (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) !== out.yaml, 'the conversion on leaving the step');
+    }
+    out.leave.yaml = (await evalJS("(document.querySelector('#result textarea')||{}).value||''")) || '';
+    out.leave.review = await evalJS("document.getElementById('result').innerText");
+    out.leave.visible = await evalJS("Array.from(document.querySelectorAll('.step')).filter(function(p){return !p.hidden;}).map(function(p){return p.getAttribute('data-pane');})");
+    out.panes = { brief: await textOf('ifbrief'), addrs: await textOf('addrs'), svcs: await textOf('svcs') };
+    process.stdout.write(JSON.stringify(out));
+    proc.kill('SIGKILL'); fs.rmSync(profile, { recursive: true, force: true });
+    process.exit(0);
+  }
   // R-WEB-30: the page offers this machine's interfaces for the MAC placeholders; choose one for every device and convert again
   out.selects = await evalJS("document.querySelectorAll('#macs select[data-dev]').length");
   out.options = await evalJS("Array.from((document.querySelector('#macs select[data-dev]')||{options:[]}).options).map(function(o){return o.textContent;})");

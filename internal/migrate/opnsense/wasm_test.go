@@ -59,7 +59,7 @@ func TestMigrate_RWEB16_WasmMatchesNative(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want, err := Convert(data, Options{MACs: macs, Source: "config.xml"})
+			want, err := Convert(data, Options{MACs: macs, Source: "config.xml", Page: true}) // the page asks for Page (R-WEB-38)
 			if err != nil {
 				t.Fatal(err)
 			}
