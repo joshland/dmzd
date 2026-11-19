@@ -37,11 +37,7 @@ func TestVPN_RVPN32_Validation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var all []string
-			for _, e := range Validate(doc) {
-				all = append(all, e)
-			}
-			got := strings.Join(all, "\n")
+			got := strings.Join(Validate(doc), "\n")
 			if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
 				t.Fatalf("want %q, got:\n%s", tc.want, got)
 			}
