@@ -4,6 +4,7 @@
 package migrate
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 func init() { cli.Register(Spec()) }
@@ -20,10 +22,11 @@ func init() { cli.Register(Spec()) }
 func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "migrate", Help: "convert another firewall's configuration",
-		Desc: "dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b]\n" +
+		Desc: "dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b] [--import-secrets [--force]]\n" +
 			"dmzctl migrate upgrade FILE [--out FILE]\n\n" +
 			"Reads an OPNsense or pfSense backup (System > Configuration > Backups, Diagnostics > Backup & Restore on pfSense) and writes gateway.yml and migration-report.md into DIR (default: the current directory).\n" +
-			"It never touches this host and never copies a secret. A MAC address is not in the backup: give each NIC with --mac ix0=aa:bb:cc:dd:ee:ff (and ha0=... for an HA pair);\n" +
+			"It never touches this host and never copies a secret, unless --import-secrets is given (R-MIG-2, Q-WEB-4): then the HE tunnel update password goes straight into /etc/dmz/he/update.secret (0600, directory 0700, never replaced without --force) and is in no output.\n" +
+			" A MAC address is not in the backup: give each NIC with --mac ix0=aa:bb:cc:dd:ee:ff (and ha0=... for an HA pair);\n" +
 			"a missing one is written as a placeholder that fails validation, so the file cannot be applied by accident. Exit 0 when the file validates, 1 when it needs your edits.\n" +
 			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-UPG-1).",
 		Subs: []*cli.Spec{{Name: "opnsense", Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
@@ -31,6 +34,8 @@ func Spec() *cli.Spec {
 				{Names: []string{"--in"}, Dest: "in", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the config.xml backup"},
 				{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Default: ".", Metavar: "DIR", Help: "where gateway.yml and migration-report.md go"},
 				{Names: []string{"--mac"}, Dest: "mac", Kind: cli.Append, Metavar: "DEV=MAC", Help: "the MAC of an OPNsense device on the new host, e.g. ix0=aa:bb:cc:dd:ee:ff"},
+				{Names: []string{"--import-secrets"}, Dest: "import-secrets", Kind: cli.Bool, Help: "also write the secrets the export carries (the HE tunnel update password) straight into their 0600 files under /etc/dmz (R-SEC-41); they are in no output"},
+				{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --import-secrets: replace a secret file that exists (default: leave it and say so)"},
 				{Names: []string{"--node"}, Dest: "node", Kind: cli.String, Choices: []string{"a", "b"}, Help: "HA pair: this export is node a (primary) or b (secondary); default from the CARP advskew"},
 			},
 			Run: runOPNsense}, upgradeSpec()},
@@ -53,7 +58,7 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 		}
 		macs[dev] = mac
 	}
-	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Node: a.Str("node"), Source: filepath.Base(in)})
+	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
 	if err != nil {
 		return c.Fail(cli.Errorf("%v", err))
 	}
@@ -77,10 +82,28 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 			fmt.Fprintf(c.Stdout, "warning: BGP, not migrated: %s\n", it.Text)
 		}
 	}
+	secretFail := false
+	for _, sec := range res.Secrets {
+		// R-MIG-2 exception: the value goes to its file through the one door and is named nowhere (path and result only)
+		err := secretfiles.Write(sec.Key, sec.Path, c.RP(sec.Path), sec.Value(), a.Bool("force"))
+		switch {
+		case err == nil:
+			fmt.Fprintf(c.Stdout, "imported the secret for %s (mode 0600)\n", sec.Path)
+		case errors.Is(err, secretfiles.ErrExists):
+			fmt.Fprintf(c.Stdout, "%s exists: left alone (--force replaces it)\n", sec.Path)
+			secretFail = true
+		default:
+			fmt.Fprintf(c.Stdout, "not imported: %v\n", err)
+			secretFail = true
+		}
+	}
 	if len(r.Errors) > 0 {
 		fmt.Fprintf(c.Stdout, "gateway.yml does not validate yet (%d errors); first: %s\n", len(r.Errors), r.Errors[0])
 		return 1
 	}
 	fmt.Fprintln(c.Stdout, "gateway.yml validates")
+	if secretFail {
+		return 1
+	}
 	return 0
 }

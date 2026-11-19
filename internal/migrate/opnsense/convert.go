@@ -7,6 +7,7 @@ package opnsense
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"net/netip"
 	"regexp"
@@ -29,13 +30,34 @@ type Options struct {
 	Source string
 	// Page is set by the import page (R-WEB-38): the report then points at the page's interface step, not at the CLI's --mac.
 	Page bool
+	// ImportSecrets is `dmzctl migrate opnsense --import-secrets` (R-MIG-2 exception, Q-WEB-4): the secrets the export carries and the config names as a
+	// `*_file` key are returned in Result.Secrets for the caller to write straight into their files. Off (the default, and always in the browser), no
+	// secret is read at all.
+	ImportSecrets bool
 }
+
+// Secret is one secret value read from the export, for a `*_file` key of the converted config. It is never printed: String, GoString and every
+// fmt verb show only the path, and it is in no JSON.
+type Secret struct {
+	Key  string // the secretfiles.Table pattern of the key
+	Path string // the path the config names for it
+	val  []byte
+}
+
+// Value is the secret, for the one caller that writes it into its file.
+func (s Secret) Value() []byte { return s.val }
+
+func (s Secret) String() string             { return "secret for " + s.Path + " (value hidden)" }
+func (s Secret) GoString() string           { return s.String() }
+func (s Secret) Format(f fmt.State, _ rune) { fmt.Fprint(f, s.String()) }
 
 // Result is the migration.
 type Result struct {
 	YAML     string
 	Report   Report
 	Overview Overview
+	// Secrets is filled only when Options.ImportSecrets is set (R-MIG-2 exception). The values are in no other output.
+	Secrets []Secret `json:"-"`
 }
 
 // MACPlaceholder is written where a MAC is missing (R-MIG-3): it fails validation, so the file cannot be applied by accident.
@@ -71,6 +93,7 @@ type conv struct {
 	routeRows []OvRoute
 	tunnels   []OvTunnel
 	wanGW     string
+	secrets   []Secret // R-MIG-2 exception: only with Options.ImportSecrets
 }
 
 type vlan struct {
@@ -99,7 +122,7 @@ func Convert(data []byte, opt Options) (*Result, error) {
 	} else {
 		c.rep.Errors = validate.Validate(parsed)
 	}
-	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c)}, nil
+	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c), Secrets: c.secrets}, nil
 }
 
 func (c *conv) macFor(dev string) string {
@@ -563,7 +586,7 @@ func (c *conv) tunnel(wan *pyyaml.Map, w *iface, lans []pyyaml.Map, lanIfs []*if
 		t := pyyaml.M("type", "he", "server_ipv4", srv, "client_ipv6", strings.ToLower(cl)+"/"+bits, "server_ipv6", strings.ToLower(sv))
 		if w.dhcp {
 			// A DHCP WAN needs the broker told the new address (R-HE-6): `update` with the tunnel id and the login of the broker account, and the password file.
-			id, user, why := c.heAccount()
+			id, user, pass, why := c.heAccount()
 			var tid any = "FILL-IN-HE-TUNNEL-ID"
 			if id > 0 {
 				tid = id
@@ -574,7 +597,15 @@ func (c *conv) tunnel(wan *pyyaml.Map, w *iface, lans []pyyaml.Map, lanIfs []*if
 				c.rep.add(Review, "wan ipv6", "the WAN is DHCP, so the broker must learn its address: fill in `update.tunnel_id` and `update.username` (tunnelbroker.net); %s", why)
 			}
 			t = append(t, pyyaml.KV{K: "update", V: pyyaml.M("tunnel_id", tid, "username", user, "password_file", "/etc/dmz/he/update.secret")})
-			c.rep.add(Review, "wan ipv6 secret", "the broker's update password is never copied: put it in `/etc/dmz/he/update.secret` (mode 0600, R-SEC-41) before the first update")
+			switch {
+			case c.opt.ImportSecrets && id > 0 && len(pass) > 0:
+				c.secrets = append(c.secrets, Secret{Key: "wan.ipv6.tunnel.update.password_file", Path: "/etc/dmz/he/update.secret", val: pass})
+				c.rep.add(Mapped, "wan ipv6 secret", "`--import-secrets`: the broker's update password goes straight to `/etc/dmz/he/update.secret` (mode 0600, R-SEC-41); it is not in this file or this report")
+			case c.opt.ImportSecrets:
+				c.rep.add(Review, "wan ipv6 secret", "`--import-secrets`: the broker's update password could not be read from the export (no single account, or an empty or unreadable password): set it with `dmzctl secret set /etc/dmz/he/update.secret`")
+			default:
+				c.rep.add(Review, "wan ipv6 secret", "the broker's update password is never copied: put it in `/etc/dmz/he/update.secret` (mode 0600, R-SEC-41) before the first update, with `dmzctl secret set /etc/dmz/he/update.secret` (or import with `--import-secrets`)")
+			}
 		} else {
 			c.rep.add(Mapped, "wan ipv6", "the WAN address is static: no `update` block is needed, the broker keeps the client IPv4 address you registered (check it at tunnelbroker.net)")
 		}
@@ -615,20 +646,34 @@ func samePrefix(a, b netip.Addr, bits int) bool {
 // (OPNsense/DynDNS/accounts/account, service he-net-tunnel: `hostnames` is the tunnel id) and the legacy list (root dyndnses/dyndns, type he-net-tunnelbroker:
 // `host` is the tunnel id). Only the id and `username` are read, never the password. The two lists may hold the same account; two different accounts are
 // not guessed between: id is 0 and why says what to do.
-func (c *conv) heAccount() (id int, user, why string) {
+func (c *conv) heAccount() (id int, user string, pass []byte, why string) {
 	type acct struct {
 		id   int
 		user string
+		pass string
 	}
 	var found []acct
-	add := func(idText, u string) {
+	add := func(idText, u, pw string, b64 bool) {
 		n, err := strconv.Atoi(strings.TrimSpace(idText))
 		if err != nil || n <= 0 || strings.TrimSpace(u) == "" {
 			return
 		}
-		a := acct{n, strings.TrimSpace(u)}
-		for _, f := range found {
-			if f == a {
+		a := acct{id: n, user: strings.TrimSpace(u)}
+		if c.opt.ImportSecrets { // the password is touched only on request (R-MIG-2 exception)
+			a.pass = strings.TrimSpace(pw)
+			if b64 {
+				if d, err := base64.StdEncoding.DecodeString(a.pass); err == nil {
+					a.pass = string(d)
+				} else {
+					a.pass = ""
+				}
+			}
+		}
+		for i, f := range found {
+			if f.id == a.id && f.user == a.user {
+				if f.pass == "" {
+					found[i].pass = a.pass
+				}
 				return
 			}
 		}
@@ -637,22 +682,22 @@ func (c *conv) heAccount() (id int, user, why string) {
 	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
 		if strings.HasPrefix(a.Str("service"), "he-net") && a.On("enabled") {
 			if h := strings.Fields(strings.ReplaceAll(a.Str("hostnames"), ",", " ")); len(h) > 0 {
-				add(h[0], a.Str("username"))
+				add(h[0], a.Str("username"), a.Str("password"), false)
 			}
 		}
 	}
 	for _, d := range c.root.At("dyndnses").Children("dyndns") {
 		if strings.HasPrefix(d.Str("type"), "he-net-tunnel") && d.Flag("enable") {
-			add(d.Str("host"), d.Str("username"))
+			add(d.Str("host"), d.Str("username"), d.Str("password"), true)
 		}
 	}
 	switch len(found) {
 	case 1:
-		return found[0].id, found[0].user, ""
+		return found[0].id, found[0].user, []byte(found[0].pass), ""
 	case 0:
-		return 0, "", "the export holds no enabled HE.net Tunnelbroker account with a tunnel id and login (dynamic DNS), so they are not known here"
+		return 0, "", nil, "the export holds no enabled HE.net Tunnelbroker account with a tunnel id and login (dynamic DNS), so they are not known here"
 	}
-	return 0, "", "the export holds several HE.net Tunnelbroker accounts: not guessed between"
+	return 0, "", nil, "the export holds several HE.net Tunnelbroker accounts: not guessed between"
 }
 
 func (c *conv) unmappedSections() {
