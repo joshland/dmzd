@@ -544,6 +544,15 @@
         },
         "update": {
           "$ref": "#/$defs/tunnelUpdate"
+        },
+        "routed": {
+          "type": "array",
+          "description": "the site's IPv6 address space routed to this tunnel: prefixes (a /48 or /64) a LAN ipv6.assign slot is taken from; an explicit LAN ipv6.prefix must lie inside one when this is set (Q-V6-4, Q-V6-5)",
+          "items": {
+            "type": "string",
+            "description": "an IPv6 prefix"
+          },
+          "minItems": 1
         }
       },
       "required": [
@@ -813,7 +822,13 @@
       "properties": {
         "prefix": {
           "type": "string",
-          "description": "an explicit /64, global or ULA"
+          "description": "an explicit /64, global or ULA (or assign)"
+        },
+        "assign": {
+          "type": "integer",
+          "description": "instead of prefix: the n-th /64 of wan.ipv6.tunnel.routed, checked out in the config and kept (Q-V6-5); not with prefix",
+          "minimum": 0,
+          "maximum": 65535
         },
         "address": {
           "type": "string",
@@ -845,8 +860,17 @@
           ]
         }
       },
-      "required": [
-        "prefix"
+      "oneOf": [
+        {
+          "required": [
+            "prefix"
+          ]
+        },
+        {
+          "required": [
+            "assign"
+          ]
+        }
       ],
       "additionalProperties": false
     },
@@ -1730,10 +1754,10 @@
         },
         "remote_prefixes": {
           "type": "array",
-          "description": "site networks behind the peer (IPv4, not /0)",
+          "description": "site networks behind the peer (IPv4 or IPv6, not /0)",
           "items": {
             "type": "string",
-            "description": "IPv4 network"
+            "description": "IPv4 or IPv6 network"
           },
           "minItems": 1
         },
