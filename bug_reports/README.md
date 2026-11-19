@@ -32,3 +32,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-17](report-17.md) | Kea hands one address to two clients in a busy storm (multi-threaded allocation on one node) | open |
 | [report-18](report-18.md) | The second apply recreates the HE tunnel on a shared-WAN node that holds the lease | open |
 | [report-19](report-19.md) | The import page shows only a count of static routes, and the interface selection is not applied until "Convert again" | open |
+| [report-20](report-20.md) | The HE tunnel is mapped with placeholders; the tunnel id and login are not read from the export, and the page cannot take the password | open |
