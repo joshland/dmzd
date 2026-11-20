@@ -118,6 +118,31 @@ Held for after the field units are out; it needs a full test cycle (rig phases M
 4. **Loop protection (owner requirement):** import only prefixes inside the allowed set, no re-export from one endpoint to another unless declared, max-prefix limits, no 0/0 from a peer unless declared; tests that a two-site and a three-site mesh does not loop.
 5. The IPv6 carving of `routed:` / `prefix: auto` / `assign` is Q-V6-4 (option C, decided) and Q-V6-5 (the carving rule, open). Part of it may land in the current release: see Q-V6-5.
 
+## 11. webbs Terraform mode: from a *Sense export to Terraform plus field nodes (owner, 2026-11-20)
+
+Owner: "webbs should have a terraform mode too: 1. create a basic config on the dmzd node(s), then write out a terraform demo plan for deploying the migrated configuration from *Sense to tf + field nodes." Nothing here is started; the spec requirement ids are to be allocated in `docs/spec/webbs.md` (R-WEB-46 onward) before any code, and the behaviour questions below need a decision record (Q-WEB-6) before the build.
+
+**What it is.** After the import and edit (R-WEB-32) or the plain network-plan form, webbs offers a second ending beside *Save and install*: **Terraform mode**. Two steps, in this order:
+
+1. **Basic config on the node(s).** webbs installs a minimal bootstrap document on each node (the one it runs on, and the peer when paired, R-WEB-23): the interfaces and addresses, the management listener (`dmzd serve --listen`, or the unix socket for a local Terraform), an API token for Terraform (`dmzd token create terraform`), and the existing takeover with its confirm-or-roll-back window (R-WEB-33). Nothing else is applied by hand: the migrated policy is carried by Terraform in step 2. Secrets are not part of the bootstrap or of the written plan (Q-SEC-4: they are set through the write-only secrets API, `dmz_secret`).
+2. **A Terraform demo plan.** webbs writes a directory (default `~/.dmzd/terraform-demo/`, mode 0700, never under `/root` for sudo, as R-WEB-41) that deploys the migrated configuration to the node(s) with the provider in `terraform/` (`dmz_config`, `dmz_secret`, `dmz_status`):
+   - `versions.tf`, `providers.tf`: one `provider "dmz"` alias per node (endpoint, `cert_sha256` of that node's API certificate, token from a variable), so a pair is two aliases and a field fleet is a `for_each` over a map of nodes.
+   - `main.tf`: one `dmz_config` per node with `document = file("nodes/<name>.yml")` and `window_minutes`; a `dmz_status` data source per node and an output that shows the version and HA role after the apply.
+   - `nodes/<name>.yml`: the converted, edited `gateway.yml` of each node (the reviewed text from the editor, not the raw conversion), one per node.
+   - `secrets.tf`: one `dmz_secret` per secret the migration listed as *Review* or *not migrated* (VPN keys, broker passwords, ...) with `value = var.<name>` (sensitive, no default); the values never pass through webbs (R-WEB-16: credentials stay out).
+   - `variables.tf`, `terraform.tfvars.example`: tokens, certificate fingerprints, secret values; `README.md`: the order (bootstrap, `terraform init`, `plan`, `apply`), what the confirm window does, how to roll back, and that a document edited on a box shows up as a change in the next plan.
+   - "Field nodes" means more than the pair that was migrated: the plan is written so a site list (`nodes = { site-a = {...}, site-b = {...} }`) adds a node by adding a map entry and a `nodes/<name>.yml`; the first version writes the migrated pair plus one commented-out example field node.
+
+**Where it sits.** A new button on the review-and-edit page (*Write a Terraform plan*) and a `dmzd-webbs terraform` subcommand for the console flow; both run on the server from the saved draft text, no script (R-WEB-16 unchanged), and log events `terraform-plan-written` (path, number of nodes, number of secrets; never contents) to the activity log (R-WEB-41) and a step `terraform-written` to the state file (R-WEB-42).
+
+**Open (decide, Q-WEB-6; recommendations in brackets):**
+- Whether the bootstrap is the existing network-plan draft reduced to the access path [yes: reuse the validated form output, add the management listener and token].
+- Whether the plan embeds the whole converted document per node or splits it into per-section files [whole document first: the provider has one `dmz_config` per box; per-object resources wait for the schema v2 restructure, see terraform/README.md].
+- Reaching the box from another machine: the rendered firewall has no rule that admits the API listener (Q-API-1, still open); until decided the demo plan runs Terraform **on the node** over the unix socket, and the README says so.
+- Whether `terraform`/`tofu` is run by webbs itself (no: webbs only writes files).
+
+**Proof.** Unit tests for the file writer (golden text of a pair plan and of a one-node plan, secrets never present in any file, mode 0700/0600, no write under `/root`); a test that every `nodes/<name>.yml` passes the CLI validator; the single-node rig lane (phase A `tf-*` blocks) extended to run a generated plan end to end with OpenTofu against a bootstrapped node (plan, apply, confirm, drift shows in the next plan, `dmz_secret` presence check). The Q-SEC-4 provider path is also still **unproven against a real terraform or tofu**: this item closes that gap.
+
 ## Future development (notes)
 
 - **Revisit NAT reflection (Q-FW-14, owner 2026-11-17).** No hairpin rule is rendered today; internal clients use split DNS. When the NAT policy per zone pair (Q-FW-13) is built, reconsider reflection as one policy line ("zone Z reaches the forward's WAN address", option C) and test a LAN client that has the WAN address hard-coded.
