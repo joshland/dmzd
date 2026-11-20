@@ -62,6 +62,9 @@ type Extras struct {
 	HASecretFile   string
 	HASyncKeyFile  string
 	BirdConfigFile string
+	// HAInterfaces are the interfaces keepalived (VRRP) and conntrackd bind: the WAN (the underlay with a shared WAN), each LAN zone and the links
+	// they sit on, the HA link. R-APPLY-19: a dropped link restarts the two daemons only when it is one of these (report-26).
+	HAInterfaces []string
 }
 
 // Input is what the engine applies.
@@ -107,6 +110,7 @@ func ExtrasFromModel(m *model.Model) Extras {
 			x.Links = append(x.Links, Link{l.Name, l.Mac, mn})
 		}
 	}
+	x.HAInterfaces = haInterfaces(m, wanName)
 	if m.Ha != nil && m.Ha.Overlay.Active() {
 		x.LinkOverlayKey = paths.HAPairKey
 		x.LinkOverlay = m.Ha.Overlay
@@ -163,4 +167,20 @@ func ExtrasFromModel(m *model.Model) Extras {
 		x.BirdConfigFile = "/etc/bird/dmz-bird.conf" // R-RTG-11: dmzd owns BIRD's main configuration while routing: is used without a bird: block
 	}
 	return x
+}
+
+// haInterfaces is Extras.HAInterfaces (R-APPLY-19): the interface names keepalived and conntrackd bind.
+func haInterfaces(m *model.Model, wanName string) []string {
+	if m.Ha == nil {
+		return nil
+	}
+	out := []string{wanName}
+	for _, l := range m.Lans {
+		out = append(out, l.Name)
+		if l.Link.Via != nil && *l.Link.Via != "" {
+			out = append(out, *l.Link.Via)
+		}
+	}
+	out = append(out, m.Ha.Link.Name)
+	return out
 }

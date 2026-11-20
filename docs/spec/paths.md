@@ -190,7 +190,7 @@ Apply engine (12-apply):
 |---|---|---|
 | hold ruleset loaded when | `nft list table inet dmz` exits non-zero | R-APPLY-13 |
 | virtual-link wait | 21 attempts (1 + 20 retries), 1 s apart, `ip link show <name>` | R-APPLY-18 |
-| try-restart list | kea-dhcp4, knot-resolver, dnsdist, keepalived, conntrackd | R-APPLY-19 |
+| try-restart list | kea-dhcp4, knot-resolver, dnsdist (and keepalived, conntrackd when a dropped link is one they bind) | R-APPLY-19 |
 | virtual-link kinds compared | vlan, bond, bridge, sit | R-APPLY-15 |
 | HA secret length | 1 to 8 characters (VRRP PASS) | R-APPLY-10 |
 | HA sync key length | >= 32 bytes (`MIN_KEY`) | R-APPLY-10, 11-shared-wan 11.9 |

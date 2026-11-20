@@ -250,6 +250,17 @@ def storm_actions(vip_mode, rounds):
     return [cycle[i % len(cycle)] for i in range(rounds)]
 
 
+def damper_held(p, alarms):
+    """R-HA-25: one reading of the HA link's damper shows the suppression (flapping, or AL-HA-25 raised). alarms is the JSON text of the alarm list."""
+    return bool(p) and (bool(p.get("flapping")) or "AL-HA-25" in (alarms or ""))
+
+
+def damper_seen(paths, alarms):
+    """True when any reading taken after a flap round shows the suppression. The verdict cannot rest on a reading at the end of the storm: the storm
+    restarts the guard (and the damper lives in its memory), and the penalty decays, so the last reading may be a fresh damper (report-25)."""
+    return any(damper_held(p, a) for p, a in zip(paths, alarms))
+
+
 def storm_verdict(changes, limit, states, rate_reset_rc, alarm_after_reset):
     """changes: role changes of both nodes together during the storm. states: the two nodes' HA state at the end."""
     masters = sorted(s for s in states if s).count("MASTER")

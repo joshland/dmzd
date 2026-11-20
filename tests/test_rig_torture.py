@@ -181,6 +181,23 @@ class Storm(unittest.TestCase):
         self.assertEqual(T.storm_actions(True, 5), ["flap", "keepalived", "guard", "bounce", "flap"])
         self.assertNotIn("bounce", T.storm_actions(False, 8))
 
+    def test_last_action_can_be_a_guard_restart_RHA25(self):
+        # run 646: the cycle ended on a guard restart, which wipes the damper (penalty 0, flaps 0); the verdict must remember
+        # what the damper showed after a flap round (report-25), not read it once at the end
+        n = 1
+        while T.storm_actions(True, n)[-1] != "guard":
+            n += 1
+        self.assertEqual(T.storm_actions(True, n)[-1], "guard")
+        fresh = {"path": "ha_link", "flapping": False, "penalty": 0.0, "flaps": 0}
+        flapping = {"path": "ha_link", "flapping": True, "penalty": 2506.0, "flaps": 3}
+        self.assertFalse(T.damper_held(fresh, "[]"))
+        self.assertTrue(T.damper_held(flapping, "[]"))
+        self.assertTrue(T.damper_held(fresh, '["AL-HA-25"]'))
+        self.assertFalse(T.damper_held(None, "[]"))
+        self.assertTrue(T.damper_seen([fresh, flapping, fresh], ["[]", "[]", "[]"]))
+        self.assertFalse(T.damper_seen([fresh], ["[]"]))
+        self.assertFalse(T.damper_seen([], []))
+
     def test_limit_from_doc(self):
         self.assertEqual(T.role_limit_from({"role_limit": {"changes": 2}}), 2)
         self.assertEqual(T.role_limit_from({}), T.ROLE_LIMIT_DEFAULT)

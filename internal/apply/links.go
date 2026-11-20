@@ -228,6 +228,7 @@ func (e *Engine) virtualLinks(ctx context.Context) error {
 		e.dropped = true
 	}
 	for _, d := range drops {
+		e.droppedNames = append(e.droppedNames, d.Name)
 		if o := e.in.Extras.LinkOverlay; o.Active() && d.Name == o.Iface {
 			e.overlayDropped = true
 		}
