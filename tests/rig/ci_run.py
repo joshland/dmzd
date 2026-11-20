@@ -75,8 +75,13 @@ def rig_groups(workflow):
 def busy(client, repo, workflow=None):
     """Names of jobs that are not terminal on a rig that `workflow` would use (every rig when None): that rig is in use."""
     want = rig_groups(workflow) if workflow else {"rig", "sa", "single"}
-    d = client.api(f"/repos/{repo}/actions/tasks?limit=100")
-    return sorted(f"run {t['run_number']} {t['name']} ({t['status']})" for t in d.get("workflow_runs", [])
+    # The runs list answers in seconds; the tasks list takes minutes while the server is loaded (it timed out every dispatch after a push). A run that is not
+    # terminal is among the newest 50, so the runs list is enough; the tasks list is the fallback when the runs list fails.
+    try:
+        d = client.api(f"/repos/{repo}/actions/runs?limit=50")
+    except Exception:
+        d = client.api(f"/repos/{repo}/actions/tasks?limit=100")
+    return sorted(f"run {t.get('run_number') or t.get('index_in_repo')} {t.get('name') or t.get('title')} ({t['status']})" for t in d.get("workflow_runs", [])
                   if t.get("status") not in DONE and rig_groups(t.get("workflow_id")) & want)
 
 

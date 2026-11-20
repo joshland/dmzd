@@ -18,6 +18,38 @@ def task(wf, status="running", n=1):
     return {"workflow_id": wf, "status": status, "run_number": n, "name": "j"}
 
 
+class PathClient:
+    """Records the paths asked; the tasks list fails (as it does on a loaded server), the runs list answers."""
+    def __init__(self, runs, fail_runs=False):
+        self.runs, self.paths, self.fail_runs = runs, [], fail_runs
+
+    def api(self, path):
+        self.paths.append(path)
+        if "/actions/runs" in path:
+            if self.fail_runs:
+                raise TimeoutError("runs list")
+            return {"workflow_runs": self.runs}
+        if "/actions/tasks" in path and not self.fail_runs:
+            raise TimeoutError("tasks list took minutes")
+        return {"workflow_runs": [dict(r, run_number=r.get("index_in_repo"), name=r.get("title")) for r in self.runs]}
+
+
+class BusyFastList(unittest.TestCase):
+    """The busy check reads the fast runs list (a loaded server timed the tasks list out on every dispatch after a push) and falls back to the tasks list."""
+
+    RUN = {"workflow_id": "rig-suite.yml", "status": "running", "index_in_repo": 7, "title": "rig-suite"}
+
+    def test_uses_the_runs_list_and_still_sees_a_busy_rig(self):
+        c = PathClient([self.RUN])
+        self.assertEqual(ci_run.busy(c, "r", "rig-suite.yml"), ["run 7 rig-suite (running)"])
+        self.assertTrue(all("/actions/runs" in p for p in c.paths))
+
+    def test_falls_back_to_the_tasks_list(self):
+        c = PathClient([self.RUN], fail_runs=True)
+        self.assertEqual(len(ci_run.busy(c, "r", "rig-suite.yml")), 1)
+        self.assertIn("/actions/tasks", c.paths[-1])
+
+
 class Busy(unittest.TestCase):
     """docs/TEST-STREAMLINING-NOTES.md item 3: a CI run does not block a rig dispatch; a run on the other rig does not either."""
 
