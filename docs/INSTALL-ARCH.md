@@ -77,4 +77,17 @@ A user verifies a downloaded release:
     gpg --import packaging/keys/dmzd-keyring.asc          # compare the master fingerprint with the one you published
     gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c SHA256SUMS
 
-Gap: `sign-release.sh` accepts tags `vX.Y.Z` only, so a `webbs-vX.Y.Z` draft cannot be signed with it yet.
+A `webbs-vX.Y.Z` draft (out-of-cycle dmzd-webbs release, R-WEB-27) is signed the same way: `packaging/ci/sign-release.sh webbs-vX.Y.Z`. Publishing it runs `publish.yml`,
+which checks the same signatures and then uploads only the `dmzd-webbs` package (the `-1` build) to the stable Arch group `dmzd` (no generic upload).
+A full release's publish fills the same stable group with all its packages.
+
+## What is verified, and how
+
+- `tests/signing_negative.sh` (run by `make check` through `tests/test_signing_negative.py`; skipped without pacman, gpg or user namespaces): in a throwaway
+  pacman root (no root needed: `unshare -r`, scratch db, cache and gpg dir) with `SigLevel = Required`, a package signed by an untrusted key, an unsigned
+  one and a tampered one are rejected; a package signed by a key certified by the master installs only after `pacman-key --populate` has run with the
+  master as `MASTER:5:`; with the master at ownertrust 4 it is refused. The real `packaging/keys` files, populated the way the `dmzd-keyring` install script
+  does (`pacman-key --populate dmzd`), make `22D333108EE6BE1EA7A4A4214480564A7CB251A9` fully valid without it being in `dmzd-trusted`.
+- Not verified there: that Forgejo's live registry still serves that key; use "Check a signature by hand" above.
+- `tests/test_sign_release.py` signs a draft directory offline with a throwaway key for `vX.Y.Z` and `webbs-vX.Y.Z` tags and refuses other tags;
+  `tests/test_ci_workflows.py` checks the webbs upload goes to the stable group only, against a fake Forgejo. Nothing was run against the live registry.
