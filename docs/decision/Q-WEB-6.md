@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-6
 title: "One predictable webbs flow: device first, then the *Sense import as a migrator, then a final review"
-status: open
+status: decided
 raised: 2026-11-20
-decided:
+decided: 2026-11-20
 decider: owner
 blocks: [R-WEB-32]
 spec: [spec/webbs.md]
@@ -35,9 +35,11 @@ B, with C's expert path. Step 1 is the existing form (R-WEB-4 onward) made manda
 
 ## Decision
 
-Open.
+Owner (2026-11-20): "q-web-6: option b looks nice and accurate".
+
+**Option B**: one linear, enforced flow, Device, Import, Walk the import, Overall review, with a step indicator and a *what happens next* text per step in the page and in the console client, resumable from the state file, and step 2 never overwriting step 1 without a choice. Option C's raw-config expert path was not part of the answer: it is **not built** unless the owner asks for it (a raw config still enters through the editor's paste, R-WEB-32, but only after step 1).
 
 ## Actions
 
-- [ ] Owner to confirm option B with C's expert path, the four step names, and that step 2 never overwrites step 1 without a choice.
+- [x] Owner confirmed option B (2026-11-20).
 - [ ] Then: spec (webbs.md, new requirements from R-WEB-46), named tests for the step order and refusals (open a later step early, restart mid-flow), golden text for the per-step expectations, the build.
