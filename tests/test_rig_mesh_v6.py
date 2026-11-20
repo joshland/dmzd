@@ -74,6 +74,13 @@ class JudgeTest(unittest.TestCase):
         self.assertFalse(S.judge_radvd_prefix(text, "2001:db8:c::/64"))
         self.assertFalse(S.judge_radvd_prefix("", ROUTED))
 
+    def test_v6route_block_has_client_evidence(self):
+        blk = [b for b in S.blocks() if b.name == "m-v6route"][0]
+        for c in S.V6_CLIENTS:
+            self.assertIs(blk.funcs[c], S.m_v6route_cli, c)      # run 671: the client's packets and counters are what the failed ping needs
+        for d in S.V6_DUTS:
+            self.assertIs(blk.funcs[d], S.m_v6route, d)
+
     def test_transfer_grew(self):
         pre = "KEY1\t1000\t2000\nKEY2\t5\t6\n"
         post = "KEY1\t1600\t2500\nKEY2\t5\t6\n"

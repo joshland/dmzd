@@ -394,8 +394,13 @@ def _v6_route_state(t, n, tid):
     t.rec(f"M.v6route.{tid}.ping.{n}", "PASS" if ok else "FAIL",
           f"{n} reaches {target} through the route (the answer comes back through the zone's anti-spoof set, R-RT-7)")
     if not ok:       # run 668: sa-a and sa-b failed here with nothing in the logs to explain it
-        print_diag(n, f"v6route {tid} ping failed", DIAG_V6_DUT + [f"ip -6 route get {target}", f"ping -6 -n -c2 -W2 {target}",
-                                                                  "ip -6 addr show scope global", "ip -br link"])
+        # run 671: all four nodes failed with route, neighbour and ruleset looking right; the packets on the wire and the counters of the anti-spoof and
+        # input chains say where the request or the answer is lost
+        print_diag(n, f"v6route {tid} ping failed", DIAG_V6_DUT + [
+            "nft list chain inet dmz antispoof; nft list chain inet dmz input 2>&1 | grep -n -E 'icmp|established|counter' | head -30",
+            "nstat -az | grep -i -E 'icmp6|Ip6(InNoRoutes|InAddrErrors|OutNoRoutes|InDiscards)'",
+            f"ip -6 route get {target}", "ip -6 addr show scope global", "ip -br link",
+            f"timeout 8 tcpdump -nn -e -i ens19 -c 12 'icmp6 and (ip6[40]==128 or ip6[40]==129)' 2>&1 & sleep 1; ping -6 -n -c2 -W2 {target}; wait"])
 
 
 def m_v6route(ctx):
@@ -406,6 +411,16 @@ def m_v6route(ctx):
     rc, out, _ = ctx.dut.ansible()
     t.rec(f"M.v6route.reapply.{n}", "PASS" if rc == 0 and "changed=0" in out else "FAIL", f"re-apply on {n}: rc={rc}, nothing changes: {out.strip()[-160:]!r}")
     _v6_route_state(t, n, "after")
+
+
+def m_v6route_cli(ctx):
+    """Evidence from the client while its site's firewall pings the route's destination (run 671: the ping failed on all four firewalls): the packets it
+    sees on ens19, the address on lo, its routes and neighbours, its ICMPv6 counters. Printed, never a verdict."""
+    n = ctx.node
+    for c in ["timeout 28 tcpdump -nn -e -i ens19 -c 16 'icmp6 and (ip6[40]==128 or ip6[40]==129)' 2>&1",
+              "ip -6 addr show dev lo; ip -6 route get 2001:470:b:659::1 2>&1 | head -3; ip -6 route; ip -6 neigh",
+              "nstat -az | grep -i -E 'Icmp6(InEchos|OutEchoReps|InErrors|OutErrors)|Ip6(InNoRoutes|InAddrErrors|InDiscards|OutNoRoutes)'"]:
+        print(f"::group::diag {n} (v6route, client side): {c[:70]}\n{L.sh(c, timeout=40)[1][-2500:]}\n::endgroup::", flush=True)
 
 
 def m_v6s2s_dut(ctx):
@@ -598,7 +613,7 @@ def v6_blocks():
     nothing here needs an uplink: the routed /64s are only advertised and routed between the sites."""
     return [Block("m-v6assign", {n: m_v6assign for n in V6_DUTS}, timeout=300),
             Block("m-v6route-prep", {n: m_v6route_prep for n in V6_CLIENTS}, timeout=120),
-            Block("m-v6route", {n: m_v6route for n in V6_DUTS}, timeout=1800),
+            Block("m-v6route", {**{n: m_v6route for n in V6_DUTS}, **{n: m_v6route_cli for n in V6_CLIENTS}}, timeout=1800),
             Block("m-v6s2s", {**{n: m_v6s2s_dut for n in V6_DUTS}, **{n: m_v6s2s_cli for n in V6_CLIENTS}}, timeout=420)]
 
 
