@@ -96,7 +96,14 @@ func runSiteAdd(c *cli.Ctx, a *cli.Args) int {
 		return c.Failf("--remote needs at least one CIDR")
 	}
 	for _, p := range prefixes {
-		if _, err := validate.ParseNet4(p, true); err != nil {
+		// R-VPN-32: an endpoint network is IPv4 or IPv6 (the IPv4 error text is unchanged)
+		var err error
+		if strings.Contains(p, ":") {
+			_, err = validate.ParseNetFam(p)
+		} else {
+			_, err = validate.ParseNet4(p, true)
+		}
+		if err != nil {
 			return c.Failf("--remote %s: %v", p, err)
 		}
 	}

@@ -100,6 +100,27 @@ def s2s_tunnels(rig, node):
     return out
 
 
+V6_ROUTE_DEST = {"rig1": "fd00:dead:beef:1::/64", "sa": "fd00:dead:beef:2::/64"}      # phase M: the static IPv6 route's destination (ULA: overlaps nothing, no uplink)
+V6_ROUTE_TARGET = {"rig1": "fd00:dead:beef:1::7", "sa": "fd00:dead:beef:2::7"}         # one address inside it, put on the client's lo
+V6_ROUTE_VIA_HOST = "50"                                                                # the route's next hop: ::50 of the routed /64, the client's pinhole address
+
+
+def v6_features(cfg, rig):
+    """Phase M (MESH_V6=1, R-V6-13, R-RT-5, R-VPN-32): the site's HE routed /64 is carved by `ipv6.assign: 0` from `wan.ipv6.tunnel.routed` instead of
+    being written as `ipv6.prefix` (the routed space is that one /64, so slot 0 is the same prefix and the render is byte for byte the explicit one), and
+    the site carries a static IPv6 route through the client's ::50. A site without IPv6 (rig-2) is unchanged."""
+    l6 = (cfg.get("lan") or {}).get("ipv6")
+    t6 = ((cfg.get("wan") or {}).get("ipv6") or {}).get("tunnel")
+    if not l6 or not t6 or "prefix" not in l6:
+        return cfg
+    routed = l6.pop("prefix")
+    t6["routed"] = [routed]
+    l6["assign"] = 0
+    pre = routed.split("/")[0].rstrip(":")
+    cfg["routes"] = list(cfg.get("routes") or []) + [{"to": V6_ROUTE_DEST[rig], "via": f"{pre}::{V6_ROUTE_VIA_HOST}"}]
+    return cfg
+
+
 def with_s2s(cfg, rig, node):
     cfg = copy.deepcopy(cfg)
     tunnels = s2s_tunnels(rig, node)
@@ -108,6 +129,8 @@ def with_s2s(cfg, rig, node):
     # and the NIC queues: one combined queue per vCPU of the node, at most 8 (performance.queues -> ethtool -L on the LAN NICs)
     cfg["performance"] = {"tunnel_counters": ACCOUNTING, "queues": QUEUES}
     perftune.apply(cfg, perftune.requested(), QUEUES)       # the tuning campaign (SUITE `sysctl:`; none = unchanged)
+    if os.environ.get("MESH_V6") == "1":                    # phase M only (suite_m.m_apply sets it); F, G, P and Q keep their configs
+        cfg = v6_features(cfg, rig)
     return {"schema_version": 2, **cfg}
 
 

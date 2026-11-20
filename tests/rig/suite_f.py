@@ -212,7 +212,7 @@ def f_acct_after(ctx):
 
 def blocks_for(phase):
     """The setup blocks of phase M (the mesh comes up and passes its checks) and then the failover blocks."""
-    setup = [b for b in MS.blocks() if b.name != "m-harness"]
+    setup = [b for b in MS.setup_blocks() if b.name != "m-harness"]
     failover = [
         Block(f"{phase.lower()}-acct0", {n: f_acct_before for n in list(MS.DUTS)}, timeout=120),
         Block(f"{phase.lower()}-iperf", {n: f_iperf_srv for n in CLIENTS}, timeout=180),

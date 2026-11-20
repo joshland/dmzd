@@ -21,6 +21,9 @@ Blocks (each runs on every node, and a barrier separates them):
     ipv6       cli1 and sa-cli have a global address from their site's routed /64 (the HE tunnel's)
     iso        the sync link 10.254.0.0/30 is not routed: a node cannot reach the other pair's sync address
     doctor     `dmzctl doctor` on every DUT: exit 0 or 1 (1 when the peer's key comparison is not set up)
+    v6assign   (M only) the LAN /64 is carved by `ipv6.assign: 0` from `wan.ipv6.tunnel.routed` (R-V6-13): applied config, RA prefix in the networkd file, node address
+    v6route    (M only) an IPv6 static route (R-RT-5) is in the table, carries traffic to a host behind the client's ::50 and survives a re-apply
+    v6s2s      (M only) the rig-1 <-> rig-sa site tunnel is dual-stack (R-VPN-32): AllowedIPs carry the peer's routed /64 and cli1 and sa-cli reach each other over IPv6
     harness    cliw asks the ICMP harness (10.12.1.19, no key) to ping the HE pinholes: they must answer; the harness is outside, so this is the
                internet side of each HE tunnel. Needs cliw to reach 10.12.1.19.
 """
@@ -60,7 +63,46 @@ def _v6pre(routed):
 V6 = {"cli1": _v6pre(rigcfg.HE["routed_64"]), "sa-cli": _v6pre(M.HE_SA["routed_64"])}   # the routed /64 prefix each site's clients get
 PINHOLE_HOST = {c: p + ":50" for c, p in V6.items()}                                   # the pinhole's host in that /64
 PINHOLES = {"rig1": PINHOLE_HOST["cli1"], "sa": PINHOLE_HOST["sa-cli"]}                 # the HE pinholes, one per site (ICMP from outside)
+V6_SITES = {"rig1": rigcfg.HE["routed_64"], "sa": M.HE_SA["routed_64"]}                 # the sites with a routed /64 (rig-2 has no IPv6): site -> its routed /64
+V6_CLIENT = {"rig1": "cli1", "sa": "sa-cli"}
+V6_PHASE = "M"      # the IPv6 features (assign, static route, dual-stack site peers) are configured and probed in phase M only; F, G, P and Q reuse the other blocks unchanged
 HARNESS = "http://10.12.1.19:3001"
+
+
+# ------------------------------------------------------------------ pure judges for the IPv6 blocks (tests/test_rig_mesh_v6.py)
+def v6_pre(routed):
+    """'2001:db8:b:659::/64' -> '2001:db8:b:659' (what `::50` is appended to)."""
+    return routed.split("/")[0].rstrip(":")
+
+
+def judge_assign(cfg, routed):
+    """R-V6-13: the node's applied config carves its LAN /64 by `assign` from `routed` (no explicit `prefix`)? -> (ok, detail); (None, why) when it was
+    applied without the feature (a run that did not set MESH_V6)."""
+    wan = ((cfg.get("wan") or {}).get("ipv6") or {}).get("tunnel") or {}
+    lan = (cfg.get("lan") or {}).get("ipv6") or {}
+    if "assign" not in lan and "routed" not in wan:
+        return None, "the node was applied without wan.ipv6.tunnel.routed / lan.ipv6.assign"
+    if wan.get("routed") != [routed]:
+        return False, f"wan.ipv6.tunnel.routed is {wan.get('routed')!r}, want [{routed!r}]"
+    if lan.get("assign") != 0 or "prefix" in lan:
+        return False, f"lan.ipv6 is {lan!r}: want assign: 0 and no prefix"
+    return True, f"routed [{routed}] and lan.ipv6.assign 0 (slot 0 of {routed})"
+
+
+def judge_networkd_prefix(text, routed):
+    """The LAN .network file advertises the carved /64 (a `Prefix=` line in its [IPv6Prefix] section, R-V6-13: the same text as the explicit prefix)."""
+    lines = [ln.strip() for ln in (text or "").splitlines()]
+    return f"Prefix={routed}" in lines
+
+
+def judge_route(out, dest, via):
+    """`ip -6 route show <dest>` lists the static route through `via` (R-RT-5)."""
+    return any(ln.startswith(dest) and f"via {via} " in ln + " " for ln in (out or "").splitlines())
+
+
+def judge_allowed_ips(out, prefix):
+    """`wg show <tunnel> allowed-ips` lists `prefix` for a peer (R-VPN-32: AllowedIPs carry the IPv6 network)."""
+    return any(prefix in ln.split()[1:] for ln in (out or "").splitlines())
 PARTNERS = {}
 
 
@@ -147,6 +189,8 @@ def m_apply(ctx):
         blob = ctx.sy.get(key, timeout=1200)
         ok, why = X.install_keys(blob) if blob else (False, f"{key} missing")
         t.rec("M.keys-first", "PASS" if ok else "FAIL", f"{n} takes its pair's tunnel keys before its first apply {why}")
+    if ctx.phase == V6_PHASE:
+        os.environ["MESH_V6"] = "1"      # mesh.with_s2s: ipv6.assign from tunnel.routed and a static IPv6 route (the sa builders run in a child that inherits it)
     cfg = ctx.data["base"] = config_of(n)
     rc, _ = d.apply(cfg, "apply")
     if rc:
@@ -198,8 +242,11 @@ def m_peers(ctx):
     for mine, my_transit, peer_site, peer_tun, peer_transit, port in links:
         pub = ctx.sy.get(f"pub-{PRIMARY[peer_site]}-{peer_tun}", timeout=900)
         ep = f"{ENDPOINT_IP[peer_site]}:{port}"
+        remote = f"{LAN[peer_site]}.0/24"
+        if ctx.phase == V6_PHASE and peer_site in V6_SITES and SITE_OF_NODE[n] in V6_SITES:
+            remote += "," + V6_SITES[peer_site]     # a dual-stack site peer (R-VPN-32): the peer site's routed /64 rides the same tunnel
         args = ["vpn", "site", "add", peer_site, "--tunnel", mine, "--pubkey", pub, "--endpoint", ep,
-                "--remote", f"{LAN[peer_site]}.0/24", "--ip", peer_transit]
+                "--remote", remote, "--ip", peer_transit]
         rc, out = ctx.dut.dmzctl(args)
         t.rec(f"M.peer.{mine}", "PASS" if rc == 0 else "FAIL", f"{n}: site {peer_site} on {mine} ({ep}, transit {peer_transit}): {out[-160:]}")
 
@@ -259,6 +306,90 @@ def m_ipv6(ctx):
     else:
         t.rec(f"M.ipv6.route.{n}", "FAIL", f"observed: `ip -6 route show default dev ens19` printed nothing on {n}, so there is no IPv6 default route on ens19. "
               "The address check above only proves a global address; the default route comes from the router advertisement (RA) of the gateway, so no route means no usable RA arrived (router lifetime 0, RA not sent or filtered, or accept_ra off)")
+
+
+def m_v6assign(ctx):
+    """R-V6-13 on a real node: the LAN /64 is carved by `ipv6.assign: 0` from `wan.ipv6.tunnel.routed`; the applied config says so, the LAN .network file
+    advertises exactly that /64 (the RA prefix, systemd-networkd [IPv6Prefix]) and the node holds an address in it. The clients' own addresses from it are M.ipv6."""
+    t, n = ctx.t, ctx.node
+    site = SITE_OF_NODE[n]
+    routed = V6_SITES[site]
+    ok, detail = judge_assign(ctx.dut.load(), routed)
+    if ok is None:
+        t.skip(f"M.v6assign.cfg.{n}", detail)
+        return
+    t.rec(f"M.v6assign.cfg.{n}", "PASS" if ok else "FAIL", f"{n}: {detail}")
+    _, net = L.sh("cat /etc/systemd/network/10-dmz-lan.network")
+    t.rec(f"M.v6assign.ra.{n}", "PASS" if judge_networkd_prefix(net, routed) else "FAIL",
+          f"{n}: the LAN network file advertises Prefix={routed} (RA): " + " | ".join(ln for ln in net.splitlines() if "Prefix" in ln)[:160])
+    pre = v6_pre(routed)
+    _, addrs = L.sh("ip -6 -br addr show scope global")
+    t.rec(f"M.v6assign.addr.{n}", "PASS" if f"{pre}::" in addrs else "FAIL", f"{n} holds an address inside {routed}: {addrs.strip()[:160]}")
+
+
+def m_v6route_prep(ctx):
+    """The static route's destination host: one address inside it on the client's lo, so an answer proves the route's next hop is the client."""
+    n = ctx.node
+    site = SITE_OF_CLIENT[n]
+    rc, out = L.sh(f"ip -6 addr replace {M.V6_ROUTE_TARGET[site]}/128 dev lo")
+    ctx.t.rec(f"M.v6route.host.{n}", "PASS" if rc == 0 else "FAIL", f"{n} answers for {M.V6_ROUTE_TARGET[site]} on lo: {out.strip()[:100]}")
+
+
+def _v6_route_state(t, n, tid):
+    site = SITE_OF_NODE[n]
+    dest, target = M.V6_ROUTE_DEST[site], M.V6_ROUTE_TARGET[site]
+    via = f"{v6_pre(V6_SITES[site])}::{M.V6_ROUTE_VIA_HOST}"
+    _, out = L.sh(f"ip -6 route show {dest}")
+    t.rec(f"M.v6route.{tid}.table.{n}", "PASS" if judge_route(out, dest, via) else "FAIL",
+          f"{n}: `ip -6 route show {dest}` has the route via {via}: {out.strip()[:120]}")
+    ok = False
+    end = time.time() + 30
+    while time.time() < end and not ok:
+        ok = L.sh(f"ping -6 -n -c2 -W2 {target}", timeout=30)[0] == 0
+        if not ok:
+            time.sleep(3)
+    t.rec(f"M.v6route.{tid}.ping.{n}", "PASS" if ok else "FAIL",
+          f"{n} reaches {target} through the route (the answer comes back through the zone's anti-spoof set, R-RT-7)")
+
+
+def m_v6route(ctx):
+    """R-RT-5 on a real node: the IPv6 static route is in the routing table, traffic to its destination goes out through the next hop and the answer is
+    accepted; then the role is applied again and the route is still there (a re-apply neither drops it nor changes anything)."""
+    t, n = ctx.t, ctx.node
+    _v6_route_state(t, n, "set")
+    rc, out, _ = ctx.dut.ansible()
+    t.rec(f"M.v6route.reapply.{n}", "PASS" if rc == 0 and "changed=0" in out else "FAIL", f"re-apply on {n}: rc={rc}, nothing changes: {out.strip()[-160:]!r}")
+    _v6_route_state(t, n, "after")
+
+
+def m_v6s2s_dut(ctx):
+    """R-VPN-32 on a real node: the site tunnel toward the other IPv6 site has that site's routed /64 in its AllowedIPs, next to the IPv4 LAN."""
+    t, n = ctx.t, ctx.node
+    for mine, _, peer_site, _, _, _ in tunnels_of(n):
+        if peer_site not in V6_SITES:
+            continue
+        _, out = L.sh(f"ip netns exec remote wg show {mine} allowed-ips")
+        want = V6_SITES[peer_site]
+        t.rec(f"M.v6s2s.allowed.{n}.{mine}", "PASS" if judge_allowed_ips(out, want) else "FAIL",
+              f"{n}: tunnel {mine} lists {want} (and {LAN[peer_site]}.0/24) in AllowedIPs: {out.strip()[:200]}")
+
+
+def m_v6s2s_cli(ctx):
+    """R-VPN-32 end to end: a client of one IPv6 site reaches the other site's client by its global address, across the WireGuard site tunnel, with
+    a dual-stack peer (IPv6 rides the IPv4 underlay: the endpoints are IPv4)."""
+    t, n = ctx.t, ctx.node
+    other = [s for s in V6_SITES if s != SITE_OF_CLIENT[n]][0]
+    dst = f"{v6_pre(V6_SITES[other])}::{M.V6_ROUTE_VIA_HOST}"
+    ok = False
+    end = time.time() + 60
+    while time.time() < end and not ok:
+        ok = L.sh(f"ping -6 -n -c3 -W2 {dst}", timeout=30)[0] == 0
+        if not ok:
+            time.sleep(5)
+    t.rec(f"M.v6s2s.ping.{n}", "PASS" if ok else "FAIL", f"{n} reaches {dst} (the other site's client) over IPv6 through the site tunnel")
+    if not ok:
+        print(f"::group::m-v6s2s {n} -> {dst}\n{L.sh(f'ip -6 route get {dst}', timeout=15)[1][-400:]}\n"
+              f"{L.sh(f'ping -6 -n -c3 -W2 {dst}', timeout=30)[1][-600:]}\n::endgroup::", flush=True)
 
 
 def m_iso(ctx):
@@ -389,21 +520,42 @@ def m_harness(ctx):
               f"the ICMP harness pings the {site} HE pinhole {addr}: received {recv} of {s.get('sent', 0)}")
 
 
+V6_DUTS = ("hosta", "hostb", "sa-a", "sa-b")
+V6_CLIENTS = ("cli1", "sa-cli")
+
+
+def v6_blocks():
+    """The IPv6 features of 1.40.44 on real nodes (phase M only): `ipv6.assign` carved from `tunnel.routed`, an IPv6 static route that survives an apply, and a
+    dual-stack WireGuard site tunnel between rig-1 and rig-sa. They need the HE configs the mesh already applies; the values (he: off) are placeholders, but
+    nothing here needs an uplink: the routed /64s are only advertised and routed between the sites."""
+    return [Block("m-v6assign", {n: m_v6assign for n in V6_DUTS}, timeout=300),
+            Block("m-v6route-prep", {n: m_v6route_prep for n in V6_CLIENTS}, timeout=120),
+            Block("m-v6route", {n: m_v6route for n in V6_DUTS}, timeout=1800),
+            Block("m-v6s2s", {**{n: m_v6s2s_dut for n in V6_DUTS}, **{n: m_v6s2s_cli for n in V6_CLIENTS}}, timeout=420)]
+
+
+def setup_blocks(v6=False):
+    """Phase M's blocks. F, G, P and Q (suite_f.py, suite_perf.py) take the setup without the IPv6 blocks (v6=False): their configs and peers are unchanged."""
+    out = [Block("m-isp", {"sa-isp": m_isp}, timeout=300),
+           Block("m-apply", {n: m_apply for n in ("hosta", "hostb", "hostc", "sa-a", "sa-b")}, timeout=2400),
+           Block("m-ha", {n: m_ha for n in ("hosta", "hostb", "sa-a", "sa-b")}, timeout=300),
+           Block("m-peers", {n: m_peers for n in DUTS}, timeout=1200),
+           Block("m-clients", {n: m_clients for n in ("cli1", "cli2", "sa-cli")}, timeout=300),
+           Block("m-lan", {n: m_lan for n in ("cli1", "cli2", "sa-cli")}, timeout=900),
+           Block("m-scan", {n: m_scan for n in SCAN_TARGETS}, timeout=1500),
+           Block("m-exc-probe", {n: m_exc_probe for n in FIREWALL_PROBE}, timeout=900),
+           Block("m-exc-count", {n: m_exc_count for n in DROP_NODES}, timeout=300),
+           Block("m-diag", {n: m_diag for n in DUTS + list(CLIENT_LAN)}, timeout=180),
+           Block("m-ipv6", {n: m_ipv6 for n in ("cli1", "sa-cli")}, timeout=300)]
+    if v6:
+        out += v6_blocks()
+    return out + [Block("m-iso", {n: m_iso for n in ("cli1", "cli2", "sa-cli")}, timeout=120),
+                  Block("m-doctor", {n: m_doctor for n in DUTS}, timeout=300),
+                  Block("m-harness", {"cliw": m_harness}, timeout=300)]
+
+
 def blocks():
-    return [Block("m-isp", {"sa-isp": m_isp}, timeout=300),
-            Block("m-apply", {n: m_apply for n in ("hosta", "hostb", "hostc", "sa-a", "sa-b")}, timeout=2400),
-            Block("m-ha", {n: m_ha for n in ("hosta", "hostb", "sa-a", "sa-b")}, timeout=300),
-            Block("m-peers", {n: m_peers for n in DUTS}, timeout=1200),
-            Block("m-clients", {n: m_clients for n in ("cli1", "cli2", "sa-cli")}, timeout=300),
-            Block("m-lan", {n: m_lan for n in ("cli1", "cli2", "sa-cli")}, timeout=900),
-            Block("m-scan", {n: m_scan for n in SCAN_TARGETS}, timeout=1500),
-            Block("m-exc-probe", {n: m_exc_probe for n in FIREWALL_PROBE}, timeout=900),
-            Block("m-exc-count", {n: m_exc_count for n in DROP_NODES}, timeout=300),
-            Block("m-diag", {n: m_diag for n in DUTS + list(CLIENT_LAN)}, timeout=180),
-            Block("m-ipv6", {n: m_ipv6 for n in ("cli1", "sa-cli")}, timeout=300),
-            Block("m-iso", {n: m_iso for n in ("cli1", "cli2", "sa-cli")}, timeout=120),
-            Block("m-doctor", {n: m_doctor for n in DUTS}, timeout=300),
-            Block("m-harness", {"cliw": m_harness}, timeout=300)]
+    return setup_blocks(v6=True)
 
 
 def cleanup(node, t):
@@ -413,6 +565,8 @@ def cleanup(node, t):
             L.DUT(node, t).rollback()
         else:
             t.skip("cleanup", "no rollback script: nothing was applied")
+    if node in V6_CLIENTS:
+        L.sh(f"ip -6 addr del {M.V6_ROUTE_TARGET[SITE_OF_CLIENT[node]]}/128 dev lo")      # the static route's destination host (m-v6route-prep)
     if node == "sa-isp":
         L.sh(f"{sys.executable} {L.STATE}/bin/ispfix.py teardown", timeout=120)
         t.rec("M.isp.down", "PASS", "the fake ISP is removed")

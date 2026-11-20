@@ -144,6 +144,18 @@ func (r *run) checkCross() {
 			}
 		}
 	}
+	// R-VAL-450: an IPv6 network behind a site peer overlaps no WAN, tunnel or LAN IPv6 network (peer against peer is the "subnets" check below)
+	local6 := len(v6)
+	for _, c := range r.claims {
+		if !c.net.Addr().Is6() || !strings.HasPrefix(c.label, "vpn peer ") {
+			continue
+		}
+		for _, b := range v6[:local6] {
+			if c.net.Overlaps(b.net) {
+				r.err("ipv6", fmt.Sprintf("%s %s overlaps %s %s", b.label, b.net, c.label, c.net))
+			}
+		}
+	}
 	if len(v6) > 0 && r.haOn {
 		r.checkHAIPv6()
 	}

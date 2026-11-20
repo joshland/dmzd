@@ -49,6 +49,9 @@ func ParseAddr(v any) (netip.Addr, error) { return addrResult(parseAddr(v)) }
 func ParseNet4(v any, strict bool) (netip.Prefix, error) { return prefixResult(parseNet4s(v, strict)) }
 func ParseNet6(v any) (netip.Prefix, error)              { return prefixResult(parseNet6(v)) }
 
+// ParseNetFam parses a strict network of either family (an endpoint network, R-VPN-32).
+func ParseNetFam(v any) (netip.Prefix, error) { return prefixResult(parseNetFam(v)) }
+
 // ParseRange parses "<IP4> - <IP4>".
 func ParseRange(v any) (lo, hi netip.Addr, err error) {
 	r := parseRange(v)

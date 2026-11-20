@@ -140,7 +140,7 @@ def p_sysctl(ctx):
 
 
 def blocks_for(phase):
-    setup = [b for b in MS.blocks() if b.name not in SETUP_SKIP]
+    setup = [b for b in MS.setup_blocks() if b.name not in SETUP_SKIP]
     perf = [
         Block(f"{phase.lower()}-iperf", {n: F.f_iperf_srv for n in CLIENTS}, timeout=180),
         Block(f"{phase.lower()}-sysctl", {n: p_sysctl for n in DUTS}, timeout=120),
