@@ -86,6 +86,14 @@ class JudgeTest(unittest.TestCase):
         # run 674: echo-only captures hid that cli1 could not resolve the firewalls' addresses; both ends now capture types 133 to 136 as well
         self.assertEqual(src.count("ip6[40]>=133 and ip6[40]<=136"), 2)
 
+    def test_v6route_prep_flushes_and_resolves(self):
+        want = [S.v6_pre(S.V6_SITES["rig1"]) + f"::{h}" for h in (1, 2, 3)]
+        self.assertEqual(S.v6_firewall_addrs("rig1"), want)
+        src = open(os.path.join(HERE, "rig", "suite_m.py")).read()
+        prep = src.split("def m_v6route_prep")[1].split("def _v6_route_state")[0]
+        self.assertLess(prep.index("ip -6 addr replace"), prep.index("neigh flush dev ens19"))   # run 677: flush after ::7 exists
+        self.assertLess(prep.index("neigh flush dev ens19"), prep.index("ping -6 -n -c2 -W1 -I ens19"))
+
     def test_transfer_grew(self):
         pre = "KEY1\t1000\t2000\nKEY2\t5\t6\n"
         post = "KEY1\t1600\t2500\nKEY2\t5\t6\n"

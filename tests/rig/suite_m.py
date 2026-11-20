@@ -370,12 +370,25 @@ def m_v6assign(ctx):
     t.rec(f"M.v6assign.addr.{n}", "PASS" if f"{pre}::" in addrs else "FAIL", f"{n} holds an address inside {routed}: {addrs.strip()[:160]}")
 
 
+def v6_firewall_addrs(site):
+    """The firewall pair's addresses on the LAN /64: the gateway VIP ::1, the first node ::2 and the second ::3 (the values the failing runs showed)."""
+    pre = v6_pre(V6_SITES[site])
+    return [f"{pre}::{h}" for h in (1, 2, 3)]
+
+
 def m_v6route_prep(ctx):
     """The static route's destination host: one address inside it on the client's lo, so an answer proves the route's next hop is the client."""
     n = ctx.node
     site = SITE_OF_CLIENT[n]
     rc, out = L.sh(f"ip -6 addr replace {M.V6_ROUTE_TARGET[site]}/128 dev lo")
     ctx.t.rec(f"M.v6route.host.{n}", "PASS" if rc == 0 else "FAIL", f"{n} answers for {M.V6_ROUTE_TARGET[site]} on lo: {out.strip()[:100]}")
+    # run 677: the client's neighbour entries for the firewalls were FAILED from earlier and are not probed again while the firewall pings, so the answer
+    # (sourced from the lo address) had no next hop. Start from an empty cache and resolve the firewall pair from the client's global address.
+    print(f"::group::diag {n} (v6route prep): ip -6 neigh before\n{L.sh('ip -6 neigh', timeout=15)[1][-1500:]}\n::endgroup::", flush=True)
+    L.sh("ip -6 neigh flush dev ens19", timeout=15)
+    for dst in v6_firewall_addrs(site):
+        L.sh(f"ping -6 -n -c2 -W1 -I ens19 {dst}", timeout=20)
+    print(f"::group::diag {n} (v6route prep): ip -6 neigh after\n{L.sh('ip -6 neigh', timeout=15)[1][-1500:]}\n::endgroup::", flush=True)
 
 
 def _v6_route_state(t, n, tid):
@@ -418,6 +431,7 @@ def m_v6route_cli(ctx):
     """Evidence from the client while its site's firewall pings the route's destination (run 671: the ping failed on all four firewalls): the packets it
     sees on ens19, the address on lo, its routes and neighbours, its ICMPv6 counters. Printed, never a verdict."""
     n = ctx.node
+    print(f"::group::diag {n} (v6route, client side, window start): ip -6 neigh\n{L.sh('ip -6 neigh', timeout=15)[1][-1500:]}\n::endgroup::", flush=True)
     for c in ["timeout 28 tcpdump -nn -e -i ens19 -c 60 'icmp6 and (ip6[40]==128 or ip6[40]==129 or (ip6[40]>=133 and ip6[40]<=136))' 2>&1",
               "sysctl net.ipv6.conf.ens19.accept_ra net.ipv6.conf.ens19.accept_dad net.ipv6.conf.ens19.forwarding net.ipv6.conf.all.disable_ipv6 2>&1",
               "ip -6 addr show dev lo; ip -6 route get 2001:470:b:659::1 2>&1 | head -3; ip -6 route; ip -6 neigh",
