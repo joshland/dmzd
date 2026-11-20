@@ -283,8 +283,7 @@ func (s *Server) postPairConnect(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !s.readForm(w, r, "/pair", "Back to the pairing") {
 		return
 	}
 	idx, _ := strconv.Atoi(r.PostForm.Get("peer"))

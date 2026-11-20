@@ -3,6 +3,7 @@
 package webbs
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -321,8 +322,10 @@ func (s *Server) headers(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "same-origin") // no-referrer makes a browser send Origin: null on a form post
 		h.Set("Cache-Control", "no-store")
 		s.touch()
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-		next.ServeHTTP(w, r)
+		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit(r.URL.Path)) // R-WEB-45: per route
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		s.logStatus(r, sw)
 	})
 }
 
@@ -340,7 +343,8 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 			if o != "" && o != "null" && !sameOrigin(o, r.Host) || o == "null" && !nullOK {
 				// the console says what the browser sent, so a refusal can be read without the browser's developer tools (no secret is logged)
 				fmt.Fprintf(os.Stderr, "dmzd-webbs: refused %s %s: origin=%q host=%q sec-fetch-site=%q\n", r.Method, r.URL.Path, o, r.Host, r.Header.Get("Sec-Fetch-Site"))
-				http.Error(w, "forbidden", http.StatusForbidden)
+				s.refuse(w, http.StatusForbidden, "This page was not sent from the address the server was reached at.",
+					"Open the address printed on the console in the browser, and send the page from there.", "/", "Back to the start")
 				return
 			}
 		}
@@ -367,13 +371,16 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
 	"hf":      hostField,
 	"hfn":     hostFieldNode,
-}).Parse(pageHTML + editTmpl))
+}).Parse(pageHTML + editTmpl + refusedTmpl))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := pages.ExecuteTemplate(w, name, data); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+	var b bytes.Buffer
+	if err := pages.ExecuteTemplate(&b, name, data); err != nil {
+		s.refuse(w, http.StatusInternalServerError, "The page could not be drawn ("+err.Error()+").", "Nothing was changed. Reload the page; if it persists, read the log with dmzd-webbs log.", "/", "Back to the start")
+		return
 	}
+	_, _ = w.Write(b.Bytes())
 }
 
 func (s *Server) style(w http.ResponseWriter, r *http.Request) {
@@ -386,8 +393,7 @@ func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !s.readForm(w, r, "/login", "Back to the code") {
 		return
 	}
 	got := strings.ToLower(strings.TrimSpace(r.PostForm.Get("code")))
@@ -395,7 +401,7 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 	if s.session != "" {
 		// the code works once: a second login is refused until the server stops
 		s.mu.Unlock()
-		http.Error(w, "the code was already used; restart dmzd-webbs for a new one", http.StatusForbidden)
+		s.refuse(w, http.StatusForbidden, "The code was already used.", "Restart dmzd-webbs on the console for a new code.", "/login", "Back to the code")
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(got), []byte(s.code)) != 1 {
@@ -404,7 +410,7 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 		if left <= 0 {
 			s.mu.Unlock()
 			s.halt(errors.New("too many wrong codes: stopped"))
-			http.Error(w, "stopped", http.StatusForbidden)
+			s.refuse(w, http.StatusForbidden, "Too many wrong codes: dmzd-webbs has stopped.", "Start dmzd-webbs again on the console for a new code.", "", "")
 			return
 		}
 		s.mu.Unlock()
@@ -570,27 +576,25 @@ func defaultForm() Form {
 }
 
 func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !s.readForm(w, r, "/", "Back to the form") {
 		return
 	}
 	v := s.formView(r.PostForm)
 	if _, _, err := s.check(&v); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		s.refuse(w, http.StatusInternalServerError, "The draft could not be made ("+err.Error()+").", "Nothing was changed. Check the fields and send the page again.", "/", "Back to the form")
 		return
 	}
 	s.render(w, "form", v)
 }
 
 func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !s.readForm(w, r, "/", "Back to the form") {
 		return
 	}
 	v := s.formView(r.PostForm)
 	b0, b1, err := s.check(&v)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		s.refuse(w, http.StatusInternalServerError, "The draft could not be made ("+err.Error()+").", "Nothing was changed. Check the fields and send the page again.", "/", "Back to the form")
 		return
 	}
 	if !v.Valid {
