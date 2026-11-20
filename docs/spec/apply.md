@@ -193,8 +193,11 @@ wait for every planned virtual link (all of them, not only the dropped ones): `i
 (1 + 20 retries) 1 s apart; then the apply fails.
 
 **R-APPLY-19** (built) In the same case it shall then run, once,
-`systemctl try-restart kea-dhcp4.service knot-resolver.service dnsdist.service keepalived.service conntrackd.service`
-(Kea binds raw sockets to the interface index). radvd, bird, dmz-ha-guard and dmz-vpn@ are not in the list.
+`systemctl try-restart kea-dhcp4.service knot-resolver.service dnsdist.service`, and with `keepalived.service conntrackd.service` added only when
+a dropped device is an interface they bind: the WAN (the underlay with a shared WAN), a LAN zone or the link it rides, the HA link
+(`Extras.HAInterfaces`; TestDropRunsAndWaits_RAPPLY15_19, TestDropRestartsHADaemons_RAPPLY19, TestHAInterfaces_RAPPLY19; report-26).
+(Kea binds raw sockets to the interface index.) Restarting keepalived on the active node moves the VIPs and restarting conntrackd empties the
+sync state, so removing an unrelated VLAN must not do either (rig run 646). radvd, bird, dmz-ha-guard and dmz-vpn@ are not in the list.
 
 **R-APPLY-20** (built) With manage services: `systemd-networkd.service` enabled and started (not restarted when running).
 

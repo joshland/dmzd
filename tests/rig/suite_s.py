@@ -389,19 +389,27 @@ def do_flapstorm(ctx, o):
     a = time.time()
     b = a + o["flapminutes"] * 60
     flaps = 0
+    seen_p, seen_a = [], []
     if target:
         n = 0
         while time.time() < b:
             n += 1
             act = T.storm_actions(vip, n)[-1]
             storm_step(act)
-            flaps += 1 if act == "flap" else 0
+            if act == "flap":
+                flaps += 1
+                try:                                                    # read the damper right after the flaps: a later guard restart wipes it (report-25)
+                    d1 = W.guard_doc()
+                    seen_p.append(N.damp_path(d1, "ha_link"))
+                    seen_a.append(json.dumps((d1.get("damping") or {}).get("alarms") or []))
+                except (OSError, ValueError, AttributeError):
+                    pass
             time.sleep(25)
         doc = W.guard_doc()
         p = N.damp_path(doc, "ha_link")
         alarms = json.dumps((doc.get("damping") or {}).get("alarms") or [])
         if guard_up and flaps:
-            held = bool(p) and (bool(p.get("flapping")) or "AL-HA-25" in alarms)
+            held = T.damper_seen(seen_p + [p], seen_a + [alarms])
             t.rec(f"S.flapstorm.damped.{me}", "PASS" if held else "FAIL", f"R-HA-25 {me}: HA link damper after {flaps} flap rounds: {p}, alarms {alarms[:120]}")
         else:
             t.rec(f"S.flapstorm.damped.{me}", "SKIP", f"{me}: the guard does not run here ({guard_up}) or no flap round was done")

@@ -359,8 +359,30 @@ func TestDropRunsAndWaits_RAPPLY15_19(t *testing.T) {
 	if len(run.Ran("ip link show v10")) != 3 {
 		t.Errorf("the link was not waited for until it appeared: %v", run.Ran("ip link show v10"))
 	}
-	if len(run.Ran("systemctl try-restart kea-dhcp4.service knot-resolver.service dnsdist.service keepalived.service conntrackd.service")) != 1 {
+	if len(run.Ran("systemctl try-restart kea-dhcp4.service knot-resolver.service dnsdist.service")) != 1 {
 		t.Error("R-APPLY-19: no try-restart")
+	}
+	if len(run.Ran("keepalived.service")) != 0 || len(run.Ran("conntrackd.service")) != 0 {
+		t.Errorf("R-APPLY-19 (report-26): v10 is not an interface keepalived or conntrackd binds, yet they were restarted: %v", run.Ran("try-restart"))
+	}
+}
+
+// TestDropRestartsHADaemons_RAPPLY19: a dropped link that keepalived or conntrackd binds (Extras.HAInterfaces) restarts them too.
+func TestDropRestartsHADaemons_RAPPLY19(t *testing.T) {
+	x := Extras{VirtualLinks: []VLink{{Name: "v10", Kind: "vlan", Parent: "br1", ID: 10}}, HAInterfaces: []string{"wan0", "lan0", "v20"}}
+	e, fsys, run := newEnv(t, &plan.Plan{}, x, nil)
+	fsys.Put("/etc/systemd/network/05-dmz-link-v20.netdev", "[NetDev]\nName=v20\n", 0o644)
+	run.Rules = nil
+	run.On(`^ip -d -j link show`, Result{Stdout: `[{"ifname":"v20","link":"eth1","linkinfo":{"info_kind":"vlan","info_data":{"id":20}}}]`})
+	run.On(`^ip link show`, Result{Code: 1}, Result{})
+	run.On(`^ip link del`, Result{})
+	run.On(`^ip -j link show`, Result{Stdout: "[]"})
+	run.On(`^nft`, Result{})
+	run.On(`^systemctl is-active`, Result{Stdout: "inactive\n", Code: 3})
+	run.On(`^systemctl is-enabled`, Result{Stdout: "disabled\n", Code: 1})
+	apply(t, e)
+	if len(run.Ran("systemctl try-restart kea-dhcp4.service knot-resolver.service dnsdist.service keepalived.service conntrackd.service")) != 1 {
+		t.Errorf("R-APPLY-19: v20 is an HA interface and was dropped, no restart of keepalived and conntrackd: %v", run.Ran("try-restart"))
 	}
 }
 

@@ -31,6 +31,7 @@ type Engine struct {
 	secret         string
 	stale          []string
 	dropped        bool // R-APPLY-15 dropped at least one device
+	droppedNames   []string
 	overlayDropped bool // report-13: the link-local overlay device was deleted (networkd recreates it)
 
 	sysctlRestore, sysctlLater []string // Q-CFG-4 step 6
@@ -228,7 +229,13 @@ func (e *Engine) apply(ctx context.Context) error {
 			if err := e.waitLinks(ctx); err != nil {
 				return err
 			}
-			e.run(ctx, "systemctl", "try-restart", "kea-dhcp4.service", "knot-resolver.service", "dnsdist.service", "keepalived.service", "conntrackd.service")
+			// R-APPLY-19: keepalived and conntrackd only when a dropped link is one they bind; restarting the active node's keepalived
+			// moves the VIPs and restarting conntrackd empties the sync state (report-26, run 646)
+			units := []string{"kea-dhcp4.service", "knot-resolver.service", "dnsdist.service"}
+			if e.droppedHAInterface() {
+				units = append(units, "keepalived.service", "conntrackd.service")
+			}
+			e.run(ctx, append([]string{"systemctl", "try-restart"}, units...)...)
 			e.report.change("try-restart of the services that hold sockets on a recreated link")
 		}
 		// 14 systemd-networkd
@@ -475,3 +482,15 @@ func (e *Engine) removeStale(ctx context.Context) error {
 }
 
 var _ = plan.Handlers
+
+// droppedHAInterface reports that a device dropped in step 9 is one keepalived or conntrackd binds (Extras.HAInterfaces).
+func (e *Engine) droppedHAInterface() bool {
+	for _, d := range e.droppedNames {
+		for _, n := range e.in.Extras.HAInterfaces {
+			if d == n {
+				return true
+			}
+		}
+	}
+	return false
+}
