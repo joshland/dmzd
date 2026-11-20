@@ -118,9 +118,13 @@ Held for after the field units are out; it needs a full test cycle (rig phases M
 4. **Loop protection (owner requirement):** import only prefixes inside the allowed set, no re-export from one endpoint to another unless declared, max-prefix limits, no 0/0 from a peer unless declared; tests that a two-site and a three-site mesh does not loop.
 5. The IPv6 carving of `routed:` / `prefix: auto` / `assign` is Q-V6-4 (option C, decided) and Q-V6-5 (the carving rule, open). Part of it may land in the current release: see Q-V6-5.
 
+## 12. webbs: one predictable migration flow (owner, 2026-11-20; Q-WEB-6)
+
+Owner, after field use: the flow is still awkward; "we must focus on device configuration. The flow must be predictable". The order he wants: accept the device style and configure the basic LAN/WAN/HA settings first (addresses, hostnames), then treat the *Sense export as a config migrator, walk through the import settings, and return to a final state with the overall view; enforce this for the client too and give the admin good expectations. Proposal and options: [Q-WEB-6](decision/Q-WEB-6.md) (recommended: four enforced steps, Device, Import, Walk the import, Overall review, plus a raw-config expert path; a step indicator and a *what happens next* text on every page and in the console client; the state file resumes at the right step). Awaiting the owner's confirmation; related: Q-WEB-5 (HA link on a two-NIC pair, belongs to step 1), section 11 (the Terraform ending is a branch of step 4).
+
 ## 11. webbs Terraform mode: from a *Sense export to Terraform plus field nodes (owner, 2026-11-20)
 
-Owner: "webbs should have a terraform mode too: 1. create a basic config on the dmzd node(s), then write out a terraform demo plan for deploying the migrated configuration from *Sense to tf + field nodes." Nothing here is started; the spec requirement ids are to be allocated in `docs/spec/webbs.md` (R-WEB-46 onward) before any code, and the behaviour questions below need a decision record (Q-WEB-6) before the build.
+Owner: "webbs should have a terraform mode too: 1. create a basic config on the dmzd node(s), then write out a terraform demo plan for deploying the migrated configuration from *Sense to tf + field nodes." Nothing here is started; the spec requirement ids are to be allocated in `docs/spec/webbs.md` (R-WEB-46 onward) before any code, and the behaviour questions below need a decision record (Q-WEB-7) before the build.
 
 **What it is.** After the import and edit (R-WEB-32) or the plain network-plan form, webbs offers a second ending beside *Save and install*: **Terraform mode**. Two steps, in this order:
 
@@ -135,7 +139,7 @@ Owner: "webbs should have a terraform mode too: 1. create a basic config on the 
 
 **Where it sits.** A new button on the review-and-edit page (*Write a Terraform plan*) and a `dmzd-webbs terraform` subcommand for the console flow; both run on the server from the saved draft text, no script (R-WEB-16 unchanged), and log events `terraform-plan-written` (path, number of nodes, number of secrets; never contents) to the activity log (R-WEB-41) and a step `terraform-written` to the state file (R-WEB-42).
 
-**Open (decide, Q-WEB-6; recommendations in brackets):**
+**Open (decide, Q-WEB-7; recommendations in brackets):**
 - Whether the bootstrap is the existing network-plan draft reduced to the access path [yes: reuse the validated form output, add the management listener and token].
 - Whether the plan embeds the whole converted document per node or splits it into per-section files [whole document first: the provider has one `dmz_config` per box; per-object resources wait for the schema v2 restructure, see terraform/README.md].
 - Reaching the box from another machine: the rendered firewall has no rule that admits the API listener (Q-API-1, still open); until decided the demo plan runs Terraform **on the node** over the unix socket, and the README says so.
