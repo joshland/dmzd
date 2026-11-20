@@ -27,7 +27,7 @@ fail=0
 pass() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fail=1; }
 quiet() { "$@" >>"${SN_LOG:-/dev/null}" 2>&1; }
-stop_agents() { for h in "$S"/*/; do gpgconf --homedir "${h%/}" --kill all >/dev/null 2>&1 || true; done; }
+stop_agents() { for h in "$S"/*/ "$S"/*/gpg/ "$S"/*/*/gpg/; do [ -d "$h" ] && gpgconf --homedir "${h%/}" --kill all >/dev/null 2>&1 || true; done; }
 trap stop_agents EXIT
 
 genkey() {   # genkey HOME UID -> prints the fingerprint
