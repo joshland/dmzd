@@ -74,6 +74,15 @@ class JudgeTest(unittest.TestCase):
         self.assertFalse(S.judge_radvd_prefix(text, "2001:db8:c::/64"))
         self.assertFalse(S.judge_radvd_prefix("", ROUTED))
 
+    def test_transfer_grew(self):
+        pre = "KEY1\t1000\t2000\nKEY2\t5\t6\n"
+        post = "KEY1\t1600\t2500\nKEY2\t5\t6\n"
+        self.assertEqual(S.wg_transfer(pre), (1005, 2006))
+        self.assertTrue(S.judge_transfer_grew(pre, post, 400))
+        self.assertFalse(S.judge_transfer_grew(pre, post, 501))          # tx grew by 500 only
+        self.assertFalse(S.judge_transfer_grew(pre, pre, 1))             # nothing moved: the ping went another way (the HE tunnel)
+        self.assertFalse(S.judge_transfer_grew("", "", 1))
+
     def test_route(self):
         out = "fd00:dead:beef:1::/64 via 2001:db8:b:659::50 dev ens19 proto static metric 1024 pref medium\n"
         self.assertTrue(S.judge_route(out, "fd00:dead:beef:1::/64", "2001:db8:b:659::50"))

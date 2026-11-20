@@ -100,6 +100,36 @@ def judge_radvd_prefix(text, routed):
     return any(ln.strip().startswith(f"prefix {routed} ") for ln in (text or "").splitlines())
 
 
+def wg_transfer(out):
+    """`wg show <tunnel> transfer` -> (rx, tx) summed over the peers (lines `<pubkey>\t<rx>\t<tx>`)."""
+    rx = tx = 0
+    for ln in (out or "").splitlines():
+        f = ln.split()
+        if len(f) >= 3 and f[-1].isdigit() and f[-2].isdigit():
+            rx += int(f[-2])
+            tx += int(f[-1])
+    return rx, tx
+
+
+def judge_transfer_grew(before, after, minimum):
+    """The site tunnel's byte counters grew in both directions by at least `minimum` (a ping and its answer crossed it; a persistent keepalive is 32
+    bytes every 25 s, far below the minimum over the test window)."""
+    b, a = wg_transfer(before), wg_transfer(after)
+    return a[0] - b[0] >= minimum and a[1] - b[1] >= minimum
+
+
+DIAG_V6_DUT = ["ip -6 route", "ip -6 neigh", "nft list ruleset 2>&1 | grep -n -E 'ip6|icmpv6' | head -60"]
+DIAG_V6_NS = ["ip -n remote -6 route", "ip -n remote -6 neigh", "ip -n remote -6 -br addr", "ip netns exec remote nft list ruleset",
+              "ip netns exec remote wg show all transfer"]
+DIAG_V6_CLIENT = ["ip -6 route", "ip -6 neigh", "ip -6 -br addr"]
+
+
+def print_diag(n, why, cmds):
+    """Evidence at the moment of a failed IPv6 check: each command's output, grouped in the job log (no key material: wg shows public keys only)."""
+    for c in cmds:
+        print(f"::group::diag {n} ({why}): {c[:70]}\n{L.sh(c, timeout=30)[1][-2500:]}\n::endgroup::", flush=True)
+
+
 def judge_route(out, dest, via):
     """`ip -6 route show <dest>` lists the static route through `via` (R-RT-5)."""
     return any(ln.startswith(dest) and f"via {via} " in ln + " " for ln in (out or "").splitlines())
@@ -215,6 +245,9 @@ def m_apply(ctx):
     t.rec("M.C2", "PASS" if ok2 else "FAIL", f"second apply on {n} changes nothing{why}")
 
 
+V6_MASTERS = ("hosta", "sa-a")
+CLIENT_DUT = {"cli1": "hosta", "sa-cli": "sa-a"}      # the client of each site and the MASTER that carries its site tunnel
+MIN_TUNNEL_BYTES = 400                                # 3 echo requests and answers are about 136 B each way with WireGuard framing; keepalives add 32 B per 25 s
 ROLE_WANT = {"hosta": "MASTER", "hostb": "BACKUP", "sa-a": "MASTER", "sa-b": "BACKUP"}
 
 
@@ -360,6 +393,9 @@ def _v6_route_state(t, n, tid):
             time.sleep(3)
     t.rec(f"M.v6route.{tid}.ping.{n}", "PASS" if ok else "FAIL",
           f"{n} reaches {target} through the route (the answer comes back through the zone's anti-spoof set, R-RT-7)")
+    if not ok:       # run 668: sa-a and sa-b failed here with nothing in the logs to explain it
+        print_diag(n, f"v6route {tid} ping failed", DIAG_V6_DUT + [f"ip -6 route get {target}", f"ping -6 -n -c2 -W2 {target}",
+                                                                  "ip -6 addr show scope global", "ip -br link"])
 
 
 def m_v6route(ctx):
@@ -379,6 +415,7 @@ def m_v6s2s_dut(ctx):
         # R-HA-9, Q-HA-6: a site peer is configured only while the node is MASTER, so a standby's tunnel lists no peer (run 664: empty AllowedIPs on hostb and sa-b)
         t.skip(f"M.v6s2s.allowed.{n}", f"{n} is the standby: its site peers are not configured while it is not MASTER (R-HA-9)")
         return
+    v6t = [x[0] for x in tunnels_of(n) if x[2] in V6_SITES]
     for mine, _, peer_site, _, _, _ in tunnels_of(n):
         if peer_site not in V6_SITES:
             continue
@@ -386,6 +423,19 @@ def m_v6s2s_dut(ctx):
         want = V6_SITES[peer_site]
         t.rec(f"M.v6s2s.allowed.{n}.{mine}", "PASS" if judge_allowed_ips(out, want) else "FAIL",
               f"{n}: tunnel {mine} lists {want} (and {LAN[peer_site]}.0/24) in AllowedIPs: {out.strip()[:200]}")
+    # the counters of the site tunnel around the clients' pings: the ping must have crossed it, not the HE tunnel (run 664 passed this check without it)
+    before = {m: L.sh(f"ip netns exec remote wg show {m} transfer")[1] for m in v6t}
+    ctx.sy.put(f"v6s2s-pre-{n}", "1")
+    clients = [c for c, d in CLIENT_DUT.items()]
+    for c in clients:
+        ctx.sy.get(f"v6s2s-done-{c}", timeout=300)
+    for m in v6t:
+        after = L.sh(f"ip netns exec remote wg show {m} transfer")[1]
+        ok = judge_transfer_grew(before[m], after, MIN_TUNNEL_BYTES)
+        t.rec(f"M.v6s2s.carried.{n}.{m}", "PASS" if ok else "FAIL",
+              f"{n}: tunnel {m} counters (rx, tx) {wg_transfer(before[m])} -> {wg_transfer(after)}: the IPv6 pings crossed the site tunnel (grew by >= {MIN_TUNNEL_BYTES} B each way)")
+        if not ok:
+            print_diag(n, f"v6s2s tunnel {m} did not carry the pings", DIAG_V6_DUT + DIAG_V6_NS)
 
 
 def m_v6s2s_cli(ctx):
@@ -394,6 +444,8 @@ def m_v6s2s_cli(ctx):
     t, n = ctx.t, ctx.node
     other = [s for s in V6_SITES if s != SITE_OF_CLIENT[n]][0]
     dst = f"{v6_pre(V6_SITES[other])}::{M.V6_ROUTE_VIA_HOST}"
+    for d in V6_MASTERS:            # the masters snapshot the site tunnels' counters first, so the pings are what moves them
+        ctx.sy.get(f"v6s2s-pre-{d}", timeout=300)
     ok = False
     end = time.time() + 60
     while time.time() < end and not ok:
@@ -401,7 +453,9 @@ def m_v6s2s_cli(ctx):
         if not ok:
             time.sleep(5)
     t.rec(f"M.v6s2s.ping.{n}", "PASS" if ok else "FAIL", f"{n} reaches {dst} (the other site's client) over IPv6 through the site tunnel")
+    ctx.sy.put(f"v6s2s-done-{n}", "1" if ok else "0")
     if not ok:
+        print_diag(n, "v6s2s ping failed", DIAG_V6_CLIENT)
         print(f"::group::m-v6s2s {n} -> {dst}\n{L.sh(f'ip -6 route get {dst}', timeout=15)[1][-400:]}\n"
               f"{L.sh(f'ping -6 -n -c3 -W2 {dst}', timeout=30)[1][-600:]}\n::endgroup::", flush=True)
 
