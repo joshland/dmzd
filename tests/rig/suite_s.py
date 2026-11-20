@@ -534,6 +534,8 @@ def s_cli(ctx):
         t.rec("S.port-range", "PASS" if rc == 0 else "FAIL", f"{holders} held connections need more than the default ephemeral range: {out[-80:]}")
     cmd = ["ip", "netns", "exec", L.NETNS, "python3", f"{L.STATE}/bin/stress.py", "load", "--host", host, "--seconds", str(secs),
            "--http-rate", str(ld["http"]), "--udp-rate", str(ld["udp"]), "--holders", str(holders), "--churn", str(ld["churn"]), "--probe"]
+    if o["failovers"]:                                                  # run 657: TCP backoff (+12.6 s, +25.4 s) outlasts a 20 s silence after a 10 s outage
+        cmd += ["--silence", str(2 * HARD_LIMIT)]
     load_t0 = time.time()
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, preexec_fn=lift_nofile)
     if o["abuse"]:

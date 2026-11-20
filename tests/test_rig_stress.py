@@ -56,6 +56,45 @@ class Load(unittest.TestCase):
             s.shutdown()
         web.shutdown()
 
+    def _stalled_run(self, silence):
+        """An echo server that goes quiet for 1.5 s (a failover's outage plus TCP backoff) and answers again; returns the holders' summary."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(8)
+        quiet_until = time.monotonic() + 1.0
+        conns = []
+
+        def serve():
+            srv.settimeout(0.1)
+            while not stop.is_set():
+                try:
+                    conns.append(srv.accept()[0])
+                except OSError:
+                    pass
+                if time.monotonic() > quiet_until + 1.5:
+                    for c in conns:
+                        c.setblocking(False)
+                        try:
+                            d = c.recv(64)
+                            if d:
+                                c.send(d)
+                        except OSError:
+                            pass
+        stop = threading.Event()
+        threading.Thread(target=serve, daemon=True).start()
+        ho = stress.Holders("127.0.0.1", 3, stop, port=srv.getsockname()[1], period=0.2, silence=silence)
+        ho.start(ramp=0)
+        time.sleep(4.0)
+        stop.set()
+        time.sleep(0.4)
+        srv.close()
+        return ho.summary()
+
+    def test_holders_silence_limit_RHA14_failover_outage(self):
+        # Run 657: a silent-too-long connection is "lost" only past the caller's limit; the default (4 periods) is the old behaviour.
+        self.assertEqual(self._stalled_run(None)["lost"], 3)
+        self.assertEqual(self._stalled_run(10.0)["lost"], 0)
+
     def test_a_dead_target_counts_as_loss(self):
         stop = threading.Event()
         h = stress.http_load("127.0.0.1", stop, rate=50, workers=2, port=free_port(), timeout=0.5)

@@ -197,8 +197,12 @@ class Holders:
     back. A connection that breaks or does not answer within 4 periods is counted as lost (and not reopened: a connection the firewall should
     have kept is the finding)."""
 
-    def __init__(self, host, count, stop, port=HOLD_PORT, period=5.0):
+    def __init__(self, host, count, stop, port=HOLD_PORT, period=5.0, silence=None):
         self.host, self.port, self.count, self.stop, self.period = host, port, count, stop, period
+        # How long a connection may stay silent before it counts as lost. Default 4 periods. With failovers on the caller passes more than the
+        # outage plus TCP's retransmit backoff (a held byte is resent at about +0.2 .. +12.6 s, then +25.4 s, +51 s): run 657 lost 33 095 of 50 000
+        # holders to a 20 s limit after a 10 s outage although the standby had committed the state (the connections were alive).
+        self.silence = silence if silence is not None else period * 4
         self.opened = self.lost = self.open_failed = 0
         self.errors = []
         self.lost_at = []                            # wall time of each loss (first 2000), so a suite can ask whether an apply or a flood caused it
@@ -272,7 +276,7 @@ class Holders:
                 for c, seen in list(live.items()):
                     if seen is None:
                         continue
-                    if now - seen > self.period * 4:
+                    if now - seen > self.silence:
                         try:
                             sel.unregister(c)
                         except (KeyError, ValueError):
@@ -556,6 +560,7 @@ def main(argv=None):
     ld.add_argument("--http-rate", type=int, default=200)
     ld.add_argument("--udp-rate", type=int, default=100)
     ld.add_argument("--holders", type=int, default=20)
+    ld.add_argument("--silence", type=float, default=None, help="seconds a held connection may stay silent before it counts as lost (default 4 periods = 20)")
     ld.add_argument("--churn", type=int, default=0)
     ld.add_argument("--probe", action="store_true", help="also run the outage prober")
     sm = sub.add_parser("sample")
@@ -575,7 +580,7 @@ def main(argv=None):
         stop = threading.Event()
         h = http_load(a.host, stop, a.http_rate)
         u = udp_load(a.host, stop, a.udp_rate)
-        ho = Holders(a.host, a.holders, stop)
+        ho = Holders(a.host, a.holders, stop, silence=a.silence)
         ho.start()
         ch = churn(a.host, stop, a.churn) if a.churn else None
         pr = Prober(a.host, stop)
