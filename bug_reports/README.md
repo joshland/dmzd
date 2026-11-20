@@ -39,3 +39,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-24](report-24.md) | The migrate-and-pair flow ends in "bad request": every webbs form is capped at 64 KiB and the editor posts about six times the converted file | fixed in 1.40.45 (field proof pending) |
 | [report-25](report-25.md) | The flap-storm test reads the HA damper after a guard restart and fails a working damper | fixed in 1.40.46 (rig proof pending) |
 | [report-26](report-26.md) | An apply that removes a virtual link restarts keepalived and conntrackd on the active node and loses held connections | fixed in 1.40.46 (rig proof pending) |
+| [report-27](report-27.md) | A standby rebuilds and reloads dnsdist once per count-mismatch reconcile during a lease burst | fixed in 1.40.49 (rig proof pending: K3.reloads) |
+| [report-28](report-28.md) | S.rss-fd fails on conntrackd's RSS on the standby (a bounded cache read as a leak) | fixed in 1.40.49 (harness; rig proof pending) |

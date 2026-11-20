@@ -154,6 +154,7 @@ type Engine struct {
 	rl          Reloader
 	pl          Pusher            // set when Live: the table goes to dnsdist over the console
 	fwd         func([]Event)     // see SetForward
+	lastBuild   time.Time         // when the last build ran (scheduleSpacedRebuild)
 	cntDue      time.Time         // a count check is due (the lease-file watch asked for one)
 	wake        chan struct{}     // poked when a due time may have moved earlier: the daemon loop recomputes its timer
 	pushedNames map[string]string // name -> address: what dnsdist holds after the last successful push
@@ -367,6 +368,23 @@ func (e *Engine) scheduleRebuild(now time.Time) {
 	}
 }
 
+// scheduleSpacedRebuild arms the rebuild for a reconcile that fires by itself again and again during a burst (the count check of a node that learns leases by replication,
+// one per lease-file change, a little more than Debounce apart, so the trailing window never holds two). The first rebuild after a quiet period is as prompt as any
+// (Debounce), later ones are at least MaxWait after the previous build, so a burst costs about one rebuild per MaxWait (R-DNSN-4). The caller holds e.mu.
+func (e *Engine) scheduleSpacedRebuild(now time.Time) {
+	if !e.rebuildDue.IsZero() {
+		e.scheduleRebuild(now)
+		return
+	}
+	due := now.Add(e.cfg.Debounce)
+	if min := e.lastBuild.Add(e.cfg.MaxWait); !e.lastBuild.IsZero() && due.Before(min) {
+		due = min
+	}
+	e.winStart = now
+	e.rebuildDue = due
+	e.poke()
+}
+
 // noteExpiry keeps expiryDue at the earliest expiry (a unix time) of a ledger record. The caller holds e.mu.
 func (e *Engine) noteExpiry(exp int64) {
 	t := time.Unix(exp, 0)
@@ -427,6 +445,13 @@ func (e *Engine) Reconcile(ctx context.Context, reason string) error {
 }
 
 func (e *Engine) reconcile(ctx context.Context, reason string) error {
+	return e.reconcileWith(ctx, reason, false)
+}
+
+// reconcileWith is reconcile with a choice of how the rebuild follows: at once (the start, a transition, an operator's command: someone waits for the answer), or
+// through the debounced window (deferBuild: a count-mismatch reconcile on a node that learns leases by replication, which fires once per lease-file change
+// of a burst and must not cost one push each; R-DNSN-4, rig run 651 K3.reloads, bug report 27).
+func (e *Engine) reconcileWith(ctx context.Context, reason string, deferBuild bool) error {
 	now := e.clk.Now()
 	if e.cfg.Poll {
 		e.nextSafety = now.Add(e.cfg.SafetyNet + e.cfg.Jitter(e.cfg.SafetyJitter))
@@ -484,6 +509,12 @@ func (e *Engine) reconcile(ctx context.Context, reason string) error {
 	e.st.LastReconcile, e.st.LastReason = now.Unix(), reason
 	if added > 0 || removed > 0 {
 		e.cfg.Logf("reconcile (%s): added=%d removed=%d", reason, added, removed)
+	}
+	if deferBuild {
+		if added > 0 || removed > 0 {
+			e.scheduleSpacedRebuild(now)
+		}
+		return nil
 	}
 	return e.build(ctx, now)
 }
@@ -561,11 +592,12 @@ func (e *Engine) countCheck(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	e.lastMis = [2]int{mine, n}
-	return e.reconcile(ctx, fmt.Sprintf("count-mismatch ledger=%d kea=%d", mine, n))
+	return e.reconcileWith(ctx, fmt.Sprintf("count-mismatch ledger=%d kea=%d", mine, n), true)
 }
 
 // build makes the table, and when it differs from what the file holds writes the file and reloads dnsdist.
 func (e *Engine) build(ctx context.Context, now time.Time) error {
+	e.lastBuild = now
 	e.rebuildDue = time.Time{}
 	e.winStart = time.Time{}
 	if err := e.ledger.Sync(); err != nil { // the debounce window's one fsync (Q-DNS-6)

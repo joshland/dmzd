@@ -174,6 +174,28 @@ class Sampling(unittest.TestCase):
                 w.writerow(r)
         self.assertEqual(stress.judge(p, first_min=15)["problems"], [])
 
+    def _csv_conntrackd(self, vals):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "ct.csv")
+        cols = ["t", "mem_avail_kb", "swap_used_kb", "ct_count", "ct_max", "ha_state", "nft_bytes"] + \
+               [f"{k}_{n}" for n in stress.WATCH for k in ("rss", "fd")]
+        with open(p, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols)
+            w.writeheader()
+            for i, v in enumerate(vals):
+                r = {c: 0 for c in cols}
+                r.update(t=1000 + i * 600, mem_avail_kb=500000, rss_conntrackd=v, fd_conntrackd=17)
+                w.writerow(r)
+        return stress.judge(p, first_min=15)
+
+    def test_conntrackd_cache_fill_is_bounded_not_a_leak_runs_647_656(self):
+        # run 656 hostb: 76676 kB after the warm-up, 94588 kB at the last sample (a bulk sync after a failover): 23 %, but inside the HashLimit bound
+        self.assertEqual(self._csv_conntrackd([76676] * 6 + [82592] * 2 + [94588] * 2)["problems"], [])
+
+    def test_conntrackd_over_its_bound_is_a_problem(self):
+        j = self._csv_conntrackd([76676] * 6 + [170000] * 4)
+        self.assertTrue(any("conntrackd RSS reached" in x for x in j["problems"]), j)
+
 
 if __name__ == "__main__":
     unittest.main()

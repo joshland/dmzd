@@ -492,6 +492,8 @@ func TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch(t *testing.T) {
 	r.kea.leases = append(r.kea.leases, r.lease("pc2", "192.168.17.6", "bb", 5, 3600))
 	r.clk.Advance(61 * time.Second)
 	r.e.Tick(ctx)
+	r.clk.Advance(2 * time.Second) // the mismatch reconcile rebuilds through the debounce (R-DNSN-4)
+	r.e.Tick(ctx)
 	if r.kea.reads != base+1 || !strings.Contains(r.file(t), "pc2") {
 		t.Fatalf("mismatch did not reconcile: reads %d\n%s", r.kea.reads-base, r.file(t))
 	}
@@ -508,6 +510,33 @@ func TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch(t *testing.T) {
 	r.e.Tick(ctx)
 	if r.kea.reads != base+2 {
 		t.Fatalf("a standing mismatch read %d times", r.kea.reads-base-1)
+	}
+}
+
+// R-DNSN-4, rig run 651 K3.reloads: a standby learns a burst of replicated leases only through count-mismatch reconciles, one per lease-file change (about every 2 s).
+// Each used to build and reload at once (7 reloads in 19 s, limit 6); now they share the trailing debounce, so a 19 s burst costs at most 1 + 19/MaxWait rebuilds.
+func TestEngine_RDNSN4_CountMismatchBurstCoalescesReloads(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.e.Reconcile(ctx, "start")
+	base := r.rl.calls
+	for i := 0; i < 10; i++ { // 20 s: every 2 s Kea holds 3 more leases than the ledger
+		for j := 0; j < 3; j++ {
+			ip := fmt.Sprintf("192.168.17.%d", 10+i*3+j)
+			r.kea.leases = append(r.kea.leases, r.lease(fmt.Sprintf("pc%d-%d", i, j), ip, fmt.Sprintf("%02x%02x", i, j), 5, 3600))
+		}
+		r.kea.assigned = len(r.kea.leases)
+		r.e.ScheduleCountCheck()
+		r.clk.Advance(2 * time.Second)
+		r.e.Tick(ctx)
+	}
+	r.clk.Advance(12 * time.Second) // the last rebuild is at most MaxWait after the previous one
+	r.e.Tick(ctx)
+	if n := r.rl.calls - base; n < 1 || n > 3 {
+		t.Fatalf("%d reloads for a 20 s replicated burst (want 1..3)", n)
+	}
+	if !strings.Contains(r.file(t), "pc9-2.office.example.net.") {
+		t.Fatalf("the last lease never reached the table:\n%s", r.file(t))
 	}
 }
 

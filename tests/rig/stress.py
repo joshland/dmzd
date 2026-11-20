@@ -25,6 +25,11 @@ HOLD_PORT = 9101
 HTTP_PORT = 8081
 UDP_PORT = 9001
 PROC = "/proc"                  # a test points it at a fake tree
+# conntrackd holds an internal and an external cache, each capped by HashLimit 131072 (R-HA-12), and glibc keeps the high-water mark. Its RSS therefore steps up
+# as the table fills (a standby that takes a 100k-flow bulk sync after a failover cycle) and plateaus at a bound, so a percentage against a warm-up sample
+# reads a bounded fill as a leak (runs 647 and 656: +9.6 % and +23 % at the last sample, which fell just after a STOP->BACKUP bulk sync, 160k flows peak).
+# A leak shows as a crossing of this ceiling: ~52 MB base (measured with an empty table) + 2 caches x 131072 entries x ~0.4 kB, rounded up.
+RSS_CEILING_KB = {"conntrackd": 160 * 1024}
 WATCH = ("dmzd", "dmz-ha-guard", "dnsdist", "kea-dhcp4", "kresd", "knotd", "keepalived", "conntrackd", "bird", "dmzd-witness")
 
 
@@ -515,7 +520,10 @@ def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
         first, last = a[0], a[-1]
         g = round(100.0 * (last - first) / first, 2) if first else 0.0
         res["rss"][name] = {"first_kb": first, "last_kb": last, "growth_pct": g}
-        if g > rss_growth_pct and last - first > rss_growth_abs_kb:      # a small process (conntrackd's cache) may grow a little without leaking
+        if name in RSS_CEILING_KB:
+            if max(a) > RSS_CEILING_KB[name]:
+                res["problems"].append(f"{name} RSS reached {max(a)} kB, over its bound {RSS_CEILING_KB[name]} kB (a cache capped by HashLimit)")
+        elif g > rss_growth_pct and last - first > rss_growth_abs_kb:      # a small process (conntrackd's cache) may grow a little without leaking
             res["problems"].append(f"{name} RSS grew {g}% after the first {first_min} min ({first} to {last} kB)")
         f = [int(r[f"fd_{name}"] or 0) for r in steady]
         res["fd"][name] = {"first": f[0], "last": f[-1], "max": max(f)}
