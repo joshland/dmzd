@@ -51,6 +51,11 @@ func isUnaudited(method, path string) bool {
 // keyExport are the routes that hand out or move key material: their lines carry level "alert" so that a log matcher or the alert engine can pick them out.
 var keyExport = map[string]bool{"/v1/keys/tunnels": true, "/v1/keys/sync": true, "/v1/keys/public": true}
 
+// isSecretWrite is a write of a secret value (Q-SEC-4): its audit line is at level alert and carries no body hash (R-SEC-42).
+func isSecretWrite(method, path string) bool {
+	return method != "GET" && strings.HasPrefix(path, "/v1/secrets/")
+}
+
 // Middleware records every request that is not in unaudited, and every refusal. actor is the actor of calls that carry none (the unix socket: "root").
 func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,9 +87,16 @@ func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler 
 		if source == "" || source == "@" { // the unix socket has no peer address
 			source = "unix"
 		}
-		sum := sha256.Sum256(body)
-		line, _ := json.Marshal(map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "actor": actor, "source": source, "level": level, "method": r.Method,
-			"path": r.URL.Path, "status": sw.code, "body_sha256": hex.EncodeToString(sum[:])})
+		fields := map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "actor": actor, "source": source, "level": level, "method": r.Method,
+			"path": r.URL.Path, "status": sw.code}
+		if isSecretWrite(r.Method, r.URL.Path) {
+			// R-SEC-42: no hash of the body either, a hash of a short secret is the secret to a guesser
+			fields["level"] = "alert"
+		} else {
+			sum := sha256.Sum256(body)
+			fields["body_sha256"] = hex.EncodeToString(sum[:])
+		}
+		line, _ := json.Marshal(fields)
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if f, err := os.OpenFile(a.Path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {

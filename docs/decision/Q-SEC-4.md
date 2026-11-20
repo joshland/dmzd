@@ -47,4 +47,4 @@ Owner (2026-11-19): "We should have write-only endpoints for updating secrets - 
 ## Actions
 
 - [x] Owner decided B with a presence check.
-- [ ] Contract docs/contracts/ (secret write and presence), spec in api.md, security.md and ai.md, named tests (value in no output, audit line or state), then the build; Terraform resource after the provider's 1.11 check.
+- [x] Contract docs/contracts/secret-write.md; spec R-API-10, R-API-11, R-API-12 (api.md), R-SEC-42, R-SEC-43 (security.md), R-AI-8 (ai.md); named tests; the build: PUT and GET /v1/secrets, `dmzctl secret check` and `dmzctl --host secret set|check`, doctor warning `secrets.unset`, `dmz_secret` in terraform/. Not built: a run against a real terraform or tofu binary, a rig block.

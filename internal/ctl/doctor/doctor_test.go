@@ -59,6 +59,7 @@ func newFixture(t *testing.T, cfgExtra string) fixture {
 	f.write(t, "/run/dmz/ha.guard", `{"phase":"ready","ready":true}`, 0o644)
 	f.write(t, "/run/dmz/ha.state", "MASTER\n", 0o644)
 	f.write(t, "/etc/dmz/ha/vrrp.secret", "secret", 0o600)
+	f.write(t, "/etc/dmz/ha/sync.key", "sync-key-material", 0o600) // referenced by the document: a doctor run that finds it unset warns (Q-SEC-4)
 	for name, pub := range map[string]string{"s2s-a": pubA, "s2s-b": pubB} {
 		f.write(t, "/etc/dmz/wg/"+name+"/private.key", "private-"+name, 0o600)
 		f.write(t, "/etc/dmz/wg/"+name+"/public.key", pub+"\n", 0o644)
@@ -505,5 +506,40 @@ func TestDiagnose_RSW40_PairFacts(t *testing.T) {
 	got, err := api.LocalPairFacts(f.root, f.cfg)
 	if err != nil || got.MachineIDHash != mine || strings.Contains(got.MachineIDHash, "0123456789abcdef") {
 		t.Errorf("local facts %+v %v", got, err)
+	}
+}
+
+// TestDiagnose_RAPI11_UnsetSecretIsWarned: a referenced secret file with no value is a warning that names the key and the way in, and one that has a value is not;
+// the doctor never prints a value.
+func TestDiagnose_RAPI11_UnsetSecretIsWarned(t *testing.T) {
+	f := newFixture(t, "")
+	b, _ := os.ReadFile(f.cfg)
+	if !strings.Contains(string(b), "/etc/dmz/ha/vrrp.secret") {
+		t.Skip("the fixture has no HA secret")
+	}
+	if err := os.Remove(filepath.Join(f.root, "etc/dmz/ha/vrrp.secret")); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	find := func() *Finding {
+		fs := Diagnose(Env{Root: f.root, ConfigPath: f.cfg})
+		for i := range fs {
+			if fs[i].Check == "secrets.unset" && strings.Contains(fs[i].Text, "ha.auth_pass_file") {
+				return &fs[i]
+			}
+		}
+		return nil
+	}
+	got := find()
+	if got == nil || got.Level != Warn || !strings.Contains(got.Text, "dmzctl secret set") || !strings.Contains(got.Text, "/v1/secrets/ha.auth_pass_file") {
+		t.Fatalf("no warning for the unset secret: %+v", got)
+	}
+	if err := os.MkdirAll(filepath.Join(f.root, "etc/dmz/ha"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.root, "etc/dmz/ha/vrrp.secret"), []byte("DOCTOR-MARKER\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := find(); got != nil {
+		t.Errorf("a set secret is warned about: %+v", got)
 	}
 }

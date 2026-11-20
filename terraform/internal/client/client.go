@@ -17,6 +17,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -187,4 +188,33 @@ func (c *Client) Confirm(ctx context.Context, id string) error {
 func (c *Client) Rollback(ctx context.Context) error {
 	_, err := c.do(ctx, "POST", "/v1/rollback", nil, "", nil)
 	return err
+}
+
+// SecretState is the presence of a secret on the box (GET /v1/secrets/KEY): whether a value was supplied, never the value.
+type SecretState struct {
+	Key       string `json:"key"`
+	Path      string `json:"path"`
+	Set       bool   `json:"set"`
+	Status    string `json:"status"`
+	SizeClass string `json:"size_class"`
+	MTime     string `json:"mtime"`
+}
+
+// PutSecret writes the value of a secret (PUT /v1/secrets/KEY, admin scope, Q-SEC-4). The value is sent once and never kept; an error carries the box's error
+// text only.
+func (c *Client) PutSecret(ctx context.Context, key, value string, force bool) (*SecretState, error) {
+	var st SecretState
+	if _, err := c.do(ctx, "PUT", "/v1/secrets/"+url.PathEscape(key), map[string]any{"value": value, "force": force}, "", &st); err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
+
+// Secret is the presence of one secret (GET /v1/secrets/KEY).
+func (c *Client) Secret(ctx context.Context, key string) (*SecretState, error) {
+	var st SecretState
+	if _, err := c.do(ctx, "GET", "/v1/secrets/"+url.PathEscape(key), nil, "", &st); err != nil {
+		return nil, err
+	}
+	return &st, nil
 }

@@ -64,7 +64,7 @@ func (p *dmzProvider) Configure(ctx context.Context, req provider.ConfigureReque
 }
 
 func (p *dmzProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{NewConfigResource}
+	return []func() resource.Resource{NewConfigResource, NewSecretResource}
 }
 
 func (p *dmzProvider) DataSources(context.Context) []func() datasource.DataSource {
