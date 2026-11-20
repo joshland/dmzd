@@ -397,10 +397,11 @@ def _v6_route_state(t, n, tid):
         # run 671: all four nodes failed with route, neighbour and ruleset looking right; the packets on the wire and the counters of the anti-spoof and
         # input chains say where the request or the answer is lost
         print_diag(n, f"v6route {tid} ping failed", DIAG_V6_DUT + [
-            "nft list chain inet dmz antispoof; nft list chain inet dmz input 2>&1 | grep -n -E 'icmp|established|counter' | head -30",
+            "nft list chain inet dmz antispoof 2>&1 | grep -E 'counter packets'",
+            "nft list chain inet dmz input 2>&1 | grep -n -E 'invalid|established|nd-neighbor|flood' | cut -c1-200",
             "nstat -az | grep -i -E 'icmp6|Ip6(InNoRoutes|InAddrErrors|OutNoRoutes|InDiscards)'",
             f"ip -6 route get {target}", "ip -6 addr show scope global", "ip -br link",
-            f"timeout 8 tcpdump -nn -e -i ens19 -c 12 'icmp6 and (ip6[40]==128 or ip6[40]==129)' 2>&1 & sleep 1; ping -6 -n -c2 -W2 {target}; wait"])
+            f"timeout 8 tcpdump -nn -e -i ens19 -c 40 'icmp6 and (ip6[40]==128 or ip6[40]==129 or (ip6[40]>=133 and ip6[40]<=136))' 2>&1 & sleep 1; ping -6 -n -c2 -W2 {target}; wait"])
 
 
 def m_v6route(ctx):
@@ -417,9 +418,10 @@ def m_v6route_cli(ctx):
     """Evidence from the client while its site's firewall pings the route's destination (run 671: the ping failed on all four firewalls): the packets it
     sees on ens19, the address on lo, its routes and neighbours, its ICMPv6 counters. Printed, never a verdict."""
     n = ctx.node
-    for c in ["timeout 28 tcpdump -nn -e -i ens19 -c 16 'icmp6 and (ip6[40]==128 or ip6[40]==129)' 2>&1",
+    for c in ["timeout 28 tcpdump -nn -e -i ens19 -c 60 'icmp6 and (ip6[40]==128 or ip6[40]==129 or (ip6[40]>=133 and ip6[40]<=136))' 2>&1",
+              "sysctl net.ipv6.conf.ens19.accept_ra net.ipv6.conf.ens19.accept_dad net.ipv6.conf.ens19.forwarding net.ipv6.conf.all.disable_ipv6 2>&1",
               "ip -6 addr show dev lo; ip -6 route get 2001:470:b:659::1 2>&1 | head -3; ip -6 route; ip -6 neigh",
-              "nstat -az | grep -i -E 'Icmp6(InEchos|OutEchoReps|InErrors|OutErrors)|Ip6(InNoRoutes|InAddrErrors|InDiscards|OutNoRoutes)'"]:
+              "nstat -az | grep -i -E 'Icmp6(InEchos|OutEchoReps|InErrors|OutErrors|InNeighbor|OutNeighbor)|Ip6(InNoRoutes|InAddrErrors|InDiscards|OutNoRoutes)'"]:
         print(f"::group::diag {n} (v6route, client side): {c[:70]}\n{L.sh(c, timeout=40)[1][-2500:]}\n::endgroup::", flush=True)
 
 

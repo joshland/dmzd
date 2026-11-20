@@ -81,6 +81,11 @@ class JudgeTest(unittest.TestCase):
         for d in S.V6_DUTS:
             self.assertIs(blk.funcs[d], S.m_v6route, d)
 
+    def test_v6route_diag_captures_neighbour_discovery(self):
+        src = open(os.path.join(HERE, "rig", "suite_m.py")).read()
+        # run 674: echo-only captures hid that cli1 could not resolve the firewalls' addresses; both ends now capture types 133 to 136 as well
+        self.assertEqual(src.count("ip6[40]>=133 and ip6[40]<=136"), 2)
+
     def test_transfer_grew(self):
         pre = "KEY1\t1000\t2000\nKEY2\t5\t6\n"
         post = "KEY1\t1600\t2500\nKEY2\t5\t6\n"
