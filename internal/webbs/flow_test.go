@@ -41,6 +41,9 @@ func (f *flow) do(method, path string, form url.Values, hdr map[string]string) *
 	}
 	for k, v := range hdr {
 		req.Header.Set(k, v)
+		if k == "Host" {
+			req.Host = v
+		}
 	}
 	rec := httptest.NewRecorder()
 	f.h.ServeHTTP(rec, req)

@@ -27,6 +27,7 @@ type editData struct {
 	Checked, Valid         bool
 	Saved, PeerSaved       string
 	YAMLOrig, PeerOrig     string   // the text as it was shown: a whole-file text that differs from it wins over the section fields (R-WEB-36)
+	Hints                  []string // what to do about the messages (R-WEB-45)
 	Notes                  []string // problems in what was posted for a section's text
 	mineMsgs, peerMsgs     []string // the validator's messages by file, for the section editors
 }
@@ -57,8 +58,7 @@ func (s *Server) getEdit(w http.ResponseWriter, r *http.Request) {
 
 // postEditLoad receives the converted file (and the peer's, and the report) from the import page, on the admin's click, and shows it in the editor.
 func (s *Server) postEditLoad(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !s.readForm(w, r, "/import", "Back to the import") {
 		return
 	}
 	st := editState{YAML: r.PostForm.Get("yaml"), Peer: r.PostForm.Get("yaml_peer"), Report: r.PostForm.Get("report")}
@@ -112,10 +112,40 @@ func (s *Server) editCheck(d *editData) {
 			d.Valid = false
 		}
 	}
+	editHints(d)
 }
 
-func (s *Server) editPosted(r *http.Request) (editData, bool) {
-	if err := r.ParseForm(); err != nil {
+// editHints says what to do about the messages that have no obvious fix: the MAC placeholders the migrator writes (R-MIG-3) and an HA link with no NIC to
+// carry it (Q-WEB-5 is open: this only says so, it decides nothing).
+func editHints(d *editData) {
+	if d.Valid {
+		return
+	}
+	all := strings.Join(d.Messages, "\n") + "\n" + d.YAML + "\n" + d.PeerYAML // the validator says "expected MAC like ..." and the placeholder is in the text
+	if !strings.Contains(all, "FILL-IN-MAC-OF-") {
+		return
+	}
+	nics, _ := ListNICs(importNICRoot)
+	var names []string
+	for _, n := range nics {
+		names = append(names, n.Name+" "+n.MAC)
+	}
+	list := "no physical interface was found on this machine"
+	if len(names) > 0 {
+		list = "this machine has " + strings.Join(names, ", ")
+	}
+	d.Hints = append(d.Hints, "A FILL-IN-MAC-OF-... value is an interface of the old firewall that was not matched to one here. Write the MAC of the interface that takes its place (or choose it in step 2 of the import and convert again); "+list+".")
+	if strings.Contains(all, "FILL-IN-MAC-OF-ha0") {
+		note := ""
+		if len(nics) < 3 {
+			note = " This machine has fewer than three network interfaces, so a dedicated link has none to use."
+		}
+		d.Hints = append(d.Hints, "ha0 is the link between the two firewalls; it needs an interface of its own, or a VLAN carried on another one (which webbs does not offer yet: decision Q-WEB-5 is open)."+note+" Until then the pair cannot be saved from this page: add a network interface for the link, or ask the owner's decision to be made.")
+	}
+}
+
+func (s *Server) editPosted(w http.ResponseWriter, r *http.Request) (editData, bool) {
+	if !s.readForm(w, r, "/edit", "Back to the editor") {
 		return editData{}, false
 	}
 	s.mu.Lock()
@@ -145,9 +175,8 @@ func (s *Server) editPosted(r *http.Request) (editData, bool) {
 }
 
 func (s *Server) postEditCheck(w http.ResponseWriter, r *http.Request) {
-	d, ok := s.editPosted(r)
+	d, ok := s.editPosted(w, r)
 	if !ok {
-		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
 	s.editCheck(&d)
@@ -157,9 +186,8 @@ func (s *Server) postEditCheck(w http.ResponseWriter, r *http.Request) {
 // postEditSave is the editor's save: only a valid document is written, the peer's file first (it is validated again there, and a refusal leaves both nodes as they
 // were), then this node's; the console is told as after the form's save.
 func (s *Server) postEditSave(w http.ResponseWriter, r *http.Request) {
-	d, ok := s.editPosted(r)
+	d, ok := s.editPosted(w, r)
 	if !ok {
-		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
 	s.editCheck(&d)
@@ -215,7 +243,7 @@ const editTmpl = `{{define "edit"}}{{template "head"}}
 {{if .Diff}}<pre class="diff">{{.Diff}}</pre>{{else}}<p class="mut">No changes: the file is as converted.</p>{{end}}</details>{{end}}
 {{if and .Paired .PeerConv}}<details class="diffv" id="diff-p"{{if .PeerDiff}} open{{end}}><summary>Changes against the converted file for {{.PeerName}}</summary>
 {{if .PeerDiff}}<pre class="diff">{{.PeerDiff}}</pre>{{else}}<p class="mut">No changes: the file is as converted.</p>{{end}}</details>{{end}}
-{{if .Checked}}{{if .Valid}}<p class="ok">Valid: the validator finds nothing wrong.</p>{{else}}<p class="bad">Not valid yet:</p><ul>{{range .Messages}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
+{{if .Checked}}{{if .Valid}}<p class="ok">Valid: the validator finds nothing wrong.</p>{{else}}<p class="bad">Not valid yet:</p><ul>{{range .Messages}}<li>{{.}}</li>{{end}}</ul>{{range .Hints}}<p class="mut"><b>What to do:</b> {{.}}</p>{{end}}{{end}}{{end}}
 <p><button type="submit" id="edit-check">Check</button> <button type="submit" formaction="/edit/save" class="p" id="edit-save">Save</button> <a href="/import" class="mut">Back to the import</a> <a href="/" class="mut">Provisioning form</a></p>
 </form>
 {{end}}

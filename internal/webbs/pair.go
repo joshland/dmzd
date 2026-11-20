@@ -162,7 +162,15 @@ func (p *Pairing) handler() http.Handler {
 	mux.HandleFunc("POST /pair/auth", p.auth)
 	mux.HandleFunc("GET /pair/info", p.bearer(p.info))
 	mux.HandleFunc("POST /pair/draft", p.bearer(p.draft))
-	return http.MaxBytesHandler(mux, 256<<10)
+	// R-WEB-45: the draft is a whole gateway.yml; every other call of the channel is small
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lim := int64(64 << 10)
+		if r.URL.Path == "/pair/draft" {
+			lim = peerBodyLimit
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, lim)
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func remoteHost(r *http.Request) string {
@@ -320,8 +328,13 @@ type DraftResp struct {
 // does (R-WEB-7). Holding the pairing code is the consent (Q-WEB-1); this node's console reports the save.
 func (p *Pairing) draft(w http.ResponseWriter, r *http.Request) {
 	var in draftReq
-	if json.NewDecoder(r.Body).Decode(&in) != nil || in.YAML == "" {
-		writeJSON(w, http.StatusBadRequest, DraftResp{Error: "bad request"})
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.YAML == "" {
+		var mb *http.MaxBytesError
+		if errors.As(err, &mb) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, DraftResp{Error: "the draft is larger than the " + humanBytes(mb.Limit) + " this node accepts; nothing was saved"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, DraftResp{Error: "the draft could not be read (empty or not JSON); nothing was saved"})
 		return
 	}
 	if msgs := Validate([]byte(in.YAML)); len(msgs) > 0 {
