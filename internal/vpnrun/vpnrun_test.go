@@ -198,3 +198,31 @@ func TestUsage(t *testing.T) {
 		t.Error("--state-dir")
 	}
 }
+
+// R-VPN-32. TestUp_RVPN32_IPv6DefaultViaLinkLocal: with an IPv6 endpoint network the namespace gets the link-local pair and its IPv6 default goes
+// through the host end's link-local address, never `via inet <ipv4>` (the kernel refuses RTA_VIA on an IPv6 route, run 664, report-30).
+func TestUp_RVPN32_IPv6DefaultViaLinkLocal(t *testing.T) {
+	f := newFake()
+	f.files["/etc/dmz/vpn/hq.json"] = strings.Replace(stateJSON, `"10.9.0.0/24"]`, `"10.9.0.0/24","2001:db8:9::/64"]`, 1)
+	var errs strings.Builder
+	if rc := Main([]string{"up", "hq"}, f, "/etc/dmz/vpn", func(s string) { errs.WriteString(s) }); rc != 0 {
+		t.Fatalf("rc %d: %s", rc, errs.String())
+	}
+	var got []string
+	for _, c := range f.cmds {
+		got = append(got, strings.Join(c, " "))
+	}
+	all := "\n" + strings.Join(got, "\n") + "\n"
+	for _, w := range []string{
+		"\nip -n hq addr replace fe80::2/64 dev host0 nodad\n",
+		"\nip -n hq -6 route replace default via fe80::1 dev host0\n",
+		"\nip -n hq route replace 2001:db8:9::/64 dev wg-hq\n",
+	} {
+		if !strings.Contains(all, w) {
+			t.Errorf("missing %q in%s", w, all)
+		}
+	}
+	if strings.Contains(all, "via inet") {
+		t.Errorf("an IPv6 route takes no IPv4 next hop:%s", all)
+	}
+}

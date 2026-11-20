@@ -95,6 +95,11 @@ def judge_networkd_prefix(text, routed):
     return f"Prefix={routed}" in lines
 
 
+def judge_radvd_prefix(text, routed):
+    """An HA pair's RA comes from radvd (networkd does not send it with `ha:`, R-V6-13, render/radvd.go): a `prefix <routed> {` block in /etc/radvd.conf."""
+    return any(ln.strip().startswith(f"prefix {routed} ") for ln in (text or "").splitlines())
+
+
 def judge_route(out, dest, via):
     """`ip -6 route show <dest>` lists the static route through `via` (R-RT-5)."""
     return any(ln.startswith(dest) and f"via {via} " in ln + " " for ln in (out or "").splitlines())
@@ -210,11 +215,14 @@ def m_apply(ctx):
     t.rec("M.C2", "PASS" if ok2 else "FAIL", f"second apply on {n} changes nothing{why}")
 
 
+ROLE_WANT = {"hosta": "MASTER", "hostb": "BACKUP", "sa-a": "MASTER", "sa-b": "BACKUP"}
+
+
 def m_ha(ctx):
     t, n = ctx.t, ctx.node
     if n not in ("hosta", "hostb", "sa-a", "sa-b"):
         return
-    want = {"hosta": "MASTER", "hostb": "BACKUP", "sa-a": "MASTER", "sa-b": "BACKUP"}[n]
+    want = ROLE_WANT[n]
     # A-4d: wait on the daemon's readiness answer (applied, units up, HA settled), then read the role once; the old 120 s poll of the role is the fallback
     # when this build has no `dmzctl converged`
     ok, why = L.wait_converged(ctx.dut, 120)
@@ -320,8 +328,10 @@ def m_v6assign(ctx):
         return
     t.rec(f"M.v6assign.cfg.{n}", "PASS" if ok else "FAIL", f"{n}: {detail}")
     _, net = L.sh("cat /etc/systemd/network/10-dmz-lan.network")
-    t.rec(f"M.v6assign.ra.{n}", "PASS" if judge_networkd_prefix(net, routed) else "FAIL",
-          f"{n}: the LAN network file advertises Prefix={routed} (RA): " + " | ".join(ln for ln in net.splitlines() if "Prefix" in ln)[:160])
+    _, rad = L.sh("cat /etc/radvd.conf")
+    ok_ra = judge_networkd_prefix(net, routed) or judge_radvd_prefix(rad, routed)     # every V6 node here is HA: radvd, not networkd, advertises
+    t.rec(f"M.v6assign.ra.{n}", "PASS" if ok_ra else "FAIL",
+          f"{n}: the LAN network file (or radvd.conf on an HA node) advertises {routed} (RA): " + " | ".join(ln.strip() for ln in (net + rad).splitlines() if "refix" in ln)[:160])
     pre = v6_pre(routed)
     _, addrs = L.sh("ip -6 -br addr show scope global")
     t.rec(f"M.v6assign.addr.{n}", "PASS" if f"{pre}::" in addrs else "FAIL", f"{n} holds an address inside {routed}: {addrs.strip()[:160]}")
@@ -365,6 +375,10 @@ def m_v6route(ctx):
 def m_v6s2s_dut(ctx):
     """R-VPN-32 on a real node: the site tunnel toward the other IPv6 site has that site's routed /64 in its AllowedIPs, next to the IPv4 LAN."""
     t, n = ctx.t, ctx.node
+    if ROLE_WANT.get(n) != "MASTER":
+        # R-HA-9, Q-HA-6: a site peer is configured only while the node is MASTER, so a standby's tunnel lists no peer (run 664: empty AllowedIPs on hostb and sa-b)
+        t.skip(f"M.v6s2s.allowed.{n}", f"{n} is the standby: its site peers are not configured while it is not MASTER (R-HA-9)")
+        return
     for mine, _, peer_site, _, _, _ in tunnels_of(n):
         if peer_site not in V6_SITES:
             continue

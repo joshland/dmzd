@@ -452,7 +452,7 @@ With `--no-apply` stop (the old key stays in `.prev`). Else apply with tags `vpn
 does not reload the namespace for a key change, R-VPN-12); a reload failure is a warning and exit 1. On success `private.key.prev` is deleted unless
 `--keep-old` (SR-022: a rotation usually answers a leak). Peers must be given the new server public key; nothing re-issues responses.
 
-**R-VPN-32** (built; tests TestVPN_RVPN32_EndpointNetworksBothFamilies, TestVPN_RVPN32_PolicyTargetIPv6, TestVPN_RVPN32_Validation, TestVPN_RVPN32_IPv6OutputPassesNftCheck (`nft -c` on every ruleset), TestVPN_RVAL450_RemotePrefixesIPv6Overlap, TestSiteAdd_RVPN32_RemoteBothFamilies; rig M.v6s2s (written, not yet run); Q-V6-5 item 4) The
+**R-VPN-32** (built; tests TestVPN_RVPN32_EndpointNetworksBothFamilies, TestVPN_RVPN32_PolicyTargetIPv6, TestVPN_RVPN32_Validation, TestVPN_RVPN32_IPv6OutputPassesNftCheck (`nft -c` on every ruleset), TestVPN_RVAL450_RemotePrefixesIPv6Overlap, TestSiteAdd_RVPN32_RemoteBothFamilies; rig M.v6s2s (run 664 found the next-hop bug, report-30; TestVPN_RVPN32_IPv6NextHopLinkLocal, TestUp_RVPN32_IPv6DefaultViaLinkLocal); Q-V6-5 item 4) The
 *endpoint networks* of a peer (R-VPN-4) are given statically in both families: `remote_prefixes` takes IPv4 and IPv6 CIDRs (strict, host bits clear; `0.0.0.0/0`
 and `::/0` refused). The binding is of the endpoint, not of WireGuard: code and spec say "endpoint networks" (an IPsec endpoint would bind the same way). Per family:
 AllowedIPs and the state `routes` / `host_routes` list every network (the comma list holds both families); the main ruleset has the set `src_<t>` (ipv4_addr, the
@@ -461,7 +461,7 @@ IPv4 networks) and, only when the tunnel has an IPv6 network, `src6_<t>` (ipv6_a
 (`lan` = the zones' IPv6 prefixes, `tunnel` = `@src6_<t>`, a CIDR target of either family; the default-allow internal destinations include them), and the input chain
 accepts icmpv6 (and DNS when R-VPN-15 does) from `@src6_<t>`. A policy target is a CIDR of either family (a range is IPv4); `::/0` is refused like `0.0.0.0/0`. A tunnel with
 IPv4 networks only renders byte for byte as before (no IPv6 set, rule or route). IPv6 internet egress is not built: `internet` and the egress NAT stay IPv4. The namespace routes
-IPv6 replies by `default via inet <host_ip>` (an IPv4 next hop for an IPv6 route) and forwards IPv6. `routing: bird` peers stay IPv4 only (BIRD over IPv6 is deferred, NEXT-RELEASE section 10):
+IPv6 replies by `-6 default via fe80::1` and forwards IPv6; when a namespace has an IPv6 endpoint network the transit veth also carries the fixed link-local pair `fe80::1` (host end, a static `Address=` in the veth .network) and `fe80::2` (namespace end), and the host's IPv6 routes to the endpoint networks use `Gateway=fe80::2` (an IPv6 route cannot take an IPv4 next hop: the kernel refuses RTA_VIA, run 664, report-30). An IPv4-only namespace's veth file is unchanged. `routing: bird` peers stay IPv4 only (BIRD over IPv6 is deferred, NEXT-RELEASE section 10):
 an IPv6 `remote_prefixes` entry on a bird peer is a validation error (R-VAL-449), and one overlapping a WAN, tunnel or LAN IPv6 network is another (R-VAL-450). `dmzctl vpn site add --remote` takes both families. There is no IPv6 VPN golden: `reference/examples` has no IPv6 `remote_prefixes` and is the owner's directory; the nft test renders the policy example with a dual-stack peer instead. `vpn explain` takes an IPv6 `--to` and `--from` and walks the same steps.
 
 ## Deviations from earlier documents

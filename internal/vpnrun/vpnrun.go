@@ -197,6 +197,12 @@ func (r *Runtime) hasV6() bool {
 	return false
 }
 
+// The fixed link-local next hops of the transit veth when a namespace carries IPv6 (R-VPN-32); render/vpn.go has the host end's side.
+const (
+	HostLinkLocal = "fe80::1"
+	NsLinkLocal   = "fe80::2"
+)
+
 func (r *Runtime) ensureVeth() error {
 	s := r.S
 	vh, vn := s.VethHost, s.VethNS
@@ -225,10 +231,20 @@ func (r *Runtime) ensureVeth() error {
 		{"ip", "-n", r.ns, "link", "set", vn, "up"},
 		{"ip", "link", "set", vh, "up"},
 	}
+	if r.hasV6() { // R-VPN-32: the IPv6 next hops are fixed link-local addresses, since an IPv6 route cannot take an IPv4 next hop (RTA_VIA is IPv4-only)
+		steps = append(steps, []string{"ip", "-n", r.ns, "addr", "replace", NsLinkLocal + "/64", "dev", vn, "nodad"})
+	}
 	if s.HostConfig == "ip" {
 		steps = append(steps, []string{"ip", "addr", "replace", s.HostIP + "/" + pl, "dev", vh})
+		if r.hasV6() {
+			steps = append(steps, []string{"ip", "addr", "replace", HostLinkLocal + "/64", "dev", vh, "nodad"})
+		}
 		for _, dst := range s.HostRoutes {
-			steps = append(steps, []string{"ip", "route", "replace", dst, "via", s.NsIP, "dev", vh})
+			via := s.NsIP
+			if strings.Contains(dst, ":") {
+				via = NsLinkLocal
+			}
+			steps = append(steps, []string{"ip", "route", "replace", dst, "via", via, "dev", vh})
 		}
 	}
 	for _, c := range steps {
@@ -390,8 +406,8 @@ func (r *Runtime) ensureRoutes() error {
 			return err
 		}
 	}
-	if r.hasV6() { // R-VPN-32: IPv6 replies leave through the host end of the veth, whose address is IPv4 (RTA_VIA)
-		if _, err := r.nsr(true, "-6", "route", "replace", "default", "via", "inet", s.HostIP, "dev", s.VethNS); err != nil {
+	if r.hasV6() { // R-VPN-32: IPv6 replies leave through the host end of the veth by its link-local address (an IPv6 route takes no IPv4 next hop)
+		if _, err := r.nsr(true, "-6", "route", "replace", "default", "via", HostLinkLocal, "dev", s.VethNS); err != nil {
 			return err
 		}
 	}

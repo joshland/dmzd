@@ -100,3 +100,32 @@ func TestVPN_RVPN32_PolicyTargetIPv6(t *testing.T) {
 		t.Error("an IPv6 target was matched with ip daddr")
 	}
 }
+
+// R-VPN-32 (run 664, report-30): networkd ignores an IPv6 [Route] with an IPv4 Gateway, so the host end of the veth carries fe80::1 and the IPv6
+// endpoint networks route via fe80::2; a namespace with IPv4 networks only keeps its file as before.
+func TestVPN_RVPN32_IPv6NextHopLinkLocal(t *testing.T) {
+	const old = "remote_prefixes: [192.168.60.0/24]"
+	m := v6netsModel(t, old, "remote_prefixes: [192.168.60.0/24, 2001:db8:60::/48]")
+	m4 := v6netsModel(t, old, old)
+	seen := 0
+	defer func() {
+		if seen == 0 {
+			t.Error("no namespace carried the IPv6 site")
+		}
+	}()
+	for i, ns := range m.Namespaces {
+		txt := vpnHostNetwork(ns)
+		if !strings.Contains(strings.Join(vpnHostRoutes(ns), " "), "2001:db8:60::/48") {
+			continue // a namespace without the dual-stack site
+		}
+		seen++
+		for _, w := range []string{"Address=fe80::1/64\n", "Destination=2001:db8:60::/48\nGateway=fe80::2\n", "Destination=192.168.60.0/24\nGateway=" + ns.NsIP().String() + "\n"} {
+			if !strings.Contains(txt, w) {
+				t.Errorf("%s lacks %q:\n%s", ns.Name, w, txt)
+			}
+		}
+		if t4 := vpnHostNetwork(m4.Namespaces[i]); strings.Contains(t4, "fe80") {
+			t.Errorf("an IPv4-only namespace got link-local lines:\n%s", t4)
+		}
+	}
+}

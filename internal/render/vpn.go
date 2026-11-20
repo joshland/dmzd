@@ -151,16 +151,34 @@ func vpnState(m *model.Model, ns *model.Namespace) map[string]any {
 	return st
 }
 
+// The transit veth's link-local next hops when a namespace carries IPv6 (R-VPN-32); vpnrun.HostLinkLocal and NsLinkLocal are the same addresses.
+const (
+	vpnHostLL = "fe80::1"
+	vpnNsLL   = "fe80::2"
+)
+
 func vpnHostNetwork(ns *model.Namespace) string {
+	routes := vpnHostRoutes(ns)
+	v6 := false
+	for _, dst := range routes {
+		v6 = v6 || strings.Contains(dst, ":")
+	}
 	lines := []string{
 		"# dmzd (vpn namespace veth, host end).",
 		"[Match]", "Name=" + ns.VethHost(), "",
 		"[Network]", "Address=" + ns.HostIP().String() + "/" + itoa(ns.Transit.Bits()),
-		"ConfigureWithoutCarrier=yes", "LinkLocalAddressing=no", "IPv6AcceptRA=no", "",
-		"[Link]", "RequiredForOnline=no",
 	}
-	for _, dst := range vpnHostRoutes(ns) {
-		lines = append(lines, "", "[Route]", "Destination="+dst, "Gateway="+ns.NsIP().String())
+	if v6 { // R-VPN-32: IPv6 endpoint networks route through fixed link-local next hops (an IPv6 route takes no IPv4 gateway)
+		lines = append(lines, "Address="+vpnHostLL+"/64")
+	}
+	lines = append(lines, "ConfigureWithoutCarrier=yes", "LinkLocalAddressing=no", "IPv6AcceptRA=no", "",
+		"[Link]", "RequiredForOnline=no")
+	for _, dst := range routes {
+		gw := ns.NsIP().String()
+		if strings.Contains(dst, ":") {
+			gw = vpnNsLL
+		}
+		lines = append(lines, "", "[Route]", "Destination="+dst, "Gateway="+gw)
 	}
 	return strings.Join(lines, "\n") + "\n"
 }

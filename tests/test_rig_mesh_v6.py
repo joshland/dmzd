@@ -68,6 +68,12 @@ class JudgeTest(unittest.TestCase):
         self.assertFalse(S.judge_networkd_prefix(text, "2001:db8:c::/64"))
         self.assertFalse(S.judge_networkd_prefix("", ROUTED))
 
+    def test_radvd_prefix(self):
+        text = "interface ens19 {\n    prefix 2001:db8:b:659::/64 {\n        AdvOnLink on;\n    };\n};\n"
+        self.assertTrue(S.judge_radvd_prefix(text, ROUTED))
+        self.assertFalse(S.judge_radvd_prefix(text, "2001:db8:c::/64"))
+        self.assertFalse(S.judge_radvd_prefix("", ROUTED))
+
     def test_route(self):
         out = "fd00:dead:beef:1::/64 via 2001:db8:b:659::50 dev ens19 proto static metric 1024 pref medium\n"
         self.assertTrue(S.judge_route(out, "fd00:dead:beef:1::/64", "2001:db8:b:659::50"))
