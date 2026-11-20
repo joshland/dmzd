@@ -37,3 +37,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-22](report-22.md) | A pairing dialog left open on one console blocks the "draft saved" step and the install offer on that node | fixed in 1.40.41 (field proof pending) |
 | [report-23](report-23.md) | The RPM and Debian packages install no systemd unit, no dmzd-webbs and fewer docs than the Arch package | fixed in 1.40.43 (build proof pending: packages.yml) |
 | [report-24](report-24.md) | The migrate-and-pair flow ends in "bad request": every webbs form is capped at 64 KiB and the editor posts about six times the converted file | fixed in 1.40.45 (field proof pending) |
+| [report-25](report-25.md) | The flap-storm test reads the HA damper after a guard restart and fails a working damper | fixed in 1.40.46 (rig proof pending) |
+| [report-26](report-26.md) | An apply that removes a virtual link restarts keepalived and conntrackd on the active node and loses held connections | fixed in 1.40.46 (rig proof pending) |
