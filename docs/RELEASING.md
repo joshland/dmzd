@@ -24,7 +24,7 @@ When only the web bootstrap changed and the full release is not due, tag `webbs-
     git tag -a webbs-v1.40.31 -m "dmzd-webbs 1.40.31"
     git push origin webbs-v1.40.31
 
-`release-webbs` vets, builds and tests `internal/webbs` and `cmd/dmzd-webbs`, builds the one Arch package (`dmzd-webbs-<version>-1-x86_64.pkg.tar.zst`) and leaves a **draft** with it and `SHA256SUMS`. Review the draft as above, check `SHA256SUMS` against the download, `pacman -U` the package. It does not start the full `release` and, once published, not `publish` (no registry upload: the file comes from the release page). The next full release carries the same code under its own version.
+`release-webbs` vets, builds and tests `internal/webbs` and `cmd/dmzd-webbs`, builds the one Arch package (`dmzd-webbs-<version>-1-x86_64.pkg.tar.zst`) and leaves a **draft** with it and `SHA256SUMS`. Review the draft as above, check `SHA256SUMS` against the download, `pacman -U` the package. It does not start the full `release`. Sign the draft with `packaging/ci/sign-release.sh webbs-vX.Y.Z`; publishing it runs `publish`, which verifies the signatures and uploads the Arch package (only) to the stable group. The next full release carries the same code under its own version.
 
 ## Re-run
 

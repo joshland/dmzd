@@ -193,8 +193,12 @@ class Workflows(unittest.TestCase):
         self.assertEqual(load("release")["on"]["push"]["tags"], ["v*"])
         self.assertLessEqual(labels(d), {"docker"})
 
-    def test_publish_leaves_a_webbs_release_alone(self):
-        self.assertIn("startsWith(github.event.release.tag_name || inputs.tag, 'webbs-')", raw("publish"))
+    def test_publish_handles_a_webbs_release_signed_and_arch_only(self):
+        t = raw("publish")
+        self.assertNotIn("startsWith(", t)       # no skip: a webbs tag is published like a release
+        self.assertIn("webbs-v*) export TAG_PREFIX=webbs- ARCH_ONLY=1", t)
+        self.assertLess(t.index("ARCH_ONLY=1"), t.index("release.sh fetch"))
+        self.assertLess(t.index("verify-signed.sh published"), t.index("release.sh registry"))   # R-WEB-27: the signature check still comes first
 
     def test_build_arch_can_build_one_package(self):
         t = open(os.path.join(CI, "build-arch.sh")).read()
@@ -580,6 +584,26 @@ class ReleaseScript(unittest.TestCase):
         self.assertIn("identical", r2.stdout)
         self.assertIn("skipped", r2.stdout)
         self.assertEqual(len(self.st()["arch"]), 1)
+
+    def test_webbs_registry_upload_goes_to_the_stable_arch_group_only(self):
+        """R-WEB-27: publish.yml sets TAG_PREFIX=webbs- and ARCH_ONLY=1: the package reaches the stable Arch group (dmzd), nothing the generic registry."""
+        d = os.path.join(self.d, "webbs")
+        os.mkdir(d)
+        for name in ("dmzd-webbs-1.13.0-1-x86_64.pkg.tar.zst", "dmzd-webbs-1.13.0-1-x86_64.pkg.tar.zst.sig"):
+            with open(os.path.join(d, name), "wb") as fh:
+                fh.write(b"webbs")
+        self.sums(d)
+        r = self.rel("registry", "webbs-v1.13.0", d, env={**self.env, "TAG_PREFIX": "webbs-", "ARCH_ONLY": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        s = self.st()
+        self.assertEqual([a["name"] for a in s["arch"]], ["dmzd-webbs-1.13.0-1-x86_64.pkg.tar.zst"])
+        self.assertFalse(s["generic"])
+        puts = [c for c in self.calls() if "/arch/" in json.dumps(c)]
+        self.assertTrue(puts)
+        self.assertTrue(all(c["argv"][-1].endswith("/api/packages/Firewallers/arch/dmzd") for c in puts), puts)   # the stable group, never dmzd-testing
+        # without the prefix the tag is refused
+        r = self.rel("registry", "webbs-v1.13.0", d)
+        self.assertNotEqual(r.returncode, 0)
 
     def test_registry_never_sends_a_sig_to_the_arch_registry_but_keeps_it_in_generic(self):
         # Q-PKG-7: Forgejo's Arch endpoint unpacks every upload as a package (a bare .sig is HTTP 400) and signs the package itself

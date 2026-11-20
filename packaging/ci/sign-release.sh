@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Sign a DRAFT release with the OWNER's release key, on the owner's machine:  sign-release.sh [--yes] TAG [DIR]
+# Sign a DRAFT release with the OWNER's release key, on the owner's machine:  sign-release.sh [--yes] TAG [DIR]   (TAG: vX.Y.Z or webbs-vX.Y.Z)
 #
 # This is the manual step between `release` (which leaves the draft) and Publish. CI never holds this key. What it does:
 #   1. downloads the draft's files into DIR and checks them against the draft's SHA256SUMS
@@ -24,7 +24,12 @@ GPG=${GPG:-gpg}
 YES=0
 if [ "${1:-}" = "--yes" ]; then YES=1; shift; fi
 TAG=${1:-}; [ -n "$TAG" ] || { sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
-case "$TAG" in v[0-9]*) ;; *) echo "sign-release: tag '$TAG' is not vX.Y.Z" >&2; exit 1 ;; esac
+# webbs-vX.Y.Z is the out-of-cycle dmzd-webbs release (R-WEB-27): the same flow; release.sh needs TAG_PREFIX to accept the tag
+case "$TAG" in
+  v[0-9]*) ;;
+  webbs-v[0-9]*) export TAG_PREFIX=webbs- ;;
+  *) echo "sign-release: tag '$TAG' is not vX.Y.Z or webbs-vX.Y.Z" >&2; exit 1 ;;
+esac
 die() { echo "sign-release: $*" >&2; exit 1; }
 log() { echo "sign-release: $*"; }
 
