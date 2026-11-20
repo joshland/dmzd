@@ -52,12 +52,15 @@ func vpnNsNft(ns *model.Namespace) string {
 		"        ct state invalid drop",
 		"        ct state established,related accept",
 		"        meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } limit rate 20/second accept",
-		"    }",
+	}
+	if nsHasV6(ns) { // R-VPN-32: neighbour discovery with the host end's fe80::1 (untracked, so the chain's policy drop would end it: report-31)
+		lines = append(lines, "        meta l4proto icmpv6 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept")
+	}
+	lines = append(lines, "    }",
 		"    chain forward {",
 		"        type filter hook forward priority filter; policy drop;",
 		"        ct state invalid drop",
-		"        ct state established,related accept",
-	}
+		"        ct state established,related accept")
 	for _, t := range ns.Tunnels {
 		lines = append(lines, `        oifname "`+t.Name+`" tcp flags syn tcp option maxseg size set rt mtu`)
 	}
@@ -157,12 +160,19 @@ const (
 	vpnNsLL   = "fe80::2"
 )
 
+// nsHasV6 reports that some network routed through the namespace is IPv6 (R-VPN-32).
+func nsHasV6(ns *model.Namespace) bool {
+	for _, dst := range vpnHostRoutes(ns) {
+		if strings.Contains(dst, ":") {
+			return true
+		}
+	}
+	return false
+}
+
 func vpnHostNetwork(ns *model.Namespace) string {
 	routes := vpnHostRoutes(ns)
-	v6 := false
-	for _, dst := range routes {
-		v6 = v6 || strings.Contains(dst, ":")
-	}
+	v6 := nsHasV6(ns)
 	lines := []string{
 		"# dmzd (vpn namespace veth, host end).",
 		"[Match]", "Name=" + ns.VethHost(), "",

@@ -129,3 +129,27 @@ func TestVPN_RVPN32_IPv6NextHopLinkLocal(t *testing.T) {
 		}
 	}
 }
+
+// R-VPN-32 (run 668, report-31): the namespace's input chain drops by policy, and neighbour discovery is untracked, so the host could never resolve
+// fe80::2 ("Address unreachable"). A namespace with an IPv6 network accepts ND; an IPv4-only one renders as before.
+func TestVPN_RVPN32_NamespaceAcceptsNeighbourDiscovery(t *testing.T) {
+	const old = "remote_prefixes: [192.168.60.0/24]"
+	const nd = "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept"
+	seen := 0
+	for _, ns := range v6netsModel(t, old, "remote_prefixes: [192.168.60.0/24, 2001:db8:60::/48]").Namespaces {
+		if nsHasV6(ns) {
+			seen++
+			if !strings.Contains(vpnNsNft(ns), nd) {
+				t.Errorf("%s: no ND accept:\n%s", ns.Name, vpnNsNft(ns))
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("no IPv6 namespace")
+	}
+	for _, ns := range v6netsModel(t, old, old).Namespaces {
+		if strings.Contains(vpnNsNft(ns), "icmpv6") {
+			t.Errorf("%s: an IPv4-only namespace has an icmpv6 rule", ns.Name)
+		}
+	}
+}

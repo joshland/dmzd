@@ -53,6 +53,7 @@ func TestLinks_RAPPLY15_PlanDrops(t *testing.T) {
 			"he-ens18: tunnel 10.77.5.160 -> 10.77.5.165 ttl 255, the plan wants 10.77.5.160 -> 10.77.5.165 ttl 64", ""},
 		{"an unset local is any", []string{"he-any"}, []VLink{{Name: "he-any", Kind: "sit", Remote: "198.51.100.238", TTL: 255}}, nil, false, "", ""},
 		{"report-18: an unset local accepts the address the WAN lease gave the live tunnel", []string{"he-ens18"}, []VLink{{Name: "he-ens18", Kind: "sit", Remote: "10.77.5.165", TTL: 255}}, nil, false, "", ""},
+		{"report-30b: the plan Local \"any\" (what options.go writes for an unset local) is not drift against the lease address", []string{"he-ens18"}, []VLink{{Name: "he-ens18", Kind: "sit", Local: "any", Remote: "10.77.5.165", TTL: 255}}, nil, false, "", ""},
 		{"report-18: an unset local still drops on a changed remote", []string{"he-ens18"}, []VLink{{Name: "he-ens18", Kind: "sit", Remote: "198.51.100.238", TTL: 255}}, nil, false,
 			"he-ens18: tunnel 10.77.5.160 -> 10.77.5.165 ttl 255, the plan wants any -> 198.51.100.238 ttl 255", ""},
 		{"a tunnel that left the config, never sit0", []string{"he-ens18"}, nil, nil, false, "he-ens18: no longer in links:", ""},
