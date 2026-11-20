@@ -11,12 +11,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
 	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 func init() {
@@ -90,6 +93,8 @@ func Run(c *cli.Ctx, host string, spec *cli.Spec, a *cli.Args) int {
 		return 0
 	}
 	switch {
+	case cmd == "secret" && len(a.Path) >= 3 && (a.Path[2] == "check" || a.Path[2] == "set"): // Q-SEC-4, R-AI-8
+		return remoteSecret(c, a, call)
 	case localOnly[cmd]:
 		return c.Failf("%s works on this machine's files or system and has no remote form; run it on the box (ssh it, or drop --host)", cmd)
 	case cmd == "status":
@@ -157,6 +162,66 @@ func Run(c *cli.Ctx, host string, spec *cli.Spec, a *cli.Args) int {
 		return 0
 	}
 	return c.Failf("%s has no remote form yet; run it on the box (ssh it, or drop --host)", cmd)
+}
+
+// remoteSecret is `dmzctl secret check|set --host` (R-AI-8): check prints the presence answer of GET /v1/secrets as the local check does; set reads the value on
+// the terminal as the local set does and sends it with PUT /v1/secrets/KEY (the SSH channel and the root-only socket carry it, R-SEC-43). The value is never
+// printed, and an error shows the daemon's error text only, never the body.
+func remoteSecret(c *cli.Ctx, a *cli.Args, call func(method, path, ctype string, body []byte) (int, []byte, error)) int {
+	if a.Path[2] == "check" {
+		code, b, err := call("GET", "/v1/secrets", "", nil)
+		if err != nil {
+			return c.Fail(err)
+		}
+		if code != http.StatusOK {
+			return c.Failf("the remote dmzd answered %d: %s", code, apiError(b))
+		}
+		var r struct {
+			Secrets []secretfiles.Presence `json:"secrets"`
+		}
+		if err := json.Unmarshal(b, &r); err != nil {
+			return c.Failf("the presence answer does not parse")
+		}
+		return secret.PrintPresence(c, r.Secrets, a.Bool("json"))
+	}
+	key := a.Str("path")
+	if key == "" {
+		return c.Failf("secret set --host needs the key of the secret (as `dmzctl secret check --host` lists it), not a path")
+	}
+	value, rc := secret.PromptValue(c, "dmzctl --host HOST secret set "+key)
+	if rc != 0 {
+		return rc
+	}
+	req, _ := json.Marshal(map[string]any{"value": value, "force": a.Bool("force")})
+	code, b, err := call("PUT", "/v1/secrets/"+url.PathEscape(key), "application/json", req)
+	if err != nil {
+		return c.Fail(err)
+	}
+	if code != http.StatusOK {
+		return c.Failf("the remote dmzd answered %d: %s", code, apiError(b))
+	}
+	var r struct {
+		Path     string `json:"path"`
+		Replaced bool   `json:"replaced"`
+	}
+	_ = json.Unmarshal(b, &r)
+	if r.Replaced {
+		c.Printf("replaced %s on the remote (0600)\n", r.Path)
+	} else {
+		c.Printf("set %s on the remote (0600)\n", r.Path)
+	}
+	return 0
+}
+
+// apiError is the error text of an API answer, nothing else of the body.
+func apiError(b []byte) string {
+	var e struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(b, &e) == nil && e.Error != "" {
+		return e.Error
+	}
+	return "no error text"
 }
 
 func pick(a, b string) string {

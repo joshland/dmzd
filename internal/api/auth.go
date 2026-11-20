@@ -210,6 +210,11 @@ func needScope(method, path string) string {
 		return PeerScope
 	case path == "/v1/dns/forward": // this node's names daemon, over the root-only unix socket, asks for its events to go to the peer
 		return "apply"
+	case path == "/v1/secrets" || strings.HasPrefix(path, "/v1/secrets/"): // Q-SEC-4: a write is admin, the presence check is apply
+		if method == "GET" {
+			return "apply"
+		}
+		return "admin"
 	case path == "/v1/alerts/ack":
 		return "apply"
 	case path == "/v1/sync/apply" || path == "/v1/sync/push":

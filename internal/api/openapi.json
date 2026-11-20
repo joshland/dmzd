@@ -330,6 +330,80 @@
           }
         }
       }
+    },
+    "/v1/secrets": {
+      "get": {
+        "summary": "which secret files the configuration references and whether each has a value (set, status, size class, mtime; never content, exact size or hash)",
+        "x-scope": "apply",
+        "responses": {
+          "200": {
+            "description": "{secrets: [{key, path, kind, purpose, set, status, size_class, mtime}]}"
+          }
+        }
+      }
+    },
+    "/v1/secrets/{key}": {
+      "get": {
+        "summary": "the presence of one secret",
+        "x-scope": "apply",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "one entry of GET /v1/secrets"
+          },
+          "404": {
+            "description": "the configuration references no such key"
+          }
+        }
+      },
+      "put": {
+        "summary": "write-only: set the value of a secret file ({value, force}); 0600, atomic, in the directory of its kind; the value is never returned or logged",
+        "x-scope": "admin",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{key, path, set, size_class, mtime, replaced}"
+          },
+          "400": {
+            "description": "bad body, empty or too long value"
+          },
+          "403": {
+            "description": "not TLS or the unix socket, or the scope is below admin"
+          },
+          "404": {
+            "description": "unknown key"
+          },
+          "409": {
+            "description": "a value is already set and force is not true"
+          },
+          "413": {
+            "description": "body over 16 KiB"
+          }
+        }
+      }
     }
   },
   "components": {

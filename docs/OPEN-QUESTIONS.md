@@ -30,7 +30,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
-| 2026-11-19 | [Q-SEC-4](decision/Q-SEC-4.md) | Setting a secret from the API and Terraform | Owner: option B, write-only `PUT /v1/secrets/<key>` and write-only `dmz_secret`, secrets never sent down from the firewall, plus a way to see whether each secret has been supplied (`GET /v1/secrets`, `dmzctl secret check`). Build pending: contract first. |
+| 2026-11-19 | [Q-SEC-4](decision/Q-SEC-4.md) | Setting a secret from the API and Terraform | Owner: option B, write-only `PUT /v1/secrets/<key>` and write-only `dmz_secret`, secrets never sent down from the firewall, plus a way to see whether each secret has been supplied (`GET /v1/secrets`, `dmzctl secret check`). Built: contract [secret-write](contracts/secret-write.md), R-API-10 to R-API-12, R-SEC-42, R-SEC-43, R-AI-8; no run against a real terraform binary yet. |
 | 2026-11-19 | [Q-V6-5](decision/Q-V6-5.md) | The /64 carving rule for `routed:` | Owner: option A with `assign` instead of `auto` ("check out a /64 and keep it"); static IPv4 and IPv6 behind WireGuard are in this release; IPv6 BGP deferred. |
 | 2026-11-19 | [Q-VPN-1](decision/Q-VPN-1.md) | A protocols mode for WireGuard | Owner: A now, B in NEXT-RELEASE after the field units are out; per-interface policy, bird stays for hand-configs, loop filtering required. |
 | 2026-11-19 | [Q-V6-4](decision/Q-V6-4.md) | Build `wan.ipv6.tunnel.routed`, and with what meaning | Owner: option C (`routed` plus `prefix: auto` plus `assign`), auto by default, explicit LAN prefixes always allowed and winning. The carving rule: Q-V6-5. |

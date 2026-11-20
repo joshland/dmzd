@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
@@ -179,6 +180,8 @@ type State struct {
 	Mode   fs.FileMode
 	Size   int64
 	Owner  string
+	// ModTime is the file's modification time (zero when there is no file).
+	ModTime time.Time
 }
 
 // Inspect returns the state of the file at path. It uses os.Lstat, so a symlink is reported as StatusSymlink and not
@@ -191,7 +194,7 @@ func Inspect(path string) State {
 		}
 		return State{Status: StatusUnreadable}
 	}
-	st := State{Mode: fi.Mode().Perm(), Size: fi.Size(), Owner: owner(fi)}
+	st := State{Mode: fi.Mode().Perm(), Size: fi.Size(), Owner: owner(fi), ModTime: fi.ModTime().UTC()}
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		st.Status = StatusSymlink
@@ -247,4 +250,67 @@ func Legacy(key, path string) (string, bool) {
 		return l[1], true
 	}
 	return "", false
+}
+
+// SizeClass is the coarse size of a secret file for a presence answer (R-API-11): never the exact length. The size counts the
+// trailing newline Write adds.
+func (s State) SizeClass() string {
+	switch {
+	case s.Status == StatusMissing || s.Status == StatusUnreadable:
+		return "none"
+	case s.Size == 0:
+		return "empty"
+	case s.Size <= 17:
+		return "short"
+	case s.Size <= 65:
+		return "medium"
+	}
+	return "long"
+}
+
+// IsSet reports whether a value has been supplied: a non-empty regular file is there (a too-open mode is still a value, and
+// is reported by Status).
+func (s State) IsSet() bool { return s.Status == StatusOK || s.Status == StatusBadMode }
+
+// Resolve finds the secret reference a key of the secrets API names (R-API-10): the dotted key of a reference in doc (list items
+// with their index), else the Table pattern of a key that is not in a list, with its default file. ok is false for any other key.
+func Resolve(doc any, key string) (Ref, bool) {
+	for _, r := range Needed(doc) {
+		if r.Key == key {
+			return r, true
+		}
+	}
+	for _, e := range Table {
+		if e.Pattern == key && !strings.Contains(key, "[]") && e.Default != "" {
+			return Ref{Path: e.Default, Key: e.Pattern, Pattern: e.Pattern, Purpose: e.Purpose, Kind: e.Kind}, true
+		}
+	}
+	return Ref{}, false
+}
+
+// Presence is whether a secret file has a value, as the secrets API (GET /v1/secrets, R-API-11) and `dmzctl secret check` (R-AI-8) both answer it. It holds no
+// content, exact size, hash, owner or mode.
+type Presence struct {
+	Key       string `json:"key"`
+	Path      string `json:"path"`
+	Kind      string `json:"kind"`
+	Purpose   string `json:"purpose"`
+	Set       bool   `json:"set"`
+	Status    string `json:"status"`
+	SizeClass string `json:"size_class"`
+	MTime     string `json:"mtime,omitempty"`
+}
+
+// PresenceOf is the Presence of ref, whose file is at real (the path below $DMZ_ROOT).
+func PresenceOf(ref Ref, real string) Presence {
+	return PresenceFromState(ref, Inspect(real))
+}
+
+// PresenceFromState builds the Presence of ref from a state already taken.
+func PresenceFromState(ref Ref, st State) Presence {
+	p := Presence{Key: ref.Key, Path: ref.Path, Kind: ref.Kind, Purpose: ref.Purpose, Set: st.IsSet(), Status: st.Status, SizeClass: st.SizeClass()}
+	if !st.ModTime.IsZero() {
+		p.MTime = st.ModTime.Format(time.RFC3339)
+	}
+	return p
 }

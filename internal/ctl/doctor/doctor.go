@@ -108,6 +108,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(env.Root, m)...)
+	out = append(out, checkSecretsUnset(env.Root, env.ConfigPath)...)
 	out = append(out, checkHook(env.Root, m)...)
 	out = append(out, checkTime(env, m)...)
 	out = append(out, checkBGPAdmit(env, m)...)
@@ -115,6 +116,28 @@ func Diagnose(env Env) []Finding {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
+	return out
+}
+
+// checkSecretsUnset is the Q-SEC-4 warning (R-API-11): a secret file the configuration references that holds no value yet. The answer is the presence one of
+// GET /v1/secrets (set, never content), and the text names the way in: dmzctl secret set (or PUT /v1/secrets/KEY, the dmz_secret resource). A warning, not a defect:
+// the secret may be supplied before the apply that needs it.
+func checkSecretsUnset(root, cfgPath string) []Finding {
+	b, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return nil
+	}
+	doc, err := config.Parse(b)
+	if err != nil || doc == nil {
+		return nil
+	}
+	var out []Finding
+	for _, ref := range secretfiles.Needed(doc) {
+		if p := secretfiles.PresenceOf(ref, paths.RP(root, ref.Path)); !p.Set {
+			out = append(out, Finding{Check: "secrets.unset", Level: Warn,
+				Text: fmt.Sprintf("%s (%s) has no value yet (%s): supply it with dmzctl secret set (PUT /v1/secrets/%s, the dmz_secret resource)", ref.Key, ref.Path, p.Status, ref.Key)})
+		}
+	}
 	return out
 }
 

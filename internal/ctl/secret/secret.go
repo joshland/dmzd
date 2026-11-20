@@ -181,31 +181,15 @@ func generate(kind string, n int, explicit bool) ([]byte, int, error) {
 
 func runSet(c *cli.Ctx, a *cli.Args) int {
 	path := a.Str("path")
-	in, inOK := c.Stdin.(*os.File)
-	out, outOK := c.Stdout.(*os.File)
-	if !inOK || !outOK || !IsTerminal(in) || !IsTerminal(out) {
-		return c.Failf("secret set needs a terminal on stdin and stdout; run it yourself in a terminal (in Claude Code: ! dmzctl secret set %s)", path)
+	if code := needTerminal(c, "dmzctl secret set "+path); code != 0 {
+		return code
 	}
 	if _, err := os.Lstat(path); err == nil && !a.Bool("force") {
 		return c.Failf("%s exists; nothing written (--force replaces it)", path)
 	}
-	fmt.Fprint(c.Stdout, "value: ")
-	first, err := ReadHidden(in)
-	fmt.Fprintln(c.Stdout)
-	if err != nil {
-		return c.Failf("reading the value: %v", err)
-	}
-	fmt.Fprint(c.Stdout, "again: ")
-	second, err := ReadHidden(in)
-	fmt.Fprintln(c.Stdout)
-	if err != nil {
-		return c.Failf("reading the value: %v", err)
-	}
-	if first != second {
-		return c.Failf("the two values differ; nothing written")
-	}
-	if first == "" {
-		return c.Failf("the value is empty; nothing written")
+	first, code := PromptValue(c, "dmzctl secret set "+path)
+	if code != 0 {
+		return code
 	}
 	content := []byte(first + "\n")
 	if err := writeFile(path, content, false); err != nil {
@@ -213,6 +197,45 @@ func runSet(c *cli.Ctx, a *cli.Args) int {
 	}
 	c.Printf("set %s (0600, %d bytes)\n", path, len(first))
 	return 0
+}
+
+// needTerminal is 0 when stdin and stdout are terminals, else it prints why not and returns the exit code.
+func needTerminal(c *cli.Ctx, command string) int {
+	in, inOK := c.Stdin.(*os.File)
+	out, outOK := c.Stdout.(*os.File)
+	if !inOK || !outOK || !IsTerminal(in) || !IsTerminal(out) {
+		return c.Failf("secret set needs a terminal on stdin and stdout; run it yourself in a terminal (in Claude Code: ! %s)", command)
+	}
+	return 0
+}
+
+// PromptValue reads a value from the terminal without echo, twice (R-AI-4, R-AI-8): it refuses when stdin or stdout is not a terminal, when the two entries
+// differ and when the value is empty. The value is returned to the caller that writes or sends it and is never printed. The int is 0, or the exit code after the
+// message was printed.
+func PromptValue(c *cli.Ctx, command string) (string, int) {
+	if code := needTerminal(c, command); code != 0 {
+		return "", code
+	}
+	in := c.Stdin.(*os.File)
+	fmt.Fprint(c.Stdout, "value: ")
+	first, err := ReadHidden(in)
+	fmt.Fprintln(c.Stdout)
+	if err != nil {
+		return "", c.Failf("reading the value: %v", err)
+	}
+	fmt.Fprint(c.Stdout, "again: ")
+	second, err := ReadHidden(in)
+	fmt.Fprintln(c.Stdout)
+	if err != nil {
+		return "", c.Failf("reading the value: %v", err)
+	}
+	if first != second {
+		return "", c.Failf("the two values differ; nothing written")
+	}
+	if first == "" {
+		return "", c.Failf("the value is empty; nothing written")
+	}
+	return first, 0
 }
 
 // writeFile writes content to path with mode 0600. exclusive makes an existing path an error (O_EXCL, never follows a
@@ -284,6 +307,10 @@ type Row struct {
 	Mode    string `json:"mode"`
 	Size    int64  `json:"size"`
 	Owner   string `json:"owner"`
+	// Set, SizeClass and MTime are the answer of GET /v1/secrets (R-API-11, R-AI-8): the same function builds both.
+	Set       bool   `json:"set"`
+	SizeClass string `json:"size_class"`
+	MTime     string `json:"mtime,omitempty"`
 }
 
 func runCheck(c *cli.Ctx, a *cli.Args) int {
@@ -309,7 +336,8 @@ func runCheck(c *cli.Ctx, a *cli.Args) int {
 		if !st.OK() {
 			bad = true
 		}
-		r := Row{Key: ref.Key, Path: ref.Path, Purpose: ref.Purpose, Kind: ref.Kind, Status: st.Status, Owner: st.Owner, Size: st.Size}
+		pr := secretfiles.PresenceFromState(ref, st)
+		r := Row{Key: ref.Key, Path: ref.Path, Purpose: ref.Purpose, Kind: ref.Kind, Status: st.Status, Owner: st.Owner, Size: st.Size, Set: pr.Set, SizeClass: pr.SizeClass, MTime: pr.MTime}
 		if st.Status != secretfiles.StatusMissing {
 			r.Mode = fmt.Sprintf("%04o", uint32(st.Mode))
 		}
@@ -345,4 +373,40 @@ func ownerOrDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// PrintPresence prints the answer of GET /v1/secrets of a remote dmzd, as `secret check` prints the local one (R-AI-8), and returns the exit status: 1 when a
+// secret is not in place (any status but ok).
+func PrintPresence(c *cli.Ctx, list []secretfiles.Presence, asJSON bool) int {
+	bad := false
+	for _, p := range list {
+		if p.Status != secretfiles.StatusOK {
+			bad = true
+		}
+	}
+	if asJSON {
+		enc := json.NewEncoder(c.Stdout)
+		enc.SetIndent("", "  ")
+		if list == nil {
+			list = []secretfiles.Presence{}
+		}
+		if err := enc.Encode(list); err != nil {
+			return c.Fail(err)
+		}
+	} else {
+		if len(list) == 0 {
+			c.Println("no secret files referenced")
+		}
+		for _, p := range list {
+			when := ""
+			if p.MTime != "" {
+				when = "  " + p.MTime
+			}
+			c.Printf("%-10s  %s  (%s: %s)  set=%v  %s%s\n", strings.ToUpper(p.Status), p.Path, p.Key, p.Purpose, p.Set, p.SizeClass, when)
+		}
+	}
+	if bad {
+		return 1
+	}
+	return 0
 }
