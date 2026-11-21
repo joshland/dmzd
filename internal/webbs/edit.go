@@ -62,6 +62,7 @@ func (s *Server) postEditLoad(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := editState{YAML: r.PostForm.Get("yaml"), Peer: r.PostForm.Get("yaml_peer"), Report: r.PostForm.Get("report")}
+	st.YAML, st.Peer = s.importLoaded(st.YAML, st.Peer) // R-WEB-48: mapped onto the device of step 1, a differing value kept as the device has it
 	st.YAMLConv, st.PeerConv = st.YAML, st.Peer
 	s.mu.Lock()
 	s.edit = st
@@ -79,6 +80,10 @@ func (s *Server) postEditLoad(w http.ResponseWriter, r *http.Request) {
 		a.Event("conversion-done", "report", "none")
 	}
 	a.Step(StepConverted, "")
+	if !s.flowFree {
+		http.Redirect(w, r, "/flow", http.StatusSeeOther) // the conflicts to answer, or the walk
+		return
+	}
 	http.Redirect(w, r, "/edit", http.StatusSeeOther)
 }
 

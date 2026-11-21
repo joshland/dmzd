@@ -76,6 +76,13 @@ type Server struct {
 	pairErr error
 	edit    editState     // the whole-file editor's document (R-WEB-32)
 	recheck chan struct{} // Check again (R-WEB-25): an immediate new try of the pairing channel
+	// the enforced flow (R-WEB-46)
+	flow          *Flow
+	flowFree      bool   // the gate is open: tests of single routes only (flowFreeDefault)
+	device        string // the validated drafts of step 1 (this node's, the peer's)
+	deviceB       string
+	importRaw     string // the converted files as the import handed them over, before they were mapped onto the device
+	importRawPeer string
 }
 
 const codeAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
@@ -117,6 +124,11 @@ func New(opt Options) (*Server, error) {
 		opt.Attempts = 5
 	}
 	s := &Server{opt: opt, code: opt.Code, saved: make(chan Saved, 1), recheck: make(chan struct{}, 1), stop: make(chan error, 1), last: time.Now()}
+	s.flow, s.flowFree = NewFlow(), flowFreeDefault
+	s.flow.OnStep = func(st Step) { s.opt.Activity.FlowStep(st, s.flow.Answers()) } // R-WEB-55
+	if opt.Activity != nil && opt.Activity.Prev != nil {
+		s.flow.Previous(opt.Activity.Prev.Walk)
+	}
 	if s.code == "" {
 		if s.code, err = NewCode(); err != nil {
 			return nil, err
@@ -301,10 +313,12 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.guard(s.getForm))
 	mux.HandleFunc("POST /draft", s.guard(s.postDraft))
 	mux.HandleFunc("POST /save", s.guard(s.postSave))
-	mux.HandleFunc("GET /edit", s.guard(s.getEdit))
-	mux.HandleFunc("POST /edit/load", s.guard(s.postEditLoad))
-	mux.HandleFunc("POST /edit/check", s.guard(s.postEditCheck))
-	mux.HandleFunc("POST /edit/save", s.guard(s.postEditSave))
+	// R-WEB-46: the editor needs the import (step 2), saving from it the review (step 4)
+	mux.HandleFunc("GET /edit", s.guard(s.gated(StepWalk, s.getEdit)))
+	mux.HandleFunc("POST /edit/load", s.guard(s.gated(StepImport, s.postEditLoad)))
+	mux.HandleFunc("POST /edit/check", s.guard(s.gated(StepWalk, s.postEditCheck)))
+	mux.HandleFunc("POST /edit/save", s.guard(s.gated(StepReview, s.postEditSave)))
+	s.flowRoutes(mux)
 	mux.HandleFunc("GET /pair", s.guard(s.getPair))
 	mux.HandleFunc("POST /pair/recheck", s.guard(s.postPairRecheck))
 	mux.HandleFunc("POST /pair/search", s.guard(s.postPairSearch))
@@ -371,7 +385,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
 	"hf":      hostField,
 	"hfn":     hostFieldNode,
-}).Parse(pageHTML + editTmpl + refusedTmpl))
+}).Parse(pageHTML + editTmpl + refusedTmpl + flowTmpl))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -385,7 +399,7 @@ func (s *Server) render(w http.ResponseWriter, name string, data any) {
 
 func (s *Server) style(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = io.WriteString(w, styleCSS+editCSS)
+	_, _ = io.WriteString(w, styleCSS+editCSS+flowCSS)
 }
 
 func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {
@@ -516,8 +530,9 @@ type view struct {
 	Saved    string
 	Hidden   []kv
 	NICs     []NIC
-	Zones    []zoneRow // always zoneRows rows
-	P        Plan      // the network plan as posted (R-WEB-17)
+	Zones    []zoneRow  // always zoneRows rows
+	P        Plan       // the network plan as posted (R-WEB-17)
+	Expect   expectView // what step 1 asks, changes and does next (R-WEB-54)
 	// pair mode (R-WEB-22)
 	Paired    bool
 	PairOn    bool // pairing is offered: the page links to the search
@@ -580,9 +595,13 @@ func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := s.formView(r.PostForm)
-	if _, _, err := s.check(&v); err != nil {
+	b0, b1, err := s.check(&v)
+	if err != nil {
 		s.refuse(w, http.StatusInternalServerError, "The draft could not be made ("+err.Error()+").", "Nothing was changed. Check the fields and send the page again.", "/", "Back to the form")
 		return
+	}
+	if v.Valid {
+		s.deviceDone(b0, b1) // step 1 is complete (R-WEB-46)
 	}
 	s.render(w, "form", v)
 }
@@ -602,6 +621,7 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "form", v)
 		return
 	}
+	s.deviceDone(b0, b1) // the draft is valid: step 1 is complete (R-WEB-46)
 	if v.Paired {
 		// the peer first: its draft is validated again there, and a refusal leaves both nodes as they were
 		resp, err := s.sendPeer(b1)

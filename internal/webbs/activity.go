@@ -32,6 +32,9 @@ type Activity struct {
 	dir     string
 	run     string
 	secrets []string
+	flow    string            // the last completed step of the enforced flow (R-WEB-55)
+	walk    map[string]string // the walk's answers
+	cur     StepState         // what the state file holds, for the flow fields to be written beside it
 	now     func() time.Time
 	// Prev is the state the previous run left, read when the log was opened.
 	Prev *StepState
@@ -44,6 +47,9 @@ type StepState struct {
 	Time  string `json:"time"`
 	Run   string `json:"run"`
 	Ended bool   `json:"ended"` // the run reached its end (a clean return), whatever step it was at
+	// Flow is the last completed step of the enforced flow by its name: device, import, walk or review (R-WEB-55); Walk the answers of the walk by area.
+	Flow string            `json:"flow,omitempty"`
+	Walk map[string]string `json:"walk,omitempty"`
 }
 
 // The steps, in the order a run goes through them. The confirmation of a takeover happens outside webbs (sudo dmzctl host confirm): there is no step for it.
@@ -199,6 +205,39 @@ func (a *Activity) Step(step, path string) {
 	a.Event("step", "step", step, "path", path)
 }
 
+// FlowStep records the completed step of the enforced flow by its name and the walk's answers (R-WEB-55), beside the last event the state file already holds.
+func (a *Activity) FlowStep(step Step, walk map[string]string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.flow, a.walk = string(step), walk
+	a.mu.Unlock()
+	a.rewriteState()
+	a.Event("flow-step", "step", string(step))
+}
+
+// FlowAnswers records the walk's answers without a new completed step.
+func (a *Activity) FlowAnswers(walk map[string]string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.walk = walk
+	a.mu.Unlock()
+	a.rewriteState()
+}
+
+func (a *Activity) rewriteState() {
+	a.mu.Lock()
+	st := a.cur
+	if st.Step == "" {
+		st = StepState{Step: StepStarted, Time: a.now().Format(time.RFC3339), Run: a.run}
+	}
+	a.mu.Unlock()
+	a.writeState(st)
+}
+
 // End marks the run as having reached its end (a clean return, with the exit code), keeping its last step.
 func (a *Activity) End(code int) {
 	if a == nil {
@@ -221,6 +260,8 @@ func (a *Activity) End(code int) {
 func (a *Activity) writeState(st StepState) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	st.Flow, st.Walk = a.flow, a.walk
+	a.cur = st
 	b, err := json.Marshal(st)
 	if err != nil {
 		return
@@ -255,6 +296,9 @@ func (a *Activity) LastTime() string {
 	}
 	if st.Ended {
 		return ""
+	}
+	if st.Flow != "" && st.Step != StepDraftSaved && st.Step != StepPeerSaved && st.Step != StepInstalled {
+		return flowLastTime(st)
 	}
 	switch st.Step {
 	case StepStarted:
@@ -291,6 +335,26 @@ func TailLog(home string, n int) ([]string, error) {
 		}
 	}
 	return ring, sc.Err()
+}
+
+// flowLastTime is the `last time:` line for the step of the enforced flow the previous run completed last, and the one thing to do (R-WEB-55). The editor's
+// text is in memory only (R-WEB-45), so from the import on the conversion has to be repeated; the walk's answers are shown beside the areas, not applied.
+func flowLastTime(st *StepState) string {
+	kept := ""
+	if n := len(st.Walk); n > 0 {
+		kept = fmt.Sprintf(" The %d answer(s) of the walk are shown beside the areas.", n)
+	}
+	switch Step(st.Flow) {
+	case StepDevice:
+		return "last time: step 1 (device) was completed and nothing was saved: start again with step 1, then go on with step 2, the import (or skip steps 2 and 3 when there is no export)"
+	case StepImport:
+		return "last time: step 2 (import) was completed, but the converted file was held in memory only and is gone: convert the export again in step 2, then walk it in step 3." + kept
+	case StepWalk:
+		return "last time: step 3 (walk) was completed, but the converted file and your changes were held in memory only and are gone: repeat step 1 and the conversion of step 2, then answer the walk again." + kept
+	case StepReview:
+		return "last time: step 4 (review) was completed: if the draft was saved, install it with sudo dmzd-webbs install FILE; if not, the file was in memory only and the conversion has to be repeated." + kept
+	}
+	return "last time: the run stopped at step " + st.Flow + ": see dmzd-webbs log"
 }
 
 var reportCounts = regexp.MustCompile(`(\d+) to review, (\d+) not migrated, (\d+) mapped`)

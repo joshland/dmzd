@@ -39,7 +39,8 @@ const pageHTML = `
 
 {{define "import"}}{{template "headw"}}
 <div class="imp">
-<div class="topbar"><h2 class="imptitle">Import an OPNsense or pfSense config</h2><a href="/" class="mut">Back to the form</a></div>
+<div class="topbar"><h2 class="imptitle">Import an OPNsense or pfSense config</h2><a href="/flow" class="mut">The four steps</a> <a href="/" class="mut">Back to the form</a></div>
+{{with .Expect}}{{template "expect" .}}{{end}}
 {{if .HasModule}}
 <nav class="steps" id="steps" aria-label="Import steps">
 <button type="button" data-step="1" class="on"><b>1</b> Export</button>
@@ -118,8 +119,9 @@ const pageHTML = `
 <label><input type="radio" name="topology" id="t-vip" value="vip-ha" {{if eq .F.Topology "vip-ha"}}checked{{end}}>HA · static VIP</label>
 <label><input type="radio" name="topology" id="t-shared" value="shared-ha" {{if eq .F.Topology "shared-ha"}}checked{{end}}>HA · shared WAN</label>
 </div>
-<a href="/import" class="mut">Import an OPNsense config…</a>
+<a href="/import" class="mut">Import an OPNsense config…</a> <a href="/flow" class="mut">The four steps</a>
 </div>
+{{template "expect" .Expect}}
 
 <details class="plan" open>
 <summary>Network plan <span class="mut">the same on both nodes of a pair: write each network once</span></summary>
