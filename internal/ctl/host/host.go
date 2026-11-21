@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -42,7 +43,8 @@ func Spec() *cli.Spec {
 			"  dmzctl host check               what stands in the way\n" +
 			"  dmzctl host adopt --write       a draft /etc/dmz/gateway.yml from the current network\n" +
 			"  dmzctl host takeover            stop NetworkManager, start systemd-networkd, apply the config (rolls back by itself)\n" +
-			"  dmzctl host confirm             keep the result\n",
+			"  dmzctl host confirm             keep the result\n" +
+			"  dmzctl host rollback            undo a takeover that waits for its confirm, now\n",
 		Subs: []*cli.Spec{
 			{Name: "check", Help: "what stands in the way of dmzd (read-only)", Run: runCheck},
 			{Name: "adopt", Help: "a draft gateway.yml from the running network",
@@ -55,6 +57,7 @@ func Spec() *cli.Spec {
 					{Names: []string{"--rename-links"}, Dest: "rename", Kind: cli.Bool, Help: "rename the NICs to the names of the config now (each link drops briefly: use the console, not ssh over one of them)"}},
 				Run: runTakeover},
 			{Name: "confirm", Help: "keep the takeover: cancel the timer, mask NetworkManager", Run: runConfirm},
+			{Name: "rollback", Help: "undo a waiting takeover now, without waiting for the timer", Run: runRollback},
 		},
 	}
 }
@@ -376,7 +379,11 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	if unit(c, "is-active", "systemd-networkd.service") == "active" {
 		was = "1"
 	}
-	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)), 0o755); err != nil {
+	// R-CLI-64: the addresses and routes the box has now, saved before anything changes, restored by the rollback after the network manager is back.
+	live := liveRestore(c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout,
+		c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout,
+		c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
+	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+live), 0o755); err != nil {
 		return c.Fail(err)
 	}
 	// the timer first: whatever happens next, the box comes back by itself
@@ -417,6 +424,28 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	deadline := c.Now().Add(time.Duration(window) * time.Minute).Format("15:04")
 	c.Printf("\nThe interfaces are managed by dmzd now. Check that you can still reach the box (open a second session),\n"+
 		"then run:  dmzctl host confirm\nWithout it the box returns to NetworkManager at %s.\n", deadline)
+	return 0
+}
+
+// runRollback is R-CLI-53: undo a takeover that waits for its confirm now, without waiting for the dead-man timer. It runs the rollback script (the network
+// manager, then the saved addresses of R-CLI-64), cancels the timer and says whether it worked. It holds the apply lock (R-APPLY-54).
+func runRollback(c *cli.Ctx, a *cli.Args) int {
+	if unit(c, "is-active", Timer+".timer") != "active" {
+		c.Println("nothing to roll back: no takeover is waiting for its confirm. A change that was confirmed is undone with `dmzctl restore`.")
+		return 0
+	}
+	release, err := apply.OSFS{Root: c.Env("DMZ_ROOT")}.Lock(apply.LockPath, false)
+	if err != nil {
+		return c.Fail(err)
+	}
+	defer release()
+	rb := c.ExecRaw(60*time.Second, applyCmd("systemctl", "start", Timer+".service")) // the rollback script, without waiting for the timer
+	c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", Timer+".timer"))
+	if rb.Err != nil {
+		fmt.Fprintf(c.Stderr, "THE ROLLBACK FAILED: %v\nBy hand, at the console: sh %s\n", rb.Err, RollbackScript)
+		return 1
+	}
+	c.Println("rolled back: the previous network management, addresses and routes are back; the timer is cancelled.")
 	return 0
 }
 

@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package host
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+// safeName is what an interface name must look like to be written into the rollback script. The section is generated from `ip` output and run as root,
+// so anything that is not plainly a name or an address is skipped, never quoted (R-CLI-64).
+var safeName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
+
+type liveNIC struct {
+	Ifname   string `json:"ifname"`
+	LinkType string `json:"link_type"`
+	Address  string `json:"address"`
+	AddrInfo []struct {
+		Family    string `json:"family"`
+		Local     string `json:"local"`
+		Prefixlen int    `json:"prefixlen"`
+		Scope     string `json:"scope"`
+		Dynamic   bool   `json:"dynamic"`
+	} `json:"addr_info"`
+}
+
+type liveRoute struct {
+	Dst      string `json:"dst"`
+	Gateway  string `json:"gateway"`
+	Dev      string `json:"dev"`
+	Protocol string `json:"protocol"`
+}
+
+// liveRestore is the part of the rollback script that puts the box's own static addresses and routes back (R-CLI-64, report-39: a stopped networkd leaves the
+// addresses it set, and a box without a network manager would keep the migrated ones). addrJSON, routes4 and routes6 are the outputs of `ip -j addr show`,
+// `ip -j route show` and `ip -6 -j route show`, taken before the takeover changes anything.
+//
+// Only physical NICs are touched (loopback and virtual interfaces are not), and only those without a dynamic address: a NIC whose address came from DHCP is
+// left to its client. Each NIC is guarded by an existence test, so a renamed or missing one is skipped. Kernel and dhcp routes are not restored: the first
+// follow the address, the second the lease. The section ends with the script's exit status: 0 only when every command worked.
+func liveRestore(addrJSON, routes4, routes6 string) string {
+	var b strings.Builder
+	b.WriteString("\n# R-CLI-64: the addresses and routes this box had before the takeover (static ones of its physical NICs).\nRC=0\n")
+	var nics []liveNIC
+	if err := json.Unmarshal([]byte(addrJSON), &nics); err != nil {
+		nics = nil
+	}
+	restored := map[string]bool{}
+	for _, n := range nics {
+		if n.LinkType != "ether" || virtual.MatchString(n.Ifname) || n.Address == "" || !safeName.MatchString(n.Ifname) {
+			continue
+		}
+		dynamic := false
+		var adds []string
+		for _, ai := range n.AddrInfo {
+			if ai.Dynamic {
+				dynamic = true
+			}
+			if ai.Scope != "global" {
+				continue
+			}
+			ip, err := netip.ParseAddr(ai.Local)
+			if err != nil || (ai.Family != "inet" && ai.Family != "inet6") {
+				continue
+			}
+			adds = append(adds, netip.PrefixFrom(ip, ai.Prefixlen).String())
+		}
+		if dynamic {
+			continue
+		}
+		restored[n.Ifname] = true
+		fmt.Fprintf(&b, "if [ -d /sys/class/net/%s ]; then\n  ip addr flush dev %s scope global || RC=1\n", n.Ifname, n.Ifname)
+		for _, a := range adds {
+			fmt.Fprintf(&b, "  ip addr add %s dev %s || RC=1\n", a, n.Ifname)
+		}
+		b.WriteString("fi\n")
+	}
+	for _, r := range []struct{ prefix, js string }{{"ip", routes4}, {"ip -6", routes6}} {
+		var rs []liveRoute
+		if json.Unmarshal([]byte(r.js), &rs) != nil {
+			continue
+		}
+		for _, rt := range rs {
+			if (rt.Protocol != "static" && rt.Protocol != "boot") || !restored[rt.Dev] {
+				continue
+			}
+			dst := "default"
+			if rt.Dst != "default" {
+				p, err := netip.ParsePrefix(rt.Dst)
+				if err != nil {
+					continue
+				}
+				dst = p.String()
+			}
+			gw, err := netip.ParseAddr(rt.Gateway)
+			if err != nil {
+				continue
+			}
+			fmt.Fprintf(&b, "[ -d /sys/class/net/%s ] && %s route replace %s via %s dev %s || RC=1\n", rt.Dev, r.prefix, dst, gw, rt.Dev)
+		}
+	}
+	b.WriteString("if [ \"$RC\" = 0 ]; then logger -t dmzctl \"host rollback: previous addresses and routes restored\"; else logger -t dmzctl \"host rollback: addresses or routes not fully restored\"; fi\nexit $RC\n")
+	return b.String()
+}

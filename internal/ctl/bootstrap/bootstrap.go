@@ -60,8 +60,19 @@ func Spec() *cli.Spec {
 			{Names: []string{"--ssh-identity"}, Dest: "ssh-identity", Kind: cli.String, Metavar: "FILE", Help: "with --join: ssh -i FILE"},
 			{Names: []string{"--export-pairing"}, Dest: "export-pairing", Kind: cli.String, Metavar: "MODE", Help: "(run by --join over SSH on the primary) bundle, hashes or done"},
 		},
-		Run: run,
+		Subs: []*cli.Spec{{Name: "rollback", Help: "undo a takeover that waits for its confirm now, without waiting for the timer", Run: runRollback}},
+		Run:  run,
 	}
+}
+
+// runRollback is R-CLI-53: `dmzctl bootstrap rollback` is the rollback of a takeover that bootstrap started, now. What bootstrap made (the config, the
+// secrets, the tokens) is kept, so a second `dmzctl bootstrap` resumes.
+func runRollback(c *cli.Ctx, a *cli.Args) int {
+	rc := cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{host.Spec()}}, []string{"host", "rollback"})
+	if rc == 0 {
+		c.Println("The config and secrets bootstrap made are kept. Fix the cause, then run `dmzctl bootstrap` again.")
+	}
+	return rc
 }
 
 type result struct {

@@ -847,3 +847,35 @@ func TestBootstrap_QHA9_JoinRefusesSameMachineID(t *testing.T) {
 		t.Error("a refused join wrote the HA secret")
 	}
 }
+
+// R-CLI-53: `dmzctl bootstrap rollback` undoes a waiting takeover at once, without waiting for the dead-man timer, and keeps what bootstrap made (the config,
+// the secrets), so a second `dmzctl bootstrap` resumes. With nothing waiting it says so and changes nothing.
+func TestBootstrapRollback_RCLI53_UndoesTheWaitingTakeoverNow(t *testing.T) {
+	n := primaryNode(t)
+	if rc := n.ctl("y\n", "--yes"); rc != 0 {
+		t.Fatalf("bootstrap: rc %d\n%s\n%s", rc, n.out.String(), n.err.String())
+	}
+	if !n.run.pending {
+		t.Fatal("the takeover waits for its confirm")
+	}
+	cfg := n.read("etc/dmz/gateway.yml")
+	n.run.log = nil
+	if rc := n.ctl("", "rollback"); rc != 0 {
+		t.Fatalf("rollback: rc %d\n%s\n%s", rc, n.out.String(), n.err.String())
+	}
+	log := strings.Join(n.run.log, "\n")
+	if i, j := strings.Index(log, "systemctl start dmz-takeover-rollback.service"), strings.Index(log, "systemctl stop dmz-takeover-rollback.timer"); i < 0 || j < i {
+		t.Errorf("the rollback script runs now, then the timer is cancelled:\n%s", log)
+	}
+	if n.read("etc/dmz/gateway.yml") != cfg {
+		t.Error("the config bootstrap wrote is kept")
+	}
+	if !strings.Contains(n.out.String(), "dmzctl bootstrap") {
+		t.Errorf("says how to go on:\n%s", n.out.String())
+	}
+
+	m := newNode(t)
+	if rc := m.ctl("", "rollback"); rc != 0 || !strings.Contains(m.out.String(), "nothing to roll back") {
+		t.Errorf("nothing waiting: rc %d\n%s%s", rc, m.out.String(), m.err.String())
+	}
+}

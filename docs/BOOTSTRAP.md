@@ -27,6 +27,15 @@ secondary before the secondary's own first apply, so that both nodes hold the sa
 
 `dmzctl host confirm` stays yours. Bootstrap tells you when it is due and never confirms for you.
 
+## Going back now
+
+Do not wait for the timer. While a takeover waits for its confirm:
+
+    dmzctl bootstrap rollback          # or: dmzctl host rollback
+
+It runs the rollback at once (the network manager comes back, and the addresses and routes the box had before are put back: R-CLI-53, R-CLI-64), cancels the timer and says whether it worked.
+What bootstrap made (the config, the secrets) stays, so `dmzctl bootstrap` resumes after you fix the cause. With nothing waiting it says so. A takeover you already confirmed is not undone by it.
+
 ## One node
 
     dmzctl bootstrap --dry-run         # the plan; nothing is written
