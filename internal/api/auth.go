@@ -215,6 +215,8 @@ func needScope(method, path string) string {
 			return "apply"
 		}
 		return "admin"
+	case rootOnlyPath(path): // never served on a network listener at all (R-API-13); admin here only as a second belt
+		return "admin"
 	case path == "/v1/alerts/ack":
 		return "apply"
 	case path == "/v1/sync/apply" || path == "/v1/sync/push":

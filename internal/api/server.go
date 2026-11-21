@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
@@ -175,7 +176,63 @@ func build(s *Service) (http.Handler, []string) {
 				st["sysctl_dangerous"] = d
 			}
 		}
+		if s.Emergency != nil { // R-API-13: shown while open (never the token)
+			if es := s.Emergency.Status(); es.Open {
+				st["emergency"] = es
+			}
+		}
 		reply(w, 200, st)
+	})
+	// R-CLI-58, R-API-13: the emergency listener, root on the unix socket only (a network listener refuses these routes before the token check)
+	emRoot := func(w http.ResponseWriter, r *http.Request) bool {
+		if s.Emergency == nil {
+			reply(w, http.StatusNotImplemented, map[string]any{"error": "the emergency listener is not linked into this daemon"})
+			return false
+		}
+		if ScopeOf(r.Context()) != "admin" { // a key of lower scope through the SSH proxy is not root
+			reply(w, http.StatusForbidden, map[string]any{"error": "the emergency listener is root on the console only", "needs": "admin"})
+			return false
+		}
+		return true
+	}
+	mux.HandleFunc("POST /v1/emergency", func(w http.ResponseWriter, r *http.Request) {
+		if !emRoot(w, r) {
+			return
+		}
+		var req emergency.Request
+		if err := json.Unmarshal(body(r), &req); err != nil {
+			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
+			return
+		}
+		if _, err := emergency.Validate(req); err != nil {
+			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
+			return
+		}
+		st, tok, err := s.Emergency.Start(r.Context(), req)
+		if err != nil {
+			code := http.StatusInternalServerError
+			if strings.Contains(err.Error(), "already open") {
+				code = http.StatusConflict
+			}
+			reply(w, code, map[string]any{"error": err.Error(), "status": st})
+			return
+		}
+		reply(w, 200, map[string]any{"status": st, "token": tok})
+	})
+	mux.HandleFunc("GET /v1/emergency", func(w http.ResponseWriter, r *http.Request) {
+		if emRoot(w, r) {
+			reply(w, 200, s.Emergency.Status())
+		}
+	})
+	mux.HandleFunc("DELETE /v1/emergency", func(w http.ResponseWriter, r *http.Request) {
+		if !emRoot(w, r) {
+			return
+		}
+		if err := s.Emergency.Stop(r.Context()); err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, 200, map[string]any{"closed": true})
 	})
 	// R-API-9: the readiness check; one bounded answer with its reasons, the caller polls
 	mux.HandleFunc("GET /v1/status/converged", func(w http.ResponseWriter, r *http.Request) {

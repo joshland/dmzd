@@ -32,6 +32,7 @@ const (
 	KeaHookBinary  = "/usr/share/kea/scripts/kea-leaselink" // the Zig hook Kea's run_script starts directly (R-DNSN-13): installed by the package, never rendered
 
 	RunDir         = "/run/dmz"                        // tmpfs directory of the HA flags
+	EmergencyFile  = "/run/dmz/emergency.json"         // the open emergency listener (R-CLI-58): its state, never the token
 	ConntrackdConf = "/etc/conntrackd/conntrackd.conf" // rendered by the conntrackd renderer, read by the guard and the notify script
 
 	// HA runtime flags (tmpfs)
