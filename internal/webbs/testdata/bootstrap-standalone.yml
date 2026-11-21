@@ -1,0 +1,30 @@
+firewall:
+    lan_to_local:
+        - ssh
+        - icmp
+        - api
+    lan_to_wan: allow
+    wan_to_local:
+        - icmp
+hostname: fw-a
+lan:
+    address: 10.10.0.1/24
+    dhcp:
+        enabled: false
+    dns:
+        enabled: false
+    match:
+        mac: aa:bb:cc:dd:ee:02
+    mode: flat
+    name: lan0
+schema_version: 2
+wan:
+    address: 203.0.113.2/29
+    dns:
+        - 9.9.9.9
+        - 149.112.112.112
+    gateway: 203.0.113.1
+    match:
+        mac: aa:bb:cc:dd:ee:01
+    mode: gateway
+    name: wan0

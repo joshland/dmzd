@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden plans under testdata")
@@ -137,7 +138,7 @@ func TestPlan_RWEB62_NodeFilesValidate(t *testing.T) {
 			if string(b) != string(n.Doc) {
 				t.Errorf("%s: node file differs from the input", n.Name)
 			}
-			if msgs := webbs.Validate(b); len(msgs) > 0 {
+			if msgs := validate(b); len(msgs) > 0 {
 				t.Errorf("%s/%s does not validate: %v", name, n.Name, msgs)
 			}
 		}
@@ -181,4 +182,16 @@ func TestPlan_RWEB62_SecretsAreNamesOnly(t *testing.T) {
 	if !strings.Contains(string(rd), "dmzd token create terraform") {
 		t.Error("README lacks the token command")
 	}
+}
+
+// validate runs the core validator (not webbs.Validate: webbs imports this package for the review page's Terraform ending, R-WEB-62).
+func validate(b []byte) []string {
+	doc, err := config.Parse(b)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	if _, err := model.Resolve(doc); err != nil {
+		return []string{err.Error()}
+	}
+	return nil
 }
