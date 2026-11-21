@@ -11,4 +11,4 @@ repeating it. Each file answers, in this order:
 6. **Versioning**: how the contract changes without breaking a running peer.
 7. **Tests**: the tests that hold both sides to it.
 
-Status words as in the specs. The contracts of the pilot area: [lease-event](lease-event.md), [names-socket](names-socket.md), [dnsdist-console](dnsdist-console.md), [dns-events-api](dns-events-api.md).
+Status words as in the specs. The contracts of the pilot area: [lease-event](lease-event.md), [names-socket](names-socket.md), [dnsdist-console](dnsdist-console.md), [dns-events-api](dns-events-api.md). Planned (drafts of 2026-11-21): [bootstrap-handoff](bootstrap-handoff.md), [emergency-listener](emergency-listener.md).

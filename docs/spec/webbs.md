@@ -128,3 +128,134 @@ owner has no VLAN or bond test hardware yet (2026-11-16); a rig block is the pro
 **R-WEB-44** (built; TestEdit_RWEB44_DiffAgainstTheConvertedFile; owner, 2026-11-18, [Q-WEB-2](../decision/Q-WEB-2.md) option C, the diff named as a gap of R-WEB-32) The review-and-edit page shall show **the changes against the converted file**: the file the import handed to `/edit/load` is kept for the run beside the edited one, and the page lists, under *Changes against the converted file* (and once more for the peer's file when paired), every line that differs as `- ` (only in the converted file) or `+ ` (only in the edited one), with two unchanged lines of context and an `@@ line N @@` marker per hunk. It is open when something changed and says *No changes: the file is as converted* when not. It is computed on the server from the two texts (no script, R-WEB-16 unchanged), changes nothing, and is absent for a file that was pasted rather than loaded from an import. **Gap:** a line diff, not a diff by key path; no per-section view.
 
 **R-WEB-45** (built; TestFlowRepro_RWEB45_PairedImportEditCheck, TestFlowPerm_RWEB45_SourceTopologyFilesSizesMappings, TestFlowPerm_RWEB45_EditActions, TestFlowPerm_RWEB45_LimitsPerRoute, TestFlowPerm_RWEB45_RefusalsAreLogged, TestFlowPerm_RWEB45_IdleDoesNotDropTheSession, TestFlowPerm_RWEB45_RestartMidFlow, TestFlowPerm_RWEB45_TwoNICBoxWithoutAnHALink; owner, 2026-11-19: the migrate-and-pair flow is "highly awkward ... it continues to end in bad request or something else"; [report-24](../../bug_reports/report-24.md)) Every response of webbs shall be a page that says what happened and what to do; there is no bare status text and no dead end. (a) **Body limits are per route and sized to the content.** The import page's script converts the export in the browser and posts back only the converted file(s) and the report (R-WEB-16), and the editor posts both nodes' files, a copy of each to detect edits, a text of every section and the report (about 6 times the file size): `/edit/load`, `/edit/check` and `/edit/save` accept up to 32 MiB, the pairing channel's `/pair/draft` (one node's whole gateway.yml) 8 MiB, every other route 64 KiB. (b) A body over the route's cap, or a form that cannot be read, is answered with a rendered page (413 or 400) that names the limit, says that nothing was changed and links back; the pairing channel answers the same in its JSON error. (c) Every response with status 400 or more is logged (R-WEB-41) as `http-refused` with method, route, status and a short reason; never a form value, a secret or configuration text. (d) A MAC placeholder (`FILL-IN-MAC-OF-...`, R-MIG-3) found by the editor's check carries a *What to do* hint that lists this machine's interfaces and MACs; for `ha0` it says that the HA link needs an interface of its own and that a box with fewer than three interfaces has none (the owner's open question on a pair with only two NICs: this only says so, it decides nothing). (e) A session does not expire by idleness (the server stops after the idle time, R-WEB-3); a restart loses the session and the editor's text, an old form posted then goes to the login, and the empty editor leads back to the import. **Gap:** the editor's text is in memory only, so a restart means converting again.
+
+## The enforced flow, workstation mode and the Terraform ending (draft, 2026-11-21)
+
+Requirements R-WEB-46 to R-WEB-64 are **planned**: written from the owner's decisions [Q-WEB-6](../decision/Q-WEB-6.md), [Q-WEB-7](../decision/Q-WEB-7.md),
+[Q-WEB-8](../decision/Q-WEB-8.md), [Q-WEB-9](../decision/Q-WEB-9.md) and [Q-CLI-15](../decision/Q-CLI-15.md), and the action plan
+([../webbs-action-plan.md](../webbs-action-plan.md)). They change no built behaviour until a requirement is built with its named tests. The recovery, rollback,
+emergency and login requirements they depend on are R-CLI-53 to R-CLI-64 in [cli.md](cli.md). The table at the end says what happens to each of R-WEB-1 to R-WEB-45.
+
+**R-WEB-46** (planned; Q-WEB-6, Q-WEB-9) **One enforced flow.** The page and the console client shall walk the same four steps in this order: **1 Device**, **2 Import**,
+**3 Walk the import**, **4 Overall review**. A step is reachable only after the one before is complete (a request for a later step is answered with a page that says which
+step is next and why); the admin may go **back** to any earlier step. Going back to step 1 re-validates what step 2 and 3 produced against the new device: a conflict (a renamed
+NIC, a moved address, a changed zone) is listed and has to be answered again, and nothing already answered that still holds is lost. A standalone box hides the pair parts of a
+step, never the step. A box with no *Sense export may skip steps 2 and 3 explicitly (the flow then goes from the device to the review) and says so.
+
+**R-WEB-47** (planned; Q-WEB-5, Q-WEB-6) **Step 1, the device, before any import.** Step 1 shall take the device style (standalone, static-VIP pair, shared-WAN pair), the NIC of
+each role from this machine's real interfaces (R-WEB-12, R-WEB-30), the addresses, the shared (VIP) addresses per LAN zone, the host names and node names, and for a pair the HA
+link: a dedicated NIC **or a VLAN on the LAN NIC** when the box has two NICs (Q-WEB-5; today only the import has the VLAN option). Step 1 does not complete for a pair without an HA
+link. Its output is a validated device description (the core validator) and it writes nothing under `/etc`. The forms of R-WEB-4 to R-WEB-6, R-WEB-12, R-WEB-13, R-WEB-15, R-WEB-17
+and R-WEB-18 are step 1.
+
+**R-WEB-48** (planned; Q-WEB-6) **Step 2, the import is a migrator.** The import (R-WEB-16, R-WEB-30, R-WEB-35, R-WEB-38) maps the *Sense configuration **onto the device of step 1**:
+it shall never overwrite a step 1 value without an explicit choice shown to the admin. Device names of the old box are mapped to role names (`lan0`, not `vtnet1`: Q-MIG-4,
+R-MIG-13) unless the admin names a NIC. The output is the converted configuration and the migration report (mapped, to review, not migrated). The export is still converted in the
+browser and never sent (R-WEB-16).
+
+**R-WEB-49** (planned; Q-WEB-6) **Step 3, the walk.** The structured editors (R-WEB-36) shall be shown one area at a time in a fixed order: interfaces and zones, DHCP, DNS, firewall
+rules and port forwards, routes, routing (BGP) and VPN, then everything the migrator could not map. Each area shows the *Sense value, the proposed dmzd value and the reason, and the admin
+accepts, changes or marks it **for later**. The step is complete when every area has been visited and every *to review* line is answered or deferred.
+
+**R-WEB-50** (planned; Q-WEB-6, Q-WEB-7) **Step 4, the overall review and its endings.** The review shall show the whole file for each node with the diff against the conversion (R-WEB-44),
+the validator's result per node, the zone matrix, the list of open secrets (`dmzctl secret set PATH` each, R-WEB-37) and the list of what the migrator did not carry over. The admin then
+chooses the ending: **save and install** on a box that is local-managed (R-WEB-57 node target), a **Terraform plan** (R-WEB-62), or a saved draft only. An ending that needs the node is
+offered only for the target the session has.
+
+**R-WEB-51** (planned; Q-WEB-9) **Refusals with an override.** Two checks refuse rather than warn, in the walk (step 3) and again before an install or push: (a) a DHCP range that contains
+an address that is static elsewhere in the configuration (BGP neighbour, route next hop, a reservation, a node's own address: the 10.76.2.11 case); (b) a planned address that **already
+answers** when pinged from the device itself (the probe of R-WEB-58 or, on a node, the node). The refusal names the address, the cause and the fix. The admin may force either with a
+**named override** (`override: dhcp-overlap`, `override: address-in-use`), which is logged (R-WEB-41) and shown in the review. A ping that cannot be sent (no device reachable, no link)
+is a warning, not a refusal.
+
+**R-WEB-52** (planned; Q-WEB-9) **One driver.** A session shall have one driver at a time, the page or the console. The other shows `status` read-only, says who drives, and may take over
+only after the driver releases (a command or button) or the session ends. After pairing, the node that does not drive accepts no input until the configuration is executed.
+
+**R-WEB-53** (planned; NEXT-RELEASE section 13) **The console is always visible.** Every wait for input prints a prompt line that names what can be typed (`webbs> (pair, status, help, quit)`); a
+`status` command at every prompt (and `dmzd-webbs status` from another terminal) prints the step, this node and its role, the peer and whether it is paired and who drives, the draft and
+whether it is saved, what is installed, what waits for `host confirm` or a rollback window, what happens next and who has to do it, and the last activity lines (R-WEB-41); it changes nothing. A
+successful pairing prints a framed `PAIRED with <peer>` block and shows the hand-over (R-WEB-52). Each thing the web page does prints one line (never a secret, code or file content). Plain ASCII, 80 columns, no
+cursor addressing: a virtual console and a dumb ssh terminal work.
+
+**R-WEB-54** (planned; Q-WEB-6) **Expectations on every step.** Every step, in the page and in the console, shall say what it asks, what is changed on the box and what is not (nothing under `/etc` before
+the install), what happens next and how to go back. The texts are one set, shown by both, and a test compares the page's and the console's text.
+
+**R-WEB-55** (planned; Q-WEB-6; amends R-WEB-42) **Resume.** The state file (R-WEB-42) shall record the step by the names `device`, `import`, `walk`, `review` besides the existing events, so a restart,
+a lost session or a failed takeover resumes at the right step; the next start prints `last time: ...` and the one thing to do. The editor's text is still in memory only (R-WEB-45 gap): a restart
+at `walk` or `review` says that the conversion has to be repeated, and keeps the answers it can.
+
+**R-WEB-56** (planned; Q-WEB-7) **Workstation mode.** `dmzd-webbs` shall run on an admin workstation as well as on a node, with no privilege and no firewall rule: it listens on a **local unix socket**
+(and the loopback address of R-WEB-1 for a browser) and offers the same four steps and the same editors, the importer and the validator. In this mode it holds no node: the endings are the
+Terraform plan (R-WEB-62), a saved `gateway.yml` per node, and the targets of R-WEB-57. It does not need dmzd's daemon, units or kernel modules (R-WEB-63).
+
+**R-WEB-57** (planned; Q-WEB-7) **Targets.** The flow shall end on a **target**, one interface with three implementations: the **node** target (this machine: `sudo dmzd-webbs install`, R-WEB-8, R-WEB-33,
+the takeover of R-CLI-54), the **device** target (a node read through the `probe` login, R-WEB-58, for facts only; it writes nothing) and the **Terraform** target (R-WEB-62). A target says what it can do; the page
+and console offer only that. The state machine, the editors and the checks do not depend on the target.
+
+**R-WEB-58** (planned; Q-WEB-8) **Reading an unconfigured node.** The workstation shall read a box that has no configuration through the `probe` login (R-SEC-44): one ssh command, no shell, no sudo, that returns
+JSON and nothing else: CPU model and count, memory, storage devices and free space, and the NICs (name, permanent MAC, link, speed, driver, IPv4 and IPv6 addresses), the kernel and `dmzd` version, and whether an
+installer or probe account is still enabled. A button **Connect to a node** takes host, port and the ssh key or agent; the host key is shown and confirmed, never trusted silently. The result feeds step 1's NIC
+lists (R-WEB-12) and the ping check (R-WEB-51). A box with no `probe` login says how to enable it from the console.
+
+**R-WEB-59** (planned; Q-WEB-8) **webbs mode and the MOTD.** `dmzctl webbs on` (and the installer menu) shall start webbs mode; `webbs off`, the expiry or a completed install ends it. While on, the console MOTD
+(R-CLI-60) carries the **webbs code** (R-WEB-2) and, on a separate line, the **pairing code** (R-WEB-20); they are shown apart because they have different jobs. The web page can start the pairing, accept a pairing
+password and show whether the node is paired and with whom. While pairing mode is on, a message goes to **all consoles** (wall or equivalent) saying so; this only happens in webbs mode.
+
+**R-WEB-60** (planned; Q-WEB-8, Q-WEB-10) **The installer.** On a console login the `installer` account (R-SEC-44) shall offer a text dialog, in Go, that does what step 1 does for a box that is still bare: the NIC of each role
+with its MAC, addresses, VLANs and bonds (R-WEB-15), host name, DHCP range, and for a pair the HA link, then writes the bootstrap document (R-WEB-61) and offers webbs mode. It uses the validator and the plan model of the
+page, so the dialog and the page cannot disagree, and it can run entirely without a browser. It runs only the commands in its fixed sudoers list (R-SEC-44), never a root shell.
+
+**R-WEB-61** (planned; Q-WEB-7) **The bootstrap document and the Terraform-ready state.** The bootstrap document is the minimal `gateway.yml` that makes a node reachable and manageable: interfaces, addresses,
+host name, the HA link of a pair, the `api` service in `lan_to_local` (R-API-8) and the listen address of `dmzd serve --listen`. A node is **Terraform-ready** when `dmzctl host check --tf-ready` (R-CLI-62) reports: the
+management address answers from the workstation's side, the `api` rule is rendered, the listener is up, the certificate fingerprint is known, a token of scope `apply` exists (minted by the admin, R-WEB-62), `dmzd` runs, the
+takeover is confirmed and, for a pair, the link is up and both nodes were checked. The contract is [bootstrap-handoff](../contracts/bootstrap-handoff.md).
+
+**R-WEB-62** (planned; Q-WEB-7) **The Terraform ending.** webbs shall write a directory (default `~/.dmzd/terraform/`, mode 0700, never under `/root`) with one `dmz_config` per node, `dmz_secret` resources for the open
+secrets (names only, never values), `variables.tf`, a `terraform.tfvars.example` and a README (the order: bootstrap, `init`, `plan`, `apply`; the confirm window; rollback; that a document edited on a box shows as a
+change in the next plan). webbs **never runs Terraform and never shows, takes or stores a token**: the README names `dmzd token create terraform` and where the admin puts the result. Events `terraform-plan-written`
+and the state step `terraform-written` are logged (R-WEB-41, R-WEB-42). The first `dmz_config` apply puts the box under Terraform (R-CLI-57).
+
+**R-WEB-63** (planned; Q-WEB-7; amends R-WEB-27) **The admin package.** The same source shall build a split package `dmzd-admin` that ships `dmzd-webbs`, `dmzctl` (validate and migrate) and the WebAssembly assets, with no
+daemon, units, kernel-module or nftables dependency. The node package set is unchanged. `release-webbs.yml` builds both.
+
+**R-WEB-64** (planned; Q-WEB-10 open; written to its recommendation) **Delivery to an unconfigured box.** The bootstrap document shall reach a bare box by either of two routes, the admin's choice, both ending in the same document
+and the same check (R-WEB-61): the installer dialog at the console (R-WEB-60), or webbs mode on the node (R-WEB-59) with a browser from the workstation on the network address chosen at the console (R-WEB-14). A write-only drop
+over ssh is not built unless asked. This requirement is not final until Q-WEB-10 is decided.
+
+### What happens to R-WEB-1 to R-WEB-45
+
+Every built requirement stays in force unless the table says otherwise; "amend" names the new requirement that changes it, and the old text stays until the amending requirement is built.
+
+| Id | Fate | Where it sits in the new flow |
+|---|---|---|
+| R-WEB-1 | keep; amended by R-WEB-56 | the node default; workstation adds a unix socket |
+| R-WEB-2, R-WEB-3 | keep | login code, headers; the code is shown again in the MOTD (R-WEB-59) |
+| R-WEB-4 to R-WEB-6 | keep | step 1 (R-WEB-47) |
+| R-WEB-7 | keep | the save; refuses on a Terraform box (R-CLI-57) |
+| R-WEB-8 | keep; amended by R-WEB-57 | the node target's install |
+| R-WEB-9 | keep | the install offer |
+| R-WEB-10 | stays not built | superseded by R-WEB-16 |
+| R-WEB-11 | keep | certificate |
+| R-WEB-12, R-WEB-13 | keep | step 1 |
+| R-WEB-14 | keep | listen choice; used by R-WEB-64 |
+| R-WEB-15 | keep; amended by R-WEB-47 | step 1 (the VLAN HA link joins it) |
+| R-WEB-16 | keep | step 2: the importer stays WebAssembly |
+| R-WEB-17, R-WEB-18 | keep | step 1: the network plan, IPv6 |
+| R-WEB-19 to R-WEB-26 | keep | pairing (the contract [webbs-pairing](../contracts/webbs-pairing.md) is unchanged); R-WEB-59 adds the announcement |
+| R-WEB-27 | keep; amended by R-WEB-63 | release of `dmzd-webbs`, now also `dmzd-admin` |
+| R-WEB-28, R-WEB-29 | keep | pairing and `--fix` |
+| R-WEB-30 | keep | step 2 (R-WEB-48) |
+| R-WEB-31 | keep | step 1 with a peer |
+| R-WEB-32 | keep; amended by R-WEB-49, R-WEB-50 | the editor is steps 3 and 4 |
+| R-WEB-33 | keep; amended by R-WEB-57, R-CLI-54 | the takeover offer: detached run and rollback |
+| R-WEB-34 | keep | `--node` |
+| R-WEB-35 | keep; amended by R-WEB-48 | the import page's tabs sit inside step 2 |
+| R-WEB-36 | keep | step 3 (R-WEB-49) |
+| R-WEB-37, R-WEB-38 | keep | step 2 and 3; the secrets rule of Q-WEB-4 holds |
+| R-WEB-39 | keep; amended by R-CLI-54 | one reader of the terminal; the takeover text changes with the detached run |
+| R-WEB-40 | keep | pairing dialog |
+| R-WEB-41 | keep | new events: `step`, `override`, `terraform-plan-written`, `probe`, `webbs-mode` |
+| R-WEB-42 | keep; amended by R-WEB-55 | step names |
+| R-WEB-43 | keep | `log` |
+| R-WEB-44 | keep | step 4 diff |
+| R-WEB-45 | keep | no dead ends; its gap (editor in memory) stays, see R-WEB-55 |
