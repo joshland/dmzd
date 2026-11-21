@@ -46,7 +46,10 @@ func Spec() *cli.Spec {
 			"  dmzctl host confirm             keep the result\n" +
 			"  dmzctl host rollback            undo a takeover that waits for its confirm, now\n",
 		Subs: []*cli.Spec{
-			{Name: "check", Help: "what stands in the way of dmzd (read-only)", Run: runCheck},
+			{Name: "check", Help: "what stands in the way of dmzd (read-only); --tf-ready: is the box ready for Terraform",
+				Flags: []*cli.Flag{
+					{Names: []string{"--tf-ready"}, Dest: "tf-ready", Kind: cli.Bool, Help: "the Terraform-ready list (R-CLI-62)"},
+					{Names: []string{"--from"}, Dest: "from", Kind: cli.String, Metavar: "CIDR|ADDR", Help: "with --tf-ready: the workstation's address or network"}}, Run: runCheck},
 			{Name: "adopt", Help: "a draft gateway.yml from the running network",
 				Flags: []*cli.Flag{
 					{Names: []string{"--write"}, Dest: "write", Kind: cli.Bool, Help: "write it to the config path (refuses to replace a file)"},
@@ -54,8 +57,10 @@ func Spec() *cli.Spec {
 				}, Run: runAdopt},
 			{Name: "takeover", Help: "hand the interfaces to dmzd under a dead-man timer",
 				Flags: []*cli.Flag{{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes to confirm before it rolls back (1 to 60)"},
-					{Names: []string{"--rename-links"}, Dest: "rename", Kind: cli.Bool, Help: "rename the NICs to the names of the config now (each link drops briefly: use the console, not ssh over one of them)"}},
+					{Names: []string{"--rename-links"}, Dest: "rename", Kind: cli.Bool, Help: "rename the NICs to the names of the config now (each link drops briefly: use the console, not ssh over one of them)"},
+					{Names: []string{"--internal-run"}, Dest: "internal", Kind: cli.Bool, Hidden: true, Help: "run by the transient unit (R-CLI-54)"}},
 				Run: runTakeover},
+			{Name: "status", Help: "the state of the last takeover (R-CLI-54)", Run: runStatus},
 			{Name: "confirm", Help: "keep the takeover: cancel the timer, mask NetworkManager", Run: runConfirm},
 			{Name: "rollback", Help: "undo a waiting takeover now, without waiting for the timer", Run: runRollback},
 		},
@@ -156,6 +161,9 @@ func Rows(c *cli.Ctx, path string) []Row {
 type Row struct{ Level, What, Detail string }
 
 func runCheck(c *cli.Ctx, a *cli.Args) int {
+	if a.Bool("tf-ready") {
+		return runTFReady(c, a)
+	}
 	rows := Rows(c, c.ConfigPath(a))
 	t := [][]string{{"", "CHECK", "STATE"}}
 	fix := 0
@@ -371,9 +379,30 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	if unit(c, "is-active", Timer+".timer") == "active" {
 		return c.Failf("a takeover is already waiting for its confirm: dmzctl host confirm, or wait for the rollback")
 	}
+	m, _ := model.Resolve(cfg)
+	if !a.Bool("internal") && c.Env(InlineEnv) == "" {
+		return detach(c, a, path, window, m) // R-CLI-54
+	}
+	st := &Status{State: StRunning, Started: c.Now().Format(time.RFC3339), Addresses: ConfigAddresses(m),
+		ConfirmDeadline: c.Now().Add(time.Duration(window) * time.Minute).Format(time.RFC3339)}
+	if old, err := readStatus(c); err == nil && old.State == StRunning && a.Bool("internal") {
+		st = old // the foreground command wrote it: keep its start and log
+	}
+	if st.Log == "" {
+		st.Log = c.RP(LogDir + "/takeover-" + c.Now().Format("20060102-150405") + ".log")
+	}
+	_ = writeStatus(c, st)
+	rc, state := doTakeover(c, a, path, window)
+	st.State, st.Finished = state, c.Now().Format(time.RFC3339)
+	_ = writeStatus(c, st)
+	return rc
+}
+
+// doTakeover is the work: arm the timer, change the network, roll back on a failed step. State is done, rolled-back or failed.
+func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) {
 	script := c.RP(RollbackScript)
 	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
-		return c.Fail(err)
+		return c.Fail(err), StFailed
 	}
 	was := "0"
 	if unit(c, "is-active", "systemd-networkd.service") == "active" {
@@ -384,12 +413,12 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout,
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
 	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+live), 0o755); err != nil {
-		return c.Fail(err)
+		return c.Fail(err), StFailed
 	}
 	// the timer first: whatever happens next, the box comes back by itself
 	arm := c.ExecRaw(15*time.Second, applyCmd("systemd-run", "--unit="+Timer, fmt.Sprintf("--on-active=%dm", window), "/bin/sh", RollbackScript))
 	if arm.Err != nil {
-		return c.Failf("cannot arm the dead-man timer, nothing was changed: %v", arm.Err)
+		return c.Failf("cannot arm the dead-man timer, nothing was changed: %v", arm.Err), StFailed
 	}
 	failed, hint := "", ""
 	step := func(what string, argv ...string) bool {
@@ -411,7 +440,9 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 		fmt.Fprintf(c.Stderr, "the takeover failed at %q: rolling back to the previous network management now\n", failed)
 		rb := c.ExecRaw(60*time.Second, applyCmd("systemctl", "start", Timer+".service")) // the rollback script, without waiting for the timer
 		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", Timer+".timer"))
+		state := StRolledBack
 		if rb.Err != nil {
+			state = StFailed
 			fmt.Fprintf(c.Stderr, "THE ROLLBACK ALSO FAILED: %v\nBy hand, at the console: sh %s\n", rb.Err, RollbackScript)
 		} else {
 			fmt.Fprintln(c.Stderr, "rolled back; the timer is cancelled. Fix the cause above and run the takeover again.")
@@ -419,12 +450,12 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 				fmt.Fprintln(c.Stderr, hint)
 			}
 		}
-		return 1
+		return 1, state
 	}
 	deadline := c.Now().Add(time.Duration(window) * time.Minute).Format("15:04")
 	c.Printf("\nThe interfaces are managed by dmzd now. Check that you can still reach the box (open a second session),\n"+
 		"then run:  dmzctl host confirm\nWithout it the box returns to NetworkManager at %s.\n", deadline)
-	return 0
+	return 0, StDone
 }
 
 // runRollback is R-CLI-53: undo a takeover that waits for its confirm now, without waiting for the dead-man timer. It runs the rollback script (the network

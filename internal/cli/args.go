@@ -32,6 +32,7 @@ type Flag struct {
 	Required bool
 	Metavar  string
 	Help     string
+	Hidden   bool // left out of the usage and help text (an internal flag)
 }
 
 // N says how many values a positional takes.
@@ -458,6 +459,9 @@ func storePos(s *Spec, path []string, a *Arg, args *Args, val string) error {
 func usageText(s *Spec, path []string) string {
 	var parts []string
 	for _, f := range s.Flags {
+		if f.Hidden {
+			continue
+		}
 		n := f.Names[0]
 		if f.Kind != Bool {
 			m := f.Metavar
@@ -516,6 +520,9 @@ func helpText(s *Spec, path []string) string {
 	}
 	b.WriteString("\noptions:\n  -h, --help         show this help message and exit\n")
 	for _, f := range s.Flags {
+		if f.Hidden {
+			continue
+		}
 		n := strings.Join(f.Names, ", ")
 		if f.Kind != Bool {
 			m := f.Metavar

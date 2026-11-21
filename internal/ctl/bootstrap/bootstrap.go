@@ -44,6 +44,7 @@ func Spec() *cli.Spec {
 			"Every step says ok (already done), changed, would change (--dry-run) or refused. A second run changes nothing. An HA primary prints a pairing token;\n" +
 			"on the secondary: dmzctl bootstrap --join TOKEN. See docs/BOOTSTRAP.md.\n",
 		Flags: []*cli.Flag{
+			{Names: []string{"--status"}, Dest: "status", Kind: cli.Bool, Help: "print the status of the last takeover (R-CLI-54) and stop"},
 			{Names: []string{"--role"}, Dest: "role", Kind: cli.String, Metavar: "ROLE", Help: "standalone, primary or secondary: checked against gateway.yml, default what it says"},
 			{Names: []string{"--dry-run"}, Dest: "dry-run", Kind: cli.Bool, Help: "show the plan; write and run nothing"},
 			{Names: []string{"--yes", "-y"}, Dest: "yes", Kind: cli.Bool, Help: "do not ask before applying the plan"},
@@ -95,6 +96,9 @@ type boot struct {
 }
 
 func run(c *cli.Ctx, a *cli.Args) int {
+	if a.Bool("status") {
+		return host.PrintStatus(c) // R-CLI-54
+	}
 	if mode := a.Str("export-pairing"); mode != "" {
 		return runExport(c, a, mode)
 	}
