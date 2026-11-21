@@ -63,6 +63,7 @@ func Spec() *cli.Spec {
 			{Name: "status", Help: "the state of the last takeover (R-CLI-54)", Run: runStatus},
 			{Name: "confirm", Help: "keep the takeover: cancel the timer, mask NetworkManager", Run: runConfirm},
 			{Name: "rollback", Help: "undo a waiting takeover now, without waiting for the timer", Run: runRollback},
+			{Name: "probe", Help: "print this box's hardware and NIC facts as one JSON object (read-only; the forced command of the probe login, R-WEB-58)", Run: runProbe},
 		},
 	}
 }

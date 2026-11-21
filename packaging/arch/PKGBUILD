@@ -83,6 +83,8 @@ package_dmzd-tools() {
   cd "$(_root)"
   # the console message (R-CLI-60, R-CLI-61): sourced by login shells, prints on a local console only
   install -Dm644 packaging/arch/dmz-motd.sh "$pkgdir/etc/profile.d/dmz-motd.sh"
+  # the login shell of the installer account (R-SEC-44): runs `dmzctl installer shell`
+  install -Dm755 packaging/arch/installer-shell "$pkgdir/usr/lib/dmz/installer-shell"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
   install -Dm644 docs/MCP.md "$pkgdir/usr/share/doc/$pkgname/MCP.md"

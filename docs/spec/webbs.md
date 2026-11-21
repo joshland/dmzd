@@ -192,7 +192,7 @@ Terraform plan (R-WEB-62), a saved `gateway.yml` per node, and the targets of R-
 the takeover of R-CLI-54), the **device** target (a node read through the `probe` login, R-WEB-58, for facts only; it writes nothing) and the **Terraform** target (R-WEB-62). A target says what it can do; the page
 and console offer only that. The state machine, the editors and the checks do not depend on the target.
 
-**R-WEB-58** (planned; Q-WEB-8) **Reading an unconfigured node.** The workstation shall read a box that has no configuration through the `probe` login (R-SEC-44): one ssh command, no shell, no sudo, that returns
+**R-WEB-58** (built, gap; Q-WEB-8; TestProbe_RWEB58_PrintsTheContractObjectAndNothingElse, TestProbe_RWEB58_ToleratesMissingTools, TestProbe_RSEC44_EnableWritesKeyForcedCommandAndDropin). Gap: only the box side is built (`dmzctl host probe` and the probe login); the workstation button, host key confirmation and step 1 feeding are webbs work **Reading an unconfigured node.** The workstation shall read a box that has no configuration through the `probe` login (R-SEC-44): one ssh command, no shell, no sudo, that returns
 JSON and nothing else: CPU model and count, memory, storage devices and free space, and the NICs (name, permanent MAC, link, speed, driver, IPv4 and IPv6 addresses), the kernel and `dmzd` version, and whether an
 installer or probe account is still enabled. A button **Connect to a node** takes host, port and the ssh key or agent; the host key is shown and confirmed, never trusted silently. The result feeds step 1's NIC
 lists (R-WEB-12) and the ping check (R-WEB-51). A box with no `probe` login says how to enable it from the console.

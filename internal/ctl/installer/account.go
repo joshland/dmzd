@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package installer is `dmzctl installer` and `dmzctl probe` (R-SEC-44, Q-WEB-8): the two temporary logins of a bare box. `installer` is the console-only
+// account that runs the installer dialog with a fixed sudoers list; `probe` is the ssh key login whose forced command prints the facts of
+// R-WEB-58. Both are removed by `disable` and by a transient timer; the doctor reports them while they exist (R-DOC-7).
+package installer
+
+import (
+	"bufio"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+)
+
+func init() {
+	cli.Register(Spec())
+	cli.Register(ProbeSpec())
+}
+
+// Account names, paths and limits. The files are written below DMZ_ROOT.
+const (
+	InstallerUser = "installer"
+	ProbeUser     = "probe"
+
+	// DefaultPassword is the documented default of the installer account (Q-WEB-8). It is passed to chpasswd on stdin and written nowhere else.
+	DefaultPassword = "dmzd"
+
+	InstallerShell  = "/usr/lib/dmz/installer-shell" // the login shell of `installer`: runs `dmzctl installer shell`
+	SudoersFile     = "/etc/sudoers.d/dmz-installer"
+	InstallerSshd   = "/etc/ssh/sshd_config.d/dmz-installer.conf"
+	InstallerTimer  = "dmz-installer-expire"
+	InstallerStaged = "/var/lib/dmz/installer/gateway.yml" // where the dialog writes the bootstrap document for `dmzd-webbs install`
+	installerState  = "/var/lib/dmz/installer/expires"
+
+	ProbeKeys  = "/etc/dmz/probe_authorized_keys"
+	ProbeSshd  = "/etc/ssh/sshd_config.d/dmz-probe.conf"
+	ProbeTimer = "dmz-probe-expire"
+	ProbeCmd   = "/usr/bin/dmzctl host probe"
+	probeShell = "/bin/sh"
+	probeState = "/var/lib/dmz/probe-expires"
+
+	DefaultFor = 24 * time.Hour
+	MaxFor     = 7 * 24 * time.Hour
+	MinFor     = time.Minute
+
+	dmzctlPath  = "/usr/bin/dmzctl"
+	passwdPath  = "/etc/passwd"
+	configPath  = "/etc/dmz/gateway.yml"
+	cmdTimeout  = 20 * time.Second
+	sudoersMode = 0o440
+)
+
+var geteuid = os.Geteuid
+
+// AccountExists reports whether name has a line in /etc/passwd below root (R-DOC-7).
+func AccountExists(root, name string) bool {
+	f, err := os.Open(rp(root, passwdPath))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		if n, _, _ := strings.Cut(sc.Text(), ":"); n == name {
+			return true
+		}
+	}
+	return false
+}
+
+func rp(root, p string) string {
+	if root != "" {
+		return filepath.Join(root, strings.TrimLeft(p, "/"))
+	}
+	return p
+}
+
+// ParseFor reads a duration with the extra unit d (days) and enforces MinFor and MaxFor.
+func ParseFor(s string) (time.Duration, error) {
+	if s == "" {
+		return DefaultFor, nil
+	}
+	var d time.Duration
+	if n, ok := strings.CutSuffix(s, "d"); ok {
+		v, err := strconv.Atoi(n)
+		if err != nil {
+			return 0, cli.Errorf("--for %q: not a duration (examples: 90m, 24h, 7d)", s)
+		}
+		d = time.Duration(v) * 24 * time.Hour
+	} else {
+		v, err := time.ParseDuration(s)
+		if err != nil {
+			return 0, cli.Errorf("--for %q: not a duration (examples: 90m, 24h, 7d)", s)
+		}
+		d = v
+	}
+	if d < MinFor || d > MaxFor {
+		return 0, cli.Errorf("--for %s: the window is 1m to 7d", s)
+	}
+	return d, nil
+}
+
+func cmd(argv ...string) apply.Cmd { return apply.Cmd{Argv: argv} }
+
+func needRoot(c *cli.Ctx, what string) bool {
+	if c.Root() == "" && geteuid() != 0 {
+		c.Failf("%s needs root: run: sudo dmzctl %s", what, what)
+		return false
+	}
+	return true
+}
+
+// writeFile writes below root with the mode, creating the directory.
+func writeFile(c *cli.Ctx, p string, data string, mode os.FileMode) error {
+	real := c.RP(p)
+	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(real, []byte(data), mode)
+}
+
+func removeFile(c *cli.Ctx, p string) { _ = os.Remove(c.RP(p)) }
+
+func reloadSshd(c *cli.Ctx) {
+	c.ExecRaw(cmdTimeout, cmd("systemctl", "reload", "sshd.service")) // best effort: sshd may not run on a console-only box
+}
+
+// armTimer replaces the transient unit that runs `dmzctl <group> disable` at the end of the window.
+func armTimer(c *cli.Ctx, unit, group string, d time.Duration) error {
+	c.ExecRaw(cmdTimeout, cmd("systemctl", "stop", unit+".timer"))
+	return c.ExecRaw(cmdTimeout, cmd("systemd-run", "--unit="+unit, "--on-active="+strconv.Itoa(int(d.Seconds()))+"s",
+		"--timer-property=AccuracySec=1s", dmzctlPath, group, "disable")).Err
+}
+
+func dropTimer(c *cli.Ctx, unit string) {
+	c.ExecRaw(cmdTimeout, cmd("systemctl", "stop", unit+".timer"))
+	c.ExecRaw(cmdTimeout, cmd("systemctl", "reset-failed", unit+".service"))
+}
+
+// setExpiry records the end time (nothing secret) and sets the account expiry to the day after, so the timer ends the account first.
+func setExpiry(c *cli.Ctx, user, state string, until time.Time) error {
+	if err := writeFile(c, state, until.UTC().Format(time.RFC3339)+"\n", 0o644); err != nil {
+		return err
+	}
+	day := until.UTC().AddDate(0, 0, 1).Format("2006-01-02")
+	return c.ExecRaw(cmdTimeout, cmd("chage", "-E", day, user)).Err
+}
+
+func readExpiry(c *cli.Ctx, state string) (time.Time, bool) {
+	b, err := os.ReadFile(c.RP(state))
+	if err != nil {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
+	return t, err == nil
+}
+
+func statusLine(c *cli.Ctx, user, state string) {
+	if !AccountExists(c.Root(), user) {
+		c.Printf("%s: not enabled\n", user)
+		return
+	}
+	if t, ok := readExpiry(c, state); ok {
+		left := t.Sub(c.Now()).Round(time.Minute)
+		if left < 0 {
+			c.Printf("%s: ENABLED, past its expiry (%s): run dmzctl %s disable\n", user, t.Format(time.RFC3339), user)
+			return
+		}
+		c.Printf("%s: ENABLED until %s (%s left)\n", user, t.Format(time.RFC3339), left)
+		return
+	}
+	c.Printf("%s: ENABLED, no expiry recorded: run dmzctl %s disable\n", user, user)
+}
+
+func userAdd(c *cli.Ctx, args ...string) error {
+	r := c.ExecRaw(cmdTimeout, cmd(append([]string{"useradd"}, args...)...))
+	if r.Err != nil {
+		return cli.Errorf("useradd: %s", strings.TrimSpace(r.Stderr+" "+r.Err.Error()))
+	}
+	return nil
+}
