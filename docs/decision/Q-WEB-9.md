@@ -34,7 +34,7 @@ Owner (2026-11-21), verbatim, per question:
 - Rollback (report-39): "Save live addresses before, restore them (Recommended)". The takeover snapshots the addresses and routes before it changes anything and restores them on rollback; the output says whether the restore worked and the manual command.
 - One driver: "One driver at a time; no raw entry (Recommended)". The session has one driver, the page or the console; the other shows `status` read-only until released. The raw `gateway.yml` entry of Q-WEB-6 option C stays unbuilt.
 - Local-managed route: "Edit, then `dmzctl apply`, documented and tested (Recommended)". For a box that is not Terraform-managed (Q-WEB-7) the one supported path is edit, `dmzctl validate`, `dmzctl apply --check`, `dmzctl apply`, `dmzctl confirm`. The owner's field finding that hand edits did not take effect is a **bug to reproduce and fix first** (a report in `bug_reports/`); the spec calls the path built only when a test proves it.
-- Takeover over an ssh session (Q-WEB-3): "Warn and proceed". No refusal. See Q-WEB-3 for what this leaves open.
+- Takeover over an ssh session (Q-WEB-3): first "Warn and proceed", revised the same day to a detached run now and a staged pivot later; see Q-WEB-3 and Q-CLI-15.
 
 ## Actions
 

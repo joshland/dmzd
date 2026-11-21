@@ -7,7 +7,7 @@ decided: 2026-11-21
 decider: owner
 blocks: [R-WEB-33]
 spec: [webbs.md, BOOTSTRAP.md]
-related: [Q-WEB-2, Q-CLI-12, Q-WEB-9]
+related: [Q-WEB-2, Q-CLI-12, Q-WEB-9, Q-CLI-15]
 superseded_by:
 ---
 
@@ -42,11 +42,11 @@ Reason: the loss of the connection is certain, so the tool should make it harmle
 
 ## Decision
 
-Owner (2026-11-21), verbatim, to the question "Run the takeover over an ssh session?": "Warn and proceed".
+Owner (2026-11-21). First answer, to "Run the takeover over an ssh session?": "Warn and proceed". Then the owner revised it: "I think that we either accept the takeover (option 1), or try a pivot with a secondary address and test it." Confirmed, to "Which did you mean for the takeover, and in what order?": "Detached run now, staged pivot later (Recommended)".
 
-The takeover is **not refused** over an ssh session, on a link it touches or not (options 2 and the console-only rule are not taken): the tool warns that the connection will be lost and that the dead-man timer returns the box to its previous state unless `dmzctl host confirm` comes from a session that works, then proceeds. The answer was given to a question worded differently from the three options above, so it neither adopts nor rejects option 1 (the detached run with a status file) or option 3 (the staged renumber): those stay **not decided** and are raised again only when the field shows a need. The rollback itself is settled in [Q-WEB-9](Q-WEB-9.md) (live addresses saved and restored, report-39).
+**Option 1 now, option 3 later.** The takeover runs detached (a transient unit with a log and a status file read after reconnecting on the new address); the staged pivot (secondary address, verify from the new address, then remove the old) follows once proven on a rig. The takeover is not refused over ssh; it warns that the connection will be lost. Immediate rollback, restore points and the emergency listener that gives a way back in are in [Q-CLI-15](Q-CLI-15.md); the rollback of the addresses is also in [Q-WEB-9](Q-WEB-9.md).
 
 ## Actions
 
-- [x] Owner answered "Warn and proceed" (2026-11-21).
+- [x] Owner answered, then revised: detached run now, staged pivot later (2026-11-21).
 - [ ] Spec: the warning text and the proceed rule as an R-WEB / R-CLI requirement; BOOTSTRAP.md.
