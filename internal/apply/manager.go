@@ -77,8 +77,10 @@ type Manager struct {
 	Clock   Clock
 	Out     io.Writer
 	Version string
+	// Points takes a restore point with a reason (R-CLI-55); nil takes none. It must never fail the apply or the confirm.
+	Points func(reason string)
 
-	mu      sync.Mutex
+	mu     sync.Mutex
 	timer   Stopper
 	pending *Pending
 	blocked string // why the apply routes are refused (R-APPLY-55); empty when they are not
@@ -204,6 +206,9 @@ func (m *Manager) Apply(ctx context.Context, in Input, docDigest string, expecte
 		return nil, nil, fmt.Errorf("%s", fresh.Error)
 	}
 
+	if m.Points != nil { // R-CLI-55: the point before the apply
+		m.Points("apply")
+	}
 	snap, err := m.snapshot(ctx, in)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot take the snapshot: %w", err)
@@ -255,6 +260,9 @@ func (m *Manager) Confirm(_ context.Context, id string) error {
 	if b, err := m.FS.ReadFile("/etc/dmz/gateway.yml"); err == nil {
 		_ = m.FS.MkdirAll("/var/lib/dmz")
 		_ = m.FS.WriteFile(applied.File, applied.Encode(b, m.Clock.Now()), 0o644)
+	}
+	if m.Points != nil { // R-CLI-55: a confirmed state is the last good
+		m.Points("confirm")
 	}
 	return nil
 }

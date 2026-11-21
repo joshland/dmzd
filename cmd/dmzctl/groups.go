@@ -5,6 +5,7 @@ package main
 // The command groups register themselves with cli.Register in their init functions.
 import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/addr"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/backup"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/conn"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"

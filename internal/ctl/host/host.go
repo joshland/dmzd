@@ -24,6 +24,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
@@ -259,6 +260,9 @@ func runAdopt(c *cli.Ctx, a *cli.Args) int {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return c.Fail(err)
 		}
+		if _, err := os.Stat(path); err == nil { // R-CLI-55: the point before a replacing install
+			restorepoint.Safe(c.Root(), "install", c.Now(), c.Stderr, restorepoint.Options{})
+		}
 		if err := os.WriteFile(path, []byte(d.YAML), 0o640); err != nil {
 			return c.Fail(err)
 		}
@@ -330,10 +334,12 @@ func stepApply(c *cli.Ctx, path string, rename bool, failed, hint *string) bool 
 
 // applyOptsFor is the apply option set of the takeover: --rename-links is the apply's dmz_rename_links (R-LINK-5).
 func applyOptsFor(rename bool) cli.ApplyOpts {
+	// R-CLI-55: the takeover took its own point and waits for its own confirm, so the apply takes no point and records no last good
+	o := cli.ApplyOpts{NoPoint: true, Unconfirmed: true}
 	if rename {
-		return cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}}
+		o.Vars = []string{"dmz_rename_links=true"}
 	}
-	return cli.ApplyOpts{}
+	return o
 }
 
 // renameHint is R-CLI-52 F7 (report-37): the first takeover of a box whose NICs have other names than the config's. The .link files only take effect at
@@ -404,6 +410,12 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
 		return c.Fail(err), StFailed
 	}
+	// R-CLI-55: the restore point before the takeover, with the states of the NetworkManager units it disables; a failure never stops the takeover
+	var nmState strings.Builder
+	for _, u := range nmUnits {
+		fmt.Fprintf(&nmState, "%s active=%s enabled=%s\n", u, unit(c, "is-active", u), unit(c, "is-enabled", u))
+	}
+	restorepoint.Safe(c.Root(), "takeover", c.Now(), c.Stderr, restorepoint.Options{Extra: map[string][]byte{"nm-units.txt": []byte(nmState.String())}})
 	was := "0"
 	if unit(c, "is-active", "systemd-networkd.service") == "active" {
 		was = "1"
@@ -491,6 +503,7 @@ func runConfirm(c *cli.Ctx, a *cli.Args) int {
 	for _, u := range []string{Timer + ".timer", Timer + ".service"} {
 		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", u))
 	}
+	restorepoint.Safe(c.Root(), restorepoint.ReasonConfirm, c.Now(), c.Stderr, restorepoint.Options{}) // R-CLI-55: the confirmed state is the last good
 	if len(installedNM(c)) == 0 {
 		c.Println("Confirmed. dmzd manages the interfaces (NetworkManager is not installed).")
 		return 0

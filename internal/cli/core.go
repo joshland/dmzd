@@ -16,6 +16,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
+	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
@@ -33,6 +34,9 @@ type ApplyOpts struct {
 	WindowMinutes int
 	// Daemon lets the apply go through the daemon when it runs (only `apply` and `edit` set it, Q-APPLY-10; `host` and `vpn key` stay in-process).
 	Daemon bool
+	// NoPoint: the caller took its own restore point (takeover, restore), so the apply takes none (R-CLI-55). Unconfirmed: the change is not
+	// confirmed by this apply (a takeover waits for its own confirm), so no last-good point is taken after it.
+	NoPoint, Unconfirmed bool
 }
 
 // applyVars sets the switches named by `dmz_...=value` entries on the engine options.
@@ -127,6 +131,9 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 			return c.Failf("an apply is waiting for its confirm (%s); confirm it (dmzctl confirm), or wait for the rollback; the rollback runs only while dmzd runs, so a box whose daemon stopped needs `systemctl start dmzd` to roll it back", id)
 		}
 	}
+	if !o.Check && !o.NoPoint { // R-CLI-55: the point before an in-process apply; a failure to take it never fails the apply
+		restorepoint.Safe(c.Root(), "apply", c.Now(), c.Stderr, restorepoint.Options{})
+	}
 	eng := apply.New(opt, apply.OSFS{Root: opt.Root, NoChown: !opt.SetOwner}, c.Runner, apply.Input{Plan: p, Extras: apply.ExtrasFromModel(m)}, c.Stderr)
 	rep, err := eng.Apply(c.Ctx)
 	for _, ch := range rep.Changes {
@@ -160,6 +167,9 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	}
 	if !o.Check { // R-CLI-61: an in-process apply has no confirm step, so it is recorded as confirmed; a failure to record never fails the apply
 		_ = applied.Write(path, c.RP(applied.File), c.Now())
+		if !o.Unconfirmed { // R-CLI-55: a confirmed state is the last good
+			restorepoint.Safe(c.Root(), restorepoint.ReasonConfirm, c.Now(), c.Stderr, restorepoint.Options{})
+		}
 	}
 	return 0
 }
