@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-20 | [Q-MIG-4](decision/Q-MIG-4.md) | What the migrated NICs are called on Linux: the *Sense device name (vtnet1) or the role (lan0) | Not decided. A (keep device names), B (role names), C (B plus a rename field in step 2). Recommend C. |
 | 2026-11-19 | [Q-WEB-5](decision/Q-WEB-5.md) | A pair with only a WAN and a LAN NIC: webbs requires a dedicated HA NIC and never offers `ha.link.kind: vlan` | Not decided. A (say so, keep the rule), B (offer the VLAN link), C (B plus a shared-NIC warning). Recommended: B with C's hint. |
 | 2026-11-19 | [Q-FW-15](decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
 | 2026-11-18 | [Q-WEB-3](decision/Q-WEB-3.md) | The takeover renumbers the machine: how to handle the certain loss of a network connection | Not decided. A detached run with a status file read after reconnecting on the new address; B refuse over a remote session when the address changes (console commands printed); C staged renumber (new address added first, old removed after verification). Recommendation: A, guarded by B; C later. |
