@@ -50,6 +50,7 @@ type Options struct {
 	PairName   string
 	PairNodes  []string          // the peers named with --node (R-WEB-26): addresses or host names, this machine's own ones are ignored
 	Activity   *Activity         // the operator's log and step state (R-WEB-41); nil logs nothing
+	TFDir      string            // the Terraform plan folder (R-WEB-62); empty: ~/.dmzd/terraform of the operating user
 	PairUp     func(code string) // called once when a pairing channel that could not start has started (R-WEB-25), with the pairing code
 }
 
@@ -386,7 +387,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
 	"hf":      hostField,
 	"hfn":     hostFieldNode,
-}).Parse(pageHTML + editTmpl + refusedTmpl + flowTmpl))
+}).Parse(pageHTML + editTmpl + refusedTmpl + flowTmpl + tfuiTmpl))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

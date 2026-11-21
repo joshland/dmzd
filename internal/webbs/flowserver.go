@@ -122,7 +122,7 @@ func (s *Server) flowRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /walk/finish", s.guard(s.gated(StepWalk, s.postWalkFinish)))
 	mux.HandleFunc("GET /review", s.guard(s.gated(StepReview, s.getReview)))
 	mux.HandleFunc("POST /review/save", s.guard(s.gated(StepReview, s.postReviewSave)))
-	mux.HandleFunc("GET /review/terraform", s.guard(s.gated(StepReview, s.getReviewTerraform)))
+	s.tfuiRoutes(mux) // R-WEB-62, R-WEB-61
 }
 
 // ---- step 1: the device
@@ -648,10 +648,6 @@ func (s *Server) getReview(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "review", s.reviewPage())
 }
 
-func (s *Server) getReviewTerraform(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "terraform", map[string]any{"Bar": s.bar()})
-}
-
 // postReviewSave is the ending of the review: save and install writes the draft and tells the console (which offers the install and the takeover, R-WEB-33);
 // draft only writes the file and leaves the run going. Only a valid file is written (R-WEB-32).
 func (s *Server) postReviewSave(w http.ResponseWriter, r *http.Request) {
@@ -809,22 +805,14 @@ const flowTmpl = `
 <div class="flowact">
 <form method="post" action="/review/save" class="inl"><input type="hidden" name="ending" value="install"><button type="submit" class="p">Save and install</button></form>
 <form method="post" action="/review/save" class="inl"><input type="hidden" name="ending" value="draft"><button type="submit">Draft only</button></form>
-<span class="inl"><button type="button" disabled>Terraform plan</button> <span class="mut">written by dmzd-webbs terraform: <a href="/review/terraform">not available in this build yet</a></span></span>
+<form method="post" action="/review/terraform" class="inl"><button type="submit">Write a Terraform plan</button> <span class="mut">files only: webbs never runs terraform</span></form>
 </div>
+{{template "bootstrapend" .}}
+{{template "delivery"}}
 {{template "expect" .Expect}}
 <p><a href="/flow">The four steps</a></p>
 </section>
-{{template "footw"}}{{end}}
-
-{{define "terraform"}}{{template "head"}}
-<section>
-{{template "flowbar" .Bar}}
-<h2>Terraform plan</h2>
-<p>The Terraform plan is written by dmzd-webbs terraform: a folder with one resource per node, the names of the secrets still to set and a README. It never runs Terraform and never handles a token.</p>
-<p class="bad">It is not available in this build yet. Use the save and install ending, or draft only, from the review.</p>
-<p><a href="/review">Back to the review</a></p>
-</section>
-{{template "foot"}}{{end}}`
+{{template "footw"}}{{end}}`
 
 const flowCSS = `
 /* the enforced flow (R-WEB-46) */

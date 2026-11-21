@@ -493,23 +493,17 @@ func TestReview_RWEB50_ContentsAndEndings(t *testing.T) {
 	for _, want := range []string{
 		"Changes against the converted file", "10.10.0.150", // whole file and the diff
 		"Validator", "Zone policies", "Open secrets", "Not carried over", "os-frr is not carried over",
-		"Save and install", "Terraform plan", "written by dmzd-webbs terraform", "Draft only",
+		"Save and install", "Write a Terraform plan", "Bootstrap document for the box", "How does this reach the box?", "dmzctl host check --tf-ready", "Draft only",
 	} {
 		if !strings.Contains(tx, want) {
 			t.Errorf("the review lacks %q", want)
 		}
 	}
-	if !strings.Contains(body, `action="/review/save"`) || !strings.Contains(body, `href="/review/terraform"`) {
+	if !strings.Contains(body, `action="/review/save"`) || !strings.Contains(body, `action="/review/terraform"`) {
 		t.Error("endings are not wired")
-	}
-	if !regexp.MustCompile(`<button[^>]*disabled[^>]*>[^<]*Terraform`).MatchString(body) {
-		t.Error("the Terraform button is not disabled")
 	}
 	if strings.Contains(strings.ToLower(body), "<script") {
 		t.Error("the review has a script")
-	}
-	if rec := f.do(http.MethodGet, "/review/terraform", nil, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "written by dmzd-webbs terraform") {
-		t.Errorf("terraform stub: %d", rec.Code)
 	}
 	// draft only writes the file and does not end the run
 	rec = f.do(http.MethodPost, "/review/save", url.Values{"ending": {"draft"}}, nil)
