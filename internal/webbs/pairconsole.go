@@ -104,7 +104,7 @@ func (p *Pairing) dialog(ctx context.Context, found []Peer, ask AskFunc, out io.
 	}
 	pick := found[0]
 	if len(found) > 1 {
-		ans, ok := ask(ctx, "Pair with which node? [1] ")
+		ans, ok := ask(ctx, fmt.Sprintf("Pair with which node? (1-%d, or empty for 1) [1] ", len(found)))
 		if !ok {
 			return
 		}
@@ -120,7 +120,7 @@ func (p *Pairing) dialog(ctx context.Context, found []Peer, ask AskFunc, out io.
 	}
 	misunderstood := 0
 	for {
-		code, ok := ask(ctx, fmt.Sprintf("Pairing code shown on %s (empty to give up): ", pick.Name))
+		code, ok := ask(ctx, fmt.Sprintf("Pairing code shown on %s (type the code, or empty to give up): ", pick.Name))
 		if !ok || strings.TrimSpace(code) == "" {
 			fmt.Fprintln(out, "Not paired.")
 			return

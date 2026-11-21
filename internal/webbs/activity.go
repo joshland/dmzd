@@ -32,9 +32,10 @@ type Activity struct {
 	dir     string
 	run     string
 	secrets []string
-	flow    string            // the last completed step of the enforced flow (R-WEB-55)
-	walk    map[string]string // the walk's answers
-	cur     StepState         // what the state file holds, for the flow fields to be written beside it
+	flow    string                                     // the last completed step of the enforced flow (R-WEB-55)
+	walk    map[string]string                          // the walk's answers
+	cur     StepState                                  // what the state file holds, for the flow fields to be written beside it
+	sink    func(time.Time, string, map[string]string) // the console's line for each event (R-WEB-53)
 	now     func() time.Time
 	// Prev is the state the previous run left, read when the log was opened.
 	Prev *StepState
@@ -118,6 +119,37 @@ func OpenActivity(home string) (*Activity, error) {
 	return a, nil
 }
 
+// SetSink attaches a function that is called with every event after it is logged (R-WEB-53: the console prints one line for what the page does). The fields have
+// the registered secrets removed.
+func (a *Activity) SetSink(f func(time.Time, string, map[string]string)) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.sink = f
+	a.mu.Unlock()
+}
+
+// Flow is the last completed step of the enforced flow by name, empty before the first.
+func (a *Activity) Flow() string {
+	if a == nil {
+		return ""
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.flow
+}
+
+// ReadState reads the state file under home (R-WEB-42); ok is false when there is none.
+func ReadState(home string) (StepState, bool) {
+	var st StepState
+	b, err := os.ReadFile(filepath.Join(ActivityDir(home), activityStateRel))
+	if err != nil || json.Unmarshal(b, &st) != nil {
+		return StepState{}, false
+	}
+	return st, true
+}
+
 // Run is the short id of this start, the second field of every log line.
 func (a *Activity) Run() string {
 	if a == nil {
@@ -168,13 +200,23 @@ func (a *Activity) Event(event string, kv ...string) {
 	if a == nil {
 		return
 	}
+	var sink func(time.Time, string, map[string]string)
+	var when time.Time
+	var fields map[string]string
+	defer func() { // R-WEB-53: the console sink gets the event once the lock is released
+		if sink != nil {
+			sink(when, event, fields)
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	sink, when, fields = a.sink, a.now(), map[string]string{}
 	var b strings.Builder
 	b.WriteString(a.now().Format(time.RFC3339))
 	b.WriteString(" " + a.run + " " + event)
 	for i := 0; i+1 < len(kv); i += 2 {
 		b.WriteString(" " + kv[i] + "=" + a.clean(kv[i+1]))
+		fields[kv[i]] = strings.Trim(a.clean(kv[i+1]), `"`)
 	}
 	b.WriteString("\n")
 	path := filepath.Join(a.dir, activityLogName)
