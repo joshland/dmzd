@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars and fill in. Placeholders only: keep the real file private (mode 0600) and out of version control.
+
+window_minutes = 5
+
+hosta_endpoint    = "unix:///run/dmz/dmzd.sock"   # or "https://ADDRESS:8443" once the listener is reachable
+hosta_token       = "PASTE-THE-TOKEN-PRINTED-BY-dmzd-token-create-terraform"
+hosta_cert_sha256 = "SHA-256-FINGERPRINT-OF-/etc/dmz/api.crt-HEX"   # not needed on the unix socket
+
+hostb_endpoint    = "unix:///run/dmz/dmzd.sock"   # or "https://ADDRESS:8443" once the listener is reachable
+hostb_token       = "PASTE-THE-TOKEN-PRINTED-BY-dmzd-token-create-terraform"
+hostb_cert_sha256 = "SHA-256-FINGERPRINT-OF-/etc/dmz/api.crt-HEX"   # not needed on the unix socket
+
+secret_ha_auth_pass_file = "VALUE-OF-HA_AUTH_PASS_FILE"
+secret_ha_sync_key_file = "VALUE-OF-HA_SYNC_KEY_FILE"

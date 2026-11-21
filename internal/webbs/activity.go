@@ -48,16 +48,17 @@ type StepState struct {
 
 // The steps, in the order a run goes through them. The confirmation of a takeover happens outside webbs (sudo dmzctl host confirm): there is no step for it.
 const (
-	StepStarted      = "started"
-	StepImported     = "imported"
-	StepConverted    = "converted"
-	StepDraftSaved   = "draft-saved"
-	StepPeerSaved    = "peer-saved"
-	StepInstalled    = "installed"
-	StepTakeoverRun  = "takeover-run"
-	activityLogName  = "webbs.log"
-	activityDirName  = ".dmzd"
-	activityStateRel = "webbs.state"
+	StepStarted          = "started"
+	StepImported         = "imported"
+	StepConverted        = "converted"
+	StepDraftSaved       = "draft-saved"
+	StepPeerSaved        = "peer-saved"
+	StepInstalled        = "installed"
+	StepTakeoverRun      = "takeover-run"
+	StepTerraformWritten = "terraform-written" // R-WEB-62: the plan folder was written
+	activityLogName      = "webbs.log"
+	activityDirName      = ".dmzd"
+	activityStateRel     = "webbs.state"
 )
 
 // ResolveHome is the home folder of the operating user: the process's own, or, for root under sudo, SUDO_USER's, so that nothing is written into /root.
@@ -265,6 +266,8 @@ func (a *Activity) LastTime() string {
 		return fmt.Sprintf("last time: the draft was saved at %s but not installed: sudo dmzd-webbs install %s (add --replace when /etc/dmz/gateway.yml exists)", p, p)
 	case StepPeerSaved:
 		return fmt.Sprintf("last time: the paired node saved its file (%s) but this node's draft was not saved: pair again and save again (the saves are repeatable)", p)
+	case StepTerraformWritten:
+		return fmt.Sprintf("last time: a Terraform plan was written to %s: follow its README.md (terraform init, plan, apply)", p)
 	case StepInstalled:
 		return fmt.Sprintf("last time: installed %s, the takeover was not started: sudo dmzctl bootstrap", p)
 	}

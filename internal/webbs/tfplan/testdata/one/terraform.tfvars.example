@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars and fill in. Placeholders only: keep the real file private (mode 0600) and out of version control.
+
+window_minutes = 5
+
+edge1_endpoint    = "unix:///run/dmz/dmzd.sock"   # or "https://ADDRESS:8443" once the listener is reachable
+edge1_token       = "PASTE-THE-TOKEN-PRINTED-BY-dmzd-token-create-terraform"
+edge1_cert_sha256 = "SHA-256-FINGERPRINT-OF-/etc/dmz/api.crt-HEX"   # not needed on the unix socket
+
+secret_wan_ipv6_tunnel_update_password_file = "VALUE-OF-WAN_IPV6_TUNNEL_UPDATE_PASSWORD_FILE"
