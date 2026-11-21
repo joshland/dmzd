@@ -75,3 +75,13 @@ func TestInstall_RefusesAnInvalidDraft_RWEB8(t *testing.T) {
 		t.Fatal("target was written")
 	}
 }
+
+// R-WEB-8 (owner field test 2026-11-20): the install says nothing is deployed and how to deploy and to change the configuration later.
+func TestInstall_RWEB8_NextStepsSayHowToDeployAndChange(t *testing.T) {
+	n := InstallNextSteps()
+	for _, want := range []string{"Nothing is deployed", "dmzctl bootstrap", "dmzctl host takeover --rename-links", "dmzctl apply --check", "dmzctl apply", Target, "do not edit them by hand"} {
+		if !strings.Contains(n, want) {
+			t.Errorf("lacks %q:\n%s", want, n)
+		}
+	}
+}

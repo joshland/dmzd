@@ -357,6 +357,7 @@ func install(args []string) int {
 		return fail(err)
 	}
 	fmt.Printf("installed %s\n", webbs.Target)
+	fmt.Print(webbs.InstallNextSteps())
 	reportSecrets()
 	return 0
 }
