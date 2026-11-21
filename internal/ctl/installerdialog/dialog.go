@@ -17,10 +17,20 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
 )
 
 // Spec is the `dialog` subcommand. The installer group of dmzctl registers it.
+// init plugs the dialog into the `installer` group: `dmzctl installer dialog`, and the login shell of the installer account (R-SEC-44, R-WEB-60), which
+// writes the bootstrap document to the fixed path the sudoers list allows `dmzd-webbs install` to read (installer.InstallerStaged).
+func init() {
+	installer.AddSub(Spec())
+	installer.DialogHook = func(c *cli.Ctx, _ *cli.Args) int {
+		return cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{Spec()}}, []string{"dialog", "--out", installer.InstallerStaged})
+	}
+}
+
 func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "dialog", Help: "ask for the network setup and write the bootstrap gateway.yml (R-WEB-60)",

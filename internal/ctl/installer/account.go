@@ -17,8 +17,14 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 )
 
+// group is the registered `installer` command group; AddSub lets the dialog package (which imports this one) add its `dialog` subcommand.
+var group = Spec()
+
+// AddSub adds a subcommand to the `installer` group (used by internal/ctl/installerdialog).
+func AddSub(s *cli.Spec) { group.Subs = append(group.Subs, s) }
+
 func init() {
-	cli.Register(Spec())
+	cli.Register(group)
 	cli.Register(ProbeSpec())
 }
 

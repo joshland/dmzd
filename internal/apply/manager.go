@@ -80,7 +80,7 @@ type Manager struct {
 	// Points takes a restore point with a reason (R-CLI-55); nil takes none. It must never fail the apply or the confirm.
 	Points func(reason string)
 
-	mu     sync.Mutex
+	mu      sync.Mutex
 	timer   Stopper
 	pending *Pending
 	blocked string // why the apply routes are refused (R-APPLY-55); empty when they are not
