@@ -21,6 +21,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
@@ -89,7 +90,8 @@ func Diagnose(env Env) []Finding {
 	m, err := status.LoadModel(env.ConfigPath)
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")
-		out := append(layout, Finding{Check: "config", Level: Defect, Text: first + " (the other checks need a valid config; run dmzctl validate)"})
+		out := append(layout, checkAccounts(env.Root)...) // a bare box has no valid config, and that is where the installer account lives
+		out = append(out, Finding{Check: "config", Level: Defect, Text: first + " (the other checks need a valid config; run dmzctl validate)"})
 		for _, ln := range strings.Split(err.Error(), "\n") { // Q-RTG-2: gateway.yml may be edited by hand: a BGP neighbor the firewall cannot admit is named on its own, not only as the first error
 			if strings.Contains(ln, "the firewall cannot admit this neighbor") {
 				out = append(out, Finding{Check: "routing.bgp-admit", Level: Defect, Alert: "AL-RTG-2", Text: strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(ln), "-"))})
@@ -98,6 +100,7 @@ func Diagnose(env Env) []Finding {
 		return out
 	}
 	out := append(layout, Finding{Check: "config", Level: OK, Text: "valid"})
+	out = append(out, checkAccounts(env.Root)...)
 	if m.Ha == nil {
 		out = append(out, Finding{Check: "ha", Level: OK, Text: "not enabled: the HA checks do not apply"})
 	} else {
@@ -215,6 +218,21 @@ func checkEmergency(root string, now time.Time) []Finding {
 	return []Finding{{Check: "emergency", Level: Defect,
 		Text: fmt.Sprintf("CRITICAL: an emergency API listener is open on %s:%d for %s, %d min left; close it with `dmzctl emergency off` as soon as the work is done (R-CLI-58)",
 			st.Address, st.Port, st.From, (st.SecondsLeft+59)/60)}}
+}
+
+// checkAccounts is the R-DOC-7 row of R-SEC-44: the `installer` account (default password, console login) is a serious security bug while it exists, so a
+// critical finding; the `probe` login is a warning. No row when neither exists.
+func checkAccounts(root string) []Finding {
+	var out []Finding
+	if installer.AccountExists(root, installer.InstallerUser) {
+		out = append(out, Finding{Check: "account.installer", Level: Defect,
+			Text: "CRITICAL: the installer account exists (default password, console login): this is a serious security bug on a box in use; remove it with `dmzctl installer disable` (R-SEC-44)"})
+	}
+	if installer.AccountExists(root, installer.ProbeUser) {
+		out = append(out, Finding{Check: "account.probe", Level: Warn,
+			Text: "the probe login exists (ssh key, read-only facts): remove it with `dmzctl probe disable` when the workstation has read the box (R-SEC-44)"})
+	}
+	return out
 }
 
 // checkSysctl is the Q-CFG-4 row: dangerous sysctl keys in effect (the same rows as `dmzctl host check`; always a warning, never a defect).

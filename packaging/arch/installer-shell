@@ -1,0 +1,3 @@
+#!/bin/sh
+# the login shell of the dmzd installer account (R-SEC-44): the dialog and nothing else
+exec /usr/bin/dmzctl installer shell
