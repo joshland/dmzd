@@ -27,5 +27,6 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/setup"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/shaping"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/unmanage"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/vpn"
 )

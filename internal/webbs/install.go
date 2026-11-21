@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 )
 
 // Target is where an installed draft goes: the configuration the daemon reads (docs/QUICKSTART.md).
@@ -19,6 +21,9 @@ const BackupDir = "/var/lib/dmz/backup"
 // Install copies a validated draft to target. It runs as root (the caller checks), refuses a draft the validator rejects, refuses
 // to replace an existing file unless replace is set, and keeps a copy of the replaced file in backupDir.
 func Install(src, target, backupDir string, replace bool, now time.Time) error {
+	if err := managed.Refuse(os.Getenv("DMZ_ROOT"), "install"); err != nil { // R-CLI-57: Terraform owns the box
+		return err
+	}
 	b, err := os.ReadFile(src)
 	if err != nil {
 		return err

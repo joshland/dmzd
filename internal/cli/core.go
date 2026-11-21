@@ -13,6 +13,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
@@ -74,6 +75,11 @@ func applyVars(opt *apply.Options, vars []string) error {
 // ApplyConfig validates the config at path, renders it and applies it with the engine (R-CLI-16; the formula ran the Ansible role). It returns
 // the exit status; failures print `dmzctl: <message>` on stderr.
 func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
+	if !o.Check { // R-CLI-57: a Terraform-managed box is changed with Terraform; --check only reads
+		if err := managed.Refuse(c.Root(), "apply"); err != nil {
+			return c.Fail(err)
+		}
+	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return c.Failf("cannot read %s: %s (run dmz-setup first)", path, strerrorOf(err))

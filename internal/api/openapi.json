@@ -428,6 +428,11 @@
           "save": {
             "type": "boolean",
             "description": "write the document to disk when the apply is confirmed"
+          },
+          "managed_by": {
+            "type": "string",
+            "enum": ["terraform"],
+            "description": "a successful apply marks the box Terraform-managed (R-CLI-57); other clients omit it"
           }
         }
       }

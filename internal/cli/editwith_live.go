@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
@@ -17,6 +18,11 @@ type ApplyFn func(c *Ctx, path string, next *config.Map) int
 // run the full apply.
 func EditWith(c *Ctx, a *Args, mut Mutation, apply ApplyFn) int {
 	opts := EditOptsOf(a)
+	if !opts.DryRun { // R-CLI-57
+		if err := managed.Refuse(c.Root(), "edit"); err != nil {
+			return c.Fail(err)
+		}
+	}
 	path := c.ConfigPath(a)
 	cur, err := LoadConfig(path)
 	if err != nil {

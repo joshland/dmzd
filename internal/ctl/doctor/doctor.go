@@ -26,6 +26,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
@@ -115,6 +116,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkBGPAdmit(env, m)...)
 	out = append(out, checkSysctl(m)...)
 	out = append(out, checkApplied(env)...)
+	out = append(out, checkReleased(env.Root)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -188,6 +190,17 @@ func checkApplied(env Env) []Finding {
 		return nil
 	}
 	return []Finding{{Check: "config.applied", Level: Warn, Text: w}}
+}
+
+// checkReleased is the R-CLI-57 row: a box was released from Terraform by `dmzctl unmanage` and nobody has adopted it again (a new Terraform apply writes the
+// marker and clears the record). A warning: the release is deliberate, but Terraform's view of the box is now wrong.
+func checkReleased(root string) []Finding {
+	r, err := managed.Released(root)
+	if err != nil || r == nil {
+		return nil
+	}
+	return []Finding{{Check: "managed.released", Level: Warn,
+		Text: "this box was released from Terraform on " + r.At.UTC().Format(time.RFC3339) + " (dmzctl unmanage) and has not been adopted again: Terraform no longer owns it"}}
 }
 
 // checkSysctl is the Q-CFG-4 row: dangerous sysctl keys in effect (the same rows as `dmzctl host check`; always a warning, never a defect).
