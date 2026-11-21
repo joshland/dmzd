@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 )
 
 // Target is where an installed draft goes: the configuration the daemon reads (docs/QUICKSTART.md).
@@ -30,6 +32,9 @@ func Install(src, target, backupDir string, replace bool, now time.Time) error {
 	}
 	if msgs := Validate(b); len(msgs) > 0 {
 		return fmt.Errorf("%s is not valid: %v", src, msgs)
+	}
+	if root := os.Getenv("DMZ_ROOT"); target == paths.Config || target == paths.RP(root, paths.Config) { // R-CLI-55: the point before an install of the node's own gateway.yml
+		restorepoint.Safe(root, "install", now, os.Stderr, restorepoint.Options{})
 	}
 	if old, err := os.ReadFile(target); err == nil {
 		if !replace {

@@ -6,6 +6,14 @@ _dmz_secrets_migrate() {
   fi
 }
 
+# R-CLI-55: the restore point of an upgrade, taken by the old version before the files are replaced. A failure never fails the transaction.
+pre_upgrade() {
+  if [ -x /usr/bin/dmzctl ]; then
+    /usr/bin/dmzctl backup create --reason upgrade >/dev/null 2>&1 || echo "dmzd: could not take the upgrade restore point (dmzctl backup create)" >&2
+  fi
+  return 0
+}
+
 post_install() {
   _dmz_secrets_migrate
   cat <<'EOF'

@@ -31,6 +31,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
+	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
@@ -161,6 +162,9 @@ func cmdServe(args []string, stderr *os.File) int {
 		lnIP = ip
 	}
 	mgr := apply.NewManager(serveOptions(*noResolv), apply.OSFS{}, apply.OSRunner{}, apply.RealClock{}, version.Version, stderr)
+	mgr.Points = func(reason string) { // R-CLI-55: a restore point before an apply and at every confirm; a failure is one stderr line
+		restorepoint.Safe("", reason, time.Now(), stderr, restorepoint.Options{})
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := mgr.RecoverAtBoot(ctx); err != nil {

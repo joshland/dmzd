@@ -13,6 +13,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/backup"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
@@ -21,8 +22,6 @@ import (
 
 // plannedCommands are named in the texts but not registered yet. Each shrinks the list when it is built (remove the entry in the same commit).
 var plannedCommands = map[string]string{
-	"backup":    "R-CLI-55",
-	"restore":   "R-CLI-56",
 	"unmanage":  "R-CLI-57",
 	"emergency": "R-CLI-58",
 	"webbs":     "R-WEB-*",

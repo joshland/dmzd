@@ -1,8 +1,9 @@
 DR: backup, restore and rollback
 
-Rollback exists today; restore points are planned (R-CLI-55, R-CLI-56).
+An apply or a takeover that you cannot reach the box after rolls back by
+itself; a restore point puts back a state you already confirmed.
 
-Rollback (built):
+Rollback (a change that waits for its confirm):
   An apply waits for dmzctl confirm; if the window passes, dmzd puts the
   previous configuration back by itself.
      dmzctl confirm            keep the apply that waits
@@ -11,17 +12,26 @@ Rollback (built):
      dmzctl host rollback      undo it now (the saved addresses and routes
                                come back as well)
 
-Backup and restore (planned, not built yet):
-  dmzd will take a restore point before an install, an apply, a takeover and
-  an upgrade, and at every confirm. A point holds gateway.yml, the dmz state
-  and the network files the takeover replaces. Secret files are not copied.
-     dmzctl backup create|list|show|prune
+Restore points (a state you already confirmed):
+  dmzd takes a restore point before an install, an apply, a takeover and an
+  upgrade, and at every confirm. The newest point taken at a confirm is the
+  last good. A point holds gateway.yml, the dmz state and the network files
+  the takeover replaces. Secret files are never copied: the point lists
+  their names.
+     dmzctl backup list                       name, time, reason
+     dmzctl backup show POINT                 the manifest of a point
+     dmzctl backup create [--reason TEXT]     take a point now
+     dmzctl backup prune                      apply the retention now
+  Retention: the newest 10 points and none older than 30 days; the newest
+  confirm point is always kept.
      dmzctl restore POINT
-     dmzctl restore --last-good
-  A restore shows what changes, applies the point under the rollback window,
-  and tells you which secrets to supply again (dmzctl secret check).
+     dmzctl restore --last-good [--yes]
+  A restore validates the point, shows what changes and the secrets that are
+  missing, asks, takes a pre-restore point of the current state, and applies
+  the point's gateway.yml under the rollback window (dmzctl confirm keeps
+  it). Then supply the secrets again: dmzctl secret check.
   On a box that Terraform manages, restore is refused: the Terraform state is
-  the recovery there (dmzctl unmanage releases the box; planned, R-CLI-57).
+  the recovery there (dmzctl unmanage releases the box).
 
 Check the box first:   dmzctl doctor
 See also: dmzctl help bootstrap, dmzctl help emergency.

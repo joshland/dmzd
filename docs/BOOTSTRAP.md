@@ -34,7 +34,13 @@ Do not wait for the timer. While a takeover waits for its confirm:
     dmzctl bootstrap rollback          # or: dmzctl host rollback
 
 It runs the rollback at once (the network manager comes back, and the addresses and routes the box had before are put back: R-CLI-53, R-CLI-64), cancels the timer and says whether it worked.
-What bootstrap made (the config, the secrets) stays, so `dmzctl bootstrap` resumes after you fix the cause. With nothing waiting it says so. A takeover you already confirmed is not undone by it.
+What bootstrap made (the config, the secrets) stays, so `dmzctl bootstrap` resumes after you fix the cause. With nothing waiting it says so. A takeover you already confirmed is not undone by it: that is what a restore point is for (R-CLI-55, R-CLI-56). dmzd takes one before the takeover and at every confirm:
+
+    dmzctl backup list                 # the points: name, time, reason
+    dmzctl restore --last-good         # the newest confirmed state; or: dmzctl restore POINT
+
+A restore shows what changes, asks, takes a `pre-restore` point and applies the point's `gateway.yml` under the rollback window (`dmzctl confirm` keeps it). Secret files are never in a point: it lists
+the ones to supply again (`dmzctl secret check`). On a box Terraform manages a restore is refused; Terraform state is the recovery there. `dmzctl help dr` has the short version.
 
 ## One node
 
