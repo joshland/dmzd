@@ -120,7 +120,7 @@ func (d *Dialog) loop(steps []step) int {
 		}
 		v, err := s.check(d, in)
 		if err != nil {
-			d.say("  " + err.Error() + " Try again.")
+			d.say("  " + err.Error() + ". Try again.")
 			continue
 		}
 		d.ans[s.key] = v
@@ -353,9 +353,6 @@ func pair(a map[string]string) bool { return a["style"] != webbs.Standalone }
 func is(key, v string) func(map[string]string) bool {
 	return func(a map[string]string) bool { return a[key] == v }
 }
-func notNone(key string) func(map[string]string) bool {
-	return func(a map[string]string) bool { return a[key] != "" && a[key] != "none" }
-}
 
 func constant(v string) func(map[string]string) string {
 	return func(map[string]string) string { return v }
@@ -365,21 +362,21 @@ func (d *Dialog) steps() []step {
 	cidr := func(_ *Dialog, in string) (string, error) {
 		p, err := netip.ParsePrefix(in)
 		if err != nil || !p.Addr().Is4() {
-			return "", fmt.Errorf("%q is not an IPv4 address with a prefix length, like 10.10.0.1/24.", in)
+			return "", fmt.Errorf("%q is not an IPv4 address with a prefix length, like 10.10.0.1/24", in)
 		}
 		return in, nil
 	}
 	ip4 := func(_ *Dialog, in string) (string, error) {
 		a, err := netip.ParseAddr(in)
 		if err != nil || !a.Is4() {
-			return "", fmt.Errorf("%q is not an IPv4 address.", in)
+			return "", fmt.Errorf("%q is not an IPv4 address", in)
 		}
 		return in, nil
 	}
 	vlan := func(_ *Dialog, in string) (string, error) {
 		n, err := strconv.Atoi(in)
 		if err != nil || n < 0 || n > 4094 {
-			return "", fmt.Errorf("%q is not a VLAN id (0 for none, or 1 to 4094).", in)
+			return "", fmt.Errorf("%q is not a VLAN id (0 for none, or 1 to 4094)", in)
 		}
 		return strconv.Itoa(n), nil
 	}
@@ -394,11 +391,11 @@ func (d *Dialog) steps() []step {
 				case "3", "shared-ha", "shared":
 					return webbs.SharedHA, nil
 				}
-				return "", fmt.Errorf("%q is not 1, 2 or 3.", in)
+				return "", fmt.Errorf("%q is not 1, 2 or 3", in)
 			}},
 		{key: "hostname", text: "Host name of this node.", can: "a name", check: func(_ *Dialog, in string) (string, error) {
 			if in == "" || strings.ContainsAny(in, " \t/:") {
-				return "", fmt.Errorf("%q is not a host name.", in)
+				return "", fmt.Errorf("%q is not a host name", in)
 			}
 			return in, nil
 		}},
@@ -406,7 +403,7 @@ func (d *Dialog) steps() []step {
 			check: func(_ *Dialog, in string) (string, error) {
 				in = strings.ToLower(in)
 				if in != "primary" && in != "secondary" {
-					return "", fmt.Errorf("%q is not primary or secondary.", in)
+					return "", fmt.Errorf("%q is not primary or secondary", in)
 				}
 				return in, nil
 			}},
@@ -419,7 +416,7 @@ func (d *Dialog) steps() []step {
 			check: func(_ *Dialog, in string) (string, error) {
 				in = strings.ToLower(in)
 				if in != "nic" && in != "vlan" {
-					return "", fmt.Errorf("%q is not nic or vlan.", in)
+					return "", fmt.Errorf("%q is not nic or vlan", in)
 				}
 				return in, nil
 			}},
@@ -428,10 +425,10 @@ func (d *Dialog) steps() []step {
 			check: func(_ *Dialog, in string) (string, error) {
 				n, err := strconv.Atoi(in)
 				if err != nil || n < 1 || n > 4094 {
-					return "", fmt.Errorf("%q is not a VLAN id (1 to 4094).", in)
+					return "", fmt.Errorf("%q is not a VLAN id (1 to 4094)", in)
 				}
 				if a := strconv.Itoa(n); a == d.ans["lanvlan"] {
-					return "", fmt.Errorf("the LAN already uses VLAN %s.", a)
+					return "", fmt.Errorf("the LAN already uses VLAN %s", a)
 				}
 				return strconv.Itoa(n), nil
 			}},
@@ -445,12 +442,12 @@ func (d *Dialog) steps() []step {
 			check: func(d *Dialog, in string) (string, error) {
 				if strings.EqualFold(in, "dhcp") {
 					if d.ans["style"] == webbs.VIPHA {
-						return "", fmt.Errorf("a pair with a static virtual IP needs a static WAN address.")
+						return "", fmt.Errorf("a pair with a static virtual IP needs a static WAN address")
 					}
 					return "dhcp", nil
 				}
 				if d.ans["style"] == webbs.SharedHA {
-					return "", fmt.Errorf("a pair that shares one WAN address takes it from the ISP: type dhcp.")
+					return "", fmt.Errorf("a pair that shares one WAN address takes it from the ISP: type dhcp")
 				}
 				return cidr(d, in)
 			}},
@@ -462,7 +459,7 @@ func (d *Dialog) steps() []step {
 				}
 				for _, p := range strings.Split(in, ",") {
 					if a, err := netip.ParseAddr(strings.TrimSpace(p)); err != nil || !a.Is4() {
-						return "", fmt.Errorf("%q is not an IPv4 address.", strings.TrimSpace(p))
+						return "", fmt.Errorf("%q is not an IPv4 address", strings.TrimSpace(p))
 					}
 				}
 				return strings.ReplaceAll(in, " ", ""), nil
@@ -477,7 +474,7 @@ func (d *Dialog) steps() []step {
 				case "n", "no":
 					return "no", nil
 				}
-				return "", fmt.Errorf("%q is not yes or no.", in)
+				return "", fmt.Errorf("%q is not yes or no", in)
 			}},
 		{key: "dhcpfrom", text: "First DHCP address.", can: "an IPv4 address", applies: is("dhcp", "yes"), def: dhcpDef(100), check: ip4},
 		{key: "dhcpto", text: "Last DHCP address.", can: "an IPv4 address", applies: is("dhcp", "yes"), def: dhcpDef(199), check: ip4},
@@ -502,7 +499,7 @@ func (d *Dialog) steps() []step {
 			check: func(_ *Dialog, in string) (string, error) {
 				n, err := strconv.Atoi(in)
 				if err != nil || n < 1 || n > 255 {
-					return "", fmt.Errorf("%q is not 1 to 255.", in)
+					return "", fmt.Errorf("%q is not 1 to 255", in)
 				}
 				return strconv.Itoa(n), nil
 			}},
@@ -514,7 +511,7 @@ func (d *Dialog) steps() []step {
 				case "n", "no":
 					return "no", nil
 				}
-				return "", fmt.Errorf("%q is not yes or no.", in)
+				return "", fmt.Errorf("%q is not yes or no", in)
 			}},
 	}
 }
@@ -548,11 +545,11 @@ func (d *Dialog) nic(optional bool) func(*Dialog, string) (string, error) {
 			}
 		}
 		if found == nil {
-			return "", fmt.Errorf("%q is not a number from the list, a name or a MAC of this machine.", in)
+			return "", fmt.Errorf("%q is not a number from the list, a name or a MAC of this machine", in)
 		}
 		for _, k := range []string{"wan", "wan2", "lan", "lan2", "ha"} {
 			if d.ans[k] == found.MAC {
-				return "", fmt.Errorf("%s is already the %s NIC.", found.Name, k)
+				return "", fmt.Errorf("%s is already the %s NIC", found.Name, k)
 			}
 		}
 		return found.MAC, nil
