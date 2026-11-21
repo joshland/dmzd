@@ -71,7 +71,7 @@ var (
 		"aa:bb:cc:dd:ee:01", "", "gateway", "203.0.113.2/29", "", "",
 		"aa:bb:cc:dd:ee:02", "", "flat", "10.10.0.1/24", "lan.example.net",
 		"y", "", "", "n", "y", "-",
-		"y", "primary", "aa:bb:cc:dd:ee:03", "", "", "",
+		"y", "vip", "primary", "aa:bb:cc:dd:ee:03", "", "", "",
 		"203.0.113.3/29", "", "", "y", "",
 		"y", "", "", "n",
 	}
@@ -135,7 +135,7 @@ func TestMain_RCLI37_HASecondaryEntersSecret(t *testing.T) {
 		"aa:bb:cc:dd:ee:01", "", "gateway", "203.0.113.2/29", "", "",
 		"aa:bb:cc:dd:ee:02", "", "flat", "10.10.0.1/24", "lan.example.net",
 		"y", "", "", "n", "y", "-",
-		"y", "secondary", "aa:bb:cc:dd:ee:03", "", "", "", // the link address and the peer follow the role
+		"y", "vip", "secondary", "aa:bb:cc:dd:ee:03", "", "", "", // the link address and the peer follow the role
 		"203.0.113.3/29", "", "", "n", "s3cret", "", // vips, vrid, no generation, the entered secret, preempt (n by default)
 		"y", "", "", "n",
 		"y", // write

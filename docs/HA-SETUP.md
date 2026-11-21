@@ -69,7 +69,7 @@ Priorities: primary 150, secondary 100; maintenance subtracts 80, a failing gate
 `dmzctl setup -- --output FILE` asks "configure an A/B failover pair" and then the **shape** (R-CLI-65):
 
 - `vip`: static WAN and LAN addresses; you give the shared WAN address (`vip.wan`) and the shared LAN address.
-- `shared`: one WAN address held by whichever node is active, taken from the ISP by DHCP (`ha.wan.shared: true`). The shape is offered when the WAN address answer was `dhcp` (a static WAN cannot be a shared one; on a file that is a shared pair already, setup offers to switch the WAN to DHCP). You give no shared WAN address; you give the other node's own LAN address (`peer_lan`), an optional witness host in the LAN, the takeback delay (default 300 s) and the shared LAN address.
+- `shared`: one WAN address held by whichever node is active, taken from the ISP by DHCP (`ha.wan.shared: true`). The shape is always asked. A static WAN cannot be a shared one: choosing `shared` with a static WAN makes setup ask "switch the WAN to DHCP?" (default no); on no it continues with `vip`. A bird WAN refuses `shared`. You give no shared WAN address; you give the other node's own LAN address (`peer_lan`), an optional witness host in the LAN, the takeback delay (default 300 s) and the shared LAN address.
 
 Run it on each node (primary first; copy the secret it prints to the secondary). Re-running with `--edit` offers the file's values as defaults.
 

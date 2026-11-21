@@ -132,12 +132,9 @@ func TestShared_RCLI65_OutsideTheLANIsReAsked(t *testing.T) {
 	}
 }
 
-func TestShared_RCLI65_StaticWANIsNotOfferedTheSharedShape(t *testing.T) {
+func TestShared_RCLI65_StaticWANVIPShapeHasNoSharedKeys(t *testing.T) {
 	r := newRig(haPrimary, nil) // the vip path, bytes as before
 	cfg, _ := r.gather(t, nil)
-	if strings.Contains(r.out.String(), "pair shape") || !strings.Contains(r.out.String(), "needs the WAN on DHCP") {
-		t.Errorf("output:\n%s", r.out)
-	}
 	if _, ok := sub(cfg, "ha").Get("peer_lan"); ok {
 		t.Error("peer_lan on a vip pair")
 	}

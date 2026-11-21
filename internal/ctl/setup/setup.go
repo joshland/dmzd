@@ -789,34 +789,35 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 	return cfg.m, secret
 }
 
-// askShape asks the shape of the pair (R-CLI-65): vip (static addresses) or shared (one WAN address held by the active node, WAN on DHCP).
-// The question is asked only where the shared shape is possible: a gateway WAN on DHCP, or a file that is a shared pair already (then a
-// static WAN is offered a switch to DHCP, since the validator refuses a static WAN on this shape). Otherwise the pair is the vip shape.
+// askShape asks the shape of the pair, always (R-CLI-65): vip (static addresses) or shared (one WAN address held by the active node, WAN
+// on DHCP). The shared shape needs a gateway WAN on DHCP (the validator refuses a static WAN there, R-SW-1); on any other WAN setup says so
+// and offers the switch to DHCP (default no for a file that was not shared already); a bird WAN refuses the shape. Refusing the switch
+// continues with the vip shape.
 func (s *session) askShape(cfg, wan *work, ph *config.Map, mode string) bool {
 	prevShared := validate.Truthy(mget(sub(ph, "wan"), "shared"))
-	if mode != "gateway" {
-		return false
-	}
-	if mget(wan.m, "address") != "dhcp" {
-		if !prevShared {
-			s.println("  (a pair that shares ONE WAN address needs the WAN on DHCP: answer the WAN address 'dhcp' to be offered it)")
-			return false
-		}
-		s.println("  this file is a shared-WAN pair, which takes its WAN address from the ISP; a static WAN address is refused on that shape")
-		if !s.askYN("  switch the WAN to DHCP", true) {
-			s.println("  keeping the WAN static: configuring the static-VIP shape instead")
-			return false
-		}
-		wan.set("address", "dhcp")
-		wan.drop("gateway")
-		cfg.set("wan", wan.m)
-		return true
-	}
 	def := "vip"
 	if prevShared {
 		def = "shared"
 	}
-	return s.askChoice("  pair shape: vip (static addresses) or shared (one shared WAN address, by DHCP)", []string{"vip", "shared"}, ds(def)) == "shared"
+	if s.askChoice("  pair shape: vip (static addresses) or shared (one shared WAN address, by DHCP)", []string{"vip", "shared"}, ds(def)) != "shared" {
+		return false
+	}
+	if mode != "gateway" {
+		s.println("  the shared shape needs a gateway WAN on DHCP, not a bird WAN (a bird WAN has its own static addresses, R-HA-22): configuring the static-VIP shape instead")
+		return false
+	}
+	if mget(wan.m, "address") == "dhcp" {
+		return true
+	}
+	s.println("  the shared shape takes the WAN address from the ISP: the WAN must be on DHCP, and a static WAN address is refused on that shape")
+	if !s.askYN("  switch the WAN to DHCP", prevShared) {
+		s.println("  keeping the WAN static: configuring the static-VIP shape instead")
+		return false
+	}
+	wan.set("address", "dhcp")
+	wan.drop("gateway")
+	cfg.set("wan", wan.m)
+	return true
 }
 
 // askShared asks the shared-WAN keys (R-CLI-65): the peer's own LAN address, the optional witness and the takeback delay.
@@ -1015,7 +1016,7 @@ func Command(prog string, mk func(*cli.Ctx) *Env) *cli.Spec {
 	return &cli.Spec{
 		Name: prog,
 		Help: "build and validate gateway.yml interactively",
-		Desc: "dmz-setup: interactively build and validate /etc/dmz/gateway.yml. An A/B pair is either the vip shape (static WAN and LAN addresses) or the shared shape (one WAN address held by the active node, WAN on DHCP; offered when the WAN address is dhcp).",
+		Desc: "dmz-setup: interactively build and validate /etc/dmz/gateway.yml. An A/B pair is either the vip shape (static WAN and LAN addresses) or the shared shape (one WAN address held by the active node, WAN on DHCP; setup offers to switch a static WAN to DHCP).",
 		Flags: []*cli.Flag{
 			{Names: []string{"--output"}, Dest: "output", Kind: cli.String, Help: "default " + DefaultOutput},
 			{Names: []string{"--validate"}, Dest: "validate", Kind: cli.String, Metavar: "FILE", Help: "validate FILE and exit"},
