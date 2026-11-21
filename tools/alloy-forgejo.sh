@@ -21,16 +21,20 @@
 #   tools/alloy-forgejo.sh --loki-url URL                review: what would change
 #   sudo tools/alloy-forgejo.sh --loki-url URL --apply --restart
 #   sudo tools/alloy-forgejo.sh --remove --apply
+#   sudo tools/alloy-forgejo.sh --loki-url URL --install-upstream --apply --restart    one command on a server with no Alloy yet: it runs alloy-add.sh
+#       (found next to this script, or --alloy-add PATH) with --any-host --no-files to install the verified upstream binary, the unit and the low-priority
+#       drop-in, then REMOVES the rig block that alloy-add.sh wrote (it would ship the whole journal labelled rig=dmz; a server wants the four services only;
+#       a dmz-rig.alloy that existed before is left alone), then writes the Forgejo block.
 #   tools/alloy-forgejo.sh --status                      read-only: is Alloy running, which of the four are in the journal, which files exist and are readable
 #
 # Options: --host NAME (default git.ashbyte.com) --loki-url URL (or $DMZ_LOKI_URL; REQUIRED for --apply, never guessed) --units REGEX
-#   --logfile service=GLOB (repeatable, replaces the defaults) --no-files --max-age DUR (12h) --config FILE --service NAME --restart --no-systemd -h
+#   --logfile service=GLOB (repeatable, replaces the defaults) --no-files --install-upstream --alloy-add PATH --max-age DUR (12h) --config FILE --service NAME --restart --no-systemd -h
 # Exit codes: 0 done / nothing to do / proposal printed, 1 could not change it safely (or --status found a problem), 2 usage error.
 set -euo pipefail
 
 host="git.ashbyte.com" loki_url="${DMZ_LOKI_URL:-}" units='forgejo|gitea|postgresql.*|valkey.*|redis.*|caddy' max_age=12h
 config=/etc/grafana-alloy/dmz-forge.alloy service="" apply=0 restart=0 remove=0 status=0 print_only=0 no_files=0 no_systemd=0
-files=()
+files=() install_upstream=0 alloy_add="$(dirname "$0")/alloy-add.sh"
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 die() { echo "alloy-forgejo: $1" >&2; exit "${2:-1}"; }
 
@@ -46,6 +50,8 @@ while [ $# -gt 0 ]; do
     --units) units="${2:?--units needs a regex}"; shift 2 ;;
     --logfile) files+=("${2:?--logfile needs service=GLOB}"); shift 2 ;;
     --no-files) no_files=1; shift ;;
+    --install-upstream) install_upstream=1; shift ;;
+    --alloy-add) alloy_add="${2:?--alloy-add needs the path of alloy-add.sh}"; shift 2 ;;
     --max-age) max_age="${2:?--max-age needs a duration}"; shift 2 ;;
     --config) config="${2:?--config needs a file}"; shift 2 ;;
     --service) service="${2:?--service needs a name}"; shift 2 ;;
@@ -199,6 +205,18 @@ if [ "$remove" = 1 ]; then
 fi
 
 [ -n "$loki_url" ] || die "give the Loki push URL with --loki-url (or DMZ_LOKI_URL): it is not guessed" 2
+if [ "$install_upstream" = 1 ]; then
+  [ -f "$alloy_add" ] || die "--install-upstream needs alloy-add.sh: it is not at $alloy_add (copy it next to this script, or --alloy-add PATH)" 2
+  rigfile=/etc/grafana-alloy/dmz-rig.alloy; had_rig=0; [ ! -f "$rigfile" ] || had_rig=1
+  aa=(bash "$alloy_add" --any-host --host "$host" --no-files --loki-url "$loki_url" --install-upstream --upstream-version "${ALLOY_VERSION:-1.20.1}")
+  [ "$no_systemd" = 0 ] || aa+=(--no-systemd)
+  if [ "$apply" = 1 ]; then
+    "${aa[@]}" --apply || die "alloy-add.sh failed: Alloy was not installed (see above); nothing of the Forgejo block was written"
+    if [ "$had_rig" = 0 ] && [ -f "$rigfile" ] && grep -q '^// BEGIN dmz-rig ' "$rigfile"; then rm -f "$rigfile"; echo "removed the rig block alloy-add.sh wrote ($rigfile): not wanted on a server"; fi
+  else
+    "${aa[@]}" || true
+  fi
+fi
 new="$(mktemp)"; trap 'rm -f "$new"' EXIT
 block >"$new"
 if [ -f "$config" ] && cmp -s "$new" "$config"; then echo "up to date: $config"; exit 0; fi

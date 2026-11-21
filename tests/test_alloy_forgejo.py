@@ -54,6 +54,20 @@ class AlloyForgejo(unittest.TestCase):
             self.assertEqual(r.returncode, 1)
             self.assertEqual(open(cfg).read(), "// somebody else's\n")
 
+    def test_install_upstream_runs_alloy_add_then_drops_its_rig_block(self):
+        with tempfile.TemporaryDirectory() as d:
+            fake = os.path.join(d, "alloy-add.sh")
+            log = os.path.join(d, "log")
+            open(fake, "w").write(f'#!/bin/bash\necho "$@" >> {log}\n')
+            cfg = os.path.join(d, "dmz-forge.alloy")
+            r = run("--install-upstream", "--alloy-add", fake, "--loki-url", URL, "--apply", "--config", cfg)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            args = open(log).read()
+            for want in ("--any-host", "--host git.ashbyte.com", "--no-files", "--install-upstream", "--apply", URL + "/loki/api/v1/push"):
+                self.assertIn(want, args)
+            self.assertTrue(os.path.exists(cfg))
+            self.assertEqual(run("--install-upstream", "--alloy-add", os.path.join(d, "nope.sh"), "--loki-url", URL, "--config", cfg).returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
