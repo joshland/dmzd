@@ -159,9 +159,35 @@ type Flow struct {
 	conflicts   []Conflict
 	restore     []Step // steps done after the one the admin went back to: they come back when it is done again and nothing conflicts
 	backTo      Step
-	restoreSkip bool // steps 2 and 3 had been skipped before the admin went back
+	restoreSkip bool            // steps 2 and 3 had been skipped before the admin went back
+	overrides   map[string]bool // the named overrides of R-WEB-51 the admin ticked
 	// OnStep is called, outside the lock, with each step that is completed (the state file, R-WEB-55).
 	OnStep func(Step)
+}
+
+// SetOverride ticks or clears a named override of R-WEB-51 (KindDHCPOverlap, KindAddressInUse). An unknown name is an error.
+func (f *Flow) SetOverride(kind string, on bool) error {
+	known := false
+	for _, k := range OverrideKinds {
+		known = known || k == kind
+	}
+	if !known {
+		return fmt.Errorf("there is no override named %q", kind)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.overrides == nil {
+		f.overrides = map[string]bool{}
+	}
+	f.overrides[kind] = on
+	return nil
+}
+
+// Overridden reports whether the named override is ticked.
+func (f *Flow) Overridden(kind string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.overrides[kind]
 }
 
 // NewFlow is a flow at step 1.
