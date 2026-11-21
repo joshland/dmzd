@@ -153,6 +153,12 @@ func TestCheck_RCLI52_RequiredAndIgnored(t *testing.T) {
 		{"no NetworkManager", func(e *env) { e.run.On(`^systemctl is-enabled NetworkManager`, apply.Result{Stdout: "", Code: 1}) }, "ok", "NetworkManager"},
 		{"netctl active", func(e *env) { e.run.On(`^systemctl list-units .*netctl`, apply.Result{Stdout: "netctl@x.service\n"}) }, "FIX", "netctl"},
 		{"nft missing", func(e *env) { e.run.On(`command -v nft`, apply.Result{Code: 1}) }, "FIX", "nft"},
+		{"nftables kernel interface broken", func(e *env) {
+			e.run.On(`^nft list tables`, apply.Result{Code: 1, Stderr: "netlink: Error: cache initialization failed: Invalid argument"})
+		}, "FIX", "nftables kernel"},
+		{"nft needs root (not checked)", func(e *env) {
+			e.run.On(`^nft list tables`, apply.Result{Code: 1, Stderr: "Operation not permitted (you must be root)"})
+		}, "info", "nftables kernel"},
 		{"not Arch", func(e *env) { _ = os.WriteFile(filepath.Join(e.root, "etc/os-release"), []byte("ID=debian\n"), 0o644) }, "FIX", "operating system"},
 		{"networkd off", func(e *env) {
 			e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "inactive\n", Code: 3})
@@ -187,5 +193,20 @@ func TestUnreadableHint_RCLI52(t *testing.T) {
 	_ = os.WriteFile(f, []byte("x"), 0o600)
 	if got := unreadableHint(f); !strings.Contains(got, "sudo") {
 		t.Errorf("existing file: %q", got)
+	}
+}
+
+// R-CLI-52 F6 (report-36): a broken nftables kernel interface stops the takeover before anything changes.
+func TestTakeover_RCLI52_RefusesWhenNftablesKernelBroken(t *testing.T) {
+	e := newEnv(t)
+	e.ctl("adopt", "--write")
+	e.run.On(`^systemctl is-active dmz-takeover-rollback.timer`, apply.Result{Stdout: "inactive\n", Code: 3})
+	e.run.On(`^nft list tables`, apply.Result{Code: 1, Stderr: "netlink: Error: cache initialization failed: Invalid argument"})
+	e.run.Log = nil
+	if rc := e.ctl("takeover"); rc == 0 || !strings.Contains(e.err.String(), "nf_tables") {
+		t.Fatalf("rc %d\n%s", rc, e.err)
+	}
+	if strings.Contains(strings.Join(e.run.Log, "\n"), "systemd-run") {
+		t.Error("nothing may be armed or changed")
 	}
 }

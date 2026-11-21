@@ -102,6 +102,19 @@ func Rows(c *cli.Ctx, path string) []Row {
 			add("FIX", t, "not installed (pacman -S "+pkgOf(t)+")")
 		}
 	}
+	// R-CLI-52 F6: the kernel's nftables interface must answer. A kernel updated without a reboot (its modules gone), or a userspace newer than the kernel,
+	// shows up here as "cache initialization failed" and would otherwise fail the takeover at the first `nft -c` (report-36).
+	if r := c.ExecRaw(10*time.Second, applyCmd("nft", "list", "tables")); r.Err != nil {
+		msg := strings.TrimSpace(r.Stderr)
+		if msg == "" {
+			msg = r.Err.Error()
+		}
+		if strings.Contains(msg, "Operation not permitted") || strings.Contains(msg, "Permission denied") {
+			add("info", "nftables kernel", "not checked: run with sudo")
+		} else {
+			add("FIX", "nftables kernel", "the kernel's nf_tables does not answer ("+firstLine(msg)+"): reboot if the kernel was updated (uname -r vs ls /lib/modules), else modprobe nf_tables")
+		}
+	}
 	// Q-HA-9: the peer's hash arrives with the pairing token (bootstrap --join), so host check only reports whether this node has a usable machine-id.
 	if b, err := os.ReadFile(c.RP("/etc/machine-id")); err != nil || strings.TrimSpace(string(b)) == "" {
 		add("warn", "machine-id", "/etc/machine-id is empty or missing: run systemd-machine-id-setup (a pair needs two different ids, Q-HA-9)")
