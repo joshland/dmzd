@@ -6,6 +6,7 @@
 //	dmzd-webbs [--listen 127.0.0.1:8444] [--out DIR]   run as a regular user; prints a one-time code
 //	sudo dmzd-webbs install FILE [--replace]           install a validated draft as /etc/dmz/gateway.yml
 //	dmzd-webbs terraform [--dir DIR] FILE...           write a Terraform plan for one or two node files (R-WEB-62)
+//	dmzd-webbs status                                  where the session stands, read-only (R-WEB-53)
 //	dmzd-webbs log [-n N]                              the last N lines of the activity log in ~/.dmzd (R-WEB-41)
 package main
 
@@ -44,6 +45,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "terraform" {
 		os.Exit(terraform(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "status" { // R-WEB-53: no root, reads the files of the operating user
+		os.Exit(showStatus())
+	}
 	if len(os.Args) > 1 && os.Args[1] == "log" {
 		os.Exit(showLog(os.Args[2:]))
 	}
@@ -69,6 +73,16 @@ func showLog(args []string) int {
 	for _, l := range lines {
 		fmt.Println(l)
 	}
+	return 0
+}
+
+// showStatus prints the status of the last run (R-WEB-53); it changes nothing and needs no privilege.
+func showStatus() int {
+	home, err := webbs.SystemHome()
+	if err != nil {
+		return fail(err)
+	}
+	webbs.RunStatus(os.Stdout, home, webbs.StatusOpts{})
 	return 0
 }
 
@@ -249,23 +263,11 @@ func serve(args []string) (code int) {
 				return
 			}
 		}
-		for {
-			select {
-			case <-watchCtx.Done():
-				return
-			case l, ok := <-lines:
-				if !ok {
-					return
-				}
-				if strings.EqualFold(strings.TrimSpace(l), "fix") {
-					offerFix()
-					continue
-				}
-				if p := srv.Pairing(); p != nil && strings.EqualFold(strings.TrimSpace(l), "pair") && srv.PairError() == nil {
-					p.ConsolePair(watchCtx, askCtx, os.Stdout)
-				}
-			}
-		}
+		// R-WEB-53, R-WEB-52: the prompt, `status`, the page's doings as lines, the hand-over; the commands pair, fix, release, quit
+		home, _ := webbs.SystemHome()
+		sess := webbs.NewConsoleSession(webbs.ConsoleEnv{Srv: srv, Home: home, Lines: lines, Ask: askCtx, Out: os.Stdout, OfferFix: offerFix, Quit: cancel,
+			Color: webbs.ColorOK(os.Stdout, os.Getenv)})
+		sess.Run(watchCtx)
 	}()
 	saved, err := srv.Run(ctx)
 	stopWatch()

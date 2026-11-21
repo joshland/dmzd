@@ -84,6 +84,8 @@ type Server struct {
 	deviceB       string
 	importRaw     string // the converted files as the import handed them over, before they were mapped onto the device
 	importRawPeer string
+	drv           Driver // R-WEB-52
+	drvOnce       sync.Once
 }
 
 const codeAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
@@ -320,6 +322,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /edit/check", s.guard(s.gated(StepWalk, s.postEditCheck)))
 	mux.HandleFunc("POST /edit/save", s.guard(s.gated(StepReview, s.postEditSave)))
 	s.flowRoutes(mux)
+	mux.HandleFunc("GET /driver", s.guard(s.getDriver))
+	mux.HandleFunc("POST /release", s.guard(s.postRelease))
 	mux.HandleFunc("GET /pair", s.guard(s.getPair))
 	mux.HandleFunc("POST /pair/recheck", s.guard(s.postPairRecheck))
 	mux.HandleFunc("POST /pair/search", s.guard(s.postPairSearch))
@@ -362,6 +366,9 @@ func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 					"Open the address printed on the console in the browser, and send the page from there.", "/", "Back to the start")
 				return
 			}
+		}
+		if !s.guardCheck(w, r) { // R-WEB-52, R-WEB-53
+			return
 		}
 		next(w, r)
 	}
