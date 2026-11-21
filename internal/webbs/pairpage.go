@@ -174,6 +174,7 @@ func (s *Server) formView(posted url.Values) view {
 	}
 	v.NICs, v.Zones = nics, zoneRowsOf(v.F.Zones)
 	v.Expect = s.expect(StepDevice) // R-WEB-54
+	v.Can = s.TargetCan()           // R-WEB-57
 	v.Node0 = nodeView{N: 0, Paired: v.Paired, Title: "this node", Where: "this machine", F: v.F, NICs: nics, P: v.P, Zones: v.Zones}
 	if s.pair != nil {
 		v.PairOn = !s.pair.Off() && s.PairError() == nil

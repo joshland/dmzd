@@ -168,6 +168,7 @@ const pageHTML = `
 
 {{if .Paired}}<div class="pairbar"><span>Paired with <b>{{.PeerName}}</b> ({{.PeerWhere}}). Both nodes are set here; the peer's file is sent to it when you save.</span> <a href="/pair">Find another peer</a></div>
 {{else if .PairOn}}<div class="pairbar mut"><span>Setting up a pair? Look for the other node on the link and set both here.</span> <a href="/pair" class="btnlink">Find peer…</a></div>{{end}}
+{{if .Can.CanProbe}}<div class="pairbar mut"><span>Setting up a node that has no configuration yet? Read its NICs through the probe login.</span> <a href="/connect" class="btnlink">Connect to a node</a></div>{{end}}
 {{if .PairedBy}}<div class="pairbar"><span>{{.PairedBy}} paired with this node and is setting it up: its draft will arrive here.</span></div>{{end}}
 <div class="nodes{{if .Paired}} two{{end}}">
 {{template "node" .Node0}}{{if .Paired}}{{template "node" .Node1}}{{end}}

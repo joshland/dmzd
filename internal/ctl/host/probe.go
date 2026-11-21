@@ -13,44 +13,18 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"
+	"git.ashbyte.com/Firewallers/dmzd/internal/probe"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 )
 
-// ProbeResult is the JSON object `dmzctl host probe` prints (contract bootstrap-handoff section 3, R-WEB-58). V is 1.
-type ProbeResult struct {
-	V   int `json:"v"`
-	CPU struct {
-		Model string `json:"model"`
-		Count int    `json:"count"`
-	} `json:"cpu"`
-	MemMB    int            `json:"mem_mb"`
-	Storage  []ProbeStorage `json:"storage"`
-	NICs     []ProbeNIC     `json:"nics"`
-	Kernel   string         `json:"kernel"`
-	Dmzd     string         `json:"dmzd"`
-	Accounts struct {
-		Installer bool `json:"installer"`
-		Probe     bool `json:"probe"`
-	} `json:"accounts"`
-}
+// ProbeResult is the JSON object `dmzctl host probe` prints (contract bootstrap-handoff section 3, R-WEB-58); the type is shared with dmzd-webbs.
+type ProbeResult = probe.Result
 
 // ProbeStorage is one disk.
-type ProbeStorage struct {
-	Dev    string  `json:"dev"`
-	SizeGB float64 `json:"size_gb"`
-	FreeGB float64 `json:"free_gb"`
-}
+type ProbeStorage = probe.Storage
 
 // ProbeNIC is one network interface.
-type ProbeNIC struct {
-	Name      string   `json:"name"`
-	MAC       string   `json:"mac"`
-	Link      bool     `json:"link"`
-	SpeedMbps int      `json:"speed_mbps"`
-	Driver    string   `json:"driver"`
-	IPv4      []string `json:"ipv4"`
-	IPv6      []string `json:"ipv6"`
-}
+type ProbeNIC = probe.NIC
 
 // runProbe is the forced command of the `probe` login (R-SEC-44, R-WEB-58). It is read only, takes no argument (SSH_ORIGINAL_COMMAND and the arguments are
 // ignored) and prints the one JSON object and nothing else.
