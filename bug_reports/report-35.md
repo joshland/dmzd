@@ -1,6 +1,6 @@
 # report-35: `dmzctl host takeover` fails on a box without NetworkManager and rolls back
 
-- **Status:** fixed (1.40.56), field proof pending
+- **Status:** fixed (1.40.56 skip; 1.40.57 hardening and regression matrix, R-CLI-52), field proof pending
 - **Found:** 2026-11-20, owner field test on dmzd-0 (Arch, 1.40.55): `host check` said "NetworkManager: not active, not enabled"; `sudo dmzctl host takeover` then printed "disabling NetworkManager failed: ... Unit NetworkManager.service does not exist" and rolled back.
 - **Area:** internal/ctl/host (runTakeover, runConfirm, rollback script)
 

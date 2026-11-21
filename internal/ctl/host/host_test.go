@@ -108,6 +108,11 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
+func newCtx(e *env) *cli.Ctx {
+	return &cli.Ctx{Prog: "dmzctl", Stdout: e.out, Stderr: e.err, Stdin: strings.NewReader(""), Env: func(k string) string { return e.vars[k] }, Runner: e.run,
+		Now: func() time.Time { return time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC) }, Ctx: context.Background()}
+}
+
 func (e *env) ctl(args ...string) int {
 	e.out.Reset()
 	e.err.Reset()
@@ -234,6 +239,7 @@ func TestConfirm(t *testing.T) {
 		t.Error("nothing pending: confirm must say so")
 	}
 	e.run.On(`^systemctl is-active dmz-takeover-rollback.timer`, apply.Result{Stdout: "active\n"})
+	e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "active\n"})
 	if rc := e.ctl("confirm"); rc != 0 {
 		t.Fatalf("confirm: %d %s", rc, e.err)
 	}

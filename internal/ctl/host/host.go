@@ -9,7 +9,9 @@
 package host
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -106,7 +108,7 @@ func Rows(c *cli.Ctx, path string) []Row {
 	}
 	switch cfg, err := cli.LoadConfig(path); {
 	case err != nil:
-		add("info", "gateway.yml", path+" does not exist or cannot be read: dmzctl host adopt --write")
+		add("info", "gateway.yml", path+" does not exist or cannot be read: "+unreadableHint(path))
 	default:
 		if _, merr := model.Resolve(cfg); merr != nil {
 			add("FIX", "gateway.yml", path+" is invalid: dmzctl validate")
@@ -243,16 +245,23 @@ func runAdopt(c *cli.Ctx, a *cli.Args) int {
 
 // ------------------------------------------------------------------ takeover
 
+// rollbackScript is written by every takeover (R-CLI-52). %s is "1" when systemd-networkd was already running before the takeover: the
+// rollback then leaves it running (it had its own configuration) and only removes dmzd's files; NetworkManager is restored only when it is installed.
 const rollbackScript = `#!/bin/sh
-# Written by dmzctl host takeover. Runs when the takeover was not confirmed in time: back to NetworkManager.
+# Written by dmzctl host takeover. Runs when the takeover was not confirmed in time or failed: back to the state before it.
+WAS_NETWORKD=%s
 nft delete table inet dmz 2>/dev/null
 rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link
-systemctl disable --now systemd-networkd.service systemd-networkd.socket 2>/dev/null
+if [ "$WAS_NETWORKD" != 1 ]; then
+  systemctl disable --now systemd-networkd.service systemd-networkd.socket 2>/dev/null
+else
+  networkctl reload 2>/dev/null
+fi
 if systemctl cat NetworkManager.service >/dev/null 2>&1; then
   systemctl unmask NetworkManager.service 2>/dev/null
   systemctl enable --now NetworkManager.service NetworkManager-dispatcher.service
 fi
-logger -t dmzctl "host takeover not confirmed: NetworkManager restored"
+logger -t dmzctl "host takeover not confirmed or failed: previous network management restored"
 `
 
 var nmUnits = []string{"NetworkManager.service", "NetworkManager-wait-online.service", "NetworkManager-dispatcher.service"}
@@ -268,6 +277,23 @@ func installedNM(c *cli.Ctx) []string {
 	return have
 }
 
+// stepApply is the apply step of the takeover: it names itself in failed when it fails.
+func stepApply(c *cli.Ctx, path string, failed *string) bool {
+	if cli.ApplyConfig(c, path, cli.ApplyOpts{}) != 0 {
+		*failed = "applying the configuration"
+		return false
+	}
+	return true
+}
+
+// unreadableHint says what to do about a gateway.yml that cannot be read: a permission error is not a missing file.
+func unreadableHint(path string) string {
+	if _, err := os.Stat(path); err == nil || errors.Is(err, fs.ErrPermission) {
+		return "run it with sudo: the file is readable by root only"
+	}
+	return "dmzctl host adopt --write first"
+}
+
 func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	window, err := strconv.Atoi(a.Str("window"))
 	if err != nil || window < 1 || window > 60 {
@@ -276,10 +302,20 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
 	cfg, err := cli.LoadConfig(path)
 	if err != nil {
-		return c.Failf("%s: %v (dmzctl host adopt --write first)", path, err)
+		return c.Failf("%s: %v (%s)", path, err, unreadableHint(path))
 	}
 	if _, err := model.Resolve(cfg); err != nil {
 		return c.Failf("%s is not valid yet: %v", path, err)
+	}
+	// R-CLI-52 F1: the preflight of `host check`, before anything is changed. NetworkManager itself is what the takeover removes.
+	var blockers []string
+	for _, r := range Rows(c, path) {
+		if r.Level == "FIX" && r.What != "NetworkManager" {
+			blockers = append(blockers, r.What+": "+r.Detail)
+		}
+	}
+	if len(blockers) > 0 {
+		return c.Failf("the takeover was not started, nothing was changed. Fix first (dmzctl host check):\n  %s", strings.Join(blockers, "\n  "))
 	}
 	if unit(c, "is-active", Timer+".timer") == "active" {
 		return c.Failf("a takeover is already waiting for its confirm: dmzctl host confirm, or wait for the rollback")
@@ -288,7 +324,11 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
 		return c.Fail(err)
 	}
-	if err := os.WriteFile(script, []byte(rollbackScript), 0o755); err != nil {
+	was := "0"
+	if unit(c, "is-active", "systemd-networkd.service") == "active" {
+		was = "1"
+	}
+	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)), 0o755); err != nil {
 		return c.Fail(err)
 	}
 	// the timer first: whatever happens next, the box comes back by itself
@@ -296,9 +336,11 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	if arm.Err != nil {
 		return c.Failf("cannot arm the dead-man timer, nothing was changed: %v", arm.Err)
 	}
+	failed := ""
 	step := func(what string, argv ...string) bool {
 		if r := c.ExecRaw(60*time.Second, applyCmd(argv...)); r.Err != nil {
 			fmt.Fprintf(c.Stderr, "%s failed: %v\n", what, r.Err)
+			failed = what
 			return false
 		}
 		return true
@@ -307,10 +349,18 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	nm := installedNM(c)
 	ok := (len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
-		cli.ApplyConfig(c, path, cli.ApplyOpts{}) == 0
+		stepApply(c, path, &failed)
 	if !ok {
-		fmt.Fprintln(c.Stderr, "the takeover failed: rolling back to NetworkManager now")
-		c.ExecRaw(60*time.Second, applyCmd("systemctl", "start", Timer+".service")) // the rollback script, without waiting for the timer
+		// R-CLI-52 F2: a failed step rolls back at once, cancels the timer (or a retry is refused as "already waiting" and the timer would
+		// undo a later success), and says whether the way back worked.
+		fmt.Fprintf(c.Stderr, "the takeover failed at %q: rolling back to the previous network management now\n", failed)
+		rb := c.ExecRaw(60*time.Second, applyCmd("systemctl", "start", Timer+".service")) // the rollback script, without waiting for the timer
+		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", Timer+".timer"))
+		if rb.Err != nil {
+			fmt.Fprintf(c.Stderr, "THE ROLLBACK ALSO FAILED: %v\nBy hand, at the console: sh %s\n", rb.Err, RollbackScript)
+		} else {
+			fmt.Fprintln(c.Stderr, "rolled back; the timer is cancelled. Fix the cause above and run the takeover again.")
+		}
 		return 1
 	}
 	deadline := c.Now().Add(time.Duration(window) * time.Minute).Format("15:04")
@@ -322,6 +372,10 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 func runConfirm(c *cli.Ctx, a *cli.Args) int {
 	if unit(c, "is-active", Timer+".timer") != "active" {
 		return c.Failf("no takeover is waiting for its confirm (it was confirmed, or it already rolled back)")
+	}
+	// R-CLI-52 F3: never keep a takeover whose network manager is not running: the timer stays and rolls it back
+	if unit(c, "is-active", "systemd-networkd.service") != "active" {
+		return c.Failf("systemd-networkd is not running, so the takeover is not confirmed (the timer stays and will roll back): look at `systemctl status systemd-networkd`")
 	}
 	for _, u := range []string{Timer + ".timer", Timer + ".service"} {
 		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", u))
