@@ -399,6 +399,11 @@ func (w *secWriter) table(n *yaml.Node, cols []string, path string) {
 // sectionsHTML writes the editors of every top-level section of the document, each with its validator messages and its text. A document that does not parse has
 // none: the whole-file text carries the parse error.
 func sectionsHTML(text, file string, msgs []string) template.HTML {
+	return sectionsHTMLOnly(text, file, msgs, nil)
+}
+
+// sectionsHTMLOnly is sectionsHTML for the sections whose key keep accepts (nil: all), for one area of the walk (R-WEB-49).
+func sectionsHTMLOnly(text, file string, msgs []string, keep func(string) bool) template.HTML {
 	doc, err := parseTree(text)
 	if err != nil {
 		return ""
@@ -409,6 +414,9 @@ func sectionsHTML(text, file string, msgs []string) template.HTML {
 	w := &secWriter{file: file}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		key, val := root.Content[i].Value, root.Content[i+1]
+		if keep != nil && !keep(key) {
+			continue
+		}
 		cls := "sec"
 		if len(by[key]) > 0 {
 			cls += " secbad"

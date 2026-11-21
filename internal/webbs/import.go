@@ -31,14 +31,14 @@ var assetTypes = map[string]string{
 }
 
 func (s *Server) importRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /import", s.guard(s.getImport))
+	mux.HandleFunc("GET /import", s.guard(s.gated(StepImport, s.getImport))) // R-WEB-46: after the device
 	mux.HandleFunc("GET /import/nics", s.guard(s.getImportNICs))
 	mux.HandleFunc("GET /assets/{name}", s.guard(s.getAsset))
 }
 
 func (s *Server) getImport(w http.ResponseWriter, r *http.Request) {
 	_, err := fs.ReadFile(assetFS, "assets/migrate.wasm")
-	s.render(w, "import", map[string]any{"HasModule": err == nil})
+	s.render(w, "import", map[string]any{"HasModule": err == nil, "Expect": s.expect(StepImport)})
 }
 
 func (s *Server) getAsset(w http.ResponseWriter, r *http.Request) {
