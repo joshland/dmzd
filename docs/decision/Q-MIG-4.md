@@ -1,9 +1,9 @@
 ---
 id: Q-MIG-4
 title: "What the migrated NICs are called on Linux: the *Sense device name (vtnet1) or the role (lan0)"
-status: open
+status: decided
 raised: 2026-11-20
-decided:
+decided: 2026-11-20
 decider: owner
 blocks: []
 spec: [docs/spec/migrate.md R-MIG-5, docs/spec/network.md]
@@ -33,8 +33,10 @@ C (B as the default), so the box reads wan0/lan0 and an admin who wants vtnet1 c
 
 ## Decision
 
-Not decided.
+Owner (2026-11-20), verbatim: "q-mig-4: option c"
+
+Option C: the importer names the NICs by role by default (the LAN's parent NIC `lan0`, a VLAN link `<parent>v<id>`), the *Sense device name stays in the migration report, and step 2 of the webbs import has a name field per NIC (validated as a Linux interface name) so an admin who wants `vtnet1` can say so.
 
 ## Actions
 
-- [ ] Spec change in R-MIG-5 and the importer, test first (named test), migration report line, webbs step 2 field if C.
+- [ ] (in progress, 1.40.60) Spec change in R-MIG-5 and the importer, test first (named test), migration report line, webbs step 2 field if C.

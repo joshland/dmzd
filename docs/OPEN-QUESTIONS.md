@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-20 | [Q-MIG-4](decision/Q-MIG-4.md) | What the migrated NICs are called on Linux: the *Sense device name (vtnet1) or the role (lan0) | Not decided. A (keep device names), B (role names), C (B plus a rename field in step 2). Recommend C. |
 | 2026-11-19 | [Q-WEB-5](decision/Q-WEB-5.md) | A pair with only a WAN and a LAN NIC: webbs requires a dedicated HA NIC and never offers `ha.link.kind: vlan` | Not decided. A (say so, keep the rule), B (offer the VLAN link), C (B plus a shared-NIC warning). Recommended: B with C's hint. |
 | 2026-11-19 | [Q-FW-15](decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
 | 2026-11-18 | [Q-WEB-3](decision/Q-WEB-3.md) | The takeover renumbers the machine: how to handle the certain loss of a network connection | Not decided. A detached run with a status file read after reconnecting on the new address; B refuse over a remote session when the address changes (console commands printed); C staged renumber (new address added first, old removed after verification). Recommendation: A, guarded by B; C later. |
@@ -31,6 +30,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-20 | [Q-MIG-4](decision/Q-MIG-4.md) | What the migrated NICs are called on Linux: the *Sense device name (vtnet1) or the role (lan0) | Owner: option C: "q-mig-4: option c". Role names by default (`lan0`, VLAN `lan0v11`), the device name kept in the report, a name field per NIC in step 2 of the import. |
 | 2026-11-19 | [Q-SEC-4](decision/Q-SEC-4.md) | Setting a secret from the API and Terraform | Owner: option B, write-only `PUT /v1/secrets/<key>` and write-only `dmz_secret`, secrets never sent down from the firewall, plus a way to see whether each secret has been supplied (`GET /v1/secrets`, `dmzctl secret check`). Built: contract [secret-write](contracts/secret-write.md), R-API-10 to R-API-12, R-SEC-42, R-SEC-43, R-AI-8; no run against a real terraform binary yet. |
 | 2026-11-19 | [Q-V6-5](decision/Q-V6-5.md) | The /64 carving rule for `routed:` | Owner: option A with `assign` instead of `auto` ("check out a /64 and keep it"); static IPv4 and IPv6 behind WireGuard are in this release; IPv6 BGP deferred. |
 | 2026-11-19 | [Q-VPN-1](decision/Q-VPN-1.md) | A protocols mode for WireGuard | Owner: A now, B in NEXT-RELEASE after the field units are out; per-interface policy, bird stays for hand-configs, loop filtering required. |
