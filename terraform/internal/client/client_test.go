@@ -14,6 +14,16 @@ import (
 	"testing"
 )
 
+// TestApplyRequest_RCLI57_ManagedByIsSentOnlyWhenSet: the field that makes the box write its Terraform-managed marker is on the wire when the provider sets it
+// and absent for a client that does not.
+func TestApplyRequest_RCLI57_ManagedByIsSentOnlyWhenSet(t *testing.T) {
+	with, _ := json.Marshal(ApplyRequest{Document: "x", ManagedBy: "terraform"})
+	without, _ := json.Marshal(ApplyRequest{Document: "x"})
+	if !strings.Contains(string(with), `"managed_by":"terraform"`) || strings.Contains(string(without), "managed_by") {
+		t.Errorf("with %s, without %s", with, without)
+	}
+}
+
 func fakeBox(t *testing.T) (*httptest.Server, *[]string) {
 	t.Helper()
 	var calls []string

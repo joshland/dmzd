@@ -23,6 +23,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
@@ -118,6 +119,7 @@ type ApplyRequest struct {
 	Hash          string `json:"hash"`           // the plan hash the client saw (R-APPLY-51); empty: plan and apply now
 	WindowMinutes int    `json:"window_minutes"` // the rollback window, 0: the default
 	Save          bool   `json:"save"`           // write the document to the configured path when the apply is confirmed
+	ManagedBy     string `json:"managed_by"`     // "terraform": a successful apply marks the box Terraform-managed (R-CLI-57); other clients omit it
 }
 
 // Apply applies a document under the confirm protocol.
@@ -136,6 +138,9 @@ func (s *Service) Apply(ctx context.Context, r ApplyRequest) (*apply.Pending, *a
 	p, rep, err := s.Mgr.Apply(ctx, in, digest, expected, time.Duration(r.WindowMinutes)*time.Minute)
 	if err != nil {
 		return nil, rep, err
+	}
+	if r.ManagedBy == managed.Terraform { // R-CLI-57: the first successful Terraform apply marks the box (an existing marker stays); best effort, the next apply retries
+		_ = managed.Write(s.Root, time.Now())
 	}
 	s.mu.Lock()
 	s.pending = nil

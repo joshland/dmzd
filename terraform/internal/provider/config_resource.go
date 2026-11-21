@@ -93,7 +93,7 @@ func (r *configResource) apply(ctx context.Context, m *configModel) error {
 	if plan.Error != "" {
 		return fmt.Errorf("the box says the apply would fail: %s", plan.Error)
 	}
-	id, err := r.c.Apply(ctx, client.ApplyRequest{Document: doc, Hash: plan.Hash, WindowMinutes: int(m.WindowMinutes.ValueInt64()), Save: m.Save.ValueBool()})
+	id, err := r.c.Apply(ctx, client.ApplyRequest{Document: doc, Hash: plan.Hash, WindowMinutes: int(m.WindowMinutes.ValueInt64()), Save: m.Save.ValueBool(), ManagedBy: "terraform"})
 	if err != nil {
 		return err
 	}

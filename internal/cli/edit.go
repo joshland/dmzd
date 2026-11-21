@@ -14,6 +14,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pyyaml"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
@@ -115,6 +116,11 @@ func strerror(err error) string {
 // Edit runs the pipeline of R-CLI-6 for one change and returns the exit status.
 func Edit(c *Ctx, a *Args, mut Mutation) int {
 	opts := EditOptsOf(a)
+	if !opts.DryRun { // R-CLI-57
+		if err := managed.Refuse(c.Root(), "edit"); err != nil {
+			return c.Fail(err)
+		}
+	}
 	path := c.ConfigPath(a)
 	cur, err := LoadConfig(path)
 	if err != nil {

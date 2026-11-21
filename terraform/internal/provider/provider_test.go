@@ -54,6 +54,10 @@ func TestApplyPlansAppliesAndConfirms(t *testing.T) {
 			w.Write([]byte(`{"hash":"h1"}`))
 		case "/v1/apply":
 			b, _ := io.ReadAll(r.Body)
+			// R-CLI-57: the provider marks its apply so the box writes the Terraform-managed marker
+			if !strings.Contains(string(b), `"managed_by":"terraform"`) {
+				t.Errorf("apply body lacks managed_by: %s", b)
+			}
 			if !strings.Contains(string(b), `"hash":"h1"`) || !strings.Contains(string(b), `"window_minutes":7`) {
 				t.Errorf("apply body: %s", b)
 			}

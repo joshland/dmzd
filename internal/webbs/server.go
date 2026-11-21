@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 )
 
 // Options of the server.
@@ -653,6 +654,9 @@ func (s *Server) writeDraft(b []byte) (string, error) { return s.writeDraftBy(b,
 
 // writeDraftBy is writeDraft for a draft a paired node sent.
 func (s *Server) writeDraftBy(b []byte, by string) (string, error) {
+	if err := managed.Refuse(os.Getenv("DMZ_ROOT"), "save"); err != nil { // R-CLI-57
+		return "", err
+	}
 	path := filepath.Join(s.opt.OutDir, "gateway.yml")
 	if err := writeNew(path, b); err != nil {
 		return "", err

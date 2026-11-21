@@ -46,7 +46,7 @@ func init() {
 
 // local-only commands need files, root or the local system.
 var localOnly = map[string]bool{"secret": true, "migrate": true, "diagram": true, "features": true, "setup": true, "bootstrap": true, "monitor": true, "expire": true, "conn": true, "dns": true,
-	"dhcp": true, "addr": true, "fw": true, "ha": true, "ipv6": true, "vpn": true, "routing": true, "host": true, "net": true}
+	"dhcp": true, "unmanage": true, "addr": true, "fw": true, "ha": true, "ipv6": true, "vpn": true, "routing": true, "host": true, "net": true}
 
 const apiTimeout = 5 * time.Minute
 

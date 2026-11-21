@@ -160,6 +160,7 @@ type ApplyRequest struct {
 	Hash          string `json:"hash,omitempty"`
 	WindowMinutes int    `json:"window_minutes,omitempty"`
 	Save          bool   `json:"save"`
+	ManagedBy     string `json:"managed_by,omitempty"` // "terraform": the box marks itself Terraform-managed after a successful apply (R-CLI-57)
 }
 
 // Apply applies a document and returns the id of the pending apply.
