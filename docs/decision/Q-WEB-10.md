@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-10
 title: "How the bootstrap document reaches an unconfigured box"
-status: open
+status: decided
 raised: 2026-11-21
-decided:
+decided: 2026-11-21
 decider: owner
 blocks: [R-WEB-64]
 spec: [spec/webbs.md]
@@ -36,9 +36,12 @@ D. It costs nothing beyond A and B, which the owner's decisions already imply, a
 
 ## Decision
 
-Not decided.
+Owner (2026-11-21), verbatim: "q-web-10: option d."
+
+**Option D.** The bootstrap document reaches a bare box by either of two routes, the admin's choice: the installer dialog at the console (A, for the text-only admin), or webbs mode on the node with a browser from the workstation (B). Both end in the same bootstrap document and the same Terraform-ready check (R-WEB-61). Option C, a write-only ssh drop, is not built unless the owner asks.
 
 ## Actions
 
-- [ ] Owner picks an option.
-- [ ] Spec: R-WEB-64 (draft, written to the recommendation), R-WEB-59, R-WEB-60.
+- [x] Owner chose option D (2026-11-21).
+- [x] R-WEB-64 was drafted to this option; its "not final" note is removed.
+- [ ] Spec: R-WEB-64, R-WEB-59, R-WEB-60 are built with their named tests.

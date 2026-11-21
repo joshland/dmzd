@@ -218,9 +218,9 @@ and the state step `terraform-written` are logged (R-WEB-41, R-WEB-42). The firs
 **R-WEB-63** (planned; Q-WEB-7; amends R-WEB-27) **The admin package.** The same source shall build a split package `dmzd-admin` that ships `dmzd-webbs`, `dmzctl` (validate and migrate) and the WebAssembly assets, with no
 daemon, units, kernel-module or nftables dependency. The node package set is unchanged. `release-webbs.yml` builds both.
 
-**R-WEB-64** (planned; Q-WEB-10 open; written to its recommendation) **Delivery to an unconfigured box.** The bootstrap document shall reach a bare box by either of two routes, the admin's choice, both ending in the same document
+**R-WEB-64** (planned; Q-WEB-10) **Delivery to an unconfigured box.** The bootstrap document shall reach a bare box by either of two routes, the admin's choice, both ending in the same document
 and the same check (R-WEB-61): the installer dialog at the console (R-WEB-60), or webbs mode on the node (R-WEB-59) with a browser from the workstation on the network address chosen at the console (R-WEB-14). A write-only drop
-over ssh is not built unless asked. This requirement is not final until Q-WEB-10 is decided.
+over ssh is not built unless asked.
 
 ### What happens to R-WEB-1 to R-WEB-45
 

@@ -1,6 +1,6 @@
 # Contract: from a bare box to a Terraform-managed or local-managed node
 
-**Status:** planned (draft, 2026-11-21). Component specs: [../spec/webbs.md](../spec/webbs.md) R-WEB-46 to R-WEB-64, [../spec/cli.md](../spec/cli.md) R-CLI-53 to R-CLI-64, [../spec/security.md](../spec/security.md) R-SEC-44. Decisions: [Q-WEB-7](../decision/Q-WEB-7.md), [Q-WEB-8](../decision/Q-WEB-8.md), [Q-WEB-9](../decision/Q-WEB-9.md), [Q-CLI-15](../decision/Q-CLI-15.md); open: [Q-WEB-10](../decision/Q-WEB-10.md).
+**Status:** planned (draft, 2026-11-21). Component specs: [../spec/webbs.md](../spec/webbs.md) R-WEB-46 to R-WEB-64, [../spec/cli.md](../spec/cli.md) R-CLI-53 to R-CLI-64, [../spec/security.md](../spec/security.md) R-SEC-44. Decisions: [Q-WEB-7](../decision/Q-WEB-7.md), [Q-WEB-8](../decision/Q-WEB-8.md), [Q-WEB-9](../decision/Q-WEB-9.md), [Q-CLI-15](../decision/Q-CLI-15.md); [Q-WEB-10](../decision/Q-WEB-10.md).
 
 ## 1. Parties and direction
 

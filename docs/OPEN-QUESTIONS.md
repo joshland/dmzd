@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-21 | [Q-WEB-10](decision/Q-WEB-10.md) | How the bootstrap document reaches an unconfigured box (the first push has no listener to use) | Not decided. A installer dialog at the console, B webbs mode on the node with a browser from the workstation, C a write-only ssh drop, D A or B by choice (recommended). |
 | 2026-11-19 | [Q-FW-15](decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
@@ -29,6 +28,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-21 | [Q-WEB-10](decision/Q-WEB-10.md) | How the bootstrap document reaches an unconfigured box | Owner: "q-web-10: option d." Either the installer dialog at the console or webbs mode on the node with a browser from the workstation, the admin's choice; both end in the same document and Terraform-ready check. No ssh drop unless asked. |
 | 2026-11-21 | [Q-CLI-15](decision/Q-CLI-15.md) | Recovery as a lifecycle feature: restore points, immediate rollback, emergency access, console MOTD and help topics | Owner: "we want to introduce recovery to this as a lifecycle feature. Terraform handles it's own, all other paths need a recovery method." Restore points (config and state, secrets by reference), `dmzctl host rollback` / `bootstrap rollback`, `dmzctl emergency listen-on` (WAN side only with `--from` and a short expiry); Terraform boxes refuse restore. |
 | 2026-11-21 | [Q-WEB-9](decision/Q-WEB-9.md) | The webbs flow's rules: going back, refusals, rollback, one driver, the local-managed route | Owner chose the recommended option of each: back allowed with the import kept and re-validated; DHCP overlap and a pinging planned address refuse, with a named override; live addresses saved and restored on rollback (report-39); one driver at a time, no raw entry; a non-Terraform box applies with `dmzctl apply` (the hand-edit finding is a bug to fix first). |
 | 2026-11-21 | [Q-WEB-8](decision/Q-WEB-8.md) | The installer account, the probe login, and webbs mode | Owner: installer is console-only (default password `dmzd`, removed after install, doctor critical alert), a fixed sudoers command list, Go not Python, `dmzctl webbs on` with MOTD (webbs code and pairing code apart) and wall, and a separate read-only `probe` ssh login for the workstation. |
