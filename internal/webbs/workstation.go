@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -164,8 +165,8 @@ func (s *Server) renderConnect(w http.ResponseWriter, data map[string]any) {
 	}
 	if s.ws.result != nil && s.ws.pending == nil {
 		data["Result"], data["Conn"] = s.ws.result, s.ws.conn
-		_, note := DevicePinger{}.Ping(context.Background(), "an address")
-		data["PingNote"] = note
+		_, err := DevicePinger{}.Ping(netip.MustParseAddr("192.0.2.1"))
+		data["PingNote"] = strings.Replace(err.Error(), "192.0.2.1", "an address", 1)
 	}
 	s.ws.mu.Unlock()
 	s.render(w, "connect", data)

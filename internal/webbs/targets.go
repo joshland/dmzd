@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/probe"
 )
@@ -99,17 +100,13 @@ func (t TerraformTarget) WritePlan(nodes []PlanNode) error {
 	return t.Write(t.Dir, nodes)
 }
 
-// Pinger is the ping check (the draft requirement R-WEB-5x on refusals) from the device's side.
-type Pinger interface {
-	Ping(ctx context.Context, addr string) (answered bool, note string)
-}
-
-// DevicePinger is the stated gap of R-WEB-58: the probe login is read only and runs one fixed command, so it cannot ping.
+// DevicePinger is the stated gap of R-WEB-58: the probe login is read only and runs one fixed command, so it cannot ping. It implements Pinger (R-WEB-51):
+// the error says what is needed, which the checks turn into a warning, never a refusal.
 type DevicePinger struct{}
 
 // Ping never pings; it says what is needed.
-func (DevicePinger) Ping(_ context.Context, addr string) (bool, string) {
-	return false, fmt.Sprintf("not checked: a ping of %s needs the node target (the probe login cannot ping)", addr)
+func (DevicePinger) Ping(addr netip.Addr) (bool, error) {
+	return false, fmt.Errorf("not checked: a ping of %s needs the node target (the probe login cannot ping)", addr)
 }
 
 // TargetCan is what the session's targets can do together; the page offers only that.

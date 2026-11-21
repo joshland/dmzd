@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -263,8 +264,8 @@ func TestTargets_RWEB57_CapabilityTable(t *testing.T) {
 			t.Errorf("%+v: %+v, want %+v", tc.opt, got, tc.want)
 		}
 	}
-	if _, note := (DevicePinger{}).Ping(context.Background(), "192.0.2.1"); !strings.Contains(note, "needs the node target") {
-		t.Errorf("ping note: %q", note)
+	if _, err := (DevicePinger{}).Ping(netip.MustParseAddr("192.0.2.1")); err == nil || !strings.Contains(err.Error(), "needs the node target") {
+		t.Errorf("ping note: %v", err)
 	}
 	var argv []string
 	err := NodeTarget{Self: "/bin/dmzd-webbs", RunSudo: func(a []string) error { argv = a; return nil }}.Install("/tmp/g.yml", true)
