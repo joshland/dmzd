@@ -195,6 +195,23 @@ func TestTakeoverOrderAndRollbackOnFailure(t *testing.T) {
 	}
 }
 
+// A box without NetworkManager (the field's dmzd-0): systemctl disable fails on a missing unit; the takeover must not.
+func TestTakeover_NoNetworkManagerInstalled(t *testing.T) {
+	e := newEnv(t)
+	if rc := e.ctl("adopt", "--write"); rc != 0 {
+		t.Fatalf("adopt: %s", e.err)
+	}
+	e.run.On(`^systemctl is-active dmz-takeover-rollback.timer`, apply.Result{Stdout: "inactive\n", Code: 3})
+	e.run.On(`^systemctl cat NetworkManager`, apply.Result{Code: 1, Stderr: "No files found"})
+	e.run.On(`^systemctl disable --now NetworkManager`, apply.Result{Code: 1, Stderr: "Unit NetworkManager.service does not exist"})
+	if rc := e.ctl("takeover", "--window", "5"); rc != 0 {
+		t.Fatalf("takeover: rc %d\n%s\n%s", rc, e.out, e.err)
+	}
+	if strings.Contains(strings.Join(e.run.Log, "\n"), "systemctl disable --now NetworkManager") {
+		t.Errorf("must not disable a unit that is not installed:\n%s", strings.Join(e.run.Log, "\n"))
+	}
+}
+
 func TestTakeoverRefusesWithoutAValidConfigOrWhilePending(t *testing.T) {
 	e := newEnv(t)
 	if rc := e.ctl("takeover"); rc == 0 || !strings.Contains(e.err.String(), "adopt") {

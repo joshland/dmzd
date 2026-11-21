@@ -248,12 +248,25 @@ const rollbackScript = `#!/bin/sh
 nft delete table inet dmz 2>/dev/null
 rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link
 systemctl disable --now systemd-networkd.service systemd-networkd.socket 2>/dev/null
-systemctl unmask NetworkManager.service 2>/dev/null
-systemctl enable --now NetworkManager.service NetworkManager-dispatcher.service
+if systemctl cat NetworkManager.service >/dev/null 2>&1; then
+  systemctl unmask NetworkManager.service 2>/dev/null
+  systemctl enable --now NetworkManager.service NetworkManager-dispatcher.service
+fi
 logger -t dmzctl "host takeover not confirmed: NetworkManager restored"
 `
 
 var nmUnits = []string{"NetworkManager.service", "NetworkManager-wait-online.service", "NetworkManager-dispatcher.service"}
+
+// installedNM is the NetworkManager units that exist on this host.
+func installedNM(c *cli.Ctx) []string {
+	var have []string
+	for _, u := range nmUnits {
+		if c.ExecRaw(10*time.Second, applyCmd("systemctl", "cat", u)).Err == nil {
+			have = append(have, u)
+		}
+	}
+	return have
+}
 
 func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	window, err := strconv.Atoi(a.Str("window"))
@@ -290,7 +303,9 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 		}
 		return true
 	}
-	ok := step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nmUnits...)...) &&
+	// report-35: a box without NetworkManager (the check says "not active, not enabled") has no unit to disable; systemctl fails on a missing one
+	nm := installedNM(c)
+	ok := (len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
 		cli.ApplyConfig(c, path, cli.ApplyOpts{}) == 0
 	if !ok {
@@ -310,6 +325,10 @@ func runConfirm(c *cli.Ctx, a *cli.Args) int {
 	}
 	for _, u := range []string{Timer + ".timer", Timer + ".service"} {
 		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", u))
+	}
+	if len(installedNM(c)) == 0 {
+		c.Println("Confirmed. dmzd manages the interfaces (NetworkManager is not installed).")
+		return 0
 	}
 	if r := c.ExecRaw(30*time.Second, applyCmd(append([]string{"systemctl", "mask"}, nmUnits[0], nmUnits[2])...)); r.Err != nil {
 		fmt.Fprintf(c.Stderr, "note: could not mask NetworkManager: %v\n", r.Err)
