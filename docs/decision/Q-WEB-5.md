@@ -1,9 +1,9 @@
 ---
 id: Q-WEB-5
 title: "A pair with only a WAN and a LAN NIC: how webbs carries the inter-node HA link"
-status: open
+status: decided
 raised: 2026-11-19
-decided:
+decided: 2026-11-20
 decider: owner
 blocks: [R-WEB-13]
 spec: [spec/webbs.md, spec/network.md, spec/shared-wan-lease.md]
@@ -35,8 +35,12 @@ B with C's hint: it uses what the schema already supports and gives two-NIC boxe
 
 ## Decision
 
-Not decided.
+Owner (2026-11-20), verbatim: "ok, when we import the opnsense configs, we still need to be able to set the ha link - since this is a material change from the opnsense configuration."
+
+Read with the owner's two-NIC pair (dmzd-0 and dmzd-1, 2026-11-20, imported without any `ha:` section): the import path offers the HA link and the shared addresses itself, as a dedicated NIC or a VLAN on the LAN NIC, with the shared-NIC risk said (options B and C). This is the import's `HAOptions` (R-MIG-14). The owner may correct the reading; the form flow (`draft.go`) still offers no VLAN link.
 
 ## Actions
 
-- [ ] Owner decides A, B or C.
+- [x] Owner decides (2026-11-20): the import sets the HA link.
+- [x] The import page, the CLI (`--ha-*`) and the converter write `ha` from the admin's answers (R-MIG-14, 1.40.63).
+- [ ] The form flow (`internal/webbs/draft.go`, R-WEB-13) offers `ha.link.kind: vlan`.

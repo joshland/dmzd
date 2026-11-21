@@ -53,6 +53,7 @@ type OvRow struct{ Level, Text string }
 // OvInterface is one interface of the export. Role is "wan", "lan" (written as a zone), or "other" (a tunnel, an interface without a static IPv4 address).
 type OvInterface struct {
 	Key, Dev, Descr, Role string
+	Zone                  string // the zone's name in gateway.yml for a LAN (R-MIG-14: ha.vip.zones is keyed by it)
 	V4                    string // "10.0.0.1/24", "dhcp", or ""
 	V6                    string
 	VLAN                  string // "tag 20 on vtnet1", or ""
@@ -94,6 +95,7 @@ func overviewOf(c *conv) Overview {
 			oi.Role = "tunnel"
 		case i.addr.IsValid() && !tunnelDev(i.dev):
 			oi.Role = "lan"
+			oi.Zone = zoneName(i)
 		default:
 			oi.Role = "other"
 		}

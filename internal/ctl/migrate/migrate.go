@@ -34,6 +34,12 @@ func Spec() *cli.Spec {
 				{Names: []string{"--in"}, Dest: "in", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the config.xml backup"},
 				{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Default: ".", Metavar: "DIR", Help: "where gateway.yml and migration-report.md go"},
 				{Names: []string{"--name"}, Dest: "name", Kind: cli.Append, Metavar: "DEV=NAME", Help: "the name of an OPNsense device on the new host, e.g. vtnet1=lan0 (default: named by its role, R-MIG-13)"},
+				{Names: []string{"--ha-lan-vip"}, Dest: "ha-lan-vip", Kind: cli.String, Metavar: "CIDR", Help: "an HA pair: the LAN address both nodes share (R-MIG-14); any --ha-* flag writes the ha section"},
+				{Names: []string{"--ha-wan-vip"}, Dest: "ha-wan-vip", Kind: cli.String, Metavar: "CIDR", Help: "an HA pair: the WAN address both nodes share"},
+				{Names: []string{"--ha-zone-vip"}, Dest: "ha-zone-vip", Kind: cli.Append, Metavar: "ZONE=CIDR", Help: "an HA pair: the shared address of a LAN zone after the first (repeatable)"},
+				{Names: []string{"--ha-role"}, Dest: "ha-role", Kind: cli.String, Metavar: "ROLE", Help: "primary or secondary (default: from --node)"},
+				{Names: []string{"--ha-vlan"}, Dest: "ha-vlan", Kind: cli.Int, Metavar: "ID", Help: "the HA link is this VLAN (1-4094) on the LAN NIC, not a dedicated NIC (the heartbeat shares the NIC; the switch must carry the VLAN)"},
+				{Names: []string{"--ha-mac"}, Dest: "ha-mac", Kind: cli.String, Metavar: "MAC", Help: "the dedicated HA NIC's MAC"},
 				{Names: []string{"--mac"}, Dest: "mac", Kind: cli.Append, Metavar: "DEV=MAC", Help: "the MAC of an OPNsense device on the new host, e.g. ix0=aa:bb:cc:dd:ee:ff"},
 				{Names: []string{"--import-secrets"}, Dest: "import-secrets", Kind: cli.Bool, Help: "also write the secrets the export carries (the HE tunnel update password) straight into their 0600 files under /etc/dmz (R-SEC-41); they are in no output"},
 				{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --import-secrets: replace a secret file that exists (default: leave it and say so)"},
@@ -67,7 +73,21 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 		}
 		names[dev] = n
 	}
-	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Names: names, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
+	var haOpt *opnsense.HAOptions
+	if a.Str("ha-lan-vip") != "" || a.Str("ha-wan-vip") != "" || len(a.List("ha-zone-vip")) > 0 || a.Str("ha-role") != "" || a.Int("ha-vlan") != 0 || a.Str("ha-mac") != "" {
+		haOpt = &opnsense.HAOptions{Role: a.Str("ha-role"), WANVIP: a.Str("ha-wan-vip"), LANVIP: a.Str("ha-lan-vip"), LinkVLAN: a.Int("ha-vlan"), LinkMAC: a.Str("ha-mac"), ZoneVIPs: map[string]string{}}
+		for _, kv := range a.List("ha-zone-vip") {
+			z, v, ok := strings.Cut(kv, "=")
+			if !ok || z == "" || v == "" {
+				return c.Fail(cli.Errorf("--ha-zone-vip wants ZONE=CIDR (for example kubernetes=10.40.0.254/24), got %q", kv))
+			}
+			haOpt.ZoneVIPs[z] = v
+		}
+		if haOpt.Role != "" && haOpt.Role != "primary" && haOpt.Role != "secondary" {
+			return c.Fail(cli.Errorf("--ha-role is primary or secondary, got %q", haOpt.Role))
+		}
+	}
+	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Names: names, HA: haOpt, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
 	if err != nil {
 		return c.Fail(cli.Errorf("%v", err))
 	}

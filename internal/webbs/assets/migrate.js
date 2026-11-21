@@ -47,13 +47,74 @@
   function collect(node) {
     var m = {};
     macBox.querySelectorAll('select[data-dev][data-node="' + node + '"]').forEach(function (s) {
-      if (s.value) { m[s.getAttribute('data-dev')] = s.value; }
+      if (s.value && s.getAttribute('data-dev') !== 'ha_link') { m[s.getAttribute('data-dev')] = s.value; }
     });
     macBox.querySelectorAll('input[data-dev][data-node="' + node + '"]').forEach(function (i) {
       var v = i.value.trim();
-      if (v) { m[i.getAttribute('data-dev')] = v; }
+      if (v && i.getAttribute('data-dev') !== 'ha_link') { m[i.getAttribute('data-dev')] = v; }
     });
     return m;
+  }
+
+  // collectHA is the answers of the "High availability" box for node 'a' or 'b' (R-MIG-14): null when the box is off. A typed MAC wins over the chosen interface.
+  function collectHA(node) {
+    var on = document.getElementById('ha-on');
+    if (!on || !on.checked) { return null; }
+    var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
+    var h = { role: v('ha-role'), wan_vip: v('ha-wan'), lan_vip: v('ha-lan'), zone_vips: {} };
+    macBox.querySelectorAll('input[data-ha-zone]').forEach(function (i) { var z = i.value.trim(); if (z) { h.zone_vips[i.getAttribute('data-ha-zone')] = z; } });
+    if (document.getElementById('ha-kind-vlan').checked) {
+      var id = parseInt(v('ha-vlan'), 10);
+      if (id >= 1 && id <= 4094) { h.link_vlan = id; }
+    } else {
+      var mac = '';
+      macBox.querySelectorAll('select[data-dev="ha_link"][data-node="' + node + '"]').forEach(function (s) { if (s.value) { mac = s.value; } });
+      macBox.querySelectorAll('input[data-dev="ha_link"][data-node="' + node + '"]').forEach(function (i) { if (i.value.trim()) { mac = i.value.trim(); } });
+      if (mac) { h.link_mac = mac; }
+    }
+    return h;
+  }
+
+  // buildHA is the "High availability" box of step 2: what the export cannot say about a pair, and a material change from a single OPNsense box (Q-WEB-5, R-MIG-14).
+  function buildHA() {
+    var pair = hasPeer();
+    var box = el('fieldset', '', 'ha'); box.appendChild(el('legend', 'High availability (a pair of dmzd nodes)'));
+    box.appendChild(el('p', 'Tick this when these machines are a pair. The export has no say in it (a single OPNsense box, or CARP addresses that this page cannot place), so you choose the shared addresses and the link between the nodes. It is written as the `ha` section of the file.', 'mut'));
+    var on = el('input'); on.type = 'checkbox'; on.id = 'ha-on';
+    var l0 = el('label'); l0.appendChild(on); l0.appendChild(document.createTextNode(' this is an HA pair')); box.appendChild(el('p')).appendChild(l0);
+    var f = el('div'); f.id = 'ha-fields'; f.hidden = true; box.appendChild(f);
+    function field(label, id, ph, size) { var p = el('p'); p.appendChild(document.createTextNode(label + ' ')); var i = el('input'); i.type = 'text'; i.id = id; i.placeholder = ph; i.size = size || 20; p.appendChild(i); f.appendChild(p); return i; }
+    if (!pair) {
+      var rp = el('p'); rp.appendChild(document.createTextNode('This node is the '));
+      var rs = el('select'); rs.id = 'ha-role';
+      ['primary', 'secondary'].forEach(function (r) { var o = el('option', r); o.value = r; rs.appendChild(o); });
+      rp.appendChild(rs); f.appendChild(rp);
+    } else { var hr = el('input'); hr.type = 'hidden'; hr.id = 'ha-role'; f.appendChild(hr); f.appendChild(el('p', 'This machine is the primary; its pair is the secondary.', 'mut')); }
+    field('Shared WAN address (both nodes answer on it):', 'ha-wan', 'e.g. 203.0.113.3/29');
+    field('Shared LAN address:', 'ha-lan', 'e.g. 10.76.2.1/24');
+    var lans = (ov && ov.Interfaces ? ov.Interfaces : []).filter(function (i) { return i.Role === 'lan' && i.Zone; });
+    lans.slice(1).forEach(function (z) {
+      var p = el('p'); p.appendChild(document.createTextNode('Shared address of zone ' + z.Zone + ' (' + z.Dev + '): '));
+      var i = el('input'); i.type = 'text'; i.size = 20; i.placeholder = 'e.g. 10.11.1.1/24'; i.setAttribute('data-ha-zone', z.Zone); i.setAttribute('aria-label', 'Shared address of zone ' + z.Zone);
+      p.appendChild(i); f.appendChild(p);
+    });
+    var kp = el('div'); kp.appendChild(el('p', 'The link between the two nodes (the heartbeat and the sync):'));
+    var rd = el('input'); rd.type = 'radio'; rd.name = 'ha-kind'; rd.id = 'ha-kind-ded'; rd.checked = true;
+    var rv = el('input'); rv.type = 'radio'; rv.name = 'ha-kind'; rv.id = 'ha-kind-vlan';
+    var ld = el('label'); ld.appendChild(rd); ld.appendChild(document.createTextNode(' a dedicated NIC (recommended)'));
+    var lv = el('label'); lv.appendChild(rv); lv.appendChild(document.createTextNode(' a VLAN on the LAN NIC (no third NIC: the heartbeat shares the NIC with LAN traffic, and the switch must carry the VLAN)'));
+    kp.appendChild(el('p')).appendChild(ld); kp.appendChild(el('p')).appendChild(lv); f.appendChild(kp);
+    var ded = el('div'); ded.id = 'ha-ded';
+    if (nics) { var s = choice('ha_link', 'a', nics.self); ded.appendChild(s); }
+    ded.appendChild(typed('ha_link', 'a'));
+    if (pair) { ded.appendChild(el('span', '  pair: ')); if (nics) { ded.appendChild(choice('ha_link', 'b', nics.peer)); } ded.appendChild(typed('ha_link', 'b')); }
+    f.appendChild(ded);
+    var vp = el('p'); vp.id = 'ha-vl'; vp.hidden = true; vp.appendChild(document.createTextNode('VLAN id: '));
+    var vi = el('input'); vi.type = 'number'; vi.id = 'ha-vlan'; vi.min = 1; vi.max = 4094; vi.value = 99; vp.appendChild(vi); f.appendChild(vp);
+    on.addEventListener('change', function () { f.hidden = !on.checked; });
+    function kind() { ded.hidden = rv.checked; vp.hidden = !rv.checked; }
+    rd.addEventListener('change', kind); rv.addEventListener('change', kind);
+    macBox.appendChild(box);
   }
 
   // collectNames gives {device: name} the admin typed in step 2 (R-MIG-13, Q-MIG-4): the Linux name of that NIC on the new host; empty ones are left to the default
@@ -143,7 +204,7 @@
   }
 
   // the choices of step 2 as one string: what the shown conversion was made with, and what it would be made with now
-  function sig() { return JSON.stringify([collect('a'), hasPeer() ? collect('b') : {}, collectNames()]); }
+  function sig() { return JSON.stringify([collect('a'), hasPeer() ? collect('b') : {}, collectNames(), collectHA('a'), hasPeer() ? collectHA('b') : null]); }
 
   function applyChoices() {
     var warn = document.getElementById('macwarn');
@@ -270,6 +331,7 @@
     var pair = hasPeer();
     macBox.appendChild(el('p', 'Choose, for each device, the interface that is cabled to the same network. The MAC is filled in for you, and your choices are applied to the file when you leave this step.', 'mut'));
     mapRows(devs);
+    buildHA();
     var warn = el('p', '', 'bad'); warn.id = 'macwarn'; macBox.appendChild(warn);
     var bar = el('p');
     if (nics) {
@@ -456,10 +518,10 @@
       var pair = hasPeer();
       var made = sig();
       var results = [{ heading: pair ? 'gateway.yml for this firewall (' + nics.self.name + ')' : 'gateway.yml', file: 'gateway.yml',
-                       r: globalThis.dmzMigrate(text, collect('a'), pair ? 'a' : '', collectNames()) }];
+                       r: globalThis.dmzMigrate(text, collect('a'), pair ? 'a' : '', collectNames(), collectHA('a') || {}) }];
       if (pair && Object.keys(collect('b')).length) {
         results.push({ heading: 'gateway.yml for its pair (' + nics.peer.name + ')', file: 'gateway-' + nics.peer.name + '.yml',
-                       r: globalThis.dmzMigrate(text, collect('b'), 'b', collectNames()) });
+                       r: globalThis.dmzMigrate(text, collect('b'), 'b', collectNames(), collectHA('b') || {}) });
       }
       show(results);
       lastSig = made;

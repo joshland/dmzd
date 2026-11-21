@@ -27,6 +27,9 @@ type Options struct {
 	// Names maps an OPNsense device (ix0, vtnet1, a VLAN device ix0_vlan20) to the name it gets on the new host (R-MIG-13, Q-MIG-4); a device without an entry
 	// gets its role name (the zone's interface: lan0, wan0; a VLAN link <parent>v<tag>), and a NIC without a role keeps the device name.
 	Names map[string]string
+	// HA is what the export cannot say about a pair (R-MIG-14, Q-WEB-5): the shared addresses, the node's role and the link between the nodes, dedicated NIC or a
+	// VLAN on the LAN NIC. Nil leaves the HA section to the export's CARP addresses (R-MIG-8); with CARP addresses present it replaces only the link and what it sets.
+	HA *HAOptions
 	// Node is "a" or "b" for an HA pair; empty derives it from the CARP advskew (0 is the primary).
 	Node string
 	// Source names the input in the report.
@@ -37,6 +40,19 @@ type Options struct {
 	// `*_file` key are returned in Result.Secrets for the caller to write straight into their files. Off (the default, and always in the browser), no
 	// secret is read at all.
 	ImportSecrets bool
+}
+
+// HAOptions are the admin's answers for the HA section (R-MIG-14). Empty strings keep the export's value or the default.
+type HAOptions struct {
+	Role     string            // "primary" or "secondary"
+	WANVIP   string            // the shared WAN address, CIDR
+	LANVIP   string            // the shared LAN address, CIDR
+	ZoneVIPs map[string]string // the shared address of each LAN zone after the first, by zone name (ha.vip.zones, R-HA-19)
+	LinkVLAN int               // 0: a dedicated NIC (LinkMAC); 1 to 4094: this VLAN id on the LAN NIC (ha.link.kind vlan)
+	LinkMAC  string            // the dedicated NIC's MAC; empty is a placeholder the admin fills in (R-MIG-3)
+	OwnAddr  string            // this node's address on the link, CIDR (default 192.168.255.1/30 primary, .2/30 secondary)
+	PeerAddr string            // the peer's address on the link
+	VRID     int               // 1 to 255; 0 keeps the export's or leaves it out
 }
 
 // Secret is one secret value read from the export, for a `*_file` key of the converted config. It is never printed: String, GoString and every
@@ -132,6 +148,17 @@ func Convert(data []byte, opt Options) (*Result, error) {
 	return &Result{YAML: text, Report: c.rep, Overview: overviewOf(c), Secrets: c.secrets}, nil
 }
 
+// setLinks puts links as the `links` key of out: replaces it when there, else inserts it at index at.
+func setLinks(out pyyaml.Map, links []any, at int) pyyaml.Map {
+	for i := range out {
+		if out[i].K == "links" {
+			out[i].V = links
+			return out
+		}
+	}
+	return append(out[:at], append(pyyaml.Map{{K: "links", V: links}}, out[at:]...)...)
+}
+
 func (c *conv) macFor(dev string) string {
 	c.macUsed[dev] = true
 	if m := c.opt.MACs[dev]; m != "" {
@@ -199,6 +226,9 @@ func (c *conv) build() pyyaml.Map {
 	}
 	if ha := c.ha(wanIf, lanIfs); ha != nil {
 		out = append(out, pyyaml.KV{K: "ha", V: ha})
+		if len(c.links) > 0 { // the HA link may be a VLAN link declared by the HA section itself (R-MIG-14)
+			out = setLinks(out, c.links, linksAt)
+		}
 	}
 	if rts := c.routes(wanIf); len(rts) > 0 {
 		out = append(out, pyyaml.KV{K: "routes", V: rts})

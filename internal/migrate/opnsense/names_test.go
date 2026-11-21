@@ -71,3 +71,40 @@ func TestConvert_RMIG13_NoTwoNICsShareAName(t *testing.T) {
 		t.Errorf("duplicate names written:\n%s", res.YAML)
 	}
 }
+
+// R-MIG-14 (Q-WEB-5, owner 2026-11-20: "when we import the opnsense configs, we still need to be able to set the ha link - since this is a material change from the
+// opnsense configuration"): an export with no CARP addresses still gets a valid `ha` section from the admin's answers, with the link on a VLAN of the LAN NIC.
+func TestConvert_RMIG14_HAFromAnswersOnAVLAN(t *testing.T) {
+	res := convertFile(t, lanVLAN, Options{MACs: lanVLANMACs, HA: &HAOptions{Role: "primary", WANVIP: "203.0.113.3/29", LANVIP: "10.20.0.254/24", ZoneVIPs: map[string]string{"kubernetes": "10.40.0.254/24"}, LinkVLAN: 99}})
+	if len(res.Report.Errors) > 0 {
+		t.Fatalf("%v\n%s", res.Report.Errors, res.YAML)
+	}
+	for _, want := range []string{"ha:\n  enabled: true\n  role: primary", "- name: ha0\n  kind: vlan\n  parent: lan0\n  id: 99", "link: ha0", "kind: vlan\n    vlan: 99", "wan: 203.0.113.3/29", "lan: 10.20.0.254/24", "zones:\n      kubernetes:\n      - 10.40.0.254/24"} {
+		if !strings.Contains(res.YAML, want) {
+			t.Errorf("lacks %q\n%s", want, res.YAML)
+		}
+	}
+	if !strings.Contains(res.Report.Markdown(), "VLAN 99") {
+		t.Errorf("the report must name the risk of a shared NIC:\n%s", res.Report.Markdown())
+	}
+}
+
+func TestConvert_RMIG14_HAFromAnswersOnADedicatedNIC(t *testing.T) {
+	macs := map[string]string{"vtnet0": "02:00:00:00:00:01", "vtnet1": "02:00:00:00:00:02"}
+	res := convertFile(t, lanVLAN, Options{MACs: macs, HA: &HAOptions{Role: "secondary", WANVIP: "203.0.113.3/29", LANVIP: "10.20.0.254/24", ZoneVIPs: map[string]string{"kubernetes": "10.40.0.254/24"}, LinkMAC: "AA:BB:CC:00:00:09"}})
+	if len(res.Report.Errors) > 0 {
+		t.Fatalf("%v\n%s", res.Report.Errors, res.YAML)
+	}
+	for _, want := range []string{"role: secondary", "mac: aa:bb:cc:00:00:09", "name: ha0", "address: 192.168.255.2/30", "peer: 192.168.255.1"} {
+		if !strings.Contains(res.YAML, want) {
+			t.Errorf("lacks %q\n%s", want, res.YAML)
+		}
+	}
+}
+
+func TestConvert_RMIG14_NoAnswersNoHA(t *testing.T) {
+	res := convertFile(t, lanVLAN, Options{MACs: lanVLANMACs})
+	if strings.Contains(res.YAML, "\nha:") {
+		t.Errorf("no HA without CARP addresses or answers:\n%s", res.YAML)
+	}
+}

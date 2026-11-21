@@ -89,3 +89,26 @@ func TestMigrateOPNsense_RMIG13_NameFlag(t *testing.T) {
 		t.Error("--name without = must be refused")
 	}
 }
+
+// R-MIG-14: the --ha-* flags write the ha section of an export that has no CARP addresses; a malformed zone address is refused.
+func TestMigrateOPNsense_RMIG14_HAFlags(t *testing.T) {
+	dir := t.TempDir()
+	code, out, errb := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/lanvlan.xml", "--out", dir,
+		"--mac", "vtnet0=02:00:00:00:00:01", "--mac", "vtnet1=02:00:00:00:00:02",
+		"--ha-wan-vip", "203.0.113.3/29", "--ha-lan-vip", "10.20.0.254/24", "--ha-zone-vip", "kubernetes=10.40.0.254/24", "--ha-vlan", "99", "--ha-role", "primary")
+	if code != 0 {
+		t.Fatalf("rc %d\n%s\n%s", code, out, errb)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "gateway.yml"))
+	for _, want := range []string{"ha:\n  enabled: true\n  role: primary", "kind: vlan\n    vlan: 99", "kubernetes:\n      - 10.40.0.254/24"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("lacks %q:\n%s", want, b)
+		}
+	}
+	if code, _, _ := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/lanvlan.xml", "--ha-zone-vip", "kubernetes"); code == 0 {
+		t.Error("--ha-zone-vip without = must be refused")
+	}
+	if code, _, _ := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/lanvlan.xml", "--ha-role", "boss"); code == 0 {
+		t.Error("--ha-role boss must be refused")
+	}
+}

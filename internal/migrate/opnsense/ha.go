@@ -5,6 +5,7 @@ package opnsense
 import (
 	"net/netip"
 	"strconv"
+	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/pyyaml"
 )
@@ -37,7 +38,7 @@ func (c *conv) ha(wan *iface, lans []*iface) pyyaml.Map {
 		vips = append(vips, vip{v.Str("interface"), netip.PrefixFrom(a, bits), vh, sk})
 	}
 	if len(vips) == 0 {
-		return nil
+		return c.haFromOptions(wan, lans)
 	}
 	var wanV, lanV []vip
 	for _, v := range vips {
@@ -99,15 +100,31 @@ func (c *conv) ha(wan *iface, lans []*iface) pyyaml.Map {
 	if role == "secondary" {
 		own, peer = "192.168.255.2/30", "192.168.255.1"
 	}
-	h := pyyaml.M("enabled", true, "role", role,
-		"interface", pyyaml.M("match", pyyaml.M("mac", c.macFor("ha0")), "name", "ha0", "address", own),
-		"peer", peer, "vip", v)
+	if o := c.opt.HA; o != nil { // the admin's answers replace the export's guesses and the placeholder link (R-MIG-14)
+		if o.Role != "" {
+			role = o.Role
+		}
+		if o.OwnAddr != "" {
+			own = o.OwnAddr
+		}
+		if o.PeerAddr != "" {
+			peer = o.PeerAddr
+		}
+		if o.VRID >= 1 && o.VRID <= 255 {
+			vrid = o.VRID
+		}
+	}
+	ifc, linkKV := c.haInterface(own)
+	h := pyyaml.M("enabled", true, "role", role, "interface", ifc, "peer", peer, "vip", v)
+	h = append(h, linkKV...)
 	if vrid >= 1 && vrid <= 255 {
 		h = append(h, pyyaml.KV{K: "vrid", V: vrid})
 	}
 	h = append(h, pyyaml.KV{K: "auth_pass_file", V: "/etc/dmz/ha/vrrp.secret"}, pyyaml.KV{K: "sync_key_file", V: "/etc/dmz/ha/sync.key"}, pyyaml.KV{K: "preempt", V: !c.root.On("hasync/disablepreempt")})
 	c.rep.add(Mapped, "ha", "%d CARP address(es) as the shared addresses of a static-VIP pair, role %s, VRID %d", len(wanV)+len(lanV), role, vrid)
-	c.rep.add(Review, "ha", "the HA link is a placeholder: dmzd's pair needs a dedicated cable (`ha.interface`, default 192.168.255.0/30); OPNsense's pfsync rides the %q interface", c.root.Str("hasync/pfsyncinterface"))
+	if c.opt.HA == nil {
+		c.rep.add(Review, "ha", "the HA link is a placeholder: dmzd's pair needs a dedicated cable (`ha.interface`, default 192.168.255.0/30); OPNsense's pfsync rides the %q interface", c.root.Str("hasync/pfsyncinterface"))
+	}
 	c.rep.add(Review, "ha", "the VRRP password is not copied (R-MIG-2): put one at `/etc/dmz/ha/vrrp.secret` (at most 8 characters, the same on both nodes)")
 	if c.opt.ImportSecrets {
 		c.rep.add(Review, "ha secret", "`--import-secrets` does not import the CARP password or the HA sync password: dmzd's VRRP password is at most 8 characters and its sync key an HMAC key, neither has the meaning of the export's value (R-MIG-4); set them with `dmzctl secret set /etc/dmz/ha/vrrp.secret` and `dmzctl secret generate`")
@@ -121,5 +138,107 @@ func (c *conv) ha(wan *iface, lans []*iface) pyyaml.Map {
 	if c.root.Str("hasync/synchronizetoip") != "" {
 		c.rep.add(Unmapped, "ha", "configuration sync (XMLRPC to %s) is not migrated: dmzd keeps both nodes' files equal itself", c.root.Str("hasync/synchronizetoip"))
 	}
+	return h
+}
+
+// haInterface is `ha.interface` and the `ha.link` key of a pair (R-MIG-14): a dedicated NIC (the admin's MAC, else a placeholder) or, with HAOptions.LinkVLAN, a VLAN
+// link `ha0` on the LAN NIC (a LAN with no NIC of its own gets nothing: the validator names it). own is this node's address on the link.
+func (c *conv) haInterface(own string) (pyyaml.Map, []pyyaml.KV) {
+	o := c.opt.HA
+	if o != nil && o.LinkVLAN >= 1 && o.LinkVLAN <= 4094 {
+		parent := c.haParent()
+		c.links = append(c.links, pyyaml.M("name", "ha0", "kind", "vlan", "parent", parent, "id", o.LinkVLAN))
+		c.rep.add(Review, "ha", "the HA link is VLAN %d on `%s` (the LAN NIC): the switch must carry it, and the heartbeat shares that NIC with the LAN's traffic (Q-WEB-5)", o.LinkVLAN, parent)
+		return pyyaml.M("link", "ha0", "address", own), []pyyaml.KV{{K: "link", V: pyyaml.M("kind", "vlan", "vlan", o.LinkVLAN)}}
+	}
+	var mac string // the admin's MAC, else the one given for ha0 (R-MIG-3), else the placeholder macFor writes
+	if o != nil && o.LinkMAC != "" {
+		mac = strings.ToLower(o.LinkMAC)
+	} else {
+		mac = c.macFor("ha0")
+	}
+	return pyyaml.M("match", pyyaml.M("mac", mac), "name", "ha0", "address", own), nil
+}
+
+// haParent is the link name of the first LAN's NIC (declared when it was not).
+func (c *conv) haParent() string {
+	for _, i := range c.ifaces {
+		if i.key != "wan" && i.key != "lan" && !strings.HasPrefix(i.key, "opt") {
+			continue
+		}
+		if i.key == "lan" {
+			dev := i.dev
+			if v, ok := c.vlans[dev]; ok {
+				dev = v.parent
+			}
+			c.declare(dev)
+			return c.nameFor(dev)
+		}
+	}
+	return "lan0"
+}
+
+// haFromOptions writes the `ha` section from the admin's answers when the export has no CARP addresses (R-MIG-14): a pair is a material change from a single
+// OPNsense box, so the page and the CLI can say what the export cannot. Nil without HAOptions, or without a shared LAN address.
+func (c *conv) haFromOptions(wan *iface, lans []*iface) pyyaml.Map {
+	o := c.opt.HA
+	if o == nil {
+		return nil
+	}
+	if o.LANVIP == "" && o.WANVIP == "" {
+		c.rep.add(Review, "ha", "an HA pair needs a shared address: give the LAN (and the WAN) address both nodes share")
+		return nil
+	}
+	if o.WANVIP == "" && wan != nil {
+		c.rep.add(Review, "ha", "a gateway-mode WAN needs a shared WAN address (`ha.vip.wan`): the validator refuses the file until it is set")
+	}
+	role := o.Role
+	if role == "" {
+		role = "primary"
+		if c.opt.Node == "b" {
+			role = "secondary"
+		}
+	}
+	own, peer := "192.168.255.1/30", "192.168.255.2"
+	if role == "secondary" {
+		own, peer = "192.168.255.2/30", "192.168.255.1"
+	}
+	if o.OwnAddr != "" {
+		own = o.OwnAddr
+	}
+	if o.PeerAddr != "" {
+		peer = o.PeerAddr
+	}
+	c.haOn = true
+	v := pyyaml.Map{}
+	if o.WANVIP != "" {
+		v = append(v, pyyaml.KV{K: "wan", V: o.WANVIP})
+	}
+	if o.LANVIP != "" {
+		v = append(v, pyyaml.KV{K: "lan", V: o.LANVIP})
+	}
+	if len(lans) > 1 { // R-HA-19: every zone after the first needs a shared address of its own
+		zv := pyyaml.Map{}
+		for _, z := range lans[1:] {
+			name := zoneName(z)
+			if a := o.ZoneVIPs[name]; a != "" {
+				zv = append(zv, pyyaml.KV{K: name, V: []any{a}})
+			} else {
+				c.rep.add(Review, "ha", "zone `%s` needs a shared address (`ha.vip.zones.%s`): give one in the same network, not this node's own", name, name)
+			}
+		}
+		if len(zv) > 0 {
+			v = append(v, pyyaml.KV{K: "zones", V: zv})
+		}
+	}
+	ifc, linkKV := c.haInterface(own)
+	h := pyyaml.M("enabled", true, "role", role, "interface", ifc, "peer", peer, "vip", v)
+	h = append(h, linkKV...)
+	if o.VRID >= 1 && o.VRID <= 255 {
+		h = append(h, pyyaml.KV{K: "vrid", V: o.VRID})
+	}
+	h = append(h, pyyaml.KV{K: "auth_pass_file", V: "/etc/dmz/ha/vrrp.secret"}, pyyaml.KV{K: "sync_key_file", V: "/etc/dmz/ha/sync.key"}, pyyaml.KV{K: "preempt", V: true})
+	c.rep.add(Mapped, "ha", "an HA pair from your answers (no CARP addresses in the export): role %s, shared LAN %s", role, o.LANVIP)
+	c.rep.add(Review, "ha", "the VRRP password is not copied (R-MIG-2): put one at `/etc/dmz/ha/vrrp.secret` (at most 8 characters, the same on both nodes)")
 	return h
 }

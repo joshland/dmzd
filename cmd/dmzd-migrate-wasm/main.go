@@ -14,7 +14,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
 )
 
-// dmzMigrate(xml string, macs object, node string, names object) -> {yaml, report, errors, mapped, review, unmapped} or {error}.
+// dmzMigrate(xml string, macs object, node string, names object, ha object) -> {yaml, report, errors, mapped, review, unmapped} or {error}.
 func dmzMigrate(_ js.Value, args []js.Value) any {
 	if len(args) < 1 {
 		return map[string]any{"error": "dmzMigrate wants the config.xml text"}
@@ -36,6 +36,29 @@ func dmzMigrate(_ js.Value, args []js.Value) any {
 		for i := 0; i < keys.Length(); i++ {
 			k := keys.Index(i).String()
 			opt.Names[k] = args[3].Get(k).String()
+		}
+	}
+	if len(args) > 4 && args[4].Type() == js.TypeObject { // R-MIG-14: the HA answers of step 2 (a null or an empty object leaves HA to the export)
+		h := args[4]
+		str := func(k string) string {
+			if v := h.Get(k); v.Type() == js.TypeString {
+				return v.String()
+			}
+			return ""
+		}
+		ho := &opnsense.HAOptions{Role: str("role"), WANVIP: str("wan_vip"), LANVIP: str("lan_vip"), LinkMAC: str("link_mac"), ZoneVIPs: map[string]string{}}
+		if v := h.Get("link_vlan"); v.Type() == js.TypeNumber {
+			ho.LinkVLAN = v.Int()
+		}
+		if zv := h.Get("zone_vips"); zv.Type() == js.TypeObject {
+			keys := js.Global().Get("Object").Call("keys", zv)
+			for i := 0; i < keys.Length(); i++ {
+				k := keys.Index(i).String()
+				ho.ZoneVIPs[k] = zv.Get(k).String()
+			}
+		}
+		if ho.LANVIP != "" || ho.WANVIP != "" || ho.LinkVLAN != 0 || ho.LinkMAC != "" || len(ho.ZoneVIPs) > 0 {
+			opt.HA = ho
 		}
 	}
 	res, err := opnsense.Convert([]byte(args[0].String()), opt)
