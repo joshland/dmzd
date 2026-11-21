@@ -18,13 +18,13 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/webbs"
 )
 
 // plannedCommands are named in the texts but not registered yet. Each shrinks the list when it is built (remove the entry in the same commit).
 var plannedCommands = map[string]string{
 	"unmanage":  "R-CLI-57",
 	"emergency": "R-CLI-58",
-	"webbs":     "R-WEB-*",
 }
 
 func run(t *testing.T, root string, argv ...string) (string, int) {

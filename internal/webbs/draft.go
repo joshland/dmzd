@@ -75,6 +75,12 @@ type Form struct {
 	WANMAC2 string // second NIC of the WAN bond; empty: no bond
 	LANMAC2 string // second NIC of the LAN bond; empty: no bond
 	LANVLAN int    // the primary LAN's VLAN id on the LAN trunk; 0: untagged
+	// API adds the `api` service to lan_to_local (R-WEB-60, R-API-8) so the node can be managed from a workstation. The page leaves it off;
+	// the installer dialog (R-WEB-60) turns it on.
+	API bool
+	// HAVLAN puts the HA link on a VLAN of the LAN trunk instead of a NIC of its own (R-WEB-60); HAMAC is then not used. The LAN
+	// must carry VLANs too (LANVLAN set). 0: a dedicated NIC.
+	HAVLAN int
 }
 
 // Zone is one more LAN zone. It sits on a physical NIC, found by its MAC, and is isolated by default: no internet, no
@@ -241,7 +247,7 @@ func (f Form) checkNICs(add func(string)) {
 	use("WAN bond", f.WANMAC2)
 	use("LAN", f.LANMAC)
 	use("LAN bond", f.LANMAC2)
-	if f.Topology != Standalone {
+	if f.Topology != Standalone && f.HAVLAN == 0 {
 		use("the HA link", f.HAMAC)
 	}
 	for i, z := range f.Zones {
@@ -259,6 +265,17 @@ func (f Form) checkNICs(add func(string)) {
 	if f.LANVLAN > 0 {
 		ids[f.LANVLAN] = true
 	}
+	if f.HAVLAN != 0 && f.Topology != Standalone {
+		switch {
+		case f.HAVLAN < 1 || f.HAVLAN > 4094:
+			add("the HA link's VLAN id must be 1 to 4094")
+		case f.LANVLAN == 0:
+			add("a VLAN HA link needs the LAN to carry VLANs too (give the LAN a VLAN id)")
+		case ids[f.HAVLAN]:
+			add(fmt.Sprintf("the HA link's VLAN %d is used already", f.HAVLAN))
+		}
+		ids[f.HAVLAN] = true
+	}
 	for i, z := range f.Zones {
 		if z.VLAN == 0 {
 			continue
@@ -274,10 +291,10 @@ func (f Form) checkHA(add func(string), wan, lan netip.Prefix, lanOK bool) {
 	if f.Role != "primary" && f.Role != "secondary" {
 		add("role is not primary or secondary")
 	}
-	if !validMAC(f.HAMAC) {
+	if f.HAVLAN == 0 && !validMAC(f.HAMAC) {
 		add("HA link MAC is not a MAC address (aa:bb:cc:dd:ee:ff)")
 	}
-	if strings.EqualFold(f.HAMAC, f.WANMAC) || strings.EqualFold(f.HAMAC, f.LANMAC) {
+	if f.HAVLAN == 0 && (strings.EqualFold(f.HAMAC, f.WANMAC) || strings.EqualFold(f.HAMAC, f.LANMAC)) {
 		add("the HA link has the MAC of the WAN or the LAN")
 	}
 	own, errOwn := netip.ParsePrefix(f.HAAddr)
@@ -391,6 +408,10 @@ func (f Form) YAML() ([]byte, error) {
 			"lan_to_local": []string{"ssh", "dhcp", "dns", "icmp"},
 		},
 	}
+	if f.API {
+		fw := doc["firewall"].(map[string]any)
+		fw["lan_to_local"] = append(fw["lan_to_local"].([]string), "api")
+	}
 	if links := f.links(); len(links) > 0 {
 		doc["links"] = links
 	}
@@ -447,6 +468,9 @@ func (f Form) links() []any {
 		bond(lanBondName, f.LANMAC, f.LANMAC2)
 	}
 	trunk := f.LANVLAN > 0
+	if f.HAVLAN > 0 && f.Topology != Standalone {
+		trunk = true
+	}
 	for _, z := range f.Zones {
 		if z.VLAN > 0 {
 			trunk = true
@@ -466,6 +490,9 @@ func (f Form) links() []any {
 		}
 	}
 	addVLAN(f.LANVLAN)
+	if f.Topology != Standalone {
+		addVLAN(f.HAVLAN)
+	}
 	for _, z := range f.Zones {
 		addVLAN(z.VLAN)
 	}
@@ -521,7 +548,10 @@ func (f Form) haBlock() map[string]any {
 		"auth_pass_file": AuthPassFile,
 		"sync_key_file":  SyncKeyFile,
 	}
-	if ha["interface"].(map[string]any)["name"] == "" {
+	if f.HAVLAN > 0 {
+		ha["interface"] = map[string]any{"link": vlanName(f.HAVLAN), "address": f.HAAddr}
+	}
+	if n, ok := ha["interface"].(map[string]any)["name"]; ok && n == "" {
 		ha["interface"].(map[string]any)["name"] = "ha0"
 	}
 	switch f.Topology {
