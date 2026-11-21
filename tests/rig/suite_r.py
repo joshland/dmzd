@@ -148,7 +148,7 @@ def milestones(role, shared, lan_addr, dmzctl, boot_dir, vip_wan=None):
           {"name": "names", "kind": "unit", "unit": f"{NAMES_UNIT}.service"},
           {"name": "dnsdist_answers", "kind": "cmd", "cmd": f"dig +time=1 +tries=1 @{lan_addr} . NS 2>&1 | grep -q 'status:'"},
           {"name": "ready", "kind": "cmd", "cmd": "python3 -c \"import json,sys; sys.exit(0 if json.load(open('/run/dmz/ha.guard')).get('ready') else 1)\""},
-          {"name": "converged", "kind": "cmd", "cmd": f"{ctl} converged >/dev/null 2>&1"},
+          {"name": "converged", "kind": "cmd", "cmd": CONVERGED_CMD.format(ctl=ctl)},
           {"name": "paired", "kind": "cmd", "cmd": f"ip link show wgha0 >/dev/null 2>&1 && ! {ctl} ha status 2>&1 | grep -q 'not paired'"},
           {"name": "names_table", "kind": "cmd",
            "cmd": f"[ -s {NAMES_REF} ] && [ \"$({ctl} dns status 2>/dev/null | sed -n 's/^table hash *//p')\" = \"$(cat {NAMES_REF})\" ]"}]
@@ -767,12 +767,30 @@ def wait_probe(want, within=BOOT_LIMIT + 60):
     return load_rows(read_rows())
 
 
+# report-38: a rig node runs no dmzd daemon, and `dmzctl converged` then says "the daemon is not running": the answer is unknown, not "not converged" (as
+# L.wait_converged and wait_pair treat it). Only a running daemon's "not converged" holds the milestone back; unknown counts as reached.
+CONVERGED_CMD = "o=$({ctl} converged 2>&1); r=$?; [ $r -eq 0 ] || case \"$o\" in *'daemon is not running'*) true;; *) false;; esac"
+
+
+def network_online_note(networkctl_out):
+    """One line for the log: which links are not configured and whether wait-online timed out (report-38: both nodes waited its 120 s before Kea and keepalived)."""
+    bad = []
+    for ln in networkctl_out.splitlines():
+        f = ln.split()
+        if len(f) >= 5 and f[0].isdigit() and f[4] not in ("configured", "unmanaged") and f[1] != "lo":  # IDX LINK TYPE OPERATIONAL SETUP
+            bad.append(f"{f[1]}={f[4]}")
+    timed = "wait-online TIMED OUT" if "Timeout occurred" in networkctl_out else "wait-online ok"
+    return f"{timed}; links not configured: {', '.join(bad) or 'none'}"
+
+
 def settle_after(t, d, case, st):
     """Common to both verifies: rebooted, the persistent timer is armed and has not fired, CI is reachable. Then the dead-man goes back to the transient one."""
     t.rec(f"{case}.rebooted", "PASS" if timingfmt.boot_id() != st["boot"] else "FAIL", f"boot id changed; up {bootprobe.uptime():.0f} s; {time.time() - st['time']:.0f} s after the reboot was requested")
     en = L.sh(f"systemctl is-enabled {P_TIMER}.timer")[1]
     ac = L.sh(f"systemctl is-active {P_TIMER}.timer")[1]
     t.rec(f"{case}.deadman-armed", "PASS" if en == "enabled" and ac == "active" else "FAIL", f"persistent timer after the boot: {en}, {ac}")
+    nc = L.sh("networkctl --no-pager list 2>&1; journalctl -u systemd-networkd-wait-online -b --no-pager -o cat 2>&1 | tail -3")[1]
+    t.rec(f"{case}.network-online", "PASS", network_online_note(nc) + " | " + " / ".join(x.strip() for x in nc.splitlines() if x.strip())[:600])
     ok, o = L.reach_forgejo()
     t.rec(f"{case}.ci", "PASS" if ok else "FAIL", f"CI reachable after the reboot (http {o})")
 

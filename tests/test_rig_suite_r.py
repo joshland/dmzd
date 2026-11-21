@@ -91,6 +91,19 @@ class Milestones(unittest.TestCase):
     def names(self, role, shared):
         return [m["name"] for m in R.milestones(role, shared, "192.168.17.3", "/x/dmzctl", "/b")]
 
+    def test_converged_milestone_without_a_daemon_counts_as_reached(self):
+        # report-38: a rig node has no dmzd daemon; "the daemon is not running" is unknown, only a running daemon's "not converged" holds it back
+        import subprocess
+        cmd = R.CONVERGED_CMD.format(ctl="CTL")
+        for out, rc, want in (("dmzctl: the daemon is not running: it alone can say", 1, 0), ("not converged: kea", 1, 1), ("", 0, 0)):
+            r = subprocess.run(["bash", "-c", f"CTL() {{ echo '{out}'; return {rc}; }}; " + cmd], capture_output=True, text=True)
+            self.assertEqual(r.returncode, want, f"{out!r}: {r.stderr}")
+
+    def test_network_online_note_names_the_links_that_are_not_configured(self):
+        out = "IDX LINK TYPE OPERATIONAL SETUP\n  1 lo loopback carrier unmanaged\n  2 ens18 ether routable configured\n  5 ens21 ether degraded configuring\nTimeout occurred while waiting for network connectivity."
+        self.assertEqual(R.network_online_note(out), "wait-online TIMED OUT; links not configured: ens21=configuring")
+        self.assertIn("none", R.network_online_note("  2 ens18 ether routable configured"))
+
     def test_standby_list(self):
         n = self.names("standby", True)
         for want in ("keepalived", "guard", "nft_hold", "nft_full", "kea", "dnsdist", "dnsdist_answers", "names", "converged", "paired", "overlay",
