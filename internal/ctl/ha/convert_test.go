@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package ha
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
+	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
+)
+
+const (
+	cvHA   = "--ha-nic=aa:bb:cc:dd:ee:03"
+	cvWANs = "--primary-wan=203.0.113.3/29"
+)
+
+var cvVIP = []string{"convert", "--shape=vip", cvHA, cvWANs, "--secondary-wan=203.0.113.4/29"}
+
+func (e *env) readFile(name string) string {
+	b, err := os.ReadFile(filepath.Join(e.root, name))
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func (e *env) sub(old, new string) {
+	b, _ := os.ReadFile(e.cfg)
+	s := strings.Replace(string(b), old, new, 1)
+	if s == string(b) {
+		e.t.Fatalf("fixture lacks %q", old)
+	}
+	os.WriteFile(e.cfg, []byte(s), 0o644)
+}
+
+func (e *env) parse(name string) *config.Map {
+	e.t.Helper()
+	d, err := config.Parse([]byte(e.readFile(name)))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return d.(*config.Map)
+}
+
+func dhcpStandalone(t *testing.T) *env {
+	e := newEnv(t, "gateway-standalone.yml")
+	e.sub("address: 203.0.113.2/29\n  gateway: 203.0.113.1\n", "address: dhcp\n")
+	return e
+}
+
+// R-CLI-66: the vip shape from the standalone example: the old addresses become the shared ones, the pair validates and passes the zone cross-check.
+func TestConvert_RCLI66_VIPHappyPath(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	live := e.readFile("gateway.yml")
+	args := append(append([]string{}, cvVIP...), "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02", "--secondary-ha-mac=aa:bb:cc:dd:ff:03")
+	if rc := e.ctl(args...); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	if e.readFile("gateway.yml") != live {
+		t.Fatal("the live file was changed")
+	}
+	for _, f := range []string{PrimaryFile, SecondaryFile} {
+		if errs := validate.Validate(e.parse(f)); len(errs) > 0 {
+			t.Errorf("%s: %v", f, errs)
+		}
+	}
+	p, s := e.parse(PrimaryFile), e.parse(SecondaryFile)
+	pha, sha := mp(p, "ha"), mp(s, "ha")
+	if ms(pha, "role") != "primary" || ms(sha, "role") != "secondary" {
+		t.Error("roles")
+	}
+	if ms(mp(pha, "vip"), "wan") != "203.0.113.2/29" || ms(mp(pha, "vip"), "lan") != "10.10.0.1/24" {
+		t.Errorf("vip %v", mp(pha, "vip"))
+	}
+	if ms(mp(p, "wan"), "address") != "203.0.113.3/29" || ms(mp(s, "wan"), "address") != "203.0.113.4/29" {
+		t.Error("own WAN addresses")
+	}
+	if ms(mp(p, "lan"), "address") != "10.10.0.2/24" || ms(mp(s, "lan"), "address") != "10.10.0.3/24" {
+		t.Errorf("own LAN addresses %s %s", ms(mp(p, "lan"), "address"), ms(mp(s, "lan"), "address"))
+	}
+	if ms(pha, "peer") != "192.168.255.2" || ms(sha, "peer") != "192.168.255.1" || ms(s, "hostname") != "fw-a-b" {
+		t.Error("peer or hostname")
+	}
+	if ms(mp(mp(s, "lan"), "match"), "mac") != "aa:bb:cc:dd:ff:02" || ms(mp(mp(s, "wan"), "match"), "mac") != "aa:bb:cc:dd:ff:01" {
+		t.Error("secondary MACs")
+	}
+	// unrelated keys survive in meaning
+	if !reflect.DeepEqual(mustGet(p, "firewall"), mustGet(e.parseSrc(), "firewall")) {
+		t.Error("the firewall section changed")
+	}
+	for _, want := range []string{"dmzctl bootstrap --join", "docs/HA-CONVERT.md", "was not touched"} {
+		if !strings.Contains(e.out.String(), want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+}
+
+func (e *env) parseSrc() *config.Map {
+	b, _ := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", "gateway-standalone.yml"))
+	d, _ := config.Parse(b)
+	return d.(*config.Map)
+}
+
+func mustGet(m *config.Map, k string) any { v, _ := m.Get(k); return v }
+
+// R-CLI-66: the shared shape on a DHCP WAN; the ha keys equal the webbs draft's for the same inputs (preempt, which the page does not write, apart).
+func TestConvert_RCLI66_SharedHappyPathAndTheDraft(t *testing.T) {
+	e := dhcpStandalone(t)
+	if rc := e.ctl("convert", "--shape=shared", cvHA, "--witness=10.10.0.5", "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02", "--secondary-ha-mac=aa:bb:cc:dd:ff:03"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	p, s := e.parse(PrimaryFile), e.parse(SecondaryFile)
+	for _, m := range []*config.Map{p, s} {
+		if errs := validate.Validate(m); len(errs) > 0 {
+			t.Fatalf("%v", errs)
+		}
+	}
+	pha := mp(p, "ha")
+	if _, has := mp(pha, "vip").Get("wan"); has {
+		t.Error("a shared pair has no vip.wan")
+	}
+	if ms(mp(s, "ha"), "peer_lan") != "10.10.0.2" || ms(pha, "peer_lan") != "10.10.0.3" {
+		t.Errorf("peer_lan %v %v", mustGet(pha, "peer_lan"), mustGet(mp(s, "ha"), "peer_lan"))
+	}
+	// the draft of the same inputs
+	f := webbs.Form{Topology: webbs.SharedHA, Hostname: "fw-a", WANName: "wan0", WANMAC: "aa:bb:cc:dd:ee:01", WANAddress: "dhcp", LANName: "lan0", LANMAC: "aa:bb:cc:dd:ee:02",
+		LANAddress: "10.10.0.2/24", Role: "primary", HAMAC: "aa:bb:cc:dd:ee:03", HAName: "ha0", HAAddr: "192.168.255.1/30", HAPeer: "192.168.255.2", VIPLAN: "10.10.0.1/24",
+		VRID: 10, PeerLAN: "10.10.0.3", Witness: "10.10.0.5"}
+	b, err := f.YAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := config.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := mp(d.(*config.Map), "ha")
+	got := config.Clone(pha).(*config.Map)
+	got = dropKeys(got, "preempt")
+	if !reflect.DeepEqual(canon(got), canon(want)) {
+		t.Errorf("ha block differs from the draft:\n got %v\nwant %v", canon(got), canon(want))
+	}
+}
+
+// canon turns a config tree into plain maps and int64 numbers for comparison.
+func canon(v any) any {
+	switch t := v.(type) {
+	case *config.Map:
+		o := map[string]any{}
+		for _, k := range t.Keys() {
+			x, _ := t.Get(k)
+			o[k.(string)] = canon(x)
+		}
+		return o
+	case map[string]any:
+		o := map[string]any{}
+		for k, x := range t {
+			o[k] = canon(x)
+		}
+		return o
+	case int:
+		return int64(t)
+	}
+	return v
+}
+
+// R-CLI-66: the VIP pair's ha block equals the draft's too.
+func TestConvert_RCLI66_VIPHABlockEqualsTheDraft(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if rc := e.ctl(append(append([]string{}, cvVIP...), "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02", "--secondary-ha-mac=aa:bb:cc:dd:ff:03")...); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	f := webbs.Form{Topology: webbs.VIPHA, Hostname: "fw-a", WANName: "wan0", WANMAC: "aa:bb:cc:dd:ee:01", WANAddress: "203.0.113.3/29", WANGateway: "203.0.113.1", LANName: "lan0",
+		LANMAC: "aa:bb:cc:dd:ee:02", LANAddress: "10.10.0.2/24", Role: "primary", HAMAC: "aa:bb:cc:dd:ee:03", HAName: "ha0", HAAddr: "192.168.255.1/30", HAPeer: "192.168.255.2",
+		VIPWAN: "203.0.113.2/29", VIPLAN: "10.10.0.1/24", VRID: 10}
+	b, _ := f.YAML()
+	d, _ := config.Parse(b)
+	want := mp(d.(*config.Map), "ha")
+	if got := mp(e.parse(PrimaryFile), "ha"); !reflect.DeepEqual(canon(got), canon(want)) {
+		t.Errorf("ha block differs from the draft:\n got %v\nwant %v", canon(got), canon(want))
+	}
+}
+
+// R-CLI-66: unknown MACs are the migrator's placeholder; the file says so and does not validate; everything else was checked.
+func TestConvert_RCLI66_PlaceholdersForUnknownMACs(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if rc := e.ctl(cvVIP...); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	txt := e.readFile(SecondaryFile)
+	for _, want := range []string{"FILL-IN-MAC-OF-wan0", "FILL-IN-MAC-OF-lan0", "FILL-IN-MAC-OF-ha0", "FILL IN the FILL-IN-MAC-OF"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("secondary lacks %q", want)
+		}
+	}
+	if strings.Contains(e.readFile(PrimaryFile), "FILL-IN") {
+		t.Error("the primary has a placeholder")
+	}
+	if errs := validate.Validate(e.parse(SecondaryFile)); len(errs) == 0 {
+		t.Error("a file with placeholders must not validate")
+	}
+	if !strings.Contains(e.out.String(), "DOES NOT VALIDATE YET") || !strings.Contains(e.out.String(), "real validation waits") {
+		t.Errorf("output: %s", e.out)
+	}
+}
+
+// R-CLI-66: the HA link on a VLAN of the LAN NIC.
+func TestConvert_RCLI66_HAVLAN(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if rc := e.ctl("convert", "--shape=vip", "--ha-vlan=50", cvWANs, "--secondary-wan=203.0.113.4/29", "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	p := e.parse(PrimaryFile)
+	if ms(mp(mp(p, "ha"), "interface"), "link") != "v50" {
+		t.Errorf("interface %v", mustGet(mp(p, "ha"), "interface"))
+	}
+	if errs := validate.Validate(e.parse(SecondaryFile)); len(errs) > 0 {
+		t.Errorf("%v", errs)
+	}
+}
+
+// R-CLI-66: every refusal names its reason and writes nothing.
+func TestConvert_RCLI66_Refusals(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(*env)
+		args  []string
+		want  string
+	}{
+		{"no HA link", nil, []string{"convert", "--shape=vip", cvWANs, "--secondary-wan=203.0.113.4/29"}, "name the HA link"},
+		{"NIC and VLAN together", nil, append(append([]string{}, cvVIP...), "--ha-vlan=50"), "give one"},
+		{"static WAN on vip without addresses", nil, []string{"convert", "--shape=vip", cvHA}, "three WAN addresses"},
+		{"static WAN on shared without --wan-dhcp", nil, []string{"convert", "--shape=shared", cvHA}, "--wan-dhcp"},
+		{"DHCP WAN on vip", func(e *env) { e.sub("address: 203.0.113.2/29\n  gateway: 203.0.113.1\n", "address: dhcp\n") }, []string{"convert", "--shape=vip", cvHA}, "use --shape shared"},
+		{"own address in the DHCP range", nil, append(append([]string{}, cvVIP...), "--primary-lan=10.10.0.150/24"), "inside the DHCP range"},
+		{"own address is static elsewhere", nil, append(append([]string{}, cvVIP...), "--primary-lan=10.10.0.20/24"), "already used"},
+		{"bird WAN", func(e *env) {
+			e.sub("mode: gateway\n  address: 203.0.113.2/29", "mode: bird\n  address: 203.0.113.2/29")
+		}, cvVIP, "bird"},
+		{"several LAN zones", nil, cvVIP, "several LAN zones"},
+		{"already HA", func(e *env) { e.sub("\nfirewall:\n", "\nha: {enabled: true}\nfirewall:\n") }, cvVIP, "already has HA"},
+		{"flowtable", func(e *env) { e.sub("\nfirewall:\n", "\nperformance: {flowtable: true}\nfirewall:\n") }, cvVIP, "flowtable"},
+		{"takeback delay under 30", nil, []string{"convert", "--shape=shared", cvHA, "--wan-dhcp", "--takeback-delay=10"}, "at least 30"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, "gateway-standalone.yml")
+			if tc.setup != nil {
+				tc.setup(e)
+			}
+			if tc.name == "several LAN zones" {
+				// a list-form lan is written whole
+				b, _ := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", "gateway-standalone.yml"))
+				s := regexp.MustCompile(`(?s)lan:\n.*?\nfirewall:`).ReplaceAllString(string(b), "lan:\n  - {match: {mac: \"aa:bb:cc:dd:ee:02\"}, name: lan0, address: 10.10.0.1/24, dhcp: {enabled: false}}\n  - {match: {mac: \"aa:bb:cc:dd:ee:09\"}, name: lanx, address: 10.30.0.1/24, dhcp: {enabled: false}}\nfirewall:")
+				os.WriteFile(e.cfg, []byte(s), 0o644)
+			}
+			if rc := e.ctl(tc.args...); rc == 0 {
+				t.Fatalf("accepted:\n%s", e.out)
+			}
+			if !strings.Contains(e.err.String(), tc.want) {
+				t.Errorf("stderr lacks %q:\n%s", tc.want, e.err)
+			}
+			for _, f := range []string{PrimaryFile, SecondaryFile} {
+				if e.readFile(f) != "" {
+					t.Errorf("%s was written", f)
+				}
+			}
+		})
+	}
+}
+
+// R-CLI-66: with no HA link named, the NICs of the machine are listed as a hint.
+func TestConvert_RCLI66_NoHALinkListsTheNICs(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	e.write("sys/class/net/eth9/address", "aa:bb:cc:00:00:09\n")
+	e.write("sys/class/net/eth9/device/x", "")
+	e.write("sys/class/net/eth9/carrier", "1\n")
+	e.write("sys/class/net/eth9/operstate", "up\n")
+	if rc := e.ctl("convert", "--shape=vip"); rc == 0 || !strings.Contains(e.err.String(), "eth9") {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+}
+
+// R-CLI-66: existing output files are not overwritten without --force; --out-dir picks the place.
+func TestConvert_RCLI66_ExistingOutputNeedsForce(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	e.write(PrimaryFile, "keep\n")
+	if rc := e.ctl(cvVIP...); rc == 0 || !strings.Contains(e.err.String(), "exists") || e.readFile(PrimaryFile) != "keep\n" || e.readFile(SecondaryFile) != "" {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	if rc := e.ctl(append(append([]string{}, cvVIP...), "--force")...); rc != 0 || e.readFile(PrimaryFile) == "keep\n" {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	out := filepath.Join(e.root, "elsewhere")
+	if rc := e.ctl(append(append([]string{}, cvVIP...), "--out-dir="+out)...); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	if _, err := os.Stat(filepath.Join(out, SecondaryFile)); err != nil {
+		t.Error(err)
+	}
+}
+
+// R-CLI-66: no secret is generated or printed; the ha block names only the paths.
+func TestConvert_RCLI66_NoSecretAnywhere(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if rc := e.ctl(cvVIP...); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	for _, f := range []string{PrimaryFile, SecondaryFile} {
+		txt := e.readFile(f)
+		if !strings.Contains(txt, "auth_pass_file: /etc/dmz/ha/vrrp.secret") || !strings.Contains(txt, "sync_key_file: /etc/dmz/ha/sync.key") {
+			t.Errorf("%s lacks the secret file paths", f)
+		}
+		if strings.Contains(strings.ToLower(txt), "auth_pass:") || strings.Contains(txt, "BEGIN") {
+			t.Errorf("%s holds a secret", f)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "etc/dmz/ha")); err == nil {
+		t.Error("a secret directory was created")
+	}
+}
+
+// R-CLI-66: --no-preempt reaches the primary's file.
+func TestConvert_RCLI66_NoPreempt(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if rc := e.ctl(append(append([]string{}, cvVIP...), "--no-preempt")...); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	if v := mustGet(mp(e.parse(PrimaryFile), "ha"), "preempt"); v != false {
+		t.Errorf("preempt %v", v)
+	}
+}
+
+// R-CLI-66: a static WAN becomes DHCP on the shared shape only with --wan-dhcp, which is announced; the gateway key goes.
+func TestConvert_RCLI66_WANDHCPSwitchesAStaticWAN(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if rc := e.ctl("convert", "--shape=shared", cvHA, "--wan-dhcp"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	w := mp(e.parse(PrimaryFile), "wan")
+	if ms(w, "address") != "dhcp" || mustGet(w, "gateway") != nil {
+		t.Errorf("wan %v", w)
+	}
+	if !strings.Contains(e.out.String(), "note: --wan-dhcp: the WAN address changes") {
+		t.Errorf("output %s", e.out)
+	}
+}

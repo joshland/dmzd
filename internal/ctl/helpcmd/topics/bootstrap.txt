@@ -25,5 +25,8 @@ Other ways in: the installer and the web bootstrap server (dmzd-webbs, on the
 console it shows a webbs code and a pairing code) walk the same steps in a
 browser. The webbs flow is planned; see docs/spec/webbs.md.
 
+A standalone box that should become an A/B pair: dmzctl ha convert --shape
+vip|shared writes both gateway.yml files (docs/HA-CONVERT.md).
+
 After the first apply, an apply that waits for its confirm is kept with
 dmzctl confirm. See also: dmzctl help dr, dmzctl help emergency.
