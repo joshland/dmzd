@@ -137,6 +137,9 @@ func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) in
 	}
 	argv := []string{"systemd-run", "--unit=" + RunUnit, "--collect", "--property=StandardOutput=append:" + log, "--property=StandardError=append:" + log,
 		selfPath(), "-c", path, "host", "takeover", "--internal-run", "--window", fmt.Sprint(window)}
+	for _, k := range a.List("keep") {
+		argv = append(argv, "--keep", k)
+	}
 	if a.Bool("rename") {
 		argv = append(argv, "--rename-links")
 	}

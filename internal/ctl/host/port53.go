@@ -26,13 +26,16 @@ type Listener struct {
 
 var (
 	ssUsers  = regexp.MustCompile(`\("([^"]+)",pid=(\d+)`)
-	ssLocal  = regexp.MustCompile(`^(\S+):53$`)
 	dnsSS    = []string{"ss", "-H", "-lunpt", "sport = :53"}
 	resolved = "systemd-resolve" // ss shows the first 15 characters of the process name
 )
 
 // ParseListeners reads the output of `ss -H -lunpt`: lines without a local address on port 53 are ignored; a tcp and a udp socket of one process are one listener.
-func ParseListeners(out string) []Listener {
+func ParseListeners(out string) []Listener { return ParseListenersOn(out, 53) }
+
+// ParseListenersOn is ParseListeners for any port.
+func ParseListenersOn(out string, port int) []Listener {
+	ssLocal := regexp.MustCompile(`^(\S+):` + strconv.Itoa(port) + `$`)
 	var ls []Listener
 	seen := map[string]bool{}
 	for _, ln := range strings.Split(out, "\n") {
@@ -68,9 +71,10 @@ func isStub(l Listener) bool {
 
 // ClassifyPort53 is R-CLI-67: ok (nothing, only dnsdist, or only the resolved stub), info (an owner ss could not name) or FIX (anything else). Served says
 // that dnsdist holds the port and nobody else does (the post-apply check).
-func ClassifyPort53(ls []Listener) (level, detail string, served bool) {
+func ClassifyPort53(ls []Listener, unitOf func(pid int) string) (level, detail string, served bool) {
 	var foreign []string
-	firstName := ""
+	firstName, firstUnit := "", ""
+	protected := false
 	dd, stub, unknown := false, false, false
 	for _, l := range ls {
 		switch {
@@ -83,24 +87,30 @@ func ClassifyPort53(ls []Listener) (level, detail string, served bool) {
 		default:
 			if firstName == "" {
 				firstName = l.Proc
+				if unitOf != nil {
+					firstUnit = unitOf(l.Pid)
+				}
 			}
+			protected = protected || ProtectedProc(l.Proc)
 			foreign = append(foreign, fmt.Sprintf("%s (pid %d) on %s:53", l.Proc, l.Pid, l.Addr))
 		}
 	}
 	switch {
 	case len(foreign) > 0:
-		name := firstName
-		if name == resolved {
-			name = "systemd-resolved"
+		who := strings.Join(foreign, ", ")
+		if protected {
+			return "FIX", "port 53 is held by " + who + ", which the takeover never stops: dnsdist cannot bind it", false
 		}
-		return "FIX", "port 53 is held by " + strings.Join(foreign, ", ") + ": dnsdist cannot bind it and the apply would fail. Stop it first (systemctl disable --now " + name +
-			".service), or turn dns off in gateway.yml", false
+		if firstUnit != "" {
+			who += " in " + firstUnit
+		}
+		return "warn", "port 53 is held by " + who + ": the takeover will stop it and disable it (dnsdist needs the port; --keep UNIT exempts it, then the takeover refuses)", false
 	case unknown:
 		return "info", "port 53 is in use by a process ss cannot name: run with sudo to check it (dnsdist needs the port when dns is on)", false
-	case stub:
-		return "ok", "systemd-resolved's stub holds it: the apply frees it (R-APPLY-39) and then stops resolved (R-APPLY-40)", false
 	case dd:
 		return "ok", "dnsdist already serves it", true
+	case stub:
+		return "ok", "systemd-resolved's stub holds it: the apply frees it (R-APPLY-39) and then stops resolved (R-APPLY-40)", false
 	}
 	return "ok", "free", false
 }
@@ -141,7 +151,7 @@ func port53Row(c *cli.Ctx, path string) Row {
 		}
 		return Row{"info", "port 53", "in use (" + ls[0].String() + "): the apply frees it from systemd-resolved when DNS is on (R-APPLY-39)" + note}
 	}
-	level, detail, _ := ClassifyPort53(ls)
+	level, detail, _ := ClassifyPort53(ls, func(pid int) string { return UnitOfPid(c, pid) })
 	return Row{level, "port 53", detail}
 }
 
@@ -166,7 +176,7 @@ func stepDNS(c *cli.Ctx, path string, failed *string) bool {
 		if i > 0 {
 			time.Sleep(dnsRetryWait)
 		}
-		if level, detail, served = ClassifyPort53(listeners(c)); served {
+		if level, detail, served = ClassifyPort53(listeners(c), nil); served {
 			break
 		}
 	}

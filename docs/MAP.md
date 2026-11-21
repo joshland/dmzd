@@ -59,7 +59,7 @@ command works on the machine's own files or system and is run on the box (`--hos
 |---|---|
 | `host check [--tf-ready]` | what stands in the way of dmzd; `--tf-ready`: is the box ready for Terraform |
 | `host adopt` | draft a `gateway.yml` from the running network |
-| `host takeover` / `status` / `confirm` / `rollback` | hand the interfaces to dmzd under a dead-man timer (a detached run); read its state; keep it; undo it now |
+| `host takeover` / `status` / `confirm` / `rollback` | hand the interfaces to dmzd under a dead-man timer (a detached run), stopping the services that compete (DNS, DHCP, NTP, firewall, routing; `--keep UNIT`); read its state; keep it; undo it now |
 | `host probe` | this box's hardware and NIC facts as JSON (the forced command of the probe login) |
 | `bootstrap [rollback]` | prepare one node, or a pair, for the first apply (idempotent); `bootstrap rollback` undoes a waiting takeover |
 | `installer enable\|disable\|status\|shell\|dialog` | the console-only installer account and its network dialog (bare box only) |

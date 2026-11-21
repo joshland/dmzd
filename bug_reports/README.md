@@ -42,3 +42,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-27](report-27.md) | A standby rebuilds and reloads dnsdist once per count-mismatch reconcile during a lease burst | fixed in 1.40.49 (rig proof pending: K3.reloads) |
 | [report-28](report-28.md) | S.rss-fd fails on conntrackd's RSS on the standby (a bounded cache read as a leak) | fixed in 1.40.49 (harness; rig proof pending) |
 | [report-29](report-29.md) | S.holders fails after a hard failover that kept the state (silence limit shorter than TCP retransmit backoff) | fixed (harness; rig proof pending) |
+| [report-40](report-40.md) | The takeover leaves systemd-resolved running and finds a foreign owner of port 53 only at the apply | fixed in 1.40.70 (rig proof pending) |

@@ -43,7 +43,7 @@ func Spec() *cli.Spec {
 		Desc: "dmzctl host: from a base-installed Arch box to dmzd managing its interfaces.\n\n" +
 			"  dmzctl host check               what stands in the way\n" +
 			"  dmzctl host adopt --write       a draft /etc/dmz/gateway.yml from the current network\n" +
-			"  dmzctl host takeover            stop NetworkManager, start systemd-networkd, apply the config (rolls back by itself)\n" +
+			"  dmzctl host takeover            stop NetworkManager and everything that competes (DNS, DHCP, NTP, firewall, routing daemons), start systemd-networkd, apply the config (rolls back by itself)\n" +
 			"  dmzctl host confirm             keep the result\n" +
 			"  dmzctl host rollback            undo a takeover that waits for its confirm, now\n",
 		Subs: []*cli.Spec{
@@ -59,6 +59,7 @@ func Spec() *cli.Spec {
 			{Name: "takeover", Help: "hand the interfaces to dmzd under a dead-man timer",
 				Flags: []*cli.Flag{{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes to confirm before it rolls back (1 to 60)"},
 					{Names: []string{"--rename-links"}, Dest: "rename", Kind: cli.Bool, Help: "rename the NICs to the names of the config now (each link drops briefly: use the console, not ssh over one of them)"},
+					{Names: []string{"--keep"}, Dest: "keep", Kind: cli.Append, Metavar: "UNIT", Help: "do not stop this unit (repeatable); if it holds a port dmzd needs, the takeover refuses (R-CLI-68)"},
 					{Names: []string{"--internal-run"}, Dest: "internal", Kind: cli.Bool, Hidden: true, Help: "run by the transient unit (R-CLI-54)"}},
 				Run: runTakeover},
 			{Name: "status", Help: "the state of the last takeover (R-CLI-54)", Run: runStatus},
@@ -366,7 +367,8 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Failf("%s: %v (%s)", path, err, unreadableHint(path))
 	}
-	if _, err := model.Resolve(cfg); err != nil {
+	m0, err := model.Resolve(cfg)
+	if err != nil {
 		return c.Failf("%s is not valid yet: %v", path, err)
 	}
 	// R-CLI-52 F1: the preflight of `host check`, before anything is changed. NetworkManager itself is what the takeover removes.
@@ -375,6 +377,10 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 		if r.Level == "FIX" && r.What != "NetworkManager" {
 			blockers = append(blockers, r.What+": "+r.Detail)
 		}
+	}
+	// R-CLI-68: what competes is suppressed, except what the takeover must not or may not (a --keep'd unit that holds a needed port, a protected owner)
+	if _, refuse := SuppressPlan(c, m0, Competitors, a.List("keep")); len(refuse) > 0 {
+		blockers = append(blockers, refuse...)
 	}
 	if len(blockers) > 0 {
 		return c.Failf("the takeover was not started, nothing was changed. Fix first (dmzctl host check):\n  %s", strings.Join(blockers, "\n  "))
@@ -421,7 +427,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	live := liveRestore(c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout,
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout,
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
-	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+live), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+restoreSuppressed+live), 0o755); err != nil {
 		return c.Fail(err), StFailed
 	}
 	// the timer first: whatever happens next, the box comes back by itself
@@ -442,6 +448,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	nm := installedNM(c)
 	ok := (len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
+		stepSuppress(c, path, a.List("keep"), &failed) && // R-CLI-68: before the apply, so dnsdist can bind
 		stepApply(c, path, a.Bool("rename"), &failed, &hint) &&
 		stepDNS(c, path, &failed) // R-CLI-67: dnsdist must hold port 53 now
 	if !ok {
@@ -502,6 +509,7 @@ func runConfirm(c *cli.Ctx, a *cli.Args) int {
 		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", u))
 	}
 	restorepoint.Safe(c.Root(), restorepoint.ReasonConfirm, c.Now(), c.Stderr, restorepoint.Options{}) // R-CLI-55: the confirmed state is the last good
+	maskSuppressed(c)                                                                                  // R-CLI-68
 	if len(installedNM(c)) == 0 {
 		c.Println("Confirmed. dmzd manages the interfaces (NetworkManager is not installed).")
 		return 0

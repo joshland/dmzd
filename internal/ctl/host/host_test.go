@@ -95,11 +95,13 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	killWait, dnsRetryWait = 0, 0 // the pauses of the port 53 check and of the TERM wait
 	root := t.TempDir()
 	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}, vars: map[string]string{"DMZ_ROOT": root, InlineEnv: "1", "SSH_CONNECTION": "10.0.0.9 5555 203.0.113.2 22"}}
 	e.run.On(`^ip -j addr show`, apply.Result{Stdout: twoNics})
 	e.run.On(`^ip -j route show default`, apply.Result{Stdout: routeStatic})
 	e.run.On(`^hostname$`, apply.Result{Stdout: "fw\n"})
+	e.run.On(`^ss -H -lunpt sport = :53$`, apply.Result{Stdout: ssDnsdist}) // R-CLI-67: dnsdist holds port 53 after the apply
 	if err := os.MkdirAll(filepath.Join(root, "etc"), 0o755); err != nil {
 		t.Fatal(err)
 	}

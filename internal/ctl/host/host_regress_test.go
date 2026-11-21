@@ -67,7 +67,7 @@ func TestHostTakeover_RCLI52_StateMatrix(t *testing.T) {
 		{name: "ignored: docker running, port 53 in use, networkd off, machine-id fine", wantRC: 0, wantWasNW: "0",
 			setup: func(e *env) {
 				e.run.On(`^systemctl is-active docker`, apply.Result{Stdout: "active\n"})
-				e.run.On(`^ss -H`, apply.Result{Stdout: "UNCONN 0 0 127.0.0.53:53\n"})
+				e.run.On(`^ss -H -lunpt sport = :53$`, apply.Result{Stdout: ssStub}, apply.Result{Stdout: ssStub}, apply.Result{Stdout: ssStub}, apply.Result{Stdout: ssDnsdist})
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -173,7 +173,7 @@ func TestCheck_RCLI52_RequiredAndIgnored(t *testing.T) {
 		{"networkd off", func(e *env) {
 			e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "inactive\n", Code: 3})
 		}, "info", "systemd-networkd"},
-		{"port 53 in use", func(e *env) { e.run.On(`^ss -H`, apply.Result{Stdout: "UNCONN 0 0 127.0.0.53:53\n"}) }, "info", "port 53"},
+		{"port 53 in use (no config: dns unknown)", func(e *env) { e.run.On(`^ss -H -lunpt sport = :53$`, apply.Result{Stdout: ssDnsmasq}) }, "info", "port 53"},
 		{"docker active", func(e *env) { e.run.On(`^systemctl is-active docker`, apply.Result{Stdout: "active\n"}) }, "warn", "docker"},
 		{"no gateway.yml", func(e *env) {}, "info", "gateway.yml"},
 	} {

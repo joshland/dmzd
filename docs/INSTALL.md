@@ -48,12 +48,23 @@ On the box, as root, ideally on its console (or with a second SSH session open):
     dmzctl host adopt --write        a draft /etc/dmz/gateway.yml from the network the box has now
     $EDITOR /etc/dmz/gateway.yml     review it: the WAN keeps its address (DHCP stays DHCP), the next NIC becomes the LAN
     dmzctl validate
-    dmzctl host takeover             stops NetworkManager, starts systemd-networkd, applies the config
+    dmzctl host takeover             stops NetworkManager and what competes with dmzd, starts systemd-networkd, applies the config
     dmzctl host confirm              within 10 minutes (`--window` changes it): keeps it and masks NetworkManager
 
 - `adopt` only reads the box. It keeps your SSH session reachable: if you are logged in over the WAN-side NIC, `wan_to_local` keeps `ssh`. With one NIC it writes a placeholder LAN section that does not validate until you give it the second NIC's MAC.
 - `takeover` arms a timer first. If anything fails, or you do not confirm in time, the box goes back to NetworkManager by itself (`/usr/lib/dmz/takeover-rollback.sh`).
 - `dmzctl host check` lists what is left to fix: NetworkManager or netctl active, a missing tool, a docker daemon (it installs firewall rules of its own; on a firewall run `systemctl mask --now docker.service docker.socket`).
+
+### What the takeover stops
+
+The takeover is meant to be commanding: it suppresses every service that competes with what your `gateway.yml` turns on, says so one line each (`suppressed dnsmasq.service: it would hold port 53 (dns is on)`) and records it in `/var/lib/dmz/takeover-suppressed.json`.
+
+- Always: other network managers (NetworkManager, connman, wicd) and other firewall managers (firewalld, ufw, iptables.service, ip6tables.service, shorewall).
+- With `dns` on: systemd-resolved, dnsmasq, unbound, named, bind9, pdns, stubby and anything else that holds port 53. On a stock Arch box this is the normal case: systemd-resolved with its stub on 127.0.0.53 is stopped, and `host check` says `ok` for it. A different DNS server on port 53 shows as `warn` ("the takeover will stop it"). If a process is not a unit it gets SIGTERM, then SIGKILL after 5 seconds, and the rollback does not restart it.
+- With DHCP on: dhcpd, isc-dhcp-server, dnsmasq. With the time service on: systemd-timesyncd, ntpd. With routing on: frr, quagga.
+- Never: sshd and your session, dmzd's own units and the services dmzd renders (dnsdist, Kea, chrony, bird, keepalived, ...). `--keep UNIT` (repeatable) leaves a unit alone; if it still holds a port dmzd needs, the takeover refuses before changing anything.
+
+Until you confirm, the rollback (the timer, a failed step, `dmzctl host rollback`) enables and starts again what was stopped. `dmzctl host confirm` masks exactly those units, so a package update or a reboot does not bring them back. After the apply, the takeover checks that dnsdist holds port 53 and rolls back if not; `dmzctl doctor` warns if systemd-resolved is still the box's resolver.
 
 Instead of the three commands above, `dmzctl bootstrap` does them in order and goes on for an HA pair: [BOOTSTRAP.md](BOOTSTRAP.md). Two nodes: [HA-SETUP.md](HA-SETUP.md); changing a secret or key
 later: [KEY-ROTATION.md](KEY-ROTATION.md).

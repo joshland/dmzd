@@ -64,6 +64,8 @@ func (f *fakeRun) Run(_ context.Context, c apply.Cmd) apply.Result {
 		return state(f.managed, "active", "inactive")
 	case strings.HasPrefix(s, "systemctl is-active "), strings.HasPrefix(s, "systemctl is-enabled "):
 		return apply.Result{Stdout: "inactive\n", Code: 3}
+	case s == "ss -H -lunpt sport = :53": // R-CLI-67: dnsdist holds port 53 once the apply is done
+		return apply.Result{Stdout: "udp UNCONN 0 0 0.0.0.0:53 0.0.0.0:* users:((\"dnsdist\",pid=431,fd=7))\n"}
 	case strings.HasPrefix(s, "ip -j addr show"):
 		return apply.Result{Stdout: `[{"ifname":"enp1s0","link_type":"ether","address":"aa:bb:cc:00:00:01","operstate":"UP","addr_info":[{"family":"inet","local":"203.0.113.2","prefixlen":29}]},{"ifname":"enp2s0","link_type":"ether","address":"aa:bb:cc:00:00:02","operstate":"UP","addr_info":[]}]`}
 	case strings.HasPrefix(s, "ip -j route show default"):
