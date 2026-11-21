@@ -43,8 +43,14 @@ Answers (verbatim): "Detached run now, staged pivot later (Recommended)"; "Confi
 4. **Emergency access.** `dmzctl emergency listen-on --iface IF --address ADDR --from CIDR [--for DURATION]`, with `off` and `status`; root on the console. It adds the address if the interface lacks it, opens one temporary firewall rule for that interface and port, starts the TLS listener and mints a one-time token shown only on the console. It expires by itself and reverts every change. A WAN-side interface or address is allowed **only** with `--from CIDR` (never 0.0.0.0/0), a short expiry with a hard maximum, a doctor critical alert while open and a log line; this is the one exception to R-API-3 and R-API-8. The verb is the home for later emergency, dr and bootstrap options.
 5. **Terraform-managed boxes (Q-WEB-7).** Restore refuses and points to Terraform state. `emergency listen-on` and the rollback of a failed takeover stay allowed: they do not rewrite the managed document.
 
+6. **A short console MOTD and help topics (owner, later the same day).** Owner, verbatim: "We should have a MOTD that includes only the most important commmands on direct console login. - how to bootstrap, and how to add an emergency listener. maybe a separate set of viewable docs "dmzctl help dr", "dmzctl help bootstrap", "dmzctl help emergency"".
+   - **MOTD.** On a direct console login only, a few plain lines (80 columns, no colour needed) naming the most important commands: how to bootstrap and how to add an emergency listener, with a pointer to `dmzctl help`. It is not a manual. The webbs-mode lines of [Q-WEB-8](Q-WEB-8.md) (the webbs code, and apart from it the pairing code) are added to it while webbs mode is on.
+   - **`dmzctl help <topic>`** prints viewable documentation from the binary itself, so it works on a box with no docs: `bootstrap`, `dr` (backup, restore, rollback), `emergency`, and a list when no topic is given. Today only `--help` per command exists (R-CLI-4).
+   - A test checks that every command a MOTD line or help topic names exists, so the text cannot drift from the commands.
+
 ## Actions
 
 - [x] Owner answered (2026-11-21).
 - [ ] Spec: restore points and `dmzctl backup|restore` (cli.md, apply.md), `host rollback` and `bootstrap rollback` (R-CLI-52 amended), `dmzctl emergency` and the R-API-3 / R-API-8 exception (api.md), the doctor alerts (doctor.md, docs/ALERT-CATALOGUE.md).
-- [ ] Detail for the spec: the default and maximum emergency expiry, the restore-point retention.
+- [ ] Detail for the spec: the default and maximum emergency expiry, the restore-point retention, when the MOTD is shown after the box is configured (suggested: always the emergency and dr lines, the bootstrap line only while unconfigured), and how it is limited to the console (sshd may print /etc/motd too: check the Arch defaults).
+- [ ] Spec: `dmzctl help <topic>` and the MOTD (cli.md, webbs.md), the text-versus-commands test.
