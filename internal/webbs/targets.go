@@ -99,7 +99,7 @@ func (t TerraformTarget) WritePlan(nodes []PlanNode) error {
 	return t.Write(t.Dir, nodes)
 }
 
-// Pinger is the ping check of R-WEB-51 from the device's side.
+// Pinger is the ping check (the draft requirement R-WEB-5x on refusals) from the device's side.
 type Pinger interface {
 	Ping(ctx context.Context, addr string) (answered bool, note string)
 }
