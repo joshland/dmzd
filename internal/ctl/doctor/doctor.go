@@ -18,6 +18,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
@@ -79,6 +80,7 @@ type Env struct {
 	PeerClock      func() (offset, rtt float64, err error) // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
 	Chronyc        Chronyc                                 // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
 	InputChain     func() (string, error)                  // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
+	ResolvedActive func() bool                             // R-CLI-67: whether systemd-resolved is active; nil skips the check
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -119,6 +121,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkTime(env, m)...)
 	out = append(out, checkBGPAdmit(env, m)...)
 	out = append(out, checkSysctl(m)...)
+	out = append(out, checkResolvedStub(env, m)...)
 	out = append(out, checkApplied(env)...)
 	out = append(out, checkReleased(env.Root)...)
 	out = append(out, checkEmergency(env.Root, time.Now())...)
@@ -242,6 +245,19 @@ func checkSysctl(m *model.Model) []Finding {
 		out = append(out, Finding{Check: "sysctl", Level: Warn, Text: r.Detail})
 	}
 	return out
+}
+
+// checkResolvedStub is the R-CLI-67 row: dns is on, systemd-resolved is still active and /etc/resolv.conf points at its stub. A warning, never a defect.
+func checkResolvedStub(env Env, m *model.Model) []Finding {
+	if env.ResolvedActive == nil || !env.ResolvedActive() || !host.ResolvConfIsStub(env.Root) {
+		return nil
+	}
+	for _, l := range m.Lans {
+		if l.Dns.Enabled {
+			return []Finding{{Check: "dns.resolved", Level: Warn, Text: "systemd-resolved is active and /etc/resolv.conf points at its stub while dmzd serves DNS (dnsdist): this box resolves through resolved, not through dnsdist. systemctl disable --now systemd-resolved.service, then write a plain /etc/resolv.conf (R-CLI-67)"}}
+		}
+	}
+	return nil
 }
 
 // checkGuard reads the HA guard's status file (the guard writes it every few seconds).
@@ -699,7 +715,10 @@ func init() {
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
 	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path),
-		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain})
+		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain,
+		ResolvedActive: func() bool {
+			return strings.TrimSpace(c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "systemd-resolved.service"}}).Stdout) == "active"
+		}})
 	code := exitCode(findings)
 	if a.Bool("json") {
 		b, _ := json.MarshalIndent(map[string]any{"version": version.Version, "exit": code, "findings": findings}, "", "  ")

@@ -102,11 +102,7 @@ func Rows(c *cli.Ctx, path string) []Row {
 	} else {
 		add("info", "systemd-networkd", "not active: the takeover starts it")
 	}
-	if out := strings.TrimSpace(c.ExecRaw(10*time.Second, applyCmd("ss", "-H", "-lunp", "sport = :53")).Stdout); out != "" {
-		add("info", "port 53", "in use ("+firstLine(out)+"): the apply frees it from systemd-resolved when DNS is on (R-APPLY-39)")
-	} else {
-		add("ok", "port 53", "free")
-	}
+	rows = append(rows, port53Row(c, path)) // R-CLI-67
 	if unit(c, "is-active", "docker.service") == "active" {
 		add("warn", "docker", "active: it installs firewall rules of its own. On a firewall: systemctl mask --now docker.service docker.socket")
 	}
@@ -446,7 +442,8 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	nm := installedNM(c)
 	ok := (len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
-		stepApply(c, path, a.Bool("rename"), &failed, &hint)
+		stepApply(c, path, a.Bool("rename"), &failed, &hint) &&
+		stepDNS(c, path, &failed) // R-CLI-67: dnsdist must hold port 53 now
 	if !ok {
 		// R-CLI-52 F2: a failed step rolls back at once, cancels the timer (or a retry is refused as "already waiting" and the timer would
 		// undo a later success), and says whether the way back worked.
