@@ -1,13 +1,13 @@
 ---
 id: Q-WEB-3
 title: "The takeover renumbers the machine: how should webbs and dmzctl handle the certain loss of a network connection?"
-status: open
+status: decided
 raised: 2026-11-18
-decided:
+decided: 2026-11-21
 decider: owner
 blocks: [R-WEB-33]
 spec: [webbs.md, BOOTSTRAP.md]
-related: [Q-WEB-2, Q-CLI-12]
+related: [Q-WEB-2, Q-CLI-12, Q-WEB-9]
 superseded_by:
 ---
 
@@ -42,9 +42,11 @@ Reason: the loss of the connection is certain, so the tool should make it harmle
 
 ## Decision
 
-Not decided.
+Owner (2026-11-21), verbatim, to the question "Run the takeover over an ssh session?": "Warn and proceed".
+
+The takeover is **not refused** over an ssh session, on a link it touches or not (options 2 and the console-only rule are not taken): the tool warns that the connection will be lost and that the dead-man timer returns the box to its previous state unless `dmzctl host confirm` comes from a session that works, then proceeds. The answer was given to a question worded differently from the three options above, so it neither adopts nor rejects option 1 (the detached run with a status file) or option 3 (the staged renumber): those stay **not decided** and are raised again only when the field shows a need. The rollback itself is settled in [Q-WEB-9](Q-WEB-9.md) (live addresses saved and restored, report-39).
 
 ## Actions
 
-- [ ] Owner picks an option (or a combination).
-- [ ] Spec: the chosen option as an R-WEB / R-CLI requirement; BOOTSTRAP.md.
+- [x] Owner answered "Warn and proceed" (2026-11-21).
+- [ ] Spec: the warning text and the proceed rule as an R-WEB / R-CLI requirement; BOOTSTRAP.md.
