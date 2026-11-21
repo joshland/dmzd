@@ -1,0 +1,35 @@
+# Rig 1b (hosta-2, hostb-2; docs/RIG-NETWORK.md "Rig 1b"): the admin's way in, as a test: install from the dmzd-testing registry (docs/INSTALL-ARCH.md), then
+# `dmzctl migrate opnsense` of a fixture export with each node's real MACs, the HA link once on a VLAN (a two-NIC pair, Q-WEB-5) and once on a dedicated NIC,
+# validate, host check (tests/rig/migrate_flow.py). Manual dispatch only; its own concurrency group, so it never waits for rig 1 or rig-sa.
+# Not covered yet: the takeover, the pairing of the two nodes, the console and the browser of dmzd-webbs (the next slices).
+# The nodes get the registry's packages in /usr/bin: do not run the rig suites on rig 1b afterwards without removing them (pacman -R dmzd dmzd-webbs).
+name: rig-1b-migrate
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: rig-1b
+  cancel-in-progress: false
+
+jobs:
+  flow:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {node: hosta-2, label: rig1b-hosta}
+          - {node: hostb-2, label: rig1b-hostb}
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Install from the registry (INSTALL-ARCH steps 1 and 2)
+        run: cd src && python3 tests/rig/migrate_flow.py install
+      - name: Migrate, validate, host check
+        run: cd src && python3 tests/rig/migrate_flow.py convert
