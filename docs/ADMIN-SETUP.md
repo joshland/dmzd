@@ -1,13 +1,37 @@
 # Admin setup: from a bare box to Terraform-ready
 
-Requirements: R-WEB-61, R-WEB-64 ([webbs](spec/webbs.md)), R-CLI-52 to R-CLI-64 ([cli](spec/cli.md)); contract [bootstrap-handoff](contracts/bootstrap-handoff.md).
+Requirements: R-WEB-56 to R-WEB-58, R-WEB-61, R-WEB-64 ([webbs](spec/webbs.md)), R-CLI-52 to R-CLI-64 ([cli](spec/cli.md)); contract [bootstrap-handoff](contracts/bootstrap-handoff.md).
 Every command below exists; anything that does not yet is marked *planned*.
+
+## Where webbs runs, and where the flow ends: the targets
+
+`dmzd-webbs` runs in two places. The four steps (device, import, walk, review), the editors, the importer and the validator are the same in both; what differs is
+what the session can *do* at the end. That is its **target**. The page and the console offer only what the session's targets can do.
+
+| Target | What it is | What it can do | What it never does |
+|---|---|---|---|
+| **node** | webbs running on a dmzd box (`dmzd-webbs`, or started by `dmzctl webbs on`) | place the reviewed `gateway.yml` with `sudo dmzd-webbs install`, then offer the takeover | write a Terraform plan on its own; reach another box |
+| **device** | a box read from the workstation through its `probe` login | read CPU, memory, storage and the NICs (name, MAC, link, speed, driver, addresses) of a bare box, to fill step 1's NIC lists | change anything on it (the login is read only; it cannot even ping) |
+| **terraform** | a plan folder on the workstation | write `main.tf`, `nodes/<name>.yml`, `secrets.tf`, `variables.tf`, `terraform.tfvars.example`, `README.md` | run Terraform, show a token, or write a secret value |
+
+**On a node** the session has the node target. **On a workstation** (`dmzd-webbs --workstation`, no privilege, no dmzd daemon, no firewall rule) it has the
+device and terraform targets: it listens on a unix socket (`$XDG_RUNTIME_DIR/dmzd-webbs.sock`, else `~/.dmzd/webbs.sock`; the socket mode is 0600 and its
+folder 0700) and on the loopback address `127.0.0.1:8444` for a browser, with the usual one-time login code. It holds no node: the file is yours to place or to hand to Terraform.
+Install it from the `dmzd-admin` package (Arch; it ships `dmzd-webbs` and `dmzctl` with no daemon or unit).
+
+To read a bare box from the workstation: on the box, as root at the console, `dmzctl probe enable --key FILE` (one public key); then in the step-1 page press
+*Connect to a node*, give host and port and the key (or use the ssh agent). webbs shows the host key fingerprint and writes nothing until you confirm it
+(into `~/.dmzd/known_hosts`); a changed key is an error until you confirm again. The facts replace the step-1 NIC list.
+
+Gaps, so you are not surprised: in the current build the *install* and *plan* endings are the review page's own buttons and the `dmzd-webbs install` and `dmzd-webbs terraform`
+commands (R-WEB-50, R-WEB-62), not yet routed through the target objects (R-WEB-57); the ping check of R-WEB-51 needs the node (the probe login cannot ping), so on a
+workstation it warns that the address was not checked. Both are named in the spec.
 
 ## 1. Read the box (optional)
 
 On the bare box, as root at the console: `dmzctl probe enable` creates the read-only `probe` login (one public key, a forced command, no shell).
 From the workstation, `ssh probe@BOX` returns the hardware and NIC facts as one JSON object (`dmzctl host probe` is the command behind it).
-`dmzctl probe disable` removes the login. The workstation button *Connect to a node* in webbs is *planned*.
+`dmzctl probe disable` removes the login. In workstation mode (below) the *Connect to a node* button does the same read for you.
 
 ## 2. Reach the box: two routes
 
