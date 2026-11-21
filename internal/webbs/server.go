@@ -51,6 +51,12 @@ type Options struct {
 	PairNodes  []string          // the peers named with --node (R-WEB-26): addresses or host names, this machine's own ones are ignored
 	Activity   *Activity         // the operator's log and step state (R-WEB-41); nil logs nothing
 	PairUp     func(code string) // called once when a pairing channel that could not start has started (R-WEB-25), with the pairing code
+	// Workstation mode (R-WEB-56, R-WEB-57, R-WEB-58): no node is held; Socket is the unix socket served beside the loopback address.
+	Workstation bool
+	Socket      string
+	Targets     []FlowTarget // what the session can end on; default NodeTarget, or the device and Terraform targets in workstation mode
+	Runner      Runner       // runs ssh and ssh-keyscan (default the real ones)
+	KnownHosts  string       // the webbs-private known_hosts (default ~/.dmzd/known_hosts)
 }
 
 // Saved is what the server reports when the admin saves a valid draft.
@@ -84,6 +90,7 @@ type Server struct {
 	deviceB       string
 	importRaw     string // the converted files as the import handed them over, before they were mapped onto the device
 	importRawPeer string
+	ws            wsState // the node read through the probe login (R-WEB-58)
 }
 
 const codeAlphabet = "abcdefghijkmnpqrstuvwxyz23456789" // no 0, 1, l, o: a code typed by hand
@@ -241,6 +248,13 @@ func (s *Server) Run(ctx context.Context) (Saved, error) {
 			})
 		}
 	}
+	if s.opt.Socket != "" { // R-WEB-56
+		closeSock, err := s.serveSocket()
+		if err != nil {
+			return Saved{}, err
+		}
+		defer closeSock()
+	}
 	if s.opt.Ready != nil {
 		s.opt.Ready(s.Fingerprint())
 	}
@@ -324,7 +338,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /pair/recheck", s.guard(s.postPairRecheck))
 	mux.HandleFunc("POST /pair/search", s.guard(s.postPairSearch))
 	mux.HandleFunc("POST /pair/connect", s.guard(s.postPairConnect))
-	s.importRoutes(mux) // R-WEB-16
+	s.importRoutes(mux)      // R-WEB-16
+	s.workstationRoutes(mux) // R-WEB-58
 	return s.headers(mux)
 }
 
@@ -534,6 +549,7 @@ type view struct {
 	Zones    []zoneRow  // always zoneRows rows
 	P        Plan       // the network plan as posted (R-WEB-17)
 	Expect   expectView // what step 1 asks, changes and does next (R-WEB-54)
+	Can      Caps       // what the session's targets can do (R-WEB-57)
 	// pair mode (R-WEB-22)
 	Paired    bool
 	PairOn    bool // pairing is offered: the page links to the search
@@ -555,6 +571,9 @@ type zoneRow struct {
 
 // nicsNow reads the interfaces for the page; a failure leaves the list empty (the page then takes a typed MAC).
 func (s *Server) nicsNow() []NIC {
+	if n, ok := s.probedNICs(); ok { // R-WEB-12, R-WEB-58: a connected node is the listing source
+		return n
+	}
 	n, _ := ListNICs(s.opt.SysRoot)
 	return n
 }

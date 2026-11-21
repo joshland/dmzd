@@ -47,6 +47,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "log" {
 		os.Exit(showLog(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--workstation" { // R-WEB-56
+		os.Exit(workstation(os.Args[2:]))
+	}
+	workstationHint()
 	os.Exit(serve(os.Args[1:]))
 }
 
