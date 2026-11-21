@@ -100,9 +100,9 @@ func Motd(configured bool, wm *webbsMode, warn string) string {
 	b.WriteString("  All help topics:            dmzctl help\n")
 	if wm != nil && wm.Webbs != "" {
 		b.WriteString("  webbs code:    " + wm.Webbs + "\n")
-		if wm.Active && wm.Pairing != "" {
-			b.WriteString("  pairing code:  " + wm.Pairing + "\n")
-		}
+	}
+	if wm != nil && wm.Active && wm.Pairing != "" { // the login code may be used up while pairing is still on
+		b.WriteString("  pairing code:  " + wm.Pairing + "\n")
 	}
 	if warn != "" {
 		head, cmds, split := strings.Cut(warn, ": run ")

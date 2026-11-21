@@ -79,6 +79,8 @@ func serve(args []string) (code int) {
 	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
 	pairOn := fs.String("pair", "", "interfaces to look for the other node of a pair on, comma separated (the interface chosen at the menu is used without it)")
 	fix := fs.Bool("fix", false, "when pairing cannot start because of the machine's network setup, show the commands that fix it and offer to run them with sudo (it asks first)")
+	announce := fs.String("announce", "", "write the webbs and pairing codes to this file (R-WEB-59; webbs mode: /run/dmz/webbs-mode) and tell the consoles when pairing starts and ends")
+	announceUntil := fs.String("announce-until", "", "when webbs mode ends (RFC 3339), named in the message to the consoles")
 	var nodes []string
 	fs.Func("node", "a peer to pair with, as an address, host name or ADDR:PORT (repeat it for several; this machine's own address is ignored, so every node can be given the same list)", func(v string) error {
 		nodes = append(nodes, v)
@@ -176,6 +178,25 @@ func serve(args []string) (code int) {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if *announce != "" { // R-WEB-59
+		an := &webbs.Announcer{Path: *announce, Wall: wallAll}
+		an.Until, _ = time.Parse(time.RFC3339, *announceUntil)
+		defer an.Close()
+		go func() {
+			t := time.NewTicker(2 * time.Second)
+			defer t.Stop()
+			for {
+				if err := an.Update(srv.AnnounceState()); err != nil {
+					fmt.Fprintf(os.Stderr, "dmzd-webbs: announce: %v\n", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+		}()
+	}
 	// one reader of the console for the whole run: the pairing dialog and the install question both take their answers from it.
 	// R-WEB-39: it is paused while a child that needs the terminal runs (runSudo), so the child gets the keystrokes.
 	pre, _ := in.Peek(in.Buffered())
@@ -261,6 +282,13 @@ func serve(args []string) (code int) {
 		fmt.Printf("\nSaved the draft: %s\n", saved.Path)
 	}
 	return offerInstall(saved.Path, ask, runSudo)
+}
+
+// wallAll sends a message to all consoles (R-WEB-59).
+func wallAll(msg string) error {
+	cmd := exec.Command("wall")
+	cmd.Stdin = strings.NewReader(msg + "\n")
+	return cmd.Run()
 }
 
 // runAttached runs one command attached to the terminal, so that sudo can ask for the password itself and the command can ask its own questions. The caller
