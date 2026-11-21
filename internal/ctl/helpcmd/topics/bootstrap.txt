@@ -1,0 +1,29 @@
+BOOTSTRAP: bringing a new box under dmzd
+
+A fresh box is prepared in four steps. Each step is idempotent and backed up.
+
+1. Look at what stands in the way (read-only):
+     dmzctl host check
+2. Draft a gateway.yml from the running network, edit it, check it:
+     dmzctl host adopt
+     dmzctl validate
+   dmzctl bootstrap does the preparation of one node, or of both nodes of an
+   HA pair, in one go.
+3. Take over the interfaces under a dead-man timer. NetworkManager is stopped,
+   systemd-networkd starts, the config is applied, and the box rolls back by
+   itself if you do not confirm in time:
+     dmzctl host takeover
+4. From a working session on the new addresses, keep it:
+     dmzctl host confirm
+
+To undo a takeover that still waits for its confirm, now, without waiting for
+the timer:
+     dmzctl host rollback
+     dmzctl bootstrap rollback
+
+Other ways in: the installer and the web bootstrap server (dmzd-webbs, on the
+console it shows a webbs code and a pairing code) walk the same steps in a
+browser. The webbs flow is planned; see docs/spec/webbs.md.
+
+After the first apply, an apply that waits for its confirm is kept with
+dmzctl confirm. See also: dmzctl help dr, dmzctl help emergency.

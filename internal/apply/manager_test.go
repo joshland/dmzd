@@ -5,6 +5,7 @@ package apply
 import (
 	"context"
 	"errors"
+	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"strconv"
 	"strings"
 	"sync"
@@ -91,8 +92,12 @@ func TestApplyConfirm_RAPPLY52_53(t *testing.T) {
 	if _, _, err := m.Apply(context.Background(), in, "d", nil, 0); err == nil || !errors.As(err, new(*PendingError)) {
 		t.Errorf("a second apply must be refused: %v", err)
 	}
+	fsys.Put("/etc/dmz/gateway.yml", "a: 1\n", 0o644)
 	if err := m.Confirm(context.Background(), p.ID); err != nil {
 		t.Fatal(err)
+	}
+	if rec, ok := fsys.Content(applied.File); !ok || !strings.Contains(rec, `"sha256":"`) || !strings.Contains(rec, t0.UTC().Format(time.RFC3339)) { // R-CLI-61
+		t.Errorf("the confirmed apply is not recorded: %q", rec)
 	}
 	clk.Advance(time.Hour)
 	if c, _ := fsys.Content("/etc/nftables.conf"); c != "include\n" {

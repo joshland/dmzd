@@ -280,6 +280,9 @@ func TestApplyRecap_RAPPLY47(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errb)
 	}
 	first := out.String()
+	if rec, err := os.ReadFile(filepath.Join(root, "var/lib/dmz/applied.json")); err != nil || !strings.Contains(string(rec), `"sha256"`) { // R-CLI-61
+		t.Errorf("the in-process apply recorded no confirmed apply: %v %s", err, rec)
+	}
 	if !strings.Contains(first, "changed=") || strings.Contains(first, "changed=0 ") {
 		t.Errorf("first apply recap:\n%s", first)
 	}

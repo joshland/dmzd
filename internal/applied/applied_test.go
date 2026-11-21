@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package applied
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCheck_RCLI61_Drift(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name           string
+		record         string // "" none, "bad" garbage, else the content applied
+		edit           string // content written after the record
+		touchOnly      bool
+		noConfig       bool
+		never, drifted bool
+	}{
+		{name: "no config", noConfig: true},
+		{name: "never applied", never: true},
+		{name: "garbage record", record: "bad", never: true},
+		{name: "applied and untouched", record: "a: 1\n"},
+		{name: "touched, same content", record: "a: 1\n", touchOnly: true},
+		{name: "edited after apply", record: "a: 1\n", edit: "a: 2\n", drifted: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := t.TempDir()
+			cfg, rec := filepath.Join(d, "gateway.yml"), filepath.Join(d, "var/applied.json")
+			if !tc.noConfig {
+				body := tc.record
+				if body == "" || body == "bad" {
+					body = "a: 1\n"
+				}
+				_ = os.WriteFile(cfg, []byte(body), 0o644)
+			}
+			switch tc.record {
+			case "":
+			case "bad":
+				_ = os.MkdirAll(filepath.Dir(rec), 0o755)
+				_ = os.WriteFile(rec, []byte("{nope"), 0o644)
+			default:
+				if err := Write(cfg, rec, now.Add(-time.Hour)); err != nil {
+					t.Fatal(err)
+				}
+				_ = os.Chtimes(cfg, now.Add(-2*time.Hour), now.Add(-2*time.Hour))
+			}
+			if tc.edit != "" {
+				_ = os.WriteFile(cfg, []byte(tc.edit), 0o644)
+			}
+			if tc.touchOnly {
+				_ = os.Chtimes(cfg, now, now)
+			}
+			s := Check(cfg, rec)
+			if s.NoConfig != tc.noConfig || s.Never != tc.never || s.Drifted != tc.drifted {
+				t.Fatalf("got %+v", s)
+			}
+			w := Wording(s, false)
+			if (w == "") != (!tc.never && !tc.drifted) {
+				t.Fatalf("wording %q", w)
+			}
+			if tc.drifted && !strings.Contains(w, "dmzctl apply --check") {
+				t.Fatalf("wording lacks the commands: %q", w)
+			}
+		})
+	}
+}

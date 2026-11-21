@@ -5,6 +5,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"os"
 	"strings"
@@ -150,6 +151,9 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 		len(rep.Changes)+1, len(rep.Changes), failed)
 	if err != nil {
 		return c.Fail(err)
+	}
+	if !o.Check { // R-CLI-61: an in-process apply has no confirm step, so it is recorded as confirmed; a failure to record never fails the apply
+		_ = applied.Write(path, c.RP(applied.File), c.Now())
 	}
 	return 0
 }

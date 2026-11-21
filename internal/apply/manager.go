@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"io"
 	"path"
 	"sort"
@@ -250,6 +251,11 @@ func (m *Manager) Confirm(_ context.Context, id string) error {
 	m.pending, m.input = nil, nil
 	_ = m.FS.Remove(m.pendingPath())
 	_ = m.FS.Remove(m.snapshotPath())
+	// R-CLI-61: the confirmed apply is recorded (time and the hash of gateway.yml); a failure here never fails the confirm
+	if b, err := m.FS.ReadFile("/etc/dmz/gateway.yml"); err == nil {
+		_ = m.FS.MkdirAll("/var/lib/dmz")
+		_ = m.FS.WriteFile(applied.File, applied.Encode(b, m.Clock.Now()), 0o644)
+	}
 	return nil
 }
 

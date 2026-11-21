@@ -17,6 +17,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
+	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
@@ -113,6 +114,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkTime(env, m)...)
 	out = append(out, checkBGPAdmit(env, m)...)
 	out = append(out, checkSysctl(m)...)
+	out = append(out, checkApplied(env)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -177,6 +179,15 @@ func checkHook(root string, m *model.Model) []Finding {
 		return []Finding{{Check: "dns.hook", Level: Defect, Alert: "AL-DNSN-1", Text: fmt.Sprintf("lease names are on but %s is not an executable file (mode %v): chmod 0755 it or reinstall the dmzd package", paths.KeaHookBinary, st.Mode())}}
 	}
 	return []Finding{{Check: "dns.hook", Level: OK, Text: paths.KeaHookBinary + " is installed and executable"}}
+}
+
+// checkApplied is the R-CLI-61 warning: gateway.yml changed since the last confirmed apply (or was never applied). The doctor reads two files and never fails on them.
+func checkApplied(env Env) []Finding {
+	w := applied.Wording(applied.Check(env.ConfigPath, paths.RP(env.Root, applied.File)), false)
+	if w == "" {
+		return nil
+	}
+	return []Finding{{Check: "config.applied", Level: Warn, Text: w}}
 }
 
 // checkSysctl is the Q-CFG-4 row: dangerous sysctl keys in effect (the same rows as `dmzctl host check`; always a warning, never a defect).

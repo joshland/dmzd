@@ -81,6 +81,8 @@ package_dmzd-tools() {
   install -Dm755 dmzctl "$pkgdir/usr/bin/dmzctl"
   install -Dm755 dmz-mcp "$pkgdir/usr/bin/dmz-mcp"
   cd "$(_root)"
+  # the console message (R-CLI-60, R-CLI-61): sourced by login shells, prints on a local console only
+  install -Dm644 packaging/arch/dmz-motd.sh "$pkgdir/etc/profile.d/dmz-motd.sh"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
   install -Dm644 docs/MCP.md "$pkgdir/usr/share/doc/$pkgname/MCP.md"

@@ -11,8 +11,10 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
+	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -63,6 +65,9 @@ func newFixture(t *testing.T, cfgExtra string) fixture {
 	for name, pub := range map[string]string{"s2s-a": pubA, "s2s-b": pubB} {
 		f.write(t, "/etc/dmz/wg/"+name+"/private.key", "private-"+name, 0o600)
 		f.write(t, "/etc/dmz/wg/"+name+"/public.key", pub+"\n", 0o644)
+	}
+	if err := applied.Write(cfg, filepath.Join(root, applied.File), time.Now()); err != nil { // a healthy node has a confirmed apply on record (R-CLI-61)
+		t.Fatal(err)
 	}
 	return f
 }
@@ -541,5 +546,38 @@ func TestDiagnose_RAPI11_UnsetSecretIsWarned(t *testing.T) {
 	}
 	if got := find(); got != nil {
 		t.Errorf("a set secret is warned about: %+v", got)
+	}
+}
+
+// R-CLI-61: gateway.yml edited after the last confirmed apply is a doctor warning; a touch is not; no record says never applied.
+func TestDiagnose_RCLI61_ConfigChangedSinceApply(t *testing.T) {
+	f := newFixture(t, tunnels)
+	env := Env{Root: f.root, ConfigPath: f.cfg, PeerKeys: peerSame(), PeerZones: zonesOfFile(t, f.cfg)}
+	for _, x := range Diagnose(env) {
+		if x.Check == "config.applied" {
+			t.Fatalf("a freshly applied config warned: %+v", x)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	_ = os.Chtimes(f.cfg, old, old)
+	if err := applied.Write(f.cfg, filepath.Join(f.root, applied.File), old.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	_ = os.Chtimes(f.cfg, now, now) // touch only
+	for _, x := range Diagnose(env) {
+		if x.Check == "config.applied" {
+			t.Fatalf("a touch warned: %+v", x)
+		}
+	}
+	b, _ := os.ReadFile(f.cfg)
+	_ = os.WriteFile(f.cfg, append(b, []byte("\n# edited\n")...), 0o644)
+	got := find(t, Diagnose(env), "config.applied")
+	if got.Level != Warn || !strings.Contains(got.Text, "dmzctl apply --check") {
+		t.Errorf("edit not warned: %+v", got)
+	}
+	f.remove(t, applied.File)
+	if got := find(t, Diagnose(env), "config.applied"); got.Level != Warn || !strings.Contains(got.Text, "never applied") {
+		t.Errorf("never applied not said: %+v", got)
 	}
 }

@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package helpcmd is `dmzctl help [TOPIC]` (R-CLI-59) and `dmzctl motd` (R-CLI-60, R-CLI-61). The topic texts are embedded in the binary, so they work on a
+// box with no docs. A test walks the command tree and fails when a command named in a topic or the MOTD is not real.
+package helpcmd
+
+import (
+	"embed"
+	"encoding/json"
+	"os"
+	"sort"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+)
+
+//go:embed topics/*.txt
+var topicFS embed.FS
+
+// WebbsModeFile is written by dmzd-webbs while webbs mode is on: {"webbs_code":"..","pairing_code":"..","pairing":true|false}.
+const WebbsModeFile = "/run/dmz/webbs-mode"
+
+var topicList = []struct{ Name, Help string }{
+	{"bootstrap", "bring a new box under dmzd (host check, takeover, confirm, rollback)"},
+	{"dr", "backup, restore and rollback"},
+	{"emergency", "the emergency listener, for a box with no management path"},
+}
+
+func init() {
+	cli.Register(&cli.Spec{
+		Name: "help", Help: "help topics: bootstrap, dr, emergency",
+		Desc: "With no topic, lists the topics. The texts are part of the binary (R-CLI-59).",
+		Args: []*cli.Arg{{Name: "topic", N: cli.Optional, Help: "bootstrap, dr or emergency"}},
+		Run:  runHelp,
+	})
+	cli.Register(&cli.Spec{
+		Name: "motd", Help: "the console login message (R-CLI-60)",
+		Desc: "Prints the short message shown at a console login: how to bootstrap, how to open an emergency listener, the webbs and pairing codes while webbs mode is on, and a warning when gateway.yml changed since the last confirmed apply (R-CLI-61).",
+		Run:  runMotd,
+	})
+}
+
+// Topic returns the text of a help topic.
+func Topic(name string) (string, bool) {
+	b, err := topicFS.ReadFile("topics/" + name + ".txt")
+	return string(b), err == nil
+}
+
+// Topics are the embedded texts, by name.
+func Topics() map[string]string {
+	out := map[string]string{}
+	for _, t := range topicList {
+		if s, ok := Topic(t.Name); ok {
+			out[t.Name] = s
+		}
+	}
+	return out
+}
+
+func runHelp(c *cli.Ctx, a *cli.Args) int {
+	name := a.Str("topic")
+	if name == "" {
+		c.Println("dmzctl help TOPIC. Topics:")
+		for _, t := range topicList {
+			c.Printf("  %-10s %s\n", t.Name, t.Help)
+		}
+		c.Println("dmzctl -h lists every command.")
+		return 0
+	}
+	s, ok := Topic(name)
+	if !ok {
+		var names []string
+		for _, t := range topicList {
+			names = append(names, t.Name)
+		}
+		sort.Strings(names)
+		return c.Failf("no help topic %q (topics: %s)", name, strings.Join(names, ", "))
+	}
+	c.Printf("%s", s)
+	return 0
+}
+
+type webbsMode struct {
+	Webbs   string `json:"webbs_code"`
+	Pairing string `json:"pairing_code"`
+	Active  bool   `json:"pairing"`
+}
+
+// Motd renders the message. configured is whether a gateway.yml exists; wm is nil when webbs mode is off; warn is the R-CLI-61 text ("" for none).
+func Motd(configured bool, wm *webbsMode, warn string) string {
+	var b strings.Builder
+	b.WriteString("dmzd gateway console\n")
+	if !configured {
+		b.WriteString("  Not configured. Bootstrap:  dmzctl host takeover  (dmzctl help bootstrap)\n")
+	}
+	b.WriteString("  Emergency listener:         dmzctl emergency listen-on (dmzctl help emergency)\n")
+	b.WriteString("  Backup, restore, rollback:  dmzctl help dr\n")
+	b.WriteString("  All help topics:            dmzctl help\n")
+	if wm != nil && wm.Webbs != "" {
+		b.WriteString("  webbs code:    " + wm.Webbs + "\n")
+		if wm.Active && wm.Pairing != "" {
+			b.WriteString("  pairing code:  " + wm.Pairing + "\n")
+		}
+	}
+	if warn != "" {
+		head, cmds, split := strings.Cut(warn, ": run ")
+		if !split { // keep the commands whole on their own line
+			head, cmds = warn, ""
+		}
+		b.WriteString(wrap("WARNING: "+head, 78, "  ", "    "))
+		if cmds != "" {
+			b.WriteString("  run " + cmds + "\n")
+		}
+	}
+	return b.String()
+}
+
+func wrap(s string, width int, first, next string) string {
+	var b strings.Builder
+	line := first
+	for _, w := range strings.Fields(s) {
+		if len(line)+len(w)+1 > width && strings.TrimSpace(line) != "" {
+			b.WriteString(strings.TrimRight(line, " ") + "\n")
+			line = next
+		}
+		if strings.TrimSpace(line) != "" {
+			line += " "
+		}
+		line += w
+	}
+	b.WriteString(line + "\n")
+	return b.String()
+}
+
+func readWebbs(path string) *webbsMode {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var m webbsMode
+	if json.Unmarshal(raw, &m) != nil {
+		return nil
+	}
+	return &m
+}
+
+func runMotd(c *cli.Ctx, a *cli.Args) int {
+	cfg := c.RP(paths.Config)
+	_, err := os.Stat(cfg)
+	st := applied.Check(cfg, c.RP(applied.File))
+	c.Printf("%s", Motd(err == nil, readWebbs(c.RP(WebbsModeFile)), applied.Wording(st, false)))
+	return 0 // a login never fails (R-CLI-61)
+}

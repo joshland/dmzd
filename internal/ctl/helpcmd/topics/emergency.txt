@@ -1,0 +1,23 @@
+EMERGENCY: reaching a box that has no usable management path
+
+The emergency listener (planned, R-CLI-58) opens one temporary, narrow door.
+Run it as root on the console:
+
+  dmzctl emergency listen-on --iface IF --address ADDR --from CIDR [--for DURATION]
+  dmzctl emergency status
+  dmzctl emergency off
+
+It adds ADDR to IF only if IF does not have it, admits only --from to the
+listener's port, starts the TLS listener on ADDR and prints a one-time token
+(scope apply) on the console only. Everything is reverted when the time ends or
+on off, also after a restart. A wildcard, a name, 0.0.0.0/0 and ::/0 are
+refused. A WAN-side interface needs --from. The duration has a default and a
+hard maximum. While a listener is open, dmzctl doctor reports it as critical.
+
+With the token, send a configuration to the listener (the Terraform provider or
+the API), then dmzctl emergency off.
+
+Without a listener, the console is the way in: dmzctl host rollback undoes a
+waiting takeover, dmzctl doctor says what is wrong.
+
+See also: dmzctl help bootstrap, dmzctl help dr.

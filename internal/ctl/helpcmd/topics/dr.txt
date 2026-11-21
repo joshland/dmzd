@@ -1,0 +1,27 @@
+DR: backup, restore and rollback
+
+Rollback exists today; restore points are planned (R-CLI-55, R-CLI-56).
+
+Rollback (built):
+  An apply waits for dmzctl confirm; if the window passes, dmzd puts the
+  previous configuration back by itself.
+     dmzctl confirm            keep the apply that waits
+  A takeover of the network waits for its own confirm:
+     dmzctl host confirm       keep it
+     dmzctl host rollback      undo it now (the saved addresses and routes
+                               come back as well)
+
+Backup and restore (planned, not built yet):
+  dmzd will take a restore point before an install, an apply, a takeover and
+  an upgrade, and at every confirm. A point holds gateway.yml, the dmz state
+  and the network files the takeover replaces. Secret files are not copied.
+     dmzctl backup create|list|show|prune
+     dmzctl restore POINT
+     dmzctl restore --last-good
+  A restore shows what changes, applies the point under the rollback window,
+  and tells you which secrets to supply again (dmzctl secret check).
+  On a box that Terraform manages, restore is refused: the Terraform state is
+  the recovery there (dmzctl unmanage releases the box; planned, R-CLI-57).
+
+Check the box first:   dmzctl doctor
+See also: dmzctl help bootstrap, dmzctl help emergency.

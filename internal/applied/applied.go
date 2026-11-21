@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package applied records the last confirmed apply and tells whether gateway.yml changed since (R-CLI-61). Two small files are read and one is written;
+// nothing here ever fails an apply or a login.
+package applied
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// File is the record, below /var/lib/dmz.
+const File = "/var/lib/dmz/applied.json"
+
+// Record is the content of File.
+type Record struct {
+	Time   string `json:"time"`
+	SHA256 string `json:"sha256"`
+}
+
+// Encode is the record of the document b applied at now.
+func Encode(b []byte, now time.Time) []byte {
+	j, _ := json.Marshal(Record{Time: now.UTC().Format(time.RFC3339), SHA256: hashOf(b)})
+	return append(j, '\n')
+}
+
+func hashOf(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
+
+// Write records the confirmed apply of the document at configPath into recordPath (R-CLI-61). Errors are returned for the caller to ignore.
+func Write(configPath, recordPath string, now time.Time) error {
+	b, err := os.ReadFile(configPath)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(recordPath), 0o755); err != nil {
+		return err
+	}
+	tmp := recordPath + ".tmp"
+	if err := os.WriteFile(tmp, Encode(b, now), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, recordPath)
+}
+
+// State is the result of Check.
+type State struct {
+	NoConfig bool      // there is no gateway.yml: nothing to warn about
+	Never    bool      // no readable record of a confirmed apply
+	Drifted  bool      // the file is newer than the apply and its content differs
+	Changed  time.Time // modification time of gateway.yml
+	Applied  time.Time // time of the last confirmed apply (zero when Never)
+}
+
+// Check compares gateway.yml with the record: the modification time is the first test, the hash removes the false alarm of a touch (R-CLI-61).
+func Check(configPath, recordPath string) State {
+	st, err := os.Stat(configPath)
+	if err != nil {
+		return State{NoConfig: true}
+	}
+	s := State{Changed: st.ModTime()}
+	var r Record
+	raw, err := os.ReadFile(recordPath)
+	if err == nil {
+		err = json.Unmarshal(raw, &r)
+	}
+	at, terr := time.Parse(time.RFC3339, r.Time)
+	if err != nil || terr != nil || r.SHA256 == "" {
+		s.Never = true
+		return s
+	}
+	s.Applied = at
+	if !st.ModTime().After(at) {
+		return s
+	}
+	b, err := os.ReadFile(configPath)
+	if err != nil {
+		return s
+	}
+	s.Drifted = hashOf(b) != r.SHA256
+	return s
+}
+
+// Wording is the warning text for a State; "" when there is nothing to say.
+func Wording(s State, managed bool) string {
+	switch {
+	case s.NoConfig:
+		return ""
+	case s.Never:
+		return "gateway.yml exists but no apply has been confirmed yet (the configuration was never applied): run dmzctl validate, then dmzctl apply --check, then dmzctl apply"
+	case s.Drifted:
+		return driftWording(managed, s)
+	}
+	return ""
+}
+
+// driftWording is the text of the drift warning. managed is the Terraform-managed case (a later requirement); its own wording is added there (the default text is used until then).
+// dmzctl has no `diff` command yet, so the first step is dmzctl validate.
+func driftWording(managed bool, s State) string {
+	_ = managed
+	return fmt.Sprintf("gateway.yml changed %s, after the last confirmed apply (%s): run dmzctl validate, then dmzctl apply --check, then dmzctl apply",
+		s.Changed.UTC().Format("2006-01-02 15:04 UTC"), s.Applied.UTC().Format("2006-01-02 15:04 UTC"))
+}
