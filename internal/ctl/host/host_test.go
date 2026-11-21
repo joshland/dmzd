@@ -96,7 +96,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	root := t.TempDir()
-	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}, vars: map[string]string{"DMZ_ROOT": root, "SSH_CONNECTION": "10.0.0.9 5555 203.0.113.2 22"}}
+	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}, vars: map[string]string{"DMZ_ROOT": root, InlineEnv: "1", "SSH_CONNECTION": "10.0.0.9 5555 203.0.113.2 22"}}
 	e.run.On(`^ip -j addr show`, apply.Result{Stdout: twoNics})
 	e.run.On(`^ip -j route show default`, apply.Result{Stdout: routeStatic})
 	e.run.On(`^hostname$`, apply.Result{Stdout: "fw\n"})

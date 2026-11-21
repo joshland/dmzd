@@ -19,6 +19,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
@@ -146,6 +147,9 @@ func (n *node) ctx(stdin string) *cli.Ctx {
 	return &cli.Ctx{Prog: "dmzctl", Stdout: &n.out, Stderr: &n.err, Stdin: strings.NewReader(stdin), Env: func(k string) string {
 		if k == "DMZ_ROOT" {
 			return n.root
+		}
+		if k == host.InlineEnv {
+			return "1" // R-CLI-54: the unit is not started in a test
 		}
 		return ""
 	}, Runner: n.run, Now: func() time.Time { return n.now }, Ctx: context.Background()}

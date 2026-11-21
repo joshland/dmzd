@@ -110,6 +110,8 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 
 - Stopped half-way, for any reason: fix the cause (the message says what) and run the same command again. Steps already done say `ok`.
 - A takeover that was not confirmed rolls back by itself (`dmz-takeover-rollback`); run bootstrap again to take over again.
+- The takeover runs as a systemd unit (`dmz-takeover-run`), so a dropped ssh session does not stop it (R-CLI-54). Over ssh it warns that the connection will be lost and goes on. Reconnect on the new address and read the result with `dmzctl host status` (or `dmzctl bootstrap --status`): state (running, done, failed, rolled-back), the new addresses, the confirm deadline and the log in `/var/log/dmz/`. Then `dmzctl host confirm`.
+- Before Terraform: `dmzctl host check --tf-ready [--from CIDR]` lists what is missing (R-CLI-62).
 - Two runs at once: the second is refused (`/run/dmz/bootstrap.lock`; the lock disappears with the process).
 - A replaced file is in `/var/lib/dmz/backup/` (directory 0700, copies 0600) as `<dir>-<file>.<UTC time>`.
 - A token expired or spent: on the primary `dmzctl bootstrap --new-token`.

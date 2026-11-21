@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package host
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+)
+
+// R-CLI-54: the takeover runs as a transient systemd unit, so a dropped ssh session does not stop it, and leaves a status file and a log.
+const (
+	RunUnit    = "dmz-takeover-run"
+	StatusFile = "/var/lib/dmz/takeover-status.json"
+	LogDir     = "/var/log/dmz"
+	// InlineEnv set to anything makes the takeover run in the calling process (tests, a harness that has no systemd-run); the transient unit itself
+	// runs `host takeover --internal-run`, which is the same code.
+	InlineEnv = "DMZ_TAKEOVER_INLINE"
+)
+
+// Takeover states of the status file.
+const (
+	StRunning    = "running"
+	StDone       = "done"
+	StFailed     = "failed"
+	StRolledBack = "rolled-back"
+)
+
+// Status is /var/lib/dmz/takeover-status.json (R-CLI-54). Gap: a dead-man timer that fires after a "done" does not rewrite it; `host status` also says
+// whether the timer still runs.
+type Status struct {
+	State           string   `json:"state"`
+	Started         string   `json:"started"`
+	Finished        string   `json:"finished,omitempty"`
+	Addresses       []string `json:"addresses"`
+	ConfirmDeadline string   `json:"confirm_deadline,omitempty"`
+	Log             string   `json:"log"`
+}
+
+// Test seams: how long the foreground command waits for the unit, how often it looks, and the path of dmzctl itself.
+var (
+	waitMax   = 15 * time.Minute
+	pollEvery = time.Second
+	selfPath  = func() string {
+		if p, err := os.Executable(); err == nil {
+			return p
+		}
+		return "dmzctl"
+	}
+)
+
+func readStatus(c *cli.Ctx) (*Status, error) {
+	b, err := os.ReadFile(c.RP(StatusFile))
+	if err != nil {
+		return nil, err
+	}
+	var s Status
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, fmt.Errorf("%s is corrupt: %w", StatusFile, err)
+	}
+	return &s, nil
+}
+
+func writeStatus(c *cli.Ctx, s *Status) error {
+	p := c.RP(StatusFile)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(s, "", "  ")
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// ConfigAddresses are the addresses the config gives this box (what the takeover changes).
+func ConfigAddresses(m *model.Model) []string {
+	var out []string
+	add := func(i *model.Iface) {
+		if i != nil {
+			out = append(out, i.String())
+		}
+	}
+	if m == nil {
+		return out
+	}
+	add(m.Wan.Addr)
+	for _, s := range m.Wan.Secondary {
+		add(&s)
+	}
+	for _, l := range m.Lans {
+		add(l.Addr)
+		for _, s := range l.Secondary {
+			add(&s)
+		}
+	}
+	if m.Ha != nil {
+		add(m.Ha.VipWan)
+		add(&m.Ha.VipLan)
+	}
+	return out
+}
+
+func sshWarning(c *cli.Ctx) string {
+	if c.Env("SSH_CONNECTION") == "" {
+		return ""
+	}
+	return "WARNING: you are connected over ssh. The takeover changes the box's addresses and this connection will be lost.\n" +
+		"It keeps running without you (a systemd unit). Unless `dmzctl host confirm` comes from a working session, the box returns to its previous\n" +
+		"state when the window ends. Reconnect on the new address and read the result with:  dmzctl host status\n"
+}
+
+// detach starts the takeover as the transient unit and waits for it (R-CLI-54). It returns what the command returns.
+func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) int {
+	if unit(c, "is-active", RunUnit+".service") == "active" {
+		return c.Failf("a takeover is already running (dmzctl host status)")
+	}
+	now := c.Now()
+	log := c.RP(LogDir + "/takeover-" + now.Format("20060102-150405") + ".log")
+	if err := os.MkdirAll(filepath.Dir(log), 0o755); err != nil {
+		return c.Fail(err)
+	}
+	st := &Status{State: StRunning, Started: now.Format(time.RFC3339), Addresses: ConfigAddresses(m), Log: log,
+		ConfirmDeadline: now.Add(time.Duration(window) * time.Minute).Format(time.RFC3339)}
+	if err := writeStatus(c, st); err != nil {
+		return c.Fail(err)
+	}
+	if w := sshWarning(c); w != "" {
+		fmt.Fprint(c.Stderr, w)
+	}
+	argv := []string{"systemd-run", "--unit=" + RunUnit, "--collect", "--property=StandardOutput=append:" + log, "--property=StandardError=append:" + log,
+		selfPath(), "-c", path, "host", "takeover", "--internal-run", "--window", fmt.Sprint(window)}
+	if a.Bool("rename") {
+		argv = append(argv, "--rename-links")
+	}
+	if r := c.ExecRaw(15*time.Second, applyCmd(argv...)); r.Err != nil {
+		st.State, st.Finished = StFailed, c.Now().Format(time.RFC3339)
+		_ = writeStatus(c, st)
+		return c.Failf("cannot start the takeover unit, nothing was changed: %v", r.Err)
+	}
+	deadline := time.Now().Add(waitMax)
+	for {
+		cur, err := readStatus(c)
+		if err == nil && cur.State != StRunning {
+			return finish(c, cur)
+		}
+		if err == nil && unit(c, "is-active", RunUnit+".service") != "active" {
+			cur.State, cur.Finished = StFailed, c.Now().Format(time.RFC3339)
+			_ = writeStatus(c, cur)
+			fmt.Fprintf(c.Stderr, "the takeover unit ended without a result; log: %s\n", cur.Log)
+			return 1
+		}
+		if time.Now().After(deadline) {
+			fmt.Fprintf(c.Stderr, "the takeover is still running; it does not depend on this session. dmzctl host status\n")
+			return 1
+		}
+		time.Sleep(pollEvery)
+	}
+}
+
+// finish prints the unit's log as the in-process takeover would have, and returns 0 only for done.
+func finish(c *cli.Ctx, s *Status) int {
+	b, _ := os.ReadFile(s.Log)
+	if s.State == StDone {
+		c.Printf("%s", b)
+		return 0
+	}
+	fmt.Fprintf(c.Stderr, "%s", b)
+	return 1
+}
+
+// PrintStatus is `dmzctl host status` and `dmzctl bootstrap --status` (R-CLI-54).
+func PrintStatus(c *cli.Ctx) int {
+	s, err := readStatus(c)
+	if err != nil {
+		c.Println("no takeover has run on this box (no " + StatusFile + ")")
+		return 0
+	}
+	_, pending := Managed(c)
+	t := [][]string{{"state", s.State}, {"started", s.Started}}
+	if s.Finished != "" {
+		t = append(t, []string{"finished", s.Finished})
+	}
+	t = append(t, []string{"addresses", strings.Join(s.Addresses, ", ")}, []string{"confirm by", s.ConfirmDeadline}, []string{"log", s.Log})
+	c.Printf("%s", cli.Table(append([][]string{{"TAKEOVER", ""}}, t...)))
+	if pending {
+		c.Println("\nwaiting for `dmzctl host confirm`: the dead-man timer is running")
+	}
+	return 0
+}
+
+func runStatus(c *cli.Ctx, _ *cli.Args) int { return PrintStatus(c) }
