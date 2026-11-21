@@ -1,6 +1,6 @@
 # Difference report: the fresh spec against docs/spec
 
-Compares [SPEC.md](SPEC.md) (ids `FS-…`, written without reading the repository) with the project's spec in [../spec/](../spec/) and [../contracts/](../contracts/) (ids `R-…`), as of the working tree on 2026-11-10.
+Compares [SPEC.md](SPEC.md) (ids `FS-…`, written without reading the repository) with the project's spec in [../spec/](../../spec/) and [../contracts/](../../contracts/) (ids `R-…`), as of the working tree on 2026-11-10.
 The advice that follows from it is in [PRACTICAL-ADVICE.md](PRACTICAL-ADVICE.md).
 
 ## How this was made, and its limits

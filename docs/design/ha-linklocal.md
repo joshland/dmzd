@@ -1,7 +1,7 @@
 # Shared-ha over IPv6 link-local: provisional implementation plan
 
 Status: provisional (2026-11-03). Decisions: [Q-HA-9](../decision/Q-HA-9.md) (the mode and its layers), [Q-CFG-4](../decision/Q-CFG-4.md) (sysctl in the schema),
-[Q-HA-10](../decision/Q-HA-10.md) (the pairing step, open). Later: [future-dmzd-keepalive](future-dmzd-keepalive.md). Where a step departs from the formula's contract,
+[Q-HA-10](../decision/Q-HA-10.md) (the pairing step, open). Later: [future-dmzd-keepalive](../old-docs/design/future-dmzd-keepalive.md). Where a step departs from the formula's contract,
 the DEVIATIONS row goes in the same commit. The mode is opt-in and off for v1 and for every reference example, so no golden changes.
 
 ## Steps (each is one or a few commits; the first three need no pairing decision)

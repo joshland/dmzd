@@ -92,7 +92,7 @@ Results are recorded in the commit message or the bug report that follows the ru
 | 4 | phase E: normal reboot 37 PASS (run 205); broken-ruleset reboot (run 206) passed its recovery checks but did not exercise the hold: see docs/REMEDIATION_PLAN.md S-6 |
 | 5-6 | not re-run on the current build |
 | 7 | not re-run on the current build (needs both groups free) |
-| 8 | 120 min soaks passed: runs 208 (rig-1 vip) and 209 (rig-sa shared); reports in docs/soak/ |
+| 8 | 120 min soaks passed: runs 208 (rig-1 vip) and 209 (rig-sa shared); reports in docs/old-docs/soak/ |
 
 Pending rig work: the S-6 hold scenario, the single-node lane (clic) with its own suite, phase V for the other rig profiles (docs/REMEDIATION_PLAN.md, state of play).
 

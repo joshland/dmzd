@@ -1,6 +1,6 @@
 # Remediation plan (review of 2026-11-09)
 
-The triage of [review/RECOMMENDATIONS-2026-11-09.md](review/RECOMMENDATIONS-2026-11-09.md) into work: what is fixed now, what needs an owner decision first,
+The triage of [review/RECOMMENDATIONS-2026-11-09.md](old-docs/review/RECOMMENDATIONS-2026-11-09.md) into work: what is fixed now, what needs an owner decision first,
 what is scheduled as a feature, and what is not done. Item ids (S-n security, F-n features, A-n design) are the review's. This plan does not override
 [PLAN.md](PLAN.md); accepted items move into PLAN.md as tasks when they start.
 
@@ -276,7 +276,7 @@ Done and committed (versions 1.33.1 to 1.33.6): S-2 (admin scope R-SEC-39, peer 
 S-6 (hold: `hold_ssh` default `lan`, per-source meters), S-8 (R-DNSN-12), S-4 (pairing protocol 2). Decisions made this round: Q-SEC-2 A, Q-SEC-3 A, Q-FW-11 C, Q-CFG-7 A, Q-HA-20 A, Q-DNS-8 A.
 
 Rig evidence: Phase 0 proved (runs 194, 197). Run 199/200 and 205/206 read; the N3/N4 DNS checks were changed to the first-holder rule (a926a8b). Soaks of 120 minutes, all green: run 208 (rig-1, vip,
-8 failovers) and 209 (rig-sa, shared): reports in `docs/soak/`. Finding: conntrackd RSS grows 5 to 18-26 MB with the synced table and uses 4-5 % of a CPU; the soak sampler reads no dmzd process (the
+8 failovers) and 209 (rig-sa, shared): reports in `docs/old-docs/soak/`. Finding: conntrackd RSS grows 5 to 18-26 MB with the synced table and uses 4-5 % of a CPU; the soak sampler reads no dmzd process (the
 `dmzd` columns are empty), to fix.
 
 Open, in order of cheapness:
@@ -291,7 +291,7 @@ Open, in order of cheapness:
 7. Owner items: the `golden_errors` case for YAML aliases (R-CFG-48); the `dns` config key and schema entry for an admin-extendable name denylist (S-8); drop `overlay` from `reference/gateway.schema.json` (Q-HA-14).
 8. Not a product bug (owner, 2026-11-11): the sa-a and sa-isp boots with no kernel modules (`cannot create wan0`, no conntrack table) were a system-update problem (a kernel package
    upgraded under a running or half-updated node), so no bug report. The one soft lockup on sa-a (`napi/s2s-rig2-0`, WireGuard mesh, probably the perf run 191) is unexplained and not pursued. The
-   stage-6 correction in docs/STATUS-2026-11-10.md is left as it is: nobody has evidence either way.
+   stage-6 correction in docs/old-docs/STATUS-2026-11-10.md is left as it is: nobody has evidence either way.
 
 ## Status block, 2026-11-13 evening (build 89bb12a, 1.35.4; details in [summaries/2026-11-13-1940.md](summaries/2026-11-13-1940.md))
 

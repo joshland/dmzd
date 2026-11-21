@@ -38,7 +38,7 @@ VIP-HA and shared-WAN HA (review item A-2)? Q-HA-14 (overlay failure) and Q-HA-1
   - It publishes one verdict. keepalived follows it (`track_file`/priority), and so do Kea (maintenance and partner-down commands), conntrackd and BIRD.
   - One published state and a socket API replace the flag files.
   - Q-CORE-4's "dmzd absorbs the guard" is reversed for the guard alone.
-  - This is the path to docs/design/future-dmzd-keepalive.md.
+  - This is the path to docs/old-docs/design/future-dmzd-keepalive.md.
   - Cost: 2–3 weeks, rig in both modes.
 - B. **Keep the split.** Build Q-HA-14 and Q-HA-16 in each component (keepalived scripts, the guard, Kea settings). Smaller steps; the views can still
   disagree.

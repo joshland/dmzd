@@ -17,7 +17,7 @@ superseded_by:
 
 An `apply`-scope caller (a Terraform token, an MCP session with `allow_apply`, an ssh key with scope `apply`) can make dmzd read any root-owned
 one-line secret and send it off the box. Is `apply` meant to be weaker than root, so that this is a defect to close, or is apply equal to root by design?
-The answer sets how far the fix goes (review item S-2, docs/review/RECOMMENDATIONS-2026-11-09.md).
+The answer sets how far the fix goes (review item S-2, docs/old-docs/review/RECOMMENDATIONS-2026-11-09.md).
 
 ## Context
 

@@ -2,8 +2,8 @@
 
 Status: a direction, not a plan and not built. Nothing here is a requirement yet: no `R-` id covers IPsec, and the formula has none. Before any code, raise the decision
 records listed under "Decisions to raise" (CLAUDE.md, Questions for the owner); the result differs from the frozen formula, so it also gets rows in
-[../DEVIATIONS.md](../DEVIATIONS.md). Related: spec 08 (VPN, R-VPN-8 and R-VPN-10 for the namespaces), Q-FW-4 (`vpn explain`), Q-HA-9 and the overlay (WireGuard
-inside dmzd), [future-dmzd-keepalive.md](future-dmzd-keepalive.md) (HA engine), [../OBSERVABILITY.md](../OBSERVABILITY.md).
+[../DEVIATIONS.md](../../DEVIATIONS.md). Related: spec 08 (VPN, R-VPN-8 and R-VPN-10 for the namespaces), Q-FW-4 (`vpn explain`), Q-HA-9 and the overlay (WireGuard
+inside dmzd), [future-dmzd-keepalive.md](future-dmzd-keepalive.md) (HA engine), [../OBSERVABILITY.md](../../OBSERVABILITY.md).
 
 dmzd's VPN is WireGuard only today. This page records the discussion of 2026-11-04/05 about adding IPsec, and a prospective test plan.
 
@@ -82,7 +82,7 @@ The schema is the same for both, so model 2 can be added later without a config 
   sibling unit does.
 - `vpn explain` and the nft rules treat `xfrm-<name>` like the WireGuard interface, with the same R-VPN-8 isolation.
 - Secrets at mode 0600 in `/etc/dmz/ipsec/`, substituted at install time (the pattern of the VRRP secret), never in rendered text that is world-readable.
-- Status and metrics read the SAs over VICI. Metrics for namespaced tunnels are already a known gap ([../OBSERVABILITY.md](../OBSERVABILITY.md)); this widens it, so close the
+- Status and metrics read the SAs over VICI. Metrics for namespaced tunnels are already a known gap ([../OBSERVABILITY.md](../../OBSERVABILITY.md)); this widens it, so close the
   gap for WireGuard in the same step.
 - An alert for a tunnel that is down (docs/spec/alerts.md).
 
@@ -117,12 +117,12 @@ Each becomes a record in `docs/decision/` (next free `Q-VPN-n`, with a row in `d
 2. strongSwan only, or Libreswan as well.
 3. Namespace model: shared charon (1) or one per namespace (2).
 4. IPsec in HA for the first version: none (recommended), or active/passive.
-5. Where certificates come from (the operator's, or a dmzd-managed CA) and how a PSK is stored and rotated (see [../KEY-ROTATION.md](../KEY-ROTATION.md)).
+5. Where certificates come from (the operator's, or a dmzd-managed CA) and how a PSK is stored and rotated (see [../KEY-ROTATION.md](../../KEY-ROTATION.md)).
 6. The proposal allow list and the policy for weak suites.
 
 ## Prospective testing plan
 
-None of this exists yet. It follows the tiers of [../TESTING.md](../TESTING.md); rig runs always need the owner's go first (CLAUDE.md, RIG-ACCESS.md).
+None of this exists yet. It follows the tiers of [../TESTING.md](../../TESTING.md); rig runs always need the owner's go first (CLAUDE.md, RIG-ACCESS.md).
 
 **Tier 1: unit and golden (no root, runs in `make check`)**
 - Validator: table-driven cases per field (bad peer address, overlapping `local_networks` and `peer_networks`, an unknown proposal, a weak suite without an override, a PSK
@@ -147,8 +147,8 @@ None of this exists yet. It follows the tiers of [../TESTING.md](../TESTING.md);
 - VIP-HA (once HA exists): kill the master; the standby re-negotiates; a continuous ping shows a bounded gap (state the target in the decision record); the status shows the new
   holder; the failed node rejoining does not break the tunnel.
 - Rekey under load: a long transfer across a child-SA rekey and an IKE-SA reauth loses nothing.
-- Key and PSK rotation: [../KEY-ROTATION.md](../KEY-ROTATION.md) steps for IPsec; the old secret is deleted on success.
-- Performance: throughput and CPU with AES-GCM and the kernel's crypto, compared with WireGuard on the same rig (the perf phases of [../PERFORMANCE_TEST.md](../PERFORMANCE_TEST.md)), as a
+- Key and PSK rotation: [../KEY-ROTATION.md](../../KEY-ROTATION.md) steps for IPsec; the old secret is deleted on success.
+- Performance: throughput and CPU with AES-GCM and the kernel's crypto, compared with WireGuard on the same rig (the perf phases of [../PERFORMANCE_TEST.md](../../PERFORMANCE_TEST.md)), as a
   baseline and not a gate at first.
 
 **Security checks**

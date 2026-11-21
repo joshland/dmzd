@@ -36,7 +36,7 @@ stay native": the lease and the heartbeat must see each physical path separately
    ordinary global-scope addresses on the overlay interface. This is the "inner" side; the LL stays "outer".
 
 VRRP stays native and keeps keepalived (see Decision): its advert transport has to match the VIP family, and our VIPs are v4, so it keeps a v4 transport on the HA link
-(a configured address or an IPv4 link-local 169.254/16 chosen by dmzd) until dmzd-keepalive replaces it ([future-dmzd-keepalive](../design/future-dmzd-keepalive.md)).
+(a configured address or an IPv4 link-local 169.254/16 chosen by dmzd) until dmzd-keepalive replaces it ([future-dmzd-keepalive](../old-docs/design/future-dmzd-keepalive.md)).
 
 ## Spike (2026-11-03, rootless user and network namespaces, a veth pair)
 
@@ -69,7 +69,7 @@ Meaning for the spec and the code:
 - An opt-in, per-pair mode, off for every v1 document and every reference example (so no golden changes); the admin can disable it explicitly. It is a deviation: the
   row goes in docs/DEVIATIONS.md with the first change that builds it.
 - The HA link is a dedicated NIC or a VLAN, chosen in the config.
-- keepalived stays. The replacement is described in docs/design/future-dmzd-keepalive.md, not built.
+- keepalived stays. The replacement is described in docs/old-docs/design/future-dmzd-keepalive.md, not built.
 - Bootstrap needs an explicit approval (Q-HA-10). `dmzctl host check` (doctor) and bootstrap detect a machine-id that two nodes share (cloned images give the same
   stable-privacy LL and fail DAD), and refuse with the fix (`systemd-machine-id-setup`) or use an explicit EUI-64 LL.
 - The witness is not part of this (it is LAN-side and untested).
