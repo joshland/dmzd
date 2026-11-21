@@ -13,7 +13,7 @@ SPEC = (PKG / "rpm/dmzd.spec").read_text()
 RULES = (PKG / "debian/rules").read_text()
 CONTROL = (PKG / "debian/control.in").read_text()
 
-# the Terraform provider is for the administrator's workstation, packaged on Arch only
+# the Terraform provider and the dmzd-admin meta package (R-WEB-63) are for the administrator's workstation, packaged on Arch only
 PACKAGES = {"dmzd", "dmzd-tools", "dmzd-features", "dmzd-webbs"}
 UNITS = {"dmzd.service", "dmz-client-watch@.service"}
 DOCS = {"README.md", "INSTALL.md", "OBSERVABILITY.md"}
@@ -32,7 +32,7 @@ def arch_func(name):
 
 def arch_packages():
     m = re.search(r"^pkgname=\((.*?)\)", PKGBUILD, re.M)
-    return set(m.group(1).split()) - {"terraform-provider-dmz"}
+    return set(m.group(1).split()) - {"terraform-provider-dmz", "dmzd-admin"}
 
 
 def spec_section(name):
@@ -126,3 +126,14 @@ def test_webbs_is_built_after_the_wasm_and_a_failure_fails_the_build():
     assert RULES.index("$(MAKE) webbs-wasm") < RULES.index("for p in $(CMDS)")
     # no `|| true` / `|| :` swallowing the failure
     assert not re.search(r"webbs-wasm[^\n]*\|\|\s*(true|:)", SPEC + RULES)
+
+
+def test_RWEB63_dmzd_admin_is_a_daemonless_arch_meta_package():
+    """R-WEB-63: dmzd-admin owns no file, depends on dmzd-tools (dmzctl) and dmzd-webbs, and pulls in no daemon, unit or nftables/kernel package."""
+    f = arch_func("dmzd-admin")
+    assert "dmzd-tools" in f and "dmzd-webbs" in f
+    deps = re.search(r"^\s*depends=\((.*)\)", f, re.M).group(1)
+    for banned in ("nftables", "systemd", "keepalived", "conntrack", "dmzd=", "wireguard"):
+        assert banned not in deps
+    assert "install -D" not in f and "systemctl" not in f
+    assert "dmzd-admin" in PKGBUILD.split("pkgname=(")[1].split(")")[0]

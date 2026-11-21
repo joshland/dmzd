@@ -64,6 +64,8 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
       - name: build the dmzd-webbs Arch package as a build user (no hook, no provider)
         run: ONLY_PKG=dmzd-webbs packaging/ci/build-arch.sh dist/arch
+      - name: and the dmzd-admin meta package (R-WEB-63, dmzctl and dmzd-webbs by dependency, no daemon)
+        run: ONLY_PKG=dmzd-admin packaging/ci/build-arch.sh dist/arch
       - uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: pkg-arch

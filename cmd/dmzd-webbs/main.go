@@ -5,6 +5,7 @@
 //
 //	dmzd-webbs [--listen 127.0.0.1:8444] [--out DIR]   run as a regular user; prints a one-time code
 //	sudo dmzd-webbs install FILE [--replace]           install a validated draft as /etc/dmz/gateway.yml
+//	dmzd-webbs terraform [--dir DIR] FILE...           write a Terraform plan for one or two node files (R-WEB-62)
 //	dmzd-webbs log [-n N]                              the last N lines of the activity log in ~/.dmzd (R-WEB-41)
 package main
 
@@ -18,6 +19,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +29,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
+	"git.ashbyte.com/Firewallers/dmzd/internal/webbs/tfplan"
 )
 
 func main() {
@@ -37,6 +40,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "install" {
 		os.Exit(install(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "terraform" {
+		os.Exit(terraform(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "log" {
 		os.Exit(showLog(os.Args[2:]))
@@ -403,4 +409,71 @@ func reportSecrets() bool {
 		act.Event("takeover-held", "reason", "he-update-secret-missing")
 	}
 	return ok
+}
+
+var nodeNameBad = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// terraform writes the Terraform plan folder for one or two node files (R-WEB-62, Q-WEB-7): the folder is ~/.dmzd/terraform of the operating user
+// unless --dir says otherwise. It writes files only; it runs no terraform and handles no token or secret value.
+func terraform(args []string) int {
+	fs := flag.NewFlagSet("dmzd-webbs terraform", flag.ExitOnError)
+	dir := fs.String("dir", "", "folder to write the plan to (default ~/.dmzd/terraform of the operating user)")
+	_ = fs.Parse(args)
+	if fs.NArg() < 1 || fs.NArg() > 2 {
+		fmt.Fprintln(os.Stderr, "usage: dmzd-webbs terraform [--dir DIR] FILE [FILE]   (one node file, or two for a pair)")
+		return 2
+	}
+	home, herr := webbs.SystemHome()
+	if herr != nil {
+		fmt.Printf("no activity log: %v\n", herr)
+	} else if a, err := webbs.OpenActivity(home); err != nil {
+		fmt.Printf("no activity log: %v\n", err)
+	} else {
+		act = a
+	}
+	code := 0
+	act.Step(webbs.StepStarted, "")
+	defer func() { act.End(code) }()
+	target := *dir
+	if target == "" {
+		if herr != nil {
+			code = fail(fmt.Errorf("no folder to write to: %w; give --dir", herr))
+			return code
+		}
+		target = filepath.Join(home, tfplan.DefaultDirName)
+	}
+	if abs, err := filepath.Abs(target); err == nil {
+		target = abs
+	}
+	var nodes []tfplan.Node
+	for _, f := range fs.Args() {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			code = fail(err)
+			return code
+		}
+		if msgs := webbs.Validate(b); len(msgs) > 0 {
+			fmt.Fprintf(os.Stderr, "dmzd-webbs: %s does not validate:\n  %s\n", f, strings.Join(msgs, "\n  "))
+			code = 1
+			return code
+		}
+		name := strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
+		name = strings.Trim(nodeNameBad.ReplaceAllString(strings.ToLower(name), "-"), "-")
+		nodes = append(nodes, tfplan.Node{Name: name, Doc: b})
+	}
+	res, err := tfplan.Write(tfplan.Options{Dir: target, Nodes: nodes})
+	if err != nil {
+		code = fail(err)
+		return code
+	}
+	act.Event("terraform-plan-written", "path", res.Dir, "nodes", strconv.Itoa(len(res.Nodes)), "secrets", strconv.Itoa(len(res.Secrets)))
+	act.Step(webbs.StepTerraformWritten, res.Dir)
+	fmt.Printf("Terraform plan written to %s (%s)\n\nNext, on the node (see %s/README.md):\n  sudo dmzd token create terraform apply   # put the token in terraform.tfvars; webbs never sees it\n  cd %s && terraform init && terraform plan && terraform apply\n", res.Dir, strings.Join(res.Nodes, ", "), res.Dir, res.Dir)
+	if len(res.Secrets) > 0 {
+		fmt.Println("\nOpen secrets (named in secrets.tf; set the value yourself, never through webbs):")
+		for _, s := range res.Secrets {
+			fmt.Printf("  %s   (%s)\n    sudo dmzctl secret set %s\n", s.Key, s.Purpose, s.Path)
+		}
+	}
+	return 0
 }
