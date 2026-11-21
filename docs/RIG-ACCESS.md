@@ -54,6 +54,8 @@ fails, so all-success means zero failed checks. Use `--out` under a scratch dire
   (`tests/rig/SUITE`, `STAGE1`, `REBOOT`, ...) start runs. Prefer dispatch over pushing.
 - Node-side logs are in Loki as `{rig="dmz", host=...}`; see `credentials/` for the
   Grafana access file and ask before using it.
+- The Forgejo server (git.ashbyte.com) ships forgejo, postgresql, valkey and caddy logs with `tools/alloy-forgejo.sh` (own file `dmz-forge.alloy`, beside the rig's block; Alloy itself
+  is installed by `tools/alloy-add.sh --install-upstream`): `{host="git.ashbyte.com", service="forgejo"}` (or postgresql, valkey, caddy). Use it when the API is slow (the `actions/tasks` hang of 2026-11-20).
 - A run whose later jobs never start can hold the `rig` concurrency group; cancelling needs the
   dispatcher token and is the user's call.
 - To keep it cheap, hand dispatch/wait/fetch to a low-effort Haiku subagent with exact commands.
