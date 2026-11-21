@@ -41,7 +41,7 @@ func TestConvert_RMIG1_PairValidates(t *testing.T) {
 	}
 	for _, want := range []string{
 		"hostname: fw-a", "- name: ix0\n  kind: ethernet", "kind: vlan", "parent: ix0", "id: 10", // links
-		"  link: ix0_vlan10\n  mode: gateway\n  address: 203.0.113.2/29\n  gateway: 203.0.113.1", // the WAN: gateway looked up by name, no name with link
+		"  link: wan0\n  mode: gateway\n  address: 203.0.113.2/29\n  gateway: 203.0.113.1", // the WAN: gateway looked up by name, no name with link
 		"- 9.9.9.9", // IPv4 resolver only
 		"range: 10.20.0.100 - 10.20.0.199", "mac: aa:bb:cc:00:00:01",
 		"role: primary", "vrid: 11", "wan: 203.0.113.3/29", "lan: 10.20.0.1/24",
@@ -61,7 +61,7 @@ func TestConvert_ZonesFromDescriptionsAndSeveralLANs(t *testing.T) {
 	if len(res.Report.Errors) > 0 {
 		t.Fatalf("%v\n%s", res.Report.Errors, res.YAML)
 	}
-	for _, want := range []string{"name: lan0", "name: guest-net", "link: ix0_vlan20", "to_local:\n  - icmp\n  - ssh\n  - dns\n"} {
+	for _, want := range []string{"name: lan0", "name: guest-net", "link: guest-net", "to_local:\n  - icmp\n  - ssh\n  - dns\n"} {
 		if !strings.Contains(res.YAML, want) {
 			t.Errorf("lacks %q\n%s", want, res.YAML)
 		}

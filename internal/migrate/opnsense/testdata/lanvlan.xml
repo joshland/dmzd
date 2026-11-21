@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<opnsense>
+  <system><hostname>fw</hostname><domain>lab.example</domain><dnsserver>9.9.9.9</dnsserver></system>
+  <interfaces>
+    <wan><if>vtnet0</if><enable>1</enable><ipaddr>203.0.113.2</ipaddr><subnet>29</subnet><gateway>WAN_GW</gateway></wan>
+    <lan><if>vtnet1</if><descr>LAN</descr><enable>1</enable><ipaddr>10.20.0.1</ipaddr><subnet>24</subnet></lan>
+    <opt1><if>vlan01</if><descr>Kubernetes</descr><enable>1</enable><ipaddr>10.40.0.1</ipaddr><subnet>24</subnet></opt1>
+  </interfaces>
+  <vlans>
+    <vlan><if>vtnet1</if><tag>40</tag><vlanif>vlan01</vlanif></vlan>
+  </vlans>
+  <OPNsense>
+    <Gateways><gateway_item><name>WAN_GW</name><interface>wan</interface><gateway>203.0.113.1</gateway><defaultgw>1</defaultgw><ipprotocol>inet</ipprotocol></gateway_item></Gateways>
+  </OPNsense>
+</opnsense>

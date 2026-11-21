@@ -76,3 +76,27 @@ console.log(M.sameNet('10.20.0.2/24', nics).map(n=>n.name).join(',') + '|' + M.s
 		t.Errorf("sameNet = %q", got)
 	}
 }
+
+// R-MIG-13 (Q-MIG-4, option C): the names the admin types in step 2 follow the validator's interface name rule, in the page as in the converter.
+func TestNames_RMIG13_PageRule(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		skipOrFail(t, "node is not installed")
+	}
+	script := `
+const M = require('./assets/macs.js');
+console.log(JSON.stringify(M.nameProblems({a:'lan0', b:'uplink-1', c:''})));
+console.log(M.nameProblems({a:'Lan0'}).length, M.nameProblems({a:'0lan'}).length, M.nameProblems({a:'lan'}).length, M.nameProblems({a:'abcdefghijklmnop'}).length, M.nameProblems({a:'not a name'}).length);
+console.log(JSON.stringify(M.nameProblems({a:'dup', b:'dup'})));
+`
+	cmd := exec.Command(node, "-e", script)
+	cmd.Dir = "."
+	b, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, b)
+	}
+	got := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if got[0] != "[]" || got[1] != "1 1 1 1 1" || !strings.Contains(got[2], "more than one device") {
+		t.Errorf("got %q", got)
+	}
+}

@@ -47,6 +47,22 @@
     return out;
   }
 
+  // nameProblems says what is wrong with the interface names the admin typed (R-MIG-13): {dev: name} -> [text]. The rule is the validator's (internal/validate
+  // reIfname): a lower-case letter, then lower-case letters, digits, - or _, at most 15; no reserved word; no name twice.
+  var NAMERE = /^[a-z][a-z0-9_-]{0,14}$/;
+  var RESERVED = { lan: 1, wan: 1, local: 1, any: 1, self: 1, ha: 1, all: 1 };
+  function nameProblems(names) {
+    var out = [], seen = {};
+    Object.keys(names || {}).forEach(function (d) {
+      var n = names[d];
+      if (!n) { return; }
+      if (!NAMERE.test(n) || RESERVED[n]) { out.push('The name ' + n + ' for ' + d + ' is not a valid interface name (a lower-case letter, then letters, digits, - or _, at most 15, not a reserved word).'); }
+      else if (seen[n]) { out.push('The name ' + n + ' is given to more than one device.'); }
+      seen[n] = true;
+    });
+    return out;
+  }
+
   function ip4(s) {
     var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)/.exec(String(s || ''));
     if (!m) { return null; }
@@ -65,7 +81,7 @@
     });
   }
 
-  var api = { sameNet: sameNet, validMAC: validMAC, norm: norm, describe: describe, duplicates: duplicates, suggest: suggest, problems: problems };
+  var api = { sameNet: sameNet, validMAC: validMAC, norm: norm, describe: describe, duplicates: duplicates, suggest: suggest, problems: problems, nameProblems: nameProblems };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
   root.DmzMacs = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this));

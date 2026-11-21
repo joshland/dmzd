@@ -24,6 +24,9 @@ import (
 type Options struct {
 	// MACs maps an OPNsense interface device (ix0, vtnet1) or "ha0" to its MAC on the new host (R-MIG-3).
 	MACs map[string]string
+	// Names maps an OPNsense device (ix0, vtnet1, a VLAN device ix0_vlan20) to the name it gets on the new host (R-MIG-13, Q-MIG-4); a device without an entry
+	// gets its role name (the zone's interface: lan0, wan0; a VLAN link <parent>v<tag>), and a NIC without a role keeps the device name.
+	Names map[string]string
 	// Node is "a" or "b" for an HA pair; empty derives it from the CARP advskew (0 is the primary).
 	Node string
 	// Source names the input in the report.
@@ -80,6 +83,7 @@ type conv struct {
 	byKey    map[string]*iface
 	vlans    map[string]vlan // by vlanif name
 	links    []any
+	named    map[string]string // device -> its name on the new host (nameFor)
 	linked   map[string]bool
 	macUsed  map[string]bool
 	lanNets  []netip.Prefix
@@ -103,6 +107,9 @@ type vlan struct {
 
 var nameRE = regexp.MustCompile(`[^a-z0-9]+`)
 
+// ifnameRE is the validator's interface name (internal/validate reIfname).
+var ifnameRE = regexp.MustCompile(`\A[a-z][a-z0-9_-]{0,14}\z`)
+
 // Convert reads the export and produces gateway.yml text and the report.
 func Convert(data []byte, opt Options) (*Result, error) {
 	root, err := parseTree(bytes.NewReader(data))
@@ -112,7 +119,7 @@ func Convert(data []byte, opt Options) (*Result, error) {
 	if root.Name != "opnsense" && root.Name != "pfsense" {
 		return nil, fmt.Errorf("not an OPNsense or pfSense config.xml (root element <%s>, want <opnsense> or <pfsense>)", root.Name)
 	}
-	c := &conv{root: root, opt: opt, byKey: map[string]*iface{}, vlans: map[string]vlan{}, linked: map[string]bool{}, macUsed: map[string]bool{}, consumed: map[*Node]bool{}}
+	c := &conv{root: root, opt: opt, byKey: map[string]*iface{}, vlans: map[string]vlan{}, linked: map[string]bool{}, macUsed: map[string]bool{}, named: map[string]string{}, consumed: map[*Node]bool{}}
 	c.rep.Source = opt.Source
 	c.rep.Product = map[bool]string{true: "pfSense", false: "OPNsense"}[root.Name == "pfsense"]
 	doc := c.build()
@@ -265,13 +272,13 @@ func (c *conv) linkFor(i *iface, name string) pyyaml.Map {
 		c.declare(v.parent)
 		if !c.linked[i.dev] {
 			c.linked[i.dev] = true
-			c.links = append(c.links, pyyaml.M("name", linkName(i.dev), "kind", "vlan", "parent", linkName(v.parent), "id", v.tag))
+			c.links = append(c.links, pyyaml.M("name", c.nameFor(i.dev), "kind", "vlan", "parent", c.nameFor(v.parent), "id", v.tag))
 		}
-		return pyyaml.M("link", linkName(i.dev), "name", name)
+		return c.linkRef(i.dev, name)
 	}
 	if c.hasVLANChild(i.dev) {
 		c.declare(i.dev)
-		return pyyaml.M("link", linkName(i.dev), "name", name)
+		return c.linkRef(i.dev, name)
 	}
 	return pyyaml.M("match", pyyaml.M("mac", c.macFor(i.dev)), "name", name)
 }
@@ -290,7 +297,59 @@ func (c *conv) declare(dev string) {
 		return
 	}
 	c.linked[dev] = true
-	c.links = append(c.links, pyyaml.M("name", linkName(dev), "kind", "ethernet", "match", pyyaml.M("mac", c.macFor(dev))))
+	c.links = append(c.links, pyyaml.M("name", c.nameFor(dev), "kind", "ethernet", "match", pyyaml.M("mac", c.macFor(dev))))
+}
+
+// linkRef is the {link, name} pair of an interface that sits on a declared link; when the link already has the interface's name, the link alone names it
+// (the validator refuses the same name twice, and the WAN already does it this way).
+func (c *conv) linkRef(dev, name string) pyyaml.Map {
+	ln := c.nameFor(dev)
+	if ln == name {
+		return pyyaml.M("link", ln)
+	}
+	return pyyaml.M("link", ln, "name", name)
+}
+
+// nameFor is R-MIG-13 (Q-MIG-4): the Linux name of a device the config declares as a link. The admin's choice (Options.Names) wins when it is a valid
+// interface name; else the role name: the zone interface that sits on the device (wan0, lan0, a described LAN), a VLAN link as <parent>v<tag>; a
+// device with no role keeps its own name. No two devices share a name: the second falls back to its device name. The first answer is remembered.
+func (c *conv) nameFor(dev string) string {
+	if n, ok := c.named[dev]; ok {
+		return n
+	}
+	pick := func() string {
+		if n := c.opt.Names[dev]; n != "" {
+			if ifnameRE.MatchString(n) && !reserved[n] {
+				return n
+			}
+			c.rep.add(Review, "interface name", "the name `%s` chosen for %s is not a valid interface name (a letter, then letters, digits, - or _, at most 15 characters, not a reserved word): %s keeps a default name", n, dev, dev)
+		}
+		for _, i := range c.ifaces {
+			if i.dev != dev {
+				continue
+			}
+			if i.key == "wan" {
+				return "wan0"
+			}
+			return zoneName(i)
+		}
+		if v, ok := c.vlans[dev]; ok {
+			return linkName(c.nameFor(v.parent) + "v" + strconv.Itoa(v.tag))
+		}
+		return linkName(dev)
+	}
+	n := pick()
+	for _, other := range c.named {
+		if other == n {
+			n = linkName(dev)
+			break
+		}
+	}
+	c.named[dev] = n
+	if n != dev {
+		c.rep.add(Mapped, "interface name", "%s is `%s` on this host (Q-MIG-4); rename it in step 2 of the import page or in `links`", dev, n)
+	}
+	return n
 }
 
 var reserved = map[string]bool{"lan": true, "wan": true, "local": true, "any": true, "self": true, "ha": true, "all": true}

@@ -39,4 +39,4 @@ Option C: the importer names the NICs by role by default (the LAN's parent NIC `
 
 ## Actions
 
-- [ ] (in progress, 1.40.60) Spec change in R-MIG-5 and the importer, test first (named test), migration report line, webbs step 2 field if C.
+- [x] (done 1.40.60) Spec change (R-MIG-13) in R-MIG-13 (the importer, `--name`, the step 2 field, the report line).

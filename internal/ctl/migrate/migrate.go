@@ -33,6 +33,7 @@ func Spec() *cli.Spec {
 			Flags: []*cli.Flag{
 				{Names: []string{"--in"}, Dest: "in", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the config.xml backup"},
 				{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Default: ".", Metavar: "DIR", Help: "where gateway.yml and migration-report.md go"},
+				{Names: []string{"--name"}, Dest: "name", Kind: cli.Append, Metavar: "DEV=NAME", Help: "the name of an OPNsense device on the new host, e.g. vtnet1=lan0 (default: named by its role, R-MIG-13)"},
 				{Names: []string{"--mac"}, Dest: "mac", Kind: cli.Append, Metavar: "DEV=MAC", Help: "the MAC of an OPNsense device on the new host, e.g. ix0=aa:bb:cc:dd:ee:ff"},
 				{Names: []string{"--import-secrets"}, Dest: "import-secrets", Kind: cli.Bool, Help: "also write the secrets the export carries (the HE tunnel update password) straight into their 0600 files under /etc/dmz (R-SEC-41); they are in no output"},
 				{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --import-secrets: replace a secret file that exists (default: leave it and say so)"},
@@ -58,7 +59,15 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 		}
 		macs[dev] = mac
 	}
-	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
+	names := map[string]string{}
+	for _, kv := range a.List("name") {
+		dev, n, ok := strings.Cut(kv, "=")
+		if !ok || dev == "" || n == "" {
+			return c.Fail(cli.Errorf("--name wants DEV=NAME (for example vtnet1=lan0), got %q", kv))
+		}
+		names[dev] = n
+	}
+	res, err := opnsense.Convert(data, opnsense.Options{MACs: macs, Names: names, Node: a.Str("node"), Source: filepath.Base(in), ImportSecrets: a.Bool("import-secrets")})
 	if err != nil {
 		return c.Fail(cli.Errorf("%v", err))
 	}

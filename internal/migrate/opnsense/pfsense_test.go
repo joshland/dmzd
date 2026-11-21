@@ -25,7 +25,7 @@ func TestConvert_RMIG11_PfSense(t *testing.T) {
 			t.Errorf("an invalid name %q is in gateway.yml\n%s", bad, res.YAML)
 		}
 	}
-	for _, want := range []string{"id: 150", "id: 2001", "name: z10gbfiber", "name: z44net", "link: vtnet0v150"} {
+	for _, want := range []string{"id: 150", "id: 2001", "name: z10gbfiber", "name: z44net", "link: office"} {
 		if !strings.Contains(res.YAML, want) {
 			t.Errorf("gateway.yml lacks %q\n%s", want, res.YAML)
 		}

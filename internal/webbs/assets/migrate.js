@@ -56,6 +56,16 @@
     return m;
   }
 
+  // collectNames gives {device: name} the admin typed in step 2 (R-MIG-13, Q-MIG-4): the Linux name of that NIC on the new host; empty ones are left to the default
+  function collectNames() {
+    var m = {};
+    macBox.querySelectorAll('input[data-name-dev]').forEach(function (i) {
+      var v = i.value.trim();
+      if (v) { m[i.getAttribute('data-name-dev')] = v; }
+    });
+    return m;
+  }
+
   function el(tag, text, cls) {
     var e = document.createElement(tag);
     if (text) { e.textContent = text; }
@@ -99,7 +109,7 @@
 
   function checkMACs() {
     var warn = document.getElementById('macwarn');
-    var msgs = M.problems(collect('a')).concat(hasPeer() ? M.problems(collect('b')).map(function (m) { return m + ' (peer)'; }) : []);
+    var msgs = M.nameProblems(collectNames()).concat(M.problems(collect('a'))).concat(hasPeer() ? M.problems(collect('b')).map(function (m) { return m + ' (peer)'; }) : []);
     if (warn) { warn.textContent = msgs.join(' '); }
     var btn = document.getElementById('macgo');
     if (btn) { btn.disabled = msgs.length > 0; }
@@ -133,7 +143,7 @@
   }
 
   // the choices of step 2 as one string: what the shown conversion was made with, and what it would be made with now
-  function sig() { return JSON.stringify([collect('a'), hasPeer() ? collect('b') : {}]); }
+  function sig() { return JSON.stringify([collect('a'), hasPeer() ? collect('b') : {}, collectNames()]); }
 
   function applyChoices() {
     var warn = document.getElementById('macwarn');
@@ -236,6 +246,11 @@
         var sb = choice(d, 'b', nics.peer); pick.appendChild(sb); prefill(sb, uses, nics.peer);
         pick.appendChild(typed(d, 'b'));
       }
+      var nm = el('input'); nm.type = 'text'; nm.size = 12; nm.setAttribute('data-name-dev', d);
+      nm.placeholder = 'name here (default: role)';
+      nm.setAttribute('aria-label', 'Name of ' + d + ' on the new host');
+      nm.title = 'the interface name on this machine, e.g. lan0 (default: named by its role, the old device name is in the report). A letter, then letters, digits, - or _, at most 15.';
+      var nl = el('div', 'name on this host: '); nl.appendChild(nm); pick.appendChild(nl);
       row.appendChild(pick);
       if (note) { var n = el('div', note, 'mapnote ok'); row.appendChild(n); }
       macBox.appendChild(row);
@@ -441,10 +456,10 @@
       var pair = hasPeer();
       var made = sig();
       var results = [{ heading: pair ? 'gateway.yml for this firewall (' + nics.self.name + ')' : 'gateway.yml', file: 'gateway.yml',
-                       r: globalThis.dmzMigrate(text, collect('a'), pair ? 'a' : '') }];
+                       r: globalThis.dmzMigrate(text, collect('a'), pair ? 'a' : '', collectNames()) }];
       if (pair && Object.keys(collect('b')).length) {
         results.push({ heading: 'gateway.yml for its pair (' + nics.peer.name + ')', file: 'gateway-' + nics.peer.name + '.yml',
-                       r: globalThis.dmzMigrate(text, collect('b'), 'b') });
+                       r: globalThis.dmzMigrate(text, collect('b'), 'b', collectNames()) });
       }
       show(results);
       lastSig = made;

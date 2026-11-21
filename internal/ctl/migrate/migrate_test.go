@@ -72,3 +72,20 @@ func TestMigrateOPNsense_RRTG9_ConsoleWarnings(t *testing.T) {
 		t.Errorf("gateway.yml: %v", err)
 	}
 }
+
+// R-MIG-13: --name DEV=NAME gives a device its name on the new host; a malformed value is refused.
+func TestMigrateOPNsense_RMIG13_NameFlag(t *testing.T) {
+	dir := t.TempDir()
+	code, out, errb := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/lanvlan.xml", "--out", dir,
+		"--mac", "vtnet0=02:00:00:00:00:01", "--mac", "vtnet1=02:00:00:00:00:02", "--name", "vtnet1=core0")
+	if code != 0 {
+		t.Fatalf("rc %d\n%s\n%s", code, out, errb)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "gateway.yml"))
+	if err != nil || !strings.Contains(string(b), "- name: core0\n  kind: ethernet") {
+		t.Errorf("the chosen name is not used (%v):\n%s", err, b)
+	}
+	if code, _, _ := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/lanvlan.xml", "--name", "vtnet1"); code == 0 {
+		t.Error("--name without = must be refused")
+	}
+}

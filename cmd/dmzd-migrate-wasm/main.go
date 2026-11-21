@@ -14,7 +14,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
 )
 
-// dmzMigrate(xml string, macs object, node string) -> {yaml, report, errors, mapped, review, unmapped} or {error}.
+// dmzMigrate(xml string, macs object, node string, names object) -> {yaml, report, errors, mapped, review, unmapped} or {error}.
 func dmzMigrate(_ js.Value, args []js.Value) any {
 	if len(args) < 1 {
 		return map[string]any{"error": "dmzMigrate wants the config.xml text"}
@@ -29,6 +29,14 @@ func dmzMigrate(_ js.Value, args []js.Value) any {
 	}
 	if len(args) > 2 && args[2].Type() == js.TypeString {
 		opt.Node = args[2].String()
+	}
+	if len(args) > 3 && args[3].Type() == js.TypeObject { // R-MIG-13: the names the admin chose for the NICs (device -> Linux name)
+		opt.Names = map[string]string{}
+		keys := js.Global().Get("Object").Call("keys", args[3])
+		for i := 0; i < keys.Length(); i++ {
+			k := keys.Index(i).String()
+			opt.Names[k] = args[3].Get(k).String()
+		}
 	}
 	res, err := opnsense.Convert([]byte(args[0].String()), opt)
 	if err != nil {
