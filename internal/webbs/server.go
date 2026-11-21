@@ -50,6 +50,7 @@ type Options struct {
 	PairName   string
 	PairNodes  []string          // the peers named with --node (R-WEB-26): addresses or host names, this machine's own ones are ignored
 	Activity   *Activity         // the operator's log and step state (R-WEB-41); nil logs nothing
+	Pinger     Pinger            // pings a planned address from the device itself (R-WEB-51); nil means the check is a warning
 	PairUp     func(code string) // called once when a pairing channel that could not start has started (R-WEB-25), with the pairing code
 }
 
@@ -386,7 +387,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"nicArgs": func(n []NIC, cur string) nicArgs0 { return nicArgs0{NICs: n, Cur: strings.ToLower(cur)} },
 	"hf":      hostField,
 	"hfn":     hostFieldNode,
-}).Parse(pageHTML + editTmpl + refusedTmpl + flowTmpl))
+}).Parse(pageHTML + editTmpl + refusedTmpl + flowTmpl + checksTmpl))
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -444,7 +445,7 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 var fieldNames = []string{"topology", "hostname", "wan_name", "wan_mac", "wan_address", "wan_gateway", "wan_dns",
 	"lan_name", "lan_mac", "lan_address", "dhcp", "dhcp_from", "dhcp_to", "lan_dns",
 	"role", "ha_mac", "ha_name", "ha_address", "ha_peer", "vip_wan", "vip_lan", "vrid", "peer_lan", "witness",
-	"wan_mac2", "lan_mac2", "lan_vlan"}
+	"wan_mac2", "lan_mac2", "lan_vlan", "ha_kind", "ha_vlan"}
 
 func init() {
 	for _, f := range planFields {
@@ -513,6 +514,13 @@ func formFromValues(posted url.Values) Form {
 	}
 	if v6on("lan") {
 		f.LANv6, f.LANv6Prefix, f.LANv6Address, f.VIPLAN6 = true, get("lan_v6_prefix"), get("lan_v6_address"), get("vip_lan6")
+	}
+	if get("ha_kind") == "vlan" { // R-WEB-47: the HA link as a VLAN on the LAN NIC
+		f.HAVLAN, _ = strconv.Atoi(get("ha_vlan"))
+		if f.HAVLAN == 0 {
+			f.HAVLAN = -1 // asked for, not given: the draft check says the id is wrong, and the form does not fall back to a NIC
+		}
+		f.HAMAC = ""
 	}
 	if f.HAName == "" {
 		f.HAName = "ha0"
@@ -602,7 +610,10 @@ func (s *Server) postDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v.Valid {
-		s.deviceDone(b0, b1) // step 1 is complete (R-WEB-46)
+		if why := s.deviceDone(b0, b1); why != "" { // step 1 is complete (R-WEB-46) unless a pair has no HA link (R-WEB-47)
+			v.Valid = false
+			v.Messages = append(v.Messages, why)
+		}
 	}
 	s.render(w, "form", v)
 }
@@ -622,7 +633,12 @@ func (s *Server) postSave(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "form", v)
 		return
 	}
-	s.deviceDone(b0, b1) // the draft is valid: step 1 is complete (R-WEB-46)
+	if why := s.deviceDone(b0, b1); why != "" { // the draft is valid: step 1 is complete (R-WEB-46) unless a pair has no HA link (R-WEB-47)
+		v.Valid = false
+		v.Messages = append(v.Messages, why)
+		s.render(w, "form", v)
+		return
+	}
 	if v.Paired {
 		// the peer first: its draft is validated again there, and a refusal leaves both nodes as they were
 		resp, err := s.sendPeer(b1)

@@ -206,6 +206,18 @@ func (a *Activity) Step(step, path string) {
 	a.Event("step", "step", step, "path", path)
 }
 
+// Override logs that the admin forced a refusing check (R-WEB-51): the name of the override and the addresses it covers, never any content. on is false when it is withdrawn.
+func (a *Activity) Override(name, addrs string, on bool) {
+	if a == nil {
+		return
+	}
+	state := "on"
+	if !on {
+		state = "off"
+	}
+	a.Event("override", "name", name, "addr", addrs, "state", state)
+}
+
 // FlowStep records the completed step of the enforced flow by its name and the walk's answers (R-WEB-55), beside the last event the state file already holds.
 func (a *Activity) FlowStep(step Step, walk map[string]string) {
 	if a == nil {

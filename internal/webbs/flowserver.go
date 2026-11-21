@@ -122,6 +122,7 @@ func (s *Server) flowRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /walk/finish", s.guard(s.gated(StepWalk, s.postWalkFinish)))
 	mux.HandleFunc("GET /review", s.guard(s.gated(StepReview, s.getReview)))
 	mux.HandleFunc("POST /review/save", s.guard(s.gated(StepReview, s.postReviewSave)))
+	mux.HandleFunc("POST /flow/override", s.guard(s.postOverride))
 	mux.HandleFunc("GET /review/terraform", s.guard(s.gated(StepReview, s.getReviewTerraform)))
 }
 
@@ -129,7 +130,11 @@ func (s *Server) flowRoutes(mux *http.ServeMux) {
 
 // deviceDone is called with the drafts of a valid form: step 1 is complete. When an import is held, it is checked against the new device: the conflicts are
 // listed and have to be answered, and the values the admin did not touch follow the device (R-WEB-46).
-func (s *Server) deviceDone(b0, b1 []byte) {
+func (s *Server) deviceDone(b0, b1 []byte) string {
+	if why := HALinkMissing(b0, b1); why != "" { // R-WEB-47: step 1 does not complete for a pair without an HA link
+		s.opt.Activity.Event("http-refused", "route", "/draft", "status", "422", "why", "pair without an HA link")
+		return why
+	}
 	s.mu.Lock()
 	oldDev, oldPeer := s.device, s.deviceB
 	s.device, s.deviceB = string(b0), string(b1)
@@ -143,7 +148,7 @@ func (s *Server) deviceDone(b0, b1 []byte) {
 			s.mu.Unlock()
 		}
 		s.flow.Complete(StepDevice)
-		return
+		return ""
 	}
 	cs := Revalidate(s.device, imp)
 	var pc []Conflict
@@ -165,6 +170,7 @@ func (s *Server) deviceDone(b0, b1 []byte) {
 	s.flow.Complete(StepDevice) // the steps after it come back only when nothing conflicts
 	s.flow.SetConflicts(append(cs, pc...))
 	s.opt.Activity.FlowAnswers(s.flow.Answers())
+	return ""
 }
 
 func peerConflicts(cs []Conflict) []Conflict {
@@ -418,6 +424,7 @@ type walkPage struct {
 	Done         bool
 	Answers      []walkAnswer
 	Deferred     int
+	Checks       *checksView // the findings of R-WEB-51 for the areas they belong to
 }
 
 type walkAnswer struct {
@@ -440,6 +447,9 @@ func (s *Server) walkPage(a WalkArea) walkPage {
 	}
 	msgs := Validate([]byte(st.YAML))
 	p.Sections = sectionsHTMLOnly(st.YAML, fileMine, msgs, areaKeys(a))
+	if a == AreaDHCP || a == AreaRoutes || a == AreaRouting {
+		p.Checks = s.checksView("/walk?area=" + string(a))
+	}
 	if p.Paired && st.Peer != "" {
 		p.PeerName = s.pair.Link().Info.Name
 		p.PeerSections = sectionsHTMLOnly(st.Peer, filePeer, Validate([]byte(st.Peer)), areaKeys(a))
@@ -561,6 +571,7 @@ type reviewPage struct {
 	Draft      bool
 	Messages   []string
 	Paired     bool
+	Checks     *checksView // R-WEB-51
 }
 
 // zonePolicies is the zone matrix of a valid file: for each LAN zone what it may start towards the WAN, the box and every other zone, and what the WAN may
@@ -641,6 +652,7 @@ func (s *Server) reviewPage() reviewPage {
 			p.Deferred = append(p.Deferred, a.Title())
 		}
 	}
+	p.Checks = s.checksView("/review")
 	return p
 }
 
@@ -668,6 +680,9 @@ func (s *Server) postReviewSave(w http.ResponseWriter, r *http.Request) {
 		if !f.Valid {
 			p.Messages = append(p.Messages, "Not valid yet: "+f.Name+" has problems (listed below); nothing was saved.")
 		}
+	}
+	for _, f := range Blocking(p.Checks.All, s.flow.Overridden) { // R-WEB-51: a refusing check blocks the ending unless it is overridden
+		p.Messages = append(p.Messages, "Refused ("+f.Kind+"): "+f.Text()+" Tick the override "+f.Kind+" to go on anyway.")
 	}
 	if len(p.Messages) > 0 {
 		s.render(w, "review", p)
@@ -762,6 +777,7 @@ const flowTmpl = `
 {{if .Prev}}<p class="mut">last time you chose: {{.Prev}}</p>{{end}}
 {{if .Cur}}<p class="mut">You answered this area: {{.Cur}}. You can change the answer.</p>{{end}}
 {{range .Notes}}<p class="bad">{{.}}</p>{{end}}
+{{if .Checks}}{{template "checks" .Checks}}{{end}}
 <h3>The old value (what the export said)</h3>
 <ul>{{range .Lines}}<li><b>{{.Level}}</b> {{.Area}}: {{.Text}}</li>{{else}}<li class="mut">The report has no line for this area.</li>{{end}}</ul>
 <h3>Why this value</h3>
@@ -788,6 +804,7 @@ const flowTmpl = `
 {{if .Skipped}}<p class="ok">Steps 2 and 3 were skipped: there is no export, so this is the file of step 1.</p>{{end}}
 {{if .Saved}}<p class="ok">{{if .Draft}}Draft saved at <code>{{.Saved}}</code>. Nothing was installed.{{else}}Saved at <code>{{.Saved}}</code>. Back on the console, confirm whether to install it and take the machine over.{{end}}</p>{{end}}
 {{range .Messages}}<p class="bad">{{.}}</p>{{end}}
+{{template "checks" .Checks}}
 {{if .Deferred}}<p class="mut">Marked for later in the walk: {{range $i, $a := .Deferred}}{{if $i}}, {{end}}{{$a}}{{end}}.</p>{{end}}
 {{range .Files}}
 <h3>{{.Name}}</h3>
@@ -825,6 +842,16 @@ const flowTmpl = `
 <p><a href="/review">Back to the review</a></p>
 </section>
 {{template "foot"}}{{end}}`
+
+const checksTmpl = `
+{{define "checks"}}{{if .All}}<section class="card checks"><h3>Checks</h3>
+{{range .All}}<p class="{{if .Warning}}mut{{else}}bad{{end}}"><b>{{if .Warning}}Warning{{else}}Refused{{end}} ({{.Kind}})</b> {{.Text}}</p>{{end}}
+{{if .Kinds}}<form method="post" action="/flow/override"><input type="hidden" name="back" value="{{.Back}}">
+{{range .Kinds}}<label><input type="checkbox" name="override" value="{{.Name}}"{{if .On}} checked{{end}}> override: {{.Name}}</label> {{end}}
+<button type="submit">Set the overrides</button></form>{{end}}
+{{if .Used}}<p class="mut">Overridden by you: {{range $i, $k := .Used}}{{if $i}}, {{end}}{{$k}}{{end}}. Each is logged.</p>{{end}}
+</section>{{end}}{{end}}
+`
 
 const flowCSS = `
 /* the enforced flow (R-WEB-46) */

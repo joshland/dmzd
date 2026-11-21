@@ -236,7 +236,12 @@ const pageHTML = `
 </section>
 
 <section class="card haonly"><h2>HA link</h2>
-<label>NIC {{if .NICs}}<select name="{{$.Pfx}}ha_mac">{{template "nicopts" (nicArgs $.NICs .F.HAMAC)}}</select>{{else}}<input name="{{$.Pfx}}ha_mac" value="{{.F.HAMAC}}" placeholder="aa:bb:cc:dd:ee:03" size="18">{{end}}</label>
+<p class="mut">The two nodes need a link of their own for the heartbeat. A third NIC is best. A box with only two NICs (WAN and LAN) can carry the link as a VLAN on the LAN NIC instead.</p>
+<label><input type="radio" name="{{$.Pfx}}ha_kind" value="nic"{{if not .F.HAVLAN}} checked{{end}}> a dedicated NIC</label>
+<label><input type="radio" name="{{$.Pfx}}ha_kind" value="vlan"{{if .F.HAVLAN}} checked{{end}}> a VLAN on the LAN NIC</label>
+<label>VLAN id of the HA link (1 to 4094; 99 is suggested) <input name="{{$.Pfx}}ha_vlan" value="{{if gt .F.HAVLAN 0}}{{.F.HAVLAN}}{{else}}99{{end}}" size="4"></label>
+<p class="mut">A VLAN HA link shares the LAN NIC: if that NIC or the switch port fails, the heartbeat is lost with the LAN, and both nodes may then claim the shared addresses. The switch must carry the VLAN, and the LAN needs a VLAN id of its own (under "Redundant bond and VLAN") so that the NIC is a trunk.</p>
+<label>NIC (dedicated link only) {{if .NICs}}<select name="{{$.Pfx}}ha_mac">{{template "nicopts" (nicArgs $.NICs .F.HAMAC)}}</select>{{else}}<input name="{{$.Pfx}}ha_mac" value="{{.F.HAMAC}}" placeholder="aa:bb:cc:dd:ee:03" size="18">{{end}}</label>
 <label>This node's address {{template "hf" (hfn $ "ha_address" "ha_base" true)}}</label>
 {{if not $.Paired}}<label>The other node's address {{template "hf" (hfn $ "ha_peer" "ha_base" false)}}</label>{{end}}
 </section>
