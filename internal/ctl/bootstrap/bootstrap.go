@@ -49,6 +49,7 @@ func Spec() *cli.Spec {
 			{Names: []string{"--yes", "-y"}, Dest: "yes", Kind: cli.Bool, Help: "do not ask before applying the plan"},
 			{Names: []string{"--no-takeover"}, Dest: "no-takeover", Kind: cli.Bool, Help: "leave NetworkManager and the interfaces alone"},
 			{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes the takeover waits for `dmzctl host confirm` (1 to 60)"},
+			{Names: []string{"--rename-links"}, Dest: "rename-links", Kind: cli.Bool, Help: "the takeover renames the NICs to the config's names now (R-CLI-52 F7; each link drops briefly: use the console)"},
 			{Names: []string{"--join"}, Dest: "join", Kind: cli.String, Metavar: "TOKEN", Help: "secondary: the pairing token the primary printed"},
 			{Names: []string{"--rotate-ha-secret"}, Dest: "rotate", Kind: cli.Bool, Help: "replace the HA secret (and, on a secondary with --join, the one it has); the old file is backed up"},
 			{Names: []string{"--replace-keys"}, Dest: "replace-keys", Kind: cli.Bool, Help: "with --join: replace tunnel keys that differ from the primary's; the old files are backed up"},
@@ -413,7 +414,11 @@ func (b *boot) takeover(do bool) result {
 		return result{state: stWould, detail: "dmzctl host takeover (NetworkManager off, systemd-networkd on, config applied; rolls back by itself in " + b.windowStr() + " minutes unless confirmed)"}
 	}
 	root := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE"}}, Subs: []*cli.Spec{host.Spec()}}
-	if rc := cli.Execute(b.c, root, []string{"-c", b.path, "host", "takeover", "--window", b.windowStr()}); rc != 0 {
+	args := []string{"-c", b.path, "host", "takeover", "--window", b.windowStr()}
+	if b.a.Bool("rename-links") {
+		args = append(args, "--rename-links")
+	}
+	if rc := cli.Execute(b.c, root, args); rc != 0 {
 		return result{state: stRefused, detail: "dmzctl host takeover failed (it rolled back; see above)"}
 	}
 	return result{state: stChanged, detail: "interfaces handed to dmzd; run `dmzctl host confirm` within " + b.windowStr() + " minutes"}

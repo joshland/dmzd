@@ -9,8 +9,10 @@
 package host
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,8 +51,9 @@ func Spec() *cli.Spec {
 					{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --write: replace an existing file"},
 				}, Run: runAdopt},
 			{Name: "takeover", Help: "hand the interfaces to dmzd under a dead-man timer",
-				Flags: []*cli.Flag{{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes to confirm before it rolls back (1 to 60)"}},
-				Run:   runTakeover},
+				Flags: []*cli.Flag{{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes to confirm before it rolls back (1 to 60)"},
+					{Names: []string{"--rename-links"}, Dest: "rename", Kind: cli.Bool, Help: "rename the NICs to the names of the config now (each link drops briefly: use the console, not ssh over one of them)"}},
+				Run: runTakeover},
 			{Name: "confirm", Help: "keep the takeover: cancel the timer, mask NetworkManager", Run: runConfirm},
 		},
 	}
@@ -100,6 +103,17 @@ func Rows(c *cli.Ctx, path string) []Row {
 	for _, t := range []string{"nft", "ip", "wg", "conntrack", "ethtool"} {
 		if c.ExecRaw(5*time.Second, applyCmd("sh", "-c", "command -v "+t)).Err != nil {
 			add("FIX", t, "not installed (pacman -S "+pkgOf(t)+")")
+		}
+	}
+	// R-CLI-52 F6: the running kernel must have its modules (pacman -Syu replaces /lib/modules/<release> and the old kernel cannot load anything until
+	// the reboot), and the modules dmzd needs must be loadable (builtin counts). A known failure of Arch boxes (owner, 2026-11-20).
+	if rel := strings.TrimSpace(c.ExecRaw(5*time.Second, applyCmd("uname", "-r")).Stdout); rel != "" {
+		if _, err := os.Stat(c.RP("/lib/modules/" + rel)); err != nil {
+			add("FIX", "kernel modules", "the running kernel "+rel+" has no /lib/modules/"+rel+": the kernel was updated and the box not rebooted. Reboot (a takeover would fail at the first nft call)")
+		} else if r := c.ExecRaw(10*time.Second, applyCmd("modprobe", "-n", "nf_tables", "nf_conntrack")); r.Err != nil {
+			add("FIX", "kernel modules", "nf_tables or nf_conntrack cannot be loaded ("+firstLine(strings.TrimSpace(r.Stderr))+"): modprobe -n nf_tables nf_conntrack")
+		} else {
+			add("ok", "kernel modules", "kernel "+rel+": nf_tables and nf_conntrack load")
 		}
 	}
 	// R-CLI-52 F6: the kernel's nftables interface must answer. A kernel updated without a reboot (its modules gone), or a userspace newer than the kernel,
@@ -291,12 +305,33 @@ func installedNM(c *cli.Ctx) []string {
 }
 
 // stepApply is the apply step of the takeover: it names itself in failed when it fails.
-func stepApply(c *cli.Ctx, path string, failed *string) bool {
-	if cli.ApplyConfig(c, path, cli.ApplyOpts{}) != 0 {
+func stepApply(c *cli.Ctx, path string, rename bool, failed, hint *string) bool {
+	var seen bytes.Buffer
+	c2 := *c
+	c2.Stderr = io.MultiWriter(c.Stderr, &seen)
+	if cli.ApplyConfig(&c2, path, applyOptsFor(rename)) != 0 {
 		*failed = "applying the configuration"
+		*hint = renameHint(seen.String(), rename)
 		return false
 	}
 	return true
+}
+
+// applyOptsFor is the apply option set of the takeover: --rename-links is the apply's dmz_rename_links (R-LINK-5).
+func applyOptsFor(rename bool) cli.ApplyOpts {
+	if rename {
+		return cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}}
+	}
+	return cli.ApplyOpts{}
+}
+
+// renameHint is R-CLI-52 F7 (report-37): the first takeover of a box whose NICs have other names than the config's. The .link files only take effect at
+// the next udev run, so the apply stops; the way forward is named here, not left to the apply's text. Empty when the output is another failure.
+func renameHint(applyOutput string, rename bool) string {
+	if rename || !strings.Contains(applyOutput, "not named as configured yet") {
+		return ""
+	}
+	return "The NICs must be renamed to the names in the config. From the CONSOLE (each link drops briefly; the dead-man timer still protects the box), run:\n  sudo dmzctl host takeover --rename-links\nOr reboot, then run the takeover again."
 }
 
 // unreadableHint says what to do about a gateway.yml that cannot be read: a permission error is not a missing file.
@@ -349,7 +384,7 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	if arm.Err != nil {
 		return c.Failf("cannot arm the dead-man timer, nothing was changed: %v", arm.Err)
 	}
-	failed := ""
+	failed, hint := "", ""
 	step := func(what string, argv ...string) bool {
 		if r := c.ExecRaw(60*time.Second, applyCmd(argv...)); r.Err != nil {
 			fmt.Fprintf(c.Stderr, "%s failed: %v\n", what, r.Err)
@@ -362,7 +397,7 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	nm := installedNM(c)
 	ok := (len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
-		stepApply(c, path, &failed)
+		stepApply(c, path, a.Bool("rename"), &failed, &hint)
 	if !ok {
 		// R-CLI-52 F2: a failed step rolls back at once, cancels the timer (or a retry is refused as "already waiting" and the timer would
 		// undo a later success), and says whether the way back worked.
@@ -373,6 +408,9 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 			fmt.Fprintf(c.Stderr, "THE ROLLBACK ALSO FAILED: %v\nBy hand, at the console: sh %s\n", rb.Err, RollbackScript)
 		} else {
 			fmt.Fprintln(c.Stderr, "rolled back; the timer is cancelled. Fix the cause above and run the takeover again.")
+			if hint != "" {
+				fmt.Fprintln(c.Stderr, hint)
+			}
 		}
 		return 1
 	}

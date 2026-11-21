@@ -153,6 +153,16 @@ func TestCheck_RCLI52_RequiredAndIgnored(t *testing.T) {
 		{"no NetworkManager", func(e *env) { e.run.On(`^systemctl is-enabled NetworkManager`, apply.Result{Stdout: "", Code: 1}) }, "ok", "NetworkManager"},
 		{"netctl active", func(e *env) { e.run.On(`^systemctl list-units .*netctl`, apply.Result{Stdout: "netctl@x.service\n"}) }, "FIX", "netctl"},
 		{"nft missing", func(e *env) { e.run.On(`command -v nft`, apply.Result{Code: 1}) }, "FIX", "nft"},
+		{"kernel updated, not rebooted: no /lib/modules/<release>", func(e *env) { e.run.On(`^uname -r`, apply.Result{Stdout: "6.99.9-arch1-1\n"}) }, "FIX", "kernel modules"},
+		{"modules present and loadable", func(e *env) {
+			_ = os.MkdirAll(filepath.Join(e.root, "lib/modules/6.99.9-arch1-1"), 0o755)
+			e.run.On(`^uname -r`, apply.Result{Stdout: "6.99.9-arch1-1\n"})
+		}, "ok", "kernel modules"},
+		{"nf_tables cannot be loaded", func(e *env) {
+			_ = os.MkdirAll(filepath.Join(e.root, "lib/modules/6.99.9-arch1-1"), 0o755)
+			e.run.On(`^uname -r`, apply.Result{Stdout: "6.99.9-arch1-1\n"})
+			e.run.On(`^modprobe -n`, apply.Result{Code: 1, Stderr: "modprobe: FATAL: Module nf_tables not found"})
+		}, "FIX", "kernel modules"},
 		{"nftables kernel interface broken", func(e *env) {
 			e.run.On(`^nft list tables`, apply.Result{Code: 1, Stderr: "netlink: Error: cache initialization failed: Invalid argument"})
 		}, "FIX", "nftables kernel"},
@@ -208,5 +218,26 @@ func TestTakeover_RCLI52_RefusesWhenNftablesKernelBroken(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(e.run.Log, "\n"), "systemd-run") {
 		t.Error("nothing may be armed or changed")
+	}
+}
+
+// R-CLI-52 F7 (report-37): NICs named differently from the config: the takeover names the way forward; --rename-links is the apply's dmz_rename_links.
+// (The fake host never reaches the apply's link-name check: the real behaviour is proved on a node.)
+func TestTakeover_RCLI52_RenameLinksHint(t *testing.T) {
+	out := "These interfaces are not named as configured yet:\n  wan0  (MAC bc:24:11:bb:58:5b)\n"
+	if h := renameHint(out, false); !strings.Contains(h, "takeover --rename-links") || !strings.Contains(h, "CONSOLE") || !strings.Contains(h, "reboot") {
+		t.Errorf("hint: %q", h)
+	}
+	if renameHint(out, true) != "" {
+		t.Error("with --rename-links the hint is not repeated")
+	}
+	if renameHint("failed to validate /etc/dmz/nftables.hold", false) != "" {
+		t.Error("another failure gets no rename hint")
+	}
+	if v := applyOptsFor(true).Vars; len(v) != 1 || v[0] != "dmz_rename_links=true" {
+		t.Errorf("vars %v", v)
+	}
+	if len(applyOptsFor(false).Vars) != 0 {
+		t.Error("no rename by default: a link drops")
 	}
 }
