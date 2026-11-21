@@ -1,6 +1,6 @@
 # Contract: the emergency API listener
 
-**Status:** planned (draft, 2026-11-21). Component specs: [../spec/cli.md](../spec/cli.md) R-CLI-58, [../spec/api.md](../spec/api.md) R-API-13, [../spec/security.md](../spec/security.md) R-SEC-45, [../spec/doctor.md](../spec/doctor.md) R-DOC-7. Decision: [Q-CLI-15](../decision/Q-CLI-15.md).
+**Status:** built, gap (2026-11-21; gaps named in R-CLI-58: an orphan is removed at restart, the rule returns within 5 s of an apply). Component specs: [../spec/cli.md](../spec/cli.md) R-CLI-58, [../spec/api.md](../spec/api.md) R-API-13, [../spec/security.md](../spec/security.md) R-SEC-45, [../spec/doctor.md](../spec/doctor.md) R-DOC-7. Decision: [Q-CLI-15](../decision/Q-CLI-15.md).
 
 ## 1. Parties and direction
 

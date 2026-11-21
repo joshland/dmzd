@@ -15,6 +15,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
+	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
@@ -189,6 +191,44 @@ func cmdServe(args []string, stderr *os.File) int {
 	audit := &api.Audit{Path: *auditFile}
 	_ = os.MkdirAll(filepath.Dir(*auditFile), 0o750)
 	go svc.SyncKeysAtStart(context.Background()) // Q-HA-8: a backup takes the primary's tunnel keys when its API starts (silent on every other node)
+	// R-CLI-58: the emergency listener. A listener left behind by a crashed daemon is removed now; the manager ends an expired one and restores its rule
+	// after an apply (a tick every 5 s). Its token file lives in /run/dmz and holds only the hash (R-SEC-45).
+	runDir := filepath.Join(os.Getenv("DMZ_ROOT"), paths.RunDir)
+	emTokens := &api.Tokens{Path: filepath.Join(runDir, "emergency-tokens.json")}
+	emPort := 8443
+	if _, p, err := net.SplitHostPort(*listen); err == nil {
+		if n, err := strconv.Atoi(p); err == nil {
+			emPort = n
+		}
+	}
+	em := &emergency.Manager{
+		Run: apply.OSRunner{}, Now: time.Now, Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.EmergencyFile), Port: emPort,
+		Mint:   func() (string, error) { s, _, err := emTokens.Create("emergency", "apply"); return s, err },
+		Revoke: func() { _ = os.Remove(emTokens.Path) },
+		Serve:  api.EmergencyServe(api.Handler(svc), emTokens, audit, runDir),
+		Wan: func() []netip.Addr {
+			if doc, err := config.Load(*cfgPath); err == nil {
+				if m, err := model.Resolve(doc); err == nil {
+					return api.WanSideAddrs(m)
+				}
+			}
+			return nil
+		},
+	}
+	em.Recover(ctx)
+	svc.Emergency = em
+	go func() {
+		t := time.NewTicker(5 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				em.Tick(ctx)
+			}
+		}
+	}()
 	srv := api.Harden(&http.Server{Handler: audit.Middleware("root(socket)", api.TrustScopeHeader(api.Handler(svc)))})
 	go func() { <-ctx.Done(); _ = srv.Shutdown(context.Background()) }()
 	if lnIP != nil {

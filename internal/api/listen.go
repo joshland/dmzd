@@ -115,7 +115,7 @@ func Harden(srv *http.Server) *http.Server {
 func NetworkServer(addr string, cert tls.Certificate, tokens *Tokens, audit *Audit, h http.Handler) *http.Server {
 	return Harden(&http.Server{
 		Addr:      addr,
-		Handler:   audit.Middleware("", RequireToken(tokens, h)),
+		Handler:   audit.Middleware("", denyRootOnly(RequireToken(tokens, h))),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13},
 	})
 }

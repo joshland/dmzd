@@ -45,6 +45,9 @@ type Service struct {
 	// NamesSocket is the lease-names daemon's socket; empty: the packaged path.
 	NamesSocket string
 
+	// Emergency is the emergency listener's manager (R-CLI-58); nil: the daemon has none, and the routes answer 501.
+	Emergency EmergencyControl
+
 	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
 	Metrics *metrics.Source
 	Alerts  *alerts.Engine

@@ -23,6 +23,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
+	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
@@ -117,6 +118,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkSysctl(m)...)
 	out = append(out, checkApplied(env)...)
 	out = append(out, checkReleased(env.Root)...)
+	out = append(out, checkEmergency(env.Root, time.Now())...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -201,6 +203,18 @@ func checkReleased(root string) []Finding {
 	}
 	return []Finding{{Check: "managed.released", Level: Warn,
 		Text: "this box was released from Terraform on " + r.At.UTC().Format(time.RFC3339) + " (dmzctl unmanage) and has not been adopted again: Terraform no longer owns it"}}
+}
+
+// checkEmergency is the R-DOC-7 row: an emergency listener (R-CLI-58) is a way in from outside the configured networks, so while it is open the doctor says so,
+// naming the address, the source network and the time left. No row when none is open.
+func checkEmergency(root string, now time.Time) []Finding {
+	st := emergency.ReadStatus(paths.RP(root, paths.EmergencyFile), now)
+	if !st.Open {
+		return nil
+	}
+	return []Finding{{Check: "emergency", Level: Defect,
+		Text: fmt.Sprintf("CRITICAL: an emergency API listener is open on %s:%d for %s, %d min left; close it with `dmzctl emergency off` as soon as the work is done (R-CLI-58)",
+			st.Address, st.Port, st.From, (st.SecondsLeft+59)/60)}}
 }
 
 // checkSysctl is the Q-CFG-4 row: dangerous sysctl keys in effect (the same rows as `dmzctl host check`; always a warning, never a defect).
