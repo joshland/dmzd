@@ -673,6 +673,27 @@ def z_ref(ctx):
     W.kv_put(ctx, f"z.pre.{ctx.node}", all(r not in ("FAIL", "ERROR") for _, r in t.results))
 
 
+def ensure_online_dropin(path=None, text=None, sh=None):
+    """report-38: the rig's catch-all NIC (DHCP, no server) must not hold up network-online for 120 s after the reboot: write the netconf drop-in that says
+    RequiredForOnline=no and reload networkd. Returns (changed, detail). The rig-network workflow cannot do this on a node that dmzd already configures (it
+    wants its planned test addresses and rolls back), so the reboot phases do it themselves."""
+    import netconf
+    path = path or netconf.CATCHALL_DROPIN
+    text = text if text is not None else netconf.render_mtu_dropin()
+    sh = sh or L.sh
+    try:
+        have = open(path).read()
+    except OSError:
+        have = None
+    if have == text:
+        return False, f"{path} is as planned"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(text)
+    sh("networkctl reload")
+    return True, f"wrote {path} (RequiredForOnline=no for the unplanned NICs) and reloaded networkd"
+
+
 def python_path():
     return sys.executable or "/usr/bin/python3"
 
@@ -687,6 +708,8 @@ def arm(t, node, case, role, d, reboot_minutes):
         with contextlib.suppress(OSError):
             os.remove(stale)
     L.stage_scripts()
+    changed, detail = ensure_online_dropin()
+    t.rec(f"{case}.online-dropin", "PASS", detail)
     boot_dir = f"{STATE}/bin"
     shared = SA
     cfg = probe_config(case, node, role, shared, REAL[node], " ".join(L.dmzctl_argv()), boot_dir, timingfmt.run_number(), timingfmt.short_sha())

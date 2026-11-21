@@ -104,6 +104,18 @@ class Milestones(unittest.TestCase):
         self.assertEqual(R.network_online_note(out), "wait-online TIMED OUT; links not configured: ens21=configuring")
         self.assertIn("none", R.network_online_note("  2 ens18 ether routable configured"))
 
+    def test_online_dropin_is_written_once_and_networkd_reloaded(self):
+        import os, tempfile
+        calls = []
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "20-ethernet.network.d", "10-rig-mtu.conf")
+            ch, _ = R.ensure_online_dropin(path, "[Link]\nRequiredForOnline=no\n", lambda c: calls.append(c))
+            self.assertTrue(ch)
+            self.assertEqual(open(path).read(), "[Link]\nRequiredForOnline=no\n")
+            ch2, _ = R.ensure_online_dropin(path, "[Link]\nRequiredForOnline=no\n", lambda c: calls.append(c))
+            self.assertFalse(ch2)
+        self.assertEqual(calls, ["networkctl reload"])
+
     def test_standby_list(self):
         n = self.names("standby", True)
         for want in ("keepalived", "guard", "nft_hold", "nft_full", "kea", "dnsdist", "dnsdist_answers", "names", "converged", "paired", "overlay",

@@ -23,3 +23,6 @@ tests/rig/netconf.py: the catch-all drop-in gets `RequiredForOnline=no` (test_ri
 
 ## Product risk, unproven
 A real firewall with a spare NIC that runs DHCP (or any managed link that never configures) would also delay Kea, keepalived and the resolvers by the wait-online timeout (PLAN.md:113 wanted "wait-online not failing the boot"; there is no requirement). Whether dmzd should ship a wait-online drop-in that lists only its own links is open; raise it if the owner wants it.
+
+## 1.40.62: the rig-network workflow could not apply it
+rig-sa-network (run 693) failed on sa-a and sa-b: netconf wants its planned test address on ens19 and the nodes carry dmzd's applied configuration, so its health check failed and it restored the saved files (including the new drop-in). The reboot phases now write the drop-in themselves (suite_r.ensure_online_dropin, called by arm(); case `online-dropin`), before the persistent dead-man timer.
