@@ -25,6 +25,8 @@ class Render(unittest.TestCase):
     def test_unplanned_nics_are_capped_by_dropin_and_link(self):
         self.assertIn("MTUBytes=1500", netconf.render_mtu_dropin())
         self.assertIn("[Link]", netconf.render_mtu_dropin())
+        # report-38: the unplanned catch-all NIC (DHCP, no server) must not hold up network-online (and so Kea and keepalived) for 120 s after every boot
+        self.assertIn("RequiredForOnline=no", netconf.render_mtu_dropin())
         link = netconf.render_mtu_link()
         self.assertIn("OriginalName=en*", link)
         self.assertIn("MTUBytes=1500", link)

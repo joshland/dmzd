@@ -14,3 +14,12 @@
 ## Change
 - Harness: the converged milestone counts "daemon is not running" as reached (CONVERGED_CMD; TestMilestones converged test). Each Z verify prints `networkctl list`, the wait-online journal and which links are not configured (case.network-online; network_online_note, tested).
 - Product: not changed. If the blocker is wgha0 or another dmzd-managed link, dmzd needs a drop-in for systemd-networkd-wait-online (listing only its own links, short timeout) or HA services ordered after network.target; if it is ens21 the rig's NIC needs `RequiredForOnline=no`. The next Z run decides.
+
+## Result of run 690 (1.40.59): the cause
+`Z.B1/B2.network-online`: every link dmzd manages (ens18, ens19, ens20, wgha0) is routable and configured; **ens21**, the rig's catch-all DHCP link (20-ethernet.network, no DHCP server on that segment), stays `configuring` and wait-online fails after 120 s. A rig artifact, not a product defect. `converged` now passes (only Z.B2.master-after-guard failed, 124.2 s = that wait).
+
+## Rig fix (1.40.61)
+tests/rig/netconf.py: the catch-all drop-in gets `RequiredForOnline=no` (test_rig_mtu). Applies when rig-network runs on the nodes (K.mtufile checks it before a reboot).
+
+## Product risk, unproven
+A real firewall with a spare NIC that runs DHCP (or any managed link that never configures) would also delay Kea, keepalived and the resolvers by the wait-online timeout (PLAN.md:113 wanted "wait-online not failing the boot"; there is no requirement). Whether dmzd should ship a wait-online drop-in that lists only its own links is open; raise it if the owner wants it.

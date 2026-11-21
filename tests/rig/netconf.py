@@ -69,7 +69,9 @@ def render(nic, addr, net):
 
 def render_mtu_dropin():
     """Drop-in for the installer's catch-all 20-ethernet.network: an NIC without a planned address (DHCP control NIC, VLAN trunk) is capped too."""
-    return f"# Written by tests/rig/netconf.py (owner decision 2026-11-13: MTU 1500 max).\n[Link]\nMTUBytes={MTU}\n"
+    # RequiredForOnline=no (report-38): the catch-all runs DHCP on a NIC the plan does not list (ens21: nobody answers); systemd-networkd-wait-online waited its
+    # 120 s for it on every boot and Kea, keepalived and the resolvers started that late (phase Z, run 690). The planned NICs stay required.
+    return f"# Written by tests/rig/netconf.py (owner decision 2026-11-13: MTU 1500 max).\n[Link]\nMTUBytes={MTU}\nRequiredForOnline=no\n"
 
 
 def render_mtu_link():
