@@ -73,6 +73,8 @@ Priorities: primary 150, secondary 100; maintenance subtracts 80, a failing gate
 
 Run it on each node (primary first; copy the secret it prints to the secondary). Re-running with `--edit` offers the file's values as defaults.
 
+To turn a box that runs standalone into a pair, `dmzctl ha convert` writes both files from its `gateway.yml`; the written procedure, with the rollback of each step and what happens while the second box is not there, is [HA-CONVERT.md](HA-CONVERT.md).
+
 ## Differences with a shared WAN (`ha.wan.shared: true`)
 
 One MAC and one DHCP address for the pair (`formula:docs/spec/11-shared-wan.md`): `vip.wan` is forbidden, both nodes start `BACKUP` with `nopreempt`, a **guard** (`dmz-ha-guard`) decides who holds the WAN, and

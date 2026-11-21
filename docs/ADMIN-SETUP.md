@@ -78,6 +78,7 @@ A box that never adopts Terraform stays local-managed: edit `gateway.yml`, `dmzc
 
 - `dmzctl backup create|list|show|prune` and `dmzctl restore [POINT]` (restore points, applied under the rollback window).
 - `dmzctl host rollback` undoes a waiting takeover.
+- `dmzctl ha convert --shape vip|shared` writes the two files of an A/B pair from a standalone `gateway.yml`; the procedure is [HA-CONVERT.md](HA-CONVERT.md) (R-CLI-66).
 - `dmzctl emergency listen-on --from CIDR` opens a bounded API listener for one source network when the management path is gone; `dmzctl emergency off`
   closes it.
 

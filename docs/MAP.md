@@ -49,7 +49,7 @@ command works on the machine's own files or system and is run on the box (`--hos
 
 | Command | What it does |
 |---|---|
-| `ha status\|history\|failover\|takeback\|rate-reset\|maintenance\|pair\|sync` | the A/B pair: role and VRRP state, move the role, maintenance mode, link-local pairing, peer sync |
+| `ha status\|history\|failover\|takeback\|rate-reset\|maintenance\|pair\|sync\|convert` | the A/B pair: role and VRRP state, move the role, maintenance mode, link-local pairing, peer sync, `convert`: a standalone file to the two files of a pair ([HA-CONVERT.md](HA-CONVERT.md)) |
 | `vpn status\|init\|ns\|ping\|trace\|request\|client\|site\|policy\|key\|access\|explain\|map` | WireGuard namespaces, road-warrior clients, site-to-site peers, policy, keys, who-can-reach-what |
 | `ipv6 tunnel` | 6in4 tunnel status and broker update |
 

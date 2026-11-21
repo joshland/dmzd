@@ -42,6 +42,7 @@ func Spec() *cli.Spec {
 			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
 				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
 			pairSpec(),
+			convertSpec(),
 			syncSpec(),
 		},
 	}
