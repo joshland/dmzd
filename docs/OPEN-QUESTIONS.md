@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-21 | [Q-WEB-10](decision/Q-WEB-10.md) | How the bootstrap document reaches an unconfigured box (the first push has no listener to use) | Not decided. A installer dialog at the console, B webbs mode on the node with a browser from the workstation, C a write-only ssh drop, D A or B by choice (recommended). |
 | 2026-11-19 | [Q-FW-15](decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
 | 2026-11-16 | [Q-PKG-6](decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
