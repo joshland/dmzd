@@ -643,6 +643,7 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 	secret := ""
 	s.println("\n== High availability (if3, VRRP) ==")
 	if s.askYN("  configure an A/B failover pair", validate.Truthy(mget(ph, "enabled"))) {
+		shared := s.askShape(cfg, wan, ph, mode)
 		role := s.askChoice("  this node is", []string{"primary", "secondary"}, dv(mgetd(ph, "role", "primary")))
 		pi := sub(ph, "interface")
 		hif := s.askLink("HA", links, pi, "ha0", used)
@@ -665,7 +666,16 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 		peer := ask(s, "  peer HA address", dv(mor(ph, "peer", peerDef)), convIP)
 		pv := sub(ph, "vip")
 		vip := workOf(pv)
-		if mode == "gateway" {
+		var peerLAN, witness any
+		var takeback *work
+		var wanHA *work
+		if shared {
+			// R-CLI-65: one shared WAN address, no vip.wan; peer_lan, witness and the takeback delay (R-SW-1, R-WEB-6)
+			vip.drop("wan")
+			wanHA = workOf(sub(ph, "wan"))
+			wanHA.set("shared", true)
+			peerLAN, witness, takeback = s.askShared(ph, lanNet, lanIP)
+		} else if mode == "gateway" {
 			vip.set("wan", ask(s, "  shared WAN address (VIP, CIDR)", dv(mget(pv, "wan")), convIface))
 		} else {
 			vip.drop("wan")
@@ -698,6 +708,18 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 		ha.set("peer", peer)
 		ha.set("vip", vip.m)
 		ha.set("vrid", vrid)
+		if shared {
+			ha.set("wan", wanHA.m)
+			ha.set("peer_lan", peerLAN)
+			if witness != nil {
+				ha.set("witness", witness)
+			} else {
+				ha.drop("witness")
+			}
+			ha.set("takeback", takeback.m)
+		} else {
+			ha.drop("wan", "peer_lan", "witness", "takeback") // a vip pair has none of the shared-WAN keys (R-SW-1)
+		}
 		if f, ok := mget(ph, "auth_pass_file").(string); !ok || f == "" { // a path the operator chose is kept
 			ha.set("auth_pass_file", "/etc/dmz/ha/vrrp.secret")
 		}
@@ -765,6 +787,84 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 	cfg.set("firewall", fwc.m)
 
 	return cfg.m, secret
+}
+
+// askShape asks the shape of the pair (R-CLI-65): vip (static addresses) or shared (one WAN address held by the active node, WAN on DHCP).
+// The question is asked only where the shared shape is possible: a gateway WAN on DHCP, or a file that is a shared pair already (then a
+// static WAN is offered a switch to DHCP, since the validator refuses a static WAN on this shape). Otherwise the pair is the vip shape.
+func (s *session) askShape(cfg, wan *work, ph *config.Map, mode string) bool {
+	prevShared := validate.Truthy(mget(sub(ph, "wan"), "shared"))
+	if mode != "gateway" {
+		return false
+	}
+	if mget(wan.m, "address") != "dhcp" {
+		if !prevShared {
+			s.println("  (a pair that shares ONE WAN address needs the WAN on DHCP: answer the WAN address 'dhcp' to be offered it)")
+			return false
+		}
+		s.println("  this file is a shared-WAN pair, which takes its WAN address from the ISP; a static WAN address is refused on that shape")
+		if !s.askYN("  switch the WAN to DHCP", true) {
+			s.println("  keeping the WAN static: configuring the static-VIP shape instead")
+			return false
+		}
+		wan.set("address", "dhcp")
+		wan.drop("gateway")
+		cfg.set("wan", wan.m)
+		return true
+	}
+	def := "vip"
+	if prevShared {
+		def = "shared"
+	}
+	return s.askChoice("  pair shape: vip (static addresses) or shared (one shared WAN address, by DHCP)", []string{"vip", "shared"}, ds(def)) == "shared"
+}
+
+// askShared asks the shared-WAN keys (R-CLI-65): the peer's own LAN address, the optional witness and the takeback delay.
+func (s *session) askShared(ph *config.Map, lanNet netip.Prefix, lanIP netip.Addr) (peerLAN, witness any, tb *work) {
+	inLAN := func(what string) func(string) (string, error) {
+		return func(a string) (string, error) {
+			ip, err := netip.ParseAddr(a)
+			if err != nil || !ip.Is4() {
+				return "", errors.New("an IPv4 address")
+			}
+			if !lanNet.Contains(ip) {
+				return "", errors.New(what + " must be inside the LAN network " + lanNet.Masked().String())
+			}
+			return ip.String(), nil
+		}
+	}
+	var pdef any // the next host address after this node's own
+	if _, last := hostRange(lanNet); ipU32(lanIP) < last {
+		pdef = addrOf(ipU32(lanIP) + 1).String()
+	}
+	peerLAN = ask(s, "  the other node's own LAN address (peer_lan)", dv(mor(ph, "peer_lan", pdef)), inLAN("peer_lan"))
+	if w := ask(s, "  witness: a LAN host that breaks ties (blank or - = none)", dv(mor(ph, "witness", "-")), func(a string) (string, error) {
+		if a == "" || a == "-" {
+			return "", nil
+		}
+		return inLAN("the witness")(a)
+	}); w != "" {
+		witness = w
+	}
+	tb = workOf(sub(ph, "takeback"))
+	if m := mgetd(tb.m, "mode", "delay"); m != "delay" {
+		s.println("  keeping takeback mode " + validate.Str(m))
+		return
+	}
+	tb.set("mode", "delay")
+	tb.set("delay", ask(s, "  takeback delay in seconds (30 or more)", dv(mgetd(sub(ph, "takeback"), "delay", int64(300))), func(a string) (int64, error) {
+		n, err := strconv.ParseInt(a, 10, 64)
+		if err != nil || !asciiDigits(a) || n < 30 {
+			return 0, errors.New("integer, at least 30")
+		}
+		return n, nil
+	}))
+	return
+}
+
+func ipU32(a netip.Addr) uint32 {
+	b := a.As4()
+	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 }
 
 // ---------------------------------------------------------------- the command
@@ -915,7 +1015,7 @@ func Command(prog string, mk func(*cli.Ctx) *Env) *cli.Spec {
 	return &cli.Spec{
 		Name: prog,
 		Help: "build and validate gateway.yml interactively",
-		Desc: "dmz-setup: interactively build and validate /etc/dmz/gateway.yml.",
+		Desc: "dmz-setup: interactively build and validate /etc/dmz/gateway.yml. An A/B pair is either the vip shape (static WAN and LAN addresses) or the shared shape (one WAN address held by the active node, WAN on DHCP; offered when the WAN address is dhcp).",
 		Flags: []*cli.Flag{
 			{Names: []string{"--output"}, Dest: "output", Kind: cli.String, Help: "default " + DefaultOutput},
 			{Names: []string{"--validate"}, Dest: "validate", Kind: cli.String, Metavar: "FILE", Help: "validate FILE and exit"},
