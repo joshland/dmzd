@@ -346,7 +346,7 @@ not exist; mode preserved), then `/etc/bird.conf` becomes a symlink to `B` (repl
 
 ## 12.9 systemd-resolved and resolv.conf
 
-**R-APPLY-39** (built; rig run 92) In the `dns` component with `dns_enabled`, manage services, not in check mode, before the services start:
+**R-APPLY-39** (built; rig run 92; TestFreePort53_RAPPLY39_BeforeDnsdistStarts, report-46) In the `dns` component with `dns_enabled`, manage services, not in check mode, before the services start:
 
 ```sh
 ss -H -lun | grep -Eq '127\.0\.0\.5(3|4)(%lo)?:53' || exit 0
@@ -359,7 +359,7 @@ systemctl restart systemd-resolved.service
 echo freed
 ```
 
-(changed when it prints `freed`; paths not prefixed by `dmz_root`). dnsdist binds the wildcard on port 53; resolved keeps running as a
+(changed when it prints `freed`; paths not prefixed by `dmz_root`). It runs before the dns component's handler flush, whose `restart dnsdist` would otherwise fail on a running stub (report-46), and again at step 9. dnsdist binds the wildcard on port 53; resolved keeps running as a
 plain client resolver with its real upstream list in `/etc/resolv.conf` until R-APPLY-40, so the host never loses DNS. The drop-in is not
 owned and is never removed.
 
@@ -399,10 +399,10 @@ vpn (namespaces): `wireguard-tools`, `iproute2`; sharedwan: `dhcpcd`, `iputils`.
 
 ## 12.13 Check mode and tags
 
-**R-APPLY-45** (built) `--check --diff` shall change nothing on the host and report what
+**R-APPLY-45** (built; TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing, report-46) `--check --diff` shall change nothing on the host and report what
 would change (with a content diff, except for `has_secret` files). In check mode: render, secret checks, `pacman -T`, the conflict check, the
 virtual-link computation (including the management block) and the link reads run; file installs, unit enable/start/stop and stale removal
-report without acting; `validate` commands do not run; skipped entirely: the hold load, link deletion and `.netdev` removal, the link wait,
+report without acting (a unit whose file this apply installs counts as present, not yet enabled or running: report-46); `validate` commands do not run; skipped entirely: the hold load, link deletion and `.netdev` removal, the link wait,
 try-restart, renames, the preflight failure, key generation, the console key, freeing port 53, `ipv6.sh`, and command handlers.
 With `dns_enabled`, `/etc/resolv.conf` is left alone in check mode.
 

@@ -90,14 +90,15 @@ func TestRollbackScript_RCLI52_WholeScriptRunsEveryStageInOrder(t *testing.T) {
 				{"nft delete", "nft delete table inet dmz"},
 				{"networkd", tc.networkd},
 				{"NetworkManager", "systemctl enable --now NetworkManager.service NetworkManager-dispatcher.service"},
-				{"suppressed restore", "systemctl start dnsmasq.service"},
+				// rig run 760: the addresses and routes come before anything a service can delay
+				{"live restore", "ip addr add 203.0.113.2/29 dev enp1s0"},
+				{"live restore route", "ip route replace default via 203.0.113.1 dev enp1s0"},
+				{"success logged", "logger -t dmzctl host rollback: previous addresses and routes restored"},
+				{"suppressed restore", "systemctl start --no-block dnsmasq.service"},
 				{"nftables.service back to disabled", "systemctl disable nftables.service"},
 				{"daemon-reload", "systemctl daemon-reload"},
 				{"recorded ruleset reloaded", "nft -f -"},
 				{"status rewritten", "sed -i"},
-				{"live restore", "ip addr add 203.0.113.2/29 dev enp1s0"},
-				{"live restore route", "ip route replace default via 203.0.113.1 dev enp1s0"},
-				{"success logged", "logger -t dmzctl host rollback: previous addresses and routes restored"},
 			} {
 				i := strings.Index(log, stage[1])
 				if i < 0 {

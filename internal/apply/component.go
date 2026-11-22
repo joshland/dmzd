@@ -149,6 +149,12 @@ func (e *Engine) converge(ctx context.Context, comp string) error {
 			return err
 		}
 	}
+	// R-APPLY-39: port 53 is freed before the flush, whose `restart dnsdist` starts dnsdist on the wildcard: a running systemd-resolved stub (socket-
+	// activated, so it may be back after R-APPLY-40 stopped it) would make that start fail with "Address already in use" (local KVM test V9,
+	// 2026-11-22). Step 9 runs it again after the flush; the second run finds no stub and does nothing.
+	if comp == "dns" && e.in.Extras.DNSEnabled && e.live() {
+		e.freePort53(ctx)
+	}
 	if err := e.flush(ctx); err != nil {
 		return err
 	}

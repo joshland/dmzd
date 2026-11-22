@@ -691,3 +691,45 @@ func TestBirdNativeLink_RRTG11(t *testing.T) {
 		t.Errorf("BIRD is started or reloaded: %v", run.Ran("bird"))
 	}
 }
+
+// TestFreePort53_RAPPLY39_BeforeDnsdistStarts: the systemd-resolved stub is freed before the flush whose `restart dnsdist` starts dnsdist on the
+// wildcard. After it, dnsdist failed with "binding socket to 0.0.0.0:53: Address already in use" whenever resolved (socket-activated) was running again
+// (local KVM test V9, 2026-11-22).
+func TestFreePort53_RAPPLY39_BeforeDnsdistStarts(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/dnsdist.conf", "x", plan.Component("dns"), plan.Notify("restart dnsdist"))
+	e, _, run := newEnv(t, p, Extras{DNSEnabled: true}, nil)
+	apply(t, e)
+	free, start := run.Index("127\\.0\\.0\\.5[34]"), run.Index("systemctl restart dnsdist.service")
+	if free < 0 || start < 0 || free > start {
+		t.Errorf("port 53 must be freed (at %d) before dnsdist is restarted (at %d):\n%s", free, start, strings.Join(run.Log, "\n"))
+	}
+}
+
+// TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing: in check mode a unit whose file this apply installs does not exist yet; it is a change, not "could not
+// find the requested service" (local KVM test V9, 2026-11-22: dns.register_leases brings dmz-dnsnames.service, and the daemon's apply, which starts with
+// this check, failed every first apply with lease names). A unit nothing installs is still an error.
+func TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing(t *testing.T) {
+	started := "started"
+	p := &plan.Plan{}
+	p.AddFile("/etc/systemd/system/dmz-dnsnames.service", "[Service]\n", plan.Component("dns"))
+	p.Services = append(p.Services, plan.Service{Name: "dmz-dnsnames.service", Component: "dns", Enabled: true, State: &started})
+	e, _, run := newEnv(t, p, Extras{}, nil)
+	e.Opt.Check = true
+	run.On(`^systemctl is-enabled dmz-dnsnames.service`, Result{Stderr: "Failed to get unit file state for dmz-dnsnames.service: No such file or directory", Code: 1})
+	rep, err := e.Apply(context.Background())
+	if err != nil {
+		t.Fatalf("check mode refused a unit the plan installs: %v", err)
+	}
+	if !strings.Contains(strings.Join(rep.Changes, "\n"), "would start dmz-dnsnames.service") {
+		t.Errorf("the start is reported: %v", rep.Changes)
+	}
+	q := &plan.Plan{}
+	q.Services = append(q.Services, plan.Service{Name: "nothing.service", Component: "dns", Enabled: true, State: &started})
+	e, _, run = newEnv(t, q, Extras{}, nil)
+	e.Opt.Check = true
+	run.On(`^systemctl is-enabled nothing.service`, Result{Stderr: "Failed to get unit file state for nothing.service: No such file or directory", Code: 1})
+	if _, err := e.Apply(context.Background()); err == nil {
+		t.Error("a unit nothing installs is still missing")
+	}
+}

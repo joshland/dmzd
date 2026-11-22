@@ -205,7 +205,7 @@ func TestTakeover_RCLI68_SuppressesBeforeTheApplyAndRecords(t *testing.T) {
 	}
 	// the rollback script restores from it, in the existing 'only what exists' style (R-CLI-52, R-CLI-53)
 	sc, _ := os.ReadFile(filepath.Join(e.root, "usr/lib/dmz/takeover-rollback.sh"))
-	for _, w := range []string{"/var/lib/dmz/takeover-suppressed.units", `systemctl cat "$U"`, `systemctl unmask "$U"`, `systemctl enable "$U"`, `systemctl start "$U"`, "suppressed services are restored"} {
+	for _, w := range []string{"/var/lib/dmz/takeover-suppressed.units", `systemctl cat "$U"`, `systemctl unmask "$U"`, `systemctl enable "$U"`, `systemctl start --no-block "$U"`, "suppressed services are restored"} {
 		if !strings.Contains(string(sc), w) {
 			t.Errorf("rollback script lacks %q", w)
 		}

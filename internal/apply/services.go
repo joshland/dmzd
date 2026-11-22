@@ -50,16 +50,17 @@ func (e *Engine) convergeServices(ctx context.Context, svcs []plan.Service) erro
 	if !e.services() {
 		return nil
 	}
-	failed := false
+	var failed []string
 	for _, s := range svcs {
 		if err := e.convergeOne(ctx, s); err != nil {
-			failed = true
+			failed = append(failed, fmt.Sprintf("%s: %v", s.Name, err))
 			e.say("%s: %v", s.Name, err)
 		}
 	}
-	if failed {
+	if len(failed) > 0 {
 		e.diagnose(ctx)
-		return fail("a service did not start (see above)")
+		// the services and their errors are in the error itself: through the daemon the engine's output is not the client's (V9, 2026-11-22)
+		return fail("a service did not start: %s", strings.Join(failed, "; "))
 	}
 	return nil
 }
@@ -70,6 +71,18 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 	if !exists {
 		if !s.Enabled {
 			return nil // disabling a unit that does not exist is not an error
+		}
+		// R-APPLY-45: in check mode the plan's own unit files are not installed yet, so a unit the apply brings (dmz-dnsnames.service with
+		// dns.register_leases) is missing now and would be there; it is reported as a change, not refused (local KVM test V9, 2026-11-22: every first
+		// apply with lease names failed through the daemon, whose apply starts with this check)
+		if e.Opt.Check && (e.in.Plan.File("/etc/systemd/system/"+s.Name) != nil || e.in.Plan.File("/usr/lib/systemd/system/"+s.Name) != nil) {
+			e.report.Services = append(e.report.Services, ServiceChange{s.Name, "enable"})
+			e.report.change("would enable %s (installed by this apply)", s.Name)
+			if s.State != nil && *s.State == "started" {
+				e.report.Services = append(e.report.Services, ServiceChange{s.Name, "start"})
+				e.report.change("would start %s", s.Name)
+			}
+			return nil
 		}
 		return errf("Could not find the requested service %s", s.Name)
 	}

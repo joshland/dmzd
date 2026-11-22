@@ -315,15 +315,18 @@ fi
 logger -t dmzctl "host takeover not confirmed or failed: previous network management restored"
 `
 
-// assembleRollbackScript is the whole script of one takeover: the network manager back, the suppressed services back, the status file, then the saved
-// addresses and routes, which end with the exit status. The status rewrite must come before that exit.
+// assembleRollbackScript is the whole script of one takeover: the network manager back, the saved addresses and routes, the suppressed services back,
+// the firewall, the status file, then the exit status of the address restore. The status rewrite must come before that exit.
 func assembleRollbackScript(was, renames, live string) string {
 	base := fmt.Sprintf(rollbackScript, was)
 	// right after dmzd's .link files are gone, before networkd or NetworkManager is touched: the NIC names, then the kernel settings (IPv6 back on before
 	// the network manager configures the links)
 	const linkLine = "rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link\n"
 	base = strings.Replace(base, linkLine, linkLine+renames+restoreHost, 1)
-	return base + restoreSuppressed + restoreFirewall + statusRolledBack + live
+	// the addresses and routes right after the network manager, before the services and the firewall: nothing a service does may delay the way back
+	// to the network (rig run 760: the script stalled in the service restore and the live restore at its end never ran). The exit status of the
+	// live restore is the script's, after the status rewrite.
+	return base + strings.TrimSuffix(live, "exit $RC\n") + restoreSuppressed + restoreFirewall + statusRolledBack + "exit $RC\n"
 }
 
 var nmUnits = []string{"NetworkManager.service", "NetworkManager-wait-online.service", "NetworkManager-dispatcher.service"}

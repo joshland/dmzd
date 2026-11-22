@@ -21,6 +21,20 @@ V6 the rig 1b loss (report-44): a static IPv4 WAN set by hand (no networkd file,
 V7 MCP from a workstation on the LAN (docs/MCP.md, docs/REMOTE.md): after the takeover a second guest (192.168.177.50, an ordinary user) holds an SSH
    key that the firewall binds to `dmzd proxy --scope apply`; `dmzctl --host` reads the status, and `dmz-mcp` over stdio lists its tools, reads the
    status, validates, plans a change (ssh on the WAN side), applies it by the plan's hash and confirms it; the change is live on the firewall.
+V8 changes on a running box (docs/HOWTO-NETWORK.md, HOWTO-ROUTED-NETWORKS.md): a static WAN with a second address; a LAN server (a second guest with a
+   web server) published by `firewall.port_forwards` (tcp 8080 -> server:80) and pinned by `firewall.snat` to the second WAN address; from the host
+   (the internet side) the forward answers, and the server's outbound traffic leaves with the pinned address (the SNAT rule's counter moves).
+V9 a box like x762 (docs/BGP.md, HOWTO-ROUTED-NETWORKS.md): a router guest on the LAN (192.168.177.2) speaks BGP (AS 65100) and announces nested
+   networks 10.60.1.0/24 and 10.60.2.0/24 under the firewall's `remote_networks` 10.60.0.0/16; it relays DHCP from its segment 10.50.1.0/24 (systemd-
+   networkd's relay) to the firewall's `relay_subnets`; a client there gets a lease, the firewall registers its name (`dns.register_leases`), the
+   client resolves and reaches the internet, and the nested networks reach the internet through the firewall.
+V10 a VIP pair (docs/HA-SETUP.md): an ISP guest (NAT to the internet, gateway 203.0.113.1 of the WAN segment), fw-a and fw-b (WAN segment, LAN, a
+   direct HA link), a LAN client. Each node takes over with its own config; the VIPs sit on the master; the client gets a lease with the LAN VIP as
+   gateway and reaches the internet; stopping keepalived on the master moves the VIPs and the client keeps working; then, on both nodes, an extra WAN
+   VIP, a port forward on it and an SNAT through it: the ISP reaches the client's web server on the new VIP and sees the client's traffic from it.
+V11 the class of the rig 1b run 760 loss: a suppressed unit (timesyncd) whose next start never finishes; the failure path suppresses it and the
+   rollback starts it again. The rollback must still put the address and the default gateway back (they come first, and the restored units start
+   without blocking) and run to its end. Own LAN hub (runs beside V9, V10).
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -33,8 +47,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import vm  # noqa: E402
 
-REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-BIN = os.path.join(vm.HERE, "bin")
+REPO = os.environ.get("DMZVM_REPO") or os.path.abspath(os.path.join(HERE, "..", ".."))  # another checkout (an older version) to build from
+BIN = os.environ.get("DMZVM_BIN") or os.path.join(vm.HERE, "bin")
 LAN, ADDR, IP = "eth1", "192.168.177.1/24", "192.168.177.1"
 results = []
 
@@ -56,10 +70,10 @@ def build():
                    env=dict(os.environ, CGO_ENABLED="0"))
 
 
-def boot(name, idx=1, push=True):
+def boot(name, idx=1, push=True, **kw):
     vm.stop(name)
     time.sleep(1)
-    vm.start(name, os.path.join(vm.HERE, "base.qcow2"), True, idx=idx)
+    vm.start(name, os.path.join(vm.HERE, "base.qcow2"), True, idx=idx, **kw)
     if not vm.wait_agent(name, 240):
         raise RuntimeError(f"{name}: the guest agent did not answer")
     if not push:
@@ -302,9 +316,306 @@ def v7():
     vm.stop("v7c")
 
 
+def client(name, idx, addr=None):
+    """A second guest on the LAN hub as a client: its WAN NIC down, eth1 by DHCP or a static address with the box as the gateway."""
+    boot(name, idx=idx, push=False)
+    net = f"Address={addr}\\nGateway=192.168.177.1\\nDNS=192.168.177.1" if addr else "DHCP=ipv4"
+    sh(name, "ip link set eth0 down; rm -f /etc/systemd/network/20-wan.network; "
+             f"printf '[Match]\\nName=eth1\\n\\n[Network]\\n{net}\\n' > /etc/systemd/network/30-lan.network; systemctl restart systemd-networkd; sleep 4")
+
+
+def v8():
+    boot("v8", hostfwd=("tcp:127.0.0.1:18080-:8080",))
+    sh("v8", "printf '[Match]\\nMACAddress=52:54:00:aa:00:01\\n\\n[Network]\\nAddress=10.0.2.15/24\\nGateway=10.0.2.2\\nDNS=10.0.2.3\\n' "
+             "> /etc/systemd/network/20-wan.network && networkctl reload && sleep 3")
+    rc, out = takeover("v8")
+    _, st = sh("v8", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V8.confirmed", st.strip() == "confirmed", f"state={st.strip()!r}"):
+        return
+    # the change, as an operator makes it: edit gateway.yml, validate, apply --check, apply, confirm
+    edit = ("python3 - <<'X'\nimport re\np='/etc/dmz/gateway.yml'\ns=open(p).read()\n"
+            "s=s.replace('  gateway: 10.0.2.2\\n','  gateway: 10.0.2.2\\n  secondary: [10.0.2.16/24]\\n',1)\n"
+            "s=s.replace('  lan_to_local: [ssh, icmp, api]\\n','  lan_to_local: [ssh, icmp, api]\\n  port_forwards:\\n    - {proto: tcp, port: 8080, to: 192.168.177.20, to_port: 80}\\n"
+            "  snat:\\n    - {from: 192.168.177.20/32, wan_ip: 10.0.2.16}\\n',1)\nopen(p,'w').write(s)\nX\n")
+    rc, out = sh("v8", edit + "dmzctl validate 2>&1 && dmzctl apply --check 2>&1 | tail -3 && dmzctl apply 2>&1 | tail -3 && dmzctl confirm 2>&1", 600)
+    rec("V8.apply", rc == 0, "secondary WAN address, port forward and SNAT applied and confirmed" if rc == 0 else out[-600:])
+    client("v8s", 2, "192.168.177.20/24")
+    sh("v8s", "mkdir -p /srv/www && echo dmzvm-server > /srv/www/index.html && (nohup python3 -m http.server 80 --directory /srv/www >/dev/null 2>&1 &) ; sleep 2")
+    got = ""
+    for _ in range(10):
+        r = subprocess.run(["curl", "-s", "-m", "5", "http://127.0.0.1:18080/"], capture_output=True, text=True)
+        got = r.stdout.strip()
+        if got == "dmzvm-server":
+            break
+        time.sleep(2)
+    rec("V8.port-forward", got == "dmzvm-server", f"the internet side reaches the LAN server through tcp 8080: {got!r}")
+    _, a = sh("v8", "ip -br addr show wan0")
+    rec("V8.secondary", "10.0.2.16/24" in a, a.strip())
+    rc, _ = sh("v8s", "curl -s -m 10 -o /dev/null http://10.0.2.2:8765/meta-data")
+    _, cnt = sh("v8", "nft -a list ruleset | grep 'pinned: 192.168.177.20/32 -> 10.0.2.16'")
+    pk = cnt.split("packets ")[1].split()[0] if "packets " in cnt else "0"
+    rec("V8.snat", rc == 0 and pk != "0", f"the server's outbound traffic goes out pinned to 10.0.2.16 (rule counter {pk} packets; fetch rc {rc})")
+    vm.stop("v8s")
+
+
+X762 = """schema_version: 2
+hostname: dmzvm
+wan:
+  match: {mac: "52:54:00:aa:00:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [10.0.2.3]
+lan:
+  match: {mac: "52:54:00:bb:00:01"}
+  name: lan0
+  address: 192.168.177.1/24
+  domain: lan.example.net
+  remote_networks: [10.60.0.0/16]
+  dhcp:
+    enabled: true
+    range: 192.168.177.100 - 192.168.177.150
+    relay_subnets:
+      - subnet: 10.50.1.0/24
+        range: 10.50.1.100 - 10.50.1.150
+        via: 192.168.177.2
+        gateway: 10.50.1.1
+        options: {dns_servers: [192.168.177.1]}
+  dns: {enabled: true, register_leases: true}
+routing:
+  router_id: 192.168.177.1
+  bgp:
+    enabled: true
+    asn: 65001
+    neighbors:
+      - name: core
+        address: 192.168.177.2
+        asn: 65100
+        source: lan0
+        import: bgp-in
+        redistribute: [connected]
+  filters:
+    - name: bgp-in
+      rules:
+        - {match: 10.60.0.0/16, ge: 16, le: 24, action: accept}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp, api]
+"""
+
+ROUTER_BIRD = """router id 192.168.177.2;
+protocol device {}
+protocol direct { ipv4; interface "dum0", "dum1"; }
+protocol kernel { ipv4 { export where source = RTS_BGP; }; }
+protocol bgp fw {
+  local 192.168.177.2 as 65100;
+  neighbor 192.168.177.1 as 65001;
+  ipv4 { import all; export where source = RTS_DEVICE; };
+}
+"""
+
+
+def v9():
+    boot("v9")
+    rc, out = takeover("v9")
+    _, st = sh("v9", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V9.confirmed", st.strip() == "confirmed", f"state={st.strip()!r}"):
+        return
+    sh("v9", "cat > /root/x762.yml <<'X'\n" + X762 + "X\n")
+    rc, out = sh("v9", "dmzd-webbs install /root/x762.yml --replace 2>&1 && dmzctl apply 2>&1 | tail -3 && dmzctl confirm 2>&1", 900)
+    rec("V9.apply", rc == 0, "BGP, relay subnet, remote networks and lease names applied and confirmed" if rc == 0 else out[-800:])
+    # the router: eth0 on the firewall's LAN, eth1 the relayed segment; two dummy networks it announces
+    boot("v9r", idx=3, push=False, wan=False, lans=(12345, 12346))
+    sh("v9r", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+              "printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=192.168.177.2/24\\nGateway=192.168.177.1\\nDNS=192.168.177.1\\n' > /etc/systemd/network/30-up.network; "
+              "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=10.50.1.1/24\\nDHCPServer=yes\\n\\n[DHCPServer]\\nRelayTarget=192.168.177.1\\n' > /etc/systemd/network/31-down.network; "
+              "systemctl restart systemd-networkd; ip link add dum0 type dummy; ip link add dum1 type dummy; ip addr add 10.60.1.1/24 dev dum0; "
+              "ip addr add 10.60.2.1/24 dev dum1; ip link set dum0 up; ip link set dum1 up; sleep 3")
+    sh("v9r", "cat > /etc/bird.conf <<'X'\n" + ROUTER_BIRD + "X\nsystemctl restart bird")
+    est = ""
+    for _ in range(30):
+        _, est = sh("v9", "birdc show protocols 2>&1 | grep -i core")
+        if "Established" in est:
+            break
+        time.sleep(3)
+    rec("V9.bgp", "Established" in est, est.strip())
+    _, rt = sh("v9", "sleep 5; ip route | grep '10.60'")
+    rec("V9.nested-routes", "10.60.1.0/24 via 192.168.177.2" in rt and "10.60.2.0/24 via 192.168.177.2" in rt, rt.strip().replace("\n", " | "))
+    rc, _ = sh("v9r", "curl -s -m 10 --interface 10.60.2.1 -o /dev/null http://10.0.2.2:8765/meta-data")
+    rec("V9.nested-egress", rc == 0, "a nested network (10.60.2.1) reaches the WAN side through the firewall (remote_networks are masqueraded)")
+    # the relayed client
+    boot("v9c", idx=4, push=False, wan=False, lans=(12346,))
+    sh("v9c", "hostnamectl set-hostname relayclient; rm -f /etc/systemd/network/20-wan.network; "
+              "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; systemctl restart systemd-networkd")
+    addr = ""
+    for _ in range(40):
+        _, addr = sh("v9c", "ip -4 -br addr show eth0")
+        if "10.50.1." in addr:
+            break
+        time.sleep(3)
+    rec("V9.relay-lease", "10.50.1.1" in addr, f"the client behind the relay got {addr.split()[2] if len(addr.split()) > 2 else addr.strip()!r}")
+    rec("V9.relay-client-dns", sh("v9c", "getent hosts archlinux.org")[0] == 0, "the relayed client resolves through the firewall")
+    rc, _ = sh("v9c", "curl -s -m 10 -o /dev/null https://archlinux.org/")
+    rec("V9.relay-client-nat", rc == 0, "the relayed client reaches the internet")
+    ip = addr.split()[2].split("/")[0] if len(addr.split()) > 2 else "?"
+    got = ""
+    for _ in range(15):
+        _, got = sh("v9", "getent hosts relayclient.lan.example.net")
+        if ip in got:
+            break
+        time.sleep(2)
+    rec("V9.lease-name", ip in got, f"relayclient.lan.example.net -> {got.strip()!r} (lease {ip})")
+    for n in ("v9c", "v9r"):
+        vm.stop(n)
+
+
+def ha_cfg(node, extra=False):
+    me, peer = (1, 2) if node == "a" else (2, 1)
+    x = ""
+    if extra:
+        x = ("  port_forwards:\n    - {proto: tcp, port: 8080, to: 10.20.0.150, to_port: 80, wan_ip: 203.0.113.5}\n"
+             "  snat:\n    - {from: 10.20.0.150/32, wan_ip: 203.0.113.5}\n")
+    return f"""schema_version: 2
+hostname: fw-{node}
+wan:
+  match: {{mac: "52:54:00:aa:00:0{me}"}}
+  name: wan0
+  mode: gateway
+  address: 203.0.113.{2 if me == 1 else 4}/29
+  gateway: 203.0.113.1
+  dns: [10.0.2.3]
+lan:
+  match: {{mac: "52:54:00:bb:00:0{me}"}}
+  name: lan0
+  address: 10.20.0.{me + 1}/24
+  domain: lan.example.net
+  dhcp:
+    enabled: true
+    range: 10.20.0.100 - 10.20.0.149
+    reservations:
+      - {{hostname: web, mac: "52:54:00:aa:00:04", ip: 10.20.0.150}}
+  dns: {{enabled: true}}
+ha:
+  enabled: true
+  role: {"primary" if node == "a" else "secondary"}
+  interface:
+    match: {{mac: "52:54:00:cc:00:0{me}"}}
+    name: ha0
+    address: 192.168.255.{me}/30
+  peer: 192.168.255.{peer}
+  vip:
+    wan: 203.0.113.3/29
+    lan: 10.20.0.1/24
+{"    secondary: [203.0.113.5/29]" + chr(10) if extra else ""}  vrid: 10
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: /etc/dmz/ha/sync.key
+  preempt: true
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+{x}"""
+
+
+def v10():
+    # the ISP: eth0 the internet (qemu user net), eth1 the WAN segment of the pair
+    boot("v10i", idx=5, push=False, lans=(12350,))
+    sh("v10i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+               "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=203.0.113.1/29\\n' > /etc/systemd/network/31-wan.network; "
+               "systemctl restart systemd-networkd; sleep 4; nft add table ip nat; "
+               "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade; "
+               "mkdir -p /srv && cd /srv && (nohup python3 -m http.server 9000 > /root/isp-http.log 2>&1 &)")
+    for n, idx in (("a", 1), ("b", 2)):
+        name = "v10" + n
+        boot(name, idx=idx, wan=False, lans=(12350, 12345, 12351))
+        sh(name, f"rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=203.0.113.{2 if idx == 1 else 4}/29\\n"
+                 "Gateway=203.0.113.1\\nDNS=10.0.2.3\\n' > /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; sleep 3; "
+                 "install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; "
+                 "printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n) + "X\nchmod 600 /etc/dmz/gateway.yml")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl host takeover --rename-links --auto-confirm 2>&1 | tail -5", 900)
+        _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
+        rec(f"V10.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:]))
+    time.sleep(10)
+    _, a = sh("v10a", "ip -br addr show wan0; ip -br addr show lan0")
+    _, b = sh("v10b", "ip -br addr show wan0; ip -br addr show lan0")
+    rec("V10.vips-on-master", "203.0.113.3/29" in a and "10.20.0.1/24" in a and "203.0.113.3" not in b, f"a: {a.split()} b: {b.split()}")
+    boot("v10c", idx=4, push=False, wan=False, lans=(12345,))
+    sh("v10c", "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd; mkdir -p /srv/www && echo dmzvm-web > /srv/www/index.html && (nohup python3 -m http.server 80 --directory /srv/www >/dev/null 2>&1 &)")
+    addr = ""
+    for _ in range(40):
+        _, addr = sh("v10c", "ip -4 -br addr show eth0; ip route show default")
+        if "10.20.0.150" in addr and "via 10.20.0.1" in addr:
+            break
+        time.sleep(3)
+    rec("V10.client-lease", "10.20.0.150" in addr and "via 10.20.0.1" in addr, "the reserved lease, the LAN VIP as gateway: " + addr.replace("\n", " | "))
+    rec("V10.client-internet", sh("v10c", "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0, "the client reaches the internet through the VIP")
+    sh("v10a", "systemctl stop keepalived")
+    moved = ""
+    for _ in range(15):
+        _, moved = sh("v10b", "ip -br addr show wan0; ip -br addr show lan0")
+        if "203.0.113.3/29" in moved and "10.20.0.1/24" in moved:
+            break
+        time.sleep(2)
+    rec("V10.failover", "203.0.113.3/29" in moved and "10.20.0.1/24" in moved, "the VIPs moved to fw-b: " + " ".join(moved.split()))
+    rec("V10.client-after-failover", sh("v10c", "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0, "the client keeps working through fw-b")
+    sh("v10a", "systemctl start keepalived")
+    back = ""
+    for _ in range(20):
+        _, back = sh("v10a", "ip -br addr show wan0")
+        if "203.0.113.3/29" in back:
+            break
+        time.sleep(2)
+    rec("V10.preempt", "203.0.113.3/29" in back, "fw-a takes the VIPs back (preempt)")
+    # the operations: an extra WAN VIP, a port forward on it, an SNAT through it, on both nodes
+    for n in ("a", "b"):
+        name = "v10" + n
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n, extra=True) + "X\n")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl apply 2>&1 | tail -3 && dmzctl confirm 2>&1", 600)
+        rec(f"V10.{n}-extra-apply", rc == 0, "extra VIP, port forward and SNAT applied and confirmed" if rc == 0 else out[-500:])
+    time.sleep(5)
+    _, a = sh("v10a", "ip -br addr show wan0")
+    rec("V10.extra-vip", "203.0.113.5/29" in a, "the extra VIP is on the master: " + a.strip())
+    _, got = sh("v10i", "curl -s -m 10 http://203.0.113.5:8080/")
+    rec("V10.vip-port-forward", got.strip() == "dmzvm-web", f"the ISP reaches the client's web server on the extra VIP: {got.strip()!r}")
+    sh("v10c", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
+    _, log = sh("v10i", "tail -3 /root/isp-http.log")
+    rec("V10.vip-snat", "203.0.113.5" in log, "the ISP sees the client's traffic from the extra VIP: " + log.strip().splitlines()[-1][:80] if log.strip() else "no request logged")
+    for n in ("v10c", "v10b", "v10a", "v10i"):
+        vm.stop(n)
+
+
+def v11():
+    boot("v11", idx=6, lans=(12360,))
+    # a restored unit whose start never ends (the class of the rig 1b run 760 loss: the rollback stalled in the service restore, the address restore
+    # behind it never ran): timesyncd is active now, and its next start hangs
+    rc, a = sh("v11", "systemctl disable --now chronyd >/dev/null 2>&1; systemctl enable --now systemd-timesyncd >/dev/null 2>&1; "
+                      "install -d /etc/systemd/system/systemd-timesyncd.service.d; "
+                      "printf '[Service]\\nTimeoutStartSec=infinity\\nExecStartPre=/bin/sleep infinity\\n' > /etc/systemd/system/systemd-timesyncd.service.d/hang.conf; "
+                      "systemctl daemon-reload; systemctl is-active systemd-timesyncd", 120)
+    if not rec("V11.setup", a.split() == ["active"], "timesyncd active; its next start never finishes: " + " ".join(a.split())):
+        return
+    sh("v11", "printf '[Match]\\nMACAddress=52:54:00:aa:00:06\\n\\n[Network]\\nAddress=10.0.2.15/24\\nGateway=10.0.2.2\\nDNS=10.0.2.3\\n' "
+              "> /etc/systemd/network/20-wan.network && networkctl reload && sleep 3; ip -6 addr add fec0::5054:ff:feaa:6/64 dev eth0 valid_lft 86400 preferred_lft 14400; "
+              "systemctl mask --runtime --now sshd.service sshd.socket >/dev/null 2>&1")
+    t0 = time.time()
+    rc, out = takeover("v11")
+    took = int(time.time() - t0)
+    _, st = sh("v11", "dmzctl host status | sed -n 's/^state *//p'")
+    rec("V11.rolled-back", st.strip() == "rolled-back", f"state={st.strip()!r} after {took} s")
+    _, a = sh("v11", "ip -br addr show eth0; ip route show default")
+    rec("V11.gateway", "10.0.2.15/24" in a and "default via 10.0.2.2 dev eth0" in a, "the address and default gateway are back: " + " ".join(a.split()))
+    _, j = sh("v11", "journalctl -t dmzctl -b --no-pager | grep -E 'addresses and routes|suppressed services are restored|firewall and nftables' | sed 's/^.*dmzctl[^:]*: //'")
+    rec("V11.script-finished", "addresses and routes restored" in j and "suppressed services are restored" in j and "firewall and nftables" in j,
+        "the rollback script ran to its end: " + " / ".join(j.strip().splitlines()))
+
+
 def main(argv):
     keep = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -314,7 +625,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

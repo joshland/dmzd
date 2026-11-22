@@ -207,7 +207,7 @@ const restoreSuppressed = `if [ -s /var/lib/dmz/takeover-suppressed.units ]; the
     systemctl cat "$U" >/dev/null 2>&1 || continue
     [ "$MASK" = 1 ] && systemctl unmask "$U" 2>/dev/null
     [ "$EN" = 1 ] && systemctl enable "$U" 2>/dev/null
-    [ "$ACT" = 1 ] && systemctl start "$U" 2>/dev/null
+    [ "$ACT" = 1 ] && systemctl start --no-block "$U" 2>/dev/null
   done < /var/lib/dmz/takeover-suppressed.units
   rm -f /var/lib/dmz/takeover-suppressed.units
   logger -t dmzctl "host takeover: the suppressed services are restored (enabled and started again as they were)"
