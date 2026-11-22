@@ -61,6 +61,7 @@ func Spec() *cli.Spec {
 				Flags: []*cli.Flag{{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes to confirm before it rolls back (1 to 60)"},
 					{Names: []string{"--rename-links"}, Dest: "rename", Kind: cli.Bool, Help: "rename the NICs to the names of the config now (each link drops briefly: use the console, not ssh over one of them)"},
 					{Names: []string{"--keep"}, Dest: "keep", Kind: cli.Append, Metavar: "UNIT", Help: "do not stop this unit (repeatable); if it holds a port dmzd needs, the takeover refuses (R-CLI-68)"},
+					{Names: []string{"--auto-confirm"}, Dest: "auto-confirm", Kind: cli.Bool, Hidden: true, Help: "verify the box and confirm by itself, roll back when a check fails (R-CLI-71; set by `dmzctl takeover`)"},
 					{Names: []string{"--internal-run"}, Dest: "internal", Kind: cli.Bool, Hidden: true, Help: "run by the transient unit (R-CLI-54)"}},
 				Run: runTakeover},
 			{Name: "status", Help: "the state of the last takeover (R-CLI-54)", Run: runStatus},
@@ -411,6 +412,9 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	}
 	_ = writeStatus(c, st)
 	rc, state := doTakeover(c, a, path, window)
+	if rc == 0 && state == StDone && a.Bool("auto-confirm") {
+		rc, state = autoConfirm(c, m) // R-CLI-71
+	}
 	st.State, st.Finished = state, c.Now().Format(time.RFC3339)
 	_ = writeStatus(c, st)
 	return rc
@@ -488,6 +492,10 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 		}
 		return 1, state
 	}
+	if a.Bool("auto-confirm") { // R-CLI-71: no second session; the box verifies itself next
+		c.Println("\nThe interfaces are managed by dmzd now. Verifying the box before it confirms by itself.")
+		return 0, StDone
+	}
 	deadline := c.Now().Add(time.Duration(window) * time.Minute).Format("15:04")
 	c.Printf("\nThe interfaces are managed by dmzd now. Check that you can still reach the box (open a second session),\n"+
 		"then run:  dmzctl host confirm\nWithout it the box returns to NetworkManager at %s.\n", deadline)
@@ -514,7 +522,10 @@ func runRollback(c *cli.Ctx, a *cli.Args) int {
 	return 0
 }
 
-func runConfirm(c *cli.Ctx, a *cli.Args) int {
+func runConfirm(c *cli.Ctx, _ *cli.Args) int { return confirm(c, true) }
+
+// confirm is `host confirm`; the auto-confirm of R-CLI-71 calls it with scheduleRemoval false (provisioning keeps the installer account until provisioning ends).
+func confirm(c *cli.Ctx, scheduleRemoval bool) int {
 	if unit(c, "is-active", Timer+".timer") != "active" {
 		return c.Failf("no takeover is waiting for its confirm (it was confirmed, or it already rolled back)")
 	}
@@ -527,8 +538,11 @@ func runConfirm(c *cli.Ctx, a *cli.Args) int {
 	}
 	restorepoint.Safe(c.Root(), restorepoint.ReasonConfirm, c.Now(), c.Stderr, restorepoint.Options{}) // R-CLI-55: the confirmed state is the last good
 	maskSuppressed(c)                                                                                  // R-CLI-68
-	defer installer.ScheduleRemoval(c, installer.RemovalDelay)                                         // R-SEC-44: runs after the confirm lines below
-	setStatusState(c, "confirmed")                                                                     // R-CLI-54
+	if scheduleRemoval {
+		defer installer.ScheduleRemoval(c, installer.RemovalDelay) // R-SEC-44: runs after the confirm lines below
+	}
+	setStatusState(c, StConfirmed) // R-CLI-54
+	enableDmzd(c)                  // R-CLI-72
 	if len(installedNM(c)) == 0 {
 		c.Println("Confirmed. dmzd manages the interfaces (NetworkManager is not installed).")
 		return 0

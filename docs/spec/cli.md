@@ -571,26 +571,26 @@ The bring-up order is: approve the package keys, install `dmzd-all` (R-CLI-75), 
 webbs (or Terraform) and applied through the daemon. The setup-first order (`dmzctl setup`, then `host takeover`) remains possible but is no longer the
 documented path.
 
-**R-CLI-70** (planned; Q-CLI-18) **`dmzctl takeover`: the minimal configuration.** `dmzctl takeover` (root, on the box) shall refuse when
+**R-CLI-70** (built, gap; TestFastTakeover_RCLI70_MinimalConfig, TestFastTakeover_RCLI70_Refusals, TestFastTakeover_RCLI70_ReplaceTakesARestorePoint, TestFastTakeover_RCLI70_DryRunChangesNothing, TestFastTakeover_RCLI70_PromptsAtATerminal; Q-CLI-18) **`dmzctl takeover`: the minimal configuration.** `dmzctl takeover` (root, on the box) shall refuse when
 `/etc/dmz/gateway.yml` exists unless `--replace` is given (a restore point is taken before it is replaced; a box with a full configuration uses
 `host takeover`). It discovers the NICs as `host adopt` does: the NIC of the default route is the WAN (`wan0`, matched by MAC), keeping its current static
 address and gateway or DHCP. The management NIC and address are given by `--lan NIC` and `--address CIDR`, or prompted at a terminal (the NICs other than the
 WAN, listed with their MACs; an address in CIDR form, refused when it overlaps the WAN's network). The hostname is the cleaned machine name (`--hostname`
 overrides). It writes a minimal configuration: schema 2, the WAN and one LAN zone (`lan0`, matched by MAC) with that address, DHCP and DNS **off** (an old
 firewall may still serve that LAN), `lan_to_local: [ssh, icmp, api]`, `wan_to_local: [icmp]` plus `ssh` and `hold_ssh: all` when the session arrives on the
-WAN. The file validates before anything else happens; `--dry-run` prints it and changes nothing.
+WAN. The file validates before anything else happens; `--dry-run` prints it and changes nothing. Gap: no rig run yet; the detached unit, the real ip/ping/ss and systemd are faked in the tests.
 
-**R-CLI-71** (planned; Q-CLI-18) **The fast takeover and its auto-confirm.** `dmzctl takeover` then runs `host takeover --rename-links` with that
+**R-CLI-71** (built, gap; TestFastTakeover_RCLI71_AutoConfirmHappyPath, TestFastTakeover_RCLI71_DHCPWANNeedsALeaseGateway, TestFastTakeover_RCLI71_FailedCheckRollsBackAndNamesIt, TestFastTakeover_RCLI71_NoAutoConfirmLeavesTheConfirm, TestFastTakeover_RCLI71_ProvisioningFailureIsANote, TestTakeover_RCLI71_AutoConfirmReachesTheUnit; Q-CLI-18) **The fast takeover and its auto-confirm.** `dmzctl takeover` then runs `host takeover --rename-links` with that
 configuration (the preflight, the suppression of R-CLI-68, the detached run of R-CLI-54 and the dead-man timer all as they are). After the apply, in the
 detached run, it verifies the box: every configured address is on its interface, a default route exists, the gateway answers a ping (or, with a DHCP WAN,
 the lease has a gateway), sshd is active and listens on port 22. All pass: the takeover confirms itself (the confirm of `host confirm`, except that the
 installer removal of R-SEC-44 is not scheduled: provisioning keeps the account until it ends, R-CLI-73). Any check fails: the rollback of R-CLI-52 F2
 runs at once and the failed check is named. `--no-auto-confirm` leaves the confirm to a second session as `host takeover` does. Every step is a `step`
-line in the operations journal (R-LOG-12), which `dmzctl takeover` switches on for its own run.
+line in the operations journal (R-LOG-12), which `dmzctl takeover` switches on for its own run. Gap: no rig run yet; the detached unit, the real ip/ping/ss and systemd are faked in the tests.
 
-**R-CLI-72** (planned; Q-CLI-18) **dmzd runs from the first confirm.** The auto-confirm (and `host confirm` after `dmzctl takeover --no-auto-confirm`)
+**R-CLI-72** (built, gap; TestConfirm_RCLI72_EnablesDmzd, TestFastTakeover_RCLI71_AutoConfirmHappyPath; Q-CLI-18) **dmzd runs from the first confirm.** The auto-confirm (and `host confirm` after `dmzctl takeover --no-auto-confirm`)
 shall enable and start `dmzd.service`, so that every later `dmzctl apply` goes through the daemon with its rollback timer and confirm. A failure to start it
-is reported with `systemctl status dmzd` and does not undo the confirm.
+is reported with `systemctl status dmzd` and does not undo the confirm. Gap: no rig run yet; the detached unit, the real ip/ping/ss and systemd are faked in the tests.
 
 **R-CLI-73** (planned; Q-CLI-18) **Provisioning mode.** After the confirm `dmzctl takeover` runs `dmzctl provision start --address <management address>`,
 which: enables and starts sshd; starts webbs mode (R-WEB-59) listening on `<management address>:8444` (R-WEB-65) for the provisioning window (default 24 h,

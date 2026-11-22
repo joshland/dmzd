@@ -156,8 +156,14 @@ func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) in
 	if w := sshWarning(c); w != "" {
 		fmt.Fprint(c.Stderr, w)
 	}
-	argv := []string{"systemd-run", "--unit=" + RunUnit, "--collect", "--property=StandardOutput=append:" + log, "--property=StandardError=append:" + log,
-		selfPath(), "-c", path, "host", "takeover", "--internal-run", "--window", fmt.Sprint(window)}
+	argv := []string{"systemd-run", "--unit=" + RunUnit, "--collect", "--property=StandardOutput=append:" + log, "--property=StandardError=append:" + log}
+	if a.Bool("auto-confirm") { // R-CLI-71: the unit's own run is journaled
+		argv = append(argv, "--setenv=DMZ_JOURNAL=1")
+	}
+	argv = append(argv, selfPath(), "-c", path, "host", "takeover", "--internal-run", "--window", fmt.Sprint(window))
+	if a.Bool("auto-confirm") {
+		argv = append(argv, "--auto-confirm")
+	}
 	for _, k := range a.List("keep") {
 		argv = append(argv, "--keep", k)
 	}
@@ -192,7 +198,7 @@ func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) in
 // finish prints the unit's log as the in-process takeover would have, and returns 0 only for done.
 func finish(c *cli.Ctx, s *Status) int {
 	b, _ := os.ReadFile(s.Log)
-	if s.State == StDone {
+	if s.State == StDone || s.State == StConfirmed {
 		c.Printf("%s", b)
 		return 0
 	}
