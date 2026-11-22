@@ -108,11 +108,13 @@ What to know:
   validator warns that the box will not answer there.
 - **Internet access** is `lan_to_wan` (default allow); give a zone `to_wan: deny` to cut it off.
 - **DHCP** needs a `range` inside the zone's network and not over any static address (reservations, a BGP neighbour, a route next hop: the 10.76.2.11 case). A range that contains the zone's own address is refused (`contains lan.address`).
-- **A second address on the LAN** (instead of a new zone): `dmzctl addr add lan 10.10.5.1/24` (`wan` or `lan`; `dmzctl addr list` shows the result; under HA add `--vip` for the shared address).
+- **A second address range on the same segment** (instead of a new zone): with the single-mapping form of `lan:`, `dmzctl addr add lan 10.10.5.1/24` (`wan` or `lan`; `dmzctl addr list` shows the result; under HA add `--vip`). `dmzctl addr` refuses the **list** form of `lan:` (`addr works on the mapping form of wan:/lan: only`): there, add the address by hand to the zone entry, `secondary: [10.11.0.1/24]` (validated).
 - **HA**: several zones need a shared address per zone after the first, `ha.vip.zones` (R-HA-2, R-HA-19); without it the validator says `several LAN zones with HA are not supported yet`.
 - Between the changes and the apply: `dmzctl validate` prints the zone matrix; read it.
 
 ## 3. Add static routes
+
+Networks behind a router (masquerade, BGP, DHCP helper addresses) are in [HOWTO-ROUTED-NETWORKS.md](HOWTO-ROUTED-NETWORKS.md).
 
 Static routes need `schema_version: 2` and live in a top-level `routes:` list. Validated:
 

@@ -25,6 +25,10 @@ dmzd is installed. To let it manage this box's interfaces:
   dmzctl host confirm              keep it
   systemctl enable --now dmzd      the management API on /run/dmz/dmzd.sock
 
+No gateway.yml yet, and you would rather answer questions at the console than write one:
+
+  dmzctl installer enable          creates the console-only `installer` login (root, bare box only): it asks the network setup
+
 docs: /usr/share/doc/dmzd/INSTALL.md
 EOF
 }

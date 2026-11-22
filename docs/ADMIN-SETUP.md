@@ -37,7 +37,7 @@ From the workstation, `ssh probe@BOX` returns the hardware and NIC facts as one 
 
 Both end in the same bootstrap document and the same check.
 
-- **Installer dialog at the console.** `dmzctl installer enable` (root, bare box only), log in as `installer`, run `dmzctl installer dialog [--out FILE]`.
+- **Installer dialog at the console.** **Nothing creates the `installer` account by itself** (not the package, not the first boot): as root at the console, on a box with no `gateway.yml`, run `dmzctl installer enable` (default password `dmzd`, console only, it expires by itself; `--for` sets the window). Then log in as `installer` on the console: its shell starts the dialog (`dmzctl installer dialog [--out FILE]`). The package's post-install message, `dmzctl help bootstrap` and the console login message name the command.
   It asks for the NICs, addresses, host name and, for a pair, the HA link, then writes the bootstrap `gateway.yml`.
   `dmzctl installer disable` removes the account.
 - **webbs mode with a browser.** On the node, `dmzctl webbs on --listen ADDR[:PORT] [--for DURATION]`, then open `https://ADDR:PORT` from the

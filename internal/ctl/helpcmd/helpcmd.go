@@ -93,7 +93,8 @@ func Motd(configured bool, wm *webbsMode, warn string) string {
 	var b strings.Builder
 	b.WriteString("dmzd gateway console\n")
 	if !configured {
-		b.WriteString("  Not configured. Bootstrap:  dmzctl host takeover  (dmzctl help bootstrap)\n")
+		b.WriteString("  Not configured. Start:      dmzctl installer enable  (asks the network)\n")
+		b.WriteString("  From a draft:               dmzctl host adopt --write (dmzctl help bootstrap)\n")
 	}
 	b.WriteString("  Emergency listener:         dmzctl emergency listen-on (dmzctl help emergency)\n")
 	b.WriteString("  Backup, restore, rollback:  dmzctl help dr\n")

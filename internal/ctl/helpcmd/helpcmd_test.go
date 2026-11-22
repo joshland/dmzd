@@ -143,7 +143,7 @@ func TestMotd_RCLI60_Lines(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"dmzctl host takeover", "dmzctl emergency listen-on", "dmzctl help"} {
+	for _, want := range []string{"dmzctl installer enable", "dmzctl host adopt", "dmzctl emergency listen-on", "dmzctl help"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("motd lacks %q:\n%s", want, out)
 		}
@@ -154,7 +154,7 @@ func TestMotd_RCLI60_Lines(t *testing.T) {
 	_ = os.WriteFile(cfg, []byte("a: 1\n"), 0o644)
 	_ = applied.Write(cfg, filepath.Join(d, applied.File), time.Now())
 	out, _ = run(t, d, "motd")
-	if strings.Contains(out, "host takeover") || !strings.Contains(out, "emergency") || !strings.Contains(out, "help dr") {
+	if strings.Contains(out, "host adopt") || strings.Contains(out, "installer enable") || !strings.Contains(out, "emergency") || !strings.Contains(out, "help dr") {
 		t.Errorf("configured motd wrong:\n%s", out)
 	}
 }

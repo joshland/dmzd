@@ -21,9 +21,19 @@ the timer:
      dmzctl host rollback
      dmzctl bootstrap rollback
 
-Other ways in: the installer and the web bootstrap server (dmzd-webbs, on the
-console it shows a webbs code and a pairing code) walk the same steps in a
-browser. The webbs flow is planned; see docs/spec/webbs.md.
+Other ways in, without writing a gateway.yml by hand:
+  dmzctl installer enable      (root, at the console, on a box with no
+                               gateway.yml) creates the `installer` login
+                               (password dmzd, console only, expires by itself).
+                               Log in as installer on the console: it asks for
+                               the NICs, addresses and host name and writes the
+                               bootstrap gateway.yml. Nothing creates this
+                               account for you: not the package, not the
+                               first boot. dmzctl installer disable removes it.
+  dmzctl webbs on --listen ADDR  the browser bootstrap (dmzd-webbs): the
+                               console then shows a webbs code and a pairing
+                               code.
+See docs/ADMIN-SETUP.md.
 
 A standalone box that should become an A/B pair: dmzctl ha convert --shape
 vip|shared writes both gateway.yml files (docs/HA-CONVERT.md).
