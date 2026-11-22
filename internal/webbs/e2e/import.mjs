@@ -72,7 +72,7 @@ try {
     out.leave.visible = await evalJS("Array.from(document.querySelectorAll('.step')).filter(function(p){return !p.hidden;}).map(function(p){return p.getAttribute('data-pane');})");
     out.panes = { brief: await textOf('ifbrief'), addrs: await textOf('addrs'), svcs: await textOf('svcs') };
     process.stdout.write(JSON.stringify(out));
-    proc.kill('SIGKILL'); fs.rmSync(profile, { recursive: true, force: true });
+    proc.kill('SIGKILL'); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.error('profile cleanup: ' + e.code); } // a killed Chromium may still be writing its profile (run 737: ENOTEMPTY); cleanup never fails the test
     process.exit(0);
   }
   // R-WEB-30: the page offers this machine's interfaces for the MAC placeholders; choose one for every device and convert again
@@ -138,5 +138,5 @@ try {
   out.events = events.filter(e => /exception|Log\.entry|consoleAPI|loadingFailed|securityState/i.test(e.method)).slice(0, 12).map(e => JSON.stringify(e.params).slice(0, 400));
 }
 process.stdout.write(JSON.stringify(out));
-proc.kill('SIGKILL'); fs.rmSync(profile, { recursive: true, force: true });
+proc.kill('SIGKILL'); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.error('profile cleanup: ' + e.code); } // a killed Chromium may still be writing its profile (run 737: ENOTEMPTY); cleanup never fails the test
 process.exit(0);

@@ -92,5 +92,5 @@ try {
   out.fatal = String(err);
 }
 process.stdout.write(JSON.stringify(out));
-proc.kill('SIGKILL'); fs.rmSync(profile, { recursive: true, force: true });
+proc.kill('SIGKILL'); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.error('profile cleanup: ' + e.code); } // a killed Chromium may still be writing its profile (run 737: ENOTEMPTY); cleanup never fails the test
 process.exit(0);
