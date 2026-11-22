@@ -1,4 +1,5 @@
 # Regression CI: runs on every push to master, every pull request and by hand, on the `docker` runner label (the one build-packages uses).
+# Every job here gates: a red run means a broken commit (never push on red). The netns tier is ci-netns.yml (dispatch only) until a runner can run it.
 # It never touches the rig: the rig workflows (rig-*.yml) are dispatch-only, run on other runners, and nothing here may use their labels.
 # Each job runs INSIDE an Arch container (`container: archlinux:base-20261101.0.620205`), so no nested docker is needed: the job container of the `docker` label has no
 # docker CLI (run 45: `docker: command not found`). The first step installs nodejs (the JavaScript actions, checkout and artifacts, run in the container)
@@ -106,35 +107,13 @@ jobs:
       - name: Go fuzz targets, one minute each
         run: packaging/ci/regress.sh fuzz
 
-  netns:
-    runs-on: docker
-    container:
-      image: archlinux:base-20261101.0.620205
-      # network namespaces need mount and netlink rights beyond --cap-add=NET_ADMIN (ip netns add bind-mounts under /run/netns), so the container is privileged
-      options: --privileged
-    timeout-minutes: 20
-    # A-4c / R-FW-39: the netns tier loads the rendered ruleset of two examples into a router namespace wired to a WAN host and LAN segments with veth and probes it
-    # (allowed, refused, NAT). ALLOWED TO FAIL until it has run green on this runner: continue-on-error here, and `summary` does not wait for it. The runner may not grant
-    # a privileged container or the host kernel may lack the nf_tables modules; DMZD_REQUIRE_NETNS=1 makes a skip a failure, so a red job says "could not run" or "wrong",
-    # never a silent pass. Move it into `needs` of the summary after the first green run.
-    continue-on-error: true
-    env:
-      DMZD_CI_NATIVE: "1"
-    steps:
-      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
-        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: the netns tier (rendered ruleset probed in namespaces)
-        run: packaging/ci/regress.sh netns
-
   webbs:
     runs-on: docker
     container:
       image: archlinux:base-20261101.0.620205
     timeout-minutes: 20
-    # the webbs pages in a real browser: the OPNsense import in WebAssembly (R-WEB-16), the form script and the paired page (R-WEB-17, R-WEB-24). ALLOWED TO FAIL until it has run
-    # green on this runner (Chromium in the runner's container is unproven); DMZD_REQUIRE_BROWSER=1 makes a missing browser a failure, so a red job says "could not run" or "wrong".
-    continue-on-error: true
+    # the webbs pages in a real browser: the OPNsense import in WebAssembly (R-WEB-16), the form script and the paired page (R-WEB-17, R-WEB-24). It gates (summary needs it) since
+    # 2026-11-21: green on this runner for weeks. DMZD_REQUIRE_BROWSER=1 makes a missing browser a failure, so a red job says "could not run" or "wrong".
     env:
       DMZD_CI_NATIVE: "1"
     steps:
@@ -149,8 +128,8 @@ jobs:
     container:
       image: archlinux:base-20261101.0.620205
     timeout-minutes: 15
-    # report-only: govulncheck fetches its database from vuln.go.dev, so a network failure there must not fail the build. A finding is still visible in the log.
-    continue-on-error: true
+    # report-only: govulncheck fetches its database from vuln.go.dev, so a network failure there must not fail the build. A finding is still visible in the log. The step
+    # swallows the failure itself: Forgejo ignores job-level continue-on-error and marks the whole run failed (every run from 268 to 727 was red for that reason, from netns).
     env:
       DMZD_CI_NATIVE: "1"
     steps:
@@ -158,15 +137,16 @@ jobs:
         run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: govulncheck (report only)
-        run: packaging/ci/regress.sh vuln
+        run: |
+          packaging/ci/regress.sh vuln || echo "::warning::govulncheck failed or found something (report only), read the log"
 
   summary:
     runs-on: docker
-    needs: [check, provider, freshness, python, validators]
+    needs: [check, provider, freshness, python, validators, webbs]
     if: ${{ always() }}
     steps:
       - name: result
         run: |
-          echo "check: ${{ needs.check.result }}  provider: ${{ needs.provider.result }}  freshness: ${{ needs.freshness.result }}  python: ${{ needs.python.result }}  validators: ${{ needs.validators.result }}"
+          echo "check: ${{ needs.check.result }}  provider: ${{ needs.provider.result }}  freshness: ${{ needs.freshness.result }}  python: ${{ needs.python.result }}  validators: ${{ needs.validators.result }}  webbs: ${{ needs.webbs.result }}"
           [ "${{ needs.check.result }}" = success ] && [ "${{ needs.provider.result }}" = success ] \
-            && [ "${{ needs.freshness.result }}" = success ] && [ "${{ needs.python.result }}" = success ] && [ "${{ needs.validators.result }}" = success ]
+            && [ "${{ needs.freshness.result }}" = success ] && [ "${{ needs.python.result }}" = success ] && [ "${{ needs.validators.result }}" = success ] && [ "${{ needs.webbs.result }}" = success ]

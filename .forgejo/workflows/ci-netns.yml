@@ -1,0 +1,24 @@
+# The netns tier (A-4c, R-FW-39), split out of ci.yml on 2026-11-21: the docker runner refuses the namespaces it needs (unshare -Urnm), and Forgejo ignores
+# job-level continue-on-error, so inside ci.yml it turned every run red (runs 268 to 727) and hid real failures. Dispatch only, until a runner grants a privileged
+# container with nf_tables; when it runs green there, move it back into ci.yml's summary.
+name: ci-netns
+on:
+  workflow_dispatch:
+jobs:
+  netns:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+      # network namespaces need mount and netlink rights beyond --cap-add=NET_ADMIN (ip netns add bind-mounts under /run/netns), so the container is privileged
+      options: --privileged
+    timeout-minutes: 20
+    # A-4c / R-FW-39: the netns tier loads the rendered ruleset of two examples into a router namespace wired to a WAN host and LAN segments with veth and probes it
+    # (allowed, refused, NAT). DMZD_REQUIRE_NETNS=1 makes a skip a failure, so a red job says "could not run" or "wrong", never a silent pass.
+    env:
+      DMZD_CI_NATIVE: "1"
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, the Go toolchain)
+        run: pacman -Syu --noconfirm --needed nodejs git base-devel go zig python python-yaml python-pytest
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: the netns tier (rendered ruleset probed in namespaces)
+        run: packaging/ci/regress.sh netns
