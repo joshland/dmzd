@@ -77,6 +77,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 | `backup create\|list\|show\|prune` | restore points: taken automatically before install, apply, takeover, upgrade and at every confirm |
 | `restore [POINT\|--last-good]` | validate a point, show what changes, apply it under the rollback window (refused on a Terraform-managed box) |
 | `emergency listen-on\|off\|status` | a temporary API listener for one source network, with a one-time token, expiring by itself |
+| `journal on\|off\|status\|show` | the operations journal: every dmzd command and what it ran, one JSON line each in `/var/log/dmz/journal/` (off by default; for field debugging, R-LOG-12) |
 | `help [bootstrap\|dr\|emergency]` / `motd` | built-in topics; the short console login message |
 | `completion bash` | the bash completion script of this tree: `source <(dmzctl completion bash)` |
 

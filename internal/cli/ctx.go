@@ -12,6 +12,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 )
 
 // Ctx is what a command runs with: its streams, the environment, the tools it may run and the clock. Tests replace all of them.
@@ -27,6 +28,8 @@ type Ctx struct {
 	Now    func() time.Time
 	// Ctx is the cancellation context of the process.
 	Ctx context.Context
+	// Journal is the operations journal of this run (R-LOG-12); Execute opens it, a nested Execute adds to it.
+	Journal *journal.Journal
 }
 
 // NewCtx is the context of the real process.

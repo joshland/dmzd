@@ -7,6 +7,13 @@ Run everything as root on the box. Nothing here changes the box unless it says s
 
 ## 1. Before anything changes
 
+Switch the operations journal on first, so that every command dmzd runs from here on is recorded (R-LOG-12):
+
+```
+dmzctl journal on                      # off by default; one JSON line per dmzd run and per command it executes, no secrets
+dmzctl journal show --since 2h         # what happened; save the output (or /var/log/dmz/journal/) with any report
+```
+
 ```
 dmzctl host check                      # what stands in the way; FIX rows stop the takeover, warn rows say what the takeover will stop
 dmzctl host check --tf-ready           # only for a box that will be Terraform-managed
@@ -49,6 +56,7 @@ the box had, and the services it stopped (not a process it had to kill).
 | who holds port 53 now | `ss -H -lunpt 'sport = :53'` and `systemctl status systemd-resolved dnsdist --no-pager` |
 | the network as it is | `ip -br addr; ip route; networkctl status --no-pager` |
 | your config | `/etc/dmz/gateway.yml` (it holds no secret; paths only) |
+| the operations journal | `dmzctl journal show --since 2h` (or copy `/var/log/dmz/journal/`) |
 
 Then one archive of the box: `dmzctl diag --anonymize --out /root/diag.tar.gz` (hardware, counters, sysctl, dmzd state; `--anonymize` strips addresses, MACs and host names; `--keep-map FILE` keeps what was replaced,
 mode 0600, for you only).

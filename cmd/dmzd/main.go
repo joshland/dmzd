@@ -29,6 +29,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
+	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
@@ -170,7 +171,9 @@ func cmdServe(args []string, stderr *os.File) int {
 		}
 		lnIP = ip
 	}
-	mgr := apply.NewManager(serveOptions(*noResolv), apply.OSFS{}, apply.OSRunner{}, apply.RealClock{}, version.Version, stderr)
+	// R-LOG-12: the applies and the emergency listener run their commands through the operations journal, which follows the switch at each command
+	jrun := &journal.LiveRunner{Inner: apply.OSRunner{}, Root: os.Getenv("DMZ_ROOT"), Env: os.Getenv, Prog: "dmzd serve"}
+	mgr := apply.NewManager(serveOptions(*noResolv), apply.OSFS{}, jrun, apply.RealClock{}, version.Version, stderr)
 	mgr.Points = func(reason string) { // R-CLI-55: a restore point before an apply and at every confirm; a failure is one stderr line
 		restorepoint.Safe("", reason, time.Now(), stderr, restorepoint.Options{})
 	}
@@ -215,7 +218,7 @@ func cmdServe(args []string, stderr *os.File) int {
 		}
 	}
 	em := &emergency.Manager{
-		Run: apply.OSRunner{}, Now: time.Now, Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.EmergencyFile), Port: emPort,
+		Run: jrun, Now: time.Now, Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.EmergencyFile), Port: emPort,
 		Mint:   func() (string, error) { s, _, err := emTokens.Create("emergency", "apply"); return s, err },
 		Revoke: func() { _ = os.Remove(emTokens.Path) },
 		Serve:  api.EmergencyServe(api.Handler(svc), emTokens, audit, runDir),

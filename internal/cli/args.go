@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 )
 
 // Kind is how an option takes its value.
@@ -110,7 +112,20 @@ func (e *usageError) Error() string { return e.msg }
 var RemoteHook func(c *Ctx, host string, spec *Spec, a *Args) int
 
 // Execute parses argv (without the program name) against root and runs the command. It returns the exit status.
-func Execute(c *Ctx, root *Spec, argv []string) int {
+func Execute(c *Ctx, root *Spec, argv []string) (code int) {
+	// R-LOG-12: the outermost Execute of a process opens the operations journal and records every command the run executes; a nested one
+	// (bootstrap running host takeover) is a step of the same run.
+	if c.Journal == nil {
+		env := c.Env
+		if env == nil {
+			env = func(string) string { return "" }
+		}
+		c.Journal = journal.Open(env("DMZ_ROOT"), env, c.Prog, argv, c.Now)
+		c.Runner = c.Journal.Wrap(c.Runner)
+		defer func() { c.Journal.End(code) }()
+	} else {
+		c.Journal.Event("step", root.Name+" "+strings.Join(journal.RedactArgv(argv), " "))
+	}
 	spec, args, err := parse(root, root.Name, argv)
 	if err != nil {
 		switch e := err.(type) {
