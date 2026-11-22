@@ -1564,7 +1564,7 @@ def d_pending_clear(ctx):
     # R-CLI-57: a node that an earlier run left under Terraform (the marker is state on the node, it survives the run) refuses every local edit; a suite starts
     # from a known state, so release it first (the designed way back, `dmzctl unmanage`, root on the node).
     if os.path.exists("/var/lib/dmz/managed"):
-        rc, out = ctx.dut.dmzctl(["unmanage", "--yes"])
+        rc, out = _dmzctl_daemon(["unmanage", "--yes"])   # ctx.dut is None in this block (run 724): the staged dmzctl, called directly
         gone = not os.path.exists("/var/lib/dmz/managed")
         ctx.t.rec("clean.unmanage", "PASS" if rc == 0 and gone else "FAIL", f"a Terraform marker left by an earlier run is released before the run: rc={rc}, marker gone={gone}: {out[-160:]}")
 
@@ -2113,7 +2113,7 @@ def d_tf_down(ctx):
     # R-CLI-57, Q-WEB-7: Terraform keeps the box for good, so the rest of the phase (local edits: fw forward, addr add, dhcp, dns) needs it released: the designed way
     # back, run on the node as root. Done whether or not the block above passed.
     if os.path.exists("/var/lib/dmz/managed"):
-        rc, out = ctx.dut.dmzctl(["unmanage", "--yes"])
+        rc, out = _dmzctl_daemon(["unmanage", "--yes"])
         gone = not os.path.exists("/var/lib/dmz/managed")
         t.rec("TF.release", "PASS" if rc == 0 and gone else "FAIL", f"dmzctl unmanage --yes releases the box: rc={rc}, marker gone={gone}: {out[-160:]}")
 

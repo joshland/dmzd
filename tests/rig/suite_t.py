@@ -519,7 +519,7 @@ def d_tf_release(ctx):
     marked = os.path.exists("/var/lib/dmz/managed")
     t.rec("TF.managed", "PASS" if marked else "FAIL", "the first dmz_config apply through the API wrote /var/lib/dmz/managed (R-CLI-57)")
     if marked:
-        rc, out = ctx.dut.dmzctl(["unmanage", "--yes"])
+        rc, out = A._dmzctl_daemon(["unmanage", "--yes"])   # the staged dmzctl, called directly (ctx.dut may be None in a block)
         gone = not os.path.exists("/var/lib/dmz/managed")
         t.rec("TF.release", "PASS" if rc == 0 and gone else "FAIL", f"dmzctl unmanage --yes releases the box: rc={rc}, marker gone={gone}: {out[-160:]}")
 
