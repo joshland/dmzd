@@ -1,7 +1,7 @@
 # Admin setup: from a bare box to Terraform-ready
 
 Requirements: R-WEB-56 to R-WEB-58, R-WEB-61, R-WEB-64 ([webbs](spec/webbs.md)), R-CLI-52 to R-CLI-64 ([cli](spec/cli.md)); contract [bootstrap-handoff](contracts/bootstrap-handoff.md).
-Every command below exists; anything that does not yet is marked *planned*.
+What to run and what to save when a step goes wrong: [FIELD-TEST.md](FIELD-TEST.md). Every command below exists; anything that does not yet is marked *planned*.
 
 ## Where webbs runs, and where the flow ends: the targets
 
