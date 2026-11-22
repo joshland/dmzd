@@ -27,6 +27,13 @@ func enableDmzd(c *cli.Ctx) {
 	c.Println("dmzd.service is enabled and running: every apply goes through the daemon.")
 }
 
+// VerifyWait bounds the retries of the verification (R-CLI-71): Attempts times, Interval apart (30 x 3 s = 90 s by default). Tests replace Sleep.
+var VerifyWait = struct {
+	Attempts int
+	Interval time.Duration
+	Sleep    func(time.Duration)
+}{30, 3 * time.Second, time.Sleep}
+
 // check is one verification of R-CLI-71; Err is "" when it passed.
 type check struct{ Name, Err string }
 
@@ -99,9 +106,12 @@ func VerifyBox(c *cli.Ctx, m *model.Model) *check {
 		return &check{"gateway", m.Wan.Gateway.String() + " does not answer a ping"}
 	}
 	step("gateway", "ok")
-	// sshd
+	// sshd: provisioning runs it (Q-CLI-18), and a console-installed box often has it stopped: start it once before judging it
 	if unit(c, "is-active", "sshd") != "active" {
-		return &check{"sshd", "sshd is not active"}
+		c.ExecRaw(30*time.Second, applyCmd("systemctl", "enable", "--now", "sshd.service"))
+		if unit(c, "is-active", "sshd") != "active" {
+			return &check{"sshd", "sshd is not active (systemctl enable --now sshd.service did not start it: is openssh installed?)"}
+		}
 	}
 	if r := c.ExecRaw(10*time.Second, applyCmd("ss", "-Hltn", "sport = :22")); r.Err != nil || strings.TrimSpace(r.Stdout) == "" {
 		return &check{"sshd listening", "nothing listens on port 22"}
@@ -122,7 +132,19 @@ func autoConfirm(c *cli.Ctx, m *model.Model) (int, string) {
 		fmt.Fprintln(c.Stderr, "rolled back; the timer is cancelled. Fix the cause above and run `dmzctl takeover` again.")
 		return 1, StRolledBack
 	}
-	if f := VerifyBox(c, m); f != nil {
+	// the network settles after the apply (networkd configuring, a DHCP lease, the gateway's ARP): the checks are retried for a bounded time before a
+	// failure counts (a DHCP WAN often has no lease yet when the apply returns)
+	var f *check
+	for i := 0; i < VerifyWait.Attempts; i++ {
+		if f = VerifyBox(c, m); f == nil {
+			break
+		}
+		if i < VerifyWait.Attempts-1 {
+			c.Journal.Event("step", fmt.Sprintf("verify attempt %d failed at %s: retrying", i+1, f.Name))
+			VerifyWait.Sleep(VerifyWait.Interval)
+		}
+	}
+	if f != nil {
 		return fail(f.Name, f.Err)
 	}
 	c.Journal.Event("step", "auto-confirm: every check passed")

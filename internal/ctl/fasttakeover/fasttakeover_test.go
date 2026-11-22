@@ -96,6 +96,9 @@ type env struct {
 
 func newEnv(t *testing.T, nics, routes string) *env {
 	t.Helper()
+	old := host.VerifyWait.Sleep
+	host.VerifyWait.Sleep = func(time.Duration) {}
+	t.Cleanup(func() { host.VerifyWait.Sleep = old })
 	root := t.TempDir()
 	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &rig{FakeRunner: &apply.FakeRunner{}, before: nics, after: nicsAfter},
 		vars: map[string]string{"DMZ_ROOT": root, host.InlineEnv: "1", "SSH_CONNECTION": "10.0.0.9 5555 192.0.2.77 22"}}
@@ -398,5 +401,27 @@ func TestFastTakeover_RCLI71_ProvisioningFailureIsANote(t *testing.T) {
 	}
 	if !strings.Contains(e.out.String(), "provisioning did not start: run dmzctl provision start --address 192.168.10.1") {
 		t.Errorf("out:%s", e.out)
+	}
+}
+
+// R-CLI-71: the network settles after the apply: a DHCP lease that arrives on the third check is confirmed, not rolled back.
+func TestFastTakeover_RCLI71_VerifyWaitsForTheLease(t *testing.T) {
+	e := newEnv(t, nicsDHCP, routeDHCP)
+	e.run.after = `[{"ifname":"wan0","link_type":"ether","address":"aa:bb:cc:00:00:01","addr_info":[]},{"ifname":"lan0","link_type":"ether","address":"aa:bb:cc:00:00:02","addr_info":[{"family":"inet","local":"192.168.10.1","prefixlen":24}]}]`
+	e.run.On(`^ip -j route show default`, apply.Result{Stdout: "[]"}, apply.Result{Stdout: "[]"}, apply.Result{Stdout: routeDHCP})
+	if rc := e.ctl("--lan", "enp2s0", "--address", "192.168.10.1/24"); rc != 0 || !strings.Contains(e.out.String(), "Verified and confirmed") {
+		t.Fatalf("a late lease is waited for: rc %d\n%s\n%s", rc, e.out, e.err)
+	}
+}
+
+// R-CLI-71, Q-CLI-18: a stopped sshd is started once before it is judged.
+func TestFastTakeover_RCLI71_StartsAStoppedSshd(t *testing.T) {
+	e := newEnv(t, nicsStatic, routeStatic)
+	e.run.On(`^systemctl is-active sshd$`, apply.Result{Stdout: "inactive\n", Code: 3}, apply.Result{Stdout: "active\n"})
+	if rc := e.ctl("--lan", "enp2s0", "--address", "192.168.10.1/24"); rc != 0 {
+		t.Fatalf("rc %d\n%s", rc, e.err)
+	}
+	if len(e.run.Ran("systemctl enable --now sshd.service")) == 0 {
+		t.Errorf("sshd was not started:\n%s", e.log())
 	}
 }
