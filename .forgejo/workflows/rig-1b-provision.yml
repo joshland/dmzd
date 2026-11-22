@@ -1,18 +1,23 @@
 # Rig 1b, hosta-2 only: the takeover-first bring-up of Q-CLI-18 for real: `dmzctl takeover` with its auto-confirm (and a forced failure that must
 # roll back and rename the NICs back), dmzd from the first confirm, provisioning mode (webbs on the management address, its nft opening, the installer
 # account), an apply that keeps the opening, `provision off` (tests/rig/provision_flow.py; R-CLI-70..74, R-WEB-65, R-SEC-46, R-CLI-64, R-LOG-12).
-# Manual dispatch only; the concurrency group rig-1b, so it never runs beside rig-1b-takeover. The safety net of takeover_flow.py (35 min) restores the node.
+# Manual dispatch only, on one node of rig 1b (input `node`, default hostb-2); the concurrency group is per node (a runner takes one job at a time). The safety net of takeover_flow.py (35 min) restores the node.
 name: rig-1b-provision
 on:
   workflow_dispatch:
+    inputs:
+      node:
+        description: "the rig 1b node (its runner label): rig1b-hostb or rig1b-hosta"
+        required: false
+        default: rig1b-hostb
 
 concurrency:
-  group: rig-1b
+  group: rig-1b-${{ inputs.node || 'rig1b-hostb' }}
   cancel-in-progress: false
 
 jobs:
   takeover:
-    runs-on: rig1b-hosta
+    runs-on: ${{ inputs.node || 'rig1b-hostb' }}
     timeout-minutes: 60
     steps:
       - name: Fetch the commit

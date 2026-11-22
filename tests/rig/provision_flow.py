@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Rig 1b, hosta-2 only: the takeover-first bring-up of Q-CLI-18 for real (R-CLI-70 to R-CLI-74, R-WEB-65, R-SEC-46, R-CLI-64 rename-back, R-LOG-12).
+"""Rig 1b, one node (hostb-2 by default, the workflow input `node`): the takeover-first bring-up of Q-CLI-18 for real (R-CLI-70 to R-CLI-74, R-WEB-65, R-SEC-46, R-CLI-64 rename-back, R-LOG-12).
 Workflow rig-1b-provision.yml (concurrency group rig-1b, never beside rig-1b-takeover): migrate_flow.py install, takeover_flow.py build, then
 
     provision_flow.py run
@@ -64,10 +64,31 @@ def takeover(*extra, timeout=900):
     return rc, out, T.cmd_detail(c, rc, out)
 
 
+def suppressed_units():
+    """The units a takeover suppressed (its manifest); a confirm masks them persistently, which the shared restore does not undo."""
+    try:
+        with open(T.MANIFEST) as fh:
+            items = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    if isinstance(items, dict):
+        items = items.get("items") or items.get("suppressed") or []
+    return [i.get("unit") or i.get("Unit") for i in items if isinstance(i, dict) and (i.get("unit") or i.get("Unit")) and not (i.get("process") or i.get("Process"))]
+
+
 def provision_off_and_rollback(st):
-    """Back to the recorded state: provisioning off, the rollback script (rename-back, network manager, addresses), dmzd off, the takeover files."""
+    """Back to the recorded state: provisioning off, the rollback script (rename-back, network manager, addresses), dmzd off, the takeover files, and the
+    persistent masks of a confirmed takeover undone (run 744 left hosta-2 with systemd-resolved's sockets masked: no DNS, the runner never came back)."""
     T.sh("dmzctl provision off", 120)
+    units = suppressed_units()
     T.restore_state(st)
+    if units:
+        T.sh(["systemctl", "unmask", *units], 60)
+    socks = st.get("resolved_sockets") or {}
+    T.sh(["systemctl", "unmask", "systemd-resolved.service", *sorted(socks)], 60)
+    if st.get("resolved_active") == "active":
+        T.sh(["systemctl", "start", *sorted(u for u in socks if socks[u].get("active") == "active")], 60)
+        T.sh("systemctl restart systemd-resolved", 60)
     T.sh("systemctl disable --now dmzd.service", 30)
     for f in (PSTATE, "/etc/dmz/journal.on"):
         try:
@@ -165,6 +186,9 @@ def run():
                 rec(f"{name}.exception", "FAIL", repr(e))
             provision_off_and_rollback(st)
             good, d = T.node_ok(orig, target)
+            rc, out = T.sh(f"getent hosts {target[1]}", 20)     # node_ok pins the IP with --resolve: DNS itself is checked here
+            ok(f"{name}.end.dns", rc == 0, f"{target[1]} resolves through the node's own resolver again", f"getent rc={rc} {out[-120:]}")
+            good = good and rc == 0
             ok(f"{name}.end.reachable", good, f"after {name}: {T.WAN} by its old name, its address and default route; the CI server answers", d)
             if not good:
                 clean = False
