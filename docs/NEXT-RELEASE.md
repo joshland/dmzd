@@ -16,6 +16,7 @@ Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to th
 | 2026-11-21 | owner | Open other ports on the firewall's own LAN interface (a web page, SNMP, an exporter) and limit a service to some source networks | Q-FW-16 (open, not built): `firewall.local_ports`. Needs the ports and sources from the owner; after M3 |
 | 2026-11-21 | agent | `dmzctl setup` asks for or sets `firewall.hold_ssh: all` on a box managed over its WAN (the takeover now refuses such a box without it; `host adopt` already writes it) | after M3; until then the refusal message says what to add |
 | 2026-11-21 | owner | Routed-networks and network-change how-tos stay as written; a `dmzctl` command that adds an interface, zone or route (today they are `gateway.yml` edits) | after M3 |
+| 2026-11-21 | audit | `host confirm` enables `dmzd.service`, or `doctor` warns when it is off: without the daemon `dmzctl apply` runs in-process (no rollback timer, confirmed at once), with it the same command arms a rollback; nothing says which (the package only prints a hint) | FIELD-RUNBOOK step 6 enables it by hand meanwhile |
 
 ## 1. Where the candidate stands
 
