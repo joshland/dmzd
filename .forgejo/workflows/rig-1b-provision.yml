@@ -1,0 +1,32 @@
+# Rig 1b, hosta-2 only: the takeover-first bring-up of Q-CLI-18 for real: `dmzctl takeover` with its auto-confirm (and a forced failure that must
+# roll back and rename the NICs back), dmzd from the first confirm, provisioning mode (webbs on the management address, its nft opening, the installer
+# account), an apply that keeps the opening, `provision off` (tests/rig/provision_flow.py; R-CLI-70..74, R-WEB-65, R-SEC-46, R-CLI-64, R-LOG-12).
+# Manual dispatch only; the concurrency group rig-1b, so it never runs beside rig-1b-takeover. The safety net of takeover_flow.py (35 min) restores the node.
+name: rig-1b-provision
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: rig-1b
+  cancel-in-progress: false
+
+jobs:
+  takeover:
+    runs-on: rig1b-hosta
+    timeout-minutes: 60
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Install from the registry (units and dependencies)
+        run: cd src && python3 tests/rig/migrate_flow.py install
+      - name: Build this commit's dmzctl and dmzd over the packaged ones
+        run: cd src && python3 tests/rig/takeover_flow.py build
+      - name: The takeover-first bring-up (P2 failure path with rename-back, P1 takeover, provisioning, apply, provision off)
+        env:
+          CI_URL: ${{ github.server_url }}
+        run: cd src && python3 -u tests/rig/provision_flow.py run
