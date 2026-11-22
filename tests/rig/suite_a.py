@@ -1561,6 +1561,12 @@ def _clear_pending(t, why):
 
 def d_pending_clear(ctx):
     _clear_pending(ctx.t, "before the run")
+    # R-CLI-57: a node that an earlier run left under Terraform (the marker is state on the node, it survives the run) refuses every local edit; a suite starts
+    # from a known state, so release it first (the designed way back, `dmzctl unmanage`, root on the node).
+    if os.path.exists("/var/lib/dmz/managed"):
+        rc, out = ctx.dut.dmzctl(["unmanage", "--yes"])
+        gone = not os.path.exists("/var/lib/dmz/managed")
+        ctx.t.rec("clean.unmanage", "PASS" if rc == 0 and gone else "FAIL", f"a Terraform marker left by an earlier run is released before the run: rc={rc}, marker gone={gone}: {out[-160:]}")
 
 
 def _dmzctl_daemon(args, extra_env=None, timeout=120):
