@@ -3,15 +3,11 @@
 package host
 
 import (
-	"crypto/sha256"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
-	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/certpin"
 	"net"
 	"net/netip"
 	"os"
-	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
@@ -132,7 +128,7 @@ func tfRuntimeRows(c *cli.Ctx, m *model.Model, addr string) []Row {
 		err := dial(addr, 2*time.Second)
 		add(err == nil, "listener", addr+" accepts a connection", "nothing answers on "+addr+": start dmzd with --listen "+addr+" (systemctl edit dmzd, ExecStart=/usr/bin/dmzd serve --listen "+addr+"), then systemctl restart dmzd")
 	}
-	fp, ferr := certFingerprint(c.RP(apiCertFile))
+	fp, ferr := certpin.FromFile(c.RP(apiCertFile))
 	add(ferr == nil, "certificate fingerprint", "SHA-256 "+fp, "no readable API certificate ("+apiCertFile+"): dmzd serve --listen makes one at its first start")
 	tok, terr := hasApplyToken(c.RP(apiTokenFile))
 	add(terr == nil && tok, "apply token", "a token of scope apply (or admin) exists", "dmzd token create terraform --scope apply (the secret is shown once: put it in terraform.tfvars)")
@@ -170,26 +166,6 @@ func linkUp(c *cli.Ctx, name string) bool {
 		}
 	}
 	return false
-}
-
-func certFingerprint(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	blk, _ := pem.Decode(b)
-	if blk == nil {
-		return "", fmt.Errorf("%s holds no PEM certificate", path)
-	}
-	if _, err := x509.ParseCertificate(blk.Bytes); err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(blk.Bytes)
-	var h []string
-	for _, x := range sum {
-		h = append(h, fmt.Sprintf("%02X", x))
-	}
-	return strings.Join(h, ":"), nil
 }
 
 // hasApplyToken reads scopes only (R-API-2: the file holds hashes, never a token). Admin includes apply.

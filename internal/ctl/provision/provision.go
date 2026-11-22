@@ -6,11 +6,8 @@
 package provision
 
 import (
-	"crypto/sha256"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
-	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/certpin"
 	"net"
 	"net/netip"
 	"os"
@@ -337,7 +334,7 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 			doc.LoginCode, doc.PairingCode, doc.Pairing = an.WebbsCode, an.PairingCode, an.Pairing
 		}
 	}
-	if pin, err := certPin(c.RP(apiCert)); err == nil {
+	if pin, err := certpin.FromFile(c.RP(apiCert)); err == nil {
 		doc.APICertPin = pin
 	}
 	if a.Bool("json") {
@@ -384,27 +381,6 @@ func hostKeys(c *cli.Ctx) []string {
 	return out
 }
 
-// certPin is the SHA-256 fingerprint of the certificate, in the form `dmzctl host check --tf-ready` prints.
-func certPin(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	blk, _ := pem.Decode(b)
-	if blk == nil {
-		return "", fmt.Errorf("%s holds no PEM certificate", path)
-	}
-	if _, err := x509.ParseCertificate(blk.Bytes); err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(blk.Bytes)
-	h := make([]string, 0, len(sum))
-	for _, x := range sum {
-		h = append(h, fmt.Sprintf("%02X", x))
-	}
-	return strings.Join(h, ":"), nil
-}
-
 func runTerraform(c *cli.Ctx, a *cli.Args) int {
 	if !needRoot(c, "provision terraform") {
 		return 1
@@ -436,7 +412,7 @@ func runTerraform(c *cli.Ctx, a *cli.Args) int {
 	}
 	_ = os.Chmod(tf, 0o600) // an existing file keeps its old mode through WriteFile
 	doc := map[string]string{"endpoint": "https://" + net.JoinHostPort(addr, strconv.Itoa(APIPort)), "token_file": TokenFile, "token_id": t.ID, "api_cert_pin_sha256": ""}
-	if pin, err := certPin(c.RP(apiCert)); err == nil {
+	if pin, err := certpin.FromFile(c.RP(apiCert)); err == nil {
 		doc["api_cert_pin_sha256"] = pin
 	}
 	b, _ := json.MarshalIndent(doc, "", "  ")
