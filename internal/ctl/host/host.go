@@ -152,6 +152,8 @@ func Rows(c *cli.Ctx, path string) []Row {
 		}
 		if m, merr := model.Resolve(cfg); merr == nil {
 			rows = append(rows, SysctlRows(m)...)
+			rows = append(rows, SecretRows(c, m, cfg)...) // R-CLI-52 F1: a secret file the apply needs
+			rows = append(rows, LockOutRows(c, m)...)     // R-CLI-52 F1: the admin's ssh session
 		}
 	}
 	return rows
@@ -305,6 +307,12 @@ fi
 logger -t dmzctl "host takeover not confirmed or failed: previous network management restored"
 `
 
+// assembleRollbackScript is the whole script of one takeover: the network manager back, the suppressed services back, the status file, then the saved
+// addresses and routes, which end with the exit status. The status rewrite must come before that exit.
+func assembleRollbackScript(was, live string) string {
+	return fmt.Sprintf(rollbackScript, was) + restoreSuppressed + restoreFirewall + statusRolledBack + live
+}
+
 var nmUnits = []string{"NetworkManager.service", "NetworkManager-wait-online.service", "NetworkManager-dispatcher.service"}
 
 // installedNM is the NetworkManager units that exist on this host.
@@ -420,16 +428,29 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 		fmt.Fprintf(&nmState, "%s active=%s enabled=%s\n", u, unit(c, "is-active", u), unit(c, "is-enabled", u))
 	}
 	restorepoint.Safe(c.Root(), "takeover", c.Now(), c.Stderr, restorepoint.Options{Extra: map[string][]byte{"nm-units.txt": []byte(nmState.String())}})
+	// the firewall and ssh units as they are now, for the rollback to restore and prove (owner, 2026-11-21)
+	if err := saveBefore(c); err != nil {
+		return c.Failf("cannot record the firewall before the takeover, nothing was changed: %v", err), StFailed
+	}
 	was := "0"
 	if unit(c, "is-active", "systemd-networkd.service") == "active" {
 		was = "1"
 	}
 	// R-CLI-64: the addresses and routes the box has now, saved before anything changes, restored by the rollback after the network manager is back.
-	live := liveRestore(c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout,
-		c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout,
-		c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
-	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+restoreSuppressed+statusRolledBack+live), 0o755); err != nil {
+	addrOut := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout
+	routes4 := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout
+	live := liveRestore(addrOut, routes4, c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
+	if err := os.WriteFile(script, []byte(assembleRollbackScript(was, live)), 0o755); err != nil {
 		return c.Fail(err), StFailed
+	}
+	// R-CLI-52 F2: the live-restore part alone (the retry of the verified rollback) and the snapshot the way back is verified against, kept here and in a
+	// file for `host rollback` run by another process
+	if err := os.WriteFile(c.RP(LiveRestoreFile), []byte("#!/bin/sh\n"+live), 0o755); err != nil {
+		return c.Fail(err), StFailed
+	}
+	snap := takeSnapshot(addrOut, routes4)
+	if err := writeSnapshot(c, snap); err != nil {
+		fmt.Fprintf(c.Stderr, "note: cannot save the snapshot of the addresses (%v): the rollback will not be verified from another process\n", err)
 	}
 	// the timer first: whatever happens next, the box comes back by itself
 	arm := c.ExecRaw(15*time.Second, applyCmd("systemd-run", "--unit="+Timer, fmt.Sprintf("--on-active=%dm", window), "/bin/sh", RollbackScript))
@@ -456,12 +477,9 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 		// R-CLI-52 F2: a failed step rolls back at once, cancels the timer (or a retry is refused as "already waiting" and the timer would
 		// undo a later success), and says whether the way back worked.
 		fmt.Fprintf(c.Stderr, "the takeover failed at %q: rolling back to the previous network management now\n", failed)
-		rb := c.ExecRaw(60*time.Second, applyCmd("systemctl", "start", Timer+".service")) // the rollback script, without waiting for the timer
-		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", Timer+".timer"))
 		state := StRolledBack
-		if rb.Err != nil {
+		if !finishRollback(c, snap) { // synchronous and verified (R-CLI-52 F2)
 			state = StFailed
-			fmt.Fprintf(c.Stderr, "THE ROLLBACK ALSO FAILED: %v\nBy hand, at the console: sh %s\n", rb.Err, RollbackScript)
 		} else {
 			fmt.Fprintln(c.Stderr, "rolled back; the timer is cancelled. Fix the cause above and run the takeover again.")
 			if hint != "" {
@@ -488,10 +506,8 @@ func runRollback(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	defer release()
-	rb := c.ExecRaw(60*time.Second, applyCmd("systemctl", "start", Timer+".service")) // the rollback script, without waiting for the timer
-	c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", Timer+".timer"))
-	if rb.Err != nil {
-		fmt.Fprintf(c.Stderr, "THE ROLLBACK FAILED: %v\nBy hand, at the console: sh %s\n", rb.Err, RollbackScript)
+	if !finishRollback(c, readSnapshot(c)) { // synchronous and verified (R-CLI-53)
+		setStatusState(c, StFailed)
 		return 1
 	}
 	c.Println("rolled back: the previous network management, addresses and routes are back; the timer is cancelled.")

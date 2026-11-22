@@ -39,17 +39,18 @@ func TestHostTakeover_RCLI52_StateMatrix(t *testing.T) {
 			setup: func(e *env) {
 				e.run.On(`^systemctl disable --now NetworkManager`, apply.Result{Code: 1, Stderr: "boom"})
 			},
-			mustRun: []string{"systemctl start dmz-takeover-rollback.service", "systemctl stop dmz-takeover-rollback.timer"},
+			mustRun: []string{"sh /usr/lib/dmz/takeover-rollback.sh", "systemctl stop dmz-takeover-rollback.timer"},
 			mustNot: []string{"systemctl enable --now systemd-networkd.service"}, wantErr: `failed at "disabling NetworkManager"`},
 		{name: "networkd start fails: rollback at once, timer cancelled", wantRC: 1, wantWasNW: "0",
 			setup: func(e *env) {
 				e.run.On(`^systemctl enable --now systemd-networkd.service`, apply.Result{Code: 1, Stderr: "boom"})
 			},
-			mustRun: []string{"systemctl start dmz-takeover-rollback.service", "systemctl stop dmz-takeover-rollback.timer"}, wantErr: `failed at "starting systemd-networkd"`},
+			mustRun: []string{"sh /usr/lib/dmz/takeover-rollback.sh", "systemctl stop dmz-takeover-rollback.timer"}, wantErr: `failed at "starting systemd-networkd"`},
 		{name: "the rollback itself fails: the operator is told the manual command", wantRC: 1, wantWasNW: "0",
 			setup: func(e *env) {
 				e.run.On(`^systemctl enable --now systemd-networkd.service`, apply.Result{Code: 1})
-				e.run.On(`^systemctl start dmz-takeover-rollback.service`, apply.Result{Code: 1, Stderr: "no"})
+				e.run.On(`^sh /usr/lib/dmz/takeover-rollback.sh`, apply.Result{Code: 1, Stderr: "no"})
+				e.run.On(`^sh /usr/lib/dmz/takeover-live-restore.sh`, apply.Result{Code: 1, Stderr: "no"})
 			}, wantErr: "THE ROLLBACK ALSO FAILED"},
 		{name: "a netctl profile is active: refused before anything changes (no timer, no stop)", wantRC: 1,
 			setup: func(e *env) {

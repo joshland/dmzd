@@ -326,7 +326,7 @@ func TestTakeover_RCLI68_FailedSuppressionRollsBackAtOnce(t *testing.T) {
 	if rc := e.ctl("takeover", "--window", "5"); rc != 1 {
 		t.Fatalf("rc %d, want 1", rc)
 	}
-	for _, w := range []string{"systemctl start dmz-takeover-rollback.service", "systemctl stop dmz-takeover-rollback.timer"} {
+	for _, w := range []string{"sh /usr/lib/dmz/takeover-rollback.sh", "systemctl stop dmz-takeover-rollback.timer"} {
 		if len(e.run.Ran(w)) == 0 {
 			t.Errorf("did not run %q", w)
 		}

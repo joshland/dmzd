@@ -218,7 +218,7 @@ func (b *boot) preflight(do bool) result {
 	var fix []string
 	note := ""
 	for _, r := range rows {
-		if r.Level != "FIX" || r.What == "gateway.yml" { // an invalid config is the validate step's
+		if r.Level != "FIX" || r.What == "gateway.yml" || strings.HasPrefix(r.What, "secret ") { // an invalid config is the validate step's; the secrets are made by the secrets step (the takeover F1 checks them again, R-CLI-52)
 			continue
 		}
 		if r.What == "NetworkManager" { // the takeover is what fixes it; with --no-takeover the operator chose to leave it, and the apply will say so

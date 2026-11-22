@@ -870,7 +870,7 @@ func TestBootstrapRollback_RCLI53_UndoesTheWaitingTakeoverNow(t *testing.T) {
 		t.Fatalf("rollback: rc %d\n%s\n%s", rc, n.out.String(), n.err.String())
 	}
 	log := strings.Join(n.run.log, "\n")
-	if i, j := strings.Index(log, "systemctl start dmz-takeover-rollback.service"), strings.Index(log, "systemctl stop dmz-takeover-rollback.timer"); i < 0 || j < i {
+	if i, j := strings.Index(log, "sh /usr/lib/dmz/takeover-rollback.sh"), strings.Index(log, "systemctl stop dmz-takeover-rollback.timer"); i < 0 || j < i {
 		t.Errorf("the rollback script runs now, then the timer is cancelled:\n%s", log)
 	}
 	if n.read("etc/dmz/gateway.yml") != cfg {

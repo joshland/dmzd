@@ -186,14 +186,14 @@ func MakeDraft(n *Net, now string) Draft {
 			b.WriteString("  dhcp: {enabled: false}\n")
 		}
 	}
-	wanLocal := "[icmp]"
+	wanLocal, holdLine := "[icmp]", ""
 	if wan != nil && n.Mgmt == wan.Name {
-		wanLocal = "[icmp, ssh]"
+		wanLocal, holdLine = "[icmp, ssh]", "  hold_ssh: all           # the hold ruleset of the apply keeps ssh open on the WAN too (R-CLI-52 F1)\n"
 		d.Notes = append(d.Notes, "your SSH session arrives on the WAN interface "+wan.Name+": wan_to_local keeps ssh open so the takeover does not cut you off; remove it once you manage the box from the LAN")
 	} else if n.Mgmt == "" {
 		d.Notes = append(d.Notes, "the interface of your SSH session is unknown (not logged in over SSH?): wan_to_local is [icmp]; add ssh if you reach the box from the WAN side")
 	}
-	fmt.Fprintf(&b, "firewall:\n  lan_to_wan: allow\n  wan_to_local: %s\n  lan_to_local: [ssh, dhcp, dns, icmp]\n", wanLocal)
+	fmt.Fprintf(&b, "firewall:\n  lan_to_wan: allow\n  wan_to_local: %s\n  lan_to_local: [ssh, dhcp, dns, icmp]\n%s", wanLocal, holdLine)
 	d.YAML = b.String()
 	return d
 }

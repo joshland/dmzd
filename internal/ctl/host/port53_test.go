@@ -145,7 +145,7 @@ func TestTakeover_RCLI67_PostApplyCheckFailureRollsBack(t *testing.T) {
 				t.Fatalf("rc %d, want 1\n%s", rc, e.err)
 			}
 			log := strings.Join(e.run.Log, "\n")
-			for _, w := range []string{"systemctl start dmz-takeover-rollback.service", "systemctl stop dmz-takeover-rollback.timer"} {
+			for _, w := range []string{"sh /usr/lib/dmz/takeover-rollback.sh", "systemctl stop dmz-takeover-rollback.timer"} {
 				if !strings.Contains(log, w) {
 					t.Errorf("did not run %q (F2):\n%s", w, log)
 				}

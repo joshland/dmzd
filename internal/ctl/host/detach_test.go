@@ -161,7 +161,8 @@ func TestTakeover_RCLI54_InProcessStatusStates(t *testing.T) {
 		}, StRolledBack},
 		{"the rollback fails too", func(e *env) {
 			e.run.On(`^systemctl enable --now systemd-networkd.service`, apply.Result{Code: 1})
-			e.run.On(`^systemctl start dmz-takeover-rollback.service`, apply.Result{Code: 1})
+			e.run.On(`^sh /usr/lib/dmz/takeover-rollback.sh`, apply.Result{Code: 1})
+			e.run.On(`^sh /usr/lib/dmz/takeover-live-restore.sh`, apply.Result{Code: 1})
 		}, StFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
