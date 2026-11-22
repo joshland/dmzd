@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
+	"git.ashbyte.com/Firewallers/dmzd/internal/clicomplete"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
@@ -42,13 +43,15 @@ func main() {
 
 func run(args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd proxy --scope S --name N | dmzd dns-names | dmzd dns-kick | dmzd --version")
+		fmt.Fprintln(stderr, "usage: dmzd render --config FILE --out DIR | dmzd serve [--socket PATH] [--config FILE] | dmzd proxy --scope S --name N | dmzd dns-names | dmzd dns-kick | dmzd completion bash | dmzd --version")
 		return 2
 	}
 	switch args[0] {
 	case "--version", "version":
 		fmt.Fprintf(stdout, "dmzd %s\n", version.Version)
 		return 0
+	case "completion":
+		return cmdCompletion(args[1:], stdout, stderr)
 	case "render":
 		return cmdRender(args[1:], stderr)
 	case "serve":
@@ -83,6 +86,9 @@ func cmdRender(args []string, stderr *os.File) int {
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", "", "the gateway.yml to render (default: the configured path)")
 	out := fs.String("out", "", "the directory to write the golden layout to")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -136,6 +142,9 @@ func cmdServe(args []string, stderr *os.File) int {
 	keyFile := fs.String("key", "/etc/dmz/api.key", "its private key")
 	noResolv := fs.Bool("no-resolv-conf", false, "leave /etc/resolv.conf alone (a harness or an operator who keeps it by hand; dmz_manage_resolv_conf=false, R-APPLY-2)")
 	auditFile := fs.String("audit", "/var/log/dmz/api-audit.log", "the audit log of plans, applies, confirms and rollbacks")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -285,6 +294,9 @@ func cmdToken(args []string, stdout, stderr *os.File) int {
 	fs := flag.NewFlagSet("token", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("tokens", "/etc/dmz/api-tokens.json", "the token file")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -330,6 +342,9 @@ func cmdProxy(args []string, stderr *os.File) int {
 	name := fs.String("name", "", "the key's name in the audit log (required)")
 	sock := fs.String("socket", "/run/dmz/dmzd.sock", "the API's unix socket")
 	auditFile := fs.String("audit", "/var/log/dmz/api-audit.log", "the audit log")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -398,4 +413,34 @@ func dmzctlPath() string {
 		return p
 	}
 	return "/usr/bin/dmzctl"
+}
+
+// completionScript is the bash completion script of dmzd (R-CLI-69). The subcommand table is here, next to the dispatch above; the flags of each
+// subcommand come from its own flag definitions (clicomplete.Collect reads them where each command reaches its clicomplete.Stop call).
+func completionScript() string {
+	fs := clicomplete.Collect(
+		func() { cmdRender(nil, os.Stderr) },
+		func() { cmdServe(nil, os.Stderr) },
+		func() { cmdToken(nil, os.Stdout, os.Stderr) },
+		func() { cmdProxy(nil, os.Stderr) },
+	)
+	root := &clicomplete.Node{Opts: []clicomplete.Opt{{Names: []string{"--version"}}}, Subs: []*clicomplete.Node{
+		clicomplete.Sub("render", fs[0]),
+		clicomplete.Sub("serve", fs[1]),
+		clicomplete.Sub("token", fs[2]),
+		clicomplete.Sub("proxy", fs[3]),
+		{Name: "dns-names"}, {Name: "dns-hook"}, {Name: "dns-kick"}, {Name: "version"},
+		{Name: "completion", ArgVals: []string{"bash"}},
+	}}
+	return clicomplete.Script("dmzd", root)
+}
+
+// cmdCompletion prints the completion script: dmzd completion bash.
+func cmdCompletion(args []string, stdout, stderr *os.File) int {
+	if len(args) != 1 || args[0] != "bash" {
+		fmt.Fprintln(stderr, "usage: dmzd completion bash")
+		return 2
+	}
+	fmt.Fprint(stdout, completionScript())
+	return 0
 }
