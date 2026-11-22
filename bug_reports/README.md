@@ -44,3 +44,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-29](report-29.md) | S.holders fails after a hard failover that kept the state (silence limit shorter than TCP retransmit backoff) | fixed (harness; rig proof pending) |
 | [report-40](report-40.md) | The takeover leaves systemd-resolved running and finds a foreign owner of port 53 only at the apply | fixed in 1.40.70 (rig proof pending) |
 | [report-41](report-41.md) | `dmzctl host adopt` writes the machine's hostname verbatim: the draft fails validation on a box with a fully qualified name | fixed in 1.40.75 (rig proof pending) |
+| [report-42](report-42.md) | rig-1b-takeover run 744 left hosta-2 without DNS (persistent masks of a confirm not undone; the end check pinned the IP) | open (harness; hosta-2 needs the console) |
