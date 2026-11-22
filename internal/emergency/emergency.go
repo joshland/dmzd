@@ -31,12 +31,54 @@ const (
 // RuleComment marks the temporary rule in the input chain of table inet dmz.
 const RuleComment = "dmzd-emergency"
 
-// Request is `dmzctl emergency listen-on`. Seconds 0 means the default.
+// Nets is a list of source networks. On the wire it is a JSON list; a single JSON string (the form before Q-CLI-17, also in an old state file) is read as a
+// list of one.
+type Nets []string
+
+// UnmarshalJSON accepts a list or one string.
+func (n *Nets) UnmarshalJSON(b []byte) error {
+	var one string
+	if json.Unmarshal(b, &one) == nil {
+		if one == "" {
+			*n = nil
+		} else {
+			*n = Nets{one}
+		}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return err
+	}
+	*n = many
+	return nil
+}
+
+// String joins the networks for messages.
+func (n Nets) String() string { return strings.Join(n, ", ") }
+
+// Request is `dmzctl emergency listen-on`. Seconds 0 means the default. Address and From may be empty: Resolve fills them (Q-CLI-17).
 type Request struct {
 	Iface   string `json:"iface"`
 	Address string `json:"address"`
-	From    string `json:"from"`
+	From    Nets   `json:"from"`
 	Seconds int    `json:"seconds"`
+}
+
+// RFC1918 are the networks `--from` defaults to when the listener address is private and the interface is not WAN-side (R-CLI-58, Q-CLI-17).
+var RFC1918 = Nets{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+
+func isRFC1918(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.Is4() {
+		return false
+	}
+	for _, n := range RFC1918 {
+		if netip.MustParsePrefix(n).Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,15}$`)
@@ -53,8 +95,140 @@ func ParseFor(s string) (int, error) {
 	return int(d / time.Second), nil
 }
 
+// Refusal is an error of Resolve or Validate: the request is not allowed (the API answers 422), as opposed to a step that failed.
+type Refusal struct{ Err error }
+
+func (r *Refusal) Error() string { return r.Err.Error() }
+func (r *Refusal) Unwrap() error { return r.Err }
+
+// Plan is what Resolve learned about the interface.
+type Plan struct {
+	AddressOnIface bool // the listener address is already on the interface (it is not added, nor removed later)
+	WanSide        bool // the address or one address of the interface is WAN-side (R-API-8)
+}
+
+// Resolve reads the interface (`ip -j addr show dev IF` through run), fills the defaults of Q-CLI-17 and validates the result; it is run by dmzctl before the
+// daemon is asked and again by the daemon (Manager.Start). wan lists the WAN-side addresses (api.WanSideAddrs); nil when unknown. Nothing is changed.
+func Resolve(ctx context.Context, run apply.Runner, wan []netip.Addr, r Request) (Request, Plan, error) {
+	var pl Plan
+	if r.Iface == "" {
+		return r, pl, errors.New("--iface is required")
+	}
+	if !ifaceRE.MatchString(r.Iface) {
+		return r, pl, fmt.Errorf("%q is not an interface name (letters, digits and _.:@- , at most 15)", r.Iface)
+	}
+	res := run.Run(ctx, apply.Cmd{Argv: []string{"ip", "-j", "addr", "show", "dev", r.Iface}})
+	if !res.OK() {
+		return r, pl, failed("read the addresses of "+r.Iface, res)
+	}
+	have, err := ifaceAddrs(res.Stdout)
+	if err != nil {
+		return r, pl, fmt.Errorf("could not read the addresses of %s: %v", r.Iface, err)
+	}
+	if len(have) == 0 {
+		return r, pl, fmt.Errorf("%s has no address: give it one first (nothing was changed)", r.Iface)
+	}
+	isWan := func(a netip.Addr) bool {
+		for _, w := range wan {
+			if w.Unmap() == a.Unmap() {
+				return true
+			}
+		}
+		return false
+	}
+	for _, a := range have {
+		if isWan(a) {
+			pl.WanSide = true
+		}
+	}
+	if r.Address == "" {
+		var priv, pub []netip.Addr
+		for _, a := range have {
+			switch {
+			case !a.Is4():
+			case isRFC1918(a):
+				priv = append(priv, a)
+			default:
+				pub = append(pub, a)
+			}
+		}
+		switch {
+		case len(priv) == 1:
+			r.Address = priv[0].String()
+		case len(priv) > 1:
+			var l []string
+			for _, a := range priv {
+				l = append(l, a.String())
+			}
+			return r, pl, fmt.Errorf("%s has several private addresses (%s): name one with --address", r.Iface, strings.Join(l, ", "))
+		case len(pub) > 0:
+			return r, pl, fmt.Errorf("%s has no private IPv4 address; a public address is used only when --address names it, and then --from is required", r.Iface)
+		default:
+			return r, pl, fmt.Errorf("%s has no IPv4 address: name the one to listen on with --address and give --from", r.Iface)
+		}
+	}
+	addr, err := netip.ParseAddr(r.Address)
+	if err != nil {
+		return r, pl, fmt.Errorf("--address %q: give one IP address, not a name", r.Address)
+	}
+	if err := checkAddr(addr); err != nil {
+		return r, pl, err
+	}
+	for _, a := range have {
+		if a.Unmap() == addr.Unmap() {
+			pl.AddressOnIface = true
+		}
+	}
+	if isWan(addr) {
+		pl.WanSide = true
+	}
+	if len(r.From) == 0 {
+		if !isRFC1918(addr) || pl.WanSide {
+			why := "a public address"
+			if pl.WanSide {
+				why = "a WAN-side interface"
+			}
+			return r, pl, fmt.Errorf("--from is required for %s (a source network such as 198.51.100.0/24); the listener never admits every address", why)
+		}
+		r.From = append(Nets(nil), RFC1918...)
+	}
+	r, err = Validate(r)
+	return r, pl, err
+}
+
+// ifaceAddrs reads the JSON of `ip -j addr show`: the usable addresses (link-local IPv6 is skipped).
+func ifaceAddrs(js string) ([]netip.Addr, error) {
+	var l []struct {
+		AddrInfo []struct {
+			Local string `json:"local"`
+		} `json:"addr_info"`
+	}
+	if err := json.Unmarshal([]byte(js), &l); err != nil {
+		return nil, err
+	}
+	var out []netip.Addr
+	for _, i := range l {
+		for _, ai := range i.AddrInfo {
+			if a, err := netip.ParseAddr(ai.Local); err == nil && !a.IsLinkLocalUnicast() {
+				out = append(out, a)
+			}
+		}
+	}
+	return out, nil
+}
+
+func checkAddr(addr netip.Addr) error {
+	if addr.IsUnspecified() {
+		return fmt.Errorf("--address %s is a wildcard: it would answer on every interface; give one address", addr)
+	}
+	if addr.IsMulticast() || addr.IsLoopback() {
+		return fmt.Errorf("--address %s is not a unicast address of this box", addr)
+	}
+	return nil
+}
+
 // Validate refuses what the emergency listener must not do (R-CLI-58) and returns the request with its defaults filled: a wildcard address, a name, a missing
-// or match-all --from, a duration over the hard maximum, an interface name that is not one. --from is required in every case, WAN side or not.
+// or match-all --from, a duration over the hard maximum, an interface name that is not one. Address and From must be set here (Resolve defaults them).
 func Validate(r Request) (Request, error) {
 	if r.Iface == "" {
 		return r, errors.New("--iface is required")
@@ -66,24 +240,29 @@ func Validate(r Request) (Request, error) {
 	if err != nil {
 		return r, fmt.Errorf("--address %q: give one IP address, not a name", r.Address)
 	}
-	if addr.IsUnspecified() {
-		return r, fmt.Errorf("--address %s is a wildcard: it would answer on every interface; give one address", addr)
+	if err := checkAddr(addr); err != nil {
+		return r, err
 	}
-	if addr.IsMulticast() || addr.IsLoopback() {
-		return r, fmt.Errorf("--address %s is not a unicast address of this box", addr)
-	}
-	if r.From == "" {
+	if len(r.From) == 0 {
 		return r, errors.New("--from is required (a source network such as 198.51.100.0/24); the listener never admits every address")
 	}
-	from, err := netip.ParsePrefix(r.From)
-	if err != nil {
-		return r, fmt.Errorf("--from %q: give a CIDR network such as 198.51.100.0/24", r.From)
-	}
-	if from.Bits() == 0 {
-		return r, fmt.Errorf("--from %s admits every address; name the network that may connect", from)
-	}
-	if from.Addr().Is4() != addr.Is4() {
-		return r, fmt.Errorf("--from %s and --address %s must be of the same family", from, addr)
+	var froms Nets
+	seen := map[string]bool{}
+	for _, f := range r.From {
+		from, err := netip.ParsePrefix(f)
+		if err != nil {
+			return r, fmt.Errorf("--from %q: give a CIDR network such as 198.51.100.0/24", f)
+		}
+		if from.Bits() == 0 {
+			return r, fmt.Errorf("--from %s admits every address; name the network that may connect", from)
+		}
+		if from.Addr().Is4() != addr.Is4() {
+			return r, fmt.Errorf("--from %s and --address %s must be of the same family", from, addr)
+		}
+		if k := from.Masked().String(); !seen[k] {
+			seen[k] = true
+			froms = append(froms, k)
+		}
 	}
 	switch {
 	case r.Seconds < 0:
@@ -93,7 +272,7 @@ func Validate(r Request) (Request, error) {
 	case r.Seconds > MaxSeconds:
 		return r, fmt.Errorf("--for is over the maximum of %d minutes", MaxSeconds/60)
 	}
-	r.Address, r.From = addr.String(), from.Masked().String()
+	r.Address, r.From = addr.String(), froms
 	return r, nil
 }
 
@@ -102,7 +281,7 @@ type Status struct {
 	Open        bool      `json:"open"`
 	Iface       string    `json:"iface,omitempty"`
 	Address     string    `json:"address,omitempty"`
-	From        string    `json:"from,omitempty"`
+	From        Nets      `json:"from,omitempty"`
 	Port        int       `json:"port,omitempty"`
 	Started     time.Time `json:"started,omitempty"`
 	Expires     time.Time `json:"expires,omitempty"`
@@ -153,16 +332,31 @@ func failed(what string, r apply.Result) error {
 
 var handleRE = regexp.MustCompile(`# handle (\d+)`)
 
-func prefixOf(from string) netip.Prefix { p, _ := netip.ParsePrefix(from); return p }
+func prefixOf(from Nets) netip.Prefix {
+	if len(from) == 0 {
+		return netip.Prefix{}
+	}
+	p, _ := netip.ParsePrefix(from[0])
+	return p
+}
+
+// saddrExpr is the source match: one network as is, several as an anonymous set (Q-CLI-17).
+func saddrExpr(from Nets) []string {
+	fam := "ip"
+	if prefixOf(from).Addr().Is6() {
+		fam = "ip6"
+	}
+	if len(from) == 1 {
+		return []string{fam, "saddr", from[0]}
+	}
+	return []string{fam, "saddr", "{ " + strings.Join(from, ", ") + " }"}
+}
 
 // insertRule puts the one temporary rule at the top of the input chain, so that nothing above it drops the packet first, and returns its handle.
 func (m *Manager) insertRule(ctx context.Context, s *state) error {
-	fam := "ip"
-	if prefixOf(s.From).Addr().Is6() {
-		fam = "ip6"
-	}
-	r := m.sh(ctx, "nft", "--echo", "--handle", "insert", "rule", "inet", "dmz", "input", "iifname", s.Iface, fam, "saddr", s.From,
-		"tcp", "dport", strconv.Itoa(s.Port), "accept", "comment", RuleComment)
+	argv := append([]string{"nft", "--echo", "--handle", "insert", "rule", "inet", "dmz", "input", "iifname", s.Iface}, saddrExpr(s.From)...)
+	argv = append(argv, "tcp", "dport", strconv.Itoa(s.Port), "accept", "comment", RuleComment)
+	r := m.sh(ctx, argv...)
 	if !r.OK() {
 		return failed("insert the firewall rule", r)
 	}
@@ -255,9 +449,13 @@ func (m *Manager) Status() Status {
 // Start opens the listener and returns its status and the token (once; the caller prints it and keeps nothing). One at a time: a second start is refused
 // with the first one's state. A step that fails undoes the steps before it.
 func (m *Manager) Start(ctx context.Context, r Request) (Status, string, error) {
-	r, err := Validate(r)
+	var wan []netip.Addr
+	if m.Wan != nil {
+		wan = m.Wan()
+	}
+	r, pl, err := Resolve(ctx, m.Run, wan, r) // the daemon never trusts the client's checks (Q-CLI-17)
 	if err != nil {
-		return Status{}, "", err
+		return Status{}, "", &Refusal{Err: err}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -267,18 +465,9 @@ func (m *Manager) Start(ctx context.Context, r Request) (Status, string, error) 
 	}
 	now := m.Now()
 	s := &state{Status: Status{Iface: r.Iface, Address: r.Address, From: r.From, Port: m.Port, Started: now, Expires: now.Add(time.Duration(r.Seconds) * time.Second)}}
-	if m.Wan != nil {
-		a, _ := netip.ParseAddr(r.Address)
-		for _, w := range m.Wan() {
-			if w.Unmap() == a {
-				s.WanSide = true
-			}
-		}
-	}
-	// the address, only when the interface lacks it
-	if l := m.sh(ctx, "ip", "-o", "addr", "show", "dev", r.Iface); !l.OK() {
-		return Status{}, "", failed("read the addresses of "+r.Iface, l)
-	} else if !strings.Contains(l.Stdout, " "+r.Address+"/") {
+	s.WanSide = pl.WanSide
+	// the address, only when the interface lacks it (the interface has some address: Resolve refused a bare one)
+	if !pl.AddressOnIface {
 		if a := m.sh(ctx, "ip", "addr", "add", hostPrefix(r.Address), "dev", r.Iface); !a.OK() {
 			return Status{}, "", failed("add the address", a)
 		}
