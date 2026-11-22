@@ -1,7 +1,7 @@
 # Map: dmzctl and the daemon
 
 Two pages: what `dmzctl` can do (generated from the 1.40.69 binary, `dmzctl <group> --help` has the options), and what runs on a dmzd box and listens where.
-Experimental (not yet proven on a rig or in the field; not part of the field runbook): webbs workstation mode, the installer and probe logins, the emergency listener, Terraform (`terraform-provider-dmz`, `unmanage`, `--tf-ready`) and `dmz-mcp`. The field path is [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md).
+Experimental (not yet proven on a rig or in the field; not part of the field runbook): webbs workstation mode, the installer and probe logins, the emergency listener and Terraform (`terraform-provider-dmz`, `unmanage`, `--tf-ready`). `dmz-mcp` over a scoped SSH key is proven on the local KVM bed (V7), not yet in the field. The field path is [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md); the everyday changes are [FIELD-OPERATIONS.md](FIELD-OPERATIONS.md).
 
 Requirement ids are in [spec/](spec/); the first-time path is [ADMIN-SETUP.md](ADMIN-SETUP.md). Changing a running box (interfaces, zones, routes, access to the box): [HOWTO-NETWORK.md](HOWTO-NETWORK.md). Networks behind a router, masquerade, BGP, SNAT and DHCP helpers: [HOWTO-ROUTED-NETWORKS.md](HOWTO-ROUTED-NETWORKS.md). Testing a unit and what to capture: [FIELD-TEST.md](FIELD-TEST.md).
 

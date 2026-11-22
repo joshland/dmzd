@@ -91,6 +91,9 @@ Then `sudo reboot` and run them again. Success: all pass after the reboot, and t
     sudo dmzctl apply                # applies through dmzd, arms a rollback timer (default 5 minutes, `--window MIN`)
     sudo dmzctl confirm              # WITHIN THE WINDOW, from a session that still works
 
+The everyday changes (a port forward, an SNAT, a second WAN address, VIPs, BGP, DHCP relay, DNS names, an assistant over MCP, an OPNsense cutover),
+each tested: [FIELD-OPERATIONS.md](FIELD-OPERATIONS.md).
+
 ## 8. When something fails
 
     sudo dmzctl journal show --since 2h
