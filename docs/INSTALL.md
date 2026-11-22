@@ -1,5 +1,7 @@
 # Installing dmzd on Arch Linux
 
+For a first field unit (a single box), follow [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md); this page is background.
+
 In a hurry: [QUICKSTART.md](QUICKSTART.md).
 
 Arch Linux is the only supported platform. Start from a base install with working networking and SSH.

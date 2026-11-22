@@ -1,6 +1,8 @@
 # Map: dmzctl and the daemon
 
 Two pages: what `dmzctl` can do (generated from the 1.40.69 binary, `dmzctl <group> --help` has the options), and what runs on a dmzd box and listens where.
+Experimental (not yet proven on a rig or in the field; not part of the field runbook): webbs workstation mode, the installer and probe logins, the emergency listener, Terraform (`terraform-provider-dmz`, `unmanage`, `--tf-ready`) and `dmz-mcp`. The field path is [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md).
+
 Requirement ids are in [spec/](spec/); the first-time path is [ADMIN-SETUP.md](ADMIN-SETUP.md). Changing a running box (interfaces, zones, routes, access to the box): [HOWTO-NETWORK.md](HOWTO-NETWORK.md). Networks behind a router, masquerade, BGP, SNAT and DHCP helpers: [HOWTO-ROUTED-NETWORKS.md](HOWTO-ROUTED-NETWORKS.md). Testing a unit and what to capture: [FIELD-TEST.md](FIELD-TEST.md).
 
 ## 1. dmzctl
@@ -51,7 +53,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 
 | Command | What it does |
 |---|---|
-| `ha status\|history\|failover\|takeback\|rate-reset\|maintenance\|pair\|sync\|convert` | the A/B pair: role and VRRP state, move the role, maintenance mode, link-local pairing, peer sync, `convert`: a standalone file to the two files of a pair ([HA-CONVERT.md](HA-CONVERT.md)) |
+| `ha status\|history\|failover\|takeback\|rate-reset\|maintenance\|pair\|sync\|convert` | the A/B pair: role and VRRP state, move the role, maintenance mode, link-local pairing, peer sync, `convert` (experimental): a standalone file to the two files of a pair ([HA-CONVERT.md](HA-CONVERT.md)) |
 | `vpn status\|init\|ns\|ping\|trace\|request\|client\|site\|policy\|key\|access\|explain\|map` | WireGuard namespaces, road-warrior clients, site-to-site peers, policy, keys, who-can-reach-what |
 | `ipv6 tunnel` | 6in4 tunnel status and broker update |
 
@@ -59,16 +61,16 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 
 | Command | What it does |
 |---|---|
-| `host check [--tf-ready]` | what stands in the way of dmzd; `--tf-ready`: is the box ready for Terraform |
+| `host check [--tf-ready]` | what stands in the way of dmzd; `--tf-ready` (experimental): is the box ready for Terraform |
 | `host adopt` | draft a `gateway.yml` from the running network |
 | `host takeover` / `status` / `confirm` / `rollback` | hand the interfaces to dmzd under a dead-man timer (a detached run), stopping the services that compete (DNS, DHCP, NTP, firewall, routing; `--keep UNIT`); read its state; keep it; undo it now |
-| `host probe` | this box's hardware and NIC facts as JSON (the forced command of the probe login) |
+| `host probe` | (experimental) this box's hardware and NIC facts as JSON (the forced command of the probe login) |
 | `bootstrap [rollback]` | prepare one node, or a pair, for the first apply (idempotent); `bootstrap rollback` undoes a waiting takeover |
-| `installer enable\|disable\|status\|shell\|dialog` | the console-only installer account and its network dialog (bare box only) |
-| `probe enable\|disable\|status` | the read-only ssh login that returns the box's facts |
-| `webbs on\|off\|status` | webbs mode: the browser bootstrap on this box, with its login and pairing codes in the MOTD |
+| `installer enable\|disable\|status\|shell\|dialog` | (experimental) the console-only installer account and its network dialog (bare box only) |
+| `probe enable\|disable\|status` | (experimental) the read-only ssh login that returns the box's facts |
+| `webbs on\|off\|status` | (experimental) webbs mode: the browser bootstrap on this box, with its login and pairing codes in the MOTD |
 | `migrate opnsense\|upgrade` | OPNsense/pfSense `config.xml` to `gateway.yml` and a report; rewrite schema v1 as v2 |
-| `unmanage` | release the box from Terraform (root, on the node) |
+| `unmanage` | (experimental) release the box from Terraform (root, on the node) |
 
 ### Recovery and emergency
 
@@ -76,7 +78,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 |---|---|
 | `backup create\|list\|show\|prune` | restore points: taken automatically before install, apply, takeover, upgrade and at every confirm |
 | `restore [POINT\|--last-good]` | validate a point, show what changes, apply it under the rollback window (refused on a Terraform-managed box) |
-| `emergency listen-on\|off\|status` | a temporary API listener for one source network, with a one-time token, expiring by itself |
+| `emergency listen-on\|off\|status` | (experimental) a temporary API listener for one source network, with a one-time token, expiring by itself |
 | `journal on\|off\|status\|show` | the operations journal: every dmzd command and what it ran, one JSON line each in `/var/log/dmz/journal/` (off by default; for field debugging, R-LOG-12) |
 | `help [bootstrap\|dr\|emergency]` / `motd` | built-in topics; the short console login message |
 | `completion bash` | the bash completion script of this tree: `source <(dmzctl completion bash)` |

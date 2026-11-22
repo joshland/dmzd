@@ -1,5 +1,7 @@
 # Admin setup: from a bare box to Terraform-ready
 
+For a first field unit (a single box), follow [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md); this page is background.
+
 Requirements: R-WEB-56 to R-WEB-58, R-WEB-61, R-WEB-64 ([webbs](spec/webbs.md)), R-CLI-52 to R-CLI-64 ([cli](spec/cli.md)); contract [bootstrap-handoff](contracts/bootstrap-handoff.md).
 What to run and what to save when a step goes wrong: [FIELD-TEST.md](FIELD-TEST.md). Every command below exists; anything that does not yet is marked *planned*.
 
