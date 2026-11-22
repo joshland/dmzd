@@ -1,7 +1,7 @@
 # Map: dmzctl and the daemon
 
 Two pages: what `dmzctl` can do (generated from the 1.40.69 binary, `dmzctl <group> --help` has the options), and what runs on a dmzd box and listens where.
-Requirement ids are in [spec/](spec/); the first-time path is [ADMIN-SETUP.md](ADMIN-SETUP.md).
+Requirement ids are in [spec/](spec/); the first-time path is [ADMIN-SETUP.md](ADMIN-SETUP.md). Changing a running box (interfaces, zones, routes, access to the box): [HOWTO-NETWORK.md](HOWTO-NETWORK.md).
 
 ## 1. dmzctl
 

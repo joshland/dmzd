@@ -72,7 +72,7 @@ On the review page, *Write a Terraform plan* (or `dmzd-webbs terraform [--dir DI
 
 ## 7. The local-managed route
 
-A box that never adopts Terraform stays local-managed: edit `gateway.yml`, `dmzctl validate`, `dmzctl apply --check`, `dmzctl apply`, `dmzctl confirm`.
+A box that never adopts Terraform stays local-managed: edit `gateway.yml`, `dmzctl validate`, `dmzctl apply --check`, `dmzctl apply`, `dmzctl confirm`. Adding an interface, a zone or a static route, and opening more of the box to its LAN, are in [HOWTO-NETWORK.md](HOWTO-NETWORK.md).
 
 ## 8. Recovery
 
