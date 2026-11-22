@@ -108,6 +108,114 @@ class Parts(unittest.TestCase):
         self.assertTrue(d.endswith("END'"))
         self.assertLess(len(d), 400)
 
+UF = """systemd-resolved-monitor.socket disabled enabled
+systemd-resolved-varlink.socket disabled enabled
+systemd-resolved.service        enabled  enabled
+"""
+STUB = 'udp UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=347,fd=13))\n'
+
+
+class FakeSh:
+    """A fake sh: `held` is how many ss looks still show the stub; masking (when mask_frees) ends it."""
+
+    def __init__(self, held, mask_frees=True, unit_files=UF):
+        self.held, self.mask_frees, self.unit_files, self.cmds, self.masked = held, mask_frees, unit_files, [], False
+
+    def __call__(self, c, t=60):
+        self.cmds.append(c)
+        if c.startswith("systemctl list-unit-files"):
+            return 0, self.unit_files
+        if c.startswith("systemctl mask --runtime"):
+            self.masked = True
+            return 0, ""
+        if c.startswith("ss "):
+            if self.masked and self.mask_frees:
+                return 0, ""
+            if self.held > 0:
+                self.held -= 1
+                return 0, STUB
+            return 0, ""
+        if c.startswith("systemctl list-units"):
+            return 0, "systemd-resolved.service loaded inactive dead"
+        return 0, ""
+
+
+class FreeStub(unittest.TestCase):
+    def test_sockets_stop_before_the_service_and_only_those_that_exist(self):
+        f = FakeSh(held=1)
+        freed, d = F.free_resolved_stub(f, lambda s: None)
+        self.assertTrue(freed)
+        stops = [c for c in f.cmds if c.startswith("systemctl stop")]
+        self.assertEqual(stops, ["systemctl stop systemd-resolved-monitor.socket systemd-resolved-varlink.socket", "systemctl stop systemd-resolved.service"])
+        self.assertNotIn("systemd-resolved.socket", " ".join(stops))   # not in list-unit-files: not touched
+        self.assertFalse(any(c.startswith("systemctl mask") for c in f.cmds))
+        self.assertIn("pid_before=[347]", d)
+        self.assertIn("pid_after=[]", d)
+        self.assertIn("systemd-resolved.service loaded inactive dead", d)
+        self.assertIn("rc=0", d)
+
+    def test_a_stub_that_stays_held_triggers_the_runtime_mask(self):
+        f = FakeSh(held=99)
+        freed, d = F.free_resolved_stub(f, lambda s: None)
+        self.assertTrue(freed)
+        self.assertIn("masked_runtime=True", d)
+        i = [c for c in f.cmds if c.startswith("systemctl mask --runtime")]
+        self.assertEqual(i, ["systemctl mask --runtime systemd-resolved-monitor.socket systemd-resolved-varlink.socket systemd-resolved.service"])
+        self.assertEqual(len([c for c in f.cmds if c == "systemctl stop systemd-resolved.service"]), 2)
+
+    def test_still_held_after_the_mask_is_reported_with_evidence(self):
+        f = FakeSh(held=999, mask_frees=False)
+        freed, d = F.free_resolved_stub(f, lambda s: None)
+        self.assertFalse(freed)
+        self.assertIn("pid_after=[347]", d)
+        self.assertIn("freed=False", d)
+
+    def test_no_resolved_sockets_means_only_the_service_is_stopped(self):
+        f = FakeSh(held=0, unit_files="systemd-resolved.service enabled enabled\n")
+        freed, _ = F.free_resolved_stub(f, lambda s: None)
+        self.assertTrue(freed)
+        self.assertEqual([c for c in f.cmds if c.startswith("systemctl stop")], ["systemctl stop systemd-resolved.service"])
+
+    def test_state_record_and_restore_carry_the_sockets(self):
+        def probe(c):
+            if c.startswith("systemctl list-unit-files"):
+                return 0, UF
+            if c.startswith("systemctl is-active systemd-resolved-"):
+                return 0, "active"
+            if c.startswith("systemctl is-enabled systemd-resolved-"):
+                return 0, "enabled"
+            if c.startswith("systemctl is-active systemd-resolved"):
+                return 0, "active"
+            if c.startswith("systemctl is-enabled systemd-resolved"):
+                return 0, "enabled"
+            if c == "pacman -Q dnsmasq":
+                return 1, ""
+            return 0, ""
+        st = F.record_state(probe)
+        self.assertEqual(sorted(st["resolved_sockets"]), ["systemd-resolved-monitor.socket", "systemd-resolved-varlink.socket"])
+        self.assertEqual(st["resolved_sockets"]["systemd-resolved-varlink.socket"], {"active": "active", "enabled": "enabled"})
+        st = json.loads(json.dumps(st))
+        cmds = F.restore_commands(st)
+        j = "\n".join(cmds)
+        self.assertIn("systemctl unmask --runtime systemd-resolved-varlink.socket", j)
+        self.assertIn("systemctl start systemd-resolved-varlink.socket", j)
+        self.assertIn("systemctl enable systemd-resolved-monitor.socket", j)
+        self.assertLess(j.index("start systemd-resolved-varlink.socket"), j.index("restart systemd-resolved"))
+        s = F.safety_script(st)
+        r = subprocess.run(["sh", "-n"], input=s, text=True, capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("systemctl start systemd-resolved-monitor.socket", s)
+
+    def test_parse_unit_files(self):
+        self.assertEqual(F.parse_unit_files(UF)["systemd-resolved.service"], "enabled")
+        self.assertEqual(F.parse_unit_files(""), {})
+
+    def test_stub_pre_ok(self):
+        ss = 'udp UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=347,fd=13))\n'
+        self.assertTrue(F.stub_pre_ok({"resolved_active": "active"}, ss, True, "/run/systemd/resolve/stub-resolv.conf"))
+        self.assertFalse(F.stub_pre_ok({"resolved_active": "inactive"}, ss, True, "/run/systemd/resolve/stub-resolv.conf"))
+        self.assertFalse(F.stub_pre_ok({"resolved_active": "active"}, ss, False, "/etc/resolv.conf"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -657,7 +657,7 @@ class Rig1bTakeover(unittest.TestCase):
         self.assertFalse(d["concurrency"]["cancel-in-progress"])
         (job,) = d["jobs"].values()
         self.assertEqual(job["runs-on"], "rig1b-hosta")
-        self.assertEqual(job["timeout-minutes"], 45)
+        self.assertEqual(job["timeout-minutes"], 60)
         self.assertNotIn("matrix", job.get("strategy", {}))
         self.assertNotIn("hostb", raw("rig-1b-takeover").replace("# ", "").split("\njobs:")[1])
 
@@ -676,7 +676,7 @@ class Rig1bTakeover(unittest.TestCase):
     def test_the_script_arms_the_safety_net_before_the_scenario(self):
         t = open(os.path.join(ROOT, "tests", "rig", "takeover_flow.py")).read()
         self.assertLess(t.index("arm_safety(st)"), t.index("scenario(st, orig, target)"))
-        self.assertIn("--on-active=20m", t)
+        self.assertIn("--on-active=35m", t)
         self.assertIn("T1.end.reachable", t)
 
 
