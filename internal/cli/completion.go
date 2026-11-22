@@ -29,6 +29,9 @@ func specNode(s *Spec) *clicomplete.Node {
 	}
 	for _, a := range s.Args {
 		n.ArgVals = append(append(n.ArgVals, a.Choices...), a.Complete...)
+		if a.CompleteCmd != "" {
+			n.ArgCmd = a.CompleteCmd
+		}
 		if a.Name == "file" || a.Name == "path" {
 			n.ArgFile = true
 		}

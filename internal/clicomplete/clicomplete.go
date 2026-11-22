@@ -31,6 +31,7 @@ type Node struct {
 	Subs    []*Node
 	ArgVals []string // the choices of a positional argument (help topics, enum positionals)
 	ArgFile bool     // a positional argument is a file
+	ArgCmd  string   // a shell command whose output is offered for the positional argument (run at tab time)
 }
 
 // Probe, when set, is called by the flag-package programs right after they define their flags and before they parse: it receives the FlagSet and
@@ -130,8 +131,13 @@ func Script(prog string, root *Node) string {
 			sort.Strings(flags)
 			opts = append(opts, "    "+word(path)+") echo "+word(strings.Join(flags, " "))+" ;;")
 		}
-		if len(n.ArgVals) > 0 {
+		switch {
+		case len(n.ArgVals) > 0 && n.ArgCmd != "":
+			args = append(args, "    "+word(path)+") echo "+word(strings.Join(n.ArgVals, " "))+"; "+n.ArgCmd+" ;;")
+		case len(n.ArgVals) > 0:
 			args = append(args, "    "+word(path)+") echo "+word(strings.Join(n.ArgVals, " "))+" ;;")
+		case n.ArgCmd != "":
+			args = append(args, "    "+word(path)+") "+n.ArgCmd+" ;;")
 		}
 		if n.ArgFile {
 			files = append(files, "    "+word(path)+") return 0 ;;")

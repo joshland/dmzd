@@ -14,11 +14,11 @@ The **admin at the console** (root) starts it with `dmzctl emergency listen-on`;
 
 ## 3. Messages
 
-Command: `dmzctl emergency listen-on --iface IF [--address ADDR] [--from CIDR]... [--for DURATION]`; the request to the daemon (`POST /v1/emergency`) carries `iface`, `address` (may be empty), `from` (a list; may be empty) and `seconds`, and the daemon resolves the defaults and validates again (it never trusts the client); `emergency off`; `emergency status` (address, interface, source networks, time left, the token's age; never the token).
+Command: `dmzctl emergency listen-on INTERFACE [--address ADDR] [--from CIDR]... [--for DURATION]`; the request to the daemon (`POST /v1/emergency`) carries `iface`, `address` (may be empty), `from` (a list; may be empty) and `seconds`, and the daemon resolves the defaults and validates again (it never trusts the client); `emergency off`; `emergency status` (address, interface, source networks, time left, the token's age; never the token).
 
 ## 4. Semantics
 
-- `--iface` is mandatory and must have at least one address (read with `ip -j addr show dev IF`); otherwise the command errors, exits non-zero and changes nothing (Q-CLI-17).
+- the INTERFACE argument is mandatory (positional; a missing one is a usage error that lists the interfaces with an address) and must have at least one address (read with `ip -j addr show dev IF`); otherwise the command errors, exits non-zero and changes nothing (Q-CLI-17).
 - Without `--address` the listener uses the interface's IPv4 address when it is RFC1918 (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16); with several private addresses the command lists them and asks for `--address`. A public address is used only when `--address` names it.
 - Without `--from`, a private address on a non-WAN-side interface admits all three RFC1918 networks. A public address, an IPv6 address and a WAN-side interface (an address of the interface is WAN-side, R-API-8) need `--from`, checked before anything is done. `--from` may be repeated; several networks are one temporary rule with an anonymous set (`ip saddr { a, b, c }`). `0.0.0.0/0` and `::/0` stay refused.
 - The address is added to the interface only when it is not there already (`--address` may name an address the interface lacks, on an interface that already has one), and removed at the end only when the listener added it.

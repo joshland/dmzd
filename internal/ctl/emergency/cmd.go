@@ -2,7 +2,7 @@
 
 // Package emergency is `dmzctl emergency` (R-CLI-58): open, close and show the emergency API listener of the running dmzd, over its root-only unix socket.
 //
-//	dmzctl emergency listen-on --iface IF [--address ADDR] [--from CIDR]... [--for DURATION]
+//	dmzctl emergency listen-on INTERFACE [--address ADDR] [--from CIDR]... [--for DURATION]
 //	dmzctl emergency off
 //	dmzctl emergency status
 package emergency
@@ -15,8 +15,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
 )
@@ -28,17 +30,17 @@ func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "emergency", Help: "open a temporary API listener for one source network (root, console)",
 		Desc: "dmzctl emergency: a way in when the normal ones are gone. Root on the box; dmzd runs the listener.\n\n" +
-			"  dmzctl emergency listen-on --iface IF [--address ADDR] [--from CIDR]... [--for 30m]\n" +
-			"      listen on the private IPv4 address of IF (or ADDR), admit --from (default: all of RFC1918) to the API port, start the TLS listener,\n" +
-			"      print a one-time token (scope apply). IF must have an address. A public ADDR, or a WAN-side IF, needs --from\n" +
+			"  dmzctl emergency listen-on INTERFACE [--address ADDR] [--from CIDR]... [--for 30m]\n" +
+			"      listen on the private IPv4 address of INTERFACE (or ADDR), admit --from (default: all of RFC1918) to the API port, start the TLS listener,\n" +
+			"      print a one-time token (scope apply). INTERFACE must have an address. A public ADDR, or a WAN-side INTERFACE, needs --from\n" +
 			"  dmzctl emergency status     address, source network, time left (never the token)\n" +
 			"  dmzctl emergency off        close it now; everything is reverted\n\n" +
 			"--from may be given more than once. The default lifetime is 30 minutes, the maximum 60. It is closed and its rule removed when the time ends; dmzctl doctor\n" +
 			"raises a critical finding while it is open.\n",
 		Subs: []*cli.Spec{
 			{Name: "listen-on", Help: "open the listener",
+				Args: []*cli.Arg{{Name: "INTERFACE", N: cli.One, CompleteCmd: "ls /sys/class/net 2>/dev/null", OnMissing: interfaceList, Help: "the interface to listen on; it must have an address"}},
 				Flags: []*cli.Flag{
-					{Names: []string{"--iface"}, Dest: "iface", Kind: cli.String, Metavar: "IF", Required: true, Help: "the interface to listen on; it must have an address"},
 					{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "ADDR", Help: "one IP address, never a wildcard or a name (default: the interface's one private IPv4 address)"},
 					{Names: []string{"--from"}, Dest: "from", Kind: cli.Append, Metavar: "CIDR", Help: "a source network admitted, repeatable (default: 10/8, 172.16/12, 192.168/16; required for a public address or a WAN-side interface; never 0.0.0.0/0 or ::/0)"},
 					{Names: []string{"--for"}, Dest: "for", Kind: cli.String, Metavar: "DURATION", Help: "how long it stays open (default 30m, at most 60m)"},
@@ -94,12 +96,48 @@ func apiError(code int, b []byte) error {
 	return cli.Errorf("%s", e.Error)
 }
 
+// interfaceList is printed after the usage error of a missing INTERFACE: the interfaces of this machine that have an address (Q-CLI-17 item 1).
+// A failing `ip` leaves it empty.
+func interfaceList(c *cli.Ctx) string {
+	if c.Runner == nil {
+		return ""
+	}
+	res := c.Runner.Run(c.Ctx, apply.Cmd{Argv: []string{"ip", "-j", "addr", "show"}})
+	if !res.OK() {
+		return ""
+	}
+	var l []struct {
+		Name     string `json:"ifname"`
+		AddrInfo []struct {
+			Local string `json:"local"`
+		} `json:"addr_info"`
+	}
+	if json.Unmarshal([]byte(res.Stdout), &l) != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, i := range l {
+		if len(i.AddrInfo) == 0 {
+			continue
+		}
+		var as []string
+		for _, a := range i.AddrInfo {
+			as = append(as, a.Local)
+		}
+		fmt.Fprintf(&b, "  %s  %s\n", i.Name, strings.Join(as, " "))
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "Interfaces with an address:\n" + b.String()
+}
+
 func runListenOn(c *cli.Ctx, a *cli.Args) int {
 	secs, err := emergency.ParseFor(a.Str("for"))
 	if err != nil {
 		return c.Fail(cli.Errorf("%s", err.Error()))
 	}
-	req := emergency.Request{Iface: a.Str("iface"), Address: a.Str("address"), From: a.List("from"), Seconds: secs}
+	req := emergency.Request{Iface: a.Str("INTERFACE"), Address: a.Str("address"), From: a.List("from"), Seconds: secs}
 	// the refusals are made here, before the daemon is asked (the interface is read with c.Runner); the daemon resolves and checks again (Q-CLI-17)
 	// The daemon gets the request as typed, not the filled one: it knows the WAN side and must apply the defaults itself.
 	if _, _, err = emergency.Resolve(c.Ctx, c.Runner, nil, req); err != nil {

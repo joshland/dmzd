@@ -79,7 +79,7 @@ A box that never adopts Terraform stays local-managed: edit `gateway.yml`, `dmzc
 - `dmzctl backup create|list|show|prune` and `dmzctl restore [POINT]` (restore points, applied under the rollback window).
 - `dmzctl host rollback` undoes a waiting takeover.
 - `dmzctl ha convert --shape vip|shared` writes the two files of an A/B pair from a standalone `gateway.yml`; the procedure is [HA-CONVERT.md](HA-CONVERT.md) (R-CLI-66).
-- `dmzctl emergency listen-on --iface IF` opens a bounded API listener on the interface's private address for all of RFC1918 when the management path is
+- `dmzctl emergency listen-on INTERFACE` opens a bounded API listener on the interface's private address for all of RFC1918 when the management path is
   gone (`--address` and `--from` for a public address or a WAN-side interface); `dmzctl emergency off` closes it.
 
 ## 9. The login message

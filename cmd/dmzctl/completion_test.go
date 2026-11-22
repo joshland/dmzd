@@ -23,7 +23,7 @@ func walk(s *cli.Spec, prefix string, out *[]string) {
 func TestCompletion_RCLI69_RealTreeIsComplete(t *testing.T) {
 	root := cli.Root("dmzctl")
 	script := cli.BashCompletion(root, "dmzctl")
-	for _, want := range []string{"'host/takeover'", "'emergency/listen-on'", "--iface", "--host", "--config", "bootstrap dr emergency", "completion"} {
+	for _, want := range []string{"'host/takeover'", "'emergency/listen-on'", "--address", "--host", "--config", "bootstrap dr emergency", "completion"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("the dmzctl script lacks %q", want)
 		}
@@ -57,7 +57,7 @@ func TestCompletion_RCLI69_Simulation(t *testing.T) {
 	}{
 		{[]string{"host", "ta"}, "takeover"},
 		{[]string{"emergency", "listen"}, "listen-on"},
-		{[]string{"emergency", "listen-on", "--if"}, "--iface"},
+		{[]string{"emergency", "listen-on", "--add"}, "--address"},
 		{[]string{"help", ""}, "bootstrap"},
 		{[]string{"--host", "x", "app"}, "apply"},
 	} {

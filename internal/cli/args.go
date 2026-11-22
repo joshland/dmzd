@@ -52,7 +52,12 @@ type Arg struct {
 	Choices []string
 	// Complete lists values the shell offers without the parser refusing others (the help topics, R-CLI-69).
 	Complete []string
-	Help     string
+	// CompleteCmd is a shell command whose output (words, one per line) the generated completion script offers for this argument, run when
+	// the user presses tab (R-CLI-69), e.g. `ls /sys/class/net 2>/dev/null`.
+	CompleteCmd string
+	// OnMissing, when set, returns text that Execute prints after the usage error of a missing argument (e.g. the valid values).
+	OnMissing func(c *Ctx) string
+	Help      string
 }
 
 // Spec is a command or a command group (a Spec with Subs).
@@ -115,6 +120,13 @@ func Execute(c *Ctx, root *Spec, argv []string) int {
 		case *usageError:
 			fmt.Fprint(c.Stderr, usageText(e.spec, e.path))
 			fmt.Fprintf(c.Stderr, "%s: error: %s\n", strings.Join(e.path, " "), e.msg)
+			if strings.HasPrefix(e.msg, "the following arguments are required") {
+				for _, a := range e.spec.Args {
+					if a.OnMissing != nil {
+						fmt.Fprint(c.Stderr, a.OnMissing(c))
+					}
+				}
+			}
 			return 2
 		}
 		fmt.Fprintf(c.Stderr, "%v\n", err)

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	exec2 "os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,14 +93,15 @@ func TestListenOn_RCLI58_RefusesBeforeAskingTheDaemon(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"no --from for a public address", []string{"listen-on", "--iface", "eth0", "--address", "203.0.113.5"}, "--from"},
-		{"no --iface", []string{"listen-on", "--address", "203.0.113.5", "--from", "198.51.100.0/24"}, "--iface"},
-		{"interface without an address", []string{"listen-on", "--iface", "lo9"}, "has no address"},
-		{"wildcard", []string{"listen-on", "--iface", "eth0", "--address", "0.0.0.0", "--from", "198.51.100.0/24"}, "wildcard"},
-		{"name", []string{"listen-on", "--iface", "eth0", "--address", "fw.example", "--from", "198.51.100.0/24"}, "not a name"},
-		{"match-all", []string{"listen-on", "--iface", "eth0", "--address", "203.0.113.5", "--from", "0.0.0.0/0"}, "every address"},
-		{"too long", []string{"listen-on", "--iface", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24", "--for", "2h"}, "maximum"},
-		{"bad duration", []string{"listen-on", "--iface", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24", "--for", "soon"}, "duration"},
+		{"no --from for a public address", []string{"listen-on", "eth0", "--address", "203.0.113.5"}, "--from"},
+		{"no interface", []string{"listen-on", "--address", "203.0.113.5", "--from", "198.51.100.0/24"}, "required: INTERFACE"},
+		{"--iface is gone", []string{"listen-on", "--iface", "eth0"}, "unrecognized arguments"},
+		{"interface without an address", []string{"listen-on", "lo9"}, "has no address"},
+		{"wildcard", []string{"listen-on", "eth0", "--address", "0.0.0.0", "--from", "198.51.100.0/24"}, "wildcard"},
+		{"name", []string{"listen-on", "eth0", "--address", "fw.example", "--from", "198.51.100.0/24"}, "not a name"},
+		{"match-all", []string{"listen-on", "eth0", "--address", "203.0.113.5", "--from", "0.0.0.0/0"}, "every address"},
+		{"too long", []string{"listen-on", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24", "--for", "2h"}, "maximum"},
+		{"bad duration", []string{"listen-on", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24", "--for", "soon"}, "duration"},
 	} {
 		code, _, errs := exec(sock, c.args...)
 		if code == 0 || !strings.Contains(errs, c.want) {
@@ -113,7 +116,7 @@ func TestListenOn_RCLI58_RefusesBeforeAskingTheDaemon(t *testing.T) {
 // R-SEC-45: the token is printed once, by listen-on, and never by status.
 func TestListenOn_RSEC45_TokenPrintedOnceAndStatusNeverShowsIt(t *testing.T) {
 	f, sock := startDaemon(t)
-	code, out, errs := exec(sock, "listen-on", "--iface", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24", "--for", "10m")
+	code, out, errs := exec(sock, "listen-on", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24", "--for", "10m")
 	if code != 0 {
 		t.Fatalf("code %d %s", code, errs)
 	}
@@ -134,7 +137,7 @@ func TestOffAndStatus_RCLI58(t *testing.T) {
 	if _, out, _ := exec(sock, "status"); !strings.Contains(out, "no emergency listener") {
 		t.Errorf("closed status: %s", out)
 	}
-	exec(sock, "listen-on", "--iface", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24")
+	exec(sock, "listen-on", "eth0", "--address", "203.0.113.5", "--from", "198.51.100.0/24")
 	if code, _, _ := exec(sock, "off"); code != 0 || f.open {
 		t.Errorf("off: code %d open %v", code, f.open)
 	}
@@ -150,7 +153,7 @@ func TestNoDaemon_RCLI58(t *testing.T) {
 // Q-CLI-17: a private interface address and no other flag; the request reaches the daemon as typed (the daemon applies the defaults itself).
 func TestListenOn_RCLI58_Q_CLI17_PrivateAddressNeedsNothingElse(t *testing.T) {
 	f, sock := startDaemon(t)
-	code, _, errs := execIP(sock, fakeIP("10.0.0.1"), "listen-on", "--iface", "eth0")
+	code, _, errs := execIP(sock, fakeIP("10.0.0.1"), "listen-on", "eth0")
 	if code != 0 {
 		t.Fatalf("code %d %s", code, errs)
 	}
@@ -162,7 +165,7 @@ func TestListenOn_RCLI58_Q_CLI17_PrivateAddressNeedsNothingElse(t *testing.T) {
 // Q-CLI-17: several private addresses are refused with the list, and the daemon is not asked.
 func TestListenOn_RCLI58_Q_CLI17_SeveralPrivateAddresses(t *testing.T) {
 	f, sock := startDaemon(t)
-	code, _, errs := execIP(sock, fakeIP("10.0.0.1", "192.168.1.1"), "listen-on", "--iface", "eth0")
+	code, _, errs := execIP(sock, fakeIP("10.0.0.1", "192.168.1.1"), "listen-on", "eth0")
 	if code == 0 || !strings.Contains(errs, "10.0.0.1, 192.168.1.1") || !strings.Contains(errs, "--address") || len(f.calls) != 0 {
 		t.Errorf("code %d stderr %q calls %v", code, errs, f.calls)
 	}
@@ -171,7 +174,7 @@ func TestListenOn_RCLI58_Q_CLI17_SeveralPrivateAddresses(t *testing.T) {
 // Q-CLI-17: --from is repeatable and all of them reach the daemon; status lists them.
 func TestListenOn_RCLI58_Q_CLI17_RepeatedFrom(t *testing.T) {
 	f, sock := startDaemon(t)
-	code, out, errs := execIP(sock, fakeIP("10.0.0.1"), "listen-on", "--iface", "eth0", "--from", "10.1.0.0/16", "--from", "192.168.5.0/24")
+	code, out, errs := execIP(sock, fakeIP("10.0.0.1"), "listen-on", "eth0", "--from", "10.1.0.0/16", "--from", "192.168.5.0/24")
 	if code != 0 {
 		t.Fatalf("code %d %s", code, errs)
 	}
@@ -183,11 +186,69 @@ func TestListenOn_RCLI58_Q_CLI17_RepeatedFrom(t *testing.T) {
 // Q-CLI-17: --address naming an address the interface lacks is added only on an addressed interface.
 func TestListenOn_RCLI58_Q_CLI17_AddressNotOnTheInterface(t *testing.T) {
 	f, sock := startDaemon(t)
-	if code, _, errs := execIP(sock, fakeIP("10.0.0.1"), "listen-on", "--iface", "eth0", "--address", "10.0.0.77"); code != 0 || len(f.posts) != 1 {
+	if code, _, errs := execIP(sock, fakeIP("10.0.0.1"), "listen-on", "eth0", "--address", "10.0.0.77"); code != 0 || len(f.posts) != 1 {
 		t.Errorf("addressed interface: code %d %s posts %v", code, errs, f.posts)
 	}
 	f.posts = nil
-	if code, _, errs := execIP(sock, fakeIP(), "listen-on", "--iface", "eth0", "--address", "10.0.0.77"); code == 0 || !strings.Contains(errs, "has no address") || len(f.posts) != 0 {
+	if code, _, errs := execIP(sock, fakeIP(), "listen-on", "eth0", "--address", "10.0.0.77"); code == 0 || !strings.Contains(errs, "has no address") || len(f.posts) != 0 {
 		t.Errorf("bare interface: code %d %s posts %v", code, errs, f.posts)
+	}
+}
+
+// R-CLI-58, Q-CLI-17 item 1: a missing interface is a usage error (exit 2) that prints the usage and lists the machine's interfaces that have an address.
+func TestListenOn_RCLI58_Q_CLI17_MissingInterfaceListsTheInterfaces(t *testing.T) {
+	f, sock := startDaemon(t)
+	run := &apply.FakeRunner{}
+	run.On(`^ip -j addr show$`, apply.Result{Stdout: `[{"ifname":"lo","addr_info":[{"family":"inet","local":"127.0.0.1"}]},{"ifname":"eth0","addr_info":[{"family":"inet","local":"10.0.0.1"}]},{"ifname":"eth9","addr_info":[]}]`})
+	code, _, errs := execIP(sock, run, "listen-on")
+	if code != 2 {
+		t.Errorf("exit %d, want 2", code)
+	}
+	for _, want := range []string{"usage: dmzctl emergency listen-on", "INTERFACE", "Interfaces with an address", "eth0", "lo"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errs)
+		}
+	}
+	if strings.Contains(errs, "eth9") {
+		t.Errorf("an interface without an address is listed:\n%s", errs)
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("the daemon was asked: %v", f.calls)
+	}
+	// ip failing is tolerated: the usage error stands
+	code, _, errs = execIP(sock, &apply.FakeRunner{}, "listen-on")
+	if code != 2 || !strings.Contains(errs, "required: INTERFACE") {
+		t.Errorf("without ip: exit %d, %s", code, errs)
+	}
+}
+
+// R-CLI-69: the positional INTERFACE completes with the machine's interface names (a shell snippet in the script).
+func TestCompletion_RCLI69_ListenOnInterfaces(t *testing.T) {
+	root := &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{Spec()}}
+	script := cli.BashCompletion(root, "dmzctl")
+	if !strings.Contains(script, "ls /sys/class/net 2>/dev/null") {
+		t.Fatalf("script lacks the interface snippet")
+	}
+	bash, err := exec2.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	path := filepath.Join(t.TempDir(), "c.bash")
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec2.Command(bash, "-n", path).CombinedOutput(); err != nil {
+		t.Fatalf("bash -n: %v %s", err, out)
+	}
+	if _, err := os.Stat("/sys/class/net/lo"); err != nil {
+		t.Skip("no /sys/class/net/lo")
+	}
+	sim := "source " + path + "\nCOMP_WORDS=(dmzctl emergency listen-on l)\nCOMP_CWORD=3\n_dmzctl\nprintf '%s\\n' \"${COMPREPLY[@]}\"\n"
+	out, err := exec2.Command(bash, "-c", sim).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if !strings.Contains("\n"+string(out), "\nlo\n") {
+		t.Errorf("lo is not offered: %q", out)
 	}
 }
