@@ -13,7 +13,7 @@ ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
 WF = os.path.join(ROOT, ".forgejo", "workflows")
 CI = os.path.join(ROOT, "packaging", "ci")
 FAKE = os.path.join(ROOT, "tests", "ci_fake_curl.py")
-NEW = ("ci", "release", "publish", "release-webbs")
+NEW = ("ci", "ci-netns", "release", "publish", "release-webbs")
 RIG_LABELS = {"hosta", "hostb", "hostc", "cli1", "cli2", "cliw", "sa-a", "sa-b", "sa-cli", "sa-isp", "clic"}
 ARCH_IMAGE = "archlinux:base-20261101.0.620205"   # a dated image, not `latest` (S-14); move it forward on purpose, in one commit
 TOKEN = "s3cr3t-token-value-0123456789"
@@ -75,19 +75,21 @@ class Workflows(unittest.TestCase):
     def test_ci_jobs_and_report_only_vuln(self):
         d = load("ci")
         self.assertLessEqual({"check", "provider", "freshness", "python", "vuln", "summary"}, set(d["jobs"]))
-        self.assertTrue(d["jobs"]["vuln"]["continue-on-error"])
-        for j in ("check", "provider", "freshness", "python", "validators"):
-            self.assertNotIn("continue-on-error", d["jobs"][j], j)
-        self.assertEqual(set(d["jobs"]["summary"]["needs"]), {"check", "provider", "freshness", "python", "validators"})
+        # Forgejo ignores job-level continue-on-error and marks the run failed (runs 268 to 727): no job of ci.yml may rely on it; vuln is report-only in its step
+        for name, job in d["jobs"].items():
+            self.assertNotIn("continue-on-error", job, name)
+        vuln_step = d["jobs"]["vuln"]["steps"][-1]["run"]
+        self.assertIn("regress.sh vuln ||", vuln_step)
+        self.assertEqual(set(d["jobs"]["summary"]["needs"]), {"check", "provider", "freshness", "python", "validators", "webbs"})
 
-    def test_netns_tier_is_allowed_to_fail_and_not_in_the_summary(self):
-        # A-4c: the netns job is privileged, runs through regress.sh netns, and does not gate `summary` until it has run green on the runner
-        d = load("ci")
+    def test_netns_tier_is_its_own_dispatch_only_workflow(self):
+        # A-4c: the netns job is privileged and runs through regress.sh netns; the docker runner cannot run it, so it lives in ci-netns.yml (dispatch only), not in ci.yml
+        self.assertNotIn("netns", load("ci")["jobs"])
+        d = load("ci-netns")
+        self.assertEqual(list(d["on"]), ["workflow_dispatch"])
         job = d["jobs"]["netns"]
-        self.assertTrue(job["continue-on-error"])
         self.assertEqual(job["container"]["options"], "--privileged")
-        self.assertNotIn("netns", d["jobs"]["summary"]["needs"])
-        self.assertIn("packaging/ci/regress.sh netns", raw("ci"))
+        self.assertIn("packaging/ci/regress.sh netns", raw("ci-netns"))
 
     def test_ci_runs_the_steps_through_regress_sh(self):
         t = raw("ci")
@@ -124,7 +126,7 @@ class Workflows(unittest.TestCase):
                 self.assertNotIn("docker run", text, f"{n}/{name}")
                 self.assertNotIn("docker build", text, f"{n}/{name}")
                 self.assertNotIn("packaging/build.sh", text, f"{n}/{name}")
-        for n, jobs in (("ci", ("check", "provider", "freshness", "python", "vuln", "fuzz", "netns")), ("release", ("gate", "arch", "binaries", "draft", "draft-more")),
+        for n, jobs in (("ci", ("check", "provider", "freshness", "python", "vuln", "fuzz")), ("ci-netns", ("netns",)), ("release", ("gate", "arch", "binaries", "draft", "draft-more")),
                         ("publish", ("registries",))):
             d = load(n)["jobs"]
             for name in jobs:
