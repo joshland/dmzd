@@ -605,6 +605,6 @@ fingerprints (`ssh-keygen -lf` of the host's public keys), the API certificate p
 creates an apply-scope API token with `dmzd token`, enables the API listener on the management address, and prints the bootstrap document (endpoint, pin,
 the path of the token file, mode 0600) for the Terraform path of R-WEB-62; it is never run unless asked.
 
-**R-CLI-75** (planned; Q-PKG-8) **The `dmzd-all` meta-package.** The packaging shall build `dmzd-all`, a package with no files that depends on `dmzd-tools`,
+**R-CLI-75** (built; TestPKGBUILD_RCLI75_DmzdAllDependsOnTheBoxPackages; Q-PKG-8) **The `dmzd-all` meta-package.** The packaging shall build `dmzd-all`, a package with no files that depends on `dmzd-tools`,
 `dmzd`, `dmzd-features`, `dmzd-webbs` and `dmzd-keyring`, so that one name installs a whole box. It does not depend on the workstation packages
 (`dmzd-admin`, `terraform-provider-dmz`).

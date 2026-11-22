@@ -25,7 +25,10 @@ The check only shows that the file matches the list on the same server; it is no
 
 ## 2. Install
 
-    pacman -U dmzd-tools-*.pkg.tar.zst dmzd-[0-9]*.pkg.tar.zst dmzd-features-*.pkg.tar.zst
+    sudo pacman -Sy dmzd-all                     # from the registry: the whole box in one name (R-CLI-75)
+    pacman -U dmzd-keyring-*.pkg.tar.zst dmzd-tools-*.pkg.tar.zst dmzd-[0-9]*.pkg.tar.zst dmzd-features-*.pkg.tar.zst dmzd-webbs-*.pkg.tar.zst dmzd-all-*.pkg.tar.zst   # from files
+
+`dmzd-all` has no files; it depends on `dmzd-tools`, `dmzd`, `dmzd-features`, `dmzd-webbs` and `dmzd-keyring`, and not on `dmzd-admin` or `terraform-provider-dmz`.
 
 `dmzd-tools` brings `dmzctl` and `dmz-mcp` (`dmzd` depends on it); `dmzd` brings the daemon programs (`dmzd`, `dmz-setup`, `dmz-client`, `dmz-vpn`, `dmz-ha-guard`, `dmzd-witness`) and the units. `dmzd-features` pulls in every feature dependency (Kea, dnsdist, Knot Resolver, keepalived,
 bird, radvd, dhcpcd, ...); install only `dmzd` if you want a subset, and the apply installs what the configuration needs.

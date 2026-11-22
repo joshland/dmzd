@@ -18,9 +18,9 @@ Add the testing registry once, then install ([INSTALL-ARCH.md](INSTALL-ARCH.md) 
     sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
     # append to /etc/pacman.conf:  [dmzd-testing]
     #   Server = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64
-    sudo pacman -Sy dmzd dmzd-features dmzd-keyring
+    sudo pacman -Sy dmzd-all
 
-No registry: download the release files, check `SHA256SUMS`, then `sudo pacman -U ./dmzd-tools-*.pkg.tar.zst ./dmzd-[0-9]*.pkg.tar.zst ./dmzd-features-*.pkg.tar.zst` ([INSTALL.md](INSTALL.md) section 1).
+No registry: download the release files, check `SHA256SUMS`, then `sudo pacman -U ./dmzd-keyring-*.pkg.tar.zst ./dmzd-tools-*.pkg.tar.zst ./dmzd-[0-9]*.pkg.tar.zst ./dmzd-features-*.pkg.tar.zst ./dmzd-webbs-*.pkg.tar.zst ./dmzd-all-*.pkg.tar.zst` ([INSTALL.md](INSTALL.md) section 1).
 Success: `dmzctl --help` prints. Failure: a pacman signature error means the key step was skipped.
 
 ## 2. Switch the journal on

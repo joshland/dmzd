@@ -10,7 +10,7 @@
 # The version is taken from internal/version/version.go (CLAUDE.md, Versioning).
 
 pkgbase=dmzd
-pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs dmzd-admin terraform-provider-dmz)
+pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs dmzd-all dmzd-admin terraform-provider-dmz)
 pkgver=1.40.75
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
@@ -148,6 +148,13 @@ package_dmzd-webbs() {
   ./dmzd-webbs completion bash | install -Dm644 /dev/stdin "$pkgdir/usr/share/bash-completion/completions/dmzd-webbs"   # R-CLI-69
   cd "$(_root)"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+# dmzd-all (R-CLI-75, Q-PKG-8): the whole box in one name. No files. dmzd-keyring is built from packaging/arch-keyring with its own version (a date), so it is named only.
+package_dmzd-all() {
+  pkgdesc='dmzd, a whole box in one package: dmzd-tools, dmzd, dmzd-features, dmzd-webbs and dmzd-keyring; no files'
+  depends=("dmzd-tools=$pkgver-$pkgrel" "dmzd=$pkgver-$pkgrel" "dmzd-features=$pkgver-$pkgrel" "dmzd-webbs=$pkgver-$pkgrel" dmzd-keyring)
+  optdepends=()
 }
 
 # R-WEB-63: the administrator's workstation package. A meta package (no file of its own, so it cannot clash with dmzd-tools or dmzd-webbs): dmzctl comes
