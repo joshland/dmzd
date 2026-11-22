@@ -211,3 +211,8 @@ commands, `dmzctl webbs on|off`, `dmzctl emergency`); it has no shell as root. I
 no configuration read or write, no sudo; it has the same removal rule. Neither account can exist on a box with an installed configuration unless the admin recreates it.
 
 **R-SEC-45** (built; Q-CLI-15; TestStart_RSEC45_TokenIsNeverKept, TestListenOn_RSEC45_TokenPrintedOnceAndStatusNeverShowsIt, TestEmergencyServe_RSEC45_TokenValidOnlyWhileTheListenerRuns). As built the hash is kept in `/run/dmz/emergency-tokens.json` (tmpfs, mode 0600), removed with the listener and at daemon start **The emergency token.** The listener of R-CLI-58 shall use a token generated for that listener only: scope `apply`, printed once on the console, never logged, never sent through webbs, valid until the listener ends (and no longer), and its hash is the only thing kept (as the token file of R-API-2).
+
+**R-SEC-46** (planned; Q-CLI-18) **The installer account is created by provisioning.** `dmzctl provision start` (R-CLI-73) shall create the `installer`
+account of R-SEC-44 (password `dmzd`, console only, the documented sudoers list) for the provisioning window, without the `--force` the bare-box rule
+otherwise needs (the minimal configuration exists by then). `provision off`, the expiry and the first confirmed full configuration remove it. The doctor's
+warning while it exists (R-SEC-44) stays.

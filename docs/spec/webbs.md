@@ -257,3 +257,10 @@ Every built requirement stays in force unless the table says otherwise; "amend" 
 | R-WEB-43 | keep | `log` |
 | R-WEB-44 | keep | step 4 diff |
 | R-WEB-45 | keep | no dead ends; its gap (editor in memory) stays, see R-WEB-55 |
+
+## Provisioning mode (Q-CLI-18, 2026-11-21)
+
+**R-WEB-65** (planned; Q-CLI-18) **webbs on the management address.** In provisioning mode (R-CLI-73) webbs shall listen on the management address, port
+8444, and require its login code (R-WEB-59) before any page but the login. The firewall opening is a runtime rule inserted in the `input` chain of the `inet
+dmz` table, accepting tcp/8444 only on the management interface and only from the management network (the emergency listener's mechanism, R-CLI-58); it is
+removed when webbs mode ends, and an apply that rebuilds the ruleset is followed by its re-insertion while provisioning is on. Nothing opens 8444 on the WAN.
