@@ -243,12 +243,22 @@ func TestStart_RCLI58_FailureLeavesNothing(t *testing.T) {
 	}
 }
 
-// R-CLI-58: after a restart of dmzd the state is read; a listener left behind is removed (the choice: removed, never re-established).
-func TestRecover_RCLI58_RemovesAnOrphan(t *testing.T) {
+// restarted is a new daemon on the same state file, as after a crash; its clock is the old start advanced by after.
+func restarted(t *testing.T, r *rig, after time.Duration) (*rig, *[]string) {
+	t.Helper()
+	r2 := newRig(t)
+	r2.m.Path = r.m.Path
+	r2.clk.Advance(after)
+	var logs []string
+	r2.m.Log = func(s string) { logs = append(logs, s) }
+	return r2, &logs
+}
+
+// R-CLI-58: after the expiry has passed, a restart removes everything (rule, address, token, state) and says why.
+func TestRecover_RCLI58_RemovesAnExpiredOrphan(t *testing.T) {
 	r := newRig(t)
 	_, _, _ = r.m.Start(context.Background(), req)
-	r2 := newRig(t) // a new daemon, same state file
-	r2.m.Path = r.m.Path
+	r2, logs := restarted(t, r, 11*time.Minute)
 	r2.m.Recover(context.Background())
 	if len(r2.run.Ran("delete rule inet dmz input handle 42")) != 1 || len(r2.run.Ran("ip addr del 203.0.113.5/32 dev eth0")) != 1 || r2.revoke != 1 {
 		t.Errorf("log %v revoke %d", r2.run.Log, r2.revoke)
@@ -256,7 +266,118 @@ func TestRecover_RCLI58_RemovesAnOrphan(t *testing.T) {
 	if _, err := os.Stat(r.m.Path); !os.IsNotExist(err) {
 		t.Error("state left")
 	}
+	if len(r2.served) != 0 || r2.m.Status().Open || len(*logs) != 1 || !strings.Contains((*logs)[0], "expired") {
+		t.Errorf("served %v open %v logs %v", r2.served, r2.m.Status().Open, *logs)
+	}
 	r2.m.Recover(context.Background()) // nothing to do twice
+}
+
+// R-CLI-58: a restart with time left re-establishes the listener on the same address and port, keeps the token (no mint, no revoke) and the expiry, and
+// leaves one rule.
+func TestRecover_RCLI58_ReestablishesForTheTimeLeft(t *testing.T) {
+	r := newRig(t)
+	st0, _, _ := r.m.Start(context.Background(), req)
+	r2, logs := restarted(t, r, 4*time.Minute)
+	// the daemon is gone but the rule and the address are still in the kernel
+	r2.run.On(`^ip -o addr show dev eth0`, apply.Result{Stdout: "2: eth0    inet 203.0.113.5/32 scope global eth0\n"})
+	r2.m.Recover(context.Background())
+	if len(r2.served) != 1 || r2.served[0] != "203.0.113.5:8443" {
+		t.Fatalf("served %v", r2.served)
+	}
+	st := r2.m.Status()
+	if !st.Open || !st.Expires.Equal(st0.Expires) || st.SecondsLeft != 360 || st.Address != "203.0.113.5" || st.Port != 8443 {
+		t.Errorf("status %+v, want expiry %v", st, st0.Expires)
+	}
+	if r2.minted != 0 || r2.revoke != 0 {
+		t.Errorf("minted %d revoked %d: the old token must stay", r2.minted, r2.revoke)
+	}
+	if len(r2.run.Ran("insert rule")) != 0 || len(r2.run.Ran("ip addr add")) != 0 || len(r2.run.Ran("delete")) != 0 {
+		t.Errorf("a rule still there is not inserted again: %v", r2.run.Log)
+	}
+	// the address dmzd added is still recorded, so the end of the time removes it
+	_ = r2.m.Stop(context.Background())
+	if len(r2.run.Ran("ip addr del 203.0.113.5/32 dev eth0")) != 1 || len(r2.run.Ran("delete rule inet dmz input handle 42")) != 1 || r2.stops != 1 {
+		t.Errorf("end: %v stops %d", r2.run.Log, r2.stops)
+	}
+	if strings.Contains(strings.Join(*logs, "\n")+strings.Join(r2.run.Log, "\n"), "dmzt_secret") {
+		t.Error("the token leaked")
+	}
+}
+
+// R-CLI-58: the rule is gone from the live table: it is inserted once; the address that was lost is added again because dmzd had added it.
+func TestRecover_RCLI58_ReinsertsAMissingRuleAndAddress(t *testing.T) {
+	r := newRig(t)
+	_, _, _ = r.m.Start(context.Background(), req)
+	r2, _ := restarted(t, r, time.Minute)
+	r2.run.On(`^nft -a list chain inet dmz input`, apply.Result{Stdout: "chain input {\n}\n"})
+	r2.run.On(`^nft --echo --handle insert rule`, apply.Result{Stdout: "# handle 90\n"})
+	r2.m.Recover(context.Background())
+	if len(r2.run.Ran("insert rule")) != 1 || len(r2.run.Ran("ip addr add 203.0.113.5/32 dev eth0")) != 1 || len(r2.served) != 1 {
+		t.Fatalf("log %v served %v", r2.run.Log, r2.served)
+	}
+}
+
+// R-CLI-58: an interface that is gone cannot be restored: everything is removed and the reason is logged.
+func TestRecover_RCLI58_UnrestorableInterfaceCleansUp(t *testing.T) {
+	r := newRig(t)
+	_, _, _ = r.m.Start(context.Background(), req)
+	r2, logs := restarted(t, r, time.Minute)
+	r2.run.On(`^ip -o addr show dev eth0`, apply.Result{Stderr: "Device \"eth0\" does not exist.", Err: errors.New("exit 1")})
+	r2.m.Recover(context.Background())
+	if len(r2.served) != 0 || r2.m.Status().Open || r2.revoke != 1 || len(r2.run.Ran("delete rule inet dmz input handle 42")) != 1 {
+		t.Errorf("served %v revoke %d log %v", r2.served, r2.revoke, r2.run.Log)
+	}
+	if _, err := os.Stat(r.m.Path); !os.IsNotExist(err) {
+		t.Error("state left")
+	}
+	if len(*logs) != 1 || !strings.Contains((*logs)[0], "eth0") {
+		t.Errorf("logs %v", *logs)
+	}
+}
+
+// R-CLI-58: an address the admin owned (dmzd did not add it) that has vanished is not invented again: cleanup.
+func TestRecover_RCLI58_ForeignAddressGoneCleansUp(t *testing.T) {
+	r := newRig(t)
+	r.run.On(`^ip -o addr show dev eth0`, apply.Result{Stdout: "2: eth0    inet 203.0.113.5/29 scope global eth0\n"})
+	_, _, _ = r.m.Start(context.Background(), req)
+	r2, _ := restarted(t, r, time.Minute) // newRig's answer has no 203.0.113.5
+	r2.m.Recover(context.Background())
+	if len(r2.served) != 0 || r2.revoke != 1 || len(r2.run.Ran("ip addr add")) != 0 {
+		t.Errorf("served %v revoke %d log %v", r2.served, r2.revoke, r2.run.Log)
+	}
+}
+
+// R-CLI-58: the listener cannot bind again (the port is taken): cleanup, not a half-open state.
+func TestRecover_RCLI58_BindFailureCleansUp(t *testing.T) {
+	r := newRig(t)
+	_, _, _ = r.m.Start(context.Background(), req)
+	r2, logs := restarted(t, r, time.Minute)
+	r2.failServe = errors.New("address in use")
+	r2.m.Recover(context.Background())
+	if r2.revoke != 1 || r2.m.Status().Open || len(*logs) != 1 || !strings.Contains((*logs)[0], "address in use") {
+		t.Errorf("revoke %d logs %v", r2.revoke, *logs)
+	}
+}
+
+// R-CLI-58, R-SEC-45: the state is there but the token file is not: the listener would admit nobody, so it is removed.
+func TestRecover_RSEC45_NoTokenNoListener(t *testing.T) {
+	r := newRig(t)
+	_, _, _ = r.m.Start(context.Background(), req)
+	r2, _ := restarted(t, r, time.Minute)
+	r2.m.HaveToken = func() bool { return false }
+	r2.m.Recover(context.Background())
+	if len(r2.served) != 0 || r2.m.Status().Open {
+		t.Errorf("served %v", r2.served)
+	}
+}
+
+// R-CLI-58, R-SEC-45: with no state file, Recover only clears a stray token file.
+func TestRecover_RCLI58_NoStateRevokesStrayToken(t *testing.T) {
+	r := newRig(t)
+	r.m.Recover(context.Background())
+	if r.revoke != 1 || len(r.served) != 0 {
+		t.Errorf("revoke %d served %v", r.revoke, r.served)
+	}
 }
 
 // R-CLI-58: an apply replaces table inet dmz and drops the temporary rule; the daemon's tick puts it back.

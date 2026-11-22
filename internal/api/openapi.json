@@ -404,6 +404,75 @@
           }
         }
       }
+    },
+    "/v1/emergency": {
+      "post": {
+        "summary": "open the emergency listener",
+        "description": "Root-only unix socket (R-CLI-58, R-API-13, R-SEC-45): no network listener serves this route, with any token. Starts one temporary TLS listener on one address, one firewall rule admitting one source network, and one token, returned once in this response.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{status, token}: the token is shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "$ref": "#/components/schemas/EmergencyStatus"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a listener is already open"
+          },
+          "422": {
+            "description": "refused: wildcard address, missing or match-all from, duration over the maximum"
+          }
+        },
+        "x-scope": "admin"
+      },
+      "get": {
+        "summary": "the emergency listener's status",
+        "description": "Root-only unix socket (R-CLI-58, R-API-13, R-SEC-45): no network listener serves this route, with any token. The status never holds the token.",
+        "responses": {
+          "200": {
+            "description": "the status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyStatus"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "admin"
+      },
+      "delete": {
+        "summary": "close the emergency listener",
+        "description": "Root-only unix socket (R-CLI-58, R-API-13, R-SEC-45): no network listener serves this route, with any token. Closes the listener and removes the rule, the address dmzd added and the token; a no-op when none is open.",
+        "responses": {
+          "200": {
+            "description": "{closed: true}"
+          }
+        },
+        "x-scope": "admin"
+      }
     }
   },
   "components": {
@@ -433,6 +502,71 @@
             "type": "string",
             "enum": ["terraform"],
             "description": "a successful apply marks the box Terraform-managed (R-CLI-57); other clients omit it"
+          }
+        }
+      },
+      "EmergencyRequest": {
+        "type": "object",
+        "required": [
+          "iface",
+          "address",
+          "from"
+        ],
+        "properties": {
+          "iface": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "description": "one unicast IP address, never a wildcard"
+          },
+          "from": {
+            "type": "string",
+            "description": "the source network that may connect (CIDR, never match-all)"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600,
+            "description": "0 is the default (1800)"
+          }
+        }
+      },
+      "EmergencyStatus": {
+        "type": "object",
+        "description": "never holds the token",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "iface": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "started": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seconds_left": {
+            "type": "integer"
+          },
+          "token_age_seconds": {
+            "type": "integer"
+          },
+          "wan_side": {
+            "type": "boolean"
           }
         }
       }
