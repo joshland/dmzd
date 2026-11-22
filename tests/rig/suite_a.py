@@ -2027,6 +2027,10 @@ def d_tf_up(ctx):
     rc, out = _tf(["apply", "-auto-approve", "-input=false", *_tf_vars(["icmp"])])
     ok = rc == 0 and "Apply complete" in out
     t.rec("TF.base-apply", "PASS" if ok else "FAIL", f"tofu apply of the box's own document: rc={rc}: {out[-300:]}")
+    # R-CLI-57: the first dmz_config apply puts the box under Terraform; a local edit is then refused until `dmzctl unmanage` (TF.release, in d_tf_down)
+    t.rec("TF.managed", "PASS" if os.path.exists("/var/lib/dmz/managed") else "FAIL", "the first dmz_config apply wrote /var/lib/dmz/managed (R-CLI-57)")
+    rc2, out2 = d.dmzctl(["fw", "forward", "rm", "--proto", "tcp", "--port", "65000"])
+    t.rec("TF.refused", "PASS" if rc2 != 0 and "Terraform-managed" in out2 else "FAIL", f"a local edit is refused on a Terraform-managed box: rc={rc2}: {out2[-160:]}")
     rc, out = _tf(["plan", "-detailed-exitcode", "-input=false", *_tf_vars(["icmp"])])
     t.rec("TF.idempotent", "PASS" if rc == 0 else "FAIL", f"a second plan has no changes (exit 0): rc={rc}: {out[-200:]}")
 
@@ -2100,6 +2104,12 @@ def d_tf_down(ctx):
         t.rec("TF.down.destroy", "PASS" if rc == 0 and same else "FAIL", f"tofu destroy forgets the resource, the box keeps its document: rc={rc}: {out[-160:]}")
     _tf_stop()
     shutil.rmtree(TF_DIR, ignore_errors=True)
+    # R-CLI-57, Q-WEB-7: Terraform keeps the box for good, so the rest of the phase (local edits: fw forward, addr add, dhcp, dns) needs it released: the designed way
+    # back, run on the node as root. Done whether or not the block above passed.
+    if os.path.exists("/var/lib/dmz/managed"):
+        rc, out = ctx.dut.dmzctl(["unmanage", "--yes"])
+        gone = not os.path.exists("/var/lib/dmz/managed")
+        t.rec("TF.release", "PASS" if rc == 0 and gone else "FAIL", f"dmzctl unmanage --yes releases the box: rc={rc}, marker gone={gone}: {out[-160:]}")
 
 
 def blocks():

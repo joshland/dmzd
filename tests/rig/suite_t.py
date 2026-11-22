@@ -512,6 +512,18 @@ def c_tf(ctx):
         shutil.rmtree(TF_DIR, ignore_errors=True)
 
 
+def d_tf_release(ctx):
+    """R-CLI-57, Q-WEB-7: the Terraform block above put hostc under Terraform for good; prove the marker, then release the node (the designed way back: `dmzctl unmanage`
+    on the node as root) so the rest of the lane and the next suite can edit it locally."""
+    t = ctx.t
+    marked = os.path.exists("/var/lib/dmz/managed")
+    t.rec("TF.managed", "PASS" if marked else "FAIL", "the first dmz_config apply through the API wrote /var/lib/dmz/managed (R-CLI-57)")
+    if marked:
+        rc, out = ctx.dut.dmzctl(["unmanage", "--yes"])
+        gone = not os.path.exists("/var/lib/dmz/managed")
+        t.rec("TF.release", "PASS" if rc == 0 and gone else "FAIL", f"dmzctl unmanage --yes releases the box: rc={rc}, marker gone={gone}: {out[-160:]}")
+
+
 def blocks():
     B = []
     B.append(Block("pending-clear", {"hostc": A.d_pending_clear}, timeout=300))
@@ -524,6 +536,7 @@ def blocks():
     B.append(Block("metrics", {"hostc": d_metrics}, timeout=120))
     B.append(Block("api", {"cli2": c_api, "clic": w_api}, timeout=400))
     B.append(Block("tf", {"cli2": c_tf, "clic": w_tf}, timeout=1500))
+    B.append(Block("tf-release", {"hostc": d_tf_release}, timeout=120))
     B.append(Block("audit", {"hostc": d_audit}, timeout=120))
     return B
 
@@ -533,6 +546,8 @@ def cleanup(node, t):
     if node == "hostc":
         _stop_daemon()
         shutil.rmtree(API_DIR, ignore_errors=True)
+        if os.path.exists("/var/lib/dmz/managed"):       # a lane that stopped early must not leave the node Terraform-managed (R-CLI-57)
+            L.DUT(node, t).dmzctl(["unmanage", "--yes"])
         if os.path.exists(L.ROLLBACK):
             L.DUT(node, t).rollback()
         else:
