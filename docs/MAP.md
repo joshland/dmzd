@@ -68,6 +68,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 | `bootstrap [rollback]` | prepare one node, or a pair, for the first apply (idempotent); `bootstrap rollback` undoes a waiting takeover |
 | `installer enable\|disable\|status\|shell\|dialog` | (experimental) the console-only installer account and its network dialog (bare box only) |
 | `probe enable\|disable\|status` | (experimental) the read-only ssh login that returns the box's facts |
+| `provision start\|status\|off\|terraform` | (experimental) bootstrap provisioning after the takeover: sshd, webbs on the management address with its firewall opening, the installer account, for a window; `status` prints the URL, codes, ssh fingerprints and API pin; `terraform` makes the apply token and the bootstrap document |
 | `webbs on\|off\|status` | (experimental) webbs mode: the browser bootstrap on this box, with its login and pairing codes in the MOTD |
 | `migrate opnsense\|upgrade` | OPNsense/pfSense `config.xml` to `gateway.yml` and a report; rewrite schema v1 as v2 |
 | `unmanage` | (experimental) release the box from Terraform (root, on the node) |

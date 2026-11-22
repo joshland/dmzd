@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package provision
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+)
+
+var now = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
+
+const ipJSON = `[{"ifname":"lo","addr_info":[{"local":"127.0.0.1","prefixlen":8}]},
+{"ifname":"lan0","addr_info":[{"local":"10.9.0.5","prefixlen":24}]}]`
+
+func fakeBox() *apply.FakeRunner {
+	r := &apply.FakeRunner{}
+	r.On(`^ip -j addr`, apply.Result{Stdout: ipJSON})
+	r.On(`^nft --echo`, apply.Result{Stdout: "add rule inet dmz input iifname \"lan0\" tcp dport 8444 accept comment \"dmzd-provision\" # handle 77\n"})
+	r.On(`systemctl is-active`, apply.Result{Code: 3})
+	r.On(`ssh-keygen -lf`, apply.Result{Stdout: "256 SHA256:abc root@box (ED25519)\n"})
+	return r
+}
+
+func runIt(t *testing.T, root string, run *apply.FakeRunner, at time.Time, argv ...string) (int, string, string) {
+	t.Helper()
+	out, errb := &bytes.Buffer{}, &bytes.Buffer{}
+	c := &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: errb, Stdin: strings.NewReader(""), Runner: run,
+		Env: func(k string) string {
+			if k == "DMZ_ROOT" {
+				return root
+			}
+			return ""
+		},
+		Now: func() time.Time { return at }, Ctx: context.Background()}
+	rc := cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{Spec()}}, append([]string{"provision"}, argv...))
+	return rc, out.String(), errb.String()
+}
+
+func writeAnnounce(t *testing.T, root string) {
+	t.Helper()
+	p := filepath.Join(root, "run/dmz/webbs-mode")
+	_ = os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, []byte(`{"webbs_code":"LOGIN-42","pairing_code":"PAIR-7","pairing":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProvisionStart_RCLI73_CommandSequenceAndState(t *testing.T) {
+	root := t.TempDir()
+	run := fakeBox()
+	rc, out, errb := runIt(t, root, run, now, "start", "--address", "10.9.0.5")
+	if rc != 0 {
+		t.Fatalf("rc %d %s %s", rc, out, errb)
+	}
+	// order: sshd, the installer account (R-SEC-46), webbs, the firewall opening, the expiry timer
+	order := []string{"systemctl enable --now sshd.service", "useradd", "systemd-run --unit=dmz-webbs", "nft --echo --handle insert rule inet dmz input iifname lan0 ip saddr 10.9.0.0/24 tcp dport 8444 accept", "systemd-run --unit=dmz-provision-expire"}
+	last := -1
+	for _, w := range order {
+		i := run.Index(w)
+		if i < 0 || i < last {
+			t.Fatalf("%q missing or out of order (%d after %d): %v", w, i, last, run.Log)
+		}
+		last = i
+	}
+	if l := run.Ran("systemd-run --unit=dmz-webbs"); len(l) != 1 || !strings.Contains(l[0], "--listen 10.9.0.5:8444") || !strings.Contains(l[0], "--network") || !strings.Contains(l[0], "RuntimeMaxSec=86400") {
+		t.Errorf("webbs unit: %v", l)
+	}
+	st := ReadState(root)
+	if st == nil || st.Address != "10.9.0.5" || st.Iface != "lan0" || st.Net != "10.9.0.0/24" || st.Handle != 77 || st.URL != "https://10.9.0.5:8444/" || !st.Expires.Equal(now.Add(24*time.Hour)) {
+		t.Errorf("state: %+v", st)
+	}
+	if fi, err := os.Stat(filepath.Join(root, "var/lib/dmz/provision.json")); err != nil || fi.Mode().Perm()&0o022 != 0 {
+		t.Errorf("state file: %v %v", fi, err)
+	}
+}
+
+func TestProvisionStart_RCLI73_SecondStartRefreshesTheWindow(t *testing.T) {
+	root := t.TempDir()
+	run := fakeBox()
+	if rc, _, e := runIt(t, root, run, now, "start", "--address", "10.9.0.5", "--for", "2h"); rc != 0 {
+		t.Fatal(e)
+	}
+	run2 := fakeBox()
+	run2.On(`systemctl is-active`, apply.Result{Code: 0}, apply.Result{Code: 3}) // webbs runs, then is stopped
+	later := now.Add(time.Hour)
+	if rc, _, e := runIt(t, root, run2, later, "start", "--address", "10.9.0.5", "--for", "3h"); rc != 0 {
+		t.Fatal(e)
+	}
+	if len(run2.Ran("nft delete rule inet dmz input handle 77")) != 1 || len(run2.Ran("systemctl stop dmz-webbs")) != 1 || len(run2.Ran("systemd-run --unit=dmz-webbs")) != 1 {
+		t.Errorf("refresh sequence: %v", run2.Log)
+	}
+	st := ReadState(root)
+	if !st.Start.Equal(now) || !st.Expires.Equal(later.Add(3*time.Hour)) {
+		t.Errorf("start kept, expiry moved: %+v", st)
+	}
+}
+
+func TestProvisionStart_RCLI73_Refusals(t *testing.T) {
+	cases := []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{"no address", []string{"start"}, "needs --address"},
+		{"host name", []string{"start", "--address", "box.example.org"}, "not a usable IP"},
+		{"wildcard", []string{"start", "--address", "0.0.0.0"}, "not a usable IP"},
+		{"loopback", []string{"start", "--address", "127.0.0.1"}, "not a usable IP"},
+		{"not on the box", []string{"start", "--address", "10.1.1.1"}, "not an address of this box"},
+		{"window too long", []string{"start", "--address", "10.9.0.5", "--for", "8d"}, "1m to 7d"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			run := fakeBox()
+			rc, _, errb := runIt(t, root, run, now, tc.argv...)
+			if rc == 0 || !strings.Contains(errb, tc.want) {
+				t.Fatalf("rc %d, stderr %q lacks %q", rc, errb, tc.want)
+			}
+			if len(run.Ran("systemctl enable")) != 0 || len(run.Ran("nft --echo")) != 0 || ReadState(root) != nil {
+				t.Errorf("a refusal changed the box: %v", run.Log)
+			}
+		})
+	}
+}
+
+func TestProvisionStart_RCLI73_NonRootIsRefused(t *testing.T) {
+	// without DMZ_ROOT the root check is real; the test process is not root in CI, and where it is the geteuid override stands in
+	old := geteuid
+	geteuid = func() int { return 1000 }
+	defer func() { geteuid = old }()
+	for _, sub := range []string{"start", "off", "terraform"} {
+		run := fakeBox()
+		out, errb := &bytes.Buffer{}, &bytes.Buffer{}
+		c := &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: errb, Stdin: strings.NewReader(""), Runner: run,
+			Env: func(string) string { return "" }, Now: func() time.Time { return now }, Ctx: context.Background()}
+		args := []string{"provision", sub}
+		if sub == "start" {
+			args = append(args, "--address", "10.9.0.5")
+		}
+		if rc := cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{Spec()}}, args); rc == 0 || !strings.Contains(errb.String(), "needs root") || len(run.Log) != 0 {
+			t.Errorf("%s: rc %d %q %v", sub, rc, errb.String(), run.Log)
+		}
+	}
+}
+
+func TestProvisionOff_RCLI73_UndoesEverythingAndIsIdempotent(t *testing.T) {
+	root := t.TempDir()
+	if rc, _, e := runIt(t, root, fakeBox(), now, "start", "--address", "10.9.0.5"); rc != 0 {
+		t.Fatal(e)
+	}
+	_ = os.MkdirAll(filepath.Join(root, "etc"), 0o755) // the fake useradd made no account: put it there
+	_ = os.WriteFile(filepath.Join(root, "etc/passwd"), []byte("root:x:0:0::/root:/bin/sh\ninstaller:x:1000:1000::/home/installer:/bin/sh\n"), 0o644)
+	run := fakeBox()
+	if rc, out, _ := runIt(t, root, run, now, "off"); rc != 0 || !strings.Contains(out, "off") {
+		t.Fatalf("off: %d %s", rc, out)
+	}
+	for _, w := range []string{"nft delete rule inet dmz input handle 77", "systemctl stop dmz-webbs", "userdel -f -r installer", "systemctl stop dmz-provision-expire.timer"} {
+		if len(run.Ran(w)) != 1 {
+			t.Errorf("%q not run once: %v", w, run.Log)
+		}
+	}
+	if ReadState(root) != nil {
+		t.Error("state file remains")
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/sudoers.d/dmz-installer")); err == nil {
+		t.Error("installer sudoers remains (R-SEC-46)")
+	}
+	run = fakeBox() // a second off: no state, no handle, still succeeds and deletes no rule
+	if rc, _, _ := runIt(t, root, run, now, "off"); rc != 0 || len(run.Ran("nft delete")) != 0 {
+		t.Errorf("second off: %v", run.Log)
+	}
+}
+
+func TestProvisionStatus_RCLI74_CodesPinAndNoToken(t *testing.T) {
+	root := t.TempDir()
+	if rc, _, e := runIt(t, root, fakeBox(), now, "start", "--address", "10.9.0.5"); rc != 0 {
+		t.Fatal(e)
+	}
+	writeAnnounce(t, root)
+	_ = os.MkdirAll(filepath.Join(root, "etc/ssh"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key.pub"), []byte("ssh-ed25519 AAAA root@box\n"), 0o644)
+	_ = os.MkdirAll(filepath.Join(root, "etc/dmz"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "etc/dmz/api-tokens.json"), []byte(`[{"id":"1","hash":"SECRETHASH"}]`), 0o600)
+	rc, out, _ := runIt(t, root, fakeBox(), now.Add(time.Hour), "status")
+	if rc != 0 {
+		t.Fatalf("rc %d", rc)
+	}
+	for _, want := range []string{"on until 2026-11-23T09:00:00Z", "https://10.9.0.5:8444/", "LOGIN-42", "PAIR-7", "SHA256:abc", "no API certificate yet", "installer:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status lacks %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"SECRETHASH", "dmzt_", "password"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("status prints %q:\n%s", bad, out)
+		}
+	}
+	_, js, _ := runIt(t, root, fakeBox(), now.Add(time.Hour), "status", "--json")
+	var doc StatusDoc
+	if err := json.Unmarshal([]byte(js), &doc); err != nil || !doc.On || doc.LoginCode != "LOGIN-42" || len(doc.SSHHostKeys) != 1 {
+		t.Errorf("json: %v %+v", err, doc)
+	}
+}
+
+func TestProvisionStatus_RCLI73_OffAndExpired(t *testing.T) {
+	root := t.TempDir()
+	if _, out, _ := runIt(t, root, fakeBox(), now, "status"); !strings.Contains(out, "provisioning mode: off") {
+		t.Errorf("off: %s", out)
+	}
+	if rc, _, e := runIt(t, root, fakeBox(), now, "start", "--address", "10.9.0.5", "--for", "1h"); rc != 0 {
+		t.Fatal(e)
+	}
+	run := fakeBox()
+	_, out, _ := runIt(t, root, run, now.Add(2*time.Hour), "status")
+	if !strings.Contains(out, "expired") || !strings.Contains(out, "provisioning mode: off") || len(run.Ran("nft delete rule inet dmz input handle 77")) != 1 || ReadState(root) != nil {
+		t.Errorf("expired status did not clean up: %s %v", out, run.Log)
+	}
+}
+
+func TestProvisionTerraform_RCLI74_TokenFileAndDocument(t *testing.T) {
+	root := t.TempDir()
+	if rc, _, e := runIt(t, root, fakeBox(), now, "start", "--address", "10.9.0.5"); rc != 0 {
+		t.Fatal(e)
+	}
+	rc, out, errb := runIt(t, root, fakeBox(), now, "terraform")
+	if rc != 0 {
+		t.Fatalf("rc %d %s", rc, errb)
+	}
+	tf := filepath.Join(root, "var/lib/dmz/provision-terraform.token")
+	fi, err := os.Stat(tf)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("token file: %v %v", fi, err)
+	}
+	secret, _ := os.ReadFile(tf)
+	if !strings.HasPrefix(string(secret), "dmzt_") {
+		t.Errorf("token file content")
+	}
+	if strings.Contains(out, strings.TrimSpace(string(secret))) {
+		t.Errorf("the secret is printed:\n%s", out)
+	}
+	var doc map[string]string
+	first := out[:strings.Index(out, "}")+1]
+	if err := json.Unmarshal([]byte(first), &doc); err != nil || doc["endpoint"] != "https://10.9.0.5:8443" || doc["token_file"] != "/var/lib/dmz/provision-terraform.token" {
+		t.Errorf("document: %v %s", err, out)
+	}
+	db, _ := os.ReadFile(filepath.Join(root, "etc/dmz/api-tokens.json"))
+	if !strings.Contains(string(db), `"apply"`) || strings.Contains(string(db), strings.TrimSpace(string(secret))) {
+		t.Errorf("token database: %s", db)
+	}
+	// without provisioning mode an address is needed
+	root2 := t.TempDir()
+	if rc, _, e := runIt(t, root2, fakeBox(), now, "terraform"); rc == 0 || !strings.Contains(e, "--address") {
+		t.Errorf("no address: %d %s", rc, e)
+	}
+}
+
+func TestProvisionStart_RWEB65_OpeningIsOneRuleOnTheManagementInterface(t *testing.T) {
+	cases := []struct{ name, json, addr, want string }{
+		{"v4", ipJSON, "10.9.0.5", "iifname lan0 ip saddr 10.9.0.0/24 tcp dport 8444 accept"},
+		{"v6", `[{"ifname":"lan0","addr_info":[{"local":"fd00:1::5","prefixlen":64}]}]`, "fd00:1::5", "iifname lan0 ip6 saddr fd00:1::/64 tcp dport 8444 accept"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			run := fakeBox()
+			run.On(`^ip -j addr`, apply.Result{Stdout: tc.json})
+			if rc, _, e := runIt(t, t.TempDir(), run, now, "start", "--address", tc.addr); rc != 0 {
+				t.Fatal(e)
+			}
+			l := run.Ran("nft --echo")
+			if len(l) != 1 || !strings.Contains(l[0], tc.want) || !strings.Contains(l[0], "insert rule inet dmz input") || strings.Contains(l[0], "wan") {
+				t.Errorf("rule: %v", l)
+			}
+		})
+	}
+	// a failed insertion ends what start began
+	run := fakeBox()
+	run.On(`^nft --echo`, apply.Result{Code: 1, Stderr: "no such table"})
+	root := t.TempDir()
+	if rc, _, e := runIt(t, root, run, now, "start", "--address", "10.9.0.5"); rc == 0 || !strings.Contains(e, "firewall opening") || ReadState(root) != nil || len(run.Ran("systemctl stop dmz-webbs")) != 1 {
+		t.Errorf("failed insert: %d %s %v", rc, e, run.Log)
+	}
+}
+
+func TestProvisionStart_RSEC46_InstallerAccountOnAConfiguredBoxWithoutForce(t *testing.T) {
+	root := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(root, "etc/dmz"), 0o755)
+	if err := os.WriteFile(filepath.Join(root, "etc/dmz/gateway.yml"), []byte("schema: 2\n"), 0o644); err != nil { // the minimal configuration exists by then
+		t.Fatal(err)
+	}
+	run := fakeBox()
+	if rc, _, e := runIt(t, root, run, now, "start", "--address", "10.9.0.5"); rc != 0 {
+		t.Fatalf("refused on a configured box: %s", e)
+	}
+	if len(run.Ran("useradd")) != 1 || len(run.Ran("chpasswd")) != 1 {
+		t.Errorf("account not made: %v", run.Log)
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/sudoers.d/dmz-installer")); err != nil {
+		t.Errorf("sudoers: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/ssh/sshd_config.d/dmz-installer.conf")); err != nil {
+		t.Errorf("ssh deny (console only): %v", err)
+	}
+}
