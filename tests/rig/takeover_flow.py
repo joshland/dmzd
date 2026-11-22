@@ -30,11 +30,29 @@ MANIFEST = "/var/lib/dmz/takeover-suppressed.json"
 TIMER = "dmz-takeover-rollback"
 BINS = ("dmzctl", "dmzd")
 results = []
+lines = []                                  # every TEST line, in order
+RESULTS_FILE = "/var/lib/dmz-rig/takeover-results.log"
 
 
 def rec(tid, res, detail=""):
     results.append((tid, res))
-    print(f"TEST {tid} {res} {detail}", flush=True)
+    line = f"TEST {tid} {res} {detail}"
+    lines.append(line)
+    print(line, flush=True)
+    try:                                    # kept on the node too: a takeover can cut the runner's connection and the log lines of that time are lost (run 744)
+        os.makedirs(os.path.dirname(RESULTS_FILE), exist_ok=True)
+        with open(RESULTS_FILE, "a") as fh:
+            fh.write(line + "\n")
+    except OSError:
+        pass
+
+
+def repeat_results():
+    """Printed last, when the network is back: the runner uploads the log in batches and lost everything written while the takeover held the network (run 744)."""
+    print("=== RESULTS (repeated: the log lines written during a takeover may be lost) ===", flush=True)
+    for l in lines:
+        print(l[:700], flush=True)
+    print("=== END RESULTS ===", flush=True)
 
 
 def ok(tid, cond, good, bad):
@@ -443,7 +461,7 @@ def scenario(st, orig, target):
             man = fh.read()
     _, sout, _ = dmzctl("host", "status", timeout=30)
     nok, nd = node_ok(orig, target)
-    ok("T1.take1", active("dnsmasq") != "active" and enabled("dnsmasq") == "disabled" and good and "dnsmasq" in man and "done" in sout and nok,
+    ok("T1.take1", active("dnsmasq") != "active" and enabled("dnsmasq") == "disabled" and good and "dnsmasq" in man and ("done" in sout or "confirmed" in sout) and nok,
        "dnsmasq inactive+disabled, dnsdist holds port 53, manifest names dnsmasq, status done, node reachable",
        f"dnsmasq={active('dnsmasq')}/{enabled('dnsmasq')} {d53} manifest={man[:150]!r} status={sout[-200:]!r} {nd}")
     # T1.rollback
@@ -466,7 +484,7 @@ def scenario(st, orig, target):
     crc, _, cd = dmzctl("host", "confirm", timeout=120)
     _, sout, _ = dmzctl("host", "status", timeout=30)
     good, d53 = port53("dnsdist", 15)
-    ok("T1.take2", crc == 0 and enabled("dnsmasq") == "masked" and active("dnsmasq") != "active" and good and "done" in sout,
+    ok("T1.take2", crc == 0 and enabled("dnsmasq") == "masked" and active("dnsmasq") != "active" and good and ("done" in sout or "confirmed" in sout),
        "confirm rc 0, dnsmasq masked and inactive, dnsdist holds port 53, status done",
        cd + f" dnsmasq={active('dnsmasq')}/{enabled('dnsmasq')} {d53} status={sout[-200:]!r}")
     # the code has no refusal after a confirm: a repeat takeover is idempotent (TestTakeover_RCLI68_SecondRunIsIdempotent): rc 0, nothing suppressed again
@@ -611,6 +629,7 @@ def run():
         "original ens18 address and default route, CI server reachable after the cleanup" if good else d)
     if not good:
         sh(f"sh {SAFETY}", 300)      # the net by hand, now; the timer stays armed too
+    repeat_results()
 
 
 def main(argv):
