@@ -48,7 +48,7 @@ func browseForm(t *testing.T, f *flow) formResult {
 	defer srv.Close()
 	out, err := exec.Command(node, "e2e/form.mjs", chromium, srv.URL, f.ck.Name, f.ck.Value).Output()
 	if err != nil {
-		t.Fatalf("browser script: %v", err)
+		t.Fatalf("browser script: %v%s", err, e2eDetail(err, out))
 	}
 	var res formResult
 	if err := json.Unmarshal(out, &res); err != nil {

@@ -639,8 +639,17 @@ func TestSocket_RDNSN7_EventStatusLeases(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.clk.Advance(2 * time.Second)
-	r.e.Tick(ctx)
-	resp, err := Call(sock, Request{Cmd: "status"}, time.Second)
+	// SendHook returns when the event is written; Serve ingests it in its own goroutine, so under load a Tick right away can run before the
+	// event is in the table. Tick until the engine has it (bounded), then check.
+	var resp *Response
+	for i := 0; i < 200; i++ {
+		r.e.Tick(ctx)
+		resp, err = Call(sock, Request{Cmd: "status"}, time.Second)
+		if err == nil && resp.Status.Names == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if err != nil || resp.Status.Names != 1 || resp.Status.TableHash == "" {
 		t.Fatalf("%+v %v", resp, err)
 	}

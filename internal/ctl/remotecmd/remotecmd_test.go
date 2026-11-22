@@ -32,12 +32,7 @@ func TestHost_LocalOnlyCommandsSayWhy(t *testing.T) {
 }
 
 func TestHost_StatusThroughFakeSSH(t *testing.T) {
-	dir := t.TempDir()
-	script := "#!/bin/sh\ncat >/dev/null &\nprintf 'HTTP/1.1 200 OK\\r\\nContent-Length: 15\\r\\n\\r\\n{\"version\":\"x\"}'\n"
-	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	fakeSSH(t, 200, `{"version":"x"}`) // answers only after it has read the whole request
 	var o, e bytes.Buffer
 	a := &cli.Args{Path: []string{"dmzctl", "status"}}
 	if code := Run(ctx(&o, &e), "fw", &cli.Spec{Name: "status"}, a); code != 0 || !strings.Contains(o.String(), `"version": "x"`) {

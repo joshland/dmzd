@@ -155,7 +155,7 @@ func runImportPage(t *testing.T, sample string, sysnics map[string][2]string, pa
 	}
 	out, err := exec.Command(node, args...).Output()
 	if err != nil {
-		t.Fatalf("browser script: %v", err)
+		t.Fatalf("browser script: %v%s", err, e2eDetail(err, out)) // what the script said, so a failure in CI can be read
 	}
 	if err := json.Unmarshal(out, &res); err != nil {
 		t.Fatalf("result: %v: %.300s", err, out)
@@ -398,4 +398,20 @@ func TestImportE2E_RWEB38_ChoicesAreAppliedOnLeavingStep2(t *testing.T) {
 			}
 		})
 	}
+}
+
+// e2eDetail is the script's stderr (kept in the ExitError by Output) and the tail of its stdout, for the message of a failed browser run.
+func e2eDetail(err error, out []byte) string {
+	msg := ""
+	if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+		msg += "\nstderr: " + strings.TrimSpace(string(ee.Stderr))
+	}
+	if len(out) > 0 {
+		o := strings.TrimSpace(string(out))
+		if len(o) > 1500 {
+			o = "..." + o[len(o)-1500:]
+		}
+		msg += "\nstdout: " + o
+	}
+	return msg
 }

@@ -22,7 +22,22 @@ func fakeSSH(t *testing.T, status int, body string) string {
 	t.Helper()
 	dir := t.TempDir()
 	req := filepath.Join(dir, "request.txt")
-	script := fmt.Sprintf("#!/bin/sh\ncat <&0 >%q &\nprintf 'HTTP/1.1 %d X\\r\\nContent-Length: %d\\r\\n\\r\\n%%s' '%s'\n", req, status, len(body), body)
+	// The script reads the whole request (the headers up to the blank line, then Content-Length bytes) BEFORE it answers: answering first (the
+	// request read in the background) made the HTTP client see a response on an idle channel under load ("Unsolicited response received").
+	script := fmt.Sprintf(`#!/bin/sh
+req=%q
+cl=0
+: > "$req"
+cr=$(printf '\r')
+while IFS= read -r line; do
+  printf '%%s\n' "$line" >> "$req"
+  [ "$line" = "$cr" ] && break
+  [ -z "$line" ] && break
+  case "$line" in [Cc]ontent-[Ll]ength:*) cl=$(printf '%%s' "${line#*:}" | tr -d ' \r') ;; esac
+done
+if [ "$cl" -gt 0 ] 2>/dev/null; then head -c "$cl" >> "$req"; fi
+printf 'HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%%s' '%s'
+`, req, status, len(body), body)
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
