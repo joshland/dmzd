@@ -210,7 +210,7 @@ sections when carried (R-LINK-8); last `[Link]` `RequiredForOnline=no`. A matche
 ## 5. sysctl
 
 **R-NET-7** (built; every golden `etc__sysctl.d__90-dmz.conf`; rig D6) The file
-`/etc/sysctl.d/90-dmz.conf` (mode 0644, component `network`, notify `reload sysctl` = `sysctl --system`, owned) shall contain, in this order, the blocks below.
+`/etc/sysctl.d/90-dmz.conf` (mode 0644, component `network`, notify `reload sysctl` = `sysctl -e -p /etc/sysctl.d/90-dmz.conf`, owned) shall contain, in this order, the blocks below.
 A leading `-` means "ignore a failure to set the key" (sysctl.d syntax) and is part of the content. Comment lines: as in the goldens. *bird* = `wan.mode: bird`,
 or any LAN zone `mode: bird`, or any VPN peer `routing: bird`.
 

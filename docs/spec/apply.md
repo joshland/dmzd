@@ -277,7 +277,7 @@ handlers are skipped and the unit handlers report a change without acting.
 | # | Name | Action |
 |---|---|---|
 | 1 | `daemon-reload` | `systemctl daemon-reload` |
-| 2 | `reload sysctl` | `sysctl --system` |
+| 2 | `reload sysctl` | `sysctl -e -p /etc/sysctl.d/90-dmz.conf` (dmzd's own file only: report-48, TestReloadSysctl_RAPPLY6_OnlyDmzdsOwnFile) |
 | 3 | `reload networkd` | `networkctl reload` |
 | 4 | `reload nftables` | `nft -f /etc/nftables.conf` (only the `inet dmz` table is replaced, atomically; the ruleset is never flushed) |
 | 5 | `restart dmz-nic-tune` | `systemctl restart dmz-nic-tune.service` |

@@ -174,9 +174,11 @@ order of commands (the whole procedure, with the rollback of each step, is docs/
   1. fill in the secondary's MACs (if any), then:  dmzctl validate %s   and   dmzctl validate %s --peer %s
   2. copy %s to the backup box as /etc/dmz/gateway.yml (dmzd installed, dmzctl host check clean)
   3. on this node: dmzctl backup create ; dmzctl validate %s ; cp %s /etc/dmz/gateway.yml ; dmzctl apply --check
-  4. from the console, not over a link the change moves: dmzctl apply, then dmzctl confirm
-  5. on this node: dmzctl bootstrap (creates the secrets, prints the token); on the backup: dmzctl bootstrap --join TOKEN
-  6. on both: dmzctl ha pair (link-local pair); then dmzctl ha status, dmzctl doctor, dmzctl converged
+  4. on this node: dmzctl bootstrap --no-takeover (creates the secrets the apply needs, prints the pairing token)
+  5. from the console (the pair adds and renames NICs, each link drops briefly): dmzctl apply -e dmz_rename_links=true
+     (applied at once, with no rollback timer: dmzctl restore --last-good undoes it)
+  6. on the backup: dmzctl bootstrap --join TOKEN, then from its console: dmzctl host takeover --rename-links (it confirms with dmzctl host confirm)
+  7. on both: dmzctl ha pair (link-local pair); then dmzctl ha status, dmzctl doctor, dmzctl converged
 `, sp, pp, sp, sp, pp, pp)
 	return 0
 }

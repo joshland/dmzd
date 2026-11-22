@@ -149,7 +149,7 @@ func contains(l []string, s string) bool {
 // Handlers are the handler names a file may notify, and the command each stands for (R-APPLY-6).
 var Handlers = map[string]string{
 	"daemon-reload":            "systemctl daemon-reload",
-	"reload sysctl":            "sysctl --system",
+	"reload sysctl":            "sysctl -e -p /etc/sysctl.d/90-dmz.conf",
 	"reload networkd":          "networkctl reload",
 	"reload nftables":          "systemctl reload nftables",
 	"restart dmz-nic-tune":     "systemctl restart dmz-nic-tune",

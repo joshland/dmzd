@@ -135,13 +135,13 @@ func TestHandlerOrder_RAPPLY29(t *testing.T) {
 	apply(t, e)
 	var got []string
 	for _, l := range run.Log {
-		for _, k := range []string{"daemon-reload", "sysctl --system", "networkctl reload", "restart kea"} {
+		for _, k := range []string{"daemon-reload", "sysctl -e -p /etc/sysctl.d/90-dmz.conf", "networkctl reload", "restart kea"} {
 			if strings.Contains(l, k) {
 				got = append(got, k)
 			}
 		}
 	}
-	want := []string{"daemon-reload", "sysctl --system", "networkctl reload", "restart kea"}
+	want := []string{"daemon-reload", "sysctl -e -p /etc/sysctl.d/90-dmz.conf", "networkctl reload", "restart kea"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("handler order %v, want %v", got, want)
 	}
@@ -257,7 +257,7 @@ func TestStale_RAPPLY41_42(t *testing.T) {
 			t.Errorf("%s was removed", kept)
 		}
 	}
-	for _, want := range []string{"systemctl disable --now dmz-vpn@gone.service", "systemctl disable --now dmz-he-update.timer", "networkctl reload", "sysctl --system", "systemctl daemon-reload"} {
+	for _, want := range []string{"systemctl disable --now dmz-vpn@gone.service", "systemctl disable --now dmz-he-update.timer", "networkctl reload", "sysctl -e -p /etc/sysctl.d/90-dmz.conf", "systemctl daemon-reload"} {
 		if len(run.Ran(want)) == 0 {
 			t.Errorf("missing command %q in %v", want, run.Log)
 		}
@@ -731,5 +731,18 @@ func TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing(t *testing.T) {
 	run.On(`^systemctl is-enabled nothing.service`, Result{Stderr: "Failed to get unit file state for nothing.service: No such file or directory", Code: 1})
 	if _, err := e.Apply(context.Background()); err == nil {
 		t.Error("a unit nothing installs is still missing")
+	}
+}
+
+// TestReloadSysctl_RAPPLY6_OnlyDmzdsOwnFile: the handler applies 90-dmz.conf alone. `sysctl --system` re-applies every sysctl file, and inside
+// dmzd.service's private mount namespace the kernel refuses the distribution's coredump pipe (kernel.core_pattern): every daemon apply that changed
+// sysctl failed (report-48, local KVM test V13, the standalone-to-pair conversion).
+func TestReloadSysctl_RAPPLY6_OnlyDmzdsOwnFile(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/sysctl.d/90-dmz.conf", "net.ipv4.ip_forward = 1\n", plan.Component("network"), plan.Notify("reload sysctl"))
+	e, _, run := newEnv(t, p, Extras{}, nil)
+	apply(t, e)
+	if len(run.Ran("sysctl -e -p /etc/sysctl.d/90-dmz.conf")) != 1 || len(run.Ran("sysctl --system")) != 0 {
+		t.Errorf("reload sysctl must apply only 90-dmz.conf: %v", run.Ran("sysctl"))
 	}
 }

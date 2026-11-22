@@ -79,7 +79,7 @@ func TestSysctlApply_QCFG4(t *testing.T) {
 				t.Errorf("record not deleted: %q", rec)
 			}
 			// the restore comes after sysctl --system
-			if i, j := run.Index("sysctl --system"), run.Index("sysctl -e -w"); i >= 0 && j >= 0 && j < i {
+			if i, j := run.Index("sysctl -e -p /etc/sysctl.d/90-dmz.conf"), run.Index("sysctl -e -w"); i >= 0 && j >= 0 && j < i {
 				t.Errorf("restore before --system: %v", run.Log)
 			}
 		})

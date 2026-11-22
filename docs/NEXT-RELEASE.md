@@ -18,6 +18,7 @@ Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to th
 | 2026-11-21 | owner | Routed-networks and network-change how-tos stay as written; a `dmzctl` command that adds an interface, zone or route (today they are `gateway.yml` edits) | after M3 |
 | 2026-11-21 | audit | `host confirm` enables `dmzd.service`, or `doctor` warns when it is off: without the daemon `dmzctl apply` runs in-process (no rollback timer, confirmed at once), with it the same command arms a rollback; nothing says which (the package only prints a hint) | FIELD-RUNBOOK step 6 enables it by hand meanwhile |
 | 2026-11-22 | agent | A box with `dns` off and a DHCP WAN takes its resolvers from the lease: today the WAN `.network` says `UseDNS=no` and R-APPLY-40 writes only `wan.dns`, so such a box resolves through systemd-resolved's public fallback unless `wan.dns` is set (the takeover now copies the box's current servers into `wan.dns`, report-43 item 5) | after M3; a renderer and golden change, needs a decision |
+| 2026-11-22 | agent | An apply through dmzd that renames NICs (the HA conversion's step 8): today `-e dmz_rename_links=true` runs in-process, with no rollback timer (report-49) | after M3 |
 | 2026-11-22 | agent | The probe account's expiry timer (`dmz-probe-expire`) does not survive a reboot either; the installer's is re-armed by `provision reinsert` (report-43) | after M3 |
 
 ## 1. Where the candidate stands

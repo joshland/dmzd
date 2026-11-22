@@ -151,8 +151,13 @@ dynamic DNS and every plugin. Then: install the file on the box after its takeov
 `sudo dmzd-webbs install cutover/gateway.yml --replace`, and apply as in section 0. The browser import is the same converter with a review page
 ([WEBBS-IMPORT.md](WEBBS-IMPORT.md)).
 
-## 10. From a standalone box to a pair
+## 10. From a standalone box to a pair — V13
 
-[HA-CONVERT.md](HA-CONVERT.md) (static VIPs, or a shared WAN when there is only one WAN address). The pair's own setup and checks:
+    dmzctl ha convert --shape shared --ha-nic <this node's HA NIC MAC> --secondary-wan-mac ... --secondary-lan-mac ... --secondary-ha-mac ...
+
+It writes `gateway.primary.yml` and `gateway.secondary.yml` and prints the order of commands. Proved on the bed with a DHCP WAN (the shared shape):
+the LAN client keeps working through the conversion, after pairing exactly one node holds the WAN lease, and when it stops the other takes the lease
+and the client keeps working. Note step 8: the pair adds and renames NICs, so the primary applies with `-e dmz_rename_links=true` from the console.
+The whole procedure: [HA-CONVERT.md](HA-CONVERT.md) (static VIPs, or a shared WAN when there is only one WAN address). The pair's own setup and checks:
 [HA-SETUP.md](HA-SETUP.md). A pair from the start: give each node its own file (role, own addresses, the same VIPs, `vrid`, secrets) and take each
 over with `sudo dmzctl host takeover --rename-links` (V10).

@@ -38,6 +38,10 @@ V11 the class of the rig 1b run 760 loss: a suppressed unit (timesyncd) whose ne
 V12 a connection that was open before the takeover (a CI runner's, a log shipper's, an ssh session): one TCP connection from the guest to the host
    sends a line every 2 s across the takeover; it must keep working (report-47: with nf_conntrack_tcp_loose = 0 and `ct state invalid drop`, a flow
    conntrack never saw begin was dropped for good).
+V13 a standalone box becomes a shared-WAN pair (docs/HA-CONVERT.md, the x762 path): the ISP guest serves DHCP on the WAN segment; fw-a is taken over
+   and runs the full single config with a LAN client; `dmzctl ha convert --shape shared` writes both files; the same secrets go on both nodes; the
+   primary applies its file under the rollback window and confirms; fw-b takes over with the secondary file; both pair (`ha pair --yes`, tests
+   only); the client still works; when the active node's guard stops, the other node takes the WAN lease and the client keeps working.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -54,6 +58,13 @@ REPO = os.environ.get("DMZVM_REPO") or os.path.abspath(os.path.join(HERE, "..", 
 BIN = os.environ.get("DMZVM_BIN") or os.path.join(vm.HERE, "bin")
 LAN, ADDR, IP = "eth1", "192.168.177.1/24", "192.168.177.1"
 results = []
+KEEP = False  # --keep: no guest is stopped, the scenarios' helpers included
+
+
+def stop_(*names):
+    if not KEEP:
+        for n in names:
+            vm.stop(n)
 
 
 def rec(tid, ok, detail=""):
@@ -261,7 +272,7 @@ def v5():
     # the apply restarted chrony a moment ago: doctor's time.sync is a defect until the clock is synchronised again
     rc, out = sh("v5", "dmzctl provision off 2>&1 && chronyc waitsync 30 0.5 >/dev/null 2>&1; dmzctl doctor 2>&1 | grep -E 'DEFECT|defect'", 180)
     rec("V5.off", rc == 0 and "0 defects" in out, "provision off, then doctor: " + out.strip()[-300:])
-    vm.stop("v5c")
+    stop_("v5c")
 
 
 def v6():
@@ -316,7 +327,7 @@ def v7():
         rec(f"V7.mcp-{st_}", d["ok"], "" if d["ok"] else d["text"][-400:])
     _, ch = sh("v7", "nft list chain inet dmz input | grep -c 'tcp dport 22'; grep -c 'ssh:mcp' /var/log/dmz/api-audit.log")
     rec("V7.live", ch.split()[:1] != ["0"] and len(ch.split()) > 1 and ch.split()[1] != "0", f"the change is in the ruleset and the audit log names ssh:mcp: {ch.split()}")
-    vm.stop("v7c")
+    stop_("v7c")
 
 
 def client(name, idx, addr=None):
@@ -358,7 +369,7 @@ def v8():
     _, cnt = sh("v8", "nft -a list ruleset | grep 'pinned: 192.168.177.20/32 -> 10.0.2.16'")
     pk = cnt.split("packets ")[1].split()[0] if "packets " in cnt else "0"
     rec("V8.snat", rc == 0 and pk != "0", f"the server's outbound traffic goes out pinned to 10.0.2.16 (rule counter {pk} packets; fetch rc {rc})")
-    vm.stop("v8s")
+    stop_("v8s")
 
 
 X762 = """schema_version: 2
@@ -469,8 +480,7 @@ def v9():
             break
         time.sleep(2)
     rec("V9.lease-name", ip in got, f"relayclient.lan.example.net -> {got.strip()!r} (lease {ip})")
-    for n in ("v9c", "v9r"):
-        vm.stop(n)
+    stop_("v9c", "v9r")
 
 
 def ha_cfg(node, extra=False):
@@ -587,8 +597,7 @@ def v10():
     sh("v10c", "curl -s -m 10 -o /dev/null http://203.0.113.1:9000/")
     _, log = sh("v10i", "tail -3 /root/isp-http.log")
     rec("V10.vip-snat", "203.0.113.5" in log, "the ISP sees the client's traffic from the extra VIP: " + log.strip().splitlines()[-1][:80] if log.strip() else "no request logged")
-    for n in ("v10c", "v10b", "v10a", "v10i"):
-        vm.stop(n)
+    stop_("v10c", "v10b", "v10a", "v10i")
 
 
 def v11():
@@ -635,9 +644,127 @@ def v12():
     rec("V12.long-lived", last.strip() != "" and age < 10, f"the connection opened before the takeover still answers ({n.strip()} replies, the last {age} s ago)")
 
 
+STANDALONE = """schema_version: 2
+hostname: fw
+wan:
+  match: {mac: "52:54:00:aa:00:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [10.0.2.3]
+lan:
+  match: {mac: "52:54:00:bb:00:01"}
+  name: lan0
+  address: 10.20.0.1/24
+  domain: lan.example.net
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.149}
+  dns: {enabled: true}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp]
+"""
+
+
+def v13():
+    boot("v13i", idx=5, push=False, lans=(12352,))
+    sh("v13i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+               "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=198.51.100.1/24\\nDHCPServer=yes\\n\\n[DHCPServer]\\nPoolOffset=100\\nPoolSize=50\\n"
+               "EmitRouter=yes\\nEmitDNS=yes\\nDNS=10.0.2.3\\nDefaultLeaseTimeSec=600\\n' > /etc/systemd/network/31-wan.network; "
+               "systemctl restart systemd-networkd; sleep 4; nft add table ip nat; "
+               "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade")
+    boot("v13a", idx=1, wan=False, lans=(12352, 12345, 12353))
+    addr = ""
+    for _ in range(20):
+        _, addr = sh("v13a", "ip -4 -br addr show eth0; ip route show default")
+        if "198.51.100." in addr and "default" in addr:
+            break
+        time.sleep(3)
+    if not rec("V13.wan-dhcp", "198.51.100." in addr, "the standalone box's WAN has a lease from the ISP: " + " ".join(addr.split())):
+        return
+    rc, out = sh("v13a", "dmzctl takeover --lan eth1 --address 10.20.0.1/24 2>&1 | tail -3", 900)
+    sh("v13a", "cat > /root/standalone.yml <<'X'\n" + STANDALONE + "X\n")
+    rc, out = sh("v13a", "dmzd-webbs install /root/standalone.yml --replace >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -2 && dmzctl confirm 2>&1", 900)
+    rec("V13.standalone", rc == 0, "the standalone box runs its full config" if rc == 0 else out[-400:])
+    boot("v13c", idx=4, push=False, wan=False, lans=(12345,))
+    sh("v13c", "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd; sleep 8")
+    rec("V13.client-before", sh("v13c", "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0, "the LAN client works through the standalone box")
+    # the conversion
+    rc, out = sh("v13a", "mkdir -p /root/conv && dmzctl ha convert --shape shared --ha-nic 52:54:00:cc:00:01 --secondary-wan-mac 52:54:00:aa:00:02 "
+                         "--secondary-lan-mac 52:54:00:bb:00:02 --secondary-ha-mac 52:54:00:cc:00:02 --out-dir /root/conv 2>&1 | tail -5")
+    _, prim = sh("v13a", "cat /root/conv/gateway.primary.yml")
+    _, sec = sh("v13a", "cat /root/conv/gateway.secondary.yml")
+    rec("V13.convert", "shared: true" in prim and "role: secondary" in sec, out[-300:])
+    secrets = ("install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; "
+               "chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+    sh("v13a", secrets)
+    rc, out = sh("v13a", "cp /etc/dmz/gateway.yml /etc/dmz/gateway.yml.standalone && cp /root/conv/gateway.primary.yml /etc/dmz/gateway.yml && "
+                         "dmzctl validate 2>&1 | tail -1 && dmzctl apply -e dmz_rename_links=true > /root/apply.log 2>&1 || "
+                         "{ grep -vE '^(installed|enabled|removed|handler|warning)' /root/apply.log | tail -8; false; }", 900)
+    rec("V13.primary-apply", rc == 0, "the primary applied its pair file (NICs renamed, HA-CONVERT.md step 8)" if rc == 0 else out[-500:])
+    boot("v13b", idx=2, wan=False, lans=(12352, 12345, 12353))
+    sh("v13b", secrets + "; cat > /etc/dmz/gateway.yml <<'X'\n" + sec + "X\nchmod 600 /etc/dmz/gateway.yml")
+    rc, out = sh("v13b", "dmzctl validate 2>&1 | tail -1 && dmzctl host takeover --rename-links --window 15 2>&1 | tail -3", 900)
+    _, st = sh("v13b", "dmzctl host status | sed -n 's/^state *//p'")
+    if st.strip() == "done":
+        sh("v13b", "dmzctl host confirm 2>&1 | tail -2")
+        _, st = sh("v13b", "dmzctl host status | sed -n 's/^state *//p'")
+    rec("V13.secondary-takeover", st.strip() == "confirmed", f"state={st.strip()!r} " + ("" if st.strip() == "confirmed" else out[-400:]))
+    # pairing: both at about the same time (--yes: tests only)
+    import threading
+    res = {}
+    def pair(n):
+        res[n] = sh(n, "systemctl stop dmz-ha-guard; dmzctl ha pair --yes --timeout 90 2>&1 | tail -3; systemctl start dmz-ha-guard", 200)
+    th = [threading.Thread(target=pair, args=(n,)) for n in ("v13a", "v13b")]
+    for t in th:
+        t.start()
+    for t in th:
+        t.join()
+    rec("V13.pair", all(res[n][0] == 0 for n in res), " | ".join(f"{n}: {res[n][1].strip()[-120:]}" for n in res))
+    st = {}
+    for _ in range(40):
+        for n in ("v13a", "v13b"):
+            _, st[n] = sh(n, "ip -4 -br addr show wan0 2>/dev/null")
+        if sum("198.51.100." in v for v in st.values()) == 1:
+            break
+        time.sleep(3)
+    active = [n for n in st if "198.51.100." in st[n]]
+    rec("V13.one-active", len(active) == 1, "exactly one node holds the WAN lease: " + " | ".join(f"{n}: {' '.join(st[n].split())}" for n in st))
+    ok = False
+    for _ in range(10):
+        if sh("v13c", "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0:
+            ok = True
+            break
+        time.sleep(3)
+    rec("V13.client-pair", ok, "the LAN client works through the pair")
+    _, hs = sh("v13a", "dmzctl ha status 2>&1 | head -12")
+    rec("V13.ha-status", "failover" in hs, " ".join(hs.split())[:300])
+    if len(active) == 1:
+        other = "v13b" if active[0] == "v13a" else "v13a"
+        sh(active[0], "systemctl stop dmz-ha-guard keepalived")
+        moved = ""
+        for _ in range(40):
+            _, moved = sh(other, "ip -4 -br addr show wan0")
+            if "198.51.100." in moved:
+                break
+            time.sleep(3)
+        rec("V13.failover", "198.51.100." in moved, f"{other} took the WAN lease: " + " ".join(moved.split()))
+        ok = False
+        for _ in range(15):
+            if sh("v13c", "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0:
+                ok = True
+                break
+            time.sleep(3)
+        rec("V13.client-after-failover", ok, "the LAN client keeps working through the other node")
+    stop_("v13c", "v13b", "v13a", "v13i")
+
+
 def main(argv):
-    keep = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12"]
+    global KEEP
+    keep = KEEP = "--keep" in argv
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -648,7 +775,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

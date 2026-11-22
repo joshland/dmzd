@@ -54,7 +54,7 @@ func TestHold_RFW8_LoadedBeforeSysctlAndNetwork(t *testing.T) {
 	if run.Index("nft list table inet dmz") > load {
 		t.Error("the table was not checked before the hold load")
 	}
-	for _, later := range []string{"sysctl --system", "networkctl reload"} {
+	for _, later := range []string{"sysctl -e -p /etc/sysctl.d/90-dmz.conf", "networkctl reload"} {
 		if i := run.Index(later); i >= 0 && i < load {
 			t.Errorf("%q ran before the hold was loaded", later)
 		}

@@ -90,10 +90,12 @@ skipped when the takeover is done already, and `--no-takeover` leaves the networ
 From the console:
 
     dmzctl apply --check
-    dmzctl apply --window 10
-    dmzctl confirm
+    dmzctl apply -e dmz_rename_links=true
 
-`apply` arms a rollback timer; if you cannot reach the box, it rolls back by itself (R-APPLY-52). `dmzctl confirm` keeps it.
+The pair file adds NICs (the HA link `ha0`; on the shared shape the WAN becomes `wan0p` with the shared `wan0` on top) and the apply refuses until they
+carry those names: `-e dmz_rename_links=true` renames them now (each link drops briefly: the console, not an ssh session over one of them). With
+`-e` the apply runs at once, **without the daemon's rollback timer**; if the box is not right afterwards, `dmzctl restore --last-good` puts back the
+standalone state of step 6 (local KVM test V13, 2026-11-22: a plain `dmzctl apply` here stops with "These interfaces are not named as configured yet").
 
 ### 9. Join the backup
 
@@ -123,8 +125,7 @@ Every pair is link-local (R-SW-44): both nodes pin each other's key and the over
 |---|---|
 | 1 to 4 | nothing changed on any box; delete the generated files |
 | 7 (secrets made) | the files stay and are harmless; `/etc/dmz/gateway.yml.standalone` is your own copy, `cp` it back |
-| 8, before `dmzctl confirm` | wait for the timer or run `dmzctl host rollback`; it restores the files and the live addresses (R-CLI-52, R-CLI-64) |
-| 8, after `confirm` | `dmzctl restore --last-good` (the state before, taken by step 6 and at every confirm), under its own rollback window; then `dmzctl confirm`. A restore is refused on a Terraform-managed box |
+| 8 | `dmzctl restore --last-good` (the state before, taken by step 6 and at every confirm), under its own rollback window; then `dmzctl confirm`. A restore is refused on a Terraform-managed box |
 | 9, 10 | on the backup: put its own file back and `dmzctl restore --last-good`; `dmzctl ha pair` again re-pairs (the change is logged in `/var/lib/dmz/ha/pair.log`) |
 
 ## If the secondary is not available

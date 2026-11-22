@@ -50,3 +50,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-45](report-45.md) | The rollback script can stall in the service restore before it puts the addresses and routes back (rig 1b run 760) | fixed in 1.40.81 (local KVM proof; rig proof pending) |
 | [report-46](report-46.md) | The first apply with DNS and lease names fails through the daemon (port 53 freed too late; check mode refuses a unit the apply installs) | fixed in 1.40.81 (local KVM proof; rig proof pending) |
 | [report-47](report-47.md) | Connections open before the takeover are dropped for good (no mid-stream pickup on a box that had no firewall; rig 1b runs 760, 763) | fixed in 1.40.82 (local KVM proof; rig proof pending) |
+| [report-48](report-48.md) | Every apply through dmzd that changes sysctl fails (`sysctl --system` and the coredump pipe in a private mount namespace) | fixed in 1.40.83 (local KVM proof; rig proof pending) |
+| [report-49](report-49.md) | The standalone-to-pair procedure could not be followed (plain apply refused by the NIC renames; secrets made after the apply) | fixed in 1.40.83 (local KVM proof; rig proof pending) |
