@@ -4,9 +4,9 @@
 Workflow rig-1b-takeover.yml: migrate_flow.py install, then
 
     takeover_flow.py build      build THIS commit's dmzctl and dmzd, install them over /usr/bin (the packaged ones are kept as *.pkg)
-    takeover_flow.py run        the scenario T1.*; SAFETY FIRST: the takeover renumbers the node under its own CI runner
+    takeover_flow.py run        the scenarios T1.* (dnsmasq on port 53) and T2.* (a stock Arch box with systemd-resolved, socket-activated); SAFETY FIRST: the takeover renumbers the node under its own CI runner
 
-Safety: (a) a systemd timer (rig-takeover-safety, 20 min) runs /var/lib/dmz-rig/takeover-safety.sh, which restores the node whatever happens to this process;
+Safety: (a) a systemd timer (rig-takeover-safety, 35 min: it covers both scenarios) runs /var/lib/dmz-rig/takeover-safety.sh, which restores the node whatever happens to this process;
 (b) the config is the draft of `dmzctl host adopt` (ens18 keeps its address, gateway and ssh), with the NIC names kept (no rename under the runner);
 (c) a try/finally cleanup, and the LAST check T1.end.reachable fails the run if the node lost its address, default route or the CI server;
 (d) every systemctl and dmzctl call has a timeout.
@@ -108,6 +108,26 @@ def edit_draft(text, wan=WAN, lan=LAN):
     return t, notes
 
 
+RESOLVED_SERVICE = "systemd-resolved.service"
+
+
+def parse_unit_files(text):
+    """{unit: state} from `systemctl list-unit-files 'systemd-resolved*' --no-legend`."""
+    out = {}
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) >= 2 and "." in f[0]:
+            out[f[0]] = f[1]
+    return out
+
+
+def resolved_sockets(probe):
+    """{socket unit: {active, enabled}} of the systemd-resolved sockets that exist (R-CLI-68: socket activation restarts a stopped service)."""
+    names = parse_unit_files(probe("systemctl list-unit-files 'systemd-resolved*' --no-legend")[1])
+    return {u: {"active": probe(f"systemctl is-active {u}")[1].strip(), "enabled": probe(f"systemctl is-enabled {u}")[1].strip()}
+            for u in sorted(names) if u.endswith(".socket")}
+
+
 def record_state(probe):
     """The original states, before anything changes. probe(command string) -> (rc, out)."""
     def one(c):
@@ -121,6 +141,7 @@ def record_state(probe):
         "nm_installed": probe("systemctl cat NetworkManager.service")[0] == 0,
         "networkd_active": one("systemctl is-active systemd-networkd"),
         "resolv_link": one("readlink /etc/resolv.conf"),
+        "resolved_sockets": resolved_sockets(probe),
     }
 
 
@@ -133,13 +154,25 @@ def restore_commands(st):
         c.append("systemctl enable dnsmasq 2>/dev/null || true")
     if st.get("resolv_link"):
         c.append(f"rm -f /etc/resolv.conf && ln -s '{st['resolv_link']}' /etc/resolv.conf || true")
+    socks = st.get("resolved_sockets") or {}
+    for u in sorted(socks):       # the takeover test masks them (runtime) to keep the stub down
+        c.append(f"systemctl unmask --runtime {u} 2>/dev/null || true")
+    c.append("systemctl unmask --runtime systemd-resolved 2>/dev/null || true")
     if st.get("resolved_enabled") in ("masked", "masked-runtime"):
         c.append("systemctl mask systemd-resolved 2>/dev/null || true")
     else:
         c.append("systemctl unmask systemd-resolved 2>/dev/null || true")
+        for u in sorted(socks):
+            if socks[u].get("enabled") == "enabled":
+                c.append(f"systemctl enable {u} 2>/dev/null || true")
+            elif socks[u].get("enabled") in ("masked", "masked-runtime"):
+                c.append(f"systemctl mask {u} 2>/dev/null || true")
         if st.get("resolved_enabled") == "enabled":
             c.append("systemctl enable systemd-resolved 2>/dev/null || true")
         if st.get("resolved_active") == "active":
+            for u in sorted(socks):
+                if socks[u].get("active") == "active":
+                    c.append(f"systemctl start {u} 2>/dev/null || true")
             c.append("systemctl restart systemd-resolved 2>/dev/null || true")
     if st.get("dmzd_active") != "active":
         c.append("systemctl disable --now dmzd 2>/dev/null || true")
@@ -157,6 +190,61 @@ def safety_script(st):
     lines += ["rm -f /etc/dmz/gateway.yml /var/lib/dmz/managed /var/lib/dmz/takeover-suppressed.json /var/lib/dmz/takeover-suppressed.units /var/lib/dmz/takeover-status.json",
               "for b in dmzctl dmzd; do [ -f /usr/bin/$b.pkg ] && mv -f /usr/bin/$b.pkg /usr/bin/$b; done", "exit 0"]
     return "\n".join(lines) + "\n"
+
+
+def resolved_pids(ss_text):
+    return sorted({p for l in parse_ss(ss_text) for n, p in l["procs"] if n.startswith("systemd-resolve")})
+
+
+def resolved_evidence(sh_=None):
+    """What a failure needs to show about systemd-resolved: who holds port 53 (pids) and every systemd-resolved unit."""
+    sh_ = sh_ or sh
+    _, ss = sh_("ss -H -lunpt 'sport = :53'", 15)
+    _, lu = sh_("systemctl list-units 'systemd-resolved*' --all --no-legend", 15)
+    return f"resolved_pids={resolved_pids(ss)} holders={holders(ss)} units={lu[-400:]!r}"
+
+
+def free_resolved_stub(sh_=None, sleep=None, tries=5):
+    """Stop systemd-resolved so that its stub no longer holds port 53 (T1.dnsmasq setup). The sockets first (they restart the service on a request, e.g. from
+    systemd-networkd), then the service; verify with ss; if still held, mask --runtime and stop again. Returns (freed, detail); the detail always has the evidence."""
+    sh_ = sh_ or sh
+    sleep = sleep or time.sleep
+    log = []
+
+    def run(c, t=30):
+        rc, out = sh_(c, t)
+        log.append(f"{c!r} rc={rc} out=...{out[-200:]!r}")
+        return rc, out
+
+    def held():
+        _, ss = sh_("ss -H -lunpt 'sport = :53'", 15)
+        return "systemd-resolve" in holders(ss), resolved_pids(ss)
+
+    _, lf = run("systemctl list-unit-files 'systemd-resolved*' --no-legend")
+    names = parse_unit_files(lf)
+    socks = sorted(u for u in names if u.endswith(".socket"))
+    _, pid_before = held()
+    if socks:
+        run("systemctl stop " + " ".join(socks))
+    run("systemctl stop " + RESOLVED_SERVICE)
+    masked = False
+    is_held = True
+    pids = pid_before
+    for phase in (0, 1):
+        for i in range(tries):
+            is_held, pids = held()
+            if not is_held:
+                break
+            sleep(1)
+        if not is_held or phase:
+            break
+        masked = True
+        run("systemctl mask --runtime " + " ".join(socks + [RESOLVED_SERVICE]))
+        if socks:
+            run("systemctl stop " + " ".join(socks))
+        run("systemctl stop " + RESOLVED_SERVICE)
+    ev = resolved_evidence(sh_)
+    return (not is_held), f"freed={not is_held} masked_runtime={masked} pid_before={pid_before} pid_after={pids} {ev} cmds={log}"
 
 
 def net_snapshot(addr_json, route_json):
@@ -261,14 +349,13 @@ def arm_safety(st):
         fh.write(safety_script(st))
     os.chmod(SAFETY, 0o755)
     sh(f"systemctl stop {SAFETY_UNIT}.timer", 15)
-    rc, out = sh(["systemd-run", f"--unit={SAFETY_UNIT}", "--on-active=20m", "/bin/sh", SAFETY], 20)
-    ok("T1.safety", rc == 0, f"safety net armed: {SAFETY_UNIT} fires in 20 min", cmd_detail("systemd-run safety", rc, out))
+    rc, out = sh(["systemd-run", f"--unit={SAFETY_UNIT}", "--on-active=35m", "/bin/sh", SAFETY], 20)
+    ok("T1.safety", rc == 0, f"safety net armed: {SAFETY_UNIT} fires in 35 min", cmd_detail("systemd-run safety", rc, out))
     return rc == 0
 
 
-def cleanup(st, clean):
-    """Always runs. Brings the node back; `clean` is whether the run ended without an uncaught error."""
-    print("cleanup: restoring the node", flush=True)
+def restore_state(st):
+    """Brings the node back to the recorded state (between the scenarios and in the cleanup): dnsmasq, dmzd, the takeover, resolved and its sockets, resolv.conf."""
     if enabled("dnsmasq") == "masked":
         sh("systemctl unmask dnsmasq", 30)
     if active(TIMER + ".timer") == "active":
@@ -285,6 +372,12 @@ def cleanup(st, clean):
             os.remove(f)
         except OSError:
             pass
+
+
+def cleanup(st, clean):
+    """Always runs. Brings the node back; `clean` is whether the run ended without an uncaught error."""
+    print("cleanup: restoring the node", flush=True)
+    restore_state(st)
     for b in BINS:
         p = f"/usr/bin/{b}"
         if os.path.exists(p + ".pkg"):
@@ -312,28 +405,17 @@ def scenario(st, orig, target):
             sh("rm -f /etc/resolv.conf", 15)
             with open("/etc/resolv.conf", "w") as fh:
                 fh.write(up + "\n")        # a plain copy of the upstream, as the takeover does (R-APPLY-39)
-        sh("systemctl stop systemd-resolved.service systemd-resolved.socket systemd-resolved-varlink.socket systemd-resolved-monitor.socket", 30)
-        print("note: systemd-resolved was stopped to free the stub", flush=True)
+        freed, fd = free_resolved_stub()
+        print("note: systemd-resolved stop attempted: " + fd, flush=True)
+        if not ok("T1.dnsmasq.free", freed, "systemd-resolved no longer holds port 53: " + fd, "systemd-resolved still holds port 53: " + fd):
+            return
     rc, out = sh("systemctl enable --now dnsmasq", 60)
     good, d = port53("dnsmasq")
-    ok("T1.dnsmasq", rc == 0 and good, f"dnsmasq active and holds port 53 {d}", cmd_detail("enable --now dnsmasq", rc, out) + " " + d)
+    ok("T1.dnsmasq", rc == 0 and good, f"dnsmasq active and holds port 53 {d}", cmd_detail("enable --now dnsmasq", rc, out) + " " + d + " " + resolved_evidence())
     if not good:
         return
     # T1.config
-    rc, out = sh(["dmzctl", "-c", CFG, "host", "adopt", "--write", "--force"], 60)
-    try:
-        with open(CFG) as fh:
-            text = fh.read()
-    except OSError as e:
-        rec("T1.config", "FAIL", f"{e}: " + cmd_detail("host adopt --write --force", rc, out))
-        return
-    text, notes = edit_draft(text)
-    with open(CFG, "w") as fh:
-        fh.write(text)
-    os.chmod(CFG, 0o640)
-    vrc, vout, vd = dmzctl("validate", timeout=60)
-    ok("T1.config", vrc == 0 and not dns_off(text), f"adopt draft validates; edits: {notes or 'none'}", vd + f" edits={notes} dns_off={dns_off(text)}\n{text}")
-    if vrc:
+    if not make_config("T1.config"):
         return
     # T1.check
     rc, out, d = dmzctl("host", "check", timeout=60)
@@ -398,6 +480,100 @@ def scenario(st, orig, target):
     ok("T1.doctor", not bad, "dmzctl doctor: no installer or probe account finding", d + f" bad={bad}")
 
 
+def make_config(tid):
+    """`dmzctl host adopt --write --force`, the same edit_draft, validate. True when the config validates with dns on."""
+    rc, out = sh(["dmzctl", "-c", CFG, "host", "adopt", "--write", "--force"], 60)
+    try:
+        with open(CFG) as fh:
+            text = fh.read()
+    except OSError as e:
+        rec(tid, "FAIL", f"{e}: " + cmd_detail("host adopt --write --force", rc, out))
+        return False
+    text, notes = edit_draft(text)
+    with open(CFG, "w") as fh:
+        fh.write(text)
+    os.chmod(CFG, 0o640)
+    vrc, vout, vd = dmzctl("validate", timeout=60)
+    good = vrc == 0 and not dns_off(text)
+    ok(tid, good, f"adopt draft validates; edits: {notes or 'none'}", vd + f" edits={notes} dns_off={dns_off(text)}\n{text}")
+    return good
+
+
+def resolves(host):
+    rc, out = sh(["getent", "hosts", host], 10)
+    return rc == 0 and bool(out), cmd_detail(["getent", "hosts", host], rc, out)
+
+
+def resolv_conf_state():
+    p = "/etc/resolv.conf"
+    link = os.path.islink(p)
+    try:
+        with open(p) as fh:
+            text = fh.read()
+    except OSError as e:
+        text = f"<{e}>"
+    return link, text
+
+
+def stub_pre_ok(st, ss, link, target_of):
+    """T2.pre: a stock Arch box: resolved active, its stub on 127.0.0.53/54, resolv.conf a symlink into /run/systemd/resolve."""
+    stub = any(l["local"].startswith(("127.0.0.53", "127.0.0.54")) and any(n.startswith("systemd-resolve") for n, _ in l["procs"]) for l in parse_ss(ss))
+    return st.get("resolved_active") == "active" and stub and link and "/run/systemd/resolve" in target_of
+
+
+def scenario_stock(st, orig, target):
+    """T2.*: the owner's field bug. A stock Arch box (systemd-resolved socket-activated) is taken over with dns on; resolved must stay off (R-CLI-67, R-CLI-68)."""
+    _, ss = sh("ss -H -lunpt 'sport = :53'", 15)
+    _, tgt = sh("readlink -f /etc/resolv.conf", 15)
+    link = os.path.islink("/etc/resolv.conf")
+    pre = stub_pre_ok(st, ss, link, tgt)
+    ok("T2.pre", pre, f"stock state: resolved {active('systemd-resolved')}/{enabled('systemd-resolved')}, stub held {holders(ss)}, resolv.conf -> {tgt.strip()}",
+       f"the node is not a stock Arch box: recorded={st.get('resolved_active')}/{st.get('resolved_enabled')} sockets={st.get('resolved_sockets')} link={link} -> {tgt.strip()} " + resolved_evidence())
+    if not pre:
+        return
+    if not make_config("T2.config"):
+        return
+    rc, out, d = dmzctl("host", "check", timeout=60)
+    rows53 = [l for l in out.splitlines() if "53" in l and "resolve" in l]
+    fixes = [l for l in out.splitlines() if l.strip().startswith("FIX") and "NetworkManager" not in l]
+    ok("T2.check", bool(rows53) and "ok" in rows53[0].lower() and "free" in rows53[0].lower() and not fixes,
+       f"port 53 row ok and says the apply frees it: {rows53[0].strip()[:200] if rows53 else ''}", d + f" rows53={rows53} fixes={fixes}")
+    rc, out, d = dmzctl("host", "takeover", "--window", "3", timeout=900)
+    good, d53 = port53("dnsdist", 15)
+    mention = "systemd-resolved" in out
+    if not ok("T2.take", rc == 0 and mention and good, f"takeover rc 0, output names systemd-resolved, dnsdist holds port 53 {d53}",
+              d + f" mention={mention} {d53} " + resolved_evidence()):
+        return
+    time.sleep(20)       # socket re-activation (networkd, a varlink client) shows up within seconds
+    _, ss = sh("ss -H -lunpt 'sport = :53'", 15)
+    act, en = active("systemd-resolved.service"), enabled("systemd-resolved")
+    ok("T2.resolved.stays-off", act != "active" and "systemd-resolve" not in holders(ss) and en in ("disabled", "masked", "masked-runtime"),
+       f"20 s after the takeover systemd-resolved is {act}/{en} and holds nothing", f"systemd-resolved is {act}/{en} holders={holders(ss)} " + resolved_evidence())
+    link, text = resolv_conf_state()
+    names, rd = resolves(target[1])
+    ok("T2.resolv", (not link) and "nameserver" in text and names,
+       f"/etc/resolv.conf is a regular file with a nameserver and {target[1]} resolves", f"symlink={link} text={text[-200:]!r} {rd}")
+    t0 = time.time()
+    rc, out, d = dmzctl("host", "rollback", timeout=120)
+    dt = time.time() - t0
+    good, d53 = port53("systemd-resolve", 15)
+    names, rd = resolves(target[1])
+    nok, nd = node_ok(orig, target)
+    link, text = resolv_conf_state()
+    ok("T2.rollback", rc == 0 and dt < 60 and active("systemd-resolved.service") == "active" and enabled("systemd-resolved") == "enabled" and good and names and nok,
+       f"rollback rc 0 in {dt:.0f}s, systemd-resolved active+enabled with its stub on port 53, resolving, address and route unchanged (resolv.conf symlink={link})",
+       d + f" took={dt:.0f}s resolved={active('systemd-resolved.service')}/{enabled('systemd-resolved')} {d53} {rd} symlink={link} {nd} " + resolved_evidence())
+    rc, out, d = dmzctl("host", "takeover", "--window", "3", timeout=900)
+    if not ok("T2.take2.rc", rc == 0, "second takeover rc 0", d + " " + resolved_evidence()):
+        return
+    crc, _, cd = dmzctl("host", "confirm", timeout=120)
+    time.sleep(20)
+    good, d53 = port53("dnsdist", 15)
+    act, en = active("systemd-resolved.service"), enabled("systemd-resolved")
+    ok("T2.take2", crc == 0 and act != "active" and en in ("disabled", "masked", "masked-runtime") and good,
+       f"confirm rc 0; 20 s later systemd-resolved is {act}/{en}, dnsdist holds port 53", cd + f" resolved={act}/{en} {d53} " + resolved_evidence())
+
+
 def run():
     if not os.path.exists("/usr/bin/dmzctl"):
         rec("T1.setup", "FAIL", "dmzctl is not installed: run migrate_flow.py install and takeover_flow.py build first")
@@ -410,14 +586,28 @@ def run():
         return
     clean = True
     try:
-        scenario(st, orig, target)
-    except Exception as e:      # noqa: BLE001: whatever happens, the cleanup runs
-        clean = False
-        rec("T1.exception", "FAIL", repr(e))
+        try:
+            scenario(st, orig, target)
+        except Exception as e:      # noqa: BLE001: whatever happens, the cleanup runs
+            clean = False
+            rec("T1.exception", "FAIL", repr(e))
+        restore_state(st)           # back to the recorded (stock) state before the second scenario
+        good, d = node_ok(orig, target)
+        rec("T1.end.reachable", "PASS" if good else "FAIL",
+            "original ens18 address and default route, CI server reachable after the T1 restore" if good else d)
+        if good:
+            try:
+                scenario_stock(st, orig, target)
+            except Exception as e:      # noqa: BLE001
+                clean = False
+                rec("T2.exception", "FAIL", repr(e))
+        else:
+            clean = False
+            sh(f"sh {SAFETY}", 300)
     finally:
         cleanup(st, clean)
     good, d = node_ok(orig, target)
-    rec("T1.end.reachable", "PASS" if good else "FAIL",
+    rec("T2.end.reachable", "PASS" if good else "FAIL",
         "original ens18 address and default route, CI server reachable after the cleanup" if good else d)
     if not good:
         sh(f"sh {SAFETY}", 300)      # the net by hand, now; the timer stays armed too
