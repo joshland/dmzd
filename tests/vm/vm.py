@@ -27,7 +27,7 @@ def p(name, ext):
     return os.path.join(HERE, f"{name}.{ext}")
 
 
-def start(name, base, fresh, http_port=8765, mem="2048"):
+def start(name, base, fresh, http_port=8765, mem="2048", idx=1):
     img = p(name, "qcow2")
     if fresh and os.path.exists(img):
         os.remove(img)
@@ -41,8 +41,8 @@ def start(name, base, fresh, http_port=8765, mem="2048"):
     cmd = [Q + "/usr/bin/qemu-system-x86_64", "-L", Q + "/usr/share/qemu", "-enable-kvm", "-cpu", "host", "-m", mem, "-smp", "2",
            "-name", name, "-daemonize", "-pidfile", p(name, "pid"), "-display", "none",
            "-drive", f"file={img},if=virtio,format=qcow2",
-           "-netdev", "user,id=wan,net=10.0.2.0/24", "-device", "virtio-net-pci,netdev=wan,mac=52:54:00:aa:00:01",
-           "-netdev", "socket,id=lan,mcast=230.0.0.1:12345,localaddr=127.0.0.1", "-device", "virtio-net-pci,netdev=lan,mac=52:54:00:bb:00:01",
+           "-netdev", "user,id=wan,net=10.0.2.0/24", "-device", "virtio-net-pci,netdev=wan,mac=52:54:00:aa:00:%02x" % idx,
+           "-netdev", "socket,id=lan,mcast=230.0.0.1:12345,localaddr=127.0.0.1", "-device", "virtio-net-pci,netdev=lan,mac=52:54:00:bb:00:%02x" % idx,
            "-chardev", f"socket,path={p(name, 'qga')},server=on,wait=off,id=qga0", "-device", "virtio-serial",
            "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
            "-qmp", f"unix:{p(name, 'qmp')},server=on,wait=off",

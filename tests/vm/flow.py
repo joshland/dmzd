@@ -13,6 +13,9 @@ V3 happy path, static WAN (as the rig nodes): the same checks as V1 up to the fi
    takeover resolved still uses that DNS server (behind the resolved stub, R-CLI-70).
 V4 a long-lived poller (as a CI runner): a loop in the guest fetches from the host every 2 s through the WAN during the takeover; after it, the
    fetches succeed again and the gap is printed.
+V5 the runbook's step 5: after the takeover the full configuration (DHCP and DNS on the LAN, the box as the clients' resolver) is installed with
+   `dmzd-webbs install FILE --replace`, applied through dmzd and confirmed; a second guest on the LAN hub (its WAN NIC down) gets a lease, the box as
+   its DNS server, resolves a name and reaches the internet through the box's NAT; provisioning ends with `provision off`.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import os
@@ -47,12 +50,14 @@ def build():
                    env=dict(os.environ, CGO_ENABLED="0"))
 
 
-def boot(name):
+def boot(name, idx=1, push=True):
     vm.stop(name)
     time.sleep(1)
-    vm.start(name, os.path.join(vm.HERE, "base.qcow2"), True)
+    vm.start(name, os.path.join(vm.HERE, "base.qcow2"), True, idx=idx)
     if not vm.wait_agent(name, 240):
         raise RuntimeError(f"{name}: the guest agent did not answer")
+    if not push:
+        return
     for b in ("dmzctl", "dmzd", "dmzd-webbs"):
         vm.put(name, os.path.join(BIN, b), f"/usr/bin/{b}.new")
         sh(name, f"mv /usr/bin/{b}.new /usr/bin/{b} && chmod 755 /usr/bin/{b}")
@@ -173,9 +178,72 @@ def v4():
     rec("V4.poller", tail_ok, f"the poller works again after the takeover; it failed for about {gap} s ({len(fails)} of {len(lines)} fetches)")
 
 
+FULL = """schema_version: 2
+hostname: dmzvm
+wan:
+  match: {mac: "52:54:00:aa:00:01"}
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [10.0.2.3]
+lan:
+  match: {mac: "52:54:00:bb:00:01"}
+  name: lan0
+  address: 192.168.177.1/24
+  domain: lan.example.net
+  dhcp:
+    enabled: true
+    range: 192.168.177.100 - 192.168.177.199
+  dns: {enabled: true}
+firewall:
+  lan_to_wan: allow
+  wan_to_local: [icmp]
+  lan_to_local: [ssh, dhcp, dns, icmp, api]
+"""
+
+
+def v5():
+    boot("v5")
+    rc, out = takeover("v5")
+    _, st = sh("v5", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V5.confirmed", st.strip() == "confirmed", f"state={st.strip()!r}"):
+        return
+    _, n = sh("v5", "nft list chain inet dmz input | grep -c dmzd-provision; test -f /var/lib/dmz/provision.json && echo state")
+    rec("V5.provision", n.split()[:2] == ["1", "state"], "the takeover started provisioning" if n.split()[:2] == ["1", "state"] else out[-1200:])
+    sh("v5", "cat > /root/full.yml <<'X'\n" + FULL + "X\n")
+    rc, out = sh("v5", "dmzd-webbs install /root/full.yml --replace 2>&1 && dmzctl apply --check 2>&1 | tail -3 && dmzctl apply 2>&1 | tail -4 && dmzctl confirm 2>&1", 600)
+    rec("V5.full-apply", rc == 0, "install --replace, apply --check, apply, confirm" if rc == 0 else out[-500:])
+    a = active("v5", "dnsdist", "kea-dhcp4", "dmzd")
+    rec("V5.services", a == ["active"] * 3, f"dnsdist kea-dhcp4 dmzd: {a}")
+    rec("V5.box-dns", sh("v5", "getent hosts archlinux.org")[0] == 0, "the box resolves through its own resolver")
+    _, n = sh("v5", "nft list chain inet dmz input | grep -c dmzd-provision")
+    rec("V5.opening", n.strip() == "1", "the provisioning opening survived the full apply (R-WEB-65)")
+    # the client: a second guest on the LAN hub, its WAN NIC down, DHCP on eth1
+    boot("v5c", idx=2, push=False)
+    sh("v5c", "ip link set eth0 down; rm -f /etc/systemd/network/20-wan.network; "
+              "printf '[Match]\\nName=eth1\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+              "systemctl restart systemd-networkd")
+    addr = ""
+    for _ in range(30):
+        _, addr = sh("v5c", "ip -4 -br addr show eth1")
+        if "192.168.177." in addr:
+            break
+        time.sleep(3)
+    rec("V5.lease", "192.168.177.1" in addr and "/24" in addr, f"the client got {addr.split()[2] if len(addr.split()) > 2 else addr.strip()!r}")
+    _, dns = sh("v5c", "resolvectl dns eth1")
+    rec("V5.client-dns-server", "192.168.177.1" in dns, f"the lease names the box as the resolver: {dns.strip()!r}")
+    rec("V5.client-resolves", sh("v5c", "getent hosts archlinux.org")[0] == 0, "the client resolves a name through the box")
+    _, code = sh("v5c", "curl -s -m 10 -o /dev/null -w '%{http_code}' https://archlinux.org/")
+    rec("V5.client-nat", code.strip() in ("200", "301", "302"), f"the client reaches the internet through the box's NAT: http {code.strip()}")
+    # the apply restarted chrony a moment ago: doctor's time.sync is a defect until the clock is synchronised again
+    rc, out = sh("v5", "dmzctl provision off 2>&1 && chronyc waitsync 30 0.5 >/dev/null 2>&1; dmzctl doctor 2>&1 | grep -E 'DEFECT|defect'", 180)
+    rec("V5.off", rc == 0 and "0 defects" in out, "provision off, then doctor: " + out.strip()[-300:])
+    vm.stop("v5c")
+
+
 def main(argv):
     keep = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -185,7 +253,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:
