@@ -129,6 +129,10 @@ type Manager struct {
 	Revoke func()
 	Serve  func(addr string) (stop func(), err error)
 	Wan    func() []netip.Addr
+	// Log receives one line when Recover removes or cannot restore a listener (never a token). HaveToken, when set, says whether the listener's token
+	// file still exists; without it Recover assumes it does.
+	Log       func(string)
+	HaveToken func() bool
 
 	mu   sync.Mutex
 	st   *state
@@ -348,14 +352,79 @@ func ReadStatus(path string, now time.Time) Status {
 	return m.status(m.load())
 }
 
-// Recover runs at the start of dmzd: a listener in the state file belongs to a daemon that is gone (its listener died with it), so its rule, address and
-// token are removed. It is not re-established for the time left: the admin starts it again (documented in R-CLI-58).
+// Recover runs at the start of dmzd (R-CLI-58). A listener in the state file belongs to a daemon that is gone; its listener died with it, but its rule, its
+// address and its token (the hash in the token file) are still there. With time left the listener is re-established: the same address and port, the same
+// expiry, the same token (never minted again, never printed), the rule kept when the live table still has it and inserted once when it does not. When the
+// expiry has passed, or the interface, the address, the token file or the bind cannot be restored, everything is removed and the reason is logged.
 func (m *Manager) Recover(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s := m.load(); s != nil {
-		m.revert(ctx, s)
-	} else if m.Revoke != nil {
-		m.Revoke()
+	s := m.load()
+	if s == nil {
+		if m.Revoke != nil {
+			m.Revoke()
+		}
+		return
 	}
+	if !m.Now().Before(s.Expires) {
+		m.logf("emergency listener on %s:%d expired at %s while dmzd was down: removed", s.Address, s.Port, s.Expires.Format(time.RFC3339))
+		m.revert(ctx, s)
+		return
+	}
+	if err := m.restore(ctx, s); err != nil {
+		m.logf("emergency listener on %s:%d not re-established: %v: removed", s.Address, s.Port, err)
+		m.revert(ctx, s)
+	}
+}
+
+func (m *Manager) logf(format string, a ...any) {
+	if m.Log != nil {
+		m.Log(fmt.Sprintf(format, a...))
+	}
+}
+
+// restore puts a state that still has time left back in service. On an error the caller reverts s (s.Handle is kept current so the revert finds the rule).
+func (m *Manager) restore(ctx context.Context, s *state) error {
+	if m.HaveToken != nil && !m.HaveToken() {
+		return errors.New("its token file is gone")
+	}
+	l := m.sh(ctx, "ip", "-o", "addr", "show", "dev", s.Iface)
+	if !l.OK() {
+		return fmt.Errorf("cannot read the addresses of %s: %s", s.Iface, strings.TrimSpace(l.Stderr))
+	}
+	if !strings.Contains(l.Stdout, " "+s.Address+"/") {
+		if !s.AddressAdded {
+			return fmt.Errorf("address %s is no longer on %s and dmzd had not added it", s.Address, s.Iface)
+		}
+		if a := m.sh(ctx, "ip", "addr", "add", hostPrefix(s.Address), "dev", s.Iface); !a.OK() {
+			return fmt.Errorf("cannot add the address again: %s", strings.TrimSpace(a.Stderr))
+		}
+	}
+	// the rule: the first one carrying this comment stays, a duplicate is removed, none is inserted when one is there
+	var handles []int
+	for _, ln := range strings.Split(m.sh(ctx, "nft", "-a", "list", "chain", "inet", "dmz", "input").Stdout, "\n") {
+		if h := handleRE.FindStringSubmatch(ln); h != nil && strings.Contains(ln, RuleComment) {
+			n, _ := strconv.Atoi(h[1])
+			handles = append(handles, n)
+		}
+	}
+	if len(handles) == 0 {
+		if err := m.insertRule(ctx, s); err != nil {
+			return err
+		}
+	} else {
+		s.Handle = handles[0]
+		for _, h := range handles[1:] {
+			m.sh(ctx, "nft", "delete", "rule", "inet", "dmz", "input", "handle", strconv.Itoa(h))
+		}
+	}
+	if err := m.save(s); err != nil {
+		return fmt.Errorf("cannot write %s: %w", m.Path, err)
+	}
+	stop, err := m.Serve(netip.AddrPortFrom(netip.MustParseAddr(s.Address), uint16(s.Port)).String())
+	if err != nil {
+		return fmt.Errorf("cannot bind: %w", err)
+	}
+	m.st, m.stop = s, stop
+	return nil
 }

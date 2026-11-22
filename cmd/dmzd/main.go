@@ -210,6 +210,12 @@ func cmdServe(args []string, stderr *os.File) int {
 		Mint:   func() (string, error) { s, _, err := emTokens.Create("emergency", "apply"); return s, err },
 		Revoke: func() { _ = os.Remove(emTokens.Path) },
 		Serve:  api.EmergencyServe(api.Handler(svc), emTokens, audit, runDir),
+		// R-CLI-58: a restart with time left re-establishes the listener with its old token (only the hash is on disk); the log line never holds a token
+		Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) },
+		HaveToken: func() bool {
+			_, err := os.Stat(emTokens.Path)
+			return err == nil
+		},
 		Wan: func() []netip.Addr {
 			if doc, err := config.Load(*cfgPath); err == nil {
 				if m, err := model.Resolve(doc); err == nil {
