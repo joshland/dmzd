@@ -13,6 +13,8 @@ dmzctl [-c FILE] [--host [USER@]HOST[:PORT]] [--identity FILE] <command> ...
 ([REMOTE.md](REMOTE.md)). Only `validate`, `plan`, `apply`, `confirm`, `rollback`, `status`, `converged`, `doctor`, `config` and `secret set` have a remote form; every other
 command works on the machine's own files or system and is run on the box (`--host` refuses it). The installer, probe, emergency, host and unmanage commands are root, on the console. `--help` works at every level.
 
+Shell completion: `source <(dmzctl completion bash)`; the packages install it. It is generated from the live command tree, so it lists every command in the tables below (the `completion` subcommand included); `dmzd`, `dmz-client`, `dmzd-webbs` and the other programs have the same `completion bash` subcommand (`dmz-setup --completion bash`).
+
 ### Configure and apply
 
 | Command | What it does |
@@ -76,6 +78,7 @@ command works on the machine's own files or system and is run on the box (`--hos
 | `restore [POINT\|--last-good]` | validate a point, show what changes, apply it under the rollback window (refused on a Terraform-managed box) |
 | `emergency listen-on\|off\|status` | a temporary API listener for one source network, with a one-time token, expiring by itself |
 | `help [bootstrap\|dr\|emergency]` / `motd` | built-in topics; the short console login message |
+| `completion bash` | the bash completion script of this tree: `source <(dmzctl completion bash)` |
 
 ## 2. The daemon and what listens
 

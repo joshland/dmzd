@@ -19,5 +19,10 @@ func main() {
 		fmt.Printf("dmz-setup %s\n", version.Version)
 		return
 	}
-	os.Exit(cli.Execute(cli.NewCtx("dmz-setup"), setup.Command("dmz-setup", setup.NewEnv), os.Args[1:]))
+	spec := setup.Command("dmz-setup", setup.NewEnv)
+	if len(os.Args) == 3 && os.Args[1] == "--completion" && os.Args[2] == "bash" { // R-CLI-69: a leaf command, so no `completion` subcommand
+		fmt.Print(cli.BashCompletion(spec, "dmz-setup"))
+		return
+	}
+	os.Exit(cli.Execute(cli.NewCtx("dmz-setup"), spec, os.Args[1:]))
 }

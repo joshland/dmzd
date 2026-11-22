@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
+	"git.ashbyte.com/Firewallers/dmzd/internal/clicomplete"
 	"os"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/mcp"
@@ -14,6 +15,9 @@ import (
 
 func main() {
 	banner.Main("dmz-mcp")
+	if clicomplete.Handle("dmz-mcp", &clicomplete.Node{Opts: []clicomplete.Opt{{Names: []string{"--version"}}}, Subs: []*clicomplete.Node{{Name: "completion", ArgVals: []string{"bash"}}}}, os.Args[1:], os.Stdout) { // R-CLI-69
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("dmz-mcp %s\n", version.Version)
 		return
