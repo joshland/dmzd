@@ -18,8 +18,12 @@ V5 the runbook's step 5: after the takeover the full configuration (DHCP and DNS
    its DNS server, resolves a name and reaches the internet through the box's NAT; provisioning ends with `provision off`.
 V6 the rig 1b loss (report-44): a static IPv4 WAN set by hand (no networkd file, so nothing but the rollback can put it back) next to a SLAAC IPv6
    address, then the failure path: the rollback must restore the address and the default gateway itself.
+V7 MCP from a workstation on the LAN (docs/MCP.md, docs/REMOTE.md): after the takeover a second guest (192.168.177.50, an ordinary user) holds an SSH
+   key that the firewall binds to `dmzd proxy --scope apply`; `dmzctl --host` reads the status, and `dmz-mcp` over stdio lists its tools, reads the
+   status, validates, plans a change (ssh on the WAN side), applies it by the plan's hash and confirms it; the change is live on the firewall.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
+import json
 import os
 import subprocess
 import sys
@@ -48,7 +52,7 @@ def sh(name, script, timeout=300):
 
 def build():
     os.makedirs(BIN, exist_ok=True)
-    subprocess.run(["go", "build", "-trimpath", "-o", BIN + "/", "./cmd/dmzctl", "./cmd/dmzd", "./cmd/dmzd-webbs"], cwd=REPO, check=True,
+    subprocess.run(["go", "build", "-trimpath", "-o", BIN + "/", "./cmd/dmzctl", "./cmd/dmzd", "./cmd/dmzd-webbs", "./cmd/dmz-mcp"], cwd=REPO, check=True,
                    env=dict(os.environ, CGO_ENABLED="0"))
 
 
@@ -258,9 +262,49 @@ def v6():
     rec("V6.verified", "1 static address" in out, "the rollback verified the static address (not 0)")
 
 
+def v7():
+    boot("v7")
+    rc, out = takeover("v7")
+    _, st = sh("v7", "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec("V7.confirmed", st.strip() == "confirmed", f"state={st.strip()!r}"):
+        return
+    boot("v7c", idx=2)  # the workstation: dmzd-tools is on the base image; the checkout's dmz-mcp and dmzctl are pushed below
+    sh("v7c", "ip link set eth0 down; rm -f /etc/systemd/network/20-wan.network; "
+              "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=192.168.177.50/24\\n' > /etc/systemd/network/30-lan.network; "
+              "systemctl restart systemd-networkd; sleep 3; useradd -m op; su op -c 'ssh-keygen -q -t ed25519 -N \"\" -f ~/.ssh/id_dmz'")
+    vm.put("v7c", os.path.join(BIN, "dmz-mcp"), "/usr/bin/dmz-mcp")
+    vm.put("v7c", os.path.join(HERE, "guest/mcp_drive.py"), "/home/op/mcp_drive.py")
+    _, pub = sh("v7c", "cat /home/op/.ssh/id_dmz.pub")
+    sh("v7", "install -d -m 700 /root/.ssh && printf 'command=\"dmzd proxy --scope apply --name mcp\",restrict %s\\n' '" + pub.strip() + "' >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys")
+    # the host key, checked by the operator once (here: copied from the firewall); StrictHostKeyChecking stays on
+    _, hk = sh("v7", "cat /etc/ssh/ssh_host_ed25519_key.pub")
+    sh("v7c", "chmod 755 /usr/bin/dmz-mcp; install -d -m 700 -o op -g op /home/op/.config/dmz; printf '192.168.177.1 %s\\n' '" + hk.strip() + "' > /home/op/.ssh/known_hosts; "
+              "printf '{\"host\": \"root@192.168.177.1\", \"identity\": \"/home/op/.ssh/id_dmz\", \"allow_apply\": true}\\n' > /home/op/.config/dmz/mcp.json; "
+              "chmod 600 /home/op/.config/dmz/mcp.json; chown -R op:op /home/op")
+    rc, out = sh("v7c", "su op -c 'dmzctl --host root@192.168.177.1 --identity ~/.ssh/id_dmz status' 2>&1")
+    rec("V7.dmzctl-host", rc == 0 and out.strip() != "", "dmzctl --host over the scoped key: " + out.strip().splitlines()[0][:120] if rc == 0 and out.strip() else out[-300:])
+    _, cfg = sh("v7", "cat /etc/dmz/gateway.yml")
+    change = cfg.replace("wan_to_local: [icmp]", "wan_to_local: [icmp, ssh]")
+    sh("v7c", "cat > /home/op/change.yml <<'X'\n" + change + "X\nchown op /home/op/change.yml")
+    _, res = sh("v7c", "cd /home/op && su op -c 'python3 mcp_drive.py change.yml' 2>&1", 300)
+    steps = {}
+    for ln in res.splitlines():
+        try:
+            d = json.loads(ln)
+            steps[d["step"]] = d
+        except ValueError:
+            pass
+    for st_ in ("initialize", "tools", "status", "validate", "plan", "apply", "confirm"):
+        d = steps.get(st_, {"ok": False, "text": res[-400:]})
+        rec(f"V7.mcp-{st_}", d["ok"], "" if d["ok"] else d["text"][-400:])
+    _, ch = sh("v7", "nft list chain inet dmz input | grep -c 'tcp dport 22'; grep -c 'ssh:mcp' /var/log/dmz/api-audit.log")
+    rec("V7.live", ch.split()[:1] != ["0"] and len(ch.split()) > 1 and ch.split()[1] != "0", f"the change is in the ruleset and the audit log names ssh:mcp: {ch.split()}")
+    vm.stop("v7c")
+
+
 def main(argv):
     keep = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -270,7 +314,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

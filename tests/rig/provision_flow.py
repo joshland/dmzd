@@ -73,6 +73,8 @@ def suppressed_units():
         return []
     if isinstance(items, dict):
         items = items.get("items") or items.get("suppressed") or []
+    if not isinstance(items, list):  # an empty manifest is `null` (run 757)
+        return []
     return [i.get("unit") or i.get("Unit") for i in items if isinstance(i, dict) and (i.get("unit") or i.get("Unit")) and not (i.get("process") or i.get("Process"))]
 
 
