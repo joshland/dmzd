@@ -137,9 +137,9 @@ func MakeDraft(n *Net, now string) Draft {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Draft written by `dmzctl host adopt` on %s from the running system. Review every line before `dmzctl host takeover`.\n", now)
 	fmt.Fprintf(&b, "schema_version: 1\n")
-	host := n.Hostname
-	if host == "" {
-		host = "gateway"
+	host := cleanHostname(n.Hostname)
+	if host != strings.TrimSpace(n.Hostname) {
+		d.Notes = append(d.Notes, fmt.Sprintf("hostname: the machine is called %q; gateway.yml takes one lowercase label, so the draft says %q", n.Hostname, host))
 	}
 	fmt.Fprintf(&b, "hostname: %s\n", host)
 	if wan == nil {
@@ -196,4 +196,34 @@ func MakeDraft(n *Net, now string) Draft {
 	fmt.Fprintf(&b, "firewall:\n  lan_to_wan: allow\n  wan_to_local: %s\n  lan_to_local: [ssh, dhcp, dns, icmp]\n%s", wanLocal, holdLine)
 	d.YAML = b.String()
 	return d
+}
+
+// reHostLabel is what gateway.yml's `hostname` must be: one lowercase label (the validator's rule).
+var reHostLabel = regexp.MustCompile(`\A[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z`)
+
+func validHostnameLabel(s string) bool { return reHostLabel.MatchString(s) }
+
+// cleanHostname turns the machine's hostname into a valid gateway.yml hostname: the first label of a fully qualified name, lowercased, anything but letters, digits
+// and hyphens replaced by a hyphen, hyphens trimmed from both ends, at most 63 characters; "gateway" when nothing is left.
+func cleanHostname(h string) string {
+	h = strings.ToLower(strings.TrimSpace(h))
+	if i := strings.IndexByte(h, '.'); i >= 0 {
+		h = h[:i]
+	}
+	var b strings.Builder
+	for _, r := range h {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if len(out) > 63 {
+		out = strings.TrimRight(out[:63], "-")
+	}
+	if out == "" {
+		return "gateway"
+	}
+	return out
 }
