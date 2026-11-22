@@ -402,16 +402,20 @@ func install(args []string) int {
 	if clicomplete.Stop(fs) {
 		return 0
 	}
-	_ = fs.Parse(args)
-	if fs.NArg() != 1 {
+	pos := parseInterspersed(fs, args)
+	if len(pos) != 1 {
 		fmt.Fprintln(os.Stderr, "usage: dmzd-webbs install FILE [--replace]")
 		return 2
 	}
 	if os.Geteuid() != 0 {
-		fmt.Fprintln(os.Stderr, "dmzd-webbs install: needs root; run: sudo dmzd-webbs install "+fs.Arg(0))
+		hint := "sudo dmzd-webbs install " + pos[0]
+		if *replace {
+			hint += " --replace"
+		}
+		fmt.Fprintln(os.Stderr, "dmzd-webbs install: needs root; run: "+hint)
 		return 1
 	}
-	if err := webbs.Install(fs.Arg(0), webbs.Target, webbs.BackupDir, *replace, time.Now()); err != nil {
+	if err := webbs.Install(pos[0], webbs.Target, webbs.BackupDir, *replace, time.Now()); err != nil {
 		return fail(err)
 	}
 	fmt.Printf("installed %s\n", webbs.Target)
@@ -473,8 +477,8 @@ func terraform(args []string) int {
 	if clicomplete.Stop(fs) {
 		return 0
 	}
-	_ = fs.Parse(args)
-	if fs.NArg() < 1 || fs.NArg() > 2 {
+	pos := parseInterspersed(fs, args)
+	if len(pos) < 1 || len(pos) > 2 {
 		fmt.Fprintln(os.Stderr, "usage: dmzd-webbs terraform [--dir DIR] FILE [FILE]   (one node file, or two for a pair)")
 		return 2
 	}
@@ -501,7 +505,7 @@ func terraform(args []string) int {
 		target = abs
 	}
 	var nodes []tfplan.Node
-	for _, f := range fs.Args() {
+	for _, f := range pos {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			code = fail(err)
@@ -561,4 +565,18 @@ func completionScript() string {
 	tf.ArgFile = true
 	root.Subs = []*clicomplete.Node{install, tf, {Name: "status"}, clicomplete.Sub("log", fs[2]), {Name: "completion", ArgVals: []string{"bash"}}}
 	return clicomplete.Script("dmzd-webbs", root)
+}
+
+// parseInterspersed parses flags before and after the positionals (`install FILE --replace`, as the usage line, the activity log and the runbook write
+// it): the standard flag package stops at the first positional, which left --replace as a second FILE and refused the command.
+func parseInterspersed(fs *flag.FlagSet, args []string) []string {
+	var pos []string
+	for {
+		_ = fs.Parse(args)
+		if fs.NArg() == 0 {
+			return pos
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
 }

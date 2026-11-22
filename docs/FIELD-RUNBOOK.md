@@ -58,8 +58,15 @@ Only the management network reaches port 8444; nothing opens it on the WAN. The 
 ## 5. Configure in the browser
 
 Open the URL from a machine on the management LAN, log in with the code, and build the configuration (zones, DHCP, DNS, rules; or import an OPNsense/pfSense
-`config.xml`). Applying it from webbs goes through `dmzd`: it arms a rollback timer, and you **confirm** it in the page (or `sudo dmzctl confirm`) within
-the window, or it rolls back by itself. Secrets are never typed in the browser: the page names each `sudo dmzctl secret set PATH`.
+`config.xml`). The last step saves the file on the box (webbs runs without privilege and never writes `/etc`; the page shows where it saved it). Then, on the
+box:
+
+    sudo dmzd-webbs install FILE --replace   # validates it and puts it at /etc/dmz/gateway.yml (the minimal one is kept in the backup)
+    sudo dmzctl apply --check                # what changes
+    sudo dmzctl apply                        # through dmzd: arms a rollback timer
+    sudo dmzctl confirm                      # within the window, or it rolls back by itself
+
+Secrets are never typed in the browser: the page names each `sudo dmzctl secret set PATH` (run them before the apply).
 
 From the CLI instead: edit `/etc/dmz/gateway.yml`, then `dmzctl validate`, `sudo dmzctl apply --check`, `sudo dmzctl apply`, `sudo dmzctl confirm` (within
 the window: **an apply rolls back by itself unless confirmed**).
