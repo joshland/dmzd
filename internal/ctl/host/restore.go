@@ -57,22 +57,17 @@ func takeSnapshot(addrJSON, routes4 string) *Snapshot {
 		if n.LinkType != "ether" || virtual.MatchString(n.Ifname) || n.Address == "" || !safeName.MatchString(n.Ifname) {
 			continue
 		}
-		dynamic := false
-		var adds []SnapAddr
-		for _, ai := range n.AddrInfo {
-			if ai.Dynamic {
-				dynamic = true
-			}
-			if ai.Scope != "global" || (ai.Family != "inet" && ai.Family != "inet6") {
-				continue
-			}
-			if ip, err := netip.ParseAddr(ai.Local); err == nil {
-				adds = append(adds, SnapAddr{n.Ifname, netip.PrefixFrom(ip, ai.Prefixlen).String()})
+		v4, v6, dyn4, dyn6 := familyAddrs(n) // report-44: each family on its own
+		if !dyn4 {
+			phys[n.Ifname] = true // its IPv4 default route is checked
+			for _, a := range v4 {
+				s.Addrs = append(s.Addrs, SnapAddr{n.Ifname, a})
 			}
 		}
-		if !dynamic {
-			phys[n.Ifname] = true
-			s.Addrs = append(s.Addrs, adds...)
+		if !dyn6 {
+			for _, a := range v6 {
+				s.Addrs = append(s.Addrs, SnapAddr{n.Ifname, a})
+			}
 		}
 	}
 	var rs []liveRoute

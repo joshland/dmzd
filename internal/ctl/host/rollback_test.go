@@ -38,10 +38,10 @@ const (
 func TestLiveRestore_RCLI64_StaticAddressesAndRoutesOnly(t *testing.T) {
 	s := liveRestore(liveAddrs, liveRoutes4, liveRoutes6)
 	for _, want := range []string{
-		"ip addr flush dev enp1s0 scope global",
+		"ip -4 addr flush dev enp1s0 scope global",
 		"ip addr add 203.0.113.2/29 dev enp1s0",
 		"ip addr add 2001:db8::2/64 dev enp1s0",
-		"ip addr flush dev enp2s0 scope global", // no addresses: the migrated ones go
+		"ip -4 addr flush dev enp2s0 scope global", // no addresses: the migrated ones go
 		"ip route replace default via 203.0.113.1 dev enp1s0",
 		"ip route replace 10.9.0.0/16 via 203.0.113.7 dev enp1s0",
 		"ip -6 route replace default via 2001:db8::1 dev enp1s0",
@@ -56,6 +56,32 @@ func TestLiveRestore_RCLI64_StaticAddressesAndRoutesOnly(t *testing.T) {
 		if strings.Contains(s, not) {
 			t.Errorf("restore section must not contain %q (dynamic NIC, link-local, virtual, kernel route):\n%s", not, s)
 		}
+	}
+}
+
+// R-CLI-64, report-44 (rig 1b, 2026-11-22: both nodes were left without a default gateway): a static IPv4 address next to a SLAAC IPv6 address. The IPv4
+// address and the static default route are restored and checked; only the IPv6 family, which has the dynamic address, is left to its client.
+func TestLiveRestore_RCLI64_StaticIPv4NextToSLAACIsRestored(t *testing.T) {
+	addrs := `[{"ifname":"ens18","link_type":"ether","address":"aa:bb:cc:00:00:18","addr_info":[
+   {"family":"inet","local":"10.77.5.181","prefixlen":24,"scope":"global"},
+   {"family":"inet6","local":"2001:db8:5::181","prefixlen":64,"scope":"global","dynamic":true},
+   {"family":"inet6","local":"fe80::18","prefixlen":64,"scope":"link"}]}]`
+	routes := `[{"dst":"default","gateway":"10.77.5.1","dev":"ens18","protocol":"static"}]`
+	routes6 := `[{"dst":"default","gateway":"fe80::1","dev":"ens18","protocol":"ra"}]`
+	s := liveRestore(addrs, routes, routes6)
+	for _, want := range []string{"ip -4 addr flush dev ens18 scope global", "ip addr add 10.77.5.181/24 dev ens18", "ip route replace default via 10.77.5.1 dev ens18"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("restore section lacks %q:\n%s", want, s)
+		}
+	}
+	for _, not := range []string{"ip -6 addr flush", "2001:db8:5::181", "fe80::1"} {
+		if strings.Contains(s, not) {
+			t.Errorf("the SLAAC family must be left to its client, %q found:\n%s", not, s)
+		}
+	}
+	snap := takeSnapshot(addrs, routes)
+	if len(snap.Addrs) != 1 || snap.Addrs[0].Prefix != "10.77.5.181/24" || snap.Default == nil || snap.Default.Gateway != "10.77.5.1" {
+		t.Errorf("the rollback must verify the static IPv4 address and the default route: %+v %+v", snap.Addrs, snap.Default)
 	}
 }
 

@@ -16,6 +16,8 @@ V4 a long-lived poller (as a CI runner): a loop in the guest fetches from the ho
 V5 the runbook's step 5: after the takeover the full configuration (DHCP and DNS on the LAN, the box as the clients' resolver) is installed with
    `dmzd-webbs install FILE --replace`, applied through dmzd and confirmed; a second guest on the LAN hub (its WAN NIC down) gets a lease, the box as
    its DNS server, resolves a name and reaches the internet through the box's NAT; provisioning ends with `provision off`.
+V6 the rig 1b loss (report-44): a static IPv4 WAN set by hand (no networkd file, so nothing but the rollback can put it back) next to a SLAAC IPv6
+   address, then the failure path: the rollback must restore the address and the default gateway itself.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import os
@@ -241,9 +243,24 @@ def v5():
     vm.stop("v5c")
 
 
+def v6():
+    boot("v6")
+    sh("v6", "rm -f /etc/systemd/network/20-wan.network; networkctl reload; sleep 2; ip -4 addr flush dev eth0; ip addr add 10.0.2.15/24 dev eth0; "
+             "ip route replace default via 10.0.2.2 dev eth0 proto static; ip -6 addr add fec0::5054:ff:feaa:1/64 dev eth0 valid_lft 86400 preferred_lft 14400; printf 'nameserver 10.0.2.3\\n' > /run/systemd/resolve/resolv.conf; sleep 8")
+    _, a = sh("v6", "ip -br addr show eth0; ip route show default")
+    rec("V6.setup", "10.0.2.15/24" in a and "default via 10.0.2.2" in a and "fec0::" in a, a.replace("\n", " | "))
+    sh("v6", "systemctl mask --runtime --now sshd.service sshd.socket >/dev/null 2>&1")
+    rc, out = takeover("v6")
+    _, st = sh("v6", "dmzctl host status | sed -n 's/^state *//p'")
+    rec("V6.rolled-back", st.strip() == "rolled-back", f"state={st.strip()!r} " + out[-300:] if st.strip() != "rolled-back" else "")
+    _, a = sh("v6", "ip -br addr show eth0; ip route show default")
+    rec("V6.gateway", "10.0.2.15/24" in a and "default via 10.0.2.2 dev eth0" in a, "the static address and default gateway are back: " + a.replace("\n", " | "))
+    rec("V6.verified", "1 static address" in out, "the rollback verified the static address (not 0)")
+
+
 def main(argv):
     keep = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -253,7 +270,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

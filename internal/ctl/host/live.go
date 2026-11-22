@@ -53,38 +53,32 @@ func liveRestore(addrJSON, routes4, routes6 string) string {
 		if n.LinkType != "ether" || virtual.MatchString(n.Ifname) || n.Address == "" || !safeName.MatchString(n.Ifname) {
 			continue
 		}
-		dynamic := false
-		var adds []string
-		for _, ai := range n.AddrInfo {
-			if ai.Dynamic {
-				dynamic = true
+		v4, v6, dyn4, dyn6 := familyAddrs(n)
+		for _, f := range []struct {
+			flag  string
+			adds  []string
+			dyn   bool
+			extra string
+		}{{"-4", v4, dyn4, ""}, {"-6", v6, dyn6, "6"}} {
+			if f.dyn || (len(f.adds) == 0 && (dyn4 || dyn6)) {
+				continue // a family with a DHCP or SLAAC address is left to its client, and so is an empty family of such a NIC; an empty family of a
+				// static NIC is flushed (the takeover's addresses go)
 			}
-			if ai.Scope != "global" {
-				continue
+			restored[n.Ifname+f.extra] = true
+			fmt.Fprintf(&b, "if [ -d /sys/class/net/%s ]; then\n  ip %s addr flush dev %s scope global || RC=1\n", n.Ifname, f.flag, n.Ifname)
+			for _, a := range f.adds {
+				fmt.Fprintf(&b, "  ip addr add %s dev %s || RC=1\n", a, n.Ifname)
 			}
-			ip, err := netip.ParseAddr(ai.Local)
-			if err != nil || (ai.Family != "inet" && ai.Family != "inet6") {
-				continue
-			}
-			adds = append(adds, netip.PrefixFrom(ip, ai.Prefixlen).String())
+			b.WriteString("fi\n")
 		}
-		if dynamic {
-			continue
-		}
-		restored[n.Ifname] = true
-		fmt.Fprintf(&b, "if [ -d /sys/class/net/%s ]; then\n  ip addr flush dev %s scope global || RC=1\n", n.Ifname, n.Ifname)
-		for _, a := range adds {
-			fmt.Fprintf(&b, "  ip addr add %s dev %s || RC=1\n", a, n.Ifname)
-		}
-		b.WriteString("fi\n")
 	}
-	for _, r := range []struct{ prefix, js string }{{"ip", routes4}, {"ip -6", routes6}} {
+	for _, r := range []struct{ prefix, js, fam string }{{"ip", routes4, ""}, {"ip -6", routes6, "6"}} {
 		var rs []liveRoute
 		if json.Unmarshal([]byte(r.js), &rs) != nil {
 			continue
 		}
 		for _, rt := range rs {
-			if (rt.Protocol != "static" && rt.Protocol != "boot") || !restored[rt.Dev] {
+			if (rt.Protocol != "static" && rt.Protocol != "boot") || !restored[rt.Dev+r.fam] {
 				continue
 			}
 			dst := "default"
@@ -104,6 +98,38 @@ func liveRestore(addrJSON, routes4, routes6 string) string {
 	}
 	b.WriteString("if [ \"$RC\" = 0 ]; then logger -t dmzctl \"host rollback: previous addresses and routes restored\"; else logger -t dmzctl \"host rollback: addresses or routes not fully restored\"; fi\nexit $RC\n")
 	return b.String()
+}
+
+// familyAddrs splits a NIC's global addresses by family and says, per family, whether one of them is dynamic (DHCP, SLAAC). The two families are judged
+// apart (report-44: a static IPv4 address next to a SLAAC IPv6 address made the whole NIC count as dynamic, so the rollback neither restored nor checked
+// the static address and the default route; rig 1b lost its default gateway).
+func familyAddrs(n liveNIC) (v4, v6 []string, dyn4, dyn6 bool) {
+	for _, ai := range n.AddrInfo {
+		if ai.Family != "inet" && ai.Family != "inet6" {
+			continue
+		}
+		if ai.Dynamic {
+			if ai.Family == "inet" {
+				dyn4 = true
+			} else {
+				dyn6 = true
+			}
+		}
+		if ai.Scope != "global" {
+			continue
+		}
+		ip, err := netip.ParseAddr(ai.Local)
+		if err != nil {
+			continue
+		}
+		a := netip.PrefixFrom(ip, ai.Prefixlen).String()
+		if ai.Family == "inet" {
+			v4 = append(v4, a)
+		} else {
+			v6 = append(v6, a)
+		}
+	}
+	return v4, v6, dyn4, dyn6
 }
 
 var safeMAC = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){5}$`)
