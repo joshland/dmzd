@@ -95,7 +95,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	killWait, dnsRetryWait = 0, 0 // the pauses of the port 53 check and of the TERM wait
+	killWait, dnsRetryWait, restoreWait = 0, 0, 0 // the pauses of the port 53 check and of the TERM wait
 	root := t.TempDir()
 	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &apply.FakeRunner{}, vars: map[string]string{"DMZ_ROOT": root, InlineEnv: "1", "SSH_CONNECTION": "10.0.0.9 5555 203.0.113.2 22"}}
 	e.run.On(`^ip -j addr show`, apply.Result{Stdout: twoNics})
@@ -197,7 +197,7 @@ func TestTakeoverOrderAndRollbackOnFailure(t *testing.T) {
 	if rc := f.ctl("takeover"); rc == 0 {
 		t.Error("a failed step must fail the takeover")
 	}
-	if !strings.Contains(strings.Join(f.run.Log, "\n"), "systemctl start dmz-takeover-rollback.service") {
+	if !strings.Contains(strings.Join(f.run.Log, "\n"), "sh /usr/lib/dmz/takeover-rollback.sh") {
 		t.Errorf("rollback was not started:\n%s", strings.Join(f.run.Log, "\n"))
 	}
 }

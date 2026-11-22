@@ -85,7 +85,7 @@ func TestRollbackNow_RCLI53_CancelsTheTimerAndRestores(t *testing.T) {
 		t.Fatalf("rc %d\n%s\n%s", rc, e.out, e.err)
 	}
 	log := strings.Join(e.run.Log, "\n")
-	start := strings.Index(log, "systemctl start dmz-takeover-rollback.service")
+	start := strings.Index(log, "sh /usr/lib/dmz/takeover-rollback.sh")
 	stop := strings.Index(log, "systemctl stop dmz-takeover-rollback.timer")
 	if start < 0 || stop < 0 || start > stop {
 		t.Errorf("the rollback runs first, then the timer is cancelled:\n%s", log)
@@ -112,7 +112,7 @@ func TestRollbackNow_RCLI53_NothingToRollBack(t *testing.T) {
 func TestRollbackNow_RCLI53_FailedRollbackPrintsTheManualCommand(t *testing.T) {
 	e := newEnv(t)
 	timerActive(e)
-	e.run.On(`^systemctl start dmz-takeover-rollback.service`, apply.Result{Code: 1, Stderr: "boom", Err: errors.New("exit 1")})
+	e.run.On(`^sh /usr/lib/dmz/takeover-rollback.sh`, apply.Result{Code: 1, Stderr: "boom", Err: errors.New("exit 1")})
 	if rc := e.ctl("rollback"); rc == 0 {
 		t.Fatal("a failed rollback fails the command")
 	}

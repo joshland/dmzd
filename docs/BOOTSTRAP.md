@@ -33,7 +33,7 @@ Do not wait for the timer. While a takeover waits for its confirm:
 
     dmzctl bootstrap rollback          # or: dmzctl host rollback
 
-It runs the rollback at once (the network manager comes back, and the addresses and routes the box had before are put back: R-CLI-53, R-CLI-64), cancels the timer and says whether it worked.
+It runs the rollback at once (the network manager comes back, and the addresses and routes the box had before are put back: R-CLI-53, R-CLI-64), cancels the timer and says whether it worked: the script is run to its end first and the default route and static addresses are then checked against the snapshot taken before the takeover; if they are not back it prints `THE NETWORK WAS NOT RESTORED` with the commands to run at the console (R-CLI-52 F2). The takeover step of bootstrap refuses before changing anything when a secret file the apply needs is missing or the new config would cut your ssh session (R-CLI-52 F1).
 What bootstrap made (the config, the secrets) stays, so `dmzctl bootstrap` resumes after you fix the cause. With nothing waiting it says so. A takeover you already confirmed is not undone by it: that is what a restore point is for (R-CLI-55, R-CLI-56). dmzd takes one before the takeover and at every confirm:
 
     dmzctl backup list                 # the points: name, time, reason

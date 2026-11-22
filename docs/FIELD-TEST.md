@@ -27,6 +27,8 @@ dmzctl host confirm                                # from a session that still w
 dmzctl host rollback                               # now, if it is wrong: you do not have to wait for the timer
 ```
 
+Before it changes anything the takeover refuses (and says why) when a secret file the apply needs is missing (`/etc/dmz/ha/sync.key`, `/etc/dmz/ha/vrrp.secret` of an HA pair: `dmzctl bootstrap` makes them) and, over ssh, when the new config would drop your own session (your session arrives on the WAN and `wan_to_local` has no `ssh`, or on an interface no zone names). This is the field incident of 2026-11-21: a missing `ha/sync.key` failed the apply after NetworkManager was already off. Run from the console to skip the lock-out check. If a rollback prints `THE NETWORK WAS NOT RESTORED`, the box did not get its old addresses or default route back: at the console run `sh /usr/lib/dmz/takeover-rollback.sh` and `sh /usr/lib/dmz/takeover-live-restore.sh`, or the `ip addr add` / `ip route replace` lines it printed, and save `/var/lib/dmz/takeover-snapshot.json` with the logs below.
+
 What the takeover does to the box: it arms the dead-man timer, stops and disables the competing services (one line each), starts systemd-networkd, applies the configuration, checks that `dnsdist` serves port 53 when DNS
 is on, and waits for you. `host confirm` keeps it, masks the services it stopped, and schedules the removal of the installer and probe logins. A rollback restores the network manager, the addresses and routes
 the box had, and the services it stopped (not a process it had to kill).
