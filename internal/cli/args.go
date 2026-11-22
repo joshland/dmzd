@@ -50,7 +50,9 @@ type Arg struct {
 	Name    string
 	N       N
 	Choices []string
-	Help    string
+	// Complete lists values the shell offers without the parser refusing others (the help topics, R-CLI-69).
+	Complete []string
+	Help     string
 }
 
 // Spec is a command or a command group (a Spec with Subs).

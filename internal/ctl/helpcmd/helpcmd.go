@@ -33,7 +33,7 @@ func init() {
 	cli.Register(&cli.Spec{
 		Name: "help", Help: "help topics: bootstrap, dr, emergency",
 		Desc: "With no topic, lists the topics. The texts are part of the binary (R-CLI-59).",
-		Args: []*cli.Arg{{Name: "topic", N: cli.Optional, Help: "bootstrap, dr or emergency"}},
+		Args: []*cli.Arg{{Name: "topic", N: cli.Optional, Complete: []string{"bootstrap", "dr", "emergency"}, Help: "bootstrap, dr or emergency"}},
 		Run:  runHelp,
 	})
 	cli.Register(&cli.Spec{

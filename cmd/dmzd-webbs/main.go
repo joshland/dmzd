@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
+	"git.ashbyte.com/Firewallers/dmzd/internal/clicomplete"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webbs/tfplan"
@@ -37,6 +38,14 @@ func main() {
 	banner.Main("dmzd-webbs")
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("dmzd-webbs %s\n", version.Version)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "completion" { // R-CLI-69
+		if len(os.Args) != 3 || os.Args[2] != "bash" {
+			fmt.Fprintln(os.Stderr, "usage: dmzd-webbs completion bash")
+			os.Exit(2)
+		}
+		fmt.Print(completionScript())
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "install" {
@@ -65,6 +74,9 @@ var act *webbs.Activity
 func showLog(args []string) int {
 	fs := flag.NewFlagSet("dmzd-webbs log", flag.ExitOnError)
 	n := fs.Int("n", 50, "how many of the last lines to show")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	_ = fs.Parse(args)
 	home, err := webbs.SystemHome()
 	if err != nil {
@@ -104,6 +116,9 @@ func serve(args []string) (code int) {
 		nodes = append(nodes, v)
 		return nil
 	})
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	_ = fs.Parse(args)
 	if os.Geteuid() == 0 {
 		fmt.Fprintln(os.Stderr, "dmzd-webbs: run it as a regular user; the install step asks for sudo itself")
@@ -384,6 +399,9 @@ func yes(ask func(string) (string, bool), prompt string) bool {
 func install(args []string) int {
 	fs := flag.NewFlagSet("dmzd-webbs install", flag.ExitOnError)
 	replace := fs.Bool("replace", false, "replace an existing gateway.yml (the old file is kept)")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: dmzd-webbs install FILE [--replace]")
@@ -452,6 +470,9 @@ var nodeNameBad = regexp.MustCompile(`[^a-z0-9-]+`)
 func terraform(args []string) int {
 	fs := flag.NewFlagSet("dmzd-webbs terraform", flag.ExitOnError)
 	dir := fs.String("dir", "", "folder to write the plan to (default ~/.dmzd/terraform of the operating user)")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	_ = fs.Parse(args)
 	if fs.NArg() < 1 || fs.NArg() > 2 {
 		fmt.Fprintln(os.Stderr, "usage: dmzd-webbs terraform [--dir DIR] FILE [FILE]   (one node file, or two for a pair)")
@@ -510,4 +531,34 @@ func terraform(args []string) int {
 		}
 	}
 	return 0
+}
+
+// completionScript is the bash completion script of dmzd-webbs (R-CLI-69). The subcommand table is here, next to the dispatch in main; the flags of
+// each command come from its own flag definitions (clicomplete.Collect reads them where each command reaches its clicomplete.Stop call). The
+// root takes the flags of the serve mode and of --workstation (a first argument, not a subcommand), so --socket is offered there too.
+func completionScript() string {
+	fs := clicomplete.Collect(
+		func() { serve(nil) },
+		func() { workstation(nil) },
+		func() { showLog(nil) },
+		func() { install(nil) },
+		func() { terraform(nil) },
+	)
+	root := clicomplete.Sub("", fs[0])
+	seen := map[string]bool{}
+	for _, o := range root.Opts {
+		seen[o.Names[0]] = true
+	}
+	for _, o := range clicomplete.FromFlagSet(fs[1]) {
+		if !seen[o.Names[0]] {
+			root.Opts = append(root.Opts, o)
+		}
+	}
+	root.Opts = append(root.Opts, clicomplete.Opt{Names: []string{"--workstation"}}, clicomplete.Opt{Names: []string{"--version"}})
+	install := clicomplete.Sub("install", fs[3])
+	install.ArgFile = true
+	tf := clicomplete.Sub("terraform", fs[4])
+	tf.ArgFile = true
+	root.Subs = []*clicomplete.Node{install, tf, {Name: "status"}, clicomplete.Sub("log", fs[2]), {Name: "completion", ArgVals: []string{"bash"}}}
+	return clicomplete.Script("dmzd-webbs", root)
 }

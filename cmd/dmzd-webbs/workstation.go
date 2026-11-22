@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/clicomplete"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
 	"git.ashbyte.com/Firewallers/dmzd/internal/webbs"
 )
@@ -29,6 +30,9 @@ func workstation(args []string) (code int) {
 	listen := fs.String("listen", "127.0.0.1:8444", "loopback address for a browser")
 	sock := fs.String("socket", "", "unix socket (default $XDG_RUNTIME_DIR/dmzd-webbs.sock, else ~/.dmzd/webbs.sock)")
 	out := fs.String("out", ".", "folder the draft gateway.yml is written to")
+	if clicomplete.Stop(fs) {
+		return 0
+	}
 	_ = fs.Parse(args)
 	if os.Geteuid() == 0 {
 		fmt.Fprintln(os.Stderr, "dmzd-webbs: run it as a regular user")

@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/banner"
+	"git.ashbyte.com/Firewallers/dmzd/internal/clicomplete"
 	"os"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/haguardd"
@@ -15,6 +16,9 @@ import (
 
 func main() {
 	banner.Main("dmz-ha-guard")
+	if clicomplete.Handle("dmz-ha-guard", &clicomplete.Node{Opts: []clicomplete.Opt{{Names: []string{"-h", "--help", "--version"}}}, Subs: []*clicomplete.Node{{Name: "completion", ArgVals: []string{"bash"}}}}, os.Args[1:], os.Stdout) { // R-CLI-69
+		return
+	}
 	if len(os.Args) > 1 {
 		if os.Args[1] == "--version" {
 			fmt.Printf("dmz-ha-guard %s\n", version.Version)

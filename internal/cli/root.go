@@ -29,7 +29,7 @@ func Root(prog string) *Spec {
 			subs = append(subs, s)
 		}
 	}
-	return &Spec{
+	return AddCompletion(&Spec{
 		Name: prog,
 		Help: "operate and inspect the gateway",
 		Desc: "dmzctl: operate and inspect the dmz firewall/router.",
@@ -37,5 +37,5 @@ func Root(prog string) *Spec {
 			{Names: []string{"--host"}, Dest: "remote_host", Kind: String, Metavar: "[USER@]HOST[:PORT]", Help: "run against the dmzd on that host over SSH (also $DMZCTL_HOST; docs/REMOTE.md)"},
 			{Names: []string{"--identity"}, Dest: "remote_identity", Kind: String, Metavar: "FILE", Help: "the SSH key file for --host (default: ssh's own choice; also $DMZCTL_IDENTITY)"}},
 		Subs: subs,
-	}
+	})
 }

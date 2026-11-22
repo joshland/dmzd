@@ -56,7 +56,9 @@ func OSDeps() *Deps {
 }
 
 // Main runs dmz-client with argv (without the program name).
-func Main(c *cli.Ctx, d *Deps, argv []string) int { return cli.Execute(c, Spec(c, d), argv) }
+func Main(c *cli.Ctx, d *Deps, argv []string) int {
+	return cli.Execute(c, cli.AddCompletion(Spec(c, d)), argv)
+}
 
 // Spec is the command tree of dmz-client (R-CLI-35).
 func Spec(c *cli.Ctx, d *Deps) *cli.Spec {

@@ -77,6 +77,12 @@ later: [KEY-ROTATION.md](KEY-ROTATION.md).
 
 The WebUI is at `/ui/` on the listener (`dmzd serve --listen IP:PORT`, never a wildcard address). Prometheus, Alertmanager and Grafana files are in `/usr/share/dmzd/observability/`.
 
+## Shell completion
+
+Every command-line program prints its own bash completion script: `source <(dmzctl completion bash)` (the same for `dmzd`, `dmz-client`, `dmz-vpn`,
+`dmz-mcp`, `dmz-ha-guard`, `dmzd-witness` and `dmzd-webbs`; `dmz-setup --completion bash`). The packages install the scripts under
+`/usr/share/bash-completion/completions/`, so a new login shell has them (with the `bash-completion` package; without it the script still works when sourced).
+
 ## What the package does not do (yet)
 
 It does not turn on the API listener, create tokens, or install the observability files into Prometheus or Grafana: those depend on your network. Package signing and a repository (so `pacman -S dmzd` works) are not set up; the CI artifacts are installed with `pacman -U`.

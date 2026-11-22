@@ -2,7 +2,7 @@
 
 // Package emergency is `dmzctl emergency` (R-CLI-58): open, close and show the emergency API listener of the running dmzd, over its root-only unix socket.
 //
-//	dmzctl emergency listen-on --iface IF --address ADDR --from CIDR [--for DURATION]
+//	dmzctl emergency listen-on --iface IF [--address ADDR] [--from CIDR]... [--for DURATION]
 //	dmzctl emergency off
 //	dmzctl emergency status
 package emergency
@@ -28,18 +28,19 @@ func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "emergency", Help: "open a temporary API listener for one source network (root, console)",
 		Desc: "dmzctl emergency: a way in when the normal ones are gone. Root on the box; dmzd runs the listener.\n\n" +
-			"  dmzctl emergency listen-on --iface IF --address ADDR --from CIDR [--for 30m]\n" +
-			"      add ADDR to IF (if it is not there), admit only --from to the API port, start the TLS listener, print a one-time token (scope apply)\n" +
+			"  dmzctl emergency listen-on --iface IF [--address ADDR] [--from CIDR]... [--for 30m]\n" +
+			"      listen on the private IPv4 address of IF (or ADDR), admit --from (default: all of RFC1918) to the API port, start the TLS listener,\n" +
+			"      print a one-time token (scope apply). IF must have an address. A public ADDR, or a WAN-side IF, needs --from\n" +
 			"  dmzctl emergency status     address, source network, time left (never the token)\n" +
 			"  dmzctl emergency off        close it now; everything is reverted\n\n" +
-			"--from is always required. The default lifetime is 30 minutes, the maximum 60. It is closed and its rule removed when the time ends; dmzctl doctor\n" +
+			"--from may be given more than once. The default lifetime is 30 minutes, the maximum 60. It is closed and its rule removed when the time ends; dmzctl doctor\n" +
 			"raises a critical finding while it is open.\n",
 		Subs: []*cli.Spec{
 			{Name: "listen-on", Help: "open the listener",
 				Flags: []*cli.Flag{
-					{Names: []string{"--iface"}, Dest: "iface", Kind: cli.String, Metavar: "IF", Required: true, Help: "the interface the address is on (or is added to)"},
-					{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "ADDR", Required: true, Help: "one IP address, never a wildcard or a name"},
-					{Names: []string{"--from"}, Dest: "from", Kind: cli.String, Metavar: "CIDR", Required: true, Help: "the one source network admitted (never 0.0.0.0/0 or ::/0)"},
+					{Names: []string{"--iface"}, Dest: "iface", Kind: cli.String, Metavar: "IF", Required: true, Help: "the interface to listen on; it must have an address"},
+					{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "ADDR", Help: "one IP address, never a wildcard or a name (default: the interface's one private IPv4 address)"},
+					{Names: []string{"--from"}, Dest: "from", Kind: cli.Append, Metavar: "CIDR", Help: "a source network admitted, repeatable (default: 10/8, 172.16/12, 192.168/16; required for a public address or a WAN-side interface; never 0.0.0.0/0 or ::/0)"},
 					{Names: []string{"--for"}, Dest: "for", Kind: cli.String, Metavar: "DURATION", Help: "how long it stays open (default 30m, at most 60m)"},
 				}, Run: runListenOn},
 			{Name: "off", Help: "close the listener and revert everything", Run: runOff},
@@ -98,9 +99,10 @@ func runListenOn(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(cli.Errorf("%s", err.Error()))
 	}
-	req := emergency.Request{Iface: a.Str("iface"), Address: a.Str("address"), From: a.Str("from"), Seconds: secs}
-	req, err = emergency.Validate(req) // the refusals are made here, before the daemon is asked; the daemon checks again
-	if err != nil {
+	req := emergency.Request{Iface: a.Str("iface"), Address: a.Str("address"), From: a.List("from"), Seconds: secs}
+	// the refusals are made here, before the daemon is asked (the interface is read with c.Runner); the daemon resolves and checks again (Q-CLI-17)
+	// The daemon gets the request as typed, not the filled one: it knows the WAN side and must apply the defaults itself.
+	if _, _, err = emergency.Resolve(c.Ctx, c.Runner, nil, req); err != nil {
 		return c.Fail(cli.Errorf("%s", err.Error()))
 	}
 	code, b, err := call(c, "POST", req)

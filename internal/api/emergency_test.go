@@ -27,7 +27,7 @@ type fakeEmergency struct {
 func (f *fakeEmergency) Start(_ context.Context, r emergency.Request) (emergency.Status, string, error) {
 	r, err := emergency.Validate(r)
 	if err != nil {
-		return emergency.Status{}, "", err
+		return emergency.Status{}, "", &emergency.Refusal{Err: err}
 	}
 	if f.open {
 		return emergency.Status{}, "", errAlready

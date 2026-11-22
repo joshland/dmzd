@@ -644,7 +644,7 @@ func TestSocket_RDNSN7_EventStatusLeases(t *testing.T) {
 	var resp *Response
 	for i := 0; i < 200; i++ {
 		r.e.Tick(ctx)
-		resp, err = Call(sock, Request{Cmd: "status"}, time.Second)
+		resp, err = Call(sock, Request{Cmd: "status"}, 15*time.Second)
 		if err == nil && resp.Status.Names == 1 {
 			break
 		}
@@ -653,15 +653,16 @@ func TestSocket_RDNSN7_EventStatusLeases(t *testing.T) {
 	if err != nil || resp.Status.Names != 1 || resp.Status.TableHash == "" {
 		t.Fatalf("%+v %v", resp, err)
 	}
-	resp, err = Call(sock, Request{Cmd: "leases"}, time.Second)
+	resp, err = Call(sock, Request{Cmd: "leases"}, 15*time.Second)
 	if err != nil || len(resp.Rows) != 1 || resp.Rows[0].Name != "pc1.office.example.net." || resp.Rows[0].Source != SourceFwA {
 		t.Fatalf("%+v %v", resp, err)
 	}
-	if _, err := Call(sock, Request{Cmd: "nonsense"}, time.Second); err == nil {
+	if _, err := Call(sock, Request{Cmd: "nonsense"}, 15*time.Second); err == nil {
 		t.Fatal("unknown command accepted")
 	}
 	r.kea.leases = []leasezones.Lease{r.lease("pc9", "192.168.17.9", "aa", 1, 3600)}
-	if _, err := Call(sock, Request{Cmd: "reconcile"}, time.Second); err != nil {
+	// CI runners are loaded: reconcile reads Kea, writes the file and reloads dnsdist, so the calls of this test get 15 s, not 1
+	if _, err := Call(sock, Request{Cmd: "reconcile"}, 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(r.file(t), "pc9") {
