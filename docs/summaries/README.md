@@ -24,3 +24,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-11-17-0430](2026-11-17-0430.md) | 1.40.24 (master, pushed) | 6dc4c0a, fd6d493 (runs 485 to 513) |
 | [2026-11-21-1500](2026-11-21-1500.md) | 1.40.69 (master, pushed) | none (unit tests only) |
 | [2026-11-21-2215](2026-11-21-2215.md) | 1.40.74 (master, pushed; audit, freeze, journal, runbook, CI green run 739) | none (unit tests only) |
+| [2026-11-22-0043](2026-11-22-0043.md) | 1.40.77 (master, pushed to 947587c) | none: run 752 lost at the first takeover; rig 1b nodes need consoles |
