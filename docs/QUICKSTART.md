@@ -1,5 +1,7 @@
 # Quickstart
 
+For a first field unit (a single box), follow [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md); this page is background.
+
 Three paths, from small to large. All of them assume Arch Linux with working networking and SSH, and a console (or a second SSH session) for the takeover.
 The long form of each step is in [INSTALL.md](INSTALL.md), [BOOTSTRAP.md](BOOTSTRAP.md) and [HA-SETUP.md](HA-SETUP.md).
 

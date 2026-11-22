@@ -1,5 +1,7 @@
 # dmzctl bootstrap
 
+For a first field unit (a single box), follow [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md); this page is background.
+
 `dmzctl bootstrap` takes a base-installed Arch box, or both boxes of an HA pair, up to the first apply. It sits on top of `dmzctl host check|adopt|takeover|confirm`
 ([INSTALL.md](INSTALL.md)) and adds what an HA pair needs before the first apply: the VRRP secret, the shared tunnel keys and the pairing of the two nodes
 (decisions [Q-CLI-12](decision/Q-CLI-12.md) and [Q-CLI-13](decision/Q-CLI-13.md)).
