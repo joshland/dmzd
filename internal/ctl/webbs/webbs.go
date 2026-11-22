@@ -84,7 +84,12 @@ func runOn(c *cli.Ctx, a *cli.Args) int {
 	if err != nil || dur < time.Minute {
 		return c.Failf("--for %q is not a duration of at least a minute (4h, 90m)", a.Str("for"))
 	}
-	listen := a.Str("listen")
+	return On(c, a.Str("listen"), dur)
+}
+
+// On starts webbs mode on listen (ADDR:PORT) for dur; the caller has checked root. It is the body of `webbs on`, exported for `dmzctl provision start`
+// (R-CLI-73, R-WEB-65).
+func On(c *cli.Ctx, listen string, dur time.Duration) int {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" {
 		return c.Failf("--listen %q is not ADDR:PORT", listen)
@@ -138,6 +143,11 @@ func runOff(c *cli.Ctx, a *cli.Args) int {
 	if c.Root() == "" && geteuid() != 0 {
 		return c.Failf("webbs off needs root: run: sudo dmzctl webbs off")
 	}
+	return Off(c)
+}
+
+// Off stops webbs mode (the body of `webbs off`, exported for `dmzctl provision off`).
+func Off(c *cli.Ctx) int {
 	r := c.ExecRaw(0, apply.Cmd{Argv: []string{"systemctl", "stop", Unit}})
 	_ = os.Remove(modeFile(c))
 	if r.Err != nil && !strings.Contains(r.Stderr, "not loaded") {
@@ -146,6 +156,24 @@ func runOff(c *cli.Ctx, a *cli.Args) int {
 	}
 	c.Println("webbs mode is off")
 	return 0
+}
+
+// ReadAnnouncement returns the codes webbs mode announces (R-WEB-59), or nil when the mode file is missing or unreadable.
+func ReadAnnouncement(c *cli.Ctx) *webbs.Announcement {
+	raw, err := os.ReadFile(modeFile(c))
+	if err != nil {
+		return nil
+	}
+	var an webbs.Announcement
+	if json.Unmarshal(raw, &an) != nil {
+		return nil
+	}
+	return &an
+}
+
+// Active reports whether the webbs unit runs.
+func Active(c *cli.Ctx) bool {
+	return c.ExecRaw(0, apply.Cmd{Argv: []string{"systemctl", "is-active", "--quiet", Unit}}).Err == nil
 }
 
 func runStatus(c *cli.Ctx, a *cli.Args) int {

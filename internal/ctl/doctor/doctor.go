@@ -23,6 +23,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/provision"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
@@ -125,6 +126,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkApplied(env)...)
 	out = append(out, checkReleased(env.Root)...)
 	out = append(out, checkEmergency(env.Root, time.Now())...)
+	out = append(out, checkProvision(env.Root, time.Now())...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -222,6 +224,20 @@ func checkEmergency(root string, now time.Time) []Finding {
 	return []Finding{{Check: "emergency", Level: Defect,
 		Text: fmt.Sprintf("CRITICAL: an emergency API listener is open on %s:%d for %s, %d min left; close it with `dmzctl emergency off` as soon as the work is done (R-CLI-58)",
 			st.Address, st.Port, st.From, (st.SecondsLeft+59)/60)}}
+}
+
+// checkProvision is the warning of R-CLI-73: bootstrap provisioning mode (ssh, webbs on the management address, the installer account) is on until the box
+// is configured. No row when it is off.
+func checkProvision(root string, now time.Time) []Finding {
+	st := provision.ReadState(root)
+	if st == nil {
+		return nil
+	}
+	text := "provisioning mode is on until " + st.Expires.UTC().Format(time.RFC3339) + ": dmzctl provision off when the box is configured"
+	if !now.Before(st.Expires) {
+		text = "provisioning mode is past its expiry (" + st.Expires.UTC().Format(time.RFC3339) + ") and still on: dmzctl provision off"
+	}
+	return []Finding{{Check: "provision", Level: Warn, Text: text}}
 }
 
 // checkAccounts is the R-DOC-7 row of R-SEC-44: the `installer` account (default password, console login) is a serious security bug while it exists, so a

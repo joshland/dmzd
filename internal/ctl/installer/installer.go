@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
@@ -92,8 +93,14 @@ func runEnable(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Fail(err)
 	}
+	return Enable(c, d, a.Bool("force"))
+}
+
+// Enable creates the installer account for d (the body of `installer enable`; the caller has checked root). Without force a box that has a gateway.yml is
+// refused (R-SEC-44); `dmzctl provision start` passes force because the minimal configuration exists by then (R-SEC-46).
+func Enable(c *cli.Ctx, d time.Duration, force bool) int {
 	// R-SEC-44: only a bare box. A gateway.yml means the box is configured.
-	if _, err := os.Stat(c.RP(configPath)); err == nil && !a.Bool("force") {
+	if _, err := os.Stat(c.RP(configPath)); err == nil && !force {
 		return c.Failf("%s exists: this box is configured and the installer account is for a bare box (use --force to override)", configPath)
 	}
 	if AccountExists(c.Root(), InstallerUser) {
@@ -137,6 +144,11 @@ func runDisable(c *cli.Ctx, _ *cli.Args) int {
 	if !needRoot(c, "installer disable") {
 		return 1
 	}
+	return Disable(c)
+}
+
+// Disable removes the installer account (the body of `installer disable`; the caller has checked root).
+func Disable(c *cli.Ctx) int {
 	dropTimer(c, InstallerTimer)
 	if AccountExists(c.Root(), InstallerUser) {
 		c.ExecRaw(cmdTimeout, cmd("pkill", "-KILL", "-u", InstallerUser))

@@ -23,6 +23,9 @@ var topicFS embed.FS
 // WebbsModeFile is written by dmzd-webbs while webbs mode is on: {"webbs_code":"..","pairing_code":"..","pairing":true|false}.
 const WebbsModeFile = "/run/dmz/webbs-mode"
 
+// ProvisionFile is the state of provisioning mode (R-CLI-73); the MOTD shows its URL beside the codes (R-CLI-74). internal/ctl/provision.StateFile is the same path.
+const ProvisionFile = "/var/lib/dmz/provision.json"
+
 var topicList = []struct{ Name, Help string }{
 	{"bootstrap", "bring a new box under dmzd (host check, takeover, confirm, rollback)"},
 	{"dr", "backup, restore and rollback"},
@@ -87,6 +90,7 @@ type webbsMode struct {
 	Webbs   string `json:"webbs_code"`
 	Pairing string `json:"pairing_code"`
 	Active  bool   `json:"pairing"`
+	URL     string `json:"-"` // the provisioning URL (R-CLI-74), from /var/lib/dmz/provision.json
 }
 
 // Motd renders the message. configured is whether a gateway.yml exists; wm is nil when webbs mode is off; warn is the R-CLI-61 text ("" for none).
@@ -100,6 +104,9 @@ func Motd(configured bool, wm *webbsMode, warn string) string {
 	b.WriteString("  Emergency listener:         dmzctl emergency listen-on (dmzctl help emergency)\n")
 	b.WriteString("  Backup, restore, rollback:  dmzctl help dr\n")
 	b.WriteString("  All help topics:            dmzctl help\n")
+	if wm != nil && wm.URL != "" { // provisioning mode (R-CLI-74): where the browser goes
+		b.WriteString("  webbs URL:     " + wm.URL + "\n")
+	}
 	if wm != nil && wm.Webbs != "" {
 		b.WriteString("  webbs code:    " + wm.Webbs + "\n")
 	}
@@ -153,6 +160,15 @@ func runMotd(c *cli.Ctx, a *cli.Args) int {
 	_, err := os.Stat(cfg)
 	st := applied.Check(cfg, c.RP(applied.File))
 	m, _ := managed.Read(c.Root())
-	c.Printf("%s", Motd(err == nil, readWebbs(c.RP(WebbsModeFile)), applied.Wording(st, m != nil)))
+	wm := readWebbs(c.RP(WebbsModeFile))
+	if raw, e := os.ReadFile(c.RP(ProvisionFile)); e == nil && wm != nil {
+		var ps struct {
+			URL string `json:"url"`
+		}
+		if json.Unmarshal(raw, &ps) == nil {
+			wm.URL = ps.URL
+		}
+	}
+	c.Printf("%s", Motd(err == nil, wm, applied.Wording(st, m != nil)))
 	return 0 // a login never fails (R-CLI-61)
 }
