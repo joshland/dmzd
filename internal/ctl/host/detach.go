@@ -30,10 +30,11 @@ const (
 	StDone       = "done"
 	StFailed     = "failed"
 	StRolledBack = "rolled-back"
+	StConfirmed  = "confirmed" // R-CLI-54: set by `host confirm`
 )
 
-// Status is /var/lib/dmz/takeover-status.json (R-CLI-54). Gap: a dead-man timer that fires after a "done" does not rewrite it; `host status` also says
-// whether the timer still runs.
+// Status is /var/lib/dmz/takeover-status.json (R-CLI-54). The rollback script rewrites its state to rolled-back whoever starts it (statusRolledBack),
+// `host confirm` sets confirmed; `host status` also says whether the timer still runs.
 type Status struct {
 	State           string   `json:"state"`
 	Started         string   `json:"started"`
@@ -79,6 +80,26 @@ func writeStatus(c *cli.Ctx, s *Status) error {
 	}
 	return os.Rename(tmp, p)
 }
+
+// setStatusState rewrites the state of an existing status file (R-CLI-54); no file, no change.
+func setStatusState(c *cli.Ctx, state string) {
+	s, err := readStatus(c)
+	if err != nil {
+		return
+	}
+	s.State, s.Finished = state, c.Now().Format(time.RFC3339)
+	_ = writeStatus(c, s)
+}
+
+// statusRolledBack is the last part of the rollback script (R-CLI-54): whoever starts the script (the dead-man timer, `host rollback`, the failed-step
+// path), the status file says rolled-back and when. Plain sh and sed, no jq; no file, no change.
+const statusRolledBack = `STATUS=` + StatusFile + `
+if [ -f "$STATUS" ]; then
+  NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  sed -i -e 's/"state": *"[a-z-]*"/"state": "rolled-back"/' -e "s/\"finished\": *\"[^\"]*\"/\"finished\": \"$NOW\"/" "$STATUS" 2>/dev/null
+  grep -q '"finished"' "$STATUS" 2>/dev/null || sed -i "s/\"state\": \"rolled-back\",/&\n  \"finished\": \"$NOW\",/" "$STATUS" 2>/dev/null
+fi
+`
 
 // ConfigAddresses are the addresses the config gives this box (what the takeover changes).
 func ConfigAddresses(m *model.Model) []string {
@@ -193,6 +214,12 @@ func PrintStatus(c *cli.Ctx) int {
 	}
 	t = append(t, []string{"addresses", strings.Join(s.Addresses, ", ")}, []string{"confirm by", s.ConfirmDeadline}, []string{"log", s.Log})
 	c.Printf("%s", cli.Table(append([][]string{{"TAKEOVER", ""}}, t...)))
+	switch s.State {
+	case StRolledBack:
+		c.Println("\nthe takeover was rolled back (the dead-man timer, `dmzctl host rollback` or a failed step): the previous network management is restored")
+	case StConfirmed:
+		c.Println("\nthe takeover was confirmed: dmzd manages the interfaces")
+	}
 	if pending {
 		c.Println("\nwaiting for `dmzctl host confirm`: the dead-man timer is running")
 	}

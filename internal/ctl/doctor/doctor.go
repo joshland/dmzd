@@ -193,7 +193,8 @@ func checkHook(root string, m *model.Model) []Finding {
 
 // checkApplied is the R-CLI-61 warning: gateway.yml changed since the last confirmed apply (or was never applied). The doctor reads two files and never fails on them.
 func checkApplied(env Env) []Finding {
-	w := applied.Wording(applied.Check(env.ConfigPath, paths.RP(env.Root, applied.File)), false)
+	m, _ := managed.Read(env.Root)
+	w := applied.Wording(applied.Check(env.ConfigPath, paths.RP(env.Root, applied.File)), m != nil)
 	if w == "" {
 		return nil
 	}
