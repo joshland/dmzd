@@ -661,7 +661,8 @@ func TestSocket_RDNSN7_EventStatusLeases(t *testing.T) {
 		t.Fatal("unknown command accepted")
 	}
 	r.kea.leases = []leasezones.Lease{r.lease("pc9", "192.168.17.9", "aa", 1, 3600)}
-	if _, err := Call(sock, Request{Cmd: "reconcile"}, 15*time.Second)  // CI runners are loaded: reconcile reads Kea, writes the file and reloads dnsdist; err != nil {
+	// CI runners are loaded: reconcile reads Kea, writes the file and reloads dnsdist, so the calls of this test get 15 s, not 1
+	if _, err := Call(sock, Request{Cmd: "reconcile"}, 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(r.file(t), "pc9") {
