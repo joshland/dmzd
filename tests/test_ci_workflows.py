@@ -647,6 +647,39 @@ class ReleaseScript(unittest.TestCase):
 
 
 
+class Rig1bTakeover(unittest.TestCase):
+    """rig-1b-takeover.yml: dispatch only, hosta-2 only, its own concurrency group, the safety-first steps in order."""
+
+    def test_dispatch_only_on_hosta_2_in_the_rig_1b_group(self):
+        d = load("rig-1b-takeover")
+        self.assertEqual(list(d["on"]), ["workflow_dispatch"])
+        self.assertEqual(d["concurrency"]["group"], "rig-1b")
+        self.assertFalse(d["concurrency"]["cancel-in-progress"])
+        (job,) = d["jobs"].values()
+        self.assertEqual(job["runs-on"], "rig1b-hosta")
+        self.assertEqual(job["timeout-minutes"], 45)
+        self.assertNotIn("matrix", job.get("strategy", {}))
+        self.assertNotIn("hostb", raw("rig-1b-takeover").replace("# ", "").split("\njobs:")[1])
+
+    def test_steps_fetch_install_build_run_in_order(self):
+        (job,) = load("rig-1b-takeover")["jobs"].values()
+        cmds = [s["run"] for s in job["steps"]]
+        self.assertEqual(len(cmds), 4)
+        self.assertIn("http.extraHeader", cmds[0])
+        self.assertIn("migrate_flow.py install", cmds[1])
+        self.assertIn("takeover_flow.py build", cmds[2])
+        self.assertIn("takeover_flow.py run", cmds[3])
+        self.assertTrue(job["steps"][3]["env"]["CI_URL"])
+        for w in ("uses:", "secrets."):
+            self.assertNotIn(w, raw("rig-1b-takeover"))
+
+    def test_the_script_arms_the_safety_net_before_the_scenario(self):
+        t = open(os.path.join(ROOT, "tests", "rig", "takeover_flow.py")).read()
+        self.assertLess(t.index("arm_safety(st)"), t.index("scenario(st, orig, target)"))
+        self.assertIn("--on-active=20m", t)
+        self.assertIn("T1.end.reachable", t)
+
+
 class PinTests(unittest.TestCase):
     """S-14: every action is pinned by a full commit SHA and no workflow uses a floating `latest` image."""
 

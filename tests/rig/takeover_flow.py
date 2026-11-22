@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Rig 1b, hosta-2 only: a REAL `dmzctl host takeover` with a competing service on port 53 (R-CLI-52, R-CLI-53, R-CLI-67, R-CLI-68). Stdlib only, root.
+Workflow rig-1b-takeover.yml: migrate_flow.py install, then
+
+    takeover_flow.py build      build THIS commit's dmzctl and dmzd, install them over /usr/bin (the packaged ones are kept as *.pkg)
+    takeover_flow.py run        the scenario T1.*; SAFETY FIRST: the takeover renumbers the node under its own CI runner
+
+Safety: (a) a systemd timer (rig-takeover-safety, 20 min) runs /var/lib/dmz-rig/takeover-safety.sh, which restores the node whatever happens to this process;
+(b) the config is the draft of `dmzctl host adopt` (ens18 keeps its address, gateway and ssh), with the NIC names kept (no rename under the runner);
+(c) a try/finally cleanup, and the LAST check T1.end.reachable fails the run if the node lost its address, default route or the CI server;
+(d) every systemctl and dmzctl call has a timeout.
+Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+WORK = "/var/lib/dmz-rig"
+STATE = WORK + "/takeover-state.json"
+SAFETY = WORK + "/takeover-safety.sh"
+SAFETY_UNIT = "rig-takeover-safety"
+CFG = "/etc/dmz/gateway.yml"
+WAN, LAN = "ens18", "ens19"
+ROLLBACK = "/usr/lib/dmz/takeover-rollback.sh"
+MANIFEST = "/var/lib/dmz/takeover-suppressed.json"
+TIMER = "dmz-takeover-rollback"
+BINS = ("dmzctl", "dmzd")
+results = []
+
+
+def rec(tid, res, detail=""):
+    results.append((tid, res))
+    print(f"TEST {tid} {res} {detail}", flush=True)
+
+
+def ok(tid, cond, good, bad):
+    rec(tid, "PASS" if cond else "FAIL", good if cond else bad)
+    return bool(cond)
+
+
+def sh(cmd, timeout=60):
+    """(rc, output). A timeout is rc 124; a missing program is rc 127. Never raises."""
+    try:
+        p = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout + p.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout after {timeout}s"
+    except OSError as e:
+        return 127, str(e)
+
+
+def cmd_detail(cmd, rc, out):
+    """What a failure prints: the command, its rc and the last 300 characters of its output."""
+    c = cmd if isinstance(cmd, str) else " ".join(cmd)
+    return f"cmd={c!r} rc={rc} out=...{out[-300:]!r}"
+
+
+# ---- pure parts (tests/test_rig_takeover_flow.py) ----
+
+SS_RE = re.compile(r"^(?P<proto>\S+)\s+\S+\s+\d+\s+\d+\s+(?P<local>\S+)\s+\S+(?:\s+users:\((?P<users>.*)\))?\s*$")
+USER_RE = re.compile(r'\("([^"]+)",pid=(\d+)')
+
+
+def parse_ss(text):
+    """Listeners of `ss -H -lunpt 'sport = :53'`: [{proto, local, procs: [(name, pid)]}]."""
+    out = []
+    for line in text.splitlines():
+        m = SS_RE.match(line.strip())
+        if not m:
+            continue
+        procs = [(n, int(p)) for n, p in USER_RE.findall(m.group("users") or "")]
+        out.append({"proto": m.group("proto"), "local": m.group("local"), "procs": procs})
+    return out
+
+
+def holders(text):
+    """The sorted process names that hold a listener in ss output."""
+    return sorted({n for l in parse_ss(text) for n, _ in l["procs"]})
+
+
+def dns_off(text):
+    return bool(re.search(r"^\s*dns:\s*\{\s*enabled:\s*false\s*\}", text, flags=re.M)) or bool(re.search(r"^\s*dns:\s*false\s*$", text, flags=re.M))
+
+
+def edit_draft(text, wan=WAN, lan=LAN):
+    """Make the `dmzctl host adopt` draft safe to take over on a node that is under a CI runner (R-CLI-52): keep the NIC names (the draft renames them to
+    wan0/lan0, which the apply refuses without --rename-links), keep ssh open on the WAN, no DHCP server on the shared LAN, DNS on. Returns (text, notes)."""
+    notes = []
+    t = re.sub(r"^(\s+name:\s*)wan0\b", r"\g<1>" + wan, text, flags=re.M)
+    t = re.sub(r"^(\s+name:\s*)lan0\b", r"\g<1>" + lan, t, flags=re.M)
+    if t != text:
+        notes.append(f"names kept: {wan}, {lan}")
+    t2 = re.sub(r"^(\s+wan_to_local:\s*)\[icmp\]\s*$", r"\g<1>[icmp, ssh]", t, flags=re.M)
+    if t2 != t:
+        notes.append("wan_to_local gets ssh")
+    t = t2
+    t2 = re.sub(r"^(\s+dhcp:\s*)\{range:[^}]*\}", r"\g<1>{enabled: false}", t, flags=re.M)
+    if t2 != t:
+        notes.append("lan dhcp off")
+    t = t2
+    if dns_off(t):
+        t = re.sub(r"dns:\s*\{\s*enabled:\s*false\s*\}", "dns: {enabled: true}", t)
+        notes.append("dns enabled")
+    return t, notes
+
+
+def record_state(probe):
+    """The original states, before anything changes. probe(command string) -> (rc, out)."""
+    def one(c):
+        return probe(c)[1].strip()
+    return {
+        "resolved_active": one("systemctl is-active systemd-resolved"),
+        "resolved_enabled": one("systemctl is-enabled systemd-resolved"),
+        "dnsmasq_installed": probe("pacman -Q dnsmasq")[0] == 0,
+        "dnsmasq_enabled": one("systemctl is-enabled dnsmasq"),
+        "dmzd_active": one("systemctl is-active dmzd"),
+        "nm_installed": probe("systemctl cat NetworkManager.service")[0] == 0,
+        "networkd_active": one("systemctl is-active systemd-networkd"),
+        "resolv_link": one("readlink /etc/resolv.conf"),
+    }
+
+
+def restore_commands(st):
+    """The shell lines that put the recorded states back (the safety script and the cleanup). Best effort: each ends with `|| true`."""
+    c = ["systemctl unmask dnsmasq 2>/dev/null || true", "systemctl disable --now dnsmasq 2>/dev/null || true"]
+    if not st.get("dnsmasq_installed"):
+        c.append("pacman -R --noconfirm dnsmasq 2>/dev/null || true")
+    elif st.get("dnsmasq_enabled") == "enabled":
+        c.append("systemctl enable dnsmasq 2>/dev/null || true")
+    if st.get("resolv_link"):
+        c.append(f"rm -f /etc/resolv.conf && ln -s '{st['resolv_link']}' /etc/resolv.conf || true")
+    if st.get("resolved_enabled") in ("masked", "masked-runtime"):
+        c.append("systemctl mask systemd-resolved 2>/dev/null || true")
+    else:
+        c.append("systemctl unmask systemd-resolved 2>/dev/null || true")
+        if st.get("resolved_enabled") == "enabled":
+            c.append("systemctl enable systemd-resolved 2>/dev/null || true")
+        if st.get("resolved_active") == "active":
+            c.append("systemctl restart systemd-resolved 2>/dev/null || true")
+    if st.get("dmzd_active") != "active":
+        c.append("systemctl disable --now dmzd 2>/dev/null || true")
+    return c
+
+
+def safety_script(st):
+    """/var/lib/dmz-rig/takeover-safety.sh: whatever happened to the run, the node goes back (the R-CLI-52 rollback script first)."""
+    lines = ["#!/bin/sh", f"exec >>{WORK}/takeover-safety.log 2>&1", "date; echo 'rig takeover safety net fired'",
+             f"systemctl stop dmz-takeover-run.service {TIMER}.timer {TIMER}.service 2>/dev/null || true",
+             f"[ -f {ROLLBACK} ] && sh {ROLLBACK}",
+             "systemctl disable --now dnsdist.service 2>/dev/null || true",
+             "nft delete table inet dmz 2>/dev/null || true"]
+    lines += restore_commands(st)
+    lines += ["rm -f /etc/dmz/gateway.yml /var/lib/dmz/managed /var/lib/dmz/takeover-suppressed.json /var/lib/dmz/takeover-suppressed.units /var/lib/dmz/takeover-status.json",
+              "for b in dmzctl dmzd; do [ -f /usr/bin/$b.pkg ] && mv -f /usr/bin/$b.pkg /usr/bin/$b; done", "exit 0"]
+    return "\n".join(lines) + "\n"
+
+
+def net_snapshot(addr_json, route_json):
+    """{addrs: sorted IPv4 prefixes, default: sorted (gateway, dev)} from `ip -j -4 addr show dev X` and `ip -j route show default`."""
+    addrs = sorted(f"{a['local']}/{a['prefixlen']}" for l in json.loads(addr_json or "[]") for a in l.get("addr_info", []) if a.get("family") == "inet")
+    dflt = sorted((r.get("gateway", ""), r.get("dev", "")) for r in json.loads(route_json or "[]") if r.get("dst") == "default")
+    return {"addrs": addrs, "default": dflt}
+
+
+def same_net(a, b):
+    return a["addrs"] == b["addrs"] and a["default"] == b["default"]
+
+
+# ---- the node ----
+
+def snapshot():
+    _, a = sh(f"ip -j -4 addr show dev {WAN}", 15)
+    _, r = sh("ip -j route show default", 15)
+    try:
+        return net_snapshot(a, r)
+    except (ValueError, KeyError):
+        return {"addrs": [], "default": []}
+
+
+def ci_target():
+    """(url, host, ip): the CI server, resolved once before anything changes, so the reachability check tests the path and not the new DNS."""
+    url = os.environ.get("CI_URL", "https://git.ashbyte.com")
+    host = re.sub(r"^https?://", "", url).split("/")[0].split(":")[0]
+    rc, out = sh(f"getent ahostsv4 {host}", 15)
+    ip = out.split()[0] if rc == 0 and out else ""
+    return url, host, ip
+
+
+def reach(target):
+    url, host, ip = target
+    port = "443" if url.startswith("https") else "80"
+    c = ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "20"]
+    if ip:
+        c += ["--resolve", f"{host}:{port}:{ip}"]
+    rc, out = sh(c + [url], 30)
+    return rc == 0 and out.strip() == "200", cmd_detail(c + [url], rc, out)
+
+
+def node_ok(orig, target):
+    s = snapshot()
+    good, d = reach(target)
+    return same_net(s, orig) and good, f"net={s} orig={orig} reach: {d}"
+
+
+def active(u):
+    return sh(f"systemctl is-active {u}", 15)[1].strip()
+
+
+def enabled(u):
+    return sh(f"systemctl is-enabled {u}", 15)[1].strip()
+
+
+def port53(want, tries=10):
+    out = ""
+    for _ in range(tries):
+        _, out = sh("ss -H -lunpt 'sport = :53'", 15)
+        if want in holders(out):
+            return True, f"holders={holders(out)}"
+        time.sleep(1)
+    return False, f"holders={holders(out)} ss={out[-200:]!r}"
+
+
+def dmzctl(*a, timeout=120):
+    c = ["dmzctl", "-c", CFG, *a]
+    rc, out = sh(c, timeout)
+    return rc, out, cmd_detail(c, rc, out)
+
+
+def build():
+    rc, out = sh("pacman -S --needed --noconfirm go", 900)
+    rec("B1.go", "PASS" if rc == 0 else "FAIL", cmd_detail("pacman -S go", rc, out))
+    if rc:
+        return
+    for b in BINS:
+        p = f"/usr/bin/{b}"
+        if os.path.exists(p) and not os.path.exists(p + ".pkg"):
+            os.replace(p, p + ".pkg")
+    env = dict(os.environ, CGO_ENABLED="0", GOFLAGS="-buildvcs=false", HOME=os.environ.get("HOME", "/root"))
+    for b in BINS:
+        try:
+            p = subprocess.run(["go", "build", "-o", f"/usr/bin/{b}", f"./cmd/{b}"], capture_output=True, text=True, timeout=1200, env=env)
+            rc, out = p.returncode, p.stdout + p.stderr
+        except subprocess.TimeoutExpired:
+            rc, out = 124, "timeout"
+        rec(f"B2.{b}", "PASS" if rc == 0 else "FAIL", cmd_detail(f"go build ./cmd/{b}", rc, out))
+    rc, out = sh("dmzctl --version", 15)
+    rec("B3.version", "PASS" if rc == 0 else "FAIL", out[:120])
+
+
+# ---- the scenario ----
+
+def arm_safety(st):
+    os.makedirs(WORK, exist_ok=True)
+    with open(STATE, "w") as fh:
+        json.dump(st, fh, indent=1)
+    with open(SAFETY, "w") as fh:
+        fh.write(safety_script(st))
+    os.chmod(SAFETY, 0o755)
+    sh(f"systemctl stop {SAFETY_UNIT}.timer", 15)
+    rc, out = sh(["systemd-run", f"--unit={SAFETY_UNIT}", "--on-active=20m", "/bin/sh", SAFETY], 20)
+    ok("T1.safety", rc == 0, f"safety net armed: {SAFETY_UNIT} fires in 20 min", cmd_detail("systemd-run safety", rc, out))
+    return rc == 0
+
+
+def cleanup(st, clean):
+    """Always runs. Brings the node back; `clean` is whether the run ended without an uncaught error."""
+    print("cleanup: restoring the node", flush=True)
+    if enabled("dnsmasq") == "masked":
+        sh("systemctl unmask dnsmasq", 30)
+    if active(TIMER + ".timer") == "active":
+        sh("dmzctl host rollback", 120)
+    sh(f"systemctl stop {TIMER}.timer {TIMER}.service dmz-takeover-run.service", 30)
+    if os.path.exists(ROLLBACK):
+        sh(f"sh {ROLLBACK}", 120)
+    sh("systemctl disable --now dnsdist.service", 30)
+    sh("nft delete table inet dmz", 15)
+    for c in restore_commands(st):
+        sh(c, 300)
+    for f in (CFG, "/var/lib/dmz/managed", MANIFEST, "/var/lib/dmz/takeover-suppressed.units", "/var/lib/dmz/takeover-status.json"):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    for b in BINS:
+        p = f"/usr/bin/{b}"
+        if os.path.exists(p + ".pkg"):
+            os.replace(p + ".pkg", p)
+    if clean:
+        sh(f"systemctl stop {SAFETY_UNIT}.timer", 15)   # only a clean end disarms the net
+
+
+def scenario(st, orig, target):
+    # T1.pre: nothing is stopped or disabled here
+    _, nm = sh("systemctl is-active NetworkManager", 15)
+    _, ss = sh("ss -H -lunpt 'sport = :53'", 15)
+    have = bool(orig["addrs"]) and bool(orig["default"])
+    ok("T1.pre", have, f"state={st} nm_active={nm.strip()} port53={holders(ss)} {WAN}={orig['addrs']} default={orig['default']} ci_ip={target[2]}",
+       f"{WAN} has no address or no default route: {orig}")
+    if not have:
+        return
+    # T1.dnsmasq
+    rc, out = sh("pacman -S --needed --noconfirm dnsmasq", 600)
+    if not ok("T1.dnsmasq.install", rc == 0, "dnsmasq installed", cmd_detail("pacman -S dnsmasq", rc, out)):
+        return
+    if "systemd-resolve" in holders(ss) or st["resolved_active"] == "active":
+        _, up = sh("cat /run/systemd/resolve/resolv.conf", 15)
+        if st["resolv_link"] and up:
+            sh("rm -f /etc/resolv.conf", 15)
+            with open("/etc/resolv.conf", "w") as fh:
+                fh.write(up + "\n")        # a plain copy of the upstream, as the takeover does (R-APPLY-39)
+        sh("systemctl stop systemd-resolved.service systemd-resolved.socket systemd-resolved-varlink.socket systemd-resolved-monitor.socket", 30)
+        print("note: systemd-resolved was stopped to free the stub", flush=True)
+    rc, out = sh("systemctl enable --now dnsmasq", 60)
+    good, d = port53("dnsmasq")
+    ok("T1.dnsmasq", rc == 0 and good, f"dnsmasq active and holds port 53 {d}", cmd_detail("enable --now dnsmasq", rc, out) + " " + d)
+    if not good:
+        return
+    # T1.config
+    rc, out = sh(["dmzctl", "-c", CFG, "host", "adopt", "--write", "--force"], 60)
+    try:
+        with open(CFG) as fh:
+            text = fh.read()
+    except OSError as e:
+        rec("T1.config", "FAIL", f"{e}: " + cmd_detail("host adopt --write --force", rc, out))
+        return
+    text, notes = edit_draft(text)
+    with open(CFG, "w") as fh:
+        fh.write(text)
+    os.chmod(CFG, 0o640)
+    vrc, vout, vd = dmzctl("validate", timeout=60)
+    ok("T1.config", vrc == 0 and not dns_off(text), f"adopt draft validates; edits: {notes or 'none'}", vd + f" edits={notes} dns_off={dns_off(text)}\n{text}")
+    if vrc:
+        return
+    # T1.check
+    rc, out, d = dmzctl("host", "check", timeout=60)
+    rows53 = [l for l in out.splitlines() if "53" in l and "dnsmasq" in l]
+    fixes = [l for l in out.splitlines() if l.strip().startswith("FIX") and "NetworkManager" not in l]
+    ok("T1.check", bool(rows53) and "warn" in rows53[0] and "will stop" in rows53[0] and not fixes,
+       f"port 53 row: {rows53[0].strip()[:200] if rows53 else ''}", d + f" rows53={rows53} fixes={fixes}")
+    # T1.keep
+    before = {"networkd": active("systemd-networkd"), "dnsmasq": active("dnsmasq")}
+    rc, out, d = dmzctl("host", "takeover", "--keep", "dnsmasq.service", "--window", "3", timeout=120)
+    after = {"networkd": active("systemd-networkd"), "dnsmasq": active("dnsmasq")}
+    timer = active(TIMER + ".timer")
+    ok("T1.keep", rc != 0 and "dnsmasq" in out and timer != "active" and after == before and before["dnsmasq"] == "active",
+       f"refused at F1 naming dnsmasq, nothing changed (timer={timer}, {after})", d + f" timer={timer} before={before} after={after}")
+    if after["dnsmasq"] != "active":
+        return
+    # T1.take1
+    rc, out, d = dmzctl("host", "takeover", "--window", "3", timeout=900)
+    if not ok("T1.take1.rc", rc == 0 and "suppressed dnsmasq.service" in out, "takeover rc 0, output names `suppressed dnsmasq.service`", d):
+        return
+    good, d53 = port53("dnsdist", 15)
+    man = ""
+    if os.path.exists(MANIFEST):
+        with open(MANIFEST) as fh:
+            man = fh.read()
+    _, sout, _ = dmzctl("host", "status", timeout=30)
+    nok, nd = node_ok(orig, target)
+    ok("T1.take1", active("dnsmasq") != "active" and enabled("dnsmasq") == "disabled" and good and "dnsmasq" in man and "done" in sout and nok,
+       "dnsmasq inactive+disabled, dnsdist holds port 53, manifest names dnsmasq, status done, node reachable",
+       f"dnsmasq={active('dnsmasq')}/{enabled('dnsmasq')} {d53} manifest={man[:150]!r} status={sout[-200:]!r} {nd}")
+    # T1.rollback
+    t0 = time.time()
+    rc, out, d = dmzctl("host", "rollback", timeout=120)
+    dt = time.time() - t0
+    good, d53 = port53("dnsmasq", 15)
+    nrc, _ = sh("nft list table inet dmz", 15)
+    _, sout, _ = dmzctl("host", "status", timeout=30)
+    nok, nd = node_ok(orig, target)
+    ok("T1.rollback", rc == 0 and dt < 60 and active("dnsmasq") == "active" and enabled("dnsmasq") == "enabled" and good and nrc != 0 and nok,
+       f"rollback rc 0 in {dt:.0f}s, dnsmasq active+enabled and holds port 53, table inet dmz gone, address and route unchanged",
+       d + f" took={dt:.0f}s dnsmasq={active('dnsmasq')}/{enabled('dnsmasq')} {d53} nft_rc={nrc} {nd}")
+    # R-CLI-54 lists rolled-back as a state; runRollback (R-CLI-53) does not rewrite the status file today, so this check may fail on its own: that is the finding
+    ok("T1.rollback.status", "rolled-back" in sout and "waiting for" not in sout, "host status says rolled-back", f"status={sout[-300:]!r}")
+    # T1.take2
+    rc, out, d = dmzctl("host", "takeover", "--window", "3", timeout=900)
+    if not ok("T1.take2.rc", rc == 0 and "suppressed dnsmasq.service" in out, "second takeover rc 0, suppressed dnsmasq again", d):
+        return
+    crc, _, cd = dmzctl("host", "confirm", timeout=120)
+    _, sout, _ = dmzctl("host", "status", timeout=30)
+    good, d53 = port53("dnsdist", 15)
+    ok("T1.take2", crc == 0 and enabled("dnsmasq") == "masked" and active("dnsmasq") != "active" and good and "done" in sout,
+       "confirm rc 0, dnsmasq masked and inactive, dnsdist holds port 53, status done",
+       cd + f" dnsmasq={active('dnsmasq')}/{enabled('dnsmasq')} {d53} status={sout[-200:]!r}")
+    # the code has no refusal after a confirm: a repeat takeover is idempotent (TestTakeover_RCLI68_SecondRunIsIdempotent): rc 0, nothing suppressed again
+    rc, out, d = dmzctl("host", "takeover", "--window", "3", timeout=900)
+    ok("T1.take3.idempotent", rc == 0 and "suppressed" not in out and enabled("dnsmasq") == "masked",
+       "a repeat takeover: rc 0, nothing suppressed again, dnsmasq still masked", d)
+    if rc == 0:
+        dmzctl("host", "confirm", timeout=120)
+    rc, out, d = dmzctl("doctor", "--no-probe", timeout=120)
+    bad = [l for l in out.splitlines() if "account.installer" in l or "account.probe" in l]
+    ok("T1.doctor", not bad, "dmzctl doctor: no installer or probe account finding", d + f" bad={bad}")
+
+
+def run():
+    if not os.path.exists("/usr/bin/dmzctl"):
+        rec("T1.setup", "FAIL", "dmzctl is not installed: run migrate_flow.py install and takeover_flow.py build first")
+        return
+    os.makedirs(WORK, exist_ok=True)
+    st = record_state(lambda c: sh(c, 15))     # before anything changes
+    orig = snapshot()
+    target = ci_target()
+    if not arm_safety(st):
+        return
+    clean = True
+    try:
+        scenario(st, orig, target)
+    except Exception as e:      # noqa: BLE001: whatever happens, the cleanup runs
+        clean = False
+        rec("T1.exception", "FAIL", repr(e))
+    finally:
+        cleanup(st, clean)
+    good, d = node_ok(orig, target)
+    rec("T1.end.reachable", "PASS" if good else "FAIL",
+        "original ens18 address and default route, CI server reachable after the cleanup" if good else d)
+    if not good:
+        sh(f"sh {SAFETY}", 300)      # the net by hand, now; the timer stays armed too
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in ("build", "run"):
+        print(__doc__)
+        return 2
+    if os.geteuid() != 0:
+        print("takeover_flow: must run as root", file=sys.stderr)
+        return 2
+    {"build": build, "run": run}[argv[1]]()
+    return 1 if any(r == "FAIL" for _, r in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
