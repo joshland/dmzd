@@ -146,7 +146,7 @@ func TestCheck_RCLI52_LockOutRow(t *testing.T) {
 		detail    string
 	}{
 		{name: "ssh on the WAN, wan_to_local lacks ssh: FIX", ssh: wan, level: "FIX", detail: "wan_to_local"},
-		{name: "ssh on the WAN, wan_to_local has ssh: warn about the hold ruleset", ssh: wan, level: "warn", detail: "firewall.hold_ssh",
+		{name: "ssh on the WAN, wan_to_local has ssh, hold_ssh lan: FIX (the hold cuts the session)", ssh: wan, level: "FIX", detail: "firewall.hold_ssh: all",
 			mutate: func(s string) string {
 				return strings.Replace(s, "wan_to_local: [icmp]", "wan_to_local: [icmp, ssh]", 1)
 			}},
@@ -155,6 +155,10 @@ func TestCheck_RCLI52_LockOutRow(t *testing.T) {
 				return strings.Replace(s, "wan_to_local: [icmp]", "wan_to_local: [icmp, ssh]\n  hold_ssh: all", 1)
 			}},
 		{name: "ssh on a LAN: fine", ssh: "10.10.0.1", level: ""},
+		{name: "ssh on a LAN, hold_ssh none: FIX", ssh: "10.10.0.1", level: "FIX", detail: "none",
+			mutate: func(s string) string {
+				return strings.Replace(s, "wan_to_local: [icmp]", "wan_to_local: [icmp]\n  hold_ssh: none", 1)
+			}},
 		{name: "ssh on an interface the config does not mention: FIX", ssh: "192.0.2.77", level: "FIX", detail: "no zone"},
 		{name: "console (no SSH_CONNECTION): no row", ssh: "", level: ""},
 	} {

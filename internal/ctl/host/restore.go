@@ -162,7 +162,7 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 	for _, u := range []string{Timer + ".timer", Timer + ".service"} {
 		c.ExecRaw(15*time.Second, applyCmd("systemctl", "stop", u))
 	}
-	if s == nil {
+	if s == nil && readBeforeUnits(c) == nil {
 		if rb.Err != nil {
 			fmt.Fprintf(c.Stderr, "THE ROLLBACK FAILED: %v\nBy hand, at the console: sh %s\n", rb.Err, RollbackScript)
 			return false
@@ -170,7 +170,12 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 		fmt.Fprintln(c.Stderr, "note: no snapshot of the previous addresses was found, so the result is not verified")
 		return true
 	}
+	if s == nil {
+		s = &Snapshot{}
+	}
 	miss := missingNow(c, s)
+	sm, repair := sshMissing(c) // the owner's rule: ssh is as it was after a failed or rolled-back takeover
+	miss = append(miss, sm...)
 	if rb.Err != nil {
 		miss = append(miss, "the rollback script ended with an error: "+rb.Err.Error())
 	}
@@ -180,8 +185,11 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 		if restoreWait > 0 {
 			time.Sleep(restoreWait)
 		}
+		repairSSH(c, repair)
 		lr = c.ExecRaw(rollbackTimeout, applyCmd("sh", LiveRestoreFile))
 		miss = missingNow(c, s)
+		sm, _ = sshMissing(c)
+		miss = append(miss, sm...)
 		if rb.Err != nil && lr.Err != nil { // the script failed and so does the part that was to repair it
 			miss = append(miss, "the address restore failed too: "+lr.Err.Error())
 		}
@@ -193,7 +201,7 @@ func finishRollback(c *cli.Ctx, s *Snapshot) bool {
 		printNotRestored(c, s, miss)
 		return false
 	}
-	fmt.Fprintf(c.Stderr, "verified: the default route and %d static address(es) of the previous network are in place\n", len(s.Addrs))
+	fmt.Fprintf(c.Stderr, "verified: the default route and %d static address(es) of the previous network are in place, and ssh is as it was (sshd active, port 22 listening, no new drop-policy table)\n", len(s.Addrs))
 	return true
 }
 
@@ -205,7 +213,7 @@ func printNotRestored(c *cli.Ctx, s *Snapshot, miss []string) {
 	for _, m := range miss {
 		b.WriteString("  - " + m + "\n")
 	}
-	b.WriteString("At the CONSOLE, run:\n  sh " + RollbackScript + "\n  sh " + LiveRestoreFile + "\nor by hand:\n")
+	b.WriteString("(ssh may be cut too: check sshd and `nft list ruleset`; a table with policy drop on the input hook that you did not have is dmzd's, `nft delete table inet dmz` removes it)\nAt the CONSOLE, run:\n  sh " + RollbackScript + "\n  sh " + LiveRestoreFile + "\nor by hand:\n")
 	for _, a := range s.Addrs {
 		for _, m := range miss {
 			if m == "address "+a.Prefix+" on "+a.Dev {

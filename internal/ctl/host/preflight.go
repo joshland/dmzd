@@ -97,9 +97,13 @@ func LockOutRows(c *cli.Ctx, m *model.Model) []Row {
 				console+"add ssh to firewall.wan_to_local (this opens ssh on the WAN, rate-limited, R-FW-5)")
 		}
 		if m.Firewall.HoldSSH != "all" {
-			return row("warn", "your ssh session arrives on the WAN interface "+nic.Name+": while the hold ruleset is in force (firewall.hold_ssh is \""+m.Firewall.HoldSSH+"\") ssh is open only on the other interfaces, so a WAN-side session is cut during the apply. Set firewall.hold_ssh: all, or run from the console")
+			return row("FIX", "your ssh session arrives on the WAN interface "+nic.Name+" ("+local+"): while the hold ruleset is in force (firewall.hold_ssh is \""+m.Firewall.HoldSSH+"\", it admits ssh only on the other interfaces) the apply would cut it, and the hold stays if the real ruleset then fails to load. "+
+				console+"set firewall.hold_ssh: all (ssh from the WAN during the hold, rate-limited; the values are all, lan, none)")
 		}
 		return addrRow(m.Wan.Link, nic, local)
+	}
+	if m.Firewall.HoldSSH == "none" { // the hold admits no ssh at all, on no interface
+		return row("FIX", "your ssh session arrives on "+nic.Name+" ("+local+"), and firewall.hold_ssh is \"none\": the hold ruleset admits no ssh and the apply would cut it. "+console+"set firewall.hold_ssh: lan (or all)")
 	}
 	for _, l := range m.Lans {
 		if linkIs(m, l.Link, *nic) {

@@ -310,7 +310,7 @@ logger -t dmzctl "host takeover not confirmed or failed: previous network manage
 // assembleRollbackScript is the whole script of one takeover: the network manager back, the suppressed services back, the status file, then the saved
 // addresses and routes, which end with the exit status. The status rewrite must come before that exit.
 func assembleRollbackScript(was, live string) string {
-	return fmt.Sprintf(rollbackScript, was) + restoreSuppressed + statusRolledBack + live
+	return fmt.Sprintf(rollbackScript, was) + restoreSuppressed + restoreFirewall + statusRolledBack + live
 }
 
 var nmUnits = []string{"NetworkManager.service", "NetworkManager-wait-online.service", "NetworkManager-dispatcher.service"}
@@ -428,6 +428,10 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 		fmt.Fprintf(&nmState, "%s active=%s enabled=%s\n", u, unit(c, "is-active", u), unit(c, "is-enabled", u))
 	}
 	restorepoint.Safe(c.Root(), "takeover", c.Now(), c.Stderr, restorepoint.Options{Extra: map[string][]byte{"nm-units.txt": []byte(nmState.String())}})
+	// the firewall and ssh units as they are now, for the rollback to restore and prove (owner, 2026-11-21)
+	if err := saveBefore(c); err != nil {
+		return c.Failf("cannot record the firewall before the takeover, nothing was changed: %v", err), StFailed
+	}
 	was := "0"
 	if unit(c, "is-active", "systemd-networkd.service") == "active" {
 		was = "1"
