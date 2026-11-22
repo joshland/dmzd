@@ -91,6 +91,7 @@ func Spec() *cli.Spec {
 					{Names: []string{"--for"}, Dest: "for", Kind: cli.String, Metavar: "DURATION", Help: "the window (default 24h, at most 7d)"}},
 				Run: runStart},
 			{Name: "off", Help: "end provisioning mode (idempotent)", Run: runOff},
+			{Name: "reinsert", Help: "put the firewall opening of webbs back after an apply rebuilt the ruleset (run by the apply)", Run: runReinsert},
 			{Name: "status", Help: "what a browser or workstation needs",
 				Flags: []*cli.Flag{{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "one JSON object"}},
 				Run:   runStatus},
@@ -159,10 +160,44 @@ func insertRule(c *cli.Ctx, iface, network string) (int, error) {
 	return strconv.Atoi(m[1])
 }
 
-func deleteRule(c *cli.Ctx, handle int) {
-	if handle > 0 { // a missing handle (the ruleset was rebuilt) is not an error
-		sh(c, "nft", "delete", "rule", "inet", "dmz", "input", "handle", strconv.Itoa(handle))
+// deleteRule removes every rule of the input chain that carries RuleComment, found by listing the chain now: a saved handle is never trusted, because
+// nft reuses handles after the ruleset is rebuilt and a stale one could name another rule. The handle argument is kept for the state file only.
+func deleteRule(c *cli.Ctx, _ int) {
+	r := sh(c, "nft", "-a", "list", "chain", "inet", "dmz", "input")
+	if r.Err != nil {
+		return // no table or chain: nothing of ours is left
 	}
+	for _, line := range strings.Split(r.Stdout, "\n") {
+		if !strings.Contains(line, `comment "`+RuleComment+`"`) {
+			continue
+		}
+		if m := handleRE.FindStringSubmatch(line); m != nil {
+			sh(c, "nft", "delete", "rule", "inet", "dmz", "input", "handle", m[1])
+		}
+	}
+}
+
+// runReinsert is R-WEB-65: the apply rebuilt the ruleset (the engine runs this after `reload nftables` while provisioning is on), so the opening of
+// tcp/8444 is put back. Nothing happens when provisioning is off or expired.
+func runReinsert(c *cli.Ctx, _ *cli.Args) int {
+	if !needRoot(c, "reinsert") {
+		return 1
+	}
+	st := ReadState(c.Root())
+	if st == nil || !st.Expires.IsZero() && c.Now().After(st.Expires) {
+		return 0
+	}
+	deleteRule(c, st.Handle)
+	h, err := insertRule(c, st.Iface, st.Net)
+	if err != nil {
+		return c.Fail(err)
+	}
+	st.Handle = h
+	if err := writeState(c, st); err != nil {
+		return c.Fail(err)
+	}
+	c.Printf("provisioning: the opening of tcp/%d on %s from %s is back\n", Port, st.Iface, st.Net)
+	return 0
 }
 
 func writeState(c *cli.Ctx, s *State) error {

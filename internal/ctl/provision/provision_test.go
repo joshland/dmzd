@@ -26,6 +26,8 @@ func fakeBox() *apply.FakeRunner {
 	r.On(`^ip -j addr`, apply.Result{Stdout: ipJSON})
 	r.On(`^nft --echo`, apply.Result{Stdout: "add rule inet dmz input iifname \"lan0\" tcp dport 8444 accept comment \"dmzd-provision\" # handle 77\n"})
 	r.On(`systemctl is-active`, apply.Result{Code: 3})
+	// the chain as nft lists it: an unrelated rule (handle 12) and ours (handle 77); only ours may ever be deleted
+	r.On(`^nft -a list chain inet dmz input`, apply.Result{Stdout: "table inet dmz {\n\tchain input {\n\t\ttcp dport 22 accept # handle 12\n\t\tiifname \"lan0\" ip saddr 10.9.0.0/24 tcp dport 8444 accept comment \"dmzd-provision\" # handle 77\n\t}\n}\n"})
 	r.On(`ssh-keygen -lf`, apply.Result{Stdout: "256 SHA256:abc root@box (ED25519)\n"})
 	return r
 }
@@ -309,4 +311,56 @@ func TestProvisionStart_RSEC46_InstallerAccountOnAConfiguredBoxWithoutForce(t *t
 	if _, err := os.Stat(filepath.Join(root, "etc/ssh/sshd_config.d/dmz-installer.conf")); err != nil {
 		t.Errorf("ssh deny (console only): %v", err)
 	}
+}
+
+// R-WEB-65: a saved handle is never trusted (nft reuses handles after a rebuild): only the rule with our comment, found by listing, is deleted.
+func TestProvisionOff_RWEB65_DeletesOnlyTheCommentedRule(t *testing.T) {
+	root := t.TempDir()
+	run := fakeBox()
+	at := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	if rc, _, e := runIt(t, root, run, at, "start", "--address", "10.9.0.5"); rc != 0 {
+		t.Fatalf("start: %d %s", rc, e)
+	}
+	st := ReadState(root)
+	st.Handle = 12 // a stale handle that now names another rule
+	_ = os.WriteFile(filepath.Join(root, StateFile), mustJSON(t, st), 0o644)
+	run.Log = nil
+	if rc, _, e := runIt(t, root, run, at, "off"); rc != 0 {
+		t.Fatalf("off: %d %s", rc, e)
+	}
+	log := strings.Join(run.Log, "\n")
+	if strings.Contains(log, "handle 12") || !strings.Contains(log, "nft delete rule inet dmz input handle 77") {
+		t.Errorf("only the commented rule is deleted:\n%s", log)
+	}
+}
+
+// R-WEB-65: after an apply rebuilt the ruleset, reinsert puts the opening back and records the new handle; off or expired, it does nothing.
+func TestProvisionReinsert_RWEB65_PutsTheOpeningBack(t *testing.T) {
+	root := t.TempDir()
+	run := fakeBox()
+	at := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	if rc, _, _ := runIt(t, root, run, at, "reinsert"); rc != 0 || len(run.Ran("nft --echo")) != 0 {
+		t.Fatalf("off: reinsert must do nothing: rc %d %v", rc, run.Log)
+	}
+	runIt(t, root, run, at, "start", "--address", "10.9.0.5")
+	run.Log = nil
+	if rc, out, e := runIt(t, root, run, at.Add(time.Hour), "reinsert"); rc != 0 || !strings.Contains(out, "is back") {
+		t.Fatalf("reinsert: %d %s %s", rc, out, e)
+	}
+	if len(run.Ran("nft --echo --handle insert rule inet dmz input iifname lan0 ip saddr 10.9.0.0/24 tcp dport 8444 accept comment dmzd-provision")) != 1 {
+		t.Errorf("the opening is not inserted again:\n%s", strings.Join(run.Log, "\n"))
+	}
+	run.Log = nil
+	if rc, _, _ := runIt(t, root, run, at.Add(30*24*time.Hour), "reinsert"); rc != 0 || len(run.Ran("nft --echo")) != 0 {
+		t.Errorf("expired: nothing is inserted: %v", run.Log)
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

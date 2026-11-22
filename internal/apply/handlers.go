@@ -77,6 +77,9 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		if r := e.run(ctx, argv...); !r.OK() {
 			return fail("handler %q failed: %s: %s", name, strings.Join(argv, " "), strings.TrimSpace(r.Stderr+r.Stdout))
 		}
+		if name == "reload nftables" {
+			e.reinsertProvision(ctx)
+		}
 		return nil
 	}
 	switch name {
@@ -125,4 +128,18 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		return fail("unknown handler %q", name)
 	}
 	return nil
+}
+
+// ProvisionState is the state file of provisioning mode (R-CLI-73); while it exists, the webbs opening is a runtime rule the ruleset reload removes.
+const ProvisionState = "/var/lib/dmz/provision.json"
+
+// reinsertProvision is R-WEB-65: after the ruleset is reloaded, the runtime opening of provisioning mode is put back, so the browser that drives this
+// apply keeps its page and can confirm it. Best effort: a failure is one line and never fails the apply.
+func (e *Engine) reinsertProvision(ctx context.Context) {
+	if _, err := e.FS.Stat(ProvisionState); err != nil {
+		return
+	}
+	if r := e.run(ctx, "dmzctl", "provision", "reinsert"); !r.OK() {
+		e.say("provisioning: the webbs firewall opening could not be put back (dmzctl provision reinsert): " + strings.TrimSpace(r.Stderr+r.Stdout))
+	}
 }
