@@ -104,6 +104,8 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 | `--role standalone\|primary\|secondary` | checked against `gateway.yml`; default is what it says |
 | `--no-takeover` | leave NetworkManager and the interfaces alone (the apply will refuse until `host takeover`) |
 | `--window MIN` | minutes the takeover waits for `host confirm` (1 to 60, default 10) |
+| `--keep UNIT` | repeatable: the takeover does not stop this unit; if it holds a port dmzd needs, the takeover refuses (R-CLI-68) |
+| `--rename-links` | the takeover renames the NICs to the config's names now (R-CLI-52 F7; use the console) |
 | `--join TOKEN` | secondary: pull the secret and the keys from the primary |
 | `--primary ADDR` | with `--join`: connect to this address instead of the token's HA address |
 | `--ssh-user USER`, `--ssh-identity FILE` | with `--join`: the account and key on the primary |

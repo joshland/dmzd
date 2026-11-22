@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"
 	"io"
 	"io/fs"
 	"os"
@@ -427,7 +428,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	live := liveRestore(c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout,
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout,
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
-	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+restoreSuppressed+live), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+restoreSuppressed+live+statusRolledBack), 0o755); err != nil {
 		return c.Fail(err), StFailed
 	}
 	// the timer first: whatever happens next, the box comes back by itself
@@ -510,6 +511,8 @@ func runConfirm(c *cli.Ctx, a *cli.Args) int {
 	}
 	restorepoint.Safe(c.Root(), restorepoint.ReasonConfirm, c.Now(), c.Stderr, restorepoint.Options{}) // R-CLI-55: the confirmed state is the last good
 	maskSuppressed(c)                                                                                  // R-CLI-68
+	defer installer.ScheduleRemoval(c, installer.RemovalDelay)                                         // R-SEC-44: runs after the confirm lines below
+	setStatusState(c, "confirmed")                                                                     // R-CLI-54
 	if len(installedNM(c)) == 0 {
 		c.Println("Confirmed. dmzd manages the interfaces (NetworkManager is not installed).")
 		return 0

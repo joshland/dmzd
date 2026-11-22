@@ -7,6 +7,7 @@ package helpcmd
 import (
 	"embed"
 	"encoding/json"
+	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"os"
 	"sort"
 	"strings"
@@ -151,6 +152,7 @@ func runMotd(c *cli.Ctx, a *cli.Args) int {
 	cfg := c.RP(paths.Config)
 	_, err := os.Stat(cfg)
 	st := applied.Check(cfg, c.RP(applied.File))
-	c.Printf("%s", Motd(err == nil, readWebbs(c.RP(WebbsModeFile)), applied.Wording(st, false)))
+	m, _ := managed.Read(c.Root())
+	c.Printf("%s", Motd(err == nil, readWebbs(c.RP(WebbsModeFile)), applied.Wording(st, m != nil)))
 	return 0 // a login never fails (R-CLI-61)
 }

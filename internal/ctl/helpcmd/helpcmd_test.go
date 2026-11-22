@@ -225,3 +225,35 @@ func TestMotd_RCLI61_DriftWarning(t *testing.T) {
 		}
 	}
 }
+
+// R-CLI-61: the login message words the drift for a Terraform-managed box (marker present) and not otherwise.
+func TestMotd_RCLI61_ManagedBoxDriftWording(t *testing.T) {
+	for _, marker := range []bool{false, true} {
+		d := t.TempDir()
+		cfg := filepath.Join(d, "etc/dmz/gateway.yml")
+		_ = os.MkdirAll(filepath.Dir(cfg), 0o755)
+		_ = os.WriteFile(cfg, []byte("a: 1\n"), 0o644)
+		if err := applied.Write(cfg, filepath.Join(d, applied.File), time.Now().Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(cfg, time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour))
+		_ = os.WriteFile(cfg, []byte("a: 2\n"), 0o644)
+		if marker {
+			mp := filepath.Join(d, "var/lib/dmz/managed")
+			_ = os.MkdirAll(filepath.Dir(mp), 0o755)
+			_ = os.WriteFile(mp, []byte(`{"by":"terraform","since":"2026-11-01T00:00:00Z"}`), 0o644)
+		}
+		out, code := run(t, d, "motd")
+		flat := strings.Join(strings.Fields(out), " ")
+		if code != 0 {
+			t.Errorf("code %d", code)
+		}
+		if marker {
+			if !strings.Contains(flat, "gateway.yml was changed by hand on") || !strings.Contains(flat, "this box is Terraform-managed, so the next apply will overwrite it: change it in Terraform, or release the box with dmzctl unmanage") || strings.Contains(flat, "dmzctl apply") {
+				t.Errorf("managed wording:\n%s", out)
+			}
+		} else if !strings.Contains(flat, "dmzctl apply --check") || strings.Contains(flat, "Terraform") {
+			t.Errorf("default wording:\n%s", out)
+		}
+	}
+}

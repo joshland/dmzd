@@ -51,6 +51,7 @@ func Spec() *cli.Spec {
 			{Names: []string{"--no-takeover"}, Dest: "no-takeover", Kind: cli.Bool, Help: "leave NetworkManager and the interfaces alone"},
 			{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes the takeover waits for `dmzctl host confirm` (1 to 60)"},
 			{Names: []string{"--rename-links"}, Dest: "rename-links", Kind: cli.Bool, Help: "the takeover renames the NICs to the config's names now (R-CLI-52 F7; each link drops briefly: use the console)"},
+			{Names: []string{"--keep"}, Dest: "keep", Kind: cli.Append, Metavar: "UNIT", Help: "the takeover does not stop this unit (repeatable); if it holds a port dmzd needs, the takeover refuses (R-CLI-68)"},
 			{Names: []string{"--join"}, Dest: "join", Kind: cli.String, Metavar: "TOKEN", Help: "secondary: the pairing token the primary printed"},
 			{Names: []string{"--rotate-ha-secret"}, Dest: "rotate", Kind: cli.Bool, Help: "replace the HA secret (and, on a secondary with --join, the one it has); the old file is backed up"},
 			{Names: []string{"--replace-keys"}, Dest: "replace-keys", Kind: cli.Bool, Help: "with --join: replace tunnel keys that differ from the primary's; the old files are backed up"},
@@ -429,10 +430,7 @@ func (b *boot) takeover(do bool) result {
 		return result{state: stWould, detail: "dmzctl host takeover (NetworkManager off, systemd-networkd on, config applied; rolls back by itself in " + b.windowStr() + " minutes unless confirmed)"}
 	}
 	root := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE"}}, Subs: []*cli.Spec{host.Spec()}}
-	args := []string{"-c", b.path, "host", "takeover", "--window", b.windowStr()}
-	if b.a.Bool("rename-links") {
-		args = append(args, "--rename-links")
-	}
+	args := takeoverArgs(b.path, b.windowStr(), b.a.Bool("rename-links"), b.a.List("keep"))
 	if rc := cli.Execute(b.c, root, args); rc != 0 {
 		return result{state: stRefused, detail: "dmzctl host takeover failed (it rolled back; see above)"}
 	}
@@ -577,4 +575,16 @@ func (b *boot) summary() {
 func LocalFacts(c *cli.Ctx, m *model.Model) pairing.PairFacts {
 	raw, _ := os.ReadFile(c.RP("/etc/machine-id"))
 	return pairing.PairFacts{MachineIDHash: pairing.MachineIDHash(string(raw), pairing.Salt(m.Ha.Vrid)), HAInterfaceName: m.Ha.Link.Name}
+}
+
+// takeoverArgs is the argv of the `host takeover` bootstrap runs: --rename-links and each --keep UNIT pass through (R-CLI-68).
+func takeoverArgs(path, window string, rename bool, keep []string) []string {
+	args := []string{"-c", path, "host", "takeover", "--window", window}
+	if rename {
+		args = append(args, "--rename-links")
+	}
+	for _, k := range keep {
+		args = append(args, "--keep", k)
+	}
+	return args
 }

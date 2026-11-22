@@ -183,6 +183,30 @@ func statusLine(c *cli.Ctx, user, state string) {
 	c.Printf("%s: ENABLED, no expiry recorded: run dmzctl %s disable\n", user, user)
 }
 
+// RemovalDelay is the delay of ScheduleRemoval (R-SEC-44).
+const RemovalDelay = 2 * time.Minute
+
+// ScheduleRemoval arms the expiry timers of the installer and probe accounts that exist with a short delay, so `dmzctl installer disable` and
+// `dmzctl probe disable` run after the takeover is confirmed (R-SEC-44). It never calls userdel itself: the account may be the login that runs
+// `host confirm`. It prints one line when it armed something and nothing when neither account exists; a failure to arm only warns.
+func ScheduleRemoval(c *cli.Ctx, delay time.Duration) {
+	type acct struct{ user, unit, group string }
+	armed := false
+	for _, a := range []acct{{InstallerUser, InstallerTimer, "installer"}, {ProbeUser, ProbeTimer, "probe"}} {
+		if !AccountExists(c.Root(), a.user) {
+			continue
+		}
+		if err := armTimer(c, a.unit, a.group, delay); err != nil {
+			c.Printf("warning: could not schedule the removal of the %s login (%v): run: sudo dmzctl %s disable\n", a.user, err, a.group)
+			continue
+		}
+		armed = true
+	}
+	if armed {
+		c.Printf("the installer and probe logins are removed in %d minutes (R-SEC-44)\n", int(delay.Minutes()))
+	}
+}
+
 func userAdd(c *cli.Ctx, args ...string) error {
 	r := c.ExecRaw(cmdTimeout, cmd(append([]string{"useradd"}, args...)...))
 	if r.Err != nil {

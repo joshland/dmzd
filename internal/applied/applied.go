@@ -98,10 +98,13 @@ func Wording(s State, managed bool) string {
 	return ""
 }
 
-// driftWording is the text of the drift warning. managed is the Terraform-managed case (a later requirement); its own wording is added there (the default text is used until then).
+// driftWording is the text of the drift warning. managed is the Terraform-managed case (R-CLI-61): a hand edit that the next apply overwrites.
 // dmzctl has no `diff` command yet, so the first step is dmzctl validate.
 func driftWording(managed bool, s State) string {
-	_ = managed
+	if managed {
+		return fmt.Sprintf("gateway.yml was changed by hand on %s; this box is Terraform-managed, so the next apply will overwrite it: change it in Terraform, or release the box with dmzctl unmanage",
+			s.Changed.UTC().Format("2006-01-02"))
+	}
 	return fmt.Sprintf("gateway.yml changed %s, after the last confirmed apply (%s): run dmzctl validate, then dmzctl apply --check, then dmzctl apply",
 		s.Changed.UTC().Format("2006-01-02 15:04 UTC"), s.Applied.UTC().Format("2006-01-02 15:04 UTC"))
 }
