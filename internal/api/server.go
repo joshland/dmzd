@@ -204,14 +204,13 @@ func build(s *Service) (http.Handler, []string) {
 			reply(w, http.StatusBadRequest, map[string]any{"error": "bad request body: " + err.Error()})
 			return
 		}
-		if _, err := emergency.Validate(req); err != nil {
-			reply(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
-			return
-		}
 		st, tok, err := s.Emergency.Start(r.Context(), req)
 		if err != nil {
 			code := http.StatusInternalServerError
-			if strings.Contains(err.Error(), "already open") {
+			var ref *emergency.Refusal
+			if errors.As(err, &ref) { // the daemon validates the request again (Q-CLI-17)
+				code = http.StatusUnprocessableEntity
+			} else if strings.Contains(err.Error(), "already open") {
 				code = http.StatusConflict
 			}
 			reply(w, code, map[string]any{"error": err.Error(), "status": st})

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,23 +17,26 @@ import (
 )
 
 func TestValidate_RCLI58_Refusals(t *testing.T) {
-	ok := Request{Iface: "eth0", Address: "203.0.113.5", From: "198.51.100.0/24"}
+	ok := Request{Iface: "eth0", Address: "203.0.113.5", From: Nets{"198.51.100.0/24"}}
 	cases := []struct {
 		name string
 		mod  func(*Request)
 		want string // "" = accepted
 	}{
 		{"good", func(*Request) {}, ""},
-		{"good v6", func(r *Request) { r.Address, r.From = "2001:db8::5", "2001:db8:1::/48" }, ""},
+		{"good v6", func(r *Request) { r.Address, r.From = "2001:db8::5", Nets{"2001:db8:1::/48"} }, ""},
 		{"wildcard v4", func(r *Request) { r.Address = "0.0.0.0" }, "wildcard"},
 		{"wildcard v6", func(r *Request) { r.Address = "::" }, "wildcard"},
 		{"a name", func(r *Request) { r.Address = "fw.example.com" }, "not a name"},
-		{"missing from", func(r *Request) { r.From = "" }, "--from is required"},
-		{"match-all v4", func(r *Request) { r.From = "0.0.0.0/0" }, "every address"},
-		{"match-all v6", func(r *Request) { r.Address, r.From = "2001:db8::5", "::/0" }, "every address"},
-		{"from is a name", func(r *Request) { r.From = "office" }, "CIDR"},
-		{"family mismatch", func(r *Request) { r.From = "2001:db8::/32" }, "same family"},
+		{"missing from", func(r *Request) { r.From = nil }, "--from is required"},
+		{"match-all v4", func(r *Request) { r.From = Nets{"0.0.0.0/0"} }, "every address"},
+		{"match-all v6", func(r *Request) { r.Address, r.From = "2001:db8::5", Nets{"::/0"} }, "every address"},
+		{"from is a name", func(r *Request) { r.From = Nets{"office"} }, "CIDR"},
+		{"family mismatch", func(r *Request) { r.From = Nets{"2001:db8::/32"} }, "same family"},
 		{"bad iface", func(r *Request) { r.Iface = "eth0; rm" }, "interface name"},
+		{"one of several from is match-all", func(r *Request) { r.From = Nets{"198.51.100.0/24", "0.0.0.0/0"} }, "every address"},
+		{"one of several from is of the other family", func(r *Request) { r.From = Nets{"198.51.100.0/24", "2001:db8::/32"} }, "same family"},
+		{"several from", func(r *Request) { r.From = Nets{"198.51.100.0/24", "192.0.2.0/24"} }, ""},
 		{"empty iface", func(r *Request) { r.Iface = "" }, "--iface"},
 		{"too long iface", func(r *Request) { r.Iface = "abcdefghijklmnop" }, "interface name"},
 		{"over the maximum", func(r *Request) { r.Seconds = 61 * 60 }, "maximum"},
@@ -86,6 +90,7 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	r := &rig{run: &apply.FakeRunner{}, clk: apply.NewFakeClock(time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)), dir: t.TempDir()}
 	r.run.On(`^ip -o addr show dev eth0`, apply.Result{Stdout: "2: eth0    inet 203.0.113.2/29 scope global eth0\n"})
+	r.run.On(`^ip -j addr show dev eth0`, ipJ("203.0.113.2"))
 	r.run.On(`^nft --echo --handle insert rule`, apply.Result{Stdout: "insert rule inet dmz input iifname \"eth0\" tcp dport 8443 accept comment \"dmzd-emergency\" # handle 42\n"})
 	r.run.On(`^nft -a list chain inet dmz input`, apply.Result{Stdout: "chain input {\n  iifname \"eth0\" ip saddr 198.51.100.0/24 tcp dport 8443 accept comment \"dmzd-emergency\" # handle 42\n}\n"})
 	r.m = &Manager{
@@ -103,7 +108,7 @@ func newRig(t *testing.T) *rig {
 	return r
 }
 
-var req = Request{Iface: "eth0", Address: "203.0.113.5", From: "198.51.100.0/24", Seconds: 600}
+var req = Request{Iface: "eth0", Address: "203.0.113.5", From: Nets{"198.51.100.0/24"}, Seconds: 600}
 
 // R-CLI-58: one temporary rule admitting only --from to the port on the interface; the address is added; the listener binds ADDR:port.
 func TestStart_RCLI58_RuleAddressListener(t *testing.T) {
@@ -150,7 +155,7 @@ func TestStart_RSEC45_TokenIsNeverKept(t *testing.T) {
 
 func TestStart_RCLI58_AddressAlreadyThereIsNotAddedNorRemoved(t *testing.T) {
 	r := newRig(t)
-	r.run.On(`^ip -o addr show dev eth0`, apply.Result{Stdout: "2: eth0    inet 203.0.113.5/29 scope global eth0\n"})
+	r.run.On(`^ip -j addr show dev eth0`, ipJ("203.0.113.5"))
 	if _, _, err := r.m.Start(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +343,7 @@ func TestRecover_RCLI58_UnrestorableInterfaceCleansUp(t *testing.T) {
 // R-CLI-58: an address the admin owned (dmzd did not add it) that has vanished is not invented again: cleanup.
 func TestRecover_RCLI58_ForeignAddressGoneCleansUp(t *testing.T) {
 	r := newRig(t)
-	r.run.On(`^ip -o addr show dev eth0`, apply.Result{Stdout: "2: eth0    inet 203.0.113.5/29 scope global eth0\n"})
+	r.run.On(`^ip -j addr show dev eth0`, ipJ("203.0.113.5"))
 	_, _, _ = r.m.Start(context.Background(), req)
 	r2, _ := restarted(t, r, time.Minute) // newRig's answer has no 203.0.113.5
 	r2.m.Recover(context.Background())
@@ -394,5 +399,128 @@ func TestTick_RCLI58_ReinsertsTheRuleAfterAnApply(t *testing.T) {
 	_ = r.m.Stop(context.Background())
 	if len(r.run.Ran("delete rule inet dmz input handle 77")) != 1 {
 		t.Errorf("new handle not used: %v", r.run.Log)
+	}
+}
+
+func ipJ(addrs ...string) apply.Result {
+	var ai []map[string]any
+	for _, a := range addrs {
+		fam := "inet"
+		if strings.Contains(a, ":") {
+			fam = "inet6"
+		}
+		ai = append(ai, map[string]any{"family": fam, "local": a, "prefixlen": 24})
+	}
+	b, _ := json.Marshal([]any{map[string]any{"ifname": "eth0", "addr_info": ai}})
+	return apply.Result{Stdout: string(b)}
+}
+
+// Q-CLI-17, R-CLI-58: Resolve fills the defaults from the interface and refuses before anything is changed.
+func TestResolve_RCLI58_Q_CLI17(t *testing.T) {
+	wan := []netip.Addr{netip.MustParseAddr("203.0.113.2")}
+	cases := []struct {
+		name     string
+		addrs    []string
+		wan      []netip.Addr
+		req      Request
+		wantAddr string
+		wantFrom Nets
+		wantAdd  bool // the address is not on the interface and would be added
+		wantErr  string
+	}{
+		{"interface is mandatory", []string{"10.0.0.1"}, nil, Request{}, "", nil, false, "--iface is required"},
+		{"no address on the interface", nil, nil, Request{Iface: "eth0"}, "", nil, false, "has no address"},
+		{"no address, explicit address is no way out", nil, nil, Request{Iface: "eth0", Address: "10.9.9.9"}, "", nil, false, "has no address"},
+		{"one private address, no flags", []string{"10.0.0.1"}, nil, Request{Iface: "eth0"}, "10.0.0.1", RFC1918, false, ""},
+		{"private plus link-local v6 is still one", []string{"192.168.1.1", "fe80::1"}, nil, Request{Iface: "eth0"}, "192.168.1.1", RFC1918, false, ""},
+		{"several private addresses", []string{"10.0.0.1", "192.168.1.1"}, nil, Request{Iface: "eth0"}, "", nil, false, "10.0.0.1, 192.168.1.1"},
+		{"several private, one named", []string{"10.0.0.1", "192.168.1.1"}, nil, Request{Iface: "eth0", Address: "192.168.1.1"}, "192.168.1.1", RFC1918, false, ""},
+		{"only a public address, no --address", []string{"203.0.113.9"}, nil, Request{Iface: "eth0"}, "", nil, false, "--address"},
+		{"public explicit address without --from", []string{"203.0.113.9"}, nil, Request{Iface: "eth0", Address: "203.0.113.9"}, "", nil, false, "--from is required"},
+		{"public explicit address with --from", []string{"203.0.113.9"}, nil, Request{Iface: "eth0", Address: "203.0.113.9", From: Nets{"198.51.100.0/24"}}, "203.0.113.9", Nets{"198.51.100.0/24"}, false, ""},
+		{"public with match-all is still refused", []string{"203.0.113.9"}, nil, Request{Iface: "eth0", Address: "203.0.113.9", From: Nets{"0.0.0.0/0"}}, "", nil, false, "every address"},
+		{"WAN-side interface needs --from", []string{"203.0.113.2", "10.0.0.1"}, wan, Request{Iface: "eth0"}, "", nil, false, "WAN-side"},
+		{"WAN-side interface, private address, --from given", []string{"203.0.113.2", "10.0.0.1"}, wan, Request{Iface: "eth0", From: Nets{"10.1.0.0/16"}}, "10.0.0.1", Nets{"10.1.0.0/16"}, false, ""},
+		{"repeated --from", []string{"10.0.0.1"}, nil, Request{Iface: "eth0", From: Nets{"10.1.0.0/16", "192.168.5.7/24", "10.1.0.0/16"}}, "10.0.0.1", Nets{"10.1.0.0/16", "192.168.5.0/24"}, false, ""},
+		{"an address the interface lacks, on an addressed interface", []string{"10.0.0.1"}, nil, Request{Iface: "eth0", Address: "10.0.0.77"}, "10.0.0.77", RFC1918, true, ""},
+		{"a public address the interface lacks needs --from", []string{"10.0.0.1"}, nil, Request{Iface: "eth0", Address: "203.0.113.77"}, "", nil, false, "--from is required"},
+		{"IPv6 address is not defaulted", []string{"2001:db8::5"}, nil, Request{Iface: "eth0"}, "", nil, false, "no IPv4"},
+		{"IPv6 explicit needs --from", []string{"2001:db8::5"}, nil, Request{Iface: "eth0", Address: "2001:db8::5"}, "", nil, false, "--from is required"},
+		{"wildcard", []string{"10.0.0.1"}, nil, Request{Iface: "eth0", Address: "0.0.0.0"}, "", nil, false, "wildcard"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			run := &apply.FakeRunner{}
+			run.On(`^ip -j addr show dev eth0`, ipJ(c.addrs...))
+			got, pl, err := Resolve(context.Background(), run, c.wan, c.req)
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err = %v, want %q", err, c.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("refused: %v", err)
+			} else {
+				if got.Address != c.wantAddr || strings.Join(got.From, ",") != strings.Join(c.wantFrom, ",") {
+					t.Errorf("got %s from %v, want %s from %v", got.Address, got.From, c.wantAddr, c.wantFrom)
+				}
+				if pl.AddressOnIface == c.wantAdd {
+					t.Errorf("AddressOnIface = %v, want %v", pl.AddressOnIface, !c.wantAdd)
+				}
+			}
+			for _, l := range run.Log { // Resolve changes nothing
+				if !strings.HasPrefix(l, "ip -j addr show") {
+					t.Errorf("Resolve ran %q", l)
+				}
+			}
+		})
+	}
+}
+
+// Q-CLI-17: with no --from the temporary rule admits all of RFC1918 through one anonymous set; the state and the status list the networks.
+func TestStart_RCLI58_Q_CLI17_DefaultFromIsAllRFC1918(t *testing.T) {
+	r := newRig(t)
+	r.run.On(`^ip -j addr show dev eth0`, ipJ("10.0.0.1"))
+	st, _, err := r.m.Start(context.Background(), Request{Iface: "eth0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Address != "10.0.0.1" || strings.Join(st.From, ",") != "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" {
+		t.Errorf("status %+v", st)
+	}
+	rule := r.run.Ran("nft --echo --handle insert rule")
+	if len(rule) != 1 || !strings.Contains(rule[0], "iifname eth0 ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport 8443 accept") {
+		t.Errorf("rule: %v", rule)
+	}
+	if len(r.run.Ran("ip addr add")) != 0 {
+		t.Errorf("added an address: %v", r.run.Log)
+	}
+	if got := ReadStatus(r.m.Path, r.clk.Now()); strings.Join(got.From, ",") != strings.Join(st.From, ",") {
+		t.Errorf("state file lists %v", got.From)
+	}
+}
+
+// Q-CLI-17: the daemon validates again: a WAN-side interface with no --from is refused (a Refusal), nothing is changed.
+func TestStart_RCLI58_Q_CLI17_DaemonRefusesWanSideWithoutFrom(t *testing.T) {
+	r := newRig(t)
+	r.run.On(`^ip -j addr show dev eth0`, ipJ("203.0.113.2", "10.0.0.1"))
+	r.m.Wan = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("203.0.113.2")} }
+	_, _, err := r.m.Start(context.Background(), Request{Iface: "eth0", Address: "10.0.0.1"})
+	var ref *Refusal
+	if !errors.As(err, &ref) || !strings.Contains(err.Error(), "WAN-side") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(r.run.Ran("nft")) != 0 || len(r.run.Ran("ip addr")) != 0 || r.minted != 0 {
+		t.Errorf("something was changed: %v", r.run.Log)
+	}
+}
+
+// Q-CLI-17: an old state file (and an old client) carries from as one string.
+func TestNets_RCLI58_Q_CLI17_AcceptsOneString(t *testing.T) {
+	var q Request
+	if err := json.Unmarshal([]byte(`{"iface":"eth0","from":"198.51.100.0/24"}`), &q); err != nil || len(q.From) != 1 {
+		t.Fatalf("%v %+v", err, q)
+	}
+	if err := json.Unmarshal([]byte(`{"from":["a","b"]}`), &q); err != nil || len(q.From) != 2 {
+		t.Fatalf("%v %+v", err, q)
 	}
 }
