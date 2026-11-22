@@ -310,8 +310,13 @@ logger -t dmzctl "host takeover not confirmed or failed: previous network manage
 
 // assembleRollbackScript is the whole script of one takeover: the network manager back, the suppressed services back, the status file, then the saved
 // addresses and routes, which end with the exit status. The status rewrite must come before that exit.
-func assembleRollbackScript(was, live string) string {
-	return fmt.Sprintf(rollbackScript, was) + restoreSuppressed + restoreFirewall + statusRolledBack + live
+func assembleRollbackScript(was, renames, live string) string {
+	base := fmt.Sprintf(rollbackScript, was)
+	if renames != "" { // right after dmzd's .link files are gone, before networkd or NetworkManager is touched
+		const linkLine = "rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link\n"
+		base = strings.Replace(base, linkLine, linkLine+renames, 1)
+	}
+	return base + restoreSuppressed + restoreFirewall + statusRolledBack + live
 }
 
 var nmUnits = []string{"NetworkManager.service", "NetworkManager-wait-online.service", "NetworkManager-dispatcher.service"}
@@ -444,7 +449,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	addrOut := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout
 	routes4 := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout
 	live := liveRestore(addrOut, routes4, c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
-	if err := os.WriteFile(script, []byte(assembleRollbackScript(was, live)), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(assembleRollbackScript(was, renameBack(addrOut), live)), 0o755); err != nil {
 		return c.Fail(err), StFailed
 	}
 	// R-CLI-52 F2: the live-restore part alone (the retry of the verified rollback) and the snapshot the way back is verified against, kept here and in a

@@ -69,7 +69,7 @@ func TestRollbackScript_RCLI52_WholeScriptRunsEveryStageInOrder(t *testing.T) {
 				}
 			}
 			live := liveRestore(liveAddrs, liveRoutes4, liveRoutes6)
-			text := assembleRollbackScript(tc.was, live)
+			text := assembleRollbackScript(tc.was, "", live)
 			text = strings.ReplaceAll(text, "/var/lib/dmz/", state+"/")
 			text = strings.ReplaceAll(text, "/sys/class/net/", sys+"/")
 			text = strings.ReplaceAll(text, "/etc/systemd/system/nftables.service.d", dropins)

@@ -105,3 +105,30 @@ func liveRestore(addrJSON, routes4, routes6 string) string {
 	b.WriteString("if [ \"$RC\" = 0 ]; then logger -t dmzctl \"host rollback: previous addresses and routes restored\"; else logger -t dmzctl \"host rollback: addresses or routes not fully restored\"; fi\nexit $RC\n")
 	return b.String()
 }
+
+var safeMAC = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){5}$`)
+
+// renameBack is the part of the rollback script that gives every physical NIC its name from before the takeover (Q-CLI-18: `dmzctl takeover` always
+// renames, `wan0`, `lan0`). It runs after dmzd's .link files are removed and before the previous network manager comes back: that manager's
+// configuration (a networkd .network or a NetworkManager profile matched by name), its DHCP client and the address restore of R-CLI-64 all name the old
+// interface, so a NIC left as `wan0` would stay without its network until a reboot. The NIC is found by its MAC; a name already taken is left alone.
+func renameBack(addrJSON string) string {
+	var nics []liveNIC
+	if json.Unmarshal([]byte(addrJSON), &nics) != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, n := range nics {
+		mac := strings.ToLower(n.Address)
+		if n.LinkType != "ether" || virtual.MatchString(n.Ifname) || !safeName.MatchString(n.Ifname) || !safeMAC.MatchString(mac) {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("# Q-CLI-18: the NICs get their names from before the takeover back (found by MAC), before the network manager returns.\n")
+		}
+		fmt.Fprintf(&b, "for d in /sys/class/net/*; do\n  [ \"$(cat \"$d/address\" 2>/dev/null)\" = %s ] || continue\n  cur=${d##*/}\n"+
+			"  if [ \"$cur\" != %s ] && [ ! -e /sys/class/net/%s ]; then ip link set dev \"$cur\" down; ip link set dev \"$cur\" name %s; ip link set dev %s up; fi\n  break\ndone\n",
+			mac, n.Ifname, n.Ifname, n.Ifname, n.Ifname)
+	}
+	return b.String()
+}
