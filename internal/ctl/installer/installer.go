@@ -140,6 +140,25 @@ func Enable(c *cli.Ctx, d time.Duration, force bool) int {
 	return 0
 }
 
+// Rearm is R-SEC-44 after a reboot: the expiry timer is a transient unit and does not survive one. An installer account whose window is over is removed
+// now; one still inside it gets its timer back for the time that is left. Nothing happens without the account.
+func Rearm(c *cli.Ctx) {
+	if !AccountExists(c.Root(), InstallerUser) {
+		return
+	}
+	until, ok := readExpiry(c, installerState)
+	if !ok || !c.Now().Before(until) {
+		Disable(c)
+		return
+	}
+	if c.ExecRaw(cmdTimeout, cmd("systemctl", "is-active", "--quiet", InstallerTimer+".timer")).Err == nil {
+		return
+	}
+	if err := armTimer(c, InstallerTimer, "installer", until.Sub(c.Now())); err != nil {
+		c.Printf("warning: the installer expiry timer did not start again (%v): dmzctl installer disable when done\n", err)
+	}
+}
+
 func runDisable(c *cli.Ctx, _ *cli.Args) int {
 	if !needRoot(c, "installer disable") {
 		return 1

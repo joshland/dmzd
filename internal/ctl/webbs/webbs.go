@@ -124,7 +124,7 @@ func On(c *cli.Ctx, listen string, dur time.Duration) int {
 	if r := c.ExecRaw(0, apply.Cmd{Argv: argv}); r.Err != nil {
 		return c.Fail(r.Err)
 	}
-	c.Printf("webbs mode is on until %s (unit %s, user %s, listening on %s).\n", until.Format("15:04 MST"), Unit, who, listen)
+	c.Printf("webbs mode is on until %s (unit %s, user %s, listening on %s).\n", until.UTC().Format("2006-01-02 15:04 MST"), Unit, who, listen)
 	c.Println("The webbs code and the pairing code are in the console login message: dmzctl motd")
 	if !net.ParseIP(host).IsLoopback() {
 		c.Printf("Warning: a network address: anyone who can reach %s can try the one-time code.\n", listen)

@@ -38,7 +38,9 @@ const (
 	APIPort    = 8443
 	// RuleComment marks the runtime rule in the input chain (R-WEB-65).
 	RuleComment = "dmzd-provision"
-	cmdTimeout  = 20 * time.Second
+	// ResumeUnit runs `dmzctl provision reinsert` at boot; enabled by start, disabled by the end (packaging/arch/dmz-provision-resume.service)
+	ResumeUnit = "dmz-provision-resume.service"
+	cmdTimeout = 20 * time.Second
 )
 
 var geteuid = os.Geteuid
@@ -174,14 +176,19 @@ func deleteRule(c *cli.Ctx, _ int) {
 	}
 }
 
-// runReinsert is R-WEB-65: the apply rebuilt the ruleset (the engine runs this after `reload nftables` while provisioning is on), so the opening of
-// tcp/8444 is put back. Nothing happens when provisioning is off or expired.
+// runReinsert is R-WEB-65 and R-CLI-73: what provisioning needs is put back. The engine runs it after `reload nftables` while provisioning is on (the
+// rebuilt ruleset lost the opening of tcp/8444), and dmz-provision-resume.service runs it at boot: webbs and both expiry timers are transient units, so
+// after a reboot webbs is gone and nothing would end provisioning or remove the installer account (local KVM test 2026-11-22). Each part is checked and
+// only what is missing is started again, for the time that is left. A window that is over is ended (the account removed). Nothing happens when off.
 func runReinsert(c *cli.Ctx, _ *cli.Args) int {
 	if !needRoot(c, "reinsert") {
 		return 1
 	}
 	st := ReadState(c.Root())
-	if st == nil || !st.Expires.IsZero() && c.Now().After(st.Expires) {
+	if st == nil {
+		return 0
+	}
+	if expired(c, st) {
 		return 0
 	}
 	deleteRule(c, st.Handle)
@@ -194,7 +201,26 @@ func runReinsert(c *cli.Ctx, _ *cli.Args) int {
 		return c.Fail(err)
 	}
 	c.Printf("provisioning: the opening of tcp/%d on %s from %s is back\n", Port, st.Iface, st.Net)
+	left := st.Expires.Sub(c.Now())
+	if !webbsctl.Active(c) {
+		if rc := webbsctl.On(c, net.JoinHostPort(st.Address, strconv.Itoa(Port)), left); rc != 0 {
+			c.Printf("warning: webbs did not start again: dmzctl provision start --address %s\n", st.Address)
+		}
+	}
+	if sh(c, "systemctl", "is-active", "--quiet", Timer+".timer").Err != nil {
+		armExpiry(c, left)
+	}
+	installer.Rearm(c)
 	return 0
+}
+
+// armExpiry (re)starts the transient timer that ends provisioning after d.
+func armExpiry(c *cli.Ctx, d time.Duration) {
+	sh(c, "systemctl", "stop", Timer+".timer")
+	if r := sh(c, "systemd-run", "--unit="+Timer, "--on-active="+strconv.Itoa(int(d.Seconds()))+"s", "--timer-property=AccuracySec=1s",
+		"/usr/bin/dmzctl", "provision", "off"); r.Err != nil {
+		c.Printf("warning: the expiry timer did not start (%v): run `dmzctl provision off` when the box is configured\n", r.Err)
+	}
 }
 
 func writeState(c *cli.Ctx, s *State) error {
@@ -258,11 +284,8 @@ func runStart(c *cli.Ctx, a *cli.Args) int {
 		endAll(c, st)
 		return c.Fail(err)
 	}
-	sh(c, "systemctl", "stop", Timer+".timer")
-	if r := sh(c, "systemd-run", "--unit="+Timer, "--on-active="+strconv.Itoa(int(d.Seconds()))+"s", "--timer-property=AccuracySec=1s",
-		"/usr/bin/dmzctl", "provision", "off"); r.Err != nil {
-		c.Printf("warning: the expiry timer did not start (%v): run `dmzctl provision off` when the box is configured\n", r.Err)
-	}
+	armExpiry(c, d)
+	sh(c, "systemctl", "enable", ResumeUnit) // R-CLI-73: back after a reboot (best effort: an older package has no such unit)
 	c.Printf("provisioning mode is on until %s\n  webbs:  %s (login code: dmzctl provision status)\n  opened: tcp/%d on %s from %s\n",
 		st.Expires.Format(time.RFC3339), st.URL, Port, iface, network)
 	return 0
@@ -279,6 +302,7 @@ func endAll(c *cli.Ctx, st *State) {
 	webbsctl.Off(c)
 	installer.Disable(c)
 	sh(c, "systemctl", "stop", Timer+".timer")
+	sh(c, "systemctl", "disable", ResumeUnit)
 	_ = os.Remove(c.RP(StateFile))
 }
 

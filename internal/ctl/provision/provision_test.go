@@ -364,3 +364,55 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// R-CLI-73, R-SEC-44: webbs and both expiry timers are transient units, gone after a reboot (local KVM test 2026-11-22: `provision status` said on, webbs
+// was not running and nothing would ever remove the installer account). start enables dmz-provision-resume.service; at boot its reinsert starts webbs and
+// the two timers again for the time that is left; after the window it ends provisioning and removes the account; the end disables the unit.
+func TestProvisionReinsert_RCLI73_AfterARebootEverythingComesBackOrEnds(t *testing.T) {
+	root := t.TempDir()
+	run := fakeBox()
+	if rc, out, e := runIt(t, root, run, now, "start", "--address", "10.9.0.5"); rc != 0 {
+		t.Fatalf("start: %d %s %s", rc, out, e)
+	}
+	if len(run.Ran("systemctl enable "+ResumeUnit)) != 1 {
+		t.Errorf("start does not enable %s: %v", ResumeUnit, run.Log)
+	}
+	// the account exists (the fake useradd wrote nothing)
+	_ = os.MkdirAll(filepath.Join(root, "etc"), 0o755)
+	if err := os.WriteFile(filepath.Join(root, "etc/passwd"), []byte("root:x:0:0::/root:/bin/sh\ninstaller:x:1000:1000::/home/installer:/usr/lib/dmz/installer-shell\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// after a reboot, two hours in: nothing is active (the fake says inactive to every is-active)
+	run.Log = nil
+	if rc, out, e := runIt(t, root, run, now.Add(2*time.Hour), "reinsert"); rc != 0 {
+		t.Fatalf("reinsert: %d %s %s", rc, out, e)
+	}
+	left := "79200" // 22 h of the 24 h window
+	for _, w := range []string{"systemd-run --unit=dmz-webbs --collect --property=RuntimeMaxSec=" + left, "systemd-run --unit=dmz-provision-expire --on-active=" + left + "s",
+		"systemd-run --unit=dmz-installer-expire --on-active=" + left + "s", "nft --echo --handle insert rule inet dmz input iifname lan0"} {
+		if len(run.Ran(w)) != 1 {
+			t.Errorf("after a reboot %q is not run once:\n%s", w, strings.Join(run.Log, "\n"))
+		}
+	}
+	// while everything runs, a reinsert (after an apply) only puts the opening back
+	run.On(`systemctl is-active`, apply.Result{})
+	run.Log = nil
+	runIt(t, root, run, now.Add(3*time.Hour), "reinsert")
+	if n := len(run.Ran("systemd-run")); n != 0 {
+		t.Errorf("nothing is missing, nothing may be started: %v", run.Log)
+	}
+	// booted after the window: provisioning ends, the account goes, the unit is disabled
+	run.On(`systemctl is-active`, apply.Result{Code: 3})
+	run.Log = nil
+	if rc, out, _ := runIt(t, root, run, now.Add(25*time.Hour), "reinsert"); rc != 0 || !strings.Contains(out, "expired") {
+		t.Fatalf("expired reinsert: %d %s", rc, out)
+	}
+	for _, w := range []string{"userdel", "systemctl disable " + ResumeUnit} {
+		if len(run.Ran(w)) == 0 {
+			t.Errorf("after the window %q is not run:\n%s", w, strings.Join(run.Log, "\n"))
+		}
+	}
+	if len(run.Ran("systemd-run")) != 0 || ReadState(root) != nil {
+		t.Errorf("after the window nothing starts and the state is gone: %v", run.Log)
+	}
+}

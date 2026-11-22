@@ -21,12 +21,18 @@ type FakeRunner struct {
 type FakeRule struct {
 	Match   *regexp.Regexp
 	Answers []Result
+	Fn      func() Result // when set, it answers instead of Answers (a state the test changes while the command runs)
 	used    int
 }
 
 // On adds a rule: commands matching the pattern get these answers in turn (the last repeats).
 func (f *FakeRunner) On(pattern string, answers ...Result) {
 	f.Rules = append(f.Rules, FakeRule{Match: regexp.MustCompile(pattern), Answers: answers})
+}
+
+// OnFunc adds a rule whose answer is computed at each call.
+func (f *FakeRunner) OnFunc(pattern string, fn func() Result) {
+	f.Rules = append(f.Rules, FakeRule{Match: regexp.MustCompile(pattern), Fn: fn})
 }
 
 func (f *FakeRunner) Run(_ context.Context, c Cmd) Result {
@@ -36,6 +42,9 @@ func (f *FakeRunner) Run(_ context.Context, c Cmd) Result {
 		r := &f.Rules[i]
 		if !r.Match.MatchString(s) {
 			continue
+		}
+		if r.Fn != nil {
+			return r.Fn()
 		}
 		k := r.used
 		if k >= len(r.Answers) {

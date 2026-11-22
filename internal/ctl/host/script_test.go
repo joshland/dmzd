@@ -124,3 +124,86 @@ func TestRollbackScript_RCLI52_WholeScriptRunsEveryStageInOrder(t *testing.T) {
 		})
 	}
 }
+
+// R-CLI-52 F2 (local KVM test 2026-11-22): a rolled-back takeover left net.ipv4.ip_forward=1 with no firewall, IPv6 off on every interface (lo lost ::1),
+// dmz-nic-tune.service enabled and chronyd running beside the restored timesyncd. restoreHost, run with shims: each key of dmzd's sysctl file gets its value
+// from before, dmzd's files go, a file that was there before stays, chronyd is disabled when it was off before.
+func TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	for _, tc := range []struct {
+		name        string
+		hadModules  bool   // modules-load.d/dmz.conf existed before: it stays
+		chronyState string // chronyd in units.txt
+		wantChrony  bool   // chronyd disabled by the script
+	}{
+		{"a fresh box: everything of dmzd goes", false, "chronyd.service inactive disabled", true},
+		{"a file and chronyd of the admin stay", true, "chronyd.service active enabled", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin, state, etc := filepath.Join(dir, "bin"), filepath.Join(dir, "state"), filepath.Join(dir, "etc")
+			before := filepath.Join(state, "takeover-before")
+			for _, d := range []string{bin, before, filepath.Join(etc, "sysctl.d"), filepath.Join(etc, "modules-load.d"), filepath.Join(etc, "systemd/system")} {
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			logf := filepath.Join(dir, "calls.log")
+			for _, cmd := range []string{"systemctl", "sysctl", "logger"} {
+				if err := os.WriteFile(filepath.Join(bin, cmd), []byte("#!/bin/sh\necho \""+cmd+" $*\" >> "+logf+"\nexit 0\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			had := ""
+			if tc.hadModules {
+				had = "/etc/modules-load.d/dmz.conf\n"
+			}
+			for f, c := range map[string]string{
+				filepath.Join(before, "sysctl.txt"):                       "net.ipv4.ip_forward = 0\nnet.ipv6.conf.all.disable_ipv6 = 0\nnet.ipv6.conf.lo.disable_ipv6 = 0\nnet.core.rmem_max = 212992\n",
+				filepath.Join(before, "host-files.txt"):                   had,
+				filepath.Join(before, "units.txt"):                        "nftables.service inactive disabled\n" + tc.chronyState + "\n",
+				filepath.Join(etc, "sysctl.d/90-dmz.conf"):                "# dmzd\nnet.ipv4.ip_forward = 1\nnet.ipv6.conf.all.disable_ipv6=1\n  net.ipv6.conf.lo.disable_ipv6 = 1\nnet.ipv4.conf.wan0.rp_filter = 1\n",
+				filepath.Join(etc, "modules-load.d/dmz.conf"):             "nf_conntrack\n",
+				filepath.Join(etc, "systemd/system/dmz-nic-tune.service"): "[Service]\n",
+			} {
+				if err := os.WriteFile(f, []byte(c), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			text := strings.ReplaceAll(restoreHost, "/var/lib/dmz/", state+"/")
+			text = strings.ReplaceAll(text, "/etc/", etc+"/")
+			// the file list in host-files.txt names the real paths; the script compares them to the rewritten ones
+			if tc.hadModules {
+				_ = os.WriteFile(filepath.Join(before, "host-files.txt"), []byte(filepath.Join(etc, "modules-load.d/dmz.conf")+"\n"), 0o644)
+			}
+			cmd := exec.Command(sh, "-c", text)
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("script: %v\n%s", err, out)
+			}
+			b, _ := os.ReadFile(logf)
+			calls := string(b)
+			for _, w := range []string{"sysctl -q -w net.ipv4.ip_forward=0", "sysctl -q -w net.ipv6.conf.all.disable_ipv6=0", "sysctl -q -w net.ipv6.conf.lo.disable_ipv6=0",
+				"systemctl disable dmz-nic-tune.service"} {
+				if !strings.Contains(calls, w) {
+					t.Errorf("missing %q:\n%s", w, calls)
+				}
+			}
+			if strings.Contains(calls, "rp_filter") {
+				t.Errorf("a key with no recorded value (a dmzd link name) is left alone:\n%s", calls)
+			}
+			if got := strings.Contains(calls, "systemctl disable --now chronyd.service"); got != tc.wantChrony {
+				t.Errorf("chronyd disabled %v, want %v:\n%s", got, tc.wantChrony, calls)
+			}
+			for f, keep := range map[string]bool{"sysctl.d/90-dmz.conf": false, "systemd/system/dmz-nic-tune.service": false, "modules-load.d/dmz.conf": tc.hadModules} {
+				_, err := os.Stat(filepath.Join(etc, f))
+				if (err == nil) != keep {
+					t.Errorf("%s present %v, want %v", f, err == nil, keep)
+				}
+			}
+		})
+	}
+}

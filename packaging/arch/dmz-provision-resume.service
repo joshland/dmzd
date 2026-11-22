@@ -1,0 +1,14 @@
+[Unit]
+Description=dmzd provisioning mode after a reboot (webbs, its firewall opening, the expiry timers)
+Documentation=https://git.ashbyte.com/Firewallers/dmzd
+# R-CLI-73: enabled by `dmzctl provision start`, disabled when provisioning ends; the timers it re-arms are transient and die with a reboot
+ConditionPathExists=/var/lib/dmz/provision.json
+Wants=network-online.target
+After=network-online.target nftables.service systemd-networkd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dmzctl provision reinsert
+
+[Install]
+WantedBy=multi-user.target

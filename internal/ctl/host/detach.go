@@ -48,6 +48,7 @@ type Status struct {
 var (
 	waitMax   = 15 * time.Minute
 	pollEvery = time.Second
+	tailWait  = 2 * time.Minute // after the final state, how long the unit may still run (provisioning) before its log is printed
 	selfPath  = func() string {
 		if p, err := os.Executable(); err == nil {
 			return p
@@ -179,6 +180,11 @@ func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) in
 	for {
 		cur, err := readStatus(c)
 		if err == nil && cur.State != StRunning {
+			// R-CLI-71: the confirm writes "confirmed" before the auto-confirm prints its last lines and starts provisioning (local KVM test
+			// 2026-11-22: the console never saw the webbs URL); the log is complete only when the unit has ended
+			for end := time.Now().Add(tailWait); time.Now().Before(end) && unit(c, "is-active", RunUnit+".service") == "active"; {
+				time.Sleep(pollEvery)
+			}
 			return finish(c, cur)
 		}
 		if err == nil && unit(c, "is-active", RunUnit+".service") != "active" {

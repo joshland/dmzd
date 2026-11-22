@@ -401,3 +401,29 @@ func TestSuppress_RCLI68_ResolvedSocketsComeBeforeTheService(t *testing.T) {
 		}
 	}
 }
+
+// R-CLI-68: systemd-time-wait-sync waits for systemd-timesyncd's signal that the clock is synchronised. Once the takeover replaces timesyncd with chrony that
+// signal never comes, the boot never reaches time-sync.target and what is ordered after it (sshd on the Arch cloud image) never starts after a reboot (local
+// KVM test 2026-11-22: the box came back without ssh). It is suppressed together with timesyncd, and only when the time service is on.
+func TestSuppress_RCLI68_TimeWaitSyncGoesWithTimesyncd(t *testing.T) {
+	const tws = "systemd-time-wait-sync.service"
+	b, err := os.ReadFile("../../../examples/standalone/gateway.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := modelOf(t, string(b))
+	if on.Time == nil {
+		t.Fatal("examples/standalone/gateway.yml should have the time service on")
+	}
+	e := adopted(t)
+	activeUnits(e, "systemd-timesyncd.service", tws)
+	got := planned(t, e, on, Competitors)
+	if !contains(got, tws) || !contains(got, "systemd-timesyncd.service") {
+		t.Errorf("time on: %s and systemd-timesyncd.service must both be suppressed: %v", tws, got)
+	}
+	off := *on
+	off.Time = nil
+	if got := planned(t, e, &off, Competitors); contains(got, tws) {
+		t.Errorf("time off: %s must stay: %v", tws, got)
+	}
+}

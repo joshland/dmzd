@@ -53,6 +53,8 @@ var Competitors = []Competitor{
 	{"isc-dhcp-server.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp"},
 	{"dnsmasq.service", "it would serve DHCP on udp 67 (dhcp is on)", "dhcp"},
 	{"systemd-timesyncd.service", "a second NTP client next to chrony (the time service is on)", "time"},
+	// it waits for timesyncd's "synchronised" signal; with timesyncd gone that never comes and the boot never reaches time-sync.target (sshd waits)
+	{"systemd-time-wait-sync.service", "it waits for systemd-timesyncd, which chrony replaces: the boot would never reach time-sync.target (the time service is on)", "time"},
 	{"ntpd.service", "a second NTP daemon next to chrony (the time service is on)", "time"},
 	{"ntp.service", "a second NTP daemon next to chrony (the time service is on)", "time"},
 	{"openntpd.service", "a second NTP daemon next to chrony (the time service is on)", "time"},

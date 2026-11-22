@@ -4,9 +4,11 @@ package host
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,9 +29,9 @@ func detachEnv(t *testing.T) *env {
 	e.run.On(`^systemctl is-active dmz-takeover-run.service`, apply.Result{Stdout: "inactive\n", Code: 3}, apply.Result{Stdout: "active\n"})
 	old := pollEvery
 	pollEvery = time.Millisecond
-	oldMax := waitMax
-	waitMax = 3 * time.Second
-	t.Cleanup(func() { pollEvery, waitMax = old, oldMax })
+	oldMax, oldTail := waitMax, tailWait
+	waitMax, tailWait = 3*time.Second, 20*time.Millisecond
+	t.Cleanup(func() { pollEvery, waitMax, tailWait = old, oldMax, oldTail })
 	return e
 }
 
@@ -204,5 +206,47 @@ func TestTakeover_RCLI54_InternalFlagIsHidden(t *testing.T) {
 	e.ctl("takeover", "--help")
 	if strings.Contains(e.out.String()+e.err.String(), "internal-run") {
 		t.Errorf("--internal-run must not show in the help:\n%s%s", e.out, e.err)
+	}
+}
+
+// R-CLI-71: the status turns confirmed while the unit still prints the end of the auto-confirm and starts provisioning (local KVM test 2026-11-22: the
+// console lacked "Verified and confirmed" and the webbs URL). The foreground waits for the unit to end, then prints the whole log.
+func TestTakeover_RCLI71_ForegroundPrintsTheLogAfterTheUnitEnds(t *testing.T) {
+	e := detachEnv(t)
+	tailWait = 3 * time.Second
+	var ended atomic.Bool
+	looked := false // the first look (is one already running?) says no
+	e.run.OnFunc(`^systemctl is-active dmz-takeover-run.service`, func() apply.Result {
+		if !looked || ended.Load() {
+			looked = true
+			return apply.Result{Stdout: "inactive\n", Code: 3}
+		}
+		return apply.Result{Stdout: "active\n"}
+	})
+	playUnit(e, StConfirmed, "Masked the suppressed services\n")
+	go func() {
+		p := filepath.Join(e.root, StatusFile)
+		for i := 0; i < 5000; i++ {
+			if b, err := os.ReadFile(p); err == nil {
+				var s Status
+				if json.Unmarshal(b, &s) == nil && s.State == StConfirmed {
+					time.Sleep(50 * time.Millisecond)
+					f, _ := os.OpenFile(s.Log, os.O_APPEND|os.O_WRONLY, 0o644)
+					fmt.Fprint(f, "Verified and confirmed\nprovisioning mode is on\n")
+					f.Close()
+					ended.Store(true)
+					return
+				}
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	if rc := e.ctl("takeover", "--window", "5"); rc != 0 {
+		t.Fatalf("rc %d\nerr:%s", rc, e.err)
+	}
+	for _, w := range []string{"Masked the suppressed services", "Verified and confirmed", "provisioning mode is on"} {
+		if !strings.Contains(e.out.String(), w) {
+			t.Errorf("stdout lacks %q:\n%s", w, e.out)
+		}
 	}
 }

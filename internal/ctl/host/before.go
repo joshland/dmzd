@@ -27,10 +27,17 @@ const (
 	beforeDropins = "nftables-dropins.txt"
 	beforeConf    = "nftables.conf"
 	beforeNoConf  = "nftables.conf.absent"
+	beforeSysctl  = "sysctl.txt"     // `sysctl -a` before the takeover: the rollback puts back each key dmzd's sysctl file set
+	beforeFiles   = "host-files.txt" // which of hostFiles existed before: the others are dmzd's and go with the rollback
 )
 
+// hostFiles are the files the apply installs outside the network and firewall that change the host at boot (local KVM test 2026-11-22: after a rollback
+// the box kept net.ipv4.ip_forward=1 with no firewall, IPv6 off on every interface, and dmz-nic-tune.service enabled).
+var hostFiles = []string{"/etc/sysctl.d/90-dmz.conf", "/etc/modules-load.d/dmz.conf", "/etc/systemd/system/dmz-nic-tune.service"}
+
 // beforeUnitList are the units whose state is recorded: the firewall loaders and ssh.
-var beforeUnitList = []string{"nftables.service", "sshd.service", "sshd.socket", "iptables.service", "ip6tables.service", "firewalld.service", "ufw.service"}
+var beforeUnitList = []string{"nftables.service", "sshd.service", "sshd.socket", "iptables.service", "ip6tables.service", "firewalld.service", "ufw.service",
+	"chronyd.service", "dmz-nic-tune.service"}
 
 // saveBefore records what the takeover is about to change on the firewall and at boot. It returns an error only when the directory cannot be written.
 func saveBefore(c *cli.Ctx) error {
@@ -48,6 +55,18 @@ func saveBefore(c *cli.Ctx) error {
 			return err
 		}
 	} else if err := put(beforeNoConf, "nftables.conf did not exist before the takeover\n"); err != nil {
+		return err
+	}
+	if err := put(beforeSysctl, c.ExecRaw(15*time.Second, applyCmd("sysctl", "-a")).Stdout); err != nil {
+		return err
+	}
+	var had []string
+	for _, f := range hostFiles {
+		if _, err := os.Lstat(c.RP(f)); err == nil {
+			had = append(had, f)
+		}
+	}
+	if err := put(beforeFiles, strings.Join(had, "\n")+"\n"); err != nil {
 		return err
 	}
 	var units strings.Builder
@@ -98,6 +117,30 @@ if [ -d "$B" ]; then
     fi
   fi
   logger -t dmzctl "host takeover: the firewall and nftables.service are back as they were before the takeover"
+fi
+`
+
+// restoreHost is the part of the rollback script that undoes the host settings of the apply, before the network manager returns: each kernel key of
+// dmzd's sysctl file gets its value from before the takeover (forwarding off again, IPv6 on again), and dmzd's sysctl, module and NIC-tuning files go
+// unless they existed before; chronyd is stopped and disabled when it was neither active nor enabled before. No saved directory, no change.
+const restoreHost = `B=/var/lib/dmz/takeover-before
+if [ -f "$B/sysctl.txt" ]; then
+  if [ -f /etc/sysctl.d/90-dmz.conf ] && ! grep -qxF /etc/sysctl.d/90-dmz.conf "$B/host-files.txt" 2>/dev/null; then
+    sed -n 's/^[[:space:]]*\([A-Za-z0-9_.-]*\)[[:space:]]*=.*/\1/p' /etc/sysctl.d/90-dmz.conf | while read -r K; do
+      V=$(grep -m1 "^$K = " "$B/sysctl.txt" | sed 's/^[^=]*= //')
+      [ -n "$V" ] && sysctl -q -w "$K=$V" 2>/dev/null
+    done
+  fi
+  if ! grep -qxF /etc/systemd/system/dmz-nic-tune.service "$B/host-files.txt" 2>/dev/null; then
+    systemctl disable dmz-nic-tune.service 2>/dev/null
+  fi
+  for F in /etc/sysctl.d/90-dmz.conf /etc/modules-load.d/dmz.conf /etc/systemd/system/dmz-nic-tune.service; do
+    grep -qxF "$F" "$B/host-files.txt" 2>/dev/null || rm -f "$F"
+  done
+  if grep -qx 'chronyd.service inactive disabled' "$B/units.txt" 2>/dev/null; then
+    systemctl disable --now chronyd.service 2>/dev/null
+  fi
+  logger -t dmzctl "host takeover: the kernel settings and boot files of the apply are back as they were before the takeover"
 fi
 `
 
