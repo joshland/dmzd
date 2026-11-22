@@ -35,6 +35,9 @@ V10 a VIP pair (docs/HA-SETUP.md): an ISP guest (NAT to the internet, gateway 20
 V11 the class of the rig 1b run 760 loss: a suppressed unit (timesyncd) whose next start never finishes; the failure path suppresses it and the
    rollback starts it again. The rollback must still put the address and the default gateway back (they come first, and the restored units start
    without blocking) and run to its end. Own LAN hub (runs beside V9, V10).
+V12 a connection that was open before the takeover (a CI runner's, a log shipper's, an ssh session): one TCP connection from the guest to the host
+   sends a line every 2 s across the takeover; it must keep working (report-47: with nf_conntrack_tcp_loose = 0 and `ct state invalid drop`, a flow
+   conntrack never saw begin was dropped for good).
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -613,19 +616,39 @@ def v11():
         "the rollback script ran to its end: " + " / ".join(j.strip().splitlines()))
 
 
+def v12():
+    boot("v12", idx=7, lans=(12370,))
+    sh("v12", "printf '[Match]\\nMACAddress=52:54:00:aa:00:07\\n\\n[Network]\\nAddress=10.0.2.15/24\\nGateway=10.0.2.2\\nDNS=10.0.2.3\\n' "
+              "> /etc/systemd/network/20-wan.network; networkctl reload; sleep 3")
+    keep = ("import socket,time\ns=socket.create_connection(('10.0.2.2',8799)); f=s.makefile('rwb'); n=0\n"
+            "while True:\n    n+=1; f.write(b'ping %d\\n' % n); f.flush(); f.readline(); print(int(time.time()), n, flush=True); time.sleep(2)\n")
+    sh("v12", "cat > /root/keep.py <<'X'\n" + keep + "X\n(nohup python3 /root/keep.py > /root/keep.log 2>&1 &)")
+    time.sleep(6)
+    rc, out = takeover("v12")
+    time.sleep(20)
+    _, st = sh("v12", "dmzctl host status | sed -n 's/^state *//p'")
+    _, last = sh("v12", "tail -1 /root/keep.log | cut -d' ' -f1")
+    _, now = sh("v12", "date +%s")
+    _, n = sh("v12", "wc -l < /root/keep.log")
+    age = int(now.strip() or 0) - int(last.strip() or 0)
+    rec("V12.confirmed", st.strip() == "confirmed", f"state={st.strip()!r}")
+    rec("V12.long-lived", last.strip() != "" and age < 10, f"the connection opened before the takeover still answers ({n.strip()} replies, the last {age} s ago)")
+
+
 def main(argv):
     keep = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
     http = subprocess.Popen([sys.executable, "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", os.path.join(vm.HERE, "seed")],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    echo = subprocess.Popen([sys.executable, os.path.join(HERE, "echo_server.py"), os.path.join(vm.HERE, "echo.log")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     build()
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:
@@ -633,6 +656,7 @@ def main(argv):
                     vm.stop(n.lower())
     finally:
         http.terminate()
+        echo.terminate()
     failed = [t for t, ok in results if not ok]
     print(f"\n{len(results) - len(failed)} passed, {len(failed)} failed" + (": " + ", ".join(failed) if failed else ""))
     return 1 if failed else 0

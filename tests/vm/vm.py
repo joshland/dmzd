@@ -27,7 +27,7 @@ def p(name, ext):
     return os.path.join(HERE, f"{name}.{ext}")
 
 
-def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans=(12345,), wan=True):
+def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans=(12345,), wan=True, host_mtu=0):
     img = p(name, "qcow2")
     if fresh and os.path.exists(img):
         os.remove(img)
@@ -41,7 +41,7 @@ def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans
     cmd = [Q + "/usr/bin/qemu-system-x86_64", "-L", Q + "/usr/share/qemu", "-enable-kvm", "-cpu", "host", "-m", mem, "-smp", "2",
            "-name", name, "-daemonize", "-pidfile", p(name, "pid"), "-display", "none",
            "-drive", f"file={img},if=virtio,format=qcow2",
-           *nics(idx, hostfwd, lans, wan),
+           *nics(idx, hostfwd, lans, wan, host_mtu),
            "-chardev", f"socket,path={p(name, 'qga')},server=on,wait=off,id=qga0", "-device", "virtio-serial",
            "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
            "-qmp", f"unix:{p(name, 'qmp')},server=on,wait=off",
@@ -51,13 +51,14 @@ def start(name, base, fresh, http_port=8765, mem="2048", idx=1, hostfwd=(), lans
     print(f"{name}: started (console {p(name, 'console')})")
 
 
-def nics(idx, hostfwd, lans, wan):
+def nics(idx, hostfwd, lans, wan, host_mtu=0):
     """NIC 1: the WAN, qemu user networking (hostfwd: "tcp:127.0.0.1:HOSTPORT-:GUESTPORT" entries), or with wan=False a hub like the others; then one
     NIC per LAN hub (a multicast socket per port: guests with the same port share a segment). MACs: 52:54:00:aa:00:IDX for the first NIC, then bb, cc..."""
     out = []
     if wan:
         fwd = "".join(",hostfwd=" + h for h in hostfwd)
-        out += ["-netdev", "user,id=wan,net=10.0.2.0/24" + fwd, "-device", "virtio-net-pci,netdev=wan,mac=52:54:00:aa:00:%02x" % idx]
+        mtu = f",host_mtu={host_mtu}" if host_mtu else ""  # the NIC's default MTU, as a hypervisor with jumbo frames hands it (the rig: 9100)
+        out += ["-netdev", "user,id=wan,net=10.0.2.0/24" + fwd, "-device", "virtio-net-pci,netdev=wan,mac=52:54:00:aa:00:%02x" % idx + mtu]
     for i, port in enumerate(lans):
         mac = "52:54:00:%s:00:%02x" % (["aa", "bb", "cc", "dd", "ee"][i + (1 if wan else 0)], idx)
         out += ["-netdev", f"socket,id=lan{i},mcast=230.0.0.1:{port},localaddr=127.0.0.1", "-device", f"virtio-net-pci,netdev=lan{i},mac={mac}"]

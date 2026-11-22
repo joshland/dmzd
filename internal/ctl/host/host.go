@@ -302,6 +302,7 @@ const rollbackScript = `#!/bin/sh
 # Written by dmzctl host takeover. Runs when the takeover was not confirmed in time or failed: back to the state before it.
 WAS_NETWORKD=%s
 nft delete table inet dmz 2>/dev/null
+nft delete table inet dmz-adopt 2>/dev/null
 rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link
 if [ "$WAS_NETWORKD" != 1 ]; then
   systemctl disable --now systemd-networkd.service systemd-networkd.socket 2>/dev/null
@@ -476,6 +477,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	if arm.Err != nil {
 		return c.Failf("cannot arm the dead-man timer, nothing was changed: %v", arm.Err), StFailed
 	}
+	adoptFlows(c)
 	failed, hint := "", ""
 	step := func(what string, argv ...string) bool {
 		if r := c.ExecRaw(60*time.Second, applyCmd(argv...)); r.Err != nil {
@@ -490,7 +492,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	ok := (len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
 		stepSuppress(c, path, a.List("keep"), &failed) && // R-CLI-68: before the apply, so dnsdist can bind
-		stepApply(c, path, a.Bool("rename"), &failed, &hint) &&
+		stepApply(c, path, a.Bool("rename"), &failed, &hint) && dropAdopt(c) &&
 		stepDNS(c, path, &failed) // R-CLI-67: dnsdist must hold port 53 now
 	if !ok {
 		// R-CLI-52 F2: a failed step rolls back at once, cancels the timer (or a retry is refused as "already waiting" and the timer would

@@ -49,3 +49,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-44](report-44.md) | A rolled-back takeover leaves a static IPv4 WAN without address and default gateway when the NIC also has a SLAAC address (rig 1b losses) | fixed in 1.40.80 (local KVM proof; rig proof pending) |
 | [report-45](report-45.md) | The rollback script can stall in the service restore before it puts the addresses and routes back (rig 1b run 760) | fixed in 1.40.81 (local KVM proof; rig proof pending) |
 | [report-46](report-46.md) | The first apply with DNS and lease names fails through the daemon (port 53 freed too late; check mode refuses a unit the apply installs) | fixed in 1.40.81 (local KVM proof; rig proof pending) |
+| [report-47](report-47.md) | Connections open before the takeover are dropped for good (no mid-stream pickup on a box that had no firewall; rig 1b runs 760, 763) | fixed in 1.40.82 (local KVM proof; rig proof pending) |

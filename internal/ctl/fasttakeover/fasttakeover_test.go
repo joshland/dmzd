@@ -96,8 +96,9 @@ type env struct {
 
 func newEnv(t *testing.T, nics, routes string) *env {
 	t.Helper()
-	old := host.VerifyWait.Sleep
-	host.VerifyWait.Sleep = func(time.Duration) {}
+	old, oldAdopt := host.VerifyWait.Sleep, host.AdoptWait
+	host.VerifyWait.Sleep, host.AdoptWait = func(time.Duration) {}, 0
+	t.Cleanup(func() { host.AdoptWait = oldAdopt })
 	t.Cleanup(func() { host.VerifyWait.Sleep = old })
 	root := t.TempDir()
 	e := &env{t: t, root: root, out: &bytes.Buffer{}, err: &bytes.Buffer{}, run: &rig{FakeRunner: &apply.FakeRunner{}, before: nics, after: nicsAfter},
