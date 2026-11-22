@@ -37,7 +37,7 @@ It asks for the management NIC (every NIC but the WAN, with its MAC) and the man
 as flags: `sudo dmzctl takeover --lan enp2s0 --address 192.168.10.1/24`. `--dry-run` prints the configuration and changes nothing.
 
 What it does, in one go: runs the checks of `host check` (a FIX row stops it before anything changes); writes a minimal `/etc/dmz/gateway.yml` (the WAN as it
-is now, the management address on `lan0`, ssh and the API open from that LAN, **no DHCP or DNS yet**, so an old firewall can keep serving the LAN); stops what
+is now, with the DNS servers the box uses now, the management address on `lan0`, ssh and the API open from that LAN, **no DHCP or DNS yet**, so an old firewall can keep serving the LAN); stops what
 competes (NetworkManager, systemd-resolved, other DNS/DHCP/firewall services; `--keep UNIT` exempts one); renames the NICs (`wan0`, `lan0`) under a
 10-minute dead-man timer; then checks the box for up to 90 s (addresses, default route, gateway, sshd) and **confirms by itself**. A failed check rolls back to the
 old network at once and names the check. After the confirm it starts `dmzd` and provisioning mode.
@@ -52,7 +52,7 @@ Cautious: `--no-auto-confirm` leaves the confirm to you (`sudo dmzctl host confi
     sudo dmzctl provision status
 
 It prints the webbs URL (`https://<management address>:8444`), the webbs login and pairing codes, the ssh host key fingerprints and the installer account's
-state. The console login message shows the URL and codes too. Provisioning lasts 24 h (`sudo dmzctl provision start --address IP --for 48h` extends it).
+state. The console login message shows the URL and codes too. Provisioning lasts 24 h (`sudo dmzctl provision start --address IP --for 48h` extends it) and survives a reboot (webbs, its opening and the expiry come back).
 Only the management network reaches port 8444; nothing opens it on the WAN. The `installer` account (password `dmzd`, console only) exists while provisioning is on.
 
 ## 5. Configure in the browser

@@ -105,13 +105,15 @@ func MinimalYAML(p Params) string {
 		if n.Gateway.IsValid() {
 			fmt.Fprintf(&b, "  gateway: %s\n", n.Gateway)
 		}
-		if len(n.DNS) > 0 {
-			var s []string
-			for _, ip := range n.DNS {
-				s = append(s, ip.String())
-			}
-			fmt.Fprintf(&b, "  dns: [%s]\n", strings.Join(s, ", "))
+	}
+	// the box's DNS servers now, for a DHCP WAN too: with dns off the apply writes /etc/resolv.conf from wan.dns (R-APPLY-40) and the WAN's networkd
+	// file never takes DNS from a lease (UseDNS=no), so without them the box resolves only through resolved's public fallback (local KVM test 2026-11-22)
+	if len(n.DNS) > 0 {
+		var s []string
+		for _, ip := range n.DNS {
+			s = append(s, ip.String())
 		}
+		fmt.Fprintf(&b, "  dns: [%s]\n", strings.Join(s, ", "))
 	}
 	// an old firewall may still serve the LAN: no DHCP, no DNS (R-CLI-70)
 	fmt.Fprintf(&b, "lan:\n  match: {mac: \"%s\"}\n  name: lan0\n  address: %s\n  dhcp: {enabled: false}\n  dns: {enabled: false}\n", p.LAN.MAC, p.Address)

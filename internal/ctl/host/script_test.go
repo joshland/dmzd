@@ -164,7 +164,9 @@ func TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack(t *testing.T) 
 			for f, c := range map[string]string{
 				filepath.Join(before, "sysctl.txt"):                       "net.ipv4.ip_forward = 0\nnet.ipv6.conf.all.disable_ipv6 = 0\nnet.ipv6.conf.lo.disable_ipv6 = 0\nnet.core.rmem_max = 212992\n",
 				filepath.Join(before, "host-files.txt"):                   had,
-				filepath.Join(before, "units.txt"):                        "nftables.service inactive disabled\n" + tc.chronyState + "\n",
+				filepath.Join(before, "units.txt"):                        "nftables.service inactive disabled\n" + tc.chronyState + "\nsystemd-resolved.service active enabled\n",
+				filepath.Join(before, "resolv.link"):                      "../run/systemd/resolve/stub-resolv.conf\n",
+				filepath.Join(etc, "resolv.conf"):                         "# Managed by dmzd\nnameserver 10.0.2.3\n",
 				filepath.Join(etc, "sysctl.d/90-dmz.conf"):                "# dmzd\nnet.ipv4.ip_forward = 1\nnet.ipv6.conf.all.disable_ipv6=1\n  net.ipv6.conf.lo.disable_ipv6 = 1\nnet.ipv4.conf.wan0.rp_filter = 1\n",
 				filepath.Join(etc, "modules-load.d/dmz.conf"):             "nf_conntrack\n",
 				filepath.Join(etc, "systemd/system/dmz-nic-tune.service"): "[Service]\n",
@@ -191,6 +193,14 @@ func TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack(t *testing.T) 
 				if !strings.Contains(calls, w) {
 					t.Errorf("missing %q:\n%s", w, calls)
 				}
+			}
+			for _, w := range []string{"systemctl enable systemd-resolved.service", "systemctl start systemd-resolved.service"} {
+				if !strings.Contains(calls, w) {
+					t.Errorf("resolved is not put back (%q):\n%s", w, calls)
+				}
+			}
+			if l, err := os.Readlink(filepath.Join(etc, "resolv.conf")); err != nil || l != "../run/systemd/resolve/stub-resolv.conf" {
+				t.Errorf("/etc/resolv.conf is not the symlink of before: %q %v", l, err)
 			}
 			if strings.Contains(calls, "rp_filter") {
 				t.Errorf("a key with no recorded value (a dmzd link name) is left alone:\n%s", calls)

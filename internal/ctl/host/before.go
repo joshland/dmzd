@@ -29,6 +29,8 @@ const (
 	beforeNoConf  = "nftables.conf.absent"
 	beforeSysctl  = "sysctl.txt"     // `sysctl -a` before the takeover: the rollback puts back each key dmzd's sysctl file set
 	beforeFiles   = "host-files.txt" // which of hostFiles existed before: the others are dmzd's and go with the rollback
+	beforeResLink = "resolv.link"    // /etc/resolv.conf was a symlink to this target (the resolved stub, usually)
+	beforeResConf = "resolv.conf"    // or a regular file with this content
 )
 
 // hostFiles are the files the apply installs outside the network and firewall that change the host at boot (local KVM test 2026-11-22: after a rollback
@@ -37,7 +39,7 @@ var hostFiles = []string{"/etc/sysctl.d/90-dmz.conf", "/etc/modules-load.d/dmz.c
 
 // beforeUnitList are the units whose state is recorded: the firewall loaders and ssh.
 var beforeUnitList = []string{"nftables.service", "sshd.service", "sshd.socket", "iptables.service", "ip6tables.service", "firewalld.service", "ufw.service",
-	"chronyd.service", "dmz-nic-tune.service"}
+	"chronyd.service", "dmz-nic-tune.service", "systemd-resolved.service"}
 
 // saveBefore records what the takeover is about to change on the firewall and at boot. It returns an error only when the directory cannot be written.
 func saveBefore(c *cli.Ctx) error {
@@ -59,6 +61,16 @@ func saveBefore(c *cli.Ctx) error {
 	}
 	if err := put(beforeSysctl, c.ExecRaw(15*time.Second, applyCmd("sysctl", "-a")).Stdout); err != nil {
 		return err
+	}
+	// R-APPLY-40 replaces /etc/resolv.conf and disables systemd-resolved when the config names WAN DNS servers: the rollback puts both back
+	if t, err := os.Readlink(c.RP("/etc/resolv.conf")); err == nil {
+		if err := put(beforeResLink, t+"\n"); err != nil {
+			return err
+		}
+	} else if b, err := os.ReadFile(c.RP("/etc/resolv.conf")); err == nil {
+		if err := put(beforeResConf, string(b)); err != nil {
+			return err
+		}
 	}
 	var had []string
 	for _, f := range hostFiles {
@@ -122,7 +134,8 @@ fi
 
 // restoreHost is the part of the rollback script that undoes the host settings of the apply, before the network manager returns: each kernel key of
 // dmzd's sysctl file gets its value from before the takeover (forwarding off again, IPv6 on again), and dmzd's sysctl, module and NIC-tuning files go
-// unless they existed before; chronyd is stopped and disabled when it was neither active nor enabled before. No saved directory, no change.
+// unless they existed before; chronyd is stopped and disabled when it was neither active nor enabled before; /etc/resolv.conf (symlink or file) and
+// systemd-resolved's enabled and active state come back (R-APPLY-40 replaced and disabled them). No saved directory, no change.
 const restoreHost = `B=/var/lib/dmz/takeover-before
 if [ -f "$B/sysctl.txt" ]; then
   if [ -f /etc/sysctl.d/90-dmz.conf ] && ! grep -qxF /etc/sysctl.d/90-dmz.conf "$B/host-files.txt" 2>/dev/null; then
@@ -140,6 +153,16 @@ if [ -f "$B/sysctl.txt" ]; then
   if grep -qx 'chronyd.service inactive disabled' "$B/units.txt" 2>/dev/null; then
     systemctl disable --now chronyd.service 2>/dev/null
   fi
+  if [ -s "$B/resolv.link" ]; then
+    ln -sfn "$(cat "$B/resolv.link")" /etc/resolv.conf
+  elif [ -f "$B/resolv.conf" ]; then
+    cp "$B/resolv.conf" /etc/resolv.conf.dmz-new && mv -f /etc/resolv.conf.dmz-new /etc/resolv.conf
+  fi
+  while read -r U ACT EN; do
+    [ "$U" = systemd-resolved.service ] || continue
+    [ "$EN" = enabled ] && systemctl enable systemd-resolved.service 2>/dev/null
+    [ "$ACT" = active ] && systemctl start systemd-resolved.service 2>/dev/null
+  done < "$B/units.txt"
   logger -t dmzctl "host takeover: the kernel settings and boot files of the apply are back as they were before the takeover"
 fi
 `

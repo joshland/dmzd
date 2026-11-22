@@ -157,8 +157,8 @@ func TestFastTakeover_RCLI70_MinimalConfig(t *testing.T) {
 			[]string{"schema_version: 2", "hostname: fw", `match: {mac: "aa:bb:cc:00:00:01"}`, "name: wan0", "address: 203.0.113.2/29", "gateway: 203.0.113.1", "dns: [9.9.9.9]",
 				`match: {mac: "aa:bb:cc:00:00:02"}`, "name: lan0", "address: 192.168.10.1/24", "dhcp: {enabled: false}", "dns: {enabled: false}",
 				"wan_to_local: [icmp]", "lan_to_local: [ssh, icmp, api]"}, []string{"hold_ssh", "range:"}},
-		{"DHCP WAN stays DHCP", nicsDHCP, routeDHCP, "10.0.0.9 5555 192.0.2.77 22",
-			[]string{"address: dhcp", "name: lan0", "address: 192.168.10.1/24", "dhcp: {enabled: false}"}, []string{"gateway:", "hold_ssh"}},
+		{"DHCP WAN stays DHCP and keeps the DNS servers of now", nicsDHCP, routeDHCP, "10.0.0.9 5555 192.0.2.77 22",
+			[]string{"address: dhcp", "dns: [9.9.9.9]", "name: lan0", "address: 192.168.10.1/24", "dhcp: {enabled: false}"}, []string{"gateway:", "hold_ssh"}},
 		{"a session on the WAN keeps ssh open and held", nicsStatic, routeStatic, "10.0.0.9 5555 203.0.113.2 22",
 			[]string{"wan_to_local: [icmp, ssh]", "hold_ssh: all", "lan_to_local: [ssh, icmp, api]"}, nil},
 	} {
@@ -423,5 +423,21 @@ func TestFastTakeover_RCLI71_StartsAStoppedSshd(t *testing.T) {
 	}
 	if len(e.run.Ran("systemctl enable --now sshd.service")) == 0 {
 		t.Errorf("sshd was not started:\n%s", e.log())
+	}
+}
+
+// R-CLI-70 (local KVM test 2026-11-22): on a box with systemd-resolved, /etc/resolv.conf names only the stub 127.0.0.53. The minimal config of a static WAN
+// then had no dns, dmzd's WAN .network had no DNS= and resolved fell back to its built-in public servers: a split-horizon name (the rig's Forgejo) no
+// longer resolved after the takeover. The upstream servers are read from resolved's own list, /run/systemd/resolve/resolv.conf.
+func TestFastTakeover_RCLI70_StaticWANKeepsTheDNSBehindTheResolvedStub(t *testing.T) {
+	e := newEnv(t, nicsStatic, routeStatic)
+	_ = os.WriteFile(filepath.Join(e.root, "etc/resolv.conf"), []byte("# stub\nnameserver 127.0.0.53\noptions edns0 trust-ad\n"), 0o644)
+	_ = os.MkdirAll(filepath.Join(e.root, "run/systemd/resolve"), 0o755)
+	_ = os.WriteFile(filepath.Join(e.root, "run/systemd/resolve/resolv.conf"), []byte("nameserver 10.77.0.53\nnameserver 10.77.0.54\n"), 0o644)
+	if rc := e.ctl("--lan", "enp2s0", "--address", "192.168.10.1/24", "--dry-run"); rc != 0 {
+		t.Fatalf("rc %d: %s", rc, e.err)
+	}
+	if !strings.Contains(e.out.String(), "dns: [10.77.0.53, 10.77.0.54]") {
+		t.Errorf("the static WAN must keep resolved's upstream servers:\n%s", e.out)
 	}
 }

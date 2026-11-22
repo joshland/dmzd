@@ -217,6 +217,13 @@ func discover(c *cli.Ctx) (*Net, error) {
 	}
 	routes := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show", "default")).Stdout
 	resolv, _ := os.ReadFile(c.RP("/etc/resolv.conf"))
+	// R-CLI-70: behind systemd-resolved, /etc/resolv.conf names only the stub (127.0.0.53, skipped by ParseNet); resolved's upstream servers are in its
+	// own list. Without them a static WAN gets no DNS= and the box resolves through resolved's built-in public fallback (local KVM test 2026-11-22).
+	if n, _ := ParseNet("", "[]", "[]", string(resolv), ""); n == nil || len(n.DNS) == 0 {
+		if up, err := os.ReadFile(c.RP("/run/systemd/resolve/resolv.conf")); err == nil {
+			resolv = append(append(resolv, '\n'), up...)
+		}
+	}
 	host, _ := os.Hostname()
 	if h := strings.TrimSpace(c.ExecRaw(5*time.Second, applyCmd("hostname")).Stdout); h != "" {
 		host = h
