@@ -1,0 +1,33 @@
+# Rig 1b, hosta-2 only: a REAL `dmzctl host takeover` of the node with a competing dnsmasq on port 53, the rollback, a second takeover and the confirm
+# (tests/rig/takeover_flow.py, R-CLI-52, R-CLI-53, R-CLI-67, R-CLI-68). Manual dispatch only; its own concurrency group (rig-1b), so it never waits for rig 1 or rig-sa.
+# The takeover renumbers the node under its own runner: the config keeps ens18's address, and a systemd timer (rig-takeover-safety, 20 min) restores the node
+# whatever happens to the job. The node builds THIS commit's dmzctl and dmzd over the registry's packages (kept as *.pkg and put back at the end).
+# Do not run the rig suites on rig 1b afterwards without removing the registry packages (pacman -R dmzd dmzd-webbs).
+name: rig-1b-takeover
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: rig-1b
+  cancel-in-progress: false
+
+jobs:
+  takeover:
+    runs-on: rig1b-hosta
+    timeout-minutes: 45
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Install from the registry (units and dependencies)
+        run: cd src && python3 tests/rig/migrate_flow.py install
+      - name: Build this commit's dmzctl and dmzd over the packaged ones
+        run: cd src && python3 tests/rig/takeover_flow.py build
+      - name: The takeover scenario (T1.*)
+        env:
+          CI_URL: ${{ github.server_url }}
+        run: cd src && python3 -u tests/rig/takeover_flow.py run

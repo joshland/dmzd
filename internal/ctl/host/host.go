@@ -428,7 +428,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	live := liveRestore(c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout,
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout,
 		c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
-	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+restoreSuppressed+live+statusRolledBack), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(fmt.Sprintf(rollbackScript, was)+restoreSuppressed+statusRolledBack+live), 0o755); err != nil {
 		return c.Fail(err), StFailed
 	}
 	// the timer first: whatever happens next, the box comes back by itself

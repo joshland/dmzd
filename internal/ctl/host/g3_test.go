@@ -132,7 +132,7 @@ func TestRollbackScript_RCLI54_RewritesTheStatusFile(t *testing.T) {
 
 // R-CLI-54: the takeover's script carries the status part, and `host status` / confirm know the new states.
 // R-CLI-54: the takeover's script ends with the status rewrite.
-func TestTakeover_RCLI54_WrittenScriptEndsWithTheStatusRewrite(t *testing.T) {
+func TestTakeover_RCLI54_WrittenScriptRunsTheStatusRewriteBeforeItsFinalExit(t *testing.T) {
 	e := newEnv(t)
 	if rc := e.ctl("adopt", "--write"); rc != 0 {
 		t.Fatalf("adopt: %s", e.err)
@@ -142,8 +142,10 @@ func TestTakeover_RCLI54_WrittenScriptEndsWithTheStatusRewrite(t *testing.T) {
 		t.Fatalf("takeover: rc %d\n%s", rc, e.err)
 	}
 	b, err := os.ReadFile(filepath.Join(e.root, "usr/lib/dmz/takeover-rollback.sh"))
-	if err != nil || !strings.HasSuffix(string(b), statusRolledBack) {
-		t.Errorf("script does not end with the status rewrite: %v\n%s", err, b)
+	// the live-address part ends the script with `exit $RC`: anything after it is dead code (found 2026-11-21: the status rewrite was last, so it never ran)
+	i, j := strings.Index(string(b), statusRolledBack), strings.LastIndex(string(b), "exit $RC")
+	if err != nil || i < 0 || j < 0 || i > j {
+		t.Errorf("the status rewrite must come before the script's final exit: i=%d exit=%d err=%v\n%s", i, j, err, b)
 	}
 }
 

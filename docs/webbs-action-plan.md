@@ -34,14 +34,51 @@ a web form (R-WEB-16, Q-WEB-4: secrets are set with `dmzctl secret set`).
                                                           \-> (branch) Terraform plan
 ```
 
+Configuring a new device or device pair must happen in stages, even if we're importing.
+
+Regular people will not like the extreme difficulty of the current arrangement.  We can expect a new device, with uncertain webconfiguration. Someone has to install the machine, someone has to install dmzd.  That someone should also have the steps needed to run the setup.  The setup should work the same in cli or GUI.  The GUI will be web services. 
+
+Once we install dmzd, we should be able to setup web-bootstrapping mode.  We should have a login that can be expired later "installer"and it's default password should be 'dmzd'.  This will allow someone to configure interfaces, vlans, and other details through a python cli without supplying any root passwords.
+
+It should also be allowed to trigger webbs mode.  In webbs mode, the MOTD prompt should include the webbs code and the webbs pairing code.  These should be kept separate because they serve difference purposes.  The webbs setup should offer the web-UI, and we web-ui must be able to trigger the pairing, and accept a pairing password, and have a status that shows that we're paired with another use.
+
+When pairing, we should write to all consoles (wall or simiar) that pairing mode is enabled. Since this only happens with webbs, it will not interfeere.  Other platform require the web, I want to allow text-only admins to handle this from the cli if possible.
+
+Webbs should be able to run on the dmzd nodes, or on the admin workstation.  On the workstation, it creates a local socket and allows a full configuration workflow and validation to operate.  There would need to be some button we could click to connect to a dmdzd node which is unconfigured via ssh, and pull cpu, mem, storage, and nic device characteristics. 
+
+Our goal in handling the migration is to take it in pieces, there are two categories - thigns that work on dmzd and things that don't work on dmzd. From local, we need to connect to the unit(s) and prepare configuration, from remote, we need to have a plan for basic device cojnfgiuration (installer), and then optionally engage webbs mode.  Note: doctor should report on the installer user, and we should alert on that as wlel, if it is enavled this is a serious security bug.
+
+Admin starts device config -> we must have the details, either connecting remotely or local + ssh
+if we're connecting via SSH, the admin may need to start a companion process to assist with webbs 
+Once we ahve the device data, we should allow the admin to set interface characteristics and details
+- vlans, bonds, etc
+- ip addresses, dhcp ranges, hostname
+
+We should also allow them to leap immediately into *Sense migration.  We need a feature review [rejected/accepted]
+We need to ensure that we have proper configuration with locally or remotely generated gateway.yml.
+The webbs users will need to be able to set gateway.yml and store it locally or else transmit it to the devices
+webbs users will need to be abel to set secrets.
+When we're preparing to apply the configuration, we should allow a "validation" opertaion, where webbs will attempt to trigger a ping to the intended addresses from the device itself.  If the admin tells them to put 10.1.1.1 on the new dmzd device, this should produce an error, whci the admin can forcibly override.
+
+If the admin changes gateway.yml on a dmzd node, during or after webbs we need to know how to apply the changes. I tested a variety of things and I was unable to coerce changes from gateway.yml into action on the dmzd nodes.  
+
+Here is the old spec which describes our current use.
+
 **Step 1: Device.** The device style; the WAN, LAN and, for a pair, the HA link (a dedicated NIC, or a VLAN on the LAN NIC when the box has two NICs: Q-WEB-5);
 the NIC for each role chosen from this machine's real interfaces (R-WEB-30); addresses, shared (VIP) addresses per LAN zone, hostnames and node names; the pair
 is found and paired here (R-WEB-21 to R-WEB-29, Q-WEB-1). Out: a validated device description. Nothing is written to `/etc` yet.
+
+- the administrator should define interfaces here prior to import for lan and wan, for HA they must define the VLAN or interface for HA.
+- the admin should set hostnames prior to import.
+- the admin may set interfaces addresses here prior to import
+- if dmzd-webbs is run as sudo, the interfaces should offer 
 
 **Step 2: Import.** The admin loads the *Sense `config.xml` in the browser (it never leaves the machine: the converter runs as WebAssembly, R-WEB-16). The
 converter maps the *Sense configuration **onto the device of step 1**: it never overwrites step 1's choices without an explicit choice. The device names of
 the old box are mapped to role names (`lan0`, not `vtnet1`: Q-MIG-4, R-MIG-13) unless the admin names a NIC. Out: the converted configuration and the migration
 report (mapped, to review, not migrated).
+
+<Down>
 
 **Step 3: Walk the import.** The structured editors (R-WEB-36), one area at a time in a fixed order: interfaces and zones, DHCP (the range must not contain addresses
 that are static elsewhere, such as BGP neighbours and route next hops), DNS, firewall rules and port forwards, routes, routing (BGP) and VPN, then everything the
