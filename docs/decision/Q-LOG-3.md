@@ -44,5 +44,5 @@ never recorded, and the values of secret-named arguments are blanked. A journal 
 
 ## Actions
 
-- [ ] R-LOG-12 in docs/spec/logging.md, test first, built (with the commit)
-- [ ] FIELD-TEST.md and FIELD-RUNBOOK.md say to switch it on before the takeover
+- [x] R-LOG-12 in docs/spec/logging.md, test first, built (03e7d69, 1.40.74)
+- [x] FIELD-TEST.md says to switch it on before the takeover (03e7d69); FIELD-RUNBOOK.md (M0) still to write
