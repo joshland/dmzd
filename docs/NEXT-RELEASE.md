@@ -3,6 +3,17 @@
 Written 2026-11-16, after the release candidate `v1.37.7-rc1` (commit `0f5527b`, a draft on Forgejo). Everything that was open when the candidate was cut is listed here so the next cycle starts from one place. Work is started by the owner ("once I am ready, we will begin there"); nothing below is started.
 Status words: **build** (decided, to be built), **decide** (waits for the owner), **fix** (a defect, report in `bug_reports/`), **prove** (built, needs a rig run), **run** (a test not yet run), **housekeeping**.
 
+## 0. Frozen requests (bring-up freeze, owner 2026-11-21)
+
+Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to the bring-up and change path; each request is logged here with its date and source, and is looked at again when M3 is done. Bug fixes are not requests: they go to `bug_reports/`.
+
+| Date | From | Request | Note |
+|---|---|---|---|
+| 2026-11-21 | owner | An operations journal switched on by a flag (Q-LOG-3) | **Exception: built now**, for field debugging (R-LOG-12) |
+| 2026-11-21 | audit | webbs reduced to producing a validated `gateway.yml` that hands off to the golden path | M5 |
+| 2026-11-21 | audit | Terraform and MCP integration tests (phase T on a field-like box, `dmz-mcp` validate and plan against hostc) | M5; both labelled experimental until then |
+| 2026-11-21 | audit | Shared-WAN HA field pair (the lease area's planned items built or cut) | after M4 |
+
 ## 1. Where the candidate stands
 
 **Update 2026-11-17: master is 1.40.24 and the core rig campaign is done** (everything but torture and soak): runs 485, 486, 489, 491, 496, 507, 511, 513, 514 are green, F G (512, 517) have one failing check each that is not the product (doctor limiter, fixed; an HE pinhole ping, external). See [summaries/2026-11-17-0430.md](summaries/2026-11-17-0430.md). **Push budget: 21 of the fresh 40 used** (count in the memory note). Open: Q-HA-29, Q-PKG-6, the bird unit's sandbox and the gate (summary section 1), the webbs CI job not yet seen on the runner. The paragraphs below are the state at the 1.37.7 candidate.
