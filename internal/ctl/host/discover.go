@@ -5,6 +5,7 @@ package host
 import (
 	"encoding/json"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"net/netip"
 	"regexp"
 	"sort"
@@ -227,3 +228,9 @@ func cleanHostname(h string) string {
 	}
 	return out
 }
+
+// Discover is the network the box has now (the source of `host adopt` and of `dmzctl takeover`, R-CLI-70).
+func Discover(c *cli.Ctx) (*Net, error) { return discover(c) }
+
+// CleanHostname is the machine name as a valid gateway.yml hostname (R-CLI-70).
+func CleanHostname(h string) string { return cleanHostname(h) }

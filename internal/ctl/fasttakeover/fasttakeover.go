@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+// Package fasttakeover is `dmzctl takeover` (R-CLI-70 to R-CLI-72, Q-CLI-18): the first command on a base-installed box. It names the NICs, numbers the
+// management address, writes a minimal validated gateway.yml and runs the takeover with its auto-confirm; provisioning follows.
+package fasttakeover
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
+	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
+)
+
+func init() {
+	cli.Register(Spec())
+	host.AfterAutoConfirm = startProvisioning
+}
+
+// Test seams: the terminal test, the user id, and the provisioning start (`dmzctl provision start`, built apart).
+var (
+	isTerminal = func(r io.Reader) bool {
+		f, ok := r.(*os.File)
+		if !ok {
+			return false
+		}
+		st, err := f.Stat()
+		return err == nil && st.Mode()&fs.ModeCharDevice != 0
+	}
+	geteuid        = os.Geteuid
+	provisionStart = func(c *cli.Ctx, addr string) int {
+		return cli.Execute(c, cli.Root(c.Prog), []string{"provision", "start", "--address", addr})
+	}
+)
+
+// Spec is the `takeover` command.
+func Spec() *cli.Spec {
+	return &cli.Spec{
+		Name: "takeover", Help: "the first command on a new box: name the NICs, number the management address, take over, start provisioning",
+		Desc: "dmzctl takeover: from a base-installed Arch box to dmzd managing it, in one command (R-CLI-70 to R-CLI-72).\n\n" +
+			"It writes a minimal gateway.yml (the WAN as it is now, one management address on the LAN NIC, ssh and the API open from that LAN, no DHCP or DNS),\n" +
+			"takes the interfaces over under the dead-man timer, verifies the box and confirms by itself, starts dmzd and then provisioning.\n" +
+			"Run it at the console: every NIC is renamed and each link drops briefly.\n",
+		Flags: []*cli.Flag{
+			{Names: []string{"--lan"}, Dest: "lan", Kind: cli.String, Metavar: "NIC", Help: "the management NIC (name or MAC); prompted at a terminal when missing"},
+			{Names: []string{"--address"}, Dest: "address", Kind: cli.String, Metavar: "CIDR", Help: "the management address on that NIC, e.g. 192.168.10.1/24"},
+			{Names: []string{"--hostname"}, Dest: "hostname", Kind: cli.String, Metavar: "NAME", Help: "the hostname (default: the cleaned machine name)"},
+			{Names: []string{"--replace"}, Dest: "replace", Kind: cli.Bool, Help: "replace an existing gateway.yml (a restore point is taken first)"},
+			{Names: []string{"--dry-run"}, Dest: "dry-run", Kind: cli.Bool, Help: "print the configuration and change nothing"},
+			{Names: []string{"--no-auto-confirm"}, Dest: "no-auto-confirm", Kind: cli.Bool, Help: "leave the confirm to a second session (dmzctl host confirm)"},
+			{Names: []string{"--window"}, Dest: "window", Kind: cli.String, Default: "10", Metavar: "MIN", Help: "minutes before the box rolls back by itself (1 to 60)"},
+			{Names: []string{"--keep"}, Dest: "keep", Kind: cli.Append, Metavar: "UNIT", Help: "do not stop this unit (repeatable)"},
+		},
+		Run: run,
+	}
+}
+
+// Params are what the minimal configuration is made of.
+type Params struct {
+	Hostname string
+	Net      *host.Net
+	WAN, LAN host.NIC
+	Address  netip.Prefix
+}
+
+// pickWAN is the NIC of the default route (R-CLI-70); with no default route, the first NIC that has an address.
+func pickWAN(n *host.Net) (host.NIC, bool) {
+	for _, nic := range n.NICs {
+		if nic.Name == n.Default {
+			return nic, true
+		}
+	}
+	for _, nic := range n.NICs {
+		if nic.Addr.IsValid() {
+			return nic, true
+		}
+	}
+	return host.NIC{}, false
+}
+
+// MinimalYAML is the configuration of R-CLI-70.
+func MinimalYAML(p Params) string {
+	n, wan := p.Net, p.WAN
+	var b strings.Builder
+	b.WriteString("# Minimal configuration written by `dmzctl takeover` (R-CLI-70). The full configuration is made in webbs or with Terraform.\n")
+	b.WriteString("schema_version: 2\n")
+	fmt.Fprintf(&b, "hostname: %s\n", p.Hostname)
+	fmt.Fprintf(&b, "wan:\n  match: {mac: \"%s\"}\n  name: wan0\n  mode: gateway\n", wan.MAC)
+	switch {
+	case wan.Dynamic || n.DHCPDef || !wan.Addr.IsValid():
+		b.WriteString("  address: dhcp\n")
+	default:
+		fmt.Fprintf(&b, "  address: %s\n", wan.Addr)
+		if n.Gateway.IsValid() {
+			fmt.Fprintf(&b, "  gateway: %s\n", n.Gateway)
+		}
+		if len(n.DNS) > 0 {
+			var s []string
+			for _, ip := range n.DNS {
+				s = append(s, ip.String())
+			}
+			fmt.Fprintf(&b, "  dns: [%s]\n", strings.Join(s, ", "))
+		}
+	}
+	// an old firewall may still serve the LAN: no DHCP, no DNS (R-CLI-70)
+	fmt.Fprintf(&b, "lan:\n  match: {mac: \"%s\"}\n  name: lan0\n  address: %s\n  dhcp: {enabled: false}\n  dns: {enabled: false}\n", p.LAN.MAC, p.Address)
+	wanLocal, hold := "[icmp]", ""
+	if n.Mgmt != "" && n.Mgmt == wan.Name {
+		wanLocal, hold = "[icmp, ssh]", "  hold_ssh: all\n"
+	}
+	fmt.Fprintf(&b, "firewall:\n  lan_to_wan: allow\n  wan_to_local: %s\n  lan_to_local: [ssh, icmp, api]\n%s", wanLocal, hold)
+	return b.String()
+}
+
+func nicList(n *host.Net, wan host.NIC) (list []host.NIC, text string) {
+	var b strings.Builder
+	for _, nic := range n.NICs {
+		if nic.Name == wan.Name {
+			continue
+		}
+		list = append(list, nic)
+		fmt.Fprintf(&b, "  %s  %s\n", nic.Name, nic.MAC)
+	}
+	return list, b.String()
+}
+
+func findNIC(list []host.NIC, s string) (host.NIC, bool) {
+	for _, nic := range list {
+		if nic.Name == s || strings.EqualFold(nic.MAC, s) {
+			return nic, true
+		}
+	}
+	return host.NIC{}, false
+}
+
+// parseAddress validates the management address: an IPv4 host address in CIDR form that does not overlap the WAN network (R-CLI-70).
+func parseAddress(s string, wan host.NIC) (netip.Prefix, error) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(s))
+	if err != nil || !p.Addr().Is4() {
+		return p, fmt.Errorf("%q is not an IPv4 address in CIDR form (for example 192.168.10.1/24)", s)
+	}
+	if p.Bits() < 8 || p.Bits() > 30 {
+		return p, fmt.Errorf("%s: the prefix length must be 8 to 30", p)
+	}
+	if wan.Addr.IsValid() && wan.Addr.Masked().Overlaps(p.Masked()) {
+		return p, fmt.Errorf("%s overlaps the WAN network %s: choose another network for the management LAN", p, wan.Addr.Masked())
+	}
+	return p, nil
+}
+
+func journalOn(c *cli.Ctx, argv []string) { // R-CLI-71: the takeover switches the journal on for its own run
+	if c.Journal.Op() != "" {
+		return
+	}
+	env := c.Env
+	c.Journal = journal.Open(c.Root(), func(k string) string {
+		if k == "DMZ_JOURNAL" {
+			return "1"
+		}
+		return env(k)
+	}, c.Prog, argv, c.Now)
+	c.Runner = c.Journal.Wrap(c.Runner)
+}
+
+func run(c *cli.Ctx, a *cli.Args) int {
+	if c.Root() == "" && geteuid() != 0 {
+		return c.Failf("dmzctl takeover must run as root (sudo dmzctl takeover)")
+	}
+	window, err := strconv.Atoi(a.Str("window"))
+	if err != nil || window < 1 || window > 60 {
+		return c.Failf("--window must be 1 to 60 minutes")
+	}
+	path := c.ConfigPath(a)
+	_, statErr := os.Stat(path)
+	exists := statErr == nil
+	if exists && !a.Bool("replace") {
+		return c.Failf("%s exists: this command is for a box with no configuration yet. Use --replace to replace it (a restore point is taken first), or `dmzctl host takeover` to take over with it", path)
+	}
+	n, err := host.Discover(c)
+	if err != nil {
+		return c.Fail(err)
+	}
+	wan, ok := pickWAN(n)
+	if !ok {
+		return c.Failf("no ethernet interface was found")
+	}
+	lans, listing := nicList(n, wan)
+	if len(lans) == 0 {
+		return c.Failf("this box has one ethernet interface (%s): dmzd needs a second one for the management LAN", wan.Name)
+	}
+	in := bufio.NewReader(c.Stdin)
+	ask := func(q string) string {
+		fmt.Fprint(c.Stdout, q)
+		s, _ := in.ReadString('\n')
+		return strings.TrimSpace(s)
+	}
+	tty := isTerminal(c.Stdin)
+	lanArg, addrArg := a.Str("lan"), a.Str("address")
+	if (lanArg == "" || addrArg == "") && !tty {
+		return c.Failf("no terminal and no --lan/--address. The NICs other than the WAN (%s):\n%sRun:  dmzctl takeover --lan %s --address CIDR   (CIDR: the management address, for example 192.168.10.1/24)", wan.Name, listing, lans[0].Name)
+	}
+	if lanArg == "" {
+		c.Printf("The WAN is %s (%s). The NICs for the management LAN:\n%s", wan.Name, wan.MAC, listing)
+		lanArg = ask("Management NIC (name or MAC): ")
+	}
+	lan, ok := findNIC(lans, lanArg)
+	if !ok {
+		return c.Failf("%q is not a NIC that can be the management LAN. The choices:\n%s", lanArg, listing)
+	}
+	var addr netip.Prefix
+	for {
+		if addrArg == "" {
+			addrArg = ask("Management address on " + lan.Name + " (CIDR, for example 192.168.10.1/24): ")
+		}
+		addr, err = parseAddress(addrArg, wan)
+		if err == nil {
+			break
+		}
+		if !tty || a.Str("address") != "" {
+			return c.Fail(err)
+		}
+		fmt.Fprintf(c.Stderr, "%v\n", err)
+		addrArg = ""
+	}
+	host_ := a.Str("hostname")
+	if host_ == "" {
+		host_ = host.CleanHostname(n.Hostname)
+	} else if host_ != host.CleanHostname(host_) {
+		return c.Failf("--hostname %q: one lowercase label of letters, digits and hyphens", host_)
+	}
+	yml := MinimalYAML(Params{Hostname: host_, Net: n, WAN: wan, LAN: lan, Address: addr})
+	doc, err := config.Parse([]byte(yml))
+	if err == nil {
+		_, err = model.Resolve(doc)
+	}
+	if err != nil {
+		return c.Failf("the minimal configuration does not validate, nothing was changed: %v\n%s", err, yml)
+	}
+	if a.Bool("dry-run") {
+		c.Printf("%s", yml)
+		fmt.Fprintf(c.Stderr, "dry run: nothing was written or changed. Without --dry-run this is written to %s and `host takeover --rename-links` follows.\n", path)
+		return 0
+	}
+	journalOn(c, []string{"takeover"})
+	var old []byte
+	if exists {
+		old, _ = os.ReadFile(path)
+		restorepoint.Safe(c.Root(), "install", c.Now(), c.Stderr, restorepoint.Options{}) // R-CLI-55
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return c.Fail(err)
+	}
+	if err := os.WriteFile(path, []byte(yml), 0o640); err != nil {
+		return c.Fail(err)
+	}
+	c.Journal.Event("step", "takeover: wrote the minimal configuration "+path)
+	c.Printf("wrote %s (WAN %s, management %s on %s)\n", path, wan.Name, addr, lan.Name)
+
+	args := []string{"-c", path, "host", "takeover", "--rename-links", "--window", strconv.Itoa(window)}
+	for _, k := range a.List("keep") {
+		args = append(args, "--keep", k)
+	}
+	if !a.Bool("no-auto-confirm") {
+		args = append(args, "--auto-confirm")
+	}
+	root := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE"}}, Subs: []*cli.Spec{host.Spec()}}
+	if rc := cli.Execute(c, root, args); rc != 0 {
+		// nothing stays half done: the box was rolled back (or never changed), so the configuration goes too and a second run needs no --replace
+		if exists {
+			_ = os.WriteFile(path, old, 0o640)
+		} else {
+			_ = os.Remove(path)
+		}
+		fmt.Fprintln(c.Stderr, "the takeover did not complete; the configuration this command wrote was removed again. Fix the cause above and run `dmzctl takeover` again.")
+		return rc
+	}
+	if a.Bool("no-auto-confirm") {
+		c.Printf("\nThe takeover waits for you: open a second session on %s, then run  dmzctl host confirm  within %d minutes (it also starts dmzd).\n", addr.Addr(), window)
+	}
+	return 0
+}
+
+// startProvisioning starts provisioning after the auto-confirm. It runs in the detached unit (host.AfterAutoConfirm); a failure is a note, never an
+// error: the box is taken over and confirmed.
+func startProvisioning(c *cli.Ctx, m *model.Model) {
+	if len(m.Lans) == 0 || m.Lans[0].Addr == nil {
+		return
+	}
+	addr := m.Lans[0].Addr.Addr.String()
+	c.Journal.Event("step", "takeover: provision start --address "+addr)
+	if rc := provisionStart(c, addr); rc != 0 {
+		c.Printf("provisioning did not start: run dmzctl provision start --address %s\n", addr)
+	}
+}

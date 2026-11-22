@@ -61,6 +61,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 
 | Command | What it does |
 |---|---|
+| `takeover` | the first command on a new box (R-CLI-70 to R-CLI-72): `--lan NIC --address CIDR` (or prompted), writes a minimal `gateway.yml`, takes over, verifies and confirms by itself, starts dmzd and provisioning; `--dry-run`, `--replace`, `--no-auto-confirm`, `--window`, `--keep` |
 | `host check [--tf-ready]` | what stands in the way of dmzd; `--tf-ready` (experimental): is the box ready for Terraform |
 | `host adopt` | draft a `gateway.yml` from the running network |
 | `host takeover` / `status` / `confirm` / `rollback` | hand the interfaces to dmzd under a dead-man timer (a detached run), stopping the services that compete (DNS, DHCP, NTP, firewall, routing; `--keep UNIT`); read its state; keep it; undo it now |
