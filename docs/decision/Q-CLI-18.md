@@ -57,4 +57,4 @@ The bring-up freeze (CLAUDE.md) still holds for anything outside this decision.
 
 - [x] spec: R-CLI-70 to R-CLI-74 (cli.md), R-WEB-65 (webbs.md), R-SEC-46 (security.md), planned
 - [ ] build, test first; rig proof on rig 1b (audit section 9)
-- [ ] FIELD-RUNBOOK.md rewritten to the new order
+- [x] FIELD-RUNBOOK.md rewritten to the new order
