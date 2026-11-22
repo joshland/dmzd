@@ -13,6 +13,9 @@ Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to th
 | 2026-11-21 | audit | webbs reduced to producing a validated `gateway.yml` that hands off to the golden path | M5 |
 | 2026-11-21 | audit | Terraform and MCP integration tests (phase T on a field-like box, `dmz-mcp` validate and plan against hostc) | M5; both labelled experimental until then |
 | 2026-11-21 | audit | Shared-WAN HA field pair (the lease area's planned items built or cut) | after M4 |
+| 2026-11-21 | owner | Open other ports on the firewall's own LAN interface (a web page, SNMP, an exporter) and limit a service to some source networks | Q-FW-16 (open, not built): `firewall.local_ports`. Needs the ports and sources from the owner; after M3 |
+| 2026-11-21 | agent | `dmzctl setup` asks for or sets `firewall.hold_ssh: all` on a box managed over its WAN (the takeover now refuses such a box without it; `host adopt` already writes it) | after M3; until then the refusal message says what to add |
+| 2026-11-21 | owner | Routed-networks and network-change how-tos stay as written; a `dmzctl` command that adds an interface, zone or route (today they are `gateway.yml` edits) | after M3 |
 
 ## 1. Where the candidate stands
 
