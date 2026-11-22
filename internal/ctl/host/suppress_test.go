@@ -369,3 +369,35 @@ func TestCheck_RCLI68_RowsAreWarnNotFix(t *testing.T) {
 		t.Errorf("row %+v", r)
 	}
 }
+
+// R-CLI-68: systemd-resolved is socket-activated (its varlink and monitor sockets), and systemd-networkd, which the takeover starts, talks to it: stopping only the
+// service gets it started again at once and its stub takes port 53 back from dnsdist (rig run 729: the same pid still held 127.0.0.53 after the service was stopped).
+// The sockets are suppressed with it, and BEFORE it, so that nothing is left to start it again.
+func TestSuppress_RCLI68_ResolvedSocketsComeBeforeTheService(t *testing.T) {
+	idx := map[string]int{}
+	for i, c := range Competitors {
+		if _, ok := idx[c.Unit]; !ok {
+			idx[c.Unit] = i
+		}
+		if strings.HasPrefix(c.Unit, "systemd-resolved") && c.Feature != "dns" {
+			t.Errorf("%s must be suppressed with dns, not %q", c.Unit, c.Feature)
+		}
+	}
+	svc, ok := idx["systemd-resolved.service"]
+	if !ok {
+		t.Fatal("systemd-resolved.service is not in the table")
+	}
+	for _, s := range []string{"systemd-resolved-varlink.socket", "systemd-resolved-monitor.socket", "systemd-resolved.socket"} {
+		i, ok := idx[s]
+		if !ok {
+			t.Errorf("%s is not in the table: socket activation would restart systemd-resolved", s)
+			continue
+		}
+		if i > svc {
+			t.Errorf("%s (row %d) must come before systemd-resolved.service (row %d)", s, i, svc)
+		}
+		if ProtectedUnit(s) {
+			t.Errorf("%s must not be protected", s)
+		}
+	}
+}

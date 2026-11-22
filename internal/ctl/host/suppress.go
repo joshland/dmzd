@@ -35,6 +35,11 @@ var Competitors = []Competitor{
 	{"iptables.service", "it loads iptables rules next to dmzd's nftables", "firewall"},
 	{"ip6tables.service", "it loads ip6tables rules next to dmzd's nftables", "firewall"},
 	{"shorewall.service", "it manages the firewall rules", "firewall"},
+	// the sockets first: systemd-resolved is socket-activated, so a client (systemd-networkd) would start it again as soon as the service is stopped and its stub would
+	// take port 53 back from dnsdist (rig run 729). Each is stopped and disabled here, masked on confirm, started again by the rollback, like the service.
+	{"systemd-resolved-varlink.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns"},
+	{"systemd-resolved-monitor.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns"},
+	{"systemd-resolved.socket", "it starts systemd-resolved again when a client asks (dns is on)", "dns"},
 	{"systemd-resolved.service", "its stub holds port 53 and it owns /etc/resolv.conf (dns is on)", "dns"},
 	{"dnsmasq.service", "it would hold port 53 (dns is on)", "dns"},
 	{"unbound.service", "it would hold port 53 (dns is on)", "dns"},
