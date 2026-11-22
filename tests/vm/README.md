@@ -1,0 +1,26 @@
+# Local KVM test bed
+
+The takeover-first bring-up (Q-CLI-18, [docs/FIELD-RUNBOOK.md](../../docs/FIELD-RUNBOOK.md)) on throw-away Arch guests on this machine: no rig, no root,
+no ssh. It exists because a takeover changes the network of the box it runs on, and on a rig node a bad one loses the node until someone is at its
+console (report-42, rig 1b 2026-11-22). Here the guest is controlled through the qemu guest agent, which keeps working when the guest's network is
+gone, and every run starts from a fresh overlay.
+
+| File | What |
+|---|---|
+| `setup.sh` | once per machine: qemu unpacked from the Arch packages into `~/.local/qemu`, the Arch cloud image (SHA256 checked), and `base.qcow2` built from it with `dmzd-all` from the dmzd-testing registry (the runbook's step 1) |
+| `vm.py` | start, stop, run a command in a guest (`vm.py sh NAME 'SCRIPT'`), copy a file in |
+| `flow.py` | the scenarios V1 to V4 with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
+
+    tests/vm/setup.sh                 # about 5 minutes the first time
+    python3 tests/vm/flow.py          # V1 V2 V3 V4, about 15 minutes
+    python3 tests/vm/flow.py --keep V2   # one scenario; the guest stays up: python3 tests/vm/vm.py sh v2 'journalctl -b'
+
+The guest: 2 GB, 2 vCPUs, `eth0` is the WAN (qemu user networking, DHCP 10.0.2.15/24, gateway 10.0.2.2, which is also the host), `eth1` the management
+LAN (a socket hub with nothing else on it). The serial console is logged to `$DMZVM_DIR/<name>.console`. Images, sockets and logs live in `$DMZVM_DIR`
+(default `~/.local/dmzvm`), never in the repository. Needs an Arch host with `/dev/kvm` usable by the user, `curl`, `bsdtar`, Go and Python 3.
+
+What it does not cover: real NIC drivers and link carrier, a second machine on the LAN (webbs is fetched from inside the guest), the rig's runner and
+log shipper, HA. The rig and the field unit remain the proof of those; this bed is where a takeover change is tried first.
+
+Found here first (2026-11-22, all fixed in 1.40.78): the boot hang after timesyncd was replaced (systemd-time-wait-sync), a rolled-back box left
+forwarding with no firewall and without IPv6, provisioning lost after a reboot, and the console output cut before the confirm.
