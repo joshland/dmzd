@@ -25,3 +25,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-11-21-1500](2026-11-21-1500.md) | 1.40.69 (master, pushed) | none (unit tests only) |
 | [2026-11-21-2215](2026-11-21-2215.md) | 1.40.74 (master, pushed; audit, freeze, journal, runbook, CI green run 739) | none (unit tests only) |
 | [2026-11-22-0043](2026-11-22-0043.md) | 1.40.77 (master, pushed to 947587c) | none: run 752 lost at the first takeover; rig 1b nodes need consoles |
+| [2026-11-22-1746](2026-11-22-1746.md) | 1.40.79 (master, pushed to db183f8; CI run 753 green) | local KVM bed tests/vm: V1-V4 36/0, V5 11/0; no rig (rig 1b down) |
