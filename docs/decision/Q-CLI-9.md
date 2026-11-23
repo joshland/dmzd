@@ -25,8 +25,8 @@ Record them as deviations.
 
 Owner (2026-10-27), verbatim: "Log to deviations"
 
-Each is a row in docs/DEVIATIONS.md.
+Each is a row in docs/dev/DEVIATIONS.md.
 
 ## Actions
 
-- [x] docs/DEVIATIONS.md rows
+- [x] docs/dev/DEVIATIONS.md rows

@@ -10,7 +10,7 @@
 
 `internal/ctl/remotecmd` registers a stub command for each of `config`, `plan`, `confirm` and `rollback` (so that `--host` can parse them). `confirm` is also a core command
 (`internal/cli/core.go`, R-APPLY-53). In the real `dmzctl` binary, which links `remotecmd`, both exist and the stub answers:
-`dmzctl: confirm works through the API of a remote dmzd: use --host [user@]host (docs/REMOTE.md); on the box, run dmzctl apply`, exit 1.
+`dmzctl: confirm works through the API of a remote dmzd: use --host [user@]host (docs/admin/REMOTE.md); on the box, run dmzctl apply`, exit 1.
 
 ## Expected
 

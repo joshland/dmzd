@@ -1,0 +1,98 @@
+# dmzd documentation
+
+Four guides, each sorted by priority: read from the top, stop when you have what you need. Every document lives in exactly one of them.
+
+| Folder | For | Start with |
+|---|---|---|
+| [install/](#install-guides) | putting dmzd on a box or a pair | [FIELD-RUNBOOK.md](install/FIELD-RUNBOOK.md) |
+| [admin/](#admin-guides) | running a box: changes, monitoring, troubleshooting | [FIELD-OPERATIONS.md](admin/FIELD-OPERATIONS.md) |
+| [dev/](#development-guides) | changing dmzd itself | [../CLAUDE.md](../CLAUDE.md), then [spec/README.md](spec/README.md) |
+| [ci/](#ci-and-test-guides) | builds, releases, the test rigs | [ci/CI.md](ci/CI.md) |
+
+## Install guides
+
+| # | Document | What it is for |
+|---|---|---|
+| 1 | [install/FIELD-RUNBOOK.md](install/FIELD-RUNBOOK.md) | **The bring-up of one standalone box**, step by step (takeover first, provisioning, confirm) |
+| 2 | [install/QUICKSTART.md](install/QUICKSTART.md) | The short path for each shape: one firewall, a shared-WAN pair, a VIP pair |
+| 3 | [install/HA-SETUP.md](install/HA-SETUP.md) | Two nodes as a pair from the start: VIP or shared WAN, the checks, `ha.vip.zones` |
+| 4 | [install/HA-CONVERT.md](install/HA-CONVERT.md) | Turning a running standalone box into a pair |
+| 5 | [install/WEBBS-IMPORT.md](install/WEBBS-IMPORT.md) | Cutting over from OPNsense or pfSense (the browser import) |
+| 6 | [install/BOOTSTRAP.md](install/BOOTSTRAP.md) | `dmzctl bootstrap`: drafting the config from the box, `--join` for the second node |
+| 7 | [install/INSTALL.md](install/INSTALL.md) | Background: packages, what the install puts where |
+| 8 | [install/INSTALL-ARCH.md](install/INSTALL-ARCH.md) | Trusting the package signatures on Arch (`SigLevel = Required`) |
+| 9 | [install/ADMIN-SETUP.md](install/ADMIN-SETUP.md) | From a bare box to Terraform-ready |
+| 10 | [install/PRODUCTION-FIRST-PAIR.md](install/PRODUCTION-FIRST-PAIR.md) | The plan for the first production pair (shared-HA, internal BGP, relay, DNS) |
+
+## Admin guides
+
+| # | Document | What it is for |
+|---|---|---|
+| 1 | [admin/FIELD-OPERATIONS.md](admin/FIELD-OPERATIONS.md) | **Every everyday change, each one tested**: port forwards, SNAT, VIPs, growing a pair, BGP, DHCP relay, DNS names, MCP, cutover |
+| 2 | [admin/FIELD-TEST.md](admin/FIELD-TEST.md) | What to run on a new box, and what to capture when something goes wrong |
+| 3 | [admin/HOWTO-NETWORK.md](admin/HOWTO-NETWORK.md) | Interfaces, zones, static routes and access to the box |
+| 4 | [admin/HOWTO-ROUTED-NETWORKS.md](admin/HOWTO-ROUTED-NETWORKS.md) | Networks behind a router: masquerade, SNAT, DHCP helpers |
+| 5 | [admin/BGP.md](admin/BGP.md) | Internal BGP, including under HA |
+| 6 | [admin/OBSERVABILITY.md](admin/OBSERVABILITY.md) | Metrics, alerts, dashboards |
+| 7 | [admin/ALERT-CATALOGUE.md](admin/ALERT-CATALOGUE.md) | Every alert id: what it means, what to do |
+| 8 | [admin/KEY-ROTATION.md](admin/KEY-ROTATION.md) | Rotating secrets and keys |
+| 9 | [admin/REMOTE.md](admin/REMOTE.md) | `dmzctl --host` over SSH, a scope per key |
+| 10 | [admin/MCP.md](admin/MCP.md) | `dmz-mcp`: dmzd's tools for an AI assistant |
+| 11 | [admin/MAP.md](admin/MAP.md) | Map of dmzctl and the daemon: which command does what |
+| 12 | [admin/config-defects/](admin/config-defects/README.md) | Host configuration defects dmzd detects (CD-n) and their fixes |
+| 13 | [admin/SYSCTL-KEYS.md](admin/SYSCTL-KEYS.md) | Reference: every sysctl key dmzd manages (generated) |
+| 14 | [admin/credentials-format.md](admin/credentials-format.md) | Reference: the credentials file format |
+
+## Development guides
+
+The contract is in three folders that stay where they are, because the spec gate and every requirement id point at them:
+
+| Folder | What |
+|---|---|
+| [spec/](spec/README.md) | **The spec**, area by area, requirement ids `R-<AREA>-n` (checked by `tools/specgate.py`) |
+| [contracts/](contracts/) | Every interface between components or nodes |
+| [decision/](decision/) | Owner decisions `Q-<AREA>-n` (history) |
+
+| # | Document | What it is for |
+|---|---|---|
+| 1 | [dev/NEXT-RELEASE.md](dev/NEXT-RELEASE.md) | **What is open**: the next release, the frozen requests |
+| 2 | [dev/OPEN-QUESTIONS.md](dev/OPEN-QUESTIONS.md) | Decisions open and decided |
+| 3 | [dev/AUDIT-2026-11-21.md](dev/AUDIT-2026-11-21.md) | The audit and the milestones to the first field unit (the bring-up freeze ends at M3) |
+| 4 | [dev/PLAN.md](dev/PLAN.md) | The implementation order |
+| 5 | [dev/REMEDIATION_PLAN.md](dev/REMEDIATION_PLAN.md) | The remediation plan from the 2026-11-09 review |
+| 6 | [dev/DEVIATIONS.md](dev/DEVIATIONS.md) | Where the output differs from the inherited goldens |
+| 7 | [dev/GOLDEN-CHANGES.md](dev/GOLDEN-CHANGES.md) | The log of golden changes |
+| 8 | [dev/DEPS.md](dev/DEPS.md) | Go modules and why each one is there |
+| 9 | [dev/DEPENDENCIES.md](dev/DEPENDENCIES.md) | System packages by tier (generated from `packaging/deps.tsv`) |
+| 10 | [dev/design/](dev/design/) | Design notes for features (overlay, routing, DNS names, sysctl schema, ...) |
+| 11 | [dev/arch/](dev/arch/) | Architecture diagrams of the three shapes |
+| 12 | [dev/webbs-action-plan.md](dev/webbs-action-plan.md), [dev/mockups/](dev/mockups/) | The webbs flow and its mock-up |
+| 13 | [dev/TODO-OBSERVABILITY.md](dev/TODO-OBSERVABILITY.md) | What observability still lacks |
+| 14 | [dev/summaries/](dev/summaries/README.md) | Development summaries, newest last |
+
+Defects: [../bug_reports/](../bug_reports/README.md). History that no longer describes the product: [old-docs/](old-docs/) (not a reference).
+
+## CI and test guides
+
+| # | Document | What it is for |
+|---|---|---|
+| 1 | [ci/CI.md](ci/CI.md) | **The CI pipeline**: what runs on every push |
+| 2 | [ci/TESTING.md](ci/TESTING.md) | Test tiers, soak and torture |
+| 3 | [../tests/vm/README.md](../tests/vm/README.md) | The local KVM bed: every takeover change is tried here before a rig |
+| 4 | [ci/RIG-ACCESS.md](ci/RIG-ACCESS.md) | Dispatching and watching rig runs, Loki |
+| 5 | [ci/RIG-NETWORK.md](ci/RIG-NETWORK.md) | The rigs: nodes, addresses, interfaces |
+| 6 | [ci/testing-phases.md](ci/testing-phases.md) | The rig phase letters in plain words, with times |
+| 7 | [ci/RIG-CAMPAIGN-2026-11.md](ci/RIG-CAMPAIGN-2026-11.md) | The rig campaign stages (and which are pre-authorized) |
+| 8 | [ci/TEST-PLAN.md](ci/TEST-PLAN.md), [ci/RIG-TEST-PLAN.md](ci/RIG-TEST-PLAN.md) | The test plans |
+| 9 | [ci/INTERMITTENT.md](ci/INTERMITTENT.md) | Rare failures treated as fixed until seen again |
+| 10 | [ci/TEST-STREAMLINING-NOTES.md](ci/TEST-STREAMLINING-NOTES.md) | Watching long runs cheaply (the `chain.sh` pattern) |
+| 11 | [ci/PERFORMANCE_TEST.md](ci/PERFORMANCE_TEST.md), [ci/perf-results/](ci/perf-results/) | The load test and its results |
+| 12 | [ci/RELEASING.md](ci/RELEASING.md) | Cutting a release |
+| 13 | [ci/RELEASE-PIPELINE.md](ci/RELEASE-PIPELINE.md) | The four release tiers |
+| 14 | [ci/signing/](ci/signing/README.md) | Package signing: the key model and the steps |
+| 15 | [ci/FORGEJO-SETUP.md](ci/FORGEJO-SETUP.md) | Setting up the Forgejo server and runners |
+
+## Where a new document goes
+
+In one of the four folders, added to its table above at the right priority. A document that stops describing the current or next state moves to
+[old-docs/](old-docs/).

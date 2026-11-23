@@ -3,7 +3,7 @@
 Area: **R-TIME**. Decision: [Q-TIME-1](../decision/Q-TIME-1.md) (owner, 2026-11-13, with its two amendments and the owner's note on the shared-WAN standby). The box manages its own
 clock with chrony and serves NTP to its LAN zones. Rendered output: `/etc/chrony.conf` and, in a shared-WAN pair, the role files below (goldens of the schema 2 examples);
 the DHCP option is in [dhcp.md](dhcp.md) (R-DHCP-5), the input rule in [firewall.md](firewall.md) (R-FW-39), the finding in
-[../ALERT-CATALOGUE.md](../ALERT-CATALOGUE.md) (AL-TIME-1). Peer clock drift of an HA pair (an error, measured from a time token in the HA frames) is a separate work item and
+[../ALERT-CATALOGUE.md](../admin/ALERT-CATALOGUE.md) (AL-TIME-1). Peer clock drift of an HA pair (an error, measured from a time token in the HA frames) is a separate work item and
 is specified with the HA frames ([ha.md](ha.md), [../contracts/ha-guard.md](../contracts/ha-guard.md)), not here.
 
 ## 1. The service and its keys
@@ -14,7 +14,7 @@ whatever it says: chrony always runs, the host's clock is always managed, and th
 `lan[].dhcp.ntp_servers` (JSON Schema fragment `internal/config/schema_v2.json`; `reference/gateway.schema.json` is the owner's and does not carry them, and no reference example sets
 them: the examples get the defaults). All three are refused in a schema 1 document (`needs schema_version: 2`). **Gap:** a schema 1 document renders no time configuration at all (no
 chrony file, no UDP 123 rule, no option 42): its goldens did not have any, and the formula's schema is closed. The owner's decision is silent on schema 1; it is a deviation row
-([../DEVIATIONS.md](../DEVIATIONS.md)) and a reason to move to schema 2.
+([../DEVIATIONS.md](../dev/DEVIATIONS.md)) and a reason to move to schema 2.
 
 **R-TIME-2** (built; TestTime_RTIME2_RTIME3_ServersAndFile, TestTime_RTIME1_Keys; Q-TIME-1) `time.servers` shall be the host's upstream list, the only thing the admin can override of the
 host's own time management. An entry is a host name or IP address (a plain string: a `server` source), or a mapping `{host, pool: bool, nts: bool}` (`pool` makes a `pool` source,

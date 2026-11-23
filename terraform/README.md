@@ -24,7 +24,7 @@ resource "dmz_config" "gw" {
 - A document edited on the box shows up as a change in the next plan.
 - `terraform destroy` forgets the resource; the box keeps its configuration.
 
-Per-object resources (a port forward, a VPN peer, a DHCP reservation) follow the schema v2 restructure (docs/design/overlay-api-v2.md S5): the API then has per-object endpoints and
+Per-object resources (a port forward, a VPN peer, a DHCP reservation) follow the schema v2 restructure (docs/dev/design/overlay-api-v2.md S5): the API then has per-object endpoints and
 this provider is generated from its OpenAPI document.
 
 ## Reaching the box

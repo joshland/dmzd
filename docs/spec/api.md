@@ -1,7 +1,7 @@
 # The management API (R-API)
 
 `dmzd serve` answers a JSON API (`internal/api`) on a root-only unix socket and, when asked, on a TLS listener. `dmzctl`, `dmz-mcp`, the web UI, the Terraform
-provider and the HA peer are its clients. The staging and the reasoning are in [../design/overlay-api-v2.md](../design/overlay-api-v2.md) (S2, S5); the HA peer's
+provider and the HA peer are its clients. The staging and the reasoning are in [../design/overlay-api-v2.md](../dev/design/overlay-api-v2.md) (S2, S5); the HA peer's
 calls (config sync, tunnel keys, pair facts, DNS events) are specified in [../contracts/peer-sync.md](../contracts/peer-sync.md) and
 [../contracts/dns-events-api.md](../contracts/dns-events-api.md); the apply sequence behind plan, apply, confirm and rollback is R-APPLY-50 to 56 in [apply.md](apply.md);
 the audit log, body limit and timeouts are R-SEC-35 to 37 in [security.md](security.md). The document the server publishes is the schema (`GET /v1/openapi.json`, `internal/api/openapi.json`).

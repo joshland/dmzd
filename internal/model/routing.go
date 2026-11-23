@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Routing is the internal routing section (schema v2; docs/design/routing-nat-v2.md S3, Q-FEAT-5): OSPF on the LAN zones, the
+// Routing is the internal routing section (schema v2; docs/dev/design/routing-nat-v2.md S3, Q-FEAT-5): OSPF on the LAN zones, the
 // static protocol for the S1 routes, and named import and export filters. It is separate from Bird, the WAN and BGP section.
 type Routing struct {
 	RouterID     netip.Addr `json:"router_id"`

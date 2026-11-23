@@ -23,7 +23,7 @@ type Config struct {
 	URL            string `json:"url"`              // https://host:port of the dmzd API (or empty with a socket)
 	Socket         string `json:"socket"`           // the unix socket of the API
 	CertSHA256     string `json:"cert_sha256"`      // the pin of the API's certificate (hex SHA-256 of the leaf)
-	Host           string `json:"host"`             // [user@]host[:port]: reach dmzd over SSH (Q-REMOTE-1, docs/REMOTE.md); no token, the key's scope applies
+	Host           string `json:"host"`             // [user@]host[:port]: reach dmzd over SSH (Q-REMOTE-1, docs/admin/REMOTE.md); no token, the key's scope applies
 	Identity       string `json:"identity"`         // optional ssh key file for host (a path; the key stays with the user)
 	TokenFile      string `json:"token_file"`       // a plan-scope token (read, plan)
 	ApplyTokenFile string `json:"apply_token_file"` // an apply-scope token; only with AllowApply
@@ -82,7 +82,7 @@ func LoadConfig(path string) (*Config, error) {
 	dec.DisallowUnknownFields()
 	var c Config
 	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("%s is not valid JSON for dmz-mcp (see docs/MCP.md)", path)
+		return nil, fmt.Errorf("%s is not valid JSON for dmz-mcp (see docs/admin/MCP.md)", path)
 	}
 	c.Path = path
 	c.TokenFile = expandHome(c.TokenFile)

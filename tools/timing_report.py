@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Markdown table of the boot and fallback timings (phases R and Z; docs/TESTING.md "Boot and fallback timing"). Stdlib only.
+"""Markdown table of the boot and fallback timings (phases R and Z; docs/ci/TESTING.md "Boot and fallback timing"). Stdlib only.
 
     python3 tests/rig/ci_logs.py fetch <run> --out DIR            # the job logs: DIR/run-N/jobs/*.log
     python3 tools/timing_report.py DIR/run-N [DIR/run-M ...] [--out report.md]

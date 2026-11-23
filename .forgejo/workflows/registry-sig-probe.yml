@@ -1,6 +1,6 @@
 # Registry signature probe (limited, dispatch-only): how does the Forgejo registry at git.ashbyte.com accept a .pkg.tar.zst AND its .sig?
 # release.sh PUTs the .sig to the Arch URL like a package and gets "HTTP 400: not supported compression". This probe tries every plausible way in one
-# fast run and prints `VARIANT <name> <code> <body>` lines plus a `SUMMARY` table (docs/CI.md, "Registry signature probe").
+# fast run and prints `VARIANT <name> <code> <body>` lines plus a `SUMMARY` table (docs/ci/CI.md, "Registry signature probe").
 # Writes only: the scratch Arch group (input `repo`, default dmzd-sigprobe; dmzd, dmzd-testing and empty are refused), the generic package dmzd-sigprobe,
 # and a draft release/tag sigprobe-<run id>. All are deleted afterwards (best effort). Nothing is signed with a repository secret: the key is made in the job.
 # Needs the org secret DMZD_RELEASE_TOKEN. Runs on the `docker` runner label, never a rig runner.

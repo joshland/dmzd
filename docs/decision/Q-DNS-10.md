@@ -15,7 +15,7 @@ superseded_by:
 
 ## Question
 
-Phase K (docs/TESTING.md, "Known limits"), build 3175b51: the rig-1 vip-ha pair served 200 DORA/s with at least 99.5 % acked, but the slower rig-sa shared-ha pair served 31.5 leases/s
+Phase K (docs/ci/TESTING.md, "Known limits"), build 3175b51: the rig-1 vip-ha pair served 200 DORA/s with at least 99.5 % acked, but the slower rig-sa shared-ha pair served 31.5 leases/s
 (1214 of 2000 clients, 60.7 %; DORA p50 4.5 s, p99 12.9 s; offer latency p95 6.3 s). On both pairs the names daemon needed 7 to 17 dnsdist pushes in a 20-60 s burst (limit 6 to 10) and names
 lagged 10 s or more. Do we change how lease events reach the names daemon (Kea's `run_script` hook), or document the limit?
 
@@ -98,10 +98,10 @@ So the fork-per-event Go child (`sh` then `dmzd dns-hook`) is replaced by the Zi
 
 - [x] Owner chose the Zig hook (a variant of A that changes the child, not the transport).
 - [x] Get the source: the leaselinkd checkout is local (`~/src/leaselinkd`, branch `dmz-leased`, commit 37cd339); vendored under `hook/kea-leaselink/` (README: origin, what was kept and dropped, licence).
-- [x] Update the hook to the current event API and vendor it (docs/DEPS.md row: Zig as a build dependency; PKGBUILD `makedepends`; the Debian rules and the RPM spec build it; `tests/rig/dmzd_build.py` builds and installs it and fails the build when it does not build). Installed at `/usr/share/kea/scripts/kea-leaselink`.
-- [x] Owner, 2026-11-14 (later): "due to the way the hook operates, we should directly invoke the zig binary, and should have no multi-part fallback. The startup is time sensitive." Kea's `run_script` entry names the binary directly; no script is rendered; no runtime fallback to `dmzd dns-hook`, which stays as the differential-test oracle and a diagnostic command (R-DNSN-13; goldens: 6 `plan.json`, docs/GOLDEN-CHANGES.md). `dmzctl doctor` reports AL-DNSN-1 when the binary is missing.
-- [x] Owner, 2026-11-14 (later): "The test oracle is good. It also means we can have exception packaging if we run on operating systems with no zig support." Written down in docs/DEPS.md (a future exception package would invoke the Go `dmzd dns-hook` directly from `run_script`, chosen at packaging time, with the K2 numbers of runs 319 and 321 as its limit); not built.
+- [x] Update the hook to the current event API and vendor it (docs/dev/DEPS.md row: Zig as a build dependency; PKGBUILD `makedepends`; the Debian rules and the RPM spec build it; `tests/rig/dmzd_build.py` builds and installs it and fails the build when it does not build). Installed at `/usr/share/kea/scripts/kea-leaselink`.
+- [x] Owner, 2026-11-14 (later): "due to the way the hook operates, we should directly invoke the zig binary, and should have no multi-part fallback. The startup is time sensitive." Kea's `run_script` entry names the binary directly; no script is rendered; no runtime fallback to `dmzd dns-hook`, which stays as the differential-test oracle and a diagnostic command (R-DNSN-13; goldens: 6 `plan.json`, docs/dev/GOLDEN-CHANGES.md). `dmzctl doctor` reports AL-DNSN-1 when the binary is missing.
+- [x] Owner, 2026-11-14 (later): "The test oracle is good. It also means we can have exception packaging if we run on operating systems with no zig support." Written down in docs/dev/DEPS.md (a future exception package would invoke the Go `dmzd dns-hook` directly from `run_script`, chosen at packaging time, with the K2 numbers of runs 319 and 321 as its limit); not built.
 - [x] The daemon-side intake rate is measured: `TestIntake_RDNSN4_AcceptsAnyRate` (20000 events, 32 clients); the quadratic ledger scan per event and the 1 MiB buffer per connection were fixed.
-- [ ] Measure with phase K on the rig: K2 with the Zig hook alone (the Go child's numbers are runs 319 and 321); put the numbers in docs/TESTING.md known limits. Rig proof pending.
-- [ ] If measure first: K2.nohook, K2.nohook-ha, the fork census, K3 push timing and the rate sweep (suite_k.py, docs/TESTING.md): no longer needed to choose the option; run only if K2 with the Zig hook still falls short.
+- [ ] Measure with phase K on the rig: K2 with the Zig hook alone (the Go child's numbers are runs 319 and 321); put the numbers in docs/ci/TESTING.md known limits. Rig proof pending.
+- [ ] If measure first: K2.nohook, K2.nohook-ha, the fork census, K3 push timing and the rate sweep (suite_k.py, docs/ci/TESTING.md): no longer needed to choose the option; run only if K2 with the Zig hook still falls short.
 - [ ] If B: not chosen.

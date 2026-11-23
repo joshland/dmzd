@@ -290,7 +290,7 @@ def ha_ll(node, macs, takeback=None):
     cfg["ha"]["link"] = {"kind": "dedicated", "heartbeat_interfaces": ["ens19"]}
     return cfg
 
-# ------------------------------------------------------------------ phase N (docs/RIG-CAMPAIGN-2026-11.md): schema v2 features on the pair and on the single
+# ------------------------------------------------------------------ phase N (docs/ci/RIG-CAMPAIGN-2026-11.md): schema v2 features on the pair and on the single
 N_STATIC_NAME, N_STATIC_ADDR = "n3static.iso1.test", "192.0.2.93"      # R-DNSN-2: a static override (dns.overrides.hosts)
 N_FWD_PORT = 8090                                                       # R-NAT-1: forward tcp/8090 -> the client's :80, only from N_FWD_FROM
 N_FWD_FROM = ["10.77.5.165/32"]                                         # cliw on the client net (the main rig); the refused source is a spare address of cliw
@@ -334,7 +334,7 @@ def n_pair(node, macs, shared=False):
     return n_features(cfg, node, "shared" if shared else "vip")
 
 
-# ------------------------------------------------------------------ phase K (docs/TESTING.md "DHCP/DNS storm"): a LAN big enough for thousands of leases
+# ------------------------------------------------------------------ phase K (docs/ci/TESTING.md "DHCP/DNS storm"): a LAN big enough for thousands of leases
 K_LEASE_TIME = 180                                  # seconds: short enough that the leases a storm leaves behind expire inside the run (R-VAL-208: at least 60)
 K_RANGE = "192.168.18.1 - 192.168.31.250"           # 3579 addresses of 192.168.16.0/20; the nodes (.17.2, .17.3), the VIP (.17.1) and the reservation (.17.50) are outside it
 K_PREFIX = 20

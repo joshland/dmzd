@@ -66,7 +66,7 @@ func convertSpec() *cli.Spec {
 		Desc: "Reads the standalone gateway.yml of this node (-c FILE), which becomes the PRIMARY, and writes gateway.primary.yml (the file plus the ha block, with this node's own addresses changed) " +
 			"and gateway.secondary.yml (the mirror for the backup box) to --out-dir. The live file is never touched. Comments of the source are not kept. " +
 			"The secrets are not made here: `dmzctl bootstrap` creates them on the primary and `dmzctl bootstrap --join` fetches them on the secondary. " +
-			"The procedure is in docs/HA-CONVERT.md.",
+			"The procedure is in docs/install/HA-CONVERT.md.",
 		Flags: []*cli.Flag{
 			{Names: []string{"--shape"}, Dest: "shape", Kind: cli.String, Choices: []string{"vip", "shared"}, Required: true, Metavar: "vip|shared", Help: "vip: static WAN addresses and a WAN VIP; shared: one WAN address by DHCP held by the active node"},
 			str("ha-nic", "MAC", "the NIC of the HA link on this node"),
@@ -170,7 +170,7 @@ func runConvert(c *cli.Ctx, a *cli.Args) int {
 		c.Println("everything else of it was checked with dummy MACs; the real validation waits for the MACs (dmzctl validate on the backup box).")
 	}
 	c.Printf(`
-order of commands (the whole procedure, with the rollback of each step, is docs/HA-CONVERT.md):
+order of commands (the whole procedure, with the rollback of each step, is docs/install/HA-CONVERT.md):
   1. fill in the secondary's MACs (if any), then:  dmzctl validate %s   and   dmzctl validate %s --peer %s
   2. copy %s to the backup box as /etc/dmz/gateway.yml (dmzd installed, dmzctl host check clean)
   3. on this node: dmzctl backup create ; dmzctl validate %s ; cp %s /etc/dmz/gateway.yml ; dmzctl apply --check

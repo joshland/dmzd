@@ -3,7 +3,7 @@
 - **Status:** fixed in 1.40.75 (rig proof pending: `rig-1b-takeover` T1.config and T2.config)
 - **Found:** 2026-11-21, rig run 741 (`rig-1b-takeover`, hosta-2): `dmzctl validate` on the draft of `dmzctl host adopt --write --force` said `hostname: required, lowercase letters/digits/hyphens`.
 - **Area:** cli (host adopt)
-- **Requirements:** R-CLI-52 (the path `setup` or `adopt`, then `host check`, `validate`, `host takeover` of docs/INSTALL.md)
+- **Requirements:** R-CLI-52 (the path `setup` or `adopt`, then `host check`, `validate`, `host takeover` of docs/install/INSTALL.md)
 - **Severity:** high for the first field unit: the documented path stops at `validate` on any box whose hostname is not one lowercase label.
 
 ## What happens

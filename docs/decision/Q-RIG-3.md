@@ -5,8 +5,8 @@ status: decided
 raised: 2026-10-28
 decided: 2026-11-13
 decider: owner
-blocks: [T13 (dmzd docs/PLAN.md): milestone 1, parity]
-spec: [formula:docs/TEST-PLAN.md, formula:docs/spec/10-ha.md, formula:docs/spec/11-shared-wan.md]
+blocks: [T13 (dmzd docs/dev/PLAN.md): milestone 1, parity]
+spec: [formula:docs/ci/TEST-PLAN.md, formula:docs/spec/10-ha.md, formula:docs/spec/11-shared-wan.md]
 related: [Q-RIG-1, Q-RIG-2, Q-PAR-1, Q-LEASE-3]
 superseded_by:
 ---
@@ -159,7 +159,7 @@ For W:
 
 - **V:** V1 and V2. V is not a dmzd result, so it should not block anything dmzd does, but the formula's own suite is blind in V until the path is fixed.
 - **W:** W2 and W1 together (a few passive runs, then the kprobe run), then W3 if the deleter is `conntrackd`. W4 is not a substitute.
-- **Gate:** parity is declared when A B C D and W are green on 3 consecutive runs with each implementation, and V is green with the formula once the rig is fixed. Until then, T13 stays open in dmzd's `docs/PLAN.md`.
+- **Gate:** parity is declared when A B C D and W are green on 3 consecutive runs with each implementation, and V is green with the formula once the rig is fixed. Until then, T13 stays open in dmzd's `docs/dev/PLAN.md`.
 
 ## Decision
 
@@ -173,10 +173,10 @@ Not decided.
 - [ ] Run W with passive capture only, 5 runs per implementation (W2).
 - [ ] Compare the Go and Python guards' timing at the sync gate; decide on W3.
 - [ ] Owner: choose the gate for parity (W5, V2 or V3).
-- [ ] Record the decision here and in dmzd `docs/PLAN.md` T13.
+- [ ] Record the decision here and in dmzd `docs/dev/PLAN.md` T13.
 
 ## Owner note, 2026-11-13
 
-On the conntrack half (W): "log the conntrack problem in an intermittent log - we treat it as 'fixed' until we see it again." It is entry I-1 in [docs/INTERMITTENT.md](../INTERMITTENT.md). On the VLAN half (V): phase V passed in run 247 (147 PASS, 0 FAIL); the record stays open until the owner closes that half.
+On the conntrack half (W): "log the conntrack problem in an intermittent log - we treat it as 'fixed' until we see it again." It is entry I-1 in [docs/ci/INTERMITTENT.md](../ci/INTERMITTENT.md). On the VLAN half (V): phase V passed in run 247 (147 PASS, 0 FAIL); the record stays open until the owner closes that half.
 
 Closed 2026-11-13. Owner: "1. yes, close q-rig-3". V: run 247 passed. W: logged as I-1, treated as fixed until seen again.

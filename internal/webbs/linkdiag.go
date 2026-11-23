@@ -21,7 +21,7 @@ var (
 // changes nothing: the commands are for the admin.
 type LinkDiag struct {
 	Iface string
-	Tag   string // the configuration defect, CD-<n> (docs/config-defects/); empty when the cause is only "wait"
+	Tag   string // the configuration defect, CD-<n> (docs/admin/config-defects/); empty when the cause is only "wait"
 	Cause string
 	Fix   []string // commands, in order; empty when there is nothing to run (a cable, or waiting)
 }

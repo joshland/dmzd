@@ -6,7 +6,7 @@ raised: 2026-10-31
 decided: 2026-10-31
 decider: owner
 blocks: []
-spec: [dmzd:docs/CI.md, dmzd:docs/FORGEJO-SETUP.md]
+spec: [dmzd:docs/ci/CI.md, dmzd:docs/ci/FORGEJO-SETUP.md]
 related: [Q-PKG-1, Q-PKG-3]
 superseded_by:
 ---
@@ -38,9 +38,9 @@ Release attachments first; the registries as well when the instance has them.
 Owner (2026-10-31), verbatim: "Release attachments (Recommended), Arch package registry, Generic package registry"
 
 All three. A release carries the files as attachments; publishing it copies them into the Firewallers generic registry (`dmzd/<version>/<file>`) and the Arch packages into the Arch registry. The workflows are
-`release.yml` (build, draft) and `publish.yml` (registries); the one-time Forgejo settings are in docs/FORGEJO-SETUP.md.
+`release.yml` (build, draft) and `publish.yml` (registries); the one-time Forgejo settings are in docs/ci/FORGEJO-SETUP.md.
 
 ## Actions
 
 - [x] `release.yml`, `publish.yml`, `packaging/ci/release.sh`, tests (tests/test_ci_workflows.py).
-- [ ] Owner: the Forgejo settings of docs/FORGEJO-SETUP.md, then its smoke test (the Arch registry's upload path and key are unverified).
+- [ ] Owner: the Forgejo settings of docs/ci/FORGEJO-SETUP.md, then its smoke test (the Arch registry's upload path and key are unverified).

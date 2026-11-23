@@ -51,6 +51,6 @@ Answers (verbatim): "Detached run now, staged pivot later (Recommended)"; "Confi
 ## Actions
 
 - [x] Owner answered (2026-11-21).
-- [ ] Spec: restore points and `dmzctl backup|restore` (cli.md, apply.md), `host rollback` and `bootstrap rollback` (R-CLI-52 amended), `dmzctl emergency` and the R-API-3 / R-API-8 exception (api.md), the doctor alerts (doctor.md, docs/ALERT-CATALOGUE.md).
+- [ ] Spec: restore points and `dmzctl backup|restore` (cli.md, apply.md), `host rollback` and `bootstrap rollback` (R-CLI-52 amended), `dmzctl emergency` and the R-API-3 / R-API-8 exception (api.md), the doctor alerts (doctor.md, docs/admin/ALERT-CATALOGUE.md).
 - [ ] Detail for the spec: the default and maximum emergency expiry, the restore-point retention, when the MOTD is shown after the box is configured (suggested: always the emergency and dr lines, the bootstrap line only while unconfigured), and how it is limited to the console (sshd may print /etc/motd too: check the Arch defaults).
 - [ ] Spec: `dmzctl help <topic>` and the MOTD (cli.md, webbs.md), the text-versus-commands test.

@@ -53,7 +53,7 @@ func LimitBody(next http.Handler) http.Handler {
 	})
 }
 
-// Handler serves the API (docs/design/overlay-api-v2.md S2). Errors are JSON `{"error": "...", "errors": [...]}` with a status that says whose fault it was.
+// Handler serves the API (docs/dev/design/overlay-api-v2.md S2). Errors are JSON `{"error": "...", "errors": [...]}` with a status that says whose fault it was.
 func Handler(s *Service) http.Handler {
 	h, _ := build(s)
 	return h

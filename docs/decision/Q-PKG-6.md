@@ -6,7 +6,7 @@ raised: 2026-11-16
 decided:
 decider: owner
 blocks: [installing 1.37.8 from pacman on the test nodes, the final public release]
-spec: [dmzd:docs/FORGEJO-SETUP.md section 8, dmzd:docs/RELEASING.md]
+spec: [dmzd:docs/ci/FORGEJO-SETUP.md section 8, dmzd:docs/ci/RELEASING.md]
 related: [Q-PKG-4, Q-PKG-5]
 superseded_by:
 ---
@@ -41,9 +41,9 @@ Not decided. The registry-key trust model (option A, with the owner's certificat
 
 ## Scope (owner, 2026-11-16)
 
-The owner needs this for every format, not only Arch: "I will eventually need to figure out how to setup these keys for arch, deb and rpm. It might be a waste of time, but I need to figure this out." Today no deb or rpm package is published (the other-distro jobs fail, docs/RELEASING.md), so the deb and rpm parts are for later: an apt repository needs a signed `Release` file (`signed-by=` in the source line), an rpm repository needs `gpgcheck=1` with a signed package or repodata, and each needs its own key or the same key in its own format.
+The owner needs this for every format, not only Arch: "I will eventually need to figure out how to setup these keys for arch, deb and rpm. It might be a waste of time, but I need to figure this out." Today no deb or rpm package is published (the other-distro jobs fail, docs/ci/RELEASING.md), so the deb and rpm parts are for later: an apt repository needs a signed `Release` file (`signed-by=` in the source line), an rpm repository needs `gpgcheck=1` with a signed package or repodata, and each needs its own key or the same key in its own format.
 
-Interim (owner, 2026-11-16: "Checksum only for right now."): installs from a release file check `SHA256SUMS` first (docs/INSTALL.md, "Until the packages are signed").
+Interim (owner, 2026-11-16: "Checksum only for right now."): installs from a release file check `SHA256SUMS` first (docs/install/INSTALL.md, "Until the packages are signed").
 
 ## Actions
 

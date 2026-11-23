@@ -50,7 +50,7 @@ B, in those steps. It builds on the internal bird that Q-RTG-3 made native and o
 Owner (2026-11-19): "this bird changes will require a full test cycle.  Put it into next-release and save it for once we get the field units out. As much of this work as necessary can be piled into next-release.  I must have ip6, I must have routing for ip6, but the wireguard changes is beginning to look like feature creep in this release.  We will also need some level of filtering to ensure we don't create ugly routing loops. - mode: protocols is suitable.  So Q-VPN-1: option A, then option B in NEXT-RELEASE.  Q-VPN-1 questions: 1: a, 2: bird stays for hand-configs, 3: confirmed"
 
 1. **Now (this release): option A.** `routing: bird` stays as it is. No change to the WireGuard or BIRD rendering for this release.
-2. **Then option B, collected in docs/NEXT-RELEASE.md** (after the field units are out): IPv6 and dual-stack BGP; `mode: protocols` per endpoint (one wg interface per endpoint, 0/0, fixed link-local, unnumbered BGP); the per-site ASN plan. It needs a full test cycle.
+2. **Then option B, collected in docs/dev/NEXT-RELEASE.md** (after the field units are out): IPv6 and dual-stack BGP; `mode: protocols` per endpoint (one wg interface per endpoint, 0/0, fixed link-local, unnumbered BGP); the per-site ASN plan. It needs a full test cycle.
 3. Sub-question 1: (a), policy per interface (`iifname`), no network sets from learned routes.
 4. Sub-question 2: the numbered `routing: bird` stays for hand-configured peers.
 5. Sub-question 3: confirmed, the mode is stated for an endpoint with its own L3 interface (IPsec later).

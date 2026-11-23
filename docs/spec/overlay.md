@@ -1,8 +1,8 @@
 # The admin overlay (R-OVL)
 
 A WireGuard network between the two nodes of a pair, for the operators and the API (`admin:`, schema v2; Q-FEAT-4). It is a different overlay from `wgha0`, the
-link-local HA overlay (R-SW-36 to 40 in [shared-wan-lease.md](shared-wan-lease.md), and [../design/overlay-dependencies.md](../design/overlay-dependencies.md)), and no HA decision waits for either.
-The staging is [../design/overlay-api-v2.md](../design/overlay-api-v2.md) (S1). Code: `internal/model/admin.go`, `internal/validate/admin.go`, `internal/render/admin.go`.
+link-local HA overlay (R-SW-36 to 40 in [shared-wan-lease.md](shared-wan-lease.md), and [../design/overlay-dependencies.md](../dev/design/overlay-dependencies.md)), and no HA decision waits for either.
+The staging is [../design/overlay-api-v2.md](../dev/design/overlay-api-v2.md) (S1). Code: `internal/model/admin.go`, `internal/validate/admin.go`, `internal/render/admin.go`.
 
 **R-OVL-1** (built; TestCheckAdmin) The `admin:` section shall exist only in schema v2 and take the keys `enabled`, `port`, `prefix` (a unique-local /64 for the pair), `paths` (`lan`, `ha`; `ha` needs `ha.enabled`) and `peer` (`public_key`, `endpoints`, `api_port`, `api_token_file`, `api_cert_sha256`); any other key, or a malformed key or fingerprint, is refused.
 
@@ -14,4 +14,4 @@ The staging is [../design/overlay-api-v2.md](../design/overlay-api-v2.md) (S1). 
 
 **R-OVL-6** (built; TestOverlay_ROVL6_HASignalsStayNative; design rule of Q-FEAT-4) The admin overlay shall carry the API, configuration sync, key sync and the peer's alerts, and never the HA signals: VRRP, conntrackd, the heartbeat and the lease stay native on the HA link and the LAN, because an overlay hides which physical path failed and a lost WireGuard handshake can block data for about 5 s, longer than the lease. (Q-HA-17 puts Kea HA and conntrackd on the separate link-local overlay `wgha0`, not on this one.)
 
-**R-OVL-5** (not built) A pairing command (`dmzctl admin`: one node issues a request, the other approves, in the enrolment format) exchanges the keys once; today the peer's public key and endpoints are written into `admin.peer` by hand. Q-FEAT-4 also asked for the admin network to be a tunnel role of the existing VPN module, enrolling an admin laptop on each node, and for the overlay to serve as an out-of-band route; none of that is built (the overlay is its own `admin:` section). The overlay has not run on the rig (docs/TEST-STREAMLINING-NOTES.md, item 8).
+**R-OVL-5** (not built) A pairing command (`dmzctl admin`: one node issues a request, the other approves, in the enrolment format) exchanges the keys once; today the peer's public key and endpoints are written into `admin.peer` by hand. Q-FEAT-4 also asked for the admin network to be a tunnel role of the existing VPN module, enrolling an admin laptop on each node, and for the overlay to serve as an out-of-band route; none of that is built (the overlay is its own `admin:` section). The overlay has not run on the rig (docs/ci/TEST-STREAMLINING-NOTES.md, item 8).

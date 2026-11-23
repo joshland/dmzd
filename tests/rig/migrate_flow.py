@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Rig 1b (hosta-2, hostb-2): the admin's way in, as a test. Stdlib only. Run as root on a node (workflow rig-1b-migrate.yml).
 
-    migrate_flow.py install     docs/INSTALL-ARCH.md steps 1 and 2: trust the registry key, add [dmzd-testing], pacman -Sy dmzd dmzd-webbs
+    migrate_flow.py install     docs/install/INSTALL-ARCH.md steps 1 and 2: trust the registry key, add [dmzd-testing], pacman -Sy dmzd dmzd-webbs
     migrate_flow.py convert     `dmzctl migrate opnsense` of a fixture export with THIS node's real MACs (ens18 = the export's vtnet0, ens19 = vtnet1, ens20 the
                                 dedicated HA NIC), once with the HA link on a VLAN (the two-NIC pair of the owner's field test, Q-WEB-5) and once on a dedicated
                                 NIC; `dmzctl validate` accepts both; the role names (R-MIG-13) and the ha section (R-MIG-14) are as specified; `dmzctl host check`

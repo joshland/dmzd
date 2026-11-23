@@ -28,4 +28,4 @@ monitor and dns override take an optional --for that reverts them at the deadlin
 - [x] Spec written as planned: R-CLI-38 (expiry), R-CLI-39 (maintenance alert, never reverted), R-CLI-40 (scheduled maintenance, with five proposed gates awaiting the owner's confirmation).
 - [x] Owner (2026-11-11), verbatim: "good start - let's see how it tests and then get some real-world." The five gates stand as a first version; build it, test it, then learn from real use (odd signals, Q-LOG-2).
 - [ ] Build R-CLI-38..40, tests first.
-- [ ] Tests first; alert id in docs/ALERT-CATALOGUE.md.
+- [ ] Tests first; alert id in docs/admin/ALERT-CATALOGUE.md.

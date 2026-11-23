@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package packaging holds the package recipes of dmzd; the test keeps docs/DEPENDENCIES.md in step with packaging/deps.tsv.
+// Package packaging holds the package recipes of dmzd; the test keeps docs/dev/DEPENDENCIES.md in step with packaging/deps.tsv.
 package packaging
 
 import (

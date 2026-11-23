@@ -109,12 +109,12 @@ func rangeText(e Entry) string {
 	return fmt.Sprintf("%d to %d", e.Min, e.Max)
 }
 
-// KeysDoc is docs/SYSCTL-KEYS.md, generated from the catalogue (Q-CFG-4).
+// KeysDoc is docs/admin/SYSCTL-KEYS.md, generated from the catalogue (Q-CFG-4).
 func KeysDoc() string {
 	var b strings.Builder
 	b.WriteString("<!-- Generated from internal/sysctl/catalogue.go by `go test ./internal/sysctl -run Generated -update`. Do not edit. -->\n\n")
 	b.WriteString("# sysctl keys (schema v2, Q-CFG-4)\n\n")
-	b.WriteString("Keys of the `sysctl` section of `gateway.yml`. Tunable keys go under `sysctl.tuning` (or, per interface, `sysctl.interfaces.<name>.ipv6`); critical keys are fixed by a requirement and only `sysctl.dangerous` overrides them, which raises a critical finding. See [the design](design/sysctl-schema.md).\n\n")
+	b.WriteString("Keys of the `sysctl` section of `gateway.yml`. Tunable keys go under `sysctl.tuning` (or, per interface, `sysctl.interfaces.<name>.ipv6`); critical keys are fixed by a requirement and only `sysctl.dangerous` overrides them, which raises a critical finding. See [the design](../dev/design/sysctl-schema.md).\n\n")
 	b.WriteString("| Key | Group | Type | Range | Default | Description | Requirement |\n|---|---|---|---|---|---|---|\n")
 	for _, e := range Catalogue {
 		typ := map[Type]string{Int: "integer", Bool01: "0/1", Enum: "enum"}[e.Type]

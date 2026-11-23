@@ -3,7 +3,7 @@
 - **Status:** fixed in 1.40.43 (build proof pending: packages.yml)
 - **Found:** 2026-11-18, owner, listing of `dmzd-1.40.30-1.el9.x86_64.rpm` (bsdtar), checked against `packaging/rpm/dmzd.spec`, `packaging/debian/{rules,control.in}` and `packaging/arch/PKGBUILD`.
 - **Area:** packaging (rpm, deb)
-- **Requirements:** docs/INSTALL.md (the install steps that enable the daemon), Q-PKG-4 (dmzd-tools split), R-WEB-27 (dmzd-webbs release). No R-id covers deb/rpm contents yet.
+- **Requirements:** docs/install/INSTALL.md (the install steps that enable the daemon), Q-PKG-4 (dmzd-tools split), R-WEB-27 (dmzd-webbs release). No R-id covers deb/rpm contents yet.
 - **Severity:** medium: a package built from the spec installs the binaries and the Kea hook but cannot start `dmzd` or the client watcher with systemd, and has no first-run web tool.
 
 ## What happens

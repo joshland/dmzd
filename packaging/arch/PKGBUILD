@@ -17,10 +17,10 @@ pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, 
 arch=(x86_64 aarch64)
 url='https://git.ashbyte.com/Firewallers/dmzd'
 license=(GPL-2.0-only)
-# The always-needed tier of docs/DEPENDENCIES.md (packaging/deps.tsv): what dmzctl and the apply engine call and what the plan installs
+# The always-needed tier of docs/dev/DEPENDENCIES.md (packaging/deps.tsv): what dmzctl and the apply engine call and what the plan installs
 # whatever the configuration. The static Go binaries need no libc.
 depends=(systemd iproute2 nftables wireguard-tools conntrack-tools ethtool procps-ng util-linux chrony)
-makedepends=(go git zig)   # zig builds the Kea hook hook/kea-leaselink (R-DNSN-13, docs/DEPS.md); a build without it fails
+makedepends=(go git zig)   # zig builds the Kea hook hook/kea-leaselink (R-DNSN-13, docs/dev/DEPS.md); a build without it fails
 # One package per feature, for a box that does not install dmzd-features (below); the apply installs what the plan needs (R-APPLY-43).
 optdepends=(
   'kea: DHCPv4 server (lan.dhcp)'
@@ -92,7 +92,7 @@ package_dmzd-tools() {
   install -Dm644 packaging/arch/dmz-provision-resume.service "$pkgdir/usr/lib/systemd/system/dmz-provision-resume.service"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
-  install -Dm644 docs/MCP.md "$pkgdir/usr/share/doc/$pkgname/MCP.md"
+  install -Dm644 docs/admin/MCP.md "$pkgdir/usr/share/doc/$pkgname/MCP.md"
   # the skill is shared, not linked into any home directory: dmzd-tools' post-install message prints the ln -s line (Q-PKG-4)
   install -dm755 "$pkgdir/usr/share/$pkgname/skills"
   cp -r skills/dmzd-gateway "$pkgdir/usr/share/$pkgname/skills/"
@@ -123,16 +123,16 @@ package_dmzd() {
   install -dm700 "$pkgdir/etc/dmz/ha" "$pkgdir/etc/dmz/he" "$pkgdir/etc/dmz/peer" "$pkgdir/etc/dmz/ospf"   # R-SEC-41: the secret directories
   install -Dm644 packaging/arch/dmzd.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/dmzd.conf"
   install -Dm644 packaging/arch/dmzd.service "$pkgdir/usr/lib/systemd/system/dmzd.service"
-  # off until enabled on a road-warrior machine: systemctl enable --now dmz-client-watch@<tunnel> (docs/INSTALL.md, Q-HA-7)
+  # off until enabled on a road-warrior machine: systemctl enable --now dmz-client-watch@<tunnel> (docs/install/INSTALL.md, Q-HA-7)
   install -Dm644 packaging/arch/dmz-client-watch@.service "$pkgdir/usr/lib/systemd/system/dmz-client-watch@.service"
-  install -Dm644 docs/INSTALL.md "$pkgdir/usr/share/doc/$pkgname/INSTALL.md"
-  install -Dm644 docs/OBSERVABILITY.md "$pkgdir/usr/share/doc/$pkgname/OBSERVABILITY.md"
-  # Prometheus rules, Alertmanager config and the Grafana dashboard (docs/OBSERVABILITY.md): examples to copy, not enabled by anything
+  install -Dm644 docs/install/INSTALL.md "$pkgdir/usr/share/doc/$pkgname/INSTALL.md"
+  install -Dm644 docs/admin/OBSERVABILITY.md "$pkgdir/usr/share/doc/$pkgname/OBSERVABILITY.md"
+  # Prometheus rules, Alertmanager config and the Grafana dashboard (docs/admin/OBSERVABILITY.md): examples to copy, not enabled by anything
   cp -r contrib/observability "$pkgdir/usr/share/$pkgname/"
   find "$pkgdir/usr/share/$pkgname" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
 }
 
-# A meta package: every feature of docs/DEPENDENCIES.md, for a box that may run any mode (single, HA, single-IP HA).
+# A meta package: every feature of docs/dev/DEPENDENCIES.md, for a box that may run any mode (single, HA, single-IP HA).
 package_dmzd-features() {
   pkgdesc='dmzd with every feature dependency: DHCP, DNS, HA, single-IP HA, routing, VPN tools'
   depends=("dmzd=$pkgver-$pkgrel" kea dnsdist knot-resolver openssl keepalived iputils radvd dhcpcd bird traceroute)

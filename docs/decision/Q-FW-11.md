@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [S-6 (docs/REMEDIATION_PLAN.md)]
+blocks: [S-6 (docs/dev/REMEDIATION_PLAN.md)]
 spec: [firewall.md, security.md]
 related: [Q-FW-1, Q-FW-2]
 superseded_by:

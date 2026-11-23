@@ -345,7 +345,7 @@ func validMAC(s string) bool {
 	return err == nil && len(s) == 17
 }
 
-// YAML is the gateway.yml of the form (schema 2, the shape of docs/QUICKSTART.md and reference/examples). It does not validate the
+// YAML is the gateway.yml of the form (schema 2, the shape of docs/install/QUICKSTART.md and reference/examples). It does not validate the
 // form: Validate does.
 func (f Form) YAML() ([]byte, error) {
 	wan := map[string]any{

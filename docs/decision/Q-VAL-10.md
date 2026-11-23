@@ -27,7 +27,7 @@ Carry out Q-VAL-3: check all zones, change the golden, add a Deviations row.
 
 ## Decision
 
-Decided 2026-11-12: carry out Q-VAL-3 (option A). Owner, verbatim: "let's make the golden edit". The owner explained Q-VAL-3 first (the check ran only against zone 0's prefix) and then asked for the edit of `reference/golden_errors/multi-link-zones.errors`; it was made as that one-line removal. Built in 1.34.5; test `TestVal_RVAL367_PinholeIntoAnyZone`; row in docs/DEVIATIONS.md.
+Decided 2026-11-12: carry out Q-VAL-3 (option A). Owner, verbatim: "let's make the golden edit". The owner explained Q-VAL-3 first (the check ran only against zone 0's prefix) and then asked for the edit of `reference/golden_errors/multi-link-zones.errors`; it was made as that one-line removal. Built in 1.34.5; test `TestVal_RVAL367_PinholeIntoAnyZone`; row in docs/dev/DEVIATIONS.md.
 
 Earlier: the owner asked for clarity (2026-11-09): "r-val-367: I need some clarity". After the explanation: "we wil circleback to r-val-367". Parked by the owner; it stays open.
 

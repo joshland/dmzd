@@ -130,7 +130,7 @@ func cmdRender(args []string, stderr *os.File) int {
 	return 0
 }
 
-// cmdServe runs the management API on a root-only unix socket (docs/design/overlay-api-v2.md S2): plan, apply with the rollback timer, confirm.
+// cmdServe runs the management API on a root-only unix socket (docs/dev/design/overlay-api-v2.md S2): plan, apply with the rollback timer, confirm.
 // A pending apply from before a restart is picked up, and one past its deadline is rolled back (Q-APPLY-3).
 func cmdServe(args []string, stderr *os.File) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)

@@ -8,7 +8,7 @@ import (
 	"strconv"
 )
 
-// The WireGuard overlay over the link-local HA link (Q-HA-9 layers 2 and 3, docs/design/ha-linklocal.md step 6): one interface on the HA link whose peer
+// The WireGuard overlay over the link-local HA link (Q-HA-9 layers 2 and 3, docs/dev/design/ha-linklocal.md step 6): one interface on the HA link whose peer
 // endpoint is the peer's fe80:: address, and a fixed inner ULA /126 by role for the daemons that cannot use a zoned link-local address. VRRP, the heartbeat
 // and conntrackd stay native on the link.
 

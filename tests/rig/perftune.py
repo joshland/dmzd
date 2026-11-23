@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""The tuning campaign's option (docs/PERFORMANCE_TEST.md, 'Tuning campaign'; Q-CFG-4, docs/design/sysctl-schema.md step 7).
+"""The tuning campaign's option (docs/ci/PERFORMANCE_TEST.md, 'Tuning campaign'; Q-CFG-4, docs/dev/design/sysctl-schema.md step 7).
 
 tests/rig/SUITE line:  `sysctl: <family>[-hi] [<family>[-hi] ...]`
   family     one of FAMILIES; the plain name is candidate level 1, the `-hi` suffix level 2; several families combine in one run

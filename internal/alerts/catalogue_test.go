@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// TestCatalogue_ListsEveryAlertIdInCode: docs/ALERT-CATALOGUE.md is the catalogue of record, so every AL-* id that non-test Go code names must have a
+// TestCatalogue_ListsEveryAlertIdInCode: docs/admin/ALERT-CATALOGUE.md is the catalogue of record, so every AL-* id that non-test Go code names must have a
 // row in its table, and every row must name an id the code raises.
 func TestCatalogue_ListsEveryAlertIdInCode(t *testing.T) {
 	root := filepath.Join("..", "..")
@@ -38,7 +38,7 @@ func TestCatalogue_ListsEveryAlertIdInCode(t *testing.T) {
 	if len(inCode) == 0 {
 		t.Fatal("found no AL-* id in the Go code: the walk is wrong")
 	}
-	doc, err := os.ReadFile(filepath.Join(root, "docs", "ALERT-CATALOGUE.md"))
+	doc, err := os.ReadFile(filepath.Join(root, "docs", "admin", "ALERT-CATALOGUE.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,12 +49,12 @@ func TestCatalogue_ListsEveryAlertIdInCode(t *testing.T) {
 	}
 	for id, where := range inCode {
 		if !rows[id] {
-			t.Errorf("%s (named in %s) has no row in docs/ALERT-CATALOGUE.md", id, where)
+			t.Errorf("%s (named in %s) has no row in docs/admin/ALERT-CATALOGUE.md", id, where)
 		}
 	}
 	for id := range rows {
 		if _, ok := inCode[id]; !ok {
-			t.Errorf("docs/ALERT-CATALOGUE.md lists %s, which no Go code raises", id)
+			t.Errorf("docs/admin/ALERT-CATALOGUE.md lists %s, which no Go code raises", id)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-# The dependencies of dmzd, one row per package, by tier. The source of truth for docs/DEPENDENCIES.md, the Arch PKGBUILD, the Debian
+# The dependencies of dmzd, one row per package, by tier. The source of truth for docs/dev/DEPENDENCIES.md, the Arch PKGBUILD, the Debian
 # and RPM metadata and the container checks (packaging/check-deps.sh). Columns are tab separated:
 # tier  what  arch  debian  ubuntu  fedora  centos  notes
 # A package name suffixed with ? is not verified against the distribution's repository yet (the container check prints which names do not resolve).

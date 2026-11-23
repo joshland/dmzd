@@ -48,9 +48,9 @@ Owner's answers (2026-11-03), verbatim, on the design questions:
 4. "automatic and visible"
 5. "We should use explicit default written back."
 
-The design is in [sysctl-schema.md](../design/sysctl-schema.md).
+The design is in [sysctl-schema.md](../dev/design/sysctl-schema.md).
 
 ## Actions
 
-- [x] Design the section: docs/design/sysctl-schema.md (provisional; open points listed there).
+- [x] Design the section: docs/dev/design/sysctl-schema.md (provisional; open points listed there).
 - [ ] Implement in the v2 schema and the sysctl renderer; DEVIATIONS row.

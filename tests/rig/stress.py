@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Load, torture and sampling tools for the rig's soak and torture phase (docs/TESTING.md tier 5). Stdlib only (iperf3 for throughput).
+"""Load, torture and sampling tools for the rig's soak and torture phase (docs/ci/TESTING.md tier 5). Stdlib only (iperf3 for throughput).
 
     stress.py serve  [--bind IP]                          sink and hold servers (tcp/9100 sink, tcp/9101 hold) next to coord.py's services
     stress.py load   --host IP [--seconds N ...]          cli1: HTTP and UDP request load, long-lived holders, optional iperf3 windows
@@ -508,7 +508,7 @@ def sample(out, seconds, every=30, ha_state=None, nft_size=None, stop=None):
 
 
 def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
-    """Soak verdicts from a sample CSV (docs/TESTING.md): RSS growth of every watched daemon after the first `first_min` minutes (over `rss_growth_pct` and over `rss_growth_abs_kb`), fd growth, memory low
+    """Soak verdicts from a sample CSV (docs/ci/TESTING.md): RSS growth of every watched daemon after the first `first_min` minutes (over `rss_growth_pct` and over `rss_growth_abs_kb`), fd growth, memory low
     point, conntrack peak, HA state changes. -> {"rows", "minutes", "rss": {name: {"first","last","growth_pct"}}, ..., "problems": [..]}"""
     with open(path, newline="") as fh:
         rows = list(csv.DictReader(fh))

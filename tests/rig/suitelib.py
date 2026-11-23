@@ -299,7 +299,7 @@ def tcp_banner(ip, port, timeout=4.0, ns=None, src=None):
 def eventually(fn, within=30, every=2):
     """Call fn() until it returns something truthy (or a (truthy, text) pair whose first element is) or `within` seconds pass; return the last
     result. For a state that a change settles into (an address, a rule, a resolver after a reload): one sample right after the change is a
-    race, and run 172 (F7) and run 175 (N2.public) each lost a job to one (docs/TEST-STREAMLINING-NOTES.md item 11)."""
+    race, and run 172 (F7) and run 175 (N2.public) each lost a job to one (docs/ci/TEST-STREAMLINING-NOTES.md item 11)."""
     end = time.time() + within
     while True:
         r = fn()

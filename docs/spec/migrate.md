@@ -2,7 +2,7 @@
 
 `dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b]` reads an OPNsense backup and writes `gateway.yml` (schema v2, Q-CFG-5) and
 `migration-report.md`. Exit 0 when the file validates, 1 when it still needs edits. Code: `internal/migrate/opnsense`, `internal/ctl/migrate`. The decision is
-[Q-MIG-2](../decision/Q-MIG-2.md); the design notes and what is not migrated are in [../design/opnsense-migrator.md](../design/opnsense-migrator.md).
+[Q-MIG-2](../decision/Q-MIG-2.md); the design notes and what is not migrated are in [../design/opnsense-migrator.md](../dev/design/opnsense-migrator.md).
 
 **R-MIG-1** (built; TestMigrateOPNsense_RMIG1_WritesFilesAndExitCode, TestConvert_RMIG1_PairValidates) The migrator shall be offline and read-only: the backup is read, nothing on the host is touched; the output is run through the `dmzctl validate` validator and its errors go in the report.
 

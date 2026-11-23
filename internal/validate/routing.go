@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Internal routing (schema v2; docs/design/routing-nat-v2.md S3, Q-FEAT-5): OSPF on the LAN zones, the static protocol for the S1 routes,
+// Internal routing (schema v2; docs/dev/design/routing-nat-v2.md S3, Q-FEAT-5): OSPF on the LAN zones, the static protocol for the S1 routes,
 // and named filters. The shape is the one of the design:
 //
 //	schema_version: 2

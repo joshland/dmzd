@@ -47,4 +47,4 @@ Owner (2026-11-02), verbatim: "dmzd only. We're not changing dmz-formua at all a
 baseline for this implementation."
 
 So: option A is kept in dmzd only. The formula is no longer changed, so no bug report or formula fix follows from this. The difference from the formula's apply order is
-recorded in docs/DEVIATIONS.md (Q-APPLY-9). Option C (why a drop happens at all) stays open as dmzd work.
+recorded in docs/dev/DEVIATIONS.md (Q-APPLY-9). Option C (why a drop happens at all) stays open as dmzd work.

@@ -8,9 +8,9 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 )
 
-// The `ha.link` section (schema v2; Q-HA-9, docs/design/ha-linklocal.md step 4): every pair is link-local (Q-HA-22) and ha.link.mode is gone (Q-HA-26); kind dedicated or vlan;
+// The `ha.link` section (schema v2; Q-HA-9, docs/dev/design/ha-linklocal.md step 4): every pair is link-local (Q-HA-22) and ha.link.mode is gone (Q-HA-26); kind dedicated or vlan;
 // the VLAN id; the extra heartbeat interfaces. ha.interface.address and ha.peer stay required in both modes: keepalived needs a v4 transport
-// (docs/design/ha-linklocal-spike.md); a later step derives an IPv4 link-local 169.254 pair from the link mode.
+// (docs/dev/design/ha-linklocal-spike.md); a later step derives an IPv4 link-local 169.254 pair from the link mode.
 
 // checkHALink validates ha.link. "Shared-ha" is taken as: ha present and enabled (the model has no separate flag the link depends on).
 func checkHALink(cfg dict) []string {

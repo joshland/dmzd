@@ -1,7 +1,7 @@
 # report-40: the takeover leaves systemd-resolved running and finds a foreign owner of port 53 only at the apply, after NetworkManager is off
 
 - **Status:** fixed in 1.40.70 (rig proof pending)
-- **Found:** 2026-11-21, owner, following docs/INSTALL.md on Arch (`dmzctl setup`, `dmzctl host check`, `dmzctl validate`, `dmzctl host takeover`)
+- **Found:** 2026-11-21, owner, following docs/install/INSTALL.md on Arch (`dmzctl setup`, `dmzctl host check`, `dmzctl validate`, `dmzctl host takeover`)
 - **Area:** internal/ctl/host (check, takeover, confirm, rollback), internal/ctl/doctor
 - **Requirements:** R-CLI-52 (amended), R-CLI-67, R-CLI-68 (new); Q-CLI-16
 

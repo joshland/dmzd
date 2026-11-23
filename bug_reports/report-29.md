@@ -3,7 +3,7 @@
 - **Status:** fixed (harness only; rig proof pending)
 - **Found:** 2026-11-20, rig-1 torture run 657 (1.40.48): S.S.holders on cli1, 50000 opened, 33095 lost (allowed 5000), all at 08:22:55, 21 s after the hard failover of hostb (event 1, 08:22:34).
 - **Area:** rig harness (tests/rig/stress.py Holders, suite_s.py)
-- **Requirements:** R-HA-14 area (conntrackd state sync), docs/TESTING.md test 4 ("established connections survive")
+- **Requirements:** R-HA-14 area (conntrackd state sync), docs/ci/TESTING.md test 4 ("established connections survive")
 - **Severity:** low: a false failure; the product replicated and committed the state.
 
 ## What happens

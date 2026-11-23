@@ -60,4 +60,4 @@ What it means, and why it is not yet a decision: "pfsense must be in the next re
 - [x] (answered by the sample, see Decision) Owner: "option A" conflicts with "pfsense must be in the next release". Which is meant: (1) pfSense in the next release, with option C (fixture first), or (2) pfSense in the next release, option B (same migrator, no fixture gate), or (3) pfSense out for now, option A?
 - [x] Owner: a pfSense `config.xml` export as a fixture (secrets removed or replaced by fake values), or confirm that the OPNsense fixtures are enough for now.
 - [ ] Owner: the upload (i, ii or iii) and the size limit.
-- [ ] When decided: spec requirements in `docs/spec/migrate.md` with named tests, the upload limit and no-disk rule in `docs/spec/cli.md`, and the `docs/PLAN.md` entry.
+- [ ] When decided: spec requirements in `docs/spec/migrate.md` with named tests, the upload limit and no-disk rule in `docs/spec/cli.md`, and the `docs/dev/PLAN.md` entry.

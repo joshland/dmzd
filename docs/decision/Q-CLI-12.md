@@ -6,7 +6,7 @@ raised: 2026-10-31
 decided: 2026-10-31
 decider: owner
 blocks: []
-spec: [dmzd:docs/BOOTSTRAP.md, formula:docs/spec/10-ha.md R-HA-8]
+spec: [dmzd:docs/install/BOOTSTRAP.md, formula:docs/spec/10-ha.md R-HA-8]
 related: [Q-CLI-13, Q-HA-6]
 superseded_by:
 ---
@@ -42,11 +42,11 @@ Owner (2026-10-31), verbatim: "Node + HA pair (Recommended): One node: run check
 missing. HA: bootstrap the primary, print a short pairing token, and `bootstrap --join <token>` on the secondary copies the secret and keys over a verified link and
 checks the HA link and VRRP. Every step skips if already done, and each change is backed up first."
 
-`dmzctl bootstrap` is added to the dmzctl command list, on top of `dmzctl host` (docs/BOOTSTRAP.md). The tunnel keys are made by the first apply on the primary
+`dmzctl bootstrap` is added to the dmzctl command list, on top of `dmzctl host` (docs/install/BOOTSTRAP.md). The tunnel keys are made by the first apply on the primary
 (R-APPLY-35), not by bootstrap, which only carries them to the secondary before the secondary's first apply.
 
 ## Actions
 
 - [x] `internal/ctl/bootstrap`, wired into dmzctl
-- [x] docs/BOOTSTRAP.md, docs/HA-SETUP.md, docs/KEY-ROTATION.md
+- [x] docs/install/BOOTSTRAP.md, docs/install/HA-SETUP.md, docs/admin/KEY-ROTATION.md
 - [ ] a rig phase that bootstraps a clean pair (not part of this task)

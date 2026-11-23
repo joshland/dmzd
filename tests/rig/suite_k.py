@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Phase K: the DHCP/DNS storm (docs/TESTING.md "DHCP/DNS storm"; docs/RIG-CAMPAIGN-2026-11.md stage 9). Ids are `K.<n>.*`; every check cites its requirement id.
-First run: rig-sa, run 319 (docs/TESTING.md "Known limits"). The thresholds below say why each is what it is.
+"""Phase K: the DHCP/DNS storm (docs/ci/TESTING.md "DHCP/DNS storm"; docs/ci/RIG-CAMPAIGN-2026-11.md stage 9). Ids are `K.<n>.*`; every check cites its requirement id.
+First run: rig-sa, run 319 (docs/ci/TESTING.md "Known limits"). The thresholds below say why each is what it is.
 
 Fixture (as phase N; blocks are barriers, every node walks the whole list):
   rig-suite.yml (main rig):  hosta + hostb = the vip-ha pair, cli1 the storm client, cliw the coordinator
@@ -56,7 +56,7 @@ RELAY_SUPPORTED = True                                # Q-DHCP-2 decided A (R-DH
 
 # ---- sizes (SUITE options `k.count: 3000` etc. override them, as the soak options of phase S)
 K_COUNT = L.suite_opt("k.count", 2000)                # clients; the pool has 3579 addresses and K_DUP more leases follow
-K_RATE = L.suite_opt("k.rate", 200)                   # clients started per second: 2000 leases in about 10 s, "hundreds of leases in a few seconds". Run 319 at 400/s lost 3.15 % (offer latency p95 4.1 s: Kea with the HA hook and a hook fork per lease saturates); `k.rate: 400` reproduces it (docs/TESTING.md, known limits)
+K_RATE = L.suite_opt("k.rate", 200)                   # clients started per second: 2000 leases in about 10 s, "hundreds of leases in a few seconds". Run 319 at 400/s lost 3.15 % (offer latency p95 4.1 s: Kea with the HA hook and a hook fork per lease saturates); `k.rate: 400` reproduces it (docs/ci/TESTING.md, known limits)
 K_CONCURRENCY = 400                                   # in flight at once: about one second of the rate, so a slow Kea shows as latency, not as a pile-up
 K_DUP = 20                                            # clients that ask for the names of storm00001..storm00020, a few seconds after the first holders
 K_DUP_GAP = 3.0                                       # seconds between the storm and the collision cohort: `since` has one-second resolution (R-DNSN-12 part 2)

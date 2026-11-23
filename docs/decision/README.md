@@ -4,7 +4,7 @@ The one place for dmzd's decisions (moved here from the formula repository on 20
 
 Every question escalated to the owner gets one record here: `docs/decision/<id>.md` in this repository, made from [TEMPLATE.md](TEMPLATE.md). The record keeps the
 question, the options, the recommendation, the owner's answer word for word, and what that answer means. The list of records, open and decided, is
-[../OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
+[../OPEN-QUESTIONS.md](../dev/OPEN-QUESTIONS.md).
 
 ## How a question moves
 
@@ -33,5 +33,5 @@ FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by
 ## Fields
 
 Every record has the same front matter: `id`, `title`, `status`, `raised`, `decided`, `decider`, `blocks`, `spec`, `related`, `superseded_by`. Entries of `spec:` name
-the repository they point into: `formula:docs/spec/10-ha.md R-HA-9` (the formula's spec, which dmzd implements) or `dmzd:docs/DEVIATIONS.md`. A decision that makes
-dmzd differ from the pinned reference also gets a row in [../DEVIATIONS.md](../DEVIATIONS.md) with the decision id.
+the repository they point into: `formula:docs/spec/10-ha.md R-HA-9` (the formula's spec, which dmzd implements) or `dmzd:docs/dev/DEVIATIONS.md`. A decision that makes
+dmzd differ from the pinned reference also gets a row in [../DEVIATIONS.md](../dev/DEVIATIONS.md) with the decision id.

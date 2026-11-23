@@ -223,7 +223,7 @@ class Workflows(unittest.TestCase):
             t = raw(n)
             for line in t.splitlines():
                 if "secrets." in line:
-                    # the token, and (code signing, docs/SIGNING.md) the fingerprint of the release key: the only two secrets, each only as an env entry
+                    # the token, and (code signing, docs/ci/signing/README.md) the fingerprint of the release key: the only two secrets, each only as an env entry
                     self.assertTrue(any(f"secrets.{k}" in line for k in ("DMZD_RELEASE_TOKEN", "DMZD_RELEASE_FPR")), f"{n}: {line}")
                     self.assertTrue(line.strip().startswith(("DMZD_RELEASE_TOKEN:", "DMZD_RELEASE_FPR:")), f"{n}: the secret is used outside an env entry: {line}")
                 self.assertNotRegex(line, r"(echo|printf).*(TOKEN|secrets)", f"{n}: {line}")

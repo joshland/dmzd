@@ -1,6 +1,6 @@
 # Registry probe for the Debian and RPM registries (limited, dispatch-only): how does git.ashbyte.com take a .deb / .rpm, and what does it sign?
 # Model: registry-sig-probe.yml (the Arch registry signs everything itself with its own key and refuses a bare .sig). One fast run, `VARIANT <name> <code> <body>`
-# lines and a `SUMMARY` table (docs/CI.md, "Debian and RPM registry probe").
+# lines and a `SUMMARY` table (docs/ci/CI.md, "Debian and RPM registry probe").
 # Writes only: the Debian distribution `<suffix>-deb` / component `<suffix>` and the RPM group `<suffix>/el9`, with the packages dmzd-sigprobe(-signed).
 # Real distribution and group names (trixie, noble, bookworm, el9, fc43, ...) are refused as the suffix. Everything is deleted afterwards (best effort).
 # Signing: a throwaway key made in the job signs one RPM; no repository secret signs anything. Needs the org secret DMZD_RELEASE_TOKEN only.

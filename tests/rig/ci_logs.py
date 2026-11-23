@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download Forgejo Actions runs, job logs and artifacts into a folder Claude can read.
 
-Stdlib only. Credentials: credentials/forgejo.ini (format: docs/credentials-format.md).
+Stdlib only. Credentials: credentials/forgejo.ini (format: docs/admin/credentials-format.md).
 
     ci_logs.py whoami                       check the token and show the account
     ci_logs.py list  [--limit 15] [--workflow rig-inventory] [--status failure]
@@ -85,7 +85,7 @@ def load_profile(cred_dir, name, env=None, filename="forgejo.ini"):
         if env.get(var):
             p[key] = env[var]
     if not p.get("url") or not (p.get("token") or p.get("password")):
-        raise Error(f"no credentials: create {path} (see docs/credentials-format.md) or set FORGEJO_URL/FORGEJO_TOKEN")
+        raise Error(f"no credentials: create {path} (see docs/admin/credentials-format.md) or set FORGEJO_URL/FORGEJO_TOKEN")
     p["url"] = p["url"].rstrip("/")
     if p.get("expires"):
         try:

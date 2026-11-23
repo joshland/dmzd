@@ -744,7 +744,7 @@ func (m *Model) NsOf(t *Tunnel) *Namespace { return m.Namespace(t.Namespace) }
 func (m *Model) UsesBird() bool { return m.Bird != nil }
 
 // HAGatedPeer reports a site peer that dials its partner (Q-HA-6): under HA only the MASTER holds it. Schema v2 only: the formula's
-// references (v1) combine HA and site peers and keep the peer on both nodes (docs/DEVIATIONS.md).
+// references (v1) combine HA and site peers and keep the peer on both nodes (docs/dev/DEVIATIONS.md).
 func (m *Model) HAGatedPeer(p *Peer) bool {
 	return m.Ha != nil && m.V2 && p.Site() && p.Endpoint != nil && *p.Endpoint != ""
 }

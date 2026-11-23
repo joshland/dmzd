@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// The admin overlay (schema v2; docs/design/overlay-api-v2.md S1, Q-FEAT-4): a WireGuard network between the pair's nodes, one interface per path.
+// The admin overlay (schema v2; docs/dev/design/overlay-api-v2.md S1, Q-FEAT-4): a WireGuard network between the pair's nodes, one interface per path.
 //
 //	schema_version: 2
 //	admin:

@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [S-5 (docs/REMEDIATION_PLAN.md)]
+blocks: [S-5 (docs/dev/REMEDIATION_PLAN.md)]
 spec: [config.md, validation.md]
 related: [Q-CFG-1, Q-CFG-6]
 superseded_by:

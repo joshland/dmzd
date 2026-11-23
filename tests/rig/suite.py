@@ -18,9 +18,9 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     V  VLAN: hosta's LAN is VLAN 20 on ens19 (`links:`), cli1 is tagged on it (docs/spec/network.md)
     W  HA with a shared WAN port: hosta + hostb behind a fake ISP gateway on cliw (one MAC, one DHCP address, docs/spec/shared-wan.md, ids W.SW<n>.*)
     L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, `dmzctl ha pair`, wrong key, one path cut, all cut (rig-sa-suite.yml, ids L.<n>)
-    N  New features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md): zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools
+    N  New features of dmzd 1.24 (docs/ci/RIG-CAMPAIGN-2026-11.md): zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools
        (rig-suite.yml: vip-ha pair + single; rig-sa-suite.yml: shared-ha pair; ids N.<n>.*)
-    K  DHCP/DNS storm (docs/TESTING.md "DHCP/DNS storm"; tests/rig/dhcpstorm.py): thousands of serialized leases in seconds on the vip-ha or shared-ha pair, then the lease names,
+    K  DHCP/DNS storm (docs/ci/TESTING.md "DHCP/DNS storm"; tests/rig/dhcpstorm.py): thousands of serialized leases in seconds on the vip-ha or shared-ha pair, then the lease names,
        dnsdist's counters, DNS latency, the standby, release and expiry (rig-suite.yml and rig-sa-suite.yml; ids K.<n>.*)
     X  Cross-rig (rig-xrig-suite.yml, profile xrig): the sa pair + sa-cli <-wireguard site-to-site-> hostc + cli2, and cli2 as a road warrior of the pair's VIP
     T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, cli2 (the LAN client) reaches its API from the LAN, clic (the coordinator and the

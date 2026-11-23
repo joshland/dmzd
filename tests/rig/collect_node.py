@@ -13,7 +13,7 @@ output files. Secrets are never collected (env names matching TOKEN/SECRET/PASS/
                     [--l2-align N] [--run-id ID]
 Writes DIR/<node>.json and DIR/<node>.log; prints the log (with ::group:: markers) to stdout, then the
 whole result as checksummed RIGJSON| lines (see rigjson.py) so it survives in a job log with no
-artifact support. Findings carry the preflight test id (A1-A7, docs/TEST-PLAN.md) and the result a
+artifact support. Findings carry the preflight test id (A1-A7, docs/ci/TEST-PLAN.md) and the result a
 fingerprint of the stable facts, so repeated runs can be compared for drift (report.py --compare).
 """
 import argparse
@@ -211,7 +211,7 @@ def sec_dns_dhcp(ctx):
         for n in ctx["nic_names"]:
             nets[n] = run(["networkctl", "status", "--no-pager", "-n", "0", n])[1][:1500]
     out["networkctl"] = nets
-    # what resolved will really use, for the "internal DNS only" rule (docs/TEST-PLAN.md 1.7)
+    # what resolved will really use, for the "internal DNS only" rule (docs/ci/TEST-PLAN.md 1.7)
     rc, dns_out = run("resolvectl dns --no-pager") if shutil.which("resolvectl") else (127, "")
     rc2, fb = run("resolvectl status --no-pager | grep -i 'fallback dns'") if shutil.which("resolvectl") else (127, "")
     out["resolved"] = {"dns": dns_out, "fallback": fb,

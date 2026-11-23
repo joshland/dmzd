@@ -3,7 +3,7 @@
 - **Status:** harness defect fixed (converged), product finding open until the next Z run names the link
 - **Found:** 2026-11-20, rig run 685 (1.40.57, phase Z, he off), hostb (B1) and hosta (B2)
 - **Area:** boot ordering (product or rig NIC), tests/rig/suite_r.py
-- **Requirements:** R-HA-33, R-SW-7 (Z.B2.master-after-guard), docs/PLAN.md:113 ("systemd-networkd-wait-online not failing the boot": planned, no requirement, no test)
+- **Requirements:** R-HA-33, R-SW-7 (Z.B2.master-after-guard), docs/dev/PLAN.md:113 ("systemd-networkd-wait-online not failing the boot": planned, no requirement, no test)
 
 ## Evidence
 - Z.B2.master-after-guard FAIL: hosta VRRP MASTER 123.7 s after the guard started (limit 16.6 s). hosta's own milestones: probe 10.4 s, nft_hold 16.2, guard 17.2, paired 18.1, then **kea 136.9, keepalived 137.2**, ready 138.6, vrrp_master 140.9.

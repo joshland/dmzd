@@ -40,7 +40,7 @@ What dmzd does **now**, one file per component. Every area of the behaviour is h
 | PATH (files, units, ownership) | [paths.md](paths.md) | |
 | API (the management API: socket, tokens and scopes, listener, peer calls) | [api.md](api.md) | [peer-sync](../contracts/peer-sync.md), [dns-events-api](../contracts/dns-events-api.md) |
 | OVL (the admin overlay, `wgadm-*`) | [overlay.md](overlay.md) | |
-| ALERT (the alert engine; the ids are in [../ALERT-CATALOGUE.md](../ALERT-CATALOGUE.md)) | [alerts.md](alerts.md) | |
+| ALERT (the alert engine; the ids are in [../ALERT-CATALOGUE.md](../admin/ALERT-CATALOGUE.md)) | [alerts.md](alerts.md) | |
 | DOC (`dmzctl doctor`: the MTU checks, link and path probes, the internet probe) | [doctor.md](doctor.md) | |
 | RT, RTG (static routes, internal routing with BIRD/OSPF) | [routing.md](routing.md) | |
 | AI (the skill, `dmz-mcp`, `dmzctl secret`, `dmzctl diagram`) | [ai.md](ai.md) | |

@@ -130,7 +130,7 @@ func TestDecodeRequestErrors_RENR2(t *testing.T) {
 	}
 }
 
-// Every form the formula tolerates and Q-CLI-3 refuses (docs/DEVIATIONS.md).
+// Every form the formula tolerates and Q-CLI-3 refuses (docs/dev/DEVIATIONS.md).
 func TestStrictDecoding_QCLI3(t *testing.T) {
 	reqs := []struct{ name, json, want string }{
 		{"created float", `{"created":1.5,"name":"a1","public_key":"` + keyA + `","v":1}`, "created: must be an integer (Unix seconds)"},

@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [S-7 (docs/REMEDIATION_PLAN.md)]
+blocks: [S-7 (docs/dev/REMEDIATION_PLAN.md)]
 spec: [security.md, ha.md, dhcp.md]
 related: [Q-HA-14, Q-HA-9, Q-FEAT-4]
 superseded_by:
@@ -54,7 +54,7 @@ The owner asked for the risks of A; they are below. Then the owner decided (2026
 - VRRP and the liveness heartbeat stay native, so who is active never waits for the overlay.
 - With the overlay down, the guard (Q-HA-18) keeps the standby's Kea from taking over while it still hears the peer on a native path. Kea and conntrackd report `overlay: down` and raise an alarm.
 
-**What this implies, to settle in the spec work (S-7 in docs/REMEDIATION_PLAN.md):**
+**What this implies, to settle in the spec work (S-7 in docs/dev/REMEDIATION_PLAN.md):**
 1. **Transport in classic pairs.** `ha0` has `LinkLocalAddressing=no` today (golden `gateway-ha-vpn`). Proposed: the overlay's WireGuard endpoint is the peer's configured HA address, which needs no endpoint service. Pairing frames run over the same HA link, either with IPv6 link-local enabled on the HA interface only (R-SW-37's pattern) or over UDP on the HA address.
 2. **Pairing becomes part of every HA setup.** Classic pairs gain `dmzctl ha pair` (R-SW-38) and a pin. Bootstrap and HA-SETUP.md change accordingly. Until a pair is paired, Kea HA and state sync do not run, and the status says so.
 3. **Upgrading an existing classic pair.** Its nodes have no pair key and no pin. The release that brings this needs a migration step (pair once, then the overlay comes up), a minor version bump, and the mixed-version rule of Q-HA-19.
@@ -65,7 +65,7 @@ The text below is the risk analysis given before the decision.
 ### The risks of A
 
 Facts behind them: golden `gateway-ha-vpn` (Kea `heartbeat-delay` 3000, `max-response-delay` 10000, `max-unacked-clients` 5, peer URLs
-`http://192.168.255.x:8000/`; conntrackd unicast UDP on `ha0`) and docs/design/overlay-dependencies.md.
+`http://192.168.255.x:8000/`; conntrackd unicast UDP on `ha0`) and docs/dev/design/overlay-dependencies.md.
 
 1. **Not every pair has an overlay.** `wgha0` exists only with `ha.link.mode: linklocal`, `overlay` not false, a pair key and a matching pin (R-SW-39). A VIP pair
    on classic HA addresses (as in the golden above) has nothing to move onto. A alone leaves those pairs as they are today, so A needs a fall-back for them.
@@ -102,7 +102,7 @@ This fits with Q-HA-14: it answers that record's Kea question with (a), and keep
 
 - [x] The owner decides (A, with the overlay in every HA pair, 2026-11-10).
 - [ ] Spec: the overlay requirement (R-SW-39) extended to every HA pair; R-SW-38 pairing for classic pairs; the transport of point 1.
-- [ ] docs/design/overlay-dependencies.md: conntrackd and Kea move to the "depends on it" table.
+- [ ] docs/dev/design/overlay-dependencies.md: conntrackd and Kea move to the "depends on it" table.
 - [ ] security.md section 5: the SR-008 row updated; R-SEC-8 amended.
 - [ ] Kea, conntrackd, nftables and networkd golden changes for every HA example; a DEVIATIONS row.
 - [ ] HA-SETUP.md and BOOTSTRAP.md: pairing in every HA setup; the upgrade step for existing classic pairs.

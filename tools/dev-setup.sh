@@ -18,7 +18,7 @@
 #
 # Notes
 #   * Run it as your normal user; it uses sudo only for the pacman install.
-#   * Zig: the Kea hook needs exactly Zig 0.17.x (docs/DEPS.md). The Arch `zig` package moves on; if it is no longer 0.17, `make hook` and `make check` say so
+#   * Zig: the Kea hook needs exactly Zig 0.17.x (docs/dev/DEPS.md). The Arch `zig` package moves on; if it is no longer 0.17, `make hook` and `make check` say so
 #     and skip the hook tests. The script prints the version it finds.
 #   * After a kernel update, reboot: the netfilter modules (nft_nat, nft_ct, nft_limit, nft_log) of the running kernel are gone until you do, and the
 #     tests that need them (internal/netns, R-FW-40) skip. The script warns when the running kernel has no module directory.

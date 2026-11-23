@@ -6,7 +6,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
-// The `sysctl` section (schema v2; Q-CFG-4, docs/design/sysctl-schema.md): tuning, interfaces, dangerous and silence, validated against the catalogue in
+// The `sysctl` section (schema v2; Q-CFG-4, docs/dev/design/sysctl-schema.md): tuning, interfaces, dangerous and silence, validated against the catalogue in
 // package sysctl.
 
 // interfaceNames are the names a sysctl.interfaces entry may use: the declared links, the WAN, every LAN zone and link, and the HA interface.

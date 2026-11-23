@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# The pacman trust model, negative and positive, in a throwaway pacman root (docs/signing/README.md, Q-PKG-7). Hermetic: no network, no root, no real keyring.
+# The pacman trust model, negative and positive, in a throwaway pacman root (docs/ci/signing/README.md, Q-PKG-7). Hermetic: no network, no root, no real keyring.
 #   1. a package signed by an UNTRUSTED key (and an unsigned one, and a tampered one) is rejected with SigLevel Required
 #   2. a package signed by a "registry" key is rejected until the keyring populate path has run, then accepted: the key is trusted only through the
 #      "master" certification (the master is in the trusted file as MASTER:5:, the registry key is not), exactly as dmzd-keyring does it
@@ -40,7 +40,7 @@ MH=$S/master; RH=$S/registry; UH=$S/untrusted
 MASTER=$(genkey "$MH" "sn master <m@example.invalid>")
 REG=$(genkey "$RH" "sn registry <r@example.invalid>")
 UNT=$(genkey "$UH" "sn untrusted <u@example.invalid>")
-# the master certifies the registry key (the same act as docs/signing/README.md "The Forgejo registry key")
+# the master certifies the registry key (the same act as docs/ci/signing/README.md "The Forgejo registry key")
 gpg --homedir "$RH" --batch --armor --export "$REG" | gpg --homedir "$MH" --batch --import >/dev/null 2>&1
 gpg --homedir "$MH" --batch --yes --quick-sign-key "$REG" >/dev/null 2>&1
 # the keyring as the package ships it: master and certified registry key, only the master in the trusted file
@@ -109,7 +109,7 @@ if install_pkg b signed-registry; then bad "registry-signed package installed wi
 newroot c
 cp "$KR/snd.gpg" "$KR/marg.gpg"; printf '%s:4:\n' "$MASTER" > "$KR/marg-trusted"
 quiet pacman-key --config "$PC" --populate-from "$KR" --populate marg || true
-if install_pkg c signed-registry; then bad "a package under a marginally trusted master was accepted"; else pass "marginal trust (ownertrust 4) in the master is refused, as docs/signing/README.md says"; fi
+if install_pkg c signed-registry; then bad "a package under a marginally trusted master was accepted"; else pass "marginal trust (ownertrust 4) in the master is refused, as docs/ci/signing/README.md says"; fi
 
 # --- 3: the real keyring files
 newroot d

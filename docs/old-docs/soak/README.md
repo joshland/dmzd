@@ -1,6 +1,6 @@
 # Soak reports
 
-Built with `tools/soak_report.py` from fetched job logs (docs/TESTING.md, "Reading a soak").
+Built with `tools/soak_report.py` from fetched job logs (docs/ci/TESTING.md, "Reading a soak").
 
 | Date | Run | Rig | Result |
 |---|---|---|---|

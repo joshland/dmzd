@@ -1,7 +1,7 @@
 # SW (lease). The single-ip lease, the witness and the link-local transport of a shared-WAN pair (R-SW-23 to R-SW-33, R-SW-36 to R-SW-40)
 
 The second half of the shared-WAN area; the first half (config, pivots, the guard, takeback) is [shared-wan.md](shared-wan.md). R-SW-23 to R-SW-33 keep their numbers and their text), plus what dmzd built for the pair's transport on IPv6 link-local and the pairing of the nodes (R-SW-36 to R-SW-40, new in
-dmzd; decisions Q-HA-9 and Q-HA-10, plan in [docs/design/ha-linklocal.md](../design/ha-linklocal.md)).
+dmzd; decisions Q-HA-9 and Q-HA-10, plan in [docs/dev/design/ha-linklocal.md](../dev/design/ha-linklocal.md)).
 
 Contracts: [ha-lease](../contracts/ha-lease.md) (the link-local frames, the pin, and the lease and witness messages as far as they are designed), [ha-guard](../contracts/ha-guard.md) (the
 guard's status JSON, which carries the link-local paths).
@@ -83,7 +83,7 @@ state machine, is a direction only ([future-dmzd-keepalive](../old-docs/design/f
 An opt-in mode of a shared-WAN pair in schema 2 (Q-HA-9, option B): the nodes find and hear each other over IPv6 link-local addresses on the HA link and on any listed interface, with no
 configured address and no route, so a heartbeat runs on every path regardless of its configuration and nothing changes in v4 or v6 routing. Three layers: (1) the native hello and heartbeat
 per interface (R-SW-36); (2) WireGuard over link-local between the pinned nodes (R-SW-39); (3) fixed inner ULA addresses by role inside that tunnel (R-SW-39). VRRP stays on keepalived with a
-v4 transport on the HA link (keepalived refuses an IPv4 VIP over a link-local transport; spike: [ha-linklocal-spike.md](../design/ha-linklocal-spike.md)), so `ha.interface.address` and
+v4 transport on the HA link (keepalived refuses an IPv4 VIP over a link-local transport; spike: [ha-linklocal-spike.md](../dev/design/ha-linklocal-spike.md)), so `ha.interface.address` and
 `ha.peer` stay required. Off for every schema 1 document and every reference example: no golden changes (DEVIATIONS row Q-HA-9).
 
 **R-SW-36** (built, gap; TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive, TestObs_QHA9_RSW24_LLPathCountsAsAlivePeer, TestRuntime_QHA9_RSW24_AStandbyNeverBecomesActiveBesideALiveLLPath,
@@ -100,7 +100,7 @@ never becomes active beside it (R-SW-9). A path whose socket cannot open reports
 restarts them all. The rulesets accept, on each of those interfaces, ND (`nd-neighbor-solicit`, `nd-neighbor-advert`) and `udp dport 7946` from `fe80::/10` to `fe80::/10` or `ff02::1`
 (comments `HA link-local (Q-HA-9) <if>: ...`), in the main and the hold ruleset. **Gaps:** this is a liveness signal, not the lease (R-SW-24 to R-SW-28 are not built); nothing refuses a
 heartbeat interface that is `wan.name` or the underlay (a hello there would be HA signalling towards the ISP, which R-SW-2 forbids; the output rules of 11.3.3 drop only IPv4 multicast; read from
-the code, not tested); the rig phase L ran on one Proxmox host (docs/TESTING.md).
+the code, not tested); the rig phase L ran on one Proxmox host (docs/ci/TESTING.md).
 
 **R-SW-37** (built, gap; TestHALink_QHA9, TestHALink_QHA9_Overlay, TestHAPeerKey_QHA10, TestSysctlSection_QHA9_LinkLocalGolden, TestSysctlSection_QHA9_HeartbeatInterfaceOnlyEnablesIPv6,
 TestHaLinkLocalNetworkd_QHA9; rig L7; Q-HA-9, Q-HA-10, Q-CFG-4) **Config** (schema 2 only): `ha.link: {kind: dedicated | vlan, vlan, heartbeat_interfaces: [...]}`
@@ -146,7 +146,7 @@ UDP port **51910**, keepalive 5 s, `AllowedIPs` = the peer's inner address /128.
 link-local endpoint, rig run 110): the apply sets it with `wg set` when `wg show wgha0 endpoints` differs, and `dmz-ha-overlay-endpoint.service` sets it again at boot. Inner addresses: `fd` and
 the first 5 bytes of SHA-256(`dmz-ha-overlay/<vrid>`) is a /48, its first /126 is the overlay subnet, the primary is `::1` and the secondary `::2` (nothing is exchanged). Firewall: `iifname <ha
 link> udp dport 51910 accept` and `iifname wgha0 ip6 saddr <peer inner> accept` in the main and hold rulesets. Without all of the above nothing is rendered, no file and no rule: the overlay is
-never created unpinned. VRRP, the heartbeat and conntrackd stay native. **Gap** (docs/design/ha-linklocal.md step 6; what depends on the overlay and how each piece fails: [overlay-dependencies](../design/overlay-dependencies.md), Q-HA-14): the daemons that cannot use a zoned link-local address (Kea's HA peer URL,
+never created unpinned. VRRP, the heartbeat and conntrackd stay native. **Gap** (docs/dev/design/ha-linklocal.md step 6; what depends on the overlay and how each piece fails: [overlay-dependencies](../dev/design/overlay-dependencies.md), Q-HA-14): the daemons that cannot use a zoned link-local address (Kea's HA peer URL,
 the API's peer address) are not moved onto the inner addresses yet, and there is no network-namespace smoke test of the rendered overlay.
 
 **R-SW-40** (built, gap; TestBootstrap_QHA9_JoinRefusesSameMachineID, TestCheckPair_QHA9, TestMachineIDHash_QHA9, TestDiagnose_RSW40_PairFacts; Q-HA-9) **Two machines, one interface name.** `dmzctl bootstrap --join` shall

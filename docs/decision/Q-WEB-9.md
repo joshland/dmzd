@@ -15,7 +15,7 @@ superseded_by:
 
 ## Question
 
-The action plan (docs/webbs-action-plan.md, sections 6 and 9) left open: whether the admin may go back, what refuses and what only warns, what a rolled-back takeover restores, whether the console and the page drive at once, whether a raw `gateway.yml` entry is wanted, and how a box not managed by Terraform applies a changed file.
+The action plan (docs/dev/webbs-action-plan.md, sections 6 and 9) left open: whether the admin may go back, what refuses and what only warns, what a rolled-back takeover restores, whether the console and the page drive at once, whether a raw `gateway.yml` entry is wanted, and how a box not managed by Terraform applies a changed file.
 
 ## Options
 

@@ -24,7 +24,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
-// `dmzctl ha pair` (Q-HA-10, option B; docs/design/ha-linklocal.md step 6): compare and confirm. Both nodes run it. Each finds the other by a hello on the HA
+// `dmzctl ha pair` (Q-HA-10, option B; docs/dev/design/ha-linklocal.md step 6): compare and confirm. Both nodes run it. Each finds the other by a hello on the HA
 // link, prints both key fingerprints and a six-digit code derived from both public keys and both nonces (commit then reveal, R-SW-38), and asks the admin to check that the other console shows the same code.
 // A yes stores the peer's key as the pin (/var/lib/dmz/ha/peer.json). The same command re-pairs (new NIC, new keys) and the change is logged.
 

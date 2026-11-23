@@ -40,4 +40,4 @@ Owner (2026-11-16), verbatim: "Let's take 1/A for now." Read as: option A, recom
 ## Actions
 
 - [x] Owner picks A, B or C: A.
-- [x] (done, 1.40.10) If A or B: spec R-RTG-5 and validation.md, named tests (validator, renderer, netns), `via` and `connect_only` in the schema and docs/spec/config.md, the doctor alert id in docs/ALERT-CATALOGUE.md, a `dmzctl test` check.
+- [x] (done, 1.40.10) If A or B: spec R-RTG-5 and validation.md, named tests (validator, renderer, netns), `via` and `connect_only` in the schema and docs/spec/config.md, the doctor alert id in docs/admin/ALERT-CATALOGUE.md, a `dmzctl test` check.

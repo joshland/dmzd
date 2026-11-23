@@ -1,9 +1,9 @@
 # Testing channel: every push to master (or a manual run) builds the Arch packages and publishes them, signed by the CI testing key, into the SEPARATE
-# registry repository `dmzd-testing`. Unattended on purpose. It is not the stable channel: stable is only what the owner signs (docs/signing/README.md) and
+# registry repository `dmzd-testing`. Unattended on purpose. It is not the stable channel: stable is only what the owner signs (docs/ci/signing/README.md) and
 # publish.yml verifies. Clients opt in to testing by adding its own pacman.conf section (printed in the job summary).
 #
 # Trust: the CI testing key (org secret DMZD_CI_GPG_KEY, a base64 secret key without passphrase, made by tools/dmzd-keygen.sh and replaced every 90 days by
-# tools/dmzd-ci-rotate.sh, docs/signing/PLAN.md; it lives 120 days) is certified by the owner's
+# tools/dmzd-ci-rotate.sh, docs/ci/signing/PLAN.md; it lives 120 days) is certified by the owner's
 # master key, so it is valid on machines that installed the dmzd-keyring package, and it is worthless for stable: verify-signed.sh pins the owner's
 # release key, so a package signed by this key never passes the stable check. If the key leaks, revoke it and certify a new one; the stable channel
 # is unaffected.
@@ -49,7 +49,7 @@ jobs:
           if [ -n "$exp" ]; then
             days=$(( (exp - $(date +%s)) / 86400 ))
             echo "the CI key expires in $days days"
-            [ "$days" -ge 14 ] || echo "::warning::the CI testing key expires in $days days: rotate it (docs/signing/PLAN.md, section 3)"
+            [ "$days" -ge 14 ] || echo "::warning::the CI testing key expires in $days days: rotate it (docs/ci/signing/PLAN.md, section 3)"
           fi
           for f in dist/arch/*.pkg.tar.*; do
             case "$f" in *.sig) continue ;; esac

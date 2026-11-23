@@ -34,7 +34,7 @@ STATE = "/var/lib/dmz-rig"
 BACKUP = f"{STATE}/net-backup"
 TIMER = "rig-netguard"
 RUNNER_UNIT = "forgejo-runner.service"  # the runner service name on every rig node (inventory, run 10)
-MTU = 1500          # owner, 2026-11-13: "Let's fix all MTU's for all nodes to 1500 max." (docs/RIG-NETWORK.md, MTU)
+MTU = 1500          # owner, 2026-11-13: "Let's fix all MTU's for all nodes to 1500 max." (docs/ci/RIG-NETWORK.md, MTU)
 CATCHALL_DROPIN = f"{NETDIR}/20-ethernet.network.d/10-rig-mtu.conf"   # NICs the plan does not list (DHCP/control, trunks) keep their installer file
 MTU_LINK = f"{NETDIR}/10-rig-mtu.link"                                # udev-time default for every en* NIC (a dmzd-rendered .link that sets no MTU wins first)
 results = []
@@ -56,7 +56,7 @@ def sh(cmd, timeout=60):
 
 def render(nic, addr, net):
     """The .network file text for one NIC; ens18 also gets the gateway and DNS."""
-    lines = ["# Written by tests/rig/netconf.py (docs/TEST-PLAN.md). Static on purpose.",
+    lines = ["# Written by tests/rig/netconf.py (docs/ci/TEST-PLAN.md). Static on purpose.",
              "[Match]", f"Name={nic}", "", "[Link]", f"MTUBytes={MTU}", "",
              "[Network]", "DHCP=no", "IPv6AcceptRA=no", f"Address={addr}"]
     if nic == "ens18":
@@ -114,7 +114,7 @@ def render_resolved(net):
     """systemd-resolved drop-in: only the client net's own resolvers, and no public fallback.
     Without `FallbackDNS=` empty, resolved falls back to public resolvers while the link's DNS is not
     yet usable (a reboot), which breaks the split-horizon names the runner needs (seen on hostc)."""
-    return ("# Written by tests/rig/netconf.py (docs/TEST-PLAN.md 1.7).\n[Resolve]\n"
+    return ("# Written by tests/rig/netconf.py (docs/ci/TEST-PLAN.md 1.7).\n[Resolve]\n"
             f"DNS={' '.join(net['dns'])}\nFallbackDNS=\n")
 
 

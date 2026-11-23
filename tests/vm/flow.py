@@ -18,17 +18,17 @@ V5 the runbook's step 5: after the takeover the full configuration (DHCP and DNS
    its DNS server, resolves a name and reaches the internet through the box's NAT; provisioning ends with `provision off`.
 V6 the rig 1b loss (report-44): a static IPv4 WAN set by hand (no networkd file, so nothing but the rollback can put it back) next to a SLAAC IPv6
    address, then the failure path: the rollback must restore the address and the default gateway itself.
-V7 MCP from a workstation on the LAN (docs/MCP.md, docs/REMOTE.md): after the takeover a second guest (192.168.177.50, an ordinary user) holds an SSH
+V7 MCP from a workstation on the LAN (docs/admin/MCP.md, docs/admin/REMOTE.md): after the takeover a second guest (192.168.177.50, an ordinary user) holds an SSH
    key that the firewall binds to `dmzd proxy --scope apply`; `dmzctl --host` reads the status, and `dmz-mcp` over stdio lists its tools, reads the
    status, validates, plans a change (ssh on the WAN side), applies it by the plan's hash and confirms it; the change is live on the firewall.
-V8 changes on a running box (docs/HOWTO-NETWORK.md, HOWTO-ROUTED-NETWORKS.md): a static WAN with a second address; a LAN server (a second guest with a
+V8 changes on a running box (docs/admin/HOWTO-NETWORK.md, HOWTO-ROUTED-NETWORKS.md): a static WAN with a second address; a LAN server (a second guest with a
    web server) published by `firewall.port_forwards` (tcp 8080 -> server:80) and pinned by `firewall.snat` to the second WAN address; from the host
    (the internet side) the forward answers, and the server's outbound traffic leaves with the pinned address (the SNAT rule's counter moves).
-V9 a box like x762 (docs/BGP.md, HOWTO-ROUTED-NETWORKS.md): a router guest on the LAN (192.168.177.2) speaks BGP (AS 65100) and announces nested
+V9 a box like x762 (docs/admin/BGP.md, HOWTO-ROUTED-NETWORKS.md): a router guest on the LAN (192.168.177.2) speaks BGP (AS 65100) and announces nested
    networks 10.60.1.0/24 and 10.60.2.0/24 under the firewall's `remote_networks` 10.60.0.0/16; it relays DHCP from its segment 10.50.1.0/24 (systemd-
    networkd's relay) to the firewall's `relay_subnets`; a client there gets a lease, the firewall registers its name (`dns.register_leases`), the
    client resolves and reaches the internet, and the nested networks reach the internet through the firewall.
-V10 a VIP pair (docs/HA-SETUP.md): an ISP guest (NAT to the internet, gateway 203.0.113.1 of the WAN segment), fw-a and fw-b (WAN segment, LAN, a
+V10 a VIP pair (docs/install/HA-SETUP.md): an ISP guest (NAT to the internet, gateway 203.0.113.1 of the WAN segment), fw-a and fw-b (WAN segment, LAN, a
    direct HA link), a LAN client. Each node takes over with its own config; the VIPs sit on the master; the client gets a lease with the LAN VIP as
    gateway and reaches the internet; stopping keepalived on the master moves the VIPs and the client keeps working; then, on both nodes, an extra WAN
    VIP, a port forward on it and an SNAT through it: the ISP reaches the client's web server on the new VIP and sees the client's traffic from it.
@@ -38,11 +38,11 @@ V11 the class of the rig 1b run 760 loss: a suppressed unit (timesyncd) whose ne
 V12 a connection that was open before the takeover (a CI runner's, a log shipper's, an ssh session): one TCP connection from the guest to the host
    sends a line every 2 s across the takeover; it must keep working (report-47: with nf_conntrack_tcp_loose = 0 and `ct state invalid drop`, a flow
    conntrack never saw begin was dropped for good).
-V13 a standalone box becomes a shared-WAN pair (docs/HA-CONVERT.md, the x762 path): the ISP guest serves DHCP on the WAN segment; fw-a is taken over
+V13 a standalone box becomes a shared-WAN pair (docs/install/HA-CONVERT.md, the x762 path): the ISP guest serves DHCP on the WAN segment; fw-a is taken over
    and runs the full single config with a LAN client; `dmzctl ha convert --shape shared` writes both files; the same secrets go on both nodes; the
    primary applies its file under the rollback window and confirms; fw-b takes over with the secondary file; both pair (`ha pair --yes`, tests
    only); the client still works; when the active node's guard stops, the other node takes the WAN lease and the client keeps working.
-V14 a VIP pair grows (docs/FIELD-OPERATIONS.md 4b): it starts with one LAN; then a second zone with its own VIP (ha.vip.zones), a zone rule and BGP
+V14 a VIP pair grows (docs/admin/FIELD-OPERATIONS.md 4b): it starts with one LAN; then a second zone with its own VIP (ha.vip.zones), a zone rule and BGP
    to a router guest in the zone (nested 10.60.1.0/24, 10.60.2.0/24) are applied through dmzd on both nodes; both sessions up, the routes on both
    nodes, the standby prepends, nested egress and LAN-to-nested work, and keep working after the master stops.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.

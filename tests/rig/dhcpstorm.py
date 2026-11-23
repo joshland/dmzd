@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A DHCPv4 storm generator for the rig (phase K, docs/TESTING.md "DHCP/DNS storm"). Stdlib only, needs root.
+"""A DHCPv4 storm generator for the rig (phase K, docs/ci/TESTING.md "DHCP/DNS storm"). Stdlib only, needs root.
 
 Hundreds or thousands of distinct clients (serialized MACs and host names) run a full DISCOVER/OFFER/REQUEST/ACK against one server, as fast as
 `--rate` and `--concurrency` allow, from ONE process with ONE event loop (no thread or socket per client). The report: leases a second, offers lost,

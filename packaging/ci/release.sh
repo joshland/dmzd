@@ -30,7 +30,7 @@ GENERIC_PACKAGE=${GENERIC_PACKAGE:-dmzd}
 HERE=$(cd "$(dirname "$0")" && pwd)
 API="$FORGEJO_URL/api/v1/repos/$REPO"
 PKG="$FORGEJO_URL/api/packages/$OWNER"
-# The Arch registry's upload path is the part of the Forgejo API this script could not verify against a live server (docs/FORGEJO-SETUP.md): override it here.
+# The Arch registry's upload path is the part of the Forgejo API this script could not verify against a live server (docs/ci/FORGEJO-SETUP.md): override it here.
 ARCH_UPLOAD_URL=${ARCH_UPLOAD_URL:-$PKG/arch/$ARCH_REPO}
 
 die() { echo "release.sh: $*" >&2; exit 1; }
@@ -238,7 +238,7 @@ summary)
     echo "### Arch (pacman.conf)"; echo
     echo '```'
     echo "[firewallers]"
-    echo "SigLevel = Required DatabaseOptional   # after trusting the registry key (docs/FORGEJO-SETUP.md); Optional TrustAll skips the check"
+    echo "SigLevel = Required DatabaseOptional   # after trusting the registry key (docs/ci/FORGEJO-SETUP.md); Optional TrustAll skips the check"
     echo "Server = $FORGEJO_URL/api/packages/$OWNER/arch/$ARCH_REPO/\$arch"
     echo '```'; echo
     echo "### Downloads"; echo

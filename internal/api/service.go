@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package api is the management API of dmzd (R-API-1 to 5; docs/design/overlay-api-v2.md S2): plan, apply with the rollback timer, confirm and
+// Package api is the management API of dmzd (R-API-1 to 5; docs/dev/design/overlay-api-v2.md S2): plan, apply with the rollback timer, confirm and
 // rollback over HTTP. It is a thin layer on apply.Manager. The handler carries no authentication: the unix socket is root-only, and the network
 // listener (tokens with scopes) wraps the same handler.
 package api

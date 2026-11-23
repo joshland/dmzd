@@ -5,9 +5,9 @@
 # Host names (owner, 2026-11-17): the machines are called rig1-hosta, rig1-hostb, rig2-host, rig1-cli, rig2-cli, rig1-isp, rig2-isp, rig-sa-a, rig-sa-b, rig-sa-cli,
 # rig-sa-isp, rig1b-hosta, rig1b-hostb, and their runner labels are the same. The `host` label is that name; the new label `node` carries the logical name the suites use
 # (hosta, cli1, cliw, clic, sa-a ...), so an old query {host="hosta"} becomes {node="hosta"} or {host="rig1-hosta"}. rig_name() accepts the old names and short labels.
-# The rig (docs/TEST-PLAN.md): hosta, hostb, hostc are the firewalls under test, cli1 and cli2 are LAN clients, cliw is the
-# "internet". clic is the controller and fake ISP of the single-node lane (hostc and cli2; docs/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
-# Rig 1b, the second HA pair (docs/RIG-NETWORK.md; 2026-11-17): hosta-2 (dmz-testhosta-2, 10.77.5.180), hostb-2 (10.77.5.181), and the reserved cli1-2 and cliw-2 have slots here, label topology=rig-1b
+# The rig (docs/ci/TEST-PLAN.md): hosta, hostb, hostc are the firewalls under test, cli1 and cli2 are LAN clients, cliw is the
+# "internet". clic is the controller and fake ISP of the single-node lane (hostc and cli2; docs/ci/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
+# Rig 1b, the second HA pair (docs/ci/RIG-NETWORK.md; 2026-11-17): hosta-2 (dmz-testhosta-2, 10.77.5.180), hostb-2 (10.77.5.181), and the reserved cli1-2 and cliw-2 have slots here, label topology=rig-1b
 # ({rig="dmz", topology="rig-1b"} finds the pair) and ship to the main rig's Loki address.
 # Imported from the dmz-formula (tools/alloy-add.sh, 2026-11-08); changed here for the sa-* nodes and rig 1b. Every node ships its whole systemd journal (kernel lines included, so the firewall's `dmz-drop:` log arrives
 # too) and the rig's own log files, labelled so that {rig="dmz", host="hosta"} finds one node and {rig="dmz", role="dut"}
@@ -92,7 +92,7 @@
 # Exit codes: 0 done / nothing to do / proposal printed, 1 could not change it safely (or --status found a problem), 2 usage error.
 set -euo pipefail
 
-RIG_NODES="rig1-hosta rig1-hostb rig2-host rig1-cli rig2-cli rig1-isp rig2-isp rig-sa-a rig-sa-b rig-sa-cli rig-sa-isp rig1b-hosta rig1b-hostb rig1b-cli rig1b-isp"   # the host names of 2026-11-17; the last four are rig 1b (docs/RIG-NETWORK.md)
+RIG_NODES="rig1-hosta rig1-hostb rig2-host rig1-cli rig2-cli rig1-isp rig2-isp rig-sa-a rig-sa-b rig-sa-cli rig-sa-isp rig1b-hosta rig1b-hostb rig1b-cli rig1b-isp"   # the host names of 2026-11-17; the last four are rig 1b (docs/ci/RIG-NETWORK.md)
 DEFAULT_LOKI="http://10.77.1.250:3100/loki/api/v1/push"
 
 rig_name() {   # any name of a rig host (the new rigN-<role> name, the short label, or the old dmz-test.../dmz-... name) to the new host name = the runner label = Loki's host label

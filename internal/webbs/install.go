@@ -14,7 +14,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 )
 
-// Target is where an installed draft goes: the configuration the daemon reads (docs/QUICKSTART.md).
+// Target is where an installed draft goes: the configuration the daemon reads (docs/install/QUICKSTART.md).
 const Target = "/etc/dmz/gateway.yml"
 
 // BackupDir receives the copy of a replaced file (the rule of dmzctl bootstrap: every replaced file is copied first).

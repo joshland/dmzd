@@ -20,7 +20,7 @@ The owner wants dmzd packaged for Debian, Ubuntu, Fedora and CentOS as well as A
 
 ## Context
 
-A package for another distribution installs the binaries and the base dependencies (`docs/DEPENDENCIES.md`, `packaging/deps.tsv`). `dmzctl apply` then stops at the
+A package for another distribution installs the binaries and the base dependencies (`docs/dev/DEPENDENCIES.md`, `packaging/deps.tsv`). `dmzctl apply` then stops at the
 platform check. To work there the engine needs, per distribution: the package manager (`apt-get install`, `dnf install`), the package names of every feature
 (the table already exists), and the unit names where they differ (Kea is `isc-kea-dhcp4-server.service` on Debian and Ubuntu; Knot Resolver 6 and bird come
 from other repositories on some of them). Tier 0 tests can cover the command sequences with the recording runner; the rig is Arch only.

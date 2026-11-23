@@ -58,7 +58,7 @@ type Extras struct {
 	Tunnels        []string
 	LinkOverlay    *model.LinkOverlay // the active link-local overlay: the apply sets its endpoint with wg (networkd cannot)
 	LinkOverlayKey string             // the pair key file the link-local overlay's WireGuard key is copied from (Q-HA-9); "" without an active overlay
-	AdminKeys      []string           // the admin overlay's private key files (docs/design/overlay-api-v2.md S1)
+	AdminKeys      []string           // the admin overlay's private key files (docs/dev/design/overlay-api-v2.md S1)
 	HASecretFile   string
 	HASyncKeyFile  string
 	BirdConfigFile string

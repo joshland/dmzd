@@ -10,7 +10,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
 
-// The admin overlay (schema v2, docs/design/overlay-api-v2.md S1, Q-FEAT-4): per path a networkd .netdev (WireGuard, the key read from a file that apply
+// The admin overlay (schema v2, docs/dev/design/overlay-api-v2.md S1, Q-FEAT-4): per path a networkd .netdev (WireGuard, the key read from a file that apply
 // creates) and a .network (the overlay address). The overlay's UDP port is accepted in the hold ruleset and ahead of every user rule (adminInputRules).
 
 func init() { Register("admin", renderAdmin) }

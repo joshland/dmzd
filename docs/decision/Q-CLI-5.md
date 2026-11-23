@@ -30,4 +30,4 @@ Answering no sets `ha.enabled: false` and keeps every other key of the section. 
 ## Actions
 
 - [x] `internal/ctl/setup`: enabled false, keep the rest; `--purge-ha`; `TestEdit_QCLI5_NoHAKeepsTheSection`
-- [x] docs/DEVIATIONS.md row
+- [x] docs/dev/DEVIATIONS.md row

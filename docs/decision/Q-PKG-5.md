@@ -6,7 +6,7 @@ raised: 2026-11-16
 decided: 2026-11-16
 decider: owner
 blocks: [final public release]
-spec: [dmzd:hook/kea-leaselink/README.md, dmzd:docs/NEXT-RELEASE.md]
+spec: [dmzd:hook/kea-leaselink/README.md, dmzd:docs/dev/NEXT-RELEASE.md]
 related: [Q-DNS-10]
 superseded_by:
 ---
@@ -39,4 +39,4 @@ The vendored hook files (`build.zig`, `src/main.zig`, `src/common.zig`) carry `S
 ## Actions
 
 - [x] SPDX headers of the three hook files changed to MIT, and `hook/kea-leaselink/LICENSE` added, and the README licence note changed (commit in this change set).
-- [x] Item 3.1 of `docs/NEXT-RELEASE.md` marked decided; the gate on the final public release is closed by this decision.
+- [x] Item 3.1 of `docs/dev/NEXT-RELEASE.md` marked decided; the gate on the final public release is closed by this decision.

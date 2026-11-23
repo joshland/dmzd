@@ -59,7 +59,7 @@ func RenderReady(r ReadyInfo) string {
 				}
 				row("Pairing", "OFF  "+head, "cause: "+d.Cause)
 				if d.Tag != "" {
-					row("", "about it: docs/config-defects/"+d.Tag+".md")
+					row("", "about it: docs/admin/config-defects/"+d.Tag+".md")
 				}
 			}
 			fixes = FixCommands(r.PairErr)

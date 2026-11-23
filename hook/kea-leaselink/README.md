@@ -9,7 +9,7 @@ It starts in about a millisecond, which is the point: the Go child it replaces p
     make hook            # zig build -Doptimize=ReleaseSafe -> bin/kea-leaselink
     cd hook/kea-leaselink && zig build test
 
-Zig 0.17 (docs/DEPS.md). No external Zig packages; libc only. Tests: the unit tests in `src/main.zig` and `src/common.zig` (`zig build test`), and the differential test
+Zig 0.17 (docs/dev/DEPS.md). No external Zig packages; libc only. Tests: the unit tests in `src/main.zig` and `src/common.zig` (`zig build test`), and the differential test
 `internal/dnsnames/hookzig_test.go` that feeds the same environment to this binary and to the Go `HookEvents` (`dmzd dns-hook`, kept as the oracle and a diagnostic command).
 
 ## Origin and licence

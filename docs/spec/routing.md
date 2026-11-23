@@ -2,7 +2,7 @@
 
 Schema v2 static routes (`routes:`) and the internal routing section (`routing:`, BIRD 2 OSPF with typed filters). The NAT half of the same owner decision (Q-FEAT-5,
 Q-FW-9, Q-FW-10) is R-NAT in [firewall.md](firewall.md). The reasoning, the YAML shape and the open items (B1 to B12) are in
-[../design/routing-nat-v2.md](../design/routing-nat-v2.md) and [../design/bird-routing.md](../design/bird-routing.md). The WAN/VPN BGP renderer is R-BIRD in [bird.md](bird.md).
+[../design/routing-nat-v2.md](../dev/design/routing-nat-v2.md) and [../design/bird-routing.md](../dev/design/bird-routing.md). The WAN/VPN BGP renderer is R-BIRD in [bird.md](bird.md).
 
 ## Static routes (R-RT)
 

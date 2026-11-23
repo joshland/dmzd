@@ -3,7 +3,7 @@
 // Package vpnexplain answers "who can reach what" for the VPN policies (spec 08 section 8.7, R-VPN-22 to R-VPN-26): `explain` for one flow,
 // the access summary of a peer and the [INTERNET] marker. It walks the policy steps of internal/policy in the order of the nft chains
 // (R-VPN-17), so that its verdict is the firewall's; Q-FW-4 settles the places where the formula's explain differs from the formula's nft
-// rules (docs/DEVIATIONS.md). The CLI (dmzctl vpn explain | access) calls these functions and prints Format and FormatAccess.
+// rules (docs/dev/DEVIATIONS.md). The CLI (dmzctl vpn explain | access) calls these functions and prints Format and FormatAccess.
 package vpnexplain
 
 import (

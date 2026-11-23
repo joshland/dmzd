@@ -11,13 +11,13 @@ import (
 	"testing"
 )
 
-// R-WEB-28: a configuration defect is tagged, and every tag the code prints is in docs/config-defects/README.md (CD-1 has its write-up too).
+// R-WEB-28: a configuration defect is tagged, and every tag the code prints is in docs/admin/config-defects/README.md (CD-1 has its write-up too).
 func TestConfigDefects_AreDocumented(t *testing.T) {
 	src, err := os.ReadFile("linkdiag.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	idx, err := os.ReadFile("../../docs/config-defects/README.md")
+	idx, err := os.ReadFile("../../docs/admin/config-defects/README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,10 +30,10 @@ func TestConfigDefects_AreDocumented(t *testing.T) {
 	}
 	for tag := range tags {
 		if !strings.Contains(string(idx), "| "+tag+" |") {
-			t.Errorf("%s is printed by the code and has no row in docs/config-defects/README.md", tag)
+			t.Errorf("%s is printed by the code and has no row in docs/admin/config-defects/README.md", tag)
 		}
 	}
-	if _, err := os.Stat(filepath.Join("../../docs/config-defects", "CD-1.md")); err != nil {
+	if _, err := os.Stat(filepath.Join("../../docs/admin/config-defects", "CD-1.md")); err != nil {
 		t.Errorf("CD-1 has no write-up: %v", err)
 	}
 }
@@ -206,7 +206,7 @@ func TestReady_RWEB28_Display(t *testing.T) {
 	off := base
 	off.PairErr = &PairNotOffered{Diags: []*LinkDiag{{Iface: "ens19", Tag: "CD-1", Cause: "address generation is off", Fix: []string{"sudo sysctl -w net.ipv6.conf.ens19.addr_gen_mode=0"}}}}
 	out = RenderReady(off)
-	for _, want := range []string{"OFF", "CD-1", "address generation is off", "sudo sysctl -w net.ipv6.conf.ens19.addr_gen_mode=0", "--fix", "docs/config-defects/CD-1.md", "fix"} {
+	for _, want := range []string{"OFF", "CD-1", "address generation is off", "sudo sysctl -w net.ipv6.conf.ens19.addr_gen_mode=0", "--fix", "docs/admin/config-defects/CD-1.md", "fix"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("OFF display lacks %q:\n%s", want, out)
 		}

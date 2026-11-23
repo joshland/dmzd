@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A small DNS load probe for phase K (docs/TESTING.md "DHCP/DNS storm"): UDP queries with latency, no dig per query. Stdlib only.
+"""A small DNS load probe for phase K (docs/ci/TESTING.md "DHCP/DNS storm"): UDP queries with latency, no dig per query. Stdlib only.
 
     q = build_query(0x1234, "storm00001.iso1.test")        a wire-format A query
     r = parse_response(data)                                {"id", "rcode", "answers": [("A", "192.168.17.201"), ...]}

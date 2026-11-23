@@ -1,5 +1,5 @@
 # R-NET-12 test data: a standalone node (rig hostc) that shapes its WAN.
-# Rig DUT: hostc on isonet2. ens18 = WAN (client net, static, docs/TEST-PLAN.md 1.7), ens19 = LAN (isonet2).
+# Rig DUT: hostc on isonet2. ens18 = WAN (client net, static, docs/ci/TEST-PLAN.md 1.7), ens19 = LAN (isonet2).
 # The second isonet DUT; no LAN client yet (see TEST-PLAN).
 # MACs are placeholders: tests/rig fills in the real ones at run time.
 schema_version: 2

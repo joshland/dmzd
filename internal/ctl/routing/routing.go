@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package routing is `dmzctl routing status`: the internal OSPF neighbours and the route count of BIRD (docs/design/routing-nat-v2.md S3,
+// Package routing is `dmzctl routing status`: the internal OSPF neighbours and the route count of BIRD (docs/dev/design/routing-nat-v2.md S3,
 // R-RTG-4). It is read-only.
 package routing
 

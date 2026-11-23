@@ -6,7 +6,7 @@ raised: 2026-10-26
 decided: 2026-10-27
 decider: owner
 blocks: []
-spec: [formula:docs/OPEN-QUESTIONS.md (formula defects)]
+spec: [formula:docs/dev/OPEN-QUESTIONS.md (formula defects)]
 related: [Q-PAR-1]
 superseded_by:
 ---

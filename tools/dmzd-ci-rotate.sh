@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Replace the CI testing key (every 90 days, docs/signing/PLAN.md):
+# Replace the CI testing key (every 90 days, docs/ci/signing/PLAN.md):
 #   tools/dmzd-ci-rotate.sh [--passphrase-file FILE] [--revoke OLDFPR]... MASTERHOME OUTDIR [EMAIL]
 #
 # MASTERHOME is the master store that tools/dmzd-keygen.sh left (a GnuPG home holding the master and the earlier CI keys). OUTDIR must not exist.
@@ -62,7 +62,7 @@ g --export-secret-keys "$NEW" | base64 -w0 > "$OUT/secret/ci.key.b64"; echo >> "
 cat <<MSG
 
 New CI key: $NEW  (expires in 120 days)
-Next (docs/signing/PLAN.md, "Every quarter"):
+Next (docs/ci/signing/PLAN.md, "Every quarter"):
   1. cp $OUT/public/dmzd-keyring.asc $OUT/public/dmzd-revoked packaging/keys/ ; bump pkgver in packaging/arch-keyring/PKGBUILD ; commit
   2. cut a stable release (it carries the new dmzd-keyring); users install it
   3. only then set the org secret DMZD_CI_GPG_KEY to the contents of $OUT/secret/ci.key.b64, and delete that file

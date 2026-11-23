@@ -1,5 +1,5 @@
 {
-  "note": "Layer-2 segments of the rig as the beacon exchange of rig-inventory found them (2026-11-17, runs 531 to 534) plus rig 1b (docs/RIG-NETWORK.md). A segment is the set of node:NIC that share one L2. ens18 (management) is never listed: netcert.py refuses to touch it.",
+  "note": "Layer-2 segments of the rig as the beacon exchange of rig-inventory found them (2026-11-17, runs 531 to 534) plus rig 1b (docs/ci/RIG-NETWORK.md). A segment is the set of node:NIC that share one L2. ens18 (management) is never listed: netcert.py refuses to touch it.",
   "segments": [
     {"name": "rig1-isonet1",   "members": {"cli1": "ens19", "hosta": "ens19", "hostb": "ens19"}},
     {"name": "rig1-vlantrunk", "members": {"cli1": "ens20", "hosta": "ens21", "hostb": "ens21"}},

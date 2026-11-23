@@ -86,7 +86,7 @@ VPN bird sessions (golden `gateway-ha-vpn`) has not run on the rig either: C.K10
 
 Note to R-BGP-9: HA with `wan.mode: bird` is accepted in schema 2 (R-HA-22, Q-HA-24) and refused in schema 1 like all HA (R-HA-32); golden `gateway-bird-ha` is a schema 2 document. Bird stays untested and unvetted (owner, 2026-11-13); it will be implemented later.
 
-**R-BGP-10** (not built; docs/design/bird-routing.md for the routing work of Q-FEAT-5, no BIRD/OSPF in the November 2026 rig campaign) BGP and OSPFv3 over IPv6 for `mode: bird` zones and site peers, with per-family prefix filters (was R-3.8). The include has an `ipv4` channel only.
+**R-BGP-10** (not built; docs/dev/design/bird-routing.md for the routing work of Q-FEAT-5, no BIRD/OSPF in the November 2026 rig campaign) BGP and OSPFv3 over IPv6 for `mode: bird` zones and site peers, with per-family prefix filters (was R-3.8). The include has an `ipv4` channel only.
 
 ## Deviations from earlier documents
 

@@ -1,5 +1,5 @@
 # Runner probe: what can the runner labels `docker` and `git-ci-0` do? Dispatch-only, read-only: no checkout, no secrets, no repo writes, nothing installed
-# outside the throw-away containers. Run it once after changing a runner and read the three jobs' logs (docs/FORGEJO-SETUP.md, "Runner probe").
+# outside the throw-away containers. Run it once after changing a runner and read the three jobs' logs (docs/ci/FORGEJO-SETUP.md, "Runner probe").
 # Each job prints, whatever fails (the jobs never exit non-zero because of a missing tool; a missing tool is the answer):
 #   image/OS, user, node, docker client and daemon, /var/run/docker.sock, go, free disk and memory, and (where there is a docker daemon) whether
 #   archlinux:base-20261101.0.620205 can be pulled. `docker-arch` additionally tries what ci.yml does first: pacman -Syu with nodejs, git and the Go toolchain, a build
@@ -51,7 +51,7 @@ jobs:
           if pacman -Syu --noconfirm --needed nodejs git base-devel go python python-yaml python-pytest >/tmp/pacman.log 2>&1; then
             echo "ok: pacman works in the container"
           else
-            echo "FAILED: pacman (a Landlock or sandbox error here means the host kernel or docker is too old for this pacman: see docs/FORGEJO-SETUP.md)"; tail -15 /tmp/pacman.log
+            echo "FAILED: pacman (a Landlock or sandbox error here means the host kernel or docker is too old for this pacman: see docs/ci/FORGEJO-SETUP.md)"; tail -15 /tmp/pacman.log
           fi
           echo "== node";  command -v node && node --version || echo "no node (the JavaScript actions cannot run)"
           echo "== go";    command -v go && go version || echo "no go"

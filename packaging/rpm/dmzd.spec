@@ -66,9 +66,9 @@ for p in dmzd dmzctl dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness dmz-
 done
 
 # The Kea hook (Zig, R-DNSN-13): Kea's run_script starts /usr/share/kea/scripts/kea-leaselink directly, so the package ships it and a build without zig fails.
-# `rpmbuild --without hook` builds the exception package for a platform without Zig (docs/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
+# `rpmbuild --without hook` builds the exception package for a platform without Zig (docs/dev/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
 %if %{with hook}
-command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be built (rpmbuild --without hook, docs/DEPS.md)" >&2; exit 1; }
+command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be built (rpmbuild --without hook, docs/dev/DEPS.md)" >&2; exit 1; }
 (cd hook/kea-leaselink && zig build -Doptimize=ReleaseSafe --prefix %{_builddir}/dmzd-hookout)
 %endif
 
@@ -82,10 +82,10 @@ done
 install -Dm755 %{_builddir}/dmzd-hookout/bin/kea-leaselink %{buildroot}/usr/share/kea/scripts/kea-leaselink
 %endif
 install -Dm644 packaging/arch/dmzd.tmpfiles %{buildroot}%{_tmpfilesdir}/dmzd.conf
-# the same unit files as the Arch package; installed, not enabled (docs/INSTALL.md: systemctl enable --now dmzd; dmz-client-watch@<tunnel> on a road-warrior machine, Q-HA-7)
+# the same unit files as the Arch package; installed, not enabled (docs/install/INSTALL.md: systemctl enable --now dmzd; dmz-client-watch@<tunnel> on a road-warrior machine, Q-HA-7)
 install -Dm644 packaging/arch/dmzd.service %{buildroot}%{_unitdir}/dmzd.service
 install -Dm644 packaging/arch/dmz-client-watch@.service %{buildroot}%{_unitdir}/dmz-client-watch@.service
-# Prometheus rules, Alertmanager config and the Grafana dashboard (docs/OBSERVABILITY.md): examples to copy, not enabled by anything
+# Prometheus rules, Alertmanager config and the Grafana dashboard (docs/admin/OBSERVABILITY.md): examples to copy, not enabled by anything
 install -d %{buildroot}%{_datadir}/dmzd
 cp -r contrib/observability %{buildroot}%{_datadir}/dmzd/
 find %{buildroot}%{_datadir}/dmzd -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
@@ -106,7 +106,7 @@ chmod 644 $cdir/*
 
 %files
 %license LICENSE
-%doc README.md docs/INSTALL.md docs/OBSERVABILITY.md
+%doc README.md docs/install/INSTALL.md docs/admin/OBSERVABILITY.md
 %{_bindir}/dmzd
 %{_bindir}/dmz-client
 %{_bindir}/dmz-setup
@@ -149,7 +149,7 @@ if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || :
 
 %files tools
 %license LICENSE
-%doc README.md docs/MCP.md
+%doc README.md docs/admin/MCP.md
 %{_bindir}/dmzctl
 %{_bindir}/dmz-mcp
 %{_datadir}/bash-completion/completions/dmzctl

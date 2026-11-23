@@ -1,5 +1,5 @@
 {
-  "note": "PLACEHOLDERS (documentation addresses). The real Hurricane Electric tunnel of the test network comes from the Forgejo variable DMZ_RIG_HE (JSON, same keys), read by rigcfg.py. Not secrets: the update key and the account password are NOT here. The opt-in scenario `.he` of phase V uses it (`he: on` in tests/rig/SUITE); the perimeter firewall must map IP protocol 41 as docs/TEST-PLAN.md 1.9 says. The tunnel's local address is the WAN VIP, so the perimeter never needs to know which node is active.",
+  "note": "PLACEHOLDERS (documentation addresses). The real Hurricane Electric tunnel of the test network comes from the Forgejo variable DMZ_RIG_HE (JSON, same keys), read by rigcfg.py. Not secrets: the update key and the account password are NOT here. The opt-in scenario `.he` of phase V uses it (`he: on` in tests/rig/SUITE); the perimeter firewall must map IP protocol 41 as docs/ci/TEST-PLAN.md 1.9 says. The tunnel's local address is the WAN VIP, so the perimeter never needs to know which node is active.",
   "server_ipv4": "198.51.100.238",
   "client_ipv4_public": "203.0.113.200",
   "server_ipv6": "2001:db8:a:659::1",

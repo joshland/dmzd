@@ -48,7 +48,7 @@ Option A: a client-side watchdog in `dmz-client` (`dmz-client watch [tunnel] [--
 
 - [x] `dmz-client watch` and its unit tests (internal/ctl/clientcmd/watch.go, req_ha_test.go).
 - [x] Packaging: `dmz-client-watch@.service` in the Arch package.
-- [x] docs/DEVIATIONS.md row (a new dmz-client behaviour).
+- [x] docs/dev/DEVIATIONS.md row (a new dmz-client behaviour).
 - [x] Rig phase X: cli2 runs the watchdog; the road-warrior outage limit is the failover limit plus threshold + 10 s (suite_x.py RW_EXTRA).
 - [x] Rig run to confirm X.HA.*.handshake-rw and X.HA.*.rw.outage now pass: run 44 (2026-10-31, 1.12.3), all 14 jobs green, 140 checks, 0 failed.
 

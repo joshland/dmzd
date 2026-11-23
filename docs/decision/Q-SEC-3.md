@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-10
 decided: 2026-11-11
 decider: owner
-blocks: [S-2 (path confinement; docs/REMEDIATION_PLAN.md)]
+blocks: [S-2 (path confinement; docs/dev/REMEDIATION_PLAN.md)]
 spec: [security.md, validation.md, config.md]
 related: [Q-SEC-2, Q-VAL-10]
 superseded_by:

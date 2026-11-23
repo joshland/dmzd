@@ -23,7 +23,7 @@ every interface, regardless of its configuration, without touching routing on v6
 
 Today the pair uses a configured IPv4 address pair on the HA link (`ha.interface.address`, `ha.peer`, a /30 or larger) for VRRP (unicast), conntrackd, the Kea HA API
 and the guard's signed HTTP; ICMP on the HA link and on `peer_lan` is the heartbeat (spec 10-ha, the former platform spec). The admin overlay (Q-FEAT-4, S1 of
-docs/design/overlay-api-v2.md) runs WireGuard between the nodes over a configured path (`ha` or `lan`) and already holds that "VRRP, conntrackd, heartbeat and lease
+docs/dev/design/overlay-api-v2.md) runs WireGuard between the nodes over a configured path (`ha` or `lan`) and already holds that "VRRP, conntrackd, heartbeat and lease
 stay native": the lease and the heartbeat must see each physical path separately (R-SW-24), and a WireGuard handshake retry (about 5 s) is longer than the lease `L` (1 s).
 
 ## Layers (the answer to "inner or outer")
@@ -67,7 +67,7 @@ affecting routing on v6 or v4", "ha0 will be either dedicated or VLAN, the sysad
 
 Meaning for the spec and the code:
 - An opt-in, per-pair mode, off for every v1 document and every reference example (so no golden changes); the admin can disable it explicitly. It is a deviation: the
-  row goes in docs/DEVIATIONS.md with the first change that builds it.
+  row goes in docs/dev/DEVIATIONS.md with the first change that builds it.
 - The HA link is a dedicated NIC or a VLAN, chosen in the config.
 - keepalived stays. The replacement is described in docs/old-docs/design/future-dmzd-keepalive.md, not built.
 - Bootstrap needs an explicit approval (Q-HA-10). `dmzctl host check` (doctor) and bootstrap detect a machine-id that two nodes share (cloned images give the same
@@ -78,7 +78,7 @@ Meaning for the spec and the code:
 ## Actions
 
 - [x] Spike: LL, WireGuard over an LL endpoint, a ULA inside (this record).
-- [x] Spike with keepalived 2.4.3, conntrack-tools 1.4.9 and Kea HA in rootless namespaces: [ha-linklocal-spike.md](../design/ha-linklocal-spike.md). Result: conntrackd and Kea take the LL directly (conntrackd via `Interface`, Kea with a raw `%ifname` zone and the same interface name on both nodes); keepalived refuses an IPv4 VIP over an LL transport, so it keeps a v4 transport (169.254/16 works) or a second instance with v6 VIPs; the LL is tentative for about 1.6 s after link up.
+- [x] Spike with keepalived 2.4.3, conntrack-tools 1.4.9 and Kea HA in rootless namespaces: [ha-linklocal-spike.md](../dev/design/ha-linklocal-spike.md). Result: conntrackd and Kea take the LL directly (conntrackd via `Interface`, Kea with a raw `%ifname` zone and the same interface name on both nodes); keepalived refuses an IPv4 VIP over an LL transport, so it keeps a v4 transport (169.254/16 works) or a second instance with v6 VIPs; the LL is tentative for about 1.6 s after link up.
 - [ ] Decide the pairing step (Q-HA-10).
 - [ ] Schema: the mode, the link kind (dedicated or VLAN), the interfaces whose LL carries a heartbeat; validation errors; the sysctl exceptions (Q-CFG-4).
 - [ ] Firewall: ND (types 135/136) and the hello, heartbeat and WireGuard ports on the HA link.

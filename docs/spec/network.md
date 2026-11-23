@@ -1,6 +1,6 @@
 # NETWORK: network
 
-Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../dev/DEVIATIONS.md).
 
 Areas: **R-LINK** (matching, naming, renaming, VLAN/bond/bridge) and **R-NET** (the networkd files of the WAN, the LAN zones and the HA link, sysctl,
 modules, NIC tuning). Key types and defaults: [config.md](config.md). Validation of `links:`, `wan`, `lan`, `secondary`: [validation.md](validation.md).

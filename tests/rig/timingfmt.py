@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The timing line of the boot and fallback phases (R and Z; docs/TESTING.md "Boot and fallback timing"). Stdlib only, pure except emit().
+"""The timing line of the boot and fallback phases (R and Z; docs/ci/TESTING.md "Boot and fallback timing"). Stdlib only, pure except emit().
 
 Two forms of every measurement, from one function:
 

@@ -19,7 +19,7 @@ Owner (2026-11-18, field test, report-21): the machine is being **renumbered** b
 
 ## Context
 
-What exists today (read from `internal/ctl/host/host.go`, `internal/ctl/bootstrap/bootstrap.go`, `internal/webbs/takeover.go`, [BOOTSTRAP.md](../BOOTSTRAP.md)):
+What exists today (read from `internal/ctl/host/host.go`, `internal/ctl/bootstrap/bootstrap.go`, `internal/webbs/takeover.go`, [BOOTSTRAP.md](../install/BOOTSTRAP.md)):
 
 - `dmzctl host takeover` arms a dead-man timer first (`systemd-run --unit=dmz-takeover-rollback --on-active=<window>m`, window 1 to 60 minutes, default 10), then disables NetworkManager, starts systemd-networkd and applies the config. If a step fails, or `dmzctl host confirm` does not come in time, `/usr/lib/dmz/takeover-rollback.sh` returns the box to NetworkManager. Refuses a second takeover while one waits.
 - `dmzctl bootstrap` shows its plan and asks `Apply this plan? [y/N]`; it runs in the foreground of the caller's terminal. Nothing detaches it: if an ssh session dies, SIGHUP may stop the run half-way (the timer is a systemd unit and survives, so the rollback still comes; the state of steps after the takeover, such as `pairing` and `linkpair`, is left for a re-run, which the design allows).

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Create the dmzd signing keys (docs/signing/README.md):  tools/dmzd-keygen.sh OUTDIR [EMAIL]
+# Create the dmzd signing keys (docs/ci/signing/README.md):  tools/dmzd-keygen.sh OUTDIR [EMAIL]
 #
 # Run it ONCE, on a machine you trust. OUTDIR must not exist; it is created mode 0700. OUTDIR/home is the MASTER STORE: a GnuPG home that keeps
 # the master and every CI key, and that tools/dmzd-ci-rotate.sh needs every quarter. Keep it on encrypted storage, apart from your daily keyring. Three keys come out:
@@ -10,7 +10,7 @@
 #   release  a signing SUBKEY of the master, 2 years. packaging/ci/sign-release.sh uses it; move it to a hardware token
 #            (gpg --edit-key MASTER, keytocard) and keep no copy on disk.
 #   ci       a separate key for the unattended testing channel, 120 days, no passphrase (CI needs it that way). The master certifies it, so
-#            clients that trust the master trust it. Replaced every 90 days with tools/dmzd-ci-rotate.sh (docs/signing/PLAN.md).
+#            clients that trust the master trust it. Replaced every 90 days with tools/dmzd-ci-rotate.sh (docs/ci/signing/PLAN.md).
 #
 # What it writes under OUTDIR:
 #   public/dmzd-keyring.asc     all public keys (master, release subkey, ci): copy to packaging/keys/ and commit
@@ -87,7 +87,7 @@ cat <<EOF
 Done. Master fingerprint (publish it on your site, in the README and in the release notes):
   $MASTER
 
-Next, by hand (docs/signing/README.md has the details):
+Next, by hand (docs/ci/signing/README.md has the details):
   1. cp $OUT/public/dmzd-keyring.asc $OUT/public/dmzd-trusted packaging/keys/   and commit them
   2. back up secret/master.asc and secret/master-revoke.asc to two OFFLINE places, apart from each other
   3. import the release subkey into your daily keyring (the master stays out of it):  gpg --import secret/release-subkeys.asc

@@ -267,8 +267,8 @@ const pageHTML = `
 <p>The draft is at <code>{{.Saved}}</code>.</p>
 {{if .PeerSaved}}<p><b>{{.PeerName}}</b> took its own draft and saved it at <code>{{.PeerSaved}}</code> on that node. Its console offers the install; or run <code>sudo dmzd-webbs install {{.PeerSaved}}</code> there.</p>{{end}}
 <p>Back on the console, confirm whether to install it. Then close this page.</p>
-{{if and (ne .F.Topology "standalone") (not .PeerSaved)}}<p>This is one node of a pair. Write the same shared addresses on the other node (run this on it, with its own addresses), then pair the two with <code>dmzctl bootstrap</code> (docs/HA-SETUP.md).</p>{{end}}
-{{if .PeerSaved}}<p>Both files are written. Install each on its own node, then pair the two with <code>dmzctl bootstrap</code> (docs/HA-SETUP.md).</p>{{end}}
+{{if and (ne .F.Topology "standalone") (not .PeerSaved)}}<p>This is one node of a pair. Write the same shared addresses on the other node (run this on it, with its own addresses), then pair the two with <code>dmzctl bootstrap</code> (docs/install/HA-SETUP.md).</p>{{end}}
+{{if .PeerSaved}}<p>Both files are written. Install each on its own node, then pair the two with <code>dmzctl bootstrap</code> (docs/install/HA-SETUP.md).</p>{{end}}
 </section>
 {{template "foot"}}{{end}}
 

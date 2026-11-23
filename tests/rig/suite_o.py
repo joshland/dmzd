@@ -10,7 +10,7 @@ a namespace on a macvlan of the LAN NIC, AS 65101..65104, <lan>.31..34, a far ne
     O2  each peer's own far network is learned from that peer only; the network a peer LEAKS (the next peer's far network) is refused: the node's route to it comes from its owner only
     O3  the far hosts are reached from the LAN client through the VIP (ping and TCP echo), all four
     O4  the standby's paths are the longer ones on every peer (R-RTG-8): each peer prefers the MASTER's path
-    O6  the firewall admits tcp 179 from each peer's address and from nowhere else (the input chain, docs/BGP.md), and a LAN host that is no peer is refused
+    O6  the firewall admits tcp 179 from each peer's address and from nowhere else (the input chain, docs/admin/BGP.md), and a LAN host that is no peer is refused
     O7  one peer goes down (its BIRD stopped): its session leaves Established and its far network is withdrawn on both nodes, while the other three sessions and routes stay
         (no session reset); when it returns, all sessions are Established again and each far network comes from its owner only
     O5  a role change (keepalived stopped on the MASTER) resets no session of either node (BIRD's `Since` is unchanged) and every far host stays reachable; failback likewise
@@ -92,7 +92,7 @@ def judge_leaks(sources_of, ps=PS):
 
 def judge_179(chain, peer_addrs):
     """(ok, detail): `nft list chain inet dmz input` accepts tcp dport 179 from each address in peer_addrs and from no other source; a 179 rule with no `ip saddr`
-    would admit the whole network (docs/BGP.md: from each neighbor's address and nowhere else)."""
+    would admit the whole network (docs/admin/BGP.md: from each neighbor's address and nowhere else)."""
     srcs, open_rules = [], 0
     for ln in (chain or "").splitlines():
         if not re.search(r"tcp dport (179|\{[^}]*\b179\b[^}]*\})\b.*\baccept\b", ln):

@@ -39,4 +39,4 @@ Owner (2026-11-06): "q-ai-1 is approved." Option A as built: skill + `dmz-mcp` (
 
 ## Actions
 
-- [ ] docs/design/ai-skill-mcp.md (the contracts), `internal/diagram`, `dmzctl diagram`, `dmzctl secret`, `dmz-mcp`, the skill under `skills/dmzd-gateway/`, tests for the redaction filter and the input screen.
+- [ ] docs/dev/design/ai-skill-mcp.md (the contracts), `internal/diagram`, `dmzctl diagram`, `dmzctl secret`, `dmz-mcp`, the skill under `skills/dmzd-gateway/`, tests for the redaction filter and the input screen.

@@ -1,4 +1,4 @@
-# Rules for dmzd. dmzd raises its own alerts (docs/ALERT-CATALOGUE.md) and exports them as dmz_alert_firing; the first group forwards them, so the catalogue grows without
+# Rules for dmzd. dmzd raises its own alerts (docs/admin/ALERT-CATALOGUE.md) and exports them as dmz_alert_firing; the first group forwards them, so the catalogue grows without
 # a change here. The second group watches what dmzd cannot see about itself.
 groups:
   - name: dmzd-alerts

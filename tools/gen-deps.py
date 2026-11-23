@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Write docs/DEPENDENCIES.md from packaging/deps.tsv (the one place the dependencies are listed).
+"""Write docs/dev/DEPENDENCIES.md from packaging/deps.tsv (the one place the dependencies are listed).
 
-  tools/gen-deps.py            rewrite docs/DEPENDENCIES.md
+  tools/gen-deps.py            rewrite docs/dev/DEPENDENCIES.md
   tools/gen-deps.py --check    exit 1 when the file is not up to date (run by make check through a test)
 """
 import os
@@ -10,7 +10,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 TSV = os.path.join(ROOT, "packaging", "deps.tsv")
-OUT = os.path.join(ROOT, "docs", "DEPENDENCIES.md")
+OUT = os.path.join(ROOT, "docs", "dev", "DEPENDENCIES.md")
 DISTROS = ["Arch", "Debian", "Ubuntu", "Fedora", "CentOS"]
 TIERS = [
     ("core", "Always needed", "The plan installs these whatever the configuration (the sysctl and firewall renderers), and dmzctl and the apply engine call them."),
@@ -41,7 +41,7 @@ def rows():
 def render():
     r = rows()
     md = ["# Dependencies", "",
-          "Generated from [packaging/deps.tsv](../packaging/deps.tsv) by `tools/gen-deps.py`; edit the table there. The package names are what the distribution calls",
+          "Generated from [packaging/deps.tsv](../../packaging/deps.tsv) by `tools/gen-deps.py`; edit the table there. The package names are what the distribution calls",
           "them; a name followed by `?` is not verified against the repository yet (`packaging/check-deps.sh` in the build containers says which names do not resolve).",
           "",
           "dmzd itself is one static Go binary set (`dmzd`, `dmzctl`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmzd-witness`): no libc, no Python at run time.",
@@ -75,7 +75,7 @@ def main():
         except OSError:
             cur = ""
         if cur != text:
-            print("docs/DEPENDENCIES.md is out of date: run tools/gen-deps.py", file=sys.stderr)
+            print("docs/dev/DEPENDENCIES.md is out of date: run tools/gen-deps.py", file=sys.stderr)
             return 1
         return 0
     with open(OUT, "w") as fh:

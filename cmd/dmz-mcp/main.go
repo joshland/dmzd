@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Command dmz-mcp is a stdio MCP server for dmzd (docs/MCP.md). It runs as the user, never as root, and never prints a token.
+// Command dmz-mcp is a stdio MCP server for dmzd (docs/admin/MCP.md). It runs as the user, never as root, and never prints a token.
 package main
 
 import (

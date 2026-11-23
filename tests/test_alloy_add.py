@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""tools/alloy-add.sh: the node names and labels it knows, rig 1b included (docs/RIG-NETWORK.md "Rig 1b"). `--print` writes the managed block and changes nothing."""
+"""tools/alloy-add.sh: the node names and labels it knows, rig 1b included (docs/ci/RIG-NETWORK.md "Rig 1b"). `--print` writes the managed block and changes nothing."""
 import os
 import subprocess
 import unittest

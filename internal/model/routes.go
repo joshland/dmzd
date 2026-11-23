@@ -4,7 +4,7 @@ package model
 
 import "net/netip"
 
-// Route is a static route (schema v2, docs/design/routing-nat-v2.md S1, R-RT-1): a network behind a router on one LAN zone.
+// Route is a static route (schema v2, docs/dev/design/routing-nat-v2.md S1, R-RT-1): a network behind a router on one LAN zone.
 type Route struct {
 	To     netip.Prefix `json:"to"`
 	Via    netip.Addr   `json:"via"`

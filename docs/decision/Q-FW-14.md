@@ -33,7 +33,7 @@ A now (nothing is rendered; the doctor or the validator could warn when a forwar
 
 Owner (2026-11-17), verbatim: "q-fw-14: A now, add a note for future devleopment that wes hould revisit this."
 
-Option **A**: no reflection rule is rendered; internal clients reach a port-forwarded service through split DNS (dmzd's DNS overrides). **To revisit:** when the NAT policy per zone pair of Q-FW-13 is built, reflection should be reconsidered as one policy line (option C), and an application that hard-codes the WAN address from the LAN is the case to test. The note is also in docs/NEXT-RELEASE.md (future development).
+Option **A**: no reflection rule is rendered; internal clients reach a port-forwarded service through split DNS (dmzd's DNS overrides). **To revisit:** when the NAT policy per zone pair of Q-FW-13 is built, reflection should be reconsidered as one policy line (option C), and an application that hard-codes the WAN address from the LAN is the case to test. The note is also in docs/dev/NEXT-RELEASE.md (future development).
 
 ## Actions
 

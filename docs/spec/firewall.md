@@ -1,6 +1,6 @@
 # FIREWALL: firewall
 
-Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../dev/DEVIATIONS.md).
 
 The nftables rulesets dmzd renders: the main ruleset (`table inet dmz`), the hold ruleset, the `nftables.service` drop-in, and the per-namespace VPN ruleset
 (`table inet dmz_ns`). The
@@ -326,7 +326,7 @@ forwards), per port forward in order: `iifname "<wan>" <daddr>` `<proto> dport <
 `ip daddr <wan_ip> ` (bare address); otherwise, when the WAN address set (R-NAT-2) is non-empty, `ip daddr { <set> } `; otherwise nothing (a DHCP WAN: every address on
 the device).
 
-**Note (Q-FW-14, option A):** no NAT reflection (hairpin) rule is rendered: a LAN client reaches a port-forwarded service through split DNS (the DNS overrides), not through the WAN address. To be revisited with the NAT policy per zone pair (Q-FW-13); see docs/NEXT-RELEASE.md.
+**Note (Q-FW-14, option A):** no NAT reflection (hairpin) rule is rendered: a LAN client reaches a port-forwarded service through split DNS (the DNS overrides), not through the WAN address. To be revisited with the NAT policy per zone pair (Q-FW-13); see docs/dev/NEXT-RELEASE.md.
 
 **R-NAT-2** (built; golden gateway-standalone) The WAN address set shall be: the WAN's own address, then `wan.secondary` addresses; with HA, then `ha.vip.wan` and each
 `ha.vip.secondary` address that lies in the WAN's primary network; duplicates removed, order kept.
@@ -346,7 +346,7 @@ tunnel policy's `egress_ip` (the peer policy replaces the tunnel's). A unit with
 
 **R-NAT-5** (built) NAT and the VPN `internet` match are IPv4 only and use `<wan>` only, never `<tun>`. There is no NAT66 or NPTv6.
 
-**R-NAT-6** (not built; Q-FW-12, option A; rig block SN-2 in [../design/rig-routing-nat-tests.md](../design/rig-routing-nat-tests.md)) A `firewall.snat` entry shall be able to ask for **static ports**, so
+**R-NAT-6** (not built; Q-FW-12, option A; rig block SN-2 in [../design/rig-routing-nat-tests.md](../dev/design/rig-routing-nat-tests.md)) A `firewall.snat` entry shall be able to ask for **static ports**, so
 that the source port a client uses is the source port the far end sees (a UDP flow from port 3000 leaves as 3000). Limits, stated rather than hidden: the kernel keeps the port only while it is
 free in conntrack for that address and protocol, so two clients that use the same port at once collide and the later one is remapped; ICMP has no port. The key name, the
 validation (R-VAL) and the rendered rule (the nft form that keeps ports and never randomises them) are still to be specified and decided; this requirement is the placeholder the decision names.
@@ -458,7 +458,7 @@ hand-over), `inbound.default: allow`, `proto: icmp` and proto without ports in p
 - docs/SPEC.md 9.5 (`lan_nets6`, `bogons6`, `zone_<name>`, `ifaces_<zone>`, verdict hooks, connmark) and R-3.3 (DHCPv6 accepts, link-local input, redirects): not built.
 - docs/SPEC.md R-2.5 says LAN to LAN defaults to allow: the default is deny (`between_zones: deny`, SR-009).
 - docs/SPEC.md R-4.2 says MSS is clamped "on traffic forwarded into" the tunnel: it is clamped in both directions.
-- docs/TEST-PLAN.md E11 expects spoofed sources "dropped (rp_filter)": they are dropped by the `antispoof` chain (and rp_filter). E12 expects ICMP "bounded at about 20/s":
+- docs/ci/TEST-PLAN.md E11 expects spoofed sources "dropped (rp_filter)": they are dropped by the `antispoof` chain (and rp_filter). E12 expects ICMP "bounded at about 20/s":
   the bound is 10/s burst 10 per source address.
 - The SR-003 examination proposed `-nft -f` in the drop-in; the built drop-in uses `/bin/sh -c 'test ! -e ... || exec nft -f ...'` so a missing file is not a failure
   and a failed load fails the unit.

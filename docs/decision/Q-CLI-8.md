@@ -30,4 +30,4 @@ The request commands refuse to run while `gateway.yml` does not validate, and pr
 ## Actions
 
 - [x] `internal/ctl/vpn` loads with validation
-- [x] docs/DEVIATIONS.md row
+- [x] docs/dev/DEVIATIONS.md row

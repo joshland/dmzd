@@ -1,4 +1,4 @@
-# Stage 1 (docs/TEST-PLAN.md): one firewall alone. hostc is configured by the role, probed from hosta
+# Stage 1 (docs/ci/TEST-PLAN.md): one firewall alone. hostc is configured by the role, probed from hosta
 # on the client net, inspected on the box, then rolled back. Starts only by manual dispatch or by a push
 # that changes tests/rig/STAGE1: it reconfigures a node's network, so no other push may start it. Host-mode runners only; plain git and shell steps.
 #

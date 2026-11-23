@@ -1,6 +1,6 @@
 # Out-of-cycle release of dmzd-webbs alone (R-WEB-27): a push of a tag webbs-vX.Y.Z (X.Y.Z is the version in internal/version/version.go, as for a full release)
 # smoke-tests the web bootstrap, builds the one Arch package and leaves a DRAFT release with it and SHA256SUMS. Nothing is public until the owner publishes
-# (docs/RELEASING.md "A dmzd-webbs release"). The full release (release.yml, tags v*) is not started by this tag. Needs the org secret DMZD_RELEASE_TOKEN.
+# (docs/ci/RELEASING.md "A dmzd-webbs release"). The full release (release.yml, tags v*) is not started by this tag. Needs the org secret DMZD_RELEASE_TOKEN.
 # Runs on the `docker` runner label only.
 name: release-webbs
 on:

@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-21
 decided: 2026-11-21
 decider: owner
-blocks: [M2, M3 of docs/AUDIT-2026-11-21.md]
+blocks: [M2, M3 of docs/dev/AUDIT-2026-11-21.md]
 spec: [docs/spec/cli.md, docs/spec/webbs.md, docs/spec/security.md]
 related: [Q-CLI-16, Q-WEB-8, Q-WEB-9, Q-WEB-10, Q-LOG-3]
 superseded_by:

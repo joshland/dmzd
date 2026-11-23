@@ -12,11 +12,11 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/shaping"
 )
 
-var update = flag.Bool("update", false, "rewrite internal/config/schema_v2.json and docs/SYSCTL-KEYS.md from the catalogue")
+var update = flag.Bool("update", false, "rewrite internal/config/schema_v2.json and docs/admin/SYSCTL-KEYS.md from the catalogue")
 
 const (
 	schemaV2Path = "../config/schema_v2.json"
-	keysDocPath  = "../../docs/SYSCTL-KEYS.md"
+	keysDocPath  = "../../docs/admin/SYSCTL-KEYS.md"
 )
 
 // schemaV2 is the dmzd-owned v2 JSON Schema: v1's shape is reference/gateway.schema.json; v2 adds sections, starting with sysctl (Q-CFG-4).

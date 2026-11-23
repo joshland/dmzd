@@ -51,7 +51,7 @@ the HA nodes. This refines Q-HA-3: its "dmzd syncs tunnel keys over the HA chann
 
 ## Implementation choices (dmzd's design, not decided by the owner)
 
-These follow from the decision and the existing design (docs/design/overlay-api-v2.md S2b, Q-HA-3). Each is open to the owner's change.
+These follow from the decision and the existing design (docs/dev/design/overlay-api-v2.md S2b, Q-HA-3). Each is open to the owner's change.
 
 - **Channel:** the admin overlay's pinned, authenticated API (`PeerClient`, S2b), not the HA guard's HMAC channel. The guard's channel is signed but not encrypted, and it
   would carry private keys in clear. The overlay is WireGuard, as the owner's words say.
@@ -68,4 +68,4 @@ These follow from the decision and the existing design (docs/design/overlay-api-
 - [x] (1.28.0, changed: no timer; the primary notifies after a confirmed change, the backup pulls at its API start and on request) dmzd: the sync runs after each apply on the primary and on a timer on the backup; it is off when the admin overlay is off, and then the old manual path stays.
 - [ ] (unit tests done, 1.28.0; the rig phase is open) Tests: unit tests for the conflict rule and the pull; a rig phase in the integration mesh (tests/rig/mesh.py) that rotates one s2s key on the primary and
       checks the backup's handshake after a failover.
-- [x] docs/DEVIATIONS.md row when it lands (a dmzd-only behaviour).
+- [x] docs/dev/DEVIATIONS.md row when it lands (a dmzd-only behaviour).

@@ -1,6 +1,6 @@
 # Local KVM test bed
 
-The takeover-first bring-up (Q-CLI-18, [docs/FIELD-RUNBOOK.md](../../docs/FIELD-RUNBOOK.md)) on throw-away Arch guests on this machine: no rig, no root,
+The takeover-first bring-up (Q-CLI-18, [docs/install/FIELD-RUNBOOK.md](../../docs/install/FIELD-RUNBOOK.md)) on throw-away Arch guests on this machine: no rig, no root,
 no ssh. It exists because a takeover changes the network of the box it runs on, and on a rig node a bad one loses the node until someone is at its
 console (report-42, rig 1b 2026-11-22). Here the guest is controlled through the qemu guest agent, which keeps working when the guest's network is
 gone, and every run starts from a fresh overlay.

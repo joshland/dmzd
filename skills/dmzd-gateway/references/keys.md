@@ -1,6 +1,6 @@
 # gateway.yml key cheat sheet (schema v2)
 
-Authoritative: `dmzctl validate` and the repo's `reference/gateway.schema.json` + `docs/design/routing-nat-v2.md`. This is the short map.
+Authoritative: `dmzctl validate` and the repo's `reference/gateway.schema.json` + `docs/dev/design/routing-nat-v2.md`. This is the short map.
 
 Top level: `schema_version: 2`, `hostname`, `links`, `wan`, `lan` (a mapping, or a list of zones), `ha`, `bird`, `routing`, `routes`, `firewall`, `monitor`, `performance`, `vpn`, `dns`, `admin`, `ipv6_pd`, `sysctl`.
 

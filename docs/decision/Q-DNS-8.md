@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [S-8 (docs/REMEDIATION_PLAN.md)]
+blocks: [S-8 (docs/dev/REMEDIATION_PLAN.md)]
 spec: [dns-names.md, dns.md, dhcp.md]
 related: [Q-DNS-5, Q-DNS-6, Q-DNS-7]
 superseded_by:

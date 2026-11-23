@@ -1,6 +1,6 @@
 # Contract: pairing two dmzd-webbs on one link
 
-**Status:** built (the protocol, the page and the console dialog; not yet run between two machines on a rig). Component spec: [../spec/webbs.md](../spec/webbs.md) R-WEB-19 to R-WEB-24. Decision: [Q-WEB-1](../decision/Q-WEB-1.md). Design: [../design/webbs-form.md](../design/webbs-form.md).
+**Status:** built (the protocol, the page and the console dialog; not yet run between two machines on a rig). Component spec: [../spec/webbs.md](../spec/webbs.md) R-WEB-19 to R-WEB-24. Decision: [Q-WEB-1](../decision/Q-WEB-1.md). Design: [../design/webbs-form.md](../dev/design/webbs-form.md).
 
 ## 1. Parties and direction
 

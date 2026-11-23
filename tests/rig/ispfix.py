@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The fake ISP gateway for phase W (docs/TEST-PLAN.md SW, docs/spec/shared-wan.md): what a residential gateway that lets one MAC and one DHCP
+"""The fake ISP gateway for phase W (docs/ci/TEST-PLAN.md SW, docs/spec/shared-wan.md): what a residential gateway that lets one MAC and one DHCP
 address through looks like to an HA pair. Runs on cliw (root, stdlib only; dhcpc.py and coord.py sit next to it).
 
     ispfix.py setup [--mode fixed|first] [--mac MAC] [--nic ens18] [--lease 600]   build the namespace and start the pieces

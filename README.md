@@ -7,10 +7,11 @@
 One daemon. One file. One firewall, or two that take turns.</p>
 
 <p align="center">
-  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/QUICKSTART.md">Quickstart</a> ·
-  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/INSTALL-ARCH.md">Installing on Arch</a> ·
-  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/INSTALL.md">Install</a> ·
-  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/HA-SETUP.md">HA setup</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/install/QUICKSTART.md">Quickstart</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/install/INSTALL-ARCH.md">Installing on Arch</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/install/INSTALL.md">Install</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/install/HA-SETUP.md">HA setup</a> ·
+  <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/docs/README.md">All documentation</a> ·
   <a href="https://git.ashbyte.com/Firewallers/dmzd/src/branch/master/examples/README.md">Examples</a> ·
   <a href="https://git.ashbyte.com/Firewallers/dmzd/releases">Releases</a> ·
   GPL-2.0-only
@@ -52,7 +53,7 @@ firewall that is readable in one sitting. Add a Hurricane Electric IPv6 tunnel i
 
 The highlight is how little ceremony it takes. No appliance image, no web wizard that keeps the real config somewhere you cannot read. A text file and a plan.
 
-Start: [examples/standalone/](examples/standalone/) · [Quickstart, part 1](docs/QUICKSTART.md#1-one-firewall)
+Start: [examples/standalone/](examples/standalone/) · [Quickstart, part 1](docs/install/QUICKSTART.md#1-one-firewall)
 
 <br clear="right">
 
@@ -67,7 +68,7 @@ in sync, so established connections survive the handover. Your LAN keeps a virtu
 
 That is the hard case, and it works. This is the mode I am proudest of, because it solves the problem people actually have, not the one the documentation would like them to have.
 
-Start: [examples/shared-ha/](examples/shared-ha/) · [HA setup](docs/HA-SETUP.md)
+Start: [examples/shared-ha/](examples/shared-ha/) · [HA setup](docs/install/HA-SETUP.md)
 
 <br clear="right">
 
@@ -81,17 +82,17 @@ their DNS server and never learn which node answers. The master holds the addres
 Pairing is the part I enjoy most. Over IPv6 link-local, the two nodes find each other, you compare a six-digit code on both screens, and confirm. dmzd pins the peer's key and, once pinned,
 builds a WireGuard overlay between the pair for its own traffic. No keys pasted into chat. No shared secret sent in the clear on a cable you hoped nobody would touch.
 
-Start: [examples/vip-ha/](examples/vip-ha/) · [Quickstart, part 3](docs/QUICKSTART.md#3-an-ha-pair-over-ipv6-link-local) · [Key rotation](docs/KEY-ROTATION.md)
+Start: [examples/vip-ha/](examples/vip-ha/) · [Quickstart, part 3](docs/install/QUICKSTART.md#3-an-ha-pair-over-ipv6-link-local) · [Key rotation](docs/admin/KEY-ROTATION.md)
 
 <br clear="right">
 
 ## And the rest of the kit
 
-- **Bootstrap.** `dmzctl bootstrap` drafts the config from the box, and `bootstrap --join` brings up the second node of a pair. [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md)
+- **Bootstrap.** `dmzctl bootstrap` drafts the config from the box, and `bootstrap --join` brings up the second node of a pair. [docs/install/BOOTSTRAP.md](docs/install/BOOTSTRAP.md)
 - **VPN.** WireGuard with the same server key on both HA nodes, so the partner finds the same key behind a moving address.
 - **An API and a Terraform provider**, for when the fleet is bigger than the person.
-- **Observability.** Metrics, logs and an alert catalogue you can read. [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
-- **Remote operation.** `dmzctl --host` and `dmz-mcp` over SSH, with a scope per key and no token. [docs/REMOTE.md](docs/REMOTE.md)
+- **Observability.** Metrics, logs and an alert catalogue you can read. [docs/admin/OBSERVABILITY.md](docs/admin/OBSERVABILITY.md)
+- **Remote operation.** `dmzctl --host` and `dmz-mcp` over SSH, with a scope per key and no token. [docs/admin/REMOTE.md](docs/admin/REMOTE.md)
 - **Honest tests.** Golden files for every example, an identical error list for every error case, and a rig of real nodes.
 
 ## What you will want to know
@@ -106,9 +107,9 @@ If you are the one who gets the call when the network goes quiet, this was built
 
 ## Working on dmzd
 
-dmzd is a firewall/router configuration daemon. Rules and conventions are in [CLAUDE.md](CLAUDE.md), the task order in [docs/PLAN.md](docs/PLAN.md), decisions in
-[docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md). Builds, CI and releases: [docs/CI.md](docs/CI.md), [docs/RELEASING.md](docs/RELEASING.md), [docs/FORGEJO-SETUP.md](docs/FORGEJO-SETUP.md).
-Installing on Arch with signature checking: [docs/INSTALL-ARCH.md](docs/INSTALL-ARCH.md). Setting up a box and a pair: [docs/INSTALL.md](docs/INSTALL.md), [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md), [docs/HA-SETUP.md](docs/HA-SETUP.md), [docs/KEY-ROTATION.md](docs/KEY-ROTATION.md).
+dmzd is a firewall/router configuration daemon. Rules and conventions are in [CLAUDE.md](CLAUDE.md), the task order in [docs/dev/PLAN.md](docs/dev/PLAN.md), decisions in
+[docs/dev/OPEN-QUESTIONS.md](docs/dev/OPEN-QUESTIONS.md). Builds, CI and releases: [docs/ci/CI.md](docs/ci/CI.md), [docs/ci/RELEASING.md](docs/ci/RELEASING.md), [docs/ci/FORGEJO-SETUP.md](docs/ci/FORGEJO-SETUP.md).
+Installing on Arch with signature checking: [docs/install/INSTALL-ARCH.md](docs/install/INSTALL-ARCH.md). Setting up a box and a pair: [docs/install/INSTALL.md](docs/install/INSTALL.md), [docs/install/BOOTSTRAP.md](docs/install/BOOTSTRAP.md), [docs/install/HA-SETUP.md](docs/install/HA-SETUP.md), [docs/admin/KEY-ROTATION.md](docs/admin/KEY-ROTATION.md).
 
 ## Commands
 

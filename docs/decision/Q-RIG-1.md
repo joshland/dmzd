@@ -6,7 +6,7 @@ raised: 2026-10-26
 decided: 2026-10-27
 decider: owner
 blocks: [dmzd API listener on the rig (the former platform spec)]
-spec: [formula:15, formula:docs/TEST-PLAN.md 1]
+spec: [formula:15, formula:docs/ci/TEST-PLAN.md 1]
 related: [Q-REPO-1, Q-APPLY-6, Q-APPLY-1]
 superseded_by:
 ---

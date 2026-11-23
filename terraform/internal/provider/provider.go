@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package provider is the Terraform provider for dmzd: `dmz_config` manages the whole gateway document through the management API (plan, apply under the
-// rollback timer, confirm). Per-object resources follow schema v2's restructure (docs/design/overlay-api-v2.md S5).
+// rollback timer, confirm). Per-object resources follow schema v2's restructure (docs/dev/design/overlay-api-v2.md S5).
 package provider
 
 import (

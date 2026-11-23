@@ -4,7 +4,7 @@
 // request store logic, the approval data and the client-side state handling, all as pure functions over the model and small interfaces
 // (no file system, no wg binary), so that dmzctl and dmz-client wrap them.
 //
-// Decoding is strict (Q-CLI-3, docs/DEVIATIONS.md): integers must be JSON integers and the texts of every address error are fixed, where
+// Decoding is strict (Q-CLI-3, docs/dev/DEVIATIONS.md): integers must be JSON integers and the texts of every address error are fixed, where
 // the formula's Python also accepts floats, numeric strings and booleans and prints the messages of its ipaddress module.
 package enrol
 

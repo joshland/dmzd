@@ -53,7 +53,7 @@ internal/ctl/host/suppress.go (Competitors), internal/ctl/host/before.go and hos
 5. Discovery reads resolved's upstream list (`/run/systemd/resolve/resolv.conf`) when `/etc/resolv.conf` names only the stub, and the minimal config
    writes `wan.dns` for a DHCP WAN too; the rollback puts `/etc/resolv.conf` and systemd-resolved back, which R-APPLY-40 replaced:
    TestFastTakeover_RCLI70_StaticWANKeepsTheDNSBehindTheResolvedStub, TestFastTakeover_RCLI70_MinimalConfig, TestRollbackScript_RCLI52_KernelSettingsAndBootFilesComeBack.
-   Whether a DNS-off box should take its servers from the DHCP lease is a frozen request (docs/NEXT-RELEASE.md section 0).
+   Whether a DNS-off box should take its servers from the DHCP lease is a frozen request (docs/dev/NEXT-RELEASE.md section 0).
 
 ## Related decisions
 

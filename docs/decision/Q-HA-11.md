@@ -37,7 +37,7 @@ A with C as its safety net (the doctor check also catches a node that was not sy
 
 Owner (2026-11-06), on the DNS-names design: "for sane HA, we need to have consistent override behavior. The firewalls should stay in lock step as much as possible. If we have split dhcp entries, it will lead to confusion at each reconcile cycle."
 
-Option A with C, and stricter: the shared zone keys are synced, and the validator on a pair **refuses** a mismatch (not only a warning), since Kea HA needs equal subnets and pools and the DNS names depend on the same keys. The doctor check stays as the safety net. Design: docs/design/dns-names.md.
+Option A with C, and stricter: the shared zone keys are synced, and the validator on a pair **refuses** a mismatch (not only a warning), since Kea HA needs equal subnets and pools and the DNS names depend on the same keys. The doctor check stays as the safety net. Design: docs/dev/design/dns-names.md.
 
 ## Actions
 

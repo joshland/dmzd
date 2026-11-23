@@ -43,12 +43,12 @@ Owner (2026-11-03), verbatim: "Accounting: per-tunnel counters"
 So: option A. `performance.tunnel_counters: true` gives each tunnel two named counters, `tun_<tunnel>_out` (this site's LANs into the tunnel) and `tun_<tunnel>_in`
 (back out of it). They are declared in the table and placed before the established accept, so every packet is counted. The exporter already reads them as
 `dmz_nft_counter_packets_total` and `dmz_nft_counter_bytes_total` with `name="tun_..."`. dmzd only: the formula has no such option, so the difference goes in
-docs/DEVIATIONS.md.
+docs/dev/DEVIATIONS.md.
 
 ## Actions
 
 - [x] Model, validation (boolean, in `performance`), rendering (counters and forward rules), tests (`internal/render/tunnelcounters_test.go`; the differential test
       passes because the field is omitted when false).
 - [x] The mesh configs turn it on; phases F and G read the counters before and after the traffic.
-- [x] docs/DEVIATIONS.md row.
+- [x] docs/dev/DEVIATIONS.md row.
 - [ ] Rig: phase F's accounting check (hostc counts the traffic, MB not KB) on the next run.

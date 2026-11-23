@@ -5,7 +5,7 @@ schema v2 document, and only when a served zone has `dns.register_leases` and a 
 without a protocol between the daemons beyond forwarded lease events ([lease-event](../contracts/lease-event.md)).
 
 Origin: leaselinkd's `dmz-leased` (oracle for the rules: `../leaselinkd/docs/LEASED-SPEC.md`), ported to Go by [Q-DNS-5](../decision/Q-DNS-5.md); zone settings shared on an HA pair by
-[Q-HA-11](../decision/Q-HA-11.md); events, the live table and the small footprint by [Q-DNS-6](../decision/Q-DNS-6.md). Design history: [../design/dns-names.md](../design/dns-names.md).
+[Q-HA-11](../decision/Q-HA-11.md); events, the live table and the small footprint by [Q-DNS-6](../decision/Q-DNS-6.md). Design history: [../design/dns-names.md](../dev/design/dns-names.md).
 
 Contracts: [lease-event](../contracts/lease-event.md) (the message), [names-socket](../contracts/names-socket.md) (the daemon's control socket), [dnsdist-console](../contracts/dnsdist-console.md)
 (how names reach dnsdist), [dns-events-api](../contracts/dns-events-api.md) (HTTP, for an external DHCP server and the peer).

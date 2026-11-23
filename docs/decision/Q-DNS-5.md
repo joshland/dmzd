@@ -24,7 +24,7 @@ In dmzd today (Go, `internal/ctl/dns/leases.go`, `internal/ctl/dhcp`): the lease
 ## Options
 
 - **A: ship the Zig `dmz-leased` as it is.** A companion package built from the leaselinkd repository; dmzd does the work of the spec's section 10 (render `leased.json` and the Kea hook entry, enable the unit when a zone registers leases, group and file permissions, `dmzctl dns leases` calling `dmz-leased list --json`). Quickest to a working daemon; the code has its own tests. Cost: two languages, a Zig toolchain in packaging for three distributions, a second release train, and the names rules exist twice (Go and Zig) and must be kept equal.
-- **B: port it to Go inside dmzd** (like the HA guard, Q-CORE-4): a `dmz-leased` mode of the existing binaries (the hook as `dmzd-hook` or a subcommand, the daemon as a dmzd component), reusing `LeaseNames`/`LeaseFile`/the Kea reader. Ledger: a single JSON or SQLite file (one dependency question for docs/DEPS.md, pure-Go SQLite or none). Metrics join the exporter dmzd already has. The Zig behaviour and tests become the oracle (port the cases). Cost: the daemon, the reconcile loop and the empty-Kea guard are written again; the rig tests L-HA-1..5 still have to run.
+- **B: port it to Go inside dmzd** (like the HA guard, Q-CORE-4): a `dmz-leased` mode of the existing binaries (the hook as `dmzd-hook` or a subcommand, the daemon as a dmzd component), reusing `LeaseNames`/`LeaseFile`/the Kea reader. Ledger: a single JSON or SQLite file (one dependency question for docs/dev/DEPS.md, pure-Go SQLite or none). Metrics join the exporter dmzd already has. The Zig behaviour and tests become the oracle (port the cases). Cost: the daemon, the reconcile loop and the empty-Kea guard are written again; the rig tests L-HA-1..5 still have to run.
 - **C: A now, B later.** Ship the Zig daemon behind the interface of the spec's section 9 (the files, socket, JSON and unit names), so the Go port replaces it without touching dmzd's rendering.
 
 ## Recommendation
@@ -42,4 +42,4 @@ Option B: the lease-names daemon becomes part of dmzd (Go), not a companion pack
 - [x] The interface work of LEASED-SPEC section 10 in dmzd: `leased.json` renderer, Kea hook entry, unit and permissions, `dmzctl dns leases` (needed in every option). Done 2026-11-06 (schema v2 only).
 - [x] The daemon (B: Go, `internal/dnsnames`, `dmzd dns-names` and `dmzd dns-hook`; the Zig cases for names, ledger recovery, the empty-Kea guard and reload coalescing are ported). Not run against a real Kea yet.
 - [ ] The rig blocks N7, N8 and the HA tests L-HA-1..5 (ask the owner before any dispatch).
-- [ ] Design of the state, precedence, triggers and HA behaviour: docs/design/dns-names.md (R-DNSN-1..7).
+- [ ] Design of the state, precedence, triggers and HA behaviour: docs/dev/design/dns-names.md (R-DNSN-1..7).

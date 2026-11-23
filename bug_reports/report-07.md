@@ -33,7 +33,7 @@ has the WAN, zone 1 and the declared ethernet links, and no entry for zone 2.
 
 Loop over `m.Lans` (after zone 1, before the HA interface or after it: keep the order the spec fixes, WAN, LAN zones, HA, declared links, and say so in R-LINK-4).
 Test first: `TestLink_RLINK4_AllMatchedLanZones` in `internal/apply/req_link_test.go`, with the multi-LAN document above; it fails on the old list. The `links` key of
-`plan.json` in the golden of any example with a matched second zone changes: regenerate, log it in docs/GOLDEN-CHANGES.md and docs/DEVIATIONS.md. Move R-LINK-4 to `built`.
+`plan.json` in the golden of any example with a matched second zone changes: regenerate, log it in docs/dev/GOLDEN-CHANGES.md and docs/dev/DEVIATIONS.md. Move R-LINK-4 to `built`.
 
 ## Related decisions
 

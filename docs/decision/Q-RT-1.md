@@ -45,4 +45,4 @@ test needs it yet).
 ## Actions
 
 - [x] Render (1.24.4): the route's `to` joins the LAN's anti-spoof set (internal/render/firewall.go), with a requirement id and a golden for a v2 example with routes.
-- [x] docs/DEVIATIONS.md row (dmzd only: the formula has no static routes).
+- [x] docs/dev/DEVIATIONS.md row (dmzd only: the formula has no static routes).

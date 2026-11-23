@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [A-3, F-10, F-11 (docs/REMEDIATION_PLAN.md)]
+blocks: [A-3, F-10, F-11 (docs/dev/REMEDIATION_PLAN.md)]
 spec: [ha.md]
 related: [Q-HA-11, Q-HA-12, Q-HA-15, Q-APPLY-4]
 superseded_by:

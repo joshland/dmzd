@@ -5,7 +5,7 @@
 // The interview is a state machine over an input reader and an output writer; the NIC list, the host name, the random token, the effective uid
 // and the file system are injected (Env), so tests drive it with scripted answers. Unlike the formula's Python tool, a run that starts from an
 // existing config (--edit, or the re-ask after validation errors) keeps every key the interview does not ask about, in place and order
-// (Q-CLI-2; docs/DEVIATIONS.md).
+// (Q-CLI-2; docs/dev/DEVIATIONS.md).
 package setup
 
 import (

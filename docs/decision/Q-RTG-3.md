@@ -25,4 +25,4 @@ Built as R-RTG-11 (1.40.17): with `routing:` and no `bird:` block dmzd renders `
 
 ## Actions
 
-- [x] R-RTG-11, the renderer, the apply link, rig checks `bird.native` in phases Y and H, docs/BGP.md.
+- [x] R-RTG-11, the renderer, the apply link, rig checks `bird.native` in phases Y and H, docs/admin/BGP.md.

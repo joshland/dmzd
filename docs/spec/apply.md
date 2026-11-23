@@ -1,6 +1,6 @@
 # APPLY: apply
 
-Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../dev/DEVIATIONS.md).
 
 Part A (12.1 to 12.14) is the apply engine **as built**: `dmzctl apply` runs dmzd's apply engine, which validates `gateway.yml`, turns the
 renderers' Plan into data and installs it. The engine shall produce the files below, run the commands below in the order below and leave

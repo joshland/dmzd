@@ -63,4 +63,4 @@ The owner pasted a second, ordered list of refinements to the decision above (no
 ## Actions
 
 - [x] The owner picked A with B's hold-up as entry (2026-11-12).
-- [ ] Spec requirements (planned): R-HA-25 for the damping, a R-HA-30 for the role-change rate limit; their defaults and the alarm ids (docs/ALERT-CATALOGUE.md); then the library, the wiring, the rig phase. Phase 2, after A-3.
+- [ ] Spec requirements (planned): R-HA-25 for the damping, a R-HA-30 for the role-change rate limit; their defaults and the alarm ids (docs/admin/ALERT-CATALOGUE.md); then the library, the wiring, the rig phase. Phase 2, after A-3.

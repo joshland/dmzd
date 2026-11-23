@@ -45,4 +45,4 @@ Option C: SSH carries the API through `dmzd proxy`, with the scope and name boun
 
 - [x] `dmzd proxy`, the client transport in `internal/remote`, `dmzctl --host`, `dmz-mcp` over it; audit shows the key name (`ssh:<name>`). Not tried against a real sshd yet.
 - [x] A `read`-scope API for the diagnostics: `GET /v1/status` and `/v1/doctor` already exist at `read`; `ha`, `conn`, `fw`, `dhcp` detail stay local-only for now.
-- [x] docs/REMOTE.md: `authorized_keys` examples per scope, key rotation, how to give an operator `plan` only.
+- [x] docs/admin/REMOTE.md: `authorized_keys` examples per scope, key rotation, how to give an operator `plan` only.

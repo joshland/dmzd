@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Phase S torture extras (docs/TESTING.md tier 5, items 2 to 5): the pure parts, no rig needed. suite_s.py runs the steps and calls these to decide.
+"""Phase S torture extras (docs/ci/TESTING.md tier 5, items 2 to 5): the pure parts, no rig needed. suite_s.py runs the steps and calls these to decide.
 
 SUITE options (all default off, the soak is unchanged without them):
     abuse: on|off        SYN flood and fragment flood from cliw at the WAN (hping3), one window in the run
@@ -26,7 +26,7 @@ APPLY_GAP_S = 20
 APPLIES_LEN_S = 600                      # planning figure for the ten applies under load
 STORM_SETTLE_S = 120
 ROLE_LIMIT_DEFAULT = 4                   # ha.damping.role_limit.changes (R-HA-30)
-DIP_LIMIT_S = 5.0                        # docs/TESTING.md torture 3
+DIP_LIMIT_S = 5.0                        # docs/ci/TESTING.md torture 3
 FAILOVER_LIMIT_S = 30.0                  # the existing HARD_LIMIT of suite_s
 CT_TOLERANCE_PCT = 5.0
 CT_TOLERANCE_ABS = 2000
@@ -211,7 +211,7 @@ def worst_outage_in(gaps, t0, windows, slack=5.0):
 
 def apply_plan(n=APPLY_COUNT):
     """The n applies, state-consistent: every forward added is removed, every VLAN link added is removed. [(kind, arg)] with kind in fwd-add, fwd-rm,
-    dhcp, vlan-add, vlan-rm (a rule change, a DHCP change and a VLAN add, as docs/TESTING.md torture 3 names them)."""
+    dhcp, vlan-add, vlan-rm (a rule change, a DHCP change and a VLAN add, as docs/ci/TESTING.md torture 3 names them)."""
     base = [("fwd-add", 0), ("dhcp", 0), ("vlan-add", None), ("fwd-rm", 0), ("dhcp", 1), ("fwd-add", 1), ("vlan-rm", None), ("dhcp", 2), ("fwd-rm", 1), ("dhcp", 3)]
     out = []
     while len(out) < n:

@@ -25,7 +25,7 @@ answer on it, and untagged frames on the same wire must get nothing. Ids are `V.
     the broker's update endpoint): T0 the sit device and routes   T1 the broker's address answers through the tunnel   T2 dmzctl status
     T3 a TCP download through the tunnel, with the SYN's MSS clamped to the tunnel MTU   T4 outbound routed, the pinhole works, unsolicited is
     dropped   T5 dmzctl ipv6 tunnel update calls the stub with the right credentials, --if-changed does not, a world-readable key is refused
-    finally, opt-in (`he: on` in tests/rig/SUITE; it needs the perimeter firewall to map IP protocol 41, docs/TEST-PLAN.md 1.9): the real
+    finally, opt-in (`he: on` in tests/rig/SUITE; it needs the perimeter firewall to map IP protocol 41, docs/ci/TEST-PLAN.md 1.9): the real
     Hurricane Electric tunnel (`.he`, tests/rig/he.json; its local address is the WAN VIP 10.77.5.170). H1 the HE server's IPv6 address and its anycast resolver answer from the box
     H2 the office client gets a SLAAC address from the routed /64   H3 it reaches the public IPv6 internet (ping, https) with its own
     address as seen from outside (routed, no NAT66)   H4 a full-size packet passes (1432 payload) and an oversize one gets a "too big"
@@ -437,7 +437,7 @@ def d_state_he(ctx):
     t.rec("H1.server", "PASS" if ok else "FAIL",
           f"HE's end {h['server_ipv6']} answers through the tunnel" if ok else
           f"no answer from HE's end {h['server_ipv6']}: the perimeter firewall must map IP protocol 41 from {h['server_ipv4']} to {h['endpoint_ipv4_private']} "
-          f"and send our protocol 41 out as {h['client_ipv4_public']} (docs/TEST-PLAN.md 1.9)")
+          f"and send our protocol 41 out as {h['client_ipv4_public']} (docs/ci/TEST-PLAN.md 1.9)")
     if not ok:
         print("--- the tunnel as the box sees it\n" + L.sh(f"ip -s -d link show {dev}; ip -6 route; nft list chain inet dmz input | grep -E '41|ipv6 '", timeout=30)[1][-1800:], flush=True)
         print("--- protocol 41 on the WAN for 10 s\n" + L.sh("timeout 10 tcpdump -nn -i ens18 -c 6 'proto 41 or icmp' 2>&1", timeout=30)[1][-1200:], flush=True)

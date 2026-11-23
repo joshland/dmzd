@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package doctor is `dmzctl doctor` (Q-CLI-14): the baseline checks of a node and its HA pair. It is read-only. Each finding is ok, warn or defect; a
-// defect with an alert id is an alert (docs/ALERT-CATALOGUE.md). It never repairs anything: a tunnel key that differs between the HA nodes is fixed by hand,
+// defect with an alert id is an alert (docs/admin/ALERT-CATALOGUE.md). It never repairs anything: a tunnel key that differs between the HA nodes is fixed by hand,
 // because the difference may be malfeasance or a disaster recovery (Q-CLI-14, Q-HA-8).
 package doctor
 
@@ -60,7 +60,7 @@ const (
 	Defect Level = "defect"
 )
 
-// Finding is one check's outcome. Alert is the docs/ALERT-CATALOGUE.md id when the outcome is an alert ("" when there is none yet).
+// Finding is one check's outcome. Alert is the docs/admin/ALERT-CATALOGUE.md id when the outcome is an alert ("" when there is none yet).
 type Finding struct {
 	Check string `json:"check"`
 	Level Level  `json:"level"`
@@ -450,7 +450,7 @@ func checkPeerKeys(env Env, m *model.Model) []Finding {
 		}
 		for _, c := range mine {
 			out = append(out, Finding{Check: "ha.keys " + name, Level: levelOf(c), Alert: c.ID,
-				Text: c.Reason + ". Fix by hand: decide which key is right, then copy the tunnel's key directory to the other node (docs/HA-SETUP.md)"})
+				Text: c.Reason + ". Fix by hand: decide which key is right, then copy the tunnel's key directory to the other node (docs/install/HA-SETUP.md)"})
 		}
 	}
 	if len(out) == 0 {

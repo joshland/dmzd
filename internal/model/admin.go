@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Admin is the admin overlay (schema v2, docs/design/overlay-api-v2.md S1): one WireGuard interface per path, each a /112 inside the pair's unique-local /64.
+// Admin is the admin overlay (schema v2, docs/dev/design/overlay-api-v2.md S1): one WireGuard interface per path, each a /112 inside the pair's unique-local /64.
 type Admin struct {
 	Port      int64        `json:"port"`
 	Prefix    netip.Prefix `json:"prefix"`

@@ -6,7 +6,7 @@ raised: 2026-10-31
 decided: 2026-10-31
 decider: owner
 blocks: []
-spec: [dmzd:docs/BOOTSTRAP.md, formula:docs/spec/10-ha.md R-HA-8]
+spec: [dmzd:docs/install/BOOTSTRAP.md, formula:docs/spec/10-ha.md R-HA-8]
 related: [Q-CLI-12]
 superseded_by:
 ---

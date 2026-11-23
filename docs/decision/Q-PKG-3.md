@@ -6,7 +6,7 @@ raised: 2026-10-31
 decided: 2026-10-31
 decider: owner
 blocks: []
-spec: [dmzd:docs/RELEASING.md, dmzd:docs/CI.md]
+spec: [dmzd:docs/ci/RELEASING.md, dmzd:docs/ci/CI.md]
 related: [Q-PKG-2]
 superseded_by:
 ---
@@ -41,4 +41,4 @@ publishing starts `publish.yml` (or is dispatched by hand if the instance does n
 ## Actions
 
 - [x] Draft-only flow in `release.yml` and `packaging/ci/release.sh`; tests that a published release is never touched.
-- [ ] Owner: protect the tags `v*` (docs/FORGEJO-SETUP.md item 5) and require the `ci` check on `master` (item 6).
+- [ ] Owner: protect the tags `v*` (docs/ci/FORGEJO-SETUP.md item 5) and require the `ci` check on `master` (item 6).

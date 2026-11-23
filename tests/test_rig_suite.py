@@ -714,7 +714,7 @@ class PhaseL(unittest.TestCase):
 
 
 class PhaseN(unittest.TestCase):
-    """Phase N (the new features of 1.24, docs/RIG-CAMPAIGN-2026-11.md): wiring, the v2 configs and the pure judges its blocks use. No rig needed."""
+    """Phase N (the new features of 1.24, docs/ci/RIG-CAMPAIGN-2026-11.md): wiring, the v2 configs and the pure judges its blocks use. No rig needed."""
 
     MACS = PhaseW.MACS
     STATUS = ("node             rig-hosta\ntable hash       " + "ab" * 32 + "\nnames            3 (ledger: 4 records, 3 active, 1 superseded)\n"

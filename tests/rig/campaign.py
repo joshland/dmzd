@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Run the stages of docs/RIG-CAMPAIGN-2026-11.md one after the other, read each run, and stop at the first failure.
+"""Run the stages of docs/ci/RIG-CAMPAIGN-2026-11.md one after the other, read each run, and stop at the first failure.
 
   campaign.py plan                         the steps, in order, with their lanes
   campaign.py run [--from ID] [--only ID,ID] [--owner-notified ID,ID] [--out DIR]
   campaign.py summary RUN [--out DIR]      fetch one run's logs and print the counts, the FAIL lines and the footprint lines
 
-What it replaces (docs/TEST-STREAMLINING-NOTES.md items 3, 10): a hand-written chain of wait-for-CI, dispatch, parse the run id, wait, fetch,
+What it replaces (docs/ci/TEST-STREAMLINING-NOTES.md items 3, 10): a hand-written chain of wait-for-CI, dispatch, parse the run id, wait, fetch,
 grep. A dispatch that the rig refuses as busy is retried every minute (the busy check is per rig now: ci.yml never counts, and a run on
 rig-sa does not block one on rig-1). Steps on different rigs run side by side; steps that use both run alone.
 

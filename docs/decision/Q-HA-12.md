@@ -47,4 +47,4 @@ So: B and C, not A. A mismatch is **not refused at apply**; it is **alarmed**, a
 - [x] (1.29.0) **Sync switch:** `dmzctl ha sync off [--reason TEXT]`, `on`, `status`; a state file on each node (who, when, why); a node with sync off refuses an incoming sync plan/apply and key pull with a message naming the switch; its own push and pull are refused locally with the same message.
 - [x] (1.29.0) **Sync result:** the last push, pull and key sync (when, ok or the failure with its cause and the fix) kept in a state file; shown by `dmzctl ha status` and the doctor.
 - [x] (1.29.0, AL-HA-15 and AL-HA-16) **Drift alarm:** the doctor and the alert engine compare every shared section (digest) and the zone keys; a difference is an alarm (a new id, AL-HA-14 stays for the zone keys), reduced to an info line "intended: sync off since ..." while the switch is on; a failing sync is an alarm of its own.
-- [x] docs/spec/ha.md R-HA-18, docs/contracts/peer-sync.md, docs/ALERT-CATALOGUE.md; tests.
+- [x] docs/spec/ha.md R-HA-18, docs/contracts/peer-sync.md, docs/admin/ALERT-CATALOGUE.md; tests.

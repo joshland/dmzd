@@ -94,7 +94,7 @@ func TestConvert_RCLI66_VIPHappyPath(t *testing.T) {
 	if !reflect.DeepEqual(mustGet(p, "firewall"), mustGet(e.parseSrc(), "firewall")) {
 		t.Error("the firewall section changed")
 	}
-	for _, want := range []string{"dmzctl bootstrap --join", "docs/HA-CONVERT.md", "was not touched"} {
+	for _, want := range []string{"dmzctl bootstrap --join", "docs/install/HA-CONVERT.md", "was not touched"} {
 		if !strings.Contains(e.out.String(), want) {
 			t.Errorf("output lacks %q", want)
 		}

@@ -41,10 +41,10 @@ A, as the existing pattern (one active node owns outward-facing state); measure 
 
 Owner (2026-10-31), verbatim: "Q-HA-6: option A"
 
-Option A: under HA the BACKUP, FAULT and STOP node keeps its site-to-site WireGuard peers out of the tunnel and the VRRP MASTER holds them, so the partner never follows the backup's address. Implemented for schema v2 documents (dmzd only: the formula's references are untouched), in 1.12.1; a row in docs/DEVIATIONS.md names this id. Rig phase X (runs 36 to 42) shows the site tunnel carrying traffic through both failovers.
+Option A: under HA the BACKUP, FAULT and STOP node keeps its site-to-site WireGuard peers out of the tunnel and the VRRP MASTER holds them, so the partner never follows the backup's address. Implemented for schema v2 documents (dmzd only: the formula's references are untouched), in 1.12.1; a row in docs/dev/DEVIATIONS.md names this id. Rig phase X (runs 36 to 42) shows the site tunnel carrying traffic through both failovers.
 
 ## Actions
 
 - [x] Option A: `ha_gated` peers, `dmz-vpn` reload from the notify script and after the apply (1.12.1, commit 8987288).
-- [x] docs/DEVIATIONS.md row (decided).
+- [x] docs/dev/DEVIATIONS.md row (decided).
 - [x] Rig phase X: the site-to-site checks pass (run 42: 135 passed; only the road-warrior failover checks failed, Q-HA-7).

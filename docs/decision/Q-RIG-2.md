@@ -6,7 +6,7 @@ raised: 2026-10-27
 decided: 2026-10-27
 decider: owner
 blocks: [T13]
-spec: [dmzd:docs/RIG-TEST-PLAN.md]
+spec: [dmzd:docs/ci/RIG-TEST-PLAN.md]
 related: [Q-REPO-1, Q-RIG-1]
 superseded_by:
 ---

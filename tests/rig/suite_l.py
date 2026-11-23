@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase L: link-local HA (Q-HA-9, Q-HA-10, R-SW-24; docs/design/ha-linklocal.md step 7) on phase W's shared-ha fixture (SW0 to SW1 pair + client).
+"""Phase L: link-local HA (Q-HA-9, Q-HA-10, R-SW-24; docs/dev/design/ha-linklocal.md step 7) on phase W's shared-ha fixture (SW0 to SW1 pair + client).
 Ids are `L.<n>.*` (and `L.SW1.*` for the reused fixture checks). The pair is link-local like every pair (rigcfg.ha_ll, schema v2): the signed hello and
 heartbeat on the HA link ens20 and the LAN ens19, next to keepalived's v4 transport on ens20.
 
@@ -220,7 +220,7 @@ def handshake_age(wg_out, now):
 
 
 def l8_apply(ctx):
-    """The overlay needs an apply after the pin: the apply attaches the pin and the peer's LL address (docs/design/ha-linklocal.md step 6)."""
+    """The overlay needs an apply after the pin: the apply attaches the pin and the peer's LL address (docs/dev/design/ha-linklocal.md step 6)."""
     t, d = ctx.t, ctx.dut
     cfg = rigcfg.ha_ll(ctx.node, ctx.data["macs"], takeback=W.MANUAL)
     rc, out = d.apply(cfg, "apply")

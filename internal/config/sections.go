@@ -10,7 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Top-level sections as YAML text, for config sync between the HA nodes (docs/design/overlay-api-v2.md S2b): a node sends the text of the sections it shares, the
+// Top-level sections as YAML text, for config sync between the HA nodes (docs/dev/design/overlay-api-v2.md S2b): a node sends the text of the sections it shares, the
 // peer replaces those sections in its own document and keeps the rest, comments included.
 
 func rootMap(doc *yaml.Node) (*yaml.Node, error) {

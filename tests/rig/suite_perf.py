@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Performance phases P (tunnel accounting on) and Q (accounting off): the standard three-way client-to-client load test of the mesh. See
-docs/PERFORMANCE_TEST.md for the method, the gates and how to read the numbers.
+docs/ci/PERFORMANCE_TEST.md for the method, the gates and how to read the numbers.
 
 The mesh of phase M comes up (its checks run), then:
     p-iperf   iperf3 servers on the three clients, one port per source (as phase F)

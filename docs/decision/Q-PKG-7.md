@@ -6,7 +6,7 @@ raised: 2026-11-18
 decided: 2026-11-18
 decider: owner
 blocks: [installing from pacman on the test nodes, the final public release]
-spec: [dmzd:docs/signing/README.md, dmzd:docs/signing/PLAN.md, dmzd:packaging/keys/README.md]
+spec: [dmzd:docs/ci/signing/README.md, dmzd:docs/ci/signing/PLAN.md, dmzd:packaging/keys/README.md]
 related: [Q-PKG-6]
 superseded_by:
 ---

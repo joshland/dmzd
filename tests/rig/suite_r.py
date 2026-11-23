@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """Phases R and Z: BOOT TIMING and FALLBACK of an HA pair (owner, 2026-11-14: "pay special attention to bootstrap timing and failover/fallback
-behavior"). docs/TESTING.md "Boot and fallback timing" has the cases, the milestones, the dispatch strings and the SLOs found and missing.
+behavior"). docs/ci/TESTING.md "Boot and fallback timing" has the cases, the milestones, the dispatch strings and the SLOs found and missing.
 
     R  fallback, NO reboot (rig-suite.yml vip-ha pair; rig-sa-suite.yml shared-ha pair): every case is a service-level or link-level event
        R3 both nodes restart guard + keepalived + Kea at once, then primary-first and secondary-first with a 20 s stagger
        R4 the HA link (ens20) goes down on the standby, LAN up; R5 only the overlay (udp 51910) is cut, LAN up
        R6 kill -9 of Kea, dnsdist and the names daemon on the active node; R7 kill -9 of the guard on the active node
-    Z  cold boot, REBOOTS (announce first: stage 4b of docs/RIG-CAMPAIGN-2026-11.md). B1: the standby alone reboots; B2: the primary reboots while its peer is dark
+    Z  cold boot, REBOOTS (announce first: stage 4b of docs/ci/RIG-CAMPAIGN-2026-11.md). B1: the standby alone reboots; B2: the primary reboots while its peer is dark
        (a boot with no peer must still come up and serve). The barrier part sets up and arms; the jobs after it (genwf.py boot chain: z1-verify, z2-quiesce,
        z2-client, z2-arm, z2-verify, z2-revive) measure from the node's own journal.
 
 EVERY TIMING is recorded twice (timingfmt.py): a `TIMING <phase>.<id> <node> <seconds>` line in the job log, and a `rig-timing` journal line that the node's Loki
 shipping keeps. The boot cases additionally run bootprobe.py ON the node from early boot, so a lost job log costs nothing. A check that has a number in the spec
-asserts it (R-SW-6, R-SW-7, R-HA-33 ...); a check without one records the time as `info` and the id is listed under "Missing SLOs" in docs/TESTING.md.
+asserts it (R-SW-6, R-SW-7, R-HA-33 ...); a check without one records the time as `info` and the id is listed under "Missing SLOs" in docs/ci/TESTING.md.
 A limit derived from spec numbers plus a stated slack says so in its text ("derived").
 """
 import contextlib

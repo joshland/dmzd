@@ -7,7 +7,7 @@
     stage1.py teardown --node hostc     roll back to the saved state and check the node is back
 
 Every check prints `TEST <id> <PASS|FAIL|SKIP|ERROR> <detail>`; the exit code is 1 if any FAIL/ERROR.
-Safety (docs/TEST-PLAN.md 1.4): before the first change a rollback script and a systemd timer
+Safety (docs/ci/TEST-PLAN.md 1.4): before the first change a rollback script and a systemd timer
 (rig-deadman) are armed, so a DUT that loses its network restores itself without a human; the
 role is run with dmz_manage_resolv_conf=false and no NIC renames, so the runner keeps its DNS and
 its address on ens18.

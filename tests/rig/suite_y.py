@@ -3,7 +3,7 @@
 """Phase Y: internal BGP on the single-node lane (DMZ_RIG_PROFILE=single, workflow rig-single-suite.yml, `phases: Y`), ids `Y.<id>`. WRITTEN, FIRST RUN PENDING.
 
 Q-RTG-1 (owner, 2026-11-16: "mark it up for intense rig work"; "use the cli1, cli2 and sa-cli nodes with remote netns to test the effectiveness of the bgp routing").
-The plan is docs/design/bird-routing.md "The BGP rig plan"; this is its single-node column (B1 to B10).
+The plan is docs/dev/design/bird-routing.md "The BGP rig plan"; this is its single-node column (B1 to B10).
 
     hostc   the DUT: `routing.bgp` (rigcfg.bgp) with one neighbor, `core`, on its LAN
     cli2    the LAN client in netns `lan` (phase U's fixture) and, built by tests/rig/bgpfix.py, the remote networks: netns `bgpcore` (a macvlan of the LAN NIC, BIRD,

@@ -59,6 +59,6 @@ differs between the HA nodes is never repaired automatically: the administrator 
 - [x] Conditions use the existing alert ids (AL-HA-2, AL-HA-11, AL-HA-20). The rules in internal/alerts/rules.go run inside dmzd on metrics snapshots, so doctor makes its own checks with the same ids rather than reusing those functions.
 - [x] AL-HA-11 for a key digest mismatch, with the manual steps in its text. The peer serves public-key digests at GET /v1/keys/public (scope read).
 - [x] Raised inside dmzd's alert engine as well (1.14.2): the key rule (internal/api/keys.go) feeds the same conditions (internal/alerts/keys.go) to the engine, so they appear in `dmzctl alerts`, `dmz_alert_firing` and the journal.
-- [x] Key-file findings have ids: AL-WG-1 (private key missing), AL-WG-2 (private key mode), AL-WG-3 (public key missing). Catalogue text in docs/ALERT-CATALOGUE.md; the formula's copy of the alert list is not updated (docs/ALERT-CATALOGUE.md is the catalogue of record since A-6).
+- [x] Key-file findings have ids: AL-WG-1 (private key missing), AL-WG-2 (private key mode), AL-WG-3 (public key missing). Catalogue text in docs/admin/ALERT-CATALOGUE.md; the formula's copy of the alert list is not updated (docs/admin/ALERT-CATALOGUE.md is the catalogue of record since A-6).
 - [ ] Rig: the mesh suite (tests/rig/mesh.py) runs `doctor` on every node before and after the failover and expects exit 0; a deliberately different key expects exit 2.
-- [x] Docs: docs/HA-SETUP.md, section "Checking the pair: dmzctl doctor".
+- [x] Docs: docs/install/HA-SETUP.md, section "Checking the pair: dmzctl doctor".

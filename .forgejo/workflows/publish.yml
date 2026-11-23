@@ -1,7 +1,7 @@
 # Publish: when the owner publishes the draft release, copy its files into the Firewallers package registries (Arch and generic) and print the
-# install and download lines. Whether this Forgejo delivers the `release: published` event to Actions is UNVERIFIED (docs/FORGEJO-SETUP.md has the
+# install and download lines. Whether this Forgejo delivers the `release: published` event to Actions is UNVERIFIED (docs/ci/FORGEJO-SETUP.md has the
 # check); if it does not, run this workflow by hand (Actions > publish > Run workflow, with the tag): the steps are the same.
-# SIGNED RELEASES ONLY: the owner signs the draft on their own machine (packaging/ci/sign-release.sh, docs/signing/README.md) before clicking Publish. The job
+# SIGNED RELEASES ONLY: the owner signs the draft on their own machine (packaging/ci/sign-release.sh, docs/ci/signing/README.md) before clicking Publish. The job
 # refuses to touch a registry unless SHA256SUMS.asc and every package's .sig verify against the owner's release key, whose PRIMARY fingerprint is the
 # org secret DMZD_RELEASE_FPR (kept out of the repository on purpose). Without that secret, or with an unsigned release, the job stops before any upload.
 # The job runs INSIDE an Arch container (`container: archlinux:base-20261101.0.620205`): the job container of the `docker` label has no docker CLI (CI run 45).

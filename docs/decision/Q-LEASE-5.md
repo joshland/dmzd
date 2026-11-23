@@ -35,7 +35,7 @@ The third: one witness at parity, with the epoch and grant messages shaped so th
 
 Owner (2026-10-27), verbatim: "we should prioritize one witness, everythign else is a recipie for disaster. Unsure how to handle this in the future, but we will want to support witneeses on multiple platforms. Add PLATFORM-ALERTING.md Add handling various types of defects/alerts/problem in there - including monitoring the witness availability."
 
-One witness per pair. Several witnesses at once are not planned. "Multiple locations" means multiple **platforms**: `dmz-witness` builds for the common ones (Linux on amd64 and arm64 first, others as needed), and any dmzd can be the witness. The witness's availability is monitored and alerted ([ALERT-CATALOGUE.md](../ALERT-CATALOGUE.md)). What happens to the lease while the one witness is down is [Q-LEASE-6](Q-LEASE-6.md).
+One witness per pair. Several witnesses at once are not planned. "Multiple locations" means multiple **platforms**: `dmz-witness` builds for the common ones (Linux on amd64 and arm64 first, others as needed), and any dmzd can be the witness. The witness's availability is monitored and alerted ([ALERT-CATALOGUE.md](../admin/ALERT-CATALOGUE.md)). What happens to the lease while the one witness is down is [Q-LEASE-6](Q-LEASE-6.md).
 
 ## Actions
 

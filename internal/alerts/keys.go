@@ -10,7 +10,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
 )
 
-// The tunnel-key conditions (docs/ALERT-CATALOGUE.md, Q-HA-8, Q-CLI-14). They are plain functions of the key files and the peer's digests, so the daemon's
+// The tunnel-key conditions (docs/admin/ALERT-CATALOGUE.md, Q-HA-8, Q-CLI-14). They are plain functions of the key files and the peer's digests, so the daemon's
 // alert rules and `dmzctl doctor` report the same things. Neither changes a key: the admin fixes a difference by hand.
 
 // KeyTunnel is one tunnel's key files on this node, as paths on disk (the root already applied).

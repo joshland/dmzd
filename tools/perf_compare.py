@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Compare two performance results (docs/perf-results/run-N.md) metric by metric, as % change against a baseline.
+"""Compare two performance results (docs/ci/perf-results/run-N.md) metric by metric, as % change against a baseline.
 
     tools/perf_compare.py BASELINE.md CANDIDATE.md [--repeat REPEAT.md] [--threshold 5]
 

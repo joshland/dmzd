@@ -22,7 +22,7 @@ The packages are built by CI on the docker runner: open the repository's **Actio
 
 ## 2. Install
 
-On each firewall, as root (see [../docs/INSTALL.md](../docs/INSTALL.md) for the whole story):
+On each firewall, as root (see [../docs/install/INSTALL.md](../docs/install/INSTALL.md) for the whole story):
 
     sha256sum -c SHA256SUMS --ignore-missing
     pacman -U dmzd-*.pkg.tar.zst dmzd-features-*.pkg.tar.zst        # not terraform-provider-dmz: that one is for the workstation Terraform runs on
@@ -96,5 +96,5 @@ Create a tunnel at tunnelbroker.net and copy its values into `wan.ipv6.tunnel` (
 
 ## Other things to try
 
-The sections that only schema v2 has (admin overlay between the nodes, prefix delegation, IP and port ranges, the API, WebUI and metrics) are in [../docs/design/overlay-api-v2.md](../docs/design/overlay-api-v2.md) and [../docs/OBSERVABILITY.md](../docs/OBSERVABILITY.md).
+The sections that only schema v2 has (admin overlay between the nodes, prefix delegation, IP and port ranges, the API, WebUI and metrics) are in [../docs/dev/design/overlay-api-v2.md](../docs/dev/design/overlay-api-v2.md) and [../docs/admin/OBSERVABILITY.md](../docs/admin/OBSERVABILITY.md).
 The rig's own configurations, used by the test suites, are in [rig/](rig/).

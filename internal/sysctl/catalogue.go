@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package sysctl is the v2 `sysctl` section of gateway.yml: the catalogue of known kernel keys, the typed model,
-// validation and the effective settings (Q-CFG-4, docs/design/sysctl-schema.md).
+// validation and the effective settings (Q-CFG-4, docs/dev/design/sysctl-schema.md).
 package sysctl
 
 import "strings"
@@ -95,7 +95,7 @@ var Catalogue = []Entry{
 	{Key: "net.core.rmem_max", Type: Int, Min: 212992, Max: 1073741824, Default: 212992, Description: "maximum receive socket buffer in bytes", Requirement: "R-NET-7"},
 	{Key: "net.core.wmem_max", Type: Int, Min: 212992, Max: 1073741824, Default: 212992, Description: "maximum send socket buffer in bytes", Requirement: "R-NET-7"},
 
-	// Tunable per interface: the HA link (docs/design/ha-linklocal.md).
+	// Tunable per interface: the HA link (docs/dev/design/ha-linklocal.md).
 	{Key: "net.ipv6.conf." + IfPlaceholder + ".disable_ipv6", Type: Bool01, Default: 0, Description: "IPv6 on this interface", Requirement: "Q-CFG-4", IfField: "disable"},
 	{Key: "net.ipv6.conf." + IfPlaceholder + ".accept_ra", Type: Enum, Allowed: []int64{0, 1, 2}, Default: 0, Description: "router advertisements on this interface (0 off, 1 on unless forwarding, 2 always)", Requirement: "Q-CFG-4", IfField: "accept_ra"},
 	{Key: "net.ipv6.conf." + IfPlaceholder + ".forwarding", Type: Bool01, Default: 0, Description: "IPv6 forwarding on this interface", Requirement: "Q-CFG-4", IfField: "forwarding"},

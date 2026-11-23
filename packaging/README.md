@@ -4,7 +4,7 @@ dmzd is packaged for Arch, Debian, Ubuntu, Fedora and CentOS Stream 9. Each buil
 
 | Path | What |
 |---|---|
-| `deps.tsv` | the one list of dependencies, by tier and distribution (renders `docs/DEPENDENCIES.md` through `tools/gen-deps.py`) |
+| `deps.tsv` | the one list of dependencies, by tier and distribution (renders `docs/dev/DEPENDENCIES.md` through `tools/gen-deps.py`) |
 | `gen-metadata.py` | reads `deps.tsv`; writes the Debian `control` and `changelog` and the RPM `Requires` include files, so the lists cannot drift |
 | `arch/` | `PKGBUILD`, the tmpfiles.d snippet (shared by all packages) |
 | `debian/` | debhelper-compat 13 source package (`control.in` becomes `control` per distribution, `changelog` is generated) |
@@ -60,7 +60,7 @@ binaries and the base dependencies; `dmzctl apply` refuses on other distribution
 
 `.forgejo/workflows/ci.yml` (regression on every push and pull request), `release.yml` (a `v*` tag builds every target and the static tarballs and leaves a DRAFT release) and
 `publish.yml` (publishing the draft fills the Firewallers registries) run on the `docker` runner; the logic is in `ci/` (`regress.sh`, `check-tag.sh`, `build-binaries.sh`,
-`release.sh`). See [docs/CI.md](../docs/CI.md), [docs/RELEASING.md](../docs/RELEASING.md) and [docs/FORGEJO-SETUP.md](../docs/FORGEJO-SETUP.md). The old skeleton `ci/release.yml` is gone.
+`release.sh`). See [docs/ci/CI.md](../docs/ci/CI.md), [docs/ci/RELEASING.md](../docs/ci/RELEASING.md) and [docs/ci/FORGEJO-SETUP.md](../docs/ci/FORGEJO-SETUP.md). The old skeleton `ci/release.yml` is gone.
 
 ## Tested
 

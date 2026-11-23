@@ -33,7 +33,7 @@ func ids(cs []Cond) map[string]string {
 	return out
 }
 
-// AL-WG-1 to 3 (docs/ALERT-CATALOGUE.md): a missing private key is critical, a private key that others can read is critical, a missing public key is a warning.
+// AL-WG-1 to 3 (docs/admin/ALERT-CATALOGUE.md): a missing private key is critical, a private key that others can read is critical, a missing public key is a warning.
 func TestWGKeyConds(t *testing.T) {
 	dir := t.TempDir()
 	okPriv := writeKey(t, dir, "ok.priv", 0o600)

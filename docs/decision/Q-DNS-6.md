@@ -6,7 +6,7 @@ raised: 2026-11-08
 decided: 2026-11-08
 decider: owner
 blocks: ["R-DNSN-4", "R-DNSN-5"]
-spec: ["docs/design/dns-names.md"]
+spec: ["docs/dev/design/dns-names.md"]
 related: ["Q-DNS-5", "Q-HA-11"]
 superseded_by:
 ---
@@ -50,7 +50,7 @@ Option B:
 
 - [x] Systemd limits and Go limits in the unit (a09ed90, 1.25.0); still to do: measure RSS on the rig and tune.
 - [x] Live dnsdist table over the console, repush after every start of dnsdist (dnsdist's drop-in runs `dmzd dns-kick` as ExecStartPost, crashes included), `dmzctl dns leases --sync` asks the daemon (1.25.0). Changed from the decision text: there is NO cold-start names file (dnsdist reads /dev/null; a file left by an older version would resurrect stale names); for the moment between a dnsdist restart and the daemon's push the registering zones answer NXDOMAIN. Verify on the rig.
-- [x] The `event` endpoint on the API (scope `events`) and the peer forward (1.26.0, docs/design/dns-names.md). To verify on the rig: N1/N8 need the admin overlay and the peer token, which the rig does not have yet.
+- [x] The `event` endpoint on the API (scope `events`) and the peer forward (1.26.0, docs/dev/design/dns-names.md). To verify on the rig: N1/N8 need the admin overlay and the peer token, which the rig does not have yet.
 - [x] `inotify` watch of leased.json, the keepalived state file and Kea's lease file, a timer-driven loop instead of the 500 ms ticker (1.27.0); the rig check is `N2.watch` (the standby learns a replicated lease within 6 s). Changed from the decision text: the watch triggers the cheap count check, not a full reconcile, so a burst of renewals costs one statistics read.
 - [ ] Drop the periodic drift check and safety net once the watch is proven; replace by the listed triggers.
 - [x] Delta pushes (1.27.2, the owner's "yes, do 1" of 2026-11-09): `dmzLeasesPatch`, the entry-count check, full push at the start, after a kick or a doubtful delta.

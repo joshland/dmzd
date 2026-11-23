@@ -33,10 +33,10 @@ Other ways in, without writing a gateway.yml by hand:
   dmzctl webbs on --listen ADDR  the browser bootstrap (dmzd-webbs): the
                                console then shows a webbs code and a pairing
                                code.
-See docs/ADMIN-SETUP.md.
+See docs/install/ADMIN-SETUP.md.
 
 A standalone box that should become an A/B pair: dmzctl ha convert --shape
-vip|shared writes both gateway.yml files (docs/HA-CONVERT.md).
+vip|shared writes both gateway.yml files (docs/install/HA-CONVERT.md).
 
 After the first apply, an apply that waits for its confirm is kept with
 dmzctl confirm. See also: dmzctl help dr, dmzctl help emergency.

@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [A-2, F-3 (docs/REMEDIATION_PLAN.md), R-HA-25]
+blocks: [A-2, F-3 (docs/dev/REMEDIATION_PLAN.md), R-HA-25]
 spec: [ha.md, shared-wan.md, shared-wan-lease.md]
 related: [Q-CORE-4, Q-HA-14, Q-HA-16, Q-HA-9]
 superseded_by:
@@ -22,7 +22,7 @@ VIP-HA and shared-WAN HA (review item A-2)? Q-HA-14 (overlay failure) and Q-HA-1
 
 - **VIP-HA:** keepalived (VRRP) decides, and its notify shell writes the state.
 - **Shared-WAN:** the guard (`dmz-ha-guard`, from `internal/haguardd` and `internal/ha`) decides as well.
-- **Kea hot standby** decides "partner down" on its own (docs/design/overlay-dependencies.md item 3).
+- **Kea hot standby** decides "partner down" on its own (docs/dev/design/overlay-dependencies.md item 3).
 - **conntrackd** has its own view.
 - **Seven tmpfs flag files** (`ha.state`, `ha.maint`, `ha.hold`, `ha.guard`, `ha.garp`, `ha.pivot`, `ha.ack`) are written by the notify shell, the guard and
   the apply. dnsnames reads them through inotify.
@@ -53,7 +53,7 @@ once. A separate process keeps the fencing decision alive through a dmzd upgrade
 
 Owner (2026-11-10), verbatim: "Q-ha-18: option a"
 
-The guard is the single HA authority in both modes (VIP-HA and shared-WAN), as its own small process. Its inputs are per path, with flap damping at the inputs (Q-HA-16). It publishes one verdict, and keepalived (`track_file`/priority), Kea (maintenance and partner-down), conntrackd and BIRD follow it. One published state and a socket API replace the tmpfs flag files. This reverses Q-CORE-4's "`dmzd` absorbs the HA guard" for the guard alone: the guard stays out of dmzd's process so that a dmzd restart or upgrade does not interrupt the HA decision. Q-HA-14 and Q-HA-16 are answered inside the guard. Work item A-2 in docs/REMEDIATION_PLAN.md.
+The guard is the single HA authority in both modes (VIP-HA and shared-WAN), as its own small process. Its inputs are per path, with flap damping at the inputs (Q-HA-16). It publishes one verdict, and keepalived (`track_file`/priority), Kea (maintenance and partner-down), conntrackd and BIRD follow it. One published state and a socket API replace the tmpfs flag files. This reverses Q-CORE-4's "`dmzd` absorbs the HA guard" for the guard alone: the guard stays out of dmzd's process so that a dmzd restart or upgrade does not interrupt the HA decision. Q-HA-14 and Q-HA-16 are answered inside the guard. Work item A-2 in docs/dev/REMEDIATION_PLAN.md.
 
 ## Actions
 

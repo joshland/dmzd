@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [S-2 (docs/REMEDIATION_PLAN.md)]
+blocks: [S-2 (docs/dev/REMEDIATION_PLAN.md)]
 spec: [security.md, config.md, validation.md]
 related: [Q-REMOTE-1, Q-HA-13, Q-SEC-1]
 superseded_by:
@@ -55,7 +55,7 @@ The `apply` scope is less than root.
 - Every `*_file` key is confined to its own per-kind directory, and a path that is another known secret is refused (option B's confinement, as part of A).
 - Key export (`keys/tunnels`, `keys/sync`) moves to a peer-only scope and is audited.
 
-The decision is done once the spec change in security.md (and the R-SEC-34 scope table) is made; work item S-2 in docs/REMEDIATION_PLAN.md.
+The decision is done once the spec change in security.md (and the R-SEC-34 scope table) is made; work item S-2 in docs/dev/REMEDIATION_PLAN.md.
 
 ## Actions
 

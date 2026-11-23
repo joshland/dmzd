@@ -22,7 +22,7 @@ Owner (2026-11-21), verbatim: "I also need to allow broader access to the firewa
 - What the box offers a zone is a closed list of service names: `ssh`, `dhcp`, `dns`, `icmp`, `api` (`firewall.lan_to_local`, `lan[].to_local`). Anything else is rejected by the validator
   (`unknown service 'snmp' (allowed: api, dhcp, dns, icmp, ssh)`). The WAN offers `icmp` and `ssh` only. NTP follows `ntp.enabled`.
 - There is no way to open another tcp or udp port to the box (a web page, SNMP, a metrics exporter, a second ssh port), and no way to limit a service to some source networks.
-- Documented in [HOWTO-NETWORK.md](../HOWTO-NETWORK.md) section 4 as a limit.
+- Documented in [HOWTO-NETWORK.md](../admin/HOWTO-NETWORK.md) section 4 as a limit.
 
 ## Options
 

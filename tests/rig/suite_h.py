@@ -4,7 +4,7 @@
 
 Q-RTG-1 H2 (owner, 2026-11-16: "H2 seems best - mark it up for intense rig work"; "use the cli1, cli2 and sa-cli nodes with remote netns"): both nodes speak BGP all
 the time, the standby's routes carry the role penalty (AS-path prepend, R-RTG-8) and the next hop is the LAN VIP, so a role change moves the traffic with the VIP and
-no session is reset. docs/design/bird-routing.md "The BGP rig plan", blocks H1 to H5 (H6 split brain and H7 config sync need more of the rig and come after).
+no session is reset. docs/dev/design/bird-routing.md "The BGP rig plan", blocks H1 to H5 (H6 split brain and H7 config sync need more of the rig and come after).
 
     hosta, hostb   the pair (rigcfg.bgp_ha): `routing.bgp` with one neighbor, `core`, on the LAN
     cli1           the LAN client in netns `lan` (phase B's fixture) and, by tests/rig/bgpfix.py, the remote networks: netns `bgpcore` (a macvlan of the LAN NIC, BIRD, AS 65100,

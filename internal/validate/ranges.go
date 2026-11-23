@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// IP ranges (docs/design/overlay-api-v2.md S4): wherever a rule takes an IPv4 CIDR for a policy (`to`, `from`) or a pinned source (`firewall.snat[].from`), it also
+// IP ranges (docs/dev/design/overlay-api-v2.md S4): wherever a rule takes an IPv4 CIDR for a policy (`to`, `from`) or a pinned source (`firewall.snat[].from`), it also
 // takes a range `a.b.c.d-e.f.g.h`. A range is exactly the minimal list of CIDRs that covers it, so the renderers, the policy compiler and `vpn explain` only
 // ever see CIDRs; the model expands a range into one entry per CIDR, in place.
 

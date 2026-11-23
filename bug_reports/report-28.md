@@ -3,7 +3,7 @@
 - **Status:** fixed in 1.40.49 (harness only; rig proof pending)
 - **Found:** 2026-11-20, rig-1 torture runs 647 (+9.58 %, 76492 to 83820 kB) and 656 (+23.36 %, 76676 to 94588 kB; dmz-ha-guard +12.02 %, 16904 to 18936 kB, 2032 kB so under the 2048 kB allowance), both on hostb. Run 648 and hosta passed.
 - **Area:** rig harness (tests/rig/stress.py judge)
-- **Requirements:** R-HA-12 (HashLimit 131072), docs/TESTING.md
+- **Requirements:** R-HA-12 (HashLimit 131072), docs/ci/TESTING.md
 - **Severity:** low: a false failure; not a product leak.
 
 ## What happens

@@ -1,6 +1,6 @@
 # Release build: a push of a tag vX.Y.Z (or vX.Y.Z-rc1, a pre-release) builds everything and leaves a DRAFT release with the files attached.
-# Nothing is public until the owner clicks Publish (docs/RELEASING.md); publishing starts publish.yml, which fills the package registries.
-# Needs the org secret DMZD_RELEASE_TOKEN (write:repository; docs/FORGEJO-SETUP.md). Runs on the `docker` runner label (and `git-ci-0` for the other
+# Nothing is public until the owner clicks Publish (docs/ci/RELEASING.md); publishing starts publish.yml, which fills the package registries.
+# Needs the org secret DMZD_RELEASE_TOKEN (write:repository; docs/ci/FORGEJO-SETUP.md). Runs on the `docker` runner label (and `git-ci-0` for the other
 # distributions' packages); never on a rig runner.
 # Every job that builds runs INSIDE an Arch container (`container: archlinux:base-20261101.0.620205`): the job container of the `docker` label has no docker CLI (CI run
 # 45), so nothing here starts a nested docker. The first step installs nodejs for the JavaScript actions and the toolchain. makepkg refuses root, so the
@@ -91,7 +91,7 @@ jobs:
           path: dist/bin/
 
   # The other distributions' packages need a real docker daemon (packaging/build.sh runs docker build). This job waits for the answer of the runner
-  # probe (runner-probe.yml, docs/FORGEJO-SETUP.md): the `git-ci-0` label may be a host runner (docker there, maybe no node) or have no runner at all.
+  # probe (runner-probe.yml, docs/ci/FORGEJO-SETUP.md): the `git-ci-0` label may be a host runner (docker there, maybe no node) or have no runner at all.
   # It is best effort: it needs only `verify`, no other job needs it, so the draft is made whether it works or not. The git steps are manual (no
   # JavaScript action) because a host runner may not have node; the artifact upload is the one action, and its failure only loses these packages.
   other-distros:

@@ -4,7 +4,7 @@
 # Each job runs INSIDE an Arch container (`container: archlinux:base-20261101.0.620205`), so no nested docker is needed: the job container of the `docker` label has no
 # docker CLI (run 45: `docker: command not found`). The first step installs nodejs (the JavaScript actions, checkout and artifacts, run in the container)
 # and the toolchain; the steps themselves live in packaging/ci/regress.sh and DMZD_CI_NATIVE=1 tells it it is already in the container.
-# No Go module or build cache: actions/cache needs the runner's cache server, which docs/FORGEJO-SETUP.md lists as unverified; each job downloads the
+# No Go module or build cache: actions/cache needs the runner's cache server, which docs/ci/FORGEJO-SETUP.md lists as unverified; each job downloads the
 # modules again (a minute or two). Add the cache when the runner probe (runner-probe.yml) says the cache server is reachable.
 name: ci
 on:

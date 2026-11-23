@@ -5,7 +5,7 @@
     python3 tools/spec_migrate.py 05-dhcp dhcp "DHCP (Kea)"
 
 What it does mechanically: drops the Python-test evidence (`tests/test_x.py ...`; the Go tests that cite an id are found by specgate), turns links to the other formula spec files into
-plain text "(formula spec)", rewrites the origin line. What stays by hand: folding in docs/DEVIATIONS.md, naming Go tests where an id has none, a read-through.
+plain text "(formula spec)", rewrites the origin line. What stays by hand: folding in docs/dev/DEVIATIONS.md, naming Go tests where an id has none, a read-through.
 """
 import os
 import re

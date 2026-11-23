@@ -17,7 +17,7 @@ func OfferTakeover(ask func(string) (string, bool), run func(argv []string) erro
 	q := "Take this machine over now (sudo dmzctl bootstrap)? It shows its plan and asks again. The network is handed to dmzd under a dead-man timer: if you are connected over the network and it fails, or you do not confirm in time, the old setup comes back. [y/N] "
 	a, ok := ask(q)
 	if v := strings.ToLower(strings.TrimSpace(a)); !ok || (v != "y" && v != "yes") {
-		fmt.Fprintln(out, "Not taken over. Later: sudo dmzctl bootstrap   (docs/BOOTSTRAP.md)")
+		fmt.Fprintln(out, "Not taken over. Later: sudo dmzctl bootstrap   (docs/install/BOOTSTRAP.md)")
 		return nil
 	}
 	if err := run([]string{"sudo", "dmzctl", "bootstrap"}); err != nil {

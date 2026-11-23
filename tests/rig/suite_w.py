@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase W: HA with a shared WAN port (docs/spec/shared-wan.md, docs/TEST-PLAN.md SW). hosta (primary) + hostb are one gateway behind a fake ISP gateway on
+"""Phase W: HA with a shared WAN port (docs/spec/shared-wan.md, docs/ci/TEST-PLAN.md SW). hosta (primary) + hostb are one gateway behind a fake ISP gateway on
 cliw (ispfix.py): the gateway lets exactly one MAC and one DHCP address (100.64.77.10) through and counts everything per source MAC.
 The WAN is the macvlan `wan0` with the shared MAC, present only on the active node; the physical NIC `ens18` keeps the runner path
 (ha.wan.underlay_address, lab only), so what the rig proves is "the ISP gateway saw one MAC and one address". cli1 is the LAN client

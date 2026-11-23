@@ -12,7 +12,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
-// AlertTimeUnsynced is the id of the clock-unsynchronised finding (docs/ALERT-CATALOGUE.md, R-TIME-13).
+// AlertTimeUnsynced is the id of the clock-unsynchronised finding (docs/admin/ALERT-CATALOGUE.md, R-TIME-13).
 const AlertTimeUnsynced = "AL-TIME-1"
 
 // timeOffsetWarn is the system time offset (seconds) above which the doctor warns: chrony steps or slews a smaller one by itself.

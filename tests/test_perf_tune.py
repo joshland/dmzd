@@ -88,7 +88,7 @@ class Compare(unittest.TestCase):
         self.assertEqual((t, f), ({"net.core.rmem_max": "212992"}, "base"))
 
     def test_run90_format(self):
-        m, _, _ = perf_compare.parse(open(os.path.join(ROOT, "docs", "perf-results", "run-90.md")).read())
+        m, _, _ = perf_compare.parse(open(os.path.join(ROOT, "docs", "ci", "perf-results", "run-90.md")).read())
         self.assertEqual(m["P cli1-cli2 Mbit/s"][0], 650.0)
         self.assertEqual(m["P cli1-cli2 retransmits"][0], 10273.0)
         self.assertEqual(m["P cpu hosta"][0], 91.3)

@@ -41,7 +41,7 @@ type Finding struct {
 }
 
 // CheckPair compares the two nodes. linkLocal is whether the config asks for link-local HA addressing, where Kea needs the same interface name on both
-// nodes (docs/design/ha-linklocal-spike.md).
+// nodes (docs/dev/design/ha-linklocal-spike.md).
 // The caller passes Ha.LinkLocal() (ha.link.mode).
 func CheckPair(local, peer PairFacts, linkLocal bool) []Finding {
 	var out []Finding

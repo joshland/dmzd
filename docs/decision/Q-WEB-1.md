@@ -19,7 +19,7 @@ A new cluster may start with both nodes unconfigured, or with neither. `dmzd-web
 
 ## Context
 
-R-WEB-5/6 draft one node at a time; the admin repeats the form on the other box and must keep the shared values (VRRP id, shared addresses, peer addresses) in step by hand. The mockup `docs/mockups/webbs.html` shows the paired view: two columns (fw1 blue, fw2 amber, shared values purple), every interface of both nodes configurable, derived peer fields, cross-checks.
+R-WEB-5/6 draft one node at a time; the admin repeats the form on the other box and must keep the shared values (VRRP id, shared addresses, peer addresses) in step by hand. The mockup `docs/dev/mockups/webbs.html` shows the paired view: two columns (fw1 blue, fw2 amber, shared values purple), every interface of both nodes configurable, derived peer fields, cross-checks.
 
 ## Options
 

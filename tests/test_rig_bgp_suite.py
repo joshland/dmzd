@@ -165,7 +165,7 @@ Table master4:
 
 
 class SharedWanPortTest(unittest.TestCase):
-    """Phase H on rig SA (the shared-WAN pair): the first field site is shared-ha with internal BGP, and no rig had run BGP on one (docs/testing-phases.md)."""
+    """Phase H on rig SA (the shared-WAN pair): the first field site is shared-ha with internal BGP, and no rig had run BGP on one (docs/ci/testing-phases.md)."""
 
     MACS = {"ens18": "02:00:00:00:00:01", "ens19": "02:00:00:00:00:02", "ens20": "02:00:00:00:00:03"}
 

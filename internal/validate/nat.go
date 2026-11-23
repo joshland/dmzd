@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// NAT rules (schema v2; docs/design/routing-nat-v2.md S2, Q-FW-9, Q-FW-10): source-restricted port forwards, SNAT by destination,
+// NAT rules (schema v2; docs/dev/design/routing-nat-v2.md S2, Q-FW-9, Q-FW-10): source-restricted port forwards, SNAT by destination,
 // and static source ports on a SNAT rule. Each key is v2 only (R-NAT-4).
 
 // v2Keys refuses the schema v2 keys of a forward or SNAT rule in a v1 document: "<path>.<key>: needs schema_version: 2" (R-NAT-4).

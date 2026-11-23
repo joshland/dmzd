@@ -27,4 +27,4 @@ One readiness report, the same checks in both modes. The lag limit is set in the
 
 - [x] R-HA-27 built with tests (verdict and reasons, both modes; replication counts); gap noted in the spec.
 - [ ] R-HA-28: lag as a difference, needs the peer's counts; alert; rig block written, not dispatched.
-- [x] Role history (the interim, FS-HA-32): R-HA-29, `dmzctl ha history`, notify.sh writes /run/dmz/ha.history; six HA notify.sh goldens changed (see docs/GOLDEN-CHANGES.md). Durable and peer-inclusive history waits for the event log (Q-LOG-1).
+- [x] Role history (the interim, FS-HA-32): R-HA-29, `dmzctl ha history`, notify.sh writes /run/dmz/ha.history; six HA notify.sh goldens changed (see docs/dev/GOLDEN-CHANGES.md). Durable and peer-inclusive history waits for the event log (Q-LOG-1).

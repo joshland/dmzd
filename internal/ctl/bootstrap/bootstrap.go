@@ -42,7 +42,7 @@ func Spec() *cli.Spec {
 		Desc: "dmzctl bootstrap: from a base-installed Arch box to a node dmzd can apply, step by step.\n\n" +
 			"  preflight  config  validate  secrets  takeover  pairing\n\n" +
 			"Every step says ok (already done), changed, would change (--dry-run) or refused. A second run changes nothing. An HA primary prints a pairing token;\n" +
-			"on the secondary: dmzctl bootstrap --join TOKEN. See docs/BOOTSTRAP.md.\n",
+			"on the secondary: dmzctl bootstrap --join TOKEN. See docs/install/BOOTSTRAP.md.\n",
 		Flags: []*cli.Flag{
 			{Names: []string{"--status"}, Dest: "status", Kind: cli.Bool, Help: "print the status of the last takeover (R-CLI-54) and stop"},
 			{Names: []string{"--role"}, Dest: "role", Kind: cli.String, Metavar: "ROLE", Help: "standalone, primary or secondary: checked against gateway.yml, default what it says"},
@@ -518,7 +518,7 @@ const guardUnit = "dmz-ha-guard.service"
 
 // linkpair runs `dmzctl ha pair` for a link-local pair, after the join (the sync key signs the hello) and the takeover (the HA link is up), and before the
 // overlay, which needs the pin (Q-HA-9, Q-HA-10). The pair command shares the heartbeat's UDP port, so a running guard is stopped around it and started
-// again afterwards (the guard's control-socket hand-over stays open, docs/design/ha-linklocal.md). The code compare stays with the operator.
+// again afterwards (the guard's control-socket hand-over stays open, docs/dev/design/ha-linklocal.md). The code compare stays with the operator.
 func (b *boot) linkpair(do bool) result {
 	m := b.m
 	if m == nil || m.Ha == nil || b.role == "standalone" {

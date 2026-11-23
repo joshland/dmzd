@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Phase J: dmzd-webbs on two real machines (rig-suite.yml, `phases: J`; ids `J.<id>`). WRITTEN, FIRST RUN PENDING.
 
-docs/NEXT-RELEASE.md section 6 item 6 lists what the webbs pair mode, the network form and IPv6 still lack: a run between two machines over IPv6 link-local, the wrong codes on a
+docs/dev/NEXT-RELEASE.md section 6 item 6 lists what the webbs pair mode, the network form and IPv6 still lack: a run between two machines over IPv6 link-local, the wrong codes on a
 real link, the paired save on each machine, the file that lands on the second machine. The owner (2026-11-17): "We will need to test the webbs interface now that it does more. It
 has a nice setup for bootstrapping nodes." The browser is not part of this phase (a script drives the same pages; the page script `form.js` has its own local browser test).
 

@@ -14,7 +14,7 @@ V6.flow/sync/session: an IPv6 TCP connection to a server behind the broker; the 
 hard failover (V6.session). V6.H: the same timeline with keepalived stopped on hosta.
 V6.broker: each node that became master told the broker (the update stub on cliw saw every call, all authenticated).
 
-Opt-in (`he: on` in tests/rig/SUITE, docs/TEST-PLAN.md 1.9; `he-hold: <s>` keeps cli1 reachable for pings from outside): the REAL Hurricane Electric
+Opt-in (`he: on` in tests/rig/SUITE, docs/ci/TEST-PLAN.md 1.9; `he-hold: <s>` keeps cli1 reachable for pings from outside): the REAL Hurricane Electric
 tunnel under VRRP (ids `H.*`). The tunnel's local address is the WAN VIP, so the perimeter mapping never changes: H.state/pieces/server on the master,
 H.ra/gw/ping/address/https for cli1 behind the pair, H.R a soft failover (hostb ends the tunnel, the outage is measured, hosta takes it back),
 H.hold/inbound the ping window and the pinhole counter on the master.

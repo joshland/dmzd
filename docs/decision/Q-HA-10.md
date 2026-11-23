@@ -21,7 +21,7 @@ any host on the segment can answer. The owner decided (2026-11-03) that bootstra
 ## Context
 
 - Today `dmzctl bootstrap` (Q-CLI-12, Q-CLI-13) uses a token that carries `vrid`, `vip.lan` and the peer's address; the admin copies it to the other node (`--join`).
-- The overlay's pairing commands (`dmzctl admin`, docs/design/overlay-api-v2.md S1) are still open: "one node issues a request, the other approves".
+- The overlay's pairing commands (`dmzctl admin`, docs/dev/design/overlay-api-v2.md S1) are still open: "one node issues a request, the other approves".
 - Without a pin, a first-contact hello is trust on first use (TOFU) on the most sensitive link of the pair.
 
 ## Options

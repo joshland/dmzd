@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""The Hurricane Electric values and the update password of the rig (docs/RIG-NETWORK.md, "HE"). Stdlib only.
+"""The Hurricane Electric values and the update password of the rig (docs/ci/RIG-NETWORK.md, "HE"). Stdlib only.
 
 Why not /etc/dmz: the rollback script of tests/rig/suitelib.py (ROLLBACK_SH) runs `rm -rf /etc/dmz` at the end of every phase and from the dead-man timer, so a password
 placed at /etc/dmz/he/update.secret is gone after the first clean-up (the files the owner placed there disappeared; found 2026-11-17). The store is therefore

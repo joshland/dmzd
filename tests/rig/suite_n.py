@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase N: the new features of dmzd 1.24 (docs/RIG-CAMPAIGN-2026-11.md "Phase N"; docs/TESTING.md "Phase N"). Ids are `N.<n>.*`, each check cites its requirement id.
+"""Phase N: the new features of dmzd 1.24 (docs/ci/RIG-CAMPAIGN-2026-11.md "Phase N"; docs/ci/TESTING.md "Phase N"). Ids are `N.<n>.*`, each check cites its requirement id.
 
 Fixtures (blocks are barriers, every node walks the whole list, as in B and W):
   rig-suite.yml (main rig):   hosta + hostb = the vip-ha pair (WAN VIP, LAN VIP; rigcfg.n_pair), cli1, hostc + cli2 = the single (rigcfg.n_single), cliw
@@ -500,7 +500,7 @@ def n2_mid(ctx):
     ok, secs = wait_for(lambda: (row_of(leases_of(d), H_N2) or {}).get("address") == ip, 90, 1)
     st = status_of(d) or {}
     row = row_of(leases_of(d), H_N2)
-    t.rec("N2.table", "PASS" if ok else "FAIL", f"R-DNSN-1: {ctx.node}'s table has {H_N2} -> {row} after {secs:.0f}s (the standby learns by Kea's replication: hook or the count check, about every 60 s: docs/design/dns-names.md)")
+    t.rec("N2.table", "PASS" if ok else "FAIL", f"R-DNSN-1: {ctx.node}'s table has {H_N2} -> {row} after {secs:.0f}s (the standby learns by Kea's replication: hook or the count check, about every 60 s: docs/dev/design/dns-names.md)")
     if ctx.node == "hostb":     # Q-DNS-6: the standby sees the replicated lease in Kea's lease file (inotify), so it learns it in about the debounce, not at the next poll
         ctx.t.rec("N2.watch", "PASS" if ok and secs <= 6 else "FAIL", f"Q-DNS-6: the standby learned the replicated lease {H_N2} after {secs:.0f} s (limit 6 s: the lease-file watch, debounce 1.5 s, one count check, one push)")
     W.kv_put(ctx, f"n2.r1.{ctx.node}", st.get("reloads"))
@@ -988,7 +988,7 @@ def n10(ctx):
 
 
 # ------------------------------------------------------------------ N11: the pair at N and N-1, and two versions apart (R-HA-31, A-3, Q-HA-19)
-# The rig has no admin overlay, peer token or pinned certificate (docs/TEST-STREAMLINING-NOTES.md item 8), so this block makes the smallest one:
+# The rig has no admin overlay, peer token or pinned certificate (docs/ci/TEST-STREAMLINING-NOTES.md item 8), so this block makes the smallest one:
 # an `admin:` overlay on the LAN path (prefix below), `dmzd serve --listen [overlay address]:8443` on both nodes with its own token, certificate and
 # audit files, a peer-scope token each way and the pin of the peer's certificate. `DMZ_PAIR_PROTOCOL` (cmd/dmzd, a test hook, R-HA-31) makes hostb
 # speak pair protocol 2 (inside the window of hosta's 1) and then 3 (two apart). Nothing is done to the real files under /etc/dmz except

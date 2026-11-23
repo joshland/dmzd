@@ -7,7 +7,7 @@ import (
 	"net/netip"
 )
 
-// Static routes (schema v2; docs/design/routing-nat-v2.md S1, Q-FEAT-5): a route to a network behind a router on a LAN zone.
+// Static routes (schema v2; docs/dev/design/routing-nat-v2.md S1, Q-FEAT-5): a route to a network behind a router on a LAN zone.
 //
 //	schema_version: 2
 //	routes:

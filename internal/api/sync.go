@@ -27,7 +27,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
-// Configuration sync between the HA nodes (docs/design/overlay-api-v2.md S2b). Each node keeps its own gateway.yml (addresses, MACs, role differ); the sections
+// Configuration sync between the HA nodes (docs/dev/design/overlay-api-v2.md S2b). Each node keeps its own gateway.yml (addresses, MACs, role differ); the sections
 // below are the ones that must be equal on both. One node pushes them to the other over the admin overlay: plan on the peer, apply there under the rollback
 // timer, check that the peer's API still answers, confirm.
 

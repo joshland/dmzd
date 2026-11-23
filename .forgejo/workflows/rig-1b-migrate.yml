@@ -1,4 +1,4 @@
-# Rig 1b (hosta-2, hostb-2; docs/RIG-NETWORK.md "Rig 1b"): the admin's way in, as a test: install from the dmzd-testing registry (docs/INSTALL-ARCH.md), then
+# Rig 1b (hosta-2, hostb-2; docs/ci/RIG-NETWORK.md "Rig 1b"): the admin's way in, as a test: install from the dmzd-testing registry (docs/install/INSTALL-ARCH.md), then
 # `dmzctl migrate opnsense` of a fixture export with each node's real MACs, the HA link once on a VLAN (a two-NIC pair, Q-WEB-5) and once on a dedicated NIC,
 # validate, host check (tests/rig/migrate_flow.py). Manual dispatch only; its own concurrency group, so it never waits for rig 1 or rig-sa.
 # Not covered yet: the takeover, the pairing of the two nodes, the console and the browser of dmzd-webbs (the next slices).

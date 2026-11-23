@@ -1,7 +1,7 @@
 # The skill, the MCP server, secrets and the diagram (R-AI)
 
 Everything is local-first: validating, rendering and diagramming need no running dmzd. The decision is [Q-AI-1](../decision/Q-AI-1.md) (option A); the tool list, the redaction
-patterns and the diagram's shape are in [../design/ai-skill-mcp.md](../design/ai-skill-mcp.md); the user-facing page is [../MCP.md](../MCP.md).
+patterns and the diagram's shape are in [../design/ai-skill-mcp.md](../dev/design/ai-skill-mcp.md); the user-facing page is [../MCP.md](../admin/MCP.md).
 Pieces: `dmz-mcp` (`cmd/dmz-mcp`, `internal/mcp`), `dmzctl secret` (`internal/ctl/secret`, the key table in `internal/secretfiles`), `dmzctl diagram` (`internal/diagram`), the skill (`skills/dmzd-gateway/`).
 
 **R-AI-1** (built; TestProtocol_RAI1, TestToolsList_RAI1, TestToolFailureIsResult_RAI1, TestTools_RAI1_Transports, TestApplyGating_RAI1, TestApplyEnabled_RAI1, TestPlanInvalid_RAI1) `dmz-mcp` shall be a stdio MCP server (JSON-RPC 2.0) that runs as the user, never as root. Its token is a plan-scope token by default; `dmz_apply`, `dmz_confirm` and `dmz_rollback` exist only when `allow_apply` is true and an apply token is configured, and `dmz_apply` refuses a plan hash that is not the one of the last `dmz_plan` of the session (the rollback timer, R-APPLY-52, stays).

@@ -21,7 +21,7 @@ Real-world hardening (the readiness verdict, the impact class, performance) need
 
 Owner (2026-11-11), verbatim: "We should make a diagnostic tool for collecting as much hardware detail as possible, and it should have a \"anonymize report\" mode to strip mac addresses, IP address, etc. we should gather interface counters and stats, memory stats, CPU timing history, interrupt details, sysctls, etc."
 
-`dmzctl diag [--anonymize]`, planned in docs/design/diag-report.md. The defaults for the anonymizer (vendor prefix kept, private ranges mapped, a fail-closed leak scan) are proposed there and are open to the owner.
+`dmzctl diag [--anonymize]`, planned in docs/dev/design/diag-report.md. The defaults for the anonymizer (vendor prefix kept, private ranges mapped, a fail-closed leak scan) are proposed there and are open to the owner.
 
 ## Actions
 

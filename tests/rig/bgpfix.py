@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""The BGP rig fixture (Q-RTG-1, docs/design/bird-routing.md "The BGP rig plan"). WRITTEN, NOT RUN on a rig.
+"""The BGP rig fixture (Q-RTG-1, docs/dev/design/bird-routing.md "The BGP rig plan"). WRITTEN, NOT RUN on a rig.
 
 One fixture per client (cli2 for the single node, cli1 for the vip-ha pair, sa-cli for the shared-WAN pair): three kinds of namespace on the client, all from one
 generator, pure functions that return text and command lists (tests/test_bgp_fixture.py checks them, and parses the BIRD file with a real `bird -p`).

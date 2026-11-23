@@ -27,7 +27,7 @@ Owner (2026-11-09), verbatim: "r-sw-39: Ideally inner-overlay address"
 
 The direction (inner address) stands. The owner added (2026-11-09), verbatim: "q-ha-14: we need clear understanding of th e overlay dependent pieces and how to deal with it failing"
 
-So the decision waits for the inventory and the failure handling in [overlay-dependencies.md](../design/overlay-dependencies.md): what depends on the overlay, what must not, and how each dependent piece fails (the Kea double-serving risk is the hard one). Not decided until the owner has read it.
+So the decision waits for the inventory and the failure handling in [overlay-dependencies.md](../dev/design/overlay-dependencies.md): what depends on the overlay, what must not, and how each dependent piece fails (the Kea double-serving risk is the hard one). Not decided until the owner has read it.
 
 ### Note of 2026-11-10 (from Q-HA-17 and Q-HA-18)
 
@@ -53,5 +53,5 @@ So the decision waits for the inventory and the failure handling in [overlay-dep
 
 ## Actions
 
-- [ ] The owner reads docs/design/overlay-dependencies.md and answers its two questions.
+- [ ] The owner reads docs/dev/design/overlay-dependencies.md and answers its two questions.
 - [ ] Then: render the peer URL from the inner addresses, the failure handling per piece, a rig check that cuts only UDP 51910 (phase L8).

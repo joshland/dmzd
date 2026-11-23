@@ -30,9 +30,9 @@ override_dh_auto_build:
 	  go build -ldflags "-X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$(VERSION)" -o debian/bin/$$p ./cmd/$$p || exit 1; \
 	done
 	# The Kea hook (Zig, R-DNSN-13): Kea's run_script starts /usr/share/kea/scripts/kea-leaselink directly, so the package must ship it and a build without zig FAILS.
-	# DMZD_NO_HOOK=1 builds the exception package for a platform without Zig (docs/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
+	# DMZD_NO_HOOK=1 builds the exception package for a platform without Zig (docs/dev/DEPS.md): no hook, and doctor says AL-DNSN-1 on a node with lease names.
 	if [ -z "$$DMZD_NO_HOOK" ]; then \
-	  command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be built (DMZD_NO_HOOK=1 for the exception package, docs/DEPS.md)" >&2; exit 1; }; \
+	  command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be built (DMZD_NO_HOOK=1 for the exception package, docs/dev/DEPS.md)" >&2; exit 1; }; \
 	  (cd hook/kea-leaselink && zig build -Doptimize=ReleaseSafe --prefix $(CURDIR)/debian/hookout) || exit 1; \
 	fi
 
@@ -46,8 +46,8 @@ override_dh_auto_install:
 	install -Dm644 packaging/arch/dmzd.service $(D)/usr/lib/systemd/system/dmzd.service
 	install -Dm644 packaging/arch/dmz-client-watch@.service $(D)/usr/lib/systemd/system/dmz-client-watch@.service
 	install -Dm644 README.md $(D)/usr/share/doc/dmzd/README.md
-	install -Dm644 docs/INSTALL.md $(D)/usr/share/doc/dmzd/INSTALL.md
-	install -Dm644 docs/OBSERVABILITY.md $(D)/usr/share/doc/dmzd/OBSERVABILITY.md
+	install -Dm644 docs/install/INSTALL.md $(D)/usr/share/doc/dmzd/INSTALL.md
+	install -Dm644 docs/admin/OBSERVABILITY.md $(D)/usr/share/doc/dmzd/OBSERVABILITY.md
 	install -d $(D)/usr/share/dmzd
 	cp -r contrib/observability $(D)/usr/share/dmzd/
 	find $(D)/usr/share/dmzd -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
@@ -58,7 +58,7 @@ override_dh_auto_install:
 	find $(T)/usr/share/dmzd-tools -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
 	chmod 755 $(T)/usr/share/dmzd-tools/skills/dmzd-gateway/scripts/*.sh
 	install -Dm644 README.md $(T)/usr/share/doc/dmzd-tools/README.md
-	install -Dm644 docs/MCP.md $(T)/usr/share/doc/dmzd-tools/MCP.md
+	install -Dm644 docs/admin/MCP.md $(T)/usr/share/doc/dmzd-tools/MCP.md
 	install -Dm644 LICENSE $(T)/usr/share/doc/dmzd-tools/LICENSE
 	install -Dm755 debian/bin/dmzd-webbs $(W)/usr/bin/dmzd-webbs
 	install -Dm644 LICENSE $(W)/usr/share/doc/dmzd-webbs/LICENSE

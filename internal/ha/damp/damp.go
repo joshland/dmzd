@@ -38,7 +38,7 @@ const (
 	ClassWAN       Class = "wan"       // a WAN link
 )
 
-// Alarm ids (docs/ALERT-CATALOGUE.md). The library names them; the consumer raises them.
+// Alarm ids (docs/admin/ALERT-CATALOGUE.md). The library names them; the consumer raises them.
 const (
 	AlarmFlapping = "AL-HA-25" // a path or link is flapping and held not-up for decisions, or every path is untrusted and the node keeps its role (R-HA-25)
 	AlarmRoleRate = "AL-HA-30" // the role-change rate limit tripped: failover is no longer initiated (R-HA-30)

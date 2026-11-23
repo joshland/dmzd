@@ -1,6 +1,6 @@
 # VPN: vpn
 
-Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../dev/DEVIATIONS.md).
 
 WireGuard tunnels that end in network namespaces, the peer policy and `dmzctl vpn explain`, the offline enrolment exchange (`dmz-req1:` / `dmz-resp1:`),
 the request store, address and port allocation, sites and key rotation. The `vpn:` keys and their validation are in [config.md](config.md) and

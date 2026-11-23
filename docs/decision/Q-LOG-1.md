@@ -23,14 +23,14 @@ Owner (2026-11-11), verbatim: "Events should survive Maybe we should condier a f
 
 Then (2026-11-11): "Acceptable, just be sure we ahve the decision and the spec/plan update logged"
 
-A future plan, not built: docs/design/event-log.md. Until it exists, role history is a runtime file under /run/dmz and does not survive a reboot. The cap, zram as feature or host setup, and the shipping source (journal or file) are open points for when the work starts.
+A future plan, not built: docs/dev/design/event-log.md. Until it exists, role history is a runtime file under /run/dmz and does not survive a reboot. The cap, zram as feature or host setup, and the shipping source (journal or file) are open points for when the work starts.
 
 Owner (2026-11-11), added the same day, verbatim: "One additional note - in vip-ha we should have our peers logs as well as our own."
 
-In vip-ha each node also keeps its peer's events, in a second capped ring, read-only and best effort; see docs/design/event-log.md.
+In vip-ha each node also keeps its peer's events, in a second capped ring, read-only and best effort; see docs/dev/design/event-log.md.
 
 ## Actions
 
-- [x] Plan written: docs/design/event-log.md (543d40b).
+- [x] Plan written: docs/dev/design/event-log.md (543d40b).
 - [ ] Spec: a section and requirements in docs/spec/logging.md when the work starts (not built).
-- [ ] Event ids in docs/ALERT-CATALOGUE.md or a sibling catalogue, with a test.
+- [ ] Event ids in docs/admin/ALERT-CATALOGUE.md or a sibling catalogue, with a test.

@@ -42,4 +42,4 @@ block it: a route's destination is a named set from the start. (The record's opt
 
 - [ ] Schema v2 `routes`, validation (`via` on a zone, no overlap with a zone), the networkd renderer, the zone address sets, goldens (v2 only; v1 unchanged).
 - [ ] The migrator maps `staticroutes` and resolves forward targets and DHCP/DNS sources against them.
-- [ ] BIRD for internal routing: static, OSPF (v2/v3) and a filter language in the config (import/export filters per protocol and per neighbour); today's `bird` section covers the WAN only. Needs its own design note (docs/design/routing-bird-ospf.md) and a record for the filter syntax.
+- [ ] BIRD for internal routing: static, OSPF (v2/v3) and a filter language in the config (import/export filters per protocol and per neighbour); today's `bird` section covers the WAN only. Needs its own design note (docs/dev/design/routing-bird-ospf.md) and a record for the filter syntax.

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Phase S: soak and torture (docs/TESTING.md tier 5) on an HA pair, in either mode. Ids are `S.<id>`.
+"""Phase S: soak and torture (docs/ci/TESTING.md tier 5) on an HA pair, in either mode. Ids are `S.<id>`.
 
 SUITE options (tests/rig/SUITE or the dispatch input):
     stress: shared|vip      shared-ha (phase W's fixture, one WAN MAC and lease) or vip-ha (phase B's pair with the WAN VIP); default shared
     minutes: N              length of the load window, default 120
     failovers: on|off       alternate a soft and a hard failover every 15 minutes under load (the first after 10); default off
     torture: on|off         heavy load (15000 held connections, 150 short connections a second, iperf3 windows every 30 minutes); default off (soak load)
-  Torture extras (docs/TESTING.md tier 5 items 2 to 5; tests/rig/torture.py has the pure parts, all default off; run them just before the final soak, stage 7b
-  of docs/RIG-CAMPAIGN-2026-11.md, with `minutes: 60` or more):
+  Torture extras (docs/ci/TESTING.md tier 5 items 2 to 5; tests/rig/torture.py has the pure parts, all default off; run them just before the final soak, stage 7b
+  of docs/ci/RIG-CAMPAIGN-2026-11.md, with `minutes: 60` or more):
     holders: N              held connections, 0 = the load profile's own (20 soak, 15000 torture); 50000 is the TESTING.md figure. Above 26000 the load source gets
                             ip_local_port_range 1024-65535, the sink's listen backlog is raised, the DUT's nf_conntrack_max is raised to fit, and the load process
                             gets RLIMIT_NOFILE 1048576
@@ -22,7 +22,7 @@ SUITE options (tests/rig/SUITE or the dispatch input):
 
 The pair is configured as in W (SW0 to SW1, then the client) or as in B; then cliw serves (stress.py serve, iperf3 -s), cli1 loads through the pair's
 NAT, and both DUTs sample dmzd and the service daemons into a CSV every 30 s. At the end stress.judge decides RSS and fd growth, conntrack headroom
-and HA flaps. Failure under load (R-HA, docs/TESTING.md torture 4): the outage of the probe through every failover stays under the formula's limit,
+and HA flaps. Failure under load (R-HA, docs/ci/TESTING.md torture 4): the outage of the probe through every failover stays under the formula's limit,
 and held connections survive (conntrackd).
 """
 import json
@@ -255,7 +255,7 @@ def timeline(ctx, o, t0, secs):
         {"applies": do_applies, "abuse": do_abuse, "flapstorm": do_flapstorm}[kind](ctx, o)
 
 
-# ------------------------------------------------------------------ applies (docs/TESTING.md torture 3, R-APPLY hold ruleset)
+# ------------------------------------------------------------------ applies (docs/ci/TESTING.md torture 3, R-APPLY hold ruleset)
 def apply_one(ctx, kind, arg):
     """(rc, seconds) of one apply; rc 'skip' when the node cannot do it."""
     d = ctx.dut
@@ -304,7 +304,7 @@ def do_applies(ctx, o):
         t.rec(f"S.applies.restore.{ctx.node}", "PASS" if rc == 0 else "FAIL", f"{ctx.node}: the base config applied again, rc={rc}")
 
 
-# ------------------------------------------------------------------ abuse (docs/TESTING.md torture 5)
+# ------------------------------------------------------------------ abuse (docs/ci/TESTING.md torture 5)
 def proc_stat():
     try:
         with open("/proc/stat") as fh:
@@ -471,7 +471,7 @@ def s_dut(ctx):
     time.sleep(max(0, t0 + secs - time.time()))
     stop.set()
     th.join(timeout=60)
-    j = stress.judge(out, first_min=min(60, o["minutes"] // 2))          # docs/TESTING.md: growth is judged after the warm-up (the first hour of a long run)
+    j = stress.judge(out, first_min=min(60, o["minutes"] // 2))          # docs/ci/TESTING.md: growth is judged after the warm-up (the first hour of a long run)
     print("--- soak verdict " + ctx.node + "\n" + json.dumps(j, indent=1), flush=True)
     t.rec("S.rss-fd", "PASS" if not j.get("problems") else "FAIL", f"{ctx.node}: {j.get('problems') or 'no daemon grew past 5 % and no fd leak'}; rss {json.dumps(j.get('rss'))[:300]}")
     t.rec("S.ha-flaps", "PASS" if o["failovers"] or j.get("ha_changes", 0) == 0 else "FAIL",

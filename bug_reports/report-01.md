@@ -60,7 +60,7 @@ PY
 dmzd stores these values as strings (`internal/model`) and therefore writes `"12345"`. Its differential tests skip exactly these mutations
 (`dnsTypedStringGap` in `internal/render/dns_diff_test.go`, a regular expression in `internal/render/vpn_diff_test.go`). When the formula
 refuses them, the skips are removed and the refusal is checked by the error goldens. dmzd's validator will refuse them as part of the Q-CFG-3
-deviation (see `docs/DEVIATIONS.md` when it is written) if the formula is not fixed first.
+deviation (see `docs/dev/DEVIATIONS.md` when it is written) if the formula is not fixed first.
 
 ## Related decisions
 

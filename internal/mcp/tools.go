@@ -350,7 +350,7 @@ func runSecretsCheck(s *Server, _ context.Context, raw json.RawMessage) (string,
 func (s *Server) api(ctx context.Context, method, path, ctype string, body []byte, apply bool) ([]byte, error) {
 	cl := NewClient(s.cfg)
 	if cl == nil {
-		return nil, errors.New("no dmzd is configured: set url or socket in the dmz-mcp config (docs/MCP.md)")
+		return nil, errors.New("no dmzd is configured: set url or socket in the dmz-mcp config (docs/admin/MCP.md)")
 	}
 	setting, file := "token_file", s.cfg.TokenFile
 	if apply {

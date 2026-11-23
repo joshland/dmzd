@@ -1,6 +1,6 @@
 # PATHS: paths
 
-Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../DEVIATIONS.md).
+Imported on 2026-11-09 from the earlier spec of this area (docs/spec/README.md). Status and evidence name dmzd's tests and the rig. Differences from the inherited goldens are folded in below and listed in [../DEVIATIONS.md](../dev/DEVIATIONS.md).
 
 An index, not a source of requirements: each row points to the area that specifies the path or value. Where a row and the area file
 disagree, the area file wins. Exact content of rendered files: the goldens (`tests/golden/<example>/`, one file per path with `/` written as

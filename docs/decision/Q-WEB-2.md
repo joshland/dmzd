@@ -6,7 +6,7 @@ raised: 2026-11-18
 decided: 2026-11-18
 decider: owner
 blocks: [R-WEB-16, R-WEB-30]
-spec: [docs/spec/webbs.md, docs/WEBBS-IMPORT.md]
+spec: [docs/spec/webbs.md, docs/install/WEBBS-IMPORT.md]
 related: [Q-MIG-3, Q-WEB-1]
 superseded_by:
 ---
@@ -21,7 +21,7 @@ Owner, 2026-11-18, verbatim: "please also describe the workflow for importing th
 
 ## Context
 
-Today the import page converts in the browser, lets the admin choose the new machine's interfaces for the MAC placeholders (R-WEB-30), and offers a download; the form is not involved. The workflow as it is, and the gap, are in [WEBBS-IMPORT.md](../WEBBS-IMPORT.md). The form is a network plan (topology, names, NICs, addresses, DHCP, HA, zones, IPv6); the converted file also holds firewall rules, NAT, reservations, routes, BGP and VPN, which the form does not know.
+Today the import page converts in the browser, lets the admin choose the new machine's interfaces for the MAC placeholders (R-WEB-30), and offers a download; the form is not involved. The workflow as it is, and the gap, are in [WEBBS-IMPORT.md](../install/WEBBS-IMPORT.md). The form is a network plan (topology, names, NICs, addresses, DHCP, HA, zones, IPv6); the converted file also holds firewall rules, NAT, reservations, routes, BGP and VPN, which the form does not know.
 
 ## Options
 

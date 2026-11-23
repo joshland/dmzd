@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package mcp is the dmz-mcp server: a Model Context Protocol server over stdio (JSON-RPC 2.0, one message per line) that gives a
-// model the dmzd tools of docs/design/ai-skill-mcp.md (R-AI-1..3). The model never sees a token, a key or a secret file: every
+// model the dmzd tools of docs/dev/design/ai-skill-mcp.md (R-AI-1..3). The model never sees a token, a key or a secret file: every
 // input is screened (ScreenInput), every output and log line is redacted (Redact), and `path` arguments are read through a guard.
 package mcp
 

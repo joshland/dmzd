@@ -5,7 +5,7 @@ status: decided
 raised: 2026-11-09
 decided: 2026-11-10
 decider: owner
-blocks: [S-4 (docs/REMEDIATION_PLAN.md)]
+blocks: [S-4 (docs/dev/REMEDIATION_PLAN.md)]
 spec: [shared-wan-lease.md, ha.md]
 related: [Q-HA-9, Q-HA-13, Q-HA-19]
 superseded_by:

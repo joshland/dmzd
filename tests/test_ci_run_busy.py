@@ -51,7 +51,7 @@ class BusyFastList(unittest.TestCase):
 
 
 class Busy(unittest.TestCase):
-    """docs/TEST-STREAMLINING-NOTES.md item 3: a CI run does not block a rig dispatch; a run on the other rig does not either."""
+    """docs/ci/TEST-STREAMLINING-NOTES.md item 3: a CI run does not block a rig dispatch; a run on the other rig does not either."""
 
     def test_ci_never_blocks(self):
         self.assertEqual(ci_run.busy(Client([task("ci.yml")]), "r", "rig-suite.yml"), [])

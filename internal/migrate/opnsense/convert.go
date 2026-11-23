@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package opnsense converts an OPNsense config.xml backup into a dmzd gateway.yml (schema v2, Q-CFG-5) and a report (docs/design/opnsense-migrator.md, Q-MIG-2).
+// Package opnsense converts an OPNsense config.xml backup into a dmzd gateway.yml (schema v2, Q-CFG-5) and a report (docs/dev/design/opnsense-migrator.md, Q-MIG-2).
 //
 // It is read-only and offline. What maps exactly is written; everything else is listed in the report (R-MIG-4). Secrets are never copied (R-MIG-2).
 package opnsense

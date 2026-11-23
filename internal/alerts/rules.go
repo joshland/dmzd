@@ -9,7 +9,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 )
 
-// The rules built so far; every id they raise is a row of docs/ALERT-CATALOGUE.md (a test checks it).
+// The rules built so far; every id they raise is a row of docs/admin/ALERT-CATALOGUE.md (a test checks it).
 
 // ServiceDown: a unit dmzd manages is not active.
 func ServiceDown(cur, _ *metrics.Snapshot) []Cond {

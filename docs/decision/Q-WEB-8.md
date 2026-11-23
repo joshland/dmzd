@@ -46,5 +46,5 @@ Owner (2026-11-21), verbatim, per question:
 ## Actions
 
 - [x] Owner answered (2026-11-21).
-- [ ] Spec: the installer and probe accounts (security.md), the doctor alerts (doctor.md, docs/ALERT-CATALOGUE.md), `dmzctl webbs on|off`, the MOTD and wall (webbs.md, R-WEB-46 onward).
+- [ ] Spec: the installer and probe accounts (security.md), the doctor alerts (doctor.md, docs/admin/ALERT-CATALOGUE.md), `dmzctl webbs on|off`, the MOTD and wall (webbs.md, R-WEB-46 onward).
 - [ ] Expiry window and the removal rule (after the install, or a timer) are details for the spec, to be named there.

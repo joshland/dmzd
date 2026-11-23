@@ -6,7 +6,7 @@ raised: 2026-11-16
 decided: 2026-11-16
 decider: owner
 blocks: []
-spec: [docs/spec/api.md R-API-3, R-API-4, R-API-8, docs/spec/cli.md, docs/BOOTSTRAP.md]
+spec: [docs/spec/api.md R-API-3, R-API-4, R-API-8, docs/spec/cli.md, docs/install/BOOTSTRAP.md]
 related: [Q-API-1, Q-REMOTE-1, Q-CORE-1, Q-CLI-12, Q-CLI-13]
 superseded_by:
 ---
@@ -23,8 +23,8 @@ The owner asked for "a web configurator for bootstrapping and initial configurat
 ## Context
 
 - A web UI already exists: `internal/api/ui/` (`/ui/`, one page, R-API-4, R-API-7). It is an operator console for a running node: it needs a token, a configuration on disk and a reachable API. It is not a bootstrap tool.
-- `dmzctl bootstrap` (docs/BOOTSTRAP.md, Q-CLI-12, Q-CLI-13) is the step-by-step, idempotent, backed-up path for the same job, and it runs on the box's console or over SSH.
-- Q-CORE-1 kept the WebUI out of the first-release gate; this is a new request, not a gate item of the current cycle (docs/NEXT-RELEASE.md).
+- `dmzctl bootstrap` (docs/install/BOOTSTRAP.md, Q-CLI-12, Q-CLI-13) is the step-by-step, idempotent, backed-up path for the same job, and it runs on the box's console or over SSH.
+- Q-CORE-1 kept the WebUI out of the first-release gate; this is a new request, not a gate item of the current cycle (docs/dev/NEXT-RELEASE.md).
 
 ## Options
 
@@ -84,4 +84,4 @@ Still not decided: the address the server listens on. The box has no firewall ru
 - [x] Basic tests: the handler end to end (code, session, cross-site refusal, draft and save for each shape, refused invalid save, previous-file copy).
 - [ ] Not built: the browser-side strip of credentials (R-WEB-10); the sudo prompt is not driven by a test (R-WEB-9).
 - [ ] Owner: the sudo install on the CLI, the topologies and the HA handover to `dmzctl bootstrap` follow the Decision above; confirm the listen address before the spec is written.
-- [ ] When that is decided: a spec requirement in `docs/spec/cli.md` (or a `setup` area) with named tests, the port in the firewall rules if it is reachable, and the `docs/PLAN.md` entry.
+- [ ] When that is decided: a spec requirement in `docs/spec/cli.md` (or a `setup` area) with named tests, the port in the firewall rules if it is reachable, and the `docs/dev/PLAN.md` entry.

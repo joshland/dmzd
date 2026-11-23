@@ -10,7 +10,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
-// Internal routing (schema v2; docs/design/routing-nat-v2.md S3, R-RTG-2): /etc/bird/dmz-routing.conf holds the OSPF protocol of the LAN
+// Internal routing (schema v2; docs/dev/design/routing-nat-v2.md S3, R-RTG-2): /etc/bird/dmz-routing.conf holds the OSPF protocol of the LAN
 // zones, the static protocol for the S1 routes, and every named filter compiled to a BIRD filter. The main config includes it only when
 // the document has a routing section.
 const birdRouting = "/etc/bird/dmz-routing.conf"
