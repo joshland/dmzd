@@ -69,6 +69,9 @@ The contract is in three folders that stay where they are, because the spec gate
 | 12 | [dev/webbs-action-plan.md](dev/webbs-action-plan.md), [dev/mockups/](dev/mockups/) | The webbs flow and its mock-up |
 | 13 | [dev/TODO-OBSERVABILITY.md](dev/TODO-OBSERVABILITY.md) | What observability still lacks |
 | 14 | [dev/summaries/](dev/summaries/README.md) | Development summaries, newest last |
+| 15 | [dev/IMAGE-BUILD-PLAN.md](dev/IMAGE-BUILD-PLAN.md) | Plan (not built): published Arch install images with limine, snapper and recovery at the console; Proxmox CI |
+| 16 | [dev/SECURITY-PLANS.md](dev/SECURITY-PLANS.md) | Plan (not built): IDS/IPS (Suricata first) and other hardening ideas |
+| 17 | [dev/FUTURE-PLANS.md](dev/FUTURE-PLANS.md) | Ideas for later: wireless on dmzd devices |
 
 Defects: [../bug_reports/](../bug_reports/README.md). History that no longer describes the product: [old-docs/](old-docs/) (not a reference).
 
