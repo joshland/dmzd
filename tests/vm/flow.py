@@ -42,6 +42,9 @@ V13 a standalone box becomes a shared-WAN pair (docs/HA-CONVERT.md, the x762 pat
    and runs the full single config with a LAN client; `dmzctl ha convert --shape shared` writes both files; the same secrets go on both nodes; the
    primary applies its file under the rollback window and confirms; fw-b takes over with the secondary file; both pair (`ha pair --yes`, tests
    only); the client still works; when the active node's guard stops, the other node takes the WAN lease and the client keeps working.
+V14 a VIP pair grows (docs/FIELD-OPERATIONS.md 4b): it starts with one LAN; then a second zone with its own VIP (ha.vip.zones), a zone rule and BGP
+   to a router guest in the zone (nested 10.60.1.0/24, 10.60.2.0/24) are applied through dmzd on both nodes; both sessions up, the routes on both
+   nodes, the standby prepends, nested egress and LAN-to-nested work, and keep working after the master stops.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -430,6 +433,23 @@ protocol bgp fw {
 """
 
 
+ROUTER14_BIRD = """router id 10.30.0.4;
+protocol device {}
+protocol direct { ipv4; interface "dum0", "dum1"; }
+protocol kernel { ipv4 { export where source = RTS_BGP; }; }
+protocol bgp fwa {
+  local 10.30.0.4 as 65100;
+  neighbor 10.30.0.2 as 65001;
+  ipv4 { import all; export where source = RTS_DEVICE; };
+}
+protocol bgp fwb {
+  local 10.30.0.4 as 65100;
+  neighbor 10.30.0.3 as 65001;
+  ipv4 { import all; export where source = RTS_DEVICE; };
+}
+"""
+
+
 def v9():
     boot("v9")
     rc, out = takeover("v9")
@@ -483,12 +503,25 @@ def v9():
     stop_("v9c", "v9r")
 
 
-def ha_cfg(node, extra=False):
+def ha_cfg(node, extra=False, grow=False):
     me, peer = (1, 2) if node == "a" else (2, 1)
     x = ""
     if extra:
         x = ("  port_forwards:\n    - {proto: tcp, port: 8080, to: 10.20.0.150, to_port: 80, wan_ip: 203.0.113.5}\n"
              "  snat:\n    - {from: 10.20.0.150/32, wan_ip: 203.0.113.5}\n")
+    lan0 = (f'match: {{mac: "52:54:00:bb:00:0{me}"}}\nname: lan0\naddress: 10.20.0.{me + 1}/24\ndomain: lan.example.net\n'
+            'dhcp:\n  enabled: true\n  range: 10.20.0.100 - 10.20.0.149\n  reservations:\n'
+            '    - {hostname: web, mac: "52:54:00:aa:00:04", ip: 10.20.0.150}\ndns: {enabled: true}\n')
+    if not grow:
+        lan_block = "lan:\n" + "".join("  " + ln + "\n" for ln in lan0.splitlines())
+    else:   # V14: the pair grows a second zone, where a BGP router sits with nested networks behind it
+        core = (f'match: {{mac: "52:54:00:dd:00:0{me}"}}\nname: core\naddress: 10.30.0.{me + 1}/24\nremote_networks: [10.60.0.0/16]\ndhcp: {{enabled: false}}\n')
+        lan_block = "lan:\n" + "".join(("  - " if i == 0 else "    ") + ln + "\n" for blk in (lan0, core) for i, ln in enumerate(blk.splitlines()))
+        x += ("  zones:\n    - {from: lan0, to: core, action: allow}\n"
+              "routing:\n  router_id: 10.30.0.%d\n  bgp:\n    enabled: true\n    asn: 65001\n    neighbors:\n"
+              "      - {name: core, address: 10.30.0.4, asn: 65100, source: core, import: bgp-in, redistribute: [connected]}\n"
+              "  filters:\n    - name: bgp-in\n      rules:\n        - {match: 10.60.0.0/16, ge: 16, le: 24, action: accept}\n" % (me + 1))
+    zones = "    zones:\n      core: [10.30.0.1/24]\n" if grow else ""
     return f"""schema_version: 2
 hostname: fw-{node}
 wan:
@@ -498,18 +531,7 @@ wan:
   address: 203.0.113.{2 if me == 1 else 4}/29
   gateway: 203.0.113.1
   dns: [10.0.2.3]
-lan:
-  match: {{mac: "52:54:00:bb:00:0{me}"}}
-  name: lan0
-  address: 10.20.0.{me + 1}/24
-  domain: lan.example.net
-  dhcp:
-    enabled: true
-    range: 10.20.0.100 - 10.20.0.149
-    reservations:
-      - {{hostname: web, mac: "52:54:00:aa:00:04", ip: 10.20.0.150}}
-  dns: {{enabled: true}}
-ha:
+{lan_block}ha:
   enabled: true
   role: {"primary" if node == "a" else "secondary"}
   interface:
@@ -520,7 +542,7 @@ ha:
   vip:
     wan: 203.0.113.3/29
     lan: 10.20.0.1/24
-{"    secondary: [203.0.113.5/29]" + chr(10) if extra else ""}  vrid: 10
+{"    secondary: [203.0.113.5/29]" + chr(10) if extra else ""}{zones}  vrid: 10
   auth_pass_file: /etc/dmz/ha/vrrp.secret
   sync_key_file: /etc/dmz/ha/sync.key
   preempt: true
@@ -598,6 +620,113 @@ def v10():
     _, log = sh("v10i", "tail -3 /root/isp-http.log")
     rec("V10.vip-snat", "203.0.113.5" in log, "the ISP sees the client's traffic from the extra VIP: " + log.strip().splitlines()[-1][:80] if log.strip() else "no request logged")
     stop_("v10c", "v10b", "v10a", "v10i")
+
+
+def v14():
+    """The VIP pair of the second field unit: it starts with one LAN (as V10), then grows a second zone with its own VIP (ha.vip.zones) where a BGP
+    router sits with nested networks behind it; both nodes peer, the standby announces with a prepend, the master's failure keeps the routes."""
+    boot("v14i", idx=5, push=False, lans=(12380,))
+    sh("v14i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+               "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=203.0.113.1/29\\n' > /etc/systemd/network/31-wan.network; "
+               "systemctl restart systemd-networkd; sleep 4; nft add table ip nat; "
+               "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade; "
+               "mkdir -p /srv && cd /srv && (nohup python3 -m http.server 9000 > /root/isp-http.log 2>&1 &)")
+    for n, idx in (("a", 1), ("b", 2)):
+        name = "v14" + n
+        boot(name, idx=idx, wan=False, lans=(12380, 12381, 12382, 12383))   # wan, lan0, ha0, and the NIC of the zone that comes later
+        sh(name, f"rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=203.0.113.{2 if idx == 1 else 4}/29\\n"
+                 "Gateway=203.0.113.1\\nDNS=10.0.2.3\\n' > /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; sleep 3; "
+                 "install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; "
+                 "printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n) + "X\nchmod 600 /etc/dmz/gateway.yml")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl host takeover --rename-links --auto-confirm 2>&1 | tail -5", 900)
+        _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
+        if not rec(f"V14.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:])):
+            return
+    boot("v14c", idx=4, push=False, wan=False, lans=(12381,))
+    sh("v14c", "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd")
+    addr = ""
+    for _ in range(40):
+        _, addr = sh("v14c", "ip -4 -br addr show eth0; ip route show default")
+        if "10.20.0.150" in addr and "via 10.20.0.1" in addr:
+            break
+        time.sleep(3)
+    rec("V14.one-subnet", "10.20.0.150" in addr and sh("v14c", "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0,
+        "the pair serves its one LAN: " + addr.replace("\n", " | "))
+    # the router on the new zone: peers with both nodes' own addresses, announces two nested networks, its default route is the zone's VIP
+    boot("v14r", idx=6, push=False, wan=False, lans=(12383,))
+    sh("v14r", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+               "printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=10.30.0.4/24\\nGateway=10.30.0.1\\n' > /etc/systemd/network/30-up.network; "
+               "systemctl restart systemd-networkd; ip link add dum0 type dummy; ip link add dum1 type dummy; ip addr add 10.60.1.1/24 dev dum0; "
+               "ip addr add 10.60.2.1/24 dev dum1; ip link set dum0 up; ip link set dum1 up; sleep 3")
+    sh("v14r", "cat > /etc/bird.conf <<'X'\n" + ROUTER14_BIRD + "X\nsystemctl restart bird")
+    # grow: the second zone, its VIP, BGP and a zone rule, on both nodes (primary first), through dmzd with the rollback timer
+    for n in ("a", "b"):
+        name = "v14" + n
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n, grow=True) + "X\n")
+        rc, out = sh(name, "dmzctl validate >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -3 && dmzctl confirm 2>&1", 900)
+        if not rec(f"V14.{n}-grow-apply", rc == 0, "the second zone, its VIP and BGP applied and confirmed" if rc == 0 else out[-800:]):
+            return
+    time.sleep(5)
+    _, a = sh("v14a", "ip -br addr show core")
+    _, b = sh("v14b", "ip -br addr show core")
+    rec("V14.zone-vip", "10.30.0.1/24" in a and "10.30.0.1/24" not in b, f"the zone's VIP on the master only: a: {a.split()} b: {b.split()}")
+    for n in ("a", "b"):
+        est = ""
+        for _ in range(30):
+            _, est = sh("v14" + n, "birdc show protocols 2>&1 | grep -i core")
+            if "Established" in est:
+                break
+            time.sleep(3)
+        rec(f"V14.{n}-bgp", "Established" in est, est.strip())
+    _, rt = sh("v14a", "sleep 5; ip route | grep '10.60'")
+    rec("V14.nested-routes", "10.60.1.0/24 via 10.30.0.4" in rt and "10.60.2.0/24 via 10.30.0.4" in rt, rt.strip().replace("\n", " | "))
+    def paths():   # the router's view of lan0 from each node: BIRD 3 prints bgp_path
+        _, out = sh("v14r", "birdc show route all 10.20.0.0/24 2>&1")
+        got, cur = {}, None
+        for ln in out.splitlines():
+            if "[fwa " in ln or "[fwb " in ln:
+                cur = "a" if "[fwa " in ln else "b"
+            elif "bgp_path:" in ln and cur:
+                got[cur] = ln.split("bgp_path:")[1].strip()
+        return got
+    p = {}
+    for _ in range(10):
+        p = paths()
+        if p.get("a") == "65001" and p.get("b") == "65001 65001 65001":
+            break
+        time.sleep(3)
+    rec("V14.standby-prepend", p.get("a") == "65001" and p.get("b") == "65001 65001 65001", f"the router's AS paths to lan0: {p} (the standby prepends twice)")
+    rc, _ = sh("v14r", "curl -s -m 10 --interface 10.60.2.1 -o /dev/null http://203.0.113.1:9000/")
+    rec("V14.nested-egress", rc == 0, "a nested network (10.60.2.1) reaches the WAN side through the zone's VIP")
+    rc, _ = sh("v14c", "ping -c 2 -W 2 10.60.1.1")
+    rec("V14.lan-to-nested", rc == 0, "the LAN client reaches a nested network (zone rule lan0 -> core)")
+    # the master stops: the zone VIP moves, the backup's routes carry the traffic, and it stops prepending
+    sh("v14a", "systemctl stop keepalived")
+    moved = ""
+    for _ in range(15):
+        _, moved = sh("v14b", "ip -br addr show core")
+        if "10.30.0.1/24" in moved:
+            break
+        time.sleep(2)
+    rec("V14.failover", "10.30.0.1/24" in moved, "the zone's VIP moved to fw-b: " + " ".join(moved.split()))
+    _, rtb = sh("v14b", "ip route | grep '10.60'")
+    rec("V14.backup-routes", "10.60.1.0/24 via 10.30.0.4" in rtb, rtb.strip().replace("\n", " | "))
+    for _ in range(10):
+        p = paths()
+        if p.get("b") == "65001":
+            break
+        time.sleep(3)
+    rec("V14.new-master-no-prepend", p.get("b") == "65001", f"fw-b, now master, announces without the prepend: {p}")
+    time.sleep(5)
+    rc, _ = sh("v14r", "curl -s -m 10 --interface 10.60.2.1 -o /dev/null http://203.0.113.1:9000/")
+    rec("V14.nested-egress-after-failover", rc == 0, "the nested network keeps reaching the WAN side through fw-b")
+    rc, _ = sh("v14c", "ping -c 2 -W 2 10.60.1.1")
+    rec("V14.lan-to-nested-after-failover", rc == 0, "the LAN client keeps reaching the nested network through fw-b")
+    sh("v14a", "systemctl start keepalived")
+    stop_("v14r", "v14c", "v14b", "v14a", "v14i")
 
 
 def v11():
@@ -764,7 +893,7 @@ def v13():
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -775,7 +904,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

@@ -391,7 +391,7 @@ func TestPreflight_RAPPLY21(t *testing.T) {
 	x := Extras{Links: []Link{{Name: "wan0", Mac: "aa:bb:cc:dd:ee:01"}, {Name: "lan0", Mac: ""}}}
 	e, _, run := newEnv(t, &plan.Plan{}, x, nil)
 	run.Rules = nil
-	run.On(`^ip -j link show`, Result{Stdout: `[{"ifname":"ens18","address":"aa:bb:cc:dd:ee:01"},{"ifname":"lan0"}]`})
+	run.On(`^ip -j link show`, Result{Stdout: `[{"ifname":"ens18","address":"aa:bb:cc:dd:ee:01","flags":["BROADCAST","MULTICAST","UP","LOWER_UP"]},{"ifname":"lan0"}]`})
 	run.On(`^nft`, Result{})
 	run.On(`^ip -d`, Result{Stdout: "[]"})
 	run.On(`^systemctl is-active`, Result{Stdout: "inactive\n", Code: 3})
@@ -416,6 +416,36 @@ func TestPreflight_RAPPLY21(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no rename of ens18 to wan0: %v", run.Log)
+	}
+}
+
+// TestPreflight_RAPPLY21_AnIdleNICIsRenamedWithoutTheOption: report-50. A zone added to a running pair: its NIC is down (nothing uses it), so
+// the preflight renames it without dmz_rename_links, and a NIC that is up is still left to the option.
+func TestPreflight_RAPPLY21_AnIdleNICIsRenamedWithoutTheOption(t *testing.T) {
+	x := Extras{Links: []Link{{Name: "wan0", Mac: "aa:bb:cc:dd:ee:01"}, {Name: "core", Mac: "aa:bb:cc:dd:ee:04"}}}
+	e, _, run := newEnv(t, &plan.Plan{}, x, nil)
+	run.Rules = nil
+	run.On(`^ip -j link show`, Result{Stdout: `[{"ifname":"wan0","address":"aa:bb:cc:dd:ee:01","flags":["UP"]},{"ifname":"eth3","address":"aa:bb:cc:dd:ee:04","flags":["BROADCAST","MULTICAST"]}]`},
+		Result{Stdout: `[{"ifname":"wan0","flags":["UP"]},{"ifname":"core","flags":["UP"]}]`})
+	run.On(`^nft`, Result{})
+	run.On(`^ip -d`, Result{Stdout: "[]"})
+	run.On(`^systemctl is-active`, Result{Stdout: "inactive\n", Code: 3})
+	run.On(`^systemctl is-enabled`, Result{Stdout: "disabled\n", Code: 1})
+	apply(t, e)
+	if len(run.Ran("eth3 core")) != 1 || len(run.Ran("networkctl reload")) == 0 {
+		t.Errorf("the idle eth3 was not renamed to core: %v", run.Log)
+	}
+	// a NIC that is up is not renamed without the option
+	x = Extras{Links: []Link{{Name: "core", Mac: "aa:bb:cc:dd:ee:04"}}}
+	e, _, run = newEnv(t, &plan.Plan{}, x, nil)
+	run.Rules = nil
+	run.On(`^ip -j link show`, Result{Stdout: `[{"ifname":"eth3","address":"aa:bb:cc:dd:ee:04","flags":["BROADCAST","UP"]}]`})
+	run.On(`^nft`, Result{})
+	run.On(`^ip -d`, Result{Stdout: "[]"})
+	run.On(`^systemctl is-active`, Result{Stdout: "inactive\n", Code: 3})
+	run.On(`^systemctl is-enabled`, Result{Stdout: "disabled\n", Code: 1})
+	if _, err := e.Apply(context.Background()); err == nil || len(run.Ran("eth3 core")) != 0 {
+		t.Errorf("a NIC that is up was renamed without the option: err=%v %v", err, run.Log)
 	}
 }
 

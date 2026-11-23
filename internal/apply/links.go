@@ -21,10 +21,11 @@ type liveLink struct {
 }
 
 type ipLink struct {
-	Ifname   string `json:"ifname"`
-	Link     any    `json:"link"`
-	Master   string `json:"master"`
-	Address  string `json:"address"`
+	Ifname   string   `json:"ifname"`
+	Link     any      `json:"link"`
+	Master   string   `json:"master"`
+	Address  string   `json:"address"`
+	Flags    []string `json:"flags"`
 	Linkinfo struct {
 		Kind string `json:"info_kind"`
 		Data struct {
@@ -324,7 +325,24 @@ func (e *Engine) linkPreflight(ctx context.Context) error {
 	for _, l := range m {
 		e.fact("nic-missing:"+l.Name, l.Mac)
 	}
-	if len(m) > 0 && e.Opt.RenameLinks && !e.Opt.Check {
+	// R-APPLY-21: a NIC that is administratively down carries nothing, so renaming it drops nothing; it is renamed without
+	// dmz_rename_links (a zone added to a running box, report-50: through dmzd the failed preflight rolled the new .link file back, so neither
+	// a reboot nor a second apply could ever name it)
+	idle := func(n string) bool {
+		for _, x := range links {
+			if x.Ifname == n {
+				for _, f := range x.Flags {
+					if f == "UP" {
+						return false
+					}
+				}
+				return true
+			}
+		}
+		return false
+	}
+	if len(m) > 0 && !e.Opt.Check {
+		renamed := false
 		for _, l := range m {
 			old := ""
 			for _, x := range links {
@@ -336,17 +354,20 @@ func (e *Engine) linkPreflight(ctx context.Context) error {
 			if old == "" && l.MatchName != "" && has(links, l.MatchName) {
 				old = l.MatchName
 			}
-			if old == "" {
+			if old == "" || !(e.Opt.RenameLinks || idle(old)) {
 				continue
 			}
+			renamed = true
 			e.Run.Run(ctx, Cmd{Argv: []string{"sh", "-ec", `ip link set dev "$0" down; ip link set dev "$0" name "$1"; ip link set dev "$1" up`, old, l.Name}})
 			e.report.change("renamed %s to %s", old, l.Name)
 		}
-		e.run(ctx, "networkctl", "reload")
-		if links, err = read(); err != nil {
-			return err
+		if renamed || e.Opt.RenameLinks {
+			e.run(ctx, "networkctl", "reload")
+			if links, err = read(); err != nil {
+				return err
+			}
+			m = missing(links)
 		}
-		m = missing(links)
 	}
 	if len(m) > 0 && !e.Opt.Check {
 		var b strings.Builder

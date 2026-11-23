@@ -69,7 +69,47 @@ firewall:
 
 Proved on the bed: the extra VIP sits on the master only, the forward answers on it from the WAN side, the server's traffic leaves from it, and
 when the master stops (`systemctl stop keepalived`) every VIP moves to the backup, the clients keep working, and the primary takes them back when it
-returns (`ha.preempt: true`). The LAN of a pair grows with `ha.vip.zones` (one VIP per extra zone): [HA-SETUP.md](HA-SETUP.md).
+returns (`ha.preempt: true`).
+
+## 4b. Grow a pair: a second zone with its own VIP, a BGP router in it — V14
+
+The pair starts with one LAN. To add a zone, cable its NIC on both nodes (leave it unconfigured), then on **both** nodes, primary first, turn `lan:`
+into a list and give the new zone its VIP in `ha.vip.zones`:
+
+```yaml
+lan:
+  - {match: {mac: "..."}, name: lan0, address: 10.20.0.2/24, ...}          # the first zone, as it was
+  - match: {mac: "<the new NIC>"}
+    name: core
+    address: 10.30.0.2/24                     # this node's own address (the other node .3)
+    remote_networks: [10.60.0.0/16]           # what lives behind the router
+    dhcp: {enabled: false}                    # DHCP and DNS for zones after the first are not built yet
+ha:
+  vip:
+    zones:
+      core: [10.30.0.1/24]                    # the zone's VIP: the router's default route and BGP next hop
+firewall:
+  zones:
+    - {from: lan0, to: core, action: allow}   # zones are deny to each other unless a rule says otherwise
+routing:
+  router_id: 10.30.0.2                        # this node's own address
+  bgp:
+    enabled: true
+    asn: 65001
+    neighbors:
+      - {name: core, address: 10.30.0.4, asn: 65100, source: core, import: bgp-in, redistribute: [connected]}
+  filters:
+    - name: bgp-in
+      rules:
+        - {match: 10.60.0.0/16, ge: 16, le: 24, action: accept}
+```
+
+A plain `dmzctl apply` and `confirm` does it: the new NIC is down, so the apply names it without a console (since 1.40.84, report-50). The router
+peers with **both** nodes' own addresses (not the VIP) and uses the zone's VIP as its default route. Proved on the bed: the zone's VIP sits on the
+master only, both sessions are `Established`, both nodes install the nested routes, the standby announces with its AS path prepended twice
+(`birdc show route all` on the router), a nested network reaches the WAN and the LAN client reaches the nested network; when the master stops, the
+VIP moves, the traffic keeps flowing through the other node, and that node stops prepending. More: [HA-SETUP.md](HA-SETUP.md) (`ha.vip.zones`),
+[BGP.md](BGP.md) (under HA).
 
 ## 5. BGP with an internal router, nested networks behind it — V9
 

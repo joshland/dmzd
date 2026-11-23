@@ -203,9 +203,11 @@ sync state, so removing an unrelated VLAN must not do either (rig run 646). radv
 
 **R-APPLY-21** (built) With manage services, the apply shall check that every entry of `links` (R-APPLY-8)
 exists under its configured name (`ip -j link show`, `ifname`):
-- with `dmz_rename_links` and not in check mode, each missing name is renamed now from its current name = the `ifname` whose `address` equals
+- not in check mode, a missing name whose NIC is administratively down (no `UP` in its `flags`: nothing uses it, so nothing drops) is renamed
+  now, with or without `dmz_rename_links` (a zone added to a running box, report-50); with `dmz_rename_links`, every missing name is renamed now from its current name = the `ifname` whose `address` equals
   the entry's MAC, else the entry's `match_name`; an entry with neither is skipped. Command: `sh -ec 'ip link set dev "$0" down; ip link set dev "$0" name "$1"; ip link set dev "$1" up' <old> <new>`.
-  Then, when any name was missing, `networkctl reload`.
+  Then, when a name was renamed or `dmz_rename_links` is set, `networkctl reload`. Tests: `TestPreflight_RAPPLY21`,
+  `TestPreflight_RAPPLY21_AnIdleNICIsRenamedWithoutTheOption`.
 - links are read again; if any entry is still missing (not in check mode) the apply fails with (one line per missing entry, MAC `n/a` when empty):
 
 ```
