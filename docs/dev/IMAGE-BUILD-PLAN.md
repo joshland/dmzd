@@ -23,6 +23,33 @@ One published, signed image that takes a bare box to a running dmzd gateway in p
 
 arm64 is a later question. The static tarballs already build for it, but limine and the Arch base differ there (Arch Linux ARM).
 
+## 2a. The installer: an archinstall answer-file generator
+
+Owner's first idea (2026-11-23): "create an archinstall modification/script generator that would permit flexibility with minimal admin interaction". The installer will probably ask about a dozen questions. Sketch:
+
+- **Build on archinstall, do not fork it.** archinstall already installs from a JSON configuration (`--config`, with credentials in a separate `--creds` file) and can run a custom script. dmzd adds a small **generator**, `dmzd-install`, on the ISO. It asks the questions (or reads an answer file), writes archinstall's configuration and credentials files from a typed model (the rule for rendered output applies here too), runs archinstall, then runs dmzd's post-install step in the new system.
+- **Post-install step** (in the chroot): the dmzd repository and its keys (as in [../install/INSTALL-ARCH.md](../install/INSTALL-ARCH.md)), `dmzd-all`, the Btrfs subvolumes and the two snapper configs (sections 4 and 5), the limine entries and the ESP kernel sync (section 3), the `factory` snapshot, and the first-boot unit that runs the takeover (section 1, item 2).
+- **Minimal interaction:** every question has a default the generator can work out (the only disk, the NIC with a link and a DHCP lease as WAN, the hostname from the MAC). The admin presses Enter through them or changes one. A **finished answer file** (`dmzd-install.yml`, written at the end of every install and kept in `/var/lib/dmz`) makes the next install of the same kind fully unattended. It can be read from a second USB partition, a URL passed on the kernel command line, or the ISO's own folder. Secrets are never written to the kept answer file, and passwords are asked for or generated.
+- **The candidate dozen questions:**
+
+  | # | Question | Default |
+  |---|---|---|
+  | 1 | Target disk (it is wiped) | the only disk, else ask |
+  | 2 | Hostname | `dmz-<last 3 MAC bytes>` |
+  | 3 | Time zone | UTC |
+  | 4 | Keyboard layout (console) | us |
+  | 5 | Shape: standalone, VIP pair, shared-WAN pair (node 1 or 2) | standalone |
+  | 6 | WAN NIC | the NIC with a link and a lease |
+  | 7 | Management NIC and address (where webbs listens in provisioning) | the first LAN NIC, DHCP |
+  | 8 | Root password (console recovery, section 6) | ask, or generate and show once |
+  | 9 | Admin ssh public key (paste, USB file or URL) | none (console only) |
+  | 10 | Package source: online mirror and dmzd repository, or the packages on the ISO (offline) | online, falling back to the ISO |
+  | 11 | Serial console on/off and its speed | on, 115200 |
+  | 12 | Snapshot retention (number of apply and upgrade snapshots) | 10 |
+
+  The network configuration itself stays out of the installer: the takeover and provisioning (webbs, the installer dialog) do that on the running box, as they do today.
+- **Open:** whether archinstall's Limine support in the version on the ISO is enough, or whether the generator installs limine itself in the post-install step (archinstall then installs no boot loader). Also, how closely the generator is tied to archinstall's configuration format between releases: pin the archinstall version per image, and test the generator against it in CI.
+
 ## 3. Boot: limine
 
 - **Why limine:** a small, fast boot loader. One configuration file (`limine.conf`), BIOS and UEFI from the same install, and hybrid ISO boot for the installer image.
@@ -110,7 +137,7 @@ The aim is a **completed recovery**: an admin at the console (or on the serial l
 | Phase | Content | Done when |
 |---|---|---|
 | I-0 | this plan; decisions raised for the open questions below | records on master |
-| I-1 | `mkarchiso` profile, ISO boots, unattended Arch base install with `dmzd-all` | local VM boots the installed disk |
+| I-1 | `mkarchiso` profile, ISO boots, `dmzd-install` generator drives archinstall to a base install with `dmzd-all` (section 2a) | local VM boots the installed disk |
 | I-2 | Btrfs layout, limine, ESP kernel sync, snapper with the event snapshots | snapshot boot from the limine menu works in the VM |
 | I-3 | first-boot takeover and provisioning on the installed hardware | VM scenario green; one real box |
 | I-4 | recovery: trial boot, `dmz.recovery=1`, `dmzctl recover`, factory reset | rollback scenario green |
@@ -120,7 +147,7 @@ The aim is a **completed recovery**: an admin at the console (or on the serial l
 ## 9. Open questions for the owner (to become decision records)
 
 1. ~~First boot: automatic takeover or a prompted one?~~ **Decided** (owner, 2026-11-23: "takeover should run on first boot, we should have snaper for the whole system but /var/lib/dmz should have snapshots and restore points of it's own.") The takeover runs automatically at first boot. A box whose default route is not on the WAN NIC is refused by the takeover's own checks and left at the installer login with the reason on the MOTD.
-2. Is the installer ISO interactive (disk choice, hostname, management address) or fully unattended with one confirm screen?
+2. The installer: an archinstall answer-file generator with about a dozen questions, each with a default, plus an answer file for unattended repeats (owner's first idea, section 2a). Open: the question list, and where answer files may come from.
 3. The ESP kernel sync: the community tools (section 3a) or a dmzd-owned hook (3b)?
 4. ~~`/var/lib/dmz` inside or outside the snapshot?~~ **Decided**, same words: its own subvolume with its own snapshots and restore points (section 4).
 5. The recovery network state `dmz.recovery=1`: hold ruleset only, or the snapshot's own configuration?
