@@ -7,7 +7,7 @@ Status: **plan, not built** (owner request 2026-11-23). This document only recor
 One published, signed image that takes a bare box to a running dmzd gateway in provisioning mode. No step needs a hand-typed Arch install:
 
 1. **Arch base install**: a minimal Arch system (base, kernel, firmware, `dmzd-all` from the signed dmzd repository), with the package signatures trusted as in [../install/INSTALL-ARCH.md](../install/INSTALL-ARCH.md).
-2. **The takeover runs on the hardware it is installed on**: at first boot on the target box, the fast takeover (`dmzctl takeover`, R-CLI-70, R-CLI-71) runs against the box's real NICs. Its refusals and rollback are unchanged (R-CLI-52), and it ends in provisioning mode (R-CLI-73).
+2. **The takeover runs on the hardware it is installed on**, automatically at first boot (decided, section 9): on the target box the fast takeover (`dmzctl takeover`, R-CLI-70, R-CLI-71) runs against the box's real NICs. Its refusals and rollback are unchanged (R-CLI-52), and it ends in provisioning mode (R-CLI-73).
 3. **webbs and the installer login on startup**: the box comes up with webbs on the management address (R-WEB-65, R-WEB-59), the `installer` console login (R-SEC-44, R-SEC-46, the dialog R-WEB-60) and the MOTD that shows the codes and URL (R-CLI-74).
 4. **Whole-system snapshots with snapper**, booted from **limine**, plus a recovery path at the console that ends in a completed restore. The restore is a chosen snapshot made the running system, rebooted and checked. Restoring only files is not enough.
 5. **Built and tested in CI**, in the end on Proxmox (section 7).
@@ -52,16 +52,16 @@ Btrfs subvolumes:
 | `@snapshots` | `/.snapshots` | no | snapper's store |
 | `@log` | `/var/log` | no | logs and the journal survive a rollback, so the reason for the rollback stays readable |
 | `@pkg` | `/var/cache/pacman/pkg` | no | no point snapshotting downloads |
-| `@dmz-state` | `/var/lib/dmz` (or only its journal and backup parts) | **decision** | see below |
+| `@dmz` | `/var/lib/dmz` | no: snapshotted by its own snapper config | decided, see below |
 | `@home` | `/home` | no | admin keys and notes |
 
-**Open question, `/var/lib/dmz`:** it holds the takeover snapshot and records, the provisioning state, dmzd's restore points (R-CLI-55) and the operations journal. Rolling it back with `/` keeps the state consistent with the configuration. Keeping it separate keeps the restore points and the journal of *why* the box was rolled back. The likely answer is a split: restore points and the journal in their own subvolume, runtime state with `/`. That split needs the paths in [../spec/paths.md](../spec/paths.md) checked first.
+**Decided, `/var/lib/dmz`** (owner, 2026-11-23: "takeover should run on first boot, we should have snaper for the whole system but /var/lib/dmz should have snapshots and restore points of it's own.") `/var/lib/dmz` is its own subvolume, outside the snapshots of `/`, with **its own snapper config and dmzd's own restore points** (R-CLI-55). It holds the takeover snapshot and records, the provisioning state, the restore points and the operations journal, so a rollback of the system never erases the restore points or the record of *why* the box was rolled back. The consequence to design for: after a rollback of `/`, the state in `/var/lib/dmz` can be newer than the system. `dmzctl recover` (section 6) therefore offers to roll `/var/lib/dmz` back to its snapshot from the same point (snapshots of both configs taken at the same event share the userdata tag, section 5), and doctor reports a mismatch between the system's configuration and the state. The paths in [../spec/paths.md](../spec/paths.md) are checked when this is built.
 
 Mount options: `compress=zstd:1,noatime`. `fstab` refers to filesystems by UUID only (the image is cloned onto many disks, so each install generates new filesystem UUIDs, a new machine-id and new ssh host keys at first boot).
 
 ## 5. Snapper: whole-system snapshots
 
-- One snapper config, `root`, for `/`. Timeline snapshots are **off**: a firewall changes rarely, and snapshots taken by the clock bury the meaningful ones.
+- Two snapper configs (decided, section 4): `root` for the whole system (`/`) and `dmz` for `/var/lib/dmz`. At each event below both are snapshotted together, with the same `dmz=<event>` tag and an `event=<id>` that pairs them, so a recovery can roll both back to the same point or only one. Timeline snapshots are **off**: a firewall changes rarely, and snapshots taken by the clock bury the meaningful ones.
 - **Snapshots at known points** (each with a description and a userdata tag `dmz=<event>`):
 
   | Event | Kind | Kept |
@@ -73,7 +73,7 @@ Mount options: `compress=zstd:1,noatime`. `fstab` refers to filesystems by UUID 
   | each pacman transaction | pre/post pair (`snap-pac`) | last 10 pairs |
   | `dmzctl snapshot create` by the admin | single | until removed |
 
-  These sit alongside dmzd's own restore points (R-CLI-55, configuration only, quick) and do not replace them. A snapper snapshot covers packages, kernel, sysctl, units and everything else the takeover or an upgrade touched.
+  These sit alongside dmzd's own restore points (R-CLI-55, configuration only, quick, kept in `/var/lib/dmz`) and do not replace them: three layers, the whole system (`root`), dmzd's state (`dmz`) and the configuration (restore points). A snapper snapshot covers packages, kernel, sysctl, units and everything else the takeover or an upgrade touched.
 - **Secrets:** a snapshot contains `/etc/dmz` secrets. `/.snapshots` is 0700 root. Snapshots are never exported off the box by these tools (`dmzctl backup` stays the export path, and it never copies secrets, R-CLI-55).
 - **HA:** a rolled-back node of a pair can come back with an older configuration than its peer. The recovery path (below) has to state what happens then. The likely rule: a node booted from a snapshot comes up as standby and not in charge until an admin confirms, and doctor reports the configuration difference against the peer.
 
@@ -119,9 +119,9 @@ The aim is a **completed recovery**: an admin at the console (or on the serial l
 
 ## 9. Open questions for the owner (to become decision records)
 
-1. First boot: run the takeover **automatically** at first boot, or show the installer login with *takeover* as the first offered action? The automatic way matches "takeover already run". The prompted way lets the admin pick the WAN NIC on a box where the default route is not the WAN.
+1. ~~First boot: automatic takeover or a prompted one?~~ **Decided** (owner, 2026-11-23: "takeover should run on first boot, we should have snaper for the whole system but /var/lib/dmz should have snapshots and restore points of it's own.") The takeover runs automatically at first boot. A box whose default route is not on the WAN NIC is refused by the takeover's own checks and left at the installer login with the reason on the MOTD.
 2. Is the installer ISO interactive (disk choice, hostname, management address) or fully unattended with one confirm screen?
 3. The ESP kernel sync: the community tools (section 3a) or a dmzd-owned hook (3b)?
-4. `/var/lib/dmz` inside or outside the snapshot (section 4)?
+4. ~~`/var/lib/dmz` inside or outside the snapshot?~~ **Decided**, same words: its own subvolume with its own snapshots and restore points (section 4).
 5. The recovery network state `dmz.recovery=1`: hold ruleset only, or the snapshot's own configuration?
 6. Where images are published (the Forgejo release, the package repository host, both) and how long old images are kept.
