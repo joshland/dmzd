@@ -34,6 +34,33 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_ospf_interfaces`, `_birdc_ok`, `_neighbors`, `_neighbors_full`, `dmz_ospf_neighbor_full` | `router_id`, `interface` | OSPF (only with `routing.ospf`) |
 | `dmz_expiry_pending`, `dmz_expiry_seconds_left` | `switch`, `name` | runtime switches with a pending expiry (R-CLI-38) and the seconds until they revert (negative: overdue) |
 
+### Scraping a node, step by step
+
+Prometheus pulls; dmzd does not push (no remote_write, no Pushgateway). Per node:
+
+1. **Open the network listener** on a LAN or management address (a WAN address and a wildcard are refused, R-API-8). The packaged unit runs
+   `dmzd serve` on the unix socket only, so add the address with an override:
+
+       sudo systemctl edit dmzd
+       #   [Service]
+       #   ExecStart=
+       #   ExecStart=/usr/bin/dmzd serve --listen 192.168.1.1:8443
+
+2. **Let the LAN reach it:** `api` in `firewall.lan_to_local` (or a zone's `to_local`) opens tcp 8443 on the LAN interfaces only; apply and confirm
+   as usual ([FIELD-OPERATIONS.md](FIELD-OPERATIONS.md) section 0).
+3. **A read token and the certificate:** `sudo dmzd token create prometheus read`; put the token in `/etc/prometheus/dmzd.token` on the
+   Prometheus host (mode 0600, owned by prometheus) and copy `/etc/dmz/api.crt` (self-signed) to `/etc/prometheus/dmzd-api.crt`, which pins it.
+4. **The scrape job:** `/usr/share/dmzd/observability/prometheus/dmzd.yml` (below); one target per node, so a pair is two targets, each on the
+   node's own address (not a VIP, or you see only the master).
+5. **Check** from the Prometheus host:
+
+       curl --cacert dmzd-api.crt --resolve dmzd:8443:192.168.1.1 -H "Authorization: Bearer $(cat dmzd.token)" https://dmzd:8443/metrics | head
+
+   On the box itself, without a listener: `sudo curl -s --unix-socket /run/dmz/dmzd.sock http://x/metrics | head`.
+
+A box that Prometheus cannot reach is best scraped over a VPN or the overlay. A timer that posts the socket's output to a Pushgateway works too,
+but the Pushgateway keeps the last value of a dead box, so "node down" never fires; it is not shipped.
+
 Not yet exported: WireGuard tunnels inside VPN namespaces (they need `ip netns exec`), DHCP lease counts, dnsdist and Knot Resolver statistics, the HA guard's status JSON, per-zone flow counters.
 
 ## Alerts: `GET /v1/alerts`, `POST /v1/alerts/ack`

@@ -33,7 +33,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 3 | [admin/HOWTO-NETWORK.md](admin/HOWTO-NETWORK.md) | Interfaces, zones, static routes and access to the box |
 | 4 | [admin/HOWTO-ROUTED-NETWORKS.md](admin/HOWTO-ROUTED-NETWORKS.md) | Networks behind a router: masquerade, SNAT, DHCP helpers |
 | 5 | [admin/BGP.md](admin/BGP.md) | Internal BGP, including under HA |
-| 6 | [admin/OBSERVABILITY.md](admin/OBSERVABILITY.md) | Metrics, alerts, dashboards |
+| 6 | [admin/OBSERVABILITY.md](admin/OBSERVABILITY.md) | Metrics (scraping a node with Prometheus, step by step), alerts, dashboards |
 | 7 | [admin/ALERT-CATALOGUE.md](admin/ALERT-CATALOGUE.md) | Every alert id: what it means, what to do |
 | 8 | [admin/KEY-ROTATION.md](admin/KEY-ROTATION.md) | Rotating secrets and keys |
 | 9 | [admin/REMOTE.md](admin/REMOTE.md) | `dmzctl --host` over SSH, a scope per key |
