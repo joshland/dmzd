@@ -26,6 +26,8 @@ top-level key `schema_version` selects the shape: absent or 1 is "schema v1" as 
 the v2 requirements name (R-RT-4, R-OVL-1, R-SW-35, R-VAL-433) and that a v1 document refuses with `needs schema_version: 2`. Both are read. The document shall be a YAML mapping; anything else (including an empty file,
 which loads as null) is the single error `config must be a YAML mapping` (02).
 
+**R-CFG-55** (built; TestSetup_RCFG55_EveryFileIsSchema2, TestAdopt_RCFG55_DraftIsSchema2; owner, 2026-11-23: "We also should just assume schema v2 for all installs") Every tool that writes a new `gateway.yml` shall write `schema_version: 2`, for a single box as for a pair: `dmzctl setup` (a file without the key gets it as the first key, a `schema_version: 1` is raised to 2 in place), the `dmzctl host adopt` draft, the fast takeover, the webbs draft and bootstrap document, `dmzctl migrate opnsense` and `dmzctl ha convert`. The reader still accepts a schema 1 document (R-CFG-1); the guides in `docs/install/` describe schema 2 only.
+
 **R-CFG-2** (built; no golden) The file shall be loaded with YAML 1.1 scalar resolution as PyYAML `safe_load` does it. A Go YAML 1.2 parser differs,
 and dmzd shall reproduce the 1.1 results:
 

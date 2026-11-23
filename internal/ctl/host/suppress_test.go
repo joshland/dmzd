@@ -90,8 +90,8 @@ func TestSuppress_RCLI68_TableByFeature(t *testing.T) {
 		must    []string
 		mustNot []string
 	}{
-		{"draft: network, firewall, dns and dhcp", func(t *testing.T, e *env) *model.Model { return modelOf(t, readDraft(t, e)) },
-			append(append(append(feature("network"), feature("firewall")...), feature("dns")...), feature("dhcp")...), append(feature("routing"), feature("time")...)},
+		{"draft (schema 2, R-CFG-55): network, firewall, dns, dhcp and time", func(t *testing.T, e *env) *model.Model { return modelOf(t, readDraft(t, e)) },
+			append(append(append(append(feature("network"), feature("firewall")...), feature("dns")...), feature("dhcp")...), feature("time")...), feature("routing")},
 		{"dns off: no dns servers (dnsmasq stays: it serves dhcp too)", func(t *testing.T, e *env) *model.Model {
 			dnsOff(t, e)
 			return modelOf(t, readDraft(t, e))

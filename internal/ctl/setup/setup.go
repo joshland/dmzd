@@ -441,6 +441,21 @@ func workOf(prev *config.Map) *work {
 
 func (w *work) set(k string, v any) { w.m.Set(k, v) }
 
+// schemaV2 makes the file schema 2 (R-CFG-55; HA needs it too, R-HA-32): the key stays where it is, or comes first when the file had none.
+func (w *work) schemaV2() {
+	if _, has := w.m.Get("schema_version"); has {
+		w.m.Set("schema_version", int64(2))
+		return
+	}
+	n := config.NewMap()
+	n.Set("schema_version", int64(2))
+	for _, k := range w.m.Keys() {
+		v, _ := w.m.Get(k)
+		n.Set(k, v)
+	}
+	w.m = n
+}
+
 // drop removes an asked key whose question did not apply this time.
 func (w *work) drop(keys ...string) {
 	n := config.NewMap()
@@ -517,6 +532,7 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 	links := s.e.Links()
 	used := map[string]bool{}
 	cfg := workOf(prev)
+	cfg.schemaV2()
 
 	s.println("\n== Identity ==")
 	cfg.set("hostname", ask(s, "Hostname", dv(mor(prev, "hostname", s.e.Hostname())), convHostname))
@@ -728,7 +744,6 @@ func (s *session) gather(prev *config.Map) (*config.Map, string) {
 		}
 		ha.set("preempt", s.askYN("  preempt: primary takes VIPs back after recovery", validate.Truthy(mgetd(ph, "preempt", role == "primary"))))
 		cfg.set("ha", ha.m)
-		cfg.set("schema_version", int64(2)) // R-HA-32, Q-HA-23: HA is a schema 2 feature, with a bird WAN too (R-HA-22, Q-HA-24)
 	} else if s.purgeHA || len(ph.Keys()) == 0 {
 		cfg.drop("ha")
 	} else {

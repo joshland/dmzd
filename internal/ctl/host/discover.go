@@ -137,7 +137,7 @@ func MakeDraft(n *Net, now string) Draft {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Draft written by `dmzctl host adopt` on %s from the running system. Review every line before `dmzctl host takeover`.\n", now)
-	fmt.Fprintf(&b, "schema_version: 1\n")
+	b.WriteString("schema_version: 2\n") // R-CFG-55
 	host := cleanHostname(n.Hostname)
 	if host != strings.TrimSpace(n.Hostname) {
 		d.Notes = append(d.Notes, fmt.Sprintf("hostname: the machine is called %q; gateway.yml takes one lowercase label, so the draft says %q", n.Hostname, host))

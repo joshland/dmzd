@@ -175,7 +175,7 @@ func TestMain_RCLI37_OutputShapeAndWrite(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	f := r.files["/out/g.yml"]
-	if !strings.HasPrefix(f, Header+"hostname: fw-a\nwan:\n  match:\n    mac: aa:bb:cc:dd:ee:01\n  name: wan0\n") {
+	if !strings.HasPrefix(f, Header+"schema_version: 2\nhostname: fw-a\nwan:\n  match:\n    mac: aa:bb:cc:dd:ee:01\n  name: wan0\n") {
 		t.Errorf("file:\n%s", f)
 	}
 	rule := strings.Repeat("-", 60)
@@ -455,7 +455,7 @@ func TestEdit_QCLI2_KeepsUnaskedKeysInPlace(t *testing.T) {
 	for _, k := range cfg.Keys() {
 		keys = append(keys, k.(string))
 	}
-	if got := strings.Join(keys, ","); got != "vpn,monitor,links,hostname,wan,lan,firewall,performance,trailing" {
+	if got := strings.Join(keys, ","); got != "schema_version,vpn,monitor,links,hostname,wan,lan,firewall,performance,trailing" {
 		t.Errorf("top-level order %s", got)
 	}
 	for _, p := range [][]string{
@@ -655,4 +655,39 @@ func lastLine(s string) string {
 		return s[i+1:]
 	}
 	return s
+}
+
+// R-CFG-55: setup writes schema 2 for every box, not only for a pair; a file without the key gets it first, one with `schema_version: 1` is
+// raised to 2 in place.
+func TestSetup_RCFG55_EveryFileIsSchema2(t *testing.T) {
+	for _, tc := range []struct {
+		name, prev string
+		first      bool
+	}{
+		{"new standalone file", "", true},
+		{"edit of a file without the key", "hostname: fw-a\n", true},
+		{"edit of a schema 1 file", "hostname: fw-a\nschema_version: 1\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var prev *config.Map
+			if tc.prev != "" {
+				d, err := config.Parse([]byte(tc.prev))
+				if err != nil {
+					t.Fatal(err)
+				}
+				prev = d.(*config.Map)
+			}
+			r := newRig(standalone, nil)
+			cfg, _ := r.gather(t, prev)
+			if v, _ := cfg.Get("schema_version"); v != int64(2) {
+				t.Errorf("schema_version = %v, want 2", v)
+			}
+			if first := cfg.Keys()[0] == "schema_version"; first != tc.first {
+				t.Errorf("schema_version first = %v, want %v (keys %v)", first, tc.first, cfg.Keys())
+			}
+			if errs := validate.Validate(cfg); len(errs) != 0 {
+				t.Errorf("validate: %v", errs)
+			}
+		})
+	}
 }
