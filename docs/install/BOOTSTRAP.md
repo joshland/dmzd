@@ -72,19 +72,19 @@ On the secondary:
 and the keys through a fixed command on the primary (`dmzctl bootstrap --export-pairing`; the nonce goes on stdin), writes them with the rules above, and then verifies:
 
 - both nodes hold identical content (sha256 compared; the contents are never printed);
-- the two nodes do not share a machine-id (Q-HA-9): the token carries a salted SHA-256 of the primary's `/etc/machine-id` (never the id) and its HA interface name; a cloned image gives both nodes the same stable-privacy link-local address, so the join refuses and says to run `rm /etc/machine-id && systemd-machine-id-setup` or set an explicit EUI-64 address. A token without these fields (older primary) skips the check. The interface-name check (needed by link-local HA) waits for `ha.link.mode`;
+- the two nodes do not share a machine-id (Q-HA-9): the token carries a salted SHA-256 of the primary's `/etc/machine-id` (never the id) and its HA interface name; a cloned image gives both nodes the same stable-privacy link-local address, so the join refuses and says to run `rm /etc/machine-id && systemd-machine-id-setup` or set an explicit EUI-64 address. The interface-name check (needed by link-local HA) waits for `ha.link.mode`;
 - the token's `vrid` and `vip.lan` match this node's config, and its address is this node's `ha.peer`;
 - the HA link answers (`ping`), and, once the takeover is done, `dmzctl ha status` is shown.
 
 ### Pairing the link-local link (Q-HA-10)
 
-In every HA pair (schema v2; the link-local transport is the only one, R-SW-44) the two nodes also pin each other's key, after the join has put the sync key on both. Run on both nodes at about the same time:
+In every HA pair (the link-local transport is the only one, R-SW-44) the two nodes also pin each other's key, after the join has put the sync key on both. Run on both nodes at about the same time:
 
     dmzctl ha pair
 
 Each node makes a key pair for the pair (`/var/lib/dmz/ha/pair.key`, mode 0600), finds the peer by its link-local hello, and prints the peer's key fingerprint and a six-digit code derived (SHA-256) from both public keys.
 **Check that both consoles show the same code**, then answer `y` on both; a wrong host on the link shows a different code. The peer's key is stored as the pin in `/var/lib/dmz/ha/peer.json` and `systemctl reload dmz-ha-guard` applies it.
-`--yes` skips the question and is for tests and automation only. `--show-key` prints this node's public key; put it in the peer's `ha.peer_key` (schema v2) to pin without the compare step, which wins over a stored pin and refuses a peer that advertises another key.
+`--yes` skips the question and is for tests and automation only. `--show-key` prints this node's public key; put it in the peer's `ha.peer_key` to pin without the compare step, which wins over a stored pin and refuses a peer that advertises another key.
 Running `dmzctl ha pair` again is the re-pair (new NIC, new keys): it warns that it replaces the pin, and every pair, re-pair and refusal is a line in `/var/lib/dmz/ha/pair.log`.
 Until a peer is pinned the heartbeat still works (sync key), but key-bearing state is refused; once pinned, the next apply renders the WireGuard overlay `wgha0` over the link-local link ([design](../dev/design/ha-linklocal.md)); once pinned, a hello with another key is dropped and logged as `SECURITY:` by the guard. `dmzctl ha status` shows `key unpinned|pinned|mismatch` per path.
 The pair command uses the heartbeat's UDP port. `dmzctl bootstrap` does all of this itself in its `linkpair` step (after the takeover, before the overlay): it stops `dmz-ha-guard` if it runs, runs `dmzctl ha pair` (the code compare stays yours; run bootstrap on both nodes at about the same time), starts the guard again even when the pairing fails, and says `ok` once a pin or `ha.peer_key` exists. A hand-over through the guard's control socket (no stop) is still open. By hand, `dmzctl ha pair` on its own needs the guard stopped meanwhile.
@@ -141,7 +141,7 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 | Path | Written by | Mode |
 |---|---|---|
 | `/etc/dmz/ha/vrrp.secret` (`ha.auth_pass_file`) | primary: bootstrap; secondary: `--join` | 0600 |
-| `ha.sync_key_file` (every schema 2 pair, Q-HA-27) | the same | 0600 |
+| `ha.sync_key_file` (every pair, Q-HA-27) | the same | 0600 |
 | `/etc/dmz/wg/<tunnel>/private.key`, `public.key` | primary: the apply; secondary: `--join` | 0600, 0644 (directories 0700) |
 | `/var/lib/dmz/bootstrap/pairing.json` | primary: the token and whether it was used | 0600 (directory 0700) |
 | `/var/lib/dmz/bootstrap/joined.json` | secondary: what it was paired with and the hashes of what it wrote | 0600 |

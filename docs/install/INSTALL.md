@@ -36,15 +36,6 @@ bird, radvd, dhcpcd, ...); install only `dmzd` if you want a subset, and the app
 
 On a road-warrior machine of an HA pair, `systemctl enable --now dmz-client-watch@<tunnel>` runs `dmz-client watch <tunnel>`: after a failover the client does not start a new handshake by itself, and the watchdog restarts a stalled one within about 30 s (Q-HA-7; `--threshold` and `--interval` change the timing).
 
-### Upgrading to 1.33.6: the secret files moved
-
-Every secret file named in `gateway.yml` now lies directly in the directory of its kind (R-SEC-41, Q-SEC-3), mode 0700: `/etc/dmz/ha/vrrp.secret`, `/etc/dmz/ha/sync.key`,
-`/etc/dmz/he/update.secret`, `/etc/dmz/peer/api.token` and `/etc/dmz/ospf/<name>.key` (it was `/etc/dmz/ha.secret`, `ha-sync.key`, `he.secret`, `admin/peer.token`, `ospf.<name>.key`).
-The package moves the files and rewrites the paths in `/etc/dmz/gateway.yml` when it is installed or upgraded (`dmzctl secret migrate`, idempotent; run it yourself if the
-package output says it left something). A path that is not one of the old names, or a file that exists in both places with different content, is left for you; the daemon
-refuses a config that names a flat path, and `dmzctl doctor` says which. Run `dmzctl apply` afterwards so that the rendered files (the OSPF key include) name the new paths.
-On an HA pair, upgrade both nodes; the two files on the nodes stay the same, only their place changes.
-
 ## 3. Hand the interfaces to dmzd
 
 On the box, as root, ideally on its console (or with a second SSH session open):

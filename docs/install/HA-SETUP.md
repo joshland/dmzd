@@ -25,7 +25,7 @@ Each node has its **own** `gateway.yml`. The own parts differ; the shared parts 
 | `ha.vrid` | same | same | 1 to 255, default 10: typed on both |
 | `ha.preempt` | same | same | default `true` |
 | `ha.auth_pass_file` | `/etc/dmz/ha/vrrp.secret` | same path | the content is the same, see below |
-| `ha.sync_key_file` | `/etc/dmz/ha/sync.key` | same path | required in every schema 2 pair (Q-HA-27); at least 32 bytes, mode 0600, the same content on both nodes |
+| `ha.sync_key_file` | `/etc/dmz/ha/sync.key` | same path | required in every pair (Q-HA-27); at least 32 bytes, mode 0600, the same content on both nodes |
 
 `dmzctl validate` checks each file on its own; it cannot see the other node. `dmzctl bootstrap --join` checks `vrid`, `vip.lan` and the peer address against the token (a mismatch is a refusal).
 
@@ -42,7 +42,7 @@ With WireGuard, **both nodes must hold the same server key** for each tunnel (`/
 a node that has none, so a secondary that applied first holds a different one. `bootstrap --join` copies the primary's keys before the secondary's first apply and refuses to replace different keys unless `--replace-keys`.
 Syncing the keys over the HA channel is decided ([Q-HA-3](../decision/Q-HA-3.md)) and not built yet.
 
-Site-to-site peers (a partner with an `endpoint`) are held by the VRRP MASTER only; the BACKUP node keeps them out of the tunnel until it takes over (schema v2, [Q-HA-6](../decision/Q-HA-6.md), `docs/dev/DEVIATIONS.md`).
+Site-to-site peers (a partner with an `endpoint`) are held by the VRRP MASTER only; the BACKUP node keeps them out of the tunnel until it takes over ([Q-HA-6](../decision/Q-HA-6.md), `docs/dev/DEVIATIONS.md`).
 Otherwise both nodes dial the partner, and the partner follows the backup's address. A road warrior that stalls after a failover is restarted by `dmz-client watch` ([Q-HA-7](../decision/Q-HA-7.md), [INSTALL.md](INSTALL.md)).
 
 ## What talks over the HA link
@@ -79,13 +79,12 @@ To turn a box that runs standalone into a pair, `dmzctl ha convert` writes both 
 
 One MAC and one DHCP address for the pair (`formula:docs/spec/11-shared-wan.md`): `vip.wan` is forbidden, both nodes start `BACKUP` with `nopreempt`, a **guard** (`dmz-ha-guard`) decides who holds the WAN, and
 the guard's channel needs a key file (`ha.sync_key_file`, root-only 0600, **the same content on both nodes, at least 32 bytes, a different file than the secret**). `bootstrap` creates it on the primary and `--join`
-copies it. `dmzctl ha status` also shows the guard. A 6in4 tunnel on a shared WAN is schema v2 only.
+copies it. `dmzctl ha status` also shows the guard.
 
 ## Several zones on a static-VIP pair (`ha.vip.zones`, R-HA-19)
 
-A pair may have more than one LAN zone (a routing DMZ next to the LAN, say). The first zone keeps `ha.vip.lan` (and `ha.vip.secondary`); every zone after the first lists its VIPs in `ha.vip.zones`, by zone name (schema 2):
+A pair may have more than one LAN zone (a routing DMZ next to the LAN, say). The first zone keeps `ha.vip.lan` (and `ha.vip.secondary`); every zone after the first lists its VIPs in `ha.vip.zones`, by zone name:
 
-    schema_version: 2
     lan:
       - {match: {mac: "52:54:00:00:00:02"}, address: 10.10.0.2/24}          # the first zone, lan0
       - {match: {mac: "52:54:00:00:00:05"}, name: dmz, address: 10.11.0.2/24}
@@ -114,7 +113,7 @@ Never upgrade both nodes together: that is an outage. A pair that is more than o
 
 ## Config sync
 
-R-HA-18: the formula has none; every value that must agree is kept equal by hand (`vrid`, the secret, `preempt`, the VIPs). dmzd's API (1.6.0) can sync the shared sections (firewall, vpn, dns, monitor, performance)
+R-HA-18: the formula has none; every value that must agree is kept equal by hand (`vrid`, the secret, `preempt`, the VIPs). dmzd's API can sync the shared sections (firewall, vpn, dns, monitor, performance)
 between the nodes over the admin overlay; addresses, MACs and roles stay local, and the per-node values above are still yours (`docs/dev/design/overlay-api-v2.md`, S2b). Not verified here: setting that up from scratch.
 
 ## Common mistakes
@@ -167,7 +166,7 @@ reservations), `domain`, `dns` (including `register_leases` and `advertise_peer`
 
 ## The standby as a backup resolver (R-DNSN-6)
 
-Schema v2, per zone, off by default: `dns: {enabled: true, advertise_peer: true}` with `ha.peer_lan` set to the other node's own LAN address (on a pair without the shared WAN
+Per zone, off by default: `dns: {enabled: true, advertise_peer: true}` with `ha.peer_lan` set to the other node's own LAN address (on a pair without the shared WAN
 too). Kea's DHCP option 6 is then the VIP, followed by both real LAN addresses in address order, the same list on both nodes. See docs/dev/design/dns-names.md.
 
 ## DHCP relays (`relay_subnets`) on a pair (R-DHCP-10, Q-DHCP-4)

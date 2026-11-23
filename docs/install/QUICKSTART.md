@@ -28,8 +28,9 @@ The long form of each step is in [INSTALL.md](INSTALL.md), [BOOTSTRAP.md](BOOTST
     dmzctl bootstrap --dry-run          # the plan, nothing is written
     dmzctl bootstrap                    # first run: writes /etc/dmz/gateway.yml and stops
 
-Edit `/etc/dmz/gateway.yml`. The smallest useful file (a static WAN, a flat LAN with DHCP and DNS):
+Edit `/etc/dmz/gateway.yml`. The smallest useful file (a static WAN, a flat LAN with DHCP and DNS); every file is `schema_version: 2`:
 
+    schema_version: 2
     hostname: fw-a
     wan:
       match: {mac: "aa:bb:cc:dd:ee:01"}
@@ -91,11 +92,10 @@ With a residential ISP that gives one DHCP address to one MAC, use `ha.wan.share
 
 ## 3. An HA pair over IPv6 link-local
 
-Optional mode (schema v2, [Q-HA-9](../decision/Q-HA-9.md)). The nodes find each other with signed IPv6 link-local hellos on the HA link and on any LAN you list, so heartbeats keep working on every listed interface whatever else is configured, without touching routing. It needs `ha.wan.shared: true` (the sync key signs the hellos). keepalived still carries VRRP over IPv4, so `ha.interface.address` and `ha.peer` stay.
+Optional mode ([Q-HA-9](../decision/Q-HA-9.md)). The nodes find each other with signed IPv6 link-local hellos on the HA link and on any LAN you list, so heartbeats keep working on every listed interface whatever else is configured, without touching routing. It needs `ha.wan.shared: true` (the sync key signs the hellos). keepalived still carries VRRP over IPv4, so `ha.interface.address` and `ha.peer` stay.
 
 Add to **both** configs:
 
-    schema_version: 2
     ha:
       link:
         kind: dedicated                 # dedicated NIC, or vlan
