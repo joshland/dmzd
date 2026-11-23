@@ -1,9 +1,8 @@
 # dmzd
 
-OpenCode reads [AGENTS.md](AGENTS.md), not this file. Keep the two in step: a rule change lands in both in the same commit.
+OpenCode reads [AGENTS.md](AGENTS.md), a copy of this file that differs only in this line. Change both in the same commit.
 
-dmzd is a firewall/router configuration daemon for Linux, written in Go. One daemon, `dmzd`, renders and applies a
-firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmzd-witness` the optional HA lease witness. Licence: GPL-2.0-only.
+dmzd is a firewall/router configuration daemon for Linux, written in Go. One daemon, `dmzd`, renders and applies a firewall/router configuration; `dmzctl` is its CLI, `dmz-client` the VPN client helper, `dmzd-witness` the optional HA lease witness. Licence: GPL-2.0-only.
 
 ## Where the contract is
 
@@ -15,13 +14,13 @@ dmzd is its own project. The formula it grew from (`../dmz-formula`, an Ansible 
 | **Communication contracts** (every interface between components or nodes: message, transport, authority, failure behaviour) | [docs/contracts/](docs/contracts/) |
 | Owner decisions (`Q-<AREA>-n`) are history; a decision is done when the spec change it names is made | [docs/decision/](docs/decision/), [docs/dev/OPEN-QUESTIONS.md](docs/dev/OPEN-QUESTIONS.md) |
 | Where dmzd's output differs from the goldens that were inherited | [docs/dev/DEVIATIONS.md](docs/dev/DEVIATIONS.md) |
-| The implementation order for this repository | [docs/dev/PLAN.md](docs/dev/PLAN.md) |
+| Every other document, by guide and priority | [docs/README.md](docs/README.md) |
 
-Every area of the behaviour is in `docs/spec/` and checked by the gate; nothing points back at the formula.
+**Documentation layout** (owner, 2026-11-22). Every guide is in one of four folders: `docs/install/`, `docs/admin/`, `docs/dev/`, `docs/ci/`. `docs/spec/`, `docs/contracts/` and `docs/decision/` stay where they are. A new document goes into one folder and gets a row in [docs/README.md](docs/README.md), never loose in `docs/`.
 
-**Documentation layout** (owner, 2026-11-22): every guide is in one of four folders, `docs/install/`, `docs/admin/`, `docs/dev/` and `docs/ci/`; `docs/spec/`, `docs/contracts/` and `docs/decision/` stay where they are. The index is [docs/README.md](docs/README.md), sorted by priority: a new document goes into one folder and gets a row there, never loose in `docs/`.
+**The archive is isolated** (owner, 2026-11-22). `docs/old-docs/` holds history: point-in-time reports, superseded specs, directions that are neither built nor planned. Do not read it for behaviour or plans; open a file there only when a task needs the history behind something (a decision record or bug report cites it, or the owner asks). Only decision records, bug reports and summaries may cite it; the spec gate refuses a reference from a guide, the spec, code or a workflow, and searches skip it (`.ignore`). Move a document there when it stops describing the current or the next state.
 
-`docs/old-docs/` holds history (point-in-time reports, superseded specs, directions that are neither built nor planned). It is not a reference: do not read it for behaviour, and move a document there when it stops describing the current or the next state.
+The repository is public: field unit details (domains, user names, addresses, exported configs) stay out of committed files; `samples/` and `bug_reports/dmzd-*.yml` are git-ignored for that.
 
 ## The goldens
 
@@ -43,19 +42,16 @@ Every area of the behaviour is in `docs/spec/` and checked by the gate; nothing 
 
 - Go as in `go.mod`; the standard library first. A new dependency needs a reason in [docs/dev/DEPS.md](docs/dev/DEPS.md) (what, why, what the alternative was).
 - Every Go file starts with `// SPDX-License-Identifier: GPL-2.0-only`.
-- Cite requirement ids in comments and test names where the code implements one (`// R-FW-6`, `TestHold_RFW6_LanExcludesUnderlay`). Do not cite old "SPEC 9.x"
-  numbers in Go; rendered text that contains them is golden content and stays byte-for-byte.
-- Rendered output is produced from typed models, never by string-patching a previous output.
-- Tests: table-driven; golden tests compare bytes and report the first differing line. `make check` (fmt, vet, staticcheck, tests with `-race`) passes before every
-  commit.
+- Cite requirement ids in comments and test names where the code implements one (`// R-FW-6`, `TestHold_RFW6_LanExcludesUnderlay`). Do not cite old "SPEC 9.x" numbers in Go; rendered text that contains them is golden content and stays byte-for-byte.
+- Rendered output comes from typed models, never by string-patching a previous output.
+- Tests are table-driven. Golden tests compare bytes and report the first differing line. `make check` (gofmt, vet, staticcheck, tests with `-race`, the spec gate) passes before every commit.
 - No behaviour without a requirement. If the spec is silent or ambiguous, raise a decision record.
 
 ## Questions for the owner
 
-Escalate with a decision record in this repository, never a loose question in a comment: copy `docs/decision/TEMPLATE.md` to `docs/decision/<id>.md` (next free id in its
-area; look at the whole directory), add the row to the Open table of `docs/dev/OPEN-QUESTIONS.md`, and commit those two files on their own (`docs: raise <id>`). The records
-all live here. Keep working on something else while it is
-open. A decision that makes dmzd differ from the goldens also gets a row in docs/dev/DEVIATIONS.md.
+Escalate with a decision record in this repository, never a loose question in a comment. Copy `docs/decision/TEMPLATE.md` to `docs/decision/<id>.md` (next free id in its area; look at the whole directory), add the row to the Open table of `docs/dev/OPEN-QUESTIONS.md`, and commit those two files on their own (`docs: raise <id>`, with `git add <the two files>`, not by stashing). Records live on master only: one raised on an agent's branch is cherry-picked to master before the owner is asked (owner, 2026-11-19). Keep working on something else while a question is open. A decision that makes dmzd differ from the goldens also gets a row in docs/dev/DEVIATIONS.md.
+
+**A decision made.** Quote the owner's words verbatim in the record, move its row in `docs/dev/OPEN-QUESTIONS.md` to Decided, and add a row to `docs/dev/DEVIATIONS.md` if the output differs from the goldens.
 
 ## Bug reports
 
@@ -63,27 +59,26 @@ A defect goes in `bug_reports/report-NN.md` in this repository (next free number
 
 ## Git
 
-- Commit in small, reviewable steps; one task of docs/dev/PLAN.md per commit or several. Messages say what and why; end them with the attribution line the session gives.
-- Committing is allowed without asking. Pushing needs the owner's approval; the owner gives a **push budget** (the count used is kept in the memory note `push-budget`; spend them on whole milestones, not on every commit). Nothing is pushed to the formula repository. CI runs on every push to this repository (`ci.yml`).
-- A run that only watches (dispatch, wait, fetch of a CI or rig log, polling a long job) is a background shell loop, not a model: `run_in_background` with `tests/rig/ci_run.py wait` (see docs/ci/RIG-ACCESS.md and the scratchpad `chain.sh` pattern in docs/ci/TEST-STREAMLINING-NOTES.md), and the completion notice is the signal. Haiku watchers did not wait reliably.
-- The rig runners belong to the organization. Rig dispatch is pre-authorized (owner, 2026-11-08) for every stage of docs/ci/RIG-CAMPAIGN-2026-11.md, including stage 4 (the hostb reboot) and stage 8 (the soak). Tell the owner in the conversation, before dispatching, each time you start stage 4 or stage 8 (stage, command, expected duration). Never dispatch beside a run that is still active in the same concurrency group.
+- Commit in small, reviewable steps. Messages say what and why. End them with the attribution line the session supplies, if it supplies one, and add no other trailer.
+- Committing is allowed without asking. Pushing spends the owner's **push budget**, which is the standing approval: push whole milestones (a release, a fix the rig or field needs), not every commit, and say in the conversation which milestone a push covers. The count used is kept outside the repository (the assistant's `push-budget` note). Tags and releases need the owner. Nothing is pushed to the formula repository.
+- CI runs on every push (`ci.yml`). Rig runs start only by dispatch and build dmzd from the **pushed** master commit.
+- A run that only watches (dispatch, wait, fetch of a CI or rig log, a long job) is one background shell loop, `run_in_background` with `tests/rig/ci_run.py wait` ([docs/ci/RIG-ACCESS.md](docs/ci/RIG-ACCESS.md)); its completion notice is the signal. Do not poll by hand or spend a model on waiting.
+- Rig dispatch is pre-authorized (owner, 2026-11-08) for every stage of [docs/ci/RIG-CAMPAIGN-2026-11.md](docs/ci/RIG-CAMPAIGN-2026-11.md). Before stage 4 (the hostb reboot) or stage 8 (the soak), say so in the conversation (stage, command, expected duration). Never dispatch beside a run that is still active in the same concurrency group.
 
 ## Working notes
 
-- **Reading order** for a new session: this file, [docs/spec/README.md](docs/spec/README.md) (the spec model), [docs/dev/OPEN-QUESTIONS.md](docs/dev/OPEN-QUESTIONS.md), [docs/dev/REMEDIATION_PLAN.md](docs/dev/REMEDIATION_PLAN.md), [docs/ci/RIG-CAMPAIGN-2026-11.md](docs/ci/RIG-CAMPAIGN-2026-11.md), [docs/ci/RIG-ACCESS.md](docs/ci/RIG-ACCESS.md), and for what is open [docs/dev/NEXT-RELEASE.md](docs/dev/NEXT-RELEASE.md).
-- **Bring-up freeze** (owner, 2026-11-21: "freeze ok, log all feature requests into NEXT"). Until milestone M3 of [docs/dev/AUDIT-2026-11-21.md](docs/dev/AUDIT-2026-11-21.md) (the first field unit, a single box, live 72 h) no new command, mode or requirement goes into the bring-up and change path (cli, webbs, security, setup); bug fixes and proof are allowed; the exceptions are the operations journal (Q-LOG-3) and the owner's takeover-first bring-up with provisioning mode and `dmzd-all` (Q-CLI-18, Q-PKG-8). Every feature request, from the owner or found while working, is written into the *Frozen requests* section of [docs/dev/NEXT-RELEASE.md](docs/dev/NEXT-RELEASE.md) instead of being built.
-- **The spec model.** Every area is a file in `docs/spec/`; interface contracts are in `docs/contracts/`; decision records are history. `tools/specgate.py` (in `make check`) fails when a cited id is undefined, a status is missing, a named test, decision or link does not exist, or production code cites a `not built` or `planned` id. Do not mark a requirement `built` without a named test, rig block or golden: an earlier draft overclaimed and the owner's review caught it.
-- **Not built.** The single-ip lease and the witness are stubs (`internal/lease`, `internal/witness`; the binary and package are `dmzd-witness`); the Q-HA-4 standby default route is built for schema 2 (R-SW-35), without the internet-through-the-active-node scenario. [docs/spec/not-built.md](docs/spec/not-built.md) and the `not built` requirements say what else.
+- **Reading order** for a new session: this file; [docs/README.md](docs/README.md); [docs/spec/README.md](docs/spec/README.md) (the spec model); [docs/dev/AUDIT-2026-11-21.md](docs/dev/AUDIT-2026-11-21.md) (the milestones to the first field unit); [docs/dev/NEXT-RELEASE.md](docs/dev/NEXT-RELEASE.md) (what is open); [docs/dev/OPEN-QUESTIONS.md](docs/dev/OPEN-QUESTIONS.md); the newest file in [docs/dev/summaries/](docs/dev/summaries/README.md); [docs/ci/RIG-ACCESS.md](docs/ci/RIG-ACCESS.md) before a rig run.
+- **Bring-up freeze** (owner, 2026-11-21: "freeze ok, log all feature requests into NEXT"). Until milestone M3 of the audit (the first field unit, a single box, live 72 h) no new command, mode or requirement goes into the bring-up and change path (cli, webbs, security, setup); bug fixes and proof are allowed. Exceptions: the operations journal (Q-LOG-3) and the takeover-first bring-up with provisioning mode and `dmzd-all` (Q-CLI-18, Q-PKG-8). Every feature request, from the owner or found while working, goes into the *Frozen requests* section of [docs/dev/NEXT-RELEASE.md](docs/dev/NEXT-RELEASE.md) instead of being built.
+- **The spec model.** Every area is a file in `docs/spec/`; interface contracts are in `docs/contracts/`; decision records are history. `tools/specgate.py` (in `make check`) fails when a cited id is undefined, a status is missing, a named test, decision or link does not exist, production code cites a `not built` or `planned` id, or a file that may not names `docs/old-docs`. Do not mark a requirement `built` without a named test, rig block or golden: an earlier draft overclaimed and the owner's review caught it.
 - **Adding behaviour.** Update the spec requirement, its contract if an interface changed, and the tests (cite the id in a comment or test name); then `make check`. Alert ids go in [docs/admin/ALERT-CATALOGUE.md](docs/admin/ALERT-CATALOGUE.md) (a test checks it).
-- **A decision made.** Quote the owner's words verbatim in the record, move its row in `docs/dev/OPEN-QUESTIONS.md` to Decided, and add a row to `docs/dev/DEVIATIONS.md` if the output differs from the goldens.
-- **The rigs.** Every rig host (rig-1, rig-2 incl. hostc and cli2, cliw, clic, rig-sa) is dedicated to dmzd (owner, 2026-11-13): nothing else runs on them, so a node being quiet or rebooted is only ever dmzd's doing, and the only rule for using one is the concurrency-group rule below. rig-1 (vip-ha: hosta, hostb, cli1), rig-2 (single: hostc, cli2), cliw (the coordinator, shared by both), rig-sa (shared-ha: sa-a, sa-b, sa-cli, sa-isp, its own concurrency group); see [docs/ci/RIG-NETWORK.md](docs/ci/RIG-NETWORK.md). `ci.yml` starts by itself on every push; rig runs start only by dispatch, and the rig builds dmzd from the **pushed** master commit. Evidence beyond the public job logs is in Loki (the repository is public, so detail stays there): `python3 tools/loki.py '{rig="dmz",host="hosta"} |~ "count check"' --since 30m`.
-- **Tooling** in `tools/`: `specgate.py`, `loki.py`, `alloy-add.sh` (ships a rig node's journal to Loki), `forgejo-purge-runs.py` (dry run by default), `spec_migrate.py`, `gen-deps.py`.
+- **Not built.** The single-ip lease and the witness are stubs (`internal/lease`, `internal/witness`; the binary and package are `dmzd-witness`); the Q-HA-4 standby default route is built for schema 2 (R-SW-35), without the internet-through-the-active-node scenario. [docs/spec/not-built.md](docs/spec/not-built.md) and the `not built` requirements say what else.
+- **The local KVM bed first.** A change to takeover, rollback, provisioning, suppression or HA bring-up runs on [tests/vm/](tests/vm/README.md) (`python3 tests/vm/flow.py <scenario>`, no root, no rig) before any rig run: a bad takeover on a rig node loses it until someone is at its console.
+- **The rigs.** Every rig host is dedicated to dmzd (owner, 2026-11-13): nothing else runs on them, so a node being quiet or rebooted is only ever dmzd's doing, and the only rule for using one is the concurrency-group rule (Git, above). rig-1 (vip-ha: hosta, hostb, cli1), rig-2 (single: hostc, cli2), cliw (the coordinator, shared by both), rig-sa (shared-ha: sa-a, sa-b, sa-cli, sa-isp, its own concurrency group), rig 1b (rig1b-hosta, rig1b-hostb: the takeover proof nodes); see [docs/ci/RIG-NETWORK.md](docs/ci/RIG-NETWORK.md). Evidence beyond the public job logs is in Loki (the repository is public, so detail stays there): `python3 tools/loki.py '{rig="dmz",host="hosta"} |~ "count check"' --since 30m`.
+- **Tooling** in `tools/`: `specgate.py`, `loki.py`, `alloy-add.sh` (ships a rig node's journal to Loki), `forgejo-purge-runs.py` (dry run by default), `gen-deps.py`; `tests/vm/` for the local bed, `tests/rig/ci_run.py` for dispatch and waiting.
 - **Credentials** live in `credentials/` (mode 0600, git-ignored); never print a token or put one in a commit, a log or a bug report.
-- **Gotchas.** Commit decision records with `git add <the two files>`, not by stashing. A conntrackd flush on a standby whose management network is also its WAN side (rig-sa) can drop that node's own long-lived flows; the harness tolerates it and the product behaviour is as designed (R-HA-14).
+- **Gotcha.** A conntrackd flush on a standby whose management network is also its WAN side (rig-sa) can drop that node's own long-lived flows; the harness tolerates it and the product behaviour is as designed (R-HA-14).
 
 ## Versioning
 
-- Versions start at 1.0.0 (`major.minor.patch`).
-- Significant changes bump the patch (1.0.0 → 1.0.1).
-- Big features bump the minor (1.0.x → 1.1.0).
-- Keep the version in one place and update it in the same commit as the change that earns the bump.
+- Versions are `major.minor.patch`. The version lives in `internal/version/version.go` and `packaging/arch/PKGBUILD` (`pkgver`); change both in the same commit as the change that earns the bump.
+- The current line is **1.40** (owner, 2026-11-16): a tracked change bumps only the last number (1.40.84 to 1.40.85). Moving to 1.41 or 2.x is the owner's call.

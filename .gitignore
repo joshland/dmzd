@@ -30,3 +30,6 @@ zig-out/
 # the browser migrator of dmzd-webbs, built by `make webbs-wasm` (R-WEB-16)
 /internal/webbs/assets/migrate.wasm
 /internal/webbs/assets/wasm_exec.js
+
+# field unit configs attached to bug reports: private, never committed (CLAUDE.md, the repository is public)
+bug_reports/dmzd-*.yml

@@ -76,6 +76,16 @@ class SpecGate(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("link ../spec/nowhere.md does not exist", out)
 
+    def test_a_guide_that_points_into_old_docs_fails(self):
+        # owner, 2026-11-22: docs/old-docs is isolated; only history (decisions, bug reports, summaries) may cite it
+        rc, out = run(dict(GOOD, **{"docs/admin/GUIDE.md": "see [x](../old-docs/x.md)\n", "docs/old-docs/x.md": "old\n"}))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("docs/admin/GUIDE.md names docs/old-docs", out)
+
+    def test_history_may_cite_old_docs_and_old_docs_links_are_not_kept(self):
+        rc, out = run(dict(GOOD, **{"docs/decision/Q-ABC-2.md": "see docs/old-docs/x.md\n", "docs/old-docs/x.md": "[gone](nowhere.md)\n"}))
+        self.assertEqual(rc, 0, out)
+
     def test_an_area_that_is_not_migrated_is_not_checked(self):
         files = dict(GOOD, **{"x/other_test.go": "package x\n// R-ZZZ-1 and R-FW-6\n"})
         rc, _ = run(files)

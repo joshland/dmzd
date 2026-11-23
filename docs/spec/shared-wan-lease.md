@@ -76,7 +76,7 @@ R-SW-28's wait. Not built: `dmzctl ha` has no `takeover` command.
 
 **Later (not core):** hardware watchdog. dmzd feeds `/dev/watchdog` only while the HA state machine is healthy, so a hung kernel or a wedged dmzd reboots the node instead of keeping the
 WAN. Fencing hardware (a switch port or a smart plug) is in the same tier. A replacement of keepalived by dmzd itself, which would carry the lease in the same
-state machine, is a direction only ([future-dmzd-keepalive](../old-docs/design/future-dmzd-keepalive.md)).
+state machine, is a direction only ([Q-HA-18](../decision/Q-HA-18.md)).
 
 ## 11.16 The link-local transport (dmzd)
 

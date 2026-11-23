@@ -20,6 +20,7 @@ Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to th
 | 2026-11-22 | agent | A box with `dns` off and a DHCP WAN takes its resolvers from the lease: today the WAN `.network` says `UseDNS=no` and R-APPLY-40 writes only `wan.dns`, so such a box resolves through systemd-resolved's public fallback unless `wan.dns` is set (the takeover now copies the box's current servers into `wan.dns`, report-43 item 5) | after M3; a renderer and golden change, needs a decision |
 | 2026-11-22 | agent | An apply through dmzd that renames NICs (the HA conversion's step 8): today `-e dmz_rename_links=true` runs in-process, with no rollback timer (report-49) | after M3 |
 | 2026-11-22 | agent | The probe account's expiry timer (`dmz-probe-expire`) does not survive a reboot either; the installer's is re-armed by `provision reinsert` (report-43) | after M3 |
+| 2026-11-22 | owner | Learn the routes BIRD installs and associate each with a zone automatically, instead of `remote_networks` kept by hand in step with the import filter | Assessment: the zone is known (each neighbor has `source:`, the next hop is in that zone) and the bound is known (the import filter). Proposed in two steps. **1, render time:** a zone with a BGP neighbor and no `remote_networks` derives them from the accept rules of that neighbor's import filter; the plan and `validate` print the derived list, so nothing is hidden (deterministic, reviewable, no runtime moving part). **2, run time:** dmzd watches netlink routes with `proto bird`, maps each to the zone of its outgoing interface, and keeps per-zone nft sets (legal sources, NAT, resolver ACL) within the step-1 bound; a learned route outside the bound is never trusted and raises a doctor finding. Risk: a peer must not be able to widen what is NATed or trusted by announcing it; the import filter stays the only authority, and a filter that accepts everything (or 0.0.0.0/0) is refused for derivation |
 
 ## 1. Where the candidate stands
 
@@ -91,7 +92,7 @@ Also open, not yet reports: the **N7 snat flake** on cli2/hostc (unexplained), t
 Each needs the owner's announcement first (CLAUDE.md), and the soak is last.
 
 1. **Phase Z** (cold boots and reboots), `phases: Z; he: off` on both rigs, about 45 to 50 min each, then **stage 4** (phase E, the hostb reboot).
-2. **Torture options** (phase S) and the **soak** (120 min), recorded in `docs/old-docs/soak/` and a summary (`tools/soak_report.py`, `tools/timing_report.py --loki`). **Gate for the final release.**
+2. **Torture options** (phase S) and the **soak** (120 min), recorded in `docs/ci/soak/` and a summary (`tools/soak_report.py`, `tools/timing_report.py --loki`). **Gate for the final release.**
 3. **Perf P/Q** once report-18 is fixed (`P.M.C2` fails today; `M.sa.lease` was a harness race, fixed).
 4. N13 (the Kea gate R-HA-33, opt-in) is still unproven; the doctor MTU rig block (R-DOC-6) and the shaping rig blocks (F-1) were never written.
 5. A full green pass on one build across vip-ha, shared-ha and single (the last four stages above ran on 1.37.6).

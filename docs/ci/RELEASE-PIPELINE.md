@@ -21,7 +21,7 @@ Status: **proposal** (2026-11-17, owner request: "clear smoke tests, early-relea
 | **1** | **Early-release baseline** | smoke, plus the **change-matched rig phases** (section 3) and the always-on core: **B C D V** (HA failover, VPN, dead-man, VLAN) on rig 1 ‖ **N K** on rig SA, then **T Y** on the single node | 35 min (rig 1 and rig SA in parallel) | "fit for field testing" | owner approves |
 | **2** | **Artifact** | the packages, tarballs, provider, SHA256SUMS from the **same commit** that passed tier 1; a pre-release tag `vX.Y.Z-field.N`; notes list exactly which tiers passed | 13 min after approval (section 5: 45 today) | a signed draft, marked "baseline" | owner signs and publishes |
 | **3** | **Full regression and features** | every remaining phase, two lanes in parallel, then the mesh-class runs alone | about 3 h (4 h in series today) | the evidence file `docs/release-evidence/vX.Y.Z.md` | owner promotes to `vX.Y.Z` |
-| **4** | **Torture and soak** | phase S: torture on rig 1 and rig SA, then the 2 h soak, `he: on` | 4 h, overnight | a soak report in `docs/old-docs/soak/` | owner, before a major or minor release |
+| **4** | **Torture and soak** | phase S: torture on rig 1 and rig SA, then the 2 h soak, `he: on` | 4 h, overnight | a soak report in `docs/ci/soak/` | owner, before a major or minor release |
 
 The order is the owner's: smoke, baseline, artifact, then the full pipeline. **A field artifact exists after tier 1; the release `vX.Y.Z` is the same commit after tier 3.** A defect that tier 3 finds goes into the next `-field` build; it never changes a tag.
 

@@ -16,6 +16,7 @@ names no test, rig block or golden and which nothing cites (a warning for now, t
 """
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -104,10 +105,48 @@ def definition_meta():
     return meta
 
 
+OLD_DOCS = "docs/old-docs/"
+# Who may point into docs/old-docs (owner, 2026-11-22: "isolate old-docs except for deep reference requirements"): the history that cites
+# history (decision records and their index, bug reports, development summaries, the remediation triage of the archived review) and the
+# files that describe the folder itself. A guide, the spec, a contract, code or a workflow never does.
+OLD_DOCS_ALLOWED = ("docs/old-docs/", "docs/decision/", "docs/dev/OPEN-QUESTIONS.md", "bug_reports/", "docs/dev/summaries/",
+                    "docs/dev/REMEDIATION_PLAN.md", "docs/dev/AUDIT-2026-11-21.md", "docs/README.md", "CLAUDE.md", "AGENTS.md", ".ignore",
+                    "tools/specgate.py", "tests/test_specgate.py")
+TEXT_EXT = (".md", ".go", ".py", ".yml", ".yaml", ".sh", ".json", ".html", ".txt", "Makefile", "PKGBUILD", ".spec", ".service")
+
+
+def repo_files():
+    """The tracked files (git ls-files), or every file when ROOT is not a git checkout (the tests' trees)."""
+    r = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True)
+    if r.returncode == 0 and r.stdout.strip():
+        return [f for f in r.stdout.split("\n") if f]
+    out = []
+    for d, dirs, fs in os.walk(ROOT):
+        dirs[:] = [x for x in dirs if x not in (".git", "node_modules", "__pycache__")]
+        out += [os.path.relpath(os.path.join(d, f), ROOT) for f in fs]
+    return out
+
+
+def old_docs_refs():
+    """Every file outside OLD_DOCS_ALLOWED that names docs/old-docs (as a path or a relative link)."""
+    bad = []
+    for rel in sorted(repo_files()):
+        rel = rel.replace(os.sep, "/")
+        if rel.startswith(OLD_DOCS_ALLOWED) or rel.startswith("reference/") or not rel.endswith(TEXT_EXT):
+            continue
+        path = os.path.join(ROOT, rel)
+        if os.path.isfile(path) and "old-docs/" in read(path):
+            bad.append("%s names docs/old-docs: the archive is for history only (decision records, bug reports, summaries); "
+                       "link the current document or the decision instead" % rel)
+    return bad
+
+
 def doc_links():
-    """Every relative markdown link of every .md file under docs/ that points at a missing file."""
+    """Every relative markdown link of every .md file under docs/ that points at a missing file; docs/old-docs is an archive and not kept."""
     bad = []
     for d, dirs, fs in os.walk(os.path.join(ROOT, "docs")):
+        if os.path.relpath(d, ROOT).replace(os.sep, "/").startswith(OLD_DOCS.rstrip("/")):
+            continue
         for f in sorted(fs):
             if not f.endswith(".md"):
                 continue
@@ -137,6 +176,7 @@ def main():
         if defs.get(rid) in ("not built", "planned"):
             errors.append("%s is %s but non-test code cites it (%s): the code is built, or the status is wrong" % (rid, defs[rid], ", ".join(sorted(files)[:3])))
     errors += doc_links()
+    errors += old_docs_refs()
     for rid, files in sorted(cites.items()):
         if rid not in defs:
             errors.append("%s is cited (%s) but not defined in docs/spec" % (rid, ", ".join(sorted(files)[:3])))

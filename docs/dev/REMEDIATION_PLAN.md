@@ -276,7 +276,7 @@ Done and committed (versions 1.33.1 to 1.33.6): S-2 (admin scope R-SEC-39, peer 
 S-6 (hold: `hold_ssh` default `lan`, per-source meters), S-8 (R-DNSN-12), S-4 (pairing protocol 2). Decisions made this round: Q-SEC-2 A, Q-SEC-3 A, Q-FW-11 C, Q-CFG-7 A, Q-HA-20 A, Q-DNS-8 A.
 
 Rig evidence: Phase 0 proved (runs 194, 197). Run 199/200 and 205/206 read; the N3/N4 DNS checks were changed to the first-holder rule (a926a8b). Soaks of 120 minutes, all green: run 208 (rig-1, vip,
-8 failovers) and 209 (rig-sa, shared): reports in `docs/old-docs/soak/`. Finding: conntrackd RSS grows 5 to 18-26 MB with the synced table and uses 4-5 % of a CPU; the soak sampler reads no dmzd process (the
+8 failovers) and 209 (rig-sa, shared): reports in `docs/ci/soak/`. Finding: conntrackd RSS grows 5 to 18-26 MB with the synced table and uses 4-5 % of a CPU; the soak sampler reads no dmzd process (the
 `dmzd` columns are empty), to fix.
 
 Open, in order of cheapness:
