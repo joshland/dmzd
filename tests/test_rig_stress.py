@@ -140,11 +140,31 @@ class Probe(unittest.TestCase):
             x.shutdown()
 
 
+def _after_rows(path, n):
+    """A stop event that is set once `path` holds a header and n rows (checked in a thread, so the sampler ends as soon as it has them)."""
+    ev = threading.Event()
+
+    def watch():
+        while not ev.is_set():
+            try:
+                with open(path) as fh:
+                    if sum(1 for _ in fh) >= n + 1:
+                        ev.set()
+                        return
+            except OSError:
+                pass
+            time.sleep(0.05)
+
+    threading.Thread(target=watch, daemon=True).start()
+    return ev
+
+
 class Sampling(unittest.TestCase):
     def test_sample_and_judge(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "s.csv")
-        self.assertGreaterEqual(stress.sample(p, 3.0, every=0.2, ha_state=lambda: "MASTER"), 3)
+        # at least two rows, not a count per second: one sample scans all of /proc and took over 1 s on a busy CI runner (run 774)
+        self.assertGreaterEqual(stress.sample(p, 30.0, every=0.2, ha_state=lambda: "MASTER", stop=_after_rows(p, 2)), 2)
         with open(p, newline="") as fh:
             rows = list(csv.DictReader(fh))
         self.assertIn("rss_dmzd", rows[0])
