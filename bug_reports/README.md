@@ -54,3 +54,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-49](report-49.md) | The standalone-to-pair procedure could not be followed (plain apply refused by the NIC renames; secrets made after the apply) | fixed in 1.40.83 (local KVM proof; rig proof pending) |
 | [report-50](report-50.md) | A zone added to a running box can never be applied through dmzd (the idle new NIC is not renamed; the rollback removes its .link file) | fixed in 1.40.84 (local KVM proof; rig proof pending) |
 | [report-51](report-51.md) | Bootstrap skips the takeover on a fresh systemd-networkd install (no NetworkManager looked like "taken over"), then linkpair blames DAD for a missing ha0 | fixed in 1.40.86 (field proof pending) |
+| [report-52](report-52.md) | The installer login is refused at the console: its shell is not in /etc/shells (pam_shells) | fixed in 1.40.87 (field proof pending) |

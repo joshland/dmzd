@@ -318,3 +318,46 @@ func TestProbe_RSEC44_DisableRemovesEverythingTwice(t *testing.T) {
 		writePasswd(t, root)
 	}
 }
+
+// R-SEC-44: the installer's login shell is listed in /etc/shells, once, and taken out again by disable. Arch's console login runs pam_shells, which
+// refused the account ("User has an invalid shell '/usr/lib/dmz/installer-shell'", dmzd-0, 2026-11-23).
+func TestInstaller_RSEC44_ShellIsListedInEtcShells(t *testing.T) {
+	for _, tc := range []struct{ name, before string }{
+		{"stock file", "# Pathnames of valid login shells.\n/bin/sh\n/bin/bash\n/usr/bin/bash\n"},
+		{"no final newline", "/bin/sh\n/bin/bash"},
+		{"no file", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			p := filepath.Join(root, "etc/shells")
+			if tc.before != "" {
+				_ = os.MkdirAll(filepath.Dir(p), 0o755)
+				_ = os.WriteFile(p, []byte(tc.before), 0o644)
+			}
+			for i := 0; i < 2; i++ { // a second enable refreshes and adds nothing
+				if rc, _, errb, _ := runIt(t, root, "", "installer", "enable"); rc != 0 {
+					t.Fatalf("enable %d: %s", i, errb)
+				}
+			}
+			b, _ := os.ReadFile(p)
+			if n := strings.Count(string(b), InstallerShell+"\n"); n != 1 {
+				t.Fatalf("%s listed %d times:\n%s", InstallerShell, n, b)
+			}
+			for _, l := range strings.Fields(tc.before) {
+				if strings.HasPrefix(l, "/") && !strings.Contains(string(b), l+"\n") {
+					t.Errorf("%s was lost:\n%s", l, b)
+				}
+			}
+			if rc, _, errb, _ := runIt(t, root, "", "installer", "disable"); rc != 0 {
+				t.Fatalf("disable: %s", errb)
+			}
+			b, _ = os.ReadFile(p)
+			if strings.Contains(string(b), InstallerShell) {
+				t.Errorf("disable left the shell listed:\n%s", b)
+			}
+			if tc.before != "" && strings.TrimRight(string(b), "\n") != strings.TrimRight(tc.before, "\n") {
+				t.Errorf("disable changed the other lines:\n%q\nwant\n%q", b, tc.before)
+			}
+		})
+	}
+}

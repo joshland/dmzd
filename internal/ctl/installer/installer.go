@@ -108,6 +108,9 @@ func Enable(c *cli.Ctx, d time.Duration, force bool) int {
 	} else if err := userAdd(c, "-m", "-s", InstallerShell, InstallerUser); err != nil {
 		return c.Fail(err)
 	}
+	if err := addShell(c, InstallerShell); err != nil { // pam_shells refuses a login shell that /etc/shells does not list
+		return c.Fail(cli.Errorf("cannot list %s in %s: %v", InstallerShell, shellsPath, err))
+	}
 	// the password goes to chpasswd on stdin: not in an argument, a file or a log line
 	if r := c.ExecRaw(cmdTimeout, apply.Cmd{Argv: []string{"chpasswd"}, Stdin: InstallerUser + ":" + DefaultPassword + "\n"}); r.Err != nil {
 		return c.Fail(cli.Errorf("chpasswd failed: %s", strings.TrimSpace(r.Stderr)))
@@ -179,6 +182,7 @@ func Disable(c *cli.Ctx) int {
 		removeFile(c, p)
 	}
 	_ = os.Remove(c.RP(filepath.Dir(InstallerStaged)))
+	removeShell(c, InstallerShell)
 	reloadSshd(c)
 	c.Println("installer account removed")
 	return 0

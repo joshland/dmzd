@@ -57,6 +57,7 @@ const (
 	dmzctlPath  = "/usr/bin/dmzctl"
 	passwdPath  = "/etc/passwd"
 	configPath  = "/etc/dmz/gateway.yml"
+	shellsPath  = "/etc/shells"
 	cmdTimeout  = 20 * time.Second
 	sudoersMode = 0o440
 )
@@ -131,6 +132,56 @@ func writeFile(c *cli.Ctx, p string, data string, mode os.FileMode) error {
 }
 
 func removeFile(c *cli.Ctx, p string) { _ = os.Remove(c.RP(p)) }
+
+// addShell lists shell in /etc/shells once (R-SEC-44): Arch's console login runs pam_shells, which refuses an account whose shell is not listed
+// ("User has an invalid shell", dmzd-0, 2026-11-23).
+func addShell(c *cli.Ctx, shell string) error {
+	p := c.RP(shellsPath)
+	b, err := os.ReadFile(p)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(l) == shell {
+			return nil
+		}
+	}
+	s := string(b)
+	if s != "" && !strings.HasSuffix(s, "\n") {
+		s += "\n"
+	}
+	return atomicWrite(p, s+shell+"\n", 0o644)
+}
+
+// removeShell takes shell out of /etc/shells again; the other lines stay as they are.
+func removeShell(c *cli.Ctx, shell string) {
+	p := c.RP(shellsPath)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var keep []string
+	lines := strings.SplitAfter(string(b), "\n")
+	for _, l := range lines {
+		if strings.TrimSpace(l) != shell {
+			keep = append(keep, l)
+		}
+	}
+	if len(keep) != len(lines) {
+		_ = atomicWrite(p, strings.Join(keep, ""), 0o644)
+	}
+}
+
+func atomicWrite(p, data string, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	tmp := p + ".dmz-new"
+	if err := os.WriteFile(tmp, []byte(data), mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
 
 func reloadSshd(c *cli.Ctx) {
 	c.ExecRaw(cmdTimeout, cmd("systemctl", "reload", "sshd.service")) // best effort: sshd may not run on a console-only box
