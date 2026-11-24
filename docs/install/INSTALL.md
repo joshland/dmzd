@@ -36,9 +36,92 @@ bird, radvd, dhcpcd, ...); install only `dmzd` if you want a subset, and the app
 
 On a road-warrior machine of an HA pair, `systemctl enable --now dmz-client-watch@<tunnel>` runs `dmz-client watch <tunnel>`: after a failover the client does not start a new handshake by itself, and the watchdog restarts a stalled one within about 30 s (Q-HA-7; `--threshold` and `--interval` change the timing).
 
-## 3. Hand the interfaces to dmzd
+## 3. Set the box up: `dmzctl takeover` or `dmzctl bootstrap`
 
-On the box, as root, ideally on its console (or with a second SSH session open):
+**Installing the packages changes nothing on the box.** dmzd configures nothing until a takeover has handed it the interfaces. Do not run `dmzctl apply` on a box
+that has not been taken over: the apply refuses, or renders for NIC names the box does not have yet.
+
+| The box is | Run | Guide |
+|---|---|---|
+| one firewall (no pair) | `sudo dmzctl takeover`, then configure in the browser | [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md) section 3 |
+| one firewall, with a `gateway.yml` you wrote | `sudo dmzctl bootstrap` | below |
+| a node of an HA pair | `sudo dmzctl bootstrap` on the primary, then `sudo dmzctl bootstrap --join TOKEN` on the secondary | below, [BOOTSTRAP.md](BOOTSTRAP.md) |
+
+**Run it at the console** (physical, or the VM console), not only over ssh. The takeover renames the NICs (`ens18` becomes `wan0`, `lan0`, `ha0`) and changes
+their configuration; ssh may drop, and a rename of a NIC that is up needs `--rename-links`, which drops each link briefly. Have `dmzctl journal on` run first,
+so that a failure can be read back from `/var/log/dmz/journal/`.
+
+### `dmzctl bootstrap`, one box
+
+    sudo dmzctl bootstrap --dry-run       # the plan; nothing is written
+    sudo dmzctl bootstrap                 # no gateway.yml: writes a draft from the running network and stops
+    sudo $EDITOR /etc/dmz/gateway.yml     # review the draft: MACs, addresses, what is open
+    sudo dmzctl bootstrap                 # the plan, asks, takes over, applies
+    sudo dmzctl host confirm              # within 10 minutes, once you can still reach the box
+    sudo dmzctl bootstrap                 # says `nothing to do`: the box is done
+
+Without the `host confirm` the box rolls back to its old network by itself when the 10 minutes are up (`--window MIN` changes it). Bootstrap never confirms for you.
+
+### `dmzctl bootstrap`, an HA pair
+
+Write both `gateway.yml` files first ([HA-SETUP.md](HA-SETUP.md)): the same `vrid` and VIPs, the HA addresses mirrored, `ha.role: primary` on one node and
+`secondary` on the other. Both nodes need their console, and the secondary's root needs an ssh key the primary's root accepts.
+
+1. **Primary**, at its console:
+
+        sudo dmzctl bootstrap
+        sudo dmzctl host confirm
+
+   It creates the HA secret and sync key, takes over (the NICs get the config's names, `ha0` among them), applies, and prints a **pairing token**
+   (`dmzpair1.…`, valid 30 minutes, no secret in it). Its last step, `linkpair`, ends `refused` because no peer answers yet: that is expected, step 3 does it.
+2. **Secondary**, at its console:
+
+        sudo dmzctl bootstrap --join dmzpair1.…
+        sudo dmzctl host confirm
+
+   It fetches the secret and the keys from the primary over ssh (host key pinned from the token), checks that both nodes hold the same files, and takes over.
+3. **Pair the HA link**: run the same command again on **both nodes at about the same time** (`sudo dmzctl bootstrap` on the primary, the same
+   `--join` line on the secondary; the steps already done say `ok`). Each console shows a six-digit code; **check that both show the
+   same code**, then answer `y` on both. A different code means another host is on the link: answer `n`.
+4. Check, on either node: `dmzctl ha status` (both nodes, the guard, `key pinned`) and `dmzctl doctor`. A further `dmzctl bootstrap` says `nothing to do`.
+
+### Reading the output
+
+Every run prints the plan, asks, and then one row per step:
+
+| Word | Meaning |
+|---|---|
+| `ok` | already done; nothing changed |
+| `would change` | the plan: what the run will do once you answer `y` |
+| `changed` | done in this run |
+| `refused` | stopped here; the row says why. Everything before it stays done |
+
+`stopped; what was done stays` means: fix what the `refused` row names and run **the same command** again. It continues where it stopped; steps already done
+say `ok`. The steps, in order: `preflight` (the checks of `dmzctl host check`), `config`, `validate`, `secrets`, `takeover`, `pairing` (primary) or the join
+(secondary), `linkpair` (pairs only). What each one checks and refuses: [BOOTSTRAP.md](BOOTSTRAP.md#the-steps).
+
+### When it stops
+
+| The row says | What to do |
+|---|---|
+| `takeover  waiting for you: dmzctl host confirm` | the takeover ran; check that you can reach the box, then `sudo dmzctl host confirm` and run bootstrap again |
+| `takeover  ... failed (it rolled back; see above)` | read the lines above it; `dmzctl host status` has the log. A NIC that keeps its kernel name needs `sudo dmzctl bootstrap --rename-links` (at the console) |
+| `takeover` refuses with `lock-out` | your ssh session would be cut: run it at the console, or add `ssh` to `firewall.wan_to_local` |
+| `linkpair  the HA link ha0 does not exist on this box` | the takeover has not renamed the NICs: `dmzctl host status`, then `sudo dmzctl bootstrap --rename-links` at the console |
+| `linkpair  dmzctl ha pair did not pin the peer` | the other node was not pairing at the same moment, or a code was declined: run bootstrap again on both nodes together |
+| `THE NETWORK WAS NOT RESTORED` | run at the console the commands it lists |
+
+To go back while a takeover waits for its confirm: `sudo dmzctl bootstrap rollback`. After a confirm, a restore point is the way back
+([BOOTSTRAP.md](BOOTSTRAP.md#going-back-now)).
+
+### Check that the box is taken over
+
+    dmzctl host status          # state: confirmed
+    ip -br link                 # the config's names: wan0, lan0 (and ha0 on a pair), not ens18 or enp1s0
+
+### By hand: what bootstrap runs
+
+Only when you want to run each step yourself on a single box. For a pair, use `dmzctl bootstrap`: it also makes and copies the HA secrets and pairs the nodes, which these commands do not.
 
     dmzctl host check                what stands in the way
     dmzctl host adopt --write        a draft /etc/dmz/gateway.yml from the network the box has now
@@ -62,9 +145,6 @@ The takeover is meant to be commanding: it suppresses every service that compete
 - Never: sshd and your session, dmzd's own units and the services dmzd renders (dnsdist, Kea, chrony, bird, keepalived, ...). `--keep UNIT` (repeatable) leaves a unit alone; if it still holds a port dmzd needs, the takeover refuses before changing anything.
 
 Until you confirm, the rollback (the timer, a failed step, `dmzctl host rollback`) enables and starts again what was stopped. `dmzctl host confirm` masks exactly those units, so a package update or a reboot does not bring them back. After the apply, the takeover checks that dnsdist holds port 53 and rolls back if not; `dmzctl doctor` warns if systemd-resolved is still the box's resolver.
-
-Instead of the three commands above, `dmzctl bootstrap` does them in order and goes on for an HA pair: [BOOTSTRAP.md](BOOTSTRAP.md). Two nodes: [HA-SETUP.md](HA-SETUP.md); changing a secret or key
-later: [KEY-ROTATION.md](../admin/KEY-ROTATION.md).
 
 ## 4. Run the daemon
 

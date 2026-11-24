@@ -1,7 +1,11 @@
 # Installing dmzd on Arch, with signature checking
 
 pacman checks a signature on every package and on the repository database. This page sets an Arch box up to accept dmzd packages with `SigLevel = Required`,
-which is the default. Background and the key model: [signing/README.md](../ci/signing/README.md). Setting up the firewall afterwards: [INSTALL.md](INSTALL.md).
+which is the default. Background and the key model: [signing/README.md](../ci/signing/README.md).
+
+**The packages alone configure nothing.** After step 2 the box still runs its old network; dmzd takes it over only when you run
+`sudo dmzctl takeover` (one box, [FIELD-RUNBOOK.md](FIELD-RUNBOOK.md)) or `sudo dmzctl bootstrap` (a box with your own `gateway.yml`, and every node of an HA pair):
+[INSTALL.md section 3](INSTALL.md#3-set-the-box-up-dmzctl-takeover-or-dmzctl-bootstrap).
 
 Verified 2026-11-19 against the live testing channel (a download with the shipped keys, `SigLevel = Required DatabaseRequired`: database and package accepted).
 
@@ -34,10 +38,21 @@ Append to `/etc/pacman.conf` (testing channel today; the stable group is empty u
 
 Keep the default `SigLevel` (do not add `Optional` or `TrustAll`). Then:
 
-    sudo pacman -Sy dmzd dmzd-keyring          # add dmzd-webbs, dmzd-tools, dmzd-features as needed
+    sudo pacman -Sy dmzd-all                   # the whole box: dmzd, dmzd-tools, dmzd-features, dmzd-webbs, dmzd-keyring
 
 `dmzd-keyring` carries our master key and the certified registry and CI keys. Its install script runs `pacman-key --populate dmzd`, after which the manual
 `--lsign-key` of step 1 is no longer how trust works: the master's certificate is.
+
+### Next: hand the box to dmzd
+
+At the console of the box (not only over ssh: the NICs are renamed):
+
+    sudo dmzctl journal on                     # every dmzd command is recorded, so a failure can be read back
+    sudo dmzctl takeover                       # one box: then configure in the browser (FIELD-RUNBOOK.md)
+    sudo dmzctl bootstrap                      # or: a box with your own gateway.yml, or the primary of an HA pair
+    sudo dmzctl bootstrap --join dmzpair1.…    # the secondary of an HA pair, with the token the primary printed
+
+Then `sudo dmzctl host confirm` within 10 minutes. Every step, the pair procedure and what to do when a step stops: [INSTALL.md section 3](INSTALL.md#3-set-the-box-up-dmzctl-takeover-or-dmzctl-bootstrap).
 
 ## 3. Install one package by URL
 
