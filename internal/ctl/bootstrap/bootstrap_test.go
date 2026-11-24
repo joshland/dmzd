@@ -261,7 +261,8 @@ func TestBootstrap_QCLI12_PrimaryRunsAndASecondRunChangesNothing(t *testing.T) {
 	if len(secret) != 8 || n.mode("etc/dmz/ha/vrrp.secret") != 0o600 {
 		t.Errorf("secret %q mode %o", secret, n.mode("etc/dmz/ha/vrrp.secret"))
 	}
-	n.run.pending = false // the operator ran `dmzctl host confirm`
+	n.run.pending = false // the operator ran `dmzctl host confirm`, which also records the confirmed takeover (R-CLI-54)
+	n.put("var/lib/dmz/takeover-status.json", `{"state":"confirmed"}`, 0o644)
 	before := readTree(t, n.root)
 	mark := len(n.run.log)
 	if rc := n.ctl("", "--yes"); rc != 0 {

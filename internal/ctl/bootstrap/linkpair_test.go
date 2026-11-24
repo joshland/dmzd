@@ -83,6 +83,7 @@ func TestBootstrap_QHA10_RunsHaPairAroundTheGuardAndSecondRunSaysOk(t *testing.T
 		t.Error("the guard must be running again")
 	}
 	n.run.pending = false
+	n.put("var/lib/dmz/takeover-status.json", `{"state":"confirmed"}`, 0o644) // what `host confirm` records (R-CLI-54)
 	n.out.Reset()
 	c = n.ctx("")
 	c.Runner = g
@@ -134,4 +135,38 @@ func autoPair(t *testing.T, n *node) {
 		return llsim.New(ll.Config{Key: []byte(strings.TrimSpace(string(key))), Node: "fw-b", Pair: "10", Iface: "ha0", Boot: 5, Pub: peerPub, Nonce: peerNonce}), nil
 	}
 	hactl.PairRand = rand.New(rand.NewSource(7))
+}
+
+// noLink answers `ip link show dev <name>` as a missing device.
+type noLink struct{ *guardRun }
+
+func (r noLink) Run(ctx context.Context, c apply.Cmd) apply.Result {
+	if strings.HasPrefix(c.String(), "ip link show dev ") {
+		return apply.Result{Code: 1, Stderr: "Device \"ha0\" does not exist."}
+	}
+	return r.guardRun.Run(ctx, c)
+}
+
+// R-CLI-54, report-51: when the HA interface does not exist (the NICs still have their kernel names) the linkpair step says so and does not run
+// `dmzctl ha pair`, which would wait for a link-local address and blame DAD.
+func TestBootstrap_RCLI54_LinkpairNamesAMissingHALink(t *testing.T) {
+	n, g := linkLocalPrimary(t)
+	opened := false
+	oldOpen := hactl.OpenLL
+	t.Cleanup(func() { hactl.OpenLL = oldOpen })
+	hactl.OpenLL = func(string) (ll.Transport, error) { opened = true; return nil, os.ErrNotExist }
+	n.put("var/lib/dmz/takeover-status.json", `{"state":"confirmed"}`, 0o644)
+	n.run.managed = true
+	c := n.ctx("")
+	c.Runner = noLink{g}
+	if rc := runWith(c, "--yes"); rc == 0 {
+		t.Fatalf("bootstrap must stop at linkpair\n%s", n.out.String())
+	}
+	out := n.out.String()
+	if !strings.Contains(out, "the HA link ha0 does not exist on this box") || !strings.Contains(out, "--rename-links") {
+		t.Errorf("the linkpair row does not name the missing link:\n%s", out)
+	}
+	if opened {
+		t.Error("dmzctl ha pair ran without the HA link")
+	}
 }

@@ -48,6 +48,8 @@ func tfEnv(t *testing.T) *env {
 	e.run.On(`^systemctl is-active dmzd.service`, apply.Result{Stdout: "active\n"})
 	e.run.On(`^systemctl is-active dmz-takeover-rollback.timer`, apply.Result{Stdout: "inactive\n", Code: 3})
 	e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "active\n"})
+	_ = os.MkdirAll(filepath.Join(e.root, "var/lib/dmz"), 0o755)
+	_ = os.WriteFile(filepath.Join(e.root, "var/lib/dmz/takeover-status.json"), []byte(`{"state":"confirmed"}`), 0o644)
 	old := dial
 	dial = func(string, time.Duration) error { return nil }
 	t.Cleanup(func() { dial = old })
@@ -107,6 +109,9 @@ func TestTFReady_RCLI62_EachRowFailsAlone(t *testing.T) {
 		}},
 		{"networkd not running (not taken over)", "", "takeover confirmed", "dmzctl host takeover", func(e *env) {
 			e.run.On(`^systemctl is-active systemd-networkd`, apply.Result{Stdout: "inactive\n", Code: 3})
+		}},
+		{"networkd running but no takeover ever ran (report-51)", "", "takeover confirmed", "dmzctl host takeover", func(e *env) {
+			_ = os.Remove(filepath.Join(e.root, "var/lib/dmz/takeover-status.json"))
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

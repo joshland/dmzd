@@ -20,9 +20,9 @@ Three promises:
 | `config` | `gateway.yml` exists. If not, writes a draft from the running network (`host adopt`) and **stops** so you can review it | never overwrites an existing file |
 | `validate` | the config validates; `--role` agrees with it; this node's own HA address is not `ha.peer` | an invalid config, a role mismatch |
 | `secrets` | primary: creates the HA secret (and, with a shared WAN, the HA sync key) if missing. Secondary: needs `--join` (below) or a secret already in place | a secret file readable by others or not owned by root, a secret that is not 1 to 8 characters (sync key: at least 32) |
-| `takeover` | `dmzctl host takeover` (NetworkManager off, systemd-networkd on, config applied, a dead-man timer) unless already done or `--no-takeover` | the takeover fails (it rolls back by itself) |
+| `takeover` | `dmzctl host takeover` (NetworkManager off, systemd-networkd on, config applied, a dead-man timer) unless a takeover was confirmed on this box (`/var/lib/dmz/takeover-status.json` says `confirmed`; systemd-networkd running without NetworkManager is not enough, report-51) or `--no-takeover` | the takeover fails (it rolls back by itself) |
 | `pairing` | HA primary: issues a pairing token | no ed25519 SSH host key |
-| `linkpair` | every HA pair is link-local (R-SW-44): runs `dmzctl ha pair` (below) unless the peer is pinned already; skipped, with the reason, when gateway.yml names no `ha.sync_key_file` (Q-HA-26) | the code is not confirmed, no peer answers |
+| `linkpair` | every HA pair is link-local (R-SW-44): runs `dmzctl ha pair` (below) unless the peer is pinned already; skipped, with the reason, when gateway.yml names no `ha.sync_key_file` (Q-HA-26) | the HA link (`ha0`) does not exist (the NICs were not renamed), the code is not confirmed, no peer answers |
 
 The tunnel keys (`/etc/dmz/wg/<tunnel>/`) are made by the first apply on the primary (R-APPLY-35), which the takeover runs. Bootstrap does not make them; it carries them to the
 secondary before the secondary's own first apply, so that both nodes hold the same key.

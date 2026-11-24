@@ -536,6 +536,13 @@ func (b *boot) linkpair(do bool) result {
 	if !do {
 		return result{state: stWould, detail: "dmzctl ha pair (run on both nodes at about the same time; compare the code on both consoles); dmz-ha-guard is stopped meanwhile"}
 	}
+	// report-51: without the HA interface the pair command waits 10 s for a link-local address and blames DAD; say what is missing instead
+	if name := m.Ha.Link.Name; name != "" {
+		if _, err := b.c.Exec(5*time.Second, "ip", "link", "show", "dev", name); err != nil {
+			return result{state: stRefused, detail: "the HA link " + name + " does not exist on this box: the takeover names the NICs (dmzctl host status says whether it ran; " +
+				"a NIC that keeps its kernel name needs `dmzctl bootstrap --rename-links` from the console, or a reboot)"}
+		}
+	}
 	_, err := b.c.Exec(10*time.Second, "systemctl", "is-active", "--quiet", guardUnit)
 	wasActive := err == nil
 	if wasActive {

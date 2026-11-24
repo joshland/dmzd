@@ -245,11 +245,16 @@ func DraftYAML(c *cli.Ctx) (string, []string, error) {
 	return d.YAML, d.Notes, nil
 }
 
-// Managed reports whether dmzd already manages the interfaces: NetworkManager neither active nor enabled and systemd-networkd active.
+// Managed reports whether dmzd already manages the interfaces: a takeover was confirmed on this box (the status file of R-CLI-54 says
+// confirmed), NetworkManager is neither active nor enabled and systemd-networkd is active. The units alone are not proof: a fresh Arch install
+// with systemd-networkd and no NetworkManager has them too, and bootstrap then skipped the takeover (report-51).
 // Pending is true while a takeover waits for its `host confirm` (the dead-man timer is running).
 func Managed(c *cli.Ctx) (managed, pending bool) {
 	if unit(c, "is-active", Timer+".timer") == "active" {
 		return false, true
+	}
+	if s, err := readStatus(c); err != nil || s.State != StConfirmed {
+		return false, false
 	}
 	nm, en := unit(c, "is-active", "NetworkManager.service"), unit(c, "is-enabled", "NetworkManager.service")
 	return nm != "active" && en != "enabled" && unit(c, "is-active", "systemd-networkd.service") == "active", false
