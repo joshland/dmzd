@@ -24,6 +24,7 @@ Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to th
 | 2026-11-23 | owner | Published Arch install images: base install, first-boot takeover on the target hardware, webbs and the installer login at startup, snapper whole-system snapshots booted from limine, recovery at the console; CI on Proxmox later | Plan only: [IMAGE-BUILD-PLAN.md](IMAGE-BUILD-PLAN.md). Field testing stays on the current process; after M3 |
 | 2026-11-23 | owner | Wireless on dmzd devices (AP zones, later wireless or cellular uplinks) | Ideas only: [FUTURE-PLANS.md](FUTURE-PLANS.md) section 1; "that will wait" |
 | 2026-11-23 | owner | IDS/IPS integration (Suricata, Snort or similar) and other security ideas | Ideas only: [SECURITY-PLANS.md](SECURITY-PLANS.md); after M3 |
+| 2026-11-24 | agent | `sense-diff` (the cutover difference report, [admin/SENSE-DIFF.md](../admin/SENSE-DIFF.md)) shipped in the package or as a `dmzctl migrate check` command; today it is an unpackaged tool in `tools/sensediff`, built by hand | Built as a tool on the owner's request (2026-11-24); packaging waits for M3 |
 
 ## 1. Where the candidate stands
 

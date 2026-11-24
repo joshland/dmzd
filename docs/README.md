@@ -42,6 +42,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 12 | [admin/config-defects/](admin/config-defects/README.md) | Host configuration defects dmzd detects (CD-n) and their fixes |
 | 13 | [admin/SYSCTL-KEYS.md](admin/SYSCTL-KEYS.md) | Reference: every sysctl key dmzd manages (generated) |
 | 14 | [admin/credentials-format.md](admin/credentials-format.md) | Reference: the credentials file format |
+| 15 | [admin/SENSE-DIFF.md](admin/SENSE-DIFF.md) | `sense-diff`: the difference report of an OPNsense/pfSense cutover (export, gateway.yml, running node) |
 
 ## Development guides
 
