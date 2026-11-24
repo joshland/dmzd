@@ -24,7 +24,9 @@ Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to th
 | 2026-11-23 | owner | Published Arch install images: base install, first-boot takeover on the target hardware, webbs and the installer login at startup, snapper whole-system snapshots booted from limine, recovery at the console; CI on Proxmox later | Plan only: [IMAGE-BUILD-PLAN.md](IMAGE-BUILD-PLAN.md). Field testing stays on the current process; after M3 |
 | 2026-11-23 | owner | Wireless on dmzd devices (AP zones, later wireless or cellular uplinks) | Ideas only: [FUTURE-PLANS.md](FUTURE-PLANS.md) section 1; "that will wait" |
 | 2026-11-23 | owner | IDS/IPS integration (Suricata, Snort or similar) and other security ideas | Ideas only: [SECURITY-PLANS.md](SECURITY-PLANS.md); after M3 |
-| 2026-11-24 | agent | `sense-diff` (the cutover difference report, [admin/SENSE-DIFF.md](../admin/SENSE-DIFF.md)) shipped in the package or as a `dmzctl migrate check` command; today it is an unpackaged tool in `tools/sensediff`, built by hand | Built as a tool on the owner's request (2026-11-24); packaging waits for M3 |
+| 2026-11-24 | agent | `sense-diff` (the cutover difference report, [admin/SENSE-DIFF.md](../admin/SENSE-DIFF.md)) shipped in the package | **Exception: built now** as `dmzctl migrate check` ([Q-MIG-5](../decision/Q-MIG-5.md), owner: "this is a requirement for the field test bootstrap") |
+| 2026-11-24 | owner | A migrated node beside the *Sense box with its own addresses: proposed addresses, a final interface configuration screen, parallel defaults (DHCP off, no VIPs, BGP flagged, forwards on its own WAN, HE tunnel off), `dmzctl migrate cutover` | **Exception: built now** ([Q-MIG-5](../decision/Q-MIG-5.md)); R-MIG-15 to 19, R-WEB-66, R-HE-7 |
+| 2026-11-24 | owner | Fix the CLI and the UI flow: "too many commands, too many switches, too much complexity" | Planned in section 14, for after M3 (NEXT NEXT); the inventory is done now |
 
 ## 1. Where the candidate stands
 
@@ -180,6 +182,34 @@ Owner: "webbs should have a terraform mode too: 1. create a basic config on the 
 - Whether `terraform`/`tofu` is run by webbs itself (no: webbs only writes files).
 
 **Proof.** Unit tests for the file writer (golden text of a pair plan and of a one-node plan, secrets never present in any file, mode 0700/0600, no write under `/root`); a test that every `nodes/<name>.yml` passes the CLI validator; the single-node rig lane (phase A `tf-*` blocks) extended to run a generated plan end to end with OpenTofu against a bootstrapped node (plan, apply, confirm, drift shows in the next plan, `dmz_secret` presence check). The Q-SEC-4 provider path is also still **unproven against a real terraform or tofu**: this item closes that gap.
+
+## 14. The CLI and the UI flow for ordinary admins (owner, 2026-11-24; after M3)
+
+Owner, 2026-11-24: "Our command line is still far too complex for ordinary mortals. I will have to address that soon as well. TOo many commands,
+too many switches, too much complexity. I will need a plan, it can be in NEXT or NEXT NEXT, but we have to actually fix the cli and the UI flow."
+
+**Where it stands (inventory, 1.40.87).** `dmzctl` has 43 top-level commands and 188 flag definitions (119 distinct long flags); there are
+10 binaries. Bringing up one box touches nine entry points that overlap: `host` (check, adopt, takeover, status, confirm, rollback, probe),
+`takeover`, `bootstrap` (preflight, rollback), `provision` (start, off, reinsert, status, terraform), `installer` (enable, disable, status,
+shell, dialog), `probe` (enable, disable, status), `setup` (and the `dmz-setup` binary), `webbs` (on, off, status) and the `dmzd-webbs` binary.
+Three of them have their own `rollback` or `confirm`. A migration adds `migrate` and, with Q-MIG-5, `migrate check` and `migrate cutover`.
+
+**The plan.** Not built before M3 (the freeze); the shape below becomes a decision record (Q-CLI-19) with options when M3 is done, then spec,
+then build.
+
+1. **Task-shaped top level, about eight verbs**, each named for what the admin wants, not for the mechanism: bring up a box, see its state,
+   change it (plan, apply, confirm in one), undo (rollback and restore points), migrate (convert, check, cutover), HA, doctor, help. Every
+   other command moves under one `advanced` group: kept, hidden from the main help.
+2. **At most three flags per task command in the main help.** Everything else comes from gateway.yml, is detected (NICs, role, the peer) or is
+   asked in the dialog. A flag that only a test or the rig uses is not in the help.
+3. **One guided flow, two faces.** The console dialog and webbs walk the same steps (device, import, walk, final interfaces, review) on the same
+   state file (R-WEB-55); the console is not a second, different path. One `confirm` and one `rollback` for every kind of change.
+4. **Fewer binaries for the admin:** `dmz-setup` folds into the bring-up verb; `dmzd-webbs` is started only by `dmzctl` (it already is by
+   `webbs on`).
+5. **Measured, not argued.** A list of ten field tasks (bring up a single box, pair it, migrate from *Sense beside the old box, cut over, add a
+   port forward, add a zone, recover from a bad apply, rotate a secret, read why the box is unhealthy, hand it to Terraform) with the commands and
+   flags each takes today and with the new shape; the owner runs the list on the local KVM bed (tests/vm) before and after.
+6. **Compatibility.** The old commands stay as hidden aliases for one minor line; each prints the new form it maps to.
 
 ## Future development (notes)
 
