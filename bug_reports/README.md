@@ -55,3 +55,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-50](report-50.md) | A zone added to a running box can never be applied through dmzd (the idle new NIC is not renamed; the rollback removes its .link file) | fixed in 1.40.84 (local KVM proof; rig proof pending) |
 | [report-51](report-51.md) | Bootstrap skips the takeover on a fresh systemd-networkd install (no NetworkManager looked like "taken over"), then linkpair blames DAD for a missing ha0 | fixed in 1.40.86 (field proof pending) |
 | [report-52](report-52.md) | The installer login is refused at the console: its shell is not in /etc/shells (pam_shells) | fixed in 1.40.87 (field proof pending) |
+| [report-53](report-53.md) | The migrator ignores the legacy filter rule list: pfSense rules are neither read nor reported (`lan_to_wan: deny`) | open |
