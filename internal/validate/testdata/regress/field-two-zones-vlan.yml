@@ -1,0 +1,16 @@
+# Two zones on one NIC (field shape before the kubernetes zone was removed): the second a VLAN under links:.
+schema_version: 2
+hostname: fw0
+links:
+  - {name: lan0, kind: ethernet, match: {mac: "02:00:00:00:00:02"}}
+  - {name: kubernetes, kind: vlan, parent: lan0, id: 10}
+wan: {match: {mac: "02:00:00:00:00:01"}, name: wan0, address: dhcp}
+lan:
+  - link: lan0
+    address: 10.20.0.2/24
+    dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.200}
+  - link: kubernetes
+    address: 10.11.1.2/24
+    dhcp: {enabled: false}
+firewall:
+  lan_to_wan: allow

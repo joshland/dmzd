@@ -264,6 +264,9 @@ func runValidate(c *Ctx, a *Args) int {
 		for _, e := range errs {
 			fmt.Fprintf(c.Stderr, "  - %s\n", e)
 		}
+		for _, h := range validate.Hints(errs) { // R-VAL-452
+			fmt.Fprintf(c.Stderr, "hint: %s\n", h)
+		}
 		return 1
 	}
 	if pf := a.Str("peer"); pf != "" { // Q-HA-11: a pair whose shared zone keys differ is refused

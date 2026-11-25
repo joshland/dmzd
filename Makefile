@@ -1,4 +1,4 @@
-.PHONY: build test check hook webbs-wasm golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
+.PHONY: build test check validate hook webbs-wasm golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
@@ -29,6 +29,11 @@ check:
 	@if command -v zig >/dev/null 2>&1 && zig version | grep -q '^0\.17\.'; then $(MAKE) --no-print-directory hook && (cd hook/kea-leaselink && zig build test); else echo "check: Zig 0.17.x not installed, the Zig hook tests and its differential test are skipped"; fi
 	python3 -m pytest -q tests
 	go test -race ./...
+
+# The fast path for configuration changes (owner, 2026-11-24): the validator, its regression corpus (internal/validate/testdata/regress), the owner's
+# error goldens (reference/golden_errors), the rendered goldens and the migrators. Seconds, not minutes; `make check` runs all of it too.
+validate:
+	go test ./internal/validate/ ./internal/config/ ./internal/golden/ ./internal/migrate/... ./internal/ctl/migrate/... ./internal/ctl/ha/
 
 vuln:
 	go tool govulncheck ./...

@@ -1,0 +1,53 @@
+# A migrated OPNsense box (field shape, 2026-11-24): the LAN NIC under links:, a DHCP WAN, an HE tunnel, the LAN's IPv6, a network behind a
+# BGP router declared with remote_networks at the zone level and a port forward to a host in it.
+schema_version: 2
+hostname: fw0
+links:
+  - name: lan0
+    kind: ethernet
+    match:
+      mac: 02:00:00:00:00:02
+wan:
+  match:
+    mac: 02:00:00:00:00:01
+  name: wan0
+  mode: gateway
+  address: dhcp
+  dns: [9.9.9.9]
+  ipv6:
+    mode: tunnel
+    tunnel:
+      type: he
+      server_ipv4: 192.0.2.10
+      client_ipv6: 2001:db8:1234:567::2/64
+      server_ipv6: 2001:db8:1234:567::1
+      update:
+        tunnel_id: 123456
+        username: he-user-example
+        password_file: /etc/dmz/he/update.secret
+lan:
+  - link: lan0
+    address: 10.20.0.2/24
+    domain: lab.example
+    remote_networks: [10.12.1.0/24]
+    dhcp:
+      enabled: true
+      range: 10.20.0.100 - 10.20.0.230
+    to_local: [icmp, ssh, dns, dhcp, api]
+    dns:
+      enabled: true
+    ipv6:
+      prefix: 2001:db8:100::/64
+      address: 2001:db8:100::1/64
+      ra: false
+routes:
+  - to: 10.50.0.0/16
+    via: 10.20.0.11
+    name: internal routing
+firewall:
+  lan_to_wan: allow
+  wan_to_local: []
+  lan_to_local: [icmp, ssh, dns]
+  port_forwards:
+    - {proto: tcp, port: 443, to: 10.12.1.148}
+    - {proto: tcp, port: 22, to: 10.50.3.4}

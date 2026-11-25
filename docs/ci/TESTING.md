@@ -17,7 +17,8 @@ shared WAN is refused today, so the HE tunnel is tested in vip-ha only.
 
 | Tier | What | Where | Budget |
 |---|---|---|---|
-| 0 | `make check`: fmt, vet, staticcheck, unit and golden tests with `-race` | any machine, CI | under 2 min |
+| 0a | `make validate`: the validator, its regression corpus `internal/validate/testdata/regress/` (field-shaped files, one `.errors` each; every validator defect found in the field becomes a case), the owner's error goldens, the rendered goldens and the migrators (owner, 2026-11-24: "yaml validators regression tests in the fast path") | any machine | about 10 s |
+| 0 | `make check`: fmt, vet, staticcheck, unit and golden tests with `-race` (tier 0a included) | any machine, CI | under 2 min |
 | 1 | Differential: dmzd vs `tools/pyref.py` on every example and a fuzzed config corpus (render and validate) | CI | under 3 min |
 | 2 | Netns tests: apply a rendered ruleset in a network namespace (needs root or a user namespace), send packets, assert verdicts; HA guard state machine with an injected clock | CI runner with `unshare -Urn` | under 5 min |
 | 3 | Rig smoke: A1 apply, C2 idempotence, V (VLAN on the trunk NICs), one DHCP/DNS/NAT pass | the rig, one DUT | about 15 min |

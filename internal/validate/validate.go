@@ -185,16 +185,25 @@ func (r *run) unknownKey(path string, k any) {
 		r.err(pystr(k), "unknown key")
 		return
 	}
-	r.err(path+"."+pystr(k), "unknown key")
+	r.err(path+"."+pystr(k), unknownText(path, k))
 }
 
 // unknown is _unknown: one error per key not in allowed.
 func (r *run) unknown(path string, d dict, allowed []string) {
 	for _, k := range d.Keys() {
 		if !inKeys(allowed, k) {
-			r.err(path+"."+pystr(k), "unknown key")
+			r.err(path+"."+pystr(k), unknownText(path, k))
 		}
 	}
+}
+
+// unknownText is "unknown key", with where the key belongs when it is a key of the zone written inside one of the zone's sections (R-VAL-451;
+// owner, 2026-11-24: "hopefully the next version will give a clear error about remote_networks in the wrong place").
+func unknownText(path string, k any) string {
+	if i := strings.LastIndex(path, "."); i > 0 && path[:i] == "lan" && inKeys(keySets["lan"], k) {
+		return fmt.Sprintf("unknown key here: %s is a key of the zone, one level up (beside address)", pystr(k))
+	}
+	return "unknown key"
 }
 
 // boolKey is _bool: the value (default applied), with an error when it is not a boolean.

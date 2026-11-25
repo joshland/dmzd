@@ -1,0 +1,12 @@
+# A zone key written inside the zone's dns and ipv6 sections is reported with where it belongs (R-VAL-451); other unknown keys stay plain.
+schema_version: 2
+hostname: fw0
+wan: {match: {mac: "02:00:00:00:00:01"}, name: wan0, address: dhcp}
+lan:
+  match: {mac: "02:00:00:00:00:02"}
+  name: lan0
+  address: 10.20.0.2/24
+  dns: {enabled: true, domain: lab.example}
+  dhcp: {enabled: false, bogus: 1}
+firewall:
+  lan_to_wan: allow

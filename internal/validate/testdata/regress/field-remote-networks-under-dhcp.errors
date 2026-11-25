@@ -1,0 +1,2 @@
+lan[0].dhcp.remote_networks: unknown key here: remote_networks is a key of the zone, one level up (beside address)
+firewall.port_forwards[0].to: 10.12.1.148 is outside the LAN 10.20.0.0/24
