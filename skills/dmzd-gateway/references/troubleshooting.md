@@ -37,6 +37,23 @@ An HA pair: each node, primary first. If `--check` shows more than the release n
 A routed /48 needs a route to every subnet behind the next router (`routes:` in the document, or BGP); a subnet the firewall has no route for sends its
 return traffic out the tunnel.
 
+## IPv6 to or through the LAN is dead for a minute or two after a reboot (a VM box)
+
+The box itself reaches the IPv6 internet (`ping -6 -I <lan v6 address> 2001:4860:4860::8888` works), but a LAN router or host
+gets nothing through, and then it starts working by itself after 1 to 2 minutes. The box has no neighbour entry for the LAN router
+(`ip -6 neigh show dev <lan>`), and the router's entry for the box is `STALE`.
+
+Cause, outside dmzd: the hypervisor's Linux bridge snoops multicast with no querier. Neighbour discovery asks over multicast; the box's
+reboot gives it a new bridge port, its group joins at boot are lost, and the bridge forwards the neighbour solicitations only after the
+next MLD query (about 125 s). On the Proxmox host (read-only):
+
+    cat /sys/class/net/<bridge>/bridge/multicast_snooping    # 1
+    cat /sys/class/net/<bridge>/bridge/multicast_querier     # 0: the cause
+
+The user changes the host (their call): `bridge-mcsnoop 0` (snooping off) or `bridge-mcquerier 1` (a querier) on the bridge in
+`/etc/network/interfaces`, then `ifreload -a`. To prove it on a reboot: `sudo tcpdump -ni <lan> 'icmp6 and (ip6[40]=135 or ip6[40]=136
+or ip6[40]=130 or ip6[40]=143)'` shows the solicitations arriving only after a query.
+
 ## The WAN lost its address
 
 `ip -4 addr` shows no address on the WAN device (for a shared-WAN pair the device is `wan0`, a macvlan on the underlay, and it simply has no
