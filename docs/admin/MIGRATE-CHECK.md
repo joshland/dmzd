@@ -41,7 +41,8 @@ writes both kinds of file: `gateway.yml` replaces the box, `gateway-parallel.yml
 | `dhcp` *zone*: DHCP on | `dhcp.enabled: false` in that zone until the cutover; the range and reservations stay in the file |
 | `wan ipv6.tunnel`: the HE tunnel on | `wan.ipv6.tunnel.enabled: false` until the cutover: the tunnel update would move the tunnel to this node's WAN address |
 
-Each BGP neighbour of the old box is a REVIEW row: the peer must also accept this node's address before the session comes up.
+Each BGP neighbour of the old box says the peer must also accept this node's address; a session that is not up yet is a REVIEW row, not
+NOT LIVE (after the cutover it is NOT LIVE again).
 
 Beside the box, the differences that the parallel defaults explain are OK rows with the reason: an own zone or WAN address, DHCP off in a
 zone, a CARP address of the export left out of `ha.vip`, a SNAT rule on the node's own WAN address. The reservations of a zone with DHCP off are not looked for in Kea.
@@ -84,7 +85,7 @@ stay OK (they say so); run it on the active node to check them.
 | DHCP pools and reservations | the rendered Kea configuration, `/etc/kea/kea-dhcp4.conf` |
 | DNS overrides | an A/AAAA query to the node's resolver, `127.0.0.1:53` |
 | BGP neighbours | `birdc show protocols all` (`BGP state: Established`) |
-| services | `systemctl is-active`: dmzd, nftables, and kea-dhcp4, dnsdist, knot-resolver, bird, keepalived when gateway.yml uses them |
+| services | `systemctl is-active`: dmzd, nftables, and kea-dhcp4, dnsdist, knot-resolver, bird, keepalived when gateway.yml uses them. `nftables.service` is inactive by design (dmzd enables it for the boot and loads the ruleset itself): OK while `table inet dmz` is loaded |
 
 ## Limits
 

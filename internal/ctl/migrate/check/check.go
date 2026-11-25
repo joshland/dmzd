@@ -58,10 +58,22 @@ func Build(sensePath, cfgPath string, live Live) (*Report, error) {
 	rows, probes := compare(exp, dep).rows()
 	if live != nil {
 		liveRows(rows, probes, live)
+	}
+	if len(rep.Beside) > 0 {
+		besideBGP(rows)
+	}
+	if live != nil {
 		for _, s := range services(dep) {
 			st := live.Active(s[0])
 			r := Row{V: OK, Area: "service", Key: s[0], YML: s[1], Live: st}
-			if st != "active" {
+			if s[0] == "nftables.service" && st == "inactive" {
+				// the apply enables nftables.service for the boot and loads the ruleset itself, never starting the unit
+				if rs, err := live.Ruleset(); err == nil && strings.Contains(rs, "table inet dmz") {
+					r.Live = "inactive by design (enabled for the boot; dmzd loaded table inet dmz)"
+				} else {
+					r.Live, r.V = "inactive, and table inet dmz is not loaded", NotLive
+				}
+			} else if st != "active" {
 				r.V = NotLive
 			}
 			rep.add(r)
@@ -105,6 +117,23 @@ func liveRows(rows []Row, probes []probe, live Live) {
 				rows[i].V = OK
 				rows[i].Live = "not held: this node is the standby (run `dmzctl migrate check` on the active node for the VIPs)"
 			}
+		}
+	}
+}
+
+// besideBGP: beside the box in service, a BGP neighbour of the box comes up only when the peer also accepts this node's address (Q-MIG-5
+// decision 3, "BGP neighbours kept, flagged"): a session that is not established is a REVIEW row, not NOT LIVE, and a matching one says so.
+func besideBGP(rows []Row) {
+	for i := range rows {
+		r := &rows[i]
+		if r.Area != "bgp" || !strings.HasPrefix(r.Key, "neighbor ") {
+			continue
+		}
+		switch r.V {
+		case NotLive:
+			r.V, r.Why = Review, "beside the box in service: the session comes up when the peer also accepts this node's address"
+		case OK:
+			r.Why = "beside the box in service: the peer must also accept this node's address"
 		}
 	}
 }

@@ -379,7 +379,7 @@ func TestCheck_RMIG17_Posture(t *testing.T) {
 			edits: []string{"address: 10.20.0.1/24", "address: 10.20.0.5/24", "      type: he\n", "      type: he\n      enabled: false\n"}},
 		{name: "BGP neighbours kept beside the box are flagged", fixture: "bgp.xml", beside: true,
 			edits: []string{"address: 10.20.0.1/24", "address: 10.20.0.5/24", "address: 203.0.113.2/29", "address: 203.0.113.4/29"}, noConflict: true,
-			rows: []want{{"bgp", "neighbor 10.20.0.10", Review, "accept this node's address"}}},
+			rows: []want{{"bgp", "neighbor 10.20.0.10", OK, "accept this node's address"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := edited(t, tc.fixture, nil, tc.edits...)
@@ -453,5 +453,45 @@ func TestCheck_RMIG16_ParallelFileIsClean(t *testing.T) {
 				t.Errorf("findings:\n%s\nwant:\n%s", bad, tc.want)
 			}
 		})
+	}
+}
+
+// R-MIG-17: nftables.service is inactive by design on a dmzd node (the apply enables it for the boot and loads the ruleset itself): OK when
+// table inet dmz is loaded, NOT LIVE when it is not.
+func TestLive_RMIG17_NftablesInactiveByDesign(t *testing.T) {
+	for _, tc := range []struct {
+		name, nft string
+		want      Verdict
+	}{
+		{"ruleset loaded", "table inet dmz {\n", OK},
+		{"no ruleset", "", NotLive},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := goodPair()
+			f.nft = tc.nft + f.nft
+			f.units["nftables.service"] = "inactive"
+			rep := edited(t, "pair.xml", f)
+			if r, _ := find(rep, "service", "nftables.service"); r.V != tc.want {
+				t.Errorf("%+v, want %s", r, verdictShort[tc.want])
+			}
+		})
+	}
+}
+
+// R-MIG-17, Q-MIG-5 decision 3: beside the box, a BGP session that is not up waits for the peer: a REVIEW row, not NOT LIVE.
+func TestLive_RMIG17_BesideBGPWaitsForThePeer(t *testing.T) {
+	f := goodPair()
+	f.bird = map[string]string{"10.20.0.10": "Active", "10.20.0.11": "Established"}
+	rep := edited(t, "bgp.xml", f, "address: 10.20.0.1/24", "address: 10.20.0.5/24", "address: 203.0.113.2/29", "address: 203.0.113.4/29")
+	if r, _ := find(rep, "bgp", "neighbor 10.20.0.10"); r.V != Review || !strings.Contains(r.Why, "peer also accepts") {
+		t.Errorf("down: %+v", r)
+	}
+	if r, _ := find(rep, "bgp", "neighbor 10.20.0.11"); r.V != OK {
+		t.Errorf("up: %+v", r)
+	}
+	// a cutover keeps NOT LIVE for a session that is down
+	rep = edited(t, "bgp.xml", f)
+	if r, _ := find(rep, "bgp", "neighbor 10.20.0.10"); r.V != NotLive {
+		t.Errorf("cutover, down: %+v", r)
 	}
 }
