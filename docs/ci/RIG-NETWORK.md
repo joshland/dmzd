@@ -38,7 +38,7 @@ Owner, 2026-11-17: the CI hosts were renamed because of the growing quantity. Th
 | rig-sa-cli | sa-cli | dmz-sa-cli | 10.77.9.162 | rig SA client |
 | rig-sa-isp | sa-isp | dmz-sa-isp | 10.77.9.163 | rig SA fake ISP and coordinator |
 | rig1b-hosta / rig1b-hostb | hosta-2 / hostb-2 | dmz-testhosta-2 / dmz-testhostb-2 | 10.77.5.180 / .181 | rig 1b (second HA pair) |
-| rig1b-cli, rig1b-isp | cli1-2, cliw-2 | (not created) | 10.77.5.183, .185 reserved | rig 1b client and coordinator |
+| rig1b-cli, rig1b-isp | cli1-2, cliw-2 | | 10.77.5.183, .185 | rig 1b client and coordinator (exist, 2026-11-25) |
 
 **Runner labels (owner, 2026-11-17): every label now equals the host name** (`rig1-hosta`, `rig2-isp`, `rig-sa-a` ...). The suites keep the logical names (hosta, cli1, cliw, clic ...) in their stories, profiles, `rig.json` and test ids; `tests/rig/rignames.py` converts, `rigprofile.label()` gives the `runs-on` of the generated workflows, and the hand-written workflows list `{node: <logical>, label: <runner label>}` pairs. Loki: `host` is the new name, the new label `node` is the logical name (an old query `{host="hosta"}` is now `{node="hosta"}`).
 
@@ -78,16 +78,25 @@ fallback). The DHCP range is `10.77.5.50-150`; every rig node is static outside 
 
 Owner, 2026-11-17: "the new nodes for rig1 will be dmz-testhosta-2 and dmz-testhostb-2 - it should follow the other conventions we have used." A copy of rig 1's pair, at **+20** on the last octet of the client net, so the block `.180-.190` mirrors `.160-.170`. Checked free on 2026-11-17 (no answer from this machine, which is on the same L2). The management address is `ens18`.
 
-| Node | Hostname | Runner label | `ens18` (management, WAN of the DUT) | `ens19` (LAN, `isonet3`) | `ens20` (HA link, `isomesh2`) |
-|---|---|---|---|---|---|
-| hosta-2 | `dmz-testhosta-2.ashbyte.com` | `hosta-2` | **`10.77.5.180/24`** | `192.168.18.11/24` | `10.254.0.5/30` |
-| hostb-2 | `dmz-testhostb-2.ashbyte.com` | `hostb-2` | **`10.77.5.181/24`** | `192.168.18.12/24` | `10.254.0.6/30` |
+| Node | Hostname | Runner label | `ens18` (management, WAN of the DUT) | `ens19` | `ens20` | `ens21` |
+|---|---|---|---|---|---|---|
+| hosta-2 | `dmz-testhosta-2.ashbyte.com` | `hosta-2` | **`10.77.5.180/24`** | isonet1 | isomesh (HA link) | isonet3 |
+| hostb-2 | `dmz-testhostb-2.ashbyte.com` | `hostb-2` | **`10.77.5.181/24`** | isonet1 | isomesh (HA link) | isonet3 |
+| rig1b-cli | | `rig1b-cli` | common network | isonet1 | isonet3 | |
+| rig1b-isp | | `rig1b-isp` | common network | | | |
 
-Reserved in the same block, not assigned to a machine yet: `.183` cli1-2 (a LAN client on `isonet3`, `192.168.18.21/24`), `.185` cliw-2 (a coordinator, if the second pair gets its own), `.186-.189` spares (WAN aliases), **`.190` the pair's WAN VIP**. Gateway `10.77.5.1`, DNS as above. `ens18` is on `vmbr1` tag 775 like every node; `isonet3` and `isomesh2` are **new plain bridges**, separate from isonet1 and isomesh, so the second pair's LAN VIP `192.168.18.1` and its HA link cannot collide with the first pair's. Nothing in the repository uses `192.168.18.0/24` or `10.254.0.4/30`. The DNS names for the two hostnames are not created by this document.
+NICs as the owner gave them on 2026-11-25. **Every isonet and isomesh bridge is local to its Proxmox host, and rig 1, rig 1b and rig SA run on separate hosts**, so rig 1b's isonet1 and isomesh are not rig 1's: a rig 1b pair on its isonet1 cannot reach rig 1's LAN or HA link. Only `ens18`, the common network, is shared. The flows use `ens19` (isonet1) as the LAN and `ens20` as the HA link; isonet3 is a second LAN segment on the pair and its client. The addresses below were planned on 2026-11-17 for an isonet3 LAN and an isomesh2 link; read them as the address plan, not the wiring.
+
+| Node | LAN address (plan) | HA link address (plan) |
+|---|---|---|
+| hosta-2 | `192.168.18.11/24` | `10.254.0.5/30` |
+| hostb-2 | `192.168.18.12/24` | `10.254.0.6/30` |
+
+In the same block: `.183` cli1-2 (rig1b-cli), `.185` cliw-2 (rig1b-isp), `.186-.189` spares (WAN aliases), **`.190` the pair's WAN VIP**. Gateway `10.77.5.1`, DNS as above. `ens18` is on `vmbr1` tag 775 like every node; The pair's segments are on its own Proxmox host (above), so its LAN VIP and HA link cannot collide with rig 1's whatever addresses they use. Nothing in the repository uses `192.168.18.0/24` or `10.254.0.4/30`. The DNS names for the two hostnames are not created by this document.
 
 **Self-healing (rig-netheal, 2026-11-25).** Every DUT node (rig 1 and 2 through `suitelib.DUT.prepare`, rig 1b through the first step of each `rig-1b-*` workflow, or by hand as root: `python3 tests/rig/netheal.py install`) runs `rig-netheal.timer` every 2 minutes. It puts back `default via 10.77.5.1` when the node has had no IPv4 default route for 10 minutes, never while `rig-deadman.timer` or `dmz-takeover-rollback.timer` is armed or a suite, flow or playbook runs, and never when another default route exists; it also flushes neighbours when CI is unreachable and restarts an idle runner that cannot poll. Every action is in `/var/lib/dmz-rig/netheal.log` (shipped to Loki); a `RESTORED` line means a node lost its route outside a test. Rig 1b lost its default route this way repeatedly (last 2026-11-24, both nodes) and needed the console each time.
 
-**Rig 1b's LAN NICs (2026-11-25).** `ens19` of hosta-2 and hostb-2 took DHCP leases from rig 1's LAN (192.168.17.1 and .2, rig 1 test configurations), so it was not on `isonet3` as the table says, and it ran a DHCP client. Until both are fixed (the Proxmox bridge, and no DHCP on `ens19`), a rig 1b takeover puts a second pair on rig 1's LAN.
+**DHCP on rig 1b's `ens19` (2026-11-25).** Both nodes ran a DHCP client on `ens19` and took leases there from 192.168.17.1 and .2 and from 10.50.17.2 (rig-1-style test addresses) on 2026-11-24 and 25, so something on rig 1b's own isonet1 served DHCP while no rig 1b job ran. Not yet explained. A DUT's LAN NIC should run no DHCP client: a lease's default route on `ens19` hides a lost `ens18` route until the lease ends.
 
 ## Network certification (2026-11-17, run 537)
 
