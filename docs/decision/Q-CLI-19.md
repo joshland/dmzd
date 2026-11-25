@@ -1,7 +1,7 @@
 ---
 id: Q-CLI-19
 title: "The CLI for ordinary admins: task verbs, a smaller help, one confirm and one rollback"
-status: open
+status: needs-discussion
 raised: 2026-11-25
 decided:
 decider: owner
@@ -47,7 +47,9 @@ A, with B's three fixes (near-match suggestions, root hints, short help) built f
 
 ## Decision
 
-Not decided.
+Not decided. Owner (2026-11-25), verbatim: "Q-CLI-19: write me a docuemnt to review of the current commands and proprosed simplification to review, I want more detail.  Scenarios would be nice as well"
+
+The review document is `docs/dev/CLI-REVIEW.md` (the inventory of every command and flag, the proposed shape with a full old-to-new mapping, ten scenarios today and proposed, open points). The decision waits for the owner's review of it.
 
 ## Actions
 

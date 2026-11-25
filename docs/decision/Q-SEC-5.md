@@ -1,9 +1,9 @@
 ---
 id: Q-SEC-5
 title: "Let's Encrypt (ACME): which services get a certificate, which challenge, renewal, the HA pair, and the clients that pin dmzd's certificate"
-status: open
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: []
 spec: [docs/spec/api.md (R-API-14), docs/spec/webbs.md, docs/spec/security.md (R-SEC-41), docs/dev/DEPS.md]
@@ -36,8 +36,11 @@ A, with D's reload as its first step (a certificate file that changes is picked 
 
 ## Decision
 
-Not decided.
+Owner (2026-11-25), verbatim: "Q-SEC-5: this is harder, ideally the http auth is best with a firewall, but I want to support Route53 auth.  There are about 1,000 options, we can build them as users require them.  For NEXT we use http auth, and NEXT-NEXT includes expanding into DNS based."
+
+What it means: **NEXT builds option B, HTTP-01**: the firewall itself answers the challenge (dmzd opens tcp 80 on the WAN to the box only while a challenge is pending, and serves the token itself). **NEXT-NEXT adds DNS-01**, Route53 first (sharing the Q-DNS-11 provider clients), then other providers as users ask for them. The services, renewal, the per-node certificate on a pair and the pinning clients' second mode stay as described under option A; on a pair HTTP-01 works only on the node that holds the WAN address, which the spec must settle (each node its own name and address, or the active node only).
 
 ## Actions
 
-- [ ] Reload of a changed certificate (API, webbs) with a test; the ACME client (DNS-01) with a stub-ACME test; the chain-trust mode in `dmzctl --host`, the Terraform provider and `dmz-mcp`; DEPS.md row; `migrate check` maps AcmeClient's DNS-01 entries.
+- [ ] NEXT: spec for HTTP-01 (the temporary WAN opening, the responder, renewal, reload of the API and webbs without a restart, the pair), the client's dependency in DEPS.md, tests against a local ACME test server (pebble) where it can run, the pinning clients' public-chain mode.
+- [ ] NEXT-NEXT: DNS-01 with Route53, then other providers on request.

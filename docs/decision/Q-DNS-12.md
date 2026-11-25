@@ -1,9 +1,9 @@
 ---
 id: Q-DNS-12
 title: "A box with dns off, a DHCP WAN and no wan.dns: take the resolvers from the lease?"
-status: open
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: []
 spec: [docs/spec/network.md (the WAN .network), docs/spec/apply.md (R-APPLY-40)]
@@ -29,7 +29,9 @@ A. It is what an admin expects from a DHCP WAN, it is limited to the one case th
 
 ## Decision
 
-Not decided.
+Owner (2026-11-25), verbatim: "Q-DNS-12: Option 1"
+
+What it means: the first option, A: `UseDNS=yes` on the WAN's DHCPv4 (and RA) only when dns is off and `wan.dns` is empty; every other case unchanged. No golden changes (every DHCP-WAN example sets `wan.dns`), so it is proved by a renderer test, and by a new example if the owner adds one.
 
 ## Actions
 

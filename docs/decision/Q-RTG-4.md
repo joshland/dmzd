@@ -1,9 +1,9 @@
 ---
 id: Q-RTG-4
 title: "Routes BIRD learns: associate them with zones automatically, bounded by remote_networks allow and deny"
-status: open
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: []
 spec: [docs/spec/config.md (R-CFG-53), docs/spec/validation.md (R-VAL-443), docs/spec/firewall.md (R-NAT-7), docs/spec/routing.md]
@@ -42,7 +42,11 @@ A, as agreed. It keeps the owner-written bound as the security edge and makes th
 
 ## Decision
 
-Not decided (the shape was agreed in discussion on 2026-11-22; this record is its formal decision).
+Owner (2026-11-25), verbatim: "Q-RTG-4: As long as it's trivial for the admin to discover what's blocked and why, the SNAT should definitely be scoped to known networks"
+
+What it means: option A, with two conditions that become requirements:
+1. **What is blocked, and why, is trivial to find.** One command (and the matching `dmz-mcp` tool) lists, per zone, every learned or configured prefix with its state (trusted, routed without privileges, denied) and the rule that decided it (in allow, outside allow, in deny, implicitly denied as the box's own network or another zone's); the doctor finding for an untrusted prefix names the edit that would trust it. validate and the plan print the same.
+2. **SNAT (masquerade) only for known networks**: only prefixes in the effective trusted set get source NAT; a learned prefix outside allow is routed but never masqueraded.
 
 ## Actions
 

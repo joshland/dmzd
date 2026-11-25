@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-20
 title: "dmzd.service off after a bring-up: host confirm enables it, doctor warns"
-status: open
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md (R-CLI-72), docs/spec/doctor.md]
@@ -29,7 +29,9 @@ A. The rollback window is the safety net the whole change path is built on (R-CL
 
 ## Decision
 
-Not decided.
+Owner (2026-11-25), verbatim: "Q-CLI-20: option a"
+
+What it means: A, both: `host confirm`, and every other confirm that ends a bring-up, enables and starts `dmzd.service` (as R-CLI-72 does); `doctor` and `apply` warn when the daemon is off on a managed box.
 
 ## Actions
 

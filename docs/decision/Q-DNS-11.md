@@ -1,9 +1,9 @@
 ---
 id: Q-DNS-11
 title: "Dynamic DNS: which providers, which records, how a WAN change is detected, where the secret lives"
-status: open
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: [the first field unit's DynDNS entries (BY HAND today)]
 spec: [docs/spec/dns.md, docs/spec/ipv6.md (R-HE-5, R-HE-6), docs/spec/security.md (R-SEC-41), docs/spec/migrate.md]
@@ -39,8 +39,11 @@ A. The field unit needs more than one kind, and RFC 2136 and Cloudflare are the 
 
 ## Decision
 
-Not decided.
+Owner (2026-11-25), verbatim: "q-dns-11: overall that is correct. Primary drivers are cloudflare and Route53.  a single consistent approach is best."
+
+What it means: option A's shape, one `ddns:` list with one consistent entry form, change detection, HA rule (only the active node updates) and secret handling for every provider. The providers built first are **Cloudflare and Route53** (the owner's primary drivers); Route53 replaces dyndns2 and RFC 2136 in the first build, which follow when a user needs them, in the same entry form. Route53 is the AWS API (Signature Version 4): hand-written signing on the standard library is the default; an AWS SDK needs a DEPS.md reason. The migrator maps the OPNsense DynDNS entries of the built providers; every other kind is a BY HAND row of `migrate check`.
 
 ## Actions
 
-- [ ] Spec (dns.md, validation, the plan component), the protocols' stub-server tests, the HA rule test, the migrator mapping and its `migrate check` rows.
+- [ ] Spec (dns.md: the `ddns:` list, validation, the plan component), the Cloudflare and Route53 clients against stub servers (request signing tested against AWS's published SigV4 examples), the HA rule test, the migrator mapping and its `migrate check` rows.
+- [ ] Later, on request: dyndns2, RFC 2136, other providers, in the same entry form.
