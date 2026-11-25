@@ -1,9 +1,9 @@
 ---
 id: Q-CLI-19
 title: "The CLI for ordinary admins: task verbs, a smaller help, one confirm and one rollback"
-status: needs-discussion
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md]
@@ -47,9 +47,11 @@ A, with B's three fixes (near-match suggestions, root hints, short help) built f
 
 ## Decision
 
-Not decided. Owner (2026-11-25), verbatim: "Q-CLI-19: write me a docuemnt to review of the current commands and proprosed simplification to review, I want more detail.  Scenarios would be nice as well"
+Owner (2026-11-25), verbatim: "Q-CLI-19: write me a docuemnt to review of the current commands and proprosed simplification to review, I want more detail.  Scenarios would be nice as well"
 
-The review document is [docs/dev/CLI-REVIEW.md](../dev/CLI-REVIEW.md) (the inventory of every command and flag, the proposed shape with a full old-to-new mapping, ten scenarios today and proposed, open points). The decision waits for the owner's review of it.
+The review document is [docs/dev/CLI-REVIEW.md](../dev/CLI-REVIEW.md). After it, owner (2026-11-25), verbatim: "q-cli-19: your plan is good."
+
+What it means: option A in the shape of CLI-REVIEW.md, with its 13 open points settled as recommended there: the verbs `setup`, `status`, `change`, `undo`, `doctor`, `migrate`, `ha`, `help` (plus `secret` and `vpn`); `change` asks "keep this change?" on a terminal; object edits under `change`; `advanced` is a help section, not a prefix; webbs stays a binary started by `dmzctl setup`; `dmz-setup` folds into `dmzctl setup`; old names are hidden aliases through 1.41, removed in 1.42; nothing is MCP-only; the operations journal on by default; rig-only flags out of the help; the root rule (stop with "run with sudo", `status` shows a partial view and says what it could not see); the build order of CLI-REVIEW.md section 5 (typo suggestions, the root rule and the short help first); `vpn` reviewed separately later.
 
 ## Actions
 
