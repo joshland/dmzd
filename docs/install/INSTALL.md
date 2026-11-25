@@ -166,7 +166,7 @@ Until you confirm, the rollback (the timer, a failed step, `dmzctl host rollback
     systemctl enable --now dmzd          # /run/dmz/dmzd.sock, root only; starts only when /etc/dmz/gateway.yml exists
     dmzd token create admin apply        # for the WebUI and Terraform on a network listener (docs/admin/OBSERVABILITY.md for metrics)
 
-The WebUI is at `/ui/` on the listener (`dmzd serve --listen IP:PORT`, never a wildcard address). Prometheus, Alertmanager and Grafana files are in `/usr/share/dmzd/observability/`.
+The WebUI is at `/ui/` on the listener: `api: {listen: <LAN address>:8443}` in gateway.yml (schema 2), then apply (R-API-14). Prometheus, Alertmanager and Grafana files are in `/usr/share/dmzd/observability/`.
 
 ## Shell completion
 

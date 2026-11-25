@@ -844,6 +844,13 @@ func buildFirewall(m *model.Model) string {
 			c = "lan " + l.Zone
 		}
 		svc(fmt.Sprintf(`iifname "%s"`, l.Name), services, c, false)
+		if a := m.API; a != nil && a.Iface == l.Name { // R-API-14: api.listen admits its own port on the LAN that carries the address, nowhere else
+			fam := "ip"
+			if a.Addr.Is6() {
+				fam = "ip6"
+			}
+			inp.add(fmt.Sprintf(`iifname "%s" %s daddr %s tcp dport %d accept`, l.Name, fam, a.Addr, a.Port), c+" dmzd api listener (api.listen)")
+		}
 		if m.ServesTime(l) { // R-TIME-6: NTP is accepted from a served zone only, never from the WAN side
 			inp.add(fmt.Sprintf(`iifname "%s" udp dport 123 accept`, l.Name), c+" ntp server")
 		} else if shared != nil && m.Time != nil && l == m.Lan0() && shared.PeerLan.IsValid() { // R-TIME-12: the standby follows the active node over the LAN

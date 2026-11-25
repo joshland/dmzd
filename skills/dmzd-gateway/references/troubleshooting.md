@@ -12,6 +12,7 @@ Start broad: `dmz_test` (MCP) or `sudo dmzctl test` runs the self-test; the fail
 | `ha.state` | *HA pair* |
 | `dhcp.kea`, `dhcp.socket` | Kea (`systemctl status kea-dhcp4`); on a pair also *HA pair* (Kea's peer is reached over the overlay) |
 | `time.sync` | chrony has no reachable source: often the WAN or the overlay, not chrony |
+| `api.lan` | nothing listens on the API port: from 1.40.102 the user sets `api: {listen: <LAN address>:8443}` in gateway.yml (schema 2) and applies; an older box needs `dmzd serve --listen` in a `systemctl edit dmzd` override |
 
 ## After a package upgrade
 

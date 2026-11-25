@@ -637,13 +637,21 @@ func checkDaemon(e *Env, _ *model.Model, _ *shared) Result {
 
 // R-CLI-46 api.lan: only a TCP connect, no request, no token.
 func checkAPILan(e *Env, m *model.Model, _ *shared) Result {
+	if m.API != nil { // R-API-14: api.listen names the address; dmzd binds it by itself, so a failure is dmzd's or the address's (not up yet)
+		conn, err := e.Dial("tcp", m.API.Listen, 3*time.Second)
+		if err != nil {
+			return fail("nothing accepts a connection on %s (api.listen): journalctl -u dmzd says why", m.API.Listen)
+		}
+		_ = conn.Close()
+		return pass("%s accepts a connection (api.listen)", m.API.Listen)
+	}
 	if !contains(m.Firewall.LanToLocal, "api") || len(m.Lans) == 0 || m.Lans[0].Addr == nil {
 		return skip("the api service is not allowed from the LAN (firewall.lan_to_local)")
 	}
 	addr := net.JoinHostPort(m.Lans[0].Addr.Addr.String(), "8443")
 	conn, err := e.Dial("tcp", addr, 3*time.Second)
 	if err != nil {
-		return fail("nothing accepts a connection on %s (dmzd serve --listen %s)", addr, addr)
+		return fail("nothing accepts a connection on %s: set api.listen: %s in gateway.yml (schema 2; R-API-14), then apply", addr, addr)
 	}
 	_ = conn.Close()
 	return pass("%s accepts a connection", addr)

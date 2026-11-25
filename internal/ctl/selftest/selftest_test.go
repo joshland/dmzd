@@ -262,7 +262,21 @@ func TestAPILan_RCLI46(t *testing.T) {
 		t.Errorf("listening: %+v", r)
 	}
 	x.tcpOK = false
-	if r := one(t, x, "api.lan"); r.Outcome != Fail {
+	if r := one(t, x, "api.lan"); r.Outcome != Fail || !strings.Contains(r.Text, "set api.listen: 10.10.0.1:8443") {
+		t.Errorf("refused: %+v", r)
+	}
+}
+
+// TestAPILan_RAPI14_FollowsApiListen: with api.listen the check dials that address and port, whatever lan_to_local says.
+func TestAPILan_RAPI14_FollowsApiListen(t *testing.T) {
+	x := newBox(t, standalone())
+	b, _ := os.ReadFile(x.cfg)
+	write(t, x.cfg, "schema_version: 2\n"+string(b)+"api: {listen: '10.10.0.1:9443'}\n")
+	if r := one(t, x, "api.lan"); r.Outcome != Pass || !strings.Contains(r.Text, "10.10.0.1:9443 accepts a connection (api.listen)") {
+		t.Errorf("listening: %+v", r)
+	}
+	x.tcpOK = false
+	if r := one(t, x, "api.lan"); r.Outcome != Fail || !strings.Contains(r.Text, "10.10.0.1:9443 (api.listen)") {
 		t.Errorf("refused: %+v", r)
 	}
 }

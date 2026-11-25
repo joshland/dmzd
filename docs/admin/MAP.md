@@ -109,7 +109,7 @@ A dmzd box is the daemon plus the services it renders and supervises. `dmzd` its
 | Port | Who | Purpose | Reachable from |
 |---|---|---|---|
 | unix `/run/dmz/dmzd.sock` (0600) | `dmzd serve` | the local API for `dmzctl`, `dmz-mcp`, the web UI; also the emergency routes | root on the box (also inside the ssh channel of `--host`) |
-| tcp **8443** (TLS, bearer tokens) | `dmzd serve --listen ADDR` | the network API (Terraform, a pipeline) | only when listed: service `api` in `lan_to_local`; never the WAN, never a wildcard |
+| tcp **8443** (TLS, bearer tokens) | `api.listen` in gateway.yml (R-API-14), or `dmzd serve --listen ADDR` | the network API (Prometheus, the WebUI, Terraform) | `api.listen` admits its own port on its LAN; otherwise service `api` in `lan_to_local`; never the WAN, never a wildcard |
 | tcp **8443** (temporary) | `dmzctl emergency listen-on` | the emergency listener | only the `--from` network, until it expires |
 | tcp **22** | sshd | administration, `dmzctl --host`, the `probe` forced command | per zone (`ssh` in `wan_to_local` / `lan_to_local`; WAN is rate-limited); `installer` is denied on ssh |
 | udp **67** / **68** | Kea / the WAN client | DHCP server on the LAN zones; DHCP client on a DHCP WAN | LAN zones / WAN |

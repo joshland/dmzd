@@ -38,20 +38,21 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 
 Prometheus pulls; dmzd does not push (no remote_write, no Pushgateway). Per node:
 
-1. **Open the network listener** on a LAN or management address (a WAN address and a wildcard are refused, R-API-8). The packaged unit runs
-   `dmzd serve` on the unix socket only, so add the address with an override:
+1. **Open the network listener** on a LAN address of the box (schema 2; a WAN address, a VIP and a wildcard are refused, R-API-8, R-API-14):
 
-       sudo systemctl edit dmzd
-       #   [Service]
-       #   ExecStart=
-       #   ExecStart=/usr/bin/dmzd serve --listen 192.168.1.1:8443
+       api:
+         listen: 192.168.1.1:8443
 
-2. **Let the LAN reach it:** `api` in `firewall.lan_to_local` (or a zone's `to_local`) opens tcp 8443 on the LAN interfaces only; apply and confirm
-   as usual ([FIELD-OPERATIONS.md](FIELD-OPERATIONS.md) section 0).
+   then `sudo dmzctl apply --check`, `apply`, `confirm` as usual ([FIELD-OPERATIONS.md](FIELD-OPERATIONS.md) section 0). dmzd opens the listener
+   by itself within 5 s (no restart) and the firewall admits the port on that LAN only. A management or overlay address is not a LAN address:
+   for one of those, use an override (`sudo systemctl edit dmzd`, `ExecStart=` then `ExecStart=/usr/bin/dmzd serve --listen ADDR`); `--listen`
+   wins over `api.listen`.
+2. **Other LAN addresses** reach the port only through `api` in `firewall.lan_to_local` (or a zone's `to_local`), which opens tcp 8443 on the LAN
+   interfaces only.
 3. **A read token and the certificate:** `sudo dmzd token create prometheus read > prometheus.token`. The token is the one line on stdout
    (the line after it, `token … created; the secret above is shown once`, goes to stderr and is not part of it). Put that file on the
    Prometheus host as `/etc/prometheus/dmzd.token` (mode 0600, owned by prometheus). `/etc/dmz/api.crt` is made by `dmzd serve` the first time
-   it starts with `--listen` (step 1): no listener, no certificate. Copy it (self-signed) to `/etc/prometheus/dmzd-api.crt`, which pins it; it is
+   the listener opens (step 1): no listener, no certificate. Copy it (self-signed) to `/etc/prometheus/dmzd-api.crt`, which pins it; it is
    issued for the name `dmzd` and the listen address, hence `server_name: dmzd` in the scrape job.
 4. **The scrape job:** `/usr/share/dmzd/observability/prometheus/dmzd.yml` (below); one target per node, so a pair is two targets, each on the
    node's own address (not a VIP, or you see only the master).

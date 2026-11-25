@@ -627,6 +627,7 @@ type Model struct {
 	Routes        []Route      `json:"routes,omitempty"`  // schema v2: static routes (R-RT-1)
 	Routing       *Routing     `json:"routing,omitempty"` // schema v2: internal routing, OSPF and filters (R-RTG-1)
 	Doctor        *DoctorConf  `json:"doctor,omitempty"`  // schema v2: dmzctl doctor settings (Q-NET-4, R-DOC-3)
+	API           *APIConf     `json:"api,omitempty"`     // schema v2: the API's network listener (Q-API-3, R-API-14)
 
 	// Sysctl is the v2 `sysctl` section (Q-CFG-4); nil when absent. The renderer does not read it yet. SysctlWarnings are the silenceable warnings and
 	// SysctlAlerts the findings that do not block the apply (a dangerous key: critical for a core one), for the plan and doctor.

@@ -212,7 +212,11 @@ func cmdServe(args []string, stderr *os.File) int {
 	runDir := filepath.Join(os.Getenv("DMZ_ROOT"), paths.RunDir)
 	emTokens := &api.Tokens{Path: filepath.Join(runDir, "emergency-tokens.json")}
 	emPort := 8443
-	if _, p, err := net.SplitHostPort(*listen); err == nil {
+	emListen := *listen
+	if emListen == "" {
+		emListen = configListen(*cfgPath)
+	}
+	if _, p, err := net.SplitHostPort(emListen); err == nil {
 		if n, err := strconv.Atoi(p); err == nil {
 			emPort = n
 		}
@@ -268,12 +272,64 @@ func cmdServe(args []string, stderr *os.File) int {
 		}()
 		fmt.Fprintf(stderr, "dmzd: API on https://%s (bearer tokens)\n", *listen)
 	}
+	if lnIP == nil { // R-API-14 (Q-API-3): without --listen, the listener follows api.listen of the applied document, checked every 5 s
+		nl := &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: *tokenFile}, Audit: audit, Handler: api.Handler(svc),
+			Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
+		go followAPIListen(ctx, nl, *cfgPath, 5*time.Second)
+	} else if want := configListen(*cfgPath); want != "" && want != *listen {
+		fmt.Fprintf(stderr, "dmzd: --listen %s is given; api.listen %s in the document is not used\n", *listen, want)
+	}
 	fmt.Fprintf(stderr, "dmzd %s: API on %s\n", version.Version, *sock)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// configListen is api.listen of the document at path, "" when it has none; ok is false when the document cannot be read or is invalid.
+func configListenOK(path string) (string, bool) {
+	doc, err := config.Load(path)
+	if err != nil {
+		return "", false
+	}
+	m, err := model.Resolve(doc)
+	if err != nil {
+		return "", false
+	}
+	if m.API == nil {
+		return "", true
+	}
+	return m.API.Listen, true
+}
+
+func configListen(path string) string { s, _ := configListenOK(path); return s }
+
+// followAPIListen keeps nl on api.listen (R-API-14): at start and then every tick, so an apply, a confirm and a rollback move or close the listener without a
+// restart, and an address that is not up yet at boot is bound as soon as it is. A document that cannot be read keeps the listener as it is.
+func followAPIListen(ctx context.Context, nl *api.Listener, path string, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	var seen time.Time
+	var seenSize int64 = -1
+	want, have := "", false
+	for {
+		if fi, err := os.Stat(path); err == nil && (!fi.ModTime().Equal(seen) || fi.Size() != seenSize) { // read the document only when it changed
+			if w, ok := configListenOK(path); ok {
+				want, have = w, true
+				seen, seenSize = fi.ModTime(), fi.Size()
+			}
+		}
+		if have {
+			nl.Reconcile(want) // also retries a bind that failed
+		}
+		select {
+		case <-ctx.Done():
+			nl.Close()
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // pairProtocolFromEnv is the test hook of R-HA-31: DMZ_PAIR_PROTOCOL=N makes this daemon speak pair protocol N instead of its build's, so a rig can

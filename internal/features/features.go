@@ -81,9 +81,9 @@ var table = []feature{
 			return anyLan(m, func(l *model.Lan) bool { return l.Dns.Enabled && (l.Dns.RegisterLeases || l.Dns.QueryLog) }) || m.DnsConf.Dnssec
 		},
 		Suggest: "Turn on DNS for the LAN with lease names (register_leases) or DNSSEC, so clients resolve each other and validated answers come from the gateway."},
-	{ID: "monitoring", Title: "Monitoring and the doctor", Weight: High, Keys: []string{"monitor_detail", "doctor"},
-		Used:    func(m *model.Model) bool { return m.MonitorDetail || m.Doctor != nil },
-		Suggest: "Enable monitor detail and the doctor settings, so `dmzctl doctor` and the alerts tell you about drift without being asked."},
+	{ID: "monitoring", Title: "Monitoring and the doctor", Weight: High, Keys: []string{"monitor_detail", "doctor", "api"},
+		Used:    func(m *model.Model) bool { return m.MonitorDetail || m.Doctor != nil || m.API != nil },
+		Suggest: "Enable monitor detail and the doctor settings, so `dmzctl doctor` and the alerts tell you about drift without being asked; `api.listen` opens the metrics to Prometheus."},
 	{ID: "ha", Title: "High availability (a second node)", Weight: High, Keys: []string{"ha"},
 		Used:    func(m *model.Model) bool { return m.Ha != nil },
 		Suggest: "A second node with a shared VIP takes over when the first fails; the config is the same document with an ha: block."},

@@ -167,6 +167,20 @@ func DoctorSchemaFragment() map[string]any {
 	}
 }
 
+// APISchemaFragment is the JSON Schema of the top-level `api` section (Q-API-3, R-API-14), schema version 2 only.
+func APISchemaFragment() map[string]any {
+	return map[string]any{
+		"type": "object", "additionalProperties": false,
+		"description": "The API's network listener (Q-API-3, R-API-14); schema_version 2 only. Absent: no network listener (the unix socket only), unless `dmzd serve --listen` is given.",
+		"properties": map[string]any{
+			"listen": map[string]any{
+				"type": "string", "minLength": 1,
+				"description": "ADDRESS:PORT the listener binds (TLS, bearer tokens): one of a LAN's own static addresses in this document (its address, a secondary or its IPv6 address), never the WAN or a wildcard. The firewall admits the port on that LAN only. IPv6 in brackets: [fd00::1]:8443.",
+			},
+		},
+	}
+}
+
 // TimeSchemaFragment is the JSON Schema of the top-level `time` section (Q-TIME-1, R-TIME-2), schema version 2 only. There is no `enabled`: the time
 // service cannot be switched off.
 func TimeSchemaFragment() map[string]any {

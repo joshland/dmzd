@@ -29,6 +29,7 @@ func schemaV2() []byte {
 		"properties": map[string]any{
 			"sysctl": SchemaFragment(),
 			"doctor": DoctorSchemaFragment(),
+			"api":    APISchemaFragment(),
 			"wan": map[string]any{"type": "object", "description": "Keys added to the v1 wan section.",
 				"properties": map[string]any{"shaping": shaping.SchemaFragment()}},
 			"time": TimeSchemaFragment(),

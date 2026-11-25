@@ -151,7 +151,7 @@ What the box itself offers on a LAN interface is a list of **service names**. Th
 | `dhcp` | udp 67 (Kea) |
 | `dns` | tcp+udp 53 (dnsdist) |
 | `icmp` | ping and ICMP errors |
-| `api` | tcp 8443, the dmzd API, **LAN interfaces only**, never the WAN (R-API-8); the listener itself needs `dmzd serve --listen ADDR` |
+| `api` | tcp 8443, the dmzd API, **LAN interfaces only**, never the WAN (R-API-8); the listener itself is `api.listen` (below), which also opens its own port |
 
 Where you set them:
 
@@ -181,6 +181,6 @@ such key; the closed list above is the whole mechanism. If that is what you need
 | zones talking to each other | `firewall.zones` rules, or `between_zones: allow` | read the zone matrix |
 | cut a zone off from the internet | `to_wan: deny` on the zone | validate, apply |
 | a static route | `routes:` (schema 2) | `ip route show` |
-| the API from the LAN | `api` in `lan_to_local` (or a zone's `to_local`) and `dmzd serve --listen` | `dmzctl host check --tf-ready` |
+| the API from the LAN | `api: {listen: <LAN address>:8443}` (schema 2, R-API-14): dmzd opens the listener and the firewall admits the port on that LAN | `dmzctl test api.lan` |
 | ssh only from one zone | `to_local` with `ssh` in that zone, `lan_to_local` without | validate (a lock-out warning needs `firewall.allow_lockout: true` to accept) |
 | undo | | `dmzctl rollback` while it waits, `dmzctl restore --last-good` after |
