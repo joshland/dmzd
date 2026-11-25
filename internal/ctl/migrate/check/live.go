@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-package main
+package check
 
 import (
 	"context"
@@ -42,7 +42,8 @@ type node struct {
 	errs      map[string]error
 }
 
-func newNode(dnsServer, keaPath string) *node {
+// NewNode is Live on this machine: the resolver at dnsServer, the rendered Kea configuration at keaPath.
+func NewNode(dnsServer, keaPath string) Live {
 	return &node{dnsServer: dnsServer, keaPath: keaPath, cache: map[string]any{}, errs: map[string]error{}}
 }
 
@@ -258,7 +259,7 @@ func addrProbe(addr string) probe {
 	}
 }
 
-// vipProbe is addrProbe for an HA virtual address; build() forgives its absence on a node that holds no virtual address at all (the standby).
+// vipProbe is addrProbe for an HA virtual address; Build forgives its absence on a node that holds no virtual address at all (the standby).
 func vipProbe(addr string) probe { return addrProbe(addr) }
 
 func wanProbe(name, addr string) probe {

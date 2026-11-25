@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/migrate/check"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
@@ -23,11 +24,13 @@ func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "migrate", Help: "convert another firewall's configuration",
 		Desc: "dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b] [--import-secrets [--force]]\n" +
+			"dmzctl migrate check --sense config.xml [--verbose] [--no-live]\n" +
 			"dmzctl migrate upgrade FILE [--out FILE]\n\n" +
 			"Reads an OPNsense or pfSense backup (System > Configuration > Backups, Diagnostics > Backup & Restore on pfSense) and writes gateway.yml and migration-report.md into DIR (default: the current directory).\n" +
 			"It never touches this host and never copies a secret, unless --import-secrets is given (R-MIG-2, Q-WEB-4): then the HE tunnel update password goes straight into /etc/dmz/he/update.secret (0600, directory 0700, never replaced without --force) and is in no output.\n" +
 			" A MAC address is not in the backup: give each NIC with --mac ix0=aa:bb:cc:dd:ee:ff (and ha0=... for an HA pair);\n" +
 			"a missing one is written as a placeholder that fails validation, so the file cannot be applied by accident. Exit 0 when the file validates, 1 when it needs your edits.\n" +
+			"check compares the export, gateway.yml (-c) and the running node and lists every difference, grouped by what needs action (R-MIG-17).\n" +
 			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-UPG-1).",
 		Subs: []*cli.Spec{{Name: "opnsense", Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
 			Flags: []*cli.Flag{
@@ -45,7 +48,7 @@ func Spec() *cli.Spec {
 				{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "with --import-secrets: replace a secret file that exists (default: leave it and say so)"},
 				{Names: []string{"--node"}, Dest: "node", Kind: cli.String, Choices: []string{"a", "b"}, Help: "HA pair: this export is node a (primary) or b (secondary); default from the CARP advskew"},
 			},
-			Run: runOPNsense}, upgradeSpec()},
+			Run: runOPNsense}, checkSpec(), upgradeSpec()},
 	}
 }
 
@@ -132,6 +135,47 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 	}
 	fmt.Fprintln(c.Stdout, "gateway.yml validates")
 	if secretFail {
+		return 1
+	}
+	return 0
+}
+
+// geteuid is os.Geteuid; the tests replace it.
+var geteuid = os.Geteuid
+
+// checkSpec is `dmzctl migrate check --sense FILE [--verbose] [--no-live]` (R-MIG-17, Q-MIG-5 decision 6): the difference report of a cutover,
+// read-only.
+func checkSpec() *cli.Spec {
+	return &cli.Spec{Name: "check", Help: "compare the *Sense export, gateway.yml and the running node",
+		Desc: "Compares the OPNsense or pfSense export (as `migrate opnsense` would convert it), gateway.yml (`dmzctl -c FILE migrate check`, default /etc/dmz/gateway.yml) and the running node,\n" +
+			"and lists every difference grouped by what needs action: CONFLICT, DIFFERS, MISSING, NOT LIVE, BY HAND, REVIEW, EXTRA, OK.\n" +
+			"A node whose zone addresses are not the export's runs beside the box in service: then the report also lists what would disturb that box\n" +
+			"(an address both hold, DHCP on, the HE tunnel on). Read-only: it writes, restarts and sends nothing. The live check needs root.\n" +
+			"Exit 0 nothing to act on, 1 a row needs action, 2 an input cannot be read.",
+		Flags: []*cli.Flag{
+			{Names: []string{"--sense"}, Dest: "sense", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the OPNsense or pfSense export (config.xml)"},
+			{Names: []string{"--verbose"}, Dest: "verbose", Kind: cli.Bool, Help: "list the rows that match too"},
+			{Names: []string{"--no-live"}, Dest: "no-live", Kind: cli.Bool, Help: "compare the two files only (no root needed)"},
+		},
+		Run: runCheck}
+}
+
+func runCheck(c *cli.Ctx, a *cli.Args) int {
+	var live check.Live
+	if !a.Bool("no-live") {
+		if geteuid() != 0 {
+			fmt.Fprintln(c.Stderr, "dmzctl migrate check: the live check reads the nft ruleset and needs root: run it with sudo, or give --no-live")
+			return 2
+		}
+		live = check.NewNode("127.0.0.1:53", c.RP("/etc/kea/kea-dhcp4.conf"))
+	}
+	rep, err := check.Build(a.Str("sense"), c.ConfigPath(a), live)
+	if err != nil {
+		fmt.Fprintln(c.Stderr, "dmzctl migrate check:", err)
+		return 2
+	}
+	fmt.Fprint(c.Stdout, rep.Text(a.Bool("verbose")))
+	if rep.Failing() {
 		return 1
 	}
 	return 0

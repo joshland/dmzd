@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-package main
+package check
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,7 +12,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
 )
 
-const fixtures = "../../internal/migrate/opnsense/testdata/"
+const fixtures = "../../../migrate/opnsense/testdata/"
 
 // converted is the migrator's gateway.yml for a fixture: the deployed file of a cutover that changed nothing.
 func converted(t *testing.T, fixture string) string {
@@ -43,7 +42,7 @@ func edited(t *testing.T, fixture string, live Live, edits ...string) *Report {
 	if err := os.WriteFile(p, []byte(y), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := build(fixtures+fixture, p, live)
+	rep, err := Build(fixtures+fixture, p, live)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +255,7 @@ func TestLive_Findings(t *testing.T) {
 		}},
 		{"dns", "dns", "nas.lab.example", "resolves 10.20.0.80", NotLive, func(f *fake) { f.dns["nas.lab.example"] = []string{"10.20.0.80"} }},
 		{"one vip of two", "ha", "vip.lan", "not on any interface", NotLive, func(f *fake) { f.addrs["lan0"] = []string{"10.20.0.2/24"} }},
-		{"standby holds none", "ha", "vip.lan", "not held: this node is the standby (run sense-diff on the active node for the VIPs)", OK, func(f *fake) {
+		{"standby holds none", "ha", "vip.lan", "not held: this node is the standby (run `dmzctl migrate check` on the active node for the VIPs)", OK, func(f *fake) {
 			f.addrs["lan0"], f.addrs["wan0"] = []string{"10.20.0.2/24"}, []string{"203.0.113.2/29"}
 		}},
 		{"service", "service", "kea-dhcp4.service", "failed", NotLive, func(f *fake) { f.units["kea-dhcp4.service"] = "failed" }},
@@ -311,7 +310,7 @@ kernel1    Kernel     master4    up     10:00:01
 }
 
 func TestParseKea_TheGoldenConfig(t *testing.T) {
-	b, err := os.ReadFile("../../reference/golden/gateway-dns/etc__kea__kea-dhcp4.conf")
+	b, err := os.ReadFile("../../../../reference/golden/gateway-dns/etc__kea__kea-dhcp4.conf")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,28 +323,93 @@ func TestParseKea_TheGoldenConfig(t *testing.T) {
 	}
 }
 
-func TestCLI_ExitStatus(t *testing.T) {
-	good := filepath.Join(t.TempDir(), "gateway.yml")
-	if err := os.WriteFile(good, []byte(converted(t, "pair.xml")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	bad := filepath.Join(t.TempDir(), "gateway.yml")
-	if err := os.WriteFile(bad, []byte(strings.Replace(converted(t, "pair.xml"), "ip: 10.20.0.50", "ip: 10.20.0.51", 1)), 0o600); err != nil {
-		t.Fatal(err)
+// parallelPair is pair.xml converted and set up beside the box in service the way Q-MIG-5 decision 3 says: own zone and WAN addresses, the
+// export's CARP addresses left out, DHCP off.
+var parallelPair = []string{
+	"address: 10.20.0.2/24", "address: 10.20.0.5/24",
+	"address: 10.30.0.2/24", "address: 10.30.0.5/24",
+	"address: 203.0.113.2/29", "address: 203.0.113.4/29",
+	"    wan: 203.0.113.3/29\n", "",
+	"    lan: 10.20.0.1/24\n", "",
+	"  dhcp:\n    enabled: true\n", "  dhcp:\n    enabled: false\n",
+}
+
+// R-MIG-17, Q-MIG-5 decision 1: the posture comes from the addresses; beside the box in service the report lists what would disturb it.
+func TestCheck_RMIG17_Posture(t *testing.T) {
+	type want struct {
+		area, key string
+		v         Verdict
+		why       string // a substring of the row's reason
 	}
 	for _, tc := range []struct {
-		args []string
-		rc   int
-		out  string
+		name, fixture string
+		edits         []string
+		beside        bool
+		rows          []want
+		noConflict    bool
 	}{
-		{[]string{"--sense", fixtures + "pair.xml", "-c", good, "--no-live"}, 0, "RESULT   no differences (exit 0)"},
-		{[]string{"--sense", fixtures + "pair.xml", "-c", bad, "--no-live"}, 1, "dhcp  reservation aa:bb:cc:00:00:01  sense: 10.20.0.50 printer | yml: 10.20.0.51 printer"},
-		{[]string{"-c", good, "--no-live"}, 2, ""},
-		{[]string{"--sense", fixtures + "missing.xml", "-c", good, "--no-live"}, 2, ""},
+		{name: "the export's addresses: a cutover", fixture: "pair.xml", noConflict: true},
+		{name: "a changed address that keeps the export's VIP in the network: still a cutover, the address differs", fixture: "pair.xml",
+			edits: []string{"address: 10.20.0.2/24", "address: 10.20.0.5/24"}, noConflict: true,
+			rows: []want{{"zone", "lan0 10.20.0.0/24 address", Differs, "lose it at the cutover"}}},
+		{name: "one zone of its own: beside, every shared address and DHCP is a conflict", fixture: "pair.xml", beside: true,
+			edits: []string{"address: 10.30.0.2/24", "address: 10.30.0.5/24"},
+			rows: []want{
+				{"zone", "10.20.0.2", Conflict, "duplicate"}, {"wan", "203.0.113.2", Conflict, "duplicate"},
+				{"ha", "10.20.0.1", Conflict, "duplicate"}, {"ha", "203.0.113.3", Conflict, "duplicate"},
+				{"dhcp", "lan0 10.20.0.0/24", Conflict, "two DHCP servers"},
+				{"zone", "guest-net 10.30.0.0/24 address", OK, "own address"},
+			}},
+		{name: "the Q-MIG-5 parallel defaults: nothing conflicts, the differences say why", fixture: "pair.xml", beside: true, edits: parallelPair, noConflict: true,
+			rows: []want{
+				{"zone", "lan0 10.20.0.0/24 address", OK, "own address"}, {"wan", "address", OK, "own address"},
+				{"ha", "vip.lan", OK, "left out"}, {"ha", "vip.wan", OK, "left out"},
+				{"dhcp", "lan0 10.20.0.0/24 dhcp range", OK, "DHCP off"},
+			}},
+		{name: "the HE tunnel on beside the box", fixture: "he-tunnel.xml", beside: true,
+			edits: []string{"address: 10.20.0.1/24", "address: 10.20.0.5/24"},
+			rows:  []want{{"wan", "ipv6.tunnel", Conflict, "wan.ipv6.tunnel.enabled: false"}}},
+		{name: "the HE tunnel off beside the box", fixture: "he-tunnel.xml", beside: true, noConflict: true,
+			edits: []string{"address: 10.20.0.1/24", "address: 10.20.0.5/24", "      type: he\n", "      type: he\n      enabled: false\n"}},
+		{name: "BGP neighbours kept beside the box are flagged", fixture: "bgp.xml", beside: true,
+			edits: []string{"address: 10.20.0.1/24", "address: 10.20.0.5/24", "address: 203.0.113.2/29", "address: 203.0.113.4/29"}, noConflict: true,
+			rows: []want{{"bgp", "neighbor 10.20.0.10", Review, "accept this node's address"}}},
 	} {
-		var out, errb bytes.Buffer
-		if rc := cli(tc.args, &out, &errb); rc != tc.rc || !strings.Contains(out.String(), tc.out) {
-			t.Errorf("%v: rc %d, want %d; out:\n%s\nerr: %s", tc.args, rc, tc.rc, out.String(), errb.String())
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			rep := edited(t, tc.fixture, nil, tc.edits...)
+			if got := len(rep.Beside) > 0; got != tc.beside {
+				t.Fatalf("beside %v (%v), want %v", got, rep.Beside, tc.beside)
+			}
+			if tc.noConflict && rep.Count(Conflict) > 0 {
+				t.Errorf("conflicts: %s", strings.Join(failing(rep), "\n"))
+			}
+			for _, w := range tc.rows {
+				var hit bool
+				for _, r := range rep.Rows {
+					if r.Area == w.area && r.Key == w.key && r.V == w.v && strings.Contains(r.Why, w.why) {
+						hit = true
+					}
+				}
+				if !hit {
+					t.Errorf("no %s row %s %q (%q); report:\n%s", verdictShort[w.v], w.area, w.key, w.why, rep.Text(true))
+				}
+			}
+		})
+	}
+}
+
+// R-MIG-17: the reservations of a zone with DHCP off stay in the file and are not looked for in the running Kea.
+func TestCheck_RMIG17_ParallelLiveDHCPOff(t *testing.T) {
+	f := goodPair()
+	f.addrs = map[string][]string{"wan0": {"203.0.113.4/29"}, "lan0": {"10.20.0.5/24"}, "guest-net": {"10.30.0.5/24"}}
+	f.kea = keaConf{}
+	f.nft = strings.ReplaceAll(f.nft, "203.0.113.2", "203.0.113.4")
+	f.units["kea-dhcp4.service"] = "inactive"
+	rep := edited(t, "pair.xml", f, parallelPair...)
+	if bad := failing(rep); len(bad) > 0 {
+		t.Fatalf("a parallel node set up as decided has findings:\n%s", strings.Join(bad, "\n"))
+	}
+	if !strings.Contains(rep.Text(false), "posture: beside the box in service (parallel): lan0 10.20.0.0/24 has 10.20.0.5, the export 10.20.0.2; guest-net") {
+		t.Fatalf("posture line:\n%s", rep.Text(false))
 	}
 }

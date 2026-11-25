@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-package main
+package check
 
 import (
 	"fmt"
@@ -28,8 +28,16 @@ type item struct {
 // diff is the rows of a comparison of the converted export (exp) with the deployed gateway.yml (dep).
 type diff struct {
 	exp, dep any
+	beside   bool // gateway.yml runs beside the box in service (parallel.go)
 	items    []item
 }
+
+// Q-MIG-5: what is expected of a node beside the box in service, said on a row that differs on purpose.
+const (
+	ownAddr = "this node's own address beside the box in service; the export's is taken at the cutover"
+	dhcpOff = "DHCP off beside the box in service (on at the cutover)"
+	vipLeft = "the export's CARP address is left out beside the box in service (added at the cutover)"
+)
 
 func (d *diff) add(it item) { d.items = append(d.items, it) }
 
@@ -57,6 +65,7 @@ func (d *diff) keyed(area string, exp, dep map[string]string, why string, pr fun
 // the migrator would write; what it cannot write comes from its report and from the export's filter rules (rules.go).
 func compare(exp, dep any) *diff {
 	d := &diff{exp: exp, dep: dep}
+	d.beside, _ = beside(exp, dep)
 	d.wan()
 	d.zones()
 	d.vips()
@@ -79,6 +88,9 @@ func (d *diff) wan() {
 		it := item{area: "wan", key: strings.Join(f, "."), sense: e, yml: y, inSense: e != "", inYML: y != ""}
 		if f[0] == "address" && y != "" {
 			it.probe = wanProbe(str(get(d.dep, "wan", "name")), y)
+			if d.beside {
+				it.same = ownAddr
+			}
 		}
 		d.add(it)
 	}
@@ -176,6 +188,8 @@ func (d *diff) zones() {
 			why: fmt.Sprintf("hosts with %s as gateway or DNS lose it at the cutover: carry it (ha.vip, lan.secondary) or change them", host(e.addr))}
 		if w, ok := keep[host(e.addr)]; ok {
 			it.same = fmt.Sprintf("the export's address is carried as %s", w)
+		} else if d.beside {
+			it.same = ownAddr
 		}
 		d.add(it)
 		for _, f := range []struct{ k, e, y string }{{"dhcp range", e.rng, y.rng}, {"domain", e.domain, y.domain}, {"ipv6 prefix", e.v6, y.v6}, {"ipv6 ra", e.ra, y.ra}} {
@@ -183,8 +197,14 @@ func (d *diff) zones() {
 				continue
 			}
 			it := item{area: "zone", key: key(f.k), sense: f.e, yml: f.y, inSense: f.e != "", inYML: f.y != ""}
-			if f.k == "dhcp range" && f.y != "" {
-				it.area, it.probe = "dhcp", poolProbe(y.net, f.y)
+			if f.k == "dhcp range" {
+				it.area = "dhcp"
+				if f.y != "" {
+					it.probe = poolProbe(y.net, f.y)
+				}
+				if d.beside && !y.dhcpOn {
+					it.same = dhcpOff
+				}
 			}
 			d.add(it)
 		}
@@ -200,6 +220,8 @@ func (d *diff) vips() {
 		it := item{area: "ha", key: "vip." + k, sense: e, yml: y, inSense: e != "", inYML: y != ""}
 		if y != "" {
 			it.probe = vipProbe(y)
+		} else if d.beside {
+			it.same = vipLeft
 		}
 		d.add(it)
 	}
@@ -217,6 +239,12 @@ func (d *diff) routes() {
 }
 
 func (d *diff) dhcp() {
+	off := map[string]bool{} // reservations of a zone with DHCP off: kept in the file, not served
+	for _, z := range zonesOf(d.dep) {
+		for _, r := range z.res {
+			off["reservation "+strings.ToLower(str(get(r, "mac")))] = !z.dhcpOn
+		}
+	}
 	set := func(doc any) map[string]string {
 		m := map[string]string{}
 		for _, z := range zonesOf(doc) {
@@ -231,6 +259,9 @@ func (d *diff) dhcp() {
 		return m
 	}
 	d.keyed("dhcp", set(d.exp), set(d.dep), "", func(k, y string) probe {
+		if off[k] {
+			return nil
+		}
 		ip, _, _ := strings.Cut(y, " ")
 		return reservationProbe(strings.TrimPrefix(k, "reservation "), ip)
 	})
@@ -341,6 +372,8 @@ func (d *diff) rows() ([]Row, []probe) {
 	for _, it := range d.items {
 		r := Row{Area: it.area, Key: it.key, Sense: it.sense, YML: it.yml}
 		switch {
+		case it.inSense && !it.inYML && it.same != "":
+			r.V, r.YML, r.Why = OK, "-", it.same
 		case it.inSense && !it.inYML:
 			r.V, r.YML = Missing, "-"
 		case !it.inSense && it.inYML:

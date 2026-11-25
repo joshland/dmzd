@@ -28,7 +28,7 @@ OPNsense share, `filter` among them, are converted by the same code. R-MIG-4: ev
     grep lan_to_wan /tmp/x/gateway.yml      # lan_to_wan: deny
     grep -i filter /tmp/x/migration-report.md   # nothing
 
-`tools/sensediff` reads both lists itself (`rules.go`, `TestRules_LegacyListIsRead`), so a cutover check shows the rules as BY HAND rows.
+`dmzctl migrate check` (`internal/ctl/migrate/check`) reads both lists itself (`rules.go`, `TestRules_LegacyListIsRead`), so a cutover check shows the rules as BY HAND rows.
 
 ## Where in the code
 

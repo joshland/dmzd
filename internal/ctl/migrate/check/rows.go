@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-package main
+package check
 
 import (
 	"fmt"
@@ -12,29 +12,31 @@ import (
 type Verdict int
 
 const (
-	Differs Verdict = iota // in the export and in gateway.yml, with another value
-	Missing                // in the export (mapped by the migrator), not in gateway.yml
-	NotLive                // in gateway.yml, not in the running system
-	ByHand                 // in the export with no dmzd equivalent: redo it by hand or drop it on purpose
-	Review                 // a note of the migrator that only the admin can settle
-	Extra                  // in gateway.yml, not in the export: new on dmzd
-	OK                     // the same in the export, gateway.yml and the running system
+	Conflict Verdict = iota // beside the box in service: gateway.yml would disturb it (Q-MIG-5)
+	Differs                 // in the export and in gateway.yml, with another value
+	Missing                 // in the export (mapped by the migrator), not in gateway.yml
+	NotLive                 // in gateway.yml, not in the running system
+	ByHand                  // in the export with no dmzd equivalent: redo it by hand or drop it on purpose
+	Review                  // a note of the migrator that only the admin can settle
+	Extra                   // in gateway.yml, not in the export: new on dmzd
+	OK                      // the same in the export, gateway.yml and the running system
 )
 
 var verdictTitle = map[Verdict]string{
-	Differs: "DIFFERS: the export and gateway.yml disagree",
-	Missing: "MISSING in gateway.yml",
-	NotLive: "NOT LIVE: in gateway.yml, not in the running system",
-	ByHand:  "BY HAND: in the export, not migratable; redo or drop on purpose",
-	Review:  "REVIEW: migrator notes to settle",
-	Extra:   "EXTRA: in gateway.yml only (new on dmzd)",
-	OK:      "OK",
+	Conflict: "CONFLICT: beside the box in service, this disturbs it",
+	Differs:  "DIFFERS: the export and gateway.yml disagree",
+	Missing:  "MISSING in gateway.yml",
+	NotLive:  "NOT LIVE: in gateway.yml, not in the running system",
+	ByHand:   "BY HAND: in the export, not migratable; redo or drop on purpose",
+	Review:   "REVIEW: migrator notes to settle",
+	Extra:    "EXTRA: in gateway.yml only (new on dmzd)",
+	OK:       "OK",
 }
 
-var verdictShort = map[Verdict]string{Differs: "differs", Missing: "missing", NotLive: "not live", ByHand: "by hand", Review: "review", Extra: "extra", OK: "ok"}
+var verdictShort = map[Verdict]string{Conflict: "conflict", Differs: "differs", Missing: "missing", NotLive: "not live", ByHand: "by hand", Review: "review", Extra: "extra", OK: "ok"}
 
 // Failing is whether a verdict makes the exit status 1.
-func (v Verdict) Failing() bool { return v == Differs || v == Missing || v == NotLive }
+func (v Verdict) Failing() bool { return v == Conflict || v == Differs || v == Missing || v == NotLive }
 
 // Row is one item of the report. Sense, YML and Live are the item's value in each source ("" when the source has nothing to say).
 type Row struct {
@@ -47,6 +49,7 @@ type Row struct {
 type Report struct {
 	Product, Source, Config, Host string
 	LiveChecked                   bool
+	Beside                        []string // the zones that put this node beside the box in service (Q-MIG-5); empty: it replaces the box
 	Rows                          []Row
 }
 
@@ -81,9 +84,14 @@ func (r *Report) Text(verbose bool) string {
 	if r.LiveChecked {
 		live = r.Host
 	}
-	fmt.Fprintf(&b, "export: %s\nconfig: %s\nlive:   %s\n\n", r.Source, r.Config, live)
+	fmt.Fprintf(&b, "export: %s\nconfig: %s\nlive:   %s\n", r.Source, r.Config, live)
+	if len(r.Beside) > 0 {
+		fmt.Fprintf(&b, "posture: beside the box in service (parallel): %s\n\n", strings.Join(r.Beside, "; "))
+	} else {
+		b.WriteString("posture: replaces the box in service (cutover)\n\n")
+	}
 	var sum []string
-	for v := Differs; v <= OK; v++ {
+	for v := Conflict; v <= OK; v++ {
 		sum = append(sum, fmt.Sprintf("%s %d", verdictShort[v], r.Count(v)))
 	}
 	fmt.Fprintf(&b, "SUMMARY  %s\n", strings.Join(sum, " · "))
@@ -92,7 +100,7 @@ func (r *Report) Text(verbose bool) string {
 	} else {
 		b.WriteString("RESULT   no differences (exit 0)\n")
 	}
-	for v := Differs; v <= OK; v++ {
+	for v := Conflict; v <= OK; v++ {
 		rows := r.of(v)
 		if len(rows) == 0 {
 			continue

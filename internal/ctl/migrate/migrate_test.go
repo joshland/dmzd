@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
 )
 
 func run(t *testing.T, args ...string) (int, string, string) {
@@ -111,4 +112,54 @@ func TestMigrateOPNsense_RMIG14_HAFlags(t *testing.T) {
 	if code, _, _ := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/lanvlan.xml", "--ha-role", "boss"); code == 0 {
 		t.Error("--ha-role boss must be refused")
 	}
+}
+
+// R-MIG-17: `dmzctl migrate check` exits 0 with nothing to act on, 1 with a row to act on, 2 when an input cannot be read or the live check
+// is asked for without root.
+func TestMigrateCheck_RMIG17_ExitStatus(t *testing.T) {
+	in := "../../migrate/opnsense/testdata/pair.xml"
+	b, err := os.ReadFile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := opnsense.Convert(b, opnsense.Options{Source: "pair.xml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	good, bad := filepath.Join(dir, "good.yml"), filepath.Join(dir, "bad.yml")
+	if err := os.WriteFile(good, []byte(res.YAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte(strings.Replace(res.YAML, "ip: 10.20.0.50", "ip: 10.20.0.51", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	geteuid = func() int { return 1000 }
+	t.Cleanup(func() { geteuid = os.Geteuid })
+	for _, tc := range []struct {
+		args      []string
+		rc        int
+		out, errs string
+	}{
+		{[]string{"-c", good, "migrate", "check", "--sense", in, "--no-live"}, 0, "RESULT   no differences (exit 0)", ""},
+		{[]string{"-c", bad, "migrate", "check", "--sense", in, "--no-live"}, 1, "dhcp  reservation aa:bb:cc:00:00:01  sense: 10.20.0.50 printer | yml: 10.20.0.51 printer", ""},
+		{[]string{"-c", good, "migrate", "check", "--sense", in}, 2, "", "needs root"},
+		{[]string{"-c", good, "migrate", "check", "--sense", "missing.xml", "--no-live"}, 2, "", "missing.xml"},
+		{[]string{"-c", filepath.Join(dir, "none.yml"), "migrate", "check", "--sense", in, "--no-live"}, 2, "", "none.yml"},
+	} {
+		rc, out, errs := runRoot(t, tc.args...)
+		if rc != tc.rc || !strings.Contains(out, tc.out) || !strings.Contains(errs, tc.errs) {
+			t.Errorf("%v: rc %d, want %d; out:\n%s\nerr: %s", tc.args, rc, tc.rc, out, errs)
+		}
+	}
+}
+
+// runRoot is run with the root's -c flag, as dmzctl has it.
+func runRoot(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	c := cli.NewCtx("dmzctl")
+	c.Stdout, c.Stderr = &out, &errb
+	root := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE"}}, Subs: []*cli.Spec{Spec()}}
+	return cli.Execute(c, root, args), out.String(), errb.String()
 }
