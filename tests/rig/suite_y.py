@@ -253,9 +253,9 @@ def c_b3(ctx):
         L.diag_private(t, "y.diag.b3.cli2", cmds)
         show("y.diag.b3.cli2", cmds)
     t.rec("B3.lan", "PASS" if LAN_NET in got else "FAIL", f"the core learned {LAN_NET} from the DUT: {sorted(got)}")
-    allowed = {LAN_NET}
+    allowed = {LAN_NET, "0.0.0.0/0"}  # the default route: default_originate is on in the rig's BGP config (report-60); B6 checks it on and off
     extra = {p for p in got if p not in allowed and not p.startswith(("10.77.", "172."))}
-    t.rec("B3.nothing-else", "PASS" if not extra else "FAIL", f"the core learned nothing but the DUT's connected networks (the WAN/management network is one): extra {sorted(extra)}; all {sorted(got)}")
+    t.rec("B3.nothing-else", "PASS" if not extra else "FAIL", f"the core learned nothing but the DUT's connected networks (the WAN/management network is one) and the default route: extra {sorted(extra)}; all {sorted(got)}")
 
 
 def c_b4(ctx):
