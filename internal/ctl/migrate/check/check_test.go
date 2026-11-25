@@ -495,3 +495,37 @@ func TestLive_RMIG17_BesideBGPWaitsForThePeer(t *testing.T) {
 		t.Errorf("cutover, down: %+v", r)
 	}
 }
+
+// R-MIG-17: the default LAN rule written with an alias as the source, for IPv4 or IPv6 (the field export's "Default allow LAN to any" on
+// InternalNets and InternalNets6), is covered by lan_to_wan: allow, with the reason; a rule to a host is not.
+func TestRules_RMIG17_AliasSourceDefaultLANRule(t *testing.T) {
+	root, err := parseXML([]byte(`<opnsense><interfaces><lan><ipaddr>10.0.0.1</ipaddr></lan></interfaces><OPNsense><Firewall><Filter><rules>
+<rule><interface>lan</interface><action>pass</action><ipprotocol>inet</ipprotocol><source_net>InternalNets</source_net><destination_net>any</destination_net></rule>
+<rule><interface>lan</interface><action>pass</action><ipprotocol>inet6</ipprotocol><source_net>InternalNets6</source_net><destination_net>any</destination_net></rule>
+<rule><interface>lan</interface><action>pass</action><source_net>InternalNets</source_net><destination_net>10.9.9.9</destination_net></rule>
+</rules></Filter></Firewall></OPNsense></opnsense>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		fw   string
+		want []Verdict
+	}{
+		{"firewall: {lan_to_wan: allow}\n", []Verdict{OK, OK, ByHand}},
+		{"firewall: {lan_to_wan: deny}\n", []Verdict{ByHand, ByHand, ByHand}},
+	} {
+		dep, err := config.Parse([]byte(tc.fw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := ruleRows(root, dep)
+		if len(rows) != 3 {
+			t.Fatalf("%d rows", len(rows))
+		}
+		for i, r := range rows {
+			if r.V != tc.want[i] || (r.V == OK && !strings.Contains(r.Why, "is the LAN's own networks")) {
+				t.Errorf("%s rule %d: %+v", tc.fw, i, r)
+			}
+		}
+	}
+}

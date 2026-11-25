@@ -367,7 +367,11 @@ func (c *conv) snat(wan *iface) []any {
 		t := n.Str("target")
 		if t == "" {
 			if n.Str("staticnatport") == "1" || n.Str("sourceport") != "" {
-				c.rep.add(Unmapped, "outbound NAT", "%q: static source ports on a rule that uses the interface address are not supported", n.Str("descr"))
+				// Q-FW-10: dmzd's masquerade has no randomisation flag, so it keeps a client's source port (pf randomises unless told
+				// static-port); nothing is written, and the admin checks that the source is masqueraded at all
+				c.rep.add(Review, "outbound NAT", "%q: static source ports on the WAN's own address: nothing to write, dmzd's default masquerade keeps "+
+					"the source ports already (no port randomisation); check that the source is a LAN client network (a zone, a route's destination, "+
+					"`remote_networks`), else it is not translated at all", n.Str("descr"))
 			}
 			continue
 		}

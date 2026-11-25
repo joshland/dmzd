@@ -4,6 +4,7 @@ package opnsense
 
 import (
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
 )
@@ -124,5 +125,32 @@ func TestConvert_RMIG6_RoutedTargetAndLANGate(t *testing.T) {
 	}
 	if (&conv{}).inRoute("10.88.0.5") {
 		t.Error("no route mapped: nothing is behind a route")
+	}
+}
+
+// R-MIG-6, Q-FW-10: a static-port outbound NAT rule on the interface address is a review note, not "not migrated": dmzd's default masquerade keeps
+// the source ports already.
+func TestConvert_RMIG6_StaticPortsOnTheInterfaceAddress(t *testing.T) {
+	b, err := os.ReadFile("testdata/nat-routes.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := strings.Replace(string(b), "    </outbound>", `      <rule><interface>wan</interface><ipprotocol>inet</ipprotocol><staticnatport>1</staticnatport><source><network>10.20.0.62</network></source><destination><any>1</any></destination><descr>console</descr></rule>
+    </outbound>`, 1)
+	res, err := Convert([]byte(x), Options{Source: "x.xml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hit bool
+	for _, it := range res.Report.Items {
+		if strings.HasPrefix(it.Text, `"console": static source ports on the WAN's own address: nothing to write`) {
+			hit = it.Level == Review
+		}
+	}
+	if !hit {
+		t.Errorf("no review note for the rule:\n%s", res.Report.Markdown())
+	}
+	if strings.Contains(res.YAML, "10.20.0.62") {
+		t.Errorf("the rule was written:\n%s", res.YAML)
 	}
 }

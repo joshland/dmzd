@@ -84,6 +84,7 @@ func (n *xnode) flag(path string) bool {
 type rule struct {
 	iface, action, proto, src, dst, descr string
 	lanAny                                bool // the default "LAN to any" pass rule, which the migrator writes as lan_to_wan: allow
+	aliasSrc                              bool // lanAny with an alias as the source (an admin's "InternalNets"): covered when the alias is the LAN's networks
 }
 
 func (r rule) text() string {
@@ -170,7 +171,8 @@ func rules(root *xnode) []rule {
 	return out
 }
 
-// finish fills the defaults and marks the default "LAN to any" rule (pass, any protocol, from any or the LAN net, to any, on a LAN, no gateway).
+// finish fills the defaults and marks the default "LAN to any" rule (pass, any protocol, from any, the LAN net or an alias, to any, on a LAN, no
+// gateway, IPv4, IPv6 or both: dmzd's lan -> wan rule matches the interfaces, so it covers both families).
 func finish(x rule, lans map[string]bool, dir, ipp, gw string) rule {
 	if x.action == "" {
 		x.action = "pass"
@@ -182,9 +184,11 @@ func finish(x rule, lans map[string]bool, dir, ipp, gw string) rule {
 	for _, k := range strings.Split(x.iface, ",") {
 		onLAN = onLAN || lans[strings.TrimSpace(k)]
 	}
-	src := x.src == "any" || x.src == "lan"
+	alias := x.src != "" && !strings.ContainsAny(x.src, ".:/()!,") && x.src != "any" && x.src != "lan" && !strings.HasSuffix(x.src, "ip")
+	src := x.src == "any" || x.src == "lan" || alias
 	x.lanAny = onLAN && x.action == "pass" && x.proto == "any" && src && x.dst == "any" && gw == "" && (dir == "" || dir == "in") &&
-		(ipp == "" || ipp == "inet" || ipp == "inet46")
+		(ipp == "" || ipp == "inet" || ipp == "inet6" || ipp == "inet46")
+	x.aliasSrc = x.lanAny && alias
 	return x
 }
 
@@ -197,7 +201,11 @@ func ruleRows(root *xnode, dep any) []Row {
 		n[r.iface]++
 		key := fmt.Sprintf("%s #%d", r.iface, n[r.iface])
 		if r.lanAny && allowed {
-			out = append(out, Row{V: OK, Area: "filter rule", Key: key, Sense: r.text(), YML: "lan_to_wan: allow"})
+			row := Row{V: OK, Area: "filter rule", Key: key, Sense: r.text(), YML: "lan_to_wan: allow"}
+			if r.aliasSrc {
+				row.Why = fmt.Sprintf("covered when the alias %s is the LAN's own networks (lan_to_wan allows every client of the zone, IPv4 and IPv6)", r.src)
+			}
+			out = append(out, row)
 			continue
 		}
 		out = append(out, Row{V: ByHand, Area: "filter rule", Key: key, Sense: r.text()})
