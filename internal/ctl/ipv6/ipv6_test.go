@@ -312,3 +312,39 @@ func TestTunnelOff_RHE7(t *testing.T) {
 		t.Errorf("the broker was called (%v) or the tunnel touched (%v)", *calls, e.run.Ran("ip tunnel"))
 	}
 }
+
+// R-HE-6 (report-61): HE.net answers `good 127.0.0.1` to a request it could not apply (wrong tunnel id, login or key). That is a failure, so
+// the state says ok false and the 5-minute --if-changed timer asks again instead of keeping a dead tunnel; status shows it was not accepted.
+func TestUpdate_RHE6_Report61_Good127IsAFailure(t *testing.T) {
+	e, calls, answer := setup(t, "gateway-6in4.yml")
+	ipRunner(e, "198.51.100.7", "198.51.100.7")
+	*answer = "good 127.0.0.1"
+	if rc := e.ctl("update"); rc != 1 || !strings.HasPrefix(e.err.String(), "198.51.100.7: the broker did not accept the update: good 127.0.0.1 (") ||
+		!strings.Contains(e.err.String(), "tunnel_id") {
+		t.Errorf("rc %d out %q err %q", rc, e.out, e.err)
+	}
+	if st := readStateT(t, e); st["ok"] != false {
+		t.Errorf("state %v", st)
+	}
+	*calls = nil
+	*answer = "good 198.51.100.7"
+	if rc := e.ctl("update", "--if-changed"); rc != 0 || len(*calls) != 1 {
+		t.Errorf("the timer must retry after good 127.0.0.1: rc %d calls %v", rc, *calls)
+	}
+	*answer = "nochg 127.0.0.1"
+	e.ctl("update")
+	if st := readStateT(t, e); st["ok"] != false {
+		t.Errorf("nochg 127.0.0.1: state %v", st)
+	}
+	// a state file from 1.40.98 says ok true for good 127.0.0.1: the timer still asks again
+	os.WriteFile(filepath.Join(e.root, "var/lib/dmz/he-update.json"), []byte(`{"ip": "198.51.100.7", "when": 1, "ok": true, "result": "good 127.0.0.1"}`), 0o644)
+	*calls = nil
+	if e.ctl("update", "--if-changed"); len(*calls) != 1 {
+		t.Errorf("an old ok state for good 127.0.0.1 must not stop the retry: %v", *calls)
+	}
+	e.run.On(`^ping -6`, apply.Result{Stdout: "2 packets transmitted, 0 received"})
+	e.ctl("status")
+	if !strings.Contains(e.out.String(), "  update   last 0s ago: nochg 127.0.0.1 (198.51.100.7), NOT ACCEPTED;") {
+		t.Errorf("status %q", e.out)
+	}
+}

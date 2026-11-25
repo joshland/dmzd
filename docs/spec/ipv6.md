@@ -184,7 +184,10 @@ The three paths are always owned (removed when the tunnel or `update` goes). `up
 6. `GET <url>?hostname=<tunnel_id>` (with HA and `ha.vip.wan`: `&myip=<VIP address>`, so the broker never learns a node's own address; TestUpdateHA_RHE6) with HTTP basic auth, `User-Agent: dmzd`, timeout 20 s, certificate verified with the system trust store, **https only**
    (`the update URL must be https://`, also refused by validation), **redirects never followed** (SR-002: the Authorization header must not travel), at most 512 bytes read.
    HTTP error: `the broker answered HTTP <code>`; network error: `cannot reach the broker: <reason>`.
-7. Success when the first word of the answer, lower-cased, is `good` or `nochg`. Write the state file `/var/lib/dmz/he-update.json`:
+7. Success when the first word of the answer, lower-cased, is `good` or `nochg` and its second word is not `127.0.0.1`: HE.net answers
+   `good 127.0.0.1` to a request it could not apply (report-61; TestUpdate_RHE6_Report61_Good127IsAFailure). That answer fails with the hint
+   `(the broker could not apply the request: check update.tunnel_id, update.username and the key in password_file, ...)`, and a state file that
+   holds it counts as not ok for `--if-changed` and is shown `NOT ACCEPTED` by `status`. Write the state file `/var/lib/dmz/he-update.json`:
    `{"ip", "when" (unix seconds), "ok", "result" (sanitised, at most 80 characters)}`. Print `<ip>: <result>` (exit 0) or, on stderr,
    `<ip>: the broker did not accept the update: <result>` (exit 1).
 `dmzctl ipv6 tunnel status` prints the device (state, local, remote, ttl, or `MISSING`), a `ping -6` of `server_ipv6`, the v6 default route, the LAN prefixes and the

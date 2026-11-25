@@ -226,6 +226,12 @@ func tunnelLocal(c *cli.Ctx, dev string) (string, bool) {
 // GoodWords are the broker answers that count as success.
 var GoodWords = []string{"good", "nochg"}
 
+// brokerRefused: HE.net answers "good 127.0.0.1" (or nochg) to a request it could not apply, so its second word is the loopback address (report-61).
+func brokerRefused(answer string) bool {
+	f := strings.Fields(answer)
+	return len(f) > 1 && f[1] == "127.0.0.1"
+}
+
 // Update is the formula's do_update (R-HE-6): the exit code and the message. A user error (no update block, bad password file) is returned.
 func Update(c *cli.Ctx, m *model.Model, t *model.Tunnel6, ifChanged bool) (int, string, error) {
 	u := t.Update
@@ -256,7 +262,7 @@ func Update(c *cli.Ctx, m *model.Model, t *model.Tunnel6, ifChanged bool) (int, 
 	}
 	dev := m.Wan.TunnelName()
 	st := readState(c)
-	if ifChanged && st.HasIP && st.IP == ip && st.OK {
+	if ifChanged && st.HasIP && st.IP == ip && st.OK && !brokerRefused(st.Result) { // a state written by 1.40.98 or older may hold ok true for good 127.0.0.1
 		return 0, fmt.Sprintf("unchanged (%s), last update %s", ip, safeOrNone(st)), nil
 	}
 	if t.Local == nil { // follows the WAN address: re-point the tunnel's Local first
@@ -276,7 +282,7 @@ func Update(c *cli.Ctx, m *model.Model, t *model.Tunnel6, ifChanged bool) (int, 
 		url += "&myip=" + vip
 	}
 	ok := false
-	var result string
+	var result, hint string
 	body, err := Fetch(url, u.Username, secret)
 	if err != nil {
 		result = cli.Safe(err.Error())
@@ -289,6 +295,9 @@ func Update(c *cli.Ctx, m *model.Model, t *model.Tunnel6, ifChanged bool) (int, 
 			ok = ok || word == g
 		}
 		result = truncate(cli.Safe(body), 80)
+		if ok && brokerRefused(body) { // report-61: HE.net's answer to a request it could not apply; the endpoint was not set
+			ok, hint = false, " (the broker could not apply the request: check update.tunnel_id, update.username and the key in password_file, the tunnel's Update Key on tunnelbroker.net)"
+		}
 	}
 	if err := writeState(c, ip, c.Now().Unix(), ok, result); err != nil {
 		return 0, "", err
@@ -296,7 +305,7 @@ func Update(c *cli.Ctx, m *model.Model, t *model.Tunnel6, ifChanged bool) (int, 
 	if ok {
 		return 0, fmt.Sprintf("%s: %s", ip, result), nil
 	}
-	return 1, fmt.Sprintf("%s: the broker did not accept the update: %s", ip, result), nil
+	return 1, fmt.Sprintf("%s: the broker did not accept the update: %s%s", ip, result, hint), nil
 }
 
 func safeOrNone(s State) string {
@@ -439,7 +448,11 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 		if st.HasIP {
 			ip = st.IP
 		}
-		c.Printf("  update   last %s: %s (%s); every 5 minutes by dmz-he-update.timer\n", when, res, ip)
+		bad := ""
+		if st.HasResult && (!st.OK || brokerRefused(st.Result)) {
+			bad = ", NOT ACCEPTED"
+		}
+		c.Printf("  update   last %s: %s (%s)%s; every 5 minutes by dmz-he-update.timer\n", when, res, ip, bad)
 	} else {
 		c.Println("  update   not configured (a static WAN address needs none)")
 	}
