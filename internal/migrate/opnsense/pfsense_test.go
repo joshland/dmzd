@@ -3,6 +3,7 @@
 package opnsense
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -91,5 +92,37 @@ func TestConvert_RMIG11_PfSenseDHCPCleanup(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Errorf("report lacks %q\n%s", want, md)
 		}
+	}
+}
+
+// TestConvert_RMIG6_Report53_LegacyFilterRules: pfSense keeps its rules in the legacy list (filter/rule). The default "LAN to any" rule there gives
+// lan_to_wan: allow (it gave deny), and every other enabled legacy rule is listed under "filter rules"; a disabled one is not.
+func TestConvert_RMIG6_Report53_LegacyFilterRules(t *testing.T) {
+	res := pfRes(t)
+	if !strings.Contains(res.YAML, "lan_to_wan: allow") {
+		t.Errorf("the legacy LAN rule did not give lan_to_wan: allow:\n%s", res.YAML)
+	}
+	b, err := os.ReadFile("testdata/pfsense.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := strings.Replace(string(b), "</filter>", `<rule><type>block</type><interface>wan</interface><protocol>tcp</protocol><source><any/></source><destination><network>wanip</network><port>22</port></destination><descr>no ssh</descr></rule>
+<rule><type>pass</type><interface>wan</interface><disabled></disabled><source><any/></source><destination><any/></destination><descr>off</descr></rule>
+</filter>`, 1)
+	if x == string(b) {
+		t.Fatal("fixture has no </filter>")
+	}
+	res, err = Convert([]byte(x), Options{Source: "pfsense.xml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules string
+	for _, it := range res.Report.Items {
+		if it.Area == "filter rules" {
+			rules = it.Text
+		}
+	}
+	if !strings.Contains(rules, "1 enabled rule(s) (wan 1)") || !strings.Contains(rules, "wan block tcp: no ssh") || strings.Contains(rules, "off") {
+		t.Errorf("filter rules item: %q", rules)
 	}
 }

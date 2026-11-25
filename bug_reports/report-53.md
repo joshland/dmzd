@@ -1,6 +1,6 @@
 # report-53: the migrator ignores the legacy filter rule list: pfSense rules are neither read nor reported
 
-- **Status:** open
+- **Status:** fixed in 1.40.92
 - **Found:** 2026-11-24, agent, while writing `tools/sensediff` (the cutover difference report) against the synthetic fixtures and a real pfSense export
 - **Area:** migration
 - **Requirements:** R-MIG-4, R-MIG-6, R-MIG-11
@@ -36,7 +36,9 @@ OPNsense share, `filter` among them, are converted by the same code. R-MIG-4: ev
 
 ## Fix and test
 
-Not fixed yet. Read `filter/rule` in both functions (enabled unless `<disabled>` is present and not `0`; action from `<type>`; source and
+Fixed in 1.40.92: `filterRules` in `firewall.go` reads both lists in one shape, and `lanAllowAll` and `otherRules` use it, so the browser import
+(wasm, the same converter) has the fix too. Tests: `TestConvert_RMIG6_Report53_LegacyFilterRules` (the pfSense fixture gives `lan_to_wan: allow`; an enabled legacy rule
+is listed under "filter rules", a disabled one is not) and `TestRules_LegacyListIsRead` (the check then shows the legacy LAN rule as covered). The plan was: read `filter/rule` in both functions (enabled unless `<disabled>` is present and not `0`; action from `<type>`; source and
 destination from `<network>`/`<address>`/`<any/>`, `<not/>`), with a test that the pfSense fixture gives `lan_to_wan: allow` and a test that a
 legacy rule other than the LAN rule is listed under "filter rules". The browser import (wasm) shares the code and gets the same fix.
 

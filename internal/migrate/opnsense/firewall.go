@@ -166,35 +166,82 @@ func (c *conv) firewall(wan *iface, lans []*iface, zones []pyyaml.Map) pyyaml.Ma
 
 // lanAllowAll finds the default "LAN to any" pass rule (R-MIG-6): enabled, pass, on a LAN interface, any protocol, source any or the LAN net, destination any, no gateway.
 func (c *conv) lanAllowAll(lans []*iface) bool {
-	for _, r := range c.root.At("OPNsense/Firewall/Filter/rules").Children("rule") {
-		if r.Str("enabled") == "0" || r.Flag("disabled") || r.Str("action") != "pass" || r.Str("gateway") != "" || r.Str("destination_not") == "1" || r.Str("source_not") == "1" {
+	for _, r := range c.filterRules() {
+		if r.action != "pass" || r.gw != "" || r.srcNot || r.dstNot {
 			continue
 		}
-		if p := strings.ToLower(r.Str("protocol")); p != "" && p != "any" {
+		if r.proto != "" && r.proto != "any" {
 			continue
 		}
-		if d := r.Str("direction"); d != "" && d != "in" {
+		if r.dir != "" && r.dir != "in" {
 			continue
 		}
-		if ip := r.Str("ipprotocol"); ip != "" && ip != "inet" && ip != "inet46" {
+		if r.ipp != "" && r.ipp != "inet" && r.ipp != "inet46" {
 			continue
 		}
-		if s := r.Str("source_net"); s != "any" && s != "" && s != "lan" {
+		if r.src != "any" && r.src != "" && r.src != "lan" {
 			continue
 		}
-		if d := r.Str("destination_net"); d != "any" && d != "" {
+		if r.dst != "any" && r.dst != "" {
 			continue
 		}
-		for _, ifc := range strings.Split(r.Str("interface"), ",") {
+		for _, ifc := range strings.Split(r.iface, ",") {
 			for _, l := range lans {
 				if strings.TrimSpace(ifc) == l.key {
-					c.consumed[r] = true // it is now `lan_to_wan: allow`, not a rule left over
+					c.consumed[r.n] = true // it is now `lan_to_wan: allow`, not a rule left over
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+// fwRule is one enabled filter rule in the terms both layouts share (R-MIG-11, report-53).
+type fwRule struct {
+	n                                                   *Node
+	iface, action, proto, src, dst, gw, dir, ipp, descr string
+	srcNot, dstNot                                      bool
+}
+
+// filterRules is every enabled filter rule: the OPNsense MVC list (OPNsense/Firewall/Filter/rules/rule) and the legacy list (filter/rule) that
+// pfSense and older OPNsense keep (report-53: the legacy list was not read). A legacy rule is enabled unless `<disabled>` is present and not 0;
+// its action is `<type>` (default pass), its ends `<network>`, `<address>` or `<any/>`, negated by `<not/>`.
+func (c *conv) filterRules() []fwRule {
+	var out []fwRule
+	for _, r := range c.root.At("OPNsense/Firewall/Filter/rules").Children("rule") {
+		if r.Str("enabled") == "0" || r.Flag("disabled") {
+			continue
+		}
+		out = append(out, fwRule{n: r, iface: r.Str("interface"), action: r.Str("action"), proto: strings.ToLower(r.Str("protocol")), src: r.Str("source_net"),
+			dst: r.Str("destination_net"), gw: r.Str("gateway"), dir: r.Str("direction"), ipp: r.Str("ipprotocol"), descr: r.Str("description"),
+			srcNot: r.Str("source_not") == "1", dstNot: r.Str("destination_not") == "1"})
+	}
+	end := func(r *Node, side string) (string, bool) {
+		e := r.At(side)
+		net := "any"
+		switch {
+		case e.At("network") != nil:
+			net = e.Str("network")
+		case e.At("address") != nil:
+			net = e.Str("address")
+		}
+		return net, e.At("not") != nil
+	}
+	for _, r := range c.root.At("filter").Children("rule") {
+		if r.Flag("disabled") {
+			continue
+		}
+		act := r.Str("type")
+		if act == "" {
+			act = "pass"
+		}
+		src, sn := end(r, "source")
+		dst, dn := end(r, "destination")
+		out = append(out, fwRule{n: r, iface: r.Str("interface"), action: act, proto: strings.ToLower(r.Str("protocol")), src: src, dst: dst, gw: r.Str("gateway"),
+			dir: r.Str("direction"), ipp: r.Str("ipprotocol"), descr: r.Str("descr"), srcNot: sn, dstNot: dn})
+	}
+	return out
 }
 
 // baseLocal is what the box offers its LANs: ping, ssh (the lock-out guard, Q-FW-1) and DNS when Unbound ran.
@@ -474,14 +521,14 @@ func (c *conv) snatRules(n *Node, wan *iface, target string) (rules []pyyaml.Map
 func (c *conv) otherRules() {
 	per := map[string]int{}
 	var detail []string
-	for _, r := range c.root.At("OPNsense/Firewall/Filter/rules").Children("rule") {
-		if r.Str("enabled") == "0" || r.Flag("disabled") || c.consumed[r] {
+	for _, r := range c.filterRules() {
+		if c.consumed[r.n] {
 			continue
 		}
-		for _, i := range strings.Split(r.Str("interface"), ",") {
+		for _, i := range strings.Split(r.iface, ",") {
 			per[strings.TrimSpace(i)]++
 		}
-		detail = append(detail, fmt.Sprintf("%s %s %s: %s", r.Str("interface"), r.Str("action"), strings.ToLower(r.Str("protocol")), r.Str("description")))
+		detail = append(detail, fmt.Sprintf("%s %s %s: %s", r.iface, r.action, r.proto, r.descr))
 	}
 	if len(detail) == 0 {
 		return

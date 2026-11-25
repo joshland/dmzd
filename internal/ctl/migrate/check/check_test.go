@@ -152,7 +152,7 @@ func TestRules_OneRowPerRuleAndTheDefaultLANRule(t *testing.T) {
 	}
 }
 
-// pfSense keeps its rules in the legacy list (filter/rule), which the migrator does not read (report-53): they are listed anyway.
+// pfSense keeps its rules in the legacy list (filter/rule); both the check and the migrator read it (report-53).
 func TestRules_LegacyListIsRead(t *testing.T) {
 	b, err := os.ReadFile(fixtures + "pfsense.xml")
 	if err != nil {
@@ -166,9 +166,10 @@ func TestRules_LegacyListIsRead(t *testing.T) {
 	if len(rs) != 1 || !rs[0].lanAny || rs[0].src != "lan" || rs[0].descr != "Default allow LAN to any" {
 		t.Fatalf("legacy rules: %+v", rs)
 	}
+	// report-53 fixed: the migrator reads the legacy list too, so the converted file allows the LANs out and the rule is covered
 	rep := edited(t, "pfsense.xml", nil)
-	if r, ok := find(rep, "filter rule", rs[0].iface+" #1"); !ok || r.V != ByHand {
-		t.Fatalf("the legacy LAN rule against lan_to_wan deny: %+v", r)
+	if r, ok := find(rep, "filter rule", rs[0].iface+" #1"); !ok || r.V != OK || r.YML != "lan_to_wan: allow" {
+		t.Fatalf("the legacy LAN rule: %+v", r)
 	}
 }
 
