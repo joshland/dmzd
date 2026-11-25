@@ -1,9 +1,9 @@
 ---
 id: Q-NET-6
 title: "Which link must be online at boot when dmzd requires none (a shared-WAN pair)"
-status: open
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: [R-SW-6, R-SW-7]
 spec: [docs/spec/shared-wan.md]
@@ -40,8 +40,12 @@ D with B: the HA link is up at boot on any working pair, and a 10 s cap keeps a 
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-25: "the startup I like option D.  THis is a critical path."
+
+Option D. The owner named D without choosing between A and B; dmzd takes the recommendation, **B**: the HA link of a shared-WAN pair is
+`RequiredForOnline=degraded`, and a drop-in caps `systemd-networkd-wait-online` at 10 s (R-SW-45). Choosing A instead is a one-line render change.
 
 ## Actions
 
-- [ ] Render the chosen `RequiredForOnline` and/or the drop-in, with a test and goldens; rig proof: Z on rig-sa (Z.B1.ready-after-guard, Z.B2.master-after-guard).
+- [x] Render the chosen `RequiredForOnline` and/or the drop-in, with a test and goldens; rig proof: Z on rig-sa (Z.B1.ready-after-guard, Z.B2.master-after-guard).
+  Built in 1.40.98 (R-SW-45, TestOnline_RSW45_EveryPlanHasALinkThatCountsForOnline, goldens of the three shared-WAN examples); the rig proof is open.
