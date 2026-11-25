@@ -1,6 +1,6 @@
 ---
 name: dmzd-gateway
-description: Build, validate and document a dmzd firewall configuration (gateway.yml, schema v2) for a single firewall or an HA pair, including routes, NAT, OSPF and VPN. Use when the user wants to set up, change, review or explain a dmzd gateway, migrate from OPNsense, or make an architecture diagram for Archify. Keeps every key, password and token out of the conversation.
+description: Build, validate and document a dmzd firewall configuration (gateway.yml, schema v2) for a single firewall or an HA pair, including routes, NAT, OSPF and VPN. Use when the user wants to set up, change, review or explain a dmzd gateway, migrate from OPNsense, diagnose a running box (HE tunnel, WAN lease, HA pair, after an upgrade), or make an architecture diagram for Archify. Keeps every key, password and token out of the conversation.
 ---
 
 # dmzd gateway: generate, validate, document
@@ -37,6 +37,15 @@ Tell them what each file is for (`dmzctl secret check` says), never the content.
 5. **Review**: `dmzctl -c FILE apply --check` shows what would change (needs the box); it changes nothing. Applying is the user's decision: mention that dmzd rolls back by itself after 5 minutes unless they confirm, and that two nodes need the same shared sections.
 6. **Document** (on request): `dmzctl diagram FILE --out NAME.architecture.json` writes an Archify source (see `references/archify.md`). The user renders it with the Archify skill. Never put secrets or key files in a diagram.
 
+## Diagnose a running box
+
+When something on a live box does not work, read before you suggest: `dmz_test` (the self-test; `sudo dmzctl test` without MCP),
+`dmz_status` and `dmz_get_config` over MCP, or the read-only commands in `references/troubleshooting.md` (the user runs them and pastes the
+output). Match the symptom to its row there, say what it means and what the user runs to fix it. Known patterns: after a package upgrade
+nothing rendered changes until an apply; the HE tunnel's `good 127.0.0.1` (the broker could not ping the WAN) and `update last never`; a WAN
+whose DHCP lease expired; an HA peer whose heartbeat or overlay address went quiet. Never read a secret file to check it, and leave every
+apply, restart and secret to the user.
+
 ## Habits
 
 - Short, specific questions; propose defaults the user can accept (RFC 5737 addresses only in examples, never invent real ones).
@@ -44,4 +53,4 @@ Tell them what each file is for (`dmzctl secret check` says), never the content.
 - One file per node for HA pairs; the shared sections (firewall, vpn, dns) must match.
 - Say plainly what you did not verify (nothing here proves the firewall behaves; the validator checks the file, not the network).
 
-References: `references/topologies.md`, `references/keys.md`, `references/secrets.md`, `references/archify.md`; `scripts/validate.sh` wraps the validate step (uses `dmzctl`, or `dmz-mcp` tools when present).
+References: `references/topologies.md`, `references/keys.md`, `references/secrets.md`, `references/archify.md`, `references/troubleshooting.md`; `scripts/validate.sh` wraps the validate step (uses `dmzctl`, or `dmz-mcp` tools when present).
