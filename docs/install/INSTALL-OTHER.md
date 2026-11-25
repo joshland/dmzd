@@ -8,7 +8,8 @@ the docs and the `dmzd-gateway` skill. On these distributions it is built from t
 and CentOS Stream 9 before it counts (`.forgejo/workflows/testing.yml`, jobs `tools-testing` and `tools-install`). There is no stable channel
 for these packages yet.
 
-**Trust.** Each registry signs its own index with its own key (not the Arch key). Check the fingerprint before you trust it:
+**Trust.** Each registry signs its own index with its own key (not the Arch key); the index carries every package's checksum. The packages
+themselves are not signed, so the dnf repository checks the index (`repo_gpgcheck=1`) and not the package (`gpgcheck=0`), as apt does. Check the fingerprint before you trust it:
 
 | Registry | Fingerprint |
 |---|---|
@@ -29,7 +30,8 @@ for these packages yet.
 
     curl -fsS https://git.ashbyte.com/api/packages/Firewallers/rpm/repository.key | gpg --show-keys   # must show B926EB9AD7F790632467930577FF839B0B7E94C2
     sudo rpm --import https://git.ashbyte.com/api/packages/Firewallers/rpm/repository.key
-    sudo curl -fsS -o /etc/yum.repos.d/dmzd-testing.repo https://git.ashbyte.com/api/packages/Firewallers/rpm/dmzd-testing.repo
+    printf '[dmzd-testing]\nname=dmzd-testing\nbaseurl=https://git.ashbyte.com/api/packages/Firewallers/rpm/dmzd-testing\nenabled=1\ngpgcheck=0\nrepo_gpgcheck=1\ngpgkey=https://git.ashbyte.com/api/packages/Firewallers/rpm/repository.key\n' \
+      | sudo tee /etc/yum.repos.d/dmzd-testing.repo
     sudo dnf install -y dmzd-tools
 
 ## Then

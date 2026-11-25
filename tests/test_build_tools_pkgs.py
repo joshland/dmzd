@@ -90,7 +90,9 @@ class Keys(unittest.TestCase):
         for fp in fps:
             self.assertIn(fp, wf)
         self.assertIn("dmzd-testing main", guide)
-        self.assertIn("rpm/dmzd-testing.repo", guide)
+        for line in ("gpgcheck=0", "repo_gpgcheck=1", "baseurl=https://git.ashbyte.com/api/packages/Firewallers/rpm/dmzd-testing"):
+            self.assertIn(line, guide)                      # the registry signs repomd.xml, not the packages (run 827)
+        self.assertIn("repo_gpgcheck=1", wf)
         self.assertIn("debian dmzd-testing main", wf)
 
 
