@@ -12,9 +12,12 @@ import (
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/migrate/check"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/parallel"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
+	"git.ashbyte.com/Firewallers/dmzd/internal/validate"
 )
 
 func init() { cli.Register(Spec()) }
@@ -30,6 +33,8 @@ func Spec() *cli.Spec {
 			"It never touches this host and never copies a secret, unless --import-secrets is given (R-MIG-2, Q-WEB-4): then the HE tunnel update password goes straight into /etc/dmz/he/update.secret (0600, directory 0700, never replaced without --force) and is in no output.\n" +
 			" A MAC address is not in the backup: give each NIC with --mac ix0=aa:bb:cc:dd:ee:ff (and ha0=... for an HA pair);\n" +
 			"a missing one is written as a placeholder that fails validation, so the file cannot be applied by accident. Exit 0 when the file validates, 1 when it needs your edits.\n" +
+			"Beside gateway.yml it writes gateway-parallel.yml: the same node beside the box in service, on its own proposed addresses, DHCP off, no CARP address,\n" +
+			"the HE tunnel off (R-MIG-15, R-MIG-16); install the one you choose. The address list says which addresses duplicate the *Sense box's (R-MIG-19).\n" +
 			"check compares the export, gateway.yml (-c) and the running node and lists every difference, grouped by what needs action (R-MIG-17).\n" +
 			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-UPG-1).",
 		Subs: []*cli.Spec{{Name: "opnsense", Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
@@ -108,6 +113,9 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 	r := &res.Report
 	fmt.Fprintf(c.Stdout, "wrote %s and %s: %d mapped, %d to review, %d not migrated\n",
 		filepath.Join(out, "gateway.yml"), filepath.Join(out, "migration-report.md"), r.Count(opnsense.Mapped), r.Count(opnsense.Review), r.Count(opnsense.Unmapped))
+	if err := writeParallel(c, out, res.YAML); err != nil {
+		return c.Fail(cli.Errorf("%v", err))
+	}
 	// R-RTG-9: what BGP the migrator did not take over is said here too, not only in the report file
 	for _, it := range r.Items {
 		if it.Level == opnsense.Unmapped && strings.HasPrefix(it.Area, "bgp") {
@@ -179,4 +187,59 @@ func runCheck(c *cli.Ctx, a *cli.Args) int {
 		return 1
 	}
 	return 0
+}
+
+// writeParallel writes gateway-parallel.yml, the converted file with the parallel defaults on the proposed own addresses (R-MIG-15, R-MIG-16),
+// and prints the address list of both files beside the export's (R-MIG-19). The admin confirms by installing one of the two.
+func writeParallel(c *cli.Ctx, out, converted string) error {
+	exp, err := config.Parse([]byte(converted))
+	if err != nil {
+		return err
+	}
+	text, notes, err := parallel.Defaults(converted, parallel.Propose(exp))
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(out, "gateway-parallel.yml")
+	if err := os.WriteFile(path, []byte(text), 0o640); err != nil {
+		return err
+	}
+	par, err := config.Parse([]byte(text))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(c.Stdout, "\naddresses (gateway.yml replaces the *Sense box; gateway-parallel.yml runs beside it):")
+	rows := [][]string{{"  place", "*Sense", "gateway.yml", "gateway-parallel.yml"}}
+	pa := map[string]parallel.Address{}
+	for _, a := range parallel.Addresses(exp, par) {
+		pa[a.Where] = a
+	}
+	for _, a := range parallel.Addresses(exp, exp) {
+		own := orDash(pa[a.Where].Node)
+		if pa[a.Where].Duplicate() {
+			own += " (duplicate)"
+		}
+		node := a.Node
+		if a.Duplicate() {
+			node += " (duplicate of the *Sense box)"
+		}
+		rows = append(rows, []string{"  " + a.Where, orDash(a.Sense), orDash(node), own})
+	}
+	fmt.Fprint(c.Stdout, cli.Table(rows))
+	fmt.Fprintf(c.Stdout, "wrote %s:\n", path)
+	for _, n := range notes {
+		fmt.Fprintf(c.Stdout, "  %s\n", n)
+	}
+	if errs := validate.Validate(par); len(errs) > 0 {
+		fmt.Fprintf(c.Stdout, "  it does not validate yet (%d errors); first: %s\n", len(errs), errs[0])
+	}
+	fmt.Fprintln(c.Stdout, "  after the install: dmzctl migrate check --sense <the export> lists what still differs or conflicts")
+	return nil
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }

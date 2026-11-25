@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/parallel"
 )
 
 const fixtures = "../../../migrate/opnsense/testdata/"
@@ -69,7 +71,11 @@ func failing(rep *Report) []string {
 }
 
 func TestCompare_UnchangedFileHasNoDifferences(t *testing.T) {
-	for _, fx := range []string{"pair.xml", "nat-routes.xml", "bgp.xml", "pfsense.xml", "he-tunnel.xml", "lanvlan.xml"} {
+	for _, tc := range []struct{ fx, want string }{
+		{"pair.xml", ""}, {"nat-routes.xml", ""}, {"bgp.xml", ""}, {"he-tunnel.xml", ""}, {"lanvlan.xml", ""},
+		{"pfsense.xml", "wan 198.51.100.2 [conflict] wan.address | wan.address | "}, // a /30 WAN has no free address: the duplicate stays, flagged
+	} {
+		fx := tc.fx
 		t.Run(fx, func(t *testing.T) {
 			rep := edited(t, fx, nil)
 			if f := failing(rep); len(f) > 0 {
@@ -411,5 +417,41 @@ func TestCheck_RMIG17_ParallelLiveDHCPOff(t *testing.T) {
 	}
 	if !strings.Contains(rep.Text(false), "posture: beside the box in service (parallel): lan0 10.20.0.0/24 has 10.20.0.5, the export 10.20.0.2; guest-net") {
 		t.Fatalf("posture line:\n%s", rep.Text(false))
+	}
+}
+
+// R-MIG-16, R-MIG-17: the parallel file the migrator writes (parallel.Defaults on the proposals) is beside the box and has nothing to act on:
+// no conflict, no difference, nothing missing.
+func TestCheck_RMIG16_ParallelFileIsClean(t *testing.T) {
+	for _, tc := range []struct{ fx, want string }{
+		{"pair.xml", ""}, {"nat-routes.xml", ""}, {"bgp.xml", ""}, {"he-tunnel.xml", ""}, {"lanvlan.xml", ""},
+		{"pfsense.xml", "wan 198.51.100.2 [conflict] wan.address | wan.address | "}, // a /30 WAN has no free address: the duplicate stays, flagged
+	} {
+		fx := tc.fx
+		t.Run(fx, func(t *testing.T) {
+			in := converted(t, fx)
+			doc, err := config.Parse([]byte(in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, _, err := parallel.Defaults(in, parallel.Propose(doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := filepath.Join(t.TempDir(), "gateway.yml")
+			if err := os.WriteFile(p, []byte(out), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			rep, err := Build(fixtures+fx, p, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rep.Beside) == 0 {
+				t.Errorf("not beside the box")
+			}
+			if bad := strings.Join(failing(rep), "\n"); bad != tc.want {
+				t.Errorf("findings:\n%s\nwant:\n%s", bad, tc.want)
+			}
+		})
 	}
 }

@@ -27,7 +27,8 @@ read (or the live check was asked for without root).
 
 ## Beside the old box or replacing it
 
-There is no mode switch (Q-MIG-5): the addresses decide, and the report's `posture:` line says which it found.
+There is no mode switch (Q-MIG-5): the addresses decide, and the report's `posture:` line says which it found. `dmzctl migrate opnsense`
+writes both kinds of file: `gateway.yml` replaces the box, `gateway-parallel.yml` runs beside it with the parallel defaults below.
 
 - **replaces the box in service (cutover):** every LAN zone the two files share holds one of the export's addresses in its network (as its
   own address, or carried as an HA or secondary address). A changed address is then a DIFFERS row.
@@ -43,7 +44,7 @@ There is no mode switch (Q-MIG-5): the addresses decide, and the report's `postu
 Each BGP neighbour of the old box is a REVIEW row: the peer must also accept this node's address before the session comes up.
 
 Beside the box, the differences that the parallel defaults explain are OK rows with the reason: an own zone or WAN address, DHCP off in a
-zone, a CARP address of the export left out of `ha.vip`. The reservations of a zone with DHCP off are not looked for in Kea.
+zone, a CARP address of the export left out of `ha.vip`, a SNAT rule on the node's own WAN address. The reservations of a zone with DHCP off are not looked for in Kea.
 
 ## Reading the report
 

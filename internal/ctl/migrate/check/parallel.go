@@ -4,54 +4,17 @@ package check
 
 import (
 	"fmt"
-	"net/netip"
 	"sort"
 	"strings"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/parallel"
 )
 
-// Q-MIG-5 decision 1: no mode switch, the addresses decide. A node is beside the box in service when a zone it shares with the export (the
-// same network) holds none of the export's addresses in that network, neither as its zone address nor carried (ha.vip, a secondary address).
-// Otherwise it replaces the box (a cutover).
-
-// beside returns whether gateway.yml runs beside the box in service, and the zones that say so ("lan0 10.20.0.0/24 has 10.20.0.5, the export 10.20.0.1").
-func beside(exp, dep any) (bool, []string) {
-	old, held := addrsOf(exp), addrsOf(dep)
-	ez, dz := zonesOf(exp), zonesOf(dep)
-	var own []string
-	for _, n := range sortedKeys(dz) {
-		e, ok := ez[n]
-		if !ok {
-			continue
-		}
-		pfx, _ := netip.ParsePrefix(n)
-		holds := false
-		for a := range old {
-			if ip, err := netip.ParseAddr(a); err == nil && pfx.Contains(ip) && held[a] != "" {
-				holds = true
-			}
-		}
-		if !holds {
-			own = append(own, fmt.Sprintf("%s %s has %s, the export %s", dz[n].name, n, host(dz[n].addr), host(e.addr)))
-		}
-	}
-	return len(own) > 0, own
-}
-
-// addrsOf is every address a file puts on its box, each with where it is: the zone addresses, a static WAN address and the HA virtual and
-// secondary addresses (carried). For the converted export that is the box in service.
-func addrsOf(doc any) map[string]string {
-	out := map[string]string{}
-	for _, z := range zonesOf(doc) {
-		out[host(z.addr)] = "zone " + z.name
-	}
-	if a := host(str(get(doc, "wan", "address"))); isAddr(a) { // not "dhcp"
-		out[a] = "wan.address"
-	}
-	for a, w := range carried(doc) {
-		out[a] = w
-	}
-	return out
-}
+// beside and addrsOf are the parallel package's: the posture comes from the addresses (Q-MIG-5 decision 1, R-MIG-15).
+var (
+	beside  = parallel.Beside
+	addrsOf = parallel.Addrs
+)
 
 // conflicts are the parallel conflicts of gateway.yml beside the box in service (Q-MIG-5 decisions 2 to 4): an address that the box in
 // service also holds, DHCP on in a zone the box serves, the HE tunnel on; and a BGP neighbour, which must accept this node's address first.
@@ -73,10 +36,10 @@ func conflicts(exp, dep any) []Row {
 	for _, n := range sortedKeys(dz) {
 		y := dz[n]
 		e, ok := ez[n]
-		if !ok || !y.dhcpOn || !e.dhcpOn || (y.rng == "" && len(y.res) == 0) {
+		if !ok || !y.DHCPOn || !e.DHCPOn || (y.Range == "" && len(y.Res) == 0) {
 			continue
 		}
-		out = append(out, Row{V: Conflict, Area: "dhcp", Key: fmt.Sprintf("%s %s", y.name, n), Sense: "DHCP on", YML: "dhcp.enabled: true",
+		out = append(out, Row{V: Conflict, Area: "dhcp", Key: fmt.Sprintf("%s %s", y.Name, n), Sense: "DHCP on", YML: "dhcp.enabled: true",
 			Why: "two DHCP servers on one LAN: set dhcp.enabled: false in this zone until the cutover (the range and reservations stay)"})
 	}
 	if get(exp, "wan", "ipv6", "tunnel") != nil && get(dep, "wan", "ipv6", "tunnel") != nil && on(get(dep, "wan", "ipv6", "tunnel", "enabled"), true) {
@@ -108,5 +71,3 @@ func areaOf(where string) string {
 	}
 	return "zone"
 }
-
-func isAddr(s string) bool { _, err := netip.ParseAddr(s); return err == nil }

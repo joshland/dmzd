@@ -187,9 +187,22 @@ Proved: the tools list, status, validate, plan, apply by the plan's hash and con
 What is converted: interfaces and zones, the WAN, DHCP ranges and static maps, static routes, BGP neighbors and route maps, port forwards, Unbound
 host overrides, the HE tunnel. What is **not**, and must be redone by hand: individual filter rules (dmzd's firewall is a zone matrix with
 services, port forwards and pinholes), outbound NAT with static ports, IPv6 pinholes, OpenVPN/IPsec/WireGuard, HAProxy, DNS-over-TLS, blocklists,
-dynamic DNS and every plugin. Then: install the file on the box after its takeover ([FIELD-RUNBOOK.md](../install/FIELD-RUNBOOK.md) step 5) with
-`sudo dmzd-webbs install cutover/gateway.yml --replace`, and apply as in section 0. The browser import is the same converter with a review page
-([WEBBS-IMPORT.md](../install/WEBBS-IMPORT.md)).
+dynamic DNS and every plugin.
+
+The command writes two files and prints their addresses side by side with the export's (R-MIG-19):
+
+- `gateway.yml` takes the *Sense addresses: it **replaces** the box (the cutover itself).
+- `gateway-parallel.yml` runs **beside** the box while it is still in service (Q-MIG-5): each zone and a static WAN on a proposed free address
+  of its own, DHCP off, the CARP addresses left out, the HE tunnel off (`wan.ipv6.tunnel.enabled: false`), SNAT on its own WAN address; BGP
+  neighbours stay, and each peer must also accept the node's address. Check the proposed WAN address is really free before you use it.
+
+Install the one you mean on the box after its takeover ([FIELD-RUNBOOK.md](../install/FIELD-RUNBOOK.md) step 5) with
+`sudo dmzd-webbs install cutover/gateway.yml --replace` (or `gateway-parallel.yml`), and apply as in section 0. Then, on the node:
+
+    sudo dmzctl migrate check --sense config.xml
+
+lists what differs from the export, what is not live, what must be redone by hand, and, beside the box, what would disturb it
+([MIGRATE-CHECK.md](MIGRATE-CHECK.md)). The browser import is the same converter with a review page ([WEBBS-IMPORT.md](../install/WEBBS-IMPORT.md)).
 
 ## 10. From a standalone box to a pair — V13
 

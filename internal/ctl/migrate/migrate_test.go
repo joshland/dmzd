@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/parallel"
 )
 
 func run(t *testing.T, args ...string) (int, string, string) {
@@ -162,4 +164,39 @@ func runRoot(t *testing.T, args ...string) (int, string, string) {
 	c.Stdout, c.Stderr = &out, &errb
 	root := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: cli.String, Metavar: "FILE"}}, Subs: []*cli.Spec{Spec()}}
 	return cli.Execute(c, root, args), out.String(), errb.String()
+}
+
+// R-MIG-19, R-MIG-15, R-MIG-16: migrate opnsense prints every address beside the export's, marks the duplicates, and writes
+// gateway-parallel.yml on the proposed own addresses beside the box in service.
+func TestMigrateOPNsense_RMIG19_AddressListAndParallelFile(t *testing.T) {
+	dir := t.TempDir()
+	_, out, errb := run(t, "migrate", "opnsense", "--in", "../../migrate/opnsense/testdata/nat-routes.xml", "--out", dir)
+	for _, want := range []string{
+		"addresses (gateway.yml replaces the *Sense box; gateway-parallel.yml runs beside it):",
+		"zone lan0 10.20.0.0/24  10.20.0.2/24    10.20.0.2/24 (duplicate of the *Sense box)    10.20.0.3/24",
+		"wan                     203.0.113.2/29  203.0.113.2/29 (duplicate of the *Sense box)  203.0.113.3/29",
+		"firewall: 3 SNAT or port-forward rules on the *Sense WAN address 203.0.113.2 moved to 203.0.113.3",
+		"dmzctl migrate check --sense",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s\n%s", want, out, errb)
+		}
+	}
+	st, err := os.Stat(filepath.Join(dir, "gateway-parallel.yml"))
+	if err != nil || st.Mode().Perm() != 0o640 {
+		t.Fatalf("gateway-parallel.yml: %v %v", err, st)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "gateway-parallel.yml"))
+	g, _ := os.ReadFile(filepath.Join(dir, "gateway.yml"))
+	pd, err1 := config.Parse(b)
+	gd, err2 := config.Parse(g)
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	if beside, _ := parallel.Beside(gd, pd); !beside {
+		t.Errorf("gateway-parallel.yml is not beside gateway.yml")
+	}
+	if beside, _ := parallel.Beside(gd, gd); beside {
+		t.Errorf("gateway.yml is beside itself")
+	}
 }

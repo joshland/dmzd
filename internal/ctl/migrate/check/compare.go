@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/opnsense"
+	"git.ashbyte.com/Firewallers/dmzd/internal/migrate/parallel"
 )
 
 // probe checks one row against the running system: what it saw, and whether that is what gateway.yml asks for.
@@ -37,6 +37,7 @@ const (
 	ownAddr = "this node's own address beside the box in service; the export's is taken at the cutover"
 	dhcpOff = "DHCP off beside the box in service (on at the cutover)"
 	vipLeft = "the export's CARP address is left out beside the box in service (added at the cutover)"
+	ownWAN  = "on this node's own WAN address beside the box in service; the export's at the cutover"
 )
 
 func (d *diff) add(it item) { d.items = append(d.items, it) }
@@ -96,68 +97,11 @@ func (d *diff) wan() {
 	}
 }
 
-// zone is one LAN zone as the comparison sees it, matched across the files by its network (the migrator names zones its own way, R-MIG-13).
-type zone struct {
-	name, addr, net, rng, domain, v6, ra string
-	dhcpOn                               bool
-	res                                  []any
-}
-
-func zonesOf(doc any) map[string]zone {
-	out := map[string]zone{}
-	for _, l := range lans(doc) {
-		addr := str(get(l, "address"))
-		n, ok := network(addr)
-		if !ok {
-			continue
-		}
-		name := str(get(l, "name"))
-		if name == "" {
-			name = str(get(l, "link"))
-		}
-		z := zone{name: name, addr: addr, net: n.String(), domain: str(get(l, "domain")), v6: str(get(l, "ipv6", "prefix")), dhcpOn: on(get(l, "dhcp", "enabled"), true), res: list(l, "dhcp", "reservations")}
-		if z.dhcpOn {
-			z.rng = canonRange(str(get(l, "dhcp", "range")))
-		}
-		if r := get(l, "ipv6", "ra"); r != nil {
-			z.ra = str(r)
-		}
-		out[z.net] = z
-	}
-	return out
-}
-
-// carried is every address gateway.yml puts on this node besides the zone addresses: the HA virtual addresses and the secondary addresses,
-// with where each is. An old address found here still answers after the cutover.
-func carried(doc any) map[string]string {
-	out := map[string]string{}
-	put := func(v any, where string) {
-		if s := host(str(v)); s != "" {
-			out[s] = where
-		}
-	}
-	for _, k := range []string{"wan", "lan", "lan6"} {
-		put(get(doc, "ha", "vip", k), "ha.vip."+k)
-	}
-	for _, v := range list(doc, "ha", "vip", "secondary") {
-		put(v, "ha.vip.secondary")
-	}
-	if m, ok := get(doc, "ha", "vip", "zones").(*config.Map); ok {
-		for _, k := range m.Keys() {
-			v, _ := m.Get(k)
-			put(v, fmt.Sprintf("ha.vip.zones.%v", k))
-		}
-	}
-	for _, l := range lans(doc) {
-		for _, v := range list(l, "secondary") {
-			put(v, "lan "+str(get(l, "name"))+" secondary")
-		}
-	}
-	for _, v := range list(doc, "wan", "secondary") {
-		put(v, "wan.secondary")
-	}
-	return out
-}
+// zonesOf and carried are the parallel package's (one implementation with the posture, R-MIG-15).
+var (
+	zonesOf = parallel.Zones
+	carried = parallel.Carried
+)
 
 func (d *diff) zones() {
 	exp, dep, keep := zonesOf(d.exp), zonesOf(d.dep), carried(d.dep)
@@ -171,28 +115,28 @@ func (d *diff) zones() {
 	for _, n := range sortedKeys(nets) {
 		e, inE := exp[n]
 		y, inY := dep[n]
-		name := y.name
+		name := y.Name
 		if !inY {
-			name = e.name
+			name = e.Name
 		}
 		key := func(f string) string { return fmt.Sprintf("%s %s %s", name, n, f) }
 		if !inE || !inY {
-			it := item{area: "zone", key: key("address"), sense: e.addr, yml: y.addr, inSense: inE, inYML: inY}
+			it := item{area: "zone", key: key("address"), sense: e.Addr, yml: y.Addr, inSense: inE, inYML: inY}
 			if inY {
-				it.probe = addrProbe(y.addr)
+				it.probe = addrProbe(y.Addr)
 			}
 			d.add(it)
 			continue
 		}
-		it := item{area: "zone", key: key("address"), sense: e.addr, yml: y.addr, inSense: true, inYML: true, probe: addrProbe(y.addr),
-			why: fmt.Sprintf("hosts with %s as gateway or DNS lose it at the cutover: carry it (ha.vip, lan.secondary) or change them", host(e.addr))}
-		if w, ok := keep[host(e.addr)]; ok {
+		it := item{area: "zone", key: key("address"), sense: e.Addr, yml: y.Addr, inSense: true, inYML: true, probe: addrProbe(y.Addr),
+			why: fmt.Sprintf("hosts with %s as gateway or DNS lose it at the cutover: carry it (ha.vip, lan.secondary) or change them", host(e.Addr))}
+		if w, ok := keep[host(e.Addr)]; ok {
 			it.same = fmt.Sprintf("the export's address is carried as %s", w)
 		} else if d.beside {
 			it.same = ownAddr
 		}
 		d.add(it)
-		for _, f := range []struct{ k, e, y string }{{"dhcp range", e.rng, y.rng}, {"domain", e.domain, y.domain}, {"ipv6 prefix", e.v6, y.v6}, {"ipv6 ra", e.ra, y.ra}} {
+		for _, f := range []struct{ k, e, y string }{{"dhcp range", e.Range, y.Range}, {"domain", e.Domain, y.Domain}, {"ipv6 prefix", e.V6, y.V6}, {"ipv6 ra", e.RA, y.RA}} {
 			if f.e == "" && f.y == "" {
 				continue
 			}
@@ -200,9 +144,9 @@ func (d *diff) zones() {
 			if f.k == "dhcp range" {
 				it.area = "dhcp"
 				if f.y != "" {
-					it.probe = poolProbe(y.net, f.y)
+					it.probe = poolProbe(y.Net, f.y)
 				}
-				if d.beside && !y.dhcpOn {
+				if d.beside && !y.DHCPOn {
 					it.same = dhcpOff
 				}
 			}
@@ -241,14 +185,14 @@ func (d *diff) routes() {
 func (d *diff) dhcp() {
 	off := map[string]bool{} // reservations of a zone with DHCP off: kept in the file, not served
 	for _, z := range zonesOf(d.dep) {
-		for _, r := range z.res {
-			off["reservation "+strings.ToLower(str(get(r, "mac")))] = !z.dhcpOn
+		for _, r := range z.Res {
+			off["reservation "+strings.ToLower(str(get(r, "mac")))] = !z.DHCPOn
 		}
 	}
 	set := func(doc any) map[string]string {
 		m := map[string]string{}
 		for _, z := range zonesOf(doc) {
-			for _, r := range z.res {
+			for _, r := range z.Res {
 				v := str(get(r, "ip"))
 				if h := str(get(r, "hostname")); h != "" {
 					v += " " + h
@@ -333,6 +277,15 @@ func (d *diff) snat() {
 		return m
 	}
 	d.keyed("snat", set(d.exp), set(d.dep), "", func(k, y string) probe { return snatProbe(k, y) })
+	// R-MIG-16: beside the box, a SNAT rule on the export's WAN address moves to the node's own
+	if ew, yw := host(str(get(d.exp, "wan", "address"))), host(str(get(d.dep, "wan", "address"))); d.beside && ew != yw && parallel.IsAddr(ew) && parallel.IsAddr(yw) {
+		for i := range d.items {
+			it := &d.items[i]
+			if it.area == "snat" && it.inSense && it.inYML && it.sense != it.yml && strings.ReplaceAll(it.sense, ew, yw) == it.yml {
+				it.same = ownWAN
+			}
+		}
+	}
 }
 
 func (d *diff) firewall() {
