@@ -514,7 +514,8 @@ func TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch(t *testing.T) {
 }
 
 // R-DNSN-4, rig run 651 K3.reloads: a standby learns a burst of replicated leases only through count-mismatch reconciles, one per lease-file change (about every 2 s).
-// Each used to build and reload at once (7 reloads in 19 s, limit 6); now they share the trailing debounce, so a 19 s burst costs at most 1 + 19/MaxWait rebuilds.
+// Each used to build and reload at once (7 reloads in 19 s, limit 6); now they share the trailing debounce, so a 20 s burst costs the two prompt rebuilds before it
+// counts as a burst (Q-DNS-6, rig run 793) and then one per MaxWait: at most 4.
 func TestEngine_RDNSN4_CountMismatchBurstCoalescesReloads(t *testing.T) {
 	r := newRig(t, nil)
 	ctx := context.Background()
@@ -532,8 +533,8 @@ func TestEngine_RDNSN4_CountMismatchBurstCoalescesReloads(t *testing.T) {
 	}
 	r.clk.Advance(12 * time.Second) // the last rebuild is at most MaxWait after the previous one
 	r.e.Tick(ctx)
-	if n := r.rl.calls - base; n < 1 || n > 3 {
-		t.Fatalf("%d reloads for a 20 s replicated burst (want 1..3)", n)
+	if n := r.rl.calls - base; n < 1 || n > 4 {
+		t.Fatalf("%d reloads for a 20 s replicated burst (want 1..4)", n)
 	}
 	if !strings.Contains(r.file(t), "pc9-2.office.example.net.") {
 		t.Fatalf("the last lease never reached the table:\n%s", r.file(t))
@@ -556,6 +557,35 @@ func TestEngine_QDNS6_LoneReplicatedLeaseIsPrompt(t *testing.T) {
 	r.clk.Advance(2 * time.Second) // Debounce (1.5 s) and a little; the old spacing waited until 10 s after the build
 	r.e.Tick(ctx)
 	if r.rl.calls != base+1 || !strings.Contains(r.file(t), "lone.office.example.net.") {
+		t.Fatalf("2 s after the count check: %d reloads, file:\n%s", r.rl.calls-base, r.file(t))
+	}
+}
+
+// Q-DNS-6, R-DNSN-4, rig run 793: a cleanup's removal reconcile and the next replicated lease 2 s later are two reconciles, not a burst; the lease is rebuilt in
+// about the debounce (the standby took 8 s, limit 6, when a pair already counted as a burst and spaced the lease to MaxWait after the removal's build).
+func TestEngine_QDNS6_RemovalThenLeaseIsPrompt(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.kea.leases = []leasezones.Lease{r.lease("old1", "192.168.17.31", "0131", 5, 3600), r.lease("old2", "192.168.17.32", "0132", 5, 3600)}
+	r.kea.assigned = 2
+	r.e.Reconcile(ctx, "start")
+	r.clk.Advance(30 * time.Second)
+	r.e.Tick(ctx)
+	r.kea.leases, r.kea.assigned = r.kea.leases[:1], 1 // the test cleanup: one lease goes
+	r.e.ScheduleCountCheck()
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx) // the removal reconcile
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx) // its rebuild (Debounce)
+	base := r.rl.calls
+	r.kea.leases = append(r.kea.leases, r.lease("n2host", "192.168.17.100", "0100", 5, 3600))
+	r.kea.assigned = 2
+	r.e.ScheduleCountCheck()
+	r.clk.Advance(2 * time.Second) // the count check: 2 s after the removal reconcile, 2 s after its build
+	r.e.Tick(ctx)
+	r.clk.Advance(2 * time.Second)
+	r.e.Tick(ctx)
+	if r.rl.calls != base+1 || !strings.Contains(r.file(t), "n2host.office.example.net.") {
 		t.Fatalf("2 s after the count check: %d reloads, file:\n%s", r.rl.calls-base, r.file(t))
 	}
 }
