@@ -69,6 +69,30 @@ either token into a chat.
 claude mcp add dmz -- dmz-mcp
 ```
 
+## Register it in Claude Desktop
+
+`claude mcp add` configures Claude Code only. Claude Desktop reads its own file: on Linux `~/.config/Claude/claude_desktop_config.json` (macOS
+`~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`). Add the server to `mcpServers` (keep any servers already there):
+
+```json
+{
+  "mcpServers": {
+    "dmz": {
+      "command": "/usr/bin/dmz-mcp",
+      "args": [],
+      "env": {"SSH_AUTH_SOCK": "/run/user/1000/ssh-agent.socket"}
+    }
+  }
+}
+```
+
+- Give the full path: an app started from a launcher does not get your shell's `PATH`.
+- `env` is needed only when the key in `mcp.json` has a passphrase held by an agent: the app does not get your shell's `SSH_AUTH_SOCK` either. Use your
+  own socket (`echo $SSH_AUTH_SOCK` in a terminal) and user id. `dmz-mcp` runs ssh with `BatchMode=yes`, so without the agent it fails instead of asking.
+- Quit the app completely (the tray icon too) and start it again; the server appears under the tools (the hammer or connectors menu).
+- Its log is `~/.config/Claude/logs/mcp-server-dmz.log` on Linux: a refused config (mode not 0600), a missing key or an unknown host key is named there.
+- On Linux, Claude Desktop is a community build (Anthropic ships it for macOS and Windows); the config file is the same.
+
 ## Secret files
 
 A config never holds a secret inline: it names secret files with `*_file` keys. Make them yourself in a terminal:
