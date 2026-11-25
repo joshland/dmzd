@@ -305,6 +305,11 @@ Owner: "We will have to make package build and testing for other linuxes using d
 
 Scope for later: build the packages (Debian, Ubuntu, Fedora, CentOS; the Arch one is built in CI already) in containers on the Forgejo docker CI host, and test them there; the images need `zig` (or the packaging opt-out for the Zig hook: Debian `DMZD_NO_HOOK=1`, RPM `--without hook`, see docs/dev/DEPS.md and Q-DNS-10); release tarballs (`packaging/ci/build-binaries.sh`) lack the hook. Not today: no distribution regression is run until the owner schedules it.
 
+Done for `dmzd-tools` (owner, 2026-11-25: "we want to at least have dmzd-tools available for the other linuxes"): `testing.yml` builds it as
+.deb and .rpm from the static binaries (`packaging/ci/build-tools-pkgs.sh`), uploads it to the Debian and RPM registries (`dmzd-testing`), and
+installs it on Debian 13 and 12, Ubuntu 24.04, Fedora 43 and CentOS Stream 9 (job `tools-install`); client steps in
+docs/install/INSTALL-OTHER.md. Still open: the daemon packages on those distributions, and a stable channel for dmzd-tools there.
+
 ## Open items, 2026-11-16
 
 The open items after the release candidate `v1.37.7-rc1` are in [NEXT-RELEASE.md](NEXT-RELEASE.md).

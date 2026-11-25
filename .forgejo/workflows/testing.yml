@@ -71,3 +71,91 @@ jobs:
             echo "Server = ${{ github.server_url }}/api/packages/${{ github.repository_owner }}/arch/dmzd-testing/\$arch"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # dmzd-tools for the other Linuxes (owner, 2026-11-25: "we want to at least have dmzd-tools available for the other linuxes"): the static
+  # dmzctl and dmz-mcp as .deb and .rpm (packaging/ci/build-tools-pkgs.sh), into the Forgejo Debian registry (distribution dmzd-testing,
+  # component main) and RPM registry (group dmzd-testing). Each registry signs its own index with its own key (registry probe, run 825:
+  # Debian 706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4, RPM B926EB9AD7F790632467930577FF839B0B7E94C2); docs/install/INSTALL-OTHER.md has the client steps.
+  tools-testing:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    timeout-minutes: 30
+    env:
+      DMZD_RELEASE_TOKEN: ${{ secrets.DMZD_RELEASE_TOKEN }}
+    steps:
+      - name: prepare the Arch container (nodejs for checkout, go, ar, rpmbuild, curl)
+        run: pacman -Syu --noconfirm --needed nodejs git go binutils rpm-tools curl
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: build dmzd-tools .deb and .rpm (amd64, arm64)
+        run: |
+          set -eu
+          git config --global --add safe.directory "$PWD"
+          ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
+          NEED_RPM=1 packaging/ci/build-tools-pkgs.sh "$ver" "${{ github.run_number }}" dist/tools
+      - name: upload to the Debian and RPM registries (dmzd-testing)
+        run: |
+          set -eu
+          [ -n "${DMZD_RELEASE_TOKEN:-}" ] || { echo "DMZD_RELEASE_TOKEN is not set" >&2; exit 1; }
+          umask 077; printf 'header = "Authorization: token %s"\n' "$DMZD_RELEASE_TOKEN" > "$RUNNER_TEMP/cfg"
+          PKG=${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+          up() {  # up FILE URL: 201 or fail (409, the same file again, cannot happen: the build number is new)
+            c=$(curl -sS -m 120 -K "$RUNNER_TEMP/cfg" -o "$RUNNER_TEMP/body" -w '%{http_code}' --upload-file "$1" "$2") || c=000
+            echo "upload $(basename "$1") -> $c"
+            [ "$c" = 201 ] || { head -c 300 "$RUNNER_TEMP/body"; echo; exit 1; }
+          }
+          for f in dist/tools/*.deb; do up "$f" "$PKG/debian/pool/dmzd-testing/main/upload"; done
+          for f in dist/tools/*.rpm; do up "$f" "$PKG/rpm/dmzd-testing/upload"; done
+          rm -f "$RUNNER_TEMP/cfg"
+          ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
+          {
+            echo "## dmzd-tools testing build $ver (deb $ver~t${{ github.run_number }}, rpm $ver-0.${{ github.run_number }})"; echo
+            echo "Debian/Ubuntu and Fedora/CentOS/RHEL: docs/install/INSTALL-OTHER.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The packages just uploaded, installed from the registries the way docs/install/INSTALL-OTHER.md says, on each distribution; no checkout and
+  # no node (plain shell in the distribution's own image).
+  tools-install:
+    needs: tools-testing
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:trixie", "debian:bookworm", "ubuntu:24.04", "fedora:43", "quay.io/centos/centos:stream9"]
+    container:
+      image: ${{ matrix.image }}
+    timeout-minutes: 15
+    steps:
+      - name: install dmzd-tools from the dmzd-testing registry
+        run: |
+          set -eu
+          PKG=${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+          want="${{ github.run_number }}"
+          if command -v apt-get >/dev/null 2>&1; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq && apt-get install -y -qq curl ca-certificates gpg >/dev/null
+            install -d -m 755 /etc/apt/keyrings
+            curl -fsS "$PKG/debian/repository.key" | gpg --dearmor > /etc/apt/keyrings/dmzd-testing.gpg
+            gpg --show-keys --with-colons /etc/apt/keyrings/dmzd-testing.gpg | grep -q '^fpr:*706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4:' \
+              || { echo "the Debian registry key is not 706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4: update docs/install/INSTALL-OTHER.md" >&2; exit 1; }
+            echo "deb [signed-by=/etc/apt/keyrings/dmzd-testing.gpg] $PKG/debian dmzd-testing main" > /etc/apt/sources.list.d/dmzd-testing.list
+            apt-get update -qq && apt-get install -y -qq dmzd-tools >/dev/null
+            v=$(dpkg-query -W -f '${Version}' dmzd-tools)
+          else
+            command -v gpg >/dev/null 2>&1 || dnf install -y -q gnupg2
+            curl -fsS "$PKG/rpm/repository.key" | gpg --show-keys --with-colons | grep -q '^fpr:*B926EB9AD7F790632467930577FF839B0B7E94C2:' \
+              || { echo "the RPM registry key is not B926EB9AD7F790632467930577FF839B0B7E94C2: update docs/install/INSTALL-OTHER.md" >&2; exit 1; }
+            curl -fsS -o /etc/yum.repos.d/dmzd-testing.repo "$PKG/rpm/dmzd-testing.repo"
+            cat /etc/yum.repos.d/dmzd-testing.repo
+            rpm --import "$PKG/rpm/repository.key"
+            rpm -q gpg-pubkey --qf '%{VERSION} %{SUMMARY}\n'
+            dnf install -y -q dmzd-tools
+            v=$(rpm -q --qf '%{VERSION}-%{RELEASE}' dmzd-tools)
+          fi
+          echo "installed dmzd-tools $v"
+          case "$v" in *"t$want"|*"0.$want") ;; *) echo "expected the build $want, got $v (an older build was picked?)" >&2; exit 1 ;; esac
+          dmzctl --version
+          dmz-mcp --version
+          command -v ssh
+          test -f /usr/share/dmzd-tools/skills/dmzd-gateway/SKILL.md
+          test -s /usr/share/bash-completion/completions/dmzctl

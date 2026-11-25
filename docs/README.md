@@ -21,6 +21,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 6 | [install/BOOTSTRAP.md](install/BOOTSTRAP.md) | `dmzctl bootstrap`: drafting the config from the box, `--join` for the second node |
 | 7 | [install/INSTALL.md](install/INSTALL.md) | Background: packages, what the install puts where |
 | 8 | [install/INSTALL-ARCH.md](install/INSTALL-ARCH.md) | Trusting the package signatures on Arch (`SigLevel = Required`) |
+| 8 | [install/INSTALL-OTHER.md](install/INSTALL-OTHER.md) | dmzd-tools (dmzctl, dmz-mcp) on Debian, Ubuntu, Fedora, CentOS Stream and RHEL: apt and dnf |
 | 9 | [install/ADMIN-SETUP.md](install/ADMIN-SETUP.md) | From a bare box to Terraform-ready |
 | 10 | [install/PRODUCTION-FIRST-PAIR.md](install/PRODUCTION-FIRST-PAIR.md) | The plan for the first production pair (shared-HA, internal BGP, relay, DNS) |
 

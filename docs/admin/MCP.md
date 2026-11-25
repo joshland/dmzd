@@ -6,6 +6,9 @@ enable it, apply) a change on a dmzd. It never sees a token, a key or a secret f
 
 ## Install it (Arch workstation)
 
+On Debian, Ubuntu, Fedora, CentOS Stream or RHEL, install `dmzd-tools` with apt or dnf as [install/INSTALL-OTHER.md](../install/INSTALL-OTHER.md) says, then go on with *Configure it* below.
+
+
 `dmz-mcp` is in the package `dmzd-tools` (with `dmzctl`; no daemon, no root-only files), from the dmzd repository. On the workstation where the assistant runs:
 
     # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)

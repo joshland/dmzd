@@ -39,11 +39,9 @@ Then:
     sudo pacman -Sy dmzd-all                     # from the registry: the whole box in one name (R-CLI-75)
     pacman -U dmzd-keyring-*.pkg.tar.zst dmzd-tools-*.pkg.tar.zst dmzd-[0-9]*.pkg.tar.zst dmzd-features-*.pkg.tar.zst dmzd-webbs-*.pkg.tar.zst dmzd-all-*.pkg.tar.zst   # from files
 
-**Debian, Ubuntu, Fedora, CentOS Stream.** The packages have build recipes (`packaging/debian`, `packaging/rpm/dmzd.spec`; `packaging/build.sh debian|ubuntu|fedora|centos`
-builds one in a container) and a release attaches them when they build, but there is no apt or dnf repository, no signature and no test on those
-distributions yet (docs/dev/REMEDIATION_PLAN.md: scheduled later; the images also need Zig or the hook opt-out, Q-DNS-10). For a workstation, `dmzctl` and
-`dmz-mcp` are static binaries (no libc dependency): copy them from a release's static tarball into `/usr/local/bin` and install `openssh-client`
-(Debian, Ubuntu) or `openssh-clients` (Fedora, CentOS). Not tested on those distributions.
+**Debian, Ubuntu, Fedora, CentOS Stream, RHEL.** The firewall runs Arch. For a workstation, `dmzd-tools` (dmzctl, dmz-mcp) is in apt and dnf
+repositories, tested on each of those distributions by CI: [INSTALL-OTHER.md](INSTALL-OTHER.md). The daemon packages for those distributions
+have build recipes only (`packaging/debian`, `packaging/rpm/dmzd.spec`; no repository, no test; they also need Zig or the hook opt-out, Q-DNS-10).
 
 `dmzd-all` has no files; it depends on `dmzd-tools`, `dmzd`, `dmzd-features`, `dmzd-webbs` and `dmzd-keyring`, and not on `dmzd-admin` or `terraform-provider-dmz`.
 

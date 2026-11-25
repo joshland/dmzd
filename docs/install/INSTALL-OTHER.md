@@ -1,0 +1,43 @@
+# dmzd-tools on Debian, Ubuntu, Fedora, CentOS Stream and RHEL
+
+`dmzd-tools` is the workstation side of dmzd: `dmzctl`, `dmz-mcp` (the MCP server, [admin/MCP.md](../admin/MCP.md)), their bash completions,
+the docs and the `dmzd-gateway` skill. On these distributions it is built from the static binaries, so one package fits every release
+(amd64 and arm64). The firewall itself runs Arch ([INSTALL.md](INSTALL.md)); the daemon packages are not offered here.
+
+**Channel.** Only `dmzd-testing` exists so far: every push to master builds it, and CI installs it on Debian 13 and 12, Ubuntu 24.04, Fedora 43
+and CentOS Stream 9 before it counts (`.forgejo/workflows/testing.yml`, jobs `tools-testing` and `tools-install`). There is no stable channel
+for these packages yet.
+
+**Trust.** Each registry signs its own index with its own key (not the Arch key). Check the fingerprint before you trust it:
+
+| Registry | Fingerprint |
+|---|---|
+| Debian (apt) | `706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4` |
+| RPM (dnf) | `B926EB9AD7F790632467930577FF839B0B7E94C2` |
+
+## Debian and Ubuntu
+
+    sudo apt-get install -y curl ca-certificates gpg
+    sudo install -d -m 755 /etc/apt/keyrings
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/debian/repository.key | sudo gpg --dearmor -o /etc/apt/keyrings/dmzd-testing.gpg
+    gpg --show-keys /etc/apt/keyrings/dmzd-testing.gpg      # must show 706BC5A7659DEFD0DA6DF4DF356ECF7B7C6A8AA4
+    echo "deb [signed-by=/etc/apt/keyrings/dmzd-testing.gpg] https://git.ashbyte.com/api/packages/Firewallers/debian dmzd-testing main" \
+      | sudo tee /etc/apt/sources.list.d/dmzd-testing.list
+    sudo apt-get update && sudo apt-get install -y dmzd-tools
+
+## Fedora, CentOS Stream and RHEL
+
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/rpm/repository.key | gpg --show-keys   # must show B926EB9AD7F790632467930577FF839B0B7E94C2
+    sudo rpm --import https://git.ashbyte.com/api/packages/Firewallers/rpm/repository.key
+    sudo curl -fsS -o /etc/yum.repos.d/dmzd-testing.repo https://git.ashbyte.com/api/packages/Firewallers/rpm/dmzd-testing.repo
+    sudo dnf install -y dmzd-tools
+
+## Then
+
+    dmzctl --version && dmz-mcp --version
+
+Updates come with the system's own updates (`apt upgrade`, `dnf upgrade`). For the MCP server, go on with [admin/MCP.md](../admin/MCP.md) from
+*Configure it*. The Claude Code skill: `ln -s /usr/share/dmzd-tools/skills/dmzd-gateway ~/.claude/skills/`.
+
+**Without the repository.** The release's static tarball has the same `dmzctl` and `dmz-mcp`: copy them to `/usr/local/bin` and install
+`openssh-client` (Debian, Ubuntu) or `openssh-clients` (Fedora, CentOS, RHEL).
