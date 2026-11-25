@@ -156,6 +156,11 @@ func dnsdistZones(m *model.Model) []luaMap {
 		if l.IPv6 != nil {
 			nets = append(nets, l.IPv6.Prefix.String())
 		}
+		for _, r := range m.Routes { // report-65: an IPv6 network routed behind the zone is a legal source on it (R-RT-7), so its clients may ask too
+			if r.Zone == l.Zone && r.To.Addr().Is6() {
+				nets = append(nets, r.To.String())
+			}
+		}
 		if z := m.PDFor(l); z != nil && z.Dns { // the delegated prefix is not known until the lease: the global unicast range, kept out of reach of the WAN by the input chain
 			nets = append(nets, "2000::/3")
 		}
