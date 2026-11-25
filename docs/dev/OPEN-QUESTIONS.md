@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-25 | [Q-HA-32](../decision/Q-HA-32.md) | Adding a second node from the primary's CLI: reach a pristine Arch box, read its NICs, check the network, no security hole | Needs discussion (owner: webbs for initial setup and provisioning; "only competence", not *Sense's HA). Which face on the second box. A over ssh from the primary (recommended: read, match NICs by the wire, validate, write both documents, bring up the secondary with its rollback window), B link-local code pairing, C both, D keep `ha convert` |
 | 2026-11-25 | [Q-HA-31](../decision/Q-HA-31.md) | May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment (reverses R-SW-2, R-SW-3) | Not decided. A no, B opt-in signed unicast raw-Ethernet path in the Go guard (recommended, after M3), C readiness probe only, D a separate Zig service |
 | 2026-11-22 | [Q-WEB-11](../decision/Q-WEB-11.md) | May webbs apply and confirm in provisioning mode, from the browser? | Not decided. A no (console install/apply, today), B a provisioning-scoped apply token held by the webbs unit, the daemon on 127.0.0.1 during the window (recommended), C webbs as root (rejected). |
 | 2026-11-21 | [Q-FW-16](../decision/Q-FW-16.md) | Which ports other than ssh, dhcp, dns, icmp and api may a LAN zone reach on the firewall itself, and from where | Not decided. A nothing, B `firewall.local_ports` (proto, port, optional `from`; recommended), C B plus named services, D `from` on the existing services only. |
@@ -32,6 +31,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-25 | [Q-HA-32](../decision/Q-HA-32.md) | Adding a second node from the primary's CLI | Owner: "Adding a second node should not require a masters degree in networking, only competence." A: `dmzctl ha add admin@<address>` over ssh from the primary (read, match NICs by the wire, pass/warn/fail checks, both documents, the secondary brought up with its window); webbs stays the initial-setup tool |
 | 2026-11-25 | [Q-CLI-19](../decision/Q-CLI-19.md) | The CLI for ordinary admins (NEXT section 14, field baseline) | Owner: "your plan is good." A in the shape of CLI-REVIEW.md, its 13 open points as recommended; first build: typo suggestions, the root rule, the short help |
 | 2026-11-25 | [Q-DNS-11](../decision/Q-DNS-11.md) | Dynamic DNS: providers, records, change detection, secrets, what the migrator maps | Owner: "Primary drivers are cloudflare and Route53.  a single consistent approach is best." A, one `ddns:` list; Cloudflare and Route53 first, others on request |
 | 2026-11-25 | [Q-SEC-5](../decision/Q-SEC-5.md) | Let's Encrypt (ACME): services, challenge, renewal, the pair, the pinning clients | Owner: "For NEXT we use http auth, and NEXT-NEXT includes expanding into DNS based." HTTP-01 in NEXT; DNS-01 (Route53 first) in NEXT-NEXT |

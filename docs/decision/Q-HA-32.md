@@ -1,9 +1,9 @@
 ---
 id: Q-HA-32
 title: "Adding a second node from the primary's CLI: reach a pristine Arch box, read its interfaces, check the network, without a security hole"
-status: needs-discussion
+status: decided
 raised: 2026-11-25
-decided:
+decided: 2026-11-25
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md (R-CLI-66 ha convert), docs/spec/ha.md, docs/contracts/]
@@ -51,9 +51,11 @@ Spec work this needs (the owner accepts extra spec cycles): an interface contrac
 
 ## Decision
 
-Not decided. Owner (2026-11-25), verbatim, on the options: "webbs is best for initial seup and provisioning (it literally means web-bs or web bullshit).  Adding a second node should not require a masters degree in networking, only competence.  I hate how pfsense and opnsense handle HA node additions."
+Owner (2026-11-25), verbatim, on the options: "webbs is best for initial seup and provisioning (it literally means web-bs or web bullshit).  Adding a second node should not require a masters degree in networking, only competence.  I hate how pfsense and opnsense handle HA node additions."
 
 What the *Sense way asks of the admin, which this must not: assign the same interface names on both boxes by hand, configure CARP on every interface with matching VHIDs and passwords, pick and address a pfsync interface, set up XMLRPC sync with a user and password and choose what to sync, then repeat for every change on the backup. Both A and B avoid all of it (NICs matched by the wire, the VIPs, secrets and sync from the primary's document); the open point is which face the admin uses on the second box.
+
+Asked which face (the CLI on the primary over ssh, webbs on the second box, or both), the owner chose "Primary's CLI over ssh (Recommended)": option A. `dmzctl ha add admin@<address>` on the primary; the admin never logs in to the second box; webbs stays the tool for a box's initial setup and provisioning.
 
 ## Actions
 
