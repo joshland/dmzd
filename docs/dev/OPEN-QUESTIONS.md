@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-25 | [Q-NET-6](../decision/Q-NET-6.md) | Which link must be online at boot when dmzd requires none (a shared-WAN pair waits 120 s for wait-online, report-57) | Not decided. A first LAN routable, B HA link degraded, C a wait-online timeout drop-in, D A or B with C (recommended: D with B) |
 | 2026-11-22 | [Q-WEB-11](../decision/Q-WEB-11.md) | May webbs apply and confirm in provisioning mode, from the browser? | Not decided. A no (console install/apply, today), B a provisioning-scoped apply token held by the webbs unit, the daemon on 127.0.0.1 during the window (recommended), C webbs as root (rejected). |
 | 2026-11-21 | [Q-FW-16](../decision/Q-FW-16.md) | Which ports other than ssh, dhcp, dns, icmp and api may a LAN zone reach on the firewall itself, and from where | Not decided. A nothing, B `firewall.local_ports` (proto, port, optional `from`; recommended), C B plus named services, D `from` on the existing services only. |
 | 2026-11-19 | [Q-FW-15](../decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
