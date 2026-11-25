@@ -380,6 +380,9 @@ func (e *MTUEnv) ping(ctx context.Context, t target, size int) (outcome, string)
 	return silent, ""
 }
 
+// sweepTries is how often a size that got no answer is probed before it counts as too big (R-DOC-2); an explicit "too big" counts at once.
+const sweepTries = 3
+
 // sweepResult: Largest is the biggest IP packet that went through (0 when nothing did), Answered whether the target answered at all, Err why ping could not run.
 type sweepResult struct {
 	Largest  int
@@ -392,11 +395,17 @@ type sweepResult struct {
 // the floor is "no answer from the target", never an MTU fault), then a binary search.
 func (e *MTUEnv) sweep(ctx context.Context, t target) sweepResult {
 	var res sweepResult
-	try := func(size int) outcome {
-		res.Probes++
-		o, msg := e.ping(ctx, t, size)
-		if o == noPing {
-			res.Err = msg
+	try := func(size int) outcome { // a size without any answer is tried sweepTries times: one lost reply on a loaded path is not "too big" (rig runs 808, 809)
+		var o outcome
+		for i := 0; i < sweepTries; i++ {
+			res.Probes++
+			var msg string
+			if o, msg = e.ping(ctx, t, size); o == noPing {
+				res.Err = msg
+			}
+			if o != silent {
+				return o
+			}
 		}
 		return o
 	}

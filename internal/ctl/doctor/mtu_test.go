@@ -29,6 +29,9 @@ type fakeNet struct {
 	noPing  bool
 	pings   []string
 	sizes   map[string][]int
+	lose    int  // every lose-th probe that would be answered gets no reply (a loaded path, rig runs 808 and 809)
+	silent  bool // a probe above the path MTU gets no reply instead of "message too long" (ICMP "too big" filtered on the way)
+	sent    int
 }
 
 var pingSize = regexp.MustCompile(`-s (\d+)`)
@@ -82,11 +85,17 @@ func (f *fakeNet) Run(_ context.Context, c apply.Cmd) apply.Result {
 	}
 	f.sizes[addr] = append(f.sizes[addr], size)
 	max, ok := f.pathMTU[addr]
+	lost := apply.Result{Code: 1, Stdout: "1 packets transmitted, 0 received, 100% packet loss"}
 	switch {
 	case !ok:
-		return apply.Result{Code: 1, Stdout: "1 packets transmitted, 0 received, 100% packet loss"}
+		return lost
+	case size > max && f.silent:
+		return lost
 	case size > max:
 		return apply.Result{Code: 1, Stderr: fmt.Sprintf("ping: local error: message too long, mtu=%d", max)}
+	}
+	if f.sent++; f.lose > 0 && f.sent%f.lose == 0 {
+		return lost
 	}
 	return apply.Result{Stdout: "1 packets transmitted, 1 received"}
 }
@@ -295,8 +304,8 @@ func TestSweep_RDOC2(t *testing.T) {
 		{"a jumbo link, a path of 1500", "192.0.2.1", 1500, 9000, 1500, true, 15},
 		{"IPv6 floor 1280", "2001:db8::1", 1280, 1500, 1280, true, 12},
 		{"IPv6 path of 1480", "2001:db8::1", 1480, 1500, 1480, true, 12},
-		{"no answer at all is not an MTU fault", "192.0.2.1", 0, 1500, 0, false, 2},
-		{"a path below the floor answers nothing", "192.0.2.1", 500, 1500, 0, false, 2},
+		{"no answer at all is not an MTU fault", "192.0.2.1", 0, 1500, 0, false, 6},
+		{"a path below the floor answers nothing", "192.0.2.1", 500, 1500, 0, false, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fn := &fakeNet{pathMTU: map[string]int{}}
@@ -310,6 +319,32 @@ func TestSweep_RDOC2(t *testing.T) {
 			}
 			if r.Probes > tc.maxProbes {
 				t.Errorf("%d probes, want at most %d", r.Probes, tc.maxProbes)
+			}
+		})
+	}
+}
+
+// TestSweep_RDOC2_LostRepliesAreNotTooBig: R-DOC-2, rig runs 808 and 809. A size without any answer is tried three times before it counts as too big, so a
+// loaded path that loses replies still measures its MTU (sa-a's 6in4 tunnel measured 1390, 1429 and 1463 under the failover and perf load, a false AL-NET-3);
+// a path that drops oversized packets silently (no ICMP "too big") is still found.
+func TestSweep_RDOC2_LostRepliesAreNotTooBig(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		lose    int
+		silent  bool
+		hi, mtu int
+	}{
+		{"every second reply lost, the tunnel passes", 2, false, 1480, 1480},
+		{"every third reply lost, a path of 1452 under 1480", 3, false, 1480, 1452},
+		{"oversized packets dropped silently", 0, true, 1500, 1400},
+		{"silent drops and lost replies", 4, true, 1500, 1400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fn := &fakeNet{pathMTU: map[string]int{"2001:db8::1": tc.mtu}, lose: tc.lose, silent: tc.silent}
+			e := &MTUEnv{Run: fn, Probe: true}
+			r := e.sweep(context.Background(), target{Label: "t", Addr: netip.MustParseAddr("2001:db8::1"), Hi: tc.hi})
+			if r.Largest != tc.mtu || !r.Answered {
+				t.Errorf("largest %d answered %v, want %d (sizes %v)", r.Largest, r.Answered, tc.mtu, fn.sizes["2001:db8::1"])
 			}
 		})
 	}
