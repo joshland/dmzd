@@ -197,16 +197,37 @@ class Netheal(unittest.TestCase):
             fh.write(f'#!/bin/sh\necho "{name} $*" >> {self.calls}\n{body}\n')
         os.chmod(p, 0o755)
 
-    def run_it(self, ci_ok=True, errors=0, busy=False):
+    def run_it(self, ci_ok=True, errors=0, busy=False, default="default via 10.77.5.1 dev ens18", onlink=True, timers=False, add_ok=True,
+               grace="600"):
         self.shim("curl", "exit 0" if ci_ok else "exit 7")
-        self.shim("ip")
+        get = "10.77.5.1 dev ens18 src 10.77.5.160 uid 0" if onlink else "exit 2"
+        self.shim("ip", f"""case "$*" in
+  "-4 route show default") echo "{default}" ;;
+  "-4 route get 10.77.5.1") {"echo '" + get + "'" if onlink else get} ;;
+  "-4 route add default via 10.77.5.1") {"exit 0" if add_ok else "exit 2"} ;;
+esac""")
         self.shim("arping")
-        self.shim("systemctl")
+        self.shim("systemctl", 'case "$1" in is-active) ' + ("exit 0" if timers else "exit 3") + " ;; esac")
         self.shim("journalctl", "".join('echo "failed to fetch task"\n' for _ in range(errors)) or "true")
         self.shim("pgrep", "exit 0" if busy else "exit 1")
         env = dict(os.environ, PATH=self.bin + ":" + os.environ["PATH"], NETHEAL_LOG=os.path.join(self.d, "log"),
-                   NETHEAL_FAIL=os.path.join(self.d, "fail"))
+                   NETHEAL_FAIL=os.path.join(self.d, "fail"), NETHEAL_NOGW=os.path.join(self.d, "nogw"), NETHEAL_GRACE=grace)
         subprocess.run(["sh", self.script], env=env, check=True)
+
+    def age_nogw(self, seconds):
+        """Pretend the default route went missing `seconds` ago."""
+        p = os.path.join(self.d, "nogw")
+        with open(p) as fh:
+            since = int(fh.read())
+        with open(p, "w") as fh:
+            fh.write(str(since - seconds))
+
+    def log_text(self):
+        try:
+            with open(os.path.join(self.d, "log")) as fh:
+                return fh.read()
+        except OSError:
+            return ""
 
     def called(self):
         try:
@@ -225,8 +246,54 @@ class Netheal(unittest.TestCase):
         self.assertIn("OnUnitActiveSec=2min", timer)
         self.assertIn("WantedBy=timers.target", timer)
         self.assertIn("ExecStart=/bin/sh /var/lib/dmz-rig/netheal.sh", f["/etc/systemd/system/rig-netheal.service"][0])
-        for banned in ("nft", "ip route", "ip rule", "rig-deadman", "systemctl stop", "reboot"):
-            self.assertNotIn(banned, text)                         # it never touches the firewall, routes, the dead-man timer (phases D and E)
+        self.assertIn('GW="${NETHEAL_GW:-10.77.5.1}"', text)
+        for banned in ("nft", "route del", "route flush", "route replace", "ip rule", "systemctl stop", "systemctl start", "reboot"):
+            self.assertNotIn(banned, text)                         # it never touches the firewall, removes a route or drives the dead-man timer
+        self.assertEqual(text.count("route add"), 1)               # its one route change: a default route where there is none
+
+    def test_a_missing_default_route_is_restored_after_the_grace(self):
+        self.run_it(default="", ci_ok=False)
+        self.assertNotIn("route add", self.called())               # the first sight only starts the grace
+        self.assertIn("adding default via 10.77.5.1 in 600s", self.log_text())
+        self.age_nogw(300)
+        self.run_it(default="", ci_ok=False)
+        self.assertNotIn("route add", self.called())               # still inside the grace
+        self.age_nogw(301)
+        self.run_it(default="", ci_ok=False)
+        self.assertIn("ip -4 route add default via 10.77.5.1", self.called())
+        self.assertRegex(self.log_text(), r"RESTORED: no IPv4 default route for 60\ds, added default via 10\.77\.5\.1")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "nogw")))
+
+    def test_a_route_that_comes_back_ends_the_grace(self):
+        self.run_it(default="", ci_ok=False)
+        self.run_it()
+        self.assertIn("back by itself", self.log_text())
+        self.assertFalse(os.path.exists(os.path.join(self.d, "nogw")))
+        self.assertNotIn("route add", self.called())
+
+    def test_never_while_someone_owns_the_network(self):
+        for kw in ({"timers": True}, {"busy": True}):              # rig-deadman / dmz-takeover-rollback armed; a suite, flow or playbook runs
+            with self.subTest(**kw):
+                self.run_it(default="", ci_ok=False, grace="0", **kw)
+                self.run_it(default="", ci_ok=False, grace="0", **kw)
+                self.assertNotIn("route add", self.called())
+                self.assertFalse(os.path.exists(os.path.join(self.d, "nogw")))
+
+    def test_a_default_via_another_gateway_is_left_alone(self):
+        self.run_it(default="default via 10.77.2.1 dev ens18 proto dhcp metric 100", grace="0")
+        self.run_it(default="default via 10.77.2.1 dev ens18 proto dhcp metric 100", grace="0")
+        self.assertNotIn("route add", self.called())
+        self.assertEqual(self.log_text(), "")
+
+    def test_a_gateway_off_link_or_a_failed_add_waits_another_grace(self):
+        self.run_it(default="", ci_ok=False, grace="0")
+        self.run_it(default="", ci_ok=False, grace="0", onlink=False)
+        self.assertNotIn("route add", self.called())
+        self.assertIn("is not on a connected network", self.log_text())
+        self.assertTrue(os.path.exists(os.path.join(self.d, "nogw")))
+        self.run_it(default="", ci_ok=False, grace="0", add_ok=False)
+        self.assertIn("adding default via 10.77.5.1 failed", self.log_text())
+        self.assertTrue(os.path.exists(os.path.join(self.d, "nogw")))
 
     def test_one_failure_waits_two_failures_act(self):
         self.run_it(ci_ok=False)

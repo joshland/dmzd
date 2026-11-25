@@ -23,6 +23,8 @@ jobs:
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
           git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
+      - name: The rig healer (puts back a lost default route, keeps the runner polling; tests/rig/netheal.py)
+        run: cd src && python3 tests/rig/netheal.py install
       - name: Install from the registry (units and dependencies)
         run: cd src && python3 tests/rig/migrate_flow.py install
       - name: Build this commit's dmzctl and dmzd over the packaged ones

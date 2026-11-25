@@ -666,12 +666,13 @@ class Rig1bTakeover(unittest.TestCase):
     def test_steps_fetch_install_build_run_in_order(self):
         (job,) = load("rig-1b-takeover")["jobs"].values()
         cmds = [s["run"] for s in job["steps"]]
-        self.assertEqual(len(cmds), 4)
+        self.assertEqual(len(cmds), 5)
         self.assertIn("http.extraHeader", cmds[0])
-        self.assertIn("migrate_flow.py install", cmds[1])
-        self.assertIn("takeover_flow.py build", cmds[2])
-        self.assertIn("takeover_flow.py run", cmds[3])
-        self.assertTrue(job["steps"][3]["env"]["CI_URL"])
+        self.assertIn("netheal.py install", cmds[1])            # the healer first: a node that loses its route comes back by itself
+        self.assertIn("migrate_flow.py install", cmds[2])
+        self.assertIn("takeover_flow.py build", cmds[3])
+        self.assertIn("takeover_flow.py run", cmds[4])
+        self.assertTrue(job["steps"][4]["env"]["CI_URL"])
         for w in ("uses:", "secrets."):
             self.assertNotIn(w, raw("rig-1b-takeover"))
 
