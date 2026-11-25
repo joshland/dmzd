@@ -33,3 +33,4 @@ zig-out/
 
 # field unit configs attached to bug reports: private, never committed (CLAUDE.md, the repository is public)
 bug_reports/dmzd-*.yml
+bug_reports/dmz-diag-*/
