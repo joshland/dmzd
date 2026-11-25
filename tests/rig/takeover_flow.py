@@ -4,7 +4,8 @@
 Workflow rig-1b-takeover.yml: migrate_flow.py install, then
 
     takeover_flow.py build      build THIS commit's dmzctl and dmzd, install them over /usr/bin (the packaged ones are kept as *.pkg)
-    takeover_flow.py run        the scenarios T1.* (dnsmasq on port 53) and T2.* (a stock Arch box with systemd-resolved, socket-activated); SAFETY FIRST: the takeover renumbers the node under its own CI runner
+    takeover_flow.py run        the scenarios T0.* (a missing HA secret file: refused, nothing changed), T1.* (dnsmasq on port 53) and T2.* (a stock Arch box with systemd-resolved,
+                                socket-activated); SAFETY FIRST: the takeover renumbers the node under its own CI runner
 
 Safety: (a) a systemd timer (rig-takeover-safety, 35 min: it covers both scenarios) runs /var/lib/dmz-rig/takeover-safety.sh, which restores the node whatever happens to this process;
 (b) the config is the draft of `dmzctl host adopt` (ens18 keeps its address, gateway and ssh), with the NIC names kept (no rename under the runner);
@@ -276,6 +277,40 @@ def same_net(a, b):
     return a["addrs"] == b["addrs"] and a["default"] == b["default"]
 
 
+# T0: the field incident of 2026-11-21 (a takeover that failed at the apply for want of ha/sync.key, after NetworkManager was off). R-CLI-52 F1 refuses it now.
+SECRET_KEYS = ("auth_pass_file", "sync_key_file")
+WATCH_UNITS = ("systemd-networkd", "systemd-resolved", "NetworkManager", "sshd", "dmzd", "dnsdist", "kea-dhcp4", "keepalived", "nftables")
+
+
+def absent_secrets(text, tag="rig-t0-absent"):
+    """Point the HA secret files of a config (ha.auth_pass_file, ha.sync_key_file) at names that do not exist: (text, [paths]). Only those two keys change."""
+    paths = []
+
+    def one(m):
+        p = f"/etc/dmz/ha/{tag}-{m.group(2).replace('_file', '').replace('_', '-')}"
+        paths.append(p)
+        return f"{m.group(1)}{m.group(2)}: {p}"
+    t = re.sub(r"^(\s+)(" + "|".join(SECRET_KEYS) + r"):\s*\S+[ \t]*$", one, text, flags=re.M)
+    return t, paths
+
+
+def diff_states(before, after):
+    """The differences between two {name: value} records, as readable lines; [] when nothing changed."""
+    return [f"{k}: {before.get(k)!r} -> {after.get(k)!r}" for k in sorted(set(before) | set(after)) if before.get(k) != after.get(k)]
+
+
+def secret_refused(rc, out, paths):
+    """(ok, why): the takeover refused before it changed anything and named every missing secret file."""
+    if rc == 0:
+        return False, "the takeover was accepted (rc 0)"
+    if "nothing was changed" not in out:
+        return False, "the refusal does not say that nothing was changed"
+    missing = [p for p in paths if p not in out]
+    if missing:
+        return False, f"the refusal does not name {missing}"
+    return True, "refused before any change, naming " + ", ".join(paths)
+
+
 # ---- the node ----
 
 def snapshot():
@@ -498,6 +533,67 @@ def scenario(st, orig, target):
     ok("T1.doctor", not bad, "dmzctl doctor: no installer or probe account finding", d + f" bad={bad}")
 
 
+def node_state():
+    """What a refused takeover must not change: the WAN address and default route, the NIC names, the units that a takeover stops or starts, the dmz
+    ruleset, the takeover timer and status."""
+    s = snapshot()
+    st = {"addrs": " ".join(s["addrs"]), "default": repr(s["default"]), "links": " ".join(sorted(os.listdir("/sys/class/net")))}
+    for u in WATCH_UNITS:
+        st[u] = active(u)
+    st["nft inet dmz"] = "present" if sh("nft list table inet dmz", 15)[0] == 0 else "absent"
+    st[TIMER + ".timer"] = active(TIMER + ".timer")
+    st["takeover status"] = "present" if os.path.exists("/var/lib/dmz/takeover-status.json") else "absent"
+    return st
+
+
+def scenario_secret(src="."):
+    """T0: an HA config whose secret files are missing. `host check` names them as FIX rows and `host takeover` refuses before it changes anything.
+    The config is the migrator's HA conversion of the rig fixture with this node's MACs (migrate_flow.py), its two secret paths pointed at files that
+    do not exist. If host check does not name them, the takeover is NOT run: a takeover that goes ahead would renumber the node to the fixture's addresses."""
+    import migrate_flow as M
+    work = WORK + "/t0"
+    os.makedirs(work, exist_ok=True)
+    _, raw = sh("ip -j link show", 15)
+    try:
+        macs = M.nic_macs(raw)
+    except ValueError:
+        macs = {}
+    need = [n for n in ("ens18", "ens19", "ens20") if n not in macs]
+    if not ok("T0.nics", not need, f"ens18, ens19, ens20 present ({len(macs)} ethernet NICs)", f"missing NICs {need} in {sorted(macs)}"):
+        return
+    c = ["dmzctl", "migrate", "opnsense", "--in", os.path.join(src, M.FIXTURE), "--out", work, *M.migrate_args(macs, "dedicated")]
+    rc, out = sh(c, 120)
+    cfg = work + "/gateway.yml"
+    try:
+        with open(cfg) as fh:
+            text, paths = absent_secrets(fh.read())
+    except OSError as e:
+        rec("T0.config", "FAIL", f"{e}: " + cmd_detail(c, rc, out))
+        return
+    with open(cfg, "w") as fh:
+        fh.write(text)
+    present = [p for p in paths if os.path.exists(p)]
+    vrc, vout = sh(["dmzctl", "-c", cfg, "validate"], 60)
+    if not ok("T0.config", len(paths) == 2 and not present and vrc == 0, f"HA config with absent secret files {paths} validates",
+              f"paths={paths} present={present} " + cmd_detail("dmzctl validate", vrc, vout)):
+        return
+    rc, out = sh(["dmzctl", "-c", cfg, "host", "check"], 60)
+    rows = [l for l in out.splitlines() if l.strip().startswith("FIX") and any(p in l for p in paths)]
+    named = all(any(p in l for l in rows) for p in paths)
+    if not ok("T0.check", named, "host check names both missing secret files as FIX rows (R-CLI-52 F1)", cmd_detail("host check", rc, out) + f" rows={rows}"):
+        return
+    before = node_state()
+    rc, out = sh(["dmzctl", "-c", cfg, "host", "takeover", "--window", "3"], 120)
+    time.sleep(5)                                   # a takeover that went ahead detaches (R-CLI-54): give it time to show
+    after = node_state()
+    good, why = secret_refused(rc, out, paths)
+    changed = diff_states(before, after)
+    ok("T0.refused", good and not changed, f"{why}; addresses, default route, NIC names, units, ruleset, timer and status unchanged",
+       f"{why}; changed={changed} " + cmd_detail("host takeover", rc, out))
+    if rc == 0:                                     # it went ahead: take it back now, do not wait for the window
+        sh("dmzctl host rollback", 120)
+
+
 def make_config(tid):
     """`dmzctl host adopt --write --force`, the same edit_draft, validate. True when the config validates with dns on."""
     rc, out = sh(["dmzctl", "-c", CFG, "host", "adopt", "--write", "--force"], 60)
@@ -604,6 +700,14 @@ def run():
         return
     clean = True
     try:
+        try:
+            scenario_secret()
+        except Exception as e:      # noqa: BLE001
+            rec("T0.exception", "FAIL", repr(e))
+        good, d = node_ok(orig, target)
+        if not ok("T0.end.reachable", good, f"after T0: {WAN} kept its address and default route; the CI server answers", d):
+            clean = False
+            restore_state(st)
         try:
             scenario(st, orig, target)
         except Exception as e:      # noqa: BLE001: whatever happens, the cleanup runs

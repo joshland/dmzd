@@ -216,6 +216,63 @@ class FreeStub(unittest.TestCase):
         self.assertFalse(F.stub_pre_ok({"resolved_active": "inactive"}, ss, True, "/run/systemd/resolve/stub-resolv.conf"))
         self.assertFalse(F.stub_pre_ok({"resolved_active": "active"}, ss, False, "/etc/resolv.conf"))
 
+HA_CFG = """schema_version: 2
+ha:
+  enabled: true
+  peer: 192.168.255.2
+  auth_pass_file: /etc/dmz/ha/vrrp.secret
+  sync_key_file: "/etc/dmz/ha/sync.key"
+  preempt: true
+wan:
+  address: 203.0.113.1/29
+"""
+
+
+class SecretRefusal(unittest.TestCase):
+    """T0 (M2 checklist: the refusal of a takeover whose secret file is missing, the 2026-11-21 incident; R-CLI-52 F1)."""
+
+    def test_absent_secrets_rewrites_only_the_two_ha_secret_keys(self):
+        t, paths = F.absent_secrets(HA_CFG, tag="x")
+        self.assertEqual(paths, ["/etc/dmz/ha/x-auth-pass", "/etc/dmz/ha/x-sync-key"])
+        self.assertIn("  auth_pass_file: /etc/dmz/ha/x-auth-pass\n", t)
+        self.assertIn("  sync_key_file: /etc/dmz/ha/x-sync-key\n", t)
+        self.assertNotIn("vrrp.secret", t)
+        self.assertNotIn("sync.key", t)
+        self.assertEqual(t.replace("/etc/dmz/ha/x-auth-pass", "").replace("/etc/dmz/ha/x-sync-key", ""),
+                         HA_CFG.replace("/etc/dmz/ha/vrrp.secret", "").replace('"/etc/dmz/ha/sync.key"', ""))
+        self.assertEqual(F.absent_secrets("wan:\n  address: dhcp\n"), ("wan:\n  address: dhcp\n", []))
+
+    def test_secret_refused(self):
+        paths = ["/etc/dmz/ha/a", "/etc/dmz/ha/b"]
+        good = "dmzctl: the takeover was not started, nothing was changed. Fix first:\n  secret /etc/dmz/ha/a: missing\n  secret /etc/dmz/ha/b: missing"
+        for rc, out, want in (
+            (1, good, True),
+            (0, good, False),                                           # accepted: the incident itself
+            (1, "the takeover was not started. secret /etc/dmz/ha/a /etc/dmz/ha/b", False),   # does not say nothing changed
+            (1, good.replace("/etc/dmz/ha/b", "/etc/dmz/ha/c"), False),  # one file not named
+        ):
+            with self.subTest(rc=rc, out=out[:60]):
+                self.assertEqual(F.secret_refused(rc, out, paths)[0], want)
+
+    def test_diff_states(self):
+        for before, after, want in (
+            ({"a": "1", "b": "x"}, {"a": "1", "b": "x"}, []),
+            ({"a": "1"}, {"a": "2"}, ["a: '1' -> '2'"]),
+            ({"a": "1"}, {"a": "1", "c": "new"}, ["c: None -> 'new'"]),
+        ):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(F.diff_states(before, after), want)
+
+    def test_t0_runs_before_t1_and_checks_before_it_takes_over(self):
+        t = open(F.__file__).read()
+        run = t[t.index("\ndef run():"):]
+        self.assertLess(run.index("scenario_secret()"), run.index("scenario(st, orig, target)"))
+        self.assertLess(run.index("arm_safety(st)"), run.index("scenario_secret()"))   # the safety net is armed first
+        body = t[t.index("def scenario_secret"):t.index("def make_config")]
+        self.assertLess(body.index('"T0.check"'), body.index('"host", "takeover"'))     # no takeover unless host check names the files
+        self.assertIn('"T0.refused"', body)
+
+
 
 if __name__ == "__main__":
     unittest.main()
