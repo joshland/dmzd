@@ -251,6 +251,16 @@ Differences from the static-VIP `keepalived.conf` (the golden shows the whole fi
   WAN); finally `[Link] RequiredForOnline=no`.
 - `10-dmz-wan-shared.network`: `[Match] Name=<wan.name>` `[Link] Unmanaged=yes`.
 - the NIC tuning unit (`dmz-nic-tune.service`) runs ethtool on the underlay instead of `wan.name`.
+- `10-dmz-ha.network` ends with `RequiredForOnline=degraded` (every other pair: `no`), and
+  `/etc/systemd/system/systemd-networkd-wait-online.service.d/dmz-online.conf` (0644, component `network`, notify `daemon-reload` only: it takes effect at
+  the next boot) replaces the unit's `ExecStart` with `/usr/lib/systemd/systemd-networkd-wait-online --timeout=10`. Every plan owns the drop-in (quietly, not in
+  `plan.json`), so a document that stops sharing its WAN removes it.
+
+**R-SW-45** (built; TestOnline_RSW45_EveryPlanHasALinkThatCountsForOnline; goldens `gateway-ha-shared-wan*` `10-dmz-ha.network` and the drop-in; Q-NET-6, report-57; rig: Z on
+rig-sa, Z.B1.ready-after-guard and Z.B2.master-after-guard, open) **A shared-WAN pair shall reach network-online at boot.** `systemd-networkd-wait-online` succeeds only when at
+least one managed link counts, and the shared device is unmanaged and the underlay does not count (R-SW-3): the HA link counts (`degraded`: its link-local address is enough), and
+the wait is capped at 10 s so a dead HA link at boot does not hold Kea, keepalived and the resolvers (all `After=network-online.target`) for the default 120 s. A VIP pair and a
+single box count their WAN (`routable`) and get no drop-in.
 
 ### 11.3.3 Firewall additions
 
@@ -518,7 +528,7 @@ rig W.SW1.status-text, L1.status-text) `dmzctl ha status` shall show the measure
 
 ## 11.8 Requirements in this file
 
-R-SW-1 (11.1), R-SW-2 to R-SW-4 (11.2), R-SW-5 (11.3), R-SW-6 to R-SW-9 (11.4), R-SW-10 and R-SW-21 (11.5), R-SW-11, R-SW-16, R-SW-17, R-SW-19, R-SW-20 (11.6), R-SW-13 (11.7),
+R-SW-1 (11.1), R-SW-2 to R-SW-4 (11.2), R-SW-5 and R-SW-45 (11.3), R-SW-6 to R-SW-9 (11.4), R-SW-10 and R-SW-21 (11.5), R-SW-11, R-SW-16, R-SW-17, R-SW-19, R-SW-20 (11.6), R-SW-13 (11.7),
 R-SW-12, R-SW-14, R-SW-15, R-SW-18, R-SW-22 (below), R-SW-34 and R-SW-35 (11.15).
 
 **R-SW-12** (built; TestGoldenRender; goldens `gateway-standalone`, `gateway-ha-vpn`, `gateway-ha-6in4`, `gateway-bird-ha`) Single-node and static-VIP HA configs shall render byte-for-byte as

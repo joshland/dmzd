@@ -296,6 +296,16 @@
       "owner": "root",
       "validate": null
     },
+    "/etc/systemd/system/systemd-networkd-wait-online.service.d/dmz-online.conf": {
+      "component": "network",
+      "group": "root",
+      "mode": "0o644",
+      "notify": [
+        "daemon-reload"
+      ],
+      "owner": "root",
+      "validate": null
+    },
     "/usr/lib/dmz/ha/dhcpcd-hook.sh": {
       "component": "ha",
       "group": "root",

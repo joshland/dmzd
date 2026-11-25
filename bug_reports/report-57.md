@@ -1,6 +1,6 @@
 # report-57: a shared-WAN pair waits 120 s for network-online on every boot (no link is required for online)
 
-- **Status:** open (behaviour to be decided: Q-NET-6)
+- **Status:** fixed in 1.40.98 (Q-NET-6 decided: option D with B, R-SW-45); rig proof open (Z on rig-sa)
 - **Found:** 2026-11-25, rig run 802 (rig-sa, 1.40.96, phase Z): `Z.B1.ready-after-guard` FAIL 121.6 s (limit 73 s), `Z.B2.master-after-guard` FAIL
   123.9 s (limit 16.6 s). Z on rig-1 (vip-ha, run 805) passed.
 - **Area:** network rendering, boot ordering
@@ -22,7 +22,9 @@ The pair's services start as soon as its links are up (R-SW-6: the guard ready w
 
 ## Fix
 
-Not built: which link counts, or a cap on the wait, is a behaviour choice (Q-NET-6, options and recommendation there).
+Q-NET-6 (owner, 2026-11-25: option D; B as recommended): the HA link of a shared-WAN pair is `RequiredForOnline=degraded` and a drop-in caps
+`systemd-networkd-wait-online` at 10 s (R-SW-45, `internal/render/network.go` networkHaLink and networkWaitOnline). Test:
+TestOnline_RSW45_EveryPlanHasALinkThatCountsForOnline (every reference example has a link that counts; fails on the old output). Proof: Z on rig-sa.
 
 ## Related decisions
 

@@ -230,6 +230,7 @@ func renderNetwork(m *model.Model, p *plan.Plan) {
 	}
 	networkLans(m, add, carried)
 	networkHaLink(m, add, carried)
+	networkWaitOnline(m, p)
 	p.AddService("systemd-networkd.service", "network", true, "started")
 }
 
@@ -410,7 +411,28 @@ func networkHaLink(m *model.Model, add func(string, string, string), carried fun
 	if m.Ha.LinkLocal() { // Q-HA-9: networkd with LinkLocalAddressing=no switches the kernel's address generation off, so no fe80:: for the heartbeat
 		haLL = "ipv6"
 	}
+	online := "no"
+	if m.Ha.Shared != nil { // R-SW-45 (Q-NET-6): the shared WAN is unmanaged and its underlay does not count, so the HA link is the one that does
+		online = "degraded"
+	}
 	add("10-dmz-ha.network",
 		fmt.Sprintf("# dmzd (ha).\n[Match]\nName=%s\n\n[Network]\nAddress=%s\n", h.Name, networkIface(h.Addr))+
-			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\nIPv6AcceptRA=no\n"+k+extra+"\n[Link]\nRequiredForOnline=no\n", "")
+			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\nIPv6AcceptRA=no\n"+k+extra+"\n[Link]\nRequiredForOnline="+online+"\n", "")
+}
+
+// waitOnlineDropin caps systemd-networkd-wait-online for a shared-WAN pair (R-SW-45, Q-NET-6 option D): a dead HA link at boot must not hold Kea,
+// keepalived and the resolvers (all After=network-online.target) for the default 120 s.
+const waitOnlineDropin = "/etc/systemd/system/systemd-networkd-wait-online.service.d/dmz-online.conf"
+
+const waitOnlineDropinText = `# dmzd (R-SW-45, Q-NET-6): a shared-WAN pair counts only its HA link for network-online; wait at most 10 s for it.
+[Service]
+ExecStart=
+ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --timeout=10
+`
+
+func networkWaitOnline(m *model.Model, p *plan.Plan) {
+	p.OwnQuiet(waitOnlineDropin) // every plan owns it, so a document that stops sharing its WAN removes the cap; plan.json is unchanged
+	if m.Ha != nil && m.Ha.Shared != nil {
+		p.AddFile(waitOnlineDropin, waitOnlineDropinText, plan.Component("network"), plan.Notify("daemon-reload"))
+	}
 }

@@ -9,4 +9,4 @@ LinkLocalAddressing=ipv6
 IPv6AcceptRA=no
 
 [Link]
-RequiredForOnline=no
+RequiredForOnline=degraded
