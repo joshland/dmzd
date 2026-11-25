@@ -44,6 +44,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 13 | [admin/SYSCTL-KEYS.md](admin/SYSCTL-KEYS.md) | Reference: every sysctl key dmzd manages (generated) |
 | 14 | [admin/credentials-format.md](admin/credentials-format.md) | Reference: the credentials file format |
 | 15 | [admin/MIGRATE-CHECK.md](admin/MIGRATE-CHECK.md) | `dmzctl migrate check`: the difference report of an OPNsense/pfSense migration (export, gateway.yml, running node), beside the old box or after the cutover |
+| 16 | [admin/ipv6-stalled-troubleshooting.md](admin/ipv6-stalled-troubleshooting.md) | Open field case: IPv6 through the LAN stalls for a minute or two after a reboot; what is ruled out, and the capture plan (needs an outage) |
 
 ## Development guides
 

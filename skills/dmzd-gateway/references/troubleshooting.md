@@ -43,7 +43,9 @@ The box itself reaches the IPv6 internet (`ping -6 -I <lan v6 address> 2001:4860
 gets nothing through, and then it starts working by itself after 1 to 2 minutes. The box has no neighbour entry for the LAN router
 (`ip -6 neigh show dev <lan>`), and the router's entry for the box is `STALE`.
 
-Cause, outside dmzd: the hypervisor's Linux bridge snoops multicast with no querier. Neighbour discovery asks over multicast; the box's
+One cause, outside dmzd: the hypervisor's Linux bridge snoops multicast with no querier. In the field case that found this, turning
+snooping off did **not** end the stall, so check it, but do not stop there; the open plan is `docs/admin/ipv6-stalled-troubleshooting.md` in
+the dmzd repository. Neighbour discovery asks over multicast; the box's
 reboot gives it a new bridge port, its group joins at boot are lost, and the bridge forwards the neighbour solicitations only after the
 next MLD query (about 125 s). On the Proxmox host (read-only):
 
