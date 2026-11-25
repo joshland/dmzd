@@ -540,6 +540,26 @@ func TestEngine_RDNSN4_CountMismatchBurstCoalescesReloads(t *testing.T) {
 	}
 }
 
+// Q-DNS-6, R-DNSN-4: one replicated lease after a quiet moment is rebuilt in about the debounce, even when another build ran a few seconds before; only a burst
+// of count-mismatch reconciles is spaced (rig run 789: the standby took 8 to 9 s, limit 6, because any build within MaxWait spaced the next).
+func TestEngine_QDNS6_LoneReplicatedLeaseIsPrompt(t *testing.T) {
+	r := newRig(t, nil)
+	ctx := context.Background()
+	r.e.Reconcile(ctx, "start") // a build: lastBuild is now
+	r.clk.Advance(3 * time.Second)
+	base := r.rl.calls
+	r.kea.leases = append(r.kea.leases, r.lease("lone", "192.168.17.77", "0177", 5, 3600))
+	r.kea.assigned = len(r.kea.leases)
+	r.e.ScheduleCountCheck()
+	r.clk.Advance(2 * time.Second) // the count check runs: 5 s after the build, a lone mismatch
+	r.e.Tick(ctx)
+	r.clk.Advance(2 * time.Second) // Debounce (1.5 s) and a little; the old spacing waited until 10 s after the build
+	r.e.Tick(ctx)
+	if r.rl.calls != base+1 || !strings.Contains(r.file(t), "lone.office.example.net.") {
+		t.Fatalf("2 s after the count check: %d reloads, file:\n%s", r.rl.calls-base, r.file(t))
+	}
+}
+
 func TestEngine_RDNSN4_HAStateChangeReconciles(t *testing.T) {
 	r := newRig(t, func(c *Config) { c.Poll = true }) // the fallback polling is what these two tests exercise
 	ctx := context.Background()

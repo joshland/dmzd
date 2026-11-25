@@ -155,6 +155,7 @@ type Engine struct {
 	pl          Pusher            // set when Live: the table goes to dnsdist over the console
 	fwd         func([]Event)     // see SetForward
 	lastBuild   time.Time         // when the last build ran (scheduleSpacedRebuild)
+	lastSpaced  time.Time         // when the last count-mismatch reconcile asked for a spaced rebuild (a burst is several close together)
 	cntDue      time.Time         // a count check is due (the lease-file watch asked for one)
 	wake        chan struct{}     // poked when a due time may have moved earlier: the daemon loop recomputes its timer
 	pushedNames map[string]string // name -> address: what dnsdist holds after the last successful push
@@ -370,14 +371,18 @@ func (e *Engine) scheduleRebuild(now time.Time) {
 
 // scheduleSpacedRebuild arms the rebuild for a reconcile that fires by itself again and again during a burst (the count check of a node that learns leases by replication,
 // one per lease-file change, a little more than Debounce apart, so the trailing window never holds two). The first rebuild after a quiet period is as prompt as any
-// (Debounce), later ones are at least MaxWait after the previous build, so a burst costs about one rebuild per MaxWait (R-DNSN-4). The caller holds e.mu.
+// (Debounce), later ones are at least MaxWait after the previous build, so a burst costs about one rebuild per MaxWait (R-DNSN-4). A burst is a count-mismatch
+// reconcile within 3 x Debounce of the previous one: a single replicated lease after a quiet moment is rebuilt in Debounce even when another build ran a few
+// seconds before (Q-DNS-6; rig run 789 measured 8 to 9 s on the standby when any build within MaxWait spaced it). The caller holds e.mu.
 func (e *Engine) scheduleSpacedRebuild(now time.Time) {
+	burst := !e.lastSpaced.IsZero() && now.Sub(e.lastSpaced) <= 3*e.cfg.Debounce
+	e.lastSpaced = now
 	if !e.rebuildDue.IsZero() {
 		e.scheduleRebuild(now)
 		return
 	}
 	due := now.Add(e.cfg.Debounce)
-	if min := e.lastBuild.Add(e.cfg.MaxWait); !e.lastBuild.IsZero() && due.Before(min) {
+	if min := e.lastBuild.Add(e.cfg.MaxWait); burst && !e.lastBuild.IsZero() && due.Before(min) {
 		due = min
 	}
 	e.winStart = now

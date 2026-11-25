@@ -32,7 +32,7 @@ The source is not part of it, so both nodes publish the same value for the same 
 
 ## When the table is rebuilt
 
-**R-DNSN-4** (built; TestEngine_RDNSN4_BurstIsOneReload, TestEngine_RDNSN4_CountMismatchBurstCoalescesReloads, TestEngine_RDNSN4_RenewalChangesNoReload, TestEngine_RDNSN4_EmptyKeaNeverWipes, TestEngine_RDNSN4_UnreachableKeaKeepsNames,
+**R-DNSN-4** (built; TestEngine_RDNSN4_BurstIsOneReload, TestEngine_RDNSN4_CountMismatchBurstCoalescesReloads, TestEngine_QDNS6_LoneReplicatedLeaseIsPrompt, TestEngine_RDNSN4_RenewalChangesNoReload, TestEngine_RDNSN4_EmptyKeaNeverWipes, TestEngine_RDNSN4_UnreachableKeaKeepsNames,
 TestEngine_RDNSN4_CountCheckEscalatesOnlyOnMismatch, TestEngine_RDNSN4_HAStateChangeReconciles, TestEngine_RDNSN4_SafetyNetWithJitter, TestEngine_RDNSN4_ReconcileAddsAndRemoves,
 TestEngine_RDNSN4_ReloadBackoff, TestKea_RDNSN4_AssignedParsesTheRealAnswer, TestGuard_RDNSN4, TestEngine_QDNS6_NoPeriodicWork, TestDiagnose_QDNS6_DoctorIsAReconcileTrigger, TestIntake_RDNSN4_AcceptsAnyRate; rig N2 (N2.watch), N3, N4, N5; Q-DNS-5, Q-DNS-6)
 The daemon shall rebuild on events, and shall do **nothing on a clock** while nothing happens (Q-DNS-6).

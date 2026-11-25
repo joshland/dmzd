@@ -89,7 +89,7 @@ chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/dev/des
 
 **Fixed 2026-11-16 (a lab-test problem, not the fixture):** after the reboot into kernel 7.3.4 `tests/test_rig_ispfix.py::Lab::test_the_fixture_in_a_namespace_lab` failed in `make check` on a clean 970d298 too. Two causes in `tests/rig/lab_ispfix.py`: (1) a new network namespace now inherits the host's `ip_forward` (1 here) instead of starting at 0, so `ip-forward-restored` compares with the value at the start of the lab; (2) the foreign host's macvlan was made before the second `setup`, which rebuilds the lower device, and a stale macvlan carries no traffic on 7.3: it is made again after the setup. The fixture itself (`ispfix.py`) is unchanged.
 
-Also open, not yet reports: the **N7 snat flake** on cli2/hostc (unexplained), the **W SW1.C2** flake, and `K3.kea-log`'s "info" lines print the words ERROR and failed, so a naive grep counts them as failures (change the wording).
+Also open: the **N7 snat flake** on cli2/hostc, now [report-55](../../bug_reports/report-55.md) with the run 789 evidence; not yet reports: the **W SW1.C2** flake, and `K3.kea-log`'s "info" lines print the words ERROR and failed, so a naive grep counts them as failures (change the wording).
 
 ## 5. Packaging and release process
 

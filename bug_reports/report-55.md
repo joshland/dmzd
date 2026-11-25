@@ -1,0 +1,36 @@
+# report-55: N7 on the single rig: a SNAT `to` flow's replies are not translated back (the "N7 snat flake")
+
+- **Status:** open
+- **Found:** listed in NEXT-RELEASE section 4 as "the N7 snat flake on cli2/hostc (unexplained)"; seen again 2026-11-25 in rig run 789 (1.40.92):
+  `N.N7.snat-to` and `N.N7.static-port.flow` FAIL on cli2; the same checks PASS on the vip-ha pair (cli1) in the same run
+- **Area:** firewall, NAT
+- **Requirements:** R-NAT-2, R-NAT-3
+- **Severity:** unknown until reproduced: a pinned SNAT to a secondary WAN address may not carry replies on a single box
+
+## What happens (from the run's diagnostics)
+
+Diagnostics are in Loki (the rig's addresses stay out of this public file):
+`python3 tools/loki.py '{rig="dmz", syslog_identifier="rig-diag"} |~ "N7.snat"' --start 2026-11-25T05:35:00Z --end 2026-11-25T05:37:30Z`
+
+1. The LAN client's SYN leaves the single box translated to the secondary WAN address the SNAT rule names (`to`), as R-NAT-2 asks.
+2. The far end receives it and answers with SYN-ACK to that address, at the single box's WAN MAC (its neighbour entry is right).
+3. The LAN client never receives the SYN-ACK (only its own SYN retries in its capture).
+4. On the single box the conntrack entry has the right reply tuple but is in state CLOSE (TCP) and [UNREPLIED] (the UDP static-port flow).
+
+So the reply reaches the box and is not translated back to the client. A CLOSE entry suggests the reply was delivered locally to the secondary address and
+answered with a reset, i.e. conntrack did not match it; why is not known. No notrack rule exists in the ruleset; the antispoof chain (prerouting, priority raw)
+does not touch the WAN.
+
+## Reproduction
+
+Phase N on rig-2: `python3 -u tests/rig/ci_run.py dispatch rig-suite.yml --suite "phases: N; he: off"`. Intermittent in earlier runs, failed in 789.
+
+## Next step
+
+Capture on the single box's WAN and LAN during N7 (`tcpdump -ni any host <far end>`), `conntrack -E` for the flow, the nft counters of the input chain's
+`ct state invalid drop` and of `drop_log`; compare the rendered `postrouting`/`prerouting` of the single and the pair. Then a netns test of a SNAT to a
+secondary WAN address (tier 2) if the ruleset is the cause.
+
+## Related decisions
+
+Q-FW-10.
