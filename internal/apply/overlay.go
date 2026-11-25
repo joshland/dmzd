@@ -14,6 +14,8 @@ import (
 var (
 	overlaySleep = time.Sleep
 	overlayWait  = 15 * time.Second
+	// overlayReconfigureAfter: how long the inner address may be missing before the apply asks networkd to put it back (report-59)
+	overlayReconfigureAfter = 3 * time.Second
 )
 
 // overlayEndpointStep (Q-HA-9): systemd-networkd cannot resolve a scoped link-local Endpoint= (rig run 110), so the netdev has none and the apply sets it on
@@ -74,6 +76,15 @@ func (e *Engine) overlayAddressStep(ctx context.Context, o *model.LinkOverlay) {
 		if r.OK() && strings.Contains(r.Stdout, o.Self.String()+"/") {
 			up = true
 			break
+		}
+		if waited == overlayReconfigureAfter {
+			// report-59: a global disable_ipv6 0 -> 1 in this apply (IPv6 turned off) strips the inner address, and networkd does not restore it on a link
+			// whose file did not change. Ask once; a link that is merely slow is not harmed by a reconfigure.
+			if r := e.run(ctx, "networkctl", "reconfigure", o.Iface); r.OK() {
+				e.report.change("reconfigured %s: its address %s was gone", o.Iface, o.Self)
+			} else {
+				e.say("networkctl reconfigure %s: %s", o.Iface, strings.TrimSpace(r.Stderr))
+			}
 		}
 		if waited >= overlayWait {
 			e.say("overlay %s has no address %s within %s: the units that bind it retry (Restart=on-failure)", o.Iface, o.Self, overlayWait)

@@ -97,6 +97,54 @@ func TestOverlayAddress_RSW43_Report13(t *testing.T) {
 	}
 }
 
+// TestOverlayAddress_RSW43_Report59_ReconfiguresALostAddress: an apply that turns IPv6 off globally (all.disable_ipv6 0 -> 1, an HE tunnel removed) strips
+// every IPv6 address, the overlay's inner one included, and networkd does not put it back on a link whose file did not change (rig run 815: Kea's restart
+// failed on hosta). The apply asks networkd to reconfigure the overlay once when the address has not come back after 3 s, and reports it.
+func TestOverlayAddress_RSW43_Report59_ReconfiguresALostAddress(t *testing.T) {
+	overlaySleep = func(time.Duration) {}
+	defer func() { overlaySleep = time.Sleep }()
+	o := testOverlay()
+	o.Self = netip.MustParseAddr("fdb6::1")
+	x := Extras{LinkOverlay: o}
+	have := Result{Stdout: "5: wgha0    inet6 fdb6::1/126 scope global\n"}
+
+	e, _, run := newEnv(t, &plan.Plan{}, x, nil)
+	run.On(`^ip link show dev wgha0`, Result{})
+	run.On(`^ip -6 -o addr show dev wgha0 to fdb6::1/128`, Result{}, Result{}, Result{}, Result{}, have)
+	run.On(`^wg show wgha0 endpoints`, Result{Stdout: "KEY=\t(none)\n"})
+	r := apply(t, e)
+	if got := run.Ran("networkctl reconfigure wgha0"); len(got) != 1 {
+		t.Fatalf("reconfigure = %v, want once: %v", got, run.Log)
+	}
+	found := false
+	for _, c := range r.Changes {
+		found = found || strings.Contains(c, "reconfigured wgha0")
+	}
+	if !found {
+		t.Errorf("the repair is not reported: %v", r.Changes)
+	}
+
+	// present at once: nothing is reconfigured
+	e, _, run = newEnv(t, &plan.Plan{}, x, nil)
+	run.On(`^ip link show dev wgha0`, Result{})
+	run.On(`^ip -6 -o addr show dev wgha0 to fdb6::1/128`, have)
+	run.On(`^wg show wgha0 endpoints`, Result{Stdout: "KEY=\t(none)\n"})
+	apply(t, e)
+	if got := run.Ran("networkctl reconfigure"); len(got) != 0 {
+		t.Errorf("reconfigure with the address present: %v", got)
+	}
+
+	// never back: one reconfigure, then the bounded wait ends with the warning
+	e, _, run = newEnv(t, &plan.Plan{}, x, nil)
+	run.On(`^ip link show dev wgha0`, Result{})
+	run.On(`^ip -6 -o addr show dev wgha0 to fdb6::1/128`, Result{})
+	run.On(`^wg show wgha0 endpoints`, Result{Stdout: "KEY=\t(none)\n"})
+	apply(t, e)
+	if got := run.Ran("networkctl reconfigure wgha0"); len(got) != 1 {
+		t.Errorf("reconfigure = %v, want once", got)
+	}
+}
+
 // TestStaleKeaOverlayDropin_RAPPLY41_Report14: a leftover Kea overlay drop-in is removed and systemd reloaded BEFORE Kea is started or restarted (step 16),
 // not with the other stale files at step 24: a drop-in that waits 60 s for an address wgha0 no longer has failed that start (rig runs 323 to 345).
 func TestStaleKeaOverlayDropin_RAPPLY41_Report14(t *testing.T) {
