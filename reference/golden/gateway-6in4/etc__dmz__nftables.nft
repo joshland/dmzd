@@ -50,6 +50,7 @@ table inet dmz {
         iifname "wan0" meta l4proto ipv6-icmp icmpv6 type echo-request accept comment "wan icmpv6 echo"
         iifname "wan0" ip saddr 216.66.22.2 meta l4proto 41 accept comment "6in4 from the broker 216.66.22.2"
         iifname "wan0" ip saddr 216.66.22.2 meta l4proto icmp icmp type echo-request limit rate 5/second accept comment "tunnel broker reachability ping"
+        iifname "wan0" ip saddr 66.220.2.74 meta l4proto icmp icmp type echo-request limit rate 5/second accept comment "tunnelbroker.net endpoint check (the update is refused without a reply)"
         iifname "he-wan0" meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept comment "wan tunnel icmp"
         iifname "he-wan0" meta l4proto ipv6-icmp icmpv6 type echo-request accept comment "wan tunnel icmpv6 echo"
         iifname "wan0" ip saddr != 127.0.0.0/8 ip saddr != @lan_nets udp sport 67 udp dport 68 accept comment "wan dhcp client"

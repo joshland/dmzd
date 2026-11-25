@@ -153,7 +153,7 @@ it. The tunnel is a virtual link for the apply's teardown step ([network.md](net
 ([network.md](network.md) R-NET-9).
 
 **R-HE-4** (built; [firewall.md](firewall.md); golden gateway-6in4 `etc__dmz__nftables.nft`; rig V.T3, V.T4) Firewall (rules and order in [firewall.md](firewall.md)): protocol 41 accepted on the
-WAN from `server_ipv4` only (comment `6in4 from the broker <server>`); ICMP echo-request from `server_ipv4` on the WAN at 5/second (the broker's reachability check); the
+WAN from `server_ipv4` only (comment `6in4 from the broker <server>`); ICMP echo-request from `server_ipv4` on the WAN at 5/second (the broker's reachability check); with `update` set, also from `66.220.2.74`, tunnelbroker.net's endpoint checker, at 5/second, right after it (comment `tunnelbroker.net endpoint check (the update is refused without a reply)`: without a reply the broker answers `good 127.0.0.1` and keeps the old endpoint; report-63, TestHE_RHE4_Report63_BrokerEndpointCheckReachesTheWAN); the
 tunnel device is in the WAN group (`wan_to_local` services on it, `lan -> wan` forwarding to it, pinholes from it); in the forward chain, after `ct state invalid drop`,
 `oifname "he-<wan>"` and `iifname "he-<wan>"` TCP SYNs get `tcp option maxseg size set rt mtu` (comment `MSS clamp to the tunnel MTU`).
 

@@ -21,6 +21,9 @@ import (
 // atomically. Chains: input, forward, output, drop_log, pol_<tunnel>[__<peer>] and inb_<tunnel>[__<peer>] (VPN policy, R-VPN-15),
 // prerouting and postrouting (nat).
 
+// heEndpointChecker is the address tunnelbroker.net pings a tunnel's new IPv4 endpoint from (report-63).
+const heEndpointChecker = "66.220.2.74"
+
 func init() { Register("firewall", renderFirewall) }
 
 const (
@@ -869,6 +872,10 @@ func buildFirewall(m *model.Model) string {
 		inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto 41 accept`, wan, t6.Server), "6in4 from the broker "+t6.Server.String())
 		inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto icmp icmp type echo-request limit rate 5/second accept`, wan, t6.Server),
 			"tunnel broker reachability ping")
+		if t6.Update != nil { // report-63: tunnelbroker.net pings a new endpoint from its checker before it accepts an update (R-HE-4, R-HE-6)
+			inp.add(fmt.Sprintf(`iifname "%s" ip saddr %s meta l4proto icmp icmp type echo-request limit rate 5/second accept`, wan, heEndpointChecker),
+				"tunnelbroker.net endpoint check (the update is refused without a reply)")
+		}
 		svc(fmt.Sprintf(`iifname "%s"`, tun), m.Firewall.WanToLocal, "wan tunnel", true)
 	}
 	if m.Wan.DHCP {
