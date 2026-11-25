@@ -214,6 +214,13 @@ class RebootPhase(unittest.TestCase):
         self.assertEqual(suite_e.scenario(self._suite("phases: E\n")), "normal")
         self.assertEqual(suite_e.scenario("/nonexistent"), "normal")
 
+    def test_e_ruleset_ignores_dynamic_set_contents(self):
+        # run 804: a dynamic set with one element before the reboot and none after is the same ruleset
+        before = "\tset icmp4_src {\n\t\ttype ipv4_addr\n\t\tsize 65535\t# count 1\n\t\tflags dynamic,timeout\n\t\ttimeout 1m\n\t\telements = { 10.0.0.1 expires 40s }\n\t}\n\tcounter packets 5 bytes 300\n"
+        after = "\tset icmp4_src {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\t\ttimeout 1m\n\t}\n\tcounter packets 0 bytes 0\n"
+        self.assertEqual(suite_e.normalise_ruleset(before), suite_e.normalise_ruleset(after))
+        self.assertNotEqual(suite_e.normalise_ruleset(before), suite_e.normalise_ruleset(after.replace("1m", "2m")))
+
     def test_not_selected_does_nothing(self):
         import argparse
         old = suite.SUITE_FILE

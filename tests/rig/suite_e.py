@@ -55,8 +55,14 @@ def scenario(suite_file):
 # ----------------------------------------------------------------- state
 def ruleset():
     """The loaded ruleset without counters and set contents (those change by themselves)."""
-    out = L.sh("nft -s list ruleset")[1]
-    out = re.sub(r"elements = \{[^}]*\}", "elements = { }", out, flags=re.S)
+    return normalise_ruleset(L.sh("nft -s list ruleset")[1])
+
+
+def normalise_ruleset(out):
+    """Counters and dynamic set contents go: a set's elements line and nft's `# count N` comment appear only while the set holds
+    something (run 804: icmp4_src held one element before the reboot and none after)."""
+    out = re.sub(r"^[ \t]*elements = \{[^}]*\}[ \t]*\n", "", out, flags=re.S | re.M)
+    out = re.sub(r"[ \t]*# count \d+", "", out)
     out = re.sub(r"packets \d+ bytes \d+", "packets 0 bytes 0", out)
     return out
 
