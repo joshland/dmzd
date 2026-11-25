@@ -235,12 +235,13 @@ func TestServices_RFW18(t *testing.T) {
 	rqOrder(t, "lan services", nft, `comment "lan office ssh"`, `comment "lan office dhcp server"`, `comment "lan office icmp"`)
 }
 
-// R-FW-19
+// R-FW-19; R-SEC-8 and report-56: every pair with a sync key runs the guard (Q-HA-18, R-HA-33), so its sync channel is open from the peer in a VIP pair too
+// (rig run 793: hostb dropped hosta's guard frames on tcp 7307 and the standby's guard waited 10 s for the primary on every start).
 func TestHA_RFW19_PeerRules(t *testing.T) {
 	for _, tc := range []struct {
 		example string
 		sync    bool
-	}{{"gateway-ha-vpn", false}, {"gateway-ha-6in4", false}, {"gateway-ha-shared-wan", true}} {
+	}{{"gateway-ha-vpn", true}, {"gateway-ha-6in4", true}, {"gateway-ha-shared-wan", true}} {
 		nft := rqFile(t, rqPlan(t, tc.example, ""), "/etc/dmz/nftables.nft")
 		h := regexp.MustCompile(`iifname "(\w+)" ip saddr (\S+) `).FindStringSubmatch(nft[strings.Index(nft, "HA peer")-200:])
 		if h == nil {

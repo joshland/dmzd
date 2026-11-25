@@ -50,7 +50,7 @@ Implemented by R-FW-37.
 data length: rule comments are clipped to 128 bytes (R-FW-13), and every `dmzctl` edit runs `nft -c` on the rendered ruleset before `gateway.yml` is written (R-FW-3).
 
 **R-SEC-8** (built; TestSEC_RSEC8_HAPeerReachesOnlyWhatHANeeds; rig pending; was SR-008) The HA peer shall reach only what HA needs: VRRP, conntrackd (udp 3780), ssh and the Kea
-HA API (tcp 22, 8000), the guard sync port with a shared WAN, and ping, matched on the HA interface and the peer address (R-FW-19). keepalived shall set
+HA API (tcp 22, 8000), the guard sync port of a pair with a sync key (Q-HA-18: the guard runs in a VIP pair too; report-56), and ping, matched on the HA interface and the peer address (R-FW-19). keepalived shall set
 `vrrp_check_unicast_src` (R-HA, 10). The HA link shall be a direct cable or a VLAN nothing else uses (documented; not enforced). Decided and not done: pinning the peer by
 MAC, Kea HA basic authentication, WireGuard over the HA link.
 

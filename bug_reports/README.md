@@ -58,3 +58,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-53](report-53.md) | The migrator ignores the legacy filter rule list: pfSense rules are neither read nor reported (`lan_to_wan: deny`) | fixed in 1.40.92 |
 | [report-54](report-54.md) | A lone replicated lease waits up to 10 s on the standby (spacing meant for bursts) | fixed in 1.40.95 (rig proof pending) |
 | [report-55](report-55.md) | N7 on the single rig: a SNAT `to` flow's replies are not translated back (the "N7 snat flake") | open |
+| [report-56](report-56.md) | A VIP pair's firewall drops the guard's sync channel from the peer | fixed in 1.40.96 (rig proof pending) |

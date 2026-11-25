@@ -823,8 +823,8 @@ func buildFirewall(m *model.Model) string {
 			inp.add(fmt.Sprintf("%s udp dport %d accept", hl, fwHAUDPPorts), "HA peer: conntrackd state sync")
 			inp.add(hl+" tcp dport { 22, 8000 } accept", "HA peer: ssh, kea ha api")
 		}
-		if shared != nil {
-			inp.add(fmt.Sprintf("%s tcp dport %d accept", hl, shared.SyncPort), "HA peer: guard sync channel")
+		if m.Ha.SyncKeyFile != "" { // the guard runs in every pair with a sync key, a VIP pair too (Q-HA-18, R-HA-33, report-56); without one it refuses to start
+			inp.add(fmt.Sprintf("%s tcp dport %d accept", hl, m.Ha.SyncPort), "HA peer: guard sync channel")
 		}
 		inp.add(hl+" meta l4proto icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept", "HA peer: ping")
 		for _, r := range haLinkLocalRules(m) { // Q-HA-9

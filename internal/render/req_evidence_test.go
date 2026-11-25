@@ -13,14 +13,15 @@ import (
 )
 
 // TestSEC_RSEC8_HAPeerReachesOnlyWhatHANeeds: R-SEC-8, R-FW-19. With HA, the input rules that name the HA interface accept exactly
-// VRRP, conntrackd (udp 3780), ssh and the Kea HA API (tcp 22, 8000) and ping, each matched on the HA interface and the peer address;
-// keepalived ignores a VRRP advert from any other address.
+// VRRP, conntrackd (udp 3780), ssh and the Kea HA API (tcp 22, 8000), the guard sync port of a pair with a sync key (Q-HA-18, report-56) and
+// ping, each matched on the HA interface and the peer address; keepalived ignores a VRRP advert from any other address.
 func TestSEC_RSEC8_HAPeerReachesOnlyWhatHANeeds(t *testing.T) {
 	p := rqPlan(t, "gateway-ha-vpn", "")
 	want := []string{
 		`iifname "ha0" ip saddr 192.168.255.2 ip protocol vrrp accept`,
 		`iifname "ha0" ip saddr 192.168.255.2 udp dport 3780 accept`,
 		`iifname "ha0" ip saddr 192.168.255.2 tcp dport { 22, 8000 } accept`,
+		`iifname "ha0" ip saddr 192.168.255.2 tcp dport 7307 accept`,
 		`iifname "ha0" ip saddr 192.168.255.2 meta l4proto icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept`,
 	}
 	for _, path := range []string{"/etc/dmz/nftables.nft"} {

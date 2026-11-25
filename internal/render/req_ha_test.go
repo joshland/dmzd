@@ -133,12 +133,10 @@ func TestHA_RHA15_PeerRules(t *testing.T) {
 					peer = append(peer, l)
 				}
 			}
-			extra := 0
-			if tc.example == "gateway-ha-shared-wan" {
-				for _, l := range peer {
-					if strings.Contains(l, "tcp dport") && !strings.Contains(l, "{ 22, 8000 }") {
-						extra++
-					}
+			extra := 0 // the guard sync port: every example here names a sync key, so the guard runs and its port is open (Q-HA-18, report-56)
+			for _, l := range peer {
+				if strings.Contains(l, "tcp dport") && !strings.Contains(l, "{ 22, 8000 }") {
+					extra++
 				}
 			}
 			if len(peer) != len(tc.want)+extra {
