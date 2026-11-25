@@ -5,7 +5,7 @@ Status words: **build** (decided, to be built), **decide** (waits for the owner)
 
 ## 0. Frozen requests (bring-up freeze, owner 2026-11-21)
 
-Until M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md) no feature is added to the bring-up and change path; each request is logged here with its date and source, and is looked at again when M3 is done. Bug fixes are not requests: they go to `bug_reports/`.
+**The freeze ended with M3 (owner, 2026-11-25: "M3 is done. We're moving on to next.").** These requests are now the next work; "after M3" in a row means now. Collected from 2026-11-21 under the freeze ([AUDIT-2026-11-21.md](AUDIT-2026-11-21.md)). Bug fixes are not requests: they go to `bug_reports/`.
 
 | Date | From | Request | Note |
 |---|---|---|---|
