@@ -20,7 +20,9 @@ class Pure(unittest.TestCase):
         c = F.core_conf("192.168.88.31", [("dut", "192.168.88.1", F.DUT_ASN)])
         for p in F.PERMITTED + (F.REFUSED,):
             self.assertIn(f"route {p} blackhole;", c)
-        self.assertNotIn("0.0.0.0/0", c)
+        self.assertNotIn("route 0.0.0.0/0", c)        # the core announces no default of its own
+        self.assertIn("export where source = RTS_BGP && net = 0.0.0.0/0;", c)   # it takes the DUT's default into its kernel table (owner 2026-11-25)
+        self.assertIn("export none;", F.core_conf("192.168.88.31", [("dut", "192.168.88.1", F.DUT_ASN)], learn_default=False))
         self.assertIn("neighbor 192.168.88.1 as 65001;", c)
         self.assertIn("local as 65100;", c)
         # the core keeps the DUT's routes out of its kernel table (it must keep forwarding to the far hosts itself)
@@ -31,6 +33,13 @@ class Pure(unittest.TestCase):
         c = F.core_conf("192.168.17.31", [("hosta", "192.168.17.2", 65001), ("hostb", "192.168.17.3", 65001)], default_route=True)
         self.assertEqual(c.count("protocol bgp"), 2)
         self.assertIn("route 0.0.0.0/0 blackhole;", c)
+
+    def test_the_core_takes_its_default_from_bgp_only(self):
+        self.assertFalse(any(" route add default via 192.168.88.1" in c and "-n bgpcore " in c for c in F.setup_commands("ens19", "192.168.88.0/24", 24, "192.168.88.1")))
+        self.assertIn("ip -n bgpcore route add default via 192.168.88.1", F.setup_commands("ens19", "192.168.88.0/24", 24, "192.168.88.1", static_default=True))
+        self.assertEqual(F.kernel_default("default via 192.168.17.1 dev bgpcore0 proto bird metric 32\n"), ("192.168.17.1", "bird"))
+        self.assertEqual(F.kernel_default("default via 192.168.17.1 dev bgpcore0\n"), ("192.168.17.1", "boot"))
+        self.assertEqual(F.kernel_default(""), (None, None))
 
     def test_setup_and_teardown(self):
         cmds = F.setup_commands("ens19", "192.168.88.0/24", 24, "192.168.88.1")

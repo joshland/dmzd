@@ -371,7 +371,7 @@ BGP_ASN = 65001            # the DUT's AS in the BGP phase (the core is 65100, t
 BGP_PERMITTED = ("10.200.1.0/24", "10.200.2.0/24")
 
 
-def bgp(node, macs, permitted=BGP_PERMITTED, default_originate=False, neighbor_asn=65100, scale=False):
+def bgp(node, macs, permitted=BGP_PERMITTED, default_originate=True, neighbor_asn=65100, scale=False):
     """The single-node BGP phase (Y): hostc with `routing.bgp` towards the fixture's core router on its LAN (core_address .31 of the LAN prefix). The import filter
     accepts only `permitted` (a filter whose default is reject, R-RTG-5), so 10.200.9.0/24 is refused; `scale` accepts the whole 10.224.0.0/12 for B9."""
     cfg = base(node, macs)
@@ -385,10 +385,11 @@ def bgp(node, macs, permitted=BGP_PERMITTED, default_originate=False, neighbor_a
                               "neighbors": [{"name": "core", "address": core, "asn": neighbor_asn, "source": cfg["lan"]["name"], "import": "bgp-in",
                                              "redistribute": ["connected"], **({"default_originate": True} if default_originate else {})}]},
                       "filters": [{"name": "bgp-in", "rules": rules}]}
+    cfg["lan"]["remote_networks"] = list(BGP_PERMITTED)   # R-NAT-7: the far networks reach the WAN through the BGP default (the field shape)
     return cfg
 
 
-def bgp_ha(node, macs, permitted=BGP_PERMITTED, default_originate=False):
+def bgp_ha(node, macs, permitted=BGP_PERMITTED, default_originate=True):
     """The vip-ha pair of the BGP phase (H): rigcfg.ha with `routing.bgp` towards the fixture's core router on the LAN (.31 of 192.168.17.0/24). Both nodes speak BGP
     (R-RTG-8: the standby is less preferred, its role file says so); each node's session uses its own LAN address as the source."""
     cfg = ha(node, macs)
@@ -399,6 +400,7 @@ def bgp_ha(node, macs, permitted=BGP_PERMITTED, default_originate=False):
                               "neighbors": [{"name": "core", "address": core, "asn": 65100, "source": cfg["lan"]["name"], "import": "bgp-in",
                                              "redistribute": ["connected"], **({"default_originate": True} if default_originate else {})}]},
                       "filters": [{"name": "bgp-in", "rules": [{"match": p, "action": "accept"} for p in permitted]}]}
+    cfg["lan"]["remote_networks"] = list(BGP_PERMITTED)   # R-NAT-7: the far networks reach the WAN through the BGP default (the field shape)
     return cfg
 
 
@@ -407,6 +409,7 @@ def bgp_ha_shared(node, macs, permitted=BGP_PERMITTED):
     pair with internal BGP; the BGP session runs over the LAN, so the shared WAN is only the other half of the failover."""
     cfg = ha_shared(node, macs, takeback={"mode": "manual"})
     cfg["routing"] = bgp_ha(node, macs, permitted)["routing"]
+    cfg["lan"]["remote_networks"] = list(BGP_PERMITTED)
     return cfg
 
 
@@ -422,8 +425,9 @@ def bgp_ha_multi(node, macs, n=4):
     cfg["routing"] = {"router_id": lan,
                       "bgp": {"enabled": True, "asn": BGP_ASN,
                               "neighbors": [{"name": p["name"], "address": p["addr"], "asn": p["asn"], "source": cfg["lan"]["name"], "import": f"bgp-in-{p['name']}",
-                                             "redistribute": ["connected"]} for p in ps]},
+                                             "redistribute": ["connected"], "default_originate": True} for p in ps]},
                       "filters": [{"name": f"bgp-in-{p['name']}", "rules": [{"match": p["far_net"], "action": "accept"}]} for p in ps]}
+    cfg["lan"]["remote_networks"] = [p["far_net"] for p in ps]   # R-NAT-7: each far network reaches the WAN through its peer's BGP default (the field shape)
     return cfg
 
 

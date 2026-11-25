@@ -77,8 +77,9 @@ class Documents(unittest.TestCase):
         n = cfg["routing"]["bgp"]["neighbors"][0]
         self.assertEqual((n["address"], n["asn"], n["source"]), (Y.CORE_IP, 65100, "ens19"))
         self.assertEqual([r["match"] for r in cfg["routing"]["filters"][0]["rules"]], list(rigcfg.BGP_PERMITTED))
-        self.assertNotIn("default_originate", n)
-        self.assertTrue(rigcfg.bgp("hostc", MACS, default_originate=True)["routing"]["bgp"]["neighbors"][0]["default_originate"])
+        self.assertTrue(n["default_originate"])          # the field shape is the default (owner 2026-11-25)
+        self.assertNotIn("default_originate", rigcfg.bgp("hostc", MACS, default_originate=False)["routing"]["bgp"]["neighbors"][0])
+        self.assertEqual(cfg["lan"]["remote_networks"], list(rigcfg.BGP_PERMITTED))   # R-NAT-7: the far networks are translated to the WAN
         self.assertEqual(len(rigcfg.bgp("hostc", MACS, scale=True)["routing"]["filters"][0]["rules"]), 3)
         self.assertEqual(rigcfg.bgp("hostc", MACS, neighbor_asn=65199)["routing"]["bgp"]["neighbors"][0]["asn"], 65199)
 
@@ -88,7 +89,7 @@ class Documents(unittest.TestCase):
         dmzctl = os.environ.get("DMZCTL") or subprocess.run(["bash", "-c", "command -v dmzctl"], capture_output=True, text=True).stdout.strip()
         if not dmzctl:
             self.skipTest("no dmzctl on PATH (set DMZCTL)")
-        for kw in ({}, {"default_originate": True}, {"scale": True}, {"permitted": ("10.200.1.0/24",)}):
+        for kw in ({}, {"default_originate": False}, {"scale": True}, {"permitted": ("10.200.1.0/24",)}):
             with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as fh:
                 yaml.safe_dump(rigcfg.bgp("hostc", MACS, **kw), fh, sort_keys=False)
             try:
@@ -147,7 +148,7 @@ Table master4:
         self.assertIsNone(H.role_standby(""))
 
     def test_wiring(self):
-        self.assertEqual([b.name for b in H.blocks()], ["apply", "sessions", "traffic", "failover", "failback", "final"])
+        self.assertEqual([b.name for b in H.blocks()], ["apply", "sessions", "default", "traffic", "failover", "failback", "final"])
         self.assertIn("H", suite.PHASE_NODES)
         self.assertIn("H", [p for p, _, _ in genwf.PHASES])
         self.assertIs(suite.load_phase("H"), H)
@@ -185,9 +186,9 @@ class SharedWanPortTest(unittest.TestCase):
         sa = H.blocks(sa=True)
         names = [b.name for b in sa]
         self.assertEqual(names[:4], ["sw0", "fixture", "apply", "sw1"])
-        self.assertEqual(names[-5:], ["sessions", "traffic", "failover", "failback", "final"])
+        self.assertEqual(names[-6:], ["sessions", "default", "traffic", "failover", "failback", "final"])
         for b in sa:
             for node in b.funcs:
                 self.assertIn(node, suite.SA_PHASE_NODES["H"], b.name)
-        self.assertEqual([b.name for b in H.blocks(sa=False)], ["apply", "sessions", "traffic", "failover", "failback", "final"])
+        self.assertEqual([b.name for b in H.blocks(sa=False)], ["apply", "sessions", "default", "traffic", "failover", "failback", "final"])
         self.assertIn("H", [p for p, _, _ in genwf.SA_PHASES])

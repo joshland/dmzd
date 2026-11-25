@@ -17,6 +17,11 @@ no session is reset. docs/dev/design/bird-routing.md "The BGP rig plan", blocks 
         (VRRP's own time plus slack, R-HA-4), hostb becomes MASTER, the core prefers hostb's path, and NO session of either node was reset (BIRD's `Since` is unchanged)
     H4  failback: keepalived starts again on hosta, it preempts, the traffic gap is bounded again, the paths swap back, still no session reset
     H5  `birdc configure` on a role change does not drop a session (a role file, not a restart): the same `Since` and the role file's `DMZ_STANDBY` follows the role
+    The default route (owner, 2026-11-25: "when we're running routing as a firewall, we need to advertise ourselves as the default route over BGP"; report-60): both
+    nodes have `default_originate`, the core has NO static default and puts the BGP default into its kernel table (bgpfix.core_conf learn_default).
+        H1.default      the core's kernel default comes from BGP (proto bird) with the VIP as next hop, and the standby's path to 0.0.0.0/0 is longer
+        H2.far-wan      far1 reaches the coordinator beyond the WAN through that default and the pair's NAT (lan.remote_networks, R-NAT-7); again after the
+                        failover (H3.far-wan) and the failback (H4.far-wan)
 
 The failover blocks hand over through the coordinator's key-value store (W.kv_put and kv_get): cli1 starts the probe, hosta acts, hostb confirms it is MASTER.
 """
@@ -287,8 +292,31 @@ def c_paths(ctx):
         show("h.diag.core", cmds)
 
 
+def far_wan(ctx, tid, when):
+    """far1 (behind the core, reachable only by BGP) pings the coordinator beyond the WAN: the core's only default is the one BGP brought from the pair."""
+    ns, host = F.FAR["far1"][0], F.FAR["far1"][2]
+    ok = L.ping_stats(L.COORD_HOST, 3, ns=ns)[1] == 3
+    if not ok:
+        time.sleep(3)
+        ok = L.ping_stats(L.COORD_HOST, 3, ns=ns)[1] == 3
+    ctx.t.rec(tid, "PASS" if ok else "FAIL", f"{when}: far1 ({host}) reaches {L.COORD_HOST} beyond the WAN through the BGP default and the pair's NAT")
+    if not ok:
+        show(f"h.diag.{tid}", [f"ip -n {F.CORE_NS} route show default", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route 0.0.0.0/0 all",
+                               f"ip -n {ns} route get {L.COORD_HOST}"])
+
+
+def c_default(ctx):
+    t = ctx.t
+    ok, secs = wait_until(lambda: F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1]) == (VIP, "bird"), 30)
+    gw, proto = F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1])
+    t.rec("H1.default", "PASS" if ok else "FAIL", f"the core's default route: via {gw}, proto {proto} after {secs:.0f} s (want via the VIP {VIP}, from BGP: R-RTG-7, R-RTG-8)")
+    lens = path_lengths(core_birdc("show route 0.0.0.0/0 all"))
+    t.rec("H1.default-prepend", "PASS" if lens.get("hostb", 0) > lens.get("hosta", 99) else "FAIL", f"AS-path lengths of the default {lens}: the standby's is longer")
+
+
 def c_traffic(ctx):
     t = ctx.t
+    far_wan(ctx, "H2.far-wan", "with hosta MASTER")
     for name, (ns, net, host, gw) in F.FAR.items():
         t.run(f"H2.ping.{name}", lambda h=host: (ping_ok(h), f"ping {h} from the LAN client through the VIP, the MASTER and the core"))
         if not ping_ok(host, 2):   # run 495: ping failed while the TCP echo to the same host passed; the evidence says where the echo reply goes
@@ -331,6 +359,7 @@ def c_failover(ctx):
         show("h.diag.h3.core", [f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route {LAN_NET} all"])
     t.rec("H3.core-prefers-b", "PASS" if best == "hostb" else "FAIL", f"after the failover the core's best path is {best} (hostb is the MASTER now): {path_lengths(routes)}")
     t.run("H3.reach", lambda: (echo_ok(F.FAR["far2"][2]), "far2 reachable through the new MASTER"))
+    far_wan(ctx, "H3.far-wan", "after the failover (hostb MASTER)")
 
 
 def d_failover(ctx):
@@ -372,6 +401,7 @@ def c_failback(ctx):
     t.rec("H4.core-prefers-a", "PASS" if best == "hosta" else "FAIL", f"after the failback the core's best path is {best}: {path_lengths(routes)}")
     sess = F.parse_protocols(core_birdc("show protocols"))
     t.rec("H4.core-sessions", "PASS" if sess.get("hosta") == "Established" and sess.get("hostb") == "Established" else "FAIL", f"the core's sessions after the failback: {sess}")
+    far_wan(ctx, "H4.far-wan", "after the failback (hosta MASTER)")
 
 
 def d_failback(ctx):
@@ -410,6 +440,7 @@ def blocks(sa=None):
     post = [Block("sw1", {"hosta": W.d_sw1, "hostb": W.d_sw1, "cliw": W.w_sw1}, timeout=600)] if sa else []
     return pre + [Block("apply", {"hosta": h_apply, "hostb": h_apply, "cli1": c_fixture, "cliw": w_prep}, timeout=2400)] + post + [
             Block("sessions", {"hosta": d_sessions, "hostb": d_sessions, "cli1": c_paths}, timeout=400),
+            Block("default", {"cli1": c_default}, timeout=120),
             Block("traffic", {"cli1": c_traffic}, timeout=300),
             Block("failover", {"hosta": d_failover, "hostb": d_failover, "cli1": c_failover}, timeout=600),
             Block("failback", {"hosta": d_failback, "hostb": d_failback, "cli1": c_failback}, timeout=600),

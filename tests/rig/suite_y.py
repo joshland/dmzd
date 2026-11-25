@@ -15,7 +15,9 @@ The plan is docs/dev/design/bird-routing.md "The BGP rig plan"; this is its sing
     B3  export: the core learns the LAN prefix from the DUT, and nothing outside the DUT's connected networks
     B4  EFFECTIVENESS: from the LAN client, ping and a TCP echo reach far1 and far2 through the DUT and the core, and the DUT's conntrack saw the flows
     B5  a filter without 10.200.2.0/24, applied: the route leaves the kernel and far2 is unreachable within 15 s; far1 still works; restored, both work
-    B6  default_originate on: the core receives 0.0.0.0/0 from the DUT; off again, it does not
+    B6  default_originate is on in the base document (the field shape, owner 2026-11-25, report-60) and the core has no static default: its kernel default comes
+        from BGP via the DUT, and far1 reaches the coordinator beyond the WAN through it and the DUT's NAT (B6.far-wan, lan.remote_networks, R-NAT-7); switched
+        off, the default leaves the core's table and kernel; on again, it returns
     B7  the core's BIRD restarts, then the core's link is cut for 10 s: the session re-establishes and the routes return (the times are recorded)
     B8  a second apply changes nothing; a neighbor with a wrong ASN is refused (session not Established) and the right one restores it
     B9  scale: the core announces 2000 /24 prefixes; the DUT installs them (time, BIRD memory, load recorded; not a gate beyond "all of them within 120 s")
@@ -304,24 +306,37 @@ def c_b5_restore(ctx):
     ctx.t.rec("B5.far2-back", "PASS" if ok else "FAIL", f"far2 answers again {secs:.0f} s later")
 
 
-def d_b6_on(ctx):
-    rc, _ = ctx.dut.apply(rigcfg.bgp(ctx.node, ctx.data["macs"], default_originate=True), "b6")
-    ctx.t.rec("B6.apply", "PASS" if rc == 0 else "FAIL", "default_originate: true applied")
-
-
-def c_b6_on(ctx):
-    ok, secs = wait_until(lambda: "0.0.0.0/0" in core_birdc("show route protocol dut"), 30)
-    ctx.t.rec("B6.default", "PASS" if ok else "FAIL", f"the core received 0.0.0.0/0 from the DUT after {secs:.0f} s")
+def c_b6_default(ctx):
+    t = ctx.t
+    ok, secs = wait_until(lambda: F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1]) == (LAN, "bird"), 30)
+    gw, proto = F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1])
+    t.rec("B6.default", "PASS" if ok else "FAIL", f"the core's default route: via {gw}, proto {proto} after {secs:.0f} s (want via the DUT {LAN}, from BGP: R-RTG-7)")
+    ns, host = F.FAR["far1"][0], F.FAR["far1"][2]
+    ok = L.ping_stats(WEB, 3, ns=ns)[1] == 3 or (time.sleep(3) or L.ping_stats(WEB, 3, ns=ns)[1] == 3)
+    t.rec("B6.far-wan", "PASS" if ok else "FAIL", f"far1 ({host}) reaches {WEB} beyond the WAN through the BGP default and the DUT's NAT")
+    if not ok:
+        show("y.b6.far-wan", [f"ip -n {F.CORE_NS} route show default", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route 0.0.0.0/0 all", f"ip -n {ns} route get {WEB}"])
 
 
 def d_b6_off(ctx):
-    rc, _ = ctx.dut.apply(rigcfg.bgp(ctx.node, ctx.data["macs"]), "b6off")
-    ctx.t.rec("B6.apply-off", "PASS" if rc == 0 else "FAIL", "default_originate off again")
+    rc, _ = ctx.dut.apply(rigcfg.bgp(ctx.node, ctx.data["macs"], default_originate=False), "b6off")
+    ctx.t.rec("B6.apply-off", "PASS" if rc == 0 else "FAIL", "default_originate off applied")
 
 
 def c_b6_off(ctx):
-    ok, secs = wait_until(lambda: "0.0.0.0/0" not in core_birdc("show route protocol dut"), 30)
-    ctx.t.rec("B6.default-gone", "PASS" if ok else "FAIL", f"the default route is gone from the core {secs:.0f} s after it is switched off")
+    ok, secs = wait_until(lambda: "0.0.0.0/0" not in core_birdc("show route protocol dut") and
+                          F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1]) == (None, None), 30)
+    ctx.t.rec("B6.default-gone", "PASS" if ok else "FAIL", f"the default route is gone from the core's table and kernel {secs:.0f} s after it is switched off")
+
+
+def d_b6_on(ctx):
+    rc, _ = ctx.dut.apply(rigcfg.bgp(ctx.node, ctx.data["macs"]), "b6on")
+    ctx.t.rec("B6.apply-on", "PASS" if rc == 0 else "FAIL", "default_originate on again (the base document)")
+
+
+def c_b6_on(ctx):
+    ok, secs = wait_until(lambda: F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1]) == (LAN, "bird"), 30)
+    ctx.t.rec("B6.default-back", "PASS" if ok else "FAIL", f"the core's BGP default is back {secs:.0f} s after default_originate is on again")
 
 
 def c_b7(ctx):
@@ -411,10 +426,11 @@ def blocks():
             Block("b5-filter", {"hostc": d_b5}, timeout=600),
             Block("b5-check", {"cli2": c_b5}, timeout=120),
             Block("b5-restore", {"hostc": d_b5_restore, "cli2": c_b5_restore}, timeout=600),
-            Block("b6-on", {"hostc": d_b6_on}, timeout=600),
-            Block("b6-check", {"cli2": c_b6_on}, timeout=120),
+            Block("b6-default", {"cli2": c_b6_default}, timeout=120),
             Block("b6-off", {"hostc": d_b6_off}, timeout=600),
             Block("b6-check-off", {"cli2": c_b6_off}, timeout=120),
+            Block("b6-on", {"hostc": d_b6_on}, timeout=600),
+            Block("b6-check-on", {"cli2": c_b6_on}, timeout=120),
             Block("b7", {"cli2": c_b7, "hostc": d_b7}, timeout=400),
             Block("b8", {"hostc": d_b8}, timeout=600),
             Block("b9-core", {"cli2": c_b9_start}, timeout=120),

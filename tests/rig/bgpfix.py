@@ -30,12 +30,15 @@ def core_address(lan_net):
     return str(n.network_address + CORE_HOST)
 
 
-def core_conf(router_id, peers, announce=PERMITTED + (REFUSED,), default_route=False, log="syslog all"):
+def core_conf(router_id, peers, announce=PERMITTED + (REFUSED,), default_route=False, log="syslog all", learn_default=True):
     """BIRD config of the core router. `peers` is a list of (name, address, asn); the core announces `announce` (static blackhole routes that its kernel table
     also carries as real routes towards far1 and far2 through the connected veths) and, with `default_route`, 0.0.0.0/0. It imports everything the DUT sends
-    into its own table and keeps it out of the kernel table (the core must keep forwarding to the far hosts itself). There is no `protocol direct`: the announced
+    into its own table and keeps it out of the kernel table (the core must keep forwarding to the far hosts itself), except, with `learn_default` (the field
+    shape, owner 2026-11-25: the routers behind the firewall take their default route from it over BGP), the default route the DUT announces
+    (`default_originate`, R-RTG-7): that one goes into the core's kernel table and is its only way to anything beyond the LAN. There is no `protocol direct`: the announced
     networks 10.200.1.0/24 and 10.200.2.0/24 are also connected on the core (the far veths), and a direct route beats a static one in BIRD (preference 240 against
     200), so the static announcement would never be the best route and `export where source = RTS_STATIC` would announce nothing for them (rig run 458)."""
+    kexport = "where source = RTS_BGP && net = 0.0.0.0/0" if learn_default else "none"
     routes = [f"    route {p} blackhole;" for p in announce]
     if default_route:
         routes.append("    route 0.0.0.0/0 blackhole;")
@@ -56,7 +59,7 @@ protocol device {{
 protocol kernel {{
     ipv4 {{
         import none;
-        export none;
+        export {kexport};
     }};
 }}
 protocol static announce {{
@@ -67,7 +70,7 @@ protocol static announce {{
 """
 
 
-def setup_commands(lan_nic, lan_net, lan_prefixlen, lan_gateway, parent_ns=None):
+def setup_commands(lan_nic, lan_net, lan_prefixlen, lan_gateway, parent_ns=None, static_default=False):
     """The `ip` commands that build the fixture on a client, in order. lan_gateway is the DUT's address the far hosts' return traffic must reach the LAN through:
     core has a route to the LAN clients through it (the DUT's LAN address), and the far hosts reach the LAN through core."""
     core = core_address(lan_net)
@@ -91,7 +94,8 @@ def setup_commands(lan_nic, lan_net, lan_prefixlen, lan_gateway, parent_ns=None)
                  f"ip -n {ns} link set {name}-h up",
                  f"ip -n {ns} link set lo up",
                  f"ip -n {ns} route add default via {gw}"]
-    cmds.append(f"ip -n {CORE_NS} route add default via {lan_gateway}")  # the way back to the LAN clients (and to whatever the DUT announces) is the DUT
+    if static_default:   # without it (the default) the core's only default route is the one BGP brings from the DUT (core_conf learn_default)
+        cmds.append(f"ip -n {CORE_NS} route add default via {lan_gateway}")
     return cmds
 
 
@@ -99,6 +103,17 @@ def client_route_command(client_ip, lan_gateway):
     """Make the return path of the far hosts symmetric: the core sends the LAN client's address to the DUT instead of straight across the shared L2 (otherwise the
     DUT sees only one direction of every flow and conntrack drops the TCP ACKs)."""
     return f"ip -n {CORE_NS} route replace {client_ip}/32 via {lan_gateway} dev bgpcore0"
+
+
+def kernel_default(text):
+    """`ip route show default` in a namespace -> (gateway, proto) of its default route, or (None, None). proto is "bird" when BGP put it there."""
+    for ln in (text or "").splitlines():
+        tok = ln.split()
+        if tok[:1] == ["default"]:
+            gw = tok[tok.index("via") + 1] if "via" in tok else None
+            proto = tok[tok.index("proto") + 1] if "proto" in tok else "boot"
+            return gw, proto
+    return None, None
 
 
 def teardown_commands():

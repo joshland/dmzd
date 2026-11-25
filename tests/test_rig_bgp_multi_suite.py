@@ -111,7 +111,7 @@ class WithdrawTest(unittest.TestCase):
 
 class WiringTest(unittest.TestCase):
     def test_blocks_and_nodes(self):
-        self.assertEqual([b.name for b in O.blocks()], ["apply", "sessions", "traffic", "firewall", "peerdown", "peerup", "failover", "failback", "final"])
+        self.assertEqual([b.name for b in O.blocks()], ["apply", "sessions", "traffic", "default", "firewall", "peerdown", "peerup", "failover", "failback", "final"])
         self.assertIn("O", suite.PHASE_NODES)
         self.assertIn("O", [p for p, _, _ in genwf.PHASES])
         self.assertIs(suite.load_phase("O"), O)

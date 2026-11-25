@@ -14,6 +14,9 @@ a namespace on a macvlan of the LAN NIC, AS 65101..65104, <lan>.31..34, a far ne
     O7  one peer goes down (its BIRD stopped): its session leaves Established and its far network is withdrawn on both nodes, while the other three sessions and routes stay
         (no session reset); when it returns, all sessions are Established again and each far network comes from its owner only
     O5  a role change (keepalived stopped on the MASTER) resets no session of either node (BIRD's `Since` is unchanged) and every far host stays reachable; failback likewise
+    O8  the default route (owner, 2026-11-25; report-60): every neighbor has `default_originate` and no peer has a static default; each peer's kernel default comes
+        from BGP with the VIP as next hop, and each far host reaches the coordinator beyond the WAN through it and the pair's NAT (lan.remote_networks, R-NAT-7);
+        again after the failover and the failback (O8.far-wan.after)
 """
 import os
 import re
@@ -224,6 +227,25 @@ def c_paths(ctx):
         t.rec(f"O4.{p['name']}", "PASS" if best == "hosta" and longer else "FAIL", f"{p['name']}: best path to {LAN_NET} is {best}; AS-path lengths {lens} (the standby's is longer, R-RTG-8)")
 
 
+def far_wan(ctx, tid):
+    t = ctx.t
+    for p in PS:
+        ok = L.ping_stats(L.COORD_HOST, 3, ns=p["far_ns"])[1] == 3 or (time.sleep(3) or L.ping_stats(L.COORD_HOST, 3, ns=p["far_ns"])[1] == 3)
+        t.rec(f"{tid}.{p['name']}", "PASS" if ok else "FAIL", f"{p['far_host']} behind {p['name']} reaches {L.COORD_HOST} beyond the WAN through the BGP default and the pair's NAT")
+        if not ok:
+            H.show(f"o.diag.{tid}.{p['name']}", [f"ip -n {p['ns']} route show default", f"ip netns exec {p['ns']} birdc -s /run/bgppeer-{p['name']}.ctl show route 0.0.0.0/0 all"])
+
+
+def c_default(ctx):
+    t = ctx.t
+    import bgpfix as F
+    for p in PS:
+        ok, secs = H.wait_until(lambda p=p: F.kernel_default(L.sh(f"ip -n {p['ns']} route show default")[1]) == (VIP, "bird"), 30)
+        gw, proto = F.kernel_default(L.sh(f"ip -n {p['ns']} route show default")[1])
+        t.rec(f"O8.default.{p['name']}", "PASS" if ok else "FAIL", f"{p['name']}'s default route: via {gw}, proto {proto} after {secs:.0f} s (want via the VIP {VIP}, from BGP)")
+    far_wan(ctx, "O8.far-wan")
+
+
 def c_traffic(ctx):
     t = ctx.t
     for p in PS:
@@ -327,6 +349,7 @@ def o_failback(ctx):
 def c_after(ctx):
     time.sleep(12)
     c_traffic(ctx)
+    far_wan(ctx, "O8.far-wan.after")
 
 
 def o_end(ctx):
@@ -337,6 +360,7 @@ def blocks():
     return [Block("apply", {"hosta": o_apply, "hostb": o_apply, "cli1": c_fixture, "cliw": lambda ctx: None}, timeout=2400),
             Block("sessions", {"hosta": d_sessions, "hostb": d_sessions, "cli1": c_paths}, timeout=400),
             Block("traffic", {"cli1": c_traffic}, timeout=300),
+            Block("default", {"cli1": c_default}, timeout=300),
             Block("firewall", {"hosta": d_fw, "hostb": d_fw, "cli1": c_fw}, timeout=200),
             Block("peerdown", {"hosta": d_down, "hostb": d_down, "cli1": c_down}, timeout=300),
             Block("peerup", {"hosta": d_up, "hostb": d_up, "cli1": c_up}, timeout=300),

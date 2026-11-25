@@ -27,9 +27,11 @@ def peers(lan_net, n=N_PEERS):
     return out
 
 
-def peer_conf(p, duts, log="syslog all"):
+def peer_conf(p, duts, log="syslog all", learn_default=True):
     """BIRD config of one peer. `duts` is a list of (name, address, asn): the nodes of the pair. The peer announces its far network and its leak (static blackhole routes that
-    outrank nothing because there is no `protocol direct`, as in bgpfix.core_conf), and keeps what the DUT sends out of its kernel table."""
+    outrank nothing because there is no `protocol direct`, as in bgpfix.core_conf), and keeps what the DUT sends out of its kernel table, except the default route
+    (`learn_default`, the field shape: the routers behind the firewall take their default from it over BGP, R-RTG-7)."""
+    kexport = "where source = RTS_BGP && net = 0.0.0.0/0" if learn_default else "none"
     proto = "\n".join(f"""protocol bgp {name} {{
     local as {p['asn']};
     neighbor {addr} as {asn};
@@ -45,7 +47,7 @@ protocol device {{
 protocol kernel {{
     ipv4 {{
         import none;
-        export none;
+        export {kexport};
     }};
 }}
 protocol static announce {{
@@ -57,7 +59,7 @@ protocol static announce {{
 """
 
 
-def setup_commands(ps, lan_nic, lan_prefixlen, lan_gateway, parent_ns=None):
+def setup_commands(ps, lan_nic, lan_prefixlen, lan_gateway, parent_ns=None, static_default=False):
     """The `ip` commands that build every peer and its far network on the client, in order (cf. bgpfix.setup_commands)."""
     pn = f"-n {parent_ns} " if parent_ns else ""
     cmds = []
@@ -80,8 +82,9 @@ def setup_commands(ps, lan_nic, lan_prefixlen, lan_gateway, parent_ns=None):
                  f"ip -n {p['far_ns']} addr add {host}/{plen} dev {p['name']}-h",
                  f"ip -n {p['far_ns']} link set {p['name']}-h up",
                  f"ip -n {p['far_ns']} link set lo up",
-                 f"ip -n {p['far_ns']} route add default via {gw}",
-                 f"ip -n {p['ns']} route add default via {lan_gateway}"]
+                 f"ip -n {p['far_ns']} route add default via {gw}"]
+        if static_default:     # without it (the default) the peer's default route comes from the DUT over BGP (peer_conf learn_default)
+            cmds.append(f"ip -n {p['ns']} route add default via {lan_gateway}")
     return cmds
 
 
