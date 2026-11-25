@@ -48,8 +48,11 @@ Prometheus pulls; dmzd does not push (no remote_write, no Pushgateway). Per node
 
 2. **Let the LAN reach it:** `api` in `firewall.lan_to_local` (or a zone's `to_local`) opens tcp 8443 on the LAN interfaces only; apply and confirm
    as usual ([FIELD-OPERATIONS.md](FIELD-OPERATIONS.md) section 0).
-3. **A read token and the certificate:** `sudo dmzd token create prometheus read`; put the token in `/etc/prometheus/dmzd.token` on the
-   Prometheus host (mode 0600, owned by prometheus) and copy `/etc/dmz/api.crt` (self-signed) to `/etc/prometheus/dmzd-api.crt`, which pins it.
+3. **A read token and the certificate:** `sudo dmzd token create prometheus read > prometheus.token`. The token is the one line on stdout
+   (the line after it, `token … created; the secret above is shown once`, goes to stderr and is not part of it). Put that file on the
+   Prometheus host as `/etc/prometheus/dmzd.token` (mode 0600, owned by prometheus). `/etc/dmz/api.crt` is made by `dmzd serve` the first time
+   it starts with `--listen` (step 1): no listener, no certificate. Copy it (self-signed) to `/etc/prometheus/dmzd-api.crt`, which pins it; it is
+   issued for the name `dmzd` and the listen address, hence `server_name: dmzd` in the scrape job.
 4. **The scrape job:** `/usr/share/dmzd/observability/prometheus/dmzd.yml` (below); one target per node, so a pair is two targets, each on the
    node's own address (not a VIP, or you see only the master).
 5. **Check** from the Prometheus host:
