@@ -154,3 +154,16 @@ func TestConvert_RMIG6_StaticPortsOnTheInterfaceAddress(t *testing.T) {
 		t.Errorf("the rule was written:\n%s", res.YAML)
 	}
 }
+
+// R-MIG-6 (report-63; owner, 2026-11-25: "we should suggest defaults to have icmp available on wan for default installs").
+// TestConvert_RMIG6_Report63_WanAnswersPingByDefault: the migrated document keeps dmzd's default `wan_to_local: [icmp]` (every other
+// generator writes it), not an empty list, and the report says how to switch it off; the export's WAN filter rules are not translated.
+func TestConvert_RMIG6_Report63_WanAnswersPingByDefault(t *testing.T) {
+	res := natRoutesRes(t)
+	if !strings.Contains(res.YAML, "  wan_to_local:\n  - icmp\n") {
+		t.Errorf("gateway.yml does not keep the WAN answering ping:\n%s", res.YAML)
+	}
+	if md := res.Report.Markdown(); !strings.Contains(md, "`wan_to_local: [icmp]`") || !strings.Contains(md, "wan_to_local: []") {
+		t.Errorf("report lacks the WAN ping row:\n%s", md)
+	}
+}

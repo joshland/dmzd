@@ -3,6 +3,7 @@
 - **Status:** fixed in 1.40.101
 - **Found:** 2026-11-25, owner, on the first field unit (1.40.100): with the right tunnel id, login and update key, `dmzctl ipv6 tunnel update`
   still got `good 127.0.0.1` (report-61 now reports it as a failure). The unit's WAN does not answer pings (`wan_to_local` without `icmp`).
+- **Confirmed:** 2026-11-25, owner: with `icmp` added to `wan_to_local` on the unit, "the updater immediately started working".
 - **Area:** firewall rules of the 6in4 tunnel
 - **Requirements:** R-HE-4, R-HE-6, R-FW-20
 - **Severity:** high for a DHCP WAN with a tunnel and WAN ping off: IPv6 can never come up
@@ -21,6 +22,11 @@ rule. Goldens: `nftables.nft` of gateway-6in4 and gateway-ha-6in4. Test: TestHE_
 
 The checker's address is HE's and not published as a contract (forum reports name it); it is a constant, not a setting (the schema is the
 owner's). If HE moves it, the update fails the same way and this constant changes.
+
+Also (owner, 2026-11-25: "we should suggest defaults to have icmp available on wan for default installs"): every generator of a new
+document (`host adopt`, `setup`, fast takeover, the web drafts) and the model's default already gave `wan_to_local: [icmp]`; the OPNsense
+migrator alone wrote `[]`, which is how the field unit lost WAN ping. It now writes `[icmp]` with a review row on how to turn it off. Test:
+TestConvert_RMIG6_Report63_WanAnswersPingByDefault.
 
 ## Related decisions
 

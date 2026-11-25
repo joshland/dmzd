@@ -148,7 +148,9 @@ func (c *conv) firewall(wan *iface, lans []*iface, zones []pyyaml.Map) pyyaml.Ma
 		fw = append(fw, pyyaml.KV{K: "lan_to_wan", V: "deny"})
 		c.rep.add(Review, "firewall", "no LAN rule that passes everything to any destination was found: `lan_to_wan: deny`. dmzd's v1 matrix cannot express per-destination LAN rules")
 	}
-	fw = append(fw, pyyaml.KV{K: "wan_to_local", V: []any{}})
+	// report-63 (owner, 2026-11-25): dmzd's default, as every other generator writes it; the export's WAN filter rules are not translated
+	fw = append(fw, pyyaml.KV{K: "wan_to_local", V: []any{"icmp"}})
+	c.rep.add(Review, "firewall", "`wan_to_local: [icmp]`: the WAN answers ping (rate-limited per source), dmzd's default; the export's WAN rules are not translated. Set `wan_to_local: []` to drop pings on the WAN (a 6in4 tunnel with `update` still admits its broker's checks)")
 	if !c.root.On("system/ssh/enabled") {
 		c.rep.add(Review, "firewall", "ssh was not enabled in the export: `ssh` is still listed in `lan_to_local` because the lock-out guard needs one zone that admits it (Q-FW-1)")
 	}
