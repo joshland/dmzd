@@ -61,3 +61,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-56](report-56.md) | A VIP pair's firewall drops the guard's sync channel from the peer | fixed in 1.40.96 (rig proof pending) |
 | [report-57](report-57.md) | A shared-WAN pair waits 120 s for network-online on every boot (no link is required for online) | fixed in 1.40.98 (Q-NET-6, R-SW-45) |
 | [report-58](report-58.md) | `dmzctl doctor` reports a 6in4 MTU defect from replies lost on a loaded path | fixed in 1.40.97 (rig proof pending) |
+| [report-59](report-59.md) | An apply that turns IPv6 off strips the HA overlay's inner address, and Kea's restart fails | fixed in 1.40.99 (rig proof pending) |
+| [report-60](report-60.md) | A migrated BGP node stops announcing the default route the *Sense box announced through kernel redistribution | fixed in 1.40.99 |

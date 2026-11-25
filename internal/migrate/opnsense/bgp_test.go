@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestMigrate_RRTG9_WarnsAboutTheRest(t *testing.T) {
 		"neighbor `retired` (10.20.0.12) is disabled in the export: not migrated",
 		"route map `RM_OFF` is disabled in the export: not migrated",
 		"route map `RM_COMM` clause 10 matches on communities or AS paths: the clause was left out",
-		"redistribution of `kernel` into BGP: not migrated",
+		"redistribution of `kernel` into BGP: its other routes are not migrated",
 		"FRR ospf is enabled: not migrated",
 		"prefix list `V6_LIST` has an IPv6 entry",
 	} {
@@ -184,5 +185,53 @@ func TestMigrate_RRTG9_PrefixRanges(t *testing.T) {
 		if ok != tc.ok || m != tc.match || g(ge) != tc.ge || g(le) != tc.le {
 			t.Errorf("%q = %q %d %d %v", tc.in, m, g(ge), g(le), ok)
 		}
+	}
+}
+
+// kernelFixture is bgp.xml with two neighbors: `plain` without an outbound route map and `mapped` with one; kernel redistribution on or off.
+func kernelFixture(t *testing.T, kernel bool) *Result {
+	t.Helper()
+	b, err := os.ReadFile("testdata/bgp.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = regexp.MustCompile(`(?s)<neighbors>.*</neighbors>`).ReplaceAll(b, []byte(`<neighbors>
+          <neighbor uuid="n-a"><enabled>1</enabled><description>plain</description><address>10.20.0.10</address><remoteas>64513</remoteas><defaultoriginate>0</defaultoriginate></neighbor>
+          <neighbor uuid="n-b"><enabled>1</enabled><description>mapped</description><address>10.20.0.11</address><remoteas>64514</remoteas><linkedRoutemapOut>rm-out</linkedRoutemapOut></neighbor>
+        </neighbors>`))
+	if !kernel {
+		b = regexp.MustCompile(`<redistribution uuid="rd-2"><enabled>1</enabled>`).ReplaceAll(b, []byte(`<redistribution uuid="rd-2"><enabled>0</enabled>`))
+	}
+	res, err := Convert(b, Options{MACs: testMACs, Source: "bgp.xml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// R-RTG-9 (report-60): FRR's `redistribute kernel` on the *Sense box announces its kernel default route (the WAN gateway) to every neighbor without an
+// outbound route map; the box's peers learn their default from it even with defaultoriginate off (the x762 export). The migrated neighbor shall get
+// default_originate, or its peers lose the default at the cutover; a neighbor whose route map decides is a review row, not a guess.
+func TestMigrate_RRTG9_Report60_KernelRedistributionCarriesTheDefault(t *testing.T) {
+	res := kernelFixture(t, true)
+	plain := regexp.MustCompile(`(?s)name: plain\n.*?(\n\s*- name:|\z)`).FindString(res.YAML)
+	mapped := regexp.MustCompile(`(?s)name: mapped\n.*?(\n\s*- name:|\z)`).FindString(res.YAML)
+	if !strings.Contains(plain, "default_originate: true") {
+		t.Errorf("the neighbor without a route map lost the default it had from kernel redistribution:\n%s", plain)
+	}
+	if strings.Contains(mapped, "default_originate") {
+		t.Errorf("a neighbor whose outbound route map decides got default_originate:\n%s", mapped)
+	}
+	rep := reportText(res)
+	for _, want := range []string{
+		"neighbor `plain`: the box announced its default route through the redistribution of `kernel`: written as `default_originate: true`",
+		"neighbor `mapped`: the redistribution of `kernel` may announce the default route through route map",
+	} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("the report lacks %q", want)
+		}
+	}
+	if strings.Contains(kernelFixture(t, false).YAML, "default_originate") {
+		t.Error("default_originate without kernel redistribution")
 	}
 }

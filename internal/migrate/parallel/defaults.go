@@ -15,7 +15,7 @@ import (
 // Defaults is R-MIG-16: the converted export's gateway.yml set up beside the box in service. own gives the address of each zone (by network)
 // and of a static WAN ("wan"); a place without an entry, or with an empty one, keeps the export's address (a duplicate, said in a note). Every
 // zone gets DHCP off (the range and reservations stay for the cutover), the export's CARP addresses are left out of ha.vip, the HE tunnel is
-// off; BGP neighbours and port forwards stay, with a note each. The text keeps its comments and order. notes says what changed and what is
+// off; BGP neighbours and port forwards stay, with a note each, and a neighbour's default_originate is left out (report-60). The text keeps its comments and order. notes says what changed and what is
 // left to the admin.
 func Defaults(text string, own map[string]string) (out string, notes []string, err error) {
 	var doc yaml.Node
@@ -103,6 +103,20 @@ func Defaults(text string, own map[string]string) (out string, notes []string, e
 
 	for _, n := range List(tree, "routing", "bgp", "neighbors") {
 		notes = append(notes, fmt.Sprintf("bgp neighbor %s: kept; the peer must also accept this node's address, and announcing the same prefixes from two routers is a choice", Str(Get(n, "address"))))
+	}
+	// report-60: a node beside the box in service that announces 0.0.0.0/0 to the same peers competes with the box for their default traffic
+	if l := child(child(child(root, "routing"), "bgp"), "neighbors"); l != nil && l.Kind == yaml.SequenceNode {
+		for _, n := range l.Content {
+			if d := child(n, "default_originate"); d != nil && d.Value == "true" {
+				del(n, "default_originate")
+				addr := ""
+				if a := child(n, "address"); a != nil {
+					addr = a.Value
+				}
+				notes = append(notes, fmt.Sprintf("bgp neighbor %s: default_originate off until the cutover (the box in service announces the default route; "+
+					"set `default_originate: true` again when this node takes over)", addr))
+			}
+		}
 	}
 	if fw := List(tree, "firewall", "port_forwards"); len(fw) > 0 {
 		wan := Str(Get(tree, "wan", "address"))

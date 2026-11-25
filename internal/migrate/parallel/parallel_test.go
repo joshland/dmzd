@@ -81,7 +81,7 @@ func TestDefaults_RMIG16(t *testing.T) {
 		{"nat-routes.xml", []string{"address: 10.20.0.3/24", "address: 203.0.113.3/29", "wan_ip: 203.0.113.3"}, []string{"own address 10.20.0.3/24", "SNAT or port-forward rules", "port forwards"}, []string{"wan_ip: 203.0.113.2"}},
 		{"he-tunnel.xml", []string{"tunnel:\n      enabled: false\n", "address: 10.20.0.2/24"}, []string{"wan.ipv6.tunnel: off"}, nil},
 		{"pair.xml", []string{"range: 10.20.0.100 - 10.20.0.199"}, []string{"DHCP off", "ha.vip: left out"}, []string{"vip:", "10.20.0.1/24"}},
-		{"bgp.xml", nil, []string{"bgp neighbor 10.20.0.10: kept"}, nil},
+		{"bgp.xml", nil, []string{"bgp neighbor 10.20.0.10: kept", "bgp neighbor 10.20.0.10: default_originate off until the cutover"}, []string{"default_originate"}}, // report-60
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			in := converted(t, tc.fixture)

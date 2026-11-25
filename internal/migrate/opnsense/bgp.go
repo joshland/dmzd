@@ -252,6 +252,7 @@ func (c *conv) bgp() pyyaml.Map {
 	}
 	// redistribution into BGP: connected and static are mapped, the rest is a warning
 	var redist []any
+	kernel, kernelMap := false, false // report-60: FRR's kernel redistribution carries the box's default route
 	for _, r := range b.At("redistributions").Children("redistribution") {
 		if !r.On("enabled") {
 			continue
@@ -259,6 +260,11 @@ func (c *conv) bgp() pyyaml.Map {
 		switch k := r.Str("redistribute"); k {
 		case "connected", "static":
 			redist = append(redist, k)
+		case "kernel":
+			kernel = true
+			kernelMap = kernelMap || strings.TrimSpace(r.Str("linkedRoutemap")) != ""
+			c.rep.add(Unmapped, "bgp redistribution", "redistribution of `kernel` into BGP: its other routes are not migrated (only connected and static are); "+
+				"the default route it carried is written per neighbor as `default_originate`")
 		default:
 			c.rep.add(Unmapped, "bgp redistribution", "redistribution of `%s` into BGP: not migrated (only connected and static are)", k)
 		}
@@ -297,8 +303,19 @@ func (c *conv) bgp() pyyaml.Map {
 		if n.On("nexthopself") || g.nextHopSelf {
 			nm = append(nm, pyyaml.KV{K: "next_hop_self", V: true})
 		}
-		if n.On("defaultoriginate") || g.defaultOriginate {
+		outMap := strings.TrimSpace(n.Str("linkedRoutemapOut")) != "" || strings.TrimSpace(g.out) != ""
+		switch {
+		case n.On("defaultoriginate") || g.defaultOriginate:
 			nm = append(nm, pyyaml.KV{K: "default_originate", V: true})
+		case kernel && !outMap && !kernelMap:
+			// R-RTG-9, report-60: FRR announced the kernel default (the WAN gateway) to this neighbor; without it the peers lose their default at the cutover.
+			// BIRD's default_originate announces it whether or not this node has a default route (R-RTG-7); FRR only while the kernel had one.
+			nm = append(nm, pyyaml.KV{K: "default_originate", V: true})
+			c.rep.add(Review, "bgp neighbor", "neighbor `%s`: the box announced its default route through the redistribution of `kernel`: written as `default_originate: true` "+
+				"(dmzd announces it always, FRR only while the box had a default route)", desc)
+		case kernel:
+			c.rep.add(Review, "bgp neighbor", "neighbor `%s`: the redistribution of `kernel` may announce the default route through route map filtering: "+
+				"set `default_originate: true` if the peer took its default route from this box", desc)
 		}
 		pick := func(own, grp string) string {
 			if strings.TrimSpace(own) != "" {
