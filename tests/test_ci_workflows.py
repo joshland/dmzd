@@ -688,11 +688,11 @@ class Rig1bProvision(unittest.TestCase):
 
     def test_provision_passes_the_reboot_choice_and_says_the_node_reboots(self):
         d = load("rig-1b-provision")
-        self.assertEqual(d["on"]["workflow_dispatch"]["inputs"]["reboot"]["default"], "yes")
+        self.assertEqual(d["on"]["workflow_dispatch"]["inputs"]["reboot"]["default"], "no")      # a reboot is opted into, never a default
         (job,) = d["jobs"].values()
         last = job["steps"][-1]
         self.assertIn("provision_flow.py run", last["run"])
-        self.assertEqual(last["env"]["RIG_REBOOT"], "${{ inputs.reboot || 'yes' }}")
+        self.assertEqual(last["env"]["RIG_REBOOT"], "${{ inputs.reboot || 'no' }}")
         self.assertIn("THE NODE REBOOTS", raw("rig-1b-provision"))
 
     def test_reboot_check_is_dispatch_only_on_the_same_node_group_and_only_reports(self):

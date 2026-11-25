@@ -15,7 +15,7 @@ P1.RCLI63.* (after `provision off`, R-CLI-63's other half): gateway.yml edited (
     says when it rolls back; the edit is live; within the window plus a margin the ruleset has ssh on the WAN again; dmzd's journal says the apply
     was rolled back because it was not confirmed.
 
-P3 (last, only when everything before passed and RIG_REBOOT is not "no"): a fresh takeover that confirms itself is KEPT, provisioning off, the
+P3 (last, only when everything before passed and RIG_REBOOT is "yes" (opt in)): a fresh takeover that confirms itself is KEPT, provisioning off, the
     node rebooted 30 s after the step ends (the job ends green before it). A boot-time unit (rig-reboot-check.service) runs
     `provision_flow.py after-reboot` once: R1.* (a new boot; wan0, which was ens18, has its address and default route and the CI server answers;
     wan0 and lan0 exist; dmzd runs; the dmz ruleset has the same rules as before the reboot; the takeover is still confirmed and nothing rolled
@@ -496,7 +496,7 @@ def run():
                 clean = False
                 T.sh(f"sh {T.SAFETY}", 300)
                 break
-        if clean and os.environ.get("RIG_REBOOT", "yes") != "no":
+        if clean and os.environ.get("RIG_REBOOT", "no") == "yes":
             if any(r == "FAIL" for _, r in T.results):
                 print("note: P3 (the reboot) not run: a check before it failed", flush=True)
             else:

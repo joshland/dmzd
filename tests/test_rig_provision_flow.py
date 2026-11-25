@@ -133,7 +133,7 @@ class Reboot(unittest.TestCase):
     def test_p3_only_after_everything_passed_and_the_cleanup_waits_for_the_boot(self):
         t = open(P.__file__).read()
         run = t[t.index("\ndef run():"):t.index("\ndef main(")]
-        self.assertIn('os.environ.get("RIG_REBOOT", "yes") != "no"', run)
+        self.assertIn('os.environ.get("RIG_REBOOT", "no") == "yes"', run)
         self.assertLess(run.index('any(r == "FAIL" for _, r in T.results)'), run.index("reboot_arm(st, orig, target)"))
         self.assertIn("if not armed:", run[run.index("finally:"):])
         arm = t[t.index("def reboot_arm"):t.index("def after_reboot")]
