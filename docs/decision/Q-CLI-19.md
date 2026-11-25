@@ -1,0 +1,54 @@
+---
+id: Q-CLI-19
+title: "The CLI for ordinary admins: task verbs, a smaller help, one confirm and one rollback"
+status: open
+raised: 2026-11-25
+decided:
+decider: owner
+blocks: []
+spec: [docs/spec/cli.md]
+related: [Q-CLI-18, Q-WEB-6, Q-CLI-20]
+superseded_by:
+---
+
+# Q-CLI-19: The CLI for ordinary admins: task verbs, a smaller help, one confirm and one rollback
+
+## Question
+
+Owner, 2026-11-24: "Our command line is still far too complex for ordinary mortals ... TOo many commands, too many switches, too much complexity ... we have to actually fix the cli and the UI flow." The inventory and the plan are in docs/dev/NEXT-RELEASE.md section 14. Which shape do we build?
+
+## Context
+
+- **Inventory (1.40.87).** 43 top-level commands, 119 distinct long flags, 10 binaries. Nine overlapping bring-up entry points, three of them with their own `rollback` or `confirm`.
+- **Field baseline (the first field unit, 2026-11-25).**
+  - 14 commands and 6 flags were used.
+  - Three bring-up entry points were used in one session (`setup`, `bootstrap`, `host takeover`).
+  - `--help` was needed on `apply`, `migrate opnsense` and `host takeover`, and the 55-line top-level help went through `less`.
+  - Typos (`confimr`, `migrae`) print the 45 command names with no suggestion.
+  - Some commands need root and some do not, and a refusal reads like a service fault ("Kea not reachable").
+  - Diagnosis went through `status`, `routing status`, `journal`, and `dmz-mcp` with the skill, not `doctor`, `test` or `diag`.
+
+## Options
+
+- **A. Task verbs plus `advanced`** (recommended).
+  - **About eight verbs, named for the admin's task:** bring up, status, change (plan, apply and confirm in one), undo (rollback and restore points), migrate (convert, check, cutover), ha, doctor, help.
+  - **Everything else under `advanced`:** kept, but hidden from the main help.
+  - **At most three flags per task command in the help.** Everything else comes from gateway.yml, detection, or the dialog.
+  - **One guided flow, two faces:** the console dialog and webbs walk the same steps on the same state file.
+  - **Fewer things to remember:** one `confirm` and one `rollback`, and `dmz-setup` folds into bring-up.
+  - **Old commands stay** as hidden aliases for one minor line, each printing its new form.
+  - Spec: cli.md rewritten by verb; tests for every alias. The rig harness and the skill move to the new names.
+- **B. Polish only.** Keep the commands, trim the main help to the field's 14, add near-match suggestions, say "needs root: run with sudo" where a refusal is a permission error, and add `status` hints that point to the next command. Small and safe, but the nine bring-up entry points remain.
+- **C. A full-screen TUI** as the admin's front end. The most guided, but it is a third face beside the console dialog and webbs, and it does not work in every terminal the field uses.
+
+## Recommendation
+
+A, with B's three fixes (near-match suggestions, root hints, short help) built first because they are cheap and A needs them too. Measured, not argued: ten field tasks (bring up a single box, pair it, migrate beside the old box, cut over, add a port forward, add a zone, recover from a bad apply, rotate a secret, read why the box is unhealthy, hand it to Terraform), each with the commands and flags it takes today and with the new shape. The owner runs the list on the local KVM bed (tests/vm) before and after.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] The ten-task table (today's column from the field baseline); B's three fixes with tests; the verb map and alias table in cli.md; the build; the harness, skill and docs moved; the before/after run on tests/vm.
