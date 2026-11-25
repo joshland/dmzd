@@ -11,12 +11,16 @@ P1 (the happy path): `dmzctl takeover --lan ens19 --address 192.168.177.1/24` co
     (webbs listens on 192.168.177.1:8444, the nft opening with the comment dmzd-provision, the installer account); the journal holds the takeover; an
     apply that changes the ruleset keeps the opening (R-WEB-65) and is confirmed; `provision off` removes the opening, webbs and the installer account.
     The cleanup runs the rollback script, which must bring ens18 back by its MAC.
+P1.RCLI63.* (after `provision off`, R-CLI-63's other half): gateway.yml edited (ssh off the WAN), `dmzctl apply --window 1`, no confirm. The apply
+    says when it rolls back; the edit is live; within the window plus a margin the ruleset has ssh on the WAN again; dmzd's journal says the apply
+    was rolled back because it was not confirmed.
 
 Safety: the helpers and the 35 min safety net of takeover_flow.py (its safety script runs the rollback script, which now renames the NICs back);
 every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed.
 """
 import json
 import os
+import re
 import sys
 import time
 
@@ -24,6 +28,23 @@ import takeover_flow as T
 
 MGMT_IF, MGMT_ADDR, MGMT_IP = T.LAN, "192.168.177.1/24", "192.168.177.1"
 PSTATE = "/var/lib/dmz/provision.json"
+
+
+WAN_SSH = 'comment "wan ssh"'                 # the rendered rule of wan_to_local: ssh
+ANNOUNCE_RE = re.compile(r"rolls back at (\d\d:\d\d:\d\d) unless confirmed")
+ROLLBACK_SAID = "rolling back: the apply was not confirmed in time"    # dmzd, R-APPLY-53
+
+
+def without_wan_ssh(cfg):
+    """R-CLI-63's edit: ssh taken off the WAN (`wan_to_local: [icmp, ssh]` -> `[icmp]`). None when the config has no such line."""
+    new = re.sub(r"^([ \t]*wan_to_local:[ \t]*)\[[ \t]*icmp[ \t]*,[ \t]*ssh[ \t]*\][ \t]*$", r"\g<1>[icmp]", cfg, flags=re.M)
+    return new if new != cfg else None
+
+
+def announced(out):
+    """The time the apply says it rolls back at, or "" when it does not say so."""
+    m = ANNOUNCE_RE.search(out or "")
+    return m.group(1) if m else ""
 
 
 def rec(tid, res, detail=""):
@@ -165,6 +186,47 @@ def scenario_ok(st, orig, target):
     _, chain = T.sh("nft -a list chain inet dmz input", 15)
     ok("P1.off", rc == 0 and "dmzd-provision" not in chain and T.sh("id installer", 15)[0] != 0 and not os.path.exists(PSTATE),
        "provision off removed the opening, the installer account and the state", T.cmd_detail("dmzctl provision off", rc, out) + chain[-200:])
+    scenario_unconfirmed()
+
+
+def scenario_unconfirmed(window_min=1, margin_s=180):
+    """P1.RCLI63.*: an edit applied and not confirmed goes back by itself, and the box says so (R-CLI-63, R-APPLY-53). Runs on the confirmed takeover
+    of P1, after `provision off`, through dmzd (an apply with a rollback window needs the daemon)."""
+    _, chain = T.sh("nft list chain inet dmz input", 15)
+    with open(T.CFG) as fh:
+        cfg = fh.read()
+    new = without_wan_ssh(cfg)
+    if not ok("P1.RCLI63.pre", WAN_SSH in chain and new is not None and T.active("dmzd.service") == "active",
+              "confirmed: ssh is open on the WAN and dmzd runs; the edit takes ssh off",
+              f"wan ssh live={WAN_SSH in chain} edit={'ok' if new else 'gateway.yml has no wan_to_local: [icmp, ssh]'} dmzd={T.active('dmzd.service')}"):
+        return
+    since = time.strftime("%Y-%m-%d %H:%M:%S")
+    with open(T.CFG, "w") as fh:
+        fh.write(new)
+    try:
+        c = f"dmzctl apply --window {window_min}"
+        rc, out = T.sh(c, 300)
+        at = announced(out)
+        ok("P1.RCLI63.announced", rc == 0 and bool(at), f"the apply says it rolls back at {at} unless confirmed", T.cmd_detail(c, rc, out))
+        _, chain = T.sh("nft list chain inet dmz input", 15)
+        ok("P1.RCLI63.live", WAN_SSH not in chain, "the edit reached the running box: no ssh on the WAN", chain[-300:])
+        t0, back = time.time(), False
+        while time.time() < t0 + window_min * 60 + margin_s:     # no confirm: the window runs out
+            _, chain = T.sh("nft list chain inet dmz input", 15)
+            if WAN_SSH in chain:
+                back = True
+                break
+            time.sleep(5)
+        with open(T.CFG) as fh:
+            file_now = "still edited" if without_wan_ssh(fh.read()) is None else "restored"
+        ok("P1.RCLI63.reverted", back, f"not confirmed: ssh is open on the WAN again after {time.time() - t0:.0f}s (gateway.yml {file_now})",
+           f"still no ssh on the WAN {window_min * 60 + margin_s}s after the apply (gateway.yml {file_now}): {chain[-300:]}")
+        _, jr = T.sh(["journalctl", "-u", "dmzd.service", "--since", since, "--no-pager", "-o", "cat"], 30)
+        _, st = T.sh("dmzctl status", 60)
+        ok("P1.RCLI63.said", ROLLBACK_SAID in jr, f"dmzd's journal says `{ROLLBACK_SAID}`", f"journal: {jr[-400:]!r} status: {st[-200:]!r}")
+    finally:
+        with open(T.CFG, "w") as fh:                 # the confirmed text back, whatever the rollback did to the file
+            fh.write(cfg)
 
 
 def run():
