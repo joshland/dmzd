@@ -36,7 +36,11 @@ Append to `/etc/pacman.conf` (testing channel today; the stable group is empty u
     [dmzd-testing]
     Server = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64
 
-Keep the default `SigLevel` (do not add `Optional` or `TrustAll`). Then:
+Keep the default `SigLevel` (do not add `Optional` or `TrustAll`). The same as one command, safe to run again:
+
+    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
+
+Then:
 
     sudo pacman -Sy dmzd-all                   # the whole box: dmzd, dmzd-tools, dmzd-features, dmzd-webbs, dmzd-keyring
 

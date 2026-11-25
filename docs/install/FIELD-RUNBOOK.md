@@ -13,11 +13,13 @@ Everything here runs as root (`sudo`). Anything not on this page is experimental
 
 Add the testing registry once, then install ([INSTALL-ARCH.md](INSTALL-ARCH.md) has the key step and the fingerprint check):
 
+    # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)
     curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
-    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9
+    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
     sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
-    # append to /etc/pacman.conf:  [dmzd-testing]
-    #   Server = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64
+    # 2. the repository, once: two lines at the end of /etc/pacman.conf (keep the default SigLevel; safe to run again)
+    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
+    # 3. install
     sudo pacman -Sy dmzd-all
 
 No registry: download the release files, check `SHA256SUMS`, then `sudo pacman -U ./dmzd-keyring-*.pkg.tar.zst ./dmzd-tools-*.pkg.tar.zst ./dmzd-[0-9]*.pkg.tar.zst ./dmzd-features-*.pkg.tar.zst ./dmzd-webbs-*.pkg.tar.zst ./dmzd-all-*.pkg.tar.zst` ([INSTALL.md](INSTALL.md) section 1).

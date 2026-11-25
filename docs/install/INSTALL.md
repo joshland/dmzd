@@ -25,8 +25,25 @@ The check only shows that the file matches the list on the same server; it is no
 
 ## 2. Install
 
+From the registry, add its key and the repository first (once; [INSTALL-ARCH.md](INSTALL-ARCH.md) explains each step):
+
+    # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
+    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
+    sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
+    # 2. the repository, once: two lines at the end of /etc/pacman.conf (keep the default SigLevel; safe to run again)
+    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
+
+Then:
+
     sudo pacman -Sy dmzd-all                     # from the registry: the whole box in one name (R-CLI-75)
     pacman -U dmzd-keyring-*.pkg.tar.zst dmzd-tools-*.pkg.tar.zst dmzd-[0-9]*.pkg.tar.zst dmzd-features-*.pkg.tar.zst dmzd-webbs-*.pkg.tar.zst dmzd-all-*.pkg.tar.zst   # from files
+
+**Debian, Ubuntu, Fedora, CentOS Stream.** The packages have build recipes (`packaging/debian`, `packaging/rpm/dmzd.spec`; `packaging/build.sh debian|ubuntu|fedora|centos`
+builds one in a container) and a release attaches them when they build, but there is no apt or dnf repository, no signature and no test on those
+distributions yet (docs/dev/REMEDIATION_PLAN.md: scheduled later; the images also need Zig or the hook opt-out, Q-DNS-10). For a workstation, `dmzctl` and
+`dmz-mcp` are static binaries (no libc dependency): copy them from a release's static tarball into `/usr/local/bin` and install `openssh-client`
+(Debian, Ubuntu) or `openssh-clients` (Fedora, CentOS). Not tested on those distributions.
 
 `dmzd-all` has no files; it depends on `dmzd-tools`, `dmzd`, `dmzd-features`, `dmzd-webbs` and `dmzd-keyring`, and not on `dmzd-admin` or `terraform-provider-dmz`.
 

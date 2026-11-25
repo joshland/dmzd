@@ -31,6 +31,17 @@ shell access can still ssh in and run `dmzctl` on the box.
 
 ## Setup on the workstation
 
+`dmzctl` and `dmz-mcp` come in the package `dmzd-tools`. On an Arch workstation:
+
+    # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
+    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
+    sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
+    # 2. the repository, once: two lines at the end of /etc/pacman.conf (keep the default SigLevel; safe to run again)
+    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
+    # 3. install; later updates come with the rest of the system (sudo pacman -Syu)
+    sudo pacman -Sy dmzd-tools
+
 ```sh
 ssh-keygen -t ed25519 -f ~/.ssh/id_dmz -C alice@laptop     # send ~/.ssh/id_dmz.pub to the admin
 ssh root@fw true                                           # once: accept and check the host key (known_hosts)

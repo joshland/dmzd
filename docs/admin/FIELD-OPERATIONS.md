@@ -168,6 +168,17 @@ found by name). Static names: `dns.overrides`, and the DHCP reservations' host n
 
 ## 8. An assistant (MCP) — V7
 
+First install `dmzd-tools` (it has `dmz-mcp` and `dmzctl`) on the workstation (Arch):
+
+    # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
+    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
+    sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
+    # 2. the repository, once: two lines at the end of /etc/pacman.conf (keep the default SigLevel; safe to run again)
+    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
+    # 3. install; later updates come with the rest of the system (sudo pacman -Syu)
+    sudo pacman -Sy dmzd-tools
+
 From a workstation, as an ordinary user, over SSH with a key the firewall binds to a scope (no network listener, no token):
 
     # on the firewall, in /root/.ssh/authorized_keys (one line per key):

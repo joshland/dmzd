@@ -4,6 +4,22 @@
 never as root, and gives an assistant tools to validate, render, diagram and check a `gateway.yml`, and to plan (and, when you
 enable it, apply) a change on a dmzd. It never sees a token, a key or a secret file.
 
+## Install it (Arch workstation)
+
+`dmz-mcp` is in the package `dmzd-tools` (with `dmzctl`; no daemon, no root-only files), from the dmzd repository. On the workstation where the assistant runs:
+
+    # 1. the repository key, once (check the fingerprint before you sign it; do not answer "y" to pacman's key import prompt instead)
+    curl -fsS https://git.ashbyte.com/api/packages/Firewallers/arch/repository.key | sudo pacman-key --add -
+    sudo pacman-key --finger 22D333108EE6BE1EA7A4A4214480564A7CB251A9      # must print exactly this fingerprint
+    sudo pacman-key --lsign-key 22D333108EE6BE1EA7A4A4214480564A7CB251A9
+    # 2. the repository, once: two lines at the end of /etc/pacman.conf (keep the default SigLevel; safe to run again)
+    grep -q '^\[dmzd-testing\]' /etc/pacman.conf || printf '\n[dmzd-testing]\nServer = https://git.ashbyte.com/api/packages/Firewallers/arch/dmzd-testing/x86_64\n' | sudo tee -a /etc/pacman.conf
+    # 3. install; later updates come with the rest of the system (sudo pacman -Syu)
+    sudo pacman -Sy dmzd-tools
+
+Success: `dmz-mcp --version` prints its version. A signature error means step 1 was skipped. Other distributions: there is no apt or dnf repository yet
+([INSTALL.md](../install/INSTALL.md) section 2).
+
 ## Configure it
 
 Create `~/.config/dmz/mcp.json` (or point `DMZ_MCP_CONFIG` at another file). It must be mode 0600 and owned by you; `dmz-mcp`
