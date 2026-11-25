@@ -218,6 +218,27 @@ then build.
    flags each takes today and with the new shape; the owner runs the list on the local KVM bed (tests/vm) before and after.
 6. **Compatibility.** The old commands stay as hidden aliases for one minor line; each prints the new form it maps to.
 
+**Field baseline (owner, 2026-11-25).** The commands the owner typed to bring up, migrate, change, debug and fix the first field unit
+(a single box, 1.40.9x to 1.40.103; Prometheus and Grafana set up beside it, Alertmanager not yet). This is the "today" column of item 5:
+
+| Task | Commands used |
+|---|---|
+| Bring up | `setup`, `bootstrap`, `host check`, `host takeover` (`--rename-links`, `--help`) |
+| Migrate | `migrate opnsense -in FILE -out DIR` (and `--help`) |
+| Change | `validate`, `apply --check`, `apply` (and `--help`), `confirm` |
+| See and debug | `status`, `routing status` (output saved to a file for a report), `journal`, `journal on`, `ipv6 tunnel status`, `ipv6 tunnel update` |
+| Find a command | bare `dmzctl`, `dmzctl --help`, `dmzctl \| less`, `dmzctl routing` |
+
+What it shows:
+- **14 of 43 top-level commands** were used; 6 flags (`--check`, `--rename-links`, `-in`, `-out`, `--help`, `on`). Not used while
+  troubleshooting: `doctor`, `test`, `diag`, `plan`, `rollback`, `restore`, `backup`, `host confirm` (the takeover confirms by itself).
+  The diagnosis tools that exist were not the ones reached for: the admin went to `status`, `routing status` and `journal`.
+- **Three bring-up entry points in one session** (`setup`, `bootstrap`, `host takeover`): the overlap the inventory above names.
+- **`--help` was needed** on `apply`, `migrate opnsense` and `host takeover`, and the top-level help (55 lines) was piped through `less`.
+- **Typos** (`confimr`, `migrae`) print a usage line and the 45 command names, with no suggestion of the near match.
+- **`sudo` both ways:** `status`, `validate`, `journal`, `setup` were run with and without it; without root they print a partial view
+  (`status`: cannot read gateway.yml), so the admin has to know which commands need root.
+
 ## Future development (notes)
 
 - **Revisit NAT reflection (Q-FW-14, owner 2026-11-17).** No hairpin rule is rendered today; internal clients use split DNS. When the NAT policy per zone pair (Q-FW-13) is built, reconsider reflection as one policy line ("zone Z reaches the forward's WAN address", option C) and test a LAN client that has the WAN address hard-coded.
