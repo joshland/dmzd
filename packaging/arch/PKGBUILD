@@ -11,7 +11,7 @@
 
 pkgbase=dmzd
 pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs dmzd-all dmzd-admin terraform-provider-dmz)
-pkgver=1.40.103
+pkgver=2.0.0
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
 arch=(x86_64 aarch64)
@@ -19,7 +19,7 @@ url='https://git.ashbyte.com/Firewallers/dmzd'
 license=(GPL-2.0-only)
 # The always-needed tier of docs/dev/DEPENDENCIES.md (packaging/deps.tsv): what dmzctl and the apply engine call and what the plan installs
 # whatever the configuration. The static Go binaries need no libc.
-depends=(systemd iproute2 nftables wireguard-tools conntrack-tools ethtool procps-ng util-linux chrony)
+depends=(systemd iproute2 nftables wireguard-tools conntrack-tools ethtool procps-ng util-linux chrony bash-completion)
 makedepends=(go git zig)   # zig builds the Kea hook hook/kea-leaselink (R-DNSN-13, docs/dev/DEPS.md); a build without it fails
 # One package per feature, for a box that does not install dmzd-features (below); the apply installs what the plan needs (R-APPLY-43).
 optdepends=(
@@ -76,7 +76,7 @@ package_dmzd-tools() {
   install=dmzd-tools.install
   # dmzctl talks to a dmzd over ssh (internal/cli); nothing else from the daemon is needed on a workstation
   depends=(openssh)
-  optdepends=()
+  optdepends=('bash-completion: Tab completion for dmzctl and dmz-mcp (R-CLI-69; the dmzd package pulls it in on a firewall)')
   cd "$srcdir/bin"
   install -Dm755 dmzctl "$pkgdir/usr/bin/dmzctl"
   install -Dm755 dmz-mcp "$pkgdir/usr/bin/dmz-mcp"

@@ -22,6 +22,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 | sysctl | `procps-ng` | `procps` | `procps` | `procps-ng` | `procps-ng` |  |
 | runuser, nsenter | `util-linux` | `util-linux` | `util-linux` | `util-linux` | `util-linux` |  |
 | chronyd, chronyc (the time service, R-TIME-3; the plan installs it for a schema 2 document) | `chrony` | `chrony` | `chrony` | `chrony` | `chrony` | the unit is chronyd.service on Arch and Fedora (an alias on Debian); the config is rendered at /etc/chrony.conf |
+| bash-completion (loads the completion scripts every package installs, R-CLI-69; a stock Arch box lacks it, so Tab did nothing) | `bash-completion` | `bash-completion` | `bash-completion` | `bash-completion` | `bash-completion` |  |
 
 ## DHCP (`lan.dhcp.enabled`)
 

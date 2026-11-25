@@ -254,7 +254,7 @@ Sixteen lines instead of 55.
 
 ### 3.6 Compatibility
 
-- Every old command keeps working as a hidden alias through the **1.41** line and is removed in 1.42. On a terminal each alias prints one line to stderr
+- Every old command keeps working as a hidden alias through the **2.0** line and is removed in 2.1 (NEXT is 2.0, owner 2026-11-25). On a terminal each alias prints one line to stderr
   with the new form (`dmzctl apply is now dmzctl change`), and then runs. In scripts (no terminal), nothing is printed.
 - The API, `dmz-mcp`, Terraform and the rig talk to dmzd, not to the command names, so they are not affected. The rig harness's calls of `dmzctl ...` move
   to the new names in the same change, with a test.
@@ -419,7 +419,7 @@ on the backup, then the change path. Proposed: `dmzctl setup` on the first box, 
 5. **webbs stays a separate binary** started only by `dmzctl setup`, with `dmzd-webbs install` replaced by `dmzctl change FILE`. *Recommended:* yes
    (it runs without privilege by design, R-WEB-16 and R-WEB-41).
 6. **`dmz-setup` folds into `dmzctl setup`**, merging its dialog with the installer dialog and the takeover questions. *Recommended:* yes.
-7. **How long the old names live.** *Recommended:* hidden aliases through 1.41, removed in 1.42. `apply`, `confirm` and `validate` could stay for good
+7. **How long the old names live.** *Recommended:* hidden aliases through 2.0, removed in 2.1. `apply`, `confirm` and `validate` could stay for good
    as aliases, since they are in every older document and in the admins' habits; decide whether they are permanent.
 8. **What is MCP-only.** *Recommended:* nothing. `dmz-mcp` calls the same functions as the CLI; the planned diagnosis tools get a CLI form in
    `status` and `doctor`, so an admin without an assistant sees the same.
@@ -431,7 +431,7 @@ on the backup, then the change path. Proposed: `dmzctl setup` on the first box, 
     not see and why. Build this first; it does not wait for the rest.
 12. **Order of the build.** *Recommended:* (1) typo suggestions, the root rule and the short help (no command changes); (2) `change` and `undo`; (3)
     `status` and `doctor` merges; (4) `setup` (the biggest: nine entry points into one); (5) `migrate`, `ha convert` dialog, `secret rotate`; (6)
-    aliases removed in 1.42. Each step updates the runbook and the how-tos and is measured (section 6).
+    aliases removed in 2.1. Each step updates the runbook and the how-tos and is measured (section 6).
 13. **`vpn` gets its own review later** (70 flags, the largest area). *Recommended:* yes, after the rest; it has its own audience.
 
 ## 6. How the result is measured
