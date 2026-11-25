@@ -18,7 +18,7 @@ var keySets = map[string][]string{
 	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping"},
 	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks"},
 	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
-	"wan.ipv6.tunnel":        {"type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update", "routed"},
+	"wan.ipv6.tunnel":        {"enabled", "type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update", "routed"},
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
 	"lan.ipv6":               {"prefix", "address", "ra", "dns"},
 	"lan.dhcp":               {"enabled", "range", "lease_time", "reservations", "ntp_servers", "relay_subnets"},
@@ -441,6 +441,7 @@ func (r *run) checkTunnel(tv any) {
 	}
 	t = r.section("wan.ipv6.tunnel", t)
 	const p = "wan.ipv6.tunnel"
+	r.boolKey(p, t, "enabled", true) // R-HE-7: off keeps the settings, and they are still checked
 	if !isStr(get(t, "type"), "he", "6in4") {
 		r.err(p+".type", "must be one of he, 6in4")
 	}

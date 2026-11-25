@@ -219,6 +219,8 @@ type Wan struct {
 	DHCPServers []netip.Addr `json:"dhcp_servers"`
 	// Shaping is the v2 `wan.shaping` section (F-1, Q-NET-5); nil when absent.
 	Shaping *shaping.Config `json:"shaping,omitempty"`
+	// TunnelOff is a 6in4 tunnel switched off (`wan.ipv6.tunnel.enabled: false`, R-HE-7): IPv6 is then nil, its settings stay in the file.
+	TunnelOff bool `json:"tunnel_off,omitempty"`
 }
 
 // TunnelName is the 6in4 device of a WAN: he-<wan> (R-CFG-29).

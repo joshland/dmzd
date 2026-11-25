@@ -54,6 +54,9 @@ func tunnel(c *cli.Ctx, a *cli.Args) (*model.Model, *model.Tunnel6, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if m.Wan.TunnelOff {
+		return m, nil, nil // R-HE-7: the callers say so and exit 0
+	}
 	if m.Wan.IPv6 == nil || m.Wan.IPv6.Mode != "tunnel" || m.Wan.IPv6.Tunnel == nil {
 		return nil, nil, cli.Errorf("no 6in4 tunnel configured (wan.ipv6.mode: tunnel)")
 	}
@@ -310,10 +313,17 @@ func truncate(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
+// tunnelOff is what update and status say about a tunnel switched off (R-HE-7).
+const tunnelOff = "the 6in4 tunnel is off (wan.ipv6.tunnel.enabled: false): nothing to do\n"
+
 func runUpdate(c *cli.Ctx, a *cli.Args) int {
 	m, t, err := tunnel(c, a)
 	if err != nil {
 		return c.Fail(err)
+	}
+	if t == nil {
+		c.Printf(tunnelOff)
+		return 0
 	}
 	rc, msg, err := Update(c, m, t, a.Bool("if-changed"))
 	if err != nil {
@@ -364,6 +374,10 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 	m, t, err := tunnel(c, a)
 	if err != nil {
 		return c.Fail(err)
+	}
+	if t == nil {
+		c.Printf(tunnelOff)
+		return 0
 	}
 	dev := m.Wan.TunnelName()
 	c.Printf("tunnel %s (%s): server %s, client %s, next hop %s, mtu %d\n", dev, t.Type, t.Server, t.Client, t.Server6, t.MTU)

@@ -190,7 +190,7 @@ The three paths are always owned (removed when the tunnel or `update` goes). `up
 `dmzctl ipv6 tunnel status` prints the device (state, local, remote, ttl, or `MISSING`), a `ping -6` of `server_ipv6`, the v6 default route, the LAN prefixes and the
 last update ([cli.md](cli.md)). Was R-4.4, R-4.8.
 
-**R-HE-7** (planned; [Q-MIG-5](../decision/Q-MIG-5.md); owner, 2026-11-24: "Hurricane electric migrations might require a feature switch") `wan.ipv6.tunnel.enabled` (boolean, default true). With false the tunnel's settings stay in the file and are validated, and the plan renders no tunnel device or network (R-HE-1, R-HE-3), no protocol-41 rule (R-HE-4) and no update service or timer (R-HE-5); `dmzctl ipv6 tunnel update` says the tunnel is off and exits 0. The LAN IPv6 prefixes behind the tunnel are not announced while it is off. With true, or the key absent, the output is byte-identical to today's (no golden changes).
+**R-HE-7** (built; TestHE_RHE7_TunnelSwitch, TestHE_RHE7_EnabledKey, TestTunnelOff_RHE7; [Q-MIG-5](../decision/Q-MIG-5.md); owner, 2026-11-24: "Hurricane electric migrations might require a feature switch") `wan.ipv6.tunnel.enabled` (boolean, default true). With false the tunnel's settings stay in the file and are validated, and the plan renders no tunnel device or network (R-HE-1, R-HE-3), no protocol-41 rule (R-HE-4) and no update service or timer (R-HE-5); `dmzctl ipv6 tunnel update` (and `status`) says the tunnel is off and exits 0. The LAN IPv6 prefixes behind the tunnel are not announced while it is off. With true, or the key absent, the output is byte-identical to today's (no golden changes).
 
 ## Deviations from earlier documents
 

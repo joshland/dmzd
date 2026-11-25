@@ -178,6 +178,9 @@ func resolve(cfg dict) *Model {
 	wan.Gateway = optIP4(get(w, "gateway"))
 	wan.Dns = addrs4(items(w, "dns"))
 	wan.IPv6 = wan6(get(w, "ipv6"))
+	if wan.IPv6 != nil && wan.IPv6.Mode == "tunnel" && !truthy(getd(sub(sub(w, "ipv6"), "tunnel"), "enabled", true)) {
+		wan.IPv6, wan.TunnelOff = nil, true // R-HE-7: no tunnel, no protocol-41 rule, no update timer
+	}
 	wan.DHCPServers = addrs4(items(w, "dhcp_servers"))
 
 	var rawLans []any
@@ -198,6 +201,14 @@ func resolve(cfg dict) *Model {
 		for _, z := range lans[1:] { // R-HA-19: the clients of a zone after the first use its first VIP as router and DNS server
 			if v := ha.VipZones[z.Name]; len(v) > 0 {
 				z.Vip = &v[0]
+			}
+		}
+	}
+
+	if wan.TunnelOff { // R-HE-7: the prefixes behind a tunnel that is off are not announced
+		for _, l := range lans {
+			if l.IPv6 != nil {
+				l.IPv6.Ra = false
 			}
 		}
 	}

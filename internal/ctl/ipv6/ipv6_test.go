@@ -295,3 +295,20 @@ func TestStatus_RHE6(t *testing.T) {
 		}
 	}
 }
+
+// R-HE-7: with the tunnel switched off, update and status say so, exit 0 and never call the broker.
+func TestTunnelOff_RHE7(t *testing.T) {
+	e, calls, _ := setup(t, "gateway-6in4.yml")
+	b, _ := os.ReadFile(e.cfg)
+	if err := os.WriteFile(e.cfg, []byte(strings.Replace(string(b), "    tunnel:\n", "    tunnel:\n      enabled: false\n", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"update"}, {"update", "--if-changed"}, {"status"}} {
+		if rc := e.ctl(args...); rc != 0 || !strings.Contains(e.out.String(), "the 6in4 tunnel is off (wan.ipv6.tunnel.enabled: false)") {
+			t.Errorf("%v: rc %d, out %q, err %q", args, rc, e.out, e.err)
+		}
+	}
+	if len(*calls) != 0 || len(e.run.Ran("ip tunnel")) != 0 {
+		t.Errorf("the broker was called (%v) or the tunnel touched (%v)", *calls, e.run.Ran("ip tunnel"))
+	}
+}

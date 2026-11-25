@@ -172,6 +172,7 @@ With `ha`, only mode `tunnel` is accepted (07).
 
 | Key | Type | Allowed / default | Notes |
 |---|---|---|---|
+| `enabled` | boolean | default `true` | `false`: the settings stay and are validated; no tunnel, protocol-41 rule, update timer or LAN router advertisement is rendered (R-HE-7, Q-MIG-5) |
 | `type` | enum | `he` `6in4`; required | |
 | `server_ipv4` | string | IP4, unicast; required | |
 | `client_ipv6` | string | CIDR6, prefix /126 or larger; required | |
