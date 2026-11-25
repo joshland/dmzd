@@ -328,10 +328,6 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		return nil, cli.Errorf("the standalone config is invalid, fix it first:\n  - %s", strings.Join(errs, "\n  - "))
 	}
 	wanV, _ := cfg.Get("wan")
-	lanV, _ := cfg.Get("lan")
-	if _, isList := lanV.([]any); isList {
-		return nil, cli.Errorf("several LAN zones with HA are not supported yet (R-HA-2: ha.vip.lan is one address)")
-	}
 	if _, isList := wanV.([]any); isList {
 		return nil, cli.Errorf("a WAN given as a list cannot be converted (R-HA-2)")
 	}
@@ -340,12 +336,22 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 			return nil, cli.Errorf("performance.flowtable: true is refused with HA (R-HA-2: offloaded flows are not kept in sync by conntrackd): turn it off first")
 		}
 	}
-	wan, lan := mp(cfg, "wan"), mp(cfg, "lan")
-	if lan == nil {
+	wan := mp(cfg, "wan")
+	zones := lanZones(cfg)
+	if len(zones) == 0 {
 		return nil, cli.Errorf("the config has no lan section")
 	}
-	if ms(wan, "mode") == "bird" || ms(lan, "mode") == "bird" {
+	lan := zones[0]
+	if ms(wan, "mode") == "bird" {
 		return nil, cli.Errorf("a bird WAN or LAN is not converted: a pair with BGP needs its own routing design (R-HA-22, R-BGP-9 is open); build that pair with dmz-setup")
+	}
+	for _, z := range zones {
+		if ms(z, "mode") == "bird" {
+			return nil, cli.Errorf("a bird WAN or LAN is not converted: a pair with BGP needs its own routing design (R-HA-22, R-BGP-9 is open); build that pair with dmz-setup")
+		}
+	}
+	if len(zones) > 1 && o.HAVLAN > 0 {
+		return nil, cli.Errorf("--ha-vlan with several LAN zones is not converted: give the HA link its own NIC (--ha-nic)")
 	}
 	res := &Converted{}
 
@@ -398,6 +404,77 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		if taken[p.ad] {
 			return nil, cli.Errorf("%s %s is already used in this config (a static address, a reservation or a route): choose another", p.flag, p.ad)
 		}
+	}
+
+	// R-CLI-66: the first zone's IPv6 gateway becomes the shared ha.vip.lan6 (R-VAL-332) and each node gets an own address of the prefix
+	// (R-VAL-331), the next free ones above it, as for IPv4
+	var vipLAN6 string
+	var pLAN6, sLAN6 netip.Prefix
+	if l6 := mp(lan, "ipv6"); l6 != nil && ms(l6, "prefix") != "" {
+		pre, err := netip.ParsePrefix(ms(l6, "prefix"))
+		if err != nil || !pre.Addr().Is6() {
+			return nil, cli.Errorf("lan.ipv6.prefix is not an IPv6 prefix; convert needs it")
+		}
+		pre = pre.Masked()
+		gw := netip.PrefixFrom(pre.Addr().Next(), 64)
+		if a := ms(l6, "address"); a != "" {
+			if gw, err = netip.ParsePrefix(a); err != nil {
+				return nil, cli.Errorf("lan.ipv6.address is not an IPv6 ADDR/LEN; convert needs it")
+			}
+		}
+		next := func(after netip.Addr, avoid map[netip.Addr]bool) (netip.Prefix, error) {
+			for ad := after.Next(); pre.Contains(ad); ad = ad.Next() {
+				if !taken[ad] && !avoid[ad] {
+					return netip.PrefixFrom(ad, gw.Bits()), nil
+				}
+			}
+			return netip.Prefix{}, cli.Errorf("no free IPv6 address above %s in %s", gw.Addr(), pre)
+		}
+		if pLAN6, err = next(gw.Addr(), nil); err != nil {
+			return nil, err
+		}
+		if sLAN6, err = next(pLAN6.Addr(), nil); err != nil {
+			return nil, err
+		}
+		vipLAN6 = gw.String()
+		res.Notes = append(res.Notes, fmt.Sprintf("LAN IPv6: %s becomes the shared gateway (ha.vip.lan6); the nodes' own addresses are %s and %s", gw, pLAN6, sLAN6))
+	}
+
+	// R-CLI-66, R-HA-19: every zone after the first keeps its old address as its shared address (ha.vip.zones) and each node gets an own one
+	type zoneAddrs struct {
+		name     string
+		vip      string
+		own      [2]netip.Prefix // primary, secondary
+		hasMatch bool
+	}
+	var further []zoneAddrs
+	for i, z := range zones[1:] {
+		name := zoneName(z)
+		pfx, err := netip.ParsePrefix(ms(z, "address"))
+		if err != nil || !pfx.Addr().Is4() {
+			return nil, cli.Errorf("lan[%d] %s: the address is not an IPv4 address with a prefix length; convert needs it", i+1, name)
+		}
+		if mp(z, "ipv6") != nil {
+			return nil, cli.Errorf("lan[%d] %s: IPv6 on a zone after the first is not supported with HA (ha.vip.lan6 is the first zone's): remove it first", i+1, name)
+		}
+		zlo, zhi, zr := dhcpRange(z)
+		var own [2]netip.Prefix
+		avoid := map[netip.Addr]bool{}
+		for k := range own {
+			for ad := pfx.Addr().Next(); pfx.Contains(ad) && pfx.Contains(ad.Next()); ad = ad.Next() {
+				if (zr && ad.Compare(zlo) >= 0 && ad.Compare(zhi) <= 0) || taken[ad] || avoid[ad] {
+					continue
+				}
+				own[k] = netip.PrefixFrom(ad, pfx.Bits())
+				avoid[ad] = true
+				break
+			}
+			if !own[k].IsValid() {
+				return nil, cli.Errorf("lan[%d] %s: no free host address above %s in %s for the two nodes", i+1, name, pfx.Addr(), pfx.Masked())
+			}
+		}
+		further = append(further, zoneAddrs{name: name, vip: pfx.String(), own: own, hasMatch: mp(z, "match") != nil})
+		res.Notes = append(res.Notes, fmt.Sprintf("zone %s: %s becomes its shared address (ha.vip.zones.%s); the nodes' own addresses are %s and %s", name, pfx, name, own[0], own[1]))
 	}
 
 	// the HA link
@@ -462,7 +539,11 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 	}
 
 	// the primary
-	build := func(role string, ownLANp, otherLANp, ownHA, otherHA, ownWAN netip.Prefix) (*config.Map, error) {
+	build := func(role string, ownLANp, otherLANp, ownHA, otherHA, ownWAN, ownLAN6 netip.Prefix) (*config.Map, error) {
+		node := 0
+		if role == "secondary" {
+			node = 1
+		}
 		d := config.Clone(cfg).(*config.Map)
 		if _, has := d.Get("schema_version"); !has {
 			n := config.NewMap()
@@ -475,8 +556,15 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		} else {
 			d.Set("schema_version", int64(2)) // R-HA-32: HA is a schema 2 feature
 		}
-		l := mp(d, "lan")
+		dz := lanZones(d)
+		l := dz[0]
 		l.Set("address", ownLANp.String())
+		if vipLAN6 != "" {
+			mp(l, "ipv6").Set("address", ownLAN6.String())
+		}
+		for i, z := range further {
+			dz[i+1].Set("address", z.own[node].String())
+		}
 		w := mp(d, "wan")
 		if o.Shape == "vip" && wanStatic {
 			w.Set("address", ownWAN.String())
@@ -540,6 +628,16 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 			vip.Set("wan", vipWAN)
 		}
 		vip.Set("lan", vipLAN)
+		if vipLAN6 != "" {
+			vip.Set("lan6", vipLAN6)
+		}
+		if len(further) > 0 {
+			zv := kv()
+			for _, z := range further {
+				zv.Set(z.name, []any{z.vip})
+			}
+			vip.Set("zones", zv)
+		}
 		ha := kv("enabled", true, "role", role, "interface", hif, "peer", otherHA.Addr().String(), "vip", vip, "vrid", int64(o.VRID),
 			"auth_pass_file", webbs.AuthPassFile, "sync_key_file", webbs.SyncKeyFile)
 		ha.Set("preempt", o.Preempt && role == "primary")
@@ -554,11 +652,11 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		d.Set("ha", ha)
 		return d, nil
 	}
-	primary, err := build("primary", pLAN, sLAN, pHA, sHA, pWAN)
+	primary, err := build("primary", pLAN, sLAN, pHA, sHA, pWAN, pLAN6)
 	if err != nil {
 		return nil, err
 	}
-	secondary, err := build("secondary", sLAN, pLAN, sHA, pHA, sWAN)
+	secondary, err := build("secondary", sLAN, pLAN, sHA, pHA, sWAN, sLAN6)
 	if err != nil {
 		return nil, err
 	}
@@ -602,14 +700,27 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		mm.Set("mac", v)
 	}
 	fix(mp(secondary, "wan"), "wan", ms(mp(secondary, "wan"), "name"))
-	fix(mp(secondary, "lan"), "lan", ms(mp(secondary, "lan"), "name"))
+	for i, z := range lanZones(secondary) {
+		role := "lan"
+		if i > 0 {
+			role = "link" // a further zone on a NIC of its own: no flag names its MAC
+		}
+		fix(z, role, zoneName(z))
+	}
 	fix(mp(mp(secondary, "ha"), "interface"), "ha", "ha0")
+	// the NIC the first zone sits on, directly or under its VLAN, is the LAN NIC (--secondary-lan-mac)
+	lanNIC := ms(lanZones(secondary)[0], "link")
 	if v, ok := secondary.Get("links"); ok {
+		for _, x := range v.([]any) {
+			if lm, _ := x.(*config.Map); lm != nil && ms(lm, "name") == lanNIC && ms(lm, "kind") == "vlan" {
+				lanNIC = ms(lm, "parent")
+			}
+		}
 		for _, x := range v.([]any) {
 			if lm, _ := x.(*config.Map); lm != nil && ms(lm, "kind") == "ethernet" {
 				role := "link"
-				// the LAN trunk made for --ha-vlan is the LAN NIC
-				if ms(lm, "name") == "lantrunk" {
+				// the LAN trunk made for --ha-vlan, or the link the first zone sits on, is the LAN NIC
+				if ms(lm, "name") == "lantrunk" || (lanNIC != "" && ms(lm, "name") == lanNIC) {
 					role = "lan"
 				}
 				fix(lm, role, ms(lm, "name"))
@@ -633,8 +744,12 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		if err != nil {
 			return nil, err
 		}
+		own := map[string]bool{pLAN.Addr().String(): true, sLAN.Addr().String(): true}
+		for _, z := range further {
+			own[z.own[0].Addr().String()], own[z.own[1].Addr().String()] = true, true
+		}
 		for _, f := range webbs.DHCPOverlap(txt) {
-			if f.Addr == pLAN.Addr().String() || f.Addr == sLAN.Addr().String() {
+			if own[f.Addr] {
 				return nil, cli.Errorf("%s file: %s", which, f.Text())
 			}
 		}
@@ -708,4 +823,33 @@ func macsOf(v any, out map[string]bool) {
 			macsOf(x, out)
 		}
 	}
+}
+
+// lanZones is the lan section as a list of zones: one mapping or a list of them (schema 2).
+func lanZones(d *config.Map) []*config.Map {
+	v, _ := d.Get("lan")
+	switch t := v.(type) {
+	case *config.Map:
+		return []*config.Map{t}
+	case []any:
+		var out []*config.Map
+		for _, x := range t {
+			if m, ok := x.(*config.Map); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// zoneName is a zone's name as the validator reads it: name, else its link, else lan0.
+func zoneName(z *config.Map) string {
+	if n := ms(z, "name"); n != "" {
+		return n
+	}
+	if l := ms(z, "link"); l != "" {
+		return l
+	}
+	return "lan0"
 }

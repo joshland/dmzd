@@ -13,11 +13,19 @@ Statements marked *(not run on a rig)* are read from the spec, the rendered gold
 | `vip` | one shared WAN address (`ha.vip.wan`, the box's old WAN address) and one shared LAN address (`ha.vip.lan`, the old LAN address) | **three** WAN addresses: one for each node and the shared one. The old address becomes the shared one, so you give two more of the same network (`--primary-wan`, `--secondary-wan`) |
 | `shared` | one WAN address by DHCP that the active node holds (R-SW-1) | a WAN on DHCP. A static WAN is refused unless you give `--wan-dhcp`, which **changes how the box gets its WAN address** (the static address and gateway are dropped) |
 
-If the ISP gives you one static address, only `shared` is possible and only if the ISP can hand it out by DHCP. Several LAN zones, `performance.flowtable: true`, a bird WAN and a
+If the ISP gives you one static address, only `shared` is possible and only if the ISP can hand it out by DHCP. `performance.flowtable: true`, a bird WAN and a
 file that has HA already are refused (R-HA-2).
 
 Either way the LAN clients keep their gateway and DNS: the old LAN address becomes the shared LAN address; each node gets an own address next to it (default: the next free host
 addresses above it, outside the DHCP range and not used elsewhere in the file).
+
+- **IPv6 on the LAN:** the old IPv6 gateway address (`lan.ipv6.address`, else the prefix's `::1`) becomes the shared `ha.vip.lan6`; each node gets the next free addresses
+  of the prefix as its own.
+- **Several zones:** every zone after the first keeps its old address as its shared address (`ha.vip.zones.<zone>`) and each node gets an own address the same way. A zone
+  after the first with IPv6, and `--ha-vlan` with several zones, are refused (give the HA link its own NIC).
+- **BGP:** the peers must add both nodes' own addresses ([FIELD-OPERATIONS.md](../admin/FIELD-OPERATIONS.md) section 4b).
+
+`convert` prints each of these as a `note:` line.
 
 ## What you need first
 

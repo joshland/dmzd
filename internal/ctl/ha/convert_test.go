@@ -243,7 +243,8 @@ func TestConvert_RCLI66_Refusals(t *testing.T) {
 		{"bird WAN", func(e *env) {
 			e.sub("mode: gateway\n  address: 203.0.113.2/29", "mode: bird\n  address: 203.0.113.2/29")
 		}, cvVIP, "bird"},
-		{"several LAN zones", nil, cvVIP, "several LAN zones"},
+		{"several LAN zones with an HA VLAN", nil, []string{"convert", "--shape=vip", "--ha-vlan=40", cvWANs, "--secondary-wan=203.0.113.4/29"}, "--ha-vlan with several LAN zones"},
+		{"IPv6 on a further zone", nil, cvVIP, "IPv6 on a zone after the first"},
 		{"already HA", func(e *env) { e.sub("\nfirewall:\n", "\nha: {enabled: true}\nfirewall:\n") }, cvVIP, "already has HA"},
 		{"flowtable", func(e *env) { e.sub("\nfirewall:\n", "\nperformance: {flowtable: true}\nfirewall:\n") }, cvVIP, "flowtable"},
 		{"takeback delay under 30", nil, []string{"convert", "--shape=shared", cvHA, "--wan-dhcp", "--takeback-delay=10"}, "at least 30"},
@@ -254,10 +255,14 @@ func TestConvert_RCLI66_Refusals(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(e)
 			}
-			if tc.name == "several LAN zones" {
+			if strings.HasPrefix(tc.name, "several LAN zones") || tc.name == "IPv6 on a further zone" {
 				// a list-form lan is written whole
 				b, _ := os.ReadFile(filepath.Join("..", "..", "..", "reference", "examples", "gateway-standalone.yml"))
-				s := regexp.MustCompile(`(?s)lan:\n.*?\nfirewall:`).ReplaceAllString(string(b), "lan:\n  - {match: {mac: \"aa:bb:cc:dd:ee:02\"}, name: lan0, address: 10.10.0.1/24, dhcp: {enabled: false}}\n  - {match: {mac: \"aa:bb:cc:dd:ee:09\"}, name: lanx, address: 10.30.0.1/24, dhcp: {enabled: false}}\nfirewall:")
+				x := ""
+				if tc.name == "IPv6 on a further zone" {
+					x = `, ipv6: {prefix: "fd00:30::/64"}`
+				}
+				s := regexp.MustCompile(`(?s)lan:\n.*?\nfirewall:`).ReplaceAllString(string(b), "lan:\n  - {match: {mac: \"aa:bb:cc:dd:ee:02\"}, name: lan0, address: 10.10.0.1/24, dhcp: {enabled: false}}\n  - {match: {mac: \"aa:bb:cc:dd:ee:09\"}, name: lanx, address: 10.30.0.1/24, dhcp: {enabled: false}"+x+"}\nfirewall:")
 				os.WriteFile(e.cfg, []byte(s), 0o644)
 			}
 			if rc := e.ctl(tc.args...); rc == 0 {
@@ -349,5 +354,75 @@ func TestConvert_RCLI66_WANDHCPSwitchesAStaticWAN(t *testing.T) {
 	}
 	if !strings.Contains(e.out.String(), "note: --wan-dhcp: the WAN address changes") {
 		t.Errorf("output %s", e.out)
+	}
+}
+
+// fieldShaped is a migrated field box (R-CLI-66 gaps found on the x762 file, 2026-11-24): a DHCP WAN, the LAN NIC under `links:`, a second zone as a
+// VLAN on it, the LAN with an IPv6 prefix and gateway address, a static route with an IPv6 next hop on the LAN, a DHCP range.
+const fieldShaped = `schema_version: 2
+hostname: fw0
+links:
+- {name: lan0, kind: ethernet, match: {mac: "aa:bb:cc:dd:ee:02"}}
+- {name: kubernetes, kind: vlan, parent: lan0, id: 10}
+wan:
+  match: {mac: "aa:bb:cc:dd:ee:01"}
+  name: wan0
+  address: dhcp
+lan:
+- link: lan0
+  address: 10.20.0.5/24
+  dhcp: {enabled: true, range: 10.20.0.100 - 10.20.0.200}
+  ipv6: {prefix: "2001:db8:100::/64", address: "2001:db8:100::1/64", ra: false}
+- link: kubernetes
+  address: 10.11.1.1/24
+  dhcp: {enabled: false}
+routes:
+- {to: "2001:db8:200::/48", via: "2001:db8:100::a"}
+firewall:
+  lan_to_wan: allow
+`
+
+// R-CLI-66, R-HA-19, R-VAL-331, R-VAL-332: a LAN with IPv6 gets the shared ha.vip.lan6 (the old gateway address) and an own IPv6 address per node; a zone after
+// the first keeps its old address as ha.vip.zones.<zone> and gets an own address per node; the LAN NIC under links: takes --secondary-lan-mac.
+func TestConvert_RCLI66_IPv6LANAndFurtherZones(t *testing.T) {
+	e := newEnv(t, "gateway-standalone.yml")
+	if err := os.WriteFile(e.cfg, []byte(fieldShaped), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rc := e.ctl("convert", "--shape=shared", cvHA, "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02", "--secondary-ha-mac=aa:bb:cc:dd:ff:03"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	p, s := e.parse(PrimaryFile), e.parse(SecondaryFile)
+	for name, m := range map[string]*config.Map{"primary": p, "secondary": s} {
+		if errs := validate.Validate(m); len(errs) > 0 {
+			t.Fatalf("%s: %v", name, errs)
+		}
+	}
+	for _, tc := range []struct {
+		doc                  *config.Map
+		lan, lan6, kube, mac string
+	}{
+		{p, "10.20.0.6/24", "2001:db8:100::2/64", "10.11.1.2/24", "aa:bb:cc:dd:ee:02"},
+		{s, "10.20.0.7/24", "2001:db8:100::3/64", "10.11.1.3/24", "aa:bb:cc:dd:ff:02"},
+	} {
+		z := lanZones(tc.doc)
+		if ms(z[0], "address") != tc.lan || ms(mp(z[0], "ipv6"), "address") != tc.lan6 || ms(z[1], "address") != tc.kube {
+			t.Errorf("own addresses: %v %v %v", mustGet(z[0], "address"), mustGet(mp(z[0], "ipv6"), "address"), mustGet(z[1], "address"))
+		}
+		vip := mp(mp(tc.doc, "ha"), "vip")
+		if ms(vip, "lan") != "10.20.0.5/24" || ms(vip, "lan6") != "2001:db8:100::1/64" {
+			t.Errorf("vip %v", canon(vip))
+		}
+		if zv, _ := mp(vip, "zones").Get("kubernetes"); !reflect.DeepEqual(canon(zv), []any{"10.11.1.1/24"}) {
+			t.Errorf("vip.zones %v", canon(zv))
+		}
+		links, _ := tc.doc.Get("links")
+		if mac := ms(mp(links.([]any)[0].(*config.Map), "match"), "mac"); mac != tc.mac {
+			t.Errorf("the LAN NIC under links: %s, want %s", mac, tc.mac)
+		}
+	}
+	if !strings.Contains(e.out.String(), "LAN IPv6: 2001:db8:100::1/64 becomes the shared gateway (ha.vip.lan6)") ||
+		!strings.Contains(e.out.String(), "zone kubernetes: 10.11.1.1/24 becomes its shared address (ha.vip.zones.kubernetes)") {
+		t.Errorf("notes:\n%s", e.out)
 	}
 }
