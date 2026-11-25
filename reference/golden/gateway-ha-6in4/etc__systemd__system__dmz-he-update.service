@@ -8,7 +8,8 @@ Type=oneshot
 ExecStart=/usr/bin/dmzctl ipv6 tunnel update --if-changed
 # SR-027: a network client that parses a remote answer, as root: confine it to reading the config and writing its state file
 NoNewPrivileges=yes
-CapabilityBoundingSet=
+# report-62: CAP_NET_ADMIN only, for "ip tunnel change <dev> local <ip>" when the tunnel follows the WAN address
+CapabilityBoundingSet=CAP_NET_ADMIN
 ProtectSystem=strict
 StateDirectory=dmz
 ProtectHome=yes

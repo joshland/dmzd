@@ -199,9 +199,9 @@ func TestSEC_RSEC25_UnitHardening(t *testing.T) {
 		want, absent  []string
 	}{
 		{"gateway-6in4", "/etc/systemd/system/dmz-he-update.service",
-			[]string{"NoNewPrivileges=yes\n", "CapabilityBoundingSet=\n", "ProtectSystem=strict\n", "StateDirectory=dmz\n", "ProtectHome=yes\n", "PrivateTmp=yes\n", "PrivateDevices=yes\n",
+			[]string{"NoNewPrivileges=yes\n", "CapabilityBoundingSet=CAP_NET_ADMIN\n", "ProtectSystem=strict\n", "StateDirectory=dmz\n", "ProtectHome=yes\n", "PrivateTmp=yes\n", "PrivateDevices=yes\n",
 				"ProtectKernelTunables=yes\n", "ProtectKernelModules=yes\n", "ProtectControlGroups=yes\n", "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n",
-				"RestrictSUIDSGID=yes\n", "LockPersonality=yes\n"}, nil},
+				"RestrictSUIDSGID=yes\n", "LockPersonality=yes\n"}, []string{"\nCapabilityBoundingSet=\n"}}, // report-62: it re-points the tunnel (R-HE-6 step 4)
 		{"gateway-ha-shared-wan", "/etc/systemd/system/dmz-ha-guard.service",
 			[]string{"NoNewPrivileges=yes\n", "ProtectClock=yes\n", "ProtectKernelLogs=yes\n", "ProtectKernelModules=yes\n", "ProtectControlGroups=yes\n", "ProtectHostname=yes\n",
 				"RestrictRealtime=yes\n", "MemoryDenyWriteExecute=yes\n", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET\n", "SystemCallArchitectures=native\n", "ProtectHome=yes\n"},

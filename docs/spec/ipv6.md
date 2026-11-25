@@ -162,7 +162,7 @@ tunnel device is in the WAN group (`wan_to_local` services on it, `lan -> wan` f
   `https://ipv4.tunnelbroker.net/nic/update`), `device` (`he-<wan>`), `wan` (WAN interface name), `server` (`server_ipv4`), `follow_wan` (true when the resolved local
   is not fixed, i.e. `auto` without HA), `state` (`/var/lib/dmz/he-update.json`). Informational: `dmzctl` reads `gateway.yml`, not this file.
 - `/etc/systemd/system/dmz-he-update.service` (notify `daemon-reload`): oneshot `ExecStart=/usr/bin/dmzctl ipv6 tunnel update --if-changed`, after
-  `network-online.target systemd-networkd.service`, confined (SR-027: no capabilities, `ProtectSystem=strict`, `StateDirectory=dmz`, address families
+  `network-online.target systemd-networkd.service`, confined (SR-027: only `CAP_NET_ADMIN`, for the re-point of R-HE-6 step 4, report-62, TestHE_RHE5_Report62_UpdateUnitMayRepointTheTunnel; `ProtectSystem=strict`, `StateDirectory=dmz`, address families
   `AF_INET AF_INET6 AF_UNIX AF_NETLINK`, ...). Exact bytes: golden.
 - `/etc/systemd/system/dmz-he-update.timer` (notify `daemon-reload`): `OnBootSec=1min`, `OnUnitActiveSec=5min`, `AccuracySec=10s`, `WantedBy=timers.target`;
   `dmz-he-update.timer` enabled and started. With HA (Q-V6-2; golden gateway-ha-6in4 `plan.json`, TestHE_RHE5_UpdateFilesAndUnits) it is

@@ -373,8 +373,18 @@ def w_t6_capture(ctx):
               f"the SYN reaching the broker's end has mss {m.group(1) if m else 'n/a'} (want <= 1420: clamped to the tunnel MTU)" + ("" if m else f": {out[-200:]!r}"))
 
 
+def he_unit_result():
+    """The last run of dmz-he-update.service as systemd saw it: (Result, ExecMainStatus)."""
+    out = L.sh("systemctl show dmz-he-update.service -p Result -p ExecMainStatus")[1]
+    kv = dict(x.split("=", 1) for x in out.split() if "=" in x)
+    return kv.get("Result", "?"), kv.get("ExecMainStatus", "?")
+
+
 def d_update_t6(ctx):
     t = ctx.t
+    res = he_unit_result()
+    t.rec("T5.unit", "PASS" if res == ("success", "0") else "FAIL",
+          f"the timer's own run of dmz-he-update.service after the apply: Result={res[0]} status={res[1]} (report-62: the unit's confinement must let it work)")
     rc, out = L.sh("dmzctl ipv6 tunnel update", timeout=60)
     t.rec("T5.update", "PASS" if rc == 0 and "good" in out else "FAIL", f"dmzctl ipv6 tunnel update: rc={rc} {out.strip()[:100]}")
     st = {}
@@ -391,6 +401,24 @@ def d_update_t6(ctx):
     rc, out3 = L.sh("dmzctl ipv6 tunnel update")
     os.chmod(rigcfg.T6_SECRET_FILE, 0o600)
     t.rec("T5.mode", "PASS" if rc != 0 and "0600" in out3 and rigcfg.T6_KEY not in out3 else "FAIL", f"a world-readable key file is refused: {out3.strip()[:100]}")
+    # report-62: the unit itself re-points a tunnel whose local is not the WAN address (needs CAP_NET_ADMIN), then tells the broker
+    dev = next((x.get("ifname") for x in json.loads(L.sh("ip -j link show type sit")[1] or "[]") if str(x.get("ifname", "")).startswith("he-")), None)
+    if not dev:
+        t.rec("T5.repoint", "FAIL", "no he-* sit device")
+        return
+    L.sh(f"ip tunnel change {dev} local any; rm -f /var/lib/dmz/he-update.json")
+    L.sh("systemctl start dmz-he-update.service", timeout=60)
+    res = he_unit_result()
+    local = L.sh(f"ip -d -j link show {dev}")[1]
+    st = {}
+    try:
+        with open("/var/lib/dmz/he-update.json") as fh:
+            st = json.load(fh)
+    except (OSError, ValueError):
+        pass
+    follows = '"local":"any"' not in local.replace(" ", "")
+    t.rec("T5.repoint", "PASS" if res == ("success", "0") and st.get("ok") and follows else "FAIL",
+          f"local any -> systemctl start dmz-he-update.service: Result={res[0]} status={res[1]}, state ok={st.get('ok')}, re-pointed={follows}")
 
 
 def w_t6_log(ctx):
@@ -401,10 +429,10 @@ def w_t6_log(ctx):
     except OSError:
         reqs = []
     good = [r for r in reqs if r["ok"] and r["user"] == rigcfg.T6_USER and f"hostname={rigcfg.T6_ID}" in r["path"]]
-    # the manual update and the timer's own run after the apply (--if-changed, first run): every call must be right, none may be wrong,
+    # the manual update, the timer's own run after the apply (--if-changed, first run) and the T5.repoint run: every call must be right, none may be wrong,
     # and the refused (0644) and unchanged calls must not have reached the broker at all
-    ctx.t.rec("T5.broker", "PASS" if 1 <= len(reqs) <= 3 and len(good) == len(reqs) else "FAIL",
-              f"the broker stub saw {len(reqs)} request(s), {len(good)} with user {rigcfg.T6_USER}, tunnel id {rigcfg.T6_ID} and the right key (want all, at most 3)")
+    ctx.t.rec("T5.broker", "PASS" if 1 <= len(reqs) <= 4 and len(good) == len(reqs) else "FAIL",
+              f"the broker stub saw {len(reqs)} request(s), {len(good)} with user {rigcfg.T6_USER}, tunnel id {rigcfg.T6_ID} and the right key (want all, at most 4)")
 
 
 def he_on():
