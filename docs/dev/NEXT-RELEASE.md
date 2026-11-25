@@ -233,7 +233,8 @@ then build.
 What it shows:
 - **14 of 43 top-level commands** were used; 6 flags (`--check`, `--rename-links`, `-in`, `-out`, `--help`, `on`). Not used while
   troubleshooting: `doctor`, `test`, `diag`, `plan`, `rollback`, `restore`, `backup`, `host confirm` (the takeover confirms by itself).
-  The diagnosis tools that exist were not the ones reached for: the admin went to `status`, `routing status` and `journal`.
+  At the shell the admin went to `status`, `routing status` and `journal`; the rest of the diagnosis ran through `dmz-mcp` and the dmzd skill,
+  which were set up on the unit and used for troubleshooting during the deployment (owner).
 - **Three bring-up entry points in one session** (`setup`, `bootstrap`, `host takeover`): the overlap the inventory above names.
 - **`--help` was needed** on `apply`, `migrate opnsense` and `host takeover`, and the top-level help (55 lines) was piped through `less`.
 - **Typos** (`confimr`, `migrae`) print a usage line and the 45 command names, with no suggestion of the near match.

@@ -1,6 +1,6 @@
 # report-37: the first takeover of a box whose NICs are named differently from the config stops at "not named as configured yet"
 
-- **Status:** fixed (1.40.58: `--rename-links` on takeover and bootstrap, hint), field proof pending
+- **Status:** fixed (1.40.58: `--rename-links` on takeover and bootstrap, hint), field proof: the first field unit (x762, 2026-11-25), taken over with `--rename-links`
 - **Found:** 2026-11-20, owner field test on dmzd-0 after the reboot: report-36's nft failure was a kernel without its modules (resolved by reboot, owner: "assuming this is a kernel module problem"); the next takeover installed everything, then the apply stopped: wan0 (bc:24:11:bb:58:5b) and vtnet1 are not named as configured.
 - **Area:** internal/ctl/host, internal/ctl/bootstrap
 
