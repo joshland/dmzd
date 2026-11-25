@@ -1,0 +1,31 @@
+# Rig 1b: the report of the checks after the reboot that rig-1b-provision.yml ends with (P3). The checks themselves ran on the node at its boot
+# (rig-reboot-check.service: R1.* in /var/lib/dmz-rig/reboot-results.log, then the node was restored); this prints them and fails on any FAIL or when
+# none finished within 30 min (tests/rig/provision_flow.py reboot-report). Manual dispatch only, for the node that rig-1b-provision ran on, AFTER that
+# run is over and the node's runner is back (a job that starts before the reboot is killed by it). Same concurrency group as rig-1b-provision.
+name: rig-1b-reboot-check
+on:
+  workflow_dispatch:
+    inputs:
+      node:
+        description: "the rig 1b node (its runner label) that rig-1b-provision rebooted: rig1b-hostb or rig1b-hosta"
+        required: false
+        default: rig1b-hostb
+
+concurrency:
+  group: rig-1b-${{ inputs.node || 'rig1b-hostb' }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ${{ inputs.node || 'rig1b-hostb' }}
+    timeout-minutes: 40
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src && git init -q src && cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: The checks after the reboot (R1.*)
+        run: cd src && python3 -u tests/rig/provision_flow.py reboot-report

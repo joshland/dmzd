@@ -15,6 +15,14 @@ P1.RCLI63.* (after `provision off`, R-CLI-63's other half): gateway.yml edited (
     says when it rolls back; the edit is live; within the window plus a margin the ruleset has ssh on the WAN again; dmzd's journal says the apply
     was rolled back because it was not confirmed.
 
+P3 (last, only when everything before passed and RIG_REBOOT is not "no"): a fresh takeover that confirms itself is KEPT, provisioning off, the
+    node rebooted 30 s after the step ends (the job ends green before it). A boot-time unit (rig-reboot-check.service) runs
+    `provision_flow.py after-reboot` once: R1.* (a new boot; wan0, which was ens18, has its address and default route and the CI server answers;
+    wan0 and lan0 exist; dmzd runs; the dmz ruleset has the same rules as before the reboot; the takeover is still confirmed and nothing rolled
+    back), then it restores the node and removes itself. A backstop timer (rig-reboot-backstop.timer, 25 min after the boot) restores the node if the
+    check did not finish. The results are in /var/lib/dmz-rig/reboot-results.log; rig-1b-reboot-check.yml (`provision_flow.py reboot-report`,
+    dispatched once the node's runner is back) prints them and fails on any FAIL.
+
 Safety: the helpers and the 35 min safety net of takeover_flow.py (its safety script runs the rollback script, which now renames the NICs back);
 every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed.
 """
@@ -28,6 +36,15 @@ import takeover_flow as T
 
 MGMT_IF, MGMT_ADDR, MGMT_IP = T.LAN, "192.168.177.1/24", "192.168.177.1"
 PSTATE = "/var/lib/dmz/provision.json"
+REBOOT_PRE = T.WORK + "/reboot-pre.json"
+REBOOT_RESULTS = T.WORK + "/reboot-results.log"
+REBOOT_DIR = T.WORK + "/m2-reboot"              # the flow scripts the boot-time check runs: the runner's checkout may be gone by then
+BACKSTOP_SCRIPT = T.WORK + "/reboot-backstop.sh"
+CHECK_UNIT, BACKSTOP_UNIT, REBOOT_UNIT = "rig-reboot-check", "rig-reboot-backstop", "rig-m2-reboot"
+UNIT_DIR = "/etc/systemd/system"
+REBOOT_DELAY_S = 30
+BACKSTOP_MIN = 25
+SCRIPTS = ("provision_flow.py", "takeover_flow.py", "migrate_flow.py")
 
 
 WAN_SSH = 'comment "wan ssh"'                 # the rendered rule of wan_to_local: ssh
@@ -45,6 +62,87 @@ def announced(out):
     """The time the apply says it rolls back at, or "" when it does not say so."""
     m = ANNOUNCE_RE.search(out or "")
     return m.group(1) if m else ""
+
+
+def rule_comments(nft_text):
+    """The sorted rule comments of an nft listing: what the ruleset says it does, without counters or set elements that change by themselves."""
+    return sorted(set(re.findall(r'comment "([^"]*)"', nft_text or "")))
+
+
+def wan_kept(orig, now, dev="wan0"):
+    """orig was taken on ens18 before the takeover, now on its new name: the same addresses, and the same default gateways, now on dev."""
+    return bool(orig["addrs"]) and orig["addrs"] == now["addrs"] and \
+        sorted(g for g, _ in orig["default"]) == sorted(g for g, d in now["default"] if d == dev) and bool(now["default"])
+
+
+def reboot_units(script_dir=REBOOT_DIR, backstop_min=BACKSTOP_MIN):
+    """{path: text}: the boot-time check (once, at the next boot) and the backstop timer that restores the node if the check did not finish."""
+    return {
+        f"{UNIT_DIR}/{CHECK_UNIT}.service": f"""[Unit]
+Description=rig 1b M2: check the confirmed takeover after the reboot, then restore the node (tests/rig/provision_flow.py after-reboot)
+Wants=network-online.target
+After=network-online.target dmzd.service
+
+[Service]
+Type=oneshot
+WorkingDirectory={script_dir}
+ExecStart=/usr/bin/python3 -u {script_dir}/provision_flow.py after-reboot
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target
+""",
+        f"{UNIT_DIR}/{BACKSTOP_UNIT}.service": f"""[Unit]
+Description=rig 1b M2: the backstop: restore the node when the after-reboot check did not finish
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh {BACKSTOP_SCRIPT}
+""",
+        f"{UNIT_DIR}/{BACKSTOP_UNIT}.timer": f"""[Unit]
+Description=rig 1b M2: the backstop {backstop_min} min after the boot
+
+[Timer]
+OnBootSec={backstop_min}min
+
+[Install]
+WantedBy=timers.target
+""",
+    }
+
+
+def disarm_lines():
+    """Shell lines that remove the boot-time check and the backstop (both run them: whichever comes first)."""
+    files = " ".join(sorted(reboot_units()))
+    return [f"systemctl disable {CHECK_UNIT}.service {BACKSTOP_UNIT}.timer 2>/dev/null || true",
+            f"systemctl stop {BACKSTOP_UNIT}.timer 2>/dev/null || true",
+            f"rm -f {files}", "systemctl daemon-reload || true"]
+
+
+def backstop_script(st, units):
+    """takeover_flow's safety script, plus what a confirmed takeover leaves (provisioning, persistent masks, dmzd), plus the disarm."""
+    lines = [l for l in T.safety_script(st).splitlines() if l != "exit 0"]
+    first = lines.index("date; echo 'rig takeover safety net fired'") + 1
+    lines[first:first] = ["echo 'rig reboot backstop: the after-reboot check did not finish'", "dmzctl provision off 2>/dev/null || true"]
+    if units:
+        lines.append("systemctl unmask " + " ".join(sorted(units)) + " 2>/dev/null || true")
+    lines += ["systemctl disable --now dmzd.service 2>/dev/null || true"] + disarm_lines() + ["exit 0"]
+    return "\n".join(lines) + "\n"
+
+
+def parse_results(text):
+    """[(id, PASS|FAIL)] of the TEST lines in a results file."""
+    out = []
+    for line in (text or "").splitlines():
+        f = line.split()
+        if len(f) >= 3 and f[0] == "TEST" and f[2] in ("PASS", "FAIL"):
+            out.append((f[1], f[2]))
+    return out
+
+
+def finished(text):
+    """The boot-time check wrote its last line (or found nothing armed)."""
+    return any(tid in ("R1.end.reachable", "R1.armed") for tid, _ in parse_results(text))
 
 
 def rec(tid, res, detail=""):
@@ -229,6 +327,145 @@ def scenario_unconfirmed(window_min=1, margin_s=180):
             fh.write(cfg)
 
 
+def boot_id():
+    try:
+        with open("/proc/sys/kernel/random/boot_id") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def snapshot_dev(dev):
+    _, a = T.sh(f"ip -j -4 addr show dev {dev}", 15)
+    _, r = T.sh("ip -j route show default", 15)
+    try:
+        return T.net_snapshot(a, r)
+    except (ValueError, KeyError):
+        return {"addrs": [], "default": []}
+
+
+def disarm_reboot():
+    for c in disarm_lines():
+        T.sh(c, 60)
+
+
+def reboot_arm(st, orig, target):
+    """P3: a fresh takeover that confirms itself is kept, provisioning off, the boot-time check and the backstop armed, the reboot scheduled.
+    True when the reboot is scheduled; on False the caller restores the node."""
+    for f in (REBOOT_RESULTS, REBOOT_PRE):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    rc, out, d = takeover(timeout=900)
+    state = wait_state(("confirmed", "rolled-back", "failed"))
+    if not ok("P3.confirmed", state == "confirmed", "a fresh takeover confirmed itself; it is kept for the reboot", f"state={state!r} {d}"):
+        return False
+    for _ in range(30):     # provisioning starts after the confirm (as in P1): wait for it, then switch it off
+        if os.path.exists(PSTATE) and T.active("dmz-takeover-run.service") != "active":
+            break
+        time.sleep(3)
+    T.sh("dmzctl provision off", 120)
+    _, nft = T.sh("nft list table inet dmz", 15)
+    pre = {"boot_id": boot_id(), "comments": rule_comments(nft), "st": st, "orig": orig, "target": list(target), "units": suppressed_units()}
+    if not ok("P3.recorded", bool(pre["boot_id"]) and bool(pre["comments"]) and link_exists("wan0") and T.active("dmzd.service") == "active",
+              f"before the reboot: {len(pre['comments'])} rules, wan0 and lan0, dmzd active", f"pre={json.dumps(pre)[:400]} dmzd={T.active('dmzd.service')}"):
+        return False
+    os.makedirs(REBOOT_DIR, exist_ok=True)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in SCRIPTS:
+        with open(os.path.join(here, f)) as src, open(os.path.join(REBOOT_DIR, f), "w") as dst:
+            dst.write(src.read())
+    with open(REBOOT_PRE, "w") as fh:
+        json.dump(pre, fh, indent=1)
+    with open(BACKSTOP_SCRIPT, "w") as fh:
+        fh.write(backstop_script(st, pre["units"]))
+    os.chmod(BACKSTOP_SCRIPT, 0o755)
+    for path, text in reboot_units().items():
+        with open(path, "w") as fh:
+            fh.write(text)
+    T.sh("systemctl daemon-reload", 60)
+    rc, out = T.sh(f"systemctl enable {CHECK_UNIT}.service {BACKSTOP_UNIT}.timer", 60)
+    if not ok("P3.armed", rc == 0, f"the boot-time check and the {BACKSTOP_MIN} min backstop are enabled", T.cmd_detail("systemctl enable", rc, out)):
+        disarm_reboot()
+        return False
+    # the transient safety net (35 min) stays armed: it restores the node if the reboot does not happen; a reboot clears it
+    rc, out = T.sh(["systemd-run", f"--on-active={REBOOT_DELAY_S}s", f"--unit={REBOOT_UNIT}", "systemctl", "reboot"], 20)
+    if not ok("P3.reboot", rc == 0, f"the node reboots in {REBOOT_DELAY_S}s; rig-1b-reboot-check.yml reports R1.* once its runner is back",
+              T.cmd_detail("systemd-run reboot", rc, out)):
+        disarm_reboot()
+        return False
+    return True
+
+
+def after_reboot():
+    """R1.*, run once by rig-reboot-check.service at the boot after P3; then the node is restored and the units removed."""
+    T.RESULTS_FILE = REBOOT_RESULTS
+    try:
+        with open(REBOOT_PRE) as fh:
+            pre = json.load(fh)
+    except (OSError, ValueError) as e:
+        rec("R1.armed", "FAIL", f"no record of an armed reboot ({e}): nothing checked")
+        disarm_reboot()
+        return
+    st, orig, target = pre["st"], pre["orig"], tuple(pre["target"])
+    try:
+        b = boot_id()
+        ok("R1.rebooted", bool(b) and b != pre["boot_id"], f"a new boot ({b[:8]})", f"the boot id did not change ({b})")
+        good, rd = False, ""
+        for _ in range(36):                      # the network and the CI server, up to 3 min after the unit starts
+            good, rd = T.reach(target)
+            if good:
+                break
+            time.sleep(5)
+        now = snapshot_dev("wan0")
+        ok("R1.reachable", good and wan_kept(orig, now), f"wan0 (ens18 before the takeover) has {now['addrs']} and default {now['default']}; the CI server answers",
+           f"now={now} orig={orig} {rd}")
+        ok("R1.names", link_exists("wan0") and link_exists("lan0") and not link_exists(T.WAN) and not link_exists(T.LAN),
+           "the NICs are wan0 and lan0 after the boot", f"links: {sorted(os.listdir('/sys/class/net'))}")
+        ok("R1.dmzd", T.active("dmzd.service") == "active", "dmzd.service runs after the boot", T.active("dmzd.service"))
+        rc, nft = T.sh("nft list table inet dmz", 15)
+        cm = rule_comments(nft)
+        ok("R1.ruleset", rc == 0 and cm == pre["comments"], f"the confirmed ruleset is loaded: the same {len(cm)} rules as before the reboot",
+           f"rc={rc} missing={sorted(set(pre['comments']) - set(cm))} extra={sorted(set(cm) - set(pre['comments']))}")
+        status, timer = takeover_status(), T.active(T.TIMER + ".timer")
+        _, j = T.sh(["journalctl", "-b", "-u", "dmzd.service", "--no-pager", "-o", "cat"], 30)
+        rolled = "rolling back" in j
+        ok("R1.confirmed", status == "confirmed" and timer != "active" and not rolled,
+           "still confirmed: no rollback timer, and dmzd rolled nothing back at boot", f"status={status!r} timer={timer} dmzd rolling back={rolled}")
+    except Exception as e:  # noqa: BLE001: the restore runs whatever happened
+        rec("R1.exception", "FAIL", repr(e))
+    finally:
+        provision_off_and_rollback(st)
+        T.cleanup(st, True)
+        disarm_reboot()
+        good, d = T.node_ok(orig, target)
+        if not ok("R1.end.reachable", good, f"restored after R1: {T.WAN} by its old name, its address and default route; the CI server answers", d):
+            T.sh(f"sh {T.SAFETY}", 300)
+
+
+def reboot_report(timeout=1800):
+    """rig-1b-reboot-check.yml: wait for the boot-time check to finish, print its TEST lines; a FAIL or no result fails the job."""
+    end = time.time() + timeout
+    text = ""
+    while True:
+        try:
+            with open(REBOOT_RESULTS) as fh:
+                text = fh.read()
+        except OSError:
+            text = ""
+        if finished(text):
+            break
+        if time.time() > end:
+            rec("R1.report", "FAIL", f"no finished result in {REBOOT_RESULTS} after {timeout}s (the backstop restores the node {BACKSTOP_MIN} min after the boot)")
+            return
+        time.sleep(10)
+    for line in text.splitlines():
+        if line.startswith("TEST "):
+            print(line[:700], flush=True)
+    T.results.extend(parse_results(text))
+
+
 def run():
     if not os.path.exists("/usr/bin/dmzctl"):
         rec("P0.setup", "FAIL", "dmzctl is not installed: run migrate_flow.py install and takeover_flow.py build first")
@@ -241,6 +478,7 @@ def run():
     if not T.arm_safety(st):
         return
     clean = True
+    armed = False
     try:
         for name, fn in (("P2", scenario_fail), ("P1", scenario_ok)):
             try:
@@ -258,19 +496,32 @@ def run():
                 clean = False
                 T.sh(f"sh {T.SAFETY}", 300)
                 break
+        if clean and os.environ.get("RIG_REBOOT", "yes") != "no":
+            if any(r == "FAIL" for _, r in T.results):
+                print("note: P3 (the reboot) not run: a check before it failed", flush=True)
+            else:
+                try:
+                    armed = reboot_arm(st, orig, target)
+                except Exception as e:  # noqa: BLE001
+                    rec("P3.exception", "FAIL", repr(e))
+                if not armed:
+                    provision_off_and_rollback(st)
+                    disarm_reboot()
     finally:
-        T.cleanup(st, clean)
+        if not armed:               # armed: the boot-time check restores the node (and the packaged binaries) after R1
+            T.cleanup(st, clean)
     T.repeat_results()
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] != "run":
+    modes = {"run": run, "after-reboot": after_reboot, "reboot-report": reboot_report}
+    if len(argv) < 2 or argv[1] not in modes:
         print(__doc__)
         return 2
     if os.geteuid() != 0:
         print("provision_flow: must run as root", file=sys.stderr)
         return 2
-    run()
+    modes[argv[1]]()
     return 1 if any(r == "FAIL" for _, r in T.results) else 0
 
 

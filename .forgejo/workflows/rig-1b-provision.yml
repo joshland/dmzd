@@ -1,6 +1,9 @@
 # Rig 1b, hosta-2 only: the takeover-first bring-up of Q-CLI-18 for real: `dmzctl takeover` with its auto-confirm (and a forced failure that must
 # roll back and rename the NICs back), dmzd from the first confirm, provisioning mode (webbs on the management address, its nft opening, the installer
-# account), an apply that keeps the opening, `provision off` (tests/rig/provision_flow.py; R-CLI-70..74, R-WEB-65, R-SEC-46, R-CLI-64, R-LOG-12).
+# account), an apply that keeps the opening, `provision off`, an apply that is not confirmed and goes back (R-CLI-63), then (input reboot, default yes,
+# only when everything passed) a kept takeover and a reboot 30 s after the job (tests/rig/provision_flow.py; R-CLI-70..74, R-WEB-65, R-SEC-46, R-CLI-64,
+# R-LOG-12). THE NODE REBOOTS: the checks after the boot run on the node itself (rig-reboot-check.service, which then restores it); dispatch
+# rig-1b-reboot-check.yml for the same node once this run is over and the node's runner is back, to report them.
 # Manual dispatch only, on one node of rig 1b (input `node`, default hostb-2); the concurrency group is per node (a runner takes one job at a time). The safety net of takeover_flow.py (35 min) restores the node.
 name: rig-1b-provision
 on:
@@ -10,6 +13,10 @@ on:
         description: "the rig 1b node (its runner label): rig1b-hostb or rig1b-hosta"
         required: false
         default: rig1b-hostb
+      reboot:
+        description: "yes: keep a confirmed takeover and reboot the node at the end (M2); no: restore the node and stop"
+        required: false
+        default: "yes"
 
 concurrency:
   group: rig-1b-${{ inputs.node || 'rig1b-hostb' }}
@@ -33,7 +40,8 @@ jobs:
         run: cd src && python3 tests/rig/migrate_flow.py install
       - name: Build this commit's dmzctl and dmzd over the packaged ones
         run: cd src && python3 tests/rig/takeover_flow.py build
-      - name: The takeover-first bring-up (P2 failure path with rename-back, P1 takeover, provisioning, apply, provision off)
+      - name: The takeover-first bring-up (P2 failure path with rename-back, P1 takeover, provisioning, apply, provision off, R-CLI-63; P3 reboot)
         env:
           CI_URL: ${{ github.server_url }}
+          RIG_REBOOT: ${{ inputs.reboot || 'yes' }}
         run: cd src && python3 -u tests/rig/provision_flow.py run

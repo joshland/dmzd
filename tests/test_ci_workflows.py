@@ -683,6 +683,34 @@ class Rig1bTakeover(unittest.TestCase):
         self.assertIn("T1.end.reachable", t)
 
 
+class Rig1bProvision(unittest.TestCase):
+    """rig-1b-provision.yml and rig-1b-reboot-check.yml: the M2 reboot (P3 arms it, the node checks itself at boot, the second workflow reports)."""
+
+    def test_provision_passes_the_reboot_choice_and_says_the_node_reboots(self):
+        d = load("rig-1b-provision")
+        self.assertEqual(d["on"]["workflow_dispatch"]["inputs"]["reboot"]["default"], "yes")
+        (job,) = d["jobs"].values()
+        last = job["steps"][-1]
+        self.assertIn("provision_flow.py run", last["run"])
+        self.assertEqual(last["env"]["RIG_REBOOT"], "${{ inputs.reboot || 'yes' }}")
+        self.assertIn("THE NODE REBOOTS", raw("rig-1b-provision"))
+
+    def test_reboot_check_is_dispatch_only_on_the_same_node_group_and_only_reports(self):
+        p, c = load("rig-1b-provision"), load("rig-1b-reboot-check")
+        self.assertEqual(list(c["on"]), ["workflow_dispatch"])
+        self.assertEqual(c["concurrency"]["group"], p["concurrency"]["group"])
+        self.assertFalse(c["concurrency"]["cancel-in-progress"])
+        (job,) = c["jobs"].values()
+        (pjob,) = p["jobs"].values()
+        self.assertEqual(job["runs-on"], pjob["runs-on"])
+        cmds = [s["run"] for s in job["steps"]]
+        self.assertEqual(len(cmds), 2)
+        self.assertIn("http.extraHeader", cmds[0])
+        self.assertIn("provision_flow.py reboot-report", cmds[1])
+        for w in ("uses:", "secrets.", "takeover", "reboot\n", "systemctl"):
+            self.assertNotIn(w, raw("rig-1b-reboot-check").split("\njobs:")[1])
+
+
 class PinTests(unittest.TestCase):
     """S-14: every action is pinned by a full commit SHA and no workflow uses a floating `latest` image."""
 
