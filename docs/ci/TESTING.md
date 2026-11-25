@@ -247,6 +247,28 @@ The reboot follows phase E's guard exactly (saved directory, **persistent** dead
 
 Not run (needs an owner decision, below): both nodes cold at once by reboot. R3 restarts the three services instead.
 
+### Startup and shutdown scan (`tests/rig/sysdscan.py`, every clean reboot)
+
+Owner, 2026-11-25: "start and stop as rapidly as possible without corrupting or preventing other devices from reacting to us, and without timeing out
+during critical operations." After every clean reboot of the rig (phase Z's `boot-verify`, phase E's `c3-verify`) the rebooted node reads systemd's own
+journal records (unit starting, started, stopping, stopped, failed; startup finished) of the new boot and of the shutdown before it, and records:
+
+| Check | Fails when |
+|---|---|
+| `sysd.start.failed` | a unit of the dmzd stack (dmz*, keepalived, conntrackd, kea-*, dnsdist, the resolver, chronyd, bird, nftables, systemd-networkd) failed at startup |
+| `sysd.start.timeout` | any unit's start, start-pre or job timed out |
+| `sysd.online` | network-online.target came more than 15 s after userspace began (derived: R-SW-45's 10 s cap plus 5 s slack) |
+| `sysd.corrupt` | the new boot shows an unclean shutdown: journald files, filesystem recovery, Kea's lease file |
+| `sysd.stop.timeout` | a unit of the stack was killed or timed out while stopping (other units are named, not failed) |
+| `sysd.stop.failed` | a unit of the stack failed while stopping |
+| `sysd.stop.order` | keepalived, bird or conntrackd was still running when systemd-networkd began to stop: their last packets could not leave |
+| `sysd.vrrp.priority0` | the node was MASTER at shutdown and keepalived sent no priority 0 (the peer waits for its master-down timer instead of taking over) |
+
+Every unit's start and stop time, the totals (kernel, userspace, startup, network-online, shutdown) and each finding go to the journal as `rig-sysd` lines
+(key=value, like `rig-timing`), so Loki keeps them; the totals are also TIMING lines (`sysd.startup_total`, `sysd.userspace`, `sysd.network_online`,
+`sysd.shutdown_total`, information only: Missing SLOs). Across boots: `python3 tools/sysd_report.py --since 24h --stack` (n, median, p95 and max per node,
+kind and unit, the slowest first; the failed findings; the totals per boot). On any machine, `sudo python3 tests/rig/sysdscan.py [--json] [--emit]`.
+
 ### Phase R: the fallback cases
 
 Every case starts at a common `t0` (hosta publishes it on the coordinator, both wait), samples the VRRP state of each node every 0.5 s, and at the end the two nodes exchange their samples: `no-split-brain` (the longest time both were MASTER; tolerance 1.5 s for the sampling and the clocks) and `one-master` are asserted in every case.
@@ -272,6 +294,8 @@ Every case starts at a common `t0` (hosta publishes it on the coordinator, both 
 After a run: `python3 tests/rig/ci_logs.py fetch <run> --out DIR && python3 tools/timing_report.py DIR/run-<run> --out DIR/timing.md`, or `python3 tools/timing_report.py --loki --run <run>`. Several runs: pass several directories.
 
 ### Boot and fallback timing: missing SLOs
+
+- The startup and shutdown totals of the scan above (`sysd.startup_total`, `sysd.shutdown_total`, every unit's start and stop time): recorded, no number yet.
 
 The spec states a number for these (asserted above): the guard's listen 3 s and sync bound 60 s (R-SW-6), a lone survivor active after the listen (R-SW-7), the 150 s of W.SW7, the 20 s soft and 30 s hard failover of W.SW4/SW5, the 26 s VIP window of R-HA-5, the ha_link hold-up 5 s (R-HA-25), the guard unit's RestartSec 2 s. Limits marked "derived" add a stated 10 s slack to those numbers; none was invented.
 No requirement gives a time for the following (recorded as `info`; a spec or owner decision is needed before they can be asserted):

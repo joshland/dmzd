@@ -867,6 +867,8 @@ def cmd_verify(a):
             if m in got:
                 rec_limit(t, f"{case}.serve.{m}", node, got[m], None, f"{m} after boot with the peer dark", "no number (Missing SLOs)", m)
     hand_back_deadman()
+    import suite_e
+    suite_e.sysd_scan(t, "Z", node)      # the startup of this boot and the clean shutdown before it (owner 2026-11-25)
     return t.done()
 
 

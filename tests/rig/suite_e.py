@@ -336,7 +336,17 @@ def cmd_verify(a, suite_file):
     changed = changed_tasks(out)
     t.rec("C3.idempotent-after", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL",
           f"apply after the reboot rc={rc} changed={m.group(1) if m else '?'} in {dt:.0f}s {changed}")
+    sysd_scan(t, "E", a.node)
     return t.done()
+
+
+def sysd_scan(t, phase, node):
+    """The startup of this boot and the shutdown of the one before (tests/rig/sysdscan.py; owner 2026-11-25): findings as `<phase>.sysd.*`, details to Loki."""
+    import sysdscan
+    try:
+        sysdscan.run(t, phase, node)
+    except Exception as ex:    # the scan reads; it must never cost the verify job its other results
+        t.rec("sysd.scan", "ERROR", f"{node}: the startup and shutdown scan failed: {ex}")
 
 
 def chain_body(table, name):
