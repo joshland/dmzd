@@ -778,7 +778,7 @@ class DUT:
             return
         for f in left:
             os.remove(f)
-        rc, out = sh([sys.executable, f"{HERE}/netconf.py", self.node], timeout=300)
+        rc, out = sh([sys.executable, f"{HERE}/netconf.py", self.node, "--in-job"], timeout=300)
         self.t.rec("dut.base-repaired", "PASS" if rc == 0 else "FAIL",
                    f"removed {len(left)} leftover dmzd networkd file(s) and rewrote the rig's base: {out[-160:]}")
 

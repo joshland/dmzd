@@ -47,5 +47,18 @@ class Inventory(unittest.TestCase):
         self.assertEqual(mtucheck.warn_lines("hostc", {"ens18": {"mtu": 1500}}), [])
 
 
+class RunnerRestart(unittest.TestCase):
+    """Run 813: repair_base rewrote hosta's base inside the S job and the scheduled runner restart killed the torture driver."""
+    todo = {"ens18": ("10.0.0.5/24", "/p", "t")}
+
+    def test_only_a_new_ens18_address_restarts_the_runner(self):
+        self.assertTrue(netconf.needs_runner_restart(self.todo, ["10.0.0.9/24"], False))
+        self.assertFalse(netconf.needs_runner_restart(self.todo, ["10.0.0.5/24"], False))
+        self.assertFalse(netconf.needs_runner_restart({"ens19": ("10.1.0.5/24", "/p", "t")}, [], False))
+
+    def test_never_from_inside_a_job(self):
+        self.assertFalse(netconf.needs_runner_restart(self.todo, [], True))
+
+
 if __name__ == "__main__":
     unittest.main()

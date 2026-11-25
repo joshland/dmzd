@@ -123,7 +123,7 @@ def f_handshakes(ctx):
         if len(parts) >= 3 and parts[-1].isdigit() and int(parts[-1]) > 0:
             ages.append(now - int(parts[-1]))
     t.rec(f"{ctx.phase}.handshakes.{n}", "PASS" if ages and min(ages) < 180 else "FAIL",
-          f"{n}: site tunnels handshake again (newest {min(ages):.0f} s ago, {len(ages)} peers)" if ages else f"{n}: no site handshake in the remote namespace")
+          f"{n}: site tunnels handshake again (newest {min(ages):.0f} s ago, {len(ages)} peers)" if ages else f"{n}: no site handshake in the remote namespace (rc {rc}: {' | '.join(out.split(chr(10)))[-200:] or 'no output'})")
 
 
 # ------------------------------------------------------------------ verify

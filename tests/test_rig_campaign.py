@@ -84,6 +84,7 @@ class RepairBase(unittest.TestCase):
             d.repair_base()
         rm.assert_called_once()
         self.assertIn("netconf.py", sh.call_args[0][0][1])
+        self.assertIn("--in-job", sh.call_args[0][0])       # run 813: no runner restart from inside the job
         self.assertEqual(t.rec.call_args[0][:2], ("dut.base-repaired", "PASS"))
 
     def test_a_configured_node_or_a_clean_one_is_left_alone(self):

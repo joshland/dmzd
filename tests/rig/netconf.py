@@ -154,11 +154,21 @@ def restore():
                 sh(["networkctl", "reconfigure", nic])
 
 
+def needs_runner_restart(todo, before18, in_job):
+    """Only a NEW ens18 address drops the runner's connection to the CI server (run 9). A rewritten file with the address it already had
+    (repair_base after an aborted run) or an MTU fix does not, and a restart from inside a job kills that job (run 813: the torture driver on hosta)."""
+    if in_job or "ens18" not in todo:
+        return False
+    return todo["ens18"][0] not in before18
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("node")
     ap.add_argument("--temp-ens18")
     ap.add_argument("--check", action="store_true", help="verify only (used before a reboot)")
+    ap.add_argument("--in-job", action="store_true",
+                    help="called from inside a running job (suitelib repair_base): never schedule the runner restart, it would kill that job (run 813)")
     ap.add_argument("--spec", default=os.path.join(HERE, "network.json"))
     a = ap.parse_args()
     if os.geteuid() != 0:
@@ -200,6 +210,7 @@ def main():
             todo[nic] = (addr, path, text)
     if any(r == "FAIL" for _, r in results):
         return 1
+    before18 = current_addrs("ens18") if "ens18" in todo else []
     # 1. duplicate-address check before anything changes
     for nic, (addr, _, _) in todo.items():
         if nic != "ens18" or addr in current_addrs(nic):
@@ -275,7 +286,7 @@ def main():
         return 1
     sh(f"systemctl stop {TIMER}.timer")
     rec("N6", "PASS", "rollback timer cancelled")
-    if touch18:
+    if needs_runner_restart(todo, before18, a.in_job):
         # A new ens18 address drops the runner's connection to the CI server (run 9 never reported back). Restart it
         # from a transient timer, after this job has had time to finish: a direct restart would kill this very job.
         rc, out = sh(["systemd-run", "--unit=rig-runner-restart", "--on-active=20s", "systemctl", "restart", RUNNER_UNIT])
