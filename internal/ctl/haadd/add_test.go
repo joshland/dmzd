@@ -463,7 +463,8 @@ func TestRevert_RCLI80_StandaloneBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte("hostname: fw\n"), 0o600); err != nil {
+	standalone, _ := os.ReadFile(x.path)
+	if err := os.WriteFile(p, standalone, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := revert(x.c); err != nil {
@@ -471,6 +472,19 @@ func TestRevert_RCLI80_StandaloneBack(t *testing.T) {
 	}
 	if ev.index("local: apply standalone") < 0 || len(run.Ran("systemctl stop dmz-ha-add-revert.timer")) == 0 {
 		t.Errorf("events %v, ran %v", ev.log, run.Log)
+	}
+	// V16: keepalived stops before the standalone apply (its exit would delete the VIP, which is the standalone LAN address)
+	stop, reconf := -1, -1
+	for i, l := range run.Log {
+		if strings.HasPrefix(l, "systemctl stop dmz-ha-guard.service keepalived.service") {
+			stop = i
+		}
+		if strings.HasPrefix(l, "networkctl reconfigure") {
+			reconf = i
+		}
+	}
+	if stop < 0 || reconf < stop {
+		t.Errorf("the HA services are not stopped first, or networkd does not reconfigure after: %v", run.Log)
 	}
 }
 

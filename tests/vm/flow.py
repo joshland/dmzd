@@ -1000,7 +1000,7 @@ def v16():
     a, b, i, cl, baddr = bed
     sh(b, "mv /usr/bin/dmzctl /usr/bin/dmzctl.real; printf '#!/bin/sh\\ncase \"$*\" in *\"host takeover\"*) echo refused by the test >&2; exit 1;; esac\\n"
           "exec /usr/bin/dmzctl.real \"$@\"\\n' > /usr/bin/dmzctl; chmod 755 /usr/bin/dmzctl")
-    rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; tail -12 /root/ha-add.log", 2400)
+    rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; grep -E '^STOPPED|standalone again' /root/ha-add.log", 2400)
     rec("V16.ha-add-stops", "rc=1" in out and "STOPPED" in out and "standalone again" in out, " ".join(out.split())[-700:])
     _, cfg = sh(a, "cmp -s /etc/dmz/gateway.yml /root/standalone.yml && echo same; ip -br link show ha0 2>&1 | head -1; systemctl is-active dmz-ha-add-revert.timer")
     rec("V16.primary-standalone", cfg.startswith("same"), " ".join(cfg.split()))

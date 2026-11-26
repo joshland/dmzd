@@ -615,7 +615,8 @@ the path of the token file, mode 0600) for the Terraform path of R-WEB-62; it is
 admin's own ssh. The interface between the two boxes is [ha-add.md](../contracts/ha-add.md); the admin's guide is
 [HA-ADD.md](../install/HA-ADD.md); the manual path stays [HA-CONVERT.md](../install/HA-CONVERT.md). Version 1 is the shared-WAN shape with a dedicated
 HA NIC; the VIP shape and an HA VLAN stay with `ha convert`. Proven on the local bed by V15 (end to end, 13 of 13, 2026-11-26), where the package
-install is skipped (the base image has dmzd). **Gap (all five):** V16 (the revert) and a rig 1b run from a pristine snapshot (the package install).
+install is skipped (the base image has dmzd), and V16 (a refused takeover reverts the primary at once, its LAN address intact; 9 of 9). **Gap (all
+five):** a rig 1b run from a pristine snapshot (the package install) and the dead-man after a killed run.
 
 **R-CLI-76** (built, gap; TestTarget_RCLI76_LoginAndHost, TestFacts_RCLI76_ReadAndPreChecks, TestSameBox_RCLI76_TheTargetIsNotThisBox; Q-HA-32) **Connect and read.** `ha add` shall refuse
 unless run as root on a valid standalone document (`this box is already part of a pair`), and shall run `ha convert`'s conversion with placeholders
@@ -661,5 +662,6 @@ again in-process (the HA overlay is rendered from the pin, so the first applies 
 BACKUP, each reaching the other on the HA link (`dmzctl converged` cannot be the test: the second box's daemon starts only at its confirm, R-CLI-72). **The finish order is fixed:** this node's dead-man is cancelled first, then the second box confirms (`dmzctl host
 confirm`), because a confirmed secondary beside a primary that went back to standalone would raise the LAN address twice. A failure after the primary's
 apply runs `--revert` at once and never confirms the second box, whose takeover window rolls it back. `--revert` applies the kept standalone document
-with `dmz_rename_links=true` (`dmzctl restore --last-good` cannot: it does not rename NICs back, report-66) and stops the timer. `--window` is 5 to
+with `dmz_rename_links=true` after stopping dmz-ha-guard, keepalived and conntrackd (keepalived's exit would delete the VIP, which is the
+standalone LAN address; found by V16), then `networkctl reconfigure` of the WAN and every zone (`dmzctl restore --last-good` cannot: it does not rename NICs back, report-66) and stops the timer. `--window` is 5 to
 120 minutes (default 20).

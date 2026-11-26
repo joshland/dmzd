@@ -1,7 +1,7 @@
 # Contract: adding the second node over ssh (`dmzctl ha add`)
 
-**Status:** built, gap (2026-11-26): built with unit tests (R-CLI-76 to R-CLI-80) and proven end to end on the local bed (V15); V16 (the revert)
-and a rig 1b run from a pristine snapshot (the package install) are open. Decision: [Q-HA-32](../decision/Q-HA-32.md).
+**Status:** built, gap (2026-11-26): built with unit tests (R-CLI-76 to R-CLI-80) and proven on the local bed (V15 end to end, V16 the revert); a
+rig 1b run from a pristine snapshot (the package install) and the dead-man after a killed run are open. Decision: [Q-HA-32](../decision/Q-HA-32.md).
 
 ## 1. Parties and direction
 

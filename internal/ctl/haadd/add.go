@@ -996,8 +996,20 @@ func revert(c *cli.Ctx) error {
 	if err != nil {
 		return fmt.Errorf("no standalone config to put back: %v", err)
 	}
+	// the pair's VIP is the standalone LAN address: keepalived must be gone before networkd puts the address back, or keepalived's exit deletes it
+	// (V16). The apply then removes the HA units' files.
+	c.ExecRaw(60*time.Second, apply.Cmd{Argv: []string{"systemctl", "stop", "dmz-ha-guard.service", "keepalived.service", "conntrackd.service"}})
 	if rc := applyDoc(c, doc, cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true}); rc != 0 {
 		return fmt.Errorf("the standalone config did not apply")
+	}
+	if parsed, err := config.Parse(doc); err == nil {
+		if m, err := model.Resolve(parsed); err == nil {
+			argv := []string{"networkctl", "reconfigure", m.Wan.Name}
+			for _, l := range m.Lans {
+				argv = append(argv, l.Name)
+			}
+			c.ExecRaw(30*time.Second, apply.Cmd{Argv: argv}) // every address of the standalone document, whatever the HA services did meanwhile
+		}
 	}
 	c.ExecRaw(15*time.Second, apply.Cmd{Argv: []string{"systemctl", "stop", DeadMan + ".timer"}})
 	raw, _ := json.Marshal(state{Started: c.Now().Format(time.RFC3339), Stage: "reverted"})
