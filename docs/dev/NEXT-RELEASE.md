@@ -243,6 +243,15 @@ What it shows:
 - **`sudo` both ways:** `status`, `validate`, `journal`, `setup` were run with and without it; without root they print a partial view
   (`status`: cannot read gateway.yml), so the admin has to know which commands need root.
 
+## NEXT-NEXT (after 2.0)
+
+Items the owner placed after NEXT; each is discussed and refined here before it gets a decision record.
+
+| Date | From | Item | Note |
+|---|---|---|---|
+| 2026-11-25 | owner | DNS-01 for Let's Encrypt, Route53 first, then other providers on request | Decided in [Q-SEC-5](../decision/Q-SEC-5.md): NEXT builds HTTP-01, NEXT-NEXT adds DNS-01, sharing the Q-DNS-11 provider clients |
+| 2026-11-25 | owner | dmzd asks for the extra packages a feature needs when the feature is turned on ("we could make dmzd request additional packages if the features are enabled.  For instance, loki and grafana-alloy.  Add it to next-next We can discuss and refine the idea there") | To discuss. What exists: the apply already installs the packages a configuration needs (the plan's package step, e.g. Kea when `lan.dhcp` is set; packaging/deps.tsv tiers), `dmzctl features` lists what is on and what it needs (R-AI-7), and `dmzd-features` / `dmzd-prometheus` pull dependencies in as packages. Open points: which features get a package set (log shipping: alloy to a Loki; metrics: `dmzd-prometheus`; others), whether dmzd installs them during the apply or only asks (plan shows them, `apply` installs on confirmation), where the endpoints and credentials live (gateway.yml plus R-SEC-41 secrets), whether a Loki or Grafana server ever runs on the firewall itself (likely not: the box ships to them), and the Debian/RPM names |
+
 ## Future development (notes)
 
 - **Revisit NAT reflection (Q-FW-14, owner 2026-11-17).** No hairpin rule is rendered today; internal clients use split DNS. When the NAT policy per zone pair (Q-FW-13) is built, reconsider reflection as one policy line ("zone Z reaches the forward's WAN address", option C) and test a LAN client that has the WAN address hard-coded.
