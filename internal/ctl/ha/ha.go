@@ -21,7 +21,13 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
-func init() { cli.Register(Spec()) }
+// group is the registered `ha` group; AddSub appends a subcommand that lives in another package (`ha add`, which needs bootstrap, which imports this one).
+var group = Spec()
+
+func init() { cli.Register(group) }
+
+// AddSub adds a subcommand to the `ha` group (called from another package's init, which runs after this one's).
+func AddSub(s *cli.Spec) { group.Subs = append(group.Subs, s) }
 
 // Sleep waits between two polls of `ha failover`; tests replace it.
 var Sleep = time.Sleep

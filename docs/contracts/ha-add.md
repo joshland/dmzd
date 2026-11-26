@@ -1,0 +1,92 @@
+# Contract: adding the second node over ssh (`dmzctl ha add`)
+
+**Status:** built, gap (2026-11-26): the command, the probe, the receive and revert modes and their unit tests are built (R-CLI-76 to R-CLI-80);
+the local bed scenario V15 and a rig 1b run have not run yet. Decision: [Q-HA-32](../decision/Q-HA-32.md).
+
+## 1. Parties and direction
+
+| Party | Role |
+|---|---|
+| the **admin** | runs `sudo dmzctl ha add LOGIN@HOST` on the standalone box, confirms the second box's host key, gives the sudo password if one is needed, answers the install and the final question |
+| the **primary** (the standalone box, root) | drives everything: reads, sends the probe frames, converts, applies its own document, sends the secondary its document and secrets, pairs, finishes |
+| the **secondary** (a fresh Arch box) | answers over ssh as `LOGIN` (sudo for changes): its facts, the probe listener, the receive, its takeover, its confirm |
+
+Direction: always primary → secondary. The secondary never connects to the primary; no listener is opened on either box.
+
+## 2. Transport and authority
+
+- **ssh as the admin.** dmzctl runs ssh as `$SUDO_USER` (`runuser`), so the admin's key, agent (`sudo --preserve-env=SSH_AUTH_SOCK`) or password
+  authenticates; a private directory under `/run` (owned by the admin) holds the pinned `known_hosts` and the control sockets. One master connection
+  per address (`ControlMaster`, `ControlPersist`), every command multiplexed over it.
+- **Host key.** The ed25519 key from `ssh-keyscan`, shown as its SHA256 fingerprint and confirmed by the admin (y/N), then pinned
+  (`StrictHostKeyChecking=yes`, `HostKeyAlgorithms=ssh-ed25519`) for the box's first address and its HA address.
+- **sudo.** Root login: none. `sudo -n true` succeeds: `sudo -n`. Otherwise the password is read once without echo, kept in memory, fed as the first
+  line of stdin to `sudo -S -p ''` for each command, and zeroed at the end.
+- **Two sessions.** The first, to the address the admin gave, runs steps 2 to 6. The second, to the secondary's HA address over the HA cable, runs
+  everything after the final question: the HA addresses are the same before and after both nodes rename their NICs, so the session survives the
+  applies (ServerAlive 5 s × 6).
+
+## 3. Messages
+
+**Facts** (step 2, no sudo): the sectioned output of a fixed shell script, `##<name>` lines followed by the value: `hostname`, `arch` (`uname -m`),
+`kernel`, `pacman` (path), `link` (`ip -j link`), `addr` (`ip -j addr`), `time` (epoch seconds), `ntp` (`yes`), `df` (`df -Pk /`), `gateway`
+(`present`), `dmzd` (`pacman -Q dmzd`), `uid`, `sudo` (`nopasswd`), `end`. An answer without `end` is refused as cut short.
+
+**Install** (step 3, sudo): `pacman-key --add -` (the registry key on stdin) and `--lsign-key`; the primary's `[dmzd...]` sections appended to
+`/etc/pacman.conf` unless one is there; `pacman -Syu --noconfirm`; each cached package file on the stdin of `cat > /var/cache/dmz-ha-add/<file>`, then
+`pacman -U --noconfirm --needed` and the directory removed (or `pacman -S --needed <names>`); `pacman -Q dmzd` shall equal the primary's version.
+
+**Probe** (step 4): the secondary runs `dmzctl ha add --listen 8 --nonce <16 hex>` (sudo) and prints one JSON line
+`{"heard":{"<nic>":["lan"|"wan"|"ha",...]},"up":["<nic>",...]}`; `up` are the NICs it brought up and put back down. The primary sends, from 1.5 s after
+the start, every 200 ms, out of each of its three NICs: a broadcast Ethernet frame, source the NIC's MAC, EtherType 0x88B5, payload
+`dmzd-ha-add/1 <nonce> <role>` padded to 60 bytes. The listener counts only frames with the run's nonce, untagged or with one 802.1Q tag, not its own.
+
+**Temporary HA addresses** (step 6): `ip addr replace <primary HA address> dev <HA NIC>` here, `ip link set dev <nic> up && ip addr replace <secondary HA
+address> dev <nic>` there (sudo); removed again if the run stops before the final question.
+
+**Receive** (step 9, sudo): `dmzctl ha add --receive` with one JSON object on stdin (at most 4 MiB):
+`{"doc":"<the secondary's gateway.yml>","bundle":<bootstrap bundle v1>,"hashes":{"secret":"<sha256>","sync":"...","tunnel/<n>/private":"...",...},"from":"<primary HA address>"}`.
+The bundle is `bootstrap --join`'s (`{"v":1,"vrid","vip","peer","secret":<base64>,"sync":<base64>,"tunnels":[{"name","private","public"}]}`). The
+secondary writes the document (0640), then the secrets with `bootstrap`'s modes (0600, tunnel public keys 0644), refusing any that already differ;
+each written file's sha256 (trimmed content plus newline) shall equal `hashes`; then `/var/lib/dmz/bootstrap/joined.json` as `--join` writes it
+(`fp: "ha-add"`).
+
+**Takeover, status, pairing, confirm**: the existing commands over the HA session: `dmzctl host takeover --rename-links --window <w>`,
+`dmzctl host status` (the `state` line), `systemctl stop dmz-ha-guard; dmzctl ha pair --yes --timeout 90; systemctl start dmz-ha-guard` on both nodes
+at once (the `code` lines compared by the primary), `dmzctl converged`, `dmzctl host confirm`.
+
+## 4. Semantics
+
+- **Nothing changes on the primary before the final question.** Before it the secondary has, at most: dmzd installed with its repository and key, its
+  NICs left as found, two temporary addresses that are removed if the run stops.
+- **Bring-up order** (R-CLI-80): primary first (secrets, restore point, the dead-man `dmz-ha-add-revert`, the apply with renamed NICs, active within
+  90 s), then the secondary (receive, takeover with its window), then the pairing and the convergence of both, then the **fixed finish order**: the
+  primary's dead-man is cancelled, then the secondary confirms.
+- **The pairing trust**: both nodes run `ha pair`; the primary reads both codes, one from itself, one over the session whose host key the admin
+  confirmed. Equal codes are what the admin's comparison of two consoles proves; unequal ones stop the run.
+- **What is left behind** on success: the pair on both nodes; on the secondary dmzd, its repository and key, and nothing of the admin's (no key, no
+  password stored); on the primary `/var/lib/dmz/ha-add/` (the standalone document, the state) and the log.
+
+## 5. Failure behaviour
+
+| When | What happens |
+|---|---|
+| a check fails, a question is declined, ssh or sudo fails before the final question | the run stops; temporary addresses removed; nothing on the primary changed |
+| the primary's apply fails, or it is not active within 90 s | `--revert` at once: the standalone document applied with the NICs renamed back; the secondary was not touched |
+| receive, takeover, pairing or convergence fails | `--revert` at once on the primary; the secondary is never confirmed and rolls back at the end of its takeover window |
+| the run dies (session lost, kill) after the final question | the primary's dead-man runs `--revert` after window + 10 minutes; the secondary's takeover window rolls it back |
+| the run dies between the cancel of the dead-man and the secondary's confirm | the primary stays the lone primary of a pair (active); the secondary rolls back; run `ha add` again |
+| `--revert` itself fails | it says so with the manual command; the dead-man timer, if still armed, tries once more |
+
+## 6. Versioning
+
+The probe payload carries `dmzd-ha-add/1`. The receive JSON and the facts sections are read only by the same dmzd version (R-CLI-77 installs the
+primary's version on the secondary first), so they change together with the code; the bundle is `bootstrap`'s v1.
+
+## 7. Tests
+
+`internal/ctl/haadd/add_test.go`: the probe frame (TestProbe_RCLI78_FrameRoundTrip), the match (TestMatch_RCLI78_OneNICPerRole), the facts and
+checks (TestFacts_RCLI76_ReadAndPreChecks), the target (TestTarget_RCLI76_LoginAndHost), the repository copy (TestRepo_RCLI77_SectionsCopied), the
+receive (TestReceive_RCLI79_DocAndSecretsIdentical), the order and the failures against a fake second box (TestBringUp_RCLI80_SafeOrder,
+TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_RCLI80_PrimaryMustBecomeActive), the revert (TestRevert_RCLI80_StandaloneBack).
+Not yet: the local bed scenario V15 (end to end and the dead-man), a rig 1b run.

@@ -45,6 +45,12 @@ V13 a standalone box becomes a shared-WAN pair (docs/install/HA-CONVERT.md, the 
 V14 a VIP pair grows (docs/admin/FIELD-OPERATIONS.md 4b): it starts with one LAN; then a second zone with its own VIP (ha.vip.zones), a zone rule and BGP
    to a router guest in the zone (nested 10.60.1.0/24, 10.60.2.0/24) are applied through dmzd on both nodes; both sessions up, the routes on both
    nodes, the standby prepends, nested egress and LAN-to-nested work, and keep working after the master stops.
+V15 `dmzctl ha add` (docs/install/HA-ADD.md, R-CLI-76 to R-CLI-80): V13's bed, but the second box has no config, only sshd and a sudo login; one
+   command on the standalone box matches the NICs by the wire, converts, applies, hands over the secrets, takes the second box over, pairs and
+   confirms; one node (the primary) active, the client works, the dead-man is cancelled, failover works. The package install is skipped here (the
+   base image has the same dmzd package on both guests).
+V16 `dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is put back to its standalone config at once
+   and the client works through it again.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -890,10 +896,120 @@ def v13():
     stop_("v13c", "v13b", "v13a", "v13i")
 
 
+def ha_add_bed(p):
+    """V15/V16: V13's ISP, standalone box and LAN client, plus a second box with nothing configured, sshd and a sudo login the primary's root key opens."""
+    a, b, i, cl = p + "a", p + "b", p + "i", p + "c"
+    boot(i, idx=5, push=False, lans=(12352,))
+    sh(i, "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+          "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+          "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=198.51.100.1/24\\nDHCPServer=yes\\n\\n[DHCPServer]\\nPoolOffset=100\\nPoolSize=50\\n"
+          "EmitRouter=yes\\nEmitDNS=yes\\nDNS=10.0.2.3\\nDefaultLeaseTimeSec=600\\n' > /etc/systemd/network/31-wan.network; "
+          "systemctl restart systemd-networkd; sleep 4; nft add table ip nat; "
+          "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade")
+    boot(a, idx=1, wan=False, lans=(12352, 12345, 12353))
+    addr = ""
+    for _ in range(20):
+        _, addr = sh(a, "ip -4 -br addr show eth0; ip route show default")
+        if "198.51.100." in addr and "default" in addr:
+            break
+        time.sleep(3)
+    if not rec(p.upper() + ".wan-dhcp", "198.51.100." in addr, " ".join(addr.split())):
+        return None
+    rc, out = sh(a, "dmzctl takeover --lan eth1 --address 10.20.0.1/24 > /root/takeover.log 2>&1; echo rc=$?; tail -4 /root/takeover.log; dmzctl host status | head -3", 900)
+    if not rec(p.upper() + ".takeover", "rc=0" in out, " ".join(out.split())[-400:]):
+        return None
+    sh(a, "cat > /root/standalone.yml <<'X'\n" + STANDALONE + "X\n")
+    rc, out = sh(a, "dmzd-webbs install /root/standalone.yml --replace >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -2 && dmzctl confirm 2>&1", 900)
+    if not rec(p.upper() + ".standalone", rc == 0, "the standalone box runs its full config" if rc == 0 else out[-400:]):
+        return None
+    boot(cl, idx=4, push=False, wan=False, lans=(12345,))
+    sh(cl, "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+           "systemctl restart systemd-networkd; sleep 8")
+    rec(p.upper() + ".client-before", sh(cl, "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0, "the LAN client works through the standalone box")
+    boot(b, idx=2, wan=False, lans=(12352, 12345, 12353))
+    sh(b, "useradd -m admin 2>/dev/null; printf 'admin ALL=(ALL) NOPASSWD: ALL\\n' > /etc/sudoers.d/admin; chmod 440 /etc/sudoers.d/admin; "
+          "systemctl enable --now sshd; rm -f /etc/dmz/gateway.yml")
+    _, pub = sh(a, "test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub")
+    sh(b, "install -d -m 700 -o admin -g admin /home/admin/.ssh; printf '%s\\n' '" + pub.strip() + "' > /home/admin/.ssh/authorized_keys; "
+          "chown admin:admin /home/admin/.ssh/authorized_keys; chmod 600 /home/admin/.ssh/authorized_keys")
+    baddr = ""
+    for _ in range(20):
+        _, baddr = sh(b, "ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1")
+        if baddr.strip().startswith("198.51.100."):
+            break
+        time.sleep(3)
+    if not rec(p.upper() + ".second-box", baddr.strip().startswith("198.51.100."), "the second box has a WAN-segment address: " + baddr.strip()):
+        return None
+    return a, b, i, cl, baddr.strip()
+
+
+def client_ok(cl, tries=10):
+    for _ in range(tries):
+        if sh(cl, "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0:
+            return True
+        time.sleep(3)
+    return False
+
+
+def v15():
+    """`dmzctl ha add` end to end (R-CLI-76 to R-CLI-80): one command on the standalone box makes the pair; one node active, the client works, failover."""
+    bed = ha_add_bed("v15")
+    if not bed:
+        return
+    a, b, i, cl, baddr = bed
+    rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; tail -25 /root/ha-add.log", 2400)
+    rec("V15.ha-add", "rc=0" in out, " ".join(out.split())[-900:])
+    _, match = sh(a, "grep -E '^  pass (WAN|LAN|HA link) ' /root/ha-add.log")
+    rec("V15.wire-match", match.count("pass") == 3, " | ".join(l.strip() for l in match.splitlines()))
+    st = {}
+    for _ in range(40):
+        for n in (a, b):
+            _, st[n] = sh(n, "ip -4 -br addr show wan0 2>/dev/null")
+        if sum("198.51.100." in v for v in st.values()) == 1:
+            break
+        time.sleep(3)
+    active = [n for n in st if "198.51.100." in st[n]]
+    rec("V15.one-active", len(active) == 1 and active[0] == a, "exactly one node, the primary, holds the WAN lease: " + " | ".join(f"{n}: {' '.join(st[n].split())}" for n in st))
+    rec("V15.client-pair", client_ok(cl), "the LAN client works through the pair")
+    _, hs = sh(b, "dmzctl host status | sed -n 's/^state *//p'; dmzctl ha status 2>&1 | head -6")
+    rec("V15.secondary-confirmed", hs.startswith("confirmed"), " ".join(hs.split())[:300])
+    _, dm = sh(a, "systemctl is-active dmz-ha-add-revert.timer")
+    rec("V15.dead-man-cancelled", dm.strip() != "active", dm.strip())
+    if len(active) == 1:
+        sh(active[0], "systemctl stop dmz-ha-guard keepalived")
+        moved = ""
+        for _ in range(40):
+            _, moved = sh(b, "ip -4 -br addr show wan0")
+            if "198.51.100." in moved:
+                break
+            time.sleep(3)
+        rec("V15.failover", "198.51.100." in moved, f"{b} took the WAN lease: " + " ".join(moved.split()))
+        rec("V15.client-after-failover", client_ok(cl, 15), "the LAN client keeps working through the second node")
+    stop_(cl, b, a, i)
+
+
+def v16():
+    """`dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is standalone again at once, the client works."""
+    bed = ha_add_bed("v16")
+    if not bed:
+        return
+    a, b, i, cl, baddr = bed
+    sh(b, "mv /usr/bin/dmzctl /usr/bin/dmzctl.real; printf '#!/bin/sh\\ncase \"$*\" in *\"host takeover\"*) echo refused by the test >&2; exit 1;; esac\\n"
+          "exec /usr/bin/dmzctl.real \"$@\"\\n' > /usr/bin/dmzctl; chmod 755 /usr/bin/dmzctl")
+    rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; tail -12 /root/ha-add.log", 2400)
+    rec("V16.ha-add-stops", "rc=1" in out and "STOPPED" in out and "standalone again" in out, " ".join(out.split())[-700:])
+    _, cfg = sh(a, "cmp -s /etc/dmz/gateway.yml /root/standalone.yml && echo same; ip -br link show ha0 2>&1 | head -1; systemctl is-active dmz-ha-add-revert.timer")
+    rec("V16.primary-standalone", cfg.startswith("same"), " ".join(cfg.split()))
+    _, lan = sh(a, "ip -4 -br addr show lan0")
+    rec("V16.lan-address", "10.20.0.1/24" in lan, " ".join(lan.split()))
+    rec("V16.client-after", client_ok(cl, 15), "the LAN client works through the standalone box again")
+    stop_(cl, b, a, i)
+
+
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -904,7 +1020,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

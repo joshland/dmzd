@@ -147,7 +147,7 @@ func firstLine(s string) string {
 // pull is the secondary's side of Q-CLI-13: pin the primary's host key to the token's fingerprint, ask for the bundle over SSH, compare it with
 // what is here, write what is missing, verify by hash and tell the primary it is done.
 func (b *boot) pull(t Token) result {
-	c, m := b.c, b.m
+	c := b.c
 	refuse := func(f string, a ...any) result { return result{state: stRefused, detail: fmt.Sprintf(f, a...)} }
 
 	// where to connect: the token's HA address, or --primary (the HA link of this node may not be up before its takeover); either way the key is pinned
@@ -213,82 +213,9 @@ func (b *boot) pull(t Token) result {
 	if json.Unmarshal([]byte(raw), &bd) != nil || bd.V != 1 {
 		return refuse("the primary sent an answer this dmzctl cannot read (different versions?)")
 	}
-	if bd.Vrid != m.Ha.Vrid || bd.VIP != m.Ha.VipLan.String() {
-		return refuse("the primary's vrid/vip.lan (%d, %s) differ from this node's (%d, %s)", bd.Vrid, bd.VIP, m.Ha.Vrid, m.Ha.VipLan)
-	}
-	if len(bd.Missing) > 0 {
-		return refuse("the primary has no key yet for tunnel(s) %s: let its bootstrap finish (the first apply makes them), then pair", strings.Join(bd.Missing, ", "))
-	}
-	have := map[string]bTunnel{}
-	for _, tn := range bd.Tunnels {
-		have[tn.Name] = tn
-	}
-	var ts []target
-	sec, err := base64.StdEncoding.DecodeString(bd.Secret)
-	if err != nil || vrrpValid(strings.TrimSpace(string(sec))) != nil {
-		return refuse("the primary's HA secret is not 1 to 8 characters")
-	}
-	ts = append(ts, target{key: "secret", label: "HA secret", path: c.RP(m.Ha.SecretFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sec)) + "\n"), flag: "rotate"})
-	if m.Ha.SyncKeyFile != "" {
-		sk, err := base64.StdEncoding.DecodeString(bd.Sync)
-		if err != nil || syncValid(strings.TrimSpace(string(sk))) != nil {
-			return refuse("the primary sent no usable HA sync key (this node's config names a sync key)")
-		}
-		ts = append(ts, target{key: "sync", label: "HA sync key", path: c.RP(m.Ha.SyncKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sk)) + "\n"), flag: "rotate"})
-	}
-	names := map[string]bool{}
-	for _, tn := range m.Tunnels() {
-		names[tn.Name] = true
-		pk, ok := have[tn.Name]
-		if !ok {
-			return refuse("tunnel %s is in this node's config but not on the primary: the two gateway.yml files differ", tn.Name)
-		}
-		kd := c.RP(tn.KeyDir())
-		ts = append(ts, target{key: "tunnel/" + tn.Name + "/private", label: "key of tunnel " + tn.Name, path: filepath.Join(kd, "private.key"), mode: 0o600, data: []byte(pk.Private + "\n"), flag: "replace-keys"},
-			target{key: "tunnel/" + tn.Name + "/public", label: "public key of tunnel " + tn.Name, path: filepath.Join(kd, "public.key"), mode: 0o644, data: []byte(pk.Public + "\n"), flag: "replace-keys"})
-	}
-	for n := range have {
-		if !names[n] {
-			return refuse("tunnel %s is on the primary but not in this node's config: the two gateway.yml files differ", n)
-		}
-	}
-	// compare before writing anything: a conflict stops the whole pull
-	var writes []target
-	for _, tg := range ts {
-		cur, err := os.ReadFile(tg.path)
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-			writes = append(writes, tg)
-		case err != nil:
-			return refuse("%v", err)
-		case sum(cur) == sum(tg.data):
-		case !b.a.Bool(tg.flag):
-			return refuse("%s (%s) differs from the primary's and is not replaced. If this node's is the mistake, run again with --%s (the old file is backed up first).", tg.label, tg.path, flagName(tg.flag))
-		default:
-			writes = append(writes, tg)
-		}
-	}
-	var done []string
-	for _, tg := range writes {
-		bk, err := backup(c, tg.path)
-		if err != nil {
-			return refuse("cannot back up %s: %v", tg.path, err)
-		}
-		if strings.HasPrefix(tg.key, "tunnel") { // /etc/dmz/wg and /etc/dmz/wg/<tunnel>: 0700, as the apply makes them (R-APPLY-35)
-			if err := ensureDir(filepath.Dir(filepath.Dir(tg.path)), 0o700); err != nil || ensureDir(filepath.Dir(tg.path), 0o700) != nil {
-				return refuse("cannot create %s", filepath.Dir(tg.path))
-			}
-		} else if err := ensureDir(filepath.Dir(tg.path), 0o755); err != nil {
-			return refuse("%v", err)
-		}
-		if err := atomicWrite(tg.path, tg.data, tg.mode); err != nil {
-			return refuse("cannot write %s: %v", tg.path, err)
-		}
-		d := tg.label
-		if bk != "" {
-			d += " (old one in " + bk + ")"
-		}
-		done = append(done, d)
+	ts, done, err := b.installBundle(bd)
+	if err != nil {
+		return refuse("%v", err)
 	}
 	// verify: read the files back and compare their hashes with the ones the primary computes from its own
 	hraw, err := ask("hashes")
@@ -355,4 +282,88 @@ func (b *boot) verdict(t Token) {
 	} else {
 		c.Println("  VRRP and conntrackd are not running yet: after the takeover and the first apply, `dmzctl ha status` shows the pair")
 	}
+}
+
+// installBundle checks a bundle against this node's model and writes what is missing: the HA secret, the sync key and the tunnel keys, compared
+// before anything is written (a conflict writes nothing unless the matching replace flag is given). It returns every target and what it wrote.
+func (b *boot) installBundle(bd bundle) ([]target, []string, error) {
+	c, m := b.c, b.m
+	if bd.Vrid != m.Ha.Vrid || bd.VIP != m.Ha.VipLan.String() {
+		return nil, nil, fmt.Errorf("the primary's vrid/vip.lan (%d, %s) differ from this node's (%d, %s)", bd.Vrid, bd.VIP, m.Ha.Vrid, m.Ha.VipLan)
+	}
+	if len(bd.Missing) > 0 {
+		return nil, nil, fmt.Errorf("the primary has no key yet for tunnel(s) %s: let its bootstrap finish (the first apply makes them), then pair", strings.Join(bd.Missing, ", "))
+	}
+	have := map[string]bTunnel{}
+	for _, tn := range bd.Tunnels {
+		have[tn.Name] = tn
+	}
+	var ts []target
+	sec, err := base64.StdEncoding.DecodeString(bd.Secret)
+	if err != nil || vrrpValid(strings.TrimSpace(string(sec))) != nil {
+		return nil, nil, fmt.Errorf("the primary's HA secret is not 1 to 8 characters")
+	}
+	ts = append(ts, target{key: "secret", label: "HA secret", path: c.RP(m.Ha.SecretFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sec)) + "\n"), flag: "rotate"})
+	if m.Ha.SyncKeyFile != "" {
+		sk, err := base64.StdEncoding.DecodeString(bd.Sync)
+		if err != nil || syncValid(strings.TrimSpace(string(sk))) != nil {
+			return nil, nil, fmt.Errorf("the primary sent no usable HA sync key (this node's config names a sync key)")
+		}
+		ts = append(ts, target{key: "sync", label: "HA sync key", path: c.RP(m.Ha.SyncKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sk)) + "\n"), flag: "rotate"})
+	}
+	names := map[string]bool{}
+	for _, tn := range m.Tunnels() {
+		names[tn.Name] = true
+		pk, ok := have[tn.Name]
+		if !ok {
+			return nil, nil, fmt.Errorf("tunnel %s is in this node's config but not on the primary: the two gateway.yml files differ", tn.Name)
+		}
+		kd := c.RP(tn.KeyDir())
+		ts = append(ts, target{key: "tunnel/" + tn.Name + "/private", label: "key of tunnel " + tn.Name, path: filepath.Join(kd, "private.key"), mode: 0o600, data: []byte(pk.Private + "\n"), flag: "replace-keys"},
+			target{key: "tunnel/" + tn.Name + "/public", label: "public key of tunnel " + tn.Name, path: filepath.Join(kd, "public.key"), mode: 0o644, data: []byte(pk.Public + "\n"), flag: "replace-keys"})
+	}
+	for n := range have {
+		if !names[n] {
+			return nil, nil, fmt.Errorf("tunnel %s is on the primary but not in this node's config: the two gateway.yml files differ", n)
+		}
+	}
+	// compare before writing anything: a conflict stops the whole pull
+	var writes []target
+	for _, tg := range ts {
+		cur, err := os.ReadFile(tg.path)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			writes = append(writes, tg)
+		case err != nil:
+			return nil, nil, fmt.Errorf("%v", err)
+		case sum(cur) == sum(tg.data):
+		case !b.a.Bool(tg.flag):
+			return nil, nil, fmt.Errorf("%s (%s) differs from the primary's and is not replaced. If this node's is the mistake, run again with --%s (the old file is backed up first)", tg.label, tg.path, flagName(tg.flag))
+		default:
+			writes = append(writes, tg)
+		}
+	}
+	var done []string
+	for _, tg := range writes {
+		bk, err := backup(c, tg.path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cannot back up %s: %v", tg.path, err)
+		}
+		if strings.HasPrefix(tg.key, "tunnel") { // /etc/dmz/wg and /etc/dmz/wg/<tunnel>: 0700, as the apply makes them (R-APPLY-35)
+			if err := ensureDir(filepath.Dir(filepath.Dir(tg.path)), 0o700); err != nil || ensureDir(filepath.Dir(tg.path), 0o700) != nil {
+				return nil, nil, fmt.Errorf("cannot create %s", filepath.Dir(tg.path))
+			}
+		} else if err := ensureDir(filepath.Dir(tg.path), 0o755); err != nil {
+			return nil, nil, fmt.Errorf("%v", err)
+		}
+		if err := atomicWrite(tg.path, tg.data, tg.mode); err != nil {
+			return nil, nil, fmt.Errorf("cannot write %s: %v", tg.path, err)
+		}
+		d := tg.label
+		if bk != "" {
+			d += " (old one in " + bk + ")"
+		}
+		done = append(done, d)
+	}
+	return ts, done, nil
 }

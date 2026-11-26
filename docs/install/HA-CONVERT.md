@@ -1,5 +1,12 @@
 # Converting a standalone box to an A/B pair
 
+**For the shared-WAN shape with a free NIC for the HA cable, use [HA-ADD.md](HA-ADD.md) instead** (`dmzctl ha add`, one command: NICs matched by the
+wire, secrets and pairing done for you, both boxes undo it by themselves if it fails). This page stays the manual path, and the only one for the VIP
+shape and an HA VLAN.
+
+**The undo of step 8 below is wrong today** (report-66): `dmzctl restore --last-good` does not rename the NICs back. From the console, put your copy
+back and apply with the rename instead: `cp /etc/dmz/gateway.yml.standalone /etc/dmz/gateway.yml && dmzctl apply -e dmz_rename_links=true`.
+
 Requirement: R-CLI-66 ([cli](../spec/cli.md)). The command is `dmzctl ha convert`. It writes **two new files** and never touches the live `gateway.yml`; everything else is
 the procedure below, which you run by hand. Background: [HA-SETUP.md](HA-SETUP.md) (what a pair is), [BOOTSTRAP.md](BOOTSTRAP.md) (`bootstrap`, `--join`, pairing),
 [shared-wan.md](../spec/shared-wan.md) (the shared shape).

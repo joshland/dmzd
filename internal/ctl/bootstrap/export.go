@@ -7,11 +7,13 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
 // runExport is what `--join` runs on the primary over SSH (Q-CLI-13): `dmzctl bootstrap --export-pairing bundle|hashes|done`, the token's nonce on stdin
@@ -31,10 +33,6 @@ func runExport(c *cli.Ctx, a *cli.Args, mode string) int {
 		return refuse()
 	}
 	b.m = m
-	read := func(path string) (string, bool) {
-		raw, err := os.ReadFile(path)
-		return strings.TrimSpace(string(raw)), err == nil
-	}
 	switch mode {
 	case "done":
 		p.Used = nowUnix(c)
@@ -47,11 +45,35 @@ func runExport(c *cli.Ctx, a *cli.Args, mode string) int {
 	default:
 		return c.Failf("--export-pairing is bundle, hashes or done")
 	}
+	bd, files, err := collectBundle(c, m)
+	if err != nil {
+		return c.Failf("%v", err)
+	}
+	enc := json.NewEncoder(c.Stdout)
+	if mode == "hashes" {
+		// the secondary stores each file as the trimmed content plus a newline: hash that form, so the two sides compare like with like
+		h := map[string]string{}
+		for k, v := range files {
+			h[k] = sum([]byte(v + "\n"))
+		}
+		_ = enc.Encode(h)
+		return 0
+	}
+	_ = enc.Encode(bd)
+	return 0
+}
+
+// collectBundle reads the primary's pair secrets: the bundle (secrets base64, as sent) and the trimmed content of each file by key (for the hashes).
+func collectBundle(c *cli.Ctx, m *model.Model) (bundle, map[string]string, error) {
+	read := func(path string) (string, bool) {
+		raw, err := os.ReadFile(path)
+		return strings.TrimSpace(string(raw)), err == nil
+	}
 	files := map[string]string{} // key -> trimmed content
 	if s, ok := read(c.RP(m.Ha.SecretFile)); ok {
 		files["secret"] = s
 	} else {
-		return c.Failf("bootstrap: the primary has no HA secret yet")
+		return bundle{}, nil, errors.New("bootstrap: the primary has no HA secret yet")
 	}
 	if m.Ha.SyncKeyFile != "" {
 		if s, ok := read(c.RP(m.Ha.SyncKeyFile)); ok {
@@ -70,20 +92,9 @@ func runExport(c *cli.Ctx, a *cli.Args, mode string) int {
 		bd.Tunnels = append(bd.Tunnels, bTunnel{Name: t.Name, Private: priv, Public: pub})
 		files["tunnel/"+t.Name+"/private"], files["tunnel/"+t.Name+"/public"] = priv, pub
 	}
-	enc := json.NewEncoder(c.Stdout)
-	if mode == "hashes" {
-		// the secondary stores each file as the trimmed content plus a newline: hash that form, so the two sides compare like with like
-		h := map[string]string{}
-		for k, v := range files {
-			h[k] = sum([]byte(v + "\n"))
-		}
-		_ = enc.Encode(h)
-		return 0
-	}
 	bd.Secret = base64.StdEncoding.EncodeToString([]byte(files["secret"]))
 	if s, ok := files["sync"]; ok {
 		bd.Sync = base64.StdEncoding.EncodeToString([]byte(s))
 	}
-	_ = enc.Encode(bd)
-	return 0
+	return bd, files, nil
 }

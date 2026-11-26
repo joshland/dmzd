@@ -183,6 +183,9 @@ order of commands (the whole procedure, with the rollback of each step, is docs/
 	return 0
 }
 
+// DumpPair is the file text of one converted document (no placeholders), for `ha add`.
+func DumpPair(m *config.Map, which, src string) (string, error) { return dumpPair(m, which, src, nil) }
+
 // dumpPair is the file text: a header and the dump in insertion order.
 func dumpPair(m *config.Map, which, src string, fill []string) (s string, err error) {
 	defer func() {

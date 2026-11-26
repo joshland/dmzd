@@ -16,6 +16,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 1 | [install/FIELD-RUNBOOK.md](install/FIELD-RUNBOOK.md) | **The bring-up of one standalone box**, step by step (takeover first, provisioning, confirm) |
 | 2 | [install/QUICKSTART.md](install/QUICKSTART.md) | The short path for each shape: one firewall, a shared-WAN pair, a VIP pair |
 | 3 | [install/HA-SETUP.md](install/HA-SETUP.md) | Two nodes as a pair from the start: VIP or shared WAN, the checks, `ha.vip.zones` |
+| 4 | [install/HA-ADD.md](install/HA-ADD.md) | Adding a second node with one command over ssh (`dmzctl ha add`, shared WAN) |
 | 4 | [install/HA-CONVERT.md](install/HA-CONVERT.md) | Turning a running standalone box into a pair |
 | 5 | [install/WEBBS-IMPORT.md](install/WEBBS-IMPORT.md) | Cutting over from OPNsense or pfSense (the browser import) |
 | 6 | [install/BOOTSTRAP.md](install/BOOTSTRAP.md) | `dmzctl bootstrap`: drafting the config from the box, `--join` for the second node |

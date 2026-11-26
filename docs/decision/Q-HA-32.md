@@ -59,4 +59,5 @@ Asked which face (the CLI on the primary over ssh, webbs on the second box, or b
 
 ## Actions
 
-- [ ] Contract and spec; `dmzctl ha add` with a fake-remote test per step; the wire-match probe tested on tests/vm (two VMs on one hub); a rig 1b block from a pristine snapshot; HA-CONVERT.md becomes the manual fallback.
+- [x] Contract ([ha-add.md](../contracts/ha-add.md)) and spec (R-CLI-76 to R-CLI-80); `dmzctl ha add` with a fake-remote test per step; HA-CONVERT.md points to it and stays the manual path (2.0.6). Version 1: the shared-WAN shape with a dedicated HA NIC; the pairing codes are compared by `ha add` over the confirmed ssh session.
+- [ ] The local bed scenario V15 (end to end, and the dead-man revert); a rig 1b block from a pristine snapshot; then the field (x762).

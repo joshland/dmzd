@@ -608,3 +608,56 @@ the path of the token file, mode 0600) for the Terraform path of R-WEB-62; it is
 **R-CLI-75** (built; TestPKGBUILD_RCLI75_DmzdAllDependsOnTheBoxPackages; Q-PKG-8) **The `dmzd-all` meta-package.** The packaging shall build `dmzd-all`, a package with no files that depends on `dmzd-tools`,
 `dmzd`, `dmzd-features`, `dmzd-webbs` and `dmzd-keyring`, so that one name installs a whole box. It does not depend on the workstation packages
 (`dmzd-admin`, `terraform-provider-dmz`).
+
+## Adding the second node over ssh: `dmzctl ha add` (Q-HA-32, 2026-11-26)
+
+`dmzctl ha add LOGIN@HOST`, run as root on a standalone box, makes it the primary of a shared-WAN pair and a fresh Arch box the secondary, over the
+admin's own ssh. The interface between the two boxes is [ha-add.md](../contracts/ha-add.md); the admin's guide is
+[HA-ADD.md](../install/HA-ADD.md); the manual path stays [HA-CONVERT.md](../install/HA-CONVERT.md). Version 1 is the shared-WAN shape with a dedicated
+HA NIC; the VIP shape and an HA VLAN stay with `ha convert`. **Gap (all five):** the local bed scenario V15 and a rig 1b run have not run yet.
+
+**R-CLI-76** (built, gap; TestTarget_RCLI76_LoginAndHost, TestFacts_RCLI76_ReadAndPreChecks; Q-HA-32) **Connect and read.** `ha add` shall refuse
+unless run as root on a valid standalone document (`this box is already part of a pair`), and shall run `ha convert`'s conversion with placeholders
+before it touches the second box, so every refusal of R-CLI-66 comes first. It confirms the second box's ed25519 host key with the admin (the SHA256
+fingerprint, y/N) and pins it for every later connection; ssh runs as the admin who ran sudo (`$SUDO_USER`), so their key, agent or password works,
+over one multiplexed master connection per address. It then reads, without sudo: hostname, CPU architecture, pacman, `ip -j link` and `ip -j addr`,
+the clock and NTP state, free space on `/`, whether `/etc/dmz/gateway.yml` exists and which dmzd is installed. It refuses (`FAIL` lines) a box without
+pacman, of another architecture, with a gateway.yml (unless `--force`), with fewer than three Ethernet NICs, under 1 GB free, or a clock more than
+30 s off (a warning from 5 s). The login is root, uses sudo without a password, or gives the sudo password once: it is read without echo, kept in memory
+only and fed to `sudo -S`. Every command run on the second box is printed before it runs.
+
+**R-CLI-77** (built, gap; TestRepo_RCLI77_SectionsCopied; Q-HA-32) **Install dmzd on the second box** (asked first). The second box gets this node's
+`[dmzd...]` sections of `/etc/pacman.conf` and trusts the registry key `22D333108EE6BE1EA7A4A4214480564A7CB251A9` (exported from this node's keyring),
+so later upgrades come from the same place; then `pacman -Syu`, then this node's exact dmzd package files from its pacman cache (`pacman -U`; every
+installed `dmzd*` package except `dmzd-webbs` and `dmzd-witness`), or from the repository when the cache lacks one. The installed `dmzd` version shall
+equal this node's (`upgrade this node first` otherwise). A second box that has this node's version already is left alone; one with another version is
+refused.
+
+**R-CLI-78** (built, gap; TestProbe_RCLI78_FrameRoundTrip, TestMatch_RCLI78_OneNICPerRole; Q-HA-32) **Match the NICs by the wire and check the
+network.** This node's HA NIC is `--ha-nic MAC` or the only physical NIC the document does not use (more or none: refused with the list). The second
+box runs `dmzctl ha add --listen` (its down Ethernet NICs brought up, then put back), while this node sends raw broadcast frames (EtherType 0x88B5,
+`dmzd-ha-add/1 <nonce> <role>`) out of its WAN, LAN and HA NIC: each role shall be seen on exactly one NIC of the second box, and no NIC may see two
+roles (each failure says what to cable). The matched NICs' MACs fill the secondary document; an MTU that differs is a warning; the secondary's planned
+LAN address shall not answer `arping -D` on the LAN. `ha add` prints, before the last question, what the admin must change outside the boxes: DHCP
+relays point at both nodes' own LAN addresses (Q-DHCP-4), BGP and OSPF peers add the second node.
+
+**R-CLI-79** (built, gap; TestReceive_RCLI79_DocAndSecretsIdentical, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms; Q-HA-32, Q-CLI-13) **The
+session over the HA cable, the secrets and the pairing.** Both ends of the HA cable get their HA address of the converted documents (temporarily, until
+the applies own them); the HA address of the second box shall answer, and every command after the last question runs over a second master connection
+to it, whose addresses survive both nodes' NIC renames. The second box receives its document and the bundle of `bootstrap --join` (HA secret, sync key,
+tunnel keys) on the stdin of `dmzctl ha add --receive`, never on a command line or a screen; each file is compared by sha256 with the primary's, and the
+join record is written as by `bootstrap --join`. The pairing runs `dmzctl ha pair` on both nodes at once and `ha add` compares the two codes itself:
+both outputs reach it over channels the admin vouched for (this node, and the session whose host key the admin confirmed), which is what the comparison
+of two consoles proves. Codes that differ stop the run with nothing confirmed.
+
+**R-CLI-80** (built, gap; TestBringUp_RCLI80_SafeOrder, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_RCLI80_PrimaryMustBecomeActive,
+TestRevert_RCLI80_StandaloneBack; Q-HA-32) **The bring-up order and the way back.** After the last question, with SIGHUP ignored and the output also in
+`/var/log/dmz/ha-add-<time>.log`: this node keeps its standalone document in `/var/lib/dmz/ha-add/standalone.yml`, takes a restore point, makes the HA
+secrets (`bootstrap`'s step), **arms a dead-man** (`systemd-run --unit=dmz-ha-add-revert --on-active=<window+10>m dmzctl ha add --revert`) and only
+then applies the primary document with its NICs renamed; it shall be active within 90 s (the LAN VIP up, a WAN lease, a default route). Then the second
+box receives (R-CLI-79) and runs `dmzctl host takeover --rename-links --window <window>` (R-CLI-52); when its takeover is done, both pair, and both
+converge with the peer reachable. **The finish order is fixed:** this node's dead-man is cancelled first, then the second box confirms (`dmzctl host
+confirm`), because a confirmed secondary beside a primary that went back to standalone would raise the LAN address twice. A failure after the primary's
+apply runs `--revert` at once and never confirms the second box, whose takeover window rolls it back. `--revert` applies the kept standalone document
+with `dmz_rename_links=true` (`dmzctl restore --last-good` cannot: it does not rename NICs back, report-66) and stops the timer. `--window` is 5 to
+120 minutes (default 20).

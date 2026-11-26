@@ -1,0 +1,467 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package haadd
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+)
+
+// R-CLI-78. TestProbe_RCLI78_FrameRoundTrip: a probe frame carries its nonce and role, plain or with one VLAN tag; anything else is not a probe.
+func TestProbe_RCLI78_FrameRoundTrip(t *testing.T) {
+	src := net.HardwareAddr{0x52, 0x54, 0, 0xaa, 0, 1}
+	f := encodeProbe(src, "0123456789abcdef", RoleHA)
+	if len(f) < 60 || !bytes.Equal(f[:6], []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}) || !bytes.Equal(f[6:12], src) {
+		t.Fatalf("frame header: % x", f[:14])
+	}
+	tagged := append(append(append([]byte{}, f[:12]...), 0x81, 0x00, 0x00, 0x14), f[12:]...)
+	for _, tc := range []struct {
+		name  string
+		frame []byte
+		ok    bool
+	}{
+		{"plain", f, true},
+		{"vlan tagged", tagged, true},
+		{"other ethertype", append(append(append([]byte{}, f[:12]...), 0x08, 0x00), f[14:]...), false},
+		{"wrong magic", append(append([]byte{}, f[:14]...), []byte("dmzd-ha-add/9 0123456789abcdef ha")...), false},
+		{"unknown role", append(append([]byte{}, f[:14]...), []byte(probeMagic+" 0123456789abcdef dmz")...), false},
+		{"short", f[:10], false},
+	} {
+		n, r, ok := decodeProbe(tc.frame)
+		if ok != tc.ok || ok && (n != "0123456789abcdef" || r != RoleHA) {
+			t.Errorf("%s: %q %q %v", tc.name, n, r, ok)
+		}
+	}
+}
+
+// R-CLI-78. TestMatch_RCLI78_OneNICPerRole: each role must be seen on exactly one NIC of the second box, and no NIC may see two roles.
+func TestMatch_RCLI78_OneNICPerRole(t *testing.T) {
+	roles := []string{RoleWAN, RoleLAN, RoleHA}
+	for _, tc := range []struct {
+		name  string
+		heard Heard
+		want  Match
+		prob  string
+	}{
+		{"all three", Heard{"ens18": {RoleWAN}, "ens19": {RoleLAN}, "ens20": {RoleHA}}, Match{RoleWAN: "ens18", RoleLAN: "ens19", RoleHA: "ens20"}, ""},
+		{"HA cable missing", Heard{"ens18": {RoleWAN}, "ens19": {RoleLAN}}, nil, "no NIC of the secondary sees the primary's HA link"},
+		{"LAN on two NICs", Heard{"ens18": {RoleWAN}, "ens19": {RoleLAN}, "ens21": {RoleLAN}, "ens20": {RoleHA}}, nil, "seen on ens19 and ens21"},
+		{"bridged segments", Heard{"ens18": {RoleLAN, RoleWAN}, "ens20": {RoleHA}}, nil, "those segments are bridged"},
+	} {
+		m, probs := matchNICs(tc.heard, roles)
+		got := strings.Join(probs, "\n")
+		if tc.prob == "" && (got != "" || fmt.Sprint(m) != fmt.Sprint(tc.want)) || tc.prob != "" && !strings.Contains(got, tc.prob) {
+			t.Errorf("%s: match %v problems %q", tc.name, m, got)
+		}
+	}
+}
+
+const sampleFacts = `##hostname
+fw-b
+##arch
+x86_64
+##kernel
+6.18.1-arch1-1
+##pacman
+/usr/bin/pacman
+##link
+[{"ifindex":1,"ifname":"lo","flags":["LOOPBACK","UP"],"mtu":65536,"operstate":"UNKNOWN","link_type":"loopback","address":"00:00:00:00:00:00"},
+ {"ifindex":2,"ifname":"ens18","flags":["BROADCAST","UP","LOWER_UP"],"mtu":1500,"operstate":"UP","link_type":"ether","address":"52:54:00:aa:00:02"},
+ {"ifindex":3,"ifname":"ens19","flags":["BROADCAST"],"mtu":1500,"operstate":"DOWN","link_type":"ether","address":"52:54:00:bb:00:02"},
+ {"ifindex":4,"ifname":"ens20","flags":["BROADCAST"],"mtu":9000,"operstate":"DOWN","link_type":"ether","address":"52:54:00:cc:00:02"}]
+##addr
+[{"ifname":"ens18","addr_info":[{"family":"inet","local":"192.0.2.50","prefixlen":24}]}]
+##time
+%d
+##ntp
+yes
+##df
+/dev/vda2 20000000 3000000 16000000 16%% /
+##gateway
+##dmzd
+##uid
+1000
+##sudo
+##end
+`
+
+// R-CLI-76. TestFacts_RCLI76_ReadAndPreChecks: the read-only answer is parsed, and the second box is refused when it is not a fresh Arch box of the
+// same architecture with three NICs and a clock close to this node's.
+func TestFacts_RCLI76_ReadAndPreChecks(t *testing.T) {
+	now := int64(1_800_000_000)
+	f, err := parseFacts(fmt.Sprintf(sampleFacts, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Hostname != "fw-b" || len(f.Ethers()) != 3 || f.Root || f.SudoNoPasswd || f.Dmzd != "" || f.FreeKB != 16000000 {
+		t.Fatalf("facts: %+v", f)
+	}
+	if n, _ := f.NIC("ens18"); len(n.Addrs) != 1 || n.Addrs[0] != "192.0.2.50/24" || !n.Carrier() {
+		t.Errorf("ens18: %+v", n)
+	}
+	if _, err := parseFacts("##hostname\nx\n"); err == nil {
+		t.Error("a cut answer was accepted")
+	}
+	for _, tc := range []struct {
+		name  string
+		tweak func(*Facts)
+		arch  string
+		skew  int64
+		force bool
+		want  string // a FAIL text, or "" for no failure
+	}{
+		{"fresh box", nil, "x86_64", 0, false, ""},
+		{"no pacman", func(f *Facts) { f.Pacman = false }, "x86_64", 0, false, "has no pacman"},
+		{"other arch", nil, "aarch64", 0, false, "CPU architecture x86_64 differs"},
+		{"configured", func(f *Facts) { f.HasConfig = true }, "x86_64", 0, false, "not a fresh box"},
+		{"configured, forced", func(f *Facts) { f.HasConfig = true }, "x86_64", 0, true, ""},
+		{"clock far off", nil, "x86_64", 120, false, "the clocks differ by 120 s"},
+		{"clock a little off", nil, "x86_64", 10, false, ""},
+		{"two NICs", func(f *Facts) { f.NICs = f.NICs[:3] }, "x86_64", 0, false, "needs three"},
+	} {
+		g := f
+		g.NICs = append([]NIC{}, f.NICs...)
+		if tc.tweak != nil {
+			tc.tweak(&g)
+		}
+		ls := preChecks(g, tc.arch, now+tc.skew, tc.force)
+		var fails []string
+		for _, l := range ls {
+			if l.Level == Fail {
+				fails = append(fails, l.Text)
+			}
+		}
+		got := strings.Join(fails, "\n")
+		if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("%s: fails %q", tc.name, got)
+		}
+	}
+}
+
+// R-CLI-76. TestTarget_RCLI76_LoginAndHost: LOGIN@HOST, a bare host with the sudo user as login, and what could be taken for an ssh option.
+func TestTarget_RCLI76_LoginAndHost(t *testing.T) {
+	for _, tc := range []struct{ in, sudo, login, host string }{
+		{"admin@10.0.0.5", "joshua", "admin", "10.0.0.5"},
+		{"fw-b.lan", "joshua", "joshua", "fw-b.lan"},
+		{"fw-b", "", "root", "fw-b"},
+		{"-oProxyCommand=x", "joshua", "", ""},
+		{"admin@-x", "joshua", "", ""},
+		{"", "joshua", "", ""},
+	} {
+		l, h, err := parseTarget(tc.in, tc.sudo)
+		if (tc.host == "") != (err != nil) || l != tc.login || h != tc.host {
+			t.Errorf("%q: %q %q %v", tc.in, l, h, err)
+		}
+	}
+}
+
+// R-CLI-77. TestRepo_RCLI77_SectionsCopied: only the [dmzd...] sections of pacman.conf are copied to the second box.
+func TestRepo_RCLI77_SectionsCopied(t *testing.T) {
+	conf := "[options]\nHoldPkg = pacman\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[dmzd-testing]\nServer = https://example.net/arch/dmzd-testing/x86_64\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n"
+	got := repoSections(conf)
+	if got != "[dmzd-testing]\nServer = https://example.net/arch/dmzd-testing/x86_64\n\n" {
+		t.Errorf("sections: %q", got)
+	}
+}
+
+// ---- the bring-up against a fake second box
+
+type event struct{ log []string }
+
+var evMu sync.Mutex
+
+func (e *event) add(s string) { evMu.Lock(); e.log = append(e.log, s); evMu.Unlock() }
+
+func (e *event) index(sub string) int {
+	evMu.Lock()
+	defer evMu.Unlock()
+	for i, s := range e.log {
+		if strings.Contains(s, sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+type fakeRemote struct {
+	ev     *event
+	answer func(cmd string, stdin []byte) (string, error)
+}
+
+func (f *fakeRemote) Run(_ context.Context, cmd string, stdin []byte, sudo bool) (string, string, error) {
+	f.ev.add("remote: " + cmd)
+	o, err := f.answer(cmd, stdin)
+	if err != nil {
+		return o, "", err
+	}
+	return o, "", nil
+}
+func (f *fakeRemote) Dest() string { return "192.168.255.2" }
+func (f *fakeRemote) Close()       {}
+
+// pairEnv is a converted standalone example on a temporary root, ready for bringUp.
+func pairEnv(t *testing.T, ev *event, remote func(string, []byte) (string, error)) (*adder, *apply.FakeRunner, *bytes.Buffer) {
+	t.Helper()
+	b, err := os.ReadFile("../../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	path := filepath.Join(root, "etc/dmz/gateway.yml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := cli.LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.Resolve(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv, err := ha.Convert(cfg, ha.ConvertOpts{Shape: "shared", HANIC: "aa:bb:cc:dd:ee:03", SecWANMAC: "52:54:00:aa:00:02", SecLANMAC: "52:54:00:bb:00:02",
+		SecHAMAC: "52:54:00:cc:00:02", Preempt: true, WANDHCP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pm, _ := model.Resolve(conv.Primary)
+	sm, _ := model.Resolve(conv.Secondary)
+	ptext, _ := ha.DumpPair(conv.Primary, "PRIMARY", path)
+	stext, _ := ha.DumpPair(conv.Secondary, "SECONDARY", path)
+	run := &apply.FakeRunner{}
+	vip := pm.Ha.VipLan.Addr.String()
+	run.On(`^ip -4 -o addr show$`, apply.Result{Stdout: "3: lan0    inet " + vip + "/24 scope global lan0\n4: " + pm.Wan.Name + "    inet 198.51.100.140/24 scope global dynamic " + pm.Wan.Name + "\n"})
+	run.On(`^ip -4 route show default$`, apply.Result{Stdout: "default via 198.51.100.1 dev " + pm.Wan.Name + "\n"})
+	run.On(`dmzctl ha pair`, apply.Result{Stdout: "peer          fw-b\ncode          341 724\npinned.\n"})
+	run.On(`^dmzctl ha status$`, apply.Result{Stdout: "peer 192.168.255.2 reachable on ha0\n"})
+	run.OnFunc(`^systemctl stop dmz-ha-add-revert.timer$`, func() apply.Result { ev.add("local: stop the dead-man"); return apply.Result{} })
+	run.OnFunc(`^systemd-run --unit=dmz-ha-add-revert`, func() apply.Result { ev.add("local: arm the dead-man"); return apply.Result{} })
+	out := &bytes.Buffer{}
+	vars := map[string]string{"DMZ_ROOT": root, "DMZ_CONFIG": path}
+	c := &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: out, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: run,
+		Now: time.Now, Ctx: context.Background()}
+	x := &adder{c: c, path: path, cfg: cfg, m: m, host: "192.0.2.50", conv: conv, pm: pm, sm: sm, ptext: ptext, stext: stext, window: 20,
+		haLocal: netip.PrefixFrom(pm.Ha.Link.Addr.Addr, pm.Ha.Link.Addr.Net.Bits()), haPeer: pm.Ha.Peer, in: bufio.NewReader(strings.NewReader("")),
+		r: &fakeRemote{ev: ev, answer: remote}}
+	return x, run, out
+}
+
+func fastPolls(t *testing.T) {
+	t.Helper()
+	pe, sw := pollEvery, settleWait
+	pollEvery, settleWait = time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { pollEvery, settleWait = pe, sw })
+}
+
+func fakeApply(t *testing.T, ev *event, rc func(doc string) int) {
+	t.Helper()
+	old := applyDoc
+	applyDoc = func(c *cli.Ctx, doc []byte, o cli.ApplyOpts) int {
+		which := "standalone"
+		if strings.Contains(string(doc), "the PRIMARY file") {
+			which = "primary"
+		}
+		if strings.Join(o.Vars, ",") != "dmz_rename_links=true" {
+			t.Errorf("the %s apply does not rename the NICs: %v", which, o.Vars)
+		}
+		ev.add("local: apply " + which)
+		return rc(which)
+	}
+	t.Cleanup(func() { applyDoc = old })
+}
+
+func goodRemote(cmd string, stdin []byte) (string, error) {
+	switch {
+	case strings.HasPrefix(cmd, "dmzctl host status"):
+		return "state        done\n", nil
+	case strings.Contains(cmd, "dmzctl ha pair"):
+		return "peer          fw-a\ncode          341 724\npinned.\n", nil
+	}
+	return "", nil
+}
+
+// R-CLI-80. TestBringUp_RCLI80_SafeOrder: the dead-man is armed before the primary's apply, the second box receives its config and secrets and takes
+// over, both pair, and this node's timer is cancelled before the second box confirms (a confirmed lone secondary beside a reverted primary would raise
+// the LAN address twice).
+func TestBringUp_RCLI80_SafeOrder(t *testing.T) {
+	fastPolls(t)
+	ev := &event{}
+	fakeApply(t, ev, func(string) int { return 0 })
+	var recv receive
+	x, _, out := pairEnv(t, ev, func(cmd string, stdin []byte) (string, error) {
+		if cmd == "dmzctl ha add --receive" {
+			if err := json.Unmarshal(stdin, &recv); err != nil {
+				return "", err
+			}
+		}
+		return goodRemote(cmd, stdin)
+	})
+	if rc := x.bringUp(); rc != 0 {
+		t.Fatalf("rc %d\n%s", rc, out)
+	}
+	order := []string{"local: arm the dead-man", "local: apply primary", "remote: dmzctl ha add --receive", "remote: dmzctl host takeover --rename-links --window 20",
+		"remote: systemctl stop dmz-ha-guard; dmzctl ha pair", "local: stop the dead-man", "remote: dmzctl host confirm"}
+	last := -1
+	for _, step := range order {
+		i := ev.index(step)
+		if i <= last {
+			t.Fatalf("%q at %d, after %d: %v", step, i, last, ev.log)
+		}
+		last = i
+	}
+	if ev.index("apply standalone") >= 0 {
+		t.Errorf("reverted on success: %v", ev.log)
+	}
+	if !strings.Contains(recv.Doc, "the SECONDARY file") || len(recv.Hashes) < 2 || recv.From != x.haLocal.Addr().String() {
+		t.Errorf("what the second box received: from %q, %d hashes, doc %q", recv.From, len(recv.Hashes), recv.Doc[:60])
+	}
+	if st, _ := os.ReadFile(filepath.Join(x.c.Env("DMZ_ROOT"), StandaloneFile)); !strings.Contains(string(st), "hostname:") {
+		t.Errorf("the standalone document was not kept for --revert")
+	}
+}
+
+// R-CLI-80. TestBringUp_RCLI80_FailureRevertsAndNeverConfirms: a step that fails after the primary's apply puts this node back at once and never confirms
+// the second box (its takeover window rolls it back).
+func TestBringUp_RCLI80_FailureRevertsAndNeverConfirms(t *testing.T) {
+	fastPolls(t)
+	for _, tc := range []struct {
+		name string
+		fail string
+		want string
+	}{
+		{"receive refused", "dmzctl ha add --receive", "did not take its config and secrets"},
+		{"takeover refused", "dmzctl host takeover", "takeover on the second box did not start"},
+		{"pair codes differ", "dmzctl ha pair", "the pairing codes differ"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := &event{}
+			fakeApply(t, ev, func(string) int { return 0 })
+			x, _, out := pairEnv(t, ev, func(cmd string, stdin []byte) (string, error) {
+				if strings.Contains(cmd, tc.fail) {
+					if tc.fail == "dmzctl ha pair" {
+						return "code          999 000\n", nil
+					}
+					return "", errors.New("exit status 1")
+				}
+				return goodRemote(cmd, stdin)
+			})
+			if rc := x.bringUp(); rc == 0 {
+				t.Fatal("rc 0")
+			}
+			if !strings.Contains(out.String(), tc.want) || ev.index("local: apply standalone") < 0 || ev.index("remote: dmzctl host confirm") >= 0 {
+				t.Errorf("events %v\n%s", ev.log, out)
+			}
+		})
+	}
+}
+
+// R-CLI-80. TestBringUp_RCLI80_PrimaryMustBecomeActive: a primary that does not raise the LAN address after its apply is reverted before the second box
+// is touched.
+func TestBringUp_RCLI80_PrimaryMustBecomeActive(t *testing.T) {
+	fastPolls(t)
+	ev := &event{}
+	fakeApply(t, ev, func(string) int { return 0 })
+	x, run, out := pairEnv(t, ev, goodRemote)
+	run.On(`^ip -4 -o addr show$`, apply.Result{Stdout: "3: lan0    inet 10.10.0.2/24 scope global lan0\n"})
+	if rc := x.bringUp(); rc == 0 {
+		t.Fatal("rc 0")
+	}
+	if !strings.Contains(out.String(), "did not become active") || ev.index("apply standalone") < 0 || ev.index("remote:") >= 0 {
+		t.Errorf("events %v\n%s", ev.log, out)
+	}
+}
+
+// R-CLI-79. TestReceive_RCLI79_DocAndSecretsIdentical: the second box writes its document and the primary's secrets, and refuses a secret whose hash
+// differs from the primary's.
+func TestReceive_RCLI79_DocAndSecretsIdentical(t *testing.T) {
+	ev := &event{}
+	x, _, _ := pairEnv(t, ev, goodRemote)
+	if _, err := bootstrap.EnsurePrimarySecrets(x.c, x.pm); err != nil {
+		t.Fatal(err)
+	}
+	bundle, hashes, err := bootstrap.PrimaryBundle(x.c, x.pm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		tweak func(map[string]string)
+		want  string
+	}{
+		{"identical", nil, ""},
+		{"a hash differs", func(h map[string]string) { h["secret"] = strings.Repeat("0", 64) }, "NOT identical"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := map[string]string{}
+			for k, v := range hashes {
+				h[k] = v
+			}
+			if tc.tweak != nil {
+				tc.tweak(h)
+			}
+			raw, _ := json.Marshal(receive{Doc: x.stext, Bundle: bundle, Hashes: h, From: "192.168.255.1"})
+			root := t.TempDir()
+			path := filepath.Join(root, "etc/dmz/gateway.yml")
+			out := &bytes.Buffer{}
+			vars := map[string]string{"DMZ_ROOT": root, "DMZ_CONFIG": path}
+			c := &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: out, Stdin: bytes.NewReader(raw), Env: func(k string) string { return vars[k] },
+				Runner: &apply.FakeRunner{}, Now: time.Now, Ctx: context.Background()}
+			rc := cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{{Name: "ha", Subs: []*cli.Spec{Spec()}}}}, []string{"ha", "add", "--receive"})
+			if tc.want == "" {
+				doc, _ := os.ReadFile(path)
+				sec, err := os.Stat(filepath.Join(root, x.sm.Ha.SecretFile))
+				if rc != 0 || string(doc) != x.stext || err != nil || sec.Mode().Perm() != 0o600 {
+					t.Fatalf("rc %d, doc written %v, secret %v\n%s", rc, string(doc) == x.stext, err, out)
+				}
+				return
+			}
+			if rc == 0 || !strings.Contains(out.String(), tc.want) {
+				t.Errorf("rc %d\n%s", rc, out)
+			}
+		})
+	}
+}
+
+// R-CLI-80. TestRevert_RCLI80_StandaloneBack: --revert applies the kept standalone document with the NICs renamed back and stops the timer.
+func TestRevert_RCLI80_StandaloneBack(t *testing.T) {
+	ev := &event{}
+	fakeApply(t, ev, func(string) int { return 0 })
+	x, run, _ := pairEnv(t, ev, goodRemote)
+	if err := revert(x.c); err == nil || !strings.Contains(err.Error(), "no standalone config") {
+		t.Fatalf("without a kept document: %v", err)
+	}
+	p := filepath.Join(x.c.Env("DMZ_ROOT"), StandaloneFile)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("hostname: fw\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := revert(x.c); err != nil {
+		t.Fatal(err)
+	}
+	if ev.index("local: apply standalone") < 0 || len(run.Ran("systemctl stop dmz-ha-add-revert.timer")) == 0 {
+		t.Errorf("events %v, ran %v", ev.log, run.Log)
+	}
+}

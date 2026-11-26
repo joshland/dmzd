@@ -1,0 +1,68 @@
+# Adding a second node: `dmzctl ha add`
+
+Your single box becomes the primary of a shared-WAN pair, and a fresh Arch box becomes its secondary, with one command on the box you have. No MACs
+to type, no files to copy, no tokens, no two consoles. Requirements: R-CLI-76 to R-CLI-80 ([cli](../spec/cli.md)); the interface between the boxes:
+[ha-add.md](../contracts/ha-add.md). The manual way, and the VIP shape: [HA-CONVERT.md](HA-CONVERT.md).
+
+**Status (2026-11-26):** built and unit-tested; not yet run end to end on the local VM bed or a rig. Try it there before the field.
+
+## What you need
+
+1. **This box**: a standalone dmzd box, in service, its WAN on DHCP from the ISP (the shared WAN is one DHCP lease that the active node holds; a static
+   WAN can be switched with `--wan-dhcp` only if your ISP hands the address out by DHCP).
+2. **The second box**: Arch Linux installed and up to date enough to reach its mirrors, sshd running, a login that can use sudo (a password is fine),
+   three NICs, and nothing of dmzd on it.
+3. **Cabling**: the second box's NICs on the same WAN segment (the ISP's modem or switch) and the same LAN switch as this box, and a **direct cable**
+   between a free NIC of this box and a NIC of the second box (the HA link). Which NIC is which does not matter: `ha add` finds out.
+4. **This box's console or a tmux session** for the run: the LAN address moves for a few seconds. If your ssh session drops anyway, both boxes undo
+   the change by themselves.
+
+## The command
+
+    sudo dmzctl ha add admin@192.0.2.50
+
+`admin` is your login on the second box, `192.0.2.50` any address you reach it on now (its DHCP address is fine).
+
+What it does, and asks:
+
+1. Shows the second box's ssh host key fingerprint: compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on that box, answer `y`.
+2. Logs in with your key, agent or password; asks the sudo password once if sudo needs one.
+3. Reads the second box and prints `pass`/`warn`/`FAIL` lines: Arch, the CPU type, no dmzd config yet, three NICs, free space, the clocks.
+4. Asks to install dmzd there: it adds this box's dmzd repository and signing key, upgrades the box (`pacman -Syu`) and installs the same dmzd version.
+5. Matches the NICs: this box sends a marked frame out of its WAN, LAN and HA NIC, and the second box reports where it saw each:
+
+        pass WAN      this node wan0     <-> second box ens18    (52:54:00:aa:00:02)
+        pass LAN      this node lan0     <-> second box ens19    (52:54:00:bb:00:02)
+        pass HA link  this node ens20    <-> second box ens20    (52:54:00:cc:00:02)
+
+6. Checks that the second box's planned LAN address is free and the HA cable carries traffic.
+7. Shows the change to this box's `gateway.yml` and the second box's whole file, the notes, and **what you must change elsewhere**:
+   - **DHCP relays**: point each relay at **both** nodes' own LAN addresses, not the shared one (Q-DHCP-4). Until you do, relayed clients get no lease.
+   - **BGP/OSPF peers**: add the second node's address as a neighbor.
+8. Asks `Go ahead?`. From here on it runs by itself, over the HA cable:
+   - this box: secrets, a restore point, a timer that would undo everything, the pair config applied (the NICs are renamed; links drop briefly),
+     then it must be active within 90 s;
+   - the second box: its config and the secrets, its takeover;
+   - both: the pairing (the two codes compared for you), the HA checks;
+   - this box's timer cancelled, then the second box confirms.
+
+At the end: `dmzctl ha status` on both shows one active node and the peer reachable.
+
+## Options
+
+| Option | When |
+|---|---|
+| `--ha-nic MAC` | this box has more than one free NIC (the command lists them) |
+| `--wan-dhcp` | the WAN is static now and the ISP also hands that line a DHCP lease |
+| `--witness IP` | a LAN host both nodes can ping, the tie-breaker of a split |
+| `--takeback-delay S` | seconds before the primary takes the WAN back after it returns |
+| `--secondary-hostname NAME` | default: this box's name with `-b` |
+| `--window MIN` | how long an unfinished change may take before it undoes itself (5 to 120, default 20) |
+| `--force` | the second box has a gateway.yml from an earlier try: replace it |
+
+## When it stops
+
+- **Before `Go ahead?`**: nothing on this box changed. Fix what the `FAIL` lines say and run it again; the install is skipped once dmzd is there.
+- **After `Go ahead?`**: if a step fails, this box goes back to its standalone config at once (`dmzctl ha add --revert`), and the second box rolls back
+  at the end of its window. If the run is killed, this box's timer (`dmz-ha-add-revert`) reverts it after window + 10 minutes.
+- The log of the run is `/var/log/dmz/ha-add-<time>.log`; the standalone config is kept in `/var/lib/dmz/ha-add/standalone.yml`.
