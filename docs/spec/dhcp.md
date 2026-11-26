@@ -49,7 +49,7 @@ One object `Dhcp4`:
 | `subnet` | the zone's primary network (`lan.address`'s network); secondary networks get no subnet and no pool |
 | `pools` | `[{pool: "<first> - <last>"}]` from `dhcp.range` (required when DHCP is enabled; inside the network, excluding the box's addresses, the VIP and every reservation: [validation.md](validation.md)) |
 | `option-data` | R-DHCP-5 |
-| `reservations` | per `dhcp.reservations` item in order: `{hw-address: <mac, lower-case colon form>, ip-address: <ip>}` plus `hostname: <h>` when given; an empty list when none |
+| `reservations` | per `dhcp.reservations` item inside the zone's network (R-DHCP-13), in order: `{hw-address: <mac, lower-case colon form>, ip-address: <ip>}` plus `hostname: <h>` when given; an empty list when none |
 | `valid-lifetime` | only when the zone's `lease_time` differs from the global `valid-lifetime` |
 
 No `interface` key per subnet: Kea refuses a subnet naming an interface that does not exist yet (before a rename), and `interfaces-config` already binds only the
@@ -109,7 +109,7 @@ only when `giaddr` is inside a configured `subnet4`; the box has no interface on
 
 **R-DHCP-10** (built; TestRelay_RDHCP10_KeaSubnets, TestRelay_RDHCP10_Golden, TestRelay_RDHCP10_HAPairRendersTheSame, TestRelay_RDHCP10_NoRelayNoChange; golden testdata relay-subnets; Q-DHCP-2, Q-DHCP-1) For every entry of a served zone's
 `lan[].dhcp.relay_subnets` ([config.md](config.md) R-CFG-52, [validation.md](validation.md) R-VAL-442) the Kea file shall carry one more `subnet4`, after all the zones' own, zone by zone in file order. Its keys, in order: `id`, `subnet`,
-`pools` (one pool, the entry's `range`), `option-data` (R-DHCP-12), `reservations` (always `[]`) and, when the zone's lease time differs from the global `valid-lifetime`, `valid-lifetime` (the zone's value). The **id** is the
+`pools` (one pool, the entry's `range`), `option-data` (R-DHCP-12), `reservations` (the zone's reservations inside the subnet, R-DHCP-13; `[]` when none) and, when the zone's lease time differs from the global `valid-lifetime`, `valid-lifetime` (the zone's value). The **id** is the
 network address as a 32-bit number (`10.200.1.0/24` is 180879616): it depends only on the subnet, so it does not move when another subnet is added, removed or reordered (Q-DHCP-1), and, as validation keeps relay subnets out of
 0.0.0.0/8, it can never meet a zone's position id of R-DHCP-4 (1, 2, ...). No `relay` key and no `interface` key is rendered: Kea picks the subnet from `giaddr`, and `interfaces-config` is unchanged (the zone's interface, raw sockets: a relayed packet arrives on the zone's interface). **A relay must be pointed at the nodes' own addresses** (both nodes of a pair), **not at the VIP**: Kea's udp socket on port 67
 is bound to the interface's primary address and the VIP is added later by keepalived, so a relayed unicast to the VIP reaches the interface and Kea never sees it (rig run 375: the packets arrived on `ens19`, Kea counted none). **A relay must therefore be pointed at each node's own address, never at the VIP** (owner, Q-DHCP-4, 2026-11-16: "we must answer consistently. We'll just let people know that's required"): Kea keeps `dhcp-socket-type: raw`, which sees a packet before the firewall, so a redirect of the VIP onto the node cannot work, and `udp` cannot serve directly connected clients. A relay that can name only one server is given one node's address. The operator documentation says so.
@@ -128,6 +128,10 @@ behind a zone (R-RT-3), and `snat` and the zone sets are unchanged.
 replaces them. Leases from relay subnets are the zone's leases for every other service: the zone's lease-name table (`/etc/dmz/leased.json`, R-DNSN-7) lists the relay subnets among the zone's networks, so the names rules
 (R-DNSN-2 rule 4) name `laptop` under `<zone domain>` when the lease is in a relay subnet (before, such a lease was skipped as "its zone does not register lease names"), and the hook, the ledger and the peer sync need no change;
 dnsdist's zone `nets` (R-DNS-7) and chrony's `allow` lines (R-TIME-5) include the relay subnets of the zone, so the clients can use the resolver and the time service they are handed.
+
+**R-DHCP-13** (built; TestRelay_RDHCP13_ReservationsGoToTheirSubnet, TestRelay_RVAL453_ReservationInARelaySubnet; Q-DHCP-5) **Reservations in a relay subnet.** A zone's `dhcp.reservations` may hold addresses in one of the zone's
+relay subnets as well as in its own network (validation R-VAL-453). Each reservation is rendered in the Kea `subnet4` that holds its address, in document order: the zone's own subnet carries the reservations inside the zone's
+network, each relay subnet those inside it. There is no new key: `dmzctl dhcp reserve` and the lease-name table (R-DNS-8, R-DNSN-7) treat a relay reservation like any other. A relay subnet's reservations replicate in a pair like its leases (R-DHCP-7).
 
 ## Deviations from earlier documents
 

@@ -293,3 +293,48 @@ func chk2[T any](err func(string, string), path string, res result[T]) (T, bool)
 	}
 	return res.v, true
 }
+
+// relayNet is a zone's relay subnet as far as its reservations need it (R-VAL-453): the network, the gateway handed to clients and the range.
+type relayNet struct {
+	net     netip.Prefix
+	gw      netip.Addr
+	lo, hi  netip.Addr
+	rangeOK bool
+}
+
+// relayReservationNets reads the relay subnets of one zone's dhcp section; entries that do not parse are skipped (R-VAL-442 reports them).
+func relayReservationNets(dhcp dict) []relayNet {
+	var out []relayNet
+	for _, e := range listOf(get(dhcp, "relay_subnets")) {
+		d, ok := e.(dict)
+		if !ok {
+			continue
+		}
+		res := parseNet4(get(d, "subnet"))
+		if res.err != "" {
+			continue
+		}
+		rn := relayNet{net: res.v, gw: res.v.Addr().Next()}
+		if has(d, "gateway") {
+			rn.gw = netip.Addr{}
+			if g := parseIP4(get(d, "gateway")); g.err == "" {
+				rn.gw = g.v
+			}
+		}
+		if rg := parseRange(get(d, "range")); rg.err == "" {
+			rn.lo, rn.hi, rn.rangeOK = rg.v.lo, rg.v.hi, true
+		}
+		out = append(out, rn)
+	}
+	return out
+}
+
+// relayFor is the relay subnet that holds ip, if any.
+func relayFor(rels []relayNet, ip netip.Addr) (relayNet, bool) {
+	for _, rn := range rels {
+		if rn.net.Contains(ip) {
+			return rn, true
+		}
+	}
+	return relayNet{}, false
+}

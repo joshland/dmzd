@@ -667,6 +667,7 @@ func (r *run) checkDHCP() {
 	if !intAtLeast(getd(dhcp, "lease_time", int64(3600)), 60) {
 		r.err("lan.dhcp.lease_time", "integer seconds, at least 60")
 	}
+	rels := relayReservationNets(dhcp)
 	seenIP := map[netip.Addr]int{}
 	seenMAC := map[string]int{}
 	seenHost := map[string]int{}
@@ -684,10 +685,21 @@ func (r *run) checkDHCP() {
 		if hn != nil && !matchStr(reHostname, hn) {
 			r.err(p+".hostname", "invalid hostname '"+pystr(hn)+"'")
 		}
-		if ipOK {
-			if !inNet(lanAddr.net, ip) {
+		if ipOK && !inNet(lanAddr.net, ip) {
+			if rs, inRelay := relayFor(rels, ip); inRelay { // R-VAL-453: a reservation in one of the zone's relay subnets
+				switch {
+				case ip == rs.net.Addr() || ip == lastAddr(rs.net):
+					r.err(p+".ip", ip.String()+" is the network/broadcast address of relay subnet "+rs.net.String())
+				case ip == rs.gw:
+					r.err(p+".ip", ip.String()+" collides with the gateway of relay subnet "+rs.net.String())
+				case rs.rangeOK && rs.lo.Compare(ip) <= 0 && ip.Compare(rs.hi) <= 0:
+					r.err(p+".ip", ip.String()+" is inside the range of relay subnet "+rs.net.String()+"; reservations must be outside it")
+				}
+			} else {
 				r.err(p+".ip", ip.String()+" is outside "+lanAddr.net.String())
 			}
+		}
+		if ipOK {
 			if ip == lanAddr.net.Addr() || ip == lastAddr(lanAddr.net) {
 				r.err(p+".ip", ip.String()+" is the network/broadcast address")
 			}

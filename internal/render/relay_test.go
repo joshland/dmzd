@@ -243,3 +243,39 @@ func TestRelay_RDHCP10_NoRelayNoChange(t *testing.T) {
 		}
 	}
 }
+
+// R-DHCP-13. TestRelay_RDHCP13_ReservationsGoToTheirSubnet: each reservation of a zone is rendered in the Kea subnet that holds its address, the zone's own or
+// one of its relay subnets, in document order; the other subnets stay without reservations.
+func TestRelay_RDHCP13_ReservationsGoToTheirSubnet(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "relay-subnets", "gateway.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const anchor = "      range: 10.20.0.100 - 10.20.0.199\n"
+	text := strings.Replace(string(b), anchor, anchor+`      reservations:
+        - {hostname: ap-far, mac: "aa:bb:cc:00:00:11", ip: 10.200.1.5}
+        - {hostname: printer, mac: "aa:bb:cc:00:00:12", ip: 10.20.0.20}
+        - {mac: "aa:bb:cc:00:00:13", ip: 10.200.1.251}
+        - {hostname: cam, mac: "aa:bb:cc:00:00:14", ip: 10.201.3.250}
+`, 1)
+	if text == string(b) {
+		t.Fatal("fixture changed")
+	}
+	subs := keaSubnets(t, renderText(t, text))
+	for subnet, want := range map[string][]string{
+		"10.20.0.0/24":  {"10.20.0.20"},
+		"10.200.1.0/24": {"10.200.1.5", "10.200.1.251"},
+		"10.200.2.0/24": nil,
+		"10.201.0.0/22": {"10.201.3.250"},
+		"10.30.0.0/24":  nil,
+		"10.210.5.0/24": nil,
+	} {
+		var got []string
+		for _, r := range subs[subnet].Reserved {
+			got = append(got, r.(map[string]any)["ip-address"].(string))
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s: reservations %v, want %v", subnet, got, want)
+		}
+	}
+}

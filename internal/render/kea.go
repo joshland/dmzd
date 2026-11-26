@@ -117,29 +117,38 @@ func keaOptionData(m *model.Model, l *model.Lan, router netip.Addr, relay *model
 }
 
 // keaRelaySubnet is the subnet of one relay subnet of a served zone (R-DHCP-10): its id is the network address as a number (never a zone's position id),
-// the pool is its range, the router its gateway; there are no reservations. Kea selects it by the packet's giaddr.
+// the pool is its range, the router its gateway; its reservations are the zone's reservations inside it (R-DHCP-13). Kea selects it by the packet's giaddr.
 func keaRelaySubnet(m *model.Model, l *model.Lan, r *model.RelaySubnet) jobj {
 	return jobj{
 		{"id", int64(r.KeaID())},
 		{"subnet", r.Net.String()},
 		{"pools", []any{jobj{{"pool", fmt.Sprintf("%s - %s", r.Range.Lo, r.Range.Hi)}}}},
 		{"option-data", keaOptionData(m, l, r.Gateway, r)},
-		{"reservations", []any{}},
+		{"reservations", keaReservations(l.Dhcp.Reservations, r.Net)},
 	}
+}
+
+// keaReservations are the reservations whose address is inside net, in document order (R-DHCP-13: each goes to the subnet that holds it).
+func keaReservations(rs []model.Reservation, net netip.Prefix) []any {
+	out := []any{}
+	for _, r := range rs {
+		if !net.Contains(r.IP) {
+			continue
+		}
+		e := jobj{{"hw-address", r.Mac}, {"ip-address", r.IP.String()}}
+		if r.Hostname != nil && *r.Hostname != "" {
+			e = append(e, jkv{"hostname", *r.Hostname})
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // keaSubnet is the subnet of one served zone (R-DHCP-4, R-DHCP-5).
 func keaSubnet(m *model.Model, l *model.Lan, id int) jobj {
 	d := l.Dhcp
 	options := keaOptionData(m, l, l.ServiceIP(), nil)
-	reservations := []any{}
-	for _, r := range d.Reservations {
-		e := jobj{{"hw-address", r.Mac}, {"ip-address", r.IP.String()}}
-		if r.Hostname != nil && *r.Hostname != "" {
-			e = append(e, jkv{"hostname", *r.Hostname})
-		}
-		reservations = append(reservations, e)
-	}
+	reservations := keaReservations(d.Reservations, l.Addr.Net)
 	return jobj{
 		{"id", id},
 		{"subnet", l.Addr.Net.String()},
