@@ -55,3 +55,30 @@ func TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed(t *t
 		}
 	}
 }
+
+// Q-VAL-11 (R-NAT-7): a remote network equal to a relay subnet of its zone is rendered once in every list (an nft set or anonymous set
+// holding the same interval twice fails to load).
+func TestRemoteNetworks_QVAL11_EqualToARelaySubnetIsListedOnce(t *testing.T) {
+	_, p := renderShapingCase(t, "remote-equals-relay")
+	nft, ok := fileText(p, "/etc/dmz/nftables.nft")
+	if !ok {
+		t.Fatal("no ruleset")
+	}
+	set := regexp.MustCompile(`(?s)set lan_nets \{.*?elements = \{([^}]*)\}`).FindStringSubmatch(nft)
+	if set == nil || strings.Count(set[1], "10.60.1.0/24") != 1 {
+		t.Errorf("lan_nets must hold 10.60.1.0/24 exactly once: %v", set)
+	}
+	spoof := regexp.MustCompile(`iifname "lan0" ip saddr != \{[^}]*\} counter drop`).FindString(nft)
+	if spoof == "" || strings.Count(spoof, "10.60.1.0/24") != 1 {
+		t.Errorf("the antispoof rule must list 10.60.1.0/24 exactly once:\n%s", spoof)
+	}
+	for _, path := range []string{"/etc/dmz/dns-overrides.lua", "/etc/chrony.conf"} {
+		f, ok := fileText(p, path)
+		if !ok {
+			t.Fatalf("no %s", path)
+		}
+		if n := strings.Count(f, "10.60.1.0/24"); n != 1 {
+			t.Errorf("%s lists 10.60.1.0/24 %d times:\n%s", path, n, f)
+		}
+	}
+}

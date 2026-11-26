@@ -5,6 +5,7 @@ package validate
 import (
 	"fmt"
 	"net/netip"
+	"strings"
 )
 
 // MaxRemoteNetworks is the most lan.remote_networks entries in a document (R-VAL-443).
@@ -29,7 +30,8 @@ func remoteNetOK(p netip.Prefix) string {
 }
 
 // checkRemoteNetworks validates every zone's lan.remote_networks (R-VAL-443, R-NAT-7, Q-FW-13): the networks behind a router on the zone, declared and never learned. Each is a canonical
-// IPv4 network that overlaps neither a zone's own network, the WAN or the HA networks, a static route, a relay subnet, nor another remote network.
+// IPv4 network that overlaps neither a zone's own network, the WAN or the HA networks, a static route, a relay subnet, nor another remote network; the one exception is a
+// network equal to a relay subnet of the same zone (Q-VAL-11).
 func checkRemoteNetworks(cfg dict) []string {
 	var errs []string
 	err := func(path, text string) { errs = append(errs, path+": "+text) }
@@ -102,6 +104,10 @@ func checkRemoteNetworks(cfg dict) []string {
 				continue
 			}
 			for _, c := range claims {
+				// Q-VAL-11: the same network as a relay subnet of its own zone is accepted; both lists then say the same thing (R-NAT-7)
+				if c.net == res.v && strings.HasPrefix(c.label, z.path+".dhcp.relay_subnets[") {
+					continue
+				}
 				if c.net.Overlaps(res.v) {
 					err(p, fmt.Sprintf("%s overlaps %s (%s)", res.v, c.label, c.net))
 				}

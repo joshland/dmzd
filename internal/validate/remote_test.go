@@ -66,12 +66,14 @@ func TestRemoteNetworks_RVAL443_Section(t *testing.T) {
 		{"overlaps a route", true, rn("[10.40.0.0/16]"), "routes:\n  - {to: 10.40.1.0/24, via: 10.10.0.9}\n", "10.40.0.0/16 overlaps routes[0] (10.40.1.0/24)"},
 		{"overlaps a relay subnet", true, rn("[10.60.0.0/16]"), "", "lan.remote_networks[0]: 10.60.0.0/16 overlaps lan.dhcp.relay_subnets[0] (10.60.1.0/24)"},
 		{"overlaps another remote network", true, rn("[10.40.0.0/16, 10.40.9.0/24]"), "", "lan.remote_networks[1]: 10.40.9.0/24 overlaps lan.remote_networks[0] (10.40.0.0/16)"},
+		{"equal to a relay subnet of its zone", true, rn("[10.60.1.0/24]"), "", ""}, // Q-VAL-11: accepted
+		{"wider than a relay subnet", true, rn("[10.60.0.0/16]"), "", "lan.remote_networks[0]: 10.60.0.0/16 overlaps lan.dhcp.relay_subnets[0] (10.60.1.0/24)"},
 		{"the same twice", true, rn("[10.40.0.0/16, 10.40.0.0/16]"), "", "lan.remote_networks[1]: 10.40.0.0/16 overlaps lan.remote_networks[0] (10.40.0.0/16)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			text := remoteDoc(t, c.v2, c.lines, c.tail)
-			if c.name == "overlaps a relay subnet" { // the example's dhcp block gets a relay subnet inside the remote network
+			if c.name == "overlaps a relay subnet" || c.name == "equal to a relay subnet of its zone" || c.name == "wider than a relay subnet" { // the example's dhcp block gets a relay subnet inside the remote network
 				text = strings.Replace(text, "    lease_time: 3600\n", "    lease_time: 3600\n    relay_subnets:\n      - {subnet: 10.60.1.0/24, range: 10.60.1.10 - 10.60.1.250, via: 10.10.0.9}\n", 1)
 			}
 			errs := remoteErrs(t, text)
