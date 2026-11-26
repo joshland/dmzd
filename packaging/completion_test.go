@@ -48,30 +48,54 @@ func TestPKGBUILD_RCLI69_TheFirewallLoadsCompletion(t *testing.T) {
 	}
 }
 
-// R-API-15 (Q-API-4): the dmzd package offers the node exporter and binds it to 127.0.0.1 with the collectors the pass-through asks for.
-func TestPKGBUILD_RAPI15_NodeExporterOnLocalhost(t *testing.T) {
+// R-API-15 (Q-API-4): dmzd offers dmzd-prometheus, which depends on the exporter, ships the drop-in (127.0.0.1 only, the default collectors
+// off), enables the exporter on install and stops it on removal (without the drop-in it would listen everywhere).
+func TestPKGBUILD_RAPI15_DmzdPrometheusSetsUpTheExporter(t *testing.T) {
 	b, err := os.ReadFile("arch/PKGBUILD")
 	if err != nil {
 		t.Fatal(err)
 	}
 	src := string(b)
-	if !strings.Contains(src, "'prometheus-node-exporter: ") {
-		t.Error("dmzd does not offer prometheus-node-exporter")
+	if !strings.Contains(src, "'dmzd-prometheus: ") {
+		t.Error("dmzd does not offer dmzd-prometheus")
 	}
-	if !strings.Contains(src, `prometheus-node-exporter.service.d/dmzd.conf"`) {
-		t.Error("the drop-in is not installed")
+	names := regexp.MustCompile(`(?m)^pkgname=\((.*?)\)`).FindStringSubmatch(src)
+	if names == nil || !strings.Contains(" "+names[1]+" ", " dmzd-prometheus ") {
+		t.Fatalf("dmzd-prometheus is not in pkgname: %v", names)
+	}
+	m := regexp.MustCompile(`(?ms)^package_dmzd-prometheus\(\) \{\n(.*?)^\}`).FindStringSubmatch(src)
+	if m == nil {
+		t.Fatal("package_dmzd-prometheus() is missing")
+	}
+	for _, want := range []string{"prometheus-node-exporter)", `"dmzd=$pkgver-$pkgrel"`, "install=dmzd-prometheus.install", `prometheus-node-exporter.service.d/dmzd.conf"`} {
+		if !strings.Contains(m[1], want) {
+			t.Errorf("package_dmzd-prometheus lacks %q", want)
+		}
+	}
+	dm := regexp.MustCompile(`(?ms)^package_dmzd\(\) \{\n(.*?)^\}`).FindStringSubmatch(src)
+	if dm != nil && strings.Contains(dm[1], "prometheus-node-exporter.service.d") {
+		t.Error("dmzd itself installs the exporter's drop-in; only dmzd-prometheus does")
 	}
 	d, err := os.ReadFile("arch/node-exporter-dmzd.conf")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dropin := string(d)
-	for _, want := range []string{"ExecStart=\n", "--web.listen-address=127.0.0.1:9100", "--collector.interrupts", "--collector.softirqs", "--collector.ethtool"} {
+	for _, want := range []string{"ExecStart=\n", "--web.listen-address=127.0.0.1:9100", "--collector.disable-defaults", "device-exclude=^(lo|veth.*)$$ "} {
 		if !strings.Contains(dropin, want) {
 			t.Errorf("the drop-in lacks %q", want)
 		}
 	}
 	if strings.Contains(dropin, "0.0.0.0") || strings.Contains(dropin, "--web.listen-address=:") {
 		t.Error("the drop-in must not listen beyond localhost")
+	}
+	in, err := os.ReadFile("arch/dmzd-prometheus.install")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"enable --now prometheus-node-exporter.service", "pre_remove", "disable --now prometheus-node-exporter.service", "daemon-reload"} {
+		if !strings.Contains(string(in), want) {
+			t.Errorf("dmzd-prometheus.install lacks %q", want)
+		}
 	}
 }

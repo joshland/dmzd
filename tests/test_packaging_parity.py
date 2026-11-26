@@ -13,6 +13,7 @@ SPEC = (PKG / "rpm/dmzd.spec").read_text()
 RULES = (PKG / "debian/rules").read_text()
 CONTROL = (PKG / "debian/control.in").read_text()
 
+# dmzd-prometheus (R-API-15) is Arch only for now: the exporter's package and unit names differ on Debian and Fedora (Q-API-4 actions).
 # dmzd-all (R-CLI-75, it needs dmzd-keyring), the Terraform provider and the dmzd-admin meta package (R-WEB-63) are for the administrator's workstation, packaged on Arch only
 PACKAGES = {"dmzd", "dmzd-tools", "dmzd-features", "dmzd-webbs"}
 UNITS = {"dmzd.service", "dmz-client-watch@.service"}
@@ -32,7 +33,7 @@ def arch_func(name):
 
 def arch_packages():
     m = re.search(r"^pkgname=\((.*?)\)", PKGBUILD, re.M)
-    return set(m.group(1).split()) - {"terraform-provider-dmz", "dmzd-admin", "dmzd-all"}
+    return set(m.group(1).split()) - {"terraform-provider-dmz", "dmzd-admin", "dmzd-all", "dmzd-prometheus"}
 
 
 def spec_section(name):

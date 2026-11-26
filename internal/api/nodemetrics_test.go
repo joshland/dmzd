@@ -165,3 +165,24 @@ func TestNodeDashboard_RAPI15_UsesOnlyPassedThroughCollectors(t *testing.T) {
 		}
 	}
 }
+
+// R-API-15: the exporter runs exactly the collectors dmzd passes through (the dmzd-prometheus drop-in), no fewer and no more.
+func TestNodeDropIn_RAPI15_RunsExactlyThePassedThroughCollectors(t *testing.T) {
+	b, err := os.ReadFile("../../packaging/arch/node-exporter-dmzd.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, m := range regexp.MustCompile(`--collector\.([a-z0-9]+)(?:[ \n]|$)`).FindAllStringSubmatch(string(b), -1) {
+		if m[1] != "disable" { // --collector.disable-defaults
+			got[m[1]] = true
+		}
+	}
+	want := map[string]bool{}
+	for _, c := range append(append([]string{}, NodeFast...), NodeSlow...) {
+		want[c] = true
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the drop-in runs %v, the pass-through asks for %v", got, want)
+	}
+}

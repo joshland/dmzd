@@ -1,0 +1,26 @@
+# dmzd-prometheus (R-API-15): enable the node exporter with dmzd's drop-in (127.0.0.1:9100, the passed-through collectors).
+post_install() {
+  systemctl daemon-reload
+  systemctl enable --now prometheus-node-exporter.service
+  cat <<'MSG'
+dmzd-prometheus: the node exporter runs on 127.0.0.1:9100 (not reachable from the network).
+dmzd passes it through on its API, behind the API token:
+  /metrics/node        cpu, memory, swap, disk io, load, pressure, interrupts, softirqs, NIC counters   (scrape every 15 s)
+  /metrics/node/slow   NIC driver errors, TCP/UDP drops, softnet drops, ECC, temperatures               (scrape every 2 min)
+Prometheus jobs and the host dashboard: /usr/share/dmzd/observability/ (docs: /usr/share/doc/dmzd/OBSERVABILITY.md)
+MSG
+}
+
+post_upgrade() {
+  systemctl daemon-reload
+  systemctl try-restart prometheus-node-exporter.service
+}
+
+pre_remove() {
+  # without the drop-in the exporter would listen on every address with its default collectors: stop it with the package
+  systemctl disable --now prometheus-node-exporter.service
+}
+
+post_remove() {
+  systemctl daemon-reload
+}

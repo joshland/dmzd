@@ -33,8 +33,10 @@ Owner (2026-11-25), verbatim: "Pass throug."
 
 What it means: B. R-API-15: `GET /metrics/node` (fast set) and `GET /metrics/node/slow` (problems) on dmzd's API, scope read, proxied to a node exporter on 127.0.0.1:9100 with fixed collector sets the request cannot change; a 503 that names the fix when the exporter does not answer. The `dmzd` package offers `prometheus-node-exporter` and ships a drop-in that binds it to 127.0.0.1 and turns on the interrupt, softirq and ethtool collectors. The contrib Prometheus config gets the two jobs and Grafana a host dashboard.
 
+Follow-up, owner (2026-11-25), verbatim: "let's make a package dmzd-prometheus - it's basically a dependency package, but it can perhaps optimize the default promethues exporter config for working with our deployment of arch and this box - what do you think?" Built as R-API-15 describes: the drop-in moved from `dmzd` into `dmzd-prometheus`, which also turns off every collector dmzd does not pass through and enables the exporter.
+
 ## Actions
 
 - [x] Spec R-API-15, the proxy with tests, the packaging drop-in, the Prometheus jobs, the `dmzd-host` dashboard (this commit).
 - [ ] Debian and RPM: the exporter's package and unit names differ (`prometheus-node-exporter`, `golang-github-prometheus-node-exporter` / `node_exporter.service`); their drop-ins when those channels carry the daemon.
-- [ ] Field: install `prometheus-node-exporter` on the field unit and check both paths from its Prometheus.
+- [ ] Field: `pacman -S dmzd-prometheus` on the field unit, `systemctl cat prometheus-node-exporter` (the Arch unit's ExecStart variable and hardening), and both paths from its Prometheus.
