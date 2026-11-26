@@ -1,9 +1,9 @@
 ---
 id: Q-HA-33
 title: "Plan, preflight, execute for every pair shape, and a single box born pair-ready (its own and its VIP addresses in place, the secondary's pre-filled)"
-status: open
+status: decided
 raised: 2026-11-26
-decided:
+decided: 2026-11-26
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md (R-CLI-76 to R-CLI-80), docs/spec/ha.md, docs/spec/config.md]
@@ -47,9 +47,12 @@ Part 1 as written; Part 2 option A, for both shapes. For the shared-WAN shape A 
 
 ## Decision
 
-(open)
+Owner (2026-11-26), verbatim: "I think that Part 2 makes best sense with option A.  It doesn't reduce the ability to promote a single to a pair, but it lets admins intentionally prepare for pair deployment without a lot of change."
+
+What it means: Part 1 as the owner described it (plan, preflight, execute; the same for the VIP shape). Part 2 option A: a single box may be built as the primary of a pair whose secondary is `planned`, its own addresses, the VIPs and the secondary's pre-filled addresses in place; promoting an ordinary standalone box (`ha add`, `ha convert`) stays.
 
 ## Actions
 
-- [ ] Owner: Part 1 and Part 2 option.
+- [x] Owner: Part 1 and Part 2 option A (2026-11-26).
+- [ ] `dmzctl ha plan` (the document), then `ha preflight` (the first half of `ha add`), then the `planned` secondary (schema, validation, `ha status`, alarms, setup and webbs), then `ha add --shape vip`.
 - [ ] Spec, contract (ha-add.md grows the plan and preflight), tests, local bed scenarios (a planned-pair single box adds its secondary with no LAN drop).
