@@ -11,7 +11,7 @@
 
 pkgbase=dmzd
 pkgname=(dmzd-tools dmzd dmzd-features dmzd-webbs dmzd-all dmzd-admin terraform-provider-dmz)
-pkgver=2.0.0
+pkgver=2.0.1
 pkgrel=1
 pkgdesc='Firewall and router configuration daemon (dmzd, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness)'
 arch=(x86_64 aarch64)
@@ -33,6 +33,7 @@ optdepends=(
   'dhcpcd: the shared WAN address (ha.wan.shared)'
   'bird: BGP/OSPF (wan.mode bird, vpn peers with routing bird)'
   'traceroute: dmzctl vpn trace'
+  'prometheus-node-exporter: host metrics (cpu, memory, swap, io, interrupts) through the API, R-API-15'
 )
 if [ -n "${DMZD_ONLY_PKG:-}" ]; then pkgname=("$DMZD_ONLY_PKG"); fi   # an out-of-cycle single-package release (R-WEB-27): only that package_*() runs
 source=()   # built from the checkout this PKGBUILD sits in: ../.. is the repository root
@@ -123,6 +124,8 @@ package_dmzd() {
   install -dm700 "$pkgdir/etc/dmz/ha" "$pkgdir/etc/dmz/he" "$pkgdir/etc/dmz/peer" "$pkgdir/etc/dmz/ospf"   # R-SEC-41: the secret directories
   install -Dm644 packaging/arch/dmzd.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/dmzd.conf"
   install -Dm644 packaging/arch/dmzd.service "$pkgdir/usr/lib/systemd/system/dmzd.service"
+  # R-API-15: the node exporter on 127.0.0.1 only, with the collectors dmzd passes through (harmless without the exporter installed)
+  install -Dm644 packaging/arch/node-exporter-dmzd.conf "$pkgdir/usr/lib/systemd/system/prometheus-node-exporter.service.d/dmzd.conf"
   # off until enabled on a road-warrior machine: systemctl enable --now dmz-client-watch@<tunnel> (docs/install/INSTALL.md, Q-HA-7)
   install -Dm644 packaging/arch/dmz-client-watch@.service "$pkgdir/usr/lib/systemd/system/dmz-client-watch@.service"
   install -Dm644 docs/install/INSTALL.md "$pkgdir/usr/share/doc/$pkgname/INSTALL.md"

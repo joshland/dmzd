@@ -289,6 +289,34 @@
         }
       }
     },
+    "/metrics/node": {
+      "get": {
+        "summary": "R-API-15: the host's node exporter (127.0.0.1:9100) passed through, fast set: cpu, memory, swap, disk IO, load, pressure, interrupts, softirqs, NIC counters, filesystems; 503 when the exporter does not answer",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "text/plain; version=0.0.4"
+          },
+          "503": {
+            "description": "the node exporter does not answer"
+          }
+        }
+      }
+    },
+    "/metrics/node/slow": {
+      "get": {
+        "summary": "R-API-15: the node exporter's problem set for a slow scrape: NIC driver errors (ethtool), TCP/UDP drops (netstat), softnet drops, memory errors (edac), hwmon, timex",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "text/plain; version=0.0.4"
+          },
+          "503": {
+            "description": "the node exporter does not answer"
+          }
+        }
+      }
+    },
     "/v1/alerts": {
       "get": {
         "summary": "the alerts (firing; ?all=1 adds resolved ones)",

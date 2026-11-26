@@ -31,6 +31,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-25 | [Q-API-4](../decision/Q-API-4.md) | Host metrics for Prometheus: a separate exporter port, a pass-through in dmzd, or dmzd's own collectors | Owner: "Pass throug." B: the node exporter on 127.0.0.1, passed through at `/metrics/node` and `/metrics/node/slow` behind the API token; R-API-15 |
 | 2026-11-25 | [Q-HA-32](../decision/Q-HA-32.md) | Adding a second node from the primary's CLI | Owner: "Adding a second node should not require a masters degree in networking, only competence." A: `dmzctl ha add admin@<address>` over ssh from the primary (read, match NICs by the wire, pass/warn/fail checks, both documents, the secondary brought up with its window); webbs stays the initial-setup tool |
 | 2026-11-25 | [Q-CLI-19](../decision/Q-CLI-19.md) | The CLI for ordinary admins (NEXT section 14, field baseline) | Owner: "your plan is good." A in the shape of CLI-REVIEW.md, its 13 open points as recommended; first build: typo suggestions, the root rule, the short help |
 | 2026-11-25 | [Q-DNS-11](../decision/Q-DNS-11.md) | Dynamic DNS: providers, records, change detection, secrets, what the migrator maps | Owner: "Primary drivers are cloudflare and Route53.  a single consistent approach is best." A, one `ddns:` list; Cloudflare and Route53 first, others on request |

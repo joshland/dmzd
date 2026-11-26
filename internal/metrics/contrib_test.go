@@ -59,6 +59,7 @@ func TestContribObservability(t *testing.T) {
 		ids[p.ID] = true
 	}
 	check("grafana/dmzd-overview.json")
+	check("grafana/dmzd-host.json") // R-API-15: the host dashboard; its node_ metrics are checked against the pass-through sets in internal/api
 	// the routing dashboard (BGP): same checks
 	rb, err := os.ReadFile(filepath.Join(dir, "grafana/dmzd-routing.json"))
 	if err != nil {

@@ -417,6 +417,7 @@ func build(s *Service) (http.Handler, []string) {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ui/", http.StatusFound) })
 	secretRoutes(mux, s, reply) // Q-SEC-4
 	observeRoutes(mux, s, reply, body)
+	nodeRoutes(mux, s) // R-API-15
 	mux.HandleFunc("GET /v1/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(OpenAPI)

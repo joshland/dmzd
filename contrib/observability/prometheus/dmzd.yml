@@ -15,6 +15,38 @@ scrape_configs:
       - targets: ["192.168.1.1:8443"]        # one entry per node: the pair is two targets
         labels: { site: main }
 
+  # R-API-15 (Q-API-4): the host's node exporter passed through dmzd (same listener, token and CA as above; install
+  # prometheus-node-exporter on the node: the dmzd drop-in binds it to 127.0.0.1). The fast set at dmzd's cadence.
+  - job_name: dmzd-node
+    scheme: https
+    metrics_path: /metrics/node
+    scrape_interval: 15s
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/dmzd.token
+    tls_config:
+      ca_file: /etc/prometheus/dmzd-api.crt
+      server_name: dmzd
+    static_configs:
+      - targets: ["192.168.1.1:8443"]
+        labels: { site: main }
+
+  # The problem set (NIC driver errors, TCP/UDP drops, softnet drops and squeezes, memory errors, hwmon) changes slowly: scrape it slowly.
+  - job_name: dmzd-node-slow
+    scheme: https
+    metrics_path: /metrics/node/slow
+    scrape_interval: 2m
+    scrape_timeout: 30s
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/dmzd.token
+    tls_config:
+      ca_file: /etc/prometheus/dmzd-api.crt
+      server_name: dmzd
+    static_configs:
+      - targets: ["192.168.1.1:8443"]
+        labels: { site: main }
+
 rule_files:
   - /etc/prometheus/rules/dmzd.rules.yml
 

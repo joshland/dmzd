@@ -48,6 +48,9 @@ type Service struct {
 	// Emergency is the emergency listener's manager (R-CLI-58); nil: the daemon has none, and the routes answer 501.
 	Emergency EmergencyControl
 
+	// NodeExporter is the node exporter dmzd passes through (R-API-15); empty: NodeExporterURL.
+	NodeExporter string
+
 	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
 	Metrics *metrics.Source
 	Alerts  *alerts.Engine

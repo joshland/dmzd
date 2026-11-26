@@ -47,3 +47,31 @@ func TestPKGBUILD_RCLI69_TheFirewallLoadsCompletion(t *testing.T) {
 		t.Errorf("deps.tsv has no core bash-completion row for arch, debian and fedora: %q", row)
 	}
 }
+
+// R-API-15 (Q-API-4): the dmzd package offers the node exporter and binds it to 127.0.0.1 with the collectors the pass-through asks for.
+func TestPKGBUILD_RAPI15_NodeExporterOnLocalhost(t *testing.T) {
+	b, err := os.ReadFile("arch/PKGBUILD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	if !strings.Contains(src, "'prometheus-node-exporter: ") {
+		t.Error("dmzd does not offer prometheus-node-exporter")
+	}
+	if !strings.Contains(src, `prometheus-node-exporter.service.d/dmzd.conf"`) {
+		t.Error("the drop-in is not installed")
+	}
+	d, err := os.ReadFile("arch/node-exporter-dmzd.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropin := string(d)
+	for _, want := range []string{"ExecStart=\n", "--web.listen-address=127.0.0.1:9100", "--collector.interrupts", "--collector.softirqs", "--collector.ethtool"} {
+		if !strings.Contains(dropin, want) {
+			t.Errorf("the drop-in lacks %q", want)
+		}
+	}
+	if strings.Contains(dropin, "0.0.0.0") || strings.Contains(dropin, "--web.listen-address=:") {
+		t.Error("the drop-in must not listen beyond localhost")
+	}
+}
