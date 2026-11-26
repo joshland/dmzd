@@ -155,15 +155,15 @@ func TestRelay_RVAL442_EveryZoneIsChecked(t *testing.T) {
 	}
 }
 
-// R-VAL-453, R-DHCP-13. TestRelay_RVAL453_ReservationInARelaySubnet: a reservation may sit in one of its zone's relay subnets, outside that subnet's range,
-// network and broadcast address and gateway; an address in neither the zone nor a relay subnet keeps R-VAL-214's error.
+// R-VAL-453, R-DHCP-13. TestRelay_RVAL453_ReservationInARelaySubnet: a reservation may sit in one of its zone's relay subnets, inside or outside its range
+// (Q-DHCP-6), but not on that subnet's network and broadcast address or gateway; an address in neither the zone nor a relay subnet keeps R-VAL-214's error.
 func TestRelay_RVAL453_ReservationInARelaySubnet(t *testing.T) {
 	const printer = `      - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.10.0.20}` + "\n"
 	relays := goodRelay + "      - {subnet: 10.200.2.0/24, range: 10.200.2.100 - 10.200.2.200, via: 10.10.0.9, gateway: 10.200.2.254}\n"
 	for _, c := range []struct{ name, relay, ip, want string }{
 		{"in a relay subnet", relays, "10.200.2.21", ""},
 		{"in a relay subnet, below its range", relays, "10.200.1.5", ""},
-		{"in the relay range", relays, "10.200.1.20", "lan.dhcp.reservations[1].ip: 10.200.1.20 is inside the range of relay subnet 10.200.1.0/24; reservations must be outside it"},
+		{"in the relay range (Q-DHCP-6)", relays, "10.200.1.20", ""},
 		{"the default relay gateway", relays, "10.200.1.1", "lan.dhcp.reservations[1].ip: 10.200.1.1 collides with the gateway of relay subnet 10.200.1.0/24"},
 		{"a named relay gateway", relays, "10.200.2.254", "collides with the gateway of relay subnet 10.200.2.0/24"},
 		{"the relay broadcast address", relays, "10.200.2.255", "is the network/broadcast address of relay subnet 10.200.2.0/24"},
@@ -176,6 +176,36 @@ func TestRelay_RVAL453_ReservationInARelaySubnet(t *testing.T) {
 			if !strings.Contains(text, "hostname: ap") {
 				t.Fatal("example changed")
 			}
+			doc, err := config.Parse([]byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			errs := strings.Join(Validate(doc), "\n")
+			if c.want == "" && errs != "" || c.want != "" && !strings.Contains(errs, c.want) {
+				t.Errorf("errors:\n%s\nwant %q", errs, c.want)
+			}
+		})
+	}
+}
+
+// R-DHCP-14 (Q-DHCP-6). TestReservations_RDHCP14_InsideTheRangeIsAccepted: a reservation inside the zone's dynamic range is valid (R-VAL-220 is gone); the
+// other reservation checks stay.
+func TestReservations_RDHCP14_InsideTheRangeIsAccepted(t *testing.T) {
+	const printer = `      - {hostname: printer, mac: "aa:bb:cc:00:00:01", ip: 10.10.0.20}` + "\n"
+	b, err := os.ReadFile("../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "    range: 10.10.0.100 - 10.10.0.253\n") || !strings.Contains(string(b), printer) {
+		t.Fatal("example changed")
+	}
+	for _, c := range []struct{ name, ip, want string }{
+		{"inside the range", "10.10.0.150", ""},
+		{"the gateway address still collides", "10.10.0.1", "collides with the gateway address"},
+		{"a duplicate still refused", "10.10.0.20", "already used by reservation 0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			text := strings.Replace(string(b), printer, printer+`      - {hostname: ap, mac: "aa:bb:cc:00:00:02", ip: `+c.ip+"}\n", 1)
 			doc, err := config.Parse([]byte(text))
 			if err != nil {
 				t.Fatal(err)

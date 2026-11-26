@@ -437,11 +437,11 @@ func TestReserve_RCLI6_RCLI23(t *testing.T) {
 	if rc := e.do("dhcp", "reserve", "--host", "x", "--mac", "zz", "--ip", "10.10.0.31"); rc != 1 || !strings.HasPrefix(e.err.String(), "dmzctl: --mac: ") {
 		t.Errorf("bad mac: %q", e.err)
 	}
-	// an address in the pool is rejected by the validator and leaves the file alone
+	// the gateway's own address is rejected by the validator and leaves the file alone (an address in the pool is accepted, Q-DHCP-6)
 	cur, _ := os.ReadFile(e.cfg)
-	if rc := e.do("dhcp", "reserve", "--host", "inpool", "--mac", "aa:bb:cc:00:00:0b", "--ip", "10.10.0.150"); rc != 1 ||
+	if rc := e.do("dhcp", "reserve", "--host", "gw", "--mac", "aa:bb:cc:00:00:0b", "--ip", "10.10.0.1"); rc != 1 ||
 		!strings.HasPrefix(e.err.String(), "change rejected, config would be invalid:\n  - ") {
-		t.Errorf("pool: rc %d %q", rc, e.err)
+		t.Errorf("gateway: rc %d %q", rc, e.err)
 	}
 	if now, _ := os.ReadFile(e.cfg); !bytes.Equal(now, cur) {
 		t.Error("file changed")

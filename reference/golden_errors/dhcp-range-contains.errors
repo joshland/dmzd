@@ -1,4 +1,3 @@
 lan.dhcp.range: includes the network/broadcast address
 lan.dhcp.range: contains lan.address (10.10.0.1)
 lan.dhcp.range: contains ha.vip.lan (10.10.0.254)
-lan.dhcp.reservations[0].ip: 10.10.0.50 is inside the dynamic range; reservations must be outside it

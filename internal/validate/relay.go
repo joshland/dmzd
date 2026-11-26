@@ -294,12 +294,10 @@ func chk2[T any](err func(string, string), path string, res result[T]) (T, bool)
 	return res.v, true
 }
 
-// relayNet is a zone's relay subnet as far as its reservations need it (R-VAL-453): the network, the gateway handed to clients and the range.
+// relayNet is a zone's relay subnet as far as its reservations need it (R-VAL-453): the network and the gateway handed to clients.
 type relayNet struct {
-	net     netip.Prefix
-	gw      netip.Addr
-	lo, hi  netip.Addr
-	rangeOK bool
+	net netip.Prefix
+	gw  netip.Addr
 }
 
 // relayReservationNets reads the relay subnets of one zone's dhcp section; entries that do not parse are skipped (R-VAL-442 reports them).
@@ -320,9 +318,6 @@ func relayReservationNets(dhcp dict) []relayNet {
 			if g := parseIP4(get(d, "gateway")); g.err == "" {
 				rn.gw = g.v
 			}
-		}
-		if rg := parseRange(get(d, "range")); rg.err == "" {
-			rn.lo, rn.hi, rn.rangeOK = rg.v.lo, rg.v.hi, true
 		}
 		out = append(out, rn)
 	}

@@ -133,6 +133,11 @@ dnsdist's zone `nets` (R-DNS-7) and chrony's `allow` lines (R-TIME-5) include th
 relay subnets as well as in its own network (validation R-VAL-453). Each reservation is rendered in the Kea `subnet4` that holds its address, in document order: the zone's own subnet carries the reservations inside the zone's
 network, each relay subnet those inside it. There is no new key: `dmzctl dhcp reserve` and the lease-name table (R-DNS-8, R-DNSN-7) treat a relay reservation like any other. A relay subnet's reservations replicate in a pair like its leases (R-DHCP-7).
 
+**R-DHCP-14** (built; TestReservations_RDHCP14_InsideTheRangeIsAccepted, TestRelay_RVAL453_ReservationInARelaySubnet; golden_errors dhcp-range-contains; Q-DHCP-6) **A reservation may be inside the dynamic range**, of the
+zone or of a relay subnet; validation does not refuse it (R-VAL-220 removed). Kea (`reservations-out-of-pool` left at its default, false) skips a reserved address when it allocates to other clients, so a pinned host keeps its
+address without moving it out of the pool. When another client already holds the address as the reservation is added, Kea gives the reserved client a different address until that lease ends or the other client renews,
+at which point Kea moves the other client off; `dmzctl dhcp leases --ip <ip>` shows who holds it.
+
 ## Deviations from earlier documents
 
 - SPEC 4.3 "If `lan.dhcp.enabled: false`, the unit is disabled and no config is written": also true when `dhcp` is missing from the zone's services (R-DHCP-1),

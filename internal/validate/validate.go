@@ -692,8 +692,6 @@ func (r *run) checkDHCP() {
 					r.err(p+".ip", ip.String()+" is the network/broadcast address of relay subnet "+rs.net.String())
 				case ip == rs.gw:
 					r.err(p+".ip", ip.String()+" collides with the gateway of relay subnet "+rs.net.String())
-				case rs.rangeOK && rs.lo.Compare(ip) <= 0 && ip.Compare(rs.hi) <= 0:
-					r.err(p+".ip", ip.String()+" is inside the range of relay subnet "+rs.net.String()+"; reservations must be outside it")
 				}
 			} else {
 				r.err(p+".ip", ip.String()+" is outside "+lanAddr.net.String())
@@ -724,11 +722,7 @@ func (r *run) checkDHCP() {
 			}
 			seenHost[k] = i
 		}
-		if rng := get(dhcp, "range"); ipOK && truthy(rng) {
-			if rr := parseRange(rng); rr.err == "" && rr.v.lo.Compare(ip) <= 0 && ip.Compare(rr.v.hi) <= 0 {
-				r.err(p+".ip", ip.String()+" is inside the dynamic range; reservations must be outside it")
-			}
-		}
+		// Q-DHCP-6: a reservation inside the dynamic range is accepted (R-VAL-220 removed); Kea skips reserved addresses when it allocates (R-DHCP-14)
 	}
 }
 

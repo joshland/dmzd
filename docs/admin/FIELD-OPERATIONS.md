@@ -24,7 +24,7 @@ firewall:
     - {proto: tcp, port: 443, to: 192.168.10.21, wan_ip: 203.0.113.5}           # only on one WAN address (a secondary or an extra VIP)
 ```
 
-`to` must be inside a LAN network; give the server a DHCP reservation (`lan.dhcp.reservations`, outside the dynamic range) or a static address.
+`to` must be inside a LAN network; give the server a DHCP reservation (`lan.dhcp.reservations`, inside or outside the dynamic range, R-DHCP-14) or a static address.
 Nothing else is needed: the forward opens its own path. Check from outside: `curl http://<wan address>:8080/`.
 
 ## 2. Pin a source address: SNAT — V8, V10
