@@ -1,7 +1,7 @@
 # Contract: adding the second node over ssh (`dmzctl ha add`)
 
-**Status:** built, gap (2026-11-26): the command, the probe, the receive and revert modes and their unit tests are built (R-CLI-76 to R-CLI-80);
-the local bed scenario V15 and a rig 1b run have not run yet. Decision: [Q-HA-32](../decision/Q-HA-32.md).
+**Status:** built, gap (2026-11-26): built with unit tests (R-CLI-76 to R-CLI-80) and proven end to end on the local bed (V15); V16 (the revert)
+and a rig 1b run from a pristine snapshot (the package install) are open. Decision: [Q-HA-32](../decision/Q-HA-32.md).
 
 ## 1. Parties and direction
 
@@ -53,14 +53,16 @@ each written file's sha256 (trimmed content plus newline) shall equal `hashes`; 
 
 **Takeover, status, pairing, confirm**: the existing commands over the HA session: `dmzctl host takeover --rename-links --window <w>`,
 `dmzctl host status` (the `state` line), `systemctl stop dmz-ha-guard; dmzctl ha pair --yes --timeout 90; systemctl start dmz-ha-guard` on both nodes
-at once (the `code` lines compared by the primary), `dmzctl converged`, `dmzctl host confirm`.
+at once (the `code` lines compared by the primary), `dmzctl apply -e dmz_rename_links=true` (the second apply, after the pins), `cat /run/dmz/ha.state;
+dmzctl ha status` (BACKUP and the peer reachable), `dmzctl host confirm`.
 
 ## 4. Semantics
 
 - **Nothing changes on the primary before the final question.** Before it the secondary has, at most: dmzd installed with its repository and key, its
   NICs left as found, two temporary addresses that are removed if the run stops.
 - **Bring-up order** (R-CLI-80): primary first (secrets, restore point, the dead-man `dmz-ha-add-revert`, the apply with renamed NICs, active within
-  90 s), then the secondary (receive, takeover with its window), then the pairing and the convergence of both, then the **fixed finish order**: the
+  90 s), then the secondary (receive, takeover with its window), then the pairing, a second apply on both (the overlay needs the pins), this node MASTER and
+the second box BACKUP each reaching the other, then the **fixed finish order**: the
   primary's dead-man is cancelled, then the secondary confirms.
 - **The pairing trust**: both nodes run `ha pair`; the primary reads both codes, one from itself, one over the session whose host key the admin
   confirmed. Equal codes are what the admin's comparison of two consoles proves; unequal ones stop the run.
@@ -73,7 +75,7 @@ at once (the `code` lines compared by the primary), `dmzctl converged`, `dmzctl 
 |---|---|
 | a check fails, a question is declined, ssh or sudo fails before the final question | the run stops; temporary addresses removed; nothing on the primary changed |
 | the primary's apply fails, or it is not active within 90 s | `--revert` at once: the standalone document applied with the NICs renamed back; the secondary was not touched |
-| receive, takeover, pairing or convergence fails | `--revert` at once on the primary; the secondary is never confirmed and rolls back at the end of its takeover window |
+| receive, takeover, pairing, the second apply or the HA states fail | `--revert` at once on the primary; the secondary is never confirmed and rolls back at the end of its takeover window |
 | the run dies (session lost, kill) after the final question | the primary's dead-man runs `--revert` after window + 10 minutes; the secondary's takeover window rolls it back |
 | the run dies between the cancel of the dead-man and the secondary's confirm | the primary stays the lone primary of a pair (active); the secondary rolls back; run `ha add` again |
 | `--revert` itself fails | it says so with the manual command; the dead-man timer, if still armed, tries once more |
@@ -89,4 +91,5 @@ primary's version on the secondary first), so they change together with the code
 checks (TestFacts_RCLI76_ReadAndPreChecks), the target (TestTarget_RCLI76_LoginAndHost), the repository copy (TestRepo_RCLI77_SectionsCopied), the
 receive (TestReceive_RCLI79_DocAndSecretsIdentical), the order and the failures against a fake second box (TestBringUp_RCLI80_SafeOrder,
 TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_RCLI80_PrimaryMustBecomeActive), the revert (TestRevert_RCLI80_StandaloneBack).
-Not yet: the local bed scenario V15 (end to end and the dead-man), a rig 1b run.
+Local bed: V15 (end to end: wire match, both applies, pairing, BACKUP confirmed, failover; 13 of 13 on 2026-11-26), V16 (a refused takeover
+reverts the primary at once). Not yet: a rig 1b run (the package install on a pristine box), the dead-man after a killed run.

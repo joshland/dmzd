@@ -614,14 +614,15 @@ the path of the token file, mode 0600) for the Terraform path of R-WEB-62; it is
 `dmzctl ha add LOGIN@HOST`, run as root on a standalone box, makes it the primary of a shared-WAN pair and a fresh Arch box the secondary, over the
 admin's own ssh. The interface between the two boxes is [ha-add.md](../contracts/ha-add.md); the admin's guide is
 [HA-ADD.md](../install/HA-ADD.md); the manual path stays [HA-CONVERT.md](../install/HA-CONVERT.md). Version 1 is the shared-WAN shape with a dedicated
-HA NIC; the VIP shape and an HA VLAN stay with `ha convert`. **Gap (all five):** the local bed scenario V15 and a rig 1b run have not run yet.
+HA NIC; the VIP shape and an HA VLAN stay with `ha convert`. Proven on the local bed by V15 (end to end, 13 of 13, 2026-11-26), where the package
+install is skipped (the base image has dmzd). **Gap (all five):** V16 (the revert) and a rig 1b run from a pristine snapshot (the package install).
 
-**R-CLI-76** (built, gap; TestTarget_RCLI76_LoginAndHost, TestFacts_RCLI76_ReadAndPreChecks; Q-HA-32) **Connect and read.** `ha add` shall refuse
+**R-CLI-76** (built, gap; TestTarget_RCLI76_LoginAndHost, TestFacts_RCLI76_ReadAndPreChecks, TestSameBox_RCLI76_TheTargetIsNotThisBox; Q-HA-32) **Connect and read.** `ha add` shall refuse
 unless run as root on a valid standalone document (`this box is already part of a pair`), and shall run `ha convert`'s conversion with placeholders
 before it touches the second box, so every refusal of R-CLI-66 comes first. It confirms the second box's ed25519 host key with the admin (the SHA256
 fingerprint, y/N) and pins it for every later connection; ssh runs as the admin who ran sudo (`$SUDO_USER`), so their key, agent or password works,
 over one multiplexed master connection per address. It then reads, without sudo: hostname, CPU architecture, pacman, `ip -j link` and `ip -j addr`,
-the clock and NTP state, free space on `/`, whether `/etc/dmz/gateway.yml` exists and which dmzd is installed. It refuses (`FAIL` lines) a box without
+the clock and NTP state, free space on `/`, whether `/etc/dmz/gateway.yml` exists and which dmzd is installed. It refuses a second box that has one of this box's MACs (it is this box itself), and (`FAIL` lines) a box without
 pacman, of another architecture, with a gateway.yml (unless `--force`), with fewer than three Ethernet NICs, under 1 GB free, or a clock more than
 30 s off (a warning from 5 s). The login is root, uses sudo without a password, or gives the sudo password once: it is read without echo, kept in memory
 only and fed to `sudo -S`. Every command run on the second box is printed before it runs.
@@ -655,8 +656,9 @@ TestRevert_RCLI80_StandaloneBack; Q-HA-32) **The bring-up order and the way back
 `/var/log/dmz/ha-add-<time>.log`: this node keeps its standalone document in `/var/lib/dmz/ha-add/standalone.yml`, takes a restore point, makes the HA
 secrets (`bootstrap`'s step), **arms a dead-man** (`systemd-run --unit=dmz-ha-add-revert --on-active=<window+10>m dmzctl ha add --revert`) and only
 then applies the primary document with its NICs renamed; it shall be active within 90 s (the LAN VIP up, a WAN lease, a default route). Then the second
-box receives (R-CLI-79) and runs `dmzctl host takeover --rename-links --window <window>` (R-CLI-52); when its takeover is done, both pair, and both
-converge with the peer reachable. **The finish order is fixed:** this node's dead-man is cancelled first, then the second box confirms (`dmzctl host
+box receives (R-CLI-79) and runs `dmzctl host takeover --rename-links --window <window>` (R-CLI-52); when its takeover is done, both pair, both apply
+again in-process (the HA overlay is rendered from the pin, so the first applies could not carry it), and this node shall be MASTER and the second box
+BACKUP, each reaching the other on the HA link (`dmzctl converged` cannot be the test: the second box's daemon starts only at its confirm, R-CLI-72). **The finish order is fixed:** this node's dead-man is cancelled first, then the second box confirms (`dmzctl host
 confirm`), because a confirmed secondary beside a primary that went back to standalone would raise the LAN address twice. A failure after the primary's
 apply runs `--revert` at once and never confirms the second box, whose takeover window rolls it back. `--revert` applies the kept standalone document
 with `dmz_rename_links=true` (`dmzctl restore --last-good` cannot: it does not rename NICs back, report-66) and stops the timer. `--window` is 5 to

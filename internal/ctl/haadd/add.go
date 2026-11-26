@@ -394,6 +394,9 @@ func (x *adder) interactive() (func(), error) {
 	if x.facts, err = parseFacts(out); err != nil {
 		return cleanup, err
 	}
+	if same := sameBox(x.facts, x.local); same != "" {
+		return cleanup, fmt.Errorf("%s is this box itself (it has this box's NIC %s): name the second box", x.host, same)
+	}
 	pre := preChecks(x.facts, localArch(), c.Now().Unix(), x.a.Bool("force"))
 	printLines(c, pre)
 	if failed(pre) {
@@ -480,7 +483,7 @@ What happens now, without further questions (%d minutes at most; if this session
   1. this node: the HA secrets, a restore point, a timer that puts the standalone config back unless step 5 is reached,
      then the pair config is applied (the NICs are renamed: the LAN and WAN drop for a few seconds)
   2. the second box: the secrets and its config, then its takeover with a %d minute window
-  3. both: the pairing (the two codes compared over this session), the HA checks
+  3. both: the pairing (the two codes compared over this session), a second apply for the HA overlay, the HA checks
   4. this node's timer is cancelled, then the second box confirms`, x.window+10, x.window)
 	if !x.ask("\nGo ahead?") {
 		return cleanup, fmt.Errorf("not confirmed")
@@ -717,6 +720,9 @@ func (x *adder) bringUp() int {
 	if err := x.pair(); err != nil {
 		return x.fail(err.Error())
 	}
+	if err := x.overlay(); err != nil {
+		return x.fail(err.Error())
+	}
 	if err := x.waitPair(time.Duration(w) * time.Minute); err != nil {
 		return x.fail(err.Error())
 	}
@@ -838,28 +844,54 @@ func (x *adder) pair() error {
 	return nil
 }
 
-// waitPair waits until this node is active with the peer reachable and the second box is standing by.
+// overlay applies both documents again once both pins exist: the HA overlay is rendered from the pin (Q-HA-9), so the first applies could not have it.
+// Both run in-process with the NICs' names unchanged; the second box's daemon starts only at its confirm (R-CLI-72).
+func (x *adder) overlay() error {
+	if rc := applyDoc(x.c, []byte(x.ptext), cli.ApplyOpts{Vars: []string{"dmz_rename_links=true"}, NoPoint: true}); rc != 0 {
+		return fmt.Errorf("the apply after the pairing failed on this node")
+	}
+	if _, err := x.remote(10*time.Minute, "dmzctl apply -e dmz_rename_links=true", nil, true); err != nil {
+		return fmt.Errorf("the apply after the pairing failed on the second box: %v", err)
+	}
+	return nil
+}
+
+// waitPair waits until this node is MASTER and the second box BACKUP, each seeing the other on the HA link.
 func (x *adder) waitPair(limit time.Duration) error {
 	deadline := time.Now().Add(limit)
 	var last string
 	for time.Now().Before(deadline) {
+		ls, _ := os.ReadFile(x.c.RP(haState))
 		hs, _ := x.sh(20*time.Second, "dmzctl", "ha", "status")
-		_, lerr := x.sh(20*time.Second, "dmzctl", "converged")
-		_, rerr := x.remote(30*time.Second, "dmzctl converged", nil, true)
+		rs, rerr := x.remote(30*time.Second, "cat "+haState+"; dmzctl ha status", nil, true)
 		switch {
+		case strings.TrimSpace(string(ls)) != "MASTER":
+			last = "this node is not MASTER yet (" + strings.TrimSpace(string(ls)) + ")"
 		case !strings.Contains(hs, "reachable"):
-			last = "the peer is not reachable on the HA link yet"
-		case lerr != nil:
-			last = "this node has not converged: " + lerr.Error()
+			last = "this node does not reach the peer on the HA link yet"
 		case rerr != nil:
-			last = "the second box has not converged: " + rerr.Error()
+			last = "the second box: " + rerr.Error()
+		case !strings.HasPrefix(strings.TrimSpace(rs), "BACKUP"):
+			last = "the second box is not BACKUP yet (" + firstWord(rs) + ")"
+		case !strings.Contains(rs, "reachable"):
+			last = "the second box does not reach this node on the HA link yet"
 		default:
-			x.say("  pass the pair is up: the peer is reachable, both nodes converged")
+			x.say("  pass the pair is up: this node MASTER, the second box BACKUP, each reaches the other")
 			return nil
 		}
 		time.Sleep(pollEvery)
 	}
 	return fmt.Errorf("the pair did not come up in time (%s)", last)
+}
+
+// haState is keepalived's state of this node (paths.HAStateFile).
+const haState = "/run/dmz/ha.state"
+
+func firstWord(s string) string {
+	if f := strings.Fields(s); len(f) > 0 {
+		return f[0]
+	}
+	return "no state"
 }
 
 // ---- on the second box: --listen and --receive
@@ -1031,4 +1063,16 @@ func openSSH(x *adder, login, host string) (Remote, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// sameBox names a MAC the second box shares with this one: the target is this box itself (a typo, or an address that leads back here).
+func sameBox(f Facts, local map[string]NIC) string {
+	for _, n := range f.Ethers() {
+		for _, l := range local {
+			if l.MAC != "" && strings.EqualFold(n.MAC, l.MAC) {
+				return l.Name + " " + l.MAC
+			}
+		}
+	}
+	return ""
 }

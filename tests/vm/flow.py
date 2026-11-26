@@ -927,15 +927,17 @@ def ha_add_bed(p):
            "systemctl restart systemd-networkd; sleep 8")
     rec(p.upper() + ".client-before", sh(cl, "curl -s -m 10 -o /dev/null https://archlinux.org/")[0] == 0, "the LAN client works through the standalone box")
     boot(b, idx=2, wan=False, lans=(12352, 12345, 12353))
-    sh(b, "useradd -m admin 2>/dev/null; printf 'admin ALL=(ALL) NOPASSWD: ALL\\n' > /etc/sudoers.d/admin; chmod 440 /etc/sudoers.d/admin; "
-          "systemctl enable --now sshd; rm -f /etc/dmz/gateway.yml")
+    # a fresh Arch box: DHCP on its first NIC (the base image's file matches guest 1's MAC only), sshd, a sudo login
+    sh(b, "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n\\n[DHCPv4]\\nClientIdentifier=mac\\n' > /etc/systemd/network/30-up.network; "
+          "systemctl restart systemd-networkd; useradd -m admin 2>/dev/null; printf 'admin ALL=(ALL) NOPASSWD: ALL\\n' > /etc/sudoers.d/admin; "
+          "chmod 440 /etc/sudoers.d/admin; systemctl enable sshd; systemctl start --no-block sshd; rm -f /etc/dmz/gateway.yml")
     _, pub = sh(a, "test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub")
     sh(b, "install -d -m 700 -o admin -g admin /home/admin/.ssh; printf '%s\\n' '" + pub.strip() + "' > /home/admin/.ssh/authorized_keys; "
           "chown admin:admin /home/admin/.ssh/authorized_keys; chmod 600 /home/admin/.ssh/authorized_keys")
     baddr = ""
     for _ in range(20):
         _, baddr = sh(b, "ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1")
-        if baddr.strip().startswith("198.51.100."):
+        if baddr.strip().startswith("198.51.100.") and sh(b, "systemctl is-active sshd")[1].strip() == "active":
             break
         time.sleep(3)
     if not rec(p.upper() + ".second-box", baddr.strip().startswith("198.51.100."), "the second box has a WAN-segment address: " + baddr.strip()):
@@ -958,7 +960,9 @@ def v15():
         return
     a, b, i, cl, baddr = bed
     rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; tail -25 /root/ha-add.log", 2400)
-    rec("V15.ha-add", "rc=0" in out, " ".join(out.split())[-900:])
+    if not rec("V15.ha-add", "rc=0" in out, " ".join(out.split())[-900:]):
+        stop_(cl, b, a, i)
+        return
     _, match = sh(a, "grep -E '^  pass (WAN|LAN|HA link) ' /root/ha-add.log")
     rec("V15.wire-match", match.count("pass") == 3, " | ".join(l.strip() for l in match.splitlines()))
     st = {}

@@ -4,7 +4,8 @@ Your single box becomes the primary of a shared-WAN pair, and a fresh Arch box b
 to type, no files to copy, no tokens, no two consoles. Requirements: R-CLI-76 to R-CLI-80 ([cli](../spec/cli.md)); the interface between the boxes:
 [ha-add.md](../contracts/ha-add.md). The manual way, and the VIP shape: [HA-CONVERT.md](HA-CONVERT.md).
 
-**Status (2026-11-26):** built and unit-tested; not yet run end to end on the local VM bed or a rig. Try it there before the field.
+**Status (2026-11-26):** built, unit-tested, and run end to end on the local VM bed (V15). Not yet run on a rig from a truly fresh box (the package
+install step); try it there, or on a spare pair, before the field.
 
 ## What you need
 
@@ -43,7 +44,7 @@ What it does, and asks:
    - this box: secrets, a restore point, a timer that would undo everything, the pair config applied (the NICs are renamed; links drop briefly),
      then it must be active within 90 s;
    - the second box: its config and the secrets, its takeover;
-   - both: the pairing (the two codes compared for you), the HA checks;
+   - both: the pairing (the two codes compared for you), a second apply for the HA overlay, the HA checks (this box MASTER, the other BACKUP);
    - this box's timer cancelled, then the second box confirms.
 
 At the end: `dmzctl ha status` on both shows one active node and the peer reachable.

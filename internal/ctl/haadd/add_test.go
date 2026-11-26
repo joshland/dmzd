@@ -255,6 +255,12 @@ func pairEnv(t *testing.T, ev *event, remote func(string, []byte) (string, error
 	run.On(`^ip -4 route show default$`, apply.Result{Stdout: "default via 198.51.100.1 dev " + pm.Wan.Name + "\n"})
 	run.On(`dmzctl ha pair`, apply.Result{Stdout: "peer          fw-b\ncode          341 724\npinned.\n"})
 	run.On(`^dmzctl ha status$`, apply.Result{Stdout: "peer 192.168.255.2 reachable on ha0\n"})
+	if err := os.MkdirAll(filepath.Join(root, "run/dmz"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, haState), []byte("MASTER\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	run.OnFunc(`^systemctl stop dmz-ha-add-revert.timer$`, func() apply.Result { ev.add("local: stop the dead-man"); return apply.Result{} })
 	run.OnFunc(`^systemd-run --unit=dmz-ha-add-revert`, func() apply.Result { ev.add("local: arm the dead-man"); return apply.Result{} })
 	out := &bytes.Buffer{}
@@ -297,6 +303,8 @@ func goodRemote(cmd string, stdin []byte) (string, error) {
 		return "state        done\n", nil
 	case strings.Contains(cmd, "dmzctl ha pair"):
 		return "peer          fw-a\ncode          341 724\npinned.\n", nil
+	case strings.HasPrefix(cmd, "cat /run/dmz/ha.state"):
+		return "BACKUP\npeer 192.168.255.1 reachable on ha0\n", nil
 	}
 	return "", nil
 }
@@ -321,7 +329,7 @@ func TestBringUp_RCLI80_SafeOrder(t *testing.T) {
 		t.Fatalf("rc %d\n%s", rc, out)
 	}
 	order := []string{"local: arm the dead-man", "local: apply primary", "remote: dmzctl ha add --receive", "remote: dmzctl host takeover --rename-links --window 20",
-		"remote: systemctl stop dmz-ha-guard; dmzctl ha pair", "local: stop the dead-man", "remote: dmzctl host confirm"}
+		"remote: systemctl stop dmz-ha-guard; dmzctl ha pair", "remote: dmzctl apply -e dmz_rename_links=true", "local: stop the dead-man", "remote: dmzctl host confirm"}
 	last := -1
 	for _, step := range order {
 		i := ev.index(step)
@@ -463,5 +471,21 @@ func TestRevert_RCLI80_StandaloneBack(t *testing.T) {
 	}
 	if ev.index("local: apply standalone") < 0 || len(run.Ran("systemctl stop dmz-ha-add-revert.timer")) == 0 {
 		t.Errorf("events %v, ran %v", ev.log, run.Log)
+	}
+}
+
+// R-CLI-76. TestSameBox_RCLI76_TheTargetIsNotThisBox: a second box with one of this box's MACs is this box itself.
+func TestSameBox_RCLI76_TheTargetIsNotThisBox(t *testing.T) {
+	f, err := parseFacts(fmt.Sprintf(sampleFacts, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := map[string]NIC{RoleWAN: {Name: "wan0", MAC: "52:54:00:aa:00:01"}, RoleLAN: {Name: "lan0", MAC: "52:54:00:bb:00:01"}}
+	if got := sameBox(f, local); got != "" {
+		t.Errorf("another box taken for this one: %q", got)
+	}
+	local[RoleHA] = NIC{Name: "eth2", MAC: "52:54:00:CC:00:02"}
+	if got := sameBox(f, local); !strings.Contains(got, "eth2") {
+		t.Errorf("this box not recognised: %q", got)
 	}
 }
