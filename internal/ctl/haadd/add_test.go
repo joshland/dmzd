@@ -503,3 +503,79 @@ func TestSameBox_RCLI76_TheTargetIsNotThisBox(t *testing.T) {
 		t.Errorf("this box not recognised: %q", got)
 	}
 }
+
+// planEnv is the standalone example (plus extra) on a temporary root with a fake `ip -j link`: its WAN and LAN NICs and one free physical NIC.
+func planEnv(t *testing.T, extra string) (*bytes.Buffer, func(args ...string) int) {
+	t.Helper()
+	b, err := os.ReadFile("../../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return planEnvWith(t, string(b)+extra)
+}
+
+func planEnvWith(t *testing.T, doc string) (*bytes.Buffer, func(args ...string) int) {
+	t.Helper()
+	root := t.TempDir()
+	path := filepath.Join(root, "etc/dmz/gateway.yml")
+	if err := os.MkdirAll(filepath.Join(root, "sys/class/net/eth2/device"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := &apply.FakeRunner{}
+	run.On(`^ip -j link show$`, apply.Result{Stdout: `[{"ifname":"wan0","address":"aa:bb:cc:dd:ee:01","link_type":"ether","operstate":"UP","mtu":1500},` +
+		`{"ifname":"lan0","address":"aa:bb:cc:dd:ee:02","link_type":"ether","operstate":"UP","mtu":1500},` +
+		`{"ifname":"eth2","address":"aa:bb:cc:dd:ee:03","link_type":"ether","operstate":"DOWN","mtu":1500}]`})
+	out := &bytes.Buffer{}
+	vars := map[string]string{"DMZ_ROOT": root, "DMZ_CONFIG": path}
+	return out, func(args ...string) int {
+		out.Reset()
+		c := &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: out, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: run,
+			Now: time.Now, Ctx: context.Background()}
+		return cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{{Name: "ha", Subs: []*cli.Spec{planSpec()}}}}, append([]string{"ha", "plan"}, args...))
+	}
+}
+
+// R-CLI-81. TestPlan_RCLI81_TheDocument: the plan names today's blockers, and once the conversion is possible, both nodes' addresses, the VIP, the
+// renames, the outside to-dos and the way back, without changing the configuration.
+func TestPlan_RCLI81_TheDocument(t *testing.T) {
+	out, plan := planEnv(t, "")
+	if rc := plan(); rc != 0 || !strings.Contains(out.String(), "## 1. Blockers") || !strings.Contains(out.String(), "needs the WAN on DHCP") ||
+		strings.Contains(out.String(), "## 2. Addresses") {
+		t.Fatalf("a static WAN: rc %d\n%s", rc, out)
+	}
+	if rc := plan("--wan-dhcp"); rc != 0 {
+		t.Fatalf("rc %d\n%s", rc, out)
+	}
+	doc := out.String()
+	for _, want := range []string{"None: the conversion is possible", "| hostname | fw-a | fw-a-b |", "10.10.0.1/24 (the clients' gateway", "HA NIC is `eth2` (aa:bb:cc:dd:ee:03)",
+		"becomes `wan0p`", "keepalived", "```diff", "## 5. The change, and the way back", "Not read. `dmzctl ha plan LOGIN@HOST`"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("the plan lacks %q:\n%s", want, doc)
+		}
+	}
+	if strings.Contains(doc, "point each relay") {
+		t.Errorf("a relay to-do without relays")
+	}
+}
+
+// R-CLI-81. TestPlan_RCLI81_RelaysTodo: a zone with relay subnets gets the to-do to point the relays at both nodes' own LAN addresses.
+func TestPlan_RCLI81_RelaysTodo(t *testing.T) {
+	b, _ := os.ReadFile("../../../reference/examples/gateway-standalone.yml")
+	doc := strings.Replace(string(b), "    lease_time: 3600\n", "    lease_time: 3600\n    relay_subnets:\n      - {subnet: 10.200.1.0/24, range: 10.200.1.10 - 10.200.1.250, via: 10.10.0.9}\n", 1)
+	if doc == string(b) {
+		t.Fatal("example changed")
+	}
+	out, plan := planEnvWith(t, doc+"\nschema_version: 2\n")
+	if rc := plan("--wan-dhcp"); rc != 0 {
+		t.Fatalf("rc %d\n%s", rc, out)
+	}
+	if !strings.Contains(out.String(), "point each relay at BOTH nodes' own LAN addresses") {
+		t.Errorf("no relay to-do:\n%s", out)
+	}
+}

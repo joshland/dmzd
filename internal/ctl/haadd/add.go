@@ -537,28 +537,34 @@ func (x *adder) netChecks() []Line {
 	return out
 }
 
-// todo prints what the admin must do outside the two boxes (R-CLI-78): relays and BGP peers learn both nodes' own addresses.
+// todo prints what the admin must do outside the two boxes (R-CLI-78).
 func (x *adder) todo() {
+	for _, t := range todoLines(x.m, x.pm, x.sm) {
+		x.say("\nTO DO %s", t)
+	}
+}
+
+// todoLines are the changes outside the two boxes: relays and BGP/OSPF peers learn both nodes' own addresses (R-CLI-78, R-CLI-81).
+func todoLines(m, pm, sm *model.Model) []string {
 	var own []string
-	if len(x.pm.Lans) > 0 && x.pm.Lans[0].Addr != nil {
-		own = append(own, x.pm.Lans[0].Addr.Addr.String())
+	if len(pm.Lans) > 0 && pm.Lans[0].Addr != nil {
+		own = append(own, pm.Lans[0].Addr.Addr.String())
 	}
-	if len(x.sm.Lans) > 0 && x.sm.Lans[0].Addr != nil {
-		own = append(own, x.sm.Lans[0].Addr.Addr.String())
+	if len(sm.Lans) > 0 && sm.Lans[0].Addr != nil {
+		own = append(own, sm.Lans[0].Addr.Addr.String())
 	}
-	relays := false
-	for _, l := range x.m.Lans {
+	var out []string
+	for _, l := range m.Lans {
 		if len(l.Dhcp.RelaySubnets) > 0 {
-			relays = true
+			out = append(out, fmt.Sprintf("on your DHCP relays (Q-DHCP-4): point each relay at BOTH nodes' own LAN addresses, %s, not at %s. "+
+				"Until you do, relayed clients get no lease once the pair is up.", strings.Join(own, " and "), pm.Ha.VipLan.Addr))
+			break
 		}
 	}
-	if relays {
-		x.say("\nTO DO on your DHCP relays (Q-DHCP-4): point each relay at BOTH nodes' own LAN addresses, %s, not at %s.\n"+
-			"  Until you do, relayed clients get no lease once the pair is up.", strings.Join(own, " and "), x.pm.Ha.VipLan.Addr)
+	if m.Bird != nil && len(own) > 0 {
+		out = append(out, fmt.Sprintf("on your BGP/OSPF peers: add the second node's own address (%s) as a neighbor (docs/admin/FIELD-OPERATIONS.md 4b).", own[len(own)-1]))
 	}
-	if x.m.Bird != nil {
-		x.say("\nTO DO on your BGP/OSPF peers: add the second node's own address (%s) as a neighbor (docs/admin/FIELD-OPERATIONS.md 4b).", own[len(own)-1])
-	}
+	return out
 }
 
 // wireMatch runs the listener on the second box while this node sends its frames.

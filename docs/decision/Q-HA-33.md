@@ -54,5 +54,6 @@ What it means: Part 1 as the owner described it (plan, preflight, execute; the s
 ## Actions
 
 - [x] Owner: Part 1 and Part 2 option A (2026-11-26).
-- [ ] `dmzctl ha plan` (the document), then `ha preflight` (the first half of `ha add`), then the `planned` secondary (schema, validation, `ha status`, alarms, setup and webbs), then `ha add --shape vip`.
+- [x] `dmzctl ha plan` (R-CLI-81, 2.0.7).
+- [ ] `ha preflight` (the first half of `ha add`), then the `planned` secondary (schema, validation, `ha status`, alarms, setup and webbs), then `ha add --shape vip`.
 - [ ] Spec, contract (ha-add.md grows the plan and preflight), tests, local bed scenarios (a planned-pair single box adds its secondary with no LAN drop).

@@ -7,6 +7,14 @@ to type, no files to copy, no tokens, no two consoles. Requirements: R-CLI-76 to
 **Status (2026-11-26):** built, unit-tested, and run end to end on the local VM bed (V15). Not yet run on a rig from a truly fresh box (the package
 install step); try it there, or on a spare pair, before the field.
 
+## First: the plan (changes nothing)
+
+    sudo dmzctl ha plan                      # from this box's config alone
+    sudo dmzctl ha plan admin@192.0.2.50     # plus the second box's facts (read only: no sudo, nothing installed)
+
+It writes the planning document (`/var/lib/dmz/ha-add/plan-<time>.md`, or `--out FILE`): today's blockers, the addresses of both nodes and the VIP,
+the NIC renames, the configuration diff, what to change on your relays and routers, and the way back. Read it, show it, keep it with the change.
+
 ## What you need
 
 1. **This box**: a standalone dmzd box, in service, its WAN on DHCP from the ISP (the shared WAN is one DHCP lease that the active node holds; a static

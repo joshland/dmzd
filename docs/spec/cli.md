@@ -665,3 +665,13 @@ apply runs `--revert` at once and never confirms the second box, whose takeover 
 with `dmz_rename_links=true` after stopping dmz-ha-guard, keepalived and conntrackd (keepalived's exit would delete the VIP, which is the
 standalone LAN address; found by V16), then `networkctl reconfigure` of the WAN and every zone (`dmzctl restore --last-good` cannot: it does not rename NICs back, report-66) and stops the timer. `--window` is 5 to
 120 minutes (default 20).
+
+**R-CLI-81** (built; TestPlan_RCLI81_TheDocument, TestPlan_RCLI81_RelaysTodo; Q-HA-33) **`dmzctl ha plan [LOGIN@HOST]`: the planning document.** It
+changes nothing and needs no second box. From this box's valid standalone document it writes a markdown plan: (1) the blockers, every refusal the
+conversion would give today (then nothing else, except how to go on); (2) the addresses of both nodes: hostnames, each zone's own address per node and
+its VIP, the shared WAN lease and the renamed physical NIC, the HA link addresses and this box's HA NIC (R-CLI-78's choice); (3) what changes on this
+box: the NIC renames and link drops, the LAN address held by keepalived, the services and secrets added, and the configuration diff (both sides in the
+form `ha convert` writes, so only real changes show); (4) the changes elsewhere (R-CLI-78's to-dos and the conversion's notes); (5) what `ha add` does
+after its last question and the way back (R-CLI-80). The second box's addresses do not depend on its MACs, so the plan converts with dummy local MACs.
+With `LOGIN@HOST` it adds (6) the second box's read-only facts and checks of R-CLI-76 (host key confirmed, no sudo, nothing installed) and its NICs.
+The plan is printed and written to `--out FILE`, else, as root, to `/var/lib/dmz/ha-add/plan-<time>.md` (0600).
