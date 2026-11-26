@@ -35,6 +35,8 @@ What it means: B. R-API-15: `GET /metrics/node` (fast set) and `GET /metrics/nod
 
 Follow-up, owner (2026-11-25), verbatim: "let's make a package dmzd-prometheus - it's basically a dependency package, but it can perhaps optimize the default promethues exporter config for working with our deployment of arch and this box - what do you think?" Built as R-API-15 describes: the drop-in moved from `dmzd` into `dmzd-prometheus`, which also turns off every collector dmzd does not pass through and enables the exporter.
 
+A unix socket between dmzd and the exporter (systemd socket activation, `--web.systemd-socket`) was considered and set aside, owner (2026-11-25), verbatim: "it is not native, it just uses a wrapper - there is no value in that." The exporter stays on 127.0.0.1:9100.
+
 ## Actions
 
 - [x] Spec R-API-15, the proxy with tests, the packaging drop-in, the Prometheus jobs, the `dmzd-host` dashboard (this commit).
