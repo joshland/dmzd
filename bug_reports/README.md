@@ -63,3 +63,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-58](report-58.md) | `dmzctl doctor` reports a 6in4 MTU defect from replies lost on a loaded path | fixed in 1.40.97 (rig proof pending) |
 | [report-59](report-59.md) | An apply that turns IPv6 off strips the HA overlay's inner address, and Kea's restart fails | fixed in 1.40.99 (rig proof pending) |
 | [report-60](report-60.md) | A migrated BGP node stops announcing the default route the *Sense box announced through kernel redistribution | fixed in 1.40.99 |
+| [report-66](report-66.md) | `dmzctl restore --last-good` cannot undo a pair conversion (the NICs are not renamed back) | open (`ha add --revert` is the tested way back) |
