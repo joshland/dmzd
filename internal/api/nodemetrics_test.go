@@ -112,45 +112,48 @@ func TestNodeDashboard_RAPI15_UsesOnlyPassedThroughCollectors(t *testing.T) {
 		"node_filesystem_": "filesystem", "node_softnet_": "softnet", "node_ethtool_": "ethtool", "node_netstat_": "netstat",
 		"node_edac_": "edac", "node_hwmon_": "hwmon",
 	}
-	b, err := os.ReadFile("../../contrib/observability/grafana/dmzd-host.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dash struct {
-		UID    string `json:"uid"`
-		Panels []struct {
-			ID      int                     `json:"id"`
-			Type    string                  `json:"type"`
-			Targets []struct{ Expr string } `json:"targets"`
-		} `json:"panels"`
-	}
-	if err := json.Unmarshal(b, &dash); err != nil {
-		t.Fatal(err)
-	}
-	if dash.UID != "dmzd-host" {
-		t.Errorf("uid %q", dash.UID)
-	}
 	sets := append(append([]string{}, NodeFast...), NodeSlow...)
-	ids := map[int]bool{}
 	re := regexp.MustCompile(`node_[a-z0-9_]+`)
-	for _, p := range dash.Panels {
-		if ids[p.ID] {
-			t.Errorf("duplicate panel id %d", p.ID)
+	// R-API-16: the integrated system dashboard uses the same pass-through sets
+	for file, uid := range map[string]string{"dmzd-host.json": "dmzd-host", "dmzd-system.json": "dmzd-system"} {
+		b, err := os.ReadFile("../../contrib/observability/grafana/" + file)
+		if err != nil {
+			t.Fatal(err)
 		}
-		ids[p.ID] = true
-		if p.Type != "row" && len(p.Targets) == 0 {
-			t.Errorf("panel %d has no query", p.ID)
+		var dash struct {
+			UID    string `json:"uid"`
+			Panels []struct {
+				ID      int                     `json:"id"`
+				Type    string                  `json:"type"`
+				Targets []struct{ Expr string } `json:"targets"`
+			} `json:"panels"`
 		}
-		for _, tg := range p.Targets {
-			for _, m := range re.FindAllString(tg.Expr, -1) {
-				c := ""
-				for prefix, name := range collector {
-					if strings.HasPrefix(m, prefix) {
-						c = name
+		if err := json.Unmarshal(b, &dash); err != nil {
+			t.Fatal(err)
+		}
+		if dash.UID != uid {
+			t.Errorf("%s: uid %q", file, dash.UID)
+		}
+		ids := map[int]bool{}
+		for _, p := range dash.Panels {
+			if ids[p.ID] {
+				t.Errorf("duplicate panel id %d", p.ID)
+			}
+			ids[p.ID] = true
+			if p.Type != "row" && len(p.Targets) == 0 {
+				t.Errorf("panel %d has no query", p.ID)
+			}
+			for _, tg := range p.Targets {
+				for _, m := range re.FindAllString(tg.Expr, -1) {
+					c := ""
+					for prefix, name := range collector {
+						if strings.HasPrefix(m, prefix) {
+							c = name
+						}
 					}
-				}
-				if c == "" || !contains(sets, c) {
-					t.Errorf("panel %d uses %s, whose collector %q is not passed through", p.ID, m, c)
+					if c == "" || !contains(sets, c) {
+						t.Errorf("%s: panel %d uses %s, whose collector %q is not passed through", file, p.ID, m, c)
+					}
 				}
 			}
 		}

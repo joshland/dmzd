@@ -72,9 +72,21 @@ type Source struct {
 	Chrony  func() bool           // the configuration has a time section: ask chronyd (R-TIME-13)
 	Blocked func() string         // why applies are refused after a corrupt apply state, "" when they are not (R-APPLY-55)
 	Now     func() time.Time
+
+	store storageCache // the directory sizes, refreshed every storageEvery (R-API-16)
 }
 
 func (s *Source) path(p string) string { return filepath.Join(s.Root, p) }
+
+// withDmzd is the units plus dmzd.service itself, once.
+func withDmzd(units []string) []string {
+	for _, u := range units {
+		if u == "dmzd.service" {
+			return units
+		}
+	}
+	return append(append([]string{}, units...), "dmzd.service")
+}
 
 func (s *Source) readInt(p string) (float64, bool) {
 	b, err := os.ReadFile(s.path(p))
@@ -150,7 +162,9 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 				add("dmz_service_active", v, "unit", u)
 			}
 		}
+		s.unitResources(ctx, withDmzd(units), add) // R-API-16
 	}
+	s.storage(sn.Time, add)
 	if s.Run != nil {
 		s.nftCounters(ctx, add)
 		s.nftRuleCounters(ctx, add)
@@ -269,72 +283,85 @@ func escape(v string) string {
 }
 
 var help = map[string]string{
-	"dmz_up":                               "dmzd is running",
-	"dmz_build_info":                       "the dmzd version, as a label",
-	"dmz_link_present":                     "the configured interface exists",
-	"dmz_link_carrier":                     "the interface has carrier",
-	"dmz_link_rx_bytes_total":              "bytes received on the interface",
-	"dmz_link_tx_bytes_total":              "bytes sent on the interface",
-	"dmz_link_rx_errors_total":             "receive errors on the interface",
-	"dmz_link_tx_errors_total":             "transmit errors on the interface",
-	"dmz_link_rx_dropped_total":            "received packets dropped by the interface",
-	"dmz_link_tx_dropped_total":            "transmit packets dropped by the interface",
-	"dmz_conntrack_entries":                "connection tracking entries in use",
-	"dmz_conntrack_max":                    "connection tracking table size",
-	"dmz_ha_state":                         "this node's VRRP state (1 for the current one)",
-	"dmz_service_active":                   "a managed systemd unit is active",
-	"dmz_nft_counter_packets_total":        "packets counted by a named nftables counter",
-	"dmz_nft_counter_bytes_total":          "bytes counted by a named nftables counter",
-	"dmz_vpn_rule_packets_total":           "packets passed by a VPN policy rule (its own counter), by chain and rule comment",
-	"dmz_vpn_rule_bytes_total":             "bytes passed by a VPN policy rule (its own counter), by chain and rule comment",
-	"dmz_wg_peer_latest_handshake_seconds": "unix time of the peer's latest handshake, 0 if none",
-	"dmz_wg_peer_receive_bytes_total":      "bytes received from the WireGuard peer",
-	"dmz_wg_peer_transmit_bytes_total":     "bytes sent to the WireGuard peer",
-	"dmz_apply_pending":                    "an apply waits for its confirm",
-	"dmz_apply_pending_seconds_left":       "seconds until the pending apply rolls back",
-	"dmz_apply_state_corrupt":              "1 when the state of an earlier apply is unreadable and applies are refused",
-	"dmz_alert_firing":                     "an alert is firing (1) or resolved (0)",
-	"dmz_chrony_up":                        "chronyd answers chronyc",
-	"dmz_chrony_synchronised":              "the clock is synchronised to a real source (not unsynchronised, not the orphan fallback)",
-	"dmz_chrony_stratum":                   "this node's NTP stratum",
-	"dmz_chrony_offset_seconds":            "the absolute system clock offset from NTP time",
-	"dmz_chrony_root_delay_seconds":        "the root delay to the reference",
-	"dmz_chrony_sources":                   "NTP sources chrony knows",
-	"dmz_chrony_sources_reachable":         "NTP sources that answered in the last 8 polls",
-	"dmz_ospf_interfaces":                  "interfaces the configuration runs OSPF on",
-	"dmz_ospf_birdc_ok":                    "BIRD answered the question about the OSPF neighbors",
-	"dmz_ospf_neighbor_full":               "the OSPF adjacency with the neighbor is Full",
-	"dmz_ospf_neighbors":                   "OSPF neighbors seen",
-	"dmz_ospf_neighbors_full":              "OSPF neighbors in state Full",
-	"dmz_ha_guard_up":                      "the HA guard's status file is fresh (the guard runs)",
-	"dmz_ha_guard_status_age_seconds":      "seconds since the guard wrote its status file",
-	"dmz_ha_guard_phase":                   "the guard's phase (1 for the current one)",
-	"dmz_ha_guard_ready":                   "the guard says this node is ready to take over",
-	"dmz_ha_guard_hold":                    "the guard holds this node in FAULT (the VRRP hold track file)",
-	"dmz_ha_guard_takeback_blocked":        "the guard refuses a takeback (blocked)",
-	"dmz_ha_guard_takebacks":               "takebacks counted in the current window",
-	"dmz_ha_guard_takeback_failed":         "failed takebacks (tb_failed)",
-	"dmz_ha_guard_delay_seconds":           "the current takeback delay (backoff)",
-	"dmz_ha_wan_present":                   "the shared WAN's address is present on this node",
-	"dmz_ha_wan_holder":                    "who holds the shared WAN (label holder)",
-	"dmz_ha_guard_path_up":                 "a link-local heartbeat path of the HA pair is up",
-	"dmz_ha_guard_path_drops":              "frames dropped on the heartbeat path",
-	"dmz_ha_guard_path_last_seen_seconds":  "seconds since the peer was last seen on the path",
-	"dmz_ha_path_flapping":                 "the path is flapping (R-HA-25)",
-	"dmz_ha_path_damped":                   "the path is held not-up while its penalty is above the reuse threshold",
-	"dmz_ha_path_penalty":                  "the path's damping penalty",
-	"dmz_ha_rolerate_changes":              "role changes in the limiter's window (R-HA-30)",
-	"dmz_ha_rolerate_tripped":              "the role-change limiter has tripped",
-	"dmz_ha_guard_alarm":                   "an alarm the guard raised (label id: AL-HA-25, -30, -31)",
-	"dmz_ha_peer_clock_offset_seconds":     "the peer's clock minus this node's, smoothed (R-HA-34)",
-	"dmz_ha_lease_seconds_left":            "seconds until the shared WAN lease expires",
-	"dmz_expiry_pending":                   "runtime switches with a pending expiry (monitor on --for, dns override --for, R-CLI-38)",
-	"dmz_expiry_seconds_left":              "seconds until the switch is reverted (negative: overdue, the daemon has not reverted it)",
-	"dmz_bgp_birdc_ok":                     "BIRD answered the question about the BGP sessions (0: birdc failed, no session metric follows)",
-	"dmz_bgp_session_up":                   "the BGP session with the neighbor is Established",
-	"dmz_bgp_neighbor_info":                "the neighbor's address and AS, as labels (always 1)",
-	"dmz_bgp_routes_imported":              "routes imported from the neighbor (after the import filter)",
-	"dmz_bgp_routes_exported":              "routes exported to the neighbor",
-	"dmz_bgp_routes_preferred":             "imported routes that are the best path",
-	"dmz_bgp_import_filtered_total":        "routes from the neighbor that the import filter refused",
+	"dmz_up":                                  "dmzd is running",
+	"dmz_build_info":                          "the dmzd version, as a label",
+	"dmz_link_present":                        "the configured interface exists",
+	"dmz_link_carrier":                        "the interface has carrier",
+	"dmz_link_rx_bytes_total":                 "bytes received on the interface",
+	"dmz_link_tx_bytes_total":                 "bytes sent on the interface",
+	"dmz_link_rx_errors_total":                "receive errors on the interface",
+	"dmz_link_tx_errors_total":                "transmit errors on the interface",
+	"dmz_link_rx_dropped_total":               "received packets dropped by the interface",
+	"dmz_link_tx_dropped_total":               "transmit packets dropped by the interface",
+	"dmz_conntrack_entries":                   "connection tracking entries in use",
+	"dmz_conntrack_max":                       "connection tracking table size",
+	"dmz_ha_state":                            "this node's VRRP state (1 for the current one)",
+	"dmz_service_active":                      "a managed systemd unit is active",
+	"dmz_unit_cpu_user_seconds_total":         "CPU time the unit's processes spent in user mode (its cgroup)",
+	"dmz_unit_cpu_system_seconds_total":       "CPU time the unit's processes spent in the kernel (its cgroup)",
+	"dmz_unit_memory_bytes":                   "memory the unit's cgroup uses now (memory.current, page cache included)",
+	"dmz_unit_memory_peak_bytes":              "the most memory the unit's cgroup has used since it started (memory.peak)",
+	"dmz_unit_swap_bytes":                     "swap the unit's cgroup uses",
+	"dmz_unit_oom_kills_total":                "processes of the unit the kernel killed for lack of memory",
+	"dmz_unit_tasks":                          "processes and threads in the unit's cgroup",
+	"dmz_unit_io_read_bytes_total":            "bytes the unit read from block devices",
+	"dmz_unit_io_write_bytes_total":           "bytes the unit wrote to block devices",
+	"dmz_unit_pressure_waiting_seconds_total": "time some of the unit's tasks waited for the resource (cgroup PSI some)",
+	"dmz_unit_restarts_total":                 "times systemd restarted the unit since it was loaded (NRestarts)",
+	"dmz_dir_bytes":                           "bytes in the regular files of a directory that grows on a firewall (refreshed every 5 minutes)",
+	"dmz_dir_files":                           "regular files in that directory",
+	"dmz_nft_counter_packets_total":           "packets counted by a named nftables counter",
+	"dmz_nft_counter_bytes_total":             "bytes counted by a named nftables counter",
+	"dmz_vpn_rule_packets_total":              "packets passed by a VPN policy rule (its own counter), by chain and rule comment",
+	"dmz_vpn_rule_bytes_total":                "bytes passed by a VPN policy rule (its own counter), by chain and rule comment",
+	"dmz_wg_peer_latest_handshake_seconds":    "unix time of the peer's latest handshake, 0 if none",
+	"dmz_wg_peer_receive_bytes_total":         "bytes received from the WireGuard peer",
+	"dmz_wg_peer_transmit_bytes_total":        "bytes sent to the WireGuard peer",
+	"dmz_apply_pending":                       "an apply waits for its confirm",
+	"dmz_apply_pending_seconds_left":          "seconds until the pending apply rolls back",
+	"dmz_apply_state_corrupt":                 "1 when the state of an earlier apply is unreadable and applies are refused",
+	"dmz_alert_firing":                        "an alert is firing (1) or resolved (0)",
+	"dmz_chrony_up":                           "chronyd answers chronyc",
+	"dmz_chrony_synchronised":                 "the clock is synchronised to a real source (not unsynchronised, not the orphan fallback)",
+	"dmz_chrony_stratum":                      "this node's NTP stratum",
+	"dmz_chrony_offset_seconds":               "the absolute system clock offset from NTP time",
+	"dmz_chrony_root_delay_seconds":           "the root delay to the reference",
+	"dmz_chrony_sources":                      "NTP sources chrony knows",
+	"dmz_chrony_sources_reachable":            "NTP sources that answered in the last 8 polls",
+	"dmz_ospf_interfaces":                     "interfaces the configuration runs OSPF on",
+	"dmz_ospf_birdc_ok":                       "BIRD answered the question about the OSPF neighbors",
+	"dmz_ospf_neighbor_full":                  "the OSPF adjacency with the neighbor is Full",
+	"dmz_ospf_neighbors":                      "OSPF neighbors seen",
+	"dmz_ospf_neighbors_full":                 "OSPF neighbors in state Full",
+	"dmz_ha_guard_up":                         "the HA guard's status file is fresh (the guard runs)",
+	"dmz_ha_guard_status_age_seconds":         "seconds since the guard wrote its status file",
+	"dmz_ha_guard_phase":                      "the guard's phase (1 for the current one)",
+	"dmz_ha_guard_ready":                      "the guard says this node is ready to take over",
+	"dmz_ha_guard_hold":                       "the guard holds this node in FAULT (the VRRP hold track file)",
+	"dmz_ha_guard_takeback_blocked":           "the guard refuses a takeback (blocked)",
+	"dmz_ha_guard_takebacks":                  "takebacks counted in the current window",
+	"dmz_ha_guard_takeback_failed":            "failed takebacks (tb_failed)",
+	"dmz_ha_guard_delay_seconds":              "the current takeback delay (backoff)",
+	"dmz_ha_wan_present":                      "the shared WAN's address is present on this node",
+	"dmz_ha_wan_holder":                       "who holds the shared WAN (label holder)",
+	"dmz_ha_guard_path_up":                    "a link-local heartbeat path of the HA pair is up",
+	"dmz_ha_guard_path_drops":                 "frames dropped on the heartbeat path",
+	"dmz_ha_guard_path_last_seen_seconds":     "seconds since the peer was last seen on the path",
+	"dmz_ha_path_flapping":                    "the path is flapping (R-HA-25)",
+	"dmz_ha_path_damped":                      "the path is held not-up while its penalty is above the reuse threshold",
+	"dmz_ha_path_penalty":                     "the path's damping penalty",
+	"dmz_ha_rolerate_changes":                 "role changes in the limiter's window (R-HA-30)",
+	"dmz_ha_rolerate_tripped":                 "the role-change limiter has tripped",
+	"dmz_ha_guard_alarm":                      "an alarm the guard raised (label id: AL-HA-25, -30, -31)",
+	"dmz_ha_peer_clock_offset_seconds":        "the peer's clock minus this node's, smoothed (R-HA-34)",
+	"dmz_ha_lease_seconds_left":               "seconds until the shared WAN lease expires",
+	"dmz_expiry_pending":                      "runtime switches with a pending expiry (monitor on --for, dns override --for, R-CLI-38)",
+	"dmz_expiry_seconds_left":                 "seconds until the switch is reverted (negative: overdue, the daemon has not reverted it)",
+	"dmz_bgp_birdc_ok":                        "BIRD answered the question about the BGP sessions (0: birdc failed, no session metric follows)",
+	"dmz_bgp_session_up":                      "the BGP session with the neighbor is Established",
+	"dmz_bgp_neighbor_info":                   "the neighbor's address and AS, as labels (always 1)",
+	"dmz_bgp_routes_imported":                 "routes imported from the neighbor (after the import filter)",
+	"dmz_bgp_routes_exported":                 "routes exported to the neighbor",
+	"dmz_bgp_routes_preferred":                "imported routes that are the best path",
+	"dmz_bgp_import_filtered_total":           "routes from the neighbor that the import filter refused",
 }

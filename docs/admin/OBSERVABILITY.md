@@ -15,6 +15,14 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_conntrack_entries`, `dmz_conntrack_max` | | connection table use and size |
 | `dmz_ha_state` | `state` | 1 for this node's VRRP state (MASTER, BACKUP, FAULT) |
 | `dmz_service_active` | `unit` | a unit the plan starts is active |
+| `dmz_unit_cpu_user_seconds_total`, `dmz_unit_cpu_system_seconds_total` | `unit` | CPU time of the unit's processes, user and kernel (its cgroup; R-API-16) |
+| `dmz_unit_memory_bytes`, `dmz_unit_memory_peak_bytes`, `dmz_unit_swap_bytes` | `unit` | the unit's memory now (page cache included), its peak since it started, its swap |
+| `dmz_unit_oom_kills_total` | `unit` | processes of the unit the kernel killed for lack of memory |
+| `dmz_unit_tasks` | `unit` | processes and threads in the unit |
+| `dmz_unit_io_read_bytes_total`, `dmz_unit_io_write_bytes_total` | `unit` | block IO of the unit |
+| `dmz_unit_pressure_waiting_seconds_total` | `unit`, `resource` | time some of the unit's tasks waited for cpu, memory or io (cgroup PSI) |
+| `dmz_unit_restarts_total` | `unit` | systemd restarts of the unit (NRestarts) |
+| `dmz_dir_bytes`, `dmz_dir_files` | `path` | size and file count of /var/lib/dmz, /var/log/dmz, /etc/dmz, /var/log/journal, /var/cache/pacman/pkg (every 5 minutes) |
 | `dmz_nft_counter_{packets,bytes}_total` | `table`, `name` | the named nftables counters (`ha_leak`, ...) |
 | `dmz_wg_peer_*` | `iface`, `peer` | latest handshake (unix time), bytes in and out; `peer` is the first 8 characters of the public key |
 | `dmz_apply_pending`, `dmz_apply_pending_seconds_left` | | an apply waits for its confirm |
@@ -98,6 +106,7 @@ The ids are in [ALERT-CATALOGUE.md](ALERT-CATALOGUE.md). Not built yet: the witn
 - `contrib/observability/alertmanager/alertmanager.yml`: critical alerts go to mail and a webhook (ntfy, Gotify, Matrix), warnings to mail, info nowhere; a down node silences its own warnings.
 - `contrib/observability/grafana/dmzd-overview.json` and `provisioning.yml`: one dashboard with alerts, HA state, throughput, errors, connection table, carrier, services, WireGuard.
 - **Host metrics** (R-API-15, Q-API-4): `pacman -S dmzd-prometheus` on the node: it pulls in the node exporter, binds it to 127.0.0.1:9100 with only the collectors dmzd passes through, and starts it; dmzd passes it through at `/metrics/node` (fast) and `/metrics/node/slow` (errors and problems), behind the API's token, so no port opens. The jobs `dmzd-node` (15 s) and `dmzd-node-slow` (2 min) in `prometheus/dmzd.yml` scrape them.
+- `contrib/observability/grafana/dmzd-system.json`: **the one-page view** (R-API-16): every service dmzd manages and dmzd itself in one table (running, CPU, memory and peak, tasks, restarts, OOM kills), CPU, memory, tasks, restarts, disk IO and pressure per service over time, the services' share of the host's CPU and memory beside packet work, host pressure and the connection table, and the storage that grows (the directories above, filesystems with a days-until-full for /, disk throughput and busy). Needs both jobs, `dmzd` and `dmzd-node`.
 - `contrib/observability/grafana/dmzd-host.json`: the host dashboard: CPU by mode and per core, pressure, load; interrupts per CPU and the top sources (NIC queues), NET_RX/NET_TX softirqs, softnet drops and squeezes; memory, swap used and swap in/out; disk throughput, latency, busy, filesystems; NIC errors (kernel and ethtool), TCP/UDP problems, ECC errors and temperatures.
 - `contrib/observability/grafana/dmzd-ha-time.json`: the HA guard (running, ready, phase timeline, VRRP state, heartbeat paths, last seen, damping, role-change limiter, WAN holder and lease, the guard's alarms, peer clock) and chrony (synchronised, offset, sources, stratum).
 - `contrib/observability/grafana/dmzd-routing.json`: the routing dashboard (internal BGP, R-RTG-10, and OSPF): sessions up and down, whether BIRD answers, the HA state that decides the preferred path, a state timeline, the neighbors, routes imported, best, exported and filtered, flaps, alerts. The rules `DmzBgpFlapping` and `DmzBgpNoRoutes` are in `dmzd.rules.yml`.
