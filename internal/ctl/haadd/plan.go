@@ -322,7 +322,6 @@ func nicStr(n NIC) string {
 	return fmt.Sprintf("`%s` (%s)", n.Name, n.MAC)
 }
 
-
 // dumpYAML is the document in the form `ha convert` writes it.
 func dumpYAML(m *config.Map) (s string, err error) {
 	defer func() {
