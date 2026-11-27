@@ -33,6 +33,7 @@ import time
 
 import bgpfix as F
 import dhcpc
+import ispfix
 import rigcfg
 import rigprofile
 import suite_b as B
@@ -295,14 +296,22 @@ def c_paths(ctx):
 def far_wan(ctx, tid, when):
     """far1 (behind the core, reachable only by BGP) pings the coordinator beyond the WAN: the core's only default is the one BGP brought from the pair."""
     ns, host = F.FAR["far1"][0], F.FAR["far1"][2]
-    ok = L.ping_stats(L.COORD_HOST, 3, ns=ns)[1] == 3
+    dst = far_target()
+    ok = L.ping_stats(dst, 3, ns=ns)[1] == 3
     if not ok:
         time.sleep(3)
-        ok = L.ping_stats(L.COORD_HOST, 3, ns=ns)[1] == 3
-    ctx.t.rec(tid, "PASS" if ok else "FAIL", f"{when}: far1 ({host}) reaches {L.COORD_HOST} beyond the WAN through the BGP default and the pair's NAT")
+        ok = L.ping_stats(dst, 3, ns=ns)[1] == 3
+    ctx.t.rec(tid, "PASS" if ok else "FAIL", f"{when}: far1 ({host}) reaches {dst} beyond the WAN through the BGP default and the pair's NAT")
     if not ok:
         show(f"h.diag.{tid}", [f"ip -n {F.CORE_NS} route show default", f"ip netns exec {F.CORE_NS} birdc -s {CORE_CTL} show route 0.0.0.0/0 all",
-                               f"ip -n {ns} route get {L.COORD_HOST}"])
+                               f"ip -n {ns} route get {dst}"])
+
+
+def far_target(sa=None):
+    """What is beyond the WAN. rig-1: the coordinator (the WAN is ens18). rig-sa: the coordinator is on the underlay, a connected network of the pair,
+    so a far host's packets left un-NATed through ens18 and got no answer (run 906); beyond the shared WAN is the fake ISP's service address."""
+    sa = rigprofile.PROFILE == "sa" if sa is None else sa
+    return ispfix.PROFILES["cliw"]["svc"] if sa else L.COORD_HOST
 
 
 def c_default(ctx):

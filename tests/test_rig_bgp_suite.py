@@ -192,3 +192,9 @@ class SharedWanPortTest(unittest.TestCase):
                 self.assertIn(node, suite.SA_PHASE_NODES["H"], b.name)
         self.assertEqual([b.name for b in H.blocks(sa=False)], ["apply", "sessions", "default", "traffic", "failover", "failback", "final"])
         self.assertIn("H", [p for p, _, _ in genwf.SA_PHASES])
+
+    def test_far_wan_target_is_beyond_each_rigs_wan(self):
+        # run 906: on rig-sa the coordinator is on the pair's underlay (a connected network), so a far host's ping never crossed the shared WAN's NAT
+        self.assertEqual(H.far_target(sa=False), H.L.COORD_HOST)
+        self.assertEqual(H.far_target(sa=True), "203.0.113.10")
+        self.assertNotEqual(H.far_target(sa=True), H.L.COORD_HOST)
