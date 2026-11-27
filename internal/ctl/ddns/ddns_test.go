@@ -239,3 +239,44 @@ func TestUpdate_RDNS28_Cloudflare(t *testing.T) {
 		t.Error("the token leaked")
 	}
 }
+
+// TestEdit_RDNS29_AddAndRemove: `ddns add` appends an entry (provider, name normalised, zone and ttl when given, the default secret file) and validates
+// the result; a name already listed or an invalid entry is refused and the file is unchanged; `ddns remove` takes a name out, and the last one takes
+// the key away.
+func TestEdit_RDNS29_AddAndRemove(t *testing.T) {
+	e := newEnv(t, 0o600)
+	cfgPath := filepath.Join(e.root, "gateway.yml")
+	read := func() string { b, _ := os.ReadFile(cfgPath); return string(b) }
+	if rc := e.ctl("add", "Office.Example.org.", "--provider", "cloudflare", "--zone", "023e105f4ecef8ad9ca31a8372d0c353", "--ttl", "120", "--no-apply"); rc != 0 {
+		t.Fatalf("add: rc %d: %s %s", rc, e.out, e.err)
+	}
+	d, _ := config.Parse([]byte(read()))
+	m, err := model.Resolve(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.DDNS) != 3 || m.DDNS[2] != (model.DDNS{Provider: "cloudflare", Name: "office.example.org", Zone: "023e105f4ecef8ad9ca31a8372d0c353", SecretFile: "/etc/dmz/ddns/cloudflare.secret", TTL: 120}) {
+		t.Errorf("entries %+v", m.DDNS)
+	}
+	if !strings.Contains(e.out.String(), "dmzctl secret set /etc/dmz/ddns/cloudflare.secret") {
+		t.Errorf("out: %s", e.out)
+	}
+	before := read()
+	for _, args := range [][]string{
+		{"add", "home.example.com", "--provider", "route53", "--no-apply"},                          // already listed
+		{"add", "x.example.com", "--provider", "route53", "--secret-file", "/root/k", "--no-apply"}, // invalid: R-SEC-41
+		{"remove", "nope.example.com", "--no-apply"},
+	} {
+		if rc := e.ctl(args...); rc == 0 || read() != before {
+			t.Errorf("%v: rc %d, file changed=%v: %s", args, rc, read() != before, e.err)
+		}
+	}
+	for _, n := range []string{"home.example.com", "vpn.example.com", "office.example.org"} {
+		if rc := e.ctl("remove", n, "--no-apply"); rc != 0 {
+			t.Fatalf("remove %s: rc %d: %s", n, rc, e.err)
+		}
+	}
+	if strings.Contains(read(), "ddns") {
+		t.Errorf("the empty list stayed:\n%s", read())
+	}
+}

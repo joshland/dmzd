@@ -58,6 +58,21 @@ func (m *Map) Get(k any) (any, bool) {
 	return v, ok
 }
 
+// Delete removes k and its value (Python's pop(k, None)); the other keys keep their order.
+func (m *Map) Delete(k any) {
+	id := ident(k)
+	if _, ok := m.vals[id]; !ok {
+		return
+	}
+	delete(m.vals, id)
+	for i, x := range m.keys {
+		if ident(x) == id {
+			m.keys = append(m.keys[:i:i], m.keys[i+1:]...)
+			break
+		}
+	}
+}
+
 // Keys returns the keys in order. The slice is a copy.
 func (m *Map) Keys() []any { return append([]any(nil), m.keys...) }
 

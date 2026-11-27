@@ -1,7 +1,7 @@
 # Dynamic DNS: a name kept at the WAN address (Route53, Cloudflare)
 
 When the WAN address comes from DHCP, dmzd can keep DNS names pointed at it. Built: **Route53** and **Cloudflare**; the rest are scheduled in
-[ddns-providers.md](../dev/design/ddns-providers.md). Requirements: R-DNS-25 to R-DNS-28 ([dns.md](../spec/dns.md)); decision
+[ddns-providers.md](../dev/design/ddns-providers.md). Requirements: R-DNS-25 to R-DNS-29 ([dns.md](../spec/dns.md)); decision
 [Q-DNS-11](../decision/Q-DNS-11.md).
 
 ## Route53
@@ -94,6 +94,16 @@ is created unproxied. Two A records with the same name are refused: delete the e
 | `the WAN wan0 has no IPv4 address yet` | the DHCP lease is not there yet; the timer tries again |
 
 ## From OPNsense
+
+    umask 077; tools/opnsense-ddns.py config.xml > ddns.sh      # from the dmzd source tree; reads the export, changes nothing
+    less ddns.sh; sudo sh ddns.sh; shred -u ddns.sh
+
+The script has one `dmzctl ddns add ... --no-apply` per Route53 or Cloudflare name (with the export's zone id and TTL), the entry's secret file
+written from the export's username and password (Cloudflare: the password as the token), or a `dmzctl secret set` that asks for it when the export
+has none, and one `dmzctl apply` at the end. Other providers are listed as comments. The script holds those credentials, hence the umask and the
+shred; `--no-secrets` copies none and asks for every key. By hand: `sudo dmzctl ddns add home.example.com --provider route53`, and
+`sudo dmzctl ddns remove home.example.com`.
+
 
 `dmzctl migrate check` lists each OPNsense dynamic DNS entry as BY HAND; a Route53 or Cloudflare one gives the entry to paste. The key or token is
 never copied.

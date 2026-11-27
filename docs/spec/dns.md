@@ -340,6 +340,14 @@ TestUpdate_RDNS27_OnlyTheHAMaster, TestUpdate_RDNS28_Cloudflare) `dmzctl ddns up
 `status` prints the WAN address (and the HA state on a pair), then per name its provider and TTL, the A addresses the box's resolver answers, and the
 last update (time, ok or FAILED, address, result) or `never`.
 
+**R-DNS-29** (built; TestEdit_RDNS29_AddAndRemove) `dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]` and
+`dmzctl ddns remove NAME` edit the `ddns` list through the shared edit path (R-CLI-6: the result is validated, written and applied; `--dry-run`,
+`--no-apply`). `add` appends `{provider, name (lower case, no trailing dot), zone?, ttl?, secret_file}` (default secret file
+`/etc/dmz/ddns/<provider>.secret`) and prints the `dmzctl secret set` line for it; a name already listed is refused (`remove` it first). `remove` takes the
+name out, and the last one takes the `ddns` key away; the DNS record itself is left as it is. `tools/opnsense-ddns.py config.xml` prints these commands
+for an OPNsense export's Route53 and Cloudflare entries (both DynDNS lists, the legacy list's `zoneid` and `ttl`, a secret file per entry written from the export's
+credentials when it holds them, else a `dmzctl secret set` line, `--no-secrets` for always asking; the other providers as comments), as `tools/kea-reservations.py` does for Kea reservations.
+
 ## Deviations from earlier documents
 
 - SPEC 4.4 (v1) describes Knot Resolver as the client-facing resolver on the LAN address, VIP and 127.0.0.1 with ACLs and a hints zone; as built Knot is loopback-only on port

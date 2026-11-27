@@ -32,12 +32,15 @@ func Spec() *cli.Spec {
 		Desc: "dmzctl ddns status | update: the `ddns:` names of gateway.yml (Route53, Cloudflare), kept at the WAN's IPv4 address.\n\n" +
 			"  dmzctl ddns status                 each name: what DNS answers, the last update and its result\n" +
 			"  dmzctl ddns update                 set every name to the WAN address now\n" +
-			"  dmzctl ddns update --if-changed    only names whose last good update had another address (the timer's mode, every 5 minutes)\n\n" +
+			"  dmzctl ddns update --if-changed    only names whose last good update had another address (the timer's mode, every 5 minutes)\n" +
+			"  dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]   add a name (edits gateway.yml)\n" +
+			"  dmzctl ddns remove NAME            take a name out (its DNS record is left as it is)\n\n" +
 			"The credentials: dmzctl secret set /etc/dmz/ddns/route53.secret, then paste ACCESS_KEY_ID:SECRET_ACCESS_KEY;\n" +
 			"for Cloudflare: dmzctl secret set /etc/dmz/ddns/cloudflare.secret, then paste the API token.\n" +
 			"On an HA pair only the active node (MASTER) updates.\n",
 		Subs: []*cli.Spec{
 			{Name: "status", Help: "each name, the address DNS gives, the last update", Run: runStatus},
+			addSpec(), removeSpec(),
 			{Name: "update", Help: "set the names to the WAN address",
 				Flags: []*cli.Flag{
 					{Names: []string{"--if-changed"}, Dest: "if-changed", Kind: cli.Bool, Help: "only names whose address changed since their last good update"},
