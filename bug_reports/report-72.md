@@ -23,5 +23,7 @@
 
 ## Next
 
-- Reproduce on the KVM bed: P2 with a second NIC holding a DHCP default, then check `ip -4 route show default` for 30 s after the rollback.
+- KVM bed V17 (2026-11-27, 2.0.19): a static WAN, a `proto dhcp` default on the LAN NIC, sshd masked. The takeover rolled back by itself and the default
+  route came back and stayed for 30 s, 2/0 in two runs: **not reproduced**. What the bed does not have: the provision flow's `--internal-run --rename-links
+  --auto-confirm` start, the job's second `host rollback` racing the run's own, and a real DHCP client on the LAN NIC.
 - Rerun rig 1b once its bridge is separate from rig 1's LAN.

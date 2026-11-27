@@ -51,6 +51,8 @@ V15 `dmzctl ha add` (docs/install/HA-ADD.md, R-CLI-76 to R-CLI-80): V13's bed, b
    base image has the same dmzd package on both guests).
 V16 `dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is put back to its standalone config at once
    and the client works through it again.
+V17 report-72: a static WAN (V3) and a DHCP-learned default on the LAN NIC, sshd masked, so the takeover rolls back by itself (V2); the static
+   default route must come back and stay for 30 s.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -1010,10 +1012,35 @@ def v16():
     stop_(cl, b, a, i)
 
 
+def v17():
+    """report-72 (rig 1b run 925): a static WAN (V3's file), sshd masked, so the takeover rolls back by itself (V2); the default route must be there
+    after the rollback AND stay there (the rig node had none 6 s after the live restore said it had put it back)."""
+    boot("v17")
+    sh("v17", "printf '[Match]\\nMACAddress=52:54:00:aa:00:01\\n\\n[Network]\\nAddress=10.0.2.15/24\\nGateway=10.0.2.2\\nDNS=10.0.2.3\\n' "
+              "> /etc/systemd/network/20-wan.network && networkctl reload && sleep 3 && ip route show default")
+    # the rig node also had a DHCP default on its LAN NIC (rig 1b's leak to rig 1's LAN): an address and a proto dhcp default on eth1
+    sh("v17", "ip addr add 192.168.77.50/24 dev eth1 2>/dev/null; ip route add default via 192.168.77.1 dev eth1 proto dhcp metric 1024 2>/dev/null; ip -4 route show default")
+    sh("v17", "systemctl mask --runtime --now sshd.service sshd.socket >/dev/null 2>&1")
+    rc, out = takeover("v17")
+    _, st = sh("v17", "dmzctl host status | sed -n 's/^state *//p'")
+    rec("V17.rolled-back", st.strip() == "rolled-back", f"state={st.strip()!r}" + ("" if st.strip() == "rolled-back" else f" {out[-600:]!r}"))
+    seen = []
+    for _ in range(10):
+        _, r = sh("v17", "ip -4 route show default")
+        seen.append(r.strip() or "-")
+        time.sleep(3)
+    ok = all("default via 10.0.2.2 dev eth0" in x for x in seen)
+    rec("V17.default-stays", ok, "the static default route is back and stays for 30 s after the rollback" + ("" if ok else f": {seen}"))
+    _, rt = sh("v17", "ip -4 route show default; networkctl status eth0 --no-pager 2>&1 | head -12; journalctl -b --no-pager -n 40 -t dmzctl 2>&1 | tail -15")
+    if not ok:
+        print("::group::V17 diag\n" + rt + "\n::endgroup::", flush=True)
+    sh("v17", "systemctl unmask --runtime sshd.service sshd.socket; systemctl start sshd")
+
+
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -1024,7 +1051,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:
