@@ -667,6 +667,8 @@ standalone LAN address; found by V16), then `networkctl reconfigure` of the WAN 
 120 minutes (default 20).
 
 **R-CLI-81** (built; TestPlan_RCLI81_TheDocument, TestPlan_RCLI81_RelaysTodo; Q-HA-33) **`dmzctl ha plan [LOGIN@HOST]`: the planning document.** It
+
+**R-CLI-82** (built; TestConvert_RCLI82_APIListenMovesToTheOwnAddress; report-68) The pair conversion (`ha convert`, and through it `ha plan` and `ha add`) shall move `api.listen` when it names an address that becomes shared (the first LAN's address, the LAN IPv6 gateway, a further zone's address) to that node's own address in the same zone, with the same port, in each node's document (the API listens on an own address, R-API-8), and add the note `api.listen: <old> becomes a shared address ... the primary's API is now <p>, the secondary's <s>. Point Prometheus (one target per node) and dmz-mcp at those; each node has its own certificate pin`. An `api.listen` on any other address is left as it is.
 changes nothing and needs no second box. From this box's valid standalone document it writes a markdown plan: (1) the blockers, every refusal the
 conversion would give today (then nothing else, except how to go on); (2) the addresses of both nodes: hostnames, each zone's own address per node and
 its VIP, the shared WAN lease and the renamed physical NIC, the HA link addresses and this box's HA NIC (R-CLI-78's choice); (3) what changes on this

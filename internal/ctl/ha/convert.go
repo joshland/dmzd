@@ -5,6 +5,7 @@ package ha
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -541,6 +542,8 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		}
 	}
 
+	var apiMoved [2]string // the API listener of each node when api.listen named a shared address
+	apiFrom := ""
 	// the primary
 	build := func(role string, ownLANp, otherLANp, ownHA, otherHA, ownWAN, ownLAN6 netip.Prefix) (*config.Map, error) {
 		node := 0
@@ -567,6 +570,25 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		}
 		for i, z := range further {
 			dz[i+1].Set("address", z.own[node].String())
+		}
+		// R-CLI-82: api.listen on an address that becomes shared moves to this node's own address (the API listens on an own address, R-API-8)
+		moved := map[netip.Addr]netip.Addr{lanPfx.Addr(): ownLANp.Addr()}
+		if vipLAN6 != "" {
+			moved[netip.MustParsePrefix(vipLAN6).Addr()] = ownLAN6.Addr()
+		}
+		for _, z := range further {
+			moved[netip.MustParsePrefix(z.vip).Addr()] = z.own[node].Addr()
+		}
+		if api := mp(d, "api"); api != nil {
+			if host, port, err := net.SplitHostPort(ms(api, "listen")); err == nil {
+				if a, err := netip.ParseAddr(host); err == nil {
+					if own, ok := moved[a.Unmap()]; ok {
+						api.Set("listen", net.JoinHostPort(own.String(), port))
+						apiMoved[node] = net.JoinHostPort(own.String(), port)
+						apiFrom = ms(mp(cfg, "api"), "listen")
+					}
+				}
+			}
 		}
 		w := mp(d, "wan")
 		if o.Shape == "vip" && wanStatic {
@@ -662,6 +684,10 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 	secondary, err := build("secondary", sLAN, pLAN, sHA, pHA, sWAN, sLAN6)
 	if err != nil {
 		return nil, err
+	}
+	if apiFrom != "" {
+		res.Notes = append(res.Notes, fmt.Sprintf("api.listen: %s becomes a shared address, and the API listens on a node's own address (R-API-8): the primary's API "+
+			"is now %s, the secondary's %s. Point Prometheus (one target per node) and dmz-mcp at those; each node has its own certificate pin", apiFrom, apiMoved[0], apiMoved[1]))
 	}
 	if !o.Preempt {
 		res.Notes = append(res.Notes, "no preempt: after a failover the primary does not take the VIPs back by itself")

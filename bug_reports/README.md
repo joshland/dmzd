@@ -65,3 +65,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-60](report-60.md) | A migrated BGP node stops announcing the default route the *Sense box announced through kernel redistribution | fixed in 1.40.99 |
 | [report-66](report-66.md) | `dmzctl restore --last-good` cannot undo a pair conversion (the NICs are not renamed back) | open (`ha add --revert` is the tested way back) |
 | [report-67](report-67.md) | `ddns` refuses wildcard names, and a script stopped halfway cannot be run again | fixed in 2.0.14 |
+| [report-68](report-68.md) | `ha plan` / `ha add` / `ha convert` leave `api.listen` on the address that becomes the shared VIP | fixed in 2.0.16 |

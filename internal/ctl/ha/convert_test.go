@@ -426,3 +426,25 @@ func TestConvert_RCLI66_IPv6LANAndFurtherZones(t *testing.T) {
 		t.Errorf("notes:\n%s", e.out)
 	}
 }
+
+// R-CLI-82 (field, 2026-11-26): api.listen on the LAN address, which becomes the shared VIP, moves to each node's own LAN address with its port, the
+// pair validates (R-API-8 refuses a VIP), and a note says where each node's API is now.
+func TestConvert_RCLI82_APIListenMovesToTheOwnAddress(t *testing.T) {
+	e := dhcpStandalone(t)
+	e.sub("hostname: fw-a\n", "schema_version: 2\nhostname: fw-a\napi: {listen: '10.10.0.1:8443'}\n")
+	if rc := e.ctl("convert", "--shape=shared", cvHA, "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02", "--secondary-ha-mac=aa:bb:cc:dd:ff:03"); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	p, s := e.parse(PrimaryFile), e.parse(SecondaryFile)
+	for _, m := range []*config.Map{p, s} {
+		if errs := validate.Validate(m); len(errs) > 0 {
+			t.Fatalf("%v", errs)
+		}
+	}
+	if ms(mp(p, "api"), "listen") != "10.10.0.2:8443" || ms(mp(s, "api"), "listen") != "10.10.0.3:8443" {
+		t.Errorf("api.listen: primary %q, secondary %q", ms(mp(p, "api"), "listen"), ms(mp(s, "api"), "listen"))
+	}
+	if !strings.Contains(e.out.String(), "api.listen: 10.10.0.1:8443 becomes a shared address") || !strings.Contains(e.out.String(), "the primary's API is now 10.10.0.2:8443, the secondary's 10.10.0.3:8443") {
+		t.Errorf("note:\n%s", e.out)
+	}
+}
