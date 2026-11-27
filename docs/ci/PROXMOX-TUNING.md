@@ -1,0 +1,121 @@
+# Proxmox and node-shape tuning: the plan and the process
+
+Every dmzd node today, rig and field, is a Proxmox VM. This campaign measures which hypervisor settings and which guest shape (vCPUs, NIC queues,
+interrupt placement) move dmzd's forwarding numbers, and ends in two operator guides written from that evidence:
+
+| Output | Content | Written when |
+|---|---|---|
+| `docs/install/PROXMOX.md` | the Proxmox host and VM settings for a dmzd node: CPU type, vNIC multiqueue, the Proxmox firewall on the node's vNICs, pinning, power, host irqbalance | after stage C, every line citing a run |
+| `docs/install/NODE-SHAPE.md` | how big a dmzd node should be for a given load: vCPUs, memory, NIC queues, irqbalance or fixed affinity in the guest | after stage D |
+
+Nothing goes into either guide without a run behind it. Common advice that the rig did not confirm goes in as "not measured", or is left out.
+
+## What is known already
+
+- **Tuning campaign 1** ([perf-results/campaign-1.md](perf-results/campaign-1.md), runs 114 to 119): the sysctl families (backlog, conntrack, buffers)
+  made no difference beyond noise. Going from one NIC queue per vCPU down to **one queue** cost 16.5 % of throughput and raised retransmits by 7 %. So the
+  queue and interrupt path matters and the sysctls do not.
+- The firewalls are the limit: hosta and hostc at about 78 % busy, against 36 % on the clients. The number of retransmits (about 220,000 per run)
+  has not been explained.
+- Runs 90 and 114 differ by 33 % in throughput with no dmzd change on the path. Nothing in the logs recorded the hypervisor's state, so the cause
+  is unknown. Stage A exists so that the next shift like that can be explained.
+- `dmzctl diag` already collects the guest's interrupt affinity, RPS/XPS masks and whether irqbalance is running (`internal/ctl/diag/diag.go`). dmzd
+  itself sets only the queue count (`performance.queues`, `ethtool -L`). Neither affinity nor irqbalance is a dmzd requirement today: if the guide ends
+  up wanting dmzd to manage them, that is a decision record first (CLAUDE.md: no behaviour without a requirement).
+
+## The tools
+
+| Tool | Where it runs | What it records |
+|---|---|---|
+| `tools/pve-inventory.sh` | the Proxmox host, as root, by the owner | read-only: pveversion, CPU and NUMA, governor and C-states, KSM/THP/ZFS ARC, host irqbalance and every IRQ's affinity, physical NICs (driver, queues, rings, offloads, NUMA node, PCIe link), bridges (VLAN filtering, multicast snooping, netfilter), the Proxmox firewall state, every VM's `qm config` and its QEMU and vhost threads with their CPUs. `--sample SECS` adds raw start and end counters (CPU, interrupts, softirqs, softnet, per-thread CPU time) for a load window |
+| `tests/rig/nodeshape.py` (in phases P and Q) | every rig node, inside the guest | the line `<P\|Q>.shape.<node>`: vCPUs, CPU model, clocksource, NUMA, irqbalance, and per NIC the driver, queues, RPS/XPS and each queue interrupt's affinity. The line `<P\|Q>.percpu.<node>`, over the load window: busy/softirq/**steal** % and NET_RX per second per CPU, the softirq imbalance (hottest CPU over the mean), softnet drops and squeezes, and each queue interrupt's rate and the CPU that served it |
+
+Steal time is the hypervisor's side of the picture as the guest sees it: CPU time the guest wanted while the host ran something else. Steal
+above a few percent on a firewall means the host is oversubscribed, or the guest's vCPUs share cores with other busy guests.
+
+The inventory tarball holds the host's addresses, MACs and VM names, so it is private. It goes to `samples/pve/` (git-ignored). Only the shape table
+derived from it (CPU model, core counts, settings; the hosts named `pve-1`, `pve-2`, ...) goes into `perf-results/hosts.md`.
+
+## The stages
+
+Each run follows the rule of [PERFORMANCE_TEST.md](PERFORMANCE_TEST.md): **one change per run**. A change counts when it moves the six-flow
+aggregate by more than the noise floor (the larger of 5 % and the T0/T1 spread) without making retransmits or CPU worse. Every run gets a
+`perf-results/run-N.md`, with a `## Host` section that names the host-side state (from the inventory) and a `## Shape` section with the shape and
+per-CPU lines. Runs are compared with `tools/perf_compare.py`.
+
+### A. Host inventory (owner, once per host, then after every host change)
+
+On every Proxmox host that carries a rig node (rig 1, rig 1b, rig 2 and rig SA hosts, see [RIG-NETWORK.md](RIG-NETWORK.md)):
+
+    scp tools/pve-inventory.sh root@<pve-host>:/root/
+    ssh root@<pve-host> /root/pve-inventory.sh             # writes /root/dmzd-pve-<host>-<time>.tar.gz
+    scp root@<pve-host>:/root/dmzd-pve-*.tar.gz samples/pve/
+
+From these, `perf-results/hosts.md` gets one row per host and one row per DUT VM: CPU type, cores/sockets/NUMA, vNIC model and `queues=`,
+`firewall=` on each vNIC, `affinity`, balloon, the bridge, and the host's governor, irqbalance, KSM and SMT.
+
+### B. Baseline as it is (two runs, T0 and T1)
+
+Runs 114 and 115 are too old to compare with (the rig, the kernels and dmzd have all changed since then). Two fresh runs, with nothing changed:
+
+    DMZ_CI_REPO=Firewallers/dmzd python3 -u tests/rig/ci_run.py dispatch rig-perf-suite.yml --suite "phases: P Q"
+
+Both runs record the shape and per-CPU lines. While one of them is running, the owner runs `pve-inventory.sh --sample 420` on the hosts of hosta, hostc and sa-a,
+started within a minute of the flows starting (the assistant says when the `p-flows` block starts). That gives the host's view of the same seven
+minutes: which host CPUs the vCPU and vhost threads ran on, and how busy they were.
+
+**Read from B:** whether the guests show steal, whether one CPU takes the NET_RX work (imbalance near the vCPU count), whether irqbalance is on in the
+guest, whether each vNIC actually has as many queues as vCPUs (`q=N/N`), and whether the host's vhost threads share cores with the vCPUs.
+
+### C. Host settings (owner changes Proxmox, one per run)
+
+Ordered by the gain expected and how cheap the change is to undo. A row runs only where B shows that the setting is not already in place.
+
+| Run | Change (in Proxmox) | Why it might matter | Undo |
+|---|---|---|---|
+| C1 | vNIC multiqueue `queues=<vCPUs>` on every DUT NIC | without it the guest has one queue, however many `ethtool -L` asks for; campaign 1 says queues matter | `queues=` empty |
+| C2 | `firewall=0` on the DUT's vNICs (the Proxmox firewall off for that NIC) | with `firewall=1` every packet passes through an extra `fwbr` bridge and the host's iptables, before dmzd's own firewall | `firewall=1` |
+| C3 | CPU type `host` (or the newest the cluster allows) instead of a generic model | AES-NI and AVX for WireGuard's crypto; the mesh traffic is all WireGuard | the previous type |
+| C4 | vCPU `affinity` on dedicated physical cores, on the NIC's NUMA node, no SMT siblings shared with another busy VM | steal, cache misses and cross-node memory | `affinity` empty |
+| C5 | host governor `performance` (and C-states limited) on the pinned cores | wake-up latency per interrupt | the previous governor |
+| C6 | host irqbalance with the pinned cores banned (`IRQBALANCE_BANNED_CPULIST`), physical NIC queues on cores near them | host interrupts landing on the firewall's cores | the previous file |
+| C7 | NUMA on in the VM (multi-socket hosts only) | memory locality | `numa: 0` |
+
+Not in the matrix unless B points at it: hugepages, `vhost` off (it is on by default and should stay), PCI passthrough or SR-IOV (a different
+deployment, its own campaign), host sysctls.
+
+### D. Guest settings and node shape
+
+| Run | Change | Who | Why |
+|---|---|---|---|
+| D1 | irqbalance in the guest: off if B found it on (or on, if off) | harness (suite option `irq:`, to be built when this stage is reached) | whether it undoes virtio's one-queue-per-CPU spread |
+| D2 | fixed affinity: queue *i* (rx and tx) on CPU *i*, XPS to match | harness, `irq:` | virtio's own spread, made explicit and checked |
+| D3 | RPS on (all CPUs) with multiqueue | harness, `irq:` | whether it adds anything over the queue spread, or only costs CPU |
+| D4 | vCPUs 2 / 4 / 8 on the DUTs (queues follow, `performance.queues`) | owner (Proxmox), one count per run | the shape curve: throughput and CPU per vCPU, for NODE-SHAPE.md |
+| D5 | memory: the smallest size that holds the conntrack table of the load without swap | owner | the memory line of the shape guide |
+
+D4 is the expensive one (three runs, each needing a VM change on five DUTs). It runs last, with the winning settings of C and D1 to D3 in place.
+
+### E. The guides
+
+Write `docs/install/PROXMOX.md` and `docs/install/NODE-SHAPE.md`, add their rows to `docs/README.md`, and note the result in
+[PERFORMANCE_TEST.md](PERFORMANCE_TEST.md). If the winning guest settings are ones dmzd should apply itself (irqbalance, affinity, RPS), raise the decision
+record then, with the runs as its evidence.
+
+## Who does what
+
+| Step | Owner | Assistant |
+|---|---|---|
+| A, and every C change | runs the inventory, changes Proxmox, says when it is done | writes `hosts.md` from the tarballs |
+| B, C, D runs | gives the go for each host change (the perf run itself is a rig suite run; the owner's go for this campaign covers it) | dispatches, waits in the background, fetches, writes `run-N.md`, compares |
+| D1 to D3 | | builds the `irq:` suite option when the stage is reached |
+| E | reviews | writes the guides |
+
+A perf run takes about 90 minutes and uses group `rig` **and** the rig SA nodes: no `rig-sa-*` run may be active, and none may start, while it runs
+([RIG-ACCESS.md](RIG-ACCESS.md), "Phases that use both rigs").
+
+## Log
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-11-27 | plan, tools (`pve-inventory.sh`, `nodeshape.py` in P and Q) | ready; B dispatched after the push |

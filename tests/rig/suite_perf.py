@@ -4,10 +4,12 @@ docs/ci/PERFORMANCE_TEST.md for the method, the gates and how to read the number
 
 The mesh of phase M comes up (its checks run), then:
     p-iperf   iperf3 servers on the three clients, one port per source (as phase F)
-    p-cpu0    every node takes a CPU snapshot (/proc/stat) at the start of the window
+    p-cpu0    every node records its shape (nodeshape.shape: vCPUs, irqbalance, NIC queues and their IRQ affinity) and takes a CPU snapshot
+              (/proc/stat) and a per-CPU snapshot (stat with steal, NET_RX softirqs, softnet, NIC queue interrupts) at the start of the window
     p-flows   six TCP flows, every client to each of the other two, PARALLEL streams each, for FLOW_SECONDS, one JSON report per flow
     p-verify  the clients wait for their flows and read the reports: throughput, retransmits, errors
-    p-cpu1    every node takes a second snapshot and reports its CPU busy share over the window
+    p-cpu1    every node takes a second snapshot and reports its CPU busy share over the window, and the per-CPU line: busy, softirq and steal
+              per CPU, the softirq imbalance, softnet drops and squeezes, and each NIC queue interrupt's rate and CPU (docs/ci/PROXMOX-TUNING.md)
     p-doctor  dmzctl doctor on the five DUTs: 0 or 1
 
 Phase P runs with the tunnels' accounting on (performance.tunnel_counters), Q with it off. Both set NIC queues to one per vCPU (mesh.QUEUES).
@@ -20,6 +22,7 @@ import time
 
 import suite_f as F
 import suite_m as MS
+import nodeshape
 import perftune
 import suitelib as L
 from suitelib import Block
@@ -48,6 +51,13 @@ def cpu_snapshot():
 
 
 def p_cpu0(ctx):
+    t, n = ctx.t, ctx.node
+    try:
+        sh = nodeshape.shape()
+        t.rec(f"{ctx.phase}.shape.{n}", "PASS", f"{n}: {nodeshape.shape_line(sh)}")
+        ctx.data["shape0"] = (time.time(), sh["irq_pattern"], nodeshape.snapshot(sh["irq_pattern"]))
+    except Exception as e:                    # the shape is a measurement: it never fails the run
+        t.rec(f"{ctx.phase}.shape.{n}", "SKIP", f"{n}: shape not read: {e}")
     ctx.data["cpu0"] = cpu_snapshot()
 
 
@@ -62,6 +72,13 @@ def p_cpu1(ctx):
     busy = 100.0 * (1 - (snap1["idle"] - snap0["idle"]) / dt) if dt else 0.0
     ctx.data["cpu_busy"] = busy
     t.rec(f"{ctx.phase}.cpu.{n}", "PASS", f"{n}: CPU busy {busy:.1f}% over the window ({os.cpu_count()} vCPUs)")
+    if ctx.data.get("shape0"):
+        t0, pat, s0 = ctx.data["shape0"]
+        try:
+            d = nodeshape.delta(s0, nodeshape.snapshot(pat), time.time() - t0)
+            t.rec(f"{ctx.phase}.percpu.{n}", "PASS", f"{n}: {nodeshape.percpu_line(d)}")
+        except Exception as e:
+            t.rec(f"{ctx.phase}.percpu.{n}", "SKIP", f"{n}: per-CPU window not read: {e}")
 
 
 def p_flows(ctx):

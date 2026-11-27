@@ -64,6 +64,7 @@ Per run, taken from the job logs (`TEST <P|Q>.`):
 - **CPU:** busy percent per node over the window, `P.cpu.<node>` and `Q.cpu.<node>`. The vCPU count is in the line.
 - **Accounting cost:** the difference between P and Q for each metric above.
 - **Queues:** the `queues` value each node was configured with (see the node's `gateway.yml`; it is the vCPU count, at most 8).
+- **Shape and per-CPU** (since 2026-11-27, [PROXMOX-TUNING.md](PROXMOX-TUNING.md)): `P.shape.<node>` (vCPUs, irqbalance, NIC queues, each queue interrupt's affinity) and `P.percpu.<node>` (per CPU busy/softirq/steal and NET_RX over the window, the softirq imbalance, softnet drops and squeezes, each queue interrupt's CPU). Measurements, never a failure.
 
 ## Reading the numbers
 
@@ -174,3 +175,5 @@ Dispatch lines (checked in; the workflow must be on master, `DMZ_CI_REPO=Firewal
 ## Changes to the test
 
 Any change to the method (duration, streams, flows, the gates) is recorded here with the date and the reason, so the baseline stays comparable.
+
+- 2026-11-27: phases P and Q also record the node shape and a per-CPU window (`tests/rig/nodeshape.py`). It reads `/proc` twice and does not touch the load; the flows, the duration and the gates are unchanged.

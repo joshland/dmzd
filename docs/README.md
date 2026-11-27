@@ -96,6 +96,7 @@ Defects: [../bug_reports/](../bug_reports/README.md). History that no longer des
 | 9 | [ci/INTERMITTENT.md](ci/INTERMITTENT.md) | Rare failures treated as fixed until seen again |
 | 10 | [ci/TEST-STREAMLINING-NOTES.md](ci/TEST-STREAMLINING-NOTES.md) | Watching long runs cheaply (the `chain.sh` pattern) |
 | 11 | [ci/PERFORMANCE_TEST.md](ci/PERFORMANCE_TEST.md), [ci/perf-results/](ci/perf-results/), [ci/soak/](ci/soak/README.md) | The load test, its results, and the soak reports (release evidence) |
+| 11a | [ci/PROXMOX-TUNING.md](ci/PROXMOX-TUNING.md) | The Proxmox and node-shape tuning campaign: host inventory (`tools/pve-inventory.sh`), per-CPU capture, the run matrix, the guides it ends in |
 | 12 | [ci/RELEASING.md](ci/RELEASING.md) | Cutting a release |
 | 13 | [ci/RELEASE-PIPELINE.md](ci/RELEASE-PIPELINE.md) | The four release tiers |
 | 14 | [ci/signing/](ci/signing/README.md) | Package signing: the key model and the steps |
