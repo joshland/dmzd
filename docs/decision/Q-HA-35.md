@@ -1,0 +1,58 @@
+---
+id: Q-HA-35
+title: "Does an apply that changes dhcpcd-wan.conf restart the running dhcpcd on the active shared-WAN node, or wait for the next pivot (today)?"
+status: open
+raised: 2026-11-27
+decided:
+decider: owner
+blocks: []
+spec: [docs/spec/shared-wan.md (the file table, etc/dmz/dhcpcd-wan.conf; R-SW-6)]
+related: [Q-HA-34]
+superseded_by:
+---
+
+# Q-HA-35: Does an apply that changes dhcpcd-wan.conf restart the running dhcpcd on the active node?
+
+## Question
+
+On a shared-WAN pair, `/etc/dmz/dhcpcd-wan.conf` holds one `whitelist` line per `wan.dhcp_servers` entry. The spec gives the file no handler: "none (read at the next pivot)"
+(docs/spec/shared-wan.md, file table; `internal/render/sharedwan.go`, `p.AddFile(paths.DhcpcdConf, ...)` with no Notify). So when an apply changes the
+whitelist on the node that holds the WAN, the running dhcpcd keeps the old list until the next pivot. If the old list excludes the server the ISP uses now, the active node
+gets no lease and offers no internet until something pivots.
+
+## Context
+
+Rig run 900 (rig-sa, phase W, 2.0.17):
+
+- sa-a still held the failover run's config, after phase G's forced reboot, which has no cleanup job.
+- At 14:06:36, that config's keepalived made sa-a MASTER, and the pivot started dhcpcd with that config's whitelist (10.77.9.1).
+- At 14:06:45, W's apply rewrote `dhcpcd-wan.conf` for the fake ISP (100.64.77.1) and reloaded keepalived and the guard. sa-a stayed MASTER, so no pivot ran.
+- dhcpcd then logged `non whitelisted DHCP packet from 100.64.77.1` for four minutes, and W.SW1 failed: no wan0 address and no lease.
+- Every later pivot in the same run worked (W.SW4.back.holder: the address 1.6 s after the trigger).
+
+In the field the same happens when an admin changes `wan.dhcp_servers` on the active node, for example because the ISP moved to another DHCP server and the old pin blocks it.
+The change seems applied (`dmzctl apply` succeeds), but it takes effect only at the next failover.
+
+## Options
+
+- **A. Restart dhcpcd when the file changes, on the active node only:** `dhcpcd -x <wan>`, then the pivot's start line (`dhcpcd -b -f ... <wan>`, INIT-REBOOT with the saved lease).
+  - The same address comes back within seconds, and the WAN carries no traffic while dhcpcd is down (a few seconds).
+  - A new notify in the file table (`restart dhcpcd-wan if active`), and plan.json goldens for the `gateway-ha-shared-wan*` examples.
+- **B. Keep today's behaviour, but say so.** The apply prints "dhcpcd-wan.conf changed: takes effect at the next pivot" on the active node, and `dmzctl doctor` reports a running dhcpcd whose config is older than the file.
+  - No outage, but the admin has to pivot by hand.
+- **C. Pivot standby and back on the active node when the file changes:** the full path, with the takeback and rate-limit rules, so it gives the WAN up to the peer.
+  - The heaviest option.
+
+## Recommendation
+
+A. The pin exists to choose which server's offers are accepted, so a changed pin has to act on the node that is asking for a lease. INIT-REBOOT keeps the address, so the cost is
+seconds without WAN, only when the pin changes, and only on the node that holds the WAN. The standby reads the file at its next pivot, as today.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] shared-wan.md: the file table's handler for `etc/dmz/dhcpcd-wan.conf`, and a requirement for the restart, with its test (a plan test naming the notify; rig W: change `wan.dhcp_servers` on the active node, then a lease from the new server without a pivot).
+- [ ] The notify in `internal/render/sharedwan.go`, golden plan.json rows in GOLDEN-CHANGES.md.
