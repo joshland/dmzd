@@ -87,6 +87,8 @@ Owner, 2026-11-17: "the new nodes for rig1 will be dmz-testhosta-2 and dmz-testh
 
 NICs as the owner gave them on 2026-11-25. **Every isonet and isomesh bridge is local to its Proxmox host, and rig 1, rig 1b and rig SA run on separate hosts**, so rig 1b's isonet1 and isomesh are not rig 1's: a rig 1b pair on its isonet1 cannot reach rig 1's LAN or HA link. Only `ens18`, the common network, is shared. The flows use `ens19` (isonet1) as the LAN and `ens20` as the HA link; isonet3 is a second LAN segment on the pair and its client. The addresses below were planned on 2026-11-17 for an isonet3 LAN and an isomesh2 link; read them as the address plan, not the wiring.
 
+**Observed 2026-11-27 (contradicts the sentence above; the owner to check the Proxmox bridges):** with rig 1 running perf run 884, rig 1b's `ens19` (isonet1) took DHCP leases whose router and DNS were 10.50.17.1, hosta's LAN address, and rig 1b's takeover test (runs 889, 890) ran its competing dnsmasq on that segment. Until the bridges are confirmed separate, `tests/rig/ci_run.py` refuses a rig 1b dispatch beside any rig 1 run, and the reverse.
+
 | Node | LAN address (plan) | HA link address (plan) |
 |---|---|---|
 | hosta-2 | `192.168.18.11/24` | `10.254.0.5/30` |

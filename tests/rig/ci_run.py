@@ -66,7 +66,9 @@ def rig_groups(workflow):
     if w.startswith("rig-single-"):
         return {"single"}
     if w.startswith("rig-1b-"):
-        return {"1b"}  # rig 1b's own two nodes and concurrency group (rig-1b): never touches rig 1, rig 2, cliw or rig-sa
+        # rig 1b has its own nodes and group, but its isonet1 reaches rig 1's LAN (2026-11-27, runs 889/890 beside perf run 884: rig 1b's ens19
+        # took DHCP leases with router 10.50.17.1, hosta's LAN, and its test dnsmasq served DHCP there): never beside a rig 1 run, nor beside another 1b run
+        return {"1b", "rig"}
     if w in ("rig-failover-suite.yml", "rig-perf-suite.yml", "rig-xrig-suite.yml", "rig-mesh-suite.yml"):
         return {"rig", "sa"}
     if w.startswith("rig-") or w == "runner-probe.yml":

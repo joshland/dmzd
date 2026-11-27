@@ -79,11 +79,12 @@ class Busy(unittest.TestCase):
         for other in ("rig-suite.yml", "rig-sa-suite.yml"):
             self.assertEqual(ci_run.busy(Client([task(other)]), "r", "rig-single-inventory.yml"), [])
 
-    def test_rig_1b_is_its_own_rig(self):
-        # rig 1b (rig1b-hosta, rig1b-hostb; group rig-1b) shares no node with rig 1, rig 2, cliw or rig-sa: it runs beside a mesh-class run
-        self.assertEqual(ci_run.busy(Client([task("rig-perf-suite.yml")]), "r", "rig-1b-takeover.yml"), [])
-        self.assertEqual(ci_run.busy(Client([task("rig-1b-migrate.yml")]), "r", "rig-suite.yml"), [])
+    def test_rig_1b_never_runs_beside_rig_1(self):
+        # rig 1b's isonet1 reaches rig 1's LAN (runs 889/890 beside perf 884): serialised with every run that uses rig 1, and with itself
+        self.assertEqual(len(ci_run.busy(Client([task("rig-perf-suite.yml")]), "r", "rig-1b-takeover.yml")), 1)
+        self.assertEqual(len(ci_run.busy(Client([task("rig-1b-migrate.yml")]), "r", "rig-suite.yml")), 1)
         self.assertEqual(len(ci_run.busy(Client([task("rig-1b-migrate.yml")]), "r", "rig-1b-provision.yml")), 1)
+        self.assertEqual(ci_run.busy(Client([task("rig-1b-migrate.yml")]), "r", "rig-sa-suite.yml"), [])
 
     def test_finished_runs_do_not_count(self):
         self.assertEqual(ci_run.busy(Client([task("rig-suite.yml", "success")]), "r", "rig-suite.yml"), [])
