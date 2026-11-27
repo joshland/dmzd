@@ -24,12 +24,14 @@ var (
 	cloudflareZone = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
-// ValidDNSName says whether s is a fully qualified host name (at least two labels, at most 253 characters, an optional trailing dot), no wildcard.
+// ValidDNSName says whether s is a fully qualified host name (at least two labels, at most 253 characters, an optional trailing dot), optionally
+// a wildcard record: a first label `*` before at least two more (Route53 and Cloudflare both keep `*.zone` records; report-67).
 func ValidDNSName(s string) bool {
 	s = strings.TrimSuffix(s, ".")
 	if len(s) == 0 || len(s) > 253 {
 		return false
 	}
+	s = strings.TrimPrefix(s, "*.")
 	labels := strings.Split(s, ".")
 	if len(labels) < 2 {
 		return false
@@ -81,7 +83,7 @@ func checkDDNS(cfg dict) []string {
 		case get(d, "name") == nil:
 			err(at+".name", "required: the DNS name to keep at the WAN address, for example home.example.com")
 		case !ValidDNSName(name):
-			err(at+".name", strconv.Quote(name)+" is not a fully qualified host name (letters, digits, hyphens; at least two labels; no wildcard)")
+			err(at+".name", strconv.Quote(name)+" is not a fully qualified host name (letters, digits, hyphens; at least two labels; a wildcard only as the whole first label, *.example.com)")
 		default:
 			key := strings.ToLower(strings.TrimSuffix(name, "."))
 			if j, dup := seen[key]; dup {

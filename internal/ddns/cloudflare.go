@@ -104,7 +104,7 @@ func (c *Cloudflare) do(ctx context.Context, token, method, path string, q url.V
 // FindZone is the id of the zone that holds name: the longest of name's suffixes (at least two labels) that is a zone the token can read
 // (GET /zones?name=; the token needs Zone:Read).
 func (c *Cloudflare) FindZone(ctx context.Context, token, name string) (string, error) {
-	labels := strings.Split(strings.TrimSuffix(name, "."), ".")
+	labels := strings.Split(strings.TrimPrefix(strings.TrimSuffix(name, "."), "*."), ".") // a wildcard record lives in its parent's zone (report-67)
 	for i := 0; i+2 <= len(labels); i++ {
 		suffix := strings.Join(labels[i:], ".")
 		var zones []struct{ ID, Name string }

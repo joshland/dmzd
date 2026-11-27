@@ -67,11 +67,6 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 		if err != nil {
 			return "", err
 		}
-		for _, e := range l {
-			if entryName(e) == name {
-				return "", cli.Errorf("%s is already in the ddns list (dmzctl ddns remove %s first to change it)", name, name)
-			}
-		}
 		e := config.NewMap()
 		e.Set("provider", prov)
 		e.Set("name", name)
@@ -82,6 +77,15 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 			e.Set("ttl", int64(a.Int("ttl")))
 		}
 		e.Set("secret_file", sf)
+		for _, x := range l {
+			if entryName(x) != name {
+				continue
+			}
+			if same(x, e) { // the same entry again (a script run twice): nothing to do, the edit prints "no change"
+				return "", nil
+			}
+			return "", cli.Errorf("%s is already in the ddns list with other settings (dmzctl ddns remove %s first to change it)", name, name)
+		}
 		cfg.Set("ddns", append(l, e))
 		return fmt.Sprintf("ddns: added %s (%s, credentials in %s; set them with: dmzctl secret set %s)", name, prov, sf, sf), nil
 	})
@@ -110,4 +114,27 @@ func runRemove(c *cli.Ctx, a *cli.Args) int {
 		}
 		return "ddns: removed " + name + " (its DNS record is left as it is; " + strconv.Itoa(len(keep)) + " left)", nil
 	})
+}
+
+// same says whether the listed entry x has exactly the keys and values of e (the name compared normalised).
+func same(x any, e *config.Map) bool {
+	m, ok := x.(*config.Map)
+	if !ok || m.Len() != e.Len() {
+		return false
+	}
+	for _, k := range e.Keys() {
+		a, _ := m.Get(k)
+		b, _ := e.Get(k)
+		if k == "name" {
+			as, _ := a.(string)
+			if normName(as) != b {
+				return false
+			}
+			continue
+		}
+		if fmt.Sprint(a) != fmt.Sprint(b) {
+			return false
+		}
+	}
+	return true
 }

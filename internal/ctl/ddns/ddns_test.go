@@ -262,8 +262,20 @@ func TestEdit_RDNS29_AddAndRemove(t *testing.T) {
 		t.Errorf("out: %s", e.out)
 	}
 	before := read()
+	// the same entry again (the script run a second time) is "no change" and succeeds (report-67)
+	if rc := e.ctl("add", "office.example.org", "--provider", "cloudflare", "--zone", "023e105f4ecef8ad9ca31a8372d0c353", "--ttl", "120", "--no-apply"); rc != 0 ||
+		!strings.Contains(e.out.String(), "no change") || read() != before {
+		t.Errorf("same entry again: rc %d: %s %s", rc, e.out, e.err)
+	}
+	// a wildcard record (report-67)
+	if rc := e.ctl("add", "*.lab.example.com", "--provider", "route53", "--no-apply"); rc != 0 {
+		t.Errorf("wildcard: rc %d: %s", rc, e.err)
+	}
+	if rc := e.ctl("remove", "*.lab.example.com", "--no-apply"); rc != 0 || read() != before {
+		t.Errorf("wildcard remove: rc %d: %s", rc, e.err)
+	}
 	for _, args := range [][]string{
-		{"add", "home.example.com", "--provider", "route53", "--no-apply"},                          // already listed
+		{"add", "home.example.com", "--provider", "route53", "--no-apply"},                          // already listed, other settings
 		{"add", "x.example.com", "--provider", "route53", "--secret-file", "/root/k", "--no-apply"}, // invalid: R-SEC-41
 		{"remove", "nope.example.com", "--no-apply"},
 	} {

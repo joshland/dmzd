@@ -142,3 +142,18 @@ func TestRoute53_RDNS26_FindZone(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// TestRoute53_Report67_WildcardFindsTheParentZone: a wildcard record's zone is looked up from its parent name, never with the * label.
+func TestRoute53_Report67_WildcardFindsTheParentZone(t *testing.T) {
+	c, s := newStub(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("dnsname") == "lab.example.com" {
+			io.WriteString(w, `<ListHostedZonesByNameResponse><HostedZones><HostedZone><Id>/hostedzone/ZLAB</Id><Name>lab.example.com.</Name></HostedZone></HostedZones></ListHostedZonesByNameResponse>`)
+			return
+		}
+		io.WriteString(w, `<ListHostedZonesByNameResponse><HostedZones></HostedZones></ListHostedZonesByNameResponse>`)
+	})
+	z, err := c.FindZone(context.Background(), cr, "*.lab.example.com")
+	if err != nil || z != "ZLAB" || strings.Contains(s.reqs[0].URL.RawQuery, "%2A") {
+		t.Errorf("zone %q, %v, first query %s", z, err, s.reqs[0].URL.RawQuery)
+	}
+}

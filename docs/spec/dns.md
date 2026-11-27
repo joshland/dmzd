@@ -287,7 +287,7 @@ their schedule: [ddns-providers.md](../dev/design/ddns-providers.md).
 **R-DNS-25** (built; TestCheckDDNS_RDNS25, TestDDNS_RDNS25_UpdateJob) `ddns` (schema 2 only: `ddns: needs schema_version: 2 (Q-DNS-11)`) is a list; each
 entry keeps one DNS name (an A record) at the WAN's IPv4 address. Keys: `provider` (required; built: `route53`, `cloudflare`; any other is refused as not built, naming
 the design note), `name` (required; a fully qualified host name: letters, digits and hyphens, at least two labels, at most 253 characters, an optional
-trailing dot, no wildcard; one entry per name, compared without case and trailing dot), `zone` (optional; for Route53 the hosted zone id, upper-case
+trailing dot; a wildcard record only as a whole first label `*` before at least two more, report-67; one entry per name, compared without case and trailing dot), `zone` (optional; for Route53 the hosted zone id, upper-case
 letters and digits, with or without `/hostedzone/`; for Cloudflare the zone id, 32 lower-case hex digits; absent: looked up from the name, R-DNS-26,
 R-DNS-28), `secret_file` (required; a file directly in
 `/etc/dmz/ddns/`, R-SEC-41) and `ttl` (optional; 30 (Cloudflare: 60) to 86400 seconds, default 300); any other key is refused. With at least one entry the plan adds
@@ -298,14 +298,14 @@ an HA pair included (R-DNS-27 makes a node that is not MASTER do nothing). The t
 without `ddns` renders as before and removing `ddns` removes them.
 
 **R-DNS-26** (built; TestSign_RDNS26_AWSExamples, TestParseAWSCreds_RDNS26, TestRoute53_RDNS26_Upsert, TestRoute53_RDNS26_Errors,
-TestRoute53_RDNS26_FindZone) The Route53 client (`internal/ddns`). Credentials: the secret file holds one line `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (what
+TestRoute53_RDNS26_FindZone, TestRoute53_Report67_WildcardFindsTheParentZone) The Route53 client (`internal/ddns`). Credentials: the secret file holds one line `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (what
 `dmzctl secret set` writes), or the AWS credentials file form (`aws_access_key_id = ...`, `aws_secret_access_key = ...`, the first of each; `[profile]`
 lines and comments skipped); anything else is refused without repeating the content. Requests go to `https://route53.amazonaws.com`, signed with AWS
 Signature Version 4 on the standard library (region `us-east-1`, service `route53`; signed headers `content-type` when there is a body, `host`,
 `x-amz-date`), `User-Agent: dmzd`, timeout 20 s, the system trust store, redirects never followed (SR-002), at most 1 MiB read. The update is one
 `POST /2013-04-01/hostedzone/<zone>/rrset` with a `ChangeResourceRecordSetsRequest` that UPSERTs the A record (`<name>.`, the TTL, the address); its
 result is `<Status> <change id>` (for example `PENDING C2682N5HXP0BZ4`). Without `zone` the client asks `GET /2013-04-01/hostedzonesbyname?dnsname=<suffix>&maxitems=10`
-for each suffix of the name with at least two labels, longest first, and takes the first public zone whose name equals the suffix; none: `no public
+for each suffix of the name (a wildcard's `*` label dropped) with at least two labels, longest first, and takes the first public zone whose name equals the suffix; none: `no public
 Route53 hosted zone of this account holds <name>: set its id as `zone``. An error answer is `Route53 answered HTTP <code> <Code>: <Message>` (the
 messages of an `InvalidChangeBatch` joined), or `Route53 answered HTTP <code>` without a readable document; a network error is `cannot reach Route53:
 <reason>`. The key needs `route53:ChangeResourceRecordSets` on the zone, and `route53:ListHostedZonesByName` when `zone` is absent.
@@ -314,7 +314,7 @@ messages of an `InvalidChangeBatch` joined), or `Route53 answered HTTP <code>` w
 TestUpdate_RDNS28_Cloudflare; owner, 2026-11-26: "Priroty #2 is CloudFlare") The Cloudflare client (`internal/ddns`). The secret file's first non-empty,
 non-comment line is an API token (a line with spaces is refused, without repeating it), sent only as `Authorization: Bearer <token>` to
 `https://api.cloudflare.com/client/v4`, with `User-Agent: dmzd`, timeout 20 s, the system trust store, redirects never followed (SR-002), at most 1 MiB
-read. Without `zone`, `GET /zones?name=<suffix>` for each suffix of the name with at least two labels, longest first, takes the first zone whose name
+read. Without `zone`, `GET /zones?name=<suffix>` for each suffix of the name (without a wildcard's `*`) with at least two labels, longest first, takes the first zone whose name
 equals the suffix; none: `no Cloudflare zone this token can read holds <name>: set its id as `zone`, or give the token Zone:Read`. The update lists
 `GET /zones/<zone>/dns_records?type=A&name=<name>`: none: `POST` a record `{type: A, name, content: <ip>, ttl, proxied: false}` (result `created <id>`);
 one with the same content and TTL: no write (`already <ip>`); one other: `PATCH /zones/<zone>/dns_records/<id>` with only `content` and `ttl`, so its
@@ -343,7 +343,8 @@ last update (time, ok or FAILED, address, result) or `never`.
 **R-DNS-29** (built; TestEdit_RDNS29_AddAndRemove) `dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]` and
 `dmzctl ddns remove NAME` edit the `ddns` list through the shared edit path (R-CLI-6: the result is validated, written and applied; `--dry-run`,
 `--no-apply`). `add` appends `{provider, name (lower case, no trailing dot), zone?, ttl?, secret_file}` (default secret file
-`/etc/dmz/ddns/<provider>.secret`) and prints the `dmzctl secret set` line for it; a name already listed is refused (`remove` it first). `remove` takes the
+`/etc/dmz/ddns/<provider>.secret`) and prints the `dmzctl secret set` line for it; a name already listed with exactly the same settings is "no change" (exit 0, so a script
+can run again, report-67), with other settings it is refused (`remove` it first). `remove` takes the
 name out, and the last one takes the `ddns` key away; the DNS record itself is left as it is. `tools/opnsense-ddns.py config.xml` prints these commands
 for an OPNsense export's Route53 and Cloudflare entries (both DynDNS lists, the legacy list's `zoneid` and `ttl`, a secret file per entry written from the export's
 credentials when it holds them, else a `dmzctl secret set` line, `--no-secrets` for always asking; the other providers as comments), as `tools/kea-reservations.py` does for Kea reservations.

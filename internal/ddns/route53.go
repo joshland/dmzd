@@ -120,7 +120,7 @@ func (r *Route53) do(ctx context.Context, cr Creds, method, path string, q url.V
 // FindZone is the id of the public hosted zone that holds name: the longest of name's suffixes (at least two labels) that is a zone of the account
 // (ListHostedZonesByName; the key needs route53:ListHostedZonesByName).
 func (r *Route53) FindZone(ctx context.Context, cr Creds, name string) (string, error) {
-	labels := strings.Split(strings.TrimSuffix(name, "."), ".")
+	labels := strings.Split(strings.TrimPrefix(strings.TrimSuffix(name, "."), "*."), ".") // a wildcard record lives in its parent's zone (report-67)
 	for i := 0; i+2 <= len(labels); i++ {
 		suffix := strings.Join(labels[i:], ".")
 		b, err := r.do(ctx, cr, "GET", "/2013-04-01/hostedzonesbyname", url.Values{"dnsname": {suffix}, "maxitems": {"10"}}, nil)
