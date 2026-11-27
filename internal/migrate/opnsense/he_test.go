@@ -262,11 +262,14 @@ func TestConvert_RWEB38_PageHintIsNotTheCLIFlag(t *testing.T) {
 	}
 }
 
-// R-MIG-20: every enabled dynamic DNS entry other than the HE tunnel update is its own unmapped row (service, host names), from both lists, with no
-// password; the generic "section dyndnses" and "DynDNS" plugin mentions are gone; a disabled entry is not listed.
+// R-MIG-20: every enabled dynamic DNS entry other than the HE tunnel update is its own unmapped row (service, host names; for a kept provider the
+// entry to paste, with the legacy list's zone id and TTL and a secret file per entry), from both lists, with no password; the generic "section dyndnses" and "DynDNS" plugin mentions are gone; a disabled entry is not listed.
 func TestConvert_RMIG20_DynDNSEntriesAreEachUnmapped(t *testing.T) {
-	rep := heReport(heConvert(t, heMACs))
+	rep := heReport(heConvert(t, heMACs, [2]string{"<host>host.example.invalid</host><enable>1</enable></dyndns>",
+		"<host>host.example.invalid</host><enable>1</enable><zoneid>Z0EXAMPLE123</zoneid><ttl>60</ttl></dyndns>"}))
 	for _, want := range []string{
+		// the legacy entry's zone id and TTL are carried; each OPNsense entry gets its own secret file (it keeps its own key)
+		"unmapped dynamic dns: route53: host.example.invalid: not migrated automatically; dmzd keeps Route53 names: add `ddns: [{provider: route53, name: host.example.invalid, zone: Z0EXAMPLE123, ttl: 60, secret_file: /etc/dmz/ddns/route53-2.secret}]` (schema 2) and put this entry's key in it with `dmzctl secret set /etc/dmz/ddns/route53-2.secret`",
 		"unmapped dynamic dns: aws: host.example.invalid on wan (\"AWS\"): not migrated automatically; dmzd keeps Route53 names: add `ddns: [{provider: route53, name: host.example.invalid, secret_file: /etc/dmz/ddns/route53.secret}]`",
 		"unmapped dynamic dns: route53: host.example.invalid: not migrated automatically",
 	} {

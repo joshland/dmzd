@@ -794,7 +794,15 @@ func (c *conv) heAccount() (id int, user string, pass []byte, why string) {
 // service, the host names and the interface, so that `migrate check` lists each as BY HAND until dmzd's `ddns:` client for its provider is
 // built (R-MIG-20, Q-DNS-11). Both lists are read: the plugin's accounts and the legacy `dyndnses`. No password is read.
 func (c *conv) dynDNSRows() {
-	row := func(service, hosts, iface, descr string) {
+	used := map[string]int{} // provider -> entries seen: each OPNsense entry keeps its own key, so each gets its own secret file
+	secretFile := func(prov string) string {
+		used[prov]++
+		if used[prov] == 1 {
+			return "/etc/dmz/ddns/" + prov + ".secret"
+		}
+		return fmt.Sprintf("/etc/dmz/ddns/%s-%d.secret", prov, used[prov])
+	}
+	row := func(service, hosts, iface, descr, zone, ttl string) {
 		if strings.HasPrefix(service, "he-net-tunnel") {
 			return
 		}
@@ -809,32 +817,44 @@ func (c *conv) dynDNSRows() {
 		if descr != "" {
 			txt += fmt.Sprintf(" (%q)", descr)
 		}
-		if service == "aws" || strings.HasPrefix(service, "route53") { // R-DNS-25: built; the credentials are never copied
-			var es []string
-			for _, n := range strings.Fields(strings.ReplaceAll(hosts, ",", " ")) {
-				es = append(es, "{provider: route53, name: "+n+", secret_file: /etc/dmz/ddns/route53.secret}")
-			}
-			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Route53 names: add `ddns: [%s]` (schema 2) and put the key in it with `dmzctl secret set /etc/dmz/ddns/route53.secret` (ACCESS_KEY_ID:SECRET_ACCESS_KEY; docs/admin/DDNS.md)", txt, strings.Join(es, ", "))
+		prov := ""
+		switch {
+		case service == "aws" || strings.HasPrefix(service, "route53"): // R-DNS-25: built
+			prov = "route53"
+		case service == "cloudflare": // R-DNS-28: built
+			prov = "cloudflare"
+		}
+		if prov == "" {
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (Route53 and Cloudflare only; the others are planned, Q-DNS-11), so keep updating this name another way after the cutover", txt)
 			return
 		}
-		if service == "cloudflare" { // R-DNS-28: built; the token is never copied
-			var es []string
-			for _, n := range strings.Fields(strings.ReplaceAll(hosts, ",", " ")) {
-				es = append(es, "{provider: cloudflare, name: "+n+", secret_file: /etc/dmz/ddns/cloudflare.secret}")
-			}
-			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Cloudflare names: add `ddns: [%s]` (schema 2) and put an API token (Zone:Read, DNS:Edit) in it with `dmzctl secret set /etc/dmz/ddns/cloudflare.secret` (docs/admin/DDNS.md)", txt, strings.Join(es, ", "))
+		// the zone and the TTL the export holds (the legacy list's zoneid and ttl), when dmzd's validation would take them; the credentials are never copied
+		extra := ""
+		if z := strings.TrimSpace(zone); z != "" && validate.DDNSZoneOK(prov, z) {
+			extra += ", zone: " + z
+		}
+		if n, err := strconv.Atoi(strings.TrimSpace(ttl)); err == nil && validate.DDNSTTLOK(prov, n) && n != 300 {
+			extra += ", ttl: " + strconv.Itoa(n)
+		}
+		sf := secretFile(prov)
+		var es []string
+		for _, n := range strings.Fields(strings.ReplaceAll(hosts, ",", " ")) {
+			es = append(es, "{provider: "+prov+", name: "+n+extra+", secret_file: "+sf+"}")
+		}
+		if prov == "route53" {
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Route53 names: add `ddns: [%s]` (schema 2) and put this entry's key in it with `dmzctl secret set %s` (ACCESS_KEY_ID:SECRET_ACCESS_KEY: the entry's username and password in OPNsense; docs/admin/DDNS.md)", txt, strings.Join(es, ", "), sf)
 			return
 		}
-		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (Route53 and Cloudflare only; the others are planned, Q-DNS-11), so keep updating this name another way after the cutover", txt)
+		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Cloudflare names: add `ddns: [%s]` (schema 2) and put an API token (Zone:Read, DNS:Edit) in it with `dmzctl secret set %s` (docs/admin/DDNS.md)", txt, strings.Join(es, ", "), sf)
 	}
 	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
 		if a.On("enabled") {
-			row(a.Str("service"), a.Str("hostnames"), a.Str("interface"), a.Str("description"))
+			row(a.Str("service"), a.Str("hostnames"), a.Str("interface"), a.Str("description"), "", "")
 		}
 	}
 	for _, d := range c.root.At("dyndnses").Children("dyndns") {
 		if d.Flag("enable") {
-			row(d.Str("type"), d.Str("host"), d.Str("interface"), d.Str("descr"))
+			row(d.Str("type"), d.Str("host"), d.Str("interface"), d.Str("descr"), d.Str("zoneid"), d.Str("ttl"))
 		}
 	}
 }

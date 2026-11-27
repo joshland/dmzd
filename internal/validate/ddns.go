@@ -122,3 +122,23 @@ func checkDDNS(cfg dict) []string {
 	}
 	return errs
 }
+
+// DDNSZoneOK says whether z is a zone id in the provider's form (R-DNS-25), for the migrator.
+func DDNSZoneOK(provider, z string) bool {
+	switch provider {
+	case "route53":
+		return route53Zone.MatchString(z)
+	case "cloudflare":
+		return cloudflareZone.MatchString(z)
+	}
+	return false
+}
+
+// DDNSTTLOK says whether the provider takes ttl n (R-DNS-25), for the migrator.
+func DDNSTTLOK(provider string, n int) bool {
+	lo := 30
+	if provider == "cloudflare" {
+		lo = 60
+	}
+	return n >= lo && n <= 86400
+}
