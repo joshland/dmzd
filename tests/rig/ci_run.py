@@ -9,7 +9,7 @@
 Two accounts, two files (docs/ci/RIG-ACCESS.md): dispatching uses `credentials/dispatcher.ini` profile [ci-dispatch] (a token that
 can write Actions); reading uses `credentials/forgejo.ini` profile [ci-auditor] (read only). A token is never printed.
 
-Safety: a dispatch is refused while any job of a run on the same rig (rig-1/2 and cliw, or rig-sa; ci.yml never counts) is still queued or running (a second run queues behind the first on the rig
+Safety: a dispatch is refused while any job of a run on the same rig (rig-1/2 and cliw, rig-sa, or rig 1b; ci.yml never counts) is still queued or running (a second run queues behind the first on the rig
 and, when it starts, can kill the first one's coordinator); `rig-stage1`, `rig-reboot`, `rig-provision` and `rig-network` change or
 reboot nodes and need --confirmed; --dry-run prints the request and sends nothing. Exit codes: 0 done, 1 a job failed, 2 timeout or
 unknown run, 3 refused (rig busy or confirmation missing), 4 usage or credentials error.
@@ -65,6 +65,8 @@ def rig_groups(workflow):
         return {"single", "rig"}  # the lane's DUT (hostc) and client (cli2's network) are rig-2's: never beside a run that uses them
     if w.startswith("rig-single-"):
         return {"single"}
+    if w.startswith("rig-1b-"):
+        return {"1b"}  # rig 1b's own two nodes and concurrency group (rig-1b): never touches rig 1, rig 2, cliw or rig-sa
     if w in ("rig-failover-suite.yml", "rig-perf-suite.yml", "rig-xrig-suite.yml", "rig-mesh-suite.yml"):
         return {"rig", "sa"}
     if w.startswith("rig-") or w == "runner-probe.yml":
@@ -74,7 +76,7 @@ def rig_groups(workflow):
 
 def busy(client, repo, workflow=None):
     """Names of jobs that are not terminal on a rig that `workflow` would use (every rig when None): that rig is in use."""
-    want = rig_groups(workflow) if workflow else {"rig", "sa", "single"}
+    want = rig_groups(workflow) if workflow else {"rig", "sa", "single", "1b"}
     # The runs list answers in seconds; the tasks list takes minutes while the server is loaded (it timed out every dispatch after a push). A run that is not
     # terminal is among the newest 50, so the runs list is enough; the tasks list is the fallback when the runs list fails.
     try:
