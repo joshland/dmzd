@@ -1,6 +1,6 @@
 # report-71: bird's start and reload cannot rewrite the BGP role file (read-only /etc in bird.service)
 
-- **Status:** fixed in 2.0.19 (unit test and goldens; rig proof pending: phase H)
+- **Status:** fixed in 2.0.19 (rig-1 H run 929: no read-only error, H1.prepend and H1.default-prepend pass; the role file now follows the VRRP state, which makes the apply non-idempotent on a node whose state differs from its role: Q-RTG-5)
 - **Found:** 2026-11-27, rig run 917 (2.0.18), phase H, hosta's journal
 - **Area:** routing (BGP under HA)
 - **Requirements:** R-RTG-8
