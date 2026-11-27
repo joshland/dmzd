@@ -151,7 +151,7 @@ func kaConfText(m *model.Model) string {
 	if trackScript {
 		add("vrrp_script dmz_wan_check {",
 			fmt.Sprintf("    script %q", script),
-			"    interval 2", "    timeout 3", "    fall 3", "    rise 2",
+			"    interval 2", "    timeout 3", fmt.Sprintf("    fall %d", m.Ha.WanFall()), "    rise 2", // fall: ha.wan_check.fall, Q-HA-34
 			fmt.Sprintf("    weight %d", kaWanCheckW),
 			"}", "")
 	}

@@ -75,9 +75,11 @@ func TestWAN_RHA25_VerdictFileFollowsTheDampedGateway(t *testing.T) {
 		t.Fatalf("a gateway that answers is trusted: %q", v)
 	}
 	tg.setPing("203.0.113.1 wan0", false)
+	tg.tick()
+	tg.tick()
 	tg.guard.Tick()
 	if v, _ := tg.sys.get(paths.HAWanFile); v != "1\n" {
-		t.Fatalf("a real down is acted on in the tick it is seen: %q", v)
+		t.Fatalf("a real down (the third missed ping, Q-HA-34) is acted on in the tick it is seen: %q", v)
 	}
 	tg.clock.Sleep(1e9)
 	for i := 0; i < 3; i++ {
@@ -85,6 +87,7 @@ func TestWAN_RHA25_VerdictFileFollowsTheDampedGateway(t *testing.T) {
 		tg.tick()
 		tg.tick()
 		tg.setPing("203.0.113.1 wan0", false)
+		tg.tick()
 		tg.tick()
 		tg.tick()
 	}
@@ -107,6 +110,43 @@ func TestWAN_RHA25_VerdictFileFollowsTheDampedGateway(t *testing.T) {
 	}
 	if o := tg.guard.Machine().Obs; o.WAN == nil || !*o.WAN || tg.guard.Machine().FailSafe {
 		t.Errorf("%+v", o)
+	}
+}
+
+// Q-HA-34: one or two lost echoes under load are not a WAN failure. The WAN input is down at the ha.wan_check.fall-th consecutive missed ping (default 3),
+// an answer in between starts the count again, and ha.wan_check.fall 1 is the old behaviour (down at the first miss).
+func TestWAN_RHA25_QHA34_FallConsecutiveMissesMakeTheWANDown(t *testing.T) {
+	cases := []struct {
+		name  string
+		fall  int
+		pings string // one tick each: + answers, - missed
+		want  string // the verdict file after each tick
+	}{
+		{"default: two misses and an answer move nothing", 0, "+--+--+", "0000000"},
+		{"default: the third miss in a row is down at once", 0, "+---", "0001"},
+		{"default: an answer ends the count, then three more", 0, "+--+---", "0000001"},
+		{"fall 1: the first miss is down", 1, "+-", "01"},
+		{"fall 5", 5, "+-----", "000001"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tg := newTestGuard(t, "primary", func(cf *Config) {
+				cf.Settings = Settings{Role: "primary", Mode: "manual"}
+				cf.Witness, cf.PeerLAN, cf.NoLease = "", "", true
+				cf.WANGateway, cf.WANFall = "203.0.113.1", c.fall
+			})
+			tg.setHALink(true)
+			got := ""
+			for _, p := range c.pings {
+				tg.setPing("203.0.113.1 wan0", p == '+')
+				tg.tick()
+				v, _ := tg.sys.get(paths.HAWanFile)
+				got += strings.TrimSpace(v)
+			}
+			if got != c.want {
+				t.Errorf("pings %s: verdicts %s, want %s", c.pings, got, c.want)
+			}
+		})
 	}
 }
 

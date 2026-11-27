@@ -87,3 +87,28 @@ func TestBuildConfig_RHA25_OverlayAndWanInputs(t *testing.T) {
 		t.Errorf("a shared-WAN pair observes the overlay but no WAN gateway: %q %q", cfg.WANGateway, cfg.OverlayPeer)
 	}
 }
+
+// Q-HA-34: the guard of a VIP pair with a gateway WAN gets ha.wan_check.fall, and the default 3 when the document does not set it.
+func TestBuildConfig_QHA34_WanFall(t *testing.T) {
+	for _, tc := range []struct {
+		add  string
+		want int
+	}{{"", 3}, {"  wan_check: {fall: 5}\n", 5}, {"  wan_check: {fall: 1}\n", 1}} {
+		d := root(t, "gateway-ha-vpn.yml", nil)
+		vipV2(d, true)
+		p := filepath.Join(d, "etc/dmz/gateway.yml")
+		b, _ := os.ReadFile(p)
+		_ = os.WriteFile(p, []byte(strings.Replace(string(b), "  vrid: 10\n", "  vrid: 10\n"+tc.add, 1)), 0o644)
+		m, err := LoadConfig(d, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, _, err := BuildConfig(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.WANFall != tc.want {
+			t.Errorf("%q: WANFall %d, want %d", tc.add, cfg.WANFall, tc.want)
+		}
+	}
+}

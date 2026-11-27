@@ -343,6 +343,17 @@ type SharedWan struct {
 	SyncKeyFile     string         `json:"sync_key_file"`
 }
 
+// DefaultWanFall is ha.wan_check.fall when the document does not set it (Q-HA-34, R-HA-3's keepalived `fall 3`).
+const DefaultWanFall = 3
+
+// WanFall is the number of consecutive failed WAN gateway checks that make the WAN down (ha.wan_check.fall, Q-HA-34).
+func (h *Ha) WanFall() int64 {
+	if h == nil || h.WanCheckFall == nil {
+		return DefaultWanFall
+	}
+	return *h.WanCheckFall
+}
+
 type Ha struct {
 	Role         string     `json:"role"`
 	Link         Link       `json:"link"`
@@ -368,6 +379,9 @@ type Ha struct {
 	PeerKey string `json:"peer_key,omitempty"`
 	// Damping is ha.damping (R-HA-25, R-HA-30; schema v2): the guard's flap-damping and role-limit parameters; nil when absent (the defaults).
 	Damping *HaDamping `json:"-"`
+	// WanCheckFall is ha.wan_check.fall (Q-HA-34): consecutive failed WAN gateway checks before the WAN counts as down. nil when the document does not set it;
+	// WanFall gives the value in force.
+	WanCheckFall *int64 `json:"-"`
 	// Overlay is the WireGuard overlay over the link-local link (Q-HA-9 layers 2 and 3); nil unless mode linklocal.
 	Overlay *LinkOverlay `json:"overlay,omitempty"`
 }

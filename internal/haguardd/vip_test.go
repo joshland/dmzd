@@ -41,7 +41,7 @@ func TestBuildConfig_QHA18_VipPairHasAGuard(t *testing.T) {
 	}
 	want := ha.Config{
 		Settings: ha.Settings{Role: "primary", Mode: "manual"}, HAPeer: "192.168.255.2", HAAddr: "192.168.255.1", LANName: m.Lan0().Name,
-		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP, NoLease: true, WANGateway: "203.0.113.1", KeaNative: true, OverlayPeer: cfg.OverlayPeer, OverlayIface: "wgha0", // R-SW-44
+		WANName: m.Wan.Name, SyncPort: 7307, HasDHCP: cfg.HasDHCP, NoLease: true, WANGateway: "203.0.113.1", WANFall: 3, KeaNative: true, OverlayPeer: cfg.OverlayPeer, OverlayIface: "wgha0", // R-SW-44
 	}
 	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
 		t.Errorf("got %+v %q", cfg, keyFile)

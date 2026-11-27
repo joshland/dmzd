@@ -61,6 +61,7 @@ func BuildConfig(m *model.Model) (ha.Config, string, error) {
 	}
 	if m.Ha.Shared == nil && m.Wan.Mode == "gateway" && m.Wan.Gateway != nil { // keepalived's own gateway ping moves into the guard (R-HA-25 class wan)
 		cfg.WANGateway = m.Wan.Gateway.String()
+		cfg.WANFall = int(m.Ha.WanFall()) // Q-HA-34
 	}
 	if d := m.Ha.Damping; d != nil { // R-HA-25 rule 5, R-HA-30: ha.damping, validated against damp.Params.Validate
 		cfg.Damping = &ha.DampConfig{Classes: d.Classes, Limiter: d.Limiter}

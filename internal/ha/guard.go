@@ -81,6 +81,8 @@ type Config struct {
 	// WANGateway is the WAN gateway of a VIP pair with wan.mode gateway: the guard observes it as the damping class wan and writes the verdict keepalived tracks
 	// (paths.HAWanFile, R-HA-25, R-HA-33). "" when not observed.
 	WANGateway string
+	// WANFall is ha.wan_check.fall (Q-HA-34): the WAN input is down only after this many consecutive missed gateway pings; 0 means model.DefaultWanFall.
+	WANFall int
 	// NoLease is a VIP pair (R-HA-33): there is no shared WAN address and no dhcpcd lease to follow, so the guard pulls none.
 	NoLease bool
 	// Damping is the flap damper's parameters per class and the role-change limiter's (R-HA-25, R-HA-30); nil means the defaults (a pointer so that Config stays comparable).
@@ -120,6 +122,7 @@ type Guard struct {
 	drift        driftObs // R-HA-34
 	limSaved     []byte
 	prevVRRP     string
+	wanMisses    int // consecutive missed WAN gateway pings (Q-HA-34)
 	stopping     atomic.Bool
 	rebind       bool
 	listenerOK   bool

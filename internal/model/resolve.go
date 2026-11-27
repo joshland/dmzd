@@ -461,6 +461,9 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 		}
 	}
 	ha.Damping = resolveHaDamping(h)
+	if f, ok := get(sub(h, "wan_check"), "fall").(int64); ok { // Q-HA-34
+		ha.WanCheckFall = &f
+	}
 	lan.Vip = &ha.VipLan
 	if wan.IPv6 != nil && wan.IPv6.Mode == "tunnel" && wan.IPv6.Tunnel.Local == nil && ha.VipWan != nil {
 		a := ha.VipWan.Addr

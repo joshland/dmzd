@@ -51,6 +51,17 @@ func (c DampConfig) params(k damp.Class) damp.Params {
 	return damp.Defaults(k)
 }
 
+// defaultWANFall is model.DefaultWanFall (R-HA-3's keepalived fall 3), for a Config that does not set WANFall.
+const defaultWANFall = 3
+
+// wanFall is the number of consecutive missed gateway pings that make the WAN input down (Q-HA-34).
+func (c Config) wanFall() int {
+	if c.WANFall < 1 {
+		return defaultWANFall
+	}
+	return c.WANFall
+}
+
 // PathIn is one raw path observation.
 type PathIn struct {
 	Name  string
@@ -273,8 +284,13 @@ func (g *Guard) dampObs(o Obs, now float64) (Obs, []string) {
 	if o.Overlay != nil {
 		in = append(in, PathIn{"overlay", damp.ClassOverlay, *o.Overlay})
 	}
-	if o.WAN != nil {
-		in = append(in, PathIn{"wan", damp.ClassWAN, *o.WAN})
+	if o.WAN != nil { // Q-HA-34: one lost echo is not a WAN failure; ha.wan_check.fall consecutive misses are, and then rule 1 acts at once
+		if *o.WAN {
+			g.wanMisses = 0
+		} else {
+			g.wanMisses++
+		}
+		in = append(in, PathIn{"wan", damp.ClassWAN, *o.WAN || g.wanMisses < g.cfg.wanFall()})
 	}
 	names := make([]string, len(o.LL))
 	used := map[string]int{}

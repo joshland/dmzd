@@ -167,6 +167,9 @@ func vipGuardSettings(m *model.Model) string {
 	if dm := haDampingSettings(m.Ha.Damping); dm != nil {
 		d["damping"] = dm
 	}
+	if f := m.Ha.WanCheckFall; f != nil { // Q-HA-34: a change reloads the guard; a pair that does not set it renders the file it did
+		d["wan_check"] = map[string]any{"fall": *f}
+	}
 	return pyJSONDumps(d) + "\n"
 }
 

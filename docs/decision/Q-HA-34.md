@@ -1,9 +1,9 @@
 ---
 id: Q-HA-34
 title: "Does one missed gateway ping make a guarded VIP pair's WAN 'down', or three in a row as R-HA-3's keepalived check had?"
-status: open
+status: decided
 raised: 2026-11-27
-decided:
+decided: 2026-11-27
 decider: owner
 blocks: [stable performance, failover and soak runs on rig 1 under WAN load]
 spec: [docs/spec/ha.md R-HA-3 item 3, R-HA-25 rule 1 and gap (c), R-HA-33]
@@ -45,10 +45,14 @@ R-HA-3 already said what a failed gateway looks like, and the guard took over it
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-27: "q-ha-34: option c with the 3s defaults.  Best of A&C in one option"
+
+C with A as its default: the key `ha.wan_check.fall` (1 to 10, default 3). The guard of a guarded VIP pair reports the WAN down at the third consecutive missed gateway ping
+(about 3 s at one tick a second) and then acts at once (rule 1 unchanged); an unguarded pair's keepalived `dmz_wan_check` takes the same value as its `fall`.
+The default leaves every golden as it was.
 
 ## Actions
 
-- [ ] R-HA-25 gap (c) and R-HA-3: the guard's WAN input reports down after three consecutive missed pings.
-- [ ] Code: the counter in the guard's WAN observation; `TestWAN_RHA25_VerdictFileFollowsTheDampedGateway` changed, and a test that two misses and an answer move nothing.
+- [x] R-HA-25 gap (c) and R-HA-3 item 3: `ha.wan_check.fall`, default 3 (2.0.20).
+- [x] Code: the counter in the guard's WAN observation (`internal/ha/damping.go`), the key's validation, keepalived's `fall`, the guard settings file; `TestWAN_RHA25_VerdictFileFollowsTheDampedGateway` changed; TestWAN_RHA25_QHA34_FallConsecutiveMissesMakeTheWANDown (two misses and an answer move nothing), TestHAWanCheck_QHA34_Validate, TestHAWanCheck_QHA34_FallReachesKeepalivedAndTheGuard, TestBuildConfig_QHA34_WanFall.
 - [ ] Rig: perf P Q and failover F G again on rig 1.
