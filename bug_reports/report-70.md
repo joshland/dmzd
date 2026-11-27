@@ -1,6 +1,6 @@
 # report-70: the lease-names daemon waits on the journal, so a DHCP storm delays the names by the journal's lag
 
-- **Status:** fixed in 2.0.18 (rig-1 K run 916: K2.lag p50 5.7 s, p95 10.2 s, 347/0; rig-sa K rerun pending)
+- **Status:** fixed in 2.0.18, proved on both pairs: rig-1 K run 916 (K2.lag p50 5.7 s, p95 10.2 s, 347/0) and rig-sa K run 928 (p50 7.4 s, p95 11.9 s against the 12 s limit, 149/0; the relayed storm K9, 277 failures in run 903, 2000/2000)
 - **Found:** 2026-11-27, rig-sa run 903 (2.0.17), phase K, K2.lag
 - **Area:** DNS (lease names)
 - **Requirements:** R-DNSN-4
@@ -26,3 +26,8 @@ Tests: `TestAsyncLogf_RDNSN4_ABlockedJournalNeverBlocksTheEngine`, with a writer
 ## Not changed
 
 Kea's per-packet INFO logging, which is what fills the journal. Whether to lower it is a separate question: the leases logger is part of the evidence the rig reads.
+
+## After the fix
+
+rig-sa's p95 (11.9 s) is close to the 12 s limit. The remaining lag is the debounce itself: the trailing window plus MaxWait (10 s) during a 10 s storm.
+No product change is planned for it. If the limit is hit, the question is the limit or MaxWait (R-DNSN-4, Q-DNS-6), not the logging.
