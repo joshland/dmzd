@@ -29,3 +29,4 @@ The remediation plan ([../REMEDIATION_PLAN.md](../REMEDIATION_PLAN.md)) keeps th
 | [2026-11-22-2045](2026-11-22-2045.md) | 1.40.82 (master, pushed e976126) | local KVM bed V1-V12; rig run 757 P2 passed on hostb-2; runs 760, 763 lost nodes (report-47, fixed after) |
 | [2026-11-25-0800](2026-11-25-0800.md) | 1.40.96 (master, pushed to 465b95c; Q-MIG-5 validator, reports 53 to 56) | 4eb62dd, 9232c43 (runs 782 to 797); chain 3 running |
 | [2026-11-27-0607](2026-11-27-0607.md) | 2.0.17 (master, pushed to 19b18d9; Proxmox campaign B and D, report-69) | 19b18d9 (runs 884 to 901); main chain lanes running |
+| [2026-11-27-2125](2026-11-27-2125.md) | 2.0.19 (master, pushed to 48de588; reports 70 and 71 fixed, Q-NET-7, Q-RTG-5) | 48de588 (runs 926 to 932); torture, recheck and soak chain running |
