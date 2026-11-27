@@ -1,9 +1,9 @@
 ---
 id: Q-NET-7
 title: "A NIC dmzd does not configure but another .network file manages (the Arch installer's DHCP catch-all) holds network-online for 120 s at every boot: what should dmzd do?"
-status: open
+status: decided
 raised: 2026-11-27
-decided:
+decided: 2026-11-27
 decider: owner
 blocks: []
 spec: [docs/spec/network.md, docs/spec/shared-wan.md (R-SW-45)]
@@ -53,7 +53,9 @@ Until it is decided, the rig's boot scan (`tests/rig/sysdscan.py`, ONLINE_LIMIT 
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-27: "I think that option A is the best one.  We want dmzd to take firm control of the box and boot speed is a critical factor."
+
+A: dmzd renders a `RequiredForOnline=no` file for every NIC it does not configure, so no foreign `.network` file can hold network-online. No doctor finding (C) is part of the decision.
 
 ## Actions
 

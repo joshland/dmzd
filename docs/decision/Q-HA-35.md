@@ -1,9 +1,9 @@
 ---
 id: Q-HA-35
 title: "Does an apply that changes dhcpcd-wan.conf restart the running dhcpcd on the active shared-WAN node, or wait for the next pivot (today)?"
-status: open
+status: decided
 raised: 2026-11-27
-decided:
+decided: 2026-11-27
 decider: owner
 blocks: []
 spec: [docs/spec/shared-wan.md (the file table, etc/dmz/dhcpcd-wan.conf; R-SW-6)]
@@ -50,7 +50,9 @@ seconds without WAN, only when the pin changes, and only on the node that holds 
 
 ## Decision
 
-Not decided.
+Owner, 2026-11-27: "option a - if we ahve pinned dhcp servers, we should pivot immediatley because i t may be consequential- we should strongly warn about the consequences and the interruption before applying."
+
+A: when an apply changes `dhcpcd-wan.conf` (in practice, `wan.dhcp_servers`), the active node restarts its dhcpcd at once. Before the apply changes anything, it warns strongly that the WAN will be interrupted on the active node, and why (the new pin set decides whose offers are accepted).
 
 ## Actions
 
