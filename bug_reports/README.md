@@ -69,3 +69,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-69](report-69.md) | `dmzctl takeover` marks a running takeover failed after one odd `systemctl is-active` answer | fixed in 2.0.17 |
 | [report-70](report-70.md) | The lease-names daemon waits on the journal, so a DHCP storm delays the names by the journal's lag | fixed in 2.0.18 |
 | [report-71](report-71.md) | bird's start and reload cannot rewrite the BGP role file (read-only /etc in bird.service) | fixed in 2.0.19 |
+| [report-72](report-72.md) | After a takeover that rolled back by itself (failed sshd check), the node had no default route | open |
