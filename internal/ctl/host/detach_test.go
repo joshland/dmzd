@@ -250,3 +250,62 @@ func TestTakeover_RCLI71_ForegroundPrintsTheLogAfterTheUnitEnds(t *testing.T) {
 		}
 	}
 }
+
+// R-CLI-54: one odd answer from systemctl while the run reloads systemd (a timeout prints nothing; "activating", "reloading") is not the unit's end:
+// the foreground keeps waiting and reports the run's real result (local KVM bed V2, 2026-11-27: the takeover was marked failed, then confirmed).
+func TestTakeover_RCLI54_TransientUnitStateIsNotAnEnd(t *testing.T) {
+	cases := []struct {
+		name    string
+		answers []string // what is-active says on the polls after the first look, then "active" until the unit is played out
+		wantRC  int
+	}{
+		{"an empty answer once", []string{""}, 0},
+		{"activating then reloading", []string{"activating", "reloading"}, 0},
+		{"inactive on one poll only", []string{"inactive", "active"}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := detachEnv(t)
+			var n atomic.Int32
+			var ended atomic.Bool
+			e.run.OnFunc(`^systemctl is-active dmz-takeover-run.service`, func() apply.Result {
+				i := int(n.Add(1)) - 2 // call 1 is the "already running?" look
+				switch {
+				case i < 0 || ended.Load():
+					return apply.Result{Stdout: "inactive\n", Code: 3}
+				case i < len(tc.answers):
+					return apply.Result{Stdout: tc.answers[i] + "\n", Code: map[bool]int{true: 0, false: 3}[tc.answers[i] == "active"]}
+				}
+				if i == len(tc.answers)+3 {
+					playUnit(e, StConfirmed, "Verified and confirmed\n")
+				}
+				return apply.Result{Stdout: "active\n"}
+			})
+			go func() {
+				p := filepath.Join(e.root, StatusFile)
+				for k := 0; k < 5000; k++ {
+					if s, err := readStatusFile(p); err == nil && s.State == StConfirmed {
+						ended.Store(true)
+						return
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}()
+			if rc := e.ctl("takeover", "--window", "5"); rc != tc.wantRC {
+				t.Fatalf("rc %d, want %d\nerr: %s", rc, tc.wantRC, e.err)
+			}
+			if s, err := readStatus(newCtx(e)); err != nil || s.State != StConfirmed {
+				t.Errorf("status %+v %v, want confirmed", s, err)
+			}
+		})
+	}
+}
+
+func readStatusFile(p string) (Status, error) {
+	var s Status
+	b, err := os.ReadFile(p)
+	if err == nil {
+		err = json.Unmarshal(b, &s)
+	}
+	return s, err
+}

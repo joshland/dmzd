@@ -177,6 +177,7 @@ func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) in
 		return c.Failf("cannot start the takeover unit, nothing was changed: %v", r.Err)
 	}
 	deadline := time.Now().Add(waitMax)
+	gone := 0 // consecutive polls on which the unit was seen ended
 	for {
 		cur, err := readStatus(c)
 		if err == nil && cur.State != StRunning {
@@ -187,7 +188,18 @@ func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) in
 			}
 			return finish(c, cur)
 		}
-		if err == nil && unit(c, "is-active", RunUnit+".service") != "active" {
+		// R-CLI-54: only a unit that systemd reports ended ("inactive", "failed"), on two polls in a row, counts as ended. A systemctl that
+		// timed out or answered "activating"/"reloading" during the run's own daemon-reloads once made this mark a takeover failed that then
+		// went on and confirmed (local KVM bed V2, 2026-11-27). The status file is read again first: the run may have just written its result.
+		if err == nil && unitEnded(unit(c, "is-active", RunUnit+".service")) {
+			gone++
+		} else {
+			gone = 0
+		}
+		if gone >= 2 {
+			if again, err2 := readStatus(c); err2 == nil && again.State != StRunning {
+				continue
+			}
 			cur.State, cur.Finished = StFailed, c.Now().Format(time.RFC3339)
 			_ = writeStatus(c, cur)
 			fmt.Fprintf(c.Stderr, "the takeover unit ended without a result; log: %s\n", cur.Log)
@@ -199,6 +211,11 @@ func detach(c *cli.Ctx, a *cli.Args, path string, window int, m *model.Model) in
 		}
 		time.Sleep(pollEvery)
 	}
+}
+
+// unitEnded: systemd says the unit is no longer there or has stopped. An empty answer (systemctl timed out) or a transitional state is not an end.
+func unitEnded(state string) bool {
+	return state == "inactive" || state == "failed"
 }
 
 // finish prints the unit's log as the in-process takeover would have, and returns 0 only for done.

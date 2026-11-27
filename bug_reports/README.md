@@ -66,3 +66,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-66](report-66.md) | `dmzctl restore --last-good` cannot undo a pair conversion (the NICs are not renamed back) | open (`ha add --revert` is the tested way back) |
 | [report-67](report-67.md) | `ddns` refuses wildcard names, and a script stopped halfway cannot be run again | fixed in 2.0.14 |
 | [report-68](report-68.md) | `ha plan` / `ha add` / `ha convert` leave `api.listen` on the address that becomes the shared VIP | fixed in 2.0.16 |
+| [report-69](report-69.md) | `dmzctl takeover` marks a running takeover failed after one odd `systemctl is-active` answer | fixed in 2.0.17 |

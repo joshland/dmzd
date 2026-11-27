@@ -182,7 +182,7 @@ def v2():
     sh("v2", "systemctl mask --runtime --now sshd.service sshd.socket >/dev/null 2>&1")
     rc, out = takeover("v2")
     _, st = sh("v2", "dmzctl host status | sed -n 's/^state *//p'")
-    rec("V2.rolled-back", st.strip() == "rolled-back", f"state={st.strip()!r}")
+    rec("V2.rolled-back", st.strip() == "rolled-back", f"state={st.strip()!r}" + ("" if st.strip() == "rolled-back" else f" {out[-600:]!r}"))
     rec("V2.named-check", 'check "sshd" failed' in out, "the output names the failed check")
     _, a = sh("v2", "ip -br addr; ip route show default; sysctl -n net.ipv4.ip_forward net.ipv6.conf.all.disable_ipv6")
     rec("V2.names", "eth0 " in a and "eth1 " in a and "wan0" not in a, a.replace("\n", " | "))
