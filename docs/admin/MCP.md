@@ -51,6 +51,28 @@ key and no token: see [REMOTE.md](REMOTE.md). With `host`, `allow_apply: true` a
 
 No token, key or password can be given as a flag, an environment variable or a tool argument.
 
+## Metrics, Prometheus and Grafana (troubleshooting and tuning)
+
+Seven read-only tools (R-AI-9): `dmz_metrics` (the box's metrics now, filtered), `dmz_rates` (per-second rates from two readings, errors by
+default; no Prometheus needed), `dmz_alerts`, `dmz_observability` (what is reachable: dmzd's metric sets, Prometheus and its dmzd jobs,
+Grafana and its dashboards), `dmz_prom_query` and `dmz_prom_range` (history, summarised per series with a sparkline), and `dmz_grafana_links`.
+The plan token covers the dmzd ones. For history, name your Prometheus and Grafana in the same config:
+
+```json
+{
+  "url": "https://192.168.1.1:8443",
+  "cert_sha256": "...",
+  "token_file": "~/.config/dmz/plan.token",
+  "prometheus": {"url": "http://prometheus.lan:9090", "token_file": "", "ca_file": ""},
+  "grafana": {"url": "https://grafana.lan", "token_file": "~/.config/dmz/grafana.token"}
+}
+```
+
+`token_file` (a bearer token, mode 0600, same rules as above) and `ca_file` (a PEM CA for a private certificate) are optional. Without
+`prometheus`, the tools try `http://127.0.0.1:9090` (a Prometheus on the same machine) and nothing else; without `grafana`,
+`http://127.0.0.1:3000`. A Grafana viewer token lets `dmz_observability` list which dmzd dashboards are loaded. No other address is contacted
+and no network is scanned. The scrape jobs and dashboards are in `contrib/observability/` ([OBSERVABILITY.md](OBSERVABILITY.md)).
+
 ## Create the tokens yourself
 
 On your workstation, run this yourself (the token goes from the firewall's stdout straight into your file; it never reaches a

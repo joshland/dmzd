@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,9 +28,10 @@ const (
 
 // fakeDmzd is a dmzd API: it checks the bearer token by scope and, with leak set, echoes the Authorization header in every error body and header.
 type fakeDmzd struct {
-	mu   sync.Mutex
-	leak bool
-	hits []string
+	mu      sync.Mutex
+	leak    bool
+	hits    []string
+	scrapes int // /metrics calls: the counters grow with each
 }
 
 func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +94,22 @@ func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = io.WriteString(w, `{"confirmed":true}`)
+	case "/metrics":
+		f.mu.Lock()
+		f.scrapes++
+		n := f.scrapes
+		f.mu.Unlock()
+		_, _ = io.WriteString(w, "# HELP dmz_link_rx_dropped_total received packets dropped by the interface\n# TYPE dmz_link_rx_dropped_total counter\n"+
+			"dmz_link_rx_dropped_total{iface=\"wan0\"} "+strconv.Itoa(100+40*n)+"\ndmz_link_rx_dropped_total{iface=\"lan0\"} 0\n"+
+			"# HELP dmz_link_rx_bytes_total bytes received on the interface\n# TYPE dmz_link_rx_bytes_total counter\ndmz_link_rx_bytes_total{iface=\"wan0\"} "+strconv.Itoa(5000*n)+"\n"+
+			"# HELP dmz_conntrack_entries connection tracking entries in use\n# TYPE dmz_conntrack_entries gauge\ndmz_conntrack_entries "+strconv.Itoa(1000+n)+"\n")
+	case "/metrics/node":
+		_, _ = io.WriteString(w, "# TYPE node_load1 gauge\nnode_load1 0.5\n")
+	case "/metrics/node/slow":
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, `{"error":"the node exporter does not answer: install dmzd-prometheus"}`)
+	case "/v1/alerts":
+		_, _ = io.WriteString(w, `{"alerts":[{"id":"AL-SVC-1","severity":"critical","subject":"kea-dhcp4.service","firing":true}]}`)
 	case "/v1/rollback":
 		_, _ = io.WriteString(w, `{"rolled_back":true}`)
 	default:

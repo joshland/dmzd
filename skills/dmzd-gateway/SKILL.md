@@ -46,6 +46,20 @@ nothing rendered changes until an apply; the HE tunnel's `good 127.0.0.1` (the b
 whose DHCP lease expired; an HA peer whose heartbeat or overlay address went quiet. Never read a secret file to check it, and leave every
 apply, restart and secret to the user.
 
+## Trends, error rates and tuning
+
+When the user sees something like an error rate, a slowdown or a resource that runs out, measure before you explain (R-AI-9, all read only):
+
+1. `dmz_observability`: what can be read (dmzd's three metric sets; a Prometheus with the dmzd jobs; Grafana). It says what is missing and how to add it.
+2. **Now**: `dmz_rates` (default preset errors: which counter moves, on which interface, unit or CPU, how fast; no Prometheus needed), then
+   `dmz_metrics` with `match` for the detail (`set: node_slow` for NIC driver errors, softnet drops, TCP/UDP problems; `match: ^dmz_unit_` for
+   what each service costs).
+3. **History**: `dmz_prom_range` with `rate()` or `increase()` over the window the user names: when it started, whether it is steady, growing or
+   spiky, and what moved at the same time (compare traffic, CPU softirq, conntrack fill, a service's restarts). `dmz_prom_query` for one moment.
+4. `dmz_alerts` for what dmzd itself raised; `dmz_grafana_links` to hand the user the dashboard for that window (system first).
+
+Read the numbers before naming a cause, and say which counter supports it. `references/metrics.md` maps the common counters to their meaning and fix.
+
 ## Habits
 
 - Short, specific questions; propose defaults the user can accept (RFC 5737 addresses only in examples, never invent real ones).
@@ -53,4 +67,4 @@ apply, restart and secret to the user.
 - One file per node for HA pairs; the shared sections (firewall, vpn, dns) must match.
 - Say plainly what you did not verify (nothing here proves the firewall behaves; the validator checks the file, not the network).
 
-References: `references/topologies.md`, `references/keys.md`, `references/secrets.md`, `references/archify.md`, `references/troubleshooting.md`; `scripts/validate.sh` wraps the validate step (uses `dmzctl`, or `dmz-mcp` tools when present).
+References: `references/topologies.md`, `references/keys.md`, `references/secrets.md`, `references/archify.md`, `references/troubleshooting.md`, `references/metrics.md`; `scripts/validate.sh` wraps the validate step (uses `dmzctl`, or `dmz-mcp` tools when present).

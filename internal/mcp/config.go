@@ -29,11 +29,22 @@ type Config struct {
 	ApplyTokenFile string `json:"apply_token_file"` // an apply-scope token; only with AllowApply
 	AllowApply     bool   `json:"allow_apply"`      // enables dmz_apply, dmz_confirm and dmz_rollback
 
+	// Prometheus and Grafana that watch the box (R-AI-9): read-only, for trends; their token files follow the same rule as token_file.
+	Prometheus *Endpoint `json:"prometheus,omitempty"`
+	Grafana    *Endpoint `json:"grafana,omitempty"`
+
 	// Path is the file the config was read from ("" when there is none).
 	Path string `json:"-"`
 }
 
 var pinRe = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+// Endpoint is a Prometheus or Grafana server: its base URL, an optional bearer token file and an optional CA file (PEM) for a private certificate.
+type Endpoint struct {
+	URL       string `json:"url"`
+	TokenFile string `json:"token_file,omitempty"`
+	CAFile    string `json:"ca_file,omitempty"`
+}
 
 // ApplyEnabled reports whether the apply tools are offered (allow_apply and an apply token file).
 func (c *Config) ApplyEnabled() bool {
@@ -89,6 +100,11 @@ func LoadConfig(path string) (*Config, error) {
 	c.ApplyTokenFile = expandHome(c.ApplyTokenFile)
 	c.Socket = expandHome(c.Socket)
 	c.Identity = expandHome(c.Identity)
+	for _, e := range []*Endpoint{c.Prometheus, c.Grafana} {
+		if e != nil {
+			e.TokenFile, e.CAFile, e.URL = expandHome(e.TokenFile), expandHome(e.CAFile), strings.TrimRight(e.URL, "/")
+		}
+	}
 	if err := c.check(path); err != nil {
 		return nil, err
 	}
@@ -102,6 +118,11 @@ func (c *Config) check(path string) error {
 	if c.Host != "" {
 		if _, _, err := remote.ParseHost(c.Host); err != nil {
 			return fmt.Errorf("%s: host: %v", path, err)
+		}
+	}
+	for name, e := range map[string]*Endpoint{"prometheus": c.Prometheus, "grafana": c.Grafana} {
+		if e != nil && !strings.HasPrefix(e.URL, "https://") && !strings.HasPrefix(e.URL, "http://") {
+			return fmt.Errorf("%s: %s.url must start with http:// or https://", path, name)
 		}
 	}
 	if c.URL != "" {
