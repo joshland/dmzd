@@ -29,11 +29,12 @@ func init() { cli.Register(Spec()) }
 func Spec() *cli.Spec {
 	return &cli.Spec{
 		Name: "ddns", Help: "dynamic DNS: names kept at the WAN address",
-		Desc: "dmzctl ddns status | update: the `ddns:` names of gateway.yml (Route53), kept at the WAN's IPv4 address.\n\n" +
+		Desc: "dmzctl ddns status | update: the `ddns:` names of gateway.yml (Route53, Cloudflare), kept at the WAN's IPv4 address.\n\n" +
 			"  dmzctl ddns status                 each name: what DNS answers, the last update and its result\n" +
 			"  dmzctl ddns update                 set every name to the WAN address now\n" +
 			"  dmzctl ddns update --if-changed    only names whose last good update had another address (the timer's mode, every 5 minutes)\n\n" +
-			"The credentials: dmzctl secret set /etc/dmz/ddns/route53.secret, then paste ACCESS_KEY_ID:SECRET_ACCESS_KEY.\n" +
+			"The credentials: dmzctl secret set /etc/dmz/ddns/route53.secret, then paste ACCESS_KEY_ID:SECRET_ACCESS_KEY;\n" +
+			"for Cloudflare: dmzctl secret set /etc/dmz/ddns/cloudflare.secret, then paste the API token.\n" +
 			"On an HA pair only the active node (MASTER) updates.\n",
 		Subs: []*cli.Spec{
 			{Name: "status", Help: "each name, the address DNS gives, the last update", Run: runStatus},
@@ -47,8 +48,11 @@ func Spec() *cli.Spec {
 	}
 }
 
-// Route53 is the client; tests replace it.
-var Route53 = func() *dd.Route53 { return dd.NewRoute53() }
+// Route53 and Cloudflare are the clients; tests replace them.
+var (
+	Route53    = func() *dd.Route53 { return dd.NewRoute53() }
+	Cloudflare = func() *dd.Cloudflare { return dd.NewCloudflare() }
+)
 
 // Lookup resolves a name's IPv4 addresses for status; tests replace it.
 var Lookup = func(name string) ([]string, error) {
@@ -196,6 +200,27 @@ func update(c *cli.Ctx, e model.DDNS, ip string, last Entry) (string, string, er
 		res, err := r.Upsert(ctx, cr, zone, e.Name, ip, e.TTL)
 		if e.Zone != "" {
 			zone = "" // configured: not kept in the state
+		}
+		return res, zone, err
+	case "cloudflare":
+		tok, err := dd.ParseToken(raw)
+		if err != nil {
+			return "", "", fmt.Errorf("secret_file %s: %v", e.SecretFile, err)
+		}
+		c := Cloudflare()
+		ctx := context.Background()
+		zone := e.Zone
+		if zone == "" {
+			zone = last.Zone
+		}
+		if zone == "" {
+			if zone, err = c.FindZone(ctx, tok, e.Name); err != nil {
+				return "", "", err
+			}
+		}
+		res, err := c.Upsert(ctx, tok, zone, e.Name, ip, e.TTL)
+		if e.Zone != "" {
+			zone = ""
 		}
 		return res, zone, err
 	}

@@ -98,7 +98,7 @@ var table = []feature{
 		Suggest: "IPv6 on the WAN and the LAN (a tunnel or prefix delegation) is not set up."},
 	{ID: "ddns", Title: "Dynamic DNS (a name kept at the WAN address)", Weight: Medium, Keys: []string{"ddns"},
 		Used:    func(m *model.Model) bool { return len(m.DDNS) > 0 },
-		Suggest: "On a DHCP WAN, a ddns: entry keeps a DNS name (Route53) pointed at the WAN address, so VPN clients and remote admins find the box (schema 2)."},
+		Suggest: "On a DHCP WAN, a ddns: entry keeps a DNS name (Route53 or Cloudflare) pointed at the WAN address, so VPN clients and remote admins find the box (schema 2)."},
 	{ID: "vpn", Title: "VPN sites and tunnels", Weight: Medium, Keys: []string{"namespaces"},
 		Used:    func(m *model.Model) bool { return len(m.Namespaces) > 0 },
 		Suggest: "Site-to-site WireGuard tunnels with a policy per tunnel are available under vpn:."},

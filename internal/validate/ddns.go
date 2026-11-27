@@ -15,11 +15,13 @@ import (
 
 var (
 	ddnsKeys      = []string{"provider", "name", "zone", "secret_file", "ttl"}
-	ddnsProviders = []string{"route53"}
+	ddnsProviders = []string{"route53", "cloudflare"}
 	// ddnsLabel is one DNS label: letters, digits and hyphens, not starting or ending with a hyphen, 1 to 63 characters.
 	ddnsLabel = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 	// route53Zone is a Route53 hosted zone id (upper-case letters and digits), with or without the /hostedzone/ prefix.
 	route53Zone = regexp.MustCompile(`^(/hostedzone/)?[A-Z0-9]{1,32}$`)
+	// cloudflareZone is a Cloudflare zone id: 32 lower-case hex digits.
+	cloudflareZone = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 // ValidDNSName says whether s is a fully qualified host name (at least two labels, at most 253 characters, an optional trailing dot), no wildcard.
@@ -92,6 +94,9 @@ func checkDDNS(cfg dict) []string {
 			if prov == "route53" && !route53Zone.MatchString(zs) {
 				err(at+".zone", "must be a Route53 hosted zone id, for example Z0123456789ABCDEFGHIJ (or leave it out: it is looked up from the name)")
 			}
+			if prov == "cloudflare" && !cloudflareZone.MatchString(zs) {
+				err(at+".zone", "must be a Cloudflare zone id, 32 hex digits from the zone's Overview page (or leave it out: it is looked up from the name)")
+			}
 		}
 		sf, isS := get(d, "secret_file").(string)
 		switch {
@@ -106,8 +111,12 @@ func checkDDNS(cfg dict) []string {
 		}
 		if t, present := d.Get("ttl"); present {
 			n, isInt := t.(int64)
-			if !isInt || n < 30 || n > 86400 {
-				err(at+".ttl", "must be seconds from 30 to 86400 (default 300)")
+			lo := int64(30)
+			if prov == "cloudflare" {
+				lo = 60 // Cloudflare's lowest TTL outside Enterprise plans
+			}
+			if !isInt || n < lo || n > 86400 {
+				err(at+".ttl", "must be seconds from "+strconv.FormatInt(lo, 10)+" to 86400 (default 300)")
 			}
 		}
 	}

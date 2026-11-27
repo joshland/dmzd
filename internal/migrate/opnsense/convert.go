@@ -817,7 +817,15 @@ func (c *conv) dynDNSRows() {
 			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Route53 names: add `ddns: [%s]` (schema 2) and put the key in it with `dmzctl secret set /etc/dmz/ddns/route53.secret` (ACCESS_KEY_ID:SECRET_ACCESS_KEY; docs/admin/DDNS.md)", txt, strings.Join(es, ", "))
 			return
 		}
-		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (Route53 only; the others are planned, Q-DNS-11), so keep updating this name another way after the cutover", txt)
+		if service == "cloudflare" { // R-DNS-28: built; the token is never copied
+			var es []string
+			for _, n := range strings.Fields(strings.ReplaceAll(hosts, ",", " ")) {
+				es = append(es, "{provider: cloudflare, name: "+n+", secret_file: /etc/dmz/ddns/cloudflare.secret}")
+			}
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Cloudflare names: add `ddns: [%s]` (schema 2) and put an API token (Zone:Read, DNS:Edit) in it with `dmzctl secret set /etc/dmz/ddns/cloudflare.secret` (docs/admin/DDNS.md)", txt, strings.Join(es, ", "))
+			return
+		}
+		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (Route53 and Cloudflare only; the others are planned, Q-DNS-11), so keep updating this name another way after the cutover", txt)
 	}
 	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
 		if a.On("enabled") {

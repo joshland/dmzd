@@ -183,3 +183,59 @@ func TestUpdate_RDNS27_OnlyTheHAMaster(t *testing.T) {
 		t.Errorf("master: rc %d, %d requests: %s", rc, len(e.reqs), e.err)
 	}
 }
+
+// TestUpdate_RDNS28_Cloudflare: a Cloudflare entry reads its token from the secret file, finds the zone, creates the missing record and keeps the zone
+// in the state; the next run with another address patches it.
+func TestUpdate_RDNS28_Cloudflare(t *testing.T) {
+	e := newEnv(t, 0o600)
+	cfDoc := strings.SplitN(doc, "ddns:", 2)[0] + "ddns:\n  - {provider: cloudflare, name: home.example.com, secret_file: /etc/dmz/ddns/cloudflare.secret}\n"
+	os.WriteFile(filepath.Join(e.root, "gateway.yml"), []byte(cfDoc), 0o644)
+	os.WriteFile(filepath.Join(e.root, "etc/dmz/ddns/cloudflare.secret"), []byte("tok-not-real\n"), 0o600)
+	var reqs []string
+	created := false
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		reqs = append(reqs, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery+" "+string(b))
+		if r.Header.Get("Authorization") != "Bearer tok-not-real" {
+			w.WriteHeader(403)
+			io.WriteString(w, `{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`)
+			return
+		}
+		switch {
+		case r.URL.Path == "/client/v4/zones" && r.URL.Query().Get("name") == "example.com":
+			io.WriteString(w, `{"success":true,"result":[{"id":"023e105f4ecef8ad9ca31a8372d0c353","name":"example.com"}]}`)
+		case r.URL.Path == "/client/v4/zones":
+			io.WriteString(w, `{"success":true,"result":[]}`)
+		case r.Method == "GET" && created:
+			io.WriteString(w, `{"success":true,"result":[{"id":"rec-1","content":"198.51.100.7","ttl":300}]}`)
+		case r.Method == "GET":
+			io.WriteString(w, `{"success":true,"result":[]}`)
+		default:
+			created = true
+			io.WriteString(w, `{"success":true,"result":{"id":"rec-1"}}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	old := Cloudflare
+	Cloudflare = func() *dd.Cloudflare {
+		c := dd.NewCloudflare()
+		c.Endpoint = srv.URL + "/client/v4"
+		c.HTTP.Transport = srv.Client().Transport
+		return c
+	}
+	t.Cleanup(func() { Cloudflare = old })
+	if rc := e.ctl("update", "--if-changed"); rc != 0 || !strings.Contains(e.out.String(), "home.example.com: 198.51.100.7 (created rec-1)") {
+		t.Fatalf("rc %d: %s %s\n%s", rc, e.out, e.err, strings.Join(reqs, "\n"))
+	}
+	if st := e.state()["home.example.com"]; st.Zone != "023e105f4ecef8ad9ca31a8372d0c353" || !st.OK {
+		t.Errorf("state %+v", st)
+	}
+	reqs = nil
+	e.run.On(`^ip -j -4 addr show dev wan0$`, apply.Result{Stdout: `[{"addr_info": [{"scope": "global", "local": "198.51.100.9"}]}]`})
+	if rc := e.ctl("update", "--if-changed"); rc != 0 || len(reqs) != 2 || !strings.HasPrefix(reqs[1], "PATCH /client/v4/zones/023e105f4ecef8ad9ca31a8372d0c353/dns_records/rec-1") {
+		t.Errorf("rc %d, requests:\n%s", rc, strings.Join(reqs, "\n"))
+	}
+	if strings.Contains(e.out.String()+e.err.String(), "tok-not-real") {
+		t.Error("the token leaked")
+	}
+}

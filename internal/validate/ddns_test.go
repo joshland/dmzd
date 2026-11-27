@@ -9,8 +9,8 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
-// TestCheckDDNS_RDNS25: the `ddns` list (Q-DNS-11) is schema 2 only; each entry has a built provider, a fully qualified name (once), a secret_file in
-// /etc/dmz/ddns/ (R-SEC-41), an optional Route53 zone id and a ttl of 30 to 86400.
+// TestCheckDDNS_RDNS25: the `ddns` list (Q-DNS-11) is schema 2 only; each entry has a built provider (route53, cloudflare), a fully qualified name (once), a secret_file in
+// /etc/dmz/ddns/ (R-SEC-41), an optional zone id in the provider's form and a ttl of 30 (Cloudflare 60) to 86400.
 func TestCheckDDNS_RDNS25(t *testing.T) {
 	v2 := "schema_version: 2\nwan: {name: wan0, match: {name: eth0}, address: dhcp}\nlan: {name: lan0, match: {name: eth1}, address: 10.20.0.1/24, dhcp: {enabled: false}}\n"
 	ok := "{provider: route53, name: home.example.com, secret_file: /etc/dmz/ddns/route53.secret}"
@@ -32,6 +32,9 @@ func TestCheckDDNS_RDNS25(t *testing.T) {
 		{"no secret", v2 + "ddns: [{provider: route53, name: a.example.com}]\n", "ddns[0].secret_file: required, for example /etc/dmz/ddns/route53.secret"},
 		{"secret elsewhere", v2 + "ddns: [{provider: route53, name: a.example.com, secret_file: /root/aws.secret}]\n", "must be a file directly in /etc/dmz/ddns/"},
 		{"another key's secret dir", v2 + "ddns: [{provider: route53, name: a.example.com, secret_file: /etc/dmz/he/update.secret}]\n", "must be a file directly in /etc/dmz/ddns/"},
+		{"cloudflare", v2 + "ddns: [{provider: cloudflare, name: a.example.com, zone: 023e105f4ecef8ad9ca31a8372d0c353, secret_file: /etc/dmz/ddns/cloudflare.secret, ttl: 60}]\n", ""},
+		{"cloudflare bad zone", v2 + "ddns: [{provider: cloudflare, name: a.example.com, zone: Z0123, secret_file: /etc/dmz/ddns/c.secret}]\n", "must be a Cloudflare zone id"},
+		{"cloudflare ttl 30", v2 + "ddns: [{provider: cloudflare, name: a.example.com, secret_file: /etc/dmz/ddns/c.secret, ttl: 30}]\n", "ttl: must be seconds from 60 to 86400"},
 		{"ttl too low", v2 + "ddns: [{provider: route53, name: a.example.com, secret_file: /etc/dmz/ddns/r.secret, ttl: 5}]\n", "ttl: must be seconds from 30 to 86400"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

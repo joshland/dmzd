@@ -1,10 +1,12 @@
-# Dynamic DNS: a name kept at the WAN address (Route53)
+# Dynamic DNS: a name kept at the WAN address (Route53, Cloudflare)
 
-When the WAN address comes from DHCP, dmzd can keep DNS names pointed at it. Built: **Route53**. Next: Cloudflare; the rest are scheduled in
-[ddns-providers.md](../dev/design/ddns-providers.md). Requirements: R-DNS-25 to R-DNS-27 ([dns.md](../spec/dns.md)); decision
+When the WAN address comes from DHCP, dmzd can keep DNS names pointed at it. Built: **Route53** and **Cloudflare**; the rest are scheduled in
+[ddns-providers.md](../dev/design/ddns-providers.md). Requirements: R-DNS-25 to R-DNS-28 ([dns.md](../spec/dns.md)); decision
 [Q-DNS-11](../decision/Q-DNS-11.md).
 
-## 1. An AWS key that can change only that zone
+## Route53
+
+### 1. An AWS key that can change only that zone
 
 In IAM, make a user (or use one you have) with this policy. Replace `Z0123456789ABCDEFGHIJ` with your hosted zone's id (Route53 > Hosted zones):
 
@@ -20,14 +22,14 @@ In IAM, make a user (or use one you have) with this policy. Replace `Z0123456789
 
 The second statement is needed only if you leave `zone` out of the entry (dmzd then finds the zone from the name). Create an access key for the user.
 
-## 2. Put the key on the box
+### 2. Put the key on the box
 
     sudo dmzctl secret set /etc/dmz/ddns/route53.secret
 
 and paste `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (one line, a colon between). An AWS credentials file (`aws_access_key_id = ...`,
 `aws_secret_access_key = ...`) copied to that path with mode 0600 works too. The file must be root's, mode 0600.
 
-## 3. The entry in gateway.yml
+### 3. The entry in gateway.yml
 
 The document needs `schema_version: 2`. Then:
 
@@ -50,6 +52,27 @@ ddns:
 `status` shows the WAN address, what DNS answers for each name, and the last update with Route53's answer (`PENDING <change id>` means accepted;
 Route53 makes it live within a minute or so).
 
+## Cloudflare
+
+1. **A token.** Cloudflare dashboard > My Profile > API Tokens > Create Token > template *Edit zone DNS*; Zone Resources: your zone. That gives
+   Zone / DNS / Edit. Add **Zone / Zone / Read** too, unless you set `zone` in the entry (the zone id is on the zone's Overview page).
+2. **On the box:** `sudo dmzctl secret set /etc/dmz/ddns/cloudflare.secret` and paste the token.
+3. **The entry** (schema 2):
+
+   ```yaml
+   ddns:
+     - provider: cloudflare
+       name: home.example.com
+       secret_file: /etc/dmz/ddns/cloudflare.secret
+       # zone: 023e105f4ecef8ad9ca31a8372d0c353   # optional
+       # ttl: 300                                  # optional: 60 to 86400
+   ```
+
+   then `sudo dmzctl apply`, `sudo dmzctl ddns update`, `dmzctl ddns status`.
+
+dmzd changes only the address and TTL of an existing A record, so a record you proxy through Cloudflare (orange cloud) stays proxied; a missing record
+is created unproxied. Two A records with the same name are refused: delete the extra one. Route53 and Cloudflare entries can sit in the same list.
+
 ## How it runs
 
 - `dmz-ddns-update.timer` runs `dmzctl ddns update --if-changed` one minute after boot and every 5 minutes: a name is sent only when the WAN address
@@ -64,6 +87,7 @@ Route53 makes it live within a minute or so).
 |---|---|
 | `secret_file ...: no such file` | step 2 |
 | `mode 0644; it must be 0600` | `sudo chmod 600 /etc/dmz/ddns/route53.secret` |
+| Cloudflare `HTTP 403: 10000 Authentication error` | the token: its permissions and zone resources (step 1) |
 | `HTTP 403 AccessDenied` | the IAM policy: the zone id in its Resource, or the second statement when `zone` is left out |
 | `no public Route53 hosted zone of this account holds ...` | the name is not in a zone of this account: check the spelling, or set `zone` |
 | `HTTP 400 InvalidChangeBatch: ...` | Route53's own reason, for example a CNAME already holds that name |
@@ -71,4 +95,5 @@ Route53 makes it live within a minute or so).
 
 ## From OPNsense
 
-`dmzctl migrate check` lists each OPNsense dynamic DNS entry as BY HAND; a Route53 one gives the entry to paste. The key is never copied.
+`dmzctl migrate check` lists each OPNsense dynamic DNS entry as BY HAND; a Route53 or Cloudflare one gives the entry to paste. The key or token is
+never copied.

@@ -285,11 +285,12 @@ Decision: [Q-DNS-11](../decision/Q-DNS-11.md) (one entry form for every provider
 their schedule: [ddns-providers.md](../dev/design/ddns-providers.md).
 
 **R-DNS-25** (built; TestCheckDDNS_RDNS25, TestDDNS_RDNS25_UpdateJob) `ddns` (schema 2 only: `ddns: needs schema_version: 2 (Q-DNS-11)`) is a list; each
-entry keeps one DNS name (an A record) at the WAN's IPv4 address. Keys: `provider` (required; built: `route53`; any other is refused as not built, naming
+entry keeps one DNS name (an A record) at the WAN's IPv4 address. Keys: `provider` (required; built: `route53`, `cloudflare`; any other is refused as not built, naming
 the design note), `name` (required; a fully qualified host name: letters, digits and hyphens, at least two labels, at most 253 characters, an optional
 trailing dot, no wildcard; one entry per name, compared without case and trailing dot), `zone` (optional; for Route53 the hosted zone id, upper-case
-letters and digits, with or without `/hostedzone/`; absent: looked up from the name, R-DNS-26), `secret_file` (required; a file directly in
-`/etc/dmz/ddns/`, R-SEC-41) and `ttl` (optional; 30 to 86400 seconds, default 300); any other key is refused. With at least one entry the plan adds
+letters and digits, with or without `/hostedzone/`; for Cloudflare the zone id, 32 lower-case hex digits; absent: looked up from the name, R-DNS-26,
+R-DNS-28), `secret_file` (required; a file directly in
+`/etc/dmz/ddns/`, R-SEC-41) and `ttl` (optional; 30 (Cloudflare: 60) to 86400 seconds, default 300); any other key is refused. With at least one entry the plan adds
 (component `network`) `/etc/systemd/system/dmz-ddns-update.service` (oneshot `ExecStart=/usr/bin/dmzctl ddns update --if-changed`, after
 `network-online.target systemd-networkd.service`, confined as SR-027 with an empty capability bounding set: it only reads the config and the secret and
 writes its state) and `dmz-ddns-update.timer` (`OnBootSec=1min`, `OnUnitActiveSec=5min`, `AccuracySec=10s`), the timer enabled and started on every node,
@@ -309,8 +310,21 @@ Route53 hosted zone of this account holds <name>: set its id as `zone``. An erro
 messages of an `InvalidChangeBatch` joined), or `Route53 answered HTTP <code>` without a readable document; a network error is `cannot reach Route53:
 <reason>`. The key needs `route53:ChangeResourceRecordSets` on the zone, and `route53:ListHostedZonesByName` when `zone` is absent.
 
+**R-DNS-28** (built; TestParseToken_RDNS28, TestCloudflare_RDNS28_Upsert, TestCloudflare_RDNS28_Errors, TestCloudflare_RDNS28_FindZone,
+TestUpdate_RDNS28_Cloudflare; owner, 2026-11-26: "Priroty #2 is CloudFlare") The Cloudflare client (`internal/ddns`). The secret file's first non-empty,
+non-comment line is an API token (a line with spaces is refused, without repeating it), sent only as `Authorization: Bearer <token>` to
+`https://api.cloudflare.com/client/v4`, with `User-Agent: dmzd`, timeout 20 s, the system trust store, redirects never followed (SR-002), at most 1 MiB
+read. Without `zone`, `GET /zones?name=<suffix>` for each suffix of the name with at least two labels, longest first, takes the first zone whose name
+equals the suffix; none: `no Cloudflare zone this token can read holds <name>: set its id as `zone`, or give the token Zone:Read`. The update lists
+`GET /zones/<zone>/dns_records?type=A&name=<name>`: none: `POST` a record `{type: A, name, content: <ip>, ttl, proxied: false}` (result `created <id>`);
+one with the same content and TTL: no write (`already <ip>`); one other: `PATCH /zones/<zone>/dns_records/<id>` with only `content` and `ttl`, so its
+`proxied` setting stays (`updated <id>`); two or more: `<n> A records hold <name> in the zone: delete all but one in Cloudflare`. An answer that is not
+2xx or has `success: false` is `Cloudflare answered HTTP <code>: <code> <message>` (each of `errors`), or `Cloudflare answered HTTP <code>` without a
+readable document; a network error is `cannot reach Cloudflare: <reason>`. The token needs Zone:DNS:Edit on the zone, and Zone:Zone:Read when `zone` is
+absent.
+
 **R-DNS-27** (built; TestUpdate_RDNS27_SetsEveryNameOnceThenOnlyOnChange, TestUpdate_RDNS27_FailureIsRetried, TestUpdate_RDNS27_SecretFileMode,
-TestUpdate_RDNS27_OnlyTheHAMaster) `dmzctl ddns update [--if-changed] [--name NAME]` and `dmzctl ddns status`.
+TestUpdate_RDNS27_OnlyTheHAMaster, TestUpdate_RDNS28_Cloudflare) `dmzctl ddns update [--if-changed] [--name NAME]` and `dmzctl ddns status`.
 1. No entry: `no ddns names in gateway.yml: nothing to do`, exit 0.
 2. With HA, when `/run/dmz/ha.state` is not `MASTER` (or is missing): `this node is not the HA master (state <STATE|unknown>); the names are updated by
    the master only`, exit 0, no request, no state written.
@@ -319,7 +333,7 @@ TestUpdate_RDNS27_OnlyTheHAMaster) `dmzctl ddns update [--if-changed] [--name NA
 4. For each entry (only `NAME` with `--name`; a name not in the document: exit 1): with `--if-changed`, when the state has this name with the same
    address and `ok`, print `<name>: unchanged (<ip>)` and send nothing. Else read `secret_file` (no symlink followed; owned by root or the caller; mode
    0600, else `secret_file <path>: mode <mmmm>; it must be 0600 (nobody else may read it)`; not empty), take the zone from the entry, else from the
-   state (a zone looked up earlier), else look it up (R-DNS-26), and send the UPSERT. Print `<name>: <ip> (<result>)`, or on stderr
+   state (a zone looked up earlier), else look it up (R-DNS-26, R-DNS-28), and send the update. Print `<name>: <ip> (<result>)`, or on stderr
    `<name>: not updated to <ip>: <reason>` (exit 1 at the end; a failed name is sent again by the next `--if-changed` run).
 5. The state is `/var/lib/dmz/ddns.json`, one object per name: `ip`, `when` (unix seconds), `ok`, `result` (sanitised, at most 200 characters),
    `zone` (only when looked up). No credential appears in output, state or logs.

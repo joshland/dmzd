@@ -279,6 +279,10 @@ func TestConvert_RMIG20_DynDNSEntriesAreEachUnmapped(t *testing.T) {
 			t.Errorf("the report has %q:\n%s", bad, rep)
 		}
 	}
+	cf := heReport(heConvert(t, heMACs, [2]string{"<service>aws</service>", "<service>cloudflare</service>"}))
+	if !strings.Contains(cf, "dmzd keeps Cloudflare names: add `ddns: [{provider: cloudflare, name: host.example.invalid, secret_file: /etc/dmz/ddns/cloudflare.secret}]`") {
+		t.Errorf("cloudflare:\n%s", cf)
+	}
 	other := heReport(heConvert(t, heMACs, [2]string{"<service>aws</service>", "<service>duckdns</service>"}))
 	if !strings.Contains(other, "unmapped dynamic dns: duckdns: host.example.invalid on wan (\"AWS\"): not migrated; dmzd does not keep this provider's names yet") {
 		t.Errorf("another provider:\n%s", other)
