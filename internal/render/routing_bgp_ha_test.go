@@ -165,3 +165,29 @@ func TestRouting_RRTG8_NotifyCallsTheGate(t *testing.T) {
 		t.Error("no BGP and no bird: no gate call")
 	}
 }
+
+// R-RTG-8, report-71: bird's own start and reload run the gate, which rewrites /etc/bird/dmz-role.conf; bird.service is sandboxed with a read-only /etc on the
+// rig (run 917: "bird-gate.sh: line 9: /etc/bird/dmz-role.conf.new: Read-only file system"), so the drop-in runs the gate with full privileges ("+"), outside
+// the unit's sandbox and user, and still ignores its exit status ("-").
+func TestRouting_RRTG8_GateRunsOutsideBirdsSandbox(t *testing.T) {
+	cases := []struct {
+		name string
+		plan func(t *testing.T) *plan.Plan
+	}{
+		{"bgp under HA", func(t *testing.T) *plan.Plan { return haBGPPlan(t, "secondary") }},
+		{"bgp under HA, primary", func(t *testing.T) *plan.Plan { return haBGPPlan(t, "primary") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := tc.plan(t).File(birdDropin)
+			if f == nil {
+				t.Fatal("no bird drop-in")
+			}
+			for _, want := range []string{"\nExecStartPost=-+" + BirdGateScript + "\n", "\nExecReload=-+" + BirdGateScript + "\n"} {
+				if !strings.Contains(f.Content, want) {
+					t.Errorf("drop-in lacks %q:\n%s", strings.TrimSpace(want), f.Content)
+				}
+			}
+		})
+	}
+}

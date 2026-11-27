@@ -199,10 +199,12 @@ birdc "$CMD" "dmz_*" >/dev/null 2>&1 || true
 exit 0
 `
 
+// birdGateDropin: "+" runs the gate with full privileges, outside bird.service's sandbox and user: the gate rewrites /etc/bird/dmz-role.conf (R-RTG-8), and
+// bird.service keeps /etc read-only (rig run 917, report-71). "-" still ignores its exit status.
 const birdGateDropin = `[Service]
 # re-apply HA gating after (re)start and reload; dmz_* protocols are ` + "`disabled yes`" + `
-ExecStartPost=-` + BirdGateScript + `
-ExecReload=-` + BirdGateScript + `
+ExecStartPost=-+` + BirdGateScript + `
+ExecReload=-+` + BirdGateScript + `
 `
 
 // renderBird: R-BIRD-*; bird itself is the operator's, never stopped by us.

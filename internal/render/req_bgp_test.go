@@ -140,9 +140,10 @@ func TestBird_RBGP8_Gate(t *testing.T) {
 			t.Errorf("gate lacks %q", w)
 		}
 	}
+	// report-71: "-+", the gate runs outside bird.service's sandbox (it writes /etc/bird/dmz-role.conf)
 	d := p.File("/etc/systemd/system/bird.service.d/dmz-ha.conf")
 	if d == nil || strings.Join(d.Notify, ",") != "daemon-reload,reload bird" ||
-		!strings.Contains(d.Content, "ExecStartPost=-/usr/lib/dmz/ha/bird-gate.sh\n") || !strings.Contains(d.Content, "ExecReload=-/usr/lib/dmz/ha/bird-gate.sh\n") {
+		!strings.Contains(d.Content, "ExecStartPost=-+/usr/lib/dmz/ha/bird-gate.sh\n") || !strings.Contains(d.Content, "ExecReload=-+/usr/lib/dmz/ha/bird-gate.sh\n") {
 		t.Errorf("drop-in %+v", d)
 	}
 	n := rqFile(t, p, "/usr/lib/dmz/ha/notify.sh")
