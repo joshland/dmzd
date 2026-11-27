@@ -6,7 +6,7 @@
     less ddns.sh; sudo sh ddns.sh; shred -u ddns.sh
 
 Reads both lists: the DynDNS plugin's accounts (OPNsense/DynDNS/accounts/account) and the legacy list (dyndnses/dyndns, which also
-holds zoneid and ttl). Every enabled Route53 (service aws or route53) and Cloudflare entry becomes one `dmzctl ddns add ... --no-apply`
+holds zoneid and ttl; a name in both lists is added once, from the first). Every enabled Route53 (service aws or route53) and Cloudflare entry becomes one `dmzctl ddns add ... --no-apply`
 per host name, with the zone and TTL the export holds; one `dmzctl apply` closes the script, so the set is one change with one
 rollback window. Each entry gets its own secret file in /etc/dmz/ddns/ (<provider>-<first label of the name>.secret), because each
 OPNsense entry keeps its own key. When the export holds the entry's credentials (Route53: username and password, written as
@@ -88,10 +88,17 @@ def main(argv):
     if with_secrets:
         out += ["umask 077", "install -d -m 0700 /etc/dmz/ddns"]
     used, adds, written = set(), 0, 0
+    seen = {}  # name -> where it was first added: a name in both lists (the plugin and the legacy one) is added once, the first wins
     for e in entries(root):
         if e["service"].startswith("he-net-tunnel"):
             continue
         hosts = [h for h in re.split(r"[,\s]+", e["hosts"]) if h]
+        dup = [h for h in hosts if h.lower().rstrip(".") in seen]
+        for h in dup:
+            out.append(f"# {h}: also in the {e['where']} list ({e['service']}); already added from the {seen[h.lower().rstrip('.')]} list above, so skipped here")
+        hosts = [h for h in hosts if h not in dup]
+        if not hosts and dup:
+            continue
         label = f"{e['service']}: {', '.join(hosts) or '(no host name)'}" + (f" ({e['descr']})" if e["descr"] else "")
         prov = provider(e["service"])
         if not prov:
@@ -111,6 +118,7 @@ def main(argv):
             else:
                 out.append(f"# ttl {e['ttl']!r} is outside {lo} to 86400: left out (300)")
         for h in hosts:
+            seen[h.lower().rstrip(".")] = e["where"]
             cmd = ["dmzctl", "ddns", "add", h, "--provider", prov, "--secret-file", sf]
             if ok_zone:
                 cmd += ["--zone", zone]
