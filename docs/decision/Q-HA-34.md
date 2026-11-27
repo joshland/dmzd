@@ -26,8 +26,7 @@ seconds apart). Should a single lost ICMP echo count as a real WAN failure?
 Rig evidence, perf run 896 (2.0.17, 2026-11-27), phase Q: three seconds into the load (six iperf3 flows through the site tunnels, the WAN link full),
 hosta logged `Changing effective priority from 150 to 90`; hostb became master at 10:10:57, hosta took the role back at 10:11:08 after the WAN
 class's 10 s hold-up. Every flow through rig 1 stalled for the rest of the window ("idle timeout for receiving data"); the five other perf runs of the
-day (884, 891, 894, 895 and phase P of 896) did not fail over. The flows not resuming after the two role changes is a separate question (the failover
-suite F/G checks it; run 835's `G.handshakes` failure on hostb and sa-b may be the same).
+day (884, 891, 894, 895 and phase P of 896) did not fail over. Why the flows did not resume: the failover suite (run 898, the same build) shows the site tunnels follow the role through two changes (every flow's longest silence 12 to 26 s, limit 120), and its `G.handshakes` failures were the harness checking a partner that was standby again (63a89d4). In run 896 the failover came 6 s after the flows started, during iperf3's stream setup, which it does not survive. The trigger is the whole problem.
 
 So under a saturated WAN, one dropped ping moves the VIP, the conntrack sync and the site tunnels twice within 11 s.
 
