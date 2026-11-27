@@ -240,6 +240,7 @@ func (c *conv) build() pyyaml.Map {
 	if d := c.dns(); d != nil {
 		out = append(out, pyyaml.KV{K: "dns", V: d})
 	}
+	c.dynDNSRows()
 	c.unmappedSections()
 	return out
 }
@@ -789,10 +790,43 @@ func (c *conv) heAccount() (id int, user string, pass []byte, why string) {
 	return 0, "", nil, "the export holds several HE.net Tunnelbroker accounts: not guessed between"
 }
 
+// dynDNSRows reports every enabled dynamic DNS entry other than the HE tunnel update (R-MIG-7 reads that one) as its own unmapped row: the
+// service, the host names and the interface, so that `migrate check` lists each as BY HAND until dmzd's `ddns:` client for its provider is
+// built (R-MIG-20, Q-DNS-11). Both lists are read: the plugin's accounts and the legacy `dyndnses`. No password is read.
+func (c *conv) dynDNSRows() {
+	row := func(service, hosts, iface, descr string) {
+		if strings.HasPrefix(service, "he-net-tunnel") {
+			return
+		}
+		h := strings.Join(strings.Fields(strings.ReplaceAll(hosts, ",", " ")), ", ")
+		if h == "" {
+			h = "(no host name)"
+		}
+		txt := fmt.Sprintf("%s: %s", service, h)
+		if iface != "" {
+			txt += " on " + iface
+		}
+		if descr != "" {
+			txt += fmt.Sprintf(" (%q)", descr)
+		}
+		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd's dynamic DNS (Q-DNS-11) is not built yet, so keep updating this name another way after the cutover", txt)
+	}
+	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
+		if a.On("enabled") {
+			row(a.Str("service"), a.Str("hostnames"), a.Str("interface"), a.Str("description"))
+		}
+	}
+	for _, d := range c.root.At("dyndnses").Children("dyndns") {
+		if d.Flag("enable") {
+			row(d.Str("type"), d.Str("host"), d.Str("interface"), d.Str("descr"))
+		}
+	}
+}
+
 func (c *conv) unmappedSections() {
 	skip := map[string]bool{"theme": true, "sysctl": true, "system": true, "interfaces": true, "dhcpd": true, "snmpd": true, "syslog": true, "ntpd": true, "widgets": true, "revision": true,
 		"cert": true, "ca": true, "crl": true, "ppps": true, "gateways": true, "virtualip": true, "staticroutes": true, "vlans": true, "ifgroups": true, "laggs": true, "bridges": true,
-		"hasync": true, "gres": true, "gifs": true, "rrddata": true, "wireless": true, "load_balancer": true, "nat": true, "filter": true, "dnsmasq": true, "aliases": true, "unbound": true, "OmsVN": true, "dhcpdv6": true}
+		"hasync": true, "gres": true, "gifs": true, "rrddata": true, "wireless": true, "load_balancer": true, "nat": true, "filter": true, "dnsmasq": true, "aliases": true, "unbound": true, "OmsVN": true, "dhcpdv6": true, "dyndnses": true} // dyndnses: dynDNSRows reports each entry
 	seen := map[string]int{}
 	var order []string
 	for _, k := range c.root.Kids {
@@ -809,8 +843,8 @@ func (c *conv) unmappedSections() {
 		c.rep.add(Unmapped, "section "+n, "%d element(s): no dmzd equivalent", seen[n])
 	}
 	var plug []string
-	handled := map[string]bool{"Firewall": true, "Gateways": true, "Kea": true, "unboundplus": true, "Interfaces": true, "trust": true, "quagga": true} // quagga: bgp.go reports every item of it
-	if ops := c.root.At("OPNsense"); ops != nil {                                                                                                       // a pfSense export has no <OPNsense> section
+	handled := map[string]bool{"Firewall": true, "Gateways": true, "Kea": true, "unboundplus": true, "Interfaces": true, "trust": true, "quagga": true, "DynDNS": true} // quagga: bgp.go reports every item of it; DynDNS: dynDNSRows
+	if ops := c.root.At("OPNsense"); ops != nil {                                                                                                                       // a pfSense export has no <OPNsense> section
 		for _, k := range ops.Kids {
 			if !handled[k.Name] {
 				plug = append(plug, k.Name)

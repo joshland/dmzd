@@ -261,3 +261,26 @@ func TestConvert_RWEB38_PageHintIsNotTheCLIFlag(t *testing.T) {
 		t.Error("Page changes the file")
 	}
 }
+
+// R-MIG-20: every enabled dynamic DNS entry other than the HE tunnel update is its own unmapped row (service, host names), from both lists, with no
+// password; the generic "section dyndnses" and "DynDNS" plugin mentions are gone; a disabled entry is not listed.
+func TestConvert_RMIG20_DynDNSEntriesAreEachUnmapped(t *testing.T) {
+	rep := heReport(heConvert(t, heMACs))
+	for _, want := range []string{
+		"unmapped dynamic dns: aws: host.example.invalid on wan (\"AWS\"): not migrated",
+		"unmapped dynamic dns: route53: host.example.invalid: not migrated",
+	} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("the report lacks %q:\n%s", want, rep)
+		}
+	}
+	for _, bad := range []string{"he-net-tunnel", "section dyndnses", "DynDNS", "not-a-real-secret"} {
+		if strings.Contains(rep, bad) {
+			t.Errorf("the report has %q:\n%s", bad, rep)
+		}
+	}
+	off := heReport(heConvert(t, heMACs, [2]string{"<enabled>1</enabled><service>aws</service>", "<enabled>0</enabled><service>aws</service>"}))
+	if strings.Contains(off, "aws:") {
+		t.Errorf("a disabled entry is listed:\n%s", off)
+	}
+}
