@@ -281,6 +281,9 @@ def c_paths(ctx):
     t.rec("H1.core", "PASS" if ok else "FAIL", f"the core has both sessions Established ({secs:.0f} s): {F.parse_protocols(core_birdc('show protocols'))}")
     # the prefix both nodes announce is the LAN (redistribute: connected); the far networks are the core's own
     ok, _ = wait_until(lambda: len(path_lengths(core_birdc(f"show route {LAN_NET} all"))) >= 2, 30)
+    # run 917: the sessions come up while hosta is still BACKUP or FAULT (the hold file), so both paths carry the prepend for a few seconds; the
+    # primary's path is shorter once it is MASTER and the gate rewrote its role file
+    wait_until(lambda: (lambda n: n.get("hostb", 0) > n.get("hosta", 99))(path_lengths(core_birdc(f"show route {LAN_NET} all"))), 30)
     routes = core_birdc(f"show route {LAN_NET} all")
     lens, best = path_lengths(routes), best_path_peer(routes)
     t.rec("H1.best", "PASS" if best == "hosta" else "FAIL", f"the core's best path to {LAN_NET} is {best} (the MASTER, hosta)")
@@ -319,6 +322,7 @@ def c_default(ctx):
     ok, secs = wait_until(lambda: F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1]) == (VIP, "bird"), 30)
     gw, proto = F.kernel_default(L.sh(f"ip -n {F.CORE_NS} route show default")[1])
     t.rec("H1.default", "PASS" if ok else "FAIL", f"the core's default route: via {gw}, proto {proto} after {secs:.0f} s (want via the VIP {VIP}, from BGP: R-RTG-7, R-RTG-8)")
+    wait_until(lambda: (lambda n: n.get("hostb", 0) > n.get("hosta", 99))(path_lengths(core_birdc("show route 0.0.0.0/0 all"))), 30)   # as H1.prepend (run 917)
     lens = path_lengths(core_birdc("show route 0.0.0.0/0 all"))
     t.rec("H1.default-prepend", "PASS" if lens.get("hostb", 0) > lens.get("hosta", 99) else "FAIL", f"AS-path lengths of the default {lens}: the standby's is longer")
 

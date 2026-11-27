@@ -168,6 +168,21 @@ def d_login_search(ctx):
     ctx.data["search_body"] = r.body
 
 
+CODE_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"      # internal/webbs/server.go codeAlphabet: no 0, 1, l, o
+
+
+def wrong_codes(right, n=3):
+    """Well-formed codes that are not the peer's (R-WEB-20 counts them). "wrong0xx" was not code-shaped: since R-WEB-29 the typing node refuses such a code
+    without sending it, so the peer counted nothing and the right code still paired (run 917)."""
+    out, i = [], 0
+    while len(out) < n:
+        c = CODE_ALPHABET[(7 * i) % 32] * 4 + "zz" + CODE_ALPHABET[(3 * i + 5) % 32] * 2
+        i += 1
+        if c != (right or "") and c not in out:
+            out.append(c)
+    return out
+
+
 def d_wrong_codes(ctx):
     t = ctx.t
     if ctx.node != "hosta":
@@ -175,8 +190,8 @@ def d_wrong_codes(ctx):
     web = ctx.data["http"]
     right = kv_get(ctx, "j.pair.hostb", 30)
     bad = []
-    for i in range(3):
-        r = web.post("/pair/connect", {"peer": "0", "code": f"wrong{i}xx"})
+    for code in wrong_codes(right):
+        r = web.post("/pair/connect", {"peer": "0", "code": code})
         bad.append((r.status, r.location))
     t.rec("J3.wrong", "PASS" if all(s == 200 and not loc for s, loc in bad) else "FAIL", f"three wrong codes are refused with the page again: {bad}")
     r = web.post("/pair/connect", {"peer": "0", "code": right})

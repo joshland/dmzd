@@ -85,3 +85,21 @@ class PhaseJ(unittest.TestCase):
             for node in b.funcs:
                 self.assertIn(node, _suite.PHASE_NODES["J"])
         self.assertIs(_suite.load_phase("J"), J)
+
+
+class WrongCodes(unittest.TestCase):
+    def test_wrong_codes_are_well_formed_so_the_peer_counts_them(self):
+        # run 917: "wrong0xx" is not code-shaped, so R-WEB-29 refused it on the typing node and the peer's lockout (R-WEB-20) never started
+        right = "abcd2345"
+        codes = J.wrong_codes(right)
+        self.assertEqual(len(set(codes)), 3)
+        for c in codes:
+            self.assertEqual(len(c), 8, c)
+            self.assertEqual(c.strip(J.CODE_ALPHABET), "", c)
+            self.assertNotEqual(c, right)
+        self.assertNotIn(J.wrong_codes(None)[0], J.wrong_codes(J.wrong_codes(None)[0]))
+
+    def test_alphabet_matches_the_server(self):
+        import re
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "internal", "webbs", "server.go")) as fh:
+            self.assertEqual(re.search(r'const codeAlphabet = "([^"]+)"', fh.read()).group(1), J.CODE_ALPHABET)
