@@ -120,3 +120,14 @@ A perf run takes about 90 minutes and uses group `rig` **and** the rig SA nodes:
 |---|---|---|
 | 2026-11-27 | plan, tools (`pve-inventory.sh`, `nodeshape.py` in P and Q) | pushed in cb41232; B T0 is run 884 |
 | 2026-11-27 | `irq:` option (`irqtune.py`, block `p-irq`, restored at cleanup) | built for D1 to D3 |
+| 2026-11-27 | B: T0 run 884, T1 run 891 (2.0.16) | aggregate P/Q: T0 5643/5289, T1 5359/5453 Mbit/s (mean 5436, spread under 5 %; 13 % under the 2026-11 baseline of 6224). See *Findings from B* |
+
+## Findings from B (runs 884, 891)
+
+- **hosta and hostc run 4 vCPUs on 2 vNIC queues** (`q=2/2`: the Proxmox NIC has `queues=2`, so `performance.queues: 4` cannot take effect); sa-a has 4 queues on 4 vCPUs. C1 (`queues=4` on hosta, hostb, hostc) is the first host change to make.
+- irqbalance is **inactive** in every guest; virtio spreads the queue interrupts itself (queue 0 on CPUs 0-1, queue 1 on 2-3). D1 (balance-off) is a no-op on this rig.
+- Steal is under 1 % on every node: the hosts are not oversubscribed.
+- The firewalls are CPU-bound: about 80 % busy on every vCPU, softirq 30 to 46 %, the softirq imbalance 1.1 to 1.2 (even). Softnet drops 0, a few squeezes.
+- DUTs use the CPU type `host` (Xeon E5-2630 v3); the clients use a generic `QEMU Virtual CPU version 2.5+`, which only matters for traffic the clients encrypt (none in P and Q).
+- T0 ran while rig 1b's takeover tests were on rig 1's LAN segment (RIG-NETWORK.md, 2026-11-27); T1 ran alone. Their difference is inside the noise.
+

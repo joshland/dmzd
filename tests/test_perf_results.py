@@ -22,10 +22,11 @@ def test_results_file_round_trips_through_perf_compare(tmp_path):
     jobs = tmp_path / "run-884" / "jobs"
     jobs.mkdir(parents=True)
     (jobs / "01-p-hosta.log").write_text(LOG + LOG)           # a line printed twice counts once
+    (jobs / "02-q-cli1.log").write_text("2026-11-27T10:20:00.0Z TEST Q.Q.flow.cli1-cli2 PASS [cli1] cli1 -> cli2: 900 Mbit/s, 4 GB, 7 retransmits\n")
     text = perf_results.render("884", "T0", "phases: P Q", perf_results.read(str(tmp_path / "run-884")))
     for want in ("# Run 884: T0", "Failed checks: P.doctor.hosta 01-p-hosta.log.", "| P | cli1-cli2 | 1042 | 38042 |",
                  "| P | **sum of six flows** | 2042 | 38142 |", "| P | hosta | 78.1 |", "- P.irq.hosta: irq: base (no change)",
-                 "- P.shape.hosta: `cpus=4 model=X irqbalance=inactive`", "imbalance=1.20"):
+                 "- P.shape.hosta: `cpus=4 model=X irqbalance=inactive`", "imbalance=1.20", "| Q | cli1-cli2 | 900 | 7 |"):
         assert want in text, text
     metrics, tuning, family = perf_compare.parse(text)
     assert family == "base"

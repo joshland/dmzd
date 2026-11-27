@@ -31,7 +31,14 @@ def read(run_dir):
     return out
 
 
+def norm(i):
+    """The phase runner prefixes each id with its phase (P.P.flow.x); older logs have P.flow.x. -> the short form."""
+    m = re.fullmatch(r"([PQ])\.([PQ]\..*)", i)
+    return m.group(2) if m and m.group(1) == m.group(2)[0] else i
+
+
 def render(run, title, suite, lines):
+    lines = [(norm(i), s, t, j) for i, s, t, j in lines]
     fails = [f"{i} {j}" for i, s, _, j in lines if s in ("FAIL", "ERROR")]
     md = [f"# Run {run}: {title}", "",
           f"Suite line: `{suite}` (impl dmzd, commit at master). Failed checks: {', '.join(fails) if fails else 'none'}.", ""]
