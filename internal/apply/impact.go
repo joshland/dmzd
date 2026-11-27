@@ -25,6 +25,7 @@ var handlerImpact = map[string]string{
 	"apply shaping":            ImpactFlows,
 	"reload bird":              ImpactFlows,
 	"reload vpn namespaces":    ImpactFlows,
+	"restart dhcpcd-wan":       ImpactFlows, // R-SW-46: the active node's WAN is down until dhcpcd has the lease again
 	"restart kea":              ImpactControlPlane,
 	"restart chrony":           ImpactControlPlane,
 	"restart knot-resolver":    ImpactControlPlane,

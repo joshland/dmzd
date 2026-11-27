@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,6 +11,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
@@ -95,7 +98,11 @@ func viaDaemon(c *Ctx, path string, o ApplyOpts) *daemon {
 // confirmNow confirms at once. It returns the exit status.
 func ApplyThroughDaemon(c *Ctx, d *daemon, doc string, save bool, o ApplyOpts) int {
 	window := o.WindowMinutes
-	st, body, err := d.post(c.Ctx, "/v1/apply", map[string]any{"document": doc, "save": save, "window_minutes": window})
+	hash, ok := warnBeforeApply(c, d, doc, o)
+	if !ok {
+		return 1
+	}
+	st, body, err := d.post(c.Ctx, "/v1/apply", map[string]any{"document": doc, "save": save, "window_minutes": window, "hash": hash})
 	if err != nil {
 		return c.Failf("the daemon did not answer: %v", err)
 	}
@@ -130,6 +137,57 @@ func ApplyThroughDaemon(c *Ctx, d *daemon, doc string, save bool, o ApplyOpts) i
 		return 0
 	}
 	return confirmID(c, d, r.Pending.ID)
+}
+
+// StdinIsTerminal reports whether the command can ask its user a question; tests replace it.
+var StdinIsTerminal = func(c *Ctx) bool {
+	f, ok := c.Stdin.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
+// warnBeforeApply plans first and shows the plan's warning before anything changes (R-SW-46, Q-HA-35: "we should strongly warn about the consequences and
+// the interruption before applying"). At a terminal it asks for "yes"; --confirm-now and scripts (no terminal) get the warning and go on. The plan's hash
+// goes with the apply, so the daemon refuses if the host changed in between (a pivot moved the shared WAN, R-APPLY-51). It returns the hash ("" when
+// there is nothing to warn about) and false when the user declined.
+func warnBeforeApply(c *Ctx, d *daemon, doc string, o ApplyOpts) (string, bool) {
+	st, body, err := d.postRaw(c.Ctx, "/v1/plan", []byte(doc))
+	if err != nil || st != http.StatusOK {
+		return "", true // the apply itself reports what is wrong
+	}
+	var cp struct {
+		Hash    string `json:"hash"`
+		Warning string `json:"warning"`
+	}
+	if json.Unmarshal(body, &cp) != nil || cp.Warning == "" {
+		return "", true
+	}
+	fmt.Fprintf(c.Stderr, "\n%s\n\n", cp.Warning)
+	if o.ConfirmNow || !StdinIsTerminal(c) {
+		fmt.Fprintln(c.Stderr, "applying (not asked: --confirm-now or no terminal)")
+		return cp.Hash, true
+	}
+	fmt.Fprint(c.Stderr, "Type yes to apply now: ")
+	line, _ := bufio.NewReader(c.Stdin).ReadString('\n')
+	if strings.TrimSpace(line) != "yes" {
+		fmt.Fprintln(c.Stderr, "not applied: nothing was changed")
+		return "", false
+	}
+	return cp.Hash, true
+}
+
+func (d *daemon) postRaw(ctx context.Context, path string, b []byte) (int, []byte, error) {
+	req, _ := http.NewRequestWithContext(ctx, "POST", "http://dmzd"+path, bytes.NewReader(b))
+	resp, err := d.hc.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	return resp.StatusCode, out, err
 }
 
 func confirmID(c *Ctx, d *daemon, id string) int {

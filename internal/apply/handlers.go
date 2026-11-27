@@ -12,7 +12,7 @@ import (
 // handlerOrder is the table of R-APPLY-29: a flush runs each notified handler once, in this order, not in notification order.
 var handlerOrder = []string{
 	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
-	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard",
+	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard", "restart dhcpcd-wan",
 	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart chrony",
 }
 
@@ -120,6 +120,20 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		e.sh(ctx, "systemctl is-active --quiet dmz-dnsnames.service && systemctl reload dmz-dnsnames.service || true")
 	case "reload dmz-ha-guard":
 		e.sh(ctx, "systemctl is-active --quiet dmz-ha-guard.service && systemctl reload dmz-ha-guard.service || true")
+	case "restart dhcpcd-wan": // R-SW-46, Q-HA-35: the pinned DHCP servers changed; only the node that holds the shared WAN runs dhcpcd
+		w := e.sharedWanName()
+		if w == "" {
+			return nil
+		}
+		if !e.holdsSharedWan() {
+			e.say("dhcpcd-wan: this node does not hold the shared WAN: its dhcpcd reads the new pinned servers at its next pivot")
+			return nil
+		}
+		e.say("dhcpcd-wan: this node holds the shared WAN: dhcpcd restarts with the new pinned servers (wan.dhcp_servers); the WAN is interrupted until the lease is confirmed")
+		e.run(ctx, paths.DhcpcdBin, "-f", paths.DhcpcdConf, "-x", w) // stop without a release, as a standby pivot does; nothing to stop is fine
+		if r := e.run(ctx, paths.DhcpcdBin, "-f", paths.DhcpcdConf, "-b", w); !r.OK() {
+			return fail("handler %q failed: dhcpcd -b %s: %s", name, w, strings.TrimSpace(r.Stderr+r.Stdout))
+		}
 	case "reload vpn namespaces":
 		for _, ns := range e.vpnPend {
 			if r := e.run(ctx, "systemctl", "reload-or-restart", "dmz-vpn@"+ns+".service"); !r.OK() {
@@ -144,4 +158,33 @@ func (e *Engine) reinsertProvision(ctx context.Context) {
 	if r := e.run(ctx, "dmzctl", "provision", "reinsert"); !r.OK() {
 		e.say("provisioning: the webbs firewall opening could not be put back (dmzctl provision reinsert): " + strings.TrimSpace(r.Stderr+r.Stdout))
 	}
+}
+
+// holdsSharedWan reports whether this node holds the shared WAN now: the pivot creates the shared WAN device on the active node and deletes it on the standby
+// (R-SW-6), so the device's existence is the role that matters to dhcpcd (R-SW-46).
+func (e *Engine) holdsSharedWan() bool {
+	w := e.sharedWanName()
+	if w == "" {
+		return false
+	}
+	_, err := e.FS.Stat("/sys/class/net/" + w)
+	return err == nil
+}
+
+// sharedWanName is the shared WAN device: the input's, else the one dhcpcd-wan.conf allows. A rollback runs the restored files' handlers with no
+// input, and must still restart dhcpcd with the list it puts back.
+func (e *Engine) sharedWanName() string {
+	if e.in.Extras.SharedWan != "" {
+		return e.in.Extras.SharedWan
+	}
+	b, err := e.FS.ReadFile(paths.DhcpcdConf)
+	if err != nil {
+		return ""
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) == 2 && f[0] == "allowinterfaces" {
+			return f[1]
+		}
+	}
+	return ""
 }

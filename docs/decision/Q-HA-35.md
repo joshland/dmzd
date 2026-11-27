@@ -56,5 +56,6 @@ A: when an apply changes `dhcpcd-wan.conf` (in practice, `wan.dhcp_servers`), th
 
 ## Actions
 
-- [ ] shared-wan.md: the file table's handler for `etc/dmz/dhcpcd-wan.conf`, and a requirement for the restart, with its test (a plan test naming the notify; rig W: change `wan.dhcp_servers` on the active node, then a lease from the new server without a pivot).
-- [ ] The notify in `internal/render/sharedwan.go`, golden plan.json rows in GOLDEN-CHANGES.md.
+- [x] shared-wan.md: the file table's handler and R-SW-46 (2.0.21), with the warning before the apply; tests named there.
+- [x] The notify in `internal/render/sharedwan.go`, golden plan.json rows in GOLDEN-CHANGES.md.
+- [ ] Rig W: change `wan.dhcp_servers` on the active node, then a lease from the new server without a pivot.

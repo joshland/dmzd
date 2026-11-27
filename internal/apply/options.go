@@ -65,6 +65,8 @@ type Extras struct {
 	// HAInterfaces are the interfaces keepalived (VRRP) and conntrackd bind: the WAN (the underlay with a shared WAN), each LAN zone and the links
 	// they sit on, the HA link. R-APPLY-19: a dropped link restarts the two daemons only when it is one of these (report-26).
 	HAInterfaces []string
+	// SharedWan is the shared WAN device of a shared-WAN pair (wan.name), "" otherwise: the dhcpcd-wan handler acts only where it exists (R-SW-46).
+	SharedWan string
 }
 
 // Input is what the engine applies.
@@ -111,6 +113,9 @@ func ExtrasFromModel(m *model.Model) Extras {
 		}
 	}
 	x.HAInterfaces = haInterfaces(m, wanName)
+	if m.Ha != nil && m.Ha.Shared != nil {
+		x.SharedWan = m.Wan.Name
+	}
 	if m.Ha != nil && m.Ha.Overlay.Active() {
 		x.LinkOverlayKey = paths.HAPairKey
 		x.LinkOverlay = m.Ha.Overlay

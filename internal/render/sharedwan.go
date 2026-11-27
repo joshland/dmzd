@@ -129,7 +129,7 @@ func renderSharedwan(m *model.Model, p *plan.Plan) {
 	}
 	p.AddPackage("dhcpcd", "iputils")
 	p.Own(paths.DhcpcdConf, sharedwanGuardUnit, sharedwanGuardSetting)
-	p.AddFile(paths.DhcpcdConf, sharedwanDhcpcdConf(m), plan.Component("ha"))
+	p.AddFile(paths.DhcpcdConf, sharedwanDhcpcdConf(m), plan.Component("ha"), plan.Notify("restart dhcpcd-wan")) // R-SW-46, Q-HA-35
 	p.AddFile(sharedwanWanSh, sharedwanWanScript(m), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanHook, sharedwanFill(sharedwan_hook_script, append(sharedwanCommon(m), "@@tunnel_update@@", sharedwanTunnelUpdate(m))...), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanCheck, sharedwanFill(sharedwan_check_script, sharedwanCommon(m)...), plan.Mode(0o755), plan.Component("ha"))

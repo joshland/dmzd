@@ -162,6 +162,7 @@ var Handlers = map[string]string{
 	"reload keepalived":        "systemctl reload keepalived   (SIGHUP: keeps the VRRP state and runs no notify script; restart when it is not running)",
 	"reload dmz-ha-guard":      "systemctl reload dmz-ha-guard   (SIGHUP: the guard reads its settings again and keeps its state; no pivot)",
 	"restart dmz-ha-guard":     "systemctl restart dmz-ha-guard   (a restart starts held: the node leaves the active role until the guard releases)",
+	"restart dhcpcd-wan":       "dhcpcd -x <wan>; dhcpcd -b <wan>   (only on the node that holds the shared WAN: the new pinned servers act at once, R-SW-46)",
 	"restart conntrackd":       "systemctl restart conntrackd",
 	"reload bird":              "systemctl reload bird",
 	"restart journald@dmz-dns": "systemctl restart systemd-journald@dmz-dns.service",

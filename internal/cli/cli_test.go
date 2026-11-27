@@ -397,6 +397,7 @@ type fakeDaemon struct {
 	pending bool
 	status  int
 	reply   string
+	plan    string // the answer of POST /v1/plan; "" answers 404, as a daemon without a plan to show
 }
 
 func startFakeDaemon(t *testing.T) *fakeDaemon {
@@ -414,6 +415,13 @@ func startFakeDaemon(t *testing.T) *fakeDaemon {
 		d.applies = append(d.applies, m)
 		w.WriteHeader(d.status)
 		_, _ = w.Write([]byte(d.reply))
+	})
+	mux.HandleFunc("POST /v1/plan", func(w http.ResponseWriter, r *http.Request) {
+		if d.plan == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(d.plan))
 	})
 	mux.HandleFunc("POST /v1/confirm", func(w http.ResponseWriter, r *http.Request) {
 		var m map[string]string
@@ -580,5 +588,41 @@ func TestEditWith_RAPPLY49_ALiveEditGoesThroughTheDaemon(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(cfg); !strings.Contains(string(after), "live-fw") {
 		t.Error("--no-apply did not write the file")
+	}
+}
+
+// R-SW-46, Q-HA-35: when the plan carries a warning (the pinned DHCP servers change on the node that holds the shared WAN), `dmzctl apply` prints it before
+// anything changes. At a terminal it applies only after "yes", with the plan's hash (so a pivot in between makes the daemon refuse a stale plan); any other
+// answer applies nothing. --confirm-now and a script without a terminal see the warning and go on. A plan without a warning asks nothing.
+func TestApply_RSW46_WarnsAndAsksBeforeTheWanInterruption(t *testing.T) {
+	cfg := example(t, "gateway-standalone.yml")
+	old, oldTTY := daemonConfig, StdinIsTerminal
+	daemonConfig = cfg
+	t.Cleanup(func() { daemonConfig, StdinIsTerminal = old, oldTTY })
+	d := startFakeDaemon(t)
+	d.plan = `{"hash": "h1", "warning": "WARNING: this apply changes the pinned DHCP servers (wan.dhcp_servers) on the node that holds the shared WAN."}`
+	run := func(tty bool, answer string, args ...string) (int, string) {
+		StdinIsTerminal = func(*Ctx) bool { return tty }
+		cx, _, errb, _ := testCtx()
+		cx.Socket, cx.Stdin = d.sock, strings.NewReader(answer)
+		code := Execute(cx, Root("dmzctl"), append([]string{"-c", cfg}, args...))
+		return code, errb.String()
+	}
+	code, errb := run(true, "no\n", "apply")
+	if code == 0 || len(d.applies) != 0 || !strings.Contains(errb, "WARNING") || !strings.Contains(errb, "Type yes") || !strings.Contains(errb, "not applied") {
+		t.Fatalf("declined: exit %d, applies %d\n%s", code, len(d.applies), errb)
+	}
+	if code, errb = run(true, "yes\n", "apply"); code != 0 || len(d.applies) != 1 || d.applies[0]["hash"] != "h1" {
+		t.Fatalf("accepted: exit %d, sent %v\n%s", code, d.applies, errb)
+	}
+	if code, errb = run(false, "", "apply"); code != 0 || len(d.applies) != 2 || !strings.Contains(errb, "WARNING") || strings.Contains(errb, "Type yes") {
+		t.Errorf("no terminal: exit %d, applies %d\n%s", code, len(d.applies), errb)
+	}
+	if code, errb = run(true, "", "apply", "--confirm-now"); code != 0 || len(d.applies) != 3 || !strings.Contains(errb, "WARNING") || strings.Contains(errb, "Type yes") {
+		t.Errorf("--confirm-now: exit %d, applies %d\n%s", code, len(d.applies), errb)
+	}
+	d.plan = `{"hash": "h2"}`
+	if code, errb = run(true, "", "apply"); code != 0 || len(d.applies) != 4 || strings.Contains(errb, "WARNING") || d.applies[3]["hash"] != "" {
+		t.Errorf("no warning: exit %d, sent %v\n%s", code, d.applies[len(d.applies)-1], errb)
 	}
 }

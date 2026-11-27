@@ -24,7 +24,9 @@
       "component": "ha",
       "group": "root",
       "mode": "0o644",
-      "notify": [],
+      "notify": [
+        "restart dhcpcd-wan"
+      ],
       "owner": "root",
       "validate": null
     },

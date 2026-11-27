@@ -28,6 +28,8 @@ type ChangePlan struct {
 	// Error is a failure the apply would hit before changing anything (a missing HA secret, a blocked link deletion, a network manager
 	// that is active). The plan is still returned so that the client can show it.
 	Error string `json:"error,omitempty"`
+	// Warning is what a client must show, and ask about, before it applies this plan (R-SW-46: the WAN of the active node is interrupted). "" for none.
+	Warning string `json:"warning,omitempty"`
 
 	Hash  string            `json:"hash"`
 	Parts Parts             `json:"parts"`
@@ -96,11 +98,41 @@ func Preview(ctx context.Context, opt Options, fsys FS, run Runner, in Input, do
 		// the failure is itself part of the observed state
 		cp.Facts["error"] = err.Error()
 	}
+	if cp.hasHandler("restart dhcpcd-wan") { // R-SW-46: whether this node holds the shared WAN is part of what the plan says, and of its hash
+		held := "no"
+		if e.holdsSharedWan() {
+			held = "yes"
+		}
+		cp.Facts["shared_wan_held"] = held
+	}
 	cp.Effects = effects(cp, in.Plan)
+	cp.Warning = cp.WanInterruption()
 	cp.Impact = planImpact(cp)
 	cp.Parts = Parts{Document: docDigest, Rendered: renderedDigest(in, version), Observed: observedDigest(cp.Facts)}
 	cp.Hash = digest(cp.Parts.Document, cp.Parts.Rendered, cp.Parts.Observed)
 	return cp
+}
+
+func (c *ChangePlan) hasHandler(h string) bool {
+	for _, x := range c.Handlers {
+		if x == h {
+			return true
+		}
+	}
+	return false
+}
+
+// WanInterruption is the warning of R-SW-46 (Q-HA-35): the plan changes the pinned DHCP servers on the node that holds the shared WAN, so the apply
+// restarts dhcpcd there and the WAN is interrupted. "" when the plan does not. Clients print it, and ask, before they apply.
+func (c *ChangePlan) WanInterruption() string {
+	if !c.hasHandler("restart dhcpcd-wan") || c.Facts["shared_wan_held"] != "yes" {
+		return ""
+	}
+	return "WARNING: this apply changes the pinned DHCP servers (wan.dhcp_servers) on the node that holds the shared WAN.\n" +
+		"  dhcpcd restarts at once with the new list: the WAN, and every flow through it, is interrupted for a few seconds\n" +
+		"  until the lease is confirmed (INIT-REBOOT keeps the address when the ISP agrees).\n" +
+		"  If no listed server answers, this node gets no lease and the site has NO INTERNET until the list is fixed or the\n" +
+		"  pair fails over. The rollback window still applies: an unconfirmed apply puts the old list back."
 }
 
 // Empty reports a plan with nothing to do.
@@ -190,6 +222,11 @@ func effects(c *ChangePlan, p *plan.Plan) []string {
 	}
 	if has("restart keepalived") || has("reload keepalived") {
 		add("keepalived restarts or reloads: the VRRP role may be re-elected")
+	}
+	if w := c.WanInterruption(); w != "" {
+		add(strings.SplitN(w, "\n", 2)[0] + " dhcpcd restarts: the WAN is interrupted for a few seconds, and has no lease at all if no listed server answers")
+	} else if has("restart dhcpcd-wan") {
+		add("the pinned DHCP servers change: this node does not hold the shared WAN, so its dhcpcd reads them at its next pivot")
 	}
 	if has("reload vpn namespaces") {
 		add("WireGuard namespaces reload: tunnels are re-established")

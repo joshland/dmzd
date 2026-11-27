@@ -158,7 +158,7 @@ input/forward chains drop everything arriving on it except, with `underlay_addre
 | `etc/systemd/system/keepalived.service.d/dmz-ha.conf` | 0644 | `daemon-reload` only (all HA: plus `restart keepalived`) | 11.3.1 |
 | `usr/lib/dmz/ha/notify.sh` | 0755 | none | all HA's notify with one more line: after the state file is written and logged, `[ -x wan.sh ] && wan.sh "$STATE"`, before the conntrackd `case` |
 | `usr/lib/dmz/ha/wan.sh`, `dhcpcd-hook.sh`, `wan-check.sh` | 0755 | none | 11.6 |
-| `etc/dmz/dhcpcd-wan.conf` | 0644 | none (read at the next pivot) | 11.6 |
+| `etc/dmz/dhcpcd-wan.conf` | 0644 | `restart dhcpcd-wan` (R-SW-46: only the node that holds the shared WAN restarts dhcpcd; the standby reads it at its next pivot) | 11.6 |
 | `etc/systemd/system/dmz-ha-guard.service` | 0644 | `daemon-reload`, `restart dmz-ha-guard` | below |
 | `etc/dmz/ha-guard.json` | 0644 | `reload dmz-ha-guard` | the guard's settings as JSON, `sort_keys`, indent 2: `role peer ha_address peer_lan witness sync_port sync_key_file takeback{mode delay window max period} wan lan dhcp`; its only job is to change when a guard-relevant setting changes, so the apply reloads the guard (R-SW-22) |
 | `etc/systemd/network/10-dmz-wan.link` / `.network` / `10-dmz-wan-shared.network` | 0644 | `reload networkd` | 11.3.2 |
@@ -261,6 +261,19 @@ rig-sa, Z.B1.ready-after-guard and Z.B2.master-after-guard, open) **A shared-WAN
 least one managed link counts, and the shared device is unmanaged and the underlay does not count (R-SW-3): the HA link counts (`degraded`: its link-local address is enough), and
 the wait is capped at 10 s so a dead HA link at boot does not hold Kea, keepalived and the resolvers (all `After=network-online.target`) for the default 120 s. A VIP pair and a
 single box count their WAN (`routable`) and get no drop-in.
+
+**R-SW-46** (built; TestSharedWan_RSW46_DhcpcdConfNotifiesItsRestart, TestDhcpcdWan_RSW46_RestartOnlyWhereTheSharedWanIs, TestDhcpcdWan_RSW46_RollbackRestartsWithoutAnInput,
+TestDhcpcdWan_RSW46_PlanWarnsBeforeTheApply, TestApply_RSW46_WarnsAndAsksBeforeTheWanInterruption; goldens `gateway-ha-shared-wan*` `plan.json`; Q-HA-35, rig run 900; rig W:
+change `wan.dhcp_servers` on the active node and get a lease from the new server without a pivot, open) **A changed pin acts at once on the node that holds the shared WAN, and
+the admin is warned first.** `/etc/dmz/dhcpcd-wan.conf` (its `whitelist` lines are `wan.dhcp_servers`) notifies `restart dhcpcd-wan`. The handler acts only where the shared WAN
+device exists (the pivot creates it on the active node and deletes it on the standby): `dhcpcd -f /etc/dmz/dhcpcd-wan.conf -x <wan>` (no release, as a standby pivot), then
+`dhcpcd -f /etc/dmz/dhcpcd-wan.conf -b <wan>` (INIT-REBOOT with the saved lease); a failed start fails the apply. The standby runs nothing and reads the file at its next pivot. The
+handler takes the device from the input, else from the file's `allowinterfaces` line, so a rollback, which runs a restored file's handlers with no input, puts the old list into force
+at once too. The plan (R-APPLY-50) records whether this node holds the shared WAN (fact `shared_wan_held`, covered by the hash: a pivot between plan and apply makes the plan stale)
+and, when it does, carries `warning`: the WAN and every flow through it are interrupted for a few seconds, and if no listed server answers the node gets no lease and the site has no
+internet until the list is fixed or the pair fails over. `dmzctl apply` through the daemon plans first and prints the warning **before anything changes** (owner: "we should strongly
+warn about the consequences and the interruption before applying"); at a terminal it applies only after `yes`, sending the plan's hash; `--confirm-now` and a run without a terminal
+print it and go on. The handler is impact class `flows` (R-APPLY-57). In practice only a pin changes the file: the rest is fixed text and `allowinterfaces` (the WAN's name).
 
 ### 11.3.3 Firewall additions
 

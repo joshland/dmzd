@@ -292,6 +292,7 @@ handlers are skipped and the unit handlers report a change without acting.
 | 11 | `reload keepalived` | `systemctl is-active --quiet keepalived.service && systemctl reload keepalived.service \|\| systemctl restart keepalived.service` (restart when not active or when the reload fails) |
 | 12 | `reload dmz-ha-guard` | `systemctl is-active --quiet dmz-ha-guard.service && systemctl reload dmz-ha-guard.service \|\| true` (never fails; nothing when stopped) |
 | 13 | `restart dmz-ha-guard` | `systemctl restart dmz-ha-guard.service` |
+| 13a | `restart dhcpcd-wan` | only where the shared WAN device exists (R-SW-46): `dhcpcd -f /etc/dmz/dhcpcd-wan.conf -x <wan>`, then `dhcpcd -f /etc/dmz/dhcpcd-wan.conf -b <wan>` (fails when the start fails); elsewhere nothing (between 13 and 14; the rows below keep their numbers) |
 | 14 | `restart conntrackd` | `systemctl restart conntrackd.service` |
 | 15 | `restart journald@dmz-dns` | `systemctl restart systemd-journald@dmz-dns.service` |
 | 16 | `reload bird` | `systemctl reload-or-restart bird.service` |
