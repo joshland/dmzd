@@ -1,0 +1,57 @@
+---
+id: Q-RTG-5
+title: "Who owns /etc/bird/dmz-role.conf under HA: the apply (the configured role, today's spec) or the gate (the VRRP state)?"
+status: open
+raised: 2026-11-27
+decided:
+decider: owner
+blocks: [R-RTG-8 rig proof]
+spec: [docs/spec/routing.md (R-RTG-8)]
+related: [Q-RTG-1]
+superseded_by:
+---
+
+# Q-RTG-5: Who owns the BGP role file under HA?
+
+## Question
+
+R-RTG-8 has two writers for `/etc/bird/dmz-role.conf`:
+- **The apply** writes the **configured** role on every apply (primary `false`, secondary `true`, notify `reload bird`).
+- **The HA gate** rewrites it from the **VRRP state**. keepalived's notify runs the gate on every state change, and bird's reload runs it too.
+
+When the node's state is not its configured role, the two disagree. That happens on a promoted standby after a failover, and on the primary right after its first apply, before it wins the election.
+Each apply then writes the file back to the configured role, and the reload's gate writes it back to the state. The apply reports a change every time
+(not idempotent, R-APPLY's "a second apply changes nothing").
+
+## Context
+
+- **Before report-71 (2.0.19):** the reload's gate could not write the file (bird.service keeps /etc read-only). The apply's value won until the next VRRP change, so a promoted standby announced itself as standby (prepend) after any apply. The apply looked idempotent, but routing was wrong.
+- **With 2.0.19:** routing is right after an apply. Rig run 929 (rig-1, H) then showed:
+  - H1.role-file: DMZ_STANDBY=True on hosta at apply time, while it was still BACKUP.
+  - H.idempotent: the second apply changed 2 files.
+
+  Both follow from the two writers.
+
+## Options
+
+- **A. The gate owns the content; the apply only seeds it.** The apply writes the file only when it is missing (a create-only plan file, a new plan option), always owns its removal, and never rewrites it.
+  - Idempotent, and routing follows the state.
+  - A plan/apply feature and a plan.json field: golden rows for the HA BGP examples.
+- **B. The apply writes the role from the current VRRP state when the node has one** (`/run/dmz/ha.state`), and the configured role only before the first state.
+  - The two writers agree.
+  - Rendering then depends on runtime state, which dmzd's model avoids: renders come from gateway.yml alone.
+- **C. Keep the spec; the idempotency checks ignore this one file.**
+  - Simple, but "changed=1" on every apply of a promoted standby stays, and admins see churn.
+
+## Recommendation
+
+A. The role is runtime state, and the gate is the only writer that knows it. The apply's job is to make sure the file exists before BIRD reads the include.
+
+## Decision
+
+Not decided.
+
+## Actions
+
+- [ ] R-RTG-8 text; the plan option (create-only) with its test; the goldens per the golden rules.
+- [ ] Rig H: H1.role-file judges the file against the VRRP state; H.idempotent passes on a node whose state differs from its role.
