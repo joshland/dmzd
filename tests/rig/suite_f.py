@@ -115,6 +115,13 @@ def f_handshakes(ctx):
     if n not in MASTERS.values():
         return
     time.sleep(30)
+    # In the violent run the old master reboots and, back within about 30 s, takes the role again (rig 1 preempts; rig-sa's takeback): the site peers
+    # are held by the master only (Q-HA-6), so the partner, standby again, rightly has none (runs 835, 898). The data path through the takeover is
+    # judged by the flows' longest silence (verify); this check only means something on a node that is still the master.
+    st, _ = B.ha_state(ctx.dut)
+    if st != "MASTER":
+        t.rec(f"{ctx.phase}.handshakes.{n}", "SKIP", f"{n} is {st} again at the check: its partner took the role back, so it holds no site peers (Q-HA-6)")
+        return
     rc, out = L.sh("ip netns exec remote wg show all latest-handshakes", timeout=20)
     now = time.time()
     ages = []
