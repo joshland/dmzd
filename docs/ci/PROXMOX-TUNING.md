@@ -121,6 +121,7 @@ A perf run takes about 90 minutes and uses group `rig` **and** the rig SA nodes:
 | 2026-11-27 | plan, tools (`pve-inventory.sh`, `nodeshape.py` in P and Q) | pushed in cb41232; B T0 is run 884 |
 | 2026-11-27 | `irq:` option (`irqtune.py`, block `p-irq`, restored at cleanup) | built for D1 to D3 |
 | 2026-11-27 | B: T0 run 884, T1 run 891 (2.0.16) | aggregate P/Q: T0 5643/5289, T1 5359/5453 Mbit/s (mean 5436, spread under 5 %; 13 % under the 2026-11 baseline of 6224). See *Findings from B* |
+| 2026-11-27 | D3 `irq: rps` run 894, D2 `irq: pin` run 895, D1 `irq: balance-on` run 896 | see *Findings from D* |
 
 ## Findings from B (runs 884, 891)
 
@@ -130,4 +131,15 @@ A perf run takes about 90 minutes and uses group `rig` **and** the rig SA nodes:
 - The firewalls are CPU-bound: about 80 % busy on every vCPU, softirq 30 to 46 %, the softirq imbalance 1.1 to 1.2 (even). Softnet drops 0, a few squeezes.
 - DUTs use the CPU type `host` (Xeon E5-2630 v3); the clients use a generic `QEMU Virtual CPU version 2.5+`, which only matters for traffic the clients encrypt (none in P and Q).
 - T0 ran while rig 1b's takeover tests were on rig 1's LAN segment (RIG-NETWORK.md, 2026-11-27); T1 ran alone. Their difference is inside the noise.
+
+## Findings from D (runs 894 to 896, against T0 884 and T1 891)
+
+| Run | Change | P / Q aggregate Mbit/s | Retransmits | CPU (hosta, hostc, sa-a) | Verdict |
+|---|---|---|---|---|---|
+| 894 | `irq: rps` (all CPUs on every rx queue) | 5398 / 4863 (mean 5.6 % under the baseline) | 10 % fewer | hosta lower in Q; hosta softirq imbalance 1.2 to 1.45 | **no gain, keep RPS off** |
+| 895 | `irq: pin` (queue *i* on CPU *i*) | 5294 / 5453 (noise) | **about 50 % more** | noise | **worse: keep virtio's own spread** (with 2 queues on 4 vCPUs, pinning leaves CPUs 2 and 3 without a queue; virtio spreads queue 0 on 0-1 and queue 1 on 2-3) |
+| 896 | `irq: balance-on` | P 5792; Q failed | | | **not measurable**: irqbalance is not installed in the guests (the option did nothing), and Q failed on an HA failover under WAN load ([Q-HA-34](../decision/Q-HA-34.md)): a guarded VIP pair treats one missed gateway ping as a WAN failure |
+
+So, inside the guest: leave interrupts alone (virtio's spread, no RPS, no irqbalance needed). What is left is on the host: C1 (`queues=4` on hosta, hostb
+and hostc; the apply's `ethtool -L combined 4` logs `requested channel count exceeds maximum` on them today) and the rest of stage C.
 
