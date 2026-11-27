@@ -1,6 +1,6 @@
 # report-70: the lease-names daemon waits on the journal, so a DHCP storm delays the names by the journal's lag
 
-- **Status:** fixed in 2.0.18 (unit test; rig proof pending: phase K)
+- **Status:** fixed in 2.0.18 (rig-1 K run 916: K2.lag p50 5.7 s, p95 10.2 s, 347/0; rig-sa K rerun pending)
 - **Found:** 2026-11-27, rig-sa run 903 (2.0.17), phase K, K2.lag
 - **Area:** DNS (lease names)
 - **Requirements:** R-DNSN-4
