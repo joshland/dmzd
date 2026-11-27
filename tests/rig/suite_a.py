@@ -564,8 +564,8 @@ def b_f13_check(ctx):
 
 
 def b_g2_dut(ctx):
-    """G2: a listener on nflog group 1 sees a dropped packet."""
-    rc, out = L.sh("timeout 25 tcpdump -n -i nflog:1 -c 1 2>&1", timeout=40)
+    """G2: a listener on nflog group 1 sees a dropped packet (the coordinator's probe: other hosts' drops are logged too, and the first one used to win the race, run 870)."""
+    rc, out = L.sh(f"timeout 25 tcpdump -n -i nflog:1 -c 1 host {L.COORD_HOST} 2>&1", timeout=40)
     ctx.t.rec("G2", "PASS" if "1 packet captured" in out and L.COORD_HOST in out else "FAIL", f"nflog:1: {out[-200:]}")
 
 
