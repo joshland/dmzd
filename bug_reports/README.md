@@ -67,3 +67,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-67](report-67.md) | `ddns` refuses wildcard names, and a script stopped halfway cannot be run again | fixed in 2.0.14 |
 | [report-68](report-68.md) | `ha plan` / `ha add` / `ha convert` leave `api.listen` on the address that becomes the shared VIP | fixed in 2.0.16 |
 | [report-69](report-69.md) | `dmzctl takeover` marks a running takeover failed after one odd `systemctl is-active` answer | fixed in 2.0.17 |
+| [report-70](report-70.md) | The lease-names daemon waits on the journal, so a DHCP storm delays the names by the journal's lag | fixed in 2.0.18 |

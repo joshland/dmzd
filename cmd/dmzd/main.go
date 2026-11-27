@@ -430,7 +430,10 @@ func cmdDNSNames(stderr *os.File) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	o := dnsnames.DefaultRunOptions(os.Getenv("DMZ_ROOT"))
-	o.Logf = func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) }
+	// R-DNSN-4, report-70: a journal that is behind must never hold the engine's lock (rig run 903: names 21 s after the leases)
+	logf, stopLog := dnsnames.AsyncLogf(stderr, 4096)
+	defer stopLog()
+	o.Logf = logf
 	if err := dnsnames.Run(ctx, o); err != nil {
 		fmt.Fprintf(stderr, "dmzd dns-names: %v\n", err)
 		return 1
