@@ -43,7 +43,11 @@ Owner (2026-11-25), verbatim: "q-dns-11: overall that is correct. Primary driver
 
 What it means: option A's shape, one `ddns:` list with one consistent entry form, change detection, HA rule (only the active node updates) and secret handling for every provider. The providers built first are **Cloudflare and Route53** (the owner's primary drivers); Route53 replaces dyndns2 and RFC 2136 in the first build, which follow when a user needs them, in the same entry form. Route53 is the AWS API (Signature Version 4): hand-written signing on the standard library is the default; an AWS SDK needs a DEPS.md reason. The migrator maps the OPNsense DynDNS entries of the built providers; every other kind is a BY HAND row of `migrate check`.
 
+Owner (2026-11-26), verbatim, on OPNsense's list of DynDNS service types: "All I care about is Route53 at the moemnt, but we should look gofr more of them.  All types should be in next or next-next".
+
+What it adds: Route53 is built first; every OPNsense service type is scheduled, by protocol family, in NEXT (Route53, Cloudflare, dyndns2, the custom URL) or NEXT-NEXT (token-in-URL providers, provider REST APIs, RFC 2136): [ddns-providers.md](../dev/design/ddns-providers.md). The "on request" of the first decision is replaced by that schedule.
+
 ## Actions
 
 - [ ] Spec (dns.md: the `ddns:` list, validation, the plan component), the Cloudflare and Route53 clients against stub servers (request signing tested against AWS's published SigV4 examples), the HA rule test, the migrator mapping and its `migrate check` rows.
-- [ ] Later, on request: dyndns2, RFC 2136, other providers, in the same entry form.
+- [ ] Route53 first (owner, 2026-11-26), then Cloudflare; dyndns2 and the custom URL in NEXT; the other families in NEXT-NEXT ([ddns-providers.md](../dev/design/ddns-providers.md)).
