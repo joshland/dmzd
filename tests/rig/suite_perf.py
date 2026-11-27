@@ -4,6 +4,7 @@ docs/ci/PERFORMANCE_TEST.md for the method, the gates and how to read the number
 
 The mesh of phase M comes up (its checks run), then:
     p-iperf   iperf3 servers on the three clients, one port per source (as phase F)
+    p-irq     the DUTs apply the SUITE `irq:` option (irqtune.py: irqbalance on/off, fixed queue affinity, RPS); `base` or none changes nothing
     p-cpu0    every node records its shape (nodeshape.shape: vCPUs, irqbalance, NIC queues and their IRQ affinity) and takes a CPU snapshot
               (/proc/stat) and a per-CPU snapshot (stat with steal, NET_RX softirqs, softnet, NIC queue interrupts) at the start of the window
     p-flows   six TCP flows, every client to each of the other two, PARALLEL streams each, for FLOW_SECONDS, one JSON report per flow
@@ -22,6 +23,7 @@ import time
 
 import suite_f as F
 import suite_m as MS
+import irqtune
 import nodeshape
 import perftune
 import suitelib as L
@@ -156,11 +158,18 @@ def p_sysctl(ctx):
           f"sysctl on {n}: {perftune.readback_line(perftune.label(sel), vals)}" + (f" MISMATCH {bad}" if bad else ""))
 
 
+def p_irq(ctx):
+    t, n = ctx.t, ctx.node
+    ok, text = irqtune.apply(irqtune.requested())
+    t.rec(f"{ctx.phase}.irq.{n}", "PASS" if ok else "FAIL", f"{n}: {text}")
+
+
 def blocks_for(phase):
     setup = [b for b in MS.setup_blocks() if b.name not in SETUP_SKIP]
     perf = [
         Block(f"{phase.lower()}-iperf", {n: F.f_iperf_srv for n in CLIENTS}, timeout=180),
         Block(f"{phase.lower()}-sysctl", {n: p_sysctl for n in DUTS}, timeout=120),
+        Block(f"{phase.lower()}-irq", {n: p_irq for n in DUTS}, timeout=120),
         Block(f"{phase.lower()}-cpu0", {n: p_cpu0 for n in DUTS + CLIENTS}, timeout=120),
         Block(f"{phase.lower()}-flows", {n: p_flows for n in CLIENTS}, timeout=300),
         Block(f"{phase.lower()}-verify", {n: p_verify for n in CLIENTS}, timeout=FLOW_SECONDS + 900),
@@ -171,6 +180,8 @@ def blocks_for(phase):
 
 
 def cleanup(node, t):
+    if node in DUTS:
+        t.rec("cleanup.irq", "PASS", irqtune.restore())
     if node in CLIENTS:
         L.sh("pkill -x iperf3 2>/dev/null; rm -rf " + PERF_DIR, timeout=30)
         t.rec("cleanup.iperf", "PASS", "iperf3 stopped")

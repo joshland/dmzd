@@ -88,9 +88,9 @@ deployment, its own campaign), host sysctls.
 
 | Run | Change | Who | Why |
 |---|---|---|---|
-| D1 | irqbalance in the guest: off if B found it on (or on, if off) | harness (suite option `irq:`, to be built when this stage is reached) | whether it undoes virtio's one-queue-per-CPU spread |
-| D2 | fixed affinity: queue *i* (rx and tx) on CPU *i*, XPS to match | harness, `irq:` | virtio's own spread, made explicit and checked |
-| D3 | RPS on (all CPUs) with multiqueue | harness, `irq:` | whether it adds anything over the queue spread, or only costs CPU |
+| D1 | irqbalance in the guest: off if B found it on (or on, if off) | harness, `irq: balance-off` / `irq: balance-on` (`tests/rig/irqtune.py`) | whether it undoes virtio's one-queue-per-CPU spread |
+| D2 | fixed affinity: queue *i* (rx and tx) on CPU *i*, XPS to match | harness, `irq: pin` | virtio's own spread, made explicit and checked |
+| D3 | RPS on (all CPUs) with multiqueue | harness, `irq: rps` | whether it adds anything over the queue spread, or only costs CPU |
 | D4 | vCPUs 2 / 4 / 8 on the DUTs (queues follow, `performance.queues`) | owner (Proxmox), one count per run | the shape curve: throughput and CPU per vCPU, for NODE-SHAPE.md |
 | D5 | memory: the smallest size that holds the conntrack table of the load without swap | owner | the memory line of the shape guide |
 
@@ -108,7 +108,7 @@ record then, with the runs as its evidence.
 |---|---|---|
 | A, and every C change | runs the inventory, changes Proxmox, says when it is done | writes `hosts.md` from the tarballs |
 | B, C, D runs | gives the go for each host change (the perf run itself is a rig suite run; the owner's go for this campaign covers it) | dispatches, waits in the background, fetches, writes `run-N.md`, compares |
-| D1 to D3 | | builds the `irq:` suite option when the stage is reached |
+| D1 to D3 | | dispatches `--suite "phases: P Q; irq: <mode>"`; the DUTs get their old values back at cleanup |
 | E | reviews | writes the guides |
 
 A perf run takes about 90 minutes and uses group `rig` **and** the rig SA nodes: no `rig-sa-*` run may be active, and none may start, while it runs
@@ -118,4 +118,5 @@ A perf run takes about 90 minutes and uses group `rig` **and** the rig SA nodes:
 
 | Date | Step | Result |
 |---|---|---|
-| 2026-11-27 | plan, tools (`pve-inventory.sh`, `nodeshape.py` in P and Q) | ready; B dispatched after the push |
+| 2026-11-27 | plan, tools (`pve-inventory.sh`, `nodeshape.py` in P and Q) | pushed in cb41232; B T0 is run 884 |
+| 2026-11-27 | `irq:` option (`irqtune.py`, block `p-irq`, restored at cleanup) | built for D1 to D3 |
