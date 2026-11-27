@@ -765,11 +765,15 @@ class DUT:
         every rollback restored a dmzd-rendered base (the rig's 10-rig-*.network files, which carry hostb's .12 and the HA link address, were
         gone) and nothing noticed. A node that is not configured by dmzd (no /etc/dmz/gateway.yml) and still has dmzd's networkd files was
         left that way by an aborted run: remove them and write the rig's own files again (netconf.py, with its guard) BEFORE the snapshot is taken."""
-        if os.environ.get("DMZ_RIG_PROFILE", "main") not in ("", "main"):
-            return      # run 184 (xrig): the repair rewrote the runner NIC mid-run and the CI check timed out on hosta and hostb; main profile only
+        prof = os.environ.get("DMZ_RIG_PROFILE", "main")
         left = glob.glob("/etc/systemd/network/*-dmz-*")
         if not left or os.path.exists(self.cfg_path):
             return
+        if prof == "sa":
+            self.drop_dmz_netfiles(left)
+            return
+        if prof not in ("", "main"):
+            return      # run 184 (xrig): the repair rewrote the runner NIC mid-run and the CI check timed out on hosta and hostb; main profile only
         try:
             with open(os.path.join(HERE, "network.json")) as fh:
                 if self.node not in json.load(fh)["nodes"]:       # rig-sa has its own plan: not repaired here
@@ -781,6 +785,25 @@ class DUT:
         rc, out = sh([sys.executable, f"{HERE}/netconf.py", self.node, "--in-job"], timeout=300)
         self.t.rec("dut.base-repaired", "PASS" if rc == 0 else "FAIL",
                    f"removed {len(left)} leftover dmzd networkd file(s) and rewrote the rig's base: {out[-160:]}")
+
+    def drop_dmz_netfiles(self, left):
+        """rig-sa (run 912): phase G reboots sa-a without a cleanup, and the next run's prepare saved the mesh's networkd files (the he-wan0 tunnel,
+        20-dmz-vh-remote) as the base, so every rollback put them back and every apply had to delete them (55 s, the peer took the WAN first). rig-sa
+        has no netconf plan to rewrite, so only dmzd's own files go, never one that matches the runner's NIC, then networkd reloads."""
+        gone = []
+        for f in sorted(left):
+            try:
+                with open(f) as fh:
+                    if re.search(r"(?m)^\s*Name\s*=.*\bens18\b", fh.read()):
+                        continue
+            except OSError:
+                continue
+            os.remove(f)
+            gone.append(os.path.basename(f))
+        if gone:
+            rc, out = sh("networkctl reload")
+            self.t.rec("dut.base-repaired", "PASS" if rc == 0 else "FAIL",
+                       f"removed {len(gone)} leftover dmzd networkd file(s) from the base (none on ens18): {', '.join(gone)}; networkctl reload rc={rc}")
 
     def prepare(self, minutes=None):
         minutes = minutes or DEADMAN_MIN
