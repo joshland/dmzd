@@ -18,6 +18,11 @@ the host, passed through dmzd; R-API-15). Rates are per second; a counter going 
 | `dmz_ha_guard_path_drops`, `dmz_ha_path_penalty` | heartbeat frames lost on an HA path; a damped path | the HA link's NIC errors | the HA cable or switch |
 | `dmz_dir_bytes` growing | a directory fills the disk | which path | `paccache -rk2`, `journalctl --vacuum-size=`, old restore points |
 
+**A steady 0.5 per second of `rx_dropped` on one NIC is spanning tree** (field, 2026-11-26): the upstream switch sends an STP BPDU to
+`01:80:c2:00:00:00` every 2 s (its hello time), the NIC is not a bridge, so the kernel discards each one and counts it. Confirm with
+`sudo tcpdump -eni wan0 -c 10 'not ip and not arp and not ip6'` (the lines say `STP`, 2 s apart) and `ip -s -s link show wan0` (`missed` 0). Harmless;
+it stops only if the switch port is an edge port with BPDU filtering. LLDP (`ethertype 0x88cc`, every 30 s) adds about 0.03 per second the same way.
+
 A rate that is constant and small (a few per second, all day) on a WAN is usually frames the box does not route (IPv6 router advertisements on a
 v4 WAN, the ISP's broadcasts) and harmless; one that rises with traffic or starts at a moment is a real limit. Compare with `dmz_prom_range` over
 the day before saying which.
