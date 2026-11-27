@@ -164,11 +164,25 @@ FETCH_DMZD_STEP = f"""      - name: Fetch dmzd from the coordinator (impl dmzd)
 """
 
 
+# A story job never starts on a configured node: every phase's cleanup rolls back. Phase G reboots its masters (REBOOTING) without a cleanup, so the next
+# run found hosta and sa-a still running the mesh: X 899 lost hosta at its first step, W 900's first pivot ran the old configuration's dhcpcd (Q-HA-35).
+# Before the fetch, a story job rolls such a node back with the rollback script the earlier run left. Cleanup and boot-verify jobs never do (Z, E verify a configured node).
+LEFTOVER_STEP = f"""      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x {DMZD_STATE}/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              {DMZD_STATE}/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
+"""
+
+
 def job(name, node, minutes, needs, cmd, title, post="", build=False):
     s = f"  {name}:\n    runs-on: {rigprofile.label(node, PROFILE)}\n    timeout-minutes: {minutes}\n"
     if needs:
         s += "    needs: [" + ", ".join(needs) + "]\n    if: ${{ always() }}\n"
-    s += "    steps:\n" + FETCH + (BUILD_STEP if build else FETCH_DMZD_STEP)
+    story = " suite.py story " in f" {cmd} ".replace("tests/rig/", "")
+    s += "    steps:\n" + FETCH + (LEFTOVER_STEP if story else "") + (BUILD_STEP if build else FETCH_DMZD_STEP)
     s += f"      - name: {title}\n        run: cd src && {cmd}\n        env:\n          DMZ_IMPL: ${{{{ inputs.impl }}}}\n          DMZ_RIG_HE: ${{{{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}}}\n          DMZ_RIG_HE_SA: ${{{{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}}}\n          DMZ_RIG_HE_UPDATE_KEY: ${{{{ secrets.DMZ_RIG_HE_UPDATE_KEY }}}}\n          DMZ_RIG_HE_SA_UPDATE_KEY: ${{{{ secrets.DMZ_RIG_HE_SA_UPDATE_KEY }}}}\n" + (f"          DMZ_RIG_PROFILE: {PROFILE}\n" if PROFILE else "") + post
     return s
 

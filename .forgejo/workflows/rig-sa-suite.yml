@@ -104,6 +104,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -140,6 +147,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -176,6 +190,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -212,6 +233,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -392,6 +420,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -428,6 +463,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -464,6 +506,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -500,6 +549,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -680,6 +736,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -716,6 +779,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -752,6 +822,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -788,6 +865,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -968,6 +1052,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1004,6 +1095,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1040,6 +1138,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1076,6 +1181,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1256,6 +1368,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1292,6 +1411,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1328,6 +1454,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1364,6 +1497,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1544,6 +1684,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1580,6 +1727,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1616,6 +1770,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1652,6 +1813,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1832,6 +2000,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1868,6 +2043,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1904,6 +2086,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -1940,6 +2129,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -2120,6 +2316,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -2156,6 +2359,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -2200,6 +2410,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |
@@ -2236,6 +2453,13 @@ jobs:
           fi
         env:
           SUITE_INPUT: ${{ inputs.suite }}
+      - name: Roll back a configuration an earlier run left
+        run: |
+          if [ -f /etc/dmz/gateway.yml ] && [ -x /var/lib/dmz-rig/rollback.sh ]; then
+              echo "dmzd is still configured here by an earlier run (phase G reboots its masters without a cleanup): rolling back before this phase"
+              /var/lib/dmz-rig/rollback.sh || echo "::warning::the leftover rollback failed"
+              sleep 5
+          fi
       - name: Fetch dmzd from the coordinator (impl dmzd)
         if: ${{ inputs.impl == 'dmzd' }}
         run: |

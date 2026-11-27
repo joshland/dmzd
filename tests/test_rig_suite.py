@@ -269,6 +269,20 @@ class DispatchInput(unittest.TestCase):
             self.assertEqual(fetch["env"], {"SUITE_INPUT": "${{ inputs.suite }}"}, name)
             self.assertIn("SUITE_INPUT", fetch["run"], name)
 
+    def test_only_story_jobs_roll_back_a_leftover_configuration(self):
+        # runs 899 and 900: phase G reboots its masters without a cleanup, the next run started on the mesh; boot-verify and cleanup jobs need the node as it is
+        step = "Roll back a configuration an earlier run left"
+        seen = 0
+        for name, job in self.wf["jobs"].items():
+            names = [st.get("name") for st in job["steps"]]
+            if any("suite.py story " in st.get("run", "") for st in job["steps"]):
+                self.assertIn(step, names, name)
+                self.assertLess(names.index(step), next(i for i, n in enumerate(names) if n and n.startswith(("Fetch dmzd", "Build dmzd"))), name)
+                seen += 1
+            else:
+                self.assertNotIn(step, names, name)
+        self.assertGreater(seen, 10)
+
     def test_the_input_is_never_interpolated_into_a_script(self):
         for name, job in self.wf["jobs"].items():
             for step in job["steps"]:

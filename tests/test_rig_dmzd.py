@@ -330,7 +330,7 @@ class Workflow(unittest.TestCase):
             self.assertEqual(len(dm), 1, name)
             self.assertEqual(dm[0]["if"], "${{ inputs.impl == 'dmzd' }}", name)
             self.assertEqual(steps[0]["name"], "Fetch the commit", name)
-            self.assertIs(steps[1], dm[0], name)
+            self.assertIs(steps[2 if steps[1]["name"].startswith("Roll back") else 1], dm[0], name)   # story jobs roll back a leftover first (runs 899, 900)
             self.assertEqual(steps[-1 if name not in ("e-reboot", "z-hostb", "z2-arm") else -2]["env"], {"DMZ_IMPL": "${{ inputs.impl }}", "DMZ_RIG_HE": "${{ vars.DMZ_RIG_HE || secrets.DMZ_RIG_HE }}",
                                                                                                     "DMZ_RIG_HE_SA": "${{ vars.DMZ_RIG_HE_SA || secrets.DMZ_RIG_HE_SA }}",
                                                                                                     "DMZ_RIG_HE_UPDATE_KEY": "${{ secrets.DMZ_RIG_HE_UPDATE_KEY }}",
@@ -347,7 +347,7 @@ class Workflow(unittest.TestCase):
             "DMZD_GO_VERSION": "${{ vars.DMZD_GO_VERSION }}", "DMZD_CLONE_TOKEN": "${{ secrets.DMZD_CLONE_TOKEN }}"})
         for name, job in self.wf["jobs"].items():
             if name != "coord":
-                self.assertIn(f"dmzd_build.py fetch --url http://{genwf.COORD_ADDR}:8081/dmzd.tgz", job["steps"][1]["run"], name)
+                self.assertIn(f"dmzd_build.py fetch --url http://{genwf.COORD_ADDR}:8081/dmzd.tgz", next(st for st in job["steps"] if st.get("name", "").startswith("Fetch dmzd"))["run"], name)
 
     def test_ref_whitelist_in_the_build_step(self):
         run = self.wf["jobs"]["coord"]["steps"][1]["run"]

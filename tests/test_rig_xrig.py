@@ -157,7 +157,7 @@ class Workflow(unittest.TestCase):
             self.assertEqual(step["env"]["DMZ_RIG_PROFILE"], "xrig", name)
         for name, job in self.wf["jobs"].items():
             if name != "coord":
-                self.assertIn("http://10.77.5.165:8081/dmzd.tgz", job["steps"][1]["run"], name)
+                self.assertIn("http://10.77.5.165:8081/dmzd.tgz", next(st for st in job["steps"] if st.get("name", "").startswith("Fetch dmzd"))["run"], name)
 
     def test_the_header_warns_about_both_rigs(self):
         self.assertIn("BOTH rigs", self.text)

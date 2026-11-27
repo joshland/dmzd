@@ -120,7 +120,7 @@ class Workflow(unittest.TestCase):
         for name, job in jobs.items():
             self.assertEqual(job["steps"][-1]["env"]["DMZ_RIG_PROFILE"], "single", name)
             if name != "coord":
-                self.assertIn("http://10.77.5.175:8081/dmzd.tgz", job["steps"][1]["run"], name)
+                self.assertIn("http://10.77.5.175:8081/dmzd.tgz", next(st for st in job["steps"] if st.get("name", "").startswith("Fetch dmzd"))["run"], name)
         self.assertEqual(sorted(jobs["stop"]["needs"]), ["y-clean-cli2", "y-clean-clic", "y-clean-hostc"])
         self.assertEqual(sorted(jobs["y-hostc"]["needs"]), ["u-clean-cli2", "u-clean-clic", "u-clean-hostc"])
         self.assertEqual(sorted(jobs["u-hostc"]["needs"]), ["t-clean-cli2", "t-clean-clic", "t-clean-hostc"])
