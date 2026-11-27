@@ -1219,7 +1219,8 @@ def sw9_hosta(ctx):
     # in delay mode the guard may take the WAN back at once (the primary is ready, its delay has long passed): that is the first takeback of a
     # new count, so the counter restarts at 0 or 1
     t.rec("SW9.reset", "PASS" if rc == 0 and not f2["blocked"] and f2["takebacks"] <= 1 else "FAIL",
-          f"--reset: rc={rc}; guard status now takebacks {f2['takebacks']} (0, or 1 if it took the WAN back at once), blocked={f2['blocked']!r}")
+          f"--reset: rc={rc}; guard status now takebacks {f2['takebacks']} (0, or 1 if it took the WAN back at once), blocked={f2['blocked']!r}"
+          + (f"; dmzctl said: {out.strip()[-300:]!r}" if rc != 0 else ""))    # run 902: rc=1 with no guard log line; the output says which path failed
     rc, out = d.dmzctl(["ha", "takeback"])
     ok2, secs2 = wait_for(is_holder, 90, 1)
     t.rec("SW9.manual", "PASS" if ok2 else "FAIL", f"dmzctl ha takeback (rc={rc}) brought the WAN back to hosta after {secs2:.0f}s")
