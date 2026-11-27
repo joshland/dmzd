@@ -8,3 +8,4 @@ d /etc/dmz/ha 0700 root root -
 d /etc/dmz/he 0700 root root -
 d /etc/dmz/peer 0700 root root -
 d /etc/dmz/ospf 0700 root root -
+d /etc/dmz/ddns 0700 root root -

@@ -74,7 +74,7 @@ command -v zig >/dev/null 2>&1 || { echo "zig not found: the Kea hook cannot be 
 
 %install
 install -d %{buildroot}%{_bindir} %{buildroot}/etc/dmz %{buildroot}/usr/lib/dmz/ha %{buildroot}/var/lib/dmz
-install -d -m700 %{buildroot}/etc/dmz/ha %{buildroot}/etc/dmz/he %{buildroot}/etc/dmz/peer %{buildroot}/etc/dmz/ospf
+install -d -m700 %{buildroot}/etc/dmz/ha %{buildroot}/etc/dmz/he %{buildroot}/etc/dmz/peer %{buildroot}/etc/dmz/ospf %{buildroot}/etc/dmz/ddns
 for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do
   install -m755 %{_builddir}/dmzd-bin/$b %{buildroot}%{_bindir}/
 done
@@ -127,6 +127,7 @@ chmod 644 $cdir/*
 %dir %attr(0700,root,root) /etc/dmz/he
 %dir %attr(0700,root,root) /etc/dmz/peer
 %dir %attr(0700,root,root) /etc/dmz/ospf
+%dir %attr(0700,root,root) /etc/dmz/ddns
 %dir /usr/lib/dmz
 %dir /usr/lib/dmz/ha
 %dir /var/lib/dmz

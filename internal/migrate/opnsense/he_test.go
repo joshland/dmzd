@@ -267,8 +267,8 @@ func TestConvert_RWEB38_PageHintIsNotTheCLIFlag(t *testing.T) {
 func TestConvert_RMIG20_DynDNSEntriesAreEachUnmapped(t *testing.T) {
 	rep := heReport(heConvert(t, heMACs))
 	for _, want := range []string{
-		"unmapped dynamic dns: aws: host.example.invalid on wan (\"AWS\"): not migrated",
-		"unmapped dynamic dns: route53: host.example.invalid: not migrated",
+		"unmapped dynamic dns: aws: host.example.invalid on wan (\"AWS\"): not migrated automatically; dmzd keeps Route53 names: add `ddns: [{provider: route53, name: host.example.invalid, secret_file: /etc/dmz/ddns/route53.secret}]`",
+		"unmapped dynamic dns: route53: host.example.invalid: not migrated automatically",
 	} {
 		if !strings.Contains(rep, want) {
 			t.Errorf("the report lacks %q:\n%s", want, rep)
@@ -278,6 +278,10 @@ func TestConvert_RMIG20_DynDNSEntriesAreEachUnmapped(t *testing.T) {
 		if strings.Contains(rep, bad) {
 			t.Errorf("the report has %q:\n%s", bad, rep)
 		}
+	}
+	other := heReport(heConvert(t, heMACs, [2]string{"<service>aws</service>", "<service>duckdns</service>"}))
+	if !strings.Contains(other, "unmapped dynamic dns: duckdns: host.example.invalid on wan (\"AWS\"): not migrated; dmzd does not keep this provider's names yet") {
+		t.Errorf("another provider:\n%s", other)
 	}
 	off := heReport(heConvert(t, heMACs, [2]string{"<enabled>1</enabled><service>aws</service>", "<enabled>0</enabled><service>aws</service>"}))
 	if strings.Contains(off, "aws:") {

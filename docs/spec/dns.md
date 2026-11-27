@@ -279,6 +279,53 @@ is rendered (the zones, the fixed names of R-DNS-8, the `ha` flag); Kea's `hooks
 stays the fallback. Schema 1 keeps the stage 1 behaviour (R-DNS-23, no hook). Whether the standby's hook fires for replicated leases is answered in dns-names.md (it does not; the lease-file watch and the
 count check cover it, rig runs 148 and 150).
 
+## 6.16 Dynamic DNS (`ddns`)
+
+Decision: [Q-DNS-11](../decision/Q-DNS-11.md) (one entry form for every provider; Route53 first, then Cloudflare, owner 2026-11-26); the providers and
+their schedule: [ddns-providers.md](../dev/design/ddns-providers.md).
+
+**R-DNS-25** (built; TestCheckDDNS_RDNS25, TestDDNS_RDNS25_UpdateJob) `ddns` (schema 2 only: `ddns: needs schema_version: 2 (Q-DNS-11)`) is a list; each
+entry keeps one DNS name (an A record) at the WAN's IPv4 address. Keys: `provider` (required; built: `route53`; any other is refused as not built, naming
+the design note), `name` (required; a fully qualified host name: letters, digits and hyphens, at least two labels, at most 253 characters, an optional
+trailing dot, no wildcard; one entry per name, compared without case and trailing dot), `zone` (optional; for Route53 the hosted zone id, upper-case
+letters and digits, with or without `/hostedzone/`; absent: looked up from the name, R-DNS-26), `secret_file` (required; a file directly in
+`/etc/dmz/ddns/`, R-SEC-41) and `ttl` (optional; 30 to 86400 seconds, default 300); any other key is refused. With at least one entry the plan adds
+(component `network`) `/etc/systemd/system/dmz-ddns-update.service` (oneshot `ExecStart=/usr/bin/dmzctl ddns update --if-changed`, after
+`network-online.target systemd-networkd.service`, confined as SR-027 with an empty capability bounding set: it only reads the config and the secret and
+writes its state) and `dmz-ddns-update.timer` (`OnBootSec=1min`, `OnUnitActiveSec=5min`, `AccuracySec=10s`), the timer enabled and started on every node,
+an HA pair included (R-DNS-27 makes a node that is not MASTER do nothing). The two paths are always owned without appearing in `plan.json`, so a document
+without `ddns` renders as before and removing `ddns` removes them.
+
+**R-DNS-26** (built; TestSign_RDNS26_AWSExamples, TestParseAWSCreds_RDNS26, TestRoute53_RDNS26_Upsert, TestRoute53_RDNS26_Errors,
+TestRoute53_RDNS26_FindZone) The Route53 client (`internal/ddns`). Credentials: the secret file holds one line `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (what
+`dmzctl secret set` writes), or the AWS credentials file form (`aws_access_key_id = ...`, `aws_secret_access_key = ...`, the first of each; `[profile]`
+lines and comments skipped); anything else is refused without repeating the content. Requests go to `https://route53.amazonaws.com`, signed with AWS
+Signature Version 4 on the standard library (region `us-east-1`, service `route53`; signed headers `content-type` when there is a body, `host`,
+`x-amz-date`), `User-Agent: dmzd`, timeout 20 s, the system trust store, redirects never followed (SR-002), at most 1 MiB read. The update is one
+`POST /2013-04-01/hostedzone/<zone>/rrset` with a `ChangeResourceRecordSetsRequest` that UPSERTs the A record (`<name>.`, the TTL, the address); its
+result is `<Status> <change id>` (for example `PENDING C2682N5HXP0BZ4`). Without `zone` the client asks `GET /2013-04-01/hostedzonesbyname?dnsname=<suffix>&maxitems=10`
+for each suffix of the name with at least two labels, longest first, and takes the first public zone whose name equals the suffix; none: `no public
+Route53 hosted zone of this account holds <name>: set its id as `zone``. An error answer is `Route53 answered HTTP <code> <Code>: <Message>` (the
+messages of an `InvalidChangeBatch` joined), or `Route53 answered HTTP <code>` without a readable document; a network error is `cannot reach Route53:
+<reason>`. The key needs `route53:ChangeResourceRecordSets` on the zone, and `route53:ListHostedZonesByName` when `zone` is absent.
+
+**R-DNS-27** (built; TestUpdate_RDNS27_SetsEveryNameOnceThenOnlyOnChange, TestUpdate_RDNS27_FailureIsRetried, TestUpdate_RDNS27_SecretFileMode,
+TestUpdate_RDNS27_OnlyTheHAMaster) `dmzctl ddns update [--if-changed] [--name NAME]` and `dmzctl ddns status`.
+1. No entry: `no ddns names in gateway.yml: nothing to do`, exit 0.
+2. With HA, when `/run/dmz/ha.state` is not `MASTER` (or is missing): `this node is not the HA master (state <STATE|unknown>); the names are updated by
+   the master only`, exit 0, no request, no state written.
+3. The address is chosen as for the HE update (R-HE-6 step 2): the WAN VIP with `ha.vip.wan`, else the first global IPv4 address of the WAN device, else
+   the static WAN address; none: `the WAN <wan> has no IPv4 address yet` on stderr, exit 1.
+4. For each entry (only `NAME` with `--name`; a name not in the document: exit 1): with `--if-changed`, when the state has this name with the same
+   address and `ok`, print `<name>: unchanged (<ip>)` and send nothing. Else read `secret_file` (no symlink followed; owned by root or the caller; mode
+   0600, else `secret_file <path>: mode <mmmm>; it must be 0600 (nobody else may read it)`; not empty), take the zone from the entry, else from the
+   state (a zone looked up earlier), else look it up (R-DNS-26), and send the UPSERT. Print `<name>: <ip> (<result>)`, or on stderr
+   `<name>: not updated to <ip>: <reason>` (exit 1 at the end; a failed name is sent again by the next `--if-changed` run).
+5. The state is `/var/lib/dmz/ddns.json`, one object per name: `ip`, `when` (unix seconds), `ok`, `result` (sanitised, at most 200 characters),
+   `zone` (only when looked up). No credential appears in output, state or logs.
+`status` prints the WAN address (and the HA state on a pair), then per name its provider and TTL, the A addresses the box's resolver answers, and the
+last update (time, ok or FAILED, address, result) or `never`.
+
 ## Deviations from earlier documents
 
 - SPEC 4.4 (v1) describes Knot Resolver as the client-facing resolver on the LAN address, VIP and 127.0.0.1 with ACLs and a hints zone; as built Knot is loopback-only on port

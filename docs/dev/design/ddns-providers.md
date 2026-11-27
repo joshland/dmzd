@@ -14,8 +14,8 @@ written**, and every client is tested against a stub server.
 
 | Family | Providers (OPNsense service ids) | Client | When |
 |---|---|---|---|
-| AWS Route53 | `aws` (Route53) | the Route53 API, SigV4 signed on the standard library (Q-DNS-11) | **NEXT, first** (the field unit) |
-| Cloudflare | `cloudflare` | the Cloudflare v4 API (token) | NEXT (Q-DNS-11's second driver) |
+| AWS Route53 | `aws` (Route53) | the Route53 API, SigV4 signed on the standard library (Q-DNS-11) | **built** (2.0.9, R-DNS-25 to R-DNS-27; [admin/DDNS.md](../../admin/DDNS.md)) |
+| Cloudflare | `cloudflare` | the Cloudflare v4 API (token) | NEXT, next (owner, 2026-11-26: priority 2) |
 | dyndns2 (`GET /nic/update`, basic auth) | `dyndns2` (DynDNS.com), `dns-o-matic`, `noip`, `dynu`, `ovh` (DynHost), `nsupdatev4`/`nsupdatev6` (nsupdate.info), `spdyn`, `strato`, `loopia`, `easydns`, `he-net` (dns.he.net), `googledomains`, `zoneedit1`, `dnspark`, `dslreports1`, `regfishde`, `servercow`, `sitelutions`, `woima`, `changeip`, `mythicdyn`, `keysystems`, `inwx`, `1984` (`hosting1984`) | one client, `server` per provider (a table of known endpoints); the ones whose endpoint turns out not to be dyndns2 move to the URL family | NEXT |
 | Custom URL | `custom` (GET/POST/PUT with the address in the URL or body) | one client, the URL template | NEXT (with dyndns2) |
 | Token in the URL (provider GET) | `duckdns`, `freedns`, `freemyip`, `namecheap`, `dnsexit2`, `cloudns`, `njalla`, `allinkl`, `dinahosting`, `dondominio`, `yandex` | per provider, a few lines each on the URL client | NEXT-NEXT |

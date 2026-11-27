@@ -809,7 +809,15 @@ func (c *conv) dynDNSRows() {
 		if descr != "" {
 			txt += fmt.Sprintf(" (%q)", descr)
 		}
-		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd's dynamic DNS (Q-DNS-11) is not built yet, so keep updating this name another way after the cutover", txt)
+		if service == "aws" || strings.HasPrefix(service, "route53") { // R-DNS-25: built; the credentials are never copied
+			var es []string
+			for _, n := range strings.Fields(strings.ReplaceAll(hosts, ",", " ")) {
+				es = append(es, "{provider: route53, name: "+n+", secret_file: /etc/dmz/ddns/route53.secret}")
+			}
+			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated automatically; dmzd keeps Route53 names: add `ddns: [%s]` (schema 2) and put the key in it with `dmzctl secret set /etc/dmz/ddns/route53.secret` (ACCESS_KEY_ID:SECRET_ACCESS_KEY; docs/admin/DDNS.md)", txt, strings.Join(es, ", "))
+			return
+		}
+		c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (Route53 only; the others are planned, Q-DNS-11), so keep updating this name another way after the cutover", txt)
 	}
 	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
 		if a.On("enabled") {

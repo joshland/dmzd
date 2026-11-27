@@ -39,7 +39,7 @@ override_dh_auto_build:
 # dmzctl and dmz-mcp go to dmzd-tools (Q-PKG-4); the daemon's programs to dmzd. The two packages must not own the same file.
 override_dh_auto_install:
 	install -d $(D)/usr/bin $(D)/etc/dmz $(D)/usr/lib/dmz/ha $(D)/var/lib/dmz
-	install -d -m700 $(D)/etc/dmz/ha $(D)/etc/dmz/he $(D)/etc/dmz/peer $(D)/etc/dmz/ospf
+	install -d -m700 $(D)/etc/dmz/ha $(D)/etc/dmz/he $(D)/etc/dmz/peer $(D)/etc/dmz/ospf $(D)/etc/dmz/ddns
 	for b in dmzd dmz-client dmz-setup dmz-vpn dmz-ha-guard dmzd-witness; do install -m755 debian/bin/$$b $(D)/usr/bin/; done
 	if [ -z "$$DMZD_NO_HOOK" ]; then install -Dm755 debian/hookout/bin/kea-leaselink $(D)/usr/share/kea/scripts/kea-leaselink; fi
 	install -Dm644 packaging/arch/dmzd.tmpfiles $(D)/usr/lib/tmpfiles.d/dmzd.conf

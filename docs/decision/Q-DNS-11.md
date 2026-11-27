@@ -49,5 +49,6 @@ What it adds: Route53 is built first; every OPNsense service type is scheduled, 
 
 ## Actions
 
-- [ ] Spec (dns.md: the `ddns:` list, validation, the plan component), the Cloudflare and Route53 clients against stub servers (request signing tested against AWS's published SigV4 examples), the HA rule test, the migrator mapping and its `migrate check` rows.
+- [x] Route53 (2.0.9): the `ddns:` list, validation, the plan component, the client against stub servers with SigV4 checked against AWS's examples, the HA rule, `migrate check` rows giving the entry (R-DNS-25 to R-DNS-27, R-MIG-20; docs/admin/DDNS.md).
+- [ ] Cloudflare: its client, tests, `migrate check` row. (Original action: spec (dns.md: the `ddns:` list, validation, the plan component), the Cloudflare and Route53 clients against stub servers (request signing tested against AWS's published SigV4 examples), the HA rule test, the migrator mapping and its `migrate check` rows.)
 - [ ] Route53 first (owner, 2026-11-26), then Cloudflare; dyndns2 and the custom URL in NEXT; the other families in NEXT-NEXT ([ddns-providers.md](../dev/design/ddns-providers.md)).

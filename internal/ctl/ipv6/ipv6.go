@@ -166,33 +166,8 @@ func readSecret(c *cli.Ctx, path string) (string, error) {
 	return secret, nil
 }
 
-type addrInfo struct {
-	Scope string `json:"scope"`
-	Local string `json:"local"`
-}
-
 // wanIPv4 is the first global IPv4 address on the WAN device, or "".
-func wanIPv4(c *cli.Ctx, wan string) string {
-	r := c.ExecRaw(0, apply.Cmd{Argv: []string{"ip", "-j", "-4", "addr", "show", "dev", wan}})
-	var links []struct {
-		AddrInfo []addrInfo `json:"addr_info"`
-	}
-	out := strings.TrimSpace(r.Stdout)
-	if out == "" {
-		out = "[]"
-	}
-	if json.Unmarshal([]byte(out), &links) != nil {
-		return ""
-	}
-	for _, l := range links {
-		for _, a := range l.AddrInfo {
-			if a.Scope == "global" {
-				return a.Local
-			}
-		}
-	}
-	return ""
-}
+func wanIPv4(c *cli.Ctx, wan string) string { return ctlnet.WANIPv4(c, wan) }
 
 // linkInfo is `ip -d -j link show dev <dev>`: the first link, or nil when the device does not exist.
 type linkInfo struct {
