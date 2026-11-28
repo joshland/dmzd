@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // Cmd is a command to run. Exactly one of Argv and Shell is set; Shell runs under `sh -c`.
@@ -54,6 +55,10 @@ type Runner interface {
 // OSRunner runs commands with os/exec.
 type OSRunner struct{}
 
+// PipeWait is how long a command's output is still read after the command exits. A command that starts a daemon (dhcpcd -b) may leave it holding the
+// output pipes; without the bound the apply waits for the daemon to exit (rig run 956: SW13, the R-SW-46 handler, an apply that never returned).
+var PipeWait = 3 * time.Second
+
 func (OSRunner) Run(ctx context.Context, c Cmd) Result {
 	var cmd *exec.Cmd
 	if c.Shell != "" {
@@ -66,11 +71,13 @@ func (OSRunner) Run(ctx context.Context, c Cmd) Result {
 	if c.Stdin != "" {
 		cmd.Stdin = strings.NewReader(c.Stdin)
 	}
+	cmd.WaitDelay = PipeWait
 	err := cmd.Run()
 	res := Result{Stdout: out.String(), Stderr: errb.String()}
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
+	case errors.Is(err, exec.ErrWaitDelay): // the command exited 0; something it started still held the output pipes
 	case errors.As(err, &ee):
 		res.Code = ee.ExitCode()
 	default:
