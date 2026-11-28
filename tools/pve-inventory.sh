@@ -68,6 +68,15 @@ cat_glob host/version.txt /etc/os-release /proc/cmdline
 run host/uptime.txt uptime
 run host/cluster.txt pvecm status
 run host/storage.txt pvesm status
+# storage detail for boot stalls (PROXMOX-TUNING.md, "Boot stalls"): what backs the VM disks, its sync behaviour, and the host's IO and CPU pressure
+cat_glob host/storage.txt /etc/pve/storage.cfg
+run host/storage-zfs.txt zpool status
+run host/storage-zfs.txt zpool list -v
+run host/storage-zfs.txt zfs get -t filesystem,volume sync,compression,volblocksize,recordsize,primarycache
+run host/storage-lvm.txt lvs -a -o lv_name,vg_name,lv_size,data_percent,metadata_percent,pool_lv,lv_attr
+run host/storage-lvm.txt pvs
+run host/storage-disks.txt lsblk -o NAME,SIZE,ROTA,TYPE,MODEL,TRAN,SCHED,MOUNTPOINT
+cat_glob host/pressure.txt /proc/pressure/cpu /proc/pressure/io /proc/pressure/memory
 
 # ---- CPU, power, memory ----
 run cpu/lscpu.txt lscpu
@@ -159,6 +168,7 @@ sample() {
     date -u +%s.%N >"$s/time"
     cat /proc/stat >"$s/stat"; cat /proc/interrupts >"$s/interrupts"; cat /proc/softirqs >"$s/softirqs"; cat /proc/net/softnet_stat >"$s/softnet"
     cat /proc/net/dev >"$s/netdev"
+    cat /proc/diskstats >"$s/diskstats"; cat /proc/pressure/cpu /proc/pressure/io >"$s/pressure" 2>/dev/null
     local id pid t
     for id in "${VMS[@]}"; do
         pid=$(cat "/var/run/qemu-server/$id.pid" 2>/dev/null) || continue

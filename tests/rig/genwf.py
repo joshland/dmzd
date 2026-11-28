@@ -121,6 +121,12 @@ REBOOT_STEP = """      - name: Reboot, if the step before asked for it
 
 
 BOOT_REBOOT_STEP = REBOOT_STEP.replace("c3-go", "boot-go").replace("rig-c3-reboot", "rig-boot-reboot")     # phase Z: its own go file and unit name, so phase E's are never touched
+# Phase Z measures a normal boot, not the first one after a package change: the post-update units (ConditionNeedsUpdate) run before the reboot, not in it
+# (run 974: ldconfig.service took 8 s of sa-b's boot before networkd).
+BOOT_REBOOT_STEP = BOOT_REBOOT_STEP.replace(
+    '          echo "rebooting in 5 s"\n',
+    '          systemctl start ldconfig.service systemd-update-done.service || echo "post-update units: rc=$? (the boot may run them)"\n'
+    '          echo "rebooting in 5 s"\n')
 
 
 def boot_chain(stories):

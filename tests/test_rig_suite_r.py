@@ -259,6 +259,12 @@ class Wiring(unittest.TestCase):
         self.assertIn(("Z", "hostb"), genwf.BOOT_REBOOTS)
         self.assertNotIn("R", {p for p, _ in genwf.BOOT_REBOOTS})
 
+    def test_phase_z_reboot_runs_the_post_update_units_first(self):
+        """Run 974: ldconfig after a package change took 8 s of the boot; Z measures a normal boot."""
+        step = genwf.BOOT_REBOOT_STEP
+        self.assertLess(step.index("systemctl start ldconfig.service systemd-update-done.service"), step.index("systemctl reboot"))
+        self.assertNotIn("ldconfig", genwf.REBOOT_STEP)                 # phase E's reboot is unchanged
+
     def test_workflow_chain(self):
         wf = genwf.build()
         for job in ("z-hostb", "z1-verify", "z2-quiesce", "z2-client", "z2-arm", "z2-verify", "z2-revive", "z-clean-hosta", "r-hosta"):

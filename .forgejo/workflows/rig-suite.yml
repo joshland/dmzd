@@ -4329,6 +4329,7 @@ jobs:
           set -eu
           [ -f /var/lib/dmz-rig/boot-go ] || exit 0
           rm -f /var/lib/dmz-rig/boot-go
+          systemctl start ldconfig.service systemd-update-done.service || echo "post-update units: rc=$? (the boot may run them)"
           echo "rebooting in 5 s"
           systemd-run --on-active=5s --unit=rig-boot-reboot systemctl reboot
           sleep 120
@@ -4561,6 +4562,7 @@ jobs:
           set -eu
           [ -f /var/lib/dmz-rig/boot-go ] || exit 0
           rm -f /var/lib/dmz-rig/boot-go
+          systemctl start ldconfig.service systemd-update-done.service || echo "post-update units: rc=$? (the boot may run them)"
           echo "rebooting in 5 s"
           systemd-run --on-active=5s --unit=rig-boot-reboot systemctl reboot
           sleep 120

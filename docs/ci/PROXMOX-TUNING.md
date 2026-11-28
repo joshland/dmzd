@@ -102,6 +102,52 @@ Write `docs/install/PROXMOX.md` and `docs/install/NODE-SHAPE.md`, add their rows
 [PERFORMANCE_TEST.md](PERFORMANCE_TEST.md). If the winning guest settings are ones dmzd should apply itself (irqbalance, affinity, RPS), raise the decision
 record then, with the runs as its evidence.
 
+## Boot stalls (owner, 2026-11-28)
+
+**What was seen.** Phase Z on rig SA, run 974 (2.0.26): sa-b took 33.4 s from userspace start to systemd-networkd's start, then 1.3 s to network-online.
+From sa-b's journal (Loki, 19:14:10 to 19:14:36):
+
+| Window | Cost | What |
+|---|---|---|
+| 19:14:10 to :13 | 3 s | `systemd-nsresourced` starting (a guest matter, not the host's) |
+| 19:14:15 to :25 | **10 s** | **the whole guest stalls.** journald: "Time spent on flushing ... is 5.388418s for 1301 entries"; every unit that was starting finishes at 19:14:25 together; the kernel logs `clocksource: Watchdog remote CPU 1 read timed out` |
+| 19:14:25 to :33 | 8 s | `ldconfig.service`, the first boot after a package change (the rig installs dmzd before every phase; the harness will run it after the install) |
+
+A 5 s fsync of 1301 journal entries and a vCPU that the watchdog could not reach both point at the host, not the guest. The watchdog message means a
+vCPU was not running at all for a while. The likely causes are storage latency on the VM disk's backing store, or a host CPU busy enough that the vCPU
+was not scheduled. sa-a rebooted two minutes later and the rig 1 runs were on other hosts' VMs at the time. This is an inference from the guest's
+side; the host has not been looked at yet.
+
+**What to check on the host of sa-a and sa-b, in this order.**
+
+1. **Inventory first** (stage A, `tools/pve-inventory.sh`, which now also collects the storage configuration, ZFS and LVM detail, the disks, and the
+   host's CPU and IO pressure). Run it once at rest, and once with `--sample 240` started just before a rig SA phase Z run, so the sample covers a
+   reboot of both nodes. Copy the tarballs to `samples/pve/`.
+2. **The VM disk line** (`qm config <vmid> | grep -E '^(scsi|virtio|sata)[0-9]|scsihw'`). For a node whose boot should not stall:
+   - `scsihw: virtio-scsi-single` with `iothread=1` on the disk, so the disk's IO has its own thread instead of sharing QEMU's main loop.
+   - `aio=io_uring` (or `native` with `cache=none`), not `threads`.
+   - `cache=none`, the Proxmox default, which is safe. `writeback` hides latency but loses writes on a host crash; acceptable on a test rig, not in
+     the field guide.
+   - `discard=on` only if the backing store handles discards quickly. The guests mount btrfs with async discard; on a thin LVM pool or ZFS
+     without a fast pool, a discard burst at boot can stall writes. Try `discard=off` for one run if the backing store is thin LVM or ZFS.
+3. **The backing store** (`pvesm status`, `/etc/pve/storage.cfg`):
+   - **ZFS:** every fsync goes through the ZIL. Without a SLOG on a fast device, a pool of spinning disks or consumer SSDs can take seconds per
+     fsync under load. Check `zpool status` (one slow or failing disk drags the pool), `zpool iostat -l 1` during a reboot (the sync write wait
+     columns), and `zfs get sync` on the VM's zvol (leave it `standard`; `disabled` is a test-rig-only shortcut).
+   - **Thin LVM:** `lvs` data and metadata percentage. A pool near full, or its metadata near full, stalls writes.
+   - **Any:** `lsblk` ROTA=1 under the VM disks means spinning disks; VM boots on spinning disks shared with other busy VMs will stall.
+4. **The host's pressure during the reboot**: `/proc/pressure/io` and `/proc/pressure/cpu` (`some avg10` above a few percent during the stall
+   window says the host was the bottleneck), `iostat -x 1` for the disk's `await`, and what else ran then (backups, `pvesr` replication, scrubs, other
+   rig VMs rebooting).
+5. **CPU contention**: the vCPU count of all running VMs against the host's cores, KSM (`/sys/kernel/mm/ksm/run`), ballooning on the rig VMs
+   (turn it off for dmzd nodes), and stage C4 (affinity) if the host is overcommitted.
+
+**What to send back**: the two tarballs, and the disk line and storage type of sa-a and sa-b. The assistant writes the findings here and adds a row
+to *hosts.md*; a setting that fixes it becomes a line of `docs/install/PROXMOX.md` citing the run.
+
+**In the guest** (no host change needed): the harness will run `ldconfig` after installing dmzd so phase Z measures a normal boot; the boot-health
+check of Q-ALERT-2 would report a stall like this on any dmzd node, including field units.
+
 ## Who does what
 
 | Step | Owner | Assistant |
