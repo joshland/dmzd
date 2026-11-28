@@ -158,3 +158,67 @@ func TestUnusedNICs_RNET13_ANICDmzdUsedBeforeIsReleasedInOneApply(t *testing.T) 
 		t.Error("the second apply flushed a NIC again")
 	}
 }
+
+// R-NET-13 (rig run 959): which addresses of an unnamed NIC networkd removes by itself.
+func TestNetworkdReleases_RNET13_OnlyLeftoversOnManagedLinks(t *testing.T) {
+	st := func(state, file, src string) string {
+		return `{"Name":"ens20","AdministrativeState":"` + state + `","NetworkFile":"` + file + `","Addresses":[` +
+			`{"AddressString":"10.254.0.1","ConfigSource":"` + src + `"},{"AddressString":"fe80::1","ConfigSource":"foreign"}]}`
+	}
+	cases := []struct {
+		name, json string
+		want       bool
+	}{
+		{"catch-all manages it, the address is foreign (run 959)", st("configured", "/etc/systemd/network/20-ethernet.network", "foreign"), true},
+		{"still configuring under the catch-all", st("configuring", "/etc/systemd/network/20-ethernet.network", "foreign"), true},
+		{"the admin's file set it (static)", st("configured", "/etc/systemd/network/30-mgmt.network", "static"), false},
+		{"the catch-all's DHCP lease (perhaps the session)", st("configured", "/etc/systemd/network/20-ethernet.network", "DHCPv4"), false},
+		{"a dmzd file set it", st("configured", "/etc/systemd/network/10-dmz-ha.network", "static"), true},
+		{"dmzd's unused file: unmanaged, someone added it by hand", st("unmanaged", UnusedNICPrefix+"ens20.network", "foreign"), false},
+		{"networkd does not manage the link", st("unmanaged", "", "foreign"), false},
+		{"not JSON", "networkd is not running", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := NetworkdReleases(c.json, []string{"10.254.0.1"}); got != c.want {
+				t.Errorf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// R-NET-13 (rig run 959): no dmzd file names the NIC any more (the rig's rollback removed it), but its address is foreign to networkd on a link networkd
+// manages: the NIC is unused in the first apply, not reported, its address is flushed after the reload, and the next apply changes nothing.
+func TestUnusedNICs_RNET13_AForeignLeftoverIsReleasedInOneApply(t *testing.T) {
+	const withOld = `[{"ifname":"wan0","link_type":"ether","address":"aa:bb:cc:dd:ee:01","addr_info":[]},
+ {"ifname":"ens20","link_type":"ether","address":"aa:bb:cc:dd:ee:20","addr_info":[{"local":"10.254.0.1","scope":"global"}]}]`
+	const flushed = `[{"ifname":"wan0","link_type":"ether","address":"aa:bb:cc:dd:ee:01","addr_info":[]},
+ {"ifname":"ens20","link_type":"ether","address":"aa:bb:cc:dd:ee:20","addr_info":[]}]`
+	const status = `{"Name":"ens20","AdministrativeState":"configured","NetworkFile":"/etc/systemd/network/20-ethernet.network",` +
+		`"Addresses":[{"AddressString":"10.254.0.1","ConfigSource":"foreign"}]}`
+	x := Extras{Links: []Link{{Name: "wan0", Mac: "aa:bb:cc:dd:ee:01"}}}
+	link := `[{"ifname":"wan0","address":"aa:bb:cc:dd:ee:01"}]`
+
+	e, fsys, run := newEnv(t, stub(), x, nil)
+	run.On(`^ip -j -d addr show$`, Result{Stdout: withOld})
+	run.On(`^ip -j link show$`, Result{Stdout: link})
+	run.On(`^networkctl status ens20 --json=short$`, Result{Stdout: status})
+	r := apply(t, e)
+	if _, err := fsys.ReadFile(UnusedNICPrefix + "ens20.network"); err != nil {
+		t.Fatalf("ens20 got no unused-NIC file: %v", err)
+	}
+	if len(r.NonFatal) != 0 {
+		t.Errorf("a leftover networkd removes itself was reported outside dmzd's control: %v", r.NonFatal)
+	}
+	fl, rl := run.Index("ip addr flush dev ens20 scope global"), run.Index("networkctl reload")
+	if fl < 0 || rl < 0 || fl < rl {
+		t.Errorf("ens20's leftover is not flushed after the networkd reload (flush %d, reload %d)", fl, rl)
+	}
+
+	e2, _, run2 := newEnvOn(t, fsys, stub(), x, nil)
+	run2.On(`^ip -j -d addr show$`, Result{Stdout: flushed})
+	run2.On(`^ip -j link show$`, Result{Stdout: link})
+	for _, f := range apply(t, e2).Files {
+		t.Errorf("the second apply is not idempotent: %s %s", f.Action, f.Path)
+	}
+}

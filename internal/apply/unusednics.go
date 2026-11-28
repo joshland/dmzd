@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 
@@ -134,6 +135,21 @@ func (e *Engine) unusedNICs(ctx context.Context) bool {
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	kept := names[:0]
+	for _, n := range names { // networkd's view: a leftover it removes itself at the next reconfigure is not outside dmzd's control
+		if st := e.run(ctx, "networkctl", "status", n, "--json=short"); st.OK() && NetworkdReleases(st.Stdout, outside[n]) {
+			e.say("unused NICs: %s holds %s that networkd did not set (left by an earlier configuration) on a link it manages: the NIC is unused",
+				n, strings.Join(outside[n], ", "))
+			unused = append(unused, n)
+			released = append(released, n)
+			delete(outside, n)
+			continue
+		}
+		kept = append(kept, n)
+	}
+	names = kept
+	sort.Strings(unused)
+	sort.Strings(released)
 	for _, n := range names {
 		e.say("%s", OutsideNICError(n, outside[n]))
 		e.report.NonFatal = append(e.report.NonFatal, OutsideNICError(n, outside[n]))
@@ -205,4 +221,42 @@ func (e *Engine) flushReleased(ctx context.Context) {
 		e.say("unused NICs: %s is no longer in the configuration: its address from the previous configuration is removed", n)
 	}
 	e.released = nil
+}
+
+// networkdLink is the part of `networkctl status <nic> --json=short` that NetworkdReleases reads.
+type networkdLink struct {
+	AdministrativeState string `json:"AdministrativeState"`
+	NetworkFile         string `json:"NetworkFile"`
+	Addresses           []struct {
+		AddressString string `json:"AddressString"`
+		ConfigSource  string `json:"ConfigSource"`
+	} `json:"Addresses"`
+}
+
+// NetworkdReleases reports whether the global addresses of an unnamed NIC are leftovers that networkd removes by itself (R-NET-13; rig run 959: hosta's
+// ens20 kept 10.254.0.1 after the rig's rollback removed dmzd's file for it, networkd dropped it when the apply reloaded, and the second apply changed):
+// the link is managed by networkd and every one of the addresses is foreign to it (ConfigSource "foreign"), or the link's .network file is one of dmzd's
+// own. An address networkd set from another file (static or DHCP: the admin's, perhaps the session's), or any address on a link networkd does not manage,
+// stays outside dmzd's control.
+func NetworkdReleases(statusJSON string, addrs []string) bool {
+	var l networkdLink
+	if err := json.Unmarshal([]byte(statusJSON), &l); err != nil || len(addrs) == 0 {
+		return false
+	}
+	if l.AdministrativeState == "" || l.AdministrativeState == "unmanaged" || l.AdministrativeState == "linger" {
+		return false
+	}
+	if strings.Contains(path.Base(l.NetworkFile), "-dmz-") && !strings.HasPrefix(l.NetworkFile, UnusedNICPrefix) {
+		return true
+	}
+	src := map[string]string{}
+	for _, a := range l.Addresses {
+		src[a.AddressString] = a.ConfigSource
+	}
+	for _, a := range addrs {
+		if src[a] != "foreign" {
+			return false
+		}
+	}
+	return true
 }
