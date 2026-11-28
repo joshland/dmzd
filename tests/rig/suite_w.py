@@ -1397,6 +1397,40 @@ def d_final(ctx):
     ctx.t.rec("final.state", "PASS" if svc(GUARD) and svc("keepalived") else "FAIL", f"{ctx.node}: {GUARD} and keepalived active, state {f['state']}")
 
 
+# ================================================================== SW13: a changed DHCP pin acts at once on the holder (R-SW-46, Q-HA-35)
+PIN_EXTRA = "192.0.2.254"   # a second pinned server that does not exist: the list changes, the ISP's server stays allowed
+
+
+def sw13_round(ctx, label, servers):
+    """Apply the base configuration with wan.dhcp_servers = servers. The holder restarts dhcpcd (a new pid) and has its lease from the ISP again without a
+    pivot; the standby has no dhcpcd and no wan0 before and after."""
+    import copy
+    t, d = ctx.t, ctx.dut
+    cfg = copy.deepcopy(ctx.data["base"])
+    cfg["wan"]["dhcp_servers"] = servers
+    holder, pids0, t0 = is_holder(), set(dhcpcd_pids()), time.time()
+    rc, out = d.apply(cfg, label)
+    if rc:
+        t.rec(f"{label}.restart", "FAIL", f"the apply failed on {ctx.node}")
+        return
+    if holder:
+        ok, secs = wait_for(lambda: is_holder() and set(dhcpcd_pids()) and not (set(dhcpcd_pids()) & pids0), 60, 1)
+        env = L.sh("stat -c %Y /var/lib/dmz/wan-lease.env; sed -n 's/^LEASE_SERVER=//p' /var/lib/dmz/wan-lease.env")[1].split()
+        fresh = len(env) == 2 and float(env[0]) >= t0 - 1 and env[1] == GW
+        lines = pivots_since(t0)
+        t.rec(f"{label}.restart", "PASS" if ok and fresh and not lines else "FAIL",
+              f"{ctx.node} holds {WAN}: dhcpcd {sorted(pids0)} -> {dhcpcd_pids()} (restarted: {ok}, {secs:.0f} s), lease from {env[1:] or '?'} "
+              f"written after the apply: {fresh}, pivots since the apply: {len(lines)}; handler in the apply output: {'restart dhcpcd-wan' in out}")
+    else:
+        t.rec(f"{label}.standby", "PASS" if not wan_exists() and not dhcpcd_pids() and not pivots_since(t0) else "FAIL",
+              f"{ctx.node} does not hold {WAN}: no wan0 ({not wan_exists()}), no dhcpcd ({dhcpcd_pids()}), pivots since the apply: {len(pivots_since(t0))}")
+
+
+def d_sw13(ctx):
+    sw13_round(ctx, "SW13.add", [GW, PIN_EXTRA])
+    sw13_round(ctx, "SW13.restore", [GW])
+
+
 def w_final(ctx):
     rec_arp_who(ctx, "final")
     print("--- fake ISP at the end:\n" + json.dumps(fx_status())[:6000], flush=True)
@@ -1461,5 +1495,7 @@ def blocks():
         B("sw12-ready", {"hosta": ready_wait("hosta")}, 300),
         B("sw12-back", {"dut": back_round("SW12.back"), "cli1": back_round("SW12.back"), "cliw": back_round("SW12.back")}, 300),
         B("sw12-check", {"cliw": w_sw12_check}, 120),
+        # SW13 (R-SW-46, Q-HA-35): the pinned DHCP servers change on both nodes; only the holder restarts dhcpcd, and nothing pivots
+        B("sw13", {"dut": d_sw13}, 1500),
         B("final", {"dut": d_final, "cliw": w_final}, 120),
     ]

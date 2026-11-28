@@ -482,6 +482,17 @@ class PhaseW(unittest.TestCase):
         for n in suite_w.PARTNERS:
             self.assertIn(n, suite.PHASE_NODES["W"])
 
+    def test_sw13_changes_the_pin_on_both_nodes_before_the_end(self):
+        """R-SW-46, Q-HA-35: SW13 runs on both DUTs, after every failover scenario and before the final snapshot; its second round puts the pin back."""
+        names = [b.name for b in suite_w.blocks()]
+        self.assertEqual(names[-2:], ["sw13", "final"])
+        self.assertEqual(set(suite_w.blocks()[-2].funcs), {"dut"})
+        calls = []
+        with mock.patch.object(suite_w, "sw13_round", lambda ctx, label, servers: calls.append((label, servers))):
+            suite_w.d_sw13(None)
+        self.assertEqual(calls, [("SW13.add", [suite_w.GW, suite_w.PIN_EXTRA]), ("SW13.restore", [suite_w.GW])])
+        self.assertEqual(suite_w.GW, rigcfg.ISP_GW)
+
     def test_the_smoke_selection_names_real_blocks(self):
         names = {b.name for b in suite_w.blocks()}
         self.assertLessEqual({"sw0", "fixture", "apply", "sw1", "clients", "sw2", "sw3"}, names)

@@ -58,4 +58,4 @@ A: when an apply changes `dhcpcd-wan.conf` (in practice, `wan.dhcp_servers`), th
 
 - [x] shared-wan.md: the file table's handler and R-SW-46 (2.0.21), with the warning before the apply; tests named there.
 - [x] The notify in `internal/render/sharedwan.go`, golden plan.json rows in GOLDEN-CHANGES.md.
-- [ ] Rig W: change `wan.dhcp_servers` on the active node, then a lease from the new server without a pivot.
+- [ ] Rig W SW13 (written in `tests/rig/suite_w.py`, not run yet): the pin changes on both nodes; the holder restarts dhcpcd and has its lease again without a pivot.

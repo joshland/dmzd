@@ -263,8 +263,8 @@ the wait is capped at 10 s so a dead HA link at boot does not hold Kea, keepaliv
 single box count their WAN (`routable`) and get no drop-in.
 
 **R-SW-46** (built; TestSharedWan_RSW46_DhcpcdConfNotifiesItsRestart, TestDhcpcdWan_RSW46_RestartOnlyWhereTheSharedWanIs, TestDhcpcdWan_RSW46_RollbackRestartsWithoutAnInput,
-TestDhcpcdWan_RSW46_PlanWarnsBeforeTheApply, TestApply_RSW46_WarnsAndAsksBeforeTheWanInterruption; goldens `gateway-ha-shared-wan*` `plan.json`; Q-HA-35, rig run 900; rig W:
-change `wan.dhcp_servers` on the active node and get a lease from the new server without a pivot, open) **A changed pin acts at once on the node that holds the shared WAN, and
+TestDhcpcdWan_RSW46_PlanWarnsBeforeTheApply, TestApply_RSW46_WarnsAndAsksBeforeTheWanInterruption; goldens `gateway-ha-shared-wan*` `plan.json`; Q-HA-35, rig run 900; rig W
+SW13 (written, not run): the pin changes on both nodes, the holder restarts dhcpcd and has its lease again without a pivot, the standby runs nothing) **A changed pin acts at once on the node that holds the shared WAN, and
 the admin is warned first.** `/etc/dmz/dhcpcd-wan.conf` (its `whitelist` lines are `wan.dhcp_servers`) notifies `restart dhcpcd-wan`. The handler acts only where the shared WAN
 device exists (the pivot creates it on the active node and deletes it on the standby): `dhcpcd -f /etc/dmz/dhcpcd-wan.conf -x <wan>` (no release, as a standby pivot), then
 `dhcpcd -f /etc/dmz/dhcpcd-wan.conf -b <wan>` (INIT-REBOOT with the saved lease); a failed start fails the apply. The standby runs nothing and reads the file at its next pivot. The
