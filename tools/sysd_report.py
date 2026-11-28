@@ -83,15 +83,16 @@ def failures(rows):
 
 
 def totals(rows):
-    return [(r["node"], r.get("phase", "?"), r.get("run", "?"), r["boot_id"][:8], r.get("kernel"), r.get("userspace"), r.get("total"), r.get("online"), r.get("shutdown"))
+    return [(r["node"], r.get("phase", "?"), r.get("run", "?"), r["boot_id"][:8], r.get("kernel"), r.get("userspace"), r.get("total"), r.get("online"),
+             r.get("pre_networkd", "-"), r.get("online_net", "-"), r.get("shutdown"))
             for r in rows if r["kind"] == "summary"]
 
 
 def markdown(rows, stack=False, top=40):
     out = ["# Startup and shutdown of the rig nodes", ""]
     t = totals(rows)
-    out += ["## Totals per boot (seconds; -1 = not seen)", "", "| node | phase | run | boot | kernel | userspace | startup | network-online | shutdown before |",
-            "|---|---|---|---|---|---|---|---|---|"] + [f"| {' | '.join(str(x) for x in r)} |" for r in t] + [""]
+    out += ["## Totals per boot (seconds; -1 = not seen)", "", "| node | phase | run | boot | kernel | userspace | startup | network-online | before networkd | online after networkd | shutdown before |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"] + [f"| {' | '.join(str(x) for x in r)} |" for r in t] + [""]
     f = failures(rows)
     out += ["## Failed findings", ""] + ([f"- {n} ({ph}, run {run}, boot {b}): **{i}**: {txt}" for n, ph, run, b, i, txt in f] or ["none"]) + [""]
     u = units_table(rows, stack)[:top]

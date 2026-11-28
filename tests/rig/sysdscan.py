@@ -12,14 +12,18 @@ CURRENT boot (startup) and of the boot BEFORE it (its shutdown), keepalived's an
 What it checks (a FAIL each):
     start.failed     a unit of the dmzd stack failed during startup
     start.timeout    any unit's start, start-pre or job timed out (a critical operation timed out)
-    online           network-online.target was reached more than ONLINE_LIMIT s after userspace began (derived: R-SW-45's 10 s cap plus 5 s slack)
+    online           network-online.target was reached more than ONLINE_LIMIT s after systemd-networkd began to start (derived: R-SW-45's 10 s cap plus 5 s
+                     slack). Owner, 2026-11-28: "we should consider from networkd start ,but we shuold separately track the rest of the pre-networkd sleep
+                     problems." Run 967: both rig-sa nodes were online within a second of networkd's start, after 11 to 20 s of mounts and journal flush.
+                     A boot without a networkd start record falls back to "after userspace began".
     stop.timeout     a unit of the dmzd stack was killed or timed out while stopping (the previous boot's shutdown)
     stop.failed      a unit of the dmzd stack failed while stopping
     stop.order       keepalived, bird or conntrackd was still running when systemd-networkd began to stop: its last words (VRRP priority 0, the BGP
                      notification, the conntrack sync) could not leave, so the peers wait out their timers instead of reacting at once
     vrrp.priority0   the node was VRRP MASTER at shutdown and keepalived did not send priority 0 (the peer would wait for the master-down timer)
     corrupt          the current boot shows a sign of an unclean shutdown (journald files, filesystem recovery, Kea's lease file)
-Everything else is a number, recorded as information: the totals, network-online, the shutdown length, and every unit's start and stop time.
+Everything else is a number, recorded as information: the totals, network-online, the time before networkd (pre_networkd) with the slowest units that
+finished before it, the shutdown length, and every unit's start and stop time.
 
 Where it goes: one `rig-sysd` journal line per unit and kind (`kind=start|stop`), one per finding (`kind=finding`) and one summary (`kind=summary`), key=value
 like rig-timing (tests/rig/timingfmt.py), so the node's Loki shipping keeps them (tools/sysd_report.py aggregates them across boots); the totals also go out
@@ -46,6 +50,7 @@ FINISHED = "b07a249cd024414a82dd00cd181378ff"
 
 BOOT_TAIL = 60.0         # s after "Startup finished" that still count as the startup (the dmzd stack settles: guard, keepalived, Kea)
 ONLINE_LIMIT = 15.0      # derived: R-SW-45 caps wait-online at 10 s, plus 5 s slack; R-NET-13 (Q-NET-7) keeps every topology inside it
+NETWORKD = "systemd-networkd.service"
 STACK = re.compile(r"^(dmz|dmzd|keepalived|conntrackd|kea-|dnsdist|kresd|knot-resolver|chronyd|bird|nftables|systemd-networkd)")
 TIMEOUT_START = re.compile(r"(start|start-pre|start-post) operation timed out|Job .* timed out")
 TIMEOUT_STOP = re.compile(r"State '(stop-sigterm|stop-final-sigterm|stop-sigkill|final-sigterm|final-sigkill|stop-post)' timed out|"
@@ -107,7 +112,8 @@ def spans(es, begin, end):
 def startup(es, kernel_s=None):
     """The current boot's startup: {"units": spans, "kernel": s, "userspace": s, "total": s, "online": s since userspace began, "failed": [unit],
     "timeouts": [message]}."""
-    r = {"units": spans(es, STARTING, STARTED), "failed": [], "timeouts": [], "kernel": kernel_s, "userspace": None, "total": None, "online": None}
+    r = {"units": spans(es, STARTING, STARTED), "failed": [], "timeouts": [], "kernel": kernel_s, "userspace": None, "total": None, "online": None,
+         "online_net": None, "pre_networkd": None, "pre_slow": []}
     for e in es:
         msg = e.get("MESSAGE") or ""
         if e.get("MESSAGE_ID") == FINISHED:
@@ -126,6 +132,12 @@ def startup(es, kernel_s=None):
     on = r["units"].get("network-online.target")
     if on and on[1] is not None:
         r["online"] = on[1] - (r["kernel"] or 0.0)
+    nd = r["units"].get(NETWORKD)
+    if nd:
+        r["pre_networkd"] = nd[0] - (r["kernel"] or 0.0)
+        if on and on[1] is not None:
+            r["online_net"] = on[1] - nd[0]
+        r["pre_slow"] = sorted(((b - a, u) for u, (a, b, _) in r["units"].items() if b is not None and b <= nd[0] and b > a), reverse=True)[:5]
     return r
 
 
@@ -198,8 +210,12 @@ def findings(up, down, ka_text, corrupt_lines):
     bad = sorted(u for u in set(up["failed"]) if STACK.match(u))
     out.append(("start.failed", not bad, f"units of the dmzd stack that failed during startup: {bad or 'none'}"))
     out.append(("start.timeout", not up["timeouts"], f"start timeouts: {up['timeouts'][:5] or 'none'}"))
-    if up["online"] is not None:
-        out.append(("online", up["online"] <= ONLINE_LIMIT, f"network-online.target {up['online']:.1f} s after userspace began (limit {ONLINE_LIMIT:.0f} s, derived: R-SW-45 10 s cap + 5 s slack)"))
+    if up.get("online_net") is not None:
+        out.append(("online", up["online_net"] <= ONLINE_LIMIT,
+                    f"network-online.target {up['online_net']:.1f} s after systemd-networkd began to start (limit {ONLINE_LIMIT:.0f} s, derived: R-SW-45 10 s "
+                    f"cap + 5 s slack); not judged: {up['online']:.1f} s after userspace began, {up['pre_networkd']:.1f} s of it before networkd"))
+    elif up["online"] is not None:
+        out.append(("online", up["online"] <= ONLINE_LIMIT, f"network-online.target {up['online']:.1f} s after userspace began (no networkd start record; limit {ONLINE_LIMIT:.0f} s, derived: R-SW-45 10 s cap + 5 s slack)"))
     out.append(("corrupt", not corrupt_lines, f"signs of an unclean shutdown in this boot: {corrupt_lines[:3] or 'none'}"))
     if down is None:
         return out
@@ -237,7 +253,9 @@ def lines(phase, node, up, down, found, run=None, sha=None, boot=None):
     for fid, ok, text in found:
         line(kind="finding", id=fid, result="pass" if ok else "fail", text=text[:300])
     line(kind="summary", kernel=f"{up['kernel'] or -1:.2f}", userspace=f"{up['userspace'] or -1:.2f}", total=f"{up['total'] or -1:.2f}",
-         online=f"{up['online'] if up['online'] is not None else -1:.2f}", shutdown=f"{(down or {}).get('total') or -1:.2f}")
+         online=f"{up['online'] if up['online'] is not None else -1:.2f}", shutdown=f"{(down or {}).get('total') or -1:.2f}",
+         online_net=f"{up['online_net'] if up.get('online_net') is not None else -1:.2f}",
+         pre_networkd=f"{up['pre_networkd'] if up.get('pre_networkd') is not None else -1:.2f}")
     return out
 
 
@@ -279,6 +297,7 @@ def run(t, phase, node, emit_lines=True):
     for fid, ok, text in found:
         t.rec(f"sysd.{fid}", "PASS" if ok else "FAIL", f"{node}: {text}")
     for tid, val in (("sysd.startup_total", up["total"]), ("sysd.userspace", up["userspace"]), ("sysd.network_online", up["online"]),
+                     ("sysd.online_after_networkd", up.get("online_net")), ("sysd.pre_networkd", up.get("pre_networkd")),
                      ("sysd.shutdown_total", (down or {}).get("total"))):
         if val is not None:
             print(timingfmt.console_line(phase, tid, node, val), flush=True)
@@ -286,6 +305,7 @@ def run(t, phase, node, emit_lines=True):
                 timingfmt.emit(phase, tid, node, val, milestone=tid.split(".")[-1])
     slow = sorted(((b - a, u) for u, (a, b, _) in stack(up["units"]).items() if b is not None), reverse=True)[:5]
     print(f"sysd {node}: slowest stack starts {[(u, round(d, 2)) for d, u in slow]}", flush=True)
+    print(f"sysd {node}: slowest units before networkd (tracked, not judged) {[(u, round(d, 2)) for d, u in up.get('pre_slow', [])]}", flush=True)
     if down:
         slow = sorted(((b - a, u) for u, (a, b, _) in stack(down["units"]).items() if b is not None), reverse=True)[:5]
         print(f"sysd {node}: slowest stack stops {[(u, round(d, 2)) for d, u in slow]}", flush=True)

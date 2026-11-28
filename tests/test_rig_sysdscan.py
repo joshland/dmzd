@@ -52,6 +52,8 @@ class Parse(unittest.TestCase):
         up = S.startup(S.entries(BOOT))
         self.assertEqual((up["kernel"], up["userspace"], up["total"]), (3.0, 17.0, 21.2))
         self.assertAlmostEqual(up["online"], 6.5)                   # 9.5 since boot, 3.0 s of it the kernel
+        self.assertAlmostEqual(up["online_net"], 5.5)               # networkd began to start at 4.0
+        self.assertAlmostEqual(up["pre_networkd"], 1.0)
         self.assertEqual(up["units"]["dmz-ha-guard.service"][2], "done")
         self.assertAlmostEqual(up["units"]["dmz-ha-guard.service"][1] - up["units"]["dmz-ha-guard.service"][0], 0.7)
         self.assertEqual(up["units"]["kea-dhcp4.service"][2], "failed")
@@ -119,7 +121,23 @@ class Findings(unittest.TestCase):
         up = S.startup(S.entries("\n".join([rec(20.0, S.STARTED, "network-online.target"),
                                              rec(30.0, S.FINISHED, None, "Startup finished in 3.0s (kernel) + 27.0s (userspace) = 30.0s.")])))
         ok, text = {fid: (ok, t) for fid, ok, t in S.findings(up, None, "", [])}["online"]
-        self.assertFalse(ok, text)                                      # 17 s after userspace began, limit 15
+        self.assertFalse(ok, text)                                      # 17 s after userspace began, limit 15 (no networkd record: the old basis)
+
+    def test_online_is_judged_from_networkd_start(self):
+        """Run 967: 32 s after userspace began, but online within a second of networkd's start; the time before networkd is tracked, not judged."""
+        up = S.startup(S.entries("\n".join([rec(5.0, S.STARTING, "boot.mount"), rec(16.0, S.STARTED, "boot.mount"),
+                                             rec(33.0, S.STARTING, "systemd-networkd.service"), rec(33.2, S.STARTED, "systemd-networkd.service"),
+                                             rec(34.0, S.STARTED, "network-online.target"),
+                                             rec(40.0, S.FINISHED, None, "Startup finished in 3.0s (kernel) + 37.0s (userspace) = 40.0s.")])))
+        ok, text = {fid: (ok, t) for fid, ok, t in S.findings(up, None, "", [])}["online"]
+        self.assertTrue(ok, text)
+        self.assertIn("1.0 s after systemd-networkd began to start", text)
+        self.assertIn("30.0 s of it before networkd", text)
+        self.assertEqual(up["pre_slow"][0][1], "boot.mount")
+        late = S.startup(S.entries("\n".join([rec(4.0, S.STARTING, "systemd-networkd.service"), rec(4.2, S.STARTED, "systemd-networkd.service"),
+                                               rec(25.0, S.STARTED, "network-online.target"),
+                                               rec(30.0, S.FINISHED, None, "Startup finished in 3.0s (kernel) + 27.0s (userspace) = 30.0s.")])))
+        self.assertFalse({fid: ok for fid, ok, _ in S.findings(late, None, "", [])}["online"])   # 21 s after networkd: still a failure
 
 
 class Lines(unittest.TestCase):
@@ -130,7 +148,7 @@ class Lines(unittest.TestCase):
         self.assertTrue(any("kind=start unit=dmz-ha-guard.service at=4.30 seconds=0.70 result=done" in ln for ln in out))
         self.assertTrue(any("kind=stop unit=keepalived.service at=0.10 seconds=1.40 result=done" in ln for ln in out))
         self.assertTrue(any("kind=finding id=stop.order result=fail" in ln for ln in out))
-        self.assertTrue(out[-1].endswith("kind=summary kernel=3.00 userspace=17.00 total=21.20 online=6.50 shutdown=92.00"))
+        self.assertTrue(out[-1].endswith("kind=summary kernel=3.00 userspace=17.00 total=21.20 online=6.50 shutdown=92.00 online_net=5.50 pre_networkd=1.00"))
         self.assertFalse(any(" " in v for ln in out for v in [p.split("=", 1)[1] for p in ln.split(" ") if "=" in p]))
 
 
