@@ -51,6 +51,7 @@ the journal show it); "doctor" means `dmzctl doctor` raises it (a defect finding
 | AL-NET-5 | problem | warning | the IPv4 or native-IPv6 internet probe gets through only below the WAN's MTU (PPPoE, a tunnel upstream): clients behind the box rely on path MTU discovery or the clamp | 0 | R-DOC-4 | doctor (`mtu.internet <target>`) | set the WAN MTU to the measured value, or clamp the MSS |
 | AL-NET-6 | problem | warning | a link's kernel MTU is below the configured value: it works but fragments or clamps more than needed | 0 | R-DOC-1 | doctor (`mtu.link <interface>`) | set the MTU the config names, or lower the config |
 | AL-NET-7 | problem | warning | a LAN client answers DF pings only below the zone's MTU (its own MTU is lower than the zone's) | 0 | R-DOC-2 | doctor (`mtu.path LAN client <address> on <zone>`) | give the client the zone's MTU (DHCP option 26) or lower the zone's |
+| AL-NET-8 | problem | warning | a physical NIC that the configuration does not name holds a global address: something other than dmzd configures it, so dmzd leaves it alone (the apply reports it as a non-fatal error); the subject is the NIC; clears when the NIC is named or loses its addresses | 60 s | R-NET-13 | engine (`alerts.NICOutsideConds`, the live links on every collection); the apply prints `ERROR (non-fatal)` | name the NIC in gateway.yml, or remove the other configuration that addresses it (a catch-all `.network` file, a DHCP client) |
 
 ## Settled
 

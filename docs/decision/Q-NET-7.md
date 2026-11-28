@@ -57,7 +57,12 @@ Owner, 2026-11-27: "I think that option A is the best one.  We want dmzd to take
 
 A: dmzd renders a `RequiredForOnline=no` file for every NIC it does not configure, so no foreign `.network` file can hold network-online. No doctor finding (C) is part of the decision.
 
+Owner, 2026-11-27, on the NICs the apply leaves alone because they hold an address: "Interfaces outside of dmzd's control should produce non-fatal errors and a persistent alert."
+Built: the apply's non-fatal error and AL-NET-8 (R-NET-13).
+
 ## Actions
 
-- [ ] The requirement in network.md (or R-SW-45 widened), with a test that names it, and goldens per the golden rules.
-- [ ] The rig's online limit follows the decision (sysdscan.py); the rig's own base keeps or drops `20-ethernet.network` accordingly (docs/ci/RIG-NETWORK.md).
+- [x] R-NET-13 in network.md (2.0.22), with its tests. No golden changes: the files depend on the NICs present, so the apply adds them (renders come from gateway.yml alone).
+  A NIC that holds a global address is left alone (the lock-out rule of R-CLI-52), with a non-fatal error at the apply and AL-NET-8 while it stays so.
+- [x] The rig's online limit (sysdscan.py, 15 s) now holds every topology by R-NET-13; the rig base keeps `20-ethernet.network` (dmzd's file wins over it).
+- [ ] Rig: E and Z boot scans pass `online` on rig 1 and rig SA.

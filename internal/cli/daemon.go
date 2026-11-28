@@ -31,7 +31,8 @@ type daemonApply struct {
 		Deadline time.Time `json:"deadline"`
 	} `json:"pending"`
 	Report *struct {
-		Changes []string `json:"changes"`
+		Changes  []string `json:"changes"`
+		NonFatal []string `json:"non_fatal"`
 	} `json:"report"`
 	Error  string   `json:"error"`
 	Errors []string `json:"errors"`
@@ -126,6 +127,9 @@ func ApplyThroughDaemon(c *Ctx, d *daemon, doc string, save bool, o ApplyOpts) i
 		n = len(r.Report.Changes)
 		for _, ch := range r.Report.Changes {
 			fmt.Fprintln(c.Stdout, ch)
+		}
+		for _, nf := range r.Report.NonFatal { // R-NET-13: reported, never fatal
+			fmt.Fprintln(c.Stderr, nf)
 		}
 	}
 	fmt.Fprintf(c.Stdout, "localhost                  : ok=%d    changed=%d    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0\n", n+1, n)

@@ -45,7 +45,7 @@ FAILED = "be02cf6855d2428ba40df7e9d022f03d"
 FINISHED = "b07a249cd024414a82dd00cd181378ff"
 
 BOOT_TAIL = 60.0         # s after "Startup finished" that still count as the startup (the dmzd stack settles: guard, keepalived, Kea)
-ONLINE_LIMIT = 15.0      # derived: R-SW-45 caps wait-online at 10 s, plus 5 s slack
+ONLINE_LIMIT = 15.0      # derived: R-SW-45 caps wait-online at 10 s, plus 5 s slack; R-NET-13 (Q-NET-7) keeps every topology inside it
 STACK = re.compile(r"^(dmz|dmzd|keepalived|conntrackd|kea-|dnsdist|kresd|knot-resolver|chronyd|bird|nftables|systemd-networkd)")
 TIMEOUT_START = re.compile(r"(start|start-pre|start-post) operation timed out|Job .* timed out")
 TIMEOUT_STOP = re.compile(r"State '(stop-sigterm|stop-final-sigterm|stop-sigkill|final-sigterm|final-sigkill|stop-post)' timed out|"

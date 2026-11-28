@@ -290,3 +290,27 @@ A schema 2 document with `wan.shaping: {down, up}` (R-CFG-50) shall render the f
 - Package `iproute2` (tc). The four files are owned (stale removal); R-APPLY-60 removes the shaper itself when the key goes.
 
 Why a script and a unit and not systemd-networkd: networkd's `[CAKE]`/`[QDisc]` sections set a bandwidth and byte overheads but not the ACK filter, and cannot install the ingress `mirred` redirect to an IFB device at all; and networkd files are static, so they would shape the HA standby too. **Gap:** the rendered `tc` lines were not run against a kernel in the unit tests (no `sch_cake` here); the rig block SHP (tests/rig/SHAPING-BLOCK.md: SHP1 hostc, SHP2 the VIP pair, SHP3 the shared-WAN pair) is written, not run.
+
+### NICs the configuration does not name (Q-NET-7)
+
+**R-NET-13** (built; TestUnusedNICs_RNET13_OnlyIdleUnnamedNICsGetTheFile, TestUnusedNICs_RNET13_FilesFollowTheConfiguration, TestUnusedNICs_RNET13_PlanLeavesTheInputAlone,
+TestNICOutside_RNET13_OneAlertPerNIC, TestNICRule_RNET13_LiveLinksRaiseAndClear;
+Q-NET-7, rig runs 921 and 912; rig: E and Z boot scans, `online` within 15 s on every topology, open) **The boot never waits for a NIC dmzd does not use.** The owner: "We want
+dmzd to take firm control of the box and boot speed is a critical factor." `systemd-networkd-wait-online` waits for every link networkd manages, and a NIC that gateway.yml
+does not name still gets the first `.network` file that matches it (the Arch installer's catch-all `20-ethernet.network`: DHCP on every `en*`), so with no DHCP server on it
+the boot waited the full 120 s. At every apply that converges the network (not a `--tags` run without `network`, not a scratch root), before the stale files are computed, the
+engine reads `ip -j -d addr show` and adds to the plan, for every physical ethernet NIC (link type `ether`, no `linkinfo`, not a member of a bond or bridge) that the
+configuration does not name (by name, by match name, or by the MAC of a configured link that is not renamed yet; a virtual link's parent counts as named),
+`/etc/systemd/network/05-dmz-unused-<nic>.network` (0644, component `network`, notify `reload networkd`): `[Match] Name=<nic>` and `[Link] Unmanaged=yes`,
+`RequiredForOnline=no`, nothing else. `05` sorts it before any catch-all, so that file no longer matches the NIC (it also stops the catch-all's DHCP on it: a NIC dmzd does not
+name carries nothing). Unmanaged: networkd leaves the link as it is (a NIC that was down stays down) and the online wait ignores it; a file with only `RequiredForOnline=no`
+let networkd bring the link up, and a NIC that is up cannot be renamed to a zone added later without `dmz_rename_links` (R-APPLY-21; KVM bed V14 on 2.0.22).
+**A NIC outside dmzd's control** (owner, 2026-11-27: "Interfaces outside of dmzd's control should produce non-fatal errors and a persistent alert"): a NIC the configuration
+does not name that holds a global address now is left alone, because something else configures it, perhaps for the admin's session, and taking it would cut that (the lock-out
+rule of R-CLI-52). The apply reports it as a non-fatal error, `ERROR (non-fatal): <nic> is not in the configuration but holds <addresses>: it is outside dmzd's control ...
+(AL-NET-8)` (the report's `non_fatal` list, printed by `dmzctl apply` on stderr; fact `nic-outside:<nic>`; never a change and never a failure), and the daemon raises
+AL-NET-8 (problem, warning, 60 s hold, subject the NIC) from the live links on every alert collection, so the alert holds for as long as the NIC stays outside and clears when
+it is named or loses its addresses. The engine owns the files
+(`05-dmz-unused-*.network`): a NIC the configuration starts to name, or that is gone, loses its file at the next such apply, and a run that did not look keeps them. The plan
+shows the files (R-APPLY-50) without changing the caller's input.
+

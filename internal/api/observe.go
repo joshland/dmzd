@@ -19,6 +19,7 @@ import (
 // Observe wires the exporter and the alert engine to the service: the configured interfaces and the units the plan starts are what gets watched.
 func (s *Service) Observe(run apply.Runner, root, node string) {
 	s.Alerts = &alerts.Engine{Node: node}
+	s.run = run
 	s.Metrics = &metrics.Source{Run: run, Root: root, Version: s.Version,
 		Pending: s.Mgr.Status,
 		Blocked: s.Mgr.Blocked,
@@ -95,7 +96,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn := s.Metrics.Collect(ctx)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule()))
+			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule()))
 		}
 		s.Alerts.Eval(sn)
 		sn.Samples = append(sn.Samples, s.Alerts.Samples()...)
@@ -141,4 +142,29 @@ func observeRoutes(mux *router, s *Service, reply func(http.ResponseWriter, int,
 		}
 		reply(w, 200, map[string]any{"acknowledged": true})
 	})
+}
+
+// nicRule is AL-NET-8 (R-NET-13): on every collection, the physical NICs that the configuration does not name and that hold a global address. It looks at the
+// live links, so the alert holds while a NIC stays outside dmzd's control and clears when it is named or loses its addresses; it needs no apply to move.
+func (s *Service) nicRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		if s.run == nil {
+			return nil
+		}
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		r := s.run.Run(ctx, apply.Cmd{Argv: []string{"ip", "-j", "-d", "addr", "show"}})
+		if !r.OK() {
+			return nil
+		}
+		_, outside, err := apply.ClassifyNICs(r.Stdout, apply.ExtrasFromModel(m))
+		if err != nil {
+			return nil
+		}
+		return alerts.NICOutsideConds(outside)
+	}
 }

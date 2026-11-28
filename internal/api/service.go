@@ -54,6 +54,7 @@ type Service struct {
 	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
 	Metrics *metrics.Source
 	Alerts  *alerts.Engine
+	run     apply.Runner // the commands the alert rules run (AL-NET-8 reads the links); Observe sets it
 
 	peerShared sharedCache // the peer's shared sections, cached for the drift alarm (Q-HA-12)
 	peerKeys   peerCache   // the HA peer's tunnel-key digests, cached for the key alerts (AL-HA-11)

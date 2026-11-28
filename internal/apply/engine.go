@@ -35,6 +35,7 @@ type Engine struct {
 	overlayDropped bool // report-13: the link-local overlay device was deleted (networkd recreates it)
 
 	sysctlRestore, sysctlLater []string // Q-CFG-4 step 6
+	unusedRan                  bool     // R-NET-13 looked at the NICs this run
 }
 
 // Report says what the apply changed (or, in check mode, would change).
@@ -51,6 +52,8 @@ type Report struct {
 	Packages []string        `json:"packages"`         // to install
 	Removed  []string        `json:"removed"`          // stale files removed
 	Sysctl   []string        `json:"sysctl,omitempty"` // Q-CFG-4: kernel values restored, recorded or applied late
+	// NonFatal are errors that do not fail the apply and change nothing (R-NET-13: a NIC outside dmzd's control). Clients print them.
+	NonFatal []string `json:"non_fatal,omitempty"`
 
 	facts map[string]string
 }
@@ -161,6 +164,7 @@ func (e *Engine) apply(ctx context.Context) error {
 	if err := e.checkSecrets(); err != nil {
 		return err
 	}
+	e.unusedRan = e.unusedNICs(ctx) // R-NET-13: before the stale files, so the plan holds the files of the NICs the configuration does not name
 	e.stale = e.computeStale()
 	e.removeStaleKeaOverlayDropin(ctx) // report-14: before anything can restart Kea (the try-restart of step 13 and the start at step 16), not at step 24
 	// 3 packages (with a --tags selection only when named)
@@ -377,6 +381,9 @@ func (e *Engine) computeStale() []string {
 	globs = append(globs, "/etc/systemd/system/dmz-vpn@.service")
 	// F-1 (R-NET-12): the shaping files are known to the engine, so that removing `wan.shaping` from the document removes the shaper too.
 	globs = append(globs, "/etc/systemd/system/dmz-shaping.service", "/etc/systemd/system/dmz-shaping-sample.*", paths.ShapingScript)
+	if e.unusedRan { // R-NET-13: a NIC the configuration names now, or that is gone, loses its file; a run that did not look keeps them
+		globs = append(globs, unusedGlob)
+	}
 	found := map[string]bool{}
 	for _, g := range globs {
 		m, _ := e.FS.Glob(g)
@@ -386,6 +393,9 @@ func (e *Engine) computeStale() []string {
 			}
 			fi, err := e.FS.Lstat(p)
 			if err != nil || fi.IsDir || strings.HasSuffix(p, "~") || keep[p] {
+				continue
+			}
+			if !e.unusedRan && strings.HasPrefix(p, UnusedNICPrefix) { // R-NET-13: the network glob covers them, but a run that did not look keeps them
 				continue
 			}
 			found[p] = true
