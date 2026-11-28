@@ -82,6 +82,9 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		if name == "reload nftables" {
 			e.reinsertProvision(ctx)
 		}
+		if name == "reload networkd" {
+			e.flushReleased(ctx)
+		}
 		return nil
 	}
 	switch name {

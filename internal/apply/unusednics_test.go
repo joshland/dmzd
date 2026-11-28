@@ -104,3 +104,57 @@ func TestUnusedNICs_RNET13_PlanLeavesTheInputAlone(t *testing.T) {
 		t.Errorf("the plan does not show the unused-NIC file: %v", cp.Files)
 	}
 }
+
+// R-NET-13 (run 955): a NIC the previous configuration used (hostb's HA link, from 10-dmz-ha.network) still holds dmzd's own address when a configuration
+// that does not name it is applied. It is unused, not outside: it gets the file at once, its old file goes, the address is flushed after the networkd
+// reload, and the next apply changes nothing.
+func TestUnusedNICs_RNET13_ANICDmzdUsedBeforeIsReleasedInOneApply(t *testing.T) {
+	const withOld = `[{"ifname":"wan0","link_type":"ether","address":"aa:bb:cc:dd:ee:01","addr_info":[]},
+ {"ifname":"ens20","link_type":"ether","address":"aa:bb:cc:dd:ee:20","addr_info":[{"local":"10.254.0.2","scope":"global"}]},
+ {"ifname":"ens22","link_type":"ether","address":"aa:bb:cc:dd:ee:22","addr_info":[{"local":"192.0.2.50","scope":"global"}]}]`
+	const flushed = `[{"ifname":"wan0","link_type":"ether","address":"aa:bb:cc:dd:ee:01","addr_info":[]},
+ {"ifname":"ens20","link_type":"ether","address":"aa:bb:cc:dd:ee:20","addr_info":[]},
+ {"ifname":"ens22","link_type":"ether","address":"aa:bb:cc:dd:ee:22","addr_info":[{"local":"192.0.2.50","scope":"global"}]}]`
+	x := Extras{Links: []Link{{Name: "wan0", Mac: "aa:bb:cc:dd:ee:01"}}}
+	link := `[{"ifname":"wan0","address":"aa:bb:cc:dd:ee:01"}]`
+
+	e, fsys, run := newEnv(t, stub(), x, nil)
+	fsys.Put("/etc/systemd/network/10-dmz-ha.network", "[Match]\nName=ens20\n\n[Network]\nAddress=10.254.0.2/30\n", 0o644)
+	run.On(`^ip -j -d addr show$`, Result{Stdout: withOld})
+	run.On(`^ip -j link show$`, Result{Stdout: link})
+	var out strings.Builder
+	e.Out = &out
+	r := apply(t, e)
+	if _, err := fsys.ReadFile(UnusedNICPrefix + "ens20.network"); err != nil {
+		t.Fatalf("ens20, released by the new configuration, got no unused-NIC file: %v\n%s", err, out.String())
+	}
+	if _, err := fsys.ReadFile("/etc/systemd/network/10-dmz-ha.network"); err == nil {
+		t.Error("the previous configuration's file for ens20 stayed")
+	}
+	for _, nf := range r.NonFatal {
+		if strings.Contains(nf, "ens20") {
+			t.Errorf("ens20 holds dmzd's own address, but was reported outside dmzd's control: %s", nf)
+		}
+	}
+	if !strings.Contains(strings.Join(r.NonFatal, "\n"), "ens22") {
+		t.Errorf("ens22 (a foreign address) is no longer reported: %v", r.NonFatal)
+	}
+	fl, rl := run.Index("ip addr flush dev ens20 scope global"), run.Index("networkctl reload")
+	if fl < 0 || rl < 0 || fl < rl {
+		t.Errorf("ens20's old address is not flushed after the networkd reload (flush %d, reload %d)", fl, rl)
+	}
+	if run.Index("ip addr flush dev ens22") >= 0 {
+		t.Error("a NIC outside dmzd's control was flushed")
+	}
+
+	e2, _, run2 := newEnvOn(t, fsys, stub(), x, nil)
+	run2.On(`^ip -j -d addr show$`, Result{Stdout: flushed})
+	run2.On(`^ip -j link show$`, Result{Stdout: link})
+	r2 := apply(t, e2)
+	for _, f := range r2.Files { // services: the fake runner reports none active, so each apply starts them; the files are what run 955 saw change
+		t.Errorf("the second apply is not idempotent: %s %s", f.Action, f.Path)
+	}
+	if run2.Index("ip addr flush") >= 0 {
+		t.Error("the second apply flushed a NIC again")
+	}
+}

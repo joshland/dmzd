@@ -25,6 +25,7 @@ type Engine struct {
 	LockHeld bool
 
 	in             Input
+	released       []string // R-NET-13: unused NICs whose address from dmzd's previous configuration goes after the networkd reload
 	report         Report
 	notified       map[string]bool
 	vpnPend        []string

@@ -161,7 +161,7 @@ func (s *Service) nicRule() alerts.Rule {
 		if !r.OK() {
 			return nil
 		}
-		_, outside, err := apply.ClassifyNICs(r.Stdout, apply.ExtrasFromModel(m))
+		_, _, outside, err := apply.ClassifyNICs(r.Stdout, apply.ExtrasFromModel(m), nil)
 		if err != nil {
 			return nil
 		}

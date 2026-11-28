@@ -47,14 +47,19 @@ func UnusedNICFile(nic string) string {
 // name and that hold no global address: the apply gives each the RequiredForOnline=no file. outside are the ones it does not name that hold a global
 // address: something else configures them, so dmzd leaves them alone, reports a non-fatal error at the apply and raises AL-NET-8. A NIC the configuration
 // names (by name, match name, or the MAC of a link not renamed yet), a virtual link's parent, a bond or bridge member and every virtual link are neither.
-func ClassifyNICs(ipJSON string, x Extras) (unused []string, outside map[string][]string, err error) {
+//
+// owned holds the NICs (by name, or lower-case MAC) that one of dmzd's own networkd files matches now: such a NIC's address is dmzd's, left by the previous
+// configuration, and goes with that file in this apply, so the NIC is unused, not outside (run 955: hostb's HA link ens20 still held 10.254.0.2 from the
+// vip-ha configuration when the single-node one was applied; the second apply then found it idle and changed).
+// released are the unused NICs that still hold such an address: the apply flushes it once networkd has reloaded.
+func ClassifyNICs(ipJSON string, x Extras, owned map[string]bool) (unused, released []string, outside map[string][]string, err error) {
 	outside = map[string][]string{}
 	if strings.TrimSpace(ipJSON) == "" {
-		return nil, outside, nil
+		return nil, nil, outside, nil
 	}
 	var links []ipAddrLink
 	if err := json.Unmarshal([]byte(ipJSON), &links); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	named := map[string]bool{}
 	macs := map[string]bool{}
@@ -87,13 +92,17 @@ func ClassifyNICs(ipJSON string, x Extras) (unused []string, outside map[string]
 			}
 		}
 		if len(global) > 0 {
-			outside[l.Ifname] = global
-			continue
+			if !owned[l.Ifname] && !owned[strings.ToLower(l.Address)] {
+				outside[l.Ifname] = global
+				continue
+			}
+			released = append(released, l.Ifname)
 		}
 		unused = append(unused, l.Ifname)
 	}
 	sort.Strings(unused)
-	return unused, outside, nil
+	sort.Strings(released)
+	return unused, released, outside, nil
 }
 
 // OutsideNICError is the non-fatal error of the apply for a NIC outside dmzd's control (R-NET-13; owner, 2026-11-27: "Interfaces outside of dmzd's control
@@ -115,7 +124,7 @@ func (e *Engine) unusedNICs(ctx context.Context) bool {
 		e.say("unused NICs: ip addr show failed (%s): no NIC is marked as unused this time", strings.TrimSpace(r.Stderr))
 		return false
 	}
-	unused, outside, err := ClassifyNICs(r.Stdout, e.in.Extras)
+	unused, released, outside, err := ClassifyNICs(r.Stdout, e.in.Extras, e.dmzNetworkNICs())
 	if err != nil {
 		e.say("unused NICs: cannot read ip addr show (%v): no NIC is marked as unused this time", err)
 		return false
@@ -139,5 +148,61 @@ func (e *Engine) unusedNICs(ctx context.Context) bool {
 		e.in.Plan.AddFile(UnusedNICPrefix+n+".network", UnusedNICFile(n), plan.Component("network"), plan.Mode(0o644), plan.Notify("reload networkd"))
 	}
 	e.fact("nic-unused", fmt.Sprint(unused))
+	if len(released) > 0 {
+		e.released = released
+		e.fact("nic-released", fmt.Sprint(released))
+	}
 	return true
+}
+
+// dmzNetworkNICs is every NIC name and lower-case MAC that a [Match] section of one of dmzd's own .network files on disk names now (R-NET-13). The unused-NIC
+// files are left out: a NIC they match holds no address dmzd gave it.
+func (e *Engine) dmzNetworkNICs() map[string]bool {
+	owned := map[string]bool{}
+	files, _ := e.FS.Glob("/etc/systemd/network/*-dmz-*.network")
+	for _, f := range files {
+		if strings.HasPrefix(f, UnusedNICPrefix) {
+			continue
+		}
+		b, err := e.FS.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		inMatch := false
+		for _, ln := range strings.Split(string(b), "\n") {
+			ln = strings.TrimSpace(ln)
+			if strings.HasPrefix(ln, "[") {
+				inMatch = ln == "[Match]"
+				continue
+			}
+			k, v, ok := strings.Cut(ln, "=")
+			if !inMatch || !ok {
+				continue
+			}
+			switch strings.TrimSpace(k) {
+			case "Name":
+				for _, n := range strings.Fields(v) {
+					owned[n] = true
+				}
+			case "MACAddress", "PermanentMACAddress":
+				for _, m := range strings.Fields(v) {
+					owned[strings.ToLower(m)] = true
+				}
+			}
+		}
+	}
+	return owned
+}
+
+// flushReleased runs after networkd reloads (R-NET-13): an unused NIC that held an address from one of dmzd's own files keeps it when networkd stops
+// managing the link, so the apply flushes its global addresses. Nothing else touches the NIC.
+func (e *Engine) flushReleased(ctx context.Context) {
+	for _, n := range e.released {
+		if r := e.run(ctx, "ip", "addr", "flush", "dev", n, "scope", "global"); !r.OK() {
+			e.say("unused NICs: %s: ip addr flush failed (%s): its old address stays until the next boot", n, strings.TrimSpace(r.Stderr))
+			continue
+		}
+		e.say("unused NICs: %s is no longer in the configuration: its address from the previous configuration is removed", n)
+	}
+	e.released = nil
 }
