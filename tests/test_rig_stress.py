@@ -233,6 +233,43 @@ class Sampling(unittest.TestCase):
                 w.writerow(r)
         self.assertEqual(stress.judge(p, first_min=15)["problems"], [])
 
+    def _csv_kresd(self, rss, priv):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "k.csv")
+        cols = ["t", "mem_avail_kb", "swap_used_kb", "ct_count", "ct_max", "ha_state", "nft_bytes"] + \
+               [f"{k}_{n}" for n in stress.WATCH for k in ("rss", "priv", "fd")]
+        with open(p, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols)
+            w.writeheader()
+            for i, (a, b) in enumerate(zip(rss, priv)):
+                r = {c: 0 for c in cols}
+                r.update(t=1000 + i * 600, mem_avail_kb=500000, rss_kresd=a, priv_kresd=b, fd_kresd=30)
+                w.writerow(r)
+        return stress.judge(p, first_min=15)
+
+    def test_mapped_cache_pages_are_not_a_leak_run_950(self):
+        # run 950 hosta: kresd VmRSS 17188 to 20040 kB (the LMDB cache warming); its private memory flat
+        j = self._csv_kresd([17188 + i * 317 for i in range(10)], [9000] * 10)
+        self.assertEqual(j["problems"], [], j)
+        self.assertEqual(j["rss"]["kresd"]["priv_growth_pct"], 0.0)
+
+    def test_private_memory_growth_is_a_leak(self):
+        j = self._csv_kresd([17188 + i * 317 for i in range(10)], [9000 + i * 400 for i in range(10)])
+        self.assertTrue(any("kresd private memory (anon+shmem) grew" in x for x in j["problems"]), j)
+
+    def test_private_memory_is_sampled(self):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "7"))
+        with open(os.path.join(d, "7", "status"), "w") as fh:
+            fh.write("Name:\tkresd\nVmRSS:\t 20040 kB\nRssAnon:\t 8000 kB\nRssFile:\t 11040 kB\nRssShmem:\t 1000 kB\n")
+        old = stress.PROC
+        stress.PROC = d
+        try:
+            self.assertEqual(stress._rss_kb(7), 20040)
+            self.assertEqual(stress._rss_kb(7, stress.PRIV_KEYS), 9000)
+        finally:
+            stress.PROC = old
+
     def _csv_conntrackd(self, vals):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "ct.csv")

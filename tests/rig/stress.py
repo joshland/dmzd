@@ -395,15 +395,24 @@ def _proc_table():
     return out
 
 
-def _rss_kb(pid):
+def _rss_kb(pid, keys=("VmRSS",)):
+    """The sum of the named /proc/PID/status fields, in kB."""
+    n = 0
     try:
         with open(f"{PROC}/{pid}/status") as fh:
             for ln in fh:
-                if ln.startswith("VmRSS:"):
-                    return int(ln.split()[1])
-    except OSError:
+                k, _, v = ln.partition(":")
+                if k in keys:
+                    n += int(v.split()[0])
+    except (OSError, ValueError, IndexError):
         pass
-    return 0
+    return n
+
+
+# Private memory: anonymous and shared-memory pages, without file-backed ones. Run 950 (torture, hosta): kresd's RSS grew 17188 to 20040 kB under
+# the DNS abuse load; Knot Resolver's cache is an LMDB file mapped into the process, so cache pages it touches count in VmRSS, bounded by the cache
+# size and reclaimable. A leak is in the anonymous or shared-memory pages, so the growth verdict reads those when the samples have them.
+PRIV_KEYS = ("RssAnon", "RssShmem")
 
 
 def _fds(pid):
@@ -464,6 +473,7 @@ def sample_once(ha_state=None, nft_size=None):
     for name in WATCH:
         pids = procs.get(name, [])
         row[f"rss_{name}"] = sum(_rss_kb(p) for p in pids)
+        row[f"priv_{name}"] = sum(_rss_kb(p, PRIV_KEYS) for p in pids)
         row[f"fd_{name}"] = sum(_fds(p) for p in pids)
         ct = [_cpu_thr(p) for p in pids]
         row[f"cpu_{name}"] = sum(c for c, _ in ct)           # cumulative clock ticks (utime+stime), the report turns the slope into CPU %
@@ -524,11 +534,19 @@ def judge(path, first_min=15, rss_growth_pct=5.0, rss_growth_abs_kb=2048):
         first, last = a[0], a[-1]
         g = round(100.0 * (last - first) / first, 2) if first else 0.0
         res["rss"][name] = {"first_kb": first, "last_kb": last, "growth_pct": g}
+        pv = [int(r.get(f"priv_{name}") or 0) for r in steady]
+        if max(pv, default=0) > 0:                                         # samples with private memory (PRIV_KEYS): judge growth on it
+            pf, pl = pv[0], pv[-1]
+            pg = round(100.0 * (pl - pf) / pf, 2) if pf else 0.0
+            res["rss"][name].update(priv_first_kb=pf, priv_last_kb=pl, priv_growth_pct=pg)
+            what, gf, gl, gg = "private memory (anon+shmem)", pf, pl, pg
+        else:
+            what, gf, gl, gg = "RSS", first, last, g
         if name in RSS_CEILING_KB:
             if max(a) > RSS_CEILING_KB[name]:
                 res["problems"].append(f"{name} RSS reached {max(a)} kB, over its bound {RSS_CEILING_KB[name]} kB (a cache capped by HashLimit)")
-        elif g > rss_growth_pct and last - first > rss_growth_abs_kb:      # a small process (conntrackd's cache) may grow a little without leaking
-            res["problems"].append(f"{name} RSS grew {g}% after the first {first_min} min ({first} to {last} kB)")
+        elif gg > rss_growth_pct and gl - gf > rss_growth_abs_kb:          # a small process (conntrackd's cache) may grow a little without leaking
+            res["problems"].append(f"{name} {what} grew {gg}% after the first {first_min} min ({gf} to {gl} kB)")
         f = [int(r[f"fd_{name}"] or 0) for r in steady]
         res["fd"][name] = {"first": f[0], "last": f[-1], "max": max(f)}
         if f[-1] > f[0] * 1.2 + 20:
