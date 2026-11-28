@@ -411,13 +411,24 @@ def dig_until(server, name, qtype="A", opts="", ns=None, timeout=12, wait=40, ok
 
 
 # ---------------------------------------------------------------- utilities
-def default_route():
+def default_routes():
+    """Every IPv4 default route, as (gateway, dev), in the kernel's order."""
     rc, out = sh("ip -j -4 route show default")
     try:
-        r = json.loads(out)[0]
-        return r.get("gateway"), r.get("dev")
-    except (ValueError, IndexError):
-        return None, None
+        return [(r.get("gateway"), r.get("dev")) for r in json.loads(out)]
+    except (ValueError, TypeError):
+        return []
+
+
+def default_route(prefer=None):
+    """The first default route, or the one via PREFER when there is one. Run 949: after rig-sa's G rollback the installer's catch-all
+    20-ethernet.network had leased ens19 on sa-isp's WAN segment before ens18's route came back, so the first default was via ens19 although the
+    management default via ens18 was there too."""
+    routes = default_routes()
+    for gw, dev in routes:
+        if prefer and dev == prefer:
+            return gw, dev
+    return routes[0] if routes else (None, None)
 
 
 def reach_forgejo():
@@ -839,10 +850,11 @@ class DUT:
         time.sleep(5)
         self.install_netheal()                    # the rollback leaves it alone (it is not a dmz-* unit); this only makes sure
         ok, o = reach_forgejo()
-        gw, dev = default_route()
+        gw, dev = default_route(prefer="ens18")
+        others = [f"{g} {d}" for g, d in default_routes() if d != "ens18"]
         good = rc == 0 and ok and gw and dev == "ens18" and "table inet dmz" not in sh("nft list tables")[1]
         self.t.rec("dut.rollback", "PASS" if good else "FAIL",
-                   f"rc={rc} CI reachable={ok} default via {gw} {dev}")
+                   f"rc={rc} CI reachable={ok} default via {gw} {dev}" + (f" (also via {', '.join(others)})" if others else ""))
         if good:
             sh(f"systemctl stop {TIMER}.timer")
             self.t.rec("dut.deadman-stop", "PASS", "rollback verified, dead-man timer stopped")
