@@ -1,9 +1,9 @@
 ---
 id: Q-LOG-4
 title: "Logs in RAM by default, few local writes on flash, and optional shipping to Loki with Vector"
-status: open
+status: decided
 raised: 2026-11-28
-decided:
+decided: 2026-11-28
 decider: owner
 blocks: [R-LOG-1, R-LOG-11]
 spec: [docs/spec/logging.md, docs/spec/dns.md, docs/spec/paths.md]
@@ -57,12 +57,16 @@ C, with these parts:
 
 ## Decision
 
-Owner (2026-11-28), verbatim, on the parts answered so far:
+Owner (2026-11-28), verbatim:
 
 - "Vector sounds like a good fit - does that allow shiping logs directly to loki?  The observablity strategy dedends upon prom, grafana, and loki.  We should keep that, but we shoudl also have a standalone/limited option"
 - "1. today we have ssd everywhere, but hdd, sd and eMMC will probably exist later.  2. DNS query should onlyl happen locally when we don't have loki.   The ram journl should have recommendations from dmzd and tunable adjustment in the config file. For eMMC or SD we should have heavily constrained local writes."
 
-Not decided: the owner still has to approve the whole design, including the key names, the `auto` detection and the event namespace.
+- On the three points left (the key names and `auto` detection; the events kept on disk; measuring the disk writes first): "vector: 1: ok, 2: good start, and ok, 3: yes, please measure the disk writes during soak."
+
+Option C as recommended. The keys are `logging.journal.ram` (default `auto`, a size recommended from the node's RAM), `logging.storage: auto | ssd | hdd | flash`
+(`auto` detects SD and eMMC as flash) and `logging.ship.loki`. The events kept on disk are a starting set: applies, rollbacks, HA state changes, takeovers and
+alerts. The DNS query log is stored locally only when there is no Loki. Before the defaults are chosen, the soak measures each unit's disk writes.
 
 ## Actions
 

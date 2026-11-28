@@ -109,7 +109,7 @@ Also open: the **N7 snat flake** on cli2/hostc, now [report-55](../../bug_report
 Each needs the owner's announcement first (CLAUDE.md), and the soak is last.
 
 1. **Phase Z** (cold boots and reboots), `phases: Z; he: off` on both rigs, about 45 to 50 min each, then **stage 4** (phase E, the hostb reboot).
-2. **Torture options** (phase S) and the **soak** (120 min), recorded in `docs/ci/soak/` and a summary (`tools/soak_report.py`, `tools/timing_report.py --loki`). **Gate for the final release.**
+2. **Torture options** (phase S) and the **soak** (120 min), recorded in `docs/ci/soak/` and a summary (`tools/soak_report.py`, `tools/timing_report.py --loki`). **Gate for the final release.** The soak also records each unit's disk writes (cgroup `io.stat` write bytes, plus the journal, the Kea lease file and the Knot Resolver cache) to set the Q-LOG-4 defaults.
 3. **Perf P/Q** once report-18 is fixed (`P.M.C2` fails today; `M.sa.lease` was a harness race, fixed).
 4. N13 (the Kea gate R-HA-33, opt-in) is still unproven; the doctor MTU rig block (R-DOC-6) and the shaping rig blocks (F-1) were never written.
 5. A full green pass on one build across vip-ha, shared-ha and single (the last four stages above ran on 1.37.6).
