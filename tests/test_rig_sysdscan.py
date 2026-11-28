@@ -73,13 +73,25 @@ class Parse(unittest.TestCase):
         self.assertEqual(S.master_at_shutdown("(VI_1) Entering MASTER STATE\nStopping\n"), (True, False))
         self.assertEqual(S.master_at_shutdown("(VI_1) sent 0 priority\n(VI_1) Entering BACKUP STATE\n"), (False, False))
 
+    def test_a_journal_without_the_stop_is_not_judged(self):
+        """Run 948: the rebooted node's journal of the previous boot ends while keepalived is still MASTER, with no stop line; that is not a failure.
+        A stop that was logged without priority 0 still fails."""
+        self.assertFalse(S.stop_logged("(VI_1) Entering MASTER STATE\n"))
+        self.assertTrue(S.stop_logged("(VI_1) Entering MASTER STATE\nStopping LVS and VRRP High Availability Monitor...\n"))
+        up = {"failed": [], "timeouts": [], "online": 5.0}
+        down = {"failed": [], "timeouts": [], "units": {}}
+        lost = dict((i, ok) for i, ok, _ in S.findings(up, down, "(VI_1) Entering MASTER STATE\n", []))
+        self.assertTrue(lost["vrrp.priority0"])
+        logged = dict((i, ok) for i, ok, _ in S.findings(up, down, "(VI_1) Entering MASTER STATE\nStopping\n", []))
+        self.assertFalse(logged["vrrp.priority0"])
+
 
 class Findings(unittest.TestCase):
     def found(self, ka="", corrupt=()):
         return {fid: (ok, text) for fid, ok, text in S.findings(S.startup(S.entries(BOOT)), S.shutdown(S.entries(SHUT)), ka, list(corrupt))}
 
     def test_every_check_fails_where_it_must(self):
-        f = self.found(ka="(VI_1) Entering MASTER STATE\n", corrupt=["File /var/log/journal/x.journal corrupted or uncleanly shut down, renaming and replacing."])
+        f = self.found(ka="(VI_1) Entering MASTER STATE\nStopping LVS and VRRP High Availability Monitor...\n", corrupt=["File /var/log/journal/x.journal corrupted or uncleanly shut down, renaming and replacing."])
         for fid in ("start.failed", "start.timeout", "stop.timeout", "stop.order", "vrrp.priority0", "corrupt"):
             self.assertFalse(f[fid][0], fid)
         self.assertTrue(f["online"][0])

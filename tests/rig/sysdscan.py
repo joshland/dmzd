@@ -172,6 +172,22 @@ def master_at_shutdown(keepalived_text):
     return last == "MASTER", sent
 
 
+STOP_SEEN = re.compile(r"Stopping|Stopped|Deactivated|removing VIPs|VRRP state: STOP")
+
+
+def stop_logged(keepalived_text):
+    """Did the previous boot's journal keep keepalived's stop at all, after its last VRRP state? The last lines before a reboot do not always reach the disk
+    (rig run 948: Loki has `sent 0 priority` from the live journal, `journalctl -b -1` on the rebooted node has no stop line at all). Without one, the
+    priority 0 check cannot judge."""
+    seen = False
+    for ln in (keepalived_text or "").splitlines():
+        if VRRP_STATE.search(ln):
+            seen = False
+        elif STOP_SEEN.search(ln) or PRIORITY0.search(ln):
+            seen = True
+    return seen
+
+
 def stack(units):
     return {u: v for u, v in units.items() if STACK.match(u)}
 
@@ -195,7 +211,10 @@ def findings(up, down, ka_text, corrupt_lines):
     v = order_violations(down["units"])
     out.append(("stop.order", not v, f"still running when the network began to stop: {[a for a, _ in v] or 'none'}"))
     was_master, sent = master_at_shutdown(ka_text)
-    if was_master:
+    if was_master and not sent and not stop_logged(ka_text):
+        out.append(("vrrp.priority0", True, "MASTER at shutdown; not judged: the previous boot's journal ends before keepalived's stop (its last lines did not "
+                                            "reach the disk), so it cannot say whether priority 0 was sent; the peer's takeover time is the evidence"))
+    elif was_master:
         out.append(("vrrp.priority0", sent, "MASTER at shutdown; keepalived " + ("sent priority 0: the peer took over at once" if sent else
                                                                                     "did NOT send priority 0: the peer waited for the master-down timer")))
     return out
