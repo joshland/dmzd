@@ -751,6 +751,18 @@ def rearm_deadman():
     sh(["systemd-run", f"--unit={TIMER}", f"--on-active={DEADMAN_MIN}m", ROLLBACK])
 
 
+def print_changes(out, label="second apply"):
+    """What an apply that should have changed nothing did: Ansible's `changed:` lines with their task, or dmzd's own action lines (C2, run 966)."""
+    task = ""
+    for ln in out.splitlines():
+        if ln.startswith("TASK"):
+            task = ln
+        elif ln.startswith("changed:"):
+            print(f"CHANGED in {task}: {ln}", flush=True)
+        elif re.match(r"(installed|removed|created|handler|enabled|disabled|started|stopped|ERROR|unused NICs)\b", ln):
+            print(f"CHANGED ({label}): {ln}", flush=True)
+
+
 class DUT:
     """A firewall node under test: save state, arm the dead-man timer, apply, mutate, roll back."""
 

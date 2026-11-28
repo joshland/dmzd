@@ -136,8 +136,15 @@ func (e *Engine) unusedNICs(ctx context.Context) bool {
 	}
 	sort.Strings(names)
 	kept := names[:0]
+	view := map[string]string{}
 	for _, n := range names { // networkd's view: a leftover it removes itself at the next reconfigure is not outside dmzd's control
-		if st := e.run(ctx, "networkctl", "status", n, "--json=short"); st.OK() && NetworkdReleases(st.Stdout, outside[n]) {
+		st := e.run(ctx, "networkctl", "status", n, "--json=short")
+		if !st.OK() {
+			view[n] = "networkctl status failed: " + strings.TrimSpace(st.Stderr)
+		} else {
+			view[n] = NetworkdView(st.Stdout)
+		}
+		if st.OK() && NetworkdReleases(st.Stdout, outside[n]) {
 			e.say("unused NICs: %s holds %s that networkd did not set (left by an earlier configuration) on a link it manages: the NIC is unused",
 				n, strings.Join(outside[n], ", "))
 			unused = append(unused, n)
@@ -152,6 +159,7 @@ func (e *Engine) unusedNICs(ctx context.Context) bool {
 	sort.Strings(released)
 	for _, n := range names {
 		e.say("%s", OutsideNICError(n, outside[n]))
+		e.say("unused NICs: %s, networkd's view: %s", n, view[n])
 		e.report.NonFatal = append(e.report.NonFatal, OutsideNICError(n, outside[n]))
 		e.fact("nic-outside:"+n, strings.Join(outside[n], ","))
 	}
@@ -259,4 +267,18 @@ func NetworkdReleases(statusJSON string, addrs []string) bool {
 		}
 	}
 	return true
+}
+
+// NetworkdView is one line of what NetworkdReleases read, said with an outside NIC so that the reason for the verdict is in the apply's output (R-NET-13,
+// rig run 966: the first apply reported hosta's ens20 outside and the second released it).
+func NetworkdView(statusJSON string) string {
+	var l networkdLink
+	if err := json.Unmarshal([]byte(statusJSON), &l); err != nil {
+		return "unreadable: " + err.Error()
+	}
+	addrs := make([]string, 0, len(l.Addresses))
+	for _, a := range l.Addresses {
+		addrs = append(addrs, a.AddressString+"="+a.ConfigSource)
+	}
+	return fmt.Sprintf("state=%q file=%q addresses=[%s]", l.AdministrativeState, l.NetworkFile, strings.Join(addrs, " "))
 }

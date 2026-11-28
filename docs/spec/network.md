@@ -293,7 +293,7 @@ Why a script and a unit and not systemd-networkd: networkd's `[CAKE]`/`[QDisc]` 
 
 ### NICs the configuration does not name (Q-NET-7)
 
-**R-NET-13** (built; TestUnusedNICs_RNET13_OnlyIdleUnnamedNICsGetTheFile, TestUnusedNICs_RNET13_FilesFollowTheConfiguration, TestUnusedNICs_RNET13_PlanLeavesTheInputAlone, TestUnusedNICs_RNET13_ANICDmzdUsedBeforeIsReleasedInOneApply, TestNetworkdReleases_RNET13_OnlyLeftoversOnManagedLinks,
+**R-NET-13** (built; TestUnusedNICs_RNET13_OnlyIdleUnnamedNICsGetTheFile, TestUnusedNICs_RNET13_FilesFollowTheConfiguration, TestUnusedNICs_RNET13_PlanLeavesTheInputAlone, TestUnusedNICs_RNET13_ANICDmzdUsedBeforeIsReleasedInOneApply, TestNetworkdReleases_RNET13_OnlyLeftoversOnManagedLinks, TestNetworkdView_RNET13_SaysWhatTheVerdictRead,
 TestUnusedNICs_RNET13_AForeignLeftoverIsReleasedInOneApply,
 TestNICOutside_RNET13_OneAlertPerNIC, TestNICRule_RNET13_LiveLinksRaiseAndClear;
 Q-NET-7, rig runs 921 and 912; rig: E and Z boot scans, `online` within 15 s on every topology, open) **The boot never waits for a NIC dmzd does not use.** The owner: "We want

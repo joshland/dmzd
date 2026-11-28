@@ -222,3 +222,16 @@ func TestUnusedNICs_RNET13_AForeignLeftoverIsReleasedInOneApply(t *testing.T) {
 		t.Errorf("the second apply is not idempotent: %s %s", f.Action, f.Path)
 	}
 }
+
+func TestNetworkdView_RNET13_SaysWhatTheVerdictRead(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{`{"AdministrativeState":"configured","NetworkFile":"/etc/systemd/network/20-ethernet.network","Addresses":[{"AddressString":"10.254.0.1","ConfigSource":"static"}]}`,
+			`state="configured" file="/etc/systemd/network/20-ethernet.network" addresses=[10.254.0.1=static]`},
+		{`{"AdministrativeState":"unmanaged"}`, `state="unmanaged" file="" addresses=[]`},
+		{`not json`, `unreadable: invalid character 'o' in literal null (expecting 'u')`},
+	} {
+		if got := NetworkdView(c.in); got != c.want {
+			t.Errorf("NetworkdView(%s) = %s, want %s", c.in, got, c.want)
+		}
+	}
+}

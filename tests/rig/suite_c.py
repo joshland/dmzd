@@ -73,6 +73,8 @@ def d_apply(ctx):
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("C2", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
+    if m and m.group(1) != "0":
+        L.print_changes(out)
     # K1
     rc, out = d.dmzctl(["vpn", "status"])
     t.rec("K1.status", "PASS" if rc == 0 else "FAIL", out[-160:].replace("\n", " | "))

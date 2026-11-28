@@ -87,6 +87,8 @@ def b_apply(ctx):
     rc, out, dt = d.ansible()
     m = re.search(r"changed=(\d+)", out)
     t.rec("C2", "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL", f"second apply changed={m.group(1) if m else '?'}")
+    if m and m.group(1) != "0":
+        L.print_changes(out)
 
 
 def w_prep(ctx):

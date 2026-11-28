@@ -86,12 +86,7 @@ def b_apply(ctx, bridge=False, sfx=None, zones=False, v6=False, t6=False, he=Fal
     t.rec("C2" + sfx, "PASS" if rc == 0 and m and m.group(1) == "0" else "FAIL",
           f"second apply rc={rc} changed={m.group(1) if m else '?'} in {dt:.0f}s")
     if m and m.group(1) != "0":
-        task = ""
-        for ln in out.splitlines():
-            if ln.startswith("TASK"):
-                task = ln
-            elif ln.startswith("changed:"):
-                print(f"CHANGED in {task}: {ln}")
+        L.print_changes(out)
 
 
 def d_state(ctx, bridge=False, sfx=None):
