@@ -177,10 +177,13 @@ func TestNetworkdReleases_RNET13_OnlyLeftoversOnManagedLinks(t *testing.T) {
 		{"dmzd's unused file: unmanaged, someone added it by hand", st("unmanaged", UnusedNICPrefix+"ens20.network", "foreign"), false},
 		{"networkd does not manage the link", st("unmanaged", "", "foreign"), false},
 		{"not JSON", "networkd is not running", false},
+		{"a file removed before the reload set it (run 970)", st("configured", "/etc/systemd/network/10-rig-ens20.network", "static"), true},
+		{"a removed file's DHCP lease: the catch-all leases it again", st("configured", "/etc/systemd/network/10-rig-ens20.network", "DHCPv4"), false},
 	}
+	gone := func(p string) bool { return p == "/etc/systemd/network/10-rig-ens20.network" }
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := NetworkdReleases(c.json, []string{"10.254.0.1"}); got != c.want {
+			if got := NetworkdReleases(c.json, []string{"10.254.0.1"}, gone); got != c.want {
 				t.Errorf("got %v, want %v", got, c.want)
 			}
 		})
@@ -194,32 +197,41 @@ func TestUnusedNICs_RNET13_AForeignLeftoverIsReleasedInOneApply(t *testing.T) {
  {"ifname":"ens20","link_type":"ether","address":"aa:bb:cc:dd:ee:20","addr_info":[{"local":"10.254.0.1","scope":"global"}]}]`
 	const flushed = `[{"ifname":"wan0","link_type":"ether","address":"aa:bb:cc:dd:ee:01","addr_info":[]},
  {"ifname":"ens20","link_type":"ether","address":"aa:bb:cc:dd:ee:20","addr_info":[]}]`
-	const status = `{"Name":"ens20","AdministrativeState":"configured","NetworkFile":"/etc/systemd/network/20-ethernet.network",` +
-		`"Addresses":[{"AddressString":"10.254.0.1","ConfigSource":"foreign"}]}`
+	st := func(file, src string) string {
+		return `{"Name":"ens20","AdministrativeState":"configured","NetworkFile":"` + file + `",` +
+			`"Addresses":[{"AddressString":"10.254.0.1","ConfigSource":"` + src + `"}]}`
+	}
 	x := Extras{Links: []Link{{Name: "wan0", Mac: "aa:bb:cc:dd:ee:01"}}}
 	link := `[{"ifname":"wan0","address":"aa:bb:cc:dd:ee:01"}]`
 
-	e, fsys, run := newEnv(t, stub(), x, nil)
-	run.On(`^ip -j -d addr show$`, Result{Stdout: withOld})
-	run.On(`^ip -j link show$`, Result{Stdout: link})
-	run.On(`^networkctl status ens20 --json=short$`, Result{Stdout: status})
-	r := apply(t, e)
-	if _, err := fsys.ReadFile(UnusedNICPrefix + "ens20.network"); err != nil {
-		t.Fatalf("ens20 got no unused-NIC file: %v", err)
-	}
-	if len(r.NonFatal) != 0 {
-		t.Errorf("a leftover networkd removes itself was reported outside dmzd's control: %v", r.NonFatal)
-	}
-	fl, rl := run.Index("ip addr flush dev ens20 scope global"), run.Index("networkctl reload")
-	if fl < 0 || rl < 0 || fl < rl {
-		t.Errorf("ens20's leftover is not flushed after the networkd reload (flush %d, reload %d)", fl, rl)
-	}
+	for name, status := range map[string]string{
+		"foreign under the catch-all (run 959)":                 st("/etc/systemd/network/20-ethernet.network", "foreign"),
+		"static from a file removed before the apply (run 970)": st("/etc/systemd/network/10-rig-ens20.network", "static"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, fsys, run := newEnv(t, stub(), x, nil)
+			run.On(`^ip -j -d addr show$`, Result{Stdout: withOld})
+			run.On(`^ip -j link show$`, Result{Stdout: link})
+			run.On(`^networkctl status ens20 --json=short$`, Result{Stdout: status})
+			r := apply(t, e)
+			if _, err := fsys.ReadFile(UnusedNICPrefix + "ens20.network"); err != nil {
+				t.Fatalf("ens20 got no unused-NIC file: %v", err)
+			}
+			if len(r.NonFatal) != 0 {
+				t.Errorf("a leftover networkd removes itself was reported outside dmzd's control: %v", r.NonFatal)
+			}
+			fl, rl := run.Index("ip addr flush dev ens20 scope global"), run.Index("networkctl reload")
+			if fl < 0 || rl < 0 || fl < rl {
+				t.Errorf("ens20's leftover is not flushed after the networkd reload (flush %d, reload %d)", fl, rl)
+			}
 
-	e2, _, run2 := newEnvOn(t, fsys, stub(), x, nil)
-	run2.On(`^ip -j -d addr show$`, Result{Stdout: flushed})
-	run2.On(`^ip -j link show$`, Result{Stdout: link})
-	for _, f := range apply(t, e2).Files {
-		t.Errorf("the second apply is not idempotent: %s %s", f.Action, f.Path)
+			e2, _, run2 := newEnvOn(t, fsys, stub(), x, nil)
+			run2.On(`^ip -j -d addr show$`, Result{Stdout: flushed})
+			run2.On(`^ip -j link show$`, Result{Stdout: link})
+			for _, f := range apply(t, e2).Files {
+				t.Errorf("the second apply is not idempotent: %s %s", f.Action, f.Path)
+			}
+		})
 	}
 }
 

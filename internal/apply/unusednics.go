@@ -5,7 +5,9 @@ package apply
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"sort"
 	"strings"
@@ -144,7 +146,7 @@ func (e *Engine) unusedNICs(ctx context.Context) bool {
 		} else {
 			view[n] = NetworkdView(st.Stdout)
 		}
-		if st.OK() && NetworkdReleases(st.Stdout, outside[n]) {
+		if st.OK() && NetworkdReleases(st.Stdout, outside[n], e.fileGone) {
 			e.say("unused NICs: %s holds %s that networkd did not set (left by an earlier configuration) on a link it manages: the NIC is unused",
 				n, strings.Join(outside[n], ", "))
 			unused = append(unused, n)
@@ -177,6 +179,12 @@ func (e *Engine) unusedNICs(ctx context.Context) bool {
 		e.fact("nic-released", fmt.Sprint(released))
 	}
 	return true
+}
+
+// fileGone reports whether path is no longer on disk (NetworkdReleases).
+func (e *Engine) fileGone(path string) bool {
+	_, err := e.FS.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // dmzNetworkNICs is every NIC name and lower-case MAC that a [Match] section of one of dmzd's own .network files on disk names now (R-NET-13). The unused-NIC
@@ -246,7 +254,12 @@ type networkdLink struct {
 // the link is managed by networkd and every one of the addresses is foreign to it (ConfigSource "foreign"), or the link's .network file is one of dmzd's
 // own. An address networkd set from another file (static or DHCP: the admin's, perhaps the session's), or any address on a link networkd does not manage,
 // stays outside dmzd's control.
-func NetworkdReleases(statusJSON string, addrs []string) bool {
+//
+// gone reports a path that is no longer on disk. When the .network file networkd names for the link is gone, a static address it set is a leftover too:
+// networkd still shows the file it loaded until the apply reloads it, and then drops the address (rig run 970: the rig removed its own ens20 file just
+// before the apply, the first apply saw "static" from that file and reported the NIC outside, the second released it). A DHCP address is not: the
+// catch-all can lease it again.
+func NetworkdReleases(statusJSON string, addrs []string, gone func(string) bool) bool {
 	var l networkdLink
 	if err := json.Unmarshal([]byte(statusJSON), &l); err != nil || len(addrs) == 0 {
 		return false
@@ -261,8 +274,9 @@ func NetworkdReleases(statusJSON string, addrs []string) bool {
 	for _, a := range l.Addresses {
 		src[a.AddressString] = a.ConfigSource
 	}
+	fileGone := l.NetworkFile != "" && gone != nil && gone(l.NetworkFile)
 	for _, a := range addrs {
-		if src[a] != "foreign" {
+		if src[a] != "foreign" && !(fileGone && src[a] == "static") {
 			return false
 		}
 	}
