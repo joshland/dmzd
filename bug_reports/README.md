@@ -70,4 +70,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-70](report-70.md) | The lease-names daemon waits on the journal, so a DHCP storm delays the names by the journal's lag | fixed in 2.0.18 |
 | [report-71](report-71.md) | bird's start and reload cannot rewrite the BGP role file (read-only /etc in bird.service) | fixed in 2.0.19 |
 | [report-72](report-72.md) | After a takeover that rolled back by itself (failed sshd check), the node had no default route | open |
-| [report-73](report-73.md) | `ha add` in the field: the pairing failed, and the second box then held the LAN address and the WAN lease beside the standalone first node | open |
+| [report-73](report-73.md) | `ha add` in the field: the pairing failed, and the second box then held the LAN address and the WAN lease beside the standalone first node | fixed in 2.0.29 (rig proof pending) |

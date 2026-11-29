@@ -1,6 +1,6 @@
 # report-73: `ha add` in the field: the pairing failed, and the second box then held the LAN address and the WAN lease beside the standalone first node
 
-- **Status:** open
+- **Status:** fixed in 2.0.29 (rig proof pending; the KVM bed's V18 reproduces the failed pairing)
 - **Found:** 2026-11-29, field (the owner's first `dmzctl ha add` on a live standalone box, 2.0.27, two Proxmox VMs)
 - **Area:** CLI (`ha add`, `ha pair`), HA (link-local pairing)
 - **Requirements:** R-CLI-79 (the pairing), R-CLI-80 (the bring-up order and the way back), R-SW-38 / Q-HA-20 (commit-then-reveal)
@@ -134,6 +134,20 @@ Not yet reproduced. Next steps:
 3. **Active check (C):** `waitPrimary` checks keepalived's state (MASTER) as well as the addresses.
 4. **Recovery:** find out why `restore`, `rollback` and `apply` failed after the reboot; the command journal could keep the first line of a failing
    command's error.
+
+## Fixed (2.0.29)
+
+- **A, the pairing:** `ha pair` sends its reveal as soon as it holds the peer's commitment and keeps announcing for at least 3 × interval + 2 s, however
+  fast the confirm (R-SW-38; TestPair_RSW38_YesKeepsRevealingOverALossyLink, which fails on the old code).
+- **B, the way back (Q-HA-37, C):** the second box is held in maintenance from `--receive` until it is confirmed (FAULT on a shared WAN), so it never takes
+  the LAN address or the WAN before then; a failure after its takeover stops it and rolls it back over the session before the first node reverts
+  (R-CLI-80; TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst, TestBringUp_QHA37_SecondBoxHeldUntilConfirmed; bed V18: for a minute after the failed
+  pairing only the first node held the LAN address and the WAN lease).
+- **C, the active check:** `waitPrimary` also wants keepalived MASTER.
+- **The alerts (Q-ALERT-4):** AL-WAN-2 (no WAN lease on the node that should hold it) and AL-NET-9 (an address another MAC answers for) (R-ALERT-10,
+  R-ALERT-11; bed V19).
+- **The journal (Q-HA-36):** on on both boxes during and after `ha add`, unless `--no-journal`.
+- Still open: why `restore`, `rollback` and `apply` failed on the first node after the incident (item 4 of the proposed fixes).
 
 ## Related decisions
 

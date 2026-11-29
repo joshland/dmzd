@@ -87,6 +87,8 @@ chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/dev/des
    site outage and a provider block. Three records: Q-HA-37 (stop the second box first on a failure), Q-ALERT-4 (owner: "a significant alert if dhcp on
    wan fails when we have dhcp configured for wan", with a duplicate-address alert), Q-HA-36 (owner: `ha add` recommends the command journal, and the
    second box gets it when the first node has it). The pairing race (report-73, cause A) is a defect and needs no decision.
+   **Decided and built (2026-11-29, 2.0.29):** Q-ALERT-4 B, Q-HA-36 (journal on unless `--no-journal`), Q-HA-37 C, and the pairing fix; bed V15, V16,
+   V18, V19. Open: a rig run (phase Z on rig 1), and why restore, rollback and apply failed on the first node after the incident.
 
 ## 4. Defects (fix and prove)
 

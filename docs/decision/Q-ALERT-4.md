@@ -54,6 +54,6 @@ Option B:
 
 ## Actions
 
-- [ ] alerts.md: R-ALERT requirements for AL-WAN-2 and AL-NET-9; ALERT-CATALOGUE.md rows; doctor.md lines.
-- [ ] The rules in the engine, with tests that name the requirements.
-- [ ] A bed scenario: the ISP stops answering DHCP; two boxes hold one address.
+- [x] alerts.md R-ALERT-10 and R-ALERT-11; ALERT-CATALOGUE.md rows; doctor.md R-DOC-9 (2.0.29).
+- [x] The rules in the engine (`internal/addrwatch`, `alerts.WANLeaseConds`, `alerts.DuplicateConds`), with tests that name the requirements; dmzd.service allows AF_PACKET for `arping`.
+- [x] A bed scenario: V19 (the ISP stops answering DHCP; another machine takes the WAN address).

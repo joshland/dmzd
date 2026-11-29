@@ -50,5 +50,6 @@ they were.
 
 ## Actions
 
-- [ ] cli.md: R-CLI-79 / R-CLI-81 (`--no-journal`; the journal on on both boxes by default, the second box's before its takeover); a test for each.
-- [ ] The bed: an `ha add` scenario checks the second box's journal holds its takeover.
+- [x] cli.md R-CLI-79 and the plan text of R-CLI-81 (`--no-journal`; the journal on on both boxes by default, the second box's at `--receive`) (2.0.29); tests
+  `TestBringUp_RCLI80_SafeOrder`, `TestBringUp_QHA36_NoJournalLeavesBothAsTheyWere`, `TestReceive_RCLI79_DocAndSecretsIdentical`.
+- [x] The bed: V15 and V18 check that `ha add` switched both journals on and that the second box's journal holds its takeover.

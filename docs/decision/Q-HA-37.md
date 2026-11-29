@@ -55,6 +55,6 @@ Option C:
 
 ## Actions
 
-- [ ] cli.md R-CLI-80: the new way back and the held-back keepalived; tests (`TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst`, and one for the
-  held-back keepalived).
-- [ ] The KVM bed: a failed pairing leaves exactly one holder of the LAN address and the WAN.
+- [x] cli.md R-CLI-79/R-CLI-80, contracts/ha-add.md, HA-ADD.md: the hold and the new way back (2.0.29); tests `TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst`,
+  `TestBringUp_QHA37_SecondBoxHeldUntilConfirmed`.
+- [x] The KVM bed: V18 (a failed pairing leaves exactly one holder of the LAN address and the WAN); V15 checks the hold and the release.
