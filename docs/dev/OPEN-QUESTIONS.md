@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-28 | [Q-ALERT-2](../decision/Q-ALERT-2.md) | A boot-health check on every dmzd node: read the finished boot, raise alerts on known stalls and degradations, recommend fixes | Not decided. A nothing, B a separate script or unit, C the daemon checks once per boot and feeds the alert engine, doctor and /metrics (recommended), with AL-BOOT-1 to 7 |
 | 2026-11-27 | [Q-RTG-5](../decision/Q-RTG-5.md) | Who owns /etc/bird/dmz-role.conf under HA: the apply (configured role, today) or the gate (VRRP state)? With report-71 fixed both write it, so an apply on a node whose state differs from its role is not idempotent (rig run 929) | Not decided. A gate owns, apply seeds once (recommended); B apply renders from the state; C ignore in idempotency |
 | 2026-11-27 | [Q-RIG-4](../decision/Q-RIG-4.md) | How a Prometheus polls the rig nodes at field cadence with no certificate or token handling on its side (the API is LAN-only and the rollback renews tokens) | Not decided. A Alloy on each node scrapes locally and remote-writes (recommended), B a relay on each rig client, C a fixed token restored each apply (product change), D WAN listener (rejected) |
 | 2026-11-25 | [Q-HA-31](../decision/Q-HA-31.md) | May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment (reverses R-SW-2, R-SW-3) | Not decided. A no, B opt-in signed unicast raw-Ethernet path in the Go guard (recommended, after M3), C readiness probe only, D a separate Zig service |
@@ -34,6 +33,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-28 | [Q-ALERT-2](../decision/Q-ALERT-2.md) | A boot-health check on every dmzd node | C: dmzd's daemon checks each boot once it has finished and feeds the alert engine, doctor and /metrics (AL-BOOT-1 to 7) |
 | 2026-11-28 | [Q-LOG-4](../decision/Q-LOG-4.md) | Logs in RAM by default, few local writes on flash, and optional shipping to Loki with Vector | C: the journal in RAM (`logging.journal.ram`, recommended by dmzd), a storage profile (`logging.storage`, heavily limited writes on flash), a small on-disk event namespace, the DNS query log local only without Loki, Vector to Loki when `logging.ship.loki` is set; the soak measures disk writes first |
 | 2026-11-27 | [Q-HA-34](../decision/Q-HA-34.md) | Does one missed gateway ping make a guarded VIP pair's WAN down, or three in a row? | Owner: "option c with the 3s defaults.  Best of A&C in one option". `ha.wan_check.fall` (1 to 10, default 3) for the guard and keepalived's script; built in 2.0.20 |
 | 2026-11-27 | [Q-HA-35](../decision/Q-HA-35.md) | Does an apply that changes dhcpcd-wan.conf (the pinned wan.dhcp_servers) act on the active shared-WAN node at once? | Owner: "option a - if we ahve pinned dhcp servers, we should pivot immediatley because i t may be consequential- we should strongly warn about the consequences and the interruption before applying." A, with a strong warning before the apply |

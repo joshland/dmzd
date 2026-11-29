@@ -1,9 +1,9 @@
 ---
 id: Q-ALERT-2
 title: "A boot-health check on every dmzd node: read the finished boot, raise alerts on known stalls and degradations, and say what to do"
-status: open
+status: decided
 raised: 2026-11-28
-decided:
+decided: 2026-11-28
 decider: owner
 blocks: []
 spec: [docs/spec/alerts.md, docs/spec/doctor.md, docs/admin/ALERT-CATALOGUE.md, docs/spec/api.md]
@@ -73,7 +73,10 @@ C, in steps.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-28), verbatim: "Let's go ahead and build the boot time alerting, and it can be within dmzd."
+
+Option C as recommended: the daemon runs the check once per boot, after the boot has finished, and feeds the alert engine, `dmzctl doctor` and `/metrics`,
+with AL-BOOT-1 to 7 and the thresholds proposed above as constants.
 
 ## Actions
 
