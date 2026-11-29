@@ -71,8 +71,10 @@ var (
 	stallRe = regexp.MustCompile(`clocksource: .*[Ww]atchdog.*(timed out|unstable)|clocksource: timekeeping watchdog|rcu: INFO: rcu_\w+ (self-)?detected stall|` +
 		`rcu_\w+ self-detected stall|BUG: soft lockup|hard LOCKUP|INFO: task .* blocked for more than \d+ seconds`)
 	// an unclean shutdown, as the kernel sees it
-	uncleanKernel = regexp.MustCompile(`EXT4-fs error|EXT4-fs .*recovery complete|XFS .*Starting recovery|BTRFS .*(error|corrupt)|FAT-fs .*not properly unmounted|` +
-		`Volume was not properly unmounted`)
+	uncleanKernel = regexp.MustCompile(`EXT4-fs error|EXT4-fs .*recovery complete|XFS .*Starting recovery|BTRFS .*(error|corrupt)`)
+	// FAT's dirty flag: on the boot loader's partition it follows every clean reboot (runs 981, 983), so there it is a note (Q-ALERT-3); on any other
+	// FAT mount it is a sign of an unclean shutdown
+	fatDirty        = regexp.MustCompile(`FAT-fs \(([^)]+)\).*not properly unmounted`)
 	uncleanJournald = regexp.MustCompile(`corrupted or uncleanly shut down`)
 	uncleanKea      = regexp.MustCompile(`DHCPSRV_MEMFILE_LEASE_FILE_LOAD_FAILED|DHCPSRV_MEMFILE_LFC_.*FAIL`)
 	flushRe         = regexp.MustCompile(`Time spent on flushing to \S+ is (.+?) for (\d+) entries`)
@@ -163,9 +165,10 @@ type Report struct {
 
 // Input is everything the check reads from one node.
 type Input struct {
-	Boot       []Entry // the current boot: the manager's records, the kernel's lines, journald's and Kea's
-	Virt       string  // systemd-detect-virt's answer ("none" on metal; "" when unknown)
-	Keepalived string  // keepalived's lines of the previous boot (-o cat); "" when there is no previous boot
+	Boot       []Entry  // the current boot: the manager's records, the kernel's lines, journald's and Kea's
+	Virt       string   // systemd-detect-virt's answer ("none" on metal; "" when unknown)
+	Keepalived string   // keepalived's lines of the previous boot (-o cat); "" when there is no previous boot
+	BootParts  []string // the kernel names of the boot loader's partitions (ESP, XBOOTLDR, or FAT on /boot, /efi, /boot/efi), e.g. "sda1" (Q-ALERT-3)
 }
 
 func spans(es []Entry) map[string]Span {
@@ -290,11 +293,18 @@ func (r *Report) judge(in Input, failed map[string]float64, timeouts map[string]
 	}
 	// AL-BOOT-2 and AL-BOOT-3 and AL-BOOT-5 read single lines
 	var stalls, unclean, readable []string
+	fatBoot := ""
 	flushS, flushN := 0.0, 0
 	for _, e := range in.Boot {
 		switch {
 		case e.Transport == "kernel" && stallRe.MatchString(e.Message):
 			stalls = append(stalls, fmt.Sprintf("%.1f s: %s", e.Mono, e.Message))
+		case e.Transport == "kernel" && fatDirty.MatchString(e.Message):
+			if dev := fatDirty.FindStringSubmatch(e.Message)[1]; contains(in.BootParts, dev) {
+				fatBoot = dev
+			} else {
+				unclean = append(unclean, e.Message)
+			}
 		case e.Transport == "kernel" && uncleanKernel.MatchString(e.Message),
 			e.Ident == "systemd-journald" && uncleanJournald.MatchString(e.Message),
 			strings.HasPrefix(e.Ident, "kea-") && uncleanKea.MatchString(e.Message):
@@ -352,11 +362,14 @@ func (r *Report) judge(in Input, failed map[string]float64, timeouts map[string]
 		r.add(Unclean, subjectForBoot, "warning", "the previous shutdown was not clean: "+first(unclean, 3),
 			"the power and the shutdown path (a hard reset, a power cut, a hypervisor stop); on an HA pair, the peer's takeover time")
 	}
-	// AL-BOOT-6 with the known notes
+	// AL-BOOT-6 with the known notes; the boot partition's FAT flag is one (Q-ALERT-3)
 	for _, u := range r.PreSlow {
 		if n := note(u.Unit); n != "" {
 			r.Notes = append(r.Notes, fmt.Sprintf("%s (%.1f s): %s", u.Unit, u.Seconds, n))
 		}
+	}
+	if fatBoot != "" {
+		r.Notes = append(r.Notes, "the boot partition ("+fatBoot+") says it was not properly unmounted: expected after a clean reboot, not an unclean shutdown (fsck.fat -n /dev/"+fatBoot+" checks it)")
 	}
 	if v, ok := r.Stages["pre_networkd"]; ok && v > PreNetworkdLimit {
 		var names []string
@@ -474,7 +487,51 @@ func Scan(ctx context.Context, run apply.Runner, bootTime time.Time) *Report {
 	if k := run.Run(ctx, apply.Cmd{Argv: []string{"journalctl", "-b", "-1", "-u", "keepalived", "-o", "cat", "--no-pager", "-q"}}); k.OK() {
 		in.Keepalived = k.Stdout
 	}
+	in.BootParts = BootParts(run.Run(ctx, apply.Cmd{Argv: []string{"lsblk", "-J", "-o", "NAME,PARTTYPE,FSTYPE,MOUNTPOINT"}}).Stdout)
 	return Analyse(in)
+}
+
+// The partition types of the boot loader's partitions: the EFI system partition and the extended boot loader partition (XBOOTLDR).
+var bootPartTypes = map[string]bool{"c12a7328-f81f-11d2-ba4b-00a0c93ec93b": true, "bc13c2ff-59e6-4262-a352-b275fd6f7172": true}
+
+// BootParts reads `lsblk -J -o NAME,PARTTYPE,FSTYPE,MOUNTPOINT` and returns the kernel names of the boot loader's partitions: by partition type, or a FAT
+// filesystem mounted on /boot, /efi or /boot/efi (Q-ALERT-3).
+func BootParts(text string) []string {
+	type dev struct {
+		Name       string `json:"name"`
+		PartType   string `json:"parttype"`
+		FSType     string `json:"fstype"`
+		MountPoint string `json:"mountpoint"`
+		Children   []dev  `json:"children"`
+	}
+	var doc struct {
+		Devices []dev `json:"blockdevices"`
+	}
+	if json.Unmarshal([]byte(text), &doc) != nil {
+		return nil
+	}
+	var out []string
+	var walk func([]dev)
+	walk = func(ds []dev) {
+		for _, d := range ds {
+			mp := map[string]bool{"/boot": true, "/efi": true, "/boot/efi": true}[d.MountPoint]
+			if bootPartTypes[strings.ToLower(d.PartType)] || (d.FSType == "vfat" && mp) {
+				out = append(out, d.Name)
+			}
+			walk(d.Children)
+		}
+	}
+	walk(doc.Devices)
+	return out
+}
+
+func contains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
 }
 
 // Starting reports whether systemd still says the boot is starting (`systemctl is-system-running`, which exits non-zero when degraded: the text decides).

@@ -57,6 +57,7 @@ STACK = re.compile(r"^(dmz|dmzd|keepalived|conntrackd|kea-|dnsdist|kresd|knot-re
 TIMEOUT_START = re.compile(r"(start|start-pre|start-post) operation timed out|Job .* timed out")
 TIMEOUT_STOP = re.compile(r"State '(stop-sigterm|stop-final-sigterm|stop-sigkill|final-sigterm|final-sigkill|stop-post)' timed out|"
                           r"Killing process \d+ .*with signal SIGKILL|(stop|stop-post) operation timed out")
+FAT_DIRTY = re.compile(r"FAT-fs \(([^)]+)\).*not properly unmounted")  # Q-ALERT-3: follows every clean reboot on the boot partition; recorded, not judged
 CORRUPT = re.compile(r"corrupted or uncleanly shut down|EXT4-fs error|EXT4-fs .*recovery complete|XFS .*Starting recovery|BTRFS .*(error|corrupt)|"
                      r"DHCPSRV_MEMFILE_LEASE_FILE_LOAD_FAILED|DHCPSRV_MEMFILE_LFC_.*FAIL")
 # (unit that must have stopped, unit whose stop must not have begun yet): their last packets need the network
@@ -374,6 +375,8 @@ def run(t, phase, node, emit_lines=True):
     if down:
         slow = sorted(((b - a, u) for u, (a, b, _) in stack(down["units"]).items() if b is not None), reverse=True)[:5]
         print(f"sysd {node}: slowest stack stops {[(u, round(d, 2)) for d, u in slow]}", flush=True)
+    fat = [ln for ln in sh("journalctl -b 0 -k -o cat --no-pager", 60)[1].splitlines() if FAT_DIRTY.search(ln)]
+    print(f"sysd {node}: FAT 'not properly unmounted' lines this boot (Q-ALERT-3, information): {fat[:2] or 'none'}", flush=True)
     wait_finished()  # run 981: hostb was still "starting" 61 s after its boot, so the doctor had no boot section to compare
     doc = sh("dmzctl doctor --json --no-probe", 300)[1]
     ids = dmzd_verdict(doc)

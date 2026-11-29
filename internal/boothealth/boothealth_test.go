@@ -73,7 +73,8 @@ func TestAnalyse_RALERT9_FindingsAndStages(t *testing.T) {
 		{"a stack unit failed, and one timed out", Input{Boot: boot(Entry{MessageID: msgFailed, Unit: "kea-dhcp4.service", Mono: 38},
 			Entry{Unit: "keepalived.service", Message: "keepalived.service: start operation timed out. Terminating.", Mono: 39},
 			Entry{MessageID: msgFailed, Unit: "cups.service", Mono: 38})}, []string{"AL-BOOT-4(kea-dhcp4.service)", "AL-BOOT-4(keepalived.service)", "AL-BOOT-6(boot)"}},
-		{"FAT not properly unmounted", Input{Boot: boot(kmsg(3, "FAT-fs (vda1): Volume was not properly unmounted. Some data may be corrupt. Please run fsck."))}, []string{"AL-BOOT-5(boot)", "AL-BOOT-6(boot)"}},
+		{"FAT not properly unmounted, not the boot partition", Input{Boot: boot(kmsg(3, "FAT-fs (vdb1): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.")), BootParts: []string{"vda1"}}, []string{"AL-BOOT-5(boot)", "AL-BOOT-6(boot)"}},
+		{"FAT not properly unmounted on the boot partition: a note (Q-ALERT-3)", Input{Boot: boot(kmsg(3, "FAT-fs (vda1): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.")), BootParts: []string{"vda1"}}, []string{"AL-BOOT-6(boot)"}},
 		{"journald's files from an unclean shutdown", Input{Boot: boot(Entry{Ident: "systemd-journald", Message: "File /var/log/journal/x/system.journal corrupted or uncleanly shut down, renaming and replacing."})}, []string{"AL-BOOT-5(boot)", "AL-BOOT-6(boot)"}},
 		{"MASTER at shutdown without priority 0", Input{Boot: boot(), Keepalived: "(VI_1) Entering MASTER STATE\nStopping\n"}, []string{"AL-BOOT-5(boot)", "AL-BOOT-6(boot)"}},
 		{"MASTER at shutdown with priority 0", Input{Boot: boot(), Keepalived: "(VI_1) Entering MASTER STATE\n(VI_1) sent 0 priority\nStopped\n"}, []string{"AL-BOOT-6(boot)"}},
@@ -106,6 +107,40 @@ func TestAnalyse_RALERT9_StagesFromNetworkdStart(t *testing.T) {
 	f := r.Findings[0]
 	if f.ID != PreNetworkd || f.Severity != "info" || !strings.Contains(f.Text, "ldconfig.service") || !strings.Contains(f.Text, "after an upgrade") || len(r.Notes) != 2 {
 		t.Fatalf("AL-BOOT-6 %+v, notes %v", f, r.Notes)
+	}
+}
+
+// Q-ALERT-3: the boot loader's partition says "not properly unmounted" after every clean reboot (runs 981, 983). That line is a note, in doctor and in
+// AL-BOOT-6's text, never AL-BOOT-5; the same line for another FAT mount, or any other sign, still raises AL-BOOT-5.
+func TestAnalyse_RALERT9_BootPartitionFATIsANote(t *testing.T) {
+	fat := kmsg(3, "FAT-fs (sda1): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.")
+	r := Analyse(Input{Boot: boot(fat), BootParts: []string{"sda1"}})
+	if r.Fired(Unclean) {
+		t.Fatalf("the boot partition's FAT flag raised AL-BOOT-5: %+v", r.Findings)
+	}
+	if len(r.Notes) != 3 || !strings.Contains(r.Notes[2], "boot partition (sda1)") || !strings.Contains(r.Findings[0].Text, "boot partition (sda1)") {
+		t.Fatalf("notes %v, AL-BOOT-6 %q", r.Notes, r.Findings[0].Text)
+	}
+	journald := Entry{Ident: "systemd-journald", Message: "File /var/log/journal/x/system.journal corrupted or uncleanly shut down, renaming and replacing."}
+	if r := Analyse(Input{Boot: boot(fat, journald), BootParts: []string{"sda1"}}); !r.Fired(Unclean) || strings.Contains(r.Findings[0].Text+r.Findings[1].Text, "FAT-fs") {
+		t.Fatalf("a real unclean shutdown still raises AL-BOOT-5, from journald and not the FAT line: %+v", r.Findings)
+	}
+	if r := Analyse(Input{Boot: boot(fat)}); !r.Fired(Unclean) {
+		t.Fatal("with the boot partitions unknown, the FAT line counts as before")
+	}
+}
+
+func TestBootParts_QALERT3_ByTypeOrMount(t *testing.T) {
+	text := `{"blockdevices":[{"name":"sda","parttype":null,"fstype":null,"mountpoint":null,"children":[
+	 {"name":"sda1","parttype":"C12A7328-F81F-11D2-BA4B-00A0C93EC93B","fstype":"vfat","mountpoint":null},
+	 {"name":"sda2","parttype":"4f68bce3-e8cd-4db1-96e7-fbcaf984b709","fstype":"ext4","mountpoint":"/"}]},
+	 {"name":"sdb","parttype":null,"fstype":null,"mountpoint":null,"children":[{"name":"sdb1","parttype":"0x83","fstype":"vfat","mountpoint":"/boot"},
+	 {"name":"sdb2","parttype":"0x83","fstype":"vfat","mountpoint":"/srv"}]}]}`
+	if got := strings.Join(BootParts(text), " "); got != "sda1 sdb1" {
+		t.Fatalf("boot partitions %q", got)
+	}
+	if BootParts("lsblk: not found") != nil {
+		t.Fatal("unreadable output: none")
 	}
 }
 
@@ -166,6 +201,7 @@ func TestScan_RALERT9_ReadsTheBootBounded(t *testing.T) {
 	f.On(`^journalctl -b 0 `, apply.Result{Stdout: `{"MESSAGE":"FAT-fs (vda1): Volume was not properly unmounted.","_TRANSPORT":"kernel","__MONOTONIC_TIMESTAMP":"3000000"}`})
 	f.On(`^systemd-detect-virt`, apply.Result{Stdout: "kvm\n"})
 	f.On(`^journalctl -b -1 `, apply.Result{Code: 1, Stderr: "Data from the specified boot (-1) is not available"})
+	f.On(`^lsblk -J`, apply.Result{Stdout: `{"blockdevices":[{"name":"vda","children":[{"name":"vda1","parttype":"0x83","fstype":"ext4","mountpoint":"/"}]}]}`})
 	r := Scan(context.Background(), f, time.Unix(1000, 0))
 	if r.Virt != "kvm" || !r.Fired(Unclean) {
 		t.Fatalf("%+v", r)

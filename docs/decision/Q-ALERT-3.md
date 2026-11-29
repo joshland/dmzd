@@ -56,6 +56,6 @@ for any other mount, and every other sign of an unclean shutdown, still raises A
 
 ## Actions
 
-- [ ] alerts.md R-ALERT-9 and the AL-BOOT-5 row in ALERT-CATALOGUE.md: the boot partition's FAT line is a note.
-- [ ] `internal/boothealth`: match the FAT line against the boot partition's device, report it as a note, and add a test that names R-ALERT-9.
-- [ ] Rig phase Z: record whether the FAT line follows each clean reboot, as information.
+- [x] alerts.md R-ALERT-9 and the AL-BOOT-5 row in ALERT-CATALOGUE.md: the boot partition's FAT line is a note (2.0.28).
+- [x] `internal/boothealth`: match the FAT line against the boot partition's device, report it as a note, and add a test that names R-ALERT-9 (2.0.28, `TestAnalyse_RALERT9_BootPartitionFATIsANote`).
+- [x] Rig phase Z: record whether the FAT line follows each clean reboot, as information (tests/rig/sysdscan.py, `FAT_DIRTY`).
