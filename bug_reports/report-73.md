@@ -8,6 +8,19 @@
   second box's takeover window ran out (up to 20 minutes). Every client behind the box loses its gateway, and the uplink sees one address on two MACs.
   The admin could not recover cleanly by hand either (below).
 
+## The owner's account (2026-11-29)
+
+"pairing faield, dmz-1 took over and we ende up with duplicate ip addresses. All of th einternet stopped,a nd the provider blocked us for a while. it was
+a terrbile outcome. I manually shutdown dmz-1, and them dmz-0 did not recover. We clearly need a significant alert if dhcp on wan fails when we have dhcp
+configured for wan."
+
+dmz-0 is the first node below and dmz-1 the second box. The outcome:
+
+- The whole site lost the internet.
+- The provider blocked the uplink for a while, after seeing the public address on two MACs.
+- With the second box shut down by hand, the first node still did not recover its WAN.
+- Nothing in dmzd said that the WAN had no lease. The WAN lease alert the owner asks for is raised as Q-ALERT-4.
+
 ## Names used here
 
 The raw evidence (screen output, `ip monitor` on the second box, dmzctl's command journal of the first node) is kept locally by the owner and is not
@@ -117,11 +130,11 @@ Not yet reproduced. Next steps:
 2. **Way back (B):** on a failure after the second box's takeover, `ha add` first runs `dmzctl host rollback` on the second box over the session (or at
    least stops keepalived, dhcpcd-wan and the guard there), and only then reverts the first node. If the session is gone, it says plainly that the second
    box may hold the LAN address and the WAN until its window ends, and how to stop it at its console. This changes R-CLI-80's "whose takeover window rolls
-   it back", so it needs the owner's word. Test: `TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst`, plus a bed scenario.
+   it back", so it needs the owner's word (Q-HA-37). Test: `TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst`, plus a bed scenario.
 3. **Active check (C):** `waitPrimary` checks keepalived's state (MASTER) as well as the addresses.
 4. **Recovery:** find out why `restore`, `rollback` and `apply` failed after the reboot; the command journal could keep the first line of a failing
    command's error.
 
 ## Related decisions
 
-Q-HA-32 (`ha add`), Q-CLI-13, Q-HA-20 (commit-then-reveal), Q-HA-10 (the compare step).
+Q-HA-37 (the way back), Q-ALERT-4 (the WAN lease alert), Q-HA-36 (the journal on both boxes), Q-HA-32 (`ha add`), Q-CLI-13, Q-HA-20 (commit-then-reveal), Q-HA-10 (the compare step).
