@@ -256,6 +256,20 @@ def dmzd_verdict(doctor_json):
     return {f["alert"] for f in boot if (f.get("alert") or "").startswith("AL-BOOT-")}
 
 
+def unjudged_why(doctor_json):
+    """Why `dmzctl doctor --json` gave no boot section to judge, in a few words (run 983: hosta was not judged, and nothing said why)."""
+    try:
+        d = json.loads(doctor_json or "")
+    except ValueError:
+        return "the doctor's output is not JSON: " + repr((doctor_json or "")[:160])
+    fs = d.get("findings") or []
+    boot = [f for f in fs if f.get("check") == "boot"]
+    if boot:
+        return boot[0].get("text") or "boot section without text"
+    bad = [f"{f.get('check')}: {f.get('text')}" for f in fs if f.get("level") == "defect"][:2]
+    return "no boot section; defects: " + ("; ".join(bad)[:240] if bad else f"none ({len(fs)} findings)")
+
+
 def agreement(found, ids):
     """(ok, text): do the scan's findings and dmzd's AL-BOOT ids agree (AGREE)? ids None: not judged."""
     if ids is None:
@@ -361,7 +375,11 @@ def run(t, phase, node, emit_lines=True):
         slow = sorted(((b - a, u) for u, (a, b, _) in stack(down["units"]).items() if b is not None), reverse=True)[:5]
         print(f"sysd {node}: slowest stack stops {[(u, round(d, 2)) for d, u in slow]}", flush=True)
     wait_finished()  # run 981: hostb was still "starting" 61 s after its boot, so the doctor had no boot section to compare
-    ok, text = agreement(found, dmzd_verdict(sh("dmzctl doctor --json --no-probe", 300)[1]))
+    doc = sh("dmzctl doctor --json --no-probe", 300)[1]
+    ids = dmzd_verdict(doc)
+    ok, text = agreement(found, ids)
+    if ids is None:
+        text += " [" + unjudged_why(doc) + "]"
     t.rec("sysd.dmzd_agrees", "PASS" if ok else "FAIL", f"{node}: {text}")
     if emit_lines:
         emit(lines(phase, node, up, down, found))

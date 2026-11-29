@@ -138,7 +138,8 @@ def happy(name, sid, reboot_too=True):
     _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
     if not rec(f"{sid}.confirmed", st.strip() == "confirmed", f"state={st.strip()!r} {out[-300:]!r}" if st.strip() != "confirmed" else ""):
         return
-    rec(f"{sid}.console", "Verified and confirmed" in out and "provisioning mode is on" in out, "the console shows the confirm and the webbs URL")
+    shown = "Verified and confirmed" in out and "provisioning mode is on" in out
+    rec(f"{sid}.console", shown, "the console shows the confirm and the webbs URL" + ("" if shown else f": {out[-600:]!r}"))
     _, links = sh(name, "ls /sys/class/net")
     rec(f"{sid}.names", "wan0" in links.split() and "lan0" in links.split(), links.replace("\n", " "))
     rec(f"{sid}.dmzd", active(name, "dmzd") == ["active"], "dmzd.service runs (R-CLI-72)")

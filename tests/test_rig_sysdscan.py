@@ -168,6 +168,12 @@ class DmzdAgrees(unittest.TestCase):
         self.assertIsNone(S.dmzd_verdict(json.dumps({"findings": [{"check": "config", "level": "ok"}]})))
         self.assertIsNone(S.dmzd_verdict("dmzctl: unknown flag"))
 
+    def test_unjudged_why(self):
+        self.assertIn("not JSON", S.unjudged_why("dmzctl: unknown flag"))
+        self.assertIn("still starting", S.unjudged_why(self.doc(starting=True)))
+        why = S.unjudged_why(json.dumps({"findings": [{"check": "config", "level": "defect", "text": "bad yaml"}]}))
+        self.assertIn("config: bad yaml", why)
+
     def test_wait_finished(self):
         seq = iter(["starting", "starting", "degraded"])
         slept = []
