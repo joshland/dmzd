@@ -51,6 +51,12 @@ V15 `dmzctl ha add` (docs/install/HA-ADD.md, R-CLI-76 to R-CLI-80): V13's bed, b
    base image has the same dmzd package on both guests).
 V16 `dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is put back to its standalone config at once
    and the client works through it again.
+V18 report-73, Q-HA-37: `dmzctl ha add` whose pairing fails after the second box's takeover (its `ha pair` is made to fail): the second box is
+   stopped and rolled back before the primary reverts; afterwards only the primary holds the LAN address and the WAN lease (checked for a minute),
+   the client works, and both boxes' command journals are on (Q-HA-36) with the second box's takeover in its journal.
+V19 Q-ALERT-4 (R-ALERT-10, R-ALERT-11): the standalone box of V15's bed with a DHCP WAN. The ISP stops serving DHCP and the box's lease is dropped:
+   `dmzctl doctor` says AL-WAN-2 at once and the engine fires it after 30 s; the lease back, it clears. Then the ISP guest also takes the box's
+   WAN address: the doctor and the engine say AL-NET-9.
 V17 report-72: a static WAN (V3) and a DHCP-learned default on the LAN NIC, sshd masked, so the takeover rolls back by itself (V2); the static
    default route must come back and stay for 30 s.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
@@ -107,6 +113,7 @@ def boot(name, idx=1, push=True, **kw):
         vm.put(name, os.path.join(BIN, b), f"/usr/bin/{b}.new")
         sh(name, f"mv /usr/bin/{b}.new /usr/bin/{b} && chmod 755 /usr/bin/{b}")
     vm.put(name, os.path.join(REPO, "packaging/arch/dmz-provision-resume.service"), "/usr/lib/systemd/system/dmz-provision-resume.service")
+    vm.put(name, os.path.join(REPO, "packaging/arch/dmzd.service"), "/usr/lib/systemd/system/dmzd.service")  # R-ALERT-11: its address families
     sh(name, "systemctl daemon-reload && dmzctl journal on >/dev/null")
 
 
@@ -982,6 +989,15 @@ def v15():
     rec("V15.secondary-confirmed", hs.startswith("confirmed"), " ".join(hs.split())[:300])
     _, dm = sh(a, "systemctl is-active dmz-ha-add-revert.timer")
     rec("V15.dead-man-cancelled", dm.strip() != "active", dm.strip())
+    # Q-HA-37: held until the confirm, then released to stand by; Q-HA-36: both journals on, the second box's from before its takeover
+    _, held = sh(a, "grep -E '^  pass .*(held|released)' /root/ha-add.log")
+    _, rel = sh(b, "cat /run/dmz/ha.maint /run/dmz/ha.state")
+    rec("V15.held-then-released", "second box held" in held and "released" in held and rel.split()[:2] == ["0", "BACKUP"],
+        " | ".join(l.strip() for l in held.splitlines()) + f" | {b}: {' '.join(rel.split())}")
+    _, ja = sh(a, "dmzctl journal status")
+    _, jb = sh(b, "dmzctl journal status; dmzctl journal show 2>/dev/null | grep -c takeover")
+    rec("V15.journal-both", "(ha add)" in ja and "(ha add --receive)" in jb and jb.strip().split("\n")[-1] not in ("", "0"),
+        f"{a}: {' '.join(ja.split())[:120]} | {b}: {' '.join(jb.split())[:160]}")
     if len(active) == 1:
         sh(active[0], "systemctl stop dmz-ha-guard keepalived")
         moved = ""
@@ -1013,6 +1029,98 @@ def v16():
     stop_(cl, b, a, i)
 
 
+def v18():
+    """report-73, Q-HA-37: the pairing fails after the second box's takeover. The second box is stopped and rolled back first; afterwards only the
+    primary holds the LAN address and the WAN lease, the client works, and both journals are on (Q-HA-36)."""
+    bed = ha_add_bed("v18")
+    if not bed:
+        return
+    a, b, i, cl, baddr = bed
+    sh(b, "mv /usr/bin/dmzctl /usr/bin/dmzctl.real; printf '#!/bin/sh\\ncase \"$*\" in \"ha pair\"*) echo pairing refused by the test >&2; exit 1;; esac\\n"
+          "exec /usr/bin/dmzctl.real \"$@\"\\n' > /usr/bin/dmzctl; chmod 755 /usr/bin/dmzctl")
+    rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; grep -E '^STOPPED|^stopping the second box|^  the second box|^#  THE SECOND|standalone again' /root/ha-add.log", 2400)
+    rec("V18.ha-add-stops", "rc=1" in out and "STOPPED" in out and "stopped and rolled back" in out and "standalone again" in out,
+        " ".join(out.split())[-900:])
+    # for a minute: the second box holds neither the LAN address nor a WAN lease, and is not MASTER; the primary holds both
+    bad, good = [], 0
+    for _ in range(12):
+        _, sb = sh(b, "ip -4 -o addr show | awk '{print $2, $4}'; cat /run/dmz/ha.state 2>/dev/null; systemctl is-active keepalived")
+        _, sa = sh(a, "ip -4 -o addr show | awk '{print $2, $4}'")
+        if "10.20.0.1/" in sb or "198.51.100." in "\n".join(l for l in sb.splitlines() if not l.startswith("eth0")) or "MASTER" in sb:
+            bad.append(" ".join(sb.split()))
+        if "10.20.0.1/24" in sa and "198.51.100." in sa:
+            good += 1
+        time.sleep(5)
+    rec("V18.second-box-holds-nothing", not bad, "the second box never held the LAN address, a WAN lease or MASTER" if not bad else bad[0][:400])
+    rec("V18.primary-holds-both", good >= 10, f"the primary held 10.20.0.1 and its WAN lease in {good}/12 samples")
+    _, cfg = sh(a, "cmp -s /etc/dmz/gateway.yml /root/standalone.yml && echo same")
+    rec("V18.primary-standalone", cfg.startswith("same"), " ".join(cfg.split()))
+    rec("V18.client-after", client_ok(cl, 15), "the LAN client works through the standalone box")
+    _, ja = sh(a, "dmzctl journal status")
+    _, jb = sh(b, "dmzctl.real journal status; dmzctl.real journal show 2>/dev/null | grep -c takeover")
+    rec("V18.journal-both", "(ha add)" in ja and "(ha add --receive)" in jb and jb.strip().split("\n")[-1] not in ("", "0"),
+        f"{a}: {' '.join(ja.split())[:120]} | {b}: {' '.join(jb.split())[:160]}")
+    stop_(cl, b, a, i)
+
+
+def alerts_firing(n):
+    _, out = sh(n, "curl -s --unix-socket /run/dmz/dmzd.sock http://dmzd/v1/alerts")
+    try:
+        return [(a.get("id"), a.get("subject")) for a in json.loads(out).get("alerts", []) if a.get("state", "firing") == "firing"]
+    except ValueError:
+        return [("unreadable", out[:200])]
+
+
+def v19():
+    """Q-ALERT-4: AL-WAN-2 when the ISP stops answering DHCP; AL-NET-9 when another machine takes the box's WAN address."""
+    bed = ha_add_bed("v19")
+    if not bed:
+        return
+    a, b, i, cl, baddr = bed
+    vm.stop(b)
+    _, ok = sh(a, "dmzctl doctor 2>&1 | grep -E 'wan.lease|net.duplicate'")
+    rec("V19.healthy", "ok" in ok and "AL-WAN-2" not in ok and "AL-NET-9" not in ok, " | ".join(l.strip() for l in ok.splitlines()))
+    _, wanip = sh(a, "ip -4 -o addr show wan0 | awk '{print $4}' | head -1")
+    wanip = wanip.strip()
+    # the ISP stops serving DHCP; the box loses its lease
+    sh(i, "sed -i 's/^DHCPServer=yes/DHCPServer=no/' /etc/systemd/network/31-wan.network; networkctl reload; networkctl reconfigure eth1")
+    sh(a, "ip addr flush dev wan0 scope global; networkctl reconfigure wan0")
+    time.sleep(5)
+    _, doc = sh(a, "dmzctl doctor 2>&1 | grep wan.lease")
+    rec("V19.doctor-wan-lease", "DEFECT" in doc and "AL-WAN-2" in doc, " ".join(doc.split())[:300])
+    fired = []
+    for _ in range(20):
+        fired = alerts_firing(a)
+        if ("AL-WAN-2", "wan0") in fired:
+            break
+        time.sleep(5)
+    rec("V19.engine-wan-lease", ("AL-WAN-2", "wan0") in fired, f"firing: {fired}")
+    # the lease back: it clears
+    sh(i, "sed -i 's/^DHCPServer=no/DHCPServer=yes/' /etc/systemd/network/31-wan.network; networkctl reload; networkctl reconfigure eth1")
+    sh(a, "networkctl reconfigure wan0")
+    cleared = False
+    for _ in range(30):
+        if ("AL-WAN-2", "wan0") not in alerts_firing(a) and sh(a, "ip -4 -o addr show wan0 scope global")[1].strip():
+            cleared = True
+            break
+        time.sleep(5)
+    rec("V19.wan-lease-clears", cleared, f"firing: {alerts_firing(a)}")
+    # another machine takes the box's WAN address
+    _, wanip2 = sh(a, "ip -4 -o addr show wan0 | awk '{print $4}' | head -1")
+    addr = (wanip2.strip() or wanip).split("/")[0]
+    sh(i, f"ip addr add {addr}/24 dev eth1 nodad 2>/dev/null; sysctl -qw net.ipv4.conf.eth1.arp_ignore=0")
+    _, doc = sh(a, "dmzctl doctor 2>&1 | grep net.duplicate")
+    rec("V19.doctor-duplicate", "DEFECT" in doc and "AL-NET-9" in doc and addr in doc, " ".join(doc.split())[:300])
+    fired = []
+    for _ in range(20):
+        fired = alerts_firing(a)
+        if ("AL-NET-9", addr) in fired:
+            break
+        time.sleep(5)
+    rec("V19.engine-duplicate", ("AL-NET-9", addr) in fired, f"firing: {fired}")
+    stop_(cl, a, i)
+
+
 def v17():
     """report-72 (rig 1b run 925): a static WAN (V3's file), sshd masked, so the takeover rolls back by itself (V2); the default route must be there
     after the rollback AND stay there (the rig node had none 6 s after the live restore said it had put it back)."""
@@ -1041,7 +1149,7 @@ def v17():
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -1052,7 +1160,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:
