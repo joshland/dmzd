@@ -1,9 +1,9 @@
 ---
 id: Q-ALERT-4
 title: "A critical alert when the WAN is set to DHCP and the node that should hold it has no lease, and one for an address that is up twice"
-status: open
+status: decided
 raised: 2026-11-29
-decided:
+decided: 2026-11-29
 decider: owner
 blocks: []
 spec: [docs/spec/alerts.md, docs/admin/ALERT-CATALOGUE.md, docs/spec/doctor.md]
@@ -44,9 +44,16 @@ modem restart; it is a constant first.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-29), verbatim: "q-alert-4: option b; q-ha-36: add a --no-journal option.  If it's not set, we journal; q-ha-37: options c, no takeover until confirmed;"
+
+Option B:
+- **AL-WAN-2** (problem, critical): the WAN is `dhcp` and the node that should hold it (a standalone node, or the HA node that is MASTER or holds the
+  shared WAN) has had no IPv4 lease for 30 s. Doctor shows the same as a defect.
+- **AL-NET-9** (problem, critical): an address of this node (the WAN address or a LAN gateway address) is answered from another MAC. On an HA pair it
+  names the peer when the other MAC is the peer's.
 
 ## Actions
 
-- [ ] alerts.md: the requirement(s); ALERT-CATALOGUE.md: the rows; doctor.md: the doctor lines.
-- [ ] The rule(s) in the engine, with tests; a bed scenario (the ISP stops answering DHCP; two boxes hold one address).
+- [ ] alerts.md: R-ALERT requirements for AL-WAN-2 and AL-NET-9; ALERT-CATALOGUE.md rows; doctor.md lines.
+- [ ] The rules in the engine, with tests that name the requirements.
+- [ ] A bed scenario: the ISP stops answering DHCP; two boxes hold one address.

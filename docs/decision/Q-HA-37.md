@@ -1,9 +1,9 @@
 ---
 id: Q-HA-37
 title: "When `ha add` fails after the second box's takeover, stop the second box first (instead of leaving it to its window)"
-status: open
+status: decided
 raised: 2026-11-29
-decided:
+decided: 2026-11-29
 decider: owner
 blocks: [report-73]
 spec: [docs/spec/cli.md]
@@ -45,9 +45,16 @@ scenario that fails the pairing on purpose and checks that only the first node h
 
 ## Decision
 
-Not decided.
+Owner (2026-11-29), verbatim: "q-alert-4: option b; q-ha-36: add a --no-journal option.  If it's not set, we journal; q-ha-37: options c, no takeover until confirmed;"
+
+Option C:
+- Until the second box is confirmed, its keepalived never takes the shared addresses (no takeover before the confirm), so a failed pairing or a lost
+  session cannot leave a second holder of the LAN gateway or the WAN.
+- On a failure after the second box's takeover, `ha add` first rolls the second box back over the session (`dmzctl host rollback`) and waits for it,
+  then reverts the first node. If the session is gone it reverts the first node and says plainly how to stop the second box at its console.
 
 ## Actions
 
-- [ ] cli.md R-CLI-80: the new way back; tests (`TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst`, and for C the held-back keepalived).
+- [ ] cli.md R-CLI-80: the new way back and the held-back keepalived; tests (`TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst`, and one for the
+  held-back keepalived).
 - [ ] The KVM bed: a failed pairing leaves exactly one holder of the LAN address and the WAN.

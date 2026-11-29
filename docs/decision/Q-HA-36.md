@@ -1,9 +1,9 @@
 ---
 id: Q-HA-36
 title: "`ha add` recommends dmzctl's command journal, and the second box gets the journal when the first node has it"
-status: open
+status: decided
 raised: 2026-11-29
-decided:
+decided: 2026-11-29
 decider: owner
 blocks: []
 spec: [docs/spec/cli.md, docs/spec/logging.md]
@@ -41,9 +41,14 @@ failure like report-73 is recorded on both sides.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-29), verbatim: "q-alert-4: option b; q-ha-36: add a --no-journal option.  If it's not set, we journal; q-ha-37: options c, no takeover until confirmed;"
+
+None of the listed options as written: the journal is on by default. `ha add` turns dmzctl's command journal on on both boxes (on the second box by
+`ha add --receive`, before its takeover) unless the admin passes `--no-journal`. Without the flag nothing is asked; the plan says the journal will be on.
+The journal stays on after `ha add` (the admin turns it off with `dmzctl journal off`). With `--no-journal`, `ha add` leaves both boxes' journals as
+they were.
 
 ## Actions
 
-- [ ] cli.md: R-CLI-79 and R-CLI-81 (the recommendation, and the switch carried to the second box); a test for each.
+- [ ] cli.md: R-CLI-79 / R-CLI-81 (`--no-journal`; the journal on on both boxes by default, the second box's before its takeover); a test for each.
 - [ ] The bed: an `ha add` scenario checks the second box's journal holds its takeover.
