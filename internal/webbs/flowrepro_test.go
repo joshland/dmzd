@@ -5,6 +5,7 @@ package webbs
 import (
 	"net/http"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -28,14 +29,14 @@ func TestFlowRepro_RWEB45_PairedImportEditCheck(t *testing.T) {
 
 // TestFlowRepro_RWEB45_Samples measures the posted editor body of the owner's real exports when they are present (they are not in git).
 func TestFlowRepro_RWEB45_Samples(t *testing.T) {
-	for _, p := range []string{
-		"samples/opnsense-single/config-single.xml",
-		"samples/opnsense-ha/config-ha.xml",
-		"samples/pfsense/pfsense.xml",
-	} {
+	paths, _ := filepath.Glob("../../samples/*/*.xml") // the owner's exports, git-ignored: none in CI
+	if len(paths) == 0 {
+		t.Skip("no samples here")
+	}
+	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
-			t.Skip("no samples here")
+			t.Fatal(err)
 		}
 		c := convertBytes(t, b, nil, "")
 		f := newFlow(t, 3)
