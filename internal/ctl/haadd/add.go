@@ -820,8 +820,10 @@ func (x *adder) stopSecond() {
 	c.Printf("  the second box is stopped and rolled back\n")
 }
 
-// stopSecondCmd holds the node (the maintenance file is keepalived's track_file, weight 0 on a shared WAN: FAULT) and stops what could hold an address.
-const stopSecondCmd = "echo 1 > " + paths.HAMaintFile + "; systemctl stop dmz-ha-guard.service keepalived.service conntrackd.service dhcpcd-wan.service"
+// stopSecondCmd holds the node (the maintenance file is keepalived's track_file, weight 0 on a shared WAN: FAULT) and stops what could hold an address. Each
+// unit is stopped on its own: dhcpcd-wan exists only on the node that holds the shared WAN, and systemctl refuses a whole list with a unit it does not
+// know (V18). It exits 0, so only a lost session (or a failed hold) is an error.
+const stopSecondCmd = "echo 1 > " + paths.HAMaintFile + " && for u in dmz-ha-guard keepalived conntrackd dhcpcd-wan; do systemctl stop $u.service 2>/dev/null; done; true"
 
 // release lets the confirmed second box stand by and waits until it is BACKUP and reaches this node (Q-HA-37).
 func (x *adder) release(limit time.Duration) error {

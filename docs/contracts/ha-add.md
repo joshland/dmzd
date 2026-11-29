@@ -56,8 +56,8 @@ weight 0, so keepalived stays in FAULT and takes no shared address, Q-HA-37), an
 `dmzctl host status` (the `state` line), `systemctl stop dmz-ha-guard; dmzctl ha pair --yes --timeout 90; systemctl start dmz-ha-guard` on both nodes
 at once (the `code` lines compared by the primary), `dmzctl apply -e dmz_rename_links=true` (the second apply, after the pins), `cat /run/dmz/ha.state;
 dmzctl ha status` (held before the confirm: not MASTER, `maintenance  ON`, the peer reachable; BACKUP after the release), `dmzctl host confirm`, then
-`dmzctl ha maintenance off` (the release). On a failure after the takeover started: `echo 1 > /run/dmz/ha.maint; systemctl stop dmz-ha-guard.service
-keepalived.service conntrackd.service dhcpcd-wan.service`, then `dmzctl host rollback`.
+`dmzctl ha maintenance off` (the release). On a failure after the takeover started: `echo 1 > /run/dmz/ha.maint`, then each of `dmz-ha-guard`, `keepalived`,
+`conntrackd` and `dhcpcd-wan` stopped on its own (a unit that does not exist is not an error), then `dmzctl host rollback`.
 
 ## 4. Semantics
 

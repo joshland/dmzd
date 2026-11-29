@@ -368,7 +368,7 @@ func TestBringUp_RCLI80_SafeOrder(t *testing.T) {
 	if !recv.Journal || !journal.Enabled(x.c.Env("DMZ_ROOT"), nil) {
 		t.Errorf("journal: sent %v, on here %v", recv.Journal, journal.Enabled(x.c.Env("DMZ_ROOT"), nil))
 	}
-	if ev.index("stop dmz-ha-guard.service keepalived.service conntrackd.service dhcpcd-wan") >= 0 || ev.index("host rollback") >= 0 {
+	if ev.index(stopSecondCmd) >= 0 || ev.index("host rollback") >= 0 {
 		t.Errorf("the second box was stopped on success: %v", ev.log)
 	}
 }
@@ -472,7 +472,7 @@ func TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst(t *testing.T) {
 			if rc := x.bringUp(); rc == 0 {
 				t.Fatal("rc 0")
 			}
-			stop, rb, local := ev.index("remote: echo 1 > /run/dmz/ha.maint; systemctl stop dmz-ha-guard.service keepalived.service conntrackd.service dhcpcd-wan.service"),
+			stop, rb, local := ev.index("remote: "+stopSecondCmd),
 				ev.index("remote: dmzctl host rollback"), ev.index("local: apply standalone")
 			switch {
 			case !strings.Contains(out.String(), tc.want), local < 0, ev.index("remote: dmzctl host confirm") >= 0:
