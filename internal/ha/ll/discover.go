@@ -44,6 +44,9 @@ func Discover(tr Transport, cfg Config, within time.Duration) (Peer, error) {
 				return Peer{}, err
 			}
 			if sh, ok := p.PeerShare(); ok {
+				// the peer's commitment is held now, so this node's reveal may go: send it before returning, or a peer that started first and opened
+				// everything in one pump would wait for a reveal this node never sent from here (report-73)
+				_ = p.sendPair(tr)
 				p.mu.Lock()
 				defer p.mu.Unlock()
 				if p.peerPub != "" && p.peerPub != sh.Pub {
@@ -83,7 +86,8 @@ func (p *Path) sendPair(tr Transport) error {
 }
 
 // Announce sends a hello every cfg.Interval until ctx ends, so the other node can still find this one while this node waits for its admin to confirm the
-// code (Q-HA-10). It uses its own boot id, one above cfg.Boot, so its sequence numbers never collide with those Discover sent.
+// code (Q-HA-10), and, after Discover, this node's commitment and reveal with it: a datagram is not acknowledged, so the peer gets them again every
+// interval until it has finished (the caller keeps it running for at least Linger, report-73). It uses its own boot id, one above cfg.Boot, so its sequence numbers never collide with those Discover sent.
 func Announce(ctx context.Context, tr Transport, cfg Config) {
 	cfg.Boot++
 	p := NewPath(cfg)
@@ -101,4 +105,14 @@ func Announce(ctx context.Context, tr Transport, cfg Config) {
 		case <-tick.C:
 		}
 	}
+}
+
+// Linger is how long `dmzctl ha pair` keeps announcing after Discover returned, however fast the admin (or --yes) answers: the reveal is repeated every
+// interval, so a peer still inside its own Discover gets it even when a datagram or two are lost (report-73: with --yes the first node stopped within
+// milliseconds and the peer waited its whole timeout for a reveal that had gone out once).
+func Linger(interval time.Duration) time.Duration {
+	if interval <= 0 {
+		interval = DefaultInterval
+	}
+	return 3*interval + 2*time.Second
 }

@@ -7,6 +7,7 @@
 package llsim
 
 import (
+	"sync"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ll"
@@ -24,8 +25,12 @@ type Peer struct {
 	RevealFirst bool
 	// Silent plays a node that commits but never reveals.
 	Silent bool
+	// DropReveals loses the first n reveal frames the node under test sends (a lossy link, report-73).
+	DropReveals int
 
-	q [][]byte
+	mu  sync.Mutex
+	key []byte // the sync key, to read the kind of a dropped frame
+	q   [][]byte
 }
 
 // New makes a peer with the given path configuration; Key, Pair, Iface, Now and Boot get defaults when empty.
@@ -48,11 +53,19 @@ func New(c ll.Config) *Peer {
 	if c.Boot == 0 {
 		c.Boot = 5
 	}
-	return &Peer{Path: ll.NewPath(c)}
+	return &Peer{Path: ll.NewPath(c), key: c.Key}
 }
 
 // Send implements ll.Transport.
 func (p *Peer) Send(to string, b []byte) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.DropReveals > 0 {
+		if f, err := ll.Decode(p.key, b); err == nil && f.Kind == ll.KindPairReveal {
+			p.DropReveals--
+			return nil
+		}
+	}
 	p.Path.Handle(b, "fe80::1")
 	p.q = append(p.q, p.Path.Hello())
 	if p.Old {
@@ -71,8 +84,12 @@ func (p *Peer) Send(to string, b []byte) error {
 
 // Recv implements ll.Transport.
 func (p *Peer) Recv(d time.Duration) ([]byte, string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if len(p.q) == 0 {
+		p.mu.Unlock()
 		time.Sleep(time.Millisecond)
+		p.mu.Lock()
 		return nil, "", ll.ErrTimeout
 	}
 	b := p.q[0]

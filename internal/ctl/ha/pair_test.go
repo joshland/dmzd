@@ -47,6 +47,8 @@ func pairEnv(t *testing.T, peerKeyYAML string) (e *env, peerPub string) {
 func (e *env) pair(t *testing.T, peerPub, stdin string, args ...string) int {
 	t.Helper()
 	now := func() time.Time { return time.Now() }
+	PairInterval, PairLinger = 5*time.Millisecond, 150*time.Millisecond
+	t.Cleanup(func() { PairInterval, PairLinger = 0, 0 })
 	var link ll.Transport = silentLink{}
 	e.peer = nil
 	if peerPub != "" {
@@ -100,6 +102,24 @@ func TestPair_QHA10_ConfirmStoresThePinAndBothSidesShowTheSameCode(t *testing.T)
 	// the same peer again: nothing to do, nothing asked
 	if rc := e.pair(t, peerPub, ""); rc != 0 || !strings.Contains(e.out.String(), "already pinned") {
 		t.Errorf("repeat: rc %d\n%s", rc, e.out)
+	}
+}
+
+// R-SW-38, report-73: under `ha add` both nodes run `ha pair --yes`, so this node confirms within milliseconds of finding the peer. A peer that started
+// first is still inside its own Discover and needs this node's reveal; the link loses the first two. This node keeps announcing for the linger, so the
+// peer still learns its share (in the field the first node exited 0 in 47 ms and the second box waited 90 s for a reveal).
+func TestPair_RSW38_YesKeepsRevealingOverALossyLink(t *testing.T) {
+	e, peerPub := pairEnv(t, "")
+	e.peerTweak = func(p *llsim.Peer) { p.DropReveals = 2 }
+	start := time.Now()
+	if rc := e.pair(t, peerPub, "", "--yes"); rc != 0 {
+		t.Fatalf("rc %d\n%s%s", rc, e.out, e.err)
+	}
+	if ps, ok := e.peer.Path.PeerShare(); !ok || ps.Pub == "" {
+		t.Fatalf("the peer never got this node's reveal over the lossy link: %+v %v", ps, ok)
+	}
+	if d := time.Since(start); d < PairLinger {
+		t.Errorf("returned after %v, before the linger of %v", d, PairLinger)
 	}
 }
 

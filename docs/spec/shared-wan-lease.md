@@ -119,12 +119,14 @@ TestCode_RSW38_GrindingCannotChooseTheCode, TestPair_RSW38_AttackerAndOldPeerAre
 TestStore_QHA10_KeyAndPinFiles0600, TestHello_QHA10_AdvertisesPairKeyUnderTheMAC, TestPath_QHA10_PinGatesKeyBearingState, TestPath_QHA10_MismatchPathIsNotUp,
 TestPath_QHA10_RestartedPeerRelearnsTheKey, TestDiscover_RSW38_CommitThenRevealFindsThePeerKey, TestDiscover_RSW38_RefusalsAndTheCommitmentBinds, TestHandle_RSW38_RevealBeforeCommitIsRefused, TestDecode_RSW38_PairingVersion,
 TestHandle_RSW38_ReplayedPairingFramesAreDropped, TestBootstrap_QHA10_RunsHaPairAroundTheGuardAndSecondRunSaysOk,
-TestBootstrap_QHA10_DeclinedCodeRefusesAndStillRestartsTheGuard; rig L2, L3; Q-HA-10, Q-HA-20) **Pairing: compare and confirm.** Each node has a pair key (X25519, the WireGuard text form,
+TestBootstrap_QHA10_DeclinedCodeRefusesAndStillRestartsTheGuard, TestPair_RSW38_YesKeepsRevealingOverALossyLink; rig L2, L3; Q-HA-10, Q-HA-20) **Pairing: compare and confirm.** Each node has a pair key (X25519, the WireGuard text form,
 `/var/lib/dmz/ha/pair.key`, 0600, made on first use). `dmzctl ha pair` (on both nodes at about the same time; link-local mode with a shared WAN and a sync key of at least 32 bytes) finds
 the peer by a signed hello on the HA interface that advertises the peer's public key (waits up to `--timeout`, default 120 s) and runs the **commit-then-reveal exchange** (pairing protocol 2, Q-HA-20,
 [../contracts/ha-lease.md](../contracts/ha-lease.md) 3): each node sends `H(pub, nonce)` first and reveals `pub` and `nonce` only after it holds the peer's commitment; a reveal that does not open its
 commitment, a changed commitment or a reveal first fails the command at once with nothing pinned, and a peer that sends a key but no commitment (pairing protocol 1) is refused after the timeout, with no
-fallback (old and new nodes cannot pair; a pin made earlier stays valid). It then prints the peer's name and link-local address, both key
+fallback (old and new nodes cannot pair; a pin made earlier stays valid). A node sends its reveal as soon as it holds the peer's commitment, also when that
+completes its own exchange, and then keeps sending its commitment and reveal every interval for at least `3 × interval + 2 s` however fast the confirm comes
+(`--yes` answers in milliseconds), so a peer that started first and is still waiting gets the reveal over a link that loses a datagram (report-73). It then prints the peer's name and link-local address, both key
 fingerprints (`SHA256:` and the unpadded base64 of the key's SHA-256) and a six-digit code derived from **both public keys and both nonces** (`"123 456"`), which an attacker who can choose its key cannot
 steer to match the other console's code (one guess in 10^6 per attempt, where the version 1 code over the keys alone could be ground in about 2^20 tries), keeps announcing itself meanwhile, and asks `Does the
 other node show the same code (<code>)? Pin this peer? [y/N]`. Only a yes stores the peer's key as the pin (`/var/lib/dmz/ha/peer.json`, 0600, with the time, the code, the source

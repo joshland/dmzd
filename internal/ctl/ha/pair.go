@@ -31,6 +31,10 @@ import (
 // OpenLL opens the link-local transport of an interface; tests replace it.
 var OpenLL = func(iface string) (ll.Transport, error) { return ll.OpenSock(iface, ll.DefaultPort, 10*time.Second) }
 
+// PairInterval is the pairing exchange's tick (0: ll.DefaultInterval) and PairLinger how long this node keeps announcing after it found the peer, however
+// fast the confirm (0: ll.Linger of the tick, report-73); tests shorten both.
+var PairInterval, PairLinger time.Duration
+
 // PairRand is the entropy of a new pair key; tests replace it.
 var PairRand io.Reader = rand.Reader
 
@@ -90,20 +94,40 @@ func runPair(c *cli.Ctx, a *cli.Args) int {
 		_ = tr.Close()
 		return c.Fail(err)
 	}
-	cfg := ll.Config{Key: syncKey, Node: m.Hostname, Pair: fmt.Sprint(m.Ha.Vrid), Iface: iface, Pub: pub, Nonce: nonce, Boot: uint64(c.Now().UnixNano())}
+	cfg := ll.Config{Key: syncKey, Node: m.Hostname, Pair: fmt.Sprint(m.Ha.Vrid), Iface: iface, Pub: pub, Nonce: nonce, Boot: uint64(c.Now().UnixNano()),
+		Interval: PairInterval}
 	c.Printf("looking for the peer on %s (up to %d s)...\n", iface, a.Int("timeout"))
 	peer, err := ll.Discover(tr, cfg, time.Duration(a.Int("timeout"))*time.Second)
 	if err != nil {
 		_ = tr.Close()
 		return c.Fail(err)
 	}
-	// keep announcing while the admin compares, so the other node can still find this one
+	// keep announcing while the admin compares, so the other node can still find this one, and for at least the linger: with --yes the confirm takes
+	// milliseconds, and a peer still inside its own Discover needs this node's reveal (report-73)
 	actx, stop := context.WithCancel(c.Ctx)
 	done := make(chan struct{})
 	go func() { ll.Announce(actx, tr, cfg); close(done) }()
-	defer func() { stop(); <-done; _ = tr.Close() }()
+	until := time.Now().Add(linger())
+	defer func() {
+		if rest := time.Until(until); rest > 0 {
+			select {
+			case <-time.After(rest):
+			case <-c.Ctx.Done():
+			}
+		}
+		stop()
+		<-done
+		_ = tr.Close()
+	}()
 
 	return confirmPin(c, a, m, pairing.Share{Pub: pub, Nonce: nonce}, peer, stored)
+}
+
+func linger() time.Duration {
+	if PairLinger > 0 {
+		return PairLinger
+	}
+	return ll.Linger(PairInterval)
 }
 
 func confirmPin(c *cli.Ctx, a *cli.Args, m *model.Model, own pairing.Share, peer ll.Peer, stored *pairing.Pin) int {
