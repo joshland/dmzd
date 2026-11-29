@@ -1,9 +1,9 @@
 ---
 id: Q-ALERT-3
 title: "The FAT boot partition's \"not properly unmounted\" line appears after every clean reboot: should it stop counting as an unclean shutdown (AL-BOOT-5)?"
-status: open
+status: decided
 raised: 2026-11-28
-decided:
+decided: 2026-11-28
 decider: owner
 blocks: []
 spec: [docs/spec/alerts.md, docs/admin/ALERT-CATALOGUE.md]
@@ -49,7 +49,10 @@ B. It keeps AL-BOOT-5 meaningful and loses nothing that the journald check does 
 
 ## Decision
 
-Not decided.
+Owner (2026-11-28), verbatim: "Q-ALERT-3: option be sounds reasonable."
+
+Option B: the FAT "not properly unmounted" line for the boot partition (`/boot`) is a note in doctor and in AL-BOOT-6's text, not AL-BOOT-5. A FAT line
+for any other mount, and every other sign of an unclean shutdown, still raises AL-BOOT-5.
 
 ## Actions
 

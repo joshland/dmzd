@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-11-28 | [Q-ALERT-3](../decision/Q-ALERT-3.md) | The FAT boot partition's "not properly unmounted" line appears after every clean reboot on all four rig nodes (runs 981, 983), so AL-BOOT-5 fires on every boot: should that line stop counting as an unclean shutdown? | Not decided. A keep, B a note for the boot partition only (recommended), C drop FAT matching |
 | 2026-11-27 | [Q-RTG-5](../decision/Q-RTG-5.md) | Who owns /etc/bird/dmz-role.conf under HA: the apply (configured role, today) or the gate (VRRP state)? With report-71 fixed both write it, so an apply on a node whose state differs from its role is not idempotent (rig run 929) | Not decided. A gate owns, apply seeds once (recommended); B apply renders from the state; C ignore in idempotency |
 | 2026-11-27 | [Q-RIG-4](../decision/Q-RIG-4.md) | How a Prometheus polls the rig nodes at field cadence with no certificate or token handling on its side (the API is LAN-only and the rollback renews tokens) | Not decided. A Alloy on each node scrapes locally and remote-writes (recommended), B a relay on each rig client, C a fixed token restored each apply (product change), D WAN listener (rejected) |
 | 2026-11-25 | [Q-HA-31](../decision/Q-HA-31.md) | May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment (reverses R-SW-2, R-SW-3) | Not decided. A no, B opt-in signed unicast raw-Ethernet path in the Go guard (recommended, after M3), C readiness probe only, D a separate Zig service |
@@ -34,6 +33,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-11-28 | [Q-ALERT-3](../decision/Q-ALERT-3.md) | The FAT boot partition's "not properly unmounted" line after every clean reboot | B (owner: "option be sounds reasonable"): on the boot partition it is a note, not AL-BOOT-5; every other unclean sign still raises AL-BOOT-5 |
 | 2026-11-28 | [Q-ALERT-2](../decision/Q-ALERT-2.md) | A boot-health check on every dmzd node | C: dmzd's daemon checks each boot once it has finished and feeds the alert engine, doctor and /metrics (AL-BOOT-1 to 7) |
 | 2026-11-28 | [Q-LOG-4](../decision/Q-LOG-4.md) | Logs in RAM by default, few local writes on flash, and optional shipping to Loki with Vector | C: the journal in RAM (`logging.journal.ram`, recommended by dmzd), a storage profile (`logging.storage`, heavily limited writes on flash), a small on-disk event namespace, the DNS query log local only without Loki, Vector to Loki when `logging.ship.loki` is set; the soak measures disk writes first |
 | 2026-11-27 | [Q-HA-34](../decision/Q-HA-34.md) | Does one missed gateway ping make a guarded VIP pair's WAN down, or three in a row? | Owner: "option c with the 3s defaults.  Best of A&C in one option". `ha.wan_check.fall` (1 to 10, default 3) for the guard and keepalived's script; built in 2.0.20 |
