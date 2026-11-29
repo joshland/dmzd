@@ -11,7 +11,9 @@
 #
 #   --out DIR        where to write (default /root); the result is DIR/dmzd-pve-<host>-<time>.tar.gz
 #   --sample SECS    also read the changing counters (CPU, interrupts, softirqs, softnet, every QEMU and vhost thread) at the
-#                    start and the end of a SECS window: start it when a rig performance run's load starts (the P or Q flows)
+#                    start and the end of a SECS window: start it when a rig performance run's load starts (the P or Q flows),
+#                    or just before a phase Z reboot; the disks and the IO and CPU pressure are also read once a second
+#                    (sample/series), so a stall of a few seconds shows inside the window
 #   --vm VMID        limit the VM detail to these VMs (repeatable; default every VM on the host)
 #
 # The tarball holds this host's addresses, MACs and VM names: it is private. Copy it to samples/pve/ in the dmzd
@@ -160,6 +162,19 @@ for id in "${VMS[@]}"; do
 done
 ps -eLo pid=,tid=,psr=,pcpu=,comm= | awk '$5 ~ /^vhost-/' >"$D/vm/vhost-threads.txt"
 
+# ---- Ceph (when this host is part of a Ceph cluster): which devices back which pool, and how fast the OSDs are ----
+if command -v ceph >/dev/null 2>&1 && { [ -r /etc/pve/ceph.conf ] || [ -r /etc/ceph/ceph.conf ]; }; then
+    run host/ceph.txt ceph -s
+    run host/ceph.txt ceph df detail
+    run host/ceph.txt ceph osd df tree
+    run host/ceph.txt ceph osd pool ls detail
+    run host/ceph.txt ceph osd crush rule dump
+    run host/ceph.txt ceph osd perf
+    { echo "# ceph osd metadata (device, class and BlueStore DB/WAL placement)"
+      ceph osd metadata 2>&1 | grep -E '"(id|hostname|devices|bluestore_bdev_rotational|bluefs_dedicated_db|bluefs_dedicated_wal|bluefs_db_devices|bluefs_wal_devices|osd_objectstore)"'
+    } >>"$D/host/ceph.txt"
+fi
+
 # ---- the window (optional) ----
 # sample TAG: the changing counters, raw, for an offline delta
 sample() {
@@ -183,7 +198,13 @@ sample() {
 if [ "$SAMPLE" -gt 0 ]; then
     echo "sampling for $SAMPLE s"
     sample start
-    sleep "$SAMPLE"
+    mkdir -p "$D/sample"
+    end=$(( $(date +%s) + SAMPLE ))
+    while [ "$(date +%s)" -lt "$end" ]; do   # once a second: the whole disks and the pressure, raw
+        { echo "@ $(date -u +%s.%N)"; awk '$3 ~ /^(sd[a-z]+|nvme[0-9]+n[0-9]+|vd[a-z]+|rbd[0-9]+)$/' /proc/diskstats
+          sed 's/^/io /' /proc/pressure/io; sed 's/^/cpu /' /proc/pressure/cpu; } >>"$D/sample/series" 2>/dev/null
+        sleep 1
+    done
     sample end
 fi
 

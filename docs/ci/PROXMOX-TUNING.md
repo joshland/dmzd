@@ -148,6 +148,49 @@ to *hosts.md*; a setting that fixes it becomes a line of `docs/install/PROXMOX.m
 **In the guest** (no host change needed): the harness will run `ldconfig` after installing dmzd so phase Z measures a normal boot; the boot-health
 check of Q-ALERT-2 would report a stall like this on any dmzd node, including field units.
 
+### Findings: run 981 (2.0.27, discard off), with the host's samples
+
+The owner turned `discard` off on sa-a and sa-b and took three host samples (one at rest, one over sa-b's reboot, one over sa-a's; the tarballs stay
+private, outside the repository). Phase Z, run 981: 149 pass, 0 fail; dmzd's own boot check (R-ALERT-9) agreed with the rig's scan on sa-a.
+
+| | sa-b, run 974 | sa-b, run 981 | sa-a, run 981 |
+|---|---|---|---|
+| kernel (firmware to userspace) | about 2 s | 10.9 s | 6.6 s |
+| userspace to systemd-networkd | 33.4 s | 46.4 s | 33.1 s |
+| networkd to network-online | 1.3 s | 0.9 s | 0.6 s |
+| journald flush | 5.4 s / 1301 entries | 4.2 s / 1273 | 0.6 s / 1282 |
+| clocksource watchdog timeout | yes | no | yes |
+
+On sa-b, a mount, the console setup and the journal flush each took 10.7 s and ended together: the whole guest waited. Discard off did not help.
+
+**The host.** The VM disks are Ceph RBD images (librbd inside QEMU, `cache=writeback`, `iothread=1`, `virtio-scsi-single`). Each host of the
+cluster serves Ceph from two SATA SSDs and four 2 TB spinning SAS disks; the OSDs have no separate DB/WAL device in the inventory.
+
+| Host, per 4-minute window | at rest | over sa-b's reboot | over sa-a's reboot |
+|---|---|---|---|
+| CPU idle; CPU pressure | 96 %; 0.1 % | 89 %; 0.1 % | 91 %; 0.1 % |
+| IO pressure (some / full) | 1.1 / 1.0 % | 23.9 / 23.1 % | 18.7 / 18.1 % |
+| each spinning OSD disk: writes, busy | 24 to 27 /s, 9 to 59 % | 108 to 145 /s, 55 to 77 % | 111 to 139 /s, 51 to 70 % |
+| each spinning OSD disk: write wait | 15 to 23 ms | 70 to 90 ms | 63 to 76 ms |
+| the two SSD OSDs: busy | 0.0 % | 0.3 % | 0.3 % |
+
+**Reading.** The host's CPU was idle throughout; the IO was not. While the rig nodes installed packages and rebooted, the four spinning disks
+went from about 25 to about 125 writes a second each, at 60 to 90 ms per write, and a quarter of the time every task on the host waiting on IO
+was stalled. The SSDs stayed idle, so the pool behind the rig VMs lives on the spinning disks. A guest's fsync (the journal flush) and its
+reads at boot (the kernel stage grew fivefold) go over the network to two or more replicas on those disks. The vCPU stall that the watchdog
+reports is then most likely QEMU waiting on a storage request while holding its lock, not a lack of CPU: an inference, since the samples
+are start and end counters only.
+
+**What would fix it** (the owner's call; none is a dmzd change):
+
+1. Put the rig VMs' disks on SSD OSDs: a CRUSH rule for device class `ssd`, a pool on it, `qm disk move <vmid> scsi0 <that pool>`.
+2. Or give the spinning OSDs a BlueStore DB/WAL on SSD (the OSDs are recreated one at a time), which turns each small sync write into an SSD write.
+3. Leave it, and accept slow boots on this host: dmzd's own part (networkd to online) stays under 1 s.
+
+**Next samples.** `tools/pve-inventory.sh` now also collects Ceph's view (`ceph osd df tree`, the pools and their CRUSH rules, `ceph osd perf`,
+which devices hold each OSD's DB) and, with `--sample`, reads the disks and the pressure once a second (`sample/series`), so a 10 s stall shows
+inside the window.
+
 ## Who does what
 
 | Step | Owner | Assistant |
