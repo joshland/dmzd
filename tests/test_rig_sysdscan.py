@@ -168,6 +168,13 @@ class DmzdAgrees(unittest.TestCase):
         self.assertIsNone(S.dmzd_verdict(json.dumps({"findings": [{"check": "config", "level": "ok"}]})))
         self.assertIsNone(S.dmzd_verdict("dmzctl: unknown flag"))
 
+    def test_wait_finished(self):
+        seq = iter(["starting", "starting", "degraded"])
+        slept = []
+        self.assertEqual(S.wait_finished(state=lambda: next(seq), sleep=slept.append), "degraded")
+        self.assertEqual(len(slept), 2)
+        self.assertEqual(S.wait_finished(limit=10, state=lambda: "starting", sleep=lambda s: None), "starting")
+
     def test_agreement(self):
         slow = [("online", False, "x"), ("start.failed", True, "x")]
         quick = [("online", True, "x"), ("start.failed", True, "x")]

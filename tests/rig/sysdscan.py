@@ -322,6 +322,20 @@ def scan():
     return up, down, ka, corrupt
 
 
+def wait_finished(limit=180, sleep=None, state=None):
+    """Wait until systemd no longer says the boot is starting (at most `limit` s); returns the last state. dmzd's boot check judges a finished boot only."""
+    import time
+    sleep = sleep or time.sleep
+    state = state or (lambda: sh("systemctl is-system-running", 10)[1].strip())
+    st = state()
+    waited = 0
+    while st in ("starting", "initializing") and waited < limit:
+        sleep(5)
+        waited += 5
+        st = state()
+    return st
+
+
 def emit(text_lines):
     for ln in text_lines:
         subprocess.run(["logger", "-t", TAG, ln], check=False)
@@ -346,6 +360,7 @@ def run(t, phase, node, emit_lines=True):
     if down:
         slow = sorted(((b - a, u) for u, (a, b, _) in stack(down["units"]).items() if b is not None), reverse=True)[:5]
         print(f"sysd {node}: slowest stack stops {[(u, round(d, 2)) for d, u in slow]}", flush=True)
+    wait_finished()  # run 981: hostb was still "starting" 61 s after its boot, so the doctor had no boot section to compare
     ok, text = agreement(found, dmzd_verdict(sh("dmzctl doctor --json --no-probe", 300)[1]))
     t.rec("sysd.dmzd_agrees", "PASS" if ok else "FAIL", f"{node}: {text}")
     if emit_lines:
