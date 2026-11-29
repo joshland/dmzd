@@ -94,9 +94,10 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 		return &metrics.Snapshot{Time: time.Now(), Samples: []metrics.Sample{{Name: "dmz_up", Value: 1}}}
 	}
 	sn := s.Metrics.Collect(ctx)
+	sn.Samples = append(sn.Samples, s.bootSamples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule()))
+			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule()))
 		}
 		s.Alerts.Eval(sn)
 		sn.Samples = append(sn.Samples, s.Alerts.Samples()...)

@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/boothealth"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
@@ -82,6 +83,7 @@ type Env struct {
 	Chronyc        Chronyc                                 // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
 	InputChain     func() (string, error)                  // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
 	ResolvedActive func() bool                             // R-CLI-67: whether systemd-resolved is active; nil skips the check
+	Boot           func() *boothealth.Report               // R-DOC-8: the boot check of the current boot; nil skips the boot section
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -127,6 +129,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkReleased(env.Root)...)
 	out = append(out, checkEmergency(env.Root, time.Now())...)
 	out = append(out, checkProvision(env.Root, time.Now())...)
+	out = append(out, checkBoot(env)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -735,6 +738,14 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain,
 		ResolvedActive: func() bool {
 			return strings.TrimSpace(c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "systemd-resolved.service"}}).Stdout) == "active"
+		},
+		Boot: func() *boothealth.Report {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if boothealth.Starting(ctx, c.Runner) {
+				return nil
+			}
+			return boothealth.Scan(ctx, c.Runner, api.BootTime())
 		}})
 	code := exitCode(findings)
 	if a.Bool("json") {

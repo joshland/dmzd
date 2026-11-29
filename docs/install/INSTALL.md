@@ -168,6 +168,23 @@ Until you confirm, the rollback (the timer, a failed step, `dmzctl host rollback
 
 The WebUI is at `/ui/` on the listener: `api: {listen: <LAN address>:8443}` in gateway.yml (schema 2), then apply (R-API-14). Prometheus, Alertmanager and Grafana files are in `/usr/share/dmzd/observability/`.
 
+## Running dmzd in a virtual machine
+
+A guest boot that stalls is most often the host's doing: dmzd's boot check (R-ALERT-9) raises AL-BOOT-2 when the kernel saw a stall and AL-BOOT-3 when
+storage was slow, and both point here. On the hypervisor host, in this order:
+
+1. **The VM's disk.** A disk controller with its own IO thread (on Proxmox `scsihw: virtio-scsi-single` and `iothread=1` on the disk), `aio=io_uring`
+   or `native`, and `cache=none`. Turn `discard` off if the backing store is thin LVM or ZFS without a fast pool: a burst of discards at boot can stall
+   writes.
+2. **The backing store.** ZFS: every fsync goes through the ZIL, so a pool without a fast log device stalls under load (`zpool iostat -l 1` during a
+   reboot); one slow disk drags the pool (`zpool status`). Thin LVM: a pool or its metadata near full stalls writes (`lvs`). Spinning disks shared with
+   busy VMs stall boots.
+3. **The host's pressure during a reboot.** `/proc/pressure/io` and `/proc/pressure/cpu` (`some avg10` above a few percent), `iostat -x 1`, and what
+   else ran at the time (backups, replication, scrubs).
+4. **CPU.** The vCPUs of all running VMs against the host's cores, KSM, and memory ballooning (turn it off for a firewall VM).
+
+`dmzctl doctor` shows the boot's stages and findings in its `boot` lines.
+
 ## Shell completion
 
 Every command-line program prints its own bash completion script: `source <(dmzctl completion bash)` (the same for `dmzd`, `dmz-client`, `dmz-vpn`,

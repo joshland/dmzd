@@ -55,6 +55,7 @@ type Service struct {
 	Metrics *metrics.Source
 	Alerts  *alerts.Engine
 	run     apply.Runner // the commands the alert rules run (AL-NET-8 reads the links); Observe sets it
+	boot    bootState    // the boot check's report of this boot (R-ALERT-9)
 
 	peerShared sharedCache // the peer's shared sections, cached for the drift alarm (Q-HA-12)
 	peerKeys   peerCache   // the HA peer's tunnel-key digests, cached for the key alerts (AL-HA-11)

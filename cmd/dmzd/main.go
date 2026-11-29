@@ -201,6 +201,7 @@ func cmdServe(args []string, stderr *os.File) int {
 	host, _ := os.Hostname()
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)
+	go svc.CheckBoot(ctx, apply.OSRunner{}, api.BootTime()) // R-ALERT-9: once per boot, after it has finished
 	// R-CLI-38: runtime switches with --for are reverted by `dmzctl expire run`, which this loop starts when a deadline has passed (also the first thing after a restart)
 	go expiry.Loop(ctx, &expiry.Store{Path: filepath.Join(os.Getenv("DMZ_ROOT"), paths.ExpiryFile)}, dmzctlPath(), 30*time.Second, time.Now, nil,
 		func(f string, a ...any) { fmt.Fprintf(stderr, f+"\n", a...) })

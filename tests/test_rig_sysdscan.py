@@ -152,5 +152,32 @@ class Lines(unittest.TestCase):
         self.assertFalse(any(" " in v for ln in out for v in [p.split("=", 1)[1] for p in ln.split(" ") if "=" in p]))
 
 
+class DmzdAgrees(unittest.TestCase):
+    """Q-ALERT-2: phase Z checks dmzd's own boot verdict (dmzctl doctor's boot lines) against the scan."""
+
+    def doc(self, *alerts, starting=False):
+        if starting:
+            return json.dumps({"findings": [{"check": "boot", "level": "ok", "text": "the boot is still starting: ..."}]})
+        fs = [{"check": "config", "level": "ok", "text": "valid"}, {"check": "boot", "level": "ok", "text": "kernel 2.0 s"}]
+        return json.dumps({"findings": fs + [{"check": "boot", "level": "warn", "alert": a, "text": "x"} for a in alerts]})
+
+    def test_verdict(self):
+        self.assertEqual(S.dmzd_verdict(self.doc("AL-BOOT-1", "AL-BOOT-6")), {"AL-BOOT-1", "AL-BOOT-6"})
+        self.assertEqual(S.dmzd_verdict(self.doc()), set())
+        self.assertIsNone(S.dmzd_verdict(self.doc(starting=True)))
+        self.assertIsNone(S.dmzd_verdict(json.dumps({"findings": [{"check": "config", "level": "ok"}]})))
+        self.assertIsNone(S.dmzd_verdict("dmzctl: unknown flag"))
+
+    def test_agreement(self):
+        slow = [("online", False, "x"), ("start.failed", True, "x")]
+        quick = [("online", True, "x"), ("start.failed", True, "x")]
+        cases = [(slow, {"AL-BOOT-1"}, True), (slow, set(), False), (quick, {"AL-BOOT-1"}, False), (quick, {"AL-BOOT-6"}, True),
+                 ([("start.failed", False, "x")], set(), False), ([("start.failed", False, "x")], {"AL-BOOT-4"}, True),
+                 (quick, {"AL-BOOT-4"}, True),  # one way: dmzd may raise AL-BOOT-4 for a timeout the scan counts elsewhere
+                 (slow, None, True)]
+        for found, ids, want in cases:
+            self.assertEqual(S.agreement(found, ids)[0], want, (found, ids))
+
+
 if __name__ == "__main__":
     unittest.main()

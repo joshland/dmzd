@@ -27,6 +27,8 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_wg_peer_*` | `iface`, `peer` | latest handshake (unix time), bytes in and out; `peer` is the first 8 characters of the public key |
 | `dmz_apply_pending`, `dmz_apply_pending_seconds_left` | | an apply waits for its confirm |
 | `dmz_alert_firing` | `id`, `severity`, `subject` | dmzd's own alerts, 1 while firing, 0 once resolved |
+| `dmz_boot_seconds` | `stage` | the current boot's stages, from the boot check (R-ALERT-9): `kernel`, `userspace`, `pre_networkd`, `online_after_networkd`, `total`; absent until the check has run, about 30 s after the boot finished |
+| `dmz_boot_finding` | `id` | 1 for each boot alert (AL-BOOT-1 to 7) the current boot raised, 0 for the others |
 | `dmz_bgp_session_up` | `neighbor` | the BGP session is Established (only with `routing.bgp`, R-RTG-10) |
 | `dmz_bgp_neighbor_info` | `neighbor`, `address`, `asn` | the neighbor's address and AS (always 1) |
 | `dmz_bgp_routes_imported`, `dmz_bgp_routes_exported`, `dmz_bgp_routes_preferred` | `neighbor` | routes imported (after the filter), exported, and best |

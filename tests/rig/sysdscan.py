@@ -22,6 +22,8 @@ What it checks (a FAIL each):
                      notification, the conntrack sync) could not leave, so the peers wait out their timers instead of reacting at once
     vrrp.priority0   the node was VRRP MASTER at shutdown and keepalived did not send priority 0 (the peer would wait for the master-down timer)
     corrupt          the current boot shows a sign of an unclean shutdown (journald files, filesystem recovery, Kea's lease file)
+    dmzd_agrees      dmzd's own boot check (R-ALERT-9, `dmzctl doctor --json` boot lines) agrees with this scan: AL-BOOT-1 exactly when `online` fails,
+                     AL-BOOT-4 whenever `start.failed` fails (Q-ALERT-2); not judged without a boot section
 Everything else is a number, recorded as information: the totals, network-online, the time before networkd (pre_networkd) with the slowest units that
 finished before it, the shutdown length, and every unit's start and stop time.
 
@@ -236,6 +238,41 @@ def findings(up, down, ka_text, corrupt_lines):
     return out
 
 
+# Q-ALERT-2: dmzd's own boot check (R-ALERT-9, `dmzctl doctor`'s boot lines) must agree with this scan where both judge the same thing.
+AGREE = (("online", "AL-BOOT-1", True),         # both ways: the scan fails exactly when dmzd raises AL-BOOT-1
+         ("start.failed", "AL-BOOT-4", False))  # one way: a stack unit the scan saw fail is AL-BOOT-4 (dmzd also raises it for a stack unit's start timeout)
+
+
+def dmzd_verdict(doctor_json):
+    """`dmzctl doctor --json` text -> the set of AL-BOOT ids it raised, or None when it has no boot section to judge (an older dmzd, the boot still
+    starting, output that does not parse)."""
+    try:
+        d = json.loads(doctor_json or "")
+    except ValueError:
+        return None
+    boot = [f for f in d.get("findings") or [] if f.get("check") == "boot"]
+    if not boot or (len(boot) == 1 and "still starting" in (boot[0].get("text") or "")):
+        return None
+    return {f["alert"] for f in boot if (f.get("alert") or "").startswith("AL-BOOT-")}
+
+
+def agreement(found, ids):
+    """(ok, text): do the scan's findings and dmzd's AL-BOOT ids agree (AGREE)? ids None: not judged."""
+    if ids is None:
+        return True, "not judged: dmzctl doctor has no boot section (an older dmzd, or the boot is still starting)"
+    failed = {fid for fid, ok, _ in found if not ok}
+    judged = {fid for fid, _, _ in found}
+    bad = []
+    for fid, aid, both in AGREE:
+        if fid not in judged:
+            continue
+        if fid in failed and aid not in ids:
+            bad.append(f"the scan failed {fid} but dmzd did not raise {aid}")
+        elif both and fid not in failed and aid in ids:
+            bad.append(f"dmzd raised {aid} but the scan passed {fid}")
+    return not bad, "; ".join(bad) or f"dmzd's boot check agrees with the scan (dmzd raised {sorted(ids) or 'nothing'})"
+
+
 def lines(phase, node, up, down, found, run=None, sha=None, boot=None):
     """The rig-sysd key=value lines (fixed key order, like rig-timing)."""
     base = {"phase": phase, "node": node, "run": run or timingfmt.run_number(), "sha": sha or timingfmt.short_sha(), "boot_id": boot or timingfmt.boot_id()}
@@ -309,6 +346,8 @@ def run(t, phase, node, emit_lines=True):
     if down:
         slow = sorted(((b - a, u) for u, (a, b, _) in stack(down["units"]).items() if b is not None), reverse=True)[:5]
         print(f"sysd {node}: slowest stack stops {[(u, round(d, 2)) for d, u in slow]}", flush=True)
+    ok, text = agreement(found, dmzd_verdict(sh("dmzctl doctor --json --no-probe", 300)[1]))
+    t.rec("sysd.dmzd_agrees", "PASS" if ok else "FAIL", f"{node}: {text}")
     if emit_lines:
         emit(lines(phase, node, up, down, found))
     return found

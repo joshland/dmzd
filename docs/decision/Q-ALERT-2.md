@@ -80,7 +80,7 @@ with AL-BOOT-1 to 7 and the thresholds proposed above as constants.
 
 ## Actions
 
-- [ ] Spec: requirements for the boot check (alerts.md, doctor.md), the alert rows (ALERT-CATALOGUE.md), the metrics (api.md).
-- [ ] `internal/boothealth` with the sysdscan tests ported; the daemon hook; doctor's boot section; the metrics.
-- [ ] Rig phase Z: check dmzd's verdict against the scan.
-- [ ] The install guide's host checklist (from docs/ci/PROXMOX-TUNING.md, "Boot stalls"), which the AL-BOOT-2 and AL-BOOT-3 texts point to.
+- [x] Spec: R-ALERT-9 (alerts.md), R-DOC-8 (doctor.md), the alert rows (ALERT-CATALOGUE.md), the metrics (OBSERVABILITY.md) (2.0.27).
+- [x] `internal/boothealth` with the sysdscan startup parser ported; the daemon hook (`api.CheckBoot`); doctor's boot section; the metrics (2.0.27).
+- [x] Rig phase Z: check dmzd's verdict against the scan (`sysd.dmzd_agrees`, tests/rig/sysdscan.py); first run waits for the owner's go.
+- [x] The install guide's host checklist (INSTALL.md, *Running dmzd in a virtual machine*) (from docs/ci/PROXMOX-TUNING.md, "Boot stalls"), which the AL-BOOT-2 and AL-BOOT-3 texts point to.
