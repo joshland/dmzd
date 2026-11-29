@@ -643,25 +643,33 @@ roles (each failure says what to cable). The matched NICs' MACs fill the seconda
 LAN address shall not answer `arping -D` on the LAN. `ha add` prints, before the last question, what the admin must change outside the boxes: DHCP
 relays point at both nodes' own LAN addresses (Q-DHCP-4), BGP and OSPF peers add the second node.
 
-**R-CLI-79** (built, gap; TestReceive_RCLI79_DocAndSecretsIdentical, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms; Q-HA-32, Q-CLI-13) **The
+**R-CLI-79** (built, gap; TestReceive_RCLI79_DocAndSecretsIdentical, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_QHA36_NoJournalLeavesBothAsTheyWere; Q-HA-32, Q-CLI-13, Q-HA-36, Q-HA-37) **The
 session over the HA cable, the secrets and the pairing.** Both ends of the HA cable get their HA address of the converted documents (temporarily, until
 the applies own them); the HA address of the second box shall answer, and every command after the last question runs over a second master connection
 to it, whose addresses survive both nodes' NIC renames. The second box receives its document and the bundle of `bootstrap --join` (HA secret, sync key,
 tunnel keys) on the stdin of `dmzctl ha add --receive`, never on a command line or a screen; each file is compared by sha256 with the primary's, and the
 join record is written as by `bootstrap --join`. The pairing runs `dmzctl ha pair` on both nodes at once and `ha add` compares the two codes itself:
 both outputs reach it over channels the admin vouched for (this node, and the session whose host key the admin confirmed), which is what the comparison
-of two consoles proves. Codes that differ stop the run with nothing confirmed.
+of two consoles proves. Codes that differ stop the run with nothing confirmed. **The journal** (Q-HA-36): unless `--no-journal` is given, the primary
+switches dmzctl's command journal (R-LOG-12) on at the start of the bring-up and records its own run, and `--receive` switches the second box's on
+before its takeover; both stay on. **The hold** (Q-HA-37): `--receive` writes `1` to `/run/dmz/ha.maint` before the takeover starts keepalived, so the
+second box stays in FAULT (the shared WAN's maintenance weight is 0) and takes no shared address until it is released.
 
 **R-CLI-80** (built, gap; TestBringUp_RCLI80_SafeOrder, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_RCLI80_PrimaryMustBecomeActive,
-TestRevert_RCLI80_StandaloneBack; Q-HA-32) **The bring-up order and the way back.** After the last question, with SIGHUP ignored and the output also in
+TestRevert_RCLI80_StandaloneBack, TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst, TestBringUp_QHA37_SecondBoxHeldUntilConfirmed; Q-HA-32, Q-HA-37, report-73) **The bring-up order and the way back.** After the last question, with SIGHUP ignored and the output also in
 `/var/log/dmz/ha-add-<time>.log`: this node keeps its standalone document in `/var/lib/dmz/ha-add/standalone.yml`, takes a restore point, makes the HA
 secrets (`bootstrap`'s step), **arms a dead-man** (`systemd-run --unit=dmz-ha-add-revert --on-active=<window+10>m dmzctl ha add --revert`) and only
-then applies the primary document with its NICs renamed; it shall be active within 90 s (the LAN VIP up, a WAN lease, a default route). Then the second
+then applies the primary document with its NICs renamed; it shall be active within 90 s (keepalived MASTER, the LAN VIP up, a WAN lease, a default
+route: the VIP is the standalone address, so it alone does not show that keepalived holds it, report-73). Then the second
 box receives (R-CLI-79) and runs `dmzctl host takeover --rename-links --window <window>` (R-CLI-52); when its takeover is done, both pair, both apply
 again in-process (the HA overlay is rendered from the pin, so the first applies could not carry it), and this node shall be MASTER and the second box
-BACKUP, each reaching the other on the HA link (`dmzctl converged` cannot be the test: the second box's daemon starts only at its confirm, R-CLI-72). **The finish order is fixed:** this node's dead-man is cancelled first, then the second box confirms (`dmzctl host
-confirm`), because a confirmed secondary beside a primary that went back to standalone would raise the LAN address twice. A failure after the primary's
-apply runs `--revert` at once and never confirms the second box, whose takeover window rolls it back. `--revert` applies the kept standalone document
+held (`maintenance  ON`, never MASTER: a MASTER second box stops the run), each reaching the other on the HA link (`dmzctl converged` cannot be the test: the second box's daemon starts only at its confirm, R-CLI-72). **The finish order is fixed:** this node's dead-man is cancelled first, then the second box confirms (`dmzctl host
+confirm`), because a confirmed secondary beside a primary that went back to standalone would raise the LAN address twice; only then is the second box
+released (`dmzctl ha maintenance off`) and it shall become BACKUP reaching this node (a failed release leaves the pair, says so, and returns 1). **No
+takeover until confirmed** (Q-HA-37). A failure after the primary's apply never confirms the second box. Once its takeover was started, the second box is
+stopped first over the session (held, `dmz-ha-guard`, keepalived, conntrackd and `dhcpcd-wan` stopped, then `dmzctl host rollback`), and only then does
+this node run `--revert`; if the session is gone, a block in capitals says the second box may hold the LAN address or the WAN until its window ends and
+to run `dmzctl host rollback` at its console or power it off. Before its takeover nothing runs there and `--revert` runs at once. `--revert` applies the kept standalone document
 with `dmz_rename_links=true` after stopping dmz-ha-guard, keepalived and conntrackd (keepalived's exit would delete the VIP, which is the
 standalone LAN address; found by V16), then `networkctl reconfigure` of the WAN and every zone (`dmzctl restore --last-good` cannot: it does not rename NICs back, report-66) and stops the timer. `--window` is 5 to
 120 minutes (default 20).

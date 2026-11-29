@@ -22,6 +22,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
@@ -297,16 +298,30 @@ func fakeApply(t *testing.T, ev *event, rc func(doc string) int) {
 	t.Cleanup(func() { applyDoc = old })
 }
 
-func goodRemote(cmd string, stdin []byte) (string, error) {
-	switch {
-	case strings.HasPrefix(cmd, "dmzctl host status"):
-		return "state        done\n", nil
-	case strings.Contains(cmd, "dmzctl ha pair"):
-		return "peer          fw-a\ncode          341 724\npinned.\n", nil
-	case strings.HasPrefix(cmd, "cat /run/dmz/ha.state"):
-		return "BACKUP\npeer 192.168.255.1 reachable on ha0\n", nil
+// goodRemote is a second box that does everything right: held in maintenance (FAULT) from --receive until `ha maintenance off`, then BACKUP (Q-HA-37).
+func goodRemote(cmd string, stdin []byte) (string, error) { return newSecond()(cmd, stdin) }
+
+func newSecond() func(string, []byte) (string, error) {
+	var mu sync.Mutex
+	held := true
+	return func(cmd string, _ []byte) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case strings.HasPrefix(cmd, "dmzctl host status"):
+			return "state        done\n", nil
+		case strings.Contains(cmd, "dmzctl ha pair"):
+			return "peer          fw-a\ncode          341 724\npinned.\n", nil
+		case cmd == "dmzctl ha maintenance off":
+			held = false
+		case strings.HasPrefix(cmd, "cat /run/dmz/ha.state"):
+			if held {
+				return "FAULT\nmaintenance  ON (this node is demoted)\npeer 192.168.255.1 reachable on ha0\n", nil
+			}
+			return "BACKUP\nmaintenance  off\npeer 192.168.255.1 reachable on ha0\n", nil
+		}
+		return "", nil
 	}
-	return "", nil
 }
 
 // R-CLI-80. TestBringUp_RCLI80_SafeOrder: the dead-man is armed before the primary's apply, the second box receives its config and secrets and takes
@@ -317,19 +332,21 @@ func TestBringUp_RCLI80_SafeOrder(t *testing.T) {
 	ev := &event{}
 	fakeApply(t, ev, func(string) int { return 0 })
 	var recv receive
+	second := newSecond()
 	x, _, out := pairEnv(t, ev, func(cmd string, stdin []byte) (string, error) {
 		if cmd == "dmzctl ha add --receive" {
 			if err := json.Unmarshal(stdin, &recv); err != nil {
 				return "", err
 			}
 		}
-		return goodRemote(cmd, stdin)
+		return second(cmd, stdin)
 	})
 	if rc := x.bringUp(); rc != 0 {
 		t.Fatalf("rc %d\n%s", rc, out)
 	}
 	order := []string{"local: arm the dead-man", "local: apply primary", "remote: dmzctl ha add --receive", "remote: dmzctl host takeover --rename-links --window 20",
-		"remote: systemctl stop dmz-ha-guard; dmzctl ha pair", "remote: dmzctl apply -e dmz_rename_links=true", "local: stop the dead-man", "remote: dmzctl host confirm"}
+		"remote: systemctl stop dmz-ha-guard; dmzctl ha pair", "remote: dmzctl apply -e dmz_rename_links=true", "local: stop the dead-man", "remote: dmzctl host confirm",
+		"remote: dmzctl ha maintenance off"}
 	last := -1
 	for _, step := range order {
 		i := ev.index(step)
@@ -346,6 +363,128 @@ func TestBringUp_RCLI80_SafeOrder(t *testing.T) {
 	}
 	if st, _ := os.ReadFile(filepath.Join(x.c.Env("DMZ_ROOT"), StandaloneFile)); !strings.Contains(string(st), "hostname:") {
 		t.Errorf("the standalone document was not kept for --revert")
+	}
+	// Q-HA-36: the journal is on here and the second box is told to switch its own on
+	if !recv.Journal || !journal.Enabled(x.c.Env("DMZ_ROOT"), nil) {
+		t.Errorf("journal: sent %v, on here %v", recv.Journal, journal.Enabled(x.c.Env("DMZ_ROOT"), nil))
+	}
+	if ev.index("stop dmz-ha-guard.service keepalived.service conntrackd.service dhcpcd-wan") >= 0 || ev.index("host rollback") >= 0 {
+		t.Errorf("the second box was stopped on success: %v", ev.log)
+	}
+}
+
+// Q-HA-36. TestBringUp_QHA36_NoJournalLeavesBothAsTheyWere: with --no-journal neither box's journal is switched on.
+func TestBringUp_QHA36_NoJournalLeavesBothAsTheyWere(t *testing.T) {
+	fastPolls(t)
+	ev := &event{}
+	fakeApply(t, ev, func(string) int { return 0 })
+	var recv receive
+	second := newSecond()
+	x, _, out := pairEnv(t, ev, func(cmd string, stdin []byte) (string, error) {
+		if cmd == "dmzctl ha add --receive" {
+			_ = json.Unmarshal(stdin, &recv)
+		}
+		return second(cmd, stdin)
+	})
+	x.noJournal = true
+	if rc := x.bringUp(); rc != 0 {
+		t.Fatalf("rc %d\n%s", rc, out)
+	}
+	if recv.Journal || journal.Enabled(x.c.Env("DMZ_ROOT"), nil) || !strings.Contains(x.journalNote(), "--no-journal") {
+		t.Errorf("journal switched on despite --no-journal: sent %v, here %v", recv.Journal, journal.Enabled(x.c.Env("DMZ_ROOT"), nil))
+	}
+}
+
+// Q-HA-37. TestBringUp_QHA37_SecondBoxHeldUntilConfirmed: the second box must stay held (in maintenance, never MASTER) until its confirm; one that is
+// MASTER before it stops the run and is stopped and rolled back before this node reverts. A second box that is not released after its confirm is said.
+func TestBringUp_QHA37_SecondBoxHeldUntilConfirmed(t *testing.T) {
+	fastPolls(t)
+	t.Run("MASTER before the confirm", func(t *testing.T) {
+		ev := &event{}
+		fakeApply(t, ev, func(string) int { return 0 })
+		second := newSecond()
+		x, _, out := pairEnv(t, ev, func(cmd string, stdin []byte) (string, error) {
+			if strings.HasPrefix(cmd, "cat /run/dmz/ha.state") {
+				return "MASTER\nmaintenance  off\npeer 192.168.255.1 reachable on ha0\n", nil
+			}
+			return second(cmd, stdin)
+		})
+		if rc := x.bringUp(); rc == 0 {
+			t.Fatal("rc 0")
+		}
+		if !strings.Contains(out.String(), "the second box is MASTER") || ev.index("remote: dmzctl host confirm") >= 0 ||
+			ev.index("remote: dmzctl host rollback") > ev.index("local: apply standalone") || ev.index("remote: dmzctl host rollback") < 0 {
+			t.Errorf("events %v\n%s", ev.log, out)
+		}
+	})
+	t.Run("not released after the confirm", func(t *testing.T) {
+		ev := &event{}
+		fakeApply(t, ev, func(string) int { return 0 })
+		second := newSecond()
+		x, _, out := pairEnv(t, ev, func(cmd string, stdin []byte) (string, error) {
+			if cmd == "dmzctl ha maintenance off" {
+				return "", errors.New("exit status 1")
+			}
+			return second(cmd, stdin)
+		})
+		if rc := x.bringUp(); rc == 0 {
+			t.Fatal("rc 0")
+		}
+		if !strings.Contains(out.String(), "is not standing by") || ev.index("local: apply standalone") >= 0 || ev.index("host rollback") >= 0 {
+			t.Errorf("a confirmed pair must not be undone: %v\n%s", ev.log, out)
+		}
+	})
+}
+
+// R-CLI-80, Q-HA-37. TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst: a failure after the second box's takeover started stops it (held, HA services
+// stopped) and rolls it back over the session before this node reverts; before its takeover nothing runs there to stop. A session that is gone is said
+// in capitals with what to do at the second box's console (report-73: the unconfirmed second box held the LAN address and the WAN for its whole window).
+func TestBringUp_RCLI80_FailureRollsBackTheSecondBoxFirst(t *testing.T) {
+	fastPolls(t)
+	for _, tc := range []struct {
+		name     string
+		fail     string
+		stopped  bool
+		sessionX bool
+		want     string
+	}{
+		{"pairing fails", "dmzctl ha pair", true, false, "the second box is stopped and rolled back"},
+		{"takeover does not finish", "dmzctl host status", true, false, "the second box is stopped and rolled back"},
+		{"receive refused", "dmzctl ha add --receive", false, false, "had not taken over"},
+		{"session gone", "dmzctl ha pair", true, true, "THE SECOND BOX COULD NOT BE STOPPED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := &event{}
+			fakeApply(t, ev, func(string) int { return 0 })
+			second := newSecond()
+			x, _, out := pairEnv(t, ev, func(cmd string, stdin []byte) (string, error) {
+				switch {
+				case strings.Contains(cmd, tc.fail):
+					if tc.fail == "dmzctl host status" {
+						return "state        failed\n", nil
+					}
+					return "", errors.New("exit status 1")
+				case tc.sessionX && strings.HasPrefix(cmd, "echo 1 >"):
+					return "", errors.New("connection closed")
+				}
+				return second(cmd, stdin)
+			})
+			if rc := x.bringUp(); rc == 0 {
+				t.Fatal("rc 0")
+			}
+			stop, rb, local := ev.index("remote: echo 1 > /run/dmz/ha.maint; systemctl stop dmz-ha-guard.service keepalived.service conntrackd.service dhcpcd-wan.service"),
+				ev.index("remote: dmzctl host rollback"), ev.index("local: apply standalone")
+			switch {
+			case !strings.Contains(out.String(), tc.want), local < 0, ev.index("remote: dmzctl host confirm") >= 0:
+				t.Errorf("events %v\n%s", ev.log, out)
+			case tc.stopped && (stop < 0 || stop > local):
+				t.Errorf("the second box was not stopped before this node reverted: %v", ev.log)
+			case tc.stopped && !tc.sessionX && (rb < stop || rb > local):
+				t.Errorf("the second box was not rolled back before this node reverted: %v", ev.log)
+			case !tc.stopped && stop >= 0:
+				t.Errorf("stopped a second box that had not taken over: %v", ev.log)
+			}
+		})
 	}
 }
 
@@ -398,6 +537,15 @@ func TestBringUp_RCLI80_PrimaryMustBecomeActive(t *testing.T) {
 	if !strings.Contains(out.String(), "did not become active") || ev.index("apply standalone") < 0 || ev.index("remote:") >= 0 {
 		t.Errorf("events %v\n%s", ev.log, out)
 	}
+	// report-73: the VIP is the standalone address, so it is up before keepalived holds it; keepalived must say MASTER too
+	ev2 := &event{}
+	x2, _, out2 := pairEnv(t, ev2, goodRemote)
+	if err := os.WriteFile(filepath.Join(x2.c.Env("DMZ_ROOT"), haState), []byte("BACKUP\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rc := x2.bringUp(); rc == 0 || !strings.Contains(out2.String(), "keepalived is not MASTER") {
+		t.Errorf("rc %d\n%s", rc, out2)
+	}
 }
 
 // R-CLI-79. TestReceive_RCLI79_DocAndSecretsIdentical: the second box writes its document and the primary's secrets, and refuses a secret whose hash
@@ -428,7 +576,7 @@ func TestReceive_RCLI79_DocAndSecretsIdentical(t *testing.T) {
 			if tc.tweak != nil {
 				tc.tweak(h)
 			}
-			raw, _ := json.Marshal(receive{Doc: x.stext, Bundle: bundle, Hashes: h, From: "192.168.255.1"})
+			raw, _ := json.Marshal(receive{Doc: x.stext, Bundle: bundle, Hashes: h, From: "192.168.255.1", Journal: true})
 			root := t.TempDir()
 			path := filepath.Join(root, "etc/dmz/gateway.yml")
 			out := &bytes.Buffer{}
@@ -441,6 +589,10 @@ func TestReceive_RCLI79_DocAndSecretsIdentical(t *testing.T) {
 				sec, err := os.Stat(filepath.Join(root, x.sm.Ha.SecretFile))
 				if rc != 0 || string(doc) != x.stext || err != nil || sec.Mode().Perm() != 0o600 {
 					t.Fatalf("rc %d, doc written %v, secret %v\n%s", rc, string(doc) == x.stext, err, out)
+				}
+				// Q-HA-37: held in maintenance before the takeover; Q-HA-36: the journal is on before the takeover
+				if hold, _ := os.ReadFile(filepath.Join(root, "run/dmz/ha.maint")); string(hold) != "1\n" || !journal.Enabled(root, nil) {
+					t.Errorf("hold %q, journal %v", hold, journal.Enabled(root, nil))
 				}
 				return
 			}

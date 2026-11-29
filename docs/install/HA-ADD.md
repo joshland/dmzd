@@ -52,8 +52,11 @@ What it does, and asks:
    - this box: secrets, a restore point, a timer that would undo everything, the pair config applied (the NICs are renamed; links drop briefly),
      then it must be active within 90 s;
    - the second box: its config and the secrets, its takeover;
-   - both: the pairing (the two codes compared for you), a second apply for the HA overlay, the HA checks (this box MASTER, the other BACKUP);
-   - this box's timer cancelled, then the second box confirms.
+   - both: the pairing (the two codes compared for you), a second apply for the HA overlay, the HA checks (this box MASTER, the other held);
+   - this box's timer cancelled, then the second box confirms, and only then is it released to stand by (BACKUP).
+
+The second box is held in maintenance from the moment it receives its config until its confirm: it never takes the LAN address or the WAN before
+then, even if this session drops. Both boxes get the command journal switched on (`dmzctl journal show`); `--no-journal` leaves it as it is.
 
 At the end: `dmzctl ha status` on both shows one active node and the peer reachable.
 
@@ -68,10 +71,12 @@ At the end: `dmzctl ha status` on both shows one active node and the peer reacha
 | `--secondary-hostname NAME` | default: this box's name with `-b` |
 | `--window MIN` | how long an unfinished change may take before it undoes itself (5 to 120, default 20) |
 | `--force` | the second box has a gateway.yml from an earlier try: replace it |
+| `--no-journal` | leave dmzctl's command journal as it is on both boxes (by default it is switched on on both and stays on) |
 
 ## When it stops
 
 - **Before `Go ahead?`**: nothing on this box changed. Fix what the `FAIL` lines say and run it again; the install is skipped once dmzd is there.
-- **After `Go ahead?`**: if a step fails, this box goes back to its standalone config at once (`dmzctl ha add --revert`), and the second box rolls back
-  at the end of its window. If the run is killed, this box's timer (`dmz-ha-add-revert`) reverts it after window + 10 minutes.
+- **After `Go ahead?`**: if a step fails, the second box is stopped and rolled back first, then this box goes back to its standalone config at once
+  (`dmzctl ha add --revert`). If the second box cannot be reached then, the run says so in capitals: run `dmzctl host rollback` at its console or power
+  it off (held in maintenance, it should take nothing, and its window rolls it back in any case). If the run is killed, this box's timer (`dmz-ha-add-revert`) reverts it after window + 10 minutes.
 - The log of the run is `/var/log/dmz/ha-add-<time>.log`; the standalone config is kept in `/var/lib/dmz/ha-add/standalone.yml`.

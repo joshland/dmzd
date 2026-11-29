@@ -32,7 +32,9 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
+	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 )
 
@@ -64,6 +66,7 @@ func Spec() *cli.Spec {
 			{Names: []string{"--secondary-hostname"}, Dest: "secondary-hostname", Kind: cli.String, Help: "default: this node's name with -b"},
 			{Names: []string{"--window"}, Dest: "window", Kind: cli.Int, Default: "20", Help: "minutes before an unfinished change undoes itself"},
 			{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "the second box has a gateway.yml: replace it"},
+			{Names: []string{"--no-journal"}, Dest: "no-journal", Kind: cli.Bool, Help: "leave dmzctl's command journal as it is on both boxes (default: switched on on both, Q-HA-36)"},
 			{Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Hidden: true, Help: "answer yes (tests only: the host key is then not confirmed)"},
 			{Names: []string{"--listen"}, Dest: "listen", Kind: cli.Int, Hidden: true},
 			{Names: []string{"--nonce"}, Dest: "nonce", Kind: cli.String, Hidden: true},
@@ -129,6 +132,9 @@ type adder struct {
 	haPeer  netip.Addr
 	window  int // minutes
 	in      *bufio.Reader
+
+	noJournal bool // --no-journal: leave both boxes' command journals as they are (Q-HA-36)
+	takeover  bool // the second box's takeover was started: a failure stops it first (Q-HA-37)
 }
 
 func (x *adder) say(f string, v ...any) { x.c.Printf(f+"\n", v...) }
@@ -198,6 +204,7 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	x.host = host
+	x.noJournal = a.Bool("no-journal")
 	if x.window = a.Int("window"); x.window < 5 || x.window > 120 {
 		return c.Failf("--window is 5 to 120 minutes")
 	}
@@ -484,11 +491,21 @@ What happens now, without further questions (%d minutes at most; if this session
      then the pair config is applied (the NICs are renamed: the LAN and WAN drop for a few seconds)
   2. the second box: the secrets and its config, then its takeover with a %d minute window
   3. both: the pairing (the two codes compared over this session), a second apply for the HA overlay, the HA checks
-  4. this node's timer is cancelled, then the second box confirms`, x.window+10, x.window)
+  4. this node's timer is cancelled, then the second box confirms and only then is released to stand by
+The second box is held in maintenance (it never takes the LAN address or the WAN) until its confirm; if a step fails it is stopped and
+rolled back first, then this node goes back to standalone.%s`, x.window+10, x.window, x.journalNote())
 	if !x.ask("\nGo ahead?") {
 		return cleanup, fmt.Errorf("not confirmed")
 	}
 	return cleanup, nil
+}
+
+// journalNote is the last question's line about the command journal (Q-HA-36).
+func (x *adder) journalNote() string {
+	if x.noJournal {
+		return "\n--no-journal: the command journal stays as it is on both boxes."
+	}
+	return "\nThe command journal (dmzctl journal) goes on on both boxes and stays on: every dmzctl command and its exit code is recorded (--no-journal leaves it)."
 }
 
 // sudo finds how the login becomes root on the second box and checks it once.
@@ -688,6 +705,14 @@ func (x *adder) bringUp() int {
 		return c.Fail(err)
 	}
 	x.record("primary")
+	if !x.noJournal { // Q-HA-36: this run and everything after it is recorded here; the second box switches its own on at --receive
+		if err := journal.SwitchOn(c.Root(), c.Now(), "ha add"); err != nil {
+			x.say("note: the command journal could not be switched on here: %v", err)
+		} else {
+			journalThisRun(c)
+			x.say("journal: on (dmzctl journal show)")
+		}
+	}
 	restorepoint.Safe(c.Root(), "ha-add", c.Now(), c.Stderr, restorepoint.Options{})
 	if d, err := bootstrap.EnsurePrimarySecrets(c, x.pm); err != nil {
 		return c.Failf("the HA secrets: %v\nnothing was changed on this box", err)
@@ -711,10 +736,11 @@ func (x *adder) bringUp() int {
 	if err != nil {
 		return x.fail(err.Error())
 	}
-	recv, _ := json.Marshal(receive{Doc: x.stext, Bundle: bundle, Hashes: hashes, From: x.haLocal.Addr().String()})
+	recv, _ := json.Marshal(receive{Doc: x.stext, Bundle: bundle, Hashes: hashes, From: x.haLocal.Addr().String(), Journal: !x.noJournal})
 	if _, err := x.remote(60*time.Second, "dmzctl ha add --receive", recv, true); err != nil {
 		return x.fail("the second box did not take its config and secrets: " + err.Error())
 	}
+	x.takeover = true // from here a failure stops the second box first (Q-HA-37)
 	if _, err := x.remote(120*time.Second, fmt.Sprintf("dmzctl host takeover --rename-links --window %d", w), nil, true); err != nil {
 		return x.fail("the takeover on the second box did not start: " + err.Error())
 	}
@@ -737,7 +763,15 @@ func (x *adder) bringUp() int {
 		return x.fail("cannot cancel this node's timer: " + err.Error())
 	}
 	if _, err := x.remote(60*time.Second, "dmzctl host confirm", nil, true); err != nil {
-		c.Printf("\nthis node is the primary of the pair now, but the second box did not confirm: %v\nIt rolls back by itself at the end of its window; run dmzctl ha add again.\n", err)
+		c.Printf("\nthis node is the primary of the pair now, but the second box did not confirm: %v\nIt rolls back by itself at the end of its window "+
+			"(it is held in maintenance until then and takes nothing); run dmzctl ha add again.\n", err)
+		return 1
+	}
+	// 12. only a confirmed second box is released to stand by (Q-HA-37)
+	x.record("release")
+	if err := x.release(time.Duration(w) * time.Minute); err != nil {
+		c.Printf("\nthe pair is confirmed and this node is its primary, but the second box is not standing by: %v\nIt stays in maintenance and takes "+
+			"nothing over. On it: dmzctl ha maintenance off, then dmzctl ha status.\n", err)
 		return 1
 	}
 	x.record("done")
@@ -747,19 +781,83 @@ func (x *adder) bringUp() int {
 	return 0
 }
 
-// fail undoes this node now (it does not wait for the timer) and says what happened. The second box rolls back by itself: it was never confirmed.
+// fail undoes both boxes now and says what happened. Once its takeover started, the second box is stopped and rolled back first, over the session, so it
+// can never hold the LAN address or the WAN beside this node's standalone config (Q-HA-37, report-73); then this node reverts (it does not wait for its timer).
 func (x *adder) fail(why string) int {
 	c := x.c
-	c.Printf("\nSTOPPED: %s\nputting this node back to its standalone config now\n", why)
+	c.Printf("\nSTOPPED: %s\n", why)
+	if x.takeover {
+		x.stopSecond()
+	}
+	c.Printf("putting this node back to its standalone config now\n")
 	if err := revert(c); err != nil {
 		c.Printf("the revert failed: %v\nthe timer %s tries again; or restore by hand: cp %s %s && dmzctl apply -e dmz_rename_links=true\n", err, DeadMan, StandaloneFile, x.path)
 		return 1
 	}
-	c.Printf("this node is standalone again. The second box rolls back by itself within its window (it was not confirmed).\n")
+	if x.takeover {
+		c.Printf("this node is standalone again.\n")
+	} else {
+		c.Printf("this node is standalone again. The second box had not taken over: nothing runs there.\n")
+	}
 	return 1
 }
 
-// waitPrimary checks that the lone primary became active: the LAN VIP, a WAN lease, a default route.
+// stopSecond holds the second box, stops its HA services (keepalived, the guard, conntrackd, the WAN's dhcpcd) and rolls its takeover back, before this node
+// reverts (Q-HA-37). A session that is gone is said in capitals, with what to do at the second box's console.
+func (x *adder) stopSecond() {
+	c := x.c
+	c.Printf("stopping the second box first (held in maintenance, its HA services stopped, its takeover rolled back)\n")
+	if _, err := x.remote(60*time.Second, stopSecondCmd, nil, true); err != nil {
+		c.Printf("\n##############################################################\n#  THE SECOND BOX COULD NOT BE STOPPED: %v\n"+
+			"##############################################################\nIt is held in maintenance and should take nothing, but until its window ends (%d minutes at most) it may still "+
+			"hold the LAN address or the WAN. At its console run:\n  dmzctl host rollback\nor power it off.\n\n", err, x.window)
+		return
+	}
+	if _, err := x.remote(5*time.Minute, "dmzctl host rollback", nil, true); err != nil {
+		c.Printf("  the second box's HA services are stopped; its rollback did not report back (%v): its takeover window rolls it back in any case\n", err)
+		return
+	}
+	c.Printf("  the second box is stopped and rolled back\n")
+}
+
+// stopSecondCmd holds the node (the maintenance file is keepalived's track_file, weight 0 on a shared WAN: FAULT) and stops what could hold an address.
+const stopSecondCmd = "echo 1 > " + paths.HAMaintFile + "; systemctl stop dmz-ha-guard.service keepalived.service conntrackd.service dhcpcd-wan.service"
+
+// release lets the confirmed second box stand by and waits until it is BACKUP and reaches this node (Q-HA-37).
+func (x *adder) release(limit time.Duration) error {
+	if _, err := x.remote(30*time.Second, "dmzctl ha maintenance off", nil, true); err != nil {
+		return fmt.Errorf("maintenance off: %v", err)
+	}
+	deadline := time.Now().Add(limit)
+	var last string
+	for time.Now().Before(deadline) {
+		rs, err := x.remote(30*time.Second, "cat "+haState+"; dmzctl ha status", nil, true)
+		switch {
+		case err != nil:
+			last = err.Error()
+		case !strings.HasPrefix(strings.TrimSpace(rs), "BACKUP"):
+			last = "it is " + firstWord(rs)
+		case !strings.Contains(rs, "reachable"):
+			last = "it does not reach this node on the HA link"
+		default:
+			x.say("  pass the second box is released: BACKUP, reaching this node")
+			return nil
+		}
+		time.Sleep(pollEvery)
+	}
+	return fmt.Errorf("not BACKUP in time (%s)", last)
+}
+
+// journalThisRun records the rest of this run in the journal just switched on (as the takeover does for its own run, R-CLI-71).
+func journalThisRun(c *cli.Ctx) {
+	if c.Journal.Op() != "" {
+		return
+	}
+	c.Journal = journal.Open(c.Root(), c.Env, c.Prog, os.Args[1:], c.Now)
+	c.Runner = c.Journal.Wrap(c.Runner)
+}
+
+// waitPrimary checks that the lone primary became active: keepalived MASTER, the LAN VIP, a WAN lease, a default route.
 func (x *adder) waitPrimary() error {
 	vip := x.pm.Ha.VipLan.Addr.String()
 	deadline := time.Now().Add(settleWait)
@@ -773,7 +871,10 @@ func (x *adder) waitPrimary() error {
 				wanOK = true
 			}
 		}
+		st, _ := os.ReadFile(x.c.RP(haState))
 		switch {
+		case strings.TrimSpace(string(st)) != "MASTER": // the VIP is the standalone address, so its presence alone does not show that keepalived holds it (report-73)
+			last = "keepalived is not MASTER yet (" + firstWord(string(st)) + ")"
 		case !strings.Contains(a, " "+vip+"/"):
 			last = "the LAN address " + vip + " is not up yet"
 		case !wanOK:
@@ -862,7 +963,7 @@ func (x *adder) overlay() error {
 	return nil
 }
 
-// waitPair waits until this node is MASTER and the second box BACKUP, each seeing the other on the HA link.
+// waitPair waits until this node is MASTER and the second box held (in maintenance, not MASTER: Q-HA-37), each seeing the other on the HA link.
 func (x *adder) waitPair(limit time.Duration) error {
 	deadline := time.Now().Add(limit)
 	var last string
@@ -877,12 +978,14 @@ func (x *adder) waitPair(limit time.Duration) error {
 			last = "this node does not reach the peer on the HA link yet"
 		case rerr != nil:
 			last = "the second box: " + rerr.Error()
-		case !strings.HasPrefix(strings.TrimSpace(rs), "BACKUP"):
-			last = "the second box is not BACKUP yet (" + firstWord(rs) + ")"
+		case firstWord(rs) == "MASTER":
+			return fmt.Errorf("the second box is MASTER although it is held in maintenance: two nodes may hold the LAN address and the WAN")
+		case !strings.Contains(rs, "maintenance  ON"):
+			last = "the second box is not held in maintenance"
 		case !strings.Contains(rs, "reachable"):
 			last = "the second box does not reach this node on the HA link yet"
 		default:
-			x.say("  pass the pair is up: this node MASTER, the second box BACKUP, each reaches the other")
+			x.say("  pass the pair is up: this node MASTER, the second box held (%s, in maintenance until its confirm), each reaches the other", firstWord(rs))
 			return nil
 		}
 		time.Sleep(pollEvery)
@@ -955,6 +1058,8 @@ type receive struct {
 	Bundle json.RawMessage   `json:"bundle"`
 	Hashes map[string]string `json:"hashes"`
 	From   string            `json:"from"`
+	// Journal switches the second box's command journal on before its takeover (Q-HA-36).
+	Journal bool `json:"journal,omitempty"`
 }
 
 // runReceive writes the secondary's document and the pair's secrets, verified against the primary's hashes (R-CLI-79). stdin is the JSON.
@@ -981,6 +1086,22 @@ func runReceive(c *cli.Ctx, a *cli.Args) int {
 	done, err := bootstrap.ReceiveBundle(c, m, rv.Bundle, rv.Hashes, rv.From)
 	if err != nil {
 		return c.Fail(err)
+	}
+	// Q-HA-37: held in maintenance before its takeover starts keepalived, so this box never takes the shared addresses until ha add releases it after the
+	// confirm (on a shared WAN the maintenance track_file has weight 0: FAULT). The apply seeds the file only when it is missing.
+	hold := c.RP(paths.HAMaintFile)
+	if err := os.MkdirAll(filepath.Dir(hold), 0o755); err != nil {
+		return c.Fail(err)
+	}
+	if err := os.WriteFile(hold, []byte("1\n"), 0o644); err != nil {
+		return c.Failf("cannot hold this box in maintenance: %v", err)
+	}
+	done = append(done, "held in maintenance until the confirm")
+	if rv.Journal {
+		if err := journal.SwitchOn(c.Root(), c.Now(), "ha add --receive"); err != nil {
+			return c.Failf("cannot switch the command journal on: %v", err)
+		}
+		done = append(done, "the command journal is on")
 	}
 	c.Printf("wrote %s; %s; every secret identical to the primary's (sha256)\n", path, strings.Join(done, ", "))
 	return 0

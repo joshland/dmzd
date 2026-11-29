@@ -211,11 +211,14 @@ func (x *adder) plan() (string, error) {
 	w("")
 	w("1. this box: secrets, a restore point, a timer that puts the standalone config back after %d minutes unless the run finishes, then its pair config (renamed NICs; active within 90 s);", x.window+10)
 	w("2. the second box: its config and the secrets, its takeover with a %d minute window;", x.window)
-	w("3. both: the pairing (codes compared for you), a second apply, this box MASTER and the second box BACKUP;")
-	w("4. this box's timer is cancelled, then the second box confirms.")
+	w("3. both: the pairing (codes compared for you), a second apply, this box MASTER and the second box held (in maintenance);")
+	w("4. this box's timer is cancelled, then the second box confirms and is released to stand by (BACKUP).")
 	w("")
-	w("If a step fails, this box goes back to its standalone config at once and the second box rolls back at the end of its window. "+
-		"If the run is killed, the timers do the same. The standalone config is kept in %s.", StandaloneFile)
+	w("The second box is held in maintenance until its confirm, so it never takes the LAN address or the WAN before then (Q-HA-37). "+
+		"If a step fails, the second box is stopped and rolled back first, then this box goes back to its standalone config. "+
+		"If the run is killed, the timers undo both. The standalone config is kept in %s.", StandaloneFile)
+	w("")
+	w("The command journal (`dmzctl journal`) is switched on on both boxes and stays on; `ha add --no-journal` leaves it as it is (Q-HA-36).")
 	w("")
 
 	if t := x.a.Str("target"); t != "" {

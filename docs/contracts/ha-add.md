@@ -45,16 +45,19 @@ the start, every 200 ms, out of each of its three NICs: a broadcast Ethernet fra
 address> dev <nic>` there (sudo); removed again if the run stops before the final question.
 
 **Receive** (step 9, sudo): `dmzctl ha add --receive` with one JSON object on stdin (at most 4 MiB):
-`{"doc":"<the secondary's gateway.yml>","bundle":<bootstrap bundle v1>,"hashes":{"secret":"<sha256>","sync":"...","tunnel/<n>/private":"...",...},"from":"<primary HA address>"}`.
-The bundle is `bootstrap --join`'s (`{"v":1,"vrid","vip","peer","secret":<base64>,"sync":<base64>,"tunnels":[{"name","private","public"}]}`). The
+`{"doc":"<the secondary's gateway.yml>","bundle":<bootstrap bundle v1>,"hashes":{"secret":"<sha256>","sync":"...","tunnel/<n>/private":"...",...},"from":"<primary HA address>","journal":true}`
+(`journal` is left out with `--no-journal`, Q-HA-36). The bundle is `bootstrap --join`'s (`{"v":1,"vrid","vip","peer","secret":<base64>,"sync":<base64>,"tunnels":[{"name","private","public"}]}`). The
 secondary writes the document (0640), then the secrets with `bootstrap`'s modes (0600, tunnel public keys 0644), refusing any that already differ;
 each written file's sha256 (trimmed content plus newline) shall equal `hashes`; then `/var/lib/dmz/bootstrap/joined.json` as `--join` writes it
-(`fp: "ha-add"`).
+(`fp: "ha-add"`). Before its takeover starts keepalived, the secondary writes `1` to `/run/dmz/ha.maint` (held: on a shared WAN that track file has
+weight 0, so keepalived stays in FAULT and takes no shared address, Q-HA-37), and with `journal` it switches its command journal on (R-LOG-12).
 
 **Takeover, status, pairing, confirm**: the existing commands over the HA session: `dmzctl host takeover --rename-links --window <w>`,
 `dmzctl host status` (the `state` line), `systemctl stop dmz-ha-guard; dmzctl ha pair --yes --timeout 90; systemctl start dmz-ha-guard` on both nodes
 at once (the `code` lines compared by the primary), `dmzctl apply -e dmz_rename_links=true` (the second apply, after the pins), `cat /run/dmz/ha.state;
-dmzctl ha status` (BACKUP and the peer reachable), `dmzctl host confirm`.
+dmzctl ha status` (held before the confirm: not MASTER, `maintenance  ON`, the peer reachable; BACKUP after the release), `dmzctl host confirm`, then
+`dmzctl ha maintenance off` (the release). On a failure after the takeover started: `echo 1 > /run/dmz/ha.maint; systemctl stop dmz-ha-guard.service
+keepalived.service conntrackd.service dhcpcd-wan.service`, then `dmzctl host rollback`.
 
 ## 4. Semantics
 
@@ -62,8 +65,12 @@ dmzctl ha status` (BACKUP and the peer reachable), `dmzctl host confirm`.
   NICs left as found, two temporary addresses that are removed if the run stops.
 - **Bring-up order** (R-CLI-80): primary first (secrets, restore point, the dead-man `dmz-ha-add-revert`, the apply with renamed NICs, active within
   90 s), then the secondary (receive, takeover with its window), then the pairing, a second apply on both (the overlay needs the pins), this node MASTER and
-the second box BACKUP each reaching the other, then the **fixed finish order**: the
-  primary's dead-man is cancelled, then the secondary confirms.
+the second box held (in maintenance, never MASTER) each reaching the other, then the **fixed finish order**: the
+  primary's dead-man is cancelled, then the secondary confirms, then it is released (`ha maintenance off`) and shall become BACKUP (Q-HA-37).
+- **No takeover until confirmed** (Q-HA-37): the secondary is held in maintenance from `--receive` to its release, so a failed run or a lost session
+  never leaves a second holder of the LAN address or the WAN.
+- **The journal** (Q-HA-36): unless `--no-journal`, the primary switches its command journal on at the start of the bring-up, the secondary at
+  `--receive`; both stay on.
 - **The pairing trust**: both nodes run `ha pair`; the primary reads both codes, one from itself, one over the session whose host key the admin
   confirmed. Equal codes are what the admin's comparison of two consoles proves; unequal ones stop the run.
 - **What is left behind** on success: the pair on both nodes; on the secondary dmzd, its repository and key, and nothing of the admin's (no key, no
@@ -75,9 +82,11 @@ the second box BACKUP each reaching the other, then the **fixed finish order**: 
 |---|---|
 | a check fails, a question is declined, ssh or sudo fails before the final question | the run stops; temporary addresses removed; nothing on the primary changed |
 | the primary's apply fails, or it is not active within 90 s | `--revert` at once: the standalone document applied with the NICs renamed back; the secondary was not touched |
-| receive, takeover, pairing, the second apply or the HA states fail | `--revert` at once on the primary; the secondary is never confirmed and rolls back at the end of its takeover window |
-| the run dies (session lost, kill) after the final question | the primary's dead-man runs `--revert` after window + 10 minutes; the secondary's takeover window rolls it back |
-| the run dies between the cancel of the dead-man and the secondary's confirm | the primary stays the lone primary of a pair (active); the secondary rolls back; run `ha add` again |
+| receive fails | `--revert` at once on the primary; nothing runs on the secondary |
+| the takeover, pairing, the second apply or the HA states fail | the secondary first: held, its HA services stopped, `dmzctl host rollback` over the session; then `--revert` on the primary. If the session is gone, a block in capitals says the secondary may hold addresses until its window ends and to run `dmzctl host rollback` at its console or power it off (Q-HA-37) |
+| the run dies (session lost, kill) after the final question | the primary's dead-man runs `--revert` after window + 10 minutes; the secondary, held in maintenance, takes nothing and its takeover window rolls it back |
+| the run dies between the cancel of the dead-man and the secondary's confirm | the primary stays the lone primary of a pair (active); the secondary, held, rolls back; run `ha add` again |
+| the release fails after the confirm | the pair stays (the primary active); the secondary stays held and the run says to run `dmzctl ha maintenance off` on it |
 | `--revert` itself fails | it says so with the manual command; the dead-man timer, if still armed, tries once more |
 
 ## 6. Versioning
