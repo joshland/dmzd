@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"git.ashbyte.com/Firewallers/dmzd/internal/addrwatch"
 	"net/http"
 	"os"
 	"time"
@@ -97,7 +98,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn.Samples = append(sn.Samples, s.bootSamples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule()))
+			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule()))
 		}
 		s.Alerts.Eval(sn)
 		sn.Samples = append(sn.Samples, s.Alerts.Samples()...)
@@ -143,6 +144,43 @@ func observeRoutes(mux *router, s *Service, reply func(http.ResponseWriter, int,
 		}
 		reply(w, 200, map[string]any{"acknowledged": true})
 	})
+}
+
+// wanLeaseRule is AL-WAN-2 (R-ALERT-10, Q-ALERT-4): the WAN is DHCP and the node that should hold it has no IPv4 lease.
+func (s *Service) wanLeaseRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		if s.run == nil {
+			return nil
+		}
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		f, ok := addrwatch.Lease(ctx, s.run, s.Root, m)
+		if !ok {
+			return nil
+		}
+		return alerts.WANLeaseConds(f)
+	}
+}
+
+// dupRule is AL-NET-9 (R-ALERT-11, Q-ALERT-4): another MAC answers for one of this node's addresses. The probes run in the background every 15 s.
+func (s *Service) dupRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		if s.run == nil {
+			return nil
+		}
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		if s.dups.Every == 0 {
+			s.dups.Every = 15 * time.Second
+		}
+		return alerts.DuplicateConds(s.dups.Get(s.run, m))
+	}
 }
 
 // nicRule is AL-NET-8 (R-NET-13): on every collection, the physical NICs that the configuration does not name and that hold a global address. It looks at the

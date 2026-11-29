@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/addrwatch"
 	"math"
 	"os"
 	"strings"
@@ -74,16 +75,18 @@ type Env struct {
 	Root           string // DMZ_ROOT, from the entry point (A-7)
 	ConfigPath     string
 	PeerKeys       func() (map[string]string, error)
-	NamesReconcile func() error                            // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
-	PeerShared     func() (api.Shared, error)              // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
-	PeerZones      func() (api.ZoneSet, error)             // the peer's shared zone keys (Q-HA-11); nil skips the comparison
-	PeerFacts      func() (pairing.PairFacts, error)       // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
-	MTU            *MTUEnv                                 // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
-	PeerClock      func() (offset, rtt float64, err error) // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
-	Chronyc        Chronyc                                 // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
-	InputChain     func() (string, error)                  // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
-	ResolvedActive func() bool                             // R-CLI-67: whether systemd-resolved is active; nil skips the check
-	Boot           func() *boothealth.Report               // R-DOC-8: the boot check of the current boot; nil skips the boot section
+	NamesReconcile func() error                                  // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
+	PeerShared     func() (api.Shared, error)                    // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
+	PeerZones      func() (api.ZoneSet, error)                   // the peer's shared zone keys (Q-HA-11); nil skips the comparison
+	PeerFacts      func() (pairing.PairFacts, error)             // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
+	MTU            *MTUEnv                                       // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
+	PeerClock      func() (offset, rtt float64, err error)       // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
+	Chronyc        Chronyc                                       // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
+	InputChain     func() (string, error)                        // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
+	ResolvedActive func() bool                                   // R-CLI-67: whether systemd-resolved is active; nil skips the check
+	Boot           func() *boothealth.Report                     // R-DOC-8: the boot check of the current boot; nil skips the boot section
+	WANLease       func(*model.Model) (alerts.WANLease, bool)    // R-ALERT-10: the DHCP WAN's lease on the node that should hold it; nil skips the check
+	Duplicates     func(*model.Model) ([]alerts.Duplicate, bool) // R-ALERT-11: this node's addresses another MAC answers for, and whether it probed (--no-probe: no); nil skips
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -130,9 +133,49 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkEmergency(env.Root, time.Now())...)
 	out = append(out, checkProvision(env.Root, time.Now())...)
 	out = append(out, checkBoot(env)...)
+	out = append(out, checkWANLease(env, m)...)
+	out = append(out, checkDuplicates(env, m)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
+	return out
+}
+
+// checkWANLease is AL-WAN-2 as a doctor line (R-ALERT-10, Q-ALERT-4): a defect at once, where the engine waits 30 s.
+func checkWANLease(env Env, m *model.Model) []Finding {
+	if env.WANLease == nil {
+		return nil
+	}
+	f, ok := env.WANLease(m)
+	switch {
+	case !ok:
+		return nil
+	case !f.Holder:
+		return []Finding{{Check: "wan.lease", Level: OK, Text: "the WAN " + f.Wan + " is held by the peer (this node stands by)"}}
+	case f.Lease:
+		return []Finding{{Check: "wan.lease", Level: OK, Text: "the WAN " + f.Wan + " has its DHCP lease"}}
+	}
+	c := alerts.WANLeaseConds(f)[0]
+	return []Finding{{Check: "wan.lease", Level: Defect, Alert: c.ID, Text: c.Reason}}
+}
+
+// checkDuplicates is AL-NET-9 as a doctor line (R-ALERT-11, Q-ALERT-4): one defect per address another MAC answers for.
+func checkDuplicates(env Env, m *model.Model) []Finding {
+	if env.Duplicates == nil {
+		return nil
+	}
+	ds, probed := env.Duplicates(m)
+	if !probed {
+		return nil
+	}
+	conds := alerts.DuplicateConds(ds)
+	if len(conds) == 0 {
+		return []Finding{{Check: "net.duplicate", Level: OK, Text: "no other machine answers for this node's addresses"}}
+	}
+	var out []Finding
+	for _, c := range conds {
+		out = append(out, Finding{Check: "net.duplicate", Level: Defect, Alert: c.ID, Text: c.Reason})
+	}
 	return out
 }
 
@@ -746,6 +789,19 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 				return nil
 			}
 			return boothealth.Scan(ctx, c.Runner, api.BootTime())
+		},
+		WANLease: func(m *model.Model) (alerts.WANLease, bool) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			return addrwatch.Lease(ctx, c.Runner, c.Root(), m)
+		},
+		Duplicates: func(m *model.Model) ([]alerts.Duplicate, bool) {
+			if a.Bool("no_probe") {
+				return nil, false
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			return addrwatch.Duplicates(ctx, c.Runner, m), true
 		}})
 	code := exitCode(findings)
 	if a.Bool("json") {

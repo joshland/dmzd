@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/addrwatch"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"os"
@@ -54,8 +55,9 @@ type Service struct {
 	// Metrics and Alerts are the exporter and the alert engine (Observe sets them).
 	Metrics *metrics.Source
 	Alerts  *alerts.Engine
-	run     apply.Runner // the commands the alert rules run (AL-NET-8 reads the links); Observe sets it
-	boot    bootState    // the boot check's report of this boot (R-ALERT-9)
+	run     apply.Runner    // the commands the alert rules run (AL-NET-8 reads the links); Observe sets it
+	boot    bootState       // the boot check's report of this boot (R-ALERT-9)
+	dups    addrwatch.Cache // the duplicate-address probes, run in the background (AL-NET-9, R-ALERT-11)
 
 	peerShared sharedCache // the peer's shared sections, cached for the drift alarm (Q-HA-12)
 	peerKeys   peerCache   // the HA peer's tunnel-key digests, cached for the key alerts (AL-HA-11)
