@@ -83,6 +83,11 @@ chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/dev/des
 6. **Test thresholds measured near saturation:** K3 reload count (7 to 8 against 6 to 7), K2 DORA p99 (6 to 9 s against 5 s), K8 slack (20.2 to 20.5 s against 20). Tune on evidence or change the product; not changed.
 7. **pfSense support (owner, 2026-11-16: "pfsense - that is part of the next development cycle which wll affect dmzd, we have a file with plans for that").** Part of the next cycle and it changes dmzd itself, not only the admin experience. The owner's plans file is not in the repository yet; its content is to be added here. Until then: the migrator refuses a `<pfsense>` root (Q-MIG-3), and the owner's "option A" wording is still to be confirmed. Owner to supply the plans file path (or paste it) and a pfSense `config.xml` with secrets removed or faked, for the fixture.
 
+8. **report-73, the failed field `ha add` (owner, 2026-11-29).** The second box took the LAN gateway address and the WAN beside the reverted first node: a
+   site outage and a provider block. Three records: Q-HA-37 (stop the second box first on a failure), Q-ALERT-4 (owner: "a significant alert if dhcp on
+   wan fails when we have dhcp configured for wan", with a duplicate-address alert), Q-HA-36 (owner: `ha add` recommends the command journal, and the
+   second box gets it when the first node has it). The pairing race (report-73, cause A) is a defect and needs no decision.
+
 ## 4. Defects (fix and prove)
 
 | Report | State | Next step |
