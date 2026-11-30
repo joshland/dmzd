@@ -295,3 +295,19 @@ func TestConvert_RMIG20_DynDNSEntriesAreEachUnmapped(t *testing.T) {
 		t.Errorf("a disabled entry is listed:\n%s", off)
 	}
 }
+
+// R-MIG-20, report-75: the DynDNS plugin's account carries its zone id and TTL into the entry to paste, as the legacy list does; without the zone the
+// Route53 client must list the account's zones, which a key scoped to one zone may not do.
+func TestConvert_RMIG20_Report75_PluginAccountKeepsItsZone(t *testing.T) {
+	for _, tc := range []struct{ name, extra, want string }{
+		{"zone and ttl", "<zone>Z0EXAMPLE456</zone><ttl>120</ttl>", "{provider: route53, name: host.example.invalid, zone: Z0EXAMPLE456, ttl: 120, secret_file: /etc/dmz/ddns/route53.secret}"},
+		{"the default ttl left out", "<zone>Z0EXAMPLE456</zone><ttl>300</ttl>", "{provider: route53, name: host.example.invalid, zone: Z0EXAMPLE456, secret_file: /etc/dmz/ddns/route53.secret}"},
+		{"no zone", "<zone></zone>", "{provider: route53, name: host.example.invalid, secret_file: /etc/dmz/ddns/route53.secret}"},
+		{"not a Route53 zone id", "<zone>example.invalid</zone>", "{provider: route53, name: host.example.invalid, secret_file: /etc/dmz/ddns/route53.secret}"},
+	} {
+		rep := heReport(heConvert(t, heMACs, [2]string{"<description>AWS</description>", "<description>AWS</description>" + tc.extra}))
+		if !strings.Contains(rep, "add `ddns: ["+tc.want+"]`") {
+			t.Errorf("%s: the report lacks %s:\n%s", tc.name, tc.want, rep)
+		}
+	}
+}

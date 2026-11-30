@@ -157,3 +157,21 @@ func TestRoute53_Report67_WildcardFindsTheParentZone(t *testing.T) {
 		t.Errorf("zone %q, %v, first query %s", z, err, s.reqs[0].URL.RawQuery)
 	}
 }
+
+// TestRoute53_Report75_AccessDeniedSaysSetTheZone: a key that may not list zones gets Route53's answer and what to do (set `zone`), and the lookup stops at
+// the first refusal.
+func TestRoute53_Report75_AccessDeniedSaysSetTheZone(t *testing.T) {
+	c, s := newStub(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		io.WriteString(w, `<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>User: arn:aws:iam::000000000000:user/k is not authorized to perform: route53:ListHostedZonesByName</Message></Error></ErrorResponse>`)
+	})
+	_, err := c.FindZone(context.Background(), cr, "home.lab.example.com")
+	for _, want := range []string{"Route53 answered HTTP 403 AccessDenied", "this key may not look the zone up: set the hosted zone id as `zone`", "dmzctl ddns add home.lab.example.com --provider route53 --zone"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		}
+	}
+	if len(s.reqs) != 1 {
+		t.Errorf("%d requests after a refusal", len(s.reqs))
+	}
+}

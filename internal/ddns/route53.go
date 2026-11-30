@@ -124,6 +124,9 @@ func (r *Route53) FindZone(ctx context.Context, cr Creds, name string) (string, 
 	for i := 0; i+2 <= len(labels); i++ {
 		suffix := strings.Join(labels[i:], ".")
 		b, err := r.do(ctx, cr, "GET", "/2013-04-01/hostedzonesbyname", url.Values{"dnsname": {suffix}, "maxitems": {"10"}}, nil)
+		if err != nil && strings.Contains(err.Error(), " AccessDenied:") { // report-75: a key scoped to its zone may not list zones
+			return "", fmt.Errorf("%v; this key may not look the zone up: set the hosted zone id as `zone` (dmzctl ddns remove %s, then dmzctl ddns add %s --provider route53 --zone <id>)", err, name, name)
+		}
 		if err != nil {
 			return "", err
 		}

@@ -298,7 +298,7 @@ an HA pair included (R-DNS-27 makes a node that is not MASTER do nothing). The t
 without `ddns` renders as before and removing `ddns` removes them.
 
 **R-DNS-26** (built; TestSign_RDNS26_AWSExamples, TestParseAWSCreds_RDNS26, TestRoute53_RDNS26_Upsert, TestRoute53_RDNS26_Errors,
-TestRoute53_RDNS26_FindZone, TestRoute53_Report67_WildcardFindsTheParentZone) The Route53 client (`internal/ddns`). Credentials: the secret file holds one line `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (what
+TestRoute53_RDNS26_FindZone, TestRoute53_Report67_WildcardFindsTheParentZone, TestRoute53_Report75_AccessDeniedSaysSetTheZone) The Route53 client (`internal/ddns`). Credentials: the secret file holds one line `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (what
 `dmzctl secret set` writes), or the AWS credentials file form (`aws_access_key_id = ...`, `aws_secret_access_key = ...`, the first of each; `[profile]`
 lines and comments skipped); anything else is refused without repeating the content. Requests go to `https://route53.amazonaws.com`, signed with AWS
 Signature Version 4 on the standard library (region `us-east-1`, service `route53`; signed headers `content-type` when there is a body, `host`,
@@ -306,7 +306,7 @@ Signature Version 4 on the standard library (region `us-east-1`, service `route5
 `POST /2013-04-01/hostedzone/<zone>/rrset` with a `ChangeResourceRecordSetsRequest` that UPSERTs the A record (`<name>.`, the TTL, the address); its
 result is `<Status> <change id>` (for example `PENDING C2682N5HXP0BZ4`). Without `zone` the client asks `GET /2013-04-01/hostedzonesbyname?dnsname=<suffix>&maxitems=10`
 for each suffix of the name (a wildcard's `*` label dropped) with at least two labels, longest first, and takes the first public zone whose name equals the suffix; none: `no public
-Route53 hosted zone of this account holds <name>: set its id as `zone``. An error answer is `Route53 answered HTTP <code> <Code>: <Message>` (the
+Route53 hosted zone of this account holds <name>: set its id as `zone``; an `AccessDenied` answer to the lookup stops it, with `; this key may not look the zone up: set the hosted zone id as `zone` (dmzctl ddns remove <name>, then dmzctl ddns add <name> --provider route53 --zone <id>)` after Route53's message (report-75). An error answer is `Route53 answered HTTP <code> <Code>: <Message>` (the
 messages of an `InvalidChangeBatch` joined), or `Route53 answered HTTP <code>` without a readable document; a network error is `cannot reach Route53:
 <reason>`. The key needs `route53:ChangeResourceRecordSets` on the zone, and `route53:ListHostedZonesByName` when `zone` is absent.
 

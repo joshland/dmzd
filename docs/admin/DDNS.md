@@ -88,7 +88,8 @@ is created unproxied. Two A records with the same name are refused: delete the e
 | `secret_file ...: no such file` | step 2 |
 | `mode 0644; it must be 0600` | `sudo chmod 600 /etc/dmz/ddns/route53.secret` |
 | Cloudflare `HTTP 403: 10000 Authentication error` | the token: its permissions and zone resources (step 1) |
-| `HTTP 403 AccessDenied` | the IAM policy: the zone id in its Resource, or the second statement when `zone` is left out |
+| `HTTP 403 AccessDenied ... ListHostedZonesByName; this key may not look the zone up` | set `zone` in the entry (the hosted zone id; `dmzctl ddns remove <name>`, then `dmzctl ddns add <name> --provider route53 --zone <id>`), or add the second statement |
+| `HTTP 403 AccessDenied` (other) | the IAM policy: the zone id in its Resource |
 | `no public Route53 hosted zone of this account holds ...` | the name is not in a zone of this account: check the spelling, or set `zone` |
 | `HTTP 400 InvalidChangeBatch: ...` | Route53's own reason, for example a CNAME already holds that name |
 | `the WAN wan0 has no IPv4 address yet` | the DHCP lease is not there yet; the timer tries again |

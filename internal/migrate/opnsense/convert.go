@@ -828,7 +828,7 @@ func (c *conv) dynDNSRows() {
 			c.rep.add(Unmapped, "dynamic dns", "%s: not migrated; dmzd does not keep this provider's names yet (Route53 and Cloudflare only; the others are planned, Q-DNS-11), so keep updating this name another way after the cutover", txt)
 			return
 		}
-		// the zone and the TTL the export holds (the legacy list's zoneid and ttl), when dmzd's validation would take them; the credentials are never copied
+		// the zone and the TTL the export holds (the plugin's zone and ttl, the legacy list's zoneid and ttl), when dmzd's validation would take them; the credentials are never copied
 		extra := ""
 		if z := strings.TrimSpace(zone); z != "" && validate.DDNSZoneOK(prov, z) {
 			extra += ", zone: " + z
@@ -849,7 +849,7 @@ func (c *conv) dynDNSRows() {
 	}
 	for _, a := range c.root.At("OPNsense/DynDNS/accounts").Children("account") {
 		if a.On("enabled") {
-			row(a.Str("service"), a.Str("hostnames"), a.Str("interface"), a.Str("description"), "", "")
+			row(a.Str("service"), a.Str("hostnames"), a.Str("interface"), a.Str("description"), a.Str("zone"), a.Str("ttl")) // report-75: the plugin keeps the zone id too
 		}
 	}
 	for _, d := range c.root.At("dyndnses").Children("dyndns") {
