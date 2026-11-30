@@ -1,12 +1,12 @@
 # Contract: the HA state and maintenance files
 
-**Status:** built (R-HA-6, R-HA-9, R-HA-10; carried unchanged). Component spec: [../spec/ha.md](../spec/ha.md).
+**Status:** built (R-HA-6, R-HA-9, R-HA-10, R-HA-35). Component spec: [../spec/ha.md](../spec/ha.md).
 
 ## 1. Parties and direction
 
 | File | Written by | Read by |
 |---|---|---|
-| `/run/dmz/ha.state` | keepalived's notify script `/usr/lib/dmz/ha/notify.sh <STATE>` (once per VRRP transition) | `dmzctl ha status`, `dmzctl status`, `bird-gate.sh`, the lease-names daemon ([dns-names](../spec/dns-names.md): a change is a VRRP transition and forces a full reconcile) |
+| `/run/dmz/ha.state` | keepalived's notify script `/usr/lib/dmz/ha/notify.sh <STATE>` (once per VRRP transition) | `dmzctl ha status`, `dmzctl status`, `bird-gate.sh`, conntrackd's start-time role step `/usr/lib/dmz/ha/conntrackd-role.sh` (R-HA-35: MASTER and BACKUP act, every other content or none does nothing), the lease-names daemon ([dns-names](../spec/dns-names.md): a change is a VRRP transition and forces a full reconcile) |
 | `/run/dmz/ha.maint` | `dmzctl ha maintenance on\|off`, `dmzctl ha failover`; created with `0` at install | keepalived, as a `track_file` (`dmz_maint`) |
 
 Both are on tmpfs (`/run`): a reboot clears them. The shared-WAN guard's own files (`/run/dmz/ha.guard`, `ha.pivot`, ...) are part of the shared-WAN area: [../spec/shared-wan.md](../spec/shared-wan.md) and the contract [ha-guard](ha-guard.md).
@@ -38,4 +38,4 @@ A new state would be a new word in the file; readers that match exact words igno
 
 ## 7. Tests
 
-TestHA_RHA7_Dropin, TestHA_RHA9_QHA6_SiteGate, TestHA_RHA11_Ipv6ScriptFollowsVrrpState; goldens `gateway-ha-vpn`, `gateway-bird-ha` (`notify.sh`); rig B (L.state, R1, R2), the names daemon's N4.
+TestHA_RHA7_Dropin, TestHA_RHA9_QHA6_SiteGate, TestHA_RHA11_Ipv6ScriptFollowsVrrpState, TestHA_RHA35_RoleStepFollowsTheState; goldens `gateway-ha-vpn`, `gateway-bird-ha` (`notify.sh`); rig B (L.state, R1, R2), the names daemon's N4.

@@ -287,7 +287,8 @@ apply --tags dns` (the two nodes do not sync overrides at run time)`. Summaries:
 - `ha rate-reset`: works on **every HA node**, a VIP pair included (Q-HA-29, option A; before 1.40.28 it needed `ha.wan.shared` and a VIP pair could only wait out the 30 minute cool-down); without HA it fails with `rate-reset needs HA: this node has no ha: section`, with a guard that is not running it says so; one guard request `{"cmd": "ratelimit", "reset": true}` that clears the role-change limiter (R-HA-30); prints the
   answer's `message`; exit 0 when `ok`, else 1. `ha status` (shared block) prints, from the guard's `damping` object, one `path` line per observed path with
   raw and damped state, penalty, drops, `FLAPPING ... s to reuse` or `in hold-up`, a `fail-safe` line, the `role rate` line and one `ALARM` line per alarm (R-HA-25).
-- Without HA, `maintenance` and `failover` are `HA is not configured on this node`.
+- `ha resync`: runs conntrackd's start-time role step by hand ([ha.md](ha.md) R-HA-35) and prints its lines; the standby asks the peer for its flows, the active node sends its own.
+- Without HA, `maintenance`, `failover` and `resync` are `HA is not configured on this node`.
 
 **R-CLI-27** (built) `ipv6 tunnel status|update [--if-changed]`: behaviour and output in
 [ipv6.md](ipv6.md) (R-HE). Without a 6in4 tunnel: `no 6in4 tunnel configured (wan.ipv6.mode: tunnel)`. `update` prints `<ip>: <result>` on stdout (exit 0) or the failure on

@@ -44,6 +44,7 @@ func Spec() *cli.Spec {
 				Flags: []*cli.Flag{{Names: []string{"--wait"}, Dest: "wait", Kind: cli.Int, Default: "10", Help: "seconds to wait for the state change"}}, Run: runFailover},
 			{Name: "takeback", Help: "shared WAN port: make the primary the active node now (--reset: arm automatic takeback again)",
 				Flags: []*cli.Flag{{Names: []string{"--reset"}, Dest: "reset", Kind: cli.Bool, Help: "clear the takeback counter instead (after the flap limit stopped it)"}}, Run: runTakeback},
+			{Name: "resync", Help: "run conntrackd's role step now: the standby asks the peer for its flows, the active node sends its own (R-HA-35)", Run: runResync},
 			{Name: "rate-reset", Help: "clear the role-change limiter (R-HA-30, every HA node) after it stopped automatic takeback", Run: runRateReset},
 			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
 				Args: []*cli.Arg{{Name: "mode", N: cli.One, Choices: []string{"on", "off"}}}, Run: runMaintenance},
@@ -721,6 +722,24 @@ func runRateReset(c *cli.Ctx, a *cli.Args) int {
 		return 0
 	}
 	return 1
+}
+
+// runResync is `dmzctl ha resync` (R-HA-35): conntrackd's start-time role step, run by hand. It prints the lines the step logs.
+func runResync(c *cli.Ctx, a *cli.Args) int {
+	if _, err := haOn(c, a); err != nil {
+		return c.Fail(err)
+	}
+	r, err := run(c, paths.ConntrackdRole, "--print")
+	if err != nil {
+		return c.Failf("%v (is HA applied on this node? `dmzctl apply` renders the step)", err)
+	}
+	c.Printf("%s", r.Stdout)
+	if r.Code != 0 {
+		c.Printf("%s", r.Stderr)
+		return 1
+	}
+	c.Println("the peer answers within seconds; `dmzctl ha status` compares the counts")
+	return 0
 }
 
 func setMaintenance(c *cli.Ctx, mode string) error {

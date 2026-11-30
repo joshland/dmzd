@@ -18,7 +18,59 @@ const (
 	ctConf   = paths.ConntrackdConf
 	ctDropin = "/etc/systemd/system/conntrackd.service.d/dmz-ha.conf"
 	ctPort   = 3780
+	ctRole   = paths.ConntrackdRole // R-HA-35: the start-time role step (owned through /usr/lib/dmz/ha/*, R-HA-3)
+	// ctRoleWait is how many half-second tries the role step gives conntrackd's control socket before it gives up (10 s): bounded, so a slow start never
+	// holds conntrackd's start (and keepalived, ordered after it) for long.
+	ctRoleWait = 20
 )
+
+// ctRoleScript is R-HA-35: conntrackd's start-time role step. keepalived drives conntrackd only on a VRRP transition (notify.sh, R-HA-9), so a conntrackd that
+// starts at any other moment (an apply that restarts it, a late start at boot, a restart by hand) would hold none of the peer's idle flows (report-81). The
+// step reads the VRRP state, waits a bounded time for the control socket, and asks for what the notify script asks for on that state: a resync from the
+// peer on BACKUP, a resync with the kernel and a bulk send on MASTER. It never fails (ExecStartPost=-, best effort): a peer that is down cannot hold the start.
+// `dmzctl ha resync` runs it by hand with --print, which also prints each line it logs.
+func ctRoleScript() string {
+	return fmt.Sprintf(`#!/bin/sh
+# dmzd. conntrackd's start-time role step (R-HA-35): ExecStartPost of conntrackd.service, and `+"`dmzctl ha resync`"+` (--print).
+# keepalived's notify.sh drives conntrackd on a VRRP transition only; a conntrackd that (re)starts at any
+# other moment asks here for what notify.sh asks for in the current state, so idle flows are not lost.
+CT="/usr/bin/conntrackd -C %[1]s"
+PRINT=
+[ "${1:-}" = --print ] && PRINT=1
+say() {
+    logger -t dmz-ha "$1"
+    [ -n "$PRINT" ] && echo "$1"
+    return 0
+}
+STATE="$(cat %[2]s 2>/dev/null)"
+case "$STATE" in
+MASTER|BACKUP) ;;
+*)
+    say "conntrackd role step: VRRP state ${STATE:-unknown}, nothing to do (keepalived's notify drives conntrackd at its next transition)"
+    exit 0
+    ;;
+esac
+i=0
+until $CT -s >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -ge %[3]d ]; then
+        say "conntrackd role step: the control socket did not answer within %[4]d s; no resync (run dmzctl ha resync)"
+        exit 0
+    fi
+    sleep 0.5
+done
+case "$STATE" in
+MASTER)
+    if $CT -R; then say "conntrackd role step: MASTER, conntrackd -R (resync internal cache)"; else say "conntrackd -R (resync internal cache) failed"; fi
+    if $CT -B; then say "conntrackd role step: MASTER, conntrackd -B (bulk update to peer)"; else say "conntrackd -B (bulk update to peer) failed"; fi
+    ;;
+BACKUP)
+    if $CT -n; then say "conntrackd role step: BACKUP, conntrackd -n (request resync)"; else say "conntrackd -n (request resync) failed"; fi
+    ;;
+esac
+exit 0
+`, ctConf, paths.HAStateFile, ctRoleWait, ctRoleWait/2)
+}
 
 func ctConfText(m *model.Model) string {
 	ha := m.Ha
@@ -145,6 +197,7 @@ func renderConntrackd(m *model.Model, p *plan.Plan) {
 	p.AddPackage("conntrack-tools")
 	p.Own(ctConf, ctDropin)
 	p.AddFile(ctConf, ctConfText(m), plan.Component("ha"), plan.Notify("restart conntrackd"))
+	p.AddFile(ctRole, ctRoleScript(), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(ctDropin, conntrackdDropinText(m),
 		plan.Component("ha"), plan.Notify("daemon-reload", "restart conntrackd"))
 	p.AddService("conntrackd.service", "ha", true, "started")

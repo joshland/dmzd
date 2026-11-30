@@ -38,7 +38,8 @@ func keaOverlayDropinText(o *model.LinkOverlay) string {
 }
 
 func conntrackdDropinText(m *model.Model) string {
-	exec := "ExecStart=\nExecStart=/usr/bin/conntrackd -C " + ctConf + "\n"
+	// R-HA-35: the role step after every start; "-" so it never fails the start, "+" so it runs outside any sandbox the packaged unit may have (report-71)
+	exec := "ExecStart=\nExecStart=/usr/bin/conntrackd -C " + ctConf + "\nExecStartPost=-+" + ctRole + "\n"
 	if o := m.Ha.Overlay; o.Active() {
 		u, s := overlayBoundUnitLines(o)
 		return "# dmzd: conntrackd binds the inner address of " + o.Iface + " (R-SW-43).\n[Unit]\n" + strings.Join(u, "\n") + "\n\n[Service]\n" + exec + strings.Join(s, "\n") + "\n"

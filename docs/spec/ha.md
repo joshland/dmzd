@@ -39,6 +39,7 @@ With HA the plan shall have packages `keepalived` and `conntrack-tools`, service
 | `/etc/systemd/system/keepalived.service.d/dmz-ha.conf` | 0644 | `daemon-reload`, `restart keepalived` (shared WAN: `daemon-reload` only) | none |
 | `/etc/conntrackd/conntrackd.conf` | 0644 | `restart conntrackd` | none |
 | `/etc/systemd/system/conntrackd.service.d/dmz-ha.conf` | 0644 | `daemon-reload`, `restart conntrackd` | none |
+| `/usr/lib/dmz/ha/conntrackd-role.sh` | 0755 | none | none (R-HA-35) |
 
 plus BIRD's gate files with BIRD ([bird.md](bird.md)) and the shared-WAN files ([shared-wan.md](shared-wan.md) 11.3). Owned (removed when not rendered):
 `/etc/keepalived/keepalived.conf`, `/usr/lib/dmz/ha/*`, `/etc/systemd/system/keepalived.service.d/dmz-*.conf`, the two conntrackd paths. Without HA the files are removed
@@ -116,7 +117,7 @@ VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service n
 6. when BIRD is in use: `[ -x /usr/lib/dmz/ha/bird-gate.sh ] && /usr/lib/dmz/ha/bird-gate.sh` ([bird.md](bird.md) R-BGP-8);
 7. `exit 0`.
 
-**R-HA-10** (built) `/run/dmz/ha.state` holds the last VRRP state (`MASTER` | `BACKUP` | `FAULT` | `STOP`) and is the only state source for `dmzctl ha status`,
+**R-HA-10** (built) `/run/dmz/ha.state` holds the last VRRP state (`MASTER` | `BACKUP` | `FAULT` | `STOP`) and is the only state source for `dmzctl ha status`, conntrackd's role step (R-HA-35),
 `dmzctl status` and `bird-gate.sh`. Missing (no transition since boot): `dmzctl ha status` infers the state from whether the VIPs are on this node and says so; `bird-gate.sh`
 treats it as BACKUP.
 
@@ -140,8 +141,23 @@ every apply with the state in `/run/dmz/ha.state` (when the file is non-empty), 
   VIP and the 6in4 tunnel's client address, sorted as strings.
 
 **R-HA-13** (built; golden `*/etc__systemd__system__conntrackd.service.d__dmz-ha.conf`) The conntrackd drop-in shall be `[Service]`, `ExecStart=` (reset), then
-`ExecStart=/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf`. Reason: the packaged unit ran a bare `conntrackd`, which on Arch did not read the config and listened on an
-abstract socket, so `conntrackd -C ... -s`, `dmzctl ha status` and the notify script could not reach it.
+`ExecStart=/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf`, then `ExecStartPost=-+/usr/lib/dmz/ha/conntrackd-role.sh` (R-HA-35). Reason: the packaged unit ran a bare `conntrackd`, which on Arch did not read the config and listened on an
+abstract socket, so `conntrackd -C ... -s`, `dmzctl ha status` and the notify script could not reach it. A paired overlay adds its own lines (R-SW-43).
+
+**R-HA-35** (built; TestHA_RHA35_DropinRunsTheRoleStep, TestHA_RHA35_RoleStepFollowsTheState, TestResync_RHA35; goldens `*/usr__lib__dmz__ha__conntrackd-role.sh`, `*/etc__systemd__system__conntrackd.service.d__dmz-ha.conf`; report-81) **conntrackd's start-time role step.**
+keepalived runs `notify.sh` on a VRRP transition only, and the standby's external cache is filled by events (flows that change) and by the one resync `notify.sh` asks for on BACKUP:
+a conntrackd that starts at any other moment (an apply that restarts it, a late start at boot, a restart by hand) would hold none of the peer's idle established flows, and a failover
+drops them. So after **every** start of conntrackd, in every pair shape (VIP, guarded VIP, shared WAN), the drop-in's `ExecStartPost=-+/usr/lib/dmz/ha/conntrackd-role.sh` (`/bin/sh`)
+shall: read `/run/dmz/ha.state`; on `FAULT`, `STOP` or no state do nothing but log it (keepalived's notify drives conntrackd at its next transition, and a FAULT node goes through
+BACKUP, where `notify.sh` asks for the resync, before it can become MASTER); else wait for the control socket (`CT -s`, every 0.5 s, **at most 10 s**); then on `BACKUP` run `CT -n`
+(request a resync from the peer), on `MASTER` run `CT -R` (resync the internal cache with the kernel) and `CT -B` (bulk send to the peer). Every step and every failure is logged with
+`logger -t dmz-ha` (`conntrackd role step: BACKUP, conntrackd -n (request resync)`, `conntrackd -n (request resync) failed`, `conntrackd role step: the control socket did not answer
+within 10 s; no resync (run dmzctl ha resync)`). The step always exits 0 and the `-` prefix ignores a failure too, so a peer that is down or a slow socket never fails conntrackd's
+start; the bounded wait keeps keepalived (ordered after conntrackd, R-HA-7) from waiting longer than that. `+` runs it outside any sandbox the packaged unit may have (as R-RTG-8's
+gate). `-n` is answered by the peer's conntrackd when it runs; a peer that starts later sends its own bulk update from MASTER, or asks from BACKUP. An apply that restarts conntrackd on
+both nodes (a changed drop-in or `conntrackd.conf`) therefore leaves the standby's cache whole whichever node restarts first.
+`dmzctl ha resync` runs the same step by hand (`/usr/lib/dmz/ha/conntrackd-role.sh --print`, which also prints each logged line; exit 0, the step's lines on stdout; without HA
+`HA is not configured on this node`).
 
 ## 10.6 Kernel settings
 

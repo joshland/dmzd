@@ -31,9 +31,10 @@ const (
 	DNSClientFile  = "/etc/dmz/dns-client.lua"              // dnsdist console settings, used for the reload
 	KeaHookBinary  = "/usr/share/kea/scripts/kea-leaselink" // the Zig hook Kea's run_script starts directly (R-DNSN-13): installed by the package, never rendered
 
-	RunDir         = "/run/dmz"                        // tmpfs directory of the HA flags
-	EmergencyFile  = "/run/dmz/emergency.json"         // the open emergency listener (R-CLI-58): its state, never the token
-	ConntrackdConf = "/etc/conntrackd/conntrackd.conf" // rendered by the conntrackd renderer, read by the guard and the notify script
+	RunDir         = "/run/dmz"                           // tmpfs directory of the HA flags
+	EmergencyFile  = "/run/dmz/emergency.json"            // the open emergency listener (R-CLI-58): its state, never the token
+	ConntrackdConf = "/etc/conntrackd/conntrackd.conf"    // rendered by the conntrackd renderer, read by the guard and the notify script
+	ConntrackdRole = "/usr/lib/dmz/ha/conntrackd-role.sh" // conntrackd's start-time role step (R-HA-35): its drop-in and `dmzctl ha resync` run it
 
 	// HA runtime flags (tmpfs)
 	HASyncHold    = "/var/lib/dmz/ha-sync-hold.json" // the operator's "sync off" switch for this node (Q-HA-12)

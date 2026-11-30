@@ -376,6 +376,14 @@
       "owner": "root",
       "validate": null
     },
+    "/usr/lib/dmz/ha/conntrackd-role.sh": {
+      "component": "ha",
+      "group": "root",
+      "mode": "0o755",
+      "notify": [],
+      "owner": "root",
+      "validate": null
+    },
     "/usr/lib/dmz/ha/notify.sh": {
       "component": "ha",
       "group": "root",

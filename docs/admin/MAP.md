@@ -53,7 +53,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 
 | Command | What it does |
 |---|---|
-| `ha status\|history\|failover\|takeback\|rate-reset\|maintenance\|pair\|sync\|convert` | the A/B pair: role and VRRP state, move the role, maintenance mode, link-local pairing, peer sync, `convert` (experimental): a standalone file to the two files of a pair ([HA-CONVERT.md](../install/HA-CONVERT.md)) |
+| `ha status\|history\|failover\|takeback\|rate-reset\|resync\|maintenance\|pair\|sync\|convert` | the A/B pair: role and VRRP state, move the role, maintenance mode, the state-sync resync (R-HA-35), link-local pairing, peer sync, `convert` (experimental): a standalone file to the two files of a pair ([HA-CONVERT.md](../install/HA-CONVERT.md)) |
 | `vpn status\|init\|ns\|ping\|trace\|request\|client\|site\|policy\|key\|access\|explain\|map` | WireGuard namespaces, road-warrior clients, site-to-site peers, policy, keys, who-can-reach-what |
 | `ipv6 tunnel` | 6in4 tunnel status and broker update |
 
