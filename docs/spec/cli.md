@@ -694,7 +694,7 @@ The plan is printed and written to `--out FILE`, else, as root, to `/var/lib/dmz
 sync, key sync and the peer's checks in the doctor work ([peer-sync.md](../contracts/peer-sync.md)). `ha add` runs the same core at its end (R-CLI-80).
 The admin's guide is [FIELD-OPERATIONS.md](../admin/FIELD-OPERATIONS.md), section 11.
 
-**R-CLI-84** (not built; R-OVL-5, Q-HA-38, R-SEC-47) **The command, the preflight and the exchange.** `dmzctl ha peer setup [LOGIN@HOST]` shall run as
+**R-CLI-84** (built, gap; TestPreflight_RCLI84_RefusesOnTheSecondary, TestPreflight_RCLI84_RefusesWithoutMatchingPairPins, TestPreflight_RCLI84_RefusesAPendingApply, TestPreflight_RCLI84_VersionsMustMatch, TestPreflight_RCLI84_RefusesAnUnconvergedNode, TestGuard_RCLI84_RefusesAPlanBeyondTheOverlayFiles, TestSection_RCLI84_PrefixPortPathsEndpoints, TestExchange_RCLI84_SealedToThePinnedPeerOnly, TestTokens_RCLI84_MadeWhereCheckedNeverPrintedOrJournaled; R-OVL-5, Q-HA-38, R-SEC-47) **The command, the preflight and the exchange.** `dmzctl ha peer setup [LOGIN@HOST]` shall run as
 root on the node whose `ha.role` is `primary` (edits are made on the primary, Q-HA-38); on the secondary it refuses with `run it on the primary`.
 `HOST` defaults to `ha.peer`, the secondary's address on the HA cable, the one path the change does not touch; `LOGIN` to `$SUDO_USER`. The session is
 `ha add`'s (R-CLI-76): the ed25519 host key confirmed y/N and pinned, ssh as the admin, sudo with a password fed to `sudo -S` when one is needed, every
@@ -715,7 +715,7 @@ pair key to the pinned peer's public key, with the time it was issued (refused w
 anything but the pinned peer is refused even if the host key was confirmed wrongly. The received token is written to `/etc/dmz/peer/api.token` (0600,
 directory 0700, atomic) and is never on a command line, a screen, a log or the journal.
 
-**R-CLI-85** (not built; R-APPLY-49, R-APPLY-53, Q-HA-38) **The applies, the checks and the confirm.** Each node's new document is its own with only
+**R-CLI-85** (built, gap; TestOrder_RCLI85_BackupFirstByLiveState, TestOrder_RCLI85_ConfirmOnlyAfterOverlayChecks, TestFailure_RCLI85_StandbyFailureLeavesThePrimaryUntouched, TestFailure_RCLI85_ChannelFailureRollsBackBoth, TestDrift_RCLI85_ReportedNeverPushed; R-APPLY-49, R-APPLY-53, Q-HA-38) **The applies, the checks and the confirm.** Each node's new document is its own with only
 `admin` replaced (every other section and its comments kept). Each is planned through its own daemon, and the run shall refuse unless the change set
 is the overlay's files (`06-dmz-wgadm-<path>.netdev`, `26-dmz-wgadm-<path>.network`), the main ruleset and the hold ruleset, with no package, no unit
 action, no link drop and nothing removed. The applies go through each daemon under its rollback window, the document saved only at the confirm: the
@@ -730,10 +730,14 @@ finishes). Older `peer-<other node>` tokens are revoked on both nodes once both 
 result is printed and recorded in `/var/lib/dmz/ha-peer/state.json`. SIGHUP is ignored and the output also goes to `/var/log/dmz/ha-peer-<time>.log`;
 the command journal is switched on on both nodes unless `--no-journal` (Q-HA-36).
 
-**R-CLI-86** (not built) **Again, resume, status and the way back.** Every step shall be decided from what the nodes have: keys and certificate are
+**R-CLI-86** (built, gap; TestIdempotent_RCLI86_SecondRunChangesNothing, TestResume_RCLI86_HalfConfirmedFinishes, TestUndo_RCLI86_RemovesSectionTokensAndDevice, TestUndo_RCLI86_TeardownOnANode) **Again, resume, status and the way back.** Every step shall be decided from what the nodes have: keys and certificate are
 reused; a node keeps its token when the other node's token file holds a `peer` token it knows (by SHA-256); and when both documents already have the
 computed `admin` section nothing is applied. So a second run makes no apply, creates no token and writes no file, and only checks; a half-done run
-finishes from what it finds (an apply still waiting for its confirm is refused, R-CLI-84). `dmzctl ha peer status` is read only: each node's `admin`
-section and its overlay devices. `dmzctl ha peer setup --undo` removes `admin` from both documents the same way (standby first, each under its window,
+finishes from what it finds (an apply still waiting for its confirm is refused, R-CLI-84). `dmzctl ha peer status` is read only and local: this node's
+`admin` section, its overlay devices and their last handshake, its peer token file (by hash) and the sync status through its daemon, which reaches
+the peer over the overlay. `dmzctl ha peer setup --undo` removes `admin` from both documents the same way (standby first, each under its window,
 the same change-set guard and checks), deletes the live `wgadm-*` devices (a removed netdev leaves the device up), revokes the `peer-<other node>`
 tokens and removes `/etc/dmz/peer/api.token` on both nodes; the overlay keys stay (as the apply keeps them).
+
+**Gap (R-CLI-84 to R-CLI-86):** the unit tests drive the core with nodes in memory and the exchange with two scratch roots; the run on real nodes is the
+local bed's V20 (below); no rig run and no run on the field pair yet. The `ha` path waits for one overlay key per path.

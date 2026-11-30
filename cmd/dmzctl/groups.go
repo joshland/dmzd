@@ -21,6 +21,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/fw"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/haadd"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/hapeer"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/helpcmd"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/installer"

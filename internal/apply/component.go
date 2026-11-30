@@ -354,7 +354,11 @@ func (e *Engine) wgKeys(ctx context.Context) error {
 // wgGenKey runs `wg genkey` as an argument list (no shell: the path is never part of a command string, R-SEC-16) and writes the key to path with mode; group
 // "" leaves the owner alone, otherwise the file's group is set when the group exists (a failure there is ignored, as `chgrp ... || true` was).
 func (e *Engine) wgGenKey(ctx context.Context, path string, mode uint32, group string) error {
-	r := e.Run.Run(ctx, Cmd{Argv: []string{"wg", "genkey"}})
+	return wgGenKey(ctx, e.FS, e.Run, e.Opt.SetOwner, path, mode, group)
+}
+
+func wgGenKey(ctx context.Context, fs FS, run Runner, setOwner bool, path string, mode uint32, group string) error {
+	r := run.Run(ctx, Cmd{Argv: []string{"wg", "genkey"}})
 	key := strings.TrimSpace(r.Stdout)
 	if !r.OK() || key == "" {
 		if msg := strings.TrimSpace(r.Stderr); msg != "" {
@@ -362,22 +366,26 @@ func (e *Engine) wgGenKey(ctx context.Context, path string, mode uint32, group s
 		}
 		return errors.New("no key was produced")
 	}
-	if err := e.FS.WriteFile(path, []byte(key+"\n"), mode); err != nil {
+	if err := fs.WriteFile(path, []byte(key+"\n"), mode); err != nil {
 		return err
 	}
-	if group != "" && e.Opt.SetOwner && e.FS.HasGroup(group) {
-		_ = e.FS.Chown(path, "root", group)
+	if group != "" && setOwner && fs.HasGroup(group) {
+		_ = fs.Chown(path, "root", group)
 	}
 	return nil
 }
 
 // wgPubKey derives the public key of the private key file with `wg pubkey` (the key goes in on stdin) and writes it, mode 0644.
 func (e *Engine) wgPubKey(ctx context.Context, priv, pub string) error {
-	key, err := e.FS.ReadFile(priv)
+	return wgPubKey(ctx, e.FS, e.Run, priv, pub)
+}
+
+func wgPubKey(ctx context.Context, fs FS, run Runner, priv, pub string) error {
+	key, err := fs.ReadFile(priv)
 	if err != nil {
 		return err
 	}
-	r := e.Run.Run(ctx, Cmd{Argv: []string{"wg", "pubkey"}, Stdin: string(key)})
+	r := run.Run(ctx, Cmd{Argv: []string{"wg", "pubkey"}, Stdin: string(key)})
 	out := strings.TrimSpace(r.Stdout)
 	if !r.OK() || out == "" {
 		if msg := strings.TrimSpace(r.Stderr); msg != "" {
@@ -385,7 +393,7 @@ func (e *Engine) wgPubKey(ctx context.Context, priv, pub string) error {
 		}
 		return errors.New("no public key was produced")
 	}
-	return e.FS.WriteFile(pub, []byte(out+"\n"), 0o644)
+	return fs.WriteFile(pub, []byte(out+"\n"), 0o644)
 }
 
 // adminKeys creates the admin overlay's private keys once (mode 0640, group systemd-network, which reads them) and a public key beside each. Keys are never
@@ -394,27 +402,42 @@ func (e *Engine) adminKeys(ctx context.Context) error {
 	if e.Opt.Check {
 		return nil
 	}
-	if err := e.FS.MkdirMode("/etc/dmz/admin", 0o750); err != nil {
-		return fail("cannot create /etc/dmz/admin: %v", err)
+	created, err := EnsureAdminKeys(ctx, e.FS, e.Run, e.Opt.SetOwner, e.in.Extras.AdminKeys)
+	for _, priv := range created {
+		e.report.change("generated the admin overlay key %s", priv)
 	}
-	if e.Opt.SetOwner && e.FS.HasGroup("systemd-network") {
-		_ = e.FS.Chown("/etc/dmz/admin", "root", "systemd-network")
-	}
-	for _, priv := range e.in.Extras.AdminKeys {
-		pub := strings.TrimSuffix(priv, ".key") + ".pub"
-		if _, err := e.FS.Lstat(priv); notExist(err) {
-			if err := e.wgGenKey(ctx, priv, 0o640, "systemd-network"); err != nil {
-				return fail("wg genkey failed for %s: %v", priv, err)
-			}
-			e.report.change("generated the admin overlay key %s", priv)
-		}
-		if _, err := e.FS.Lstat(pub); notExist(err) {
-			if err := e.wgPubKey(ctx, priv, pub); err != nil {
-				return fail("wg pubkey failed for %s: %v", priv, err)
-			}
-		}
+	if err != nil {
+		return fail("%v", err)
 	}
 	return nil
+}
+
+// EnsureAdminKeys makes the admin overlay's private key files privs that are missing (mode 0640; group systemd-network, which reads them, when setOwner)
+// and a public key beside each that is missing; existing keys are kept. It returns the private keys it made. The apply and `dmzctl ha peer setup`, which
+// needs the public key before the apply (R-CLI-84), both use it.
+func EnsureAdminKeys(ctx context.Context, fs FS, run Runner, setOwner bool, privs []string) ([]string, error) {
+	var created []string
+	if err := fs.MkdirMode("/etc/dmz/admin", 0o750); err != nil {
+		return nil, fmt.Errorf("cannot create /etc/dmz/admin: %v", err)
+	}
+	if setOwner && fs.HasGroup("systemd-network") {
+		_ = fs.Chown("/etc/dmz/admin", "root", "systemd-network")
+	}
+	for _, priv := range privs {
+		pub := strings.TrimSuffix(priv, ".key") + ".pub"
+		if _, err := fs.Lstat(priv); notExist(err) {
+			if err := wgGenKey(ctx, fs, run, setOwner, priv, 0o640, "systemd-network"); err != nil {
+				return created, fmt.Errorf("wg genkey failed for %s: %v", priv, err)
+			}
+			created = append(created, priv)
+		}
+		if _, err := fs.Lstat(pub); notExist(err) {
+			if err := wgPubKey(ctx, fs, run, priv, pub); err != nil {
+				return created, fmt.Errorf("wg pubkey failed for %s: %v", priv, err)
+			}
+		}
+	}
+	return created, nil
 }
 
 // linkOverlayKey copies the pair key to the file networkd reads (0640, group systemd-network): the pair key is the WireGuard key of the link-local overlay
