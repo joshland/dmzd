@@ -517,7 +517,7 @@ shared WAN
   device     wan0 (macvlan on wan0p, MAC 02:dd:7a:00:0a:99) present                 | "absent on this node"
   guard      ready                                                                   | "<unit state>; no status yet" when the status file is missing
              (+ "  (status file N s old: guard not running?)" when time is older than 5 s)
-  hold       off (sync complete)                                                     | "ON: <reason>"
+  hold       off (ended: sync complete)                                              | "ON: <reason>"; off: the reason the last hold ended, never a current state
   syncing    conntrack, lease                                                        | only while syncing
   ready      yes, for 312 s                                                          | "no"
   wan holder self|peer|none
@@ -536,7 +536,7 @@ when `ok` else 1; without `ha.wan.shared`: user error `takeback needs ha.wan.sha
 `cannot reach the HA guard (<path>): <reason>; is dmz-ha-guard.service running?` (the client waits 2 s, Q-CLI-9). Output of `dmzctl ha status` without `ha.wan.shared` is unchanged.
 `dmzctl doctor` also reads the status file: phase `link_down` is a defect (AL-HA-2), a node that is not ready a warning.
 
-**R-SW-13** (built; TestStatusShared_RCLI26, TestStatusSharedStates_RCLI26, TestStatusSharedNoGuardAndCounters_RCLI26, TestTakebackErrors_RCLI26, TestStatusShared_QHA9_ShowsLLPaths;
+**R-SW-13** (built; TestStatusShared_RCLI26, TestStatusShared_RSW13_HoldOffSaysTheHoldEnded, TestStatusSharedStates_RCLI26, TestStatusSharedNoGuardAndCounters_RCLI26, TestTakebackErrors_RCLI26, TestStatusShared_QHA9_ShowsLLPaths;
 rig W.SW1.status-text, L1.status-text) `dmzctl ha status` shall show the measurements above.
 
 ## 11.8 Requirements in this file

@@ -93,7 +93,9 @@ Timeouts in dmzd: the client (`dmzctl`) waits 2 s for the answer, the guard give
           "wan_holder": false, "lease": null, "time": 1761400000}, "ha_ping": true, "lan_ping": true, "witness_ping": null},
  "lease": {"address": "100.64.77.10", "gateway": "100.64.77.1", "expires": 1761400400}, "holder": "self"}
 ```
-`phase` in `listen wait_primary wait_witness link_down sync ready takeback yield`; `delay` = the *effective* delay (with backoff), `delay_base` the configured one (`dmzctl ha status` compares
+`phase` in `listen wait_primary wait_witness link_down sync ready takeback yield`; `reason` is why the hold is on, and while `hold` is false why the last hold
+ended (it is not rewritten after the release, so "sync bound (60 s) reached, still waiting for kea" stays after Kea is up: `dmzctl ha status` prints it as
+`off (ended: <reason>)`, R-SW-13); `delay` = the *effective* delay (with backoff), `delay_base` the configured one (`dmzctl ha status` compares
 mode, window and `delay_base` with gateway.yml and prints a `STALE` line when the running guard has not been reloaded); `takebacks` = automatic takebacks of the last `period`; `holder` = `self`
 (vrrp MASTER) / `peer` (peer reports MASTER) / `none`; `peer.state` is the last `/state` answer or null, echoed as the peer sent it (keys of a newer peer included); `witness_ping` null when no
 witness; `ready_since` float or null; `lease` null without an env file. The key order is the one above ..

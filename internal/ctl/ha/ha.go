@@ -511,8 +511,10 @@ func sharedStatus(c *cli.Ctx, m *model.Model) error {
 		c.Printf("  guard      %s%s\n", g.Phase, stale)
 		if g.Hold {
 			c.Printf("  hold       ON: %s\n", g.Reason)
+		} else if g.Reason != "" { // R-SW-13: with the hold off the reason is why the last hold ended, not a current state (report-80)
+			c.Printf("  hold       off (ended: %s)\n", g.Reason)
 		} else {
-			c.Printf("  hold       off (%s)\n", g.Reason)
+			c.Println("  hold       off")
 		}
 		if g.Syncing != nil && *g.Syncing != "" {
 			c.Printf("  syncing    %s\n", *g.Syncing)

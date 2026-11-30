@@ -324,7 +324,7 @@ func TestStatusShared_RCLI26(t *testing.T) {
 	want := "shared WAN\n" +
 		"  device     wan0 (macvlan on wan0p, MAC 02:dd:7a:00:0a:99) present\n" +
 		"  guard      ready\n" +
-		"  hold       off (sync complete)\n" +
+		"  hold       off (ended: sync complete)\n" +
 		"  ready      yes, for 120 s\n" +
 		"  wan holder self\n" +
 		"  takebacks  1 of 3 automatic in the last 3600 s; mode delay, delay 300 s\n" +
@@ -386,6 +386,35 @@ func TestStatusSharedStates_RCLI26(t *testing.T) {
 				if strings.Contains(e.out.String(), s) {
 					t.Errorf("unexpected %q in\n%s", s, e.out)
 				}
+			}
+		})
+	}
+}
+
+// TestStatusShared_RSW13_HoldOffSaysTheHoldEnded: report-80. With the hold off the guard's reason is why the last hold ended; the field showed
+// "hold off (sync bound (60 s) reached, still waiting for kea)" with Kea up, read as a current wait. It is printed as the end of the hold.
+func TestStatusShared_RSW13_HoldOffSaysTheHoldEnded(t *testing.T) {
+	now := time.Now()
+	tests := []struct {
+		name, reason string
+		hold         bool
+		want, not    string
+	}{
+		{"bound reached, released", "sync bound (60 s) reached, still waiting for kea", false,
+			"  hold       off (ended: sync bound (60 s) reached, still waiting for kea)\n", "  hold       off (sync bound"},
+		{"no reason", "", false, "  hold       off\n", "(ended: )"},
+		{"hold on: the reason is current", "syncing", true, "  hold       ON: syncing\n", "ended"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := sharedEnv(t)
+			e.freeze(now)
+			guardFile(e, now, func(d map[string]any) { d["reason"], d["hold"] = tc.reason, tc.hold })
+			if rc := e.ctl("status"); rc != 0 {
+				t.Fatalf("rc %d %s", rc, e.err)
+			}
+			if out := e.out.String(); !strings.Contains(out, tc.want) || strings.Contains(out, tc.not) {
+				t.Errorf("want %q, not %q, in\n%s", tc.want, tc.not, out)
 			}
 		})
 	}
