@@ -448,3 +448,94 @@ func TestConvert_RCLI82_APIListenMovesToTheOwnAddress(t *testing.T) {
 		t.Errorf("note:\n%s", e.out)
 	}
 }
+
+// R-CLI-83 (report-76): a BGP router id (routing.router_id, and bird.router_id, which must equal it) or a neighbor's `source` on an address that
+// becomes shared moves to each node's own address in the same zone, the pair validates, and a note says where each now is. Anything else stays.
+func TestConvert_RCLI83_RouterIDAndSourceMoveToTheOwnAddress(t *testing.T) {
+	bgp := func(rid, src string) string {
+		s := "routing:\n"
+		if rid != "" {
+			s += "  router_id: " + rid + "\n"
+		}
+		s += "  bgp:\n    enabled: true\n    asn: 65001\n    neighbors:\n      - {name: core, address: 10.10.0.9, asn: 65100"
+		if src != "" {
+			s += ", source: " + src
+		}
+		return s + "}\n"
+	}
+	// a bird: block is valid only with something that uses it: a site-to-site peer routed by bird
+	birdPeer := "vpn:\n  s2s:\n    transit: 10.98.255.0/30\n    tunnels:\n      - name: branch1\n        listen_port: 51821\n        address: 172.31.1.1/30\n" +
+		"        peers:\n          - {name: branch1, ip: 172.31.1.2, public_key: \"+QaGoZrRW1Vvfp45Aejx6bVGxr040UOwzrwnGCTgcAE=\", endpoint: branch.example.net:51821, " +
+		"remote_prefixes: [192.168.50.0/24], routing: bird, bgp_asn: 65010}\n"
+	shared := []string{"convert", "--shape=shared", cvHA, "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02", "--secondary-ha-mac=aa:bb:cc:dd:ff:03"}
+	vip := append(append([]string{}, cvVIP...), "--secondary-wan-mac=aa:bb:cc:dd:ff:01", "--secondary-lan-mac=aa:bb:cc:dd:ff:02", "--secondary-ha-mac=aa:bb:cc:dd:ff:03")
+	tests := []struct {
+		name     string
+		static   bool // the standalone example's static WAN (the vip shape), else a DHCP WAN (the shared shape)
+		add      string
+		args     []string
+		rid      [2]string // routing.router_id of the primary and the secondary
+		birdRID  [2]string // bird.router_id, "" when there is no bird block
+		source   [2]string // the neighbor's source
+		notes    []string
+		notNotes []string
+	}{
+		{"router id and source on the LAN address", false, bgp("10.10.0.1", "10.10.0.1"), shared,
+			[2]string{"10.10.0.2", "10.10.0.3"}, [2]string{}, [2]string{"10.10.0.2", "10.10.0.3"},
+			[]string{"routing.router_id: 10.10.0.1 becomes a shared address", "the primary's is now 10.10.0.2, the secondary's 10.10.0.3",
+				"routing.bgp.neighbors[0].source (core): 10.10.0.1 becomes a shared address"}, nil},
+		{"a source given as a zone name stays (it is the zone's own address on each node)", false, bgp("10.10.0.1", "lan0"), shared,
+			[2]string{"10.10.0.2", "10.10.0.3"}, [2]string{}, [2]string{"lan0", "lan0"}, []string{"routing.router_id: 10.10.0.1"}, []string{".source"}},
+		{"no router id and no source: nothing to move (the default router id is the own LAN address)", false, bgp("", ""), shared,
+			[2]string{}, [2]string{}, [2]string{}, nil, []string{"router_id:", ".source"}},
+		{"a router id on another address stays", false, bgp("192.0.2.1", ""), shared,
+			[2]string{"192.0.2.1", "192.0.2.1"}, [2]string{}, [2]string{}, nil, []string{"router_id:"}},
+		{"bird.router_id moves with routing.router_id", false, "bird: {router_id: 10.10.0.1, config_file: /etc/bird/own.conf, local_asn: 65001}\n" + birdPeer + bgp("10.10.0.1", ""), shared,
+			[2]string{"10.10.0.2", "10.10.0.3"}, [2]string{"10.10.0.2", "10.10.0.3"}, [2]string{},
+			[]string{"bird.router_id: 10.10.0.1 becomes a shared address", "change it in /etc/bird/own.conf too"}, nil},
+		{"the static WAN address of a vip pair is shared too", true, bgp("203.0.113.2", "203.0.113.2"), vip,
+			[2]string{"203.0.113.3", "203.0.113.4"}, [2]string{}, [2]string{"203.0.113.3", "203.0.113.4"},
+			[]string{"routing.router_id: 203.0.113.2 becomes a shared address"}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var e *env
+			if tc.static {
+				e = newEnv(t, "gateway-standalone.yml")
+			} else {
+				e = dhcpStandalone(t)
+			}
+			e.sub("hostname: fw-a\n", "schema_version: 2\nhostname: fw-a\n"+tc.add)
+			if rc := e.ctl(tc.args...); rc != 0 {
+				t.Fatalf("rc %d %s", rc, e.err)
+			}
+			docs := []*config.Map{e.parse(PrimaryFile), e.parse(SecondaryFile)}
+			for i, m := range docs {
+				if errs := validate.Validate(m); len(errs) > 0 {
+					t.Fatalf("%v", errs)
+				}
+				rt := mp(m, "routing")
+				if got := ms(rt, "router_id"); got != tc.rid[i] {
+					t.Errorf("node %d routing.router_id %q, want %q", i, got, tc.rid[i])
+				}
+				if got := ms(mp(m, "bird"), "router_id"); got != tc.birdRID[i] {
+					t.Errorf("node %d bird.router_id %q, want %q", i, got, tc.birdRID[i])
+				}
+				nb, _ := mp(rt, "bgp").Get("neighbors")
+				if got := ms(nb.([]any)[0].(*config.Map), "source"); got != tc.source[i] {
+					t.Errorf("node %d source %q, want %q", i, got, tc.source[i])
+				}
+			}
+			for _, n := range tc.notes {
+				if !strings.Contains(e.out.String(), n) {
+					t.Errorf("no note %q:\n%s", n, e.out)
+				}
+			}
+			for _, n := range tc.notNotes {
+				if strings.Contains(e.out.String(), n) {
+					t.Errorf("a note %q:\n%s", n, e.out)
+				}
+			}
+		})
+	}
+}

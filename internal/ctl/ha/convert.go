@@ -544,6 +544,23 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 
 	var apiMoved [2]string // the API listener of each node when api.listen named a shared address
 	apiFrom := ""
+	// R-CLI-83: the router ids and BGP session sources that named a shared address, in document order, with each node's own address
+	type ownMove struct {
+		path, from string
+		own        [2]string
+	}
+	var rtgMoved []*ownMove
+	rtgMove := func(node int, path, from, own string) {
+		for _, mv := range rtgMoved {
+			if mv.path == path {
+				mv.own[node] = own
+				return
+			}
+		}
+		mv := &ownMove{path: path, from: from}
+		mv.own[node] = own
+		rtgMoved = append(rtgMoved, mv)
+	}
 	// the primary
 	build := func(role string, ownLANp, otherLANp, ownHA, otherHA, ownWAN, ownLAN6 netip.Prefix) (*config.Map, error) {
 		node := 0
@@ -579,6 +596,9 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 		for _, z := range further {
 			moved[netip.MustParsePrefix(z.vip).Addr()] = z.own[node].Addr()
 		}
+		if o.Shape == "vip" && vipWAN != "" {
+			moved[netip.MustParsePrefix(vipWAN).Addr()] = ownWAN.Addr() // ha.vip.wan: not an API address (R-API-8), but a router id or a BGP source can be
+		}
 		if api := mp(d, "api"); api != nil {
 			if host, port, err := net.SplitHostPort(ms(api, "listen")); err == nil {
 				if a, err := netip.ParseAddr(host); err == nil {
@@ -586,6 +606,40 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 						api.Set("listen", net.JoinHostPort(own.String(), port))
 						apiMoved[node] = net.JoinHostPort(own.String(), port)
 						apiFrom = ms(mp(cfg, "api"), "listen")
+					}
+				}
+			}
+		}
+		// R-CLI-83: a BGP router id or a neighbor's session source on an address that becomes shared moves to this node's own address in
+		// the same place: a router id is one node's (both nodes speak BGP, R-RTG-8), and the peers peer with both nodes' own addresses
+		ownOf := func(v string) (netip.Addr, bool) {
+			a, err := netip.ParseAddr(v)
+			if err != nil {
+				return netip.Addr{}, false
+			}
+			own, ok := moved[a.Unmap()]
+			return own, ok
+		}
+		for _, sec := range []string{"bird", "routing"} {
+			if m := mp(d, sec); m != nil {
+				if own, ok := ownOf(ms(m, "router_id")); ok {
+					rtgMove(node, sec+".router_id", ms(m, "router_id"), own.String())
+					m.Set("router_id", own.String())
+				}
+			}
+		}
+		if rt := mp(d, "routing"); rt != nil {
+			if bgp := mp(rt, "bgp"); bgp != nil {
+				nbs, _ := bgp.Get("neighbors")
+				list, _ := nbs.([]any)
+				for i, x := range list {
+					nb, _ := x.(*config.Map)
+					if nb == nil {
+						continue
+					}
+					if own, ok := ownOf(ms(nb, "source")); ok {
+						rtgMove(node, fmt.Sprintf("routing.bgp.neighbors[%d].source (%s)", i, ms(nb, "name")), ms(nb, "source"), own.String())
+						nb.Set("source", own.String())
 					}
 				}
 			}
@@ -688,6 +742,14 @@ func Convert(cfg *config.Map, o ConvertOpts) (*Converted, error) {
 	if apiFrom != "" {
 		res.Notes = append(res.Notes, fmt.Sprintf("api.listen: %s becomes a shared address, and the API listens on a node's own address (R-API-8): the primary's API "+
 			"is now %s, the secondary's %s. Point Prometheus (one target per node) and dmz-mcp at those; each node has its own certificate pin", apiFrom, apiMoved[0], apiMoved[1]))
+	}
+	for _, mv := range rtgMoved {
+		n := fmt.Sprintf("%s: %s becomes a shared address, and a BGP router id and session source are a node's own (R-CLI-83): the primary's is now %s, "+
+			"the secondary's %s", mv.path, mv.from, mv.own[0], mv.own[1])
+		if mv.path == "bird.router_id" {
+			n += fmt.Sprintf("; change it in %s too (that file is yours)", ms(mp(cfg, "bird"), "config_file"))
+		}
+		res.Notes = append(res.Notes, n)
 	}
 	if !o.Preempt {
 		res.Notes = append(res.Notes, "no preempt: after a failover the primary does not take the VIPs back by itself")

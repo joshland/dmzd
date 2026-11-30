@@ -611,10 +611,53 @@ func todoLines(m, pm, sm *model.Model) []string {
 			break
 		}
 	}
-	if m.Bird != nil && len(own) > 0 {
-		out = append(out, fmt.Sprintf("on your BGP/OSPF peers: add the second node's own address (%s) as a neighbor (docs/admin/FIELD-OPERATIONS.md 4b).", own[len(own)-1]))
+	// R-CLI-83: both nodes speak BGP (R-RTG-8), so every peer gets both nodes' own addresses, and the address it has today is the VIP now
+	if m.Bird != nil && len(own) == 2 {
+		out = append(out, fmt.Sprintf("on the BGP/OSPF peers of your own BIRD configuration (%s): add both nodes' own LAN addresses, %s (primary) and %s (secondary), "+
+			"as neighbors; %s is now the shared VIP (docs/admin/FIELD-OPERATIONS.md 4b).", m.Bird.ConfigFile, own[0], own[1], pm.Ha.VipLan.Addr))
+	}
+	if m.Routing != nil && m.Routing.BGP != nil && pm.Routing != nil && pm.Routing.BGP != nil && sm.Routing != nil && sm.Routing.BGP != nil {
+		for i, n := range m.Routing.BGP.Neighbors {
+			if i >= len(pm.Routing.BGP.Neighbors) || i >= len(sm.Routing.BGP.Neighbors) {
+				break
+			}
+			old, p, s := bgpLocal(m, n), bgpLocal(pm, pm.Routing.BGP.Neighbors[i]), bgpLocal(sm, sm.Routing.BGP.Neighbors[i])
+			if !old.IsValid() || !p.IsValid() || !s.IsValid() || p == s {
+				out = append(out, fmt.Sprintf("on your BGP peer %s (%s): add both nodes' own addresses toward it as neighbors; dmzctl cannot name them "+
+					"(docs/admin/FIELD-OPERATIONS.md 4b).", n.Name, n.Address))
+				continue
+			}
+			out = append(out, fmt.Sprintf("on your BGP peer %s (%s): add both nodes' own addresses, %s (primary) and %s (secondary), as neighbors; "+
+				"%s, the address it peers with today, is now the shared VIP (docs/admin/FIELD-OPERATIONS.md 4b).", n.Name, n.Address, p, s, old))
+		}
 	}
 	return out
+}
+
+// bgpLocal is this node's address of a BGP neighbor's session (R-CLI-83): its source (an address, or a zone's address), else the address of the
+// interface the session arrives on (Q-RTG-2); invalid when none is known (a DHCP WAN).
+func bgpLocal(m *model.Model, n model.BGPNeighbor) netip.Addr {
+	dev := m.NeighborDev(n)
+	if n.Source != "" {
+		if a, err := netip.ParseAddr(n.Source); err == nil {
+			return a
+		}
+		dev = ""
+		for _, l := range m.Lans {
+			if l.Zone == n.Source || l.Name == n.Source {
+				dev = l.Name
+			}
+		}
+	}
+	for _, l := range m.Lans {
+		if l.Name == dev && l.Addr != nil {
+			return l.Addr.Addr
+		}
+	}
+	if dev != "" && m.Wan != nil && dev == m.Wan.Name && m.Wan.Addr != nil {
+		return m.Wan.Addr.Addr
+	}
+	return netip.Addr{}
 }
 
 // wireMatch runs the listener on the second box while this node sends its frames.

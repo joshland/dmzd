@@ -1,6 +1,6 @@
 # report-76: `ha add` (the pair conversion) does not handle `routing.bgp`: no reminder for its peers, and router id and neighbor source stay on the address that becomes the VIP
 
-- **Status:** open
+- **Status:** fixed in 2.0.33
 - **Found:** 2026-11-29, field planning of the first unit's conversion to a pair (`routing.bgp` with neighbors on the LAN)
 - **Area:** HA (conversion, `ha plan` / `ha add` / `ha convert`), routing (BGP)
 - **Requirements:** R-CLI-83 (new), R-CLI-78, R-CLI-81, R-RTG-5, R-RTG-8
@@ -36,7 +36,12 @@ addresses is used for `api.listen` only).
 
 ## Fix and test
 
-To be filled with the fix.
+`build` adds the static WAN address of a VIP pair to R-CLI-82's map of shared addresses and moves `routing.router_id`, `bird.router_id` and every
+neighbor `source` given as an address that is in the map to the node's own address, with a note per key (a moved `bird.router_id` also says to
+change the operator's own BIRD file). `todoLines` prints a to-do per `routing.bgp` neighbor with both nodes' session addresses toward it (its
+`source`, else the address of the zone or WAN it arrives on) and the old address that is now the VIP; the `bird:` block's to-do names both own LAN
+addresses and the VIP. Spec: R-CLI-83 (new), R-CLI-78's to-do sentence. Tests: TestConvert_RCLI83_RouterIDAndSourceMoveToTheOwnAddress,
+TestPlan_RCLI83_BGPPeersTodo (both fail on 2.0.32).
 
 ## Related decisions
 

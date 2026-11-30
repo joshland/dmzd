@@ -47,7 +47,8 @@ What it does, and asks:
 6. Checks that the second box's planned LAN address is free and the HA cable carries traffic.
 7. Shows the change to this box's `gateway.yml` and the second box's whole file, the notes, and **what you must change elsewhere**:
    - **DHCP relays**: point each relay at **both** nodes' own LAN addresses, not the shared one (Q-DHCP-4). Until you do, relayed clients get no lease.
-   - **BGP/OSPF peers**: add the second node's address as a neighbor.
+   - **BGP/OSPF peers** (`routing.bgp` or a `bird:` block): add **both** nodes' own addresses as neighbors; the address they peer with today becomes
+     the shared VIP. A router id or neighbor `source` on that address moves to each node's own address (the notes say so, R-CLI-83).
 8. Asks `Go ahead?`. From here on it runs by itself, over the HA cable:
    - this box: secrets, a restore point, a timer that would undo everything, the pair config applied (the NICs are renamed; links drop briefly),
      then it must be active within 90 s;

@@ -763,3 +763,56 @@ func TestNetCheck_RCLI78_SecondBoxMayHoldItsOwnAddress(t *testing.T) {
 		}
 	}
 }
+
+// R-CLI-83 (report-76). TestPlan_RCLI83_BGPPeersTodo: routing.bgp, like the bird: block, gets the to-do for its peers, which names both nodes' own
+// addresses toward each peer and says that the address the peer has today is now the shared VIP.
+func TestPlan_RCLI83_BGPPeersTodo(t *testing.T) {
+	b, err := os.ReadFile("../../../reference/examples/gateway-standalone.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighbors := func(nbs ...string) string {
+		return "routing:\n  bgp:\n    enabled: true\n    asn: 65001\n    neighbors:\n" + "      - " + strings.Join(nbs, "\n      - ") + "\n"
+	}
+	birdBlock := "bird: {router_id: 10.10.0.1, config_file: /etc/bird/own.conf, local_asn: 65001}\n" +
+		"vpn:\n  s2s:\n    transit: 10.98.255.0/30\n    tunnels:\n      - name: branch1\n        listen_port: 51821\n        address: 172.31.1.1/30\n" +
+		"        peers:\n          - {name: branch1, ip: 172.31.1.2, public_key: \"+QaGoZrRW1Vvfp45Aejx6bVGxr040UOwzrwnGCTgcAE=\", endpoint: branch.example.net:51821, " +
+		"remote_prefixes: [192.168.50.0/24], routing: bird, bgp_asn: 65010}\n"
+	tests := []struct {
+		name string
+		add  string
+		want []string
+		not  []string
+	}{
+		{"routing.bgp, a neighbor on the LAN", neighbors("{name: core, address: 10.10.0.9, asn: 65100}"),
+			[]string{"on your BGP peer core (10.10.0.9): add both nodes' own addresses, 10.10.0.2 (primary) and 10.10.0.3 (secondary), as neighbors; " +
+				"10.10.0.1, the address it peers with today, is now the shared VIP"}, nil},
+		{"routing.bgp, a source on the LAN address and one by zone", neighbors("{name: core, address: 10.10.0.9, asn: 65100, source: 10.10.0.1}",
+			"{name: edge, address: 10.10.0.10, asn: 65200, source: lan0}"),
+			[]string{"on your BGP peer core (10.10.0.9): add both nodes' own addresses, 10.10.0.2 (primary) and 10.10.0.3 (secondary)",
+				"on your BGP peer edge (10.10.0.10): add both nodes' own addresses, 10.10.0.2 (primary) and 10.10.0.3 (secondary)"}, nil},
+		{"the bird: block", birdBlock,
+			[]string{"on the BGP/OSPF peers of your own BIRD configuration (/etc/bird/own.conf): add both nodes' own LAN addresses, 10.10.0.2 (primary) and " +
+				"10.10.0.3 (secondary), as neighbors; 10.10.0.1 is now the shared VIP"}, []string{"on your BGP peer "}},
+		{"no BGP", "", nil, []string{"BGP peer", "BIRD configuration"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out, plan := planEnvWith(t, "schema_version: 2\n"+string(b)+tc.add)
+			if rc := plan("--wan-dhcp"); rc != 0 || !strings.Contains(out.String(), "None: the conversion is possible") {
+				t.Fatalf("rc %d\n%s", rc, out)
+			}
+			doc := out.String()
+			for _, w := range tc.want {
+				if !strings.Contains(doc, w) {
+					t.Errorf("the plan lacks %q:\n%s", w, doc)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(doc, n) {
+					t.Errorf("the plan has %q:\n%s", n, doc)
+				}
+			}
+		})
+	}
+}
