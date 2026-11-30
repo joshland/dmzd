@@ -1,6 +1,6 @@
 # INV-4: a controlled failover drops the oldest long-lived sessions
 
-- **Status:** open (a leading guess with a code path behind it; one field journal confirms or rules it out)
+- **Status:** promoted to [report-81](../../bug_reports/report-81.md) (2026-11-30: the dmzd command journal shows the 2.0.38 apply restarting conntrackd on both nodes at 10:20, no resync after it, the failover at 10:43)
 - **First seen:** 2026-11-30, the field pair (shared-WAN HA)
 - **Promote to:** a bug report if the standby's journal shows the resync request failing, or its conntrackd starting after its last BACKUP transition
 

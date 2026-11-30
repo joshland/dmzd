@@ -78,3 +78,6 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-78](report-78.md) | An `admin` block without `enabled: true` validates and is ignored without a word | fixed in 2.0.35 |
 | [report-79](report-79.md) | The `ha` path of the admin overlay is given the peer's `lan` public key | open |
 | [report-80](report-80.md) | A wrong mode on `/etc/dmz/ha` locks networkd out of the HA overlay key; nothing notices until the next boot | fixed on branch (the package's tmpfiles line; R-SEC-41, R-APPLY-61, R-DOC-10) |
+| [report-81](report-81.md) | A conntrackd restart on the standby leaves out every idle flow; nothing asks for a resync, and failover still says ready | open |
+| [report-82](report-82.md) | On a shared-WAN standby the doctor probes the internet with a negative packet size and reports "no answer" | open |
+| [report-83](report-83.md) | On a shared-WAN standby `dmzctl apply --check` always reports a change the apply never makes | open |
