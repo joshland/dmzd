@@ -184,6 +184,18 @@ func (s *Service) Confirm(ctx context.Context, id string) error {
 	return nil
 }
 
+// LiveDocument is the document in force (R-OVL-7): the one an apply that waits for its confirm put in place, since it is written to ConfigPath only at
+// the confirm, else the file. A rollback, by request or by the timer, ends the pending apply and with it the pending document.
+func (s *Service) LiveDocument() ([]byte, error) {
+	s.mu.Lock()
+	doc := s.pending
+	s.mu.Unlock()
+	if doc != nil && s.Mgr != nil && s.Mgr.Status() != nil {
+		return append([]byte(nil), doc...), nil
+	}
+	return os.ReadFile(s.ConfigPath)
+}
+
 // Rollback restores the state before the pending apply.
 func (s *Service) Rollback(ctx context.Context, reason string) error {
 	s.mu.Lock()

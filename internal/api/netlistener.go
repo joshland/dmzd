@@ -20,6 +20,8 @@ type Listener struct {
 	Audit             *Audit
 	Handler           http.Handler
 	Log               func(string)
+	// Source names what asked for the listener in its log line: "api.listen" (R-API-14) when empty, "admin overlay" for R-OVL-7.
+	Source string
 
 	mu      sync.Mutex
 	addr    string // the address served now ("" = closed)
@@ -74,7 +76,11 @@ func (l *Listener) Reconcile(want string) {
 		}
 	}()
 	l.srv, l.addr, l.lastErr = srv, want, ""
-	l.log("API on https://" + want + " (bearer tokens; api.listen)")
+	src := l.Source
+	if src == "" {
+		src = "api.listen"
+	}
+	l.log("API on https://" + want + " (bearer tokens; " + src + ")")
 }
 
 // Close closes the listener (the daemon stops).

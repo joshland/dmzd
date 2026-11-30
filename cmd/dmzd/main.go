@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -280,6 +281,12 @@ func cmdServe(args []string, stderr *os.File) int {
 	} else if want := configListen(*cfgPath); want != "" && want != *listen {
 		fmt.Fprintf(stderr, "dmzd: --listen %s is given; api.listen %s in the document is not used\n", *listen, want)
 	}
+	// R-OVL-7: the API on the admin overlay, on each path's own overlay address, beside --listen and api.listen; it follows the document's admin section
+	ol := &api.OverlayListeners{Skip: *listen, New: func() *api.Listener {
+		return &api.Listener{CertFile: *certFile, KeyFile: *keyFile, Tokens: &api.Tokens{Path: *tokenFile}, Audit: audit, Handler: api.Handler(svc),
+			Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
+	}}
+	go followOverlay(ctx, ol, svc.LiveDocument, 5*time.Second)
 	fmt.Fprintf(stderr, "dmzd %s: API on %s\n", version.Version, *sock)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
@@ -327,6 +334,48 @@ func followAPIListen(ctx context.Context, nl *api.Listener, path string, every t
 		select {
 		case <-ctx.Done():
 			nl.Close()
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// overlayAddrsOf is the overlay listen addresses of a document (R-OVL-7); ok is false when it cannot be read or is invalid.
+func overlayAddrsOf(doc []byte) ([]string, bool) {
+	v, err := config.Parse(doc)
+	if err != nil {
+		return nil, false
+	}
+	m, err := model.Resolve(v)
+	if err != nil {
+		return nil, false
+	}
+	return api.OverlayListenAddrs(m), true
+}
+
+// followOverlay keeps ol on the overlay addresses of the document in force (R-OVL-7): the one an apply that waits for its confirm put in place, else the
+// file (live), so the peer reaches this node through the overlay while both nodes' windows are still open. At start and every tick; the document is
+// resolved only when it changed, and every tick retries a bind that failed (the wgadm device not up yet). A document that cannot be read keeps the set.
+func followOverlay(ctx context.Context, ol *api.OverlayListeners, live func() ([]byte, error), every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	var seen [32]byte
+	var want []string
+	have := false
+	for {
+		if b, err := live(); err == nil {
+			if sum := sha256.Sum256(b); !have || sum != seen {
+				if w, ok := overlayAddrsOf(b); ok {
+					want, have, seen = w, true, sum
+				}
+			}
+		}
+		if have {
+			ol.Reconcile(want)
+		}
+		select {
+		case <-ctx.Done():
+			ol.Close()
 			return
 		case <-t.C:
 		}
@@ -389,7 +438,7 @@ func cmdToken(args []string, stdout, stderr *os.File) int {
 		}
 		return 0
 	}
-	fmt.Fprintln(stderr, "usage: dmzd token [--tokens FILE] create NAME read|plan|apply|admin | list | revoke ID")
+	fmt.Fprintln(stderr, "usage: dmzd token [--tokens FILE] create NAME read|plan|apply|admin|peer|events | list | revoke ID")
 	return 2
 }
 
