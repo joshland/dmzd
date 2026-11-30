@@ -635,12 +635,12 @@ installed `dmzd*` package except `dmzd-webbs` and `dmzd-witness`), or from the r
 equal this node's (`upgrade this node first` otherwise). A second box that has this node's version already is left alone; one with another version is
 refused.
 
-**R-CLI-78** (built, gap; TestProbe_RCLI78_FrameRoundTrip, TestMatch_RCLI78_OneNICPerRole; Q-HA-32) **Match the NICs by the wire and check the
+**R-CLI-78** (built, gap; TestProbe_RCLI78_FrameRoundTrip, TestMatch_RCLI78_OneNICPerRole, TestNetCheck_RCLI78_SecondBoxMayHoldItsOwnAddress; Q-HA-32, report-74) **Match the NICs by the wire and check the
 network.** This node's HA NIC is `--ha-nic MAC` or the only physical NIC the document does not use (more or none: refused with the list). The second
 box runs `dmzctl ha add --listen` (its down Ethernet NICs brought up, then put back), while this node sends raw broadcast frames (EtherType 0x88B5,
 `dmzd-ha-add/1 <nonce> <role>`) out of its WAN, LAN and HA NIC: each role shall be seen on exactly one NIC of the second box, and no NIC may see two
 roles (each failure says what to cable). The matched NICs' MACs fill the secondary document; an MTU that differs is a warning; the secondary's planned
-LAN address shall not answer `arping -D` on the LAN. `ha add` prints, before the last question, what the admin must change outside the boxes: DHCP
+LAN address shall not answer `arping -D` on the LAN from any MAC but the second box's own NICs (a second box that already holds it passes, report-74). `ha add` prints, before the last question, what the admin must change outside the boxes: DHCP
 relays point at both nodes' own LAN addresses (Q-DHCP-4), BGP and OSPF peers add the second node.
 
 **R-CLI-79** (built, gap; TestReceive_RCLI79_DocAndSecretsIdentical, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_QHA36_NoJournalLeavesBothAsTheyWere; Q-HA-32, Q-CLI-13, Q-HA-36, Q-HA-37) **The

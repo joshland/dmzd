@@ -84,6 +84,21 @@ func Lease(ctx context.Context, run apply.Runner, root string, m *model.Model) (
 // arpReply is a line of `arping -D`: "Unicast reply from 10.0.0.1 [52:54:00:12:34:56]  0.6ms".
 var arpReply = regexp.MustCompile(`reply from (\S+) \[([0-9A-Fa-f:]{17})\]`)
 
+// ReplyMACs returns the MACs, lower case and once each, that answered for addr in the output of `arping -D` (R-ALERT-11, R-CLI-78).
+func ReplyMACs(stdout, addr string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, mt := range arpReply.FindAllStringSubmatch(stdout, -1) {
+		mac := strings.ToLower(mt[2])
+		if mt[1] != addr || seen[mac] {
+			continue
+		}
+		seen[mac] = true
+		out = append(out, mac)
+	}
+	return out
+}
+
 // Duplicates probes every global IPv4 address this node holds on the WAN and the LAN zones with `arping -D` (a duplicate address probe: sender 0.0.0.0,
 // so only another holder answers) and returns those another MAC answered for. The probes run at once, so the check takes about 3 s.
 func Duplicates(ctx context.Context, run apply.Runner, m *model.Model) []alerts.Duplicate {
@@ -116,11 +131,7 @@ func Duplicates(ctx context.Context, run apply.Runner, m *model.Model) []alerts.
 		go func(p probe) {
 			defer wg.Done()
 			r := run.Run(ctx, apply.Cmd{Argv: []string{"arping", "-D", "-c", "2", "-w", "3", "-I", p.iface, p.addr}})
-			for _, mt := range arpReply.FindAllStringSubmatch(r.Stdout, -1) {
-				if mt[1] != p.addr {
-					continue
-				}
-				mac := strings.ToLower(mt[2])
+			for _, mac := range ReplyMACs(r.Stdout, p.addr) {
 				mu.Lock()
 				out = append(out, alerts.Duplicate{Addr: p.addr, Iface: p.iface, MAC: mac, Peer: peerMAC[mac]})
 				mu.Unlock()

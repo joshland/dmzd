@@ -731,3 +731,35 @@ func TestPlan_RCLI81_RelaysTodo(t *testing.T) {
 		t.Errorf("no relay to-do:\n%s", out)
 	}
 }
+
+// TestNetCheck_RCLI78_SecondBoxMayHoldItsOwnAddress: the planned LAN address answering from the second box's own NIC passes; any other MAC fails.
+func TestNetCheck_RCLI78_SecondBoxMayHoldItsOwnAddress(t *testing.T) {
+	nics := []NIC{{Name: "lan0", MAC: "BC:24:11:8E:AE:6E"}, {Name: "wan0p", MAC: "bc:24:11:01:23:1f"}}
+	exit1 := &cli.ExitError{Cmd: "arping", Code: 1}
+	reply := func(macs ...string) string {
+		var b strings.Builder
+		b.WriteString("ARPING 10.76.2.7 from 0.0.0.0 lan0\n")
+		for _, m := range macs {
+			fmt.Fprintf(&b, "Unicast reply from 10.76.2.7 [%s]  0.6ms\n", m)
+		}
+		return b.String()
+	}
+	for _, tc := range []struct {
+		name string
+		r    cli.Result
+		want string
+		has  string
+	}{
+		{"free", cli.Result{Stdout: reply()}, Pass, "is free"},
+		{"the second box itself", cli.Result{Stdout: reply("bc:24:11:8e:ae:6e"), Code: 1, Err: exit1}, Pass, "already the second box's (lan0 bc:24:11:8e:ae:6e)"},
+		{"another box", cli.Result{Stdout: reply("52:54:00:00:00:99"), Code: 1, Err: exit1}, Fail, "52:54:00:00:00:99, which is not the second box"},
+		{"the second box and another", cli.Result{Stdout: reply("bc:24:11:8e:ae:6e", "52:54:00:00:00:99"), Code: 1, Err: exit1}, Fail, "52:54:00:00:00:99"},
+		{"a reply for another address", cli.Result{Stdout: "Unicast reply from 10.76.2.9 [bc:24:11:8e:ae:6e]  0.6ms\n", Code: 1, Err: exit1}, Fail, "something else uses it"},
+		{"arping broken", cli.Result{Code: 2, Err: &cli.ExitError{Cmd: "arping", Code: 2}}, Warn, "could not check"},
+	} {
+		got := lanAddrLine("10.76.2.7", tc.r, nics)
+		if got.Level != tc.want || !strings.Contains(got.Text, tc.has) {
+			t.Errorf("%s: got %v %q, want %v containing %q", tc.name, got.Level, got.Text, tc.want, tc.has)
+		}
+	}
+}

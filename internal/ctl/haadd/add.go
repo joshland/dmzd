@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/addrwatch"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
@@ -541,17 +542,49 @@ func (x *adder) netChecks() []Line {
 	var out []Line
 	if len(x.sm.Lans) > 0 && x.sm.Lans[0].Addr != nil {
 		a := x.sm.Lans[0].Addr.Addr.String()
-		r := x.c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"arping", "-D", "-q", "-c", "2", "-w", "3", "-I", x.local[RoleLAN].Name, a}})
-		switch {
-		case r.Err == nil:
-			out = append(out, Line{Pass, "the second box's LAN address " + a + " is free"})
-		case strings.Contains(r.Err.Error(), "exit status 1"):
-			out = append(out, Line{Fail, "the second box's planned LAN address " + a + " answers on the LAN: something else uses it"})
-		default:
-			out = append(out, Line{Warn, "could not check that " + a + " is free (arping: " + r.Err.Error() + ")"})
-		}
+		r := x.c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"arping", "-D", "-c", "2", "-w", "3", "-I", x.local[RoleLAN].Name, a}})
+		out = append(out, lanAddrLine(a, r, x.facts.NICs))
 	}
 	return out
+}
+
+// lanAddrLine judges the duplicate address probe of the second box's planned LAN address (R-CLI-78). Only another holder may not answer: the second
+// box that already has its planned address (the admin reached it there) is the address's rightful owner, not a conflict.
+func lanAddrLine(a string, r cli.Result, nics []NIC) Line {
+	if r.Err == nil {
+		return Line{Pass, "the second box's LAN address " + a + " is free"}
+	}
+	if !strings.Contains(r.Err.Error(), "exit status 1") {
+		return Line{Warn, "could not check that " + a + " is free (arping: " + r.Err.Error() + ")"}
+	}
+	macs := addrwatch.ReplyMACs(r.Stdout, a)
+	var own, other []string
+	for _, mac := range macs {
+		if n := nicByMAC(nics, mac); n != "" {
+			own = append(own, n+" "+mac)
+		} else {
+			other = append(other, mac)
+		}
+	}
+	switch {
+	case len(other) > 0:
+		return Line{Fail, "the second box's planned LAN address " + a + " answers on the LAN from " + strings.Join(other, ", ") +
+			", which is not the second box: something else uses it"}
+	case len(own) > 0:
+		return Line{Pass, "the second box's LAN address " + a + " is already the second box's (" + strings.Join(own, ", ") + "), nothing else answers"}
+	default:
+		return Line{Fail, "the second box's planned LAN address " + a + " answers on the LAN: something else uses it"}
+	}
+}
+
+// nicByMAC is the name of the second box's NIC with this MAC, "" when it has none.
+func nicByMAC(nics []NIC, mac string) string {
+	for _, n := range nics {
+		if strings.EqualFold(n.MAC, mac) {
+			return n.Name
+		}
+	}
+	return ""
 }
 
 // todo prints what the admin must do outside the two boxes (R-CLI-78).
