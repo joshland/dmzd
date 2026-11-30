@@ -24,7 +24,7 @@ import (
 
 func init() {
 	cli.Register(Spec())
-	cli.Register(&cli.Spec{Name: "secrets", Help: "secret files: migrate (the package runs it at install and upgrade)", Desc: migrateDesc, Subs: []*cli.Spec{migrateSpec()}})
+	cli.Register(&cli.Spec{Name: "secrets", Root: cli.RootYes, Help: "secret files: migrate (the package runs it at install and upgrade)", Desc: migrateDesc, Subs: []*cli.Spec{migrateSpec()}})
 }
 
 const migrateDesc = "dmzctl secret migrate [-c FILE]: R-SEC-41. Moves the secret files of the old flat layout (/etc/dmz/ha.secret, ha-sync.key, he.secret, admin/peer.token, " +
@@ -40,14 +40,14 @@ const maxValue = 4096
 // Spec is the `secret` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "secret", Help: "secret files: generate, set, check (never shows content)",
+		Name: "secret", Root: cli.RootYes, Help: "secret files: generate, set, check (never shows content)",
 		Desc: "dmzctl secret generate | set | check | migrate: the secret files a config names (*_file keys), made and inspected without content on screen.\n\n" +
 			"  dmzctl secret generate PATH [--kind hex|wg|token] [--bytes N] [--force]   random material, mode 0600, prints only the path\n" +
 			"  dmzctl secret set PATH [--force]                                           a value typed on a terminal, no echo, twice; refuses an existing file without --force\n" +
 			"  dmzctl secret check [FILE] [--json]                                       which secret files the config needs, and their state\n" +
 			"  dmzctl secret migrate [-c FILE]                                            R-SEC-41: move the old flat files into the per-kind directories, rewrite the config (also: dmzctl secrets migrate)\n",
 		Subs: []*cli.Spec{
-			{Name: "generate", Help: "write random material to a new 0600 file",
+			{Name: "generate", Root: cli.RootNone, Help: "write random material to a new 0600 file",
 				Args: []*cli.Arg{{Name: "path", N: cli.One, Help: "the file to create"}},
 				Flags: []*cli.Flag{
 					{Names: []string{"--kind"}, Dest: "kind", Kind: cli.String, Default: "hex", Choices: []string{"hex", "wg", "token"}, Help: "the format: hex, wg (WireGuard private key) or token (URL-safe base64)"},
@@ -55,11 +55,11 @@ func Spec() *cli.Spec {
 					{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "replace an existing file"},
 				},
 				Run: runGenerate},
-			{Name: "set", Help: "store a value typed on a terminal (refused without one)",
+			{Name: "set", Root: cli.RootNone, Help: "store a value typed on a terminal (refused without one)",
 				Args:  []*cli.Arg{{Name: "path", N: cli.One, Help: "the file to write"}},
 				Flags: []*cli.Flag{{Names: []string{"--force"}, Dest: "force", Kind: cli.Bool, Help: "replace an existing file"}},
 				Run:   runSet},
-			{Name: "check", Help: "list the secret files the config needs, with their state",
+			{Name: "check", Root: cli.RootConfig, Help: "list the secret files the config needs, with their state",
 				Args:  []*cli.Arg{{Name: "file", N: cli.Optional, Help: "the config to read (default: the configured one)"}},
 				Flags: []*cli.Flag{{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "print a JSON array instead of lines"}},
 				Run:   runCheck},

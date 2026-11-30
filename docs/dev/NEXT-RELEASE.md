@@ -279,12 +279,24 @@ What it shows:
 - **`sudo` both ways:** `status`, `validate`, `journal`, `setup` were run with and without it; without root they print a partial view
   (`status`: cannot read gateway.yml), so the admin has to know which commands need root.
 
+**Built (2026-11-30, Q-CLI-19 step 1: B's three fixes, no command renamed).**
+- **Typos** (R-CLI-88): an unknown command or option at any level prints `dmzctl: unknown command "confimr". Did you mean "confirm"?` and
+  `dmzctl help lists the commands.`, exit 2; never the list of names. Edit distance at most 2 (a swap counts once), or a unique prefix.
+- **Root** (R-CLI-89): every command declares in its `cli.Spec` whether it needs root (yes, the config only, partial, none); a test lists all
+  163 runnable commands. Without root a command that needs it stops at once: `dmzctl journal on needs root: run sudo dmzctl journal on`.
+  `status` runs and says its view is partial; its DHCP line says `needs root` instead of "Kea not reachable". `--host` needs no local root.
+- **Short help** (R-CLI-90): bare `dmzctl`, `-h` and `help` print 21 lines by task (bring up, look, change, undo, migrate, pair, secrets,
+  VPN); `dmzctl help advanced` lists the other 33 top-level commands, `dmzctl help --all` the old full list.
+- Next: the verb map (`change`, `undo`, the `status`/`doctor` merges, `setup`), hiding the timer- and daemon-only commands, aliases.
+
 ## NEXT-NEXT (after 2.0)
 
 Items the owner placed after NEXT; each is discussed and refined here before it gets a decision record.
 
 | Date | From | Item | Note |
 |---|---|---|---|
+| 2026-11-30 | owner | dmz-mcp: limited, targeted packet capture ("We should add a new dmz-mcp capability - limited range targetted packet capture.  Add it to next-next. MCP should hint towards things like missing NAT as we recently saw.") | To refine before a decision record: a read-only tool that runs a short capture in the daemon (a filter built from typed fields, never a raw tcpdump expression: host, port, protocol, interface; bounded by packet count, seconds and snap length; headers only, no payload; root only through the API with an apply-scope or a new `capture` scope, R-SEC-40) and returns a summary, not a pcap: per interface the packets seen with source and destination, so the model can compare the LAN side and the WAN side of one flow. Hints the tool or `dmz_sync_status`/the doctor give the model: a private source leaving the WAN (report-84: missing NAT), packets in on the LAN and nothing out on the WAN (a filter drop or a route), out with no reply (upstream or the far end), DHCP unicast to the VIP (R-DHCP-15). Pairs with a conntrack lookup for the same flow (the entry, its NAT binding, the HA caches). Audit line per capture (R-API audit). |
+| 2026-11-30 | owner | Flow charts of the admin workflows ("We need to workout flow-chart workflows.  Standalone Setup, HA Conversion, Standalone TF setup, Wireguard Roadwarrior Setup, Wireguard S2S setup") | One chart per workflow, from the commands as they are today (docs/admin/FIELD-OPERATIONS.md, docs/install/), each step with its command, its check and the way back; the Q-CLI-19 verb map (docs/dev/CLI-REVIEW.md) shows where the CLI simplification will shorten each. Format and home to settle (Mermaid in docs/install and docs/admin renders on Forgejo; dmzd-webbs could show the same). |
 | 2026-11-26 | owner | Dynamic DNS, the remaining provider families: token-in-URL providers (DuckDNS, FreeDNS, Namecheap, ...), provider REST APIs (DigitalOcean, Gandi, Hetzner, Porkbun, GoDaddy, IONOS, netcup, Azure DNS, ...), RFC 2136 with TSIG | Q-DNS-11's entry form; the list and the schedule in [design/ddns-providers.md](design/ddns-providers.md); NEXT builds Route53, Cloudflare, dyndns2 and the custom URL |
 | 2026-11-26 | owner | LLDP support ("for next-next let's add lldp support"; prompted by the field unit's WAN drops, which were the upstream switch's STP BPDUs) | To refine before a decision record: an LLDP agent (lldpd, or a small one in dmzd) per interface; **listen** to learn the neighbours (switch, port, VLAN, management address) for `dmzctl` (a `links` or `doctor` view: which switch port each NIC is cabled to, a cable moved), the metrics (`dmz_lldp_neighbor` info) and `dmz-mcp`; **send** only where asked, LAN zones by default, never the WAN unless set (it names the box, its version and addresses); on an HA pair, both nodes' cabling compared (`ha add`'s wire match could use it); the received LLDP frames then stop counting as `rx_dropped` |
 | 2026-11-25 | owner | DNS-01 for Let's Encrypt, Route53 first, then other providers on request | Decided in [Q-SEC-5](../decision/Q-SEC-5.md): NEXT builds HTTP-01, NEXT-NEXT adds DNS-01, sharing the Q-DNS-11 provider clients |

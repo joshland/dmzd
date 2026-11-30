@@ -34,13 +34,16 @@ var topicList = []struct{ Name, Help string }{
 
 func init() {
 	cli.Register(&cli.Spec{
-		Name: "help", Help: "help topics: bootstrap, dr, emergency",
-		Desc: "With no topic, lists the topics. The texts are part of the binary (R-CLI-59).",
-		Args: []*cli.Arg{{Name: "topic", N: cli.Optional, Complete: []string{"bootstrap", "dr", "emergency"}, Help: "bootstrap, dr or emergency"}},
-		Run:  runHelp,
+		Name: "help", Help: "the short help; help advanced, help --all, help TOPIC (bootstrap, dr, emergency)",
+		Desc: "With no topic, the short help: the commands by task (R-CLI-90). `help advanced` lists the other commands, `help --all` every command and option, " +
+			"and a topic prints its text, which is part of the binary (R-CLI-59).",
+		Flags: []*cli.Flag{{Names: []string{"--all"}, Dest: "all", Kind: cli.Bool, Help: "every command and the global options in one list"}},
+		Args:  []*cli.Arg{{Name: "topic", N: cli.Optional, Complete: []string{"advanced", "bootstrap", "dr", "emergency"}, Help: "advanced, bootstrap, dr or emergency"}},
+		Root:  cli.RootNone,
+		Run:   runHelp,
 	})
 	cli.Register(&cli.Spec{
-		Name: "motd", Help: "the console login message (R-CLI-60)",
+		Name: "motd", Help: "the console login message (R-CLI-60)", Root: cli.RootNone,
 		Desc: "Prints the short message shown at a console login: how to bootstrap, how to open an emergency listener, the webbs and pairing codes while webbs mode is on, and a warning when gateway.yml changed since the last confirmed apply (R-CLI-61).",
 		Run:  runMotd,
 	})
@@ -65,12 +68,15 @@ func Topics() map[string]string {
 
 func runHelp(c *cli.Ctx, a *cli.Args) int {
 	name := a.Str("topic")
-	if name == "" {
-		c.Println("dmzctl help TOPIC. Topics:")
-		for _, t := range topicList {
-			c.Printf("  %-10s %s\n", t.Name, t.Help)
-		}
-		c.Println("dmzctl -h lists every command.")
+	switch {
+	case a.Bool("all"):
+		c.Printf("%s", cli.FullHelp(cli.Root(c.Prog), []string{c.Prog}))
+		return 0
+	case name == "advanced":
+		c.Printf("%s", cli.AdvancedHelp(cli.Root(c.Prog)))
+		return 0
+	case name == "":
+		c.Printf("%s", cli.ShortHelp(c.Prog))
 		return 0
 	}
 	s, ok := Topic(name)

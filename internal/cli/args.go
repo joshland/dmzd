@@ -72,6 +72,12 @@ type Spec struct {
 	Subs  []*Spec
 	// Run executes the command and returns its exit status. Groups have no Run.
 	Run func(c *Ctx, a *Args) int
+	// Root is what the command needs of its user (R-CLI-89); RootInherit takes the parent's. RootFn, when set, decides from the parsed
+	// arguments (a dry run that needs nothing) and returns RootInherit to fall back to Root.
+	Root   RootNeed
+	RootFn func(a *Args) RootNeed
+	// Short, when set, is printed instead of the generated help for -h and for a bare call of this group (the short top-level help, R-CLI-90).
+	Short string
 }
 
 // Args holds the parsed values.
@@ -115,7 +121,8 @@ var RemoteHook func(c *Ctx, host string, spec *Spec, a *Args) int
 func Execute(c *Ctx, root *Spec, argv []string) (code int) {
 	// R-LOG-12: the outermost Execute of a process opens the operations journal and records every command the run executes; a nested one
 	// (bootstrap running host takeover) is a step of the same run.
-	if c.Journal == nil {
+	outer := c.Journal == nil
+	if outer {
 		env := c.Env
 		if env == nil {
 			env = func(string) string { return "" }
@@ -130,8 +137,11 @@ func Execute(c *Ctx, root *Spec, argv []string) (code int) {
 	if err != nil {
 		switch e := err.(type) {
 		case *helpRequest:
-			fmt.Fprint(c.Stdout, helpText(e.spec, e.path))
+			fmt.Fprint(c.Stdout, helpFor(e.spec, e.path))
 			return e.code
+		case *unknownError:
+			fmt.Fprint(c.Stderr, e.text())
+			return 2
 		case *usageError:
 			fmt.Fprint(c.Stderr, usageText(e.spec, e.path))
 			fmt.Fprintf(c.Stderr, "%s: error: %s\n", strings.Join(e.path, " "), e.msg)
@@ -155,11 +165,26 @@ func Execute(c *Ctx, root *Spec, argv []string) (code int) {
 		return RemoteHook(c, h, spec, args)
 	}
 	if spec.Run == nil {
-		fmt.Fprint(c.Stdout, helpText(spec, args.Path))
+		fmt.Fprint(c.Stdout, helpFor(spec, args.Path))
 		return 2
+	}
+	// R-CLI-89: the root rule, once per process (a nested Execute is a step of a command that passed it)
+	if outer && !checkRoot(c, root, args, argv) {
+		return 1
 	}
 	return spec.Run(c, args)
 }
+
+// helpFor is the help of s: its Short text when it has one (the short top-level help, R-CLI-90), else the generated one.
+func helpFor(s *Spec, path []string) string {
+	if s.Short != "" {
+		return s.Short
+	}
+	return helpText(s, path)
+}
+
+// FullHelp is the generated help of s with every command and option (`dmzctl help --all`, R-CLI-90).
+func FullHelp(s *Spec, path []string) string { return helpText(s, path) }
 
 type helpRequest struct {
 	spec *Spec
@@ -310,15 +335,12 @@ func parseLevel(s *Spec, path []string, argv []string, args *Args) ([]string, *s
 					}
 				}
 				if sub == nil {
-					names := make([]string, len(s.Subs))
-					for k, c := range s.Subs {
-						names[k] = "'" + c.Name + "'"
-					}
-					return nil, nil, &usageError{s, path, fmt.Sprintf("argument command: invalid choice: '%s' (choose from %s)", tok, strings.Join(names, ", "))}
+					// R-CLI-88: the near matches, not the list
+					return nil, nil, &unknownError{path, "command", tok, suggest(tok, subNames(s)), listHint(s, path, "command")}
 				}
 				// the options seen so far belong to this level; the rest goes to the subcommand
 				if len(unknown) > 0 {
-					return nil, nil, &usageError{s, path, "unrecognized arguments: " + strings.Join(unknown, " ")}
+					return nil, nil, unknownOption(s, path, unknown[0])
 				}
 				return nil, &subCall{sub, argv[i+1:]}, nil
 			}
@@ -326,9 +348,19 @@ func parseLevel(s *Spec, path []string, argv []string, args *Args) ([]string, *s
 		}
 	}
 	if len(unknown) > 0 {
-		return nil, nil, &usageError{s, path, "unrecognized arguments: " + strings.Join(unknown, " ")}
+		return nil, nil, unknownOption(s, path, unknown[0])
 	}
 	return pos, nil, nil
+}
+
+// unknownOption is the error of an option s does not have (R-CLI-88): the closest long option of s is suggested.
+func unknownOption(s *Spec, path []string, tok string) error {
+	name, _, _ := strings.Cut(tok, "=")
+	var near []string
+	if strings.HasPrefix(name, "--") {
+		near = suggest(name, longFlagNames(s))
+	}
+	return &unknownError{path, "option", name, near, listHint(s, path, "option")}
 }
 
 func flagHasPrefix(s *Spec, name string) bool {

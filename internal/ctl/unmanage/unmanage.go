@@ -22,7 +22,7 @@ var geteuid = os.Geteuid
 // Spec is the `unmanage` command.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "unmanage", Help: "release this box from Terraform (root, on the node; the box becomes local-managed)",
+		Name: "unmanage", Root: cli.RootYes, Help: "release this box from Terraform (root, on the node; the box becomes local-managed)",
 		Desc: "dmzctl unmanage: remove the Terraform-managed marker (/var/lib/dmz/managed). After it dmzctl apply and edit work again, and Terraform no longer owns the box.\n" +
 			"Local only: root on the node (console or a local shell). It is logged and the doctor warns about it (R-CLI-57).\n",
 		Flags: []*cli.Flag{{Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Help: "do not ask for confirmation"}},

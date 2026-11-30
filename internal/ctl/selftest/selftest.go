@@ -40,7 +40,7 @@ func init() {
 		return map[string]any{"version": version.Version, "exit": ExitCode(rs), "results": rs}, nil
 	}
 	cli.Register(&cli.Spec{
-		Name: "test",
+		Name: "test", Root: cli.RootYes,
 		Help: "check that the running box does what the config says (read-only, no third-party traffic)",
 		Desc: "Runs the self-test checks (R-CLI-44 to R-CLI-46), or only those named. Exit 0: no check failed (a check that does not apply is skipped). " +
 			"Exit 1: at least one check failed. Exit 2: an unknown check id.",

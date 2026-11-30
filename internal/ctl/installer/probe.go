@@ -37,7 +37,7 @@ func ProbeAuthorizedLine(key string) (string, error) {
 // ProbeSpec is the `probe` group.
 func ProbeSpec() *cli.Spec {
 	return &cli.Spec{
-		Name: "probe", Help: "the read-only ssh probe login of a bare box (root; R-SEC-44)",
+		Name: "probe", Root: cli.RootYes, Help: "the read-only ssh probe login of a bare box (root; R-SEC-44)",
 		Desc: "dmzctl probe: the temporary ssh login `probe` (key only, forced command `dmzctl host probe`) that returns the box's hardware and NIC facts as JSON (R-WEB-58).\n\n" +
 			"  dmzctl probe enable --key FILE|--key-stdin [--for 24h]\n  dmzctl probe disable\n  dmzctl probe status\n\n" +
 			"The doctor warns while the login exists (R-DOC-7).\n",

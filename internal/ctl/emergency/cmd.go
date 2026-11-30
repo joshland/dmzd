@@ -28,7 +28,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `emergency` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "emergency", Help: "open a temporary API listener for one source network (root, console)",
+		Name: "emergency", Root: cli.RootYes, Help: "open a temporary API listener for one source network (root, console)",
 		Desc: "dmzctl emergency: a way in when the normal ones are gone. Root on the box; dmzd runs the listener.\n\n" +
 			"  dmzctl emergency listen-on INTERFACE [--address ADDR] [--from CIDR]... [--for 30m]\n" +
 			"      listen on the private IPv4 address of INTERFACE (or ADDR), admit --from (default: all of RFC1918) to the API port, start the TLS listener,\n" +

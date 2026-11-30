@@ -95,7 +95,7 @@ func TestListenOn_RCLI58_RefusesBeforeAskingTheDaemon(t *testing.T) {
 	}{
 		{"no --from for a public address", []string{"listen-on", "eth0", "--address", "203.0.113.5"}, "--from"},
 		{"no interface", []string{"listen-on", "--address", "203.0.113.5", "--from", "198.51.100.0/24"}, "required: INTERFACE"},
-		{"--iface is gone", []string{"listen-on", "--iface", "eth0"}, "unrecognized arguments"},
+		{"--iface is gone", []string{"listen-on", "--iface", "eth0"}, `unknown option "--iface"`},
 		{"interface without an address", []string{"listen-on", "lo9"}, "has no address"},
 		{"wildcard", []string{"listen-on", "eth0", "--address", "0.0.0.0", "--from", "198.51.100.0/24"}, "wildcard"},
 		{"name", []string{"listen-on", "eth0", "--address", "fw.example", "--from", "198.51.100.0/24"}, "not a name"},

@@ -25,7 +25,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `migrate` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "migrate", Help: "convert another firewall's configuration",
+		Name: "migrate", Root: cli.RootYes, Help: "convert another firewall's configuration",
 		Desc: "dmzctl migrate opnsense --in config.xml [--out DIR] [--mac DEV=MAC]... [--node a|b] [--import-secrets [--force]]\n" +
 			"dmzctl migrate check --sense config.xml [--verbose] [--no-live]\n" +
 			"dmzctl migrate upgrade FILE [--out FILE]\n\n" +
@@ -37,7 +37,7 @@ func Spec() *cli.Spec {
 			"the HE tunnel off (R-MIG-15, R-MIG-16); install the one you choose. The address list says which addresses duplicate the *Sense box's (R-MIG-19).\n" +
 			"check compares the export, gateway.yml (-c) and the running node and lists every difference, grouped by what needs action (R-MIG-17).\n" +
 			"upgrade rewrites a schema v1 file's schema_version to 2 and nothing else (R-UPG-1).",
-		Subs: []*cli.Spec{{Name: "opnsense", Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
+		Subs: []*cli.Spec{{Name: "opnsense", RootFn: opnsenseRoot, Help: "OPNsense or pfSense config.xml to gateway.yml and a report",
 			Flags: []*cli.Flag{
 				{Names: []string{"--in"}, Dest: "in", Kind: cli.String, Required: true, Metavar: "FILE", Help: "the config.xml backup"},
 				{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Default: ".", Metavar: "DIR", Help: "where gateway.yml and migration-report.md go"},
@@ -151,10 +151,18 @@ func runOPNsense(c *cli.Ctx, a *cli.Args) int {
 // geteuid is os.Geteuid; the tests replace it.
 var geteuid = os.Geteuid
 
+// opnsenseRoot (R-CLI-89): converting a file needs nothing; --import-secrets writes into /etc/dmz and needs root.
+func opnsenseRoot(a *cli.Args) cli.RootNeed {
+	if a.Bool("import-secrets") {
+		return cli.RootYes
+	}
+	return cli.RootNone
+}
+
 // checkSpec is `dmzctl migrate check --sense FILE [--verbose] [--no-live]` (R-MIG-17, Q-MIG-5 decision 6): the difference report of a cutover,
 // read-only.
 func checkSpec() *cli.Spec {
-	return &cli.Spec{Name: "check", Help: "compare the *Sense export, gateway.yml and the running node",
+	return &cli.Spec{Name: "check", Root: cli.RootConfig, Help: "compare the *Sense export, gateway.yml and the running node",
 		Desc: "Compares the OPNsense or pfSense export (as `migrate opnsense` would convert it), gateway.yml (`dmzctl -c FILE migrate check`, default /etc/dmz/gateway.yml) and the running node,\n" +
 			"and lists every difference grouped by what needs action: CONFLICT, DIFFERS, MISSING, NOT LIVE, BY HAND, REVIEW, EXTRA, OK.\n" +
 			"A node whose zone addresses are not the export's runs beside the box in service: then the report also lists what would disturb that box\n" +

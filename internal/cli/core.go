@@ -218,12 +218,12 @@ func osFamily(c *Ctx) string {
 // CoreCommands are validate and apply (13.4); setup is registered by its own package.
 func CoreCommands() []*Spec {
 	return []*Spec{
-		{Name: "confirm", Help: "confirm the apply that waits for it (cancels the rollback timer)", Run: runConfirm},
-		{Name: "converged", Help: "has the node settled: nothing waits, the plan is empty, HA is up (exit 0 yes, 1 no with reasons; never waits)", Run: runConverged},
-		{Name: "validate", Help: "validate gateway.yml", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
+		{Name: "confirm", Root: RootYes, Help: "confirm the apply that waits for it (cancels the rollback timer)", Run: runConfirm},
+		{Name: "converged", Root: RootYes, Help: "has the node settled: nothing waits, the plan is empty, HA is up (exit 0 yes, 1 no with reasons; never waits)", Run: runConverged},
+		{Name: "validate", Root: RootConfig, Help: "validate gateway.yml", Args: []*Arg{{Name: "file", N: Optional, Help: "the config to validate (default: the configured one)"}},
 			Flags: []*Flag{{Names: []string{"--peer"}, Dest: "peer", Kind: String, Help: "the HA peer's config: refuse when the shared zone keys differ (Q-HA-11)"}},
 			Run:   runValidate},
-		{Name: "apply", Help: "render and apply the config",
+		{Name: "apply", Root: RootYes, Help: "render and apply the config",
 			Flags: []*Flag{
 				{Names: []string{"--check"}, Dest: "check", Kind: Bool, Help: "show what would change; change nothing"},
 				{Names: []string{"--tags"}, Dest: "tags", Kind: String, Help: "only these components: network,firewall,dhcp,dns,vpn,ha,bird"},

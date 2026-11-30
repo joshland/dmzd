@@ -43,7 +43,7 @@ import (
 
 func init() {
 	cli.Register(&cli.Spec{
-		Name: "doctor",
+		Name: "doctor", Root: cli.RootYes,
 		Help: "baseline checks of the node and its HA pair; alerts on defects (read-only)",
 		Desc: "Exit 0: every check passes. Exit 1: warnings only. Exit 2: at least one defect (an alert). A key that differs between the HA nodes is reported as " +
 			"AL-HA-11 and is fixed by hand.",

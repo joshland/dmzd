@@ -45,7 +45,7 @@ func specNode(s *Spec) *clicomplete.Node {
 // AddCompletion appends the `completion bash` command to root, so that `source <(prog completion bash)` works (R-CLI-69). It returns root.
 func AddCompletion(root *Spec) *Spec {
 	root.Subs = append(root.Subs, &Spec{
-		Name: "completion", Help: "print the shell completion script (bash)",
+		Name: "completion", Root: RootNone, Help: "print the shell completion script (bash)",
 		Desc: "Prints a bash completion script for " + root.Name + " on stdout: source <(" + root.Name + " completion bash). The packages install it under /usr/share/bash-completion/completions.",
 		Args: []*Arg{{Name: "shell", N: One, Choices: []string{"bash"}, Help: "bash"}},
 		Run: func(c *Ctx, a *Args) int {

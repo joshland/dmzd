@@ -27,7 +27,7 @@ func init() { cli.Register(spec()) }
 
 func spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "diag",
+		Name: "diag", Root: cli.RootYes,
 		Help: "collect hardware and runtime detail into one archive (read-only; --anonymize strips identities)",
 		Desc: "Collects the system, CPU, memory, interrupt, network device, conntrack, sysctl and dmzd state into a .tar.gz with a manifest. One item that fails " +
 			"or is missing never stops the report. --anonymize replaces MAC and IP addresses (prefix-preserving) and names; the report is not written if a raw identifier is left.",

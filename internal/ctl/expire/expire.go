@@ -17,7 +17,7 @@ import (
 )
 
 func init() {
-	cli.Register(&cli.Spec{Name: "expire", Help: "runtime switches that revert by themselves (monitor on --for, dns override --for)", Run: List, Subs: []*cli.Spec{
+	cli.Register(&cli.Spec{Name: "expire", Root: cli.RootYes, Help: "runtime switches that revert by themselves (monitor on --for, dns override --for)", Run: List, Subs: []*cli.Spec{
 		{Name: "list", Help: "the pending expiries (default)", Run: List},
 		{Name: "run", Help: "revert every switch whose time has come (the daemon does this by itself)", Run: Run},
 	}})

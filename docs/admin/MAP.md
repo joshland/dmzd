@@ -15,6 +15,8 @@ dmzctl [-c FILE] [--host [USER@]HOST[:PORT]] [--identity FILE] <command> ...
 ([REMOTE.md](REMOTE.md)). Only `validate`, `plan`, `apply`, `confirm`, `rollback`, `status`, `converged`, `doctor`, `config` and `secret set` have a remote form; every other
 command works on the machine's own files or system and is run on the box (`--host` refuses it). The installer, probe, emergency, host and unmanage commands are root, on the console. `--help` works at every level.
 
+`dmzctl`, `dmzctl -h` and `dmzctl help` print the short help: one screen with the main commands by task; `dmzctl help advanced` lists the others and `dmzctl help --all` every command with the global options (R-CLI-90). A mistyped command or option gets the near match (`dmzctl: unknown command "confimr". Did you mean "confirm"?`, R-CLI-88), not the list. **Root** (R-CLI-89): a command that needs root, run without it, stops at once with `dmzctl <command> needs root: run sudo dmzctl ...`. Without root you can still run `help`, `completion`, `motd`, `secret generate`/`set` (to a path you name), `migrate opnsense` (without `--import-secrets`), `setup -- --output FILE` or `-- --dry-run`, and the readers of a file you can read: `validate`, `features`, `diagram`, `migrate check --no-live`, `migrate upgrade`, `secret check`, `ha convert`, `ha plan`, `addr list`, `fw forward list`, `fw snat list`, `dns override list`. `status` runs without root and says that its view is partial. With `--host` the local user needs no root.
+
 Shell completion: `source <(dmzctl completion bash)`; the packages install it. It is generated from the live command tree, so it lists every command in the tables below (the `completion` subcommand included); `dmzd`, `dmz-client`, `dmzd-webbs` and the other programs have the same `completion bash` subcommand (`dmz-setup --completion bash`).
 
 ### Configure and apply
@@ -82,7 +84,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 | `restore [POINT\|--last-good]` | validate a point, show what changes, apply it under the rollback window (refused on a Terraform-managed box) |
 | `emergency listen-on\|off\|status` | (experimental) a temporary API listener for one source network, with a one-time token, expiring by itself |
 | `journal on\|off\|status\|show` | the operations journal: every dmzd command and what it ran, one JSON line each in `/var/log/dmz/journal/` (off by default; for field debugging, R-LOG-12) |
-| `help [bootstrap\|dr\|emergency]` / `motd` | built-in topics; the short console login message |
+| `help [advanced\|bootstrap\|dr\|emergency]`, `help --all` / `motd` | the short help, the other commands, every command, built-in topics; the short console login message |
 | `completion bash` | the bash completion script of this tree: `source <(dmzctl completion bash)` |
 
 ## 2. The daemon and what listens

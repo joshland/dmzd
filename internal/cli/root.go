@@ -30,9 +30,10 @@ func Root(prog string) *Spec {
 		}
 	}
 	return AddCompletion(&Spec{
-		Name: prog,
-		Help: "operate and inspect the gateway",
-		Desc: "dmzctl: operate and inspect the dmz firewall/router.",
+		Name:  prog,
+		Short: ShortHelp(prog),
+		Help:  "operate and inspect the gateway",
+		Desc:  "dmzctl: operate and inspect the dmz firewall/router.",
 		Flags: []*Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: String, Metavar: "FILE", Help: "the gateway.yml to use (default $DMZ_CONFIG or /etc/dmz/gateway.yml)"},
 			{Names: []string{"--host"}, Dest: "remote_host", Kind: String, Metavar: "[USER@]HOST[:PORT]", Help: "run against the dmzd on that host over SSH (also $DMZCTL_HOST; docs/admin/REMOTE.md)"},
 			{Names: []string{"--identity"}, Dest: "remote_identity", Kind: String, Metavar: "FILE", Help: "the SSH key file for --host (default: ssh's own choice; also $DMZCTL_IDENTITY)"}},

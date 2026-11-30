@@ -24,7 +24,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `shaping` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "shaping", Help: "WAN traffic shaping (CAKE): status",
+		Name: "shaping", Root: cli.RootYes, Help: "WAN traffic shaping (CAKE): status",
 		Desc: "dmzctl shaping status | sample: the CAKE shaper of wan.shaping (schema 2).\n\n" +
 			"  dmzctl shaping status    the configured rates, the qdiscs and the IFB device on the node, the HA role, the highest rate the WAN counters showed\n" +
 			"  dmzctl shaping sample    take one reading of the WAN counters for that peak (the timer does it every minute while the node shapes)\n",

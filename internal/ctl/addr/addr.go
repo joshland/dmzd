@@ -26,14 +26,14 @@ func init() { cli.Register(Spec()) }
 func Spec() *cli.Spec {
 	zone := &cli.Arg{Name: "zone", N: cli.One, Choices: []string{"wan", "lan"}}
 	return &cli.Spec{
-		Name: "addr", Help: "list/add/remove secondary and shared addresses",
+		Name: "addr", Root: cli.RootYes, Help: "list/add/remove secondary and shared addresses",
 		Desc: "dmzctl addr: secondary and shared (VIP) addresses.\n\n" +
 			"  dmzctl addr add wan 203.0.113.4/29                 extra address on the WAN link\n" +
 			"  dmzctl addr add lan 10.10.1.1/24                   extra LAN network (alias or routed)\n" +
 			"  HA:  dmzctl addr add lan 10.10.1.1/24 --vip 10.10.1.254/24   node address + shared gateway\n" +
 			"       dmzctl addr add wan --vip 203.0.113.6/29                shared-only address (e.g. egress IP)\n",
 		Subs: []*cli.Spec{
-			{Name: "list", Help: "all addresses by zone", Run: runList},
+			{Name: "list", Help: "all addresses by zone", Root: cli.RootConfig, Run: runList},
 			{Name: "add", Help: "add a secondary and/or shared address",
 				Flags: append([]*cli.Flag{{Names: []string{"--vip"}, Dest: "vip", Kind: cli.String, Metavar: "CIDR", Help: "HA: the shared address that fails over"}}, cli.EditFlags()...),
 				Args:  []*cli.Arg{zone, {Name: "cidr", N: cli.Optional, Help: "this node's address (omit for a shared-only address with --vip)"}},

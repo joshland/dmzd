@@ -55,4 +55,6 @@ What it means: option A in the shape of CLI-REVIEW.md, with its 13 open points s
 
 ## Actions
 
-- [ ] The ten-task table (today's column from the field baseline); B's three fixes with tests; the verb map and alias table in cli.md; the build; the harness, skill and docs moved; the before/after run on tests/vm.
+- [x] B's three fixes with tests (2026-11-30), no command renamed: typo suggestions (R-CLI-88), the root rule with every command's need declared in its `cli.Spec` (R-CLI-89), the short help with `help advanced` and `help --all` (R-CLI-90); MAP.md and the skill say so.
+- [ ] The ten-task table (today's column from the field baseline).
+- [ ] The verb map and alias table in cli.md; the build (steps 2 to 6 of CLI-REVIEW.md open point 12); the harness, skill and docs moved; the before/after run on tests/vm.

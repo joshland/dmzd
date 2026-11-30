@@ -35,7 +35,7 @@ var Sleep = time.Sleep
 // Spec is the `ha` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "ha", Help: "A/B pair: status, failover, maintenance",
+		Name: "ha", Root: cli.RootYes, Help: "A/B pair: status, failover, maintenance",
 		Subs: []*cli.Spec{
 			{Name: "status", Help: "role, VRRP state, shared addresses, peer, conntrackd", Run: runStatus},
 			{Name: "history", Help: "the role changes of this node since boot, with the inferred cause (--json: the raw lines)",

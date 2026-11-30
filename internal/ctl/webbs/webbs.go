@@ -45,7 +45,7 @@ var (
 // Spec is the `webbs` group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "webbs", Help: "webbs mode: the browser bootstrap on this box (on, off, status)",
+		Name: "webbs", Root: cli.RootYes, Help: "webbs mode: the browser bootstrap on this box (on, off, status)",
 		Desc: "webbs mode runs dmzd-webbs as a transient unit (" + Unit + ") for a limited time under a non-root user. While it runs, the console login message shows the webbs code and, while pairing is on, the pairing code (dmzctl motd), and every console gets a message when pairing mode starts and ends. The file /run/dmz/webbs-mode holds the two one-time codes and is readable by all on purpose (R-WEB-59).",
 		Subs: []*cli.Spec{
 			{

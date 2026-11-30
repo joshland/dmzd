@@ -47,7 +47,7 @@ var (
 // Spec is the `takeover` command.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "takeover", Help: "the first command on a new box: name the NICs, number the management address, take over, start provisioning",
+		Name: "takeover", Root: cli.RootYes, Help: "the first command on a new box: name the NICs, number the management address, take over, start provisioning",
 		Desc: "dmzctl takeover: from a base-installed Arch box to dmzd managing it, in one command (R-CLI-70 to R-CLI-72).\n\n" +
 			"It writes a minimal gateway.yml (the WAN as it is now, one management address on the LAN NIC, ssh and the API open from that LAN, no DHCP or DNS),\n" +
 			"takes the interfaces over under the dead-man timer, verifies the box and confirms by itself, starts dmzd and then provisioning.\n" +

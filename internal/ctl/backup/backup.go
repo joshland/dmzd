@@ -29,7 +29,7 @@ func init() {
 // BackupSpec is the `backup` group.
 func BackupSpec() *cli.Spec {
 	return &cli.Spec{
-		Name: "backup", Help: "restore points: create, list, show, prune (R-CLI-55)",
+		Name: "backup", Root: cli.RootYes, Help: "restore points: create, list, show, prune (R-CLI-55)",
 		Desc: "dmzctl backup create [--reason TEXT] | list | show POINT | prune: the restore points under /var/lib/dmz/restore (mode 0700).\n\n" +
 			"dmzd takes one by itself before an install, an apply, a takeover and an upgrade, and at every confirm (the newest confirm point is the last good).\n" +
 			"A point holds gateway.yml, the dmz state and the network files the takeover replaces. Secret files are never copied: the manifest lists their names.\n" +
@@ -49,7 +49,7 @@ func BackupSpec() *cli.Spec {
 // RestoreSpec is the `restore` command.
 func RestoreSpec() *cli.Spec {
 	return &cli.Spec{
-		Name: "restore", Help: "restore a point: validate, show what changes, apply under the rollback window (R-CLI-56)",
+		Name: "restore", Root: cli.RootYes, Help: "restore a point: validate, show what changes, apply under the rollback window (R-CLI-56)",
 		Desc: "dmzctl restore POINT | --last-good [--yes]: put the gateway.yml of a restore point back and apply it.\n\n" +
 			"It validates the point, shows what changes (the diff of gateway.yml and the secrets that are missing now), asks y/N unless --yes, takes a point named\n" +
 			"pre-restore of the current state, applies the point through the normal apply (the rollback window of R-APPLY-52 applies; confirm with `dmzctl confirm`)\n" +

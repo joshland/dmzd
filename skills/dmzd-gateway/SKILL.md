@@ -44,7 +44,8 @@ When something on a live box does not work, read before you suggest: `dmz_test` 
 output). Match the symptom to its row there, say what it means and what the user runs to fix it. Known patterns: after a package upgrade
 nothing rendered changes until an apply; the HE tunnel's `good 127.0.0.1` (the broker could not ping the WAN) and `update last never`; a WAN
 whose DHCP lease expired; an HA peer whose heartbeat or overlay address went quiet. Never read a secret file to check it, and leave every
-apply, restart and secret to the user.
+apply, restart and secret to the user. On the box most commands need root: give them with `sudo`; a command that needs it and is run
+without says so in one line (`... needs root: run sudo dmzctl ...`), and `status` without root is a partial view.
 
 ## Trends, error rates and tuning
 

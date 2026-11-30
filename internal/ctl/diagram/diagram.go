@@ -17,7 +17,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `diagram` command.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "diagram", Help: "architecture diagram of the config (Archify JSON)",
+		Name: "diagram", Root: cli.RootConfig, Help: "architecture diagram of the config (Archify JSON)",
 		Desc: "dmzctl diagram [FILE] [--format archify] [--out F]: the architecture of the validated config as Archify JSON\n" +
 			"(render it with the Archify tool, https://github.com/tt-a1i/archify). The output never holds a secret: no *_file path,\n" +
 			"no password, no key. FILE defaults to the configured gateway.yml.\n",

@@ -23,7 +23,7 @@ import (
 
 func planSpec() *cli.Spec {
 	return &cli.Spec{
-		Name: "plan", Help: "write the plan of making this box a pair: addresses of both nodes, VIPs, what changes, what to do elsewhere (changes nothing)",
+		Name: "plan", Root: cli.RootConfig, Help: "write the plan of making this box a pair: addresses of both nodes, VIPs, what changes, what to do elsewhere (changes nothing)",
 		Desc: "dmzctl ha plan [LOGIN@HOST]: the planning document of `dmzctl ha add`, from this box's gateway.yml alone, or with the second box's facts " +
 			"read over ssh (read only: no sudo, no install). Written to --out, else " + StateDir + "/plan-<time>.md (as root), and printed.",
 		Args: []*cli.Arg{{Name: "target", N: cli.Optional}},

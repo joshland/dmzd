@@ -38,6 +38,7 @@ func main() {
 	}()
 	c := cli.NewCtx("dmzctl")
 	c.Ctx = ctx
+	c.Euid = os.Geteuid // the root rule (R-CLI-89)
 	code := cli.Execute(c, cli.Root("dmzctl"), os.Args[1:])
 	select {
 	case <-interrupted:
