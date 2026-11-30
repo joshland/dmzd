@@ -76,3 +76,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-76](report-76.md) | `ha add` does not handle `routing.bgp`: no reminder for its peers; router id and neighbor source stay on the address that becomes the VIP | fixed in 2.0.33 |
 | [report-77](report-77.md) | `ha add` carries only the HA secret, the sync key and the tunnel keys; the second box has no ddns, HE or OSPF secrets | fixed in 2.0.34 (field proof pending) |
 | [report-78](report-78.md) | An `admin` block without `enabled: true` validates and is ignored without a word | fixed in 2.0.35 |
+| [report-79](report-79.md) | The `ha` path of the admin overlay is given the peer's `lan` public key | open |
