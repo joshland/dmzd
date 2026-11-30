@@ -175,6 +175,9 @@ func build(s *Service) (http.Handler, []string) {
 			if d := sysctl.ActiveDangerous(m.Sysctl, m.SysctlAlerts); len(d) > 0 {
 				st["sysctl_dangerous"] = d
 			}
+			if hs := s.HAStatus(m); hs != nil { // R-API-17: the node's VRRP state and its sync switch and results
+				st["ha"] = hs
+			}
 		}
 		if s.Emergency != nil { // R-API-13: shown while open (never the token)
 			if es := s.Emergency.Status(); es.Open {

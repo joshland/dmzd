@@ -31,7 +31,10 @@ type fakeDmzd struct {
 	mu      sync.Mutex
 	leak    bool
 	hits    []string
-	scrapes int // /metrics calls: the counters grow with each
+	scrapes int    // /metrics calls: the counters grow with each
+	status  string // the body of GET /v1/status ("" the default)
+	syncSt  string // the body of GET /v1/sync/status ("" a 404)
+	syncErr string // GET /v1/sync/status answers 500 with this error
 }
 
 func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +43,7 @@ func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.hits = append(f.hits, r.Method+" "+r.URL.Path)
 	leak := f.leak
+	status, syncSt, syncErr := f.status, f.syncSt, f.syncErr
 	f.mu.Unlock()
 	fail := func(code int, msg string) {
 		if leak {
@@ -62,7 +66,20 @@ func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/v1/status":
+		if status != "" {
+			_, _ = io.WriteString(w, status)
+			return
+		}
 		_, _ = io.WriteString(w, `{"version":"9.9.9","pending":null}`)
+	case "/v1/sync/status":
+		switch {
+		case syncErr != "":
+			fail(http.StatusInternalServerError, syncErr)
+		case syncSt != "":
+			_, _ = io.WriteString(w, syncSt)
+		default:
+			fail(http.StatusNotFound, "no such endpoint")
+		}
 	case "/v1/test":
 		if r.URL.Query().Get("check") == "nope" {
 			fail(http.StatusBadRequest, `unknown check "nope"`)

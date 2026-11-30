@@ -58,6 +58,10 @@ When the user sees something like an error rate, a slowdown or a resource that r
    spiky, and what moved at the same time (compare traffic, CPU softirq, conntrack fill, a service's restarts). `dmz_prom_query` for one moment.
 4. `dmz_alerts` for what dmzd itself raised; `dmz_grafana_links` to hand the user the dashboard for that window (system first).
 
+On an HA pair, `dmz_sync_status` says whether the two nodes' shared configuration differs (drift), which node is MASTER and whether sync is
+switched off on purpose. The fix of a drift is always on the primary: correct it there, and the user runs `sudo dmzctl ha sync push` on it.
+Never suggest editing the standby (BACKUP) node (Q-HA-38).
+
 Read the numbers before naming a cause, and say which counter supports it. `references/metrics.md` maps the common counters to their meaning and fix.
 
 ## Habits

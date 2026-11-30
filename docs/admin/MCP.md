@@ -51,6 +51,14 @@ key and no token: see [REMOTE.md](REMOTE.md). With `host`, `allow_apply: true` a
 
 No token, key or password can be given as a flag, an environment variable or a tool argument.
 
+## The HA sync state
+
+`dmz_sync_status` (R-AI-10, read only, the plan token) answers on an HA node: this node's `ha.role` and VRRP state (MASTER or BACKUP),
+the sync switch (on, or off with who, when and why), the last push and key sync (ok or failed, the cause and what to do), whether the
+peer's API answers, and the drift: `in_sync`, the shared sections that differ, the zone keys that differ, both builds and a pair protocol
+skew, with a short reading. A drift is fixed on the primary: correct it there and run `sudo dmzctl ha sync push` on it yourself (R-CLI-87).
+dmz-mcp has no push tool and never suggests editing the standby.
+
 ## Metrics, Prometheus and Grafana (troubleshooting and tuning)
 
 Seven read-only tools (R-AI-9): `dmz_metrics` (the box's metrics now, filtered), `dmz_rates` (per-second rates from two readings, errors by

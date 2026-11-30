@@ -133,7 +133,7 @@
         "summary": "version and the apply that waits for its confirm",
         "responses": {
           "200": {
-            "description": "{version, pending, sysctl_dangerous?: [{key, value, severity}] (Q-CFG-4)}"
+            "description": "{version, pending, sysctl_dangerous?: [{key, value, severity}] (Q-CFG-4), emergency?, apply_blocked?, ha?: {role, state, sync: {off, reason, by, since}, last: {push?, keys?: {kind, at, ok, cause, error, detail}}} (R-API-17, HA nodes only)}"
           }
         },
         "x-scope": "read"
@@ -178,7 +178,7 @@
         "x-scope": "read",
         "responses": {
           "200": {
-            "description": "ok"
+            "description": "{local, peer, in_sync, zone_diff?, sections: {<name>: {local, peer, equal}}, pair_protocol, peer_pair_protocol, dmzd_version, peer_dmzd_version, skew?} (R-API-17); an unreachable or unconfigured peer is an error"
           }
         }
       }

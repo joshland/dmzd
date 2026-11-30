@@ -24,6 +24,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
@@ -280,6 +281,43 @@ type SyncStatus struct {
 	InSync bool   `json:"in_sync"`
 	// ZoneDiff is the per-zone difference of the shared zone keys (Q-HA-11); a zone on one side only is reported, not created.
 	ZoneDiff []ZoneDiff `json:"zone_diff,omitempty"`
+	// R-API-17 (optional fields, no pair protocol change): the digest of each shared section on both nodes, and both nodes' builds; Skew is the refusal
+	// of R-HA-31 when the pair is outside the N/N-1 window ("" inside it).
+	Sections         map[string]SectionDigest `json:"sections,omitempty"`
+	PairProtocol     int                      `json:"pair_protocol"`
+	PeerPairProtocol int                      `json:"peer_pair_protocol"`
+	DmzdVersion      string                   `json:"dmzd_version,omitempty"`
+	PeerDmzdVersion  string                   `json:"peer_dmzd_version,omitempty"`
+	Skew             string                   `json:"skew,omitempty"`
+}
+
+// SectionDigest is one shared section's digest on this node and on the peer ("" where the section is absent).
+type SectionDigest struct {
+	Local string `json:"local"`
+	Peer  string `json:"peer"`
+	Equal bool   `json:"equal"`
+}
+
+// HAStatusInfo is the `ha` part of GET /v1/status on an HA node (R-API-17): what this node alone knows about its role and its sync.
+type HAStatusInfo struct {
+	Role  string      `json:"role"`  // ha.role: primary or secondary
+	State string      `json:"state"` // the VRRP state keepalived wrote (MASTER, BACKUP, FAULT); "" before the first one
+	Sync  SyncHold    `json:"sync"`  // the sync switch (Q-HA-12); off false: on
+	Last  SyncResults `json:"last"`  // the last push and key sync, by kind
+}
+
+// HAStatus is the `ha` part of GET /v1/status; nil on a node without HA. A state file that cannot be read leaves its field empty.
+func (s *Service) HAStatus(m *model.Model) *HAStatusInfo {
+	if m == nil || m.Ha == nil {
+		return nil
+	}
+	out := &HAStatusInfo{Role: m.Ha.Role}
+	if b, err := os.ReadFile(paths.RP(s.Root, paths.HAStateFile)); err == nil {
+		out.State = strings.ToUpper(strings.TrimSpace(string(b)))
+	}
+	out.Sync, _ = ReadSyncHold(s.Root)
+	out.Last, _ = ReadSyncResults(s.Root)
+	return out
 }
 
 // SyncStatus reads both digests.
@@ -296,7 +334,19 @@ func (s *Service) SyncStatus(ctx context.Context) (*SyncStatus, error) {
 	if err := pc.Do(ctx, "GET", "/v1/sync/shared", nil, &theirs); err != nil {
 		return nil, err
 	}
-	return &SyncStatus{Local: loc.Digest, Peer: theirs.Digest, InSync: loc.Digest == theirs.Digest, ZoneDiff: CompareZoneSets(loc.Zones, theirs.Zones)}, nil
+	st := &SyncStatus{Local: loc.Digest, Peer: theirs.Digest, InSync: loc.Digest == theirs.Digest, ZoneDiff: CompareZoneSets(loc.Zones, theirs.Zones),
+		Sections: map[string]SectionDigest{}, PairProtocol: loc.PairProtocol, PeerPairProtocol: theirs.PairProtocol, DmzdVersion: loc.DmzdVersion, PeerDmzdVersion: theirs.DmzdVersion}
+	ld, pd := SectionDigests(loc.Sections), SectionDigests(theirs.Sections)
+	for _, n := range SharedSections {
+		if ld[n] == "" && pd[n] == "" {
+			continue
+		}
+		st.Sections[n] = SectionDigest{Local: ld[n], Peer: pd[n], Equal: ld[n] == pd[n]}
+	}
+	if err := pairing.CheckWindow(loc.PairProtocol, theirs.PairProtocol); err != nil {
+		st.Skew = err.Error()
+	}
+	return st, nil
 }
 
 // PushResult is what Push reports.
