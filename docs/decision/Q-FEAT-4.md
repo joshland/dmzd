@@ -77,6 +77,12 @@ Owner (2026-10-27), verbatim: "take your recommendations."
 
 As recommended: the admin WireGuard overlay is the pair's control plane, in the Core tier with the API. IPv6 ULA inside; one overlay per path or endpoint switching; the HA signals (VRRP, conntrackd, heartbeat, lease) stay native. The API listens on the overlay and the LAN or management address, and either node proxies requests for its peer (no redirects); the overlay port is in the hold ruleset and cannot be filtered; console and LAN ssh stay as break-glass. Admin roadwarriors are a tunnel role of the existing VPN module, terminating on each node. The pair is bootstrapped with the existing enrolment format; overlay keys are never rolled back. Tailscale is an optional module (Next or Later; `--netfilter-mode=off`, `--accept-dns=false`). Point f is one way to implement Q-HA-4.
 
+**Follow-up (owner, 2026-11-29), verbatim:** "q-feat-4: archive the idea for now, we may revisit it, but the manual handshake is defeated by ha add.  User experience is more critical."
+
+The pair's overlay is set up from the HA pairing (`ha add` for a new pair, `dmzctl ha peer setup` for an existing one; R-OVL-5 rewritten, Q-HA-38). The
+manual handshake (`dmzctl admin`: one node requests, the other approves, in the enrolment format) and the admin roadwarriors as a tunnel role of the VPN
+module are archived: neither built nor planned, may be revisited.
+
 ## Actions
 
 - [ ] the former platform spec: the overlay in the HA and API sections
