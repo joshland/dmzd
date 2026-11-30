@@ -14,11 +14,27 @@ type DDNS struct {
 	TTL        int    `json:"ttl"`
 }
 
+// DDNSOn says whether dmzd keeps the names: at least one, and the switch not off (Q-DNS-13).
+func (m *Model) DDNSOn() bool { return len(m.DDNS) > 0 && !m.DDNSOff }
+
 // DDNSDefaultTTL is the record TTL when `ttl` is absent.
 const DDNSDefaultTTL = 300
 
+// ddnsItems is the names of `ddns` and whether the switch is off (Q-DNS-13): the list form, or the map form {enabled, names}; enabled defaults to true.
+func ddnsItems(cfg dict) ([]any, bool) {
+	switch v := get(cfg, "ddns").(type) {
+	case []any:
+		return v, false
+	case dict:
+		items, _ := get(v, "names").([]any)
+		on, set := get(v, "enabled").(bool)
+		return items, set && !on
+	}
+	return nil, false
+}
+
 func resolveDDNS(cfg dict) []DDNS {
-	items, _ := get(cfg, "ddns").([]any)
+	items, _ := ddnsItems(cfg)
 	var out []DDNS
 	for _, it := range items {
 		d, ok := it.(dict)

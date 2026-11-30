@@ -292,3 +292,78 @@ func TestEdit_RDNS29_AddAndRemove(t *testing.T) {
 		t.Errorf("the empty list stayed:\n%s", read())
 	}
 }
+
+// TestSwitch_QDNS13_OffOnAndTheMapForm: `ddns disable` writes {enabled: false, names}, after which an update sends nothing and says why; `enable` turns
+// it back on; the same switch again is "no change"; add and remove keep the switch.
+func TestSwitch_QDNS13_OffOnAndTheMapForm(t *testing.T) {
+	e := newEnv(t, 0o600)
+	cfgPath := filepath.Join(e.root, "gateway.yml")
+	read := func() *model.Model {
+		b, _ := os.ReadFile(cfgPath)
+		d, err := config.Parse(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := model.Resolve(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if rc := e.ctl("disable", "--no-apply"); rc != 0 {
+		t.Fatalf("disable: rc %d: %s %s", rc, e.out, e.err)
+	}
+	if m := read(); !m.DDNSOff || len(m.DDNS) != 2 || m.DDNSOn() {
+		t.Fatalf("after disable: off=%v, %d names", m.DDNSOff, len(m.DDNS))
+	}
+	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), "enabled: false") || !strings.Contains(string(b), "names:") {
+		t.Errorf("not the map form:\n%s", b)
+	}
+	if rc := e.ctl("update"); rc != 0 || len(e.reqs) != 0 || !strings.Contains(e.out.String(), "dynamic DNS is off in gateway.yml (ddns.enabled: false)") {
+		t.Errorf("update while off: rc %d, %d requests, %s", rc, len(e.reqs), e.out)
+	}
+	if rc := e.ctl("disable", "--no-apply"); rc != 0 || !strings.Contains(e.out.String(), "no change") {
+		t.Errorf("disable twice: rc %d: %s %s", rc, e.out, e.err)
+	}
+	if rc := e.ctl("add", "x.example.com", "--provider", "route53", "--no-apply"); rc != 0 || !read().DDNSOff || len(read().DDNS) != 3 {
+		t.Errorf("add while off: rc %d: %s %s", rc, e.out, e.err)
+	}
+	if rc := e.ctl("enable", "--no-apply"); rc != 0 || read().DDNSOff || !read().DDNSOn() {
+		t.Errorf("enable: rc %d: %s %s", rc, e.out, e.err)
+	}
+	if rc := e.ctl("update"); rc != 0 || len(e.reqs) == 0 {
+		t.Errorf("update after enable: rc %d, %d requests: %s", rc, len(e.reqs), e.err)
+	}
+}
+
+// TestSwitch_QDNS13_NothingToSwitch: enable or disable without names is refused and the file is left as it is.
+func TestSwitch_QDNS13_NothingToSwitch(t *testing.T) {
+	e := newEnv(t, 0o600)
+	cfgPath := filepath.Join(e.root, "gateway.yml")
+	bare := strings.Split(doc, "ddns:")[0]
+	os.WriteFile(cfgPath, []byte(bare), 0o644)
+	for _, sw := range []string{"enable", "disable"} {
+		if rc := e.ctl(sw, "--no-apply"); rc == 0 || !strings.Contains(e.err.String(), "no ddns names") {
+			t.Errorf("%s: rc %d: %s", sw, rc, e.err)
+		}
+		if b, _ := os.ReadFile(cfgPath); string(b) != bare {
+			t.Errorf("%s changed the file:\n%s", sw, b)
+		}
+	}
+}
+
+// TestUpdate_QDNS13_ChangedSettingsAreSentAgain: --if-changed sends a name again when its settings (here the zone) changed, though the address did not.
+func TestUpdate_QDNS13_ChangedSettingsAreSentAgain(t *testing.T) {
+	e := newEnv(t, 0o600)
+	if rc := e.ctl("update", "--if-changed"); rc != 0 {
+		t.Fatalf("rc %d: %s", rc, e.err)
+	}
+	cfgPath := filepath.Join(e.root, "gateway.yml")
+	b, _ := os.ReadFile(cfgPath)
+	os.WriteFile(cfgPath, []byte(strings.Replace(string(b), "zone: ZFIXED", "zone: ZOTHER", 1)), 0o644)
+	e.reqs = nil
+	if rc := e.ctl("update", "--if-changed"); rc != 0 || len(e.reqs) != 1 || !strings.Contains(e.reqs[0], "ZOTHER/rrset") ||
+		!strings.Contains(e.out.String(), "home.example.com: unchanged") {
+		t.Errorf("rc %d, requests:\n%s\nout: %s", rc, strings.Join(e.reqs, "\n"), e.out)
+	}
+}

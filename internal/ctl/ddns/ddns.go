@@ -16,11 +16,11 @@ import (
 	"syscall"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	dd "git.ashbyte.com/Firewallers/dmzd/internal/ddns"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
-	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 func init() { cli.Register(Spec()) }
@@ -34,13 +34,14 @@ func Spec() *cli.Spec {
 			"  dmzctl ddns update                 set every name to the WAN address now\n" +
 			"  dmzctl ddns update --if-changed    only names whose last good update had another address (the timer's mode, every 5 minutes)\n" +
 			"  dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]   add a name (edits gateway.yml)\n" +
-			"  dmzctl ddns remove NAME            take a name out (its DNS record is left as it is)\n\n" +
+			"  dmzctl ddns remove NAME            take a name out (its DNS record is left as it is)\n" +
+			"  dmzctl ddns disable | enable       turn dynamic DNS off (names kept, nothing sent) or on again\n\n" +
 			"The credentials: dmzctl secret set /etc/dmz/ddns/route53.secret, then paste ACCESS_KEY_ID:SECRET_ACCESS_KEY;\n" +
 			"for Cloudflare: dmzctl secret set /etc/dmz/ddns/cloudflare.secret, then paste the API token.\n" +
 			"On an HA pair only the active node (MASTER) updates.\n",
 		Subs: []*cli.Spec{
 			{Name: "status", Help: "each name, the address DNS gives, the last update", Run: runStatus},
-			addSpec(), removeSpec(),
+			addSpec(), removeSpec(), switchSpec("enable", true), switchSpec("disable", false),
 			{Name: "update", Help: "set the names to the WAN address",
 				Flags: []*cli.Flag{
 					{Names: []string{"--if-changed"}, Dest: "if-changed", Kind: cli.Bool, Help: "only names whose address changed since their last good update"},
@@ -65,22 +66,13 @@ var Lookup = func(name string) ([]string, error) {
 }
 
 // Entry is the last update of one name in the state file.
-type Entry struct {
-	IP     string `json:"ip"`
-	When   int64  `json:"when"`
-	OK     bool   `json:"ok"`
-	Result string `json:"result"`
-	Zone   string `json:"zone,omitempty"`
-}
+type Entry = dd.Entry
 
-func statePath(c *cli.Ctx) string { return c.RP(paths.StateDir + "/ddns.json") }
+func statePath(c *cli.Ctx) string { return c.RP(dd.StateFile) }
 
 func readState(c *cli.Ctx) map[string]Entry {
-	out := map[string]Entry{}
-	if b, err := os.ReadFile(statePath(c)); err == nil {
-		_ = json.Unmarshal(b, &out)
-	}
-	return out
+	b, _ := os.ReadFile(statePath(c))
+	return dd.ParseState(b)
 }
 
 func writeState(c *cli.Ctx, st map[string]Entry) error {
@@ -128,6 +120,10 @@ func Update(c *cli.Ctx, m *model.Model, ifChanged bool, only string) int {
 		c.Println("no ddns names in gateway.yml: nothing to do")
 		return 0
 	}
+	if m.DDNSOff {
+		c.Println("dynamic DNS is off in gateway.yml (ddns.enabled: false): nothing sent; dmzctl ddns enable turns it on")
+		return 0
+	}
 	if m.Ha != nil { // a standby would point the names at itself, or at nothing (Q-DNS-11: the active node updates)
 		if st := ctlnet.ReadHAState(c); st != "MASTER" {
 			if st == "" {
@@ -150,12 +146,12 @@ func Update(c *cli.Ctx, m *model.Model, ifChanged bool, only string) int {
 		}
 		found = true
 		last, had := st[e.Name]
-		if ifChanged && had && last.OK && last.IP == ip {
+		if ifChanged && had && last.OK && last.IP == ip && (last.Conf == "" || last.Conf == conf(e)) {
 			c.Printf("%s: unchanged (%s)\n", e.Name, ip)
 			continue
 		}
 		res, zone, err := update(c, e, ip, last)
-		ent := Entry{IP: ip, When: c.Now().Unix(), OK: err == nil, Zone: zone}
+		ent := Entry{IP: ip, When: c.Now().Unix(), OK: err == nil, Zone: zone, Conf: conf(e)}
 		if err != nil {
 			ent.Result = trunc(cli.Safe(err.Error()), 200)
 			fmt.Fprintf(c.Stderr, "%s: not updated to %s: %s\n", e.Name, ip, ent.Result)
@@ -175,6 +171,11 @@ func Update(c *cli.Ctx, m *model.Model, ifChanged bool, only string) int {
 		return 1
 	}
 	return rc
+}
+
+// conf is the settings an update is sent with (Q-DNS-13): a name whose zone, TTL, provider or secret file changed is sent again by --if-changed.
+func conf(e model.DDNS) string {
+	return fmt.Sprintf("%s %s %d %s", e.Provider, e.Zone, e.TTL, e.SecretFile)
 }
 
 // update is one entry with its provider; the zone is returned so that a looked-up zone is kept in the state.
@@ -253,6 +254,15 @@ func runStatus(c *cli.Ctx, a *cli.Args) int {
 	if len(m.DDNS) == 0 {
 		c.Println("no ddns names in gateway.yml")
 		return 0
+	}
+	if m.DDNSOff {
+		c.Println("dynamic DNS: off (ddns.enabled: false): these names are kept in gateway.yml but not updated; dmzctl ddns enable turns it on")
+	} else {
+		timer := "unknown"
+		if r := c.ExecRaw(5*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "dmz-ddns-update.timer"}}); strings.TrimSpace(r.Stdout) != "" {
+			timer = strings.TrimSpace(r.Stdout)
+		}
+		c.Printf("dynamic DNS: on (dmz-ddns-update.timer %s; every 5 minutes, at once after an apply and when the WAN address changes)\n", timer)
 	}
 	ip := ctlnet.PublicIPv4(c, m)
 	if ip == "" {

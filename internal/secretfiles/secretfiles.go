@@ -39,6 +39,7 @@ var Table = []Entry{
 	{Pattern: "admin.peer.api_token_file", Purpose: "API token (scope peer) of the peer, for config sync", Default: "/etc/dmz/peer/api.token", Kind: "token"},
 	{Pattern: "routing.ospf.areas[].interfaces[].auth.key_file", Purpose: "OSPF authentication key of an interface", Default: "/etc/dmz/ospf/ospf.key", Kind: "password"},
 	{Pattern: "ddns[].secret_file", Purpose: "credentials of a dynamic DNS provider (Route53: ACCESS_KEY_ID:SECRET_ACCESS_KEY on one line; Cloudflare: the API token)", Default: "/etc/dmz/ddns/route53.secret", Kind: "password"},
+	{Pattern: KeyDDNSMap, Purpose: "credentials of a dynamic DNS provider, in the map form of ddns (Q-DNS-13)", Default: "/etc/dmz/ddns/route53.secret", Kind: "password"},
 }
 
 // The per-kind directories of the secret files (R-SEC-41, Q-SEC-3): every `*_file` key names a file directly inside its
@@ -62,10 +63,11 @@ const (
 	KeyPeer     = "admin.peer.api_token_file"
 	KeyOSPFAuth = "routing.ospf.areas[].interfaces[].auth.key_file"
 	KeyDDNS     = "ddns[].secret_file"
+	KeyDDNSMap  = "ddns.names[].secret_file" // the map form of ddns (Q-DNS-13)
 )
 
 // confined is, per Table pattern, the directory its value must lie in.
-var confined = map[string]string{KeyHAAuth: DirHA, KeyHASync: DirHA, KeyHE: DirHE, KeyPeer: DirPeer, KeyOSPFAuth: DirOSPF, KeyDDNS: DirDDNS}
+var confined = map[string]string{KeyHAAuth: DirHA, KeyHASync: DirHA, KeyHE: DirHE, KeyPeer: DirPeer, KeyOSPFAuth: DirOSPF, KeyDDNS: DirDDNS, KeyDDNSMap: DirDDNS}
 
 // fixedNames are the known secrets with a fixed file name (the Table defaults): a key may not name the file that is
 // the default of another key, even inside its own directory (R-SEC-41).

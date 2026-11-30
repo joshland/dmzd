@@ -284,7 +284,7 @@ count check cover it, rig runs 148 and 150).
 Decision: [Q-DNS-11](../decision/Q-DNS-11.md) (one entry form for every provider; Route53 first, then Cloudflare, owner 2026-11-26); the providers and
 their schedule: [ddns-providers.md](../dev/design/ddns-providers.md).
 
-**R-DNS-25** (built; TestCheckDDNS_RDNS25, TestDDNS_RDNS25_UpdateJob) `ddns` (schema 2 only: `ddns: needs schema_version: 2 (Q-DNS-11)`) is a list; each
+**R-DNS-25** (built; TestCheckDDNS_RDNS25, TestDDNS_RDNS25_UpdateJob, TestCheckDDNS_QDNS13_TheSwitch, TestDDNS_QDNS13_SwitchAndNamesFile; Q-DNS-13) `ddns` (schema 2 only: `ddns: needs schema_version: 2 (Q-DNS-11)`) is a list, or the map `{enabled, names}` (Q-DNS-13: `enabled` true or false, default true; `names` the list; no other key; error paths then read `ddns.names[<i>]`; a map with neither key is read as one entry written without its dash and refused as `must be a list`). The list form means enabled. With `enabled: false` the names stay in the document and nothing below is installed, as without names; each
 entry keeps one DNS name (an A record) at the WAN's IPv4 address. Keys: `provider` (required; built: `route53`, `cloudflare`; any other is refused as not built, naming
 the design note), `name` (required; a fully qualified host name: letters, digits and hyphens, at least two labels, at most 253 characters, an optional
 trailing dot; a wildcard record only as a whole first label `*` before at least two more, report-67; one entry per name, compared without case and trailing dot), `zone` (optional; for Route53 the hosted zone id, upper-case
@@ -294,8 +294,9 @@ R-DNS-28), `secret_file` (required; a file directly in
 (component `network`) `/etc/systemd/system/dmz-ddns-update.service` (oneshot `ExecStart=/usr/bin/dmzctl ddns update --if-changed`, after
 `network-online.target systemd-networkd.service`, confined as SR-027 with an empty capability bounding set: it only reads the config and the secret and
 writes its state) and `dmz-ddns-update.timer` (`OnBootSec=1min`, `OnUnitActiveSec=5min`, `AccuracySec=10s`), the timer enabled and started on every node,
-an HA pair included (R-DNS-27 makes a node that is not MASTER do nothing). The two paths are always owned without appearing in `plan.json`, so a document
-without `ddns` renders as before and removing `ddns` removes them.
+an HA pair included (R-DNS-27 makes a node that is not MASTER do nothing), and `/etc/dmz/ddns-names.json` (component `network`, notify `update ddns`, R-DNS-30:
+the entries as the update sends them, `provider`, `name`, `zone`, `secret_file`, `ttl`, never a secret). The three paths are always owned without appearing in
+`plan.json`, so a document without `ddns` renders as before and removing `ddns`, or `enabled: false`, removes them.
 
 **R-DNS-26** (built; TestSign_RDNS26_AWSExamples, TestParseAWSCreds_RDNS26, TestRoute53_RDNS26_Upsert, TestRoute53_RDNS26_Errors,
 TestRoute53_RDNS26_FindZone, TestRoute53_Report67_WildcardFindsTheParentZone, TestRoute53_Report75_AccessDeniedSaysSetTheZone) The Route53 client (`internal/ddns`). Credentials: the secret file holds one line `ACCESS_KEY_ID:SECRET_ACCESS_KEY` (what
@@ -309,6 +310,21 @@ for each suffix of the name (a wildcard's `*` label dropped) with at least two l
 Route53 hosted zone of this account holds <name>: set its id as `zone``; an `AccessDenied` answer to the lookup stops it, with `; this key may not look the zone up: set the hosted zone id as `zone` (dmzctl ddns remove <name>, then dmzctl ddns add <name> --provider route53 --zone <id>)` after Route53's message (report-75). An error answer is `Route53 answered HTTP <code> <Code>: <Message>` (the
 messages of an `InvalidChangeBatch` joined), or `Route53 answered HTTP <code>` without a readable document; a network error is `cannot reach Route53:
 <reason>`. The key needs `route53:ChangeResourceRecordSets` on the zone, and `route53:ListHostedZonesByName` when `zone` is absent.
+
+**R-DNS-30** (built; TestUpdateDDNS_RDNS30_RunsAtOnceAndNeverFailsTheApply, TestDDNSConds_RDNS30, TestDDNSFailures_RDNS30,
+TestDDNSKick_RDNS30_StartsTheUpdateOnAnAddressChange, TestDoctor_RDNS30_DDNSLine; Q-DNS-13) **dmzd runs and checks the update itself**, so the admin
+never starts or inspects the unit by hand. With dynamic DNS on:
+1. **After an apply.** An apply that changes `/etc/dmz/ddns-names.json` (a name added, removed or changed, or the switch turned on) runs the handler
+   `update ddns` (R-APPLY-29 row 19): `systemctl start dmz-ddns-update.service`, then it prints each name the state shows as updated during the apply
+   (`ddns: <name>: <ip> (<result>)` or `ddns: <name>: not updated to <ip>: <reason>`). When the unit failed it adds `ddns: the update did not succeed
+   (dmzctl ddns status; ...)`, and when no name was sent it adds `ddns: no name sent (each is unchanged, or this node is not the HA master; ...)`. The handler never fails the apply.
+2. **When the WAN address changes.** On each alert collection the daemon compares the address of R-DNS-27 step 3 with the last one it saw and, when it
+   differs (the first address a sending node sees counts, so a new HA MASTER sends at once), runs `systemctl start --no-block dmz-ddns-update.service`.
+   A node that does not send (dynamic DNS off, no names, an HA node that is not the MASTER) starts nothing and forgets the address.
+3. **AL-DDNS-1** (problem, warning, 15 minutes, subject the name): a name of the document whose last update in `/var/lib/dmz/ddns.json` failed; the
+   reason names the address and the provider's answer. Only a sending node raises it. A stopped timer is AL-SVC-1 (`dmz-ddns-update.timer` is a started
+   service of the plan), so no second alert is defined for it.
+4. **doctor**, check `ddns`: a warning per failing name (AL-DDNS-1, at once), else an ok line (`off`, `not the HA master`, or `<n> name(s); no update failed`).
 
 **R-DNS-28** (built; TestParseToken_RDNS28, TestCloudflare_RDNS28_Upsert, TestCloudflare_RDNS28_Errors, TestCloudflare_RDNS28_FindZone,
 TestUpdate_RDNS28_Cloudflare; owner, 2026-11-26: "Priroty #2 is CloudFlare") The Cloudflare client (`internal/ddns`). The secret file's first non-empty,
@@ -324,24 +340,28 @@ readable document; a network error is `cannot reach Cloudflare: <reason>`. The t
 absent.
 
 **R-DNS-27** (built; TestUpdate_RDNS27_SetsEveryNameOnceThenOnlyOnChange, TestUpdate_RDNS27_FailureIsRetried, TestUpdate_RDNS27_SecretFileMode,
-TestUpdate_RDNS27_OnlyTheHAMaster, TestUpdate_RDNS28_Cloudflare) `dmzctl ddns update [--if-changed] [--name NAME]` and `dmzctl ddns status`.
-1. No entry: `no ddns names in gateway.yml: nothing to do`, exit 0.
+TestUpdate_RDNS27_OnlyTheHAMaster, TestUpdate_RDNS28_Cloudflare, TestSwitch_QDNS13_OffOnAndTheMapForm, TestUpdate_QDNS13_ChangedSettingsAreSentAgain) `dmzctl ddns update [--if-changed] [--name NAME]` and `dmzctl ddns status`.
+1. No entry: `no ddns names in gateway.yml: nothing to do`, exit 0. `enabled: false` (Q-DNS-13): `dynamic DNS is off in gateway.yml (ddns.enabled: false):
+   nothing sent; dmzctl ddns enable turns it on`, exit 0, no request, no state written.
 2. With HA, when `/run/dmz/ha.state` is not `MASTER` (or is missing): `this node is not the HA master (state <STATE|unknown>); the names are updated by
    the master only`, exit 0, no request, no state written.
 3. The address is chosen as for the HE update (R-HE-6 step 2): the WAN VIP with `ha.vip.wan`, else the first global IPv4 address of the WAN device, else
    the static WAN address; none: `the WAN <wan> has no IPv4 address yet` on stderr, exit 1.
 4. For each entry (only `NAME` with `--name`; a name not in the document: exit 1): with `--if-changed`, when the state has this name with the same
-   address and `ok`, print `<name>: unchanged (<ip>)` and send nothing. Else read `secret_file` (no symlink followed; owned by root or the caller; mode
+   address, `ok`, and the same settings (`conf`: provider, zone, TTL, secret file; a state written before `conf` existed counts as the same; Q-DNS-13),
+   print `<name>: unchanged (<ip>)` and send nothing. Else read `secret_file` (no symlink followed; owned by root or the caller; mode
    0600, else `secret_file <path>: mode <mmmm>; it must be 0600 (nobody else may read it)`; not empty), take the zone from the entry, else from the
    state (a zone looked up earlier), else look it up (R-DNS-26, R-DNS-28), and send the update. Print `<name>: <ip> (<result>)`, or on stderr
    `<name>: not updated to <ip>: <reason>` (exit 1 at the end; a failed name is sent again by the next `--if-changed` run).
 5. The state is `/var/lib/dmz/ddns.json`, one object per name: `ip`, `when` (unix seconds), `ok`, `result` (sanitised, at most 200 characters),
-   `zone` (only when looked up). No credential appears in output, state or logs.
-`status` prints the WAN address (and the HA state on a pair), then per name its provider and TTL, the A addresses the box's resolver answers, and the
+   `zone` (only when looked up), `conf` (the settings sent with). No credential appears in output, state or logs.
+`status` prints whether dynamic DNS is on (with `dmz-ddns-update.timer`'s `systemctl is-active` answer) or off, the WAN address (and the HA state on a pair), then per name its provider and TTL, the A addresses the box's resolver answers, and the
 last update (time, ok or FAILED, address, result) or `never`.
 
-**R-DNS-29** (built; TestEdit_RDNS29_AddAndRemove) `dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]` and
-`dmzctl ddns remove NAME` edit the `ddns` list through the shared edit path (R-CLI-6: the result is validated, written and applied; `--dry-run`,
+**R-DNS-29** (built; TestEdit_RDNS29_AddAndRemove, TestSwitch_QDNS13_OffOnAndTheMapForm, TestSwitch_QDNS13_NothingToSwitch; Q-DNS-13) `dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S]`,
+`dmzctl ddns remove NAME`, `dmzctl ddns enable` and `dmzctl ddns disable` edit `ddns` through the shared edit path; they write the map form
+`{enabled, names}` (the switch kept, a list form read as enabled). `enable` and `disable` set `enabled` (the same setting again is "no change"; no names: `no ddns
+names in gateway.yml: add one first ...`, exit 1); `add` while off says `dynamic DNS is off: dmzctl ddns enable`. The edits go (R-CLI-6: the result is validated, written and applied; `--dry-run`,
 `--no-apply`). `add` appends `{provider, name (lower case, no trailing dot), zone?, ttl?, secret_file}` (default secret file
 `/etc/dmz/ddns/<provider>.secret`) and prints the `dmzctl secret set` line for it; a name already listed with exactly the same settings is "no change" (exit 0, so a script
 can run again, report-67), with other settings it is refused (`remove` it first). `remove` takes the

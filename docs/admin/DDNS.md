@@ -1,8 +1,8 @@
 # Dynamic DNS: a name kept at the WAN address (Route53, Cloudflare)
 
 When the WAN address comes from DHCP, dmzd can keep DNS names pointed at it. Built: **Route53** and **Cloudflare**; the rest are scheduled in
-[ddns-providers.md](../dev/design/ddns-providers.md). Requirements: R-DNS-25 to R-DNS-29 ([dns.md](../spec/dns.md)); decision
-[Q-DNS-11](../decision/Q-DNS-11.md).
+[ddns-providers.md](../dev/design/ddns-providers.md). Requirements: R-DNS-25 to R-DNS-30 ([dns.md](../spec/dns.md)); decisions
+[Q-DNS-11](../decision/Q-DNS-11.md), [Q-DNS-13](../decision/Q-DNS-13.md).
 
 ## Route53
 
@@ -45,8 +45,7 @@ ddns:
     secret_file: /etc/dmz/ddns/route53.secret
 ```
 
-    sudo dmzctl apply
-    sudo dmzctl ddns update        # now, instead of within 5 minutes
+    sudo dmzctl apply              # sends the names at once and prints each result
     dmzctl ddns status
 
 `status` shows the WAN address, what DNS answers for each name, and the last update with Route53's answer (`PENDING <change id>` means accepted;
@@ -74,6 +73,30 @@ dmzd changes only the address and TTL of an existing A record, so a record you p
 is created unproxied. Two A records with the same name are refused: delete the extra one. Route53 and Cloudflare entries can sit in the same list.
 
 ## How it runs
+
+You never start or inspect the unit yourself:
+
+- **An apply** that adds, removes or changes a name (or turns dynamic DNS on) sends the names at once and prints each name's result.
+- **A new WAN address** (a new DHCP lease, or an HA failover) is sent within seconds: the daemon notices it and starts the update.
+- **A failure** raises the alert **AL-DDNS-1** after 15 minutes, with the provider's answer as the reason (`dmzctl alerts`, the metrics,
+  Alertmanager); `dmzctl doctor` shows it at once in its `ddns` line. A stopped timer is AL-SVC-1.
+
+On and off:
+
+```yaml
+ddns:
+  enabled: false                   # the names stay here; nothing is sent, the timer is removed
+  names:
+    - provider: route53
+      name: home.example.com
+      zone: Z0123456789ABCDEFGHIJ
+      secret_file: /etc/dmz/ddns/route53.secret
+```
+
+`sudo dmzctl ddns disable` and `sudo dmzctl ddns enable` write that for you. The plain list form above still works and means on;
+`ddns add`, `remove`, `enable` and `disable` write this map form.
+
+The details:
 
 - `dmz-ddns-update.timer` runs `dmzctl ddns update --if-changed` one minute after boot and every 5 minutes: a name is sent only when the WAN address
   changed since its last good update, or when that update failed.

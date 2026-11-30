@@ -11,8 +11,9 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
-// `dmzctl ddns add NAME` and `dmzctl ddns remove NAME` (R-DNS-29): edit the `ddns` list of gateway.yml through the shared edit path (validate, write,
-// apply; --dry-run, --no-apply), as `dhcp reserve` edits the reservations.
+// `dmzctl ddns add NAME`, `dmzctl ddns remove NAME`, `dmzctl ddns enable` and `dmzctl ddns disable` (R-DNS-29, Q-DNS-13): edit `ddns` in gateway.yml
+// through the shared edit path (validate, write, apply; --dry-run, --no-apply), as `dhcp reserve` edits the reservations. They write the map form
+// {enabled, names}; the list form a document may still have is read as enabled.
 
 func addSpec() *cli.Spec {
 	return &cli.Spec{Name: "add", Help: "add a name to the ddns list (edits gateway.yml, then applies)",
@@ -25,6 +26,35 @@ func addSpec() *cli.Spec {
 		}, cli.EditFlags()...), Run: runAdd}
 }
 
+func switchSpec(name string, on bool) *cli.Spec {
+	help := "turn dynamic DNS on: the names are kept at the WAN address again (edits gateway.yml, then applies)"
+	if !on {
+		help = "turn dynamic DNS off: the names stay in gateway.yml, nothing is sent, the timer is removed (edits gateway.yml, then applies)"
+	}
+	return &cli.Spec{Name: name, Help: help, Flags: cli.EditFlags(), Run: func(c *cli.Ctx, a *cli.Args) int { return runSwitch(c, a, on) }}
+}
+
+// runSwitch sets ddns.enabled (Q-DNS-13); the same setting again is "no change".
+func runSwitch(c *cli.Ctx, a *cli.Args, on bool) int {
+	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
+		l, was, err := ddnsDoc(cfg)
+		if err != nil {
+			return "", err
+		}
+		if len(l) == 0 {
+			return "", cli.Errorf("no ddns names in gateway.yml: add one first (dmzctl ddns add NAME --provider route53|cloudflare)")
+		}
+		if was == on { // already so: "no change" (a list form that means on is left as it is)
+			return "", nil
+		}
+		setDDNS(cfg, l, on)
+		if on {
+			return fmt.Sprintf("ddns: on (%d names; they are sent once this apply is done)", len(l)), nil
+		}
+		return fmt.Sprintf("ddns: off (%d names kept, nothing sent; dmzctl ddns enable turns it on again)", len(l)), nil
+	})
+}
+
 func removeSpec() *cli.Spec {
 	return &cli.Spec{Name: "remove", Help: "remove a name from the ddns list (edits gateway.yml, then applies; the DNS record stays)",
 		Args: []*cli.Arg{{Name: "name", N: cli.One}}, Flags: cli.EditFlags(), Run: runRemove}
@@ -32,17 +62,47 @@ func removeSpec() *cli.Spec {
 
 func normName(s string) string { return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), ".")) }
 
-// ddnsList is the `ddns` list of the document, or nil when absent; anything else is refused.
-func ddnsList(cfg *config.Map) ([]any, error) {
+// ddnsDoc is the names of `ddns` and its switch: the list form (enabled), the map form {enabled, names}, or nothing; anything else is refused.
+func ddnsDoc(cfg *config.Map) ([]any, bool, error) {
 	v, ok := cfg.Get("ddns")
 	if !ok || v == nil {
-		return nil, nil
+		return nil, true, nil
 	}
-	l, ok := v.([]any)
-	if !ok {
-		return nil, cli.Errorf("ddns must be a list")
+	switch d := v.(type) {
+	case []any:
+		return d, true, nil
+	case *config.Map:
+		on := true
+		if e, ok := d.Get("enabled"); ok {
+			b, isBool := e.(bool)
+			if !isBool {
+				return nil, false, cli.Errorf("ddns.enabled must be true or false")
+			}
+			on = b
+		}
+		n, _ := d.Get("names")
+		if n == nil {
+			return nil, on, nil
+		}
+		l, ok := n.([]any)
+		if !ok {
+			return nil, false, cli.Errorf("ddns.names must be a list")
+		}
+		return l, on, nil
 	}
-	return l, nil
+	return nil, false, cli.Errorf("ddns must be a list or {enabled, names}")
+}
+
+// setDDNS writes the map form; no names left takes the `ddns` key away.
+func setDDNS(cfg *config.Map, names []any, on bool) {
+	if len(names) == 0 {
+		cfg.Delete("ddns")
+		return
+	}
+	d := config.NewMap()
+	d.Set("enabled", on)
+	d.Set("names", names)
+	cfg.Set("ddns", d)
 }
 
 func entryName(e any) string {
@@ -63,7 +123,7 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 		sf = "/etc/dmz/ddns/" + prov + ".secret"
 	}
 	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
-		l, err := ddnsList(cfg)
+		l, on, err := ddnsDoc(cfg)
 		if err != nil {
 			return "", err
 		}
@@ -86,15 +146,19 @@ func runAdd(c *cli.Ctx, a *cli.Args) int {
 			}
 			return "", cli.Errorf("%s is already in the ddns list with other settings (dmzctl ddns remove %s first to change it)", name, name)
 		}
-		cfg.Set("ddns", append(l, e))
-		return fmt.Sprintf("ddns: added %s (%s, credentials in %s; set them with: dmzctl secret set %s)", name, prov, sf, sf), nil
+		setDDNS(cfg, append(l, e), on)
+		off := ""
+		if !on {
+			off = "; dynamic DNS is off: dmzctl ddns enable"
+		}
+		return fmt.Sprintf("ddns: added %s (%s, credentials in %s; set them with: dmzctl secret set %s%s)", name, prov, sf, sf, off), nil
 	})
 }
 
 func runRemove(c *cli.Ctx, a *cli.Args) int {
 	name := normName(a.Str("name"))
 	return cli.Edit(c, a, func(cfg *config.Map) (string, error) {
-		l, err := ddnsList(cfg)
+		l, on, err := ddnsDoc(cfg)
 		if err != nil {
 			return "", err
 		}
@@ -107,11 +171,7 @@ func runRemove(c *cli.Ctx, a *cli.Args) int {
 		if len(keep) == len(l) {
 			return "", cli.Errorf("%s is not in the ddns list", name)
 		}
-		if len(keep) == 0 {
-			cfg.Delete("ddns")
-		} else {
-			cfg.Set("ddns", keep)
-		}
+		setDDNS(cfg, keep, on)
 		return "ddns: removed " + name + " (its DNS record is left as it is; " + strconv.Itoa(len(keep)) + " left)", nil
 	})
 }

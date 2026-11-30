@@ -60,3 +60,34 @@ func TestCheckDDNS_RDNS25(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckDDNS_QDNS13_TheSwitch: `ddns` may be the map {enabled, names} (Q-DNS-13); the list form stays valid; the map's entries are checked as the list's.
+func TestCheckDDNS_QDNS13_TheSwitch(t *testing.T) {
+	v2 := "schema_version: 2\nwan: {name: wan0, match: {name: eth0}, address: dhcp}\nlan: {name: lan0, match: {name: eth1}, address: 10.20.0.1/24, dhcp: {enabled: false}}\n"
+	ok := "{provider: route53, name: home.example.com, secret_file: /etc/dmz/ddns/route53.secret}"
+	for _, tc := range []struct{ name, yml, want string }{
+		{"map, on", v2 + "ddns: {enabled: true, names: [" + ok + "]}\n", ""},
+		{"map, off", v2 + "ddns: {enabled: false, names: [" + ok + "]}\n", ""},
+		{"map, enabled left out", v2 + "ddns: {names: [" + ok + "]}\n", ""},
+		{"map, no names", v2 + "ddns: {enabled: false}\n", ""},
+		{"the list form still", v2 + "ddns: [" + ok + "]\n", ""},
+		{"enabled not a bool", v2 + "ddns: {enabled: 'no', names: [" + ok + "]}\n", "ddns.enabled: must be true or false"},
+		{"unknown map key", v2 + "ddns: {enabled: true, entries: [" + ok + "]}\n", "ddns.entries: unknown key"},
+		{"names not a list", v2 + "ddns: {enabled: true, names: " + ok + "}\n", "ddns.names: must be a list"},
+		{"an entry is checked", v2 + "ddns: {names: [{provider: route53, name: home}]}\n", "ddns.names[0].name"},
+		{"twice in the map", v2 + "ddns: {names: [" + ok + ", " + ok + "]}\n", "is already ddns.names[0]"},
+		{"secret confined in the map", v2 + "ddns: {names: [{provider: route53, name: a.example.com, secret_file: /root/aws.secret}]}\n", "ddns.names[0].secret_file: must be a file directly in /etc/dmz/ddns/"},
+		{"needs schema 2", "wan: {name: wan0, match: {name: eth0}, address: dhcp}\nlan: {name: lan0, match: {name: eth1}, address: 10.20.0.1/24, dhcp: {enabled: false}}\nddns: {enabled: false}\n", "ddns: needs schema_version: 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.yml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(checkDDNS(doc.(dict)), "; ")
+			if tc.want == "" && got != "" || !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

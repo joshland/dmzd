@@ -98,7 +98,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn.Samples = append(sn.Samples, s.bootSamples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule()))
+			s.Alerts.SetRules(append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule(), s.ddnsRule()))
 		}
 		s.Alerts.Eval(sn)
 		sn.Samples = append(sn.Samples, s.Alerts.Samples()...)
@@ -205,5 +205,27 @@ func (s *Service) nicRule() alerts.Rule {
 			return nil
 		}
 		return alerts.NICOutsideConds(outside)
+	}
+}
+
+// ddnsRule is AL-DDNS-1 (R-DNS-30, Q-DNS-13): a dynamic DNS name whose last update failed. On each collection it also starts the update when the WAN address
+// changed, so the admin never has to start the unit.
+func (s *Service) ddnsRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		if s.run == nil {
+			return nil
+		}
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		s.ddnsKick.Check(ctx, s.run, s.Root, m)
+		fs, ok := addrwatch.DDNSFailures(s.Root, m)
+		if !ok {
+			return nil
+		}
+		return alerts.DDNSConds(fs)
 	}
 }

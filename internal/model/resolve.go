@@ -244,6 +244,7 @@ func resolve(cfg dict) *Model {
 	m.Doctor = resolveDoctor(cfg)
 	m.API = resolveAPI(cfg, lans)
 	m.DDNS = resolveDDNS(cfg)
+	_, m.DDNSOff = ddnsItems(cfg)
 	var sres sysctl.Result
 	m.Sysctl, sres, _ = validate.Sysctl(cfg)
 	m.SysctlWarnings, m.SysctlAlerts = sres.Warnings, sres.Alerts

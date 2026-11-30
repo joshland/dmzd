@@ -5,7 +5,9 @@ package apply
 import (
 	"context"
 	"strings"
+	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/ddns"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -13,7 +15,7 @@ import (
 var handlerOrder = []string{
 	"daemon-reload", "reload sysctl", "reload networkd", "reload nftables", "restart dmz-nic-tune", "apply shaping", "restart kea", "restart knot-resolver",
 	"restart dnsdist", "reload dnsdist", "restart dmz-dnsnames", "reload dmz-dnsnames", "restart keepalived", "reload keepalived", "reload dmz-ha-guard", "restart dmz-ha-guard", "restart dhcpcd-wan",
-	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart chrony",
+	"restart conntrackd", "restart journald@dmz-dns", "reload bird", "reload vpn namespaces", "restart chrony", "update ddns",
 }
 
 // dnsdistDiagnostics is what is printed when dnsdist does not start (R-APPLY-29 row 8, R-APPLY-32).
@@ -88,6 +90,8 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		return nil
 	}
 	switch name {
+	case "update ddns":
+		e.updateDDNS(ctx)
 	case "restart dnsdist":
 		if r := e.run(ctx, "systemctl", "restart", "dnsdist.service"); !r.OK() {
 			e.diagnose(ctx)
@@ -190,4 +194,22 @@ func (e *Engine) sharedWanName() string {
 		}
 	}
 	return ""
+}
+
+// updateDDNS is the `update ddns` handler (R-APPLY-29 row 19, R-DNS-30, Q-DNS-13): the ddns names changed, so the update runs now rather than at the next
+// timer tick, and each name's result is printed. It never fails the apply: the network change is done, and a name that keeps failing raises AL-DDNS-1.
+func (e *Engine) updateDDNS(ctx context.Context) {
+	start := time.Now().Truncate(time.Second)
+	r := e.run(ctx, "systemctl", "start", "dmz-ddns-update.service")
+	b, _ := e.FS.ReadFile(ddns.StateFile)
+	lines := ddns.Since(ddns.ParseState(b), start)
+	for _, l := range lines {
+		e.say("ddns: %s", l)
+	}
+	switch {
+	case !r.OK():
+		e.say("ddns: the update did not succeed (dmzctl ddns status; the timer tries again every 5 minutes, and AL-DDNS-1 is raised if a name keeps failing)")
+	case len(lines) == 0:
+		e.say("ddns: no name sent (each is unchanged, or this node is not the HA master; dmzctl ddns status)")
+	}
 }

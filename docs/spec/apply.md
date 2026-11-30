@@ -297,7 +297,8 @@ handlers are skipped and the unit handlers report a change without acting.
 | 15 | `restart journald@dmz-dns` | `systemctl restart systemd-journald@dmz-dns.service` |
 | 16 | `reload bird` | `systemctl reload-or-restart bird.service` |
 | 17 | `reload vpn namespaces` | for each pending namespace (R-APPLY-27), in order: `systemctl reload-or-restart dmz-vpn@<ns>.service` |
-| 18 | `restart chrony` | `systemctl restart chronyd.service` (R-TIME-14; runs last: the handler table is a total order and this row was appended) |
+| 18 | `restart chrony` | `systemctl restart chronyd.service` (R-TIME-14; the handler table is a total order and this row was appended) |
+| 19 | `update ddns` | `systemctl start dmz-ddns-update.service`, then each name's result from `/var/lib/dmz/ddns.json` is printed; never fails (R-DNS-30, Q-DNS-13; appended, runs last) |
 
 Flush points: the end of each component (R-APPLY-24 step 7, and step 9 for `dns`), step 11 and step 26 of R-APPLY-11. Handlers notified
 outside a component: `reload bird` by the `/etc/bird.conf` link (runs in the `bird` flush) and `daemon-reload` by stale removal (runs in the final flush).

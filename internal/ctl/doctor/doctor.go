@@ -135,6 +135,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkBoot(env)...)
 	out = append(out, checkWANLease(env, m)...)
 	out = append(out, checkDuplicates(env, m)...)
+	out = append(out, checkDDNS(env.Root, m)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -157,6 +158,28 @@ func checkWANLease(env Env, m *model.Model) []Finding {
 	}
 	c := alerts.WANLeaseConds(f)[0]
 	return []Finding{{Check: "wan.lease", Level: Defect, Alert: c.ID, Text: c.Reason}}
+}
+
+// checkDDNS is AL-DDNS-1 as a doctor line (R-DNS-30, Q-DNS-13): a warning per name whose last update failed, at once where the engine waits 15 minutes.
+func checkDDNS(root string, m *model.Model) []Finding {
+	if len(m.DDNS) == 0 {
+		return nil
+	}
+	if m.DDNSOff {
+		return []Finding{{Check: "ddns", Level: OK, Text: "dynamic DNS is off (ddns.enabled: false): the names are not updated"}}
+	}
+	fs, ok := addrwatch.DDNSFailures(root, m)
+	if !ok {
+		return []Finding{{Check: "ddns", Level: OK, Text: "this node is not the HA master: the master updates the names"}}
+	}
+	if len(fs) == 0 {
+		return []Finding{{Check: "ddns", Level: OK, Text: fmt.Sprintf("%d name(s); no update failed (dmzctl ddns status)", len(m.DDNS))}}
+	}
+	var out []Finding
+	for _, c := range alerts.DDNSConds(fs) {
+		out = append(out, Finding{Check: "ddns", Level: Warn, Alert: c.ID, Text: c.Reason})
+	}
+	return out
 }
 
 // checkDuplicates is AL-NET-9 as a doctor line (R-ALERT-11, Q-ALERT-4): one defect per address another MAC answers for.

@@ -82,7 +82,8 @@ What it means:
 
 ## Actions
 
-- [ ] R-DNS-25: the map form with `enabled`, the list form still accepted; R-DNS-29: `ddns enable` / `ddns disable`, add and remove write the map form
-- [ ] R-DNS-27: the update after an apply and on a WAN address change; `status` shows `enabled` and the timer
-- [ ] AL-DDNS-1, AL-DDNS-2 in docs/spec/alerts.md and docs/admin/ALERT-CATALOGUE.md; the doctor line
-- [ ] docs/admin/DDNS.md
+- [x] R-DNS-25: the map form with `enabled`, the list form still accepted; R-DNS-29: `ddns enable` / `ddns disable`, add and remove write the map form (2.0.32)
+- [x] R-DNS-30: the update after an apply (handler `update ddns`, R-APPLY-29 row 19) and on a WAN address change; R-DNS-27: `status` shows on/off and the timer, a changed setting is sent again (2.0.32)
+- [x] AL-DDNS-1 in docs/admin/ALERT-CATALOGUE.md and R-DNS-30; the doctor line `ddns` (2.0.32). AL-DDNS-2 was not added: the timer is a started
+  service of the plan, so AL-SVC-1 already fires for it (subject `dmz-ddns-update.timer`), and a second alert would say the same thing twice
+- [x] docs/admin/DDNS.md (2.0.32)

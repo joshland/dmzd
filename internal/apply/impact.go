@@ -17,6 +17,7 @@ var impactRank = map[string]int{ImpactNone: 0, ImpactControlPlane: 1, ImpactFlow
 // handlerImpact classifies each handler of R-APPLY-6. A handler this table does not know counts as flows: unknown is not safe.
 var handlerImpact = map[string]string{
 	"daemon-reload":            ImpactNone,
+	"update ddns":              ImpactNone, // R-DNS-30: an HTTPS request to the DNS provider; nothing on the box changes
 	"reload sysctl":            ImpactFlows,
 	"reload networkd":          ImpactFlows,
 	"reload nftables":          ImpactFlows,

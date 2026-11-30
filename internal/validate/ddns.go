@@ -55,12 +55,38 @@ func checkDDNS(cfg dict) []string {
 		err("ddns", "needs schema_version: 2 (Q-DNS-11)")
 	}
 	items, ok := v.([]any)
+	prefix := "ddns"
+	m, isMap := v.(dict)
+	if isMap && !has(m, "enabled") && !has(m, "names") { // one entry without its dash: not the map form
+		isMap = false
+	}
+	if isMap { // the map form {enabled, names} (Q-DNS-13); the list form means enabled
+		for _, k := range m.Keys() {
+			if !inKeys([]string{"enabled", "names"}, k) {
+				err("ddns."+pystr(k), "unknown key (the keys are enabled and names)")
+			}
+		}
+		if e, present := m.Get("enabled"); present {
+			if _, isBool := e.(bool); !isBool {
+				err("ddns.enabled", "must be true or false")
+			}
+		}
+		prefix = "ddns.names"
+		n, present := m.Get("names")
+		items, ok = n.([]any)
+		if !present || n == nil {
+			items, ok = nil, true
+		}
+		if !ok {
+			return append(errs, "ddns.names: must be a list of entries, for example [{provider: route53, name: home.example.com, secret_file: /etc/dmz/ddns/route53.secret}]")
+		}
+	}
 	if !ok {
-		return append(errs, "ddns: must be a list of entries, for example [{provider: route53, name: home.example.com, secret_file: /etc/dmz/ddns/route53.secret}]")
+		return append(errs, "ddns: must be a list of entries, for example [{provider: route53, name: home.example.com, secret_file: /etc/dmz/ddns/route53.secret}], or {enabled: true, names: [...]}")
 	}
 	seen := map[string]int{}
 	for i, it := range items {
-		at := "ddns[" + strconv.Itoa(i) + "]"
+		at := prefix + "[" + strconv.Itoa(i) + "]"
 		d, ok := it.(dict)
 		if !ok {
 			err(at, "must be a mapping")
@@ -87,7 +113,7 @@ func checkDDNS(cfg dict) []string {
 		default:
 			key := strings.ToLower(strings.TrimSuffix(name, "."))
 			if j, dup := seen[key]; dup {
-				err(at+".name", name+" is already ddns["+strconv.Itoa(j)+"]: one entry per name")
+				err(at+".name", name+" is already "+prefix+"["+strconv.Itoa(j)+"]: one entry per name")
 			}
 			seen[key] = i
 		}

@@ -71,6 +71,7 @@ chrony on the VIP (R-TIME-16). Waiting for the rig: the BGP blocks (docs/dev/des
 
 | Item | What | Proof |
 |---|---|---|
+| **DDNS switch and control** (owner 2026-11-29, [Q-DNS-13](../decision/Q-DNS-13.md)) **built in 2.0.32** | `ddns: {enabled, names}` (list form still valid), `dmzctl ddns enable/disable`; the apply sends at once (handler `update ddns`), the daemon sends on a WAN address change, AL-DDNS-1, doctor `ddns` (R-DNS-25, R-DNS-27, R-DNS-29, R-DNS-30) | unit tests named in R-DNS-30; field: the next apply on the field unit prints the names |
 | ~~**K2**~~ **dropped: Q-DHCP-4 decided A (2026-11-16)**; nothing to build. Original: (Q-DHCP-3, owner 2026-11-15: "that is what we want to try ... scheduled for next release cycle") | An input-path firewall rule redirects udp dport 67 sent to the HA VIP onto the node's own address, so Kea stays on its own address and a role change restarts nothing. Spec (dhcp.md, firewall.md), a named test, goldens by the golden-change rules, R-DHCP-10 relay text. | Tests listed in docs/decision/Q-DHCP-3.md: render, the reply source (a relay must accept a reply from another address; dhcp-helper and, if possible, a real relay), K9 pointed at the VIP on both rigs, a role change in a relayed storm, no break of the input rules or the drop log. |
 
 ## 3. Waiting for the owner (decide)

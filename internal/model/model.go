@@ -634,15 +634,16 @@ type Model struct {
 	Performance   Performance  `json:"performance"`
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
-	PD            *PD          `json:"pd,omitempty"`      // schema v2: LAN IPv6 by prefix delegation
-	Time          *TimeConf    `json:"time,omitempty"`    // schema v2: the time service (R-TIME-1); nil in schema 1
-	V2            bool         `json:"v2,omitempty"`      // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
-	Admin         *Admin       `json:"admin,omitempty"`   // schema v2: the admin overlay
-	Routes        []Route      `json:"routes,omitempty"`  // schema v2: static routes (R-RT-1)
-	Routing       *Routing     `json:"routing,omitempty"` // schema v2: internal routing, OSPF and filters (R-RTG-1)
-	Doctor        *DoctorConf  `json:"doctor,omitempty"`  // schema v2: dmzctl doctor settings (Q-NET-4, R-DOC-3)
-	API           *APIConf     `json:"api,omitempty"`     // schema v2: the API's network listener (Q-API-3, R-API-14)
-	DDNS          []DDNS       `json:"ddns,omitempty"`    // schema v2: dynamic DNS names (Q-DNS-11, R-DNS-25)
+	PD            *PD          `json:"pd,omitempty"`       // schema v2: LAN IPv6 by prefix delegation
+	Time          *TimeConf    `json:"time,omitempty"`     // schema v2: the time service (R-TIME-1); nil in schema 1
+	V2            bool         `json:"v2,omitempty"`       // schema_version: 2 (v2 documents own the overlay files, so disabling it removes them)
+	Admin         *Admin       `json:"admin,omitempty"`    // schema v2: the admin overlay
+	Routes        []Route      `json:"routes,omitempty"`   // schema v2: static routes (R-RT-1)
+	Routing       *Routing     `json:"routing,omitempty"`  // schema v2: internal routing, OSPF and filters (R-RTG-1)
+	Doctor        *DoctorConf  `json:"doctor,omitempty"`   // schema v2: dmzctl doctor settings (Q-NET-4, R-DOC-3)
+	API           *APIConf     `json:"api,omitempty"`      // schema v2: the API's network listener (Q-API-3, R-API-14)
+	DDNS          []DDNS       `json:"ddns,omitempty"`     // schema v2: dynamic DNS names (Q-DNS-11, R-DNS-25)
+	DDNSOff       bool         `json:"ddns_off,omitempty"` // ddns.enabled: false: the names are kept but never sent (Q-DNS-13, R-DNS-25)
 
 	// Sysctl is the v2 `sysctl` section (Q-CFG-4); nil when absent. The renderer does not read it yet. SysctlWarnings are the silenceable warnings and
 	// SysctlAlerts the findings that do not block the apply (a dangerous key: critical for a core one), for the plan and doctor.

@@ -167,6 +167,7 @@ var Handlers = map[string]string{
 	"reload bird":              "systemctl reload bird",
 	"restart journald@dmz-dns": "systemctl restart systemd-journald@dmz-dns.service",
 	"restart chrony":           "systemctl restart chronyd.service",
+	"update ddns":              "systemctl start dmz-ddns-update.service   (the ddns names now, not at the next timer run; never fails the apply, R-DNS-30)",
 }
 
 // FileName is the golden file name of an install path: the path without its leading "/", with "/" written as "__".
