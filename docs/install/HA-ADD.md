@@ -54,12 +54,16 @@ What it does, and asks:
      then it must be active within 90 s;
    - the second box: its config and the secrets, its takeover;
    - both: the pairing (the two codes compared for you), a second apply for the HA overlay, the HA checks (this box MASTER, the other held);
-   - this box's timer cancelled, then the second box confirms, and only then is it released to stand by (BACKUP).
+   - this box's timer cancelled, then the second box confirms, and only then is it released to stand by (BACKUP);
+   - both: the pair's API link, as `dmzctl ha peer setup` makes it (the admin overlay and `admin.peer`, the standby first, each under its rollback
+     window): from then on the nodes sync their configuration and tunnel keys and the doctor compares them.
 
 The second box is held in maintenance from the moment it receives its config until its confirm: it never takes the LAN address or the WAN before
 then, even if this session drops. Both boxes get the command journal switched on (`dmzctl journal show`); `--no-journal` leaves it as it is.
 
-At the end: `dmzctl ha status` on both shows one active node and the peer reachable.
+At the end: `dmzctl ha status` on both shows one active node and the peer reachable, and `dmzctl ha peer status` a recent handshake on `wgadm-lan`.
+If only the API link fails, the pair stays as it is and the run says so (exit 1): fix the cause and run `sudo dmzctl ha peer setup` on this box
+([FIELD-OPERATIONS.md](../admin/FIELD-OPERATIONS.md), section 11).
 
 ## Options
 

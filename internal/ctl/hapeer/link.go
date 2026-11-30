@@ -89,7 +89,7 @@ type side struct {
 	pending string // the id of its apply that waits for its confirm
 }
 
-// Link is the core of `ha peer setup` and of the end of `ha add` (R-CLI-84 to R-CLI-86): p is the primary (this node), s the secondary.
+// Link is the core of `ha peer setup` and of the end of `ha add` (R-OVL-5; R-CLI-84 to R-CLI-86): p is the primary (this node), s the secondary.
 func Link(ctx context.Context, p, s Node, o Opts) (*Result, error) {
 	o.defaults()
 	res := &Result{Doctor: map[string]int{}}

@@ -69,6 +69,11 @@ dmzctl ha status` (held before the confirm: not MASTER, `maintenance  ON`, the p
   90 s), then the secondary (receive, takeover with its window), then the pairing, a second apply on both (the overlay needs the pins), this node MASTER and
 the second box held (in maintenance, never MASTER) each reaching the other, then the **fixed finish order**: the
   primary's dead-man is cancelled, then the secondary confirms, then it is released (`ha maintenance off`) and shall become BACKUP (Q-HA-37).
+- **The API link last** (R-OVL-5): after the release, the core of `dmzctl ha peer setup` (R-CLI-84 to R-CLI-86) runs over the same session: it waits
+  up to 3 minutes for both daemons to converge, writes the admin overlay and `admin.peer` into both documents (the standby first, each under its
+  daemon's rollback window, confirmed only after the overlay and both API calls work) and makes one `peer` token on each node for the other. Its
+  requests to the secondary are `dmzctl ha peer setup --respond` (one JSON request on stdin, one answer on stdout); the values are sealed to the pinned
+  peer. The final question names this step.
 - **No takeover until confirmed** (Q-HA-37): the secondary is held in maintenance from `--receive` to its release, so a failed run or a lost session
   never leaves a second holder of the LAN address or the WAN.
 - **The journal** (Q-HA-36): unless `--no-journal`, the primary switches its command journal on at the start of the bring-up, the secondary at
@@ -89,6 +94,7 @@ the second box held (in maintenance, never MASTER) each reaching the other, then
 | the run dies (session lost, kill) after the final question | the primary's dead-man runs `--revert` after window + 10 minutes; the secondary, held in maintenance, takes nothing and its takeover window rolls it back |
 | the run dies between the cancel of the dead-man and the secondary's confirm | the primary stays the lone primary of a pair (active); the secondary, held, rolls back; run `ha add` again |
 | the release fails after the confirm | the pair stays (the primary active); the secondary stays held and the run says to run `dmzctl ha maintenance off` on it |
+| the API link fails | each node's change is rolled back by the link (or by its window); the pair stays as it is; the run says to run `dmzctl ha peer setup` and returns 1 |
 | `--revert` itself fails | it says so with the manual command; the dead-man timer, if still armed, tries once more |
 
 ## 6. Versioning
@@ -101,6 +107,7 @@ primary's version on the secondary first), so they change together with the code
 `internal/ctl/haadd/add_test.go`: the probe frame (TestProbe_RCLI78_FrameRoundTrip), the match (TestMatch_RCLI78_OneNICPerRole), the facts and
 checks (TestFacts_RCLI76_ReadAndPreChecks), the target (TestTarget_RCLI76_LoginAndHost), the repository copy (TestRepo_RCLI77_SectionsCopied), the
 receive (TestReceive_RCLI79_DocAndSecretsIdentical), the order and the failures against a fake second box (TestBringUp_RCLI80_SafeOrder,
-TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_RCLI80_PrimaryMustBecomeActive), the revert (TestRevert_RCLI80_StandaloneBack).
+TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_RCLI80_PrimaryMustBecomeActive), the revert (TestRevert_RCLI80_StandaloneBack), the API
+link after the release (TestBringUp_ROVL5_LinksTheAPIAfterTheRelease; its core in `internal/ctl/hapeer`).
 Local bed: V15 (end to end: wire match, both applies, pairing, BACKUP confirmed, failover; 13 of 13 on 2026-11-26), V16 (a refused takeover
 reverts the primary at once). Not yet: a rig 1b run (the package install on a pristine box), the dead-man after a killed run.

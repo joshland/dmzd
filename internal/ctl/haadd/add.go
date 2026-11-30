@@ -30,6 +30,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/hapeer"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/hassh"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
 	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
@@ -103,6 +104,12 @@ var (
 	localArch  = func() string { return archName(runtime.GOARCH) }
 	ttyIn      = func() (*os.File, error) { return os.Open("/dev/tty") }
 	applyDoc   = cli.ApplyDocument
+	// linkPeer is the last step (R-OVL-5): the core of `ha peer setup` over this run's session; the last question covered it, the journal is already set
+	linkPeer = func(x *adder) error {
+		_, err := hapeer.Link(x.c.Ctx, &hapeer.Local{C: x.c}, hapeer.NewRemote(x.r, x.say),
+			hapeer.Opts{Window: min(x.window, 60), Say: x.say, Now: x.c.Now, Wait: 3 * time.Minute})
+		return err
+	}
 )
 
 func archName(goarch string) string {
@@ -495,6 +502,7 @@ What happens now, without further questions (%d minutes at most; if this session
   2. the second box: the secrets and its config, then its takeover with a %d minute window
   3. both: the pairing (the two codes compared over this session), a second apply for the HA overlay, the HA checks
   4. this node's timer is cancelled, then the second box confirms and only then is released to stand by
+  5. both: the pair's API link (dmzctl ha peer setup): the admin overlay and admin.peer, the standby first, each under its rollback window
 The second box is held in maintenance (it never takes the LAN address or the WAN) until its confirm; if a step fails it is stopped and
 rolled back first, then this node goes back to standalone.%s`, x.window+10, x.window, x.journalNote())
 	if !x.ask("\nGo ahead?") {
@@ -849,6 +857,14 @@ func (x *adder) bringUp() int {
 	if err := x.release(time.Duration(w) * time.Minute); err != nil {
 		c.Printf("\nthe pair is confirmed and this node is its primary, but the second box is not standing by: %v\nIt stays in maintenance and takes "+
 			"nothing over. On it: dmzctl ha maintenance off, then dmzctl ha status.\n", err)
+		return 1
+	}
+	// 13. the pair's API link (R-OVL-5): the admin overlay and admin.peer, by the core of `ha peer setup`, now that both daemons run
+	x.record("link")
+	x.say("\nsetting up the pair's API link (the admin overlay and admin.peer: config sync, key sync, the peer's checks)")
+	if err := linkPeer(x); err != nil {
+		c.Printf("\nthe pair is up (this node the primary, the second box BACKUP), but its API link is not: %v\nThe pair itself is not "+
+			"changed by this. When the cause is fixed, run on this node: dmzctl ha peer setup\n", err)
 		return 1
 	}
 	x.record("done")

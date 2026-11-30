@@ -265,6 +265,9 @@ func pairEnv(t *testing.T, ev *event, remote func(string, []byte) (string, error
 	}
 	run.OnFunc(`^systemctl stop dmz-ha-add-revert.timer$`, func() apply.Result { ev.add("local: stop the dead-man"); return apply.Result{} })
 	run.OnFunc(`^systemd-run --unit=dmz-ha-add-revert`, func() apply.Result { ev.add("local: arm the dead-man"); return apply.Result{} })
+	old := linkPeer
+	linkPeer = func(*adder) error { ev.add("local: link the API"); return nil } // the core is tested in internal/ctl/hapeer
+	t.Cleanup(func() { linkPeer = old })
 	out := &bytes.Buffer{}
 	vars := map[string]string{"DMZ_ROOT": root, "DMZ_CONFIG": path}
 	c := &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: out, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: run,
@@ -371,6 +374,34 @@ func TestBringUp_RCLI80_SafeOrder(t *testing.T) {
 	}
 	if ev.index(stopSecondCmd) >= 0 || ev.index("host rollback") >= 0 {
 		t.Errorf("the second box was stopped on success: %v", ev.log)
+	}
+}
+
+// R-OVL-5. TestBringUp_ROVL5_LinksTheAPIAfterTheRelease: the admin overlay and admin.peer come last, after the second box is released; a failure there leaves
+// the pair as it is (no revert, no rollback of the second box), says what to run, and returns 1.
+func TestBringUp_ROVL5_LinksTheAPIAfterTheRelease(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		fastPolls(t)
+		ev := &event{}
+		fakeApply(t, ev, func(string) int { return 0 })
+		x, _, out := pairEnv(t, ev, newSecond())
+		linkPeer = func(*adder) error {
+			ev.add("local: link the API")
+			if fail {
+				return fmt.Errorf("no WireGuard handshake")
+			}
+			return nil
+		}
+		rc := x.bringUp()
+		if r, l := ev.index("remote: dmzctl ha maintenance off"), ev.index("local: link the API"); r < 0 || l < r {
+			t.Fatalf("the link at %d, the release at %d: %v", l, r, ev.log)
+		}
+		switch {
+		case !fail && rc != 0:
+			t.Errorf("rc %d\n%s", rc, out)
+		case fail && (rc != 1 || !strings.Contains(out.String(), "dmzctl ha peer setup") || ev.index("local: apply standalone") >= 0 || ev.index("host rollback") >= 0):
+			t.Errorf("a failed link must leave the pair and say what to run: rc %d, %v\n%s", rc, ev.log, out)
+		}
 	}
 }
 

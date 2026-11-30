@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package hapeer is `dmzctl ha peer setup` and `dmzctl ha peer status` (R-CLI-84 to R-CLI-86): the admin overlay and admin.peer of both nodes
+// Package hapeer is `dmzctl ha peer setup` and `dmzctl ha peer status` (R-OVL-5; R-CLI-84 to R-CLI-86): the admin overlay and admin.peer of both nodes
 // of a pair, set up from the HA pairing, run on the primary over the admin's ssh session to the secondary. `ha add` runs the same core (Link) at its
 // end (R-CLI-80).
 package hapeer
