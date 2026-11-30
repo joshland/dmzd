@@ -246,3 +246,15 @@ func TestLegacy_RSEC41(t *testing.T) {
 		}
 	}
 }
+
+// R-SEC-47 (report-77): the peer's API token is the only per-node key of the table; every other key, and any key added later, is common.
+func TestPerNode_RSEC47_OnlyThePeerTokenIsPerNode(t *testing.T) {
+	for _, e := range Table {
+		if got, want := PerNode(e.Pattern), e.Pattern == KeyPeer; got != want {
+			t.Errorf("PerNode(%s) = %v, want %v", e.Pattern, got, want)
+		}
+	}
+	if PerNode("some.future_file") {
+		t.Error("a key not listed is per node; the default is common")
+	}
+}

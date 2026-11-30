@@ -27,6 +27,10 @@ Three promises:
 The tunnel keys (`/etc/dmz/wg/<tunnel>/`) are made by the first apply on the primary (R-APPLY-35), which the takeover runs. Bootstrap does not make them; it carries them to the
 secondary before the secondary's own first apply, so that both nodes hold the same key.
 
+The join (and `dmzctl ha add`) also carries every other common secret the secondary's gateway.yml names: the dynamic DNS credentials, the HE update
+password, OSPF keys (R-SEC-47). Per-node secrets stay on their node: the API certificate and key, the admin overlay keys, the HA pair and overlay keys and
+`admin.peer.api_token_file`. A secret the primary does not have is named in the output; set it with `dmzctl secret set` on both nodes.
+
 `dmzctl host confirm` stays yours. Bootstrap tells you when it is due and never confirms for you.
 
 ## Going back now
@@ -112,7 +116,7 @@ Once the primary heard `done`, the token is spent. A rerun of the same `--join` 
 | `--primary ADDR` | with `--join`: connect to this address instead of the token's HA address |
 | `--ssh-user USER`, `--ssh-identity FILE` | with `--join`: the account and key on the primary |
 | `--rotate-ha-secret` | replace the HA secret (on the primary, a new one; with `--join`, the secondary takes the primary's); the old file is backed up. On the primary it also voids the old token. [KEY-ROTATION.md](../admin/KEY-ROTATION.md) |
-| `--replace-keys` | with `--join`: replace tunnel keys here that differ from the primary's; the old files are backed up |
+| `--replace-keys` | with `--join`: replace tunnel keys and common secret files (R-SEC-47: ddns, HE, OSPF) here that differ from the primary's; the old files are backed up |
 | `--new-token`, `--ttl MIN` | primary: issue another token (after one was used, or to pair another node); how long it lives (1 to 1440 minutes, default 30) |
 | `-c FILE` | the `gateway.yml` (before `bootstrap`: `dmzctl -c FILE bootstrap`) |
 

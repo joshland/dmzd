@@ -45,7 +45,11 @@ func runExport(c *cli.Ctx, a *cli.Args, mode string) int {
 	default:
 		return c.Failf("--export-pairing is bundle, hashes or done")
 	}
-	bd, files, err := collectBundle(c, m)
+	doc, err := cli.LoadConfig(b.path)
+	if err != nil {
+		return refuse()
+	}
+	bd, files, err := collectBundle(c, m, doc)
 	if err != nil {
 		return c.Failf("%v", err)
 	}
@@ -64,7 +68,9 @@ func runExport(c *cli.Ctx, a *cli.Args, mode string) int {
 }
 
 // collectBundle reads the primary's pair secrets: the bundle (secrets base64, as sent) and the trimmed content of each file by key (for the hashes).
-func collectBundle(c *cli.Ctx, m *model.Model) (bundle, map[string]string, error) {
+// doc is the document whose common secret files are carried (R-SEC-47): the secondary's for `ha add`, the primary's own for `--join` (the two name
+// the same files); a file the primary does not have is left out, and the secondary reports it.
+func collectBundle(c *cli.Ctx, m *model.Model, doc any) (bundle, map[string]string, error) {
 	read := func(path string) (string, bool) {
 		raw, err := os.ReadFile(path)
 		return strings.TrimSpace(string(raw)), err == nil
@@ -91,6 +97,12 @@ func collectBundle(c *cli.Ctx, m *model.Model) (bundle, map[string]string, error
 		}
 		bd.Tunnels = append(bd.Tunnels, bTunnel{Name: t.Name, Private: priv, Public: pub})
 		files["tunnel/"+t.Name+"/private"], files["tunnel/"+t.Name+"/public"] = priv, pub
+	}
+	for _, r := range commonRefs(doc) {
+		if v, ok := read(c.RP(r.Path)); ok && v != "" {
+			bd.Files = append(bd.Files, bFile{Path: r.Path, Data: base64.StdEncoding.EncodeToString([]byte(v))})
+			files["file/"+r.Path] = v
+		}
 	}
 	bd.Secret = base64.StdEncoding.EncodeToString([]byte(files["secret"]))
 	if s, ok := files["sync"]; ok {

@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 // bundle is what the primary hands over inside the SSH session (never on a screen or in a log). Secrets are base64 of the file content, trimmed.
@@ -30,6 +32,30 @@ type bundle struct {
 	Sync    string    `json:"sync,omitempty"`
 	Tunnels []bTunnel `json:"tunnels"`
 	Missing []string  `json:"missing,omitempty"` // tunnels the primary has no key for yet
+	// Files are the common secret files of R-SEC-47 (every `*_file` of R-SEC-41 but the HA secret and sync key, which have their own fields, and
+	// the per-node ones), by the path the document names; an older secondary ignores them.
+	Files []bFile `json:"files,omitempty"`
+}
+
+// bFile is one common secret file: the path the document names and the trimmed content, base64.
+type bFile struct {
+	Path string `json:"path"`
+	Data string `json:"data"`
+}
+
+// commonRefs are the secret files of a document that the bundle carries (R-SEC-47): every reference of secretfiles.Needed but the HA secret and
+// sync key (sent in their own fields) and the per-node ones, one per path, in document order.
+func commonRefs(doc any) []secretfiles.Ref {
+	var out []secretfiles.Ref
+	seen := map[string]bool{}
+	for _, r := range secretfiles.Needed(doc) {
+		if r.Pattern == secretfiles.KeyHAAuth || r.Pattern == secretfiles.KeyHASync || secretfiles.PerNode(r.Pattern) || seen[r.Path] {
+			continue
+		}
+		seen[r.Path] = true
+		out = append(out, r)
+	}
+	return out
 }
 
 type bTunnel struct {
@@ -52,6 +78,7 @@ type target struct {
 	mode             os.FileMode
 	data             []byte
 	flag             string // the flag that allows replacing a different file: rotate-ha-secret or replace-keys
+	secretDir        bool   // a common secret file (R-SEC-47): its directory is made 0700 (R-SEC-41)
 }
 
 func (b *boot) secondarySecrets(do bool) result {
@@ -213,7 +240,11 @@ func (b *boot) pull(t Token) result {
 	if json.Unmarshal([]byte(raw), &bd) != nil || bd.V != 1 {
 		return refuse("the primary sent an answer this dmzctl cannot read (different versions?)")
 	}
-	ts, done, err := b.installBundle(bd)
+	doc, err := cli.LoadConfig(b.path)
+	if err != nil {
+		return refuse("%v", err)
+	}
+	ts, done, err := b.installBundle(bd, doc)
 	if err != nil {
 		return refuse("%v", err)
 	}
@@ -284,9 +315,11 @@ func (b *boot) verdict(t Token) {
 	}
 }
 
-// installBundle checks a bundle against this node's model and writes what is missing: the HA secret, the sync key and the tunnel keys, compared
-// before anything is written (a conflict writes nothing unless the matching replace flag is given). It returns every target and what it wrote.
-func (b *boot) installBundle(bd bundle) ([]target, []string, error) {
+// installBundle checks a bundle against this node's model and writes what is missing: the HA secret, the sync key, the tunnel keys and every
+// common secret file this node's document (doc) names (R-SEC-47), compared before anything is written (a conflict writes nothing unless the
+// matching replace flag is given). It returns every target and what it wrote; a common secret the primary does not have is reported in that
+// list and not written.
+func (b *boot) installBundle(bd bundle, doc any) ([]target, []string, error) {
 	c, m := b.c, b.m
 	if bd.Vrid != m.Ha.Vrid || bd.VIP != m.Ha.VipLan.String() {
 		return nil, nil, fmt.Errorf("the primary's vrid/vip.lan (%d, %s) differ from this node's (%d, %s)", bd.Vrid, bd.VIP, m.Ha.Vrid, m.Ha.VipLan)
@@ -327,6 +360,28 @@ func (b *boot) installBundle(bd bundle) ([]target, []string, error) {
 			return nil, nil, fmt.Errorf("tunnel %s is on the primary but not in this node's config: the two gateway.yml files differ", n)
 		}
 	}
+	// R-SEC-47: the common secrets, each in the directory of its kind (R-SEC-41)
+	sent := map[string]string{}
+	for _, f := range bd.Files {
+		sent[f.Path] = f.Data
+	}
+	var absent []string
+	for _, r := range commonRefs(doc) {
+		if why := secretfiles.Confine(r.Pattern, r.Path); why != "" {
+			return nil, nil, fmt.Errorf("%s %s %s", r.Key, r.Path, why)
+		}
+		enc, ok := sent[r.Path]
+		if !ok {
+			absent = append(absent, r.Key+" ("+r.Path+")")
+			continue
+		}
+		v, err := base64.StdEncoding.DecodeString(enc)
+		if err != nil || strings.TrimSpace(string(v)) == "" {
+			return nil, nil, fmt.Errorf("the primary sent an unusable %s (%s)", r.Key, r.Path)
+		}
+		ts = append(ts, target{key: "file/" + r.Path, label: r.Key + " (" + r.Path + ")", path: c.RP(r.Path), mode: 0o600, data: []byte(strings.TrimSpace(string(v)) + "\n"),
+			flag: "replace-keys", secretDir: true})
+	}
 	// compare before writing anything: a conflict stops the whole pull
 	var writes []target
 	for _, tg := range ts {
@@ -353,6 +408,10 @@ func (b *boot) installBundle(bd bundle) ([]target, []string, error) {
 			if err := ensureDir(filepath.Dir(filepath.Dir(tg.path)), 0o700); err != nil || ensureDir(filepath.Dir(tg.path), 0o700) != nil {
 				return nil, nil, fmt.Errorf("cannot create %s", filepath.Dir(tg.path))
 			}
+		} else if tg.secretDir { // R-SEC-41: the directory of its kind is 0700
+			if err := ensureDir(filepath.Dir(tg.path), 0o700); err != nil {
+				return nil, nil, fmt.Errorf("%v", err)
+			}
 		} else if err := ensureDir(filepath.Dir(tg.path), 0o755); err != nil {
 			return nil, nil, fmt.Errorf("%v", err)
 		}
@@ -364,6 +423,9 @@ func (b *boot) installBundle(bd bundle) ([]target, []string, error) {
 			d += " (old one in " + bk + ")"
 		}
 		done = append(done, d)
+	}
+	for _, a := range absent {
+		done = append(done, "NOT carried, the primary has none: "+a+" (supply it on both nodes with dmzctl secret set)")
 	}
 	return ts, done, nil
 }

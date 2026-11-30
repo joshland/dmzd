@@ -46,8 +46,10 @@ address> dev <nic>` there (sudo); removed again if the run stops before the fina
 
 **Receive** (step 9, sudo): `dmzctl ha add --receive` with one JSON object on stdin (at most 4 MiB):
 `{"doc":"<the secondary's gateway.yml>","bundle":<bootstrap bundle v1>,"hashes":{"secret":"<sha256>","sync":"...","tunnel/<n>/private":"...",...},"from":"<primary HA address>","journal":true}`
-(`journal` is left out with `--no-journal`, Q-HA-36). The bundle is `bootstrap --join`'s (`{"v":1,"vrid","vip","peer","secret":<base64>,"sync":<base64>,"tunnels":[{"name","private","public"}]}`). The
-secondary writes the document (0640), then the secrets with `bootstrap`'s modes (0600, tunnel public keys 0644), refusing any that already differ;
+(`journal` is left out with `--no-journal`, Q-HA-36). The bundle is `bootstrap --join`'s (`{"v":1,"vrid","vip","peer","secret":<base64>,"sync":<base64>,"tunnels":[{"name","private","public"}],"files":[{"path","data":<base64>}]}`;
+`files` are the common secret files of R-SEC-47 the secondary's document names, one per path, hashed as `"file/<path>"`; an older secondary ignores
+them, and a file the primary lacks is left out and named by the secondary as not carried). The
+secondary writes the document (0640), then the secrets with `bootstrap`'s modes (0600, tunnel public keys 0644; a common secret file in its kind's directory, made 0700), refusing any that already differ;
 each written file's sha256 (trimmed content plus newline) shall equal `hashes`; then `/var/lib/dmz/bootstrap/joined.json` as `--join` writes it
 (`fp: "ha-add"`). Before its takeover starts keepalived, the secondary writes `1` to `/run/dmz/ha.maint` (held: on a shared WAN that track file has
 weight 0, so keepalived stays in FAULT and takes no shared address, Q-HA-37), and with `journal` it switches its command journal on (R-LOG-12).

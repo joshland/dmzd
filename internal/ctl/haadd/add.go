@@ -808,7 +808,7 @@ func (x *adder) bringUp() int {
 	}
 	// 9. the secondary
 	x.record("secondary")
-	bundle, hashes, err := bootstrap.PrimaryBundle(c, x.pm)
+	bundle, hashes, err := bootstrap.PrimaryBundle(c, x.pm, x.conv.Secondary)
 	if err != nil {
 		return x.fail(err.Error())
 	}
@@ -1161,7 +1161,7 @@ func runReceive(c *cli.Ctx, a *cli.Args) int {
 	if err := os.WriteFile(path, []byte(rv.Doc), 0o640); err != nil {
 		return c.Fail(err)
 	}
-	done, err := bootstrap.ReceiveBundle(c, m, rv.Bundle, rv.Hashes, rv.From)
+	done, err := bootstrap.ReceiveBundle(c, m, doc, rv.Bundle, rv.Hashes, rv.From)
 	if err != nil {
 		return c.Fail(err)
 	}

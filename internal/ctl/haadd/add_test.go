@@ -20,6 +20,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
@@ -556,7 +557,7 @@ func TestReceive_RCLI79_DocAndSecretsIdentical(t *testing.T) {
 	if _, err := bootstrap.EnsurePrimarySecrets(x.c, x.pm); err != nil {
 		t.Fatal(err)
 	}
-	bundle, hashes, err := bootstrap.PrimaryBundle(x.c, x.pm)
+	bundle, hashes, err := bootstrap.PrimaryBundle(x.c, x.pm, x.conv.Secondary)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -812,6 +813,116 @@ func TestPlan_RCLI83_BGPPeersTodo(t *testing.T) {
 				if strings.Contains(doc, n) {
 					t.Errorf("the plan has %q:\n%s", n, doc)
 				}
+			}
+		})
+	}
+}
+
+// R-CLI-79, R-SEC-47 (report-77). TestReceive_RCLI79_CarriesEveryCommonSecret: the second box gets every common secret file its document names (the
+// ddns credentials, shared by two names, and the HE update password), identical to the primary's, 0600 in a 0700 directory of its kind; the per-node
+// peer API token is never carried; a common secret the primary lacks is reported and not invented.
+func TestReceive_RCLI79_CarriesEveryCommonSecret(t *testing.T) {
+	const (
+		r53   = "/etc/dmz/ddns/route53.secret"
+		cf    = "/etc/dmz/ddns/cloudflare.secret"
+		he    = "/etc/dmz/he/update.secret"
+		token = "/etc/dmz/peer/api.token"
+	)
+	extra, err := config.Parse([]byte("ddns:\n" +
+		"  - {provider: route53, name: a.example.net, secret_file: " + r53 + "}\n" +
+		"  - {provider: route53, name: b.example.net, secret_file: " + r53 + "}\n" +
+		"  - {provider: cloudflare, name: c.example.net, secret_file: " + cf + "}\n" +
+		"ipv6: {mode: tunnel, tunnel: {type: he, server_ipv4: 216.66.22.2, client_ipv6: '2001:470:1f0e:abc::2/64', server_ipv6: '2001:470:1f0e:abc::1', " +
+		"update: {tunnel_id: 123456, username: heuser, password_file: " + he + "}}}\n" +
+		"admin: {peer: {api_token_file: " + token + "}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := extra.(*config.Map)
+	get := func(m *config.Map, k string) any { v, _ := m.Get(k); return v }
+	for _, tc := range []struct {
+		name    string
+		primary map[string]string // the primary's secret files
+		tweak   func(map[string]string)
+		want    []string // written on the second box
+		notHere []string // not on the second box
+		says    string
+		fails   string
+	}{
+		{"all there", map[string]string{r53: "AKIA:secret", cf: "cftoken", he: "hepass", token: "the primary's token"}, nil,
+			[]string{r53, cf, he}, []string{token}, "", ""},
+		{"the primary lacks one", map[string]string{r53: "AKIA:secret", he: "hepass"}, nil,
+			[]string{r53, he}, []string{cf, token}, "NOT carried, the primary has none: ddns[2].secret_file (" + cf + ")", ""},
+		{"a hash differs", map[string]string{r53: "AKIA:secret", cf: "cftoken", he: "hepass"}, func(h map[string]string) { h["file/"+he] = strings.Repeat("0", 64) },
+			nil, nil, "", "NOT identical"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := &event{}
+			x, _, _ := pairEnv(t, ev, goodRemote)
+			if _, err := bootstrap.EnsurePrimarySecrets(x.c, x.pm); err != nil {
+				t.Fatal(err)
+			}
+			// both documents name the same secret files
+			sdoc := x.conv.Secondary
+			sdoc.Set("ddns", get(ex, "ddns"))
+			sdoc.Set("admin", get(ex, "admin"))
+			mp := func(m *config.Map, k string) *config.Map { return get(m, k).(*config.Map) }
+			mp(sdoc, "wan").Set("ipv6", get(ex, "ipv6"))
+			stext, err := ha.DumpPair(sdoc, "SECONDARY", "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			proot := x.c.Env("DMZ_ROOT")
+			for p, v := range tc.primary {
+				if err := os.MkdirAll(filepath.Join(proot, filepath.Dir(p)), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(proot, p), []byte(v+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bundle, hashes, err := bootstrap.PrimaryBundle(x.c, x.pm, sdoc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.tweak != nil {
+				tc.tweak(hashes)
+			}
+			raw, _ := json.Marshal(receive{Doc: stext, Bundle: bundle, Hashes: hashes, From: "192.168.255.1"})
+			root := t.TempDir()
+			out := &bytes.Buffer{}
+			vars := map[string]string{"DMZ_ROOT": root, "DMZ_CONFIG": filepath.Join(root, "etc/dmz/gateway.yml")}
+			c := &cli.Ctx{Prog: "dmzctl", Stdout: out, Stderr: out, Stdin: bytes.NewReader(raw), Env: func(k string) string { return vars[k] },
+				Runner: &apply.FakeRunner{}, Now: time.Now, Ctx: context.Background()}
+			rc := cli.Execute(c, &cli.Spec{Name: "dmzctl", Subs: []*cli.Spec{{Name: "ha", Subs: []*cli.Spec{Spec()}}}}, []string{"ha", "add", "--receive"})
+			if tc.fails != "" {
+				if rc == 0 || !strings.Contains(out.String(), tc.fails) {
+					t.Errorf("rc %d\n%s", rc, out)
+				}
+				return
+			}
+			if rc != 0 {
+				t.Fatalf("rc %d\n%s", rc, out)
+			}
+			for _, p := range tc.want {
+				got, err := os.ReadFile(filepath.Join(root, p))
+				if err != nil || string(got) != tc.primary[p]+"\n" {
+					t.Errorf("%s: %q %v, want the primary's", p, got, err)
+					continue
+				}
+				fi, _ := os.Stat(filepath.Join(root, p))
+				di, _ := os.Stat(filepath.Join(root, filepath.Dir(p)))
+				if fi.Mode().Perm() != 0o600 || di.Mode().Perm() != 0o700 {
+					t.Errorf("%s: mode %v, directory %v", p, fi.Mode().Perm(), di.Mode().Perm())
+				}
+			}
+			for _, p := range tc.notHere {
+				if _, err := os.Stat(filepath.Join(root, p)); err == nil {
+					t.Errorf("%s was carried", p)
+				}
+			}
+			if tc.says != "" && !strings.Contains(out.String(), tc.says) {
+				t.Errorf("no %q:\n%s", tc.says, out)
 			}
 		})
 	}

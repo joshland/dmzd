@@ -30,12 +30,13 @@ func EnsurePrimarySecrets(c *cli.Ctx, m *model.Model) (string, error) {
 	return r.detail, nil
 }
 
-// PrimaryBundle is the primary's bundle (v1, the secrets base64) as JSON and the sha256 of each file in the form the secondary stores it.
-func PrimaryBundle(c *cli.Ctx, m *model.Model) ([]byte, map[string]string, error) {
+// PrimaryBundle is the primary's bundle (v1, the secrets base64) as JSON and the sha256 of each file in the form the secondary stores it. sdoc is the
+// secondary's document: every common secret file it names is carried (R-SEC-47).
+func PrimaryBundle(c *cli.Ctx, m *model.Model, sdoc any) ([]byte, map[string]string, error) {
 	if m.Ha == nil || !m.Ha.IsPrimary() {
 		return nil, nil, errors.New("the bundle is the primary's")
 	}
-	bd, files, err := collectBundle(c, m)
+	bd, files, err := collectBundle(c, m, sdoc)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -54,8 +55,9 @@ func PrimaryBundle(c *cli.Ctx, m *model.Model) ([]byte, map[string]string, error
 }
 
 // ReceiveBundle writes a bundle on the secondary (nothing that differs is replaced), checks every file against want (the primary's hashes) and
-// writes the join record, so `bootstrap` and `doctor` see a completed join. from names the primary in the record.
-func ReceiveBundle(c *cli.Ctx, m *model.Model, raw []byte, want map[string]string, from string) ([]string, error) {
+// writes the join record, so `bootstrap` and `doctor` see a completed join. doc is the secondary's document (its common secrets, R-SEC-47); from
+// names the primary in the record.
+func ReceiveBundle(c *cli.Ctx, m *model.Model, doc any, raw []byte, want map[string]string, from string) ([]string, error) {
 	if m.Ha == nil || m.Ha.IsPrimary() {
 		return nil, errors.New("the bundle is received by the secondary of a pair")
 	}
@@ -64,7 +66,7 @@ func ReceiveBundle(c *cli.Ctx, m *model.Model, raw []byte, want map[string]strin
 		return nil, errors.New("the primary sent a bundle this dmzctl cannot read (different versions?)")
 	}
 	b := &boot{c: c, a: &cli.Args{}, m: m, role: "secondary"}
-	ts, done, err := b.installBundle(bd)
+	ts, done, err := b.installBundle(bd, doc)
 	if err != nil {
 		return nil, err
 	}

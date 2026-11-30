@@ -643,11 +643,11 @@ roles (each failure says what to cable). The matched NICs' MACs fill the seconda
 LAN address shall not answer `arping -D` on the LAN from any MAC but the second box's own NICs (a second box that already holds it passes, report-74). `ha add` prints, before the last question, what the admin must change outside the boxes: DHCP
 relays point at both nodes' own LAN addresses (Q-DHCP-4), BGP and OSPF peers add both nodes' own addresses (R-CLI-83).
 
-**R-CLI-79** (built, gap; TestReceive_RCLI79_DocAndSecretsIdentical, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_QHA36_NoJournalLeavesBothAsTheyWere; Q-HA-32, Q-CLI-13, Q-HA-36, Q-HA-37) **The
+**R-CLI-79** (built, gap; TestReceive_RCLI79_DocAndSecretsIdentical, TestReceive_RCLI79_CarriesEveryCommonSecret, TestBringUp_RCLI80_FailureRevertsAndNeverConfirms, TestBringUp_QHA36_NoJournalLeavesBothAsTheyWere; Q-HA-32, Q-CLI-13, Q-HA-36, Q-HA-37, report-77) **The
 session over the HA cable, the secrets and the pairing.** Both ends of the HA cable get their HA address of the converted documents (temporarily, until
 the applies own them); the HA address of the second box shall answer, and every command after the last question runs over a second master connection
 to it, whose addresses survive both nodes' NIC renames. The second box receives its document and the bundle of `bootstrap --join` (HA secret, sync key,
-tunnel keys) on the stdin of `dmzctl ha add --receive`, never on a command line or a screen; each file is compared by sha256 with the primary's, and the
+tunnel keys, and every common secret file the secondary's document names, R-SEC-47; never a per-node one) on the stdin of `dmzctl ha add --receive`, never on a command line or a screen; each file is compared by sha256 with the primary's, and the
 join record is written as by `bootstrap --join`. The pairing runs `dmzctl ha pair` on both nodes at once and `ha add` compares the two codes itself:
 both outputs reach it over channels the admin vouched for (this node, and the session whose host key the admin confirmed), which is what the comparison
 of two consoles proves. Codes that differ stop the run with nothing confirmed. **The journal** (Q-HA-36): unless `--no-journal` is given, the primary

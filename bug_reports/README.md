@@ -74,4 +74,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-74](report-74.md) | `ha add` refuses a second box that already holds its own planned LAN address | fixed in 2.0.30 (field proof pending) |
 | [report-75](report-75.md) | The OPNsense import drops the Route53 zone id of the DynDNS plugin's accounts, so the update needs a permission the key lacks | fixed in 2.0.31 (field: the zone fix works) |
 | [report-76](report-76.md) | `ha add` does not handle `routing.bgp`: no reminder for its peers; router id and neighbor source stay on the address that becomes the VIP | fixed in 2.0.33 |
-| [report-77](report-77.md) | `ha add` carries only the HA secret, the sync key and the tunnel keys; the second box has no ddns, HE or OSPF secrets | open |
+| [report-77](report-77.md) | `ha add` carries only the HA secret, the sync key and the tunnel keys; the second box has no ddns, HE or OSPF secrets | fixed in 2.0.34 (field proof pending) |

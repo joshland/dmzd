@@ -66,6 +66,15 @@ const (
 	KeyDDNSMap  = "ddns.names[].secret_file" // the map form of ddns (Q-DNS-13)
 )
 
+// perNode are the Table keys whose file belongs to one node of a pair and is never copied to the other (R-SEC-47; owner, 2026-11-29: "per-node
+// secrets is a core requirements. Other secrets are common across the units."): the peer's API token is made on the peer. Every other key is common,
+// and a new key is common unless it is added here. (The other per-node secrets, the API TLS key, the admin overlay and HA overlay keys and the pair
+// key, are named by no config key.)
+var perNode = map[string]bool{KeyPeer: true}
+
+// PerNode reports whether the Table key pattern names a per-node secret (R-SEC-47), which `ha add` and `bootstrap --join` never copy.
+func PerNode(pattern string) bool { return perNode[pattern] }
+
 // confined is, per Table pattern, the directory its value must lie in.
 var confined = map[string]string{KeyHAAuth: DirHA, KeyHASync: DirHA, KeyHE: DirHE, KeyPeer: DirPeer, KeyOSPFAuth: DirOSPF, KeyDDNS: DirDDNS, KeyDDNSMap: DirDDNS}
 
