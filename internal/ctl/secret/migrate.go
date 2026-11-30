@@ -19,7 +19,7 @@ import (
 )
 
 // R-SEC-41 (Q-SEC-3): every secret file lives directly in the directory of its kind. `dmzctl secret migrate` (also `dmzctl secrets migrate`) is what the
-// package scriptlets run at install and upgrade: it moves the flat files of the old layout, keeping mode and owner, makes the directories (0700), and
+// package scriptlets run at install and upgrade: it moves the flat files of the old layout, keeping mode and owner, makes the directories (0700; /etc/dmz/ha 0750, secretfiles.DirMode), and
 // rewrites the paths in gateway.yml. It is idempotent: a second run finds nothing to do.
 
 // Result is what one Migrate run did, line by line (no content of any secret).
@@ -175,7 +175,7 @@ func rewriteConfig(fsys apply.FS, path string, data []byte) error {
 	return nil
 }
 
-// moveFile moves old to new (a rename: mode and owner stay) and makes the directory of new with mode 0700. It reports moved, a note when there was nothing to move,
+// moveFile moves old to new (a rename: mode and owner stay) and makes the directory of new with secretfiles.DirMode (0700; /etc/dmz/ha 0750). It reports moved, a note when there was nothing to move,
 // or a problem when it did nothing and the path in the config must stay.
 func moveFile(fsys apply.FS, old, to string) (moved bool, note, problem string) {
 	oldSt, oldErr := fsys.Lstat(old)
@@ -207,7 +207,7 @@ func moveFile(fsys apply.FS, old, to string) (moved bool, note, problem string) 
 	}
 	dir := to[:strings.LastIndex(to, "/")]
 	if _, err := fsys.Lstat(dir); err != nil {
-		if err := fsys.MkdirMode(dir, 0o700); err != nil {
+		if err := fsys.MkdirMode(dir, secretfiles.DirMode(dir)); err != nil {
 			return false, "", fmt.Sprintf("%s: %v", dir, err)
 		}
 	}

@@ -28,7 +28,7 @@ func init() {
 }
 
 const migrateDesc = "dmzctl secret migrate [-c FILE]: R-SEC-41. Moves the secret files of the old flat layout (/etc/dmz/ha.secret, ha-sync.key, he.secret, admin/peer.token, " +
-	"ospf.<name>.key) into /etc/dmz/ha, /he, /peer and /ospf (mode 0700; the file keeps its mode and owner) and rewrites the paths in the config, changing nothing else. " +
+	"ospf.<name>.key) into /etc/dmz/ha, /he, /peer and /ospf (mode 0700, /etc/dmz/ha 0750 group systemd-network; the file keeps its mode and owner) and rewrites the paths in the config, changing nothing else. " +
 	"Idempotent. The package scriptlets run it at install and upgrade. Exit 1 when something is left for you (a conflict, a path that is not one of the old names)."
 
 func migrateSpec() *cli.Spec {
@@ -240,13 +240,11 @@ func PromptValue(c *cli.Ctx, command string) (string, int) {
 
 // writeFile writes content to path with mode 0600. exclusive makes an existing path an error (O_EXCL, never follows a
 // symlink); otherwise the file is written to a temp file in the same directory and renamed over path. A parent directory
-// that does not exist is created as 0700.
+// that does not exist is created as 0700 (/etc/dmz/ha: 0750, secretfiles.DirMode).
 func writeFile(path string, content []byte, exclusive bool) error {
 	dir := filepath.Dir(path)
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return cli.Errorf("cannot create %s: %v", dir, err)
-		}
+	if err := secretfiles.PrepareDir(dir); err != nil { // R-SEC-41: 0700, /etc/dmz/ha 0750 group systemd-network
+		return cli.Errorf("cannot create %s: %v", dir, err)
 	}
 	if exclusive {
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

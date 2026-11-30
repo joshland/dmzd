@@ -14,7 +14,7 @@ var ErrExists = errors.New("secret file exists")
 
 // Write is the one way a tool creates a secret file from a value it holds (R-SEC-38, R-MIG-2 import exception, Q-WEB-4). logical is the path the
 // config names (checked with Confine for the Table pattern key, R-SEC-41); real is where it lands (the same, or below $DMZ_ROOT). The directory is
-// created with mode 0700, the content is written to a temp file of mode 0600 in the same directory and put in place atomically: without force an
+// created with mode 0700 (/etc/dmz/ha: 0750, DirMode), the content is written to a temp file of mode 0600 in the same directory and put in place atomically: without force an
 // existing file (or symlink) is never replaced (ErrExists), with force it is renamed over. The value is written with one trailing newline and appears
 // in no error text.
 func Write(key, logical, real string, value []byte, force bool) error {
@@ -25,11 +25,8 @@ func Write(key, logical, real string, value []byte, force bool) error {
 		return fmt.Errorf("%s: the value is empty", logical)
 	}
 	dir := filepath.Dir(real)
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return fmt.Errorf("cannot create %s: %v", dir, err)
-		}
-		_ = os.Chmod(dir, 0o700) // make the mode exact whatever the umask
+	if err := PrepareDir(dir); err != nil { // R-SEC-41: 0700, /etc/dmz/ha 0750 group systemd-network
+		return fmt.Errorf("cannot create %s: %v", dir, err)
 	}
 	if _, err := os.Lstat(real); err == nil && !force {
 		return fmt.Errorf("%s: %w", logical, ErrExists)

@@ -43,7 +43,7 @@ var Table = []Entry{
 }
 
 // The per-kind directories of the secret files (R-SEC-41, Q-SEC-3): every `*_file` key names a file directly inside its
-// kind's directory, which the package creates with mode 0700.
+// kind's directory, which the package creates with mode 0700, except DirHA (DirMode).
 const (
 	DirHA   = "/etc/dmz/ha"
 	DirHE   = "/etc/dmz/he"
@@ -54,6 +54,44 @@ const (
 
 // Dirs is every confinement directory.
 var Dirs = []string{DirHA, DirHE, DirPeer, DirOSPF, DirDDNS}
+
+// HADirGroup is the group of DirHA: systemd-networkd runs as the user systemd-network and reads the HA overlay key (/etc/dmz/ha/wgha0.key, mode 0640
+// group systemd-network, R-SW-43) there, so it must traverse the directory (R-SEC-41, report-80). Every other file in it stays 0600 root.
+const HADirGroup = "systemd-network"
+
+// DirMode is the mode a secret directory is created with (R-SEC-41): 0750 for DirHA (group HADirGroup, so networkd can reach the overlay key), 0700 for
+// every other one. dir may carry a root prefix ($DMZ_ROOT/etc/dmz/ha).
+func DirMode(dir string) uint32 {
+	if d := filepath.Clean(dir); d == DirHA || strings.HasSuffix(d, DirHA) {
+		return 0o750
+	}
+	return 0o700
+}
+
+// PrepareDir creates the secret directory dir (a real path) when it is missing, with DirMode; DirHA also gets the group HADirGroup when the host has it
+// (as root; an unprivileged run keeps its own group). An existing directory is left as it is: the apply and the package keep DirHA right (R-SEC-41).
+func PrepareDir(dir string) error {
+	if _, err := os.Stat(dir); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	mode := DirMode(dir)
+	if err := os.MkdirAll(dir, os.FileMode(mode)); err != nil {
+		return err
+	}
+	if err := os.Chmod(dir, os.FileMode(mode)); err != nil { // exact, whatever the umask
+		return err
+	}
+	if mode == 0o750 && os.Geteuid() == 0 {
+		if g, err := user.LookupGroup(HADirGroup); err == nil {
+			if gid, err := strconv.Atoi(g.Gid); err == nil {
+				_ = os.Chown(dir, 0, gid)
+			}
+		}
+	}
+	return nil
+}
 
 // Kind keys of Confine: the Pattern of the Table entry the value belongs to.
 const (

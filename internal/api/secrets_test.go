@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
 const secretCfg = "ha:\n  auth_pass_file: /etc/dmz/ha/vrrp.secret\nwan:\n  ipv6:\n    tunnel:\n      update:\n        password_file: /etc/dmz/he/update.secret\n" +
@@ -46,7 +48,7 @@ func putBody(value string, force bool) string {
 	return string(b)
 }
 
-// TestSecretPut_RAPI10_AtomicMode0600InTheKindsDirectory : the file is the one the key names, mode 0600, in its directory (0700), holding the value and a newline; the
+// TestSecretPut_RAPI10_AtomicMode0600InTheKindsDirectory : the file is the one the key names, mode 0600, in its directory (0700; /etc/dmz/ha 0750), holding the value and a newline; the
 // answer has no value.
 func TestSecretPut_RAPI10_AtomicMode0600InTheKindsDirectory(t *testing.T) {
 	s, root := secretFixture(t)
@@ -72,7 +74,7 @@ func TestSecretPut_RAPI10_AtomicMode0600InTheKindsDirectory(t *testing.T) {
 			if fi.Mode().Perm() != 0o600 || !fi.Mode().IsRegular() {
 				t.Errorf("mode %v", fi.Mode())
 			}
-			if di, _ := os.Stat(filepath.Dir(real)); di.Mode().Perm() != 0o700 {
+			if di, _ := os.Stat(filepath.Dir(real)); uint32(di.Mode().Perm()) != secretfiles.DirMode(filepath.Dir(tc.path)) { // R-SEC-41: /etc/dmz/ha 0750, the others 0700
 				t.Errorf("dir mode %v", di.Mode())
 			}
 			if b, _ := os.ReadFile(real); string(b) != theValue+"\n" {

@@ -60,8 +60,8 @@ func TestMigrate_RSEC41_MovesAndRewrites(t *testing.T) {
 			t.Errorf("%s is still there", old)
 		}
 	}
-	for _, d := range []string{"/etc/dmz/ha", "/etc/dmz/he", "/etc/dmz/peer", "/etc/dmz/ospf"} {
-		if st, err := m.Lstat(d); err != nil || !st.IsDir || st.Mode != 0o700 {
+	for d, mode := range map[string]uint32{"/etc/dmz/ha": 0o750, "/etc/dmz/he": 0o700, "/etc/dmz/peer": 0o700, "/etc/dmz/ospf": 0o700} { // R-SEC-41: /etc/dmz/ha 0750 (networkd reads wgha0.key)
+		if st, err := m.Lstat(d); err != nil || !st.IsDir || st.Mode != mode {
 			t.Errorf("%s: %+v %v", d, st, err)
 		}
 	}

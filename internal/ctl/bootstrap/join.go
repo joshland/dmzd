@@ -78,7 +78,7 @@ type target struct {
 	mode             os.FileMode
 	data             []byte
 	flag             string // the flag that allows replacing a different file: rotate-ha-secret or replace-keys
-	secretDir        bool   // a common secret file (R-SEC-47): its directory is made 0700 (R-SEC-41)
+	secretDir        bool   // a secret file of R-SEC-41: its directory is made as secretfiles.PrepareDir makes it (0700; /etc/dmz/ha 0750 group systemd-network)
 }
 
 func (b *boot) secondarySecrets(do bool) result {
@@ -336,13 +336,13 @@ func (b *boot) installBundle(bd bundle, doc any) ([]target, []string, error) {
 	if err != nil || vrrpValid(strings.TrimSpace(string(sec))) != nil {
 		return nil, nil, fmt.Errorf("the primary's HA secret is not 1 to 8 characters")
 	}
-	ts = append(ts, target{key: "secret", label: "HA secret", path: c.RP(m.Ha.SecretFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sec)) + "\n"), flag: "rotate"})
+	ts = append(ts, target{key: "secret", label: "HA secret", path: c.RP(m.Ha.SecretFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sec)) + "\n"), flag: "rotate", secretDir: true})
 	if m.Ha.SyncKeyFile != "" {
 		sk, err := base64.StdEncoding.DecodeString(bd.Sync)
 		if err != nil || syncValid(strings.TrimSpace(string(sk))) != nil {
 			return nil, nil, fmt.Errorf("the primary sent no usable HA sync key (this node's config names a sync key)")
 		}
-		ts = append(ts, target{key: "sync", label: "HA sync key", path: c.RP(m.Ha.SyncKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sk)) + "\n"), flag: "rotate"})
+		ts = append(ts, target{key: "sync", label: "HA sync key", path: c.RP(m.Ha.SyncKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(sk)) + "\n"), flag: "rotate", secretDir: true})
 	}
 	names := map[string]bool{}
 	for _, tn := range m.Tunnels() {
@@ -408,8 +408,8 @@ func (b *boot) installBundle(bd bundle, doc any) ([]target, []string, error) {
 			if err := ensureDir(filepath.Dir(filepath.Dir(tg.path)), 0o700); err != nil || ensureDir(filepath.Dir(tg.path), 0o700) != nil {
 				return nil, nil, fmt.Errorf("cannot create %s", filepath.Dir(tg.path))
 			}
-		} else if tg.secretDir { // R-SEC-41: the directory of its kind is 0700
-			if err := ensureDir(filepath.Dir(tg.path), 0o700); err != nil {
+		} else if tg.secretDir { // R-SEC-41: the directory of its kind (0700; /etc/dmz/ha 0750 group systemd-network, report-80)
+			if err := secretfiles.PrepareDir(filepath.Dir(tg.path)); err != nil {
 				return nil, nil, fmt.Errorf("%v", err)
 			}
 		} else if err := ensureDir(filepath.Dir(tg.path), 0o755); err != nil {

@@ -121,7 +121,8 @@ package_dmzd() {
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
   # the rendered files and units live under /etc and /usr/lib/dmz, written by the apply (16-paths); the package creates their parents
   install -dm755 "$pkgdir/etc/dmz" "$pkgdir/usr/lib/dmz/ha" "$pkgdir/var/lib/dmz" "$pkgdir/usr/share/$pkgname"
-  install -dm700 "$pkgdir/etc/dmz/ha" "$pkgdir/etc/dmz/he" "$pkgdir/etc/dmz/peer" "$pkgdir/etc/dmz/ospf" "$pkgdir/etc/dmz/ddns"   # R-SEC-41: the secret directories
+  install -dm750 "$pkgdir/etc/dmz/ha"   # R-SEC-41: group systemd-network (the tmpfiles line sets it), networkd reads wgha0.key there (report-80)
+  install -dm700 "$pkgdir/etc/dmz/he" "$pkgdir/etc/dmz/peer" "$pkgdir/etc/dmz/ospf" "$pkgdir/etc/dmz/ddns"   # R-SEC-41: the secret directories
   install -Dm644 packaging/arch/dmzd.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/dmzd.conf"
   install -Dm644 packaging/arch/dmzd.service "$pkgdir/usr/lib/systemd/system/dmzd.service"
   # off until enabled on a road-warrior machine: systemctl enable --now dmz-client-watch@<tunnel> (docs/install/INSTALL.md, Q-HA-7)

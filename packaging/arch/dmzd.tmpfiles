@@ -3,8 +3,10 @@ d /run/dmz 0755 root root -
 d /var/lib/dmz 0755 root root -
 d /var/lib/dmz/vpn 0700 root root -
 d /var/lib/dmz/vpn/requests 0700 root root -
-# The per-kind secret directories (R-SEC-41, Q-SEC-3): every *_file key names a file directly in one of them.
-d /etc/dmz/ha 0700 root root -
+# The per-kind secret directories (R-SEC-41, Q-SEC-3): every *_file key names a file directly in one of them. A `d` line also resets the mode and
+# owner of an existing directory at every boot, so /etc/dmz/ha must be stated as it has to be: 0750 group systemd-network, because systemd-networkd
+# (user systemd-network) reads the HA overlay key /etc/dmz/ha/wgha0.key there (R-SW-43). Every secret file in it stays 0600 root (report-80).
+d /etc/dmz/ha 0750 root systemd-network -
 d /etc/dmz/he 0700 root root -
 d /etc/dmz/peer 0700 root root -
 d /etc/dmz/ospf 0700 root root -
