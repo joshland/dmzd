@@ -15,8 +15,18 @@ import (
 
 func main() {
 	banner.Main("dmz-mcp")
-	if clicomplete.Handle("dmz-mcp", &clicomplete.Node{Opts: []clicomplete.Opt{{Names: []string{"--version"}}}, Subs: []*clicomplete.Node{{Name: "completion", ArgVals: []string{"bash"}}}}, os.Args[1:], os.Stdout) { // R-CLI-69
+	setup := &clicomplete.Node{Name: "setup", Opts: []clicomplete.Opt{ // R-AI-11
+		{Names: []string{"--host"}, Value: true}, {Names: []string{"--url"}, Value: true}, {Names: []string{"--api-port"}, Value: true},
+		{Names: []string{"--name"}, Value: true}, {Names: []string{"--token-file"}, Value: true, File: true},
+		{Names: []string{"--apply-token-file"}, Value: true, File: true}, {Names: []string{"--config"}, Value: true, File: true},
+		{Names: []string{"--harness"}, Value: true, Choices: mcp.HarnessNames()},
+		{Names: []string{"--allow-apply"}}, {Names: []string{"--force"}}, {Names: []string{"--dry-run"}}, {Names: []string{"--list"}},
+	}}
+	if clicomplete.Handle("dmz-mcp", &clicomplete.Node{Opts: []clicomplete.Opt{{Names: []string{"--version"}}}, Subs: []*clicomplete.Node{{Name: "completion", ArgVals: []string{"bash"}}, setup}}, os.Args[1:], os.Stdout) { // R-CLI-69
 		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "setup" { // R-AI-11: wires dmz-mcp into the AI tools; it never starts the server
+		os.Exit(mcp.RunSetup(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("dmz-mcp %s\n", version.Version)

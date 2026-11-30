@@ -4,6 +4,28 @@
 never as root, and gives an assistant tools to validate, render, diagram and check a `gateway.yml`, and to plan (and, when you
 enable it, apply) a change on a dmzd. It never sees a token, a key or a secret file.
 
+## Set it up with one command
+
+On the workstation where the assistant runs (after *Install it* below, so `dmz-mcp` is on your PATH):
+
+    dmz-mcp setup --host root@fw.example
+
+It reads the firewall's API certificate over ssh and pins it (it never trusts a certificate on first use), creates a plan-scope token
+on the firewall and streams it into `~/.config/dmz/plan.token` (mode 0600; the token is never printed), writes `~/.config/dmz/mcp.json`
+(mode 0600) and registers `dmz` in each AI tool it finds: Claude Code, Claude Desktop, Codex CLI, Gemini CLI and OpenCode. Then it
+calls the status route once and tells you the next step (restart the app, or start a new session).
+
+- `dmz-mcp setup --list` shows every tool, whether it is supported and whether it is installed here. `--harness claude-code,opencode`
+  names the ones to register (default `auto`: the installed ones).
+- `--dry-run` prints every file it would write and every command it would run, and writes nothing and creates no token.
+- `--allow-apply` also creates an apply-scope token and enables `dmz_apply`, `dmz_confirm` and `dmz_rollback`. Only use it on purpose.
+- An existing token file, config or `dmz` entry is never replaced without `--force`; the config change is shown first and the old config
+  is kept as `mcp.json.bak-<time>`. A second run changes nothing in the tools it has already registered.
+- ChatGPT, VS Code, Cursor and Pi are not supported (`--list` says why): ChatGPT connects only to remote servers, and the others' file
+  formats could not be confirmed from their documentation.
+
+The steps below are what the command does, by hand, and stay the reference for a setup it cannot make.
+
 ## Install it (Arch workstation)
 
 On Debian, Ubuntu, Fedora, CentOS Stream or RHEL, install `dmzd-tools` with apt or dnf as [install/INSTALL-OTHER.md](../install/INSTALL-OTHER.md) says, then go on with *Configure it* below.
