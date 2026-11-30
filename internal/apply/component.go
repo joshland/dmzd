@@ -402,6 +402,13 @@ func (e *Engine) adminKeys(ctx context.Context) error {
 	if e.Opt.Check {
 		return nil
 	}
+	fixed, err := NetworkdKeyAccess(e.FS, e.Opt.SetOwner, "/etc/dmz/admin", e.in.Extras.AdminKeys) // R-APPLY-61: existing keys and their directory
+	if err != nil {
+		return fail("%v", err)
+	}
+	for _, f := range fixed {
+		e.report.change("%s", f)
+	}
 	created, err := EnsureAdminKeys(ctx, e.FS, e.Run, e.Opt.SetOwner, e.in.Extras.AdminKeys)
 	for _, priv := range created {
 		e.report.change("generated the admin overlay key %s", priv)
@@ -441,7 +448,8 @@ func EnsureAdminKeys(ctx context.Context, fs FS, run Runner, setOwner bool, priv
 }
 
 // linkOverlayKey copies the pair key to the file networkd reads (0640, group systemd-network): the pair key is the WireGuard key of the link-local overlay
-// (Q-HA-9) and stays 0600 root where it is. The copy follows the source, so a re-keyed pair is picked up.
+// (Q-HA-9) and stays 0600 root where it is. The copy follows the source, so a re-keyed pair is picked up. R-APPLY-61: every apply also puts the directory
+// (0750 root:systemd-network) and the key's mode and owner right, whether or not the bytes changed, and reports what it corrected (report-80).
 func (e *Engine) linkOverlayKey() error {
 	if e.Opt.Check {
 		return nil
@@ -451,23 +459,69 @@ func (e *Engine) linkOverlayKey() error {
 		return fail("cannot read the pair key %s: %v", e.in.Extras.LinkOverlayKey, err)
 	}
 	dst := model.LinkOverlayKeyFile
-	if have, err := e.FS.ReadFile(dst); err == nil && string(have) == string(src) {
-		return nil
+	fixed, err := NetworkdKeyAccess(e.FS, e.Opt.SetOwner, "/etc/dmz/ha", nil)
+	if err != nil {
+		return fail("%v", err)
 	}
-	if err := e.FS.MkdirMode("/etc/dmz/ha", 0o750); err != nil {
-		return fail("cannot create /etc/dmz/ha: %v", err)
+	if have, err := e.FS.ReadFile(dst); err != nil || string(have) != string(src) {
+		if err := e.FS.WriteFile(dst, src, 0o640); err != nil {
+			return fail("cannot write %s: %v", dst, err)
+		}
+		e.report.change("wrote the link-local overlay key %s", dst)
 	}
-	if e.Opt.SetOwner && e.FS.HasGroup("systemd-network") { // networkd runs as systemd-network: it must be able to traverse the directory to read the key
-		_ = e.FS.Chown("/etc/dmz/ha", "root", "systemd-network")
+	more, err := NetworkdKeyAccess(e.FS, e.Opt.SetOwner, "", []string{dst})
+	if err != nil {
+		return fail("%v", err)
 	}
-	if err := e.FS.WriteFile(dst, src, 0o640); err != nil {
-		return fail("cannot write %s: %v", dst, err)
+	for _, f := range append(fixed, more...) {
+		e.report.change("%s", f)
 	}
-	if e.Opt.SetOwner && e.FS.HasGroup("systemd-network") {
-		_ = e.FS.Chown(dst, "root", "systemd-network")
-	}
-	e.report.change("wrote the link-local overlay key %s", dst)
 	return nil
+}
+
+// networkdGroup is the group systemd-networkd runs as: it reads the WireGuard key files of the overlays (R-APPLY-61).
+const networkdGroup = "systemd-network"
+
+// NetworkdKeyAccess is R-APPLY-61: systemd-networkd (user systemd-network) must be able to read the WireGuard private keys it is given (the HA overlay's
+// /etc/dmz/ha/wgha0.key, the admin overlay's /etc/dmz/admin/*.key). dir (when not "") is made 0750 root:systemd-network, each existing key in keys 0640
+// root:systemd-network; the owner only with setOwner and when the host has the group, as everywhere in the apply. A missing directory is created (not a
+// correction); a missing key or a symlink is left alone. It returns one line per correction, for the apply's report. Only these paths are touched: the
+// other secret files in the directory stay 0600 root.
+func NetworkdKeyAccess(fs FS, setOwner bool, dir string, keys []string) ([]string, error) {
+	var out []string
+	owner := setOwner && fs.HasGroup(networkdGroup)
+	fix := func(p string, mode uint32, what string) {
+		fi, err := fs.Lstat(p)
+		if err != nil || fi.IsLink {
+			return
+		}
+		if fi.Mode != mode {
+			if err := fs.Chmod(p, mode); err == nil {
+				out = append(out, fmt.Sprintf("corrected the mode of %s %s from %04o to %04o (networkd reads the key as %s)", what, p, fi.Mode, mode, networkdGroup))
+			}
+		}
+		if owner && (fi.Owner != "root" || fi.Group != networkdGroup) {
+			if err := fs.Chown(p, "root", networkdGroup); err == nil {
+				out = append(out, fmt.Sprintf("corrected the owner of %s %s from %s:%s to root:%s", what, p, fi.Owner, fi.Group, networkdGroup))
+			}
+		}
+	}
+	if dir != "" {
+		if _, err := fs.Lstat(dir); notExist(err) {
+			if err := fs.MkdirMode(dir, 0o750); err != nil {
+				return out, fmt.Errorf("cannot create %s: %v", dir, err)
+			}
+			if owner {
+				_ = fs.Chown(dir, "root", networkdGroup)
+			}
+		} else {
+			fix(dir, 0o750, "the key directory")
+		}
+	}
+	for _, k := range keys {
+		fix(k, 0o640, "the key")
+	}
+	return out, nil
 }
 
 // consoleKey is R-APPLY-36: the dnsdist console key, created once.
