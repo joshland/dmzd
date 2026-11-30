@@ -23,7 +23,7 @@ func init() { cli.Register(Spec()) }
 
 // Spec is the `dmzctl dhcp` command group (R-CLI-23).
 func Spec() *cli.Spec {
-	return &cli.Spec{Name: "dhcp", Help: "Kea DHCP: status, leases, history, release, reserve", Subs: []*cli.Spec{
+	return &cli.Spec{Name: "dhcp", Root: cli.RootYes, Help: "Kea DHCP: status, leases, history, release, reserve", Subs: []*cli.Spec{
 		{Name: "status", Help: "service, pool use, packet counters, HA state", Run: runStatus},
 		{Name: "leases", Help: "current leases", Flags: []*cli.Flag{
 			{Names: []string{"--active"}, Dest: "active", Kind: cli.Bool},

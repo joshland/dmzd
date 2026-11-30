@@ -38,7 +38,7 @@ const (
 // Spec is the `bootstrap` command.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "bootstrap", Help: "prepare this node, or both nodes of an HA pair, for the first apply (idempotent, backed up)",
+		Name: "bootstrap", Root: cli.RootYes, Help: "prepare this node, or both nodes of an HA pair, for the first apply (idempotent, backed up)",
 		Desc: "dmzctl bootstrap: from a base-installed Arch box to a node dmzd can apply, step by step.\n\n" +
 			"  preflight  config  validate  secrets  takeover  pairing\n\n" +
 			"Every step says ok (already done), changed, would change (--dry-run) or refused. A second run changes nothing. An HA primary prints a pairing token;\n" +

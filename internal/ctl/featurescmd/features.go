@@ -17,7 +17,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `features` command.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "features", Help: "features the config uses and does not use yet",
+		Name: "features", Root: cli.RootConfig, Help: "features the config uses and does not use yet",
 		Desc: "dmzctl features [FILE] [--json]: lists what the validated config uses (configured), what it does not (not_configured) and what\n" +
 			"it switched off on purpose (declined), with a suggestion for each unused high or medium weight feature. Advice only: nothing\n" +
 			"is changed. FILE defaults to the configured gateway.yml.\n",

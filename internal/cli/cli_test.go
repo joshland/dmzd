@@ -62,8 +62,8 @@ func TestParse_RCLI4(t *testing.T) {
 		{[]string{"vpn", "add", "--need", "N", "--mode", "z", "n1"}, 2, "", "argument --mode: invalid choice: 'z' (choose from 'a', 'b')"},
 		{[]string{"vpn", "add", "n1"}, 2, "", "dmzctl vpn add: error: the following arguments are required: --need"},
 		{[]string{"vpn", "add", "--need", "N"}, 2, "", "the following arguments are required: name"},
-		{[]string{"vpn", "add", "--need", "N", "--bogus", "n1"}, 2, "", "unrecognized arguments: --bogus"},
-		{[]string{"nope"}, 2, "", "argument command: invalid choice: 'nope' (choose from 'vpn', 'go')"},
+		{[]string{"vpn", "add", "--need", "N", "--bogus", "n1"}, 2, "", `dmzctl vpn add: unknown option "--bogus".`},
+		{[]string{"nope"}, 2, "", `dmzctl: unknown command "nope".`},
 		{[]string{"go"}, 7, "", ""},
 		{[]string{"vpn"}, 2, "usage: dmzctl vpn", ""}, // a group without a subcommand prints its help on stdout, exit 2
 		{[]string{"-h"}, 0, "usage: dmzctl", ""},      // help exits 0

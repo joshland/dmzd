@@ -15,7 +15,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `routing` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "routing", Help: "internal routing: OSPF neighbours, BGP sessions and routes of BIRD",
+		Name: "routing", Root: cli.RootYes, Help: "internal routing: OSPF neighbours, BGP sessions and routes of BIRD",
 		Desc: "dmzctl routing status: the OSPF neighbours (when routing.ospf is enabled), the BGP sessions (when routing.bgp is enabled) and the route count of BIRD. Read-only.\n",
 		Subs: []*cli.Spec{{Name: "status", Help: "OSPF neighbours and the BIRD route count", Run: runStatus}},
 	}

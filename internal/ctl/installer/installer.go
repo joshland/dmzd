@@ -58,7 +58,7 @@ var DialogHook func(c *cli.Ctx, a *cli.Args) int
 // Spec is the `installer` group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "installer", Help: "the console-only installer account of a bare box (root; R-SEC-44)",
+		Name: "installer", Root: cli.RootYes, Help: "the console-only installer account of a bare box (root; R-SEC-44)",
 		Desc: "dmzctl installer: the temporary local login `installer` (default password " + DefaultPassword + ") that runs the installer dialog on the console.\n\n" +
 			"  dmzctl installer enable [--for 24h]   create it (a box without a gateway.yml only), with its sudoers list, the ssh deny and an expiry (at most 7d)\n" +
 			"  dmzctl installer disable              remove it (idempotent)\n" +
@@ -72,7 +72,7 @@ func Spec() *cli.Spec {
 				Run: runEnable},
 			{Name: "disable", Help: "remove the account, its home, sudoers entry, ssh drop-in and timer", Run: runDisable},
 			{Name: "status", Help: "is the account enabled", Run: func(c *cli.Ctx, _ *cli.Args) int { statusLine(c, InstallerUser, installerState); return 0 }},
-			{Name: "shell", Help: "what the account's login shell runs: the installer dialog", Run: runShell},
+			{Name: "shell", Root: cli.RootNone, Help: "what the account's login shell runs: the installer dialog", Run: runShell},
 		},
 	}
 }

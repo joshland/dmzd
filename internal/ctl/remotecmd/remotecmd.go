@@ -38,7 +38,7 @@ func init() {
 		if core[name] {
 			continue
 		}
-		cli.Register(&cli.Spec{Name: name, Help: n.help, Run: func(c *cli.Ctx, _ *cli.Args) int {
+		cli.Register(&cli.Spec{Name: name, Root: cli.RootNone, Help: n.help, Run: func(c *cli.Ctx, _ *cli.Args) int {
 			return c.Failf("%s works through the API of a remote dmzd: use --host [user@]host (docs/admin/REMOTE.md); on the box, run dmzctl apply", name)
 		}})
 	}

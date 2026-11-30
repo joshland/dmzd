@@ -283,3 +283,23 @@ func TestActiveLeases_RCLI10(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// R-CLI-89: without root, Kea's control socket refuses the connection; status says that the line needs root, not that Kea is unreachable.
+func TestStatus_RCLI89_KeaPermissionSaysNeedsRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root connects to a 0000 socket")
+	}
+	e := setup(t, "")
+	write(t, e.cfg, "hostname: x\n")
+	kea(t, e.root, `{"result":3,"text":"0 IPv4 lease(s) found."}`)
+	if err := os.Chmod(filepath.Join(e.root, "run/kea/kea4-ctrl-socket"), 0); err != nil {
+		t.Fatal(err)
+	}
+	e.run.On(`^ip -j addr`, apply.Result{Stdout: "[]"})
+	if code := e.status(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if out := e.out.String(); !strings.Contains(out, "  DHCP leases n/a (needs root)\n") || strings.Contains(out, "not reachable") {
+		t.Errorf("got\n%s", out)
+	}
+}
