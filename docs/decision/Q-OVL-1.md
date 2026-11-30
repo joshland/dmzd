@@ -35,17 +35,22 @@ A (fewer values to keep in sync, no schema change).
 
 ## Decision
 
-Owner (2026-11-30), verbatim: "each tunnel must have it's own keypair. There is no other way to make this work"
+Owner (2026-11-30), first answer, verbatim: "each tunnel must have it's own keypair. There is no other way to make this work"
 
-Option B. Every overlay tunnel keeps its own keypair (`/etc/dmz/admin/<iface>.key`, as R-OVL-2 has it); `admin.peer` carries the peer's
-public key for each path (for example `public_keys: {lan: ..., ha: ...}`; the shape is settled in the spec change, with `public_key` read as
-the `lan` key so that existing documents stay valid); the renderer writes each path's own peer key; `dmzctl ha peer setup` writes every path's
-key from the keys the peer already sends, and `--paths lan,ha` is accepted. The Terraform provider and the peer sync treat the per-path keys as
-per-node values.
+After being told that WireGuard does accept one key on several interfaces (different listen ports), the owner changed the decision the same
+day, verbatim: "ok, if wireguard will truly allow us to use te same key on different interfaces - is there any reason not to do this?  I like
+the cleanliness of split keys, but the additional files during a DR operation could be difficult." and then: "ok, one key per node.  It's  the
+identity and it means less headache for DR, rebuilt, and deployment. It also reduces config file clutter."
+
+**Option A.** A node has one admin overlay key, its overlay identity: every path's interface (`wgadm-lan`, `wgadm-ha`) reads the same private
+key file, and `admin.peer.public_key` stays one value, the peer's identity, written into the peer section of every path. No schema change.
+Existing per-path key files are folded into the one key (the `lan` key becomes the node's key, so a pair linked with `--paths lan` changes
+nothing); `dmzctl ha peer setup` exchanges one key per node and accepts `--paths lan,ha`. The Terraform provider and the peer sync carry one
+value per node.
 
 ## Actions
 
-- [ ] Spec: R-OVL-1 (the per-path keys in `admin.peer`, validation), R-OVL-2 (each path's peer key), R-OVL-5 and R-CLI-84 (`ha peer setup`
-  writes every path).
+- [ ] Spec: R-OVL-2 (one key file per node for every path), R-OVL-5 and R-CLI-84 (`ha peer setup` exchanges the node key; `--paths lan,ha`
+  accepted); the migration of existing per-path key files.
 - [ ] Build with tests naming the R-ids (TestAdminOverlay_ROVL2_EachPathHasItsPeersKey), V20 on the local bed with `--paths lan,ha`; report-79
   fixed.

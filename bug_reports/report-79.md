@@ -1,6 +1,6 @@
 # report-79: the `ha` path of the admin overlay is given the peer's `lan` public key
 
-- **Status:** open (fix decided: Q-OVL-1, one keypair per path)
+- **Status:** open (fix decided: Q-OVL-1, one overlay key per node)
 - **Found:** 2026-11-29, while building `dmzctl ha peer setup` (2.0.36), on the local bed
 - **Area:** admin overlay (`admin:`, `internal/render/admin.go`), `dmzctl ha peer setup` (`internal/ctl/hapeer`)
 - **Requirements:** R-OVL-1, R-OVL-2, R-CLI-84
@@ -42,7 +42,7 @@ and `sectionPlan` (about line 451) writes only `WGKeys[paths[0]]`.
 
 ## Fix and test
 
-Decided by Q-OVL-1 (owner, 2026-11-30): one keypair per path, the first way below. The two ways considered:
+Decided by Q-OVL-1 (owner, 2026-11-30): one overlay key per node for all paths, the second way below. The two ways considered:
 
 - **One key per path in `admin.peer`** (a schema addition: e.g. `public_keys: {lan: ..., ha: ...}`, `public_key` kept as the `lan` key), R-OVL-1
   and R-OVL-2 changed, the renderer picks the key of each path, `ha peer setup` writes both from the `WGKeys` the peer already sends.
