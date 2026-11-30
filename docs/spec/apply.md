@@ -440,7 +440,7 @@ words (addresses removed, rules that open or close a port, sessions that would b
 (with diff, secrets masked) or removed, handlers that would run, services enabled, disabled, started or stopped, virtual links dropped (with the
 R-APPLY-15 reason and the R-APPLY-16 block), packages to install.
 
-**R-APPLY-51** (built; TestPlanHash_RAPPLY51, TestStalePlanRefused_RAPPLY51) Plans are content-addressed: apply refuses a plan whose base state changed since the plan was made.
+**R-APPLY-51** (built; TestPlanHash_RAPPLY51, TestStalePlanRefused_RAPPLY51, TestRenderedDigest_RAPPLY51_StableOnAPairedNode) Plans are content-addressed: apply refuses a plan whose base state changed since the plan was made. The same document on the same host shall give the same hash (until 2.0.36 the address of a pointer in the apply extras went into it on a paired node, so every hash-guarded apply there was refused as stale; found by the local bed, V20).
 
 **R-APPLY-52** (built; TestApplyConfirm_RAPPLY52_53, TestFailedApplyRollsBack_RAPPLY52, TestRollbackUnitStates_RAPPLY52) Apply (`POST /v1/apply`) applies a plan with the semantics of Part A and arms a rollback (dead-man) timer; the
 pre-apply state is snapshotted first. Diagnostics of a failure are collected before a rollback.

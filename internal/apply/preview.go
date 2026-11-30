@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -63,7 +64,8 @@ func renderedDigest(in Input, version string) string {
 		sum := sha256.Sum256([]byte(f.Content))
 		fmt.Fprintf(&b, "%s %x\n", f.Path, sum)
 	}
-	fmt.Fprintf(&b, "%v\n", in.Extras)
+	ex, _ := json.Marshal(in.Extras) // by value: %v would print the address of a pointer field (LinkOverlay), new at every render
+	b.Write(append(ex, '\n'))
 	return digest(b.String())
 }
 
