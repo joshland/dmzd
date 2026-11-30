@@ -4,6 +4,7 @@ package haadd
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"syscall"
 	"time"
 )
+
+var randRead = rand.Read
 
 // The wire match of R-CLI-78 (docs/contracts/ha-add.md section 4): the primary sends raw Ethernet frames, one role per NIC, and the secondary reports
 // which of its NICs saw which role. A frame needs no IP address, so it works before either box has one on the segment, and an AF_PACKET socket is

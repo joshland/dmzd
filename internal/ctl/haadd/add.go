@@ -15,11 +15,9 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
-	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,6 +30,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/hassh"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/secret"
 	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -40,6 +39,9 @@ import (
 )
 
 func init() { ha.AddSub(Spec()) }
+
+// Remote is the session with the second box (R-CLI-76, docs/contracts/ha-add.md section 2); tests replace it with a fake.
+type Remote = hassh.Remote
 
 // Paths on the primary.
 const (
@@ -410,7 +412,7 @@ func (x *adder) interactive() (func(), error) {
 	if failed(pre) {
 		return cleanup, fmt.Errorf("the second box is not ready (FAIL above)")
 	}
-	if s, ok := x.r.(*sshRemote); ok {
+	if s, ok := x.r.(*hassh.Session); ok {
 		if err := x.sudo(s); err != nil {
 			return cleanup, err
 		}
@@ -510,29 +512,28 @@ func (x *adder) journalNote() string {
 }
 
 // sudo finds how the login becomes root on the second box and checks it once.
-func (x *adder) sudo(s *sshRemote) error {
+func (x *adder) sudo(s *hassh.Session) error {
 	switch {
 	case x.facts.Root:
-		s.sudoMode = "root"
+		s.SetSudo("root", nil)
 	case x.facts.SudoNoPasswd:
-		s.sudoMode = "nopasswd"
+		s.SetSudo("nopasswd", nil)
 	default:
-		s.sudoMode = "password"
 		tty, err := ttyIn()
 		if err != nil {
 			return fmt.Errorf("sudo on the second box needs its password and there is no terminal to ask on: %v", err)
 		}
 		defer tty.Close()
-		fmt.Fprintf(x.c.Stderr, "sudo password of %s on %s (asked once, kept in memory only): ", s.login, x.host)
+		fmt.Fprintf(x.c.Stderr, "sudo password of %s on %s (asked once, kept in memory only): ", s.Login(), x.host)
 		pw, err := secret.ReadHidden(tty)
 		fmt.Fprintln(x.c.Stderr)
 		if err != nil {
 			return err
 		}
-		s.sudoPass = []byte(pw)
+		s.SetSudo("password", []byte(pw))
 	}
 	if _, err := x.remote(30*time.Second, "true", nil, true); err != nil {
-		return fmt.Errorf("%w (%v)", errNoSudo, err)
+		return fmt.Errorf("%w (%v)", hassh.ErrNoSudo, err)
 	}
 	return nil
 }
@@ -732,12 +733,12 @@ func (x *adder) haSession(undo *[]func()) error {
 		return fmt.Errorf("the HA cable does not carry traffic: %s does not answer %s", x.haPeer, x.haLocal.Addr())
 	}
 	x.say("  pass the HA cable carries traffic (%s <-> %s)", x.haLocal.Addr(), x.haPeer)
-	if s, ok := x.r.(*sshRemote); ok {
-		if err := s.pinHost(x.host, x.haPeer.String()); err != nil {
+	if s, ok := x.r.(*hassh.Session); ok {
+		if err := s.PinHost(x.host, x.haPeer.String()); err != nil {
 			return err
 		}
 		x.say("\nopening the session over the HA cable (%s); everything after this runs over it", x.haPeer)
-		if err := s.openMaster(x.c.Ctx, x.haPeer.String()); err != nil {
+		if err := s.OpenMaster(x.c.Ctx, x.haPeer.String()); err != nil {
 			return err
 		}
 	}
@@ -1226,57 +1227,8 @@ func revert(c *cli.Ctx) error {
 
 // openSSH confirms the host key and opens the first master connection (R-CLI-76 step 1).
 func openSSH(x *adder, login, host string) (Remote, error) {
-	c := x.c
-	scan := c.ExecRaw(20*time.Second, apply.Cmd{Argv: []string{"ssh-keyscan", "-T", "10", "-t", "ed25519", host}})
-	if scan.Err != nil {
-		return nil, fmt.Errorf("cannot reach ssh on %s: %v", host, scan.Err)
-	}
-	var key string
-	for _, ln := range strings.Split(scan.Stdout, "\n") {
-		if f := strings.Fields(ln); len(f) >= 3 && f[1] == "ssh-ed25519" {
-			key = f[1] + " " + f[2]
-			break
-		}
-	}
-	if key == "" {
-		return nil, fmt.Errorf("%s offered no ssh-ed25519 host key", host)
-	}
-	fp, err := bootstrap.Fingerprint(strings.Fields(key)[1])
+	s, err := hassh.Open(x.c, login, host, hassh.Options{What: "the second box", DirPrefix: "dmz-ha-add-", Ask: x.ask})
 	if err != nil {
-		return nil, err
-	}
-	c.Printf("the second box %s has the ssh host key\n  %s\n(on its console: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)\n", host, fp)
-	if !x.ask("Is that the box you mean?") {
-		return nil, fmt.Errorf("the host key was not confirmed: nothing was done")
-	}
-	dir, err := os.MkdirTemp(c.RP("/run"), "dmz-ha-add-")
-	if err != nil {
-		return nil, err
-	}
-	s := &sshRemote{login: login, dest: host, dir: dir, knownHosts: filepath.Join(dir, "known_hosts"), hostKey: key, out: c.Stdout}
-	if u := c.Env("SUDO_USER"); u != "" && u != "root" {
-		s.user = u
-		if uu, err := user.Lookup(u); err == nil {
-			uid, _ := strconv.Atoi(uu.Uid)
-			gid, _ := strconv.Atoi(uu.Gid)
-			_ = os.Chown(dir, uid, gid)
-			defer func() { _ = os.Chown(s.knownHosts, uid, gid) }()
-		}
-	}
-	if err := s.pinHost(host); err != nil {
-		s.Close()
-		return nil, err
-	}
-	if s.user != "" {
-		if uu, err := user.Lookup(s.user); err == nil {
-			uid, _ := strconv.Atoi(uu.Uid)
-			gid, _ := strconv.Atoi(uu.Gid)
-			_ = os.Chown(s.knownHosts, uid, gid)
-		}
-	}
-	c.Printf("connecting as %s@%s (your key, agent or password)\n", login, host)
-	if err := s.openMaster(c.Ctx, host); err != nil {
-		s.Close()
 		return nil, err
 	}
 	return s, nil
