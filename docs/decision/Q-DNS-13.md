@@ -1,9 +1,9 @@
 ---
 id: Q-DNS-13
 title: "Dynamic DNS: an on/off switch per name, and dmzd running and checking the update itself"
-status: open
+status: decided
 raised: 2026-11-29
-decided:
+decided: 2026-11-29
 decider: owner
 blocks: []
 spec: [docs/spec/dns.md (R-DNS-25, R-DNS-27, R-DNS-29), docs/admin/ALERT-CATALOGUE.md, docs/spec/alerts.md]
@@ -62,11 +62,27 @@ sandbox. In an HA pair, only the MASTER sends, as today (R-DNS-27), and only the
 
 ## Decision
 
-Not decided.
+Owner (2026-11-29), verbatim (the answers chosen to the three questions put in the session):
+
+- The switch: "One for the whole list"
+- dmzd's part: "Keep unit, dmzd drives it (Recommended)"
+- The list form `ddns` has today: "Still accepted (Recommended)"
+
+What it means:
+
+- **The switch (S-B).** `ddns` may be a map, `{enabled: true|false, names: [<entry>, ...]}`, where `enabled` defaults to `true` and each entry is
+  as in R-DNS-25. The plain list form stays valid and means enabled, so no document breaks. `dmzctl ddns enable` and `dmzctl ddns disable` set
+  `enabled` and write the map form. `add` and `remove` write the map form too. With `enabled: false` (or no names) the unit and timer are not
+  installed, an update does nothing and says why, and `status` shows `disabled`.
+- **dmzd's part (C-A).** As in C-A above:
+  - the update runs at once after an apply that changes `ddns`, and its result is printed;
+  - the daemon starts it when the WAN address changes;
+  - AL-DDNS-1 and AL-DDNS-2 are raised (on the MASTER only, in an HA pair);
+  - `doctor` gets a `ddns` line, and `status` shows `enabled` and the timer.
 
 ## Actions
 
-- [ ] R-DNS-25: the `enabled` key; R-DNS-29: `ddns enable` / `ddns disable`
+- [ ] R-DNS-25: the map form with `enabled`, the list form still accepted; R-DNS-29: `ddns enable` / `ddns disable`, add and remove write the map form
 - [ ] R-DNS-27: the update after an apply and on a WAN address change; `status` shows `enabled` and the timer
 - [ ] AL-DDNS-1, AL-DDNS-2 in docs/spec/alerts.md and docs/admin/ALERT-CATALOGUE.md; the doctor line
 - [ ] docs/admin/DDNS.md
