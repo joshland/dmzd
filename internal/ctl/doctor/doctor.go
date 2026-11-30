@@ -29,6 +29,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
 	"git.ashbyte.com/Firewallers/dmzd/internal/dnsnames"
 	"git.ashbyte.com/Firewallers/dmzd/internal/emergency"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ctstat"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/drift"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/leasezones"
@@ -87,6 +88,9 @@ type Env struct {
 	Boot           func() *boothealth.Report                     // R-DOC-8: the boot check of the current boot; nil skips the boot section
 	WANLease       func(*model.Model) (alerts.WANLease, bool)    // R-ALERT-10: the DHCP WAN's lease on the node that should hold it; nil skips the check
 	Duplicates     func(*model.Model) ([]alerts.Duplicate, bool) // R-ALERT-11: this node's addresses another MAC answers for, and whether it probed (--no-probe: no); nil skips
+
+	// Replication reads this node's conntrackd counts and the peer's (R-HA-36); nil skips the comparison.
+	Replication func(*model.Model) (ctstat.Stats, *api.ConntrackCounts, error)
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -120,6 +124,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerPair(env, m)...)
 		out = append(out, checkPeerClock(env)...)
 		out = append(out, checkPeerDrift(env)...)
+		out = append(out, checkReplication(env, m)...) // R-HA-36
 	}
 	out = append(out, checkKeys(env.Root, m)...)
 	out = append(out, checkNetworkdKeys(env.Root, m)...) // R-DOC-10
@@ -793,7 +798,7 @@ func PeerKeysFrom(root, configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(root, configPath string) any {
-		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath), InputChain: ExecInputChain})
+		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath), InputChain: ExecInputChain, Replication: ReplicationFrom(root, configPath)})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -801,7 +806,7 @@ func init() {
 // Run is `dmzctl doctor`.
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
-	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path),
+	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path), Replication: ReplicationFrom(c.Root(), path),
 		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain,
 		ResolvedActive: func() bool {
 			return strings.TrimSpace(c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "systemd-resolved.service"}}).Stdout) == "active"

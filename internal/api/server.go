@@ -284,7 +284,8 @@ func build(s *Service) (http.Handler, []string) {
 			fail(w, err)
 			return
 		}
-		reply(w, 200, PairFactsJSON{MachineIDHash: f.MachineIDHash, HAInterfaceName: f.HAInterfaceName, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version, Time: float64(time.Now().UnixNano()) / 1e9})
+		reply(w, 200, PairFactsJSON{MachineIDHash: f.MachineIDHash, HAInterfaceName: f.HAInterfaceName, PairProtocol: s.pairProtocol(), DmzdVersion: s.Version, Time: float64(time.Now().UnixNano()) / 1e9,
+			Conntrack: s.localConntrack()}) // R-HA-36
 	})
 	// the SHA-256 of each tunnel's public key (public keys only; Q-HA-8): the HA peer compares them, `dmzctl doctor` raises AL-HA-11 on a difference
 	mux.HandleFunc("GET /v1/keys/public", func(w http.ResponseWriter, r *http.Request) {

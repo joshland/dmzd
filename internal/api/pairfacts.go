@@ -3,9 +3,13 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ha/ctstat"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
@@ -21,6 +25,31 @@ type PairFactsJSON struct {
 	// its own request to read the offset of the two clocks. Added without a version bump: a node of the previous release ignores it, and a reader of an
 	// answer without it (0) reports that the peer cannot be measured. The channel is the pinned-certificate, token-authenticated API.
 	Time float64 `json:"time,omitempty"`
+	// Conntrack is the answering node's conntrackd counts (R-HA-36): the asking node compares the standby's external cache with the active node's internal
+	// cache. Added without a version bump, as Time: an N-1 node ignores it, and an answer without it (an older peer, or a conntrackd that does not answer)
+	// means the counts cannot be compared.
+	Conntrack *ConntrackCounts `json:"conntrack,omitempty"`
+}
+
+// ConntrackCounts are the two cache sizes of `conntrackd -s` (R-HA-36).
+type ConntrackCounts struct {
+	Internal int `json:"internal"`
+	External int `json:"external"`
+}
+
+// localConntrack reads this node's conntrackd counts for the pair-facts answer; nil when conntrackd does not answer within 3 s.
+func (s *Service) localConntrack() *ConntrackCounts {
+	if s.ConntrackStats != nil {
+		return s.ConntrackStats()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	r := apply.OSRunner{}.Run(ctx, apply.Cmd{Argv: []string{"conntrackd", "-C", paths.ConntrackdConf, "-s"}})
+	if !r.OK() {
+		return nil
+	}
+	st := ctstat.Parse(r.Stdout)
+	return &ConntrackCounts{Internal: st.Internal, External: st.External}
 }
 
 // LocalPairFacts are this node's facts for the pair check; a node without HA has none.

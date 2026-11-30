@@ -43,6 +43,9 @@ type Service struct {
 	// PairProtocol overrides the pair protocol version this node speaks (tests, R-HA-31); 0: pairing.ProtocolVersion.
 	PairProtocol int
 
+	// ConntrackStats replaces the `conntrackd -s` read of the pair-facts answer (tests, R-HA-36); nil: run conntrackd.
+	ConntrackStats func() *ConntrackCounts
+
 	// NamesSocket is the lease-names daemon's socket; empty: the packaged path.
 	NamesSocket string
 

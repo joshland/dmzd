@@ -242,7 +242,8 @@ func status(c *cli.Ctx, m *model.Model) error {
 			return err
 		}
 	}
-	printReadiness(c, readiness(c, m, ka, pr.Code == 0, maintenanceOn(c), ct, kea), ct)
+	repl := compareReplication(c, m, state, ct) // R-HA-36
+	printReadiness(c, readiness(c, m, ka, pr.Code == 0, maintenanceOn(c), ct, kea, repl), ct, repl)
 	if lines, ok := conntrackdLines(c); !ok {
 		c.Println("conntrackd   not available")
 	} else if len(lines) > 0 {
