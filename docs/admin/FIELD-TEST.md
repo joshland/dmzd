@@ -72,6 +72,8 @@ dmzctl backup list                     # restore points; `dmzctl restore --last-
 dmzctl motd                            # the login message, as you will see it on the console
 ```
 
+On a terminal the doctor colours its `ok`, `warn` and `DEFECT` labels (R-DOC-11); `NO_COLOR=1` or `--color never` turns that off, `--color always` keeps it through `less -R`.
+
 An HA pair: `dmzctl ha status` on both nodes (`failover ready` or `NOT ready` with the reasons), `dmzctl doctor` on both, and the conversion procedure is [HA-CONVERT.md](../install/HA-CONVERT.md).
 
 ## 4. If a hand edit of gateway.yml does not take effect

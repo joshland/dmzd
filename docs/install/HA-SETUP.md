@@ -138,7 +138,7 @@ between the nodes over the admin overlay; addresses, MACs and roles stay local, 
     dmzctl doctor            # findings, one per line, then a summary
     dmzctl doctor --json     # the same findings as JSON
 
-Each line is `ok`, `warn` or `DEFECT`. A defect that is an alert carries its alert id (docs/admin/ALERT-CATALOGUE.md):
+Each line is `ok`, `warn` or `DEFECT`. On a terminal the label is coloured (green, yellow, red; R-DOC-11); `NO_COLOR=1` or `--color never` turns it off, `--color always` keeps it in a pipe (`| less -R`), and `--json` is never coloured. A defect that is an alert carries its alert id (docs/admin/ALERT-CATALOGUE.md):
 
 | id | what it means |
 |---|---|
