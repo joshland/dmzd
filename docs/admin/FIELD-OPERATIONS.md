@@ -266,3 +266,15 @@ edited on one node only (a port forward added on one side, say) has drifted unse
 AL-HA-15 fire on the next check. Decide which node is right, make the other one equal (normally: correct the primary, then run `sudo dmzctl ha sync push` on it, Q-HA-38; it says what it pushed, or where it stopped and what to do. Never fix the drift by editing the standby),
 and the alarms clear. A tunnel key that only the primary has is pulled by the secondary at the confirm; a tunnel whose private key differs is a
 conflict: nothing is written and AL-HA-11 names it.
+
+## 12. After the upgrade that fixes report-80: remove the tmpfiles override
+
+Packages before this fix had `d /etc/dmz/ha 0700 root root -` in `/usr/lib/tmpfiles.d/dmzd.conf`; systemd applies that line at every boot, before
+networkd reads the HA overlay key, so a paired node came up without `wgha0` ([report-80](../../bug_reports/report-80.md)). The field workaround was an
+override, `/etc/tmpfiles.d/dmzd.conf`, with `d /etc/dmz/ha 0750 root systemd-network -`. The fixed package says the same itself (R-SEC-41), so after the
+upgrade, on both nodes:
+
+    sudo rm /etc/tmpfiles.d/dmzd.conf            # the override: a file there replaces the whole package file, so it would also hide later changes
+    sudo systemd-tmpfiles --create dmzd.conf     # applies the package's lines now
+    stat -c '%a %U:%G' /etc/dmz/ha               # 750 root:systemd-network
+    sudo dmzctl doctor                           # ha.overlay-key and ha.overlay ok (R-DOC-10)
