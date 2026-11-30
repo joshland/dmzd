@@ -120,14 +120,9 @@ Also open: **boot time before networkd** (owner, 2026-11-28: "we should consider
 
 Also open: the **N7 snat flake** on cli2/hostc, now [report-55](../../bug_reports/report-55.md) with the run 789 evidence; not yet reports: the **W SW1.C2** flake, and `K3.kea-log`'s "info" lines print the words ERROR and failed, so a naive grep counts them as failures (change the wording).
 
-## 4a. Incomplete evidence (watch; not investigated)
+## 4a. Incomplete evidence
 
-Symptoms seen once, with too little evidence to work on. Owner (2026-11-29): "Just log it under "incomplete evidence" somewhere with what we're looking for in the future.  If we find more evidence, we'll promote it to an investigation." An entry becomes a bug report when the evidence it asks for arrives.
-
-| Seen | Symptom | Leading guess | Evidence wanted |
-|---|---|---|---|
-| 2026-11-29, dmzd-0 (field, 2.0.32, the boot after the HA conversion) | `systemd-networkd-wait-online` ran its full 120 s and failed (doctor AL-BOOT-1, AL-BOOT-4); `dmz-ddns-update` and `dmz-he-update` failed at boot. dmzd-1, the other node of the same conversion, was online 0.8 s after networkd. The owner counts it as noise of the conversion. | (1) wan0 had no DHCP lease within 120 s: it is the only link with `RequiredForOnline=routable` (`internal/render/network.go:314`, R-NET-3), and no wait-online drop-in exists on a single or VIP box (R-SW-45); the update units only order `After=network-online.target` and exit 1 with no WAN address (`internal/ctl/ddns/ddns.go:136-139`, `internal/ctl/ipv6/ipv6.go:235-236`). (2) a NIC not managed by dmzd, caught by a distro catch-all `.network`, stuck in `configuring` (the R-NET-13 scan runs at apply only). | From a slow boot: `journalctl -b -u systemd-networkd-wait-online -o short-monotonic`; `networkctl list`; `networkctl status wan0`; `journalctl -b -u systemd-networkd -o short-monotonic \| grep -E 'wan0\|DHCPv4\|Gained carrier\|configuring\|failed'`; `journalctl -b -u dmz-ddns-update -u dmz-he-update -o short-monotonic`; `systemd-analyze critical-chain network-online.target`. A second slow boot, or one on another unit. Options already sketched if it is (1): the update commands skip "no WAN address yet" instead of failing, the daemon starts the HE update on a WAN address as it does for ddns (R-DNS-30), a wait-online drop-in on the WAN link with a shorter timeout (against R-SW-45); each would need a decision record. |
-| 2026-11-29, dmzd-1 (field, 2.0.32, BACKUP) | `dmz-ddns-update` and `dmz-he-update` failed at boot; later ddns runs exit 0 ("not the HA master (state BACKUP)"). | The units ran before keepalived settled on BACKUP and found no WAN address (the same exit 1 as above). | The first lines of `journalctl -b -u dmz-ddns-update -u dmz-he-update` from a boot of the standby. |
+Moved to [../investigation/](../investigation/README.md) (owner, 2026-11-30): one file per symptom, sightings and the evidence wanted. INV-1 (boot wait-online, now also seen on the rig 1b nodes without dmzd), INV-2 (the update units at boot), INV-3 (the IPv6 stall after a reboot, from admin/).
 
 ## 5. Packaging and release process
 

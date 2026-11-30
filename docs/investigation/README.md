@@ -1,0 +1,23 @@
+# Investigations
+
+Open field symptoms that are not yet a defect: seen, not understood, with too little evidence to fix. Owner (2026-11-30): "We might make a
+docs/investigation folder with open investigations. Then we can gather evidence as we get users." It replaces the *Incomplete evidence* section of
+[../dev/NEXT-RELEASE.md](../dev/NEXT-RELEASE.md) (owner, 2026-11-29: "Just log it under "incomplete evidence" somewhere with what we're looking for in
+the future.  If we find more evidence, we'll promote it to an investigation.").
+
+One file per symptom, `INV-<n>-<short-name>.md`, numbered in the order seen. Each says: **Status** (`watching`: evidence too thin to work on;
+`open`: being worked; `promoted to report-NN`; `closed: <why>`), **First seen**, every **sighting** (date, kind of node, version, what was seen), the
+**leading guesses** with what would confirm or rule out each, the **evidence wanted** (commands to run, what to capture, when), and **Promote to**.
+
+- A new sighting is a row added to the file, never a new file. A sighting on a node that does not run dmzd is still recorded, marked so: it tells
+  the distro's behaviour from dmzd's.
+- When the evidence names a cause in dmzd, the investigation becomes a bug report (`bug_reports/report-NN.md`) and its status says which; a spec
+  gap becomes a decision record instead. When the cause is outside dmzd, or the symptom is not seen again for long enough, it is closed with the reason.
+- The repository is public: no domains, addresses, user names or exported configs of field units. Name a field node by its role (the primary of the
+  field pair), and keep raw captures out of the repository.
+
+| Id | Symptom | Status |
+|---|---|---|
+| [INV-1](INV-1-boot-wait-online.md) | `systemd-networkd-wait-online` runs its full 120 s at boot and fails | watching |
+| [INV-2](INV-2-update-units-fail-at-boot.md) | `dmz-ddns-update` and `dmz-he-update` fail once at boot | watching |
+| [INV-3](INV-3-ipv6-stall-after-reboot.md) | IPv6 through the LAN stalls for a minute or two after a reboot | open |

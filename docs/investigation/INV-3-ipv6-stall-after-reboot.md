@@ -1,4 +1,8 @@
-# IPv6 through the LAN stalls after a reboot
+# INV-3: IPv6 through the LAN stalls after a reboot
+
+- **Status:** open (needs a scheduled outage for the capture)
+- **First seen:** 2026-11-25, field unit
+- **Promote to:** a bug report once the capture shows where the packets stop
 
 A troubleshooting plan for one field symptom (2026-11-25), still open: after the box reboots, IPv4 through it works at once, but IPv6
 from a router behind the LAN (a ping sourced from the router's LAN address to an internet address) fails for a minute or two, then
