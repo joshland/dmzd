@@ -1,9 +1,9 @@
 ---
 id: Q-SEC-6
 title: "One certificate, or one certificate authority, for the API of both nodes of a pair"
-status: open
+status: decided
 raised: 2026-11-29
-decided:
+decided: 2026-11-29
 decider: owner
 blocks: []
 spec: [docs/spec/api.md (R-API-3, R-API-5, R-API-15), docs/spec/cli.md (R-CLI-79, R-CLI-82), docs/contracts/peer-sync.md]
@@ -45,8 +45,14 @@ fleet. Sub-question for the owner: whether the CA key is kept on the primary onl
 
 ## Decision
 
-Not decided.
+Owner (2026-11-29), verbatim: "I think that a pair CA is the most practical."
+
+Option B. The pair has a CA; each node has its own API key and a certificate signed by the pair CA (SANs: its own address, the shared addresses, its
+host name); Prometheus and dmz-mcp trust the CA file for every node and the VIP. The CA key: in the same answer the owner set the rule for secrets,
+verbatim: "per-node secrets is a core requirements. Other secrets are common across the units." The CA key is not a node's own secret, so it is
+common: `ha add` and `bootstrap --join` carry it, and either node can issue or renew. (This is the reading of the rule; the owner may correct it.)
 
 ## Actions
 
-- [ ] The spec change the decision names (R-API-3, R-CLI-79, the peer-sync contract).
+- [ ] The spec change: R-API-3 (the pair CA, the node certificate), R-CLI-79 (the bundle carries the CA key and certificate), the peer-sync contract (what the pin becomes), the Prometheus contrib config and the admin docs.
+- [ ] Build it, with tests naming the R-ids.
