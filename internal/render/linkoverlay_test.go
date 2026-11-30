@@ -166,6 +166,23 @@ func TestOverlayUnits_RSW43_Report13(t *testing.T) {
 	}
 }
 
+// TestOverlayUnits_RSW43_Report80_WaitSaysWhy: a failed wait for the inner address writes one line to the unit's journal naming the interface, the
+// address and where to look, before it fails the start (report-80: Kea and conntrackd restarted every 5 s and the journal did not say why).
+func TestOverlayUnits_RSW43_Report80_WaitSaysWhy(t *testing.T) {
+	m := llModel(t, "secondary", "")
+	activate(m)
+	p := Render(m)
+	self := m.Ha.Overlay.Self.String()
+	want := `done; echo "dmz: the HA overlay wgha0 has no address ` + self + ` after 60 s (interface missing or down: journalctl -b -u systemd-networkd, dmzctl doctor)" >&2; exit 1'`
+	for _, f := range []string{keaOverlayDropin, ctDropin} {
+		text := p.File(f).Content
+		if !strings.Contains(text, want) {
+			t.Errorf("%s lacks %q:\n%s", f, want, text)
+		}
+		noBareSpecifier(t, f, text)
+	}
+}
+
 // TestOverlayUnits_RSW43_Report14_LeftoverDropinIsRemoved: a pair that is no longer paired (or a rig that reset its pairing) must not keep the Kea drop-in
 // that waits 60 s for an inner address wgha0 no longer has (rig run 325: L.apply.health failed after 62 s on sa-a). The path is owned in every document
 // without appearing in plan.json (the goldens).

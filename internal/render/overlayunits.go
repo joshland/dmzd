@@ -15,10 +15,13 @@ import (
 
 const keaOverlayDropin = paths.KeaOverlayDropin
 
-// overlayAddrWait is an ExecStartPre command line that waits (60 s at most, then fails the start) for the inner address on wgha0.
+// overlayAddrWait is an ExecStartPre command line that waits (60 s at most, then fails the start) for the inner address on wgha0. A failed wait says
+// in the unit's journal what is missing and where to look (report-80: the loop restarted every 5 s and said nothing).
 func overlayAddrWait(o *model.LinkOverlay) string {
-	return "ExecStartPre=/bin/sh -c 'for i in $(seq 120); do ip -6 -o addr show dev " + unitEsc(o.Iface) + " to " + unitEsc(o.Self.String()) +
-		"/128 2>/dev/null | grep -q . && exit 0; sleep 0.5; done; exit 1'"
+	iface, self := unitEsc(o.Iface), unitEsc(o.Self.String())
+	return "ExecStartPre=/bin/sh -c 'for i in $(seq 120); do ip -6 -o addr show dev " + iface + " to " + self +
+		"/128 2>/dev/null | grep -q . && exit 0; sleep 0.5; done; echo \"dmz: the HA overlay " + iface + " has no address " + self +
+		" after 60 s (interface missing or down: journalctl -b -u systemd-networkd, dmzctl doctor)\" >&2; exit 1'"
 }
 
 // overlayBoundUnitLines is the part of the drop-in both units share: order after the unit that sets the endpoint (networkd creates the device and the
