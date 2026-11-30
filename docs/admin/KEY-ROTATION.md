@@ -85,7 +85,8 @@ so after `dmz-client init --force` a fresh enrolment is the supported way for a 
     dmzd token revoke ID
 
 Only hashes are stored. Rotate by creating the new token, changing the client (WebUI, Terraform), then revoking the old one. A peer's `admin.peer.api_token_file` holds a token made on the peer; make a new one there
-and replace the file.
+and replace the file, or let `dmzctl ha peer setup` do it: revoke the peer token on one node (`dmzd token revoke ID`), run it on the primary, and it makes a
+new one there, writes it to the other node's file and revokes the rest ([FIELD-OPERATIONS.md](FIELD-OPERATIONS.md) 11).
 
 ## The pairing token
 

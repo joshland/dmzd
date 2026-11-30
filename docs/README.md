@@ -30,7 +30,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 
 | # | Document | What it is for |
 |---|---|---|
-| 1 | [admin/FIELD-OPERATIONS.md](admin/FIELD-OPERATIONS.md) | **Every everyday change, each one tested**: port forwards, SNAT, VIPs, growing a pair, BGP, DHCP relay, DNS names, MCP, cutover |
+| 1 | [admin/FIELD-OPERATIONS.md](admin/FIELD-OPERATIONS.md) | **Every everyday change, each one tested**: port forwards, SNAT, VIPs, growing a pair, BGP, DHCP relay, DNS names, MCP, cutover, linking a pair's API (`ha peer setup`) |
 | 2 | [admin/FIELD-TEST.md](admin/FIELD-TEST.md) | What to run on a new box, and what to capture when something goes wrong |
 | 3 | [admin/HOWTO-NETWORK.md](admin/HOWTO-NETWORK.md) | Interfaces, zones, static routes and access to the box |
 | 4 | [admin/HOWTO-ROUTED-NETWORKS.md](admin/HOWTO-ROUTED-NETWORKS.md) | Networks behind a router: masquerade, SNAT, DHCP helpers |

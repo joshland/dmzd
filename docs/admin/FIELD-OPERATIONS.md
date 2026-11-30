@@ -225,3 +225,44 @@ and the client keeps working. Note step 8: the pair adds and renames NICs, so th
 The whole procedure: [HA-CONVERT.md](../install/HA-CONVERT.md) (static VIPs, or a shared WAN when there is only one WAN address). The pair's own setup and checks:
 [HA-SETUP.md](../install/HA-SETUP.md). A pair from the start: give each node its own file (role, own addresses, the same VIPs, `vrid`, secrets) and take each
 over with `sudo dmzctl host takeover --rename-links` (V10).
+
+## 11. Link the pair's API: `dmzctl ha peer setup` — V20
+
+A pair syncs its configuration and tunnel keys, and each node's doctor compares itself with the other, over the admin overlay (`wgadm-lan`) with
+`admin.peer` (the peer's overlay key, its API certificate pin and a `peer` token made on it; [peer-sync.md](../contracts/peer-sync.md)). A pair made
+by `dmzctl ha add` gets it at the end. A pair made before (or by hand) gets it with one command on the **primary** (edits are made on the primary,
+Q-HA-38); nothing is written by hand:
+
+    sudo dmzctl ha peer setup                  # the secondary is reached over the HA cable (ha.peer), as you ($SUDO_USER), sudo as needed
+    sudo dmzctl ha peer setup admin@10.0.0.2   # another login or address of the secondary
+
+It shows the secondary's ssh host key (compare with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` there), checks both nodes, shows the `admin`
+section and the files that may change, asks once, then applies on the standby (BACKUP) first, then the active node, each under its daemon's rollback
+window (`--window`, default 10 minutes), and confirms only after a WireGuard handshake on both nodes and both API calls over the overlay work. If a
+check fails, what was applied is rolled back and the run says why. A second run changes nothing and only checks again. `--undo` removes it all again
+(the overlay keys stay). Run it from the console or in tmux; the log is `/var/log/dmz/ha-peer-<time>.log`.
+
+**Before** (on both nodes):
+
+- the same dmzd version, with `ha peer setup` in it (`dmzctl --version`); upgrade the backup first;
+- `dmzctl converged` exits 0 (it also says when an apply waits for its confirm);
+- `dmzctl ha status`: one MASTER, one BACKUP, the peer reachable, maintenance off;
+- `/var/lib/dmz/ha/peer.json` exists and pins the other node's `dmzctl ha pair --show-key` (else `dmzctl ha pair` on both consoles first);
+- `pacman -Q wireguard-tools` (no package is installed during the change);
+- `grep -n '^admin:' /etc/dmz/gateway.yml`: a hand-written `admin` block is replaced; its prefix is kept when it has one, two different prefixes are refused;
+- ssh from the primary to the secondary's HA address as your login works, with sudo.
+
+**After** (on both nodes):
+
+- `sudo dmzctl ha peer status`: the `admin` section, `wgadm-lan` with its address and a handshake seconds ago, `in_sync=true`;
+- `sudo wg show wgadm-lan` shows a recent handshake; `sudo dmzd token list` shows one `peer-<the other node>` token;
+- `/etc/dmz/peer/api.token` is mode 0600, root;
+- on the secondary, `dmzctl ha status` shows the last key sync ok (AL-HA-16 clears);
+- `dmzctl doctor`: the `ha.sync`, `ha.keys`, `ha.zones`, `ha.drift` and `ha.version` checks compare with the peer instead of "no peer client";
+- `dmzctl ha status`: MASTER and BACKUP as before, the VIP up.
+
+**The drift alarm fires right after linking if the nodes already differ.** Until the link exists nothing compares the nodes, so a pair that was
+edited on one node only (a port forward added on one side, say) has drifted unseen. The run lists what differs and pushes nothing; AL-HA-14 and
+AL-HA-15 fire on the next check. Decide which node is right, make the other one equal (normally: correct the primary, then push its shared sections with `POST /v1/sync/push` on its API, Q-HA-38; dmzctl has no push command yet),
+and the alarms clear. A tunnel key that only the primary has is pulled by the secondary at the confirm; a tunnel whose private key differs is a
+conflict: nothing is written and AL-HA-11 names it.
