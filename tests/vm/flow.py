@@ -57,6 +57,10 @@ V18 report-73, Q-HA-37: `dmzctl ha add` whose pairing fails after the second box
 V19 Q-ALERT-4 (R-ALERT-10, R-ALERT-11): the standalone box of V15's bed with a DHCP WAN. The ISP stops serving DHCP and the box's lease is dropped:
    `dmzctl doctor` says AL-WAN-2 at once and the engine fires it after 30 s; the lease back, it clears. Then the ISP guest also takes the box's
    WAN address: the doctor and the engine say AL-NET-9.
+V20 `dmzctl ha peer setup` (R-OVL-5, R-CLI-84 to R-CLI-86; docs/admin/FIELD-OPERATIONS.md 11): V15's pair, whose ha add now ends with the API link (the
+   admin overlay and admin.peer on both nodes, a handshake, a peer token each, the key pull); `--undo` removes it; an overlay without a peer on both
+   nodes (the device up), then `ha peer setup` links it (the standby applied and confirmed first); a second run changes nothing; `--undo` again; the
+   pair, the WAN lease and the client unchanged.
 V17 report-72: a static WAN (V3) and a DHCP-learned default on the LAN NIC, sshd masked, so the takeover rolls back by itself (V2); the static
    default route must come back and stay for 30 s.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
@@ -1011,6 +1015,74 @@ def v15():
     stop_(cl, b, a, i)
 
 
+def peer_state(n):
+    """One line per fact of the pair's API link on node n (R-CLI-84 to R-CLI-86)."""
+    _, out = sh(n, "echo admin=$(grep -c '^admin:' /etc/dmz/gateway.yml); echo peer=$(grep -c '^  peer:$' /etc/dmz/gateway.yml); "
+                   "echo hs=$(wg show wgadm-lan latest-handshakes 2>/dev/null | awk '{print $2}'); echo dev=$(ip -br link show wgadm-lan 2>/dev/null | wc -l); "
+                   "echo tok=$(stat -c %a /etc/dmz/peer/api.token 2>/dev/null); echo peertokens=$(dmzd token list 2>/dev/null | grep -c ' peer-'); "
+                   "echo sum=$(sha256sum /etc/dmz/gateway.yml | cut -c1-12); echo state=$(cat /run/dmz/ha.state)")
+    return dict(l.split("=", 1) for l in out.split() if "=" in l)
+
+
+def linked(st):
+    return st.get("admin") == "1" and st.get("peer") == "1" and st.get("hs", "0") not in ("", "0") and st.get("tok") == "600" and st.get("peertokens") == "1"
+
+
+def unlinked(st):
+    return st.get("admin") == "0" and st.get("dev") == "0" and st.get("tok") == "" and st.get("peertokens") == "0"
+
+
+def v20():
+    """`dmzctl ha peer setup` (R-OVL-5, R-CLI-84 to R-CLI-86): ha add links the pair's API; --undo removes it; on an overlay device that exists without a
+    peer, setup links it again; a second run changes nothing; --undo again. The pair, the WAN lease and the client stay as they are throughout."""
+    bed = ha_add_bed("v20")
+    if not bed:
+        return
+    a, b, i, cl, baddr = bed
+    rc, out = sh(a, f"dmzctl ha add --yes admin@{baddr} > /root/ha-add.log 2>&1; echo rc=$?; tail -25 /root/ha-add.log", 2400)
+    if not rec("V20.ha-add", "rc=0" in out, " ".join(out.split())[-900:]):
+        stop_(cl, b, a, i)
+        return
+    st = {n: peer_state(n) for n in (a, b)}
+    rec("V20.linked-by-ha-add", all(linked(s) for s in st.values()), f"{st}")
+    rec("V20.sync-status", "in_sync=true" in sh(a, "dmzctl ha peer status")[1] and "in_sync=true" in sh(b, "dmzctl ha peer status")[1],
+        " | ".join(" ".join(sh(n, "dmzctl ha peer status")[1].split())[-200:] for n in (a, b)))
+    _, ks = sh(b, "cat /var/lib/dmz/ha-sync.json 2>/dev/null")
+    rec("V20.keys-pulled", '"ok": true' in ks and '"keys"' in ks, " ".join(ks.split())[:300])
+    # --undo: both documents without admin, the devices and the peer tokens gone
+    rc, out = sh(a, "dmzctl ha peer setup --undo --yes admin@ > /root/peer-undo.log 2>&1; echo rc=$?; tail -8 /root/peer-undo.log", 1800)
+    st = {n: peer_state(n) for n in (a, b)}
+    rec("V20.undo", "rc=0" in out and all(unlinked(s) for s in st.values()), " ".join(out.split())[-400:] + f" {st}")
+    # R-OVL-3 then R-OVL-5: an overlay without a peer on both nodes (the device exists), then setup must put the peer on the live device (networkd must update an existing wireguard netdev)
+    for n in (a, b):
+        sh(n, "printf 'admin:\\n  enabled: true\\n  prefix: fd5a:1c2d:3e4f::/64\\n' >> /etc/dmz/gateway.yml && dmzctl apply >/root/nopeer.log 2>&1 && dmzctl confirm >>/root/nopeer.log 2>&1", 900)
+    st = {n: peer_state(n) for n in (a, b)}
+    rec("V20.no-peer-device", all(s.get("dev") == "1" and s.get("peer") == "0" for s in st.values()), f"{st}")
+    rc, out = sh(a, "dmzctl ha peer setup --yes admin@ > /root/peer-setup.log 2>&1; echo rc=$?; tail -30 /root/peer-setup.log", 1800)
+    st = {n: peer_state(n) for n in (a, b)}
+    if not rec("V20.setup", "rc=0" in out and all(linked(s) for s in st.values()), " ".join(out.split())[-900:] + f" {st}"):
+        _, diag = sh(a, "wg show wgadm-lan; networkctl status wgadm-lan --no-pager 2>&1 | head -20; tail -60 /root/peer-setup.log")
+        print("::group::V20 setup diag\n" + diag + "\n::endgroup::", flush=True)
+    _, order = sh(a, "grep -E '^applying on|^  confirmed on' /root/peer-setup.log")
+    applies = [l.split()[2:4] for l in order.splitlines() if l.startswith("applying on")]
+    confirms = [l.split()[2] for l in order.splitlines() if "confirmed on" in l]
+    rec("V20.standby-first", len(applies) == 2 and applies[0][1].startswith("(BACKUP") and applies[1][1].startswith("(MASTER")
+        and confirms == [x[0] for x in applies], " | ".join(order.splitlines()))
+    sums = {n: st[n].get("sum") for n in (a, b)}
+    rc, out = sh(a, "dmzctl ha peer setup --yes admin@ > /root/peer-again.log 2>&1; echo rc=$?; tail -4 /root/peer-again.log; grep -c '^applying on' /root/peer-again.log", 1800)
+    st2 = {n: peer_state(n) for n in (a, b)}
+    rec("V20.second-run", "rc=0" in out and "nothing to do" in out and out.strip().endswith("0") and all(st2[n].get("sum") == sums[n] for n in (a, b))
+        and all(linked(s) for s in st2.values()), " ".join(out.split())[-300:] + f" {st2}")
+    rc, out = sh(a, "dmzctl ha peer setup --undo --yes admin@ > /root/peer-undo2.log 2>&1; echo rc=$?; tail -4 /root/peer-undo2.log", 1800)
+    st = {n: peer_state(n) for n in (a, b)}
+    rec("V20.undo-again", "rc=0" in out and all(unlinked(s) for s in st.values()), " ".join(out.split())[-300:] + f" {st}")
+    states = sorted(st[n].get("state", "") for n in (a, b))
+    _, wan = sh(a, "ip -4 -br addr show wan0")
+    rec("V20.pair-intact", states == ["BACKUP", "MASTER"] and st[a].get("state") == "MASTER" and "198.51.100." in wan and client_ok(cl),
+        f"states {states}, primary WAN {' '.join(wan.split())}")
+    stop_(cl, b, a, i)
+
+
 def v16():
     """`dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is standalone again at once, the client works."""
     bed = ha_add_bed("v16")
@@ -1149,7 +1221,7 @@ def v17():
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -1160,7 +1232,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

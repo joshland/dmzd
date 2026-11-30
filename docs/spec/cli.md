@@ -740,4 +740,4 @@ the same change-set guard and checks), deletes the live `wgadm-*` devices (a rem
 tokens and removes `/etc/dmz/peer/api.token` on both nodes; the overlay keys stay (as the apply keeps them).
 
 **Gap (R-CLI-84 to R-CLI-86):** the unit tests drive the core with nodes in memory and the exchange with two scratch roots; the run on real nodes is the
-local bed's V20 (below); no rig run and no run on the field pair yet. The `ha` path waits for one overlay key per path.
+local bed's V20 (16 of 16, 2026-11-30: ha add linked, --undo, setup on a live overlay device that had no peer, a second run that changed nothing, --undo again; the pair, the WAN lease and the client unchanged); no rig run and no run on the field pair yet. The `ha` path waits for one overlay key per path.

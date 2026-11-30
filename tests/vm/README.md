@@ -9,10 +9,10 @@ gone, and every run starts from a fresh overlay.
 |---|---|
 | `setup.sh` | once per machine: qemu unpacked from the Arch packages into `~/.local/qemu`, the Arch cloud image (SHA256 checked), and `base.qcow2` built from it with `dmzd-all` from the dmzd-testing registry (the runbook's step 1) |
 | `vm.py` | start, stop, run a command in a guest (`vm.py sh NAME 'SCRIPT'`), copy a file in |
-| `flow.py` | the scenarios V1 to V17 with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
+| `flow.py` | the scenarios V1 to V20 with the binaries of this checkout; `TEST <id> PASS/FAIL` lines, exit 1 on a failure |
 
     tests/vm/setup.sh                 # about 5 minutes the first time
-    python3 tests/vm/flow.py          # V1 to V17, about 2.5 hours
+    python3 tests/vm/flow.py          # V1 to V20, about 3 hours
     python3 tests/vm/flow.py --keep V2   # one scenario; the guest stays up: python3 tests/vm/vm.py sh v2 'journalctl -b'
 
 The guest: 2 GB, 2 vCPUs, `eth0` is the WAN (qemu user networking, DHCP 10.0.2.15/24, gateway 10.0.2.2, which is also the host), `eth1` the management
