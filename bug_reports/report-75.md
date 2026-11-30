@@ -1,6 +1,6 @@
 # report-75: the OPNsense import drops the Route53 zone id of the DynDNS plugin's accounts, so the update needs a permission the key lacks
 
-- **Status:** fixed in 2.0.31 (field proof pending: the field unit's entries need `zone` set by hand, below)
+- **Status:** fixed in 2.0.31 (the hand fix below proven in the field 2026-11-29: with `zone` set, all five names were sent and later runs were `unchanged`; the import fix itself is proven by its test)
 - **Found:** 2026-11-29, field (the first field unit after its OPNsense cutover, 2.0.29)
 - **Area:** migrate (OPNsense), DNS (dynamic DNS, Route53)
 - **Requirements:** R-MIG-20 (dynamic DNS rows), R-DNS-26 (the Route53 client)
