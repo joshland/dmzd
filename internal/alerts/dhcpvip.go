@@ -30,7 +30,7 @@ func DHCPVIPAddresses(vips []model.DhcpVip) string {
 
 // DHCPToVIP is AL-DHCP-1 (R-DHCP-15): a host sent DHCP by unicast to a LAN VIP in the last hour (the firewall's sender sets, dmz_dhcp_to_vip_sender). Kea
 // listens on the nodes' own addresses and never answers there, so a relay pointed at the VIP leaves its clients without a lease (R-DHCP-10, Q-DHCP-4).
-// One condition per sender, named with its kind; it clears an hour after the sender's last packet, when the set entry expires. Only the node holding the
+// One condition per relay (a client is counted and listed by the doctor, never raised); it clears an hour after the sender's last packet, when the set entry expires. Only the node holding the
 // VIP receives such a packet, so only it raises the alert. addrs is DHCPVIPAddresses of the model.
 func DHCPToVIP(addrs string) Rule {
 	return func(cur, _ *metrics.Snapshot) []Cond {
@@ -40,14 +40,11 @@ func DHCPToVIP(addrs string) Rule {
 				continue
 			}
 			sender, kind := label(s, "sender"), label(s, "kind")
-			var why string
-			if kind == "relay" {
-				why = fmt.Sprintf("the DHCP relay %s sends to the VIP, which Kea never answers: the clients behind it get no lease and lose theirs at renewal. "+
-					"Point the relay's helper addresses at the nodes' own addresses (%s), never the VIP (R-DHCP-10)", sender, addrs)
-			} else {
-				why = fmt.Sprintf("the DHCP client %s sends to the VIP by unicast, which Kea never answers: it renews only by broadcast at rebinding. "+
-					"A server set by hand on the client should be the nodes' own addresses (%s), never the VIP (R-DHCP-10)", sender, addrs)
+			if kind != "relay" { // a client falls back to broadcast at rebinding (owner, 2026-11-30: "We'll let clients revert to broadcast."); counted, never raised
+				continue
 			}
+			why := fmt.Sprintf("the DHCP relay %s sends to the VIP, which Kea never answers: the clients behind it get no lease and lose theirs at renewal. "+
+				"Point the relay's helper addresses at the nodes' own addresses (%s), never the VIP (R-DHCP-10)", sender, addrs)
 			out = append(out, Cond{ID: "AL-DHCP-1", Subject: sender + " (" + kind + ")", Class: Problem, Severity: "critical", Req: "R-DHCP-15", Reason: why})
 		}
 		return out

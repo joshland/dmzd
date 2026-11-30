@@ -155,11 +155,10 @@ standby counts nothing, by construction. The hold ruleset (R-FW-5) carries none 
 loads (and the replace starts the counters again from zero), and a relay that keeps sending is counted a moment later by the main ruleset.
 
 The daemon exports the counters as `dmz_nft_counter_packets_total{name="dhcp_relay_to_vip"|"dhcp_client_to_vip"}` like every named counter and each sender in the
-sets as `dmz_dhcp_to_vip_sender{kind="relay"|"client",sender}` = 1. While a sender is in a set the alert engine raises **AL-DHCP-1** (critical, at once, one per
-sender, subject `<sender> (<kind>)`): the reason names the sender and, for each VIP, this node's own address in the VIP's network and the peer's (`ha.peer_lan`
+sets as `dmz_dhcp_to_vip_sender{kind="relay"|"client",sender}` = 1. While a **relay** is in its set the alert engine raises **AL-DHCP-1** (critical, at once, one per
+relay, subject `<sender> (relay)`); a client is counted and listed but never raised, since it renews by broadcast at rebinding (owner, 2026-11-30: "We'll let clients revert to broadcast."): the reason names the sender and, for each VIP, this node's own address in the VIP's network and the peer's (`ha.peer_lan`
 when the document names it, otherwise "the peer's own address on <interface>"), and the fix: point the relay's helper addresses at the nodes' own addresses, never
-at the VIP (R-DHCP-10). It clears when the sender's entry expires, an hour after its last packet. `dmzctl doctor` lists the senders (check `dhcp.vip`, one defect
-per sender with the same text; OK when there is none). Gap: no bed or rig run of a real relay pointed at the VIP yet; the packet test is the netns tier.
+at the VIP (R-DHCP-10). It clears when the sender's entry expires, an hour after its last packet. `dmzctl doctor` lists the senders (check `dhcp.vip`: one defect per relay with the same text, one OK line per client; OK when there is none). Gap: no bed or rig run of a real relay pointed at the VIP yet; the packet test is the netns tier.
 
 ## Deviations from earlier documents
 

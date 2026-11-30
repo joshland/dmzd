@@ -43,5 +43,10 @@ func checkDHCPToVIP(env Env, m *model.Model) []Finding {
 	for _, c := range alerts.DHCPToVIP(alerts.DHCPVIPAddresses(vips))(sn, nil) {
 		out = append(out, Finding{Check: "dhcp.vip", Level: Defect, Alert: c.ID, Text: c.Reason})
 	}
+	for _, s := range senders { // a client renews by broadcast at rebinding: listed, not a defect (owner, 2026-11-30)
+		if s.Kind != "relay" {
+			out = append(out, Finding{Check: "dhcp.vip", Level: OK, Text: "the DHCP client " + s.Sender + " sent to the VIP by unicast; Kea does not answer there, it renews by broadcast at rebinding"})
+		}
+	}
 	return out
 }
