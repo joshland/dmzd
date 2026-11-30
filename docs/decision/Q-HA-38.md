@@ -54,8 +54,14 @@ Option B: one pair document with a `nodes:` block, replicated whole by generatio
 on their node (owner's rule, report-77). Under Terraform the TF repository keeps both nodes in sync (it applies to each node); dmzd's own replication
 must not fight it, and the split of node-own and common secrets must be predictable for the Terraform state.
 
-Still to answer before the spec is written (asked 2026-11-29): (1) may either node be edited (with the generation check), or only the active one;
-(2) the apply order, standby first then active (proposed); (3) on a Terraform-managed pair, whether dmzd's own replication is off.
+**Where edits are made** (owner, 2026-11-29, verbatim): "edits: If we have a node preference, it should be on the primary. The VIP provides a
+convenient way to reach the primary.  However, changes in the secondary during HA will mean that generation managed documents are a must.  I think that
+we strongly encourage the user not to change the standby node." So: edits go to the primary (reached on the VIP); the secondary can be edited (it may be
+the active node after a failover), so the document carries a generation and a stale edit is refused; dmzctl, dmz-mcp and the docs strongly discourage
+an edit on the standby (a warning that names the active node).
+
+Still to answer before the spec is written: (2) the apply order, standby first then active (proposed); (3) on a Terraform-managed pair, whether dmzd's
+own replication is off (explained to the owner 2026-11-29, not yet answered).
 
 ## Actions
 
