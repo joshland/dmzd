@@ -30,6 +30,7 @@ type env struct {
 	peer      *llsim.Peer       // the scripted peer of the last `ha pair` (pair_test.go)
 	peerTweak func(*llsim.Peer) // set before e.pair to make the peer misbehave
 	frozen    time.Time         // when set, the commands run at this time: a test that writes `now` into a status file must not depend on the second changing under it
+	socket    string            // the daemon's socket the commands see ("" none; sync_test.go serves a fake one)
 }
 
 // freeze makes the commands of this env see `now` as the current time.
@@ -53,7 +54,7 @@ func (e *env) ctl(args ...string) int {
 	e.out.Reset()
 	e.err.Reset()
 	vars := map[string]string{"DMZ_ROOT": e.root, "DMZ_CONFIG": e.cfg}
-	c := &cli.Ctx{Prog: "dmzctl", Stdout: e.out, Stderr: e.err, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: e.run,
+	c := &cli.Ctx{Prog: "dmzctl", Stdout: e.out, Stderr: e.err, Stdin: strings.NewReader(""), Env: func(k string) string { return vars[k] }, Runner: e.run, Socket: e.socket,
 		Now: func() time.Time {
 			if !e.frozen.IsZero() {
 				return e.frozen

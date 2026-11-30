@@ -552,7 +552,7 @@ func checkPeerZones(env Env) []Finding {
 	}
 	var out []Finding
 	for _, d := range diffs {
-		out = append(out, Finding{Check: "ha.zones " + d.Zone, Level: Defect, Alert: "AL-HA-14", Text: d.String() + ". Make them equal: push the sync from the node that is right"})
+		out = append(out, Finding{Check: "ha.zones " + d.Zone, Level: Defect, Alert: "AL-HA-14", Text: d.String() + ". Make them equal: push the sync from the node that is right (normally the primary: `dmzctl ha sync push` there)"})
 	}
 	return out
 }

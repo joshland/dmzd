@@ -107,7 +107,7 @@ R-HA-31, Q-HA-19. The two nodes may run different dmzd versions while you upgrad
 1. Check `dmzctl doctor` and `dmzctl ha status` say `failover ready` on both nodes.
 2. Put the **backup** in maintenance (`dmzctl ha maintenance on`), upgrade it, check that it comes back and `dmzctl doctor` on it shows no defect other than "held back", then `dmzctl ha maintenance off`.
 3. Fail over to the upgraded node (`dmzctl ha maintenance on` on the old primary), upgrade the old primary, then lift maintenance.
-4. When both run the same build, push the sync if the doctor shows a drift; AL-HA-15 is raised again from this point.
+4. When both run the same build, push the sync if the doctor shows a drift (`sudo dmzctl ha sync push` on the primary); AL-HA-15 is raised again from this point.
 
 Never upgrade both nodes together: that is an outage. A pair that is more than one pair protocol version apart must be brought level by upgrading the older node in steps through the intermediate release. Not verified on a rig yet (a phase with the pair at N and N-1 is open).
 

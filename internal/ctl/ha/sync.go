@@ -3,15 +3,20 @@
 package ha
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 )
 
-// `dmzctl ha sync` (Q-HA-12, R-HA-18): the switch that turns the node-to-node sync off on purpose (a stepped migration, an A/B test) and the status of the last attempts.
+// `dmzctl ha sync` (Q-HA-12, R-HA-18): the switch that turns the node-to-node sync off on purpose (a stepped migration, an A/B test), the status of the last attempts,
+// and the push of this node's shared sections to the peer (R-CLI-87).
 
 func syncSpec() *cli.Spec {
 	return &cli.Spec{
@@ -21,7 +26,134 @@ func syncSpec() *cli.Spec {
 			{Name: "off", Help: "switch sync off on this node: nothing is pushed to it, it pushes nothing, it pulls no keys; the drift is shown as intended",
 				Flags: []*cli.Flag{{Names: []string{"--reason"}, Dest: "reason", Kind: cli.String, Help: "why (shown in the status, the doctor and the refusals)"}}, Run: runSyncOff},
 			{Name: "on", Help: "switch sync back on", Run: runSyncOn},
+			{Name: "push", Help: "send this node's shared sections (firewall, vpn, dns, monitor, performance) to the peer: plan there, apply, check, confirm; run it on the primary",
+				Flags: []*cli.Flag{{Names: []string{"--window"}, Dest: "window", Kind: cli.Int, Metavar: "MIN", Help: "the peer's rollback window in minutes (1 to 60; default 5)"}}, Run: runSyncPush},
 		},
+	}
+}
+
+// runSyncPush is `dmzctl ha sync push` (R-CLI-87): POST /v1/sync/push on this node's daemon, over its root socket, and the result in plain words.
+func runSyncPush(c *cli.Ctx, a *cli.Args) int {
+	m, err := haOn(c, a)
+	if err != nil {
+		return c.Fail(err)
+	}
+	h, err := api.ReadSyncHold(c.Root())
+	if err != nil {
+		return c.Fail(err)
+	}
+	if h.Off {
+		return c.Failf("nothing pushed: %s", h.Message())
+	}
+	if m.Admin == nil || m.Admin.PeerAPI == nil {
+		return c.Failf("nothing pushed: this node has no link to its peer's API (admin.peer is not configured); `dmzctl ha peer setup` links the pair, then push again")
+	}
+	w := a.Int("window")
+	if w < 0 || w > 60 {
+		return c.Failf("--window must be 1 to 60 minutes")
+	}
+	if st := ctlnet.ReadHAState(c); st == "BACKUP" || (st == "" && !m.Ha.IsPrimary()) {
+		// Q-HA-38: "strongly encourage the user not to change the standby node"; a warning, never a refusal (the standby may be right after a failover)
+		fmt.Fprintf(c.Stderr, "WARNING: this node is the standby (%s, role %s). Edits and pushes belong on the active node, reached on the VIP: correct the primary and run `dmzctl ha sync push` there.\n"+
+			"Pushing from here makes the peer take THIS node's shared sections. Go on only if this node is the one that is right.\n", orUnknown(st), m.Ha.Role)
+	}
+	body := map[string]int{}
+	if w > 0 {
+		body["window_minutes"] = w
+	}
+	code, out, err := cli.CallDaemon(c, http.MethodPost, "/v1/sync/push", body)
+	if err != nil {
+		return c.Fail(err)
+	}
+	return printPush(c, code, out)
+}
+
+func orUnknown(s string) string {
+	if s == "" {
+		return "no VRRP state yet"
+	}
+	return "VRRP " + s
+}
+
+// printPush prints the answer of POST /v1/sync/push and returns the exit status: 0 when the push got through (or there was nothing to push), 1 otherwise.
+func printPush(c *cli.Ctx, code int, out []byte) int {
+	if code == http.StatusOK {
+		var r api.PushResult
+		if err := json.Unmarshal(out, &r); err != nil {
+			return c.Failf("the daemon's answer does not parse: %v", err)
+		}
+		switch {
+		case r.Plan == nil:
+			c.Println("nothing to push: the peer already has the same shared sections")
+		case !r.Changed:
+			c.Println("nothing to push: the peer planned this node's shared sections and nothing on it would change")
+		default:
+			c.Println("pushed: the peer planned this node's shared sections, applied them under its rollback timer, its API answered, and the apply is confirmed")
+			for _, f := range r.Plan.Files {
+				c.Printf("  %-8s %s\n", f.Action, f.Path)
+			}
+			for _, s := range r.Plan.Services {
+				c.Printf("  %-8s %s\n", s.Action, s.Name)
+			}
+		}
+		printZoneDiff(c, r.ZoneDiff)
+		return 0
+	}
+	var e struct {
+		Error   string          `json:"error"`
+		SyncOff bool            `json:"sync_off"`
+		Result  *api.PushResult `json:"result"`
+	}
+	_ = json.Unmarshal(out, &e)
+	if e.Error == "" {
+		e.Error = fmt.Sprintf("the daemon answered %d: %s", code, strings.TrimSpace(string(out)))
+	}
+	if e.SyncOff || code == http.StatusConflict && strings.Contains(e.Error, "sync is switched off on this node") {
+		return c.Failf("nothing pushed: %s", e.Error)
+	}
+	res, _ := api.ReadSyncResults(c.Root())
+	last, recorded := res["push"]
+	raw := e.Error
+	if recorded && !last.OK && last.Detail != "" {
+		raw = last.Detail
+	}
+	c.Printf("push FAILED %s\n", pushStage(raw, e.Result))
+	if recorded && !last.OK && last.Cause != "" {
+		c.Printf("  cause    %s\n", last.Cause)
+	}
+	c.Printf("  %s\n", e.Error)
+	if e.Result != nil {
+		printZoneDiff(c, e.Result.ZoneDiff)
+	}
+	return 1
+}
+
+// pushStage names where a push stopped, from the raw error of api.Service.Push (the four steps of the peer-sync contract).
+func pushStage(raw string, r *api.PushResult) string {
+	switch {
+	case strings.Contains(raw, "pair protocol skew"):
+		return "before the plan: the nodes' pair protocol versions are outside the window; nothing was sent"
+	case strings.Contains(raw, "cannot take these sections") || strings.Contains(raw, "plan fails"):
+		return "at step 1, the plan on the peer: nothing was applied"
+	case strings.Contains(raw, "apply failed"):
+		return "at step 2, the apply on the peer: its rollback timer or the engine leaves it as it was"
+	case strings.Contains(raw, "did not answer after the apply"):
+		return "at step 3, the check of the peer's API after the apply: the peer was asked to roll back"
+	case strings.Contains(raw, "no pending apply") || strings.Contains(raw, "confirm failed"):
+		return "at step 4, the confirm on the peer: its rollback timer rolls it back"
+	case r != nil && r.Changed:
+		return "after the apply on the peer"
+	}
+	return "before the plan: nothing was sent to the peer"
+}
+
+func printZoneDiff(c *cli.Ctx, zd []api.ZoneDiff) {
+	for _, z := range zd {
+		k := z.Key
+		if k == "" {
+			k = "(the zone)"
+		}
+		c.Printf("  zone %s %s differed\n", z.Zone, k)
 	}
 }
 
@@ -48,7 +180,7 @@ func runSyncOff(c *cli.Ctx, a *cli.Args) int {
 		return c.Fail(err)
 	}
 	c.Println("sync is now OFF on this node: nothing is pushed to it, it pushes nothing, it pulls no keys. The nodes will differ; `dmzctl ha status` and the doctor say so as intended, with your reason.")
-	c.Println("Switch it on again with `dmzctl ha sync on` when the stepped change or the test is done, then push from the node that is right.")
+	c.Println("Switch it on again with `dmzctl ha sync on` when the stepped change or the test is done, then push from the node that is right (`dmzctl ha sync push`, normally on the primary).")
 	return 0
 }
 
@@ -59,7 +191,7 @@ func runSyncOn(c *cli.Ctx, a *cli.Args) int {
 	if err := api.SetSyncHold(c.Root(), false, "", ""); err != nil {
 		return c.Fail(err)
 	}
-	c.Println("sync is ON again on this node. If the nodes differ now, `dmzctl doctor` shows how; push the shared sections from the node that is right.")
+	c.Println("sync is ON again on this node. If the nodes differ now, `dmzctl doctor` shows how; push the shared sections from the node that is right (`dmzctl ha sync push`, normally on the primary).")
 	return 0
 }
 

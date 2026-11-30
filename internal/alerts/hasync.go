@@ -37,7 +37,7 @@ func HADriftConds(local, peer map[string]string, peerErr error, syncOff, version
 	for _, n := range names {
 		if local[n] != peer[n] {
 			out = append(out, Cond{ID: "AL-HA-15", Subject: n, Class: Problem, Severity: "warning", For: DriftHold, Req: "Q-HA-12",
-				Reason: "the shared section " + n + " differs from the HA peer's: push the sync from the node that is right, or switch sync off (`dmzctl ha sync off`) if the difference is a stepped migration"})
+				Reason: "the shared section " + n + " differs from the HA peer's: push the sync from the node that is right (normally the primary: `dmzctl ha sync push` there), or switch sync off (`dmzctl ha sync off`) if the difference is a stepped migration"})
 		}
 	}
 	return out

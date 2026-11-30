@@ -263,6 +263,6 @@ check fails, what was applied is rolled back and the run says why. A second run 
 
 **The drift alarm fires right after linking if the nodes already differ.** Until the link exists nothing compares the nodes, so a pair that was
 edited on one node only (a port forward added on one side, say) has drifted unseen. The run lists what differs and pushes nothing; AL-HA-14 and
-AL-HA-15 fire on the next check. Decide which node is right, make the other one equal (normally: correct the primary, then push its shared sections with `POST /v1/sync/push` on its API, Q-HA-38; dmzctl has no push command yet),
+AL-HA-15 fire on the next check. Decide which node is right, make the other one equal (normally: correct the primary, then run `sudo dmzctl ha sync push` on it, Q-HA-38; it says what it pushed, or where it stopped and what to do. Never fix the drift by editing the standby),
 and the alarms clear. A tunnel key that only the primary has is pulled by the secondary at the confirm; a tunnel whose private key differs is a
 conflict: nothing is written and AL-HA-11 names it.

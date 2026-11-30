@@ -12,7 +12,7 @@ The two nodes of an HA pair, through each other's API (`dmzd serve`), over the a
 | `GET /v1/sync/status` | read | compare the shared sections of both nodes: `in_sync`, both digests, `zone_diff` |
 | `POST /v1/sync/plan` | plan | plan the shared sections of the caller on the peer's document |
 | `POST /v1/sync/apply` | apply | apply them on the peer under the rollback timer and save them at the confirm |
-| `POST /v1/sync/push` | apply | on the caller: do the four steps below against its peer |
+| `POST /v1/sync/push` | apply | on the caller: do the four steps below against its peer; `dmzctl ha sync push` (R-CLI-87) calls it on its own node's root socket |
 | `GET /v1/keys/public` | read | SHA-256 of each tunnel's public key, by tunnel name |
 | `GET /v1/ha/pair-facts` | read | the salted machine-id hash and the HA interface name (R-SW-40); the doctor compares them with its own; the pair protocol version and dmzd build (R-HA-31); `time`, the node's clock when it answered, epoch seconds with a fraction, omitted by a node of the previous release (R-HA-34: `dmzctl doctor` reads the peer's clock offset from it against the midpoint of its request; an optional field, no version change) |
 | `GET /v1/keys/tunnels` | peer | **the primary serves the key pairs (private and public) of its site-to-site and road-warrior tunnels**: `{"tunnels": [{name, namespace, private, public}]}`; only an HA node answers; `Cache-Control: no-store` |
@@ -30,7 +30,7 @@ and the call refuses a section that is not shared. `POST /v1/sync/push` takes `{
 
 ## 4. Semantics
 
-**Push (the caller's side):** (1) plan the caller's shared sections on the peer; (2) apply them there under the rollback timer; (3) check that the peer's API still answers; (4) confirm. A failure at (2) or (3) rolls the peer back to what it had. The result says what was done and where it stopped.
+**Push (the caller's side):** started by `dmzctl ha sync push [--window MIN]` on the node that is right, normally the primary (R-CLI-87: it refuses before calling when HA is off, sync is switched off or `admin.peer` is missing, and warns on the BACKUP node, Q-HA-38), or by an API client with an `apply` token. (1) plan the caller's shared sections on the peer; (2) apply them there under the rollback timer; (3) check that the peer's API still answers; (4) confirm. A failure at (2) or (3) rolls the peer back to what it had. The result says what was done and where it stopped.
 Applying the same sections twice changes nothing. There is no merge: the pushed sections replace the peer's.
 
 **Compare:** `dmzctl doctor` and the status call compare digests of the shared sections and the zone keys; a difference raises AL-HA-14 (defect) naming the zone and the key. A differing `address` of a zone is not a difference (it is a node-own key).

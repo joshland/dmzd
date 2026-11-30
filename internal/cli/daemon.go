@@ -59,6 +59,19 @@ func dialDaemon(c *Ctx) *daemon {
 	}}}}
 }
 
+// CallDaemon sends one request to the daemon on its root socket (no token: the socket is root-only, api/auth.go) and returns the status and the body; a
+// POST carries body as JSON. It fails when nothing answers on the socket.
+func CallDaemon(c *Ctx, method, path string, body any) (int, []byte, error) {
+	d := dialDaemon(c)
+	if d == nil {
+		return 0, nil, Errorf("the daemon is not running (nothing answers on its socket %s): start dmzd.service", c.Socket)
+	}
+	if method == http.MethodGet {
+		return d.get(c.Ctx, path)
+	}
+	return d.post(c.Ctx, path, body)
+}
+
 func (d *daemon) post(ctx context.Context, path string, body any) (int, []byte, error) {
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(ctx, "POST", "http://dmzd"+path, bytes.NewReader(b))
