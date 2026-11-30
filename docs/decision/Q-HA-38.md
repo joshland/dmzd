@@ -60,12 +60,18 @@ we strongly encourage the user not to change the standby node." So: edits go to 
 the active node after a failover), so the document carries a generation and a stale edit is refused; dmzctl, dmz-mcp and the docs strongly discourage
 an edit on the standby (a warning that names the active node).
 
-Still to answer before the spec is written: (2) the apply order, standby first then active (proposed); (3) on a Terraform-managed pair, whether dmzd's
-own replication is off (explained to the owner 2026-11-29, not yet answered).
+**On a Terraform-managed pair** (owner, 2026-11-29, verbatim): "q-ha-38: let's do option c - we should test this, but I think it's the best
+result." Option (c) of the follow-up: dmzd's replication stays on under Terraform, and a write whose content equals the current generation's changes
+nothing (no new generation, no apply, no push). Terraform writes both nodes; its second write finds the document already replicated and is a no-op; a
+Terraform run that stops after the first node is completed by dmzd's own replication. The owner asks for a test of it: a Terraform apply to both nodes
+of a pair (provider tests and a bed or rig run) shows one generation, one apply per node and no drift.
+
+Still to answer before the spec is written: the apply order, standby first then active (proposed).
 
 ## Actions
 
 - [ ] `ha add` builds `admin.peer` and the admin overlay from its pairing (R-OVL-5).
 - [ ] Schema: the `nodes:` block and the migration in `ha convert`; the peer-sync contract rewritten for whole-document replication by generation.
 - [ ] Common secrets and the API token list replicated; per-node secrets never (R-SEC-41 list); the Terraform provider's handling of both kinds.
+- [ ] An identical write is a no-op (no new generation); Terraform applying to both nodes of a pair is tested (provider tests, a bed or rig run).
 - [ ] Tests naming the new R-ids; a bed scenario; a rig run.
