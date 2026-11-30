@@ -122,6 +122,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkPeerDrift(env)...)
 	}
 	out = append(out, checkKeys(env.Root, m)...)
+	out = append(out, checkNetworkdKeys(env.Root, m)...) // R-DOC-10
 	out = append(out, checkSecretsUnset(env.Root, env.ConfigPath)...)
 	out = append(out, checkHook(env.Root, m)...)
 	out = append(out, checkTime(env, m)...)
