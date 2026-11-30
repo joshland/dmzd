@@ -37,7 +37,8 @@ type guardStatus struct {
 		Paths []struct {
 			Path     string  `json:"path"`
 			Class    string  `json:"class"`
-			Damped   bool    `json:"damped"`
+			Raw      bool    `json:"raw"`
+			Damped   bool    `json:"damped"` // the damped state: up as the decision layer trusts it (ha-guard contract)
 			Flapping bool    `json:"flapping"`
 			Penalty  float64 `json:"penalty"`
 		} `json:"paths"`
@@ -105,7 +106,9 @@ func (s *Source) haGuard(now time.Time, add func(string, float64, ...string)) {
 	if g.Damping != nil {
 		for _, p := range g.Damping.Paths {
 			add("dmz_ha_path_flapping", b2f(p.Flapping), "path", p.Path, "class", p.Class)
-			add("dmz_ha_path_damped", b2f(p.Damped), "path", p.Path, "class", p.Class)
+			// R-HA-25 (report-85): 1 when damping holds an up path not-up for decisions, the meaning the help gives; the status
+			// file's `damped` is the damped state (true = trusted up), so a healthy path is 0 and a down path is 0 (down is never delayed).
+			add("dmz_ha_path_damped", b2f(p.Raw && !p.Damped), "path", p.Path, "class", p.Class)
 			add("dmz_ha_path_penalty", p.Penalty, "path", p.Path, "class", p.Class)
 		}
 		add("dmz_ha_rolerate_changes", g.Damping.Rolerate.Changes)

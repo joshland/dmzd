@@ -38,7 +38,7 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_ha_guard_takebacks`, `_takeback_failed`, `_takeback_blocked`, `_delay_seconds` | | the takeback counters and the backoff |
 | `dmz_ha_wan_present`, `dmz_ha_wan_holder`, `dmz_ha_lease_seconds_left` | `holder` | the shared WAN: present here, who holds it, the lease |
 | `dmz_ha_guard_path_up`, `_path_drops`, `_path_last_seen_seconds` | `interface` | the link-local heartbeat paths |
-| `dmz_ha_path_flapping`, `_damped`, `_penalty` | `path`, `class` | the flap damping (R-HA-25) |
+| `dmz_ha_path_flapping`, `_damped`, `_penalty` | `path`, `class` | the flap damping (R-HA-25); `_damped` is 1 while the path is up but damping holds it not-up for decisions, 0 when it is trusted or down (report-85) |
 | `dmz_ha_rolerate_changes`, `dmz_ha_rolerate_tripped`, `dmz_ha_guard_alarm{id,subject}`, `dmz_ha_peer_clock_offset_seconds` | | the role-change limiter, the guard's alarms, the peer's clock |
 | `dmz_chrony_up`, `_synchronised`, `_stratum`, `_offset_seconds`, `_root_delay_seconds`, `_sources`, `_sources_reachable` | | chronyd (only with a time section) |
 | `dmz_ospf_interfaces`, `_birdc_ok`, `_neighbors`, `_neighbors_full`, `dmz_ospf_neighbor_full` | `router_id`, `interface` | OSPF (only with `routing.ospf`) |

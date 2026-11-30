@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -133,5 +134,35 @@ func TestOSPF_Metrics(t *testing.T) {
 	(&Source{Run: none, Root: t.TempDir(), OSPF: func() int { return 0 }}).Collect(context.Background())
 	if got := none.Ran("birdc"); len(got) != 0 {
 		t.Errorf("birdc must not run without OSPF: %v", got)
+	}
+}
+
+// R-HA-25 (report-85): dmz_ha_path_damped is 1 only when the path is up (raw) and damping holds it not-up; a trusted path and a
+// down path are 0. The guard's `damped` field is the damped state (true = trusted up), the opposite sense of the metric's name.
+func TestHAGuard_RHA25_PathDampedMeansHeldNotUp(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		raw, state bool
+		want       float64
+	}{
+		{"up and trusted", true, true, 0},
+		{"up but held", true, false, 1},
+		{"down", false, false, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, "run/dmz"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			doc := `{"phase":"ready","time":1700000100.0,"damping":{"paths":[{"path":"ha_link","class":"ha_link","raw":` + strconv.FormatBool(c.raw) +
+				`,"damped":` + strconv.FormatBool(c.state) + `,"flapping":false,"penalty":0}],"rolerate":{"changes":0,"tripped":false},"alarms":[]}}`
+			if err := os.WriteFile(filepath.Join(root, "run/dmz/ha.guard"), []byte(doc), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			sn := (&Source{Root: root, Now: func() time.Time { return time.Unix(1700000110, 0) }}).Collect(context.Background())
+			if v, ok := sn.Get("dmz_ha_path_damped", "path", "ha_link", "class", "ha_link"); !ok || v != c.want {
+				t.Errorf("raw %v damped state %v: dmz_ha_path_damped = %v (found %v), want %v", c.raw, c.state, v, ok, c.want)
+			}
+		})
 	}
 }

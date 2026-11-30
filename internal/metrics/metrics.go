@@ -348,7 +348,7 @@ var help = map[string]string{
 	"dmz_ha_guard_path_drops":                 "frames dropped on the heartbeat path",
 	"dmz_ha_guard_path_last_seen_seconds":     "seconds since the peer was last seen on the path",
 	"dmz_ha_path_flapping":                    "the path is flapping (R-HA-25)",
-	"dmz_ha_path_damped":                      "the path is held not-up while its penalty is above the reuse threshold",
+	"dmz_ha_path_damped":                      "1 while the path is up but damping holds it not-up for decisions (penalty above the reuse threshold, or hold-up); 0 when trusted or down",
 	"dmz_ha_path_penalty":                     "the path's damping penalty",
 	"dmz_ha_rolerate_changes":                 "role changes in the limiter's window (R-HA-30)",
 	"dmz_ha_rolerate_tripped":                 "the role-change limiter has tripped",

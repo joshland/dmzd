@@ -82,4 +82,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-82](report-82.md) | On a shared-WAN standby the doctor probes the internet with a negative packet size and reports "no answer" | fixed on branch (R-DOC-4, R-DOC-2; overlay echo accepted, R-OVL-8) |
 | [report-83](report-83.md) | On a shared-WAN standby `dmzctl apply --check` always reports a change the apply never makes | fixed on branch (R-APPLY-62) |
 | [report-84](report-84.md) | On a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good | open |
-| [report-85](report-85.md) | `dmz_ha_path_damped` is 1 when the path is up, the opposite of its description | open |
+| [report-85](report-85.md) | `dmz_ha_path_damped` is 1 when the path is up, the opposite of its description | fixed on branch (R-HA-25: the metric is `raw && !damped`) |
