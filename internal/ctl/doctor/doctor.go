@@ -50,6 +50,7 @@ func init() {
 		Flags: []*cli.Flag{
 			{Names: []string{"--json"}, Dest: "json", Kind: cli.Bool, Help: "print the findings as JSON"},
 			{Names: []string{"--no-probe"}, Dest: "no_probe", Kind: cli.Bool, Help: "send no packets: read the MTUs of the links only (no DF ping sweeps, no internet probe)"},
+			cli.ColorFlag(), // R-DOC-11
 		},
 		Run: Run,
 	})
@@ -842,15 +843,27 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 		c.Printf("%s\n", b)
 		return code
 	}
-	c.Printf("dmzctl doctor %s\n", version.Version)
+	c.Printf("%s", Text(findings, c.Color(a))) // R-DOC-11: --json above is never coloured
+	return code
+}
+
+// Text is the human report: the version line, one line per finding and the counts. With paint the level label and the non-zero counts are coloured
+// (R-DOC-11); a label is padded by its plain width, so the text without the escape codes is the uncoloured report byte for byte.
+func Text(findings []Finding, paint bool) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "dmzctl doctor %s\n", version.Version)
 	nOK, nWarn, nDef := 0, 0, 0
 	for _, f := range findings {
-		tag := map[Level]string{OK: "ok     ", Warn: "warn   ", Defect: "DEFECT "}[f.Level]
+		label, tone := levelLabel(f.Level)
+		pad := ""
+		if label != "" {
+			pad = strings.Repeat(" ", len("DEFECT ")-len(label))
+		}
 		id := ""
 		if f.Alert != "" {
 			id = " [" + f.Alert + "]"
 		}
-		c.Printf("  %s %-18s%s %s\n", tag, f.Check, id, f.Text)
+		fmt.Fprintf(&b, "  %s%s %-18s%s %s\n", cli.Paint(paint, tone, label), pad, f.Check, id, f.Text)
 		switch f.Level {
 		case OK:
 			nOK++
@@ -860,8 +873,23 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 			nDef++
 		}
 	}
-	c.Printf("\n%d ok, %d %s, %d %s\n", nOK, nWarn, plural("warning", nWarn), nDef, plural("defect", nDef))
-	return code
+	count := func(n int, tone cli.Tone, s string) string { return cli.Paint(paint && n > 0, tone, s) }
+	fmt.Fprintf(&b, "\n%s, %s, %s\n", count(nOK, cli.Good, fmt.Sprintf("%d ok", nOK)), count(nWarn, cli.Caution, fmt.Sprintf("%d %s", nWarn, plural("warning", nWarn))),
+		count(nDef, cli.Bad, fmt.Sprintf("%d %s", nDef, plural("defect", nDef))))
+	return b.String()
+}
+
+// levelLabel is a level's label and its tone (R-DOC-11): ok green, warn yellow, DEFECT red. An unknown level has no label, as before.
+func levelLabel(l Level) (string, cli.Tone) {
+	switch l {
+	case OK:
+		return "ok", cli.Good
+	case Warn:
+		return "warn", cli.Caution
+	case Defect:
+		return "DEFECT", cli.Bad
+	}
+	return "", cli.Good
 }
 
 func exitCode(fs []Finding) int {
