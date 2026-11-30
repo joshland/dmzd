@@ -32,6 +32,22 @@ None is confirmed. In order of likelihood from what dmzd does:
    leaves through an interface the masquerade rule does not match is confirmed without NAT. A masquerade on `wan0` without an address drops
    the packet instead.
 
+## Field evidence, 2026-11-30 11:56 (local)
+
+- Active node (dmzd-0): the kernel entry has no NAT (`[UNREPLIED] src=<peer> dst=<lan host>`, timeout 29 s, refreshed by the host); conntrackd's
+  **internal** cache holds the same entry, `active since 3967s`, i.e. since about 10:50, the takeback of 10:49.
+- Standby (dmzd-1): no kernel entry; conntrackd's **external** cache holds the flow, `active since 3980s`.
+- The owner: the tunnel has not worked since the HA migration (2026-11-29); other services work.
+
+So the entry has crossed at least the failover of 10:43 and the takeback of 10:49 without ever getting NAT, while short flows created after each
+move are NATed. That fits window 1 as the way it **survives**: at each MASTER step the new active node commits the external cache
+(`conntrackd -c`), which carries the flow as it was, without a NAT binding, and the host's keepalive keeps it alive on both nodes. Where it was
+first created without NAT (the conversion, a boot, a pivot) is still open, but it no longer matters for the fix: once such an entry exists,
+replication keeps it across every move.
+
+Workaround to try: delete it on the active node (`conntrack -D -p udp --dport <port>`); conntrackd sends the destroy to the standby's external
+cache; the next packet creates a fresh, NATed entry. Check with `tcpdump -ni wan0 udp port <port>` (the source must be the WAN address).
+
 ## Expected
 
 A flow from a LAN network never leaves the WAN with a private source address, and a flow that was created without NAT is replaced, not
