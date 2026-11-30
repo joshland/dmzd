@@ -121,6 +121,8 @@ func adminInputRules(m *model.Model) []string {
 		out = append(out, `iifname "`+ap.Underlay+`" udp dport `+strconv.FormatInt(ap.Port, 10)+` accept`)
 		// R-OVL-6: the overlay carries the API (sync, doctor, key pull), so tcp 8443 is accepted on the overlay interface itself
 		out = append(out, `iifname "`+ap.Iface+`" tcp dport `+strconv.Itoa(fwAPIPort)+` accept`)
+		// R-OVL-8 (report-82): echo-request from the peer's overlay address of this path, so the doctor's path check of the overlay (R-DOC-2) gets an answer
+		out = append(out, `iifname "`+ap.Iface+`" ip6 saddr `+ap.Peer.String()+` meta l4proto ipv6-icmp icmpv6 type echo-request accept`)
 	}
 	return out
 }

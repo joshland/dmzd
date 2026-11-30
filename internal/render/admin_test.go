@@ -95,6 +95,37 @@ func TestAdminOverlay_NeverFiltered(t *testing.T) {
 	}
 }
 
+// TestAdminOverlay_ROVL8_PeerEchoAccepted is report-82: the doctor's path check of the overlay (R-DOC-2) pings the peer's overlay address, so each
+// path's interface accepts ICMPv6 echo-request from the peer's address of that path, in both rulesets, and from no other source or interface.
+func TestAdminOverlay_ROVL8_PeerEchoAccepted(t *testing.T) {
+	extra := "  paths: [lan, ha]\n  peer:\n    public_key: " + adminKey + "\n    endpoints: {lan: 10.10.0.2, ha: 192.168.255.2}\n"
+	for _, tc := range []struct{ role, lanPeer, haPeer string }{
+		{"primary", "fd5a:1c2d:3e4f::2", "fd5a:1c2d:3e4f::1:2"},
+		{"secondary", "fd5a:1c2d:3e4f::1", "fd5a:1c2d:3e4f::1:1"},
+	} {
+		p := Render(adminModel(t, tc.role, extra))
+		for _, path := range []string{"/etc/dmz/nftables.hold", "/etc/dmz/nftables.nft"} {
+			f := p.File(path)
+			if f == nil {
+				t.Fatalf("no %s", path)
+			}
+			for _, want := range []string{
+				`iifname "wgadm-lan" ip6 saddr ` + tc.lanPeer + ` meta l4proto ipv6-icmp icmpv6 type echo-request accept`,
+				`iifname "wgadm-ha" ip6 saddr ` + tc.haPeer + ` meta l4proto ipv6-icmp icmpv6 type echo-request accept`,
+			} {
+				if !strings.Contains(f.Content, want) {
+					t.Errorf("%s %s lacks %q", tc.role, path, want)
+				}
+			}
+			for _, l := range strings.Split(f.Content, "\n") {
+				if strings.Contains(l, "wgadm-") && strings.Contains(l, "echo-request") && !strings.Contains(l, "ip6 saddr "+tc.lanPeer+" ") && !strings.Contains(l, "ip6 saddr "+tc.haPeer+" ") {
+					t.Errorf("%s %s: an overlay echo rule without the peer's address: %s", tc.role, path, l)
+				}
+			}
+		}
+	}
+}
+
 func TestAdminOverlay_NoPeerStillRendersTheInterface(t *testing.T) {
 	p := Render(adminModel(t, "primary", ""))
 	nd := p.File("/etc/systemd/network/06-dmz-wgadm-lan.netdev")

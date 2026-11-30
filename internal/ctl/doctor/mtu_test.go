@@ -32,6 +32,7 @@ type fakeNet struct {
 	lose    int  // every lose-th probe that would be answered gets no reply (a loaded path, rig runs 808 and 809)
 	silent  bool // a probe above the path MTU gets no reply instead of "message too long" (ICMP "too big" filtered on the way)
 	sent    int
+	local   map[string]string // target address -> the stderr of ping's exit status 2 (a local error: nothing was sent)
 }
 
 var pingSize = regexp.MustCompile(`-s (\d+)`)
@@ -78,7 +79,14 @@ func (f *fakeNet) Run(_ context.Context, c apply.Cmd) apply.Result {
 	if !strings.Contains(line, "-M do") {
 		return apply.Result{Code: 2, Err: fmt.Errorf("a probe without -M do: %s", line)}
 	}
-	size, _ := strconv.Atoi(pingSize.FindStringSubmatch(line)[1])
+	if e, ok := f.local[addr]; ok {
+		return apply.Result{Code: 2, Stderr: e}
+	}
+	sm := pingSize.FindStringSubmatch(line)
+	if sm == nil { // iputils refuses a negative size before sending: report-82
+		return apply.Result{Code: 2, Stderr: "ping: invalid argument: '" + strings.Fields(line[strings.Index(line, "-s ")+3:])[0] + "'"}
+	}
+	size, _ := strconv.Atoi(sm[1])
 	size += hdr
 	if f.sizes == nil {
 		f.sizes = map[string][]int{}
@@ -555,6 +563,73 @@ func TestInternet_RDOC4_NoAnswerText(t *testing.T) {
 	f := wantFinding(t, fs, "mtu.internet 8.8.8.8", Warn, "")
 	if !strings.Contains(f.Text, "no answer from the target") {
 		t.Errorf("text %q", f.Text)
+	}
+}
+
+// TestInternet_RDOC4_StandbyOfASharedWAN is report-82: on a shared-WAN standby wan0 is absent by design, so mtu.internet is one OK line and no ping is
+// sent (it was a sweep with `-s -28` and "no answer"); without a shared WAN an absent WAN link is a warning, still without a ping.
+func TestInternet_RDOC4_StandbyOfASharedWAN(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		shared bool
+		lvl    Level
+		want   string
+	}{
+		{"shared-WAN standby", true, OK, "this node stands by: the WAN wan0 is held by the peer; the internet path is checked on the active node"},
+		{"WAN link missing", false, Warn, "the WAN link wan0 is not present"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := internetModel(false, true, nil)
+			if tc.shared {
+				m.Ha = &model.Ha{Link: model.Link{Name: "ha0"}, Shared: &model.SharedWan{}}
+			}
+			fn := &fakeNet{links: map[string]string{"": linkJSON(nic("lan0", 1500), nic("ha0", 1500))}, pathMTU: map[string]int{"8.8.8.8": 1500}}
+			fs := DiagnoseMTU(context.Background(), &MTUEnv{Run: fn, Probe: true, Internet: true}, m)
+			var internet []Finding
+			for _, f := range fs {
+				if strings.HasPrefix(f.Check, "mtu.internet") {
+					internet = append(internet, f)
+				}
+			}
+			if len(internet) != 1 || internet[0].Level != tc.lvl || !strings.Contains(internet[0].Text, tc.want) {
+				t.Errorf("mtu.internet: %+v, want one %s line %q", internet, tc.lvl, tc.want)
+			}
+			for _, p := range fn.pings {
+				if strings.Contains(p, "8.8.8.8") || strings.Contains(p, "2001:4860") || strings.Contains(p, "-s -") {
+					t.Errorf("a ping was sent: %s", p)
+				}
+			}
+		})
+	}
+}
+
+// TestSweep_RDOC2_LocalErrorsAndTheSizeFloor is report-82: a sweep never runs with a size below the smallest packet, and a local error of ping (exit
+// status 2: `connect: Network is unreachable`, an invalid argument) is reported as what it is, never as "no answer from the target".
+func TestSweep_RDOC2_LocalErrorsAndTheSizeFloor(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		t      target
+		local  map[string]string
+		want   string
+		probes int
+	}{
+		{"an absent link reads as MTU 0", target{Label: "x", Addr: netip.MustParseAddr("8.8.8.8"), Hi: 0}, nil,
+			"not probed: the egress MTU is 0, below the smallest ping packet of 28 bytes (is the link present?)", 0},
+		{"no route on this node", target{Label: "x", Addr: netip.MustParseAddr("2001:4860:4860::8888"), Hi: 1500},
+			map[string]string{"2001:4860:4860::8888": "ping: connect: Network is unreachable\n"},
+			"ping failed on this node, nothing was sent: ping: connect: Network is unreachable (not silence from the target, not an MTU fault)", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fn := &fakeNet{local: tc.local}
+			r := (&MTUEnv{Run: fn}).sweep(context.Background(), tc.t)
+			if r.Probes != tc.probes || r.Answered {
+				t.Errorf("probes %d answered %v, want %d probes and no answer: %v", r.Probes, r.Answered, tc.probes, fn.pings)
+			}
+			f := sweepFinding("mtu.internet x", tc.t, r, false)
+			if len(f) != 1 || f[0].Level != Warn || f[0].Text != tc.want || strings.Contains(f[0].Text, "no answer") {
+				t.Errorf("finding %+v, want %q", f, tc.want)
+			}
+		})
 	}
 }
 

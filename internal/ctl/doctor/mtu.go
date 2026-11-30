@@ -332,10 +332,11 @@ func clampCovers(ruleset string, devs ...string) bool {
 type outcome int
 
 const (
-	reply  outcome = iota // an echo reply came back
-	tooBig                // the kernel or a router said the packet is too big
-	silent                // nothing came back
-	noPing                // ping could not be run
+	reply    outcome = iota // an echo reply came back
+	tooBig                  // the kernel or a router said the packet is too big
+	silent                  // nothing came back
+	noPing                  // ping could not be run
+	localErr                // ping ran but refused before sending (exit 2: an invalid argument, no route on this node): never "no answer"
 )
 
 // target is one address to sweep. Hi is the egress link's MTU (the top of the sweep), Netns is where to run ping from ("" for the host).
@@ -376,19 +377,43 @@ func (e *MTUEnv) ping(ctx context.Context, t target, size int) (outcome, string)
 		return reply, ""
 	case strings.Contains(text, "message too long") || strings.Contains(text, "Frag needed") || strings.Contains(text, "Packet too big"):
 		return tooBig, text
+	case r.Code == 2: // R-DOC-2 (report-82): iputils exits 1 when no reply came and 2 on any other error, such as `connect: Network is unreachable`
+		return localErr, firstText(r.Stderr, r.Stdout)
 	}
 	return silent, ""
+}
+
+// firstText is the first non-empty line of the texts, in order.
+func firstText(texts ...string) string {
+	for _, t := range texts {
+		for _, l := range strings.Split(t, "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				return l
+			}
+		}
+	}
+	return "exit status 2"
 }
 
 // sweepTries is how often a size that got no answer is probed before it counts as too big (R-DOC-2); an explicit "too big" counts at once.
 const sweepTries = 3
 
-// sweepResult: Largest is the biggest IP packet that went through (0 when nothing did), Answered whether the target answered at all, Err why ping could not run.
+// sweepResult: Largest is the biggest IP packet that went through (0 when nothing did), Answered whether the target answered at all, Err why ping could not run,
+// Local why nothing was sent although ping ran (a local error of ping, or a size below the smallest packet): never "no answer" (R-DOC-2, report-82).
 type sweepResult struct {
 	Largest  int
 	Answered bool
 	Err      string
+	Local    string
 	Probes   int
+}
+
+// minPacket is the smallest packet ping can send to t: the headers with no payload (`-s 0`).
+func (t target) minPacket() int {
+	if t.Addr.Is4() {
+		return hdrV4
+	}
+	return hdrV6
 }
 
 // sweep finds the largest DF packet between the floor and Hi that gets an answer: Hi first (the common case is one probe), then the floor (no answer at
@@ -400,8 +425,11 @@ func (e *MTUEnv) sweep(ctx context.Context, t target) sweepResult {
 		for i := 0; i < sweepTries; i++ {
 			res.Probes++
 			var msg string
-			if o, msg = e.ping(ctx, t, size); o == noPing {
+			switch o, msg = e.ping(ctx, t, size); o {
+			case noPing:
 				res.Err = msg
+			case localErr:
+				res.Local = "ping failed on this node, nothing was sent: " + msg + " (not silence from the target, not an MTU fault)"
 			}
 			if o != silent {
 				return o
@@ -410,13 +438,17 @@ func (e *MTUEnv) sweep(ctx context.Context, t target) sweepResult {
 		return o
 	}
 	hi, lo := t.Hi, t.floor()
+	if hi < t.minPacket() { // R-DOC-2 (report-82): never a size below the smallest packet (an absent link reads as MTU 0, `-s -28`)
+		res.Local = fmt.Sprintf("not probed: the egress MTU is %d, below the smallest ping packet of %d bytes (is the link present?)", hi, t.minPacket())
+		return res
+	}
 	if hi <= lo { // a link below the floor: probe it as it is
 		lo = hi
 	}
 	switch try(hi) {
 	case reply:
 		return sweepResult{Largest: hi, Answered: true, Probes: res.Probes}
-	case noPing:
+	case noPing, localErr:
 		return res
 	}
 	if lo == hi || try(lo) != reply {
@@ -538,6 +570,8 @@ func sweepFinding(check string, t target, r sweepResult, client bool) []Finding 
 	switch {
 	case r.Err != "":
 		return []Finding{{Check: check, Level: Warn, Text: "cannot run ping: " + r.Err}}
+	case r.Local != "" && !r.Answered:
+		return []Finding{{Check: check, Level: Warn, Text: r.Local}}
 	case !r.Answered:
 		return []Finding{{Check: check, Level: Warn, Text: fmt.Sprintf("no answer from the target %s (not an MTU fault: it may be down or drop ICMP)", t.Addr)}}
 	case r.Largest >= t.Hi:
@@ -574,6 +608,14 @@ func checkInternet(ctx context.Context, e *MTUEnv, m *model.Model, host map[stri
 	}
 	if m.Wan == nil {
 		return nil
+	}
+	// R-DOC-4 (report-82): no WAN link, no internet path from here, and no ping is sent. On a shared-WAN standby that is by design: the peer holds the WAN.
+	if _, ok := host[m.Wan.Name]; !ok {
+		if m.Ha != nil && m.Ha.Shared != nil {
+			return []Finding{{Check: "mtu.internet", Level: OK, Text: fmt.Sprintf(
+				"this node stands by: the WAN %s is held by the peer; the internet path is checked on the active node", m.Wan.Name)}}
+		}
+		return []Finding{{Check: "mtu.internet", Level: Warn, Text: fmt.Sprintf("the WAN link %s is not present: the internet path is not probed (see mtu.link)", m.Wan.Name)}}
 	}
 	var out []Finding
 	wan := host[m.Wan.Name].MTU
