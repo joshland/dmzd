@@ -57,7 +57,17 @@ func checkAdmin(cfg dict) []string {
 			err("admin."+pystr(k), "unknown key")
 		}
 	}
-	if v, ok := a.Get("enabled"); ok && !isBool(v) {
+	ev, hasEnabled := a.Get("enabled")
+	others := false
+	for _, k := range a.Keys() {
+		if k != "enabled" {
+			others = true
+		}
+	}
+	switch {
+	case ev == nil && others: // R-VAL-454: keys without enabled (absent or null) would be ignored without a word
+		err("admin.enabled", "must be true or false (or remove the admin block)")
+	case hasEnabled && !isBool(ev):
 		err("admin.enabled", "must be true or false")
 	}
 	if !truthy(get(a, "enabled")) {

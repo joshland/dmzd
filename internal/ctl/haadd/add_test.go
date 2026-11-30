@@ -834,7 +834,7 @@ func TestReceive_RCLI79_CarriesEveryCommonSecret(t *testing.T) {
 		"  - {provider: cloudflare, name: c.example.net, secret_file: " + cf + "}\n" +
 		"ipv6: {mode: tunnel, tunnel: {type: he, server_ipv4: 216.66.22.2, client_ipv6: '2001:470:1f0e:abc::2/64', server_ipv6: '2001:470:1f0e:abc::1', " +
 		"update: {tunnel_id: 123456, username: heuser, password_file: " + he + "}}}\n" +
-		"admin: {peer: {api_token_file: " + token + "}}\n"))
+		"admin: {enabled: false, peer: {api_token_file: " + token + "}}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

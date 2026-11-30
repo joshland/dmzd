@@ -388,5 +388,35 @@ func Warnings(m *model.Model) []string {
 			out = append(out, fmt.Sprintf("zone '%s': dhcp relay_subnets on an HA pair: point each relay at both nodes' own addresses, never at the VIP (Kea's raw sockets never see a packet sent to the VIP, R-DHCP-10)", l.Zone))
 		}
 	}
+	if w := disabledAdminWarning(m.Raw); w != "" { // R-VAL-454
+		out = append(out, w)
+	}
 	return out
+}
+
+// disabledAdminWarning is R-VAL-454 (b): `admin.enabled: false` beside other admin keys, which the model drops (no overlay, no peer sync, no
+// key sync). An absent or null enabled with other keys is the validator's error, never a warning.
+func disabledAdminWarning(raw any) string {
+	doc, ok := raw.(*config.Map)
+	if !ok {
+		return ""
+	}
+	av, _ := doc.Get("admin")
+	a, ok := av.(*config.Map)
+	if !ok {
+		return ""
+	}
+	if e, _ := a.Get("enabled"); e != false {
+		return ""
+	}
+	var keys []string
+	for _, k := range a.Keys() {
+		if k != "enabled" {
+			keys = append(keys, "admin."+fmt.Sprint(k))
+		}
+	}
+	if len(keys) == 0 {
+		return ""
+	}
+	return "admin.enabled is false: " + strings.Join(keys, ", ") + " are not used (no overlay, no peer sync, no key sync)"
 }

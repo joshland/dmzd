@@ -4,7 +4,7 @@ A WireGuard network between the two nodes of a pair, for the operators and the A
 link-local HA overlay (R-SW-36 to 40 in [shared-wan-lease.md](shared-wan-lease.md), and [../design/overlay-dependencies.md](../dev/design/overlay-dependencies.md)), and no HA decision waits for either.
 The staging is [../design/overlay-api-v2.md](../dev/design/overlay-api-v2.md) (S1). Code: `internal/model/admin.go`, `internal/validate/admin.go`, `internal/render/admin.go`.
 
-**R-OVL-1** (built; TestCheckAdmin) The `admin:` section shall exist only in schema v2 and take the keys `enabled`, `port`, `prefix` (a unique-local /64 for the pair), `paths` (`lan`, `ha`; `ha` needs `ha.enabled`) and `peer` (`public_key`, `endpoints`, `api_port`, `api_token_file`, `api_cert_sha256`); any other key, or a malformed key or fingerprint, is refused.
+**R-OVL-1** (built; TestCheckAdmin) The `admin:` section shall exist only in schema v2 and take the keys `enabled`, `port`, `prefix` (a unique-local /64 for the pair), `paths` (`lan`, `ha`; `ha` needs `ha.enabled`) and `peer` (`public_key`, `endpoints`, `api_port`, `api_token_file`, `api_cert_sha256`); any other key, or a malformed key or fingerprint, is refused. A block with keys but without `enabled` (absent or null) is refused, and `enabled: false` with keys warns (R-VAL-454).
 
 **R-OVL-2** (built; TestAdminOverlay_Render) Rendering shall give one WireGuard interface per path (`wgadm-lan` on the overlay port, `wgadm-ha` on port+1) with its private key in `/etc/dmz/admin/<iface>.key`, an address in a /112 of the pair's /64 by node role (the primary `::1`, the secondary `::2`; the second path in the next /112), and the peer's endpoint and public key when a peer is configured.
 

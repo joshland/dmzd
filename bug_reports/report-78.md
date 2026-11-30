@@ -1,6 +1,6 @@
 # report-78: an `admin` block without `enabled: true` validates and is ignored without a word
 
-- **Status:** open
+- **Status:** fixed in 2.0.35
 - **Found:** 2026-11-29, field HA pair on 2.0.32, after `admin.peer` was added to `gateway.yml` by hand
 - **Area:** validation (`internal/validate`), admin overlay (`admin:`)
 - **Requirements:** R-VAL-11, R-VAL-13, R-VAL-202 (the precedent), R-VAL-454 (new)
@@ -40,7 +40,8 @@ dropped. `internal/cli/core.go` `Warnings` has no row for it.
 
 R-VAL-454 (new, docs/spec/validation.md): (a) `admin` with keys other than `enabled`, `enabled` absent or null: the error above; (b)
 `enabled: false` with other keys: the warning above. Tests: TestCheckAdmin_RVAL454_KeysWithoutEnabledAreRefused,
-TestCheckAdmin_RVAL454_EnabledFalseAloneIsFine, TestWarnings_RVAL454_DisabledAdminKeysWarn. No golden changes (no example has an `admin` block;
+TestCheckAdmin_RVAL454_EnabledFalseAloneIsFine (a guard: 2.0.34 already accepted these), TestWarnings_RVAL454_DisabledAdminKeysWarn. The fixture of
+TestReceive_RCLI79_CarriesEveryCommonSecret had such a block (`admin: {peer: {api_token_file: ...}}`) and now says `enabled: false`. No golden changes (no example has an `admin` block;
 not an error case of `reference/golden_errors`).
 
 **Upgrade note.** A node whose `gateway.yml` still has a hand-written `admin` block without `enabled` is invalid after the upgrade: `validate`,

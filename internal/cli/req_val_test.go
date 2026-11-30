@@ -242,3 +242,50 @@ func TestValidateCommand_RVAL11(t *testing.T) {
 		}
 	})
 }
+
+// TestWarnings_RVAL454_DisabledAdminKeysWarn: admin.enabled: false beside other admin keys is valid but named in a warning, last in the list;
+// enabled false alone, or no admin block, adds nothing (report-78).
+func TestWarnings_RVAL454_DisabledAdminKeysWarn(t *testing.T) {
+	base := func() []string {
+		m, err := model.Resolve(valDoc(t, "gateway-standalone.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Warnings(m)
+	}()
+	for _, tc := range []struct {
+		name  string
+		admin string
+		want  string
+	}{
+		{"no admin block", "", ""},
+		{"enabled false alone", "{enabled: false}", ""},
+		{"enabled false with a peer", "{enabled: false, peer: {public_key: x}}",
+			"admin.enabled is false: admin.peer are not used (no overlay, no peer sync, no key sync)"},
+		{"enabled false with prefix and peer", "{prefix: 'fd5a:1c2d:3e4f::/64', enabled: false, peer: {public_key: x}}",
+			"admin.enabled is false: admin.prefix, admin.peer are not used (no overlay, no peer sync, no key sync)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := valDoc(t, "gateway-standalone.yml")
+			if tc.admin != "" {
+				a, err := config.Parse([]byte(tc.admin))
+				if err != nil {
+					t.Fatal(err)
+				}
+				doc.Set("schema_version", int64(2))
+				doc.Set("admin", a)
+			}
+			m, err := model.Resolve(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := append([]string(nil), base...)
+			if tc.want != "" {
+				want = append(want, tc.want)
+			}
+			if got := Warnings(m); !reflect.DeepEqual(got, want) {
+				t.Errorf("warnings\n got %q\nwant %q", got, want)
+			}
+		})
+	}
+}
