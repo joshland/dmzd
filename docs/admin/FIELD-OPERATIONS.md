@@ -283,3 +283,24 @@ upgrade, on both nodes:
     sudo systemd-tmpfiles --create dmzd.conf     # applies the package's lines now
     stat -c '%a %U:%G' /etc/dmz/ha               # 750 root:systemd-network
     sudo dmzctl doctor                           # ha.overlay-key and ha.overlay ok (R-DOC-10)
+
+## 13. Before a planned failover: the standby must hold the active node's flows — V21
+
+The standby keeps a copy of every flow through the pair (conntrackd's external cache), so that a failover keeps them. It gets that copy from events
+(flows that change) and from one full resync it asks for when it becomes the standby. A conntrackd that restarts at any other moment (an apply or
+upgrade that changes its configuration or its drop-in, a late start at boot, a restart by hand) comes up with an empty copy and, on releases before
+the fix of [report-81](../../bug_reports/report-81.md), never asks again: idle sessions (an SSH session left open, a database connection) are missing
+on the standby and are reset by the next failover.
+
+**Until the fix is installed on both nodes** (R-HA-35: conntrackd asks for the resync itself after every start), after any apply or upgrade that
+restarted conntrackd (the apply prints `restart conntrackd`), and before a planned `dmzctl ha failover`, ask for the resync on the **standby**:
+
+    sudo conntrackd -C /etc/conntrackd/conntrackd.conf -n   # on the standby: the active node sends every flow it has
+    sudo conntrackd -C /etc/conntrackd/conntrackd.conf -s   # a few seconds later: "cache external" near the active node's "cache internal"
+
+On a shared-WAN pair `sudo dmzctl ha maintenance on`, then `off`, on the standby does the same (the standby goes to FAULT and back to BACKUP, and the
+notify script asks for the resync); on a VIP pair it does not (maintenance lowers the standby's priority, it stays BACKUP, nothing asks).
+
+**With the fix:** every conntrackd start runs the role step (`journalctl -t dmz-ha | grep 'conntrackd role step'`), `sudo dmzctl ha resync` runs it
+by hand, and `dmzctl ha status` (with the pair's API linked, section 11) says `failover NOT ready` with the counts when the standby holds under half
+of 100 or more flows (R-HA-36); `dmzctl doctor` warns the same (`ha.replication`).

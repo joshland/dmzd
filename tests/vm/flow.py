@@ -63,6 +63,9 @@ V20 `dmzctl ha peer setup` (R-OVL-5, R-CLI-84 to R-CLI-86; docs/admin/FIELD-OPER
    pair, the WAN lease and the client unchanged.
 V17 report-72: a static WAN (V3) and a DHCP-learned default on the LAN NIC, sshd masked, so the takeover rolls back by itself (V2); the static
    default route must come back and stay for 30 s.
+V21 report-81, R-HA-35: V10's VIP pair (own hubs 12390 to 12392) and a client with an idle TCP flow to the ISP, which speaks first after the failover.
+   conntrackd is restarted on the standby; with the role step disabled the standby holds no copy of the flow and the flow dies at the failover, with
+   the step the restart asks for a resync and the flow survives.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -1083,6 +1086,117 @@ def v20():
     stop_(cl, b, a, i)
 
 
+IDLE_SERVER = """import os, socket, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('0.0.0.0', 9100)); s.listen(4)
+while True:
+    c, a = s.accept(); f = c.makefile('rwb'); print('accepted', a, flush=True)
+    f.readline(); f.write(b'hi\\n'); f.flush()
+    while not os.path.exists('/root/push'):
+        time.sleep(0.5)
+    try:
+        f.write(b'pushed\\n'); f.flush(); print('pushed to', a, flush=True)
+    except OSError as e:
+        print('push failed', a, e, flush=True)
+    c.close()
+"""
+
+IDLE_CLIENT = """import socket, sys, time
+log = open(sys.argv[1], 'a', buffering=1)
+s = socket.create_connection(('203.0.113.1', 9100), timeout=5); f = s.makefile('rwb')
+f.write(b'hello\\n'); f.flush(); log.write('got %s\\n' % f.readline().decode().strip())
+s.settimeout(None)
+line = f.readline().decode().strip()
+log.write('got %s\\n' % (line or 'closed'))
+"""
+
+
+def v21():
+    """report-81, R-HA-35: an idle TCP flow survives a failover after a conntrackd restart on the standby. V10's VIP pair; the client opens a flow to
+    the ISP that then stays idle (no keepalive), the server speaks first after the failover (a packet from the WAN side that the new master can only
+    pass if it holds the flow). Part A, the step disabled (chmod -x, as a release before R-HA-35): conntrackd restarted on the standby holds no copy
+    of the flow and the flow dies at the failover. Part B, with the step: the restart asks for a resync, the copy is there, the flow survives."""
+    boot("v21i", idx=5, push=False, lans=(12390,))
+    sh("v21i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+               "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=203.0.113.1/29\\n' > /etc/systemd/network/31-wan.network; "
+               "systemctl restart systemd-networkd; sleep 4")
+    sh("v21i", "cat > /root/idle-server.py <<'X'\n" + IDLE_SERVER + "X\n(nohup python3 /root/idle-server.py > /root/idle-server.log 2>&1 &)")
+    for n, idx in (("a", 1), ("b", 2)):
+        name = "v21" + n
+        boot(name, idx=idx, wan=False, lans=(12390, 12391, 12392))
+        sh(name, f"rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=203.0.113.{2 if idx == 1 else 4}/29\\n"
+                 "Gateway=203.0.113.1\\nDNS=10.0.2.3\\n' > /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; sleep 3; "
+                 "install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; "
+                 "printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n) + "X\nchmod 600 /etc/dmz/gateway.yml")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl host takeover --rename-links --auto-confirm 2>&1 | tail -5", 900)
+        _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
+        if not rec(f"V21.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:])):
+            stop_("v21b", "v21a", "v21i")
+            return
+    _, dropin = sh("v21b", "systemctl cat conntrackd | grep ExecStartPost")
+    rec("V21.dropin", "conntrackd-role.sh" in dropin, dropin.strip())
+    boot("v21c", idx=4, push=False, wan=False, lans=(12391,))
+    sh("v21c", "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd")
+    for _ in range(40):
+        if "via 10.20.0.1" in sh("v21c", "ip route show default")[1]:
+            break
+        time.sleep(3)
+    sh("v21c", "cat > /root/idle-client.py <<'X'\n" + IDLE_CLIENT + "X\n")
+
+    def state(n):
+        return sh(n, "cat /run/dmz/ha.state")[1].strip()
+
+    def wait_state(n, want, tries=20):
+        for _ in range(tries):
+            if state(n) == want:
+                return True
+            time.sleep(1)
+        return False
+
+    def ext_has_flow(n):   # the standby's external cache holds a copy of the client's flow to the ISP's port 9100
+        return sh(n, "conntrackd -C /etc/conntrackd/conntrackd.conf -e 2>/dev/null | grep -c 'dport=9100'")[1].strip() not in ("", "0")
+
+    def part(tag, step_on):
+        sh("v21i", "rm -f /root/push")
+        log = f"/root/idle-{tag}.log"
+        sh("v21c", f"rm -f {log}; (nohup python3 /root/idle-client.py {log} > /dev/null 2>&1 &)")
+        time.sleep(3)
+        _, first = sh("v21c", f"cat {log}")
+        rec(f"V21.{tag}-open", "got hi" in first, "the idle flow is open through fw-a: " + " ".join(first.split()))
+        time.sleep(5)   # the flow is idle from here on: no event reaches the standby again
+        role = "/usr/lib/dmz/ha/conntrackd-role.sh"   # disabled: the step replaced by one that does nothing (as a release before R-HA-35)
+        sh("v21b", (f"cp /root/role.sh {role}" if step_on else f"cp -n {role} /root/role.sh; printf '#!/bin/sh\\nexit 0\\n' > {role}") + "; systemctl restart conntrackd")
+        time.sleep(8)
+        has = ext_has_flow("v21b")
+        rec(f"V21.{tag}-standby-copy", has == step_on, ("after the restart the standby holds a copy of the idle flow" if has else
+            "after the restart the standby holds no copy of the idle flow") + (" (the step ran)" if step_on else " (the step disabled)"))
+        if step_on:
+            _, j = sh("v21b", "journalctl -t dmz-ha --no-pager -n 20 | grep 'conntrackd role step'")
+            rec(f"V21.{tag}-logged", "BACKUP, conntrackd -n (request resync)" in j, " ".join(j.split())[-200:])
+        _, st = sh("v21a", "dmzctl ha status | grep -A3 '^failover'")
+        print(f"V21.{tag} fw-a ha status: " + " | ".join(st.splitlines()), flush=True)
+        rc, out = sh("v21a", "dmzctl ha failover 2>&1")
+        rec(f"V21.{tag}-failover", rc == 0 and wait_state("v21b", "MASTER"), " ".join(out.split()))
+        time.sleep(3)
+        sh("v21i", "touch /root/push")
+        time.sleep(6)
+        _, got = sh("v21c", f"cat {log}")
+        survived = "got pushed" in got
+        rec(f"V21.{tag}-flow", survived == step_on, ("the idle flow survived the failover" if survived else "the idle flow was lost at the failover") +
+            (" (the step ran: it must survive)" if step_on else " (the step disabled: report-81, it is lost)") + ": " + " ".join(got.split()))
+        sh("v21a", "dmzctl ha maintenance off")   # preempt: fw-a takes the VIPs back
+        wait_state("v21a", "MASTER", 30)
+        wait_state("v21b", "BACKUP", 30)
+        time.sleep(5)
+        sh("v21c", "pkill -f '[i]dle-client.py'")
+
+    part("without", False)
+    part("with", True)
+    stop_("v21c", "v21b", "v21a", "v21i")
+
+
 def v16():
     """`dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is standalone again at once, the client works."""
     bed = ha_add_bed("v16")
@@ -1221,7 +1335,7 @@ def v17():
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -1232,7 +1346,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:
