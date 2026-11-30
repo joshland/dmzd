@@ -37,10 +37,12 @@ const (
 	fwSSHBurst      = 5
 	fwSSH4          = "ssh4_src"
 	fwSSH6          = "ssh6_src"
-	fwHALeak        = "ha_leak"   // named counter: HA signalling that tried to leave on the shared WAN (R-SW-2)
-	fwWANMcast      = "wan_mcast" // named counter: multicast the box tried to send on the shared WAN
-	fwHAUDPPorts    = 3780        // conntrackd
-	fwAPIPort       = 8443        // the dmzd API listener (R-API-8); the service `api` in lan_to_local opens it
+	fwHALeak        = "ha_leak"            // named counter: HA signalling that tried to leave on the shared WAN (R-SW-2)
+	fwWANMcast      = "wan_mcast"          // named counter: multicast the box tried to send on the shared WAN
+	fwDHCPRelayVIP  = "dhcp_relay_to_vip"  // named counter: DHCP a relay sent by unicast to a LAN VIP (R-DHCP-15)
+	fwDHCPClientVIP = "dhcp_client_to_vip" // named counter: DHCP a client sent by unicast to a LAN VIP (R-DHCP-15)
+	fwHAUDPPorts    = 3780                 // conntrackd
+	fwAPIPort       = 8443                 // the dmzd API listener (R-API-8); the service `api` in lan_to_local opens it
 	fwHoldUnit      = "/etc/systemd/system/nftables.service.d/dmz.conf"
 )
 
@@ -72,6 +74,9 @@ func fwIdent(parts ...string) string {
 	}
 	return strings.Join(out, "_")
 }
+
+// dhcpVIPSenderSet is the dynamic set that holds the senders a DHCP-to-VIP counter counted (R-DHCP-15): `<counter>_src`; metrics.DHCPVIPSets reads them.
+func dhcpVIPSenderSet(counter string) string { return counter + "_src" }
 
 func fwQuote(s string) string { return strings.ReplaceAll(s, `"`, "'") }
 
@@ -156,6 +161,7 @@ type fwChain struct {
 	name, header string
 	rules        []string
 	counters     bool
+	named        map[int]bool // rules whose counter is a named one (R-DHCP-15): never stripped, whatever rule_counters says
 }
 
 func newChain(name, header string, counters bool) *fwChain {
@@ -169,13 +175,22 @@ func (c *fwChain) add(rule string, comment ...string) {
 	c.rules = append(c.rules, rule)
 }
 
+// addNamed adds a rule that feeds a named counter: rule_counters: false leaves it as written (R-FW-14).
+func (c *fwChain) addNamed(rule string, comment ...string) {
+	c.add(rule, comment...)
+	if c.named == nil {
+		c.named = map[int]bool{}
+	}
+	c.named[len(c.rules)-1] = true
+}
+
 func (c *fwChain) render() []string {
 	out := []string{"    chain " + c.name + " {"}
 	if c.header != "" {
 		out = append(out, "        "+c.header)
 	}
-	for _, r := range c.rules {
-		if !c.counters {
+	for i, r := range c.rules {
+		if !c.counters && !c.named[i] {
 			r = stripCounter(r)
 		}
 		out = append(out, "        "+r)
@@ -707,6 +722,13 @@ func buildFirewall(m *model.Model) string {
 	if shared != nil {
 		lines = append(lines, "    counter "+fwHALeak+" {", "    }", "    counter "+fwWANMcast+" {", "    }")
 	}
+	dhcpVips := m.DhcpVips()
+	if len(dhcpVips) > 0 { // R-DHCP-15: who sent DHCP to a LAN VIP, kept an hour after the last packet
+		for _, c := range []string{fwDHCPRelayVIP, fwDHCPClientVIP} {
+			lines = append(lines, "    counter "+c+" {", "    }")
+			lines = append(lines, "    set "+dhcpVIPSenderSet(c)+" {", "        type ipv4_addr", "        size 1024", "        flags dynamic,timeout", "        timeout 1h", "    }")
+		}
+	}
 	if m.Performance.TunnelCounters {
 		for _, u := range tunnelCounterUnits(units) {
 			for _, dir := range []string{"out", "in"} {
@@ -760,6 +782,21 @@ func buildFirewall(m *model.Model) string {
 	// input
 	inp := newChain("input", "type filter hook input priority filter; policy drop;", cnt)
 	inp.add(`iif "lo" accept`)
+	if len(dhcpVips) > 0 {
+		// R-DHCP-15: DHCP sent by unicast to a LAN VIP is counted, never judged: no verdict, so the rules below decide as before. They come before
+		// `ct state invalid drop` and `ct state established,related accept` so that every such packet passes them (a relay's datagrams to the VIP are one
+		// conntrack flow, ESTABLISHED once anything answers it), and after `iif "lo"`, whose packets are the node's own. `meta pkttype host` and the VIP
+		// as destination leave out every broadcast (255.255.255.255, the subnet broadcast): a DISCOVER never matches.
+		vs := make([]netip.Addr, len(dhcpVips))
+		for i, v := range dhcpVips {
+			vs[i] = v.VIP
+		}
+		match := "meta pkttype host ip daddr { " + joinStr(uniqAddrs(vs)) + " }"
+		inp.addNamed(fmt.Sprintf("%s udp sport 67 udp dport 67 counter name %s update @%s { ip saddr }", match, fwDHCPRelayVIP, dhcpVIPSenderSet(fwDHCPRelayVIP)),
+			"R-DHCP-15: a relay sends DHCP to the VIP; count only, point it at the nodes' own addresses")
+		inp.addNamed(fmt.Sprintf("%s udp sport 68 udp dport 67 counter name %s update @%s { ip saddr }", match, fwDHCPClientVIP, dhcpVIPSenderSet(fwDHCPClientVIP)),
+			"R-DHCP-15: a client sends DHCP to the VIP; count only")
+	}
 	inp.add("ct state invalid drop")
 	inp.add(fmt.Sprintf("meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } "+
 		"add @%s { ip saddr limit rate over %d/second burst %d packets } counter drop", fwICMP4, fwICMPRate, fwICMPBurst),

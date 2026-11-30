@@ -112,7 +112,7 @@ only when `giaddr` is inside a configured `subnet4`; the box has no interface on
 `pools` (one pool, the entry's `range`), `option-data` (R-DHCP-12), `reservations` (the zone's reservations inside the subnet, R-DHCP-13; `[]` when none) and, when the zone's lease time differs from the global `valid-lifetime`, `valid-lifetime` (the zone's value). The **id** is the
 network address as a 32-bit number (`10.200.1.0/24` is 180879616): it depends only on the subnet, so it does not move when another subnet is added, removed or reordered (Q-DHCP-1), and, as validation keeps relay subnets out of
 0.0.0.0/8, it can never meet a zone's position id of R-DHCP-4 (1, 2, ...). No `relay` key and no `interface` key is rendered: Kea picks the subnet from `giaddr`, and `interfaces-config` is unchanged (the zone's interface, raw sockets: a relayed packet arrives on the zone's interface). **A relay must be pointed at the nodes' own addresses** (both nodes of a pair), **not at the VIP**: Kea's udp socket on port 67
-is bound to the interface's primary address and the VIP is added later by keepalived, so a relayed unicast to the VIP reaches the interface and Kea never sees it (rig run 375: the packets arrived on `ens19`, Kea counted none). **A relay must therefore be pointed at each node's own address, never at the VIP** (owner, Q-DHCP-4, 2026-11-16: "we must answer consistently. We'll just let people know that's required"): Kea keeps `dhcp-socket-type: raw`, which sees a packet before the firewall, so a redirect of the VIP onto the node cannot work, and `udp` cannot serve directly connected clients. A relay that can name only one server is given one node's address. The operator documentation says so.
+is bound to the interface's primary address and the VIP is added later by keepalived, so a relayed unicast to the VIP reaches the interface and Kea never sees it (rig run 375: the packets arrived on `ens19`, Kea counted none). **A relay must therefore be pointed at each node's own address, never at the VIP** (owner, Q-DHCP-4, 2026-11-16: "we must answer consistently. We'll just let people know that's required"): Kea keeps `dhcp-socket-type: raw`, which sees a packet before the firewall, so a redirect of the VIP onto the node cannot work, and `udp` cannot serve directly connected clients. A relay that can name only one server is given one node's address. The operator documentation says so, and a relay pointed at the VIP is counted and alerted on (R-DHCP-15).
 The standby of a pair stays quiet while the active node answers (hot-standby, R-DHCP-7). A zone that is not served (R-DHCP-1) serves no relay subnets. In an HA pair both nodes render the same
 subnets, so the hot-standby hook ([ha.md](ha.md), R-DHCP-7) replicates their leases like the zone's own. **Proven on a real Kea by rig block K9** (run 377, rig-1: 2000 of 2000 relayed clients leased, each in its own relay's subnet, through dhcp-helper pointed at both nodes' addresses): Kea's selection by giaddr and the reply by unicast to `giaddr` through the route of R-DHCP-11.
 
@@ -137,6 +137,29 @@ network, each relay subnet those inside it. There is no new key: `dmzctl dhcp re
 zone or of a relay subnet; validation does not refuse it (R-VAL-220 removed). Kea (`reservations-out-of-pool` left at its default, false) skips a reserved address when it allocates to other clients, so a pinned host keeps its
 address without moving it out of the pool. When another client already holds the address as the reservation is added, Kea gives the reserved client a different address until that lease ends or the other client renews,
 at which point Kea moves the other client off; `dmzctl dhcp leases --ip <ip>` shows who holds it.
+
+**R-DHCP-15** (built, gap; TestDhcpToVip_RDHCP15_EveryHANodeWithDHCPCounts, TestDhcpToVip_RDHCP15_CountOnlyNeverBroadcast, TestStripCounter_RFW14_NamedCounterStays, TestNetns_RDHCP15_UnicastToTheVIPIsCountedNeverJudged, TestDHCPVIP_RDHCP15_SendersFromTheRuleset, TestDHCPToVIP_RDHCP15_NamesTheSenderAndTheNodes, TestDiagnose_RDHCP15_ListsTheSenders; goldens of the five HA examples with DHCP; owner 2026-11-29, NEXT-RELEASE section 2)
+**DHCP sent to a LAN VIP is counted and raises an alert.** Kea never answers DHCP addressed to a VIP (R-DHCP-10, Q-DHCP-4), so a relay pointed at the VIP leaves
+its clients without leases, silently. On every HA node with a zone Kea serves (R-DHCP-1), always on, the main ruleset shall carry, for the LAN VIPs of the served
+zones (the first zone's `ha.vip.lan`, a `ha.vip.secondary` address inside a served zone's networks, `ha.vip.zones` of a later served zone; never a WAN VIP):
+the named counters `dhcp_relay_to_vip` and `dhcp_client_to_vip`, the dynamic sets `dhcp_relay_to_vip_src` and `dhcp_client_to_vip_src` (`type ipv4_addr`,
+`size 1024`, `flags dynamic,timeout`, `timeout 1h`) and, in the input chain right after `iif "lo" accept` ([firewall.md](firewall.md) R-FW-17 item 1a), the two rules
+`meta pkttype host ip daddr { <VIPs> } udp sport 67 udp dport 67 counter name dhcp_relay_to_vip update @dhcp_relay_to_vip_src { ip saddr }` (a relay agent) and the
+same with `udp sport 68` and `dhcp_client_to_vip` (a client renewing against the VIP), with the comments of the golden. The rules have no verdict: they count and
+record the sender and the chain goes on as before, so nothing is ever dropped or accepted by them; they precede `ct state invalid drop` and
+`ct state established,related accept` so that every such packet reaches them; packets from `lo` are the node's own. `meta pkttype host` and the VIP as destination
+leave out every broadcast: a DISCOVER to 255.255.255.255 or to the subnet broadcast never matches. `rule_counters: false` keeps both rules as written (their
+counter is a named one, R-FW-14). Only the node that holds a VIP receives unicast to it (keepalived answers ARP for the VIP on that node only, R-HA-2; on the other
+node a frame for the VIP is not local and never reaches the input chain), in VIP-HA and in the shared-WAN shape alike, where the LAN VIP is keepalived's too: the
+standby counts nothing, by construction. The hold ruleset (R-FW-5) carries none of it: it allows no counter, it is in force only from boot until the main ruleset
+loads (and the replace starts the counters again from zero), and a relay that keeps sending is counted a moment later by the main ruleset.
+
+The daemon exports the counters as `dmz_nft_counter_packets_total{name="dhcp_relay_to_vip"|"dhcp_client_to_vip"}` like every named counter and each sender in the
+sets as `dmz_dhcp_to_vip_sender{kind="relay"|"client",sender}` = 1. While a sender is in a set the alert engine raises **AL-DHCP-1** (critical, at once, one per
+sender, subject `<sender> (<kind>)`): the reason names the sender and, for each VIP, this node's own address in the VIP's network and the peer's (`ha.peer_lan`
+when the document names it, otherwise "the peer's own address on <interface>"), and the fix: point the relay's helper addresses at the nodes' own addresses, never
+at the VIP (R-DHCP-10). It clears when the sender's entry expires, an hour after its last packet. `dmzctl doctor` lists the senders (check `dhcp.vip`, one defect
+per sender with the same text; OK when there is none). Gap: no bed or rig run of a real relay pointed at the VIP yet; the packet test is the netns tier.
 
 ## Deviations from earlier documents
 

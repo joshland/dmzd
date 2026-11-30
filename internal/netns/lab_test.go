@@ -9,8 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -365,6 +367,33 @@ func helperMain(mode string, a []string) int {
 		}
 		fmt.Print(string(buf[:n]))
 		return 0
+	case "udp-from": // one datagram from src:sport to dst:dport (broadcast allowed); with "wait" the answer is awaited and printed (R-DHCP-15)
+		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP(a[0]), Port: atoi(a[1])})
+		if err != nil {
+			return fail(err)
+		}
+		defer c.Close()
+		if f, err := c.File(); err == nil { // SO_BROADCAST, so a DISCOVER to 255.255.255.255 or the subnet broadcast can be sent
+			_ = syscall.SetsockoptInt(int(f.Fd()), syscall.SOL_SOCKET, syscall.SO_BROADCAST, 1)
+			f.Close()
+		}
+		dst, err := net.ResolveUDPAddr("udp4", a[2])
+		if err != nil {
+			return fail(err)
+		}
+		if _, err := c.WriteTo([]byte("dhcp"), dst); err != nil {
+			return fail(err)
+		}
+		if len(a) > 3 && a[3] == "wait" {
+			_ = c.SetDeadline(time.Now().Add(wait))
+			buf := make([]byte, 64)
+			n, _, err := c.ReadFrom(buf)
+			if err != nil {
+				return fail(err)
+			}
+			fmt.Print(string(buf[:n]))
+		}
+		return 0
 	case "ping":
 		if err := echo(a[0], a[1], wait); err != nil {
 			return fail(err)
@@ -374,6 +403,8 @@ func helperMain(mode string, a []string) int {
 	}
 	return fail(fmt.Errorf("unknown helper mode %q", mode))
 }
+
+func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 // echo sends one ICMP echo request from src to dst and waits for the reply (a raw socket: the lab is root).
 func echo(src, dst string, wait time.Duration) error {

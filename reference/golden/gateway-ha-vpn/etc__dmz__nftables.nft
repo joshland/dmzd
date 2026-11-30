@@ -32,6 +32,22 @@ table inet dmz {
         flags dynamic,timeout
         timeout 1m
     }
+    counter dhcp_relay_to_vip {
+    }
+    set dhcp_relay_to_vip_src {
+        type ipv4_addr
+        size 1024
+        flags dynamic,timeout
+        timeout 1h
+    }
+    counter dhcp_client_to_vip {
+    }
+    set dhcp_client_to_vip_src {
+        type ipv4_addr
+        size 1024
+        flags dynamic,timeout
+        timeout 1h
+    }
     chain antispoof {
         type filter hook prerouting priority raw; policy accept;
         iifname "lan0" ip saddr != { 10.10.0.0/24, 10.10.1.0/24, 0.0.0.0/32 } counter drop comment "spoofed IPv4 source on lan0"
@@ -39,6 +55,8 @@ table inet dmz {
     chain input {
         type filter hook input priority filter; policy drop;
         iif "lo" accept
+        meta pkttype host ip daddr { 10.10.0.254, 10.10.1.254 } udp sport 67 udp dport 67 counter name dhcp_relay_to_vip update @dhcp_relay_to_vip_src { ip saddr } comment "R-DHCP-15: a relay sends DHCP to the VIP; count only, point it at the nodes' own addresses"
+        meta pkttype host ip daddr { 10.10.0.254, 10.10.1.254 } udp sport 68 udp dport 67 counter name dhcp_client_to_vip update @dhcp_client_to_vip_src { ip saddr } comment "R-DHCP-15: a client sends DHCP to the VIP; count only"
         ct state invalid drop
         meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } add @icmp4_src { ip saddr limit rate over 10/second burst 10 packets } counter drop comment "ICMP flood limit per source (established ICMP flows included)"
         ct state established,related accept

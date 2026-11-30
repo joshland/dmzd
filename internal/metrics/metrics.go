@@ -206,11 +206,15 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 }
 
 // nftRuleCounters exports the traffic accounting of the VPN policy rules (R-VPN-15, the rules' own counters): what each site-to-site or road-warrior
-// policy rule has passed, by tunnel chain and rule comment (the comment names the rule, e.g. "s2s-rig2: permit lan").
+// policy rule has passed, by tunnel chain and rule comment (the comment names the rule, e.g. "s2s-rig2: permit lan"). From the same listing it exports the
+// senders of DHCP to a LAN VIP (R-DHCP-15): one dmz_dhcp_to_vip_sender{kind,sender} per address in the sender sets.
 func (s *Source) nftRuleCounters(ctx context.Context, add func(string, float64, ...string)) {
 	r := s.Run.Run(ctx, apply.Cmd{Argv: []string{"nft", "-j", "list", "ruleset"}})
 	if !r.OK() {
 		return
+	}
+	for _, x := range ParseDHCPVIPSenders(r.Stdout) {
+		add("dmz_dhcp_to_vip_sender", 1, "kind", x.Kind, "sender", x.Sender)
 	}
 	for _, c := range parseRuleCounters(r.Stdout) {
 		labels := []string{"table", c.table, "chain", c.chain, "rule", c.rule}
@@ -312,6 +316,7 @@ var help = map[string]string{
 	"dmz_dir_files":                           "regular files in that directory",
 	"dmz_nft_counter_packets_total":           "packets counted by a named nftables counter",
 	"dmz_nft_counter_bytes_total":             "bytes counted by a named nftables counter",
+	"dmz_dhcp_to_vip_sender":                  "a host that sent DHCP by unicast to a LAN VIP in the last hour (R-DHCP-15); kind relay (udp sport 67) or client (sport 68)",
 	"dmz_vpn_rule_packets_total":              "packets passed by a VPN policy rule (its own counter), by chain and rule comment",
 	"dmz_vpn_rule_bytes_total":                "bytes passed by a VPN policy rule (its own counter), by chain and rule comment",
 	"dmz_wg_peer_latest_handshake_seconds":    "unix time of the peer's latest handshake, 0 if none",

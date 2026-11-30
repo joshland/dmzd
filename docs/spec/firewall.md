@@ -119,7 +119,8 @@ comment fails the whole ruleset.
 **R-FW-14** (built; no golden for `rule_counters: false`) `performance.rule_counters`
 (default true): when false, the word `counter` followed by whitespace, not preceded by a word character or `-`, shall be removed from every rule of `antispoof`, `input`,
 `forward`, every `pol_*` and `inb_*`, `prerouting` and `postrouting`, outside the comment text. `drop_log` (its `counter drop` always counts) and `output` (named counters)
-are never stripped. With the default every rule listed in this file with `counter` carries an anonymous counter; rules without `counter` are as written.
+are never stripped, and neither are the two DHCP-to-VIP rules of the input chain (R-DHCP-15, item 1a of R-FW-17: `counter name ...`, a named counter;
+TestStripCounter_RFW14_NamedCounterStays). With the default every rule listed in this file with `counter` carries an anonymous counter; rules without `counter` are as written.
 
 Chain headers (base chains): `antispoof` `type filter hook prerouting priority raw; policy accept;`; `input` and `forward` `type filter hook <hook> priority filter;
 policy drop;`; `output` `type filter hook output priority filter; policy accept;`; `prerouting` `type nat hook prerouting priority dstnat;`; `postrouting`
@@ -151,6 +152,7 @@ this order (each item only under its condition):
 | # | Rule(s) | Condition | Comment |
 |---|---|---|---|
 | 1 | `iif "lo" accept` | always | none |
+| 1a | the two DHCP-to-VIP counting rules of [dhcp.md](dhcp.md) R-DHCP-15 (`meta pkttype host ip daddr { <LAN VIPs> } udp sport 67 udp dport 67 counter name dhcp_relay_to_vip update @dhcp_relay_to_vip_src { ip saddr }`, then the same with `udp sport 68` and `dhcp_client_to_vip`); no verdict | HA with a zone Kea serves | `R-DHCP-15: a relay sends DHCP to the VIP; count only, point it at the nodes' own addresses`, `R-DHCP-15: a client sends DHCP to the VIP; count only` |
 | 2 | `ct state invalid drop` | always | none |
 | 3 | `meta l4proto icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } add @icmp4_src { ip saddr limit rate over 10/second burst 10 packets } counter drop` | always | `ICMP flood limit per source (established ICMP flows included)` |
 | 4 | `meta l4proto ipv6-icmp icmpv6 type echo-request add @icmp6_src { ip6 saddr limit rate over 10/second burst 10 packets } counter drop` | `ipv6_on` | `echo-request flood limit per source (IPv6)` |
@@ -168,7 +170,8 @@ this order (each item only under its condition):
 | 16 | `meta pkttype { broadcast, multicast } drop` | always | none |
 | 17 | `jump drop_log` | always | none |
 
-Item 3 precedes item 5 because an ICMP echo flow keeps one id and is ESTABLISHED after its first packet. Item 6 precedes item 16 because neighbour discovery uses
+Item 1a precedes items 2 and 5 so that every unicast DHCP packet to a VIP is counted whatever its conntrack state, and has no verdict, so the
+items below decide as without it. Item 3 precedes item 5 because an ICMP echo flow keeps one id and is ESTABLISHED after its first packet. Item 6 precedes item 16 because neighbour discovery uses
 multicast. Item 14's ports are the distinct `listen_port`s of all tunnels, sorted ascending. Item 16 drops broadcast and multicast silently (no log line).
 
 **R-FW-18** (built; goldens gateway-standalone, gateway-multi-lan, gateway-ipv6, rig-gateway-hosta; rig E1-E7, E10, Z5; was SR-015)

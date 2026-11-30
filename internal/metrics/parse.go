@@ -108,3 +108,55 @@ func parseWgDump(out string) []wgPeer {
 	}
 	return res
 }
+
+// DHCPVIPSets are the dynamic sets of table inet dmz that hold the senders of DHCP to a LAN VIP (R-DHCP-15), by kind: the renderer names them
+// `<counter>_src` after the counters dhcp_relay_to_vip (udp sport 67, a relay agent) and dhcp_client_to_vip (sport 68, a client).
+var DHCPVIPSets = map[string]string{"dhcp_relay_to_vip_src": "relay", "dhcp_client_to_vip_src": "client"}
+
+// DHCPVIPSender is one address in a DHCPVIPSets set.
+type DHCPVIPSender struct{ Kind, Sender string }
+
+// ParseDHCPVIPSenders reads `nft -j list ruleset` (or `list set`) and returns the senders in the DHCP-to-VIP sets of table dmz, relays first, each kind in
+// the set's order. An element of a set with a timeout is an object {"elem": {"val": ..., "timeout": ..., "expires": ...}}; a plain one is the address.
+func ParseDHCPVIPSenders(out string) []DHCPVIPSender {
+	var doc struct {
+		Nftables []struct {
+			Set *struct {
+				Table string            `json:"table"`
+				Name  string            `json:"name"`
+				Elem  []json.RawMessage `json:"elem"`
+			} `json:"set"`
+		} `json:"nftables"`
+	}
+	if json.Unmarshal([]byte(out), &doc) != nil {
+		return nil
+	}
+	var relay, client []DHCPVIPSender
+	for _, e := range doc.Nftables {
+		st := e.Set
+		if st == nil || st.Table != "dmz" || DHCPVIPSets[st.Name] == "" {
+			continue
+		}
+		kind := DHCPVIPSets[st.Name]
+		for _, raw := range st.Elem {
+			var addr string
+			if json.Unmarshal(raw, &addr) != nil {
+				var obj struct {
+					Elem struct {
+						Val string `json:"val"`
+					} `json:"elem"`
+				}
+				if json.Unmarshal(raw, &obj) != nil || obj.Elem.Val == "" {
+					continue
+				}
+				addr = obj.Elem.Val
+			}
+			if kind == "relay" {
+				relay = append(relay, DHCPVIPSender{kind, addr})
+			} else {
+				client = append(client, DHCPVIPSender{kind, addr})
+			}
+		}
+	}
+	return append(relay, client...)
+}

@@ -155,7 +155,9 @@ func TestCounters_RFW14_OffStripsAllButDropLog(t *testing.T) {
 		}
 		switch {
 		case chain == "drop_log", chain == "output":
-		case regexp.MustCompile(`(^|[^\w-])counter\s`).MatchString(body):
+		case regexp.MustCompile(`^    counter \w+ \{$`).MatchString(body): // a named counter's declaration
+		case regexp.MustCompile(`(^|[^\w-])counter\s`).MatchString(regexp.MustCompile(`counter name \S+`).ReplaceAllString(body, "")):
+			// an anonymous counter is stripped; `counter name x` (a named one, R-FW-14, R-DHCP-15) always counts
 			t.Errorf("chain %s keeps a counter: %s", chain, l)
 		}
 	}
