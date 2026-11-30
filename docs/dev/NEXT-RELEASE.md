@@ -279,6 +279,16 @@ What it shows:
 - **`sudo` both ways:** `status`, `validate`, `journal`, `setup` were run with and without it; without root they print a partial view
   (`status`: cannot read gateway.yml), so the admin has to know which commands need root.
 
+**Built (2026-11-30, Q-CLI-19 step 1: B's three fixes, no command renamed).**
+- **Typos** (R-CLI-88): an unknown command or option at any level prints `dmzctl: unknown command "confimr". Did you mean "confirm"?` and
+  `dmzctl help lists the commands.`, exit 2; never the list of names. Edit distance at most 2 (a swap counts once), or a unique prefix.
+- **Root** (R-CLI-89): every command declares in its `cli.Spec` whether it needs root (yes, the config only, partial, none); a test lists all
+  163 runnable commands. Without root a command that needs it stops at once: `dmzctl journal on needs root: run sudo dmzctl journal on`.
+  `status` runs and says its view is partial; its DHCP line says `needs root` instead of "Kea not reachable". `--host` needs no local root.
+- **Short help** (R-CLI-90): bare `dmzctl`, `-h` and `help` print 21 lines by task (bring up, look, change, undo, migrate, pair, secrets,
+  VPN); `dmzctl help advanced` lists the other 33 top-level commands, `dmzctl help --all` the old full list.
+- Next: the verb map (`change`, `undo`, the `status`/`doctor` merges, `setup`), hiding the timer- and daemon-only commands, aliases.
+
 ## NEXT-NEXT (after 2.0)
 
 Items the owner placed after NEXT; each is discussed and refined here before it gets a decision record.
