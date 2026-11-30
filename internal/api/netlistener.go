@@ -70,6 +70,8 @@ func (l *Listener) Reconcile(want string) {
 		return
 	}
 	srv := NetworkServer(want, cert, l.Tokens, l.Audit, l.Handler)
+	// R-API-20: a certificate the pair CA issues anew is served from the next handshake on, without closing the listener
+	srv.TLSConfig.GetCertificate = (&CertReloader{CertFile: l.CertFile, KeyFile: l.KeyFile}).GetCertificate
 	go func() {
 		if err := srv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			l.log("API network listener: " + err.Error())

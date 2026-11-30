@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/seal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/journal"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
@@ -42,7 +44,9 @@ const (
 	CertFile    = "/etc/dmz/api.crt"
 	KeyFile     = "/etc/dmz/api.key"
 	SealContext = "dmzd/ha/peer-setup/v1"
-	maxSkew     = 10 * time.Minute
+	// CASealContext is the seal context of the pair CA the primary sends the secondary (R-API-18).
+	CASealContext = "dmzd/ha/pair-ca/v1"
+	maxSkew       = 10 * time.Minute
 )
 
 // Local is this node, in-process.
@@ -289,15 +293,51 @@ func (l *Local) Prepare(ctx context.Context, r PrepareReq) (*Offer, error) {
 	for _, p := range r.Paths {
 		pub.WGKeys[p] = strings.TrimSpace(string(k))
 	}
-	var ip net.IP // the certificate's address, used only when one is made (the LAN listener's address, R-API-3)
-	if len(m.Lans) > 0 && m.Lans[0].Addr != nil {
-		ip = net.IP(m.Lans[0].Addr.Addr.AsSlice())
-	}
-	cert, err := api.EnsureCert(c.RP(CertFile), c.RP(KeyFile), ip)
+	priv, _, err := pairing.LoadKey(c.RP(paths.HAPairKey))
 	if err != nil {
-		return nil, fmt.Errorf("the API certificate: %v", err)
+		return nil, fmt.Errorf("this node's pair key: %v (dmzctl ha pair first)", err)
 	}
-	sum := sha256.Sum256(cert.Certificate[0])
+	pin := l.pin(m)
+	if pin == "" {
+		return nil, errors.New("no pinned peer (dmzctl ha pair on both consoles first)")
+	}
+	// R-API-18, R-API-19 (Q-SEC-6): the pair CA. The primary makes it when the pair has none and seals it to the secondary; the secondary takes it
+	// (or has the same one already); each node then has its own key's certificate issued by it, naming the overlay addresses it is about to get.
+	off := &Offer{}
+	ca, err := l.pairCA(m, r, priv, pin, off)
+	if err != nil {
+		return nil, err
+	}
+	var der []byte
+	if ca != nil {
+		var extra []netip.Addr
+		for _, s := range r.Names {
+			if a, err := netip.ParseAddr(s); err == nil {
+				extra = append(extra, a)
+			}
+		}
+		why, err := pairca.EnsureNodeCert(c.RP(CertFile), c.RP(KeyFile), ca, pairca.NodeNames(m).With(extra...), c.Now())
+		if err != nil {
+			return nil, fmt.Errorf("the API certificate from the pair CA: %v", err)
+		}
+		off.CertIssued = why
+		cert, err := tls.LoadX509KeyPair(c.RP(CertFile), c.RP(KeyFile))
+		if err != nil {
+			return nil, fmt.Errorf("the API certificate: %v", err)
+		}
+		der = cert.Certificate[0]
+	} else {
+		var ip net.IP // the certificate's address, used only when one is made (the LAN listener's address, R-API-3)
+		if len(m.Lans) > 0 && m.Lans[0].Addr != nil {
+			ip = net.IP(m.Lans[0].Addr.Addr.AsSlice())
+		}
+		cert, err := api.EnsureCert(c.RP(CertFile), c.RP(KeyFile), ip)
+		if err != nil {
+			return nil, fmt.Errorf("the API certificate: %v", err)
+		}
+		der = cert.Certificate[0]
+	}
+	sum := sha256.Sum256(der)
 	pub.CertSHA256 = hex.EncodeToString(sum[:])
 	tk := &api.Tokens{Path: c.RP(TokensPath)}
 	secret, created := "", false
@@ -319,20 +359,81 @@ func (l *Local) Prepare(ctx context.Context, r PrepareReq) (*Offer, error) {
 		}
 		secret, pub.TokenHash, created = s, t.Hash, true
 	}
-	priv, _, err := pairing.LoadKey(c.RP(paths.HAPairKey))
-	if err != nil {
-		return nil, fmt.Errorf("this node's pair key: %v (dmzctl ha pair first)", err)
-	}
-	pin := l.pin(m)
-	if pin == "" {
-		return nil, errors.New("no pinned peer (dmzctl ha pair on both consoles first)")
-	}
 	raw, _ := json.Marshal(payload{Public: pub, Token: secret, Nonce: r.Nonce, Issued: c.Now().Unix()})
 	blob, err := seal.Seal(priv, pin, raw, []byte(SealContext))
 	if err != nil {
 		return nil, err
 	}
-	return &Offer{Public: pub, Sealed: blob, Created: created}, nil
+	off.Public, off.Sealed, off.Created = pub, blob, created
+	return off, nil
+}
+
+// caPayload is the pair CA as the primary seals it to the secondary (R-API-18): a common secret (R-SEC-47), sealed from the primary's pair key to
+// the pinned secondary, bound to the run's nonce and time like the exchange.
+type caPayload struct {
+	Cert   string `json:"cert"`
+	Key    string `json:"key"`
+	Nonce  string `json:"nonce"`
+	Issued int64  `json:"issued"`
+}
+
+// pairCA is the pair CA step of Prepare (R-API-18): on the primary the CA is made when there is none and sealed into off.CA; on the secondary the
+// CA the primary sealed (r.CA) is opened and written when this node has none, kept when it is the same, and refused when this node has another one.
+// It returns the CA to issue from, nil when the pair has none (a secondary asked without one: its self-signed certificate stays).
+func (l *Local) pairCA(m *model.Model, r PrepareReq, priv, pin string, off *Offer) (*pairca.CA, error) {
+	c := l.C
+	if m.Ha != nil && m.Ha.IsPrimary() {
+		ca, created, err := pairca.Ensure(c.Root(), m.Hostname, c.Now())
+		if err != nil {
+			return nil, err
+		}
+		raw, _ := json.Marshal(caPayload{Cert: string(ca.CertPEM), Key: string(ca.KeyPEM), Nonce: r.Nonce, Issued: c.Now().Unix()})
+		blob, err := seal.Seal(priv, pin, raw, []byte(CASealContext))
+		if err != nil {
+			return nil, err
+		}
+		off.CA, off.CAFingerprint, off.CACreated = blob, ca.Fingerprint(), created
+		return ca, nil
+	}
+	if len(r.CA) == 0 {
+		if pairca.Exists(c.Root()) {
+			return pairca.Load(c.Root())
+		}
+		return nil, nil
+	}
+	raw, err := seal.Open(priv, pin, r.CA, []byte(CASealContext))
+	if err != nil {
+		return nil, fmt.Errorf("the pair CA the other node sent is refused: %v", err)
+	}
+	var pl caPayload
+	if err := json.Unmarshal(raw, &pl); err != nil {
+		return nil, err
+	}
+	if pl.Nonce != r.Nonce {
+		return nil, errors.New("the pair CA the other node sent belongs to another run (nonce): refused")
+	}
+	if d := c.Now().Sub(time.Unix(pl.Issued, 0)); d > maxSkew || d < -maxSkew {
+		return nil, fmt.Errorf("the pair CA the other node sent was issued %s away from this node's clock: refused (check both clocks)", d.Round(time.Second))
+	}
+	sent, err := pairca.Parse([]byte(pl.Cert), []byte(pl.Key))
+	if err != nil {
+		return nil, err
+	}
+	switch have, err := pairca.Load(c.Root()); {
+	case err == nil && have.Fingerprint() == sent.Fingerprint():
+	case err == nil:
+		return nil, fmt.Errorf("this node has another pair CA (sha256 %s) than the primary (%s): it is not replaced; if the primary's is right, remove %s and %s here and run again",
+			have.Fingerprint()[:16], sent.Fingerprint()[:16], pairca.CACertFile, pairca.CAKeyFile)
+	case !errors.Is(err, os.ErrNotExist):
+		return nil, err
+	default:
+		if err := pairca.Save(c.Root(), sent); err != nil {
+			return nil, err
+		}
+		off.CACreated = true
+	}
+	off.CAFingerprint = sent.Fingerprint()
+	return sent, nil
 }
 
 // payload is what one node seals to the other.
@@ -441,7 +542,7 @@ var peerClient = func(l *Local, doc string) (*api.PeerClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the peer token: %w", err)
 	}
-	return &api.PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256}, nil
+	return &api.PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256, CA: pairca.LoadPool(l.C.Root())}, nil
 }
 
 func (l *Local) Probe(ctx context.Context, doc string) (*ProbeResult, error) {

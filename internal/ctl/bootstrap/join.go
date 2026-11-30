@@ -19,6 +19,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
 
@@ -35,6 +36,10 @@ type bundle struct {
 	// Files are the common secret files of R-SEC-47 (every `*_file` of R-SEC-41 but the HA secret and sync key, which have their own fields, and
 	// the per-node ones), by the path the document names; an older secondary ignores them.
 	Files []bFile `json:"files,omitempty"`
+	// CACert and CAKey are the pair CA (R-API-18, Q-SEC-6: a common secret, R-SEC-47), base64 of the trimmed PEM; absent when the primary has none.
+	// An older secondary ignores them; the next `ha peer setup` carries the CA then.
+	CACert string `json:"ca_cert,omitempty"`
+	CAKey  string `json:"ca_key,omitempty"`
 }
 
 // bFile is one common secret file: the path the document names and the trimmed content, base64.
@@ -160,6 +165,8 @@ func (b *boot) targetPaths() []target {
 		out = append(out, target{key: "tunnel/" + t.Name + "/private", path: filepath.Join(kd, "private.key")},
 			target{key: "tunnel/" + t.Name + "/public", path: filepath.Join(kd, "public.key")})
 	}
+	// R-API-18: the pair CA, when the join carried it (a record without its hashes skips them)
+	out = append(out, target{key: "ca/key", path: c.RP(pairca.CAKeyFile)}, target{key: "ca/cert", path: c.RP(pairca.CACertFile)})
 	return out
 }
 
@@ -381,6 +388,21 @@ func (b *boot) installBundle(bd bundle, doc any) ([]target, []string, error) {
 		}
 		ts = append(ts, target{key: "file/" + r.Path, label: r.Key + " (" + r.Path + ")", path: c.RP(r.Path), mode: 0o600, data: []byte(strings.TrimSpace(string(v)) + "\n"),
 			flag: "replace-keys", secretDir: true})
+	}
+	// R-API-18 (Q-SEC-6): the pair CA, a common secret (R-SEC-47) in the HA key directory: the key 0600, the certificate 0644
+	if bd.CAKey != "" || bd.CACert != "" {
+		cp, err1 := base64.StdEncoding.DecodeString(bd.CACert)
+		kp, err2 := base64.StdEncoding.DecodeString(bd.CAKey)
+		if err1 != nil || err2 != nil {
+			return nil, nil, errors.New("the primary sent an unusable pair CA")
+		}
+		if _, err := pairca.Parse(cp, kp); err != nil {
+			return nil, nil, fmt.Errorf("the primary sent an unusable pair CA: %v", err)
+		}
+		ts = append(ts, target{key: "ca/key", label: "pair CA key", path: c.RP(pairca.CAKeyFile), mode: 0o600, data: []byte(strings.TrimSpace(string(kp)) + "\n"),
+			flag: "replace-keys", secretDir: true},
+			target{key: "ca/cert", label: "pair CA certificate", path: c.RP(pairca.CACertFile), mode: 0o644, data: []byte(strings.TrimSpace(string(cp)) + "\n"),
+				flag: "replace-keys", secretDir: true})
 	}
 	// compare before writing anything: a conflict stops the whole pull
 	var writes []target

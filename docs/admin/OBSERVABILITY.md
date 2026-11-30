@@ -44,6 +44,7 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_chrony_up`, `_synchronised`, `_stratum`, `_offset_seconds`, `_root_delay_seconds`, `_sources`, `_sources_reachable` | | chronyd (only with a time section) |
 | `dmz_ospf_interfaces`, `_birdc_ok`, `_neighbors`, `_neighbors_full`, `dmz_ospf_neighbor_full` | `router_id`, `interface` | OSPF (only with `routing.ospf`) |
 | `dmz_expiry_pending`, `dmz_expiry_seconds_left` | `switch`, `name` | runtime switches with a pending expiry (R-CLI-38) and the seconds until they revert (negative: overdue) |
+| `dmz_api_cert_pair_ca`, `dmz_api_cert_seconds_left`, `dmz_pair_ca_seconds_left` | | only on a node with the pair CA (R-API-20): 1 when the API certificate is the CA's, the seconds until it and the CA end (AL-API-1) |
 
 ### Scraping a node, step by step
 
@@ -72,6 +73,37 @@ Prometheus pulls; dmzd does not push (no remote_write, no Pushgateway). Per node
        curl --cacert dmzd-api.crt --resolve dmzd:8443:192.168.1.1 -H "Authorization: Bearer $(cat dmzd.token)" https://dmzd:8443/metrics | head
 
    On the box itself, without a listener: `sudo curl -s --unix-socket /run/dmz/dmzd.sock http://x/metrics | head`.
+
+### Scraping a pair (the pair CA)
+
+An HA pair has a **pair CA** (R-API-18 to R-API-22, Q-SEC-6): one certificate authority that issues both nodes' API certificates, each for the
+node's own key. Prometheus trusts the one CA file for both nodes, and a renewed certificate (dmzd renews it 30 days before its end, R-API-20) needs
+no change on the Prometheus host. A pair made by `dmzctl ha add`, or linked by `dmzctl ha peer setup`, has it; an existing pair gets it from its
+next `ha peer setup` ([FIELD-OPERATIONS.md](FIELD-OPERATIONS.md) section 11b).
+
+1. **The CA file** (public; the key never leaves the nodes), from either node, the same on both:
+
+       ssh admin@192.168.1.2 sudo dmzctl ha ca show > /etc/prometheus/dmz-pair-ca.pem
+
+   `sudo dmzctl ha ca status` on a node shows the CA's SHA-256 and whether the node's certificate is the CA's (both nodes must show the same CA).
+2. **One token per node** as in step 3 above (a token is made on the node that checks it).
+3. **The scrape job:** each job's `tls_config` becomes `ca_file: /etc/prometheus/dmz-pair-ca.pem` with `server_name: dmzd` (every node
+   certificate names `dmzd`, its host name, its own addresses, the VIPs and its overlay addresses), and the targets are both nodes' own
+   addresses (`api.listen` of each node, R-CLI-82). The VIP is named in both certificates, but the API listens on the own addresses only
+   (R-API-14), so scrape the two nodes; a dashboard shows the pair by its `instance` labels. With a token per node, give each node its own
+   `static_configs` entry in its own job, or one job per node:
+
+       tls_config: { ca_file: /etc/prometheus/dmz-pair-ca.pem, server_name: dmzd }
+       static_configs:
+         - targets: ["192.168.1.2:8443"]
+           labels: { site: main, node: fw-a }
+
+4. **Check:** `curl --cacert dmz-pair-ca.pem --resolve dmzd:8443:192.168.1.2 -H "Authorization: Bearer $(cat fw-a.token)" https://dmzd:8443/metrics | head`,
+   and the same for the other node. Without `--resolve`, `curl --cacert dmz-pair-ca.pem https://192.168.1.2:8443/...` works too: the address is
+   in the certificate.
+
+On a node with the CA, `dmz_api_cert_pair_ca`, `dmz_api_cert_seconds_left` and `dmz_pair_ca_seconds_left` say whether the certificate is the CA's
+and how long it and the CA have left; AL-API-1 (warning) fires when the renewal has failed for two weeks or the CA has less than a year.
 
 A box that Prometheus cannot reach is best scraped over a VPN or the overlay. A timer that posts the socket's output to a Pushgateway works too,
 but the Pushgateway keeps the last value of a dead box, so "node down" never fires; it is not shipped.

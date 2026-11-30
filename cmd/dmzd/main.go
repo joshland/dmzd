@@ -259,6 +259,12 @@ func cmdServe(args []string, stderr *os.File) int {
 	}()
 	srv := api.Harden(&http.Server{Handler: audit.Middleware("root(socket)", api.TrustScopeHeader(api.Handler(svc)))})
 	go func() { <-ctx.Done(); _ = srv.Shutdown(context.Background()) }()
+	// R-API-20: with the pair CA on this node, its API certificate is the CA's, issued now (before any listener opens) and renewed when it nears its
+	// end or the document in force names an address it lacks; checked every hour and at once when the document in force changes
+	pc := &api.PairCert{Root: os.Getenv("DMZ_ROOT"), CertFile: *certFile, KeyFile: *keyFile, Live: svc.LiveDocument,
+		Log: func(s string) { fmt.Fprintln(stderr, "dmzd: "+s) }}
+	pc.Tick()
+	go followPairCert(ctx, pc, svc.LiveDocument, 5*time.Second, time.Hour)
 	if lnIP != nil {
 		cert, err := api.EnsureCert(*certFile, *keyFile, lnIP)
 		if err != nil {
@@ -266,6 +272,7 @@ func cmdServe(args []string, stderr *os.File) int {
 			return 1
 		}
 		ns := api.NetworkServer(*listen, cert, &api.Tokens{Path: *tokenFile}, audit, api.Handler(svc))
+		ns.TLSConfig.GetCertificate = (&api.CertReloader{CertFile: *certFile, KeyFile: *keyFile}).GetCertificate // R-API-20
 		go func() { <-ctx.Done(); _ = ns.Shutdown(context.Background()) }()
 		go func() {
 			if err := ns.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -378,6 +385,35 @@ func followOverlay(ctx context.Context, ol *api.OverlayListeners, live func() ([
 			ol.Close()
 			return
 		case <-t.C:
+		}
+	}
+}
+
+// followPairCert runs the pair CA's check (R-API-20) every `full`, and sooner when the document in force changed (looked at every `every`), so an
+// overlay address an apply adds is in the certificate within seconds.
+func followPairCert(ctx context.Context, pc *api.PairCert, live func() ([]byte, error), every, full time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	var seen [32]byte
+	if b, err := live(); err == nil {
+		seen = sha256.Sum256(b)
+	}
+	last := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		changed := false
+		if b, err := live(); err == nil {
+			if sum := sha256.Sum256(b); sum != seen {
+				seen, changed = sum, true
+			}
+		}
+		if changed || time.Since(last) >= full {
+			pc.Tick()
+			last = time.Now()
 		}
 	}
 }

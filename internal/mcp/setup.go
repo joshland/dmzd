@@ -36,6 +36,9 @@ import (
 // setupCertFile is the API certificate of the firewall; its pin is the SHA-256 of its DER form (the same value as certpin.FromFile).
 const setupCertFile = "/etc/dmz/api.crt"
 
+// setupCAFile is the pair CA certificate of a pair node (R-API-18): public; trusted as ca_file when the firewall has one.
+const setupCAFile = "/etc/dmz/ha/api-ca.crt"
+
 // setupAPIPort is the port of the API listener (R-API-8).
 const setupAPIPort = 8443
 
@@ -201,7 +204,21 @@ func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
 		return fail("%s on the firewall: %v", setupCertFile, err)
 	}
 
+	// R-AI-11, R-API-22 (Q-SEC-6): a node of a pair with the pair CA has its CA certificate (public) beside; it is written next to the config as
+	// ca_file, so a renewed certificate, the other node and the VIP are trusted with no new pin. Without one (standalone) the pin alone is kept.
+	var caPEM []byte
+	if out, err := capture(d.Runner, "ssh", append(append([]string{}, ssh...), dest, "cat "+setupCAFile)...); err == nil && strings.TrimSpace(out) != "" {
+		if _, err := pemPin([]byte(out)); err != nil {
+			return fail("%s on the firewall: %v", setupCAFile, err)
+		}
+		caPEM = []byte(strings.TrimSpace(out) + "\n")
+	}
+
 	newCfg := &Config{URL: f.url, CertSHA256: pin, TokenFile: tildePath(d.Home, tokenPath)}
+	caPath := filepath.Join(filepath.Dir(cfgFile), "pair-ca.pem")
+	if caPEM != nil {
+		newCfg.CAFile = tildePath(d.Home, caPath)
+	}
 	if f.allowApply {
 		newCfg.ApplyTokenFile, newCfg.AllowApply = tildePath(d.Home, applyPath), true
 	}
@@ -242,6 +259,21 @@ func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dmz-mcp setup: WARNING: --allow-apply: the assistant will be able to APPLY changes to the firewall after a plan it made; keep the apply token file private")
 		if err := e.mintToken(sshTarget, "assistant-apply-"+labelOf(hostnameOr(d)), "apply", applyPath); err != nil {
 			return fail("%v", err)
+		}
+	}
+
+	// the pair CA's certificate (public material only), before the config that names it
+	if caPEM != nil {
+		if f.dryRun {
+			e.say("would write %s (the pair CA certificate, public) and set ca_file", caPath)
+		} else {
+			if err := os.MkdirAll(filepath.Dir(caPath), 0o700); err != nil {
+				return fail("%v", err)
+			}
+			if err := os.WriteFile(caPath, caPEM, 0o644); err != nil {
+				return fail("%v", err)
+			}
+			e.say("pair CA certificate: written to %s (ca_file)", caPath)
 		}
 	}
 
@@ -442,6 +474,7 @@ func configChanges(old, nw *Config, home string) []string {
 	}
 	cmp("url", o.URL, nw.URL)
 	cmp("cert_sha256", o.CertSHA256, nw.CertSHA256)
+	cmp("ca_file", expandHome(o.CAFile), expandHome(nw.CAFile))
 	cmp("token_file", expandHome(o.TokenFile), expandHome(nw.TokenFile))
 	cmp("apply_token_file", expandHome(o.ApplyTokenFile), expandHome(nw.ApplyTokenFile))
 	if o.AllowApply != nw.AllowApply {

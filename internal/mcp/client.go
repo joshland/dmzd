@@ -15,9 +15,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"time"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/remote"
 )
 
@@ -41,6 +44,7 @@ type Client struct {
 	URL    string // https://host:port
 	Socket string // unix socket path
 	Pin    string // hex SHA-256 of the API certificate
+	CAFile string // the pair CA certificate (PEM): a certificate it issued for the URL's host is accepted without the pin (R-API-22)
 	Host   string // [user@]host[:port]: the API over `ssh host dmzd proxy` (Q-REMOTE-1); no token is sent
 	Ident  string // ssh key file for Host
 }
@@ -50,7 +54,23 @@ func NewClient(c *Config) *Client {
 	if c == nil || (c.URL == "" && c.Socket == "" && c.Host == "") {
 		return nil
 	}
-	return &Client{URL: c.URL, Socket: c.Socket, Pin: c.CertSHA256, Host: c.Host, Ident: c.Identity}
+	return &Client{URL: c.URL, Socket: c.Socket, Pin: c.CertSHA256, CAFile: c.CAFile, Host: c.Host, Ident: c.Identity}
+}
+
+// caPool reads CAFile (nil when none is set or it holds no certificate: the pin alone decides then).
+func (c *Client) caPool() *x509.CertPool {
+	if c.CAFile == "" {
+		return nil
+	}
+	b, err := os.ReadFile(c.CAFile)
+	if err != nil {
+		return nil
+	}
+	p := x509.NewCertPool()
+	if !p.AppendCertsFromPEM(b) {
+		return nil
+	}
+	return p
 }
 
 func (c *Client) base() string {
@@ -73,13 +93,23 @@ func (c *Client) httpClient() *http.Client {
 		}
 	} else {
 		pin := strings.ToLower(c.Pin)
+		pool, host := c.caPool(), ""
+		if u, err := url.Parse(c.URL); err == nil {
+			host = u.Hostname()
+		}
 		tr.TLSClientConfig = &tls.Config{
 			MinVersion: tls.VersionTLS13,
-			// The certificate is self-signed: it is checked against the pin instead of the system roots.
-			InsecureSkipVerify: true, //nolint:gosec // VerifyPeerCertificate checks the pin
+			// The certificate is self-signed or the pair CA's: it is checked against the pair CA (ca_file) or the pin instead of the system roots.
+			InsecureSkipVerify: true, //nolint:gosec // VerifyPeerCertificate checks the pair CA and the host, else the pin
 			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 				if len(raw) == 0 {
 					return errors.New("the API sent no certificate")
+				}
+				if pool != nil { // R-API-22: the pair CA and the URL's host, else the pin
+					if err := pairca.VerifyPeer(raw, pin, pool, host, time.Now()); err != nil {
+						return errors.New("the API certificate is neither issued by the pair CA (ca_file) for " + host + " nor the pinned one (cert_sha256)")
+					}
+					return nil
 				}
 				sum := sha256.Sum256(raw[0])
 				if pin == "" || hex.EncodeToString(sum[:]) != pin {

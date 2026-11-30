@@ -67,6 +67,11 @@ type PrepareReq struct {
 	PeerName string   `json:"peer_name"` // the other node's hostname: the token is named peer-<it>
 	Paths    []string `json:"paths"`
 	Keep     string   `json:"keep,omitempty"` // sha256 of the token the other node holds: kept when this node issued it (R-CLI-86)
+	// Names are the overlay addresses this node gets: its API certificate from the pair CA names them already (R-API-19), so the apply does not
+	// make the daemon issue it again.
+	Names []string `json:"names,omitempty"`
+	// CA is the pair CA the primary sealed to this node (the secondary's request only, R-API-18).
+	CA []byte `json:"ca,omitempty"`
 }
 
 // Public is the part of a node's offer that is not secret: what goes into the other node's admin.peer.
@@ -82,6 +87,13 @@ type Offer struct {
 	Public  Public `json:"public"`
 	Sealed  []byte `json:"sealed"`
 	Created bool   `json:"token_created"`
+	// The pair CA (R-API-18, R-API-19): CA is the primary's CA sealed to the secondary (the primary's offer only); CAFingerprint its SHA-256;
+	// CACreated is true when this node made it (the primary) or wrote it (the secondary) in this run; CertIssued the reason this node's API
+	// certificate was issued by the CA in this run ("" when it was right already, or the pair has no CA).
+	CA            []byte `json:"ca,omitempty"`
+	CAFingerprint string `json:"ca_fingerprint,omitempty"`
+	CACreated     bool   `json:"ca_created,omitempty"`
+	CertIssued    string `json:"cert_issued,omitempty"`
 }
 
 // AcceptReq hands a node what the other one sealed to it.

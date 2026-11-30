@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha/pairing"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
@@ -35,31 +37,30 @@ import (
 // SharedSections are the top-level sections that are the same on both nodes.
 var SharedSections = []string{"firewall", "vpn", "dns", "monitor", "performance"}
 
-// PeerClient talks to the peer's API. The peer's certificate is self-signed: it is pinned by the SHA-256 of its leaf certificate.
+// PeerClient talks to the peer's API. The peer's certificate is accepted when it chains to the pair CA (CA) and names the address dialled, else when
+// its leaf is the pinned one (R-API-21, the peer-sync contract section 2).
 type PeerClient struct {
 	BaseURL    string
 	Token      string
 	CertSHA256 string
-	HTTP       *http.Client // nil: a pinning client is made
-	Protocol   int          // the pair protocol version sent in X-DMZ-Pair; 0: this build's (R-HA-31)
+	CA         *x509.CertPool // the pair CA of this node; nil: the pin alone decides
+	HTTP       *http.Client   // nil: a verifying client is made
+	Protocol   int            // the pair protocol version sent in X-DMZ-Pair; 0: this build's (R-HA-31)
 }
 
 func (c *PeerClient) client() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	pin := strings.ToLower(c.CertSHA256)
+	host := ""
+	if u, err := url.Parse(c.BaseURL); err == nil {
+		host = u.Hostname()
+	}
+	pin, pool := strings.ToLower(c.CertSHA256), c.CA
 	return &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{
-		MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // the certificate is checked against a pin in VerifyPeerCertificate
+		MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // the certificate is checked in VerifyPeerCertificate: the pair CA and the name, else the pin
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 {
-				return errors.New("the peer sent no certificate")
-			}
-			sum := sha256.Sum256(raw[0])
-			if pin == "" || hex.EncodeToString(sum[:]) != pin {
-				return fmt.Errorf("the peer's certificate (sha256 %x) is not the pinned one", sum)
-			}
-			return nil
+			return pairca.VerifyPeer(raw, pin, pool, host, time.Now())
 		}}}}
 }
 
@@ -127,7 +128,7 @@ func (s *Service) peer() (*PeerClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the peer token: %w", err)
 	}
-	return &PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256, Protocol: s.PairProtocol}, nil
+	return &PeerClient{BaseURL: pa.URL, Token: string(tok), CertSHA256: pa.CertSHA256, CA: pairca.LoadPool(s.Root), Protocol: s.PairProtocol}, nil
 }
 
 // Shared is the shared sections of the document on disk, as YAML text, and their digest.

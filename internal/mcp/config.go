@@ -20,9 +20,12 @@ import (
 // Config is ~/.config/dmz/mcp.json (or $DMZ_MCP_CONFIG). It names where dmzd is and which token files to read; it never holds a
 // token itself (R-AI-2). The file must be mode 0600 and owned by the user (R-AI-2).
 type Config struct {
-	URL            string `json:"url"`              // https://host:port of the dmzd API (or empty with a socket)
-	Socket         string `json:"socket"`           // the unix socket of the API
-	CertSHA256     string `json:"cert_sha256"`      // the pin of the API's certificate (hex SHA-256 of the leaf)
+	URL        string `json:"url"`         // https://host:port of the dmzd API (or empty with a socket)
+	Socket     string `json:"socket"`      // the unix socket of the API
+	CertSHA256 string `json:"cert_sha256"` // the pin of the API's certificate (hex SHA-256 of the leaf)
+	// CAFile is the pair CA certificate (PEM, R-API-22, Q-SEC-6): a certificate it issued for the URL's host is accepted without the pin, so a
+	// renewed certificate, the other node and the VIP need no new pin; cert_sha256 stays the fallback.
+	CAFile         string `json:"ca_file,omitempty"`
 	Host           string `json:"host"`             // [user@]host[:port]: reach dmzd over SSH (Q-REMOTE-1, docs/admin/REMOTE.md); no token, the key's scope applies
 	Identity       string `json:"identity"`         // optional ssh key file for host (a path; the key stays with the user)
 	TokenFile      string `json:"token_file"`       // a plan-scope token (read, plan)
@@ -100,6 +103,7 @@ func LoadConfig(path string) (*Config, error) {
 	c.ApplyTokenFile = expandHome(c.ApplyTokenFile)
 	c.Socket = expandHome(c.Socket)
 	c.Identity = expandHome(c.Identity)
+	c.CAFile = expandHome(c.CAFile)
 	for _, e := range []*Endpoint{c.Prometheus, c.Grafana} {
 		if e != nil {
 			e.TokenFile, e.CAFile, e.URL = expandHome(e.TokenFile), expandHome(e.CAFile), strings.TrimRight(e.URL, "/")
@@ -129,8 +133,8 @@ func (c *Config) check(path string) error {
 		if !strings.HasPrefix(c.URL, "https://") {
 			return fmt.Errorf("%s: url must start with https://", path)
 		}
-		if !pinRe.MatchString(c.CertSHA256) {
-			return fmt.Errorf("%s: cert_sha256 must be the 64 hex characters of the API certificate's SHA-256", path)
+		if !pinRe.MatchString(c.CertSHA256) && (c.CAFile == "" || c.CertSHA256 != "") {
+			return fmt.Errorf("%s: cert_sha256 must be the 64 hex characters of the API certificate's SHA-256 (or give ca_file, the pair CA)", path)
 		}
 	}
 	return nil

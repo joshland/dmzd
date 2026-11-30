@@ -8,12 +8,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 )
 
 // runExport is what `--join` runs on the primary over SSH (Q-CLI-13): `dmzctl bootstrap --export-pairing bundle|hashes|done`, the token's nonce on stdin
@@ -102,6 +104,18 @@ func collectBundle(c *cli.Ctx, m *model.Model, doc any) (bundle, map[string]stri
 		if v, ok := read(c.RP(r.Path)); ok && v != "" {
 			bd.Files = append(bd.Files, bFile{Path: r.Path, Data: base64.StdEncoding.EncodeToString([]byte(v))})
 			files["file/"+r.Path] = v
+		}
+	}
+	// R-API-18 (Q-SEC-6): the pair CA, a common secret (R-SEC-47), when the primary has it
+	if pairca.Exists(c.Root()) {
+		cert, ok1 := read(c.RP(pairca.CACertFile))
+		key, ok2 := read(c.RP(pairca.CAKeyFile))
+		if ok1 && ok2 {
+			if _, err := pairca.Parse([]byte(cert), []byte(key)); err != nil {
+				return bundle{}, nil, fmt.Errorf("bootstrap: the primary's pair CA: %v", err)
+			}
+			bd.CACert, bd.CAKey = base64.StdEncoding.EncodeToString([]byte(cert)), base64.StdEncoding.EncodeToString([]byte(key))
+			files["ca/cert"], files["ca/key"] = cert, key
 		}
 	}
 	bd.Secret = base64.StdEncoding.EncodeToString([]byte(files["secret"]))

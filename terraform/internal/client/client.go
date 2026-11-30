@@ -44,17 +44,53 @@ func New(endpoint, token, certSHA256 string) (*Client, error) {
 	if token == "" {
 		return nil, errors.New("a token is required for a network endpoint")
 	}
-	pin := strings.ToLower(certSHA256)
-	if pin == "" {
-		return nil, errors.New("cert_sha256 is required: dmzd's certificate is self-signed, pin it")
+	return NewWithCA(endpoint, token, certSHA256, nil)
+}
+
+// NewWithCA is New with the pair CA (R-API-22, Q-SEC-6): caPEM, when given, is the CA certificate of an HA pair; a certificate it issued for the
+// endpoint's host is accepted without the pin (a renewed certificate, the other node, the VIP), and cert_sha256 may then be empty; else the pin decides.
+func NewWithCA(endpoint, token, certSHA256 string, caPEM []byte) (*Client, error) {
+	if path, ok := strings.CutPrefix(endpoint, "unix://"); ok {
+		return New("unix://"+path, token, certSHA256)
 	}
-	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // checked against the pin below
+	if !strings.HasPrefix(endpoint, "https://") {
+		return nil, fmt.Errorf("endpoint %q: use https://host:port or unix:///path", endpoint)
+	}
+	if token == "" {
+		return nil, errors.New("a token is required for a network endpoint")
+	}
+	var pool *x509.CertPool
+	if len(caPEM) > 0 {
+		pool = x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(caPEM) {
+			return nil, errors.New("ca_file holds no PEM certificate")
+		}
+	}
+	pin := strings.ToLower(certSHA256)
+	if pin == "" && pool == nil {
+		return nil, errors.New("cert_sha256 is required: dmzd's certificate is self-signed, pin it (or give ca_file, the pair CA of an HA pair)")
+	}
+	host := ""
+	if u, err := url.Parse(endpoint); err == nil {
+		host = u.Hostname()
+	}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // checked against the pair CA or the pin below
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 			if len(raw) == 0 {
 				return errors.New("no certificate")
 			}
+			if pool != nil {
+				if leaf, err := x509.ParseCertificate(raw[0]); err == nil {
+					if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: host, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err == nil {
+						return nil
+					}
+				}
+			}
 			sum := sha256.Sum256(raw[0])
-			if hex.EncodeToString(sum[:]) != pin {
+			if pin == "" || hex.EncodeToString(sum[:]) != pin {
+				if pool != nil {
+					return fmt.Errorf("the server's certificate (sha256 %x) is neither issued by the pair CA (ca_file) for %s nor the pinned one", sum, host)
+				}
 				return fmt.Errorf("the server's certificate (sha256 %x) is not the pinned one", sum)
 			}
 			return nil

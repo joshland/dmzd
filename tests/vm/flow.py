@@ -1052,6 +1052,10 @@ def v20():
         " | ".join(" ".join(sh(n, "dmzctl ha peer status")[1].split())[-200:] for n in (a, b)))
     _, ks = sh(b, "cat /var/lib/dmz/ha-sync.json 2>/dev/null")
     rec("V20.keys-pulled", '"ok": true' in ks and '"keys"' in ks, " ".join(ks.split())[:300])
+    # R-API-18 to R-API-21 (Q-SEC-6): one pair CA on both nodes, each node's certificate issued by it, and the peer reached through it
+    cas = {n: sh(n, "dmzctl ha ca status; sha256sum /etc/dmz/ha/api-ca.crt | cut -c1-16; stat -c %a /etc/dmz/ha/api-ca.key")[1] for n in (a, b)}
+    rec("V20.pair-ca", all("issued by the pair CA" in s and s.split()[-1] == "600" for s in cas.values())
+        and len({s.split()[-2] for s in cas.values()}) == 1, " | ".join(" ".join(s.split())[-260:] for s in cas.values()))
     # --undo: both documents without admin, the devices and the peer tokens gone
     rc, out = sh(a, "dmzctl ha peer setup --undo --yes admin@ > /root/peer-undo.log 2>&1; echo rc=$?; tail -8 /root/peer-undo.log", 1800)
     st = {n: peer_state(n) for n in (a, b)}

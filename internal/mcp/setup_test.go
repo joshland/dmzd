@@ -75,6 +75,7 @@ func (f *fakeRunner) sshCalls() []string {
 // fakeFirewall answers ssh the way the firewall does: the certificate for cat, a token on stdout for `dmzd token create`.
 type fakeFirewall struct {
 	cert     []byte
+	ca       []byte // the pair CA certificate; nil: the firewall has none
 	noCert   bool
 	plan     string
 	apply    string
@@ -92,6 +93,11 @@ func (f *fakeFirewall) run(name string, args []string, stdout, stderr io.Writer)
 			return errors.New("exit status 1")
 		}
 		_, _ = stdout.Write(f.cert)
+	case remote == "cat /etc/dmz/ha/api-ca.crt":
+		if f.ca == nil {
+			return errors.New("exit status 1")
+		}
+		_, _ = stdout.Write(f.ca)
 	case strings.HasPrefix(remote, "dmzd token create "):
 		if f.noOutput {
 			return errors.New("exit status 1")
