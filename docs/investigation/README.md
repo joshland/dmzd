@@ -21,3 +21,4 @@ One file per symptom, `INV-<n>-<short-name>.md`, numbered in the order seen. Eac
 | [INV-1](INV-1-boot-wait-online.md) | `systemd-networkd-wait-online` runs its full 120 s at boot and fails | watching |
 | [INV-2](INV-2-update-units-fail-at-boot.md) | `dmz-ddns-update` and `dmz-he-update` fail once at boot | watching |
 | [INV-3](INV-3-ipv6-stall-after-reboot.md) | IPv6 through the LAN stalls for a minute or two after a reboot | open |
+| [INV-4](INV-4-failover-loses-oldest-sessions.md) | A controlled failover drops the oldest long-lived sessions | open |
