@@ -92,15 +92,19 @@ func pairedBoxes(t *testing.T) (*box, *box) {
 func TestExchange_RCLI84_SealedToThePinnedPeerOnly(t *testing.T) {
 	a, b := pairedBoxes(t)
 	ctx := context.Background()
-	offer, err := a.local().Prepare(ctx, PrepareReq{Nonce: "n1", PeerName: "fw-b", Paths: []string{"lan"}})
+	offer, err := a.local().Prepare(ctx, PrepareReq{Nonce: "n1", PeerName: "fw-b", Paths: []string{"lan", "ha"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if offer.Public.WGKeys["lan"] != pubA || len(offer.Public.CertSHA256) != 64 || !offer.Created {
+	// R-OVL-2 (Q-OVL-1): one node key, sent for every path
+	if offer.Public.WGKeys["lan"] != pubA || offer.Public.WGKeys["ha"] != pubA || len(offer.Public.CertSHA256) != 64 || !offer.Created {
 		t.Fatalf("offer %+v", offer.Public)
 	}
-	if _, err := os.Stat(filepath.Join(a.root, "etc/dmz/admin/wgadm-lan.key")); err != nil {
+	if _, err := os.Stat(filepath.Join(a.root, "etc/dmz/admin/overlay.key")); err != nil {
 		t.Errorf("the overlay key was not made as the apply makes it: %v", err)
+	}
+	if n := len(a.run.Ran("wg genkey")); n != 1 {
+		t.Errorf("wg genkey ran %d times, want once for the node", n)
 	}
 	got, err := b.local().Accept(ctx, AcceptReq{Sealed: offer.Sealed, Nonce: "n1"})
 	if err != nil {

@@ -120,10 +120,8 @@ func ExtrasFromModel(m *model.Model) Extras {
 		x.LinkOverlayKey = paths.HAPairKey
 		x.LinkOverlay = m.Ha.Overlay
 	}
-	if m.Admin != nil {
-		for _, ap := range m.Admin.Paths {
-			x.AdminKeys = append(x.AdminKeys, ap.KeyFile())
-		}
+	if m.Admin != nil && len(m.Admin.Paths) > 0 {
+		x.AdminKeys = []string{model.AdminKeyFile} // R-OVL-2: one key for every path
 	}
 	for _, l := range m.Links {
 		if l.Kind == "ethernet" {

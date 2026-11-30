@@ -50,7 +50,8 @@ value per node.
 
 ## Actions
 
-- [ ] Spec: R-OVL-2 (one key file per node for every path), R-OVL-5 and R-CLI-84 (`ha peer setup` exchanges the node key; `--paths lan,ha`
+- [x] Spec: R-OVL-2 (one key file per node for every path), R-OVL-5 and R-CLI-84 (`ha peer setup` exchanges the node key; `--paths lan,ha`
   accepted); the migration of existing per-path key files.
-- [ ] Build with tests naming the R-ids (TestAdminOverlay_ROVL2_EachPathHasItsPeersKey), V20 on the local bed with `--paths lan,ha`; report-79
-  fixed.
+- [x] Build with tests naming the R-ids (TestAdminOverlay_ROVL2_EachPathHasItsPeersKey), V20 on the local bed with `--paths lan,ha`; report-79
+  fixed (built as TestAdminOverlay_ROVL2_EveryPathUsesTheNodeKey, TestAdminKeys_ROVL2_AdoptsTheLanKey, TestDecide_RCLI84_AcceptsLanAndHa; V20 with
+  `--paths lan,ha` not yet run).

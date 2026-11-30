@@ -48,7 +48,7 @@ func TestAdminOverlay_Render(t *testing.T) {
 		if nd == nil {
 			t.Fatalf("%s: no lan netdev", tc.role)
 		}
-		for _, want := range []string{"Name=wgadm-lan", "ListenPort=51900", "PrivateKeyFile=/etc/dmz/admin/wgadm-lan.key", "PublicKey=" + adminKey,
+		for _, want := range []string{"Name=wgadm-lan", "ListenPort=51900", "PrivateKeyFile=/etc/dmz/admin/overlay.key", "PublicKey=" + adminKey,
 			"Endpoint=10.10.0.2:51900", "PersistentKeepalive=25"} {
 			if !strings.Contains(nd.Content, want) {
 				t.Errorf("%s lan netdev lacks %q:\n%s", tc.role, want, nd.Content)
@@ -62,6 +62,25 @@ func TestAdminOverlay_Render(t *testing.T) {
 		}
 		if n := p.File("/etc/systemd/network/26-dmz-wgadm-ha.network"); n == nil || !strings.Contains(n.Content, "Address="+tc.haSelf) {
 			t.Errorf("%s: ha network wrong (want %s): %v", tc.role, tc.haSelf, n)
+		}
+	}
+}
+
+// TestAdminOverlay_ROVL2_EveryPathUsesTheNodeKey is report-79 (Q-OVL-1): both paths read the node's one overlay key and carry the peer's one public key,
+// so the ha path's handshake works with the key the peer sent once.
+func TestAdminOverlay_ROVL2_EveryPathUsesTheNodeKey(t *testing.T) {
+	extra := "  paths: [lan, ha]\n  peer:\n    public_key: " + adminKey + "\n    endpoints: {lan: 10.10.0.2, ha: 192.168.255.2}\n"
+	p := Render(adminModel(t, "primary", extra))
+	for _, path := range []string{"lan", "ha"} {
+		nd := p.File("/etc/systemd/network/06-dmz-wgadm-" + path + ".netdev")
+		if nd == nil {
+			t.Fatalf("no %s netdev", path)
+		}
+		if strings.Count(nd.Content, "PrivateKeyFile=") != 1 || !strings.Contains(nd.Content, "PrivateKeyFile="+model.AdminKeyFile+"\n") {
+			t.Errorf("the %s path does not read the node key %s:\n%s", path, model.AdminKeyFile, nd.Content)
+		}
+		if !strings.Contains(nd.Content, "PublicKey="+adminKey+"\n") {
+			t.Errorf("the %s path lacks the peer's key:\n%s", path, nd.Content)
 		}
 	}
 }

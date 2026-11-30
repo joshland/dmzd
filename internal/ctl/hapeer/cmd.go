@@ -45,7 +45,7 @@ func Spec() *cli.Spec {
 					"run changes nothing. docs/admin/FIELD-OPERATIONS.md section 11",
 				Args: []*cli.Arg{{Name: "target", N: cli.Optional}},
 				Flags: []*cli.Flag{
-					{Names: []string{"--paths"}, Dest: "paths", Kind: cli.String, Default: "lan", Help: "the overlay's paths (lan for now)"},
+					{Names: []string{"--paths"}, Dest: "paths", Kind: cli.String, Default: "lan", Help: "the overlay's paths: lan, or lan,ha (ha needs an IPv4 ha.peer)"},
 					{Names: []string{"--window"}, Dest: "window", Kind: cli.Int, Default: "10", Help: "minutes before an unconfirmed change on a node rolls back (5 to 60)"},
 					{Names: []string{"--undo"}, Dest: "undo", Kind: cli.Bool, Help: "remove the admin overlay, admin.peer and the peer tokens from both nodes"},
 					{Names: []string{"--no-journal"}, Dest: "no-journal", Kind: cli.Bool, Help: "leave dmzctl's command journal as it is on both nodes (default: switched on, Q-HA-36)"},

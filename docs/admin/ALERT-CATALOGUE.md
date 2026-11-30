@@ -72,5 +72,5 @@ the journal show it); "doctor" means `dmzctl doctor` raises it (a defect finding
 ## Still to settle
 
 - `ha.secret` and `ha.sync-key` are checked by the doctor for mode and presence, but have no alert id yet (a suggestion: the same shape as AL-WG-1 and AL-WG-2).
-- `ha.overlay-key`, `admin.key <iface>` and `ha.overlay` (R-DOC-10: a WireGuard key systemd-networkd cannot read, the paired HA overlay's interface missing) are doctor defects without an alert id; the engine does not check them yet.
+- `ha.overlay-key`, `admin.key` and `ha.overlay` (R-DOC-10: a WireGuard key systemd-networkd cannot read, the paired HA overlay's interface missing) are doctor defects without an alert id; the engine does not check them yet.
 - Not built: alerts for the witness and the lease, flapping detection, push channels (see OBSERVABILITY.md).

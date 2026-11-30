@@ -1,6 +1,6 @@
 # report-79: the `ha` path of the admin overlay is given the peer's `lan` public key
 
-- **Status:** open (fix decided: Q-OVL-1, one overlay key per node)
+- **Status:** fixed on branch (Q-OVL-1, one overlay key per node; the local bed with `--paths lan,ha` pending, see below)
 - **Found:** 2026-11-29, while building `dmzctl ha peer setup` (2.0.36), on the local bed
 - **Area:** admin overlay (`admin:`, `internal/render/admin.go`), `dmzctl ha peer setup` (`internal/ctl/hapeer`)
 - **Requirements:** R-OVL-1, R-OVL-2, R-CLI-84
@@ -42,15 +42,31 @@ and `sectionPlan` (about line 451) writes only `WGKeys[paths[0]]`.
 
 ## Fix and test
 
-Decided by Q-OVL-1 (owner, 2026-11-30): one overlay key per node for all paths, the second way below. The two ways considered:
+Decided by Q-OVL-1 (owner, 2026-11-30): one overlay key per node for every path. Fixed on the branch:
 
-- **One key per path in `admin.peer`** (a schema addition: e.g. `public_keys: {lan: ..., ha: ...}`, `public_key` kept as the `lan` key), R-OVL-1
-  and R-OVL-2 changed, the renderer picks the key of each path, `ha peer setup` writes both from the `WGKeys` the peer already sends.
-- **One overlay key per node for all paths** (both interfaces read the same private key file; WireGuard allows it on different ports), no schema
-  change; R-OVL-2 changed.
+- **The key** (R-OVL-2): every path's interface reads `/etc/dmz/admin/overlay.key` (public key `overlay.pub`), the node's overlay identity
+  (`model.AdminKeyFile`); `admin.peer.public_key` stays one value and goes into every path's peer section, as before. The apply makes the one key
+  (`apply.EnsureAdminKeys`, which no longer takes a list), R-APPLY-61 corrects its access, and the doctor checks it in one line `admin.key` naming
+  every interface that reads it (R-DOC-10).
+- **Existing nodes:** a node that has `/etc/dmz/admin/wgadm-lan.key` and no `overlay.key` adopts it: the apply (or `ha peer setup`'s prepare)
+  copies its bytes to `overlay.key` and reports "adopted the lan path's key ...". No key is generated, so the pair linked with `--paths lan` keeps
+  its identity and nothing is exchanged again. The old file stays (a rollback to an older rendering still finds it); it can be removed by hand once
+  both nodes run the new version (FIELD-OPERATIONS section 11). A networkd that already runs `wgadm-lan` keeps the same key bytes, so nothing changes
+  on the wire.
+- **`dmzctl ha peer setup`** (R-CLI-84): `--paths lan,ha` is accepted. Each node's prepare sends its one key for every path (the wire's
+  `wg_keys` map is kept, one entry per path, the same value); a peer that sends a different key per path (a dmzd from before Q-OVL-1) is refused
+  rather than half-linked. The `ha` endpoint is the other node's address on the HA link (each node's `ha.peer`), which must be IPv4, else the run
+  is refused naming the node (it was the LAN address for every path before, which would never have worked for `ha`: the overlay's UDP is accepted on
+  the HA link only, R-OVL-4).
 
-Either way: a test that renders `paths: [lan, ha]` and checks each netdev's peer key (`TestAdminOverlay_ROVL2_EachPathHasItsPeersKey`), the
-refusal in `decide` removed, and `ha peer setup --paths lan,ha` on the local bed (V20).
+Tests: TestAdminOverlay_ROVL2_EveryPathUsesTheNodeKey (both netdevs read the node key and carry the peer's key), TestAdminKeys_ROVL2_AdoptsTheLanKey
+(the migration: no genkey, the lan key's bytes, the old file kept, a second apply quiet), TestDecide_RCLI84_AcceptsLanAndHa (lan,ha accepted, a
+link-local or missing `ha.peer` refused, per-path keys of an older peer refused), TestSection_RCLI84_PrefixPortPathsEndpoints (the section with both
+paths validates, the `ha` endpoint is the HA address), TestExchange_RCLI84_SealedToThePinnedPeerOnly (one genkey, the same key for lan and ha),
+TestDoctor_RDOC10_NetworkdMustReadTheOverlayKeys. No golden changes: no example has an `admin` section.
+
+Not yet run: `ha peer setup --paths lan,ha` on the local bed (V20 sets up `lan` only) and the migration on the field pair (the first apply after the
+upgrade must say "adopted ..." and `wg show wgadm-lan` keep its handshake).
 
 ## Related decisions
 

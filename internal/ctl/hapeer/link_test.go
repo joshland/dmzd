@@ -58,7 +58,7 @@ type fakeNode struct {
 
 func newFake(ev *events, name, role, state string) *fakeNode {
 	return &fakeNode{ev: ev, f: Facts{Hostname: name, Version: "2.0.36", Role: role, State: state, Doc: "hostname: " + name + "\n", OwnLAN: map[string]string{"primary": "10.20.0.2", "secondary": "10.20.0.3"}[role],
-		Daemon: true, Converged: true, PairPub: "pub-" + name, WG: true, Links: map[string][]string{}, Handshake: map[string]int64{}}}
+		HAPeer: map[string]string{"primary": "192.168.255.2", "secondary": "192.168.255.1"}[role], Daemon: true, Converged: true, PairPub: "pub-" + name, WG: true, Links: map[string][]string{}, Handshake: map[string]int64{}}}
 }
 
 // pair makes two fakes that pin each other.
@@ -333,26 +333,20 @@ func TestSection_RCLI84_PrefixPortPathsEndpoints(t *testing.T) {
 			t.Errorf("%+v %v", sp, err)
 		}
 	})
-	t.Run("the ha path is refused while one key serves every path", func(t *testing.T) {
-		pf, sf := mk()
-		o2 := o
-		o2.Paths = []string{"lan", "ha"}
-		if _, err := decide(pf, sf, o2); err == nil || !strings.Contains(err.Error(), "only lan") {
-			t.Errorf("%v", err)
-		}
-	})
 	t.Run("the section validates, names the peer's own LAN address and never api_port", func(t *testing.T) {
 		b, err := os.ReadFile("../../../reference/examples/gateway-ha-vpn.yml")
 		if err != nil {
 			t.Fatal(err)
 		}
-		sp := &sectionPlan{prefix: mustPrefix("fd5a:1c2d:3e4f::/64"), port: 51902, paths: []string{"lan"}}
-		peer := &Public{From: "fw-b", WGKeys: map[string]string{"lan": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE="}, CertSHA256: strings.Repeat("0f", 32)}
-		text, err := sp.section(peer, "10.20.0.3")
+		sp := &sectionPlan{prefix: mustPrefix("fd5a:1c2d:3e4f::/64"), port: 51902, paths: []string{"lan", "ha"}}
+		k := "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE="
+		peer := &Public{From: "fw-b", WGKeys: map[string]string{"lan": k, "ha": k}, CertSHA256: strings.Repeat("0f", 32)}
+		text, err := sp.section(peer, "10.20.0.3", "192.168.255.2")
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"port: 51902", "lan: 10.20.0.3", "api_token_file: " + TokenFile, "api_cert_sha256: " + peer.CertSHA256, "public_key: " + peer.WGKeys["lan"]} {
+		for _, want := range []string{"port: 51902", "paths: [lan, ha]", "lan: 10.20.0.3", "ha: 192.168.255.2", "api_token_file: " + TokenFile, "api_cert_sha256: " + peer.CertSHA256,
+			"public_key: " + k} {
 			if !strings.Contains(text, want) {
 				t.Errorf("the section lacks %q:\n%s", want, text)
 			}
@@ -372,6 +366,47 @@ func TestSection_RCLI84_PrefixPortPathsEndpoints(t *testing.T) {
 			t.Errorf("the document with the section is invalid: %v", errs)
 		}
 	})
+}
+
+// TestDecide_RCLI84_AcceptsLanAndHa is report-79 (Q-OVL-1): with one overlay key per node, --paths lan,ha is accepted; the ha path needs each node's
+// ha.peer as an IPv4 address (its endpoint), and a peer that sends a different key per path (a dmzd from before Q-OVL-1) is refused, not half-linked.
+func TestDecide_RCLI84_AcceptsLanAndHa(t *testing.T) {
+	var out strings.Builder
+	o := fastOpts(&out)
+	o.defaults()
+	o.Paths = []string{"lan", "ha"}
+	mk := func() (*Facts, *Facts) {
+		p, s := pair(&events{}, "MASTER", "BACKUP")
+		return &p.f, &s.f
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(pf, sf *Facts)
+		want string // "" accepted
+	}{
+		{"lan and ha", nil, ""},
+		{"ha.peer is link-local", func(pf, sf *Facts) { sf.HAPeer = "fe80::1" }, "the ha path needs the peer's IPv4 address on the HA link"},
+		{"no ha.peer", func(pf, sf *Facts) { pf.HAPeer = "" }, "the ha path needs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pf, sf := mk()
+			if tc.edit != nil {
+				tc.edit(pf, sf)
+			}
+			sp, err := decide(pf, sf, o)
+			switch {
+			case tc.want == "" && (err != nil || strings.Join(sp.paths, ",") != "lan,ha"):
+				t.Errorf("%+v %v", sp, err)
+			case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+				t.Errorf("err %v, want %q", err, tc.want)
+			}
+		})
+	}
+	sp := &sectionPlan{prefix: mustPrefix("fd5a:1c2d:3e4f::/64"), port: DefaultPort, paths: []string{"lan", "ha"}}
+	old := &Public{From: "fw-b", WGKeys: map[string]string{"lan": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE=", "ha": "ZbCdEfGhIjKlMnOpQrStUvWxYz0123456789+/AbCdE="}}
+	if _, err := sp.section(old, "10.20.0.3", "192.168.255.2"); err == nil || !strings.Contains(err.Error(), "a different overlay key for each path") {
+		t.Errorf("per-path keys of an older peer: %v", err)
+	}
 }
 
 func TestOrder_RCLI85_BackupFirstByLiveState(t *testing.T) {

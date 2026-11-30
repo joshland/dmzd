@@ -175,10 +175,12 @@ func checkNetworkdKeys(root string, m *model.Model) []Finding {
 	if ov != nil {
 		keys = append(keys, key{"ha.overlay-key", model.LinkOverlayKeyFile, ov.Iface, "systemctl restart dmz-ha-overlay-endpoint.service"})
 	}
-	if m.Admin != nil {
+	if m.Admin != nil && len(m.Admin.Paths) > 0 { // R-OVL-2: one node key for every path, so one line naming every interface that reads it
+		var ifs []string
 		for _, p := range m.Admin.Paths {
-			keys = append(keys, key{"admin.key " + p.Iface, p.KeyFile(), p.Iface, ""})
+			ifs = append(ifs, p.Iface)
 		}
+		keys = append(keys, key{"admin.key", model.AdminKeyFile, strings.Join(ifs, " and "), ""})
 	}
 	if len(keys) == 0 {
 		return nil

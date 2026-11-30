@@ -12,7 +12,7 @@ Every secret or key dmzd uses, where it lives, how to replace it, and what that 
 | road-warrior client key | the client, and `vpn` config | [below](#road-warrior-clients) | that client |
 | API tokens | `/etc/dmz/api-tokens.json` | `dmzd token` | none |
 | pairing token | `/var/lib/dmz/bootstrap/pairing.json` | `dmzctl bootstrap --new-token` | none |
-| admin overlay keys | `/etc/dmz/admin/` | not rotated by a command | |
+| admin overlay key | `/etc/dmz/admin/overlay.key` | not rotated by a command | |
 | dnsdist console key | `/etc/dmz/dns-console.key` | not rotated by a command | |
 
 ## The VRRP secret
@@ -94,5 +94,5 @@ A pairing token holds no secret, expires (30 minutes by default) and is spent wh
 
 ## Not rotated by a command
 
-- **Admin overlay keys** (`/etc/dmz/admin/`): created once by the apply and never regenerated, removed or rolled back, because the peer has been told the public key.
+- **The admin overlay key** (`/etc/dmz/admin/overlay.key`, one per node for every path, R-OVL-2): created once by the apply (or adopted from an older `wgadm-lan.key`) and never regenerated, removed or rolled back, because the peer has been told the public key.
 - **The dnsdist console key** (`/etc/dmz/dns-console.key`): created once when missing. Deleting it and applying makes a new one; whether dnsdist picks it up without a restart was not checked.

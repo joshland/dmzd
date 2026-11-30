@@ -622,19 +622,51 @@ func TestPackages_RAPPLY43(t *testing.T) {
 func TestAdminKeys(t *testing.T) {
 	p := &plan.Plan{}
 	p.AddFile("/etc/systemd/network/06-dmz-wgadm-lan.netdev", "x", plan.Component("network"))
-	e, fsys, run := newEnv(t, p, Extras{AdminKeys: []string{"/etc/dmz/admin/wgadm-lan.key"}}, nil)
+	e, fsys, run := newEnv(t, p, Extras{AdminKeys: []string{"/etc/dmz/admin/overlay.key"}}, nil)
 	apply(t, e)
 	if len(run.Ran("wg genkey")) != 1 || len(run.Ran("wg pubkey")) != 1 {
 		t.Errorf("keys: %v", run.Log)
 	}
-	if fi, _ := fsys.Lstat("/etc/dmz/admin/wgadm-lan.key"); fi.Mode != 0o640 {
+	if fi, _ := fsys.Lstat("/etc/dmz/admin/overlay.key"); fi.Mode != 0o640 {
 		t.Errorf("admin key mode %o", fi.Mode)
 	}
-	if c, _ := fsys.Content("/etc/dmz/admin/wgadm-lan.pub"); c != "cHVibGljLWtleS1mb3ItdGVzdHM=\n" {
+	if c, _ := fsys.Content("/etc/dmz/admin/overlay.pub"); c != "cHVibGljLWtleS1mb3ItdGVzdHM=\n" {
 		t.Errorf("public key %q", c)
 	}
 	if fi, _ := fsys.Lstat("/etc/dmz/admin"); fi.Mode != 0o750 {
 		t.Errorf("key dir mode %o", fi.Mode)
+	}
+}
+
+// TestAdminKeys_ROVL2_AdoptsTheLanKey is the migration of Q-OVL-1 (report-79): a node that has only the lan path's key of an older dmzd keeps its overlay
+// identity. The lan key's bytes become the node key, no key is generated, the old file stays, and a second apply changes nothing.
+func TestAdminKeys_ROVL2_AdoptsTheLanKey(t *testing.T) {
+	p := &plan.Plan{}
+	p.AddFile("/etc/systemd/network/06-dmz-wgadm-lan.netdev", "x", plan.Component("network"))
+	fsys := NewMemFS()
+	fsys.Put("/etc/dmz/admin/wgadm-lan.key", "b2xkLWxhbi1rZXk=\n", 0o640)
+	fsys.Put("/etc/dmz/admin/wgadm-lan.pub", "b2xkLWxhbi1wdWI=\n", 0o644)
+	e, _, run := newEnvOn(t, fsys, p, Extras{AdminKeys: []string{"/etc/dmz/admin/overlay.key"}}, nil)
+	r := apply(t, e)
+	if n := len(run.Ran("wg genkey")); n != 0 {
+		t.Errorf("a key was generated (%d): the node's overlay identity changed", n)
+	}
+	if c, _ := fsys.Content("/etc/dmz/admin/overlay.key"); c != "b2xkLWxhbi1rZXk=\n" {
+		t.Errorf("node key %q, want the lan key's bytes", c)
+	}
+	if fi, _ := fsys.Lstat("/etc/dmz/admin/overlay.key"); fi.Mode != 0o640 {
+		t.Errorf("node key mode %o", fi.Mode)
+	}
+	if _, ok := fsys.Content("/etc/dmz/admin/wgadm-lan.key"); !ok {
+		t.Error("the old lan key was removed: a rollback to an older rendering would not find it")
+	}
+	if !strings.Contains(strings.Join(r.Changes, "\n"), "adopted the lan path's key /etc/dmz/admin/wgadm-lan.key as the node's admin overlay key /etc/dmz/admin/overlay.key") {
+		t.Errorf("the adoption is not reported: %v", r.Changes)
+	}
+	e2, _, run2 := newEnvOn(t, fsys, p, Extras{AdminKeys: []string{"/etc/dmz/admin/overlay.key"}}, nil)
+	r2 := apply(t, e2)
+	if len(run2.Ran("wg genkey")) != 0 || strings.Contains(strings.Join(r2.Changes, "\n"), "admin overlay key") {
+		t.Errorf("a second apply touched the key: %v", r2.Changes)
 	}
 }
 

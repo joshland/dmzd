@@ -35,8 +35,19 @@ type AdminPath struct {
 	Underlay string      `json:"underlay"` // the device the overlay's UDP arrives on
 }
 
-// KeyFile is where the interface's private key lives (written by apply, never rolled back).
-func (p AdminPath) KeyFile() string { return "/etc/dmz/admin/" + p.Iface + ".key" }
+// AdminKeyFile is the node's admin overlay private key, its overlay identity: every path's interface reads it (R-OVL-2, Q-OVL-1). Written by apply, never
+// regenerated, removed or rolled back; its public key is AdminPubFile.
+const AdminKeyFile = "/etc/dmz/admin/overlay.key"
+
+// AdminPubFile is the public key beside AdminKeyFile: the value the peer's admin.peer.public_key holds.
+const AdminPubFile = "/etc/dmz/admin/overlay.pub"
+
+// AdminLegacyKeyFile is the lan path's own key from before Q-OVL-1 (one key per path). A node that has it and no AdminKeyFile adopts it as its node key
+// (R-OVL-2), so a pair linked with the lan path keeps its identity; the old file is left in place.
+const AdminLegacyKeyFile = "/etc/dmz/admin/wgadm-lan.key"
+
+// KeyFile is the private key the path's interface reads: the node's one overlay key, the same for every path (R-OVL-2, Q-OVL-1).
+func (p AdminPath) KeyFile() string { return AdminKeyFile }
 
 // Bits is the prefix length of each path's subnet.
 const AdminPathBits = 112

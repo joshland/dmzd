@@ -31,9 +31,9 @@ func TestNetworkdKeys_RAPPLY61_ApplyCorrectsAccessEveryTime(t *testing.T) {
 		{"ha key too open", "/etc/dmz/ha", "/etc/dmz/ha/wgha0.key", 0o750, "systemd-network", 0o644, "systemd-network",
 			[]string{"mode of the key /etc/dmz/ha/wgha0.key from 0644 to 0640"}},
 		{"ha all right", "/etc/dmz/ha", "/etc/dmz/ha/wgha0.key", 0o750, "systemd-network", 0o640, "systemd-network", nil},
-		{"admin dir and key wrong", "/etc/dmz/admin", "/etc/dmz/admin/wgadm-lan.key", 0o700, "root", 0o600, "root",
-			[]string{"key directory /etc/dmz/admin from 0700", "the key /etc/dmz/admin/wgadm-lan.key from 0600 to 0640", "owner of the key /etc/dmz/admin/wgadm-lan.key"}},
-		{"admin all right", "/etc/dmz/admin", "/etc/dmz/admin/wgadm-lan.key", 0o750, "systemd-network", 0o640, "systemd-network", nil},
+		{"admin dir and key wrong", "/etc/dmz/admin", "/etc/dmz/admin/overlay.key", 0o700, "root", 0o600, "root",
+			[]string{"key directory /etc/dmz/admin from 0700", "the key /etc/dmz/admin/overlay.key from 0600 to 0640", "owner of the key /etc/dmz/admin/overlay.key"}},
+		{"admin all right", "/etc/dmz/admin", "/etc/dmz/admin/overlay.key", 0o750, "systemd-network", 0o640, "systemd-network", nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestNetworkdKeys_RAPPLY61_ApplyCorrectsAccessEveryTime(t *testing.T) {
 			x := Extras{LinkOverlayKey: "/var/lib/dmz/ha/pair.key"}
 			if tc.dir == "/etc/dmz/admin" {
 				x = Extras{AdminKeys: []string{tc.key}}
-				fsys.Put("/etc/dmz/admin/wgadm-lan.pub", "pub\n", 0o644)
+				fsys.Put("/etc/dmz/admin/overlay.pub", "pub\n", 0o644)
 			}
 			e, fsys, _ := newEnvOn(t, fsys, p, x, nil)
 			r := apply(t, e)

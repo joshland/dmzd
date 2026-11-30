@@ -242,6 +242,11 @@ window (`--window`, default 10 minutes), and confirms only after a WireGuard han
 check fails, what was applied is rolled back and the run says why. A second run changes nothing and only checks again. `--undo` removes it all again
 (the overlay keys stay). Run it from the console or in tmux; the log is `/var/log/dmz/ha-peer-<time>.log`.
 
+`--paths lan,ha` adds a second path over the HA cable (`wgadm-ha`, the overlay port + 1); it needs each node's `ha.peer` to be an IPv4 address.
+Each node has one overlay key for every path, `/etc/dmz/admin/overlay.key` (R-OVL-2, Q-OVL-1). A node linked by an older dmzd has
+`/etc/dmz/admin/wgadm-lan.key` instead: the first apply after the upgrade copies it to `overlay.key` and says "adopted the lan path's key ...", so
+the link keeps working and nothing has to be exchanged again. The old file can be removed by hand once both nodes run the new version.
+
 **Before** (on both nodes):
 
 - the same dmzd version, with `ha peer setup` in it (`dmzctl --version`); upgrade the backup first;

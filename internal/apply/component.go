@@ -409,9 +409,12 @@ func (e *Engine) adminKeys(ctx context.Context) error {
 	for _, f := range fixed {
 		e.report.change("%s", f)
 	}
-	created, err := EnsureAdminKeys(ctx, e.FS, e.Run, e.Opt.SetOwner, e.in.Extras.AdminKeys)
-	for _, priv := range created {
-		e.report.change("generated the admin overlay key %s", priv)
+	if len(e.in.Extras.AdminKeys) == 0 {
+		return nil
+	}
+	done, err := EnsureAdminKeys(ctx, e.FS, e.Run, e.Opt.SetOwner)
+	for _, d := range done {
+		e.report.change("%s", d)
 	}
 	if err != nil {
 		return fail("%v", err)
@@ -419,32 +422,43 @@ func (e *Engine) adminKeys(ctx context.Context) error {
 	return nil
 }
 
-// EnsureAdminKeys makes the admin overlay's private key files privs that are missing (mode 0640; group systemd-network, which reads them, when setOwner)
-// and a public key beside each that is missing; existing keys are kept. It returns the private keys it made. The apply and `dmzctl ha peer setup`, which
-// needs the public key before the apply (R-CLI-84), both use it.
-func EnsureAdminKeys(ctx context.Context, fs FS, run Runner, setOwner bool, privs []string) ([]string, error) {
-	var created []string
+// EnsureAdminKeys makes the node's admin overlay key model.AdminKeyFile when it is missing (mode 0640; group systemd-network, which reads it, when setOwner)
+// and its public key model.AdminPubFile when that is missing; an existing key is kept. R-OVL-2 (Q-OVL-1): one key for every path. A node that has the lan
+// path's key of an older dmzd (model.AdminLegacyKeyFile) and no node key adopts it: the bytes are copied, so the node keeps its overlay identity and the
+// peer's admin.peer.public_key stays right; the old file stays (an older rendering that a rollback puts back still finds it). It returns one line per
+// key it made or adopted. The apply and `dmzctl ha peer setup`, which needs the public key before the apply (R-CLI-84), both use it.
+func EnsureAdminKeys(ctx context.Context, fs FS, run Runner, setOwner bool) ([]string, error) {
+	var done []string
 	if err := fs.MkdirMode("/etc/dmz/admin", 0o750); err != nil {
 		return nil, fmt.Errorf("cannot create /etc/dmz/admin: %v", err)
 	}
-	if setOwner && fs.HasGroup("systemd-network") {
-		_ = fs.Chown("/etc/dmz/admin", "root", "systemd-network")
+	if setOwner && fs.HasGroup(networkdGroup) {
+		_ = fs.Chown("/etc/dmz/admin", "root", networkdGroup)
 	}
-	for _, priv := range privs {
-		pub := strings.TrimSuffix(priv, ".key") + ".pub"
-		if _, err := fs.Lstat(priv); notExist(err) {
-			if err := wgGenKey(ctx, fs, run, setOwner, priv, 0o640, "systemd-network"); err != nil {
-				return created, fmt.Errorf("wg genkey failed for %s: %v", priv, err)
+	priv, pub := model.AdminKeyFile, model.AdminPubFile
+	if _, err := fs.Lstat(priv); notExist(err) {
+		if old, rerr := fs.ReadFile(model.AdminLegacyKeyFile); rerr == nil && strings.TrimSpace(string(old)) != "" {
+			if err := fs.WriteFile(priv, []byte(strings.TrimSpace(string(old))+"\n"), 0o640); err != nil {
+				return done, fmt.Errorf("cannot write %s: %v", priv, err)
 			}
-			created = append(created, priv)
-		}
-		if _, err := fs.Lstat(pub); notExist(err) {
-			if err := wgPubKey(ctx, fs, run, priv, pub); err != nil {
-				return created, fmt.Errorf("wg pubkey failed for %s: %v", priv, err)
+			if setOwner && fs.HasGroup(networkdGroup) {
+				_ = fs.Chown(priv, "root", networkdGroup)
 			}
+			done = append(done, fmt.Sprintf("adopted the lan path's key %s as the node's admin overlay key %s (R-OVL-2: one key for every path; the identity is unchanged)",
+				model.AdminLegacyKeyFile, priv))
+		} else {
+			if err := wgGenKey(ctx, fs, run, setOwner, priv, 0o640, networkdGroup); err != nil {
+				return done, fmt.Errorf("wg genkey failed for %s: %v", priv, err)
+			}
+			done = append(done, "generated the admin overlay key "+priv)
 		}
 	}
-	return created, nil
+	if _, err := fs.Lstat(pub); notExist(err) {
+		if err := wgPubKey(ctx, fs, run, priv, pub); err != nil {
+			return done, fmt.Errorf("wg pubkey failed for %s: %v", priv, err)
+		}
+	}
+	return done, nil
 }
 
 // linkOverlayKey copies the pair key to the file networkd reads (0640, group systemd-network): the pair key is the WireGuard key of the link-local overlay

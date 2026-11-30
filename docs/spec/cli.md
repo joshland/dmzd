@@ -694,7 +694,7 @@ The plan is printed and written to `--out FILE`, else, as root, to `/var/lib/dmz
 sync, key sync and the peer's checks in the doctor work ([peer-sync.md](../contracts/peer-sync.md)). `ha add` runs the same core at its end (R-CLI-80).
 The admin's guide is [FIELD-OPERATIONS.md](../admin/FIELD-OPERATIONS.md), section 11.
 
-**R-CLI-84** (built, gap; TestPreflight_RCLI84_RefusesOnTheSecondary, TestPreflight_RCLI84_RefusesWithoutMatchingPairPins, TestPreflight_RCLI84_RefusesAPendingApply, TestPreflight_RCLI84_VersionsMustMatch, TestPreflight_RCLI84_RefusesAnUnconvergedNode, TestGuard_RCLI84_RefusesAPlanBeyondTheOverlayFiles, TestSection_RCLI84_PrefixPortPathsEndpoints, TestExchange_RCLI84_SealedToThePinnedPeerOnly, TestTokens_RCLI84_MadeWhereCheckedNeverPrintedOrJournaled; R-OVL-5, Q-HA-38, R-SEC-47) **The command, the preflight and the exchange.** `dmzctl ha peer setup [LOGIN@HOST]` shall run as
+**R-CLI-84** (built, gap; TestPreflight_RCLI84_RefusesOnTheSecondary, TestPreflight_RCLI84_RefusesWithoutMatchingPairPins, TestPreflight_RCLI84_RefusesAPendingApply, TestPreflight_RCLI84_VersionsMustMatch, TestPreflight_RCLI84_RefusesAnUnconvergedNode, TestGuard_RCLI84_RefusesAPlanBeyondTheOverlayFiles, TestSection_RCLI84_PrefixPortPathsEndpoints, TestExchange_RCLI84_SealedToThePinnedPeerOnly, TestDecide_RCLI84_AcceptsLanAndHa, TestTokens_RCLI84_MadeWhereCheckedNeverPrintedOrJournaled; R-OVL-5, Q-HA-38, R-SEC-47) **The command, the preflight and the exchange.** `dmzctl ha peer setup [LOGIN@HOST]` shall run as
 root on the node whose `ha.role` is `primary` (edits are made on the primary, Q-HA-38); on the secondary it refuses with `run it on the primary`.
 `HOST` defaults to `ha.peer`, the secondary's address on the HA cable, the one path the change does not touch; `LOGIN` to `$SUDO_USER`. The session is
 `ha add`'s (R-CLI-76): the ed25519 host key confirmed y/N and pinned, ssh as the admin, sudo with a password fed to `sudo -S` when one is needed, every
@@ -706,11 +706,11 @@ converged (R-API-9); no pair pin on either node, or pins that are not each other
 `wg` missing on a node (no package is installed mid-change). Sync switched off on a node is a warning. **The section:** the prefix is the one either
 document has (two different ones are refused), else a random RFC 4193 `fdXX:XXXX:XXXX::/64` that overlaps no IPv6 address or prefix of either
 document; the port is 51900 unless a tunnel or `wgha0` uses it or the next one, then the next free pair, written as `port:`; the `lan` endpoint is the
-other node's own LAN address, never a VIP. The `ha` path is refused while `admin.peer.public_key` is one key for every path (each path has its own
-key, so the `ha` path would get the wrong peer key; a defect, not yet filed). Both sections and the files each apply may change are shown and asked once. **The exchange:** each node makes sure its overlay keys
-(`/etc/dmz/admin/wgadm-<path>.key`, made as the apply makes them) and its API certificate (`/etc/dmz/api.crt`) exist, existing ones reused, and makes
+other node's own LAN address, never a VIP. `--paths lan,ha` is accepted (Q-OVL-1, report-79): the `ha` endpoint is the other node's address on
+the HA link (each node's `ha.peer`), which must be IPv4, else the run is refused naming the node. Both sections and the files each apply may change are shown and asked once. **The exchange:** each node makes sure its overlay key
+(the node's one key for every path, `/etc/dmz/admin/overlay.key`, R-OVL-2, made or adopted as the apply does it) and its API certificate (`/etc/dmz/api.crt`) exist, existing ones reused, and makes
 the `peer` token for the other node in its own token file, in-process (never `dmzd token`, whose output would reach the command journal). Each sends
-the other its overlay public key, the SHA-256 of its certificate and the token, sealed (`internal/ha/seal`, context `dmzd/ha/peer-setup/v1`) from its
+the other its overlay public key (one for every path; a peer that sends a different key per path, a dmzd from before Q-OVL-1, is refused), the SHA-256 of its certificate and the token, sealed (`internal/ha/seal`, context `dmzd/ha/peer-setup/v1`) from its
 pair key to the pinned peer's public key, with the time it was issued (refused when more than 10 minutes off) and the primary's nonce, so a value from
 anything but the pinned peer is refused even if the host key was confirmed wrongly. The received token is written to `/etc/dmz/peer/api.token` (0600,
 directory 0700, atomic) and is never on a command line, a screen, a log or the journal.

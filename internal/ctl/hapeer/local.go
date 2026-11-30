@@ -276,20 +276,17 @@ func (l *Local) Prepare(ctx context.Context, r PrepareReq) (*Offer, error) {
 	if err != nil {
 		return nil, err
 	}
-	var privs []string
-	for _, p := range r.Paths {
-		privs = append(privs, model.AdminPath{Iface: "wgadm-" + p}.KeyFile())
-	}
 	fs := apply.OSFS{Root: c.Root(), NoChown: c.Root() != ""}
-	if _, err := apply.EnsureAdminKeys(ctx, fs, c.Runner, c.Root() == "", privs); err != nil {
+	if _, err := apply.EnsureAdminKeys(ctx, fs, c.Runner, c.Root() == ""); err != nil {
 		return nil, err
 	}
+	// R-OVL-2, R-CLI-84 (Q-OVL-1): the node has one overlay key for every path; the map keeps one entry per path, the same key, as the wire has it
+	k, err := os.ReadFile(c.RP(model.AdminPubFile))
+	if err != nil {
+		return nil, fmt.Errorf("the overlay public key: %v", err)
+	}
 	pub := Public{From: m.Hostname, WGKeys: map[string]string{}}
-	for i, p := range r.Paths {
-		k, err := os.ReadFile(c.RP(strings.TrimSuffix(privs[i], ".key") + ".pub"))
-		if err != nil {
-			return nil, fmt.Errorf("the overlay public key of %s: %v", p, err)
-		}
+	for _, p := range r.Paths {
 		pub.WGKeys[p] = strings.TrimSpace(string(k))
 	}
 	var ip net.IP // the certificate's address, used only when one is made (the LAN listener's address, R-API-3)

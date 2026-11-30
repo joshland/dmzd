@@ -35,7 +35,7 @@ func netdRoot(t *testing.T, paired bool, passwd string) string {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{"etc/dmz/ha/wgha0.key", "etc/dmz/admin/wgadm-lan.key"} {
+	for _, f := range []string{"etc/dmz/ha/wgha0.key", "etc/dmz/admin/overlay.key"} {
 		if err := os.WriteFile(filepath.Join(root, f), []byte("K\n"), 0o640); err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func netdRoot(t *testing.T, paired bool, passwd string) string {
 func netdModel() *model.Model {
 	return &model.Model{
 		Ha:    &model.Ha{Link: model.Link{Name: "ha0"}, Overlay: &model.LinkOverlay{Iface: "wgha0", Underlay: "ha0", Self: netip.MustParseAddr("fd00::1")}},
-		Admin: &model.Admin{Paths: []model.AdminPath{{Name: "lan", Iface: "wgadm-lan"}}},
+		Admin: &model.Admin{Paths: []model.AdminPath{{Name: "lan", Iface: "wgadm-lan"}, {Name: "ha", Iface: "wgadm-ha"}}},
 	}
 }
 
@@ -95,9 +95,9 @@ func TestDoctor_RDOC10_NetworkdMustReadTheOverlayKeys(t *testing.T) {
 		{"not in the group", other, nil, "ha.overlay-key", Defect, []string{"/etc/dmz/ha (0750"}},
 		{"the owner class", owner, func(r string) { os.Chmod(filepath.Join(r, "etc/dmz/ha"), 0o700) }, "ha.overlay-key", OK, nil},
 		{"key missing", inGroup, func(r string) { os.Remove(filepath.Join(r, "etc/dmz/ha/wgha0.key")) }, "ha.overlay-key", Defect, []string{"/etc/dmz/ha/wgha0.key is missing"}},
-		{"admin key 0600", inGroup, func(r string) { os.Chmod(filepath.Join(r, "etc/dmz/admin/wgadm-lan.key"), 0o600) }, "admin.key wgadm-lan", Defect,
-			[]string{"WireGuard key of wgadm-lan", "chmod 0640 /etc/dmz/admin/wgadm-lan.key"}},
-		{"admin key readable", inGroup, nil, "admin.key wgadm-lan", OK, nil},
+		{"admin key 0600", inGroup, func(r string) { os.Chmod(filepath.Join(r, "etc/dmz/admin/overlay.key"), 0o600) }, "admin.key", Defect,
+			[]string{"WireGuard key of wgadm-lan and wgadm-ha", "chmod 0640 /etc/dmz/admin/overlay.key"}},
+		{"admin key readable", inGroup, nil, "admin.key", OK, nil},
 		{"unknown user", "", nil, "ha.overlay-key", Warn, []string{"not known"}},
 		{"interface present", inGroup, nil, "ha.overlay", OK, []string{"wgha0 is present"}},
 		{"interface absent", inGroup, func(r string) { os.Remove(filepath.Join(r, "sys/class/net/wgha0")) }, "ha.overlay", Defect,
@@ -149,7 +149,7 @@ func TestDoctor_RDOC10_UnpairedOverlayIsNotChecked(t *testing.T) {
 	if len(findingsOf(got, "ha.overlay-key")) != 0 || len(findingsOf(got, "ha.overlay")) != 0 {
 		t.Errorf("unpaired: %+v", got)
 	}
-	if len(findingsOf(got, "admin.key wgadm-lan")) != 1 {
+	if len(findingsOf(got, "admin.key")) != 1 {
 		t.Errorf("the admin key is checked without HA pairing: %+v", got)
 	}
 	if got := checkNetworkdKeys(root, &model.Model{}); got != nil {

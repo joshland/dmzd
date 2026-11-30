@@ -112,7 +112,12 @@ func Link(ctx context.Context, p, s Node, o Opts) (*Result, error) {
 	o.Say("\nthe admin overlay of the pair: prefix %s, port %d, paths %s; %s is %s, %s is %s on the overlay",
 		plan.prefix, plan.port, strings.Join(o.Paths, ","), P.name, overlayAddr(plan.prefix, 1), S.name, overlayAddr(plan.prefix, 2))
 	o.Say("  %s reaches %s at %s (its own LAN address), and the other way at %s", P.name, S.name, S.f.OwnLAN, P.f.OwnLAN)
-	o.Say("  each node gets admin.peer: the other node's overlay key, its API certificate's SHA-256 and a peer token made on it")
+	for _, p := range o.Paths {
+		if p == "ha" {
+			o.Say("  on the ha path %s reaches %s at %s (on the HA link), and the other way at %s", P.name, S.name, P.f.HAPeer, S.f.HAPeer)
+		}
+	}
+	o.Say("  each node gets admin.peer: the other node's overlay key (one per node, for every path), its API certificate's SHA-256 and a peer token made on it")
 	o.Say("  each apply may change only: %s", strings.Join(overlayFiles(o.Paths), ", ")+", "+paths.NftFile+", "+paths.NftHold)
 	o.Say("  order: %s (now %s) first, then %s (now %s); each under its daemon's %d-minute rollback window, confirmed only after the checks",
 		standbyOf(P, S).name, standbyOf(P, S).f.State, activeOf(P, S).name, activeOf(P, S).f.State, o.Window)
@@ -149,11 +154,11 @@ func Link(ctx context.Context, p, s Node, o Opts) (*Result, error) {
 	if fromP.CertSHA256 != po.Public.CertSHA256 || fromP.TokenHash != po.Public.TokenHash {
 		return nil, fmt.Errorf("%s opened other values than %s sent: stopped", S.name, P.name)
 	}
-	pt, err := plan.section(fromS, S.f.OwnLAN)
+	pt, err := plan.section(fromS, S.f.OwnLAN, P.f.HAPeer)
 	if err != nil {
 		return nil, err
 	}
-	st, err := plan.section(fromP, P.f.OwnLAN)
+	st, err := plan.section(fromP, P.f.OwnLAN, S.f.HAPeer)
 	if err != nil {
 		return nil, err
 	}
@@ -364,14 +369,18 @@ func existingAdmin(text string) (prefix netip.Prefix, port int64, err error) {
 
 // decide picks the prefix, the port and the endpoints (R-CLI-84).
 func decide(pf, sf *Facts, o Opts) (*sectionPlan, error) {
-	for _, p := range o.Paths {
-		if p != "lan" {
-			return nil, fmt.Errorf("--paths %s: only lan for now: admin.peer.public_key is one key, but each path has its own key, so the %s path would get the wrong peer key", strings.Join(o.Paths, ","), p)
-		}
-	}
+	// R-CLI-84 (Q-OVL-1): one overlay key per node serves every path, so lan and ha are both accepted; each path needs the peer's IPv4 address on its link
 	for _, f := range []*Facts{pf, sf} {
 		if _, err := netip.ParseAddr(f.OwnLAN); err != nil {
 			return nil, fmt.Errorf("%s has no static LAN address for the overlay's endpoint", f.Hostname)
+		}
+		for _, p := range o.Paths {
+			if p != "ha" {
+				continue
+			}
+			if a, err := netip.ParseAddr(f.HAPeer); err != nil || !a.Is4() {
+				return nil, fmt.Errorf("--paths %s: the ha path needs the peer's IPv4 address on the HA link, and %s's ha.peer is %q", strings.Join(o.Paths, ","), f.Hostname, f.HAPeer)
+			}
 		}
 	}
 	pp, pport, _ := existingAdmin(pf.Admin)
@@ -438,8 +447,10 @@ func decide(pf, sf *Facts, o Opts) (*sectionPlan, error) {
 	return plan, nil
 }
 
-// section is one node's admin section: the common part and its peer (the other node's public values and own LAN address).
-func (sp *sectionPlan) section(peer *Public, peerLAN string) (string, error) {
+// section is one node's admin section: the common part and its peer (the other node's public values, its own LAN address for the lan path and, for the ha
+// path, its address on the HA link: the ha.peer of the node the section is for). R-OVL-2 (Q-OVL-1): the peer has one overlay key for every path, so every
+// path it sends must carry the same key; different keys come from a dmzd older than Q-OVL-1 and are refused rather than half-linked.
+func (sp *sectionPlan) section(peer *Public, peerLAN, peerHA string) (string, error) {
 	var b strings.Builder
 	b.WriteString("enabled: true\n")
 	if sp.port != DefaultPort {
@@ -449,13 +460,22 @@ func (sp *sectionPlan) section(peer *Public, peerLAN string) (string, error) {
 	b.WriteString("paths: [" + strings.Join(sp.paths, ", ") + "]\n")
 	b.WriteString("peer:\n")
 	key := peer.WGKeys[sp.paths[0]]
-	if key == "" {
-		return "", fmt.Errorf("%s sent no overlay key for the %s path", peer.From, sp.paths[0])
+	for _, p := range sp.paths {
+		switch k := peer.WGKeys[p]; {
+		case k == "":
+			return "", fmt.Errorf("%s sent no overlay key for the %s path", peer.From, p)
+		case k != key:
+			return "", fmt.Errorf("%s sent a different overlay key for each path (a dmzd from before one key per node, Q-OVL-1): upgrade it and run again", peer.From)
+		}
 	}
 	b.WriteString("  public_key: " + key + "\n")
 	b.WriteString("  endpoints:\n")
 	for _, p := range sp.paths {
-		b.WriteString("    " + p + ": " + peerLAN + "\n")
+		ep := peerLAN
+		if p == "ha" {
+			ep = peerHA
+		}
+		b.WriteString("    " + p + ": " + ep + "\n")
 	}
 	b.WriteString("  api_token_file: " + TokenFile + "\n")
 	b.WriteString("  api_cert_sha256: " + peer.CertSHA256 + "\n")
