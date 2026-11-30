@@ -687,3 +687,53 @@ The plan is printed and written to `--out FILE`, else, as root, to `/var/lib/dmz
 **R-CLI-82** (built; TestConvert_RCLI82_APIListenMovesToTheOwnAddress; report-68) The pair conversion (`ha convert`, and through it `ha plan` and `ha add`) shall move `api.listen` when it names an address that becomes shared (the first LAN's address, the LAN IPv6 gateway, a further zone's address) to that node's own address in the same zone, with the same port, in each node's document (the API listens on an own address, R-API-8), and add the note `api.listen: <old> becomes a shared address ... the primary's API is now <p>, the secondary's <s>. Point Prometheus (one target per node) and dmz-mcp at those; each node has its own certificate pin`. An `api.listen` on any other address is left as it is.
 
 **R-CLI-83** (built; TestConvert_RCLI83_RouterIDAndSourceMoveToTheOwnAddress, TestPlan_RCLI83_BGPPeersTodo; report-76) **BGP in the pair conversion.** The pair conversion (`ha convert`, and through it `ha plan` and `ha add`) shall move `routing.router_id`, `bird.router_id` (which equals it, R-RTG-1) and each `routing.bgp.neighbors[].source` given as an address, when it names an address that becomes shared (R-CLI-82's addresses, and the static WAN address of a VIP pair, `ha.vip.wan`), to that node's own address in the same place, in each node's document: both nodes speak BGP (R-RTG-8), so a router id and a session source are one node's (docs/admin/FIELD-OPERATIONS.md 4b). Each move gets the note `<key>: <old> becomes a shared address ... the primary's is now <p>, the secondary's <s>`, and a moved `bird.router_id` adds that the operator's own `bird.config_file` must change too. A `source` given as a zone name, and any other address, is left as it is. R-CLI-78's to-do for the routing peers is printed for `routing.bgp` as for a `bird:` block: for each `routing.bgp` neighbor, `on your BGP peer <name> (<address>): add both nodes' own addresses, <p> (primary) and <s> (secondary), as neighbors; <old>, the address it peers with today, is now the shared VIP`, where an address is the node's session address toward that neighbor (its `source`, else the address of the zone or WAN the session arrives on, Q-RTG-2), and, when no such pair of own addresses can be named (a DHCP WAN), `add both nodes' own addresses toward it as neighbors; dmzctl cannot name them`; for a `bird:` block, `on the BGP/OSPF peers of your own BIRD configuration (<config_file>): add both nodes' own LAN addresses, <p> (primary) and <s> (secondary), as neighbors; <VIP> is now the shared VIP`.
+
+## Linking the pair's API: `dmzctl ha peer setup` (R-OVL-5, Q-HA-38, 2026-11-29)
+
+`dmzctl ha peer setup [LOGIN@HOST]` writes the admin overlay and `admin.peer` (R-OVL-5) into both documents of a pair that runs, so that configuration
+sync, key sync and the peer's checks in the doctor work ([peer-sync.md](../contracts/peer-sync.md)). `ha add` runs the same core at its end (R-CLI-80).
+The admin's guide is [FIELD-OPERATIONS.md](../admin/FIELD-OPERATIONS.md), section 11.
+
+**R-CLI-84** (not built; R-OVL-5, Q-HA-38, R-SEC-47) **The command, the preflight and the exchange.** `dmzctl ha peer setup [LOGIN@HOST]` shall run as
+root on the node whose `ha.role` is `primary` (edits are made on the primary, Q-HA-38); on the secondary it refuses with `run it on the primary`.
+`HOST` defaults to `ha.peer`, the secondary's address on the HA cable, the one path the change does not touch; `LOGIN` to `$SUDO_USER`. The session is
+`ha add`'s (R-CLI-76): the ed25519 host key confirmed y/N and pinned, ssh as the admin, sudo with a password fed to `sudo -S` when one is needed, every
+remote command printed; the secondary's side runs in `dmzctl ha peer setup --respond`, one JSON request on stdin and one answer on stdout. Flags:
+`--paths` (default `lan`), `--window MIN` (each daemon's rollback window, 5 to 60, default 10), `--no-journal`. **The preflight** (read only, both
+nodes) refuses: a document that does not resolve; dmzd versions that differ (`upgrade ... first`); a node in FAULT, both MASTER, or maintenance on; an
+apply waiting for its confirm on either node (R-APPLY-56; another run's apply is never confirmed); a daemon that is not running or a node that is not
+converged (R-API-9); no pair pin on either node, or pins that are not each other's pair public key (`run dmzctl ha pair on both consoles first`);
+`wg` missing on a node (no package is installed mid-change). Sync switched off on a node is a warning. **The section:** the prefix is the one either
+document has (two different ones are refused), else a random RFC 4193 `fdXX:XXXX:XXXX::/64` that overlaps no IPv6 address or prefix of either
+document; the port is 51900 unless a tunnel or `wgha0` uses it or the next one, then the next free pair, written as `port:`; the `lan` endpoint is the
+other node's own LAN address, never a VIP. The `ha` path is refused while `admin.peer.public_key` is one key for every path (each path has its own
+key, so the `ha` path would get the wrong peer key; a defect, not yet filed). Both sections and the files each apply may change are shown and asked once. **The exchange:** each node makes sure its overlay keys
+(`/etc/dmz/admin/wgadm-<path>.key`, made as the apply makes them) and its API certificate (`/etc/dmz/api.crt`) exist, existing ones reused, and makes
+the `peer` token for the other node in its own token file, in-process (never `dmzd token`, whose output would reach the command journal). Each sends
+the other its overlay public key, the SHA-256 of its certificate and the token, sealed (`internal/ha/seal`, context `dmzd/ha/peer-setup/v1`) from its
+pair key to the pinned peer's public key, with the time it was issued (refused when more than 10 minutes off) and the primary's nonce, so a value from
+anything but the pinned peer is refused even if the host key was confirmed wrongly. The received token is written to `/etc/dmz/peer/api.token` (0600,
+directory 0700, atomic) and is never on a command line, a screen, a log or the journal.
+
+**R-CLI-85** (not built; R-APPLY-49, R-APPLY-53, Q-HA-38) **The applies, the checks and the confirm.** Each node's new document is its own with only
+`admin` replaced (every other section and its comments kept). Each is planned through its own daemon, and the run shall refuse unless the change set
+is the overlay's files (`06-dmz-wgadm-<path>.netdev`, `26-dmz-wgadm-<path>.network`), the main ruleset and the hold ruleset, with no package, no unit
+action, no link drop and nothing removed. The applies go through each daemon under its rollback window, the document saved only at the confirm: the
+node that is BACKUP now (`/run/dmz/ha.state`, not the role) first, then the MASTER (the standby first, Q-HA-38). After the standby's apply it shall
+still be BACKUP and `wgadm-<path>` shall be up; a failure rolls the standby back and stops, the active node untouched. After the active node's apply it
+shall still be MASTER and the standby still BACKUP; a failure rolls back both. Then, with both windows open: a WireGuard handshake on each `wgadm-*`
+within 90 s, and `GET /v1/sync/status` from each node through its own daemon (the peer's listener, R-OVL-7, its pin and its token); a failure of the
+channel rolls back both and stops. **Drift is reported, never pushed:** a difference of the shared sections or zone keys, or of the tunnel key digests
+(`GET /v1/keys/public`), is printed with "decide which node is right, then push from the primary (Q-HA-38)". Then the standby confirms, then the
+active node (a run that stops between the two leaves one node linked, which is harmless: the overlay carries no HA signal, R-OVL-6, and the next run
+finishes). Older `peer-<other node>` tokens are revoked on both nodes once both confirmed. At the end `dmzctl doctor` runs on both nodes and the
+result is printed and recorded in `/var/lib/dmz/ha-peer/state.json`. SIGHUP is ignored and the output also goes to `/var/log/dmz/ha-peer-<time>.log`;
+the command journal is switched on on both nodes unless `--no-journal` (Q-HA-36).
+
+**R-CLI-86** (not built) **Again, resume, status and the way back.** Every step shall be decided from what the nodes have: keys and certificate are
+reused; a node keeps its token when the other node's token file holds a `peer` token it knows (by SHA-256); and when both documents already have the
+computed `admin` section nothing is applied. So a second run makes no apply, creates no token and writes no file, and only checks; a half-done run
+finishes from what it finds (an apply still waiting for its confirm is refused, R-CLI-84). `dmzctl ha peer status` is read only: each node's `admin`
+section and its overlay devices. `dmzctl ha peer setup --undo` removes `admin` from both documents the same way (standby first, each under its window,
+the same change-set guard and checks), deletes the live `wgadm-*` devices (a removed netdev leaves the device up), revokes the `peer-<other node>`
+tokens and removes `/etc/dmz/peer/api.token` on both nodes; the overlay keys stay (as the apply keeps them).

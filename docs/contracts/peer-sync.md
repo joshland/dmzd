@@ -4,7 +4,7 @@
 
 ## 1. Parties and direction
 
-The two nodes of an HA pair, through each other's API (`dmzd serve`), over the admin overlay. A node reaches its peer with the address, certificate pin and token file of its `admin.peer` section.
+The two nodes of an HA pair, through each other's API (`dmzd serve`), over the admin overlay. A node reaches its peer with the address, certificate pin and token file of its `admin.peer` section, at `https://[peer overlay address of the first path]:8443`, where the peer's daemon listens on its own overlay address (R-OVL-7). Both sections are written from the HA pairing by `dmzctl ha add` and `dmzctl ha peer setup` (R-OVL-5), never by hand.
 
 | Call (on the peer) | Scope | Purpose |
 |---|---|---|
@@ -20,8 +20,8 @@ The two nodes of an HA pair, through each other's API (`dmzd serve`), over the a
 
 ## 2. Transport and authority
 
-HTTPS from node to node with TLS 1.3. The peer's certificate is self-signed and **pinned** by the SHA-256 of its leaf certificate (`admin.peer.cert_sha256`); a different certificate is refused, there is no fall back. The caller authenticates with a bearer
-token (the file `admin.peer.token_file`) of at least the scope the call needs. The unix socket needs no token (it is root-only).
+HTTPS from node to node with TLS 1.3. The peer's certificate is self-signed and **pinned** by the SHA-256 of its leaf certificate (`admin.peer.api_cert_sha256`); a different certificate is refused, there is no fall back. The caller authenticates with a bearer
+token (the file `admin.peer.api_token_file`) of scope `peer` (R-SEC-40), made on the peer that checks it; `peer` can do what `apply` can, and it alone (with `admin`) may fetch key pairs. The file is per node (R-SEC-47). The unix socket needs no token (it is root-only).
 
 ## 3. Messages
 

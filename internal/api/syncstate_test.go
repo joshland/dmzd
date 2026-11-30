@@ -45,8 +45,8 @@ func TestSyncHold_QHA12_SwitchRoundTrip(t *testing.T) {
 func TestExplainSync_QHA12_Causes(t *testing.T) {
 	for _, tc := range []struct{ kind, err, cause, want string }{
 		{"push", "the peer is unreachable: dial tcp 10.254.0.2:8443: connect: connection refused", "unreachable", "Nothing was sent"},
-		{"push", "the peer's certificate (sha256 ab12) is not the pinned one", "pin", "admin.peer.cert_sha256"},
-		{"push", "the peer cannot take these sections: the peer answered 401: unknown token", "token", "token of apply scope"},
+		{"push", "the peer's certificate (sha256 ab12) is not the pinned one", "pin", "admin.peer.api_cert_sha256"},
+		{"push", "the peer cannot take these sections: the peer answered 401: unknown token", "token", "token of scope peer"},
 		{"push", "the peer cannot take these sections: the peer answered 409: sync is switched off on this node since 2026-11-09 by joshua (A/B)", "off", "the peer has sync switched off"},
 		{"push", "sync is switched off on this node since 2026-11-09; `dmzctl ha sync on` switches it back on", "off", "switched off on this node"},
 		{"push", "the peer's API did not answer after the apply; asked it to roll back: EOF", "rolled-back", "keeps its old configuration"},

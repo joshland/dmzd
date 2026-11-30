@@ -145,9 +145,9 @@ func ExplainSync(kind string, err error) (cause, msg string) {
 	case strings.Contains(e, "sync is switched off on this node"):
 		return "off", pre + e
 	case strings.Contains(e, "is not the pinned one"):
-		return "pin", pre + "the peer's certificate is not the one pinned in admin.peer (" + e + "). Nothing was sent. Check the peer, and admin.peer.cert_sha256, before anything else: this is also what a stranger in the middle looks like."
+		return "pin", pre + "the peer's certificate is not the one pinned in admin.peer (" + e + "). Nothing was sent. Check the peer, and admin.peer.api_cert_sha256, before anything else: this is also what a stranger in the middle looks like."
 	case strings.Contains(e, "answered 401") || strings.Contains(e, "answered 403") || strings.Contains(e, "bearer token") || strings.Contains(e, "unknown token"):
-		return "token", pre + "the peer refused this node's token (" + e + "). Nothing was changed. The token file in admin.peer needs a token of apply scope that the peer knows."
+		return "token", pre + "the peer refused this node's token (" + e + "). Nothing was changed. The token file in admin.peer (admin.peer.api_token_file) needs a token of scope peer that the peer made and knows."
 	case strings.Contains(e, "asked it to roll back") || strings.Contains(e, "will roll it back") || strings.Contains(e, "rolled back"):
 		return "rolled-back", pre + e + ". The peer was asked to roll back (or its rollback timer will), so it keeps its old configuration; look at its journal before pushing again."
 	case strings.Contains(e, "the peer is unreachable") || strings.Contains(e, "no peer is configured") || strings.Contains(e, "no such host") || strings.Contains(e, "connection refused") || strings.Contains(e, "i/o timeout"):
