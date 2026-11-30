@@ -104,6 +104,39 @@ func TestSysctlLater_QCFG4_UnchangedKeysAreNotRewritten(t *testing.T) {
 	}
 }
 
+// TestSysctlLater_RAPPLY62_SharedWanStandbyCheckAgreesWithApply is report-83: on a shared-WAN standby wan0 is absent by design (the peer holds the WAN), so
+// `apply --check` must not predict its per-interface keys (it said "would write ... wan0 ..." and changed=1 while the apply wrote nothing) and the apply
+// must not write them; another missing link (one the apply creates) is still predicted.
+func TestSysctlLater_RAPPLY62_SharedWanStandbyCheckAgreesWithApply(t *testing.T) {
+	content := sysSect + "-net.ipv4.conf.wan0.arp_ignore = 1\n-net.ipv6.conf.wan0.disable_ipv6 = 1\n-net.ipv6.conf.vlan20.accept_ra = 0\n"
+	for _, tc := range []struct {
+		name  string
+		check bool
+	}{{"check", true}, {"apply", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _, run := newEnv(t, sysPlan(content), Extras{SharedWan: "wan0"}, func(o *Options) { o.Check = tc.check })
+			run.On(`^ip link show dev wan0`, Result{Code: 1})
+			run.On(`^ip link show dev vlan20`, Result{Code: 1}, Result{}) // a new link: missing at the first look, made by the apply
+			r := apply(t, e)
+			all := strings.Join(r.Changes, "\n")
+			if strings.Contains(all, "wan0") {
+				t.Errorf("the absent shared WAN's keys are predicted or written: %v", r.Changes)
+			}
+			for _, w := range run.Ran("sysctl -e -w") {
+				if strings.Contains(w, "wan0") {
+					t.Errorf("wan0's keys written: %s", w)
+				}
+			}
+			if !strings.Contains(all, "net.ipv6.conf.vlan20.accept_ra=0") {
+				t.Errorf("the new link's key is not predicted or written: %v", r.Changes)
+			}
+			if !strings.Contains(strings.Join(r.Sysctl, "\n"), "the per-interface keys of wan0 (2) are not written: the link is absent on this node, the peer holds the shared WAN") {
+				t.Errorf("no note on wan0: %v", r.Sysctl)
+			}
+		})
+	}
+}
+
 // TestSysctlLater_QCFG4: per-interface keys of interfaces missing at the first run are written once after the links are up.
 func TestSysctlLater_QCFG4(t *testing.T) {
 	content := sysSect + "-net.ipv6.conf.ha0.accept_ra = 0\n-net.ipv6.conf.wan0.accept_ra = 0\n"

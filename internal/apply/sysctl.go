@@ -178,15 +178,26 @@ func (e *Engine) sysctlPrepare(ctx context.Context) {
 	// per-interface keys of interfaces that do not exist yet: applied once more after the links are up.
 	missing := map[string]bool{}
 	var later []string
+	byDesign := 0
 	for _, k := range sortedKeys(n.body) {
 		if _, ifn, ok := sysctl.Lookup(k); ok && ifn != "" {
 			if _, seen := missing[ifn]; !seen {
 				missing[ifn] = !e.run(ctx, "ip", "link", "show", "dev", ifn).OK()
 			}
-			if missing[ifn] {
+			switch {
+			case !missing[ifn]:
+			case ifn == e.in.Extras.SharedWan:
+				// R-APPLY-62 (report-83): the shared WAN link is absent by design on the standby. The apply never creates it, so neither the check nor
+				// the apply predicts or writes its keys; the guard's wan.sh creates it at a pivot, and udev's systemd-sysctl applies 90-dmz.conf to it then
+				byDesign++
+			default:
 				later = append(later, k+"="+n.body[k])
 			}
 		}
+	}
+	if byDesign > 0 {
+		e.report.Sysctl = append(e.report.Sysctl, fmt.Sprintf("the per-interface keys of %s (%d) are not written: the link is absent on this node, the peer holds the shared WAN; "+
+			"they are set when the guard creates %s at a pivot (R-APPLY-62)", e.in.Extras.SharedWan, byDesign, e.in.Extras.SharedWan))
 	}
 	if len(later) > 0 {
 		e.sysctlLater = later
