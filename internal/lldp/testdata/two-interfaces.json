@@ -1,0 +1,12 @@
+{"lldp":{"interface":[
+ {"wan0":{"via":"LLDP","rid":"1","age":"0 day, 00:05:03",
+  "chassis":{"sw-core":{"id":{"type":"mac","value":"00:11:22:33:44:55"},"descr":"Example switch OS 1.2","mgmt-ip":["192.0.2.2","2001:db8::2"],
+   "capability":[{"type":"Bridge","enabled":true},{"type":"Router","enabled":false}]}},
+  "port":{"id":{"type":"ifname","value":"Gi1/0/3"},"descr":"GigabitEthernet1/0/3","ttl":"120"},
+  "vlan":{"vlan-id":"10","pvid":true}}},
+ {"lan0":{"via":"LLDP","rid":"2","age":"1 day, 02:00:00",
+  "chassis":{"sw-access":{"id":{"type":"mac","value":"00:aa:bb:cc:dd:ee"},"descr":"Example access switch","mgmt-ip":"192.0.2.3",
+   "capability":{"type":"Bridge","enabled":true}}},
+  "port":{"id":{"type":"local","value":"17"},"descr":"port 17","ttl":"120"},
+  "vlan":[{"vlan-id":"20","pvid":true},{"vlan-id":"30","pvid":false,"name":"voice"}]}}
+]}}
