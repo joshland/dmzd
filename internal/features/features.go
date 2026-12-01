@@ -130,6 +130,7 @@ var Excluded = map[string]string{
 	"sysctl_warnings": "findings, not a feature",
 	"sysctl_alerts":   "findings, not a feature",
 	"sysctl_auto":     "derived keys",
+	"lldp":            "optional neighbour discovery default (R-LINK-14); off unless asked, so not a suggested feature",
 	"logging":         "optional log shipping and storage settings (R-LOG-13); not suggested as a feature until Vector shipping is wired",
 }
 

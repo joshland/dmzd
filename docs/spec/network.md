@@ -133,8 +133,12 @@ without a system name). Text from a frame is cleaned of control characters and b
 **R-LINK-13** (built; TestLLDP_RLINK13_Lines) `lldp.Lines` shall render one line per neighbour (interface, switch name or chassis id, port, VLANs, management addresses, age), the
 named links first and `no neighbour` for a link without one.
 
-**R-LINK-14** (planned; Q-LINK-2) LLDP shall be received only when configured: the key and its default are [Q-LINK-2](../decision/Q-LINK-2.md). The receiver is networkd: `LLDP=` in the `.network`
-file of a physical link, `EmitLLDP=` for sending, never on the WAN; no package is installed and dmzd runs no agent (Q-LINK-1 option C).
+**R-LINK-14** (built; TestNetwork_RLINK14_Render, TestNetwork_RLINK14_NoLLDPOnVlanOrSharedWan, TestLLDP_RLINK14_Validate, TestSchemaV2_RLINK14_LLDP; Q-LINK-2) LLDP shall be received only when configured. The schema 2 key
+`lldp: {enabled, advertise}` at the top level is the default (absent: off, and no line is rendered, so no existing golden changes); `wan`, each `lan` zone and `ha.interface` take the same
+mapping and it overrides the default per key. The receiver is networkd: `LLDP=yes` in `[Network]` of the `.network` file of the WAN, a LAN zone or the HA link where `enabled` is true,
+`EmitLLDP=nearest-bridge` only where `advertise` is true. `advertise: true` on the WAN is refused by the validator (and never rendered); a link that sits on a declared device (`link:`, a VLAN)
+gets no line, and the shared-WAN underlay keeps `LLDP=no`/`EmitLLDP=no` (R-SW). `routers-only` is not offered (it hides switches). No package is installed and dmzd runs no agent (Q-LINK-1
+option C). The key is in `internal/config/schema_v2.json` (the schema 2 fragment, generated from `internal/sysctl`); `reference/gateway.schema.json` is schema 1 and does not change.
 
 **R-LINK-15** (built; TestStatusLLDP_RLINK15_Lines, TestRootRule_RCLI89_EveryCommandDeclares) `dmzctl status lldp` shall run `networkctl lldp --json=short` and nothing else,
 print the neighbours (R-LINK-13) with the links named in `gateway.yml` first, print `LLDP is not enabled on any link (networkd LLDP= is off)` when there are none, and fail with

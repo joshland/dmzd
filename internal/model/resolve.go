@@ -230,6 +230,7 @@ func resolve(cfg dict) *Model {
 	m.NflogRate = optI64(rate)
 	m.Performance = resolvePerformance(sub(cfg, "performance"))
 	m.Logging = resolveLogging(sub(cfg, "logging"))
+	m.LLDP = resolveLLDP(cfg)
 	for _, x := range items(cfg, "links") {
 		m.Links = append(m.Links, resolveNetlink(x.(dict)))
 	}
@@ -277,6 +278,7 @@ func physLink(d dict, def string) Link {
 	}
 	l.MatchName = optStr(get(m, "name"))
 	l.Via = optStr(get(d, "link"))
+	l.LLDP = resolveLLDP(d)
 	return l
 }
 
@@ -924,6 +926,24 @@ func strOrEmpty(v any) string {
 		return ""
 	}
 	return str(v)
+}
+
+// resolveLLDP reads the `lldp` mapping of a document or of a link (R-LINK-14); nil when absent. The document is already validated.
+func resolveLLDP(d dict) *LLDP {
+	x, ok := get(d, "lldp").(dict)
+	if !ok {
+		return nil
+	}
+	out := &LLDP{}
+	if has(x, "enabled") {
+		b := truthy(get(x, "enabled"))
+		out.Enabled = &b
+	}
+	if has(x, "advertise") {
+		b := truthy(get(x, "advertise"))
+		out.Advertise = &b
+	}
+	return out
 }
 
 // resolveLogging builds the typed logging section (R-LOG-13); nil when it is absent or empty. The document is already validated.

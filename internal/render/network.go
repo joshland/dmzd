@@ -299,7 +299,7 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 		}
 		net = append(net, dhcp)
 	}
-	net = append(net, ll, ra)
+	net = append(append(net, ll, ra), networkLLDP(m, w.Link, true)...)
 	kids, extra := carried(w.Via)
 	text := fmt.Sprintf("# dmzd (wan).\n[Match]\nName=%s\n\n", w.Name) + strings.Join(append(net, kids...), "\n") + "\n" + extra
 	if w.DHCP {
@@ -313,6 +313,24 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 	}
 	text += "\n[Link]\nRequiredForOnline=routable\n"
 	add("10-dmz-wan.network", text, "")
+}
+
+// networkLLDP are the [Network] lines of LLDP for a physical NIC (R-LINK-14, Q-LINK-2): `LLDP=yes` where reception is enabled, `EmitLLDP=nearest-bridge`
+// only where advertising is. Nothing is written by default, and nothing for a link that sits on a VLAN or other declared device (`via`): LLDP is a
+// physical-port protocol. The WAN never advertises (the model drops it; the validator refuses the key there).
+func networkLLDP(m *model.Model, l model.Link, wan bool) []string {
+	if networkSet(l.Via) {
+		return nil
+	}
+	recv, send := m.LLDPFor(l, wan)
+	var out []string
+	if recv {
+		out = append(out, "LLDP=yes")
+	}
+	if send {
+		out = append(out, "EmitLLDP=nearest-bridge")
+	}
+	return out
 }
 
 func networkIface(i *model.Iface) string {
@@ -361,7 +379,7 @@ func networkLans(m *model.Model, add func(string, string, string), carried func(
 		if v6 != nil || pd != nil || m.HeartbeatLL(l.Name) {
 			ll = "LinkLocalAddressing=ipv6"
 		}
-		net = append(net, "ConfigureWithoutCarrier=yes", ll, "IPv6AcceptRA=no")
+		net = append(append(net, "ConfigureWithoutCarrier=yes", ll, "IPv6AcceptRA=no"), networkLLDP(m, l.Link, false)...)
 		sendRA := v6 != nil && v6.Ra && m.Ha == nil // with HA, radvd runs on the master only
 		if sendRA {
 			net = append(net, "IPv6SendRA=yes")
@@ -415,9 +433,13 @@ func networkHaLink(m *model.Model, add func(string, string, string), carried fun
 	if m.Ha.Shared != nil { // R-SW-45 (Q-NET-6): the shared WAN is unmanaged and its underlay does not count, so the HA link is the one that does
 		online = "degraded"
 	}
+	lldp := ""
+	for _, x := range networkLLDP(m, h, false) {
+		lldp += x + "\n"
+	}
 	add("10-dmz-ha.network",
 		fmt.Sprintf("# dmzd (ha).\n[Match]\nName=%s\n\n[Network]\nAddress=%s\n", h.Name, networkIface(h.Addr))+
-			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\nIPv6AcceptRA=no\n"+k+extra+"\n[Link]\nRequiredForOnline="+online+"\n", "")
+			"ConfigureWithoutCarrier=yes\nLinkLocalAddressing="+haLL+"\nIPv6AcceptRA=no\n"+lldp+k+extra+"\n[Link]\nRequiredForOnline="+online+"\n", "")
 }
 
 // waitOnlineDropin caps systemd-networkd-wait-online for a shared-WAN pair (R-SW-45, Q-NET-6 option D): a dead HA link at boot must not hold Kea,

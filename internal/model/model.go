@@ -31,8 +31,36 @@ type Link struct {
 	Mac       string  `json:"mac"`
 	Addr      *Iface  `json:"addr"` // nil only for a DHCP WAN
 	Secondary []Iface `json:"secondary"`
-	MatchName *string `json:"match_name"` // kernel name, when matched by name instead of MAC
-	Via       *string `json:"via"`        // the declared `links:` entry this interface sits on (then Mac and MatchName are empty)
+	MatchName *string `json:"match_name"`     // kernel name, when matched by name instead of MAC
+	Via       *string `json:"via"`            // the declared `links:` entry this interface sits on (then Mac and MatchName are empty)
+	LLDP      *LLDP   `json:"lldp,omitempty"` // R-LINK-14: this link's own `lldp:` (overrides the top-level default); nil when absent
+}
+
+// LLDP is an `lldp: {enabled, advertise}` mapping (R-LINK-14, Q-LINK-2); a nil field is "not set here".
+type LLDP struct {
+	Enabled   *bool `json:"enabled,omitempty"`
+	Advertise *bool `json:"advertise,omitempty"`
+}
+
+// LLDPFor says whether networkd receives (LLDP=yes) and sends (EmitLLDP) LLDP on a link (R-LINK-14): the link's own setting, else the top-level
+// one, else off. The WAN never sends.
+func (m *Model) LLDPFor(l Link, wan bool) (receive, send bool) {
+	pick := func(f func(*LLDP) *bool) bool {
+		if l.LLDP != nil {
+			if v := f(l.LLDP); v != nil {
+				return *v
+			}
+		}
+		if m.LLDP != nil {
+			if v := f(m.LLDP); v != nil {
+				return *v
+			}
+		}
+		return false
+	}
+	receive = pick(func(x *LLDP) *bool { return x.Enabled })
+	send = pick(func(x *LLDP) *bool { return x.Advertise }) && !wan
+	return receive, send
 }
 
 // Member is one member of a bond or bridge.
@@ -661,6 +689,7 @@ type Model struct {
 	NflogRate     *int64       `json:"nflog_rate"` // pkts/s cap on the nflog copy of drops; 0 = unlimited; nil renders no limit
 	Performance   Performance  `json:"performance"`
 	Logging       *Logging     `json:"logging,omitempty"` // R-LOG-13; nil when the section is absent
+	LLDP          *LLDP        `json:"lldp,omitempty"`    // R-LINK-14: the top-level default; nil when absent
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
 	PD            *PD          `json:"pd,omitempty"`       // schema v2: LAN IPv6 by prefix delegation
