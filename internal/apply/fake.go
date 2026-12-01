@@ -6,6 +6,7 @@ import (
 	"context"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // FakeRunner records every command and answers from rules. It is the Runner of the engine's tests (and of dry runs in other packages).
@@ -14,6 +15,7 @@ type FakeRunner struct {
 	Rules []FakeRule
 	// Default is the answer when no rule matches (exit 0, no output).
 	Default Result
+	mu      sync.Mutex // Run may be called from several goroutines (the daemon's background probes beside an alert rule)
 }
 
 // FakeRule answers commands whose text matches Match (a regular expression). Answers are used in order, the last one repeating. A rule
@@ -37,6 +39,7 @@ func (f *FakeRunner) OnFunc(pattern string, fn func() Result) {
 
 func (f *FakeRunner) Run(_ context.Context, c Cmd) Result {
 	s := c.String()
+	f.mu.Lock()
 	f.Log = append(f.Log, s)
 	for i := len(f.Rules) - 1; i >= 0; i-- { // the rule added last wins
 		r := &f.Rules[i]
@@ -44,15 +47,20 @@ func (f *FakeRunner) Run(_ context.Context, c Cmd) Result {
 			continue
 		}
 		if r.Fn != nil {
-			return r.Fn()
+			fn := r.Fn
+			f.mu.Unlock()
+			return fn()
 		}
 		k := r.used
 		if k >= len(r.Answers) {
 			k = len(r.Answers) - 1
 		}
 		r.used++
-		return r.Answers[k]
+		a := r.Answers[k]
+		f.mu.Unlock()
+		return a
 	}
+	f.mu.Unlock()
 	return f.Default
 }
 
