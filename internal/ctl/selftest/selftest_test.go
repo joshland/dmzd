@@ -76,7 +76,7 @@ type box struct {
 }
 
 const nftJSON = `{"nftables":[{"metainfo":{}},{"table":{"name":"dmz"}},
- {"chain":{"name":"input"}},{"chain":{"name":"forward"}},{"chain":{"name":"output"}},{"chain":{"name":"drop_log"}},{"chain":{"name":"postrouting"}},{"chain":{"name":"antispoof"}},{"chain":{"name":"prerouting"}},
+ {"chain":{"name":"input"}},{"chain":{"name":"forward"}},{"chain":{"name":"output"}},{"chain":{"name":"drop_log"}},{"chain":{"name":"postrouting"}},{"chain":{"name":"antispoof"}},{"chain":{"name":"prerouting"}},{"chain":{"name":"nat_guard"}},
  {"rule":{"chain":"input","expr":[{"accept":null}]}},{"rule":{"chain":"postrouting","expr":[{"masquerade":null}]}}]}`
 
 // newBox is a healthy node: the rendered nftables file on disk, every tool answering as it should.
@@ -191,7 +191,7 @@ func TestChecks_RCLI45_RCLI46_Outcomes(t *testing.T) {
 			x.run.On(`^nft -j`, apply.Result{Stdout: `{"nftables":[{"chain":{"name":"input"}},{"rule":{"chain":"input","expr":[]}}]}`})
 		}, Fail, "forward"},
 		{"no rules", "rules.loaded", func(x *box) {
-			x.run.On(`^nft -j`, apply.Result{Stdout: `{"nftables":[{"chain":{"name":"input"}},{"chain":{"name":"forward"}},{"chain":{"name":"output"}},{"chain":{"name":"drop_log"}},{"chain":{"name":"postrouting"}},{"chain":{"name":"antispoof"}},{"chain":{"name":"prerouting"}}]}`})
+			x.run.On(`^nft -j`, apply.Result{Stdout: `{"nftables":[{"chain":{"name":"input"}},{"chain":{"name":"forward"}},{"chain":{"name":"output"}},{"chain":{"name":"drop_log"}},{"chain":{"name":"postrouting"}},{"chain":{"name":"antispoof"}},{"chain":{"name":"prerouting"}},{"chain":{"name":"nat_guard"}}]}`})
 		}, Fail, "no rules"},
 		{"no nat rule", "nat.loaded", func(x *box) {
 			x.run.On(`^nft -j`, apply.Result{Stdout: `{"nftables":[{"rule":{"chain":"input","expr":[{"accept":null}]}}]}`})
@@ -383,6 +383,7 @@ func TestReadOnlyAndLocalOnly_RCLI44(t *testing.T) {
 		case w[0] == "ip" && w[1] == "-j" && (w[2] == "route" || w[2] == "addr" || w[2] == "neigh") && !contains(w, "add") && !contains(w, "del"):
 		case w[0] == "ping" && w[len(w)-1] == "203.0.113.1": // the configured gateway: the box's own next hop
 		case w[0] == "ss" || w[0] == "chronyc":
+		case l == "conntrack -L -o extended": // R-NAT-10: read only
 		default:
 			t.Errorf("unexpected command: %s", l)
 		}

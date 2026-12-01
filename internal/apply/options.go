@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
@@ -67,6 +68,8 @@ type Extras struct {
 	HAInterfaces []string
 	// SharedWan is the shared WAN device of a shared-WAN pair (wan.name), "" otherwise: the dhcpcd-wan handler acts only where it exists (R-SW-46).
 	SharedWan string
+	// NatHeal is what the ruleset load hands to the self-heal (R-NAT-9): the WAN and the networks the lan -> wan NAT rule translates; zero without one.
+	NatHeal natleak.Scope
 }
 
 // Input is what the engine applies.
@@ -169,6 +172,7 @@ func ExtrasFromModel(m *model.Model) Extras {
 	} else if m.Routing != nil {
 		x.BirdConfigFile = "/etc/bird/dmz-bird.conf" // R-RTG-11: dmzd owns BIRD's main configuration while routing: is used without a bird: block
 	}
+	x.NatHeal, _ = natleak.ScopeOf(m)
 	return x
 }
 

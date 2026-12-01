@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package conn
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
+	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
+	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
+)
+
+// NatExec is natleak.Exec over the command's runner: stdout, or an error that carries the tool's stderr (conntrack's "0 flow entries" included).
+func NatExec(c *cli.Ctx, timeout time.Duration) natleak.Exec {
+	return func(_ context.Context, argv ...string) (string, error) {
+		r := c.ExecRaw(timeout, apply.Cmd{Argv: argv})
+		if r.Err != nil {
+			return r.Stdout, r.Err
+		}
+		return r.Stdout, nil
+	}
+}
+
+// cmdNatHeal is `dmzctl conn nat-heal [--check] [--why TEXT]` (R-NAT-9): the conntrack entries that send a LAN source out of the WAN without NAT are
+// deleted (with --check only listed). The HA notify script, the shared WAN's dhcpcd hook and the apply run it; it prints one summary line and logs it
+// (tag dmz-nat) when it found something.
+func cmdNatHeal(c *cli.Ctx, a *cli.Args) int {
+	m, err := ctlnet.LoadModel(c, a)
+	if err != nil {
+		return c.Fail(err)
+	}
+	s, ok := natleak.ScopeOf(m)
+	if !ok {
+		c.Println("nat-heal: no zone reaches the WAN, so nothing is translated: nothing to do")
+		return 0
+	}
+	run := NatExec(c, 20*time.Second)
+	why := a.Str("why")
+	if why == "" {
+		why = "dmzctl"
+	}
+	if a.Bool("check") {
+		r, err := natleak.Find(c.Ctx, run, s)
+		if err != nil {
+			return c.Fail(cli.Errorf("%v (need root?)", err))
+		}
+		r.Why = why
+		for _, f := range r.Found {
+			c.Println(f.String())
+		}
+		if len(r.Found) == 0 {
+			c.Println(r.Summary())
+		}
+		return 0
+	}
+	r, err := natleak.Heal(c.Ctx, run, s, why)
+	if err != nil {
+		return c.Fail(cli.Errorf("%v (need root?)", err))
+	}
+	c.Println(r.Summary())
+	if len(r.Failed) > 0 {
+		return c.Fail(errors.New("some entries could not be deleted"))
+	}
+	return 0
+}

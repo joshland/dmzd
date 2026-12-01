@@ -373,9 +373,10 @@ func helperMain(mode string, a []string) int {
 			return fail(err)
 		}
 		defer c.Close()
-		if f, err := c.File(); err == nil { // SO_BROADCAST, so a DISCOVER to 255.255.255.255 or the subnet broadcast can be sent
-			_ = syscall.SetsockoptInt(int(f.Fd()), syscall.SOL_SOCKET, syscall.SO_BROADCAST, 1)
-			f.Close()
+		// SO_BROADCAST, so a DISCOVER to 255.255.255.255 or the subnet broadcast can be sent. Through the raw conn, not c.File(): File puts the socket in
+		// blocking mode and the read deadline below would never fire (R-NAT-8: a datagram that is dropped gets no answer).
+		if rc, err := c.SyscallConn(); err == nil {
+			_ = rc.Control(func(fd uintptr) { _ = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_BROADCAST, 1) })
 		}
 		dst, err := net.ResolveUDPAddr("udp4", a[2])
 		if err != nil {

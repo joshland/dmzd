@@ -270,6 +270,10 @@ func kaNotifyScript(m *model.Model) string {
 		}
 		wan += fmt.Sprintf("[ -x %s ] && %s \"$STATE\"     # the WAN pivot first: it is what the outage is measured on\n", kaWanSh, kaWanSh)
 	}
+	heal := ""
+	if len(m.LanNatNets()) > 0 { // R-NAT-9: the commit carries the peer's entries as they were, an entry without NAT included (report-84): it goes now
+		heal = `    /usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" >/dev/null 2>&1 || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9)"` + "\n"
+	}
 	if m.Wan.Shaping != nil { // R-HA-40: only the active node shapes the WAN; the standby's qdiscs and IFB device go
 		wan += fmt.Sprintf("if [ -x %s ]; then %s role \"$STATE\" || logger -t dmz-ha \"WAN shaping: role change failed\"; fi\n", paths.ShapingScript, paths.ShapingScript)
 	}
@@ -292,7 +296,7 @@ logger -t dmz-ha "VRRP state: $STATE"
 ` + wan + `case "$STATE" in
 MASTER)
     $CT -c || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
-    $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
+` + heal + `    $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
     $CT -R || logger -t dmz-ha "conntrackd -R (resync internal cache) failed"
     $CT -B || logger -t dmz-ha "conntrackd -B (bulk update to peer) failed"
     ;;

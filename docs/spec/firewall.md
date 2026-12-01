@@ -93,6 +93,7 @@ converged, the hold component shall be installed, and when `nft list table inet 
 | 12 | chains `pol_*` (all), then `inb_*` (all), each in VPN unit order (R-FW-30) | VPN tunnels exist |
 | 13 | chain `prerouting` | at least one port forward |
 | 14 | chain `postrouting` | at least one rule (R-NAT-3) |
+| 15 | chain `nat_guard` (its named counter `nat_leak` is declared after the R-DHCP-15 objects) | the `lan -> wan` NAT rule of R-NAT-3 is rendered (R-NAT-8) |
 
 Indentation is 4 spaces for objects and 8 for their lines; every chain is `    chain <name> {`, an optional header line, the rules, `    }`.
 
@@ -120,7 +121,7 @@ comment fails the whole ruleset.
 (default true): when false, the word `counter` followed by whitespace, not preceded by a word character or `-`, shall be removed from every rule of `antispoof`, `input`,
 `forward`, every `pol_*` and `inb_*`, `prerouting` and `postrouting`, outside the comment text. `drop_log` (its `counter drop` always counts) and `output` (named counters)
 are never stripped, and neither are the two DHCP-to-VIP rules of the input chain (R-DHCP-15, item 1a of R-FW-17: `counter name ...`, a named counter;
-TestStripCounter_RFW14_NamedCounterStays). With the default every rule listed in this file with `counter` carries an anonymous counter; rules without `counter` are as written.
+TestStripCounter_RFW14_NamedCounterStays) nor the rule of `nat_guard` (R-NAT-8, TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated on gateway-vpn-policy). With the default every rule listed in this file with `counter` carries an anonymous counter; rules without `counter` are as written.
 
 Chain headers (base chains): `antispoof` `type filter hook prerouting priority raw; policy accept;`; `input` and `forward` `type filter hook <hook> priority filter;
 policy drop;`; `output` `type filter hook output priority filter; policy accept;`; `prerouting` `type nat hook prerouting priority dstnat;`; `postrouting`
@@ -355,6 +356,49 @@ free in conntrack for that address and protocol, so two clients that use the sam
 validation (R-VAL) and the rendered rule (the nft form that keeps ports and never randomises them) are still to be specified and decided; this requirement is the placeholder the decision names.
 
 **R-NAT-7** (built; TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed, TestRemoteNetworks_RNAT7_ForwardsAndSNATsMayNameHostsBehindTheRouter; Q-FW-13, owner 2026-11-17: "All of the private networks require nat") **The clients behind a router on a zone are the zone's clients.** A zone's **client networks** are its own networks, the destinations of the static routes of the zone and its relay subnets (R-RT-1, R-DHCP-11) and its `lan.remote_networks` (R-CFG-53: networks behind a router that the firewall does not hold a route for, because BGP or OSPF learns them; declared, never learned). The client networks of every zone shall be the `lan_nets` set, so that the `lan -> wan` rule of R-NAT-3 translates them like the zone's own networks (masquerade, or `snat` to the WAN VIP under HA); a remote network shall be a legal source on its zone (R-RT-1: the anti-spoof rule of a zone that has no BGP neighbor lists it); the resolver (R-DNS-7) and the time service (R-TIME-5) serve the client networks of a zone; a `port_forwards[].to` and a `firewall.snat[].from` may name an address or subnet inside a client network behind a router (the forward leaves on the zone that carries it, R-RT-3). A prefix that a router announces and that is not a client network is not translated: the list is the firewall's policy. This is the first part of the NAT policy of Q-FW-13; the policy per zone pair (masquerade, snat, none) and a default VIP per zone are not built.
+
+**R-NAT-8** (built, gap; TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated, TestNatGuard_RNAT8_NotInTheHold, TestNetns_RNAT8_RNAT9_AnEntryWithoutNATNeverLeavesAndIsHealed, TestNATLeak_RNAT8_RaisesWhenTheCounterRises; every golden `etc__dmz__nftables.nft`; [report-84](../../bug_reports/report-84.md))
+**A LAN source never leaves the WAN untranslated.** Netfilter decides NAT once, on a flow's first packet: a conntrack entry that has no source NAT binding (created
+while no rule translated it, or committed into the kernel by conntrackd as the peer had it, R-HA-9) sends every later packet of the flow out with its private
+source, and a flow that refreshes its entry (a WireGuard keepalive) never gets another chance. Wherever the `lan -> wan` rule of R-NAT-3 is rendered (at least one
+zone with effective `to_wan` allow; on a single box, a VIP pair and a shared-WAN pair alike), the main ruleset shall declare the named counter `nat_leak`
+(`    counter nat_leak {` / `    }`, after the R-DHCP-15 objects) and, after the `postrouting` chain, the chain
+`nat_guard` with the header `type filter hook postrouting priority srcnat + 10; policy accept;` and one rule:
+`oifname "<wan>" ip saddr @lan_nets counter name nat_leak drop`, comment `R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves`. The NAT core rewrites
+the source at priority srcnat (100), so this chain sees the translated packet; one that still has a source in `lan_nets` (exactly the networks the NAT rule
+translates, R-NAT-7) was not translated, and is dropped and counted. The VPN egress networks (R-NAT-4) and the `firewall.snat` pins are not in `lan_nets` and are
+not guarded. A box with no zone allowed to the WAN renders neither the counter nor the chain. `rule_counters: false` keeps the rule as written (a named counter,
+R-FW-14). The **hold** (R-FW-5) carries none of it: its forward chain drops every forwarded packet, so no forwarded flow is ever confirmed in conntrack while the
+hold is in force, it has no NAT to leak past, and R-FW-5 allows exactly two chains and no counter. The daemon exports the counter as
+`dmz_nft_counter_packets_total{name="nat_leak"}` like every named counter, and the alert engine raises **AL-NAT-1** (a defect, critical, at once, until
+acknowledged, like AL-HA-6) when it rose between two looks, naming the count, the self-heal of R-NAT-9 and the manual fix (`dmzctl conn nat-heal`;
+`conntrack -D -s <host> -q <host>`). Gap: with `performance.flowtable` an offloaded flow skips the postrouting hook, so the guard cannot see it (the flowtable is
+rejected with HA; R-NAT-9 still heals); bed V22 passed (2026-11-30), no rig run yet.
+
+**R-NAT-9** (built, gap; TestSelect_RNAT9_OnlyUnNATedEntriesThatLeaveTheWAN, TestSelect_RNAT9_StandbyWithoutAWANDeletesNothing, TestHeal_RNAT9_DeletesByTupleOnlyWithoutSNAT, TestHeal_RNAT9_Bounded, TestHeal_RNAT9_UnreadableTable, TestWatch_RNAT9_HealsAtStartAndWhenTheCounterRises, TestRouteDev_RNAT9, TestNatHeal_RNAT9_TheDaemonHealsWhenTheCounterRises, TestNotify_RNAT9_MasterHealsRightAfterTheCommit, TestHook_RNAT9_HealsOnceTheSharedWANHasItsLease, TestNetns_RNAT8_RNAT9_AnEntryWithoutNATNeverLeavesAndIsHealed; goldens `usr__lib__dmz__ha__notify.sh` of the six HA examples, `usr__lib__dmz__ha__dhcpcd-hook.sh` of the three shared-WAN examples; [report-84](../../bug_reports/report-84.md))
+**An entry without NAT is replaced, not kept.** The self-heal (`internal/natleak`) shall read `conntrack -L -o extended` and select every IPv4 entry whose original
+source is in the networks the `lan -> wan` rule translates (`lan_nets`), whose original destination is not, whose reply destination equals its original source
+(no source NAT) and whose reply source equals its original destination (no destination NAT), and whose original destination the kernel routes out of the WAN
+device (`ip -j route get <dst>`, one lookup per distinct destination, at most 256): a flow to a VPN peer, to a network behind a LAN router, to the box itself, or
+any flow of a shared-WAN standby (no WAN device; it sends through the active node, R-SW-35) is never selected. It shall delete each selected entry with
+`conntrack -D [-p <proto>] -s <src> -d <dst> -q <src> [--sport <p> --dport <p>]` (ports for tcp, udp, sctp, dccp, udplite; addresses only otherwise): the
+`-q` (reply destination) makes the kernel delete only an entry still without source NAT, so a NATed entry, or one replaced by a NATed entry in the meantime, is
+never touched; "0 flow entries" is not a failure. At most 256 deletes per run, the rest at the next. When it found something it writes one journal line (tag
+`dmz-nat`): why it ran, how many, how many deleted, the first five flows, the failed deletes. The flow's next packet creates a fresh entry that the NAT rule
+translates. It runs: (1) in the MASTER step of `notify.sh` right after `conntrackd -c` (R-HA-9; every HA pair); (2) in the shared WAN's `dhcpcd-hook.sh` on
+every lease event of the WAN (`BOUND`, `REBOOT`, `RENEW`, `REBIND`: the WAN has its address, a new one included), in the background; (3) after every
+`reload nftables` handler of an apply (best effort; the apply prints the summary when it found something); (4) in the daemon, at its first look after a start
+and whenever the `nat_leak` counter of R-NAT-8 rose, at most once per 10 s. Each of the first two runs `dmzctl conn nat-heal --why <event>` (R-CLI-21 table;
+`--check` lists without deleting); none of them on a node without a `lan -> wan` NAT rule. conntrackd keeps replicating such entries: its `Filter` matches
+addresses, protocols and states, never "has no NAT", so the heal on the node that commits is the remedy. Gap: no rig run yet (the local bed, tests/vm V22, passed 2026-11-30: an entry
+replicated to the standby and committed at a failover and a takeback was deleted by the MASTER step); how the field entry was first created is open (report-84).
+
+**R-NAT-10** (built; TestNatLoaded_RNAT10_LooksAtTheLiveTable, TestDiagnose_RNAT10_EntriesWithoutNATAreADefect; [report-84](../../bug_reports/report-84.md))
+**The checks look at the live table, not only at the rule.** `dmzctl test`'s `nat.loaded` (R-CLI-45) shall, once the NAT rule is loaded, run R-NAT-9's
+selection read only: an entry found fails the check, naming the count, the first five flows and the fix (`dmzctl conn nat-heal`); a `nat_leak` counter above zero
+is reported in the text; without conntrack the table is not checked and the rule alone passes; an unreadable table fails. `dmzctl doctor` shall report check
+`nat.leak`: an entry found is a defect (AL-NAT-1) with the flows and the fix; packets dropped since the ruleset was loaded with no entry left is a warning
+(AL-NAT-1, see `journalctl -t dmz-nat`); otherwise OK; a missing conntrack or an unreadable table is a warning. Nothing on a node without a `lan -> wan` NAT rule.
 
 ## 9. Flowtable
 

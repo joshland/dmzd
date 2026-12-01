@@ -501,7 +501,8 @@ equals the preset route of `wan.sh` so dhcpcd's route replaces it. `noarp`: no a
 read the old `LEASE_IP` from the env file; write the env file atomically (`<file>.$$` then `mv -f`) with the six keys of [ha-guard](../contracts/ha-guard.md) 3.5 (values: `new_ip_address`,
 `new_subnet_cidr` default 24, the first word of `new_routers`, `new_dhcp_lease_time` default 3600, `new_dhcp_server_identifier`, `date +%s`); if `ha.ack` does not
 exist write `date +%s.%N` to it (the first DHCP answer since the last pivot); if an old address existed and differs from the new one: log (`dmz-ha`) `WAN address
-changed <old> -> <new>: flushing conntrack entries of the old one` and run `/usr/bin/conntrack -D -q <old>` (errors ignored). Exit 0.
+changed <old> -> <new>: flushing conntrack entries of the old one` and run `/usr/bin/conntrack -D -q <old>` (errors ignored); then, when the `lan -> wan` NAT rule exists, start
+`/usr/bin/dmzctl conn nat-heal --why "dhcpcd $reason on $interface"` in the background ([firewall.md](firewall.md) R-NAT-9). Exit 0.
 
 `wan-check.sh` (keepalived's `dmz_wan_check`): exit 0 if `<wan.name>` does not exist (a standby is never demoted for lacking a WAN it may not have); else the gateway is the
 default route's `via` on `<wan>` or `LEASE_ROUTER` from the env file; no gateway: exit 0; else `ping -c 1 -W 1 -I <wan> <gw>` (its exit status).

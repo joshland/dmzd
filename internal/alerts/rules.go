@@ -50,6 +50,24 @@ func ConntrackFull(cur, _ *metrics.Snapshot) []Cond {
 	return nil
 }
 
+// NATLeak is AL-NAT-1 (R-NAT-8, report-84): the nat_leak counter rose, so packets with a LAN source were still un-NATed after the NAT chain on their way
+// out of the WAN and the guard dropped them: a conntrack entry without NAT exists. A defect, critical, raised at once; it stays until acknowledged, as
+// AL-HA-6 does, because the daemon deletes the entry within seconds (R-NAT-9) and the event must still be seen.
+func NATLeak(cur, prev *metrics.Snapshot) []Cond {
+	if prev == nil {
+		return nil
+	}
+	a, ok1 := cur.Get("dmz_nft_counter_packets_total", "name", "nat_leak")
+	b, ok2 := prev.Get("dmz_nft_counter_packets_total", "name", "nat_leak")
+	if ok1 && ok2 && a > b {
+		return []Cond{{ID: "AL-NAT-1", Subject: "nat_leak", Class: Defect, Severity: "critical", Req: "R-NAT-8",
+			Reason: fmt.Sprintf("%.0f packets with a LAN source were about to leave the WAN without NAT and were dropped: a conntrack entry without NAT "+
+				"(report-84). dmzd deletes such entries itself (R-NAT-9; journalctl -t dmz-nat names the flows); if the count keeps rising run "+
+				"dmzctl conn nat-heal, or delete by hand with conntrack -D -s <host> -q <host>, and report it", a-b)}}
+	}
+	return nil
+}
+
 // HALeak: the ha_leak counter rose, HA signalling tried to leave on the shared WAN (AL-HA-6, a defect).
 func HALeak(cur, prev *metrics.Snapshot) []Cond {
 	if prev == nil {
@@ -194,7 +212,7 @@ func OSPFNeighbors(cur, _ *metrics.Snapshot) []Cond {
 
 // Standard is the rule set for a box whose WAN interface is wan.
 func Standard(wan string) []Rule {
-	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue, HAGuard, ClockUnsynchronised, OSPFNeighbors}
+	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, NATLeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue, HAGuard, ClockUnsynchronised, OSPFNeighbors}
 }
 
 func label(s metrics.Sample, k string) string {

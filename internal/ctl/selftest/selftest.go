@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
@@ -304,6 +306,7 @@ type nftState struct {
 	chains map[string]bool
 	rules  int
 	nat    bool
+	leak   float64 // the R-NAT-8 counter nat_leak; -1 when the table has none
 }
 
 func (s *shared) loaded(e *Env) *nftState {
@@ -311,7 +314,7 @@ func (s *shared) loaded(e *Env) *nftState {
 		return s.nft
 	}
 	s.nftDone = true
-	st := &nftState{chains: map[string]bool{}}
+	st := &nftState{chains: map[string]bool{}, leak: -1}
 	s.nft = st
 	r := e.Run("nft", "-j", "list", "table", "inet", "dmz")
 	if r.Err != nil {
@@ -326,6 +329,15 @@ func (s *shared) loaded(e *Env) *nftState {
 		return st
 	}
 	for _, o := range doc.Nftables {
+		if raw, ok := o["counter"]; ok {
+			var c struct {
+				Name    string  `json:"name"`
+				Packets float64 `json:"packets"`
+			}
+			if json.Unmarshal(raw, &c) == nil && c.Name == natleak.Counter {
+				st.leak = c.Packets
+			}
+		}
 		if raw, ok := o["chain"]; ok {
 			var ch struct {
 				Name string `json:"name"`
@@ -405,7 +417,38 @@ func checkNatLoaded(e *Env, m *model.Model, s *shared) Result {
 	if !st.nat {
 		return fail("the config renders a NAT rule (masquerade or snat) but the loaded ruleset has none")
 	}
-	return pass("a masquerade or snat rule is loaded")
+	return natLeaks(e, m, st)
+}
+
+// natLeaks is the R-NAT-10 part of nat.loaded: a rule that exists does not translate a flow whose conntrack entry has no NAT (report-84). The live table
+// must hold no entry that leaves the WAN from a LAN source without NAT (R-NAT-9's selection, read only), and the nat_leak counter says how many packets the
+// guard dropped since the ruleset was loaded (R-NAT-8). Without conntrack only the counter is read.
+func natLeaks(e *Env, m *model.Model, st *nftState) Result {
+	scope, ok := natleak.ScopeOf(m)
+	if !ok {
+		return pass("a masquerade or snat rule is loaded")
+	}
+	run := func(_ context.Context, argv ...string) (string, error) {
+		r := e.Run(argv...)
+		return r.Stdout, r.Err
+	}
+	drops := ""
+	if st.leak > 0 {
+		drops = fmt.Sprintf("; the guard dropped %.0f packets with a LAN source after NAT since the ruleset was loaded (AL-NAT-1)", st.leak)
+	}
+	r, err := natleak.Find(context.Background(), run, scope)
+	if err != nil {
+		var ee *cli.ExitError
+		if !errors.As(err, &ee) { // conntrack is not installed: the counter is all there is
+			return pass("a masquerade or snat rule is loaded; conntrack is not installed, the table is not checked%s", drops)
+		}
+		return fail("a masquerade or snat rule is loaded, but the conntrack table cannot be read: %s", firstLine(err.Error()))
+	}
+	if len(r.Found) > 0 {
+		return fail("%d conntrack entries leave %s with a LAN source and no NAT: %s; their packets are dropped (R-NAT-8): run dmzctl conn nat-heal (R-NAT-9)%s",
+			len(r.Found), scope.Wan, r.Names(), drops)
+	}
+	return pass("a masquerade or snat rule is loaded; no conntrack entry leaves %s without NAT%s", scope.Wan, drops)
 }
 
 // ---- services, kernel, routes

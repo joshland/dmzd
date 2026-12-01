@@ -108,7 +108,7 @@ VIPs) shall be `[Unit] Wants=conntrackd.service` and `After=conntrackd.service n
 2. `logger -t dmz-ha "VRRP state: <STATE>"`;
 3. shared WAN only: the WAN pivot `/usr/lib/dmz/ha/wan.sh <STATE>` (11.6);
 4. conntrackd, with `CT = /usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf` (the conntrack-tools `primary-backup.sh` pattern):
-   - MASTER: `CT -c` (commit the external cache into the kernel), `CT -f` (flush the caches), `CT -R` (resync the internal cache with the kernel), `CT -B` (bulk send to the peer);
+   - MASTER: `CT -c` (commit the external cache into the kernel), then, when the `lan -> wan` NAT rule exists, `/usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit"` (a failure logged as `dmzctl conn nat-heal failed (R-NAT-9)`; [firewall.md](firewall.md) R-NAT-9: the commit carries an entry without NAT as the peer had it, report-84), `CT -f` (flush the caches), `CT -R` (resync the internal cache with the kernel), `CT -B` (bulk send to the peer);
    - BACKUP: `CT -t` (shorten kernel conntrack timers), `CT -n` (request a resync from the peer);
    - FAULT: `CT -t`;
    - STOP: nothing;

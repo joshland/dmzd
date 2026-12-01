@@ -587,7 +587,7 @@ func filterFlags(state bool) []*cli.Flag {
 func Spec() *cli.Spec {
 	kill := filterFlags(false)
 	kill[2].Help = "destination port (needs --proto)"
-	return &cli.Spec{Name: "conn", Help: "connection tracking: list, top, watch, stats, kill, drops", Subs: []*cli.Spec{
+	return &cli.Spec{Name: "conn", Help: "connection tracking: list, top, watch, stats, kill, drops, nat-heal", Subs: []*cli.Spec{
 		{Name: "list", Help: "current conntrack entries", Run: cmdList, Flags: append(filterFlags(true),
 			&cli.Flag{Names: []string{"--limit"}, Dest: "limit", Kind: cli.Int, Default: "200", Help: "max rows (0 = all), default 200"})},
 		{Name: "top", Help: "busiest talkers", Run: cmdTop, Flags: append([]*cli.Flag{
@@ -596,6 +596,9 @@ func Spec() *cli.Spec {
 		{Name: "watch", Help: "live NEW/UPDATE/DESTROY events (ctrl-c to stop)", Run: cmdWatch, Flags: filterFlags(true)},
 		{Name: "stats", Help: "table fill and conntrack counters", Run: cmdStats},
 		{Name: "kill", Help: "delete matching entries (--port is the destination port)", Run: cmdKill, Flags: kill},
+		{Name: "nat-heal", Help: "delete the entries that leave the WAN with a LAN source and no NAT (R-NAT-9)", Run: cmdNatHeal, Flags: []*cli.Flag{
+			{Names: []string{"--check"}, Dest: "check", Kind: cli.Bool, Help: "list them, delete nothing"},
+			{Names: []string{"--why"}, Dest: "why", Kind: cli.String, Help: "the event that runs it, for the journal line"}}},
 		{Name: "drops", Help: "recent denied connections (dmz-drop log, rate-limited)", Run: cmdDrops, Flags: []*cli.Flag{
 			{Names: []string{"--since"}, Dest: "since", Kind: cli.String, Default: "1h", Help: "e.g. 15m, 1h, 2d (default 1h)"},
 			{Names: []string{"-n"}, Dest: "n", Kind: cli.Int, Default: "50", Help: "rows to show (0 = all), default 50"},

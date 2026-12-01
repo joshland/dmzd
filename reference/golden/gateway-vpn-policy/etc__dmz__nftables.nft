@@ -38,6 +38,8 @@ table inet dmz {
         flags dynamic,timeout
         timeout 1m
     }
+    counter nat_leak {
+    }
     chain antispoof {
         type filter hook prerouting priority raw; policy accept;
         iifname "lan0" ip saddr != { 10.20.0.0/24, 0.0.0.0/32 } drop comment "spoofed IPv4 source on lan0"
@@ -136,5 +138,9 @@ table inet dmz {
         oifname "wan0" ip saddr 10.20.0.64/27 snat ip to 203.0.113.4 comment "pinned: 10.20.0.64/27 -> 203.0.113.4"
         oifname "wan0" ip saddr { 10.99.0.2/32, 10.99.0.3/32 } masquerade comment "vpn internet egress"
         oifname "wan0" ip saddr @lan_nets masquerade comment "lan -> wan"
+    }
+    chain nat_guard {
+        type filter hook postrouting priority srcnat + 10; policy accept;
+        oifname "wan0" ip saddr @lan_nets counter name nat_leak drop comment "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves"
     }
 }

@@ -41,6 +41,8 @@ const (
 	fwWANMcast      = "wan_mcast"          // named counter: multicast the box tried to send on the shared WAN
 	fwDHCPRelayVIP  = "dhcp_relay_to_vip"  // named counter: DHCP a relay sent by unicast to a LAN VIP (R-DHCP-15)
 	fwDHCPClientVIP = "dhcp_client_to_vip" // named counter: DHCP a client sent by unicast to a LAN VIP (R-DHCP-15)
+	fwNatLeak       = "nat_leak"           // named counter: a packet that would have left the WAN with a LAN source after NAT (R-NAT-8)
+	fwNatGuard      = "nat_guard"          // the chain after srcnat that drops it (R-NAT-8)
 	fwHAUDPPorts    = 3780                 // conntrackd
 	fwAPIPort       = 8443                 // the dmzd API listener (R-API-8); the service `api` in lan_to_local opens it
 	fwHoldUnit      = "/etc/systemd/system/nftables.service.d/dmz.conf"
@@ -729,6 +731,10 @@ func buildFirewall(m *model.Model) string {
 			lines = append(lines, "    set "+dhcpVIPSenderSet(c)+" {", "        type ipv4_addr", "        size 1024", "        flags dynamic,timeout", "        timeout 1h", "    }")
 		}
 	}
+	natGuard := len(m.ZonesToWan()) > 0 // R-NAT-8: exactly when the lan -> wan NAT rule of R-NAT-3 is rendered
+	if natGuard {
+		lines = append(lines, "    counter "+fwNatLeak+" {", "    }")
+	}
 	if m.Performance.TunnelCounters {
 		for _, u := range tunnelCounterUnits(units) {
 			for _, dir := range []string{"out", "in"} {
@@ -1068,16 +1074,7 @@ func buildFirewall(m *model.Model) string {
 	} else if m.Routing != nil && m.Routing.BGP != nil && bgpNeighborOn(m, m.Routing.BGP, m.Lan0()) { // R-RTG-5: what the neighbor announces is behind the same interface
 		fwd.add(fmt.Sprintf(`iifname "%s" oifname "%s" accept`, lanNames[0], lanNames[0]), "bgp neighbor zone: forward within the zone")
 	}
-	var toWan []string
-	for _, l := range m.Lans {
-		on := m.Firewall.LanToWan
-		if l.ToWan != nil {
-			on = *l.ToWan
-		}
-		if on {
-			toWan = append(toWan, l.Name)
-		}
-	}
+	toWan := m.ZonesToWan()
 	if len(toWan) > 0 {
 		fwd.add(fmt.Sprintf("iifname %s oifname %s accept", fwIfs(toWan), fwIfs(wanIfs)), "lan -> wan")
 	}
@@ -1203,6 +1200,13 @@ func buildFirewall(m *model.Model) string {
 	}
 	if len(post.rules) > 0 {
 		chains = append(chains, post)
+	}
+	if natGuard {
+		// R-NAT-8: the NAT core rewrites the source at srcnat (100), so this chain sees the translated packet. One that still has a LAN source belongs to
+		// a conntrack entry without a source NAT binding (report-84): it never leaves; the counter raises AL-NAT-1 and the daemon deletes the entry (R-NAT-9).
+		g := newChain(fwNatGuard, "type filter hook postrouting priority srcnat + 10; policy accept;", cnt)
+		g.addNamed(fmt.Sprintf(`oifname "%s" ip saddr @lan_nets counter name %s drop`, wan, fwNatLeak), "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves")
+		chains = append(chains, g)
 	}
 	for _, c := range chains {
 		lines = append(lines, c.render()...)

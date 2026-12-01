@@ -131,7 +131,7 @@ func renderSharedwan(m *model.Model, p *plan.Plan) {
 	p.Own(paths.DhcpcdConf, sharedwanGuardUnit, sharedwanGuardSetting)
 	p.AddFile(paths.DhcpcdConf, sharedwanDhcpcdConf(m), plan.Component("ha"), plan.Notify("restart dhcpcd-wan")) // R-SW-46, Q-HA-35
 	p.AddFile(sharedwanWanSh, sharedwanWanScript(m), plan.Mode(0o755), plan.Component("ha"))
-	p.AddFile(sharedwanHook, sharedwanFill(sharedwan_hook_script, append(sharedwanCommon(m), "@@tunnel_update@@", sharedwanTunnelUpdate(m))...), plan.Mode(0o755), plan.Component("ha"))
+	p.AddFile(sharedwanHook, sharedwanFill(sharedwan_hook_script, append(sharedwanCommon(m), "@@tunnel_update@@", sharedwanTunnelUpdate(m)+natHealHook(m))...), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanCheck, sharedwanFill(sharedwan_check_script, sharedwanCommon(m)...), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanGuardUnit, sharedwanFill(sharedwan_guard_unit, sharedwanCommon(m)...), plan.Component("ha"),
 		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
@@ -147,6 +147,18 @@ func sharedwanTunnelUpdate(m *model.Model) string {
 	}
 	return `    # the 6in4 tunnel ends on this address: tell the broker where it is now (only when it changed)
     [ "$old" != "$new_ip_address" ] && ( /usr/bin/dmzctl ipv6 tunnel update --if-changed >/dev/null 2>&1 & )
+`
+}
+
+// natHealHook is R-NAT-9 in dhcpcd's hook: once the shared WAN has its lease (a fresh one after a pivot without a copied lease, a confirmed one, a new
+// address), the conntrack entries that leave it with a LAN source and no NAT are deleted, in the background so dhcpcd is not held up. Empty without a
+// lan -> wan NAT rule.
+func natHealHook(m *model.Model) string {
+	if len(m.LanNatNets()) == 0 {
+		return ""
+	}
+	return `    # R-NAT-9: a flow that began while this node had no NAT for it (a pivot, conntrackd's commit) is translated from its next packet
+    ( /usr/bin/dmzctl conn nat-heal --why "dhcpcd $reason on $interface" >/dev/null 2>&1 & )
 `
 }
 

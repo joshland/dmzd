@@ -4,9 +4,11 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/addrwatch"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/alerts"
@@ -14,6 +16,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
 	"git.ashbyte.com/Firewallers/dmzd/internal/render"
 )
 
@@ -98,7 +101,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn.Samples = append(sn.Samples, s.bootSamples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule(), s.ddnsRule())
+			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
 			if v := m.DhcpVips(); len(v) > 0 { // R-DHCP-15: an HA node with DHCP counts what is sent to its LAN VIPs
 				rules = append(rules, alerts.DHCPToVIP(alerts.DHCPVIPAddresses(v)))
 			}
@@ -167,6 +170,50 @@ func (s *Service) wanLeaseRule() alerts.Rule {
 			return nil
 		}
 		return alerts.WANLeaseConds(f)
+	}
+}
+
+// natHealRule is the daemon's part of R-NAT-9: at the first look after it starts and whenever the nat_leak counter rose (R-NAT-8: the guard dropped a LAN
+// source after NAT, so an entry without NAT exists), it deletes the conntrack entries that leave the WAN without NAT, at most once per natleak.MinInterval.
+// The heal logs its own journal line (tag dmz-nat). It raises nothing itself: AL-NAT-1 is the standard rule on the same counter.
+func (s *Service) natHealRule() alerts.Rule {
+	return func(cur, _ *metrics.Snapshot) []alerts.Cond {
+		if s.run == nil {
+			return nil
+		}
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		scope, ok := natleak.ScopeOf(m)
+		if !ok {
+			return nil
+		}
+		n, have := cur.Get("dmz_nft_counter_packets_total", "name", natleak.Counter)
+		s.natMu.Lock()
+		due := s.natWatch.Due(time.Now(), n, have)
+		s.natMu.Unlock()
+		if !due {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		_, _ = natleak.Heal(ctx, runnerExec(s.run), scope, "dmzd: nat_leak counter")
+		return nil
+	}
+}
+
+// runnerExec is natleak.Exec over an apply.Runner: stdout, or an error carrying stderr.
+func runnerExec(run apply.Runner) natleak.Exec {
+	return func(ctx context.Context, argv ...string) (string, error) {
+		r := run.Run(ctx, apply.Cmd{Argv: argv})
+		if r.Err != nil {
+			return r.Stdout, r.Err
+		}
+		if r.Code != 0 {
+			return r.Stdout, fmt.Errorf("%s: exit status %d: %s", argv[0], r.Code, strings.TrimSpace(r.Stderr))
+		}
+		return r.Stdout, nil
 	}
 }
 

@@ -36,6 +36,8 @@ table inet dmz {
         flags dynamic,timeout
         timeout 1h
     }
+    counter nat_leak {
+    }
     chain antispoof {
         type filter hook prerouting priority raw; policy accept;
         iifname "lan0" ip saddr != { 10.20.0.0/24, 0.0.0.0/32 } counter drop comment "spoofed IPv4 source on lan0"
@@ -90,5 +92,9 @@ table inet dmz {
     chain postrouting {
         type nat hook postrouting priority srcnat;
         oifname "wan0" ip saddr @lan_nets counter snat ip to 203.0.113.3 comment "lan -> wan"
+    }
+    chain nat_guard {
+        type filter hook postrouting priority srcnat + 10; policy accept;
+        oifname "wan0" ip saddr @lan_nets counter name nat_leak drop comment "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves"
     }
 }

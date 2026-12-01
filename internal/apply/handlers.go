@@ -4,10 +4,12 @@ package apply
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ddns"
+	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -83,6 +85,7 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		}
 		if name == "reload nftables" {
 			e.reinsertProvision(ctx)
+			e.healNat(ctx)
 		}
 		if name == "reload networkd" {
 			e.flushReleased(ctx)
@@ -151,6 +154,29 @@ func (e *Engine) handler(ctx context.Context, name string) error {
 		return fail("unknown handler %q", name)
 	}
 	return nil
+}
+
+// healNat is R-NAT-9 after a ruleset load: the conntrack entries that leave the WAN with a LAN source and no NAT are deleted, so a flow that began while
+// the old ruleset (or none) did not translate it is translated from its next packet. Best effort: it never fails the apply; it prints a line only when it
+// found something (the heal logs it under dmz-nat too).
+func (e *Engine) healNat(ctx context.Context) {
+	s := e.in.Extras.NatHeal
+	if s.Wan == "" {
+		return
+	}
+	run := func(ctx context.Context, argv ...string) (string, error) {
+		r := e.run(ctx, argv...)
+		if r.Err != nil {
+			return r.Stdout, r.Err
+		}
+		if r.Code != 0 {
+			return r.Stdout, fmt.Errorf("%s: exit status %d: %s", argv[0], r.Code, strings.TrimSpace(r.Stderr))
+		}
+		return r.Stdout, nil
+	}
+	if r, err := natleak.Heal(ctx, run, s, "ruleset load"); err == nil && len(r.Found) > 0 {
+		e.say("%s", r.Summary())
+	}
 }
 
 // ProvisionState is the state file of provisioning mode (R-CLI-73); while it exists, the webbs opening is a runtime rule the ruleset reload removes.

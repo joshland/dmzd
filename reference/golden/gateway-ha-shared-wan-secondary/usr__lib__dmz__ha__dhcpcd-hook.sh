@@ -22,6 +22,8 @@ BOUND|REBOOT|RENEW|REBIND)
         logger -t dmz-ha "WAN address changed $old -> $new_ip_address: flushing conntrack entries of the old one"
         /usr/bin/conntrack -D -q "$old" >/dev/null 2>&1
     fi
+    # R-NAT-9: a flow that began while this node had no NAT for it (a pivot, conntrackd's commit) is translated from its next packet
+    ( /usr/bin/dmzctl conn nat-heal --why "dhcpcd $reason on $interface" >/dev/null 2>&1 & )
     ;;
 esac
 exit 0

@@ -39,6 +39,7 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_ha_wan_present`, `dmz_ha_wan_holder`, `dmz_ha_lease_seconds_left` | `holder` | the shared WAN: present here, who holds it, the lease |
 | `dmz_ha_guard_path_up`, `_path_drops`, `_path_last_seen_seconds` | `interface` | the link-local heartbeat paths |
 | `dmz_dhcp_to_vip_sender` | `kind` (relay, client), `sender` | 1 per host that sent DHCP by unicast to a LAN VIP in the last hour (R-DHCP-15, AL-DHCP-1); the counts are `dmz_nft_counter_packets_total{name="dhcp_relay_to_vip"}` and `{name="dhcp_client_to_vip"}` |
+| `dmz_nft_counter_packets_total{name="nat_leak"}`, `_bytes_total` | `name` | packets the `nat_guard` chain dropped because they still had a LAN source after NAT on their way out of the WAN (R-NAT-8): a conntrack entry without NAT. Any rise raises AL-NAT-1 and makes the daemon delete such entries (R-NAT-9, journal tag `dmz-nat`); it starts from zero at every ruleset load |
 | `dmz_ha_path_flapping`, `_damped`, `_penalty` | `path`, `class` | the flap damping (R-HA-25); `_damped` is 1 while the path is up but damping holds it not-up for decisions, 0 when it is trusted or down (report-85) |
 | `dmz_ha_rolerate_changes`, `dmz_ha_rolerate_tripped`, `dmz_ha_guard_alarm{id,subject}`, `dmz_ha_peer_clock_offset_seconds` | | the role-change limiter, the guard's alarms, the peer's clock |
 | `dmz_chrony_up`, `_synchronised`, `_stratum`, `_offset_seconds`, `_root_delay_seconds`, `_sources`, `_sources_reachable` | | chronyd (only with a time section) |

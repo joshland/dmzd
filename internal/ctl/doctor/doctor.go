@@ -36,6 +36,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/managed"
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/natleak"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 	"git.ashbyte.com/Firewallers/dmzd/internal/version"
@@ -95,6 +96,8 @@ type Env struct {
 	Replication func(*model.Model) (ctstat.Stats, *api.ConntrackCounts, error)
 	// DHCPVIPSenders reads the loaded ruleset's senders of DHCP to a LAN VIP (R-DHCP-15); nil skips the check.
 	DHCPVIPSenders func() ([]metrics.DHCPVIPSender, error)
+	// NatLeaks reads the conntrack entries that leave the WAN without NAT and the nat_leak counter (R-NAT-10); nil skips the check.
+	NatLeaks func(natleak.Scope) (NatLeakState, error)
 }
 
 // Diagnose runs every check and returns the findings in order.
@@ -131,6 +134,7 @@ func Diagnose(env Env) []Finding {
 		out = append(out, checkReplication(env, m)...) // R-HA-36
 		out = append(out, checkDHCPToVIP(env, m)...)   // R-DHCP-15
 	}
+	out = append(out, checkNatLeak(env, m)...) // R-NAT-10
 	out = append(out, checkKeys(env.Root, m)...)
 	out = append(out, checkNetworkdKeys(env.Root, m)...) // R-DOC-10
 	out = append(out, checkSecretsUnset(env.Root, env.ConfigPath)...)
@@ -803,7 +807,7 @@ func PeerKeysFrom(root, configPath string) func() (map[string]string, error) {
 
 func init() {
 	api.DoctorReport = func(root, configPath string) any {
-		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath), InputChain: ExecInputChain, Replication: ReplicationFrom(root, configPath), DHCPVIPSenders: ExecDHCPVIPSenders})
+		fs := Diagnose(Env{Root: root, ConfigPath: configPath, PeerKeys: PeerKeysFrom(root, configPath), NamesReconcile: func() error { return NamesReconcileNow(root) }, PeerShared: PeerSharedFrom(root, configPath), PeerZones: PeerZonesFrom(root, configPath), PeerFacts: PeerFactsFrom(root, configPath), PeerClock: PeerClockFrom(root, configPath), InputChain: ExecInputChain, Replication: ReplicationFrom(root, configPath), DHCPVIPSenders: ExecDHCPVIPSenders, NatLeaks: ExecNatLeaks})
 		return map[string]any{"version": version.Version, "exit": exitCode(fs), "findings": fs}
 	}
 }
@@ -812,7 +816,7 @@ func init() {
 func Run(c *cli.Ctx, a *cli.Args) int {
 	path := c.ConfigPath(a)
 	findings := Diagnose(Env{Root: c.Root(), ConfigPath: path, PeerKeys: PeerKeysFrom(c.Root(), path), NamesReconcile: func() error { return NamesReconcileNow(c.Root()) }, PeerShared: PeerSharedFrom(c.Root(), path), PeerZones: PeerZonesFrom(c.Root(), path), PeerFacts: PeerFactsFrom(c.Root(), path), PeerClock: PeerClockFrom(c.Root(), path), Replication: ReplicationFrom(c.Root(), path),
-		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain, DHCPVIPSenders: ExecDHCPVIPSenders,
+		MTU: &MTUEnv{Run: c.Runner, Probe: !a.Bool("no_probe"), Internet: !a.Bool("no_probe")}, Chronyc: ExecChronyc, InputChain: ExecInputChain, DHCPVIPSenders: ExecDHCPVIPSenders, NatLeaks: ExecNatLeaks,
 		ResolvedActive: func() bool {
 			return strings.TrimSpace(c.ExecRaw(10*time.Second, apply.Cmd{Argv: []string{"systemctl", "is-active", "systemd-resolved.service"}}).Stdout) == "active"
 		},

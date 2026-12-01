@@ -46,7 +46,7 @@ fuzz() {
 }
 # A-4c: the netns tier (internal/netns, R-FW-39). Needs a privileged container; DMZD_REQUIRE_NETNS=1 turns the tests' clean skip into a failure.
 netns() {
-  pacman -S --noconfirm --needed nftables iproute2
+  pacman -S --noconfirm --needed nftables iproute2 conntrack-tools
   DMZD_REQUIRE_NETNS=1 go test -count=1 -v ./internal/netns
 }
 # the webbs browser tests (R-WEB-16 import in WebAssembly, R-WEB-17 and R-WEB-24 the form script, paired): headless Chromium over the DevTools protocol. As root in a container

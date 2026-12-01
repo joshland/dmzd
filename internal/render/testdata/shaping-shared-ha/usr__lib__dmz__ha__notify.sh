@@ -19,6 +19,7 @@ if [ -x /usr/lib/dmz/shaping.sh ]; then /usr/lib/dmz/shaping.sh role "$STATE" ||
 case "$STATE" in
 MASTER)
     $CT -c || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
+    /usr/bin/dmzctl conn nat-heal --why "VRRP MASTER, after the commit" >/dev/null 2>&1 || logger -t dmz-ha "dmzctl conn nat-heal failed (R-NAT-9)"
     $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
     $CT -R || logger -t dmz-ha "conntrackd -R (resync internal cache) failed"
     $CT -B || logger -t dmz-ha "conntrackd -B (bulk update to peer) failed"
