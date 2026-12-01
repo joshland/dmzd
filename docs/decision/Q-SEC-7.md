@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-SEC-7: ACME over HTTP-01: how the port 80 opening works, which names and services, and how a pair orders
 
+Decision: A runtime nft set opens port 80 for HTTP-01, an explicit `acme.names`, each node orders its own name, clients use public-chain mode.
+
 ## Question
 
 Q-SEC-5 decided HTTP-01 for NEXT but left four points to the spec. The client, the responder, the storage and the renewal timing are built and tested (R-ACME-1 to R-ACME-7, `internal/acme`, against a fake ACME server); wiring them needs these answers.

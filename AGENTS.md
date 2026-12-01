@@ -49,6 +49,8 @@ The repository is public: field unit details (domains, user names, addresses, ex
 
 ## Questions for the owner
 
+Agents survey decisions and requirements through docs/decision/INDEX.tsv and docs/spec/INDEX.tsv (generated, `make index`) and open a full record only when a line is relevant.
+
 Escalate with a decision record in this repository, never a loose question in a comment. Copy `docs/decision/TEMPLATE.md` to `docs/decision/<id>.md` (next free id in its area; look at the whole directory), add the row to the Open table of `docs/dev/OPEN-QUESTIONS.md`, and commit those two files on their own (`docs: raise <id>`, with `git add <the two files>`, not by stashing). Records live on master only: one raised on an agent's branch is cherry-picked to master before the owner is asked (owner, 2026-11-19). Keep working on something else while a question is open. A decision that makes dmzd differ from the goldens also gets a row in docs/dev/DEVIATIONS.md.
 
 **A decision made.** Quote the owner's words verbatim in the record, move its row in `docs/dev/OPEN-QUESTIONS.md` to Decided, and add a row to `docs/dev/DEVIATIONS.md` if the output differs from the goldens.

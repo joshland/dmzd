@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-AREA-n: The question in one line
 
+Decision: <the outcome in one line, at most 25 words; "Not decided." while open. Required: the generated index reads it>
+
 <!--
 Copy to docs/decision/<id>.md. Front matter fields:
   id            Q-<AREA>-<n>; never reused. The file name is the id.
@@ -24,6 +26,7 @@ Copy to docs/decision/<id>.md. Front matter fields:
   spec          the spec files and sections it touches
   related       other decision ids
   superseded_by the id of the record that replaces this one
+  Decision:     (the line under the title) the answer in at most 25 words; docs/decision/INDEX.tsv shows it
 Keep it short: a reader should learn the question, the choices and the answer in a minute.
 -->
 

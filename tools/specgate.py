@@ -105,6 +105,27 @@ def definition_meta():
     return meta
 
 
+def requirements():
+    """[(id, status, meta, text)] for every `**R-X-n** (status; evidence) text` paragraph in docs/spec, in file then source order.
+    meta is the parenthesis, text the rest of the paragraph (to the next blank line); tools/gen-index.py builds docs/spec/INDEX.tsv from it."""
+    out = []
+    d = os.path.join(ROOT, "docs", "spec")
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not f.endswith(".md"):
+            continue
+        text = read(os.path.join(d, f))
+        for m in re.finditer(r"(?m)^\*\*(R-[A-Z][A-Z0-9]*-\d+)\*\*\s*\(", text):
+            i, depth, j = m.end(), 1, m.end()
+            while j < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[j], 0)
+                j += 1
+            k = text.find("\n\n", j)
+            k = len(text) if k < 0 else k
+            meta = text[i:j - 1]
+            out.append((m.group(1), meta.split(";")[0].strip().replace("  ", " "), meta, text[j:k].strip()))
+    return out
+
+
 OLD_DOCS = "docs/old-docs/"
 # Who may point into docs/old-docs (owner, 2026-11-22: "isolate old-docs except for deep reference requirements"): the history that cites
 # history (decision records and their index, bug reports, development summaries, the remediation triage of the archived review) and the

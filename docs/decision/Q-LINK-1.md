@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-LINK-1: LLDP: lldpd or an agent in dmzd, listen only or advertise, and the key
 
+Decision: C: systemd-networkd's own LLDP receiver (`LLDP=` in .network files, read with `networkctl lldp --json`); no extra package.
+
 ## Question
 
 Owner, 2026-11-26: "for next-next let's add lldp support" (the field unit's WAN drops were the upstream switch's STP BPDUs). Started 2026-11-30. Which

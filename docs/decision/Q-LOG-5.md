@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-LOG-5: The schema change for logging.ship.loki
 
+Decision: A: a top-level `logging` object (ship.loki, journal.ram, storage) is added to the schema.
+
 ## Question
 
 Q-LOG-4 decided the keys `logging.ship.loki`, `logging.journal.ram` and `logging.storage`. `reference/gateway.schema.json` has `additionalProperties: false` at the top level and no

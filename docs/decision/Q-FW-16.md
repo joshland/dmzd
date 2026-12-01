@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FW-16: Opening other ports on the firewall's own LAN interface
 
+Decision: B: `firewall.local_ports` (R-FW-41) opens extra ports on a LAN zone; key names and defaults need the owner's review.
+
 ## Question
 
 Owner (2026-11-21), verbatim: "I also need to allow broader access to the firewall's lan interface". What does that mean for the configuration: more of the five services, or ports the box does not offer today?
