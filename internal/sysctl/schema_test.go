@@ -21,6 +21,8 @@ const (
 
 // schemaV2 is the dmzd-owned v2 JSON Schema: v1's shape is reference/gateway.schema.json; v2 adds sections, starting with sysctl (Q-CFG-4).
 func schemaV2() []byte {
+	lan := LanTimeSchemaFragment()
+	lan["properties"].(map[string]any)["lldp"] = LLDPSchemaFragment(false)
 	doc := map[string]any{
 		"$schema":     "https://json-schema.org/draft/2020-12/schema",
 		"title":       "dmzd gateway.yml, schema_version 2: sections added over v1",
@@ -30,12 +32,14 @@ func schemaV2() []byte {
 			"sysctl": SchemaFragment(),
 			"doctor": DoctorSchemaFragment(),
 			"api":    APISchemaFragment(),
+			"lldp":   LLDPSchemaFragment(false),
 			"wan": map[string]any{"type": "object", "description": "Keys added to the v1 wan section.",
-				"properties": map[string]any{"shaping": shaping.SchemaFragment()}},
+				"properties": map[string]any{"shaping": shaping.SchemaFragment(), "lldp": LLDPSchemaFragment(true)}},
 			"time": TimeSchemaFragment(),
-			"lan":  LanTimeSchemaFragment(),
+			"lan":  lan,
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",
-				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment(), "damping": HADampingSchemaFragment()}},
+				"properties": map[string]any{"link": HALinkSchemaFragment(), "peer_key": HAPeerKeySchemaFragment(), "damping": HADampingSchemaFragment(),
+					"interface": map[string]any{"type": "object", "description": "Keys added to ha.interface.", "properties": map[string]any{"lldp": LLDPSchemaFragment(false)}}}},
 		},
 	}
 	b, _ := json.MarshalIndent(doc, "", "  ")

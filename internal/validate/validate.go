@@ -14,9 +14,9 @@ import (
 
 // Key sets of the section checks (R-VAL-6).
 var keySets = map[string][]string{
-	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging"},
-	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping"},
-	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks"},
+	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging", "lldp"},
+	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping", "lldp"},
+	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks", "lldp"},
 	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
 	"wan.ipv6.tunnel":        {"enabled", "type", "server_ipv4", "client_ipv6", "server_ipv6", "local_ipv4", "mtu", "ttl", "update", "routed"},
 	"wan.ipv6.tunnel.update": {"tunnel_id", "username", "password_file", "url"},
@@ -28,7 +28,7 @@ var keySets = map[string][]string{
 	"ha.link":                {"mode", "kind", "vlan", "heartbeat_interfaces", "overlay"},
 	"ha.wan":                 {"shared", "mac", "underlay_name", "underlay_address", "underlay_gateway", "underlay_routes"},
 	"ha.takeback":            {"mode", "delay", "window", "max", "period"},
-	"ha.interface":           {"match", "link", "name", "address"},
+	"ha.interface":           {"match", "link", "name", "address", "lldp"},
 	"ha.vip":                 {"wan", "lan", "lan6", "secondary", "zones"},
 	"monitor":                {"nflog_group", "detail", "nflog_rate"},
 	"performance":            {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
@@ -79,14 +79,14 @@ func Validate(doc any) (errs []string) {
 	if _, multi := cfg.Get("lan"); multi {
 		if l, ok := get(cfg, "lan").([]any); ok {
 			errs = validateMulti(cfg, l)
-			errs = append(append(errs, checkDoctor(cfg)...), append(checkAPI(cfg), checkDDNS(cfg)...)...)
+			errs = append(append(append(errs, checkLLDP(cfg)...), checkDoctor(cfg)...), append(checkAPI(cfg), checkDDNS(cfg)...)...)
 			errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), append(checkRemoteNetworks(cfg), checkHAZones(cfg)...)...)
 			return append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 		}
 	}
 	r := &run{cfg: cfg}
 	errs = r.validate()
-	errs = append(append(errs, checkDoctor(cfg)...), append(checkAPI(cfg), checkDDNS(cfg)...)...)
+	errs = append(append(append(errs, checkLLDP(cfg)...), checkDoctor(cfg)...), append(checkAPI(cfg), checkDDNS(cfg)...)...)
 	errs = append(append(append(errs, checkTime(cfg)...), checkRelaySubnets(cfg)...), append(checkRemoteNetworks(cfg), checkHAZones(cfg)...)...)
 	errs = append(append(append(append(append(append(append(append(errs, checkDNS(cfg)...), checkAdmin(cfg)...), checkPD(cfg)...), checkSysctl(cfg)...), checkShaping(cfg)...), checkHALink(cfg)...), checkRoutes(cfg)...), checkRouting(cfg)...)
 	if len(errs) == 0 {

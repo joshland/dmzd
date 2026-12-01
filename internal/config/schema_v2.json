@@ -232,6 +232,27 @@
           },
           "type": "object"
         },
+        "interface": {
+          "description": "Keys added to ha.interface.",
+          "properties": {
+            "lldp": {
+              "additionalProperties": false,
+              "description": "networkd LLDP on a physical link (R-LINK-14); schema_version 2 only; absent means off. A link's own mapping overrides the top-level one.",
+              "properties": {
+                "advertise": {
+                  "description": "Send LLDP on this link (EmitLLDP=nearest-bridge). Default false.",
+                  "type": "boolean"
+                },
+                "enabled": {
+                  "description": "Receive LLDP on this link (LLDP=yes), so `dmzctl status lldp` shows the neighbour. Default false.",
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
         "link": {
           "additionalProperties": false,
           "description": "How the HA pair's link is addressed (Q-HA-9); schema_version 2 only. Every pair uses the IPv6 link-local transport (Q-HA-22); there is no mode key (Q-HA-26).",
@@ -348,6 +369,21 @@
           },
           "type": "object"
         },
+        "lldp": {
+          "additionalProperties": false,
+          "description": "networkd LLDP on a physical link (R-LINK-14); schema_version 2 only; absent means off. A link's own mapping overrides the top-level one.",
+          "properties": {
+            "advertise": {
+              "description": "Send LLDP on this link (EmitLLDP=nearest-bridge). Default false.",
+              "type": "boolean"
+            },
+            "enabled": {
+              "description": "Receive LLDP on this link (LLDP=yes), so `dmzctl status lldp` shows the neighbour. Default false.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
         "ntp": {
           "additionalProperties": false,
           "description": "Whether the host serves NTP to this zone's clients (default true). Off: no UDP 123 rule and no generated DHCP option 42 for the zone.",
@@ -368,6 +404,21 @@
           "maxItems": 256,
           "minItems": 1,
           "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "lldp": {
+      "additionalProperties": false,
+      "description": "networkd LLDP on a physical link (R-LINK-14); schema_version 2 only; absent means off. A link's own mapping overrides the top-level one.",
+      "properties": {
+        "advertise": {
+          "description": "Send LLDP on this link (EmitLLDP=nearest-bridge). Default false.",
+          "type": "boolean"
+        },
+        "enabled": {
+          "description": "Receive LLDP on this link (LLDP=yes), so `dmzctl status lldp` shows the neighbour. Default false.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -634,6 +685,21 @@
     "wan": {
       "description": "Keys added to the v1 wan section.",
       "properties": {
+        "lldp": {
+          "additionalProperties": false,
+          "description": "networkd LLDP on a physical link (R-LINK-14); schema_version 2 only; absent means off. A link's own mapping overrides the top-level one.",
+          "properties": {
+            "advertise": {
+              "const": false,
+              "description": "Refused on the WAN: the gateway does not announce itself to its upstream."
+            },
+            "enabled": {
+              "description": "Receive LLDP on this link (LLDP=yes), so `dmzctl status lldp` shows the neighbour. Default false.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
         "shaping": {
           "additionalProperties": false,
           "description": "CAKE traffic shaping on the WAN (F-1, Q-NET-5); schema_version 2 only; absent means no shaping. down and up are both required.",
