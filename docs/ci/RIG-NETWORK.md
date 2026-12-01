@@ -39,7 +39,7 @@ Owner, 2026-11-17: the CI hosts were renamed because of the growing quantity. Th
 | rig-sa-isp | sa-isp | dmz-sa-isp | 10.77.9.163 | rig SA fake ISP and coordinator |
 | rig1b-hosta / rig1b-hostb | hosta-2 / hostb-2 | dmz-testhosta-2 / dmz-testhostb-2 | 10.77.5.180 / .181 | rig 1b (second HA pair) |
 | rig1b-cli, rig1b-isp | cli1-2, cliw-2 | | 10.77.5.183, .185 | rig 1b client and coordinator (exist, 2026-11-25) |
-| rig-fed-isp, rig-fed-cli, rig-fed-1a, rig-fed-1b | | | 10.77.9.x (not recorded yet) | rig fed (Fedora): fake ISP and coordinator, client, and an HA pair. Added 2026-12-01 (owner); no runner and no suite yet. `ens18` common network (10.77.9.x), `ens19` isonet3, `ens20` isomesh on 1a and 1b only (HA operations) |
+| rig-fedora-isp, rig-fedora-cli, rig-fedora-1a, rig-fedora-1b | | | 10.77.9.x (not recorded yet) | rig-fedora (dmzd on Fedora): fake ISP and coordinator, client, and an HA pair. Added 2026-12-01 (owner); no runner and no suite yet. `ens18` common network (10.77.9.x), `ens19` isonet3, `ens20` isomesh on 1a and 1b only (HA operations) |
 
 **Runner labels (owner, 2026-11-17): every label now equals the host name** (`rig1-hosta`, `rig2-isp`, `rig-sa-a` ...). The suites keep the logical names (hosta, cli1, cliw, clic ...) in their stories, profiles, `rig.json` and test ids; `tests/rig/rignames.py` converts, `rigprofile.label()` gives the `runs-on` of the generated workflows, and the hand-written workflows list `{node: <logical>, label: <runner label>}` pairs. Loki: `host` is the new name, the new label `node` is the logical name (an old query `{host="hosta"}` is now `{node="hosta"}`).
 
