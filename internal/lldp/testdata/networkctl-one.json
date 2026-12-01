@@ -1,0 +1,1 @@
+{"Neighbors":[{"InterfaceIndex":2,"InterfaceName":"lan0","InterfaceAlternativeNames":["enp6s18"],"Neighbors":[{"ChassisID":"00:aa:bb:cc:dd:ee","RawChassisID":[4,0,170,187,204,221,238],"PortID":"02:00:00:00:00:09","RawPortID":[3,2,0,0,0,0,9],"PortDescription":"tap0","SystemName":"sw-access.example.net","SystemDescription":"Example OS 1.2 Linux x86_64","EnabledCapabilities":4}]}]}

@@ -39,6 +39,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 | Command | What it does |
 |---|---|
 | `status` | one-screen overview: links, services, HA, VPN |
+| `status lldp` | the switch and port each link is connected to, as networkd hears them by LLDP (read only; needs `LLDP=` on the link) |
 | `doctor` | baseline checks of the node and its pair; alerts on defects; also warns on the installer/probe accounts, an open emergency listener, a released box and a changed `gateway.yml` |
 | `test` | check that the box does what the config says (read-only, no third-party traffic) |
 | `diag [--anonymize]` | hardware and runtime detail in one archive |

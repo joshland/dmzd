@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-// Package lldp parses the neighbours that `lldpctl -f json` (lldpd 1.0.x) reports, finds what changed between two readings, and renders them as the
-// lines of the status view (R-LINK-11, R-LINK-12, R-LINK-13). It runs nothing and reads no file; the collector that calls lldpctl is not built (Q-LINK-1).
+// Package lldp parses the neighbours that systemd-networkd reports (`networkctl lldp --json=short`, the primary source, Q-LINK-1 option C) or that
+// `lldpctl -f json` (lldpd 1.0.x) reports, finds what changed between two readings, and renders them as the lines of the status view (R-LINK-11,
+// R-LINK-12, R-LINK-13). It runs nothing and reads no file; `dmzctl status lldp` calls networkctl (R-LINK-15).
 // Everything it returns is text from an unauthenticated frame: it is cleaned of control characters and bounded, and never used for a decision.
 package lldp
 
@@ -38,6 +39,7 @@ type Neighbour struct {
 	PortDescr   string
 	MgmtIPs     []string
 	VLANs       []VLAN
+	Caps        []string // the enabled system capabilities (networkd reports them; lldpctl input leaves it empty)
 }
 
 // lldpd emits a single item as an object and several as an array.
@@ -124,6 +126,63 @@ func Parse(data []byte) ([]Neighbour, error) {
 			out = append(out, neighbour(clean(name), body))
 		}
 	}
+	sortNeighbours(out)
+	return out, nil
+}
+
+// capNames are the bits of the LLDP system capabilities TLV (IEEE 802.1AB), lowest bit first.
+var capNames = []string{"other", "repeater", "bridge", "wlan-ap", "router", "phone", "docsis", "station", "c-vlan", "s-vlan", "tpmr"}
+
+// capabilities names the set bits of an EnabledCapabilities value.
+func capabilities(v uint64) []string {
+	var out []string
+	for i, n := range capNames {
+		if v&(1<<uint(i)) != 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// ParseNetworkctl reads the output of `networkctl lldp --json=short` (systemd 262): {"Neighbors": [{"InterfaceName": ..., "Neighbors": [{"ChassisID",
+// "PortID", "PortDescription", "SystemName", "SystemDescription", "EnabledCapabilities", and the Raw* byte arrays}]}]}. No links or no neighbours is an
+// empty result, not an error. networkd reports no VLANs, management addresses or age. Sorted as Parse. R-LINK-11.
+func ParseNetworkctl(data []byte) ([]Neighbour, error) {
+	var top struct {
+		Neighbors []struct {
+			InterfaceName string `json:"InterfaceName"`
+			Neighbors     []struct {
+				ChassisID           string  `json:"ChassisID"`
+				PortID              string  `json:"PortID"`
+				PortDescription     string  `json:"PortDescription"`
+				SystemName          string  `json:"SystemName"`
+				SystemDescription   string  `json:"SystemDescription"`
+				EnabledCapabilities *uint64 `json:"EnabledCapabilities"`
+			} `json:"Neighbors"`
+		} `json:"Neighbors"`
+	}
+	if len(strings.TrimSpace(string(data))) == 0 {
+		return nil, nil
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		return nil, fmt.Errorf("lldp: not networkctl json: %w", err)
+	}
+	var out []Neighbour
+	for _, l := range top.Neighbors {
+		for _, n := range l.Neighbors {
+			x := Neighbour{Iface: clean(l.InterfaceName), Via: "LLDP", SysName: clean(n.SystemName), ChassisID: clean(n.ChassisID), Descr: clean(n.SystemDescription),
+				PortID: clean(n.PortID), PortDescr: clean(n.PortDescription)}
+			if n.EnabledCapabilities != nil {
+				x.Caps = capabilities(*n.EnabledCapabilities)
+			}
+			out = append(out, x)
+		}
+	}
+	sortNeighbours(out)
+	return out, nil
+}
+
+func sortNeighbours(out []Neighbour) {
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if a.Iface != b.Iface {
@@ -134,7 +193,6 @@ func Parse(data []byte) ([]Neighbour, error) {
 		}
 		return a.PortID < b.PortID
 	})
-	return out, nil
 }
 
 func neighbour(iface string, body json.RawMessage) Neighbour {
@@ -316,6 +374,9 @@ func line(n Neighbour) string {
 	}
 	if len(n.MgmtIPs) > 0 {
 		fmt.Fprintf(&sb, " mgmt %s", strings.Join(n.MgmtIPs, ","))
+	}
+	if len(n.Caps) > 0 {
+		fmt.Fprintf(&sb, " caps %s", strings.Join(n.Caps, ","))
 	}
 	if n.Age != "" {
 		fmt.Fprintf(&sb, " age %s", n.Age)
