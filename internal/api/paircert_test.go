@@ -148,3 +148,37 @@ func TestPairCert_RAPI20_IssuesFromTheCAAndTheListenerServesTheNewOne(t *testing
 		t.Fatalf("a broken file: %v", err)
 	}
 }
+
+// TestListener_RAPI20_ServesTheRenewedCertificateToAClientWithoutAServerName: a listener that opened with the certificate of before (the old overlay
+// address, the bed's V20) serves the one the pair CA issued afterwards to a client that dials an address and sends no server name, as the peer sync
+// does. crypto/tls ignores GetCertificate for such a client while static Certificates are set.
+func TestListener_RAPI20_ServesTheRenewedCertificateToAClientWithoutAServerName(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	ca, _ := pairca.New("pair", now)
+	crt, key := filepath.Join(dir, "api.crt"), filepath.Join(dir, "api.key")
+	old := pairca.Names{IPs: []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("fdbd:adff:82f9::2")}}
+	if _, err := pairca.EnsureNodeCert(crt, key, ca, old, now); err != nil {
+		t.Fatal(err)
+	}
+	l := &Listener{CertFile: crt, KeyFile: key, Tokens: &Tokens{Path: filepath.Join(dir, "tokens.json")}, Audit: &Audit{Path: filepath.Join(dir, "audit.log")},
+		Handler: http.NotFoundHandler()}
+	addr := freePort(t)
+	l.Reconcile(addr)
+	defer l.Close()
+	// the new prefix: issued anew while the listener runs (ha peer setup's Prepare, or the daemon's tick)
+	time.Sleep(10 * time.Millisecond)
+	why, err := pairca.EnsureNodeCert(crt, key, ca, old.With(netip.MustParseAddr("fd5a:1c2d:3e4f::2")), now)
+	if err != nil || why == "" {
+		t.Fatalf("not issued anew: %q %v", why, err)
+	}
+	conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}) //nolint:gosec // the test reads what is served
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	leaf := conn.ConnectionState().PeerCertificates[0]
+	if err := leaf.VerifyHostname("fd5a:1c2d:3e4f::2"); err != nil {
+		t.Fatalf("the listener serves the certificate it opened with: %v", err)
+	}
+}

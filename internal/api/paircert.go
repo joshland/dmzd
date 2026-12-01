@@ -5,6 +5,7 @@ package api
 import (
 	"crypto/tls"
 	"fmt"
+	"net/http"
 	"os"
 	"sync"
 	"time"
@@ -49,6 +50,14 @@ func (r *CertReloader) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, e
 		r.cert, r.certSt, r.keySt = &c, cs, ks
 	}
 	return r.cert, nil
+}
+
+// ReloadCert makes srv serve the certificate files as they are at each handshake (R-API-20). The static Certificates are dropped: crypto/tls asks
+// GetCertificate only when Certificates is empty or the client sent a server name, and a client that dials an address (the peer over the overlay,
+// Prometheus by IP) sends none, so the certificate loaded when the listener opened would be served for ever (found by the local bed's V20).
+func ReloadCert(srv *http.Server, certFile, keyFile string) {
+	srv.TLSConfig.Certificates = nil
+	srv.TLSConfig.GetCertificate = (&CertReloader{CertFile: certFile, KeyFile: keyFile}).GetCertificate
 }
 
 // PairCert keeps this node's API certificate signed by the pair CA (R-API-20): when the node has the CA (/etc/dmz/ha/api-ca.*), the certificate at

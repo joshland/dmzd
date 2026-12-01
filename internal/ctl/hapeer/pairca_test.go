@@ -140,6 +140,43 @@ func TestCAShow_RAPI22_PublicCertificateOnly(t *testing.T) {
 	}
 }
 
+// TestExchange_RAPI19_NewPrefixReissuesBeforeTheChecks: a pair linked once (certificates from the CA naming the old overlay addresses), undone, then
+// set up again with another prefix (the bed's V20): each node's Prepare issues its certificate anew for the overlay address it is about to get, before
+// any apply or overlay check, with the node's key kept.
+func TestExchange_RAPI19_NewPrefixReissuesBeforeTheChecks(t *testing.T) {
+	a, b := pairedBoxes(t)
+	ctx := context.Background()
+	po, err := a.local().Prepare(ctx, PrepareReq{Nonce: "n1", PeerName: "fw-b", Paths: []string{"lan"}, Names: []string{"fdbd:adff:82f9::1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.local().Prepare(ctx, PrepareReq{Nonce: "n1", PeerName: "fw-a", Paths: []string{"lan"}, Names: []string{"fdbd:adff:82f9::2"}, CA: po.CA}); err != nil {
+		t.Fatal(err)
+	}
+	keyB, _ := os.ReadFile(filepath.Join(b.root, KeyFile))
+	po2, err := a.local().Prepare(ctx, PrepareReq{Nonce: "n2", PeerName: "fw-b", Paths: []string{"lan"}, Names: []string{"fd5a:1c2d:3e4f::1"}, Keep: po.Public.TokenHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	so2, err := b.local().Prepare(ctx, PrepareReq{Nonce: "n2", PeerName: "fw-a", Paths: []string{"lan"}, Names: []string{"fd5a:1c2d:3e4f::2"}, CA: po2.CA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(po2.CertIssued, "fd5a:1c2d:3e4f::1") || !strings.Contains(so2.CertIssued, "fd5a:1c2d:3e4f::2") {
+		t.Fatalf("issued: %q, %q", po2.CertIssued, so2.CertIssued)
+	}
+	raw, _ := os.ReadFile(filepath.Join(b.root, CertFile))
+	blk, _ := pem.Decode(raw)
+	cert, _ := x509.ParseCertificate(blk.Bytes)
+	ca, _ := pairca.Load(b.root)
+	if _, err := cert.Verify(x509.VerifyOptions{Roots: ca.Pool(), DNSName: "fd5a:1c2d:3e4f::2", CurrentTime: b.now}); err != nil {
+		t.Fatalf("the secondary's certificate does not name its new overlay address: %v", err)
+	}
+	if k, _ := os.ReadFile(filepath.Join(b.root, KeyFile)); !bytes.Equal(k, keyB) {
+		t.Fatal("the node's key was replaced")
+	}
+}
+
 // ensureSelfSigned gives x the self-signed API certificate of before the pair CA (R-API-3).
 func ensureSelfSigned(x *box) (tls.Certificate, error) {
 	return api.EnsureCert(filepath.Join(x.root, CertFile), filepath.Join(x.root, KeyFile), net.ParseIP("10.0.0.1"))

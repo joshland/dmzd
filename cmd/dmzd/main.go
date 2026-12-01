@@ -272,7 +272,7 @@ func cmdServe(args []string, stderr *os.File) int {
 			return 1
 		}
 		ns := api.NetworkServer(*listen, cert, &api.Tokens{Path: *tokenFile}, audit, api.Handler(svc))
-		ns.TLSConfig.GetCertificate = (&api.CertReloader{CertFile: *certFile, KeyFile: *keyFile}).GetCertificate // R-API-20
+		api.ReloadCert(ns, *certFile, *keyFile) // R-API-20
 		go func() { <-ctx.Done(); _ = ns.Shutdown(context.Background()) }()
 		go func() {
 			if err := ns.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
