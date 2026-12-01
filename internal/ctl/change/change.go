@@ -48,7 +48,7 @@ func objectEdits() []*cli.Spec {
 	dnsOverride := dns.Spec()
 	return []*cli.Spec{
 		zoneSpec(),
-		cli.UnderChange(find(fw.Spec(), "forward"), "forward", "add", "rm"),
+		forwardSpec(),
 		cli.UnderChange(find(fw.Spec(), "snat"), "snat", "add", "rm"),
 		cli.UnderChange(addr.Spec(), "address", "add", "rm"),
 		{Name: "reserve", Help: "static DHCP reservations", Subs: []*cli.Spec{reserve}},

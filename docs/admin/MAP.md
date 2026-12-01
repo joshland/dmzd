@@ -83,6 +83,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 | `change [FILE] [--check] [--window MIN] [--yes]`, `change keep` | validate, apply under the rollback window, then ask "Keep this change?" (R-CLI-91); `apply`/`confirm` stay as aliases |
 | `undo`, `undo list`, `undo to POINT` | roll back the change that waits, or go back to the last good point, then "Keep this change?" (R-CLI-92) |
 | `change zone add NAME --address CIDR (--nic MAC-or-IFNAME \| --vlan ID --on LINK)` | a new LAN zone on a NIC (by interface name, no MAC typed) or a VLAN, DHCP .100-.199 by default (R-CLI-94) |
+| `change forward add PROTO/PORT HOST[:PORT]`, `change forward rm PROTO/PORT` | WAN port forwards by `tcp/443`, `tcp+udp/53`, `tcp/8000-8010` (R-CLI-95); the flag form still works |
 | `backup create\|list\|show\|prune` | restore points: taken automatically before install, apply, takeover, upgrade and at every confirm |
 | `restore [POINT\|--last-good]` | validate a point, show what changes, apply it under the rollback window (refused on a Terraform-managed box) |
 | `emergency listen-on\|off\|status` | (experimental) a temporary API listener for one source network, with a one-time token, expiring by itself |
