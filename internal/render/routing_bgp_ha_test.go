@@ -85,6 +85,9 @@ func TestRouting_RRTG8_RendersTheStandbyPreference(t *testing.T) {
 			if role == nil || role.Content != "define DMZ_STANDBY = "+tc.standby+";\n" {
 				t.Errorf("role file = %v, want standby %s", role, tc.standby)
 			}
+			if !role.CreateOnly { // Q-RTG-5: the gate owns the content
+				t.Error("the role file is not create-only")
+			}
 			// the role file is written before the routing file that includes it
 			ri, gi := -1, -1
 			for i, f := range p.Files {

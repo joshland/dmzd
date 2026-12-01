@@ -13,14 +13,15 @@ import (
 
 // File is one file to install.
 type File struct {
-	Path      string // absolute install path
-	Content   string // always ends with a newline
-	Mode      uint32 // permission bits
-	Owner     string
-	Group     string
-	Component string   // hold, system, network, firewall, dhcp, dns, time, bird, vpn, ha; anything else is "other" (R-APPLY-5)
-	Notify    []string // handler names (Handlers) or `vpn:<namespace>`
-	Validate  string   // a command with %s for the new content; empty = none
+	Path       string // absolute install path
+	Content    string // always ends with a newline
+	Mode       uint32 // permission bits
+	Owner      string
+	Group      string
+	Component  string   // hold, system, network, firewall, dhcp, dns, time, bird, vpn, ha; anything else is "other" (R-APPLY-5)
+	Notify     []string // handler names (Handlers) or `vpn:<namespace>`
+	Validate   string   // a command with %s for the new content; empty = none
+	CreateOnly bool     // R-RTG-8: written only when the file is missing; an existing file is never compared or rewritten (its owner is a runtime writer); its removal stays the apply's (Own)
 }
 
 // Service is a unit to converge.
@@ -49,6 +50,9 @@ func Owner(o, g string) FileOption   { return func(f *File) { f.Owner, f.Group =
 func Component(c string) FileOption  { return func(f *File) { f.Component = c } }
 func Notify(h ...string) FileOption  { return func(f *File) { f.Notify = append(f.Notify, h...) } }
 func Validate(cmd string) FileOption { return func(f *File) { f.Validate = cmd } }
+
+// CreateOnly marks a file the apply only seeds (R-RTG-8, Q-RTG-5): present files are left alone, plan.json says "create_only": true.
+func CreateOnly() FileOption { return func(f *File) { f.CreateOnly = true } }
 
 // AddFile appends a file; a newline is added to the content when it lacks one.
 func (p *Plan) AddFile(path, content string, opts ...FileOption) *File {
@@ -210,6 +214,9 @@ func (p *Plan) JSON() string {
 			fmt.Fprintf(&b, "      \"mode\": %s,\n", jstr(fmt.Sprintf("0o%o", f.Mode)))
 			b.WriteString("      \"notify\": " + jlist(sorted(f.Notify), 6) + ",\n")
 			fmt.Fprintf(&b, "      \"owner\": %s,\n", jstr(f.Owner))
+			if f.CreateOnly { // only when set: every other file keeps its bytes
+				b.WriteString("      \"create_only\": true,\n")
+			}
 			if f.Validate == "" {
 				b.WriteString("      \"validate\": null\n")
 			} else {

@@ -59,8 +59,9 @@ A. The role is runtime state, and the gate is the only writer that knows it. The
 Owner (2026-11-30), verbatim: "q-ai-2: option a; q-cfg-9: option a and you have approval to change the golden schema; q-log-4: option c; q-link-1: if systemd support lldp, let's use it; q-sec-7: accept the defaults you outlined.; q-rtg-5: gate owns the content"
 
 For this record: "q-rtg-5: gate owns the content". Option A: the HA gate (the VRRP state) is the only writer of the file's content; the apply writes it only when it is missing (a create-only plan file), always owns its removal, and never rewrites it. A second apply changes nothing, and routing follows the state.
+Option A (owner, 2026-11-30: "gate owns the content"). The gate is the only writer of the file's content; the apply creates it when it is missing (a create-only plan file, `plan.CreateOnly`, `"create_only": true` in plan.json) and always owns its removal.
 
 ## Actions
 
-- [ ] R-RTG-8 text; the plan option (create-only) with its test; the goldens per the golden rules.
+- [x] R-RTG-8 text; the plan option (create-only) with its test (TestApply_RRTG8_GateOwnsTheRoleFile, TestApply_RRTG8_RoleFileRemovedWithHA, TestRouting_RRTG8_RendersTheStandbyPreference); the goldens per the golden rules: no golden example renders HA together with BGP, so no golden file changed.
 - [ ] Rig H: H1.role-file judges the file against the VRRP state; H.idempotent passes on a node whose state differs from its role.

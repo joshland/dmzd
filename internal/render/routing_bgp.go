@@ -44,7 +44,7 @@ func birdRedistFilter(sources []string) []string {
 	return []string{"    if source ~ [ " + strings.Join(conds, ", ") + " ] then accept;", "    reject;"}
 }
 
-// birdRole is the file that holds the node's role for BIRD (R-RTG-8): `define DMZ_STANDBY = true|false;`. dmzd writes the configured role; the HA gate
+// birdRole is the file that holds the node's role for BIRD (R-RTG-8): `define DMZ_STANDBY = true|false;`. dmzd seeds the configured role when the file is missing (create-only, Q-RTG-5); the HA gate
 // script rewrites it on every VRRP state change and runs `birdc configure` (a reload, never a session restart).
 const birdRole = "/etc/bird/dmz-role.conf"
 

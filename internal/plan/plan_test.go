@@ -14,12 +14,13 @@ import (
 
 type goldenPlan struct {
 	Files map[string]struct {
-		Component string   `json:"component"`
-		Group     string   `json:"group"`
-		Mode      string   `json:"mode"`
-		Notify    []string `json:"notify"`
-		Owner     string   `json:"owner"`
-		Validate  *string  `json:"validate"`
+		Component  string   `json:"component"`
+		CreateOnly bool     `json:"create_only"`
+		Group      string   `json:"group"`
+		Mode       string   `json:"mode"`
+		Notify     []string `json:"notify"`
+		Owner      string   `json:"owner"`
+		Validate   *string  `json:"validate"`
 	} `json:"files"`
 	OwnedGlobs []string `json:"owned_globs"`
 	Packages   []string `json:"packages"`
@@ -55,6 +56,9 @@ func TestJSON_RAPPLY9(t *testing.T) {
 					t.Fatal(err)
 				}
 				opts := []FileOption{Mode(uint32(mode)), Owner(f.Owner, f.Group), Component(f.Component), Notify(f.Notify...)}
+				if f.CreateOnly {
+					opts = append(opts, CreateOnly())
+				}
 				if f.Validate != nil {
 					opts = append(opts, Validate(*f.Validate))
 				}

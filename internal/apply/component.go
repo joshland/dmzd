@@ -222,6 +222,9 @@ func (e *Engine) install(ctx context.Context, f *plan.File) (bool, error) {
 	} else {
 		e.fact("file:"+f.Path, "absent")
 	}
+	if exists && f.CreateOnly { // R-RTG-8 (Q-RTG-5): the gate owns the content of an existing file
+		return false, nil
+	}
 	changed := !exists || !bytes.Equal(cur, want) || info.Mode != f.Mode
 	if exists && e.Opt.SetOwner && (info.Owner != f.Owner || info.Group != f.Group) {
 		changed = true
