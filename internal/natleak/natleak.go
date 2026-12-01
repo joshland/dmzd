@@ -155,6 +155,12 @@ func parseLine(line string) (entry, bool) {
 	return e, e.orig["src"] != "" && e.reply["src"] != ""
 }
 
+// forwardable reports whether a flow to dst can be routed to the WAN at all: not a multicast (IGMP reports to 224.0.0.22 from the box's own LAN address, the
+// bed's V5.off), the limited broadcast or a link-local address (R-NAT-9).
+func forwardable(dst netip.Addr) bool {
+	return !(dst.IsMulticast() || dst.IsLinkLocalUnicast() || dst == netip.AddrFrom4([4]byte{255, 255, 255, 255}))
+}
+
 // Candidates parses `conntrack -L -o extended` (or plain `conntrack -L`) and returns the IPv4 entries from a translated network to elsewhere that carry
 // no NAT at all (the address rules of the package comment, without the route).
 func Candidates(out string, s Scope) []Flow {
@@ -172,6 +178,9 @@ func Candidates(out string, s Scope) []Flow {
 			continue
 		}
 		if !s.in(src) || s.in(dst) || rdst != src || rsrc != dst {
+			continue
+		}
+		if !forwardable(dst) { // a multicast, broadcast or link-local destination never goes out of the WAN, whatever `ip route get` says (the default route)
 			continue
 		}
 		f := Flow{Proto: e.proto, Src: src, Dst: dst, ReplySrc: rsrc, ReplyDst: rdst, Unreplied: e.unreplied}

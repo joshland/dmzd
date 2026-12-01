@@ -242,3 +242,25 @@ func TestRouteDev_RNAT9(t *testing.T) {
 		}
 	}
 }
+
+// R-NAT-9: an entry to a multicast, broadcast or link-local destination is never a candidate: the box's own IGMP report from its LAN address to 224.0.0.22
+// matched every rule below the destination (found by the bed's V5.off, 2.0.47), and the default route answers `ip route get` for it.
+func TestCandidates_RNAT9_NeverMulticastBroadcastOrLinkLocal(t *testing.T) {
+	line := func(dst string) string {
+		return "ipv4     2 unknown  2 598 src=10.20.0.1 dst=" + dst + " [UNREPLIED] src=" + dst + " dst=10.20.0.1 mark=0 use=1\n"
+	}
+	tests := []struct {
+		dst  string
+		want int
+	}{
+		{"224.0.0.22", 0}, {"239.255.255.250", 0}, {"255.255.255.255", 0}, {"169.254.1.1", 0},
+		{"198.51.100.7", 1}, // an ordinary destination is still a candidate
+	}
+	for _, tc := range tests {
+		t.Run(tc.dst, func(t *testing.T) {
+			if got := Candidates(line(tc.dst), scope); len(got) != tc.want {
+				t.Errorf("%s: %d candidates, want %d: %v", tc.dst, len(got), tc.want, got)
+			}
+		})
+	}
+}
