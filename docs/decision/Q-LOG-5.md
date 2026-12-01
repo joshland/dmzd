@@ -44,5 +44,5 @@ Option A: `logging` is added to the schema exactly as described above, under the
 
 ## Actions
 
-- [ ] Owner: extend `reference/gateway.schema.json` (option A), then the validator and model field follow (R-LOG-13).
-- Note (2026-11-30): validator (`checkLogging`) and model (`model.Logging`) are done and tested (R-LOG-13); the schema edit is still open (blocked, see Q-CFG-9).
+- [x] Owner extended `reference/gateway.schema.json` (option A, 2026-12-01); validator and model follow (R-LOG-13).
+- Note (2026-12-01): validator (`checkLogging`) and model (`model.Logging`) are done and tested (R-LOG-13); the schema now has the `logging` object; make check passes.

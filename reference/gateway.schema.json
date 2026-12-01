@@ -91,6 +91,9 @@
     },
     "dns": {
       "$ref": "#/$defs/dns"
+    },
+    "logging": {
+      "$ref": "#/$defs/logging"
     }
   },
   "$defs": {
@@ -1573,6 +1576,14 @@
           ],
           "description": "LAN zone to LAN zone traffic no zones rule mentions",
           "default": "deny"
+        },
+        "local_ports": {
+          "type": "array",
+          "description": "extra ports on the firewall's own LAN interfaces (R-FW-41, Q-FW-16)",
+          "items": {
+            "$ref": "#/$defs/localPort"
+          },
+          "default": []
         }
       },
       "additionalProperties": false
@@ -2054,6 +2065,117 @@
             "type": "string",
             "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "localPort": {
+      "type": "object",
+      "properties": {
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp"
+          ]
+        },
+        "port": {
+          "description": "a port 1-65535, or a range \"low-high\"",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "from": {
+          "type": "array",
+          "description": "source networks or ranges allowed to reach the port (default: the whole zone)",
+          "items": {
+            "type": "string"
+          }
+        },
+        "zones": {
+          "type": "array",
+          "description": "LAN zones the rule applies to (default: every LAN zone)",
+          "items": {
+            "type": "string"
+          }
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "proto",
+        "port"
+      ],
+      "additionalProperties": false
+    },
+    "logging": {
+      "type": "object",
+      "description": "log storage and shipping (R-LOG-13, Q-LOG-4, Q-LOG-5); absent means standalone: no shipping",
+      "properties": {
+        "ship": {
+          "type": "object",
+          "properties": {
+            "loki": {
+              "type": "object",
+              "description": "ship the journal to Loki with Vector",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "http:// or https:// URL of Loki"
+                },
+                "credentials_file": {
+                  "type": "string",
+                  "description": "absolute path of a file Vector reads (user and password)"
+                },
+                "tenant": {
+                  "type": "string",
+                  "description": "X-Scope-OrgID"
+                },
+                "labels": {
+                  "type": "object",
+                  "description": "extra stream labels",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "buffer_mb": {
+                  "type": "integer",
+                  "description": "0 (memory buffer) or 256 to 4096 (disk buffer)"
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "journal": {
+          "type": "object",
+          "properties": {
+            "ram": {
+              "type": "boolean",
+              "description": "keep the journal in RAM"
+            }
+          },
+          "additionalProperties": false
+        },
+        "storage": {
+          "enum": [
+            "auto",
+            "ssd",
+            "hdd",
+            "flash"
+          ],
+          "description": "storage profile"
         }
       },
       "additionalProperties": false

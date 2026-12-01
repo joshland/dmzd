@@ -34,5 +34,5 @@ For this record: "q-cfg-9: option a and you have approval to change the golden s
 
 ## Actions
 
-- [ ] Owner picks an option; the schema edit is then one named change.
-- Note (2026-11-30): the schema edit was not made in the agent session (write to reference/ was blocked by the permission settings); `local_ports` is built in the validator, model and renderer. Still open: the schema edit.
+- [x] Owner picks option A.
+- [x] Schema edit made by the owner (2026-12-01, git apply of the prepared patch): `firewall.local_ports` is in reference/gateway.schema.json; validate, golden, config tests and make check pass.
