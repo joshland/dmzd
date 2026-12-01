@@ -113,6 +113,31 @@ plus a systemd drop-in that gives Alloy low CPU, IO and memory priority, `--disa
 (checked against SHA256SUMS; the Arch package lacks journal support), `--status` checks it, `--remove --apply` takes it out again. Tested by `tools/alloy-add.sh --status` on the rig nodes. dmzd does
 not implement it.
 
+## 14.7 Shipping to Loki with Vector
+
+Decided in [Q-LOG-4](../decision/Q-LOG-4.md); the schema key waits on [Q-LOG-5](../decision/Q-LOG-5.md). Shipping is optional and only adds: with it off, or Loki unreachable, the box behaves as in
+standalone mode (R-LOG-1). Examples are in `contrib/observability/` ([OBSERVABILITY.md](../admin/OBSERVABILITY.md)).
+
+**R-LOG-13** (planned; TestVector_RLOG13_Validate; Q-LOG-4, Q-LOG-5) The key `logging.ship.loki` is absent by default (no shipping). When present it holds `url` (http or https, required),
+`credentials_file` (an absolute path, optional), `tenant` (optional, `[A-Za-z0-9_.-]{1,150}`), `labels` (optional extra static labels, keys `[a-z_][a-z0-9_]*`, never `node`, `unit` or `tag`) and
+`buffer_mb` (0, or 256 to 4096). The renderer (`render.VectorConfig.Render`) refuses anything else; the schema and the model field wait on Q-LOG-5. dmzd shall never read the credentials file and never put a secret in `gateway.yml`, the plan, the rendered
+configuration or a log line: the file is a path that Vector reads itself.
+
+**R-LOG-14** (planned; TestVector_RLOG14_UnitsAndLabels, TestVector_RLOG14_RedactsSecrets; Q-LOG-4) What is shipped: the journal lines of `dmz*` units (the daemon, `dmz-*` helpers), `kea-dhcp4-server.service`,
+`kresd@*.service`, `dnsdist.service`, `bird.service`, `keepalived.service`, `conntrackd.service` and `wg-quick@*.service`, plus the kernel lines tagged `dmz-drop:`; no other unit. Every line carries
+the labels `node`, `ha_role`, `zone` (where known), `unit` and `tag` (`dmz-drop`, `dmz-ha`, `dmz-dns`) and the operator's `labels`. Before it leaves the box the message passes a
+redaction step that blanks the value after `token`, `password`, `passwd`, `secret`, `authorization`, `psk`, `private key` and any `Bearer` word; a secret is thus never shipped
+even if a unit logs one.
+
+**R-LOG-15** (planned; TestVector_RLOG15_ConfigShape; Q-LOG-4) dmzd writes the Vector configuration (`/etc/vector/dmz.toml`, mode 0644, no secret in it) from the typed key, and a unit
+drop-in that runs Vector as the `systemd-journal` group at low CPU and IO priority. It asks for the `vector` package only when `logging.ship.loki` is present, and removes the
+configuration when the key is removed. The Loki sink takes `tenant` as the `X-Scope-OrgID` tenant and the user and password from Vector's `file` secret backend over `credentials_file`
+(a JSON file with `user` and `password`).
+
+**R-LOG-16** (planned; TestVector_RLOG16_BufferPolicy; Q-LOG-4) Failure behaviour. Loki unreachable never blocks or slows the box: the sink buffer is `when_full = "drop_newest"`, so Vector never
+back-pressures the journal read. `buffer_mb` 0 (default) is a memory buffer of 5000 events, which writes nothing to flash; a value from 256 (Vector's minimum) is a disk buffer in `/var/lib/vector`
+of that size, for rigs and SSD nodes. The flash storage profile of Q-LOG-4 will refuse the disk buffer once that key exists.
+
 ## Deviations from earlier documents
 
 - SPEC 4.10 says Knot Resolver runs with `LogNamespace=dmz-dns` and 14 days' retention for all DNS; as built dnsdist carries the namespace, only when a zone logs, the query log

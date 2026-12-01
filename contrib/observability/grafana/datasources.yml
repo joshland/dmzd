@@ -1,0 +1,13 @@
+# /etc/grafana/provisioning/datasources/dmzd-loki.yml: the Loki data source of the logs dashboard (dmzd-logs.json). With a multi-tenant Loki the tenant goes in the
+# X-Scope-OrgID header below (the same tenant as logging.ship.loki.tenant). The Prometheus data source of the other dashboards is chosen in each dashboard.
+apiVersion: 1
+datasources:
+  - name: Loki
+    uid: dmzd-loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      httpHeaderName1: X-Scope-OrgID
+    secureJsonData:
+      httpHeaderValue1: site1

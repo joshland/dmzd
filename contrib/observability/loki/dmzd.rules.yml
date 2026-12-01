@@ -1,0 +1,31 @@
+# Loki ruler rules for dmzd logs shipped by Vector (R-LOG-14; the labels node, ha_role, zone, unit, tag are set by dmzd's Vector configuration).
+# Load with the ruler's rule storage: <rules dir>/<tenant>/dmzd.rules.yml, and point the ruler at Alertmanager.
+groups:
+  - name: dmzd-logs
+    rules:
+      - alert: DmzdAlertLogged
+        expr: sum by (node) (count_over_time({unit=~"dmz.*"} |~ "dmz_alert" [5m])) > 0
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: "dmz_alert lines on {{ $labels.node }}"
+          description: "dmzd logged an alert line in the last 5 minutes. dmzctl doctor or GET /v1/alerts on the node shows which."
+      - alert: DmzdUnitErrorRate
+        expr: sum by (node, unit) (rate({unit=~"dmz.*|kea-dhcp4-server.service|kresd@.*|dnsdist.service|bird.service|keepalived.service|conntrackd.service|wg-quick@.*"} |~ "(?i)error|fatal|panic" [5m])) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.unit }} on {{ $labels.node }} logs errors at {{ $value | printf \"%.1f\" }} per second"
+      - alert: DmzdNoLogs
+        expr: sum by (node) (count_over_time({unit=~"dmz.*"} [15m])) == 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "no dmzd log lines from {{ $labels.node }}"
+          description: "Vector may be stopped or Loki unreachable; the box itself keeps working (the same node is judged by its own alerts and /metrics)."
+      - alert: DmzdDropBurst
+        expr: sum by (node) (rate({tag="dmz-drop"} [5m])) > 50
+        for: 5m
+        labels: { severity: info }
+        annotations:
+          summary: "{{ $labels.node }} logs more than 50 firewall drops per second"

@@ -74,4 +74,4 @@ alerts. The DNS query log is stored locally only when there is no Loki. Before t
 - [ ] Spec: change R-LOG-6 and R-DNS-17 so the query log is stored locally only without Loki (docs/spec/dns.md), and update paths.md.
 - [ ] Schema and config: add `logging.journal.ram`, `logging.storage` and `logging.ship.loki` (a decision on reference/gateway.schema.json goes to the owner).
 - [ ] Measure the disk writes of each unit during the soak (journal, Kea lease file, Knot Resolver cache) before the defaults are chosen.
-- [ ] contrib/observability: add the Vector example, the Loki alert rules and a Grafana logs dashboard.
+- [x] contrib/observability: add the Vector example, the Loki alert rules and a Grafana logs dashboard.
