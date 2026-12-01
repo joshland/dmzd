@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FED-1: Is Fedora a supported platform, and what happens to R-APPLY-3
 
+Decision: Fedora is a second supported family; the Arch-only gate (R-APPLY-3) becomes a distribution table.
+
 ## Question
 
 Is Fedora a supported platform, and what happens to R-APPLY-3. Raised by [docs/dev/FEDORA-PLAN.md](../dev/FEDORA-PLAN.md) (section 5, proposed record Q-FED-1).

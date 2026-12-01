@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FED-4: systemd-networkd on Fedora and Debian 13
 
+Decision: The takeover installs systemd-networkd and masks NetworkManager on Fedora and Debian 13, as on Arch.
+
 ## Question
 
 systemd-networkd on Fedora and Debian 13. Raised by [docs/dev/FEDORA-PLAN.md](../dev/FEDORA-PLAN.md) (section 5, proposed record Q-FED-4).

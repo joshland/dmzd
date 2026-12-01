@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FED-2: SELinux on supported Fedora boxes
 
+Decision: Enforcing SELinux with a shipped policy is the goal; rig nodes run permissive until it exists.
+
 ## Question
 
 SELinux on supported Fedora boxes. Raised by [docs/dev/FEDORA-PLAN.md](../dev/FEDORA-PLAN.md) (section 5, proposed record Q-FED-2).

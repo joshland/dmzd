@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FED-7: rig-fedora-isp on Fedora or Arch
 
+Decision: rig-fed-isp stays on Fedora (the node is already Fedora).
+
 ## Question
 
 rig-fedora-isp on Fedora or Arch. Raised by [docs/dev/FEDORA-PLAN.md](../dev/FEDORA-PLAN.md) (section 5, proposed record Q-FED-7).

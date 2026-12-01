@@ -82,6 +82,13 @@ Q-FEAT-2	FEAT	decided	2026-10-27	DHCP for remote subnets through relays	Later ti
 Q-FEAT-3	FEAT	decided	2026-10-27	LAN IPv6: the admin chooses whether and from where (provider with NAT66, or the HE tunnel)	none, tunnel or provider per zone; provider = DHCPv6-PD; NAT66 only as an explicit fallback; tier Core.	R-FW-27	Q-DHCP-1,Q-V6-1,Q-V6-2,Q-VAL-4
 Q-FEAT-4	FEAT	decided	2026-10-27	An automatic WireGuard admin network between the nodes	The pair's control plane, Core tier; HA signals stay native; peer proxying, not redirects; admin roadwarriors as a VPN tunnel role; Tailscale later.	R-OVL-5,R-SW-24	Q-APPLY-1,Q-APPLY-2,Q-APPLY-6,Q-HA-3,Q-HA-4,Q-HA-38,Q-LEASE-6,Q-RIG-1
 Q-FEAT-5	FEAT	decided	2026-11-05	Remote subnets reached through routes	Option A (static routes: v2) plus BIRD/OSPF with route filters for internal routing; remote subnets as zones (B) is a coming design.	R-MIG-6	Q-FW-9,Q-MIG-2
+Q-FED-1	FED	decided	2026-12-01	Is Fedora a supported platform, and what happens to R-APPLY-3	Fedora is a second supported family; the Arch-only gate (R-APPLY-3) becomes a distribution table.	R-APPLY-3	Q-PKG-1
+Q-FED-2	FED	decided	2026-12-01	SELinux on supported Fedora boxes	Enforcing SELinux with a shipped policy is the goal; rig nodes run permissive until it exists.		Q-FED-1
+Q-FED-3	FED	decided	2026-12-01	Knot Resolver 6 on Fedora (Fedora 43 ships 5.7.6)	Knot Resolver 6 is not on Fedora and not waiting: find an alternative resolver path.		Q-FED-1
+Q-FED-4	FED	decided	2026-12-01	systemd-networkd on Fedora and Debian 13	The takeover installs systemd-networkd and masks NetworkManager on Fedora and Debian 13, as on Arch.	R-APPLY-14,R-NET-11	Q-FED-1
+Q-FED-5	FED	decided	2026-12-01	rpm signing and channel	rpms are signed per package in the workflow; the key and release signing stay the owner's.		Q-FED-1
+Q-FED-6	FED	decided	2026-12-01	rig-fedora addresses and CI group	rig-fedora addresses stay; renumber if the overlap bites.		Q-FED-1
+Q-FED-7	FED	decided	2026-12-01	rig-fedora-isp on Fedora or Arch	rig-fed-isp stays on Fedora (the node is already Fedora).		Q-FED-1
 Q-FW-1	FW	decided	2026-10-27	The lock-out guard has holes	One rule: unless allow_lockout is set, at least one zone admits ssh.		
 Q-FW-2	FW	decided	2026-10-27	hold_ssh: lan with a shared WAN admits ssh on the underlay	Security fix in the formula now: the hold ruleset's WAN group includes the underlay.	R-FW-6	
 Q-FW-3	FW	decided	2026-10-27	HA port forwards match only some WAN VIPs	Match every WAN-side shared address, never a LAN-side one.	R-NAT-2	

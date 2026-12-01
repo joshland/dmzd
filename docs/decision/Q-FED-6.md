@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FED-6: rig-fedora addresses and CI group
 
+Decision: rig-fedora addresses stay; renumber if the overlap bites.
+
 ## Question
 
 rig-fedora addresses and CI group. Raised by [docs/dev/FEDORA-PLAN.md](../dev/FEDORA-PLAN.md) (section 5, proposed record Q-FED-6).

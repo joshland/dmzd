@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FED-3: Knot Resolver 6 on Fedora (Fedora 43 ships 5.7.6)
 
+Decision: Knot Resolver 6 is not on Fedora and not waiting: find an alternative resolver path.
+
 ## Question
 
 Knot Resolver 6 on Fedora (Fedora 43 ships 5.7.6). Raised by [docs/dev/FEDORA-PLAN.md](../dev/FEDORA-PLAN.md) (section 5, proposed record Q-FED-3).

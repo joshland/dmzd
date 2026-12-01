@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-FED-5: rpm signing and channel
 
+Decision: rpms are signed per package in the workflow; the key and release signing stay the owner's.
+
 ## Question
 
 rpm signing and channel. Raised by [docs/dev/FEDORA-PLAN.md](../dev/FEDORA-PLAN.md) (section 5, proposed record Q-FED-5).
