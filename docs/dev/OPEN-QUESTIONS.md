@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-11-30 | [Q-CFG-9](../decision/Q-CFG-9.md) | Add `firewall.local_ports` (R-FW-41) to reference/gateway.schema.json, the owner's file | Not decided. A add the key, B wait for the review of the key names (A recommended). |
 | 2026-11-27 | [Q-RTG-5](../decision/Q-RTG-5.md) | Who owns /etc/bird/dmz-role.conf under HA: the apply (configured role, today) or the gate (VRRP state)? With report-71 fixed both write it, so an apply on a node whose state differs from its role is not idempotent (rig run 929) | Not decided. A gate owns, apply seeds once (recommended); B apply renders from the state; C ignore in idempotency |
 | 2026-11-27 | [Q-RIG-4](../decision/Q-RIG-4.md) | How a Prometheus polls the rig nodes at field cadence with no certificate or token handling on its side (the API is LAN-only and the rollback renews tokens) | Not decided. A Alloy on each node scrapes locally and remote-writes (recommended), B a relay on each rig client, C a fixed token restored each apply (product change), D WAN listener (rejected) |
 | 2026-11-25 | [Q-HA-31](../decision/Q-HA-31.md) | May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment (reverses R-SW-2, R-SW-3) | Not decided. A no, B opt-in signed unicast raw-Ethernet path in the Go guard (recommended, after M3), C readiness probe only, D a separate Zig service |
