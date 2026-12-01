@@ -14,7 +14,7 @@ import (
 
 // Key sets of the section checks (R-VAL-6).
 var keySets = map[string][]string{
-	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns"},
+	"":                       {"hostname", "links", "wan", "lan", "ha", "bird", "firewall", "monitor", "performance", "vpn", "dns", "schema_version", "admin", "ipv6_pd", "sysctl", "routes", "routing", "doctor", "time", "api", "ddns", "logging"},
 	"wan":                    {"match", "link", "name", "mode", "address", "gateway", "dns", "secondary", "ipv6", "dhcp_servers", "shaping"},
 	"lan":                    {"match", "link", "name", "mode", "address", "domain", "dhcp", "dns", "secondary", "to_wan", "to_local", "ipv6", "ntp", "remote_networks"},
 	"wan.ipv6":               {"mode", "address", "gateway", "tunnel"},
@@ -273,6 +273,7 @@ func (r *run) validate() []string {
 	r.checkCross()
 	r.checkBird()
 	r.checkFirewall()
+	r.checkLogging()
 	return r.errs
 }
 

@@ -75,3 +75,4 @@ alerts. The DNS query log is stored locally only when there is no Loki. Before t
 - [ ] Schema and config: add `logging.journal.ram`, `logging.storage` and `logging.ship.loki` (a decision on reference/gateway.schema.json goes to the owner).
 - [ ] Measure the disk writes of each unit during the soak (journal, Kea lease file, Knot Resolver cache) before the defaults are chosen.
 - [x] contrib/observability: add the Vector example, the Loki alert rules and a Grafana logs dashboard.
+- Note (2026-11-30): `logging.ship.loki`, `logging.journal.ram` and `logging.storage` are accepted by the validator and the model; the schema and the apply wiring are open.

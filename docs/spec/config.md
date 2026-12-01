@@ -105,6 +105,7 @@ for the key sets.
 | `bird` | mapping (3.6) | default: no BIRD | 09 | only when something uses `bird` |
 | `firewall` | mapping (3.7) | defaults per key | 04 | |
 | `monitor` | mapping (3.8) | defaults per key | 14 | |
+| `logging` | mapping (R-LOG-13) | default: absent, no shipping | 14 | `ship.loki`, `journal.ram`, `storage`; the validator refuses unknown keys under it |
 | `performance` | mapping (3.8) | defaults per key | 03, 04 | |
 | `vpn` | mapping namespace name -> namespace (3.9) | default `{}` | 08 | |
 | `dns` | mapping (3.10) | defaults per key | 06 | |
