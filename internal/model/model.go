@@ -632,6 +632,22 @@ func (n *Namespace) VethNS() string   { return "host0" }
 func (n *Namespace) Unit() string     { return "dmz-vpn@" + n.Name + ".service" }
 
 // Model is the whole resolved configuration.
+// Logging is the typed `logging` section (R-LOG-13). It holds no secret: CredentialsFile is a path that Vector reads itself.
+type Logging struct {
+	Loki       *LokiShip `json:"loki,omitempty"` // nil: no shipping
+	JournalRAM bool      `json:"journal_ram,omitempty"`
+	Storage    string    `json:"storage,omitempty"` // auto, ssd, hdd, flash; empty when unset
+}
+
+// LokiShip is logging.ship.loki.
+type LokiShip struct {
+	URL             string            `json:"url"`
+	CredentialsFile string            `json:"credentials_file,omitempty"`
+	Tenant          string            `json:"tenant,omitempty"`
+	Labels          map[string]string `json:"labels,omitempty"`
+	BufferMB        int64             `json:"buffer_mb,omitempty"`
+}
+
 type Model struct {
 	Hostname      string       `json:"hostname"`
 	Wan           *Wan         `json:"wan"`
@@ -644,6 +660,7 @@ type Model struct {
 	MonitorDetail bool         `json:"monitor_detail"`
 	NflogRate     *int64       `json:"nflog_rate"` // pkts/s cap on the nflog copy of drops; 0 = unlimited; nil renders no limit
 	Performance   Performance  `json:"performance"`
+	Logging       *Logging     `json:"logging,omitempty"` // R-LOG-13; nil when the section is absent
 	Links         []NetLink    `json:"links"`
 	DnsConf       DnsConf      `json:"dnsconf"`
 	PD            *PD          `json:"pd,omitempty"`       // schema v2: LAN IPv6 by prefix delegation

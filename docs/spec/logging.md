@@ -118,9 +118,9 @@ not implement it.
 Decided in [Q-LOG-4](../decision/Q-LOG-4.md); the schema key waits on [Q-LOG-5](../decision/Q-LOG-5.md). Shipping is optional and only adds: with it off, or Loki unreachable, the box behaves as in
 standalone mode (R-LOG-1). Examples are in `contrib/observability/` ([OBSERVABILITY.md](../admin/OBSERVABILITY.md)).
 
-**R-LOG-13** (planned; TestVector_RLOG13_Validate; Q-LOG-4, Q-LOG-5) The key `logging.ship.loki` is absent by default (no shipping). When present it holds `url` (http or https, required),
+**R-LOG-13** (built; TestLogging_RLOG13_Validate, TestLogging_RLOG13_Resolve, TestVector_RLOG13_Validate; Q-LOG-4, Q-LOG-5) The key `logging.ship.loki` is absent by default (no shipping). When present it holds `url` (http or https, required),
 `credentials_file` (an absolute path, optional), `tenant` (optional, `[A-Za-z0-9_.-]{1,150}`), `labels` (optional extra static labels, keys `[a-z_][a-z0-9_]*`, never `node`, `unit` or `tag`) and
-`buffer_mb` (0, or 256 to 4096). The renderer (`render.VectorConfig.Render`) refuses anything else; the schema and the model field wait on Q-LOG-5. dmzd shall never read the credentials file and never put a secret in `gateway.yml`, the plan, the rendered
+`buffer_mb` (0, or 256 to 4096). The renderer (`render.VectorConfig.Render`) refuses anything else; the validator (`checkLogging`) and the model (`model.Logging`) take the same keys, and also `logging.journal.ram` (a boolean) and `logging.storage` (auto, ssd, hdd or flash), which have no effect yet; `reference/gateway.schema.json` is to gain the object (Q-LOG-5, approved). dmzd shall never read the credentials file and never put a secret in `gateway.yml`, the plan, the rendered
 configuration or a log line: the file is a path that Vector reads itself.
 
 **R-LOG-14** (planned; TestVector_RLOG14_UnitsAndLabels, TestVector_RLOG14_RedactsSecrets; Q-LOG-4) What is shipped: the journal lines of `dmz*` units (the daemon, `dmz-*` helpers), `kea-dhcp4-server.service`,

@@ -229,6 +229,7 @@ func resolve(cfg dict) *Model {
 	rate := getd(mon, "nflog_rate", int64(100))
 	m.NflogRate = optI64(rate)
 	m.Performance = resolvePerformance(sub(cfg, "performance"))
+	m.Logging = resolveLogging(sub(cfg, "logging"))
 	for _, x := range items(cfg, "links") {
 		m.Links = append(m.Links, resolveNetlink(x.(dict)))
 	}
@@ -915,4 +916,34 @@ func resolveTime(cfg dict) *TimeConf {
 		t.Custom = true
 	}
 	return t
+}
+
+// strOrEmpty is str, with "" for an absent key (str renders nil as Python's "None").
+func strOrEmpty(v any) string {
+	if v == nil {
+		return ""
+	}
+	return str(v)
+}
+
+// resolveLogging builds the typed logging section (R-LOG-13); nil when it is absent or empty. The document is already validated.
+func resolveLogging(lg dict) *Logging {
+	if !truthy(lg) {
+		return nil
+	}
+	out := &Logging{JournalRAM: truthy(get(sub(lg, "journal"), "ram")), Storage: strOrEmpty(get(lg, "storage"))}
+	if lk := sub(sub(lg, "ship"), "loki"); truthy(lk) {
+		l := &LokiShip{URL: str(get(lk, "url")), CredentialsFile: strOrEmpty(get(lk, "credentials_file")), Tenant: strOrEmpty(get(lk, "tenant"))}
+		if b := optI64(get(lk, "buffer_mb")); b != nil {
+			l.BufferMB = *b
+		}
+		if lm, ok := get(lk, "labels").(dict); ok && truthy(lm) {
+			l.Labels = map[string]string{}
+			for _, k := range lm.Keys() {
+				l.Labels[str(k)] = str(get(lm, str(k)))
+			}
+		}
+		out.Loki = l
+	}
+	return out
 }

@@ -1,9 +1,9 @@
 ---
 id: Q-LOG-5
 title: "The schema change for logging.ship.loki (and logging.journal.ram, logging.storage)"
-status: open
+status: decided
 raised: 2026-11-30
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: [R-LOG-13, R-LOG-14, R-LOG-15, R-LOG-16]
 spec: [docs/spec/logging.md]
@@ -38,8 +38,11 @@ A. Proposed fragment (`logging`, `additionalProperties: false`):
 
 ## Decision
 
-Open.
+Owner (2026-11-30), verbatim: "q-ai-2: option a; q-cfg-9: option a and you have approval to change the golden schema; q-log-4: option c; q-link-1: if systemd support lldp, let's use it; q-sec-7: accept the defaults you outlined.; q-rtg-5: gate owns the content" (the owner wrote "q-log-4"; asked which record was meant, the owner chose, verbatim: "Q-LOG-5 option A: add logging to the schema (Recommended)").
+
+Option A: `logging` is added to the schema exactly as described above, under the same approval as Q-CFG-9 to change reference/gateway.schema.json.
 
 ## Actions
 
 - [ ] Owner: extend `reference/gateway.schema.json` (option A), then the validator and model field follow (R-LOG-13).
+- Note (2026-11-30): validator (`checkLogging`) and model (`model.Logging`) are done and tested (R-LOG-13); the schema edit is still open (blocked, see Q-CFG-9).
