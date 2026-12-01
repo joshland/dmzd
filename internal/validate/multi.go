@@ -88,7 +88,7 @@ func validateMulti(cfg dict, lans []any) []string {
 			}
 		}
 	}
-	first := &run{cfg: copyWith(cfg, "lan", clean(zd[0])), extraLanNets: extra, zones: zones, zonesSet: true, extraLanV6: extra6}
+	first := &run{cfg: copyWith(cfg, "lan", clean(zd[0])), extraLanNets: extra, zones: zones, zonesSet: true, extraLanV6: extra6, allLans: lans}
 	for _, e := range first.validate() {
 		add(lanIdx(e, 0))
 	}

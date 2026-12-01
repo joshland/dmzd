@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -890,6 +891,11 @@ func buildFirewall(m *model.Model) string {
 			}
 			inp.add(fmt.Sprintf(`iifname "%s" %s daddr %s tcp dport %d accept`, l.Name, fam, a.Addr, a.Port), c+" dmzd api listener (api.listen)")
 		}
+		for _, lp := range m.Firewall.LocalPorts { // R-FW-41: extra ports on this zone's interface only, after the services
+			if rule, why := localPortRule(lp, l); rule != "" {
+				inp.add(rule, c+" "+why)
+			}
+		}
 		if m.ServesTime(l) { // R-TIME-6: NTP is accepted from a served zone only, never from the WAN side
 			inp.add(fmt.Sprintf(`iifname "%s" udp dport 123 accept`, l.Name), c+" ntp server")
 		} else if shared != nil && m.Time != nil && l == m.Lan0() && shared.PeerLan.IsValid() { // R-TIME-12: the standby follows the active node over the LAN
@@ -1364,4 +1370,28 @@ func bgpNeighborOn(m *model.Model, b *model.BGP, l *model.Lan) bool {
 		}
 	}
 	return false
+}
+
+// localPortRule renders one firewall.local_ports entry for the LAN zone l (R-FW-41), or "" when the entry names other zones only.
+func localPortRule(lp model.LocalPort, l *model.Lan) (rule, why string) {
+	if len(lp.Zones) > 0 && !slices.Contains(lp.Zones, l.Zone) {
+		return "", ""
+	}
+	r := fmt.Sprintf(`iifname "%s" `, l.Name)
+	if len(lp.From) > 0 {
+		src := make([]string, len(lp.From))
+		for i, p := range lp.From {
+			src[i] = p.String()
+		}
+		r += "ip saddr { " + strings.Join(src, ", ") + " } "
+	}
+	port := strconv.FormatInt(lp.Port, 10)
+	if lp.PortHi > 0 {
+		port += "-" + strconv.FormatInt(lp.PortHi, 10)
+	}
+	why = "local " + lp.Proto + " " + port
+	if lp.Comment != "" {
+		why += ": " + lp.Comment
+	}
+	return r + lp.Proto + " dport " + port + " accept", why
 }
