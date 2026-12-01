@@ -1,5 +1,7 @@
 """The rig suite's own tests: configs, coordinator, workflow, and the probes against real kernel networking."""
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -30,7 +32,7 @@ class Modules(unittest.TestCase):
     run, so a typo in it (run 76: an IndentationError in suite_v.py, untouched by two runs that did not select phase V) would
     otherwise surface only when that phase is next run, on the rig."""
 
-    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_n", "suite_x", "suite_t", "suite_u", "suite_tm", "rigtime", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_n", "suite_i", "suite_x", "suite_t", "suite_u", "suite_tm", "rigtime", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
 
     def test_every_phase_module_has_the_runner_interface(self):
         """suite.py calls m.blocks() and m.PARTNERS for the phase it loads (run 22: suite_s had no PARTNERS and all four jobs died)."""
@@ -1081,3 +1083,350 @@ class ApiLanBlocks(unittest.TestCase):
             suite_a.API_PORT = old
         th.join(5)
         self.assertTrue(got and got[0] < 1000, got)
+
+
+class PhaseI(unittest.TestCase):
+    """Phase I (the 2.0.x features: NAT-leak guard, pair CA, DHCP sent to the VIP, ha sync push, local_ports, LLDP): wiring, the configs and the judges its blocks use,
+    fed canned good and bad node output. The rig-less rehearsal of the phase."""
+
+    MACS = PhaseW.MACS
+    CHAIN = ('table inet dmz {\n chain nat_guard {\n  type filter hook postrouting priority srcnat + 10; policy accept;\n'
+             '  oifname "ens18" ip saddr @lan_nets counter name "nat_leak" drop comment "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves"\n }\n}\n')
+    COUNTER = 'table inet dmz {\n counter nat_leak {\n  packets 12 bytes 1008\n }\n}\n'
+
+    def sa_workflow(self):
+        return PhaseN.sa_workflow()
+
+    def test_wired_in_everywhere(self):
+        import suite_i
+        self.assertEqual(suite.PHASE_NODES["I"], ["hosta", "hostb", "cli1", "cliw"])
+        self.assertEqual({p: n for p, n, _ in genwf.PHASES}["I"], suite.PHASE_NODES["I"])
+        self.assertIn("I", [p for p, _, _ in genwf.SA_PHASES])
+        self.assertIs(suite.load_phase("I"), suite_i)
+        self.assertIn("  i-hosta:", genwf.build())
+        self.assertIn("  i-clean-cliw:", genwf.build())
+        self.assertIn("  i-hostb:", self.sa_workflow())
+        for sa in (False, True):
+            names = []
+            for b in suite_i.blocks(sa):
+                names.append(b.name)
+                for k in b.funcs:
+                    self.assertIn(k, suite.PHASE_NODES["I"], (sa, b.name, k))
+            self.assertEqual(len(names), len(set(names)), sa)
+            self.assertEqual(names[-1], "final")
+            self.assertEqual(("i4-skip" in names), sa)
+            self.assertEqual(("i4-link" in names), not sa)
+            for n in ("i1-leak", "i2-serve", "i3-client", "i5-on", "i6-lan"):
+                self.assertIn(n, names)
+        self.assertEqual([b.name for b in suite_i.blocks(True)][:3], ["sw0", "fixture", "apply"])
+        self.assertEqual([b.name for b in suite_i.blocks(False)][:2], ["gate0", "apply"])
+
+    def test_every_check_cites_a_requirement_and_each_block_family_has_a_check(self):
+        src = open(os.path.join(RIG, "suite_i.py")).read()
+        ids = set(re.findall(r'"(I\d\.[A-Za-z0-9._{}-]+)"', src))
+        for n in range(1, 7):
+            self.assertTrue([i for i in ids if i.startswith(f"I{n}.")], f"I{n} has no check")
+        for rid in ("R-NAT-8", "R-NAT-9", "R-NAT-10", "AL-NAT-1", "R-API-18", "R-API-21", "AL-API-1", "R-DHCP-15", "AL-DHCP-1", "R-CLI-87", "R-API-23", "R-AI-10", "R-FW-41", "R-LINK-14", "AL-LINK-1", "R-LINK-15"):
+            self.assertIn(rid, src)
+
+    def test_configs(self):
+        for shared in (False, True):
+            for n in ("hosta", "hostb"):
+                c = rigcfg.i_pair(n, self.MACS, shared=shared)
+                self.assertEqual(c["schema_version"], 2)
+                self.assertIn("api", c["firewall"]["lan_to_local"])
+                self.assertNotIn("local_ports", c["firewall"])
+                self.assertNotIn("lldp", c)
+                self.assertEqual(bool(c["ha"].get("wan", {}).get("shared")), shared)
+        c = rigcfg.i_local_ports(rigcfg.i_pair("hosta", self.MACS))
+        self.assertEqual(c["firewall"]["local_ports"], [{"proto": "tcp", "port": rigcfg.I_PORT, "comment": "rig phase I"}])
+        c = rigcfg.i_lldp(rigcfg.i_pair("hosta", self.MACS))
+        self.assertEqual(c["lldp"], {"enabled": True, "advertise": True})
+        self.assertNotIn("lldp", c["wan"])
+        c = rigcfg.i_lldp(rigcfg.i_pair("hosta", self.MACS), wan_advertise=True)
+        self.assertEqual(c["wan"]["lldp"], {"advertise": True})
+        labels = [lb for lb, _, _ in rigcfg.all_configs()]
+        for lb in ("i-vip-hosta", "i-shared-hostb", "i-vip-ports-hosta", "i-vip-lldp-hostb", "i-shared-lldp-hosta"):
+            self.assertIn(lb, labels)
+
+    def test_validate_the_configs_with_the_real_dmzctl(self):
+        """The real dmzctl validates every phase I config (skipped when go is not installed)."""
+        import yaml
+        if shutil.which("go") is None:
+            self.skipTest("go is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "dmzctl")
+            cp = subprocess.run(["go", "build", "-o", exe, "./cmd/dmzctl"], cwd=ROOT, capture_output=True, text=True)
+            if cp.returncode:
+                self.skipTest("dmzctl does not build here: " + cp.stderr[-200:])
+            for label, node, cfg in rigcfg.all_configs():
+                if not label.startswith("i-"):
+                    continue
+                f = os.path.join(tmp, label + ".yml")
+                with open(f, "w") as fh:
+                    yaml.safe_dump(cfg, fh, sort_keys=False)
+                r = subprocess.run([exe, "-c", f, "validate"], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, (label, r.stdout[-300:], r.stderr[-300:]))
+
+    # -- I1
+    def test_guard_judge_RNAT8(self):
+        import suite_i as I
+        ok, wan, why = I.guard_judge(self.CHAIN, self.COUNTER)
+        self.assertTrue(ok, why)
+        self.assertEqual(wan, "ens18")
+        self.assertFalse(I.guard_judge("", self.COUNTER)[0])                                                   # no chain
+        self.assertFalse(I.guard_judge(self.CHAIN, "")[0])                                                     # no counter
+        self.assertFalse(I.guard_judge(self.CHAIN.replace(" drop ", " accept "), self.COUNTER)[0])             # not a drop
+        self.assertFalse(I.guard_judge(self.CHAIN.replace("srcnat + 10", "filter"), self.COUNTER)[0])          # wrong hook priority
+        self.assertEqual(I.guard_judge(self.CHAIN.replace("ens18", "wan0"), self.COUNTER)[1], "wan0")
+        self.assertEqual(I.counter_packets(self.COUNTER), 12)
+        self.assertIsNone(I.counter_packets("Error: No such file or directory"))
+
+    def test_nat_heal_judges_RNAT9(self):
+        import suite_i as I
+        out = "udp 192.168.17.50:51820 -> 10.77.0.165:9200\nicmp 192.168.17.50 -> 10.77.0.165\n"
+        self.assertEqual(I.found_flows(out), [("udp", "192.168.17.50", 51820, "10.77.0.165", 9200), ("icmp", "192.168.17.50", None, "10.77.0.165", None)])
+        self.assertEqual(I.found_flows("nat-heal (rig): no conntrack entry leaves the WAN without NAT"), [])
+        self.assertTrue(I.heal_none("nat-heal (rig): no conntrack entry leaves the WAN without NAT"))
+        self.assertFalse(I.heal_none(out))
+        done = "nat-heal (rig-I1): 1 conntrack entries left the WAN with a LAN source and no NAT (R-NAT-9, report-84); deleted 1: udp 192.168.17.50:51820 -> 10.77.0.165:9200"
+        self.assertEqual(I.heal_deleted(done), 1)
+        self.assertEqual(I.heal_deleted("nat-heal (rig): no conntrack entry leaves the WAN without NAT"), 0)
+        self.assertEqual(I.heal_deleted(done.replace("deleted 1:", "deleted 0:") + "; 1 deletes failed: x"), 0)
+
+    def test_capture_judges_RNAT8(self):
+        import suite_i as I
+        cap = ("12:00:01.1 02:00:00:aa:00:18 > 02:00:00:00:00:01, ethertype IPv4 (0x0800), length 51: IP 10.77.5.170.51820 > 10.77.0.165.9200: UDP, length 9\n"
+               "12:00:01.6 02:00:00:aa:00:18 > 02:00:00:00:00:01, ethertype IPv4 (0x0800), length 51: IP 192.168.17.50.51820 > 10.77.0.165.9200: UDP, length 9\n")
+        src = I.capture_sources(cap)
+        self.assertEqual(src, ["10.77.5.170", "192.168.17.50"])
+        self.assertEqual(I.lan_sourced(src), ["192.168.17.50"])
+        self.assertEqual(I.lan_sourced(["10.77.5.170"]), [])
+        self.assertEqual(I.capture_sources("0 packets captured"), [])
+
+    # -- I2
+    STATUS = ("pair CA     dmzd pair CA rig-ha, sha256 ab12cd, valid until 2036-12-01\n"
+              "API cert    /etc/dmz/api.crt, issued by the pair CA, valid until 2028-01-02 (396 days), sha256 ff00\n"
+              "names       192.168.17.2 192.168.17.1 192.168.255.1 rig-hosta dmzd\n")
+
+    def test_ca_status_and_names_RAPI19_RAPI22(self):
+        import suite_i as I
+        s = I.ca_status(self.STATUS)
+        self.assertTrue(s["by_ca"])
+        self.assertEqual((s["ca"], s["until"], s["days"]), ("2036-12-01", "2028-01-02", 396))
+        self.assertTrue(I.cert_names_judge(s["names"], ["192.168.17.2", "192.168.17.1", "rig-hosta", "dmzd"], ["10.77.5.160", "10.77.5.170"])[0])
+        self.assertFalse(I.cert_names_judge(s["names"], ["192.168.17.3"], [])[0])                              # a name missing
+        self.assertFalse(I.cert_names_judge(s["names"] + ["10.77.5.170"], ["dmzd"], ["10.77.5.170"])[0])      # a WAN-side name (R-API-8)
+        selfsigned = self.STATUS.replace("issued by the pair CA", "self-signed")
+        self.assertFalse(I.ca_status(selfsigned)["by_ca"])
+        stale = self.STATUS.replace("issued by the pair CA", "NOT issued by the pair CA (dmzd issues it within the hour; systemctl restart dmzd does it now)")
+        self.assertFalse(I.ca_status(stale)["by_ca"])
+        self.assertEqual(I.ca_status("pair CA     none (/etc/dmz/ha/api-ca.crt)")["ca"], None)
+
+    def test_tls_result(self):
+        import suite_i as I
+        self.assertEqual(I.tls_result("OK 192.168.17.2,192.168.17.1,rig-hosta"), ("OK", ["192.168.17.2", "192.168.17.1", "rig-hosta"]))
+        self.assertEqual(I.tls_result("STATUS 200"), ("STATUS", 200))
+        self.assertEqual(I.tls_result("noise\nSTATUS 401"), ("STATUS", 401))
+        kind, why = I.tls_result("FAIL SSLCertVerificationError [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
+        self.assertEqual(kind, "FAIL")
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", why)
+        self.assertEqual(I.tls_result("")[0], "FAIL")
+
+    def test_https_script_verifies_with_the_ca_file_and_refuses_without(self):
+        """The script the client runs, against a real TLS server whose certificate a throw-away CA issued for an IP (openssl needed)."""
+        import suite_i as I
+        if shutil.which("openssl") is None:
+            self.skipTest("openssl is not installed")
+        import ssl
+        import socket
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            def ssl_(*a):
+                return subprocess.run(["openssl"] + list(a), cwd=tmp, capture_output=True, text=True, check=True)
+            ssl_("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "ca.key")
+            ssl_("req", "-x509", "-new", "-key", "ca.key", "-sha256", "-days", "30", "-subj", "/CN=dmzd pair CA test", "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
+                 "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-out", "ca.crt")
+            ssl_("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "n.key")
+            ssl_("req", "-new", "-key", "n.key", "-subj", "/CN=node", "-out", "n.csr")
+            with open(os.path.join(tmp, "ext"), "w") as fh:
+                fh.write("subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n")
+            ssl_("x509", "-req", "-in", "n.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "30", "-extfile", "ext", "-out", "n.crt")
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(os.path.join(tmp, "n.crt"), os.path.join(tmp, "n.key"))
+            srv = socket.socket()
+            srv.bind(("127.0.0.1", 0))
+            srv.listen(4)
+            port = srv.getsockname()[1]
+
+            def serve():
+                for _ in range(3):
+                    try:
+                        c, _a = srv.accept()
+                        with ctx.wrap_socket(c, server_side=True) as t:
+                            t.recv(1024)
+                            t.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    except (ssl.SSLError, OSError):
+                        pass
+            th = threading.Thread(target=serve, daemon=True)
+            th.start()
+            script = os.path.join(tmp, "https.py")
+            with open(script, "w") as fh:
+                fh.write(I.HTTPS)
+
+            def run(*args):
+                cp = subprocess.run([sys.executable, script, "127.0.0.1", str(port)] + list(args), capture_output=True, text=True, timeout=30)
+                return I.tls_result(cp.stdout)
+            kind, sans = run(os.path.join(tmp, "ca.crt"), "-", "-")
+            self.assertEqual((kind, sans), ("OK", ["127.0.0.1"]))
+            kind, why = run("-", "-", "-")
+            self.assertEqual(kind, "FAIL")
+            self.assertIn("CERTIFICATE_VERIFY_FAILED", why)
+            self.assertEqual(run(os.path.join(tmp, "ca.crt"), "/v1/version", "tok"), ("STATUS", 200))
+
+    # -- I3
+    INPUT = ('chain input {\n type filter hook input priority filter; policy drop;\n iif "lo" accept\n'
+             ' meta pkttype host ip daddr { 192.168.17.1 } udp sport 67 udp dport 67 counter name "dhcp_relay_to_vip" update @dhcp_relay_to_vip_src { ip saddr } comment "R-DHCP-15: a relay sends DHCP to the VIP; count only"\n'
+             ' meta pkttype host ip daddr { 192.168.17.1 } udp sport 68 udp dport 67 counter name "dhcp_client_to_vip" update @dhcp_client_to_vip_src { ip saddr } comment "R-DHCP-15: a client sends DHCP to the VIP; count only"\n'
+             ' ct state invalid drop\n ct state established,related accept\n iifname "ens19" udp dport 67 accept comment "lan dhcp server"\n}\n')
+
+    def test_dhcp_rules_judge_RDHCP15(self):
+        import suite_i as I
+        self.assertTrue(I.dhcp_rules_judge(self.INPUT)[0], I.dhcp_rules_judge(self.INPUT)[1])
+        self.assertFalse(I.dhcp_rules_judge(self.INPUT.replace("update @dhcp_relay_to_vip_src { ip saddr } comment", "update @dhcp_relay_to_vip_src { ip saddr } accept comment", 1))[0])   # a verdict
+        moved = self.INPUT.replace(" ct state invalid drop\n", "").replace(' iif "lo" accept\n', ' iif "lo" accept\n ct state invalid drop\n')
+        self.assertFalse(I.dhcp_rules_judge(moved)[0])                                                      # the rules after `ct state invalid drop`
+        self.assertFalse(I.dhcp_rules_judge(self.INPUT.replace("sport 68", "sport 69"))[0])                 # the client rule missing
+        self.assertFalse(I.dhcp_rules_judge("")[0])
+
+    def test_dhcp_sets_and_doctor_RDHCP15_ALDHCP1(self):
+        import suite_i as I
+        self.assertEqual(I.set_elements("table inet dmz {\n set dhcp_client_to_vip_src {\n  type ipv4_addr\n  elements = { 192.168.17.50 expires 59m58s }\n }\n}"), ["192.168.17.50"])
+        self.assertEqual(I.set_elements("set x {\n type ipv4_addr\n flags dynamic,timeout\n}"), [])
+        relay = [{"check": "dhcp.vip", "level": "defect", "alert": "AL-DHCP-1", "text": "192.168.17.50 sent DHCP as a relay to 192.168.17.1"}]
+        client = [{"check": "dhcp.vip", "level": "ok", "text": "the DHCP client 192.168.17.50 sent to the VIP by unicast; Kea does not answer there"}]
+        none = [{"check": "dhcp.vip", "level": "ok", "text": "no DHCP was sent to the VIP by unicast in the last hour"}]
+        self.assertTrue(I.dhcp_vip_judge(relay, "192.168.17.50", "relay")[0])
+        self.assertFalse(I.dhcp_vip_judge(client, "192.168.17.50", "relay")[0])                             # a client is never raised
+        self.assertTrue(I.dhcp_vip_judge(client, "192.168.17.50", "client")[0])
+        self.assertFalse(I.dhcp_vip_judge(relay, "192.168.17.50", "client")[0])                             # a defect where only a listing is allowed
+        self.assertFalse(I.dhcp_vip_judge(none, "192.168.17.50", "client")[0])
+        self.assertFalse(I.dhcp_vip_judge(relay, "192.168.17.99", "relay")[0])                              # another sender
+
+    # -- I5
+    RULES = ('        iifname "ens19" tcp dport 8765 accept comment "lan local tcp 8765: rig phase I"\n        iifname "ens18" tcp dport 22 accept comment "wan ssh"\n')
+
+    def test_local_port_judge_RFW41(self):
+        import suite_i as I
+        rules, ok, why = I.local_port_judge(self.RULES, 8765, {"ens19"})
+        self.assertTrue(ok, why)
+        self.assertEqual(len(rules), 1)
+        self.assertFalse(I.local_port_judge(self.RULES + '        iifname "ens18" tcp dport 8765 accept comment "x"\n', 8765, {"ens19"})[1])       # also on the WAN
+        self.assertFalse(I.local_port_judge('        tcp dport 8765 accept\n', 8765, {"ens19"})[1])                                                      # no interface
+        self.assertFalse(I.local_port_judge('        iifname "ens19" tcp dport 8765 drop\n', 8765, {"ens19"})[1])                                        # not an accept
+        self.assertFalse(I.local_port_judge('        iifname "ens18" tcp dport 22 accept\n', 8765, {"ens19"})[1])                                        # absent
+        self.assertEqual(I.local_port_judge("", 8765, {"ens19"})[0], [])
+
+    # -- I6
+    LAN_NET = "# dmzd (lan).\n[Match]\nName=ens19\n\n[Network]\nAddress=192.168.17.2/24\nLLDP=yes\nEmitLLDP=nearest-bridge\n\n[Link]\nRequiredForOnline=no\n"
+    WAN_NET = "# dmzd (wan).\n[Match]\nName=ens18\n\n[Network]\nAddress=10.77.5.160/24\nLLDP=yes\n\n[Link]\nRequiredForOnline=routable\n"
+    UNDER = "# dmzd (underlay).\n[Match]\nName=ens18\n\n[Network]\nLLDP=no\nEmitLLDP=no\n"
+
+    def test_lldp_judges_RLINK14(self):
+        import suite_i as I
+        self.assertEqual(I.lldp_flags(self.LAN_NET), (True, True, False))
+        self.assertEqual(I.lldp_flags(self.WAN_NET), (True, False, False))
+        self.assertEqual(I.lldp_flags(self.UNDER), (False, False, True))
+        self.assertEqual(I.lldp_flags("[Network]\nAddress=1.2.3.4/24\n"), (False, False, False))
+        dump = "=== /etc/systemd/network/10-dmz-lan.network\n" + self.LAN_NET + "=== /etc/systemd/network/10-dmz-wan.network\n" + self.WAN_NET
+        files = I.network_files(dump)
+        self.assertEqual(sorted(files), ["10-dmz-lan.network", "10-dmz-wan.network"])
+        self.assertEqual(files["10-dmz-lan.network"]["name"], "ens19")
+        self.assertEqual(I.lldp_flags(files["10-dmz-wan.network"]["text"]), (True, False, False))
+        self.assertEqual(I.lldp_neighbours("[]"), 0)
+        self.assertEqual(I.lldp_neighbours('{"Neighbors": [{"InterfaceName": "ens19", "Neighbors": [{"ChassisID": "x"}, {"ChassisID": "y"}]}]}'), 2)
+        self.assertEqual(I.lldp_neighbours('[{"InterfaceName": "ens19", "Neighbors": [{"ChassisID": "x"}]}]'), 1)
+        self.assertIsNone(I.lldp_neighbours("Failed to connect"))
+
+    def test_lldp_checks_never_a_wan_emit_by_default_and_skip_a_missing_neighbour(self):
+        """lldp_check_files fed the canned files: LAN and HA carry both lines, the WAN none (fail when the WAN carries EmitLLDP and it must not)."""
+        import suite_i as I
+        ha_net = "[Match]\nName=ens20\n\n[Network]\nLLDP=yes\nEmitLLDP=nearest-bridge\n"
+        recs, skips = [], []
+
+        class T:
+            def rec(self, tid, res, detail=""):
+                recs.append((tid, res))
+                return res == "PASS"
+
+            def skip(self, tid, why):
+                skips.append((tid, why))
+
+        class C:
+            node, t = "hosta", T()
+            data = {"base": rigcfg.i_pair("hosta", self.MACS)}
+        dump = lambda *fs: "".join(f"=== /etc/systemd/network/{n}\n{x}" for n, x in fs)    # noqa: E731
+        orig = I.net_dump
+        try:
+            I.net_dump = lambda: dump(("10-dmz-lan.network", self.LAN_NET), ("10-dmz-ha.network", ha_net), ("10-dmz-wan.network", self.WAN_NET))
+            I.lldp_check_files(C, "lan", wan_emits=False)
+            self.assertEqual([r for _, r in recs], ["PASS", "PASS", "PASS"])
+            recs.clear()
+            I.net_dump = lambda: dump(("10-dmz-lan.network", self.LAN_NET), ("10-dmz-ha.network", ha_net), ("10-dmz-wan.network", self.WAN_NET.replace("LLDP=yes\n", "LLDP=yes\nEmitLLDP=nearest-bridge\n")))
+            I.lldp_check_files(C, "lan", wan_emits=False)
+            self.assertEqual([r for _, r in recs], ["PASS", "PASS", "FAIL"])
+            recs.clear()
+            I.lldp_check_files(C, "wan", wan_emits=True)
+            self.assertEqual([r for _, r in recs], ["PASS", "PASS", "PASS"])
+            recs.clear()
+            I.net_dump = lambda: dump(("10-dmz-lan.network", self.LAN_NET.replace("EmitLLDP=nearest-bridge\n", "")), ("10-dmz-ha.network", ha_net))
+            I.lldp_check_files(C, "lan", wan_emits=False)
+            self.assertEqual([r for _, r in recs], ["FAIL", "PASS"])                                         # no advertise on the LAN: a failure
+            self.assertEqual([t for t, _ in skips], ["I6.lan.wan-files"])                                    # no WAN file: skipped, never a pass
+        finally:
+            I.net_dump = orig
+
+    # -- I4
+    def test_push_and_token_judges_RCLI87_RAPI23(self):
+        import suite_i as I
+        self.assertEqual(I.push_words("pushed: the peer planned this node's shared sections, applied them under its rollback timer, its API answered, and the apply is confirmed\n"), "pushed")
+        self.assertEqual(I.push_words("nothing to push: the peer already has the same shared sections"), "nothing")
+        self.assertEqual(I.push_words("nothing to push: the peer planned this node's shared sections and nothing on it would change"), "planned")
+        self.assertEqual(I.push_words("push FAILED at the plan on the peer\n"), "failed")
+        self.assertEqual(I.push_words("nothing pushed: HA is not configured on this node"), "refused")
+        self.assertEqual(I.push_words(""), "unknown")
+        self.assertTrue(I.standby_warned("WARNING: this node is the standby (BACKUP, role secondary). Edits and pushes belong on the active node"))
+        self.assertFalse(I.standby_warned(""))
+        tokens = json.dumps([{"id": "a", "name": "i4-common", "scope": "plan", "hash": "x", "replicated": True}, {"id": "b", "name": "peer-hosta", "scope": "peer", "hash": "y"}])
+        self.assertTrue(I.tokens_replicated(tokens, "i4-common"))
+        self.assertFalse(I.tokens_replicated(tokens, "peer-hosta"))                                          # a per-node token is never replicated
+        self.assertFalse(I.tokens_replicated(tokens.replace("true", "false"), "i4-common"))
+        self.assertTrue(I.tokens_replicated(json.dumps({"tokens": json.loads(tokens)}), "i4-common"))
+        self.assertFalse(I.tokens_replicated("not json", "i4-common"))
+
+    def test_mcp_session(self):
+        import suite_i as I
+        lines = [json.loads(x) for x in I.mcp_requests().splitlines()]
+        self.assertEqual([m.get("method") for m in lines], ["initialize", "notifications/initialized", "tools/call"])
+        self.assertEqual(lines[2]["params"]["name"], "dmz_sync_status")
+        report = {"ha": True, "role": "primary", "peer": {"configured": True, "reachable": True}, "drift": {"in_sync": True}, "reading": ["x"]}
+        out = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}) + "\n" + json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"content": [{"type": "text", "text": json.dumps(report)}], "isError": False}}) + "\n"
+        self.assertEqual(I.mcp_report(out), report)
+        bad = json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"content": [{"type": "text", "text": "boom"}], "isError": True}})
+        self.assertIsNone(I.mcp_report(bad))
+        self.assertIsNone(I.mcp_report(""))
+
+    def test_blocks_restore_the_baseline(self):
+        """Every block that applies a variant is followed by one that applies the baseline (so a later phase or a second run starts clean)."""
+        import suite_i as I
+        src = open(os.path.join(RIG, "suite_i.py")).read()
+        for variant, restore in (("i5_on", "i5_off"), ("i4_iface", "i4_end"), ("i6_lan", "i6_wan")):
+            self.assertIn(f"def {variant}", src)
+            self.assertIn(f"def {restore}", src)
+        self.assertIn("apply_base(ctx, \"I5.off\")", src)
+        self.assertIn("apply_base(ctx, \"I4.restore\")", src)
+        self.assertIn("apply_base(ctx, \"I6.off\")", src)
+        names = [b.name for b in I.blocks(False)]
+        self.assertLess(names.index("i5-on"), names.index("i5-off"))
+        self.assertLess(names.index("i4-iface"), names.index("i4-end"))
+        self.assertLess(names.index("i6-lan"), names.index("i6-wan"))
