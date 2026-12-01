@@ -18,7 +18,7 @@ R-AI-6	AI	built	dmzctl diagram FILE [--format archify] [--out F] shall write, fr
 R-AI-7	AI	built	dmzd shall tell the user which features of the gateway the document ...		8,TestFeaturesCmd_RAI7,TestFeatures_RAI7_Catalogue,TestFeatures_RAI7_States	unit
 R-AI-8	AI	built	dmzctl secret check and set also work against another box. dmzctl secret ...	Q-SEC-4	5,TestSecretCheck_RAI8_SameAnswerAsTheAPI,TestSecretCheck_RAI8_PrintPresence,TestSecretSet_RAI8_SendsTheValueAndPrintsNone	unit
 R-AI-9	AI	built	Metrics, trends and dashboards for the assistant. dmz-mcp shall offer, read only: ...		5,TestMetrics_RAI9_FilteredScrape,TestRates_RAI9_ErrorCountersThatMoved,TestAlerts_RAI9	unit
-R-AI-10	AI	built	The HA sync state for the assistant. dmz-mcp shall offer dmz_sync_status, read ...	Q-HA-38	2,TestSyncStatus_RAI10,TestSyncStatus_RAI10_Description	unit
+R-AI-10	AI	built	The HA sync state for the assistant. dmz-mcp shall offer dmz_sync_status, read ...	Q-HA-38	2,TestSyncStatus_RAI10,TestSyncStatus_RAI10_Description	rig+unit
 R-AI-11	AI	built	dmz-mcp setup wires dmz-mcp into the admin's workstation. dmz-mcp setup --host [user@]fw ...		18,TestSetup_RAI11_Pin,TestSetup_RAI11_Config,TestSetup_RAI11_Token	unit
 R-AI-12	AI	built	The capture package (pure, not yet wired). internal/capture shall build the argument ...	Q-AI-2	7,TestArgv_RAI12_TypedFieldsOnly,TestArgv_RAI12_Rejects,TestSpec_RAI12_Timeout	unit
 R-AI-13	AI	built	The capture through the API and dmz-mcp. dmzd shall run R-AI-12's argv ...	Q-AI-2	10,TestCapture_RAI13_ScopeIsNarrow,TestCapture_RAI13_TokenReplicates,TestCapture_RAI13_RunsAnalysesAndAudits	unit
@@ -50,12 +50,12 @@ R-API-14	API	built	The listener set in the document. api.listen: ADDRESS:PORT (s
 R-API-15	API	built	Host metrics pass through dmzd. A Prometheus node exporter on the node ...	Q-API-4	6,TestNodeMetrics_RAPI15_PassThrough,TestNodeMetrics_RAPI15_ExporterProblemsAre503WithTheFix,TestNodeMetrics_RAPI15_ReadScopeAndDocumented	unit
 R-API-16	API	built	What each service costs, and the storage that grows. GET /metrics shall ...		4,TestUnits_RAPI16_ResourcesPerUnit,TestStorage_RAPI16_DirSizesCached,TestNodeDashboard_RAPI15_UsesOnlyPassedThroughCollectors	unit
 R-API-17	API	built	The sync state over the API, read scope. On an HA node ...		4,TestSyncStatus_RAPI17_SectionsAndVersions,TestSyncStatus_RAPI17_UnreachablePeerIsAnError,TestStatus_RAPI17_HABlock	unit
-R-API-18	API	built, gap	The pair CA. A pair shall have one certificate authority: an ECDSA ...	Q-SEC-6	4,TestCA_RAPI18_MadeOnceSavedWithItsModes,TestExchange_RAPI18_PairCACarriedSealedNeverANodeKey,TestMigrate_RAPI18_ExistingPairMovesToTheCA	bed+unit
-R-API-19	API	built	The node certificate. On a node with the pair CA, the API ...		4,TestExchange_RAPI19_NewPrefixReissuesBeforeTheChecks,TestNodeCert_RAPI19_NamesValidityAndTheNodesOwnKey,TestNodeNames_RAPI19_OwnSharedOverlayNeverWAN	unit
-R-API-20	API	built	Issue and renewal by the daemon. dmzd serve shall, on a node ...		5,TestNodeCert_RAPI20_RenewedBeforeExpiryAndOnNewNames,TestListener_RAPI20_ServesTheRenewedCertificateToAClientWithoutAServerName,TestPairCert_RAPI20_IssuesFromTheCAAndTheListenerServesTheNewOne	unit
-R-API-21	API	built	The peer's certificate. The peer sync (R-API-5, R-HA-18, the key sync, ha ...		2,TestVerifyPeer_RAPI21_CAAndNameElseThePin,TestPeerClient_RAPI21_PairCAAndNameElseThePin	bed+unit
-R-API-22	API	built, gap	The clients trust the CA file. dmzctl ha ca show shall print ...		4,TestCAShow_RAPI22_PublicCertificateOnly,TestSetup_RAPI22_WritesThePairCAAsCAFile,TestClient_RAPI22_CAFileTrustsEveryNodeOfThePair	unit
-R-API-23	API	built, gap	The access tokens are common to the pair. The tokens of the ...	Q-HA-13,Q-HA-38,Q-OVL-1	4,TestTokens_RAPI23_ReplaceKeepsLocalAndFollowsThePeer,TestTokens_RAPI23_BackupPullsThePrimarysTokensSealed,TestTokens_RAPI23_OnlyAnHANodeServes	unit
+R-API-18	API	built, gap	The pair CA. A pair shall have one certificate authority: an ECDSA ...	Q-SEC-6	4,TestCA_RAPI18_MadeOnceSavedWithItsModes,TestExchange_RAPI18_PairCACarriedSealedNeverANodeKey,TestMigrate_RAPI18_ExistingPairMovesToTheCA	rig+bed+unit
+R-API-19	API	built	The node certificate. On a node with the pair CA, the API ...		4,TestExchange_RAPI19_NewPrefixReissuesBeforeTheChecks,TestNodeCert_RAPI19_NamesValidityAndTheNodesOwnKey,TestNodeNames_RAPI19_OwnSharedOverlayNeverWAN	rig+unit
+R-API-20	API	built	Issue and renewal by the daemon. dmzd serve shall, on a node ...		5,TestNodeCert_RAPI20_RenewedBeforeExpiryAndOnNewNames,TestListener_RAPI20_ServesTheRenewedCertificateToAClientWithoutAServerName,TestPairCert_RAPI20_IssuesFromTheCAAndTheListenerServesTheNewOne	rig+unit
+R-API-21	API	built	The peer's certificate. The peer sync (R-API-5, R-HA-18, the key sync, ha ...		2,TestVerifyPeer_RAPI21_CAAndNameElseThePin,TestPeerClient_RAPI21_PairCAAndNameElseThePin	rig+bed+unit
+R-API-22	API	built, gap	The clients trust the CA file. dmzctl ha ca show shall print ...		4,TestCAShow_RAPI22_PublicCertificateOnly,TestSetup_RAPI22_WritesThePairCAAsCAFile,TestClient_RAPI22_CAFileTrustsEveryNodeOfThePair	rig+unit
+R-API-23	API	built, gap	The access tokens are common to the pair. The tokens of the ...	Q-HA-13,Q-HA-38,Q-OVL-1	4,TestTokens_RAPI23_ReplaceKeepsLocalAndFollowsThePeer,TestTokens_RAPI23_BackupPullsThePrimarysTokensSealed,TestTokens_RAPI23_OnlyAnHANodeServes	rig+unit
 R-APPLY-1	APPLY	built	dmzctl apply [--check] [--tags T] [--force-network] shall run the apply engine in ...		0	none
 R-APPLY-2	APPLY	built	Role switches. The defaults are the contract; the others exist for tests ...		1,TestServeOptions_RAPPLY2	rig+unit
 R-APPLY-3	APPLY	built	With package management on, the apply shall fail unless the OS family ...		0	unit
@@ -265,7 +265,7 @@ R-CLI-83	CLI	built	BGP in the pair conversion. The pair conversion (ha convert, 
 R-CLI-84	CLI	built, gap	The command, the preflight and the exchange. dmzctl ha peer setup [LOGIN@HOST] ...	Q-HA-38,Q-OVL-1	10,TestPreflight_RCLI84_RefusesOnTheSecondary,TestPreflight_RCLI84_RefusesWithoutMatchingPairPins,TestPreflight_RCLI84_RefusesAPendingApply	bed+unit
 R-CLI-85	CLI	built, gap	The applies, the checks and the confirm. Each node's new document is ...	Q-HA-36,Q-HA-38	5,TestOrder_RCLI85_BackupFirstByLiveState,TestOrder_RCLI85_ConfirmOnlyAfterOverlayChecks,TestFailure_RCLI85_StandbyFailureLeavesThePrimaryUntouched	unit
 R-CLI-86	CLI	built, gap	Again, resume, status and the way back. Every step shall be decided ...		4,TestIdempotent_RCLI86_SecondRunChangesNothing,TestResume_RCLI86_HalfConfirmedFinishes,TestUndo_RCLI86_RemovesSectionTokensAndDevice	bed+unit
-R-CLI-87	CLI	built, gap	The push from the command line. dmzctl ha sync push [--window MIN] ...	Q-HA-38	1,TestSyncPush_RCLI87	unit
+R-CLI-87	CLI	built, gap	The push from the command line. dmzctl ha sync push [--window MIN] ...	Q-HA-38	1,TestSyncPush_RCLI87	rig+unit
 R-CLI-88	CLI	built	An unknown name gets the near match, not the list. A command ...	Q-CLI-19	2,TestUnknown_RCLI88_SuggestsTheNearMatch,TestSuggest_RCLI88	unit
 R-CLI-89	CLI	built	The root rule. Every dmzctl command shall declare in its cli.Spec what ...	Q-CLI-19	6,TestRootRule_RCLI89,TestRootRule_RCLI89_RemoteNestedAndNoUser,TestEffectiveRoot_RCLI89	unit
 R-CLI-90	CLI	built	The short help. Bare dmzctl (exit 2, R-CLI-3), dmzctl -h and dmzctl ...	Q-CLI-19	2,TestShortHelp_RCLI90,TestCompletion_RCLI69_Simulation	unit
@@ -289,7 +289,7 @@ R-DHCP-11	DHCP	built	The reply to a relayed request goes by unicast to giaddr, s
 R-DHCP-12	DHCP	built	A relay subnet's option-data, in this order, is R-DHCP-5's with these differences: ...	Q-DHCP-2	3,TestRelay_RDHCP12_Options,TestRelay_RDHCP12_ClassifyRelayLease,TestRelay_RDHCP12_LeaseNamesAndResolver	rig+unit
 R-DHCP-13	DHCP	built	Reservations in a relay subnet. A zone's dhcp.reservations may hold addresses in ...	Q-DHCP-5	2,TestRelay_RDHCP13_ReservationsGoToTheirSubnet,TestRelay_RVAL453_ReservationInARelaySubnet	unit
 R-DHCP-14	DHCP	built	A reservation may be inside the dynamic range, of the zone or ...	Q-DHCP-6	2,TestReservations_RDHCP14_InsideTheRangeIsAccepted,TestRelay_RVAL453_ReservationInARelaySubnet	unit
-R-DHCP-15	DHCP	built, gap	DHCP sent to a LAN VIP is counted and raises an alert. ...	Q-DHCP-4	7,TestDhcpToVip_RDHCP15_EveryHANodeWithDHCPCounts,TestDhcpToVip_RDHCP15_CountOnlyNeverBroadcast,TestStripCounter_RFW14_NamedCounterStays	golden+unit
+R-DHCP-15	DHCP	built, gap	DHCP sent to a LAN VIP is counted and raises an alert. ...	Q-DHCP-4	7,TestDhcpToVip_RDHCP15_EveryHANodeWithDHCPCounts,TestDhcpToVip_RDHCP15_CountOnlyNeverBroadcast,TestStripCounter_RFW14_NamedCounterStays	rig+golden+unit
 R-DNS-1	DNS	built	DNS is on when at least one LAN zone has dns.enabled (default ...		0	none
 R-DNS-2	DNS	built	The split is fixed: dnsdist.conf depends only on whether IPv6 is on ...		0	unit
 R-DNS-3	DNS	built	The file is the golden byte for byte; its only variable is ...		0	rig+unit
@@ -370,7 +370,7 @@ R-FW-13	FW	built	A rule comment shall be appended as comment "<text>" with every
 R-FW-14	FW	built	performance.rule_counters (default true): when false, the word counter followed by whitespace, not ...		2,TestStripCounter_RFW14_NamedCounterStays,TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated	unit
 R-FW-15	FW	built	Chain antispoof runs at prerouting, priority raw (before conntrack, so for every ...		0	none
 R-FW-16	FW	built	IPv4 has no fib rule: reverse-path checking for IPv4 is the kernel's ...		0	none
-R-FW-17	FW	built	The input chain shall hold, in this order (each item only under ...		0	unit
+R-FW-17	FW	built	The input chain shall hold, in this order (each item only under ...		0	rig+unit
 R-FW-18	FW	built	Service rules shall be emitted for each service in the order of ...		0	unit
 R-FW-19	FW	built	With HA, with <h> = iifname "<ha link>" ip saddr <ha.peer>, the ...		0	unit
 R-FW-20	FW	built	With a 6in4 tunnel, before the tunnel's services: iifname "<wan>" ip saddr ...		0	unit
@@ -394,7 +394,7 @@ R-FW-37	FW	built	dmz-vpn up|reload shall load the namespace ruleset (ip netns ex
 R-FW-38	FW	built	Unless firewall.allow_lockout: true, validation shall reject a config in which no LAN ...		0	none
 R-FW-39	FW	built	In a schema 2 document the input chain shall accept NTP from ...	Q-TIME-1	2,TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule,TestTime_RTIME12_PeerMayFollowWhenZoneNotServed	unit
 R-FW-40	FW	built, gap	The rendered ruleset behaves, without the rig. The netns tier (internal/netns) shall ...		2,TestNetns_RFW40_StandaloneRuleset,TestNetns_RFW40_ZonesRuleset	unit
-R-FW-41	FW	built	Extra ports on the firewall's own LAN interfaces. firewall.local_ports is a list ...	Q-FW-16	3,TestLocalPorts_RFW41_Validation,TestLocalPorts_RFW41_RenderOnTheZoneInterface,TestLocalPorts_RFW41_BeforeTheZoneDrop	unit
+R-FW-41	FW	built	Extra ports on the firewall's own LAN interfaces. firewall.local_ports is a list ...	Q-FW-16	3,TestLocalPorts_RFW41_Validation,TestLocalPorts_RFW41_RenderOnTheZoneInterface,TestLocalPorts_RFW41_BeforeTheZoneDrop	rig+unit
 R-HA-1	HA	built	ha.enabled: true turns HA on. Keys: role (primary | secondary, required), interface ...		1,TestHA_RHA1_RHA2_Refused	unit
 R-HA-2	HA	built	The following are refused with HA (texts in validation.md): - several LAN ...		1,TestHA_RHA1_RHA2_Refused	unit
 R-HA-3	HA	built	With HA the plan shall have packages keepalived and conntrack-tools, services keepalived.service ...		1,TestHA_RHA3_StandaloneEmitsNothing	unit
@@ -449,11 +449,11 @@ R-LINK-7	LINK	built	Every declared link that is neither a carried interface (nam
 R-LINK-8	LINK	built	VLAN children: for a device D, its children are the declared vlan ...		0	none
 R-LINK-9	LINK	built	Members. Each member of a bond or bridge shall get a .network: ...		0	none
 R-LINK-10	LINK	built	The plan shall list every declared non-ethernet link as {name, kind, parent, ...		0	unit
-R-LINK-11	LINK	built	internal/lldp shall parse the output of networkctl lldp --json=short (systemd-networkd, the source ...	Q-LINK-1	3,TestLLDP_RLINK11_ParseNetworkctl,TestLLDP_RLINK11_Parse,TestLLDP_RLINK11_ParseErrorsAndCleaning	unit
+R-LINK-11	LINK	built	internal/lldp shall parse the output of networkctl lldp --json=short (systemd-networkd, the source ...	Q-LINK-1	3,TestLLDP_RLINK11_ParseNetworkctl,TestLLDP_RLINK11_Parse,TestLLDP_RLINK11_ParseErrorsAndCleaning	rig+unit
 R-LINK-12	LINK	built	lldp.Diff shall report, between two readings, a neighbour added, gone, on another ...		1,TestLLDP_RLINK12_Diff	unit
-R-LINK-13	LINK	built	lldp.Lines shall render one line per neighbour (interface, switch name or chassis ...		1,TestLLDP_RLINK13_Lines	unit
-R-LINK-14	LINK	built	LLDP shall be received only when configured. The schema 2 key lldp: ...	Q-LINK-1,Q-LINK-2	9,TestNetwork_RLINK14_Render,TestNetwork_RLINK14_NoLLDPOnVlanOrSharedWan,TestLLDP_RLINK14_Validate	unit
-R-LINK-15	LINK	built	dmzctl status lldp shall run networkctl lldp --json=short and nothing else, print ...		2,TestStatusLLDP_RLINK15_Lines,TestRootRule_RCLI89_EveryCommandDeclares	unit
+R-LINK-13	LINK	built	lldp.Lines shall render one line per neighbour (interface, switch name or chassis ...		1,TestLLDP_RLINK13_Lines	rig+unit
+R-LINK-14	LINK	built	LLDP shall be received only when configured. The schema 2 key lldp: ...	Q-LINK-1,Q-LINK-2	9,TestNetwork_RLINK14_Render,TestNetwork_RLINK14_NoLLDPOnVlanOrSharedWan,TestLLDP_RLINK14_Validate	rig+unit
+R-LINK-15	LINK	built	dmzctl status lldp shall run networkctl lldp --json=short and nothing else, print ...		2,TestStatusLLDP_RLINK15_Lines,TestRootRule_RCLI89_EveryCommandDeclares	rig+unit
 R-LINK-16	LINK	planned	dmzctl doctor shall note a neighbour's port loss or change (R-LINK-12) and ...	Q-LINK-2	0	none
 R-LOG-1	LOG	built	In scope (on the box, from the journal and the kernel): drops ...		0	none
 R-LOG-2	LOG	built	Every default drop of the input and forward chains of table inet ...		0	none
@@ -498,9 +498,9 @@ R-NAT-4	NAT	built	For each VPN unit in unit order whose policy has at least ...	
 R-NAT-5	NAT	built	NAT and the VPN internet match are IPv4 only and use <wan> ...		0	none
 R-NAT-6	NAT	not built	A firewall.snat entry shall be able to ask for static ports, so ...	Q-FW-12	0	none
 R-NAT-7	NAT	built	The clients behind a router on a zone are the zone's clients. ...	Q-FW-13	2,TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed,TestRemoteNetworks_RNAT7_ForwardsAndSNATsMayNameHostsBehindTheRouter	rig+unit
-R-NAT-8	NAT	built, gap	A LAN source never leaves the WAN untranslated. Netfilter decides NAT once, ...		4,TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated,TestNatGuard_RNAT8_NotInTheHold,TestNetns_RNAT8_RNAT9_AnEntryWithoutNATNeverLeavesAndIsHealed	bed+golden+unit
-R-NAT-9	NAT	built, gap	An entry without NAT is replaced, not kept. The self-heal (internal/natleak) shall ...		12,TestCandidates_RNAT9_NeverMulticastBroadcastOrLinkLocal,TestSelect_RNAT9_OnlyUnNATedEntriesThatLeaveTheWAN,TestSelect_RNAT9_StandbyWithoutAWANDeletesNothing	bed+golden+unit
-R-NAT-10	NAT	built	The checks look at the live table, not only at the rule. ...		2,TestNatLoaded_RNAT10_LooksAtTheLiveTable,TestDiagnose_RNAT10_EntriesWithoutNATAreADefect	unit
+R-NAT-8	NAT	built, gap	A LAN source never leaves the WAN untranslated. Netfilter decides NAT once, ...		4,TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated,TestNatGuard_RNAT8_NotInTheHold,TestNetns_RNAT8_RNAT9_AnEntryWithoutNATNeverLeavesAndIsHealed	rig+bed+golden+unit
+R-NAT-9	NAT	built, gap	An entry without NAT is replaced, not kept. The self-heal (internal/natleak) shall ...		12,TestCandidates_RNAT9_NeverMulticastBroadcastOrLinkLocal,TestSelect_RNAT9_OnlyUnNATedEntriesThatLeaveTheWAN,TestSelect_RNAT9_StandbyWithoutAWANDeletesNothing	rig+bed+golden+unit
+R-NAT-10	NAT	built	The checks look at the live table, not only at the rule. ...		2,TestNatLoaded_RNAT10_LooksAtTheLiveTable,TestDiagnose_RNAT10_EntriesWithoutNATAreADefect	rig+unit
 R-NET-1	NET	built	All networkd files shall be written under /etc/systemd/network/, mode 0644 root:root, component ...		0	none
 R-NET-2	NET	built	File set and order of production (the order of files in the ...		0	none
 R-NET-3	NET	built	10-dmz-wan.network: [Match] Name=<wan interface name>, then [Network] with, in order:		0	none
@@ -586,7 +586,7 @@ R-SEC-43	SEC	built	A secret write is admin and encrypted. PUT /v1/secrets/{key} 
 R-SEC-44	SEC	built, gap	. Gap: nothing run on a real system (useradd, chpasswd, visudo, sshd ...	Q-WEB-8	17,TestConfirm_RSEC44_SchedulesTheRemovalOfBothAccounts,TestConfirm_RSEC44_OnlyTheAccountThatExists,TestConfirm_RSEC44_SilentWithoutAccounts	unit
 R-SEC-45	SEC	built	. As built the hash is kept in /run/dmz/emergency-tokens.json (tmpfs, mode 0600), ...	Q-CLI-15	3,TestStart_RSEC45_TokenIsNeverKept,TestListenOn_RSEC45_TokenPrintedOnceAndStatusNeverShowsIt,TestEmergencyServe_RSEC45_TokenValidOnlyWhileTheListenerRuns	unit
 R-SEC-46	SEC	built, gap	. Gap: no rig run yet; removal at the first confirmed full ...	Q-CLI-18	2,TestProvisionStart_RSEC46_InstallerAccountOnAConfiguredBoxWithoutForce,TestProvisionOff_RCLI73_UndoesEverythingAndIsIdempotent	rig+bed+unit
-R-SEC-47	SEC	built	Per-node and common secrets of a pair. Owner, 2026-11-29: "ha add should ...	Q-SEC-6	2,TestReceive_RCLI79_CarriesEveryCommonSecret,TestPerNode_RSEC47_OnlyThePeerTokenIsPerNode	unit
+R-SEC-47	SEC	built	Per-node and common secrets of a pair. Owner, 2026-11-29: "ha add should ...	Q-SEC-6	2,TestReceive_RCLI79_CarriesEveryCommonSecret,TestPerNode_RSEC47_OnlyThePeerTokenIsPerNode	rig+unit
 R-SW-1	SW	built	Validation shall be as in the table below. Errors are strings <path>: ...		2,TestGoldenErrors,TestPeerLanV1StillNeedsShared	golden+unit
 R-SW-2	SW	built	No VRRP, multicast or other HA signalling shall ever be sent on ...		1,TestStatusSharedNoGuardAndCounters_RCLI26	golden+unit
 R-SW-3	SW	built	The standby shall send nothing on the WAN (no address, no IPv6, ...		0	rig
