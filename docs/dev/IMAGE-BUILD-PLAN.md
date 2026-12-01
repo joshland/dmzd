@@ -128,6 +128,115 @@ Sizes: S under half a day, M about a day, L two to three days. Each step ends wi
 
 Order: 1; then 2 and 3 in either order; 4, 5, 6, 7; 8 and 9 after the first published image. Rough total for steps 1 to 7: about two weeks of active work, with most of the risk in step 1 (the runner) and step 3 (the unattended NIC rule).
 
+## 8. Rapid deployment from the ISO
+
+Added 2026-12-01 after the owner's request ("can we make a customized arch installer? We want to rapidly deploy from an ISO."). Direct answer: **yes, and it is the phase 1 ISO of sections 1 and 2 with one more input, a seed.** Phase 1 already has `dmzd-image-install` (four questions) and a first-boot takeover; this section makes every question answerable without a keyboard. Nothing here is built; all names are proposals.
+
+**What the live ISO reads.** At boot a unit `dmzd-image-seed.service` looks for a seed, in this order, first hit wins, and prints which one it used on the console:
+
+1. **Kernel command line**: `dmzd.seed=<url>` (http or https, fetched with curl; `dmzd.seed=file:/path` for a file on the ISO). Edit the boot entry once, or bake it into a customized copy of the ISO. Small keys (`dmzd.disk=`, `dmzd.hostname=`) are allowed for the trivial case.
+2. **A labelled device**: a filesystem labelled `DMZSEED` (vfat or ext4, a second USB stick) holding `seed.yml` and optional files. The same idea as cloud-init's `CIDATA`, with a different label so the live ISO does not depend on cloud-init (section 9 feeds both from one source).
+3. **A data partition on the ISO stick**: a `seed/` directory that `dmzd-image-seed` mounts. **Unverified** that archiso's hybrid ISO tolerates an extra partition on every firmware; step A checks.
+4. None found: the interactive `dmzd-image-install` of section 1.
+
+**What `seed.yml` carries.** A typed model in Go, validated before anything is touched; it is the answer file of annex A1 (`dmzd-install.yml`), so there is one format.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `disk` | device, `/dev/disk/by-id/...`, or `only` (refuse unless exactly one non-removable disk) | `only` |
+| `confirm_wipe` | must be `true` for an unattended wipe; absent means the installer stops at the prompt | absent |
+| `hostname`, `timezone`, `keymap` | | `dmz-<3 MAC bytes>`, UTC, us |
+| `admin_ssh_keys` | public keys for the admin user (a URL such as `https://github.com/<user>.keys` is fetched at install) | none |
+| `root_password_hash` | a hash only, never clear text | none (console login by generated code, decision 4) |
+| `takeover` | `none`, `takeover` (run `dmzctl bootstrap` with `gateway`), `provision` (`dmzctl provision start`, finish in webbs), `join` | `provision` |
+| `gateway` | path or URL of a `gateway.yml` (no secrets in it) | none |
+| `join_token` | for `join`: the token of `dmzctl bootstrap --join`, or its URL | none |
+| `nics` | `wan:` and `mgmt:` by MAC, overriding the NIC rule of decision 3 | the rule |
+
+**How an unattended install ends in a booted, taken-over box.**
+
+1. The ISO boots, the seed is found and validated. A bad seed stops with the error on the console and the serial line; nothing is written.
+2. Partition, `pacstrap` from the ISO's offline repository (the install itself needs no network), boot loader, enable `dmzd-image-firstboot.service`, copy the seed's files to `/var/lib/dmz/seed/` (0700), reboot from the disk.
+3. First boot (guard of section 2): machine-id and ssh host keys, grow the root, then by `takeover`: `dmzctl bootstrap` with the seed's `gateway.yml`, or `dmzctl provision start` (R-CLI-73), or `dmzctl bootstrap --join <token>` for a pair's second node (R-CLI-52, R-CLI-79). **Verify the exact flags against `dmzctl help bootstrap` before step B; the names here are descriptive.**
+4. **The rollback window.** The takeover arms a timed rollback (R-CLI-52 F2) that restores the old network unless the box is confirmed. Unattended there is no admin, so the first-boot script confirms itself **only after its own checks pass**: the management address answers on the new NIC, the default route is on WAN, `dmzctl doctor` shows no FIX. If a check fails it does nothing, the window expires, the rollback restores the pre-takeover state, the box stays at the installer login with the reason in the MOTD, and no done marker is written. A self-confirm that does not check is not allowed. Proposed: window 5 minutes, checks done in under 2.
+5. After a `provision` seed, provisioning mode stays until the admin finishes in webbs; after a `takeover` or `join` seed with a complete `gateway.yml` it ends at the first confirmed full configuration (R-CLI-73).
+
+**Time budget (estimates, unmeasured; work item G measures them):** boot to seed 40 s; partition and `pacstrap` 60 to 120 s on an SSD (about 800 MB); reboot 30 s; first-boot work 30 s; takeover, checks, confirm 60 to 150 s. **About 5 to 7 minutes** from power on to a taken-over box with a ready `gateway.yml`; a slow USB stick adds minutes. A qcow2 clone (section 9) skips the install: about 1 to 2 minutes.
+
+**Security of the seed.** A seed stick carries `gateway.yml` and maybe a join token: treat it like a key. The token should be single use and short lived (**unverified** whether `--join` bundles expire; decision 4), the installer deletes `/var/lib/dmz/seed/` after the takeover is confirmed, and the installed system never mounts the stick again.
+
+## 9. cloud-init for initial provisioning
+
+Added 2026-12-01 ("work out how to setup cloudinit for initial provisioning"). The ISO is for metal; cloud-init is for virtual boxes (Proxmox, KVM, the local bed) and is already how the Fedora plan seeds its guest (FEDORA-PLAN.md section 4.1). Nothing here is built.
+
+**Which image.**
+
+| | Arch cloud image (arch-boxes) | our qcow2 (section 1) plus `cloud-init` |
+|---|---|---|
+| Content | upstream base with cloud-init; dmzd installed at first boot by `runcmd` (needs network and the registry) | `dmzd-all` already inside; first boot only configures |
+| Trust path | two: Arch's signing, then our key added at run time | one: the signed dmzd image (section 3) |
+| Cost | none to build | one package and two config files |
+| Today | the base of `tests/vm/setup.sh` | proposed |
+
+Recommendation: **our qcow2 with `cloud-init` installed** is the product (one trust path, no network at first boot). The arch-boxes image stays the bed's base and the "only upstream Arch at hand" route, with `tools/dmzd-setup-arch.sh` called from `runcmd`. Fedora cloud images use `tools/dmzd-setup-fedora.sh` the same way; **Debian has no dmzd package yet** (other-distro daemon packages are later).
+
+**The seed.**
+
+- **NoCloud**: a volume labelled `cidata` (iso9660 or vfat) with `user-data`, `meta-data` (`instance-id`, `local-hostname`) and optionally `network-config`. Build with `cloud-localds seed.iso user-data meta-data`. KVM: attach as a CD or second disk (the bed does). It can also come over HTTP with `ds=nocloud;s=http://host/` on the kernel command line.
+- **Proxmox's own cloud-init drive** (`qm set <id> --ide2 <storage>:cloudinit`, with `--ciuser`, `--sshkeys`, `--ipconfig0`) generates a NoCloud seed. `--cicustom "user=<storage>:snippets/<file>.yml"` replaces the generated user-data, and Proxmox then no longer applies `--ciuser` and `--sshkeys`, so the snippet must define the users itself. The storage needs the `snippets` content type. **Verify on a Proxmox node**; the property names are from memory.
+- The image sets `datasource_list: [NoCloud, ConfigDrive, None]` in `/etc/cloud/cloud.cfg.d/` (no slow cloud probes). The same file works on every distro.
+
+**Modules that matter.**
+
+| Module | Use | Note |
+|---|---|---|
+| `users`, `ssh_authorized_keys`, `disable_root` | the admin user and key | dmzd's own `installer` account (R-SEC-44) is never created here |
+| `hostname`, `manage_etc_hosts` | the node name | must match `gateway.yml` for an HA node |
+| `write_files` | `/etc/dmz/gateway.yml` (root, 0640), the seed files | **never secrets** (below) |
+| `runcmd` | one line: `dmzctl bootstrap` with the file, or `--join <token>` | runs once, last |
+| `package_update`, `packages` | only the arch-boxes route | not needed with our qcow2 |
+| `ssh_pwauth: false`, `ssh_deletekeys` | host keys regenerated per instance | |
+| `network` | see below | must be off |
+
+**What must never go into user-data.** Anything in `secrets_needed`: the HA auth password, the sync key, WireGuard private keys, API tokens, TLS keys. user-data is stored unencrypted wherever the hypervisor keeps it (the Proxmox snippet and VM config, the `cidata` volume), is readable by anyone with access to that datastore, is copied into the guest under `/var/lib/cloud/` (**unverified** which parts of it cloud-init logs on errors), and on clouds is served unauthenticated by the metadata service. So the seed carries a `gateway.yml` that names its secrets and a **single-use, short-lived bootstrap token**; secrets are generated on the box (`dmzctl bootstrap`, `dmzctl secret generate`) or arrive over the join channel (R-CLI-79). A seed with a clear-text secret is a defect; `dmzctl seed check` (proposed, S) refuses it.
+
+**The conflict with dmzd's network ownership.** After the takeover the files in `/etc/systemd/network` are dmzd's (R-NET, R-CLI-52). By default cloud-init renders network config on boot for datasources that supply one (and on Fedora may reassert NetworkManager profiles), which would fight the apply (FEDORA-PLAN.md risk 4). Rule: the image ships `/etc/cloud/cloud.cfg.d/99-dmzd-network.cfg` with `network: {config: disabled}`. The first address comes from the DHCP the image already does (section 1 NIC rule), the real configuration from `gateway.yml` through the takeover. A seed's `network-config` and Proxmox's `--ipconfig0` are then ignored by design; the install page says so. A static first-boot management address therefore comes from the seed's `gateway.yml`, not from cloud-init.
+
+**Clones and machine-id.** A clone copies `/etc/machine-id`; the rig-fedora nodes shared one, which gives equal DHCP client ids and IPv6 interface ids and can collide in HA identity. Rules: the image ships an **empty** `/etc/machine-id` (section 1); a template that has booted is cleaned with `cloud-init clean --logs --machine-id --seed` before conversion (**verify `--machine-id` exists in the shipped cloud-init**; else `truncate -s0 /etc/machine-id` and remove `/var/lib/dbus/machine-id`). cloud-init regenerates ssh host keys when the instance-id changes, and a Proxmox clone gets a new instance-id. The first-boot script refuses the takeover with a clear line when `/etc/machine-id` is empty-but-unregenerated or equal to the one in the seed's record, and doctor gets a matching check (proposed).
+
+**HA secondary and the join token.** Node 1 runs `dmzctl bootstrap` and prints a join bundle (R-CLI-79). Node 2's seed carries the **token only**; its `runcmd` runs `dmzctl bootstrap --join <token>` and the HA secret and sync key arrive over the channel. Node 1 must be up, confirmed and reachable from node 2's first boot, so a pair is built in order: node 1, then node 2's seed rendered with the live token. cloud-init cannot order two machines; this is an admin-side helper (work item E).
+
+**Idempotency.** cloud-init runs `runcmd` and `write_files` once per instance-id: a reboot does not rerun them, a new instance-id (a clone, a re-seeded template) does. The `runcmd` line is itself guarded by the done marker of section 2 (`/var/lib/dmz/.image-firstboot-done`), so the image's first-boot unit and cloud-init never both run the takeover: with a cloud-init `runcmd` present the unit stands down, without one it runs alone (decision 6). A failed takeover leaves the marker unset and cloud-init does not retry; the admin reruns with `cloud-init clean --logs` and a reboot, or by hand. A script on the host knows it ended through `cloud-init status --wait` (over the guest agent).
+
+**One seed for both.** The ISO's `seed.yml` (section 8) and the cloud-init payload carry the same `gateway.yml` and token: on the ISO as `DMZSEED`, in a VM as `cidata` with a `write_files` of the seed and a `runcmd` calling the same `dmzd-image-seed --from /var/lib/dmz/seed`. One reader, two carriers.
+
+**Fedora and Debian.** The same `user-data` works. Differences: package line (`dnf`, `apt`, or none with our image), the default user name (`fedora`, `debian`, `arch`; define the user explicitly), the network renderer (disabled anyway), and on Fedora the SELinux label of files that `write_files` puts in `/etc/dmz` (`restorecon -R /etc/dmz` in `runcmd`; **unverified**). Fedora Cloud Base and Debian genericcloud are the upstream images until a dmzd image exists for that distro.
+
+## 10. Decisions to raise and work items (proposed, not created)
+
+Raise as `Q-IMAGE-n` when the work starts (ids from the directory; there is no IMAGE area yet, so the first record also names it).
+
+1. **Seed format and carriers.** (a) one `seed.yml` read from the cmdline URL, a `DMZSEED` volume and an ISO partition, one reader (recommended); (b) cloud-init only, also on the ISO (one mechanism, but a heavy second owner of the system on a firewall ISO); (c) archinstall `--config` only (annex A1). Recommendation (a), with cloud-init as the VM carrier of the same file.
+2. **Product image for VMs.** (a) our qcow2 with cloud-init, network disabled, empty machine-id (recommended); (b) arch-boxes plus `runcmd` install. arch-boxes stays the bed's base either way.
+3. **Self-confirm of the takeover when unattended.** (a) never, an admin confirms (defeats unattended); (b) self-confirm after the checks of section 8 step 4 (recommended); (c) no rollback window for seeded installs (rejected: a site box can be lost). Owner's call because it turns R-CLI-52's "an admin confirms" into "or the box's own checks do".
+4. **What a seed may carry.** (a) secret names and a single-use token only, with `dmzctl seed check` refusing clear text (recommended); (b) secrets allowed with a warning. Also whether `--join` tokens expire (read R-CLI-79; if not, a spec change).
+5. **Wipe consent.** `confirm_wipe: true` in the seed (recommended); or a cmdline flag; or both. A stick left in a running box must never reinstall it: the seed is honoured only on a disk without the done marker or with `confirm_wipe`.
+6. **First-boot owner when both exist.** The image unit stands down when a cloud-init `runcmd` is present (recommended), or cloud-init always owns first boot.
+
+**Added work items** (sizes as section 7; they extend its table):
+
+| # | Step | Size | Done when |
+|---|---|---|---|
+| A | `dmzd-image-seed` (Go, typed model, validation, the three carriers), `dmzd-image-install --seed`; spec area and tests | M | an ISO in QEMU installs unattended from each carrier (V24 extended) |
+| B | Unattended first boot: the NIC rule, self-confirm after checks, the rollback-expiry outcome; verify the `bootstrap` flags | M | V23 and V24 green, plus a scenario where a check fails and the rollback runs |
+| C | cloud-init in the qcow2: `99-dmzd-network.cfg`, datasource list, empty machine-id, template clean script, stand-down rule, `dmzctl seed check` | M | V23 boots from a `cidata` seed; two clones get distinct machine-ids and host keys |
+| D | Proxmox template recipe and a hand-dispatched workflow using `cicustom` (extends section 7 step 8) | M | one VM cloned and taken over on a Proxmox node |
+| E | HA pair helper: renders node 2's seed from node 1's live token | M | a pair built from two seeds on the bed |
+| F | `INSTALL-IMAGE.md` pages for seed and cloud-init, Fedora and Debian notes | S | rows in docs/README.md |
+| G | Measure the section 8 time budget in V24 | S | numbers in a summary |
+
+Order: decisions 1 to 4; A and B with steps 2, 3, 6 of section 7; C with step 4; then D to G. About one week on top of section 7's two.
+
 ---
 
 # Annex: the full-system design (phase 2, kept from 2026-11-23)
