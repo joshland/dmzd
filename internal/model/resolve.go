@@ -516,6 +516,12 @@ func resolveFirewall(f dict) Firewall {
 	if get(f, "lan_to_local") != nil {
 		fw.LanToLocal = strList(get(f, "lan_to_local"))
 	}
+	for _, xv := range items(f, "local_ports") { // R-FW-41
+		x := xv.(dict)
+		lo, hi, _ := validate.ForwardPorts(get(x, "port"))
+		fw.LocalPorts = append(fw.LocalPorts, LocalPort{Proto: str(get(x, "proto")), Port: lo, PortHi: hi, From: natPrefixes(get(x, "from")),
+			Zones: strList(get(x, "zones")), Comment: str(getd(x, "comment", ""))})
+	}
 	for _, xv := range items(f, "port_forwards") {
 		x := xv.(dict)
 		lo, hi, _ := validate.ForwardPorts(get(x, "port"))

@@ -360,6 +360,7 @@ func (r *run) checkFirewall() {
 			}
 		}
 	}
+	r.checkLocalPorts(fw)
 	if zv := get(fw, "zones"); zv != nil {
 		known := r.knownZones()
 		zl, ok := zv.([]any)

@@ -457,6 +457,18 @@ type Firewall struct {
 	Inbound      []Pinhole     `json:"inbound"`
 	HoldSSH      string        `json:"hold_ssh"`
 	BetweenZones string        `json:"between_zones"`
+	LocalPorts   []LocalPort   `json:"local_ports,omitempty"` // R-FW-41
+}
+
+// LocalPort is a firewall.local_ports entry (R-FW-41): a tcp or udp port (PortHi > 0 for a range) opened on the firewall's own LAN interfaces.
+// Zones empty means every LAN zone; From empty means any source on the interface.
+type LocalPort struct {
+	Proto   string         `json:"proto"`
+	Port    int64          `json:"port"`
+	PortHi  int64          `json:"port_hi,omitempty"`
+	From    []netip.Prefix `json:"from,omitempty"`
+	Zones   []string       `json:"zones,omitempty"`
+	Comment string         `json:"comment,omitempty"`
 }
 
 // Rule is a VPN policy rule. Kind is lan, internet, tunnel or net; Value is the tunnel name (string) or the network (netip.Prefix).
