@@ -270,8 +270,10 @@ def d_sessions(ctx):
         return
     ctx.data["since0"] = since()
     rf = open(ROLE_FILE).read() if os.path.exists(ROLE_FILE) else ""
-    want = ctx.node == "hostb"
-    t.rec("H1.role-file", "PASS" if role_standby(rf) == want else "FAIL", f"{ROLE_FILE} says DMZ_STANDBY={role_standby(rf)} on {ctx.node} (want {want})")
+    # R-RTG-8, Q-RTG-5 (decided 2026-11-30): the gate owns the file's content, so it follows the VRRP state; the configured role only seeds it before a state exists
+    st = open("/run/dmz/ha.state").read().strip().upper() if os.path.exists("/run/dmz/ha.state") else ""
+    want = (st == "BACKUP") if st in ("MASTER", "BACKUP") else ctx.node == "hostb"
+    t.rec("H1.role-file", "PASS" if role_standby(rf) == want else "FAIL", f"{ROLE_FILE} says DMZ_STANDBY={role_standby(rf)} on {ctx.node} in state {st or 'none'} (want {want})")
     W.kv_put(ctx, f"h.since0.{ctx.node}", ctx.data["since0"])
 
 
