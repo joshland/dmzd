@@ -94,7 +94,7 @@ func TestChange_RCLI93_ObjectEditsAreWritesOnly(t *testing.T) {
 		}
 	}
 	walk(Spec(), "")
-	want := "address add,address rm,dns host add,dns host rm,dns zone add,dns zone rm,forward add,forward rm,keep,reserve add,snat add,snat rm"
+	want := "address add,address rm,dns host add,dns host rm,dns zone add,dns zone rm,forward add,forward rm,keep,reserve add,snat add,snat rm,zone add"
 	if strings.Join(sortedCopy(got), ",") != want {
 		t.Errorf("commands under change:\n got %v\nwant %s", got, want)
 	}
