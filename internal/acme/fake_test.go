@@ -121,7 +121,7 @@ func (f *fakeCA) parse(w http.ResponseWriter, r *http.Request) (payload []byte, 
 	if p.Jwk != nil {
 		x, _ := base64.RawURLEncoding.DecodeString(p.Jwk.X)
 		y, _ := base64.RawURLEncoding.DecodeString(p.Jwk.Y)
-		pub = &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
+		pub, _ = ecdsa.ParseUncompressedPublicKey(elliptic.P256(), append(append([]byte{4}, x...), y...))
 		embedded = true
 	} else {
 		f.mu.Lock()

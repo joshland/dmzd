@@ -29,7 +29,11 @@ func pad32(b []byte) []byte {
 }
 
 func jwkOf(pub *ecdsa.PublicKey) jwk {
-	return jwk{Crv: "P-256", Kty: "EC", X: b64(pad32(pub.X.Bytes())), Y: b64(pad32(pub.Y.Bytes()))}
+	raw, err := pub.Bytes() // 0x04, X (32 bytes), Y (32 bytes): the coordinates without the deprecated fields
+	if err != nil || len(raw) != 65 {
+		return jwk{Crv: "P-256", Kty: "EC"} // not a P-256 key: the server refuses the empty coordinates
+	}
+	return jwk{Crv: "P-256", Kty: "EC", X: b64(raw[1:33]), Y: b64(raw[33:])}
 }
 
 // Thumbprint is the RFC 7638 SHA-256 thumbprint of the account key, base64url (R-ACME-3).
