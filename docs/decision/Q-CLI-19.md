@@ -56,5 +56,6 @@ What it means: option A in the shape of CLI-REVIEW.md, with its 13 open points s
 ## Actions
 
 - [x] B's three fixes with tests (2026-11-30), no command renamed: typo suggestions (R-CLI-88), the root rule with every command's need declared in its `cli.Spec` (R-CLI-89), the short help with `help advanced` and `help --all` (R-CLI-90); MAP.md and the skill say so.
+- [x] Build step 2, first slice (2026-11-30): `dmzctl change [FILE] [--check] [--window] [--yes]` with `Keep this change?` and `change keep` (R-CLI-91); `dmzctl undo`, `undo list`, `undo to POINT` (R-CLI-92); the short help names them. Open in step 2: `change --stage`, `change --edit`, the object edits, session-loss warning in the plan, local `--host` forms.
 - [ ] The ten-task table (today's column from the field baseline).
 - [ ] The verb map and alias table in cli.md; the build (steps 2 to 6 of CLI-REVIEW.md open point 12); the harness, skill and docs moved; the before/after run on tests/vm.

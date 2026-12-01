@@ -7,6 +7,7 @@ import (
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/addr"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/backup"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/bootstrap"
+	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/change"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/conn"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ddns"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"

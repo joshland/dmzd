@@ -9,7 +9,7 @@ var groups []*Spec
 func Register(s *Spec) { groups = append(groups, s) }
 
 // groupOrder is the order of `dmzctl -h` and of the usage line (13.4 onwards).
-var groupOrder = []string{"validate", "apply", "setup", "status", "monitor", "conn", "dns", "dhcp", "addr", "fw", "ha", "ipv6", "shaping", "vpn"}
+var groupOrder = []string{"validate", "apply", "change", "undo", "setup", "status", "monitor", "conn", "dns", "dhcp", "addr", "fw", "ha", "ipv6", "shaping", "vpn"}
 
 // Root is the dmzctl command tree: the core commands and every registered group, in groupOrder (unknown names last, in registration order).
 func Root(prog string) *Spec {

@@ -391,13 +391,14 @@ func TestApply_RAPPLY56_TheCLIRefusesUnderAPendingApply(t *testing.T) {
 
 // fakeDaemon serves the three routes the CLI uses on a unix socket and records what it was sent.
 type fakeDaemon struct {
-	sock    string
-	applies []map[string]any
-	confirm []string
-	pending bool
-	status  int
-	reply   string
-	plan    string // the answer of POST /v1/plan; "" answers 404, as a daemon without a plan to show
+	sock      string
+	applies   []map[string]any
+	confirm   []string
+	rollbacks int
+	pending   bool
+	status    int
+	reply     string
+	plan      string // the answer of POST /v1/plan; "" answers 404, as a daemon without a plan to show
 }
 
 func startFakeDaemon(t *testing.T) *fakeDaemon {
@@ -428,6 +429,10 @@ func startFakeDaemon(t *testing.T) *fakeDaemon {
 		_ = json.NewDecoder(r.Body).Decode(&m)
 		d.confirm = append(d.confirm, m["id"])
 		_, _ = w.Write([]byte(`{"confirmed": true}`))
+	})
+	mux.HandleFunc("POST /v1/rollback", func(w http.ResponseWriter, r *http.Request) {
+		d.rollbacks++
+		_, _ = w.Write([]byte(`{"rolled_back": true}`))
 	})
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 		if d.pending {

@@ -54,7 +54,7 @@ func runIt(t *testing.T, root, stdin string, argv ...string) (int, string, strin
 			return ""
 		},
 		Now: func() time.Time { return now }, Ctx: context.Background()}
-	root0 := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"--host"}, Dest: "remote_host", Kind: cli.String}}, Subs: []*cli.Spec{BackupSpec(), RestoreSpec()}}
+	root0 := &cli.Spec{Name: "dmzctl", Flags: []*cli.Flag{{Names: []string{"--host"}, Dest: "remote_host", Kind: cli.String}}, Subs: []*cli.Spec{BackupSpec(), RestoreSpec(), UndoSpec()}}
 	rc := cli.Execute(c, root0, argv)
 	return rc, out.String(), errb.String(), run
 }

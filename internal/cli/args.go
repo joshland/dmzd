@@ -334,6 +334,10 @@ func parseLevel(s *Spec, path []string, argv []string, args *Args) ([]string, *s
 						sub = c
 					}
 				}
+				if sub == nil && s.Run != nil { // a group that also runs (`change [FILE]`, R-CLI-91) takes the word as its positional
+					pos = append(pos, tok)
+					continue
+				}
 				if sub == nil {
 					// R-CLI-88: the near matches, not the list
 					return nil, nil, &unknownError{path, "command", tok, suggest(tok, subNames(s)), listHint(s, path, "command")}

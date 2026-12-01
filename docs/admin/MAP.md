@@ -80,6 +80,8 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 
 | Command | What it does |
 |---|---|
+| `change [FILE] [--check] [--window MIN] [--yes]`, `change keep` | validate, apply under the rollback window, then ask "Keep this change?" (R-CLI-91); `apply`/`confirm` stay as aliases |
+| `undo`, `undo list`, `undo to POINT` | roll back the change that waits, or go back to the last good point, then "Keep this change?" (R-CLI-92) |
 | `backup create\|list\|show\|prune` | restore points: taken automatically before install, apply, takeover, upgrade and at every confirm |
 | `restore [POINT\|--last-good]` | validate a point, show what changes, apply it under the rollback window (refused on a Terraform-managed box) |
 | `emergency listen-on\|off\|status` | (experimental) a temporary API listener for one source network, with a one-time token, expiring by itself |

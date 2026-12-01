@@ -125,6 +125,14 @@ func missingSecrets(c *cli.Ctx, p *restorepoint.Point) []string {
 }
 
 func runRestore(c *cli.Ctx, a *cli.Args) int {
+	if a.Bool("last-good") && a.Str("point") != "" {
+		return c.Failf("give a point or --last-good, not both")
+	}
+	return runRestoreWith(c, a, a.Bool("last-good"), a.Str("point"), false)
+}
+
+// runRestoreWith restores the last good point or the named one; keep asks "Keep this change?" after the apply (`undo`, R-CLI-92).
+func runRestoreWith(c *cli.Ctx, a *cli.Args, lastGood bool, point string, keep bool) int {
 	// R-CLI-57: Terraform state is the recovery of a managed box
 	if err := managed.Refuse(c.Root(), "restore"); err != nil {
 		return c.Failf("%v. Terraform state is the recovery there: apply the earlier state with Terraform", err)
@@ -132,12 +140,10 @@ func runRestore(c *cli.Ctx, a *cli.Args) int {
 	var p *restorepoint.Point
 	var err error
 	switch {
-	case a.Bool("last-good") && a.Str("point") != "":
-		return c.Failf("give a point or --last-good, not both")
-	case a.Bool("last-good"):
+	case lastGood:
 		p, err = restorepoint.LastGood(c.Root())
-	case a.Str("point") != "":
-		p, err = restorepoint.Get(c.Root(), a.Str("point"))
+	case point != "":
+		p, err = restorepoint.Get(c.Root(), point)
 	default:
 		return c.Failf("name a restore point (dmzctl backup list) or give --last-good")
 	}
@@ -182,7 +188,7 @@ func runRestore(c *cli.Ctx, a *cli.Args) int {
 	}
 	restorepoint.Safe(c.Root(), "pre-restore", c.Now(), c.Stderr, restorepoint.Options{})
 	release()
-	if rc := cli.ApplyDocument(c, doc, cli.ApplyOpts{Daemon: true, NoPoint: true}); rc != 0 {
+	if rc := cli.ApplyDocument(c, doc, cli.ApplyOpts{Daemon: true, NoPoint: true, Keep: keep}); rc != 0 {
 		fmt.Fprintf(c.Stderr, "%s: the restore did not apply; the state before it is the point named pre-restore (dmzctl backup list)\n", c.Prog)
 		return rc
 	}

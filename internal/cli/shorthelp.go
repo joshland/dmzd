@@ -11,16 +11,14 @@ import (
 type helpLine struct{ Task, Name, Text string }
 
 // shortHelpLines are the commands of the short top-level help, grouped by the admin's task (R-CLI-90, Q-CLI-19, CLI-REVIEW.md 3.4). They are
-// today's command names; the verbs of the review (change, undo) come with the verb map. A test fails when a name is not a top-level command.
+// the names of the verb map as they are built (change and undo, R-CLI-91, R-CLI-92); apply, confirm, validate and restore keep working beside them. A test fails when a name is not a top-level command.
 var shortHelpLines = []helpLine{
 	{"Bring up", "setup", "the dialog that writes gateway.yml"},
 	{"", "takeover", "hand this box's network to dmzd (help bootstrap)"},
 	{"Look", "status", "one screen: links, services, HA, VPN"},
 	{"", "doctor", "check everything and say what is wrong"},
-	{"Change", "validate", "check gateway.yml"},
-	{"", "apply", "apply it (apply --check shows the plan first)"},
-	{"", "confirm", "keep the change; without it, it rolls back"},
-	{"Undo", "restore", "go back to a restore point (help dr)"},
+	{"Change", "change", "validate, apply, then keep or roll back (change --check)"},
+	{"Undo", "undo", "undo the change that waits, or go to the last good state"},
 	{"Migrate", "migrate", "convert an OPNsense/pfSense export, check it"},
 	{"Pair", "ha", "make, watch and steer an HA pair"},
 	{"Secrets", "secret", "set and check the secret files"},

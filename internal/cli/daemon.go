@@ -149,6 +149,9 @@ func ApplyThroughDaemon(c *Ctx, d *daemon, doc string, save bool, o ApplyOpts) i
 	if r.Pending == nil {
 		return 0
 	}
+	if o.Keep && !o.ConfirmNow && StdinIsTerminal(c) {
+		return keepOrRollback(c, d, r.Pending.ID, r.Pending.Deadline)
+	}
 	if !o.ConfirmNow {
 		fmt.Fprintf(c.Stdout, "applied through the daemon; it rolls back at %s unless confirmed: dmzctl confirm\n", r.Pending.Deadline.Local().Format("15:04:05"))
 		return 0
@@ -280,4 +283,74 @@ func runConfirm(c *Ctx, a *Args) int {
 		return c.Failf("no apply is waiting for a confirm")
 	}
 	return confirmID(c, d, s.Pending.ID)
+}
+
+// keepOrRollback is the question of the change cycle (R-CLI-91): "Keep this change?" on the terminal until the rollback deadline. y confirms, n rolls
+// back at once, no answer leaves the decision to the daemon's timer, which rolls back at the deadline.
+func keepOrRollback(c *Ctx, d *daemon, id string, deadline time.Time) int {
+	fmt.Fprintf(c.Stderr, "Applied. Keep this change? It rolls back at %s unless kept. [y/N] ", deadline.Local().Format("15:04:05"))
+	ans := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(c.Stdin).ReadString('\n')
+		ans <- strings.ToLower(strings.TrimSpace(line))
+	}()
+	wait := time.Until(deadline)
+	if c.Now != nil {
+		wait = deadline.Sub(c.Now())
+	}
+	select {
+	case a := <-ans:
+		if a == "y" || a == "yes" {
+			return confirmID(c, d, id)
+		}
+		if rc := rollbackNow(c, d); rc != 0 {
+			return rc
+		}
+		return 1 // not kept: the change did not stay, so a script sees a failure
+	case <-time.After(wait):
+		fmt.Fprintln(c.Stderr)
+		return c.Failf("no answer before %s: the change is rolled back (dmzctl change keep within the window keeps it)", deadline.Local().Format("15:04:05"))
+	case <-c.Ctx.Done():
+		return c.Failf("interrupted: the change rolls back at %s unless kept (dmzctl change keep)", deadline.Local().Format("15:04:05"))
+	}
+}
+
+func rollbackNow(c *Ctx, d *daemon) int {
+	st, body, err := d.post(c.Ctx, "/v1/rollback", map[string]any{})
+	if err != nil {
+		return c.Failf("the daemon did not answer: %v", err)
+	}
+	if st != http.StatusOK {
+		var r daemonApply
+		_ = json.Unmarshal(body, &r)
+		return c.Failf("rollback: %s", r.Error)
+	}
+	c.Println("rolled back: the change is undone")
+	return 0
+}
+
+// ConfirmPending is `dmzctl confirm` and `dmzctl change keep`: confirm the apply that waits.
+func ConfirmPending(c *Ctx, a *Args) int { return runConfirm(c, a) }
+
+// RollbackPending rolls back the apply that waits for its confirm, now (`dmzctl undo`, R-CLI-92). It returns 0 when it did, and ok=false
+// when nothing waits (the caller goes on to the last good point).
+func RollbackPending(c *Ctx) (rc int, pending bool) {
+	d := dialDaemon(c)
+	if d == nil {
+		return 0, false
+	}
+	st, body, err := d.get(c.Ctx, "/v1/status")
+	if err != nil || st != http.StatusOK {
+		return c.Failf("cannot read the daemon's status"), true
+	}
+	var s struct {
+		Pending *struct {
+			ID string `json:"id"`
+		} `json:"pending"`
+	}
+	_ = json.Unmarshal(body, &s)
+	if s.Pending == nil {
+		return 0, false
+	}
+	return rollbackNow(c, d), true
 }

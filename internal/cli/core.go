@@ -23,6 +23,8 @@ import (
 
 // ApplyOpts are the flags of `dmzctl apply` (R-CLI-16).
 type ApplyOpts struct {
+	// Keep asks "Keep this change?" at a terminal after an apply through the daemon (R-CLI-91): yes confirms, no rolls back at once.
+	Keep         bool
 	Check        bool
 	Tags         []string
 	ForceNetwork bool
@@ -248,6 +250,16 @@ func runValidate(c *Ctx, a *Args) int {
 	if f := a.Str("file"); f != "" {
 		path = f
 	}
+	return validateFile(c, path, a.Str("peer"))
+}
+
+// ValidateFile is `dmzctl validate FILE` for the commands that validate first (`change`, R-CLI-91).
+func ValidateFile(c *Ctx, path string) int { return validateFile(c, path, "") }
+
+// ErrText is an error in the words of dmzctl (a file error without the path).
+func ErrText(err error) string { return strerrorOf(err) }
+
+func validateFile(c *Ctx, path, peer string) int {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return c.Failf("cannot read %s: %s", path, strerrorOf(err))
@@ -269,7 +281,7 @@ func runValidate(c *Ctx, a *Args) int {
 		}
 		return 1
 	}
-	if pf := a.Str("peer"); pf != "" { // Q-HA-11: a pair whose shared zone keys differ is refused
+	if pf := peer; pf != "" { // Q-HA-11: a pair whose shared zone keys differ is refused
 		pb, err := os.ReadFile(pf)
 		if err != nil {
 			return c.Failf("cannot read %s: %s", pf, strerrorOf(err))
