@@ -75,6 +75,8 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ha rate-reset":         cli.RootYes,
 	"ha maintenance":        cli.RootYes,
 	"ha pair":               cli.RootYes,
+	"ha ca show":            cli.RootYes, // the HA key directory is 0750 (R-API-22)
+	"ha ca status":          cli.RootYes,
 	"ha convert":            cli.RootConfig,
 	"ha sync status":        cli.RootYes,
 	"ha sync off":           cli.RootYes,
