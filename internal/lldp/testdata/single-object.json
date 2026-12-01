@@ -1,0 +1,3 @@
+{"lldp":{"interface":{"eth1":{"via":"LLDP","rid":"1","age":"0 day, 00:00:09",
+ "chassis":{"id":{"type":"mac","value":"02:00:00:00:00:01"},"descr":"No system name here"},
+ "port":{"id":{"type":"mac","value":"02:00:00:00:00:09"},"ttl":"60"}}}}}

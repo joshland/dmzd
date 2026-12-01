@@ -120,6 +120,23 @@ A member never carries an address and never gets `ConfigureWithoutCarrier`. Was 
 (`parent`/`id` null except for a VLAN), followed by the 6in4 device (ipv6.md R-HE-3), for the teardown step of apply.md (was R-1.6: networkd never
 changes or deletes a netdev it created).
 
+**R-LINK-11** (built; TestLLDP_RLINK11_Parse, TestLLDP_RLINK11_ParseErrorsAndCleaning; fixtures hand-written in `internal/lldp/testdata`) `internal/lldp` shall parse the output of
+`lldpctl -f json` (lldpd 1.0.x) into neighbours (interface, system name, chassis id, port id and description, VLANs, management addresses, age), accepting one item as an
+object or several as an array and a chassis without a system name; an empty `lldp` object is no neighbours; text from a frame is cleaned of control characters and bounded
+to 64 characters. Decision: [Q-LINK-1](../decision/Q-LINK-1.md).
+
+**R-LINK-12** (built; TestLLDP_RLINK12_Diff) `lldp.Diff` shall report, between two readings, a neighbour added, gone, on another port, or with other VLANs; a neighbour is the pair
+(interface, chassis id), so a cable moved to another switch is gone plus added.
+
+**R-LINK-13** (built; TestLLDP_RLINK13_Lines) `lldp.Lines` shall render one line per neighbour (interface, switch name or chassis id, port, VLANs, management addresses, age), the
+named links first and `no neighbour` for a link without one.
+
+**R-LINK-14** (planned; Q-LINK-1) LLDP shall be received only when configured (key and agent per Q-LINK-1), and the plan shall request the receiving package only then; never
+advertised on the WAN port.
+
+**R-LINK-15** (planned; Q-LINK-1) `dmzctl status lldp` shall show the neighbours (R-LINK-13) from a live reading, and `dmzctl doctor` shall note a neighbour's port or VLAN change
+or loss (R-LINK-12) and a link without a neighbour; alert ids in the ALERT-CATALOGUE; metric `dmz_lldp_neighbor`.
+
 ## 3. Common file rules (R-NET)
 
 **R-NET-1** (built; goldens) All networkd files shall be written under `/etc/systemd/network/`, mode 0644 root:root, component `network`, notify `reload networkd`
