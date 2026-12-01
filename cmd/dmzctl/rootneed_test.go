@@ -133,6 +133,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"change reserve add":    cli.RootYes,
 	"change snat add":       cli.RootYes,
 	"change snat rm":        cli.RootYes,
+	"change zone add":       cli.RootYes,
 	"undo":                  cli.RootYes,
 	"undo list":             cli.RootYes,
 	"undo to":               cli.RootYes,

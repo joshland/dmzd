@@ -94,7 +94,7 @@ func TestChange_RCLI93_ObjectEditsAreWritesOnly(t *testing.T) {
 		}
 	}
 	walk(Spec(), "")
-	want := "address add,address rm,dns host add,dns host rm,dns zone add,dns zone rm,forward add,forward rm,keep,reserve add,snat add,snat rm"
+	want := "address add,address rm,dns host add,dns host rm,dns zone add,dns zone rm,forward add,forward rm,keep,reserve add,snat add,snat rm,zone add"
 	if strings.Join(sortedCopy(got), ",") != want {
 		t.Errorf("commands under change:\n got %v\nwant %s", got, want)
 	}
@@ -113,4 +113,55 @@ func sortedCopy(s []string) []string {
 	c := append([]string(nil), s...)
 	sort.Strings(c)
 	return c
+}
+
+// R-CLI-96: --stage validates and keeps a draft and applies nothing; --check with no file shows the draft's plan; `change` with no file applies the
+// draft and removes it; an invalid file is not staged; --discard drops a draft.
+func TestStage_RCLI96_DraftThenApply(t *testing.T) {
+	root := t.TempDir()
+	cfg := put(t, root, example(t))
+	next := filepath.Join(t.TempDir(), "next.yml")
+	_ = os.WriteFile(next, []byte(strings.Replace(example(t), "hostname: fw-a", "hostname: fw-b", 1)), 0o600)
+	draft := draftFile(&cli.Ctx{Env: func(k string) string {
+		if k == "DMZ_ROOT" {
+			return root
+		}
+		return ""
+	}})
+	if rc, _, e := runIt(t, root, "change", "--stage"); rc == 0 || !strings.Contains(e, "FILE") {
+		t.Errorf("--stage without a file: %d %s", rc, e)
+	}
+	bad := filepath.Join(t.TempDir(), "bad.yml")
+	_ = os.WriteFile(bad, []byte("not: [valid"), 0o600)
+	if rc, _, _ := runIt(t, root, "change", bad, "--stage"); rc == 0 {
+		t.Error("an invalid file was staged")
+	}
+	if _, err := os.Stat(draft); err == nil {
+		t.Fatal("a draft exists after a refusal")
+	}
+	if rc, out, e := runIt(t, root, "change", next, "--stage"); rc != 0 || !strings.Contains(out, "staged") {
+		t.Fatalf("stage: %d %s %s", rc, out, e)
+	}
+	if b, _ := os.ReadFile(cfg); string(b) != example(t) {
+		t.Error("--stage changed gateway.yml")
+	}
+	if rc, out, e := runIt(t, root, "change", "--check"); rc != 0 || !strings.Contains(out, "staged draft") {
+		t.Errorf("--check of the draft: %d %s %s", rc, out, e)
+	}
+	if rc, _, _ := runIt(t, root, "change", "--discard"); rc != 0 {
+		t.Error("discard")
+	}
+	if _, err := os.Stat(draft); err == nil {
+		t.Error("--discard left the draft")
+	}
+	_, _, _ = runIt(t, root, "change", next, "--stage")
+	if rc, out, e := runIt(t, root, "change", "--yes"); rc != 0 || !strings.Contains(out, "applying the staged draft") {
+		t.Fatalf("apply the draft: %d %s %s", rc, out, e)
+	}
+	if b, _ := os.ReadFile(cfg); !strings.Contains(string(b), "fw-b") {
+		t.Errorf("the draft was not installed:\n%s", b)
+	}
+	if _, err := os.Stat(draft); err == nil {
+		t.Error("the applied draft is still there")
+	}
 }
