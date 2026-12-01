@@ -1,29 +1,140 @@
-# Install images: build plan (Arch, limine, snapper)
+# Install images: build plan (Arch)
 
-Status: **plan, not built** (owner request 2026-11-23). This document only records the ideas. It defines no requirement, and the bring-up freeze still applies: nothing here is built before M3 of [AUDIT-2026-11-21.md](AUDIT-2026-11-21.md). The current field-testing process stays as it is: install Arch by hand, install `dmzd-all`, run `dmzctl takeover` ([../install/FIELD-RUNBOOK.md](../install/FIELD-RUNBOOK.md)). The request is logged in the frozen requests of [NEXT-RELEASE.md](NEXT-RELEASE.md). When the work starts, each part below becomes spec requirements (a new area) and decision records.
+Status: **plan, not built**. Revised 2026-11-30 into an executable initial plan after the owner's request ("make an initial plan to build Arch install images which include dmzd"). First written 2026-11-23 during the bring-up freeze. The freeze ended with M3 (CLAUDE.md, 2026-11-25), so this work may now start; it is still a plan: no requirement is defined here, and each part becomes spec requirements (a new area) and decision records when it is built. The field process stays as it is until an image exists: install Arch by hand, install `dmzd-all`, run `dmzctl takeover` ([../install/FIELD-RUNBOOK.md](../install/FIELD-RUNBOOK.md)).
 
-## 1. Goal
+**What changed since the freeze.** (1) The freeze is over. (2) The plan is split in two phases: **phase 1 (sections 1 to 7)** is the smallest image that is useful: an archiso live and installer ISO and a qcow2 disk image, with `dmzd-all` in them, a first-boot takeover and webbs. **Phase 2 (the annex)** keeps the earlier full-system design: archinstall generator, Btrfs, limine, snapper, recovery at the console. (3) The packages, the registry, the signing flow and `dmzd-all` exist now ([../ci/RELEASING.md](../ci/RELEASING.md), [../ci/signing/PLAN.md](../ci/signing/PLAN.md), [../install/INSTALL-ARCH.md](../install/INSTALL-ARCH.md)), so the image build consumes them and adds no new trust path. (4) The local KVM bed exists (`tests/vm/`, V1 to V22) and is how phase 1 is tested before any Proxmox run.
 
-One published, signed image that takes a bare box to a running dmzd gateway in provisioning mode. No step needs a hand-typed Arch install:
+**Decision already recorded (kept).** Owner, 2026-11-23: "takeover should run on first boot, we should have snaper for the whole system but /var/lib/dmz should have snapshots and restore points of it's own." So the takeover runs automatically at first boot on the target hardware (a box whose default route is not on the WAN NIC is refused by the takeover's own checks and left at the installer login with the reason in the MOTD), and `/var/lib/dmz` gets its own snapshots (phase 2, annex A3).
 
-1. **Arch base install**: a minimal Arch system (base, kernel, firmware, `dmzd-all` from the signed dmzd repository), with the package signatures trusted as in [../install/INSTALL-ARCH.md](../install/INSTALL-ARCH.md).
-2. **The takeover runs on the hardware it is installed on**, automatically at first boot (decided, section 9): on the target box the fast takeover (`dmzctl takeover`, R-CLI-70, R-CLI-71) runs against the box's real NICs. Its refusals and rollback are unchanged (R-CLI-52), and it ends in provisioning mode (R-CLI-73).
-3. **webbs and the installer login on startup**: the box comes up with webbs on the management address (R-WEB-65, R-WEB-59), the `installer` console login (R-SEC-44, R-SEC-46, the dialog R-WEB-60) and the MOTD that shows the codes and URL (R-CLI-74).
-4. **Whole-system snapshots with snapper**, booted from **limine**, plus a recovery path at the console that ends in a completed restore. The restore is a chosen snapshot made the running system, rebooted and checked. Restoring only files is not enough.
-5. **Built and tested in CI**, in the end on Proxmox (section 7).
+## 1. Image kinds and contents
 
-## 2. Artefacts
+| Image | For | Boot | Built by |
+|---|---|---|---|
+| `dmzd-<ver>-x86_64.iso` | bare metal, USB stick or virtual CD | UEFI and BIOS (archiso syslinux and systemd-boot) | `mkarchiso` with the profile of section 2 |
+| `dmzd-<ver>-x86_64.qcow2` | KVM, Proxmox template, the local bed | UEFI (OVMF) and BIOS, serial console | a script that installs the same package set into a disk with `pacstrap`, then `qemu-img convert` |
+| `SHA256SUMS`, `SHA256SUMS.asc`, `<image>.sig`, `packages.txt` | verification and the list of every package and version in the image | | the image job (section 3) and the owner's signing step |
 
-| Artefact | Use | Built by |
-|---|---|---|
-| `dmzd-installer-<ver>-x86_64.iso` | USB stick or virtual CD; boots a live system that installs to the target disk | `mkarchiso` with a dmzd profile derived from `releng` |
-| `dmzd-<ver>-x86_64.raw.zst` | `dd` onto an appliance disk or SSD | the same installer run unattended against a loop or virtual disk |
-| `dmzd-<ver>-x86_64.qcow2` | Proxmox or KVM template (rig nodes, lab, CI) | converted from the raw image (`qemu-img convert`) |
-| `SHA256SUMS`, signature, package list | verification and an SBOM-like record of every package and version in the image | release workflow, signed with the key model of [../ci/signing/](../ci/signing/README.md) |
+arm64 is out of scope. A raw `dd` image is not a separate product in phase 1: the user can `qemu-img convert -O raw` the qcow2 (the install page says so).
 
-arm64 is a later question. The static tarballs already build for it, but limine and the Arch base differ there (Arch Linux ARM).
+**What each contains.** Common to both: `base`, a kernel (decision 2 of section 6), `linux-firmware` (the full set in phase 1; a trimmed set is a later size question, FUTURE-PLANS wireless question 2), `intel-ucode`, `amd-ucode`, `openssh`, `nftables`, `qemu-guest-agent` (harmless on metal, needed on the bed), `dmzd-all` (which pulls `dmzd`, `dmzd-tools`, `dmzd-features`, `dmzd-webbs` and `dmzd-keyring`), and the dmzd registry with its key already trusted. Not in the image: any `gateway.yml`, any secret, any machine-id, ssh host key or admin code. All of that is made at first boot, because one image is cloned onto many boxes.
 
-## 2a. The installer: an archinstall answer-file generator
+- **ISO**: a live system. It boots to a console with a MOTD ("this is the dmzd installer image") and a login (decision 4). Phase 1 installs with a small script `dmzd-image-install` (disk, hostname, root password, optional ssh key; `pacstrap` the package list from the ISO's own offline repository, `genfstab`, boot loader, enable the first-boot unit). The archinstall generator of annex A1 replaces that script in phase 2. A live boot without installing is also valid (a rescue and trial mode); the first-boot unit does not run there.
+- **qcow2**: an already installed system (ext4 root in phase 1, GPT with an ESP and a BIOS boot partition, GRUB). Growing the root on first boot is part of the first-boot unit.
+- **Installer login and webbs at startup**: after the first-boot takeover the box is in provisioning mode (R-CLI-73): webbs on the management address (R-WEB-65, R-WEB-59), the `installer` login (R-SEC-44, R-SEC-46, R-WEB-60) and the MOTD with the codes and URL (R-CLI-74). The image only enables the units `dmzd-all` already ships; it adds none of these behaviours.
+- **First-boot takeover on the target hardware**: a oneshot unit `dmzd-image-firstboot.service` (section 2) runs `dmzctl takeover` once. **To verify before building:** the takeover asks for the LAN NIC and address unless they are given as flags; unattended it needs a rule for choosing them (decision 3). It must not run in the live ISO session, and not when a takeover is already recorded in `/var/lib/dmz`.
+
+## 2. The archiso profile: layout
+
+A profile derived from archiso's `releng` profile (copy and change; do not fork the archiso scripts). Files a later step creates under `packaging/image/` (none exist yet):
+
+```
+packaging/image/
+  README.md                  how to build locally and what CI does (short)
+  build.sh                   entry point: build.sh iso|qcow2|all OUTDIR (root; in an Arch container or a throwaway VM)
+  profile/
+    profiledef.sh            iso_name=dmzd, iso_version=<dmzd version>, bootmodes bios.syslinux and uefi.systemd-boot, squashfs, file_permissions for the files below
+    packages.x86_64          one package per line: the common set of section 1, releng's live tools, arch-install-scripts, gptfdisk, dosfstools, e2fsprogs, grub, efibootmgr, dmzd-all
+    pacman.conf              build-time pacman.conf: Arch repositories pinned to one dated archive, plus the dmzd registry section (testing or stable, decision 5), SigLevel at the default (never Optional or TrustAll)
+    airootfs/                overlay copied onto the live root
+      etc/pacman.conf        the same repositories, so an installed system keeps the registry
+      etc/motd               live text: which image, how to install (run dmzd-image-install)
+      etc/hostname, etc/locale.conf, etc/vconsole.conf
+      etc/systemd/system/dmzd-image-firstboot.service    oneshot, After=network-online.target, guarded (below); enabled by the install step only, not in the live system
+      etc/systemd/system/multi-user.target.wants/        sshd, qemu-guest-agent
+      usr/local/bin/dmzd-image-install                   phase 1 installer: disk, questions, pacstrap, boot loader
+      usr/lib/dmzd-image/firstboot                       shell: machine-id, ssh host keys, grow the root, `dmzctl takeover` with the NIC rule, then the done marker
+      usr/lib/dmzd-image/packages.list                   the package list, kept on the installed system for the record
+    efiboot/ syslinux/ grub/ boot menu files from releng, titled "dmzd installer", serial console in every entry (console=tty0 console=ttyS0,115200)
+  qcow2/
+    make-disk.sh             parted, mkfs, pacstrap from the same package list, grub-install (BIOS and UEFI), enable the first-boot unit, `qemu-img convert -c -O qcow2`
+  keys/                      not a copy: build.sh reads packaging/keys/dmzd-keyring.asc and the Forgejo key fingerprint 22D333108EE6BE1EA7A4A4214480564A7CB251A9 (as INSTALL-ARCH.md step 1: print the fingerprint, compare, then pacman-key --add and --lsign-key) and initialises the image's keyring at build time (pacman-key --init, --populate archlinux and dmzd)
+```
+
+**Where the dmzd package comes from at build time.** From the signed dmzd registry only, through the `pacman.conf` above, never from a `makepkg` of the working tree. `build.sh` takes the dmzd version as an input (`DMZD_VERSION`, default the tag the job runs for) and fails unless `pacman -Si dmzd-all` reports exactly that version. A local test of an unreleased build may add a `file://` repository to a local profile; CI never does. The Arch base packages come from the Arch Linux Archive of one pinned date (archive.archlinux.org, `repos/YYYY/MM/DD`, the same date as the CI container tag), so an image can be rebuilt.
+
+**The first-boot guard.** The unit is enabled by the install step (the installer script and `make-disk.sh`), not in the live ISO, and has `ConditionPathExists=!/var/lib/dmz/.image-firstboot-done`. A refused or rolled-back takeover leaves the box at the installer login with the reason in the MOTD and writes no done marker; whether it retries on the next boot is open (decision 3), because a retry that touches the network on every boot is not wanted.
+
+## 3. The CI job: `.forgejo/workflows/release-image.yml`
+
+New workflow, not built. The conventions of `release.yml` and `publish.yml`: `runs-on: docker`, inside `container: archlinux:base-<pinned>` (the job container has no docker CLI, CI run 45), actions pinned by commit, `DMZD_RELEASE_TOKEN` as the only secret it writes with.
+
+**Trigger:** `release: types: [published]` (as `publish.yml`; whether this Forgejo delivers the event is unverified, see docs/ci/FORGEJO-SETUP.md) and `workflow_dispatch` with the input `tag`. It is a separate workflow on purpose: an image failure must never block or undo a package release. Its own concurrency group `release-image`; never on a rig runner.
+
+**Runner question (first step of the work).** `mkarchiso` needs root, loop devices or a privileged container, and about 4 GB of free disk. The `docker` runner may not allow that. Step 1 of section 7 is a probe workflow like `runner-probe.yml`. If it fails, the fallback is a VM-class runner label, decided with the owner.
+
+**Steps.**
+
+1. `verify`: the release `<tag>` is published and signed: `packaging/ci/verify-signed.sh` against `packaging/keys/dmzd-keyring.asc` and `DMZD_RELEASE_FPR` (the refusal of `publish.yml`), and the registry reports `dmzd-all` at that version. No signed release, no image.
+2. `prepare`: `pacman -Syu --noconfirm --needed archiso arch-install-scripts qemu-img grub dosfstools e2fsprogs gptfdisk python curl gnupg nodejs git`.
+3. `build-iso`: `packaging/image/build.sh iso out/`.
+4. `build-qcow2`: `packaging/image/build.sh qcow2 out/`.
+5. `check`: offline checks, no VM: `dmzd-all` at the tag's version inside the squashfs and the qcow2 (mount read-only), the `dmzd` keyring populated, no `gateway.yml`, no machine-id and no ssh host keys in either image, `packages.txt` written from `pacman -Q`.
+6. `sums`: `SHA256SUMS` over the ISO, the qcow2 and `packages.txt`.
+7. `upload`: the files go to a **draft** image release `image-vX.Y.Z` (a tag prefix like `webbs-v`, which `release.sh` already supports through `TAG_PREFIX`), never onto the public page of the package release. Where images finally live is decision 5.
+8. **Signing, by the owner, on their own hardware key.** CI never holds the release key. The owner runs, as for packages:
+
+       packaging/ci/sign-release.sh image-vX.Y.Z
+
+   `sign-release.sh` needs a small extension for the `image-v` tag form and to sign the image files with `.sig` as it already does for tarballs (work step 5). It downloads the draft, checks it against `SHA256SUMS`, signs the images and a rewritten `SHA256SUMS`, runs `verify-signed.sh`, and attaches the result to the draft. **An unsigned image is never published**: when the owner publishes the image release, a job `release-image-publish` in the same workflow runs `verify-signed.sh` and fails if `SHA256SUMS.asc` or any `.sig` is missing or wrong; nothing is copied to a public location (download page, registry) unless that check passed. Until then the files are in a draft only the owner can publish.
+
+**Run artifacts** (30 days, for debugging): the ISO, the qcow2, `SHA256SUMS`, `packages.txt`. Published only after signing.
+
+## 4. How each step is tested without hardware
+
+1. **Offline checks** (step 5 above) in CI, no VM.
+2. **The local KVM bed boots the produced qcow2**: a new scenario **V23** in `tests/vm/flow.py` (V22 is the last). It starts from a copy of the qcow2 (`vm.py start` already takes a `--base`) with three NICs (WAN by user networking, two LAN hubs). Checks, through the guest agent as the other scenarios do: first boot finished (the done marker), the takeover ran and confirmed, provisioning mode is on (R-CLI-73), webbs answers on the management address (through a `hostfwd`), the `installer` login shows the dialog, two copies of the same qcow2 get different machine-ids and ssh host keys, and a second boot does not run the takeover again.
+   **Ports to reserve.** In use today: hub ports 12345, 12346, 12350 to 12353, 12360, 12370, 12380 to 12383, 12390 to 12392, 12396 to 12398 and 14400; host forward 18080; seed HTTP 8765. V23 takes hub ports **12400 to 12403** (two nodes, two hubs each) and host forward **18090**. Re-check `tests/vm/flow.py` for collisions when V23 is written.
+3. **The ISO in QEMU** (scenario V24, later): boot the ISO under OVMF and SeaBIOS with a blank disk, run `dmzd-image-install` over the serial console, reboot from the disk, then the V23 checks. The live image enables the guest agent so the bed can drive it.
+4. **A Proxmox run, later**: a hand-dispatched workflow creates a VM from the qcow2 and boots the ISO on a Proxmox node. The matrix of the earlier plan stays (UEFI and BIOS, virtio and e1000, 2 to 4 NICs, one pair of VMs). Its own concurrency group, the API token in `credentials/`. Not needed for the first image.
+5. **Real hardware**: one box, once, before the first published image, recorded in a summary.
+
+Per CLAUDE.md, a change to takeover or first-boot behaviour runs on the bed before any rig run.
+
+## 5. Out of scope for phase 1
+
+- archinstall and its generator (annex A1), Btrfs, snapper, limine, the recovery console, factory reset, Secure Boot: the annex keeps all of it.
+- arm64, PXE or network install, an offline mirror beyond the ISO's own repository.
+- Updating a box by image: updates are `pacman -Syu` against the registry (decision 6).
+- **Minimal first version of snapper and limine (phase 2, first step):** the installed qcow2 (not the ISO) moves to a Btrfs root with the subvolumes of annex A3 and one snapper config `root` with two kinds of snapshot, `factory` (end of install) and one pre/post pair per pacman transaction (`snap-pac`). limine boots it with the kernel and initramfs on the ESP and a `limine.conf` rendered by a dmzd hook for the current kernel only. No snapshot menu, no `dmz` snapper config, no recovery commands; those follow once this is proven on the bed. GRUB versus limine stays open (annex A2, options a and b).
+
+## 6. Open decisions for the owner
+
+Not raised yet. Raise each as a decision record when the work starts (CLAUDE.md: next free id in its area, row in docs/dev/OPEN-QUESTIONS.md); the ids are taken from the directory then.
+
+1. **Image signing key.** Recommendation: the existing owner release key through `sign-release.sh` with an `image-v` tag form; no new key, no CI-held key. Verification uses the pinned `DMZD_RELEASE_FPR` and `packaging/keys/dmzd-keyring.asc`.
+2. **Which kernel.** `linux`, `linux-lts` or both. Recommendation: `linux-lts` only (a firewall wants a stable kernel; nftables, wireguard and conntrack are in-tree), unless the bed shows a feature dmzd needs missing there. The version is pinned by the dated archive.
+3. **Unattended or not.** Recommendation: first boot is unattended with a fixed rule (WAN is the NIC with the default route after DHCP; the management NIC is the first other NIC with a link; the address a fixed default such as 192.168.10.1/24, overridable by a file on the ISO or the ESP), a refusal leaves the box at the installer login, and the retry is manual. The installation itself asks four things (disk, hostname, root password, ssh key) and accepts an answer file for repeats (annex A1).
+4. **Live-mode login.** Recommendation: no autologin and no empty password; a root password generated at boot and shown once on the console and the serial line, the way the installer codes are (R-CLI-74).
+5. **Where images are published and for how long.** Recommendation: a Forgejo release `image-vX.Y.Z` per dmzd release (the package registry is for packages, not 1 GB images), the latest three kept, older ones deleted by hand like packages. Registry channel in the image: the stable group once it has a release, testing until then.
+6. **Update path.** Recommendation: an installed image is an ordinary Arch box with the dmzd registry and updates by `pacman -Syu`; a new image is for new boxes only, and a reinstall of a configured box is a restore from `dmzctl backup`. Snapshots (phase 2) make updates reversible.
+7. **GRUB or systemd-boot for phase 1.** Recommendation: GRUB (one install serves BIOS and UEFI), with limine considered in phase 2.
+8. Carried from the earlier plan (phase 2): the ESP kernel sync (annex A2), the recovery network state `dmz.recovery=1` (hold ruleset only, or the snapshot's configuration), and the installer question list (annex A1).
+
+## 7. Work breakdown and order
+
+Sizes: S under half a day, M about a day, L two to three days. Each step ends with `make check` and its own commit; decisions of section 6 are raised before step 2.
+
+| # | Step | Size | Done when |
+|---|---|---|---|
+| 1 | Probe workflow: can the `docker` runner run `mkarchiso` (privileged, loop, disk)? Raise decisions 1 to 7 | S | the answer is in the job log; records on master |
+| 2 | `packaging/image/profile/` and `build.sh iso`, built locally in a throwaway VM or container | M | an ISO that boots under QEMU (OVMF and SeaBIOS) to the live console |
+| 3 | `qcow2/make-disk.sh`, the first-boot unit and script, the NIC rule | M | a qcow2 that boots to provisioning on the bed by hand |
+| 4 | Scenario V23 and the offline checks | M | `python3 tests/vm/flow.py V23` green; the CI check step passes locally |
+| 5 | `release-image.yml`, the `image-v` tag form in `release.sh` and `sign-release.sh`, the publish gate; a dry run by dispatch | L | an unsigned draft is refused by the gate; the owner signs one and the gate accepts it |
+| 6 | `dmzd-image-install` and scenario V24 (ISO install on the bed) | L | V24 green |
+| 7 | Install page `docs/install/INSTALL-IMAGE.md` (with its row in docs/README.md), a spec area with named tests, one real box | M | the owner publishes the first signed image |
+| 8 | Proxmox job | L | green on the matrix (after the first image) |
+| 9 | Phase 2: minimal Btrfs, snapper, limine (section 5), then the archinstall generator, then recovery | several L | each as the annex says |
+
+Order: 1; then 2 and 3 in either order; 4, 5, 6, 7; 8 and 9 after the first published image. Rough total for steps 1 to 7: about two weeks of active work, with most of the risk in step 1 (the runner) and step 3 (the unattended NIC rule).
+
+---
+
+# Annex: the full-system design (phase 2, kept from 2026-11-23)
+
+The text below is the earlier plan for the archinstall generator, limine, the Btrfs layout, snapper and recovery. Its "section N" references use the numbering of the earlier plan (A1 is its 2a, A2 its 3, A3 its 4, A4 its 5, A5 its 6); its list of open questions is folded into section 6 above. It is still a plan and nothing in it is built.
+
+### A1. The installer: an archinstall answer-file generator
 
 Owner's first idea (2026-11-23): "create an archinstall modification/script generator that would permit flexibility with minimal admin interaction". The installer will probably ask about a dozen questions. Sketch:
 
@@ -50,7 +161,7 @@ Owner's first idea (2026-11-23): "create an archinstall modification/script gene
   The network configuration itself stays out of the installer: the takeover and provisioning (webbs, the installer dialog) do that on the running box, as they do today.
 - **Open:** whether archinstall's Limine support in the version on the ISO is enough, or whether the generator installs limine itself in the post-install step (archinstall then installs no boot loader). Also, how closely the generator is tied to archinstall's configuration format between releases: pin the archinstall version per image, and test the generator against it in CI.
 
-## 3. Boot: limine
+### A2. Boot: limine
 
 - **Why limine:** a small, fast boot loader. One configuration file (`limine.conf`), BIOS and UEFI from the same install, and hybrid ISO boot for the installer image.
 - **Constraint:** limine reads only FAT (and ISO 9660) partitions. It cannot read Btrfs, so **the kernels and initramfs images live on the ESP**, not in the root filesystem. A snapper rollback of `/` therefore does not roll back the kernel by itself. The design has to keep one kernel and initramfs per bootable snapshot (or per kernel version a snapshot needs) on the ESP, and write limine entries for them.
@@ -61,7 +172,7 @@ Owner's first idea (2026-11-23): "create an archinstall modification/script gene
 - **Secure Boot**: later. limine supports enrolled config hashes, and `sbctl` signing fits. See [SECURITY-PLANS.md](SECURITY-PLANS.md).
 - **Serial console:** every boot entry has `console=tty0 console=ttyS0,115200`, so an appliance with no screen and every Proxmox VM (CI drives it over serial) shows the boot menu, the recovery menu and the login.
 
-## 4. Disk layout
+### A3. Disk layout
 
 GPT, one disk:
 
@@ -86,7 +197,7 @@ Btrfs subvolumes:
 
 Mount options: `compress=zstd:1,noatime`. `fstab` refers to filesystems by UUID only (the image is cloned onto many disks, so each install generates new filesystem UUIDs, a new machine-id and new ssh host keys at first boot).
 
-## 5. Snapper: whole-system snapshots
+### A4. Snapper: whole-system snapshots
 
 - Two snapper configs (decided, section 4): `root` for the whole system (`/`) and `dmz` for `/var/lib/dmz`. At each event below both are snapshotted together, with the same `dmz=<event>` tag and an `event=<id>` that pairs them, so a recovery can roll both back to the same point or only one. Timeline snapshots are **off**: a firewall changes rarely, and snapshots taken by the clock bury the meaningful ones.
 - **Snapshots at known points** (each with a description and a userdata tag `dmz=<event>`):
@@ -104,7 +215,7 @@ Mount options: `compress=zstd:1,noatime`. `fstab` refers to filesystems by UUID 
 - **Secrets:** a snapshot contains `/etc/dmz` secrets. `/.snapshots` is 0700 root. Snapshots are never exported off the box by these tools (`dmzctl backup` stays the export path, and it never copies secrets, R-CLI-55).
 - **HA:** a rolled-back node of a pair can come back with an older configuration than its peer. The recovery path (below) has to state what happens then. The likely rule: a node booted from a snapshot comes up as standby and not in charge until an admin confirms, and doctor reports the configuration difference against the peer.
 
-## 6. Recovery at the console
+### A5. Recovery at the console
 
 The aim is a **completed recovery**: an admin at the console (or on the serial line) gets from "the box is broken" to "the box runs a known-good snapshot, verified" without a rescue USB stick.
 
@@ -115,40 +226,3 @@ The aim is a **completed recovery**: an admin at the console (or on the serial l
 5. **Recovery console** entry: boots the current system to a root shell on the console behind a password (the `rescue.target` model, with the root password required). It never autologins: physical console access is not authentication.
 6. **Factory reset**: rolls back to `factory` and wipes `/var/lib/dmz`. The box comes up as if newly installed, with the takeover at first boot.
 
-## 7. Build pipeline and CI
-
-**Local first** (as the KVM bed rule of CLAUDE.md asks):
-
-- `make image` builds the ISO with `mkarchiso` in a privileged container or a throwaway VM. The rest of the build does not need root on the dev machine.
-- `tests/vm/` gains an `image` scenario: boot the ISO in QEMU (OVMF and SeaBIOS), install to a virtual disk with 3 NICs, reboot, and check over serial. The checks: the takeover ran, provisioning is on, webbs answers on the management address, the `installer` login shows the dialog, a snapshot was taken, and a rollback to `factory` completes.
-
-**Reproducible inputs:** each build pins the Arch Linux Archive date (`https://archive.archlinux.org/repos/YYYY/MM/DD/`) and the dmzd package version. The package list goes in the release with the image, so the same image can be rebuilt and checked.
-
-**Proxmox CI (later):**
-
-- A Forgejo workflow dispatched by hand (like the rig runs) calls the Proxmox API. The token goes in `credentials/`, never in the repository. The workflow creates a VM from the built qcow2 or boots the ISO, drives it over the serial socket, runs the same checks as the local scenario, and destroys the VM.
-- Matrix: UEFI and BIOS; virtio and e1000 NICs; 2, 3 and 4 NICs; one HA pair (two VMs) for the pair rules of section 5.
-- A rollback test: break the configuration on purpose, boot the previous snapshot, run `dmzctl recover`, and check that `recovery complete` is printed.
-- Its own concurrency group. It never shares one with rig-1 or rig-2.
-- Release tier: the image becomes an artefact of the release workflow ([../ci/RELEASE-PIPELINE.md](../ci/RELEASE-PIPELINE.md)) only once the Proxmox job is green on the same commit.
-
-## 8. Phases (after M3)
-
-| Phase | Content | Done when |
-|---|---|---|
-| I-0 | this plan; decisions raised for the open questions below | records on master |
-| I-1 | `mkarchiso` profile, ISO boots, `dmzd-install` generator drives archinstall to a base install with `dmzd-all` (section 2a) | local VM boots the installed disk |
-| I-2 | Btrfs layout, limine, ESP kernel sync, snapper with the event snapshots | snapshot boot from the limine menu works in the VM |
-| I-3 | first-boot takeover and provisioning on the installed hardware | VM scenario green; one real box |
-| I-4 | recovery: trial boot, `dmz.recovery=1`, `dmzctl recover`, factory reset | rollback scenario green |
-| I-5 | Proxmox CI job | green on the matrix |
-| I-6 | signed image in the release | owner publishes |
-
-## 9. Open questions for the owner (to become decision records)
-
-1. ~~First boot: automatic takeover or a prompted one?~~ **Decided** (owner, 2026-11-23: "takeover should run on first boot, we should have snaper for the whole system but /var/lib/dmz should have snapshots and restore points of it's own.") The takeover runs automatically at first boot. A box whose default route is not on the WAN NIC is refused by the takeover's own checks and left at the installer login with the reason on the MOTD.
-2. The installer: an archinstall answer-file generator with about a dozen questions, each with a default, plus an answer file for unattended repeats (owner's first idea, section 2a). Open: the question list, and where answer files may come from.
-3. The ESP kernel sync: the community tools (section 3a) or a dmzd-owned hook (3b)?
-4. ~~`/var/lib/dmz` inside or outside the snapshot?~~ **Decided**, same words: its own subvolume with its own snapshots and restore points (section 4).
-5. The recovery network state `dmz.recovery=1`: hold ruleset only, or the snapshot's own configuration?
-6. Where images are published (the Forgejo release, the package repository host, both) and how long old images are kept.
