@@ -11,9 +11,10 @@ import (
 const (
 	Config          = "/etc/dmz/gateway.yml"
 	DmzDir          = "/etc/dmz"
-	WgDir           = "/etc/dmz/wg"  // <tunnel>/private.key (0600), public.key
-	VPNStateDir     = "/etc/dmz/vpn" // rendered per-namespace state: <ns>.json, <ns>.nft
-	StateDir        = "/var/lib/dmz" // run-time state the formula keeps
+	WgDir           = "/etc/dmz/wg"       // <tunnel>/private.key (0600), public.key
+	VPNStateDir     = "/etc/dmz/vpn"      // rendered per-namespace state: <ns>.json, <ns>.nft
+	StateDir        = "/var/lib/dmz"      // run-time state the formula keeps
+	AcmeDir         = "/var/lib/dmz/acme" // Let's Encrypt (R-ACME-6): account.key (0600), <name>/fullchain.pem (0644), <name>/privkey.pem (0600)
 	RequestsDir     = "/var/lib/dmz/vpn/requests"
 	LibDir          = "/usr/lib/dmz"             // installed package root
 	NftFile         = "/etc/dmz/nftables.nft"    // rendered main-namespace ruleset
