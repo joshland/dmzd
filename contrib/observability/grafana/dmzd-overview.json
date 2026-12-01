@@ -156,6 +156,7 @@
     {
       "id": 6,
       "title": "Throughput in",
+      "description": "Megabits per second (Mb/s; a 1 Gbit/s line is 1000 Mb/s). Averaged over about a minute ($__rate_interval, four scrapes), so a burst shorter than that shows lower than its peak: 10 s at 800 Mb/s reads near 130 Mb/s.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -170,7 +171,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(dmz_link_rx_bytes_total[2m]) * 8",
+          "expr": "rate(dmz_link_rx_bytes_total[$__rate_interval]) * 8",
           "legendFormat": "{{instance}} {{iface}}"
         }
       ],
@@ -184,6 +185,7 @@
     {
       "id": 7,
       "title": "Throughput out",
+      "description": "Megabits per second (Mb/s; a 1 Gbit/s line is 1000 Mb/s). Averaged over about a minute ($__rate_interval, four scrapes), so a burst shorter than that shows lower than its peak: 10 s at 800 Mb/s reads near 130 Mb/s.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -198,7 +200,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(dmz_link_tx_bytes_total[2m]) * 8",
+          "expr": "rate(dmz_link_tx_bytes_total[$__rate_interval]) * 8",
           "legendFormat": "{{instance}} {{iface}}"
         }
       ],
@@ -367,12 +369,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(dmz_wg_peer_receive_bytes_total[2m]) * 8",
+          "expr": "rate(dmz_wg_peer_receive_bytes_total[$__rate_interval]) * 8",
           "legendFormat": "{{instance}} {{peer}} in"
         },
         {
           "refId": "B",
-          "expr": "rate(dmz_wg_peer_transmit_bytes_total[2m]) * 8",
+          "expr": "rate(dmz_wg_peer_transmit_bytes_total[$__rate_interval]) * 8",
           "legendFormat": "{{instance}} {{peer}} out"
         }
       ],
