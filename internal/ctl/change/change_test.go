@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -77,4 +78,39 @@ func TestChange_RCLI91_CheckValidateAndKeep(t *testing.T) {
 	if b, _ := os.ReadFile(cfg); string(b) != example(t) {
 		t.Error("gateway.yml changed")
 	}
+}
+
+// R-CLI-93: the object edits under `change` are the writes only (add, rm), never the readers, and a flag form works as under the old name.
+func TestChange_RCLI93_ObjectEditsAreWritesOnly(t *testing.T) {
+	var got []string
+	var walk func(s *cli.Spec, p string)
+	walk = func(s *cli.Spec, p string) {
+		for _, sub := range s.Subs {
+			q := strings.TrimSpace(p + " " + sub.Name)
+			if sub.Run != nil {
+				got = append(got, q)
+			}
+			walk(sub, q)
+		}
+	}
+	walk(Spec(), "")
+	want := "address add,address rm,dns host add,dns host rm,dns zone add,dns zone rm,forward add,forward rm,keep,reserve add,snat add,snat rm"
+	if strings.Join(sortedCopy(got), ",") != want {
+		t.Errorf("commands under change:\n got %v\nwant %s", got, want)
+	}
+	root := t.TempDir()
+	cfg := put(t, root, example(t))
+	rc, out, e := runIt(t, root, "change", "forward", "add", "--proto", "udp", "--port", "5060", "--to", "10.10.0.10", "--no-apply")
+	if rc != 0 || !strings.Contains(out, "5060") {
+		t.Fatalf("forward add: %d\n%s\n%s", rc, out, e)
+	}
+	if b, _ := os.ReadFile(cfg); !strings.Contains(string(b), "5060") {
+		t.Error("the forward is not in gateway.yml")
+	}
+}
+
+func sortedCopy(s []string) []string {
+	c := append([]string(nil), s...)
+	sort.Strings(c)
+	return c
 }

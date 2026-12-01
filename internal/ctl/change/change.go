@@ -8,6 +8,10 @@ import (
 	"os"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/addr"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dns"
+	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/fw"
 )
 
 func init() { cli.Register(Spec()) }
@@ -30,11 +34,37 @@ func Spec() *cli.Spec {
 			{Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Help: "keep the change at once; ask nothing"},
 		},
 		Args: []*cli.Arg{{Name: "file", N: cli.Optional, Help: "the configuration to install (default: the one in use)"}},
-		Subs: []*cli.Spec{
+		Subs: append([]*cli.Spec{
 			{Name: "keep", Root: cli.RootYes, Help: "keep the change that waits (cancels the rollback timer)", Run: cli.ConfirmPending},
-		},
+		}, objectEdits()...),
 		Run: run,
 	}
+}
+
+// objectEdits are the edits of one object each, under the change cycle (R-CLI-93): the commands of `fw forward`, `fw snat`, `addr`, `dhcp reserve`
+// and `dns override`, unchanged but for the question "Keep this change?" after the apply. The old names stay and ask nothing.
+func objectEdits() []*cli.Spec {
+	reserve := cli.UnderChange(find(dhcp.Spec(), "reserve"), "add")
+	dnsOverride := dns.Spec()
+	return []*cli.Spec{
+		cli.UnderChange(find(fw.Spec(), "forward"), "forward", "add", "rm"),
+		cli.UnderChange(find(fw.Spec(), "snat"), "snat", "add", "rm"),
+		cli.UnderChange(addr.Spec(), "address", "add", "rm"),
+		{Name: "reserve", Help: "static DHCP reservations", Subs: []*cli.Spec{reserve}},
+		{Name: "dns", Help: "local DNS names and domains", Subs: []*cli.Spec{
+			cli.UnderChange(find(find(dnsOverride, "override"), "host"), "host", "add", "rm"),
+			cli.UnderChange(find(find(dnsOverride, "override"), "zone"), "zone", "add", "rm"),
+		}},
+	}
+}
+
+func find(s *cli.Spec, name string) *cli.Spec {
+	for _, sub := range s.Subs {
+		if sub.Name == name {
+			return sub
+		}
+	}
+	panic("change: no command " + name + " in " + s.Name)
 }
 
 func run(c *cli.Ctx, a *cli.Args) int {

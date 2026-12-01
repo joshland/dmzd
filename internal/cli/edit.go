@@ -166,7 +166,7 @@ func Edit(c *Ctx, a *Args, mut Mutation) int {
 			if summary != "" {
 				c.Println(summary)
 			}
-			return ApplyThroughDaemon(c, d, newText, true, ApplyOpts{ConfirmNow: c.Env("DMZ_CONFIRM_NOW") != ""})
+			return ApplyThroughDaemon(c, d, newText, true, ApplyOpts{ConfirmNow: c.Env("DMZ_CONFIRM_NOW") != "", Keep: c.AskKeep})
 		}
 	}
 	if err := writeConfig(path, newText, oldFileBytes(path)); err != nil {
@@ -390,4 +390,41 @@ func splitKeep(s string) []string {
 		s = s[i+1:]
 	}
 	return out
+}
+
+// UnderChange returns a copy of the command tree s, named name, whose commands that run set Ctx.AskKeep first, so that an edit applied through the
+// daemon asks "Keep this change?" (R-CLI-93, `dmzctl change forward add ...`). Only the subcommands listed in keep (by path below s, e.g.
+// "add", "host add") stay; the readers and everything else are left out, because under `change` only writes live.
+func UnderChange(s *Spec, name string, keep ...string) *Spec {
+	want := map[string]bool{}
+	for _, k := range keep {
+		want[k] = true
+	}
+	var clone func(s *Spec, path string) *Spec
+	clone = func(s *Spec, path string) *Spec {
+		cp := *s
+		cp.Subs = nil
+		if run := s.Run; run != nil {
+			cp.Run = func(c *Ctx, a *Args) int { c.AskKeep = true; return run(c, a) }
+		}
+		for _, sub := range s.Subs {
+			p := strings.TrimSpace(path + " " + sub.Name)
+			if want[p] || hasPrefixPath(want, p) {
+				cp.Subs = append(cp.Subs, clone(sub, p))
+			}
+		}
+		return &cp
+	}
+	cp := clone(s, "")
+	cp.Name = name
+	return cp
+}
+
+func hasPrefixPath(want map[string]bool, p string) bool {
+	for k := range want {
+		if strings.HasPrefix(k, p+" ") {
+			return true
+		}
+	}
+	return false
 }

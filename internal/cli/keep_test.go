@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"io"
 	"strings"
 	"testing"
@@ -69,5 +70,45 @@ func TestUndo_RCLI92_RollsBackThePendingApply(t *testing.T) {
 	cx.Socket = ""
 	if _, pending := RollbackPending(cx); pending {
 		t.Error("no daemon: nothing to roll back through it")
+	}
+}
+
+// R-CLI-93: an edit command copied under `change` (UnderChange) asks "Keep this change?" after its apply through the daemon; the original keeps asking
+// nothing; the subcommands not listed are left out of the copy.
+func TestUnderChange_RCLI93_EditsAskToKeep(t *testing.T) {
+	cfg := example(t, "gateway-standalone.yml")
+	old, oldTTY := daemonConfig, StdinIsTerminal
+	daemonConfig = cfg
+	t.Cleanup(func() { daemonConfig, StdinIsTerminal = old, oldTTY })
+	StdinIsTerminal = func(*Ctx) bool { return true }
+	edit := &Spec{Name: "obj", Subs: []*Spec{
+		{Name: "list", Run: func(*Ctx, *Args) int { return 0 }},
+		{Name: "set", Flags: EditFlags(), Run: func(c *Ctx, a *Args) int {
+			return Edit(c, a, func(m *config.Map) (string, error) { m.Set("hostname", "fw-b"); return "hostname set", nil })
+		}},
+	}}
+	moved := UnderChange(edit, "thing", "set")
+	if len(moved.Subs) != 1 || moved.Subs[0].Name != "set" || moved.Name != "thing" || len(edit.Subs) != 2 {
+		t.Fatalf("shape: %+v", moved.Subs)
+	}
+	root := &Spec{Name: "dmzctl", Flags: []*Flag{{Names: []string{"-c", "--config"}, Dest: "config", Kind: String}}, Subs: []*Spec{edit, moved}}
+	for _, tc := range []struct {
+		argv        []string
+		answer      string
+		wantConfirm int
+		wantRoll    int
+		asked       bool
+	}{
+		{[]string{"obj", "set"}, "", 0, 0, false},
+		{[]string{"thing", "set"}, "y\n", 1, 0, true},
+		{[]string{"thing", "set"}, "n\n", 0, 1, true},
+	} {
+		d := startFakeDaemon(t)
+		cx, _, errb, _ := testCtx()
+		cx.Socket, cx.Stdin = d.sock, strings.NewReader(tc.answer)
+		code := Execute(cx, root, append([]string{"-c", cfg}, tc.argv...))
+		if (code == 0) != (tc.wantRoll == 0) || len(d.confirm) != tc.wantConfirm || d.rollbacks != tc.wantRoll || strings.Contains(errb.String(), "Keep this change?") != tc.asked {
+			t.Errorf("%v answer %q: exit %d, confirms %v, rollbacks %d\n%s", tc.argv, tc.answer, code, d.confirm, d.rollbacks, errb)
+		}
 	}
 }

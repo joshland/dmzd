@@ -32,6 +32,8 @@ type Ctx struct {
 	Journal *journal.Journal
 	// Euid is the effective user id for the root rule (R-CLI-89); nil (tests, the other programs) applies no rule. dmzctl's main sets os.Geteuid.
 	Euid func() int
+	// AskKeep makes an edit applied through the daemon end in "Keep this change?" (R-CLI-93): set by the edit commands under `dmzctl change`.
+	AskKeep bool
 }
 
 // NewCtx is the context of the real process.
