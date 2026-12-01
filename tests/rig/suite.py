@@ -26,6 +26,8 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, cli2 (the LAN client) reaches its API from the LAN, clic (the coordinator and the
        WAN-side simulator) probes the WAN side: daemon-path apply, S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
     U  VLAN on the single lane (same workflow and profile): hostc's LAN is VLAN 20 on ens19 (`links:`), cli2 tagged on it, clic as the "internet" (ids U.<n>)
+    I  Features of 2.0.x that so far had unit, netns or local-bed evidence only: the NAT-leak guard, the pair CA, DHCP sent to the VIP, `ha sync push` with the shared token and
+       dmz_sync_status, `firewall.local_ports`, LLDP (rig-suite.yml vip-ha pair; rig-sa-suite.yml shared-ha pair, with the overlay-link blocks skipped; ids I<n>.*)
 """
 import argparse
 import os
@@ -58,9 +60,10 @@ PHASE_NODES = {
     "H": ["hosta", "hostb", "cli1", "cliw"],
     "O": ["hosta", "hostb", "cli1", "cliw"],
     "J": ["hosta", "hostb", "cliw"],
+    "I": ["hosta", "hostb", "cli1", "cliw"],
 }
 # Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
-SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"], "H": ["hosta", "hostb", "cli1", "cliw"]}
+SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"], "H": ["hosta", "hostb", "cli1", "cliw"]}   # phase I has the same four nodes on both rigs
 # Phases that run on the cross-rig profile (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml); not part of rig-suite.yml, so PHASE_NODES keeps
 # agreeing with genwf.PHASES.
 XRIG_PHASE_NODES = {
@@ -330,6 +333,8 @@ def load_phase(phase):
         import suite_o as m
     elif phase == "J":
         import suite_j as m
+    elif phase == "I":
+        import suite_i as m
     elif phase == "X":
         import suite_x as m
     elif phase == "M":
@@ -417,6 +422,9 @@ def cmd_cleanup(a):
     if a.phase == "J":
         import suite_j
         return suite_j.cleanup(a.node, t)
+    if a.phase == "I":
+        import suite_i
+        return suite_i.cleanup(a.node, t)
     if a.phase in ("F", "G"):
         import suite_f
         return suite_f.cleanup(a.node, t)

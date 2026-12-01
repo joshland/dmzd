@@ -367,6 +367,37 @@ def n_single(node, macs):
     return n_features(base(node, macs), node, "single")
 
 
+# ------------------------------------------------------------------ phase I (docs/ci/TESTING.md "Phase I"): features proven so far only by unit, netns and local-bed tests
+I_PORT = 8765                                        # R-FW-41: the extra tcp port on the LAN interfaces
+I_LISTEN_PORT = 8443                                 # dmzd's API port (R-API-8: the `api` service opens it on the LAN)
+
+
+def i_pair(node, macs, shared=False):
+    """Phase I's baseline: the pair (vip-ha, or shared-ha with manual takeback as phases K and N), schema 2, and the `api` service on the LAN so a LAN client can reach
+    `dmzd serve --listen <own LAN address>:8443` (R-API-8; the pair CA block, I2, and the token and sync blocks, I4). Nothing else of phase N or K."""
+    cfg = ha_shared(node, macs, takeback={"mode": "manual"}) if shared else ha(node, macs)
+    cfg["schema_version"] = 2
+    fw = cfg["firewall"]
+    fw["lan_to_local"] = list(fw.get("lan_to_local") or ["ssh", "dhcp", "dns", "icmp"])
+    if "api" not in fw["lan_to_local"]:
+        fw["lan_to_local"].append("api")
+    return cfg
+
+
+def i_local_ports(cfg, port=I_PORT):
+    """I5 (R-FW-41): one extra tcp port on the firewall's own LAN interfaces."""
+    cfg["firewall"]["local_ports"] = [{"proto": "tcp", "port": port, "comment": "rig phase I"}]
+    return cfg
+
+
+def i_lldp(cfg, wan_advertise=False):
+    """I6 (R-LINK-14): LLDP received and advertised on every NIC the top-level default reaches (never the WAN's advertise); `wan_advertise` adds the WAN's own key (AL-LINK-1)."""
+    cfg["lldp"] = {"enabled": True, "advertise": True}
+    if wan_advertise:
+        cfg["wan"]["lldp"] = {"advertise": True}
+    return cfg
+
+
 BGP_ASN = 65001            # the DUT's AS in the BGP phase (the core is 65100, tests/rig/bgpfix.py)
 BGP_PERMITTED = ("10.200.1.0/24", "10.200.2.0/24")
 
@@ -492,6 +523,12 @@ def all_configs():
     for n in ("hosta", "hostb"):
         out.append((f"k-vip-{n}", n, k_pair(n, macs)))
         out.append((f"k-shared-{n}", n, k_pair(n, macs, shared=True)))
+    for n in ("hosta", "hostb"):
+        out.append((f"i-vip-{n}", n, i_pair(n, macs)))
+        out.append((f"i-shared-{n}", n, i_pair(n, macs, shared=True)))
+        out.append((f"i-vip-ports-{n}", n, i_local_ports(i_pair(n, macs))))
+        out.append((f"i-vip-lldp-{n}", n, i_lldp(i_pair(n, macs), wan_advertise=True)))
+        out.append((f"i-shared-lldp-{n}", n, i_lldp(i_pair(n, macs, shared=True))))
     out.append(("n-single-hostc", "hostc", n_single("hostc", macs)))
     out.append(("single-hostc", "hostc", single("hostc", macs)))
     out.append(("vlan-hosta", "hosta", vlan("hosta", macs)))
