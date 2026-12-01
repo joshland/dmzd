@@ -69,6 +69,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 7 | [dev/GOLDEN-CHANGES.md](dev/GOLDEN-CHANGES.md) | The log of golden changes |
 | 8 | [dev/DEPS.md](dev/DEPS.md) | Go modules and why each one is there |
 | 9 | [dev/DEPENDENCIES.md](dev/DEPENDENCIES.md) | System packages by tier (generated from `packaging/deps.tsv`) |
+| 9a | [dev/FEDORA-PLAN.md](dev/FEDORA-PLAN.md) | Feasibility and plan for dmzd on Fedora and the rig-fedora nodes (proposal, with proposed decisions) |
 | 10 | [dev/design/](dev/design/) | Design notes for features (overlay, routing, DNS names, sysctl schema, ...) |
 | 11 | [dev/arch/](dev/arch/) | Architecture diagrams of the three shapes |
 | 12 | [dev/webbs-action-plan.md](dev/webbs-action-plan.md), [dev/mockups/](dev/mockups/) | The webbs flow and its mock-up |

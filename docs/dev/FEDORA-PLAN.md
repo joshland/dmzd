@@ -1,0 +1,238 @@
+# dmzd on Fedora: feasibility and plan
+
+Status: proposal, 2026-12-01. Nothing here is built. It answers the owner's request for `rig-fedora` (nodes `rig-fedora-isp`, `rig-fedora-cli`,
+`rig-fedora-1a`, `rig-fedora-1b`; `ens18` the common network 10.77.9.x, `ens19` isonet3, `ens20` isomesh on 1a and 1b): "for testing dmzd on
+fedora linux. We'll need to find out what we can do to test and deploy it." Decided history: [Q-PKG-1](../decision/Q-PKG-1.md) (Arch only
+until a later phase; container builds in the order Fedora, Ubuntu, Debian, CentOS). Package names were checked on packages.fedoraproject.org on
+2026-12-01 (src.fedoraproject.org refused automated fetches); anything not checked is marked UNVERIFIED. Nothing was run on a rig.
+
+## 0. Summary
+
+1. **The binaries are portable; the apply engine is not.** Static Go binaries run on Fedora as they are. What stops dmzd is a hard platform gate and
+   one package manager: `osFamily` (`internal/cli/core.go:203`, R-APPLY-3) refuses anything but Arch, `Engine.packages` runs `pacman -T/-S`
+   (`internal/apply/engine.go:325-355`), and `dmzctl host check` says "dmzd supports Arch Linux only" (`internal/ctl/host/host.go:86`).
+2. **Unit names, config paths and rendered file locations are mostly the same on Fedora** (section 2). The real gaps are: the package manager and
+   package-name map, Knot Resolver (Fedora 43 ships 5.7.6, dmzd needs 6), SELinux, and NetworkManager being the Fedora default.
+3. **A package exists on paper already**: `packaging/rpm/dmzd.spec` and `packaging/docker/Dockerfile.fedora` build the dmzd, dmzd-tools, dmzd-webbs and
+   dmzd-features rpms from `deps.tsv`; the release matrix lists `fedora` (`.forgejo/workflows/release.yml:105`). Per `docs/dev/NEXT-RELEASE.md:47` those
+   container jobs failed on `zig not found`; the Dockerfile has since gained a pinned Zig 0.17.1 tarball, so the build must be re-run before it is trusted.
+4. **Cheapest start** (section 3.2): put the CI-built static tarball (`dmzd_build.py` already makes one) on a node with `install`, the Kea hook beside
+   it, the dnf packages by hand. No code change; the owner gets a node to run `dmzctl host check`, `host takeover` and a plain apply with the
+   package step off (`-e dmz_manage_packages=false`).
+5. **The rig cannot be pointed at Fedora unchanged**: about 10 suites and helpers call `pacman` directly (section 4.2). Stages 0 to 3 need none of them.
+
+## 1. Runtime dependencies on Fedora 43
+
+Sources: `packaging/deps.tsv` (columns arch / fedora), `packaging/arch/PKGBUILD` (`depends`, `optdepends`, `package_dmzd-features`), the `AddPackage`
+calls in `internal/render/*.go` (the plan's package list, R-APPLY-43), unit names in `internal/apply/*.go`, `internal/ctl/host/*.go`,
+`internal/render/vector.go`, `internal/metrics/units.go`. "Verified" means the name was found on packages.fedoraproject.org for Fedora 43 on 2026-12-01.
+
+| Need (used by) | Arch name | Fedora 43 name | In Fedora | Notes |
+|---|---|---|---|---|
+| systemd, systemctl, networkctl, journalctl | systemd | systemd | yes (258.11, verified) | |
+| systemd-networkd | in systemd | `systemd-networkd` (subpackage) | package verified; file list UNVERIFIED | Fedora split networkd out of `systemd`. `deps.tsv` lists only `systemd`: **a `systemd-networkd` row is needed**, else `systemd-networkd.service` is missing (`dmzd.service` `After=`, `internal/render/network.go:430` wait-online path) |
+| systemd-resolved | in systemd | `systemd-resolved` (subpackage), UNVERIFIED | UNVERIFIED | dmzd disables it when dns is on (`internal/ctl/host/suppress.go:43`); a box without it passes |
+| ip, ss | iproute2 | `iproute` | yes | `deps.tsv` already right |
+| nft | nftables | nftables | yes | `nftables.service` exists; its default file differs (section 2) |
+| wg | wireguard-tools | wireguard-tools | yes (verified) | |
+| conntrack, conntrackd | conntrack-tools | conntrack-tools | yes (verified; no package named `conntrack`) | `conntrackd.service` shipped by it: UNVERIFIED |
+| ethtool, sysctl, runuser/nsenter, bash-completion, chrony | ethtool procps-ng util-linux bash-completion chrony | same names | core packages, not searched individually (UNVERIFIED by search) | chrony unit `chronyd.service`, config `/etc/chrony.conf`, as on Arch |
+| Kea DHCPv4 (`lan.dhcp`) | kea | `kea` (3.0.5, verified), `kea-hooks`, `kea-libs` | yes | unit name UNVERIFIED (code uses `kea-dhcp4.service`); config `/etc/kea/kea-dhcp4.conf`; whether `libdhcp_run_script` is in `kea-hooks` UNVERIFIED, so the features set should include it |
+| dnsdist (`lan.dns`) | dnsdist | dnsdist (2.0.9, verified) | yes | `dnsdist.service`; config path in section 2 |
+| Knot Resolver (`lan.dns`) | knot-resolver | `knot-resolver` | yes, **5.7.6, not 6** (verified; Rawhide 5.7.9) | **blocker for dns**: `internal/render/knot.go` renders the v6 `config.yaml` and the plan restarts `knot-resolver.service` (the v6 unit); Fedora 43's v5 uses `kresd@N`. `deps.tsv` lists Fedora `knot-resolver` without `?`, which is wrong for 43. Q-FED-3 |
+| keepalived (`ha`) | keepalived | keepalived | yes (verified) | |
+| ping, arping (`ha`) | iputils | iputils | yes | |
+| radvd (`ha` with ipv6) | radvd | radvd | yes (verified) | |
+| dhcpcd (`ha.wan.shared`) | dhcpcd | dhcpcd | yes (verified) | `paths.DhcpcdBin = /usr/bin/dhcpcd` (`internal/paths/paths.go`); Fedora's file may be `/usr/sbin/dhcpcd` (bin and sbin are merged, so the path likely resolves; UNVERIFIED) |
+| bird (BGP/OSPF) | bird | `bird` (3.4.0, verified) | yes | BIRD **3**; `deps.tsv` says `bird2` for Debian. dmzd validates with `bird -p`; check which BIRD major the goldens target |
+| traceroute | traceroute | traceroute | yes | optional |
+| openssl | openssl | openssl | yes | dnsdist console key |
+| node exporter (`dmzd-prometheus`, R-API-15) | prometheus-node-exporter | `node-exporter` (1.13.1, verified) | yes | the drop-in `packaging/arch/node-exporter-dmzd.conf` targets Arch's `prometheus-node-exporter.service`; Fedora's unit name UNVERIFIED. A Fedora twin is needed; the API error text `internal/api/nodemetrics.go:82` names the Arch package |
+| zig 0.17.x (hook build only) | tarball in CI | `zig` exists, **0.16** (`docs/dev/DEPS.md`) | wrong version | keep the tarball with sha256 check (`Dockerfile.fedora`); the hook is a runtime file, nodes need no zig |
+| NetworkManager (must be off) | | NetworkManager | default on Fedora Server | section 2 |
+| firewalld (must be off) | | firewalld | default on Fedora Server | already a `Competitor` (`internal/ctl/host/suppress.go:36`): stopped, disabled, masked on confirm |
+| Go 1.27+ (build) | go | `golang` is older | not usable | official tarball in the container |
+| python3 + PyYAML (suites) | python python-yaml | python3 python3-pyyaml | UNVERIFIED | |
+| tcpdump, iperf3, bind-utils, hping3, nmap | | same names | UNVERIFIED | rig roles in `tools/ci-setup.sh` (`rig_dut`, `rig_client`) |
+| SELinux tools | | `policycoreutils-python-utils`, `setools-console` | UNVERIFIED | section 2.1 |
+
+## 2. Arch assumptions in the code and rendered files
+
+| Assumption | Where | Fedora | Code change? |
+|---|---|---|---|
+| Only Arch is allowed | `internal/cli/core.go:203` `osFamily` (R-APPLY-3); `internal/ctl/host/host.go:86,187` `osIsArch` | `ID=fedora` | **Yes**: a distribution table (family, package manager, name map, unit overrides). Q-FED-1, because R-APPLY-3 says Arch only |
+| Package install by `pacman -T` / `-S --needed --noconfirm` | `internal/apply/engine.go:325-355` (R-APPLY-43); the wanted list contains `python-yaml` (an Arch name) | `rpm -q` / `dnf -y install`; `python3-pyyaml` | **Yes**: a `PackageManager{Missing, Install}` and a name map from the plan's names; tests with the recording runner |
+| `pacman -S` hints | `internal/ctl/host/host.go:114,199` (`pkgOf`), `internal/ctl/hapeer/link.go:320` | `dnf install` | Yes, cosmetic, same table |
+| HA add: `pacman -Syu`, `pacman-key`, `/etc/pacman.conf`, "second node must run Arch" | `internal/ctl/haadd/facts.go:17-24,84,156-158`, `install.go:20-154` | dnf repo file, `rpm --import` | Yes, later (stage 3 sets the peer up by hand). A mixed-distribution pair must be refused |
+| Storage metrics watch pacman's cache | `internal/metrics/units.go:167` | `/var/cache/libdnf5` or `/var/cache/dnf` | Small |
+| Units in `/usr/lib/systemd/system`, `/etc/systemd/system` | `internal/apply/services.go:78`, `internal/paths` | same | No |
+| networkd not installed or enabled | takeover "not active: the takeover starts it" (`host.go:99`) | `dnf install systemd-networkd` | **Yes**: a "unit not installed" FIX row and an install step in the takeover |
+| NetworkManager active or enabled | `networkPrep` (R-APPLY-14), `host.go:90-96`, takeover steps (R-CLI-52), R-NET-11 | default on Fedora Server and Cloud, same unit name; profiles in `/etc/NetworkManager/system-connections`; cloud-init may re-assert them | Probably no (the takeover already handles NM); needs stage 1. R-NET-11's "the Arch vars file's" is stale prose (no such file in the code): fix when the spec is touched |
+| firewalld tables | Competitor table | `inet firewalld` tables in the kernel | No code; check the takeover's "no leftover drop-policy table" check (`docs/install/INSTALL.md:150`) copes |
+| `nftables.service` loads `/etc/nftables.conf` | `internal/paths/paths.go:22` (`NftConf`) | Fedora's unit loads `/etc/sysconfig/nftables.conf` (UNVERIFIED) | **Probably yes**: a drop-in or an include. Decide at stage 1 |
+| resolved stub and `/etc/resolv.conf` | `internal/apply/secrets.go:56-97` (R-APPLY-40), `component.go:601`, `host/port53.go`, `host/before.go` | resolved with a stub symlink, as Arch | No |
+| `/etc/bird.conf` link to `/etc/bird/dmz-bird.conf` | `internal/apply/component.go:562-591`, `options.go:173` | Fedora bird main file UNVERIFIED | Probably no |
+| Config paths | `kea.go:17` `/etc/kea/kea-dhcp4.conf`; `dnsdist.go:18` `/etc/dnsdist.conf`; `knot.go:13` `/etc/knot-resolver/config.yaml`; `paths.ConntrackdConf` | dnsdist on Fedora may read `/etc/dnsdist/dnsdist.conf` (UNVERIFIED); others as Arch (UNVERIFIED) | dnsdist: probably yes (drop-in `--config`); check with `dnsdist --check-config` at stage 2 |
+| Group `kea` | `internal/dnsnames/daemon.go:102` | UNVERIFIED | Look-up already tolerant |
+| Group `systemd-network` for `/etc/dmz/ha` | `packaging/arch/dmzd.tmpfiles`; spec `%attr(0750,root,systemd-network)` | exists only with the networkd subpackage | Spec: `Requires(pre): systemd-networkd` |
+| Kea hook path | `paths.KeaHookBinary /usr/share/kea/scripts/kea-leaselink` (Kea runs scripts only there) | UNVERIFIED on Fedora's build | Test at stage 2 |
+| `/etc/dmz`, `/usr/lib/dmz`, `/run/dmz`, `/var/lib/dmz` | `paths.go`, tmpfiles | unchanged | No code; SELinux labels |
+| `dmzd.service` hardening | `packaging/arch/dmzd.service` | works; `ProtectSystem` is unset so dnf may write `/usr` | No |
+| motd and installer shell | `packaging/arch/dmz-motd.sh`, `installer-shell` | `/etc/profile.d` works; shell must be in `/etc/shells` | Check |
+| Arch boot helpers | `tools/arch-grub-enable-tty.sh` etc. | `grubby --update-kernel=ALL --args=console=ttyS0` | Rig tooling only |
+| KVM bed guest | `tests/vm/setup.sh` (pacman, archlinux-keyring) | Fedora Cloud image | section 4.1 |
+
+### 2.1 SELinux
+
+Fedora ships SELinux enforcing with the targeted policy. Nothing in dmzd's code or spec mentions SELinux, so everything below is a **hypothesis
+to test**, not a finding. Learn what is denied in **permissive** mode first, then decide.
+
+| Object | Likely label | Risk | Plan |
+|---|---|---|---|
+| `/usr/bin/dmzd`, `dmz-*` from an rpm | `bin_t`; the service runs `unconfined_service_t` (no policy for it) | low: unconfined services are not restricted. A binary copied from `/home` or `/tmp` keeps the wrong type and systemd cannot start it | `install`, then `restorecon -v` |
+| files dmzd renders into other daemons' directories (`/etc/kea`, `/etc/dnsdist`, `/etc/keepalived`, `/etc/bird`, `/etc/knot-resolver`) | the directory's type if created in place; a file **moved** in from elsewhere keeps its old type | confined readers (`keepalived_t`, `chronyd_t`, kea, bird) could be denied | check how `internal/apply/env.go` writes (temp file in the same directory and rename inherits the type; verify) |
+| `/etc/dmz/**` | `etc_t` | readers outside `/etc/dmz`: `systemd-networkd` reads `/etc/dmz/ha/wgha0.key` (R-SW-43) | AVC watch |
+| scripts run by confined daemons: keepalived notify, `/usr/lib/dmz/ha/conntrackd-role.sh`, the guard helper | `lib_t`/`usr_t` | `keepalived_t` and conntrackd may not execute them | `semanage fcontext` to `bin_t`, or a small local module |
+| unix sockets `/run/dmz/dnsnames.sock`, `ha-guard.sock` (Kea hook and tools connect) | `var_run_t`, owned by an unconfined service | `kea_t` connecting to it: denial expected | module from the evidence |
+| Kea hook binary `/usr/share/kea/scripts/kea-leaselink` | `usr_t` | `kea` executing it through `run_script`: denial likely | fcontext, or `kea_exec_t` (UNVERIFIED) |
+| `/run/kea/kea4-ctrl-socket`, `/var/lib/kea/kea-leases4.csv` | kea types | dmzd is unconfined: fine | none |
+| nft, `ip`, `wg`, netlink, `/etc/systemd/network/*` | root, unconfined | none | none |
+
+Strategy: (a) stages 0 to 3 with `setenforce 0`, `ausearch -m avc` shipped to Loki with the other rig logs (`tools/alloy-add.sh`); (b) a policy
+(`fcontext` rules and booleans, in a `dmzd-selinux` subpackage or the dmzd `%post`) built **from the evidence, never guessed**, reviewed by the
+owner; (c) from stage 4 on, enforcing, with "zero AVC denials" as a test line; (d) `dmzctl host check` gets an SELinux row (mode and AVC
+count): a new requirement, no behaviour without one. Never ship unreviewed `audit2allow -M` output.
+
+## 3. Packaging and the cheapest path to a node
+
+### 3.1 Packages
+
+Exists: `packaging/rpm/dmzd.spec` (subpackages `tools`, `webbs`, `features`; `%bcond_without hook`; `Requires` from `requires-core.inc` and
+`requires-features.inc` written by `packaging/gen-metadata.py fedora`), `packaging/docker/Dockerfile.fedora` (`fedora:latest`, Go tarball, Zig 0.17.1
+tarball with checksum, `rpmbuild --build-in-place`), `packaging/ci/build-tools-pkgs.sh` (dmzd-tools rpm, published to the Forgejo RPM registry
+`dmzd-testing`; `docs/install/INSTALL-OTHER.md`). Missing for a Fedora **box**:
+
+- the `Requires` come from the `fedora` column, so section 1 must be corrected in `packaging/deps.tsv` first (`systemd-networkd`, `kea-hooks`, Knot
+  Resolver 6, BIRD 3 note); `packaging/deps_test.go` checks the file; then `tools/gen-deps.py` for `docs/dev/DEPENDENCIES.md`.
+- `%attr(...,systemd-network)` needs `Requires(pre): systemd-networkd` or a `%pre` that creates the group.
+- no `%post`/`%preun` (`%systemd_post`, `%systemd_preun`) twin of Arch's `dmzd.install`, nor of `dmzd-tools.install`.
+- the console message, installer shell and `dmz-provision-resume.service` are in the Arch package only.
+- missing twins: `dmzd-prometheus` (drop-in for Fedora's node exporter), `dmzd-all`, a keyring analogue (`rpm --import` of the repo key).
+- build in `fedora:43`, not `latest` (the target and the build must match), on the Docker CI node (`packaging/ci/prepare-ci-node.sh`; `release.yml`
+  matrix already has `distro: [fedora, ...]`); publish to the Forgejo RPM registry group `dmzd-testing` per push and a stable group at release;
+  registry index signed as `docs/ci/RELEASING.md` describes (`repo_gpgcheck=1`, packages unsigned, `gpgcheck=0`, as `docs/install/INSTALL-OTHER.md`).
+  Per-rpm signing: Q-FED-5. A daemon install test next to `tools-install` in `.forgejo/workflows/testing.yml`.
+- Zig: keep the tarball build in the container; Fedora's 0.16 cannot build the hook.
+
+### 3.2 Cheapest path before any package (works with today's code)
+
+1. On each node, once (by hand; `tools/ci-setup.sh` knows only pacman):
+   `dnf -y install nftables iproute wireguard-tools conntrack-tools ethtool procps-ng util-linux chrony bash-completion systemd-networkd iputils kea kea-hooks keepalived radvd dhcpcd bird dnsdist tcpdump iperf3 python3 python3-pyyaml git`
+   (leave out `knot-resolver`; see Q-FED-3).
+2. Binaries: `tests/rig/dmzd_build.py build` makes the static tarball on cliw (bin/*, the Kea hook, VERSION, COMMIT) and `coord.py` serves it as
+   `/dmzd.tgz`; `dmzd_build.py fetch` unpacks and `install`s to `/usr/bin` and `/usr/share/kea/scripts`. It is plain file installation and should
+   work on Fedora unchanged (UNVERIFIED: nobody has run it there). Then `restorecon -R /usr/bin /usr/share/kea/scripts`.
+3. Unit and tmpfiles: `install -Dm644 packaging/arch/dmzd.service /usr/lib/systemd/system/`, `packaging/arch/dmzd.tmpfiles` to
+   `/usr/lib/tmpfiles.d/dmzd.conf`, `systemd-tmpfiles --create`. These 10 lines could be `tools/fedora-install.sh` (a new file; the owner decides).
+4. Apply with the engine's package step off, since it would call `pacman`: `dmzctl apply -e dmz_manage_packages=false` (variable in
+   `internal/cli/core.go:75`). Until work item 4 lands, `host check` reports the platform as FIX: expected, and the platform gate (R-APPLY-3) may need
+   a test-only override.
+5. A reviewed variant: `rpmbuild` the existing spec on a node (or in the `fedora:43` container) and `dnf install ./*.rpm`.
+
+## 4. Testing on Fedora
+
+### 4.1 Local KVM bed (`tests/vm`)
+
+`tests/vm/setup.sh` builds `base.qcow2` from the **Arch** cloud image with `dmzd-all` from the Arch registry; qemu itself is unpacked from Arch
+packages, so the host stays Arch. A Fedora guest changes only the guest side: the Fedora Cloud Base qcow2 (checksum from fedoraproject.org), a
+cloud-init seed installing `qemu-guest-agent` and the section 3.2 package set, the tarball or the rpm, `systemctl enable --now qemu-guest-agent`.
+`tests/vm/flow.py` scenarios (V1 to V22) call guest shell and some Arch paths; a `DMZVM_DISTRO=fedora` switch is needed (size M). Run V1 (takeover) and
+V2 (rollback) first: **the NM to networkd takeover and the first SELinux denials are tried here**, not on a rig node (CLAUDE.md, "The local KVM bed
+first"). Bed limits (real NICs, HA) as in `tests/vm/README.md`.
+
+### 4.2 Rig suites that assume Arch (`grep pacman tests/rig`)
+
+| File | Use | Change |
+|---|---|---|
+| `tests/rig/dmzd_build.py` | build on cliw (Arch); `fetch` plain install | none for `fetch`; the build host stays cliw |
+| `tests/rig/rigtime.py:72` | `pacman -S chrony` when missing | package-manager helper |
+| `tests/rig/suite_c.py:722` | `pacman -S bird` | helper |
+| `tests/rig/suite_a.py:2008` | `pacman -S opentofu` (TF.*) | skip on Fedora (opentofu in Fedora UNVERIFIED) |
+| `tests/rig/takeover_flow.py:157,171,375,452` | `pacman -Q/-R/-S` dnsmasq, go | helper; go by tarball |
+| suites h, k, n, o, t, y, `collect_node.py`, `migrate_flow.py` | also name pacman or Arch paths (not read in detail) | read when reached |
+| `tools/ci-setup.sh` | package arrays (Arch names), `--dry-run` shows pacman | per-family name map and a `dnf` branch for `rig-dut` and `rig-client` |
+| `tools/alloy-add.sh` | log shipper; its installer is probably pacman (UNVERIFIED) | dnf branch, `rig_label()` for the new names |
+| `tests/rig/rignames.py`, `rig.json`, `network.json`, `rigprofile.py`, `genwf.py` | node names, labels, generated workflows | a `fedora` profile with logical names (to choose) |
+| `tests/rig/ci_run.py`, `docs/ci/RIG-ACCESS.md` | dispatch and wait | own concurrency group `rig-fedora` |
+
+### 4.3 Runner registration
+
+Each node runs a host-mode Forgejo runner (root, a systemd unit) with the label equal to the host name (`docs/ci/RIG-NETWORK.md`, "Runner
+labels"): `rig-fedora-1a`, `rig-fedora-1b`, `rig-fedora-cli`, `rig-fedora-isp`. The runner is a static Go binary, so only its unit and `git` are
+needed; label its binary and work directory with `restorecon` if the unit fails to start under SELinux. The registration step in
+`tools/ci-setup.sh` / `tools/dmzd-ci-rotate.sh` was not read for Arch assumptions (UNVERIFIED). Add the four nodes to `docs/ci/RIG-NETWORK.md` once
+the owner names them: `ens18` 10.77.9.x lies in the range rig SA uses (`10.77.9.160-163`), so the owner must say which addresses
+rig-fedora takes (Q-FED-6), plus the isonet3 and isomesh subnets.
+
+### 4.4 Roles and stages
+
+| Node | Role |
+|---|---|
+| rig-fedora-1a | firewall DUT, node A of the HA pair (`ens18` WAN, `ens19` LAN isonet3, `ens20` isomesh) |
+| rig-fedora-1b | firewall DUT, node B |
+| rig-fedora-cli | LAN client on isonet3 (probes in netns `lan`, as cli1) |
+| rig-fedora-isp | coordinator, fake ISP, WAN peer, "internet" (as cliw); Fedora is acceptable, Arch is the fallback (Q-FED-7) |
+
+| Stage | What | Proof | Needs |
+|---|---|---|---|
+| 0 inventory | on all four: `/etc/os-release`, `getenforce`, `systemctl list-units`, NM state, `nft list ruleset`, `rpm -q` of section 1, `modprobe -n nf_tables nf_conntrack`, `ip -br a`; ship the journal to Loki | one collected log; `dmzctl host check` output (expected FIX: platform) | a read-only probe workflow like `.forgejo/workflows/rig-1b-probe.yml`; no code |
+| 1 takeover | 1a alone (no HA): install per 3.2, `host check`, `host takeover` from NM to networkd, `confirm`; also the rollback. SELinux permissive | ssh survives, default route, `verified:` line, no AVC | items 3, 4, 6 (first on the KVM guest); nftables.service file settled |
+| 2 services up | plain apply on 1a, then one feature at a time: time (chrony), dhcp (Kea and hook), dns (dnsdist, resolver, port 53 against resolved), routing (bird) | each unit active; `nft -c`, `kea-dhcp4 -t`, `keepalived -t`, `bird -p`, `dnsdist --check-config` | item 4, Q-FED-3, dnsdist path |
+| 3 HA pair | 1a and 1b over `ens20`: peer set up by hand (not `haadd`), VRRP, conntrackd, a failover and takeback | flags in `/run/dmz`, exactly one active | item 8; `hapeer/link.go:320` pacman hint only |
+| 4 NAT and forward flows | cli and isp: DHCP lease from 1a, DNS through dnsdist, NAT to isp, forwarding, the hold ruleset; a reduced suite with `impl: dmzd`. **Enforcing SELinux from here** | probes pass from netns `lan`; zero AVC | tarball on the nodes; helpers (4.2) for the chosen subset |
+| 5 reboot | reboot 1a and 1b, then 1a alone | units up, nft loaded, `/run/dmz` recreated, NM does not return, no relabel | stage 4 |
+| 6 regression | a subset of the rig-1 suites (list after reading each for pacman use) with the `fedora` profile | a CI run green in its own concurrency group | items 9 and 10 |
+
+Soak stays last, after everything else (owner's standing rule). Stage 4 and later dispatch only in the `rig-fedora` group.
+
+## 5. Risks and decisions
+
+Risks: (1) Knot Resolver 6 is not in Fedora 43 and v5 is a different config and unit layout; (2) SELinux denials of confined daemons reading what
+dmzd renders (2.1), the largest unknown; (3) networkd is not installed by default and Fedora's `nftables.service` loads a different file;
+(4) a takeover on Fedora Server loses the node if NM profiles or cloud-init re-assert the network at boot (check cloud-init on the image);
+(5) address overlap with rig SA; (6) a second target doubles test cost while the spec says Arch only (R-APPLY-3, Q-PKG-1): without a gate it
+drifts; (7) BIRD 3 against the rendered configuration.
+
+Proposed decision records (**not created**; the next free id of the packaging area is Q-PKG-9, so renumber when raised):
+
+| Id | Question | Options | Recommendation |
+|---|---|---|---|
+| Q-FED-1 | Is Fedora a supported platform, and what happens to R-APPLY-3 | (A) second supported family, apply engine abstracted; (B) test target only: binaries run, apply with the package step off; (C) stay Arch only, rig-fedora exercises dmzd-tools only | **B first (section 3.2), A once stage 4 is green**; supersedes Q-PKG-1's "Arch only" for Fedora |
+| Q-FED-2 | SELinux on supported boxes | (A) enforcing with a shipped local policy; (B) document permissive; (C) disabled | **A as the goal**, permissive in stages 0 to 3; policy built from AVC evidence and reviewed by the owner |
+| Q-FED-3 | Knot Resolver 6 on Fedora | (A) CZ.NIC's upstream repository (UNVERIFIED that it serves Fedora 43); (B) render the v5 layout too; (C) another resolver; (D) wait for Fedora to ship 6 | **A if the repository exists, else D** with dns out of the Fedora stages; B is large |
+| Q-FED-4 | networkd on Fedora and Debian 13 (the owner's earlier question) | (A) the takeover installs `systemd-networkd` and masks NM, as on Arch; (B) the administrator installs it first; (C) support NM-managed boxes | **A** (R-APPLY-14 and R-NET-11 already refuse NM); the same path serves Debian 13 (split package there too, UNVERIFIED) |
+| Q-FED-5 | rpm signing and channel | (A) signed index, unsigned packages, as dmzd-tools; (B) sign each rpm with a dmzd key; (C) release attachments only | **A for testing, B before a stable channel** (key and release signing stay the owner's) |
+| Q-FED-6 | rig-fedora addresses and CI group | owner supplies `ens18`/`ens19`/`ens20` addresses, runner tokens, names | own group `rig-fedora`; avoid 10.77.9.160-163 |
+| Q-FED-7 | isp node on Fedora or Arch | Arch (reuse cliw scripts), Fedora (finds suite problems early) | **Fedora**, off the critical path |
+
+## 6. Ordered work list
+
+| # | Item | Size | Needs |
+|---|---|---|---|
+| 1 | Q-FED-1, -4, -6 decided; four nodes reachable, runners, Loki (`alloy-add.sh` name map) | S (owner) | owner |
+| 2 | Stage 0 inventory (probe workflow) | S | 1 |
+| 3 | Hand install per 3.2; optional `tools/fedora-install.sh` | S | 2 |
+| 4 | Distribution table: `osFamily`, `osIsArch`, apply `packages` through a `PackageManager`, `pkgOf`, name map, networkd FIX row; tests with the recording runner; R-APPLY-3 and R-APPLY-43 updated; `make check` | M | Q-FED-1 |
+| 5 | Correct `packaging/deps.tsv` (networkd, kea-hooks, knot, bird 3) and regenerate `docs/dev/DEPENDENCIES.md` | S | 2 |
+| 6 | Local KVM guest on Fedora Cloud; V1 and V2 first | M | 4 |
+| 7 | Stages 1 and 2 on 1a with AVCs collected; settle the nftables.service file and the dnsdist path | M | 3, 4, 6 |
+| 8 | Stage 3: HA pair by hand; later `haadd` for dnf | M, then M | 7 |
+| 9 | Rig suite helpers (package manager), `fedora` profile, generated workflow, concurrency group, `docs/ci/RIG-NETWORK.md` | M | 2, Q-FED-6 |
+| 10 | Stages 4 to 6 and the regression subset | L | 8, 9 |
+| 11 | SELinux: `host check` row (new requirement), fcontext rules, policy | M to L | 7, Q-FED-2 |
+| 12 | Knot Resolver 6 source | S to L | Q-FED-3 |
+| 13 | rpm finish (`%pre`, `%systemd_*`, twins), build in `fedora:43`, publish to `dmzd-testing`, install test in `testing.yml` | M | 5 |
+| 14 | Debian 13 on the same table (apt names, `isc-kea-dhcp4-server`) | M | 4 |
+
+Rough total: items 1 to 8 give a Fedora box that applies and survives a reboot (2 to 3 weeks); a CI-covered supported platform (items 1 to 13) is 6
+to 8 weeks. Sizes are estimates from reading the code, not measurements.
