@@ -100,9 +100,9 @@ func selfPath() string {
 
 // setupFlags are the parsed options of one setup run.
 type setupFlags struct {
-	host, url, name, tokenFile, applyTokenFile, config, harness string
-	apiPort                                                     int
-	allowApply, force, dryRun, list                             bool
+	host, url, name, tokenFile, applyTokenFile, captureTokenFile, config, harness string
+	apiPort                                                                       int
+	allowApply, allowCapture, force, dryRun, list                                 bool
 }
 
 func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
@@ -115,9 +115,11 @@ func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
 	fs.StringVar(&f.name, "name", "", "the plan token's name on the firewall (default assistant-HOSTNAME)")
 	fs.StringVar(&f.tokenFile, "token-file", "~/.config/dmz/plan.token", "where the plan token is written (mode 0600)")
 	fs.StringVar(&f.applyTokenFile, "apply-token-file", "~/.config/dmz/apply.token", "where the apply token goes, with --allow-apply (mode 0600)")
+	fs.StringVar(&f.captureTokenFile, "capture-token-file", "~/.config/dmz/capture.token", "where the capture token goes, with --allow-capture (mode 0600)")
 	fs.StringVar(&f.config, "config", "", "the dmz-mcp config (default $DMZ_MCP_CONFIG or ~/.config/dmz/mcp.json)")
 	fs.StringVar(&f.harness, "harness", "auto", "the AI tools to register: a comma list (see --list), or auto for the installed ones")
 	fs.BoolVar(&f.allowApply, "allow-apply", false, "also create an apply-scope token and enable the apply tools (the assistant can then change the firewall)")
+	fs.BoolVar(&f.allowCapture, "allow-capture", false, "also create a capture-scope token and enable dmz_capture (the assistant can then capture packets on the firewall: other people's traffic)")
 	fs.BoolVar(&f.force, "force", false, "replace an existing token file, config or harness entry (a backup of the config is kept)")
 	fs.BoolVar(&f.dryRun, "dry-run", false, "print every file and command, write nothing, create no token")
 	fs.BoolVar(&f.list, "list", false, "list the supported harnesses and which are detected")
@@ -175,7 +177,7 @@ func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
 			return fail("%v", err)
 		}
 	}
-	tokenPath, applyPath := expandHome(f.tokenFile), expandHome(f.applyTokenFile)
+	tokenPath, applyPath, capturePath := expandHome(f.tokenFile), expandHome(f.applyTokenFile), expandHome(f.captureTokenFile)
 	chosen, err := pickHarnesses(f.harness, d)
 	if err != nil {
 		fmt.Fprintln(stderr, "dmz-mcp setup:", err)
@@ -193,6 +195,9 @@ func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
 		if f.allowApply && exists(applyPath) {
 			return fail("%s already exists: refusing to replace the apply token (rerun with --force)", applyPath)
 		}
+	}
+	if f.allowCapture && !f.force && exists(capturePath) {
+		return fail("%s already exists: refusing to replace the capture token (rerun with --force)", capturePath)
 	}
 	ssh := sshArgs(sshPort)
 	pemBytes, err := capture(d.Runner, "ssh", append(append([]string{}, ssh...), dest, "cat "+setupCertFile)...)
@@ -221,6 +226,9 @@ func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
 	}
 	if f.allowApply {
 		newCfg.ApplyTokenFile, newCfg.AllowApply = tildePath(d.Home, applyPath), true
+	}
+	if f.allowCapture {
+		newCfg.CaptureTokenFile, newCfg.AllowCapture = tildePath(d.Home, capturePath), true
 	}
 	var oldCfg *Config
 	cfgExists := exists(cfgFile)
@@ -258,6 +266,13 @@ func setupMain(args []string, d setupDeps, stdout, stderr io.Writer) int {
 	if f.allowApply {
 		fmt.Fprintln(stderr, "dmz-mcp setup: WARNING: --allow-apply: the assistant will be able to APPLY changes to the firewall after a plan it made; keep the apply token file private")
 		if err := e.mintToken(sshTarget, "assistant-apply-"+labelOf(hostnameOr(d)), "apply", applyPath); err != nil {
+			return fail("%v", err)
+		}
+	}
+
+	if f.allowCapture { // R-AI-13, Q-AI-2: the narrow capture scope, only on request
+		fmt.Fprintln(stderr, "dmz-mcp setup: WARNING: --allow-capture: the assistant will be able to CAPTURE packet headers on the firewall (other people's traffic: bounded, one at a time, no payload, audited); keep the capture token file private")
+		if err := e.mintToken(sshTarget, "assistant-capture-"+labelOf(hostnameOr(d)), "capture", capturePath); err != nil {
 			return fail("%v", err)
 		}
 	}
@@ -477,6 +492,10 @@ func configChanges(old, nw *Config, home string) []string {
 	cmp("ca_file", expandHome(o.CAFile), expandHome(nw.CAFile))
 	cmp("token_file", expandHome(o.TokenFile), expandHome(nw.TokenFile))
 	cmp("apply_token_file", expandHome(o.ApplyTokenFile), expandHome(nw.ApplyTokenFile))
+	cmp("capture_token_file", expandHome(o.CaptureTokenFile), expandHome(nw.CaptureTokenFile))
+	if o.AllowCapture != nw.AllowCapture {
+		out = append(out, fmt.Sprintf("allow_capture: %v -> %v", o.AllowCapture, nw.AllowCapture))
+	}
 	if o.AllowApply != nw.AllowApply {
 		out = append(out, fmt.Sprintf("allow_apply: %v -> %v", o.AllowApply, nw.AllowApply))
 	}

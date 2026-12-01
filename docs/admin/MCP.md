@@ -19,6 +19,7 @@ calls the status route once and tells you the next step (restart the app, or sta
   names the ones to register (default `auto`: the installed ones).
 - `--dry-run` prints every file it would write and every command it would run, and writes nothing and creates no token.
 - `--allow-apply` also creates an apply-scope token and enables `dmz_apply`, `dmz_confirm` and `dmz_rollback`. Only use it on purpose.
+- `--allow-capture` also creates a capture-scope token (`dmzd token create NAME capture`, written to `~/.config/dmz/capture.token`, mode 0600) and enables `dmz_capture`, with a warning: a capture sees other people's traffic. It is off by default; a capture token can do nothing but capture.
 - An existing token file, config or `dmz` entry is never replaced without `--force`; the config change is shown first and the old config
   is kept as `mcp.json.bak-<time>`. A second run changes nothing in the tools it has already registered.
 - ChatGPT, VS Code, Cursor and Pi are not supported (`--list` says why): ChatGPT connects only to remote servers, and the others' file
@@ -66,12 +67,24 @@ refuses to start otherwise and names the file.
 - `token_file` holds a plan-scope token. It is read at each call, trimmed, and kept in memory only. It must be mode 0600.
 - `apply_token_file` and `allow_apply: true` together enable `dmz_apply`, `dmz_confirm` and `dmz_rollback`. Without both, those
   three tools do not appear at all.
+- `capture_token_file` and `allow_capture: true` together enable `dmz_capture` (R-AI-13); without both the tool does not appear at all. See *Packet capture* below.
 - Without a config, the local tools (`dmz_validate`, `dmz_render`, `dmz_diagram`, `dmz_features`, `dmz_secrets_check`) still work. `dmz_test` runs the self-test of the box in the daemon over the API (R-CLI-47).
 
 Instead of `url`/`socket`, `"host": "plan@fw.example[:port]"` (and an optional `"identity"` key file) reaches dmzd over SSH with a scoped
 key and no token: see [REMOTE.md](REMOTE.md). With `host`, `allow_apply: true` alone enables the apply tools (the firewall enforces the key's scope).
 
 No token, key or password can be given as a flag, an environment variable or a tool argument.
+
+## Packet capture (`dmz_capture`)
+
+`dmz_capture` asks the firewall for one short, targeted packet capture and returns a summary with findings and hints, so the assistant can tell, for example, that a private LAN address is leaving the WAN without NAT. It is off unless you turn it on (`dmz-mcp setup --allow-capture`, or a `capture_token_file` and `"allow_capture": true` by hand).
+
+- **Where it runs.** On the firewall, in dmzd, as root, with a `tcpdump` made from typed fields only. dmz-mcp forwards the fields; the assistant can never send a tcpdump expression, and an unknown field is refused.
+- **What it may ask for.** An interface of the configuration (the WAN or a LAN zone), at least one host or port (at most 4 of each), a protocol (`tcp`, `udp`, `icmp`, `icmp6`, `any`), a direction (`in`, `out`, `both`), `max_packets` (default 100, at most 500), `max_seconds` (default 10, at most 30) and `snap_len` (default 96, at most 128). A value above a limit is refused, not cut down. Headers only: no payload is captured or returned.
+- **One at a time.** A second capture while one runs is answered `429`. Every capture is one line in the audit log with the token's name, the filter, the limits, how many packets were seen and the ids of the findings.
+- **The answer.** The first 100 packets (time, interface, protocol, addresses, ports, TCP flags, length) and the findings: `missing-nat` (a private source leaves the WAN; hint: `dmzctl doctor`, `dmzctl conn nat-heal`, R-NAT-8 to R-NAT-10), `not-forwarded`, `no-reply`, `rst-storm`, `icmp-unreachable`. Addresses are shown as seen; secrets are still redacted.
+- **How to use it.** Capture both sides of one flow: the LAN interface, then the WAN interface with direction `out`, and compare. Capture only what the question needs.
+- **The token.** A `capture` token works on `POST /v1/capture` and nothing else (it cannot read, plan or apply); `admin` may capture too. By hand: `ssh root@fw.example 'dmzd token create assistant-capture capture' > ~/.config/dmz/capture.token`, then `chmod 600` it. Capture tokens are common to an HA pair like the other access tokens.
 
 ## The HA sync state
 

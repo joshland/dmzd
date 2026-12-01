@@ -26,9 +26,10 @@ import (
 )
 
 const (
-	testExe      = "/opt/dmz/bin/dmz-mcp"
-	testPlanTok  = "dmzt_PLANSECRET0123456789"
-	testApplyTok = "dmzt_APPLYSECRET0123456789"
+	testExe        = "/opt/dmz/bin/dmz-mcp"
+	testPlanTok    = "dmzt_PLANSECRET0123456789"
+	testApplyTok   = "dmzt_APPLYSECRET0123456789"
+	testCaptureTok = "dmzt_CAPTURESECRET0123456789"
 )
 
 // testCert is a self-signed certificate in PEM, and its pin (the SHA-256 of the DER form, which setup must compute).
@@ -79,6 +80,7 @@ type fakeFirewall struct {
 	noCert   bool
 	plan     string
 	apply    string
+	capture  string
 	noOutput bool
 }
 
@@ -106,6 +108,9 @@ func (f *fakeFirewall) run(name string, args []string, stdout, stderr io.Writer)
 		if strings.HasSuffix(remote, " apply") {
 			tok = f.apply
 		}
+		if strings.HasSuffix(remote, " capture") {
+			tok = f.capture
+		}
 		_, _ = fmt.Fprintln(stdout, tok)
 		_, _ = fmt.Fprintln(stderr, "token created; the secret above is shown once")
 	default:
@@ -132,7 +137,7 @@ func newSetupTest(t *testing.T) *setupTest {
 	t.Setenv("HOME", home)
 	t.Setenv("DMZ_MCP_CONFIG", "")
 	cert, pin := testCert(t)
-	st := &setupTest{home: home, cert: cert, pin: pin, fw: &fakeFirewall{cert: cert, plan: testPlanTok, apply: testApplyTok}}
+	st := &setupTest{home: home, cert: cert, pin: pin, fw: &fakeFirewall{cert: cert, plan: testPlanTok, apply: testApplyTok, capture: testCaptureTok}}
 	st.run = &fakeRunner{fn: st.fw.run}
 	return st
 }

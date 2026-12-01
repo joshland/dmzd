@@ -36,11 +36,17 @@ const EventsScope = "events"
 // protected key still needs `admin` (R-SEC-39).
 const PeerScope = "peer"
 
+// CaptureScope is the narrow scope of a targeted packet capture (R-AI-13, Q-AI-2): it may call POST /v1/capture and nothing else. It is not on the ladder
+// (a capture sees other people's traffic, so `plan` and `apply` do not include it); `admin` may use it. Its tokens are common to an HA pair (R-API-23).
+const CaptureScope = "capture"
+
 // allows reports whether a token of scope have may make a request that needs scope need.
 func allows(have, need string) bool {
 	switch need {
 	case EventsScope:
 		return have == EventsScope || effRank(have) >= scopeRank("apply")
+	case CaptureScope:
+		return have == CaptureScope || scopeRank(have) >= scopeRank("admin")
 	case PeerScope:
 		return have == PeerScope || scopeRank(have) >= scopeRank("admin")
 	}
@@ -74,7 +80,7 @@ const ScopeHeader = "X-Dmz-Scope"
 func TrustScopeHeader(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if v := r.Header.Get(ScopeHeader); v != "" {
-			if scopeRank(v) < 0 && v != PeerScope && v != EventsScope {
+			if scopeRank(v) < 0 && v != PeerScope && v != EventsScope && v != CaptureScope {
 				v = "read"
 			}
 			r = r.WithContext(context.WithValue(r.Context(), scopeKey{}, v))
@@ -107,7 +113,7 @@ type Token struct {
 // CommonScope reports whether tokens of the scope belong to the pair as a whole (R-API-23, owner 2026-11-30: API, Prometheus and dmz-mcp tokens work on
 // every node of the stack). The peer scope is a node's credential for its peer, and the events scope belongs to the node's own Kea hook: both stay on
 // their node.
-func CommonScope(scope string) bool { return scopeRank(scope) >= 0 }
+func CommonScope(scope string) bool { return scopeRank(scope) >= 0 || scope == CaptureScope }
 
 // Tokens is the token file.
 type Tokens struct {
@@ -146,8 +152,8 @@ func hashToken(tok string) string { s := sha256.Sum256([]byte(tok)); return hex.
 
 // Create adds a token of the given scope and returns the secret (shown once).
 func (t *Tokens) Create(name, scope string) (string, Token, error) {
-	if scopeRank(scope) < 0 && scope != EventsScope && scope != PeerScope {
-		return "", Token{}, fmt.Errorf("scope must be one of %s, %s", strings.Join(Scopes, ", "), EventsScope+", "+PeerScope)
+	if scopeRank(scope) < 0 && scope != EventsScope && scope != PeerScope && scope != CaptureScope {
+		return "", Token{}, fmt.Errorf("scope must be one of %s, %s", strings.Join(Scopes, ", "), EventsScope+", "+PeerScope+", "+CaptureScope)
 	}
 	if strings.TrimSpace(name) == "" {
 		return "", Token{}, errors.New("a token needs a name")
@@ -287,6 +293,8 @@ func needScope(method, path string) string {
 	switch {
 	case path == "/v1/dns/events":
 		return EventsScope
+	case path == "/v1/capture": // R-AI-13
+		return CaptureScope
 	case path == "/v1/keys/notify":
 		return "admin"
 	case path == "/v1/keys/tunnels" || path == "/v1/keys/tokens" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: peer scope only (Q-SEC-2), over the pinned overlay (Q-HA-8)

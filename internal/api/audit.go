@@ -26,6 +26,15 @@ func setActor(r *http.Request, actor string) {
 	}
 }
 
+type auditExtraKey struct{}
+
+// auditFields adds fields to the audit line of the request being served (the capture route records its filter and counts, R-AI-13).
+func auditFields(r *http.Request, f map[string]any) {
+	if m, ok := r.Context().Value(auditExtraKey{}).(*map[string]any); ok {
+		*m = f
+	}
+}
+
 // Audit writes the lines to Path (append, mode 0600).
 type Audit struct {
 	Path string
@@ -67,7 +76,9 @@ func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler 
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		sw := &statusWriter{ResponseWriter: w, code: 200}
 		var who string
-		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), actorKey{}, &who)))
+		var extra map[string]any
+		ctx := context.WithValue(context.WithValue(r.Context(), actorKey{}, &who), auditExtraKey{}, &extra)
+		next.ServeHTTP(sw, r.WithContext(ctx))
 		actor := who
 		if actor == "" {
 			actor = defaultActor
@@ -89,6 +100,9 @@ func (a *Audit) Middleware(defaultActor string, next http.Handler) http.Handler 
 		}
 		fields := map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "actor": actor, "source": source, "level": level, "method": r.Method,
 			"path": r.URL.Path, "status": sw.code}
+		for k, v := range extra {
+			fields[k] = v
+		}
 		if isSecretWrite(r.Method, r.URL.Path) {
 			// R-SEC-42: no hash of the body either, a hash of a short secret is the secret to a guesser
 			fields["level"] = "alert"

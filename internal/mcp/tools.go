@@ -33,6 +33,7 @@ type tool struct {
 	Description string
 	Schema      map[string]any
 	Apply       bool
+	Capture     bool // listed only when the config enables the capture (R-AI-13)
 	run         func(s *Server, ctx context.Context, raw json.RawMessage) (string, error)
 }
 
@@ -123,6 +124,31 @@ var allTools = []*tool{
 		},
 		Apply: true,
 		run:   runApply,
+	},
+	{
+		Name: "dmz_capture",
+		Description: "One bounded, targeted packet capture on the firewall, run by dmzd (capture token): headers only, no payload, one at a time, at most 500 packets, 30 s and 128 bytes per packet. " +
+			"Give an interface of the configuration and at least one host or port; the client never sends a tcpdump expression. The answer is the first 100 packets and the findings, " +
+			"each with a hint (for example missing-nat: a private source leaving the WAN, see R-NAT-8 to R-NAT-10, dmzctl doctor, dmzctl conn nat-heal). Read the hints and follow them. " +
+			"To follow one flow, capture BOTH sides: the LAN interface and then the WAN interface (direction out on the WAN), and compare what leaves with what arrives. " +
+			"Capture only what the question needs: a capture sees other people's traffic.",
+		Schema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"interface":   map[string]any{"type": "string", "description": "the WAN or a LAN interface of the configuration (for example wan0, lan0)"},
+				"hosts":       map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string"}, "description": "up to 4 unicast IP addresses"},
+				"ports":       map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "integer"}, "description": "up to 4 ports (not with icmp)"},
+				"protocol":    map[string]any{"type": "string", "enum": []string{"tcp", "udp", "icmp", "icmp6", "any"}, "description": "default any"},
+				"direction":   map[string]any{"type": "string", "enum": []string{"in", "out", "both"}, "description": "default both; use out on the WAN to see what leaves"},
+				"max_packets": map[string]any{"type": "integer", "maximum": 500, "description": "default 100"},
+				"max_seconds": map[string]any{"type": "integer", "maximum": 30, "description": "default 10"},
+				"snap_len":    map[string]any{"type": "integer", "maximum": 128, "description": "bytes per packet, default 96"},
+			},
+			"required":             []string{"interface"},
+			"additionalProperties": false,
+		},
+		Capture: true,
+		run:     runCapture,
 	},
 	{
 		Name:        "dmz_confirm",
@@ -348,13 +374,18 @@ func runSecretsCheck(s *Server, _ context.Context, raw json.RawMessage) (string,
 
 // api calls dmzd with the plan token, or the apply token when apply is set. A socket needs no token: it is root-only (api/auth.go).
 func (s *Server) api(ctx context.Context, method, path, ctype string, body []byte, apply bool) ([]byte, error) {
-	cl := NewClient(s.cfg)
-	if cl == nil {
-		return nil, errors.New("no dmzd is configured: set url or socket in the dmz-mcp config (docs/admin/MCP.md)")
-	}
 	setting, file := "token_file", s.cfg.TokenFile
 	if apply {
 		setting, file = "apply_token_file", s.cfg.ApplyTokenFile
+	}
+	return s.apiToken(ctx, method, path, ctype, body, setting, file)
+}
+
+// apiToken is api with the token file named: the plan, the apply or the capture token.
+func (s *Server) apiToken(ctx context.Context, method, path, ctype string, body []byte, setting, file string) ([]byte, error) {
+	cl := NewClient(s.cfg)
+	if cl == nil {
+		return nil, errors.New("no dmzd is configured: set url or socket in the dmz-mcp config (docs/admin/MCP.md)")
 	}
 	tok := ""
 	if s.cfg.Host != "" { // over SSH the key's scope is the authority: no token exists to read
@@ -368,6 +399,40 @@ func (s *Server) api(ctx context.Context, method, path, ctype string, body []byt
 		tok = t
 	}
 	return cl.Do(ctx, method, path, ctype, tok, body)
+}
+
+// runCapture forwards the typed fields to POST /v1/capture with the capture token (R-AI-13). Unknown fields are refused here too: nothing but the typed
+// spec goes to the firewall, never a filter expression. The answer carries the packets and the findings with their hints.
+func runCapture(s *Server, ctx context.Context, raw json.RawMessage) (string, error) {
+	var a struct {
+		Interface  string   `json:"interface"`
+		Hosts      []string `json:"hosts,omitempty"`
+		Ports      []int    `json:"ports,omitempty"`
+		Protocol   string   `json:"protocol,omitempty"`
+		Direction  string   `json:"direction,omitempty"`
+		MaxPackets int      `json:"max_packets,omitempty"`
+		MaxSeconds int      `json:"max_seconds,omitempty"`
+		SnapLen    int      `json:"snap_len,omitempty"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil || a.Interface == "" {
+		return "", errors.New("the arguments must be the typed fields (interface, hosts, ports, protocol, direction, max_packets, max_seconds, snap_len); interface is required")
+	}
+	body, _ := json.Marshal(a)
+	b, err := s.apiToken(ctx, http.MethodPost, "/v1/capture", jsonType, body, "capture_token_file", s.cfg.CaptureTokenFile)
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		PacketCount int `json:"packet_count"`
+		Findings    []struct {
+			ID, Severity, Hint string
+		} `json:"findings"`
+	}
+	_ = json.Unmarshal(b, &r)
+	head := fmt.Sprintf("%d packets read, %d finding(s). Read each finding's hint; to follow one flow, capture the other side as well (LAN, then WAN with direction out).\n", r.PacketCount, len(r.Findings))
+	return head + pretty(b), nil
 }
 
 func runStatus(s *Server, ctx context.Context, _ json.RawMessage) (string, error) {

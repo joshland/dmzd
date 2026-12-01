@@ -22,6 +22,7 @@ import (
 const (
 	planTok  = "dmzt_PLANTOKENVALUE0123456789ABCDEF"
 	applyTok = "dmzt_APPLYTOKENVALUE0123456789ABCDEF"
+	capTok   = "dmzt_CAPTURETOKENVALUE0123456789ABCDEF"
 	planHash = "HASH-ONE-0123456789"
 	pendID   = "PENDING-1"
 )
@@ -35,6 +36,7 @@ type fakeDmzd struct {
 	status  string // the body of GET /v1/status ("" the default)
 	syncSt  string // the body of GET /v1/sync/status ("" a 404)
 	syncErr string // GET /v1/sync/status answers 500 with this error
+	capBody string // the body of the last POST /v1/capture
 }
 
 func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +57,7 @@ func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(map[string]any{"error": msg})
 		_, _ = w.Write(b)
 	}
-	scope := map[string]string{"/v1/apply": applyTok, "/v1/confirm": applyTok, "/v1/rollback": applyTok}
+	scope := map[string]string{"/v1/apply": applyTok, "/v1/confirm": applyTok, "/v1/rollback": applyTok, "/v1/capture": capTok}
 	want := scope[r.URL.Path]
 	if want == "" {
 		want = planTok
@@ -86,6 +88,11 @@ func (f *fakeDmzd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = io.WriteString(w, `{"version":"9.9.9","exit":0,"results":[{"id":"config","result":"pass","text":"valid"}]}`)
+	case "/v1/capture":
+		f.mu.Lock()
+		f.capBody = string(body)
+		f.mu.Unlock()
+		_, _ = io.WriteString(w, `{"interface":"wan0","role":"wan","packet_count":1,"packets":[],"truncated":false,"findings":[{"id":"missing-nat","severity":"defect","summary":"private source leaves the WAN","evidence":[],"hint":"see R-NAT-8; dmzctl conn nat-heal"}]}`)
 	case "/v1/config":
 		_, _ = io.WriteString(w, "schema_version: 2\n")
 	case "/v1/plan":
