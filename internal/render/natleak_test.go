@@ -27,8 +27,8 @@ func natGuardRule(wan string) string {
 func TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated(t *testing.T) {
 	for _, tc := range []struct {
 		example, nat string
-		edit        func(string) string
-		guard       bool
+		edit         func(string) string
+		guard        bool
 	}{
 		{"gateway-standalone", "masquerade", nil, true},
 		{"gateway-ha-vpn", "snat ip to 203.0.113.3", nil, true},
