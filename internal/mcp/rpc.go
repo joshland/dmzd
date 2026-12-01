@@ -226,11 +226,11 @@ func toolResult(text string, isError bool) map[string]any {
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": isError}
 }
 
-// available is the tool list of this configuration: the apply tools only with allow_apply and an apply token file (R-AI-1).
+// available is the tool list of this configuration: the apply tools only with allow_apply and an apply token file (R-AI-1), dmz_capture only with allow_capture and a capture token file (R-AI-13).
 func (s *Server) available() []*tool {
 	var out []*tool
 	for _, t := range allTools {
-		if t.Apply && !s.cfg.ApplyEnabled() {
+		if t.Apply && !s.cfg.ApplyEnabled() || t.Capture && !s.cfg.CaptureEnabled() {
 			continue
 		}
 		out = append(out, t)

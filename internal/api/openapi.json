@@ -501,6 +501,92 @@
         },
         "x-scope": "admin"
       }
+    },
+    "/v1/capture": {
+      "post": {
+        "summary": "one bounded, targeted packet capture on the box, from typed fields only (R-AI-13); headers only, one at a time (a second answers 429)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "interface"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "interface": {
+                    "type": "string",
+                    "description": "the WAN or a LAN interface of the configuration"
+                  },
+                  "hosts": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "ports": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "protocol": {
+                    "type": "string",
+                    "enum": [
+                      "tcp",
+                      "udp",
+                      "icmp",
+                      "icmp6",
+                      "any"
+                    ]
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": [
+                      "in",
+                      "out",
+                      "both"
+                    ]
+                  },
+                  "max_packets": {
+                    "type": "integer",
+                    "maximum": 500
+                  },
+                  "max_seconds": {
+                    "type": "integer",
+                    "maximum": 30
+                  },
+                  "snap_len": {
+                    "type": "integer",
+                    "maximum": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{interface, role, packet_count, packets (at most 100), truncated, findings}"
+          },
+          "400": {
+            "description": "not the typed body"
+          },
+          "422": {
+            "description": "a value refused (interface not configured, over a cap, no host or port)"
+          },
+          "429": {
+            "description": "another capture is running"
+          },
+          "502": {
+            "description": "tcpdump failed"
+          }
+        },
+        "x-scope": "capture"
+      }
     }
   },
   "components": {
@@ -528,7 +614,9 @@
           },
           "managed_by": {
             "type": "string",
-            "enum": ["terraform"],
+            "enum": [
+              "terraform"
+            ],
             "description": "a successful apply marks the box Terraform-managed (R-CLI-57); other clients omit it"
           }
         }

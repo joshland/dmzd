@@ -31,6 +31,9 @@ type Config struct {
 	TokenFile      string `json:"token_file"`       // a plan-scope token (read, plan)
 	ApplyTokenFile string `json:"apply_token_file"` // an apply-scope token; only with AllowApply
 	AllowApply     bool   `json:"allow_apply"`      // enables dmz_apply, dmz_confirm and dmz_rollback
+	// CaptureTokenFile is a capture-scope token (R-AI-13, Q-AI-2); only with AllowCapture, which enables dmz_capture.
+	CaptureTokenFile string `json:"capture_token_file,omitempty"`
+	AllowCapture     bool   `json:"allow_capture,omitempty"`
 
 	// Prometheus and Grafana that watch the box (R-AI-9): read-only, for trends; their token files follow the same rule as token_file.
 	Prometheus *Endpoint `json:"prometheus,omitempty"`
@@ -52,6 +55,11 @@ type Endpoint struct {
 // ApplyEnabled reports whether the apply tools are offered (allow_apply and an apply token file).
 func (c *Config) ApplyEnabled() bool {
 	return c != nil && c.AllowApply && (c.ApplyTokenFile != "" || c.Host != "")
+}
+
+// CaptureEnabled reports whether dmz_capture is offered (allow_capture and a capture token file, R-AI-13).
+func (c *Config) CaptureEnabled() bool {
+	return c != nil && c.AllowCapture && (c.CaptureTokenFile != "" || c.Host != "")
 }
 
 // DefaultConfigPath is $DMZ_MCP_CONFIG, or ~/.config/dmz/mcp.json.
@@ -101,6 +109,7 @@ func LoadConfig(path string) (*Config, error) {
 	c.Path = path
 	c.TokenFile = expandHome(c.TokenFile)
 	c.ApplyTokenFile = expandHome(c.ApplyTokenFile)
+	c.CaptureTokenFile = expandHome(c.CaptureTokenFile)
 	c.Socket = expandHome(c.Socket)
 	c.Identity = expandHome(c.Identity)
 	c.CAFile = expandHome(c.CAFile)

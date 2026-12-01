@@ -69,6 +69,10 @@ type Service struct {
 	natWatch natleak.Watch      // when the daemon deletes conntrack entries without NAT (R-NAT-9)
 	natMu    sync.Mutex
 
+	// CaptureRunner runs the tcpdump of POST /v1/capture (R-AI-13); nil: the host (tests substitute a fake, no tcpdump runs).
+	CaptureRunner apply.Runner
+	captureBusy   sync.Mutex // one capture at a time: TryLock, a second request is 429
+
 	peerShared sharedCache // the peer's shared sections, cached for the drift alarm (Q-HA-12)
 	peerKeys   peerCache   // the HA peer's tunnel-key digests, cached for the key alerts (AL-HA-11)
 
