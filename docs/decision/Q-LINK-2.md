@@ -1,9 +1,9 @@
 ---
 id: Q-LINK-2
 title: "The `lldp:` key, the networkd default (LLDP=yes, routers-only or off), and the golden diff"
-status: open
+status: decided
 raised: 2026-11-30
-decided:
+decided: 2026-12-01
 decider: owner
 blocks: [R-LINK-14]
 spec: [docs/spec/network.md, docs/spec/config.md, reference/gateway.schema.json, reference/golden]
@@ -60,7 +60,11 @@ shared-WAN underlay.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-01), verbatim: "q-link-2: yes, we want to manage listening and transmitting, K1 and D-Off"
+
+K1 with D-off as recommended: `lldp: {enabled, advertise}` at the top level and per link (`wan`, each `lan` zone, `ha.interface`), `advertise` refused on the WAN, default off,
+a config without the key renders no `LLDP=` line, so no golden file changes until an example sets `lldp:`. The schema edit is not covered by the owner's words (the approval
+of 2026-11-30 named Q-CFG-9 and Q-LOG-5 only); it is prepared as a patch for the owner, as before.
 
 ## Actions
 
