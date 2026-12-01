@@ -236,7 +236,7 @@ func renderBird(m *model.Model, p *plan.Plan) {
 			role = "true"
 		}
 		p.Own(birdRole)
-		p.AddFile(birdRole, "define DMZ_STANDBY = "+role+";\n", plan.Component("bird"), plan.Notify("reload bird"))
+		p.AddFile(birdRole, "define DMZ_STANDBY = "+role+";\n", plan.Component("bird"), plan.Notify("reload bird"), plan.CreateOnly()) // R-RTG-8: the gate owns the content, the apply seeds it
 	}
 	if m.Routing != nil {
 		p.AddFile(birdRouting, birdRoutingConf(m), plan.Component("bird"), plan.Notify("reload bird"), plan.Validate("bird -p -c %s"))
