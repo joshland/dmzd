@@ -71,3 +71,11 @@ a config without the key renders no `LLDP=` line, so no golden file changes unti
   and DEVIATIONS rows, doctor note, alert ids (ALERT-CATALOGUE), metric `dmz_lldp_neighbor`.
 
 - Note (2026-12-01): built (commit 0eb830e5, R-LINK-14): model, validator, render of wan/lan/ha `.network`, schema_v2 fragment, four named tests; no golden changes. Not done: `LLDP=` on declared `10-dmz-link-*` and bond members, doctor note, alert ids, metric `dmz_lldp_neighbor`, a proof example in reference/examples (owner's).
+
+## Amendment (2026-12-01)
+
+Owner, verbatim: "We should allow transmission on WAN, but it should create a persistent warning and an warning alert in prometheus. There are times when this is a legitimate process."
+
+`advertise: true` on the WAN is no longer refused (R-LINK-14 changes). It renders `EmitLLDP=nearest-bridge` on the WAN `.network`, and while it is set dmzd raises a warning alert
+(an engine alert exported as `dmz_alert_firing` and on `GET /v1/alerts`, so Prometheus can alert on it) and shows a persistent warning (`dmzctl doctor`, `dmzctl status`, the plan/apply warnings).
+It is a *problem*-class warning that stays as long as the setting does; nothing acknowledges it away.
