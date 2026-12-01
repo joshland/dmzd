@@ -1,13 +1,13 @@
 ---
 id: Q-LINK-1
 title: "LLDP: lldpd or an agent in dmzd, listen only or advertise, and the key"
-status: open
+status: decided
 raised: 2026-11-30
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: [R-LINK-11, R-LINK-12, R-LINK-13, R-LINK-14]
 spec: [docs/spec/network.md, docs/spec/config.md, docs/spec/doctor.md, docs/spec/cli.md]
-related: [Q-ALERT-4]
+related: [Q-ALERT-4, Q-LINK-2]
 superseded_by:
 ---
 
@@ -65,9 +65,14 @@ nothing. Choose B instead if a further package on the firewall is unwelcome.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-30), verbatim: "if systemd support lldp, let's use it"
+
+Option C: systemd-networkd's own receiver, read with `networkctl lldp --json=short` (systemd 262 prints JSON, checked on a development machine: an array of links, each with
+its neighbours' ChassisID, PortID, PortDescription, SystemName, SystemDescription, EnabledCapabilities and the raw bytes). No lldpd package and no agent in dmzd. networkd
+reports no VLANs, management addresses or age, so those fields stay empty. Receiving is `LLDP=` in the `.network` file, sending is `EmitLLDP=` (off on the WAN); the apply
+needs no package. The key and the default are Q-LINK-2.
 
 ## Actions
 
-- [ ] Wiring: the key (R-LINK-11 follows the answer), the plan's package, the lldpd configuration, `dmzctl status lldp`, doctor note, alert ids,
-  metrics.
+- [x] `internal/lldp.ParseNetworkctl` (R-LINK-11) and `dmzctl status lldp` (R-LINK-15).
+- [ ] `LLDP=` and `EmitLLDP=` in the rendered `.network` files, the key (Q-LINK-2), doctor note, alert ids, metrics.

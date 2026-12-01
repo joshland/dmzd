@@ -28,6 +28,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"apply":                 cli.RootYes,
 	"setup":                 cli.RootYes,
 	"status":                cli.RootPartial,
+	"status lldp":           cli.RootNone, // R-LINK-15: networkctl lldp, read only
 	"monitor":               cli.RootYes,
 	"monitor status":        cli.RootYes,
 	"monitor on":            cli.RootYes,

@@ -120,10 +120,12 @@ A member never carries an address and never gets `ConfigureWithoutCarrier`. Was 
 (`parent`/`id` null except for a VLAN), followed by the 6in4 device (ipv6.md R-HE-3), for the teardown step of apply.md (was R-1.6: networkd never
 changes or deletes a netdev it created).
 
-**R-LINK-11** (built; TestLLDP_RLINK11_Parse, TestLLDP_RLINK11_ParseErrorsAndCleaning; fixtures hand-written in `internal/lldp/testdata`) `internal/lldp` shall parse the output of
-`lldpctl -f json` (lldpd 1.0.x) into neighbours (interface, system name, chassis id, port id and description, VLANs, management addresses, age), accepting one item as an
-object or several as an array and a chassis without a system name; an empty `lldp` object is no neighbours; text from a frame is cleaned of control characters and bounded
-to 64 characters. Decision: [Q-LINK-1](../decision/Q-LINK-1.md).
+**R-LINK-11** (built; TestLLDP_RLINK11_ParseNetworkctl, TestLLDP_RLINK11_Parse, TestLLDP_RLINK11_ParseErrorsAndCleaning; the networkctl fixture `networkctl-one.json` is in the shape of one
+real reading of systemd 262 with its values replaced, the other fixtures are hand-written, in `internal/lldp/testdata`) `internal/lldp` shall parse the output of
+`networkctl lldp --json=short` (systemd-networkd, the source per [Q-LINK-1](../decision/Q-LINK-1.md)) into neighbours (interface, system name and description, chassis id, port id
+and description, enabled capabilities); no link or no neighbour is an empty result. networkd reports no VLANs, management addresses or age. The parser of `lldpctl -f json`
+(lldpd 1.0.x) is kept (interface, system name, chassis id, port id and description, VLANs, management addresses, age; one item as an object or several as an array; a chassis
+without a system name). Text from a frame is cleaned of control characters and bounded to 64 characters.
 
 **R-LINK-12** (built; TestLLDP_RLINK12_Diff) `lldp.Diff` shall report, between two readings, a neighbour added, gone, on another port, or with other VLANs; a neighbour is the pair
 (interface, chassis id), so a cable moved to another switch is gone plus added.
@@ -131,11 +133,15 @@ to 64 characters. Decision: [Q-LINK-1](../decision/Q-LINK-1.md).
 **R-LINK-13** (built; TestLLDP_RLINK13_Lines) `lldp.Lines` shall render one line per neighbour (interface, switch name or chassis id, port, VLANs, management addresses, age), the
 named links first and `no neighbour` for a link without one.
 
-**R-LINK-14** (planned; Q-LINK-1) LLDP shall be received only when configured (key and agent per Q-LINK-1), and the plan shall request the receiving package only then; never
-advertised on the WAN port.
+**R-LINK-14** (planned; Q-LINK-2) LLDP shall be received only when configured: the key and its default are [Q-LINK-2](../decision/Q-LINK-2.md). The receiver is networkd: `LLDP=` in the `.network`
+file of a physical link, `EmitLLDP=` for sending, never on the WAN; no package is installed and dmzd runs no agent (Q-LINK-1 option C).
 
-**R-LINK-15** (planned; Q-LINK-1) `dmzctl status lldp` shall show the neighbours (R-LINK-13) from a live reading, and `dmzctl doctor` shall note a neighbour's port or VLAN change
-or loss (R-LINK-12) and a link without a neighbour; alert ids in the ALERT-CATALOGUE; metric `dmz_lldp_neighbor`.
+**R-LINK-15** (built; TestStatusLLDP_RLINK15_Lines, TestRootRule_RCLI89_EveryCommandDeclares) `dmzctl status lldp` shall run `networkctl lldp --json=short` and nothing else,
+print the neighbours (R-LINK-13) with the links named in `gateway.yml` first, print `LLDP is not enabled on any link (networkd LLDP= is off)` when there are none, and fail with
+the tool's message when networkctl fails or prints something that is not its JSON. It is read-only and declares no root need (`RootNone`).
+
+**R-LINK-16** (planned; Q-LINK-2) `dmzctl doctor` shall note a neighbour's port loss or change (R-LINK-12) and a link without a neighbour; alert ids in the ALERT-CATALOGUE; metric
+`dmz_lldp_neighbor`.
 
 ## 3. Common file rules (R-NET)
 
