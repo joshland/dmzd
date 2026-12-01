@@ -236,3 +236,7 @@ Decision records Q-FED-1 to Q-FED-7 (decided by the owner 2026-12-01; the table 
 
 Rough total: items 1 to 8 give a Fedora box that applies and survives a reboot (2 to 3 weeks); a CI-covered supported platform (items 1 to 13) is 6
 to 8 weeks. Sizes are estimates from reading the code, not measurements.
+
+## 8. First inventory (2026-12-01, run 1068)
+
+The four nodes run **Fedora 45** (not 43: re-check the package table of section 3 against 45), kernel 7.3.6, 2 CPUs, 1.9 GB RAM, SELinux disabled, runners root. NetworkManager, firewalld and systemd-resolved are active, so the takeover (Q-FED-4) must stop NM and firewalld. All four have the same machine-id (clones): `rm /etc/machine-id; systemd-machine-id-setup` before networkd DHCP identities or HA node identity matter. fed-isp shows one NIC (ens18). Addresses: fed-cli 10.77.9.170, fed-1b .171, fed-1a .172, fed-isp .173.
