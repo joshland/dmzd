@@ -19,7 +19,7 @@ question, the options, the recommendation, the owner's answer word for word, and
 ## Ids
 
 `Q-<AREA>-<n>`, numbered from 1 per area, never reused. Areas: CORE (the 2026-10-26 core questions), LEASE, MIG, SCOPE, REPO, RIG, PAR, CFG, VAL,
-FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by an answer), PKG. Add an area when none fits.
+FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by an answer), PKG, FED (dmzd on Fedora, 2026-12-01). Add an area when none fits.
 
 ## Status
 

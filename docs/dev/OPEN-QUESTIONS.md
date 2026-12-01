@@ -31,6 +31,13 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-01 | [Q-FED-1](../decision/Q-FED-1.md) | Is Fedora a supported platform, and what happens to R-APPLY-3 | Option A: Fedora is a second supported family. |
+| 2026-12-01 | [Q-FED-2](../decision/Q-FED-2.md) | SELinux on supported Fedora boxes | Option A as the goal: enforcing with a shipped policy. |
+| 2026-12-01 | [Q-FED-3](../decision/Q-FED-3.md) | Knot Resolver 6 on Fedora (Fedora 43 ships 5.7.6) | Not option D and not waiting: find an alternative. |
+| 2026-12-01 | [Q-FED-4](../decision/Q-FED-4.md) | systemd-networkd on Fedora and Debian 13 | Option A as recommended: the takeover installs systemd-networkd and masks NetworkManager, as on Arch; the same path serves Debian 13.. |
+| 2026-12-01 | [Q-FED-5](../decision/Q-FED-5.md) | rpm signing and channel | The owner has started signing rpms in the workflow (per-rpm signing, option B); the key and the release signing stay the owner's. |
+| 2026-12-01 | [Q-FED-6](../decision/Q-FED-6.md) | rig-fedora addresses and CI group | The nodes may be renumbered if the overlap bites. |
+| 2026-12-01 | [Q-FED-7](../decision/Q-FED-7.md) | rig-fedora-isp on Fedora or Arch | Fedora: the node is already Fedora.. |
 | 2026-12-01 | [Q-LINK-2](../decision/Q-LINK-2.md) | The `lldp:` key, whether networkd receives LLDP by default, and the golden diff | K1 with D-off: `lldp: {enabled, advertise}` at the top level and per link (`advertise` on the WAN allowed with a warning and AL-LINK-1, amendment 2026-12-01), default off, no `LLDP=` line without the key. Built 2026-12-01 (schema 2 key, no reference/ edit). |
 | 2026-11-30 | [Q-AI-2](../decision/Q-AI-2.md) | dmz-mcp packet capture: where it runs, which scope it needs, what it may see | A: a new narrow `capture` scope (not `read`), the capture runs in dmzd on the box from typed fields only, one at a time, audited, headers only. |
 | 2026-11-30 | [Q-LOG-5](../decision/Q-LOG-5.md) | May the schema gain a top-level `logging` object for `logging.ship.loki` (Q-LOG-4)? The schema has no such key and refuses unknown ones | A: a top-level `logging` object (ship.loki, journal.ram, storage) is added to reference/gateway.schema.json. |

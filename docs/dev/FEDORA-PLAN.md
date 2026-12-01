@@ -203,7 +203,7 @@ dmzd renders (2.1), the largest unknown; (3) networkd is not installed by defaul
 (5) address overlap with rig SA; (6) a second target doubles test cost while the spec says Arch only (R-APPLY-3, Q-PKG-1): without a gate it
 drifts; (7) BIRD 3 against the rendered configuration.
 
-Proposed decision records (**not created**; the next free id of the packaging area is Q-PKG-9, so renumber when raised):
+Decision records Q-FED-1 to Q-FED-7 (decided by the owner 2026-12-01; the table is the proposal as written):
 
 | Id | Question | Options | Recommendation |
 |---|---|---|---|
