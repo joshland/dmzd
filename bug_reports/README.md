@@ -83,3 +83,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-83](report-83.md) | On a shared-WAN standby `dmzctl apply --check` always reports a change the apply never makes | fixed on branch (R-APPLY-62) |
 | [report-84](report-84.md) | On a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good | fixed on branch (R-NAT-8 to R-NAT-10, AL-NAT-1; rig proof pending) |
 | [report-85](report-85.md) | `dmz_ha_path_damped` is 1 when the path is up, the opposite of its description | fixed on branch (R-HA-25: the metric is `raw && !damped`) |
+| [report-86](report-86.md) | A failed takeover's rollback "verifies" a box whose DHCP WAN under networkd is gone | open |
