@@ -3,6 +3,7 @@
 package render
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -114,5 +115,26 @@ func TestVector_RLOG13_Validate(t *testing.T) {
 		if err := c.Validate(); (err != nil) != tc.err {
 			t.Errorf("%s: err %v", tc.name, err)
 		}
+	}
+}
+
+// The example in contrib/observability/vector is the renderer's output for this key, so it cannot drift (R-LOG-15). VECTOR_UPDATE=1 rewrites it.
+func TestVector_RLOG15_ContribExampleIsRendered(t *testing.T) {
+	got, err := VectorConfig{URL: "https://loki.example.net:3100", CredentialsFile: "/etc/dmz/loki-credentials.json", Tenant: "site1", Node: "hosta", HARole: "master", Zone: "lan"}.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "../../contrib/observability/vector/dmz.example.toml"
+	if os.Getenv("VECTOR_UPDATE") == "1" {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != got {
+		t.Errorf("%s differs from the renderer's output; run VECTOR_UPDATE=1 go test ./internal/render -run ContribExample", path)
 	}
 }

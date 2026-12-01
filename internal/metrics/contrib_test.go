@@ -114,3 +114,46 @@ func TestContribObservability(t *testing.T) {
 	}
 	check("grafana/dmzd-ha-time.json")
 }
+
+// R-LOG-14: the Loki side (Vector example, Loki rules, data source and logs dashboard) parses, and the dashboard has queries on every panel.
+func TestContribObservability_Loki(t *testing.T) {
+	dir := "../../contrib/observability"
+	for _, f := range []string{"loki/dmzd.rules.yml", "grafana/datasources.yml"} {
+		fb, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v any
+		if err := yaml.Unmarshal(fb, &v); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+	vb, err := os.ReadFile(filepath.Join(dir, "vector/dmz.example.toml"))
+	if err != nil || len(vb) == 0 {
+		t.Errorf("the Vector example: %v", err)
+	}
+	lb, err := os.ReadFile(filepath.Join(dir, "grafana/dmzd-logs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ld struct {
+		UID    string `json:"uid"`
+		Panels []struct {
+			ID      int                     `json:"id"`
+			Targets []struct{ Expr string } `json:"targets"`
+		} `json:"panels"`
+	}
+	if err := json.Unmarshal(lb, &ld); err != nil {
+		t.Fatal(err)
+	}
+	if ld.UID != "dmzd-logs" || len(ld.Panels) < 5 {
+		t.Errorf("the logs dashboard: uid %q, %d panels", ld.UID, len(ld.Panels))
+	}
+	ids := map[int]bool{}
+	for _, p := range ld.Panels {
+		if ids[p.ID] || len(p.Targets) == 0 {
+			t.Errorf("logs panel %d: duplicate id or no query", p.ID)
+		}
+		ids[p.ID] = true
+	}
+}
