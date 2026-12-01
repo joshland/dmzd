@@ -68,10 +68,12 @@ of a pair (provider tests and a bed or rig run) shows one generation, one apply 
 
 Still to answer before the spec is written: the apply order, standby first then active (proposed).
 
+**Access keys common, identity per node** (owner, 2026-11-30, verbatim): "Per-node should be wireguard and actual signed certificate.  But, API tokens, Prom tokens, MCP tokens should all be held in common for the stac.  The Stack is essntially a cluster, and the access keys for external services should work across all of them.  The per-node identity items, such as ha wireguard or certificates should be unique". So the line is: **common to the pair** are the credentials an external service holds (API tokens of every scope, Prometheus tokens, dmz-mcp tokens, the Terraform provider's token) and the pair CA (R-API-18, a certificate authority, not an identity); **unique per node** are the identity items (the WireGuard key, Q-OVL-1; the API certificate and its key, R-API-19; the HA pair key). Until built, a token made on one node is not accepted by the other (R-API-2, docs/admin/OBSERVABILITY.md says one token per node).
+
 ## Actions
 
 - [ ] `ha add` builds `admin.peer` and the admin overlay from its pairing (R-OVL-5).
 - [ ] Schema: the `nodes:` block and the migration in `ha convert`; the peer-sync contract rewritten for whole-document replication by generation.
-- [ ] Common secrets and the API token list replicated; per-node secrets never (R-SEC-41 list); the Terraform provider's handling of both kinds.
+- [ ] The API token list replicated (every scope; revoking on one node revokes on both; the token's secret never leaves the sealed channel, only its hash and metadata), so one Prometheus, dmz-mcp or Terraform token works on both nodes (owner, 2026-11-30); common secrets replicated; per-node secrets never (R-SEC-41 list); the Terraform provider's handling of both kinds.
 - [ ] An identical write is a no-op (no new generation); Terraform applying to both nodes of a pair is tested (provider tests, a bed or rig run).
 - [ ] Tests naming the new R-ids; a bed scenario; a rig run.
