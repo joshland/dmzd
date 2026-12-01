@@ -130,7 +130,7 @@ var Excluded = map[string]string{
 	"sysctl_warnings": "findings, not a feature",
 	"sysctl_alerts":   "findings, not a feature",
 	"sysctl_auto":     "derived keys",
-	"logging":         "optional log shipping and storage settings (R-LOG-13); not suggested as a feature until Vector shipping is wired (R-LOG-15)",
+	"logging":         "optional log shipping and storage settings (R-LOG-13); not suggested as a feature until Vector shipping is wired",
 }
 
 // Analyse is the report for a model (R-AI-7): the suggestions are the high and medium features not configured, high first.
