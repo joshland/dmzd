@@ -1,9 +1,9 @@
 ---
 id: Q-FW-16
 title: "Which ports other than ssh, dhcp, dns, icmp and api may a LAN zone reach on the firewall itself, and from where"
-status: open
+status: decided
 raised: 2026-11-21
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: []
 spec: [spec/firewall.md]
@@ -39,9 +39,12 @@ B first (D is a subset of it and can be built as `from` on a service entry later
 
 ## Decision
 
-Not decided.
+Owner (2026-11-30, 22:10), verbatim, in a list of work for the night: "implement firewall.local_ports".
+
+Taken as the go for option B. The owner named the key only; the details were chosen by the implementing session and need the owner's review: the global `firewall.local_ports` only (no per-zone `lan[].local_ports` yet); entries `{proto, port, from?, zones?, comment?}` with `zones` naming the LAN zones (default every zone); `from` is any list of IPv4 networks, not limited to the zone's own networks (anti-spoof drops a wrong source anyway); the validator refuses the ports dmzd serves itself (53, 67, 123, 179, 8443) and tcp 22 where the zone has the `ssh` service. Built as R-FW-41.
 
 ## Actions
 
-- [ ] Owner picks an option and names the ports and source networks that are wanted now.
-- [ ] Spec: a requirement in firewall.md and config.md, schema keys, validator texts, a render test and a golden for a config that uses it (existing goldens do not change: the default renders nothing new).
+- [x] Owner picks an option (B, 2026-11-30). Owner reviews the key names and defaults above.
+- [x] Spec: R-FW-41 in firewall.md, the key in config.md, validator texts, render tests (no golden: no example uses the key).
+- [ ] Schema key in `reference/gateway.schema.json` (the owner's file): [Q-CFG-9](Q-CFG-9.md).
