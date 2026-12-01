@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-RTG-5: Who owns the BGP role file under HA?
 
+Decision: A: the gate (VRRP state) owns the content of /etc/bird/dmz-role.conf; the apply only creates it when missing and removes it.
+
 ## Question
 
 R-RTG-8 has two writers for `/etc/bird/dmz-role.conf`:

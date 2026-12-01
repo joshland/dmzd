@@ -79,6 +79,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 15 | [dev/IMAGE-BUILD-PLAN.md](dev/IMAGE-BUILD-PLAN.md) | Plan (not built): published Arch install images with limine, snapper and recovery at the console; Proxmox CI |
 | 16 | [dev/SECURITY-PLANS.md](dev/SECURITY-PLANS.md) | Plan (not built): IDS/IPS (Suricata first) and other hardening ideas |
 | 17 | [dev/FUTURE-PLANS.md](dev/FUTURE-PLANS.md) | Ideas for later: wireless on dmzd devices |
+| 17a | [dev/INDEXES.md](dev/INDEXES.md) | The generated indexes of decisions and requirements ([decision/INDEX.tsv](decision/INDEX.tsv), [spec/INDEX.tsv](spec/INDEX.tsv)), `make index`, the rig-coverage gaps |
 | 18 | [dev/CLI-REVIEW.md](dev/CLI-REVIEW.md) | For review (Q-CLI-19): every command today, the proposed task-shaped CLI, ten scenarios before and after |
 
 Defects: [../bug_reports/](../bug_reports/README.md). History that no longer describes the product: [old-docs/](old-docs/) (not a reference).

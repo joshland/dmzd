@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-LINK-2: The `lldp:` key, the networkd default, and the golden diff
 
+Decision: K1, default off: `lldp: {enabled, advertise}` at top level and per link; no `LLDP=` line without the key; advertise on the WAN warns (AL-LINK-1).
+
 ## Question
 
 [Q-LINK-1](Q-LINK-1.md) chose systemd-networkd's own LLDP support: nothing is installed, networkd receives with `LLDP=` and sends with `EmitLLDP=` in each

@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-CFG-9: Add firewall.local_ports to reference/gateway.schema.json
 
+Decision: A: `firewall.local_ports` is added to reference/gateway.schema.json, with the owner's approval.
+
 ## Question
 
 `firewall.local_ports` (R-FW-41, Q-FW-16 option B) is built in the validator, but `reference/gateway.schema.json` is the owner's file and does not list the key, so a document that uses it is outside the schema. May the schema gain it?
