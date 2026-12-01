@@ -63,10 +63,11 @@ shared-WAN underlay.
 Owner (2026-12-01), verbatim: "q-link-2: yes, we want to manage listening and transmitting, K1 and D-Off"
 
 K1 with D-off as recommended: `lldp: {enabled, advertise}` at the top level and per link (`wan`, each `lan` zone, `ha.interface`), `advertise` refused on the WAN, default off,
-a config without the key renders no `LLDP=` line, so no golden file changes until an example sets `lldp:`. The schema edit is not covered by the owner's words (the approval
-of 2026-11-30 named Q-CFG-9 and Q-LOG-5 only); it is prepared as a patch for the owner, as before.
+a config without the key renders no `LLDP=` line, so no golden file changes until an example sets `lldp:`. Schema: `reference/gateway.schema.json` is schema 1 only; the key is a schema 2 key and lives in dmzd's own `internal/config/schema_v2.json` (generated from `internal/sysctl/schema.go`), so no edit to reference/ was needed.
 
 ## Actions
 
 - [ ] The schema key, validation (`advertise` refused on the WAN), the render of `LLDP=`/`EmitLLDP=`, `TestNetwork_RLINK14_...`, the example and its goldens, `docs/dev/GOLDEN-CHANGES.md`
   and DEVIATIONS rows, doctor note, alert ids (ALERT-CATALOGUE), metric `dmz_lldp_neighbor`.
+
+- Note (2026-12-01): built (commit 0eb830e5, R-LINK-14): model, validator, render of wan/lan/ha `.network`, schema_v2 fragment, four named tests; no golden changes. Not done: `LLDP=` on declared `10-dmz-link-*` and bond members, doctor note, alert ids, metric `dmz_lldp_neighbor`, a proof example in reference/examples (owner's).

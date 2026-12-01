@@ -31,7 +31,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
-| 2026-12-01 | [Q-LINK-2](../decision/Q-LINK-2.md) | The `lldp:` key, whether networkd receives LLDP by default, and the golden diff | K1 with D-off: `lldp: {enabled, advertise}` at the top level and per link (`advertise` refused on the WAN), default off, no `LLDP=` line without the key. The schema edit is the owner's (patch to follow). |
+| 2026-12-01 | [Q-LINK-2](../decision/Q-LINK-2.md) | The `lldp:` key, whether networkd receives LLDP by default, and the golden diff | K1 with D-off: `lldp: {enabled, advertise}` at the top level and per link (`advertise` refused on the WAN), default off, no `LLDP=` line without the key. Built 2026-12-01 (schema 2 key, no reference/ edit). |
 | 2026-11-30 | [Q-AI-2](../decision/Q-AI-2.md) | dmz-mcp packet capture: where it runs, which scope it needs, what it may see | A: a new narrow `capture` scope (not `read`), the capture runs in dmzd on the box from typed fields only, one at a time, audited, headers only. |
 | 2026-11-30 | [Q-LOG-5](../decision/Q-LOG-5.md) | May the schema gain a top-level `logging` object for `logging.ship.loki` (Q-LOG-4)? The schema has no such key and refuses unknown ones | A: a top-level `logging` object (ship.loki, journal.ram, storage) is added to reference/gateway.schema.json. |
 | 2026-11-30 | [Q-SEC-7](../decision/Q-SEC-7.md) | ACME over HTTP-01: how the port 80 opening works, which names and services, how a pair orders, the pinning clients' public-chain mode | The defaults of this record: A runtime nft set for port 80, an explicit `acme.names`, each node orders for its own name, public-chain mode for clients. |
