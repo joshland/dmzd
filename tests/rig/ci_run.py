@@ -59,6 +59,8 @@ def rig_groups(workflow):
     """Which rigs a workflow uses: {"rig"} (rig-1, rig-2, cliw), {"sa"} (rig-sa), both, or none (ci.yml, packages, release: the docker runners,
     not a rig; they never block a dispatch: docs/ci/TEST-STREAMLINING-NOTES.md item 3)."""
     w = workflow or ""
+    if w.startswith("rig-fed-"):
+        return {"fed"}  # rig-fedora (dmzd on Fedora): its own nodes and group
     if w.startswith("rig-sa-"):
         return {"sa"}
     if w == "rig-single-suite.yml":
@@ -78,7 +80,7 @@ def rig_groups(workflow):
 
 def busy(client, repo, workflow=None):
     """Names of jobs that are not terminal on a rig that `workflow` would use (every rig when None): that rig is in use."""
-    want = rig_groups(workflow) if workflow else {"rig", "sa", "single", "1b"}
+    want = rig_groups(workflow) if workflow else {"rig", "sa", "single", "1b", "fed"}
     # The runs list answers in seconds; the tasks list takes minutes while the server is loaded (it timed out every dispatch after a push). A run that is not
     # terminal is among the newest 50, so the runs list is enough; the tasks list is the fallback when the runs list fails.
     try:
