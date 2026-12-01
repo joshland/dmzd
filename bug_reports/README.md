@@ -81,5 +81,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-81](report-81.md) | A conntrackd restart on the standby leaves out every idle flow; nothing asks for a resync, and failover still says ready | fixed on branch (the role step after every conntrackd start, `ha resync`, the cache comparison; R-HA-35, R-HA-36) |
 | [report-82](report-82.md) | On a shared-WAN standby the doctor probes the internet with a negative packet size and reports "no answer" | fixed on branch (R-DOC-4, R-DOC-2; overlay echo accepted, R-OVL-8) |
 | [report-83](report-83.md) | On a shared-WAN standby `dmzctl apply --check` always reports a change the apply never makes | fixed on branch (R-APPLY-62) |
-| [report-84](report-84.md) | On a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good | open |
+| [report-84](report-84.md) | On a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good | fixed on branch (R-NAT-8 to R-NAT-10, AL-NAT-1; rig proof pending) |
 | [report-85](report-85.md) | `dmz_ha_path_damped` is 1 when the path is up, the opposite of its description | fixed on branch (R-HA-25: the metric is `raw && !damped`) |

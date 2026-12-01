@@ -66,6 +66,10 @@ V17 report-72: a static WAN (V3) and a DHCP-learned default on the LAN NIC, sshd
 V21 report-81, R-HA-35: V10's VIP pair (own hubs 12390 to 12392) and a client with an idle TCP flow to the ISP, which speaks first after the failover.
    conntrackd is restarted on the standby; with the role step disabled the standby holds no copy of the flow and the flow dies at the failover, with
    the step the restart asks for a resync and the flow survives.
+V22 report-84, R-NAT-8, R-NAT-9: V21's VIP pair (own hubs 12396 to 12398) and a client with a UDP keepalive to the ISP. An entry without NAT is put into
+   the active node's kernel (`conntrack -I`, as conntrackd's commit does): its packets are dropped and counted, never seen by the ISP with the private
+   source, and the daemon deletes it; then, with dmzd stopped on the node that holds such an entry, a failover and a takeback commit it on the other
+   node and the MASTER step deletes it. After every move the ISP sees only the WAN VIP.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -1197,6 +1201,133 @@ def v21():
     stop_("v21c", "v21b", "v21a", "v21i")
 
 
+UDP_SERVER = """import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('0.0.0.0', 9200))
+log = open('/root/udp-server.log', 'a', buffering=1)
+while True:
+    b, a = s.recvfrom(64); log.write('%s:%d\\n' % a)
+"""
+
+UDP_KEEPALIVE = """import socket, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('0.0.0.0', 51820))
+while True:
+    s.sendto(b'keepalive', ('203.0.113.1', 9200)); time.sleep(1)
+"""
+
+
+def v22():
+    """report-84, R-NAT-8, R-NAT-9: a UDP keepalive (as WireGuard's: fixed source port, a packet a second) from a LAN client through V21's VIP pair
+    (own hubs 12396 to 12398) to the ISP. An entry without NAT is put into the active node's kernel as conntrackd's commit does (`conntrack -I`, no NAT):
+    part 1, the guard drops its packets (nat_leak counts, the ISP never sees the private source) and the daemon deletes it, after which the flow is NATed
+    again; part 2, with dmzd stopped on the active node so only the pivot can heal, the entry is replicated to the standby's external cache, a failover
+    commits it there and the MASTER step deletes it; part 3, the same at the takeback. After every move the ISP sees only the WAN VIP."""
+    hubs = (12396, 12397, 12398)
+    boot("v22i", idx=5, push=False, lans=(hubs[0],))
+    sh("v22i", "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+               "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+               "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=203.0.113.1/29\\n' > /etc/systemd/network/31-wan.network; "
+               "systemctl restart systemd-networkd; sleep 4")
+    sh("v22i", "cat > /root/udp-server.py <<'X'\n" + UDP_SERVER + "X\n(nohup python3 /root/udp-server.py > /dev/null 2>&1 &)")
+    for n, idx in (("a", 1), ("b", 2)):
+        name = "v22" + n
+        boot(name, idx=idx, wan=False, lans=hubs)
+        sh(name, f"rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nAddress=203.0.113.{2 if idx == 1 else 4}/29\\n"
+                 "Gateway=203.0.113.1\\nDNS=10.0.2.3\\n' > /etc/systemd/network/20-wan.network; systemctl restart systemd-networkd; sleep 3; "
+                 "install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; "
+                 "printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key")
+        sh(name, "cat > /etc/dmz/gateway.yml <<'X'\n" + ha_cfg(n) + "X\nchmod 600 /etc/dmz/gateway.yml")
+        rc, out = sh(name, "dmzctl validate 2>&1 && dmzctl host takeover --rename-links --auto-confirm 2>&1 | tail -5", 900)
+        _, st = sh(name, "dmzctl host status | sed -n 's/^state *//p'")
+        if not rec(f"V22.{n}-confirmed", st.strip() == "confirmed", f"state={st.strip()!r}" + ("" if st.strip() == "confirmed" else " " + out[-500:])):
+            stop_("v22b", "v22a", "v22i")
+            return
+    _, g = sh("v22a", "nft list chain inet dmz nat_guard")
+    rec("V22.guard-loaded", "counter name \"nat_leak\" drop" in g or "counter name nat_leak drop" in g, " ".join(g.split())[-160:])
+    boot("v22c", idx=4, push=False, wan=False, lans=(hubs[1],))
+    sh("v22c", "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-lan.network; "
+               "systemctl restart systemd-networkd")
+    for _ in range(40):
+        if "via 10.20.0.1" in sh("v22c", "ip route show default")[1]:
+            break
+        time.sleep(3)
+    _, cip = sh("v22c", "ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1")
+    cip = cip.strip()
+    sh("v22c", "cat > /root/keepalive.py <<'X'\n" + UDP_KEEPALIVE + "X\n(nohup python3 /root/keepalive.py > /dev/null 2>&1 &)")
+    time.sleep(5)
+
+    def isp_since(mark):   # the sources the ISP saw after line `mark` of its log
+        _, out = sh("v22i", f"tail -n +{mark + 1} /root/udp-server.log")
+        return [ln.split(":")[0] for ln in out.split()]
+
+    def isp_mark():
+        _, n = sh("v22i", "wc -l < /root/udp-server.log")
+        return int(n.strip() or 0)
+
+    def state(n):
+        return sh(n, "cat /run/dmz/ha.state")[1].strip()
+
+    def wait_state(n, want, tries=30):
+        for _ in range(tries):
+            if state(n) == want:
+                return True
+            time.sleep(1)
+        return False
+
+    def inject(n):
+        sh(n, f"conntrack -D -p udp -s {cip} --dport 9200 >/dev/null 2>&1; "
+              f"conntrack -I -p udp -s {cip} -d 203.0.113.1 --sport 51820 --dport 9200 -t 120 2>&1")
+
+    def unnated(n):   # the kernel holds the flow without NAT: its reply goes to the client's private address
+        return sh(n, f"conntrack -L -p udp --dport 9200 -o extended 2>/dev/null | grep -c 'dst={cip} sport=9200'")[1].strip() not in ("", "0")
+
+    m = isp_mark()
+    time.sleep(3)
+    first = isp_since(m)
+    rec("V22.natted", first and set(first) == {"203.0.113.3"}, f"the ISP sees {sorted(set(first))} (the WAN VIP)")
+
+    # part 1: the daemon on the active node
+    m = isp_mark()
+    inject("v22a")
+    healed = False
+    for _ in range(40):
+        _, j = sh("v22a", "journalctl -t dmz-nat --no-pager -n 5")
+        if "nat_leak counter" in j and "deleted 1" in j:
+            healed = True
+            break
+        time.sleep(1)
+    _, c = sh("v22a", "nft list counter inet dmz nat_leak | sed -n 's/.*packets \\([0-9]*\\).*/\\1/p'")
+    rec("V22.counted", c.strip() not in ("", "0"), f"nat_leak packets {c.strip()}")
+    rec("V22.daemon-healed", healed, " ".join(j.split())[-240:])
+    time.sleep(4)
+    seen = isp_since(m)
+    rec("V22.never-private", cip not in seen, f"the ISP saw {sorted(set(seen))} while the entry existed and after it")
+    rec("V22.natted-again", seen[-2:] == ["203.0.113.3"] * 2 if len(seen) >= 2 else False, f"last sources {seen[-3:]}")
+
+    # parts 2 and 3: the pivots (dmzd stopped on the node that holds the entry, so only the MASTER step can heal on the other)
+    for tag, frm, to in (("failover", "v22a", "v22b"), ("takeback", "v22b", "v22a")):
+        sh(frm, "systemctl stop dmzd")
+        m = isp_mark()
+        inject(frm)
+        time.sleep(4)
+        _, ext = sh(to, "conntrackd -C /etc/conntrackd/conntrackd.conf -e 2>/dev/null | grep 'dport=9200'")
+        rec(f"V22.{tag}-replicated", cip in ext, "the standby's external cache holds the flow: " + " ".join(ext.split())[-200:])
+        if tag == "failover":
+            rc, out = sh(frm, "dmzctl ha failover 2>&1")
+        else:
+            rc, out = sh(to, "dmzctl ha maintenance off 2>&1")   # preempt: fw-a takes the VIPs back
+        rec(f"V22.{tag}", wait_state(to, "MASTER"), " ".join(out.split())[-200:])
+        time.sleep(6)
+        _, j = sh(to, "journalctl -t dmz-nat -t dmz-ha --no-pager -n 30 | grep -E 'nat-heal|conntrackd -c'")
+        rec(f"V22.{tag}-master-step", "VRRP MASTER, after the commit" in j or not unnated(to),
+            "the MASTER step healed after the commit: " + " ".join(j.split())[-260:])
+        rec(f"V22.{tag}-no-entry", not unnated(to), "no entry without NAT is left on the new active node")
+        seen = isp_since(m)
+        rec(f"V22.{tag}-never-private", cip not in seen and bool(seen) and seen[-1] == "203.0.113.3", f"the ISP saw {sorted(set(seen))}, last {seen[-1:]}")
+        sh(frm, "systemctl start dmzd")
+    sh("v22c", "pkill -f '[k]eepalive.py'")
+    stop_("v22c", "v22b", "v22a", "v22i")
+
+
 def v16():
     """`dmzctl ha add` stops after the primary's apply (the second box refuses its takeover): the primary is standalone again at once, the client works."""
     bed = ha_add_bed("v16")
@@ -1335,7 +1466,7 @@ def v17():
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22"]
     if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -1346,7 +1477,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

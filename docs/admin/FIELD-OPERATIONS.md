@@ -304,3 +304,26 @@ notify script asks for the resync); on a VIP pair it does not (maintenance lower
 **With the fix:** every conntrackd start runs the role step (`journalctl -t dmz-ha | grep 'conntrackd role step'`), `sudo dmzctl ha resync` runs it
 by hand, and `dmzctl ha status` (with the pair's API linked, section 11) says `failover NOT ready` with the counts when the standby holds under half
 of 100 or more flows (R-HA-36); `dmzctl doctor` warns the same (`ha.replication`).
+
+## 14. A long-lived flow that leaves the WAN without NAT (report-84)
+
+A flow whose conntrack entry was created (or committed into the kernel by conntrackd at a failover) without a NAT binding leaves the WAN with its private
+LAN source for as long as it keeps the entry alive: a WireGuard tunnel, IPsec NAT-T or a VoIP trunk sends and never receives, while new flows work
+([report-84](../../bug_reports/report-84.md)). To see it on the **active** node:
+
+    sudo conntrack -L -p udp --dport <port> -o extended     # "[UNREPLIED] src=<peer> dst=<the LAN host>": the reply goes to the private address, no NAT
+    sudo tcpdump -ni wan0 udp port <port>                    # the source on wan0 is the LAN host's private address
+
+**Until the fix is installed on both nodes**, delete the entry on the active node; conntrackd passes the delete to the standby, and the flow's next
+packet creates a fresh entry that is masqueraded:
+
+    sudo conntrack -D -p udp -s <LAN host> -q <LAN host> --dport <port>   # -q: only the entry whose reply still goes to the private address
+    sudo tcpdump -ni wan0 udp port <port>                                  # the source is now the WAN address
+
+Do it again after each failover or takeback while the old release runs: the commit at the takeover can bring the entry back.
+
+**With the fix** (R-NAT-8 to R-NAT-10): such a packet never leaves (the `nat_guard` chain drops and counts it, AL-NAT-1), and dmzd deletes the entry
+itself when the counter rises, at every MASTER step after the conntrackd commit, when the shared WAN gets its lease and after every ruleset load
+(`journalctl -t dmz-nat` names each flow it deleted). `sudo dmzctl conn nat-heal --check` lists such entries, `sudo dmzctl conn nat-heal` deletes them,
+and `dmzctl test nat.loaded` and `dmzctl doctor` (`nat.leak`) report them. A count that keeps rising after the heal is a new defect: report it with
+those journal lines.

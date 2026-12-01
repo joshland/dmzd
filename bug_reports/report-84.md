@@ -1,9 +1,9 @@
 # report-84: on a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good
 
-- **Status:** open (the window that creates the entry is not identified; the protection and detection are independent of it)
+- **Status:** fixed on branch (R-NAT-8, R-NAT-9, R-NAT-10, AL-NAT-1; not yet in a release; the window that first creates the entry is not identified, the fix does not depend on it)
 - **Found:** 2026-11-30, the field pair (shared-WAN HA, converted with `ha convert`), on 2.0.38; the owner's report
 - **Area:** NAT (`internal/render/firewall.go`, the `nat` chain), HA pivots (the guard, the notify script, conntrackd), self-test and doctor
-- **Requirements:** R-FW (the masquerade rule `oifname "<wan>" ip saddr @lan_nets masquerade`), R-SW (the pivot), R-HA-9 (the notify's conntrackd steps)
+- **Requirements:** R-NAT-3 (the masquerade rule `oifname "<wan>" ip saddr @lan_nets masquerade`), R-SW (the pivot), R-HA-9 (the notify's conntrackd steps); new: R-NAT-8, R-NAT-9, R-NAT-10
 - **Severity:** high. A persistent UDP flow (WireGuard keepalive, IPsec NAT-T, VoIP) is black-holed with no end, and every check is green.
 
 ## What happens
@@ -61,7 +61,42 @@ cache, points at window 1. On the LAN host: `ip route get <peer>` (which next ho
 `systemctl status nftables`, `systemctl is-enabled nftables`, `journalctl -b -u nftables` (window 2). The guard and notify lines around the
 last pivot: `journalctl -t dmz-ha -t dmz-ha-guard --since -2h`.
 
-## Fix and test (proposed)
+## Fix and test
+
+Built on the branch (owner's direction, 2026-11-30), independent of how the first entry without NAT was created:
+
+- **Never leak (R-NAT-8).** Wherever the `lan -> wan` NAT rule is rendered, the main ruleset has the named counter `nat_leak` and the chain
+  `nat_guard` (`type filter hook postrouting priority srcnat + 10`) with `oifname "<wan>" ip saddr @lan_nets counter name nat_leak drop`: the NAT
+  core has rewritten the source by then, so a packet that still has a `lan_nets` source belongs to an entry without NAT and is dropped. Exactly the
+  networks the masquerade rule covers; nothing on a box without a zone allowed to the WAN. Not in the hold: it forwards nothing (no forwarded flow is
+  confirmed while it is in force), has no NAT, and R-FW-5 allows two chains and no counter. A rise of the counter raises **AL-NAT-1** (critical).
+- **Self-heal (R-NAT-9).** `internal/natleak`, run as `dmzctl conn nat-heal`: from `conntrack -L -o extended` it selects the IPv4 entries whose
+  original source is in `lan_nets`, whose original destination is not, whose reply destination equals the original source (no SNAT) and whose reply
+  source equals the original destination (no DNAT), and whose destination `ip -j route get` sends out of the WAN device (a standby without the WAN, a
+  VPN peer, a network behind a LAN router are never selected); it deletes each with `conntrack -D [-p P] -s SRC -d DST -q SRC [--sport --dport]`
+  (`-q`: the kernel deletes only an entry still without SNAT), at most 256 a run, and logs one `dmz-nat` journal line. It runs after `conntrackd -c`
+  in notify.sh's MASTER step (every HA pair), in the shared WAN's dhcpcd hook on every lease event, after every `reload nftables` of an apply, and in
+  the daemon at its start and whenever `nat_leak` rose (at most every 10 s). conntrackd cannot be told not to replicate such entries: its `Filter`
+  matches addresses, protocols and states, never "has no NAT".
+- **See it (R-NAT-10).** `dmzctl test nat.loaded` fails while such an entry exists (naming the flows) and reports the counter; `dmzctl doctor`
+  reports `nat.leak` (a defect with the flows, or a warning when only the counter shows that the heal ran).
+- **Workaround until installed:** docs/admin/FIELD-OPERATIONS.md section 14 (`conntrack -D -p udp -s <host> -q <host> --dport <port>` on the active
+  node, again after each move).
+
+Tests: TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated, TestNatGuard_RNAT8_NotInTheHold, TestNATLeak_RNAT8_RaisesWhenTheCounterRises; the
+selection and the deletes against sample `conntrack -L -o extended` tables: TestSelect_RNAT9_OnlyUnNATedEntriesThatLeaveTheWAN,
+TestSelect_RNAT9_StandbyWithoutAWANDeletesNothing, TestHeal_RNAT9_DeletesByTupleOnlyWithoutSNAT, TestHeal_RNAT9_Bounded, TestHeal_RNAT9_UnreadableTable,
+TestWatch_RNAT9_HealsAtStartAndWhenTheCounterRises, TestNatHeal_RNAT9_TheDaemonHealsWhenTheCounterRises, TestNotify_RNAT9_MasterHealsRightAfterTheCommit,
+TestHook_RNAT9_HealsOnceTheSharedWANHasItsLease; TestNatLoaded_RNAT10_LooksAtTheLiveTable, TestDiagnose_RNAT10_EntriesWithoutNATAreADefect. The packet
+proof: TestNetns_RNAT8_RNAT9_AnEntryWithoutNATNeverLeavesAndIsHealed loads the rendered standalone ruleset, injects an entry without NAT with
+`conntrack -I`, and shows that its packets are dropped and counted (the server never sees the private source), a new flow is masqueraded, the heal
+deletes exactly that entry and the next packet is masqueraded; with `nat_guard` deleted the injected entry leaks (the control). Bed: tests/vm V22
+(a VIP pair, a UDP keepalive, an injected entry healed by the daemon, then replicated to the standby's external cache, committed at a failover and a takeback and healed by the MASTER step): 18 of 18 passed on 2026-11-30; the ISP never saw the private source.
+Goldens: GOLDEN-CHANGES and DEVIATIONS rows of this change (27 files: every main ruleset, the six notify.sh, the three dhcpcd hooks).
+
+Still open: the boot item below (why `nftables.service` was inactive on the field node) and where the first entry came from.
+
+## Fix and test (proposed, as written when found)
 
 - **Never leak:** a chain at postrouting after srcnat (priority > 100) that counts and drops `oifname "<wan>" ip saddr @lan_nets` (a packet
   that still has a LAN source after NAT), in the main ruleset and the hold; a named counter feeds a metric and a critical alert, as the
