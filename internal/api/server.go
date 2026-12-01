@@ -4,6 +4,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -391,6 +392,19 @@ func build(s *Service) (http.Handler, []string) {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		reply(w, 200, out)
+	})
+	mux.HandleFunc("GET /v1/keys/tokens", func(w http.ResponseWriter, r *http.Request) { // R-API-23
+		out, err := s.TokensOut()
+		if err != nil {
+			reply(w, http.StatusConflict, map[string]any{"error": err.Error()})
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		reply(w, 200, out)
+	})
+	mux.HandleFunc("POST /v1/keys/notify", func(w http.ResponseWriter, r *http.Request) { // R-API-23: `dmzd token create|revoke` on the primary asks the backup to pull
+		go s.NotifyPeerKeys(context.Background())
+		reply(w, http.StatusAccepted, map[string]any{"notified": true})
 	})
 	mux.HandleFunc("POST /v1/keys/sync", func(w http.ResponseWriter, r *http.Request) {
 		res, err := s.PullTunnelKeys(r.Context())

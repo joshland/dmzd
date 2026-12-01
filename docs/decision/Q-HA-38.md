@@ -74,6 +74,6 @@ Still to answer before the spec is written: the apply order, standby first then 
 
 - [ ] `ha add` builds `admin.peer` and the admin overlay from its pairing (R-OVL-5).
 - [ ] Schema: the `nodes:` block and the migration in `ha convert`; the peer-sync contract rewritten for whole-document replication by generation.
-- [ ] The API token list replicated (every scope; revoking on one node revokes on both; the token's secret never leaves the sealed channel, only its hash and metadata), so one Prometheus, dmz-mcp or Terraform token works on both nodes (owner, 2026-11-30); common secrets replicated; per-node secrets never (R-SEC-41 list); the Terraform provider's handling of both kinds.
+- [x] (2.0.45, R-API-23; local bed, rig and field pair not yet run) The API token list replicated (every scope; revoking on one node revokes on both; the token's secret never leaves the sealed channel, only its hash and metadata), so one Prometheus, dmz-mcp or Terraform token works on both nodes (owner, 2026-11-30); common secrets replicated; per-node secrets never (R-SEC-41 list); the Terraform provider's handling of both kinds.
 - [ ] An identical write is a no-op (no new generation); Terraform applying to both nodes of a pair is tested (provider tests, a bed or rig run).
 - [ ] Tests naming the new R-ids; a bed scenario; a rig run.

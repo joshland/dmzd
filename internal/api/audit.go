@@ -49,7 +49,7 @@ func isUnaudited(method, path string) bool {
 }
 
 // keyExport are the routes that hand out or move key material: their lines carry level "alert" so that a log matcher or the alert engine can pick them out.
-var keyExport = map[string]bool{"/v1/keys/tunnels": true, "/v1/keys/sync": true, "/v1/keys/public": true}
+var keyExport = map[string]bool{"/v1/keys/tunnels": true, "/v1/keys/tokens": true, "/v1/keys/sync": true, "/v1/keys/public": true}
 
 // isSecretWrite is a write of a secret value (Q-SEC-4): its audit line is at level alert and carries no body hash (R-SEC-42).
 func isSecretWrite(method, path string) bool {

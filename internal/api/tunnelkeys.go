@@ -68,10 +68,11 @@ func pairIdentity(root string, m *model.Model) (priv, pinned string, ok bool) {
 
 // KeySyncResult says what a pull did, by tunnel name.
 type KeySyncResult struct {
-	Written   []string `json:"written,omitempty"`   // adopted from the peer (this node had no key for it)
-	Unchanged []string `json:"unchanged,omitempty"` // already equal
-	Conflicts []string `json:"conflicts,omitempty"` // this node holds a different private key: left alone
-	Skipped   []string `json:"skipped,omitempty"`   // the peer has a tunnel this node's document does not, or a key that is not a WireGuard key
+	Written   []string         `json:"written,omitempty"`   // adopted from the peer (this node had no key for it)
+	Unchanged []string         `json:"unchanged,omitempty"` // already equal
+	Conflicts []string         `json:"conflicts,omitempty"` // this node holds a different private key: left alone
+	Skipped   []string         `json:"skipped,omitempty"`   // the peer has a tunnel this node's document does not, or a key that is not a WireGuard key
+	Tokens    *TokenSyncResult `json:"tokens,omitempty"`    // the API tokens taken from the peer (R-API-23)
 }
 
 // wgKey is the form of a WireGuard key: 32 bytes in base64.
@@ -202,7 +203,9 @@ func (s *Service) pullTunnelKeys(ctx context.Context) (*KeySyncResult, error) {
 			s.Mgr.Run.Run(ctx, apply.Cmd{Argv: []string{"systemctl", "reload-or-restart", "dmz-vpn@" + ns + ".service"}})
 		}
 	}
-	return res, nil
+	tr, err := s.pullTokens(ctx, m) // R-API-23: the tokens of the stack follow the keys, in the same pull
+	res.Tokens = tr
+	return res, err
 }
 
 // writeKeyPair writes private.key (0600) and public.key (0644) in dir (0700), each through a temporary file and a rename.

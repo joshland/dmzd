@@ -22,6 +22,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -198,7 +199,7 @@ func cmdServe(args []string, stderr *os.File) int {
 		fmt.Fprintf(stderr, "dmzd: %v\n", err)
 		return 1
 	}
-	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, Root: os.Getenv("DMZ_ROOT"), Version: version.Version, PairProtocol: pairProtocolFromEnv(os.Getenv, stderr)}
+	svc := &api.Service{Mgr: mgr, ConfigPath: *cfgPath, TokensPath: *tokenFile, Root: os.Getenv("DMZ_ROOT"), Version: version.Version, PairProtocol: pairProtocolFromEnv(os.Getenv, stderr)}
 	host, _ := os.Hostname()
 	svc.Observe(apply.OSRunner{}, "", host)
 	go svc.Watch(ctx, 10*time.Second)
@@ -456,6 +457,7 @@ func cmdToken(args []string, stdout, stderr *os.File) int {
 		}
 		fmt.Fprintf(stdout, "%s\n", secret)
 		fmt.Fprintf(stderr, "token %s (%s, scope %s) created; the secret above is shown once\n", t.ID, t.Name, t.Scope)
+		notifyTokenChange(t.Scope)
 		return 0
 	case len(rest) == 1 && rest[0] == "list":
 		l, err := tk.List()
@@ -472,6 +474,7 @@ func cmdToken(args []string, stdout, stderr *os.File) int {
 			fmt.Fprintf(stderr, "dmzd token: %v\n", err)
 			return 1
 		}
+		notifyTokenChange("read")
 		return 0
 	}
 	fmt.Fprintln(stderr, "usage: dmzd token [--tokens FILE] create NAME read|plan|apply|admin|peer|events | list | revoke ID")
@@ -591,4 +594,23 @@ func cmdCompletion(args []string, stdout, stderr *os.File) int {
 	}
 	fmt.Fprint(stdout, completionScript())
 	return 0
+}
+
+// notifyTokenChange asks the running daemon (its root socket) to tell the HA peer to pull the token list (R-API-23). Best effort and silent when no daemon
+// runs, the node is not the primary of a pair, or the token's scope stays on its node (the peer and events scopes).
+func notifyTokenChange(scope string) {
+	if !api.CommonScope(scope) {
+		return
+	}
+	sock := os.Getenv("DMZ_SOCKET")
+	if sock == "" {
+		sock = "/run/dmz/dmzd.sock"
+	}
+	hc := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+	}}}
+	resp, err := hc.Post("http://dmzd/v1/keys/notify", "application/json", strings.NewReader("{}"))
+	if err == nil {
+		resp.Body.Close()
+	}
 }

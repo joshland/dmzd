@@ -87,20 +87,21 @@ next `ha peer setup` ([FIELD-OPERATIONS.md](FIELD-OPERATIONS.md) section 11b).
        ssh admin@192.168.1.2 sudo dmzctl ha ca show > /etc/prometheus/dmz-pair-ca.pem
 
    `sudo dmzctl ha ca status` on a node shows the CA's SHA-256 and whether the node's certificate is the CA's (both nodes must show the same CA).
-2. **One token per node** as in step 3 above (a token is made on the node that checks it).
+2. **One token for the pair.** Make it on the primary as in step 3 above (`sudo dmzd token create prometheus read > prometheus.token`): the primary tells the backup, which takes it within seconds and honours it (R-API-23); revoking it on the primary removes it from both. Make tokens on the primary, not the standby: a token made on the standby stays on the standby. A pair on a build before R-API-23 needs one token per node, made on the node that checks it.
 3. **The scrape job:** each job's `tls_config` becomes `ca_file: /etc/prometheus/dmz-pair-ca.pem` with `server_name: dmzd` (every node
    certificate names `dmzd`, its host name, its own addresses, the VIPs and its overlay addresses), and the targets are both nodes' own
    addresses (`api.listen` of each node, R-CLI-82). The VIP is named in both certificates, but the API listens on the own addresses only
-   (R-API-14), so scrape the two nodes; a dashboard shows the pair by its `instance` labels. With a token per node, give each node its own
-   `static_configs` entry in its own job, or one job per node:
+   (R-API-14), so scrape the two nodes; a dashboard shows the pair by its `instance` labels. One job with the one token can list both:
 
        tls_config: { ca_file: /etc/prometheus/dmz-pair-ca.pem, server_name: dmzd }
        static_configs:
          - targets: ["192.168.1.2:8443"]
            labels: { site: main, node: fw-a }
+         - targets: ["192.168.1.3:8443"]
+           labels: { site: main, node: fw-b }
 
-4. **Check:** `curl --cacert dmz-pair-ca.pem --resolve dmzd:8443:192.168.1.2 -H "Authorization: Bearer $(cat fw-a.token)" https://dmzd:8443/metrics | head`,
-   and the same for the other node. Without `--resolve`, `curl --cacert dmz-pair-ca.pem https://192.168.1.2:8443/...` works too: the address is
+4. **Check:** `curl --cacert dmz-pair-ca.pem --resolve dmzd:8443:192.168.1.2 -H "Authorization: Bearer $(cat prometheus.token)" https://dmzd:8443/metrics | head`,
+   and the same for the other node with the same token. Without `--resolve`, `curl --cacert dmz-pair-ca.pem https://192.168.1.2:8443/...` works too: the address is
    in the certificate.
 
 On a node with the CA, `dmz_api_cert_pair_ca`, `dmz_api_cert_seconds_left` and `dmz_pair_ca_seconds_left` say whether the certificate is the CA's

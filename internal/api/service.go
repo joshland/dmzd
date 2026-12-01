@@ -41,6 +41,9 @@ type Service struct {
 	// PeerOverride replaces the peer client built from admin.peer (tests).
 	PeerOverride *PeerClient
 
+	// TokensPath is the token file the replication of R-API-23 reads and writes; empty: /etc/dmz/api-tokens.json under Root.
+	TokensPath string
+
 	// PairProtocol overrides the pair protocol version this node speaks (tests, R-HA-31); 0: pairing.ProtocolVersion.
 	PairProtocol int
 

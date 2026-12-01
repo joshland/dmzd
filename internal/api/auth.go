@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -97,7 +99,15 @@ type Token struct {
 	Scope   string    `json:"scope"`
 	Hash    string    `json:"hash"` // hex sha256 of the token
 	Created time.Time `json:"created"`
+	// Replicated marks a token this node took from its HA peer (R-API-23): the peer owns it, a pull replaces the set, and revoking it here is undone by
+	// the next pull (revoke it on the primary).
+	Replicated bool `json:"replicated,omitempty"`
 }
+
+// CommonScope reports whether tokens of the scope belong to the pair as a whole (R-API-23, owner 2026-11-30: API, Prometheus and dmz-mcp tokens work on
+// every node of the stack). The peer scope is a node's credential for its peer, and the events scope belongs to the node's own Kea hook: both stay on
+// their node.
+func CommonScope(scope string) bool { return scopeRank(scope) >= 0 }
 
 // Tokens is the token file.
 type Tokens struct {
@@ -122,6 +132,9 @@ func (t *Tokens) load() ([]Token, error) {
 
 func (t *Tokens) save(l []Token) error {
 	b, _ := json.MarshalIndent(l, "", "  ")
+	if err := os.MkdirAll(filepath.Dir(t.Path), 0o755); err != nil {
+		return err
+	}
 	tmp := t.Path + ".tmp"
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
 		return err
@@ -186,6 +199,74 @@ func (t *Tokens) Revoke(id string) error {
 	return t.save(out)
 }
 
+// Common returns the tokens of the common scopes (R-API-23): what the primary serves to its peer.
+func (t *Tokens) Common() ([]Token, error) {
+	l, err := t.List()
+	if err != nil {
+		return nil, err
+	}
+	var out []Token
+	for _, k := range l {
+		if CommonScope(k.Scope) {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+// TokenSyncResult says what a replication did to the token file.
+type TokenSyncResult struct {
+	Added   []string `json:"added,omitempty"`   // token ids taken from the peer
+	Removed []string `json:"removed,omitempty"` // token ids the peer no longer has
+	Kept    int      `json:"kept"`              // replicated tokens already equal
+}
+
+// Replace makes the replicated tokens of this file exactly in: tokens made here (not replicated) are never touched, and an incoming token whose id or
+// hash is already held as a local token is skipped (the local one stays). Tokens of a scope that is not common are refused whatever the peer sends.
+func (t *Tokens) Replace(in []Token) (*TokenSyncResult, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	l, err := t.load()
+	if err != nil {
+		return nil, err
+	}
+	res := &TokenSyncResult{}
+	var local []Token
+	have := map[string]Token{} // the replicated tokens held now, by id
+	taken := map[string]bool{} // ids and hashes of the local tokens
+	for _, k := range l {
+		if k.Replicated {
+			have[k.ID] = k
+			continue
+		}
+		local = append(local, k)
+		taken[k.ID], taken[k.Hash] = true, true
+	}
+	out := local
+	for _, k := range in {
+		if !CommonScope(k.Scope) || k.ID == "" || k.Hash == "" || taken[k.ID] || taken[k.Hash] {
+			continue
+		}
+		k.Replicated = true
+		if old, ok := have[k.ID]; ok && old == k {
+			res.Kept++
+		} else {
+			res.Added = append(res.Added, k.ID)
+		}
+		delete(have, k.ID)
+		out = append(out, k)
+	}
+	for id := range have {
+		res.Removed = append(res.Removed, id)
+	}
+	sort.Strings(res.Added)
+	sort.Strings(res.Removed)
+	if len(res.Added) == 0 && len(res.Removed) == 0 {
+		return res, nil // nothing changed: the file is not rewritten
+	}
+	return res, t.save(out)
+}
+
 // Lookup finds the token for a secret (constant-time compare of the hashes).
 func (t *Tokens) Lookup(secret string) (Token, bool) {
 	l, err := t.List()
@@ -206,7 +287,9 @@ func needScope(method, path string) string {
 	switch {
 	case path == "/v1/dns/events":
 		return EventsScope
-	case path == "/v1/keys/tunnels" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: peer scope only (Q-SEC-2), over the pinned overlay (Q-HA-8)
+	case path == "/v1/keys/notify":
+		return "admin"
+	case path == "/v1/keys/tunnels" || path == "/v1/keys/tokens" || path == "/v1/keys/sync": // the first serves PRIVATE tunnel keys: peer scope only (Q-SEC-2), over the pinned overlay (Q-HA-8)
 		return PeerScope
 	case path == "/v1/dns/forward": // this node's names daemon, over the root-only unix socket, asks for its events to go to the peer
 		return "apply"
