@@ -30,7 +30,7 @@ func arg(name string) *cli.Arg { return &cli.Arg{Name: name, N: cli.One} }
 
 // Spec is the `dmzctl vpn` command group.
 func Spec() *cli.Spec {
-	return &cli.Spec{Name: "vpn", Help: "WireGuard: namespaces, clients, sites, policy, keys", Subs: []*cli.Spec{
+	return &cli.Spec{Name: "vpn", Root: cli.RootYes, Help: "WireGuard: namespaces, clients, sites, policy, keys", Subs: []*cli.Spec{
 		{Name: "status", Help: "tunnels, peers, handshakes, traffic", Flags: []*cli.Flag{flag("ns", cli.String, "", "--ns")}, Run: runStatus},
 		{Name: "init", Help: "create a VPN namespace (optionally with its first tunnel)",
 			Flags: ef(flag("transit", cli.String, "transit /30 (default: next free in 10.99.255.0/24)", "--transit"),

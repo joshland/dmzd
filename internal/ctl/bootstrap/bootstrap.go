@@ -21,6 +21,7 @@ import (
 	hactl "git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -38,7 +39,7 @@ const (
 // Spec is the `bootstrap` command.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "bootstrap", Help: "prepare this node, or both nodes of an HA pair, for the first apply (idempotent, backed up)",
+		Name: "bootstrap", Root: cli.RootYes, Help: "prepare this node, or both nodes of an HA pair, for the first apply (idempotent, backed up)",
 		Desc: "dmzctl bootstrap: from a base-installed Arch box to a node dmzd can apply, step by step.\n\n" +
 			"  preflight  config  validate  secrets  takeover  pairing\n\n" +
 			"Every step says ok (already done), changed, would change (--dry-run) or refused. A second run changes nothing. An HA primary prints a pairing token;\n" +
@@ -358,6 +359,24 @@ func (b *boot) primarySecrets(do bool) result {
 	}
 	if b.a.Bool("rotate") && do {
 		b.resetPairing()
+	}
+	// R-API-18 (Q-SEC-6): the pair CA, a common secret made on the primary with the other HA secrets and carried by the bundle
+	switch {
+	case pairca.Exists(b.c.Root()):
+		parts = append(parts, "pair CA present in "+b.c.RP(pairca.CACertFile))
+	case !do:
+		parts = append(parts, "create the pair CA in "+b.c.RP(pairca.CACertFile)+" (its key 0600)")
+		if state == stOK {
+			state = stWould
+		}
+	default:
+		if _, _, err := pairca.Ensure(b.c.Root(), b.m.Hostname, b.c.Now()); err != nil {
+			return result{state: stRefused, detail: err.Error()}
+		}
+		parts = append(parts, "created the pair CA in "+b.c.RP(pairca.CACertFile))
+		if state == stOK {
+			state = stChanged
+		}
 	}
 	parts = append(parts, "tunnel keys: made by the first apply on this node")
 	return result{state: state, detail: strings.Join(parts, "; ")}

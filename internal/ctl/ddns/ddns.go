@@ -28,7 +28,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `ddns` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "ddns", Help: "dynamic DNS: names kept at the WAN address",
+		Name: "ddns", Root: cli.RootYes, Help: "dynamic DNS: names kept at the WAN address",
 		Desc: "dmzctl ddns status | update: the `ddns:` names of gateway.yml (Route53, Cloudflare), kept at the WAN's IPv4 address.\n\n" +
 			"  dmzctl ddns status                 each name: what DNS answers, the last update and its result\n" +
 			"  dmzctl ddns update                 set every name to the WAN address now\n" +

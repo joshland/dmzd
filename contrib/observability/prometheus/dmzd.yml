@@ -1,5 +1,8 @@
 # Prometheus: scrape dmzd's /metrics. Create the token with `dmzd token create prometheus read` and keep it in a file only root and Prometheus can read.
-# dmzd's own certificate is self-signed: pin it with the file Prometheus trusts (ca_file below is /etc/dmz/api.crt copied to the Prometheus host).
+# A standalone node's certificate is self-signed: pin it with the file Prometheus trusts (ca_file below is /etc/dmz/api.crt copied to the Prometheus host).
+# An HA pair has a pair CA (R-API-18, Q-SEC-6) that issues both nodes' certificates: ca_file is then the CA (`sudo dmzctl ha ca show` on either node,
+# the same file for both), the targets are both nodes' own addresses, and a renewed certificate needs no change here. Every node certificate names
+# `dmzd`, so server_name stays.
 scrape_configs:
   - job_name: dmzd
     scheme: https
@@ -9,10 +12,10 @@ scrape_configs:
       type: Bearer
       credentials_file: /etc/prometheus/dmzd.token
     tls_config:
-      ca_file: /etc/prometheus/dmzd-api.crt
+      ca_file: /etc/prometheus/dmzd-api.crt   # a pair: /etc/prometheus/dmz-pair-ca.pem (dmzctl ha ca show), for every target
       server_name: dmzd
     static_configs:
-      - targets: ["192.168.1.1:8443"]        # one entry per node: the pair is two targets
+      - targets: ["192.168.1.1:8443"]        # one entry per node: the pair is two targets, e.g. ["192.168.1.2:8443", "192.168.1.3:8443"]
         labels: { site: main }
 
   # R-API-15 (Q-API-4): the host's node exporter passed through dmzd (same listener, token and CA as above; install

@@ -33,7 +33,7 @@ func init() {
 
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "dialog", Help: "ask for the network setup and write the bootstrap gateway.yml (R-WEB-60)",
+		Name: "dialog", Root: cli.RootNone, Help: "ask for the network setup and write the bootstrap gateway.yml (R-WEB-60)",
 		Desc:  "A text dialog for a box that is still bare: device style, the NIC of each role, addresses, VLANs and bonds, host name, DHCP range and, for a pair, the HA link. It builds the same bootstrap document the web page builds, validates it, shows it and writes it to --out. At every prompt: back, status, quit. It never asks for a secret.\n",
 		Flags: []*cli.Flag{{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Default: "gateway.yml", Metavar: "FILE", Help: "where the document is written (default ./gateway.yml)"}},
 		Run:   run,

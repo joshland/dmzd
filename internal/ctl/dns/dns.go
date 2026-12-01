@@ -42,14 +42,14 @@ func commonFlags() []*cli.Flag {
 func Spec() *cli.Spec {
 	forFlag := &cli.Flag{Names: []string{"--for"}, Dest: "for", Kind: cli.String, Metavar: "DURATION", Help: "remove the override again after this long (30m, 2h, 1d)"}
 	only := &cli.Flag{Names: []string{"--only"}, Dest: "only", Kind: cli.Append, Metavar: "ZONE", Help: "only these LAN zones see it (default: all); repeat the option for several"}
-	return &cli.Spec{Name: "dns", Help: "local resolver: overrides, history, top, stats, flush", Subs: []*cli.Spec{
+	return &cli.Spec{Name: "dns", Root: cli.RootYes, Help: "local resolver: overrides, history, top, stats, flush", Subs: []*cli.Spec{
 		{Name: "reload", Help: "have dnsdist re-read /etc/dmz/dns-overrides.lua (and the lease names) now", Run: runReload},
 		{Name: "leases", Help: "names the active DHCP leases get (zones with register_leases); --sync publishes them",
 			Flags: []*cli.Flag{{Names: []string{"--sync"}, Dest: "sync", Kind: cli.Bool, Help: "write /etc/dmz/dns-leases.lua and reload dnsdist"}}, Run: runLeases},
 		{Name: "status", Help: "the lease-names daemon: table hash, name and record counts, last reconcile, reloads", Run: runStatus},
 		{Name: "reconcile", Help: "have the lease-names daemon read Kea's leases now (repair step; normally event driven)", Run: runReconcile},
 		{Name: "override", Help: "host and zone overrides, applied live (no restart)", Subs: []*cli.Spec{
-			{Name: "list", Help: "every override", Run: runOverrideList},
+			{Name: "list", Help: "every override", Root: cli.RootConfig, Run: runOverrideList},
 			{Name: "host", Help: "answer a name with fixed addresses (and the PTR that goes with it)", Subs: []*cli.Spec{
 				{Name: "add", Help: "add or change a host override", Flags: append([]*cli.Flag{only, forFlag}, cli.EditFlags()...),
 					Args: []*cli.Arg{{Name: "name", N: cli.One}, {Name: "address", N: cli.Plus, Help: "IPv4 and/or IPv6 addresses"}}, Run: runHostAdd},

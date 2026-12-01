@@ -587,7 +587,7 @@ func filterFlags(state bool) []*cli.Flag {
 func Spec() *cli.Spec {
 	kill := filterFlags(false)
 	kill[2].Help = "destination port (needs --proto)"
-	return &cli.Spec{Name: "conn", Help: "connection tracking: list, top, watch, stats, kill, drops, nat-heal", Subs: []*cli.Spec{
+	return &cli.Spec{Name: "conn", Root: cli.RootYes, Help: "connection tracking: list, top, watch, stats, kill, drops, nat-heal", Subs: []*cli.Spec{
 		{Name: "list", Help: "current conntrack entries", Run: cmdList, Flags: append(filterFlags(true),
 			&cli.Flag{Names: []string{"--limit"}, Dest: "limit", Kind: cli.Int, Default: "200", Help: "max rows (0 = all), default 200"})},
 		{Name: "top", Help: "busiest talkers", Run: cmdTop, Flags: append([]*cli.Flag{

@@ -76,7 +76,7 @@ func ReadState(root string) *State {
 // Spec is the `provision` group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "provision", Help: "bootstrap provisioning mode: ssh, webbs and the Terraform token on the management address (root; R-CLI-73)",
+		Name: "provision", Root: cli.RootYes, Help: "bootstrap provisioning mode: ssh, webbs and the Terraform token on the management address (root; R-CLI-73)",
 		Desc: "dmzctl provision: the mode that follows the fast takeover (Q-CLI-18).\n\n" +
 			"  dmzctl provision start --address IP [--for 24h]   sshd, webbs on IP:8444, the firewall opening, the installer account, for the window (24h default, 7d at most)\n" +
 			"  dmzctl provision off                              end it: webbs off, the opening removed, the installer account removed\n" +

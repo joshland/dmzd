@@ -17,6 +17,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -195,6 +196,7 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		}
 		add("dmz_expiry_pending", float64(len(l)))
 	}
+	s.apiCert(sn.Time, add)
 	if s.Blocked != nil {
 		v := 0.0
 		if s.Blocked() != "" {
@@ -203,6 +205,30 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 		add("dmz_apply_state_corrupt", v)
 	}
 	return sn
+}
+
+// APICertFile is the API certificate the metrics describe (dmzd serve's default --cert).
+const APICertFile = "/etc/dmz/api.crt"
+
+// apiCert exports the state of this node's API certificate on a node with the pair CA (R-API-20, AL-API-1): whether the pair CA issued it and the
+// seconds until it expires. A node without the CA (standalone, R-API-3) exports nothing.
+func (s *Source) apiCert(now time.Time, add func(string, float64, ...string)) {
+	ca := pairca.LoadCert(s.Root)
+	if ca == nil {
+		return
+	}
+	in, err := pairca.Describe(s.path(APICertFile), ca)
+	if err != nil {
+		add("dmz_api_cert_pair_ca", 0)
+		return
+	}
+	v := 0.0
+	if in.ByCA {
+		v = 1
+	}
+	add("dmz_api_cert_pair_ca", v)
+	add("dmz_api_cert_seconds_left", in.NotAfter.Sub(now).Seconds())
+	add("dmz_pair_ca_seconds_left", ca.NotAfter.Sub(now).Seconds())
 }
 
 // nftRuleCounters exports the traffic accounting of the VPN policy rules (R-VPN-15, the rules' own counters): what each site-to-site or road-warrior
@@ -360,6 +386,9 @@ var help = map[string]string{
 	"dmz_ha_guard_alarm":                      "an alarm the guard raised (label id: AL-HA-25, -30, -31)",
 	"dmz_ha_peer_clock_offset_seconds":        "the peer's clock minus this node's, smoothed (R-HA-34)",
 	"dmz_ha_lease_seconds_left":               "seconds until the shared WAN lease expires",
+	"dmz_api_cert_pair_ca":                    "1 when this node's API certificate is issued by the pair CA (only on a node with the pair CA, R-API-20)",
+	"dmz_api_cert_seconds_left":               "seconds until this node's API certificate expires (only on a node with the pair CA; renewed 30 days before)",
+	"dmz_pair_ca_seconds_left":                "seconds until the pair CA expires (R-API-18)",
 	"dmz_expiry_pending":                      "runtime switches with a pending expiry (monitor on --for, dns override --for, R-CLI-38)",
 	"dmz_expiry_seconds_left":                 "seconds until the switch is reverted (negative: overdue, the daemon has not reverted it)",
 	"dmz_bgp_birdc_ok":                        "BIRD answered the question about the BGP sessions (0: birdc failed, no session metric follows)",

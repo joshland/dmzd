@@ -32,7 +32,7 @@ func init() { cli.Register(Spec()) }
 // Spec is the `ipv6` command group.
 func Spec() *cli.Spec {
 	return &cli.Spec{
-		Name: "ipv6", Help: "IPv6: the 6in4 tunnel",
+		Name: "ipv6", Root: cli.RootYes, Help: "IPv6: the 6in4 tunnel",
 		Desc: "dmzctl ipv6 tunnel status | update: the 6in4 tunnel to a broker.\n\n" +
 			"  dmzctl ipv6 tunnel status            device, addresses, route, a ping of the broker's IPv6 address, the last update result\n" +
 			"  dmzctl ipv6 tunnel update            tell the broker our IPv4 address now\n" +

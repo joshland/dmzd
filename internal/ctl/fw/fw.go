@@ -28,7 +28,7 @@ func Spec() *cli.Spec {
 	}
 	edit := func(fl ...*cli.Flag) []*cli.Flag { return append(fl, cli.EditFlags()...) }
 	return &cli.Spec{
-		Name: "fw", Help: "firewall: show, counters, port forwards",
+		Name: "fw", Root: cli.RootYes, Help: "firewall: show, counters, port forwards",
 		Subs: []*cli.Spec{
 			{Name: "show", Help: "print the loaded nftables ruleset (table inet dmz)",
 				Flags: []*cli.Flag{{Names: []string{"--all"}, Dest: "all", Kind: cli.Bool, Help: "also the NAT table"}}, Run: runShow},
@@ -36,7 +36,7 @@ func Spec() *cli.Spec {
 				Flags: []*cli.Flag{{Names: []string{"--nonzero"}, Dest: "nonzero", Kind: cli.Bool}, {Names: []string{"--chain"}, Dest: "chain", Kind: cli.String}},
 				Run:   runCounters},
 			{Name: "snat", Help: "pin a LAN host's outbound source address", Subs: []*cli.Spec{
-				{Name: "list", Run: runSnatList},
+				{Name: "list", Run: runSnatList, Root: cli.RootConfig},
 				{Name: "add", Help: "LAN host/network -> fixed outbound WAN address",
 					Flags: edit(&cli.Flag{Names: []string{"--from"}, Dest: "src", Kind: cli.String, Required: true, Help: "LAN host or network"},
 						&cli.Flag{Names: []string{"--wan-ip"}, Dest: "wan-ip", Kind: cli.String, Required: true, Help: "a configured WAN address"}),
@@ -45,7 +45,7 @@ func Spec() *cli.Spec {
 					Flags: edit(&cli.Flag{Names: []string{"--from"}, Dest: "src", Kind: cli.String, Required: true}), Run: runSnatRm},
 			}},
 			{Name: "forward", Help: "WAN port forwards", Subs: []*cli.Spec{
-				{Name: "list", Run: runForwardList},
+				{Name: "list", Run: runForwardList, Root: cli.RootConfig},
 				{Name: "add", Help: "forward WAN proto/port to a LAN host",
 					Flags: edit(proto(), &cli.Flag{Names: []string{"--port"}, Dest: "port", Kind: cli.String, Required: true, Help: "WAN port"},
 						&cli.Flag{Names: []string{"--to"}, Dest: "to", Kind: cli.String, Required: true, Help: "LAN host"},

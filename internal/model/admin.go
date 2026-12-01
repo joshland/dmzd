@@ -60,6 +60,16 @@ func adminAddr(prefix netip.Prefix, idx, node int) netip.Addr {
 	return netip.AddrFrom16(b)
 }
 
+// AdminAddr is the overlay address of node (1 the primary, 2 the secondary) on the path named name (lan or ha) of the admin prefix: what
+// resolveAdmin gives a path's Self, for a tool that needs it before the section is written (R-CLI-84, the API certificate's names, R-API-19).
+func AdminAddr(prefix netip.Prefix, name string, node int) netip.Addr {
+	idx := 0
+	if name == "ha" {
+		idx = 1
+	}
+	return adminAddr(prefix, idx, node)
+}
+
 func resolveAdmin(cfg dict, ha *Ha, lan *Lan) *Admin {
 	a, ok := get(cfg, "admin").(dict)
 	if !ok || !truthy(get(a, "enabled")) {

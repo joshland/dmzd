@@ -1052,8 +1052,26 @@ func init() {
 		Help: "build gateway.yml interactively (dmz-setup)",
 		Desc: "Run dmz-setup in-process. Its options go after `--`: dmzctl setup -- --edit",
 		Args: []*cli.Arg{{Name: "args", N: cli.Star, Help: "arguments for dmz-setup (after --)"}},
+		Root: cli.RootYes, RootFn: setupRoot,
 		Run: func(c *cli.Ctx, a *cli.Args) int {
 			return cli.Execute(c, Command("dmz-setup", NewEnv), a.List("args"))
 		},
 	})
+}
+
+// setupRoot (R-CLI-89): the dialog writes /etc/dmz/gateway.yml and needs root; with an output file of the user's, a dry run, a validation or
+// the help it needs nothing.
+func setupRoot(a *cli.Args) cli.RootNeed {
+	for _, w := range a.List("args") {
+		name, _, _ := strings.Cut(w, "=")
+		if name == "-h" {
+			return cli.RootNone
+		}
+		for _, o := range []string{"--output", "--dry-run", "--validate", "--help"} { // a unique prefix counts (R-CLI-4)
+			if len(name) > 3 && strings.HasPrefix(o, name) {
+				return cli.RootNone
+			}
+		}
+	}
+	return cli.RootInherit
 }

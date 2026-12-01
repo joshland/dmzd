@@ -6,6 +6,7 @@ package provider
 
 import (
 	"context"
+	"os"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -27,6 +28,7 @@ type providerModel struct {
 	Endpoint   types.String `tfsdk:"endpoint"`
 	Token      types.String `tfsdk:"token"`
 	CertSHA256 types.String `tfsdk:"cert_sha256"`
+	CAFile     types.String `tfsdk:"ca_file"`
 }
 
 func (p *dmzProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
@@ -40,6 +42,7 @@ func (p *dmzProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *
 			"endpoint":    schema.StringAttribute{Optional: true, Description: "https://host:port of the network listener, or unix:///run/dmz/dmzd.sock. Also DMZ_ENDPOINT."},
 			"token":       schema.StringAttribute{Optional: true, Sensitive: true, Description: "API token with scope apply (dmzd token create NAME apply); a change to the HA peer, the overlay peer keys, the tunnel broker URL or a *_file key needs scope admin (R-SEC-39). Also DMZ_TOKEN."},
 			"cert_sha256": schema.StringAttribute{Optional: true, Description: "SHA-256 (hex) of the API's self-signed certificate. Also DMZ_CERT_SHA256."},
+			"ca_file":     schema.StringAttribute{Optional: true, Description: "Path of the pair CA certificate of an HA pair (dmzctl ha ca show): a certificate it issued for the endpoint host is accepted without cert_sha256. Also DMZ_CA_FILE."},
 		},
 	}
 }
@@ -55,7 +58,16 @@ func (p *dmzProvider) Configure(ctx context.Context, req provider.ConfigureReque
 		resp.Diagnostics.AddError("endpoint is required", "Set the provider's endpoint or DMZ_ENDPOINT.")
 		return
 	}
-	c, err := client.New(endpoint, token, pin)
+	var caPEM []byte
+	if caFile := envOr(m.CAFile, "DMZ_CA_FILE"); caFile != "" { // R-API-22: the pair CA of an HA pair
+		b, err := os.ReadFile(caFile)
+		if err != nil {
+			resp.Diagnostics.AddError("cannot read ca_file", err.Error())
+			return
+		}
+		caPEM = b
+	}
+	c, err := client.NewWithCA(endpoint, token, pin, caPEM)
 	if err != nil {
 		resp.Diagnostics.AddError("cannot create the dmzd client", err.Error())
 		return

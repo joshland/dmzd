@@ -25,7 +25,7 @@ import (
 )
 
 func init() {
-	cli.Register(&cli.Spec{Name: "status", Help: "one-screen overview of links, services, HA, VPN", Run: Run})
+	cli.Register(&cli.Spec{Name: "status", Root: cli.RootPartial, Help: "one-screen overview of links, services, HA, VPN", Run: Run})
 }
 
 // Recent is how old a WireGuard handshake may be for the peer to count as connected (R-CLI-12).
@@ -268,6 +268,9 @@ func haSummary(c *cli.Ctx, m *model.Model, all []ipLink) (state string, maint bo
 
 // ---- Kea
 
+// needsRootError is a read refused for want of root (R-CLI-89): status says "needs root" for it, never "not reachable".
+type needsRootError struct{ error }
+
 // ActiveLeases counts the active leases the Kea control socket reports (R-CLI-10).
 func ActiveLeases(c *cli.Ctx) (int, error) {
 	path := c.RP(paths.KeaSocket)
@@ -277,7 +280,7 @@ func ActiveLeases(c *cli.Ctx) (int, error) {
 		case errors.Is(err, fs.ErrNotExist):
 			return 0, cli.Errorf("Kea control socket %s not found (is kea-dhcp4 running?)", path)
 		case errors.Is(err, fs.ErrPermission):
-			return 0, cli.Errorf("no permission on %s (run as root)", path)
+			return 0, needsRootError{cli.Errorf("no permission on %s (run as root)", path)}
 		}
 		return 0, cli.Errorf("Kea control socket %s: %v", path, err)
 	}
@@ -509,7 +512,10 @@ func run(c *cli.Ctx, a *cli.Args) int {
 		c.Println("  conntrack   " + conn.UsageText(count, mx))
 	}
 	if m == nil || len(m.DhcpLans()) > 0 {
-		if n, err := ActiveLeases(c); err != nil {
+		var nr needsRootError
+		if n, err := ActiveLeases(c); errors.As(err, &nr) {
+			c.Println("  DHCP leases n/a (needs root)") // R-CLI-89: a permission error is not a service fault
+		} else if err != nil {
 			c.Println("  DHCP leases n/a (Kea not reachable)")
 		} else {
 			c.Printf("  DHCP leases %d active\n", n)

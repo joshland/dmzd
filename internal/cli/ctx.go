@@ -30,6 +30,8 @@ type Ctx struct {
 	Ctx context.Context
 	// Journal is the operations journal of this run (R-LOG-12); Execute opens it, a nested Execute adds to it.
 	Journal *journal.Journal
+	// Euid is the effective user id for the root rule (R-CLI-89); nil (tests, the other programs) applies no rule. dmzctl's main sets os.Geteuid.
+	Euid func() int
 }
 
 // NewCtx is the context of the real process.

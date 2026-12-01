@@ -40,7 +40,7 @@ func Spec() *cli.Spec {
 			Flags: append(fl, cli.EditFlags()...),
 			Run:   func(c *cli.Ctx, a *cli.Args) int { return Switch(c, a, on) }}
 	}
-	return &cli.Spec{Name: "monitor", Help: "monitor mode: conntrack accounting + timestamps on/off", Run: Status, Subs: []*cli.Spec{
+	return &cli.Spec{Name: "monitor", Root: cli.RootYes, Help: "monitor mode: conntrack accounting + timestamps on/off", Run: Status, Subs: []*cli.Spec{
 		{Name: "status", Help: "show monitor mode and what it depends on (default)", Run: Status},
 		sw("on", true, "enable conntrack accounting and timestamps"),
 		sw("off", false, "disable them again (cheaper forwarding)"),

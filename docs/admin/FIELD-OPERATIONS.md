@@ -272,6 +272,34 @@ AL-HA-15 fire on the next check. Decide which node is right, make the other one 
 and the alarms clear. A tunnel key that only the primary has is pulled by the secondary at the confirm; a tunnel whose private key differs is a
 conflict: nothing is written and AL-HA-11 names it.
 
+## 11b. Move a pair to the pair CA — V20
+
+A pair has one certificate authority, the **pair CA** (Q-SEC-6, R-API-18 to R-API-22), that issues each node's API certificate for the node's own
+key. Prometheus, dmz-mcp and Terraform then trust one CA file for both nodes, and the peer sync checks the peer by the CA and its overlay address,
+so a renewal (dmzd renews 30 days before the end, R-API-20) changes nothing anywhere. The CA is `/etc/dmz/ha/api-ca.key` (0600, a common secret
+of the pair, R-SEC-47) and `/etc/dmz/ha/api-ca.crt` (0644, public). A new pair (`dmzctl ha add`, `bootstrap --join`) gets it at once. A pair
+made before (the field pair: each node with its own self-signed certificate, pinned) gets it with the next `ha peer setup`:
+
+1. **Upgrade** both nodes to a dmzd with the pair CA, the backup first (section 0, HA-SETUP.md *Upgrading a pair*). Nothing changes yet: without
+   the CA each node keeps its self-signed certificate, and the peer sync keeps the pin.
+2. **On the primary:** `sudo dmzctl ha peer setup` (the same command as section 11, the same checks; a pair that was never linked is linked in the
+   same run). It makes the CA on the primary, seals it to the secondary over the session (`dmzd/ha/pair-ca/v1`, from the primary's pair key to
+   the pinned secondary; never on a screen or a command line), and each node has its certificate issued by the CA, naming its overlay addresses;
+   the run prints `pair CA sha256 ... (made on <primary>, carried to <secondary>); the API certificates: ... issued (not signed by the pair CA)`.
+   The daemons serve the new certificates at the next connection (no restart). The `admin` sections change only by the pin, which renders no
+   file, so the run may say "nothing to apply"; the overlay checks still run, now through the CA.
+3. **Check** on both nodes: `sudo dmzctl ha ca status` shows the same CA SHA-256 and `issued by the pair CA`; `sudo dmzctl ha peer status`
+   shows `in_sync=true` (the peer reached through the CA); `dmzctl doctor` as before.
+4. **Prometheus:** `sudo dmzctl ha ca show` on either node into `/etc/prometheus/dmz-pair-ca.pem`, and each job's `ca_file` points at it
+   ([OBSERVABILITY.md](OBSERVABILITY.md), *Scraping a pair*); the old per-node certificate files can go.
+5. **dmz-mcp:** `dmz-mcp setup --host root@<node> --force` writes `pair-ca.pem` and `ca_file` beside the pin; by hand, add
+   `"ca_file": "~/.config/dmz/pair-ca.pem"` to `mcp.json`. **Terraform:** `ca_file` (or `DMZ_CA_FILE`) in the provider block.
+
+There is no switch back: from this version on every pair has the CA (`ha peer setup` makes it when it is missing), and the pin in `admin.peer`
+stays the fallback. A **new CA** (a lost or exposed CA key): remove both CA files on both nodes (`sudo rm /etc/dmz/ha/api-ca.key
+/etc/dmz/ha/api-ca.crt`), run `sudo dmzctl ha peer setup` on the primary, and give Prometheus, dmz-mcp and Terraform the new CA file. A
+secondary that has another CA than the primary is refused by `ha peer setup`, naming the two files to remove there.
+
 ## 12. After the upgrade that fixes report-80: remove the tmpfiles override
 
 Packages before this fix had `d /etc/dmz/ha 0700 root root -` in `/usr/lib/tmpfiles.d/dmzd.conf`; systemd applies that line at every boot, before

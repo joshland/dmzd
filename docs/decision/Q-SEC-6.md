@@ -54,5 +54,6 @@ common: `ha add` and `bootstrap --join` carry it, and either node can issue or r
 
 ## Actions
 
-- [ ] The spec change: R-API-3 (the pair CA, the node certificate), R-CLI-79 (the bundle carries the CA key and certificate), the peer-sync contract (what the pin becomes), the Prometheus contrib config and the admin docs.
-- [ ] Build it, with tests naming the R-ids.
+- [x] The spec change: R-API-3 and R-API-5 (pointing at the pair CA), the new R-API-18 (the CA), R-API-19 (the node certificate), R-API-20 (issue and renewal by the daemon, AL-API-1), R-API-21 (the peer check), R-API-22 (`dmzctl ha ca`, dmz-mcp and Terraform `ca_file`); R-CLI-79 and the ha-add contract (the bundle carries the CA key and certificate), R-CLI-84 (`ha peer setup` makes and seals the CA), R-SEC-47 (the CA key is common), R-OVL-5, R-AI-2 and R-AI-11; the peer-sync contract (the pin becomes the fallback); the Prometheus contrib config, OBSERVABILITY.md (*Scraping a pair*), FIELD-OPERATIONS.md 11b and ALERT-CATALOGUE.md (2026-11-30).
+- [x] Build it, with tests naming the R-ids (2026-11-30, on the branch; not yet run on the local bed, a rig or the field pair).
+- The open sub-question of the recommendation is settled by the decision's reading of the owner's rule: the CA key is common (carried to the secondary), so either node renews its own certificate. The peer sync verifies the CA and the address dialled, so a renewal needs no new pin; the pin stays as the fallback for the upgrade window. A standalone node keeps its self-signed certificate (no pair, no CA).

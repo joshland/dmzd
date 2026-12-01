@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/metrics"
+	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 )
 
 // The rules built so far; every id they raise is a row of docs/admin/ALERT-CATALOGUE.md (a test checks it).
@@ -189,6 +190,25 @@ func ClockUnsynchronised(cur, _ *metrics.Snapshot) []Cond {
 	return out
 }
 
+// APICert: on a node with the pair CA, the API certificate is not the CA's or expires within 14 days (AL-API-1, R-API-20): the daemon renews it 30
+// days before, so this means the renewal has failed; or the pair CA itself expires within a year (subject `pair CA`).
+func APICert(cur, _ *metrics.Snapshot) []Cond {
+	var out []Cond
+	if v, ok := cur.Get("dmz_api_cert_pair_ca"); ok && v == 0 {
+		out = append(out, Cond{ID: "AL-API-1", Subject: "api certificate", Class: Problem, Severity: "warning", Req: "R-API-20",
+			Reason: "this node has the pair CA but its API certificate is not issued by it: Prometheus and the peer refuse it (dmzctl ha ca status; the journal of dmzd says why it was not issued)"})
+	}
+	if v, ok := cur.Get("dmz_api_cert_seconds_left"); ok && v < pairca.WarnBefore.Seconds() {
+		out = append(out, Cond{ID: "AL-API-1", Subject: "api certificate", Class: Problem, Severity: "warning", Req: "R-API-20",
+			Reason: fmt.Sprintf("this node's API certificate expires in %.0f days and was not renewed (dmzd renews it 30 days before): dmzctl ha ca status; the journal of dmzd says why", v/86400)})
+	}
+	if v, ok := cur.Get("dmz_pair_ca_seconds_left"); ok && v < 365*86400 {
+		out = append(out, Cond{ID: "AL-API-1", Subject: "pair CA", Class: Problem, Severity: "warning", Req: "R-API-18",
+			Reason: fmt.Sprintf("the pair CA expires in %.0f days: node certificates are never issued beyond it (docs/admin/FIELD-OPERATIONS.md, the pair CA)", v/86400)})
+	}
+	return out
+}
+
 // OSPFNeighbors: OSPF is configured on interfaces and no neighbor is Full (AL-RTG-3), or a neighbor is stuck short of Full (AL-RTG-4).
 func OSPFNeighbors(cur, _ *metrics.Snapshot) []Cond {
 	var out []Cond
@@ -212,7 +232,7 @@ func OSPFNeighbors(cur, _ *metrics.Snapshot) []Cond {
 
 // Standard is the rule set for a box whose WAN interface is wan.
 func Standard(wan string) []Rule {
-	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, NATLeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue, HAGuard, ClockUnsynchronised, OSPFNeighbors}
+	return []Rule{ServiceDown, WANLink(wan), ConntrackFull, HALeak, NATLeak, HAFault, ApplyExpiring, ApplyStateCorrupt, BGPSessionDown, ExpiryOverdue, HAGuard, ClockUnsynchronised, OSPFNeighbors, APICert}
 }
 
 func label(s metrics.Sample, k string) string {

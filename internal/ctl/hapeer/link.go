@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
@@ -130,13 +131,31 @@ func Link(ctx context.Context, p, s Node, o Opts) (*Result, error) {
 		return nil, err
 	}
 	nonce := hex.EncodeToString(nb)
-	po, err := P.n.Prepare(ctx, PrepareReq{Nonce: nonce, PeerName: S.name, Paths: o.Paths, Keep: S.f.TokenHash})
+	// R-API-18, R-API-19 (Q-SEC-6): the primary's Prepare makes the pair CA when there is none and seals it to the secondary, whose Prepare takes it;
+	// each node's API certificate is then the CA's, for its own key, naming the overlay addresses it is about to get
+	po, err := P.n.Prepare(ctx, PrepareReq{Nonce: nonce, PeerName: S.name, Paths: o.Paths, Keep: S.f.TokenHash, Names: plan.selfAddrs(1)})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", P.name, err)
 	}
-	so, err := S.n.Prepare(ctx, PrepareReq{Nonce: nonce, PeerName: P.name, Paths: o.Paths, Keep: P.f.TokenHash})
+	so, err := S.n.Prepare(ctx, PrepareReq{Nonce: nonce, PeerName: P.name, Paths: o.Paths, Keep: P.f.TokenHash, Names: plan.selfAddrs(2), CA: po.CA})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", S.name, err)
+	}
+	switch {
+	case po.CAFingerprint == "":
+		o.Say("  note: %s has no pair CA: the peer's certificate stays pinned", P.name)
+	case so.CAFingerprint != po.CAFingerprint:
+		return nil, fmt.Errorf("%s did not take the pair CA of %s (sha256 %s): stopped before any apply", S.name, P.name, short(po.CAFingerprint))
+	default:
+		made := "both nodes have it"
+		if po.CACreated {
+			made = "made on " + P.name
+		}
+		if so.CACreated {
+			made += ", carried to " + S.name
+		}
+		o.Say("  pair CA sha256 %s (%s); the API certificates: %s %s, %s %s", short(po.CAFingerprint), made,
+			P.name, issuedWord(po.CertIssued), S.name, issuedWord(so.CertIssued))
 	}
 	for _, x := range []*Offer{po, so} {
 		if x.Created {
@@ -339,6 +358,29 @@ type sectionPlan struct {
 	prefix netip.Prefix
 	port   int64
 	paths  []string
+}
+
+// selfAddrs are the overlay addresses node (1 the primary, 2 the secondary) gets on the plan's paths (model.AdminAddr, as the apply resolves them).
+func (sp *sectionPlan) selfAddrs(node int) []string {
+	var out []string
+	for _, p := range sp.paths {
+		out = append(out, model.AdminAddr(sp.prefix, p, node).String())
+	}
+	return out
+}
+
+func short(fp string) string {
+	if len(fp) > 16 {
+		return fp[:16] + "..."
+	}
+	return fp
+}
+
+func issuedWord(why string) string {
+	if why == "" {
+		return "unchanged"
+	}
+	return "issued (" + why + ")"
 }
 
 func overlayAddr(prefix netip.Prefix, node int) netip.Addr {

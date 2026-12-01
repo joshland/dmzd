@@ -547,7 +547,7 @@ func TestCommand_RCLI17_UsageAndPassthrough(t *testing.T) {
 	if code := cli.Execute(c, cli.Root("dmzctl"), []string{"setup", "--edit"}); code != 2 {
 		t.Errorf("without --: exit %d", code)
 	}
-	if !strings.Contains(errb.String(), "unrecognized arguments: --edit") && !strings.Contains(errb.String(), "error:") {
+	if !strings.Contains(errb.String(), `dmzctl setup: unknown option "--edit"`) { // R-CLI-88
 		t.Errorf("stderr %q", errb.String())
 	}
 	// after `--` it runs dmz-setup in-process

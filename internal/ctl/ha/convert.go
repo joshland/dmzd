@@ -63,7 +63,7 @@ func convertSpec() *cli.Spec {
 		return &cli.Flag{Names: []string{"--" + n}, Dest: n, Kind: cli.String, Metavar: metavar, Help: help}
 	}
 	return &cli.Spec{
-		Name: "convert", Help: "turn this standalone gateway.yml into the files of an A/B pair (writes new files, never the live one)",
+		Name: "convert", Root: cli.RootConfig, Help: "turn this standalone gateway.yml into the files of an A/B pair (writes new files, never the live one)",
 		Desc: "Reads the standalone gateway.yml of this node (-c FILE), which becomes the PRIMARY, and writes gateway.primary.yml (the file plus the ha block, with this node's own addresses changed) " +
 			"and gateway.secondary.yml (the mirror for the backup box) to --out-dir. The live file is never touched. Comments of the source are not kept. " +
 			"The secrets are not made here: `dmzctl bootstrap` creates them on the primary and `dmzctl bootstrap --join` fetches them on the secondary. " +
