@@ -6,12 +6,14 @@ package change
 
 import (
 	"os"
+	"path/filepath"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/addr"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dhcp"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/dns"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/fw"
+	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
 
 func init() { cli.Register(Spec()) }
@@ -27,11 +29,15 @@ func Spec() *cli.Spec {
 			"`dmzctl apply`: it arms the window and says to run `dmzctl change keep` (--yes keeps it at once, for scripts).\n" +
 			"A FILE other than the one in use is validated first and becomes gateway.yml when the change is kept; a rolled-back change leaves\n" +
 			"gateway.yml as it was. --check stops before applying and prints the plan.\n" +
+			"--stage validates the configuration and keeps it as a draft, applying nothing; `dmzctl change` with no FILE then applies the draft as\n" +
+			"one plan (R-CLI-96); --discard drops it.\n" +
 			"`dmzctl change keep` keeps the change that waits, from this or another session. Go back with `dmzctl undo`.\n",
 		Flags: []*cli.Flag{
 			{Names: []string{"--check"}, Dest: "check", Kind: cli.Bool, Help: "validate and show the plan; change nothing"},
 			{Names: []string{"--window"}, Dest: "window", Kind: cli.Int, Metavar: "MIN", Help: "the rollback window in minutes (1 to 60; default 5)"},
 			{Names: []string{"--yes"}, Dest: "yes", Kind: cli.Bool, Help: "keep the change at once; ask nothing"},
+			{Names: []string{"--stage"}, Dest: "stage", Kind: cli.Bool, Help: "validate and keep the configuration as a draft; apply nothing"},
+			{Names: []string{"--discard"}, Dest: "discard", Kind: cli.Bool, Help: "remove the staged draft"},
 		},
 		Args: []*cli.Arg{{Name: "file", N: cli.Optional, Help: "the configuration to install (default: the one in use)"}},
 		Subs: append([]*cli.Spec{
@@ -68,9 +74,37 @@ func find(s *cli.Spec, name string) *cli.Spec {
 	panic("change: no command " + name + " in " + s.Name)
 }
 
+// draftFile is the staged draft (R-CLI-96).
+func draftFile(c *cli.Ctx) string { return c.RP(paths.StateDir + "/change-draft.yml") }
+
 func run(c *cli.Ctx, a *cli.Args) int {
 	inUse := c.ConfigPath(a)
 	path := inUse
+	draft := draftFile(c)
+	if a.Bool("discard") {
+		if err := os.Remove(draft); err != nil {
+			if os.IsNotExist(err) {
+				c.Println("no staged draft")
+				return 0
+			}
+			return c.Failf("cannot remove %s: %s", draft, cli.ErrText(err))
+		}
+		c.Println("the staged draft is discarded")
+		return 0
+	}
+	if a.Bool("stage") && (a.Bool("check") || a.Bool("yes") || a.Has("window")) {
+		return c.Failf("--stage applies nothing: do not combine it with --check, --yes or --window")
+	}
+	if a.Bool("stage") && a.Str("file") == "" {
+		return c.Failf("--stage needs the FILE to stage: dmzctl change FILE --stage")
+	}
+	staged := false
+	if a.Str("file") == "" && !a.Bool("stage") {
+		if _, err := os.Stat(draft); err == nil {
+			path, staged = draft, true
+			c.Println("applying the staged draft (dmzctl change --discard drops it)")
+		}
+	}
 	if f := a.Str("file"); f != "" {
 		path = f
 		if _, err := os.Stat(f); err != nil {
@@ -79,6 +113,20 @@ func run(c *cli.Ctx, a *cli.Args) int {
 	}
 	if rc := cli.ValidateFile(c, path); rc != 0 {
 		return rc
+	}
+	if a.Bool("stage") {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			return c.Failf("cannot read %s: %s", path, cli.ErrText(err))
+		}
+		if err := os.MkdirAll(filepath.Dir(draft), 0o755); err != nil {
+			return c.Fail(err)
+		}
+		if err := os.WriteFile(draft, doc, 0o600); err != nil {
+			return c.Failf("cannot write %s: %s", draft, cli.ErrText(err))
+		}
+		c.Println("staged: nothing is applied; `dmzctl change` applies it, `dmzctl change --discard` drops it")
+		return 0
 	}
 	if a.Bool("check") {
 		return cli.ApplyConfig(c, path, cli.ApplyOpts{Check: true})
@@ -91,5 +139,9 @@ func run(c *cli.Ctx, a *cli.Args) int {
 	if err != nil {
 		return c.Failf("cannot read %s: %s", path, cli.ErrText(err))
 	}
-	return cli.ApplyDocument(c, doc, o)
+	rc := cli.ApplyDocument(c, doc, o)
+	if staged && rc == 0 {
+		_ = os.Remove(draft)
+	}
+	return rc
 }

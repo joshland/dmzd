@@ -81,6 +81,7 @@ Shell completion: `source <(dmzctl completion bash)`; the packages install it. I
 | Command | What it does |
 |---|---|
 | `change [FILE] [--check] [--window MIN] [--yes]`, `change keep` | validate, apply under the rollback window, then ask "Keep this change?" (R-CLI-91); `apply`/`confirm` stay as aliases |
+| `change FILE --stage`, `change`, `change --discard` | keep a validated file as a draft and apply nothing; apply the draft as one plan; drop it (R-CLI-96) |
 | `undo`, `undo list`, `undo to POINT` | roll back the change that waits, or go back to the last good point, then "Keep this change?" (R-CLI-92) |
 | `change zone add NAME --address CIDR (--nic MAC-or-IFNAME \| --vlan ID --on LINK)` | a new LAN zone on a NIC (by interface name, no MAC typed) or a VLAN, DHCP .100-.199 by default (R-CLI-94) |
 | `change forward add PROTO/PORT HOST[:PORT]`, `change forward rm PROTO/PORT` | WAN port forwards by `tcp/443`, `tcp+udp/53`, `tcp/8000-8010` (R-CLI-95); the flag form still works |
