@@ -1,9 +1,9 @@
 ---
 id: Q-RTG-5
 title: "Who owns /etc/bird/dmz-role.conf under HA: the apply (the configured role, today's spec) or the gate (the VRRP state)?"
-status: open
+status: decided
 raised: 2026-11-27
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: [R-RTG-8 rig proof]
 spec: [docs/spec/routing.md (R-RTG-8)]
@@ -56,7 +56,9 @@ A. The role is runtime state, and the gate is the only writer that knows it. The
 
 ## Decision
 
-Not decided.
+Owner (2026-11-30), verbatim: "q-ai-2: option a; q-cfg-9: option a and you have approval to change the golden schema; q-log-4: option c; q-link-1: if systemd support lldp, let's use it; q-sec-7: accept the defaults you outlined.; q-rtg-5: gate owns the content"
+
+For this record: "q-rtg-5: gate owns the content". Option A: the HA gate (the VRRP state) is the only writer of the file's content; the apply writes it only when it is missing (a create-only plan file), always owns its removal, and never rewrites it. A second apply changes nothing, and routing follows the state.
 
 ## Actions
 

@@ -1,9 +1,9 @@
 ---
 id: Q-SEC-7
 title: "ACME over HTTP-01: how the port 80 opening works, which names and services, and how a pair orders"
-status: open
+status: decided
 raised: 2026-11-30
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: [R-ACME-5, R-ACME-8, R-ACME-9, R-ACME-10]
 spec: [docs/spec/acme.md, docs/spec/api.md (R-API-20), docs/spec/webbs.md]
@@ -50,7 +50,9 @@ Q-SEC-5 decided HTTP-01 for NEXT but left four points to the spec. The client, t
 
 ## Decision
 
-Not decided.
+Owner (2026-11-30), verbatim: "q-ai-2: option a; q-cfg-9: option a and you have approval to change the golden schema; q-log-4: option c; q-link-1: if systemd support lldp, let's use it; q-sec-7: accept the defaults you outlined.; q-rtg-5: gate owns the content"
+
+For this record: "q-sec-7: accept the defaults you outlined." The defaults are the recommendations of this record: the port 80 opening is a runtime nft set with a timeout and one rule, never an apply (R-ACME-5); the names are an explicit `acme.names` (with `acme.email`, `acme.staging`, `acme.services`); on a pair each node orders for its own name and key, the VIP name ordered by the active node only (R-ACME-9); clients use a public-chain mode when no pin is set (R-ACME-10).
 
 ## Actions
 

@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-9
 title: "Add firewall.local_ports to reference/gateway.schema.json"
-status: open
+status: decided
 raised: 2026-11-30
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: []
 spec: [spec/firewall.md, spec/config.md]
@@ -28,7 +28,9 @@ A, after the owner has reviewed the key names recorded in Q-FW-16.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-30), verbatim: "q-ai-2: option a; q-cfg-9: option a and you have approval to change the golden schema; q-log-4: option c; q-link-1: if systemd support lldp, let's use it; q-sec-7: accept the defaults you outlined.; q-rtg-5: gate owns the content"
+
+For this record: "q-cfg-9: option a and you have approval to change the golden schema". Option A: `local_ports` is added to the `firewall` object of reference/gateway.schema.json as described above; this is the owner's approval for that one change to the schema (the rule of CLAUDE.md that the schema stays the owner's is met by this sentence).
 
 ## Actions
 

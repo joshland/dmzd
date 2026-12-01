@@ -1,9 +1,9 @@
 ---
 id: Q-AI-2
 title: "dmz-mcp packet capture: where it runs, which scope it needs, what it may see"
-status: open
+status: decided
 raised: 2026-11-30
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: [R-AI-12]
 spec: [docs/spec/ai.md]
@@ -41,7 +41,9 @@ A. Rules:
 
 ## Decision
 
-Not decided.
+Owner (2026-11-30), verbatim: "q-ai-2: option a; q-cfg-9: option a and you have approval to change the golden schema; q-log-4: option c; q-link-1: if systemd support lldp, let's use it; q-sec-7: accept the defaults you outlined.; q-rtg-5: gate owns the content"
+
+For this record: "q-ai-2: option a". Option A is the recommendation of this record: the `capture` scope, the typed filter, one capture at a time, one audit line each, redaction, and `dmz-mcp setup` creating a capture token only behind `--allow-capture`.
 
 ## Actions
 

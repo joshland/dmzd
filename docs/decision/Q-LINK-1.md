@@ -1,9 +1,9 @@
 ---
 id: Q-LINK-1
 title: "LLDP: lldpd or an agent in dmzd, listen only or advertise, and the key"
-status: open
+status: decided
 raised: 2026-11-30
-decided:
+decided: 2026-11-30
 decider: owner
 blocks: [R-LINK-11, R-LINK-12, R-LINK-13, R-LINK-14]
 spec: [docs/spec/network.md, docs/spec/config.md, docs/spec/doctor.md, docs/spec/cli.md]
@@ -65,7 +65,9 @@ nothing. Choose B instead if a further package on the firewall is unwelcome.
 
 ## Decision
 
-Not decided.
+Owner (2026-11-30), verbatim: "q-ai-2: option a; q-cfg-9: option a and you have approval to change the golden schema; q-log-4: option c; q-link-1: if systemd support lldp, let's use it; q-sec-7: accept the defaults you outlined.; q-rtg-5: gate owns the content"
+
+For this record: "q-link-1: if systemd support lldp, let's use it". systemd-networkd supports LLDP (receive with `LLDP=`, sending with `EmitLLDP=`, read with `networkctl lldp`, which has `--json` since the systemd of the Arch package; checked on systemd 262 on 2026-11-30), so option C is chosen: no lldpd package and no agent in dmzd. Listen only by default; advertising stays per link and off on the WAN as recommended in this record. The parser of internal/lldp, written for `lldpctl -f json`, is adapted to `networkctl lldp --json`.
 
 ## Actions
 
