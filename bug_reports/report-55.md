@@ -34,3 +34,7 @@ secondary WAN address (tier 2) if the ruleset is the cause.
 ## Related decisions
 
 Q-FW-10.
+
+## Sighting 2026-12-01
+
+Run 1047 (2.0.48, `22daf590`, phase N on rig-1 and rig-2): N7.snat-to and N7.static-port.flow failed on cli2 (hostc); the other 130 jobs passed. Same signature as before (cliw sees `None`, the flow times out). Still unexplained; the plan of diagnostics above stands.

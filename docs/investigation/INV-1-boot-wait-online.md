@@ -11,6 +11,7 @@
 |---|---|---|---|
 | 2026-11-29 | primary of the field pair (VIP-HA), the first boot after `ha convert` | 2.0.32 | wait-online ran 120 s and failed (doctor AL-BOOT-1, AL-BOOT-4); `dmz-ddns-update` and `dmz-he-update` failed at boot (INV-2). The secondary of the same conversion was online 0.8 s after networkd. The owner counts it as noise of the conversion. |
 | 2026-11-30 | both rig 1b nodes (hosta-2, hostb-2), after the owner's security updates and reboot (kernel 7.3.6-arch1-2) | **not running** (plain Arch: NICs `ens18`..`ens21`, systemd-resolved) | `systemd-networkd-wait-online.service` failed, the only failed unit; state `degraded`. Only `ens18` has an IPv4 address; `ens19`..`ens21` are up with link-local only. Rig run 1020 (rig-1b-probe). The owner does not know whether it is related. |
+| 2026-12-01 | rig-sa nodes sa-a and sa-b (shared-ha), every rig-sa run of the 2026-11-30 campaign that ran doctor (M, F, G, P, Q, K, Z) | 2.0.48 | doctor AL-BOOT-4: `systemd-networkd-wait-online` failed at boot (also `dmz-he-update` in P) on sa-a and sa-b; no other check failed on those nodes. The stages with `he: off` and no doctor block were green. |
 
 The rig 1b sighting is the distro alone: without dmzd, wait-online waits for every link a `.network` file matches, and links that never get a
 routable address make it time out. That is guess (2) below without dmzd in the picture; it neither shows nor rules out the same on the field node.
