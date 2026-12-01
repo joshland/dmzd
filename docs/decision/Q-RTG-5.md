@@ -32,6 +32,13 @@ Each apply then writes the file back to the configured role, and the reload's ga
 
   Both follow from the two writers.
 
+- **Field, 2026-11-30 (dmzd 2.0.42, the field HA pair's node dmzd-0, owner's paste):** `apply --check` planned `DMZ_STANDBY = true` to `false` in
+  `/etc/bird/dmz-role.conf` with a `reload bird` handler; the apply installed it and the confirm went through; `dmzctl converged` then said `not converged:
+  file /etc/bird/dmz-role.conf differs from the rendered one` and `handler pending: reload bird`. The node's VRRP state was BACKUP while its configured
+  role is primary, so the gate had written `true`, the apply wrote `false`, and the reload's gate wrote `true` again. Consequences: **(1)** `converged` (R-API-9)
+  and so every script that waits on it stays red on any node whose state differs from its role, and the next apply plans the same two lines; **(2)** between the
+  apply's write and the gate's rewrite a standby announces itself as the active node (no prepend) to its BGP peers, for the length of one bird reload.
+
 ## Options
 
 - **A. The gate owns the content; the apply only seeds it.** The apply writes the file only when it is missing (a create-only plan file, a new plan option), always owns its removal, and never rewrites it.
