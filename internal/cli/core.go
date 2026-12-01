@@ -152,6 +152,9 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 	if err != nil {
 		failed = 1
 	}
+	if o.Check && m.WanLLDPAdvertise() { // R-LINK-14: the plan carries the warning too
+		fmt.Fprintln(c.Stdout, "warning: "+lldpWanWarning(m.Wan.Name))
+	}
 	if o.Check { // Q-CFG-4: the sysctl findings and one line per dangerous key
 		for _, l := range sysctl.Lines(m.SysctlWarnings, m.SysctlAlerts) {
 			fmt.Fprintln(c.Stdout, l)
@@ -342,6 +345,11 @@ func ZoneMatrix(m *model.Model) []string {
 	return out
 }
 
+// lldpWanWarning is the persistent warning for `wan.lldp.advertise: true` (R-LINK-14, AL-LINK-1).
+func lldpWanWarning(wan string) string {
+	return "wan.lldp.advertise: this box sends LLDP on the WAN " + wan + " and names itself to the upstream device (AL-LINK-1 warning alert); set it to false to stop"
+}
+
 // Warnings is R-VAL-13: the notes about a valid config, in order. They never change the exit status.
 func Warnings(m *model.Model) []string {
 	var out []string
@@ -385,6 +393,9 @@ func Warnings(m *model.Model) []string {
 		if l.Dns.RegisterLeases && !kea {
 			out = append(out, fmt.Sprintf("zone '%s': register_leases is on but Kea does not answer there (dhcp disabled or not in to_local): no names to register", l.Zone))
 		}
+	}
+	if m.WanLLDPAdvertise() { // R-LINK-14, Q-LINK-2 amendment: persistent, never silent (AL-LINK-1)
+		out = append(out, lldpWanWarning(m.Wan.Name))
 	}
 	if has(m.Firewall.WanToLocal, "ssh") {
 		out = append(out, "firewall.wan_to_local has ssh: reachable from the internet; new connections are rate limited per source, but nothing here hardens sshd (key-only login is yours to set)")

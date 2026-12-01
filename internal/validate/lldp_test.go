@@ -27,7 +27,7 @@ func TestLLDP_RLINK14_Validate(t *testing.T) {
 		{"top, receive only", v2 + "lldp: {enabled: true}\n" + wan("") + lan(""), ""},
 		{"wan receive", v2 + wan(", lldp: {enabled: true}") + lan(""), ""},
 		{"wan advertise false", v2 + wan(", lldp: {enabled: true, advertise: false}") + lan(""), ""},
-		{"wan advertise refused", v2 + wan(", lldp: {advertise: true}") + lan(""), "wan.lldp.advertise: is refused on the WAN"},
+		{"wan advertise accepted", v2 + wan(", lldp: {advertise: true}") + lan(""), ""}, // Q-LINK-2 amendment: allowed, warned about (AL-LINK-1)
 		{"lan advertise", v2 + wan("") + lan(", lldp: {enabled: true, advertise: true}"), ""},
 		{"zone advertise", v2 + wan("") + multi(", lldp: {advertise: true, enabled: true}"), ""},
 		{"zone bad value", v2 + wan("") + multi(", lldp: {enabled: yes please}"), "lan[1].lldp.enabled: must be true or false"},

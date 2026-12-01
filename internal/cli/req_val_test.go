@@ -289,3 +289,17 @@ func TestWarnings_RVAL454_DisabledAdminKeysWarn(t *testing.T) {
 		})
 	}
 }
+
+// TestWarnings_RLINK14_WanAdvertise: the validate/plan warnings carry the persistent LLDP-on-the-WAN warning (AL-LINK-1) while wan.lldp.advertise is true.
+func TestWarnings_RLINK14_WanAdvertise(t *testing.T) {
+	yes := true
+	m := &model.Model{Wan: &model.Wan{Link: model.Link{Name: "wan0", LLDP: &model.LLDP{Advertise: &yes}}}}
+	got := Warnings(m)
+	if len(got) != 1 || !strings.Contains(got[0], "AL-LINK-1") || !strings.Contains(got[0], "wan0") {
+		t.Errorf("%v", got)
+	}
+	m.Wan.LLDP = nil
+	if got := Warnings(m); len(got) != 0 {
+		t.Errorf("%v", got)
+	}
+}

@@ -35,8 +35,10 @@ func TestNetwork_RLINK14_Render(t *testing.T) {
 	}{
 		{"default off", func(s string) string { return s }, want{}},
 		{"top enabled", top("{enabled: true}"), want{true, false, true, false, true, false}},
-		{"top enabled and advertise: never the WAN", top("{enabled: true, advertise: true}"), want{true, false, true, true, true, true}},
+		{"top enabled and advertise: the default never reaches the WAN", top("{enabled: true, advertise: true}"), want{true, false, true, true, true, true}},
 		{"top disabled", top("{enabled: false, advertise: false}"), want{}},
+		{"wan advertises on its own key", link("wan:\n", "{advertise: true}"), want{wanSend: true}},
+		{"wan advertise false beats nothing", link("wan:\n", "{enabled: true, advertise: false}"), want{wanRecv: true}},
 		{"per link only", chain(link("wan:\n", "{enabled: true}"), link("lan:\n", "{enabled: true, advertise: true}")), want{wanRecv: true, lanRecv: true, lanSend: true}},
 		{"link overrides top", chain(top("{enabled: true, advertise: true}"), link("lan:\n", "{enabled: false, advertise: false}")),
 			want{true, false, false, false, true, true}},
@@ -97,5 +99,15 @@ func TestNetwork_RLINK14_NoLLDPOnVlanOrSharedWan(t *testing.T) {
 	}
 	if !underlay {
 		t.Error("no shared-WAN underlay file with LLDP=no")
+	}
+}
+
+// TestNetwork_RLINK14_WanAdvertiseRendersEmit: `wan.lldp.advertise: true` is accepted and renders EmitLLDP=nearest-bridge on the WAN .network (Q-LINK-2 amendment).
+func TestNetwork_RLINK14_WanAdvertiseRendersEmit(t *testing.T) {
+	p := rqPlanEdit(t, "gateway-ha-vpn", func(s string) string {
+		return strings.Replace(s, "wan:\n", "wan:\n  lldp: {advertise: true}\n", 1)
+	})
+	if txt := rqFile(t, p, "/etc/systemd/network/10-dmz-wan.network"); !strings.Contains(txt, "\nEmitLLDP=nearest-bridge\n") || strings.Contains(txt, "\nLLDP=yes\n") {
+		t.Errorf("WAN advertise must render EmitLLDP only\n%s", txt)
 	}
 }

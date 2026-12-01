@@ -317,7 +317,7 @@ func networkWan(m *model.Model, add func(string, string, string), carried func(*
 
 // networkLLDP are the [Network] lines of LLDP for a physical NIC (R-LINK-14, Q-LINK-2): `LLDP=yes` where reception is enabled, `EmitLLDP=nearest-bridge`
 // only where advertising is. Nothing is written by default, and nothing for a link that sits on a VLAN or other declared device (`via`): LLDP is a
-// physical-port protocol. The WAN never advertises (the model drops it; the validator refuses the key there).
+// physical-port protocol. The WAN advertises only on its own `advertise: true` (warned about: AL-LINK-1).
 func networkLLDP(m *model.Model, l model.Link, wan bool) []string {
 	if networkSet(l.Via) {
 		return nil

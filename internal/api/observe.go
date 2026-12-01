@@ -101,7 +101,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn.Samples = append(sn.Samples, s.bootSamples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
+			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.nicRule(), s.lldpWanRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
 			if v := m.DhcpVips(); len(v) > 0 { // R-DHCP-15: an HA node with DHCP counts what is sent to its LAN VIPs
 				rules = append(rules, alerts.DHCPToVIP(alerts.DHCPVIPAddresses(v)))
 			}
@@ -256,6 +256,17 @@ func (s *Service) nicRule() alerts.Rule {
 			return nil
 		}
 		return alerts.NICOutsideConds(outside)
+	}
+}
+
+// lldpWanRule is AL-LINK-1 (R-LINK-14): the WAN sends LLDP. It reads the configuration, so it holds while the setting does and clears when it is removed.
+func (s *Service) lldpWanRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		return alerts.LLDPWanConds(m.Wan.Name, m.WanLLDPAdvertise())
 	}
 }
 

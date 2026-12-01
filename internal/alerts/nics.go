@@ -27,3 +27,14 @@ func NICOutsideConds(outside map[string][]string) []Cond {
 	}
 	return out
 }
+
+// LLDPWanConds returns AL-LINK-1 (R-LINK-14, Q-LINK-2 amendment) while the WAN sends LLDP (`wan.lldp.advertise: true`): the box names itself (hostname, chassis
+// id, management address) to the upstream device. Transmission on the WAN is allowed, but never silent: it is a persistent warning that holds for as long as the
+// setting does (owner, 2026-12-01) and clears when it is turned off.
+func LLDPWanConds(wan string, advertise bool) []Cond {
+	if !advertise {
+		return nil
+	}
+	return []Cond{{ID: "AL-LINK-1", Subject: wan, Class: Problem, Severity: "warning", Req: "R-LINK-14",
+		Reason: "this box sends LLDP on the WAN " + wan + ": it names itself (hostname, chassis id, management address) to the upstream device; set wan.lldp.advertise to false (or remove it) and apply to stop"}}
+}

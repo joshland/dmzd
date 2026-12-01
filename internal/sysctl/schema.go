@@ -200,11 +200,11 @@ func TimeSchemaFragment() map[string]any {
 }
 
 // LLDPSchemaFragment is the JSON Schema of an `lldp: {enabled, advertise}` mapping (R-LINK-14, Q-LINK-2), schema version 2 only: the top-level default and
-// the per-link override on wan, each lan zone and ha.interface. On the WAN `advertise` may only be false.
+// the per-link override on wan, each lan zone and ha.interface. On the WAN `advertise: true` is allowed and warned about (AL-LINK-1).
 func LLDPSchemaFragment(wan bool) map[string]any {
 	adv := map[string]any{"type": "boolean", "description": "Send LLDP on this link (EmitLLDP=nearest-bridge). Default false."}
 	if wan {
-		adv = map[string]any{"const": false, "description": "Refused on the WAN: the gateway does not announce itself to its upstream."}
+		adv["description"] = "Send LLDP on the WAN (EmitLLDP=nearest-bridge): the box names itself to its upstream device. Allowed, with a persistent warning (AL-LINK-1). Default false."
 	}
 	return map[string]any{"type": "object", "additionalProperties": false,
 		"description": "networkd LLDP on a physical link (R-LINK-14); schema_version 2 only; absent means off. A link's own mapping overrides the top-level one.",

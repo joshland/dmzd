@@ -690,8 +690,8 @@
           "description": "networkd LLDP on a physical link (R-LINK-14); schema_version 2 only; absent means off. A link's own mapping overrides the top-level one.",
           "properties": {
             "advertise": {
-              "const": false,
-              "description": "Refused on the WAN: the gateway does not announce itself to its upstream."
+              "description": "Send LLDP on the WAN (EmitLLDP=nearest-bridge): the box names itself to its upstream device. Allowed, with a persistent warning (AL-LINK-1). Default false.",
+              "type": "boolean"
             },
             "enabled": {
               "description": "Receive LLDP on this link (LLDP=yes), so `dmzctl status lldp` shows the neighbour. Default false.",

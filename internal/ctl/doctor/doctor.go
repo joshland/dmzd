@@ -151,6 +151,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkWANLease(env, m)...)
 	out = append(out, checkDuplicates(env, m)...)
 	out = append(out, checkDDNS(env.Root, m)...)
+	out = append(out, checkLLDPWan(m)...) // R-LINK-14, AL-LINK-1
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	out = append(out, DiagnoseMTU(ctx, env.MTU, m)...)
@@ -907,4 +908,13 @@ func exitCode(fs []Finding) int {
 		}
 	}
 	return code
+}
+
+// checkLLDPWan is AL-LINK-1 as a doctor line (R-LINK-14, Q-LINK-2 amendment): a warning for as long as the WAN sends LLDP.
+func checkLLDPWan(m *model.Model) []Finding {
+	var out []Finding
+	for _, c := range alerts.LLDPWanConds(m.Wan.Name, m.WanLLDPAdvertise()) {
+		out = append(out, Finding{Check: "lldp.wan", Level: Warn, Alert: c.ID, Text: c.Reason})
+	}
+	return out
 }

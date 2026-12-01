@@ -43,7 +43,7 @@ type LLDP struct {
 }
 
 // LLDPFor says whether networkd receives (LLDP=yes) and sends (EmitLLDP) LLDP on a link (R-LINK-14): the link's own setting, else the top-level
-// one, else off. The WAN never sends.
+// one, else off. The WAN sends only on its own `advertise: true`.
 func (m *Model) LLDPFor(l Link, wan bool) (receive, send bool) {
 	pick := func(f func(*LLDP) *bool) bool {
 		if l.LLDP != nil {
@@ -59,8 +59,18 @@ func (m *Model) LLDPFor(l Link, wan bool) (receive, send bool) {
 		return false
 	}
 	receive = pick(func(x *LLDP) *bool { return x.Enabled })
-	send = pick(func(x *LLDP) *bool { return x.Advertise }) && !wan
+	send = pick(func(x *LLDP) *bool { return x.Advertise })
+	if wan { // the top-level default never reaches the WAN: it sends only when the WAN's own `lldp.advertise` is true (Q-LINK-2 amendment)
+		send = l.LLDP != nil && l.LLDP.Advertise != nil && *l.LLDP.Advertise
+	}
 	return receive, send
+}
+
+// WanLLDPAdvertise is true while the WAN link sends LLDP (`wan.lldp.advertise: true`, R-LINK-14): the box then names itself to the upstream device, which
+// is a persistent warning (AL-LINK-1; plan, validate and doctor lines). A shared-WAN underlay never sends.
+func (m *Model) WanLLDPAdvertise() bool {
+	_, send := m.LLDPFor(m.Wan.Link, true)
+	return send
 }
 
 // Member is one member of a bond or bridge.
