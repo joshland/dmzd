@@ -167,3 +167,14 @@ The rig's placement on sa-cli stays a test placement.
 7. **What it costs:** while the witness is unreachable a standby is held and an active node that dies is not replaced until the witness is back or an admin forces it (Q-LEASE-6, owner's answer 1).
 
 Status: c2 machine part, b1 over the sync channel and f1 in memory are built and unit-tested; the bed scenario is `tests/vm/flow.py V23` (results in the report). Link fitness (l1) and the login block (m1) follow.
+
+**Bed result (`python3 tests/vm/flow.py V23`, local KVM, shared-WAN pair with a witness on the LAN client, this checkout's guard and witness): 35 checks, all passed on the last run**, after the runs found and
+fixed these in the guard (each has a named unit test): a holder fenced because its peer is a BACKUP (the peer's VRRP state means "peer not holding the WAN" only for a standby's view); a standby the lease holds
+in FAULT was no longer "ready" for takeback; a node in maintenance or in phase yield or fenced kept (re)acquiring its own lease and refused the peer for 80 s; the lease was released while the shared device was
+still up (the pivot waits up to 5 s for its rate limit); the death knell was cleared by the stopping guard's last answer. What V23 covers: the pair comes up with one active node and the lease held; the witness stops
+politely (a faulted notice, today's failover, the holder keeps the WAN) and its hello brings both nodes back; SIGKILL of the witness (unreachable, the standby held with its reason, the holder keeps the WAN, the
+client works); the HA link, the LAN heartbeat and the link-local heartbeat cut with both nodes reaching the witness (exactly one holder, in 25 samples); a planned handover (`ha failover`) and a takeback
+(`ha takeback`, from the secondary) with the witness; SIGTERM of the active guard (fence, release after the device is gone, the peer told, the standby takes over, 16 s here, most of it the pivot and VRRP timers);
+the witness down and the active node dead (the standby stays dark) and `dmzctl ha takeover --force`. **Not run on the bed:** the witness restarted with a stopped holder (row 9 as a timing case), clock
+steps, state loss and adoption with real nodes, a witness on IPv6, a VIP pair, a real power cut. Several earlier runs of V23 also hit unrelated load: the host was shared with another session's guests (load
+average 15) and one run lost a guest agent.

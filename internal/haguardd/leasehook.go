@@ -104,19 +104,23 @@ func (h *LeaseHook) Probe(o ha.Obs, phase string) *ha.LeaseView {
 			lv.Fence = "the guard is stopping"
 		}
 		h.leaving = phase == ha.PhaseFenced || phase == ha.PhaseYield || h.stopping || lv.Fence != "" || o.Maint
-		h.doRelease = h.leaving && h.node.Epoch() != 0 && !h.released
+		// the lease goes back only after the shared device is gone: the peer takes it at once and must not find the old holder still on the WAN (bed V23: the pivot can wait 5 s for its own rate limit)
+		h.doRelease = h.leaving && h.node.Epoch() != 0 && !h.released && !o.WANPresent
 		if !h.leaving {
 			h.released = false
 		}
 	} else {
 		// A standby in maintenance is demoted on purpose: it gives back a lease it still holds (a handover) and does not ask for one; otherwise both non-MASTER nodes would ask and
 		// the one that still holds the epoch would keep winning (bed V23).
-		h.doRelease = o.Maint && h.node.Epoch() != 0 && !h.released
-		if !o.Maint {
+		// The same for a node that has just yielded (takeback) or been fenced: keepalived has already left MASTER, but the node is still giving the WAN away and must not take the lease back
+		// from under the peer that is taking over (bed V23: the yielding secondary re-acquired its own lease and the primary was refused).
+		giving := o.Maint || phase == ha.PhaseYield || phase == ha.PhaseFenced
+		h.doRelease = giving && h.node.Epoch() != 0 && !h.released && !o.WANPresent
+		if !giving {
 			h.released = false
 		}
 		h.leaving = false
-		h.takeover = !o.Maint && (in.PeerSilent > h.node.L+h.node.G) && view.State == lease.ViewOperational
+		h.takeover = !giving && (in.PeerSilent > h.node.L+h.node.G) && view.State == lease.ViewOperational
 		if ok, why := h.node.MayBecomeActive(now, in); !ok {
 			lv.Hold = why
 			// A cold start with the witness down or young: both nodes are up, nobody is MASTER, so there is no failover to block, only a pair with no WAN. After the boot grace the

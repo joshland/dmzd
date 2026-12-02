@@ -173,7 +173,7 @@ func Run(o Options) int {
 				case syscall.SIGTERM, syscall.SIGINT:
 					g.Stop() // a stop is not a failed takeback (R-SW-21)
 					if hook != nil {
-						hook.GracefulStop(8 * time.Second) // the holder is fenced, then gives the lease back (contract 9.5)
+						hook.GracefulStop(12 * time.Second) // the holder is fenced, then gives the lease back (contract 9.5)
 					}
 					halt()
 					return

@@ -278,3 +278,53 @@ func TestLeaseHook_RSW29_AMaintenanceNodeReleasesAndDoesNotAsk(t *testing.T) {
 		return lv.Hold == "" && secondary.Epoch() != 0
 	})
 }
+
+// Bed V23 found it: after a takeback the old holder is in phase yield with keepalived already FAULT; its peer is not MASTER yet. The yielding node releases and does not ask again.
+func TestLeaseHook_RSW29_AYieldingNodeReleasesAndDoesNotAskAgain(t *testing.T) {
+	primary, secondary, stopWitness, cancel, _ := hookPair(t)
+	defer cancel()
+	defer stopWitness()
+	waitLease(t, "the secondary holds the lease", func() bool {
+		secondary.Probe(ha.Obs{VRRP: "MASTER", HAPing: true, Peer: &ha.PeerState{VRRP: "BACKUP"}}, ha.PhaseReady)
+		return secondary.Epoch() != 0
+	})
+	// takeback: the secondary yields; keepalived is FAULT already, the primary (standby) is not MASTER yet
+	waitLease(t, "the secondary's release while yielding", func() bool {
+		secondary.Probe(ha.Obs{VRRP: "FAULT", HAPing: true, Peer: &ha.PeerState{VRRP: "BACKUP"}}, ha.PhaseYield)
+		return secondary.Epoch() == 0
+	})
+	for i := 0; i < 8; i++ { // it keeps probing for a while: it must not take the lease again
+		secondary.Probe(ha.Obs{VRRP: "FAULT", HAPing: true, Peer: &ha.PeerState{VRRP: "BACKUP"}}, ha.PhaseYield)
+		time.Sleep(150 * time.Millisecond)
+	}
+	if secondary.Epoch() != 0 || secondary.takeover {
+		t.Errorf("a yielding node must not ask for the lease again: epoch %d takeover %v", secondary.Epoch(), secondary.takeover)
+	}
+	waitLease(t, "the primary takes the lease", func() bool {
+		lv := primary.Probe(ha.Obs{VRRP: "BACKUP", HAPing: true, Peer: &ha.PeerState{VRRP: "FAULT", Phase: ha.PhaseYield}}, ha.PhaseTakeback)
+		return lv.Hold == "" && primary.Epoch() != 0
+	})
+}
+
+// Bed V23 found it: the lease goes back to the witness only after the shared WAN device is gone, or the peer takes it while the old holder is still on the WAN.
+func TestLeaseHook_RSW29_TheLeaseGoesBackOnlyAfterTheSharedDeviceIsGone(t *testing.T) {
+	primary, _, stopWitness, cancel, _ := hookPair(t)
+	defer cancel()
+	defer stopWitness()
+	waitLease(t, "the primary's lease", func() bool {
+		primary.Probe(ha.Obs{VRRP: "MASTER", HAPing: true, WANPresent: true}, ha.PhaseReady)
+		return primary.Epoch() != 0
+	})
+	// fenced, keepalived already FAULT, but wan0 is still there (the pivot waits for its rate limit)
+	for i := 0; i < 8; i++ {
+		primary.Probe(ha.Obs{VRRP: "FAULT", HAPing: true, WANPresent: true}, ha.PhaseFenced)
+		time.Sleep(150 * time.Millisecond)
+	}
+	if primary.Epoch() == 0 {
+		t.Fatal("the lease was released while the shared device was still up")
+	}
+	waitLease(t, "the release once the device is gone", func() bool {
+		primary.Probe(ha.Obs{VRRP: "FAULT", HAPing: true, WANPresent: false}, ha.PhaseFenced)
+		return primary.Epoch() == 0
+	})
+}
