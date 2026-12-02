@@ -557,6 +557,17 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 			}
 		}
 	}
+	absent := map[string]bool{} // units the box did not have before the apply: its package came with the apply
+	for _, u := range s.Units {
+		if !u.Exists {
+			absent[u.Name] = true
+		}
+	}
+	for h, unit := range rollbackHandlerUnits { // report-88: no restart of a service whose configuration the rollback removed with its first apply (bed: "restart kea")
+		if absent[unit] {
+			delete(notify, h)
+		}
+	}
 	noRuleset := false
 	if _, err := m.FS.Lstat("/etc/nftables.conf"); err != nil {
 		delete(notify, "reload nftables") // the first apply created it; there is nothing to load back
@@ -718,14 +729,22 @@ func (m *Manager) restoreFile(f fileSnap) (bool, error) {
 	return true, nil
 }
 
-// restoreUnit puts a unit back as it was: enabled or disabled, running or stopped. A unit that did not exist is left alone.
+// rollbackHandlerUnits are the handlers that act on a package's service: the unit they name.
+var rollbackHandlerUnits = map[string]string{
+	"restart kea": "kea-dhcp4.service", "restart knot-resolver": "knot-resolver.service", "restart dnsdist": "dnsdist.service", "reload dnsdist": "dnsdist.service",
+	"reload bird": "bird.service", "restart chrony": "chronyd.service", "restart keepalived": "keepalived.service", "reload keepalived": "keepalived.service",
+	"restart conntrackd": "conntrackd.service",
+}
+
+// restoreUnit puts a unit back as it was: enabled or disabled, running or stopped. A unit that did not exist (its package came with the apply) is
+// put back as a unit that is not enabled and not running; one that still does not exist is left alone.
 func (e *Engine) restoreUnit(ctx context.Context, u unitSnap) error {
-	if !u.Exists {
-		return nil
-	}
 	en, ex := e.unitEnabled(ctx, u.Name)
 	if !ex {
 		return nil
+	}
+	if !u.Exists { // the apply installed its package: before it the unit was neither enabled nor running, and its configuration is gone now (report-88)
+		u.Enabled, u.Active = false, false
 	}
 	if en != u.Enabled {
 		verb := "disable"

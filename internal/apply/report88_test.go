@@ -5,6 +5,7 @@ package apply
 import (
 	"context"
 	"testing"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
@@ -41,5 +42,36 @@ func TestBootRecovery_RAPPLY53_MissingFileIsNotFatal(t *testing.T) {
 				t.Error("the pending record stays")
 			}
 		})
+	}
+}
+
+// TestRollback_RAPPLY53_ServiceOfAPackageTheApplyBrought (report-88, found on the bed): the apply installs kea and enables it; the rollback removes kea's
+// configuration, so it does not restart kea (that fails and ended the boot rollback "with errors"), and puts the unit back as one that is neither enabled
+// nor running, which is what a box without the package had.
+func TestRollback_RAPPLY53_ServiceOfAPackageTheApplyBrought(t *testing.T) {
+	m, _, run, clk := newMgr(t)
+	// the package is absent only at the snapshot, the second look at the unit (the plan's check run is the first, and it would refuse a unit with no package
+	// to install); after it the unit is there, enabled and running, as the apply leaves it
+	looks := 0
+	run.OnFunc(`^systemctl is-enabled kea-dhcp4`, func() Result {
+		looks++
+		if looks == 2 {
+			return Result{Stderr: "Failed to get unit file state for kea-dhcp4.service: No such file or directory", Code: 1}
+		}
+		return Result{Stdout: "enabled\n"}
+	})
+	run.OnFunc(`^systemctl is-active kea-dhcp4`, func() Result { return Result{Stdout: "active\n"} })
+	p := mgrPlan("a")
+	p.AddFile("/etc/kea/kea-dhcp4.conf", "{}", plan.Component("dhcp"), plan.Notify("restart kea"))
+	if _, _, err := m.Apply(context.Background(), Input{Plan: p}, "d", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	run.Log = nil
+	clk.Advance(6 * time.Minute)
+	if len(run.Ran("systemctl restart kea-dhcp4.service")) != 0 {
+		t.Errorf("kea restarted without its configuration: %v", run.Log)
+	}
+	if len(run.Ran("systemctl disable kea-dhcp4.service")) == 0 || len(run.Ran("systemctl stop kea-dhcp4.service")) == 0 {
+		t.Errorf("kea not put back as not enabled and not running: %v", run.Log)
 	}
 }
