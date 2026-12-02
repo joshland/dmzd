@@ -43,3 +43,11 @@ Updates come with the system's own updates (`apt upgrade`, `dnf upgrade`). For t
 
 **Without the repository.** The release's static tarball has the same `dmzctl` and `dmz-mcp`: copy them to `/usr/local/bin` and install
 `openssh-client` (Debian, Ubuntu) or `openssh-clients` (Fedora, CentOS, RHEL).
+
+## The lease witness on a small Debian box (a Raspberry Pi, a VM)
+
+The same repository carries `dmzd-witness` (amd64, arm64, armhf), the lease witness of a shared-WAN pair (docs/admin/WITNESS.md). With the repository added as above:
+
+    sudo apt-get install -y dmzd-witness
+
+It installs the binary and its unit and enables nothing; the setup (the pair's witness key, `/etc/dmz/witness.env`, `systemctl enable --now dmzd-witness`) is in [admin/WITNESS.md](../admin/WITNESS.md), *Set it up*. It conflicts with `dmzd`.

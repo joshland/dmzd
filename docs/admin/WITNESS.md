@@ -15,7 +15,7 @@ One witness serves one pair (Q-LEASE-5). It is optional (Q-LEASE-7): a pair with
 ## Witness platforms
 
 `dmzd-witness` is **one static binary** (no cgo, standard library only) for a server, a VM, or a small embedded device. It does not assume a Raspberry Pi, a full distribution, systemd, the dmzd packages, the `/etc/dmz` layout
-or a real-time clock. Built and checked for `linux/amd64`, `arm64`, `arm` (v6 and v7), `mips`, `mipsle` and `riscv64` (about 4 MB stripped); what is published is slice p1.
+or a real-time clock. Built and checked for `linux/amd64`, `arm64`, `arm` (v6 and v7), `mips`, `mipsle` and `riscv64` (about 4 MB stripped); the packages are below.
 
 - **Paths** are all settings with a default: `--state` (`/var/lib/dmzd-witness/state.json`), `--peers` (`.../peers.json`), `--key-file` (`/etc/dmz/ha/witness.key`), `--status-file` (`/run/dmzd-witness/status.json`),
   `--intent-file` (`/run/dmzd-witness/intent.json`), `--pidfile`; each also by environment variable (`DMZD_WITNESS_STATE`, `_PEERS`, `_KEY`, `_STATUS`, `_INTENT`, `_PIDFILE`, `_LISTEN`, `_PAIR`). An empty path switches the
@@ -39,7 +39,12 @@ behind either node. Each node must reach it **without the other node** and witho
 
 ## Set it up
 
-1. Get the binary onto the witness host: the `dmzd` package (it installs `dmzd-witness` and `dmzd-witness.service`, enabled by nobody), or copy the static binary. A separate small package is slice p1.
+1. Get the binary onto the witness host. The small box that runs only the witness takes the **`dmzd-witness` package** (a `.deb` for amd64, arm64 and armhf from the testing build of the Debian registry, `docs/install/INSTALL-OTHER.md`;
+   `packaging/arch/witness/PKGBUILD` for Arch and Arch ARM: x86_64, aarch64, armv7h), which is the binary, its unit and these docs, enables nothing and conflicts with `dmzd`. A box that has `dmzd` already has the same binary and
+   unit. Anything else (an armv6 Pi, busybox, OpenWrt) takes the **tarball** `dmzd-witness-<version>-linux-<amd64|arm64|armv7|armv6>.tar.gz`: copy `dmzd-witness` to `/usr/bin`, the unit to `/usr/lib/systemd/system` (or run it
+   under your own init, Witness platforms above). Both come from `packaging/ci/build-witness-pkgs.sh`. A package never starts or enables the witness.
+   An SD card: the unit keeps the live files on tmpfs and the state file changes a few times a year; for a card you do not trust, add `--state ''` to `DMZD_WITNESS_ARGS` (the example `/usr/share/doc/dmzd-witness/witness.env.example`
+   shows it), at the price of adoption after a power cycle.
 2. **The witness key.** The pair has its own witness key, independent of the sync key (contract 9.7). `dmzctl bootstrap` makes it on the primary when `ha.witness_lease` is set (`/etc/dmz/ha/witness.key`, mode 0600) and
    carries it to the second node like the other common secrets. Copy the **same file** to the witness host, mode 0600, over a channel you trust (the witness host never needs the sync key). To make one by hand:
    `dmzd-witness keygen --key-file /etc/dmz/ha/witness.key` (it never overwrites).

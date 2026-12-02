@@ -28,6 +28,9 @@ dmzd is packaged for Arch, Debian, Ubuntu, Fedora and CentOS Stream 9. Each buil
   scriptlets only run `systemctl daemon-reload` where systemd runs. `INSTALL.md`, `OBSERVABILITY.md` and the examples of `contrib/observability` (`/usr/share/dmzd/observability`) ship too.
 - `dmzd-webbs` (R-WEB-27): the optional web bootstrap, `/usr/bin/dmzd-webbs` and the licence; suggests `sudo` (Arch: optdepends). Built after `make webbs-wasm`; a failure fails the build.
   `tests/test_packaging_parity.py` keeps the PKGBUILD, the spec and the Debian files in step (report-23).
+- `dmzd-witness` (WITNESS-PLAN p1, R-SW-29): the lease witness alone, for a small box that is neither node (a Raspberry Pi, a VM). One static binary and `dmzd-witness.service` (the same file as the dmzd package's), nothing
+  enabled, no dependency but systemd; it conflicts with `dmzd`, which ships the same binary. `packaging/ci/build-witness-pkgs.sh` cross-compiles it and writes `.deb` for amd64, arm64 and armhf and tarballs for amd64, arm64,
+  armv7 and armv6; `packaging/arch/witness/PKGBUILD` is the Arch package (x86_64, aarch64, armv7h). `packaging/witness/witness.env.example` is the env file of the unit.
 - `dmzd-features`: a meta package that depends on `dmzd` and on every feature tier, for a box that may run any mode.
 
 The `dmzd-tools` list (openssh) is written by hand in `arch/PKGBUILD` and `debian/control.in`, and in `rpm/dmzd.spec`; it is not in `deps.tsv`, which

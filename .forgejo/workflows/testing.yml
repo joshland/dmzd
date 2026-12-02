@@ -93,6 +93,11 @@ jobs:
           git config --global --add safe.directory "$PWD"
           ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
           NEED_RPM=1 packaging/ci/build-tools-pkgs.sh "$ver" "${{ github.run_number }}" dist/tools
+      - name: cross-compile the lease witness (amd64, arm64, armhf .deb; amd64, arm64, armv7, armv6 tarballs; WITNESS-PLAN p1)
+        run: |
+          set -eu
+          ver=$(sed -n 's/^var Version = "\([^"]*\)".*/\1/p' internal/version/version.go)
+          packaging/ci/build-witness-pkgs.sh "$ver" "${{ github.run_number }}" dist/tools
       - name: upload to the Debian and RPM registries (dmzd-testing)
         run: |
           set -eu
