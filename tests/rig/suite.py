@@ -26,6 +26,8 @@ Phases (tests/rig/SUITE selects them: `phases: A B C`):
     T  Single-node lane (rig-single-suite.yml, profile single): hostc as the DUT, cli2 (the LAN client) reaches its API from the LAN, clic (the coordinator and the
        WAN-side simulator) probes the WAN side: daemon-path apply, S-2, S-5, S-8, S-10, S-11 and Terraform from the LAN (ids T.<n>)
     U  VLAN on the single lane (same workflow and profile): hostc's LAN is VLAN 20 on ens19 (`links:`), cli2 tagged on it, clic as the "internet" (ids U.<n>)
+    WT The lease witness dmzd-witness on the shared-ha rig only (rig-sa-suite.yml; witness on sa-cli; WT1 real, WT2..WT7 TODO skips until the owner's answers; ids WT<n>.*;
+       two letters because A..Z are all taken)
     I  Features of 2.0.x that so far had unit, netns or local-bed evidence only: the NAT-leak guard, the pair CA, DHCP sent to the VIP, `ha sync push` with the shared token and
        dmz_sync_status, `firewall.local_ports`, LLDP (rig-suite.yml vip-ha pair; rig-sa-suite.yml shared-ha pair, with the overlay-link blocks skipped; ids I<n>.*)
 """
@@ -63,6 +65,7 @@ PHASE_NODES = {
     "I": ["hosta", "hostb", "cli1", "cliw"],
 }
 # Phase N on the sa rig (rig-sa-suite.yml) has no hostc and cli2: the barriers must not wait for them.
+SA_ONLY_PHASE_NODES = {"WT": ["hosta", "hostb", "cli1", "cliw"]}   # phase WT, the lease witness (suite_wt.py): the shared-ha rig only, never part of rig-suite.yml
 SA_PHASE_NODES = {"N": ["hosta", "hostb", "cli1", "cliw"], "H": ["hosta", "hostb", "cli1", "cliw"]}   # phase I has the same four nodes on both rigs
 # Phases that run on the cross-rig profile (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml); not part of rig-suite.yml, so PHASE_NODES keeps
 # agreeing with genwf.PHASES.
@@ -78,7 +81,7 @@ MESH_PHASE_NODES = {"M": ["hosta", "hostb", "cli1", "hostc", "cli2", "sa-a", "sa
 # Phases T and U: the single-node lane (rig-single-suite.yml, profile single; owner 2026-11-13): hostc is the DUT, cli2 the LAN-side client, clic the coordinator
 # and WAN-side simulator. Never part of rig-suite.yml (cliw coordinates there): the guard in cmd_story refuses them on any other profile.
 SINGLE_PHASE_NODES = {"T": ["hostc", "cli2", "clic"], "U": ["hostc", "cli2", "clic"], "Y": ["hostc", "cli2", "clic"]}
-ALL_PHASE_NODES = {**PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES, **SINGLE_PHASE_NODES}
+ALL_PHASE_NODES = {**PHASE_NODES, **SA_ONLY_PHASE_NODES, **XRIG_PHASE_NODES, **MESH_PHASE_NODES, **SINGLE_PHASE_NODES}
 
 
 def phase_nodes(phase):
@@ -335,6 +338,8 @@ def load_phase(phase):
         import suite_j as m
     elif phase == "I":
         import suite_i as m
+    elif phase == "WT":
+        import suite_wt as m
     elif phase == "X":
         import suite_x as m
     elif phase == "M":
@@ -378,6 +383,9 @@ def cmd_story(a):
     if a.phase not in selected_phases():
         print(f"phase {a.phase} not selected in tests/rig/SUITE: nothing to do")
         return 0
+    if a.phase in SA_ONLY_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "sa":
+        print(f"phase {a.phase} runs on the shared-ha rig only (DMZ_RIG_PROFILE=sa, workflow rig-sa-suite.yml)")
+        return 2
     if a.phase in XRIG_PHASE_NODES and os.environ.get("DMZ_RIG_PROFILE") != "xrig":
         print(f"phase {a.phase} runs on the cross-rig profile only (DMZ_RIG_PROFILE=xrig, workflow rig-xrig-suite.yml)")
         return 2
@@ -425,6 +433,9 @@ def cmd_cleanup(a):
     if a.phase == "I":
         import suite_i
         return suite_i.cleanup(a.node, t)
+    if a.phase == "WT":
+        import suite_wt
+        return suite_wt.cleanup(a.node, t)
     if a.phase in ("F", "G"):
         import suite_f
         return suite_f.cleanup(a.node, t)

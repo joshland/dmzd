@@ -17,6 +17,7 @@
 #   L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, ha pair, a wrong key, one path cut, all cut (dmzd only)
 #   N  New features of dmzd 1.24: zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools, the time service TM1..TM4 (dmzd only; docs/ci/RIG-CAMPAIGN-2026-11.md)
 #   K  DHCP/DNS storm: thousands of leases in seconds, then the lease names, dnsdist and the standby (dmzd only; docs/ci/TESTING.md "DHCP/DNS storm")
+#   WT the lease witness dmzd-witness on the shared-ha rig only (suite_wt.py; docs/dev/WITNESS-PLAN.md)
 #   I  2.0.x features with unit/netns/bed evidence only, on the pair: NAT-leak guard, pair CA, DHCP sent to the VIP, ha sync push, firewall.local_ports, LLDP (dmzd only; docs/ci/TESTING.md "Phase I")
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)

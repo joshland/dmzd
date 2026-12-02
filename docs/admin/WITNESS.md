@@ -24,7 +24,8 @@ dependency (`dmzd-witness`, in the `dmzd` package for now); any Linux with syste
 3. Tell the unit which pair it serves: `/etc/dmz/witness.env` with one line, `DMZD_WITNESS_PAIR=<the pair's vrid>`. Optional: `DMZD_WITNESS_ARGS="--listen [::]:7947 --name witness1"`.
    No secret goes in this file.
 4. `systemctl enable --now dmzd-witness`. Its port is UDP 7947; allow it from the two nodes only.
-5. See what it holds: `dmzd-witness status` (the pair, the last holder and the epoch, from `/var/lib/dmzd-witness/state.json`); the journal says every change of holder (`lease granted to <node>, epoch <n>`).
+5. Check that a node reaches it with the pair's key: on a node, `dmzd-witness probe --addr <witness>:7947 --pair <vrid> --node $(hostname)` prints the holder and the epoch (a probe changes nothing; a wrong key gets no answer).
+6. See what it holds: `dmzd-witness status` (the pair, the last holder and the epoch, from `/var/lib/dmzd-witness/state.json`); the journal says every change of holder (`lease granted to <node>, epoch <n>`).
 
 A witness started with a corrupt state file refuses to start, because the epoch must never go back. A witness with no state starts at epoch 0.
 

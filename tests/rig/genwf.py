@@ -31,7 +31,7 @@ sys.path.insert(0, HERE)
 import rigprofile  # noqa: E402
 
 PROFILE = ""            # "" = the main rig (rig-suite.yml); "sa" = the shared-ha rig (rig-sa-suite.yml: phases W, S, L, N); "single" = the single-node lane (rig-single-suite.yml: phase T)
-SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L", "K"), PHASES)) + [("H", ["hosta", "hostb", "cli1", "cliw"], 200), ("N", ["hosta", "hostb", "cli1", "cliw"], 150), ("I", ["hosta", "hostb", "cli1", "cliw"], 150)] + list(filter(lambda ph: ph[0] in ("R", "Z"), PHASES))    # W, S, L, K, H, N, I (no hostc, cli2 on the sa rig)
+SA_PHASES = list(filter(lambda ph: ph[0] in ("W", "S", "L", "K"), PHASES)) + [("H", ["hosta", "hostb", "cli1", "cliw"], 200), ("N", ["hosta", "hostb", "cli1", "cliw"], 150), ("I", ["hosta", "hostb", "cli1", "cliw"], 150), ("WT", ["hosta", "hostb", "cli1", "cliw"], 90)] + list(filter(lambda ph: ph[0] in ("R", "Z"), PHASES))    # W, S, L, K, H, N, I, WT (WT: the lease witness, sa only; no hostc, cli2 on the sa rig)
 SINGLE_PHASES = [("T", ["hostc", "cli2", "clic"], 90), ("U", ["hostc", "cli2", "clic"], 60), ("Y", ["hostc", "cli2", "clic"], 150)]      # the single-node lane (rig-single-suite.yml, profile single): hostc the DUT, cli2 the LAN client, clic the coordinator and WAN side
 XRIG_PHASES = [("X", ["hosta", "hostb", "cli1", "hostc", "cli2", "cliw"], 300)]      # the cross-rig phase (rig-xrig-suite.yml, profile xrig)
 XRIG_OUT = os.path.join(HERE, "..", "..", ".forgejo", "workflows", "rig-xrig-suite.yml")
@@ -67,6 +67,7 @@ HEAD = """# The rig suite (docs/ci/TEST-PLAN.md): multi-node stories that run as
 #   L  Link-local HA (Q-HA-9) on phase W's fixture: ll paths, ha pair, a wrong key, one path cut, all cut (dmzd only)
 #   N  New features of dmzd 1.24: zone sync, DNS names daemon, advertise_peer, v2 NAT and routes, remote CLI, dmzd-tools, the time service TM1..TM4 (dmzd only; docs/ci/RIG-CAMPAIGN-2026-11.md)
 #   K  DHCP/DNS storm: thousands of leases in seconds, then the lease names, dnsdist and the standby (dmzd only; docs/ci/TESTING.md "DHCP/DNS storm")
+#   WT the lease witness dmzd-witness on the shared-ha rig only (suite_wt.py; docs/dev/WITNESS-PLAN.md)
 #   I  2.0.x features with unit/netns/bed evidence only, on the pair: NAT-leak guard, pair CA, DHCP sent to the VIP, ha sync push, firewall.local_ports, LLDP (dmzd only; docs/ci/TESTING.md "Phase I")
 #   D  A8: hostb loses its network on purpose and the dead-man timer must restore it
 #   E  C3: hostb, configured, reboots; the ruleset, services and addresses must come back (`c3: broken` tests the timer)

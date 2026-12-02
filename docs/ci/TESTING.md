@@ -137,6 +137,21 @@ No rig is needed for the wiring, the config and the judges: `python3 -m unittest
 
 No rig is needed for the wiring, the configs and the judges: `python3 -m unittest tests.test_rig_suite.PhaseN`.
 
+## Phase WT: the lease witness on the shared-ha rig (R-SW-29, Q-LEASE-6, Q-LEASE-7)
+
+`tests/rig/suite_wt.py`, written 2026-12-01, **first run pending**, shared-ha rig only (`rig-sa-suite.yml`; the guard in `suite.py` refuses it on any other profile). The id has two letters
+because every single letter A to Z is a phase already. The pair is phase I's (`rigcfg.i_pair`, manual takeback); **the witness runs on sa-cli** in its LAN namespace on its reserved address,
+UDP 7947, with the pair's sync key (R-SW-29: a place both nodes reach without the WAN; sa-isp is the WAN side). Plan and the reasons: [dev/WITNESS-PLAN.md](../dev/WITNESS-PLAN.md). Ids `WT<n>.<name>`.
+Only WT1 is built; WT2 to WT7 are TODO skips that name the plan's section 6 and wait for the owner's answers (Q-LEASE-8, the double-active hole, AL-WIT-2 severity, the sync key as the witness key,
+the state-file failure rule) and for slice c2 (the guard uses the lease).
+Dispatch (the owner or the session): `python3 -u tests/rig/ci_run.py dispatch rig-sa-suite.yml --suite "phases: WT; he: off"`. Estimated 25 minutes (setup and pairing, one minute for the blocks); not measured.
+Rehearsal without a rig: `python3 -m unittest tests.test_rig_suite.PhaseWT`.
+
+| Id | Requirement | What the nodes must show | Shapes |
+|---|---|---|---|
+| WT1 | R-SW-29 | `WT1.start` (sa-cli starts `dmzd-witness serve` as a transient unit in the LAN namespace), `WT1.running.*` (unit active, journal `serving pair 17`, `dmzd-witness status` reads the state file, a UDP socket on the LAN address), `WT1.reach.*` (each node's signed probe over the LAN is answered `info`; a probe with another key gets no answer; probes leave epoch 0), `WT1.unit` (the packaged unit passes `systemd-analyze verify`) | sa |
+| WT2 to WT7 | R-SW-23, R-SW-28, R-SW-29, R-SW-31, Q-LEASE-6 | TODO skips: lease held by exactly one node; the epoch advances on failover; LAN split keeps exactly one WAN; witness down keeps the holder and raises AL-WIT-1/2; a stale epoch is fenced; doctor, status and metrics lines | sa |
+
 ## Phase I: the 2.0.x features that only had unit, netns or local-bed evidence (R-NAT-8..10, R-API-18..23, R-DHCP-15, R-CLI-87, R-AI-10, R-FW-41, R-LINK-11..15)
 
 `tests/rig/suite_i.py`, written 2026-12-01, **first run pending**. The pair is phase K's shape (vip-ha on rig-1, shared-ha with manual takeback on rig-sa; hosta, hostb, cli1, cliw)
