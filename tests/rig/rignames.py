@@ -24,12 +24,19 @@ NODES = {
     "hostb-2": ("rig1b-hostb", "dut", "rig-1b"),
     "cli1-2": ("rig1b-cli", "client", "rig-1b"),
     "cliw-2": ("rig1b-isp", "wan", "rig-1b"),
+    "fed-1a": ("rig-fedora-1a", "dut", "fedora"),
+    "fed-1b": ("rig-fedora-1b", "dut", "fedora"),
+    "fed-cli": ("rig-fedora-cli", "client", "fedora"),
+    "fed-isp": ("rig-fedora-isp", "wan", "fedora"),
 }
+# NOTE: the Fedora runner labels are rig-fed-1a ... (docs/ci/RIG-NETWORK.md) while the host name in Loki is rig-fedora-1a: runner_label() here gives the Loki name; a Fedora suite must use the real runner label in runs-on.
+FEDORA_HOSTNAMES = {"rig-fed-" + k: "fed-" + k for k in ("1a", "1b", "cli", "isp")}   # the machines' own hostnames are the runner labels rig-fed-*
 NEW = {v[0]: k for k, v in NODES.items()}     # new name -> logical name
 
 
 def runner_label(name):
     """The runner label (= host name) of a logical or already-new node name; an unknown name comes back unchanged."""
+    name = FEDORA_HOSTNAMES.get(name, name)
     if name in NODES:
         return NODES[name][0]
     name = name.removeprefix("dmz-test").removeprefix("dmz-") if name not in NEW else name
@@ -38,6 +45,7 @@ def runner_label(name):
 
 def logical(name):
     """The logical node name of a new or logical name (old dmz-test.../dmz-... host names too); unknown names come back unchanged."""
+    name = FEDORA_HOSTNAMES.get(name, name)
     if name in NEW:
         return NEW[name]
     if name in NODES:

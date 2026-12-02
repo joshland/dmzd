@@ -32,6 +32,10 @@ NAMES = {
     "rig1b-hostb": ("hostb-2", "dut", "rig-1b", "rig-dut"),
     "rig1b-cli": ("cli1-2", "client", "rig-1b", "rig-client"),
     "rig1b-isp": ("cliw-2", "wan", "rig-1b", "rig-client"),
+    "rig-fedora-1a": ("fed-1a", "dut", "fedora", "rig-dut"),
+    "rig-fedora-1b": ("fed-1b", "dut", "fedora", "rig-dut"),
+    "rig-fedora-cli": ("fed-cli", "client", "fedora", "rig-client"),
+    "rig-fedora-isp": ("fed-isp", "wan", "fedora", "rig-client"),
 }
 
 
