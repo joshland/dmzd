@@ -177,7 +177,7 @@ IPv6AcceptRA=yes
 EOF
 	for a in $addrs; do echo "Address=$a"; done
 	for a in $dns; do echo "DNS=$a"; done
-	if [ -n "$gw" ]; then printf '\n[Route]\nGateway=%s\n' "$gw"; fi
+	if [ -n "$gw" ]; then printf '\n[Route]\nGateway=%s\nGatewayOnLink=yes\n' "$gw"; fi
 }
 
 # Real unit files, not systemd-run: a transient timer does not survive a reboot, and the reboot is exactly when this change gets tested.
