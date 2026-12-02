@@ -46,7 +46,7 @@ than `L + G`, and R-SW-26 holds. The case this rule gets wrong is a LAN split in
 documentation shall state this weaker guarantee and name a witness (R-SW-29) as the way to remove it. With a witness configured, R-SW-29 decides instead; its active side falls back to this rule
 when neither the standby nor the witness grants. Not built: no LAN-life detector (Q-LEASE-1's actions are open).
 
-**R-SW-29** (planned; Q-LEASE-2, Q-LEASE-5, Q-LEASE-6, Q-CORE-6) Witness (optional, **one** per pair, Q-LEASE-5): a third party that both nodes reach without the WAN (on the LAN, or routed
+**R-SW-29** (built, gap; TestWitness_RSW29_GrantTable, TestWitness_RSW29_ChangedOnlyWhenTheHolderMoves, TestWitness_RSW29_RestartKeepsEpochAndIsConservative, TestState_RSW29_SaveLoadMode0600, TestNode_RSW29_WitnessDownNeverTakesTheWANDown, TestNode_RSW29_FailoverNeedsAReachableWitnessAndAGrant; Q-LEASE-2, Q-LEASE-5, Q-LEASE-6, Q-CORE-6) Witness (optional, **one** per pair, Q-LEASE-5): a third party that both nodes reach without the WAN (on the LAN, or routed
 behind it) and that grants the lease to one node at a time, with a monotonically increasing epoch. With a witness configured (Q-LEASE-6): (a) **a witness failure never takes the WAN down**:
 the active node keeps its lease while the standby *or* the witness grants it, and when neither does the active side of R-SW-28 applies; (b) **automatic failover needs the witness**: the
 standby becomes active by itself only with a witness grant, while the peer is silent on both paths and its own promise has ended (R-SW-26); while the witness is unreachable, automatic failover
@@ -54,7 +54,7 @@ is impossible and dmzd shall say so (status, and the alerts AL-WIT-1 and AL-WIT-
 force a takeover (R-SW-33); (e) a configuration with a witness and no working alert channel shall be warned about in the plan and raise a standing alert (AL-HA-13, not built), not refused (
 D-4; the admin has the last word). What runs it (Q-LEASE-2): one Go package in the dmzd module (`internal/witness`), built as a small standalone `dmzd-witness` for several platforms (Linux
 amd64 and arm64 first), and also runnable inside any dmzd, with the same protocol. It replaces the ping-only `ha.witness` of 11.4 when configured as a lease witness; the ping witness stays
-for the startup table. Not built: the package is empty, the binary a stub; the alerts AL-WIT-1, AL-WIT-2 and AL-HA-13 do not exist in `internal/alerts`. The link-local mode does not involve
+for the startup table. **Built (slice a, docs/dev/WITNESS-PLAN.md):** `lease.Witness` (one holder, a monotonic epoch, the promise to `t_grant + L + G`, a restart that keeps the epoch and promises conservatively, the state file) and `lease.Node` (the node's verdict on the WAN with the witness silent or refusing, the failover verdict, the status line), unit-tested on injected clocks. **Gap:** nothing sends a request or applies a grant in the daemon; the guard does not fence; `internal/witness` and `cmd/dmzd-witness` are not built yet (a stub); the alerts AL-WIT-1, AL-WIT-2 and AL-HA-13 do not exist in `internal/alerts`; the interim stand-in for the standby's grant is Q-LEASE-8 (open). The link-local mode does not involve
 the witness (Q-HA-9).
 
 **R-SW-30** (planned) Takeback (11.5) and the planned handover shall use the lease: the releasing node stops renewing, and the receiving node becomes active only after the old lease has ended

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 // Package lease holds the single-IP WAN lease arithmetic.
-// It implements the timing rule of docs/spec/shared-wan-lease.md (R-SW-25); the signed
-// datagrams, the fence and the witness are not built.
+// It implements the timing rule of docs/spec/shared-wan-lease.md (R-SW-25), the witness's
+// grant table (Witness, R-SW-29) and the node's verdicts on the WAN and on failover (Node,
+// the fence and LAN-life rules of 11.14, R-SW-29). The signed datagrams are internal/witness; the standby's own
+// grant (11.14, the spec's renewal and grant datagrams between the nodes) is not built.
 package lease
 
 import "time"
@@ -63,6 +65,9 @@ func (g *Grantor) Grant(tGrant time.Duration) {
 
 // PromiseRunning reports whether a promise given is still running at now.
 func (g *Grantor) PromiseRunning(now time.Duration) bool { return g.granted && now < g.until }
+
+// Clear ends the promise at once (a holder that released its lease has stopped using the WAN, R-SW-29).
+func (g *Grantor) Clear() { g.granted = false; g.until = 0 }
 
 // PromiseEnds is the monotonic time at which the promise ends; ok is false when none was given.
 func (g *Grantor) PromiseEnds() (t time.Duration, ok bool) { return g.until, g.granted }
