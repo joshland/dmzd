@@ -396,3 +396,18 @@ left dmzd running; chrony needs a moment to synchronise; a masked `NetworkManage
 the in-process path of 9.8 does not show it). Results: proof 28 pass and 1 fail (report-87), stage 1 and the reboot all pass (27 checks after the boot), stage 2 time, dhcp and routing pass, dns blocked by Q-FED-3.
 
 First run on the node (2026-12-02, master 9542788e): probe run 1095 pass (ens18 10.77.9.172/24 via 10.77.9.1, DNS 172.16.77.21). Proof run 1096: build and install pass, A: dmzd rolled the unconfirmed apply back (`rolling back` logged), the management path never broke, but the rollback left the unused-NIC file, the LAN address and the table ([report-90](../../bug_reports/report-90.md), report-87); the harness stopped there (since changed to record and go on to the dead-man proof B).
+
+### 10.1 Results on rig-fed-1a (2026-12-02, master 938662d1 for the last runs)
+
+| Run | Phase | Result |
+|---|---|---|
+| 1095 | probe | 4 pass: ens18 10.77.9.172/24 via 10.77.9.1, networkd active, NM off |
+| 1096, 1100 | proof (first versions) | the harness raced the rollback (it finishes about a minute after dmzd's `rolling back` line, and a new apply is refused until then); fixed |
+| 1103, 1110 | proof | **dmzd's rollback and the external dead-man are both proven on the node**: 29 to 28 pass; fails are findings: A.table (report-87), A.addr/files (report-90) |
+| 1104, 1111 | stage1 | 29 and 30 pass (apply through the daemon, confirm, ruleset `nft -c`, ssh rule, units enabled, chrony synchronised, `status`, `test`, `converged`, no failed unit); the one fail was `doctor` AL-NET-1: the hypervisor gives ens18 MTU 9100, the document now declares the NIC at 1500, which applies at the next boot (the MTU row) |
+| 1105, 1112 | reboot + post | node back as left, ruleset, units, time, `host check`, `test`, `converged` pass; after run 1112 the MTU is 1500; fails: `bird.service` failed at boot after stage 2 had come and gone (report-91) |
+| 1107 | stage2 | time, dhcp (`kea-dhcp4 -t`, `/var/run/kea`, `dmzctl dhcp status`, udp 67), routing (`bird -p`, `birdc`) pass (38 pass); dns: `dnsdist --check-config` passes on the rendered file, the apply is refused (no `knot-resolver.service`, Q-FED-3) |
+
+Not covered: SELinux (the nodes have it off; AVC collection is item 11), a DHCP client on isonet3 (no client node is taken over: rig-fed-cli), the BGP session (no core router on isonet3), HA (stage 3 needs rig-fed-1b taken over), Knot Resolver.
+
+Q-FED-3 proposal (for the owner): (1) **now**: a Fedora node runs `dns` through dnsdist only. A new requirement `dns.backend: forward` renders dnsdist with the `dns.upstream.servers` as its pools and no Knot Resolver (no recursion and no DNSSEC validation on the box; both are what `mode: forward` already hands to the upstream); the apply then never needs `knot-resolver.service`; (2) **later**: CZ.NIC's repository for Knot Resolver 6 once someone has checked it serves Fedora 45 (`pkg.labs.nic.cz` answers, a Fedora path was not found on 2026-12-02); then `dns.backend: recursive` (today's) is available on Fedora too. Option (1) unblocks the dns stage and the rig suites' DNS blocks on Fedora without packaging work; it is a decision record (new requirement) first.

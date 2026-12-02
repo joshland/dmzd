@@ -88,3 +88,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-88](report-88.md) | `dmzd serve` exits 1 at start when boot recovery cannot reload a handler for a file the rollback already removed | open |
 | [report-89](report-89.md) | A feature whose packages are not installed cannot be applied through the daemon (the plan, a check run, fails on the absent unit) | open |
 | [report-90](report-90.md) | A rolled-back first apply leaves `05-dmz-unused-<nic>.network` and the LAN address behind | open |
+| [report-91](report-91.md) | Dropping `routing:` leaves bird.service enabled and failing at the next boot | open |
