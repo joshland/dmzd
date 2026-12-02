@@ -385,7 +385,14 @@ func watch(args []string, out, errw io.Writer) int {
 	if *probeAddr != "" {
 		c := witness.NewClient(*probeAddr, keys[0], *node, *pair)
 		c.Timeout = time.Second
-		rep, err := c.Request(lease.OpProbe, 0)
+		// a loaded machine (CI with -race) can miss one second: try three times before giving up (run 1134, TestWatch_RSW29)
+		var rep witness.Reply
+		var err error
+		for try := 0; try < 3; try++ {
+			if rep, err = c.Request(lease.OpProbe, 0); err == nil {
+				break
+			}
+		}
 		if err != nil {
 			fmt.Fprintf(errw, "dmzd-witness: probe: %v\n", err)
 			return 1
