@@ -9,6 +9,8 @@
 # "internet". clic is the controller and fake ISP of the single-node lane (hostc and cli2; docs/ci/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
 # Rig 1b, the second HA pair (docs/ci/RIG-NETWORK.md; 2026-11-17): hosta-2 (dmz-testhosta-2, 10.77.5.180), hostb-2 (10.77.5.181), and the reserved cli1-2 and cliw-2 have slots here, label topology=rig-1b
 # ({rig="dmz", topology="rig-1b"} finds the pair) and ship to the main rig's Loki address.
+# rig-fedora (Fedora 45; 2026-12-01): rig-fedora-1a, -1b, -cli, -isp (the machines' own short names fed-1a, fed-1b, fed-cli, fed-isp are accepted; node label fed-1a ...), topology=fedora,
+# 1a and 1b role dut. They sit on 10.77.9.x like the sa-* nodes, so --loki-url is required. Fedora has no grafana-alloy package: use --install-upstream (needs curl and python3, both in the Fedora image).
 # Imported from the dmz-formula (tools/alloy-add.sh, 2026-11-08); changed here for the sa-* nodes and rig 1b. Every node ships its whole systemd journal (kernel lines included, so the firewall's `dmz-drop:` log arrives
 # too) and the rig's own log files, labelled so that {rig="dmz", host="hosta"} finds one node and {rig="dmz", role="dut"}
 # all three firewalls. The labels (job, host, unit, level) follow the other hosts already in Loki.
@@ -92,7 +94,7 @@
 # Exit codes: 0 done / nothing to do / proposal printed, 1 could not change it safely (or --status found a problem), 2 usage error.
 set -euo pipefail
 
-RIG_NODES="rig1-hosta rig1-hostb rig2-host rig1-cli rig2-cli rig1-isp rig2-isp rig-sa-a rig-sa-b rig-sa-cli rig-sa-isp rig1b-hosta rig1b-hostb rig1b-cli rig1b-isp"   # the host names of 2026-11-17; the last four are rig 1b (docs/ci/RIG-NETWORK.md)
+RIG_NODES="rig1-hosta rig1-hostb rig2-host rig1-cli rig2-cli rig1-isp rig2-isp rig-sa-a rig-sa-b rig-sa-cli rig-sa-isp rig1b-hosta rig1b-hostb rig1b-cli rig1b-isp rig-fedora-1a rig-fedora-1b rig-fedora-cli rig-fedora-isp"   # the host names of 2026-11-17; the last four are rig 1b (docs/ci/RIG-NETWORK.md)
 DEFAULT_LOKI="http://10.77.1.250:3100/loki/api/v1/push"
 
 rig_name() {   # any name of a rig host (the new rigN-<role> name, the short label, or the old dmz-test.../dmz-... name) to the new host name = the runner label = Loki's host label
@@ -112,6 +114,10 @@ rig_name() {   # any name of a rig host (the new rigN-<role> name, the short lab
     hostb-2|dmz-testhostb-2) echo rig1b-hostb ;;
     cli1-2|dmz-cli1-2) echo rig1b-cli ;;
     cliw-2|dmz-cliw-2) echo rig1b-isp ;;
+    fed-1a) echo rig-fedora-1a ;;
+    fed-1b) echo rig-fedora-1b ;;
+    fed-cli) echo rig-fedora-cli ;;
+    fed-isp) echo rig-fedora-isp ;;
     *) echo "$1" ;;
   esac
 }
@@ -132,6 +138,10 @@ rig_node() {   # the logical name the suites use for a new host name (Loki's `no
     rig1b-hostb) echo hostb-2 ;;
     rig1b-cli) echo cli1-2 ;;
     rig1b-isp) echo cliw-2 ;;
+    rig-fedora-1a) echo fed-1a ;;
+    rig-fedora-1b) echo fed-1b ;;
+    rig-fedora-cli) echo fed-cli ;;
+    rig-fedora-isp) echo fed-isp ;;
     *) echo "$1" ;;
   esac
 }
@@ -198,16 +208,16 @@ if [ "$any_host" = 0 ] && [ "$known" = 0 ]; then
   die "'$host' is not a rig node (${RIG_NODES}); this script is for them. Use --host NAME for the node you mean, or --any-host" 2
 fi
 if [ -z "$role" ]; then
-  case "$host" in *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b) role=dut ;; *-isp) role=wan ;; *-cli) role=client ;; *) role=other ;; esac
+  case "$host" in *-hosta|*-hostb|rig2-host|rig-sa-a|rig-sa-b|rig-fedora-1a|rig-fedora-1b) role=dut ;; *-isp) role=wan ;; *-cli) role=client ;; *) role=other ;; esac
 fi
 [[ "$role" =~ ^(dut|client|wan|other)$ ]] || die "--role must be dut, client or wan" 2
 if [ -z "$topology" ]; then
-  case "$host" in rig-sa-*) topology=shared-ha ;; rig1b-*) topology=rig-1b ;; *) if [ "$known" = 1 ]; then topology=main; else topology=other; fi ;; esac
+  case "$host" in rig-sa-*) topology=shared-ha ;; rig-fedora-*) topology=fedora ;; rig1b-*) topology=rig-1b ;; *) if [ "$known" = 1 ]; then topology=main; else topology=other; fi ;; esac
 fi
 [[ "$topology" =~ ^[a-z0-9_-]+$ ]] || die "--topology may only contain lower-case letters, digits, dashes and underscores" 2
 case "$host" in
-  rig-sa-*) if [ "$loki_given" = 0 ] && [ "$remove" = 0 ]; then
-          die "'$host' is on the shared-ha rig's own segment: give the Loki push URL that is reachable from there with --loki-url (or DMZ_LOKI_URL); the main rig's default ($DEFAULT_LOKI) is not assumed to be" 2
+  rig-sa-*|rig-fedora-*) if [ "$loki_given" = 0 ] && [ "$remove" = 0 ]; then
+          die "'$host' is on a rig segment of its own (shared-ha 10.77.9.x, rig-fedora): give the Loki push URL that is reachable from there with --loki-url (or DMZ_LOKI_URL); the main rig's default ($DEFAULT_LOKI) is not assumed to be" 2
         fi ;;
 esac
 [[ "$loki_url" =~ ^https?://[A-Za-z0-9_.:@/%?=\&+-]+$ ]] || die "--loki-url must be an http(s) URL without spaces or quotes" 2
