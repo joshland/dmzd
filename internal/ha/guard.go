@@ -63,14 +63,17 @@ type System interface {
 // Config is what the guard reads from the configuration (ha, ha.takeback, wan, lan, dhcp); R-SW-22 lists what a reload may change.
 type Config struct {
 	Settings
-	HAPeer   string // ha.peer: the peer's address on the HA link
-	HAAddr   string // this node's address on the HA link (the listener binds it)
-	PeerLAN  string // ha.peer_lan
-	Witness  string // ha.witness address, "" when none
-	LANName  string
-	WANName  string
-	SyncPort int
-	HasDHCP  bool // the config has a DHCP LAN: the sync gate waits for Kea
+	HAPeer  string // ha.peer: the peer's address on the HA link
+	HAAddr  string // this node's address on the HA link (the listener binds it)
+	PeerLAN string // ha.peer_lan
+	Witness string // ha.witness address, "" when none
+	LANName string
+	// Underlay is the shared-WAN pair's underlay NIC (the standby's WAN-side link); LinkFitness turns on the link fitness of R-HA-41 (a shared-WAN pair).
+	Underlay    string
+	LinkFitness bool
+	WANName     string
+	SyncPort    int
+	HasDHCP     bool // the config has a DHCP LAN: the sync gate waits for Kea
 	// KeaNative is true while Kea's HA channel is not on the overlay (the pair is not paired, R-SW-43, Q-HA-28): an overlay outage cannot cut it, so the
 	// Kea takeover gate has nothing to hold and stays released. The zero value (the overlay carries it) gates.
 	KeaNative bool
@@ -136,6 +139,8 @@ type Guard struct {
 	gateFailWant bool
 	gateRetryAt  float64
 	gateFailMsg  string
+	linkDB       [3]linkDebounce // WAN, LAN, HA
+	lastLinks    *LinkState
 	peerByeAt    float64 // when the peer announced its stop (byeDoc); hasBye is false again once the peer answers
 	hasBye       bool
 	listenerGen  int // bumped by every rebind request: a listener call that started before it must not mark the new address bound
@@ -320,12 +325,18 @@ func (g *Guard) peerState() *PeerState {
 			Gateway string `json:"gateway"`
 			Expires int64  `json:"expires"`
 		} `json:"lease"`
-		Time int64 `json:"time"`
+		Time  int64      `json:"time"`
+		Links *LinkState `json:"links"`
 	}
 	if json.Unmarshal(body, &j) != nil {
 		return nil
 	}
-	p := &PeerState{Role: j.Role, Ready: j.Ready, Hold: j.Hold, Reason: j.Reason, Phase: j.Phase, WanHolder: j.WanHolder, Time: j.Time, Raw: peerRaw(body)}
+	var lk *LinkState
+	if j.Links != nil {
+		l := *j.Links
+		lk = &l
+	}
+	p := &PeerState{Links: lk, Role: j.Role, Ready: j.Ready, Hold: j.Hold, Reason: j.Reason, Phase: j.Phase, WanHolder: j.WanHolder, Time: j.Time, Raw: peerRaw(body)}
 	if j.VRRP != nil {
 		p.VRRP = *j.VRRP
 	}
@@ -357,6 +368,16 @@ func (g *Guard) observe() Obs {
 	}
 	if cfg.Witness != "" {
 		run(func() { wit = g.Sys.Ping(cfg.Witness, cfg.LANName) })
+	}
+	var gwUp bool
+	gw := ""
+	if cfg.LinkFitness && g.wanPresent() { // the holder's WAN link: the shared device has carrier and the ISP's gateway answers on it (R-HA-41)
+		if l := g.LeaseSummary(); l != nil {
+			gw = l.Gateway
+		}
+		if gw != "" {
+			run(func() { gwUp = g.Sys.Ping(gw, cfg.WANName) })
+		}
 	}
 	var ovl, wan bool
 	watchOverlay := cfg.OverlayPeer != "" && g.Sys.Exists("/sys/class/net/"+cfg.OverlayIface) // before the pin there is no interface and no path
@@ -390,6 +411,24 @@ func (g *Guard) observe() Obs {
 	g.mu.Lock()
 	o.CTDone, o.LeaseDone = g.flagsCT, g.flagsLease
 	g.mu.Unlock()
+	if cfg.LinkFitness {
+		carrier := func(n string) bool {
+			v, ok := g.readStripped("/sys/class/net/" + n + "/carrier")
+			return ok && v == "1"
+		}
+		wanRaw := true
+		if g.wanPresent() {
+			wanRaw = carrier(cfg.WANName) && (gw == "" || gwUp)
+		} else if cfg.Underlay != "" { // a standby has no shared device: its WAN-side link is the underlay NIC
+			wanRaw = carrier(cfg.Underlay)
+		}
+		now := g.Clock.Now()
+		g.mu.Lock()
+		l := LinkState{WAN: g.linkDB[0].feed(now, wanRaw), LAN: g.linkDB[1].feed(now, carrier(cfg.LANName)), HA: g.linkDB[2].feed(now, o.Peer != nil || o.HAPing)}
+		g.lastLinks = &l
+		g.mu.Unlock()
+		o.Links = &l
+	}
 	g.mu.Lock()
 	if o.Peer != nil && o.Peer.VRRP == "MASTER" {
 		g.hasBye = false // the peer is the active node again: the announcement is over (while its stopping guard still answers, phase fenced, it is not)
@@ -414,9 +453,16 @@ func (g *Guard) StateDoc() string {
 	st := g.machine.Status(g.Clock.Now())
 	g.mu.Unlock()
 	v := g.vrrp()
-	return pyEncode(obj{{"role", st.Role}, {"vrrp", nullable(v)}, {"ready", st.Ready}, {"hold", st.Hold}, {"reason", st.Reason},
+	doc := obj{{"role", st.Role}, {"vrrp", nullable(v)}, {"ready", st.Ready}, {"hold", st.Hold}, {"reason", st.Reason},
 		{"phase", st.Phase}, {"syncing", nullable(st.Syncing)}, {"wan_holder", g.wanPresent() && v == "MASTER"}, {"lease", g.LeaseSummary().enc()},
-		{"time", int64(g.Clock.Now())}})
+		{"time", int64(g.Clock.Now())}}
+	g.mu.Lock()
+	lk := g.lastLinks
+	g.mu.Unlock()
+	if lk != nil { // R-HA-41: the peer decides on these whether this node is fit; only a shared-WAN pair with link fitness has them
+		doc = append(doc, kv{"links", linksObj(*lk)})
+	}
+	return pyEncode(doc)
 }
 
 func (g *Guard) leaseDoc(_ []byte) (int, []byte, error) {
@@ -676,6 +722,12 @@ func (g *Guard) StatusJSON(o Obs, now float64) string {
 	pairs = append(pairs, kv{"time", now}, kv{"vrrp", nullable(o.VRRP)}, kv{"wan_present", g.wanPresent()},
 		kv{"peer", obj{{"state", o.Peer.enc()}, {"ha_ping", o.HAPing}, {"lan_ping", o.LANPing}, {"witness_ping", o.WitnessPing}}},
 		kv{"lease", g.LeaseSummary().enc()}, kv{"holder", holder})
+	if o.Links != nil { // R-HA-41: a shared-WAN pair only; the status of every other pair stays byte-identical
+		g.mu.Lock()
+		alarm := g.machine.LinkAlarm
+		g.mu.Unlock()
+		pairs = append(pairs, kv{"links", linksObj(*o.Links)}, kv{"link_alarm", nullable(alarm)})
+	}
 	if len(o.LL) > 0 { // only in linklocal mode: the v4 status stays byte-identical (Q-HA-9)
 		l := make([]any, len(o.LL))
 		for i, p := range o.LL {

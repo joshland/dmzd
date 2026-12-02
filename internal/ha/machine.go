@@ -77,6 +77,7 @@ type PeerState struct {
 	Syncing   string // "" is null
 	WanHolder bool
 	Lease     *Lease
+	Links     *LinkState // the peer's own link state (R-HA-41); nil when it reports none
 	Time      int64
 	// Raw is the answer as the peer sent it, in its order, with the keys of a newer peer (peerRaw). It is only echoed in the status file;
 	// no decision reads it.
@@ -119,6 +120,8 @@ type Obs struct {
 	Maint bool
 	// WANPresent is true while the shared WAN device exists on this node; only the lease hook reads it (the knell is sent after the device is gone, contract 9.5).
 	WANPresent bool
+	// Links is this node's link state (debounced) in a shared-WAN pair (R-HA-41); nil without link fitness: the machine then behaves as before.
+	Links *LinkState
 	// Lease is the lease hook's answer for this tick (contract 9.2); nil without a witness.
 	Lease *LeaseView
 	LL    []LLState // link-local paths (Q-HA-9, R-SW-36); nil unless ha.link.mode is linklocal
@@ -212,8 +215,12 @@ type Machine struct {
 	Best   string
 	// LeaseHeld is the reason a standby is held back by the lease overlay (a witness pair: no grant, failover blocked); "" without a witness. LeaseForced is the admin's
 	// force-up (dmzctl ha takeover --force, contract 9.6): while set the overlay and the fence do nothing.
-	LeaseHeld     string
-	LeaseForced   bool
+	LeaseHeld   string
+	LeaseForced bool
+	// LinkAlarm says why a link failure cannot be answered by a failover (R-HA-41); LinkFailAt is when this node gave the role up for a link.
+	LinkAlarm     string
+	LinkFailAt    float64
+	HasLinkFail   bool
 	Syncing       string  // "" is none
 	ReadySince    float64 // valid when HasReady
 	HasReady      bool
@@ -369,6 +376,7 @@ func (m *Machine) Step(now float64, o Obs) {
 			m.goTo(now, PhaseReady, false, "takeback failed")
 		}
 	}
+	m.applyLinks(now, o) // a shared-WAN pair with link fitness only (Obs.Links non-nil)
 	m.applyLease(now, o) // a witness pair only (Obs.Lease non-nil): the fence and the standby's hold; without a witness it does nothing
 	if m.Phase == PhaseReady {
 		m.runtime(now, o)
@@ -424,6 +432,10 @@ func (m *Machine) runtime(now float64, o Obs) {
 			m.TBFailed = 0
 			m.HasTBMaster = false
 		}
+	}
+	if blocked, _ := m.linksBlockTakeback(now, o); blocked && m.Role == "primary" && o.VRRP == "BACKUP" {
+		m.ManualReq = false // a node with a link down, or one that has just given the role up for a link, does not take it back (R-HA-41)
+		return
 	}
 	if m.Role != "primary" || o.VRRP != "BACKUP" || !o.peerActive() || !m.HasReady {
 		if m.ManualReq && o.VRRP == "MASTER" {
@@ -503,6 +515,9 @@ func (m *Machine) OnReleaseRequest(now float64) (bool, string) {
 // TakebackCmd is `dmzctl ha takeback`: make the primary active (11.5). Returns (ok, message).
 func (m *Machine) TakebackCmd(now float64) (bool, string) {
 	o := m.Obs
+	if blocked, why := m.linksBlockTakeback(now, o); blocked && o.VRRP != "MASTER" {
+		return false, "refused: " + why
+	}
 	if m.Phase != PhaseReady && m.Phase != PhaseTakeback {
 		return false, "not ready: " + m.Reason
 	}

@@ -51,6 +51,7 @@ func BuildConfig(m *model.Model) (ha.Config, string, error) {
 			cfg.Window = *sh.TakebackWindow
 		}
 		cfg.PeerLAN = sh.PeerLan.String()
+		cfg.Underlay, cfg.LinkFitness = sh.Underlay, true // R-HA-41: a shared-WAN pair counts its three links
 		if sh.Witness != nil {
 			cfg.Witness = sh.Witness.String()
 		}

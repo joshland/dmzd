@@ -1516,9 +1516,10 @@ def diag(nodes_a, nodes_b):
     print(f"--- diag witness: {ws.strip()}", flush=True)
 
 
-def v23():
-    p = "V23"
-    i, a, b, c = "v23i", "v23a", "v23b", "v23c"
+def v23(p="V23", witness=True):
+    """V23 with a witness; V24 (R-HA-41) is the same bring-up without one, then the link-fitness checks."""
+    q = p.lower()
+    i, a, b, c = q + "i", q + "a", q + "b", q + "c"
     boot(i, idx=5, push=False, lans=(V23_PORTS[0],))
     sh(i, "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
           "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
@@ -1555,9 +1556,10 @@ def v23():
     if not rec(p + ".convert", "shared: true" in prim and "role: secondary" in sec, out[-200:]):
         return
     witness_line = f"  witness_lease: {{address: {WIT_ADDR}, on_unreachable: block}}"
-    prim = prim.replace("\nha:\n", "\nha:\n" + witness_line + "\n", 1)
-    sec = sec.replace("\nha:\n", "\nha:\n" + witness_line + "\n", 1)
-    rec(p + ".witness-config", witness_line in prim and witness_line in sec, "both files name the witness")
+    if witness:
+        prim = prim.replace("\nha:\n", "\nha:\n" + witness_line + "\n", 1)
+        sec = sec.replace("\nha:\n", "\nha:\n" + witness_line + "\n", 1)
+        rec(p + ".witness-config", witness_line in prim and witness_line in sec, "both files name the witness")
     secrets = ("install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; "
                f"printf %s '{WIT_KEY}' > /etc/dmz/ha/witness.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key /etc/dmz/ha/witness.key")
 
@@ -1568,7 +1570,8 @@ def v23():
     push_guard(a)
     sh(a, secrets)
     sh(a, "cp /etc/dmz/gateway.yml /etc/dmz/gateway.yml.standalone; cat > /etc/dmz/gateway.yml <<'X'\n" + prim + "X\nchmod 600 /etc/dmz/gateway.yml")
-    wit_start(c)  # the witness is up before the pair: nodes find it at once
+    if witness:
+        wit_start(c)  # the witness is up before the pair: nodes find it at once
     rc, out = sh(a, "dmzctl validate 2>&1 | tail -2 && dmzctl apply -e dmz_rename_links=true > /root/apply.log 2>&1 || "
                     "{ grep -vE '^(installed|enabled|removed|handler|warning)' /root/apply.log | tail -8; false; }", 900)
     if not rec(p + ".primary-apply", rc == 0, out[-500:] if rc else "the primary applied its pair file with ha.witness_lease"):
@@ -1592,6 +1595,8 @@ def v23():
     [t.start() for t in th]
     [t.join() for t in th]
     rec(p + ".pair", all(res[n][0] == 0 for n in res), " | ".join(f"{n}: {res[n][1].strip()[-100:]}" for n in res))
+    if not witness:
+        return v24_links(p, a, b, c, i)
     # ---- 1. the pair with the witness: one active, both see the witness operational, the standby is held with a reason
     both_up = wait_until(lambda: [wst(n)[0] for n in (a, b)] == ["operational", "operational"], 40)
     rec(p + ".operational", both_up, "both guards see the witness operational: " + " | ".join(f"{n}: {wst(n)[:3]}" for n in (a, b)))
@@ -1709,10 +1714,88 @@ def v23():
     stop_(c, b, a, i)
 
 
+def lst(n):
+    """(phase, hold, reason, link_alarm, links down) from the guard's status file of node n."""
+    _, out = sh(n, "python3 -c \"import json;d=json.load(open('/run/dmz/ha.guard'));l=d.get('links') or {};"
+                   "print(d.get('phase'),'|',d.get('hold'),'|',d.get('reason'),'|',d.get('link_alarm'),'|',','.join(k for k in ('wan','lan','ha') if not l.get(k,True)))\" 2>&1", 30)
+    p = [x.strip() for x in out.strip().splitlines()[-1].split("|")] if out.strip() else []
+    return p if len(p) == 5 else ["?", "?", out.strip()[-80:], "", ""]
+
+
+def drop(n, tag, ifaces):
+    """Take the carrier of links of node n away (`ip link set down`); the link guard reads carrier files. `tag` is only for the log."""
+    sh(n, "; ".join(f"ip link set {d} down" for d in ifaces))
+
+
+def undrop(n, ifaces):
+    sh(n, "; ".join(f"ip link set {d} up" for d in ifaces))
+
+
+def v24_links(p, a, b, c, i):
+    """R-HA-41 (contract ha-lease 9.14): link fitness of a shared-WAN pair, no witness."""
+    wait_until(lambda: sum(has_wan(n) for n in (a, b)) == 1, 60)
+    holders = [n for n in (a, b) if has_wan(n)]
+    if not rec(p + ".one-active", len(holders) == 1, f"exactly one node holds the WAN: {holders}"):
+        return
+    act = holders[0]
+    stb = b if act == a else a
+    wait_until(lambda: lst(stb)[0] == "ready" and lst(act)[0] == "ready" and lst(act)[4] == "" and lst(stb)[4] == "", 60, 3)
+    rec(p + ".links-up", lst(act)[4] == "" and lst(stb)[4] == "", f"both guards report all three links up: {lst(act)} {lst(stb)}")
+    rec(p + ".client", client_ok(c, 10), "the LAN client works through the active node")
+    # 1. a fast flap of the holder's WAN link (shorter than 3 s): nothing moves
+    # not `ip link set down`: networkd drops the DHCP address with the carrier and the link is really out until it is back; the gateway ping unanswered for 1.5 s is the flap the damping is for
+    sh(act, "nft add table ip flap; nft add chain ip flap o '{ type filter hook output priority -400; }'; nft add rule ip flap o oifname wan0 ip protocol icmp drop")
+    time.sleep(1.5)
+    sh(act, "nft delete table ip flap")
+    time.sleep(8)
+    rec(p + ".flap", has_wan(act) and not has_wan(stb) and lst(act)[0] == "ready", f"a 1.5 s WAN flap on the holder is damped: nothing moved ({lst(act)})")
+    # 2. the holder's WAN link stays down: one link, the peer fit: the role moves
+    t0 = time.time()
+    drop(act, "lanloss", ["wan0"])
+    moved = wait_until(lambda: has_wan(stb) and not has_wan(act), 45, 1)
+    rec(p + ".single-link-failover", moved, f"the holder's WAN link is down: the peer took the WAN after {time.time() - t0:.0f} s; guard {lst(act)}")
+    if not moved:
+        diag(a, b)
+        return
+    _, lg = sh(act, "journalctl -u dmz-ha-guard --no-pager -n 80 | grep -E 'link failover' | tail -1")
+    rec(p + ".reason", "link failover" in lg, f"the old holder's guard says why: {' '.join(lg.split())[-160:]!r}")
+    rec(p + ".link-one-holder", not (has_wan(act) and has_wan(stb)), "never two holders")
+    rec(p + ".client-moved", client_ok(c, 15), "the client works through the new active node")
+    # 3. the old holder's link is repaired: the role does not go back inside 120 s, a manual takeback is refused
+    undrop(act, ["wan0"])
+    time.sleep(40)
+    rec(p + ".no-takeback", has_wan(stb) and not has_wan(act), "the link is back for 30+ s: the role does not go back (hold-down, no ping-pong)")
+    rc, out = sh(act, "dmzctl ha takeback 2>&1 | tail -2")
+    rec(p + ".takeback-refused", has_wan(stb) and not has_wan(act) and "120 s" in out, "a manual takeback inside the hold-down is refused: " + " ".join(out.split())[-150:])
+    # 4. the new holder loses WAN and the HA paths: two links, no failover can help: stays, alarm
+    act, stb = stb, act
+    wait_until(lambda: lst(stb)[0] in ("ready", "yield") and lst(stb)[4] == "", 60, 3)
+    _, stb_lan = sh(stb, "ip -4 -o addr show lan0 | awk '{print $4}' | head -1 | cut -d/ -f1")
+    sh(act, "nft add table ip hain; nft add chain ip hain i '{ type filter hook input priority -400; }'; nft add rule ip hain i iifname ha0 drop; "
+            f"nft add rule ip hain i udp dport 7946 drop; nft add rule ip hain i ip saddr {stb_lan.strip()} drop")
+    drop(act, "twolinks", ["wan0"])
+    alarm = wait_until(lambda: "two or more links" in lst(act)[3], 30, 1)
+    rec(p + ".two-links-alarm", alarm, f"WAN down and the HA paths cut on the holder: the alarm is set: {lst(act)}")
+    time.sleep(10)
+    rec(p + ".two-links-stay", lst(act)[0] != "yield" and lst(act)[2] != "?" and "link failover" not in lst(act)[2], f"no failover attempt: {lst(act)}")
+    undrop(act, ["wan0"])
+    sh(act, "nft delete table ip hain")
+    wait_until(lambda: lst(act)[3] in ("None", ""), 40, 2)
+    # 5. one link down on the holder and the peer unfit (its underlay down): stays, the alarm says the peer is not fit
+    drop(stb, "peerwan", ["wan0p"])
+    time.sleep(15)
+    drop(act, "lanloss2", ["wan0"])
+    alarm = wait_until(lambda: "peer is not fit" in lst(act)[3], 30, 1)
+    rec(p + ".peer-unfit-alarm", alarm, f"the holder's WAN is down, the peer's WAN-side link is down: stay, alarm: {lst(act)}")
+    time.sleep(8)
+    rec(p + ".peer-unfit-stay", not has_wan(stb) and lst(act)[0] != "yield" and "link failover" not in lst(act)[2], f"the peer does not take the role, the holder does not give it up: {lst(act)}")
+    stop_(c, b, a, i)
+
+
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22", "V23"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22", "V23", "V24"]
     if not os.path.exists(os.path.join(vm.HERE, os.environ.get("DMZVM_BASE", "base.qcow2"))):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -1723,7 +1806,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23, "V24": lambda: v23("V24", witness=False)}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

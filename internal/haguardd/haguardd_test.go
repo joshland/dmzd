@@ -78,6 +78,7 @@ func TestBuildConfig_RCLI36(t *testing.T) {
 		Settings: ha.Settings{Role: "primary", Witness: true, Mode: "delay", Delay: 300, Max: 3, Period: 3600},
 		HAPeer:   "192.168.255.2", HAAddr: "192.168.255.1", PeerLAN: "10.20.0.3", Witness: "10.20.0.5", LANName: m.Lan0().Name, WANName: m.Wan.Name,
 		SyncPort: 7307, HasDHCP: cfg.HasDHCP, KeaNative: true, OverlayPeer: cfg.OverlayPeer, OverlayIface: "wgha0", // every pair is link-local (R-SW-44)
+		Underlay: m.Ha.Shared.Underlay, LinkFitness: true, // R-HA-41: a shared-WAN pair counts its three links
 	}
 	if cfg != want || keyFile != "/etc/dmz/ha/sync.key" {
 		t.Errorf("got %+v %q", cfg, keyFile)
