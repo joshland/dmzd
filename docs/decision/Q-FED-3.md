@@ -31,6 +31,12 @@ For this record: let's find an altrnative (the owner's second "q-fed-3"). Not op
 
 Touches: internal/render/knot.go; packaging/deps.tsv (the Fedora knot-resolver row is wrong); docs/dev/FEDORA-PLAN.md.
 
+## Decision, second part
+
+Owner (2026-12-02), verbatim: "for fedora, yes, just use dnsdist for forwarding for the moment, and we'll return to knot later"
+
+So on the Fedora family the DNS path is dnsdist forwarding only, with no Knot Resolver; Knot Resolver 6 (CZ.NIC repository, if it serves a supported Fedora) is a later decision.
+
 ## Actions
 
 - [ ] The change the decision names, in the order of the work list in docs/dev/FEDORA-PLAN.md.
