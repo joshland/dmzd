@@ -10,6 +10,7 @@ import (
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"os"
 	"strings"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/api"
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
@@ -131,7 +132,10 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 		return c.Fail(err)
 	}
 	if !o.Check { // R-APPLY-56: an in-process apply never runs under an apply that waits for its confirm, whose rollback would overwrite it
-		if id, ok := pendingApply(c); ok {
+		if id, ended, ok := pendingApply(c); ok {
+			if ended { // report-90: the window is over; the rollback is running (or needs the daemon), a confirm is no longer what is awaited
+				return c.Failf("the confirm window of apply %s has ended: dmzd is rolling it back, which can take a minute (it logs \"rolled back\" when done: journalctl -u dmzd); apply again then. A box whose daemon stopped needs `systemctl start dmzd` to roll it back", id)
+			}
 			return c.Failf("an apply is waiting for its confirm (%s); confirm it (dmzctl confirm), or wait for the rollback; the rollback runs only while dmzd runs, so a box whose daemon stopped needs `systemctl start dmzd` to roll it back", id)
 		}
 	}
@@ -183,18 +187,19 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 
 // pendingApply reports the daemon's pending apply (R-APPLY-56): the record is read from the state directory; a record that does not parse still counts
 // as pending (the daemon refuses applies then too, R-APPLY-55), with the id "unreadable".
-func pendingApply(c *Ctx) (string, bool) {
+func pendingApply(c *Ctx) (id string, ended, ok bool) {
 	b, err := os.ReadFile(c.RP(apply.StateDir + "/pending.json"))
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
 	var p struct {
-		ID string `json:"id"`
+		ID       string    `json:"id"`
+		Deadline time.Time `json:"deadline"`
 	}
 	if json.Unmarshal(b, &p) != nil || p.ID == "" {
-		return "unreadable", true
+		return "unreadable", false, true
 	}
-	return p.ID, true
+	return p.ID, !p.Deadline.IsZero() && !c.Now().Before(p.Deadline), true
 }
 
 func asConfigError(err error, target **model.ConfigError) bool {

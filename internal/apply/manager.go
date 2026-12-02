@@ -162,9 +162,16 @@ func (e *StalePlanError) Error() string {
 }
 
 // PendingError is the refusal of an apply while another one waits for its confirm (Q-APPLY-1 (4)).
-type PendingError struct{ ID string }
+type PendingError struct {
+	ID      string
+	Rolling bool // the confirm window has ended: the rollback is running (report-90)
+}
 
 func (e *PendingError) Error() string {
+	if e.Rolling {
+		return "an apply (" + e.ID + ") is rolling back: its confirm window ended and dmzd is putting the files, the addresses and the ruleset back, which can take a minute; " +
+			"it is done when the daemon logs \"rolled back\" (journalctl -u dmzd), then apply again"
+	}
 	return "an apply is waiting for its confirm (" + e.ID + "); confirm it, or wait for the rollback"
 }
 
@@ -182,6 +189,13 @@ func (m *Manager) Apply(ctx context.Context, in Input, docDigest string, expecte
 	// API and the CLI) never interleave; the loser gets *BusyError, or *PendingError once the winner waits for its confirm.
 	release, err := m.FS.Lock(LockPath, false)
 	if err != nil {
+		var busy *BusyError
+		m.mu.Lock()
+		p, rolling := m.pending, m.rolling
+		m.mu.Unlock()
+		if errors.As(err, &busy) && p != nil && rolling { // report-90: the rollback holds the lock; say that, not "another apply is running"
+			return nil, nil, &PendingError{ID: p.ID, Rolling: true}
+		}
 		return nil, nil, err
 	}
 	defer release()
@@ -192,9 +206,9 @@ func (m *Manager) Apply(ctx context.Context, in Input, docDigest string, expecte
 		return nil, nil, &BlockedError{why}
 	}
 	if m.pending != nil {
-		id := m.pending.ID
+		id, ended := m.pending.ID, !m.pending.Deadline.IsZero() && !m.Clock.Now().Before(m.pending.Deadline)
 		m.mu.Unlock()
-		return nil, nil, &PendingError{id}
+		return nil, nil, &PendingError{ID: id, Rolling: ended} // past its deadline the rollback is about to run (or waits for the lock)
 	}
 	m.mu.Unlock()
 
@@ -480,10 +494,32 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 		return &SnapshotError{fmt.Errorf("the snapshot is corrupt: %w", err)}
 	}
 	fmt.Fprintf(m.Out, "rolling back: %s\n", reason)
+	fmt.Fprintf(m.Out, "the rollback is not done until the line \"rolled back\" follows; a new apply is refused until then\n")
 	notify := map[string]bool{}
 	var vpns []string
 	var errs []string
+	// R-APPLY-53, report-90: the engine adds files to its plan after the snapshot (the unused-NIC files of R-NET-13, written for NICs it finds then); a
+	// file of that glob that the snapshot does not hold did not exist before the apply and goes
+	files := append([]fileSnap(nil), s.Files...)
+	inSnap := map[string]bool{}
 	for _, f := range s.Files {
+		inSnap[f.Path] = true
+	}
+	if ms, _ := m.FS.Glob(unusedGlob); len(ms) > 0 {
+		sort.Strings(ms)
+		for _, p := range ms {
+			if !inSnap[p] && !strings.HasSuffix(p, "~") {
+				files = append(files, fileSnap{Path: p})
+			}
+		}
+	}
+	var gave []linkAddr // the static addresses that the .network files being removed gave their links
+	for _, f := range files {
+		if !f.Exists && strings.HasPrefix(f.Path, "/etc/systemd/network/") && strings.HasSuffix(f.Path, ".network") {
+			if b, err := m.FS.ReadFile(f.Path); err == nil {
+				gave = append(gave, networkAddresses(string(b))...)
+			}
+		}
 		changed, err := m.restoreFile(f)
 		if err != nil {
 			errs = append(errs, err.Error())
@@ -511,6 +547,16 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 	if _, err := m.FS.Lstat("/etc/sysctl.d/90-dmz.conf"); err != nil {
 		delete(notify, "reload sysctl") // report-88: the rollback removed the file the handler reads (sysctl -p on it fails); nothing to load
 	}
+	for h := range notify { // a handler of a dmzd unit whose file the rollback removed has nothing to restart (bed run, 2026-12-02: "rolled back, with errors": dmz-nic-tune)
+		if _, unit, ok := strings.Cut(h, " dmz-"); ok && (strings.HasPrefix(h, "restart ") || strings.HasPrefix(h, "reload ")) {
+			unit = "dmz-" + unit + ".service"
+			_, e1 := m.FS.Lstat("/etc/systemd/system/" + unit)
+			_, e2 := m.FS.Lstat("/usr/lib/systemd/system/" + unit)
+			if e1 != nil && e2 != nil {
+				delete(notify, h)
+			}
+		}
+	}
 	noRuleset := false
 	if _, err := m.FS.Lstat("/etc/nftables.conf"); err != nil {
 		delete(notify, "reload nftables") // the first apply created it; there is nothing to load back
@@ -523,6 +569,18 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 	}
 	if err := re.flush(ctx); err != nil {
 		errs = append(errs, err.Error())
+	}
+	if m.Opt.ManageServices && !m.Opt.Check {
+		// networkd keeps the address of a link whose .network file went away; take off the ones the removed files gave, and no other
+		still := m.configuredAddresses() // an address that a .network file still on disk gives (the owner's, or the restored one) is not taken off
+		for _, g := range gave {
+			if still[g.Addr] {
+				continue
+			}
+			if r := re.run(ctx, "ip", "addr", "del", g.Addr, "dev", g.Dev); r.OK() {
+				fmt.Fprintf(m.Out, "rollback: removed %s from %s (the address came from a file of the rolled-back apply)\n", g.Addr, g.Dev)
+			}
+		}
 	}
 	if noRuleset && m.Opt.ManageServices && !m.Opt.Check {
 		// R-APPLY-53, report-87: the snapshot had no ruleset file, so the box had no dmz table; the one the apply loaded would keep filtering with
@@ -546,9 +604,72 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 	_ = m.FS.Remove(m.pendingPath())
 	_ = m.FS.Remove(m.snapshotPath())
 	if len(errs) > 0 {
+		fmt.Fprintf(m.Out, "rolled back, with errors: %s\n", strings.Join(errs, "; "))
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
+	fmt.Fprintf(m.Out, "rolled back\n")
 	return nil
+}
+
+// configuredAddresses is every static Address= of the .network files on disk, whatever link they match.
+func (m *Manager) configuredAddresses() map[string]bool {
+	out := map[string]bool{}
+	files, _ := m.FS.Glob("/etc/systemd/network/*.network")
+	for _, f := range files {
+		b, err := m.FS.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		_, addrs := parseNetwork(string(b))
+		for _, a := range addrs {
+			out[a] = true
+		}
+	}
+	return out
+}
+
+// linkAddr is a static address that a .network file gives the link its [Match] names.
+type linkAddr struct{ Dev, Addr string }
+
+// networkAddresses reads the static addresses (Address= of [Network] or [Address]) of a .network file whose [Match] names its link by Name=. A file that
+// matches by MAC or by a pattern gives none: the link cannot be named without a lookup, and a wrong guess would touch another link.
+func networkAddresses(content string) []linkAddr {
+	names, addrs := parseNetwork(content)
+	if len(names) != 1 { // one named link only
+		return nil
+	}
+	var out []linkAddr
+	for _, a := range addrs {
+		out = append(out, linkAddr{Dev: names[0], Addr: a})
+	}
+	return out
+}
+
+func parseNetwork(content string) (names, addrs []string) {
+	sec := ""
+	for _, ln := range strings.Split(content, "\n") {
+		ln = strings.TrimSpace(ln)
+		if strings.HasPrefix(ln, "[") {
+			sec = ln
+			continue
+		}
+		k, v, ok := strings.Cut(ln, "=")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		switch {
+		case sec == "[Match]" && k == "Name":
+			for _, n := range strings.Fields(v) {
+				if !strings.ContainsAny(n, "*?[]!") {
+					names = append(names, n)
+				}
+			}
+		case (sec == "[Network]" || sec == "[Address]") && k == "Address" && strings.Contains(v, "/"):
+			addrs = append(addrs, v)
+		}
+	}
+	return names, addrs
 }
 
 // restoreFile puts one file back as the snapshot had it; it reports whether anything changed.
