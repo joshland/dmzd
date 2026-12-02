@@ -378,7 +378,7 @@ The plan's section 5 carries the status. In short: **k1** the separate witness k
 
 **The startup numbers** (witness flags, defaults): `--startup 30s` (S), `--confirmations 2` (X). Established needs S elapsed **and** X valid signed requests from each node name heard during startup (at least one node: a witness restarted while the peer is dead must not wait for a node that never comes) **and** an accepted clock. The 30 s covers a node's renewal period many times over, so a live holder has certainly shown itself; the 2 confirmations stop a single replayed or stray datagram from ending startup. A state file recorded at the last run means the holder is known and its renewals are honoured from the first second. **Adoption** (a `renew` in startup that presents an epoch above the witness's, with the witness's own state missing or lower) lets a witness that lost its disk recover from the holder; the rule is in 9.15. It is the simplest safe rule; the numbers are the owner's ("startup numbers seem good to me").
 
-### 9.12 The login message in shared-ha mode (R-CLI-97)
+### 9.12 The login message in shared-ha mode (R-CLI-97, built: `helpcmd.HABlock`)
 
 In shared-ha mode, **with or without a witness**, the console message (`dmzctl motd`, R-CLI-60) adds a short block (five lines, 80 columns): this node's role, the failover state, and the emergency commands. Example:
 

@@ -80,6 +80,13 @@ func (n *Node) OnAnswer(tSend, now time.Duration, kind, holder string, epoch uin
 	}
 }
 
+// Release is the node's side of a release the witness acknowledged: it holds no lease and no epoch any more (it stopped using the WAN first).
+func (n *Node) Release() {
+	n.hold = Holder{L: n.L}
+	n.epoch = 0
+	n.refused, n.refuseWhy = false, ""
+}
+
 // OnLoss counts a request that got no answer within its interval.
 func (n *Node) OnLoss() { n.failures++ }
 

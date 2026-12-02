@@ -12,9 +12,11 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
+	"git.ashbyte.com/Firewallers/dmzd/internal/witness"
 )
 
 // Options are the daemon's seams; the zero value is the real daemon.
@@ -110,6 +112,18 @@ func Run(o Options) int {
 	defer llStop()
 	llp := StartLL(llCtx, o.Root, m, key, o.Clock, o.LLOpen, sys.Log)
 	g.LLProbe = llp.Probe
+	var hook *LeaseHook
+	if wl := m.Ha.WitnessLease; wl != nil { // contract ha-lease 9: only a pair with ha.witness_lease has a lease hook; without one the guard is exactly what it was
+		if wkey, err := LoadKey(o.Root, wl.KeyFile); err != nil {
+			sys.Log("witness: not used, " + err.Error() + " (the pair runs without the lease until the key is in place; dmzctl bootstrap makes it)")
+		} else {
+			hook = NewLeaseHook(wl, strconv.FormatInt(m.Ha.Vrid, 10), m.Ha.Role, wkey, sys.Log)
+			g.LeaseProbe = hook.Probe
+			hook.Bye = g.SendBye
+			go hook.Run(llCtx)
+			go hook.Notices(llCtx, witness.DefaultPort)
+		}
+	}
 
 	var mu sync.Mutex // the current address and the running sync server
 	var srv *syncServer
@@ -158,6 +172,9 @@ func Run(o Options) int {
 				switch s {
 				case syscall.SIGTERM, syscall.SIGINT:
 					g.Stop() // a stop is not a failed takeback (R-SW-21)
+					if hook != nil {
+						hook.GracefulStop(12 * time.Second) // the holder is fenced, then gives the lease back (contract 9.5)
+					}
 					halt()
 					return
 				case syscall.SIGHUP:

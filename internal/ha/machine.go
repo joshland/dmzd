@@ -46,6 +46,7 @@ const (
 	PhaseReady       = "ready"
 	PhaseTakeback    = "takeback"
 	PhaseYield       = "yield"
+	PhaseFenced      = "fenced" // a holder that the lease fenced (contract ha-lease 9.2, 9.3); only with a witness
 )
 
 // KeaUnreadable is Obs.Kea when Kea's state cannot be read yet (the spec's None). The zero value of Obs.Kea is "n/a" (no DHCP).
@@ -112,7 +113,15 @@ type Obs struct {
 	CTDone      bool
 	LeaseDone   bool
 	Kea         string
-	LL          []LLState // link-local paths (Q-HA-9, R-SW-36); nil unless ha.link.mode is linklocal
+	// PeerBye is true for up to 120 s after the peer's guard announced its stop (POST /bye) while it has not answered since; only the lease hook reads it.
+	PeerBye bool
+	// Maint is true while this node is in maintenance (dmzctl ha maintenance on / failover: /run/dmz/ha.maint): it is demoted on purpose and must not ask for the lease; only the lease hook reads it.
+	Maint bool
+	// WANPresent is true while the shared WAN device exists on this node; only the lease hook reads it (the knell is sent after the device is gone, contract 9.5).
+	WANPresent bool
+	// Lease is the lease hook's answer for this tick (contract 9.2); nil without a witness.
+	Lease *LeaseView
+	LL    []LLState // link-local paths (Q-HA-9, R-SW-36); nil unless ha.link.mode is linklocal
 	// Overlay and WAN are the overlay's inner peer address and the WAN gateway answering (R-HA-25 classes overlay and wan); nil when not observed. They are
 	// evidence about those paths only: no decision about the peer's life reads them (an overlay that is silent means unreachable, never dead, R-HA-33).
 	Overlay *bool
@@ -195,12 +204,16 @@ type Machine struct {
 	Settings
 	Local func(now float64) time.Time // the local time for window mode
 
-	T0            float64
-	Phase         string
-	TPhase        float64
-	Hold          bool
-	Reason        string
-	Best          string
+	T0     float64
+	Phase  string
+	TPhase float64
+	Hold   bool
+	Reason string
+	Best   string
+	// LeaseHeld is the reason a standby is held back by the lease overlay (a witness pair: no grant, failover blocked); "" without a witness. LeaseForced is the admin's
+	// force-up (dmzctl ha takeover --force, contract 9.6): while set the overlay and the fence do nothing.
+	LeaseHeld     string
+	LeaseForced   bool
 	Syncing       string  // "" is none
 	ReadySince    float64 // valid when HasReady
 	HasReady      bool
@@ -291,6 +304,10 @@ func (m *Machine) decide(now float64, o Obs, cls string) {
 
 // Step is the tick.
 func (m *Machine) Step(now float64, o Obs) {
+	if m.LeaseHeld != "" && o.Lease != nil && o.VRRP == "FAULT" {
+		// the lease overlay's own hold puts a standby's keepalived in FAULT (the hold file it tracks); to the machine it is still the standby it was: ready for a takeback or a handover
+		o.VRRP = "BACKUP"
+	}
 	m.Obs = o
 	m.Want = nil
 	if m.FailSafe {
@@ -352,6 +369,7 @@ func (m *Machine) Step(now float64, o Obs) {
 			m.goTo(now, PhaseReady, false, "takeback failed")
 		}
 	}
+	m.applyLease(now, o) // a witness pair only (Obs.Lease non-nil): the fence and the standby's hold; without a witness it does nothing
 	if m.Phase == PhaseReady {
 		m.runtime(now, o)
 	}
@@ -515,6 +533,14 @@ func (m *Machine) ForceCmd(now float64, who string) (bool, string) {
 	if c := m.Obs.Class(); c != "dead" {
 		return false, "refused: the peer is heard (" + c + "): use a planned handover (`dmzctl ha failover` on the active node, or `dmzctl ha takeback`)"
 	}
+	if m.LeaseHeld != "" || m.Phase == PhaseFenced { // the lease holds it back: the admin's last word (contract 9.6)
+		m.LeaseForced, m.LeaseHeld = true, ""
+		m.log("forced takeover by " + who + ": the lease overlay and the fence are off for this node")
+		if m.Phase == PhaseFenced {
+			m.release(now, "forced takeover by "+who)
+		}
+		return true, "forced: this node ignores the lease and may become active; make sure the other node is down or cut off from the WAN"
+	}
 	if !m.Hold {
 		return true, "this node is not held: nothing to release"
 	}
@@ -588,7 +614,7 @@ type Status struct {
 // Status reports the machine; like the formula it drops the takebacks older than the period.
 func (m *Machine) Status(now float64) Status {
 	m.TBTimes = m.pruned(now)
-	return Status{Role: m.Role, Phase: m.Phase, Hold: m.Hold, Reason: m.Reason, Syncing: m.Syncing, Ready: m.Ready(), ReadySince: m.ReadySince,
+	return Status{Role: m.Role, Phase: m.Phase, Hold: m.HoldNow(), Reason: m.ReasonNow(), Syncing: m.Syncing, Ready: m.Ready(), ReadySince: m.ReadySince,
 		HasReady: m.HasReady, Mode: m.Mode, Delay: m.EffectiveDelay(), DelayBase: m.Delay, Window: m.Window, Takebacks: len(m.TBTimes), Max: m.Max,
 		Period: m.Period, Blocked: m.TBBlocked, Failed: m.TBFailed, ManualPending: m.ManualReq}
 }
