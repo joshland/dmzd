@@ -220,11 +220,21 @@ def nic_mac(nic):
     return read(f"/sys/class/net/{nic}/address").strip()
 
 
+def wan_file_dns(text):
+    """The `DNS=` addresses of the owner's WAN file (tools/fedora-networkd-takeover.sh --static): what the node uses, whatever resolved says after a dead-man."""
+    out = []
+    for ln in (text or "").splitlines():
+        m = re.match(r"\s*DNS=(.+)$", ln)
+        if m:
+            out += [t for t in m.group(1).split() if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", t)]
+    return out
+
+
 def wan_facts(prefix_override=None):
     """The observed WAN: from the node itself, never a constant (the owner's static takeover keeps whatever the NIC had)."""
     a = addr_facts(jsh(["ip", "-j", "-4", "addr", "show", "dev", WAN]))
     gw = default_gateway(jsh(["ip", "-j", "-4", "route", "show", "default"]))
-    dns = dns_servers(sh(["resolvectl", "dns", WAN], show=False)[1], read("/etc/resolv.conf"))
+    dns = wan_file_dns(read(WAN_FILE)) or dns_servers(sh(["resolvectl", "dns", WAN], show=False)[1], read("/etc/resolv.conf"))
     if not a or not gw:
         return None
     addr, plen = a
@@ -352,12 +362,16 @@ def net_intact(t, tid):
     return t.rec(tid, bool(f), f"{WAN} keeps its address and the default route ({f and f['address']} via {f and f['gateway']})")
 
 
-def apply_via_daemon(t, tid, window, args=()):
+def apply_via_daemon(t, tid, window, args=(), settle=60):
     """dmzctl apply on the daemon's rollback window. Refuses to run in-process: the socket must answer first. Returns (rc, output)."""
     if not (active("dmzd.service") and os.path.exists(SOCKET)):
         t.rec(tid, False, "the daemon is not running: an apply would run in-process without a rollback; refused")
         return 99, ""
     rc, out = sh(["dmzctl", "apply", "--window", str(window), *args], timeout=600)
+    end = time.time() + settle
+    while rc and "waiting for its confirm" in out and time.time() < end:       # an earlier rollback is still finishing (R-APPLY-56)
+        time.sleep(5)
+        rc, out = sh(["dmzctl", "apply", "--window", str(window), *args], timeout=600)
     via = "through the daemon" in out
     t.rec(tid, rc == 0 and via, f"dmzctl apply --window {window} went through the daemon (rc {rc})")
     return (rc if via else rc or 98), out
@@ -437,7 +451,9 @@ def phase_proof(a):
     # the window is 1 minute; dmzd logs "rolling back" and restores the files (the table check is separate: report-87)
     gone = wait_for(lambda: "rolling back" in sh("journalctl -u dmzd --no-pager -n 20", show=False)[1], 170)
     t.rec("A.rollback", gone, "unconfirmed, dmzd rolled the apply back by itself within its window (log line `rolling back`)")
-    time.sleep(10)
+    # the rollback takes a while after its log line (run 1100: still pending 10 s later): wait until dmzd's own network files are gone, then settle
+    wait_for(lambda: not [n for n in os.listdir(NETD) if n.startswith("10-dmz-")], 90, 3)
+    time.sleep(8)
     # what the rollback leaves behind is recorded, not fatal: the node stays reachable and the dead-man (B) cleans up (report-87, report-90)
     t.rec("A.table", nft_dmz()[0] != 0, "...and the ruleset it loaded is gone (report-87: a first apply's table stays loaded)")
     ok = net_intact(t, "A.net2")

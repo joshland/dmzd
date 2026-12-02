@@ -13,6 +13,8 @@ At the end of the window dmzd logs `rolling back: the apply was not confirmed in
 next to the owner's `10-fedora-wan.network` (the `10-dmz-*` files are gone), and `ens19` still carries 192.168.93.1/24, an address that only the rolled-back document gave it.
 (`table inet dmz` also stays: report-87.)
 
+Note (run 1100): the rollback is slow. Ten seconds after the `rolling back` line the `10-dmz-*` files were still there and a new `dmzctl apply` was refused ("an apply is waiting for its confirm"); they were gone later. The unused-NIC file and the address were not.
+
 ## Expected
 
 After a rollback the files of `/etc/systemd/network` and the addresses are those of the snapshot: the unused-NIC file is removed (it did not exist before) and `reload networkd` plus a reconfigure of

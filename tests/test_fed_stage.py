@@ -71,6 +71,10 @@ class Judges(unittest.TestCase):
                                ("Link 2 (ens18):", "nameserver 127.0.0.53", [])):
             self.assertEqual(F.dns_servers(text, rc), want)
 
+    def test_wan_file_dns_is_what_the_owners_takeover_wrote(self):
+        self.assertEqual(F.wan_file_dns("[Network]\nDHCP=no\nDNS=172.16.77.21 172.16.77.11\nDNS=fe80::1\n"), ["172.16.77.21", "172.16.77.11"])
+        self.assertEqual(F.wan_file_dns(""), [])
+
     def test_host_check_rows(self):
         rows = F.host_check_rows("ok   operating system   Fedora Linux\nFIX  wg  not installed (dnf install wireguard-tools)\nnoise\n")
         self.assertEqual([s for s, _ in rows], ["ok", "FIX"])
