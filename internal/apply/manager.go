@@ -503,8 +503,10 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 		}
 	}
 	// reload what the restored files drive, then the unit states
+	noRuleset := false
 	if _, err := m.FS.Lstat("/etc/nftables.conf"); err != nil {
 		delete(notify, "reload nftables") // the first apply created it; there is nothing to load back
+		noRuleset = true
 	}
 	re := New(m.Opt, m.FS, m.Run, Input{Plan: &plan.Plan{}}, m.Out)
 	re.notified = notify
@@ -513,6 +515,11 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 	}
 	if err := re.flush(ctx); err != nil {
 		errs = append(errs, err.Error())
+	}
+	if noRuleset && m.Opt.ManageServices && !m.Opt.Check {
+		// R-APPLY-53, report-87: the snapshot had no ruleset file, so the box had no dmz table; the one the apply loaded would keep filtering with
+		// nothing describing it. A table that is not there is not an error.
+		re.run(ctx, "nft", "delete", "table", "inet", "dmz")
 	}
 	if m.Opt.ManageServices && !m.Opt.Check {
 		for _, u := range s.Units {

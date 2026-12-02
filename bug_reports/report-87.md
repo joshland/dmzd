@@ -1,6 +1,6 @@
 # report-87: a rolled-back first apply leaves the new ruleset loaded (`table inet dmz`) while its files are gone
 
-- **Status:** open
+- **Status:** fixed in 2.0.51 (rig proof pending)
 - **Found:** 2026-12-02, the local KVM bed, Fedora 45 guest (tests/rig/fed_stage.py phase `proof`, block A); also reads so in the code, so it is not Fedora specific
 - **Area:** apply (`Manager.rollback`, internal/apply/manager.go)
 - **Requirements:** R-APPLY-52, R-APPLY-53 (the timer rolls back to the snapshot)
@@ -27,8 +27,7 @@ Fedora 45 or Arch, no prior dmzd state, `dmzd serve` running, `dmzctl apply --wi
 
 ## Fix and test
 
-Open. When the snapshot had no `/etc/nftables.conf` the rollback should `nft delete table inet dmz` (and the other tables dmzd owns) instead of skipping; a test that
-fails on today's code (TestRollbackOnTimeout_RAPPLY53_FirstApplyRemovesTheTable). Care: on a takeover box the hold ruleset must stay (R-CLI-52); that path has its own file.
+Fixed in 2.0.51: when the snapshot had no `/etc/nftables.conf`, `Manager.rollback` runs `nft delete table inet dmz` after the handlers (R-APPLY-53). Test: TestRollbackOnTimeout_RAPPLY53_FirstApplyRemovesTheTable (fails on 2.0.50: no delete; a box with the file reloads it and deletes nothing). The takeover hold ruleset is unaffected: it is removed by the takeover rollback script (R-CLI-52), which already deletes the same table.
 
 ## Related decisions
 
