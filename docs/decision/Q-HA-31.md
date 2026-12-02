@@ -1,7 +1,7 @@
 ---
 id: Q-HA-31
 title: "May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment"
-status: open
+status: decided
 raised: 2026-11-25
 decided:
 decider: owner
@@ -67,7 +67,9 @@ nodes.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-02), verbatim (one message answering six records): "q-ha-31: option B."
+
+Option B: an opt-in, off-by-default signed unicast raw-Ethernet WAN heartbeat in the Go guard.
 
 ## Actions
 

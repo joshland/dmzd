@@ -1,7 +1,7 @@
 ---
 id: Q-RTG-6
 title: "When `routing:` is dropped, does dmzd stop and disable bird.service and unlink /etc/bird.conf?"
-status: open
+status: decided
 raised: 2026-12-02
 decided:
 decider: owner
@@ -43,7 +43,9 @@ A. It is the same rule as for every other feature (the apply undoes what the doc
 
 ## Decision
 
-Not decided.
+Owner (2026-12-02), verbatim (one message answering six records): "q-rtg-6: if dmzd owns it, if we stop using it, we must shut it off."
+
+Option A: when dmzd owns bird.service (its native main file is linked at /etc/bird.conf) and `routing:` is dropped, the apply stops and disables the unit and removes the link (restoring /etc/bird.conf.dmz-orig when present); an operator's BIRD is never touched.
 
 ## Actions
 

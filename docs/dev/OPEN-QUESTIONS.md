@@ -11,12 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| 2026-12-02 | [Q-RTG-6](../decision/Q-RTG-6.md) | When `routing:` is dropped, does dmzd stop and disable bird.service and unlink /etc/bird.conf (R-BGP-2 says it never stops BIRD; the native BIRD of R-RTG-11 enabled it; report-91) | Not decided. A when /etc/bird.conf links to dmzd's native file, undo what dmzd did (recommended), B stop and disable only, C as today with a warning. |
-| 2026-11-27 | [Q-RIG-4](../decision/Q-RIG-4.md) | How a Prometheus polls the rig nodes at field cadence with no certificate or token handling on its side (the API is LAN-only and the rollback renews tokens) | Not decided. A Alloy on each node scrapes locally and remote-writes (recommended), B a relay on each rig client, C a fixed token restored each apply (product change), D WAN listener (rejected) |
-| 2026-11-25 | [Q-HA-31](../decision/Q-HA-31.md) | May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment (reverses R-SW-2, R-SW-3) | Not decided. A no, B opt-in signed unicast raw-Ethernet path in the Go guard (recommended, after M3), C readiness probe only, D a separate Zig service |
-| 2026-11-22 | [Q-WEB-11](../decision/Q-WEB-11.md) | May webbs apply and confirm in provisioning mode, from the browser? | Not decided. A no (console install/apply, today), B a provisioning-scoped apply token held by the webbs unit, the daemon on 127.0.0.1 during the window (recommended), C webbs as root (rejected). |
-| 2026-11-19 | [Q-FW-15](../decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Not decided. A `lan[].nat` with `mode`, `to`, `address` (recommended), B a rule table. |
-| 2026-11-16 | [Q-PKG-6](../decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Not decided. A (the registry key, as it is), B (owner-signed SHA256SUMS too), C (own repository key). Recommended: A now, then B. |
 
 ## Work lists that are not decisions
 
@@ -32,6 +26,12 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-02 | [Q-RIG-4](../decision/Q-RIG-4.md) | How a Prometheus polls the rig nodes at field cadence with no certificate or token handling on its side (the API is LAN-only and the rollback renews tokens) | Option A: push from the node (Alloy remote_write); not identical to the field scrape but close enough. |
+| 2026-12-02 | [Q-WEB-11](../decision/Q-WEB-11.md) | May webbs apply and confirm in provisioning mode, from the browser? | Option B: a provisioning-scoped apply path (token for the webbs unit only, expires with the provisioning window). |
+| 2026-12-02 | [Q-FW-15](../decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Option A (`lan[].nat`) with B (the `firewall.nat` rule table) as its generalization; both are accepted. |
+| 2026-12-02 | [Q-HA-31](../decision/Q-HA-31.md) | May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment (reverses R-SW-2, R-SW-3) | Option B: an opt-in, off-by-default signed unicast raw-Ethernet WAN heartbeat in the Go guard. |
+| 2026-12-02 | [Q-PKG-6](../decision/Q-PKG-6.md) | Signing releases: which key signs the Arch repository and the release files, and who holds it | Testing: the registry's key as it is (option A). Release: the owner signs the release files with tools/sign-release.sh on the owner's machine (option B); the key never enters CI. rpm signing follows Q-FED-5. |
+| 2026-12-02 | [Q-RTG-6](../decision/Q-RTG-6.md) | When `routing:` is dropped, does dmzd stop and disable bird.service and unlink /etc/bird.conf (R-BGP-2 says it never stops BIRD; the native BIRD of R-RTG-11 enabled it; report-91) | Option A: when dmzd owns bird.service (its native main file is linked at /etc/bird.conf) and `routing:` is dropped, the apply stops and disables the unit and removes the link (restoring /etc/bird.conf.dmz-orig when present); an operator's BIRD is never touched. |
 | 2026-12-01 | [Q-FED-1](../decision/Q-FED-1.md) | Is Fedora a supported platform, and what happens to R-APPLY-3 | Option A: Fedora is a second supported family. |
 | 2026-12-01 | [Q-FED-2](../decision/Q-FED-2.md) | SELinux on supported Fedora boxes | Option A as the goal: enforcing with a shipped policy. |
 | 2026-12-01 | [Q-FED-3](../decision/Q-FED-3.md) | Knot Resolver 6 on Fedora (Fedora 43 ships 5.7.6) | Not option D and not waiting: find an alternative. |

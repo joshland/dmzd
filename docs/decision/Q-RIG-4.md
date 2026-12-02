@@ -1,7 +1,7 @@
 ---
 id: Q-RIG-4
 title: "How a Prometheus polls the rig nodes as a field unit is polled, with no certificate or token handling on the Prometheus side"
-status: open
+status: decided
 raised: 2026-11-27
 decided:
 decider: owner
@@ -60,7 +60,9 @@ B can be added later on top of A.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-02), verbatim (one message answering six records): "q-rig-4: push would be good enough.  Not identical, but very close."
+
+Option A: push from the node (Alloy remote_write); not identical to the field scrape but close enough.
 
 ## Actions
 

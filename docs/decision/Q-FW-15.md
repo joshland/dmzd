@@ -1,7 +1,7 @@
 ---
 id: Q-FW-15
 title: "The shape of the per-zone NAT policy (Q-FW-13): keys, defaults, precedence and the HA address"
-status: open
+status: decided
 raised: 2026-11-19
 decided:
 decider: owner
@@ -28,4 +28,6 @@ A, with B as its later generalization. Questions inside it for the owner: is `no
 
 ## Decision
 
-Not decided.
+Owner (2026-12-02), verbatim (one message answering six records): "q-fw-15: a + b is fine"
+
+Option A (`lan[].nat`) with B (the `firewall.nat` rule table) as its generalization; both are accepted.

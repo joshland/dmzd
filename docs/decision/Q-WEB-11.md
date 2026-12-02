@@ -1,7 +1,7 @@
 ---
 id: Q-WEB-11
 title: "May webbs apply and confirm a configuration in provisioning mode, from the browser?"
-status: open
+status: decided
 raised: 2026-11-22
 decided:
 decider: owner
@@ -37,7 +37,9 @@ provisioning window.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-02), verbatim (one message answering six records): "q-web-11: option b"
+
+Option B: a provisioning-scoped apply path (token for the webbs unit only, expires with the provisioning window).
 
 ## Actions
 

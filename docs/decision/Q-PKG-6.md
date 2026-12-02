@@ -1,7 +1,7 @@
 ---
 id: Q-PKG-6
 title: "Signing releases: which key signs the Arch repository and the release files, and who holds it"
-status: open
+status: decided
 raised: 2026-11-16
 decided:
 decider: owner
@@ -37,7 +37,9 @@ The owner asked (2026-11-16) what is needed "to sign releases so I can install t
 
 ## Decision
 
-Not decided. The registry-key trust model (option A, with the owner's certification of that key) is recorded in [Q-PKG-7](Q-PKG-7.md); B and C are still open.
+Owner (2026-12-02), verbatim (one message answering six records): "q-pkg-6: for testing, we're using the repo key, for release, I ahve been running the sign-release.sh script."
+
+Testing: the registry's key as it is (option A). Release: the owner signs the release files with tools/sign-release.sh on the owner's machine (option B); the key never enters CI. rpm signing follows Q-FED-5.
 
 ## Scope (owner, 2026-11-16)
 
