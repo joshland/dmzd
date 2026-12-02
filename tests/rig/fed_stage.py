@@ -1,0 +1,711 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""dmzd on the Fedora rig node rig-fed-1a (docs/dev/FEDORA-PLAN.md work items 3 and 7, stages 1 and 2). Run by `.forgejo/workflows/rig-fed-1a-stage.yml`
+on the node itself, as root, in host mode. Stdlib only. Prints `TEST <phase>.<id> PASS|FAIL|SKIP [fed-1a] text` lines like the rig suites; the exit
+status is non-zero when any check failed.
+
+    fed_stage.py PHASE [--src DIR] [--minutes N]
+
+PHASE
+    probe     read-only: what the node looks like (networkd taken over, WAN facts, tools). Changes nothing.
+    proof     build, install, write the stage 1 document, then PROVE the way back before anything is kept: (A) an apply on dmzd's 1 minute rollback window
+              that is never confirmed must be undone by dmzd; (B) the external dead-man of this script, fired by hand after a second apply, must leave the
+              node as `probe` saw it.
+    stage1    the same apply, confirmed: host check, ruleset, units, status, doctor, test; the dead-man is disarmed at the end.
+    reboot    arm the dead-man and schedule the reboot (the job that runs this is killed by it: expected).
+    post      after the reboot: the node came back as stage 1 left it; disarm the dead-man.
+    stage2    one feature at a time on top of stage 1 (time, dhcp, dns, routing), each applied through the daemon on a rollback window, checked with its
+              validator (chronyc, kea-dhcp4 -t, dnsdist --check-config, bird -p), confirmed or rolled back. `--blocks time,dhcp,dns,routing` selects.
+
+Safety (the owner is away from the console): the node is taken over to systemd-networkd with a static WAN, and its management address is the WAN NIC. Every
+change to the network or the firewall goes through the daemon's apply (R-APPLY-52: snapshot, rollback timer) and an external dead-man (a real systemd
+timer, so it survives a reboot) restores the pre-dmzd state by itself. Nothing here runs `dmzctl takeover` or an in-process apply (`-e`, `--tags`).
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import dmzd_build as DB  # noqa: E402  (the Go selection and the version string of the rig's build)
+
+NODE = os.environ.get("FED_NODE", "fed-1a")
+WAN, LAN = os.environ.get("FED_WAN", "ens18"), os.environ.get("FED_LAN", "ens19")      # the env is for the local KVM bed (ens3, ens4) only
+STATE = "/var/lib/fed-stage"
+BACKUP = f"{STATE}/backup"
+CACHE = f"{STATE}/cache"
+CONFIG = "/etc/dmz/gateway.yml"
+SOCKET = "/run/dmz/dmzd.sock"
+NETD = "/etc/systemd/network"
+WAN_FILE = f"{NETD}/10-fedora-wan.network"     # the owner's takeover wrote it (tools/fedora-networkd-takeover.sh); dmzd never names a file like it
+DEADMAN = "fed-stage-deadman"
+DEADMAN_SH = "/usr/local/sbin/fed-stage-deadman.sh"
+BOOT_ID = f"{STATE}/boot-id-before-reboot"
+HAND_PACKAGES = "nftables iproute ethtool chrony iputils procps-ng util-linux git"
+LAN_CIDR = "192.168.93.1/24"                   # isonet3 of rig-fedora: nothing else uses it (docs/ci/RIG-NETWORK.md)
+BLOCKS = ("time", "dhcp", "dns", "routing")
+
+
+# ------------------------------------------------------------------ pure parts (tests/test_fed_stage.py)
+def addr_facts(ip_json, nic=WAN):
+    """`ip -j -4 addr show NIC` -> (address, prefix length) of the first global IPv4 address, or None."""
+    for ent in ip_json or []:
+        for a in ent.get("addr_info", []):
+            if a.get("family") == "inet" and a.get("scope") == "global":
+                return a["local"], int(a["prefixlen"])
+    return None
+
+
+def default_gateway(route_json, nic=WAN):
+    """`ip -j -4 route show default` -> the gateway of the default route on NIC, or None."""
+    for r in route_json or []:
+        if r.get("dst") == "default" and r.get("dev") == nic and r.get("gateway"):
+            return r["gateway"]
+    return None
+
+
+def dns_servers(resolvectl_text, resolv_conf_text=""):
+    """The upstream DNS servers: `resolvectl dns NIC` ("Link 2 (ens18): 10.77.9.1 ..."), else the non-loopback nameservers of resolv.conf."""
+    out = []
+    for ln in (resolvectl_text or "").splitlines():
+        if ":" in ln and "Link" in ln:
+            out += [t for t in ln.split(":", 1)[1].split() if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", t)]
+    if not out:
+        for ln in (resolv_conf_text or "").splitlines():
+            m = re.match(r"\s*nameserver\s+(\d+\.\d+\.\d+\.\d+)\s*$", ln)
+            if m and not m.group(1).startswith("127."):
+                out.append(m.group(1))
+    seen = []
+    for d in out:
+        if d not in seen:
+            seen.append(d)
+    return seen
+
+
+def lan_pool(lan_cidr):
+    """192.168.93.1/24 -> ('192.168.93.100 - 192.168.93.199', '192.168.93.31')."""
+    base = lan_cidr.split("/")[0].rsplit(".", 1)[0]
+    return f"{base}.100 - {base}.199", f"{base}.31"
+
+
+def build_config(facts, features=(), lan_cidr=LAN_CIDR):
+    """The gateway.yml of a single standalone node (schema 2) as a dict. facts: macs{wan,lan}, address (CIDR), gateway, dns. features: a subset of BLOCKS
+    already on; stage 1 is the empty set (WAN, LAN, firewall, and the time service every schema 2 document renders, R-TIME-1)."""
+    cfg = {
+        "schema_version": 2,
+        "hostname": "rig-fed-1a",
+        "wan": {"match": {"mac": facts["macs"]["wan"]}, "name": WAN, "mode": "gateway", "address": facts["address"],
+                "gateway": facts["gateway"], "dns": list(facts["dns"])},
+        "lan": {"match": {"mac": facts["macs"]["lan"]}, "name": LAN, "mode": "flat", "address": lan_cidr, "domain": "fed.test",
+                "dhcp": {"enabled": False}, "dns": {"enabled": False}},     # both default to on: stage 1 has neither
+        # ssh on the WAN: the management path is the WAN NIC itself (docs/dev/FEDORA-PLAN.md 9.7; R-CLI-52)
+        "firewall": {"lan_to_wan": "allow", "wan_to_local": ["icmp", "ssh"], "lan_to_local": ["ssh", "dhcp", "dns", "icmp"]},
+    }
+    pool, core = lan_pool(lan_cidr)
+    if "dhcp" in features:
+        cfg["lan"]["dhcp"] = {"enabled": True, "range": pool, "lease_time": 600}
+    if "dns" in features:
+        cfg["lan"]["dns"] = {"enabled": True}
+        cfg["dns"] = {"upstream": {"mode": "forward", "servers": list(facts["dns"][:2]) or ["9.9.9.9"]}}
+    if "routing" in features:
+        cfg["routing"] = {"router_id": lan_cidr.split("/")[0],
+                          "bgp": {"enabled": True, "asn": 65001,
+                                  "neighbors": [{"name": "core", "address": core, "asn": 65100, "source": LAN, "import": "bgp-in",
+                                                 "redistribute": ["connected"]}]},
+                          "filters": [{"name": "bgp-in", "rules": [{"match": "10.200.1.0/24", "action": "accept"}]}]}
+    return cfg
+
+
+def host_check_rows(text):
+    """`dmzctl host check` -> [(status, rest)] for the lines that start with a status word."""
+    rows = []
+    for ln in (text or "").splitlines():
+        m = re.match(r"^\s*(ok|FIX|WARN|INFO|info|warn)\s+(.*\S)\s*$", ln)
+        if m:
+            rows.append((m.group(1), m.group(2)))
+    return rows
+
+
+def deadman_script(wan=WAN):
+    """The external dead-man's shell: leave the node as the owner's takeover left it (networkd, the static WAN file, the old resolv.conf), without dmzd."""
+    return f"""#!/bin/sh
+# fed_stage.py dead-man: restore the pre-dmzd state of rig-fed-1a. Written by tests/rig/fed_stage.py; runs from a systemd timer.
+exec >>/var/log/{DEADMAN}.log 2>&1
+echo "== $(date -Is) dead-man fired"
+for u in dmzd kea-dhcp4 dnsdist bird; do systemctl stop $u.service 2>&1; done     # one by one: a stop that names an unloaded unit stops nothing
+systemctl disable dmzd.service 2>&1
+nft delete table inet dmz 2>&1
+rm -f {NETD}/*-dmz-*.network {NETD}/*-dmz-*.link {NETD}/*-dmz-*.netdev /etc/systemd/system/nftables.service.d/dmz.conf
+if [ ! -s {WAN_FILE} ] && [ -s {BACKUP}/10-fedora-wan.network ]; then cp -a {BACKUP}/10-fedora-wan.network {WAN_FILE}; fi
+if [ -f {BACKUP}/resolv.target ]; then
+  rm -f /etc/resolv.conf; ln -s "$(cat {BACKUP}/resolv.target)" /etc/resolv.conf
+  systemctl enable --now systemd-resolved.service 2>&1
+fi
+systemctl daemon-reload
+networkctl reload 2>&1
+networkctl reconfigure {wan} 2>&1
+echo "== done"
+"""
+
+
+def deadman_units(when):
+    """(service, timer) texts; `when` is an absolute local time 'YYYY-MM-DD HH:MM:SS' (a real timer survives a reboot: Persistent)."""
+    svc = f"[Unit]\nDescription=fed_stage dead-man: restore the pre-dmzd state of the node\n\n[Service]\nType=oneshot\nExecStart={DEADMAN_SH}\n"
+    tmr = f"[Unit]\nDescription=fed_stage dead-man timer\n\n[Timer]\nOnCalendar={when}\nPersistent=true\nUnit={DEADMAN}.service\n\n[Install]\nWantedBy=timers.target\n"
+    return svc, tmr
+
+
+# ------------------------------------------------------------------ the harness
+class T:
+    """TEST lines and a count; `phase` is the id prefix (FD.PROOF, FD.S1, ...)."""
+
+    def __init__(self, phase):
+        self.phase, self.n = phase, {"PASS": 0, "FAIL": 0, "SKIP": 0}
+
+    def rec(self, tid, ok, text, skip=False):
+        res = "SKIP" if skip else ("PASS" if ok else "FAIL")
+        self.n[res] += 1
+        print(f"TEST {self.phase}.{tid} {res} [{NODE}] {text}", flush=True)
+        return ok
+
+    def summary(self):
+        print(f"SUMMARY {self.phase} pass={self.n['PASS']} fail={self.n['FAIL']} skip={self.n['SKIP']}", flush=True)
+        return 1 if self.n["FAIL"] else 0
+
+
+def sh(cmd, timeout=300, check=False, show=True):
+    """Run a shell line (list or str); returns (rc, combined output). Output goes to the log, trimmed."""
+    shell = isinstance(cmd, str)
+    try:
+        cp = subprocess.run(cmd, shell=shell, capture_output=True, text=True, timeout=timeout)
+        rc, out = cp.returncode, (cp.stdout or "") + (cp.stderr or "")
+    except subprocess.TimeoutExpired as e:
+        rc, out = 124, f"timeout after {timeout}s: {e.stdout or ''}"
+    if show:
+        txt = out.strip()
+        print(f"$ {cmd if shell else ' '.join(cmd)}  -> rc {rc}" + (("\n" + "\n".join("    " + l for l in txt.splitlines()[-40:])) if txt else ""), flush=True)
+    if check and rc:
+        raise SystemExit(f"fed_stage: command failed (rc {rc}): {cmd}")
+    return rc, out
+
+
+def jsh(cmd):
+    rc, out = sh(cmd, show=False)
+    try:
+        return json.loads(out) if rc == 0 else None
+    except ValueError:
+        return None
+
+
+def read(path, default=""):
+    try:
+        with open(path) as fh:
+            return fh.read()
+    except OSError:
+        return default
+
+
+def active(unit):
+    return sh(["systemctl", "is-active", unit], show=False)[1].strip() == "active"
+
+
+def nic_mac(nic):
+    return read(f"/sys/class/net/{nic}/address").strip()
+
+
+def wan_facts(prefix_override=None):
+    """The observed WAN: from the node itself, never a constant (the owner's static takeover keeps whatever the NIC had)."""
+    a = addr_facts(jsh(["ip", "-j", "-4", "addr", "show", "dev", WAN]))
+    gw = default_gateway(jsh(["ip", "-j", "-4", "route", "show", "default"]))
+    dns = dns_servers(sh(["resolvectl", "dns", WAN], show=False)[1], read("/etc/resolv.conf"))
+    if not a or not gw:
+        return None
+    addr, plen = a
+    if prefix_override:
+        plen = int(prefix_override)
+    return {"macs": {"wan": nic_mac(WAN), "lan": nic_mac(LAN)}, "address": f"{addr}/{plen}", "gateway": gw, "dns": dns or ["1.1.1.1"], "observed_prefix": a[1]}
+
+
+def safety(t):
+    """The node must be the one the owner took over: networkd active, NetworkManager not, the WAN file there, the WAN address and default route present.
+    Without that nothing is changed (a node still on NetworkManager would be cut by dmzd)."""
+    ok = True
+    ok &= t.rec("SAFE.networkd", active("systemd-networkd"), "systemd-networkd is active")
+    nm = sh(["systemctl", "is-active", "NetworkManager"], show=False)[1].strip()
+    ok &= t.rec("SAFE.nm", nm != "active", f"NetworkManager is {nm}")
+    ok &= t.rec("SAFE.wanfile", os.path.getsize(WAN_FILE) > 0 if os.path.exists(WAN_FILE) else False, f"{WAN_FILE} exists (the owner's takeover)")
+    f = wan_facts()
+    ok &= t.rec("SAFE.wan", bool(f), f"{WAN} has a global IPv4 address and a default route: {f and f['address']} via {f and f['gateway']}, DNS {f and f['dns']}")
+    if f:
+        print(f"WAN facts: {json.dumps(f)}", flush=True)
+    return f if ok else None
+
+
+def backup_state():
+    os.makedirs(BACKUP, exist_ok=True)
+    if os.path.exists(WAN_FILE):
+        shutil.copy2(WAN_FILE, f"{BACKUP}/10-fedora-wan.network")
+    if os.path.islink("/etc/resolv.conf"):
+        open(f"{BACKUP}/resolv.target", "w").write(os.readlink("/etc/resolv.conf") + "\n")
+    elif not os.path.exists(f"{BACKUP}/resolv.target"):
+        open(f"{BACKUP}/resolv.target", "w").write("../run/systemd/resolve/stub-resolv.conf\n")
+
+
+# ------------------------------------------------------------------ dead-man
+def arm(minutes):
+    when = (datetime.datetime.now() + datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+    os.makedirs(os.path.dirname(DEADMAN_SH), exist_ok=True)
+    open(DEADMAN_SH, "w").write(deadman_script())
+    os.chmod(DEADMAN_SH, 0o755)
+    svc, tmr = deadman_units(when)
+    open(f"/etc/systemd/system/{DEADMAN}.service", "w").write(svc)
+    open(f"/etc/systemd/system/{DEADMAN}.timer", "w").write(tmr)
+    sh("systemctl daemon-reload", check=True)
+    sh(["systemctl", "enable", "--now", f"{DEADMAN}.timer"], check=True)
+    print(f"dead-man armed for {when} (local), in {minutes} min", flush=True)
+
+
+def disarm():
+    sh(["systemctl", "disable", "--now", f"{DEADMAN}.timer"])
+    for u in (f"{DEADMAN}.timer", f"{DEADMAN}.service"):
+        try:
+            os.remove(f"/etc/systemd/system/{u}")
+        except OSError:
+            pass
+    sh("systemctl daemon-reload")
+
+
+def armed():
+    return sh(["systemctl", "is-active", f"{DEADMAN}.timer"], show=False)[1].strip() == "active"
+
+
+# ------------------------------------------------------------------ build and install
+def build(src):
+    """go build cmd/dmzd and cmd/dmzctl from the checked-out commit (the rig's selection of Go: dmzd_build). Returns the bin dir and the version string."""
+    sh(f"dnf -y install {HAND_PACKAGES}", timeout=900)
+    if os.environ.get("FED_BINDIR"):       # the local bed ships binaries it built on the host
+        ver = DB.parse_version_go(read(os.path.join(src, "internal", "version", "version.go")))
+        return os.environ["FED_BINDIR"], f"{ver}+prebuilt"
+    with open(os.path.join(src, "go.mod")) as fh:
+        want = DB.wanted_go(fh.read())
+    os.makedirs(CACHE, exist_ok=True)
+    go = shutil.which("go")
+    have = DB.installed_go_version(go or "go")
+    if not DB.go_is_enough(have, want):
+        print(f"go {have} on PATH is older than go{want}: downloading from go.dev (sha256 checked)", flush=True)
+        go = DB.install_go(CACHE, want)
+    commit = sh(["git", "-C", src, "rev-parse", "HEAD"], show=False)[1].strip()
+    version = DB.parse_version_go(read(os.path.join(src, "internal", "version", "version.go")))
+    out = os.path.join(CACHE, "bin")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    env = dict(os.environ, CGO_ENABLED="0", GOTOOLCHAIN="local", GOCACHE=os.path.join(CACHE, "gocache"), GOPATH=os.path.join(CACHE, "gopath"),
+               GOFLAGS="-mod=readonly", PATH=os.path.dirname(go) + os.pathsep + os.environ.get("PATH", os.defpath))
+    for n in ("dmzd", "dmzctl"):
+        cp = subprocess.run([go, "build", "-trimpath", "-ldflags", DB.ldflags(version, commit[:12]), "-o", os.path.join(out, n), f"./cmd/{n}"],
+                            cwd=src, env=env, capture_output=True, text=True, timeout=1800)
+        print(f"go build ./cmd/{n} -> rc {cp.returncode} {(cp.stdout + cp.stderr).strip()[-600:]}", flush=True)
+        if cp.returncode:
+            return None, None
+    return out, f"{version}+{commit[:12]}"
+
+
+def install(src, bindir):
+    for n in ("dmzd", "dmzctl"):
+        sh(["install", "-m", "0755", os.path.join(bindir, n), f"/usr/bin/{n}"], check=True)
+    sh(["install", "-Dm644", os.path.join(src, "packaging", "arch", "dmzd.service"), "/usr/lib/systemd/system/dmzd.service"], check=True)
+    sh(["install", "-Dm644", os.path.join(src, "packaging", "arch", "dmzd.tmpfiles"), "/usr/lib/tmpfiles.d/dmzd.conf"], check=True)
+    sh("systemd-tmpfiles --create /usr/lib/tmpfiles.d/dmzd.conf; systemctl daemon-reload")
+
+
+def write_config(cfg):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    text = json.dumps(cfg, indent=2) + "\n"        # JSON is YAML
+    tmp = CONFIG + ".new"
+    with open(tmp, "w") as fh:
+        fh.write(text)
+    os.chmod(tmp, 0o640)
+    os.replace(tmp, CONFIG)
+
+
+# ------------------------------------------------------------------ checks shared by the phases
+def nft_dmz():
+    return sh(["nft", "list", "table", "inet", "dmz"], show=False)
+
+
+def ssh_still_open(t, tid):
+    rc, rules = nft_dmz()
+    ok = rc == 0 and bool(re.search(r"\b22\b", rules))
+    ok_listen = bool(re.search(r":22\b", sh(["ss", "-ltn"], show=False)[1]))
+    return t.rec(tid, ok and ok_listen, "management stays reachable: sshd listens on 22 and the dmz table accepts ssh from the WAN")
+
+
+def net_intact(t, tid):
+    f = wan_facts()
+    return t.rec(tid, bool(f), f"{WAN} keeps its address and the default route ({f and f['address']} via {f and f['gateway']})")
+
+
+def apply_via_daemon(t, tid, window, args=()):
+    """dmzctl apply on the daemon's rollback window. Refuses to run in-process: the socket must answer first. Returns (rc, output)."""
+    if not (active("dmzd.service") and os.path.exists(SOCKET)):
+        t.rec(tid, False, "the daemon is not running: an apply would run in-process without a rollback; refused")
+        return 99, ""
+    rc, out = sh(["dmzctl", "apply", "--window", str(window), *args], timeout=600)
+    via = "through the daemon" in out
+    t.rec(tid, rc == 0 and via, f"dmzctl apply --window {window} went through the daemon (rc {rc})")
+    return (rc if via else rc or 98), out
+
+
+def wait_for(pred, seconds, step=5):
+    end = time.time() + seconds
+    while time.time() < end:
+        if pred():
+            return True
+        time.sleep(step)
+    return pred()
+
+
+def start_daemon(t):
+    sh("systemctl enable --now dmzd.service")
+    ok = wait_for(lambda: active("dmzd.service") and os.path.exists(SOCKET), 30, 2)
+    return t.rec("daemon", ok, "dmzd.service is active and its socket answers")
+
+
+# ------------------------------------------------------------------ phases
+def phase_probe(a):
+    t = T("FD.PROBE")
+    f = safety(t)
+    for tool in ("go", "git", "nft", "chronyc", "dnf", "kea-dhcp4", "dnsdist", "bird", "chronyd"):
+        print(f"tool {tool}: {shutil.which(tool)}", flush=True)
+    sh("cat /etc/os-release | head -4; ip -br a; ip r; networkctl --no-pager; nft list tables; systemctl is-active NetworkManager firewalld systemd-networkd systemd-resolved chronyd")
+    sh(f"cat {WAN_FILE}; ls -l /etc/resolv.conf; getenforce || true")
+    return t.summary() or (0 if f else 1)
+
+
+def prepare(t, a, window_note=""):
+    """Safety, backup, build, install, config, daemon. Returns the facts or None."""
+    f = safety(t)
+    if not f:
+        return None
+    backup_state()
+    bindir, ver = build(a.src)
+    if not t.rec("build", bool(bindir), f"dmzd and dmzctl built from the checked-out commit: {ver}"):
+        return None
+    install(a.src, bindir)
+    rc, out = sh(["dmzctl", "--version"], show=True)
+    t.rec("installed", rc == 0 and ver.split("+")[0] in out, f"/usr/bin/dmzctl runs and reports {ver}")
+    if f["observed_prefix"] == 32:
+        print("note: the WAN address has a /32 prefix; the document says so (wan_prefix input overrides)", flush=True)
+    write_config(build_config(wan_facts(a.wan_prefix or None)))
+    sh("dmzctl journal on")
+    rc, out = sh(["dmzctl", "validate"])
+    if not t.rec("validate", rc == 0, f"dmzctl validate accepts the stage 1 document ({CONFIG})"):
+        return None
+    if not start_daemon(t):
+        return None
+    return f
+
+
+def phase_proof(a):
+    t = T("FD.PROOF")
+    f = prepare(t, a)
+    if not f:
+        return t.summary() or 1
+    rc, out = sh(["dmzctl", "host", "check"])
+    rows = host_check_rows(out)
+    t.rec("hostcheck", rc in (0, 1) and any(s == "ok" and "operating system" in r for s, r in rows),
+          f"dmzctl host check recognises the platform ({sum(1 for s, _ in rows if s == 'FIX')} FIX rows before the apply installs packages)")
+    rc, out = sh(["dmzctl", "apply", "--check"])
+    t.rec("check", rc == 0, "dmzctl apply --check plans without changing anything")
+    before_files = sorted(os.listdir(NETD))
+    arm(25)
+    t.rec("armed", armed(), "the external dead-man is armed (25 min)")
+
+    # A: dmzd's own rollback. An apply on a 1 minute window that nobody confirms.
+    rc, out = apply_via_daemon(t, "A.apply", 1)
+    if rc != 0:
+        return finish_failed(t, "A: the apply did not run through the daemon; the dead-man stays armed")
+    t.rec("A.applied", nft_dmz()[0] == 0, "the apply is in effect: table inet dmz is loaded")
+    net_intact(t, "A.net")
+    # the window is 1 minute; dmzd logs "rolling back" and restores the files (the table check is separate: report-87)
+    gone = wait_for(lambda: "rolling back" in sh("journalctl -u dmzd --no-pager -n 20", show=False)[1] and sorted(os.listdir(NETD)) == before_files, 170)
+    t.rec("A.rollback", gone, "unconfirmed, dmzd rolled the apply back by itself within its window (log line, network files as before)")
+    time.sleep(5)
+    t.rec("A.table", nft_dmz()[0] != 0, "...and the ruleset it loaded is gone (report-87: a first apply's table stays loaded)")
+    ok = net_intact(t, "A.net2")
+    t.rec("A.dns", sh(["getent", "hosts", "fedoraproject.org"], show=False)[0] == 0, "name resolution works after dmzd's rollback")
+    t.rec("A.files", sorted(os.listdir(NETD)) == before_files, f"/etc/systemd/network is as before: {sorted(os.listdir(NETD))}")
+    if not (gone and ok):
+        return finish_failed(t, "A failed: dmzd's rollback is not proven; the dead-man stays armed and no further apply is made")
+
+    # B: the external dead-man, fired by hand under a live apply.
+    rc, out = apply_via_daemon(t, "B.apply", 10)
+    if rc != 0:
+        return finish_failed(t, "B: the apply did not run through the daemon")
+    t.rec("B.applied", nft_dmz()[0] == 0, "second apply in effect (10 min window, not confirmed)")
+    rc, out = sh(["systemctl", "start", f"{DEADMAN}.service"], timeout=120)
+    t.rec("B.fired", rc == 0, "the dead-man script ran (systemctl start)")
+    time.sleep(8)
+    t.rec("B.table", nft_dmz()[0] != 0, "the dead-man removed table inet dmz")
+    t.rec("B.units", not active("dmzd.service"), "the dead-man stopped dmzd.service")
+    t.rec("B.files", not [n for n in os.listdir(NETD) if "-dmz-" in n] and os.path.exists(WAN_FILE), "no dmz-written network file left; the owner's WAN file is there")
+    ok = net_intact(t, "B.net")
+    t.rec("B.networkd", active("systemd-networkd"), "systemd-networkd is still active")
+    t.rec("B.resolv", sh(["getent", "hosts", "fedoraproject.org"], show=False)[0] == 0, "name resolution works after the dead-man")
+    if ok:
+        disarm()
+        t.rec("disarmed", not armed(), "the dead-man is disarmed; the node is where `probe` left it, dmzd installed but stopped")
+    return t.summary()
+
+
+def finish_failed(t, why):
+    print(f"STOP: {why}", flush=True)
+    sh("systemctl status dmzd --no-pager -l | tail -20; journalctl -u dmzd -n 60 --no-pager; ip -br a; ip r; nft list tables")
+    return t.summary() or 1
+
+
+def stage1_checks(t, f):
+    rc, out = sh(["dmzctl", "host", "check"])
+    rows = host_check_rows(out)
+    fix = [r for s, r in rows if s == "FIX"]
+    t.rec("hostcheck", rc == 0 and not fix, f"dmzctl host check: every row ok after the apply ({len(rows)} rows, FIX: {fix})")
+    rc, rules = nft_dmz()
+    t.rec("ruleset", rc == 0 and "chain" in rules, "table inet dmz is loaded")
+    t.rec("nft.valid", sh("nft list table inet dmz > /run/fed-dmz.nft && nft -c -f /run/fed-dmz.nft", show=False)[0] == 0, "the loaded ruleset is accepted by nft -c")
+    ssh_still_open(t, "ssh")
+    net_intact(t, "net")
+    for u in ("dmzd.service", "systemd-networkd.service", "nftables.service", "chronyd.service"):
+        t.rec("unit." + u.split(".")[0], active(u), f"{u} is active")
+    t.rec("unit.enabled", all(sh(["systemctl", "is-enabled", u], show=False)[1].strip() == "enabled" for u in ("dmzd.service", "nftables.service", "chronyd.service")),
+          "dmzd, nftables and chronyd are enabled (they come back after a reboot)")
+    t.rec("nm.off", sh(["systemctl", "is-active", "NetworkManager", "firewalld"], show=False)[1].count("active") == sh(["systemctl", "is-active", "NetworkManager", "firewalld"], show=False)[1].count("inactive"),
+          "NetworkManager and firewalld are not active")
+    t.rec("forward", read("/proc/sys/net/ipv4/ip_forward").strip() == "1", "net.ipv4.ip_forward = 1")
+    synced = wait_for(lambda: "Leap status     : Normal" in sh(["chronyc", "tracking"], show=False)[1], 180, 10)     # iburst: seconds, but the first boot of chronyd needs a moment
+    t.rec("time.sync", synced, "chronyd is synchronised to a source (Leap status Normal)")
+    rc, out = sh(["dmzctl", "status"])
+    t.rec("status", rc == 0, "dmzctl status runs")
+    rc, out = sh(["dmzctl", "doctor", "--no-probe"])
+    t.rec("doctor", rc in (0, 1), f"dmzctl doctor: no defect (exit 0 or 1, got {rc})")
+    rc, out = sh(["dmzctl", "test"])
+    t.rec("test", rc == 0, f"dmzctl test: the box does what the config says (rc {rc})")
+    rc, out = sh(["dmzctl", "converged"])
+    t.rec("converged", rc == 0, f"dmzctl converged: nothing waits, the plan is empty (rc {rc})")
+    rc, out = sh("chronyc tracking | head -8; chronyc sources | head -8")
+    t.rec("time.running", active("chronyd.service"), "chronyd runs under the rendered /etc/chrony.conf")
+    sh("systemctl --failed --no-pager; journalctl -u dmzd -n 40 --no-pager")
+    failed = [l for l in sh("systemctl --failed --no-legend --plain --no-pager", show=False)[1].splitlines() if l.strip() and " masked " not in l]
+    t.rec("failed", not failed, f"systemctl --failed lists no unit (a masked NetworkManager-wait-online from the takeover is not counted): {failed}")
+
+
+def phase_stage1(a):
+    t = T("FD.S1")
+    f = prepare(t, a)
+    if not f:
+        return t.summary() or 1
+    arm(25)
+    rc, out = apply_via_daemon(t, "apply", 5)
+    if rc != 0:
+        return finish_failed(t, "the apply failed or was refused: dmzd rolls it back (5 min window) and the dead-man (25 min) stays armed")
+    net_intact(t, "net.after")
+    rc, out = sh(["dmzctl", "confirm"])
+    t.rec("confirm", rc == 0, "dmzctl confirm keeps the apply")
+    sh("systemctl enable --now chronyd.service nftables.service")
+    stage1_checks(t, f)
+    if t.n["FAIL"] == 0:
+        disarm()
+        t.rec("disarmed", not armed(), "dead-man disarmed (every check of stage 1 passed)")
+    else:
+        print("some checks failed: the dead-man stays armed and will restore the node at its time", flush=True)
+    return t.summary()
+
+
+def phase_reboot(a):
+    t = T("FD.RB")
+    f = safety(t)
+    if not f or not t.rec("daemon", active("dmzd.service"), "dmzd.service is active before the reboot"):
+        return t.summary() or 1
+    t.rec("nft", nft_dmz()[0] == 0, "table inet dmz is loaded before the reboot")
+    arm(30)
+    t.rec("armed", armed(), "dead-man armed for 30 min (it survives the reboot)")
+    os.makedirs(STATE, exist_ok=True)
+    open(BOOT_ID, "w").write(read("/proc/sys/kernel/random/boot_id"))
+    print("rebooting rig-fed-1a in 10 s", flush=True)
+    sh("systemd-run --on-active=10s --unit=fed-stage-reboot systemctl reboot")
+    time.sleep(150)         # killed by the reboot; the post job waits for the new boot
+    return t.summary()
+
+
+def phase_post(a):
+    t = T("FD.POST")
+    old = read(BOOT_ID).strip()
+    new = read("/proc/sys/kernel/random/boot_id").strip()
+    for _ in range(60):
+        new = read("/proc/sys/kernel/random/boot_id").strip()
+        if new != old:
+            break
+        time.sleep(5)
+    if not t.rec("rebooted", old != "" and new != old, f"the node rebooted (boot id changed; up {read('/proc/uptime').split()[0]} s)"):
+        return t.summary() or 1
+    time.sleep(40)
+    t.rec("timer", armed(), "the dead-man timer survived the reboot (Persistent=true)")
+    f = safety(t)
+    stage1_checks(t, f or {})
+    t.rec("machineid", bool(read("/etc/machine-id").strip()), "machine-id present")
+    if t.n["FAIL"] == 0:
+        disarm()
+        t.rec("disarmed", not armed(), "dead-man disarmed: the node survived the reboot as stage 1 left it")
+    return t.summary()
+
+
+# stage 2 ------------------------------------------------------------------
+def block_time(t, f):
+    rc, out = sh("chronyc tracking")
+    t.rec("TM.tracking", rc == 0 and "Reference ID" in out, "chronyc tracking answers")
+    rc, out = sh("chronyc -n sources")
+    t.rec("TM.sources", rc == 0 and bool(re.search(r"^\^[*+-?x~]", out, re.M)), "chronyc sources lists sources")
+    rc, out = sh("chronyd -p -f /etc/chrony.conf")
+    t.rec("TM.validate", rc == 0, "chronyd -p reads the rendered /etc/chrony.conf")
+    rc, rules = nft_dmz()
+    t.rec("TM.udp123", "dport 123" in rules, "the ruleset accepts UDP 123 from the served LAN")
+    t.rec("TM.nowan", not re.search(r'iifname "?%s"?[^\n]*dport 123' % WAN, rules), "...and not from the WAN (R-TIME-6)")
+
+
+def block_dhcp(t, f):
+    rc, out = sh("kea-dhcp4 -t /etc/kea/kea-dhcp4.conf")
+    t.rec("DH.validate", rc == 0, "kea-dhcp4 -t accepts the rendered /etc/kea/kea-dhcp4.conf (control socket /var/run/kea)")
+    t.rec("DH.active", wait_for(lambda: active("kea-dhcp4.service"), 20, 2), "kea-dhcp4.service is active")
+    t.rec("DH.listen", bool(re.search(r":67\b", sh(["ss", "-lun"], show=False)[1])), "udp 67 is listened on")
+    rc, out = sh(["dmzctl", "dhcp", "status"])
+    t.rec("DH.status", rc == 0, "dmzctl dhcp status reads Kea's control socket")
+    t.rec("DH.rule", "dport 67" in nft_dmz()[1] or "dhcp" in nft_dmz()[1], "the ruleset accepts DHCP on the LAN")
+    rc, out = sh("rpm -q kea kea-hooks")
+    t.rec("DH.pkgs", rc == 0, "kea and kea-hooks were installed by the apply (dnf)")
+
+
+def block_dns(t, f):
+    cf = "/etc/dnsdist/dnsdist.conf"
+    t.rec("DN.file", os.path.exists(cf), f"dmzd wrote {cf} (the distribution's path)")
+    rc, out = sh(f"dnsdist --check-config -C {cf}")
+    t.rec("DN.validate", rc == 0, "dnsdist --check-config accepts the rendered file")
+    t.rec("DN.active", wait_for(lambda: active("dnsdist.service"), 20, 2), "dnsdist.service is active")
+    t.rec("DN.answer", sh(["dig", "+short", "+time=3", "+tries=1", "@" + LAN_CIDR.split("/")[0], "fedoraproject.org"], show=False)[0] == 0,
+          "dnsdist answers a query on the LAN address (needs Knot Resolver or the forward path)")
+    t.rec("DN.knot", active("knot-resolver.service"), "knot-resolver.service is active (Q-FED-3: not available on Fedora 45)")
+
+
+def block_routing(t, f):
+    cf = "/etc/bird/dmz-bird.conf"
+    t.rec("RT.file", os.path.exists(cf), f"dmzd wrote {cf}")
+    rc, out = sh(f"bird -p -c {cf}")
+    t.rec("RT.validate", rc == 0, "bird -p accepts the rendered configuration")
+    t.rec("RT.active", wait_for(lambda: active("bird.service"), 20, 2), "bird.service is active")
+    rc, out = sh("birdc show protocols")
+    t.rec("RT.birdc", rc == 0 and "BGP" in out, "birdc lists the BGP protocol")
+    sh("birdc show protocols all | head -30")     # the session to the absent core stays Active: no peer exists on isonet3
+
+
+# what each feature needs on the box before the daemon can apply it: with a missing package the daemon's plan (a check run) fails on the absent unit and
+# the apply never starts (report-89), so the harness installs them first, as FEDORA-PLAN 3.2 step 1 does by hand. Knot Resolver is not in Fedora 45 (Q-FED-3).
+BLOCK_PKGS = {"dhcp": ["kea", "kea-hooks"], "dns": ["dnsdist"], "routing": ["bird"]}
+# `dmzd render` writes the golden layout, which is the Arch one (/run/kea, /etc/dnsdist.conf), and bird's file includes its sibling files by absolute path, so a
+# validator on a rendered file works only where nothing in it is family- or path-specific: dnsdist's file (the DNS apply is blocked by Q-FED-3, so this is the
+# only validation it gets). Kea and bird are validated on the files the apply wrote.
+BLOCK_VALIDATE = {"dns": ("etc__dnsdist.conf", "dnsdist --check-config -C %s")}
+
+
+def render_validate(t, b):
+    """Render the document with `dmzd render` (no apply) and run the feature's own validator on the rendered file: the check that does not depend on the daemon."""
+    out = f"{STATE}/render-{b}"
+    shutil.rmtree(out, ignore_errors=True)
+    rc, txt = sh(["dmzd", "render", "--config", CONFIG, "--out", out])
+    name, cmd = BLOCK_VALIDATE[b]
+    path = os.path.join(out, name)
+    if not t.rec(b.upper() + ".render", rc == 0 and os.path.exists(path), f"dmzd render writes {name}"):
+        return
+    rc, txt = sh(cmd % path)
+    t.rec(b.upper() + ".validator", rc == 0, f"{cmd % ('<' + name + '>')} accepts the rendered file")
+
+
+BLOCK_FN = {"time": block_time, "dhcp": block_dhcp, "dns": block_dns, "routing": block_routing}
+
+
+def phase_stage2(a):
+    t = T("FD.S2")
+    f = safety(t)
+    if not f or not active("dmzd.service") or nft_dmz()[0] != 0:
+        t.rec("precond", False, "stage 1 is not in place (dmzd active, table inet dmz loaded): run phase stage1 first")
+        return t.summary() or 1
+    facts = wan_facts(a.wan_prefix or None)
+    on = []
+    arm(40)
+    for b in [x for x in a.blocks.split(",") if x]:
+        if b not in BLOCKS:
+            t.rec(b, False, f"unknown block {b}")
+            continue
+        good = read(CONFIG)
+        feats = on + ([b] if b != "time" else [])
+        write_config(build_config(facts, feats))
+        print(f"=== block {b}: features {feats}", flush=True)
+        if b == "time":
+            rc, out = 0, ""
+        else:
+            pkgs = BLOCK_PKGS.get(b, [])
+            if pkgs:
+                rc, _ = sh(["dnf", "-y", "install", *pkgs], timeout=900)
+                t.rec(b.upper() + ".pkgs", rc == 0, f"dnf install {' '.join(pkgs)}")
+            if b in BLOCK_VALIDATE:
+                render_validate(t, b)
+            rc, out = sh(["dmzctl", "apply", "--check"])
+            # report-89: --check exits 1 while the feature's packages are not installed yet ("a service did not start"); the diff is still printed
+            if not t.rec(b.upper() + ".plan", rc == 0 or "--- /etc" in out, f"dmzctl apply --check prints the plan of the {b} change (rc {rc})"):
+                open(CONFIG, "w").write(good)
+                continue
+            rc, out = apply_via_daemon(t, b.upper() + ".apply", 4)
+            if rc != 0 and b == "dns" and not active("knot-resolver.service"):
+                print("dns: the apply is refused because knot-resolver.service does not exist on Fedora 45 (Q-FED-3, FEDORA-PLAN 9.5); a known blocker, not a new finding", flush=True)
+        if rc != 0:
+            print(f"block {b}: the apply failed or was refused; dmzd rolls it back on its window; waiting for it", flush=True)
+            time.sleep(20)
+            open(CONFIG, "w").write(good)
+            net_intact(t, b.upper() + ".net")
+            continue
+        BLOCK_FN[b](t, facts)
+        ssh_still_open(t, b.upper() + ".ssh")
+        net_intact(t, b.upper() + ".net")
+        if b != "time":
+            rc, out = sh(["dmzctl", "confirm"])
+            t.rec(b.upper() + ".confirm", rc == 0, "dmzctl confirm")
+            on.append(b)
+    sh("systemctl --failed --no-pager; dmzctl doctor --no-probe | tail -25")
+    if t.n["FAIL"] == 0:
+        disarm()
+    else:
+        print("some checks failed: the dead-man (40 min) stays armed", flush=True)
+    return t.summary()
+
+
+PHASES = {"probe": phase_probe, "proof": phase_proof, "stage1": phase_stage1, "reboot": phase_reboot, "post": phase_post, "stage2": phase_stage2}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("phase", choices=sorted(PHASES))
+    ap.add_argument("--src", default=os.path.dirname(os.path.dirname(HERE)))
+    ap.add_argument("--blocks", default=",".join(BLOCKS))
+    ap.add_argument("--wan-prefix", default="")
+    a = ap.parse_args(argv)
+    if os.geteuid() != 0:
+        print("fed_stage: root only", file=sys.stderr)
+        return 2
+    return PHASES[a.phase](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

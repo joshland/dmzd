@@ -84,3 +84,6 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-84](report-84.md) | On a shared-WAN pair a long-lived outbound flow can leave the WAN without NAT, for good | fixed on branch (R-NAT-8 to R-NAT-10, AL-NAT-1; rig proof pending) |
 | [report-85](report-85.md) | `dmz_ha_path_damped` is 1 when the path is up, the opposite of its description | fixed on branch (R-HA-25: the metric is `raw && !damped`) |
 | [report-86](report-86.md) | A failed takeover's rollback "verifies" a box whose DHCP WAN under networkd is gone | open |
+| [report-87](report-87.md) | A rolled-back first apply leaves the new ruleset (`table inet dmz`) loaded while its files are gone | open |
+| [report-88](report-88.md) | `dmzd serve` exits 1 at start when boot recovery cannot reload a handler for a file the rollback already removed | open |
+| [report-89](report-89.md) | A feature whose packages are not installed cannot be applied through the daemon (the plan, a check run, fails on the absent unit) | open |

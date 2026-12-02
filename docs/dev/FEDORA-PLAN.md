@@ -372,3 +372,25 @@ Distribution table (`internal/distro`, R-APPLY-3, R-APPLY-43), `host check`/take
 
 Found: `rpm -q` exits with the number of missing names (five missing is exit 5), so the query accepts any exit code while stderr is empty (TestQueryOK_RAPPLY43). `dhcpcd` is `/usr/bin/dhcpcd` on Fedora as on Arch (and `/usr/sbin/dhcpcd`, a link), so the table has no dhcpcd entry. `dnsdist` was not run on the bed: only the file path is tested at the renderer. Not run: SELinux (the bed has it off), Knot Resolver (Q-FED-3), HA, the rpm.
 
+
+## 10. Stages 1 and 2 on rig-fed-1a: the workflow and its rehearsal (2026-12-02)
+
+Work items 3 and 7 are `.forgejo/workflows/rig-fed-1a-stage.yml` (dispatch only, concurrency group `fed`, one node, plain git and shell) running `tests/rig/fed_stage.py`
+(`TEST FD.<phase>.<id> PASS|FAIL [fed-1a]` lines; unit test `tests/test_fed_stage.py`). One phase per dispatch, input `phase`:
+
+| Phase | What it does |
+|---|---|
+| `probe` | read-only: networkd active, NetworkManager not, the owner's `10-fedora-wan.network` present, WAN address and default route, DNS |
+| `proof` | builds `dmzd` and `dmzctl` on the node (Go from dnf's PATH or the go.dev tarball as `dmzd_build.py` does; no Zig: the lease hook is not needed before `register_leases`), installs them with `packaging/arch/dmzd.service` and the tmpfiles file by hand (3.2), writes the stage 1 document from the facts the node has, **then proves the way back**: (A) `dmzctl apply --window 1` through the daemon, never confirmed, must be undone by dmzd; (B) a second apply, then the external dead-man fired by hand must leave the node as `probe` saw it. Nothing is kept |
+| `stage1` | the same apply on a 5 minute window, `dmzctl confirm`, then `host check`, ruleset (`nft -c`), ssh rule, units and their enabling, `status`, `doctor`, `test`, `converged`, chrony synchronised, `systemctl --failed` |
+| `reboot` | arms the dead-man, reboots; the job `post` (after the boot) repeats the stage 1 checks and disarms |
+| `stage2` | `time`, `dhcp`, `dns`, `routing` one after the other, each on a 4 minute window: packages by dnf first, the apply through the daemon, the validator on the files the apply wrote (`chronyd -p`, `kea-dhcp4 -t`, `bird -p`), then `confirm`. `dnsdist --check-config` runs on the rendered file because the DNS apply cannot start (Q-FED-3: no `knot-resolver.service`) |
+
+Safety: the WAN is the management NIC, so every change goes through the daemon's apply (R-APPLY-52), never `-e`, `--tags` or `dmzctl takeover`; the document keeps the NIC names (`ens18`, `ens19`: no rename); `wan_to_local: [icmp, ssh]` stays; an external
+dead-man (a real systemd timer with `Persistent=true`, `/usr/local/sbin/fed-stage-deadman.sh`) is armed before the first apply and disarmed only when every check passed: it stops dmzd, deletes `table inet dmz` and the dmz-written network files, restores
+`resolv.conf` and runs `networkctl reconfigure`. It never matches the owner's WAN file (not `*-dmz-*`, 9.2).
+
+Rehearsal on the local bed (Fedora 45 guest, networkd taken over with `--static`, binaries of the checkout, `FED_WAN=ens3 FED_LAN=ens4 FED_BINDIR=...`): found **three defects of the harness** (a `systemctl stop` that names an unloaded unit stops nothing, so the dead-man
+left dmzd running; chrony needs a moment to synchronise; a masked `NetworkManager-wait-online` is "failed") and **three of dmzd**: [report-87](../../bug_reports/report-87.md) (a rolled-back first apply leaves `table inet dmz` loaded), [report-88](../../bug_reports/report-88.md)
+(`dmzd serve` exits 1 at boot recovery when the file to reload for is already gone), [report-89](../../bug_reports/report-89.md) (a feature whose packages are missing cannot be applied through the daemon: the plan's check run fails on the absent unit;
+the in-process path of 9.8 does not show it). Results: proof 28 pass and 1 fail (report-87), stage 1 and the reboot all pass (27 checks after the boot), stage 2 time, dhcp and routing pass, dns blocked by Q-FED-3.

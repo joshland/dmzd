@@ -1,0 +1,131 @@
+"""tests/rig/fed_stage.py and .forgejo/workflows/rig-fed-1a-stage.yml (docs/dev/FEDORA-PLAN.md work items 3 and 7): the document the node gets, the judges, and the
+shape of the workflow (dispatch only, group fed, one node, no actions, every phase it names exists)."""
+import json
+import os
+import re
+import sys
+import unittest
+
+import yaml
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(ROOT, "tests", "rig"))
+
+import fed_stage as F  # noqa: E402
+
+WF = os.path.join(ROOT, ".forgejo", "workflows", "rig-fed-1a-stage.yml")
+FACTS = {"macs": {"wan": "bc:24:11:87:f1:03", "lan": "bc:24:11:31:42:cf"}, "address": "10.77.9.172/24", "gateway": "10.77.9.1", "dns": ["10.77.9.1"]}
+
+
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        with open(WF) as fh:
+            self.text = fh.read()
+        self.d = yaml.safe_load(self.text)
+        self.on = self.d.get("on", self.d.get(True))
+
+    def test_dispatch_only_group_fed(self):
+        self.assertEqual(list(self.on), ["workflow_dispatch"])
+        self.assertEqual(self.d["concurrency"]["group"], "fed")
+        self.assertFalse(self.d["concurrency"]["cancel-in-progress"])
+
+    def test_only_rig_fed_1a_plain_steps(self):
+        for name, job in self.d["jobs"].items():
+            self.assertEqual(job["runs-on"], "rig-fed-1a", name)
+            for st in job["steps"]:
+                self.assertNotIn("uses", st, f"{name}: a node without a JavaScript runtime cannot run actions")
+        for other in ("rig-fed-1b", "rig-fed-cli", "rig-fed-isp"):
+            self.assertNotIn(other, self.text)
+
+    def test_every_phase_it_runs_exists(self):
+        named = set(re.findall(r"fed_stage\.py (\w+)", self.text))
+        self.assertTrue(named <= set(F.PHASES), named)
+        for p in ("probe", "proof", "stage1", "reboot", "post", "stage2"):
+            self.assertIn(p, F.PHASES)
+
+    def test_reboot_then_post_after_the_dying_job(self):
+        jobs = self.d["jobs"]
+        self.assertEqual(jobs["post"]["needs"], "reboot")
+        self.assertIn("always()", jobs["post"]["if"])
+        self.assertIn("!= 'reboot'", jobs["run"]["if"])
+
+    def test_inputs_pass_ci_run_filters(self):
+        sys.path.insert(0, os.path.join(ROOT, "tests", "rig"))
+        import ci_run
+        for k, v in {"phase": "stage2", "blocks": "time-dhcp-dns-routing", "wan_prefix": "24"}.items():
+            ci_run.check_dispatch_args("rig-fed-1a-stage.yml", None, {k: v}, "master")
+        self.assertEqual(ci_run.rig_groups("rig-fed-1a-stage.yml"), {"fed"})
+
+
+class Judges(unittest.TestCase):
+    def test_addr_and_gateway(self):
+        ip = [{"addr_info": [{"family": "inet", "scope": "global", "local": "10.77.9.172", "prefixlen": 24}]}]
+        self.assertEqual(F.addr_facts(ip), ("10.77.9.172", 24))
+        self.assertIsNone(F.addr_facts([{"addr_info": [{"family": "inet", "scope": "host", "local": "127.0.0.1", "prefixlen": 8}]}]))
+        self.assertEqual(F.default_gateway([{"dst": "default", "dev": "ens18", "gateway": "10.77.9.1"}]), "10.77.9.1")
+        self.assertIsNone(F.default_gateway([{"dst": "default", "dev": "ens19", "gateway": "10.0.0.1"}]))
+
+    def test_dns_servers(self):
+        for text, rc, want in (("Link 2 (ens18): 10.77.9.1 10.77.9.2 fe80::1", "", ["10.77.9.1", "10.77.9.2"]),
+                               ("", "nameserver 127.0.0.53\nnameserver 192.0.2.7\nnameserver 192.0.2.7", ["192.0.2.7"]),
+                               ("Link 2 (ens18):", "nameserver 127.0.0.53", [])):
+            self.assertEqual(F.dns_servers(text, rc), want)
+
+    def test_host_check_rows(self):
+        rows = F.host_check_rows("ok   operating system   Fedora Linux\nFIX  wg  not installed (dnf install wireguard-tools)\nnoise\n")
+        self.assertEqual([s for s, _ in rows], ["ok", "FIX"])
+
+    def test_deadman_never_matches_the_owners_wan_file(self):
+        # FEDORA-PLAN 9.2: a file called *-dmz-* is deleted by dmzd's own rollback; the dead-man deletes the same names and must keep the owner's file
+        self.assertNotIn("-dmz-", os.path.basename(F.WAN_FILE))
+        script = F.deadman_script()
+        self.assertIn("nft delete table inet dmz", script)
+        self.assertIn("networkctl reconfigure ens18", script)
+        self.assertIn(F.WAN_FILE, script)
+        svc, tmr = F.deadman_units("2026-12-02 10:00:00")
+        self.assertIn("Persistent=true", tmr)
+        self.assertIn("OnCalendar=2026-12-02 10:00:00", tmr)
+        self.assertIn(F.DEADMAN_SH, svc)
+
+
+class Document(unittest.TestCase):
+    def test_stage1_is_a_single_schema2_node_on_ens18_ens19(self):
+        cfg = F.build_config(FACTS)
+        self.assertEqual(cfg["schema_version"], 2)
+        self.assertEqual((cfg["wan"]["name"], cfg["lan"]["name"]), ("ens18", "ens19"))        # no rename: the management NIC keeps its name
+        self.assertEqual(cfg["wan"]["address"], "10.77.9.172/24")
+        self.assertIn("ssh", cfg["firewall"]["wan_to_local"])                                  # the management path is the WAN (R-CLI-52)
+        for k in ("dhcp", "dns"):
+            self.assertFalse(cfg["lan"][k]["enabled"], k)        # both default to on
+        for k in ("routing", "dns"):
+            self.assertNotIn(k, cfg)
+        json.dumps(cfg)
+
+    def test_one_feature_at_a_time(self):
+        self.assertTrue(F.build_config(FACTS, ["dhcp"])["lan"]["dhcp"]["enabled"])
+        c = F.build_config(FACTS, ["dhcp", "dns"])
+        self.assertTrue(c["lan"]["dns"]["enabled"])
+        self.assertEqual(c["dns"]["upstream"]["servers"], ["10.77.9.1"])
+        r = F.build_config(FACTS, ["routing"])["routing"]
+        self.assertEqual(r["bgp"]["neighbors"][0]["address"], "192.168.93.31")
+        self.assertEqual(r["bgp"]["neighbors"][0]["source"], "ens19")
+
+    def test_the_document_validates_on_the_models_own_rules(self):
+        # the same keys the rig suites use (tests/rig/rigcfg.py); a typo here would only show on the node
+        import subprocess, tempfile
+        dz = os.path.join(ROOT, "cmd", "dmzctl")
+        self.assertTrue(os.path.isdir(dz))
+        if not os.environ.get("FED_STAGE_GO"):
+            self.skipTest("set FED_STAGE_GO=1 to run dmzctl validate on every stage document (needs go)")
+        with tempfile.TemporaryDirectory() as d:
+            exe = os.path.join(d, "dmzctl")
+            subprocess.run(["go", "build", "-o", exe, "./cmd/dmzctl"], cwd=ROOT, check=True)
+            for feats in ([], ["dhcp"], ["dhcp", "dns"], ["dhcp", "dns", "routing"]):
+                p = os.path.join(d, "g.yml")
+                open(p, "w").write(json.dumps(F.build_config(FACTS, feats)))
+                r = subprocess.run([exe, "-c", p, "validate", p], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, f"{feats}: {r.stdout}{r.stderr}")
+
+
+if __name__ == "__main__":
+    unittest.main()

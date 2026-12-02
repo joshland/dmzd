@@ -1,0 +1,102 @@
+# dmzd on Fedora, stages 1 and 2 on rig-fed-1a (docs/dev/FEDORA-PLAN.md work items 3 and 7; script tests/rig/fed_stage.py). Dispatch only; never on a push.
+# One phase per dispatch (input `phase`), always on the pushed commit:
+#   probe   read-only look at the node (changes nothing)
+#   proof   build, install, then prove the way back: dmzd's rollback on an unconfirmed apply, then the external dead-man (nothing is kept)
+#   stage1  the single standalone configuration, applied through the daemon on a rollback window, confirmed, checked
+#   reboot  arms the dead-man and reboots (the `reboot` job dies with the node: expected); the `post` job then checks the node after the boot
+#   stage2  one feature at a time (time, dhcp, dns, routing), each with its validator; input `blocks` (letters and `-`: time-dhcp-dns-routing)
+# rig-fed-1a is managed by systemd-networkd with a static WAN that is also its management address: every change goes through the daemon's apply
+# (snapshot and rollback timer) with an external dead-man beside it. Only this node runs; 1b, cli and isp are not taken over and are never touched.
+# Host mode, root, plain git and shell steps (no actions/checkout, no artifact actions), concurrency group `fed`, like rig-fed-inventory.
+name: rig-fed-1a-stage
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "probe | proof | stage1 | reboot | stage2"
+        default: "probe"
+      blocks:
+        description: "stage2 blocks, joined with -: time-dhcp-dns-routing"
+        default: "time-dhcp-dns-routing"
+      wan_prefix:
+        description: "force the WAN prefix length in the document (empty: as the NIC has it)"
+        default: ""
+
+concurrency:
+  group: fed
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: ${{ inputs.phase != 'reboot' }}
+    runs-on: rig-fed-1a
+    timeout-minutes: 60
+    env:
+      PHASE: ${{ inputs.phase || 'probe' }}
+      BLOCKS: ${{ inputs.blocks || 'time-dhcp-dns-routing' }}
+      WAN_PREFIX: ${{ inputs.wan_prefix }}
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='commit %h %s'
+      - name: Phase
+        run: |
+          cd src
+          python3 -u tests/rig/fed_stage.py "$PHASE" --src "$PWD" --blocks "$(echo "$BLOCKS" | tr - ,)" --wan-prefix "$WAN_PREFIX"
+      - name: Keep the daemon journal on the node
+        if: always()
+        run: |
+          install -d -m 0755 /var/lib/fed-stage
+          journalctl -u dmzd --no-pager -n 300 > /var/lib/fed-stage/dmzd-journal.log 2>&1 || true
+
+  reboot:
+    if: ${{ inputs.phase == 'reboot' }}
+    runs-on: rig-fed-1a
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the commit
+        run: |
+          set -eu
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Check, arm the dead-man, reboot
+        run: |
+          cd src
+          python3 -u tests/rig/fed_stage.py reboot --src "$PWD"
+
+  post:
+    needs: reboot
+    if: ${{ always() && inputs.phase == 'reboot' }}
+    runs-on: rig-fed-1a
+    timeout-minutes: 30
+    steps:
+      - name: Wait for the new boot, fetch the commit
+        run: |
+          set -eu
+          for i in $(seq 1 60); do
+            now=$(cat /proc/sys/kernel/random/boot_id)
+            old=$(cat /var/lib/fed-stage/boot-id-before-reboot 2>/dev/null || echo none)
+            [ "$now" != "$old" ] && break
+            sleep 5
+          done
+          rm -rf src
+          git init -q src
+          cd src
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: token ${{ github.token }}"
+          git fetch -q --depth 1 "${{ github.server_url }}/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: After the reboot
+        run: |
+          cd src
+          python3 -u tests/rig/fed_stage.py post --src "$PWD"
