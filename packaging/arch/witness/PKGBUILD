@@ -1,0 +1,46 @@
+# Maintainer: Joshua Schmidlkofer <joshua@ashbyte.com>
+#
+# dmzd-witness as its own package (WITNESS-PLAN slice p1, R-SW-29): the lease witness for the small box that is neither node of an HA pair (a Raspberry Pi, a VM).
+# One static binary and its unit; nothing is enabled. It conflicts with dmzd, which ships the same binary and unit: a witness is not a node.
+# Arch ARM (aarch64, armv7h) and x86_64. Build from a checkout:   cd packaging/arch/witness && makepkg -si
+# The version is taken from internal/version/version.go and must equal pkgver of packaging/arch/PKGBUILD (a test keeps them in step).
+
+pkgname=dmzd-witness
+pkgver=2.0.55
+pkgrel=1
+pkgdesc='dmzd lease witness: grants the shared-WAN lease to one node of an HA pair at a time'
+arch=(x86_64 aarch64 armv7h)
+url='https://git.ashbyte.com/Firewallers/dmzd'
+license=(GPL-2.0-only)
+depends=(systemd)
+makedepends=(go)
+conflicts=(dmzd)
+sha256sums=()
+options=(!lto !debug)
+
+_root() { cd "$startdir/../../.." && pwd; }
+
+pkgver() {
+  grep -oP 'Version = "\K[^"]+' "$(_root)/internal/version/version.go"
+}
+
+build() {
+  cd "$(_root)"
+  export CGO_ENABLED=0 GOFLAGS='-trimpath -mod=readonly'
+  mkdir -p "$srcdir/bin"
+  go build -ldflags "-s -w -X git.ashbyte.com/Firewallers/dmzd/internal/version.Version=$(pkgver)" -o "$srcdir/bin/dmzd-witness" ./cmd/dmzd-witness
+}
+
+check() {
+  cd "$(_root)"
+  go test ./internal/lease/... ./internal/witness/... ./cmd/dmzd-witness/...
+}
+
+package() {
+  cd "$(_root)"
+  install -Dm755 "$srcdir/bin/dmzd-witness" "$pkgdir/usr/bin/dmzd-witness"
+  install -Dm644 packaging/arch/dmzd-witness.service "$pkgdir/usr/lib/systemd/system/dmzd-witness.service"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 docs/admin/WITNESS.md "$pkgdir/usr/share/doc/$pkgname/WITNESS.md"
+  install -Dm644 packaging/witness/witness.env.example "$pkgdir/usr/share/doc/$pkgname/witness.env.example"
+}

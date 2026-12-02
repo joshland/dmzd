@@ -434,7 +434,8 @@ R-HA-35	HA	built	conntrackd's start-time role step. keepalived runs notify.sh on
 R-HA-36	HA	built, gap	The standby holds the active node's flows. The answer of GET /v1/ha/pair-facts ...		5,TestShort_RHA36,TestParse_RHA36,TestStatus_RHA36_StandbyHoldsTooFewFlows	unit
 R-HA-40	HA	built, gap	Only the active node shapes the WAN. With wan.shaping set in a ...	Q-NET-5	2,TestShaping_RHA40_OnlyTheActiveNodeShapes,TestShaping_RAPPLY60_HandlerRunsTheScript	rig+unit
 R-HA-41	HA	built, gap	Link fitness and the single-link failover. In a shared-WAN pair, with or ...	Q-LEASE-8	8,TestLinkDebounce_RHA41_DownAfterThreeSecondsUpAfterTen,TestLinks_RHA41_SingleLinkFailoverTwoLinksStayPeerUnfitStay,TestLinks_RHA41_AStandbyAndAMachineWithoutLinksAreUntouched	bed+unit
-R-HA-42	HA	built, gap	The death knell on the link-local paths. A guard that is stopped ...	Q-LEASE-6	6,TestBye_RHA42_AcceptedOnlyFromTheLastBootOfAPinnedPeer,TestBye_RHA42_ThreeFramesAndTheFieldsAreSigned,TestBye_RHA42_TheSameBootIsIgnoredAfterItAndANewBootClearsIt	unit
+R-HA-42	HA	built, gap	The death knell on the link-local paths. A guard that is stopped ...	Q-LEASE-6	6,TestBye_RHA42_AcceptedOnlyFromTheLastBootOfAPinnedPeer,TestBye_RHA42_ThreeFramesAndTheFieldsAreSigned,TestBye_RHA42_TheSameBootIsIgnoredAfterItAndANewBootClearsIt	bed+unit
+R-HA-43	HA	built, gap	The dead-man check of the guard. In a shared-WAN pair with ha.witness_lease, ...	Q-LEASE-6	3,TestGuardAlive_RHA43_OnlyWithAWitness,TestGuardAlive_RHA43_TheScriptJudgesTheAgeOfTheStatusFile,TestGuardHeard_RHA43_APingIsNotTheGuard	bed+unit
 R-HE-1	HE	built	/etc/systemd/network/05-dmz-tunnel-he-<wan>.netdev (networkd file rules of network.md R-NET-1): # dmzd (6in4 tunnel <type>). ...		0	unit
 R-HE-2	HE	built	Local= is: local_ipv4 when it is an address; else, with HA, the ...		0	unit
 R-HE-3	HE	built	10-dmz-tunnel-he-<wan>.network: [Match] Name=he-<wan>; [Network] Address=<client_ipv6> (the tunnel /64, prefix /126 or larger), ...		0	none
@@ -618,7 +619,7 @@ R-SW-25	SW	built, gap	No clock comparison. The holder's lease ends at t_send + L
 R-SW-26	SW	planned	A standby shall not become active (MASTER pivot) while a promise it ...		0	unit
 R-SW-27	SW	planned	Grantors, two nodes and no witness: the standby grants the active node's ...	Q-LEASE-6	0	none
 R-SW-28	SW	planned	Two nodes, no witness (Q-LEASE-1, option b): the case of a dead ...	Q-LEASE-1	0	rig+unit
-R-SW-29	SW	built, gap	Witness (optional, one per pair, Q-LEASE-5): a third party that both nodes ...	Q-CORE-6,Q-HA-9,Q-LEASE-2,Q-LEASE-5,Q-LEASE-6,Q-LEASE-7	67,TestWitness_RSW29_GrantTable,TestWitness_RSW29_ChangedOnlyWhenTheHolderMoves,TestWitness_RSW29_RestartKeepsEpochAndIsConservative	rig+unit
+R-SW-29	SW	built, gap	Witness (optional, one per pair, Q-LEASE-5): a third party that both nodes ...	Q-CORE-6,Q-HA-9,Q-LEASE-2,Q-LEASE-5,Q-LEASE-6,Q-LEASE-7	68,TestWitness_RSW29_GrantTable,TestWitness_RSW29_ChangedOnlyWhenTheHolderMoves,TestWitness_RSW29_RestartKeepsEpochAndIsConservative	rig+unit
 R-SW-30	SW	planned	Takeback (11.5) and the planned handover shall use the lease: the releasing ...		0	none
 R-SW-31	SW	planned	Status: the status JSON (ha-guard 3.3) and dmzctl ha status shall show ...		0	rig+unit
 R-SW-32	SW	planned	Tests: the injected-clock unit tests of 11.4 extended with the lease (no ...		0	unit

@@ -155,6 +155,13 @@ func kaConfText(m *model.Model) string {
 			fmt.Sprintf("    weight %d", kaWanCheckW),
 			"}", "")
 	}
+	guardAlive := shared && ha.WitnessLease != nil // R-HA-43: only a pair with a lease witness; every other pair renders what it did
+	if guardAlive {
+		add("vrrp_script dmz_guard_alive {",
+			fmt.Sprintf("    script %q", GuardAliveScript),
+			"    interval 2", "    timeout 3", "    fall 2", "    rise 1", // no weight: a failing check is FAULT (the node stops being MASTER)
+			"}", "")
+	}
 	state := "BACKUP"
 	if preferMaster {
 		state = "MASTER"
@@ -192,8 +199,15 @@ func kaConfText(m *model.Model) string {
 		add("        " + z.Name)
 	}
 	add("    }")
-	if trackScript {
-		add("    track_script {", "        dmz_wan_check", "    }")
+	if trackScript || guardAlive {
+		add("    track_script {")
+		if trackScript {
+			add("        dmz_wan_check")
+		}
+		if guardAlive {
+			add("        dmz_guard_alive")
+		}
+		add("    }")
 	}
 	add("    track_file {", "        dmz_maint")
 	if kaGuarded(m) {
