@@ -97,10 +97,11 @@ listed in the open questions of the report, not hidden. A lost datagram costs on
 | Slice | Content | Status |
 |---|---|---|
 | plan | this document, Q-LEASE-8 | done |
-| a | `internal/lease`: `Witness` (grant, epoch, persistence), `Node` (use of the WAN, fence, failover verdict), unit tests named after R-SW-23 to R-SW-29 | see git log |
-| b | `internal/witness` (frames, replay, server, client) and `cmd/dmzd-witness` (serve, status), the systemd unit and its sandbox, packaging for Arch, deb and rpm | see git log |
-| c | the guard uses the lease: client loop, self-fence via the BACKUP pivot, `lease` in the status JSON, `dmzctl ha status` lines, AL-WIT-1, AL-WIT-2 (and AL-HA-13) with tests in `internal/alerts`, doctor lines | not started |
-| d | `ha.witness_lease` config and validation, `dmzctl ha takeover --force`, admin guide docs/admin/WITNESS.md | not started |
+| a | `internal/lease`: `Witness` (grant, epoch, persistence), `Node` (use of the WAN, fence, failover verdict), unit tests named after the ids | done |
+| b | `internal/witness` (frames, replay, server, client) and `cmd/dmzd-witness` (serve, status), the systemd unit and its sandbox, packaging for Arch, deb and rpm (the unit is installed by the dmzd package, not enabled) | done |
+| c1 | `witness.Runner` (the request loop feeding `lease.Node`, fake-tested), `alerts.WitnessConds` (AL-WIT-1, AL-WIT-2) with catalogue rows | done |
+| c2 | the guard uses it: start the Runner from `haguardd`, the fence as a hold with reason `lease` (keepalived goes BACKUP through the hold file), a `witness` object in the status JSON (the `lease` key is the dhcp lease), `dmzctl ha status` and doctor lines, feeding `alerts.WitnessConds` in the engine, AL-HA-13 | not started |
+| d | `ha.witness_lease` config and validation, `dmzctl ha takeover --force`; the admin guide docs/admin/WITNESS.md exists (service only) and grows with the slice | guide done, rest not started |
 | rig | phase for rig-sa, blocks as in section 6, wiring in `tests/rig` and judge tests | not started |
 | later | the standby's own grant (R-SW-24, R-SW-27, Q-LEASE-8 option A), LAN-life detector (R-SW-28), handover through the lease (R-SW-30), a separate `dmzd-witness` package (Q-LEASE-7 action) | not started |
 

@@ -1,7 +1,7 @@
 # Contract: the link-local heartbeat, the pair pin, and the lease (planned)
 
-**Status:** the link-local hello and heartbeat and the pin are **built** (Q-HA-9, Q-HA-10; R-SW-36, R-SW-38). The lease renewals and grants and the witness protocol are **planned, not built**
-(Q-LEASE-1 to Q-LEASE-6; R-SW-23 to R-SW-33): `internal/lease` and `internal/witness` are empty packages and `cmd/dmzd-witness` is a stub that exits 2. Component spec:
+**Status:** the link-local hello and heartbeat and the pin are **built** (Q-HA-9, Q-HA-10; R-SW-36, R-SW-38). The witness protocol (section 8) is **built** as a server and a client library (`internal/witness`, `cmd/dmzd-witness`; R-SW-29, built, gap: the guard does not use it yet). The node-to-node lease renewals and grants
+are **planned, not built** (Q-LEASE-1 to Q-LEASE-6, Q-LEASE-8; R-SW-24, R-SW-27). Component spec:
 [../spec/shared-wan-lease.md](../spec/shared-wan-lease.md). Code: `internal/ha/ll` (frames, paths, sockets, discovery), `internal/ha/pairing` (keys, pin, code), `internal/haguardd/ll.go` (the
 guard's paths), `internal/ctl/ha/pair.go` (`dmzctl ha pair`).
 
@@ -29,7 +29,7 @@ Both nodes send and receive on every path: the heartbeat is symmetric, and each 
 - **The pin** is local: `/var/lib/dmz/ha/peer.json` (0600), written by `dmzctl ha pair` after the admin confirmed the code on both consoles, or pre-seeded by `ha.peer_key` in gateway.yml, which wins.
   This node's key: `/var/lib/dmz/ha/pair.key` (0600, base64 X25519 private key).
 - **Planned lease:** signed UDP datagrams with the same key and the replay rules of the sync channel ([ha-guard](ha-guard.md) 3.1), on every heartbeat path (Q-LEASE-3); HTTP stays for the lease
-  copy and takeback. The witness speaks the same protocol whether it runs as `dmzd-witness` or inside a dmzd (Q-LEASE-2). Nothing of this exists yet.
+  copy and takeback. The witness speaks the same protocol whether it runs as `dmzd-witness` or inside a dmzd (Q-LEASE-2); it is section 8. The node-to-node lease does not exist yet.
 
 ## 3. Messages
 
@@ -153,3 +153,34 @@ TestHandle_RSW38_ReplayedPairingFramesAreDropped, TestCommit_RSW38_ContractVecto
 TestVerifyReveal_RSW38_TheCommitmentBinds, TestCode_RSW38_GrindingCannotChooseTheCode, TestPair_RSW38_AttackerAndOldPeerAreRefused, TestKeys_QHA10_PublicDerivationAndFingerprint, TestCheck_QHA10_PinStates, TestStore_QHA10_KeyAndPinFiles0600,
 TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive, TestPath_RHA34_FramesMeasureThePeersClock, TestPath_RHA34_PeerBeyondTheReplayWindowIsStillMeasured, TestPath_RHA34_ReplayedFramesAreNoReading, TestLLPaths_QHA9_ReloadAddsAndRemovesPaths, TestLLHeartbeatPort_QHA9_EqualsLibraryDefault; rig L1 to L6. The lease and the witness have no
 tests (R-SW-32).
+
+## 8. The witness protocol (R-SW-29)
+
+Built in `internal/witness` (frames, server, client) and `internal/lease` (the grant table, `Witness`; the node's verdicts, `Node`). Plan and reasons: [WITNESS-PLAN](../dev/WITNESS-PLAN.md).
+
+| Message | From | To |
+|---|---|---|
+| request (`kind: req`, `op` acquire, renew, release or probe) | a node's guard | the witness, UDP port **7947** (IPv4 or IPv6; a path that does not use the WAN) |
+| answer (`kind` grant, refuse or info) | the witness | the requester's source address |
+
+**Authority.** HMAC-SHA256 with the pair's sync key, `ha.SignFrame(key, "WL1", "/wl/<pair>", body, ts)`: the method and path differ from the link-local heartbeat (`LL1`), so a frame of one family never verifies as the other. The
+witness serves one pair (Q-LEASE-5) and drops a frame of another `pair`. A frame with a bad MAC gets no answer.
+
+**Frame** (one JSON object per datagram, at most 1024 bytes; the field order is the signing order; empty optional fields are left out):
+`v`, `kind`, `op` (request), `node` (the sender of a request; the requester in an answer; 1 to 64 characters), `wit` (the witness's name), `pair`, `boot`, `seq`, `rboot`, `rseq` (an answer echoes the request's), `ts` (epoch seconds),
+`epoch` (a request: the epoch the node believes it holds; an answer: the current epoch), `holder`, `l_ms`, `left_ms` (the promise remaining), `reason`, `sig`.
+
+**Replay.** The witness drops a request whose `ts` is more than 10 s (`ha.ReplayWindow`) from its clock, whose `seq` does not exceed the last of the same `boot` and node, or whose `boot` is new with a `ts` not newer than the last
+accepted of that node; it remembers at most 8 node names. A client accepts an answer only when it echoes the `boot` and `seq` of a request it sent and names it as the requester, so a captured answer cannot be replayed
+against a later request. The lease a grant gives ends at the client's `t_send + L`, `t_send` being the monotonic time before the request was written (R-SW-25).
+
+**Grant rules** (`lease.Witness`, on the witness's monotonic clock): acquire is granted when nobody holds the lease, the promise (`t_grant + L + G`) has ended or the requester holds it; a change of holder increments the epoch;
+otherwise it is refused with `held by <node>`. Renew is granted to the holder at the current epoch; a wrong epoch or another holder is refused (`stale epoch`, `held by`). Release by the holder at the current epoch ends the promise at
+once. Probe answers `info` and changes nothing. After a restart the witness keeps the epoch and holder from its state file (`/var/lib/dmzd-witness/state.json`, 0600, written when the holder changes) and treats the holder's
+promise as running for `L + G` from the start.
+
+**Failure behaviour.** A forged, replayed, foreign-pair or oversized datagram is dropped and counted; nothing is answered. A corrupt state file stops the witness at start (the epoch must never go back). A state file that cannot be
+written is counted (`SaveErrors`) and logged; the grant stands. A client treats any error or a missing answer as "the witness did not answer" (`ErrNoAnswer`); what the node does then is Q-LEASE-6, `lease.Node`.
+
+Tests: TestFrame_RSW29_RoundTripAndMAC, TestFrame_RSW29_NotALinkLocalFrame, TestServer_RSW29_GrantsOneHolderAtATimeAndAdvancesTheEpoch, TestServer_RSW29_DropsForgedReplayedAndForeignRequests, TestServer_RSW29_BoundedReplayTable,
+TestServer_RSW29_RestartKeepsTheEpochOnDisk, TestClient_RSW29_OverUDPLoopback, TestWitness_RSW29_GrantTable, TestWitness_RSW32_NoOverlapUnderClockRateSkew.
