@@ -100,8 +100,9 @@ def build_config(facts, features=(), lan_cidr=LAN_CIDR):
     cfg = {
         "schema_version": 2,
         "hostname": "rig-fed-1a",
-        "wan": {"match": {"mac": facts["macs"]["wan"]}, "name": WAN, "mode": "gateway", "address": facts["address"],
-                "gateway": facts["gateway"], "dns": list(facts["dns"])},
+        # the hypervisor hands the WAN NIC MTU 9100; the rig's rule is 1500 (R-DOC-1, AL-NET-1 in run 1104): the NIC is declared as a link with mtu 1500 and the WAN sits on it
+        "links": [{"name": WAN, "kind": "ethernet", "match": {"mac": facts["macs"]["wan"]}, "mtu": 1500}],
+        "wan": {"link": WAN, "mode": "gateway", "address": facts["address"], "gateway": facts["gateway"], "dns": list(facts["dns"])},
         "lan": {"match": {"mac": facts["macs"]["lan"]}, "name": LAN, "mode": "flat", "address": lan_cidr, "domain": "fed.test",
                 "dhcp": {"enabled": False}, "dns": {"enabled": False}},     # both default to on: stage 1 has neither
         # ssh on the WAN: the management path is the WAN NIC itself (docs/dev/FEDORA-PLAN.md 9.7; R-CLI-52)
@@ -120,6 +121,19 @@ def build_config(facts, features=(), lan_cidr=LAN_CIDR):
                                                  "redistribute": ["connected"]}]},
                           "filters": [{"name": "bgp-in", "rules": [{"match": "10.200.1.0/24", "action": "accept"}]}]}
     return cfg
+
+
+def doctor_defects(text):
+    """`dmzctl doctor --json` -> ([defect findings other than the WAN's link MTU], [the WAN link MTU defects]). An unreadable answer is one defect."""
+    try:
+        fs = json.loads(text).get("findings") or []
+    except (TypeError, ValueError, AttributeError):
+        return ["doctor output is not JSON"], []
+    other, mtu = [], []
+    for f in fs:
+        if isinstance(f, dict) and f.get("level") == "defect":
+            (mtu if f.get("check", "").startswith("mtu.link") else other).append(f"{f.get('check')} {f.get('alert', '')}".strip())
+    return other, mtu
 
 
 def host_check_rows(text):
@@ -457,7 +471,10 @@ def phase_proof(a):
     # what the rollback leaves behind is recorded, not fatal: the node stays reachable and the dead-man (B) cleans up (report-87, report-90)
     t.rec("A.table", nft_dmz()[0] != 0, "...and the ruleset it loaded is gone (report-87: a first apply's table stays loaded)")
     ok = net_intact(t, "A.net2")
-    t.rec("A.dns", sh(["getent", "hosts", "fedoraproject.org"], show=False)[0] == 0, "name resolution works after dmzd's rollback")
+    dns_ok = sh(["getent", "hosts", "fedoraproject.org"], show=False)[0] == 0
+    if not dns_ok:      # run 1103: names did not resolve after the rollback; say why (resolv.conf, resolved, per-link servers)
+        sh("ls -l /etc/resolv.conf; cat /etc/resolv.conf; systemctl is-active systemd-resolved; systemctl is-enabled systemd-resolved; resolvectl dns; ls -l /etc/systemd/resolved.conf.d 2>&1")
+    t.rec("A.dns", dns_ok, "name resolution works after dmzd's rollback (report-91)")
     t.rec("A.files", sorted(os.listdir(NETD)) == before_files, f"/etc/systemd/network is as before (report-90): {sorted(os.listdir(NETD))}")
     t.rec("A.addr", not sh(["ip", "-4", "-o", "addr", "show", "dev", LAN], show=False)[1].strip(), f"{LAN} has no address again (report-90)")
     if not (gone and ok):
@@ -511,8 +528,10 @@ def stage1_checks(t, f):
     t.rec("time.sync", synced, "chronyd is synchronised to a source (Leap status Normal)")
     rc, out = sh(["dmzctl", "status"])
     t.rec("status", rc == 0, "dmzctl status runs")
-    rc, out = sh(["dmzctl", "doctor", "--no-probe"])
-    t.rec("doctor", rc in (0, 1), f"dmzctl doctor: no defect (exit 0 or 1, got {rc})")
+    rc, out = sh(["dmzctl", "doctor", "--no-probe", "--json"])
+    defects, mtu = doctor_defects(out)
+    t.rec("doctor", not defects, f"dmzctl doctor: no defect besides the live WAN MTU (exit {rc}; defects: {defects})")
+    t.rec("mtu", not mtu, f"{WAN} has MTU 1500 as the document says (a link's .link file applies at the next boot or re-add: {mtu or 'ok'})")
     rc, out = sh(["dmzctl", "test"])
     t.rec("test", rc == 0, f"dmzctl test: the box does what the config says (rc {rc})")
     rc, out = sh(["dmzctl", "converged"])

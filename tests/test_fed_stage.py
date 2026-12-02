@@ -75,6 +75,14 @@ class Judges(unittest.TestCase):
         self.assertEqual(F.wan_file_dns("[Network]\nDHCP=no\nDNS=172.16.77.21 172.16.77.11\nDNS=fe80::1\n"), ["172.16.77.21", "172.16.77.11"])
         self.assertEqual(F.wan_file_dns(""), [])
 
+    def test_doctor_defects(self):
+        doc = json.dumps({"exit": 2, "findings": [{"check": "mtu.link ens18", "level": "defect", "alert": "AL-NET-1"}, {"check": "time.sync", "level": "ok"},
+                                                    {"check": "boot", "level": "warn"}]})
+        self.assertEqual(F.doctor_defects(doc), ([], ["mtu.link ens18 AL-NET-1"]))
+        doc = json.dumps({"findings": [{"check": "time.sync", "level": "defect", "alert": "AL-TIME-1"}]})
+        self.assertEqual(F.doctor_defects(doc), (["time.sync AL-TIME-1"], []))
+        self.assertEqual(F.doctor_defects("junk")[0], ["doctor output is not JSON"])
+
     def test_host_check_rows(self):
         rows = F.host_check_rows("ok   operating system   Fedora Linux\nFIX  wg  not installed (dnf install wireguard-tools)\nnoise\n")
         self.assertEqual([s for s, _ in rows], ["ok", "FIX"])
@@ -96,7 +104,8 @@ class Document(unittest.TestCase):
     def test_stage1_is_a_single_schema2_node_on_ens18_ens19(self):
         cfg = F.build_config(FACTS)
         self.assertEqual(cfg["schema_version"], 2)
-        self.assertEqual((cfg["wan"]["name"], cfg["lan"]["name"]), ("ens18", "ens19"))        # no rename: the management NIC keeps its name
+        self.assertEqual((cfg["links"][0]["name"], cfg["wan"]["link"], cfg["lan"]["name"]), ("ens18", "ens18", "ens19"))        # no rename: the management NIC keeps its name
+        self.assertEqual(cfg["links"][0]["mtu"], 1500)                                         # the hypervisor's 9100 would be a doctor defect (AL-NET-1)
         self.assertEqual(cfg["wan"]["address"], "10.77.9.172/24")
         self.assertIn("ssh", cfg["firewall"]["wan_to_local"])                                  # the management path is the WAN (R-CLI-52)
         for k in ("dhcp", "dns"):
