@@ -5,6 +5,7 @@
 //
 //	dmzd-witness serve --pair <vrid> [--listen [::]:7947] [--key-file /etc/dmz/ha/sync.key] [--state /var/lib/dmzd-witness/state.json] [--name <name>]
 //	dmzd-witness status [--state <file>]
+//	dmzd-witness probe --addr <host:port> --pair <vrid> [--node <name>] [--key-file <file>]
 package main
 
 import (
@@ -36,8 +37,9 @@ const (
 
 func completion() *clicomplete.Node {
 	serve := &clicomplete.Node{Name: "serve", Opts: []clicomplete.Opt{{Names: []string{"--pair"}}, {Names: []string{"--listen"}}, {Names: []string{"--key-file"}}, {Names: []string{"--state"}}, {Names: []string{"--name"}}, {Names: []string{"--lease-ms"}}, {Names: []string{"--guard-ms"}}}}
+	probe := &clicomplete.Node{Name: "probe", Opts: []clicomplete.Opt{{Names: []string{"--addr"}}, {Names: []string{"--pair"}}, {Names: []string{"--node"}}, {Names: []string{"--key-file"}}}}
 	status := &clicomplete.Node{Name: "status", Opts: []clicomplete.Opt{{Names: []string{"--state"}}}}
-	return &clicomplete.Node{Opts: []clicomplete.Opt{{Names: []string{"--version"}}}, Subs: []*clicomplete.Node{serve, status, {Name: "completion", ArgVals: []string{"bash"}}}}
+	return &clicomplete.Node{Opts: []clicomplete.Opt{{Names: []string{"--version"}}}, Subs: []*clicomplete.Node{serve, status, probe, {Name: "completion", ArgVals: []string{"bash"}}}}
 }
 
 func main() {
@@ -50,7 +52,7 @@ func main() {
 
 func run(args []string, out, errw io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errw, "usage: dmzd-witness serve --pair <vrid> [--listen addr] [--key-file file] [--state file] | status [--state file] | --version")
+		fmt.Fprintln(errw, "usage: dmzd-witness serve --pair <vrid> [--listen addr] [--key-file file] [--state file] | status [--state file] | probe --addr host:port --pair <vrid> | --version")
 		return 2
 	}
 	switch args[0] {
@@ -59,6 +61,8 @@ func run(args []string, out, errw io.Writer) int {
 		return 0
 	case "serve":
 		return serve(args[1:], errw)
+	case "probe":
+		return probe(args[1:], out, errw)
 	case "status":
 		return status(args[1:], out, errw)
 	}
@@ -121,5 +125,39 @@ func status(args []string, out, errw io.Writer) int {
 	}
 	b, _ := json.MarshalIndent(map[string]any{"pair": st.Pair, "holder": st.Holder, "epoch": st.Epoch, "state_file": *statePath, "version": version.Version}, "", "  ")
 	fmt.Fprintln(out, strings.TrimSpace(string(b)))
+	return 0
+}
+
+// probe sends one signed probe to a running witness and prints its answer as JSON (exit 0), or says it did not answer (exit 1). A probe changes nothing on the
+// witness: it is how an admin, `dmzctl doctor` later and the rig see that a node reaches the witness with the pair's key. Only the probe op exists here, never acquire.
+func probe(args []string, out, errw io.Writer) int {
+	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
+	fs.SetOutput(errw)
+	addr := fs.String("addr", "", "host:port of the witness (required)")
+	pair := fs.String("pair", "", "the pair's vrid (required)")
+	keyFile := fs.String("key-file", defaultKey, "the pair's sync key")
+	hn, _ := os.Hostname()
+	node := fs.String("node", hn, "the node name the probe is sent as")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *addr == "" || *pair == "" {
+		fmt.Fprintln(errw, "dmzd-witness: probe needs --addr and --pair")
+		return 2
+	}
+	key, err := secretfiles.Read(*keyFile, secretfiles.Policy{})
+	if err != nil {
+		fmt.Fprintf(errw, "dmzd-witness: %v\n", err)
+		return 1
+	}
+	c := witness.NewClient(*addr, key, *node, *pair)
+	c.Timeout = time.Second
+	rep, err := c.Request(lease.OpProbe, 0)
+	if err != nil {
+		fmt.Fprintf(errw, "dmzd-witness: %v\n", err)
+		return 1
+	}
+	b, _ := json.MarshalIndent(map[string]any{"kind": rep.Kind, "holder": rep.Holder, "epoch": rep.Epoch, "left_ms": rep.Left.Milliseconds(), "lease_ms": rep.L.Milliseconds()}, "", "  ")
+	fmt.Fprintln(out, string(b))
 	return 0
 }

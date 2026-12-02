@@ -420,9 +420,20 @@ type Ha struct {
 	// WanCheckFall is ha.wan_check.fall (Q-HA-34): consecutive failed WAN gateway checks before the WAN counts as down. nil when the document does not set it;
 	// WanFall gives the value in force.
 	WanCheckFall *int64 `json:"-"`
+	// WitnessLease is ha.witness_lease (R-SW-29, schema v2, shared WAN): the lease witness's address and port; nil when absent.
+	WitnessLease *WitnessLease `json:"-"`
 	// Overlay is the WireGuard overlay over the link-local link (Q-HA-9 layers 2 and 3); nil unless mode linklocal.
 	Overlay *LinkOverlay `json:"overlay,omitempty"`
 }
+
+// WitnessLease is ha.witness_lease: where the pair's lease witness listens (dmzd-witness, UDP, default port 7947).
+type WitnessLease struct {
+	Addr netip.Addr
+	Port int64
+}
+
+// DefaultWitnessPort is the port of dmzd-witness (internal/witness.DefaultPort).
+const DefaultWitnessPort = 7947
 
 // HaLink is ha.link (Q-HA-9): Mode is always "linklocal" (Q-HA-22: the v4 mode is gone); Kind "dedicated" or "vlan" (Vlan then set).
 type HaLink struct {

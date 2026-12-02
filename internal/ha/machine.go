@@ -508,6 +508,21 @@ func (m *Machine) TakebackCmd(now float64) (bool, string) {
 	return true, "this node released the WAN: the primary takes it over"
 }
 
+// ForceCmd is the admin's forced takeover (11.14: `dmzctl ha takeover --force`, Q-LEASE-6 rule 4): it releases a held node without a witness grant, so keepalived may make it
+// active. It is refused while the peer is heard on any path (class other than dead: use a planned handover, takeback on the peer or `ha failover` there). No promise has been
+// given by this node until the standby's own lease grant exists (not built), so there is none to wait out; when it does, this is where the wait of L+G goes. who is for the log.
+func (m *Machine) ForceCmd(now float64, who string) (bool, string) {
+	if c := m.Obs.Class(); c != "dead" {
+		return false, "refused: the peer is heard (" + c + "): use a planned handover (`dmzctl ha failover` on the active node, or `dmzctl ha takeback`)"
+	}
+	if !m.Hold {
+		return true, "this node is not held: nothing to release"
+	}
+	m.log("forced takeover by " + who + ": the peer is silent on every path; released without a witness grant")
+	m.release(now, "forced takeover by "+who)
+	return true, "forced: this node is released and may become active; make sure the other node is down or cut off from the WAN"
+}
+
 func pyNone(s string) string {
 	if s == "" {
 		return "None"

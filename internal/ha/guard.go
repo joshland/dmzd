@@ -714,6 +714,19 @@ func (g *Guard) Control(line []byte) []byte {
 		ok, msg := g.machine.TakebackCmd(now)
 		g.mu.Unlock()
 		return answer(obj{{"ok", ok}, {"message", msg}})
+	case "takeover": // 11.14, Q-LEASE-6 rule 4: the admin's forced takeover; the CLI asked for confirmation
+		if !truthy(req["force"]) {
+			return fail("takeover: only the forced takeover exists (\"force\": true)")
+		}
+		who, _ := req["who"].(string)
+		if who == "" {
+			who = "an admin (unnamed)"
+		}
+		g.mu.Lock()
+		ok, msg := g.machine.ForceCmd(now, who)
+		g.mu.Unlock()
+		g.Sys.Log("takeover --force by " + who + ": " + msg)
+		return answer(obj{{"ok", ok}, {"message", msg}})
 	case "ratelimit": // R-HA-30: the operator's reset of the role-change limiter
 		if !truthy(req["reset"]) {
 			return fail("ratelimit: say what to do (\"reset\": true)")

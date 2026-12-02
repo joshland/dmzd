@@ -23,6 +23,9 @@ func checkHALink(cfg dict) []string {
 	if h != nil && has(h, "damping") { // Q-HA-16: the guard's flap damping and role limit
 		errs = append(errs, checkHADamping(cfg, h)...)
 	}
+	if h != nil && has(h, "witness_lease") { // R-SW-29, Q-LEASE-7: the lease witness
+		errs = append(errs, checkWitnessLease(cfg, h)...)
+	}
 	if h != nil && has(h, "wan_check") { // Q-HA-34: the WAN check's fall
 		errs = append(errs, checkHAWanCheck(h)...)
 	}

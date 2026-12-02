@@ -41,6 +41,7 @@ STEPS = [
     ("6", "rig-failover-suite.yml", "", "both", False, "failover under traffic (F manual, G violent)"),
     ("7", "rig-perf-suite.yml", "", "both", False, "performance (P and Q)"),
     ("9i", "rig-suite.yml", "phases: I; he: off", "rig", False, "2.0.x features on the vip pair: NAT-leak guard, pair CA, DHCP to the VIP, ha sync push, local_ports, LLDP"),
+    ("9wtsa", "rig-sa-suite.yml", "phases: WT; he: off", "sa", False, "the lease witness on sa-cli: running, both nodes reach it (WT1); WT2..WT7 are TODO skips until the owner's answers"),
     ("9isa", "rig-sa-suite.yml", "phases: I; he: off", "sa", False, "the same on the shared-ha pair (no overlay-link blocks)"),
     ("8", "rig-suite.yml", "phases: S; stress: vip; minutes: 120; failovers: on", "rig", True, "soak and torture (about 2.5 hours)"),
 ]

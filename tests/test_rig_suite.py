@@ -33,7 +33,7 @@ class Modules(unittest.TestCase):
     run, so a typo in it (run 76: an IndentationError in suite_v.py, untouched by two runs that did not select phase V) would
     otherwise surface only when that phase is next run, on the rig."""
 
-    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_n", "suite_i", "suite_x", "suite_t", "suite_u", "suite_tm", "rigtime", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
+    NAMES = ("suitelib", "rigcfg", "suite_a", "suite_b", "suite_c", "suite_e", "suite_v", "suite_w", "suite_s", "suite_l", "suite_n", "suite_i", "suite_wt", "suite_x", "suite_t", "suite_u", "suite_tm", "rigtime", "stress", "rigprofile", "ispfix", "netheal", "suite", "broker_stub", "coord", "genwf")
 
     def test_every_phase_module_has_the_runner_interface(self):
         """suite.py calls m.blocks() and m.PARTNERS for the phase it loads (run 22: suite_s had no PARTNERS and all four jobs died)."""
@@ -1494,3 +1494,97 @@ class PhaseI(unittest.TestCase):
         self.assertLess(names.index("i5-on"), names.index("i5-off"))
         self.assertLess(names.index("i4-iface"), names.index("i4-end"))
         self.assertLess(names.index("i6-lan"), names.index("i6-wan"))
+
+
+class PhaseWT(unittest.TestCase):
+    """Phase WT (the lease witness on the shared-ha rig, R-SW-29): wiring, the judges WT1 uses fed good and bad output, and the TODO skips of WT2..WT7. No rig needed."""
+
+    def test_wired_in_everywhere(self):
+        import suite_wt
+        self.assertEqual(suite.SA_ONLY_PHASE_NODES["WT"], ["hosta", "hostb", "cli1", "cliw"])
+        self.assertEqual(suite.phase_nodes("WT"), ["hosta", "hostb", "cli1", "cliw"])
+        self.assertNotIn("WT", suite.PHASE_NODES)                      # never in the main rig's workflow
+        self.assertNotIn("WT", [p for p, _, _ in genwf.PHASES])
+        self.assertIn("WT", [p for p, _, _ in genwf.SA_PHASES])
+        self.assertIs(suite.load_phase("WT"), suite_wt)
+        self.assertNotIn("  wt-hosta:", genwf.build())
+        self.assertIn("  wt-hosta:", PhaseN.sa_workflow())
+        self.assertIn("  wt-clean-cli1:", PhaseN.sa_workflow())
+        import campaign
+        step = [x for x in campaign.STEPS if x[0] == "9wtsa"]
+        self.assertEqual([(x[1], x[2], x[3]) for x in step], [("rig-sa-suite.yml", "phases: WT; he: off", "sa")])
+        names = [b.name for b in suite_wt.blocks()]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(names[-1], "final")
+        for b in suite_wt.blocks():
+            for k in b.funcs:
+                self.assertIn(k, suite.phase_nodes("WT"), b.name)
+
+    def test_witness_runs_on_the_lan_side_client(self):
+        import suite_wt
+        wt1 = {b.name: b for b in suite_wt.blocks()}
+        self.assertEqual(list(wt1["wt1-start"].funcs), ["cli1"])         # sa-cli: on the LAN, not on the WAN side (sa-isp = cliw)
+        self.assertEqual(sorted(wt1["wt1-reach"].funcs), ["hosta", "hostb"])
+        self.assertEqual(suite_wt.WIT_PORT, 7947)
+
+    def test_judge_probe(self):
+        import suite_wt
+        good = '{"kind": "info", "holder": "", "epoch": 0, "left_ms": 0, "lease_ms": 1000}'
+        self.assertTrue(suite_wt.judge_probe(good)[0])
+        for bad in ("", "not json", '{"kind": "grant", "holder": "a", "epoch": 1}', '{"kind": "info"}', '{"kind": "info", "holder": "", "epoch": "x"}'):
+            self.assertFalse(suite_wt.judge_probe(bad)[0], bad)
+
+    def test_judge_status_and_serving(self):
+        import suite_wt
+        self.assertTrue(suite_wt.judge_status('{"pair": "", "holder": "", "epoch": 0}')[0])
+        self.assertTrue(suite_wt.judge_status('{"pair": "17", "holder": "sa-a", "epoch": 2}')[0])
+        self.assertFalse(suite_wt.judge_status('{"pair": "99", "holder": "", "epoch": 0}')[0])
+        self.assertFalse(suite_wt.judge_status("oops")[0])
+        self.assertTrue(suite_wt.judge_serving("... dmzd-witness[1]: serving pair 17 on 192.168.17.50:7947 (L 1000 ms)")[0])
+        self.assertFalse(suite_wt.judge_serving("serving pair 18 on x")[0])
+
+    def test_todo_blocks_are_clearly_marked_skips(self):
+        import suite_wt
+
+        class T:
+            def __init__(self):
+                self.rows = []
+
+            def skip(self, tid, why):
+                self.rows.append((tid, why))
+
+        class C:
+            t = T()
+
+        for name, tid, why in suite_wt.TODOS:
+            blk = [b for b in suite_wt.blocks() if b.name == name][0]
+            self.assertEqual(list(blk.funcs), ["hosta"])
+            suite_wt.todo(tid, why)(C)
+        self.assertEqual([r[0] for r in C.t.rows], ["WT2", "WT3", "WT4", "WT5", "WT6", "WT7"])
+        for _, why in C.t.rows:
+            self.assertTrue(why.startswith("TODO: ") and "WITNESS-PLAN.md section 6" in why, why)
+
+    def test_the_witness_is_not_started_without_a_binary(self):
+        import suite_wt
+        import suitelib
+
+        class T:
+            rows = []
+
+            def skip(self, tid, why):
+                self.rows.append(("SKIP", tid))
+
+            def rec(self, tid, res, detail=""):
+                self.rows.append((res, tid))
+
+        class C:
+            t = T()
+            data = {}
+
+        old = suitelib.dmzd_bin_dir
+        suitelib.dmzd_bin_dir = lambda: "/nonexistent"
+        try:
+            suite_wt.wt1_start(C)
+        finally:
+            suitelib.dmzd_bin_dir = old
+        self.assertEqual(C.t.rows, [("SKIP", "WT1.bin")])

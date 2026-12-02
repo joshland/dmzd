@@ -283,6 +283,7 @@ apply --tags dns` (the two nodes do not sync overrides at run time)`. Summaries:
 - `ha failover [--wait 10]`: state BACKUP/FAULT: `this node is already <state>; nothing to fail over`, exit 0. Else maintenance on, poll the state file
   once a second for up to `--wait` s; `failover complete: this node is now <state>` (exit 0) or `still <state|unknown> after <n>s; check `dmzctl ha status`
   and the peer (it may be down or at lower priority)` (exit 1); always `maintenance remains ON; run `dmzctl ha maintenance off` to let this node take over again`.
+- `ha takeover --force [--yes]` (R-SW-33): needs `ha.wan.shared`; without `--force` it explains and exits 1; asks `Is the other node down or cut off from the WAN? [y/N]` (`--yes` skips); one guard request `{"cmd":"takeover","force":true,"who":<SUDO_USER or USER>}` (R-CLI-36); the guard refuses while the peer is heard on any path.
 - `ha takeback [--reset]`: needs `ha.wan.shared` (`takeback needs ha.wan.shared (an HA pair with one shared WAN port)`); one guard request (R-CLI-36);
   prints the answer's `message`; exit 0 when `ok`, else 1.
 - `ha rate-reset`: works on **every HA node**, a VIP pair included (Q-HA-29, option A; before 1.40.28 it needed `ha.wan.shared` and a VIP pair could only wait out the 30 minute cool-down); without HA it fails with `rate-reset needs HA: this node has no ha: section`, with a guard that is not running it says so; one guard request `{"cmd": "ratelimit", "reset": true}` that clears the role-change limiter (R-HA-30); prints the

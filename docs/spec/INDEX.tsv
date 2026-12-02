@@ -609,17 +609,17 @@ R-SW-19	SW	built	The shared default route shall have metric 10 and win over any 
 R-SW-20	SW	built	With underlay_address the underlay shall re-announce its own address in every state ...		0	none
 R-SW-21	SW	built	A stop shall not be a failed takeback: vrrp STOP (keepalived stopped ...		1,TestStop_RSW21_IsNotAFailedTakeback	unit
 R-SW-22	SW	built	A config change the guard reads (takeback, witness, peer_lan, sync port or ...		5,TestReconfigure_RSW22,TestGuard_RSW22_ReloadKeepsTheStateAndRebindsOnlyWhenItHasTo,TestGuard_WindowTakebackHappensAfterAReload	unit
-R-SW-23	SW	planned	The active node shall use the WAN (shared device present, address configured, ...	Q-LEASE-3	0	unit
+R-SW-23	SW	planned	The active node shall use the WAN (shared device present, address configured, ...	Q-LEASE-3	0	rig+unit
 R-SW-24	SW	planned	The lease is granted for a duration L and renewed every R ...	Q-HA-9,Q-LEASE-3	0	rig+unit
 R-SW-25	SW	built, gap	No clock comparison. The holder's lease ends at t_send + L, measured ...	Q-LEASE-3	3,TestLease_RSW25_HolderEndsAtSendPlusL,TestLease_RSW25_GrantorPromiseEndsAtGrantPlusLPlusG,TestLease_RSW25_HolderStopsBeforeGrantor	unit
 R-SW-26	SW	planned	A standby shall not become active (MASTER pivot) while a promise it ...		0	unit
 R-SW-27	SW	planned	Grantors, two nodes and no witness: the standby grants the active node's ...	Q-LEASE-6	0	none
-R-SW-28	SW	planned	Two nodes, no witness (Q-LEASE-1, option b): the case of a dead ...	Q-LEASE-1	0	unit
-R-SW-29	SW	built, gap	Witness (optional, one per pair, Q-LEASE-5): a third party that both nodes ...	Q-CORE-6,Q-HA-9,Q-LEASE-2,Q-LEASE-5,Q-LEASE-6,Q-LEASE-7,Q-LEASE-8	20,TestWitness_RSW29_GrantTable,TestWitness_RSW29_ChangedOnlyWhenTheHolderMoves,TestWitness_RSW29_RestartKeepsEpochAndIsConservative	unit
+R-SW-28	SW	planned	Two nodes, no witness (Q-LEASE-1, option b): the case of a dead ...	Q-LEASE-1	0	rig+unit
+R-SW-29	SW	built, gap	Witness (optional, one per pair, Q-LEASE-5): a third party that both nodes ...	Q-CORE-6,Q-HA-9,Q-LEASE-2,Q-LEASE-5,Q-LEASE-6,Q-LEASE-7,Q-LEASE-8	22,TestWitness_RSW29_GrantTable,TestWitness_RSW29_ChangedOnlyWhenTheHolderMoves,TestWitness_RSW29_RestartKeepsEpochAndIsConservative	rig+unit
 R-SW-30	SW	planned	Takeback (11.5) and the planned handover shall use the lease: the releasing ...		0	none
-R-SW-31	SW	planned	Status: the status JSON (ha-guard 3.3) and dmzctl ha status shall show ...		0	unit
+R-SW-31	SW	planned	Status: the status JSON (ha-guard 3.3) and dmzctl ha status shall show ...		0	rig+unit
 R-SW-32	SW	planned	Tests: the injected-clock unit tests of 11.4 extended with the lease (no ...		0	unit
-R-SW-33	SW	planned	Admin override: dmzctl ha takeover --force on the standby (and its API ...	Q-LEASE-6	0	none
+R-SW-33	SW	built, gap	Admin override: dmzctl ha takeover --force on the standby (and its API ...	Q-LEASE-6	4,TestTakeover_RSW33_Cli,TestTakeover_RSW33_NeedsASharedWanPair,TestForceCmd_RSW33_RefusedWhilePeerIsHeardReleasedWhenSilent	unit
 R-SW-34	SW	built, gap	A reload that moves the sync listener's address, port or key shall ...	Q-HA-5	1,TestGuard_ReloadDuringListenerCall	unit
 R-SW-35	SW	built	In a schema 2 document a node with a shared WAN shall ...	Q-HA-4,Q-LEASE-6	1,TestSharedWAN_RSW35_StandbyDefaultRouteViaTheVIP	rig+golden+unit
 R-SW-36	SW	built, gap	The link-local heartbeat. With ha.link.mode: linklocal the guard shall run one heartbeat ...	Q-HA-9	15,TestLL_QHA9_RSW24_PathsReportedSeparatelyAndCountAsAlive,TestObs_QHA9_RSW24_LLPathCountsAsAlivePeer,TestRuntime_QHA9_RSW24_AStandbyNeverBecomesActiveBesideALiveLLPath	unit

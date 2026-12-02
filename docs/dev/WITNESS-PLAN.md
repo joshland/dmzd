@@ -75,7 +75,7 @@ The witness-down block stops `dmzd-witness.service` on sa-cli (and drops its por
 ## 4. Configuration, security, failure modes
 
 **Witness process** (flags, no config file; the unit passes them): `dmzd-witness serve --pair <vrid> [--name N] [--listen [::]:7947] [--key-file /etc/dmz/ha/sync.key] [--state /var/lib/dmzd-witness/state.json] [--lease-ms 1000 --guard-ms 500]`;
-`dmzd-witness status` prints the state; `--version`, `completion bash` as today. `--pair` has no default: a witness never serves "any pair".
+`dmzd-witness status` prints the state; `dmzd-witness probe --addr host:port --pair <vrid>` sends one signed probe (it changes nothing; the rig and admins use it); `--version`, `completion bash` as today. `--pair` has no default: a witness never serves "any pair".
 
 **Node side, schema 2 only** (slice d): `ha.witness_lease: {address: <IP>, port: 7947}`, only with `ha.wan.shared` and `ha.sync_key_file`; the existing `ha.witness` (IPv4, ping, startup table) is unchanged and
 stays valid beside it. No new secret key: the sync key is the witness key (contract). Schema 1 documents keep `ha.witness` as the ping witness and get no new key, so
@@ -101,10 +101,10 @@ listed in the open questions of the report, not hidden. A lost datagram costs on
 | b | `internal/witness` (frames, replay, server, client) and `cmd/dmzd-witness` (serve, status), the systemd unit and its sandbox, packaging for Arch, deb and rpm (the unit is installed by the dmzd package, not enabled) | done |
 | c1 | `witness.Runner` (the request loop feeding `lease.Node`, fake-tested), `alerts.WitnessConds` (AL-WIT-1, AL-WIT-2) with catalogue rows | done |
 | c2 | the guard uses it: start the Runner from `haguardd`, the fence as a hold with reason `lease` (keepalived goes BACKUP through the hold file), a `witness` object in the status JSON (the `lease` key is the dhcp lease), `dmzctl ha status` and doctor lines, feeding `alerts.WitnessConds` in the engine, AL-HA-13 | not started |
-| d | `ha.witness_lease` config and validation, `dmzctl ha takeover --force`; the admin guide docs/admin/WITNESS.md exists (service only) and grows with the slice | guide done, rest not started |
-| rig | phase for rig-sa, blocks as in section 6, wiring in `tests/rig` and judge tests | not started |
+| d | `ha.witness_lease` config and validation, `dmzctl ha takeover --force`; the admin guide docs/admin/WITNESS.md exists (service only) and grows with the slice | done: `ha.witness_lease` (validation, schema_v2.json, model), `dmzctl ha takeover --force` (CLI, guard control, machine `ForceCmd`), guide; AL-HA-12 and the `L + G` wait wait for c2 |
+| rig | phase **WT** (two letters: A to Z are all phases already; D is the rollback guard) for rig-sa, `tests/rig/suite_wt.py`: the witness on sa-cli, WT1 (running, both nodes reach it with the pair's key, unit verified) built, WT2..WT7 TODO skips naming section 6; wiring and judge tests in `tests/test_rig_suite.py` (PhaseWT); written, not run | scaffold done; WT2..WT7 wait for the owner's answers and slice c2 |
 | later | the standby's own grant (R-SW-24, R-SW-27, Q-LEASE-8 option A), LAN-life detector (R-SW-28), handover through the lease (R-SW-30), a separate `dmzd-witness` package (Q-LEASE-7 action) | not started |
 
 ## 6. Rig blocks (named after the ids; each restores the baseline; safe to run twice)
 
-W1 witness installed and running on sa-cli (RSW29); W2 both nodes obtain the lease, exactly one holds it (RSW23, RSW29); W3 the epoch advances on failover (RSW29); W4 LAN split with both nodes reaching the witness: exactly one node holds the WAN, checked on the wire and by addresses (RSW29, RSW28); W5 witness down: no failover, the holder keeps its role, the alert fires, recovery (RSW29(a)(b), Q-LEASE-6); W6 a stale epoch is fenced (RSW23); W7 doctor, status and metrics lines (RSW31). A block the rig cannot do is a SKIP with the reason.
+WT1 witness installed and running on sa-cli (RSW29); WT2 both nodes obtain the lease, exactly one holds it (RSW23, RSW29); WT3 the epoch advances on failover (RSW29); WT4 LAN split with both nodes reaching the witness: exactly one node holds the WAN, checked on the wire and by addresses (RSW29, RSW28); WT5 witness down: no failover, the holder keeps its role, the alert fires, recovery (RSW29(a)(b), Q-LEASE-6); WT6 a stale epoch is fenced (RSW23); WT7 doctor, status and metrics lines (RSW31). A block the rig cannot do is a SKIP with the reason.

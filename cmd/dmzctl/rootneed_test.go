@@ -73,6 +73,7 @@ var rootNeeds = map[string]cli.RootNeed{
 	"ha history":            cli.RootYes,
 	"ha failover":           cli.RootYes,
 	"ha takeback":           cli.RootYes,
+	"ha takeover":           cli.RootYes,
 	"ha resync":             cli.RootYes,
 	"ha rate-reset":         cli.RootYes,
 	"ha maintenance":        cli.RootYes,

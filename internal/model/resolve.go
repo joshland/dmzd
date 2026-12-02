@@ -465,6 +465,11 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 		}
 	}
 	ha.Damping = resolveHaDamping(h)
+	if has(h, "witness_lease") { // R-SW-29
+		wl := sub(h, "witness_lease")
+		a, _ := netip.ParseAddr(str(get(wl, "address")))
+		ha.WitnessLease = &WitnessLease{Addr: a, Port: i64(getd(wl, "port", int64(DefaultWitnessPort)))}
+	}
 	if f, ok := get(sub(h, "wan_check"), "fall").(int64); ok { // Q-HA-34
 		ha.WanCheckFall = &f
 	}

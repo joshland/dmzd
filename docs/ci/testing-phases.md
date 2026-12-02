@@ -15,6 +15,7 @@ A rig run is dispatched with `phases: <letters>`, for example `phases: H K; he: 
 | **G** | **Violent failover under load** | all rigs | the same, but `kill -9` of dmzd, then a forced reboot of the master | (with F) |
 | **H** | **BGP on the HA pair** | rig 1 and SA (the shared-WAN pair, 1.40.30) | both nodes speak BGP, the standby's path is longer, the role swap moves traffic, no session reset | ~13 min |
 | **O** | **Four BGP peers in a routing zone** | rig 1 | the owner's OPNsense shape: four peers, a per-peer import filter (a leaked network is refused), the standby's path longer on every peer, a role change resets no session. Passed first time (run 586, 69 checks) | ~15 min |
+| **WT** | **Lease witness** | rig SA only | `dmzd-witness` on sa-cli: running, both nodes reach it with the pair's key; the lease behaviour blocks are TODO skips until the owner's answers (written 2026-12-01, not yet run) | ~25 min est. |
 | **I** | **2.0.x features, first real-pair evidence** | rig 1 and SA | NAT-leak guard through a failover, the pair CA and node certificates, DHCP sent to the VIP, `ha sync push` with the shared token, `firewall.local_ports`, LLDP (written 2026-12-01, not yet run) | ~55 min est. |
 | **J** | **webbs setup console** | rig 1 | two machines pair over IPv6, wrong codes, lock-out, the saved config validates | ~5 min |
 | **K** | **DHCP and DNS storm** | rig 1 and SA | thousands of leases and queries at once: loss, latency, memory, reloads | ~40 min |
