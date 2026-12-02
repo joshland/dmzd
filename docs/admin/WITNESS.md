@@ -30,8 +30,8 @@ A witness started with a corrupt state file refuses to start, because the epoch 
 
 ## What it does not do yet
 
-The nodes do not ask it anything: the guard does not send lease requests, no node fences itself, `dmzctl ha status` and the metrics show no witness state, there is no `ha.witness_lease` setting, and the alerts
-AL-WIT-1 and AL-WIT-2 are not raised (their conditions exist). `dmzctl ha takeover --force` does not exist. Each is a slice of the plan with a status.
+The nodes do not ask it anything: the guard does not send lease requests, no node fences itself, `dmzctl ha status` and the metrics show no witness state, `ha.witness_lease` (address and port, schema 2, shared WAN, needs `ha.sync_key_file`) is accepted and checked but nothing reads it yet, and the alerts
+AL-WIT-1 and AL-WIT-2 are not raised (their conditions exist). `dmzctl ha takeover --force` exists: on the standby it releases the node when the peer is silent on every path (refused otherwise), after asking you to confirm that the other node is down (`--yes` for scripts); it is logged with who ran it. Each is a slice of the plan with a status.
 
 ## If it is down
 

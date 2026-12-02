@@ -151,6 +151,18 @@ func HAPeerKeySchemaFragment() map[string]any {
 	}
 }
 
+// HAWitnessLeaseSchemaFragment is the JSON Schema of `ha.witness_lease` (R-SW-29, Q-LEASE-7): the lease witness's address and port, schema_version 2 only.
+func HAWitnessLeaseSchemaFragment() map[string]any {
+	return map[string]any{
+		"type": "object", "additionalProperties": false, "required": []any{"address"},
+		"description": "The pair's lease witness (R-SW-29, Q-LEASE-7): schema_version 2 only, with ha.wan.shared and ha.sync_key_file. The sync key signs the lease datagrams. dmzd-witness runs on a host both nodes reach without the WAN.",
+		"properties": map[string]any{
+			"address": map[string]any{"type": "string", "description": "The witness's IPv4 or IPv6 address."},
+			"port":    map[string]any{"type": "integer", "minimum": 1024, "maximum": 65535, "default": 7947, "description": "UDP port of dmzd-witness."},
+		},
+	}
+}
+
 // DoctorSchemaFragment is the JSON Schema of the `doctor` section (Q-NET-4, R-DOC-3): `mtu_target`, the addresses `dmzctl doctor` sends its internet MTU probes
 // to; an empty list switches the internet probes off.
 func DoctorSchemaFragment() map[string]any {

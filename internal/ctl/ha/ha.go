@@ -44,6 +44,7 @@ func Spec() *cli.Spec {
 				Flags: []*cli.Flag{{Names: []string{"--wait"}, Dest: "wait", Kind: cli.Int, Default: "10", Help: "seconds to wait for the state change"}}, Run: runFailover},
 			{Name: "takeback", Help: "shared WAN port: make the primary the active node now (--reset: arm automatic takeback again)",
 				Flags: []*cli.Flag{{Names: []string{"--reset"}, Dest: "reset", Kind: cli.Bool, Help: "clear the takeback counter instead (after the flap limit stopped it)"}}, Run: runTakeback},
+			takeoverSpec(),
 			{Name: "resync", Help: "run conntrackd's role step now: the standby asks the peer for its flows, the active node sends its own (R-HA-35)", Run: runResync},
 			{Name: "rate-reset", Help: "clear the role-change limiter (R-HA-30, every HA node) after it stopped automatic takeback", Run: runRateReset},
 			{Name: "maintenance", Help: "demote (on) or restore (off) this node",
