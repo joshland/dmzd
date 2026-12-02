@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"git.ashbyte.com/Firewallers/dmzd/internal/applied"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"os"
 	"strings"
@@ -113,6 +114,7 @@ func ApplyConfig(c *Ctx, path string, o ApplyOpts) int {
 		return c.Fail(err)
 	}
 	hooverlay.Attach(m, c.RP)
+	distro.Attach(m, c.RP)
 	p := render.Render(m)
 	opt := apply.DefaultOptions()
 	opt.Check, opt.Tags, opt.ForceNetwork = o.Check, o.Tags, o.ForceNetwork
@@ -203,19 +205,10 @@ func asConfigError(err error, target **model.ConfigError) bool {
 	return ok
 }
 
-// osFamily reads /etc/os-release: "Archlinux" for Arch (R-APPLY-3).
+// osFamily reads /etc/os-release: the OSFamily of the distribution table (internal/distro, R-APPLY-3), "other" for an unsupported host.
 func osFamily(c *Ctx) string {
-	b, err := os.ReadFile(c.RP("/etc/os-release"))
-	if err != nil {
-		return ""
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if v, ok := strings.CutPrefix(l, "ID="); ok && strings.Trim(v, `"`) == "arch" {
-			return "Archlinux"
-		}
-		if v, ok := strings.CutPrefix(l, "ID_LIKE="); ok && strings.Contains(v, "arch") {
-			return "Archlinux"
-		}
+	if f := distro.FromRoot(c.RP); f != nil {
+		return f.OSFamily
 	}
 	return "other"
 }

@@ -228,6 +228,9 @@ func (b *boot) preflight(do bool) result {
 			}
 			continue
 		}
+		if r.What == "systemd-networkd" && !b.a.Bool("no-takeover") { // Q-FED-4: not installed on Fedora; the takeover installs it
+			continue
+		}
 		fix = append(fix, r.What+": "+r.Detail)
 	}
 	if len(fix) > 0 {

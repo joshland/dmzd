@@ -5,7 +5,7 @@ them; a name followed by `?` is not verified against the repository yet (`packag
 
 dmzd itself is one static Go binary set (`dmzd`, `dmzctl`, `dmz-client`, `dmz-setup`, `dmz-vpn`, `dmz-ha-guard`, `dmzd-witness`): no libc, no Python at run time.
 What it needs on the box are the tools it runs and the daemons it configures. The apply engine installs the feature packages itself when the plan needs them
-(R-APPLY-43), but only on Arch for now: other distributions are the decision Q-PKG-1. The packages below make a box ready before the first apply.
+(R-APPLY-43), on Arch and Fedora (Q-FED-1); the other distributions are the decision Q-PKG-1. The packages below make a box ready before the first apply.
 
 ## Always needed
 
@@ -14,6 +14,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 | Needed for | Arch | Debian | Ubuntu | Fedora | CentOS | Notes |
 |---|---|---|---|---|---|---|
 | systemd (units, systemctl, networkctl, journalctl) | `systemd` | `systemd` | `systemd` | `systemd` | `systemd` |  |
+| systemd-networkd (the network daemon the takeover hands the interfaces to, Q-FED-4) | `systemd` | `systemd` | `systemd` | `systemd-networkd` | `systemd` | a package of its own on Fedora (installed by `dmzctl host takeover`, which upgrades systemd with it); part of systemd on Arch and, as far as known, elsewhere |
 | ip, ss | `iproute2` | `iproute2` | `iproute2` | `iproute` | `iproute` |  |
 | nft | `nftables` | `nftables` | `nftables` | `nftables` | `nftables` | the firewall: every rendered ruleset is loaded with it |
 | wg (key generation, namespaces) | `wireguard-tools` | `wireguard-tools` | `wireguard-tools` | `wireguard-tools` | `wireguard-tools?` | EPEL on CentOS; the plan installs it whatever the config (sysctl renderer) |
@@ -28,7 +29,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 
 | Needed for | Arch | Debian | Ubuntu | Fedora | CentOS | Notes |
 |---|---|---|---|---|---|---|
-| Kea DHCPv4 | `kea` | `kea-dhcp4-server` | `kea-dhcp4-server` | `kea` | `kea?` | unit name differs on Debian and Ubuntu (isc-kea-dhcp4-server.service) |
+| Kea DHCPv4 | `kea` | `kea-dhcp4-server` | `kea-dhcp4-server` | `kea` `kea-hooks` | `kea?` | unit name differs on Debian and Ubuntu (isc-kea-dhcp4-server.service); on Fedora the hook libraries (libdhcp_lease_cmds.so, libdhcp_run_script.so) are in kea-hooks |
 
 ## DNS (`lan.dns.enabled`)
 
@@ -36,7 +37,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 |---|---|---|---|---|---|---|
 | openssl (the dnsdist console key) | `openssl` | `openssl` | `openssl` | `openssl` | `openssl` |  |
 | dnsdist (the DNS front) | `dnsdist` | `dnsdist` | `dnsdist` | `dnsdist` | `dnsdist?` | EPEL on CentOS |
-| Knot Resolver 6 (the resolver; kresctl) | `knot-resolver` | `knot-resolver6?` | `knot-resolver6?` | `knot-resolver` | `knot-resolver?` | needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6 |
+| Knot Resolver 6 (the resolver; kresctl) | `knot-resolver` | `knot-resolver6?` | `knot-resolver6?` | - | `knot-resolver?` | needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6; Fedora ships 5.7 (kresd@N, another configuration) and Knot Resolver 6 is not coming to it soon: Q-FED-3, an alternative resolver path is open, so no Fedora package is required |
 
 ## High availability (`ha.enabled`)
 
@@ -64,7 +65,7 @@ One WAN MAC and one DHCP address for the pair.
 
 | Needed for | Arch | Debian | Ubuntu | Fedora | CentOS | Notes |
 |---|---|---|---|---|---|---|
-| bird (BGP, OSPF; bird -p) | `bird` | `bird2?` | `bird2?` | `bird` | `bird?` | EPEL on CentOS |
+| bird (BGP, OSPF; bird -p) | `bird` | `bird2?` | `bird2?` | `bird` | `bird?` | EPEL on CentOS; Fedora's bird is BIRD 3 (3.x), Debian's bird2 is BIRD 2: the rendered bird.conf is validated with `bird -p` |
 
 ## VPN
 

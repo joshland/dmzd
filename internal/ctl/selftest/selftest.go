@@ -23,6 +23,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/status"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
 	"git.ashbyte.com/Firewallers/dmzd/internal/kea"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
@@ -276,6 +277,7 @@ func (e *Env) rp(p string) string { return paths.RP(e.Root, p) }
 func (s *shared) render(e *Env, m *model.Model) map[string]string {
 	if s.rendered == nil {
 		hooverlay.Attach(m, e.rp)
+		distro.Attach(m, e.rp)
 		s.rendered = map[string]string{}
 		for _, f := range render.Render(m).Files {
 			s.rendered[f.Path] = f.Content

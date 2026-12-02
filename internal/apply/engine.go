@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 )
@@ -158,8 +159,8 @@ func (e *Engine) Apply(ctx context.Context) (*Report, error) {
 
 func (e *Engine) apply(ctx context.Context) error {
 	// 1 platform
-	if e.Opt.ManagePackages && e.Opt.OSFamily != "Archlinux" {
-		return fail("dmz supports Arch Linux only (set dmz_manage_packages=false to skip this check).")
+	if e.Opt.ManagePackages && distro.ByOSFamily(e.Opt.OSFamily) == nil { // R-APPLY-3
+		return fail("dmz supports Arch Linux and Fedora only (set dmz_manage_packages=false to skip this check).")
 	}
 	// 2 secrets (render is the caller's), stale
 	if err := e.checkSecrets(); err != nil {
@@ -315,7 +316,7 @@ func (e *Engine) tagNamed(t string) bool {
 	return false
 }
 
-// packages is R-APPLY-43.
+// packages is R-APPLY-43: the plan names packages the Arch way, the family of the host (internal/distro) says how to ask and install, and its own names.
 func (e *Engine) packages(ctx context.Context) error {
 	wanted := []string{"nftables", "iproute2", "python-yaml"}
 	for _, p := range e.in.Plan.Packages {
@@ -329,16 +330,17 @@ func (e *Engine) packages(ctx context.Context) error {
 			wanted = append(wanted, p)
 		}
 	}
-	r := e.run(ctx, append([]string{"pacman", "-T"}, wanted...)...)
-	if r.Err != nil || (r.Code != 0 && r.Code != 127) {
-		return fail("pacman -T failed: %s", strings.TrimSpace(r.Stderr))
+	fam := distro.ByOSFamily(e.Opt.OSFamily)
+	if fam == nil { // not reached with a platform check that passed; the default is the first family
+		fam = distro.Arch
 	}
-	var missing []string
-	for _, l := range strings.Split(r.Stdout, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			missing = append(missing, l)
-		}
+	wanted = fam.Names(wanted)
+	pm := fam.PM
+	r := e.run(ctx, pm.MissingArgv(wanted)...)
+	if r.Err != nil || !pm.QueryOK(r.Code, r.Stderr) {
+		return fail("%s failed: %s", pm.QueryLabel, strings.TrimSpace(r.Stderr))
 	}
+	missing := pm.ParseMissing(r.Stdout)
 	if len(missing) == 0 {
 		return nil
 	}
@@ -348,8 +350,8 @@ func (e *Engine) packages(ctx context.Context) error {
 		e.fact("missing-packages", strings.Join(missing, " "))
 		return nil
 	}
-	if r := e.run(ctx, append([]string{"pacman", "-S", "--needed", "--noconfirm"}, missing...)...); !r.OK() {
-		return fail("pacman -S failed: %s", strings.TrimSpace(r.Stderr))
+	if r := e.run(ctx, pm.InstallArgv(missing)...); !r.OK() {
+		return fail("%s failed: %s", pm.InstallLabel, strings.TrimSpace(r.Stderr))
 	}
 	e.report.change("installed packages: %s", strings.Join(missing, " "))
 	e.report.Packages = missing

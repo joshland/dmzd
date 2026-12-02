@@ -594,7 +594,7 @@ func TestKeysAndRuntimeFiles_RAPPLY35_37(t *testing.T) {
 // TestPlatformAndConflict: R-APPLY-3 and R-APPLY-14.
 func TestPlatformAndConflict(t *testing.T) {
 	e, _, _ := newEnv(t, &plan.Plan{}, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = "Debian" })
-	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "dmz supports Arch Linux only") {
+	if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), "dmz supports Arch Linux and Fedora only") {
 		t.Errorf("platform: %v", err)
 	}
 	e, _, run := newEnv(t, &plan.Plan{}, Extras{}, nil)

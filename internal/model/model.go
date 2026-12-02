@@ -708,6 +708,7 @@ type LokiShip struct {
 }
 
 type Model struct {
+	Distro        string       `json:"-"` // host state, not config (R-APPLY-3): the ID of the internal/distro family; "" is Arch
 	Hostname      string       `json:"hostname"`
 	Wan           *Wan         `json:"wan"`
 	Lans          []*Lan       `json:"lans"` // every LAN zone, in file order; the first is the one HA, VPN and bird refer to

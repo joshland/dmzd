@@ -251,14 +251,6 @@ func TestConfirm(t *testing.T) {
 	}
 }
 
-func TestOsIsArch(t *testing.T) {
-	for in, want := range map[string]bool{"ID=arch\n": true, "ID=\"arch\"\n": true, "ID=omarchy\nID_LIKE=arch\n": true, "ID=debian\n": false, "ID=ubuntu\nID_LIKE=debian\n": false} {
-		if got := osIsArch(in); got != want {
-			t.Errorf("%q: %v", in, got)
-		}
-	}
-}
-
 func TestSysctlRows_QCFG4(t *testing.T) {
 	m := &model.Model{Sysctl: &sysctl.Section{Dangerous: map[string]any{"a": 0, "b": 1}}, SysctlAlerts: []sysctl.Finding{
 		{Path: "sysctl.dangerous", Key: "a", Severity: sysctl.SevCritical}, {Path: "sysctl.dangerous", Key: "b", Severity: sysctl.SevWarning}}}

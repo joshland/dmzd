@@ -13,6 +13,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/clicomplete"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/doctor"
 	_ "git.ashbyte.com/Firewallers/dmzd/internal/ctl/selftest"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/expiry"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"net"
@@ -77,6 +78,9 @@ func run(args []string, stdout, stderr *os.File) int {
 // serveOptions are the daemon's apply options: the defaults of R-APPLY-2, with the switches dmzd serve offers.
 func serveOptions(noResolvConf bool) apply.Options {
 	o := apply.DefaultOptions()
+	if f := distro.FromRoot(nil); f != nil { // R-APPLY-3: the daemon applies as the family of the host it runs on; an unknown host keeps the default
+		o.OSFamily = f.OSFamily
+	}
 	if noResolvConf {
 		o.ManageResolvConf = false
 	}

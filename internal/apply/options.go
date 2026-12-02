@@ -23,7 +23,7 @@ type Options struct {
 	ForceNetwork     bool   // dmz_force_network
 	Check            bool   // --check
 	Tags             []string
-	OSFamily         string // "Archlinux" on a supported platform
+	OSFamily         string // the OSFamily of an internal/distro family (R-APPLY-3)
 	SSHConnection    string // $SSH_CONNECTION of the process that runs the apply
 	ClientAddr       string // the address of the API client that runs the apply (Q-APPLY-6); used when SSHConnection is empty
 	// ManagementDevices names the management interfaces explicitly (Q-APPLY-6); it wins over the client-address lookup.

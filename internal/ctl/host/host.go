@@ -24,6 +24,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/restorepoint"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
@@ -83,10 +84,11 @@ func Rows(c *cli.Ctx, path string) []Row {
 	var rows []Row
 	add := func(level, what, detail string) { rows = append(rows, Row{level, what, detail}) }
 
-	if b, err := os.ReadFile(c.RP("/etc/os-release")); err == nil && osIsArch(string(b)) {
-		add("ok", "operating system", "Arch Linux")
+	fam := distro.FromRoot(c.RP) // R-APPLY-3: the distribution table
+	if fam != nil {
+		add("ok", "operating system", fam.Name)
 	} else {
-		add("FIX", "operating system", "dmzd supports Arch Linux only")
+		add("FIX", "operating system", "dmzd supports Arch Linux and Fedora only")
 	}
 	nm, nmEn := unit(c, "is-active", "NetworkManager.service"), unit(c, "is-enabled", "NetworkManager.service")
 	switch {
@@ -100,9 +102,13 @@ func Rows(c *cli.Ctx, path string) []Row {
 	if out := strings.TrimSpace(c.ExecRaw(10*time.Second, applyCmd("systemctl", "list-units", "--state=active", "--no-legend", "--plain", "netctl@*.service", "netctl-auto@*.service")).Stdout); out != "" {
 		add("FIX", "netctl", "a netctl profile is active; `netctl stop-all` and disable it")
 	}
-	if unit(c, "is-active", "systemd-networkd.service") == "active" {
+	switch {
+	case unit(c, "is-active", "systemd-networkd.service") == "active":
 		add("ok", "systemd-networkd", "active")
-	} else {
+	case networkdMissing(c, fam):
+		// Q-FED-4: Fedora ships systemd-networkd as a package of its own; the takeover installs it, so this is a FIX of `host check` only (like NetworkManager)
+		add("FIX", "systemd-networkd", "not installed ("+fam.PM.Hint([]string{fam.Networkd})+"): dmzctl host takeover installs it")
+	default:
 		add("info", "systemd-networkd", "not active: the takeover starts it")
 	}
 	rows = append(rows, port53Row(c, path)) // R-CLI-67
@@ -111,7 +117,7 @@ func Rows(c *cli.Ctx, path string) []Row {
 	}
 	for _, t := range []string{"nft", "ip", "wg", "conntrack", "ethtool"} {
 		if c.ExecRaw(5*time.Second, applyCmd("sh", "-c", "command -v "+t)).Err != nil {
-			add("FIX", t, "not installed (pacman -S "+pkgOf(t)+")")
+			add("FIX", t, "not installed ("+installHint(fam, t)+")")
 		}
 	}
 	// R-CLI-52 F6: the running kernel must have its modules (pacman -Syu replaces /lib/modules/<release> and the old kernel cannot load anything until
@@ -184,16 +190,21 @@ func runCheck(c *cli.Ctx, a *cli.Args) int {
 	return 0
 }
 
-func osIsArch(s string) bool {
-	for _, l := range strings.Split(s, "\n") {
-		if v, ok := strings.CutPrefix(l, "ID="); ok && strings.Trim(v, `"`) == "arch" {
-			return true
-		}
-		if v, ok := strings.CutPrefix(l, "ID_LIKE="); ok && strings.Contains(v, "arch") { // the apply engine accepts the same derivatives
-			return true
-		}
+// networkdMissing reports that the family has systemd-networkd in a package of its own and the unit is not installed (Q-FED-4).
+func networkdMissing(c *cli.Ctx, fam *distro.Family) bool {
+	if fam == nil || fam.Networkd == "" {
+		return false
 	}
-	return false
+	return c.ExecRaw(10*time.Second, applyCmd("systemctl", "cat", "systemd-networkd.service")).Err != nil
+}
+
+// installHint is the install command line for the package that provides a missing tool, in the family's package manager and names. The tools are
+// named by the Arch package that provides them, as the plan names packages (R-APPLY-43); an unsupported host gets Arch's hint.
+func installHint(fam *distro.Family, tool string) string {
+	if fam == nil {
+		fam = distro.Arch
+	}
+	return fam.PM.Hint(fam.Names([]string{pkgOf(tool)}))
 }
 
 func pkgOf(tool string) string {
@@ -324,7 +335,16 @@ logger -t dmzctl "host takeover not confirmed or failed: previous network manage
 // assembleRollbackScript is the whole script of one takeover: the network manager back, the saved addresses and routes, the suppressed services back,
 // the firewall, the status file, then the exit status of the address restore. The status rewrite must come before that exit.
 func assembleRollbackScript(was, renames, live string) string {
+	return assembleRollbackScriptFor(nil, was, renames, live)
+}
+
+// assembleRollbackScriptFor is the script of a host of family fam (nil: Arch).
+func assembleRollbackScriptFor(fam *distro.Family, was, renames, live string) string {
 	base := fmt.Sprintf(rollbackScript, was)
+	if fam != nil && len(fam.NetworkdSockets) > 0 {
+		// Q-FED-4: Fedora's networkd has more sockets that start it again; the Arch script stays as it was
+		base = strings.Replace(base, "systemd-networkd.service systemd-networkd.socket 2>/dev/null", "systemd-networkd.service systemd-networkd.socket "+strings.Join(fam.NetworkdSockets, " ")+" 2>/dev/null", 1)
+	}
 	// right after dmzd's .link files are gone, before networkd or NetworkManager is touched: the NIC names, then the kernel settings (IPv6 back on before
 	// the network manager configures the links)
 	const linkLine = "rm -f /etc/systemd/network/*-dmz-*.network /etc/systemd/network/*-dmz-*.netdev /etc/systemd/network/*-dmz-*.link\n"
@@ -405,7 +425,7 @@ func runTakeover(c *cli.Ctx, a *cli.Args) int {
 	// R-CLI-52 F1: the preflight of `host check`, before anything is changed. NetworkManager itself is what the takeover removes.
 	var blockers []string
 	for _, r := range Rows(c, path) {
-		if r.Level == "FIX" && r.What != "NetworkManager" {
+		if r.Level == "FIX" && r.What != "NetworkManager" && r.What != "systemd-networkd" { // what the takeover removes, and what it installs (Q-FED-4)
 			blockers = append(blockers, r.What+": "+r.Detail)
 		}
 	}
@@ -465,7 +485,7 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	addrOut := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "addr", "show")).Stdout
 	routes4 := c.ExecRaw(10*time.Second, applyCmd("ip", "-j", "route", "show")).Stdout
 	live := liveRestore(addrOut, routes4, c.ExecRaw(10*time.Second, applyCmd("ip", "-6", "-j", "route", "show")).Stdout)
-	if err := os.WriteFile(script, []byte(assembleRollbackScript(was, renameBack(addrOut), live)), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(assembleRollbackScriptFor(distro.FromRoot(c.RP), was, renameBack(addrOut), live)), 0o755); err != nil {
 		return c.Fail(err), StFailed
 	}
 	// R-CLI-52 F2: the live-restore part alone (the retry of the verified rollback) and the snapshot the way back is verified against, kept here and in a
@@ -494,7 +514,9 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	}
 	// report-35: a box without NetworkManager (the check says "not active, not enabled") has no unit to disable; systemctl fails on a missing one
 	nm := installedNM(c)
-	ok := (len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
+	fam := distro.FromRoot(c.RP)
+	ok := stepInstallNetworkd(c, fam, &failed) && // Q-FED-4: while NetworkManager still serves this session
+		(len(nm) == 0 || step("disabling NetworkManager", append([]string{"systemctl", "disable", "--now"}, nm...)...)) &&
 		step("starting systemd-networkd", "systemctl", "enable", "--now", "systemd-networkd.service") &&
 		stepSuppress(c, path, a.List("keep"), &failed) && // R-CLI-68: before the apply, so dnsdist can bind
 		stepApply(c, path, a.Bool("rename"), &failed, &hint) && dropAdopt(c) &&
@@ -522,6 +544,21 @@ func doTakeover(c *cli.Ctx, a *cli.Args, path string, window int) (int, string) 
 	c.Printf("\nThe interfaces are managed by dmzd now. Check that you can still reach the box (open a second session),\n"+
 		"then run:  dmzctl host confirm\nWithout it the box returns to NetworkManager at %s.\n", deadline)
 	return 0, StDone
+}
+
+// stepInstallNetworkd installs systemd-networkd where the family ships it apart from systemd (Q-FED-4), before anything is stopped, so that a failed install
+// rolls back with the network untouched. Nothing to do when the unit is there or the family has it in systemd.
+func stepInstallNetworkd(c *cli.Ctx, fam *distro.Family, failed *string) bool {
+	if !networkdMissing(c, fam) {
+		return true
+	}
+	fmt.Fprintf(c.Stderr, "installing %s (%s)\n", fam.Networkd, fam.PM.Name)
+	if r := c.ExecRaw(10*time.Minute, applyCmd(fam.PM.InstallArgv([]string{fam.Networkd})...)); r.Err != nil {
+		fmt.Fprintf(c.Stderr, "installing %s failed: %v\n", fam.Networkd, r.Err)
+		*failed = "installing " + fam.Networkd
+		return false
+	}
+	return true
 }
 
 // runRollback is R-CLI-53: undo a takeover that waits for its confirm now, without waiting for the dead-man timer. It runs the rollback script (the network

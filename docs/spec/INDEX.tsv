@@ -58,7 +58,7 @@ R-API-22	API	built, gap	The clients trust the CA file. dmzctl ha ca show shall p
 R-API-23	API	built, gap	The access tokens are common to the pair. The tokens of the ...	Q-HA-13,Q-HA-38,Q-OVL-1	4,TestTokens_RAPI23_ReplaceKeepsLocalAndFollowsThePeer,TestTokens_RAPI23_BackupPullsThePrimarysTokensSealed,TestTokens_RAPI23_OnlyAnHANodeServes	rig+unit
 R-APPLY-1	APPLY	built	dmzctl apply [--check] [--tags T] [--force-network] shall run the apply engine in ...		0	none
 R-APPLY-2	APPLY	built	Role switches. The defaults are the contract; the others exist for tests ...		1,TestServeOptions_RAPPLY2	rig+unit
-R-APPLY-3	APPLY	built	With package management on, the apply shall fail unless the OS family ...		0	unit
+R-APPLY-3	APPLY	built	With package management on, the apply shall fail unless the OS family ...	Q-FED-1,Q-PKG-1	5,TestDetect_RAPPLY3_Table,TestByOSFamily_RAPPLY3,TestPlatform_RAPPLY3_FedoraPasses	unit
 R-APPLY-4	APPLY	built	The first step shall read and validate the config and render the ...		0	unit
 R-APPLY-5	APPLY	built	The plan has files, services, packages, owned_globs, vpn_namespaces. Each file:		0	rig
 R-APPLY-6	APPLY	built	A file that notifies a name that is neither a handler of ...		0	unit
@@ -98,7 +98,7 @@ R-APPLY-39	APPLY	built	In the dns component with dns_enabled, manage services, n
 R-APPLY-40	APPLY	built	With dmz_manage_resolv_conf, after stale removal: - resolver list: with dns_enabled: [127.0.0.1] when ...		0	bed+unit
 R-APPLY-41	APPLY	built	stale is computed in the render step, before anything changes: every path ...		0	unit
 R-APPLY-42	APPLY	built	Stale removal, after the other component: 1. namespaces gone = stale paths ...		0	none
-R-APPLY-43	APPLY	built	With package management: wanted = nftables, iproute2, python-yaml, then the plan's packages, ...		0	unit
+R-APPLY-43	APPLY	built	With package management: wanted = nftables, iproute2, python-yaml, then the plan's packages, ...		7,TestPackages_RAPPLY43,TestPackages_RAPPLY3_RAPPLY43_Families,TestPackages_RAPPLY43_QueryFailure	unit
 R-APPLY-44	APPLY	built	Nothing is installed as tools by the apply. dmzd is a binary ...		0	none
 R-APPLY-45	APPLY	built	--check --diff shall change nothing on the host and report what would ...		1,TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing	unit
 R-APPLY-46	APPLY	built	--tags selects steps by the Tags column of R-APPLY-11; steps tagged always ...		0	unit
@@ -230,7 +230,7 @@ R-CLI-46	CLI	built	The service and pair checks. wan.gateway: one ping -c 1 -W 2 
 R-CLI-47	CLI	built	The MCP tool dmz_test returns the results of R-CLI-44 (the same function, ...	Q-AI-1	4,TestSelfTest_RCLI47_Endpoint,TestDaemonHook_RCLI47,TestTools_RAI1_Transports	unit
 R-CLI-50	CLI	built, gap	dmzctl shaping status | sample. status is read-only (it runs tc qdisc ...	Q-NET-4,Q-NET-5	5,TestStatus_RCLI50_Table,TestStatus_RCLI50_ReadOnly,TestSample_RCLI50_SeenUpTo	rig+unit
 R-CLI-51	CLI	built	Every program (dmzd, dmzctl, dmz-client, dmz-setup, dmz-vpn, dmz-ha-guard, dmzd-witness, dmz-mcp, dmzd-webbs) shall ...		3,TestApply_RCLI51_LabelAndQuiet,TestEveryCommand_RCLI51_CallsTheLabel,TestProgram_RCLI51_Label	unit
-R-CLI-52	CLI	built	dmzctl host (check, takeover, confirm) shall have these failure points and no ...		22,TestHostTakeover_RCLI52_StateMatrix,TestRollbackScript_RCLI52_RestoresOnlyWhatExists,TestConfirm_RCLI52_RefusesWithoutNetworkd	rig+bed+unit
+R-CLI-52	CLI	built	dmzctl host (check, takeover, confirm) shall have these failure points and no ...	Q-FED-4	26,TestHostTakeover_RCLI52_StateMatrix,TestRollbackScript_RCLI52_RestoresOnlyWhatExists,TestConfirm_RCLI52_RefusesWithoutNetworkd	rig+bed+unit
 R-CLI-53	CLI	built, gap	Roll back now. dmzctl host rollback and dmzctl bootstrap rollback shall undo ...	Q-CLI-15	11,TestRollbackNow_RCLI53_CancelsTheTimerAndRestores,TestRollbackNow_RCLI53_NothingToRollBack,TestRollbackNow_RCLI53_FailedRollbackPrintsTheManualCommand	rig+unit
 R-CLI-54	CLI	built, gap	A detached takeover. dmzctl host takeover (and bootstrap) shall run, after the ...	Q-WEB-3	11,TestRollbackScript_RCLI54_RewritesTheStatusFile,TestTakeover_RCLI54_WrittenScriptRunsTheStatusRewriteBeforeItsFinalExit,TestConfirm_RCLI54_SetsConfirmedAndStatusPrintsTheStates	rig+unit
 R-CLI-55	CLI	built, gap	Restore points. dmzd shall take a restore point automatically before an install, ...	Q-CLI-15	17,TestTake_RCLI55_ContentsAndManifest,TestTake_RCLI55_SecretsAreNeverCopied,TestTake_RCLI55_NoRecursion	unit
@@ -278,7 +278,7 @@ R-CLI-96	CLI	built	dmzctl change --stage: the draft. dmzctl change FILE --stage 
 R-CLI-97	CLI	planned	The shared-ha login message. On a node whose model has ha.wan.shared, with ...	Q-LEASE-8	0	none
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit
-R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		0	rig+unit
+R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit
 R-DHCP-4	DHCP	built	Subnet entry of the served zone with 1-based position *k* among the ...		0	rig
 R-DHCP-5	DHCP	built	Options, in this order: 1. routers: the zone's service address (the LAN ...	Q-TIME-1	1,TestTime_RTIME7_RTIME8_RTIME9_Option42	rig+unit
 R-DHCP-6	DHCP	built	The firewall's input rule iifname "<zone if>" udp dport 67 accept (comment ...		0	none
@@ -291,7 +291,7 @@ R-DHCP-12	DHCP	built	A relay subnet's option-data, in this order, is R-DHCP-5's 
 R-DHCP-13	DHCP	built	Reservations in a relay subnet. A zone's dhcp.reservations may hold addresses in ...	Q-DHCP-5	2,TestRelay_RDHCP13_ReservationsGoToTheirSubnet,TestRelay_RVAL453_ReservationInARelaySubnet	unit
 R-DHCP-14	DHCP	built	A reservation may be inside the dynamic range, of the zone or ...	Q-DHCP-6	2,TestReservations_RDHCP14_InsideTheRangeIsAccepted,TestRelay_RVAL453_ReservationInARelaySubnet	unit
 R-DHCP-15	DHCP	built, gap	DHCP sent to a LAN VIP is counted and raises an alert. ...	Q-DHCP-4	7,TestDhcpToVip_RDHCP15_EveryHANodeWithDHCPCounts,TestDhcpToVip_RDHCP15_CountOnlyNeverBroadcast,TestStripCounter_RFW14_NamedCounterStays	rig+golden+unit
-R-DNS-1	DNS	built	DNS is on when at least one LAN zone has dns.enabled (default ...		0	none
+R-DNS-1	DNS	built	DNS is on when at least one LAN zone has dns.enabled (default ...		1,TestRender_RDHCP3_RDNS1_FamilyValues	unit
 R-DNS-2	DNS	built	The split is fixed: dnsdist.conf depends only on whether IPv6 is on ...		0	unit
 R-DNS-3	DNS	built	The file is the golden byte for byte; its only variable is ...		0	rig+unit
 R-DNS-4	DNS	built	setUDPTimeout(10) shall be set. Reason: dnsdist's default of 2 s dropped the ...		0	none
