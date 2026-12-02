@@ -1,4 +1,4 @@
-.PHONY: index build test check validate hook webbs-wasm golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
+.PHONY: deps index build test check validate hook webbs-wasm golden-update check-provider vuln golden packages package-arch package-debian package-ubuntu package-fedora package-centos
 
 build:
 	go build ./...
@@ -42,6 +42,9 @@ validate:
 
 vuln:
 	go tool govulncheck ./...
+
+deps:
+	python3 tools/deps-check.py
 
 golden:
 	go test -run Golden -v ./...

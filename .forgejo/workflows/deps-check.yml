@@ -1,0 +1,22 @@
+# Weekly: warns when a Go module, the Go toolchain or the Zig compiler has a newer release (tools/deps-check.py). Warn only: the job never fails because
+# something is behind; the warning is in the job log. Vulnerability scanning is the separate report-only `vuln` job of ci.yml.
+name: deps-check
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+concurrency:
+  group: deps-check
+  cancel-in-progress: false
+jobs:
+  deps:
+    runs-on: docker
+    container:
+      image: archlinux:base-20261101.0.620205
+    timeout-minutes: 10
+    steps:
+      - name: prepare the Arch container (nodejs for the actions, git, Go, Zig, Python)
+        run: pacman -Syu --noconfirm --needed nodejs git go zig python
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: newer releases (warn only)
+        run: python3 tools/deps-check.py || echo "::warning::deps-check could not run, read the log"

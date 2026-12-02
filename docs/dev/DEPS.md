@@ -10,6 +10,8 @@ The standard library first. A new module needs a row here: what, why, what the a
 | github.com/santhosh-tekuri/jsonschema/v6 | validates the examples against `reference/gateway.schema.json`, JSON Schema 2020-12 (R-CFG-46); test only so far, not linked into a binary | `google/jsonschema-go` (no 2020-12 `$ref`/`$dynamicRef` completeness claimed), hand-written checks (that is T2, and does not replace the schema as a check) |
 | github.com/hashicorp/terraform-plugin-framework (module `terraform/`, not in the main go.mod) | the Terraform provider's protocol and schema types | the older SDKv2 (maintenance mode) or writing the plugin protocol by hand |
 
+**Newer releases** (owner, 2026-12-01: warn, not attack testing): `make deps` (`tools/deps-check.py`) lists every Go module in the repository (the main one and `terraform/`), the two tools, the Go toolchain against the newest patch of its minor line, and the Zig compiler the Kea hook needs (it refuses any other minor, `hook/kea-leaselink/build.zig`). It warns and never fails. The weekly workflow `deps-check.yml` runs it. The hook has no library dependency (no `build.zig.zon`; `std` and system headers only). Patch updates go in as soon as the tests pass; a minor or major update needs a reason in the commit.
+
 The two tools are `tool` directives in go.mod and run as `go tool staticcheck` / `go tool govulncheck`; they are not linked into any binary.
 
 ## Setting up an Arch Linux machine
