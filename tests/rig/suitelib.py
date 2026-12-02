@@ -852,7 +852,7 @@ class DUT:
         rc, out = sh(["systemd-run", f"--unit={TIMER}", f"--on-active={minutes}m", ROLLBACK])
         armed = sh(f"systemctl is-active {TIMER}.timer")[1] == "active"
         return self.t.rec("dut.deadman", "PASS" if rc == 0 and armed else "FAIL",
-                          f"dead-man timer armed for {minutes} min")
+                          f"dead-man timer armed for {minutes} min" + ("" if rc == 0 and armed else f": systemd-run rc={rc} {str(out)[-200:]!r}, timer {sh(f'systemctl is-active {TIMER}.timer')[1]!r}"))
 
     def rollback(self):
         rc, out = sh([ROLLBACK], timeout=180)
