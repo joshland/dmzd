@@ -848,6 +848,12 @@ class DUT:
         with open(ROLLBACK, "w") as fh:
             fh.write(ROLLBACK_SH.format(state=STATE, backup=BACKUP, units=" ".join(UNITS), rigip=ip_of(self.node)))
         os.chmod(ROLLBACK, 0o755)
+        # runs 1117-1133: hostb lost the system bus ("Failed to connect to system scope bus") after the perf phase and kept it for every later phase, so
+        # nothing could arm the timer. systemd's private socket still works as root: re-exec systemd and bring the bus back, then go on.
+        if "Failed to connect" in sh("systemctl is-system-running 2>&1")[1]:
+            print("::warning::system bus unreachable on this node; trying systemctl daemon-reexec and restarting dbus", flush=True)
+            sh("systemctl daemon-reexec 2>&1; sleep 2; systemctl restart dbus.socket dbus.service dbus-broker.service 2>&1; sleep 3; true")
+            print(sh("systemctl is-system-running 2>&1")[1], flush=True)
         sh(f"systemctl stop {TIMER}.timer {TIMER}.service 2>/dev/null; systemctl reset-failed {TIMER}.service 2>/dev/null")
         rc, out = sh(["systemd-run", f"--unit={TIMER}", f"--on-active={minutes}m", ROLLBACK])
         armed = sh(f"systemctl is-active {TIMER}.timer")[1] == "active"
