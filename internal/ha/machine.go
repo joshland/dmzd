@@ -183,6 +183,16 @@ func (o Obs) peerActive() bool { return o.Peer != nil && o.Peer.VRRP == "MASTER"
 
 func (o Obs) witnessUp() bool { return o.WitnessPing != nil && *o.WitnessPing }
 
+// GuardHeard says whether the peer's guard is heard, for the lease (contract ha-lease 9.2, R-HA-43): its state over the sync channel or a link-local heartbeat, both of which only a running
+// guard sends. A peer that answers a ping but whose guard is killed or hung is not heard: its dead-man check (R-HA-43) takes it out of MASTER and the standby may then take the lease. A pair
+// with no link-local path (no heartbeat of the guard other than the state) uses Class, as before.
+func (o Obs) GuardHeard() bool {
+	if len(o.LL) == 0 {
+		return o.Class() != "dead"
+	}
+	return o.Peer != nil || o.llUp()
+}
+
 // Class is the best evidence about the peer: active | up | link_down | dead (11.4).
 func (o Obs) Class() string {
 	switch {

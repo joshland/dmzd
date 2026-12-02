@@ -20,7 +20,7 @@ func GuardConds(status []byte) []Cond {
 			Role string `json:"role"`
 			Why  string `json:"why"`
 		} `json:"peer_bye"`
-		Witness   *struct {
+		Witness *struct {
 			State  string  `json:"state"`
 			Cause  string  `json:"cause"`
 			SinceS float64 `json:"since_s"`

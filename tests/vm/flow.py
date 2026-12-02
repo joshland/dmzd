@@ -1680,6 +1680,19 @@ def v23(p="V23", witness=True):
         diag(a, b)
     act = a if has_wan(a) else b
     stb = b if act == a else a
+    # ---- 5b. the guard of the active node hangs (SIGSTOP): its status file goes stale, the dead-man check fails (R-HA-43), keepalived goes FAULT and the standby takes the WAN
+    sh(act, "test -x /usr/lib/dmz/ha/guard-alive.sh && grep -c dmz_guard_alive /etc/keepalived/keepalived.conf")
+    t0 = time.time()
+    sh(act, "systemctl kill -s STOP dmz-ha-guard")
+    took = wait_until(lambda: has_wan(stb) and not has_wan(act), 60, 1)
+    rec(p + ".deadman", took, f"the guard of the active node is hung: the standby took the WAN after {time.time() - t0:.0f} s (status stale 10 s, then keepalived's fall time, then the lease promise)")
+    if not took:
+        diag(a, b)
+    sh(act, "systemctl kill -s CONT dmz-ha-guard")
+    time.sleep(20)
+    rec(p + ".deadman-one-holder", not (has_wan(act) and has_wan(stb)), "never two holders after the hung guard resumes")
+    act = a if has_wan(a) else b
+    stb = b if act == a else a
     # ---- 6. the guard of the active node stops (SIGTERM): fence first, release, the knell, and the standby takes over quickly
     stamps = []
     sh(stb, "rm -f /root/took")
@@ -1694,6 +1707,9 @@ def v23(p="V23", witness=True):
     rec(p + ".sigterm-takeover", ok, f"the standby took the WAN {time.time() - t0:.0f} s after the stop (without the knell: the lease promise, then the VRRP timers)")
     _, lg = sh(act, "journalctl -u dmz-ha-guard --no-pager -n 40 | grep -E 'released at stop|was told|witness'")
     rec(p + ".sigterm-log", "released at stop" in lg, " ".join(lg.split())[-250:])
+    _, bl = sh(stb, "journalctl -u dmz-ha-guard --no-pager -n 80 | grep 'announced its stop on'")
+    _, pb = sh(stb, "python3 -c \"import json;print(json.load(open('/run/dmz/ha.guard')).get('peer_bye'))\" 2>&1")
+    rec(p + ".bye-linklocal", "(active, stop)" in bl and "'role': 'active'" in pb, f"R-HA-42: the standby read the holder's knell on a link-local path: {' '.join(bl.split())[-120:]} | status peer_bye {pb.strip()}")
     if not (results[-3][1] and results[-2][1]):
         diag(a, b)
     sh(act, "systemctl start dmz-ha-guard")
@@ -1781,6 +1797,21 @@ def v24_links(p, a, b, c, i):
     undrop(act, ["wan0"])
     sh(act, "nft delete table ip hain")
     wait_until(lambda: lst(act)[3] in ("None", ""), 40, 2)
+    # 4b. R-HA-42 without a witness: a standby's guard that stops says so on the link-local paths; a holder's guard that stops sends none (today's stop: it still holds the WAN)
+    wait_until(lambda: lst(act)[3] in ("None", ""), 40, 2)
+    sh(stb, "systemctl stop dmz-ha-guard")
+    heard = wait_until(lambda: "(standby, stop)" in sh(act, "journalctl -u dmz-ha-guard --no-pager --since -40s | grep 'announced its stop on'")[1], 20, 1)
+    _, pb = sh(act, "python3 -c \"import json;print(json.load(open('/run/dmz/ha.guard')).get('peer_bye'))\" 2>&1")
+    rec(p + ".bye-standby", heard and "'role': 'standby'" in pb, f"the holder read the standby's knell on a link-local path: status peer_bye {pb.strip()}")
+    rec(p + ".bye-moves-nothing", has_wan(act) and not has_wan(stb), "a knell moves nothing: the holder keeps the WAN")
+    sh(stb, "systemctl start dmz-ha-guard")
+    time.sleep(20)
+    sh(act, "systemctl stop dmz-ha-guard")
+    time.sleep(8)
+    _, nb = sh(stb, "journalctl -u dmz-ha-guard --no-pager --since -30s | grep -c 'announced its stop on'")
+    rec(p + ".bye-holder-none", nb.strip().endswith("0") and has_wan(act), f"a holder without a witness sends no knell and still holds the WAN (knell lines on the peer: {nb.strip()})")
+    sh(act, "systemctl start dmz-ha-guard")
+    time.sleep(20)
     # 5. one link down on the holder and the peer unfit (its underlay down): stays, the alarm says the peer is not fit
     drop(stb, "peerwan", ["wan0p"])
     time.sleep(15)

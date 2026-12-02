@@ -25,6 +25,21 @@ const (
 	SharedWanStandbyMetric = 2000
 )
 
+// GuardAliveScript is the dead-man check of the guard (R-HA-43): keepalived runs it as a track_script of a pair with a lease witness.
+const GuardAliveScript = sharedwanHaDir + "/guard-alive.sh"
+
+// GuardAliveMax is how old the guard's status file may be (seconds) before the check fails. The guard writes it every tick (about a second); a restart by systemd takes a few seconds.
+const GuardAliveMax = 10
+
+const sharedwanGuardAliveScript = `#!/bin/sh
+# dmzd: the guard of a pair with a lease witness is alive when it wrote its status file in the last ` + "10" + ` seconds (R-HA-43).
+# keepalived tracks this script; a failing check is FAULT, so a holder whose guard was killed or hangs stops being MASTER (contract ha-lease 9.3 row 17).
+f=/run/dmz/ha.guard
+[ -f "$f" ] || exit 1
+m=$(stat -c %Y "$f") || exit 1
+[ $(( $(date +%s) - m )) -le 10 ]
+`
+
 // Constants other renderers (keepalived) refer to.
 const (
 	SharedWanCheck = sharedwanCheck
@@ -133,6 +148,9 @@ func renderSharedwan(m *model.Model, p *plan.Plan) {
 	p.AddFile(sharedwanWanSh, sharedwanWanScript(m), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanHook, sharedwanFill(sharedwan_hook_script, append(sharedwanCommon(m), "@@tunnel_update@@", sharedwanTunnelUpdate(m)+natHealHook(m))...), plan.Mode(0o755), plan.Component("ha"))
 	p.AddFile(sharedwanCheck, sharedwanFill(sharedwan_check_script, sharedwanCommon(m)...), plan.Mode(0o755), plan.Component("ha"))
+	if m.Ha.WitnessLease != nil { // R-HA-43
+		p.AddFile(GuardAliveScript, sharedwanGuardAliveScript, plan.Mode(0o755), plan.Component("ha"))
+	}
 	p.AddFile(sharedwanGuardUnit, sharedwanFill(sharedwan_guard_unit, sharedwanCommon(m)...), plan.Component("ha"),
 		plan.Notify("daemon-reload", "restart dmz-ha-guard"))
 	p.AddFile(sharedwanGuardSetting, sharedwanGuardSettings(m), plan.Component("ha"), plan.Notify("reload dmz-ha-guard"))

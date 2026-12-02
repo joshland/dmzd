@@ -71,7 +71,7 @@ func (h *LeaseHook) Probe(o ha.Obs, phase string) *ha.LeaseView {
 	defer h.mu.Unlock()
 	now := h.now()
 	h.node.Tick(now)
-	peerHeard := o.Class() != "dead"
+	peerHeard := o.GuardHeard() // R-HA-43: a ping alone is not the guard
 	switch {
 	case peerHeard:
 		h.deadKnown = false
