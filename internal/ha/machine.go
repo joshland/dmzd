@@ -155,6 +155,13 @@ type LLState struct {
 	Reason   string
 	Pin      string     // Q-HA-10: the peer's key against the pin (pairing.PinState); "" when the path does not say
 	Drift    drift.View // R-HA-34: the peer clock's offset read from this path's frames; Fresh false when none was read
+	Bye      *LLBye     // R-HA-42: the peer's death knell on this path, nil when none
+}
+
+// LLBye is a peer's knell as the link-local path read it.
+type LLBye struct {
+	Role, Why string
+	At        float64
 }
 
 func (l LLState) enc() obj {

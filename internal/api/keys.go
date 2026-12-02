@@ -135,6 +135,17 @@ func (s *Service) syncRule() alerts.Rule {
 	}
 }
 
+// guardRule feeds the engine from the HA guard's status file: the lease witness (AL-WIT-1, 2, 5, R-SW-29) and the links (AL-HA-19, 24, R-HA-41). A node without the file has none.
+func (s *Service) guardRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		b, err := os.ReadFile(paths.RP(s.Root, paths.HAGuardFile))
+		if err != nil {
+			return nil
+		}
+		return alerts.GuardConds(b)
+	}
+}
+
 // keyRule is the tunnel-key rule of the alert engine: AL-WG-1 to 3 on every node, and AL-HA-11 on an HA node whose peer answers.
 func (s *Service) keyRule() alerts.Rule {
 	return func(cur, prev *metrics.Snapshot) []alerts.Cond {

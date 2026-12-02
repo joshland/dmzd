@@ -143,6 +143,8 @@ type Guard struct {
 	lastLinks    *LinkState
 	peerByeAt    float64 // when the peer announced its stop (byeDoc); hasBye is false again once the peer answers
 	hasBye       bool
+	byeRole      string // R-HA-42: what the peer's knell said (link-local frame: role and why; the sync channel says "active" only)
+	byeWhy       string
 	listenerGen  int // bumped by every rebind request: a listener call that started before it must not mark the new address bound
 }
 
@@ -167,6 +169,9 @@ func (g *Guard) SetLocal(f func(float64) time.Time) {
 
 // Machine returns the state machine; callers must not use it while the guard runs.
 func (g *Guard) Machine() *Machine { return g.machine }
+
+// HoldsWAN reports whether this node is the active one: keepalived MASTER with the shared WAN device present (the death knell's `role`, R-HA-42).
+func (g *Guard) HoldsWAN() bool { return g.vrrp() == "MASTER" && g.wanPresent() }
 
 // Stop is SIGTERM: nothing that happens now is a failed takeback (R-SW-21). The caller then ends Run; the state is saved on the way out.
 func (g *Guard) Stop() {
@@ -430,6 +435,15 @@ func (g *Guard) observe() Obs {
 		o.Links = &l
 	}
 	g.mu.Lock()
+	for _, l := range o.LL { // R-HA-42: the peer's knell on a link-local path (contract 9.5); it moves nothing, it changes what may be concluded about the peer
+		if b := l.Bye; b != nil && b.At > g.peerByeAt {
+			g.peerByeAt, g.byeRole, g.byeWhy = b.At, b.Role, b.Why
+			if b.Role == "active" {
+				g.hasBye = true
+			}
+			g.Sys.Log("the peer's guard announced its stop on " + l.Iface + " (" + b.Role + ", " + b.Why + ")")
+		}
+	}
 	if o.Peer != nil && o.Peer.VRRP == "MASTER" {
 		g.hasBye = false // the peer is the active node again: the announcement is over (while its stopping guard still answers, phase fenced, it is not)
 	}
@@ -489,7 +503,7 @@ func (g *Guard) releaseDoc(_ []byte) (int, []byte, error) {
 // conclude about the peer (Obs.PeerBye, read by the lease hook of a witness pair); it moves nothing by itself.
 func (g *Guard) byeDoc(_ []byte) (int, []byte, error) {
 	g.mu.Lock()
-	g.peerByeAt, g.hasBye = g.Clock.Now(), true
+	g.peerByeAt, g.hasBye, g.byeRole, g.byeWhy = g.Clock.Now(), true, "active", "stop"
 	g.mu.Unlock()
 	g.Sys.Log("the peer's guard announced its stop (death knell)")
 	return 200, []byte(pyEncode(obj{{"ok", true}})), nil
@@ -727,6 +741,12 @@ func (g *Guard) StatusJSON(o Obs, now float64) string {
 		alarm := g.machine.LinkAlarm
 		g.mu.Unlock()
 		pairs = append(pairs, kv{"links", linksObj(*o.Links)}, kv{"link_alarm", nullable(alarm)})
+	}
+	g.mu.Lock()
+	byeAt, byeRole, byeWhy := g.peerByeAt, g.byeRole, g.byeWhy
+	g.mu.Unlock()
+	if byeAt > 0 && now-byeAt < 120 { // R-HA-42: the peer announced its stop; absent otherwise, so the status of a pair that never had one stays byte-identical
+		pairs = append(pairs, kv{"peer_bye", obj{{"role", byeRole}, {"why", byeWhy}, {"age", int64(now - byeAt)}}})
 	}
 	if len(o.LL) > 0 { // only in linklocal mode: the v4 status stays byte-identical (Q-HA-9)
 		l := make([]any, len(o.LL))
