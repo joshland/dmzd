@@ -151,7 +151,22 @@ def heal_none(text):
 
 def capture_sources(text):
     """tcpdump -n output -> the IPv4 source of each packet line."""
-    return re.findall(r"\bIP (\d+\.\d+\.\d+\.\d+)\.\d+ > \d+\.\d+\.\d+\.\d+\.\d+:", text or "")
+    return re.findall(r"(?:\bIP |: )(\d+\.\d+\.\d+\.\d+)\.\d+ > \d+\.\d+\.\d+\.\d+\.\d+:", text or "")
+
+
+def conntrack_natted(text, client, sport, dport):
+    """`conntrack -L -p udp -o extended` -> True when the entry of client:sport -> :dport has a reply tuple whose destination is not the client (the source was rewritten:
+    NAT), False when it replies to the client itself (an entry without NAT), None when there is no such entry."""
+    for ln in (text or "").splitlines():
+        m = re.search(r"src=(\S+) dst=(\S+) sport=(\d+) dport=(\d+).*?src=(\S+) dst=(\S+) sport=(\d+) dport=(\d+)", ln)
+        if m and m.group(1) == client and int(m.group(3)) == sport and int(m.group(4)) == dport:
+            return m.group(6) != client
+    return None
+
+
+def lldp_frames(text):
+    """tcpdump -e output -> the number of LLDP frames (not the tcpdump header lines)."""
+    return len(re.findall(r"ethertype LLDP", text or ""))
 
 
 def lan_sourced(sources, prefix="192.168.17."):
@@ -366,11 +381,11 @@ def write_file(path, text, mode=0o644):
     os.chmod(path, mode)
 
 
-def cap_start(dev, filt, secs):
+def cap_start(dev, filt, secs, link=False):
     out = f"{I_DIR}/cap-{dev}-{int(time.time() * 1000) % 10**9}.txt"
     os.makedirs(I_DIR, exist_ok=True)
     fh = open(out, "w")
-    p = subprocess.Popen(["timeout", str(secs), "tcpdump", "-n", "-e", "-i", dev, "-l", "-Q", "out"] + filt.split(), stdout=fh, stderr=subprocess.STDOUT)
+    p = subprocess.Popen(["timeout", str(secs), "tcpdump", "-n"] + (["-e"] if link else []) + ["-i", dev, "-l", "-Q", "out"] + filt.split(), stdout=fh, stderr=subprocess.STDOUT)
     time.sleep(1.5)
     return p, out, secs
 
@@ -512,7 +527,9 @@ def i1_leak(ctx):
     cap = cap_start(wan, f"udp and dst port {DST_PORT}", 6)
     time.sleep(4)
     srcs = capture_sources(cap_end(cap))
-    t.rec("I1.natted", "PASS" if srcs and not lan_sourced(srcs) else "FAIL", f"R-NAT-3: before the entry, the keepalive leaves {wan} with {sorted(set(srcs))} (never a 192.168.17.x source)")
+    ct = conntrack_natted(L.sh("conntrack -L -p udp -o extended 2>/dev/null")[1], CLIENT, SRC_PORT, DST_PORT)
+    t.rec("I1.natted", "PASS" if srcs and not lan_sourced(srcs) and ct is True else "FAIL",
+          f"R-NAT-3: before the entry, the keepalive leaves {wan} with {sorted(set(srcs))} (never a 192.168.17.x source) and its conntrack entry is NATed (reply tuple rewritten: {ct})")
     c0 = leak_packets()
     cap = cap_start(wan, f"udp and dst port {DST_PORT}", 10)
     rc, out = inject(dst)
@@ -538,7 +555,9 @@ def i1_leak(ctx):
     time.sleep(5)
     srcs = capture_sources(cap_end(cap))
     c3 = leak_packets()
-    t.rec("I1.natted-again", "PASS" if srcs and not lan_sourced(srcs) and c3 == c2 else "FAIL", f"R-NAT-9: the next packet made a NATed entry: sources {sorted(set(srcs))}, nat_leak {c2} -> {c3}")
+    ct = conntrack_natted(L.sh("conntrack -L -p udp -o extended 2>/dev/null")[1], CLIENT, SRC_PORT, DST_PORT)
+    t.rec("I1.natted-again", "PASS" if srcs and not lan_sourced(srcs) and c3 == c2 and ct is True else "FAIL",
+          f"R-NAT-9: the next packet made a NATed entry (conntrack reply tuple rewritten: {ct}): sources on the wire {sorted(set(srcs))}, nat_leak {c2} -> {c3}")
     fs = findings(doctor(d), "nat.leak")
     t.rec("I1.doctor-after", "PASS" if fs and not any(f.get("level") == "defect" for f in fs) and any(f.get("alert") == "AL-NAT-1" and f.get("level") == "warn" for f in fs) else "FAIL",
           f"R-NAT-10: no entry left, the dropped packets are a warning: {[(f.get('level'), f.get('alert')) for f in fs]}")
@@ -609,6 +628,8 @@ def measure(ctx, label):
     c1 = leak_packets()
     rc, out = d.dmzctl(["conn", "nat-heal", "--check"])
     fs = findings(doctor(d), "nat.leak")
+    ct = conntrack_natted(L.sh("conntrack -L -p udp -o extended 2>/dev/null")[1], CLIENT, SRC_PORT, DST_PORT)
+    t.rec(f"I1.{label}-flow", "PASS" if ct is True else "FAIL", f"R-NAT-8 {ctx.node} ({ha_state()}): the keepalive really runs through this node after the {label}, in a NATed conntrack entry ({ct}); without it the counter below proves nothing")
     t.rec(f"I1.{label}-counter", "PASS" if c0 is not None and c1 == c0 else "FAIL", f"R-NAT-8 {ctx.node} ({ha_state()}): nat_leak {c0} -> {c1} over {LEAK_WINDOW_S} s of real traffic after the {label}")
     t.rec(f"I1.{label}-no-entry", "PASS" if rc == 0 and not found_flows(out) and not any(f.get("level") == "defect" for f in fs) else "FAIL",
           f"R-NAT-9, R-NAT-10 {ctx.node}: no entry without NAT after the {label}: rc={rc} {found_flows(out)[:2]} doctor {[f.get('level') for f in fs]}")
@@ -786,9 +807,9 @@ def lldp_check_files(ctx, label, wan_emits):
 
 def emits_on(dev, secs):
     """A frame of LLDP (ethertype 0x88cc) that this node itself sent on dev within secs."""
-    cap = cap_start(dev, "ether proto 0x88cc", secs)
+    cap = cap_start(dev, "ether proto 0x88cc", secs, link=True)
     out = cap_end(cap)
-    return bool(re.search(r"ethertype LLDP|0x88cc", out)), out
+    return lldp_frames(out) > 0, out
 
 
 def i6_lan(ctx):
@@ -800,12 +821,13 @@ def i6_lan(ctx):
         return
     lan, wan_names = lldp_check_files(ctx, "lan", wan_emits=False)
     # frames: the LAN port sends them (EmitLLDP), the physical WAN port (ens18, the management path) never does without its own advertise
-    cap_lan = cap_start(lan, "ether proto 0x88cc", EMIT_WAIT_S)
-    cap_wan = cap_start("ens18", "ether proto 0x88cc", EMIT_WAIT_S)
+    cap_lan = cap_start(lan, "ether proto 0x88cc", EMIT_WAIT_S, link=True)
+    cap_wan = cap_start("ens18", "ether proto 0x88cc", EMIT_WAIT_S, link=True)
     time.sleep(EMIT_WAIT_S + 2)
     o_lan, o_wan = cap_end(cap_lan), cap_end(cap_wan)
-    t.rec("I6.lan-emits", "PASS" if re.search(r"LLDP|0x88cc", o_lan) else "FAIL", f"R-LINK-14 {ctx.node}: an LLDP frame left {lan} within {EMIT_WAIT_S} s: {o_lan.strip()[:120]!r}")
-    t.rec("I6.wan-silent", "PASS" if not re.search(r"LLDP|0x88cc", o_wan) else "FAIL", f"R-LINK-14 {ctx.node}: no LLDP frame left ens18 (the WAN, the management path): {o_wan.strip()[:120]!r}")
+    t.rec("I6.lan-emits", "PASS" if lldp_frames(o_lan) > 0 else "FAIL", f"R-LINK-14 {ctx.node}: {lldp_frames(o_lan)} LLDP frame(s) left {lan} within {EMIT_WAIT_S} s: {o_lan.strip()[-120:]!r}")
+    t.rec("I6.wan-silent", "PASS" if lldp_frames(o_wan) == 0 and "listening on ens18" in o_wan else "FAIL",
+          f"R-LINK-14 {ctx.node}: {lldp_frames(o_wan)} LLDP frame(s) left ens18 (the WAN, the management path; the capture ran: {'listening on ens18' in o_wan})")
     rc, out = L.sh("networkctl lldp --json=short")
     n = lldp_neighbours(out) if rc == 0 else None
     t.rec("I6.networkctl", "PASS" if rc == 0 and n is not None else "FAIL", f"R-LINK-11 {ctx.node}: `networkctl lldp --json=short` runs and parses: rc={rc}, {n} neighbour(s)")
@@ -840,7 +862,7 @@ def i6_wan(ctx):
         fs = findings(doctor(d), "lldp.wan")
         t.rec("I6.wan-warning", "PASS" if any(f.get("level") == "warn" and f.get("alert") == "AL-LINK-1" for f in fs) else "FAIL", f"R-LINK-14, AL-LINK-1: doctor lldp.wan is a warning while the WAN advertises: {[(f.get('level'), f.get('alert')) for f in fs]}")
         ok, o = emits_on("ens18", EMIT_WAIT_S)
-        t.rec("I6.wan-emits", "PASS" if ok else "FAIL", f"R-LINK-14 {ctx.node}: with its own advertise the WAN sends an LLDP frame on ens18 within {EMIT_WAIT_S} s: {o.strip()[:100]!r}")
+        t.rec("I6.wan-emits", "PASS" if ok else "FAIL", f"R-LINK-14 {ctx.node}: with its own advertise the WAN sends {lldp_frames(o)} LLDP frame(s) on ens18 within {EMIT_WAIT_S} s: {o.strip()[-100:]!r}")
     rc = apply_base(ctx, "I6.off")
     after_apply(ctx)
     files = network_files(net_dump())
@@ -1008,12 +1030,26 @@ def i4_link(ctx):
     t.rec("I2.peer-ca", "PASS" if ok else "FAIL", f"R-API-21 {me}: the peer sync reaches the other node although admin.peer.api_cert_sha256 is wrong (zeros): its certificate chains to the pair CA and names {peerip}: {str(res)[:160]}")
 
 
+def redact(text, token):
+    """A harness log line never holds the token (or a bearer value)."""
+    text = (text or "").replace(token, "[token]") if token else (text or "")
+    return re.sub(r"(?i)bearer\s+\S+", "Bearer [token]", text)
+
+
 def mcp_status(ctx, ip, token):
-    """cli1: dz-mcp's dmz_sync_status against the node at ip (the plan token, the CA file) -> the report or None."""
+    """cli1: dmz-mcp's dmz_sync_status against the node at ip (the plan token, the CA file) -> the report, or None with the exit code and the raw output (truncated, token
+    redacted) in the job log. Run 1073: the rig build did not ship dmz-mcp (dmzd_build.CMDS), so rc was 127 and every report None."""
+    exe = os.path.join(L.HOME_DIR, "bin", "dmz-mcp")
+    if not os.path.exists(exe):
+        print(f"mcp_status: {exe} does not exist (the rig's dmzd build ships dmz-mcp from this commit on)", flush=True)
+        return None
     write_file(f"{I_DIR}/mcp.token", token + "\n", 0o600)
     write_file(f"{I_DIR}/mcp.json", json.dumps({"url": f"https://{ip}:{API_PORT}", "token_file": f"{I_DIR}/mcp.token", "ca_file": f"{I_DIR}/pair-ca.pem"}), 0o600)
-    rc, out = L.sh(f"DMZ_MCP_CONFIG={I_DIR}/mcp.json {os.path.join(L.HOME_DIR, 'bin', 'dmz-mcp')}", ns=NS, input=mcp_requests(), timeout=90)
-    return mcp_report(out)
+    rc, out = L.sh(f"DMZ_MCP_CONFIG={I_DIR}/mcp.json {exe}", ns=NS, input=mcp_requests(), timeout=90)
+    r = mcp_report(out)
+    if r is None:
+        print(f"mcp_status: no report from dmz-mcp at {ip}: rc={rc}, output {redact(out, token)[:1500]!r}", flush=True)
+    return r
 
 
 def i4_baseline(ctx):

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import sys
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -1203,6 +1204,69 @@ class PhaseI(unittest.TestCase):
         self.assertEqual(I.lan_sourced(src), ["192.168.17.50"])
         self.assertEqual(I.lan_sourced(["10.77.5.170"]), [])
         self.assertEqual(I.capture_sources("0 packets captured"), [])
+        # run 1073: with `tcpdump -e` the line has no "IP " token, and the judge saw [] on every capture
+        e_form = "12:00:01.1 02:00:00:aa:00:18 > 02:00:00:00:00:01, ethertype IPv4 (0x0800), length 51: 10.77.5.170.51820 > 10.77.5.165.9200: UDP, length 9\n"
+        self.assertEqual(I.capture_sources(e_form), ["10.77.5.170"])
+        plain = "12:00:01.1 IP 10.77.5.170.51820 > 10.77.5.165.9200: UDP, length 9\n"
+        self.assertEqual(I.capture_sources(plain), ["10.77.5.170"])
+
+    def test_capture_is_started_without_link_level_output_for_ip(self):
+        import suite_i as I
+        seen = []
+
+        class P:
+            def __init__(self, argv, **kw):
+                seen.append(argv)
+        orig = (subprocess.Popen, time.sleep)
+        subprocess.Popen, time.sleep = P, lambda s: None
+        try:
+            with mock.patch("os.makedirs"), mock.patch("builtins.open", mock.mock_open()):
+                I.cap_start("ens18", "udp and dst port 9200", 5)
+                I.cap_start("ens19", "ether proto 0x88cc", 5, link=True)
+        finally:
+            subprocess.Popen, time.sleep = orig
+        self.assertNotIn("-e", seen[0])
+        self.assertIn("-e", seen[1])
+        self.assertIn("out", seen[0])
+
+    def test_conntrack_natted_judge_RNAT3(self):
+        import suite_i as I
+        nat = "udp      17 28 src=192.168.17.50 dst=10.77.5.165 sport=51820 dport=9200 src=10.77.5.165 dst=10.77.5.170 sport=9200 dport=51820 [ASSURED] mark=0 use=1\n"
+        raw = "udp      17 28 src=192.168.17.50 dst=10.77.5.165 sport=51820 dport=9200 src=10.77.5.165 dst=192.168.17.50 sport=9200 dport=51820 mark=0 use=1\n"
+        self.assertTrue(I.conntrack_natted(nat, "192.168.17.50", 51820, 9200))
+        self.assertFalse(I.conntrack_natted(raw, "192.168.17.50", 51820, 9200))        # an entry without NAT
+        self.assertIsNone(I.conntrack_natted("", "192.168.17.50", 51820, 9200))
+        self.assertIsNone(I.conntrack_natted(nat, "192.168.17.51", 51820, 9200))
+
+    def test_lldp_frames_ignore_the_tcpdump_header(self):
+        import suite_i as I
+        hdr = "tcpdump: verbose output suppressed, use -v[v]... for full protocol decode\nlistening on ens19, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n"
+        self.assertEqual(I.lldp_frames(hdr), 0)
+        frame = "12:00:01.1 bc:24:11:aa:bb:cc > 01:80:c2:00:00:0e, ethertype LLDP (0x88cc), length 200: LLDP, length 186\n"
+        self.assertEqual(I.lldp_frames(hdr + frame + frame), 2)
+
+    def test_mcp_status_says_why_and_never_prints_the_token(self):
+        import suite_i as I
+        self.assertEqual(I.redact("x Authorization: Bearer abc123 y tok-SECRET", "tok-SECRET"), "x Authorization: Bearer [token] y [token]")
+        printed = []
+        orig = (I.L.sh, I.write_file)
+        I.L.sh, I.write_file = (lambda *a, **k: (127, "sh: dmz-mcp: not found tok-SECRET")), (lambda *a, **k: None)
+        try:
+            with mock.patch("builtins.print", lambda *a, **k: printed.append(" ".join(str(x) for x in a))):
+                with mock.patch("os.path.exists", return_value=True):
+                    self.assertIsNone(I.mcp_status(None, "192.168.17.2", "tok-SECRET"))
+                with mock.patch("os.path.exists", return_value=False):
+                    self.assertIsNone(I.mcp_status(None, "192.168.17.2", "tok-SECRET"))
+        finally:
+            I.L.sh, I.write_file = orig[0], orig[1]
+        self.assertIn("rc=127", printed[0])
+        self.assertNotIn("tok-SECRET", printed[0])
+        self.assertIn("does not exist", printed[1])
+
+    def test_the_rig_build_ships_dmz_mcp(self):
+        """Run 1073: dmz-mcp was not in dmzd_build.CMDS, so the binary was missing on cli1 and every dmz_sync_status call returned nothing."""
+        import dmzd_build
+        self.assertIn("dmz-mcp", dmzd_build.CMDS)
 
     # -- I2
     STATUS = ("pair CA     dmzd pair CA rig-ha, sha256 ab12cd, valid until 2036-12-01\n"
