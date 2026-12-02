@@ -1,0 +1,48 @@
+[Unit]
+Description=dmzd lease witness (grants the shared-WAN lease to one HA node at a time)
+Documentation=https://git.ashbyte.com/Firewallers/dmzd
+# a witness serves one pair and needs that pair's sync key; both are put there by the admin (docs/admin/WITNESS.md), nothing is enabled by the package
+ConditionPathExists=/etc/dmz/witness.env
+ConditionPathExists=/etc/dmz/ha/sync.key
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# /etc/dmz/witness.env holds DMZD_WITNESS_PAIR=<vrid> and optionally DMZD_WITNESS_ARGS (--listen, --name, ...); no secret is in it
+EnvironmentFile=/etc/dmz/witness.env
+ExecStart=/usr/bin/dmzd-witness serve --pair ${DMZD_WITNESS_PAIR} $DMZD_WITNESS_ARGS
+Restart=always
+RestartSec=1
+# state (holder and epoch) is /var/lib/dmzd-witness/state.json, 0700
+StateDirectory=dmzd-witness
+StateDirectoryMode=0700
+# R-SEC-25 / R-SW-29: the witness reads one key file, listens on one UDP port and writes one state file. It needs no capability (the port is above 1024)
+# and no address family but IP; root only so that it can read the pair's key, which is 0600 root (R-SEC-41).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -11,7 +11,7 @@ not built are marked "(not built)" in their own files and listed here only by re
 
 | Item | Where | Note |
 |---|---|---|
-| Single-ip lease, self-fencing, lease witness | [shared-wan.md](shared-wan.md) 11.14, R-SW-23 to R-SW-33 | core in dmzd (Q-CORE-6; Q-LEASE-1 to 6); the hardware watchdog and fencing hardware are later |
+| Single-ip lease, self-fencing, lease witness | [shared-wan.md](shared-wan.md) 11.14, R-SW-23 to R-SW-33 | core in dmzd (Q-CORE-6; Q-LEASE-1 to 6); the witness service is built and not yet used by the guard (R-SW-29, docs/dev/WITNESS-PLAN.md); the hardware watchdog and fencing hardware are later |
 
 ## Networking
 

@@ -1,0 +1,110 @@
+# The witness and the single-ip lease: plan and slice list
+
+Owner request, 2026-12-01: "let's build the witness, and add a witness test phase to rig-sa. It was originally for shared-ha improvements."
+Spec: [shared-wan-lease.md](../spec/shared-wan-lease.md) 11.14, R-SW-23 to R-SW-33 (planned; R-SW-25 built, gap). Contract: [ha-lease](../contracts/ha-lease.md).
+Decisions: Q-CORE-6, Q-LEASE-1 to Q-LEASE-7; raised with this plan: [Q-LEASE-8](../decision/Q-LEASE-8.md).
+
+## 1. What the spec and the decisions require
+
+| Id | Requirement in short |
+|---|---|
+| Q-CORE-6, Q-LEASE-7 | The lease is core, the witness optional and built now as its own binary and package, `dmzd-witness`. A pair without a witness keeps today's behaviour. |
+| R-SW-23 | The active node uses the WAN only while it holds a valid lease (except R-SW-28). When the lease ends it fences: BACKUP pivot (remove the shared device), `ha.fence` counted in the status JSON. |
+| R-SW-24, Q-LEASE-3 | Lease `L` = 1 s, renewal every `R` = 200 ms, guard `G` = 0.5 s (starting values). Renewals and grants are signed UDP datagrams, HMAC with the sync key and the replay rules of the sync channel; HTTP stays for lease copy and takeback. |
+| R-SW-25 | No clock comparison. Holder's lease ends at `t_send + L`, grantor's promise at `t_grant + L + G`, each on its own monotonic clock. Built: `lease.Holder`, `lease.Grantor`. |
+| R-SW-26 | A standby never becomes active while a promise it gave is running. |
+| R-SW-27 | Two nodes, no witness: the standby grants. With a witness: the witness grants, and its epoch replaces the standby's promise. |
+| R-SW-28, Q-LEASE-1 | No witness and no grant: the active node keeps the WAN while its LAN shows life (carrier up and a LAN host other than the peer heard within `L`); otherwise it fences. A standby becomes active only when its own LAN shows life, both paths are silent for more than `L + G` and R-SW-26 holds. The LAN-split case is the known weakness a witness removes. |
+| R-SW-29, Q-LEASE-2, Q-LEASE-5, Q-LEASE-6 | One witness per pair, never several. Both nodes reach it without the WAN. It grants the lease to one node at a time with a monotonically increasing epoch. (a) A witness failure never takes the WAN down: the active keeps the lease while the standby or the witness grants it, else R-SW-28. (b) Automatic failover needs a witness grant, with the peer silent on both paths and the standby's own promise ended; with the witness unreachable automatic failover is impossible and dmzd says so (status, AL-WIT-1, AL-WIT-2). (c) A planned handover needs no witness. (d) The admin can force a takeover (R-SW-33). (e) A witness without a working alert channel is a warning in the plan and a standing alert (AL-HA-13), not a refusal. One Go package (`internal/witness`), a standalone `dmzd-witness`, same protocol inside any dmzd. The link-local mode does not involve the witness (Q-HA-9). |
+| R-SW-30 | Takeback and planned handover use the lease: the releasing node stops renewing, the receiver waits `L + G` after the last grant. |
+| R-SW-31 | Status JSON and `dmzctl ha status` show holder, grantor, remaining, renewals and failures per path, `fence` count, the witness epoch and reachability, and `failover: possible\|impossible (<reason>)`. |
+| R-SW-32 | Tests: injected-clock unit tests (no overlap in any interleaving), and phase scenarios for the partition cases. |
+| R-SW-33, Q-LEASE-6 | `dmzctl ha takeover --force` on the standby, with its guards (refused while the peer is heard; waits `L + G`; asks for confirmation, `--yes`; logged; AL-HA-12). |
+| R-SW-2, R-SW-3, R-SW-7 | No HA signalling towards the ISP; a lone survivor becomes active once the peer is silent and (with a witness) once the witness agrees or, witness unreachable, only by the admin override. |
+
+What "the witness down" means, exactly as decided (Q-LEASE-6, owner: "Absolutely no failure on witness ... We should warn that Failover is impossible if the witness fails ... admin controls to force failover"):
+the holder keeps its role and the WAN (never an outage), the standby stays standby (automatic failover impossible), both nodes say so, and recovery needs no operator: the first renewal that
+the witness answers is applied again.
+
+## 2. The protocol
+
+**Transport.** UDP, IPv4 or IPv6, port **7947** (7946 is the link-local heartbeat), on a path that does not use the WAN (the LAN; the witness may be routed behind it). One datagram, one JSON
+object. **Authority:** HMAC-SHA256 with the pair's sync key (`ha.sync_key_file`, contract ha-lease 2), the construction of `ha.SignFrame` with method `WL1` and path `/wl/<pair>`, so a
+witness frame can never verify as a link-local frame (domain separation). The witness holds a copy of the pair's sync key (R-SEC-41 directory, mode 0600). It serves **one pair**
+(Q-LEASE-5): a frame of another `pair` is dropped.
+
+**Request** (node to witness; field order is the signing order):
+`{"v":1,"kind":"req","op":"acquire|renew|release|probe","node":"<name>","pair":"<vrid>","boot":<u64>,"seq":<u64>,"ts":<epoch s>,"epoch":<u64 the node believes it holds, 0 none>,"sig":"<hex>"}`
+
+**Answer** (witness to the requester's source address):
+`{"v":1,"kind":"grant|refuse|info","node":"<requester>","pair":"<vrid>","wit":"<witness name>","boot":<witness boot>,"seq":<witness seq>,"rboot":<echo>,"rseq":<echo>,"ts":<epoch s>,"holder":"<name or empty>","epoch":<u64>,"l_ms":<u64>,"left_ms":<u64>,"reason":"<text>","sig":"<hex>"}`
+
+The client keeps a table of its outstanding requests by `rseq` with the local monotonic send time; an answer is accepted only for a request it sent, so a captured answer cannot be replayed
+against a later request, and `t_send` is the time of the **request** that was granted (R-SW-25). `ts` is checked inside the replay window (10 s) as for the sync channel; the witness keeps
+per node the last `boot`/`seq` (strictly increasing within a boot; a new boot is accepted only with a newer `ts`, the rule of `internal/ha/ll`).
+
+**Witness state machine** (`lease.Witness`, one holder at a time; `now` is the witness's monotonic clock). State: `holder`, `epoch`, `promise` (`lease.Grantor`: ends at `t_grant + L + G`).
+
+| Request | Condition | Result |
+|---|---|---|
+| acquire from X | no holder, or promise ended, or holder is X | grant; if the holder changes, `epoch` is incremented and the holder is X; promise renewed |
+| acquire from X | another node's promise is running | refuse `held by Y`, `left_ms` = the promise remaining |
+| renew from X, epoch E | holder is X and E is the current epoch | grant, promise renewed, epoch unchanged |
+| renew from X, epoch E | E is not the current epoch, or the holder is not X | refuse `stale epoch` or `held by Y` (the node fences, below) |
+| release from X, epoch E | holder is X, E current | promise cleared at once (the holder has stopped using the WAN); grant `released` |
+| probe | any | `info` with holder, epoch, remaining; no state change (reachability, status) |
+
+**Persistence.** The witness writes `{pair, holder, epoch}` to `/var/lib/dmzd-witness/state.json` (0600, atomic rename) whenever the holder or epoch changes, so the epoch never goes back after a
+restart (a stale node is fenced across a witness restart). A monotonic promise cannot be persisted: after a start with a recorded holder the witness behaves as if it had just granted that holder
+(promise `L + G` from the start), so no other node is granted before the old holder's lease has certainly ended. A start with no state file begins at epoch 0 with no promise.
+
+**Node side** (`lease.Node`, pure, injected clock; the guard feeds it; slice c):
+
+- A node that is active and has a witness configured sends `acquire` (when it holds nothing) or `renew` every `R` (200 ms). A grant sets `Holder.Granted(t_send)`; the witness lease is valid until `t_send + L` (R-SW-25).
+- A standby sends `probe` every second (reachability; `witness: up|down` in status) and `acquire` only when it wants to take over (peer silent on both paths for more than `L + G`).
+- **Use of the WAN (active):** valid witness lease: yes. A *refuse* answer (stale epoch, or another node holds): fence now, no fallback (the witness is up and says no: R-SW-23, the stale-epoch case). No answer at all (witness unreachable) and the witness lease ended: Q-LEASE-6 rule 1: keep the WAN while the peer is heard on a native path (the interim stand-in for the standby's grant, Q-LEASE-8 option B) or while the LAN shows life (R-SW-28); fence only when none holds. Nothing is ever fenced because the witness is merely absent while either holds.
+- **Failover (standby):** possible only with the witness reachable; the takeover needs a witness grant (epoch advanced) with the peer silent on both paths for more than `L + G`. Witness unreachable: `failover: impossible (witness unreachable)`; the standby stays dark and alerts; `dmzctl ha takeover --force` (R-SW-33) is the way out. Without a witness configured: R-SW-28's standby rule, unchanged.
+- **Status:** `lease` object in the status JSON (holder, epoch, remaining_ms, renewals, failures, fence, witness reachability, failover possible or the reason).
+
+## 3. Where the witness runs on the rigs
+
+rig-sa has sa-a, sa-b (the pair), sa-cli (LAN client), sa-isp (the fake ISP and coordinator, on the WAN side). R-SW-29 requires a place both nodes reach **without the WAN**; sa-isp is the
+WAN side, so a witness there would be unreachable when the lease matters and would test the wrong thing. **The witness runs on sa-cli** (on the LAN, so both nodes reach it through the LAN). It is a dedicated rig host (owner, 2026-11-13). The LAN-split block cuts only the a-b traffic on the LAN with nft on sa-a and sa-b and leaves sa-cli reachable from both.
+The witness-down block stops `dmzd-witness.service` on sa-cli (and drops its port with nft on the nodes for a second variant); sa-cli's other roles are untouched.
+
+## 4. Configuration, security, failure modes
+
+**Witness process** (flags, no config file; the unit passes them): `dmzd-witness serve --pair <vrid> [--name N] [--listen [::]:7947] [--key-file /etc/dmz/ha/sync.key] [--state /var/lib/dmzd-witness/state.json] [--lease-ms 1000 --guard-ms 500]`;
+`dmzd-witness status` prints the state; `--version`, `completion bash` as today. `--pair` has no default: a witness never serves "any pair".
+
+**Node side, schema 2 only** (slice d): `ha.witness_lease: {address: <IP>, port: 7947}`, only with `ha.wan.shared` and `ha.sync_key_file`; the existing `ha.witness` (IPv4, ping, startup table) is unchanged and
+stays valid beside it. No new secret key: the sync key is the witness key (contract). Schema 1 documents keep `ha.witness` as the ping witness and get no new key, so
+`reference/gateway.schema.json` (the owner's) is not touched and no patch is needed. A new key renders only into `/etc/dmz/ha-guard.json`, which is not a golden file of an example, so no golden changes are expected; slice d proves it by running the golden tests and says so.
+
+**Security.** R-SEC-41: the key is a file in the HA key directory (0600), never in an argument or a log. Replay: MAC over the timestamp, the 10 s window, the
+per-node boot/seq rule, and answers bound to the request (`rseq`). A forged or unsigned datagram is dropped and counted, never answered (no reflection, and an answer is of the same order of size as the
+request, so it is no amplifier). The witness grants to any non-empty `node` name of at most 64 characters; it has no list of names (one pair, one key). TLS or pinning is not used: the
+authority is the pair's HMAC key, as for the sync channel and the link-local heartbeat (Q-LEASE-3 decided signed UDP). A holder of the sync key can speak as either node to the witness: the same trust as the
+sync channel (a common secret of the pair, R-SEC-47).
+
+**Failure modes.** Witness down or unreachable: Q-LEASE-6 as in section 1. Witness restart: epoch kept, promise conservative. Witness reachable by one node only: that node holds or takes the lease; the other gets `refuse` or no
+answer; never two grants. Both nodes cut from the witness and from each other, each with LAN life: both keep the WAN (R-SW-28's known weakness, accepted in Q-LEASE-6: "enough rope"); both alert. The active node cut from
+the witness and the peer while the standby reaches the witness: the standby may take over (witness grant, peer silent) while the active keeps the WAN on LAN life: two active nodes. This is the residual hole of rule 1 and is
+listed in the open questions of the report, not hidden. A lost datagram costs one `R`; `L` is five renewals. A stale-epoch node (it was fenced, the witness moved on) is refused on its next renew and stays fenced until it acquires again.
+
+## 5. Slices
+
+| Slice | Content | Status |
+|---|---|---|
+| plan | this document, Q-LEASE-8 | done |
+| a | `internal/lease`: `Witness` (grant, epoch, persistence), `Node` (use of the WAN, fence, failover verdict), unit tests named after the ids | done |
+| b | `internal/witness` (frames, replay, server, client) and `cmd/dmzd-witness` (serve, status), the systemd unit and its sandbox, packaging for Arch, deb and rpm (the unit is installed by the dmzd package, not enabled) | done |
+| c1 | `witness.Runner` (the request loop feeding `lease.Node`, fake-tested), `alerts.WitnessConds` (AL-WIT-1, AL-WIT-2) with catalogue rows | done |
+| c2 | the guard uses it: start the Runner from `haguardd`, the fence as a hold with reason `lease` (keepalived goes BACKUP through the hold file), a `witness` object in the status JSON (the `lease` key is the dhcp lease), `dmzctl ha status` and doctor lines, feeding `alerts.WitnessConds` in the engine, AL-HA-13 | not started |
+| d | `ha.witness_lease` config and validation, `dmzctl ha takeover --force`; the admin guide docs/admin/WITNESS.md exists (service only) and grows with the slice | guide done, rest not started |
+| rig | phase for rig-sa, blocks as in section 6, wiring in `tests/rig` and judge tests | not started |
+| later | the standby's own grant (R-SW-24, R-SW-27, Q-LEASE-8 option A), LAN-life detector (R-SW-28), handover through the lease (R-SW-30), a separate `dmzd-witness` package (Q-LEASE-7 action) | not started |
+
+## 6. Rig blocks (named after the ids; each restores the baseline; safe to run twice)
+
+W1 witness installed and running on sa-cli (RSW29); W2 both nodes obtain the lease, exactly one holds it (RSW23, RSW29); W3 the epoch advances on failover (RSW29); W4 LAN split with both nodes reaching the witness: exactly one node holds the WAN, checked on the wire and by addresses (RSW29, RSW28); W5 witness down: no failover, the holder keeps its role, the alert fires, recovery (RSW29(a)(b), Q-LEASE-6); W6 a stale epoch is fenced (RSW23); W7 doctor, status and metrics lines (RSW31). A block the rig cannot do is a SKIP with the reason.

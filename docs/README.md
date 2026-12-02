@@ -37,6 +37,7 @@ Four guides, each sorted by priority: read from the top, stop when you have what
 | 4 | [admin/HOWTO-ROUTED-NETWORKS.md](admin/HOWTO-ROUTED-NETWORKS.md) | Networks behind a router: masquerade, SNAT, DHCP helpers |
 | 5 | [admin/BGP.md](admin/BGP.md) | Internal BGP, including under HA |
 | 5a | [admin/DDNS.md](admin/DDNS.md) | Dynamic DNS: a Route53 or Cloudflare name kept at the WAN address |
+| 5b | [admin/WITNESS.md](admin/WITNESS.md) | The lease witness `dmzd-witness`: what it is for, where to run it, how to set it up (the guard does not use it yet) |
 | 6 | [admin/OBSERVABILITY.md](admin/OBSERVABILITY.md) | Metrics (scraping a node with Prometheus, step by step), alerts, dashboards |
 | 7 | [admin/ALERT-CATALOGUE.md](admin/ALERT-CATALOGUE.md) | Every alert id: what it means, what to do |
 | 8 | [admin/KEY-ROTATION.md](admin/KEY-ROTATION.md) | Rotating secrets and keys |
@@ -71,6 +72,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 8 | [dev/DEPS.md](dev/DEPS.md) | Go modules and why each one is there |
 | 9 | [dev/DEPENDENCIES.md](dev/DEPENDENCIES.md) | System packages by tier (generated from `packaging/deps.tsv`) |
 | 9a | [dev/FEDORA-PLAN.md](dev/FEDORA-PLAN.md) | Feasibility and plan for dmzd on Fedora and the rig-fedora nodes (proposal, with proposed decisions) |
+| 9b | [dev/WITNESS-PLAN.md](dev/WITNESS-PLAN.md) | Plan and slice list for the single-ip lease and `dmzd-witness` (R-SW-23 to R-SW-33) |
 | 10 | [dev/design/](dev/design/) | Design notes for features (overlay, routing, DNS names, sysctl schema, ...) |
 | 11 | [dev/arch/](dev/arch/) | Architecture diagrams of the three shapes |
 | 12 | [dev/webbs-action-plan.md](dev/webbs-action-plan.md), [dev/mockups/](dev/mockups/) | The webbs flow and its mock-up |
