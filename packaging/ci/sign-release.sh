@@ -15,7 +15,7 @@
 #   DMZD_SIGN_KEY      the release SIGNING SUBKEY, e.g. the fingerprint printed by tools/dmzd-keygen.sh (a "!" is added so gpg uses exactly that subkey)
 #   DMZD_RELEASE_FPR   the PRIMARY key fingerprint: the same value as the org secret of that name (verify-signed.sh pins it)
 #   DMZD_RELEASE_TOKEN a Forgejo token with write:repository (release.sh reads it; never in argv)
-#   SKIP_RPM=1         do not sign rpms (use when rpmsign is not installed and the draft has no rpm, or you accept unsigned rpms)
+#   SKIP_RPM=1         (1, yes or true; 0, no, false or unset signs them) do not sign rpms (use when rpmsign is not installed and the draft has no rpm, or you accept unsigned rpms)
 #   SIGN_OFFLINE=1     DIR already holds the files and SHA256SUMS: no download and no upload (tests, and a dry look at what would be signed)
 #   KEYFILE            public key file for the check (default packaging/keys/dmzd-keyring.asc); GPG the gpg binary
 set -eu
@@ -71,7 +71,8 @@ for f in *; do
       "$GPG" --batch --yes --detach-sign -u "$KEY" -o "$f.sig" "$f" || die "signing $f failed"
       log "signed $f"; signed=$((signed + 1)) ;;
     *.rpm)
-      if [ -n "${SKIP_RPM:-}" ]; then log "SKIP_RPM: $f left unsigned"; continue; fi
+      case "${SKIP_RPM:-}" in ""|0|no|false) ;; *) skip_rpm=1 ;; esac
+      if [ -n "${skip_rpm:-}" ]; then log "SKIP_RPM: $f left unsigned"; continue; fi
       command -v rpmsign >/dev/null 2>&1 || die "rpmsign is not installed (needed for $f); install it, or SKIP_RPM=1 to leave rpms unsigned"
       rpmsign --delsign "$f" >/dev/null 2>&1 || true   # idempotent re-runs: drop an earlier signature first (an unsigned rpm may complain; that is fine)
       rpmsign --define "_gpg_name $KEY" --addsign "$f" || die "rpmsign failed on $f"
