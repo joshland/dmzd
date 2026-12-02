@@ -31,7 +31,6 @@ type Family struct {
 
 	KeaControlDir string // the directory the Kea build accepts for its control socket (kea-dhcp4 -t refuses any other)
 	DnsdistConf   string // the file dnsdist.service reads
-	DhcpcdBin     string // the dhcpcd binary
 }
 
 // PackageManager is how a family asks which packages are missing and installs them. Argv builders only: the engine runs them through its runner.
@@ -39,11 +38,11 @@ type PackageManager struct {
 	Name string // pacman, dnf
 	// QueryLabel and InstallLabel name the two commands in an error message ("pacman -T failed: ...").
 	QueryLabel, InstallLabel string
-	// MissingArgv is the query for names; ParseMissing reads its output, one package name per missing package. OKCodes are the exit codes of a query that
-	// worked (a query that lists missing packages may exit non-zero).
+	// MissingArgv is the query for names; ParseMissing reads its output, one package name per missing package. QueryOK says whether a query worked from
+	// its exit code and stderr (a query that lists missing packages may exit non-zero).
 	MissingArgv  func(names []string) []string
 	ParseMissing func(stdout string) []string
-	OKCodes      []int
+	QueryOK      func(code int, stderr string) bool
 	InstallArgv  func(names []string) []string
 	// Hint is the command line of an install, for a message to the administrator.
 	Hint func(names []string) string
@@ -58,13 +57,12 @@ var Arch = &Family{
 		InstallLabel: "pacman -S",
 		MissingArgv:  func(n []string) []string { return append([]string{"pacman", "-T"}, n...) },
 		ParseMissing: lines,
-		OKCodes:      []int{0, 127}, // pacman -T exits 127 when something is missing
+		QueryOK:      func(code int, _ string) bool { return code == 0 || code == 127 }, // pacman -T exits 127 when something is missing
 		InstallArgv:  func(n []string) []string { return append([]string{"pacman", "-S", "--needed", "--noconfirm"}, n...) },
 		Hint:         func(n []string) string { return "pacman -S " + strings.Join(n, " ") },
 	},
 	KeaControlDir: "/run/kea",
 	DnsdistConf:   "/etc/dnsdist.conf",
-	DhcpcdBin:     "/usr/bin/dhcpcd",
 }
 
 // Fedora is Fedora Linux (Q-FED-1; checked on Fedora 45, FEDORA-PLAN section 9).
@@ -87,7 +85,8 @@ var Fedora = &Family{
 			}
 			return missing
 		},
-		OKCodes:     []int{0, 1},
+		// rpm -q exits with the number of names it did not find, so any code is a result; a query that broke says so on stderr
+		QueryOK:     func(code int, stderr string) bool { return code == 0 || strings.TrimSpace(stderr) == "" },
 		InstallArgv: func(n []string) []string { return append([]string{"dnf", "-y", "install"}, n...) },
 		Hint:        func(n []string) string { return "dnf install " + strings.Join(n, " ") },
 	},
@@ -100,7 +99,6 @@ var Fedora = &Family{
 	NetworkdSockets: []string{"systemd-networkd-varlink.socket", "systemd-networkd-varlink-metrics.socket", "systemd-networkd-resolve-hook.socket"},
 	KeaControlDir:   "/var/run/kea", // Fedora's Kea build refuses /run/kea
 	DnsdistConf:     "/etc/dnsdist/dnsdist.conf",
-	DhcpcdBin:       "/usr/bin/dhcpcd",
 }
 
 var families = []*Family{Arch, Fedora}
@@ -185,16 +183,6 @@ func (f *Family) Names(planNames []string) []string {
 		}
 	}
 	return out
-}
-
-// OKCode reports that code is an exit code of a package query that worked.
-func (p PackageManager) OKCode(code int) bool {
-	for _, c := range p.OKCodes {
-		if c == code {
-			return true
-		}
-	}
-	return false
 }
 
 // Attach records the host's family in a resolved model, as the HA overlay records the pin: the renderers read it for the values where a family

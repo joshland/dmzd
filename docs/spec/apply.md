@@ -393,11 +393,11 @@ feature is on, except shared WAN (R-SW-12: owned only with `ha.wan.shared`); `/e
 
 ## 12.11 Packages
 
-**R-APPLY-43** (built; TestPackages_RAPPLY43, TestPackages_RAPPLY3_RAPPLY43_Families, TestPackages_RAPPLY43_QueryFailure, TestNames_RAPPLY43, TestParseMissing_RAPPLY43, TestCommands_RAPPLY43) With package management: wanted = `nftables`, `iproute2`, `python-yaml`, then the plan's
+**R-APPLY-43** (built; TestPackages_RAPPLY43, TestPackages_RAPPLY3_RAPPLY43_Families, TestPackages_RAPPLY43_QueryFailure, TestNames_RAPPLY43, TestParseMissing_RAPPLY43, TestQueryOK_RAPPLY43, TestCommands_RAPPLY43) With package management: wanted = `nftables`, `iproute2`, `python-yaml`, then the plan's
 `packages`, deduplicated; these are Arch names, and the family of the host (R-APPLY-3) maps them to its own (Fedora: `iproute2` is `iproute`, `python-yaml` is `python3-pyyaml`, `kea` is `kea` and `kea-hooks`;
 the plan and the goldens keep the Arch names). **Arch:** `pacman -T <wanted...>` (also in check mode; exit 0 or 127 accepted, anything else fails); every non-empty stripped
 output line is a missing package. In check mode: report `would install: <missing, " ">`; otherwise, when any are missing,
-`pacman -S --needed --noconfirm <missing...>` (no database refresh). **Fedora:** `rpm -q <names...>` (exit 0 or 1 accepted); each `package X is not installed` line is a missing package X;
+`pacman -S --needed --noconfirm <missing...>` (no database refresh). **Fedora:** `rpm -q <names...>` (any exit accepted while stderr is empty: rpm exits with the number of names it did not find); each `package X is not installed` line is a missing package X;
 install with `dnf -y install <missing...>`; the report lines and the check mode are the same. A failed query or install fails the apply as `<pacman -T|pacman -S|rpm -q|dnf install> failed: <stderr>`. Per-feature packages (renderer: package):
 sysctl: `wireguard-tools`, `conntrack-tools`, `ethtool` (always); firewall: `nftables`; kea: `kea`; dnsdist: `dnsdist`; knot: `knot-resolver`;
 keepalived (HA): `keepalived`, `conntrack-tools`; conntrackd (HA): `conntrack-tools`; radvd (HA with RA): `radvd`; bird (uses bird): `bird`;

@@ -337,7 +337,7 @@ func (e *Engine) packages(ctx context.Context) error {
 	wanted = fam.Names(wanted)
 	pm := fam.PM
 	r := e.run(ctx, pm.MissingArgv(wanted)...)
-	if r.Err != nil || !pm.OKCode(r.Code) {
+	if r.Err != nil || !pm.QueryOK(r.Code, r.Stderr) {
 		return fail("%s failed: %s", pm.QueryLabel, strings.TrimSpace(r.Stderr))
 	}
 	missing := pm.ParseMissing(r.Stdout)

@@ -26,7 +26,7 @@ func TestPackages_RAPPLY3_RAPPLY43_Families(t *testing.T) {
 		{"arch check mode", "Archlinux", true, Result{Stdout: "kea\n", Code: 127},
 			"pacman -T nftables iproute2 python-yaml kea", "", "would install: kea"},
 		{"fedora installs what rpm -q reports, by Fedora names", "Fedora", false,
-			Result{Stdout: "nftables-1.1.6-1.fc45.x86_64\npackage python3-pyyaml is not installed\npackage kea-hooks is not installed\n", Code: 1},
+			Result{Stdout: "nftables-1.1.6-1.fc45.x86_64\npackage python3-pyyaml is not installed\npackage kea-hooks is not installed\n", Code: 2}, // rpm -q exits with the number of names it did not find
 			"rpm -q nftables iproute python3-pyyaml kea kea-hooks", "dnf -y install python3-pyyaml kea-hooks", "installed packages: python3-pyyaml kea-hooks"},
 		{"fedora check mode", "Fedora", true, Result{Stdout: "package kea-hooks is not installed\n", Code: 1},
 			"rpm -q nftables iproute python3-pyyaml kea kea-hooks", "", "would install: kea-hooks"},

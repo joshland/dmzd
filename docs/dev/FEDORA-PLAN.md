@@ -359,3 +359,16 @@ is a command at the console.
 The sequence that keeps a path back: networkd is installed and its `.network` written while NM still serves the session; networkd starts the moment NM
 stops; the dead-man exists before NM is touched and survives a reboot; the rollback needs only systemd and the saved state; and the first use of the
 console is not on the day.
+
+### 9.8 Work items 4 and 5 on the bed (2026-12-02, dmzd 2.0.50)
+
+Distribution table (`internal/distro`, R-APPLY-3, R-APPLY-43), `host check`/takeover networkd handling (R-CLI-52, Q-FED-4), the Kea control-socket directory and the dnsdist file per family, `packaging/deps.tsv`. Nothing touched a rig. Fedora 45 guest from `base-fedora.qcow2`, a fresh overlay each time, binaries of the checkout, no tricks (no fake `ID=arch`, no `pacman` shim).
+
+| Run | Result |
+|---|---|
+| `host check` on a Server imitation (networkd removed, firewalld installed) | `ok operating system Fedora Linux`; `FIX systemd-networkd not installed (dnf install systemd-networkd)`; the `wg`, `conntrack`, `ethtool` hints say `dnf install ...` |
+| `fedora-networkd-takeover.sh --apply --static`, then a plain `dmzctl apply` (packages through rpm and dnf), then `-e dmz_rename_links=true` | `installed packages: wireguard-tools conntrack-tools ethtool kea kea-hooks`; `kea-dhcp4 -t` accepts the file (`socket-name /var/run/kea/kea4-ctrl-socket`); `kea-dhcp4` active, the socket is in `/run/kea` and `dmzctl dhcp status` reads it; `inet dmz` loaded; a second apply `changed=0` |
+| `dmzctl host takeover` itself (networkd not installed) | log `installing systemd-networkd (dnf)`, NetworkManager off, networkd on, the apply (packages through dnf), the rollback path first (NIC names not as configured, rolled back and verified) and then, with `--rename-links`, done and confirmed; `host check` all `ok`. `dmzd.service` is in no rpm yet, so the daemon did not start (the note the takeover prints) |
+
+Found: `rpm -q` exits with the number of missing names (five missing is exit 5), so the query accepts any exit code while stderr is empty (TestQueryOK_RAPPLY43). `dhcpcd` is `/usr/bin/dhcpcd` on Fedora as on Arch (and `/usr/sbin/dhcpcd`, a link), so the table has no dhcpcd entry. `dnsdist` was not run on the bed: only the file path is tested at the renderer. Not run: SELinux (the bed has it off), Knot Resolver (Q-FED-3), HA, the rpm.
+

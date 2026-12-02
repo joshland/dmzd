@@ -98,7 +98,7 @@ R-APPLY-39	APPLY	built	In the dns component with dns_enabled, manage services, n
 R-APPLY-40	APPLY	built	With dmz_manage_resolv_conf, after stale removal: - resolver list: with dns_enabled: [127.0.0.1] when ...		0	bed+unit
 R-APPLY-41	APPLY	built	stale is computed in the render step, before anything changes: every path ...		0	unit
 R-APPLY-42	APPLY	built	Stale removal, after the other component: 1. namespaces gone = stale paths ...		0	none
-R-APPLY-43	APPLY	built	With package management: wanted = nftables, iproute2, python-yaml, then the plan's packages, ...		6,TestPackages_RAPPLY43,TestPackages_RAPPLY3_RAPPLY43_Families,TestPackages_RAPPLY43_QueryFailure	unit
+R-APPLY-43	APPLY	built	With package management: wanted = nftables, iproute2, python-yaml, then the plan's packages, ...		7,TestPackages_RAPPLY43,TestPackages_RAPPLY3_RAPPLY43_Families,TestPackages_RAPPLY43_QueryFailure	unit
 R-APPLY-44	APPLY	built	Nothing is installed as tools by the apply. dmzd is a binary ...		0	none
 R-APPLY-45	APPLY	built	--check --diff shall change nothing on the host and report what would ...		1,TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing	unit
 R-APPLY-46	APPLY	built	--tags selects steps by the Tags column of R-APPLY-11; steps tagged always ...		0	unit
