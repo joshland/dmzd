@@ -1,45 +1,60 @@
 ---
 id: Q-LEASE-8
-title: "Until the standby grants leases, what stands in for the standby's grant when the witness is down?"
-status: open
+title: "The witness's states, what the guard does without it, with it unreachable and faulted, and the rest of the lease contract"
+status: decided
 raised: 2026-12-01
-decided:
+decided: 2026-12-01
 decider: owner
-blocks: [R-SW-27, R-SW-29]
-spec: [shared-wan-lease.md 11.14]
-related: [Q-LEASE-1, Q-LEASE-3, Q-LEASE-6, Q-LEASE-7]
+blocks: [R-SW-23, R-SW-26, R-SW-27, R-SW-28, R-SW-29, R-SW-30, R-SW-31, R-SW-33]
+spec: [shared-wan-lease.md 11.14, ../contracts/ha-lease.md 9]
+related: [Q-LEASE-1, Q-LEASE-3, Q-LEASE-6, Q-LEASE-7, Q-HA-9, R-SEC-47]
 superseded_by:
 ---
 
-# Q-LEASE-8: Until the standby grants leases, what stands in for the standby's grant when the witness is down?
+# Q-LEASE-8: The witness's states, what the guard does without it, with it unreachable and faulted, and the rest of the lease contract
 
-Decision: Not decided. Recommended B: a peer heard on a native path counts as the standby's grant until peer grants are built; the active keeps the WAN while it holds the witness lease or the peer or the LAN lives.
+Decision: Absent keeps today's behaviour; unreachable blocks automatic failover; faulted (up but cannot operate) reverts to it with AL-WIT-1; witness and peer lost: fence; own witness key; startup mode; force-up.
 
 ## Question
 
-Q-LEASE-6 rule 1 says the active node keeps its lease while the standby **or** the witness grants it, and falls back to R-SW-28 (LAN life) when neither does. The witness is being built first
-(owner, 2026-12-01: "let's build the witness"); the standby's signed lease grant (R-SW-24, R-SW-27: renewal and grant datagrams between the two nodes) is a second, larger piece of
-the lease work and is not part of that build. What does the active node use as "the standby grants" meanwhile?
-
-## Context
-
-Without a standby grant the active node has three signals when the witness is silent: the peer's heartbeat on a native path (R-SW-36, built), the LAN-life detector of R-SW-28 (not built), and nothing else.
-A refused renewal from a reachable witness is different: the witness says another node holds the lease, and the node fences at once (R-SW-23).
+Raised with the witness build (docs/dev/WITNESS-PLAN.md): until the standby's own grant exists, what stands in for it when the witness is down; and five points that change what the guard does with
+the lease: (1) the interim stand-in, (2) the double-active hole (an active node that loses both witness and peer while the standby reaches the witness), (3) the severity of AL-WIT-2, (4) the key the witness uses,
+(5) the witness failing to write its state.
 
 ## Options
 
-- A. Build the peer grant before the witness is wired into the guard. Exact to the text; delays the witness by a whole transport slice.
-- B. Interim: a peer heartbeat on any native path counts as the standby's grant (a standby that heartbeats is alive and not partitioned from us); with no peer and no witness lease the R-SW-28 LAN-life rule decides. The peer grant replaces the stand-in when built. Same observable behaviour as Q-LEASE-6 for the witness-down cases; weaker only in that a standby that heartbeats but will not grant is not noticed.
-- C. Ship the witness only for takeover (the third option of Q-LEASE-6), rejected there.
+As in the plan's section 4 and the first version of this record: for (1) the peer's heartbeat stands in (recommended B), build the peer grant first (A), or witness for takeover only (C); the others had a recommendation each.
 
 ## Recommendation
 
-B. It keeps rule 1 (a witness failure never takes the WAN down), costs no new wire format, and is replaced, not extended, when R-SW-24 is built.
+(1) B, (2) fence on a lost witness and peer, (3) critical, (4) refuse a derived key, use an independent one, (5) refuse to change holder or epoch when the state cannot be saved.
 
 ## Decision
 
-Not decided.
+Owner (2026-12-01), verbatim, in answer to the five questions:
+
+1. "if we do not have the witness configured, we keep current behavior. With the unreachable witness, we block automatic failover. Open to suggestions."
+2. "if we lose the witness and the peer, we assume we're dead and fence. There must be a force up mode."
+3. "ok." (AL-WIT-2 critical, AL-WIT-1 warning)
+4. "Separate witness key - treated like other cluster keys - shared between both nodes. (Depending upon best practices for this)."
+5. "The witness operations should include [absent], [operational], [faulted]. In [faulted], with a witness configured, we alert and revert to current shared-ha failover behavior."
+
+and on the wider contract: "consider what the ultimate contract is going to require. We could lose internal, external, and HA networks, we could have limited/failed witness itself. We should also watch for link failure itself. If the primary node has the witness lease, but the wan port loses connection, we need to failover... decide reasonable expressable logic for operating with a witness or without... prepare for the known expected failure modes in advance. Most of the time, we will either have the means of failover, or we will be blocked from automated failover operations. If dmzd receives a kill signal or shutdown signal, I hope that it transmits its death knell to the adjacent node... clearly expressed in alert management."
+
+What the answers mean, as written into [ha-lease contract](../contracts/ha-lease.md) section 9 (a proposal the owner reviews before the guard is built):
+
+- **Witness states** (answer 5, and the owner's clarifications): the witness has its own mode, *startup* (grants nothing new; 30 s and 2 confirmations; a restart does not fence a healthy holder), *established*, and *faulted*. A node sees *absent* (today's behaviour), *operational*, *starting* (blocked, no alert), *unreachable* (no answer: failover **blocked**, answer 1; AL-WIT-2 on the standby) and *faulted*.
+- **Faulted is not unreachable** (owner, 2026-12-01: "a [faulted] witness is a witness which is up but cannot operate. (flapping, failed write, crashing, whatever)."). A node detects it from signed answers: the witness's own `mode: faulted` with a reason (failed state write, corrupt state, clock rejected, stuck in startup), a crash loop (the witness's boot id changing 3 times in 10 minutes), flapping (answered/silent or mode changes over a window), or an epoch regression. Faulted: AL-WIT-1, revert to today's shared-ha failover. This resolves the tension between answers 1 and 5 without a timer. **Open point, no rule proposed:** a witness that never answers stays *unreachable* and blocks failover for ever until the admin forces a takeover or removes the setting; an optional `faulted_after` could change that (default off).
+- **Startup mode** (owner, 2026-12-01: "Maybe the witness starts in [startup] mode and needs 30 seconds or x confirmations to enter [established] mode?"): proposed 30 s and 2 confirmed signed probes per node heard, an accepted clock (a Pi has no RTC); renewals of the recorded holder are honoured throughout; adoption of the holder's epoch after lost state is a proposal the owner may refuse.
+- **Placement** (owner: "Ideally, we'll be publishing the witness to raspberry pi or something like that."): a third failure domain, reachable from each node without the other node; a small package for arm64 and armhf (contract 9.11); the rig's sa-cli is a test placement.
+- **The login message** (owner: "When in shared-ha mode, we should change the MOTD to include emergency takeover or shutoff commands."): R-CLI-97, contract 9.12.
+- **Answer 2** supersedes the LAN-life fallback of R-SW-28 *when a witness is configured and not faulted*: a holder whose lease ended with witness and peer silent fences. In faulted and absent, today's lone-survivor rule applies. Force-up (contract 9.6) is `dmzctl ha takeover --force`, also on a fenced node, with an optional `--seize`.
+- **Answer 3:** AL-WIT-2 critical, AL-WIT-1 warning (as built).
+- **Answer 4:** an independent witness key, a common secret of the pair like the sync key and the pair CA (R-SEC-47), generated by bootstrap and `ha add`, carried to the secondary with the other common secrets, copied to the witness host by the admin, rotated with a double key on the witness (9.7). Not derived from the sync key. The built code, which uses the sync key, changes by slice k1.
+- **The wider scope:** a lease holder whose WAN or LAN link fails must release and fail over if the peer is fit (9.2); a decision table of 19 failures with and without a witness (9.3); a stopping guard sends a death knell after it has fenced (9.5); an operator-visible `failover: allowed | blocked (reason)` line (9.4); a complete alert list (9.9). The owner's "Open to suggestions" (answer 1) is taken as the invitation to propose 9.1 to 9.10; a state-file write failure makes the witness refuse (the recommendation; the owner did not object).
 
 ## Actions
 
-- [ ] Spec R-SW-27 and R-SW-29 name the interim rule; `internal/lease` implements it (docs/dev/WITNESS-PLAN.md slice a).
+- [x] Contract section 9, this record, WITNESS-PLAN update (2026-12-01).
+- [ ] Owner reviews contract section 9 and confirms: the witness-never-answers rule (none proposed), the startup numbers and adoption, and whether link-health failover (9.2) also applies without a witness.
+- [ ] Slices k1, w1, w2, w3, c2, c3, l1, b1, f1, g1, m1, p1 of docs/dev/WITNESS-PLAN.md section 5; spec R-SW-23, R-SW-26 to R-SW-31 move with their tests.

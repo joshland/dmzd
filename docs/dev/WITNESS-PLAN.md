@@ -108,3 +108,30 @@ listed in the open questions of the report, not hidden. A lost datagram costs on
 ## 6. Rig blocks (named after the ids; each restores the baseline; safe to run twice)
 
 WT1 witness installed and running on sa-cli (RSW29); WT2 both nodes obtain the lease, exactly one holds it (RSW23, RSW29); WT3 the epoch advances on failover (RSW29); WT4 LAN split with both nodes reaching the witness: exactly one node holds the WAN, checked on the wire and by addresses (RSW29, RSW28); WT5 witness down: no failover, the holder keeps its role, the alert fires, recovery (RSW29(a)(b), Q-LEASE-6); WT6 a stale epoch is fenced (RSW23); WT7 doctor, status and metrics lines (RSW31). A block the rig cannot do is a SKIP with the reason.
+
+## 7. Decided 2026-12-01 (Q-LEASE-8): the contract grew
+
+The owner answered the five questions of the first report ([Q-LEASE-8](../decision/Q-LEASE-8.md), verbatim) and widened the scope: the full failure contract is now
+[contracts/ha-lease.md](../contracts/ha-lease.md) section 9 (states absent, operational, unreachable, faulted; the decision table of 19 failures with and without a witness; the status line `failover: allowed | blocked (reason)`;
+the death knell; force-up; the separate witness key; epoch rules; the complete alert list). It replaces sections 2 and 4 of this plan where they differ: the witness key is its own key (not the sync key), a node that
+loses witness and peer fences, a faulted witness reverts to today's behaviour. The built code (slices a, b, c1, d) is unchanged by this commit.
+
+Later the same day the owner defined *faulted* as a witness that is up but cannot operate (not a silent one), added a *startup* mode to the witness, named the Raspberry Pi as the production placement, and asked for emergency commands in the shared-ha login message (R-CLI-97). The `F` = 60 s timer of the first draft is gone. Open for the owner: the rule for a witness that never answers (none proposed), the startup numbers (30 s, 2 confirmations per node) and adoption of the holder's epoch, and whether the holder's link-health failover also applies without a witness.
+
+Slices to build (none started; the contract's 9.10 says what each does):
+
+| Slice | Content | Status |
+|---|---|---|
+| k1 | the separate witness key: `ha.witness_lease.key_file`, secretfiles pattern, schema, validation, bootstrap and `ha add` generation and carriage, `dmzd-witness` default key and double `--key-file`, unit condition, rig use, KEY-ROTATION.md | not started |
+| w1 | the witness mode machine (startup, established, faulted: `--startup 30s`, `--confirmations 2`, adoption, an accepted-clock gate), `mode` and `reason` in every signed answer, `/run/dmzd-witness/status.json` and `dmzd-witness status` showing them, refusal to change holder or epoch when it cannot save | not started |
+| w2 | witness op `seize` (force-up with `--seize`) | not started |
+| w3 | witness op `reset`, the node's epoch floor file, AL-WIT-4 | not started |
+| c2 | the guard runs `witness.Runner`, the four states and the 60 s timer in `lease.Node` (LAN-life fallback dropped with a witness), fence by hold, `witness` status object, `failover:` line, `dmzctl ha status`, alert feed AL-WIT-1..5, doctor | not started |
+| c3 | the faulted windows (restarts, flapping) as settings | not started |
+| l1 | link-health input for a shared-WAN pair (WAN and LAN carrier and gateway; `wan_ok`, `ready` in `/state`) and the holder's release and failover (AL-HA-19) | not started |
+| b1 | bye frame, SIGTERM sequence, receiver rules, `POST /bye`, AL-HA-18 | not started |
+| f1 | force-up on a fenced node, `force.json`, `--release`, AL-HA-12 | not started |
+| m1 | R-CLI-97: the shared-ha login block (role, witness state, failover line, emergency commands) in `dmzctl motd`, its test (every command registered) | not started |
+| p1 | the Raspberry Pi package: separate `dmzd-witness` package and release files (deb arm64/armhf/amd64, Arch with aarch64 and armv7h, tarball), static cross-compile in CI, unit with `After=time-sync.target` and `RuntimeDirectory`, SD-wear note, the install section of docs/admin/WITNESS.md | not started |
+| g1 | guard dead-man `track_script` for keepalived | not started |
+| rig | phase WT blocks WT2..WT7 get their judges from the table of contract 9.3 (rows 4, 5, 6, 7, 14, 16) once c2 exists | scaffold done |

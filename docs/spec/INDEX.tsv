@@ -275,6 +275,7 @@ R-CLI-93	CLI	built	Object edits under change. dmzctl change shall have the write
 R-CLI-94	CLI	built	dmzctl change zone add. dmzctl change zone add NAME --address CIDR (--nic ...	Q-CLI-19	3,TestZoneAdd_RCLI94_NicByName,TestZoneAdd_RCLI94_Vlan,TestZoneAdd_RCLI94_Refusals	unit
 R-CLI-95	CLI	built	The positional forward. dmzctl change forward add PROTO/PORT HOST[:PORT] [--wan-ip IP] and ...	Q-CLI-19	2,TestForwardPositional_RCLI95,TestParseForwardSpec_RCLI95	unit
 R-CLI-96	CLI	built	dmzctl change --stage: the draft. dmzctl change FILE --stage shall validate FILE ...	Q-CLI-19	1,TestStage_RCLI96_DraftThenApply	unit
+R-CLI-97	CLI	planned	The shared-ha login message. On a node whose model has ha.wan.shared, with ...	Q-LEASE-8	0	none
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		0	rig+unit

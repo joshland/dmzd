@@ -1,4 +1,4 @@
-# Contract: the link-local heartbeat, the pair pin, and the lease (planned)
+# Contract: the link-local heartbeat, the pair pin, and the lease (witness built; lease contract decided, section 9, not built)
 
 **Status:** the link-local hello and heartbeat and the pin are **built** (Q-HA-9, Q-HA-10; R-SW-36, R-SW-38). The witness protocol (section 8) is **built** as a server and a client library (`internal/witness`, `cmd/dmzd-witness`; R-SW-29, built, gap: the guard does not use it yet). The node-to-node lease renewals and grants
 are **planned, not built** (Q-LEASE-1 to Q-LEASE-6, Q-LEASE-8; R-SW-24, R-SW-27). Component spec:
@@ -156,6 +156,8 @@ tests (R-SW-32).
 
 ## 8. The witness protocol (R-SW-29)
 
+**Note (Q-LEASE-8):** this section is what is built. The key it names, the sync key, becomes a separate witness key (9.7, slice k1), and the answer gains `state` and `reason` (9.3, slice w1); the rest stands.
+
 Built in `internal/witness` (frames, server, client) and `internal/lease` (the grant table, `Witness`; the node's verdicts, `Node`). Plan and reasons: [WITNESS-PLAN](../dev/WITNESS-PLAN.md).
 
 | Message | From | To |
@@ -184,3 +186,207 @@ written is counted (`SaveErrors`) and logged; the grant stands. A client treats 
 
 Tests: TestFrame_RSW29_RoundTripAndMAC, TestFrame_RSW29_NotALinkLocalFrame, TestServer_RSW29_GrantsOneHolderAtATimeAndAdvancesTheEpoch, TestServer_RSW29_DropsForgedReplayedAndForeignRequests, TestServer_RSW29_BoundedReplayTable,
 TestServer_RSW29_RestartKeepsTheEpochOnDisk, TestClient_RSW29_OverUDPLoopback, TestWitness_RSW29_GrantTable, TestWitness_RSW32_NoOverlapUnderClockRateSkew.
+
+## 9. The lease contract: states, failures, shutdown, force-up, keys, alerts (decided, Q-LEASE-8; not built)
+
+**Status of this section.** It is the contract the guard will implement (slice c2 and the slices of WITNESS-PLAN section 5). Sections 1 to 8 describe what is built. Where section 8 differs from this
+section (the key, the extra answer fields, the `seize` op), section 8 is what runs today and this section is what it becomes; the differences are slices k1 and w1 of the plan. Nothing in this section
+is built, and no requirement moves to built because of it. Owner's decisions, quoted in [Q-LEASE-8](../decision/Q-LEASE-8.md): without a witness the pair keeps today's behaviour; a node that loses the
+witness and the peer fences; there must be a force-up mode; AL-WIT-2 is critical and AL-WIT-1 a warning; the witness has its own key, shared like the other cluster keys; the witness is absent,
+operational or faulted ("a [faulted] witness is a witness which is up but cannot operate"), with a startup mode before established; a link failure of the lease holder must fail over; a stopping dmzd tells the other node.
+
+### 9.1 The states: what the witness is, and what a node makes of it
+
+Two views, kept apart. The **witness's own mode** is what the witness says about itself in every signed answer (`mode`); the **node's view** is what a node concludes from the answers and the silences.
+
+**Witness mode** (the witness's lifecycle; `dmzd-witness status` and every answer carry it, with a reason when it is `faulted`):
+
+| Mode | Meaning | What it grants |
+|---|---|---|
+| **startup** | every process start begins here. It lasts until **S** = 30 s have passed **and** at least **X** = 2 confirmed signed probes (any valid signed request) have arrived from each node it has heard from, and (a Pi has no RTC) the clock is accepted (no frame was dropped for its timestamp in the last 10 s). Flags `--startup 30s` and `--confirmations 2`. | It answers every valid request. It **grants nothing new**: `acquire` is refused (`reason: starting, <n> s left`). The one exception is continuity: a `renew` from the holder recorded in the state file, at the recorded epoch, is granted (the promise `t_grant + L + G` is honoured from the start, so a witness restart does not fence a healthy holder). In startup with **no** recorded holder (a fresh witness, or lost state) a `renew` that presents an epoch the witness has not seen is **adopted** (holder and epoch taken from the signed claim) so the witness recovers its state from the holder instead of the holder seeing the epoch go back. (Adoption is a proposal; flagged in 9.11.) |
+| **established** | startup finished | The rules of section 8 (acquire, renew, release, probe), plus `seize` and `reset` (9.6, 9.8) when they exist. |
+| **faulted** | up and answering, **but unable to operate**: it cannot write its state file, its clock jumped or is not accepted, its state file was corrupt, or it has been stuck in startup for 2 x S. It says so itself (`mode: faulted`, `reason`) | It refuses every request that would change the holder or epoch and answers probes. It does not grant. |
+
+**Node's view of the witness** (derived by `lease.Node`):
+
+| State | Meaning | What the pair does |
+|---|---|---|
+| **absent** | `ha.witness_lease` is not configured | Today's behaviour, unchanged (owner: "if we do not have the witness configured, we keep current behavior"): the guard of 11.4 alone (R-SW-7, R-SW-9, R-SW-28 as the spec words it). No lease, no fence; the status says `witness: absent`. |
+| **operational** | a valid answer within the last 3 s with `mode: established` | The lease rules of this section. Automatic failover is possible with a witness grant. |
+| **starting** | answers arrive with `mode: startup` | **Blocked, not faulted** (the witness is healthy, only young): the holder's renewals are honoured; the standby cannot acquire; failover is blocked (`witness starting, <n> s left`). **No alert** (neither AL-WIT-1 nor AL-WIT-2) while the witness is in startup; a witness stuck in startup for 2 x S is `faulted`. |
+| **unreachable** | configured, and no valid answer for more than 3 s | **Q-LEASE-6, as the owner wants it ("With the unreachable witness, we block automatic failover"): automatic failover is blocked.** The holder keeps its lease while it runs and while the peer is heard (9.2); the standby stays standby. AL-WIT-2 on the standby after 15 s; AL-WIT-1 is **not** raised for plain silence (see below). |
+| **faulted** | the witness answers `mode: faulted`, **or** it flaps, **or** its epoch went back (see below) | **Revert to today's behaviour** (owner: "we alert and revert to current shared-ha failover behavior"): the guard of 11.4 alone, no fence by lease, failover as without a witness. The node keeps probing. **AL-WIT-1** (warning) is raised, with the reason. |
+
+**"Faulted" is a witness that is up but cannot operate** (owner: "flapping, failed write, crashing, whatever"); it is **not** a witness that does not answer. Silence is *unreachable*, and unreachable blocks failover (owner, question 1).
+How a node detects faulted, all from signed answers and none from a timer:
+
+1. **The witness says so:** `mode: faulted` with its reason (a failed or refused state write, a corrupt state file, a rejected clock, stuck in startup). This is the main path.
+2. **Crash loop:** the witness's `boot` (a new random id per process start, in every answer) changed 3 or more times within 10 minutes: it restarts over and over; reason `restarting`.
+3. **Flapping:** the answers changed between "answered" and "no answer" 6 or more times within 2 minutes, or `mode` changed between startup, established and faulted 3 or more times in 10 minutes: reason `flapping`.
+4. **Epoch regression:** an answer carries a lower epoch than the node has seen (state loss that the witness did not notice, 9.8): reason `epoch went back`; it stays until an admin's reset.
+
+Faulted ends when none of 2 and 3 has happened for 5 minutes and the witness answers `established` three times in a row, at least 3 s apart; 4 ends only by `reset` (9.8).
+
+**Open point (flagged, no rule proposed for it):** a witness that **never** answers (down for good, unplugged) stays *unreachable* for ever: failover stays blocked and AL-WIT-2 stays critical until an admin acts (`dmzctl ha takeover --force`, or removing `ha.witness_lease` to go back to *absent*). If the owner wants such a witness to become *faulted* after a time, the setting would be `ha.witness_lease.faulted_after` (default off); the owner's definition of faulted does not need it, so none is specified.
+
+**What "unreachable" means for the owner's other rule** (answer 2, "if we lose the witness and the peer, we assume we're dead and fence"): it applies in *operational*, *starting* and *unreachable*: a holder whose lease has ended, with the witness silent and no peer heard on any path, fences. It does not apply in *faulted* and *absent*, where today's rule (a lone survivor keeps the WAN, R-SW-7) is what the owner asked for. The consequence is stated: a holder cut off from everything stays fenced until it hears the peer, gets a grant, the witness becomes faulted, or it is forced up (9.6).
+
+### 9.2 What "holds the lease" and "keeps the WAN" mean
+
+The **holder** is the active node (VRRP MASTER with the shared WAN device). It keeps the WAN while *all* of these hold, evaluated every `R` = 200 ms:
+
+1. **Lease:** operational and a witness grant covers now (`t_send + L`), or unreachable/lapsed and the peer is heard on a native path (the interim stand-in for the standby's grant; Q-LEASE-8 option B, owner: "open to suggestions"), or absent/faulted (no lease rule).
+2. **Link health of the holder itself (new, owner: "If the primary node has the witness lease, but the wan port loses connection, we need to failover"):** the WAN carrier is up *and* the WAN gateway answers (the existing `ha.wan_check` class `wan`, R-HA-25, with its damping) and the LAN carrier is up. A holder that fails this is **not fit to hold** whatever the lease says.
+3. **The peer is fitter or the failure is not the holder's:** the holder gives up the role only when it can name a better node: the peer reported `ready` and `wan_ok` in its last `/state` (a new field) within 3 s. A holder with a dead WAN and no fit peer keeps the role (nobody else can do better), says so (AL-WAN-1 is already raised for the link; the status line says `failover: blocked (peer not fit: <why>)`), and tries again each second.
+
+**Giving up the role** (link-health failover): the holder (a) stops the BACKUP-side pivot's prerequisites in order: sets the hold (reason `link`), keepalived goes BACKUP and the shared device is removed (the existing pivot), (b) sends a witness `release` (the witness clears its promise at once), (c) sends a death knell of kind `link` (9.5), (d) raises AL-HA-19. The peer acquires from the witness (granted at once after the release) and becomes active; the damping of R-HA-25 and the role-change limiter of R-HA-30 apply, so a flapping link cannot make the pair flap. When the link returns and stays up for the damping hold-up, the node is a normal standby again; takeback is by 11.5.
+
+### 9.3 Decision table: failure by failure
+
+"Holder" is the active node, "standby" the other one. "Failover allowed" means the standby may become active by itself. "Today" is the guard of 11.4 (R-SW-7, R-SW-9, R-SW-28 as worded in the spec). A witness in state *faulted* behaves like *absent* in every row, plus AL-WIT-1.
+
+| # | Failure | With a witness (operational or unreachable) | Without a witness (absent, or faulted) | Alert |
+|---|---|---|---|---|
+| 1 | **Holder's WAN link or port down** (carrier lost, or the gateway not answering past `wan_check.fall`) while it holds the lease | Holder **releases and fails over** (9.2) if the peer is fit: hold `link`, witness `release`, death knell `link`; the standby acquires at once and goes active. Failover allowed: **yes**. Peer not fit: the holder keeps the role, failover blocked (peer not fit). | Today's behaviour with the same action: the holder demotes itself when its WAN is down and the peer is fit (the damped `wan` class of R-HA-25 for a VIP pair; for a shared-WAN pair the guard's `link` hold, a new input, slice l1); no witness release. | AL-WAN-1 (critical), AL-HA-19 (warning) |
+| 2 | **Holder's LAN down** (LAN carrier lost) | Same as row 1: the holder cannot serve its clients; release and fail over if the peer is fit. | Same as row 1. | AL-HA-19, AL-LINK-* of the NIC |
+| 3 | **HA link (sync, VRRP, heartbeat path 1) down**, LAN, WAN and witness fine | Holder keeps its lease; the standby hears the peer on the other paths (class `link_down`), stays held (R-SW-9) and cannot acquire (refused while the holder renews). Failover allowed: **no, and none is needed**. | Today: holder keeps, standby held (R-SW-9). | AL-HA-2 (doctor) |
+| 4 | **Every heartbeat path between the nodes down** (HA link and LAN), both still reach the witness: the LAN-split case | **Exactly one node holds the WAN:** the holder keeps renewing; the standby's `acquire` is refused (`held by <holder>`) until the holder stops renewing; it never does while healthy. Failover allowed: **no** (the holder is alive and healthy). This is what the witness is for. | Today's known weakness (R-SW-28): both may use the WAN; documented. | AL-HA-2, AL-WIT-2 not raised (the witness is reachable) |
+| 5 | **Peer dead** (power loss, kernel panic, SIGKILL of everything), standby alive | If the *holder* dies: the standby's `acquire` is granted after the promise ends (`L + G` after the last renewal, at most 1.5 s), then it goes active. Failover allowed: **yes**. If the *standby* dies: nothing changes for the holder; it keeps its lease from the witness. | Today: the standby (lone survivor) becomes active after the wait of R-SW-7; the holder keeps. | AL-HA-* peer down (existing), none from the witness |
+| 6 | **Witness unreachable (no answer), peer alive** | Holder keeps the WAN (peer heard). The standby stays standby: **failover blocked** (`blocked (witness unreachable)`). | n/a (not configured). | AL-WIT-2 (critical, on the standby, 15 s) |
+| 7 | **Witness and peer both unreachable** | *Holder:* its lease ends within `L` of the last grant; with the witness silent and no peer on any path it **fences** (owner Q2: "we assume we're dead and fence"): hold `fenced`, BACKUP pivot, shared device removed. *Standby:* stays standby (no grant possible): failover blocked. A witness that stays silent stays *unreachable* (open point of 9.1): the fence holds until the peer is heard, the witness answers, or the admin forces the node up. | Today: the holder keeps (lone survivor, R-SW-7); the standby, hearing nobody, becomes active after the wait (it believes the holder is dead): two actives if the cause was a partition. | AL-WIT-5 (critical) on a fenced holder, AL-WIT-2 |
+| 8 | **Node isolated from everyone** (LAN carrier up, nothing answers: peer, witness, gateway) | Holder: fences as row 7 (the LAN-life fallback of R-SW-28 is **not** used with a witness: owner Q2). Standby: blocked, stays standby. | Today: the holder keeps (a lone survivor, R-SW-7); the standby stays held (R-SW-9). | AL-WIT-5 (holder), AL-WIT-1/2 |
+| 9 | **Witness restarts, state kept** | Its answers resume at once in mode *startup* (S = 30 s, X = 2 confirmations; 9.1); the holder's `renew` at its epoch is granted throughout. The witness honours the old holder's promise for `L + G` from its start. The standby cannot acquire until *established* (about 30 s). No change of role. | n/a | none: the answers say `mode: startup`; holder's renewals are honoured, failover blocked meanwhile, no alert (9.1) |
+| 10 | **Witness loses its state** (state file gone or corrupt: a corrupt file stops the witness; a gone file restarts at epoch 0) | In *startup* the witness **adopts** the holder's signed `renew` (holder and epoch) and recovers (9.1). If it answers *established* with a lower epoch than a node has seen (it lost state and did not recover), the node sees the epoch go back: **faulted** (9.8), reverts to today's rules and never uses the lower epoch; the nodes re-learn only after an admin `dmzctl ha witness reset`. | n/a | AL-WIT-4 (critical defect, stays until acknowledged), AL-WIT-1 |
+| 11 | **Witness writes its state file badly** (disk full, read-only) | The witness **refuses** the request that would change holder or epoch (owner did not object to the recommendation) and answers `mode: faulted` with the reason: a holder renewing an existing grant is unaffected (no change to persist), a new holder is refused. Nodes treat `mode: faulted` as *faulted* (row 12). | n/a | AL-WIT-1 (reason: the witness's) |
+| 12 | **Witness faulted: up but cannot operate** (failed write, flapping, crash loop, clock rejected, corrupt state, stuck in startup) | Nodes go *faulted* at once on the witness's own `mode: faulted`, or after the flapping and crash-loop windows of 9.1: today's rules, alert. | n/a | AL-WIT-1 |
+| 13 | **Clock problems.** Wall clock stepped on a node or the witness beyond the 10 s replay window | The lease itself uses only monotonic time (R-SW-25). Frames fail the timestamp window: every answer or request is dropped, so the witness looks unreachable; the reason `clock offset <n> s` is kept and shown. The witness itself reports `mode: faulted` when it is the witness's clock that is not accepted. R-HA-34 (clock drift) already reports the offset between the nodes. | n/a | AL-WIT-2 on the standby (blocked), AL-WIT-1 if the witness reports it, existing clock-drift alert |
+| 14 | **Stale-epoch node** (it was fenced or restarted; the witness moved on) | Its `renew` is refused `stale epoch`; it fences at once and stays fenced until it acquires again as a normal standby that wants to take over (9.4) or is forced up. | n/a | AL-WIT-5 |
+| 15 | **dmzd (the API) crashes** | No effect: the guard (`dmz-ha-guard`) is its own process and keeps renewing. | same | the service alert (AL-SVC-1) |
+| 16 | **Guard stopped by SIGTERM, reboot or shutdown** | **Death knell** (9.5): the holder fences first, then releases at the witness and tells the peer; the standby goes active without waiting out the promise, **even when the witness is unreachable** (the holder attested it stopped using the WAN). A stopping standby only tells the peer (no role change). | Death knell to the peer only: the standby goes active at once (R-SW-7's wait is skipped). | AL-HA-18 (info) on the survivor |
+| 17 | **Guard killed (SIGKILL, OOM) or hung** | The guard cannot fence itself or send a knell. systemd restarts it in 1 s (`Restart=always`); a dead-man check (slice g1: keepalived `track_script` that fails when the guard's status file is older than `L + 2G`) puts a holder with a dead guard into FAULT so it stops being MASTER. Until then the standby's acquire is granted after `L + G`: **a window of up to `L + G` plus keepalived's fall time in which both may be active**; this is the one case a software fence cannot close (the hardware watchdog of the spec's "later" tier does). | Today: nothing fences a hung guard; keepalived's own tracking applies. | AL-SVC-1 |
+| 18 | **Power loss of the holder** | As row 5: no knell; the standby's acquire is granted after `L + G`. | Today. | peer-down alerts |
+| 19 | **Standby cannot take the WAN** (its underlay down, not synced) | The standby reports `ready: false` or `wan_ok: false`; the holder will not give up the role for a link failure (9.2 rule 3); a dead holder is not replaced (the standby's `acquire` is not even sent: not fit). Failover allowed: **no** (blocked: this node not fit). | Today: held until ready (R-SW-9). | AL-HA-* readiness (existing), AL-WIT-2 not raised |
+
+### 9.4 The status line: failover allowed or blocked
+
+`dmzctl ha status`, the login message (9.12), the guard's status JSON (`witness` object; the existing `lease` key is the dhcp lease) and a metric carry, on both nodes:
+
+```
+witness:  absent | operational | starting (18 s left) | unreachable (since 17 s) | faulted (<reason>)
+lease:    holder sa-a, epoch 7, 840 ms left | none
+failover: allowed | blocked (<reason>)
+```
+
+`failover:` is the answer to "would this node become active by itself now, if the other one died?" on the standby, and "would the other node?" on the holder. The reasons are a closed list:
+`witness unreachable`, `witness starting (<n> s left)`, `witness has not granted this node the lease`, `peer is heard on <path>`, `this node is not fit (<readiness, WAN, underlay>)`, `fenced`, `held by the guard (R-SW-9: <reason>)`, `maintenance`.
+`allowed` carries no reason. Without a witness the line reads `witness: absent` and `failover: allowed` or `blocked (<today's reason>)`, from the same machine. JSON: `{"witness": {"state": "operational", "mode": "established", "since": 12.5, "reason": "", "holder": "sa-a", "epoch": 7, "remaining_ms": 840, "renewals": 1204, "failures": 2, "fence": 0, "failover": {"allowed": false, "reason": "witness unreachable"}}}`.
+
+### 9.5 The death knell
+
+A guard that is stopped on purpose (SIGTERM, `systemctl stop|restart`, the reboot or shutdown that stops units) says so before it goes. SIGKILL, a crash, a hang and a power loss say nothing: the survivor falls back to the timeouts (rows 5, 17, 18).
+
+**Order of a graceful stop** (the guard's SIGTERM handler, bounded at 3 s, then it exits regardless):
+
+1. *Holder:* set the hold (reason `stopping`), wait for the BACKUP pivot (shared device removed, keepalived BACKUP), at most 2 s. **The knell is sent only after the node has stopped using the WAN**: a holder that could not fence in 2 s sends no knell (the survivor then waits the promise out).
+2. *Holder with a witness:* send `release` (witness key, 9.7), one try and one retry. The witness clears its promise only for the holder at the current epoch.
+3. Send the **bye** frame on every heartbeat path, three times 100 ms apart (UDP: a lost datagram must not decide), and as a signed request on the sync channel (`POST /bye`) for the v4 HA link.
+4. Exit.
+
+**Frame** (a new `kind` of the link-local frame, same signing and replay rules as the heartbeat, section 3; method `LL1`, the sync key): `kind: "bye"`, the usual `node`, `pair`, `if`, `boot`, `seq`, `ts`, plus
+`role` (`active` or `standby`: whether the sender held the WAN when it stopped), `epoch` (the witness epoch it held, 0 none) and `why` (`stop`, `restart`, `reboot`, `link` for a link-health handover). The
+field `kind` is new, so an N-1 guard drops it as an unknown kind (it keeps today's timeout behaviour): no version bump of the frame, and no flag day.
+
+**Receiving a bye** (in the order of the receive rules of section 4: MAC, pair, replay, then):
+
+1. `boot` must be the boot of the last accepted heartbeat of that peer (a knell of another incarnation is ignored and counted), and the pin state of the path must be `pinned` (R-SW-38).
+2. **A bye never moves the lease and never makes the receiver do anything on its own authority. It only changes what the receiver may conclude about the sender**, and only when the sender says it held the WAN (`role: active`): the sender's class is `dead` for `ByeHold` = 120 s or until a heartbeat of a *new* boot arrives; a heartbeat of the same boot after the bye is ignored (the sender is still shutting down).
+3. A bye from a **standby** changes nothing on the receiver except the status line (`peer stopping`) and AL-HA-18; the holder does not react.
+4. The receiver becomes active only if it is otherwise fit (ready, synced, WAN ok) and, with a witness: `acquire` is granted (it is at once if the release arrived; if the release was lost it is granted after `L + G`); **with the witness unreachable, the knell alone lets it go active** (the one exception to "blocked", row 16), because the sender attested that it stopped using the WAN before it spoke. In *faulted* and *absent* the knell skips R-SW-7's wait.
+5. The witness side of the same rule: a `release` is honoured only when the sender is the holder and its epoch is the current one (built, `lease.Witness`); a `release` from anyone else is refused and changes nothing.
+
+**Trust.** The knell is signed with the pair's sync key like every other frame; a holder of the key can already do worse (it can speak as either node). Replay is the heartbeat's: strictly increasing `seq` per boot, the timestamp window, no counter reset by an old boot.
+
+### 9.6 Force-up mode
+
+Two situations need an admin's last word: a standby that must go active while the witness blocks it (the witness is unreachable and the active node is known dead), and a node that fenced itself and must serve anyway.
+
+- **`dmzctl ha takeover --force [--yes]`** (built for the first case, R-SW-33): releases a held standby when the peer is silent on every path. Refused while the peer is heard. It asks for confirmation, logs who, raises AL-HA-12.
+- **The same command on a fenced node** (slice f1): `--force` clears the fence (hold reason `fenced`), the node becomes active, and the guard **ignores lease verdicts** on this node while the force is on: it does not fence on a refusal, a silent witness or a missing peer. This is the "documented way to bring a fenced node up deliberately". The refusal rule is the same: not while the peer is heard (use a planned handover).
+- **Seizing the lease** (slice w2, only with an *operational* witness): `--force --seize` makes the node send the witness op `seize`, which grants the lease to the sender at once with a **higher epoch**, whatever the promise, so a still-living old holder is stale and fences itself on its next renewal. Without `--seize` the forced node does not touch the witness (a faulted or unreachable witness cannot be asked).
+- **How long it lasts:** force-up is a flag in `/var/lib/dmz/ha/force.json` (0600: node, who, when, expiry). It survives a guard restart, **expires after 24 h** or on `dmzctl ha takeover --release` (which puts the node back under the lease rules), and is cleared by a reboot of the node. While it is on, AL-HA-12 is raised (warning) and the status line shows `failover: allowed (forced by <who> since <time>)`. A forced node that then sees the peer return does not give up the WAN by itself: the admin chooses (planned handover, or `--release`).
+- **Interaction with fencing:** fence → stays fenced until (a) a witness grant, (b) the peer is heard, (c) the witness is *faulted* and today's rules return it to service, or (d) force-up. Force-up never runs by itself.
+
+### 9.7 The witness key (owner: "Separate witness key - treated like other cluster keys - shared between both nodes")
+
+The witness has **its own key**, independent of the sync key, not derived from it (HKDF was considered and not chosen: a derived key rotates silently with the sync key, and the witness host, a lower-trust box that
+may not run dmzd at all, would hold a value tied to the sync key; an independent random key limits what a stolen witness host gives away to the lease alone).
+
+| | |
+|---|---|
+| Key | 32 bytes or more of random, text form as the sync key (`head -c 48 /dev/urandom \| base64 -w0`), mode 0600 root, in the HA key directory (R-SEC-41: `/etc/dmz/ha`, 0750 root:systemd-network, the file 0600 root) |
+| Setting | `ha.witness_lease.key_file`, default `/etc/dmz/ha/witness.key`; a `*_file` key of `internal/secretfiles` (pattern `ha.witness_lease.key_file`, kind hex-or-base64 like `ha.sync_key_file`) so the secret-write API, the doctor and the confinement checks cover it |
+| Kind | a **common** secret of the pair (R-SEC-47): the same on both nodes, never per node |
+| Generation | on the primary by `dmzctl bootstrap` and `dmzctl ha add` when `ha.witness_lease` is set, beside the sync key; `ha peer setup` seals it to the secondary like the other common secrets |
+| Distribution | to the secondary with the other common secrets (`ha add`, `bootstrap --join`; the bundle field `witness_key`, compared by sha256, a different key refused unless `--replace-keys`); **to the witness host by the admin** (`scp`, 0600): the witness host never receives the sync key, the pair CA or any node key |
+| Witness side | `dmzd-witness serve --key-file /etc/dmz/ha/witness.key` (default); the unit's condition names that file; **`--key-file` may be given twice** (current and next) so a rotation needs no outage |
+| Rotation | witness first (add the new key as a second `--key-file`, restart), then both nodes (new `witness.key`, reload the guard), then the witness drops the old key. A step done in the wrong order only makes the witness unreachable for a moment (blocked failover, no WAN outage); `dmzctl ha rotate` (R-HA-26, planned) will carry it. KEY-ROTATION.md gets a row |
+| Leak | a stolen key lets its holder speak to the witness as either node: it can seize the lease or release it. The witness cannot move the WAN by itself, and a node that sees an unexpected `refuse` fences (rows 14, 10). Rotate after a suspected leak |
+
+### 9.8 Epoch and state-loss rules (node side)
+
+A node remembers the highest epoch it has seen in `/var/lib/dmz/ha/witness-epoch` (0600). An answer with a lower epoch than that, or a grant whose epoch is not greater than the epoch of the last holder change the node has seen, is
+an epoch regression: the node marks the witness *faulted* (reason `epoch went back`), alerts AL-WIT-4 (critical defect, until acknowledged) and AL-WIT-1, and does not use the answer. Only an admin's `dmzctl ha witness reset`
+(which raises the witness's epoch past the nodes', by a signed op `reset` carrying the new floor; slice w3) clears it. The witness persists `{pair, holder, epoch}` before it answers a request that changes them (9.3, row 11).
+
+### 9.9 Complete alert list
+
+Existing catalogue rows are marked built; the rest are **planned** and have no catalogue row until their code exists (the catalogue test lists only what code raises).
+
+| Id | Class, severity | Raised when | Clears when | State |
+|---|---|---|---|---|
+| AL-WIT-1 | problem, warning | the witness is **faulted** as seen by this node: it says `mode: faulted` (the reason is its own), it flaps or restarts in a loop, or its epoch went back; the pair has reverted to today's failover | the conditions of 9.1 for leaving faulted | condition built for the first design (silence); **changes to faulted** with slice c2 |
+| AL-WIT-2 | problem, critical | on the standby, the witness is *unreachable* for 15 s: automatic failover is impossible (not raised while the witness is *starting*) | the witness answers, or becomes *faulted* (failover reverts) | condition built, not fed |
+| AL-WIT-4 | defect, critical | the epoch went back or the witness lost its state | acknowledged after `dmzctl ha witness reset` | planned (slice c2, w3) |
+| AL-WIT-5 | problem, critical | this node fenced itself by lease (refused, stale epoch, or witness and peer lost); the reason is the verdict's | the node uses the WAN again, or is a standby that is not fenced | planned (slice c2) |
+| AL-HA-12 | problem, warning | a forced takeover or force-up is on (`force.json`) | `--release`, expiry or reboot | planned (R-SW-33) |
+| AL-HA-13 | problem, warning, standing | a witness is configured and no alert push channel works (R-ALERT-7) | a channel works | planned |
+| AL-HA-18 | problem, info | the peer announced its stop (a bye was accepted); the reason is its `why` | a heartbeat of a new boot from the peer, or 120 s after the last bye with none | planned |
+| AL-HA-19 | problem, warning | this node gave up the active role because its own WAN or LAN failed (row 1, 2) | the link has been up for the damping hold-up | planned |
+| AL-WAN-1, AL-SVC-1, AL-HA-2 | as in the catalogue | the link, service and link-down rows of 9.3 | | built |
+
+### 9.10 Code this contract needs (slices; none done)
+
+The plan's section 5 carries the status. In short: **k1** the separate witness key (setting, secretfiles pattern, schema fragment, validation `needs ha.sync_key_file` becomes `needs a witness key`, bootstrap and `ha add` generation and carriage, `dmzd-witness` default key path and double `--key-file`, the unit's condition, the rig's use of it, KEY-ROTATION.md; the built code takes the key as bytes, so the server and client need only the flag and default); **w1** the witness mode machine (startup, established, faulted: S, X, adoption, the answer carries `mode` and `reason`, the `status.json` in `/run`), the witness refuses to change holder or epoch when it cannot persist; **w2** the op `seize`; **w3** the op `reset` and the node-side epoch floor; **c2** the guard runs the `Runner`, states absent, operational, starting, unreachable, faulted, the fence by hold, the `witness` status object, `failover:` line, alert feed (AL-WIT-1 to 5); **c3** the faulted windows (restarts, flapping) as settings; **l1** link-health input (WAN and LAN carrier and gateway into the machine for a shared-WAN pair, `wan_ok` and `ready` in `/state`) and the link failover of 9.2; **b1** the bye frame, the SIGTERM sequence, the receiver rules (and the `POST /bye`); **f1** force-up flag and `--release`; **g1** the guard dead-man `track_script`. Changing `lease.Node`: the LAN-life fallback is dropped when a witness is configured; the states *starting* and *faulted* (witness-reported, crash loop, flapping, epoch regression) are added. **m1** the login message (9.12). **p1** the Raspberry Pi package (9.11).
+
+### 9.11 Placement, the Raspberry Pi, and the startup numbers
+
+**Placement requirements** (the production design; owner: "Ideally, we'll be publishing the witness to raspberry pi or something like that"). The witness is a **third failure domain**:
+
+1. It runs on neither node, and not on anything that sits behind either node (no VM on a node, no host reachable only through a node's WAN or through the other node's LAN port).
+2. **Each node reaches it by a path that does not depend on the other node** and does not use the shared WAN: the LAN switch, or a routed path behind the LAN. A witness reachable only through the standby is worth nothing when the standby is the one that died.
+3. Separate power from both nodes where the site allows it (a Pi on its own supply, not on a node's USB port).
+4. One witness per pair (Q-LEASE-5); it is configured by one address. The LAN switch is a shared failure domain of the nodes' LAN side and cannot be avoided; if it dies the nodes lose the LAN anyway (row 2).
+5. The rig's placement, **sa-cli** (WITNESS-PLAN section 3), is a test placement: sa-cli is behind the LAN like any client. It satisfies 1 and 2, not 3.
+
+**The target box** is a small ARM machine (Raspberry Pi 3 or later, arm64 first; armv7/armhf for older ones; armv6 only if asked), running Debian, Raspberry Pi OS or Arch Linux ARM, **with no dmzd daemon and no dependency but systemd**. Consequences:
+
+- **No RTC.** A Pi has no battery clock: after power loss it starts with a stale time until NTP answers, and the signed frames carry a timestamp with a 10 s window. The unit is ordered `After=time-sync.target` (`Wants=`), and the witness stays in **startup** until its clock is accepted (9.1), so a witness with a wrong clock never grants. A node sees *starting* (blocked, no alert), not a fault.
+- **SD-card wear.** The state file is written **only when the holder or the epoch changes** (a failover or an acquire; renewals, probes and status never write), by write to a temp file, `fsync`, rename: a few writes per failover, none in steady state. The status for `dmzd-witness status` is `/run/dmzd-witness/status.json` on tmpfs (rewritten every 5 s and on a mode change, never on the card). The journal should be volatile on such a box (`Storage=volatile`); the witness logs one line per holder change and per mode change, not per request. The trade-off: **state on tmpfs** costs nothing in wear but is lost at every reboot (the restart then behaves as lost state: startup with adoption, 9.1); **state on the card** survives reboots and costs a handful of writes a year. Recommended: the card (or a USB stick), mounted `noatime`.
+- **Package and release** (slice p1, Q-LEASE-7's "package separately"): a small `dmzd-witness` package that does not require `dmzd`: the static binary (`CGO_ENABLED=0`, `GOOS=linux GOARCH=arm64` and `GOARCH=arm GOARM=7`, also amd64), the hardened unit of the dmzd package (9.7 key, `StateDirectory=dmzd-witness`, `RuntimeDirectory=dmzd-witness`), the bash completion; as `.deb` (arm64, armhf, amd64), an Arch package (`arch=(x86_64 aarch64 armv7h)`, so Arch Linux ARM builds it) and a plain tarball with the binary and unit for anything else. CI cross-compiles it with the other binaries and publishes the files with the release; the existing `dmzd` package keeps shipping the binary and unit for a witness inside a dmzd (Q-LEASE-2). docs/admin/WITNESS.md gets a "Raspberry Pi" section (flash, NTP, key copy, `witness.env`, enable, probe from each node).
+
+**The startup numbers** (witness flags, defaults): `--startup 30s` (S), `--confirmations 2` (X). Established needs S elapsed **and** X valid signed requests from each node name heard during startup (at least one node: a witness restarted while the peer is dead must not wait for a node that never comes) **and** an accepted clock. The 30 s covers a node's renewal period many times over, so a live holder has certainly shown itself; the 2 confirmations stop a single replayed or stray datagram from ending startup. A state file recorded at the last run means the holder is known and its renewals are honoured from the first second. **Adoption** (a `renew` in startup that presents an unseen epoch, with no recorded holder) lets a witness that lost its disk recover from the holder: this is a proposal; the owner may prefer that a state-less witness always starts at epoch 0 and the nodes see the regression (9.8). Flagged.
+
+### 9.12 The login message in shared-ha mode (R-CLI-97)
+
+In shared-ha mode, **with or without a witness**, the console message (`dmzctl motd`, R-CLI-60) adds a short block (five lines, 80 columns): this node's role, the failover state, and the emergency commands. Example:
+
+```
+  HA: sa-a is ACTIVE (holds the WAN)    witness: operational, epoch 7
+  failover: allowed    (blocked (witness unreachable) when it is not)
+  Emergency  take the WAN here (other node down):  dmzctl ha takeover --force
+             give the WAN up (maintenance, peer takes over):  dmzctl ha maintenance on
+             back to normal:  dmzctl ha maintenance off     status:  dmzctl ha status
+```
+
+The commands are existing commands (`ha takeover --force`, R-SW-33; `ha maintenance on|off`, R-CLI-39, which demotes this node so that the peer takes the WAN and holds this node out of the role until `off`). A test checks that every
+command named is registered (R-CLI-59). The block reads the guard's status file and never fails a login (a guard that does not answer gives `HA: status unavailable (dmzctl ha status)`). It appears only on a node whose model has `ha.wan.shared`; a VIP pair and a standalone box are unchanged (a VIP pair's block is a later request).

@@ -38,3 +38,10 @@ AL-WIT-1 and AL-WIT-2 are not raised (their conditions exist). `dmzctl ha takeov
 
 Nothing changes on a pair that uses it: the holder keeps the WAN (Q-LEASE-6), and a standby cannot take over by itself until the witness answers again (it says so, AL-WIT-2, once the guard is wired). The
 first renewal the witness answers after it returns is applied; no one needs to do anything. After a restart the witness keeps its epoch and, for 1.5 s, still honours the last holder's lease before it grants another node.
+
+## Raspberry Pi and other small boxes (planned, contract 9.11)
+
+The production placement is a small separate machine, not a node and not anything behind a node: a Raspberry Pi 3 or later on its own power supply, plugged into the LAN switch. It runs only `dmzd-witness` and needs systemd and a network
+time source (a Pi has no clock battery: until NTP answers, the witness stays in *startup* and grants nothing; the nodes show `witness starting` and fail over only by hand). The separate package and the arm64 and armhf builds are a
+planned slice (p1); today the binary is in the `dmzd` package. To limit wear on the SD card the witness writes its state only when the holder changes, and its live status goes to `/run`; mount the card `noatime` and keep the journal volatile.
+The witness mode (startup, established, faulted) will show in `dmzd-witness status` (slice w1).
