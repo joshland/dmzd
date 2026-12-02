@@ -13,7 +13,7 @@ What was seen:
 - The reboot printed "Failed to start Netfilter Tables": `/etc/systemd/system/nftables.service.d/dmz.conf` (dated Nov 9) was still there but
   `/etc/dmz/` did not exist at all, so `nft -f /etc/dmz/nftables.hold` failed. Nothing else of dmzd's was checked.
 
-Not known: why PID 1 died (out of memory is a guess; the journal of the previous boot was not read), and how `/etc/dmz` disappeared (a harness
+Not known: why PID 1 died (out of memory is a guess, and so is any one service: the owner suggests Alloy or something else; the journal of the previous boot was not read), and how `/etc/dmz` disappeared (a harness
 restore of the base image, or a rollback that removed the directory and kept the drop-in).
 
 To do when it recurs: `journalctl -b -1 | grep -iE "oom|killed process|segfault|systemd\[1\]"` before anything else, and `free -m` during phase P.
