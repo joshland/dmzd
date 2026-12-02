@@ -16,7 +16,7 @@ CONTROL = (PKG / "debian/control.in").read_text()
 # dmzd-prometheus (R-API-15) is Arch only for now: the exporter's package and unit names differ on Debian and Fedora (Q-API-4 actions).
 # dmzd-all (R-CLI-75, it needs dmzd-keyring), the Terraform provider and the dmzd-admin meta package (R-WEB-63) are for the administrator's workstation, packaged on Arch only
 PACKAGES = {"dmzd", "dmzd-tools", "dmzd-features", "dmzd-webbs"}
-UNITS = {"dmzd.service", "dmz-client-watch@.service"}
+UNITS = {"dmzd.service", "dmz-client-watch@.service", "dmzd-witness.service"}   # the witness unit: R-SW-29, installed and enabled by nobody
 DOCS = {"README.md", "INSTALL.md", "OBSERVABILITY.md"}
 
 

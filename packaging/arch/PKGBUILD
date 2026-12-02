@@ -125,6 +125,8 @@ package_dmzd() {
   install -dm700 "$pkgdir/etc/dmz/he" "$pkgdir/etc/dmz/peer" "$pkgdir/etc/dmz/ospf" "$pkgdir/etc/dmz/ddns"   # R-SEC-41: the secret directories
   install -Dm644 packaging/arch/dmzd.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/dmzd.conf"
   install -Dm644 packaging/arch/dmzd.service "$pkgdir/usr/lib/systemd/system/dmzd.service"
+  # installed, not enabled: a witness host sets /etc/dmz/witness.env and enables it (R-SW-29, docs/admin/WITNESS.md)
+  install -Dm644 packaging/arch/dmzd-witness.service "$pkgdir/usr/lib/systemd/system/dmzd-witness.service"
   # off until enabled on a road-warrior machine: systemctl enable --now dmz-client-watch@<tunnel> (docs/install/INSTALL.md, Q-HA-7)
   install -Dm644 packaging/arch/dmz-client-watch@.service "$pkgdir/usr/lib/systemd/system/dmz-client-watch@.service"
   install -Dm644 docs/install/INSTALL.md "$pkgdir/usr/share/doc/$pkgname/INSTALL.md"

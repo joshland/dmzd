@@ -45,6 +45,7 @@ override_dh_auto_install:
 	if [ -z "$$DMZD_NO_HOOK" ]; then install -Dm755 debian/hookout/bin/kea-leaselink $(D)/usr/share/kea/scripts/kea-leaselink; fi
 	install -Dm644 packaging/arch/dmzd.tmpfiles $(D)/usr/lib/tmpfiles.d/dmzd.conf
 	install -Dm644 packaging/arch/dmzd.service $(D)/usr/lib/systemd/system/dmzd.service
+	install -Dm644 packaging/arch/dmzd-witness.service $(D)/usr/lib/systemd/system/dmzd-witness.service
 	install -Dm644 packaging/arch/dmz-client-watch@.service $(D)/usr/lib/systemd/system/dmz-client-watch@.service
 	install -Dm644 README.md $(D)/usr/share/doc/dmzd/README.md
 	install -Dm644 docs/install/INSTALL.md $(D)/usr/share/doc/dmzd/INSTALL.md

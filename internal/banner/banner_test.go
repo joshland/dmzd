@@ -97,7 +97,7 @@ func TestProgram_RCLI51_Label(t *testing.T) {
 	if got := run("--quiet"); strings.Contains(got, "dmzd-witness 1.") {
 		t.Errorf("--quiet still printed the label: %q", got)
 	}
-	if got := run("--quiet"); !strings.Contains(got, "not implemented") {
+	if got := run("--quiet"); !strings.Contains(got, "usage: dmzd-witness") {
 		t.Errorf("--quiet reached the program as an argument or hid its own message: %q", got)
 	}
 }

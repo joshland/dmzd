@@ -85,6 +85,7 @@ install -Dm755 %{_builddir}/dmzd-hookout/bin/kea-leaselink %{buildroot}/usr/shar
 install -Dm644 packaging/arch/dmzd.tmpfiles %{buildroot}%{_tmpfilesdir}/dmzd.conf
 # the same unit files as the Arch package; installed, not enabled (docs/install/INSTALL.md: systemctl enable --now dmzd; dmz-client-watch@<tunnel> on a road-warrior machine, Q-HA-7)
 install -Dm644 packaging/arch/dmzd.service %{buildroot}%{_unitdir}/dmzd.service
+install -Dm644 packaging/arch/dmzd-witness.service %{buildroot}%{_unitdir}/dmzd-witness.service
 install -Dm644 packaging/arch/dmz-client-watch@.service %{buildroot}%{_unitdir}/dmz-client-watch@.service
 # Prometheus rules, Alertmanager config and the Grafana dashboard (docs/admin/OBSERVABILITY.md): examples to copy, not enabled by anything
 install -d %{buildroot}%{_datadir}/dmzd
@@ -134,6 +135,7 @@ chmod 644 $cdir/*
 %dir /var/lib/dmz
 %{_tmpfilesdir}/dmzd.conf
 %{_unitdir}/dmzd.service
+%{_unitdir}/dmzd-witness.service
 %{_unitdir}/dmz-client-watch@.service
 %dir %{_datadir}/dmzd
 %{_datadir}/dmzd/observability
