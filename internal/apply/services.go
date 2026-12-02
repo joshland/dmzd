@@ -75,7 +75,11 @@ func (e *Engine) convergeOne(ctx context.Context, s plan.Service) error {
 		// R-APPLY-45: in check mode the plan's own unit files are not installed yet, so a unit the apply brings (dmz-dnsnames.service with
 		// dns.register_leases) is missing now and would be there; it is reported as a change, not refused (local KVM test V9, 2026-11-22: every first
 		// apply with lease names failed through the daemon, whose apply starts with this check)
-		if e.Opt.Check && (e.in.Plan.File("/etc/systemd/system/"+s.Name) != nil || e.in.Plan.File("/usr/lib/systemd/system/"+s.Name) != nil) {
+		// R-APPLY-49, report-89: the same for a unit that a package brings. When the apply would install packages (check mode records them at step 3) the
+		// absent unit is one of the changes, not a failure: the daemon's plan is this check run, and a refusal here meant that no feature whose package is
+		// missing could be applied through the daemon. With nothing to install the unit is really missing.
+		if e.Opt.Check && (e.in.Plan.File("/etc/systemd/system/"+s.Name) != nil || e.in.Plan.File("/usr/lib/systemd/system/"+s.Name) != nil ||
+			e.Opt.ManagePackages && len(e.report.Packages) > 0) {
 			e.report.Services = append(e.report.Services, ServiceChange{s.Name, "enable"})
 			e.report.change("would enable %s (installed by this apply)", s.Name)
 			if s.State != nil && *s.State == "started" {

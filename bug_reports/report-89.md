@@ -1,6 +1,6 @@
 # report-89: a feature whose packages are not installed cannot be applied through the daemon (the plan, a check run, fails on the absent unit)
 
-- **Status:** open
+- **Status:** fixed in 2.0.53 (rig proof pending)
 - **Found:** 2026-12-02, the local KVM bed, Fedora 45 guest (tests/rig/fed_stage.py phase `stage2`); the text is not Fedora specific
 - **Area:** apply (check mode, services)
 - **Requirements:** R-APPLY-49 (`--check` shows what would change and changes nothing), R-APPLY-50
@@ -27,7 +27,7 @@ The service convergence and diagnostics of `Engine.Run` in check mode (internal/
 
 ## Fix and test
 
-Open: a test with the recording runner where the unit is unknown in check mode and the exit is 0 (TestCheck_RAPPLY49_UninstalledServiceIsNotAFailure).
+Fixed in 2.0.53 (R-APPLY-45, R-APPLY-49): in check mode a unit that is not found is reported as "would enable" and "would start" when the check has recorded packages it would install (`Engine.convergeOne`, internal/apply/services.go), instead of failing with "Could not find the requested service"; the diagnostics that printed `runuser: user dnsdist does not exist` are not reached. With nothing to install the unit is still an error (same test, second case). Test: TestCheck_RAPPLY49_UninstalledServiceIsNotAFailure (failed on 2.0.52). Not changed: the check cannot know which package brings which unit, so a unit of a typo with some other package missing would pass the check and fail in the real apply, where the install has run and the unit is looked up for real; every unit comes from the renderer, so this does not occur from a document.
 
 ## Related decisions
 

@@ -100,11 +100,11 @@ R-APPLY-41	APPLY	built	stale is computed in the render step, before anything cha
 R-APPLY-42	APPLY	built	Stale removal, after the other component: 1. namespaces gone = stale paths ...		0	none
 R-APPLY-43	APPLY	built	With package management: wanted = nftables, iproute2, python-yaml, then the plan's packages, ...		7,TestPackages_RAPPLY43,TestPackages_RAPPLY3_RAPPLY43_Families,TestPackages_RAPPLY43_QueryFailure	unit
 R-APPLY-44	APPLY	built	Nothing is installed as tools by the apply. dmzd is a binary ...		0	none
-R-APPLY-45	APPLY	built	--check --diff shall change nothing on the host and report what would ...		1,TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing	unit
+R-APPLY-45	APPLY	built	--check --diff shall change nothing on the host and report what would ...		2,TestCheck_RAPPLY45_AUnitThePlanInstallsIsNotMissing,TestCheck_RAPPLY49_UninstalledServiceIsNotAFailure	unit
 R-APPLY-46	APPLY	built	--tags selects steps by the Tags column of R-APPLY-11; steps tagged always ...		0	unit
 R-APPLY-47	APPLY	built	A second apply with an unchanged config and an unchanged system shall ...		0	rig+unit
 R-APPLY-48	APPLY	built	For the parity milestone dmzd shall write the same systemd-networkd files (03-network) ...		0	none
-R-APPLY-49	APPLY	built, gap	Every change shall go through validate, plan, apply, confirm, in every client. ...	Q-APPLY-10	5,TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon,TestEdit_RAPPLY49_AnEditGoesThroughTheDaemonAndIsSavedOnConfirm,TestEditWith_RAPPLY49_ALiveEditGoesThroughTheDaemon	rig+unit
+R-APPLY-49	APPLY	built, gap	Every change shall go through validate, plan, apply, confirm, in every client. ...	Q-APPLY-10	6,TestCheck_RAPPLY49_UninstalledServiceIsNotAFailure,TestApply_RAPPLY49_PlainApplyGoesThroughTheDaemon,TestEdit_RAPPLY49_AnEditGoesThroughTheDaemonAndIsSavedOnConfirm	rig+unit
 R-APPLY-50	APPLY	built	Plan: a structured diff of desired against observed state, per module, with ...		2,TestBlockedPlanShowsTheCut_RAPPLY50,TestPlanHash_RAPPLY51	unit
 R-APPLY-51	APPLY	built	Plans are content-addressed: apply refuses a plan whose base state changed since ...		3,TestPlanHash_RAPPLY51,TestStalePlanRefused_RAPPLY51,TestRenderedDigest_RAPPLY51_StableOnAPairedNode	rig+unit
 R-APPLY-52	APPLY	built	Apply (POST /v1/apply) applies a plan with the semantics of Part A ...		3,TestApplyConfirm_RAPPLY52_53,TestFailedApplyRollsBack_RAPPLY52,TestRollbackUnitStates_RAPPLY52	rig+unit

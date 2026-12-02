@@ -86,5 +86,5 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-86](report-86.md) | A failed takeover's rollback "verifies" a box whose DHCP WAN under networkd is gone | open |
 | [report-87](report-87.md) | A rolled-back first apply leaves the new ruleset (`table inet dmz`) loaded while its files are gone | fixed in 2.0.51 (rig proof pending) |
 | [report-88](report-88.md) | `dmzd serve` exits 1 at start when boot recovery cannot reload a handler for a file the rollback already removed | fixed in 2.0.52 (rig proof pending) |
-| [report-89](report-89.md) | A feature whose packages are not installed cannot be applied through the daemon (the plan, a check run, fails on the absent unit) | open |
+| [report-89](report-89.md) | A feature whose packages are not installed cannot be applied through the daemon (the plan, a check run, fails on the absent unit) | fixed in 2.0.53 (rig proof pending) |
 | [report-90](report-90.md) | A rolled-back first apply leaves `05-dmz-unused-<nic>.network` and the LAN address behind | open |
