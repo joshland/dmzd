@@ -156,7 +156,7 @@ tests (R-SW-32).
 
 ## 8. The witness protocol (R-SW-29)
 
-**Note (Q-LEASE-8):** this section is what is built. The key it names, the sync key, becomes a separate witness key (9.7, slice k1), and the answer gains `state` and `reason` (9.3, slice w1); the rest stands.
+**Note (Q-LEASE-8):** the key this section names is the witness's own key (9.7, built, slice k1: `ha.witness_lease.key_file`), not the sync key; the answer carries `mode`, `cause`, `state_lost`, `start_left_ms` and the witness's boot id (9.1, 9.15, built, slice w1, w3); the faulted notice and the hello of 9.13 are built (slice w4). The guard's side of all of it is not built (slice c2).
 
 Built in `internal/witness` (frames, server, client) and `internal/lease` (the grant table, `Witness`; the node's verdicts, `Node`). Plan and reasons: [WITNESS-PLAN](../dev/WITNESS-PLAN.md).
 
@@ -189,9 +189,7 @@ TestServer_RSW29_RestartKeepsTheEpochOnDisk, TestClient_RSW29_OverUDPLoopback, T
 
 ## 9. The lease contract: states, failures, shutdown, force-up, keys, alerts (decided, Q-LEASE-8; not built)
 
-**Status of this section.** It is the contract the guard will implement (slice c2 and the slices of WITNESS-PLAN section 5). Sections 1 to 8 describe what is built. Where section 8 differs from this
-section (the key, the extra answer fields, the `seize` op), section 8 is what runs today and this section is what it becomes; the differences are slices k1 and w1 of the plan. Nothing in this section
-is built, and no requirement moves to built because of it. Owner's decisions, quoted in [Q-LEASE-8](../decision/Q-LEASE-8.md): without a witness the pair keeps today's behaviour; a node that loses the
+**Status of this section.** It is the contract the guard will implement (slice c2 and the slices of WITNESS-PLAN section 5). **The witness's side is built** (slices k1, w1 to w4: its modes, its key, `seize`, adoption, the notice and the hello, `stop --maintenance`, `watch`); the **guard's side is not** (c2, c3, l1, b1, f1, g1, m1) and no requirement moves to built because of the guard's side. Owner's decisions, quoted in [Q-LEASE-8](../decision/Q-LEASE-8.md): without a witness the pair keeps today's behaviour; a node that loses the
 witness and the peer fences; there must be a force-up mode; AL-WIT-2 is critical and AL-WIT-1 a warning; the witness has its own key, shared like the other cluster keys; the witness is absent,
 operational or faulted ("a [faulted] witness is a witness which is up but cannot operate"), with a startup mode before established; a link failure of the lease holder must fail over; a stopping dmzd tells the other node.
 

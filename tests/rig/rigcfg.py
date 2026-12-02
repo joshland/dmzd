@@ -249,6 +249,7 @@ TAKEBACK = {"mode": "delay", "delay": 60, "max": 2, "period": 3600}
 ISP_GW = "100.64.77.1"                  # the fake ISP gateway (ispfix.py), the only DHCP server wan0 may listen to
 SYNC_KEY_FILE = "/etc/dmz/ha/sync.key"  # the guard's HMAC key (>= 32 bytes, 0600, the same on both nodes): the suite writes it before the apply
 SYNC_KEY = "rig-ha-sync-key-0123456789abcdef0123456789abcdef"
+WITNESS_KEY = "rig-ha-witness-key-0123456789abcdef0123456789abcdef"   # the lease witness's own key (ha-lease contract 9.7), never the sync key
 WITNESS = "192.168.17.50"               # cli1's reserved address, a LAN host that is always there in phase W
 
 

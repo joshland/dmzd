@@ -22,7 +22,9 @@ func TestSchemaV2_RSW29_WitnessLease(t *testing.T) {
 		{"address", "ha: {witness_lease: {address: 10.0.0.9}}\n", true},
 		{"address and port", "ha: {witness_lease: {address: 10.0.0.9, port: 7950}}\n", true},
 		{"no address", "ha: {witness_lease: {port: 7950}}\n", false},
-		{"unknown key", "ha: {witness_lease: {address: 10.0.0.9, key_file: x}}\n", false},
+		{"unknown key", "ha: {witness_lease: {address: 10.0.0.9, bogus: x}}\n", false},
+		{"key file", "ha: {witness_lease: {address: 10.0.0.9, key_file: /etc/dmz/ha/witness.key}}\n", true},
+		{"key file not a string", "ha: {witness_lease: {address: 10.0.0.9, key_file: 5}}\n", false},
 		{"port low", "ha: {witness_lease: {address: 10.0.0.9, port: 80}}\n", false},
 		{"port a string", "ha: {witness_lease: {address: 10.0.0.9, port: x}}\n", false},
 	} {

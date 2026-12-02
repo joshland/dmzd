@@ -122,17 +122,26 @@ Slices to build (none started; the contract's 9.10 says what each does):
 
 | Slice | Content | Status |
 |---|---|---|
-| k1 | the separate witness key: `ha.witness_lease.key_file`, secretfiles pattern, schema, validation, bootstrap and `ha add` generation and carriage, `dmzd-witness` default key and double `--key-file`, unit condition, rig use, KEY-ROTATION.md | not started |
-| w1 | the witness mode machine (startup, established, faulted: `--startup 30s`, `--confirmations 2`, adoption, an accepted-clock gate), `mode` and `reason` in every signed answer, `/run/dmzd-witness/status.json` and `dmzd-witness status` showing them, refusal to change holder or epoch when it cannot save | not started |
-| w2 | witness op `seize` (force-up with `--seize`) | not started |
-| w3 | startup adoption of the highest presented epoch, `state_lost` in answers, the node's epoch floor file, AL-WIT-4 (no `reset` op) | not started |
+| k1 | the separate witness key: `ha.witness_lease.key_file`, secretfiles pattern, schema, validation, bootstrap generation and carriage as a common secret (the bundle carries the default file too), `dmzd-witness keygen`, default key and double `--key-file`, unit condition, rig use, KEY-ROTATION.md | **done** (witness side; `ha add` goes through the same bundle) |
+| w1 | the witness mode machine (startup, established, faulted: `--startup 30s`, `--confirmations 2`, adoption, an accepted-clock gate), `mode` and `reason` in every signed answer, `/run/dmzd-witness/status.json` and `dmzd-witness status` showing them, refusal to change holder or epoch when it cannot save | **done** |
+| w2 | witness op `seize` (force-up with `--seize`) | **done** on the witness (`lease.OpSeize`, tested); `dmzctl ha takeover --force --seize` is slice f1 |
+| w3 | startup adoption of the highest presented epoch, `state_lost` in answers, the node's epoch floor file, AL-WIT-4 (no `reset` op) | **done** on the witness and as a library (`lease.EpochFloor`, `EpochRegressed`); the guard's use of the floor is c2 |
 | c2 | the guard runs `witness.Runner`, the four states and the 60 s timer in `lease.Node` (LAN-life fallback dropped with a witness), fence by hold, `witness` status object, `failover:` line, `dmzctl ha status`, alert feed AL-WIT-1..5, doctor | not started |
 | c3 | the two settings `ha.witness_lease.on_unreachable` (block, revert) and `revert_after`; schema fragment, validation, the guard's `unreachable-timeout` fault | not started |
 | l1 | R-HA-41, link fitness (contract 9.14): WAN, LAN and HA link inputs for a shared-WAN pair, `wan_ok`/`lan_ok`/`ha_ok`/`ready` in `/state`, the single-link failover with hold-down, hold-up and the 120 s no-takeback, AL-HA-19 and AL-HA-20; applies with and without a witness; changes today's shared-WAN behaviour | not started |
 | b1 | bye frame, SIGTERM sequence, receiver rules, `POST /bye`, AL-HA-18 | not started |
 | f1 | force-up on a fenced node, `force.json`, `--release`, AL-HA-12 | not started |
-| w4 | the witness's death knell and hello: mode `stopping`, state flush, the signed faulted notice (`cause`, method `WB1`) to the learned node addresses (`peers.json`, written only when an address changes), the hello (`WH1`), `dmzd-witness stop --maintenance [--back]` with `/run/dmzd-witness/intent.json`; node side: one faulted path for notice and answer, the replay rule (boot, seq, 10 s), AL-WIT-1 with the cause | not started |
+| w4 | the witness's death knell and hello: mode `stopping`, state flush, the signed faulted notice (`cause`, method `WB1`) to the learned node addresses (`peers.json`, written only when an address changes), the hello (`WH1`), `dmzd-witness stop --maintenance [--back]` with `/run/dmzd-witness/intent.json`; node side: one faulted path for notice and answer, the replay rule (boot, seq, 10 s), AL-WIT-1 with the cause | **done** on the witness (`witness.CheckNotice` and `dmzd-witness watch` are the node's side as a library and a command); the guard listening is c2 |
 | m1 | R-CLI-97: the shared-ha login block (role, witness state, failover line, emergency commands) in `dmzctl motd`, its test (every command registered) | not started |
 | p1 | the Raspberry Pi package: separate `dmzd-witness` package and release files (deb arm64/armhf/amd64, Arch with aarch64 and armv7h, tarball), static cross-compile in CI, unit with `After=time-sync.target` and `RuntimeDirectory`, SD-wear note, the install section of docs/admin/WITNESS.md | not started |
 | g1 | guard dead-man `track_script` for keepalived | not started |
 | rig | phase WT blocks WT2..WT7 get their judges from the table of contract 9.3 (rows 4, 5, 6, 7, 14, 16) once c2 exists | scaffold done |
+
+## 8. Witness platforms (owner, 2026-12-01: "the witness may be on a VM, or a physical machine, but I am planning on some kind of embedded style device")
+
+The witness is **one static binary, no cgo, no dependency on systemd, on dmzd, on the /etc/dmz layout or on an RTC**. Built here and honoured by the code: every path a flag with an environment fallback and an
+empty value switching the file off; durations on the monotonic clock, the wall clock only for a frame's timestamp (a step makes frames fall outside the 10 s window: `faulted (clock)` and startup waits for an accepted clock);
+SIGTERM, also as PID 1, sends the notice (the process registers its own handlers; `stop --pidfile` for a box without systemd); writes only when the holder or an address changes, status and intent on tmpfs, state
+on tmpfs costs nothing but means adoption at every power cycle. Cross-compile checked for linux/amd64, arm64, arm v6 and v7, mips, mipsle and riscv64 (`CGO_ENABLED=0`, about 4 MB stripped). Slice p1 names them as the targets and
+adds the separate package (deb arm64, armhf and amd64; Arch with aarch64 and armv7h; a tarball of binary and unit for anything else) and the CI cross-build. Not measured: resident memory on a device.
+The rig's placement on sa-cli stays a test placement.

@@ -430,7 +430,12 @@ type Ha struct {
 type WitnessLease struct {
 	Addr netip.Addr
 	Port int64
+	// KeyFile is ha.witness_lease.key_file: the witness's own key, a common secret of the pair (ha-lease contract 9.7); DefaultWitnessKeyFile when the document does not name one.
+	KeyFile string
 }
+
+// DefaultWitnessKeyFile is ha.witness_lease.key_file when the document does not set it.
+const DefaultWitnessKeyFile = "/etc/dmz/ha/witness.key"
 
 // DefaultWitnessPort is the port of dmzd-witness (internal/witness.DefaultPort).
 const DefaultWitnessPort = 7947

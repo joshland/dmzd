@@ -7,6 +7,7 @@ Every secret or key dmzd uses, where it lives, how to replace it, and what that 
 |---|---|---|---|
 | VRRP secret | `ha.auth_pass_file` on both nodes | [below](#the-vrrp-secret) | a short window with two MASTERs |
 | HA sync key (shared WAN) | `ha.sync_key_file` on both nodes | [below](#the-ha-sync-key-shared-wan-only) | the guards cannot talk until both match |
+| lease witness key (shared WAN, `ha.witness_lease`) | `ha.witness_lease.key_file` on both nodes and the witness | [below](#the-witness-key) | the witness is unreachable for a moment: failover blocked, never a WAN outage |
 | server tunnel key | `/etc/dmz/wg/<tunnel>/` | `dmzctl vpn key rotate` | the tunnel, until its peers have the new public key |
 | site partner key | `vpn` config, and the partner's | [below](#site-partner-keys) | that tunnel |
 | road-warrior client key | the client, and `vpn` config | [below](#road-warrior-clients) | that client |
@@ -96,3 +97,15 @@ A pairing token holds no secret, expires (30 minutes by default) and is spent wh
 
 - **The admin overlay key** (`/etc/dmz/admin/overlay.key`, one per node for every path, R-OVL-2): created once by the apply (or adopted from an older `wgadm-lan.key`) and never regenerated, removed or rolled back, because the peer has been told the public key.
 - **The dnsdist console key** (`/etc/dmz/dns-console.key`): created once when missing. Deleting it and applying makes a new one; whether dnsdist picks it up without a restart was not checked.
+
+## The witness key
+
+Its own key (not the sync key), at least 32 bytes, mode 0600, **the same on both nodes and on the witness host** (`ha.witness_lease.key_file`, default `/etc/dmz/ha/witness.key`; ha-lease contract 9.7). `dmzctl bootstrap` makes it on the primary
+and carries it to the second node; the witness host gets a copy by hand.
+
+1. Make the new key: `dmzd-witness keygen --key-file /etc/dmz/ha/witness.new` (on the primary).
+2. On the witness host, start `dmzd-witness serve` with both keys, the old one first: `--key-file /etc/dmz/ha/witness.key --key-file /etc/dmz/ha/witness.new`. It accepts either and answers each node with the key it used.
+3. Put the new key in place of `witness.key` on both nodes and reload the guard (when the guard uses the witness, slice c2).
+4. Drop the old key from the witness (restart with the new key only).
+
+A step done in the wrong order only makes the witness unreachable for a moment (failover blocked); it never takes the WAN down.

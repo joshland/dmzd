@@ -16,6 +16,12 @@ type Reply struct {
 	Epoch                uint64
 	L, Left              time.Duration
 	TSend, TRecv         time.Duration
+	// what the witness says about itself (contract 9.1): its mode, the cause when faulted, whether it adopted an epoch above its own, the startup time left, and its
+	// session (Boot, changes at every start) and sequence, which a node keeps for CheckNotice
+	Mode, Cause string
+	StateLost   bool
+	StartLeft   time.Duration
+	Boot, Seq   uint64
 }
 
 // Client is a node's side of the witness protocol. It is safe for one request at a time per call; Boot and the sequence number make every request unique.
@@ -75,7 +81,8 @@ func (c *Client) Request(op string, epoch uint64) (Reply, error) {
 		}
 		return Reply{Kind: f.Kind, Holder: f.Holder, Reason: f.Reason, Epoch: f.Epoch,
 			L: time.Duration(f.LMS) * time.Millisecond, Left: time.Duration(f.LeftMS) * time.Millisecond,
-			TSend: tSend, TRecv: time.Since(c.Origin)}, nil
+			TSend: tSend, TRecv: time.Since(c.Origin), Mode: f.Mode, Cause: f.Cause, StateLost: f.Lost,
+			StartLeft: time.Duration(f.Start) * time.Millisecond, Boot: f.Boot, Seq: f.Seq}, nil
 	}
 }
 

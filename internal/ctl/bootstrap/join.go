@@ -17,8 +17,10 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ha"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/host"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pairca"
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
@@ -60,7 +62,30 @@ func commonRefs(doc any) []secretfiles.Ref {
 		seen[r.Path] = true
 		out = append(out, r)
 	}
+	// ha.witness_lease without key_file uses the default witness key file: it is a common secret like the named ones (contract ha-lease 9.7, R-SEC-47)
+	if wl := witnessLeaseMap(doc); wl != nil {
+		if _, named := wl.Get("key_file"); !named && !seen[model.DefaultWitnessKeyFile] {
+			out = append(out, secretfiles.Ref{Path: model.DefaultWitnessKeyFile, Key: "ha.witness_lease.key_file", Pattern: secretfiles.KeyHAWit,
+				Purpose: "key of the lease witness", Kind: "hex"})
+		}
+	}
 	return out
+}
+
+// witnessLeaseMap is the ha.witness_lease mapping of a loaded document, nil when there is none.
+func witnessLeaseMap(doc any) *config.Map {
+	m, _ := doc.(*config.Map)
+	if m == nil {
+		return nil
+	}
+	h, _ := m.Get("ha")
+	hm, _ := h.(*config.Map)
+	if hm == nil {
+		return nil
+	}
+	w, _ := hm.Get("witness_lease")
+	wm, _ := w.(*config.Map)
+	return wm
 }
 
 type bTunnel struct {

@@ -346,6 +346,9 @@ func (b *boot) primarySecrets(do bool) result {
 	if b.m.Ha.SyncKeyFile != "" { // every schema 2 pair names the key (Q-HA-27), VIP or shared WAN
 		items = append(items, item{"HA sync key", b.c.RP(b.m.Ha.SyncKeyFile), newSyncKey, syncValid, false})
 	}
+	if wl := b.m.Ha.WitnessLease; wl != nil { // the witness's own key (contract ha-lease 9.7): a common secret made on the primary beside the sync key
+		items = append(items, item{"HA witness key", b.c.RP(wl.KeyFile), newSyncKey, syncValid, false})
+	}
 	state, parts := stOK, []string{}
 	for _, it := range items {
 		st, d := b.ensure(it, do)
