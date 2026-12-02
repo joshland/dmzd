@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-HA-38: How a pair keeps its configuration, common secrets and tokens in sync
 
+Decision: B: one pair document with a `nodes:` block replicated whole by generation, common secrets and tokens with it; edit on the primary.
+
 ## Question
 
 Owner (2026-11-29, after the field `ha add`), verbatim: "We need to talk about keeping nodes in sync.  We have focussed on dns as well as dhcp but not

@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-AI-2: dmz-mcp packet capture: where it runs, which scope it needs, what it may see
 
+Decision: A: a new narrow `capture` scope; capture runs in dmzd from typed fields only, one at a time, audited, headers only.
+
 ## Question
 
 Owner, 2026-11-30: "We should add a new dmz-mcp capability - limited range targetted packet capture.  Add it to next-next. MCP should hint towards things like missing NAT as we recently saw." The case is [report-84](../../bug_reports/report-84.md): a LAN source left the WAN without NAT, and only a capture on both sides showed it. Which scope may start a capture, and what may the result hold?

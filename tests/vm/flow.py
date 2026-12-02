@@ -115,7 +115,7 @@ def build():
 def boot(name, idx=1, push=True, **kw):
     vm.stop(name)
     time.sleep(1)
-    vm.start(name, os.path.join(vm.HERE, "base.qcow2"), True, idx=idx, **kw)
+    vm.start(name, os.path.join(vm.HERE, os.environ.get("DMZVM_BASE", "base.qcow2")), True, idx=idx, **kw)
     if not vm.wait_agent(name, 240):
         raise RuntimeError(f"{name}: the guest agent did not answer")
     if not push:
@@ -1471,7 +1471,7 @@ def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
     names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22"]
-    if not os.path.exists(os.path.join(vm.HERE, "base.qcow2")):
+    if not os.path.exists(os.path.join(vm.HERE, os.environ.get("DMZVM_BASE", "base.qcow2"))):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
     http = subprocess.Popen([sys.executable, "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", os.path.join(vm.HERE, "seed")],

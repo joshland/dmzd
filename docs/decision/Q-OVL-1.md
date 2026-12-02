@@ -13,6 +13,8 @@ superseded_by:
 
 # Q-OVL-1: One WireGuard key per node for every admin overlay path, or one keypair per path
 
+Decision: A: one overlay key per node for every admin path; `admin.peer.public_key` stays one value; fixes report-79.
+
 ## Question
 
 report-79: each admin overlay path (`wgadm-lan`, `wgadm-ha`) has its own private key, but `admin.peer` holds one `public_key`, which the

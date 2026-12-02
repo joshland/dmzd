@@ -16,10 +16,16 @@ question, the options, the recommendation, the owner's answer word for word, and
 4. **Follow up.** Tick each action with its commit. A new question that an answer raises gets its own record (for example Q-FEAT-1 from Q-VAL-7).
 5. **Change.** A decision is never edited away. A later decision gets a new record; the old one gets `status: superseded` and `superseded_by:`.
 
+## The index
+
+[INDEX.tsv](INDEX.tsv) is generated (`make index`, [../dev/INDEXES.md](../dev/INDEXES.md)), one line per record, so a survey does not open 200 files. Every record carries
+a one-line `Decision:` under its title (at most 25 words; "Not decided." while open). The index shows that line as the decision; a record without one (the older
+ones) falls back to the outcome text of its row in OPEN-QUESTIONS.md. Never edit INDEX.tsv by hand; `make check` fails when it is stale.
+
 ## Ids
 
 `Q-<AREA>-<n>`, numbered from 1 per area, never reused. Areas: CORE (the 2026-10-26 core questions), LEASE, MIG, SCOPE, REPO, RIG, PAR, CFG, VAL,
-FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by an answer), PKG. Add an area when none fits.
+FW, SEC, NET, DHCP, V6, DNS, HA, APPLY, CLI, ALERT, FEAT (new features raised by an answer), PKG, FED (dmzd on Fedora, 2026-12-01). Add an area when none fits.
 
 ## Status
 
