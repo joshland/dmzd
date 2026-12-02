@@ -617,7 +617,7 @@ R-SW-25	SW	built, gap	No clock comparison. The holder's lease ends at t_send + L
 R-SW-26	SW	planned	A standby shall not become active (MASTER pivot) while a promise it ...		0	unit
 R-SW-27	SW	planned	Grantors, two nodes and no witness: the standby grants the active node's ...	Q-LEASE-6	0	none
 R-SW-28	SW	planned	Two nodes, no witness (Q-LEASE-1, option b): the case of a dead ...	Q-LEASE-1	0	rig+unit
-R-SW-29	SW	built, gap	Witness (optional, one per pair, Q-LEASE-5): a third party that both nodes ...	Q-CORE-6,Q-HA-9,Q-LEASE-2,Q-LEASE-5,Q-LEASE-6,Q-LEASE-7	45,TestWitness_RSW29_GrantTable,TestWitness_RSW29_ChangedOnlyWhenTheHolderMoves,TestWitness_RSW29_RestartKeepsEpochAndIsConservative	rig+unit
+R-SW-29	SW	built, gap	Witness (optional, one per pair, Q-LEASE-5): a third party that both nodes ...	Q-CORE-6,Q-HA-9,Q-LEASE-2,Q-LEASE-5,Q-LEASE-6,Q-LEASE-7	54,TestWitness_RSW29_GrantTable,TestWitness_RSW29_ChangedOnlyWhenTheHolderMoves,TestWitness_RSW29_RestartKeepsEpochAndIsConservative	rig+unit
 R-SW-30	SW	planned	Takeback (11.5) and the planned handover shall use the lease: the releasing ...		0	none
 R-SW-31	SW	planned	Status: the status JSON (ha-guard 3.3) and dmzctl ha status shall show ...		0	rig+unit
 R-SW-32	SW	planned	Tests: the injected-clock unit tests of 11.4 extended with the lease (no ...		0	unit

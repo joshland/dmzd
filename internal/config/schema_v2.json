@@ -298,12 +298,25 @@
               "description": "The witness key: its own random key, the same on both nodes and the witness, in /etc/dmz/ha (a common secret, ha-lease contract 9.7). Default /etc/dmz/ha/witness.key.",
               "type": "string"
             },
+            "on_unreachable": {
+              "default": "block",
+              "description": "What a witness that never answers does to the pair: block failover for as long as it is silent (default), or revert to today's failover after revert_after.",
+              "enum": [
+                "block",
+                "revert"
+              ]
+            },
             "port": {
               "default": 7947,
               "description": "UDP port of dmzd-witness.",
               "maximum": 65535,
               "minimum": 1024,
               "type": "integer"
+            },
+            "revert_after": {
+              "default": "10m",
+              "description": "With on_unreachable: revert, how long the witness may be silent before the pair reverts (1m to 24h, such as 10m).",
+              "type": "string"
             }
           },
           "required": [

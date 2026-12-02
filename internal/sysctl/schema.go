@@ -157,9 +157,11 @@ func HAWitnessLeaseSchemaFragment() map[string]any {
 		"type": "object", "additionalProperties": false, "required": []any{"address"},
 		"description": "The pair's lease witness (R-SW-29, Q-LEASE-7): schema_version 2 only, with ha.wan.shared. The lease datagrams are signed with the witness key (key_file), not the sync key. dmzd-witness runs on a host both nodes reach without the WAN.",
 		"properties": map[string]any{
-			"address":  map[string]any{"type": "string", "description": "The witness's IPv4 or IPv6 address."},
-			"port":     map[string]any{"type": "integer", "minimum": 1024, "maximum": 65535, "default": 7947, "description": "UDP port of dmzd-witness."},
-			"key_file": map[string]any{"type": "string", "description": "The witness key: its own random key, the same on both nodes and the witness, in /etc/dmz/ha (a common secret, ha-lease contract 9.7). Default /etc/dmz/ha/witness.key."},
+			"address":        map[string]any{"type": "string", "description": "The witness's IPv4 or IPv6 address."},
+			"port":           map[string]any{"type": "integer", "minimum": 1024, "maximum": 65535, "default": 7947, "description": "UDP port of dmzd-witness."},
+			"on_unreachable": map[string]any{"enum": []any{"block", "revert"}, "default": "block", "description": "What a witness that never answers does to the pair: block failover for as long as it is silent (default), or revert to today's failover after revert_after."},
+			"revert_after":   map[string]any{"type": "string", "default": "10m", "description": "With on_unreachable: revert, how long the witness may be silent before the pair reverts (1m to 24h, such as 10m)."},
+			"key_file":       map[string]any{"type": "string", "description": "The witness key: its own random key, the same on both nodes and the witness, in /etc/dmz/ha (a common secret, ha-lease contract 9.7). Default /etc/dmz/ha/witness.key."},
 		},
 	}
 }

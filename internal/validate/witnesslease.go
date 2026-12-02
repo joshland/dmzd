@@ -4,6 +4,7 @@ package validate
 
 import (
 	"net/netip"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/secretfiles"
 )
@@ -27,8 +28,8 @@ func checkWitnessLease(cfg, h dict) []string {
 		err("", "needs ha.wan.shared: true (the lease is the shared WAN's, R-SW-29)")
 	}
 	for _, k := range w.Keys() {
-		if s, _ := k.(string); s != "address" && s != "port" && s != "key_file" {
-			err("."+pystr(k), "unknown key (the keys are address, port and key_file)")
+		if s, _ := k.(string); s != "address" && s != "port" && s != "key_file" && s != "on_unreachable" && s != "revert_after" {
+			err("."+pystr(k), "unknown key (the keys are address, port, key_file, on_unreachable and revert_after)")
 		}
 	}
 	if !has(w, "address") {
@@ -42,6 +43,24 @@ func checkWitnessLease(cfg, h dict) []string {
 	}
 	if has(w, "port") && !intIn(get(w, "port"), 1024, 65535) {
 		err(".port", "must be a whole number from 1024 to 65535 (default 7947)")
+	}
+	mode := "block"
+	if has(w, "on_unreachable") {
+		if m, _ := get(w, "on_unreachable").(string); m != "block" && m != "revert" {
+			err(".on_unreachable", "must be 'block' (failover stays blocked while the witness is silent, the default) or 'revert' (after revert_after the pair goes back to today's failover)")
+		} else {
+			mode = m
+		}
+	}
+	if has(w, "revert_after") {
+		s, _ := get(w, "revert_after").(string)
+		d, perr := time.ParseDuration(s)
+		switch {
+		case mode != "revert":
+			err(".revert_after", "only with on_unreachable: revert")
+		case perr != nil || d < time.Minute || d > 24*time.Hour:
+			err(".revert_after", "must be a duration from 1m to 24h such as 10m (default 10m)")
+		}
 	}
 	if has(w, "key_file") {
 		if f, _ := get(w, "key_file").(string); f == "" {

@@ -43,9 +43,12 @@ func (r *Runner) Step(active, takeover bool) (op string, answered bool) {
 	rep, err := r.Req.Request(op, epoch)
 	if err != nil {
 		r.Node.OnLoss()
+		r.Node.Tick(r.Now())
 		return op, false
 	}
-	r.Node.OnAnswer(rep.TSend, rep.TRecv, rep.Kind, rep.Holder, rep.Epoch, rep.Reason)
+	r.Node.OnReply(rep.TSend, rep.TRecv, lease.ReplyInfo{Kind: rep.Kind, Holder: rep.Holder, Reason: rep.Reason, Epoch: rep.Epoch, Mode: rep.Mode, Cause: rep.Cause,
+		StateLost: rep.StateLost, StartLeft: rep.StartLeft, Boot: rep.Boot})
+	r.Node.Tick(r.Now())
 	return op, true
 }
 

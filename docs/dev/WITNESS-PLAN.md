@@ -100,7 +100,7 @@ listed in the open questions of the report, not hidden. A lost datagram costs on
 | a | `internal/lease`: `Witness` (grant, epoch, persistence), `Node` (use of the WAN, fence, failover verdict), unit tests named after the ids | done |
 | b | `internal/witness` (frames, replay, server, client) and `cmd/dmzd-witness` (serve, status), the systemd unit and its sandbox, packaging for Arch, deb and rpm (the unit is installed by the dmzd package, not enabled) | done |
 | c1 | `witness.Runner` (the request loop feeding `lease.Node`, fake-tested), `alerts.WitnessConds` (AL-WIT-1, AL-WIT-2) with catalogue rows | done |
-| c2 | the guard uses it: start the Runner from `haguardd`, the fence as a hold with reason `lease` (keepalived goes BACKUP through the hold file), a `witness` object in the status JSON (the `lease` key is the dhcp lease), `dmzctl ha status` and doctor lines, feeding `alerts.WitnessConds` in the engine, AL-HA-13 | not started |
+| c2 | the guard uses it: start the Runner from `haguardd`, the fence as a hold with reason `lease` (keepalived goes BACKUP through the hold file), a `witness` object in the status JSON (the `lease` key is the dhcp lease), `dmzctl ha status` and doctor lines, feeding `alerts.WitnessConds` in the engine, AL-HA-13 | **node-side logic done** (`lease.Node` view, faulted judgements, fence rule, failover verdict, status doc; the `Runner` feeds it); the guard machine wiring is not started: see section 9 |
 | d | `ha.witness_lease` config and validation, `dmzctl ha takeover --force`; the admin guide docs/admin/WITNESS.md exists (service only) and grows with the slice | done: `ha.witness_lease` (validation, schema_v2.json, model), `dmzctl ha takeover --force` (CLI, guard control, machine `ForceCmd`), guide; AL-HA-12 and the `L + G` wait wait for c2 |
 | rig | phase **WT** (two letters: A to Z are all phases already; D is the rollback guard) for rig-sa, `tests/rig/suite_wt.py`: the witness on sa-cli, WT1 (running, both nodes reach it with the pair's key, unit verified) built, WT2..WT7 TODO skips naming section 6; wiring and judge tests in `tests/test_rig_suite.py` (PhaseWT); written, not run | scaffold done; WT2..WT7 wait for the owner's answers and slice c2 |
 | later | the standby's own grant (R-SW-24, R-SW-27, Q-LEASE-8 option A), LAN-life detector (R-SW-28), handover through the lease (R-SW-30), a separate `dmzd-witness` package (Q-LEASE-7 action) | not started |
@@ -127,7 +127,7 @@ Slices to build (none started; the contract's 9.10 says what each does):
 | w2 | witness op `seize` (force-up with `--seize`) | **done** on the witness (`lease.OpSeize`, tested); `dmzctl ha takeover --force --seize` is slice f1 |
 | w3 | startup adoption of the highest presented epoch, `state_lost` in answers, the node's epoch floor file, AL-WIT-4 (no `reset` op) | **done** on the witness and as a library (`lease.EpochFloor`, `EpochRegressed`); the guard's use of the floor is c2 |
 | c2 | the guard runs `witness.Runner`, the four states and the 60 s timer in `lease.Node` (LAN-life fallback dropped with a witness), fence by hold, `witness` status object, `failover:` line, `dmzctl ha status`, alert feed AL-WIT-1..5, doctor | not started |
-| c3 | the two settings `ha.witness_lease.on_unreachable` (block, revert) and `revert_after`; schema fragment, validation, the guard's `unreachable-timeout` fault | not started |
+| c3 | the two settings `ha.witness_lease.on_unreachable` (block, revert) and `revert_after`; schema fragment, validation, the guard's `unreachable-timeout` fault | **done**: keys, validation, schema, model, and `lease.Node.Configure` |
 | l1 | R-HA-41, link fitness (contract 9.14): WAN, LAN and HA link inputs for a shared-WAN pair, `wan_ok`/`lan_ok`/`ha_ok`/`ready` in `/state`, the single-link failover with hold-down, hold-up and the 120 s no-takeback, AL-HA-19 and AL-HA-20; applies with and without a witness; changes today's shared-WAN behaviour | not started |
 | b1 | bye frame, SIGTERM sequence, receiver rules, `POST /bye`, AL-HA-18 | not started |
 | f1 | force-up on a fenced node, `force.json`, `--release`, AL-HA-12 | not started |
@@ -145,3 +145,27 @@ SIGTERM, also as PID 1, sends the notice (the process registers its own handlers
 on tmpfs costs nothing but means adoption at every power cycle. Cross-compile checked for linux/amd64, arm64, arm v6 and v7, mips, mipsle and riscv64 (`CGO_ENABLED=0`, about 4 MB stripped). Slice p1 names them as the targets and
 adds the separate package (deb arm64, armhf and amd64; Arch with aarch64 and armv7h; a tarball of binary and unit for anything else) and the CI cross-build. Not measured: resident memory on a device.
 The rig's placement on sa-cli stays a test placement.
+
+## 9. Guard integration (slice c2, rest): what the machine has to do, for review
+
+The node-side logic is built and tested (`lease.Node`: view, fence, failover verdict, status doc). Wiring it into `internal/ha` (the Machine and the Guard) changes what keepalived is told, so the design is
+written down first. **Proposal:**
+
+1. **A holder** (VRRP MASTER) asks the witness every R = 200 ms (`Runner`, in `haguardd`, which may import `witness` and `lease`; `internal/ha` may not: the witness imports `ha`). The Guard gets a hook
+   `LeaseProbe func(Obs) LeaseView` (nil without a witness: today's behaviour byte for byte). `LeaseView.Fence` makes the Machine go to a new phase `fenced` (hold true, reason `fenced: <why>`, keepalived goes BACKUP
+   through the hold file, the shared device is removed by the existing pivot). The fence ends when the view says so (the peer heard, a grant, the witness faulted, force-up): the Machine restarts its listen phase.
+2. **A standby** probes every second. Today a ready standby has hold false and keepalived promotes it by itself when the VRRP adverts stop; with a witness that must not happen without a grant. So with a witness
+   that is *operational, starting or unreachable* the standby is **held while the peer is alive and the standby has no grant** (a phase `lease`), and the guard releases it only when it holds a grant
+   (`MayBecomeActive`: the peer silent on every path for more than L + G, the witness granted the lease). A faulted or absent witness leaves the standby as today (ready, hold false).
+3. **Planned handover and takeback** (peer alive, R-SW-30) need no witness: the releasing node sends the witness `release` and the peer through the sync channel as today; the standby's hold is lifted by that
+   request (`/release` already exists) and it takes the lease at once (`acquire` is granted after the release). This is the part most likely to need a bed iteration.
+4. **Link fitness (l1)**: `Obs` gains the three links of the node and the peer's `/state` gains `wan_ok`, `lan_ok`, `ha_ok`; a holder with exactly one of WAN or LAN down and a fit peer releases and demotes
+   (hold reason `link`); the damping classes and the limiter are the existing ones.
+5. **Notices**: the guard binds UDP 7947 on its LAN address and feeds `witness.CheckNotice` into `Node.OnNotice` and `OnHello`; the firewall renders an accept rule for it.
+6. **Status**: the `witness` object (`lease.StatusDoc`) in the status JSON, three lines in `dmzctl ha status`, the alert feed (`alerts.WitnessConds`), doctor rows.
+
+Bed first: `tests/vm/flow.py` gets a shared-ha scenario with a witness process on the bed's LAN: kill the witness (blocked), stop it politely (notice, today's failover), restart (hello, starting, operational),
+partition the pair (exactly one WAN), SIGTERM the guard (death knell, slice b1). No rig before the bed passes.
+
+**Not started because it changes the standby's hold semantics for every witness pair (point 2) and the handover path (point 3), which the owner should see before the machine is touched.** The pure parts above are
+what the machine will call.

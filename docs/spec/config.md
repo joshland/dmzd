@@ -265,7 +265,7 @@ An empty `ha: {}` or `ha.enabled` false means standalone; then only the `ha` key
 | `wan` | mapping (R-CFG-19) | default: not shared | 11 | |
 | `peer_lan` | string | IP4; only and required with `ha.wan.shared` | 11 | |
 | `witness` | string | IP4; only with `ha.wan.shared`; default none | 11 | |
-| `witness_lease` | mapping `{address, port, key_file}` | schema 2 only; needs `ha.enabled`, `ha.wan.shared`; `address` an IPv4 or IPv6 unicast address, `port` 1024-65535 (default 7947), `key_file` the witness's own key in /etc/dmz/ha (default `/etc/dmz/ha/witness.key`, a common secret, R-SEC-47); R-SW-29 (the lease witness, `dmzd-witness`; the guard does not use it yet) | 11 | |
+| `witness_lease` | mapping `{address, port, key_file, on_unreachable, revert_after}` | schema 2 only; needs `ha.enabled`, `ha.wan.shared`; `address` an IPv4 or IPv6 unicast address, `port` 1024-65535 (default 7947), `key_file` the witness's own key in /etc/dmz/ha (default `/etc/dmz/ha/witness.key`, a common secret, R-SEC-47), `on_unreachable` `block` (default) or `revert`, `revert_after` a duration from 1m to 24h (default 10m, only with `revert`: after that long without an answer the pair takes the faulted path, cause `unreachable-timeout`); R-SW-29 (the lease witness, `dmzd-witness`; the guard does not use it yet) | 11 | |
 | `takeback` | mapping (R-CFG-19) | only with `ha.wan.shared` | 11 | |
 | `sync_port` | integer | 1024-65535, not 22 53 67 3780 8000; default 7307; only with `ha.wan.shared` | 11 | |
 | `sync_key_file` | string | absolute path, not `auth_pass_file`; a file directly in `/etc/dmz/ha/` (R-SEC-41); only and required with `ha.wan.shared` | 11 | `/etc/dmz/ha/sync.key` |

@@ -32,6 +32,7 @@ type Node struct {
 	L, G  time.Duration
 	Reach time.Duration
 
+	v         viewState // the view of the witness (view.go); not configured: the legacy behaviour of the first design
 	hold      Holder
 	epoch     uint64 // the epoch granted to this node, 0 none
 	seen      bool   // any answer at all
@@ -114,6 +115,22 @@ func (n *Node) Evaluate(now time.Duration, in Inputs) Verdict {
 }
 
 func (n *Node) decide(now time.Duration, in Inputs) Verdict {
+	if n.v.configured {
+		// contract 9.1: a faulted witness reverts the node to today's failover (no lease rule, no fence); with the witness operational, starting or unreachable the lease rules
+		// hold and the LAN-life fallback of the no-witness design is not used (owner: "if we lose the witness and the peer, we assume we're dead and fence")
+		if vi := n.View(now); vi.State == ViewFaulted {
+			return Verdict{UseWAN: true, Reason: "witness faulted (" + vi.Cause + "): today's failover, no lease fence"}
+		}
+		switch {
+		case n.refused:
+			return Verdict{Reason: "the witness refused this node: " + n.refuseWhy}
+		case n.hold.Valid(now):
+			return Verdict{UseWAN: true, Reason: "witness lease valid"}
+		case in.PeerHeard:
+			return Verdict{UseWAN: true, Reason: "witness lease lapsed, peer alive (standby grant stand-in, Q-LEASE-8)"}
+		}
+		return Verdict{Reason: "no witness lease, witness and peer silent: assumed cut off, fenced"}
+	}
 	switch {
 	case n.refused:
 		return Verdict{Reason: "the witness refused this node: " + n.refuseWhy}
@@ -138,6 +155,15 @@ func (n *Node) Failover(now time.Duration) (possible bool, reason string) {
 // MayBecomeActive says whether a standby may pivot to active now (11.14 promise rule, R-SW-29 (b)): it holds a witness grant (acquired after the witness's promise
 // to the old holder ended) and both heartbeat paths have been silent for more than L+G.
 func (n *Node) MayBecomeActive(now time.Duration, in Inputs) (bool, string) {
+	if n.v.configured {
+		switch vi := n.View(now); vi.State {
+		case ViewFaulted:
+			return true, "witness faulted (" + vi.Cause + "): today's rules decide"
+		case ViewStarting, ViewUnreachable:
+			_, why := n.FailoverVerdict(now, in)
+			return false, "automatic failover is blocked: " + why
+		}
+	}
 	switch {
 	case !n.Reachable(now):
 		return false, "automatic failover is impossible: witness unreachable"

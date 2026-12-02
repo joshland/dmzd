@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strconv"
+	"time"
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/shaping"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
@@ -432,6 +433,10 @@ type WitnessLease struct {
 	Port int64
 	// KeyFile is ha.witness_lease.key_file: the witness's own key, a common secret of the pair (ha-lease contract 9.7); DefaultWitnessKeyFile when the document does not name one.
 	KeyFile string
+	// OnUnreachable is ha.witness_lease.on_unreachable: "block" (the default: failover stays blocked while the witness is silent) or "revert" (after RevertAfter the node takes the faulted path,
+	// contract ha-lease 9.1). RevertAfter is ha.witness_lease.revert_after, 10 minutes when not set.
+	OnUnreachable string
+	RevertAfter   time.Duration
 }
 
 // DefaultWitnessKeyFile is ha.witness_lease.key_file when the document does not set it.
