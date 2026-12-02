@@ -239,7 +239,7 @@ to 8 weeks. Sizes are estimates from reading the code, not measurements.
 
 ## 8. First inventory (2026-12-01, run 1068)
 
-The four nodes run **Fedora 45** (not 43: re-check the package table of section 3 against 45), kernel 7.3.6, 2 CPUs, 1.9 GB RAM, SELinux disabled, runners root. NetworkManager, firewalld and systemd-resolved are active, so the takeover (Q-FED-4) must stop NM and firewalld. All four have the same machine-id (clones): `rm /etc/machine-id; systemd-machine-id-setup` before networkd DHCP identities or HA node identity matter. fed-isp shows one NIC (ens18). Addresses: fed-cli 10.77.9.170, fed-1b .171, fed-1a .172, fed-isp .173.
+The four nodes run **Fedora 45** (not 43: re-check the package table of section 3 against 45), kernel 7.3.6, 2 CPUs, 1.9 GB RAM, SELinux disabled, runners root. NetworkManager, firewalld and systemd-resolved are active, so the takeover (Q-FED-4) must stop NM and firewalld. All four have the same machine-id (clones): `rm /etc/machine-id; systemd-machine-id-setup` before networkd DHCP identities or HA node identity matter. fed-isp shows one NIC (ens18). Addresses: fed-cli 10.77.9.180 (renumbered from .170 on 2026-12-02: it clashed with the rig-sa shared address), fed-1b .171, fed-1a .172, fed-isp .173.
 
 ## 9. Rehearsal on the local bed (2026-12-01)
 
