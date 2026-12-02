@@ -17,6 +17,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/ctlnet"
 	hooverlay "git.ashbyte.com/Firewallers/dmzd/internal/ha/overlay"
+	"git.ashbyte.com/Firewallers/dmzd/internal/lease"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
@@ -221,8 +222,15 @@ func status(c *cli.Ctx, m *model.Model) error {
 	if o := m.Ha.Overlay; o != nil && !o.Active() { // R-HA-27, R-SW-43, Q-HA-28: until the pin the native ports and the HA address carry them
 		c.Println("pairing      not paired: Kea HA and state sync are on the HA address")
 	}
-	if g := ReadGuard(c); g != nil && g.Clock != nil { // R-HA-34
-		printClock(c, g.Clock)
+	if g := ReadGuard(c); g != nil {
+		if g.Clock != nil { // R-HA-34
+			printClock(c, g.Clock)
+		}
+		if g.Witness != nil { // contract ha-lease 9.4: witness, lease and whether failover is allowed
+			for _, l := range g.Witness.Lines() {
+				c.Println(l)
+			}
+		}
 	}
 	c.Println("shared addresses")
 	for _, v := range rows {
@@ -290,8 +298,9 @@ type Guard struct {
 		Reason    string   `json:"reason"`
 		Pin       string   `json:"pin"` // Q-HA-10: unpinned | pinned | mismatch | silent
 	} `json:"ll_paths"`
-	Damping *Damping `json:"damping"` // R-HA-25 rule 6, R-HA-30: absent from a guard that has not ticked yet
-	Clock   *Clock   `json:"clock"`   // R-HA-34: the peer's clock against this node's; absent until a reading exists
+	Damping *Damping         `json:"damping"` // R-HA-25 rule 6, R-HA-30: absent from a guard that has not ticked yet
+	Witness *lease.StatusDoc `json:"witness"` // contract ha-lease 9.4: a witness pair only
+	Clock   *Clock           `json:"clock"`   // R-HA-34: the peer's clock against this node's; absent until a reading exists
 	Lease   *struct {
 		Address string  `json:"address"`
 		Gateway string  `json:"gateway"`

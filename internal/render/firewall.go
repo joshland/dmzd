@@ -33,8 +33,9 @@ const (
 	fwICMP6         = "icmp6_src"
 	fwICMPRate      = 10
 	fwICMPBurst     = 10
-	fwHoldICMP6Rate = 50 // per source, in the hold (R-FW-5)
-	fwSSHRate       = 10 // new ssh connections per minute from one WAN source (R-SEC-15)
+	fwWitnessPort   = 7947 // witness.DefaultPort: the nodes listen for the witness's notice and hello on it
+	fwHoldICMP6Rate = 50   // per source, in the hold (R-FW-5)
+	fwSSHRate       = 10   // new ssh connections per minute from one WAN source (R-SEC-15)
 	fwSSHBurst      = 5
 	fwSSH4          = "ssh4_src"
 	fwSSH6          = "ssh6_src"
@@ -870,6 +871,13 @@ func buildFirewall(m *model.Model) string {
 			inp.add(fmt.Sprintf("%s tcp dport %d accept", hl, m.Ha.SyncPort), "HA peer: guard sync channel")
 		}
 		inp.add(hl+" meta l4proto icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept", "HA peer: ping")
+		if wl := m.Ha.WitnessLease; wl != nil { // contract ha-lease 9.13: the witness's notice and hello arrive on the witness's own port number
+			fam := "ip"
+			if wl.Addr.Is6() {
+				fam = "ip6"
+			}
+			inp.add(fmt.Sprintf("%s saddr %s udp dport %d accept", fam, wl.Addr, fwWitnessPort), "HA lease witness: notice and hello (R-SW-29)")
+		}
 		for _, r := range haLinkLocalRules(m) { // Q-HA-9
 			inp.add(r.rule, r.comment)
 		}

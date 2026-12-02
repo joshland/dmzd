@@ -70,6 +70,12 @@ V22 report-84, R-NAT-8, R-NAT-9: V21's VIP pair (own hubs 12396 to 12398) and a 
    the active node's kernel (`conntrack -I`, as conntrackd's commit does): its packets are dropped and counted, never seen by the ISP with the private
    source, and the daemon deletes it; then, with dmzd stopped on the node that holds such an entry, a failover and a takeback commit it on the other
    node and the MASTER step deletes it. After every move the ISP sees only the WAN VIP.
+V23 WITNESS-PLAN c2, b1, f1 (contract ha-lease 9): V13's shared-WAN pair with `ha.witness_lease` and a witness (dmzd-witness, its own key) on the LAN client (10.20.0.99), with
+   this checkout's guard. The pair comes up with one active node and the lease held; the witness stops politely (a faulted notice with a cause: today's failover
+   applies, the holder keeps the WAN) and its hello brings the nodes back; SIGKILL of the witness: unreachable, the standby is held and says why, the holder keeps
+   the WAN; the HA link and the LAN heartbeat are cut with both nodes reaching the witness: exactly one node keeps the WAN; a planned handover
+   (`ha failover`) and a takeback work with the witness; the active guard stops (SIGTERM): the node is fenced, the lease released, the peer told, the standby takes
+   over; the witness down and the active node dead: the standby stays dark until `dmzctl ha takeover --force`. Own hubs 12408 to 12410.
 Every check prints `TEST <id> PASS|FAIL <detail>`; exit 1 if any failed. Guests are stopped at the end unless --keep.
 """
 import json
@@ -108,7 +114,7 @@ def sh(name, script, timeout=300):
 
 def build():
     os.makedirs(BIN, exist_ok=True)
-    subprocess.run(["go", "build", "-trimpath", "-o", BIN + "/", "./cmd/dmzctl", "./cmd/dmzd", "./cmd/dmzd-webbs", "./cmd/dmz-mcp"], cwd=REPO, check=True,
+    subprocess.run(["go", "build", "-trimpath", "-o", BIN + "/", "./cmd/dmzctl", "./cmd/dmzd", "./cmd/dmzd-webbs", "./cmd/dmz-mcp", "./cmd/dmz-ha-guard", "./cmd/dmzd-witness"], cwd=REPO, check=True,
                    env=dict(os.environ, CGO_ENABLED="0"))
 
 
@@ -1467,10 +1473,246 @@ def v17():
     sh("v17", "systemctl unmask --runtime sshd.service sshd.socket; systemctl start sshd")
 
 
+# ----------------------------------------------------------------------------------------------------------------------------- V23: the lease witness on a shared-WAN pair
+WIT_ADDR = "10.20.0.99"
+WIT_KEY = "dmzvm-witness-key-0123456789abcdef0123456789abcdef"
+V23_PORTS = (12408, 12409, 12410)   # the WAN segment, the LAN, the HA link: own hubs
+
+
+def wst(n):
+    """(witness state, failover allowed, failover reason, cause, hold, phase) from the guard's status file of node n."""
+    _, out = sh(n, "python3 -c \"import json;d=json.load(open('/run/dmz/ha.guard'));w=d.get('witness') or {};f=w.get('failover') or {};"
+                   "print(w.get('state'),'|',f.get('allowed'),'|',f.get('reason'),'|',w.get('cause'),'|',d.get('hold'),'|',d.get('phase'),'|',w.get('epoch'),'|',w.get('holder'))\" 2>&1", 30)
+    p = [x.strip() for x in out.strip().splitlines()[-1].split("|")] if out.strip() else []
+    return p if len(p) == 8 else ["?", "?", out.strip()[-80:], "", "", "", "", ""]
+
+
+def has_wan(n):
+    return "198.51.100." in sh(n, "ip -4 -br addr show wan0 2>/dev/null")[1]
+
+
+def wait_until(f, tries, pause=2):
+    for _ in range(tries):
+        if f():
+            return True
+        time.sleep(pause)
+    return False
+
+
+def wit_start(c):
+    sh(c, "systemctl stop wit 2>/dev/null; systemctl reset-failed wit 2>/dev/null; mkdir -p /var/lib/dmzd-witness; "
+          f"systemd-run --unit=wit --collect /usr/bin/dmzd-witness serve --pair 10 --listen {WIT_ADDR}:7947 --key-file /etc/dmz/ha/witness.key "
+          "--state /var/lib/dmzd-witness/state.json --peers /var/lib/dmzd-witness/peers.json --status-file /run/wit-status.json --intent-file /run/wit-intent.json "
+          "--startup 5s --confirmations 2 --name v23c")
+
+
+def diag(nodes_a, nodes_b):
+    """After a failed check: the last guard and keepalived lines of both nodes, for the log."""
+    for n in (nodes_a, nodes_b):
+        _, out = sh(n, "journalctl -u dmz-ha-guard -u keepalived --no-pager -o short-precise -n 45 | grep -v 'gratuitous\\|dhcpcd' | cut -c1-190 | tail -32", 60)
+        _, st = sh(n, "python3 -c \"import json;d=json.load(open('/run/dmz/ha.guard'));print('phase',d.get('phase'),'hold',d.get('hold'),'reason',d.get('reason'),'vrrp',d.get('vrrp'),'peer',(d.get('peer') or {}).get('state'))\" 2>&1", 30)
+        print(f"--- diag {n}: {st.strip()}\n{out}", flush=True)
+    _, ws = sh("v23c", "cat /run/wit-status.json 2>&1 | tr -d '\\n ' | cut -c1-400")
+    print(f"--- diag witness: {ws.strip()}", flush=True)
+
+
+def v23():
+    p = "V23"
+    i, a, b, c = "v23i", "v23a", "v23b", "v23c"
+    boot(i, idx=5, push=False, lans=(V23_PORTS[0],))
+    sh(i, "rm -f /etc/systemd/network/20-wan.network; sysctl -qw net.ipv4.ip_forward=1; "
+          "printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\n' > /etc/systemd/network/30-up.network; "
+          "printf '[Match]\\nName=eth1\\n\\n[Network]\\nAddress=198.51.100.1/24\\nDHCPServer=yes\\n\\n[DHCPServer]\\nPoolOffset=100\\nPoolSize=50\\n"
+          "EmitRouter=yes\\nEmitDNS=yes\\nDNS=10.0.2.3\\nDefaultLeaseTimeSec=600\\n' > /etc/systemd/network/31-wan.network; "
+          "systemctl restart systemd-networkd; sleep 4; nft add table ip nat; "
+          "nft add chain ip nat post '{ type nat hook postrouting priority 100; }'; nft add rule ip nat post oifname eth0 masquerade")
+    boot(a, idx=1, wan=False, lans=V23_PORTS)
+    addr = ""
+    for _ in range(20):
+        _, addr = sh(a, "ip -4 -br addr show eth0; ip route show default")
+        if "198.51.100." in addr and "default" in addr:
+            break
+        time.sleep(3)
+    if not rec(p + ".wan-dhcp", "198.51.100." in addr, " ".join(addr.split())):
+        return
+    sh(a, "dmzctl takeover --lan eth1 --address 10.20.0.1/24 > /root/takeover.log 2>&1", 900)
+    sh(a, "cat > /root/standalone.yml <<'X'\n" + STANDALONE + "X\n")
+    rc, out = sh(a, "dmzd-webbs install /root/standalone.yml --replace >/dev/null 2>&1 && dmzctl apply 2>&1 | tail -2 && dmzctl confirm 2>&1", 900)
+    if not rec(p + ".standalone", rc == 0, out[-300:] if rc else "the standalone box runs its full config"):
+        return
+    boot(c, idx=4, push=False, wan=False, lans=(V23_PORTS[1],))
+    sh(c, "rm -f /etc/systemd/network/20-wan.network; printf '[Match]\\nName=eth0\\n\\n[Network]\\nDHCP=ipv4\\nAddress=" + WIT_ADDR + "/24\\n' > /etc/systemd/network/30-lan.network; "
+          "systemctl restart systemd-networkd; sleep 8")
+    for n in (c,):  # the witness binary and the key: the witness has its own key, never the sync key (contract 9.7)
+        vm.put(n, os.path.join(BIN, "dmzd-witness"), "/usr/bin/dmzd-witness.new")
+        sh(n, "mv /usr/bin/dmzd-witness.new /usr/bin/dmzd-witness && chmod 755 /usr/bin/dmzd-witness; install -d -m 700 /etc/dmz/ha; "
+              f"printf %s '{WIT_KEY}' > /etc/dmz/ha/witness.key; chmod 600 /etc/dmz/ha/witness.key")
+    rec(p + ".client-before", client_ok(c, 10), "the LAN client works through the standalone box")
+    rc, out = sh(a, "mkdir -p /root/conv && dmzctl ha convert --shape shared --ha-nic 52:54:00:cc:00:01 --secondary-wan-mac 52:54:00:aa:00:02 "
+                    "--secondary-lan-mac 52:54:00:bb:00:02 --secondary-ha-mac 52:54:00:cc:00:02 --out-dir /root/conv 2>&1 | tail -3")
+    _, prim = sh(a, "cat /root/conv/gateway.primary.yml")
+    _, sec = sh(a, "cat /root/conv/gateway.secondary.yml")
+    if not rec(p + ".convert", "shared: true" in prim and "role: secondary" in sec, out[-200:]):
+        return
+    witness_line = f"  witness_lease: {{address: {WIT_ADDR}, on_unreachable: block}}"
+    prim = prim.replace("\nha:\n", "\nha:\n" + witness_line + "\n", 1)
+    sec = sec.replace("\nha:\n", "\nha:\n" + witness_line + "\n", 1)
+    rec(p + ".witness-config", witness_line in prim and witness_line in sec, "both files name the witness")
+    secrets = ("install -d -m 700 /etc/dmz/ha; printf dmzvm01 > /etc/dmz/ha/vrrp.secret; printf 0123456789abcdef0123456789abcdef0123456789abcdef > /etc/dmz/ha/sync.key; "
+               f"printf %s '{WIT_KEY}' > /etc/dmz/ha/witness.key; chmod 600 /etc/dmz/ha/vrrp.secret /etc/dmz/ha/sync.key /etc/dmz/ha/witness.key")
+
+    def push_guard(n):
+        for bn in ("dmz-ha-guard",):
+            vm.put(n, os.path.join(BIN, bn), f"/usr/bin/{bn}.new")
+            sh(n, f"mv /usr/bin/{bn}.new /usr/bin/{bn} && chmod 755 /usr/bin/{bn}")
+    push_guard(a)
+    sh(a, secrets)
+    sh(a, "cp /etc/dmz/gateway.yml /etc/dmz/gateway.yml.standalone; cat > /etc/dmz/gateway.yml <<'X'\n" + prim + "X\nchmod 600 /etc/dmz/gateway.yml")
+    wit_start(c)  # the witness is up before the pair: nodes find it at once
+    rc, out = sh(a, "dmzctl validate 2>&1 | tail -2 && dmzctl apply -e dmz_rename_links=true > /root/apply.log 2>&1 || "
+                    "{ grep -vE '^(installed|enabled|removed|handler|warning)' /root/apply.log | tail -8; false; }", 900)
+    if not rec(p + ".primary-apply", rc == 0, out[-500:] if rc else "the primary applied its pair file with ha.witness_lease"):
+        return
+    boot(b, idx=2, wan=False, lans=V23_PORTS)
+    push_guard(b)
+    sh(b, secrets + "; cat > /etc/dmz/gateway.yml <<'X'\n" + sec + "X\nchmod 600 /etc/dmz/gateway.yml")
+    rc, out = sh(b, "dmzctl validate 2>&1 | tail -1 && dmzctl host takeover --rename-links --window 15 2>&1 | tail -3", 900)
+    _, st = sh(b, "dmzctl host status | sed -n 's/^state *//p'")
+    if st.strip() == "done":
+        sh(b, "dmzctl host confirm 2>&1 | tail -2")
+        _, st = sh(b, "dmzctl host status | sed -n 's/^state *//p'")
+    if not rec(p + ".secondary-takeover", st.strip() == "confirmed", f"state={st.strip()!r} " + out[-300:]):
+        return
+    import threading
+    res = {}
+
+    def pair(n):
+        res[n] = sh(n, "systemctl stop dmz-ha-guard; dmzctl ha pair --yes --timeout 90 2>&1 | tail -3; systemctl start dmz-ha-guard", 200)
+    th = [threading.Thread(target=pair, args=(n,)) for n in (a, b)]
+    [t.start() for t in th]
+    [t.join() for t in th]
+    rec(p + ".pair", all(res[n][0] == 0 for n in res), " | ".join(f"{n}: {res[n][1].strip()[-100:]}" for n in res))
+    # ---- 1. the pair with the witness: one active, both see the witness operational, the standby is held with a reason
+    both_up = wait_until(lambda: [wst(n)[0] for n in (a, b)] == ["operational", "operational"], 40)
+    rec(p + ".operational", both_up, "both guards see the witness operational: " + " | ".join(f"{n}: {wst(n)[:3]}" for n in (a, b)))
+    wait_until(lambda: sum(has_wan(n) for n in (a, b)) == 1, 40)
+    holders = [n for n in (a, b) if has_wan(n)]
+    rec(p + ".one-active", len(holders) == 1, f"exactly one node holds the WAN: {holders}")
+    if len(holders) != 1:
+        return
+    act = holders[0]
+    stb = b if act == a else a
+    wa, ws = wst(act), wst(stb)
+    rec(p + ".lease-held", wa[7] in ("primary", "secondary") and wa[6] not in ("None", "0", "?"), f"the active node's lease: holder {wa[7]} epoch {wa[6]}")
+    rec(p + ".standby-held", ws[2] != "None" and ws[1] == "False" and ws[4] == "True", f"the standby is held with the reason {ws[2]!r} (failover allowed {ws[1]}, hold {ws[4]})")
+    _, hs = sh(stb, "dmzctl ha status 2>&1 | grep -E '^(witness|lease|failover):'")
+    rec(p + ".status-lines", "witness:  operational" in hs and "failover: blocked" in hs, " ".join(hs.split()))
+    rec(p + ".client", client_ok(c, 10), "the LAN client works through the active node")
+    wait_until(lambda: wst(stb)[5] == "ready", 40, 3)  # the standby has finished its sync: no hold of its own
+    # ---- 2. the witness is polite: a maintenance stop is a faulted notice with a cause; today's failover applies; its hello brings the nodes back
+    sh(c, "dmzd-witness stop --maintenance --back 5m --unit wit --intent-file /run/wit-intent.json 2>&1")
+    gone = wait_until(lambda: all(wst(n)[0] == "faulted" and wst(n)[3] == "shutdown-planned" for n in (a, b)), 15, 1)
+    rec(p + ".notice", gone, "both nodes: faulted (shutdown-planned) from the witness's notice: " + " | ".join(f"{n}: {wst(n)[:4]}" for n in (a, b)))
+    wait_until(lambda: wst(stb)[4] == "False", 8, 1)
+    rec(p + ".faulted-failover-allowed", wst(stb)[1] == "True" and wst(stb)[4] == "False", f"a faulted witness reverts to today's failover: the standby is not held ({wst(stb)[1:]})")
+    if not results[-1][1]:
+        diag(a, b)
+    rec(p + ".faulted-no-fence", has_wan(act), "the holder keeps the WAN while the witness is stopped")
+    wit_start(c)
+    back = wait_until(lambda: [wst(n)[0] for n in (a, b)] == ["operational", "operational"], 40)
+    rec(p + ".hello", back, "after the hello both nodes are operational again: " + " | ".join(f"{n}: {wst(n)[:4]}" for n in (a, b)))
+    # ---- 3. the witness dies without a word (SIGKILL): unreachable, failover blocked, the holder keeps the WAN
+    sh(c, "systemctl kill -s KILL wit")
+    unreach = wait_until(lambda: all(wst(n)[0] == "unreachable" for n in (a, b)), 25, 1)
+    rec(p + ".unreachable", unreach, "SIGKILL of the witness: both nodes unreachable " + " | ".join(f"{n}: {wst(n)[:3]}" for n in (a, b)))
+    rec(p + ".blocked", wst(stb)[1] == "False" and "unreachable" in wst(stb)[2] and wst(stb)[4] == "True", f"failover is blocked on the standby: {wst(stb)[1:5]}")
+    time.sleep(15)
+    rec(p + ".holder-keeps", has_wan(act) and not has_wan(stb), "the holder keeps the WAN, the standby has none (a witness failure never takes the WAN down)")
+    rec(p + ".client-unreachable", client_ok(c, 5), "the client works while the witness is down")
+    wit_start(c)
+    rec(p + ".recovers", wait_until(lambda: all(wst(n)[0] == "operational" for n in (a, b)), 45), "the witness back: both operational: " + " | ".join(f"{n}: {wst(n)[:3]}" for n in (a, b)))
+    # ---- 4. the pair is partitioned, both reach the witness: exactly one keeps the WAN
+    _, stb_lan = sh(stb, "ip -4 -o addr show lan0 | awk '{print $4}' | head -1 | cut -d/ -f1")
+    # nft, not `ip link set down`: a downed NIC takes keepalived's VRRP instance to FAULT (today's behaviour), which is a different failure from a cut path
+    cut = ("nft add table ip part; nft add chain ip part i '{ type filter hook input priority -400; }'; nft add chain ip part o '{ type filter hook output priority -400; }'; "
+           "nft add rule ip part i iifname ha0 drop; nft add rule ip part o oifname ha0 drop; nft add rule ip part i udp dport 7946 drop; nft add rule ip part o udp dport 7946 drop; "
+           "nft add table ip6 part; nft add chain ip6 part i '{ type filter hook input priority -400; }'; nft add chain ip6 part o '{ type filter hook output priority -400; }'; "
+           "nft add rule ip6 part i udp dport 7946 drop; nft add rule ip6 part o udp dport 7946 drop; "
+           f"nft add rule ip part i ip saddr {stb_lan.strip()} drop; nft add rule ip part o ip daddr {stb_lan.strip()} drop")
+    sh(act, cut)
+    samples = []
+    for _ in range(25):
+        samples.append((has_wan(act), has_wan(stb)))
+        time.sleep(1.5)
+    rec(p + ".partition", all(x[0] and not x[1] for x in samples), f"HA link and LAN heartbeat cut, both reach the witness: only the holder has the WAN in {len(samples)} samples (both ever: {any(x[0] and x[1] for x in samples)})")
+    rec(p + ".partition-held", wst(stb)[4] == "True", f"the standby stays held by the lease: {wst(stb)[1:5]}")
+    if not results[-2][1] or not results[-1][1]:
+        diag(a, b)
+    sh(act, "nft delete table ip part; nft delete table ip6 part")
+    time.sleep(10)
+    # ---- 5. a planned handover with the witness: maintenance on the holder, the standby takes the WAN; then maintenance off and a takeback
+    t0 = time.time()
+    sh(act, "dmzctl ha failover --wait 5 2>&1 | tail -2")
+    moved = wait_until(lambda: has_wan(stb), 40, 1)
+    rec(p + ".handover", moved, f"dmzctl ha failover: the standby took the WAN after {time.time() - t0:.0f} s (peer yielding, release, acquire)")
+    if not moved:
+        diag(a, b)
+    rec(p + ".handover-one", not (has_wan(act) and has_wan(stb)), "never two holders after the handover")
+    rec(p + ".client-handover", client_ok(c, 10), "the client works through the new active node")
+    sh(act, "dmzctl ha maintenance off 2>&1")
+    time.sleep(20)
+    prim_node = a  # the converted pair: v23a is the primary
+    if has_wan(prim_node):  # make the secondary the active node first, so that the takeback is exercised
+        sh(prim_node, "dmzctl ha failover --wait 5 2>&1 | tail -1")
+        wait_until(lambda: has_wan(b) and not has_wan(a), 40, 1)
+        sh(prim_node, "dmzctl ha maintenance off 2>&1")
+        time.sleep(20)
+    sh(prim_node, "dmzctl ha takeback 2>&1 | tail -1")
+    rec(p + ".takeback", wait_until(lambda: has_wan(prim_node) and not has_wan(b), 60, 2), "dmzctl ha takeback with the witness: the primary holds the WAN again (from the secondary)")
+    if not results[-1][1]:
+        diag(a, b)
+    if not results[-1][1]:
+        diag(a, b)
+    act = a if has_wan(a) else b
+    stb = b if act == a else a
+    # ---- 6. the guard of the active node stops (SIGTERM): fence first, release, the knell, and the standby takes over quickly
+    stamps = []
+    sh(stb, "rm -f /root/took")
+    watcher = ("for i in $(seq 1 200); do if ip -4 -br addr show wan0 2>/dev/null | grep -q 198.51.100; then date +%s.%N > /root/took; exit 0; fi; sleep 0.25; done")
+    sh(stb, f"( {watcher} ) >/dev/null 2>&1 &")
+    t0 = time.time()
+    sh(act, "systemctl stop dmz-ha-guard")
+    gone = not has_wan(act)
+    ok = wait_until(lambda: has_wan(stb), 30, 1)
+    _, took = sh(stb, "cat /root/took 2>/dev/null")
+    rec(p + ".sigterm-fence", gone, "the active node's guard stopped: its WAN device is gone")
+    rec(p + ".sigterm-takeover", ok, f"the standby took the WAN {time.time() - t0:.0f} s after the stop (without the knell: the lease promise, then the VRRP timers)")
+    _, lg = sh(act, "journalctl -u dmz-ha-guard --no-pager -n 40 | grep -E 'released at stop|was told|witness'")
+    rec(p + ".sigterm-log", "released at stop" in lg, " ".join(lg.split())[-250:])
+    if not (results[-3][1] and results[-2][1]):
+        diag(a, b)
+    sh(act, "systemctl start dmz-ha-guard")
+    time.sleep(15)
+    # ---- 7. no witness, the active node dies, the standby is blocked; the admin forces it
+    act = b if has_wan(b) else a
+    stb = a if act == b else b
+    sh(c, "systemctl kill -s KILL wit")
+    wait_until(lambda: wst(stb)[0] == "unreachable", 25, 1)
+    stop_(act)
+    time.sleep(1)
+    vm.stop(act)
+    time.sleep(40)
+    rec(p + ".dark", not has_wan(stb) and wst(stb)[1] == "False", f"the active node is dead and the witness is down: the standby stays dark (automatic failover is impossible): {wst(stb)[1:5]}")
+    rc, out = sh(stb, "dmzctl ha takeover --force --yes 2>&1")
+    rec(p + ".force", rc == 0 and wait_until(lambda: has_wan(stb), 30, 1), "dmzctl ha takeover --force: " + " ".join(out.split())[-160:])
+    rec(p + ".client-forced", client_ok(c, 15), "the client works through the forced node")
+    stop_(c, b, a, i)
+
+
 def main(argv):
     global KEEP
     keep = KEEP = "--keep" in argv
-    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22"]
+    names = [a for a in argv[1:] if not a.startswith("--")] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16", "V17", "V18", "V19", "V20", "V21", "V22", "V23"]
     if not os.path.exists(os.path.join(vm.HERE, os.environ.get("DMZVM_BASE", "base.qcow2"))):
         print("no base.qcow2: run tests/vm/setup.sh first", file=sys.stderr)
         return 2
@@ -1481,7 +1723,7 @@ def main(argv):
     try:
         for n in names:
             try:
-                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22}[n]()
+                {"V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5, "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10, "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15, "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20, "V21": v21, "V22": v22, "V23": v23}[n]()
             except Exception as e:  # noqa: BLE001: the next scenario still runs
                 rec(f"{n}.exception", False, repr(e))
             finally:

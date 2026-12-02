@@ -106,6 +106,9 @@ type Guard struct {
 	LLProbe func() []LLState
 	// KeaGate, when set, holds the standby's Kea out of partner-down while the peer is heard on a native path (Q-HA-14 option (a), keagate.go).
 	KeaGate KeaGate
+	// LeaseProbe, when set (a pair with ha.witness_lease only), is the lease hook: called once a tick with the observation and this node's phase, it returns the lease's verdicts for
+	// the machine (contract ha-lease 9.2). nil: no witness, today's behaviour byte for byte.
+	LeaseProbe func(o Obs, phase string) *LeaseView
 
 	mu           sync.Mutex
 	cfg          Config
@@ -133,6 +136,8 @@ type Guard struct {
 	gateFailWant bool
 	gateRetryAt  float64
 	gateFailMsg  string
+	peerByeAt    float64 // when the peer announced its stop (byeDoc); hasBye is false again once the peer answers
+	hasBye       bool
 	listenerGen  int // bumped by every rebind request: a listener call that started before it must not mark the new address bound
 }
 
@@ -385,6 +390,19 @@ func (g *Guard) observe() Obs {
 	g.mu.Lock()
 	o.CTDone, o.LeaseDone = g.flagsCT, g.flagsLease
 	g.mu.Unlock()
+	g.mu.Lock()
+	if o.Peer != nil && o.Peer.VRRP == "MASTER" {
+		g.hasBye = false // the peer is the active node again: the announcement is over (while its stopping guard still answers, phase fenced, it is not)
+	}
+	o.PeerBye = g.hasBye && g.Clock.Now()-g.peerByeAt < 120
+	g.mu.Unlock()
+	o.WANPresent = g.wanPresent()
+	if m, ok := g.readStripped(paths.HAMaintFile); ok && m != "" && m != "0" {
+		o.Maint = true
+	}
+	if g.LeaseProbe != nil {
+		o.Lease = g.LeaseProbe(o, phase)
+	}
 	return o
 }
 
@@ -421,6 +439,22 @@ func (g *Guard) releaseDoc(_ []byte) (int, []byte, error) {
 	return 200, []byte(pyEncode(obj{{"ok", ok}, {"why", why}})), nil
 }
 
+// byeDoc is the peer's death knell over the sync channel (contract ha-lease 9.5): its guard is stopping on purpose, after it stopped using the WAN. It only changes what this node may
+// conclude about the peer (Obs.PeerBye, read by the lease hook of a witness pair); it moves nothing by itself.
+func (g *Guard) byeDoc(_ []byte) (int, []byte, error) {
+	g.mu.Lock()
+	g.peerByeAt, g.hasBye = g.Clock.Now(), true
+	g.mu.Unlock()
+	g.Sys.Log("the peer's guard announced its stop (death knell)")
+	return 200, []byte(pyEncode(obj{{"ok", true}})), nil
+}
+
+// SendBye tells the peer that this guard is stopping (contract 9.5); the caller has fenced this node first. One try, bounded by the call's timeout; a lost knell falls back to timeouts.
+func (g *Guard) SendBye() bool {
+	st, _, err := g.peerCall("POST", "/bye", nil, time.Second)
+	return err == nil && st == 200
+}
+
 // HandleSync serves one request of the sync channel: the three calls of 11.10.1 behind the signature and replay checks.
 func (g *Guard) HandleSync(req Request) Reply {
 	g.mu.Lock()
@@ -430,6 +464,7 @@ func (g *Guard) HandleSync(req Request) Reply {
 		{"GET", "/state"}:    func([]byte) (int, []byte, error) { return 200, []byte(g.StateDoc()), nil },
 		{"GET", "/lease"}:    g.leaseDoc,
 		{"POST", "/release"}: g.releaseDoc,
+		{"POST", "/bye"}:     g.byeDoc,
 	}
 	return Serve(secret, g.role(), h, g.replay, req)
 }
@@ -559,7 +594,7 @@ func (g *Guard) takebackStart() {
 func (g *Guard) Start() {
 	_ = g.Sys.MkdirAll(paths.RunDir)
 	g.mu.Lock()
-	hold := g.machine.Hold
+	hold := g.machine.HoldNow()
 	g.mu.Unlock()
 	g.writeHold(hold)
 	if g.Ready != nil {
@@ -577,7 +612,7 @@ func (g *Guard) Tick() {
 	do, dampEvents := g.dampObs(o, now)
 	wanDown := do.WAN != nil && !*do.WAN
 	m.Step(now, do)
-	want, hold := append([]string(nil), m.Want...), m.Hold
+	want, hold := append([]string(nil), m.Want...), m.HoldNow()
 	events := append(dampEvents, m.Events...)
 	m.Events = nil
 	g.mu.Unlock()
@@ -647,6 +682,9 @@ func (g *Guard) StatusJSON(o Obs, now float64) string {
 			l[i] = p.enc()
 		}
 		pairs = append(pairs, kv{"ll_paths", l})
+	}
+	if o.Lease != nil && o.Lease.StatusJSON != "" { // a witness pair only: the status stays byte-identical without one
+		pairs = append(pairs, kv{"witness", raw(o.Lease.StatusJSON)})
 	}
 	g.mu.Lock()
 	rep := g.damp.Report(now)
