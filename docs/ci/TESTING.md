@@ -142,14 +142,18 @@ No rig is needed for the wiring, the configs and the judges: `python3 -m unittes
 `tests/rig/suite_wt.py`, written 2026-12-01, **first run pending**, shared-ha rig only (`rig-sa-suite.yml`; the guard in `suite.py` refuses it on any other profile). The id has two letters
 because every single letter A to Z is a phase already. The pair is phase I's (`rigcfg.i_pair`, manual takeback); **the witness runs on sa-cli** in its LAN namespace on its reserved address,
 UDP 7947, with the pair's sync key (R-SW-29: a place both nodes reach without the WAN; sa-isp is the WAN side). Plan and the reasons: [dev/WITNESS-PLAN.md](../dev/WITNESS-PLAN.md). Ids `WT<n>.<name>`.
-Only WT1 is built; WT2 to WT7 are TODO skips that name the plan's section 6 and wait for the owner's answers (Q-LEASE-8, the double-active hole, AL-WIT-2 severity, the sync key as the witness key,
+WT1 and WT8 to WT10 (witness-side behaviour: startup then established, the death knell, the hello) are built; WT2 to WT7 are TODO skips that name the plan's section 6 and wait for the owner's answers (Q-LEASE-8, the double-active hole, AL-WIT-2 severity, the sync key as the witness key,
 the state-file failure rule) and for slice c2 (the guard uses the lease).
-Dispatch (the owner or the session): `python3 -u tests/rig/ci_run.py dispatch rig-sa-suite.yml --suite "phases: WT; he: off"`. Estimated 25 minutes (setup and pairing, one minute for the blocks); not measured.
+Dispatch (the owner or the session): `python3 -u tests/rig/ci_run.py dispatch rig-sa-suite.yml --suite "phases: WT; he: off"`. Estimated 30 minutes (setup and pairing, about 5 minutes for the blocks, WT8 waits 30 s for startup); not measured.
 Rehearsal without a rig: `python3 -m unittest tests.test_rig_suite.PhaseWT`.
 
 | Id | Requirement | What the nodes must show | Shapes |
 |---|---|---|---|
 | WT1 | R-SW-29 | `WT1.start` (sa-cli starts `dmzd-witness serve` as a transient unit in the LAN namespace), `WT1.running.*` (unit active, journal `serving pair 17`, `dmzd-witness status` reads the state file, a UDP socket on the LAN address), `WT1.reach.*` (each node's signed probe over the LAN is answered `info`; a probe with another key gets no answer; probes leave epoch 0), `WT1.unit` (the packaged unit passes `systemd-analyze verify`) | sa |
+| WT8 | R-SW-29, contract 9.1 | `WT8.restart`, `WT8.startup.mode` (each node, twice: mode startup with the time left), `WT8.wait`, `WT8.established` (after 30 s and two probes from each node: mode established) | sa |
+| WT9 | R-SW-29, contract 9.13 | `dmzd-witness stop --maintenance --back 20m` on sa-cli; `WT9.notice`: a watcher on sa-a (it probes first, the nodes' port opened by hand for the block) verifies a faulted notice, cause shutdown-planned, back 20 min | sa |
+| WT10 | R-SW-29, contract 9.13 | `WT10.hello`: the witness started again with its state directory; the watcher on sa-a verifies a hello in mode startup (the peers file was kept) | sa |
+| WT11 | R-SW-29, contract 9.15 | SKIP: lost-state adoption needs a node client (slice c2); the unit tests prove the rule | sa |
 | WT2 to WT7 | R-SW-23, R-SW-28, R-SW-29, R-SW-31, Q-LEASE-6 | TODO skips: lease held by exactly one node; the epoch advances on failover; LAN split keeps exactly one WAN; witness down keeps the holder and raises AL-WIT-1/2; a stale epoch is fenced; doctor, status and metrics lines | sa |
 
 ## Phase I: the 2.0.x features that only had unit, netns or local-bed evidence (R-NAT-8..10, R-API-18..23, R-DHCP-15, R-CLI-87, R-AI-10, R-FW-41, R-LINK-11..15)

@@ -1588,3 +1588,48 @@ class PhaseWT(unittest.TestCase):
         finally:
             suitelib.dmzd_bin_dir = old
         self.assertEqual(C.t.rows, [("SKIP", "WT1.bin")])
+
+
+    def test_witness_only_blocks_and_their_judges(self):
+        import suite_wt
+        import rigcfg
+        names = [b.name for b in suite_wt.blocks()]
+        for n in ("wt8-restart", "wt8-startup", "wt8-wait", "wt8-established", "wt9-notice", "wt10-hello", "wt11-adopt"):
+            self.assertIn(n, names)
+        self.assertLess(names.index("wt8-restart"), names.index("wt8-startup"))
+        self.assertLess(names.index("wt8-startup"), names.index("wt8-wait"))
+        self.assertLess(names.index("wt8-wait"), names.index("wt8-established"))
+        self.assertLess(names.index("wt9-notice"), names.index("wt10-hello"))
+        blk = {b.name: b for b in suite_wt.blocks()}
+        self.assertEqual(sorted(blk["wt9-notice"].funcs), ["cli1", "hosta"])       # the watcher on a node, the stopper on sa-cli
+        self.assertEqual(sorted(blk["wt10-hello"].funcs), ["cli1", "hosta"])
+        # the witness has its own key, never the pair's sync key
+        self.assertNotEqual(rigcfg.WITNESS_KEY, rigcfg.SYNC_KEY)
+        self.assertIn("witness.key", suite_wt.WIT_KEY)
+        self.assertIn("--startup 30s --confirmations 2", suite_wt.WIT_FLAGS)
+        self.assertIn(f"--key-file {suite_wt.WIT_KEY}", suite_wt.WIT_FLAGS)
+
+    def test_judge_mode(self):
+        import suite_wt
+        startup = '{"kind": "info", "mode": "startup", "holder": "", "epoch": 0, "start_left_ms": 17000, "lease_ms": 1000}'
+        est = '{"kind": "info", "mode": "established", "holder": "", "epoch": 0, "start_left_ms": 0, "lease_ms": 1000}'
+        self.assertTrue(suite_wt.judge_mode(startup, "startup")[0])
+        self.assertTrue(suite_wt.judge_mode(est, "established")[0])
+        self.assertFalse(suite_wt.judge_mode(est, "startup")[0])
+        self.assertFalse(suite_wt.judge_mode(startup, "established")[0])
+        self.assertFalse(suite_wt.judge_mode(startup.replace("17000", "0"), "startup")[0])        # startup with nothing left is established or broken, not startup
+        self.assertFalse(suite_wt.judge_mode(startup.replace("17000", "99000"), "startup")[0])    # more than S left
+        self.assertFalse(suite_wt.judge_mode("garbage", "startup")[0])
+
+    def test_judge_watch(self):
+        import suite_wt
+        notice = '{"verdict":"ok","kind":"notice","mode":"faulted","cause":"shutdown-planned","boot":5,"seq":9,"back_ms":1200000}\n'
+        hello = '{"verdict":"ok","kind":"hello","mode":"startup","cause":"","boot":6,"seq":1,"back_ms":0}\n'
+        refused = '{"verdict":"refused","why":"replayed notice"}\n'
+        self.assertTrue(suite_wt.judge_watch(notice, "notice", cause="shutdown-planned", mode="faulted", back_ms=1_200_000)[0])
+        self.assertFalse(suite_wt.judge_watch(notice, "notice", cause="shutdown")[0])
+        self.assertFalse(suite_wt.judge_watch(notice, "notice", back_ms=60000)[0])
+        self.assertFalse(suite_wt.judge_watch(notice, "hello")[0])
+        self.assertTrue(suite_wt.judge_watch(hello, "hello", mode="startup")[0])
+        self.assertFalse(suite_wt.judge_watch(refused + notice, "notice")[0])                      # a refused frame is a failure even beside a good one
+        self.assertFalse(suite_wt.judge_watch("", "notice")[0])
