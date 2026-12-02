@@ -71,6 +71,7 @@ The contract is in three folders that stay where they are, because the spec gate
 | 8 | [dev/DEPS.md](dev/DEPS.md) | Go modules and why each one is there |
 | 9 | [dev/DEPENDENCIES.md](dev/DEPENDENCIES.md) | System packages by tier (generated from `packaging/deps.tsv`) |
 | 9a | [dev/FEDORA-PLAN.md](dev/FEDORA-PLAN.md) | Feasibility and plan for dmzd on Fedora and the rig-fedora nodes (proposal, with proposed decisions) |
+| 9b | [dev/WITNESS-PLAN.md](dev/WITNESS-PLAN.md) | Plan and slice list for the single-ip lease and `dmzd-witness` (R-SW-23 to R-SW-33) |
 | 10 | [dev/design/](dev/design/) | Design notes for features (overlay, routing, DNS names, sysctl schema, ...) |
 | 11 | [dev/arch/](dev/arch/) | Architecture diagrams of the three shapes |
 | 12 | [dev/webbs-action-plan.md](dev/webbs-action-plan.md), [dev/mockups/](dev/mockups/) | The webbs flow and its mock-up |
