@@ -22,3 +22,4 @@ One file per symptom, `INV-<n>-<short-name>.md`, numbered in the order seen. Eac
 | [INV-2](INV-2-update-units-fail-at-boot.md) | `dmz-ddns-update` and `dmz-he-update` fail once at boot | watching |
 | [INV-3](INV-3-ipv6-stall-after-reboot.md) | IPv6 through the LAN stalls for a minute or two after a reboot | open |
 | [INV-4](INV-4-failover-loses-oldest-sessions.md) | A controlled failover drops the oldest long-lived sessions | promoted to report-81 |
+| [INV-5](INV-5-rig1-hostb-hang-and-missing-hold.md) | rig1-hostb lost systemd during the perf phase and came back with no /etc/dmz | open |
