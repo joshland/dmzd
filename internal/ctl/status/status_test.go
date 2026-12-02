@@ -15,6 +15,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/apply"
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
+	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 )
 
 const ipJ = `[
@@ -301,5 +302,23 @@ func TestStatus_RCLI89_KeaPermissionSaysNeedsRoot(t *testing.T) {
 	}
 	if out := e.out.String(); !strings.Contains(out, "  DHCP leases n/a (needs root)\n") || strings.Contains(out, "not reachable") {
 		t.Errorf("got\n%s", out)
+	}
+}
+
+// R-DNS-31: where the family has no Knot Resolver (Fedora) the status does not expect knot-resolver.service; elsewhere it does.
+func TestConfiguredUnits_RDNS31_NoKnotOnFedora(t *testing.T) {
+	for _, tc := range []struct {
+		distro   string
+		wantKnot bool
+	}{{"", true}, {"arch", true}, {"fedora", false}} {
+		m := &model.Model{Distro: tc.distro, Lans: []*model.Lan{{Dns: model.Dns{Enabled: true}}}}
+		var dnsdist, knot bool
+		for _, u := range ConfiguredUnits(m) {
+			dnsdist = dnsdist || u.Name == "dnsdist.service"
+			knot = knot || u.Name == "knot-resolver.service"
+		}
+		if !dnsdist || knot != tc.wantKnot {
+			t.Errorf("distro %q: dnsdist %v knot %v, want knot %v", tc.distro, dnsdist, knot, tc.wantKnot)
+		}
 	}
 }

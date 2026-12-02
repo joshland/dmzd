@@ -629,14 +629,28 @@ def block_dhcp(t, f):
 
 
 def block_dns(t, f):
+    """R-DNS-31 (Q-FED-3): on Fedora the DNS path is dnsdist forwarding to dns.upstream.servers, with no Knot Resolver in the plan."""
     cf = "/etc/dnsdist/dnsdist.conf"
     t.rec("DN.file", os.path.exists(cf), f"dmzd wrote {cf} (the distribution's path)")
     rc, out = sh(f"dnsdist --check-config -C {cf}")
-    t.rec("DN.validate", rc == 0, "dnsdist --check-config accepts the rendered file")
+    t.rec("DN.validate", rc == 0, "dnsdist --check-config accepts the file the apply wrote")
     t.rec("DN.active", wait_for(lambda: active("dnsdist.service"), 20, 2), "dnsdist.service is active")
-    t.rec("DN.answer", sh(["dig", "+short", "+time=3", "+tries=1", "@" + LAN_CIDR.split("/")[0], "fedoraproject.org"], show=False)[0] == 0,
-          "dnsdist answers a query on the LAN address (needs Knot Resolver or the forward path)")
-    t.rec("DN.knot", active("knot-resolver.service"), "knot-resolver.service is active (Q-FED-3: not available on Fedora 45)")
+    conf = read(cf)
+    t.rec("DN.forwarders", all(f'address = "{d}:53"' in conf for d in dns_forward_servers(f)) and "5301" not in conf,
+          f"dnsdist.conf forwards to {dns_forward_servers(f)} and has no Knot backend")
+    t.rec("DN.noknot", not os.path.exists("/etc/knot-resolver/config.yaml") and not active("knot-resolver.service"),
+          "no Knot Resolver: no config.yaml, knot-resolver.service not active (R-DNS-31)")
+    lan = LAN_CIDR.split("/")[0]
+    # a real query through dnsdist to the forwarder; a name outside the box's own data, so only the upstream can answer it
+    rc, out = sh(["dig", "+short", "+time=3", "+tries=2", "@" + lan, "fedoraproject.org", "A"], show=False)
+    t.rec("DN.answer", rc == 0 and re.search(r"\d+\.\d+\.\d+\.\d+", out) is not None, f"dnsdist answers an A query on {lan} from the forwarder: {out.strip()[:60]!r}")
+    rc, out = sh("dnsdist -C /etc/dmz/dns-client.lua -c -e 'showServers()'", show=False)
+    t.rec("DN.upstream_up", rc == 0 and " up " in out.replace("\t", " ") + " ", "the console lists the upstream server as up")
+
+
+def dns_forward_servers(f):
+    """The addresses build_config puts in dns.upstream.servers (the node's own DNS servers)."""
+    return list(f["dns"][:2]) or ["9.9.9.9"]
 
 
 def block_routing(t, f):
@@ -648,28 +662,6 @@ def block_routing(t, f):
     rc, out = sh("birdc show protocols")
     t.rec("RT.birdc", rc == 0 and "BGP" in out, "birdc lists the BGP protocol")
     sh("birdc show protocols all | head -30")     # the session to the absent core stays Active: no peer exists on isonet3
-
-
-# what each feature needs on the box before the daemon can apply it: with a missing package the daemon's plan (a check run) fails on the absent unit and
-# the apply never starts (report-89), so the harness installs them first, as FEDORA-PLAN 3.2 step 1 does by hand. Knot Resolver is not in Fedora 45 (Q-FED-3).
-BLOCK_PKGS = {"dhcp": ["kea", "kea-hooks"], "dns": ["dnsdist"], "routing": ["bird"]}
-# `dmzd render` writes the golden layout, which is the Arch one (/run/kea, /etc/dnsdist.conf), and bird's file includes its sibling files by absolute path, so a
-# validator on a rendered file works only where nothing in it is family- or path-specific: dnsdist's file (the DNS apply is blocked by Q-FED-3, so this is the
-# only validation it gets). Kea and bird are validated on the files the apply wrote.
-BLOCK_VALIDATE = {"dns": ("etc__dnsdist.conf", "dnsdist --check-config -C %s")}
-
-
-def render_validate(t, b):
-    """Render the document with `dmzd render` (no apply) and run the feature's own validator on the rendered file: the check that does not depend on the daemon."""
-    out = f"{STATE}/render-{b}"
-    shutil.rmtree(out, ignore_errors=True)
-    rc, txt = sh(["dmzd", "render", "--config", CONFIG, "--out", out])
-    name, cmd = BLOCK_VALIDATE[b]
-    path = os.path.join(out, name)
-    if not t.rec(b.upper() + ".render", rc == 0 and os.path.exists(path), f"dmzd render writes {name}"):
-        return
-    rc, txt = sh(cmd % path)
-    t.rec(b.upper() + ".validator", rc == 0, f"{cmd % ('<' + name + '>')} accepts the rendered file")
 
 
 BLOCK_FN = {"time": block_time, "dhcp": block_dhcp, "dns": block_dns, "routing": block_routing}
@@ -695,20 +687,12 @@ def phase_stage2(a):
         if b == "time":
             rc, out = 0, ""
         else:
-            pkgs = BLOCK_PKGS.get(b, [])
-            if pkgs:
-                rc, _ = sh(["dnf", "-y", "install", *pkgs], timeout=900)
-                t.rec(b.upper() + ".pkgs", rc == 0, f"dnf install {' '.join(pkgs)}")
-            if b in BLOCK_VALIDATE:
-                render_validate(t, b)
+            # no package pre-install: the apply installs the feature's packages (report-89, fixed in 2.0.53: --check no longer stops on a unit that is not installed yet)
             rc, out = sh(["dmzctl", "apply", "--check"])
-            # report-89: --check exits 1 while the feature's packages are not installed yet ("a service did not start"); the diff is still printed
-            if not t.rec(b.upper() + ".plan", rc == 0 or "--- /etc" in out, f"dmzctl apply --check prints the plan of the {b} change (rc {rc})"):
+            if not t.rec(b.upper() + ".plan", rc == 0, f"dmzctl apply --check plans the {b} change on a box without its packages (rc {rc})"):
                 open(CONFIG, "w").write(good)
                 continue
             rc, out = apply_via_daemon(t, b.upper() + ".apply", 4)
-            if rc != 0 and b == "dns" and not active("knot-resolver.service"):
-                print("dns: the apply is refused because knot-resolver.service does not exist on Fedora 45 (Q-FED-3, FEDORA-PLAN 9.5); a known blocker, not a new finding", flush=True)
         if rc != 0:
             print(f"block {b}: the apply failed or was refused; dmzd rolls it back on its window; waiting for it", flush=True)
             time.sleep(20)

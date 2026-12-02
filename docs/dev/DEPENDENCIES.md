@@ -37,7 +37,7 @@ The plan installs these whatever the configuration (the sysctl and firewall rend
 |---|---|---|---|---|---|---|
 | openssl (the dnsdist console key) | `openssl` | `openssl` | `openssl` | `openssl` | `openssl` |  |
 | dnsdist (the DNS front) | `dnsdist` | `dnsdist` | `dnsdist` | `dnsdist` | `dnsdist?` | EPEL on CentOS |
-| Knot Resolver 6 (the resolver; kresctl) | `knot-resolver` | `knot-resolver6?` | `knot-resolver6?` | - | `knot-resolver?` | needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6; Fedora ships 5.7 (kresd@N, another configuration) and Knot Resolver 6 is not coming to it soon: Q-FED-3, an alternative resolver path is open, so no Fedora package is required |
+| Knot Resolver 6 (the resolver; kresctl) | `knot-resolver` | `knot-resolver6?` | `knot-resolver6?` | - | `knot-resolver?` | needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6; Fedora ships 5.7 (kresd@N, another configuration) and has no Knot Resolver in the dmzd path: dnsdist forwards to the upstream servers (R-DNS-31, Q-FED-3), so no Fedora package is required |
 
 ## High availability (`ha.enabled`)
 

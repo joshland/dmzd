@@ -31,6 +31,9 @@ type Family struct {
 
 	KeaControlDir string // the directory the Kea build accepts for its control socket (kea-dhcp4 -t refuses any other)
 	DnsdistConf   string // the file dnsdist.service reads
+	// DnsForwardOnly: the DNS path is dnsdist forwarding to the configured upstream servers and no Knot Resolver (R-DNS-31, Q-FED-3). Set where the
+	// distribution has no Knot Resolver 6; the knot renderer, its package, its unit and its validator are then absent from the plan.
+	DnsForwardOnly bool
 }
 
 // PackageManager is how a family asks which packages are missing and installs them. Argv builders only: the engine runs them through its runner.
@@ -99,6 +102,7 @@ var Fedora = &Family{
 	NetworkdSockets: []string{"systemd-networkd-varlink.socket", "systemd-networkd-varlink-metrics.socket", "systemd-networkd-resolve-hook.socket"},
 	KeaControlDir:   "/var/run/kea", // Fedora's Kea build refuses /run/kea
 	DnsdistConf:     "/etc/dnsdist/dnsdist.conf",
+	DnsForwardOnly:  true, // Fedora 43 and 45 ship Knot Resolver 5.x (kresd@N), not 6: Q-FED-3, decided 2026-12-02
 }
 
 var families = []*Family{Arch, Fedora}

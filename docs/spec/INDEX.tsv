@@ -321,6 +321,7 @@ R-DNS-27	DNS	built	dmzctl ddns update [--if-changed] [--name NAME] and dmzctl dd
 R-DNS-28	DNS	built	The Cloudflare client (internal/ddns). The secret file's first non-empty, non-comment line is ...		5,TestParseToken_RDNS28,TestCloudflare_RDNS28_Upsert,TestCloudflare_RDNS28_Errors	unit
 R-DNS-29	DNS	built	dmzctl ddns add NAME --provider route53|cloudflare [--secret-file F] [--zone Z] [--ttl S], ...	Q-DNS-13	3,TestEdit_RDNS29_AddAndRemove,TestSwitch_QDNS13_OffOnAndTheMapForm,TestSwitch_QDNS13_NothingToSwitch	unit
 R-DNS-30	DNS	built	dmzd runs and checks the update itself, so the admin never starts ...	Q-DNS-13	5,TestUpdateDDNS_RDNS30_RunsAtOnceAndNeverFailsTheApply,TestDDNSConds_RDNS30,TestDDNSFailures_RDNS30	unit
+R-DNS-31	DNS	built	On a family whose distribution has no Knot Resolver 6 (distro.Family.DnsForwardOnly: Fedora; ...	Q-FED-3	3,TestRender_RDNS31_FedoraForwardOnly,TestRender_RDNS31_FamiliesWithKnotUnchanged,TestConfiguredUnits_RDNS31_NoKnotOnFedora	rig+unit
 R-DNSN-1	DNSN	built	The daemon shall keep a durable ledger of the leases it knows, ...	Q-DNS-5,Q-DNS-6	3,TestLedger_RDNSN1_Recovery,TestLedger_Compacts,TestLedger_QDNS6_OneFsyncPerWindow	rig+unit
 R-DNSN-2	DNSN	built	The table shall be built by these rules: (1) a static name ...	Q-DNS-5,Q-DNS-6	5,TestResolve_RDNSN2_Precedence,TestResolve_RDNSN2_LoserIsReported,TestEngine_RDNSN2_ExpiryOnItsOwnClock	rig+unit
 R-DNSN-3	DNSN	built	The table shall have a canonical form, one name TAB address NEWLINE ...	Q-DNS-5	1,TestResolve_RDNSN3_SameInputsSameHash	rig+unit

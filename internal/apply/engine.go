@@ -238,6 +238,9 @@ func (e *Engine) apply(ctx context.Context) error {
 			// R-APPLY-19: keepalived and conntrackd only when a dropped link is one they bind; restarting the active node's keepalived
 			// moves the VIPs and restarting conntrackd empties the sync state (report-26, run 646)
 			units := []string{"kea-dhcp4.service", "knot-resolver.service", "dnsdist.service"}
+			if f := distro.ByOSFamily(e.Opt.OSFamily); f != nil && f.DnsForwardOnly { // R-DNS-31: there is no Knot Resolver unit
+				units = []string{"kea-dhcp4.service", "dnsdist.service"}
+			}
 			if e.droppedHAInterface() {
 				units = append(units, "keepalived.service", "conntrackd.service")
 			}

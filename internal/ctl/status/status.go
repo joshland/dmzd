@@ -20,6 +20,7 @@ import (
 	"git.ashbyte.com/Firewallers/dmzd/internal/cli"
 	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 	"git.ashbyte.com/Firewallers/dmzd/internal/ctl/conn"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 )
@@ -122,7 +123,10 @@ func ConfiguredUnits(m *model.Model) []Unit {
 	}
 	for _, l := range m.Lans {
 		if l.Dns.Enabled {
-			units = append(units, Unit{"dns", "dnsdist.service"}, Unit{"dns", "knot-resolver.service"})
+			units = append(units, Unit{"dns", "dnsdist.service"})
+			if !distro.Of(m.Distro).DnsForwardOnly { // R-DNS-31: no Knot Resolver on this family
+				units = append(units, Unit{"dns", "knot-resolver.service"})
+			}
 			break
 		}
 	}

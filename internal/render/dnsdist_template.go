@@ -19,9 +19,7 @@ if kf then
   controlSocket("%(console)s")
 end
 
-newServer({address = "%(backend)s", pool = "rec", name = "resolver",
-           checkName = "%(health)s.", checkType = "A", checkInterval = 2, checkTimeout = 1500, maxCheckFailures = 2})
-
+%(servers)s
 local QTYPE = {[1]="A", [2]="NS", [5]="CNAME", [6]="SOA", [12]="PTR", [15]="MX", [16]="TXT", [28]="AAAA", [33]="SRV",
                [43]="DS", [48]="DNSKEY", [64]="SVCB", [65]="HTTPS", [255]="ANY"}
 local RCODE = {[0]="NOERROR", [1]="FORMERR", [2]="SERVFAIL", [3]="NXDOMAIN", [4]="NOTIMP", [5]="REFUSED"}

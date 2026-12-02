@@ -17,7 +17,7 @@ core	bash-completion (loads the completion scripts every package installs, R-CLI
 dns	openssl (the dnsdist console key)	openssl	openssl	openssl	openssl	openssl	
 dhcp	Kea DHCPv4	kea	kea-dhcp4-server	kea-dhcp4-server	kea kea-hooks	kea?	unit name differs on Debian and Ubuntu (isc-kea-dhcp4-server.service); on Fedora the hook libraries (libdhcp_lease_cmds.so, libdhcp_run_script.so) are in kea-hooks
 dns	dnsdist (the DNS front)	dnsdist	dnsdist	dnsdist	dnsdist	dnsdist?	EPEL on CentOS
-dns	Knot Resolver 6 (the resolver; kresctl)	knot-resolver	knot-resolver6?	knot-resolver6?	-	knot-resolver?	needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6; Fedora ships 5.7 (kresd@N, another configuration) and Knot Resolver 6 is not coming to it soon: Q-FED-3, an alternative resolver path is open, so no Fedora package is required
+dns	Knot Resolver 6 (the resolver; kresctl)	knot-resolver	knot-resolver6?	knot-resolver6?	-	knot-resolver?	needs version 6 (config.yaml, kresctl); where the distribution ships 5.x use the upstream repository pkg.labs.nic.cz/knot-resolver6; Fedora ships 5.7 (kresd@N, another configuration) and has no Knot Resolver in the dmzd path: dnsdist forwards to the upstream servers (R-DNS-31, Q-FED-3), so no Fedora package is required
 ha	keepalived (VRRP)	keepalived	keepalived	keepalived	keepalived	keepalived	
 ha	conntrackd (state sync between the pair)	conntrack-tools	conntrackd	conntrackd	conntrack-tools	conntrack-tools	
 ha	ping, arping (the guard, the notify scripts)	iputils	iputils-ping iputils-arping	iputils-ping iputils-arping	iputils	iputils	

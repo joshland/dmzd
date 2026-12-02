@@ -338,6 +338,38 @@ func dnsdistLogOn(m *model.Model) bool {
 	return false
 }
 
+// dnsdistKnotServer is the one backend of R-DNS-3 item 5: Knot Resolver on loopback; the health name is answered by Knot itself.
+const dnsdistKnotServer = `newServer({address = "%(backend)s", pool = "rec", name = "resolver",
+           checkName = "%(health)s.", checkType = "A", checkInterval = 2, checkTimeout = 1500, maxCheckFailures = 2})
+`
+
+const (
+	dnsdistKnotComment    = "-- dnsdist is the only daemon clients talk to; Knot Resolver (127.0.0.1:5301) is its private backend.\n"
+	dnsdistForwardComment = "-- dnsdist is the only daemon clients talk to; it forwards to the upstream servers below (no Knot Resolver on this distribution, R-DNS-31).\n"
+)
+
+// dnsdistForwardServers is the backend of R-DNS-31: one server in the pool `rec` per upstream address, port 53. The upstream is dns.upstream.servers
+// (or the older per-LAN forwarders, as R-DNS-20 reads them); with none, wan.dns, the servers the box itself uses. The health check asks the root
+// NS set, which any forwarder answers: there is no Knot to answer a private name.
+func dnsdistForwardServers(m *model.Model) string {
+	addrs := m.DnsConf.Servers
+	if len(addrs) == 0 && m.Wan != nil {
+		addrs = m.Wan.Dns
+	}
+	var b strings.Builder
+	for i, a := range addrs {
+		hp := a.String() + ":53"
+		if a.Is6() {
+			hp = "[" + a.String() + "]:53"
+		}
+		fmt.Fprintf(&b, "newServer({address = %q, pool = \"rec\", name = \"upstream%d\",\n           checkName = \".\", checkType = \"NS\", checkInterval = 2, checkTimeout = 1500, maxCheckFailures = 2})\n", hp, i+1)
+	}
+	if b.Len() == 0 {
+		return "-- no upstream server is configured (dns.upstream.servers, wan.dns): queries to the pool rec get SERVFAIL\n"
+	}
+	return b.String()
+}
+
 // dnsdistConfText is the static dnsdist.conf (R-DNS-3, R-DNS-4).
 func dnsdistConfText(m *model.Model) string {
 	local6 := ""
@@ -348,6 +380,12 @@ func dnsdistConfText(m *model.Model) string {
 	if leasedActive(m) { // Q-DNS-6: the names are pushed live; no names file is read (a file left by an older version would resurrect stale names)
 		tmpl, leases = dnsdistConfBody+dnsdistLiveLua+dnsdistConfTail, "/dev/null"
 	}
+	servers := dnsdistKnotServer
+	if distro.Of(m.Distro).DnsForwardOnly {
+		servers = dnsdistForwardServers(m)
+		tmpl = strings.Replace(tmpl, dnsdistKnotComment, dnsdistForwardComment, 1)
+	}
+	tmpl = strings.Replace(tmpl, "%(servers)s", servers, 1) // before the replacer: it does not rescan what it inserts
 	s := strings.NewReplacer("%(data)s", dnsdistData, "%(leases)s", leases, "%(key)s", dnsdistKey, "%(console)s", dnsdistConsole,
 		"%(backend)s", dnsdistBackend, "%(health)s", dnsHealthName, "%(local6)s", local6).Replace(tmpl)
 	return strings.ReplaceAll(s, "%%", "%")

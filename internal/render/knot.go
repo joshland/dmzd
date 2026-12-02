@@ -3,6 +3,7 @@
 package render
 
 import (
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
 	"git.ashbyte.com/Firewallers/dmzd/internal/pyyaml"
@@ -41,6 +42,9 @@ func knotBuild(m *model.Model) pyyaml.Map {
 
 // renderKnot implements R-DNS-20.
 func renderKnot(m *model.Model, p *plan.Plan) {
+	if distro.Of(m.Distro).DnsForwardOnly { // R-DNS-31: no Knot Resolver on this family: nothing owned, no package, no unit, no validator
+		return
+	}
 	p.Own(knotConf, knotOldDrop)
 	if len(dnsLans(m)) == 0 {
 		p.AddService(knotService, "dns", false, "stopped")

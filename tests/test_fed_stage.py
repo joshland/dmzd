@@ -123,6 +123,21 @@ class Document(unittest.TestCase):
         self.assertEqual(r["bgp"]["neighbors"][0]["address"], "192.168.93.31")
         self.assertEqual(r["bgp"]["neighbors"][0]["source"], "ens19")
 
+    def test_dns_block_is_forwarding_through_the_daemon_rdns31(self):
+        """R-DNS-31 (Q-FED-3): the dns block applies through the daemon like the other features; no dnf pre-install, no render-only validation, no Knot check."""
+        import inspect
+        self.assertEqual(F.dns_forward_servers(FACTS), ["10.77.9.1"])
+        self.assertEqual(F.dns_forward_servers({"dns": []}), ["9.9.9.9"])
+        self.assertEqual(F.dns_forward_servers(FACTS), F.build_config(FACTS, ["dns"])["dns"]["upstream"]["servers"][:1])
+        for name in ("BLOCK_PKGS", "BLOCK_VALIDATE", "render_validate"):
+            self.assertFalse(hasattr(F, name), name)
+        stage2 = inspect.getsource(F.phase_stage2)
+        self.assertNotIn("dnf", stage2)
+        self.assertNotIn("knot-resolver", stage2)
+        dns = inspect.getsource(F.block_dns)
+        for want in ("dnsdist --check-config", "dig", "DN.noknot", "DN.forwarders"):
+            self.assertIn(want, dns)
+
     def test_the_document_validates_on_the_models_own_rules(self):
         # the same keys the rig suites use (tests/rig/rigcfg.py); a typo here would only show on the node
         import subprocess, tempfile

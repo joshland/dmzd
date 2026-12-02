@@ -28,7 +28,7 @@ DNS is **on** when at least one LAN zone has `dns.enabled` (default true). Then 
 | `/etc/systemd/system/dnsdist.service.d/dmz-logns.conf` | 0644 | `daemon-reload`, `restart dnsdist` | none | only when a zone logs ([logging.md](logging.md) R-LOG-6) |
 | `/etc/systemd/journald@dmz-dns.conf` | 0644 | `restart journald@dmz-dns` | none | only when a zone logs (R-LOG-6) |
 
-all owner root:root, component `dns`; packages `dnsdist` and `knot-resolver`; services `dnsdist.service` and `knot-resolver.service` enabled and started.
+all owner root:root, component `dns`; packages `dnsdist` and `knot-resolver` (Fedora: `dnsdist` only, no Knot row, R-DNS-31); services `dnsdist.service` and `knot-resolver.service` enabled and started.
 The owned set (removed when not rendered) is the six paths above plus `/etc/systemd/system/knot-resolver.service.d/dmz-*.conf` (an earlier release put the log
 namespace on Knot). `/etc/dmz/dns-leases.lua` and `/etc/dmz/dns-console.key` are **not** owned: an apply never deletes them.
 DNS is **off** when no LAN zone has `dns.enabled`: no file is rendered (the owned ones are removed), no package is added, both services are disabled and stopped
@@ -226,6 +226,21 @@ A.I2, A.I3, A.I8, A.N10) `/etc/knot-resolver/config.yaml` shall be two comment l
 The upstream: `dns.upstream` when the key is present (mode default `recurse`); when it is absent, the `forwarders` of the first LAN zone with DNS on that has any are the
 servers and the mode is `forward` (the older per-LAN key; no warning is printed). Knot has no views, no per-client policy, no query log and no overrides: a Knot restart loses
 nothing but its cache. Knot down: queries routed to `rec` get SERVFAIL within about 2 s (health check), overrides still answer (A.N10.servfail, A.N10.overrides-still).
+
+**R-DNS-31** (built; TestRender_RDNS31_FedoraForwardOnly, TestRender_RDNS31_FamiliesWithKnotUnchanged, TestConfiguredUnits_RDNS31_NoKnotOnFedora; Q-FED-3 second part, owner 2026-12-02) On a family whose
+distribution has no Knot Resolver 6 (`distro.Family.DnsForwardOnly`: Fedora; Arch and Debian are not) the DNS path is **dnsdist forwarding only**. The family decides, not a
+configuration key (no `dns.backend`: the schema is the owner's, and the family is host state like the dnsdist file path of R-DNS-1). With DNS on:
+- `dnsdist.conf` replaces the one backend of R-DNS-3 item 5 by one `newServer` per upstream address, in the pool `rec`, port 53 (`[addr]:53` for IPv6), named `upstream<n>`, with the
+  health check `checkName = "."`, `checkType = "NS"` (Knot is not there to answer `dmz-health.invalid`); the comment line says so. The upstream is the one R-DNS-20 reads
+  (`dns.upstream.servers`, or the first LAN's `forwarders`); when it has none (mode `recurse`, no servers) the servers are `wan.dns`; with neither the file says so in a comment
+  and the pool answers SERVFAIL (R-DNS-3 item 3). The rest of the file, the data file and every other rule are unchanged.
+- Nothing of Knot is in the plan: no `/etc/knot-resolver/config.yaml` (not rendered, not owned), no `knot-resolver` package, no `knot-resolver.service`, no `kresctl validate`,
+  no `restart knot-resolver`; the apply never runs `try-restart` on it and `dmzctl status` does not expect it.
+- Consequences, as `mode: forward` already has them: no recursion from the roots and no DNSSEC validation on the box (`dns.upstream.dnssec` has no effect there; the upstream
+  validates or does not). `dmzctl doctor` and the status read dnsdist only.
+- Port 53: dnsdist binds the wildcard (R-DNS-3 item 1), which the stub of systemd-resolved (`127.0.0.53:53`) would refuse; with DNS on the takeover and `dmzctl host suppress` already
+  stop and mask `systemd-resolved` and its sockets (R-DNS-1, suppress table), on Fedora as elsewhere. Knot Resolver 6 on Fedora is a later decision; until it is made this
+  requirement is the whole Fedora DNS path.
 
 ## 6.12 Statistics and cache
 
