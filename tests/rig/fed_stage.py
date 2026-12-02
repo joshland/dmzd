@@ -132,7 +132,7 @@ def host_check_rows(text):
     return rows
 
 
-def deadman_script(wan=WAN):
+def deadman_script(wan=WAN, lan=LAN):
     """The external dead-man's shell: leave the node as the owner's takeover left it (networkd, the static WAN file, the old resolv.conf), without dmzd."""
     return f"""#!/bin/sh
 # fed_stage.py dead-man: restore the pre-dmzd state of rig-fed-1a. Written by tests/rig/fed_stage.py; runs from a systemd timer.
@@ -150,6 +150,7 @@ fi
 systemctl daemon-reload
 networkctl reload 2>&1
 networkctl reconfigure {wan} 2>&1
+ip -4 addr flush dev {lan} 2>&1          # an address dmzd gave a NIC that had none stays after the files are gone
 echo "== done"
 """
 
@@ -434,15 +435,17 @@ def phase_proof(a):
     t.rec("A.applied", nft_dmz()[0] == 0, "the apply is in effect: table inet dmz is loaded")
     net_intact(t, "A.net")
     # the window is 1 minute; dmzd logs "rolling back" and restores the files (the table check is separate: report-87)
-    gone = wait_for(lambda: "rolling back" in sh("journalctl -u dmzd --no-pager -n 20", show=False)[1] and sorted(os.listdir(NETD)) == before_files, 170)
-    t.rec("A.rollback", gone, "unconfirmed, dmzd rolled the apply back by itself within its window (log line, network files as before)")
-    time.sleep(5)
+    gone = wait_for(lambda: "rolling back" in sh("journalctl -u dmzd --no-pager -n 20", show=False)[1], 170)
+    t.rec("A.rollback", gone, "unconfirmed, dmzd rolled the apply back by itself within its window (log line `rolling back`)")
+    time.sleep(10)
+    # what the rollback leaves behind is recorded, not fatal: the node stays reachable and the dead-man (B) cleans up (report-87, report-90)
     t.rec("A.table", nft_dmz()[0] != 0, "...and the ruleset it loaded is gone (report-87: a first apply's table stays loaded)")
     ok = net_intact(t, "A.net2")
     t.rec("A.dns", sh(["getent", "hosts", "fedoraproject.org"], show=False)[0] == 0, "name resolution works after dmzd's rollback")
-    t.rec("A.files", sorted(os.listdir(NETD)) == before_files, f"/etc/systemd/network is as before: {sorted(os.listdir(NETD))}")
+    t.rec("A.files", sorted(os.listdir(NETD)) == before_files, f"/etc/systemd/network is as before (report-90): {sorted(os.listdir(NETD))}")
+    t.rec("A.addr", not sh(["ip", "-4", "-o", "addr", "show", "dev", LAN], show=False)[1].strip(), f"{LAN} has no address again (report-90)")
     if not (gone and ok):
-        return finish_failed(t, "A failed: dmzd's rollback is not proven; the dead-man stays armed and no further apply is made")
+        return finish_failed(t, "A failed: dmzd did not roll back, or the management path is damaged; the dead-man stays armed and no further apply is made")
 
     # B: the external dead-man, fired by hand under a live apply.
     rc, out = apply_via_daemon(t, "B.apply", 10)
@@ -455,6 +458,7 @@ def phase_proof(a):
     t.rec("B.table", nft_dmz()[0] != 0, "the dead-man removed table inet dmz")
     t.rec("B.units", not active("dmzd.service"), "the dead-man stopped dmzd.service")
     t.rec("B.files", not [n for n in os.listdir(NETD) if "-dmz-" in n] and os.path.exists(WAN_FILE), "no dmz-written network file left; the owner's WAN file is there")
+    t.rec("B.addr", not sh(["ip", "-4", "-o", "addr", "show", "dev", LAN], show=False)[1].strip(), f"{LAN} has no address after the dead-man")
     ok = net_intact(t, "B.net")
     t.rec("B.networkd", active("systemd-networkd"), "systemd-networkd is still active")
     t.rec("B.resolv", sh(["getent", "hosts", "fedoraproject.org"], show=False)[0] == 0, "name resolution works after the dead-man")
