@@ -16,12 +16,12 @@ a LAN IPv6 prefix), `gateway-ipv6-slaac` (DNS off in every zone), `gateway-ipv6`
 
 ## 6.1 Components
 
-**R-DNS-1** (built; every golden's plan.json; rig A.N1, A.I7)
+**R-DNS-1** (built; every golden's plan.json; rig A.N1, A.I7; TestRender_RDHCP3_RDNS1_FamilyValues)
 DNS is **on** when at least one LAN zone has `dns.enabled` (default true). Then the plan shall contain:
 
 | Path | Mode | Notify | Validate | Content |
 |---|---|---|---|---|
-| `/etc/dnsdist.conf` | 0644 | `restart dnsdist` | `dnsdist --check-config -C %s` | static Lua, R-DNS-3 |
+| `/etc/dnsdist.conf` (Fedora: `/etc/dnsdist/dnsdist.conf`, the file its unit reads; TestRender_RDHCP3_RDNS1_FamilyValues) | 0644 | `restart dnsdist` | `dnsdist --check-config -C %s` | static Lua, R-DNS-3 |
 | `/etc/dmz/dns-overrides.lua` | 0644 | `reload dnsdist` | none | the data, R-DNS-6 |
 | `/etc/dmz/dns-client.lua` | 0600 | none | none | console client settings, R-DNS-5 |
 | `/etc/knot-resolver/config.yaml` | 0644 | `restart knot-resolver` | `kresctl validate %s` | R-DNS-20 |

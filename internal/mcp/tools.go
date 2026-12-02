@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"net/http"
 	"net/url"
@@ -256,6 +257,7 @@ func runRender(s *Server, _ context.Context, raw json.RawMessage) (string, error
 		return "", err
 	}
 	hooverlay.Attach(m, func(p string) string { return paths.RP(s.Root, p) })
+	distro.Attach(m, func(p string) string { return paths.RP(s.Root, p) })
 	p := render.Render(m)
 	refs := secretfiles.Needed(doc)
 	files := make([]*renderedFile, 0, len(p.Files))

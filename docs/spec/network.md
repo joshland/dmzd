@@ -286,8 +286,7 @@ Was SPEC 3.2 (performance).
 
 **R-NET-11** (built; rig D9) Before any network file is installed, the apply shall refuse when `NetworkManager.service` is active or any unit matching
 `netctl@*.service` or `netctl-auto@*.service` is active, with the text `Another network manager is active (NetworkManager.service or netctl). It would fight
-systemd-networkd over the same links. Stop and disable it first (systemctl disable --now NetworkManager), then re-run.` (the unit list is the Arch vars file's;
-apply.md owns the step order).
+systemd-networkd over the same links. Stop and disable it first (systemctl disable --now NetworkManager), then re-run.` (apply.md owns the step order).
 
 ## Deviations from earlier documents
 

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
@@ -201,7 +202,7 @@ func keaBuild(m *model.Model) jobj {
 			{"service-sockets-max-retries", 20},
 			{"service-sockets-retry-wait-time", 5000},
 		}},
-		{"control-sockets", []any{jobj{{"socket-type", "unix"}, {"socket-name", paths.KeaSocket}}}},
+		{"control-sockets", []any{jobj{{"socket-type", "unix"}, {"socket-name", distro.Of(m.Distro).KeaSocket()}}}},
 		{"lease-database", jobj{{"type", "memfile"}, {"persist", true}, {"name", keaLeases}, {"lfc-interval", 3600}}},
 		{"valid-lifetime", leaseTime},
 		{"authoritative", true},

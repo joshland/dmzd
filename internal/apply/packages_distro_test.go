@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+package apply
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
+)
+
+// TestPackages_RAPPLY3_RAPPLY43_Families: the family of the host decides the package manager and the names (Q-FED-1). The plan names packages the Arch
+// way; Arch runs the commands it always ran, Fedora asks rpm and installs with dnf under its own names (iproute, python3-pyyaml, kea with kea-hooks).
+func TestPackages_RAPPLY3_RAPPLY43_Families(t *testing.T) {
+	for _, tc := range []struct {
+		name, family string
+		check        bool
+		answer       Result
+		query        string
+		install      string // "" none
+		reported     string
+	}{
+		{"arch installs what pacman -T reports", "Archlinux", false, Result{Stdout: "kea\n", Code: 127},
+			"pacman -T nftables iproute2 python-yaml kea", "pacman -S --needed --noconfirm kea", "installed packages: kea"},
+		{"arch check mode", "Archlinux", true, Result{Stdout: "kea\n", Code: 127},
+			"pacman -T nftables iproute2 python-yaml kea", "", "would install: kea"},
+		{"fedora installs what rpm -q reports, by Fedora names", "Fedora", false,
+			Result{Stdout: "nftables-1.1.6-1.fc45.x86_64\npackage python3-pyyaml is not installed\npackage kea-hooks is not installed\n", Code: 1},
+			"rpm -q nftables iproute python3-pyyaml kea kea-hooks", "dnf -y install python3-pyyaml kea-hooks", "installed packages: python3-pyyaml kea-hooks"},
+		{"fedora check mode", "Fedora", true, Result{Stdout: "package kea-hooks is not installed\n", Code: 1},
+			"rpm -q nftables iproute python3-pyyaml kea kea-hooks", "", "would install: kea-hooks"},
+		{"fedora nothing missing", "Fedora", false, Result{Stdout: "all-installed-1.0\n"},
+			"rpm -q nftables iproute python3-pyyaml kea kea-hooks", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &plan.Plan{Packages: []string{"kea", "nftables"}}
+			e, _, run := newEnv(t, p, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = tc.family; o.Check = tc.check })
+			run.On(`^(pacman -T|rpm -q) `, tc.answer)
+			rep, err := e.Apply(context.Background())
+			if err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			f := strings.Fields(tc.query)
+			if got := run.Ran(f[0] + " " + f[1]); len(got) != 1 || got[0] != tc.query {
+				t.Errorf("query: %v, want %s", got, tc.query)
+			}
+			installs := append(run.Ran("pacman -S"), run.Ran("dnf ")...)
+			switch {
+			case tc.install == "" && len(installs) != 0:
+				t.Errorf("nothing may be installed: %v", installs)
+			case tc.install != "" && (len(installs) != 1 || installs[0] != tc.install):
+				t.Errorf("install: %v, want %s", installs, tc.install)
+			}
+			if !strings.Contains(strings.Join(rep.Changes, "\n"), tc.reported) {
+				t.Errorf("changes %v lack %q", rep.Changes, tc.reported)
+			}
+		})
+	}
+}
+
+// TestPackages_RAPPLY43_QueryFailure: a query that fails (not the "missing" exit code) stops the apply under the command's own name.
+func TestPackages_RAPPLY43_QueryFailure(t *testing.T) {
+	for family, want := range map[string]string{"Archlinux": "pacman -T failed", "Fedora": "rpm -q failed"} {
+		e, _, run := newEnv(t, &plan.Plan{}, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = family })
+		run.On(`^(pacman -T|rpm -q) `, Result{Code: 2, Stderr: "boom"})
+		if _, err := e.Apply(context.Background()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", family, err, want)
+		}
+	}
+}
+
+// TestPlatform_RAPPLY3_FedoraPasses: the platform gate takes Fedora and still refuses another family.
+func TestPlatform_RAPPLY3_FedoraPasses(t *testing.T) {
+	for family, refused := range map[string]bool{"Archlinux": false, "Fedora": false, "Debian": true, "other": true, "": true} {
+		e, _, run := newEnv(t, &plan.Plan{}, Extras{}, func(o *Options) { o.ManagePackages = true; o.OSFamily = family })
+		run.On(`^(pacman -T|rpm -q) `, Result{})
+		_, err := e.Apply(context.Background())
+		if got := err != nil && strings.Contains(err.Error(), "dmz supports Arch Linux and Fedora only"); got != refused {
+			t.Errorf("%q: refused %v (%v), want %v", family, got, err, refused)
+		}
+	}
+}

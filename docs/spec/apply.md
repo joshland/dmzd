@@ -35,8 +35,12 @@ options after writing `gateway.yml` (unless `--no-apply`); `dmzctl vpn key rotat
 | `dmz_set_owner` | true | false: no chown/chgrp (unprivileged test runs) |
 | `dmz_force_network` | false | true: allow deleting the management device (R-APPLY-16) |
 
-**R-APPLY-3** (built) With package management on, the apply shall fail unless the OS family is Arch Linux:
-`dmz supports Arch Linux only (set dmz_manage_packages=false to skip this check).`
+**R-APPLY-3** (built; TestDetect_RAPPLY3_Table, TestByOSFamily_RAPPLY3, TestPlatform_RAPPLY3_FedoraPasses, TestPlatformAndConflict, TestCheck_RAPPLY3_FedoraRows; Q-FED-1 supersedes Q-PKG-1's "Arch only" for Fedora) With package management on, the apply shall fail unless the OS family is one of the
+distribution table (`internal/distro`): `ID=arch` (or an `ID_LIKE` naming arch) is Arch Linux, `ID=fedora` is Fedora (checked on Fedora 45); the Red Hat clones are not Fedora:
+`dmz supports Arch Linux and Fedora only (set dmz_manage_packages=false to skip this check).` The same table says, per family, the package manager and the package names
+(R-APPLY-43), the packages and sockets of systemd-networkd (R-CLI-52), the directory Kea accepts for its control socket (R-DHCP-3) and the file dnsdist reads (R-DNS-1).
+The daemon and `dmzctl apply` read `/etc/os-release` of the host; a model with no family renders as Arch, so the goldens do not depend on the host. `dmzd render` does not
+read the host and always renders the Arch values. `dmzctl ha add` still installs on the second box with pacman and refuses a box without it: HA on Fedora is set up by hand until that is built ([not-built.md](not-built.md)).
 
 ## 12.2 Render: the plan
 
@@ -389,10 +393,12 @@ feature is on, except shared WAN (R-SW-12: owned only with `ha.wan.shared`); `/e
 
 ## 12.11 Packages
 
-**R-APPLY-43** (built) With package management: wanted = `nftables`, `iproute2`, `python-yaml`, then the plan's
-`packages`, deduplicated. `pacman -T <wanted...>` (also in check mode; exit 0 or 127 accepted, anything else fails); every non-empty stripped
+**R-APPLY-43** (built; TestPackages_RAPPLY43, TestPackages_RAPPLY3_RAPPLY43_Families, TestPackages_RAPPLY43_QueryFailure, TestNames_RAPPLY43, TestParseMissing_RAPPLY43, TestCommands_RAPPLY43) With package management: wanted = `nftables`, `iproute2`, `python-yaml`, then the plan's
+`packages`, deduplicated; these are Arch names, and the family of the host (R-APPLY-3) maps them to its own (Fedora: `iproute2` is `iproute`, `python-yaml` is `python3-pyyaml`, `kea` is `kea` and `kea-hooks`;
+the plan and the goldens keep the Arch names). **Arch:** `pacman -T <wanted...>` (also in check mode; exit 0 or 127 accepted, anything else fails); every non-empty stripped
 output line is a missing package. In check mode: report `would install: <missing, " ">`; otherwise, when any are missing,
-`pacman -S --needed --noconfirm <missing...>` (no database refresh). Per-feature packages (renderer: package):
+`pacman -S --needed --noconfirm <missing...>` (no database refresh). **Fedora:** `rpm -q <names...>` (exit 0 or 1 accepted); each `package X is not installed` line is a missing package X;
+install with `dnf -y install <missing...>`; the report lines and the check mode are the same. A failed query or install fails the apply as `<pacman -T|pacman -S|rpm -q|dnf install> failed: <stderr>`. Per-feature packages (renderer: package):
 sysctl: `wireguard-tools`, `conntrack-tools`, `ethtool` (always); firewall: `nftables`; kea: `kea`; dnsdist: `dnsdist`; knot: `knot-resolver`;
 keepalived (HA): `keepalived`, `conntrack-tools`; conntrackd (HA): `conntrack-tools`; radvd (HA with RA): `radvd`; bird (uses bird): `bird`;
 vpn (namespaces): `wireguard-tools`, `iproute2`; sharedwan: `dhcpcd`, `iputils`. Only when the feature is on, except the sysctl ones.

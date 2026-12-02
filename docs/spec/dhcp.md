@@ -23,7 +23,7 @@ services, so Kea does not answer there` ([cli.md](cli.md) owns the warning list)
 
 ## 2. The configuration file
 
-**R-DHCP-3** (built; goldens) With at least one served zone the plan
+**R-DHCP-3** (built; goldens; TestRender_RDHCP3_RDNS1_FamilyValues, TestKeaSocket_RDHCP3) With at least one served zone the plan
 shall install `/etc/kea/kea-dhcp4.conf`: owner root, group `kea`, mode 0640 (what Arch's tmpfiles rule sets at every boot; anything else is rewritten by the next
 apply and restarts Kea, found by rig C3), component `dhcp`, notify `restart kea`, validate `kea-dhcp4 -t %s` (a syntax check that loads no hooks, opens no sockets and
 does not check interfaces), package `kea`, service `kea-dhcp4.service` enabled and started. The content is JSON, 2-space indent, keys in the order below, a final newline.
@@ -32,7 +32,7 @@ One object `Dhcp4`:
 | Key | Value |
 |---|---|
 | `interfaces-config` | `interfaces`: the served zones' interface names in order (never the WAN, the HA link or `*`); `dhcp-socket-type` `raw`; `service-sockets-max-retries` 20; `service-sockets-retry-wait-time` 5000 (the LAN address may appear after Kea starts) |
-| `control-sockets` | `[{socket-type: unix, socket-name: /run/kea/kea4-ctrl-socket}]` |
+| `control-sockets` | `[{socket-type: unix, socket-name: /run/kea/kea4-ctrl-socket}]` on Arch; on Fedora `/var/run/kea/kea4-ctrl-socket`, the only directory Fedora's Kea build accepts (`kea-dhcp4 -t`; `/var/run` is a link to `/run`, so the same socket) (TestRender_RDHCP3_RDNS1_FamilyValues, TestKeaSocket_RDHCP3) |
 | `lease-database` | `type` `memfile`, `persist` true, `name` `/var/lib/kea/kea-leases4.csv`, `lfc-interval` 3600 |
 | `valid-lifetime` | the **first served** zone's `dhcp.lease_time` (default 3600) |
 | `authoritative` | true |

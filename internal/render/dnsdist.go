@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"git.ashbyte.com/Firewallers/dmzd/internal/distro"
 	"git.ashbyte.com/Firewallers/dmzd/internal/model"
 	"git.ashbyte.com/Firewallers/dmzd/internal/paths"
 	"git.ashbyte.com/Firewallers/dmzd/internal/plan"
@@ -15,7 +16,6 @@ import (
 
 // dnsdist, the client-facing DNS front (R-DNS-1 to R-DNS-17, R-LOG-5, R-LOG-6).
 const (
-	dnsdistConf    = "/etc/dnsdist.conf"
 	dnsdistData    = "/etc/dmz/dns-overrides.lua"
 	dnsdistLeases  = "/etc/dmz/dns-leases.lua"
 	dnsdistClient  = "/etc/dmz/dns-client.lua"
@@ -355,6 +355,7 @@ func dnsdistConfText(m *model.Model) string {
 
 // renderDnsdist implements R-DNS-1 (files), R-LOG-6 (journal namespace) and the disabled case of R-DNS-2.
 func renderDnsdist(m *model.Model, p *plan.Plan) {
+	dnsdistConf := distro.Of(m.Distro).DnsdistConf // R-DNS-1: the file the family's dnsdist.service reads
 	p.Own(dnsdistConf, dnsdistData, dnsdistClient, dnsdistDropin, dnsdistJournal)
 	if len(dnsLans(m)) == 0 {
 		p.AddService(dnsdistService, "dns", false, "stopped")
