@@ -313,7 +313,12 @@ func (m *Manager) RecoverAtBoot(ctx context.Context) error {
 		m.block(err.Error())
 		return nil
 	}
-	return err
+	if err != nil {
+		// report-88: the rollback has cleared its state; a handler that failed while putting the box back is said, and the daemon starts. Stopping here
+		// would only restart it, and the box needs its API to be repaired.
+		fmt.Fprintf(m.Out, "dmzd: boot recovery: the rollback of the unconfirmed apply did not finish cleanly: %v\n", err)
+	}
+	return nil
 }
 
 func (m *Manager) block(why string) {
@@ -503,6 +508,9 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 		}
 	}
 	// reload what the restored files drive, then the unit states
+	if _, err := m.FS.Lstat("/etc/sysctl.d/90-dmz.conf"); err != nil {
+		delete(notify, "reload sysctl") // report-88: the rollback removed the file the handler reads (sysctl -p on it fails); nothing to load
+	}
 	noRuleset := false
 	if _, err := m.FS.Lstat("/etc/nftables.conf"); err != nil {
 		delete(notify, "reload nftables") // the first apply created it; there is nothing to load back
