@@ -49,5 +49,5 @@ Option A: when dmzd owns bird.service (its native main file is linked at /etc/bi
 
 ## Actions
 
-- [ ] Spec: R-BGP-2, R-BGP-5, R-RTG-11 say which case is whose.
-- [ ] Test first (TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped, TestBird_RBGP2_OperatorsBirdIsLeftAlone), then the render/apply change; report-91 closed.
+- [x] Spec: R-BGP-2, R-BGP-5, R-RTG-11 say which case is whose.
+- [x] Test first (TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped, TestBird_RBGP2_OperatorsBirdIsLeftAlone), then the render/apply change; report-91 closed.

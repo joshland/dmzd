@@ -593,6 +593,45 @@ func (e *Engine) birdLink() error {
 	return nil
 }
 
+// nativeBirdConf is the main file dmzd renders for a native BIRD (R-RTG-11).
+const nativeBirdConf = "/etc/bird/dmz-bird.conf"
+
+// birdNativeOff is R-BGP-2 (Q-RTG-6, report-91): when /etc/bird.conf is a link to dmzd's native main file and the document no longer asks for BIRD
+// (no routing:, no bird: block with a config_file), dmzd owns the unit it enabled: stop and disable bird.service, remove the link and restore
+// /etc/bird.conf.dmz-orig when it exists. An operator's BIRD (a regular /etc/bird.conf, or a link to another file) is never touched.
+func (e *Engine) birdNativeOff(ctx context.Context) error {
+	if e.in.Extras.BirdConfigFile != "" {
+		return nil
+	}
+	if t, err := e.FS.Readlink("/etc/bird.conf"); err != nil || t != nativeBirdConf {
+		return nil
+	}
+	if e.Opt.Check {
+		e.report.change("would stop and disable bird.service and remove the /etc/bird.conf link (routing is no longer used)")
+		return nil
+	}
+	if e.live() {
+		r := e.run(ctx, "systemctl", "disable", "--now", "bird.service")
+		if !r.OK() && !strings.Contains(r.Stderr, "not found") && !strings.Contains(r.Stderr, "not loaded") && !strings.Contains(r.Stderr, "does not exist") {
+			return fail("cannot stop bird.service: %s", strings.TrimSpace(r.Stderr))
+		}
+	}
+	if err := e.FS.Remove("/etc/bird.conf"); err != nil {
+		return fail("cannot remove the /etc/bird.conf link: %v", err)
+	}
+	if fi, err := e.FS.Lstat("/etc/bird.conf.dmz-orig"); err == nil {
+		data, _ := e.FS.ReadFile("/etc/bird.conf.dmz-orig")
+		if err := e.FS.WriteFile("/etc/bird.conf", data, fi.Mode); err != nil {
+			return fail("cannot restore /etc/bird.conf: %v", err)
+		}
+		if err := e.FS.Remove("/etc/bird.conf.dmz-orig"); err != nil {
+			return fail("cannot remove /etc/bird.conf.dmz-orig: %v", err)
+		}
+	}
+	e.report.change("stopped and disabled bird.service, removed the /etc/bird.conf link (routing is no longer used)")
+	return nil
+}
+
 // freePort53 is R-APPLY-39. The paths are not prefixed by the root.
 func (e *Engine) freePort53(ctx context.Context) {
 	script := `ss -H -lun | grep -Eq '127\.0\.0\.5[34](%lo)?:53' || exit 0

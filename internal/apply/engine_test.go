@@ -754,6 +754,52 @@ func TestBirdNativeLink_RRTG11(t *testing.T) {
 	}
 }
 
+// R-BGP-2 (Q-RTG-6, report-91): dmzd owns bird.service while /etc/bird.conf links to its native main file; dropping routing: stops and disables the unit,
+// removes the link and restores the operator's file kept as .dmz-orig.
+func TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped(t *testing.T) {
+	fsys := NewMemFS()
+	fsys.Put("/etc/bird/dmz-bird.conf", "router id 1.1.1.1;\n", 0o644)
+	fsys.Put("/etc/bird.conf.dmz-orig", "# the operator's own\n", 0o644)
+	if err := fsys.Symlink("/etc/bird/dmz-bird.conf", "/etc/bird.conf"); err != nil {
+		t.Fatal(err)
+	}
+	e, _, run := newEnvOn(t, fsys, &plan.Plan{}, Extras{}, nil)
+	apply(t, e)
+	if len(run.Ran("systemctl disable --now bird.service")) != 1 {
+		t.Errorf("bird.service must be stopped and disabled: %v", run.Ran("bird"))
+	}
+	if got, ok := fsys.Content("/etc/bird.conf"); !ok || !strings.Contains(got, "the operator's own") {
+		t.Errorf("/etc/bird.conf must be the operator's file again: %q %v", got, ok)
+	}
+	if _, err := fsys.Readlink("/etc/bird.conf"); err == nil {
+		t.Errorf("the link must be gone")
+	}
+}
+
+// R-BGP-2: an operator's BIRD (a regular /etc/bird.conf, or a link to a file that is not dmzd's) is never stopped, disabled or unlinked.
+func TestBird_RBGP2_OperatorsBirdIsLeftAlone(t *testing.T) {
+	for name, setup := range map[string]func(*MemFS){
+		"regular file": func(f *MemFS) { f.Put("/etc/bird.conf", "# mine\n", 0o644) },
+		"other link": func(f *MemFS) {
+			f.Put("/srv/bird.conf", "# mine\n", 0o644)
+			_ = f.Symlink("/srv/bird.conf", "/etc/bird.conf")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fsys := NewMemFS()
+			setup(fsys)
+			e, _, run := newEnvOn(t, fsys, &plan.Plan{}, Extras{}, nil)
+			apply(t, e)
+			if len(run.Ran("bird.service")) != 0 {
+				t.Errorf("the operator's BIRD is not touched: %v", run.Ran("bird"))
+			}
+			if _, err := fsys.Lstat("/etc/bird.conf"); err != nil {
+				t.Errorf("/etc/bird.conf stays: %v", err)
+			}
+		})
+	}
+}
+
 // TestFreePort53_RAPPLY39_BeforeDnsdistStarts: the systemd-resolved stub is freed before the flush whose `restart dnsdist` starts dnsdist on the
 // wildcard. After it, dnsdist failed with "binding socket to 0.0.0.0:53: Address already in use" whenever resolved (socket-activated) was running again
 // (local KVM test V9, 2026-11-22).

@@ -117,7 +117,7 @@ R-APPLY-60	APPLY	built	The shaping handler and its removal. The handler apply sh
 R-APPLY-61	APPLY	built	networkd can read the overlay keys, after every apply. systemd-networkd runs as ...		3,TestNetworkdKeys_RAPPLY61_ApplyCorrectsAccessEveryTime,TestNetworkdKeys_RAPPLY61_NoOwnerWithoutTheGroup,TestSecretDirs_RSEC41_HADirTraversableByNetworkd	unit
 R-APPLY-62	APPLY	built, gap	The shared WAN's keys on the standby. The per-interface sysctl keys of ...	Q-CFG-4	1,TestSysctlLater_RAPPLY62_SharedWanStandbyCheckAgreesWithApply	unit
 R-BGP-1	BGP	built	BIRD is in use when wan.mode: bird, the (single) LAN has mode: ...		0	unit
-R-BGP-2	BGP	built	When the model has a bird: block the plan shall have package ...		0	unit
+R-BGP-2	BGP	built	When the model has a bird: block the plan shall have package ...	Q-RTG-6	2,TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped,TestBird_RBGP2_OperatorsBirdIsLeftAlone	unit
 R-BGP-3	BGP	built	The include is validated with bird -p -c only when it holds ...		1,TestBirdInclude_RBGP3_ValidatedOnlyWithAProtocol	unit
 R-BGP-4	BGP	built	/etc/bird/dmz-example.conf (0644, no notify) shall be a starting point dmzd never uses: ...		0	unit
 R-BGP-5	BGP	built	BIRD reads /etc/bird.conf. When bird.config_file is not /etc/bird.conf and the file bird.config_file ...		0	none
@@ -544,7 +544,7 @@ R-RTG-7	RTG	built	default_originate shall announce 0.0.0.0/0 to that neighbor on
 R-RTG-8	RTG	built, gap	Under HA both nodes shall speak BGP all the time: nothing is ...	Q-RTG-1,Q-RTG-5	11,TestRouting_RRTG8_RendersTheStandbyPreference,TestRouting_RRTG8_NoBGPNoRoleFile,TestRouting_RRTG8_BirdParses	rig+unit
 R-RTG-9	RTG	built	The OPNsense migrator shall map only what a fixture tests: an enabled ...	Q-MIG-3,Q-RTG-1	9,TestMigrate_RRTG9_MapsWhatItCovers,TestMigrate_RRTG9_Report60_KernelRedistributionCarriesTheDefault,TestMigrate_RRTG9_NoSecretIsCopied	unit
 R-RTG-10	RTG	built	Internal BGP is observable. With routing.bgp the exporter (GET /metrics) asks BIRD ...	Q-RTG-1,Q-RTG-2	4,TestBGP_RRTG5_ParseAndExport,TestBGP_RRTG5_OnlyWhenConfigured,TestBGPSessionDown_ALRTG1	unit
-R-RTG-11	RTG	built	BIRD is native and optional (owner, 2026-11-16: "bird should be native but ...	Q-RTG-3	2,TestBirdNative_RRTG11_MainConfig,TestBirdNativeLink_RRTG11	rig+unit
+R-RTG-11	RTG	built	BIRD is native and optional (owner, 2026-11-16: "bird should be native but ...	Q-RTG-3,Q-RTG-6	3,TestBirdNative_RRTG11_MainConfig,TestBirdNativeLink_RRTG11,TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped	rig+unit
 R-SEC-1	SEC	built	IPv6 sources shall be validated: per LAN prefix check and fib saddr ...		0	none
 R-SEC-2	SEC	built	The tunnel broker update key shall travel only over TLS to the ...		0	unit
 R-SEC-3	SEC	built	No apply shall enable forwarding or configure links before a fail-closed ruleset ...		0	none

@@ -19,9 +19,9 @@ Goldens: `gateway-ha-vpn` (HA, two VPN peers with `routing: bird`: include with 
 only when a VPN peer uses bird). A `bird:` block with nothing using bird is refused. `lan.mode: bird` is refused with more than one LAN zone; `wan.mode: bird` is refused with
 `wan.address: dhcp` and with `wan.gateway`. Exact texts: [validation.md](validation.md).
 
-**R-BGP-2** (built; goldens `gateway-ha-vpn`, `gateway-bird-ha`) When the model has a `bird:` block the plan shall have
+**R-BGP-2** (built; goldens `gateway-ha-vpn`, `gateway-bird-ha`; TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped, TestBird_RBGP2_OperatorsBirdIsLeftAlone; Q-RTG-6) When the model has a `bird:` block the plan shall have
 package `bird`, service `bird.service` (enabled, started), and the files of R-BGP-3 and R-BGP-4 (component `bird`). When it has none, the owned files (the include, the
-example, the gate drop-in) are removed, and `bird.service` is left alone: it is never stopped or disabled by dmzd (BIRD may be the operator's for other reasons).
+example, the gate drop-in) are removed, and `bird.service` is left alone: it is never stopped or disabled by dmzd (BIRD may be the operator's for other reasons). **One exception, the unit dmzd owns** (Q-RTG-6, owner 2026-12-02: "if dmzd owns it, if we stop using it, we must shut it off"): when `/etc/bird.conf` is a symlink to dmzd's native main file `/etc/bird/dmz-bird.conf` (R-RTG-11) and the document has neither `routing:` nor a `bird:` block with a `config_file`, the apply stops and disables `bird.service`, removes the link and restores `/etc/bird.conf.dmz-orig` when it exists (check mode reports it as a change). A regular `/etc/bird.conf` or a link to any other file is the operator's and is never touched.
 
 ## 9.2 Rendered files
 
@@ -54,7 +54,7 @@ copies it to `bird.config_file` and adapts it; the include line is how the opera
 1. if `/etc/bird.conf` exists and is a regular file (not a symlink): copy it to `/etc/bird.conf.dmz-orig`, never overwriting an existing `.dmz-orig`, keeping its mode;
 2. replace `/etc/bird.conf` with a symlink to `bird.config_file`, and notify `reload bird`.
 A missing `bird.config_file` leaves `/etc/bird.conf` untouched (no error). dmzd never writes, validates or removes the operator's file; the symlink and `.dmz-orig` are not
-removed when bird is switched off.
+removed when an operator-owned bird is switched off; the link to dmzd's own native main file is removed, and `.dmz-orig` restored, when `routing:` is dropped (R-BGP-2).
 
 **R-BGP-6** (built) The handler `reload bird` runs `systemctl reload-or-restart bird` (it starts a stopped BIRD). There is no check of the
 operator's full configuration before the reload (TEST-PLAN J3, not built); a broken operator file fails the reload and BIRD keeps its running configuration.

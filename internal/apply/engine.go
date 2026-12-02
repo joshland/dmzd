@@ -286,7 +286,12 @@ func (e *Engine) apply(ctx context.Context) error {
 	if err := e.converge(ctx, "other"); err != nil {
 		return err
 	}
-	// 24 stale
+	// 24 stale (R-BGP-2: the native BIRD goes first, then its files)
+	if e.selected("bird") {
+		if err := e.birdNativeOff(ctx); err != nil {
+			return err
+		}
+	}
 	if err := e.removeStale(ctx); err != nil {
 		return err
 	}
