@@ -25,9 +25,13 @@ func TestWitnessLease_RSW29_Validate(t *testing.T) {
 		{"loopback", v2 + ha + "{address: 127.0.0.1}\n", "must be a unicast address"},
 		{"port low", v2 + ha + "{address: 10.0.0.9, port: 80}\n", "ha.witness_lease.port: must be a whole number from 1024"},
 		{"port string", v2 + ha + "{address: 10.0.0.9, port: x}\n", "ha.witness_lease.port"},
-		{"unknown key", v2 + ha + "{address: 10.0.0.9, key_file: x}\n", "ha.witness_lease.key_file: unknown key"},
+		{"unknown key", v2 + ha + "{address: 10.0.0.9, bogus: x}\n", "ha.witness_lease.bogus: unknown key"},
+		{"its own key file in the HA directory", v2 + ha + "{address: 10.0.0.9, key_file: /etc/dmz/ha/witness.key}\n", ""},
+		{"a key file outside the HA directory", v2 + ha + "{address: 10.0.0.9, key_file: /etc/witness.key}\n", "key_file: must be a file directly in /etc/dmz/ha/"},
+		{"the sync key is not the witness key", v2 + ha + "{address: 10.0.0.9, key_file: /etc/dmz/ha/sync.key}\n", "key_file"},
+		{"an empty key file", v2 + ha + "{address: 10.0.0.9, key_file: ''}\n", "key_file: must be the path"},
 		{"no shared wan", v2 + "ha:\n  enabled: true\n  sync_key_file: /etc/dmz/ha/sync.key\n  witness_lease: {address: 10.0.0.9}\n", "needs ha.wan.shared: true"},
-		{"no sync key", v2 + "ha:\n  enabled: true\n  wan: {shared: true}\n  witness_lease: {address: 10.0.0.9}\n", "needs ha.sync_key_file"},
+		{"no sync key needed: the witness has its own key", v2 + "ha:\n  enabled: true\n  wan: {shared: true}\n  witness_lease: {address: 10.0.0.9}\n", ""},
 		{"ha not enabled", v2 + "ha:\n  wan: {shared: true}\n  sync_key_file: /k\n  witness_lease: {address: 10.0.0.9}\n", "needs ha.enabled: true"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

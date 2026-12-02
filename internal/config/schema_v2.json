@@ -288,10 +288,14 @@
         },
         "witness_lease": {
           "additionalProperties": false,
-          "description": "The pair's lease witness (R-SW-29, Q-LEASE-7): schema_version 2 only, with ha.wan.shared and ha.sync_key_file. The sync key signs the lease datagrams. dmzd-witness runs on a host both nodes reach without the WAN.",
+          "description": "The pair's lease witness (R-SW-29, Q-LEASE-7): schema_version 2 only, with ha.wan.shared. The lease datagrams are signed with the witness key (key_file), not the sync key. dmzd-witness runs on a host both nodes reach without the WAN.",
           "properties": {
             "address": {
               "description": "The witness's IPv4 or IPv6 address.",
+              "type": "string"
+            },
+            "key_file": {
+              "description": "The witness key: its own random key, the same on both nodes and the witness, in /etc/dmz/ha (a common secret, ha-lease contract 9.7). Default /etc/dmz/ha/witness.key.",
               "type": "string"
             },
             "port": {

@@ -155,10 +155,11 @@ func HAPeerKeySchemaFragment() map[string]any {
 func HAWitnessLeaseSchemaFragment() map[string]any {
 	return map[string]any{
 		"type": "object", "additionalProperties": false, "required": []any{"address"},
-		"description": "The pair's lease witness (R-SW-29, Q-LEASE-7): schema_version 2 only, with ha.wan.shared and ha.sync_key_file. The sync key signs the lease datagrams. dmzd-witness runs on a host both nodes reach without the WAN.",
+		"description": "The pair's lease witness (R-SW-29, Q-LEASE-7): schema_version 2 only, with ha.wan.shared. The lease datagrams are signed with the witness key (key_file), not the sync key. dmzd-witness runs on a host both nodes reach without the WAN.",
 		"properties": map[string]any{
-			"address": map[string]any{"type": "string", "description": "The witness's IPv4 or IPv6 address."},
-			"port":    map[string]any{"type": "integer", "minimum": 1024, "maximum": 65535, "default": 7947, "description": "UDP port of dmzd-witness."},
+			"address":  map[string]any{"type": "string", "description": "The witness's IPv4 or IPv6 address."},
+			"port":     map[string]any{"type": "integer", "minimum": 1024, "maximum": 65535, "default": 7947, "description": "UDP port of dmzd-witness."},
+			"key_file": map[string]any{"type": "string", "description": "The witness key: its own random key, the same on both nodes and the witness, in /etc/dmz/ha (a common secret, ha-lease contract 9.7). Default /etc/dmz/ha/witness.key."},
 		},
 	}
 }

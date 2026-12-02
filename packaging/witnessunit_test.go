@@ -20,7 +20,7 @@ func TestUnit_RSW29_WitnessUnitIsShippedAndSandboxed(t *testing.T) {
 		"ExecStart=/usr/bin/dmzd-witness serve --pair ${DMZD_WITNESS_PAIR}",
 		"NoNewPrivileges=yes", "CapabilityBoundingSet=\n", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
 		"RestrictAddressFamilies=AF_INET AF_INET6\n", "StateDirectory=dmzd-witness", "StateDirectoryMode=0700", "MemoryDenyWriteExecute=yes",
-		"ConditionPathExists=/etc/dmz/ha/sync.key",
+		"ConditionPathExists=/etc/dmz/ha/witness.key", "RuntimeDirectory=dmzd-witness", "After=network-online.target time-sync.target",
 	} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("dmzd-witness.service lacks %q", want)

@@ -1,11 +1,12 @@
 [Unit]
 Description=dmzd lease witness (grants the shared-WAN lease to one HA node at a time)
 Documentation=https://git.ashbyte.com/Firewallers/dmzd
-# a witness serves one pair and needs that pair's sync key; both are put there by the admin (docs/admin/WITNESS.md), nothing is enabled by the package
+# a witness serves one pair and needs that pair's witness key (its own key, not the sync key); both are put there by the admin (docs/admin/WITNESS.md), nothing is enabled by the package
 ConditionPathExists=/etc/dmz/witness.env
-ConditionPathExists=/etc/dmz/ha/sync.key
-After=network-online.target
-Wants=network-online.target
+ConditionPathExists=/etc/dmz/ha/witness.key
+# a box with no clock battery has the right time only after NTP: the witness also waits in its own startup mode for a clock the nodes accept
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
 
 [Service]
 Type=simple
@@ -17,6 +18,10 @@ RestartSec=1
 # state (holder and epoch) is /var/lib/dmzd-witness/state.json, 0700
 StateDirectory=dmzd-witness
 StateDirectoryMode=0700
+# the live status and the maintenance intent are on tmpfs: nothing is written to the card but a changed holder or address
+RuntimeDirectory=dmzd-witness
+RuntimeDirectoryMode=0700
+TimeoutStopSec=5
 # R-SEC-25 / R-SW-29: the witness reads one key file, listens on one UDP port and writes one state file. It needs no capability (the port is above 1024)
 # and no address family but IP; root only so that it can read the pair's key, which is 0600 root (R-SEC-41).
 NoNewPrivileges=yes

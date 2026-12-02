@@ -468,7 +468,7 @@ func resolveHA(h dict, wan *Wan, lan *Lan) *Ha {
 	if has(h, "witness_lease") { // R-SW-29
 		wl := sub(h, "witness_lease")
 		a, _ := netip.ParseAddr(str(get(wl, "address")))
-		ha.WitnessLease = &WitnessLease{Addr: a, Port: i64(getd(wl, "port", int64(DefaultWitnessPort)))}
+		ha.WitnessLease = &WitnessLease{Addr: a, Port: i64(getd(wl, "port", int64(DefaultWitnessPort))), KeyFile: str(getd(wl, "key_file", DefaultWitnessKeyFile))}
 	}
 	if f, ok := get(sub(h, "wan_check"), "fall").(int64); ok { // Q-HA-34
 		ha.WanCheckFall = &f
