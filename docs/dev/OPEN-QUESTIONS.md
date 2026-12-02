@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| 2026-12-01 | [Q-LEASE-8](../decision/Q-LEASE-8.md) | Until the standby grants leases, what stands in for its grant when the witness is down? | Not decided. A build the peer grant first, B a peer heartbeat on a native path stands in until then (recommended), C witness for takeover only (rejected in Q-LEASE-6) |
 | 2026-11-27 | [Q-RIG-4](../decision/Q-RIG-4.md) | How a Prometheus polls the rig nodes at field cadence with no certificate or token handling on its side (the API is LAN-only and the rollback renews tokens) | Not decided. A Alloy on each node scrapes locally and remote-writes (recommended), B a relay on each rig client, C a fixed token restored each apply (product change), D WAN listener (rejected) |
 | 2026-11-25 | [Q-HA-31](../decision/Q-HA-31.md) | May a shared-WAN pair send a signed Layer-2 heartbeat between its underlays on the WAN segment (reverses R-SW-2, R-SW-3) | Not decided. A no, B opt-in signed unicast raw-Ethernet path in the Go guard (recommended, after M3), C readiness probe only, D a separate Zig service |
 | 2026-11-22 | [Q-WEB-11](../decision/Q-WEB-11.md) | May webbs apply and confirm in provisioning mode, from the browser? | Not decided. A no (console install/apply, today), B a provisioning-scoped apply token held by the webbs unit, the daemon on 127.0.0.1 during the window (recommended), C webbs as root (rejected). |
