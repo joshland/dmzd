@@ -440,3 +440,40 @@ func TestIntent_RSW29_ReadAndWrite(t *testing.T) {
 		t.Error("an empty path is no intent")
 	}
 }
+
+// run 1084 (WT8): two one-shot probes of a node are two boots; a new boot is accepted only with a newer timestamp (a second), so the second probe of the same second is a
+// replay and counts for nothing. Startup needs X confirmed requests from EACH node heard from: with one node's second probe dropped, the witness stayed in startup.
+func TestServer_RSW29_ConfirmationsCountOnlyFreshRequestsEachNodeNeedsTwo(t *testing.T) {
+	s, clk := newCfg(t, Config{Startup: lease.Startup{S: 30 * time.Second, X: 2}})
+	probe := func(node string, boot uint64) (Frame, bool) {
+		r := &reqs{key: testKey, node: node, pair: "10", boot: boot, clk: clk}
+		out, ok := s.Handle(r.req(lease.OpProbe, 0))
+		if !ok {
+			return Frame{}, false
+		}
+		f, _ := Decode(testKey, out)
+		return f, true
+	}
+	probe("hosta", 1)
+	if _, ok := probe("hosta", 2); ok {
+		t.Fatal("a second one-shot probe in the same second must be dropped as a replay")
+	}
+	probe("hostb", 11)
+	if _, ok := probe("hostb", 12); ok {
+		t.Fatal("same for hostb")
+	}
+	if st := s.Status(); st.Confirmations["hosta"] != 1 || st.Confirmations["hostb"] != 1 {
+		t.Fatalf("a dropped request is no confirmation: %+v", st.Confirmations)
+	}
+	clk.advance(32 * time.Second)
+	if f, _ := probe("hosta", 3); f.Mode != lease.ModeStartup {
+		t.Fatalf("hostb has one confirmation: still startup, got %s", f.Mode) // the state of run 1084 when hosta checked
+	}
+	if f, _ := probe("hostb", 13); f.Mode != lease.ModeEstablished {
+		t.Errorf("with two confirmations from each node and S passed: established, got %s", f.Mode)
+	}
+	clk.advance(time.Second)
+	if f, _ := probe("hosta", 4); f.Mode != lease.ModeEstablished {
+		t.Errorf("established is latched: %s", f.Mode)
+	}
+}

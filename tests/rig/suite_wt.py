@@ -245,7 +245,11 @@ def wt8_startup(ctx):
     rc, out = probe_node(ctx, ctx.node)
     ok, detail = judge_mode(out, "startup") if rc == 0 else (False, f"exit {rc}: {out.strip()[:100]}")
     t.rec("WT8.startup.mode", "PASS" if ok else "FAIL", f"{ctx.node}: {detail} (a restarted witness grants nothing new)")
-    probe_node(ctx, ctx.node)
+    # a one-shot probe is a new boot: the witness accepts a new boot only with a newer timestamp (seconds), so the second signed request must come in a later second,
+    # or it is dropped as a replay and counts for nothing (run 1084: one confirmation from each node, startup never ended)
+    time.sleep(1.5)
+    rc2, _ = probe_node(ctx, ctx.node)
+    t.rec("WT8.startup.second", "PASS" if rc2 == 0 else "FAIL", f"{ctx.node}: the second signed probe, a second later, is answered (the two confirmations)")
 
 
 def wt8_wait(ctx):
@@ -281,7 +285,7 @@ def wt9_notice(ctx):
     I.write_file(WIT_KEY, rigcfg.WITNESS_KEY + "\n", 0o600)
     open_notice_port(ctx.node)
     try:
-        cmd = (f"{b} watch --listen 0.0.0.0:{NOTICE_PORT} --pair {PAIR} --key-file {WIT_KEY} --probe {WIT_ADDR}:{WIT_PORT} --node {ctx.node} --count 1 --timeout 40")
+        cmd = (f"{b} watch --listen 0.0.0.0:{NOTICE_PORT} --pair {PAIR} --key-file {WIT_KEY} --probe {WIT_ADDR}:{WIT_PORT} --node {ctx.node} --count 1 --timeout 40s")
         rc, out = L.sh(cmd, timeout=60)
     finally:
         close_notice_port(ctx.node)
@@ -304,7 +308,7 @@ def wt10_hello(ctx):
     I.write_file(WIT_KEY, rigcfg.WITNESS_KEY + "\n", 0o600)
     open_notice_port(ctx.node)
     try:
-        rc, out = L.sh(f"{b} watch --listen 0.0.0.0:{NOTICE_PORT} --pair {PAIR} --key-file {WIT_KEY} --count 1 --timeout 40", timeout=60)
+        rc, out = L.sh(f"{b} watch --listen 0.0.0.0:{NOTICE_PORT} --pair {PAIR} --key-file {WIT_KEY} --count 1 --timeout 40s", timeout=60)
     finally:
         close_notice_port(ctx.node)
     ok, detail = judge_watch(out, "hello", mode="startup") if rc == 0 else (False, f"exit {rc}: {out.strip()[:160]}")
@@ -338,12 +342,20 @@ def wt_final(ctx):
 
 
 # ------------------------------------------------------------------ the phase
+def wt_sw1(ctx):
+    """Phase W's SW1 checks, after the same settle phase W itself ends its setup with. The two nodes apply in parallel and their guards restart some seconds apart (run 1084: 9 s,
+    run 1081: under 1 s); a secondary whose primary is not up within the lone-survivor wait becomes active by design (11.4), and in manual takeback mode it stays so until the
+    takeback. SW1 asserts hosta holds the WAN, so the phase settles first: the takeback is the documented way back."""
+    N.settle("WT.sw1")(ctx)
+    W.d_sw1(ctx)
+
+
 def blocks(sa=None):
     G = N.G
     B_ = [Block("sw0", {"hostb": W.sw0, "cliw": W.sw0}, timeout=300),
           G("fixture", {"cliw": W.w_fixture}, 300),
           G("apply", {"hosta": I.i_apply, "hostb": I.i_apply, "cliw": W.w_prep}, 1500),
-          G("sw1", {"hosta": W.d_sw1, "hostb": W.d_sw1, "cliw": W.w_sw1}, 600),
+          G("sw1", {"hosta": wt_sw1, "hostb": wt_sw1, "cliw": W.w_sw1}, 600),
           G("clients", {"cli1": N.n_clients}, 420),
           G("settle", {"hosta": N.settle("WT.pre"), "hostb": N.settle("WT.pre")}, 420),
           G("wt1-start", {"cli1": wt1_start}, 120),

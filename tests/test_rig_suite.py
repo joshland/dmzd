@@ -1633,3 +1633,14 @@ class PhaseWT(unittest.TestCase):
         self.assertTrue(suite_wt.judge_watch(hello, "hello", mode="startup")[0])
         self.assertFalse(suite_wt.judge_watch(refused + notice, "notice")[0])                      # a refused frame is a failure even beside a good one
         self.assertFalse(suite_wt.judge_watch("", "notice")[0])
+
+    def test_duration_flags_have_a_unit_and_probes_are_a_second_apart(self):
+        # run 1084: `--timeout 40` is not a duration; and two one-shot probes in the same second are one confirmation (the second is dropped as a replay)
+        import re
+        import suite_wt
+        src = open(os.path.join(RIG, "suite_wt.py")).read()
+        for m in re.finditer(r"--(timeout|startup|back)[ =](\S+)", src):
+            self.assertRegex(m.group(2).strip('"\''), r"^(\{|\d+[smh]|0\b)", f"--{m.group(1)} {m.group(2)}")
+        body = src[src.index("def wt8_startup"):src.index("def wt8_wait")]
+        self.assertIn("time.sleep(1.5)", body)
+        self.assertIs(suite_wt.wt_sw1.__doc__ is not None, True)
