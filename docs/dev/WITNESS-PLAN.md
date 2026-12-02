@@ -116,7 +116,7 @@ The owner answered the five questions of the first report ([Q-LEASE-8](../decisi
 the death knell; force-up; the separate witness key; epoch rules; the complete alert list). It replaces sections 2 and 4 of this plan where they differ: the witness key is its own key (not the sync key), a node that
 loses witness and peer fences, a faulted witness reverts to today's behaviour. The built code (slices a, b, c1, d) is unchanged by this commit.
 
-Later the same day the owner defined *faulted* as a witness that is up but cannot operate (not a silent one), added a *startup* mode to the witness, named the Raspberry Pi as the production placement, and asked for emergency commands in the shared-ha login message (R-CLI-97). The `F` = 60 s timer of the first draft is gone. Open for the owner: the rule for a witness that never answers (none proposed), the startup numbers (30 s, 2 confirmations per node) and adoption of the holder's epoch, and whether the holder's link-health failover also applies without a witness.
+Later the same day the owner defined *faulted* as a witness that is up but cannot operate (not a silent one), added a *startup* mode to the witness, named the Raspberry Pi as the production placement, and asked for emergency commands in the shared-ha login message (R-CLI-97). The `F` = 60 s timer of the first draft is gone. The owner then asked that the witness announce its own stop: the death knell is a faulted notice with a cause (contract 9.13), so a stopping witness puts the pair on today's failover with AL-WIT-1, a risk the contract states. Open for the owner: the rule for a witness that never answers (none proposed), the startup numbers (30 s, 2 confirmations per node) and adoption of the holder's epoch, and whether the holder's link-health failover also applies without a witness.
 
 Slices to build (none started; the contract's 9.10 says what each does):
 
@@ -131,6 +131,7 @@ Slices to build (none started; the contract's 9.10 says what each does):
 | l1 | link-health input for a shared-WAN pair (WAN and LAN carrier and gateway; `wan_ok`, `ready` in `/state`) and the holder's release and failover (AL-HA-19) | not started |
 | b1 | bye frame, SIGTERM sequence, receiver rules, `POST /bye`, AL-HA-18 | not started |
 | f1 | force-up on a fenced node, `force.json`, `--release`, AL-HA-12 | not started |
+| w4 | the witness's death knell and hello: mode `stopping`, state flush, the signed faulted notice (`cause`, method `WB1`) to the learned node addresses (`peers.json`, written only when an address changes), the hello (`WH1`), `dmzd-witness stop --maintenance [--back]` with `/run/dmzd-witness/intent.json`; node side: one faulted path for notice and answer, the replay rule (boot, seq, 10 s), AL-WIT-1 with the cause | not started |
 | m1 | R-CLI-97: the shared-ha login block (role, witness state, failover line, emergency commands) in `dmzctl motd`, its test (every command registered) | not started |
 | p1 | the Raspberry Pi package: separate `dmzd-witness` package and release files (deb arm64/armhf/amd64, Arch with aarch64 and armv7h, tarball), static cross-compile in CI, unit with `After=time-sync.target` and `RuntimeDirectory`, SD-wear note, the install section of docs/admin/WITNESS.md | not started |
 | g1 | guard dead-man `track_script` for keepalived | not started |
