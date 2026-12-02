@@ -8,6 +8,9 @@
 #   tools/fedora-networkd-takeover.sh --rollback            undo: NetworkManager back, networkd off, files restored
 #   options for --apply:
 #     --nic NAME        the WAN NIC to configure for DHCP (default: the NIC of the default route; required when there is none)
+#     --static          keep the address the NIC has now instead of DHCP: its IPv4 addresses, the default gateway and the DNS servers are
+#                       read from the running system and written into the networkd file (for a network without a DHCP server)
+#     --dns ADDR        with --static: DNS server to write (repeatable); default: the servers the NIC uses now
 #     --minutes N       dead-man timer (default 10): unless --confirm runs within N minutes the rollback runs by itself
 #     --new-machine-id  regenerate /etc/machine-id (clones that share one id get the same DHCP client id from networkd)
 #     --keep-resolved-off   do not enable systemd-resolved or touch /etc/resolv.conf (default: resolved with the stub link)
@@ -36,6 +39,8 @@ MODE=review
 NIC=
 MINUTES=10
 NEWID=0
+STATIC=0
+DNS_SERVERS=
 RESOLVED=1
 WAITONLINE=1
 while [ $# -gt 0 ]; do
@@ -45,11 +50,13 @@ while [ $# -gt 0 ]; do
 		--rollback) MODE=rollback ;;
 		--nic) NIC=${2:?--nic needs a value}; shift ;;
 		--minutes) MINUTES=${2:?--minutes needs a value}; shift ;;
+		--static) STATIC=1 ;;
+		--dns) DNS_SERVERS="$DNS_SERVERS ${2:?--dns needs an address}"; shift ;;
 		--new-machine-id) NEWID=1 ;;
 		--keep-resolved-off) RESOLVED=0 ;;
 		--no-wait-online) WAITONLINE=0 ;;
 		-h | --help) sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-		*) echo "usage: $0 [--apply [--nic N] [--minutes N] [--new-machine-id] [--keep-resolved-off] [--no-wait-online] | --confirm | --rollback]" >&2; exit 2 ;;
+		*) echo "usage: $0 [--apply [--nic N] [--static [--dns ADDR]...] [--minutes N] [--new-machine-id] [--keep-resolved-off] [--no-wait-online] | --confirm | --rollback]" >&2; exit 2 ;;
 	esac
 	shift
 done
@@ -101,7 +108,7 @@ review() {
 	cat <<EOF
  1. record the state to $STATE/before
  2. dnf -y install systemd-networkd$([ "$RESOLVED" = 1 ] && echo " (systemd-resolved if missing)")
- 3. write $NETD_DIR/$WAN_FILE: DHCPv4 on the WAN NIC, nothing else
+ 3. write $NETD_DIR/$WAN_FILE: $([ "$STATIC" = 1 ] && echo "the static IPv4 address(es), gateway and DNS the WAN NIC has now" || echo "DHCPv4") on the WAN NIC, nothing else
  4. cloud-init: /etc/cloud/cloud.cfg.d/99-dmz-no-network.cfg (network: {config: disabled}) when cloud-init is installed
  5. arm the dead-man: $TIMER.timer runs "$0 --rollback" after $MINUTES minutes unless --confirm
  6. stop, disable, mask NetworkManager, NetworkManager-wait-online, NetworkManager-dispatcher; stop, disable firewalld
@@ -123,7 +130,10 @@ write_network() {
 	local nic=$1 mac f=$NETD_DIR/$WAN_FILE
 	mac=$(mac_of "$nic")
 	mkdir -p "$NETD_DIR"
-	cat >"$f.new" <<EOF
+	if [ "$STATIC" = 1 ]; then
+		write_static "$nic" "$mac" >"$f.new"
+	else
+		cat >"$f.new" <<EOF
 # Written by fedora-networkd-takeover.sh: the WAN NIC by DHCP. dmzd's takeover owns /etc/systemd/network after this.
 [Match]
 Name=$nic
@@ -138,8 +148,36 @@ ClientIdentifier=mac
 UseDNS=yes
 UseDomains=yes
 EOF
+	fi
 	if [ -f "$f" ] && cmp -s "$f" "$f.new"; then rm -f "$f.new"; else mv "$f.new" "$f"; fi
 	chmod 644 "$f"
+}
+
+# --static: what the NIC has now, read before NetworkManager is stopped. Refuses when there is no global IPv4 address on it.
+write_static() {
+	local nic=$1 mac=$2 addrs gw dns a
+	addrs=$(ip -4 -o addr show dev "$nic" scope global | awk '{print $4}')
+	[ -n "$addrs" ] || die "--static: $nic has no global IPv4 address"
+	gw=$(ip -4 route show default dev "$nic" | awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1); exit}}')
+	dns=$DNS_SERVERS
+	# the servers the NIC uses now: --dns first, then the per-link servers (resolved, NetworkManager), then a resolv.conf that is not the stub
+	[ -n "$dns" ] || dns=$(resolvectl dns "$nic" 2>/dev/null | sed 's/^[^:]*://' | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || true)
+	[ -n "$dns" ] || dns=$(nmcli -g IP4.DNS device show "$nic" 2>/dev/null | tr '|' '\n' | grep -E '^[0-9]' || true)
+	[ -n "$dns" ] || dns=$(awk '/^nameserver/ && $2 !~ /^127\./ {print $2}' "${RESOLV_CONF:-/etc/resolv.conf}" 2>/dev/null || true)
+	[ -n "$dns" ] || echo "warning: --static found no DNS server for $nic; name resolution will not work until one is set (--dns ADDR)" >&2
+	cat <<EOF
+# Written by fedora-networkd-takeover.sh --static: the address the WAN NIC had under NetworkManager. dmzd's takeover owns /etc/systemd/network after this.
+[Match]
+Name=$nic
+MACAddress=$mac
+
+[Network]
+DHCP=no
+IPv6AcceptRA=yes
+EOF
+	for a in $addrs; do echo "Address=$a"; done
+	for a in $dns; do echo "DNS=$a"; done
+	if [ -n "$gw" ]; then printf '\n[Route]\nGateway=%s\n' "$gw"; fi
 }
 
 # Real unit files, not systemd-run: a transient timer does not survive a reboot, and the reboot is exactly when this change gets tested.

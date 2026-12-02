@@ -305,6 +305,7 @@ re-enables firewalld if it was enabled, restores the old machine-id if `--new-ma
 | dead-man (apply, no confirm, 2 minutes) | at the deadline NM was `active` and enabled again within 9 s, 10.0.2.15 back with metric 100, networkd inactive, `.network` and cloud-init file removed, machine-id restored |
 | dead-man across a reboot | section 9.6 |
 | `--rollback` by hand | the same end state as the dead-man; a new `--apply` after it works |
+| `--apply --static` (no DHCP on the network; added 2026-12-01) | the NIC keeps 10.0.2.15/24, the default route (`proto static`) and the DNS server 10.0.2.3 read from the resolved per-link setting, networkd `routable (configured)`, `getent hosts` works. First version read only `resolv.conf`, which on Fedora is the 127.0.0.53 stub, and left the node without DNS; found on the bed, fixed (per-link servers, then NM, then `resolv.conf`; a warning when none is found; `--dns` overrides). `--static` refuses a NIC without a global IPv4 address |
 | `--apply` twice | idempotent: the second run re-arms the dead-man and changes nothing else (found and fixed: `nmcli` on a masked NM aborted the script under `set -e`) |
 
 ### 9.5 dmzd itself on that guest
@@ -345,7 +346,7 @@ is a command at the console.
 2. Copy the script over (`scp tools/fedora-networkd-takeover.sh root@node:`; the last use of NM's network) and `chmod +x` it.
 3. **Review**: `./fedora-networkd-takeover.sh`; read the state and the plan. It refuses bridge, bond, VLAN and VPN profiles. NM profiles on `ens19` and `ens20` are left alone (those NICs end up unmanaged, which is fine: dmzd configures them).
 4. Open the console in a window of its own and keep an ssh session beside it.
-5. **Apply with a long window**: `sudo ./fedora-networkd-takeover.sh --apply --minutes 15 --nic ens18 --new-machine-id` (the machine-id option on every node: the four clones share one id). Expect about 40 s and `routable (configured)`. The ssh session may drop for a few seconds (NM stops, networkd takes the NIC); reconnect.
+5. **Apply with a long window**: `sudo ./fedora-networkd-takeover.sh --apply --static --minutes 15 --nic ens18 --new-machine-id` (`--static`: 10.77.9.x has no DHCP server, so the NIC keeps the address, gateway and DNS it has now; omit it where DHCP exists; add `--dns ADDR` if the node's DNS servers are not what it uses now) (the machine-id option on every node: the four clones share one id). Expect about 40 s and `routable (configured)`. The ssh session may drop for a few seconds (NM stops, networkd takes the NIC); reconnect.
 6. Check: `ip -br a` (same address), `ip r` (default route, metric 1024), `getent hosts fedoraproject.org`, `systemctl is-active NetworkManager systemd-networkd firewalld` (inactive, active, inactive).
 7. **Reboot before confirming** (`systemctl reboot`): the timer survives it, so a node that comes back wrong rolls itself back at the deadline. After the boot repeat step 6, plus `systemctl --failed` (empty) and `cat /etc/machine-id` (new).
 8. If anything is wrong: wait for the deadline (15 minutes), or `sudo ./fedora-networkd-takeover.sh --rollback` at the console. Then check `nmcli device`, the address and the machine-id. If the script itself is the problem: `systemctl unmask NetworkManager NetworkManager-wait-online NetworkManager-dispatcher; systemctl enable --now NetworkManager`.
