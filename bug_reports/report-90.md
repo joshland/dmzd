@@ -1,6 +1,6 @@
 # report-90: a rolled-back first apply leaves `05-dmz-unused-<nic>.network` and the LAN address behind
 
-- **Status:** open
+- **Status:** fixed in 2.0.54 (rig proof pending)
 - **Found:** 2026-12-02, rig-fed-1a, run 1096 (tests/rig/fed_stage.py phase `proof`, block A; Fedora 45, dmzd 2.0.50); the local bed did not show it (it has no unused NIC)
 - **Area:** apply (rollback of the files and the networkd state), network (R-NET-13)
 - **Requirements:** R-APPLY-52, R-APPLY-53 (the timer rolls back to the snapshot), R-NET-13 (files for NICs the configuration does not use)
@@ -31,7 +31,7 @@ does not drop addresses of a link whose `.network` disappeared on `networkctl re
 
 ## Fix and test
 
-Open: include the R-NET-13 files in the snapshot's created-file set and `networkctl reconfigure` the links whose file went; a test with the recording runner (TestRollbackOnTimeout_RAPPLY53_RemovesUnusedNICFiles).
+Fixed in 2.0.54 (R-APPLY-53, R-APPLY-56): (1) `Manager.rollback` removes a file of the unused-NIC glob that the snapshot does not hold (the engine adds those files to its plan after the snapshot, so the snapshot never listed them); (2) it runs `ip addr del` for each static `Address=` of a removed `.network` file that names one link by `Name=`, after `networkctl reload` (networkd keeps the address when the file goes; no flush of a link, so the owner DHCP link and its address are untouched); (3) the log says after `rolling back:` that a new apply is refused until `rolled back` follows and ends with `rolled back` (or `rolled back, with errors`); (4) an apply refused while the rollback runs, in the daemon (`PendingError.Rolling`, also when the lock is held by the rollback or the deadline is past) and in the in-process `dmzctl apply` (deadline read from pending.json), says that the apply is rolling back and how to see it end. Tests: TestRollbackOnTimeout_RAPPLY53_RemovesUnusedNICFilesAndAddresses, TestRollback_RAPPLY53_SaysWhatIsPending, and the third case of TestApply_RAPPLY56_TheCLIRefusesUnderAPendingApply. Not done: why the rollback takes about a minute (not found by reading; the log now shows when it ends, the journal timestamps show which handler is slow).
 
 ## Related decisions
 

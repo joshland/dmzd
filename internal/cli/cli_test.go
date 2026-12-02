@@ -362,6 +362,7 @@ func TestApply_RAPPLY56_TheCLIRefusesUnderAPendingApply(t *testing.T) {
 	for _, c := range []struct{ name, record, want string }{
 		{"pending", `{"id":"1761400000000000000"}`, "waiting for its confirm (1761400000000000000)"},
 		{"unreadable", `{"id":`, "waiting for its confirm (unreadable)"},
+		{"window ended (report-90): the rollback is running", `{"id":"7","deadline":"2020-01-01T00:00:00Z"}`, "confirm window of apply 7 has ended"},
 	} {
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "var/lib/dmz/apply"), 0o755); err != nil {
