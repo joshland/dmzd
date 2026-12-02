@@ -176,5 +176,8 @@ func runMotd(c *cli.Ctx, a *cli.Args) int {
 		}
 	}
 	c.Printf("%s", Motd(err == nil, wm, applied.Wording(st, m != nil)))
+	if err == nil {
+		c.Printf("%s", haBlock(c)) // R-CLI-97: a shared-WAN pair's role, failover and emergency commands
+	}
 	return 0 // a login never fails (R-CLI-61)
 }
