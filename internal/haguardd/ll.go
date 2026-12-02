@@ -49,7 +49,8 @@ type llPath struct {
 	p      *ll.Path
 	cancel context.CancelFunc
 	mu     sync.Mutex
-	err    string // why the socket is not open ("" once it is)
+	err    string       // why the socket is not open ("" once it is)
+	tr     ll.Transport // the open socket, for the knell; nil while none is open
 }
 
 // LLInterfaces are the interfaces that carry an LL path: the HA interface, then ha.link.heartbeat_interfaces (Q-HA-9). Empty unless mode is linklocal.
@@ -150,6 +151,8 @@ func (s *llPaths) Reload(m *model.Model, key []byte) (added, removed []string) {
 
 func (l *llPath) setErr(e string) { l.mu.Lock(); l.err = e; l.mu.Unlock() }
 
+func (l *llPath) setTr(tr ll.Transport) { l.mu.Lock(); l.tr = tr; l.mu.Unlock() }
+
 func (l *llPath) run(ctx context.Context, open OpenFunc, log func(string)) {
 	for ctx.Err() == nil {
 		tr, err := open(l.iface)
@@ -158,7 +161,9 @@ func (l *llPath) run(ctx context.Context, open OpenFunc, log func(string)) {
 			log("link-local path " + l.iface + ": " + err.Error())
 		} else {
 			l.setErr("")
+			l.setTr(tr)
 			err = l.p.Run(ctx, tr)
+			l.setTr(nil)
 			_ = tr.Close()
 			if ctx.Err() != nil {
 				return
@@ -186,6 +191,9 @@ func (s *llPaths) Probe() []ha.LLState {
 		if !v.LastSeen.IsZero() {
 			st.LastSeen = float64(v.LastSeen.UnixNano()) / 1e9
 		}
+		if b, ok := l.p.PeerBye(); ok {
+			st.Bye = &ha.LLBye{Role: b.Role, Why: b.Why, At: float64(b.At.UnixNano()) / 1e9}
+		}
 		l.mu.Lock()
 		if l.err != "" {
 			st.Up, st.Reason = false, l.err
@@ -194,4 +202,33 @@ func (s *llPaths) Probe() []ha.LLState {
 		out = append(out, st)
 	}
 	return out
+}
+
+// SendBye is the guard's knell on every link-local path (contract 9.5, R-HA-42): three frames each, 100 ms apart, the paths in parallel. It returns how many paths had an open socket.
+func (s *llPaths) SendBye(role string, epoch uint64, why string) int {
+	s.mu.Lock()
+	paths := append([]*llPath(nil), s.paths...)
+	s.mu.Unlock()
+	var wg sync.WaitGroup
+	var n int
+	var nm sync.Mutex
+	for _, l := range paths {
+		l.mu.Lock()
+		tr := l.tr
+		l.mu.Unlock()
+		if tr == nil {
+			continue
+		}
+		wg.Add(1)
+		go func(l *llPath, tr ll.Transport) {
+			defer wg.Done()
+			if l.p.SendBye(tr, role, epoch, why) == nil {
+				nm.Lock()
+				n++
+				nm.Unlock()
+			}
+		}(l, tr)
+	}
+	wg.Wait()
+	return n
 }

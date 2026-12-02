@@ -406,6 +406,20 @@ func checkGuard(root string) []Finding {
 				Text: fmt.Sprintf("the HA peer's clock differs from this node's by more than %.0f s (%s): the pair's clocks must agree (frames are refused beyond 10 s); `dmzctl ha status` shows the offset; check chrony on both nodes (`chronyc tracking`)", drift.RaiseAt, a.Subject)})
 		}
 	}
+	// R-SW-29, R-HA-41: the witness and the links, with the alert engine's own conditions (alerts.GuardConds)
+	for _, k := range alerts.GuardConds(b) {
+		lvl, check := Warn, "ha.witness"
+		if strings.HasPrefix(k.ID, "AL-HA-") {
+			check = "ha.links"
+		}
+		if k.Severity == "critical" {
+			lvl = Defect
+		}
+		if k.ID == "AL-HA-18" { // information: the peer is stopping on purpose
+			check, lvl = "ha.peer", OK
+		}
+		alarms = append(alarms, Finding{Check: check, Level: lvl, Alert: k.ID, Text: k.Reason})
+	}
 	return append(guardPhase(j.Phase, j.Ready, j.Reason), alarms...)
 }
 

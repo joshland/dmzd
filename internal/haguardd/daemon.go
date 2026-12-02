@@ -119,7 +119,10 @@ func Run(o Options) int {
 		} else {
 			hook = NewLeaseHook(wl, strconv.FormatInt(m.Ha.Vrid, 10), m.Ha.Role, wkey, sys.Log)
 			g.LeaseProbe = hook.Probe
-			hook.Bye = g.SendBye
+			hook.Bye = func() bool { // the knell on every path: the link-local frames (R-HA-42) and the sync channel
+				n := llp.SendBye("active", hook.Epoch(), "stop")
+				return g.SendBye() || n > 0
+			}
 			go hook.Run(llCtx)
 			go hook.Notices(llCtx, witness.DefaultPort)
 		}
@@ -171,9 +174,13 @@ func Run(o Options) int {
 			case s := <-o.Signals:
 				switch s {
 				case syscall.SIGTERM, syscall.SIGINT:
+					holder := g.HoldsWAN()
 					g.Stop() // a stop is not a failed takeback (R-SW-21)
 					if hook != nil {
 						hook.GracefulStop(12 * time.Second) // the holder is fenced, then gives the lease back (contract 9.5)
+					}
+					if !holder { // R-HA-42: a standby says so on the link-local paths; a holder without a witness has not stopped using the WAN and sends no knell (today's stop)
+						llp.SendBye("standby", 0, "stop")
 					}
 					halt()
 					return

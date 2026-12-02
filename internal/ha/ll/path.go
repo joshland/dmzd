@@ -86,6 +86,9 @@ type Path struct {
 	peerPub     string
 	keyMismatch bool // the last hello carried a key other than the pin
 
+	// the peer's death knell (R-HA-42): set by an accepted bye, cleared by a frame of a new boot; a heartbeat of the same boot after it is ignored
+	bye *ByeInfo
+
 	// the peer's clock against ours (R-HA-34): the smoothed offset of every frame that passed the MAC and the replay rules, including one refused only
 	// as stale, so a peer beyond the replay window is still measured. driftBoot, driftSeq and driftTS are the replay memory of that reading.
 	drift     drift.State
@@ -128,6 +131,51 @@ func (p *Path) frame(kind string) []byte {
 	}
 	p.mu.Unlock()
 	return Encode(p.cfg.Key, f)
+}
+
+// ByeInfo is what the peer's death knell said.
+type ByeInfo struct {
+	Role  string
+	Epoch uint64
+	Why   string
+	At    time.Time
+}
+
+// ByeRepeat and ByeGap: the knell goes out three times, 100 ms apart, because one lost datagram must not decide (contract 9.5).
+const (
+	ByeRepeat = 3
+	ByeGap    = 100 * time.Millisecond
+)
+
+// PeerBye is the peer's knell on this path, while it holds (a frame of a new boot from the peer clears it).
+func (p *Path) PeerBye() (ByeInfo, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.bye == nil {
+		return ByeInfo{}, false
+	}
+	return *p.bye, true
+}
+
+// SendBye sends this node's knell ByeRepeat times, ByeGap apart, to the peer's address (the all-nodes group when none is known yet).
+func (p *Path) SendBye(tr Transport, role string, epoch uint64, why string) error {
+	p.mu.Lock()
+	peer := p.peerLL
+	p.mu.Unlock()
+	var first error
+	for i := 0; i < ByeRepeat; i++ {
+		p.mu.Lock()
+		p.seq++
+		f := Frame{Kind: KindBye, Node: p.cfg.Node, Pair: p.cfg.Pair, Iface: p.cfg.Iface, Boot: p.cfg.Boot, Seq: p.seq, TS: p.cfg.Now().Unix(), Role: role, Epoch: epoch, Why: why}
+		p.mu.Unlock()
+		if err := tr.Send(peer, Encode(p.cfg.Key, f)); err != nil && first == nil {
+			first = err
+		}
+		if i < ByeRepeat-1 {
+			time.Sleep(ByeGap)
+		}
+	}
+	return first
 }
 
 // Hello returns a signed hello; Heartbeat a signed heartbeat.
@@ -258,12 +306,26 @@ func (p *Path) Handle(b []byte, from string) (ok, reply bool) {
 		p.haveBoot, p.peerNode, p.peerBoot, p.peerSeq, p.peerTS, p.peerLL = true, f.Node, f.Boot, f.Seq, f.TS, from
 		return true, false
 	}
+	if f.Kind == KindBye {
+		// contract 9.5, receive rule 1: only the boot of the last accepted heartbeat of a pinned peer; a knell of another incarnation is ignored and counted
+		if !p.everSeen || !p.haveBoot || f.Node != p.peerNode || f.Boot != p.peerBoot || pairing.Check(p.cfg.Pin, p.peerPub) != pairing.Pinned {
+			p.drop("bye from another boot, an unknown peer or an unpinned path")
+			return false, false
+		}
+		p.bye = &ByeInfo{Role: f.Role, Epoch: f.Epoch, Why: f.Why, At: now}
+		p.peerSeq, p.peerTS = f.Seq, f.TS
+		return true, false
+	}
+	newBoot := p.haveBoot && f.Boot != p.peerBoot
 	if f.Kind == KindHello {
 		p.peerPub = f.Pub
 		p.keyMismatch = false
 	}
 	p.haveBoot, p.peerNode, p.peerBoot, p.peerSeq, p.peerTS, p.peerLL = true, f.Node, f.Boot, f.Seq, f.TS, from
-	if f.Kind == KindHeartbeat {
+	if newBoot {
+		p.bye = nil
+	}
+	if f.Kind == KindHeartbeat && p.bye == nil { // after a knell the same boot is still shutting down: its heartbeats are ignored
 		p.lastSeen, p.everSeen = now, true
 	}
 	return true, f.Kind == KindHello

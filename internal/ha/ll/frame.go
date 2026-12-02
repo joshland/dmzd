@@ -37,6 +37,8 @@ const Version = 1
 const (
 	KindHello     = "hello"
 	KindHeartbeat = "hb"
+	// KindBye is the death knell (contract ha-lease 9.5, R-HA-42): a guard that is stopped on purpose says so. A node that predates it drops the kind as unknown.
+	KindBye = "bye"
 
 	// Pairing (Q-HA-20, R-SW-38): commit, then reveal. Only `dmzctl ha pair` sends them; a node that predates pairing version 2 drops both as an unknown kind.
 	KindPairCommit = "pc"
@@ -57,6 +59,9 @@ type Frame struct {
 	PV    int    `json:"pv,omitempty"`    // the pairing protocol version; pc and pr only (hello and heartbeat bytes stay what version 1 nodes sign)
 	Com   string `json:"com,omitempty"`   // pc: the commitment, hex SHA-256 (pairing.Commit)
 	Nonce string `json:"nonce,omitempty"` // pr: the nonce, hex, NonceLen bytes
+	Role  string `json:"role,omitempty"`  // bye: "active" when the sender held the WAN when it stopped, else "standby"
+	Epoch uint64 `json:"epoch,omitempty"` // bye: the witness epoch the sender held, 0 none
+	Why   string `json:"why,omitempty"`   // bye: stop, restart, reboot or link
 	Sig   string `json:"sig"`
 }
 
@@ -86,7 +91,7 @@ func Decode(key, b []byte) (Frame, error) {
 		return Frame{}, errors.New("unsupported version " + strconv.Itoa(f.V))
 	}
 	switch f.Kind {
-	case KindHello, KindHeartbeat:
+	case KindHello, KindHeartbeat, KindBye:
 	case KindPairCommit, KindPairReveal:
 		if f.PV != pairing.PairVersion {
 			return Frame{}, errors.New("unsupported pairing version " + strconv.Itoa(f.PV))

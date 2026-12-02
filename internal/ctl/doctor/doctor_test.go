@@ -581,3 +581,35 @@ func TestDiagnose_RCLI61_ConfigChangedSinceApply(t *testing.T) {
 		t.Errorf("never applied not said: %+v", got)
 	}
 }
+
+// R-SW-29, R-HA-41: the guard's witness and link conditions are doctor findings with the alert ids the engine raises.
+func TestCheckGuard_RHA41_RSW29_WitnessAndLinkFindings(t *testing.T) {
+	cases := []struct {
+		name, doc, alert, check string
+		level                   Level
+	}{
+		{"witness unreachable on the standby", `{"phase":"ready","ready":true,"vrrp":"BACKUP","witness":{"state":"unreachable"}}`, "AL-WIT-2", "ha.witness", Defect},
+		{"witness faulted", `{"phase":"ready","ready":true,"vrrp":"BACKUP","witness":{"state":"faulted","cause":"clock"}}`, "AL-WIT-1", "ha.witness", Warn},
+		{"fenced", `{"phase":"fenced","ready":false,"reason":"witness and peer lost","vrrp":"BACKUP"}`, "AL-WIT-5", "ha.witness", Defect},
+		{"gave the role up for a link", `{"phase":"yield","ready":false,"reason":"link failover: the wan link is down and the peer is fit"}`, "AL-HA-19", "ha.links", Warn},
+		{"two links down", `{"phase":"ready","ready":true,"link_alarm":"two or more links are down (wan, ha): x"}`, "AL-HA-24", "ha.links", Defect},
+	}
+	for _, c := range cases {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "run/dmz"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "run/dmz/ha.guard"), []byte(c.doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, f := range checkGuard(root) {
+			if f.Alert == c.alert && f.Check == c.check && f.Level == c.level {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: no %s finding in %+v", c.name, c.alert, checkGuard(root))
+		}
+	}
+}
