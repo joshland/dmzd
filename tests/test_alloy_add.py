@@ -43,7 +43,7 @@ class AlloyAdd(unittest.TestCase):
     def test_rig_fedora_nodes_by_either_name(self):
         # the machines are called fed-1a ... (their hostnames); the label is rig-fedora-1a; the Loki URL is required (10.77.9.x segment, like sa-*)
         url = ("--loki-url", "http://10.77.1.250:3100/loki/api/v1/push")
-        for host, role in (("fed-1a", "dut"), ("rig-fedora-1b", "dut"), ("fed-cli", "client"), ("fed-isp", "wan")):
+        for host, role in (("rig-fed-1a", "dut"), ("fed-1a", "dut"), ("rig-fedora-1b", "dut"), ("fed-cli", "client"), ("rig-fed-cli", "client"), ("fed-isp", "wan")):
             r = block(host, *url)
             self.assertEqual(r.returncode, 0, f"{host}: {r.stderr}")
             self.assertEqual(labels(r.stdout), {"rig": "dmz", "topology": "fedora", "role": role}, host)

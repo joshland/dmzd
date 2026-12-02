@@ -9,7 +9,7 @@
 # "internet". clic is the controller and fake ISP of the single-node lane (hostc and cli2; docs/ci/RIG-NETWORK.md), on the main segment. The shared-ha rig (tests/rig/sa/network.json) has sa-a and sa-b (firewalls), sa-cli (client) and sa-isp (the fake ISP).
 # Rig 1b, the second HA pair (docs/ci/RIG-NETWORK.md; 2026-11-17): hosta-2 (dmz-testhosta-2, 10.77.5.180), hostb-2 (10.77.5.181), and the reserved cli1-2 and cliw-2 have slots here, label topology=rig-1b
 # ({rig="dmz", topology="rig-1b"} finds the pair) and ship to the main rig's Loki address.
-# rig-fedora (Fedora 45; 2026-12-01): rig-fedora-1a, -1b, -cli, -isp (the machines' own short names fed-1a, fed-1b, fed-cli, fed-isp are accepted; node label fed-1a ...), topology=fedora,
+# rig-fedora (Fedora 45; 2026-12-01): rig-fedora-1a, -1b, -cli, -isp (the machines' own names rig-fed-1a ..., the runner labels, and the short names fed-1a ... are accepted; node label fed-1a ...), topology=fedora,
 # 1a and 1b role dut. They sit on 10.77.9.x like the sa-* nodes, so --loki-url is required. Fedora has no grafana-alloy package: use --install-upstream (needs curl and python3, both in the Fedora image).
 # Imported from the dmz-formula (tools/alloy-add.sh, 2026-11-08); changed here for the sa-* nodes and rig 1b. Every node ships its whole systemd journal (kernel lines included, so the firewall's `dmz-drop:` log arrives
 # too) and the rig's own log files, labelled so that {rig="dmz", host="hosta"} finds one node and {rig="dmz", role="dut"}
@@ -114,10 +114,10 @@ rig_name() {   # any name of a rig host (the new rigN-<role> name, the short lab
     hostb-2|dmz-testhostb-2) echo rig1b-hostb ;;
     cli1-2|dmz-cli1-2) echo rig1b-cli ;;
     cliw-2|dmz-cliw-2) echo rig1b-isp ;;
-    fed-1a) echo rig-fedora-1a ;;
-    fed-1b) echo rig-fedora-1b ;;
-    fed-cli) echo rig-fedora-cli ;;
-    fed-isp) echo rig-fedora-isp ;;
+    fed-1a|rig-fed-1a) echo rig-fedora-1a ;;
+    fed-1b|rig-fed-1b) echo rig-fedora-1b ;;
+    fed-cli|rig-fed-cli) echo rig-fedora-cli ;;
+    fed-isp|rig-fed-isp) echo rig-fedora-isp ;;
     *) echo "$1" ;;
   esac
 }
