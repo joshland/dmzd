@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-VPN-3](../decision/Q-VPN-3.md) | Open | Where an IPsec tunnel is configured: a top-level `ipsec:`, inside the namespace, a `type` on the WireGuard tunnel, or `vpn.ipsec` (the reference schema's `vpn` is a map of namespaces) | Pick A to D; recommended A. Blocks the IPsec schema, validator and renderer |
 
 ## Work lists that are not decisions
 
