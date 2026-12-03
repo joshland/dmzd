@@ -11,7 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-NET-8](../decision/Q-NET-8.md) | open | An optional uplink pinger: targets (the gateway by default, the lease DNS servers, 1.1.1.1 and 8.8.8.8, explicit addresses), and whether it only alerts or also moves HA | Choose A, B or C (recommended: C, off by default) |
+| [Q-VPN-2](../decision/Q-VPN-2.md) | needs-discussion | IPsec: staging (single and shared-HA, then VIP-HA), a VTI endpoint per node, VIP or node address, isolated namespace, one rig and perf apparatus for WireGuard and IPsec | The owner gave the shape; settle policy mode, the VIP-HA shape and the namespace model |
 
 ## Work lists that are not decisions
 
@@ -27,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-03 | Q-NET-8 | An optional uplink pinger: targets, defaults, what it does with the answer | Option C: `wan.monitor`, optional, gateway by default; alerts and metrics, no HA effect; extended with multi-WAN ([Q-NET-8](../decision/Q-NET-8.md)) |
 | 2026-12-02 | [Q-RIG-4](../decision/Q-RIG-4.md) | How a Prometheus polls the rig nodes at field cadence with no certificate or token handling on its side (the API is LAN-only and the rollback renews tokens) | Option A: push from the node (Alloy remote_write); not identical to the field scrape but close enough. |
 | 2026-12-02 | [Q-WEB-11](../decision/Q-WEB-11.md) | May webbs apply and confirm in provisioning mode, from the browser? | Option B: a provisioning-scoped apply path (token for the webbs unit only, expires with the provisioning window). |
 | 2026-12-02 | [Q-FW-15](../decision/Q-FW-15.md) | The shape of the per-zone NAT policy of Q-FW-13 (keys, defaults, precedence, the HA address); blocks the NAT gap of R-HA-19 | Option A (`lan[].nat`) with B (the `firewall.nat` rule table) as its generalization; both are accepted. |

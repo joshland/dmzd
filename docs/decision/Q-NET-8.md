@@ -1,9 +1,9 @@
 ---
 id: Q-NET-8
 title: "An optional uplink pinger: targets, defaults, and what it does with the answer"
-status: open
+status: decided
 raised: 2026-12-02
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: []
 spec: [alerts.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-NET-8: An optional uplink pinger: targets, defaults, and what it does with the answer
 
-Decision: Not decided.
+Decision: Option C: an optional pinger (gateway by default, optional targets), alerts and metrics, no HA effect; extended once multi-WAN exists.
 
 ## Question
 
@@ -40,7 +40,9 @@ Option C. Config under `wan.monitor` (`enabled`, `targets: [gateway, dhcp_dns, p
 
 ## Decision
 
-Not decided.
+Owner (2026-12-03), verbatim: "Q-nET-8: idk what all of the optons are, but C sounds like my intended shape.  We will extend this once we have multi-wan/multi-upstream support."
+
+Option C as recommended: `wan.monitor` (off by default; an HA node keeps the 2.0.60 gateway alert), targets `gateway` (the default when enabled), `dhcp_dns`, `public` (1.1.1.1, 8.8.8.8) and explicit addresses, results as metrics and alerts, and no effect on HA. Multi-WAN and multi-upstream extend it later.
 
 ## Actions
 
