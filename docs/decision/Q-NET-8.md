@@ -47,5 +47,5 @@ Option C as recommended: `wan.monitor` (off by default; an HA node keeps the 2.0
 ## Actions
 
 - [ ] Spec: requirements under R-ALERT or a new R-NET entry, the config keys, the metrics and the alert ids.
-- [ ] Model, schema and validation for `wan.monitor` (the schema is the owner's file: prepare a patch).
+- [ ] Model, schema and validation for `wan.monitor` (schema 2 is dmzd's own and generated, no owner patch).
 - [ ] Probe, metrics and alert rules; doctor line.

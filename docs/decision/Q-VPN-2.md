@@ -51,6 +51,6 @@ strongSwan stays the only stack. Libreswan (the RHEL-family default) is revisite
 ## Actions
 
 - [x] NEXT and NEXT-NEXT rows (docs/dev/NEXT-RELEASE.md, 2026-12-03).
-- [ ] Spec: `vpn.md` IPsec requirements, config keys (the schema is the owner's file: prepare a patch), alerts, metrics.
+- [ ] Spec: `vpn.md` IPsec requirements, config keys (schema 2 is dmzd's own and generated, no owner patch), alerts, metrics.
 - [ ] Tunnel metrics for WireGuard (the namespaced gap) before IPsec ships.
 - [ ] Rig apparatus and perf phases for both transports.
