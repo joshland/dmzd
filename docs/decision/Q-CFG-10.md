@@ -1,9 +1,9 @@
 ---
 id: Q-CFG-10
 title: "One document for admins and another for the services: YAML plus JSON, and a standard shape"
-status: open
+status: decided
 raised: 2026-12-03
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: []
 spec: [spec/config.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-CFG-10: Admin YAML, working JSON, and one standard shape
 
-Decision: Not decided.
+Decision: Option B: a `dmzctl fmt` that expands anchors and merge keys and shows a meaningful diff, and a derived strict JSON; the local box's config is split in two files (Q-CFG-11).
 
 ## Question
 
@@ -49,10 +49,14 @@ D is worth deciding separately, because it is where the local/shared split would
 
 ## Decision
 
-Not decided.
+Owner (2026-12-03), verbatim: "I like having a single file, but it means we're more vulnerable to write failures due to re-writing node and firewall at the same time.  How about node.yml and dmzd.yml?  node.yml can be written as soon as we have  takeover event. All of the common details will be held there.  We should also fully transition off of the v1 schema.  I think that removes all of the historical dependency on the golden schema.  We should also make a docs/snippets folder which will have a index of configuration exmaples.  q-cfg-10: we want the fmt command.  I like option B best, but splitting the interface config from the dmzd config for the local box. I think that fmt should expand anchors and merge keys, but if we're doing that, we need to present a meaningful diff to show the changes."
+
+- Option B: a derived strict JSON for the services and the sync, and `dmzctl fmt` as the way to the standard shape.
+- `dmzctl fmt` expands anchors and merge keys, and **must show a meaningful diff** of what it changed (not a byte diff of a reflowed file: the diff names each expanded anchor or merge and where it came from).
+- Questions 2 (the shape) and 4 (D now) are answered by the split in [Q-CFG-11](Q-CFG-11.md): two files for the local box, `node.yml` and `dmzd.yml`. Question 5 (a JSON-first schema under `reference/`) goes with the end of schema 1, also Q-CFG-11.
 
 ## Actions
 
-- [ ] Owner answers the five questions and picks an option.
+- [x] Owner picks B, wants `fmt`, expands anchors with a diff (2026-12-03).
 - [ ] Spec: config.md (the derived document, its path, who reads it, `dmzctl fmt`).
 - [ ] `dmzctl fmt` with a comment-keeping YAML writer and a table of before/after shapes; the derived JSON written by the apply, with a test that it round-trips to the same typed model.
