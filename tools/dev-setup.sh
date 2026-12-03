@@ -13,7 +13,7 @@
 # The groups:
 #   core         go, make, git, python with pytest and PyYAML, gzip and xz (the release tarball), zig (the Kea hook)
 #   functional   the real daemons and tools the local functional tests drive in unprivileged namespaces: BIRD (R-RTG-5..7, R-BGP), chrony (R-TIME-16),
-#                Kea, dhcp-helper, keepalived, nftables, iptables (its nft variant), WireGuard, dnsdist, knot-resolver, conntrack-tools, tcpdump, iproute2
+#                Kea, dhcp-helper, keepalived, nftables, iptables (its nft variant), WireGuard, strongSwan (swanctl, charon: the IPsec bed, R-IPSEC-20), dnsdist, knot-resolver, conntrack-tools, tcpdump, iproute2
 #   browser      node.js and Chromium: the browser migrator and the webbs import test (R-WEB-16)
 #
 # Notes
@@ -26,7 +26,7 @@
 set -eu
 
 core=(go make git python python-pytest python-yaml gzip xz zig)
-functional=(bird chrony kea dhcp-helper keepalived nftables iptables wireguard-tools dnsdist knot-resolver conntrack-tools tcpdump iproute2 util-linux procps-ng)
+functional=(bird chrony kea dhcp-helper keepalived nftables iptables wireguard-tools dnsdist knot-resolver conntrack-tools tcpdump iproute2 util-linux procps-ng strongswan)
 browser=(nodejs chromium)
 
 mode=install group=all
