@@ -469,6 +469,8 @@ def phase_proof(a):
     wait_for(lambda: not [n for n in os.listdir(NETD) if n.startswith("10-dmz-")], 90, 3)
     time.sleep(8)
     # what the rollback leaves behind is recorded, not fatal: the node stays reachable and the dead-man (B) cleans up (report-87, report-90)
+    # the table goes at the very end of the rollback (after the handlers, report-95): wait for it, as for the files
+    wait_for(lambda: nft_dmz()[0] != 0, 90, 3)
     t.rec("A.table", nft_dmz()[0] != 0, "...and the ruleset it loaded is gone (report-87: a first apply's table stays loaded)")
     ok = net_intact(t, "A.net2")
     dns_ok = sh(["getent", "hosts", "fedoraproject.org"], show=False)[0] == 0
