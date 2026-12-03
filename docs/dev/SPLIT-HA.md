@@ -2,7 +2,7 @@
 
 Architecture write-up. **Not built, not scheduled** (owner, 2026-12-03: "We don't want to implement this today, but I will eventually want to implement it"). Nothing in the spec or the code depends on it. It is written down now so that the decisions in flight (Q-HA-39, Q-FW-17, Q-FW-18, Q-CFG-11) do not close the door on it.
 
-Source: the owner's description of 2026-12-03, quoted where it matters.
+Source: the owner's description of 2026-12-03, quoted where it matters. Filed under future work ([FUTURE-PLANS.md](FUTURE-PLANS.md) section 2): the owner will bring the configuration directories of the manual implementation as evidence; until then this is design from the description alone.
 
 ## 1. The four shapes
 

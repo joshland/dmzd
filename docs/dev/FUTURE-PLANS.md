@@ -37,3 +37,12 @@ Not planned: mesh, wireless HA links, wireless management networks.
 2. Do the image builds ([IMAGE-BUILD-PLAN.md](IMAGE-BUILD-PLAN.md)) include the wireless firmware by default (bigger image) or as an option?
 3. Do we support wireless WAN at all, or only cellular for a backup uplink?
 4. Which hardware does the owner want to target first?
+
+## 2. split-ha: two dedicated nodes, each owning a slice of VIPs (owner, 2026-12-03)
+
+Owner: "We don't want to implement this today, but I will eventually want to implement it", and "I can get you the configuration directories for the current manual implementation and you can consider it. Just file that under future work and I will eventually bring the evidence in a meaningful way."
+
+- The architecture is written up in [SPLIT-HA.md](SPLIT-HA.md) (not built, not scheduled).
+- **Evidence to come from the owner:** the configuration directories of the manual implementation the owner runs today. Nothing is waiting on it; when it arrives, compare it with section 4 and section 5 of SPLIT-HA.md (what the guard, conntrackd and the NAT do there that dmzd would have to do) and record the differences in that file.
+- **Where it goes:** the repository is public and the directories are field configuration, so they go in `samples/` (git-ignored), never in a committed file; SPLIT-HA.md carries only what was learned, with no addresses, names or secrets.
+- Related decisions that keep the door open: Q-HA-39, Q-FW-17, Q-FW-18, Q-CFG-11, Q-FW-15.
