@@ -155,6 +155,7 @@ echo "== $(date -Is) dead-man fired"
 for u in dmzd kea-dhcp4 dnsdist bird; do systemctl stop $u.service 2>&1; done     # one by one: a stop that names an unloaded unit stops nothing
 systemctl disable dmzd.service 2>&1
 nft delete table inet dmz 2>&1
+rm -f /var/lib/dmz/apply/pending.json /var/lib/dmz/apply/snapshot.json     # else dmzd's boot recovery rolls the pending apply back at the next start and puts the old files back
 rm -f /etc/dmz/nftables.nft /etc/dmz/nftables.hold      # left behind, the next apply's snapshot has them and its rollback keeps the table (report-94, report-95)
 rm -f {NETD}/*-dmz-*.network {NETD}/*-dmz-*.link {NETD}/*-dmz-*.netdev /etc/systemd/system/nftables.service.d/dmz.conf
 if [ ! -s {WAN_FILE} ] && [ -s {BACKUP}/10-fedora-wan.network ]; then cp -a {BACKUP}/10-fedora-wan.network {WAN_FILE}; fi
