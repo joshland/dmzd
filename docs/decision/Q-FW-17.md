@@ -1,9 +1,9 @@
 ---
 id: Q-FW-17
 title: "One way to describe a port: bound to an address, with a target; and one way to show them"
-status: open
+status: decided
 raised: 2026-12-03
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: []
 spec: [spec/firewall.md, spec/cli.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-FW-17: One way to describe a port, and one way to show them
 
-Decision: Not decided.
+Decision: Option B: one entry shape bound to an address (the interface's own by default), the old keys as sugar, and a configured-only `dmzctl ports` listing; `--live` later.
 
 ## Question
 
@@ -97,10 +97,20 @@ B. The listing (A) is useful by itself and can be built first with no schema cha
 
 ## Decision
 
-Not decided.
+Owner (2026-12-03), verbatim: "q-fw-17: option b, --live can be later."
+
+Option B: the single `firewall.ports` entry shape bound to an address (`address:`, the interface's own by default; the VIP only when named), the old keys (`port_forwards`, `local_ports`, the services) kept as sugar read into the same typed list, and `dmzctl ports` built from that list. Reporting is configured-only first; `--live` is later.
+
+How the five questions stand:
+
+1. **Q-FW-3 reversal:** settled by the owner's rule of the first note ("Even in VIP situations, we default to interface-specific addresses"): a forward with no `address:` means the interface's own address; one that must follow a failover names the VIP. The implementation adds a warning for an HA pair's bare forward and says to add `address: <iface>.vip`.
+2. **Where it lives:** `firewall.ports`, the same section as `firewall.nat` (Q-FW-15, "put nat under firewall"). This is my reading, not a separate answer.
+3. **`to: {wg: ...}`:** not answered; my proposal stands (DNAT to the peer's address behind the tunnel for forwards, accept on the tunnel interface for `local`). It does not block the first build, which has `local` and `nat` only; the tunnel targets follow when the owner answers.
+4. **Old keys:** sugar, by option B.
+5. **Reporting:** configured-only first, by the owner's answer.
 
 ## Actions
 
-- [ ] Owner answers the five questions and picks an option.
+- [x] Owner picks B, `--live` later (2026-12-03). [ ] Question 3 (the meaning of the tunnel targets).
 - [ ] Spec: the entry shape in firewall.md; the listing in cli.md; Q-FW-3's R-NAT-2 amended if question 1 is yes.
 - [ ] Validator, typed model, renderer, goldens (HA forwards change if question 1 is yes), `dmzctl ports`.
