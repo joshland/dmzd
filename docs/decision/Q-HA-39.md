@@ -61,7 +61,7 @@ Consequence for the design work: where a feature needs an IPv4 address on an int
 
 Verbatim: "future answers to q-ha-39: possibly a network namespace or macvlan with a separate address that can be attached to the wan interface specifically for services.  This would not participate in routing, and would only be a destination for things like dhcp relay"
 
-Not decided and not scheduled; kept as the likely way to close the DHCP-relay gap without giving up the IPv6-first model. A **service endpoint**: a macvlan (or a network namespace) on the WAN interface with its own IPv4 address, outside the routing table of the node, that exists only to be the destination of traffic that cannot be reached over IPv6 (DHCP relay, IPv4-only peers), so that no IPv4 address is needed on the interface that carries the routing and the control plane. Questions for when it is wanted: which services bind to it, whether it moves with the VIP, and how the firewall zones see it.
+Expanded by the owner into a management and services endpoint: [Q-NET-9](Q-NET-9.md). Not decided and not scheduled; kept as the likely way to close the DHCP-relay gap without giving up the IPv6-first model. A **service endpoint**: a macvlan (or a network namespace) on the WAN interface with its own IPv4 address, outside the routing table of the node, that exists only to be the destination of traffic that cannot be reached over IPv6 (DHCP relay, IPv4-only peers), so that no IPv4 address is needed on the interface that carries the routing and the control plane. Questions for when it is wanted: which services bind to it, whether it moves with the VIP, and how the firewall zones see it.
 
 ## Actions
 

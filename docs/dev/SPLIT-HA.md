@@ -89,6 +89,8 @@ The honest answer: for "these hosts through this node" the mechanism is the clie
 - **Q-CFG-11** (node.yml, dmzd.yml): the node document holds the local addresses and the node's own slice; the shared document holds all slices.
 - **Q-FW-15** (per-zone NAT): the SNAT address under HA is the slice's.
 
+**The endpoint.** A per-node management and services address outside routing ([Q-NET-9](../decision/Q-NET-9.md), the owner's idea of 2026-12-03) is the natural way to reach and monitor each node as itself while the VIPs move: Prometheus scrapes it, the peer and the admin reach it when a slice has moved, and it can carry an extra heartbeat path independent of the data plane.
+
 ## 7. Questions for the owner (when the work is wanted)
 
 1. Is a slice exactly {one WAN VIP, the LAN VIPs}, or can a node serve several slices (three or more nodes, later)?

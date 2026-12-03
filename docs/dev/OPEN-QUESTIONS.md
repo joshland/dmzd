@@ -12,6 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
+| [Q-NET-9](../decision/Q-NET-9.md) | Needs discussion | A management and services endpoint: a per-node address on its own L3 context, outside routing, for OOB management, observability, DHCP relay targets and admin-added services (split-ha too) | Eight questions: mechanism (macvlan first), attachment, name, the two files, never forwarded, IPv6, the hold, observability |
 
 ## Work lists that are not decisions
 
