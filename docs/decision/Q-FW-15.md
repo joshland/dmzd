@@ -54,9 +54,30 @@ nat:
 
 Of the three sub-questions: the third (is it part of the HA sync) is answered by the shared section; the first and the second are still open.
 
-### Still open
+### Owner's answers on the details (2026-12-03)
 
-1. **`none` toward a private WAN address**: warning (recommended: a routed upstream is legitimate) or error?
-2. **A zone-to-zone masquerade under HA**: the egress zone's VIP (recommended: a node's own address breaks the flow after a failover) or the node's own address? (Q-FW-17's "own address by default" is for ports a client connects to; the source of a translated flow is the VIP.)
-3. **Where the section lives**: a new top-level shared `nat:` (as sketched; it must be added to the HA sync's shared sections), or `firewall.nat`?
-4. **The first match and the default**: first match wins, and a pair with no entry keeps today's default? Or must every pair that is allowed to talk have an explicit entry (stricter, longer)?
+Verbatim: "open questions: there may be many reasons not to masq toward a wan.  THis is particularly true for ipv6.  SNAT handling should be carefully treated.  I dont' know the right answer.  We need to give the user practical ways to handle it.  Other firewalls will default to using node interface addesses for default masquerading.  Idempotence and No Magic is a good answer.  If there is a VIP, it is reasonable to default to the VIP. ; New questions: put nat under firewall. It will have to be first match wins.  I don't understand the no entry question."
+
+What this settles:
+
+- **Placement and order:** the table is `firewall.nat`; first match wins. (Not a new top-level section.)
+- **The source address of a masquerade:** the node's own interface address by default, as other firewalls do; **with a VIP, the VIP is the default** (answers the HA sub-question: the egress zone's VIP under HA). An explicit `address:` always overrides.
+- **`none` toward a WAN (and IPv6):** there is no rule that it is wrong, so no error and no judgement: the admin is given practical ways to handle it (below). The owner's principle is **idempotence and no magic**: what the document says is what is rendered; nothing is added or removed behind the admin's back.
+
+### What "practical ways" and "no magic" mean here (my proposal, to be confirmed)
+
+1. **No verdict on `none`.** The validator does not warn or refuse it. `dmzctl nat` (a report, like `dmzctl ports` in Q-FW-17) shows, per zone pair, the effective action and the address it uses, so a zone that leaves the WAN untranslated is visible, not forbidden. The doctor mentions it once as information ("zone grulan leaves wan untranslated; the upstream must route its networks"), with no alert.
+2. **IPv6 is never translated unless asked.** Entries are IPv4 unless they say `family: 6`; an IPv6 `masquerade` or `snat` is allowed and rendered as written, and nothing is added for IPv6 on its own. (Prefix translation, NPTv6, would be its own action later.)
+3. **Explicit sources.** `action: masquerade` uses the egress interface address (the VIP under HA); `action: snat` names an address (`address: wan.vip`, an address on the interface, or a literal one). Both are visible in `dmzctl nat`.
+4. **Nothing implied once the admin writes a table** (next section).
+
+### The "no entry" question, explained
+
+The question was: for a pair of zones that **no entry of the table matches**, what happens? Two cases decide it.
+
+- **The document has no `firewall.nat` key at all.** Today's behaviour must keep working for every existing document: each LAN zone is masqueraded toward the WAN, and nothing is translated between zones. This is the one implicit rule.
+- **The document has a `firewall.nat` list, and a packet matches none of its entries.** Either (a) the implicit default still applies to it (a `lan -> wan` masquerade appears even though the admin's table does not list it: magic), or (b) it is not translated (what the table says is all there is).
+
+**Recommendation: (b).** Once `firewall.nat` exists, the table is the whole policy and no match means no translation, which is "no magic". To make that safe, `dmzctl nat --as-config` prints today's implicit rules as explicit entries ready to paste, and `dmzctl nat` always shows the effective table, implicit rows marked. An admin who writes a table and forgets `lan -> wan` loses internet for that zone; the report and the apply's plan say so before it happens (the plan lists the NAT changes), and the validator does not guess for them.
+
+Open for the owner: is (b) right, including the cost that a forgotten `lan -> wan` entry cuts a zone off? The alternative is a middle path: the validator refuses a table that leaves a LAN zone with no entry toward the WAN unless an explicit `none` entry says so ("say it either way"), which keeps "no magic" and removes the silent failure.

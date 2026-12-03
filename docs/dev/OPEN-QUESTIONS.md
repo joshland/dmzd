@@ -12,7 +12,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-FW-17](../decision/Q-FW-17.md) | Open | One way to describe a port: bound to an address (the interface's own by default, even under HA), with a target (local, NAT, IPsec, WireGuard), in the shared `firewall` section, not under the interfaces; and one listing of what is open on an address | Answer the five questions; Q-FW-3's "every WAN-side shared address" would change |
-| [Q-FW-15](../decision/Q-FW-15.md) | Open (details) | A directional NAT policy per zone pair (`lan -> wan: masquerade`, `grulan -> lan: none`), its own shared section; DNAT stays in the ports of Q-FW-17 | Four details: `none` toward a private WAN, the HA address of a zone-to-zone masquerade, the section name and its default |
+| [Q-FW-15](../decision/Q-FW-15.md) | Open (one detail) | `firewall.nat`, first match wins; masquerade from the interface address, the VIP when there is one; `none` and IPv6 get no verdict, only reporting | When no entry matches once a table exists: translate nothing (recommended), with the validator requiring an explicit entry per LAN zone toward the WAN? |
 | [Q-HA-39](../decision/Q-HA-39.md) | Needs discussion | An IPv6 control plane for a VIP pair (BGP-unnumbered style: the guard moves the IPv4 VIPs, keepalived leaves the VIP pair); the all-VIP model stays out | Answer four questions |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Needs discussion | `node.yml` (written at the takeover) and `dmzd.yml`, the end of schema 1, and docs/snippets | Which keys are in node.yml, the paths, who writes node.yml, the owner's reference files, migrating the field unit |
 
