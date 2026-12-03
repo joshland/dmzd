@@ -768,6 +768,9 @@ func TestBird_RBGP2_NativeBirdIsStoppedWhenRoutingIsDropped(t *testing.T) {
 	if len(run.Ran("systemctl disable --now bird.service")) != 1 {
 		t.Errorf("bird.service must be stopped and disabled: %v", run.Ran("bird"))
 	}
+	if len(run.Ran("systemctl reset-failed bird.service")) != 1 { // report-91 follow-up: a unit that had failed stays failed after disable --now
+		t.Errorf("bird.service's failed state must be cleared: %v", run.Ran("bird"))
+	}
 	if got, ok := fsys.Content("/etc/bird.conf"); !ok || !strings.Contains(got, "the operator's own") {
 		t.Errorf("/etc/bird.conf must be the operator's file again: %q %v", got, ok)
 	}

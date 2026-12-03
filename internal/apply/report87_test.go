@@ -13,16 +13,21 @@ import (
 func TestRollbackOnTimeout_RAPPLY53_FirstApplyRemovesTheTable(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		had        bool
+		had        bool // /etc/nftables.conf before (Fedora ships one)
+		hadDmz     bool // dmzd's own /etc/dmz/nftables.nft before
 		wantDelete bool
 	}{
-		{"first apply: no nftables.conf before", false, true},
-		{"later apply: the old file is loaded back", true, false},
+		{"first apply: no nftables.conf before", false, false, true},
+		{"Fedora first apply: the distribution's nftables.conf, no dmzd ruleset", true, false, true},
+		{"later apply: the old file is loaded back", true, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, fsys, run, clk := newMgr(t)
 			if tc.had {
 				fsys.Put("/etc/nftables.conf", "old", 0o644)
+			}
+			if tc.hadDmz {
+				fsys.Put("/etc/dmz/nftables.nft", "table inet dmz {}\n", 0o644)
 			}
 			if _, _, err := m.Apply(context.Background(), Input{Plan: mgrPlan("a")}, "d", nil, 0); err != nil {
 				t.Fatal(err)

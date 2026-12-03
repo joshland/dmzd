@@ -615,6 +615,8 @@ func (e *Engine) birdNativeOff(ctx context.Context) error {
 		if !r.OK() && !strings.Contains(r.Stderr, "not found") && !strings.Contains(r.Stderr, "not loaded") && !strings.Contains(r.Stderr, "does not exist") {
 			return fail("cannot stop bird.service: %s", strings.TrimSpace(r.Stderr))
 		}
+		// a unit that had already failed stays "failed" after disable --now: AL-BOOT-4 and `systemctl --failed` would go on naming it (rig-fed-1a, run 1171)
+		e.run(ctx, "systemctl", "reset-failed", "bird.service")
 	}
 	if err := e.FS.Remove("/etc/bird.conf"); err != nil {
 		return fail("cannot remove the /etc/bird.conf link: %v", err)

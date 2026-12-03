@@ -573,6 +573,11 @@ func (m *Manager) rollback(ctx context.Context, reason string) error {
 		delete(notify, "reload nftables") // the first apply created it; there is nothing to load back
 		noRuleset = true
 	}
+	// report-87 on Fedora (rig-fed-1a, runs 1103 to 1170): the distribution ships /etc/nftables.conf, so its absence says nothing. The restored
+	// state has no dmzd ruleset when dmzd's own file is gone, and then the table the apply loaded must go too.
+	if _, err := m.FS.Lstat("/etc/dmz/nftables.nft"); err != nil {
+		noRuleset = true
+	}
 	re := New(m.Opt, m.FS, m.Run, Input{Plan: &plan.Plan{}}, m.Out)
 	re.notified = notify
 	for _, ns := range vpns {
