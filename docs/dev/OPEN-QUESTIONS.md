@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
-| [Q-NET-9](../decision/Q-NET-9.md) | Needs discussion | A management and services endpoint: a per-node address on its own L3 context, outside routing, for OOB management, observability, DHCP relay targets and admin-added services (split-ha too) | Eight questions: mechanism (macvlan first), attachment, name, the two files, never forwarded, IPv6, the hold, observability |
 
 ## Work lists that are not decisions
 
@@ -28,6 +27,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-03 | [Q-NET-9](../decision/Q-NET-9.md) | A management and services endpoint | `endpoint[]` (named: oob, mgmt, ...), per node, macvlan with a source policy route first (a namespace when needed), never forwarded, dual stack, address in node.yml and policy in dmzd.yml (`address: endpoint.<name>`), admitted by the hold, metrics may bind to it |
 | 2026-12-03 | [Q-HA-39](../decision/Q-HA-39.md) | An IPv6 control plane for a VIP pair (BGP-unnumbered style) and the all-VIP model | A now (keepalived stays); B the direction (the guard moves the IPv4 VIPs, keepalived eventually eliminated); unnumbered means ND/RFC 8950, not no IPv4; BGP unnumbered later; C a future state |
 | 2026-12-03 | [Q-FW-17](../decision/Q-FW-17.md) | One way to describe a port, bound to an address, in `firewall.ports`; one listing of what is open on an address | Option B: the interface's own address by default (the VIP only when named), the old keys as sugar, `dmzctl ports` configured-only, `--live` later; the meaning of `to: wg` is still open |
 | 2026-12-03 | [Q-FW-15](../decision/Q-FW-15.md) | The per-zone NAT policy: `firewall.nat`, first match wins | Unmatched LAN-to-WAN traffic is `auto`: masquerade from the shared WAN address, else the VIP, else the interface address; everything else untranslated unless an entry says so; no verdict on `none` or IPv6; `dmzctl nat` reports it (amended 2026-12-03) |

@@ -77,6 +77,8 @@ The other half of the note (a different VIP strategy, an IPv6 control plane) is 
 
 The loader reads YAML 1.1 as PyYAML does (kept on purpose), so an unquoted `on`, `off`, `yes` and `no` are booleans **as keys too**: `{on: wan}` loads as a mapping whose key is `true` (checked with `config.Parse`). The draft's `on:` key would never reach the validator under its own name. The key is therefore `address:` (as above); every draft line that said `on:` now says `address:`. `dmzctl fmt` (Q-CFG-10) will report a plain `on`, `off`, `yes` or `no` used as a key or value, because it is almost always a mistake.
 
+The symbolic addresses include the per-node endpoints of [Q-NET-9](Q-NET-9.md): `address: endpoint.<name>`.
+
 ## Questions for the owner
 
 1. **Q-FW-3 reversal.** Is "no `address:` means the interface's own address only, under HA too" the rule for forwards as well, so a forward that must survive a failover names `vip`? Existing configs with a bare forward on an HA pair would stop following the VIP; this needs a warning, and a migration (the validator would say "add `on: vip`").

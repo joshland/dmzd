@@ -1,9 +1,9 @@
 ---
 id: Q-NET-9
 title: "A management and services endpoint: a separate address, outside routing, for OOB management, monitoring and services that need an IPv4 destination"
-status: needs-discussion
+status: decided
 raised: 2026-12-03
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: []
 spec: [spec/net.md, spec/firewall.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-NET-9: A management and services endpoint
 
-Decision: Not decided. Direction from the owner; mechanism, attachment and configuration are open.
+Decision: `endpoint[]`, a named list of per-node endpoints (oob, mgmt, ...): macvlan with a source policy route first, never forwarded, dual stack, address in node.yml and policy in dmzd.yml.
 
 ## Question
 
@@ -84,10 +84,45 @@ A for the first build: it serves use cases 1, 2, 3 and 5 with the least new mach
 
 ## Decision
 
-Not decided.
+Owner (2026-12-03), verbatim: "q-net-9: 1. a first, b when needed. 2. Plan for possibly several, 3. endpoint, with names endpoint[].name: oob, endpoint[].name: mgmt, etc, 4. address in node, policy in dmzd.  5. never forwarded.  6. dual stack default.  7. yes.  8. yes."
+
+1. **Mechanism:** A (macvlan with a source policy route) first; B (a namespace) when an endpoint needs it. The configuration does not change between them.
+2. **Several endpoints are planned for.** The key is a **list**, each entry named.
+3. **The key is `endpoint`, a list: `endpoint[].name`** (`oob`, `mgmt`, ...). A name is a lowercase label like a zone name.
+4. **The address is in `node.yml`, the policy in `dmzd.yml`.**
+5. **Never forwarded**, with no switch to allow it. An endpoint offers local services only.
+6. **Dual stack is the default:** an endpoint carries an IPv4 and an IPv6 address, and the same ports are offered on both unless an entry says otherwise.
+7. **The hold admits it:** an endpoint's network counts as a configured range for the hold (Q-FW-18), so ssh from it works before the first apply and in strict mode.
+8. **The metrics listener may assume an endpoint when one exists**, so a Prometheus can scrape a per-node address. Q-RIG-4's decision (push from the node) stands for the rigs; pull becomes possible wherever an endpoint is configured.
+
+Written out, with the list form:
+
+```yaml
+# node.yml (this node only)
+endpoint:
+  - name: oob
+    interface: eno3                      # any interface, a VLAN, a dedicated NIC
+    address: [192.0.2.11/24, "2001:db8:1::11/64"]
+    gateway: 192.0.2.1                   # optional: this endpoint's own default route
+  - name: mgmt
+    interface: wan0
+    address: [198.51.100.11/24]
+```
+
+```yaml
+# dmzd.yml (shared by the pair)
+firewall:
+  ports:
+    - {proto: tcp, port: 22,   address: endpoint.oob,  to: local, from: [192.0.2.0/24]}
+    - {proto: tcp, port: 8443, address: endpoint.oob,  to: local}
+    - {proto: tcp, port: 9100, address: endpoint.mgmt, to: local, from: [198.51.100.0/24]}
+    - {proto: udp, port: 67,   address: endpoint.mgmt, to: local}      # DHCP relay target
+```
+
+`address: endpoint.<name>` and `listen: endpoint.<name>` are the same symbolic address names as `address: wan.vip` in Q-FW-17; each node resolves them from its own `node.yml`. A document that names an endpoint no node.yml defines is a validation error on that node.
 
 ## Actions
 
-- [ ] Owner answers the eight questions and picks a mechanism.
+- [x] Owner answers (2026-12-03).
 - [ ] Spec: the `endpoint` key in node.yml (net.md), the address name in firewall.md, `listen:` in the services that bind; the hold's admission (R-FW-42).
 - [ ] Use cases as snippets (docs/snippets) with a validated example each: OOB ssh, metrics scrape, DHCP relay target.
