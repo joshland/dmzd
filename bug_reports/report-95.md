@@ -1,6 +1,6 @@
 # report-95: on Fedora the rollback of a first apply keeps `table inet dmz` loaded, and dropping `routing:` leaves a failed bird.service in the failed list
 
-- **Status:** fixed in 2.0.66 (rig proof pending: `rig-fed-1a-stage` phases `proof` and `stage1`)
+- **Status:** fixed in 2.0.66 (rig proof: run 1199 `proof` A.table and A.addr pass; run 1200 `stage1` has no failed unit)
 - **Found:** 2026-12-03, rig-fed-1a, runs 1170 and 1171 (2.0.65); both survived the fixes of report-87 (2.0.51) and report-91 (2.0.58)
 - **Area:** apply (rollback, BIRD component)
 - **Requirements:** R-APPLY-53, R-BGP-2

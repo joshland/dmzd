@@ -1,6 +1,6 @@
 # report-94: an apply on a node whose `inet dmz` table is gone loads the hold ruleset and never the main one
 
-- **Status:** fixed in 2.0.65 (rig proof pending: `rig-fed-1a-stage` phase `stage1` after a `proof` run must pass `dmzctl test` rules.loaded)
+- **Status:** fixed in 2.0.65 (rig proof: run 1176 and 1200, `dmzctl test` passes after a stage1 apply on a node whose table was gone)
 - **Found:** 2026-12-03, rig-fed-1a, run 1165 (phase `stage1` straight after the `proof` phase's dead-man had deleted `table inet dmz`); Fedora 45, dmzd 2.0.64
 - **Area:** apply (hold, firewall component)
 - **Requirements:** R-APPLY-13
