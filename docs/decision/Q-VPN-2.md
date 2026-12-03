@@ -44,6 +44,10 @@ Owner (2026-12-03), verbatim: "IPsec: good for now.  Proceed with your plans, bu
 
 The recommendation stands: strongSwan only (option 1); route-based only, no policy mode until a real user needs it (2a); the local endpoint per tunnel is `node`, `vip` or `wan` (3); VIP-HA starts active/passive, a VTI per node (4); one shared charon with the tunnel in an isolated namespace (5, model 1); one rig and performance apparatus for WireGuard and IPsec, with tunnel metrics for WireGuard first (6). **NEXT** holds IPsec (staged: single-node and shared-HA, then VIP-HA active/passive). **NEXT-NEXT** holds active/active IPsec, which needs routing protocols and test endpoints to be worked out.
 
+**Stack, confirmed (owner, 2026-12-03), verbatim:** "strongSwan - arch is still the mainstram base for our platform.  Once we start trying to support fedora or Centos/Alma we may revisit this.  Let's just get best best possible feature for the time being with the least amount of special cases."
+
+strongSwan stays the only stack. Libreswan (the RHEL-family default) is revisited only when Fedora, CentOS or Alma support starts (docs/dev/FEDORA-PLAN.md). Alternatives surveyed on 2026-12-03: Libreswan (maintained, awkward to render), racoon and Openswan (dead), OpenIKED (a niche Linux port), bare kernel XFRM (the data plane, no key management).
+
 ## Actions
 
 - [x] NEXT and NEXT-NEXT rows (docs/dev/NEXT-RELEASE.md, 2026-12-03).

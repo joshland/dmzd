@@ -6,7 +6,7 @@ dmzd's VPN is WireGuard ([vpn.md](vpn.md)). IPsec exists because other people's 
 
 ## 1. Scope and stack
 
-**R-IPSEC-1** (planned; Q-VPN-2) dmzd shall offer IPsec **site-to-site**, IKEv2, **route-based only**, with **strongSwan** (`swanctl`, `charon`, VICI) as the one stack. Not offered: policy-based IPsec (Q-VPN-2: "I plan to resist policy routing unless I have an actual user who really wants it"), IKEv1, remote access (road-warrior IKEv2), Libreswan. A peer that insists on policy selectors is served by a route-based tunnel with wide selectors where the peer allows it, and is otherwise out of scope.
+**R-IPSEC-1** (planned; Q-VPN-2) dmzd shall offer IPsec **site-to-site**, IKEv2, **route-based only**, with **strongSwan** (`swanctl`, `charon`, VICI) as the one stack. Not offered: policy-based IPsec (Q-VPN-2: "I plan to resist policy routing unless I have an actual user who really wants it"), IKEv1, remote access (road-warrior IKEv2), Libreswan (revisited only when a RHEL-family platform is supported; owner, 2026-12-03). A peer that insists on policy selectors is served by a route-based tunnel with wide selectors where the peer allows it, and is otherwise out of scope.
 
 **R-IPSEC-2** (planned; Q-VPN-2) strongSwan shall be installed only when a configuration uses IPsec (a feature package, as Kea is), and its absence with a configuration that uses IPsec shall be a validation error naming the package.
 
