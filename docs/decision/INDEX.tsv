@@ -108,6 +108,7 @@ Q-FW-14	FW	decided	2026-11-17	NAT reflection (hairpin): should a LAN client reac
 Q-FW-15	FW	decided	2026-11-19	The shape of the per-zone NAT policy (Q-FW-13): keys, defaults, precedence and the HA address	Option A (lan[].nat) with B (the firewall.nat rule table) as its generalization; both are accepted.	R-HA-19,R-NAT-3	Q-FW-13,Q-FW-14,Q-HA-30
 Q-FW-16	FW	decided	2026-11-30	Which ports other than ssh, dhcp, dns, icmp and api may a LAN zone reach on the firewall itself, and from ...	B: firewall.local_ports (R-FW-41) opens extra ports on a LAN zone; key names and defaults need the owner's review.	R-API-8,R-FW-41	Q-API-1,Q-CFG-9,Q-FW-13
 Q-FW-17	FW	open	2026-12-03	One way to describe a port: bound to an address, with a target; and one way to show them	Not decided.	R-FW-41,R-NAT-2	Q-CFG-10,Q-FEAT-5,Q-FW-3,Q-FW-9,Q-FW-15,Q-FW-16,Q-VPN-3
+Q-FW-18	FW	open	2026-12-03	Who may reach ssh while the hold is in force: the LAN and the HA link from private ranges, the WAN only by ...	Not decided.	R-FW-5,R-FW-6,R-SEC-15	Q-APPLY-6,Q-FW-2,Q-FW-11,Q-FW-17
 Q-HA-1	HA	decided	2026-10-27	preempt: false keeps the maintenance weight at -80	Weight 0 for maintenance with nopreempt, then a rig test.		
 Q-HA-2	HA	decided	2026-10-27	HA with a bird WAN	Refuse it until rig-tested; see Q-SCOPE-1.		Q-SCOPE-1
 Q-HA-3	HA	decided	2026-10-27	WireGuard keys are not copied to the HA peer	dmzd syncs tunnel keys over the HA channel (not in the formula).		
