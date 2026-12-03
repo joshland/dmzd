@@ -26,6 +26,7 @@ import (
 var rootNeeds = map[string]cli.RootNeed{
 	"validate":              cli.RootConfig,
 	"fmt":                   cli.RootConfig,
+	"ports":                 cli.RootConfig,
 	"apply":                 cli.RootYes,
 	"setup":                 cli.RootYes,
 	"status":                cli.RootPartial,

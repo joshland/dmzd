@@ -448,6 +448,8 @@ drop`; rig E8) and `1` plus `tcp_be_liberal = 1` with HA (mid-stream pickup of s
 
 **R-FW-43** (planned; Q-FW-18; shape not yet decided) **`dmzctl hold open`.** A command that, in one step, loads a hold ruleset that admits ssh from any non-WAN source (and `--wan` from any source, metered), and returns the box to the rendered hold after a time limit (recommended: 15 minutes) or on `dmzctl hold close`. It acts on a box whose hold is in force and is audited (R-SEC audit).
 
+**R-FW-44** (built, gap; TestList_RFW44_PerAddress; Q-FW-17) **The ports report.** `internal/ports` lists what the configuration opens, one row per open port: address, interface, protocol, port, target (`local`, or the address a forward translates to), allowed sources and the key that opened it. It reads today's keys only (`wan_to_local`, `lan_to_local` and per-zone `to_local`, `local_ports`, time on served zones, `port_forwards` with the WAN address they match, `inbound` pinholes); it never lists the api on the WAN side (R-API-8). Gap: the `firewall.ports` entry shape, BGP, the API listener itself, the overlay port and `--live` are not listed yet.
+
 ## 13. Not built
 
 From older documents, not built (detail in 17): per-WAN health verdict hooks (was R-2.2) and reply-symmetry connmark rules (was R-2.3), both multi-WAN; sets

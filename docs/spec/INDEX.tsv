@@ -282,6 +282,7 @@ R-CLI-95	CLI	built	The positional forward. dmzctl change forward add PROTO/PORT 
 R-CLI-96	CLI	built	dmzctl change --stage: the draft. dmzctl change FILE --stage shall validate FILE ...	Q-CLI-19	1,TestStage_RCLI96_DraftThenApply	unit
 R-CLI-97	CLI	built, gap	The shared-ha login message. On a node whose model has ha.wan.shared, with ...	Q-LEASE-8	1,TestHABlock_RCLI97_RoleFailoverAndEmergencyCommands	unit
 R-CLI-98	CLI	built	dmzctl fmt [FILE] [--write|-w] [--check] (root need: config, R-CLI-89): see R-CFG-56 for ...	Q-CFG-10	1,TestFmtCmd_RCFG56_ShowsAndDoesNotWrite	unit
+R-CLI-99	CLI	built	dmzctl ports [--address A] [--interface I] [--json] (root need: config, R-CLI-89) prints ...	Q-FW-17	1,TestList_RFW44_PerAddress	unit
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit
@@ -405,6 +406,7 @@ R-FW-40	FW	built, gap	The rendered ruleset behaves, without the rig. The netns t
 R-FW-41	FW	built	Extra ports on the firewall's own LAN interfaces. firewall.local_ports is a list ...	Q-FW-16	3,TestLocalPorts_RFW41_Validation,TestLocalPorts_RFW41_RenderOnTheZoneInterface,TestLocalPorts_RFW41_BeforeTheZoneDrop	rig+unit
 R-FW-42	FW	planned	Who the hold admits for ssh. With hold_ssh: lan (R-FW-6) the hold ...	Q-FW-18	0	none
 R-FW-43	FW	planned	dmzctl hold open. A command that, in one step, loads a hold ...	Q-FW-18	0	none
+R-FW-44	FW	built, gap	The ports report. internal/ports lists what the configuration opens, one row per ...	Q-FW-17	1,TestList_RFW44_PerAddress	unit
 R-HA-1	HA	built	ha.enabled: true turns HA on. Keys: role (primary | secondary, required), interface ...		1,TestHA_RHA1_RHA2_Refused	unit
 R-HA-2	HA	built	The following are refused with HA (texts in validation.md): - several LAN ...		1,TestHA_RHA1_RHA2_Refused	unit
 R-HA-3	HA	built	With HA the plan shall have packages keepalived and conntrack-tools, services keepalived.service ...		1,TestHA_RHA3_StandaloneEmitsNothing	unit
