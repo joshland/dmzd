@@ -109,5 +109,5 @@ Defects: [../bug_reports/](../bug_reports/README.md). History that no longer des
 
 ## Where a new document goes
 
-In one of the four folders, added to its table above at the right priority. A document that stops describing the current or next state moves to
+In one of the four folders, added to its table above at the right priority. A configuration example goes in [snippets/](snippets/README.md) with a row in its index (owner, 2026-12-03). A document that stops describing the current or next state moves to
 [old-docs/](old-docs/).
