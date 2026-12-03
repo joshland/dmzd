@@ -31,3 +31,32 @@ A, with B as its later generalization. Questions inside it for the owner: is `no
 Owner (2026-12-02), verbatim (one message answering six records): "q-fw-15: a + b is fine"
 
 Option A (`lan[].nat`) with B (the `firewall.nat` rule table) as its generalization; both are accepted.
+
+## Owner's note (2026-12-03), and what it changes
+
+Verbatim: "q-fw-15: In a fully developed firewall, we will liekly have to describe inter-zone nat policies.  lan<->grulan: masq, grulan<->lan: none, lan->wan: masq, etc.  So, we will need a way to describe this.  DNAT has a specific set of rules which are easier to describe.  SNAT and Masq may just need thier own dedicated secion"
+
+This makes B (the rule table) the primary form and A (`lan[].nat`) at most a shorthand. Three consequences:
+
+- **A directional policy per zone pair.** One entry per direction: `{from, to, action}` with `from` and `to` a zone or `wan`, and `action` one of `masquerade`, `snat` (with `address`) or `none`. `lan -> wan: masquerade` and `grulan -> lan: none` are two entries; "both ways" is two entries, never a symmetric shorthand (the two directions often differ).
+- **DNAT is separate.** Inbound port forwards are the `ports` entries of Q-FW-17 (target `nat`), with the rules of Q-FW-9 (source restriction, ranges, routed targets). They are not in the NAT policy.
+- **SNAT and masquerade have their own section**, not inside a zone. Sketch (shared with the HA pair, as the owner's placement rule of Q-FW-17 asks):
+
+```yaml
+nat:
+  - {from: lan,    to: wan,    action: masquerade}
+  - {from: lan,    to: grulan, action: masquerade}
+  - {from: grulan, to: lan,    action: none}
+  - {from: 10.1.2.0/24, to: wan, action: snat, address: wan.vip}   # a source network, first match wins
+```
+
+  Defaults keep every document that has no `nat:` rendering as today (each LAN zone masqueraded to the WAN, nothing between zones; R-NAT-3 `firewall.snat` entries still win).
+
+Of the three sub-questions: the third (is it part of the HA sync) is answered by the shared section; the first and the second are still open.
+
+### Still open
+
+1. **`none` toward a private WAN address**: warning (recommended: a routed upstream is legitimate) or error?
+2. **A zone-to-zone masquerade under HA**: the egress zone's VIP (recommended: a node's own address breaks the flow after a failover) or the node's own address? (Q-FW-17's "own address by default" is for ports a client connects to; the source of a translated flow is the VIP.)
+3. **Where the section lives**: a new top-level shared `nat:` (as sketched; it must be added to the HA sync's shared sections), or `firewall.nat`?
+4. **The first match and the default**: first match wins, and a pair with no entry keeps today's default? Or must every pair that is allowed to talk have an explicit entry (stricter, longer)?

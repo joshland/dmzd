@@ -1,9 +1,9 @@
 ---
 id: Q-VPN-3
 title: "Where an IPsec tunnel is configured: the key shape beside the WireGuard namespaces"
-status: open
+status: decided
 raised: 2026-12-03
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: [R-IPSEC-3, R-IPSEC-4, R-IPSEC-5, R-IPSEC-19]
 spec: [ipsec.md, vpn.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-VPN-3: Where an IPsec tunnel is configured: the key shape beside the WireGuard namespaces
 
-Decision: Not decided.
+Decision: Option A: a top-level `ipsec:` object whose tunnels name a `namespace:`; to be revisited if it proves wrong.
 
 ## Question
 
@@ -38,7 +38,9 @@ In `reference/gateway.schema.json` (the owner's file) `vpn` is a map of **namesp
 
 ## Decision
 
-Not decided.
+Owner (2026-12-03), verbatim: "q-vpn-3: option A, if we hate it we can revisit"
+
+Option A: a top-level `ipsec:` object (schema 2), tunnels naming a `namespace:`. No change to the owner's `reference/gateway.schema.json`.
 
 ## Actions
 
