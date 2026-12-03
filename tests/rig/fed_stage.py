@@ -378,11 +378,25 @@ def net_intact(t, tid):
     return t.rec(tid, bool(f), f"{WAN} keeps its address and the default route ({f and f['address']} via {f and f['gateway']})")
 
 
+def socket_answers():
+    import socket
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.settimeout(2)
+    try:
+        c.connect(SOCKET)
+        return True
+    except OSError:
+        return False
+    finally:
+        c.close()
+
+
 def apply_via_daemon(t, tid, window, args=(), settle=60):
     """dmzctl apply on the daemon's rollback window. Refuses to run in-process: the socket must answer first. Returns (rc, output)."""
     if not (active("dmzd.service") and os.path.exists(SOCKET)):
         t.rec(tid, False, "the daemon is not running: an apply would run in-process without a rollback; refused")
         return 99, ""
+    wait_for(socket_answers, 30, 1)      # a socket file that nobody listens on yet sends dmzctl down the in-process path (run 1193)
     rc, out = sh(["dmzctl", "apply", "--window", str(window), *args], timeout=600)
     end = time.time() + settle
     while rc and "waiting for its confirm" in out and time.time() < end:       # an earlier rollback is still finishing (R-APPLY-56)
