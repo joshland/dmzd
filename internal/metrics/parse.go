@@ -87,6 +87,7 @@ type wgPeer struct {
 	iface, peer string
 	handshake   float64
 	rx, tx      float64
+	allowed     string // the peer's allowed-ips, comma separated (the 4th column after the key)
 }
 
 // parseWgDump reads `wg show all dump`: an interface line has 5 fields, a peer line 9. The peer is named by the first 8 characters of its public key.
@@ -104,7 +105,7 @@ func parseWgDump(out string) []wgPeer {
 		if len(key) > 8 {
 			key = key[:8]
 		}
-		res = append(res, wgPeer{f[0], key, hs, rx, tx})
+		res = append(res, wgPeer{f[0], key, hs, rx, tx, f[4]})
 	}
 	return res
 }

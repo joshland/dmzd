@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -94,5 +95,61 @@ func TestMissingSourcesAreSkipped(t *testing.T) {
 	}
 	if v, ok := sn.Get("dmz_up"); !ok || v != 1 {
 		t.Error("dmz_up is always there")
+	}
+}
+
+// R-IPSEC-17: packets per WireGuard interface, a rekey when the handshake changes between collections, and the round trip of a probe through a tunnel.
+func TestCollect_RIPSEC17_WireGuardPacketsRekeysAndRTT(t *testing.T) {
+	run := &apply.FakeRunner{}
+	var mu sync.Mutex
+	hs := "1700000090"
+	run.OnFunc(`^ip netns exec vpn-rw wg show all dump`, func() apply.Result {
+		mu.Lock()
+		defer mu.Unlock()
+		return apply.Result{Stdout: "wg-rw\tPRIV\tPUB\t51820\toff\nwg-rw\tQRSTUVWXYZ012345\t(none)\t192.0.2.9:51820\t10.9.0.2/32,10.50.0.0/24\t" + hs + "\t5\t7\t25\n"}
+	})
+	run.On(`^ip netns list`, apply.Result{Stdout: "vpn-rw (id: 0)\n"})
+	run.On(`^ip netns exec vpn-rw ip -j -s link show type wireguard`, apply.Result{Stdout: `[{"ifname":"wg-rw","stats64":{"rx":{"packets":11},"tx":{"packets":13}}}]`})
+	run.On(`^ip netns exec vpn-rw ping -c 1 -W 1 -I wg-rw 10.9.0.2$`, apply.Result{Stdout: "64 bytes from 10.9.0.2: icmp_seq=1 ttl=64 time=0.412 ms\n"})
+	src := &Source{Run: run, Root: t.TempDir(), Version: "9.9.9", Now: func() time.Time { return time.Unix(1700000100, 0) }}
+	k := []string{"tunnel", "wg-rw", "kind", "wireguard", "peer", "QRSTUVWX", "namespace", "vpn-rw"}
+	sn := src.Collect(context.Background())
+	if v, ok := sn.Get("dmz_vpn_tunnel_packets_total", "tunnel", "wg-rw", "direction", "out"); !ok || v != 13 {
+		t.Errorf("packets out = %v %v", v, ok)
+	}
+	if v, ok := sn.Get("dmz_vpn_tunnel_rekeys_total", k...); !ok || v != 0 {
+		t.Errorf("first sight must count no rekey: %v %v", v, ok)
+	}
+	if _, ok := sn.Get("dmz_vpn_tunnel_rtt_seconds", k...); ok {
+		t.Error("no round trip before the first background probe")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		sn = src.Collect(context.Background())
+		if v, ok := sn.Get("dmz_vpn_tunnel_rtt_seconds", k...); ok {
+			if v < 0.0004 || v > 0.0005 {
+				t.Errorf("rtt = %v", v)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the background probe never gave a round trip")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	hs = "1700000095"
+	mu.Unlock()
+	sn = src.Collect(context.Background())
+	if v, _ := sn.Get("dmz_vpn_tunnel_rekeys_total", k...); v != 1 {
+		t.Errorf("a new handshake is one rekey: %v", v)
+	}
+}
+
+func TestHostAddr_RIPSEC17_OnlyASingleHostIsProbed(t *testing.T) {
+	for in, want := range map[string]string{"10.9.0.2/32": "10.9.0.2", "10.50.0.0/24,10.9.0.7/32": "10.9.0.7", "10.50.0.0/24": "", "fd00::2/128": "fd00::2", "(none)": ""} {
+		if got := hostAddr(in); got != want {
+			t.Errorf("hostAddr(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

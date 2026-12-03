@@ -25,7 +25,8 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_dir_bytes`, `dmz_dir_files` | `path` | size and file count of /var/lib/dmz, /var/log/dmz, /etc/dmz, /var/log/journal, /var/cache/pacman/pkg (every 5 minutes) |
 | `dmz_nft_counter_{packets,bytes}_total` | `table`, `name` | the named nftables counters (`ha_leak`, ...) |
 | `dmz_wg_peer_*` | `iface`, `peer`, `namespace` | latest handshake (unix time), bytes in and out; `peer` is the first 8 characters of the public key; `namespace` is set for a tunnel inside a VPN namespace |
-| `dmz_vpn_tunnel_up`, `_bytes_total{direction}`, `_sa_age_seconds` | `tunnel`, `kind`, `peer`, `namespace` | the same peers in the family shared with IPsec later (R-IPSEC-17): up (a handshake within 180 s), bytes, session age |
+| `dmz_vpn_tunnel_up`, `_bytes_total{direction}`, `_sa_age_seconds`, `_rekeys_total`, `_rtt_seconds` | `tunnel`, `kind`, `peer`, `namespace` | the same peers in the family shared with IPsec later (R-IPSEC-17): up (a handshake within 180 s), bytes, session age, rekeys seen, the round trip of a probe to a peer with a single tunnel address |
+| `dmz_vpn_tunnel_packets_total{direction}` | `tunnel`, `kind`, `namespace` | packets through the tunnel interface (per interface, not per peer) |
 | `dmz_apply_pending`, `dmz_apply_pending_seconds_left` | | an apply waits for its confirm |
 | `dmz_alert_firing` | `id`, `severity`, `subject` | dmzd's own alerts, 1 while firing, 0 once resolved |
 | `dmz_boot_seconds` | `stage` | the current boot's stages, from the boot check (R-ALERT-9): `kernel`, `userspace`, `pre_networkd`, `online_after_networkd`, `total`; absent until the check has run, about 30 s after the boot finished |

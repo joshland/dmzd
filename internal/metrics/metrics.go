@@ -75,6 +75,7 @@ type Source struct {
 	Now     func() time.Time
 
 	store storageCache // the directory sizes, refreshed every storageEvery (R-API-16)
+	wg    wgState      // rekey counts and tunnel round trips (R-IPSEC-17)
 }
 
 func (s *Source) path(p string) string { return filepath.Join(s.Root, p) }
@@ -276,7 +277,9 @@ func (s *Source) wireguard(ctx context.Context, now time.Time, add func(string, 
 			}
 		}
 	}
+	var probes []wgProbe
 	for _, ns := range spaces {
+		s.wgInterfaceStats(ctx, ns, add)
 		argv := []string{"wg", "show", "all", "dump"}
 		if ns != "" {
 			argv = append([]string{"ip", "netns", "exec", ns}, argv...)
@@ -303,6 +306,15 @@ func (s *Source) wireguard(ctx context.Context, now time.Time, add func(string, 
 				}
 			}
 			add("dmz_vpn_tunnel_up", up, t...)
+			add("dmz_vpn_tunnel_rekeys_total", s.wg.rekeys(ns, p.iface, p.peer, p.handshake), t...)
+			if rtt, ok := s.wg.rtt(ns, p.iface, p.peer); ok {
+				add("dmz_vpn_tunnel_rtt_seconds", rtt, t...)
+			}
+			if up == 1 {
+				if a := hostAddr(p.allowed); a != "" {
+					probes = append(probes, wgProbe{ns: ns, iface: p.iface, peer: p.peer, addr: a})
+				}
+			}
 			add("dmz_vpn_tunnel_bytes_total", p.rx, append(append([]string{}, t...), "direction", "in")...)
 			add("dmz_vpn_tunnel_bytes_total", p.tx, append(append([]string{}, t...), "direction", "out")...)
 			if p.handshake > 0 {
@@ -310,6 +322,7 @@ func (s *Source) wireguard(ctx context.Context, now time.Time, add func(string, 
 			}
 		}
 	}
+	s.wg.refresh(s.Run, probes)
 }
 
 // Text writes the snapshot in the Prometheus text exposition format, grouped by metric name.
@@ -390,6 +403,9 @@ var help = map[string]string{
 	"dmz_wg_peer_transmit_bytes_total":        "bytes sent to the WireGuard peer",
 	"dmz_vpn_tunnel_up":                       "1 when the tunnel's peer has a live session (WireGuard: a handshake within 180 s), by tunnel, kind and peer",
 	"dmz_vpn_tunnel_bytes_total":              "bytes through the tunnel's peer, by direction (in, out)",
+	"dmz_vpn_tunnel_packets_total":            "packets through the tunnel's interface, by direction (in, out); per interface, not per peer",
+	"dmz_vpn_tunnel_rekeys_total":             "sessions the exporter has seen renewed for the tunnel's peer since it started (WireGuard: a new handshake)",
+	"dmz_vpn_tunnel_rtt_seconds":              "round trip of an ICMP probe through the tunnel to the peer's single tunnel address, when it has one and answered",
 	"dmz_vpn_tunnel_sa_age_seconds":           "age of the tunnel's current session (WireGuard: the latest handshake)",
 	"dmz_apply_pending":                       "an apply waits for its confirm",
 	"dmz_apply_pending_seconds_left":          "seconds until the pending apply rolls back",
