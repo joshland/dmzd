@@ -101,7 +101,7 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	sn.Samples = append(sn.Samples, s.bootSamples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), s.bootRule(), s.wanLeaseRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
+			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), s.bootRule(), s.wanLeaseRule(), s.wanGatewayRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
 			if v := m.DhcpVips(); len(v) > 0 { // R-DHCP-15: an HA node with DHCP counts what is sent to its LAN VIPs
 				rules = append(rules, alerts.DHCPToVIP(alerts.DHCPVIPAddresses(v)))
 			}
@@ -170,6 +170,27 @@ func (s *Service) wanLeaseRule() alerts.Rule {
 			return nil
 		}
 		return alerts.WANLeaseConds(f)
+	}
+}
+
+// wanGatewayRule is AL-WAN-3 (R-ALERT-13): an HA node whose WAN gateway does not answer. The ping runs in the background every 5 s.
+func (s *Service) wanGatewayRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		if s.run == nil {
+			return nil
+		}
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		if s.wanGw.Every == 0 {
+			s.wanGw.Every = 5 * time.Second
+		}
+		g, ok := s.wanGw.Get(s.run, m)
+		if !ok {
+			return nil
+		}
+		return alerts.WANGatewayConds(g)
 	}
 }
 

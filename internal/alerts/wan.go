@@ -59,3 +59,24 @@ func DuplicateConds(ds []Duplicate) []Cond {
 	}
 	return out
 }
+
+// WANGateway is what AL-WAN-3 (R-ALERT-13) looks at: an HA node with a WAN default route, and whether the gateway answered a ping through the WAN interface.
+type WANGateway struct {
+	Wan     string
+	Gateway string
+	Up      bool
+}
+
+// WANGatewayFor is how long the gateway may stay silent before AL-WAN-3 fires. keepalived demotes the node after a few seconds (ha.wan_check.fall); this is
+// the alert for an outage that is not a blip (report-93: two 5 minute outages on the field pair raised nothing).
+const WANGatewayFor = 60 * time.Second
+
+// WANGatewayConds returns AL-WAN-3 when the WAN gateway does not answer.
+func WANGatewayConds(g WANGateway) []Cond {
+	if g.Up || g.Gateway == "" {
+		return nil
+	}
+	return []Cond{{ID: "AL-WAN-3", Subject: g.Wan, Class: Problem, Severity: "critical", For: WANGatewayFor, Req: "R-ALERT-13",
+		Reason: fmt.Sprintf("the WAN gateway %s does not answer on %s: no internet through this node although the link has carrier. "+
+			"Look at the modem and the provider; the HA check (keepalived dmz_wan_check) sees the same", g.Gateway, g.Wan)}}
+}

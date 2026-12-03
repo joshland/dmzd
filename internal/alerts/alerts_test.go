@@ -264,3 +264,14 @@ func TestOSPFNeighbors_ALRTG3_4(t *testing.T) {
 		t.Errorf("no OSPF, nothing: %+v", got)
 	}
 }
+
+// R-ALERT-13: AL-WAN-3 for a silent gateway, held 60 s.
+func TestWANGatewayConds_RALERT13(t *testing.T) {
+	if c := WANGatewayConds(WANGateway{Wan: "wan0", Gateway: "198.51.100.1", Up: true}); len(c) != 0 {
+		t.Errorf("answering: %v", c)
+	}
+	c := WANGatewayConds(WANGateway{Wan: "wan0", Gateway: "198.51.100.1"})
+	if len(c) != 1 || c[0].ID != "AL-WAN-3" || c[0].For != time.Minute || c[0].Severity != "critical" {
+		t.Errorf("silent: %+v", c)
+	}
+}

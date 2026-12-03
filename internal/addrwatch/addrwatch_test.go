@@ -112,3 +112,28 @@ var errExit = &exitErr{}
 type exitErr struct{}
 
 func (*exitErr) Error() string { return "exit status 1" }
+
+// R-ALERT-13: the gateway ping of an HA node; no rule on a node without a pair, or without a WAN default route (a shared-WAN standby).
+func TestGateway_RALERT13_PingsTheGatewayOfAnHANode(t *testing.T) {
+	ha := example(t, "gateway-ha-shared-wan.yml")
+	route := `^ip -4 route show default dev ` + ha.Wan.Name + `$`
+	f := &apply.FakeRunner{}
+	f.On(route, apply.Result{Stdout: "default via 198.51.100.1 proto dhcp src 198.51.100.140 metric 100\n"})
+	f.On(`^ping -c 1 -W 1 -I `+ha.Wan.Name+` 198.51.100.1$`, apply.Result{Err: errExit})
+	g, ok := Gateway(context.Background(), f, ha)
+	if !ok || g.Up || g.Gateway != "198.51.100.1" {
+		t.Fatalf("silent gateway: %+v %v", g, ok)
+	}
+	f2 := &apply.FakeRunner{}
+	f2.On(route, apply.Result{Stdout: "default via 198.51.100.1 proto dhcp\n"})
+	if g, ok := Gateway(context.Background(), f2, ha); !ok || !g.Up {
+		t.Errorf("answering gateway: %+v %v", g, ok)
+	}
+	f3 := &apply.FakeRunner{} // no default route on the WAN: the standby
+	if _, ok := Gateway(context.Background(), f3, ha); ok || len(f3.Ran("ping")) != 0 {
+		t.Errorf("no route must not ping: %v", f3.Log)
+	}
+	if _, ok := Gateway(context.Background(), f, example(t, "gateway-standalone.yml")); ok {
+		t.Error("a node outside a pair is not checked")
+	}
+}
