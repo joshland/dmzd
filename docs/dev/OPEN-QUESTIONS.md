@@ -13,6 +13,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 |---|---|---|---|
 | [Q-VPN-3](../decision/Q-VPN-3.md) | Open | Where an IPsec tunnel is configured: a top-level `ipsec:`, inside the namespace, a `type` on the WireGuard tunnel, or `vpn.ipsec` (the reference schema's `vpn` is a map of namespaces) | Pick A to D; recommended A. Blocks the IPsec schema, validator and renderer |
 | [Q-FW-17](../decision/Q-FW-17.md) | Open | One way to describe a port: bound to an address (the interface's own by default, even under HA), with a target (local, NAT, IPsec, WireGuard), in the shared `firewall` section, not under the interfaces; and one listing of what is open on an address | Answer the five questions; Q-FW-3's "every WAN-side shared address" would change |
+| [Q-HA-39](../decision/Q-HA-39.md) | Needs discussion | An IPv6 control plane for a VIP pair (BGP-unnumbered style: the guard moves the IPv4 VIPs, keepalived leaves the VIP pair); the all-VIP model stays out | Answer four questions |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Needs discussion | `node.yml` (written at the takeover) and `dmzd.yml`, the end of schema 1, and docs/snippets | Which keys are in node.yml, the paths, who writes node.yml, the owner's reference files, migrating the field unit |
 
 ## Work lists that are not decisions

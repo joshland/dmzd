@@ -7,7 +7,7 @@ decided:
 decider: owner
 blocks: []
 spec: [spec/firewall.md, spec/cli.md]
-related: [Q-CFG-10, Q-FW-3, Q-FW-9, Q-FW-15, Q-FW-16, Q-FEAT-5, Q-VPN-3]
+related: [Q-HA-39, Q-CFG-10, Q-FW-3, Q-FW-9, Q-FW-15, Q-FW-16, Q-FEAT-5, Q-VPN-3]
 superseded_by:
 ---
 
@@ -64,6 +64,14 @@ firewall:
 Verbatim: "With the split between node-local settings, and dmzd global settings, I thinkt hat the firewall and VPN features should not be in under the interfaces themsevles."
 
 This replaces the "under each interface" shape of the first draft (question 2 below is answered by it). The format questions in the same message are [Q-CFG-10](Q-CFG-10.md).
+
+## Owner's third note (2026-12-03)
+
+Verbatim: "q-fw-17: I think that the confusion is between _configuration_ and _reporting_. We want configuration to be predictable and concise.  We want reporting to be flexible and informative. I want to avoid the admin reading multiple sections to understand the firewall rules and nat entries, and that should also be facilitated by commands to report on open ports for addresses.  All firewalls suffer from this tension."
+
+Two principles follow, and they settle the shape: (1) **configuration is one concise form** (the `ports` entry; no second place for the same fact); (2) **reporting joins what configuration keeps apart**: `dmzctl ports` shows, per address, the firewall rule, the NAT entry, the local service and the tunnel in one table, so the admin never reads several sections to learn what an address does. The first draft's reporting section stands, and widens: the listing covers every source of an open port, the old keys included (services, `local_ports`, `port_forwards`, pinholes, BGP, the overlay port), not only the new `ports` entries.
+
+The other half of the note (a different VIP strategy, an IPv6 control plane) is [Q-HA-39](Q-HA-39.md).
 
 ## Questions for the owner
 
