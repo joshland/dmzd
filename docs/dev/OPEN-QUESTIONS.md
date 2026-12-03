@@ -11,6 +11,7 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
+| [Q-NET-8](../decision/Q-NET-8.md) | open | An optional uplink pinger: targets (the gateway by default, the lease DNS servers, 1.1.1.1 and 8.8.8.8, explicit addresses), and whether it only alerts or also moves HA | Choose A, B or C (recommended: C, off by default) |
 
 ## Work lists that are not decisions
 
