@@ -7,7 +7,7 @@ decided:
 decider: owner
 blocks: []
 spec: [spec/firewall.md, spec/cli.md]
-related: [Q-FW-3, Q-FW-9, Q-FW-15, Q-FW-16, Q-FEAT-5, Q-VPN-3]
+related: [Q-CFG-10, Q-FW-3, Q-FW-9, Q-FW-15, Q-FW-16, Q-FEAT-5, Q-VPN-3]
 superseded_by:
 ---
 
@@ -40,31 +40,35 @@ Your rule "default to the interface's own address, even under HA" differs from Q
 
 ### Configuration: an entry names an address, a port and a target
 
-One entry shape, written under the interface or zone it belongs to:
+Amended 2026-12-03 after the owner's second note (below): the entries are **not** under the interfaces. `firewall` and `vpn` are already the shared sections of an HA pair (`SharedSections`, internal/api/sync.go), and `wan`, `lan` and `ha` are the node-local ones. A port entry under `wan:` would be node-local and would never sync, so the entry lives in the shared `firewall` section and names its address symbolically, which each node resolves to its own address:
 
 ```yaml
-wan:
+firewall:
   ports:
-    - {proto: tcp, port: 443, to: {nat: 10.0.1.20}}                 # interface address (default)
-    - {proto: tcp, port: 8443, on: vip, to: {nat: 10.0.1.20, port: 443}}
-    - {proto: tcp, port: 22, on: 203.0.113.9, to: local}            # a named address
+    - {proto: tcp, port: 443, to: {nat: 10.0.1.20}}                  # on: wan (default)
+    - {proto: tcp, port: 8443, on: wan.vip, to: {nat: 10.0.1.20, port: 443}}
+    - {proto: tcp, port: 22, on: wan.203.0.113.9, to: local}          # a literal address of that interface
     - {proto: udp, port: 51820, to: {wg: wg0}}
     - {proto: udp, port: 500, to: {ipsec: site-b}}
 ```
 
-- `on:` is an address on that interface, or the word `vip` for its shared address under HA. Absent: the interface's own address. An address not configured on the interface is a validation error.
-- `to:` is one of `local` (the firewall's own service), `nat: ADDR[, port: N]` (DNAT, targets in routed subnets under Q-FEAT-5), `wg: NAME`, `ipsec: NAME` (the namespace's tunnel; keys follow Q-VPN-3). Exactly one.
-- `port` is a number, a range or a list (R-CFG-33); `from:` limits the sources (as Q-FW-9 and R-FW-41); `comment:` is carried to the ruleset.
-- The existing keys stay as the way to say the same thing until the owner retires them: `port_forwards` is `to: nat`, `local_ports` is `to: local` on a LAN zone, the services are `to: local` with a name. The renderer would read both into one typed list, so output and reporting come from one model.
+- `on:` is `<interface>` (its own address: the default is `wan`), `<interface>.vip` (its shared address under HA) or `<interface>.<address>` (an address configured on it). So "close to interfaces and addresses" holds by reference, and the same shared text is right on both nodes (each node's own address differs, the name does not). An address not on the interface is a validation error.
+- The rest (`to:`, `port`, `from:`, `comment:`, the old keys as sugar) is as before.
 
 ### Reporting: what is open on an address
 
 `dmzctl ports [--address A] [--interface I] [--json]` prints one row per (address, proto, port): the interface, the address, the target (`local ssh`, `nat 10.0.1.20:443`, `wg wg0`, `ipsec site-b`), the allowed sources, and the packet counter of its rule. It is built from the same typed list the renderer uses, never from the live ruleset, so what it shows is what was configured; a `--live` column compares with `ss` for local ports and flags a port that is open but has no listener. The web page and the MCP tool call the same function.
 
+## Owner's second note (2026-12-03)
+
+Verbatim: "With the split between node-local settings, and dmzd global settings, I thinkt hat the firewall and VPN features should not be in under the interfaces themsevles."
+
+This replaces the "under each interface" shape of the first draft (question 2 below is answered by it). The format questions in the same message are [Q-CFG-10](Q-CFG-10.md).
+
 ## Questions for the owner
 
 1. **Q-FW-3 reversal.** Is "no `on:` means the interface's own address only, under HA too" the rule for forwards as well, so a forward that must survive a failover names `vip`? Existing configs with a bare forward on an HA pair would stop following the VIP; this needs a warning, and a migration (the validator would say "add `on: vip`").
-2. **Where it lives.** Under each interface (`wan.ports`, `lan[].ports`) as above, or one top-level `ports:` list with an `interface:` per entry? The first keeps ports next to addresses, as you asked; the second is one place to read.
+2. **Where it lives.** Answered: the shared `firewall` section (`firewall.ports`), naming `on:` symbolically. Open only: `firewall.ports`, or a new shared `ports:` section (which must then be added to `SharedSections`)?
 3. **To a tunnel.** What does `to: {wg: wg0}` mean: DNAT to the peer's address behind the tunnel, or accept the port on the tunnel interface only? I propose the first for forwards and the second for `local`.
 4. **Old keys.** Keep `port_forwards`, `local_ports` and the services as sugar, or retire them on the next schema line? `reference/gateway.schema.json` is yours; I would hand you a patch.
 5. **Reporting.** Is configured-only enough for the first cut, with `--live` later?
