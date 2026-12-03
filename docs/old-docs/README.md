@@ -15,6 +15,7 @@ next, and nothing here is maintained: links inside may be broken and are not che
 | What | Why it is here |
 |---|---|
 | [agent-rules-removed-2026-11-22.md](agent-rules-removed-2026-11-22.md) | rules removed or rewritten in CLAUDE.md, AGENTS.md and the assistant's memory on 2026-11-22, with the old text, for later consideration |
+| [Q-RIG-3-evidence-2026-10.md](Q-RIG-3-evidence-2026-10.md) | the full text of decision record Q-RIG-3 when it was closed: rig phases V and W of 2026-10-28, with the captures and run tables |
 | [CI-RUN-132.md](CI-RUN-132.md) | the report of one CI run (2026-11-06) |
 | [STATUS-2026-11-10.md](STATUS-2026-11-10.md), [STATUS-2026-11-13.md](STATUS-2026-11-13.md) | snapshots of where the work stood; replaced by the plan, the summaries and the spec |
 | [fable-spec/](fable-spec/) | the formula-era reference spec and its difference report; superseded by the spec (the formula is deprecated and not a reference) |
