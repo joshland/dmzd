@@ -30,6 +30,7 @@ Q-CFG-6	CFG	decided	2026-11-09	Is the JSON Schema the standard for null and stri
 Q-CFG-7	CFG	decided	2026-11-10	Are YAML anchors and aliases allowed in gateway.yml?	Option A. Anchors, aliases and merge keys are refused.	R-CFG-48	Q-CFG-1,Q-CFG-6
 Q-CFG-8	CFG	decided	2026-11-10	Integers as hostnames and hostname labels	Numeric names are valid but must be quoted strings; a bare integer stays refused (Q-CFG-3).	R-CFG-4,R-VAL-20,R-VAL-213,R-VAL-274	Q-CFG-1,Q-CFG-3
 Q-CFG-9	CFG	decided	2026-11-30	Add firewall.local_ports to reference/gateway.schema.json	A: firewall.local_ports is added to reference/gateway.schema.json, with the owner's approval.	R-FW-41	Q-FW-16
+Q-CFG-10	CFG	open	2026-12-03	One document for admins and another for the services: YAML plus JSON, and a standard shape	Not decided.	R-CFG-1	Q-API-1,Q-CFG-9,Q-FW-17
 Q-CLI-1	CLI	decided	2026-10-27	argparse prefix abbreviations	Go dmzctl accepts unique prefixes of long options.		
 Q-CLI-2	CLI	decided	2026-10-27	dmz-setup in the dmzd era	A builder that keeps keys it does not ask about; warn in the formula now.	R-CLI-37	
 Q-CLI-3	CLI	decided	2026-10-27	Lenient enrolment blob decoding	JSON integers only and fixed texts (a deviation).		
@@ -105,7 +106,7 @@ Q-FW-13	FW	decided	2026-11-17	NAT policy: an explicit choice per zone and networ
 Q-FW-14	FW	decided	2026-11-17	NAT reflection (hairpin): should a LAN client reach a port-forwarded service through the WAN address, and how	A now: no reflection rule; split DNS is the answer. Owner: "q-fw-14: A now, add a note for future devleopment that wes hould revisit this." ...	R-NAT-1	Q-FW-13
 Q-FW-15	FW	decided	2026-11-19	The shape of the per-zone NAT policy (Q-FW-13): keys, defaults, precedence and the HA address	Option A (lan[].nat) with B (the firewall.nat rule table) as its generalization; both are accepted.	R-HA-19,R-NAT-3	Q-FW-13,Q-FW-14,Q-HA-30
 Q-FW-16	FW	decided	2026-11-30	Which ports other than ssh, dhcp, dns, icmp and api may a LAN zone reach on the firewall itself, and from ...	B: firewall.local_ports (R-FW-41) opens extra ports on a LAN zone; key names and defaults need the owner's review.	R-API-8,R-FW-41	Q-API-1,Q-CFG-9,Q-FW-13
-Q-FW-17	FW	open	2026-12-03	One way to describe a port: bound to an address, with a target; and one way to show them	Not decided.	R-CFG-33,R-FW-41,R-NAT-2	Q-FEAT-5,Q-FW-3,Q-FW-9,Q-FW-15,Q-FW-16,Q-VPN-3
+Q-FW-17	FW	open	2026-12-03	One way to describe a port: bound to an address, with a target; and one way to show them	Not decided.	R-FW-41,R-NAT-2	Q-CFG-10,Q-FEAT-5,Q-FW-3,Q-FW-9,Q-FW-15,Q-FW-16,Q-VPN-3
 Q-HA-1	HA	decided	2026-10-27	preempt: false keeps the maintenance weight at -80	Weight 0 for maintenance with nopreempt, then a rig test.		
 Q-HA-2	HA	decided	2026-10-27	HA with a bird WAN	Refuse it until rig-tested; see Q-SCOPE-1.		Q-SCOPE-1
 Q-HA-3	HA	decided	2026-10-27	WireGuard keys are not copied to the HA peer	dmzd syncs tunnel keys over the HA channel (not in the formula).		
