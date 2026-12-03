@@ -12,7 +12,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 | Id | Status | Question | What is needed |
 |---|---|---|---|
 | [Q-FW-17](../decision/Q-FW-17.md) | Open | One way to describe a port: bound to an address (the interface's own by default, even under HA), with a target (local, NAT, IPsec, WireGuard), in the shared `firewall` section, not under the interfaces; and one listing of what is open on an address | Answer the five questions; Q-FW-3's "every WAN-side shared address" would change |
-| [Q-FW-15](../decision/Q-FW-15.md) | Open (one detail) | `firewall.nat`, first match wins; masquerade from the interface address, the VIP when there is one; `none` and IPv6 get no verdict, only reporting | When no entry matches once a table exists: translate nothing (recommended), with the validator requiring an explicit entry per LAN zone toward the WAN? |
 | [Q-HA-39](../decision/Q-HA-39.md) | Needs discussion | An IPv6 control plane for a VIP pair (BGP-unnumbered style: the guard moves the IPv4 VIPs, keepalived leaves the VIP pair); the all-VIP model stays out | Answer four questions |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
 
@@ -30,6 +29,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-03 | [Q-FW-15](../decision/Q-FW-15.md) | The per-zone NAT policy: `firewall.nat`, first match wins | Unmatched LAN-to-WAN traffic is `auto`: masquerade from the shared WAN address, else the VIP, else the interface address; everything else untranslated unless an entry says so; no verdict on `none` or IPv6; `dmzctl nat` reports it (amended 2026-12-03) |
 | 2026-12-03 | [Q-VPN-3](../decision/Q-VPN-3.md) | Where an IPsec tunnel is configured | Option A: a top-level `ipsec:` whose tunnels name a `namespace:`; revisit if it proves wrong |
 | 2026-12-03 | [Q-FW-18](../decision/Q-FW-18.md) | Who may reach ssh while the hold is in force | Option B: the LAN's configured ranges always, plus the private ranges; the HA link by the peer address; WAN only by the flag, metered; `firewall.hold_strict` (best effort); `dmzctl hold open` (shape open) |
 | 2026-12-03 | [Q-CFG-10](../decision/Q-CFG-10.md) | Admin YAML, a derived strict JSON, and a standard shape | Option B: `dmzctl fmt` expands anchors and merge keys and shows a meaningful diff; derived JSON for the services; the local box's config is split in two files (Q-CFG-11) |

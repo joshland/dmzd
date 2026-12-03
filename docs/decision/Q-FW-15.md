@@ -81,3 +81,17 @@ The question was: for a pair of zones that **no entry of the table matches**, wh
 **Recommendation: (b).** Once `firewall.nat` exists, the table is the whole policy and no match means no translation, which is "no magic". To make that safe, `dmzctl nat --as-config` prints today's implicit rules as explicit entries ready to paste, and `dmzctl nat` always shows the effective table, implicit rows marked. An admin who writes a table and forgets `lan -> wan` loses internet for that zone; the report and the apply's plan say so before it happens (the plan lists the NAT changes), and the validator does not guess for them.
 
 Open for the owner: is (b) right, including the cost that a forgotten `lan -> wan` entry cuts a zone off? The alternative is a middle path: the validator refuses a table that leaves a LAN zone with no entry toward the WAN unless an explicit `none` entry says so ("say it either way"), which keeps "no magic" and removes the silent failure.
+
+### Owner's answer on the no-entry question (2026-12-03)
+
+Verbatim: "no entry: I think that we default to assuming lan->wan is masqueraded, e.g. "auto" - auto defaults to masq'ing lan traffic and using the VIP, if present, or the shared IP if shared-wan"
+
+Decided:
+
+- **A LAN zone's traffic toward the WAN that no `firewall.nat` entry matches is treated as `auto`**, whether or not the document has a table. `auto` is also an action an admin may write (`{from: lan, to: wan, action: auto}`), and an admin who does not want it writes `{from: lan, to: wan, action: none}` first (first match wins).
+- **`auto` masquerades the zone's traffic to the WAN from**: the shared WAN address with a shared-WAN pair; else the VIP when there is one; else the node's own WAN interface address. (An explicit `masquerade` or `snat` entry with an `address:` overrides.)
+- **Everything else is not translated unless an entry says so**: between zones, and toward the WAN from anything that is not a LAN zone. The implicit rule is the one `auto` row only.
+- This replaces my recommendation (no match, no translation, plus a validator rule per zone): not needed, the `auto` row is the default. It is visible, not hidden: `dmzctl nat` lists it as an implicit row marked `auto (implicit)`, and `dmzctl nat --as-config` prints it as an explicit entry to paste.
+- IPv6 stays as decided above: no translation unless an entry says `family: 6`; `auto` is IPv4.
+
+No question is open in Q-FW-15 now; what remains is the requirement and the build (the table, `auto`, `dmzctl nat`, goldens that do not change for existing documents).
