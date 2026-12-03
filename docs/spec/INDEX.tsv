@@ -463,7 +463,7 @@ R-IPSEC-13	IPSEC	planned	Staging: (1) single node and shared-WAN pair, (2) VIP-H
 R-IPSEC-14	IPSEC	planned	On a shared-WAN pair the guard decides who holds the WAN and ...	Q-VPN-2	0	none
 R-IPSEC-15	IPSEC	planned	On a VIP-HA pair each node has its own XFRM interface (a ...	Q-HA-6,Q-VPN-2	0	none
 R-IPSEC-16	IPSEC	planned	dmzctl vpn status shall show each IPsec tunnel beside the WireGuard ones: ...	Q-VPN-2	0	none
-R-IPSEC-17	IPSEC	planned	GET /metrics shall export, for every tunnel of either kind, dmz_vpn_tunnel_up{tunnel,kind}, dmz_vpn_tunnel_bytes_total{tunnel,kind,direction}, ...	Q-VPN-2	0	none
+R-IPSEC-17	IPSEC	built, gap	GET /metrics shall export, for every tunnel peer of either kind (labels ...	Q-VPN-2	1,TestCollect	unit
 R-IPSEC-18	IPSEC	planned	The engine shall raise an alert for a tunnel that stays down ...	Q-VPN-2	0	none
 R-IPSEC-19	IPSEC	planned	Tier 1, in make check: validator cases per field (R-IPSEC-4), render goldens ...	Q-VPN-2	0	none
 R-IPSEC-20	IPSEC	planned	Rig phase IP, the IPsec twin of phase X (X.S2S): one apparatus, ...	Q-VPN-2	0	rig

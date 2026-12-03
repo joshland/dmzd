@@ -37,6 +37,10 @@ func TestCollect(t *testing.T) {
 	run.On(`^nft -j list counters`, apply.Result{Stdout: `{"nftables":[{"metainfo":{}},{"counter":{"family":"inet","name":"ha_leak","table":"dmz","packets":3,"bytes":300}}]}`})
 	run.On(`^wg show all dump`, apply.Result{Stdout: "wgadm-lan\tPRIV\tPUBLICKEY\t51900\toff\n" +
 		"wgadm-lan\tABCDEFGHIJKLMNOP\t(none)\t10.0.0.2:51900\tfd00::2/128\t1700000000\t11\t22\t25\n"})
+	run.On(`^ip netns list`, apply.Result{Stdout: "vpn-rw (id: 0)\n"})
+	run.On(`^ip netns exec vpn-rw wg show all dump`, apply.Result{Stdout: "wg-rw\tPRIV\tPUB\t51820\toff\n" +
+		"wg-rw\tQRSTUVWXYZ012345\t(none)\t192.0.2.9:51820\t10.9.0.2/32\t1700000090\t500\t700\t25\n" +
+		"wg-rw\tZZZZYYYYXXXX0000\t(none)\t(none)\t10.9.0.3/32\t0\t0\t0\t25\n"})
 	now := time.Unix(1700000100, 0)
 	src := &Source{Run: run, Root: root, Version: "9.9.9", Now: func() time.Time { return now },
 		Links:   func() []string { return []string{"wan0", "lan0", "gone0"} },
@@ -54,6 +58,14 @@ func TestCollect(t *testing.T) {
 		{"dmz_service_active", []string{"unit", "nftables"}, 1}, {"dmz_service_active", []string{"unit", "dnsdist"}, 0},
 		{"dmz_nft_counter_packets_total", []string{"name", "ha_leak"}, 3},
 		{"dmz_wg_peer_latest_handshake_seconds", []string{"peer", "ABCDEFGH"}, 1700000000}, {"dmz_wg_peer_transmit_bytes_total", []string{"iface", "wgadm-lan"}, 22},
+		// R-IPSEC-17: the tunnels of a VPN namespace, in the family shared with IPsec
+		{"dmz_vpn_tunnel_up", []string{"tunnel", "wg-rw", "peer", "QRSTUVWX", "namespace", "vpn-rw", "kind", "wireguard"}, 1},
+		{"dmz_vpn_tunnel_up", []string{"peer", "ZZZZYYYY"}, 0},
+		{"dmz_vpn_tunnel_bytes_total", []string{"peer", "QRSTUVWX", "direction", "in"}, 500},
+		{"dmz_vpn_tunnel_bytes_total", []string{"peer", "QRSTUVWX", "direction", "out"}, 700},
+		{"dmz_vpn_tunnel_sa_age_seconds", []string{"peer", "QRSTUVWX"}, 10},
+		{"dmz_wg_peer_receive_bytes_total", []string{"peer", "QRSTUVWX", "namespace", "vpn-rw"}, 500},
+		{"dmz_vpn_tunnel_up", []string{"tunnel", "wgadm-lan"}, 1}, // the main namespace's peer: its handshake is 100 s old
 		{"dmz_apply_pending", nil, 1}, {"dmz_apply_pending_seconds_left", nil, 90},
 	} {
 		if got, ok := sn.Get(tc.name, tc.kv...); !ok || got != tc.want {

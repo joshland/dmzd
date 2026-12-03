@@ -24,7 +24,8 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_unit_restarts_total` | `unit` | systemd restarts of the unit (NRestarts) |
 | `dmz_dir_bytes`, `dmz_dir_files` | `path` | size and file count of /var/lib/dmz, /var/log/dmz, /etc/dmz, /var/log/journal, /var/cache/pacman/pkg (every 5 minutes) |
 | `dmz_nft_counter_{packets,bytes}_total` | `table`, `name` | the named nftables counters (`ha_leak`, ...) |
-| `dmz_wg_peer_*` | `iface`, `peer` | latest handshake (unix time), bytes in and out; `peer` is the first 8 characters of the public key |
+| `dmz_wg_peer_*` | `iface`, `peer`, `namespace` | latest handshake (unix time), bytes in and out; `peer` is the first 8 characters of the public key; `namespace` is set for a tunnel inside a VPN namespace |
+| `dmz_vpn_tunnel_up`, `_bytes_total{direction}`, `_sa_age_seconds` | `tunnel`, `kind`, `peer`, `namespace` | the same peers in the family shared with IPsec later (R-IPSEC-17): up (a handshake within 180 s), bytes, session age |
 | `dmz_apply_pending`, `dmz_apply_pending_seconds_left` | | an apply waits for its confirm |
 | `dmz_alert_firing` | `id`, `severity`, `subject` | dmzd's own alerts, 1 while firing, 0 once resolved |
 | `dmz_boot_seconds` | `stage` | the current boot's stages, from the boot check (R-ALERT-9): `kernel`, `userspace`, `pre_networkd`, `online_after_networkd`, `total`; absent until the check has run, about 30 s after the boot finished |
@@ -111,7 +112,7 @@ and how long it and the CA have left; AL-API-1 (warning) fires when the renewal 
 A box that Prometheus cannot reach is best scraped over a VPN or the overlay. A timer that posts the socket's output to a Pushgateway works too,
 but the Pushgateway keeps the last value of a dead box, so "node down" never fires; it is not shipped.
 
-Not yet exported: WireGuard tunnels inside VPN namespaces (they need `ip netns exec`), DHCP lease counts, dnsdist and Knot Resolver statistics, the HA guard's status JSON, per-zone flow counters.
+Not yet exported: DHCP lease counts, dnsdist and Knot Resolver statistics, the HA guard's status JSON, per-zone flow counters.
 
 ## Alerts: `GET /v1/alerts`, `POST /v1/alerts/ack`
 

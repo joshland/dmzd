@@ -169,7 +169,7 @@ func (s *Source) Collect(ctx context.Context) *Snapshot {
 	if s.Run != nil {
 		s.nftCounters(ctx, add)
 		s.nftRuleCounters(ctx, add)
-		s.wireguard(ctx, add)
+		s.wireguard(ctx, sn.Time, add)
 		if s.BGP != nil && s.BGP() {
 			s.bgp(ctx, add)
 		}
@@ -260,15 +260,55 @@ func (s *Source) nftCounters(ctx context.Context, add func(string, float64, ...s
 	}
 }
 
-func (s *Source) wireguard(ctx context.Context, add func(string, float64, ...string)) {
-	r := s.Run.Run(ctx, apply.Cmd{Argv: []string{"wg", "show", "all", "dump"}})
-	if !r.OK() {
-		return
+// wgRecent is how long after a handshake a WireGuard peer counts as connected (the protocol rejects a session after 180 s, as `dmzctl status` does).
+const wgRecent = 180
+
+// wireguard exports the WireGuard peers of the main namespace and of every VPN namespace (R-IPSEC-17: the tunnels live in namespaces, so
+// `wg show all dump` of the main namespace saw none of them). The legacy dmz_wg_peer_* series keep their names and gain a `namespace` label for a peer
+// inside one; dmz_vpn_tunnel_* is the family shared with IPsec (`kind` is "wireguard"): up (a handshake within wgRecent), the bytes in and out, and the
+// age of the session. The peer label is the first 8 characters of the public key.
+func (s *Source) wireguard(ctx context.Context, now time.Time, add func(string, float64, ...string)) {
+	spaces := []string{""}
+	if r := s.Run.Run(ctx, apply.Cmd{Argv: []string{"ip", "netns", "list"}}); r.OK() {
+		for _, ln := range strings.Split(r.Stdout, "\n") {
+			if f := strings.Fields(ln); len(f) > 0 {
+				spaces = append(spaces, f[0])
+			}
+		}
 	}
-	for _, p := range parseWgDump(r.Stdout) {
-		add("dmz_wg_peer_latest_handshake_seconds", p.handshake, "iface", p.iface, "peer", p.peer)
-		add("dmz_wg_peer_receive_bytes_total", p.rx, "iface", p.iface, "peer", p.peer)
-		add("dmz_wg_peer_transmit_bytes_total", p.tx, "iface", p.iface, "peer", p.peer)
+	for _, ns := range spaces {
+		argv := []string{"wg", "show", "all", "dump"}
+		if ns != "" {
+			argv = append([]string{"ip", "netns", "exec", ns}, argv...)
+		}
+		r := s.Run.Run(ctx, apply.Cmd{Argv: argv})
+		if !r.OK() {
+			continue
+		}
+		for _, p := range parseWgDump(r.Stdout) {
+			l := []string{"iface", p.iface, "peer", p.peer}
+			t := []string{"tunnel", p.iface, "kind", "wireguard", "peer", p.peer}
+			if ns != "" {
+				l = append(l, "namespace", ns)
+				t = append(t, "namespace", ns)
+			}
+			add("dmz_wg_peer_latest_handshake_seconds", p.handshake, l...)
+			add("dmz_wg_peer_receive_bytes_total", p.rx, l...)
+			add("dmz_wg_peer_transmit_bytes_total", p.tx, l...)
+			up, age := 0.0, 0.0
+			if p.handshake > 0 {
+				age = now.Sub(time.Unix(int64(p.handshake), 0)).Seconds()
+				if age <= wgRecent {
+					up = 1
+				}
+			}
+			add("dmz_vpn_tunnel_up", up, t...)
+			add("dmz_vpn_tunnel_bytes_total", p.rx, append(append([]string{}, t...), "direction", "in")...)
+			add("dmz_vpn_tunnel_bytes_total", p.tx, append(append([]string{}, t...), "direction", "out")...)
+			if p.handshake > 0 {
+				add("dmz_vpn_tunnel_sa_age_seconds", age, t...)
+			}
+		}
 	}
 }
 
@@ -348,6 +388,9 @@ var help = map[string]string{
 	"dmz_wg_peer_latest_handshake_seconds":    "unix time of the peer's latest handshake, 0 if none",
 	"dmz_wg_peer_receive_bytes_total":         "bytes received from the WireGuard peer",
 	"dmz_wg_peer_transmit_bytes_total":        "bytes sent to the WireGuard peer",
+	"dmz_vpn_tunnel_up":                       "1 when the tunnel's peer has a live session (WireGuard: a handshake within 180 s), by tunnel, kind and peer",
+	"dmz_vpn_tunnel_bytes_total":              "bytes through the tunnel's peer, by direction (in, out)",
+	"dmz_vpn_tunnel_sa_age_seconds":           "age of the tunnel's current session (WireGuard: the latest handshake)",
 	"dmz_apply_pending":                       "an apply waits for its confirm",
 	"dmz_apply_pending_seconds_left":          "seconds until the pending apply rolls back",
 	"dmz_apply_state_corrupt":                 "1 when the state of an earlier apply is unreadable and applies are refused",
