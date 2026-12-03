@@ -1,9 +1,9 @@
 ---
 id: Q-VPN-2
 title: "IPsec: shapes (single, shared-HA, VIP-HA), VTI endpoints, namespaces, and the WireGuard/IPsec rig and performance apparatus"
-status: needs-discussion
+status: decided
 raised: 2026-12-03
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: []
 spec: [vpn.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-VPN-2: IPsec: shapes, VTI endpoints, namespaces, test and performance apparatus
 
-Decision: Not decided. The owner gave the staging and the shape; the open points are listed below.
+Decision: IPsec goes in NEXT: route-based strongSwan, shared daemon, isolated namespaces, no policy mode, VIP-HA active/passive; active/active in NEXT-NEXT.
 
 ## Question
 
@@ -40,11 +40,13 @@ Stage it as the owner says: (1) single-node, then shared-HA (the guard decides w
 
 ## Decision
 
-Not decided. Waiting for the owner on options 1 to 6, in particular 2 (policy mode), 4 (VIP-HA shape) and 5 (the namespace model).
+Owner (2026-12-03), verbatim: "IPsec: good for now.  Proceed with your plans, but put IPsec in Next, and Put Active/Active ipsec in Next-Next.  That will require routing protocols, and we might ned to work out various testing endpoints. I plan to resist policy routing uness I have an actual user who really wants it.  I already hate IPsec, but people must use it in some places."
+
+The recommendation stands: strongSwan only (option 1); route-based only, no policy mode until a real user needs it (2a); the local endpoint per tunnel is `node`, `vip` or `wan` (3); VIP-HA starts active/passive, a VTI per node (4); one shared charon with the tunnel in an isolated namespace (5, model 1); one rig and performance apparatus for WireGuard and IPsec, with tunnel metrics for WireGuard first (6). **NEXT** holds IPsec (staged: single-node and shared-HA, then VIP-HA active/passive). **NEXT-NEXT** holds active/active IPsec, which needs routing protocols and test endpoints to be worked out.
 
 ## Actions
 
-- [ ] NEXT-NEXT row (done with this record).
+- [x] NEXT and NEXT-NEXT rows (docs/dev/NEXT-RELEASE.md, 2026-12-03).
 - [ ] Spec: `vpn.md` IPsec requirements, config keys (the schema is the owner's file: prepare a patch), alerts, metrics.
 - [ ] Tunnel metrics for WireGuard (the namespaced gap) before IPsec ships.
 - [ ] Rig apparatus and perf phases for both transports.
