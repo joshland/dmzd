@@ -5,13 +5,12 @@
 # (XFRM interface, if_id) between them. No root: run it as `unshare -Urnm tests/ipsec/bed.sh` (tests/test_ipsec_bed.py does). Needs strongswan
 # (swanctl, /usr/lib/strongswan/charon) and the kernel modules xfrm_interface and esp4; exits 77 (skip) when it cannot run, 1 on a failed check.
 #
-# Prototype (2026-12-02): IKE_SA and the CHILD_SA proposal negotiate in both charons; the kernel part was not yet seen to work because the running
-# kernel had no module directory. Treat every check below as unproven until it has run once after a reboot.
+# Proven 2026-12-03 on Arch (strongSwan 6.1.0, kernel 7.3.6): IKE_SA, CHILD_SA with if_id, ping across the XFRM interfaces.
 set -u
 CHARON=${CHARON:-/usr/lib/strongswan/charon}
 [ -x "$CHARON" ] && command -v swanctl >/dev/null || { echo "SKIP strongswan not installed"; exit 77; }
 mount -t tmpfs t /run 2>/dev/null || { echo "SKIP cannot mount /run"; exit 77; }
-W=$(mktemp -d); trap 'pkill -f "$W" 2>/dev/null; rm -rf "$W"' EXIT
+W=$(mktemp -d); trap 'kill $(cat "$W"/*/charon.pid 2>/dev/null) 2>/dev/null; pkill -9 -x charon 2>/dev/null; rm -rf "$W"' EXIT   # this runs in its own pid-less user namespace: every charon here is ours
 fail=0
 check() { if "${@:2}" >/dev/null 2>&1; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
 
@@ -81,5 +80,7 @@ ip -n a route add 10.2.0.0/24 dev xfrm-t; ip -n b route add 10.1.0.0/24 dev xfrm
 
 check "initiate" sw a --initiate --child c
 check "ping through the tunnel" ip netns exec a ping -c2 -W2 -I 10.1.0.1 10.2.0.1
+check "the SA carries the traffic (ESP byte counter above zero)" bash -c "ip -n a -s xfrm state | grep -A2 'bytes' | grep -Eq '^\s+[1-9][0-9]*\(bytes\)|[1-9][0-9]*\(bytes\)'"
+check "the XFRM interface is in the site namespace only (R-IPSEC-6)" bash -c "! ip -o link show xfrm-t && ip -n a -o link show xfrm-t && ip -n b -o link show xfrm-t"
 check "an ESP SA is installed" bash -c "ip -n a xfrm state | grep -q 'proto esp'"
 exit $fail
