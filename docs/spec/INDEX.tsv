@@ -33,6 +33,7 @@ R-ALERT-8	ALERT	built	The exporter and the engine cover three more things. The H
 R-ALERT-9	ALERT	built, gap	The boot check. Once per boot, the daemon shall wait until systemctl ...	Q-ALERT-2,Q-ALERT-3,Q-LOG-4	9,TestAnalyse_RALERT9_FindingsAndStages,TestAnalyse_RALERT9_StagesFromNetworkdStart,TestAnalyse_RALERT9_RecommendationFollowsTheMachine	rig+unit
 R-ALERT-10	ALERT	built, gap	The WAN lease. When the WAN is dhcp (wan.dhcp), the engine shall ...	Q-ALERT-4	3,TestWANLeaseConds_RALERT10,TestLease_RALERT10_WhoShouldHoldIt,TestDoctor_RALERT10_RALERT11_Lines	bed+unit
 R-ALERT-11	ALERT	built, gap	An address up twice. Every 15 s, in the background, the daemon ...	Q-ALERT-4	3,TestDuplicateConds_RALERT11,TestDuplicates_RALERT11_ArpingAndThePeer,TestDoctor_RALERT10_RALERT11_Lines	bed+unit
+R-ALERT-12	ALERT	built	AL-WAN-1 shall not fire on a node while the HA guard reports ...		1,TestWANLinkRule_RALERT12_StandbyOfASharedWANIsQuiet	unit
 R-API-1	API	built	dmzd serve shall serve validate, plan, apply, confirm, rollback, status, config (read), ...		4,TestVersionAndOpenAPI,TestValidate,TestPlanApplyConfirm	rig+unit
 R-API-2	API	built	A network request shall carry a bearer token with a scope: read ...	Q-AI-2,Q-DNS-6,Q-REMOTE-1	3,TestTokenScopes,TestTokenFileHoldsOnlyHashes,TestCapture_RAI13_ScopeIsNarrow	rig+unit
 R-API-3	API	built, gap	The network listener shall be off by default and started only by ...	Q-API-3,Q-SEC-6	3,TestCheckListenAddr,TestTLSListenerRoundTrip,TestAuditLine	rig+unit

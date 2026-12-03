@@ -127,6 +127,32 @@ func TestSamplesAndSorting(t *testing.T) {
 	}
 }
 
+// R-ALERT-12: the standby of a shared-WAN pair has no wan0; the peer holds the WAN, so AL-WAN-1 stays quiet there.
+func TestWANLinkRule_RALERT12_StandbyOfASharedWANIsQuiet(t *testing.T) {
+	r := WANLink("wan0")
+	wan := func(name string, v float64) metrics.Sample {
+		return metrics.Sample{Name: name, Labels: []metrics.Label{{K: "iface", V: "wan0"}}, Value: v}
+	}
+	holder := func(who string) metrics.Sample {
+		return metrics.Sample{Name: "dmz_ha_wan_holder", Labels: []metrics.Label{{K: "holder", V: who}}, Value: 1}
+	}
+	cases := []struct {
+		name string
+		s    []metrics.Sample
+		want int
+	}{
+		{"standby, wan0 absent, peer holds", []metrics.Sample{wan("dmz_link_present", 0), holder("peer")}, 0},
+		{"holder, wan0 absent", []metrics.Sample{wan("dmz_link_present", 0), holder("self")}, 1},
+		{"holder, no carrier", []metrics.Sample{wan("dmz_link_present", 1), wan("dmz_link_carrier", 0), holder("self")}, 1},
+		{"not an HA node, wan0 absent", []metrics.Sample{wan("dmz_link_present", 0)}, 1},
+	}
+	for _, c := range cases {
+		if got := r(snap(time.Unix(0, 0), 0, c.s...), nil); len(got) != c.want {
+			t.Errorf("%s: %d conditions, want %d: %v", c.name, len(got), c.want, got)
+		}
+	}
+}
+
 func TestWANLinkRule(t *testing.T) {
 	r := WANLink("wan0")
 	down := snap(time.Unix(0, 0), 0, metrics.Sample{Name: "dmz_link_present", Labels: []metrics.Label{{K: "iface", V: "wan0"}}, Value: 1},

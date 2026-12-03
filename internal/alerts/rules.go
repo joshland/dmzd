@@ -25,9 +25,13 @@ func ServiceDown(cur, _ *metrics.Snapshot) []Cond {
 	return out
 }
 
-// WANLink: the WAN interface has no carrier, or is gone (AL-WAN-1).
+// WANLink: the WAN interface has no carrier, or is gone (AL-WAN-1). Not on a node of a shared-WAN pair while the peer holds the WAN: the standby has
+// no wan0 by design (R-ALERT-12).
 func WANLink(wan string) Rule {
 	return func(cur, _ *metrics.Snapshot) []Cond {
+		if peer, ok := cur.Get("dmz_ha_wan_holder", "holder", "peer"); ok && peer == 1 {
+			return nil
+		}
 		present, ok := cur.Get("dmz_link_present", "iface", wan)
 		carrier, haveCarrier := cur.Get("dmz_link_carrier", "iface", wan)
 		switch {

@@ -89,3 +89,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-89](report-89.md) | A feature whose packages are not installed cannot be applied through the daemon (the plan, a check run, fails on the absent unit) | fixed in 2.0.53 (rig proof pending) |
 | [report-90](report-90.md) | A rolled-back first apply leaves `05-dmz-unused-<nic>.network` and the LAN address behind | fixed in 2.0.54 (rig proof pending) |
 | [report-91](report-91.md) | Dropping `routing:` leaves bird.service enabled and failing at the next boot | closed (2.0.58; rig proof pending) |
+| [report-92](report-92.md) | AL-WAN-1 fires all day on the standby of a shared-WAN pair | fixed in 2.0.60 (rig proof pending) |
