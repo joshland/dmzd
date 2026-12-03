@@ -444,6 +444,10 @@ The ruleset relies on: `net.ipv4.conf.all.rp_filter` 1 (2 with bird); `nf_conntr
 drop`; rig E8) and `1` plus `tcp_be_liberal = 1` with HA (mid-stream pickup of synced flows); no `ip_nonlocal_bind`; IPv6 `forwarding = 1`, `accept_ra = 0`,
 `accept_redirects = 0` when `ipv6_on`, IPv6 disabled otherwise (R-NET).
 
+**R-FW-42** (planned; Q-FW-18) **Who the hold admits for ssh.** With `hold_ssh: lan` (R-FW-6) the hold shall admit ssh, on the interfaces that are not the WAN group, only from (a) the networks configured on the LAN zones, whatever their addresses (a public range on a LAN is admitted), and (b) the private ranges: IPv4 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 100.64.0.0/10, IPv6 fc00::/7 and fe80::/10. On the HA link (the physical interface of `ha.link`) it shall admit ssh from the peer's link-local address range `fe80::/10` only, in both modes: the pair's link carries no other host, and the peer's link-local address is not known when the hold is rendered. `firewall.hold_strict` (boolean, default false; permissive) selects strict: only (a) and the HA link; when no LAN network is configured (a first apply, provisioning) strict falls back to (b), and the doctor says so. `hold_ssh: all` still adds the WAN group, metered per source (R-SEC-15), with no global ceiling. `none` is unchanged. The takeover preflight shall compare the source address of the admin's ssh session with these sets and report FIX when it is outside them.
+
+**R-FW-43** (planned; Q-FW-18; shape not yet decided) **`dmzctl hold open`.** A command that, in one step, loads a hold ruleset that admits ssh from any non-WAN source (and `--wan` from any source, metered), and returns the box to the rendered hold after a time limit (recommended: 15 minutes) or on `dmzctl hold close`. It acts on a box whose hold is in force and is audited (R-SEC audit).
+
 ## 13. Not built
 
 From older documents, not built (detail in 17): per-WAN health verdict hooks (was R-2.2) and reply-symmetry connmark rules (was R-2.3), both multi-WAN; sets

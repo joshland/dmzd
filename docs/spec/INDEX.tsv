@@ -400,6 +400,8 @@ R-FW-38	FW	built	Unless firewall.allow_lockout: true, validation shall reject a 
 R-FW-39	FW	built	In a schema 2 document the input chain shall accept NTP from ...	Q-TIME-1	2,TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule,TestTime_RTIME12_PeerMayFollowWhenZoneNotServed	unit
 R-FW-40	FW	built, gap	The rendered ruleset behaves, without the rig. The netns tier (internal/netns) shall ...		2,TestNetns_RFW40_StandaloneRuleset,TestNetns_RFW40_ZonesRuleset	unit
 R-FW-41	FW	built	Extra ports on the firewall's own LAN interfaces. firewall.local_ports is a list ...	Q-FW-16	3,TestLocalPorts_RFW41_Validation,TestLocalPorts_RFW41_RenderOnTheZoneInterface,TestLocalPorts_RFW41_BeforeTheZoneDrop	rig+unit
+R-FW-42	FW	planned	Who the hold admits for ssh. With hold_ssh: lan (R-FW-6) the hold ...	Q-FW-18	0	none
+R-FW-43	FW	planned	dmzctl hold open. A command that, in one step, loads a hold ...	Q-FW-18	0	none
 R-HA-1	HA	built	ha.enabled: true turns HA on. Keys: role (primary | secondary, required), interface ...		1,TestHA_RHA1_RHA2_Refused	unit
 R-HA-2	HA	built	The following are refused with HA (texts in validation.md): - several LAN ...		1,TestHA_RHA1_RHA2_Refused	unit
 R-HA-3	HA	built	With HA the plan shall have packages keepalived and conntrack-tools, services keepalived.service ...		1,TestHA_RHA3_StandaloneEmitsNothing	unit
