@@ -274,6 +274,9 @@ func (m *Manager) Confirm(_ context.Context, id string) error {
 	if b, err := m.FS.ReadFile("/etc/dmz/gateway.yml"); err == nil {
 		_ = m.FS.MkdirAll("/var/lib/dmz")
 		_ = m.FS.WriteFile(applied.File, applied.Encode(b, m.Clock.Now()), 0o644)
+		if j, err := applied.EncodeJSON(b); err == nil { // R-CFG-57
+			_ = m.FS.WriteFile(applied.JSONFile, j, 0o644)
+		}
 	}
 	if m.Points != nil { // R-CLI-55: a confirmed state is the last good
 		m.Points("confirm")

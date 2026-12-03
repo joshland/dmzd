@@ -12,10 +12,18 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"git.ashbyte.com/Firewallers/dmzd/internal/config"
 )
 
 // File is the record, below /var/lib/dmz.
 const File = "/var/lib/dmz/applied.json"
+
+// JSONFile is the derived JSON document of the last confirmed apply (R-CFG-57, Q-CFG-10): gateway.yml as strict JSON, rebuilt at every confirm, never edited.
+const JSONFile = "/var/lib/dmz/config.json"
+
+// EncodeJSON is the derived JSON document of the gateway.yml text b; an error says why it has none (the document did not load).
+func EncodeJSON(b []byte) ([]byte, error) { return config.YAMLToJSON(b) }
 
 // Record is the content of File.
 type Record struct {
@@ -44,7 +52,17 @@ func Write(configPath, recordPath string, now time.Time) error {
 	if err := os.WriteFile(tmp, Encode(b, now), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, recordPath)
+	if err := os.Rename(tmp, recordPath); err != nil {
+		return err
+	}
+	// the derived JSON sits beside the record (R-CFG-57); a document that has none does not fail the record
+	if j, err := EncodeJSON(b); err == nil {
+		jp := filepath.Join(filepath.Dir(recordPath), filepath.Base(JSONFile))
+		if err := os.WriteFile(jp+".tmp", j, 0o644); err == nil {
+			_ = os.Rename(jp+".tmp", jp)
+		}
+	}
+	return nil
 }
 
 // State is the result of Check.

@@ -185,6 +185,7 @@ R-CFG-53	CFG	built	lan[].remote_networks (schema 2 only) is a non-empty list of 
 R-CFG-54	CFG	built	ha.vip.zones (schema 2): a mapping from the name of a LAN zone ...	Q-HA-30	1,TestHAZones_RCFG54_ParsedIntoTheModel	unit
 R-CFG-55	CFG	built	Every tool that writes a new gateway.yml shall write schema_version: 2, for ...		2,TestSetup_RCFG55_EveryFileIsSchema2,TestAdopt_RCFG55_DraftIsSchema2	unit
 R-CFG-56	CFG	built, gap	dmzctl fmt [FILE] [--write] [--check]. It rewrites a gateway.yml into the standard ...	Q-CFG-10	8,TestFormat_RCFG56_Cases,TestFormat_RCFG56_RefusesWhatItCannotRead,TestFormat_RCFG56_ExamplesKeepTheirMeaning	unit
+R-CFG-57	CFG	built, gap	The derived JSON document. Every confirmed apply (the in-process apply and the ...	Q-CFG-10	3,TestToJSON_RCFG57_Cases,TestToJSON_RCFG57_ExamplesRoundTrip,TestWrite_RCFG57_DerivedJSONBesideTheRecord	unit
 R-CLI-1	CLI	built	Installation: the programs are installed to /usr/bin (apply.md).		0	none
 R-CLI-2	CLI	built	Environment:		0	none
 R-CLI-3	CLI	built	dmzctl exit status:		0	unit

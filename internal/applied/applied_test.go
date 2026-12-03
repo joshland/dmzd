@@ -69,3 +69,27 @@ func TestCheck_RCLI61_Drift(t *testing.T) {
 		})
 	}
 }
+
+// R-CFG-57. TestWrite_RCFG57_DerivedJSONBesideTheRecord: a confirmed apply writes the derived JSON document next to the record, and a document that has none
+// (it does not load) still gets its record.
+func TestWrite_RCFG57_DerivedJSONBesideTheRecord(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "gateway.yml")
+	rec := filepath.Join(dir, "var", "applied.json")
+	if err := os.WriteFile(cfg, []byte("wan: {name: wan0, mode: dhcp}\nflag: yes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(cfg, rec, time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	j, err := os.ReadFile(filepath.Join(dir, "var", "config.json"))
+	if err != nil || !strings.Contains(string(j), `"flag": true`) {
+		t.Fatalf("derived JSON: %v\n%s", err, j)
+	}
+	if err := os.WriteFile(cfg, []byte("a: [1, 2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(cfg, rec, time.Unix(0, 0)); err != nil {
+		t.Fatalf("a document that does not load must still get its record: %v", err)
+	}
+}
