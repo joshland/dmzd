@@ -40,6 +40,7 @@ func TestApply_RRTG8_GateOwnsTheRoleFile(t *testing.T) {
 				fsys.Put("/etc/bird/dmz-role.conf", tc.existing, 0o600) // a different mode is not drift either
 			}
 			e, _, run := newEnvOn(t, fsys, roleMemPlan(seed), Extras{}, func(o *Options) { o.Check = tc.check; o.ManageServices = true })
+			run.On(`^nft list table inet dmz`, Result{}) // the table is loaded: no hold, no ruleset reload (R-APPLY-13)
 			r := apply(t, e)
 			if got, _ := fsys.Content("/etc/bird/dmz-role.conf"); got != tc.want {
 				t.Errorf("file = %q, want %q", got, tc.want)

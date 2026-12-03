@@ -29,6 +29,7 @@ type Engine struct {
 	released       []string // R-NET-13: unused NICs whose address from dmzd's previous configuration goes after the networkd reload
 	report         Report
 	notified       map[string]bool
+	holdLoaded     bool // step 7 loaded the hold ruleset in this run
 	vpnPend        []string
 	secret         string
 	stale          []string
@@ -200,6 +201,7 @@ func (e *Engine) apply(ctx context.Context) error {
 					return fail("nft -f /etc/dmz/nftables.hold failed: %s", strings.TrimSpace(r.Stderr))
 				}
 				e.report.change("loaded the hold ruleset")
+				e.holdLoaded = true
 			}
 		}
 	}
@@ -263,6 +265,11 @@ func (e *Engine) apply(ctx context.Context) error {
 		if err := e.linkPreflight(ctx); err != nil {
 			return err
 		}
+	}
+	// R-APPLY-13, report-94: the hold is only the stopgap. When the main ruleset file is already current (a dead-man or an operator flushed the
+	// table, the files stayed) nothing else would load it, and the box would keep the hold until the next boot.
+	if e.holdLoaded && e.selected("firewall") {
+		e.notify("reload nftables")
 	}
 	// 16 to 21
 	for _, c := range []string{"firewall", "dhcp", "dns", "time", "bird", "vpn", "ha"} {

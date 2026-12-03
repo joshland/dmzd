@@ -67,3 +67,36 @@ func TestHold_RFW8_LoadedBeforeSysctlAndNetwork(t *testing.T) {
 		t.Error("the hold replaced a loaded ruleset")
 	}
 }
+
+// R-APPLY-13, report-94: a hold loaded because the table was gone is followed by the main ruleset even when no file changed.
+func TestHold_RAPPLY13_MainRulesetFollowsALoadedHold(t *testing.T) {
+	build := func() *plan.Plan {
+		p := &plan.Plan{}
+		p.AddFile("/etc/dmz/nftables.hold", "table inet dmz\n", plan.Component("hold"))
+		return p
+	}
+	cases := []struct {
+		name     string
+		loaded   bool
+		wantLoad bool
+	}{
+		{"table gone: hold, then the main ruleset", false, true},
+		{"table loaded: the main ruleset is left alone", true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e, _, run := newEnv(t, build(), Extras{}, nil)
+			if c.loaded {
+				run.On(`^nft list table inet dmz`, Result{})
+			}
+			apply(t, e)
+			got := len(run.Ran("nft -f /etc/nftables.conf")) > 0
+			if got != c.wantLoad {
+				t.Errorf("nft -f /etc/nftables.conf ran = %v, want %v", got, c.wantLoad)
+			}
+			if c.wantLoad && run.Index("nft -f /etc/nftables.conf") < run.Index("nft -f /etc/dmz/nftables.hold") {
+				t.Error("the main ruleset loaded before the hold")
+			}
+		})
+	}
+}

@@ -71,7 +71,7 @@ R-APPLY-9	APPLY	built	The goldens' plan.json is JSON with sorted keys, indent 2,
 R-APPLY-10	APPLY	built	Secret files are checked in the render step (before any change, in ...		0	unit
 R-APPLY-11	APPLY	built	The apply shall run these steps in this order. "Svc" = only ...		0	unit
 R-APPLY-12	APPLY	built	Before any component, these directories shall exist (created when missing, permissions of ...		0	none
-R-APPLY-13	APPLY	built	The hold component (the hold ruleset /etc/dmz/nftables.hold and the nftables.service drop-in, both ...		0	unit
+R-APPLY-13	APPLY	built	The hold component (the hold ruleset /etc/dmz/nftables.hold and the nftables.service drop-in, both ...		1,TestHold_RAPPLY13_MainRulesetFollowsALoadedHold	unit
 R-APPLY-14	APPLY	built	With manage services, the apply shall fail when systemctl is-active NetworkManager.service prints ...		0	unit
 R-APPLY-15	APPLY	built	With manage services, before the network files are installed, the apply shall ...		0	unit
 R-APPLY-16	APPLY	built	The management device is dev of ip -j route get <client>, <client> ...		0	unit
@@ -466,7 +466,7 @@ R-IPSEC-16	IPSEC	planned	dmzctl vpn status shall show each IPsec tunnel beside t
 R-IPSEC-17	IPSEC	built, gap	GET /metrics shall export, for every tunnel peer of either kind (labels ...	Q-VPN-2	1,TestCollect	unit
 R-IPSEC-18	IPSEC	planned	The engine shall raise an alert for a tunnel that stays down ...	Q-VPN-2	0	none
 R-IPSEC-19	IPSEC	planned	Tier 1, in make check: validator cases per field (R-IPSEC-4), render goldens ...	Q-VPN-2	0	none
-R-IPSEC-20	IPSEC	planned	Rig phase IP, the IPsec twin of phase X (X.S2S): one apparatus, ...	Q-VPN-2	0	rig
+R-IPSEC-20	IPSEC	planned	Rig phase IP, the IPsec twin of phase X (X.S2S): one apparatus, ...	Q-VPN-2	0	rig+unit
 R-LINK-1	LINK	built	A matched entry and a declared ethernet link shall be renamed by ...		0	unit
 R-LINK-2	LINK	built	A member NIC matched in place shall be matched in its member ...		0	none
 R-LINK-3	LINK	built	A declared ethernet link with mtu shall carry MTUBytes=<mtu> as the last ...		0	none

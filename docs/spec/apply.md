@@ -154,10 +154,12 @@ No component `system` file exists in any golden (sysctl is component `network`);
 **R-APPLY-12** (built) Before any component, these directories shall exist (created when missing, permissions of an existing directory never
 changed, a new one gets the default umask): `/etc/bird`, `/etc/keepalived`, `/etc/conntrackd`, `/usr/lib/dmz/ha`, `/etc/dmz/vpn`.
 
-**R-APPLY-13** (built; SR-003, SR-010; 04-firewall) The `hold` component (the hold ruleset `/etc/dmz/nftables.hold` and the
+**R-APPLY-13** (built; SR-003, SR-010; 04-firewall; TestHold_RAPPLY13_MainRulesetFollowsALoadedHold) The `hold` component (the hold ruleset `/etc/dmz/nftables.hold` and the
 `nftables.service` drop-in, both notifying at most `daemon-reload`) is converged first. Then, with manage services and not in check mode,
 `nft list table inet dmz` is run; when it exits non-zero, `nft -f /etc/dmz/nftables.hold` is run (a failure fails the apply). The hold
-is never loaded over an existing `inet dmz` table.
+is never loaded over an existing `inet dmz` table. When the hold was loaded in this run, the main ruleset is loaded after it (the
+`reload nftables` handler) even when no file changed: the hold is a stopgap, and a node whose table was flushed while its files stayed current
+must not keep it (report-94).
 
 **R-APPLY-14** (built) With manage services, the apply shall fail when `systemctl is-active NetworkManager.service` prints `active` or when
 `systemctl list-units --state=active --no-legend --plain netctl@*.service netctl-auto@*.service` prints anything:

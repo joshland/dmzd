@@ -91,3 +91,4 @@ Status is `open`, `fixed in <version>` (with `rig proof pending` until a rig blo
 | [report-91](report-91.md) | Dropping `routing:` leaves bird.service enabled and failing at the next boot | closed (2.0.58; rig proof pending) |
 | [report-92](report-92.md) | AL-WAN-1 fires all day on the standby of a shared-WAN pair | fixed in 2.0.60 (rig proof pending) |
 | [report-93](report-93.md) | A WAN outage of 5 minutes on an HA node raises no alert and leaves no metric | fixed in 2.0.60 (rig proof pending) |
+| [report-94](report-94.md) | An apply on a node whose `inet dmz` table is gone loads the hold ruleset and never the main one | fixed in 2.0.65 (rig proof pending) |
