@@ -35,6 +35,7 @@ What dmzd does **now**, one file per component. Every area of the behaviour is h
 | TIME (chrony on the host, NTP for the LAN zones, DHCP option 42) | [time.md](time.md) | [ha-state](../contracts/ha-state.md) (the role that picks the sources) |
 | FW, NAT (the nftables ruleset) | [firewall.md](firewall.md) | |
 | VPN (WireGuard namespaces, policy, enrolment, sites) | [vpn.md](vpn.md) | |
+| IPSEC (IPsec site-to-site, route-based, in namespaces; planned) | [ipsec.md](ipsec.md) | |
 | APPLY (plan, apply, rollback timer, confirm) | [apply.md](apply.md) | |
 | CLI (dmzctl, dmz-client, dmz-setup, exit codes) | [cli.md](cli.md) | |
 | PATH (files, units, ownership) | [paths.md](paths.md) | |

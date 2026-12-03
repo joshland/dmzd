@@ -33,5 +33,6 @@ A rig run is dispatched with `phases: <letters>`, for example `phases: H K; he: 
 | **X** | **Cross-rig VPN through a failover** | rig SA + rig 2 | site-to-site tunnel between two rigs, road warrior, failover under probes | ~8 min |
 | **Y** | **BGP on the single node** | rig 2 | BGP to a core router and far networks, prefix limits, password refused | (with T) |
 | **Z** | **Cold boots** | rig 1 | the standby and the primary reboot with the peer dark (reboots nodes, owner's go needed) | ~30 min |
+| **IP** | **IPsec and WireGuard site-to-site, side by side** (planned, [R-IPSEC-20](../spec/ipsec.md)) | rig SA + rig 2 (cross-rig profile) | the same tunnel checks over both transports: reachability, namespace isolation, failover gap, rekey under load, reboot, and the performance set (throughput, CPU, latency, loss) | not built |
 
 Groups that run together: `A` alone; `B C D V`; `W L`; `N K`; `T Y`; `H J`; `F G`; `P Q`. The mesh-class runs (M, X, F, G, P, Q) use every rig, so nothing else runs beside them.

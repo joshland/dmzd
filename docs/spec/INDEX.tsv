@@ -446,6 +446,26 @@ R-HE-4	HE	built	Firewall (rules and order in firewall.md): protocol 41 accepted 
 R-HE-5	HE	built	With tunnel.update set, the plan adds (component network): - /etc/dmz/he-update.json (0644, no ...	Q-V6-2	2,TestHE_RHE5_Report62_UpdateUnitMayRepointTheTunnel,TestHE_RHE5_UpdateFilesAndUnits	unit
 R-HE-6	HE	built	dmzctl ipv6 tunnel update [--if-changed]: 1. No tunnel configured: error no 6in4 ...	Q-V6-2	2,TestUpdateHA_RHE6,TestUpdate_RHE6_Report61_Good127IsAFailure	unit
 R-HE-7	HE	built	wan.ipv6.tunnel.enabled (boolean, default true). With false the tunnel's settings stay in the ...	Q-MIG-5	3,TestHE_RHE7_TunnelSwitch,TestHE_RHE7_EnabledKey,TestTunnelOff_RHE7	unit
+R-IPSEC-1	IPSEC	planned	dmzd shall offer IPsec site-to-site, IKEv2, route-based only, with strongSwan (swanctl, charon, ...	Q-VPN-2	0	none
+R-IPSEC-2	IPSEC	planned	strongSwan shall be installed only when a configuration uses IPsec (a feature ...	Q-VPN-2	0	none
+R-IPSEC-3	IPSEC	planned	vpn.ipsec.tunnels is a list; each tunnel has a unique name (the same ...	Q-VPN-2	0	none
+R-IPSEC-4	IPSEC	planned	The validator shall refuse: an unknown or duplicate tunnel name; a peer ...	Q-VPN-2	0	none
+R-IPSEC-5	IPSEC	planned	Each tunnel shall be rendered from the typed model into swanctl.conf (a ...	Q-VPN-2	0	none
+R-IPSEC-6	IPSEC	planned	A tunnel's XFRM interface, named xfrm-<name> (or the allocated short name), shall ...	Q-VPN-2	0	none
+R-IPSEC-7	IPSEC	planned	One charon on the host terminates IKE for every tunnel (model 1). ...	Q-VPN-2	0	none
+R-IPSEC-8	IPSEC	planned	The tunnel's local address (local) shall be: node, the node's own address ...	Q-VPN-2	0	none
+R-IPSEC-9	IPSEC	planned	The peer policy of an IPsec tunnel shall be the WireGuard site ...	Q-FW-4,Q-VPN-2	0	none
+R-IPSEC-10	IPSEC	planned	The main ruleset shall accept IKE (udp 500) and NAT-T (udp 4500) ...	Q-VPN-2	0	none
+R-IPSEC-11	IPSEC	planned	Secrets (a PSK, a private key) shall be files of mode 0600, ...	Q-VPN-2	0	none
+R-IPSEC-12	IPSEC	planned	Proposals shall be validated against an allow list. Default: IKE aes256-sha384-ecp384 or ...	Q-VPN-2	0	none
+R-IPSEC-13	IPSEC	planned	Staging: (1) single node and shared-WAN pair, (2) VIP-HA. Each stage is ...	Q-VPN-2	0	none
+R-IPSEC-14	IPSEC	planned	On a shared-WAN pair the guard decides who holds the WAN and ...	Q-VPN-2	0	none
+R-IPSEC-15	IPSEC	planned	On a VIP-HA pair each node has its own XFRM interface (a ...	Q-HA-6,Q-VPN-2	0	none
+R-IPSEC-16	IPSEC	planned	dmzctl vpn status shall show each IPsec tunnel beside the WireGuard ones: ...	Q-VPN-2	0	none
+R-IPSEC-17	IPSEC	planned	GET /metrics shall export, for every tunnel of either kind, dmz_vpn_tunnel_up{tunnel,kind}, dmz_vpn_tunnel_bytes_total{tunnel,kind,direction}, ...	Q-VPN-2	0	none
+R-IPSEC-18	IPSEC	planned	The engine shall raise an alert for a tunnel that stays down ...	Q-VPN-2	0	none
+R-IPSEC-19	IPSEC	planned	Tier 1, in make check: validator cases per field (R-IPSEC-4), render goldens ...	Q-VPN-2	0	none
+R-IPSEC-20	IPSEC	planned	Rig phase IP, the IPsec twin of phase X (X.S2S): one apparatus, ...	Q-VPN-2	0	rig
 R-LINK-1	LINK	built	A matched entry and a declared ethernet link shall be renamed by ...		0	unit
 R-LINK-2	LINK	built	A member NIC matched in place shall be matched in its member ...		0	none
 R-LINK-3	LINK	built	A declared ethernet link with mtu shall carry MTUBytes=<mtu> as the last ...		0	none
