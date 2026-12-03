@@ -13,7 +13,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 |---|---|---|---|
 | [Q-VPN-3](../decision/Q-VPN-3.md) | Open | Where an IPsec tunnel is configured: a top-level `ipsec:`, inside the namespace, a `type` on the WireGuard tunnel, or `vpn.ipsec` (the reference schema's `vpn` is a map of namespaces) | Pick A to D; recommended A. Blocks the IPsec schema, validator and renderer |
 | [Q-FW-17](../decision/Q-FW-17.md) | Open | One way to describe a port: bound to an address (the interface's own by default, even under HA), with a target (local, NAT, IPsec, WireGuard), in the shared `firewall` section, not under the interfaces; and one listing of what is open on an address | Answer the five questions; Q-FW-3's "every WAN-side shared address" would change |
-| [Q-FW-18](../decision/Q-FW-18.md) | Open | Who may reach ssh while the hold is in force: private ranges on the LAN, the HA link by the peer address, the WAN only by the flag (metered), and a strict mode (local subnets only); takeover and provisioning | Answer the six questions |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Needs discussion | `node.yml` (written at the takeover) and `dmzd.yml`, the end of schema 1, and docs/snippets | Which keys are in node.yml, the paths, who writes node.yml, the owner's reference files, migrating the field unit |
 
 ## Work lists that are not decisions
@@ -30,6 +29,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 
 | Date | Id | Question | Decision |
 |---|---|---|---|
+| 2026-12-03 | [Q-FW-18](../decision/Q-FW-18.md) | Who may reach ssh while the hold is in force | Option B: the LAN's configured ranges always, plus the private ranges; the HA link by the peer address; WAN only by the flag, metered; `firewall.hold_strict` (best effort); `dmzctl hold open` (shape open) |
 | 2026-12-03 | [Q-CFG-10](../decision/Q-CFG-10.md) | Admin YAML, a derived strict JSON, and a standard shape | Option B: `dmzctl fmt` expands anchors and merge keys and shows a meaningful diff; derived JSON for the services; the local box's config is split in two files (Q-CFG-11) |
 | 2026-12-03 | [Q-VPN-2](../decision/Q-VPN-2.md) | IPsec: staging, VTI endpoint per node, namespaces, apparatus | IPsec in NEXT (strongSwan, route-based, shared daemon, isolated namespace, no policy mode, VIP-HA active/passive); active/active in NEXT-NEXT |
 | 2026-12-03 | [Q-NET-8](../decision/Q-NET-8.md) | An optional uplink pinger: targets, defaults, what it does with the answer | Option C: `wan.monitor`, optional, gateway by default; alerts and metrics, no HA effect; extended with multi-WAN |

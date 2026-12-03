@@ -1,9 +1,9 @@
 ---
 id: Q-FW-18
 title: "Who may reach ssh while the hold is in force: the LAN and the HA link from private ranges, the WAN only by a flag, and a strict mode"
-status: open
+status: decided
 raised: 2026-12-03
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: []
 spec: [spec/firewall.md, spec/security.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-FW-18: Who may reach ssh while the hold is in force
 
-Decision: Not decided.
+Decision: Option B, with the LAN's own configured ranges always admitted (public ones too); the HA link by the peer address; strict best effort; `dmzctl hold open` for a broader hold in one command.
 
 ## Question
 
@@ -53,10 +53,22 @@ B. It narrows the default by a rule that cannot lock out a valid takeover (the p
 
 ## Decision
 
-Not decided.
+Owner (2026-12-03), verbatim: "q-fw-18: the hold should always allow wahtever the lan's public range is.  I think that solves everything. 2. with that proviso, your other recommendation is accepted. 3. agreed. 4. agreed. 5. this is best effort.  If no ranges are configured, we have a quandry. RFC1918 and ipv6 local might have to be acceptable. A cli command "dmzctl hold open" or somethign similar to allow broader access in a single command. firewall.hold_strict seems good to me. ;  All of that seems to agree with option B."
+
+Option B, as the owner's words complete it:
+
+- The hold's ssh sources on the non-WAN side are the **ranges configured on the LAN zones** (whatever they are, public ones included) **plus** the private ranges (RFC 1918, 100.64/10, fc00::/7, fe80::/10), so a lab on public addresses is never locked out. This is question 1 and 2.
+- The HA link: ssh from the peer's link address only, in both modes (question 3).
+- No global ceiling on new WAN ssh; the per-source meter stays (question 4).
+- `firewall.hold_strict` (default false): strict admits only the configured ranges of the zones and the HA link (question 6). Best effort (question 5): with no ranges configured, which is a first apply or provisioning, strict falls back to the private ranges.
+- A new command, `dmzctl hold open` ("or something similar"), widens the hold's access in one command. Its shape (what it admits, for how long, how it is undone) is not decided: see the questions in the spec note below.
+
+## Open after the decision
+
+- `dmzctl hold open`: which sources it admits (any non-WAN source, or any source including the WAN), a time limit (recommended: 15 minutes, then the hold reverts by itself, like the dead-man of a rollback), and `dmzctl hold close`. It acts on a running hold only; it cannot be used to start one.
 
 ## Actions
 
-- [ ] Owner answers the six questions and picks an option.
+- [x] Owner answers and picks option B (2026-12-03). Open: the shape of `dmzctl hold open`.
 - [ ] Spec: R-FW-6 amended (source sets, HA link, strict), R-SEC-15 unchanged; config.md `hold_strict`; takeover preflight checks the source address.
 - [ ] Renderer, validator, goldens (all hold files), tests (`TestHold_RFW6_...`), rig: boot-in-hold from a private and a public source, and strict.
