@@ -384,8 +384,8 @@ func watch(args []string, out, errw io.Writer) int {
 	var last witness.Last
 	if *probeAddr != "" {
 		c := witness.NewClient(*probeAddr, keys[0], *node, *pair)
-		c.Timeout = time.Second
-		// a loaded machine (CI with -race) can miss one second: try three times before giving up (run 1134, TestWatch_RSW29)
+		c.Timeout = 3 * time.Second
+		// a loaded machine (CI with -race) can miss a second: three tries of three seconds before giving up (runs 1134 and 1150, TestWatch_RSW29)
 		var rep witness.Reply
 		var err error
 		for try := 0; try < 3; try++ {
