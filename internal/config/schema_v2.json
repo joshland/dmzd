@@ -327,6 +327,150 @@
       },
       "type": "object"
     },
+    "ipsec": {
+      "additionalProperties": false,
+      "description": "IPsec tunnels (schema_version 2 only; R-IPSEC-3, Q-VPN-3). Top level, not under vpn (whose keys are namespace names).",
+      "properties": {
+        "tunnels": {
+          "items": {
+            "additionalProperties": false,
+            "description": "One route-based IPsec tunnel (strongSwan, an XFRM interface, delivered into a namespace).",
+            "properties": {
+              "auth": {
+                "additionalProperties": false,
+                "description": "Either psk_file, or cert, key and ca; file paths only, never an inline secret.",
+                "properties": {
+                  "ca": {
+                    "description": "Absolute path of the CA.",
+                    "type": "string"
+                  },
+                  "cert": {
+                    "description": "Absolute path of the certificate.",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "Absolute path of the private key.",
+                    "type": "string"
+                  },
+                  "psk_file": {
+                    "description": "Absolute path of the pre-shared key file.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "esp": {
+                "description": "ESP proposals; default aes256gcm16.",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "ike": {
+                "description": "IKE proposals; default aes256gcm16-prfsha384-ecp384.",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "inbound": {
+                "additionalProperties": false,
+                "description": "Inbound policy, the vocabulary of a WireGuard site.",
+                "properties": {
+                  "default": {
+                    "enum": [
+                      "allow",
+                      "deny"
+                    ]
+                  },
+                  "rules": {
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "local": {
+                "default": "node",
+                "description": "The local endpoint: the node's own address, the VIP (needs ha), or the shared WAN address (needs ha.wan.shared).",
+                "enum": [
+                  "node",
+                  "vip",
+                  "wan"
+                ]
+              },
+              "local_id": {
+                "description": "IKE local identity; default: the local address.",
+                "type": "string"
+              },
+              "local_networks": {
+                "description": "IPv4 networks this side sends into the tunnel.",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "name": {
+                "description": "Unique; lowercase letters, digits and hyphen, at most 10 characters (the XFRM interface is xfrm-\u003cname\u003e).",
+                "type": "string"
+              },
+              "namespace": {
+                "description": "The vpn namespace the tunnel is delivered into; created when it does not exist.",
+                "type": "string"
+              },
+              "peer": {
+                "description": "The peer's address or DNS name.",
+                "type": "string"
+              },
+              "peer_networks": {
+                "description": "IPv4 networks behind the peer; may not overlap another tunnel's in the same namespace.",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "remote_id": {
+                "description": "IKE remote identity; default: the peer address.",
+                "type": "string"
+              },
+              "weak_override": {
+                "description": "Names a weak suite on purpose; raises a warning.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "peer",
+              "auth",
+              "local_networks",
+              "peer_networks"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "lan": {
       "description": "Keys added to every lan zone (the zone is one mapping, or an entry of the lan list).",
       "properties": {

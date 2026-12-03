@@ -451,8 +451,8 @@ R-HE-6	HE	built	dmzctl ipv6 tunnel update [--if-changed]: 1. No tunnel configure
 R-HE-7	HE	built	wan.ipv6.tunnel.enabled (boolean, default true). With false the tunnel's settings stay in the ...	Q-MIG-5	3,TestHE_RHE7_TunnelSwitch,TestHE_RHE7_EnabledKey,TestTunnelOff_RHE7	unit
 R-IPSEC-1	IPSEC	planned	dmzd shall offer IPsec site-to-site, IKEv2, route-based only, with strongSwan (swanctl, charon, ...	Q-VPN-2	0	none
 R-IPSEC-2	IPSEC	planned	strongSwan shall be installed only when a configuration uses IPsec (a feature ...	Q-VPN-2	0	none
-R-IPSEC-3	IPSEC	planned	ipsec.tunnels is a list in a top-level ipsec: object (Q-VPN-3 option A: ...	Q-VPN-2,Q-VPN-3	0	none
-R-IPSEC-4	IPSEC	planned	The validator shall refuse: an unknown or duplicate tunnel name; a peer ...	Q-VPN-2	0	none
+R-IPSEC-3	IPSEC	built, gap	ipsec.tunnels is a list in a top-level ipsec: object (Q-VPN-3 option A: ...	Q-VPN-2,Q-VPN-3	2,TestSchemaV2_RIPSEC3_Section,TestIPsec_RIPSEC4_Section	unit
+R-IPSEC-4	IPSEC	built, gap	Gap: the secret-file checks (existence and mode, R-IPSEC-11) are not made, and ...	Q-VPN-2	2,TestIPsec_RIPSEC4_Section,TestIPsec_RIPSEC4_ReachesValidate	unit
 R-IPSEC-5	IPSEC	planned	Each tunnel shall be rendered from the typed model into swanctl.conf (a ...	Q-VPN-2	0	none
 R-IPSEC-6	IPSEC	planned	A tunnel's XFRM interface, named xfrm-<name> (or the allocated short name), shall ...	Q-VPN-2	0	none
 R-IPSEC-7	IPSEC	planned	One charon on the host terminates IKE for every tunnel (model 1). ...	Q-VPN-2	0	none
