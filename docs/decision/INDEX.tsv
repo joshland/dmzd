@@ -30,7 +30,8 @@ Q-CFG-6	CFG	decided	2026-11-09	Is the JSON Schema the standard for null and stri
 Q-CFG-7	CFG	decided	2026-11-10	Are YAML anchors and aliases allowed in gateway.yml?	Option A. Anchors, aliases and merge keys are refused.	R-CFG-48	Q-CFG-1,Q-CFG-6
 Q-CFG-8	CFG	decided	2026-11-10	Integers as hostnames and hostname labels	Numeric names are valid but must be quoted strings; a bare integer stays refused (Q-CFG-3).	R-CFG-4,R-VAL-20,R-VAL-213,R-VAL-274	Q-CFG-1,Q-CFG-3
 Q-CFG-9	CFG	decided	2026-11-30	Add firewall.local_ports to reference/gateway.schema.json	A: firewall.local_ports is added to reference/gateway.schema.json, with the owner's approval.	R-FW-41	Q-FW-16
-Q-CFG-10	CFG	open	2026-12-03	One document for admins and another for the services: YAML plus JSON, and a standard shape	Not decided.	R-CFG-1	Q-API-1,Q-CFG-9,Q-FW-17
+Q-CFG-10	CFG	decided	2026-12-03	One document for admins and another for the services: YAML plus JSON, and a standard shape	Option B: a dmzctl fmt that expands anchors and merge keys and shows a meaningful diff, and a derived strict JSON; the local box's config ...	R-CFG-1	Q-API-1,Q-CFG-9,Q-CFG-11,Q-FW-17
+Q-CFG-11	CFG	open	2026-12-03	node.yml and dmzd.yml, the end of schema 1, and docs/snippets	Direction given by the owner (two files, schema 1 retired, a snippets folder); the file contents and the migration are open.	R-CFG-55	Q-CFG-9,Q-CFG-10,Q-FED-4,Q-FW-17
 Q-CLI-1	CLI	decided	2026-10-27	argparse prefix abbreviations	Go dmzctl accepts unique prefixes of long options.		
 Q-CLI-2	CLI	decided	2026-10-27	dmz-setup in the dmzd era	A builder that keeps keys it does not ask about; warn in the formula now.	R-CLI-37	
 Q-CLI-3	CLI	decided	2026-10-27	Lenient enrolment blob decoding	JSON integers only and fixed texts (a deviation).		
