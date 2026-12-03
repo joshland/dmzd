@@ -568,6 +568,11 @@ func resolveFirewall(f dict) Firewall {
 			fw.Snat = append(fw.Snat, SnatPin{Src: src, WanIP: ip4(get(x, "wan_ip")), To: to, Static: static, Ports: ports})
 		}
 	}
+	for _, xv := range items(f, "nat") { // R-NAT-11
+		x := xv.(dict)
+		nr := NatRule{From: str(get(x, "from")), Action: str(get(x, "action")), Address: optIP4(get(x, "address"))}
+		fw.Nat = append(fw.Nat, nr)
+	}
 	for _, xv := range items(f, "zones") {
 		x := xv.(dict)
 		fw.Zones = append(fw.Zones, ZoneRule{str(get(x, "from")), str(get(x, "to")), str(get(x, "action"))})

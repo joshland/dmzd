@@ -5,6 +5,7 @@ package validate
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -85,4 +86,61 @@ func (r *run) natStatic(path string, d dict, src []netip.Prefix) bool {
 		r.err(path+".static_ports", "needs ports (a list of ports or 'low-high' ranges) unless from is one host")
 	}
 	return static
+}
+
+// NatActions are the actions of a firewall.nat entry (R-NAT-11).
+var NatActions = []string{"auto", "masquerade", "snat", "none"}
+
+// checkNatTable is R-NAT-11 (Q-FW-15): `firewall.nat` is a list of `{from, to, action, address}`, first match wins. `from` is a LAN zone or an IPv4
+// network, `to` is `wan` (zone-to-zone entries are not built yet), `action` is auto, masquerade, snat (needs `address`) or none; `address` is a
+// configured WAN address (a shared one under HA). The key needs schema 2.
+func (r *run) checkNatTable(fw dict) {
+	v := get(fw, "nat")
+	if v == nil {
+		return
+	}
+	if !r.v2() {
+		r.err("firewall.nat", "needs schema_version: 2")
+		return
+	}
+	l, ok := v.([]any)
+	if !ok {
+		r.err("firewall.nat", "must be a list")
+		return
+	}
+	zones := r.knownZones()
+	for i, ev := range l {
+		p := fmt.Sprintf("firewall.nat[%d]", i)
+		e, ok := ev.(dict)
+		if !ok {
+			r.err(p, "must be a mapping")
+			continue
+		}
+		r.unknown(p, e, []string{"from", "to", "action", "address"})
+		from := pystr(get(e, "from"))
+		if from == "" {
+			r.err(p+".from", "required: a LAN zone or an IPv4 network")
+		} else if !slices.Contains(zones, from) {
+			if _, ok := chk(r, p+".from", parseNet4s(from, true)); !ok {
+				continue
+			}
+		}
+		if to := getd(e, "to", "wan"); !isStr(to, "wan") {
+			r.err(p+".to", "must be wan (translation between zones is not built yet)")
+		}
+		act := pystr(get(e, "action"))
+		if !slices.Contains(NatActions, act) {
+			r.err(p+".action", "must be one of "+strings.Join(NatActions, ", "))
+			continue
+		}
+		if has(e, "address") {
+			if act != "snat" && act != "masquerade" {
+				r.err(p+".address", "only with action snat or masquerade")
+			} else if w, ok := chk(r, p+".address", parseIP4(get(e, "address"))); ok {
+				r.checkWANIP(p+".address", w)
+			}
+		} else if act == "snat" {
+			r.err(p+".address", "required with action snat")
+		}
+	}
 }

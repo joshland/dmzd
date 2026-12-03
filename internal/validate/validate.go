@@ -34,7 +34,7 @@ var keySets = map[string][]string{
 	"monitor":                {"nflog_group", "detail", "nflog_rate"},
 	"performance":            {"flowtable", "rule_counters", "tunnel_counters", "conntrack_max", "queues"},
 	"bird":                   {"router_id", "config_file", "local_asn"},
-	"firewall":               {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "between_zones", "local_ports"},
+	"firewall":               {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "between_zones", "local_ports", "nat"},
 }
 
 var matchKeys = []string{"mac", "name"}

@@ -520,6 +520,28 @@ type Firewall struct {
 	HoldSSH      string        `json:"hold_ssh"`
 	BetweenZones string        `json:"between_zones"`
 	LocalPorts   []LocalPort   `json:"local_ports,omitempty"` // R-FW-41
+	Nat          []NatRule     `json:"nat,omitempty"`         // R-NAT-11: first match wins; the implicit last row is `auto` for the LAN zones
+}
+
+// NatRule is a firewall.nat entry toward the WAN (R-NAT-11): From is a LAN zone or an IPv4 network (see NatSources),
+// Action is auto, masquerade, snat or none, Address the source address of a snat (or of a masquerade that names one).
+type NatRule struct {
+	From    string      `json:"from"`
+	Action  string      `json:"action"`
+	Address *netip.Addr `json:"address,omitempty"`
+}
+
+// NatSources are the IPv4 networks a NatRule covers: a zone's client networks (R-NAT-7), or the network it names.
+func (m *Model) NatSources(r NatRule) []netip.Prefix {
+	for _, l := range m.Lans {
+		if l.Zone == r.From {
+			return Nets4(m.ClientNets(l))
+		}
+	}
+	if p, err := netip.ParsePrefix(r.From); err == nil {
+		return []netip.Prefix{p.Masked()}
+	}
+	return nil
 }
 
 // LocalPort is a firewall.local_ports entry (R-FW-41): a tcp or udp port (PortHi > 0 for a range) opened on the firewall's own LAN interfaces.

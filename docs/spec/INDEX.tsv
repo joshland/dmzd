@@ -535,7 +535,8 @@ R-NAT-6	NAT	not built	A firewall.snat entry shall be able to ask for static port
 R-NAT-7	NAT	built	The clients behind a router on a zone are the zone's clients. ...	Q-FW-13	2,TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed,TestRemoteNetworks_RNAT7_ForwardsAndSNATsMayNameHostsBehindTheRouter	rig+unit
 R-NAT-8	NAT	built, gap	A LAN source never leaves the WAN untranslated. Netfilter decides NAT once, ...		4,TestNatGuard_RNAT8_AfterSrcnatOnlyWhereTheLanIsTranslated,TestNatGuard_RNAT8_NotInTheHold,TestNetns_RNAT8_RNAT9_AnEntryWithoutNATNeverLeavesAndIsHealed	rig+bed+golden+unit
 R-NAT-9	NAT	built, gap	An entry without NAT is replaced, not kept. The self-heal (internal/natleak) shall ...		12,TestCandidates_RNAT9_NeverMulticastBroadcastOrLinkLocal,TestSelect_RNAT9_OnlyUnNATedEntriesThatLeaveTheWAN,TestSelect_RNAT9_StandbyWithoutAWANDeletesNothing	rig+bed+golden+unit
-R-NAT-10	NAT	built	The checks look at the live table, not only at the rule. ...		2,TestNatLoaded_RNAT10_LooksAtTheLiveTable,TestDiagnose_RNAT10_EntriesWithoutNATAreADefect	rig+unit
+R-NAT-10	NAT	built	rig I1.doctor-defect I1.doctor-after (written 2026-12-01, not yet run: no status change); TestNatLoaded_RNAT10_LooksAtTheLiveTable, ...		2,TestNatLoaded_RNAT10_LooksAtTheLiveTable,TestDiagnose_RNAT10_EntriesWithoutNATAreADefect	rig+unit
+R-NAT-11	NAT	built, gap	The NAT table. firewall.nat (schema 2) is a list of {from, to, ...	Q-FW-15	2,TestNatTable_RNAT11_FirstMatchWins,TestNatTable_RNAT11_Validation	unit
 R-NET-1	NET	built	All networkd files shall be written under /etc/systemd/network/, mode 0644 root:root, component ...		0	none
 R-NET-2	NET	built	File set and order of production (the order of files in the ...		0	none
 R-NET-3	NET	built	10-dmz-wan.network: [Match] Name=<wan interface name>, then [Network] with, in order:		0	none

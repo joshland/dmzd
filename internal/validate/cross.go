@@ -543,6 +543,8 @@ func (r *run) checkFirewall() {
 		seenFwd[key] = true
 	}
 
+	r.checkNatTable(fw) // R-NAT-11
+
 	snat := get(fw, "snat")
 	var snatL []any
 	if snat != nil {

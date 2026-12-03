@@ -1159,6 +1159,11 @@ func buildFirewall(m *model.Model) string {
 	for _, pin := range m.Firewall.Snat { // first: a pinned host must not fall into a broader rule (R-NAT-2: the first match wins)
 		post.add(snatRule(wan, pin), snatLabel(pin))
 	}
+	for _, nr := range m.Firewall.Nat { // R-NAT-11: the table, in order, after the pins and before the broader rules
+		if rule, why := natTableRule(m, wan, nr); rule != "" {
+			post.add(rule, why)
+		}
+	}
 	var keys []string
 	egress := map[string][]netip.Prefix{}
 	for _, u := range units {
@@ -1219,7 +1224,17 @@ func buildFirewall(m *model.Model) string {
 		// R-NAT-8: the NAT core rewrites the source at srcnat (100), so this chain sees the translated packet. One that still has a LAN source belongs to
 		// a conntrack entry without a source NAT binding (report-84): it never leaves; the counter raises AL-NAT-1 and the daemon deletes the entry (R-NAT-9).
 		g := newChain(fwNatGuard, "type filter hook postrouting priority srcnat + 10; policy accept;", cnt)
-		g.addNamed(fmt.Sprintf(`oifname "%s" ip saddr @lan_nets counter name %s drop`, wan, fwNatLeak), "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves")
+		skip := ""
+		var none []netip.Prefix
+		for _, nr := range m.Firewall.Nat { // R-NAT-11: a source the table leaves untranslated is meant to leave as it is
+			if nr.Action == "none" {
+				none = append(none, model.Nets4(m.NatSources(nr))...)
+			}
+		}
+		if len(none) > 0 {
+			skip = "ip saddr != " + fwNets(none) + " "
+		}
+		g.addNamed(fmt.Sprintf(`oifname "%s" %sip saddr @lan_nets counter name %s drop`, wan, skip, fwNatLeak), "R-NAT-8: a LAN source after NAT (an entry without NAT) never leaves")
 		chains = append(chains, g)
 	}
 	for _, c := range chains {
@@ -1402,4 +1417,27 @@ func localPortRule(lp model.LocalPort, l *model.Lan) (rule, why string) {
 		why += ": " + lp.Comment
 	}
 	return r + lp.Proto + " dport " + port + " accept", why
+}
+
+// natTableRule renders one firewall.nat entry (R-NAT-11). `none` accepts, which ends the chain for the packet, so no later rule translates it.
+// `auto` is the implicit rule's action (the shared address, else the VIP, else masquerade); an entry's own address makes it a snat.
+func natTableRule(m *model.Model, wan string, nr model.NatRule) (string, string) {
+	nets := model.Nets4(m.NatSources(nr))
+	if len(nets) == 0 {
+		return "", ""
+	}
+	match := fmt.Sprintf(`oifname "%s" ip saddr %s counter `, wan, fwNets(nets))
+	why := "nat: " + nr.From + " -> wan " + nr.Action
+	switch {
+	case nr.Action == "none":
+		return match + "accept", why
+	case nr.Address != nil:
+		return match + "snat ip to " + nr.Address.String(), why + " via " + nr.Address.String()
+	case nr.Action == "snat":
+		return "", ""
+	}
+	if s := natSource(m); s != "" {
+		return match + "snat ip to " + s, why + " via " + s
+	}
+	return match + "masquerade", why
 }
