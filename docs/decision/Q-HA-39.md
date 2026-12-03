@@ -1,9 +1,9 @@
 ---
 id: Q-HA-39
 title: "An IPv6 control plane for a VIP pair, in the manner of BGP unnumbered; and the all-VIP addressing model"
-status: needs-discussion
+status: decided
 raised: 2026-12-03
-decided:
+decided: 2026-12-03
 decider: owner
 blocks: []
 spec: [spec/ha.md, spec/shared-wan.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-HA-39: An IPv6 control plane for a VIP pair
 
-Decision: Not decided. The owner is thinking; this record keeps the facts.
+Decision: A now (keepalived stays); B is the direction (keepalived eventually eliminated); unnumbered means ND/RFC 8950 style, not no IPv4; BGP unnumbered later; C a future state.
 
 ## Question
 
@@ -47,9 +47,17 @@ A now (it is built); B as the way to the owner's goal, started where the machine
 
 ## Decision
 
-Not decided.
+Owner (2026-12-03), verbatim: "q-ha-39: option A for immediate. q1: yes B is the direction, we will eventually eliminate keepalived, q2: no, unnumbered is a reference to RFC4861/8950 and it's fellows, q3: Eventually we may need actual support for BGP Unumbered, but that is next-next-next and a use case away., q4: option C is a future state. Once we eliminate any dependence upon ipv4. We will also need some compatibility with other things.  We have real gaps which cannot be acheived such as dhcp helper support."
+
+- **Now: A.** keepalived elects the VIPs of a VIP pair; nothing changes.
+- **Direction: B.** The Go guard will elect over IPv6 and move the IPv4 VIPs itself; keepalived is eventually eliminated. No spec change before the proof run named in the Actions.
+- **"Unnumbered" is not literal.** It refers to the IPv6 neighbour machinery (RFC 4861 neighbour discovery, RFC 8950 IPv4 prefixes with an IPv6 next hop) and its relatives: IPv6 link-local carries the substance. It does not forbid an IPv4 address on an interface. Question 2 is answered no.
+- **BGP unnumbered proper** (the routing sessions over link-local neighbours) is "next-next-next and a use case away": not planned, to be raised when a use case needs it.
+- **Option C (all-VIP, no node-only address) is a future state**, reachable once nothing depends on IPv4. Until then, and for the compatibility cases that cannot be reached, it stays out: the owner names DHCP relay (helper) support as a real gap, because a relay needs an IPv4 address on the segment to talk to; there will be gaps like it.
+
+Consequence for the design work: where a feature needs an IPv4 address on an interface (DHCP relay, an IPv4-only peer), the IPv6-first model keeps one. The gap list (what cannot be done IPv6-only: DHCP relay, IPv4-only peers and tunnels, ARP-only neighbours, legacy monitoring) is worth keeping in the split-ha and HA documents as the compatibility boundary.
 
 ## Actions
 
-- [ ] Owner answers the four questions.
+- [x] Owner answers (2026-12-03).
 - [ ] A proof run for B (no spec change before it).

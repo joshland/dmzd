@@ -83,7 +83,7 @@ The honest answer: for "these hosts through this node" the mechanism is the clie
 
 ## 6. Where it meets the decisions in flight
 
-- **Q-HA-39** (IPv6 control plane, the guard elects, keepalived leaves the VIP pair). Split-ha is the case that needs B: with per-slice owners keepalived is the wrong elector. The all-VIP model of Q-HA-39 option C is a different thing: every address a VIP, no node-only address. Split-ha keeps node-local addresses (for operating the nodes, never for clients), so it is not C.
+- **Q-HA-39** (decided 2026-12-03: A now, B the direction, keepalived eventually eliminated; C a future state once nothing depends on IPv4; unnumbered means ND/RFC 8950 style, not no IPv4 address; DHCP relay is a named compatibility gap) (IPv6 control plane, the guard elects, keepalived leaves the VIP pair). Split-ha is the case that needs B: with per-slice owners keepalived is the wrong elector. The all-VIP model of Q-HA-39 option C is a different thing: every address a VIP, no node-only address. Split-ha keeps node-local addresses (for operating the nodes, never for clients), so it is not C.
 - **Q-FW-17** (ports bound to addresses): `address:` needs a slice form.
 - **Q-FW-18** (hold ssh sources): the slice's LAN range is a configured LAN range, so it is already admitted.
 - **Q-CFG-11** (node.yml, dmzd.yml): the node document holds the local addresses and the node's own slice; the shared document holds all slices.
