@@ -14,8 +14,8 @@ class IpsecBed(unittest.TestCase):
         if not shutil.which("unshare"):
             self.skipTest("unshare is not installed")
         p = subprocess.run(["unshare", "-Urnm", os.path.join(ROOT, "tests", "ipsec", "bed.sh")], capture_output=True, text=True, timeout=120)
-        if p.returncode == 77:
-            self.skipTest(p.stdout.strip())
+        if p.returncode == 77 or "unshare failed" in p.stderr:  # a CI container may forbid user namespaces
+            self.skipTest(p.stdout.strip() or p.stderr.strip())
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
