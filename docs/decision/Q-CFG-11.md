@@ -1,7 +1,7 @@
 ---
 id: Q-CFG-11
 title: "node.yml and dmzd.yml, the end of schema 1, and docs/snippets"
-status: needs-discussion
+status: decided
 raised: 2026-12-03
 decided:
 decider: owner
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-CFG-11: node.yml and dmzd.yml, the end of schema 1, and docs/snippets
 
-Decision: Direction given by the owner (two files, schema 1 retired, a snippets folder); the file contents and the migration are open.
+Decision: Two files: node.yml (node-only settings, written at takeover) and dmzd.yml (everything else, one shared document); build order accepted; paths and the reference files still to confirm.
 
 ## Question
 
@@ -41,10 +41,18 @@ Do it in this order, each step shippable: (1) `dmzctl fmt` with the diff and the
 
 ## Decision
 
-Not decided in detail. The direction is the owner's words above.
+Owner (2026-12-03), verbatim, on question 1 and the order: "q-cfg-11: node.yml and dmzd.yml Anything node specific and configurable to the node only should be in node.yml. It is probable that api lietening, prometheus, and management are "cluster level" and belong in dmzd.yml and like the rest should focus on the single shared document standard.; Recommended order is accepted."
+
+- **node.yml holds what is specific to this node and configurable to this node only.** Not a list of sections: the test is whether the value differs between the nodes of a pair (interface identities, addresses, MACs, `ha`'s own side).
+- **The API listener, Prometheus and management are cluster-level**, so they go in `dmzd.yml`, which is **one shared document**, the same text on both nodes of a pair.
+- **Build order accepted:** (1) `dmzctl fmt` with the diff and the derived JSON; (2) docs/snippets with its test; (3) the loader reading two files, `gateway.yml` still accepted and split by `dmzctl upgrade`; (4) schema 1 refused, the reference files moved.
+
+Consequence to settle in the spec: a value that is a node-specific address inside a shared setting (the API's listen address, a management address) cannot be written as a literal in a document that is the same on both nodes. It is named symbolically and each node resolves it from `node.yml`, as Q-FW-17 does for ports (`on: wan`, `listen: lan`). Which of today's `api`, `admin`, `monitor` and `logging` keys hold such an address is for the implementing step to list.
+
+Not yet answered (questions 2 to 5): the file paths and the fate of `gateway.yml`, who writes `node.yml`, the owner's `reference/` files, and splitting the field unit's file. Steps 3 and 4 wait on them; steps 1 and 2 do not.
 
 ## Actions
 
-- [ ] Owner answers the five questions.
+- [x] Question 1 and the order answered (2026-12-03). [ ] Questions 2 to 5.
 - [ ] Step 2 now (does not wait): docs/snippets and its index.
 - [ ] Spec: config.md (the two files, the cross-file rule, the end of schema 1); `dmzctl upgrade` splits.
