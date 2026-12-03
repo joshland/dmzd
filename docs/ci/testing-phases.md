@@ -16,12 +16,12 @@ A rig run is dispatched with `phases: <letters>`, for example `phases: H K; he: 
 | **H** (`bgpha`) | **BGP on the HA pair** | rig 1 and SA (the shared-WAN pair, 1.40.30) | both nodes speak BGP, the standby's path is longer, the role swap moves traffic, no session reset | ~13 min |
 | **O** (`bgp4`) | **Four BGP peers in a routing zone** | rig 1 | the owner's OPNsense shape: four peers, a per-peer import filter (a leaked network is refused), the standby's path longer on every peer, a role change resets no session. Passed first time (run 586, 69 checks) | ~15 min |
 | **WT** (`witness`) | **Lease witness** | rig SA only | `dmzd-witness` on sa-cli: running, both nodes reach it with the pair's key; the lease behaviour blocks are TODO skips until the owner's answers (written 2026-12-01, not yet run) | ~25 min est. |
-| **I** (`feat2`) | **2.0.x features, first real-pair evidence** | rig 1 and SA | NAT-leak guard through a failover, the pair CA and node certificates, DHCP sent to the VIP, `ha sync push` with the shared token, `firewall.local_ports`, LLDP (written 2026-12-01, not yet run) | ~55 min est. |
+| **I** (`pair`) | **2.0.x features, first real-pair evidence** | rig 1 and SA | NAT-leak guard through a failover, the pair CA and node certificates, DHCP sent to the VIP, `ha sync push` with the shared token, `firewall.local_ports`, LLDP (written 2026-12-01, not yet run) | ~55 min est. |
 | **J** (`webbs`) | **webbs setup console** | rig 1 | two machines pair over IPv6, wrong codes, lock-out, the saved config validates | ~5 min |
 | **K** (`storm`) | **DHCP and DNS storm** | rig 1 and SA | thousands of leases and queries at once: loss, latency, memory, reloads | ~40 min |
 | **L** (`ll`) | **Link-local HA** | rig SA | the pair's signed heartbeat over IPv6 link-local | with W ~50 min |
 | **M** (`mesh`) | **Three-site mesh** | all rigs | WireGuard mesh and two Hurricane Electric tunnels | ~5 min |
-| **N** (`feat1`) | **New features of 1.24+** | rig 1, 2, SA | DNS names for leases, NAT `from`/`to`/static ports, routes, time service, remote CLI | ~18 min |
+| **N** (`lan`) | **New features of 1.24+** | rig 1, 2, SA | DNS names for leases, NAT `from`/`to`/static ports, routes, time service, remote CLI | ~18 min |
 | **P** (`perf`) | **Speed, tunnel accounting on** | all rigs | the standard three-client performance test | ~19 min (with Q) |
 | **Q** (`perfoff`) | **Speed, tunnel accounting off** | all rigs | the same without accounting | (with P) |
 | **R** (`recover`) | **Recovery without reboot** | rig 1 and SA | service and link events: how fast the pair recovers | ~20 min |
