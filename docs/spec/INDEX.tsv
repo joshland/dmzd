@@ -377,6 +377,8 @@ R-ELECT-21	ELECT	planned	Authority is the pair's sync key (ha.sync_key_file, ../
 R-ELECT-22	ELECT	planned	The elector shall be deterministic under test: a pure function of (state, ...		0	none
 R-ELECT-23	ELECT	planned	keepalived stays as the interop fallback. ha.elector: keepalived is a supported mode ...		0	none
 R-ELECT-24	ELECT	planned	Shared-WAN pairs (ha.wan.shared: true, R-SW) keep keepalived in the first phases: validation ...		0	none
+R-ELECT-25	ELECT	planned	Virtual MAC. ha.vmac: true (default false) gives the VIPs a MAC that ...		0	none
+R-ELECT-26	ELECT	planned	More than two nodes. A group of N nodes (ha.peers, a list; ...		0	none
 R-ENR-1	ENR	built	A blob is <prefix><body>: prefix dmz-req1: (request) or dmz-resp1: (response); body = ...		0	unit
 R-ENR-2	ENR	built	Decoding, in order, with these errors (plain text, the caller prefixes them, ...		0	unit
 R-ENR-3	ENR	built	Request object:		0	unit
