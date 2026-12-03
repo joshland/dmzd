@@ -184,6 +184,7 @@ R-CFG-52	CFG	built	lan[].dhcp.relay_subnets (schema 2 only) is a non-empty list 
 R-CFG-53	CFG	built	lan[].remote_networks (schema 2 only) is a non-empty list of canonical IPv4 networks ...	Q-FW-13	2,TestRemoteNetworks_RVAL443_Section,TestRemoteNetworks_RNAT7_TheClientsBehindARouterAreTranslatedAndServed	unit
 R-CFG-54	CFG	built	ha.vip.zones (schema 2): a mapping from the name of a LAN zone ...	Q-HA-30	1,TestHAZones_RCFG54_ParsedIntoTheModel	unit
 R-CFG-55	CFG	built	Every tool that writes a new gateway.yml shall write schema_version: 2, for ...		2,TestSetup_RCFG55_EveryFileIsSchema2,TestAdopt_RCFG55_DraftIsSchema2	unit
+R-CFG-56	CFG	built, gap	dmzctl fmt [FILE] [--write] [--check]. It rewrites a gateway.yml into the standard ...	Q-CFG-10	8,TestFormat_RCFG56_Cases,TestFormat_RCFG56_RefusesWhatItCannotRead,TestFormat_RCFG56_ExamplesKeepTheirMeaning	unit
 R-CLI-1	CLI	built	Installation: the programs are installed to /usr/bin (apply.md).		0	none
 R-CLI-2	CLI	built	Environment:		0	none
 R-CLI-3	CLI	built	dmzctl exit status:		0	unit
@@ -279,6 +280,7 @@ R-CLI-94	CLI	built	dmzctl change zone add. dmzctl change zone add NAME --address
 R-CLI-95	CLI	built	The positional forward. dmzctl change forward add PROTO/PORT HOST[:PORT] [--wan-ip IP] and ...	Q-CLI-19	2,TestForwardPositional_RCLI95,TestParseForwardSpec_RCLI95	unit
 R-CLI-96	CLI	built	dmzctl change --stage: the draft. dmzctl change FILE --stage shall validate FILE ...	Q-CLI-19	1,TestStage_RCLI96_DraftThenApply	unit
 R-CLI-97	CLI	built, gap	The shared-ha login message. On a node whose model has ha.wan.shared, with ...	Q-LEASE-8	1,TestHABlock_RCLI97_RoleFailoverAndEmergencyCommands	unit
+R-CLI-98	CLI	built	dmzctl fmt [FILE] [--write|-w] [--check] (root need: config, R-CLI-89): see R-CFG-56 for ...	Q-CFG-10	1,TestFmtCmd_RCFG56_ShowsAndDoesNotWrite	unit
 R-DHCP-1	DHCP	built	The served zones shall be the LAN zones, in file order, with ...		0	none
 R-DHCP-2	DHCP	built	When no zone is served the plan shall: write no Kea file, ...		0	unit
 R-DHCP-3	DHCP	built	With at least one served zone the plan shall install /etc/kea/kea-dhcp4.conf: owner ...		2,TestRender_RDHCP3_RDNS1_FamilyValues,TestKeaSocket_RDHCP3	rig+unit
