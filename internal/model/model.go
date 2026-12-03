@@ -518,6 +518,7 @@ type Firewall struct {
 	Zones        []ZoneRule    `json:"zones"`
 	Inbound      []Pinhole     `json:"inbound"`
 	HoldSSH      string        `json:"hold_ssh"`
+	HoldStrict   bool          `json:"hold_strict,omitempty"` // R-FW-42 (schema v2): the hold admits ssh only from the configured networks
 	BetweenZones string        `json:"between_zones"`
 	LocalPorts   []LocalPort   `json:"local_ports,omitempty"` // R-FW-41
 	Nat          []NatRule     `json:"nat,omitempty"`         // R-NAT-11: first match wins; the implicit last row is `auto` for the LAN zones

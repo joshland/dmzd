@@ -405,7 +405,7 @@ R-FW-2	FW	built	Every ruleset file dmzd renders (main, hold, namespace) shall st
 R-FW-3	FW	built	A ruleset file shall be checked with nft -c -f <temp file> ...		0	unit	2,internal/apply/component.go,internal/cli/edit.go
 R-FW-4	FW	built	The reload nftables handler shall run nft -f /etc/nftables.conf (not systemctl reload; ...		0	none	1,internal/apply/handlers.go
 R-FW-5	FW	built	The hold ruleset shall be table inet dmz with exactly two chains, ...	Q-FW-11	2,TestHold_RFW5_PerSourceICMPAndND,TestHold_RFW6_SSHModes	rig+unit	2,internal/ctl/host/preflight.go,internal/render/firewall.go
-R-FW-6	FW	built	firewall.hold_ssh (default lan) shall select the hold's ssh rules. lan renders iifname ...	Q-FW-2,Q-FW-11	3,TestHold_RFW6_SSHModes,TestHold_RFW6_AllMeterBeforeAccept,TestHold_RFW6_AllMeterCoversWANGroup	rig+unit	2,internal/ctl/doctor/mtu.go,internal/render/firewall.go
+R-FW-6	FW	built	firewall.hold_ssh (default lan) shall select the hold's ssh rules. lan renders the ...	Q-FW-2,Q-FW-11	3,TestHold_RFW6_SSHModes,TestHold_RFW6_AllMeterBeforeAccept,TestHold_RFW6_AllMeterCoversWANGroup	rig+unit	3,internal/ctl/doctor/mtu.go,internal/render/firewall.go,internal/render/hold_sources.go
 R-FW-7	FW	built	The drop-in shall reset ExecStart= and set two ExecStart= lines: /usr/bin/nft -f ...		0	none	1,internal/render/firewall.go
 R-FW-8	FW	built	On apply, before sysctl and network files are converged, the hold component ...		0	unit	1,internal/apply/engine.go
 R-FW-9	FW	built	Inside table inet dmz { the main ruleset shall declare, in this ...		0	none	1,internal/render/firewall.go
@@ -441,7 +441,7 @@ R-FW-38	FW	built	Unless firewall.allow_lockout: true, validation shall reject a 
 R-FW-39	FW	built	In a schema 2 document the input chain shall accept NTP from ...	Q-TIME-1	2,TestTime_RTIME5_RTIME6_PerZoneServingAndInputRule,TestTime_RTIME12_PeerMayFollowWhenZoneNotServed	unit	1,packaging/ci/regress.sh
 R-FW-40	FW	built, gap	The rendered ruleset behaves, without the rig. The netns tier (internal/netns) shall ...		2,TestNetns_RFW40_StandaloneRuleset,TestNetns_RFW40_ZonesRuleset	unit	2,internal/netns/doc.go,tools/dev-setup.sh
 R-FW-41	FW	built	Extra ports on the firewall's own LAN interfaces. firewall.local_ports is a list ...	Q-CFG-9,Q-FW-16	3,TestLocalPorts_RFW41_Validation,TestLocalPorts_RFW41_RenderOnTheZoneInterface,TestLocalPorts_RFW41_BeforeTheZoneDrop	rig+unit	5,internal/model/model.go,internal/model/resolve.go,internal/render/firewall.go,internal/validate/localports.go,internal/validate/validate.go
-R-FW-42	FW	planned	Who the hold admits for ssh. With hold_ssh: lan (R-FW-6) the hold ...	Q-FW-18	0	none	0
+R-FW-42	FW	built, gap	Who the hold admits for ssh. With hold_ssh: lan (R-FW-6) the hold ...	Q-FW-18	7,TestHold_RFW42_LANSideAdmitsPrivateRanges,TestHold_RFW42_APublicLANRangeIsAlwaysAdmitted,TestHold_RFW42_StrictAdmitsOnlyTheConfiguredNetworks	unit	4,internal/model/model.go,internal/render/hold_sources.go,internal/sysctl/schema_firewall.go,internal/validate/cross.go
 R-FW-43	FW	planned	dmzctl hold open. A command that, in one step, loads a hold ...	Q-FW-18	0	none	0
 R-FW-44	FW	built, gap	The ports report. internal/ports lists what the configuration opens, one row per ...	Q-FW-17	1,TestList_RFW44_PerAddress	unit	2,internal/ctl/portscmd/ports.go,internal/ports/ports.go
 R-HA-1	HA	built	ha.enabled: true turns HA on. Keys: role (primary | secondary, required), interface ...		1,TestHA_RHA1_RHA2_Refused	unit	1,internal/render/keepalived.go

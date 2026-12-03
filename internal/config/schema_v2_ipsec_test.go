@@ -40,3 +40,23 @@ func TestSchemaV2_RIPSEC3_Section(t *testing.T) {
 		})
 	}
 }
+
+// TestSchemaV2_RFW42_HoldStrict: schema_v2.json accepts firewall.hold_strict as a boolean and refuses another type (R-FW-42, Q-FW-18).
+func TestSchemaV2_RFW42_HoldStrict(t *testing.T) {
+	s, err := jsonschema.NewCompiler().Compile("schema_v2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		doc   string
+		valid bool
+	}{{"firewall: {hold_strict: true}\n", true}, {"firewall: {hold_strict: false}\n", true}, {"firewall: {hold_strict: 1}\n", false}} {
+		j, err := toJSON(mustParse(t, tc.doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Validate(j) == nil; got != tc.valid {
+			t.Errorf("%q: valid = %v, want %v", tc.doc, got, tc.valid)
+		}
+	}
+}

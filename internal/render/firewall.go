@@ -1334,17 +1334,22 @@ func buildHold(m *model.Model) string {
 			"tcp dport 22 accept",
 		}
 	case "lan":
-		ssh = []string{"iifname != " + fwIfs(wanGroup) + " tcp dport 22 accept"}
+		ssh = holdLANSSH(m, wanGroup)
 	}
 	const icmp6Types = "{ echo-request, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, " +
 		"destination-unreachable, packet-too-big, time-exceeded, parameter-problem }"
 	lines := []string{
 		"# dmzd. The hold ruleset: fail closed until /etc/dmz/nftables.nft is loaded.",
 		"# ssh while it is in force (firewall.hold_ssh): " + m.Firewall.HoldSSH,
-		"table inet " + fwTable,
-		"delete table inet " + fwTable,
-		"table inet " + fwTable + " {",
 	}
+	if m.Firewall.HoldStrict {
+		lines = append(lines, "# ssh only from the configured networks (firewall.hold_strict)")
+	}
+	lines = append(lines,
+		"table inet "+fwTable,
+		"delete table inet "+fwTable,
+		"table inet "+fwTable+" {",
+	)
 	lines = append(lines, fwMeter(fwICMP4, "ipv4_addr", "1m")...)
 	lines = append(lines, fwMeter(fwICMP6, "ipv6_addr", "1m")...)
 	if m.Firewall.HoldSSH == "all" {

@@ -69,3 +69,27 @@ func TestIPsec_RIPSEC4_ReachesValidate(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// R-FW-42, Q-FW-18. TestHoldStrict_RFW42_Validation: firewall.hold_strict is a boolean, needs schema 2 and hold_ssh lan.
+func TestHoldStrict_RFW42_Validation(t *testing.T) {
+	const v2 = "schema_version: 2\nlan: {name: lan0}\nwan: {name: wan0}\n"
+	for _, tc := range []struct{ name, yml, want string }{
+		{"strict", v2 + "firewall: {hold_strict: true}\n", ""},
+		{"off", v2 + "firewall: {hold_strict: false, hold_ssh: all}\n", ""},
+		{"not a bool", v2 + "firewall: {hold_strict: yes please}\n", "firewall.hold_strict: must be true or false"},
+		{"with all", v2 + "firewall: {hold_strict: true, hold_ssh: all}\n", "needs hold_ssh: lan"},
+		{"with none", v2 + "firewall: {hold_strict: true, hold_ssh: none}\n", "needs hold_ssh: lan"},
+		{"schema 1", "lan: {name: lan0}\nwan: {name: wan0}\nfirewall: {hold_strict: true}\n", "needs schema_version: 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := config.Parse([]byte(tc.yml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(Validate(doc), "; ")
+			if tc.want == "" && strings.Contains(got, "hold_strict") || !strings.Contains(got, tc.want) {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}

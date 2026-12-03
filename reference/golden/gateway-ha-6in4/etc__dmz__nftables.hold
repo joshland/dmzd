@@ -27,7 +27,10 @@ table inet dmz {
         meta l4proto ipv6-icmp icmpv6 type { echo-request, destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
         udp sport 67 udp dport 68 accept          # a DHCPv4 client's answers: networkd has to be able to get its lease
         udp sport 547 udp dport 546 accept        # and DHCPv6
-        iifname != { "wan0", "he-wan0" } tcp dport 22 accept
+        iifname != { "wan0", "he-wan0", "ha0" } ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 } tcp dport 22 accept
+        iifname != { "wan0", "he-wan0", "ha0" } ip6 saddr { fc00::/7, fe80::/10, 2001:470:1f0f:abc::/64 } tcp dport 22 accept
+        iifname "ha0" ip saddr 192.168.255.0/30 tcp dport 22 accept
+        iifname "ha0" ip6 saddr fe80::/10 tcp dport 22 accept
         iifname "ha0" meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept                  # HA link-local (Q-HA-9) ha0: neighbour discovery
         iifname "ha0" ip6 saddr fe80::/10 ip6 daddr { fe80::/10, ff02::1 } udp dport 7946 accept                  # HA link-local (Q-HA-9) ha0: heartbeat
     }

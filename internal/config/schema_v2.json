@@ -30,6 +30,17 @@
       },
       "type": "object"
     },
+    "firewall": {
+      "description": "Keys added to the v1 firewall section.",
+      "properties": {
+        "hold_strict": {
+          "default": false,
+          "description": "While only the hold ruleset is loaded, admit ssh on the LAN side only from the configured LAN networks, not from the private ranges (R-FW-42, Q-FW-18). Needs hold_ssh: lan. With no network configured the private ranges still apply.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "ha": {
       "description": "Keys added to the v1 ha section.",
       "properties": {

@@ -316,7 +316,7 @@ inside `lan.ipv6.prefix`; required when the LAN has `ipv6`), `secondary` (list o
 | `zones` | list | default `[]` | R-CFG-22 |
 | `inbound` | list | default `[]` | R-CFG-22; IPv6 pinholes (07) |
 | `hold_ssh` | enum | `all` `lan` (default) `none` | ssh while only the hold ruleset is loaded |
-| `hold_strict` | bool | `false` (default) | the hold admits ssh only from the configured LAN networks (R-FW-42, planned; schema 2) |
+| `hold_strict` | bool | `false` (default) | the hold admits ssh only from the configured LAN networks (R-FW-42; schema 2) |
 | `between_zones` | enum | `deny` (default) `allow` | LAN zone pairs no `zones` rule mentions |
 
 **R-CFG-22** (built) List items (all closed key sets):

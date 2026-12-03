@@ -32,9 +32,9 @@ func TestHold_RFW6_SSHModes(t *testing.T) {
 		name, mode string
 		want, not  []string
 	}{
-		{"default is lan", "", []string{`# ssh while it is in force (firewall.hold_ssh): lan`, `iifname != "wan0" tcp dport 22 accept`},
+		{"default is lan", "", []string{`# ssh while it is in force (firewall.hold_ssh): lan`, `iifname != "wan0" ip saddr { 10.0.0.0/8`},
 			[]string{"        tcp dport 22 accept", "ssh4_src", "ssh6_src"}},
-		{"lan", "lan", []string{`iifname != "wan0" tcp dport 22 accept`}, []string{"        tcp dport 22 accept", "ssh4_src"}},
+		{"lan", "lan", []string{`iifname != "wan0" ip saddr { 10.0.0.0/8`}, []string{"        tcp dport 22 accept", "ssh4_src"}},
 		{"all is metered on the WAN side", "all", []string{"set ssh4_src", "set ssh6_src", meter4, meter6, "\n        tcp dport 22 accept\n"}, nil},
 		{"none", "none", nil, []string{"dport 22", "ssh4_src"}},
 	} {

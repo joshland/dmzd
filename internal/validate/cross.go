@@ -343,6 +343,16 @@ func (r *run) checkFirewall() {
 	if !isStr(getd(fw, "hold_ssh", "lan"), "all", "lan", "none") {
 		r.err("firewall.hold_ssh", "must be one of all, lan, none (who may reach ssh while the hold ruleset is the only one loaded)")
 	}
+	if has(fw, "hold_strict") {
+		switch {
+		case !isBool(get(fw, "hold_strict")):
+			r.err("firewall.hold_strict", "must be true or false")
+		case truthy(get(fw, "hold_strict")) && !isStr(getd(fw, "hold_ssh", "lan"), "lan"):
+			r.err("firewall.hold_strict", "needs hold_ssh: lan (it narrows the LAN rule; with all or none there is nothing to narrow)")
+		case truthy(get(fw, "hold_strict")) && !schemaV2(r.cfg):
+			r.err("firewall.hold_strict", "needs schema_version: 2 (R-FW-42)")
+		}
+	}
 	for _, s := range []struct {
 		key     string
 		allowed []string
@@ -630,3 +640,6 @@ func svcList(v any, def []any) any {
 	}
 	return def
 }
+
+// schemaV2 is whether the document says schema_version: 2.
+func schemaV2(cfg dict) bool { n, _ := get(cfg, "schema_version").(int64); return n == 2 }

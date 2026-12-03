@@ -49,7 +49,7 @@ var keySets = map[string][]string{
 	// R-CFG-20: bird
 	"bird": {"router_id", "config_file", "local_asn"},
 	// R-CFG-21: firewall
-	"firewall": {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "between_zones", "local_ports", "nat"},
+	"firewall": {"lan_to_wan", "wan_to_local", "lan_to_local", "port_forwards", "snat", "allow_lockout", "zones", "inbound", "hold_ssh", "hold_strict", "between_zones", "local_ports", "nat"},
 }
 
 // R-CFG-8: a match mapping has mac and/or name
