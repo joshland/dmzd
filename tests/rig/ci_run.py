@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import ci_logs  # noqa: E402
+import phasenames  # noqa: E402
 
 DONE = {"success", "failure", "cancelled", "skipped", "completed"}
 GATED = {"rig-stage1.yml", "rig-reboot.yml", "rig-provision.yml", "rig-network.yml"}
@@ -196,6 +197,7 @@ def main(argv=None):
     d.add_argument("--confirmed", action="store_true")
     d.add_argument("--dry-run", action="store_true")
     d.add_argument("--force", action="store_true", help="dispatch although jobs are running (the run queues behind them)")
+    sub.add_parser("phases", help="the short names of the phases and their letters")
     s = sub.add_parser("state")
     s.add_argument("run", type=int)
     w = sub.add_parser("wait")
@@ -205,7 +207,11 @@ def main(argv=None):
     w.add_argument("--jobs", type=int, help="the run's job count (printed by dispatch): do not finish before that many have appeared")
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "phases":
+            print(phasenames.table())
+            return 0
         if a.cmd == "dispatch":
+            a.suite = phasenames.resolve_suite(a.suite)  # `phases: ha vpn` is `phases: B C`
             inputs = dict(x.split("=", 1) for x in a.input if "=" in x)
             dispatch(a.credentials, a.workflow, a.suite, inputs, a.ref, a.confirmed, a.dry_run, a.force)
             return 0
