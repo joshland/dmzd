@@ -45,14 +45,14 @@ Amended 2026-12-03 after the owner's second note (below): the entries are **not*
 ```yaml
 firewall:
   ports:
-    - {proto: tcp, port: 443, to: {nat: 10.0.1.20}}                  # on: wan (default)
-    - {proto: tcp, port: 8443, on: wan.vip, to: {nat: 10.0.1.20, port: 443}}
-    - {proto: tcp, port: 22, on: wan.203.0.113.9, to: local}          # a literal address of that interface
+    - {proto: tcp, port: 443, to: {nat: 10.0.1.20}}                  # address: wan (the default)
+    - {proto: tcp, port: 8443, address: wan.vip, to: {nat: 10.0.1.20, port: 443}}
+    - {proto: tcp, port: 22, address: wan.203.0.113.9, to: local}          # a literal address of that interface
     - {proto: udp, port: 51820, to: {wg: wg0}}
     - {proto: udp, port: 500, to: {ipsec: site-b}}
 ```
 
-- `on:` is `<interface>` (its own address: the default is `wan`), `<interface>.vip` (its shared address under HA) or `<interface>.<address>` (an address configured on it). So "close to interfaces and addresses" holds by reference, and the same shared text is right on both nodes (each node's own address differs, the name does not). An address not on the interface is a validation error.
+- `address:` is `<interface>` (its own address: the default is `wan`), `<interface>.vip` (its shared address under HA) or `<interface>.<address>` (an address configured on it). So "close to interfaces and addresses" holds by reference, and the same shared text is right on both nodes (each node's own address differs, the name does not). An address not on the interface is a validation error.
 - The rest (`to:`, `port`, `from:`, `comment:`, the old keys as sugar) is as before.
 
 ### Reporting: what is open on an address
@@ -73,10 +73,14 @@ Two principles follow, and they settle the shape: (1) **configuration is one con
 
 The other half of the note (a different VIP strategy, an IPv6 control plane) is [Q-HA-39](Q-HA-39.md).
 
+## Finding: `on` cannot be a key (2026-12-03)
+
+The loader reads YAML 1.1 as PyYAML does (kept on purpose), so an unquoted `on`, `off`, `yes` and `no` are booleans **as keys too**: `{on: wan}` loads as a mapping whose key is `true` (checked with `config.Parse`). The draft's `on:` key would never reach the validator under its own name. The key is therefore `address:` (as above); every draft line that said `on:` now says `address:`. `dmzctl fmt` (Q-CFG-10) will report a plain `on`, `off`, `yes` or `no` used as a key or value, because it is almost always a mistake.
+
 ## Questions for the owner
 
-1. **Q-FW-3 reversal.** Is "no `on:` means the interface's own address only, under HA too" the rule for forwards as well, so a forward that must survive a failover names `vip`? Existing configs with a bare forward on an HA pair would stop following the VIP; this needs a warning, and a migration (the validator would say "add `on: vip`").
-2. **Where it lives.** Answered: the shared `firewall` section (`firewall.ports`), naming `on:` symbolically. Open only: `firewall.ports`, or a new shared `ports:` section (which must then be added to `SharedSections`)?
+1. **Q-FW-3 reversal.** Is "no `address:` means the interface's own address only, under HA too" the rule for forwards as well, so a forward that must survive a failover names `vip`? Existing configs with a bare forward on an HA pair would stop following the VIP; this needs a warning, and a migration (the validator would say "add `on: vip`").
+2. **Where it lives.** Answered: the shared `firewall` section (`firewall.ports`), naming `address:` symbolically. Open only: `firewall.ports`, or a new shared `ports:` section (which must then be added to `SharedSections`)?
 3. **To a tunnel.** What does `to: {wg: wg0}` mean: DNAT to the peer's address behind the tunnel, or accept the port on the tunnel interface only? I propose the first for forwards and the second for `local`.
 4. **Old keys.** Keep `port_forwards`, `local_ports` and the services as sugar, or retire them on the next schema line? `reference/gateway.schema.json` is yours; I would hand you a patch.
 5. **Reporting.** Is configured-only enough for the first cut, with `--live` later?

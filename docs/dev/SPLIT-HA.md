@@ -64,7 +64,7 @@ New:
 - **Per-slice source NAT.** Each slice masquerades to its own WAN VIP; the survivor keeps the failed slice's SNAT address so established connections keep their source address. This is the Q-FW-15 per-zone NAT with the address named by slice.
 - **Two-way conntrack sync.** Both nodes replicate to each other. Each node's external cache holds the peer's slice flows, committed on takeover. The flows of the two slices are disjoint, so a commit injects nothing the survivor already has; on failback a flush of the slice's entries on the survivor is needed (the R-HA-14 behaviour for the standby). conntrackd has no per-slice filter other than by address (`Filter`).
 - **ISP-side behaviour.** The ISP segment holds both WAN VIPs on one L2. A move is an ARP change on that segment: gratuitous ARP is enough for most; a provider that pins ARP needs a **per-slice virtual MAC** that moves with the address (a macvlan on the WAN), as the shared-WAN design does for its one address.
-- **Config.** A `slices` list (name, owner node, WAN address, LAN addresses) in the shared document; the node's own slice and its local addresses in the node document (Q-CFG-11). Port entries name the address by slice (`on: wan.slice-a`, Q-FW-17), not by "the VIP".
+- **Config.** A `slices` list (name, owner node, WAN address, LAN addresses) in the shared document; the node's own slice and its local addresses in the node document (Q-CFG-11). Port entries name the address by slice (`address: wan.slice-a`, Q-FW-17), not by "the VIP".
 - **DHCP.** Each slice's clients are given that slice's LAN VIP as gateway (a reservation's `router` option). Kea hot-standby (R-DHCP) already serves from either node; the per-client router option is the new part. A failed node's clients keep their gateway address because that address moved.
 
 ## 5. Steering clients (the open routing question)
@@ -84,7 +84,7 @@ The honest answer: for "these hosts through this node" the mechanism is the clie
 ## 6. Where it meets the decisions in flight
 
 - **Q-HA-39** (IPv6 control plane, the guard elects, keepalived leaves the VIP pair). Split-ha is the case that needs B: with per-slice owners keepalived is the wrong elector. The all-VIP model of Q-HA-39 option C is a different thing: every address a VIP, no node-only address. Split-ha keeps node-local addresses (for operating the nodes, never for clients), so it is not C.
-- **Q-FW-17** (ports bound to addresses): `on:` needs a slice form.
+- **Q-FW-17** (ports bound to addresses): `address:` needs a slice form.
 - **Q-FW-18** (hold ssh sources): the slice's LAN range is a configured LAN range, so it is already admitted.
 - **Q-CFG-11** (node.yml, dmzd.yml): the node document holds the local addresses and the node's own slice; the shared document holds all slices.
 - **Q-FW-15** (per-zone NAT): the SNAT address under HA is the slice's.
