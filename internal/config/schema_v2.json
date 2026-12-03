@@ -738,6 +738,41 @@
           },
           "type": "object"
         },
+        "monitor": {
+          "additionalProperties": false,
+          "description": "An optional ICMP pinger of the uplink (R-ALERT-14, Q-NET-8); schema_version 2 only; absent or enabled false means off. AL-WAN-4 fires when all targets stay silent for down_after.",
+          "properties": {
+            "down_after": {
+              "default": "60s",
+              "description": "All targets silent this long raises AL-WAN-4; 10s to 1h and at least twice the interval.",
+              "type": "string"
+            },
+            "enabled": {
+              "default": false,
+              "description": "Turn the pinger on.",
+              "type": "boolean"
+            },
+            "interval": {
+              "default": "5s",
+              "description": "Time between probe rounds, 2s to 5m.",
+              "type": "string"
+            },
+            "targets": {
+              "default": [
+                "gateway"
+              ],
+              "description": "gateway (the default route's gateway on the WAN), dhcp_dns (the DNS servers of the WAN lease), public (1.1.1.1 and 8.8.8.8) or an IPv4 address.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 8,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "type": "object"
+        },
         "shaping": {
           "additionalProperties": false,
           "description": "CAKE traffic shaping on the WAN (F-1, Q-NET-5); schema_version 2 only; absent means no shaping. down and up are both required.",

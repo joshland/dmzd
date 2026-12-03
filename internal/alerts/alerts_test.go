@@ -3,6 +3,7 @@
 package alerts
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -273,5 +274,21 @@ func TestWANGatewayConds_RALERT13(t *testing.T) {
 	c := WANGatewayConds(WANGateway{Wan: "wan0", Gateway: "198.51.100.1"})
 	if len(c) != 1 || c[0].ID != "AL-WAN-3" || c[0].For != time.Minute || c[0].Severity != "critical" {
 		t.Errorf("silent: %+v", c)
+	}
+}
+
+// R-ALERT-14: AL-WAN-4 only when every target is silent, held for down_after; it names the targets.
+func TestUplinkConds_RALERT14(t *testing.T) {
+	up := UplinkTarget{Kind: "gateway", Addr: "198.51.100.1", Up: true}
+	down := UplinkTarget{Kind: "public", Addr: "1.1.1.1"}
+	if c := UplinkConds("wan0", time.Minute, nil); len(c) != 0 {
+		t.Errorf("no targets: %v", c)
+	}
+	if c := UplinkConds("wan0", time.Minute, []UplinkTarget{up, down}); len(c) != 0 {
+		t.Errorf("one answers: %v", c)
+	}
+	c := UplinkConds("wan0", 90*time.Second, []UplinkTarget{{Kind: "gateway", Addr: "198.51.100.1"}, down})
+	if len(c) != 1 || c[0].ID != "AL-WAN-4" || c[0].For != 90*time.Second || c[0].Severity != "critical" || !strings.Contains(c[0].Reason, "public 1.1.1.1") || !strings.Contains(c[0].Reason, "gateway 198.51.100.1") {
+		t.Errorf("all silent: %+v", c)
 	}
 }

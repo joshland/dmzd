@@ -37,6 +37,7 @@ text format itself (`internal/metrics`). Metrics that cannot be read on a node a
 | `dmz_ha_guard_up`, `dmz_ha_guard_status_age_seconds`, `dmz_ha_guard_phase{phase}`, `dmz_ha_guard_ready`, `dmz_ha_guard_hold` | | the HA guard runs (its status file is fresh), which phase it is in, ready to take over, held in FAULT (R-ALERT-8; only on an HA node) |
 | `dmz_ha_guard_takebacks`, `_takeback_failed`, `_takeback_blocked`, `_delay_seconds` | | the takeback counters and the backoff |
 | `dmz_ha_wan_present`, `dmz_ha_wan_holder`, `dmz_ha_lease_seconds_left` | `holder` | the shared WAN: present here, who holds it, the lease |
+| `dmz_uplink_target_up`, `_rtt_seconds` | `target`, `kind` | with `wan.monitor` on: a target answered its last ping, and the round trip (R-ALERT-14, AL-WAN-4) |
 | `dmz_ha_guard_path_up`, `_path_drops`, `_path_last_seen_seconds` | `interface` | the link-local heartbeat paths |
 | `dmz_dhcp_to_vip_sender` | `kind` (relay, client), `sender` | 1 per host that sent DHCP by unicast to a LAN VIP in the last hour (R-DHCP-15, AL-DHCP-1); the counts are `dmz_nft_counter_packets_total{name="dhcp_relay_to_vip"}` and `{name="dhcp_client_to_vip"}` |
 | `dmz_nft_counter_packets_total{name="nat_leak"}`, `_bytes_total` | `name` | packets the `nat_guard` chain dropped because they still had a LAN source after NAT on their way out of the WAN (R-NAT-8): a conntrack entry without NAT. Any rise raises AL-NAT-1 and makes the daemon delete such entries (R-NAT-9, journal tag `dmz-nat`); it starts from zero at every ruleset load |
@@ -120,6 +121,7 @@ The engine evaluates every 10 s and on every scrape. A problem fires after its c
 |---|---|---|---|---|
 | AL-SVC-1 | problem | critical | a managed service is not active | 10 s |
 | AL-WAN-1 | problem | critical | the WAN interface has no carrier or is gone | 5 s |
+| AL-WAN-4 | problem | critical | `wan.monitor` is on and no uplink target answers (R-ALERT-14) | `down_after` |
 | AL-CT-1 | problem | warning | the connection table is over 80 % full | 60 s |
 | AL-HA-6 | defect | critical | the `ha_leak` counter rose (HA signalling tried to leave on the WAN, R-SW-2) | 0 |
 | AL-HA-20 | problem | critical | this node is in VRRP state FAULT | 5 s |

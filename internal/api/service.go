@@ -65,6 +65,7 @@ type Service struct {
 	Alerts   *alerts.Engine
 	run      apply.Runner           // the commands the alert rules run (AL-NET-8 reads the links); Observe sets it
 	boot     bootState              // the boot check's report of this boot (R-ALERT-9)
+	uplink   addrwatch.MonitorCache // the wan.monitor pings, run in the background (AL-WAN-4, R-ALERT-14)
 	wanGw    addrwatch.GatewayCache // the WAN gateway ping, run in the background (AL-WAN-3, R-ALERT-13)
 	dups     addrwatch.Cache        // the duplicate-address probes, run in the background (AL-NET-9, R-ALERT-11)
 	ddnsKick addrwatch.DDNSKick     // starts the ddns update when the WAN address changes (R-DNS-30)

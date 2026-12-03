@@ -34,7 +34,7 @@ func schemaV2() []byte {
 			"api":    APISchemaFragment(),
 			"lldp":   LLDPSchemaFragment(false),
 			"wan": map[string]any{"type": "object", "description": "Keys added to the v1 wan section.",
-				"properties": map[string]any{"shaping": shaping.SchemaFragment(), "lldp": LLDPSchemaFragment(true)}},
+				"properties": map[string]any{"shaping": shaping.SchemaFragment(), "lldp": LLDPSchemaFragment(true), "monitor": WanMonitorSchemaFragment()}},
 			"time": TimeSchemaFragment(),
 			"lan":  lan,
 			"ha": map[string]any{"type": "object", "description": "Keys added to the v1 ha section.",

@@ -13,6 +13,7 @@ import (
 
 	"git.ashbyte.com/Firewallers/dmzd/internal/shaping"
 	"git.ashbyte.com/Firewallers/dmzd/internal/sysctl"
+	"git.ashbyte.com/Firewallers/dmzd/internal/wanmon"
 )
 
 // Iface is an address with its prefix, host bits kept (the formula's IPv4Interface / IPv6Interface).
@@ -258,6 +259,8 @@ type Wan struct {
 	DHCPServers []netip.Addr `json:"dhcp_servers"`
 	// Shaping is the v2 `wan.shaping` section (F-1, Q-NET-5); nil when absent.
 	Shaping *shaping.Config `json:"shaping,omitempty"`
+	// Monitor is the v2 `wan.monitor` pinger (R-ALERT-14, Q-NET-8); nil when absent or off.
+	Monitor *wanmon.Config `json:"monitor,omitempty"`
 	// TunnelOff is a 6in4 tunnel switched off (`wan.ipv6.tunnel.enabled: false`, R-HE-7): IPv6 is then nil, its settings stay in the file.
 	TunnelOff bool `json:"tunnel_off,omitempty"`
 }

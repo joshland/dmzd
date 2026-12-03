@@ -99,9 +99,10 @@ func (s *Service) Collect(ctx context.Context) *metrics.Snapshot {
 	}
 	sn := s.Metrics.Collect(ctx)
 	sn.Samples = append(sn.Samples, s.bootSamples()...)
+	sn.Samples = append(sn.Samples, s.uplink.Samples()...)
 	if s.Alerts != nil {
 		if m, err := s.currentModel(); err == nil {
-			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), s.bootRule(), s.wanLeaseRule(), s.wanGatewayRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
+			rules := append(alerts.Standard(m.Wan.Name), s.keyRule(), s.syncRule(), s.guardRule(), s.nicRule(), s.lldpWanRule(), s.bootRule(), s.wanLeaseRule(), s.wanGatewayRule(), s.uplinkRule(), s.dupRule(), s.ddnsRule(), s.natHealRule())
 			if v := m.DhcpVips(); len(v) > 0 { // R-DHCP-15: an HA node with DHCP counts what is sent to its LAN VIPs
 				rules = append(rules, alerts.DHCPToVIP(alerts.DHCPVIPAddresses(v)))
 			}
@@ -183,6 +184,9 @@ func (s *Service) wanGatewayRule() alerts.Rule {
 		if err != nil {
 			return nil
 		}
+		if m.Wan.Monitor != nil { // wan.monitor replaces the gateway-only alert with AL-WAN-4 (R-ALERT-14)
+			return nil
+		}
 		if s.wanGw.Every == 0 {
 			s.wanGw.Every = 5 * time.Second
 		}
@@ -191,6 +195,27 @@ func (s *Service) wanGatewayRule() alerts.Rule {
 			return nil
 		}
 		return alerts.WANGatewayConds(g)
+	}
+}
+
+// uplinkRule is AL-WAN-4 (R-ALERT-14): `wan.monitor` is on and no target answers. The pings run in the background every interval.
+func (s *Service) uplinkRule() alerts.Rule {
+	return func(cur, prev *metrics.Snapshot) []alerts.Cond {
+		if s.run == nil {
+			return nil
+		}
+		m, err := s.currentModel()
+		if err != nil {
+			return nil
+		}
+		if peer, ok := cur.Get("dmz_ha_wan_holder", "holder", "peer"); ok && peer == 1 { // the peer holds the shared WAN: this node has none to ping (R-ALERT-12)
+			return nil
+		}
+		ts, ok := s.uplink.Get(s.run, s.Root, m)
+		if !ok {
+			return nil
+		}
+		return alerts.UplinkConds(m.Wan.Name, m.Wan.Monitor.DownAfter, ts)
 	}
 }
 

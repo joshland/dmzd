@@ -79,18 +79,19 @@ type Env struct {
 	Root           string // DMZ_ROOT, from the entry point (A-7)
 	ConfigPath     string
 	PeerKeys       func() (map[string]string, error)
-	NamesReconcile func() error                                  // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
-	PeerShared     func() (api.Shared, error)                    // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
-	PeerZones      func() (api.ZoneSet, error)                   // the peer's shared zone keys (Q-HA-11); nil skips the comparison
-	PeerFacts      func() (pairing.PairFacts, error)             // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
-	MTU            *MTUEnv                                       // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
-	PeerClock      func() (offset, rtt float64, err error)       // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
-	Chronyc        Chronyc                                       // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
-	InputChain     func() (string, error)                        // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
-	ResolvedActive func() bool                                   // R-CLI-67: whether systemd-resolved is active; nil skips the check
-	Boot           func() *boothealth.Report                     // R-DOC-8: the boot check of the current boot; nil skips the boot section
-	WANLease       func(*model.Model) (alerts.WANLease, bool)    // R-ALERT-10: the DHCP WAN's lease on the node that should hold it; nil skips the check
-	Duplicates     func(*model.Model) ([]alerts.Duplicate, bool) // R-ALERT-11: this node's addresses another MAC answers for, and whether it probed (--no-probe: no); nil skips
+	NamesReconcile func() error                                     // Q-DNS-6: the doctor asks the lease-names daemon to reconcile with Kea (a repair trigger, never a timer); nil skips; an absent daemon is not an error
+	PeerShared     func() (api.Shared, error)                       // the peer's shared sections (Q-HA-12: the drift alarm); nil skips the drift and sync checks
+	PeerZones      func() (api.ZoneSet, error)                      // the peer's shared zone keys (Q-HA-11); nil skips the comparison
+	PeerFacts      func() (pairing.PairFacts, error)                // the peer's salted machine-id hash and HA interface name (R-SW-40); nil skips the check
+	MTU            *MTUEnv                                          // the MTU checks (Q-NET-4, R-DOC-1); nil skips them. The daemon's doctor report passes nil: it never sends a probe
+	PeerClock      func() (offset, rtt float64, err error)          // the peer's clock minus this node's, corrected for the round trip (R-HA-34); nil skips the check
+	Chronyc        Chronyc                                          // R-TIME-13: asks chronyd for tracking and sources; nil skips the time check
+	InputChain     func() (string, error)                           // Q-RTG-2: the loaded input chain of table inet dmz, for the BGP admit rules; nil skips the check
+	ResolvedActive func() bool                                      // R-CLI-67: whether systemd-resolved is active; nil skips the check
+	Boot           func() *boothealth.Report                        // R-DOC-8: the boot check of the current boot; nil skips the boot section
+	WANLease       func(*model.Model) (alerts.WANLease, bool)       // R-ALERT-10: the DHCP WAN's lease on the node that should hold it; nil skips the check
+	Uplink         func(*model.Model) ([]alerts.UplinkTarget, bool) // R-ALERT-14: one round of the wan.monitor pings, false when it is off or the WAN is not here (--no-probe: nil result, false); nil skips
+	Duplicates     func(*model.Model) ([]alerts.Duplicate, bool)    // R-ALERT-11: this node's addresses another MAC answers for, and whether it probed (--no-probe: no); nil skips
 
 	// Replication reads this node's conntrackd counts and the peer's (R-HA-36); nil skips the comparison.
 	Replication func(*model.Model) (ctstat.Stats, *api.ConntrackCounts, error)
@@ -149,6 +150,7 @@ func Diagnose(env Env) []Finding {
 	out = append(out, checkProvision(env.Root, time.Now())...)
 	out = append(out, checkBoot(env)...)
 	out = append(out, checkWANLease(env, m)...)
+	out = append(out, checkUplink(env, m)...)
 	out = append(out, checkDuplicates(env, m)...)
 	out = append(out, checkDDNS(env.Root, m)...)
 	out = append(out, checkLLDPWan(m)...) // R-LINK-14, AL-LINK-1
@@ -174,6 +176,34 @@ func checkWANLease(env Env, m *model.Model) []Finding {
 	}
 	c := alerts.WANLeaseConds(f)[0]
 	return []Finding{{Check: "wan.lease", Level: Defect, Alert: c.ID, Text: c.Reason}}
+}
+
+// checkUplink is AL-WAN-4 as a doctor line (R-ALERT-14, Q-NET-8): one round of the `wan.monitor` pings, a defect at once when no target answers where the engine
+// waits down_after, and a warning that names the silent targets when only some do.
+func checkUplink(env Env, m *model.Model) []Finding {
+	if env.Uplink == nil || m.Wan == nil || m.Wan.Monitor == nil {
+		return nil
+	}
+	ts, ok := env.Uplink(m)
+	if !ok {
+		return nil
+	}
+	if len(ts) == 0 {
+		return []Finding{{Check: "wan.monitor", Level: Warn, Text: "wan.monitor is on but no target resolves (no default route on the WAN, no lease DNS server?)"}}
+	}
+	if c := alerts.UplinkConds(m.Wan.Name, m.Wan.Monitor.DownAfter, ts); len(c) > 0 {
+		return []Finding{{Check: "wan.monitor", Level: Defect, Alert: c[0].ID, Text: c[0].Reason}}
+	}
+	var silent []string
+	for _, t := range ts {
+		if !t.Up {
+			silent = append(silent, t.Kind+" "+t.Addr)
+		}
+	}
+	if len(silent) > 0 {
+		return []Finding{{Check: "wan.monitor", Level: Warn, Text: "some uplink targets do not answer: " + strings.Join(silent, ", ") + " (the others do, so the uplink works)"}}
+	}
+	return []Finding{{Check: "wan.monitor", Level: OK, Text: fmt.Sprintf("all %d uplink target(s) answer", len(ts))}}
 }
 
 // checkDDNS is AL-DDNS-1 as a doctor line (R-DNS-30, Q-DNS-13): a warning per name whose last update failed, at once where the engine waits 15 minutes.
@@ -847,6 +877,14 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			return addrwatch.Lease(ctx, c.Runner, c.Root(), m)
+		},
+		Uplink: func(m *model.Model) ([]alerts.UplinkTarget, bool) {
+			if a.Bool("no_probe") {
+				return nil, false
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			return addrwatch.Monitor(ctx, c.Runner, c.Root(), m)
 		},
 		Duplicates: func(m *model.Model) ([]alerts.Duplicate, bool) {
 			if a.Bool("no_probe") {

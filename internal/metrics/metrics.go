@@ -397,5 +397,7 @@ var help = map[string]string{
 	"dmz_bgp_routes_imported":                 "routes imported from the neighbor (after the import filter)",
 	"dmz_bgp_routes_exported":                 "routes exported to the neighbor",
 	"dmz_bgp_routes_preferred":                "imported routes that are the best path",
+	"dmz_uplink_target_up":                    "an uplink target of wan.monitor answered its last ping (labels target and kind)",
+	"dmz_uplink_target_rtt_seconds":           "the round trip of the last answered ping to an uplink target",
 	"dmz_bgp_import_filtered_total":           "routes from the neighbor that the import filter refused",
 }

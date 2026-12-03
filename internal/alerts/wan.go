@@ -4,6 +4,7 @@ package alerts
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -79,4 +80,30 @@ func WANGatewayConds(g WANGateway) []Cond {
 	return []Cond{{ID: "AL-WAN-3", Subject: g.Wan, Class: Problem, Severity: "critical", For: WANGatewayFor, Req: "R-ALERT-13",
 		Reason: fmt.Sprintf("the WAN gateway %s does not answer on %s: no internet through this node although the link has carrier. "+
 			"Look at the modem and the provider; the HA check (keepalived dmz_wan_check) sees the same", g.Gateway, g.Wan)}}
+}
+
+// UplinkTarget is one target of the `wan.monitor` pinger and the answer of its last probe (AL-WAN-4, R-ALERT-14).
+type UplinkTarget struct {
+	Kind string        // gateway, dhcp_dns, public or address
+	Addr string        // the address pinged
+	Up   bool          // the target answered
+	RTT  time.Duration // the round trip of the answer; 0 when it did not answer or the time is unknown
+}
+
+// UplinkConds returns AL-WAN-4 when every target of the pinger is silent, naming them; one answering target means the uplink works (the metrics still show
+// which of the others do not). The engine holds it for down_after before it fires.
+func UplinkConds(wan string, downAfter time.Duration, ts []UplinkTarget) []Cond {
+	if len(ts) == 0 {
+		return nil
+	}
+	var names []string
+	for _, t := range ts {
+		if t.Up {
+			return nil
+		}
+		names = append(names, t.Kind+" "+t.Addr)
+	}
+	return []Cond{{ID: "AL-WAN-4", Subject: wan, Class: Problem, Severity: "critical", For: downAfter, Req: "R-ALERT-14",
+		Reason: fmt.Sprintf("no answer from any uplink target on %s (%s): no internet through this node. Look at the modem and the provider; "+
+			"dmzctl doctor shows the same pings", wan, strings.Join(names, ", "))}}
 }
