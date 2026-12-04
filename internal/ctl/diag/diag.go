@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,9 +37,21 @@ func spec() *cli.Spec {
 			{Names: []string{"--strict"}, Dest: "strict", Kind: cli.Bool, Help: "with --anonymize, hide the MAC vendor prefix too"},
 			{Names: []string{"--sample"}, Dest: "sample", Kind: cli.Int, Default: "10", Help: "seconds of CPU, interrupt and counter sampling (0: one reading)"},
 			{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Metavar: "FILE", Help: "the archive (default dmz-diag-<time>.tar.gz here)"},
+			{Names: []string{"--since"}, Dest: "since", Kind: cli.String, Metavar: "TIME", Help: "also collect the journal of this window (-5m, 2h, or a local time); no sampling (R-CLI-100)"},
+			{Names: []string{"--until"}, Dest: "until", Kind: cli.String, Metavar: "TIME", Help: "with --since, the end of the window (default now)"},
 			{Names: []string{"--keep-map"}, Dest: "keepmap", Kind: cli.String, Metavar: "FILE", Help: "with --anonymize, write which names were replaced to FILE (mode 0600)"},
 		},
 		Run: Run,
+		Subs: []*cli.Spec{
+			{Name: "start", Help: "mark the start of a test window (R-CLI-100)", Run: markStart},
+			{Name: "stop", Help: "collect everything since the mark into one archive and clear the mark (R-CLI-100)", Run: stopRun, Flags: []*cli.Flag{
+				{Names: []string{"--anonymize"}, Dest: "anonymize", Kind: cli.Bool, Help: "strip MAC and IP addresses, host names and serials"},
+				{Names: []string{"--strict"}, Dest: "strict", Kind: cli.Bool, Help: "with --anonymize, hide the MAC vendor prefix too"},
+				{Names: []string{"--out"}, Dest: "out", Kind: cli.String, Metavar: "FILE", Help: "the archive (default dmz-diag-<time>.tar.gz here)"},
+				{Names: []string{"--keep-map"}, Dest: "keepmap", Kind: cli.String, Metavar: "FILE", Help: "with --anonymize, write which names were replaced to FILE (mode 0600)"},
+			}},
+			{Name: "status", Help: "is a window open, and since when", Run: markStatus},
+		},
 	}
 }
 
@@ -49,6 +62,7 @@ var Sleep = time.Sleep
 type Options struct {
 	Anonymize, Strict bool
 	Sample            int
+	Since, Until      string // a journal window (R-CLI-100); empty Since: no window
 }
 
 // Entry is one line of the manifest.
@@ -70,6 +84,8 @@ type Manifest struct {
 	Anonymized bool      `json:"anonymized"`
 	Strict     bool      `json:"strict,omitempty"`
 	SampleSecs int       `json:"sample_seconds"`
+	Since      string    `json:"window_since,omitempty"`
+	Until      string    `json:"window_until,omitempty"`
 	Items      []Entry   `json:"items"`
 }
 
@@ -198,17 +214,102 @@ func Collect(c *cli.Ctx, opt Options) *Report {
 		}
 		k.glob("net/"+d+"/statistics", "/sys/class/net/"+d+"/statistics/*")
 	}
+	if opt.Since != "" {
+		k.window(opt.Since, opt.Until)
+	}
 	k.sample()
 	return rep
 }
 
+// window adds the journal of the window and the state a failover test reads (R-CLI-100): every unit of the box, the kernel, the previous boot (a node
+// that rebooted wrote its last seconds there), the boots, and who holds what now. Times print in UTC with microseconds, so two nodes line up.
+func (k *collector) window(since, until string) {
+	w := []string{"--no-pager", "--utc", "-o", "short-precise", "--since", since}
+	if until != "" {
+		w = append(w, "--until", until)
+	}
+	j := func(name string, extra ...string) {
+		k.cmd(name, 120*time.Second, append(append([]string{"journalctl"}, w...), extra...)...)
+	}
+	j("window/journal-all")
+	j("window/journal-kernel", "-k")
+	j("window/journal-prevboot", "-b", "-1")
+	k.cmd("window/boots", 15*time.Second, "journalctl", "--list-boots", "--no-pager")
+	for _, c := range [][]string{
+		{"date", "-u"}, {"timedatectl"}, {"chronyc", "tracking"}, {"ip", "-br", "addr"}, {"ip", "-br", "link"}, {"ip", "neigh"}, {"systemctl", "--failed", "--no-pager"},
+		{"conntrackd", "-s"}, {"dmzctl", "ha", "status"},
+	} {
+		k.cmd("window/state-"+strings.Join(c, "-"), 30*time.Second, c...)
+	}
+}
+
+// markPath is where `dmzctl diag start` keeps the start of a window; it survives a reboot (a failover test often reboots the node).
+const markPath = "/var/lib/dmz/diag-mark"
+
+// normTime turns 5m, 2h and 30s into -5m, -2h, -30s, which journalctl reads as "ago"; anything else is given to journalctl as it is.
+func normTime(t string) string {
+	t = strings.TrimSpace(t)
+	if len(t) >= 2 && strings.IndexByte("smhd", t[len(t)-1]) >= 0 {
+		if n, err := strconv.Atoi(t[:len(t)-1]); err == nil && n >= 0 && t[0] != '-' && t[0] != '+' {
+			return "-" + t
+		}
+	}
+	return t
+}
+
+func readMark(c *cli.Ctx) (string, bool) {
+	b, err := os.ReadFile(c.RP(markPath))
+	m := strings.TrimSpace(string(b))
+	return m, err == nil && m != ""
+}
+
+func markStart(c *cli.Ctx, a *cli.Args) int {
+	if old, ok := readMark(c); ok {
+		c.Printf("a window has been open since %s (replaced); run `dmzctl diag stop` to collect it\n", old)
+	}
+	mark := c.Now().UTC().Format("2006-01-02 15:04:05") + " UTC"
+	if err := os.MkdirAll(filepath.Dir(c.RP(markPath)), 0o755); err != nil {
+		return c.Fail(err)
+	}
+	if err := os.WriteFile(c.RP(markPath), []byte(mark+"\n"), 0o644); err != nil {
+		return c.Fail(err)
+	}
+	c.Printf("window open since %s; run the test, then: dmzctl diag stop\n", mark)
+	return 0
+}
+
+func markStatus(c *cli.Ctx, a *cli.Args) int {
+	if m, ok := readMark(c); ok {
+		c.Printf("window open since %s\n", m)
+	} else {
+		c.Printf("no window open (dmzctl diag start opens one)\n")
+	}
+	return 0
+}
+
 // Run is `dmzctl diag`.
-func Run(c *cli.Ctx, a *cli.Args) int {
+func Run(c *cli.Ctx, a *cli.Args) int { return run(c, a, false) }
+
+func stopRun(c *cli.Ctx, a *cli.Args) int { return run(c, a, true) }
+
+func run(c *cli.Ctx, a *cli.Args, stop bool) int {
 	out := a.Str("out")
 	if out == "" {
 		out = "dmz-diag-" + c.Now().UTC().Format("20060102-150405") + ".tar.gz"
 	}
-	rep := Collect(c, Options{Anonymize: a.Bool("anonymize"), Strict: a.Bool("strict"), Sample: a.Int("sample")})
+	opt := Options{Anonymize: a.Bool("anonymize"), Strict: a.Bool("strict"), Sample: a.Int("sample")}
+	if a.Str("since") != "" {
+		opt.Since, opt.Until, opt.Sample = normTime(a.Str("since")), normTime(a.Str("until")), 0
+	}
+	if stop { // `diag stop`: the window is from the mark to now
+		m, ok := readMark(c)
+		if !ok {
+			return c.Failf("no window is open: run `dmzctl diag start` before the test")
+		}
+		opt.Since, opt.Until, opt.Sample = m, "", 0
+	}
+	rep := Collect(c, opt)
+	rep.Manifest.Since, rep.Manifest.Until = opt.Since, opt.Until
 	var mapping map[string]string
 	if rep.Manifest.Anonymized {
 		var err error
@@ -234,6 +335,9 @@ func Run(c *cli.Ctx, a *cli.Args) int {
 		} else {
 			bad++
 		}
+	}
+	if stop {
+		os.Remove(c.RP(markPath))
 	}
 	c.Printf("%s: %d items collected, %d missing or failed (see manifest.json)%s\n", out, ok, bad, map[bool]string{true: ", anonymized", false: ""}[rep.Manifest.Anonymized])
 	return 0

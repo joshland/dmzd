@@ -264,3 +264,97 @@ func TestDiag_RCLI41_NonZeroWithOutputIsKept(t *testing.T) {
 	}
 	t.Error("no sysctl item")
 }
+
+func hasLog(e *env, sub string) bool {
+	for _, l := range e.run.Log {
+		if strings.Contains(l, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+// R-CLI-100: --since gives a window: the whole journal in UTC with microseconds, the kernel, the previous boot, and the state a failover test reads;
+// the sampling is off.
+func TestDiag_RCLI100_WindowCollectsTheJournal(t *testing.T) {
+	e := newEnv(t)
+	out := filepath.Join(e.root, "w.tar.gz")
+	e.run.On(`^journalctl .*--since -5m`, apply.Result{Stdout: "Dec 04 03:23:54.066241 fw-main Keepalived_vrrp[541]: (DMZ) sent 0 priority\n"})
+	if rc := e.ctl("--since", "5m", "--out", out); rc != 0 {
+		t.Fatalf("rc %d %s", rc, e.err)
+	}
+	a := archive(t, out)
+	var mm Manifest
+	if err := json.Unmarshal([]byte(a["manifest.json"]), &mm); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, it := range mm.Items {
+		listed[it.Name] = true
+	}
+	for _, want := range []string{"window/journal-all", "window/journal-kernel", "window/journal-prevboot", "window/boots", "window/state-ip--br-addr", "window/state-dmzctl-ha-status"} {
+		if !listed[want] {
+			t.Errorf("manifest lacks %s", want)
+		}
+	}
+	if !strings.Contains(a["window/journal-all.txt"], "sent 0 priority") {
+		t.Errorf("the journal text is not in the archive: %q", a["window/journal-all.txt"])
+	}
+	if !hasLog(e, "journalctl --no-pager --utc -o short-precise --since -5m") || !hasLog(e, "-k") || !hasLog(e, "-b -1") {
+		t.Errorf("journalctl arguments: %v", e.run.Log)
+	}
+	var m Manifest
+	if err := json.Unmarshal([]byte(a["manifest.json"]), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Since != "-5m" || m.SampleSecs != 0 {
+		t.Errorf("manifest window %q, sample %d", m.Since, m.SampleSecs)
+	}
+}
+
+// R-CLI-100: start records the time, status shows it, stop collects from the mark and clears it.
+func TestDiag_RCLI100_StartStop(t *testing.T) {
+	e := newEnv(t)
+	if rc := e.ctl("start"); rc != 0 || !strings.Contains(e.out.String(), "window open since") {
+		t.Fatalf("start rc %d out %q err %q", rc, e.out, e.err)
+	}
+	mark, err := os.ReadFile(filepath.Join(e.root, "var/lib/dmz/diag-mark"))
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(mark)), " UTC") {
+		t.Fatalf("the mark: %q %v", mark, err)
+	}
+	if rc := e.ctl("status"); rc != 0 || !strings.Contains(e.out.String(), strings.TrimSpace(string(mark))) {
+		t.Errorf("status: rc %d %q", rc, e.out)
+	}
+	out := filepath.Join(e.root, "s.tar.gz")
+	if rc := e.ctl("stop", "--out", out); rc != 0 {
+		t.Fatalf("stop rc %d %s", rc, e.err)
+	}
+	if !hasLog(e, "--since "+strings.TrimSpace(string(mark))) {
+		t.Errorf("stop did not read from the mark %q: %v", mark, e.run.Log)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "var/lib/dmz/diag-mark")); err == nil {
+		t.Errorf("the mark is still there after stop")
+	}
+	if a := archive(t, out); a["window/journal-all.txt"] == "" && a["manifest.json"] == "" {
+		t.Errorf("empty archive")
+	}
+}
+
+// R-CLI-100: stop with no window open fails and says what to run.
+func TestDiag_RCLI100_StopWithoutStart(t *testing.T) {
+	e := newEnv(t)
+	if rc := e.ctl("stop", "--out", filepath.Join(e.root, "x.tar.gz")); rc == 0 || !strings.Contains(e.err.String(), "dmzctl diag start") {
+		t.Errorf("rc %d err %q", rc, e.err)
+	}
+}
+
+func TestNormTime_RCLI100(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"5m", "-5m"}, {"-5m", "-5m"}, {"2h", "-2h"}, {"30s", "-30s"}, {"1d", "-1d"},
+		{"2026-12-03 19:20:00", "2026-12-03 19:20:00"}, {" now ", "now"}, {"", ""}, {"m", "m"},
+	} {
+		if got := normTime(tc.in); got != tc.want {
+			t.Errorf("normTime(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

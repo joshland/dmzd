@@ -60,9 +60,12 @@ On a client behind the pair (any host with irtt, a server behind the WAN):
 
     python3 tests/rig/irttflow.py probe <server> voice --seconds 60 --out DIR
 
-During the 60 s, cause one failover (`dmzctl ha maintenance on`, or a reboot). Afterwards on both nodes:
+With 2.1.1 or later (R-CLI-100), on each node before the test and after it:
 
-    S="<start, local time>"; U="<end, local time>"
-    sudo journalctl --utc -o short-precise --since "$S" --until "$U" > $(hostname)-all.log
+    sudo dmzctl diag start                    # records the start; survives a reboot of the node
+    ... run the probe and cause the failover ...
+    sudo dmzctl diag stop --out $(hostname)-failover.tar.gz     # the whole journal of the window, the kernel, the previous boot, HA and network state
 
-`journalctl --since` reads the node's *local* zone even with `--utc`; give it local times. Run `dmzctl ha rate-reset` first if two role changes have happened in the last three minutes. Do three failovers per node as taker, so that the spread of one node is visible.
+or in one command afterwards: `sudo dmzctl diag --since 5m --until now --out FILE` (`--anonymize` strips identities). Times in the journal files are UTC with microseconds, so the two nodes' files line up. Run `dmzctl ha rate-reset` first if two role changes have happened in the last three minutes. Do three failovers per node as taker, so that the spread of one node is visible.
+
+Before 2.1.1, by hand: `journalctl --utc -o short-precise --since "<local start>" --until "<local end>"` (journalctl reads `--since` in the node's *local* zone even with `--utc`).
