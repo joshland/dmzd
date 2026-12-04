@@ -297,6 +297,11 @@ func kaNotifyScript(m *model.Model) string {
 # conntrack-tools primary-backup.sh example) and gates BIRD announcements.
 STATE="${1:-}"
 CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
+# R-HA-48: where the time of a pivot goes. tm reads /proc/uptime (a shell builtin read, no fork, 10 ms resolution) and steps writes one journal line with every mark as
+# milliseconds after the first; the awk runs after the hot path. The same uptime clock in notify.sh and wan.sh lines up the two.
+tm() { read tu _ < /proc/uptime; TL="$TL $1=$tu"; }
+steps() { logger -t dmz-ha "notify $STATE steps (ms after start, uptime ${TL# *=}):$(echo "$TL" | awk '{ for (i = 1; i <= NF; i++) { split($i, b, "="); if (i == 1) t = b[2]; printf " %s=+%d", b[1], (b[2] - t) * 1000 } }')"; }
+tm start
 mkdir -p /run/dmz
 PREV="$(cat ` + paths.HAStateFile + ` 2>/dev/null)"
 echo "$STATE" > ` + paths.HAStateFile + `.$$ && mv -f ` + paths.HAStateFile + `.$$ ` + paths.HAStateFile + `
@@ -307,7 +312,9 @@ case "$STATE" in FAULT) CAUSE=fault ;; STOP) CAUSE=stop ;; esac
 printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "$(date +%s)" "${PREV:-none}" "$STATE" "$CAUSE" >> ` + paths.HAHistoryFile + `
 tail -n 100 ` + paths.HAHistoryFile + ` > ` + paths.HAHistoryFile + `.$$ && mv -f ` + paths.HAHistoryFile + `.$$ ` + paths.HAHistoryFile + `
 logger -t dmz-ha "VRRP state: $STATE"
-` + wan + `case "$STATE" in
+tm history
+` + wan + `tm wan
+case "$STATE" in
 MASTER)
     $CT -c || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
 ` + heal + `    $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
@@ -322,7 +329,10 @@ FAULT)
     $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"
     ;;
 esac
-` + v6 + vpn + gate + `exit 0
+tm conntrackd
+` + v6 + vpn + `tm done
+steps
+` + gate + `exit 0
 `
 }
 

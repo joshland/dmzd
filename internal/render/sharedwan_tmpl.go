@@ -82,6 +82,10 @@ DHCPCD="@@paths_DHCPCD_BIN@@ -f @@paths_DHCPCD_CONF@@"
 STATE="${1:-}"
 log() { logger -t dmz-ha "$*"; }
 now() { date +%s.%N; }
+# R-HA-48: where the time of a pivot goes. tm reads /proc/uptime (a shell builtin read, no fork, 10 ms resolution) and steps writes one journal line with every mark as
+# milliseconds after the first; the awk runs after the hot path. The same uptime clock in notify.sh and wan.sh lines up the two.
+tm() { read tu _ < /proc/uptime; TL="$TL $1=$tu"; }
+steps() { logger -t dmz-ha "wan.sh $STATE steps (ms after start, uptime ${TL# *=}):$(echo "$TL" | awk '{ for (i = 1; i <= NF; i++) { split($i, b, "="); if (i == 1) t = b[2]; printf " %s=+%d", b[1], (b[2] - t) * 1000 } }')"; }
 addr() { ip -4 -o addr show dev $WAN scope global 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n 1; }
 # R-SW-41: the lease env file is read, never sourced: one key per call, and the value is checked again before use (report-04)
 lease_get() { sed -n "s/^$1=//p" $ENVF 2>/dev/null | head -n 1; }
@@ -198,6 +202,7 @@ burst() {
 }
 
 up() {
+    tm start
     t0=$(now)
     stop_burst
 @@route_up@@    echo 0 > $GARP
@@ -205,6 +210,7 @@ up() {
     if ! ip link show $WAN >/dev/null 2>&1; then
         ip link add link $UNDER name $WAN address $MAC type macvlan mode private || { log "cannot create $WAN on $UNDER"; return 1; }
     fi
+    tm macvlan
     sysctl -qw net.ipv6.conf.$WAN.disable_ipv6=1 2>/dev/null
     quiet_arp $UNDER $WAN                    # before the device is up: it never answers ARP the old way
     # unmanaged by networkd, so systemd-resolved's global LLMNR/mDNS would answer and announce on it: the ISP side stays silent (resolved may be absent)
@@ -213,6 +219,7 @@ up() {
     ip link set $UNDER up
     ip link set dev $WAN address $MAC 2>/dev/null
     ip link set $WAN up
+    tm up
     # the copied lease, if it has not expired: address and default route at once, dhcpcd then asks the ISP to confirm it
     leasekind=none
     if [ -r $ENVF ]; then
@@ -227,13 +234,16 @@ up() {
         left=$(( LEASE_OBTAINED + LEASE_TIME - $(date +%s) ))
         if [ -n "$LEASE_IP" ] && [ "$left" -gt 10 ]; then
             ip addr replace "$LEASE_IP/${LEASE_PREFIX:-24}" dev $WAN valid_lft $left preferred_lft $left
+            tm addr
             [ -n "$LEASE_ROUTER" ] && ip route replace default via "$LEASE_ROUTER" dev $WAN metric @@WAN_METRIC@@
+            tm route
             # R-SW-47: the router's hardware address as the old active node had it, so the first packet out needs no ARP round trip
             LEASE_ROUTER_MAC=$(lease_get LEASE_ROUTER_MAC)
             case $LEASE_ROUTER_MAC in
             [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f])
                 [ -n "$LEASE_ROUTER" ] && ip neigh replace "$LEASE_ROUTER" lladdr "$LEASE_ROUTER_MAC" dev $WAN nud reachable ;;
             esac
+            tm neigh
             leasekind=copied
         else
             leasekind=expired
@@ -243,8 +253,11 @@ up() {
     ( exec 9>&-; setsid @@WAN_SH@@ _burst "$t0" "$leasekind" >/dev/null 2>&1 & )
     ( exec 9>&-; setsid @@WAN_SH@@ _probe "$t0" >/dev/null 2>&1 & )
     ( exec 9>&-; setsid @@WAN_SH@@ _verify >/dev/null 2>&1 & )
+    tm launched
     # -b: do not wait for the answer (the first ACK can take as long as the ISP wants)
     $DHCPCD -b $WAN || log "dhcpcd did not start on $WAN"
+    tm dhcpcd
+    steps
     pivot active "$t0" "$leasekind" 0
 @@call@@}
 

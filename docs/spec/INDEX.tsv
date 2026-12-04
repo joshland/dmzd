@@ -475,6 +475,7 @@ R-HA-40	HA	built, gap	Only the active node shapes the WAN. With wan.shaping set 
 R-HA-41	HA	built, gap	Link fitness and the single-link failover. In a shared-WAN pair, with or ...	Q-LEASE-8	8,TestLinkDebounce_RHA41_DownAfterThreeSecondsUpAfterTen,TestLinks_RHA41_SingleLinkFailoverTwoLinksStayPeerUnfitStay,TestLinks_RHA41_AStandbyAndAMachineWithoutLinksAreUntouched	bed+unit
 R-HA-42	HA	built, gap	The death knell on the link-local paths. A guard that is stopped ...	Q-LEASE-6	6,TestBye_RHA42_AcceptedOnlyFromTheLastBootOfAPinnedPeer,TestBye_RHA42_ThreeFramesAndTheFieldsAreSigned,TestBye_RHA42_TheSameBootIsIgnoredAfterItAndANewBootClearsIt	bed+unit
 R-HA-43	HA	built, gap	The dead-man check of the guard. In a shared-WAN pair with ha.witness_lease, ...	Q-LEASE-6	3,TestGuardAlive_RHA43_OnlyWithAWitness,TestGuardAlive_RHA43_TheScriptJudgesTheAgeOfTheStatusFile,TestGuardHeard_RHA43_APingIsNotTheGuard	bed+unit
+R-HA-48	HA	built	Where the time of a pivot goes. notify.sh and wan.sh mark each ...		1,TestPivotTiming_RHA48_StepsAreLoggedWithoutAFork	golden+unit
 R-HE-1	HE	built	/etc/systemd/network/05-dmz-tunnel-he-<wan>.netdev (networkd file rules of network.md R-NET-1): # dmzd (6in4 tunnel <type>). ...		0	unit
 R-HE-2	HE	built	Local= is: local_ipv4 when it is an address; else, with HA, the ...		0	unit
 R-HE-3	HE	built	10-dmz-tunnel-he-<wan>.network: [Match] Name=he-<wan>; [Network] Address=<client_ipv6> (the tunnel /64, prefix /126 or larger), ...		0	none

@@ -4,6 +4,11 @@
 # conntrack-tools primary-backup.sh example) and gates BIRD announcements.
 STATE="${1:-}"
 CT="/usr/bin/conntrackd -C /etc/conntrackd/conntrackd.conf"
+# R-HA-48: where the time of a pivot goes. tm reads /proc/uptime (a shell builtin read, no fork, 10 ms resolution) and steps writes one journal line with every mark as
+# milliseconds after the first; the awk runs after the hot path. The same uptime clock in notify.sh and wan.sh lines up the two.
+tm() { read tu _ < /proc/uptime; TL="$TL $1=$tu"; }
+steps() { logger -t dmz-ha "notify $STATE steps (ms after start, uptime ${TL# *=}):$(echo "$TL" | awk '{ for (i = 1; i <= NF; i++) { split($i, b, "="); if (i == 1) t = b[2]; printf " %s=+%d", b[1], (b[2] - t) * 1000 } }')"; }
+tm start
 mkdir -p /run/dmz
 PREV="$(cat /run/dmz/ha.state 2>/dev/null)"
 echo "$STATE" > /run/dmz/ha.state.$$ && mv -f /run/dmz/ha.state.$$ /run/dmz/ha.state
@@ -14,8 +19,10 @@ case "$STATE" in FAULT) CAUSE=fault ;; STOP) CAUSE=stop ;; esac
 printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "$(date +%s)" "${PREV:-none}" "$STATE" "$CAUSE" >> /run/dmz/ha.history
 tail -n 100 /run/dmz/ha.history > /run/dmz/ha.history.$$ && mv -f /run/dmz/ha.history.$$ /run/dmz/ha.history
 logger -t dmz-ha "VRRP state: $STATE"
+tm history
 [ -x /usr/lib/dmz/ha/wan.sh ] && /usr/lib/dmz/ha/wan.sh "$STATE"     # the WAN pivot first: it is what the outage is measured on
 if [ -x /usr/lib/dmz/shaping.sh ]; then /usr/lib/dmz/shaping.sh role "$STATE" || logger -t dmz-ha "WAN shaping: role change failed"; fi
+tm wan
 case "$STATE" in
 MASTER)
     $CT -c || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
@@ -32,4 +39,7 @@ FAULT)
     $CT -t || logger -t dmz-ha "conntrackd -t (shorten kernel timers) failed"
     ;;
 esac
+tm conntrackd
+tm done
+steps
 exit 0
