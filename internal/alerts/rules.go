@@ -65,6 +65,13 @@ func NATLeak(cur, prev *metrics.Snapshot) []Cond {
 	a, ok1 := cur.Get("dmz_nft_counter_packets_total", "name", "nat_leak")
 	b, ok2 := prev.Get("dmz_nft_counter_packets_total", "name", "nat_leak")
 	if ok1 && ok2 && a > b {
+		// R-NAT-8 (report-96): conntrackd commits entries without NAT at every takeover and nat-heal removes them; a rise inside the role-change window
+		// of the limiter is that known effect, so it is a warning that clears by itself, not a critical defect that waits for an acknowledgement.
+		if rc, ok := cur.Get("dmz_ha_rolerate_changes"); ok && rc > 0 {
+			return []Cond{{ID: "AL-NAT-1", Subject: "nat_leak", Class: Problem, Severity: "warning", Req: "R-NAT-8",
+				Reason: fmt.Sprintf("%.0f packets with a LAN source were dropped after NAT during a role change (conntrackd committed entries without NAT; "+
+					"dmzd deletes them, R-NAT-9). Expected at a takeover; a rise outside a role change is a critical defect", a-b)}}
+		}
 		return []Cond{{ID: "AL-NAT-1", Subject: "nat_leak", Class: Defect, Severity: "critical", Req: "R-NAT-8",
 			Reason: fmt.Sprintf("%.0f packets with a LAN source were about to leave the WAN without NAT and were dropped: a conntrack entry without NAT "+
 				"(report-84). dmzd deletes such entries itself (R-NAT-9; journalctl -t dmz-nat names the flows); if the count keeps rising run "+
