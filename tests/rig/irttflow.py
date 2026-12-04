@@ -5,6 +5,9 @@ build (dmzd_build.py, pinned version) or from PATH / $IRTT.
 
     irttflow.py analyze FILE.json [--profile voice] [--limit max_outage_ms=500 ...]   summary of one client run; exit 1 when a limit is broken
     irttflow.py selftest                                                              a 3 s loopback run through irtt, analysed (needs irtt)
+    irttflow.py serve [--bind :2112]                                                  the far end of a field test: an irtt server in the foreground
+    irttflow.py probe HOST [--profile voice|game] [--seconds 60] [--local ADDR] [--repeat N --gap S] [--out DIR]
+                                                                                      run a stream to HOST, print the analysis, keep the records
 
 Used by the HA failover phases (F, G: the outage a failover causes, the number the keepalived baseline and keepalive-dmzd are compared on) and the
 mesh phases (steady-state jitter and loss between every pair of sites through the tunnels). docs/ci/TESTING.md "irtt probes".
@@ -45,7 +48,7 @@ def server_cmd(bind=f":{PORT}", hmac=None):
     """irtt server on every address (-b :PORT) in the foreground; one server serves every client, one test per client address and port."""
     cmd = [binary() or "irtt", "server", "-b", bind]
     if hmac:
-        cmd += ["--hmac", hmac]
+        cmd += [f"--hmac={hmac}"]            # irtt's flag parser wants --name=value for long options
     return cmd
 
 
@@ -55,11 +58,11 @@ def client_cmd(dst, profile, seconds, out, port=PORT, local=None, dscp=0, hmac=N
     iv, ln = PROFILES[profile]
     cmd = [binary() or "irtt", "client", "-i", iv, "-l", str(ln), "-d", f"{seconds}s", "-o", out, "--fill=rand", "-q"]
     if local:
-        cmd += ["--local", local]
+        cmd += [f"--local={local}"]
     if dscp:
-        cmd += ["--dscp", str(dscp)]
+        cmd += [f"--dscp={dscp}"]
     if hmac:
-        cmd += ["--hmac", hmac]
+        cmd += [f"--hmac={hmac}"]
     return cmd + [f"{dst}:{port}"]
 
 
@@ -191,6 +194,37 @@ def selftest():
     return 1 if bad else 0
 
 
+def probe(host, profile, seconds, local=None, repeat=1, gap=0, outdir=None, dscp=0, hmac=None, limits=None):
+    """Field use: `repeat` runs of a `profile` stream to HOST (host or host:port), each analysed and printed; the JSON records are kept in outdir (default
+    ./irtt-records). Exit 1 when any run breaks the limits (STEADY for the profile unless --limit is given), 2 when irtt is missing or a run has no record."""
+    if not binary():
+        print("irttflow: no irtt binary: install irtt (Fedora: dnf install irtt; Arch: the AUR package, or go install github.com/heistp/irtt/cmd/irtt@latest) or set $IRTT", file=sys.stderr)
+        return 2
+    h, port = (host.rsplit(":", 1) + [str(PORT)])[:2] if (":" in host and host.count(":") == 1) else (host, str(PORT))
+    outdir = outdir or "irtt-records"
+    os.makedirs(outdir, exist_ok=True)
+    rc = 0
+    for i in range(repeat):
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        out = os.path.join(outdir, f"{stamp}-{profile}-{h.replace(':', '_')}.json")
+        print(f"[{i + 1}/{repeat}] {profile} stream to {h}:{port} for {seconds} s ...", flush=True)
+        cp = subprocess.run(client_cmd(h, profile, seconds, out, port=int(port), local=local, dscp=dscp, hmac=hmac), capture_output=True, text=True)
+        res = analyze(load(out) or {}, profile)
+        if "error" in res:
+            print(f"  no record (irtt exit {cp.returncode}): {(cp.stderr or cp.stdout).strip()[-300:]}")
+            rc = 2
+        else:
+            print("  " + summary(res))
+            bad = judge(res, limits or STEADY[profile])
+            for b in bad:
+                print("  LIMIT", b)
+            rc = rc or (1 if bad else 0)
+            print(f"  record: {out}")
+        if gap and i + 1 < repeat:
+            time.sleep(gap)
+    return rc
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -199,9 +233,30 @@ def main(argv=None):
     a.add_argument("--profile", default="voice", choices=sorted(PROFILES))
     a.add_argument("--limit", action="append", help="key=value, e.g. max_outage_ms=500")
     sub.add_parser("selftest")
+    sv = sub.add_parser("serve")
+    sv.add_argument("--bind", default=f":{PORT}")
+    sv.add_argument("--hmac")
+    pr = sub.add_parser("probe")
+    pr.add_argument("host")
+    pr.add_argument("--profile", default="voice", choices=sorted(PROFILES))
+    pr.add_argument("--seconds", type=int, default=60)
+    pr.add_argument("--local")
+    pr.add_argument("--repeat", type=int, default=1)
+    pr.add_argument("--gap", type=int, default=0)
+    pr.add_argument("--out")
+    pr.add_argument("--dscp", type=int, default=0)
+    pr.add_argument("--hmac")
+    pr.add_argument("--limit", action="append", help="key=value, e.g. max_outage_ms=500")
     args = ap.parse_args(argv)
     if args.cmd == "selftest":
         return selftest()
+    if args.cmd == "serve":
+        if not binary():
+            print("irttflow: no irtt binary", file=sys.stderr)
+            return 2
+        return subprocess.call(server_cmd(args.bind, args.hmac))
+    if args.cmd == "probe":
+        return probe(args.host, args.profile, args.seconds, args.local, args.repeat, args.gap, args.out, args.dscp, args.hmac, _parse_limits(args.limit) or None)
     res = analyze(load(args.file) or {}, args.profile)
     print(summary(res))
     limits = _parse_limits(args.limit) or STEADY[args.profile]

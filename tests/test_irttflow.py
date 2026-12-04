@@ -65,7 +65,8 @@ class IrttFlow(unittest.TestCase):
         self.assertEqual(c[c.index("-i") + 1], "20ms")
         self.assertEqual(c[c.index("-l") + 1], "172")
         self.assertIn("10.1.2.3:2112", c)
-        self.assertEqual(c[c.index("--local") + 1], "10.9.9.9")
+        self.assertIn("--local=10.9.9.9", c)            # irtt wants --name=value; "--local ADDR" fails with "flag needs an argument"
+        self.assertIn("--dscp=46", c)
         self.assertEqual(F.server_cmd()[-2:], ["-b", ":2112"])
 
     @unittest.skipUnless(F.binary(), "no irtt binary")
