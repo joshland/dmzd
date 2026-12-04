@@ -421,7 +421,7 @@ def r3_run(ctx, label, first, stagger):
     verdict_pair(ctx, label, comp, other, end)
     if garp0 is not None:
         g = W.garp_formula()
-        t.rec(f"{label}.garp", "PASS", f"info (R-SW-11): gratuitous ARPs counted by hosta: {g} (was {garp0}); the pivot sends 4")
+        t.rec(f"{label}.garp", "PASS", f"info (R-SW-11): gratuitous ARPs counted by hosta: {g} (was {garp0}); the pivot sends 6 (R-SW-11)")
     return at, comp_before_stop
 
 

@@ -109,6 +109,9 @@ def guard_config_ok(doc, takeback):
     return takeback.get("mode") != "window" or norm(doc.get("window")) == norm(takeback.get("window"))
 
 
+GARPS_PER_PIVOT = 6   # R-SW-11 (Q-HA-40): 0, 0.2, 0.5, 1, 2 and 30 s
+
+
 def garp_ok(now, before, want):
     """The formula's gratuitous-ARP count for a pivot: a running total (delta) or a per-pivot figure (the file itself)."""
     return now - before == want or now == want
@@ -792,7 +795,7 @@ def move(ctx, label, new, acts, limit, act_at=8, chk_at=58, dur=62, pivots=1):
     elif me == "cliw":
         st1 = fx_status()
         g, go = garp_of(st1) - garp_of(st0), other_garps(st1) - other_garps(st0)
-        t.rec(f"{label}.garp-isp", "PASS" if g == 6 * pivots and go == 0 else "FAIL",
+        t.rec(f"{label}.garp-isp", "PASS" if g == GARPS_PER_PIVOT * pivots and go == 0 else "FAIL",
               f"gratuitous ARPs the ISP saw from {SHARED}: {g} (want exactly {6 * pivots}: 6 per pivot, R-SW-11), from other MACs: {go}")
         new_d = dhcp_new(st0, st1)
         n, nak = exchanges(new_d)
@@ -825,8 +828,8 @@ def dut_checks(ctx, label, new, before, seen, act_at, pivots):
         rt = L.sh(f"ip route get {TARGET}")[1]
         t.rec(f"{label}.route", "PASS" if f"dev {WAN}" in rt and f"via {GW}" in rt else "FAIL", f"route to the internet: {rt.splitlines()[0] if rt else ''}")
         g = garp_formula()
-        t.rec(f"{label}.garp", "PASS" if garp_ok(g, before["garp"], 4 * pivots) else "FAIL",
-              f"gratuitous ARPs in /run/dmz/ha.garp: {g} (was {before['garp']} before the trigger; want {4 * pivots} for this pivot)")
+        t.rec(f"{label}.garp", "PASS" if garp_ok(g, before["garp"], GARPS_PER_PIVOT * pivots) else "FAIL",
+              f"gratuitous ARPs in /run/dmz/ha.garp: {g} (was {before['garp']} before the trigger; want {GARPS_PER_PIVOT * pivots} for this pivot)")
         lines = pivots_since(before["t"])
         info = pivot_info(lines)
         t.rec(f"{label}.pivot", "PASS" if any(i[0] == "active" for i in info) else "FAIL",
@@ -1086,7 +1089,7 @@ def sw6_hosta(ctx):
     t.rec("SW6.takeback-once", "PASS" if w.rises == 1 and w.falls == 0 and is_holder() else "FAIL",
           f"{WAN} appeared on hosta {w.rises} time(s) and left {w.falls} (want one takeback, no more); holds it now: {is_holder()}")
     g = garp_formula()
-    t.rec("SW6.garp", "PASS" if garp_ok(g, before["garp"], 4) else "FAIL", f"gratuitous ARPs counted by hosta for its takeback: {g} (was {before['garp']}; want 4 for the pivot)")
+    t.rec("SW6.garp", "PASS" if garp_ok(g, before["garp"], GARPS_PER_PIVOT) else "FAIL", f"gratuitous ARPs counted by hosta for its takeback: {g} (was {before['garp']}; want {GARPS_PER_PIVOT} for the pivot)")
     print(f"pivot lines on hosta since the restart: {pivot_info(pivots_since(before['t']))}", flush=True)
     kv_put(ctx, "w.sw6.done", True)
 
@@ -1125,7 +1128,7 @@ def sw7_dut(ctx):
         t.rec("SW7.primary-active", "PASS" if ok else "FAIL", f"hosta is active again {secs:.0f}s after the simultaneous restart (holds {WAN}: {wan_state()})")
         time.sleep(40)                                # the 30 s gratuitous ARP
         g = garp_formula()
-        t.rec("SW7.garp", "PASS" if garp_ok(g, before["garp"], 4) else "FAIL", f"gratuitous ARPs counted by hosta: {g} (was {before['garp']}; want 4 for the pivot)")
+        t.rec("SW7.garp", "PASS" if garp_ok(g, before["garp"], GARPS_PER_PIVOT) else "FAIL", f"gratuitous ARPs counted by hosta: {g} (was {before['garp']}; want {GARPS_PER_PIVOT} for the pivot)")
         kv_put(ctx, "w.sw7.done", True)
     else:
         ok, secs = wait_for(lambda: ha_facts(d)["ready"], 150, 3)
