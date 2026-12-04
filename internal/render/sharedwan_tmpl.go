@@ -63,7 +63,7 @@ exec /usr/bin/ping -c 1 -W 1 -I @@w@@ "$gw" >/dev/null 2>&1
 const sharedwan_wan_script = `#!/bin/sh
 # dmzd (SPEC 9.9.6). The WAN pivot: wan.sh MASTER|BACKUP|FAULT|STOP, called by notify.sh and by keepalived's
 # ExecStopPost. Safe to run again in any state.
-#   MASTER  macvlan @@w@@ on @@sh_underlay@@ with the shared MAC, the copied lease at once, the router's neighbour entry, six gratuitous ARPs (R-SW-11), five seconds of gateway pings (R-SW-47), dhcpcd
+#   MASTER  macvlan @@w@@ on @@sh_underlay@@ with the shared MAC, the copied lease at once, the router's neighbour entry, six gratuitous ARPs (R-SW-11), a broadcast ARP request for the gateway that corrects the seeded entry (R-SW-47), five seconds of gateway pings (R-SW-47), dhcpcd
 #   others  dhcpcd is stopped WITHOUT a release (dhcpcd -x), @@w@@ is deleted: the standby sends nothing on the WAN
 WAN=@@w@@
 UNDER=@@sh_underlay@@
@@ -140,6 +140,24 @@ pivot() {
     line="dir=$dir notify=$t0 ack=$ack ms=$ms addr=$(addr) gw=$(gw) lease=$leasekind garp=$(cat $GARP 2>/dev/null || echo 0)"
     echo "$line" | tr ' ' '\n' > $PIVOT.$$ && mv -f $PIVOT.$$ $PIVOT
     [ "$final" = 1 ] && log "pivot $line"
+}
+
+# R-SW-47: the seeded neighbour entry is only the old active node's word. A broadcast ARP request for the gateway starts with the first frames (a broadcast, never
+# unicast to the remembered MAC), the answer's MAC is compared with the entry, and a different one replaces it at once: a provider gateway that changed during the
+# failover costs one round trip, not the time the kernel trusts a reachable entry. The request also carries our address and the shared MAC, so it teaches the path too.
+verify() {
+    i=0; g=$(gw)
+    while [ -z "$g" ] && [ $i -lt 20 ]; do sleep 0.25; i=$((i + 1)); g=$(gw); done
+    [ -n "$g" ] || return 0
+    got=$(/usr/bin/arping -b -f -w 2 -c 2 -I $WAN "$g" 2>/dev/null | awk '/reply from/ { gsub(/[][]/, "", $5); print tolower($5); exit }')
+    case $got in
+    [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;;
+    *) log "gateway $g: no ARP answer to the broadcast request within 2 s"; return 0 ;;
+    esac
+    have=$(ip neigh show "$g" dev $WAN 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "lladdr") { print tolower($(i + 1)); exit } }')
+    if [ "$have" = "$got" ]; then log "gateway $g: the ARP answer confirms $got"; return 0; fi
+    ip neigh replace "$g" lladdr "$got" dev $WAN nud reachable
+    log "gateway $g: the ARP answer says $got, the entry was ${have:-none}: replaced"
 }
 
 # R-SW-47: five seconds of gateway pings, 0.2 s apart, from the shared MAC. The first frames out teach every bridge and switch on the way where the MAC is now
@@ -224,6 +242,7 @@ up() {
     # R-SW-47: the traffic that teaches the bridges and switches on the way where the shared MAC is now starts here, not after dhcpcd has started
     ( exec 9>&-; setsid @@WAN_SH@@ _burst "$t0" "$leasekind" >/dev/null 2>&1 & )
     ( exec 9>&-; setsid @@WAN_SH@@ _probe "$t0" >/dev/null 2>&1 & )
+    ( exec 9>&-; setsid @@WAN_SH@@ _verify >/dev/null 2>&1 & )
     # -b: do not wait for the answer (the first ACK can take as long as the ISP wants)
     $DHCPCD -b $WAN || log "dhcpcd did not start on $WAN"
     pivot active "$t0" "$leasekind" 0
@@ -249,6 +268,7 @@ mkdir -p $RUN @@paths_STATE_DIR@@
 quiet_arp $UNDER                             # every state: the standby's underlay must not answer for any address either
 if [ "$STATE" = _burst ]; then burst "$2" "$3"; exit 0; fi
 if [ "$STATE" = _probe ]; then probe "$2"; exit 0; fi
+if [ "$STATE" = _verify ]; then verify; exit 0; fi
 echo $$ > $LATEST
 exec 9>$RUN/wan.lock
 flock 9

@@ -31,6 +31,15 @@ func TestWanSh_RSW47_LearningTrafficBeforeDhcpcd(t *testing.T) {
 		if !(route < neigh && neigh < burst && burst < probe && probe < dhcpcd) {
 			t.Errorf("%s: order must be route, neighbour seed, GARP burst, gateway pings, then dhcpcd; got %d %d %d %d %d", f, route, neigh, burst, probe, dhcpcd)
 		}
+		// the seeded entry is verified by a broadcast ARP request started with the other learning traffic, and a different answer replaces it
+		verify := at(" _verify")
+		if !(neigh < verify && verify < dhcpcd) {
+			t.Errorf("%s: the broadcast verify must start after the seed and before dhcpcd", f)
+		}
+		at("/usr/bin/arping -b -f -w 2 -c 2 -I $WAN \"$g\"")
+		at("ip neigh replace \"$g\" lladdr \"$got\" dev $WAN nud reachable")
+		at("the ARP answer says $got, the entry was")
+		at("if [ \"$STATE\" = _verify ]; then verify; exit 0; fi")
 		at("for at in 0 0.2 0.5 1 2 30; do")
 		at("ping -n -D -c 25 -i 0.2 -W 1 -I $WAN \"$g\"")
 		at("log \"gateway $g answered $ms ms after the notify\"")
