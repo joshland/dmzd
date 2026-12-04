@@ -1,9 +1,9 @@
 ---
 id: Q-HA-42
 title: "Commit the conntrackd cache in parallel with the WAN pivot, not after it"
-status: open
+status: decided
 raised: 2026-12-04
-decided:
+decided: 2026-12-04
 decider: owner
 blocks: []
 spec: [docs/spec/ha.md]
@@ -13,7 +13,7 @@ superseded_by:
 
 # Q-HA-42: Commit the conntrackd cache in parallel with the WAN pivot, not after it
 
-Decision: Not decided.
+Decision: Option B: conntrackd -c starts in the background before the WAN pivot and the MASTER step waits for it before the heal.
 
 ## Question
 
@@ -35,8 +35,11 @@ B, after one field capture with `tcpflows.py` shows that established TCP flows a
 
 ## Decision
 
-Not decided.
+Owner (2026-12-04), verbatim: "q-ha-42: B."
+
+Taken as Option B without waiting for a `tcpflows.py` capture (the recommendation had made B conditional on one): the capture is still the way to measure the effect, and the step timeline of R-HA-48 shows the commit's own time. `notify.sh MASTER` starts `conntrackd -c` in the background before the WAN pivot, and waits for it before `nat-heal` and the rest (R-HA-49).
 
 ## Actions
 
-- [ ] Spec R-HA (notify chain), `notify.sh` template, the six goldens, a test that names the order, a rig check with `tcpflows.py`.
+- [x] Spec R-HA-49, the `notify.sh` template, the six goldens, `TestNotify_RHA49_CommitRunsBesideThePivot` (this commit).
+- [ ] A rig or field check with `tcpflows.py` across a failover.

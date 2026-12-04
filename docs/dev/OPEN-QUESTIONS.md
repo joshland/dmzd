@@ -11,7 +11,6 @@ Waiting for the owner. "Needs discussion" means the owner asked for more and the
 
 | Id | Status | Question | What is needed |
 |---|---|---|---|
-| [Q-HA-42](../decision/Q-HA-42.md) | Open | Commit the conntrackd cache in parallel with the WAN pivot, not after it | Option B recommended after a `tcpflows.py` capture shows established TCP flows dropped in the gap, otherwise C |
 | [Q-CFG-11](../decision/Q-CFG-11.md) | Open (details) | node.yml (node-only values) and dmzd.yml (one shared document); the end of schema 1; docs/snippets | The paths and the fate of `gateway.yml`; who writes node.yml; the owner's `reference/` files; splitting the field unit. Needed before steps 3 and 4 |
 
 ## Work lists that are not decisions
@@ -29,6 +28,7 @@ Q-CORE-1 to 7 are the core questions of 2026-10-26 (the records are in decision/
 | Date | Id | Question | Decision |
 |---|---|---|---|
 | 2026-12-04 | [Q-HA-43](../decision/Q-HA-43.md) | The failover path runs inside keepalive-dmzd and the kernel, not in started tools | Direction (owner: "I want to shift all latency away from tools and services to the kernel and tcpstack wherever possible"): in-process netlink and raw sockets; compiled call-outs only (Go, Zig where startup matters); measure first with R-HA-48 |
+| 2026-12-04 | [Q-HA-42](../decision/Q-HA-42.md) | Commit the conntrackd cache in parallel with the WAN pivot, not after it | Option B (owner: "q-ha-42: B."): `conntrackd -c` starts before the pivot, the MASTER step waits for it before the heal (R-HA-49) |
 | 2026-12-04 | [Q-HA-41](../decision/Q-HA-41.md) | Should a role change the operator caused count toward the AL-HA-30 limiter? | Option B (owner: "q-ha-41: B."): the limit holds; an AL-HA-30 raised only by changes within 60 s of an operator action (takeback, maintenance flag) is a warning |
 | 2026-12-03 | [Q-NET-9](../decision/Q-NET-9.md) | A management and services endpoint | `endpoint[]` (named: oob, mgmt, ...), per node, macvlan with a source policy route first (a namespace when needed), never forwarded, dual stack, address in node.yml and policy in dmzd.yml (`address: endpoint.<name>`), admitted by the hold, metrics may bind to it |
 | 2026-12-03 | [Q-HA-39](../decision/Q-HA-39.md) | An IPv6 control plane for a VIP pair (BGP-unnumbered style) and the all-VIP model | A now (keepalived stays); B the direction (the guard moves the IPv4 VIPs, keepalived eventually eliminated); unnumbered means ND/RFC 8950, not no IPv4; BGP unnumbered later; C a future state |

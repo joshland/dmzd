@@ -205,7 +205,7 @@ func TestShaping_RHA40_OnlyTheActiveNodeShapes(t *testing.T) {
 			if name == "shaping-shared-ha" && strings.Index(n, kaWanSh+` "$STATE"`) > i {
 				t.Error("the shaper runs before the WAN pivot")
 			}
-			if strings.Index(n, "$CT -c") < i {
+			if strings.Index(n, "$CT -f") < i { // the commit itself starts beside the pivot (R-HA-49); the flush and the rest come after the shaper
 				t.Error("the shaper runs after the conntrackd handling: it belongs with the pivot, first")
 			}
 			s, _ := fileText(p, paths_ShapingScript)

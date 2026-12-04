@@ -88,7 +88,7 @@ func TestNotify_RNAT9_MasterHealsRightAfterTheCommit(t *testing.T) {
 	for _, ex := range []string{"gateway-ha-vpn", "gateway-ha-6in4", "gateway-bird-ha", "gateway-ha-shared-wan", "gateway-ha-shared-wan-lab", "gateway-ha-shared-wan-secondary"} {
 		t.Run(ex, func(t *testing.T) {
 			sh := rqFile(t, rqPlan(t, ex, ""), kaNotify)
-			rqOrder(t, ex, sh, "MASTER)\n", "    $CT -c || logger -t dmz-ha \"conntrackd -c (commit external cache) failed\"\n"+natHealNotify+"    $CT -f ||", "BACKUP)")
+			rqOrder(t, ex, sh, "MASTER)\n", "    wait \"$CTPID\" || logger -t dmz-ha \"conntrackd -c (commit external cache) failed\"\n    tm commit\n"+natHealNotify+"    $CT -f ||", "BACKUP)")
 			if strings.Count(sh, "nat-heal") != 2 { // the command and its failure line, once
 				t.Errorf("the heal is in the MASTER step only:\n%s", sh)
 			}

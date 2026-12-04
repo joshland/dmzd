@@ -313,10 +313,15 @@ printf '{"ts":%s,"src":"ha","ev":"role","from":"%s","to":"%s","cause":"%s"}\n' "
 tail -n 100 ` + paths.HAHistoryFile + ` > ` + paths.HAHistoryFile + `.$$ && mv -f ` + paths.HAHistoryFile + `.$$ ` + paths.HAHistoryFile + `
 logger -t dmz-ha "VRRP state: $STATE"
 tm history
+# R-HA-49: the commit of the external cache runs beside the WAN pivot, so the peer's entries are in the kernel before the first packet of the new path
+# and the commit adds nothing to the outage; the MASTER step below waits for it before the heal.
+CTPID=
+if [ "$STATE" = MASTER ]; then $CT -c & CTPID=$!; fi
 ` + wan + `tm wan
 case "$STATE" in
 MASTER)
-    $CT -c || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
+    wait "$CTPID" || logger -t dmz-ha "conntrackd -c (commit external cache) failed"
+    tm commit
 ` + heal + `    $CT -f || logger -t dmz-ha "conntrackd -f (flush caches) failed"
     $CT -R || logger -t dmz-ha "conntrackd -R (resync internal cache) failed"
     $CT -B || logger -t dmz-ha "conntrackd -B (bulk update to peer) failed"
