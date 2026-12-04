@@ -105,6 +105,15 @@ Steady-state, jitter- and latency-sensitive two-way UDP streams, the kind a game
 - **Field use** (any two machines, no rig): install irtt on both (Fedora `dnf install irtt`; Arch from the AUR, or `go install github.com/heistp/irtt/cmd/irtt@v0.9.2`), on the far end `python3 tests/rig/irttflow.py serve`, on the near end `python3 tests/rig/irttflow.py probe FARHOST --profile voice --seconds 60`. `--repeat 10 --gap 30` for a series, `--local ADDR` to bind the source address (the probe must leave through the interface under test), `--dscp 46` for a marked stream, `--limit max_outage_ms=500` to change a limit. The records (JSON, one per run) stay in `./irtt-records`, and `irttflow.py analyze FILE` reads one again. UDP 2112 must be open between the two ends. irtt takes long options as `--name=value`; `--local ADDR` with a space fails with "flag needs an argument" (the first mesh run, 1213, lost its probes to that).
 - **Not measured**: one-way delay (it needs synchronized clocks; the round trip and the jitter of each direction do not).
 
+## tcpflows: do established TCP connections survive a failover (`tests/rig/tcpflows.py`)
+
+A pair can restore a UDP stream at once and still lose the TCP connections that were open (the committed conntrack entries, a reset, a stall that never ends). irtt cannot see that. `tcpflows.py` opens N long-lived connections through the pair, each sending a short line at a fixed pace and expecting the echo, and the far end also pushes a byte now and then (a push service speaks first after a quiet time). Per flow it records every echo with a wall-clock time; the summary says how many flows are alive, how many died (reset, closed, or silent for the last three paces) and the longest silence of each.
+
+    python3 tests/rig/tcpflows.py serve                          # the far end, a host behind the WAN
+    python3 tests/rig/tcpflows.py probe FAR --flows 20 --seconds 90 --pace 1 --out flows.json    # from a client behind the pair, started before the failover
+
+Limits `max_dead` (default 0) and `max_gap_ms` (default 5000) can be set with `--limit key=value`; the exit status is 1 when one is broken. Run it beside the irtt probe in every failover test: the irtt record gives the outage of a UDP stream in milliseconds, this one says whether the connections that were open before the failover are still alive afterwards. The record starts at a UTC time printed by the probe, so a gap lines up with the journals of the two nodes (`dmzctl diag --since`). Unit tests: `tests/test_tcpflows.py` (synthetic records and a loopback run).
+
 ## Phase L: link-local HA (Q-HA-9, Q-HA-10)
 
 `tests/rig/suite_l.py`, on phase W's shared-ha fixture (SW0 to SW1 pair plus the client) with `rigcfg.ha_ll` (schema v2, `ha.link` with the kind and the heartbeat interfaces, the

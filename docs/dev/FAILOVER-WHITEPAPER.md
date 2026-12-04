@@ -83,6 +83,8 @@ On a client behind the pair (any host with irtt, a server behind the WAN):
 
     python3 tests/rig/irttflow.py probe <server> voice --seconds 60 --out DIR
 
+Also run, from the same client, `python3 tests/rig/tcpflows.py probe <server> --flows 20 --seconds 90 --out flows.json` (the far end: `tcpflows.py serve`): it says whether the TCP connections that were open before the failover survive it, which the irtt UDP stream cannot (docs/ci/TESTING.md "tcpflows").
+
 With 2.1.1 or later (R-CLI-100), on each node before the test and after it:
 
     sudo dmzctl diag start                    # records the start; survives a reboot of the node
