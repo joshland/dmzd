@@ -842,12 +842,19 @@ const checksTmpl = `
 `
 
 const flowCSS = `
-/* the enforced flow (R-WEB-46) */
-ol.flowbar { display: flex; gap: 12px; flex-wrap: wrap; list-style: none; padding: 0; }
-ol.flowbar li { border: 1px solid #8884; border-radius: 6px; padding: 4px 10px; }
-ol.flowbar li.now { border-color: #36c; }
-ol.flowbar li.done { border-color: #2a7; }
-.expect ul { margin: 4px 0; }
-.flowact form.inl, .flowact span.inl { display: inline-block; margin-right: 8px; }
-table.conf td, table.conf th { padding: 2px 8px; text-align: left; }
+/* the enforced flow (R-WEB-46): the four steps as columns on one ink rule; the step to do now is the yellow one */
+ol.flowbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; list-style: none; margin: 0 0 var(--space-6); padding: 0; border-top: var(--stroke-bold) solid var(--dz-ink); }
+ol.flowbar li { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: var(--space-3) var(--space-4) var(--space-4); border-left: var(--stroke-hair) solid var(--dz-rule); }
+ol.flowbar li:first-child { border-left: 0; }
+ol.flowbar li b { font-size: 13px; line-height: 16px; letter-spacing: 0.06em; text-transform: uppercase; }
+ol.flowbar li .mut { font-size: 13px; line-height: 18px; }
+ol.flowbar li a { font-size: 13px; }
+ol.flowbar li.now { background: var(--dz-signal); color: var(--dz-on-signal); border-left-color: transparent; }
+ol.flowbar li.now .mut, ol.flowbar li.now a { color: var(--dz-on-signal); }
+ol.flowbar li.done b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); background: var(--dz-go); vertical-align: 1px; }
+.expect ul { margin: var(--space-1) 0 0; }
+.flowact { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+.flowact form.inl, .flowact span.inl { display: inline-block; margin: 0; }
+table.conf td, table.conf th { font-size: 13px; }
+table.conf label { display: inline-flex; align-items: center; margin: 0 var(--space-3) 0 0; }
 `

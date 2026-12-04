@@ -346,7 +346,8 @@ func TestImportE2E_RWEB37_StepsListRoutesGatewaysTunnelAndBGP(t *testing.T) {
 		{"addrs", res.Panes.Addrs, "routes:"}, {"addrs", res.Panes.Addrs, "over the tunnel"}, {"addrs", res.Panes.Addrs, "left out"}, {"addrs", res.Panes.Addrs, "not migrated"},
 		{"addrs", res.Panes.Addrs, "update.secret"},
 	} {
-		if !strings.Contains(c.text, c.want) {
+		// the pane is the page's rendered text: the design system uppercases table heads and roles (text-transform), so the case is presentation (R-WEB-17)
+		if !strings.Contains(strings.ToLower(c.text), strings.ToLower(c.want)) {
 			t.Errorf("the %s pane lacks %q:\n%s", c.pane, c.want, c.text)
 		}
 	}

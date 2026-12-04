@@ -424,7 +424,7 @@ func (s *Server) render(w http.ResponseWriter, name string, data any) {
 
 func (s *Server) style(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = io.WriteString(w, styleCSS+editCSS+flowCSS)
+	_, _ = io.WriteString(w, styleSheet)
 }
 
 func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {

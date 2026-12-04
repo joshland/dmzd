@@ -257,18 +257,19 @@ const editTmpl = `{{define "edit"}}{{template "head"}}
 
 const editCSS = `
 /* the whole-file editor (R-WEB-32) */
-.yamlbox { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 13px; }
-/* the section editors (R-WEB-36) */
-details.sec { border: 1px solid #8884; border-radius: 6px; margin: 8px 0; padding: 6px 10px; }
-details.secbad { border-color: #c33; }
-details.sec > summary { cursor: pointer; }
-.fld { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
-.fld > span { min-width: 11em; color: #888; }
-.fld input, .fld textarea { flex: 1; font-family: ui-monospace, monospace; font-size: 13px; }
-fieldset.sub { margin: 6px 0; border: 1px solid #8883; }
-.tbl table { border-collapse: collapse; width: 100%; }
-.tbl th, .tbl td { padding: 2px 4px; text-align: left; font-size: 13px; }
-.tbl td input[type=text] { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
-pre.diff { overflow-x: auto; font-size: 13px; }
-details.rawsec, details.rawall { margin-top: 8px; }
+.yamlbox { width: 100%; font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
+/* the section editors (R-WEB-36): a tinted block per section; a section the validator names gets the X */
+details.sec { background: var(--dz-panel); margin: 0 0 var(--space-2); padding: 0 var(--space-5); }
+details.sec[open] { padding-bottom: var(--space-4); }
+details.sec > summary { padding: var(--space-3) 0; font-size: 13px; line-height: 16px; letter-spacing: 0.06em; color: var(--dz-ink); }
+details.secbad > summary { color: var(--dz-alert); }
+details.secbad > summary::after { content: " \00D7"; font-weight: 700; }
+.fld { display: flex; gap: var(--space-3); align-items: center; margin: var(--space-2) 0; }
+.fld > span { min-width: 11em; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dz-ink-2); }
+.fld input, .fld textarea { flex: 1; font-family: var(--font-mono); font-size: 13px; min-height: 32px; }
+fieldset.sub { margin: var(--space-2) 0; }
+.tbl th, .tbl td { font-size: 13px; }
+.tbl td input[type=text] { width: 100%; font-family: var(--font-mono); font-size: 13px; min-height: 32px; }
+pre.diff { overflow-x: auto; }
+details.rawsec, details.rawall { margin-top: var(--space-2); }
 `

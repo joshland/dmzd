@@ -805,7 +805,7 @@ R-WEB-13	WEB	built	The form shall take up to two extra LAN zones, each on ...		3
 R-WEB-14	WEB	built	On the console the admin shall choose where the server listens, when ...		2,TestNew_ListenChoice_RWEB14,TestChoose_ListenMenu_RWEB14	unit
 R-WEB-15	WEB	built, gap	For host-level redundancy and VLANs the form shall offer: a second NIC ...		4,TestDraft_WANBond_RWEB15,TestDraft_LANBondAndVLANs_RWEB15,TestDraft_VLANsOnTheLANNIC_RWEB15	unit
 R-WEB-16	WEB	built, gap	An OPNsense export that the admin imports in webbs shall be read ...		6,TestMigrate_RWEB16_BuildsForTheBrowser,TestMigrate_RWEB16_WasmMatchesNative,TestImport_RWEB16_CSP	unit
-R-WEB-17	WEB	built, gap	The form shall be a wide page with a network plan at ...	Q-WEB-1	8,TestJoinAddr_RWEB17_FixedOctetsFollowTheCIDR,TestExpandPlan_RWEB17,TestFlow_Plan_RWEB17_JoinedAddressesAreDrafted	unit
+R-WEB-17	WEB	built, gap	The form shall be a wide page with a network plan at ...	Q-WEB-1	9,TestJoinAddr_RWEB17_FixedOctetsFollowTheCIDR,TestExpandPlan_RWEB17,TestFlow_Plan_RWEB17_JoinedAddressesAreDrafted	unit
 R-WEB-18	WEB	built, gap	The network plan shall offer IPv6 as one choice: off (the default; ...		6,TestJoinAddr6_RWEB18,TestFlow_V6_RWEB18_StandaloneOnAllInterfaces,TestFlow_V6_RWEB18_ChooseOnlyTheTickedInterfaces	unit
 R-WEB-19	WEB	built, gap	A dmzd-webbs started on a network interface of the menu (R-WEB-14; or ...	Q-WEB-1	3,TestDiscover_RWEB19_FindsAPeerOnTheLink,TestCleanName_RWEB19,TestDiscover_RWEB19_TheAnnouncedListenAddressWins	unit
 R-WEB-20	WEB	built	Each node shall have a pairing code of its own, separate from ...		6,TestProof_RWEB20_BoundToTheCodeTheCertificateAndTheNonces,TestPair_RWEB20_RightCodePairsAndUsesItUp,TestPair_RWEB20_WrongCodesAreCountedAndNeverStopTheServer	rig+unit
