@@ -30,9 +30,29 @@ Journals of both nodes, UTC, 20 ms irtt probes through the pair. "To route" is f
 **What this says**
 
 - The election is the small part: 0.4 to 0.6 s. Half to two thirds of every gap is **dhcpcd's wait between starting and sending its first REQUEST**, 0.77 to 1.51 s, and it varies by almost a factor of two between takeovers of the same node. The address being asked for is already known to the node (`lease=copied`).
-- **dmzd-1 is slower, on average 0.8 s.** As the taker it needed 2.36 and 2.50 s; dmzd-0 needed 1.30 and 1.95 s. About 0.2 s is by design (priority 100 against 150: 0.61 s against 0.41 s of skew). About 0.13 s is the macvlan: dmzd-1 added `wan0` 0.16 to 0.18 s after becoming MASTER, dmzd-0 0.03 to 0.04 s. The rest, roughly 0.5 s, is in the dhcpcd wait, but there are two samples per node and dmzd-0's own two differ by 0.6 s, so this is a hint, not a result. Whatever the cause, the slow node is not the whole story: dmzd-0's best takeover is still 1.3 s.
+- **dmzd-1 looked slower, on average 0.8 s, in the first run; the second run (2a) does not confirm it.** As the taker it needed 2.36 and 2.50 s; dmzd-0 needed 1.30 and 1.95 s. About 0.2 s is by design (priority 100 against 150: 0.61 s against 0.41 s of skew). About 0.13 s is the macvlan: dmzd-1 added `wan0` 0.16 to 0.18 s after becoming MASTER, dmzd-0 0.03 to 0.04 s. The rest, roughly 0.5 s, is in the dhcpcd wait, but there are two samples per node and dmzd-0's own two differ by 0.6 s, so this is a hint, not a result. Whatever the cause, the slow node is not the whole story: dmzd-0's best takeover is still 1.3 s.
 - dmzd-1's virtual disk, CPU and hypervisor are the same model (QEMU Q35) as dmzd-0's; whether the host under it differs is for whoever runs the hypervisor to say.
 - After every takeover the new master logged 5 to 12 `dmz-drop IN=wan0` a second for 10 to 80 s (487 in three minutes): replies to connections that were open before. conntrackd had committed ("Committed 311 new entries", one that could not be). Both nodes show it. The probable cause is stale TCP sequence state in the committed entries; it is not confirmed.
+
+## 2a. A second field run: six takeovers with the diagnostic window (2.1.1, 2026-12-03 05:54 to 06:09 UTC)
+
+Run from one node with `dmzctl diag start` and `stop` on both ([R-CLI-100](../spec/cli.md)): `failover`, wait, `maintenance off` (the node returns), wait, three times. dhcpcd 10.5.3 this time. "Fault" is the moment the active node enters FAULT (a failback: the moment the old active node steps down, 1.7 to 2.2 s after `maintenance off`).
+
+| # | Direction | Taker | Election | wan0 added | dhcpcd start to REQUEST | REQUEST to ACK | Fault to route |
+|---|---|---|---|---|---|---|---|
+| 1 | failover | dmzd-1 | 0.61 s | +0.26 s | 2.10 s | 0.03 s | 3.18 s |
+| 2 | failback | dmzd-0 | 0.41 s | +0.03 s | 1.96 s | 0.50 s | 2.94 s |
+| 3 | failover | dmzd-1 | 0.61 s | +0.24 s | 1.32 s | 0.05 s | 2.38 s |
+| 4 | failback | dmzd-0 | 0.41 s | +0.04 s | 1.82 s | 0.04 s | 2.34 s |
+| 5 | failover | dmzd-1 | 0.62 s | +0.25 s | 1.05 s | 0.05 s | 2.13 s |
+| 6 | failback | dmzd-0 | 0.41 s | +0.04 s | 1.17 s | 0.04 s | 1.69 s |
+
+- **dmzd-1 is not slower in itself.** Mean fault-to-route: dmzd-1 2.56 s, dmzd-0 2.32 s; the spread inside one node (2.13 to 3.18 s; 1.69 to 2.94 s) is five times the difference between them. What differs by design is 0.2 s of election (priority) and 0.2 s in adding `wan0` (0.25 s on dmzd-1, 0.04 s on dmzd-0, in every one of six cases; this one is a real node difference, cause unknown). Section 2's earlier hint of a slower dhcpcd on dmzd-1 does not hold up.
+- **Both nodes get faster over the run**: dhcpcd start-to-REQUEST 2.10, 1.96, 1.32, 1.82, 1.05, 1.17 s. The wait is not a constant of the node; it is a start-up delay that varies (a random initial delay in dhcpcd is the first thing to check) and it is where the time is, 1.0 to 2.1 s of 1.7 to 3.2 s.
+- **A failback is not gentler than a failover.** `maintenance off` makes the node BACKUP at once, the guard hands the WAN back 1.7 to 2.2 s later, and from then on the cost is the same as a failover: 1.7 to 2.9 s of no default route, though planned.
+- **`dmzctl ha takeback` did nothing while the node was still in maintenance** (`failover` leaves the node demoted: it must be restored with `maintenance off` first). The takeback after `maintenance off` is the guard's own; the `takeback` command issued at the same instant added no step.
+- **Inbound drops after every takeover, as before**: `dmz-drop IN=wan0`, ACK and PSH segments of existing connections, 79 to 100 in the first 10 s, 44 to 90 in the next 20 s, then fading; conntrackd's commit reports 16 entries it could not commit and a `commit-create: File exists` for many more. This is in all six takeovers, in both directions.
+- **The takeback delay grows by itself**: dmzd-0 ended at `delay 1200 s (doubled 2x after failed takebacks)`; the limiter on dmzd-1 was TRIPPED at the end (4 role changes in 600 s). Manual tests count: use `dmzctl ha rate-reset` and `dmzctl ha takeback --reset` between cycles.
 
 ## 3. Against the lab
 
